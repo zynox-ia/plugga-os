@@ -1,6 +1,6 @@
 import type { CompanyKey } from "@plugga/shared";
 
-import { calcularProposta, somarDias, type EntradasDaProposta } from "./propostas-solar.ts";
+import { calcularProposta, formatarDecimal, somarDias, type CondicaoDePagamento, type EntradasDaProposta, type PlanoDePagamento } from "./propostas-solar.ts";
 
 /**
  * A proposta de energia solar (protótipo da tela de Propostas, PLU-315): o estado
@@ -114,3 +114,13 @@ export type CidadeDaProposta = { id: string; nome: string; uf: string; distribui
 export type ProjetoParaProposta = { id: string; nome: string; cidadeId: string; tipoDeTelhado: string; consumoMedioKwh: number };
 export type ClienteParaProposta = { id: string; nome: string; projetos: readonly ProjetoParaProposta[] };
 export const TIPOS_DE_TELHADO = ["Telha cerâmica", "Telha metálica", "Fibrocimento", "Laje", "Solo"] as const;
+
+/** A condição de pagamento em uma frase, para a ficha e a folha da proposta. */
+export function descricaoDaCondicao(condicao: CondicaoDePagamento, plano: PlanoDePagamento): string {
+  if (condicao.tipo === "avista") {
+    return condicao.descontoBp > 0 ? `À vista, com ${formatarDecimal(condicao.descontoBp / 100, 1)}% de desconto: ${formatarReais(plano.totalAPagar)}` : `À vista: ${formatarReais(plano.totalAPagar)}`;
+  }
+  if (plano.parcelas === 0) return `À vista: ${formatarReais(plano.totalAPagar)}`;
+  const base = `Entrada de ${formatarReais(plano.entrada)} e ${plano.parcelas} parcelas de ${formatarReais(plano.valorDaParcela)}`;
+  return condicao.tipo === "financiamento" ? `${base}, financiadas a ${formatarDecimal(condicao.taxaMensalBp / 100, 2)}% ao mês` : `${base}, sem juros`;
+}

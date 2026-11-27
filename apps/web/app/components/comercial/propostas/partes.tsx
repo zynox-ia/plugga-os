@@ -2,7 +2,8 @@ import { somarDias, formatarDecimal } from "../../../lib/propostas-solar";
 import { diaLegivel, ROTULO_DO_ESTADO, type EstadoDaProposta, type Proposta } from "../../../lib/propostas";
 import { Badge, type Tone } from "../../ui";
 
-export const TOM_DO_ESTADO: Record<EstadoDaProposta, Tone> = { rascunho: "neutral", enviada: "info", negociacao: "warning", aceita: "success", recusada: "danger" };
+// Só os tons já aprovados nas outras telas: neutro, azul e vermelho de perigo (sem verde nem âmbar).
+export const TOM_DO_ESTADO: Record<EstadoDaProposta, Tone> = { rascunho: "neutral", enviada: "info", negociacao: "info", aceita: "info", recusada: "danger" };
 
 export const SeloDoEstado = ({ estado }: { estado: EstadoDaProposta }) => <Badge tone={TOM_DO_ESTADO[estado]}>{ROTULO_DO_ESTADO[estado]}</Badge>;
 

@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import {
   criarProposta,
+  descricaoDaCondicao,
   filtrarPropostas,
   formatarReais,
   marcarComoEnviada,
@@ -14,7 +15,7 @@ import {
   versaoVigente,
   type Proposta,
 } from "../app/lib/propostas.ts";
-import { kitSugerido, PREMISSAS_PADRAO, type EntradasDaProposta } from "../app/lib/propostas-solar.ts";
+import { kitSugerido, planoDePagamento, PREMISSAS_PADRAO, type EntradasDaProposta } from "../app/lib/propostas-solar.ts";
 
 const entradas = (modulos = 8): EntradasDaProposta => ({
   consumoMensalKwh: Array.from({ length: 12 }, () => 500),
@@ -109,6 +110,13 @@ describe("filtros e textos", () => {
     assert.equal(quantasPropostas(0), "Nenhuma proposta");
     assert.equal(quantasPropostas(1), "1 proposta");
     assert.equal(quantasPropostas(3), "3 propostas");
+  });
+  it("descreve a condição de pagamento em uma frase", () => {
+    const frase = (c: Parameters<typeof planoDePagamento>[1]) => descricaoDaCondicao(c, planoDePagamento(2_000_000, c)).replace(/\s/g, " ");
+    assert.equal(frase({ tipo: "avista", descontoBp: 300 }), "À vista, com 3,0% de desconto: R$ 19.400,00");
+    assert.equal(frase({ tipo: "avista", descontoBp: 0 }), "À vista: R$ 20.000,00");
+    assert.equal(frase({ tipo: "parcelado", entradaBp: 3000, parcelas: 6 }), "Entrada de R$ 6.000,02 e 6 parcelas de R$ 2.333,33, sem juros");
+    assert.match(frase({ tipo: "financiamento", entradaBp: 2000, parcelas: 36, taxaMensalBp: 150 }), /^Entrada de R\$ 4\.000,00 e 36 parcelas de R\$ [\d.]+,\d\d, financiadas a 1,50% ao mês$/);
   });
   it("formata centavos em reais", () => {
     assert.equal(formatarReais(123_456).replace(/\s/g, " "), "R$ 1.234,56");
