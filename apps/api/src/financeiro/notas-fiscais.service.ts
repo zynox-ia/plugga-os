@@ -18,7 +18,7 @@ import {
   type OpcoesDasNotasQuery,
 } from "@plugga/shared";
 
-import { AcessoNegado, ArquivoRecusado, Conflito, LimiteExcedido, RequisicaoInvalida, TipoNaoPermitido } from "../common/errors/dominio";
+import { AcessoNegado, ArquivoRecusado, Conflito, EstadoInvalido, LimiteExcedido, RequisicaoInvalida, TipoNaoPermitido } from "../common/errors/dominio";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { ArmazenamentoDeDocumentos } from "../lead-documentos/armazenamento-de-documentos";
 import { nomeSeguro } from "../lead-documentos/lead-documentos.rules";
@@ -96,13 +96,21 @@ export class NotasFiscaisService {
   }
 
   async cancelar(id: string, dados: CancelarNota, principal: AuthPrincipal): Promise<NotaFiscalDetalhada> {
-    await this.repositorio.cancelar(id, dados.motivo, principal, this.papel(principal), this.agora());
+    try {
+      await this.repositorio.cancelar(id, dados.motivo, principal, this.papel(principal), this.agora());
+    } catch (erro) {
+      throw traduzir(erro);
+    }
     return this.obter(id, principal);
   }
 
   /** Depois de excluída, a nota some da lista e da ficha: a resposta é só o aviso de que deu certo. */
   async excluir(id: string, dados: ExcluirNota, principal: AuthPrincipal): Promise<void> {
-    await this.repositorio.excluir(id, dados.motivo, principal, this.papel(principal), this.agora());
+    try {
+      await this.repositorio.excluir(id, dados.motivo, principal, this.papel(principal), this.agora());
+    } catch (erro) {
+      throw traduzir(erro);
+    }
   }
 
   /** Troca o arquivo da nota (ou põe o primeiro). O XML de NF-e é cruzado com a nota sob o lock, na gravação. */
@@ -176,6 +184,11 @@ export class NotasFiscaisService {
 
 /** Uma violação de unicidade que escapou da conferência (corrida entre duas gravações) vira o mesmo conflito claro. */
 function traduzir(erro: unknown): unknown {
+  // O que o gatilho da cobrança recusa sob a trava (a cobrança mudou no meio do caminho).
+  if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2010" && (erro.meta as { code?: string } | undefined)?.code === "23514") {
+    if (/sustenta a cobran/.test(erro.message)) return new EstadoInvalido("A cobrança já passou da etapa da NF (boleto, envio ou recebimento): a nota não sai dela.");
+    if (/cancelado não recebe nota/.test(erro.message)) return new EstadoInvalido("O lançamento foi cancelado: não recebe nota.");
+  }
   if (erro instanceof Prisma.PrismaClientKnownRequestError && (erro.code === "P2002" || (erro.code === "P2010" && (erro.meta as { code?: string } | undefined)?.code === "23505"))) {
     return new Conflito("Esta nota já foi registrada (número, chave de acesso ou lançamento repetido).");
   }

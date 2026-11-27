@@ -360,6 +360,22 @@ export class PrismaFinanceiroRepository {
   /** Uma transação, com o lançamento travado: estado, acesso, gravação, histórico e evento. */
   async executarAcao(id: string, acao: AcaoDoLancamento, principal: AuthPrincipal, papel: PapelNoFinanceiro, agora: Date): Promise<void> {
     await this.prisma.comContexto(async (tx) => {
+      // Ordem única das travas (ver notas-fiscais.rules): registrar a NF pega a identidade fiscal ANTES de travar a cobrança, porque a
+      // tela Fiscal pega a identidade e só depois o gatilho trava a cobrança; as duas esperariam uma pela outra.
+      if (acao.acao === "registrar_nf") {
+        const [empresa] = await tx.$queryRaw<{ company_id: string }[]>`SELECT company_id FROM public.lancamentos WHERE id = ${id}::uuid`;
+        if (empresa) {
+          await this.notas.travarIdentidade(tx, {
+            empresa: empresa.company_id,
+            tipo: "entrada",
+            modelo: acao.modelo ?? "nfse",
+            serie: acao.serie ?? null,
+            fornecedorId: null,
+            numero: acao.numero,
+            chave: acao.chaveDeAcesso ?? null,
+          });
+        }
+      }
       const atual = await this.travar(tx, id, papel);
       if (ehTransferencia(atual)) throw new EstadoInvalido("A perna de uma transferência entre contas não muda: conta, valor e dia são os da transferência.");
       // A conta de um pedido de compra se cancela pelo pedido, em Compras, para os dois não divergirem (W3c).

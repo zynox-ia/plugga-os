@@ -8,7 +8,7 @@ import { AuditAppender } from "../src/audit/audit-appender.js";
 import { AcessoNegado, ArquivoRecusado, Conflito, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../src/common/errors/dominio.js";
 import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
 import { papelNoFinanceiro } from "../src/financeiro/financeiro.rules.js";
-import { cruzarComANota, papelNasNotas, type IdentidadeDoXml } from "../src/financeiro/notas-fiscais.rules.js";
+import { chaveDaTravaDaIdentidade, cruzarComANota, papelNasNotas, type IdentidadeDoXml } from "../src/financeiro/notas-fiscais.rules.js";
 import { PrismaFinanceiroRepository } from "../src/financeiro/prisma-financeiro.repository.js";
 import { PrismaNotasFiscaisRepository, type ArquivoGuardadoDaNota, type TrocaDeArquivo } from "../src/financeiro/prisma-notas-fiscais.repository.js";
 import { contextoBanco } from "../src/prisma/contexto-banco.js";
@@ -92,6 +92,34 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
   const etapaDe = async (id: string) => (await root.lancamento.findUniqueOrThrow({ where: { id }, select: { etapa: true } })).etapa;
   const historicoDoLancamento = (id: string) => root.$queryRaw<{ tipo: string; dados: { numero: string; motivo?: string } }[]>`
     SELECT tipo, dados FROM public.historico_de_lancamento WHERE lancamento_id = ${id}::uuid AND tipo IN ('nf_vinculada', 'nf_desvinculada') ORDER BY em, id`;
+  // ---- barreiras: uma transação do dono do teste segura uma trava enquanto a operação da aplicação anda até esperar por ela
+  const adiavel = () => {
+    let liberar!: () => void;
+    const promessa = new Promise<void>((resolver) => { liberar = resolver; });
+    return { promessa, liberar };
+  };
+  /** Espera a conexão da aplicação ficar parada numa trava (pg_stat_activity) e devolve o que ela espera. */
+  const esperarPorTrava = async () => {
+    for (let tentativa = 0; tentativa < 100; tentativa++) {
+      const esperando = await root.$queryRaw<{ wait_event: string }[]>`SELECT wait_event FROM pg_stat_activity WHERE usename = ${login} AND wait_event_type = 'Lock'`;
+      if (esperando.length > 0) return esperando[0]!.wait_event;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    throw new Error("a operação não ficou esperando por trava nenhuma");
+  };
+  /** Segura `aoTravar` numa transação do dono até `liberar`, e devolve a promessa do que ela fez ao fim. */
+  const seguraTransacao = async (aoTravar: (tx: Prisma.TransactionClient) => Promise<void>, aoFim: (tx: Prisma.TransactionClient) => Promise<void>) => {
+    const pronto = adiavel();
+    const fim = adiavel();
+    const feita = root.$transaction(async (tx) => {
+      await aoTravar(tx);
+      pronto.liberar();
+      await fim.promessa;
+      await aoFim(tx);
+    }, { timeout: 30_000 });
+    await pronto.promessa;
+    return { liberar: fim.liberar, feita };
+  };
   const comoRuntime = async <T>(nome: string, fazer: (tx: Prisma.TransactionClient) => Promise<T>) => app.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT set_config('plugga.session_hash', ${quem(nome).hash}, true)`;
     return fazer(tx);
@@ -759,6 +787,92 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     await cancelar(id);
     expect(await etapaDe(l.id)).toBe("nf_emitida");
     expect((await ficha(l.id)).nf).toMatchObject({ numero: "NFS-e 9", legado: true });
+  });
+
+  // ---------------------------------------------------------------- concorrência: a cobrança e a nota
+
+  it("a nota que sai de uma cobrança enquanto o boleto entra não é solta: a trava da cobrança serializa e o gatilho confere o estado sob ela", async () => {
+    const l = await lancamento("entrada");
+    const id = await registrar(entrada({ lancamentoId: l.id }));
+    expect(await etapaDe(l.id)).toBe("nf_emitida");
+    // O boleto está sendo registrado (a ficha tem a cobrança travada) quando alguém cancela a nota.
+    const boleto = await seguraTransacao(
+      async (tx) => { await tx.$queryRaw`SELECT id FROM public.lancamentos WHERE id = ${l.id}::uuid FOR UPDATE`; },
+      async (tx) => { await tx.$executeRaw`UPDATE public.lancamentos SET etapa = 'boleto_gerado' WHERE id = ${l.id}::uuid`; },
+    );
+    const cancelando = cancelar(id).then(() => null, (e: unknown) => e);
+    await esperarPorTrava();
+    boleto.liberar();
+    await boleto.feita;
+    const erro = await cancelando;
+    expect(String(erro)).toMatch(/sustenta a cobran/);
+    expect(await etapaDe(l.id)).toBe("boleto_gerado");
+    expect((await ver(id)).estado).toBe("viva");
+  });
+
+  it("a nota não se vincula a uma cobrança cancelada no meio do caminho: o gatilho confere o cancelamento sob a trava", async () => {
+    const l = await lancamento("entrada");
+    const id = await registrar(entrada());
+    const cancelamento = await seguraTransacao(
+      async (tx) => { await tx.$queryRaw`SELECT id FROM public.lancamentos WHERE id = ${l.id}::uuid FOR UPDATE`; },
+      async (tx) => { await tx.$executeRaw`UPDATE public.lancamentos SET cancelado_em = now(), cancelamento_motivo = 'teste' WHERE id = ${l.id}::uuid`; },
+    );
+    // A conferência da API enxerga a cobrança ainda sem cancelamento (ele não foi confirmado) e segue até o gatilho.
+    const vinculando = corrigir(id, { motivo: "É desta cobrança.", lancamentoId: l.id }).then(() => null, (e: unknown) => e);
+    await esperarPorTrava();
+    cancelamento.liberar();
+    await cancelamento.feita;
+    expect(String(await vinculando)).toMatch(/cancelado não recebe nota/);
+    expect((await ver(id)).lancamento).toBeNull();
+    // Registrar já vinculada, com a cobrança cancelada, também é recusado.
+    await expect(registrar(entrada({ lancamentoId: l.id }))).rejects.toThrow("cancelado");
+  });
+
+  it("a cobrança ganhando a nota por duas vias ao mesmo tempo termina com uma só nota viva e a etapa certa", async () => {
+    const l = await lancamento("entrada");
+    const n = numero();
+    const resultados = await Promise.allSettled([
+      agirNaFicha(l.id, { acao: "registrar_nf", numero: n }),
+      registrar(entrada({ numero: numero(), lancamentoId: l.id })),
+    ]);
+    expect(resultados.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const vivas = await root.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS total FROM public.notas_fiscais WHERE lancamento_id = ${l.id}::uuid AND estado = 'viva'`;
+    expect(vivas[0]?.total).toBe(1);
+    expect(await etapaDe(l.id)).toBe("nf_emitida");
+  });
+
+  it("uma ordem só de travas: identidade fiscal, depois a nota, depois a cobrança — a ficha espera pela identidade sem segurar a cobrança", async () => {
+    const l = await lancamento("entrada");
+    const n = numero();
+    // A tela Fiscal tem a identidade da nota (o número, o emitente) e vai pedir a cobrança: a ficha, que pede as duas, não pode
+    // segurar a cobrança enquanto espera pela identidade, ou as duas esperariam uma pela outra.
+    const identidade = await seguraTransacao(
+      async (tx) => { await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${chaveDaTravaDaIdentidade({ empresa: "plugga", tipo: "entrada", modelo: "nfse", serie: null, fornecedorId: null, numero: n })}))`; },
+      async () => undefined,
+    );
+    const ficha = agirNaFicha(l.id, { acao: "registrar_nf", numero: n }).then(() => null, (e: unknown) => e);
+    expect(await esperarPorTrava()).toBe("advisory");
+    // A cobrança está livre: quem tem a identidade (a tela) a consegue travar sem esperar.
+    await expect(root.$transaction(async (tx) => { await tx.$queryRaw`SELECT id FROM public.lancamentos WHERE id = ${l.id}::uuid FOR UPDATE NOWAIT`; }, { timeout: 5_000 })).resolves.toBeUndefined();
+    identidade.liberar();
+    await identidade.feita;
+    expect(await ficha).toBeNull();
+    expect(await etapaDe(l.id)).toBe("nf_emitida");
+  });
+
+  it("a ficha e a tela registrando a mesma nota ao mesmo tempo nunca dão deadlock: um vence, o outro recebe o conflito claro", async () => {
+    for (let rodada = 0; rodada < 8; rodada++) {
+      const l = await lancamento("entrada");
+      const n = numero();
+      const [pelaFicha, pelaTela] = await Promise.allSettled([
+        agirNaFicha(l.id, { acao: "registrar_nf", numero: n }),
+        registrar(entrada({ numero: n, modelo: "nfse", lancamentoId: l.id })),
+      ]);
+      const falhas = [pelaFicha, pelaTela].filter((r): r is PromiseRejectedResult => r.status === "rejected");
+      expect([pelaFicha, pelaTela].filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      expect(String(falhas[0]!.reason), "sem deadlock").not.toMatch(/deadlock|40P01/i);
+      expect(falhas[0]!.reason).toBeInstanceOf(Conflito);
+    }
   });
 
   // ---------------------------------------------------------------- lista e RLS por tela

@@ -50,6 +50,27 @@ export function papelNasNotas(acesso: Acesso | undefined): PapelNasNotas {
 export const veLado = (papel: PapelNasNotas, tipo: TipoDeLancamento): boolean => (tipo === "entrada" ? papel.entradas : papel.saidas);
 export const registraLado = (papel: PapelNasNotas, tipo: TipoDeLancamento): boolean => (tipo === "entrada" ? papel.registraEntradas : papel.registraSaidas);
 
+// ---------------------------------------------------------------- travas
+
+/**
+ * A ORDEM ÚNICA DAS TRAVAS de tudo o que registra, corrige, vincula, cancela ou exclui uma nota (PLU-361). Quem precisa de mais de uma
+ * as pega sempre nesta ordem, para duas operações nunca esperarem uma pela outra:
+ *   1. a identidade fiscal da nota (o número, depois a chave de acesso): trava consultiva do Postgres, por transação;
+ *   2. a linha da nota (`FOR UPDATE`), quando ela já existe;
+ *   3. a(s) linha(s) da(s) cobrança(s) (`FOR UPDATE`), em ordem crescente de id: é o gatilho do banco quem as pega, sob a trava,
+ *      para conferir o estado e mover a etapa.
+ * Registrar pela ficha (que trava a cobrança para planejar a ação) pega a identidade ANTES da cobrança; corrigir e trocar o vínculo
+ * pegam a nota, depois a identidade; cancelar e excluir pegam a nota e deixam a cobrança para o gatilho.
+ */
+export type IdentidadeFiscal = { empresa: string; tipo: TipoDeLancamento; modelo: string; serie: string | null; fornecedorId: string | null; numero: string };
+
+/** O número: o mesmo para a mesma empresa, tipo, modelo, série, emitente (o fornecedor, na saída) e número. */
+export const chaveDaTravaDaIdentidade = (n: IdentidadeFiscal): string =>
+  `nota-fiscal.${n.empresa}.${n.tipo}.${n.modelo}.${n.serie ?? ""}.${n.tipo === "saida" ? (n.fornecedorId ?? "") : ""}.${n.numero}`;
+
+/** A chave de acesso, única no país. */
+export const chaveDaTravaDaChaveDeAcesso = (chave: string): string => `nota-fiscal.chave.${chave}`;
+
 // ---------------------------------------------------------------- campos
 
 export const problemaDaDataDaNota = (emitidaEm: string, hoje: string): string | null =>

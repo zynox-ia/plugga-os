@@ -25,6 +25,8 @@ import type { AuthPrincipal } from "../core/auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
 import { codigoDoLancamento } from "./financeiro.rules";
 import {
+  chaveDaTravaDaChaveDeAcesso,
+  chaveDaTravaDaIdentidade,
   cruzarComANota,
   diferencasDosCampos,
   etapaImpedeBaixaDaNota,
@@ -33,6 +35,7 @@ import {
   registraLado,
   veLado,
   type IdentidadeDoXml,
+  type IdentidadeFiscal,
   type PapelNasNotas,
 } from "./notas-fiscais.rules";
 
@@ -518,13 +521,21 @@ export class PrismaNotasFiscaisRepository {
   }
 
   /** Número já registrado para o mesmo emitente, ou chave de acesso já usada: recusa com a mensagem clara. */
+  /**
+   * A trava da identidade fiscal (o número e, se houver, a chave de acesso), por transação: a PRIMEIRA da ordem única das travas.
+   * A ficha da cobrança a pega antes de travar a cobrança; a tela a pega antes do INSERT, que faz o gatilho travar a cobrança.
+   */
+  async travarIdentidade(tx: Prisma.TransactionClient, n: IdentidadeFiscal & { chave: string | null }): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${chaveDaTravaDaIdentidade(n)}))`;
+    if (n.chave) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${chaveDaTravaDaChaveDeAcesso(n.chave)}))`;
+  }
+
   private async conferirRepetida(
     tx: Prisma.TransactionClient,
     n: { id: string | null; tipo: TipoDeLancamento; empresa: CompanyKey; modelo: string; serie: string | null; numero: string; contraparteId: string; chave: string | null },
   ): Promise<void> {
-    // Serializa duas gravações da mesma nota: a segunda espera a primeira e a enxerga.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`nota-fiscal.${n.empresa}.${n.tipo}.${n.modelo}.${n.serie ?? ""}.${n.tipo === "saida" ? n.contraparteId : ""}.${n.numero}`}))`;
-    if (n.chave) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`nota-fiscal.chave.${n.chave}`}))`;
+    // Serializa duas gravações da mesma nota: a segunda espera a primeira e a enxerga. É a primeira trava da ordem única (ver as regras).
+    await this.travarIdentidade(tx, { empresa: n.empresa, tipo: n.tipo, modelo: n.modelo, serie: n.serie, fornecedorId: n.tipo === "saida" ? n.contraparteId : null, numero: n.numero, chave: n.chave });
     const semEla = n.id ? Prisma.sql`AND n.id <> ${n.id}::uuid` : Prisma.empty;
     const [repetida] = await tx.$queryRaw<{ id: string; tipo: TipoDeLancamento; company_id: CompanyKey; numero: string; emitida_em: Date; cliente: string | null; fornecedor: string | null; por: string | null }[]>`
       SELECT n.id, n.tipo, n.company_id, n.numero, n.emitida_em,
