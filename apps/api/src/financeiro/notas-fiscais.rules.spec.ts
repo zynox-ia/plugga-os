@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Acesso } from "@plugga/shared";
 
 import {
+  PROBLEMA_DO_XML_ILEGIVEL,
   avisosDoXml,
   conferirArquivoDaNota,
   cruzarComANota,
@@ -100,7 +101,20 @@ describe("conferir o arquivo da nota (PLU-361)", () => {
   it("o XML com raiz de NF-e e sem os campos é recusado, e não passa por municipal", () => {
     const r = conferirArquivoDaNota(Buffer.from(xml("123")), "n.xml", esperado);
     expect(r.formato).toBe("xml");
-    expect(r.problemas).toEqual([{ campo: "arquivo", problema: "O XML se declara NF-e, mas não foi possível lê-lo (sem o número ou a chave). Envie o XML original da NF-e ou o PDF." }]);
+    expect(r.problemas).toEqual([{ campo: "arquivo", problema: "O XML se declara NF-e, mas não foi possível lê-lo (sem o número, a série ou a chave). Envie o XML original da NF-e ou o PDF." }]);
+  });
+  it("o XML de NF-e sem a série (obrigatória no leiaute) é recusado, e a série 0 passa", () => {
+    const semSerie = Buffer.from(xml().replace("<serie>1</serie>", ""));
+    expect(conferirArquivoDaNota(semSerie, "n.xml", esperado).problemas).toEqual([{ campo: "arquivo", problema: PROBLEMA_DO_XML_ILEGIVEL }]);
+    expect(conferirArquivoDaNota(semSerie, "n.xml", null).problemas).toHaveLength(1);
+    expect(conferirArquivoDaNota(Buffer.from(xml(CHAVE, "45901", undefined, "0")), "n.xml", { numero: "45901", serie: "0", chaveDeAcesso: null })).toMatchObject({ problemas: [], identidade: { serie: "0" } });
+    expect(conferirArquivoDaNota(Buffer.from(xml(CHAVE, "45901", undefined, "0")), "n.xml", { numero: "45901", serie: "1", chaveDeAcesso: null }).problemas.map((p) => p.campo)).toEqual(["serie"]);
+  });
+  it("o XML que começa por comentário, instrução, BOM ou muitos espaços chega ao leitor", () => {
+    const corpo = xml().replace('<?xml version="1.0"?>', "");
+    for (const inicio of ["<!-- emissor -->", '<?xml-stylesheet href="a.xsl"?>', " ".repeat(300), "\uFEFF<!-- c -->"]) {
+      expect(conferirArquivoDaNota(Buffer.from(inicio + corpo), "n.xml", esperado), JSON.stringify(inicio.slice(0, 20))).toMatchObject({ formato: "xml", problemas: [], identidade: { numero: "45901" } });
+    }
   });
   it("o XML malformado, com DTD ou acima dos tetos do leitor é recusado, qualquer que seja o tipo", () => {
     const comDtd = xml().replace("<nfeProc", '<!DOCTYPE x [<!ENTITY a "b">]><nfeProc');
@@ -134,13 +148,17 @@ describe("conferir o arquivo da nota (PLU-361)", () => {
 });
 
 describe("a identidade do XML contra a nota que o guarda (PLU-361)", () => {
-  const identidade = { numero: "45901", serie: "1" as string | null, chave: CHAVE };
+  const identidade = { numero: "45901", serie: "1", chave: CHAVE };
   it("bate quando número, série e chave são os mesmos", () => {
     expect(cruzarComANota(identidade, { numero: "45901", serie: "1", chaveDeAcesso: CHAVE })).toEqual([]);
   });
   it("série e chave não informadas na nota não contradizem o XML; o número sim", () => {
     expect(cruzarComANota(identidade, { numero: "45901", serie: null, chaveDeAcesso: null })).toEqual([]);
     expect(cruzarComANota(identidade, { numero: "45902", serie: null, chaveDeAcesso: null }).map((p) => p.campo)).toEqual(["numero"]);
+  });
+  it("com a série do XML, apagar a série da nota é recusado quando se exige a série", () => {
+    expect(cruzarComANota(identidade, { numero: "45901", serie: null, chaveDeAcesso: null }, { serieObrigatoria: true }).map((p) => p.campo)).toEqual(["serie"]);
+    expect(cruzarComANota(identidade, { numero: "45901", serie: "1", chaveDeAcesso: null }, { serieObrigatoria: true })).toEqual([]);
   });
   it("diz qual campo diverge", () => {
     expect(cruzarComANota(identidade, { numero: "1", serie: "2", chaveDeAcesso: CHAVE.replace(/9$/, "8") }).map((p) => p.campo).sort()).toEqual(["chaveDeAcesso", "numero", "serie"]);

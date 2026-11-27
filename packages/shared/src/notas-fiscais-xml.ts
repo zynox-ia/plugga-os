@@ -209,8 +209,8 @@ function dadosDaArvore(raiz: No): DadosDaNfe | null {
 /**
  * O que um XML recebido é, pela ESTRUTURA do documento inteiro (já limitado a 2 MiB por quem o recebe), nunca pelos primeiros
  * bytes: o leitor estrito monta a árvore, e a raiz (sem prólogo, comentários nem instruções) decide.
- * - `nfe`: a raiz é `nfeProc` ou `NFe` no namespace da NF-e e o `infNFe` tem o número e a chave de 44 algarismos;
- * - `nfe_ilegivel`: a raiz é de NF-e (no namespace da NF-e ou sem namespace nenhum), mas faltam o `infNFe`, o número ou a
+ * - `nfe`: a raiz é `nfeProc` ou `NFe` no namespace da NF-e e o `infNFe` tem o número, a série e a chave de 44 algarismos;
+ * - `nfe_ilegivel`: a raiz é de NF-e (no namespace da NF-e ou sem namespace nenhum), mas faltam o `infNFe`, o número, a série ou a
  *   chave: recusa, não passa por municipal;
  * - `malformado`: não é XML bem formado, tem DTD ou entidade, ou passa dos tetos do leitor: recusa;
  * - `outro`: um documento bem formado de outro tipo (NFS-e municipal, CT-e etc.), que só se guarda.
@@ -224,5 +224,6 @@ export function lerXmlDaNota(xml: string): LeituraDoXml {
   const ehRaizDeNfe = (topo.local === "nfeProc" || topo.local === "NFe") && (topo.ns === NAMESPACE_DA_NFE || topo.ns === "");
   if (!ehRaizDeNfe) return { situacao: "outro" };
   const dados = dadosDaArvore(raiz);
-  return dados && dados.numero && dados.chave ? { situacao: "nfe", dados } : { situacao: "nfe_ilegivel" };
+  // Número, série e chave são obrigatórios no leiaute (nNF, serie e o Id do infNFe); a série "0" é válida e não conta como vazia.
+  return dados && dados.numero !== null && dados.serie !== null && dados.chave !== null ? { situacao: "nfe", dados } : { situacao: "nfe_ilegivel" };
 }

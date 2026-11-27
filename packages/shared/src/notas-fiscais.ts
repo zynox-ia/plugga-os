@@ -268,15 +268,16 @@ export type OpcoesDasNotas = z.infer<typeof opcoesDasNotasSchema>;
 export type FormatoDoArquivoDaNota = "pdf" | "xml";
 
 /**
- * O formato pelo conteúdo, nunca pelo nome: PDF começa com "%PDF-"; XML, depois do BOM e de
- * espaços, com "<?xml" ou com uma tag (e não com "<!", que seria HTML ou DTD). Os primeiros
- * bytes bastam.
+ * O formato pelo conteúdo, nunca pelo nome: PDF começa com "%PDF-" (depois do BOM); XML começa, depois do BOM e de espaços, por `<`
+ * seguido de letra, de `?` (declaração ou instrução de processamento) ou de `!--` (comentário). Só a triagem: quem decide se é
+ * um XML bem formado, e de que tipo, é o leitor (`lerXmlDaNota`). `<!DOCTYPE` e `<![CDATA[` no início não são XML de nota.
  */
 export function formatoDoArquivoDaNota(inicio: Uint8Array): FormatoDoArquivoDaNota | null {
   let i = inicio[0] === 0xef && inicio[1] === 0xbb && inicio[2] === 0xbf ? 3 : 0;
   const texto = (de: number, n: number) => String.fromCharCode(...inicio.slice(de, de + n));
   if (texto(i, 5) === "%PDF-") return "pdf";
   while (i < inicio.length && [0x20, 0x09, 0x0a, 0x0d].includes(inicio[i]!)) i++;
-  if (texto(i, 5) === "<?xml") return "xml";
-  return inicio[i] === 0x3c && /[A-Za-z]/.test(texto(i + 1, 1)) ? "xml" : null;
+  if (inicio[i] !== 0x3c) return null;
+  if (inicio[i + 1] === 0x3f || texto(i, 4) === "<!--") return "xml";
+  return /[A-Za-z]/.test(texto(i + 1, 1)) ? "xml" : null;
 }

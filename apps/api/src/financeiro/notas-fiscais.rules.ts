@@ -88,7 +88,7 @@ export function mensagemDoNumeroRepetido(repetida: { tipo: TipoDeLancamento; emp
 // ---------------------------------------------------------------- arquivo
 
 /** O que o XML de NF-e diz da nota: número, série e chave. É o que se guarda para conferir correções e trocas depois. */
-export type IdentidadeDoXml = { numero: string; serie: string | null; chave: string };
+export type IdentidadeDoXml = { numero: string; serie: string; chave: string };
 
 export type ConferenciaDoArquivo = {
   formato: FormatoDoArquivoDaNota | null;
@@ -106,18 +106,23 @@ export type ConferenciaDoArquivo = {
   avisos: string[];
 };
 
-export const PROBLEMA_DO_XML_ILEGIVEL = "O XML se declara NF-e, mas não foi possível lê-lo (sem o número ou a chave). Envie o XML original da NF-e ou o PDF.";
+export const PROBLEMA_DO_XML_ILEGIVEL = "O XML se declara NF-e, mas não foi possível lê-lo (sem o número, a série ou a chave). Envie o XML original da NF-e ou o PDF.";
 export const PROBLEMA_DO_XML_MALFORMADO = "O XML está malformado, tem DTD ou passa dos limites de leitura. Envie o XML original da nota ou o PDF.";
 export const AVISO_DO_XML_DE_OUTRO_TIPO = "O XML não é de NF-e: não foi conferido com o número, a série e a chave informados.";
 
-/** O número, a série e a chave que o XML diz, contra os da nota; série e chave só contradizem quando a nota as tem. */
+/**
+ * O número, a série e a chave que o XML diz, contra os da nota. A série e a chave só contradizem quando a nota as tem; com
+ * `serieObrigatoria` (a nota já guarda o XML de NF-e e a série dele), apagar a série também é contradizer.
+ */
 export function cruzarComANota(
   xml: IdentidadeDoXml,
   nota: { numero: string; serie: string | null; chaveDeAcesso: string | null },
+  opcoes: { serieObrigatoria?: boolean } = {},
 ): { campo: string; problema: string }[] {
   const problemas: { campo: string; problema: string }[] = [];
   if (xml.numero !== nota.numero) problemas.push({ campo: "numero", problema: `O número do XML (${xml.numero}) é diferente do da nota (${nota.numero}).` });
-  if (nota.serie && xml.serie && xml.serie !== nota.serie) problemas.push({ campo: "serie", problema: `A série do XML (${xml.serie}) é diferente da da nota (${nota.serie}).` });
+  if (opcoes.serieObrigatoria && !nota.serie) problemas.push({ campo: "serie", problema: `O XML da NF-e é da série ${xml.serie}: a série da nota não se apaga.` });
+  else if (nota.serie && xml.serie !== nota.serie) problemas.push({ campo: "serie", problema: `A série do XML (${xml.serie}) é diferente da da nota (${nota.serie}).` });
   if (nota.chaveDeAcesso && xml.chave !== nota.chaveDeAcesso) problemas.push({ campo: "chaveDeAcesso", problema: "A chave de acesso do XML é diferente da da nota." });
   return problemas;
 }
@@ -125,7 +130,7 @@ export function cruzarComANota(
 /**
  * Confere o arquivo pelo conteúdo, nunca pelo nome: PDF até 25 MB ou XML até 2 MB (o que o leitor lê). O
  * XML cuja raiz é de NF-e tem de ser lido e bater com a nota (número, série e chave); o que tem raiz de NF-e e
- * não se lê, e o que está malformado, são recusados, para não passar por municipal. A classificação é pela estrutura do
+ * não se lê (sem número, série ou chave), e o que está malformado, são recusados, para não passar por municipal. A classificação é pela estrutura do
  * documento inteiro, não pelos primeiros bytes. Sem `informado` (troca e correção), o cruzamento fica para a gravação,
  * sob o lock da nota. O XML de outro tipo (NFS-e municipal, por exemplo)
  * é guardado sem cruzar nada, com aviso.
@@ -138,7 +143,8 @@ export function conferirArquivoDaNota(
   const vazio: ConferenciaDoArquivo = { formato: null, tipo: null, grande: false, xmlGrande: false, dados: null, identidade: null, problemas: [], avisos: [] };
   if (conteudo.length === 0) return vazio;
   if (conteudo.length > ARQUIVO_DA_NOTA_MAX_BYTES) return { ...vazio, grande: true };
-  const formato = formatoDoArquivoDaNota(conteudo.subarray(0, 64));
+  // Só a triagem pelos primeiros bytes (BOM, espaços e a primeira marca); quem decide o que o XML é, é o leitor.
+  const formato = formatoDoArquivoDaNota(conteudo.subarray(0, 65_536));
   if (formato === null) return vazio;
   if (formato === "pdf") return { ...vazio, formato, tipo: "application/pdf" };
   if (conteudo.length > LIMITE_DA_LEITURA_DO_XML) return { ...vazio, formato, tipo: "application/xml", xmlGrande: true };
@@ -147,7 +153,7 @@ export function conferirArquivoDaNota(
   if (leitura.situacao === "malformado") return { ...vazio, formato, tipo: "application/xml", problemas: [{ campo: "arquivo", problema: PROBLEMA_DO_XML_MALFORMADO }] };
   if (leitura.situacao === "nfe_ilegivel") return { ...vazio, formato, tipo: "application/xml", problemas: [{ campo: "arquivo", problema: PROBLEMA_DO_XML_ILEGIVEL }] };
   const { dados } = leitura;
-  const identidade: IdentidadeDoXml = { numero: dados.numero!, serie: dados.serie, chave: dados.chave! };
+  const identidade: IdentidadeDoXml = { numero: dados.numero!, serie: dados.serie!, chave: dados.chave! };
   return { ...vazio, formato, tipo: "application/xml", dados, identidade, problemas: informado ? cruzarComANota(identidade, informado) : [] };
 }
 

@@ -242,6 +242,20 @@ describe("o XML é classificado pela estrutura do documento inteiro (PLU-361)", 
     assert.deepEqual(lerXmlDaNota(`<a><!-- http://www.portalfiscal.inf.br/nfe --><nfeProc>texto</nfeProc></a>`), { situacao: "outro" }, "NFe só como filha");
     assert.deepEqual(lerXmlDaNota(`<outra:NFe xmlns:outra="http://exemplo.org/nfe"><x/></outra:NFe>`), { situacao: "outro" }, "NFe de outro namespace");
   });
+  it("a série é obrigatória no leiaute: sem ela o XML de NF-e é ilegível, e a série 0 é uma série válida", () => {
+    assert.deepEqual(lerXmlDaNota(nfe({ serie: "" })), { situacao: "nfe_ilegivel" });
+    assert.deepEqual(lerXmlDaNota(nfe({ serie: "abc" })), { situacao: "nfe_ilegivel" }, "série fora do formato");
+    assert.deepEqual(lerXmlDaNota(nfe({ serie: "1234" })), { situacao: "nfe_ilegivel" }, "série com mais de 3 algarismos");
+    const zero = lerXmlDaNota(nfe({ serie: "0" }));
+    assert.equal(zero.situacao, "nfe");
+    assert.equal(zero.situacao === "nfe" && zero.dados.serie, "0", "0 não é vazio");
+    const zeros = lerXmlDaNota(nfe({ serie: "000" }));
+    assert.equal(zeros.situacao === "nfe" && zeros.dados.serie, "0", "000 vira 0, não some");
+  });
+  it("o XML que começa direto por comentário ou instrução é lido pelo leitor", () => {
+    assert.equal(lerXmlDaNota("<!-- emissor -->" + nfe().replace('<?xml version="1.0" encoding="UTF-8"?>\n', "")).situacao, "nfe");
+    assert.equal(lerXmlDaNota('<?xml-stylesheet href="a.xsl"?>' + nfe().replace('<?xml version="1.0" encoding="UTF-8"?>\n', "")).situacao, "nfe");
+  });
   it("o prólogo e os comentários antes da raiz não decidem, por maiores que sejam: vale a raiz, não os primeiros bytes", () => {
     const comentario = `<!-- ${"x".repeat(5000)} -->`;
     const prologo = '<?xml version="1.0"?>' + comentario + "<?pi " + "y".repeat(5000) + "?>";

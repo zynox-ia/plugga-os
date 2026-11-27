@@ -75,6 +75,14 @@ describe("registrar a nota com o arquivo (PLU-361)", () => {
     expect(avisos).toEqual(["O XML não é de NF-e: não foi conferido com o número, a série e a chave informados."]);
   });
 
+  it("o XML de NF-e sem série é recusado no registro e na correção com arquivo", async () => {
+    const { armazenamento, registrar, service } = montar();
+    const semSerie = Buffer.from(xml().replace("<serie>1</serie>", ""));
+    await expect(registrar(dados(), { buffer: semSerie, nomeOriginal: "n.xml" })).rejects.toBeInstanceOf(ArquivoRecusado);
+    await expect(service.corrigir("7f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b", { motivo: "Número errado.", numero: "45901" } as never, { buffer: semSerie, nomeOriginal: "n.xml" }, gerente)).rejects.toBeInstanceOf(ArquivoRecusado);
+    expect(armazenamento.enviar).not.toHaveBeenCalled();
+  });
+
   it("a série do XML diferente da informada é recusada", async () => {
     const { registrar } = montar();
     await expect(registrar(dados({ serie: "2" }), { buffer: Buffer.from(xml()), nomeOriginal: "n.xml" })).rejects.toBeInstanceOf(ArquivoRecusado);

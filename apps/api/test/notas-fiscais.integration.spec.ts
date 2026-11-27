@@ -421,6 +421,7 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     const novoNumero = numero();
     await expect(corrigir(id, { motivo: "Número errado.", numero: novoNumero })).rejects.toThrow("XML anexado");
     await expect(corrigir(id, { motivo: "Série errada.", serie: "2" })).rejects.toBeInstanceOf(RequisicaoInvalida);
+    await expect(corrigir(id, { motivo: "Sem série.", serie: null }), "apagar a série que o XML confirma").rejects.toThrow("série");
     await expect(corrigir(id, { motivo: "Chave errada.", chaveDeAcesso: chaveNova() })).rejects.toBeInstanceOf(RequisicaoInvalida);
     expect((await ver(id)).numero).toBe(n);
     // Outros campos seguem livres, e apagar a chave não contradiz o XML.

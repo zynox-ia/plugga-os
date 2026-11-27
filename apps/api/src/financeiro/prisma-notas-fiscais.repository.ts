@@ -316,7 +316,7 @@ export class PrismaNotasFiscaisRepository {
         troca.conferir(comoFicara);
       }
       else if (atual.xml_numero && atual.xml_chave) {
-        const problemas = cruzarComANota({ numero: atual.xml_numero, serie: atual.xml_serie, chave: atual.xml_chave }, comoFicara);
+        const problemas = cruzarComANota({ numero: atual.xml_numero, serie: atual.xml_serie ?? "", chave: atual.xml_chave }, comoFicara, { serieObrigatoria: Boolean(atual.xml_serie) });
         if (problemas.length) {
           throw new RequisicaoInvalida(`O XML anexado é da nota nº ${atual.xml_numero}: envie o XML da nota corrigida junto com a correção. ${problemas.map((p) => p.problema).join(" ")}`, problemas);
         }

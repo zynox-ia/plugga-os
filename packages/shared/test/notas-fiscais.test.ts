@@ -150,6 +150,13 @@ describe("o arquivo da nota, pelo conteúdo (PLU-361)", () => {
     assert.equal(formatoDoArquivoDaNota(bytes("  \n<nfeProc/>")), "xml");
     assert.equal(formatoDoArquivoDaNota(new Uint8Array([0xef, 0xbb, 0xbf, ...bytes("<NFe/>")])), "xml");
   });
+  it("o XML pode começar por comentário, instrução de processamento, BOM e espaços, por longos que sejam: quem decide é o leitor", () => {
+    assert.equal(formatoDoArquivoDaNota(bytes("<!-- gerado pelo emissor -->\n<NFe/>")), "xml");
+    assert.equal(formatoDoArquivoDaNota(bytes('<?xml-stylesheet href="a.xsl"?><NFe/>')), "xml");
+    assert.equal(formatoDoArquivoDaNota(new Uint8Array([0xef, 0xbb, 0xbf, ...bytes("<!-- c --><NFe/>")])), "xml");
+    assert.equal(formatoDoArquivoDaNota(bytes(" ".repeat(500) + "<?xml version=\"1.0\"?><NFe/>")), "xml");
+    assert.equal(formatoDoArquivoDaNota(bytes("\n\r\t" + " ".repeat(200) + "%PDF-1.7")), null, "o PDF começa no primeiro byte (depois do BOM)");
+  });
   it("o que não é nenhum dos dois vira nulo, qualquer que fosse o nome", () => {
     assert.equal(formatoDoArquivoDaNota(bytes("MZ\u0090\u0000")), null);
     assert.equal(formatoDoArquivoDaNota(bytes("<!DOCTYPE html>")), null);
