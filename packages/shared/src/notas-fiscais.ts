@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { diaDoCalendario } from "./compras.js";
+import { chaveDeAcessoSchema, modeloDaNotaSchema, normalizarNumeroDaNota, numeroDaNotaSchema, serieDaNotaSchema, type ModeloDaNota, modelosDeNota } from "./notas-fiscais-campos.js";
 import { VALOR_MAXIMO_DO_LANCAMENTO, etapaDeLancamentoSchema, tipoDeLancamentoSchema } from "./financeiro.js";
 import { companyKeySchema } from "./organization.js";
 import { decimalString, uuid } from "./primitivas.js";
@@ -21,9 +22,8 @@ import { decimalString, uuid } from "./primitivas.js";
  * Dinheiro como texto decimal ("1500.00"), como no resto do módulo. Dia como "AAAA-MM-DD".
  */
 
-export const modelosDeNota = ["nfe", "nfse", "outra"] as const;
-export const modeloDaNotaSchema = z.enum(modelosDeNota);
-export type ModeloDaNota = z.infer<typeof modeloDaNotaSchema>;
+export { chaveDeAcessoSchema, modeloDaNotaSchema, modelosDeNota, normalizarNumeroDaNota, numeroDaNotaSchema, serieDaNotaSchema };
+export type { ModeloDaNota };
 
 export const estadosDaNota = ["viva", "cancelada"] as const;
 export const estadoDaNotaSchema = z.enum(estadosDaNota);
@@ -35,33 +35,6 @@ export const LIMITE_PADRAO_DA_LISTA_DE_NOTAS = 200;
 export const LIMITE_MAXIMO_DA_LISTA_DE_NOTAS = 500;
 
 // ---------------------------------------------------------------- campos
-
-/** "000.001.287" vira "1287": o número só tem algarismos, sem zeros à esquerda. */
-export const normalizarNumeroDaNota = (texto: string): string => texto.replace(/\D/g, "").replace(/^0+/, "");
-
-export const numeroDaNotaSchema = z
-  .string()
-  .trim()
-  .min(1, "Informe o número da nota.")
-  .refine((v) => !/[^\d.\s]/.test(v), "Use só algarismos no número, como 1287.")
-  .transform(normalizarNumeroDaNota)
-  .refine((v) => v !== "", "O número da nota começa em 1.")
-  .refine((v) => v.length <= 9, "O número da nota tem até 9 algarismos.");
-
-/** De 1 a 5 letras ou algarismos, em maiúsculas; a série numérica sai sem zeros à esquerda ("001" é "1", "0" fica "0"). */
-export const serieDaNotaSchema = z
-  .string()
-  .trim()
-  .regex(/^[A-Za-z0-9]{1,5}$/, "A série tem de 1 a 5 letras ou algarismos.")
-  .transform((v) => (/^\d+$/.test(v) ? v.replace(/^0+(?=\d)/, "") : v.toUpperCase()));
-
-/** A chave de acesso da NF-e e da NFC-e: 44 algarismos (espaços e pontos são ignorados). */
-export const chaveDeAcessoSchema = z
-  .string()
-  .trim()
-  .refine((v) => !/[^\d.\s]/.test(v), "A chave de acesso tem só algarismos.")
-  .transform((v) => v.replace(/\D/g, ""))
-  .refine((v) => v.length === 44, "A chave de acesso tem 44 algarismos.");
 
 const valorDaNota = decimalString
   .refine((v) => Number(v) > 0, "O valor da nota precisa ser maior que zero.")

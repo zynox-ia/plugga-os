@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import {
   acaoDoLancamentoSchema,
+  lancamentoSchema,
   acoesDoLancamento,
   colunaDaEtapa,
   criarContaAPagarSchema,
@@ -55,5 +56,35 @@ describe("contrato do Financeiro", () => {
     assert.equal(quadroFinanceiroQuerySchema.safeParse({ situacao: "pagar" }).success, false);
     assert.equal(listarLancamentosQuerySchema.safeParse({ situacao: "cancelado", vencimento: "7" }).success, false);
     assert.equal(listarLancamentosQuerySchema.safeParse({ situacao: "cancelado" }).success, true);
+  });
+});
+
+describe("registrar a NF pela ficha da cobrança (PLU-361)", () => {
+  it("aceita só o número, e o resto da nota vem do lançamento (emissão e valor) ou do padrão", () => {
+    const acao = acaoDoLancamentoSchema.parse({ acao: "registrar_nf", numero: "000.410" });
+    assert.deepEqual(acao, { acao: "registrar_nf", numero: "410" });
+  });
+  it("aceita emissão, valor, modelo, série e chave, normalizados como na nota", () => {
+    const acao = acaoDoLancamentoSchema.parse({ acao: "registrar_nf", numero: "410", emitidaEm: "2026-11-20", valor: "2640.00", modelo: "nfse", serie: "001", chaveDeAcesso: "1".repeat(44) });
+    assert.deepEqual(acao, { acao: "registrar_nf", numero: "410", emitidaEm: "2026-11-20", valor: "2640.00", modelo: "nfse", serie: "1", chaveDeAcesso: "1".repeat(44) });
+  });
+  it("o número é o da nota (só algarismos, até 9): texto livre como NFS-e 2026/410 não vale mais", () => {
+    for (const numero of ["NFS-e 7", "2026/000410", "", "1234567890", "0"]) assert.equal(acaoDoLancamentoSchema.safeParse({ acao: "registrar_nf", numero }).success, false, numero);
+  });
+  it("recusa valor zero, data inexistente, modelo desconhecido e campo a mais", () => {
+    for (const extra of [{ valor: "0" }, { emitidaEm: "2026-02-30" }, { modelo: "cupom" }, { empresa: "waze" }]) {
+      assert.equal(acaoDoLancamentoSchema.safeParse({ acao: "registrar_nf", numero: "1", ...extra }).success, false, JSON.stringify(extra));
+    }
+  });
+});
+
+describe("a NF na ficha do lançamento (PLU-361)", () => {
+  it("o detalhe diz se a NF é uma nota do cadastro ou um registro anterior a ele", () => {
+    const campo = lancamentoSchema.shape.nf;
+    const registrada = { por: null, em: "2026-11-20T14:00:00.000Z" };
+    assert.equal(campo.safeParse({ numero: "410", notaId: "6f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b", legado: false, registrada }).success, true);
+    assert.equal(campo.safeParse({ numero: "NFS-e 7", notaId: null, legado: true, registrada }).success, true);
+    assert.equal(campo.safeParse(null).success, true);
+    assert.equal(campo.safeParse({ numero: "410", registrada }).success, false, "sem notaId e legado");
   });
 });

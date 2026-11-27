@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { diaDoCalendario } from "./compras.js";
+import { chaveDeAcessoSchema, modeloDaNotaSchema, numeroDaNotaSchema, serieDaNotaSchema } from "./notas-fiscais-campos.js";
 import { companyKeySchema } from "./organization.js";
 import { decimalString, isoDate, uuid } from "./primitivas.js";
 
@@ -306,7 +307,17 @@ export const acaoDoLancamentoSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("aprovar") }).strict(),
   z.object({ acao: z.literal("cancelar"), motivo }).strict(),
   z.object({ acao: z.literal("corrigir_valor"), valor: valorPositivo, motivo }).strict(),
-  z.object({ acao: z.literal("registrar_nf"), numero: textoObrigatorio(60) }).strict(),
+  // A NF da cobrança é uma nota do cadastro de Notas fiscais (PLU-361): nasce viva e vinculada a este lançamento. Sem emissão,
+  // valor e modelo informados, valem hoje (em Manaus), o valor da cobrança e NFS-e (a nota de serviço da Plugga).
+  z.object({
+    acao: z.literal("registrar_nf"),
+    numero: numeroDaNotaSchema,
+    serie: serieDaNotaSchema.nullable().optional(),
+    chaveDeAcesso: chaveDeAcessoSchema.nullable().optional(),
+    emitidaEm: diaDoCalendario.optional(),
+    valor: valorPositivo.optional(),
+    modelo: modeloDaNotaSchema.optional(),
+  }).strict(),
   z.object({ acao: z.literal("registrar_boleto") }).strict(),
   z.object({ acao: z.literal("registrar_envio"), canal: textoObrigatorio(60) }).strict(),
   z.object({ acao: z.literal("registrar_cobranca"), canal: textoObrigatorio(60), nota: textoOpcional(1000) }).strict(),
@@ -368,7 +379,7 @@ export type EnviarAnexo = z.infer<typeof enviarAnexoSchema>;
 export const tiposDeEventoDoLancamento = [
   "criado", "editado", "aprovado", "valor_corrigido", "nf_registrada", "boleto_registrado",
   "enviado", "cobranca_registrada", "pago", "recebido", "conciliado", "cancelado",
-  "anexo_enviado", "anexo_substituido",
+  "anexo_enviado", "anexo_substituido", "nf_desvinculada",
 ] as const;
 export const tipoDeEventoDoLancamentoSchema = z.enum(tiposDeEventoDoLancamento);
 
@@ -486,8 +497,11 @@ export const lancamentoSchema = lancamentoResumoSchema.extend({
   arquivos: z.array(anexoDoLancamentoSchema),
   comprovanteAtual: anexoDoLancamentoSchema.nullable(),
   linhaDoTempo: z.array(eventoDoLancamentoSchema),
-  /** Só na entrada. */
-  nf: z.object({ numero: z.string(), registrada: registro }).nullable(),
+  /**
+   * Só na entrada: a NF viva vinculada à cobrança, do cadastro de Notas fiscais (`notaId`), ou o registro anterior a esse cadastro
+   * (`legado`: só o número e quem registrou, sem nota; não se edita).
+   */
+  nf: z.object({ numero: z.string(), serie: z.string().nullable().optional(), notaId: uuid.nullable(), legado: z.boolean(), registrada: registro }).nullable(),
   envio: registro.extend({ canal: z.string() }).nullable(),
   cobrancas: z.array(registro.extend({ canal: z.string(), nota: z.string().nullable() })),
   ucs: z.array(z.object({ id: uuid, codigo: z.string() })),
