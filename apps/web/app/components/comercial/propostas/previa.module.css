@@ -74,6 +74,11 @@
 .termos dd { margin: 0.3cqw 0 0; color: #1d3b63; font-size: 1.6cqw; }
 
 @media print {
+  /* O CSS global trava html e body na altura da janela, com overflow escondido: o Chromium imprimia uma página só. */
+  :global(html[data-imprimindo-proposta]):has(.moldura),
+  :global(html[data-imprimindo-proposta]):has(.moldura) :global(body) { height: auto !important; min-height: 0 !important; overflow: visible !important; }
   .moldura { display: block; max-width: none; gap: 0; }
   .folha { border: 0; border-radius: 0; box-shadow: none; }
 }
+
+.hipotese { margin: 1.4cqw 0 0 !important; padding: 1.2cqw 1.6cqw; border: 1px solid #dbe5f0; border-radius: 1cqw; background: #f6f9fc; color: #1d3b63; font-size: 1.45cqw; line-height: 1.4; }

@@ -5,8 +5,10 @@ import { forwardRef, type ReactNode } from "react";
 import { COR_DA_EMPRESA, ROTULO_DA_EMPRESA } from "../../../lib/compras";
 import { diaLegivel, versaoVigente, type Proposta } from "../../../lib/propostas";
 import type { ResultadoDaProposta } from "../../../lib/propostas-solar";
+import { paginar } from "../../../lib/propostas-paginas";
+import { avisoDoFioB } from "../../../lib/propostas-premissas";
 import { QUEM_SOMOS, TERMOS_E_CONDICOES } from "../../../lib/propostas-textos";
-import { PaginaDaTabelaAnual, SecaoDasContas, PaginaDoDimensionamento, PaginaDoRetorno, PaginaDosProdutos, validadeEm, type DadosDaPrevia } from "./previa-paginas";
+import { ANOS_POR_FOLHA, CONTAS_NA_PRIMEIRA, CONTAS_POR_FOLHA, PaginaDaTabelaAnual, SecaoDasContas, PaginaDoDimensionamento, PaginaDoRetorno, PaginaDosProdutos, validadeEm, type DadosDaPrevia } from "./previa-paginas";
 import styles from "./previa.module.css";
 
 /** Uma folha A4 com o cabeçalho (empresa e número da proposta) e o rodapé (página). */
@@ -32,6 +34,9 @@ export const PreviaDaProposta = forwardRef<HTMLDivElement, { proposta: Proposta;
   const versao = versaoVigente(p);
   const dados: DadosDaPrevia = { entradas: versao.entradas, resultado, cidade: p.cidade, tipoDeTelhado: p.tipoDeTelhado, validade: validadeEm(versao.criadaEm, versao.validadeDias), criadaEm: versao.criadaEm };
   const empresa = ROTULO_DA_EMPRESA[p.empresa];
+  // Tabelas que podem crescer (contas, anos) passam para folhas de continuação: nada é cortado em silêncio.
+  const folhasDeContas = paginar(dados.entradas.contas, CONTAS_NA_PRIMEIRA, CONTAS_POR_FOLHA);
+  const folhasDeAnos = paginar(resultado.anos, ANOS_POR_FOLHA, ANOS_POR_FOLHA);
   const paginas: { aria: string; corpo: ReactNode }[] = [
     { aria: "capa, quem somos e contas consideradas", corpo: <>
       <header className={styles.capa}>
@@ -52,15 +57,16 @@ export const PreviaDaProposta = forwardRef<HTMLDivElement, { proposta: Proposta;
         <h4>Valores</h4>
         <ul className={styles.kit}>{QUEM_SOMOS.valores.map((v) => <li key={v}>{v}</li>)}</ul>
       </section>
-      <SecaoDasContas entradas={dados.entradas} />
+      <SecaoDasContas contas={folhasDeContas[0] ?? []} />
     </> },
+    ...folhasDeContas.slice(1).map((contas, i) => ({ aria: `contas consideradas, continuação ${i + 1}`, corpo: <SecaoDasContas contas={contas} continuacao /> })),
     { aria: "dimensionamento, consumo × geração e impacto ambiental", corpo: <PaginaDoDimensionamento {...dados} /> },
-    { aria: "fatura sem e com solar", corpo: <PaginaDaTabelaAnual anos={resultado.anos} /> },
+    ...folhasDeAnos.map((anos, i) => ({ aria: i ? "fatura sem e com solar, continuação" : "fatura sem e com solar", corpo: <PaginaDaTabelaAnual anos={anos} continuacao={i > 0} /> })),
     { aria: "produtos e formas de pagamento", corpo: <PaginaDosProdutos {...dados} /> },
     { aria: "retorno do investimento", corpo: <PaginaDoRetorno {...dados} /> },
     { aria: "termos e condições", corpo: <section className={styles.bloco}>
       <h3>Termos e condições</h3>
-      <dl className={styles.termos}>{TERMOS_E_CONDICOES.map((t) => <div key={t.titulo}><dt>{t.titulo}</dt><dd>{t.texto}</dd></div>)}</dl>
+      <dl className={styles.termos}>{[...TERMOS_E_CONDICOES, { titulo: "Simulação e Fio B", texto: avisoDoFioB(dados.entradas.premissas.fioBDe2029) }].map((t) => <div key={t.titulo}><dt>{t.titulo}</dt><dd>{t.texto}</dd></div>)}</dl>
       <p className={styles.legenda}>Proposta válida até {dados.validade}.</p>
     </section> },
   ];

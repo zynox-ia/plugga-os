@@ -1,6 +1,7 @@
 import { formatarReais, descricaoDaCondicao, diaLegivel } from "../../../lib/propostas";
 import { consumoDaConta, consumoDasContas, ROTULO_DAS_FASES, ROTULO_DA_INSTALACAO, type ContaDeEnergia } from "../../../lib/propostas-contas";
 import type { LinhaDoAno } from "../../../lib/propostas-retorno";
+import { avisoDoFioB } from "../../../lib/propostas-premissas";
 import { areaDoSistemaM2, formatarDecimal, ROTULO_DO_MES, somarDias, type EntradasDaProposta, type ResultadoDaProposta } from "../../../lib/propostas-solar";
 import { tempoDeRetorno } from "./resultado-para-o-cliente";
 import styles from "./previa.module.css";
@@ -9,14 +10,20 @@ const kwh = (n: number) => `${formatarDecimal(Math.round(n), 0)} kWh`;
 
 export type DadosDaPrevia = { entradas: EntradasDaProposta; resultado: ResultadoDaProposta; cidade: string; tipoDeTelhado: string; validade: string; criadaEm: string };
 
-/** As contas de energia consideradas na proposta. */
-export function SecaoDasContas({ entradas: e }: Pick<DadosDaPrevia, "entradas">) {
+/** Quantas linhas de contas cabem na primeira folha (com a capa e o "quem somos") e nas folhas de continuação. */
+export const CONTAS_NA_PRIMEIRA = 6;
+export const CONTAS_POR_FOLHA = 18;
+/** Quantos anos cabem por folha na tabela anual. */
+export const ANOS_POR_FOLHA = 28;
+
+/** As contas de energia consideradas na proposta; as que não cabem seguem na folha de continuação. */
+export function SecaoDasContas({ contas, continuacao = false }: { contas: readonly ContaDeEnergia[]; continuacao?: boolean }) {
   return <>
     <section className={styles.bloco}>
-      <h3>Contas consideradas</h3>
+      <h3>Contas consideradas{continuacao ? " (continuação)" : ""}</h3>
       <table className={styles.tabela}>
         <thead><tr><th scope="col">Conta</th><th scope="col">Fases</th><th scope="col">Consumo médio</th><th scope="col">Mínimo</th><th scope="col">Tarifa</th><th scope="col">Crédito</th></tr></thead>
-        <tbody>{e.contas.map((c: ContaDeEnergia) => <tr key={c.id}>
+        <tbody>{contas.map((c: ContaDeEnergia) => <tr key={c.id}>
           <th scope="row">{c.nome}<small>Grupo {c.grupo} · {c.distribuidora}</small></th>
           <td>{ROTULO_DAS_FASES[c.fases]}</td>
           <td>{kwh(consumoDaConta(c).reduce((s, v) => s + v, 0) / 12)}</td>
@@ -74,9 +81,9 @@ export function PaginaDoDimensionamento({ entradas: e, resultado: r, cidade, tip
 }
 
 /** A tabela ano a ano, sem e com solar. */
-export function PaginaDaTabelaAnual({ anos }: { anos: readonly LinhaDoAno[] }) {
+export function PaginaDaTabelaAnual({ anos, continuacao = false }: { anos: readonly LinhaDoAno[]; continuacao?: boolean }) {
   return <section className={styles.bloco}>
-    <h3>Fatura sem e com energia solar, ano a ano</h3>
+    <h3>Fatura sem e com energia solar, ano a ano{continuacao ? " (continuação)" : ""}</h3>
     <table className={`${styles.tabela} ${styles.compacta}`}>
       <thead><tr><th scope="col">Ano</th><th scope="col">Produção</th><th scope="col">Sem solar</th><th scope="col">Com solar</th><th scope="col">Economia</th></tr></thead>
       <tbody>{anos.map((a) => <tr key={a.ano}><th scope="row">{a.ano}</th><td>{kwh(a.producaoKwh)}</td><td>{formatarReais(a.faturaSemSolar, true)}</td><td>{formatarReais(a.faturaComSolar, true)}</td><td>{formatarReais(a.economia, true)}</td></tr>)}</tbody>
@@ -121,7 +128,7 @@ export function PaginaDoRetorno({ entradas: e, resultado: r }: DadosDaPrevia) {
       <h3>Retorno do investimento em {r.anos.length} anos</h3>
       <dl className={styles.numeros}>
         <div><dt>Payback</dt><dd>{tempoDeRetorno(r.paybackMeses)}</dd></div>
-        <div><dt>TIR</dt><dd>{r.tir === null ? "—" : `${formatarDecimal(r.tir * 100, 1)}% ao ano`}</dd></div>
+        <div><dt>TIR</dt><dd>{r.tirIndefinida ? "Não definida" : r.tir === null ? "—" : `${formatarDecimal(r.tir * 100, 1)}% ao ano`}</dd></div>
         <div><dt>VPL (TMA {formatarDecimal(e.premissas.tma * 100, 1)}%)</dt><dd>{formatarReais(r.vpl, true)}</dd></div>
         <div><dt>Economia em {r.anos.length} anos</dt><dd>{formatarReais(r.economia25Anos, true)}</dd></div>
       </dl>
@@ -132,6 +139,7 @@ export function PaginaDoRetorno({ entradas: e, resultado: r }: DadosDaPrevia) {
         <text x="6" y="108">Hoje</text><text x="234" y="108" textAnchor="end">{r.anos[r.anos.length - 1]?.ano}</text>
       </svg>
       <p className={styles.legenda}>Resultado líquido acumulado de {formatarReais(r.resultadoLiquido25Anos, true)}, já descontados o investimento, o OPEX e a troca do inversor.</p>
+      <p className={styles.hipotese}>{avisoDoFioB(e.premissas.fioBDe2029)}</p>
       <h4 className={styles.sub2}>Marcos do retorno</h4>
       <table className={styles.tabela}>
         <thead><tr><th scope="col">Ano</th><th scope="col">Economia acumulada</th><th scope="col">Resultado acumulado</th></tr></thead>
