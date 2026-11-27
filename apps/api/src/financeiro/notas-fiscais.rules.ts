@@ -2,8 +2,8 @@ import {
   ARQUIVO_DA_NOTA_MAX_BYTES,
   LIMITE_DA_LEITURA_DO_XML,
   alcancaTela,
-  dadosDaNfe,
   formatoDoArquivoDaNota,
+  lerXmlDaNota,
   type Acesso,
   type CompanyKey,
   type DadosDaNfe,
@@ -87,45 +87,65 @@ export function mensagemDoNumeroRepetido(repetida: { tipo: TipoDeLancamento; emp
 
 // ---------------------------------------------------------------- arquivo
 
+/** O que o XML de NF-e diz da nota: número, série e chave. É o que se guarda para conferir correções e trocas depois. */
+export type IdentidadeDoXml = { numero: string; serie: string | null; chave: string };
+
 export type ConferenciaDoArquivo = {
   formato: FormatoDoArquivoDaNota | null;
   tipo: "application/pdf" | "application/xml" | null;
-  /** Acima de 25 MB. */
+  /** PDF acima de 25 MB. */
   grande: boolean;
-  /** O que o XML da NF-e diz; nulo se o arquivo não é um XML de NF-e (ou passa do limite de leitura). */
+  /** XML acima dos 2 MB do leitor: não se guarda o que não se lê. */
+  xmlGrande: boolean;
+  /** O que o XML da NF-e diz; nulo se o arquivo é PDF ou um XML que não é de NF-e. */
   dados: DadosDaNfe | null;
-  /** O que não bate entre o arquivo e o que foi informado, por campo da nota. */
+  identidade: IdentidadeDoXml | null;
+  /** O que impede o arquivo: não bate com o informado, ou se declara NF-e e não dá para ler. */
   problemas: { campo: string; problema: string }[];
+  /** O que não impede, mas fica no histórico: um XML que não é de NF-e foi guardado sem conferência. */
+  avisos: string[];
 };
 
+export const PROBLEMA_DO_XML_ILEGIVEL = "O XML se declara NF-e, mas não foi possível lê-lo (malformado, cortado ou sem o número e a chave). Envie o XML original da NF-e ou o PDF.";
+export const AVISO_DO_XML_DE_OUTRO_TIPO = "O XML não é de NF-e: não foi conferido com o número, a série e a chave informados.";
+
+/** O número, a série e a chave que o XML diz, contra os da nota; série e chave só contradizem quando a nota as tem. */
+export function cruzarComANota(
+  xml: IdentidadeDoXml,
+  nota: { numero: string; serie: string | null; chaveDeAcesso: string | null },
+): { campo: string; problema: string }[] {
+  const problemas: { campo: string; problema: string }[] = [];
+  if (xml.numero !== nota.numero) problemas.push({ campo: "numero", problema: `O número do XML (${xml.numero}) é diferente do da nota (${nota.numero}).` });
+  if (nota.serie && xml.serie && xml.serie !== nota.serie) problemas.push({ campo: "serie", problema: `A série do XML (${xml.serie}) é diferente da da nota (${nota.serie}).` });
+  if (nota.chaveDeAcesso && xml.chave !== nota.chaveDeAcesso) problemas.push({ campo: "chaveDeAcesso", problema: "A chave de acesso do XML é diferente da da nota." });
+  return problemas;
+}
+
 /**
- * Confere o arquivo pelo conteúdo, nunca pelo nome: PDF ou XML, até 25 MB. O XML de NF-e é lido
- * (até 2 MB) com o leitor seguro do pacote compartilhado e cruzado com o que foi informado: a chave
- * de acesso (quando informada) e o número têm de ser os da nota. Um XML que não é de NF-e (uma NFS-e
- * municipal) é guardado sem cruzamento.
+ * Confere o arquivo pelo conteúdo, nunca pelo nome: PDF até 25 MB ou XML até 2 MB (o que o leitor lê). O
+ * XML que se declara NF-e tem de ser lido e bater com a nota (número, série e chave); o que se declara NF-e
+ * e não se lê é recusado, para não passar por municipal. Sem `informado` (troca e correção), o cruzamento fica para a gravação,
+ * sob o lock da nota. O XML de outro tipo (NFS-e municipal, por exemplo)
+ * é guardado sem cruzar nada, com aviso.
  */
 export function conferirArquivoDaNota(
   conteudo: Buffer,
   _nomeOriginal: string,
-  informado: { numero: string; chaveDeAcesso: string | null },
+  informado: { numero: string; serie: string | null; chaveDeAcesso: string | null } | null,
 ): ConferenciaDoArquivo {
-  const vazio = { formato: null, tipo: null, grande: false, dados: null, problemas: [] };
+  const vazio: ConferenciaDoArquivo = { formato: null, tipo: null, grande: false, xmlGrande: false, dados: null, identidade: null, problemas: [], avisos: [] };
   if (conteudo.length === 0) return vazio;
   if (conteudo.length > ARQUIVO_DA_NOTA_MAX_BYTES) return { ...vazio, grande: true };
   const formato = formatoDoArquivoDaNota(conteudo.subarray(0, 64));
   if (formato === null) return vazio;
   if (formato === "pdf") return { ...vazio, formato, tipo: "application/pdf" };
-  const dados = conteudo.length <= LIMITE_DA_LEITURA_DO_XML ? dadosDaNfe(conteudo.toString("utf8")) : null;
-  const problemas: { campo: string; problema: string }[] = [];
-  if (dados) {
-    if (informado.chaveDeAcesso && dados.chave && dados.chave !== informado.chaveDeAcesso) {
-      problemas.push({ campo: "chaveDeAcesso", problema: "A chave de acesso do XML é diferente da informada." });
-    }
-    if (dados.numero && dados.numero !== informado.numero) {
-      problemas.push({ campo: "numero", problema: `O número do XML (${dados.numero}) é diferente do informado.` });
-    }
-  }
-  return { ...vazio, formato, tipo: "application/xml", dados, problemas };
+  if (conteudo.length > LIMITE_DA_LEITURA_DO_XML) return { ...vazio, formato, tipo: "application/xml", xmlGrande: true };
+  const leitura = lerXmlDaNota(conteudo.toString("utf8"));
+  if (leitura.situacao === "outro") return { ...vazio, formato, tipo: "application/xml", avisos: [AVISO_DO_XML_DE_OUTRO_TIPO] };
+  if (leitura.situacao === "nfe_ilegivel") return { ...vazio, formato, tipo: "application/xml", problemas: [{ campo: "arquivo", problema: PROBLEMA_DO_XML_ILEGIVEL }] };
+  const { dados } = leitura;
+  const identidade: IdentidadeDoXml = { numero: dados.numero!, serie: dados.serie, chave: dados.chave! };
+  return { ...vazio, formato, tipo: "application/xml", dados, identidade, problemas: informado ? cruzarComANota(identidade, informado) : [] };
 }
 
 /** O que o XML diz de CNPJ e a empresa da nota não confere: aviso no histórico, nunca recusa (a nota pode ser da matriz ou de filial). */

@@ -4,13 +4,13 @@ import type { Response } from "express";
 import {
   ARQUIVO_DA_NOTA_MAX_BYTES,
   cancelarNotaSchema,
-  editarNotaSchema,
+  editarNotaCorpoSchema,
   excluirNotaSchema,
   listarNotasQuerySchema,
   opcoesDasNotasQuerySchema,
   registrarNotaCorpoSchema,
   type CancelarNota,
-  type EditarNota,
+  type EditarNotaCorpo,
   type ExcluirNota,
   type ListaDasNotas,
   type ListarNotasQuery,
@@ -32,8 +32,11 @@ import { cabecalhoDisposicao } from "../lead-documentos/lead-documentos.rules";
 import { FinanceiroHabilitadoGuard } from "./financeiro-habilitado.guard";
 import { NotasFiscaisService, type ArquivoDaNotaParaBaixar } from "./notas-fiscais.service";
 
-/** O limite do multer folga sobre o da nota: quem diz "grande demais" é o serviço, com a mensagem certa. */
-const COM_ARQUIVO = UmArquivo("arquivo", ARQUIVO_DA_NOTA_MAX_BYTES * 2);
+/**
+ * O buffer do multipart não passa do maior limite real (o PDF, 25 MB) mais 1 byte: um arquivo maior é recusado pelo multer
+ * como "arquivo grande demais" e nunca ocupa a memória. O limite do XML (2 MB) é conferido pelo serviço, com a mensagem certa.
+ */
+const COM_ARQUIVO = UmArquivo("arquivo", ARQUIVO_DA_NOTA_MAX_BYTES + 1);
 
 /**
  * Notas fiscais do Financeiro (PLU-361). A tela Fiscal vê e registra as duas listas; Contas a receber e
@@ -76,15 +79,17 @@ export class NotasFiscaisController {
     return this.notas.registrar(corpo.dados, arquivo && { buffer: arquivo.buffer, nomeOriginal: arquivo.originalname }, principal);
   }
 
-  /** A correção, com motivo; o antes e o depois ficam no histórico. */
+  /** A correção, com motivo (multipart: `dados` em JSON e, se houver, o `arquivo` novo); o antes e o depois ficam no histórico. */
   @Patch(":id")
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  @UseInterceptors(COM_ARQUIVO)
   corrigir(
     @Param("id", ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(editarNotaSchema)) dados: EditarNota,
+    @Body(new ZodValidationPipe(editarNotaCorpoSchema)) corpo: EditarNotaCorpo,
+    @UploadedFile() arquivo: Express.Multer.File | undefined,
     @CurrentPrincipal() principal: AuthPrincipal,
   ): Promise<NotaFiscalDetalhada> {
-    return this.notas.corrigir(id, dados, principal);
+    return this.notas.corrigir(id, corpo.dados, arquivo && { buffer: arquivo.buffer, nomeOriginal: arquivo.originalname }, principal);
   }
 
   @Post(":id/cancelar")

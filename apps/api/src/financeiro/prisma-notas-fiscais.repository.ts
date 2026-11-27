@@ -25,12 +25,14 @@ import type { AuthPrincipal } from "../core/auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
 import { codigoDoLancamento } from "./financeiro.rules";
 import {
+  cruzarComANota,
   diferencasDosCampos,
   etapaImpedeBaixaDaNota,
   mensagemDoNumeroRepetido,
   problemaDaDataDaNota,
   registraLado,
   veLado,
+  type IdentidadeDoXml,
   type PapelNasNotas,
 } from "./notas-fiscais.rules";
 
@@ -42,7 +44,23 @@ import {
  */
 
 /** O arquivo de uma nota no armazenamento. */
-export type ArquivoGuardadoDaNota = { chave: string; nome: string; tamanho: number; tipo: "application/pdf" | "application/xml" };
+export type ArquivoGuardadoDaNota = {
+  chave: string;
+  nome: string;
+  tamanho: number;
+  tipo: "application/pdf" | "application/xml";
+  /** O que o XML de NF-e diz (número, série e chave); guardado para conferir as correções e as trocas seguintes. */
+  identidade?: IdentidadeDoXml | null;
+};
+
+/** A nota como ficará, para o arquivo conferir a identidade. */
+export type NotaParaConferir = { numero: string; serie: string | null; chaveDeAcesso: string | null };
+
+/**
+ * Um arquivo novo para uma nota que já existe (troca ou correção com o arquivo). `conferir` roda DENTRO da transação, com
+ * a nota travada, contra os valores que ela terá: uma correção que acabou de passar não deixa o arquivo antigo valer.
+ */
+export type TrocaDeArquivo = { arquivo: ArquivoGuardadoDaNota; avisos: string[]; conferir: (nota: NotaParaConferir) => void };
 
 type LinhaDaNota = {
   id: string;
@@ -63,6 +81,9 @@ type LinhaDaNota = {
   arquivo_nome: string | null;
   arquivo_tamanho: number | null;
   arquivo_tipo: string | null;
+  xml_numero: string | null;
+  xml_serie: string | null;
+  xml_chave: string | null;
   estado: "viva" | "cancelada" | "excluida";
   cancelada_em: Date | null;
   cancelamento_motivo: string | null;
@@ -93,7 +114,7 @@ type LinhaDeCliente = { id: string; name: string; city: string | null; state: st
 const SELECT_DA_NOTA = Prisma.sql`
   SELECT n.id, n.tipo, n.company_id, n.modelo, n.numero, n.serie, n.chave_acesso, n.emitida_em, n.valor::text AS valor,
     n.client_id, n.fornecedor_id, f.nome AS fornecedor_nome, f.cidade AS fornecedor_cidade, f.uf AS fornecedor_uf,
-    n.lancamento_id, n.arquivo_nome, n.arquivo_tamanho, n.arquivo_tipo, n.estado,
+    n.lancamento_id, n.arquivo_nome, n.arquivo_tamanho, n.arquivo_tipo, n.xml_numero, n.xml_serie, n.xml_chave, n.estado,
     n.cancelada_em, n.cancelamento_motivo, n.cancelada_por_id, cu.name AS cancelada_por_nome,
     n.registrada_em, n.registrada_por_id, ru.name AS registrada_por_nome
   FROM public.notas_fiscais n
@@ -233,11 +254,12 @@ export class PrismaNotasFiscaisRepository {
       await this.conferirRepetida(tx, { id: null, tipo: dados.tipo, empresa: dados.empresa, modelo: dados.modelo, serie: dados.serie ?? null, numero: dados.numero, contraparteId: dados.contraparteId, chave: dados.chaveDeAcesso ?? null });
       await tx.$executeRaw`
         INSERT INTO public.notas_fiscais (id, tipo, company_id, modelo, numero, serie, chave_acesso, emitida_em, valor, client_id, fornecedor_id, lancamento_id,
-          arquivo_chave, arquivo_nome, arquivo_tamanho, arquivo_tipo, registrada_em, registrada_por_id, atualizada_em)
+          arquivo_chave, arquivo_nome, arquivo_tamanho, arquivo_tipo, xml_numero, xml_serie, xml_chave, registrada_em, registrada_por_id, atualizada_em)
         VALUES (${id}::uuid, ${dados.tipo}::public.financeiro_tipo_lancamento, ${dados.empresa}, ${dados.modelo}::public.nota_fiscal_modelo, ${dados.numero}, ${dados.serie ?? null},
           ${dados.chaveDeAcesso ?? null}, ${inicioDoDiaEmManaus(dados.emitidaEm)}, ${dados.valor}::numeric,
           ${dados.tipo === "entrada" ? dados.contraparteId : null}::uuid, ${dados.tipo === "saida" ? dados.contraparteId : null}::uuid, ${dados.lancamentoId ?? null}::uuid,
           ${arquivo?.chave ?? null}, ${arquivo?.nome ?? null}, ${arquivo?.tamanho ?? null}::integer, ${arquivo?.tipo ?? null},
+          ${arquivo?.identidade?.numero ?? null}, ${arquivo?.identidade?.serie ?? null}, ${arquivo?.identidade?.chave ?? null},
           ${agora}, ${principal.id}::uuid, ${agora})`;
       await this.historia(tx, id, "registrada", principal, agora, { avisos });
       await this.registrar(tx, "financeiro.nota_fiscal.registrada", id, dados.empresa, principal, { tipo: dados.tipo, modelo: dados.modelo, comArquivo: arquivo !== null, comLancamento: Boolean(dados.lancamentoId) });
@@ -245,7 +267,7 @@ export class PrismaNotasFiscaisRepository {
   }
 
   /** A correção, com motivo: o antes e o depois de cada campo vão ao histórico; o vínculo muda com entrada própria. */
-  async corrigir(id: string, dados: EditarNota, principal: AuthPrincipal, papel: PapelNasNotas, agora: Date): Promise<void> {
+  async corrigir(id: string, dados: EditarNota, principal: AuthPrincipal, papel: PapelNasNotas, agora: Date, troca?: TrocaDeArquivo): Promise<void> {
     if (!papel.gerencia) throw new AcessoNegado("Só a gerência do Financeiro corrige uma nota fiscal.");
     const { motivo, ...mudancas } = dados;
     await this.prisma.comContexto(async (tx) => {
@@ -285,7 +307,17 @@ export class PrismaNotasFiscaisRepository {
       const antesTexto: CamposComparaveis = { modelo: atual.modelo, numero: atual.numero, serie: atual.serie, chaveDeAcesso: atual.chave_acesso, emitidaEm: diaEmManaus(atual.emitida_em), valor: dinheiro(atual.valor), contraparte: nomeAntes };
       const depoisTexto: CamposComparaveis = { modelo: depois.modelo, numero: depois.numero, serie: depois.serie, chaveDeAcesso: depois.chave, emitidaEm: depois.emitidaEm, valor: depois.valor, contraparte: nomeDepois };
       const campos = diferencasDosCampos({ ...antesTexto }, { ...depoisTexto });
-      if (Object.keys(campos).length === 0 && !trocouVinculo) throw new RequisicaoInvalida("Nada mudou.", [{ campo: "motivo", problema: "Nada para corrigir." }]);
+      if (Object.keys(campos).length === 0 && !trocouVinculo && !troca) throw new RequisicaoInvalida("Nada mudou.", [{ campo: "motivo", problema: "Nada para corrigir." }]);
+
+      // O arquivo tem de bater com a nota como ela ficará: o XML novo vem junto, ou o XML que já está anexado (de NF-e) já diz o mesmo.
+      const comoFicara: NotaParaConferir = { numero: depois.numero, serie: depois.serie, chaveDeAcesso: depois.chave };
+      if (troca) troca.conferir(comoFicara);
+      else if (atual.xml_numero && atual.xml_chave) {
+        const problemas = cruzarComANota({ numero: atual.xml_numero, serie: atual.xml_serie, chave: atual.xml_chave }, comoFicara);
+        if (problemas.length) {
+          throw new RequisicaoInvalida(`O XML anexado é da nota nº ${atual.xml_numero}: envie o XML da nota corrigida junto com a correção. ${problemas.map((p) => p.problema).join(" ")}`, problemas);
+        }
+      }
 
       await tx.$executeRaw`
         UPDATE public.notas_fiscais SET modelo = ${depois.modelo}::public.nota_fiscal_modelo, numero = ${depois.numero}, serie = ${depois.serie}, chave_acesso = ${depois.chave},
@@ -293,28 +325,42 @@ export class PrismaNotasFiscaisRepository {
           client_id = ${atual.tipo === "entrada" ? contraparteId : null}::uuid, fornecedor_id = ${atual.tipo === "saida" ? contraparteId : null}::uuid,
           lancamento_id = ${lancamentoNovo}::uuid, atualizada_em = ${agora}
         WHERE id = ${id}::uuid`;
+      if (troca) await this.gravarArquivo(tx, id, atual, troca, principal, agora);
       if (Object.keys(campos).length > 0) await this.historia(tx, id, "corrigida", principal, agora, { campos }, motivo);
       if (trocouVinculo) {
         const de = anterior ? codigoDoLancamento(anterior.tipo, anterior.numero) : null;
         const para = novo ? codigoDoLancamento(novo.tipo, novo.numero) : null;
         await this.historia(tx, id, para ? "vinculada" : "desvinculada", principal, agora, { campos: { lancamento: { de, para } } }, motivo);
       }
-      await this.registrar(tx, "financeiro.nota_fiscal.corrigida", id, atual.company_id, principal, { campos: Object.keys(campos), vinculo: trocouVinculo });
+      await this.registrar(tx, "financeiro.nota_fiscal.corrigida", id, atual.company_id, principal, { campos: Object.keys(campos), vinculo: trocouVinculo, comArquivo: Boolean(troca) });
     });
   }
 
-  /** O arquivo novo da nota; o antigo fica no armazenamento (nada se apaga) e a troca vai ao histórico. */
-  async trocarArquivo(id: string, arquivo: ArquivoGuardadoDaNota, principal: AuthPrincipal, papel: PapelNasNotas, agora: Date): Promise<void> {
+  /**
+   * O arquivo novo da nota; o antigo fica no armazenamento (nada se apaga) e a troca vai ao histórico. A conferência da identidade
+   * (número, série e chave do XML contra a nota) roda aqui, sob o lock da nota: vale a nota como ela está agora, não como estava
+   * quando o arquivo foi lido.
+   */
+  async trocarArquivo(id: string, troca: TrocaDeArquivo, principal: AuthPrincipal, papel: PapelNasNotas, agora: Date): Promise<void> {
     if (!papel.gerencia) throw new AcessoNegado("Só a gerência do Financeiro troca o arquivo de uma nota fiscal.");
     await this.prisma.comContexto(async (tx) => {
       const atual = await this.travar(tx, id, papel);
       if (atual.estado !== "viva") throw new EstadoInvalido("A nota está cancelada: não se altera.");
-      await tx.$executeRaw`
-        UPDATE public.notas_fiscais SET arquivo_chave = ${arquivo.chave}, arquivo_nome = ${arquivo.nome}, arquivo_tamanho = ${arquivo.tamanho}::integer, arquivo_tipo = ${arquivo.tipo}, atualizada_em = ${agora}
-        WHERE id = ${id}::uuid`;
-      await this.historia(tx, id, "arquivo_substituido", principal, agora, { campos: { arquivo: { de: atual.arquivo_nome, para: arquivo.nome } } });
-      await this.registrar(tx, "financeiro.nota_fiscal.arquivo_substituido", id, atual.company_id, principal, { primeiro: atual.arquivo_nome === null });
+      troca.conferir({ numero: atual.numero, serie: atual.serie, chaveDeAcesso: atual.chave_acesso });
+      await tx.$executeRaw`UPDATE public.notas_fiscais SET atualizada_em = ${agora} WHERE id = ${id}::uuid`;
+      await this.gravarArquivo(tx, id, atual, troca, principal, agora);
     });
+  }
+
+  private async gravarArquivo(tx: Prisma.TransactionClient, id: string, atual: Pick<LinhaDaNota, "company_id" | "arquivo_nome">, troca: TrocaDeArquivo, principal: AuthPrincipal, agora: Date): Promise<void> {
+    const { arquivo } = troca;
+    const nomeAntes = atual.arquivo_nome;
+    await tx.$executeRaw`
+      UPDATE public.notas_fiscais SET arquivo_chave = ${arquivo.chave}, arquivo_nome = ${arquivo.nome}, arquivo_tamanho = ${arquivo.tamanho}::integer, arquivo_tipo = ${arquivo.tipo},
+        xml_numero = ${arquivo.identidade?.numero ?? null}, xml_serie = ${arquivo.identidade?.serie ?? null}, xml_chave = ${arquivo.identidade?.chave ?? null}, atualizada_em = ${agora}
+      WHERE id = ${id}::uuid`;
+    await this.historia(tx, id, "arquivo_substituido", principal, agora, { campos: { arquivo: { de: nomeAntes, para: arquivo.nome } }, avisos: troca.avisos });
+    await this.registrar(tx, "financeiro.nota_fiscal.arquivo_substituido", id, atual.company_id, principal, { primeiro: nomeAntes === null });
   }
 
   /** Cancela com motivo: a nota fica na lista, com selo, fora dos totais e sem vínculo. */
@@ -443,9 +489,10 @@ export class PrismaNotasFiscaisRepository {
       throw new Conflito(mensagem, [{ campo: "numero", problema: mensagem }]);
     }
     if (n.chave) {
-      const [usada] = await tx.$queryRaw<{ numero: string }[]>`SELECT n.numero FROM public.notas_fiscais n WHERE n.estado <> 'excluida' ${semEla} AND n.chave_acesso = ${n.chave} LIMIT 1`;
+      const [usada] = await tx.$queryRaw<{ numero: string; company_id: string }[]>`SELECT n.numero, n.company_id FROM public.notas_fiscais n WHERE n.estado <> 'excluida' ${semEla} AND n.chave_acesso = ${n.chave} LIMIT 1`;
       if (usada) {
-        const mensagem = `Esta chave de acesso já está registrada na nota nº ${usada.numero}.`;
+        // A nota de outra empresa não se descreve (nem número, nem empresa, nem data): só a da mesma empresa, que a pessoa enxerga.
+        const mensagem = usada.company_id === n.empresa ? `Esta chave de acesso já está registrada na nota nº ${usada.numero}.` : "Esta chave de acesso já está registrada.";
         throw new Conflito(mensagem, [{ campo: "chaveDeAcesso", problema: mensagem }]);
       }
     }

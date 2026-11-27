@@ -4,6 +4,7 @@ import type { Acesso } from "@plugga/shared";
 import {
   avisosDoXml,
   conferirArquivoDaNota,
+  cruzarComANota,
   diferencasDosCampos,
   etapaImpedeBaixaDaNota,
   mensagemDoNumeroRepetido,
@@ -75,38 +76,63 @@ describe("o número repetido (PLU-361)", () => {
 
 const NS = "http://www.portalfiscal.inf.br/nfe";
 const CHAVE = "13261100000000000191550010000459011000459019";
-const xml = (chave = CHAVE, numero = "45901", emitente = "00000000000191") =>
-  `<?xml version="1.0"?><nfeProc xmlns="${NS}"><NFe><infNFe Id="NFe${chave}"><ide><serie>1</serie><nNF>${numero}</nNF></ide><emit><CNPJ>${emitente}</CNPJ></emit></infNFe></NFe></nfeProc>`;
+const xml = (chave = CHAVE, numero = "45901", emitente = "00000000000191", serie = "1") =>
+  `<?xml version="1.0"?><nfeProc xmlns="${NS}"><NFe><infNFe Id="NFe${chave}"><ide><serie>${serie}</serie><nNF>${numero}</nNF></ide><emit><CNPJ>${emitente}</CNPJ></emit></infNFe></NFe></nfeProc>`;
 const pdf = Buffer.from("%PDF-1.7\n%conteudo");
 
 describe("conferir o arquivo da nota (PLU-361)", () => {
-  const esperado = { numero: "45901", chaveDeAcesso: CHAVE as string | null };
+  const esperado = { numero: "45901", serie: "1" as string | null, chaveDeAcesso: CHAVE as string | null };
   it("PDF: o formato sai do conteúdo, o nome não conta", () => {
-    expect(conferirArquivoDaNota(pdf, "qualquer.xml", esperado)).toMatchObject({ formato: "pdf", tipo: "application/pdf", problemas: [] });
+    expect(conferirArquivoDaNota(pdf, "qualquer.xml", esperado)).toMatchObject({ formato: "pdf", tipo: "application/pdf", problemas: [], avisos: [], identidade: null });
   });
-  it("XML da NF-e que bate com o informado passa, e devolve o que leu", () => {
+  it("XML da NF-e que bate com o informado passa, e devolve o que leu e a identidade para guardar", () => {
     const r = conferirArquivoDaNota(Buffer.from(xml()), "nota.pdf", esperado);
-    expect(r).toMatchObject({ formato: "xml", tipo: "application/xml", problemas: [] });
+    expect(r).toMatchObject({ formato: "xml", tipo: "application/xml", problemas: [], avisos: [], identidade: { numero: "45901", serie: "1", chave: CHAVE } });
     expect(r.dados?.emitenteDocumento).toBe("00000000000191");
   });
-  it("XML com chave ou número diferentes do informado é recusado, por campo", () => {
-    const r = conferirArquivoDaNota(Buffer.from(xml(CHAVE.replace(/9$/, "8"), "7")), "n.xml", esperado);
-    expect(r.problemas.map((p) => p.campo).sort()).toEqual(["chaveDeAcesso", "numero"]);
+  it("XML com chave, número ou série diferentes do informado é recusado, por campo", () => {
+    const r = conferirArquivoDaNota(Buffer.from(xml(CHAVE.replace(/9$/, "8"), "7", undefined, "2")), "n.xml", esperado);
+    expect(r.problemas.map((p) => p.campo).sort()).toEqual(["chaveDeAcesso", "numero", "serie"]);
   });
-  it("sem chave informada, não há o que cruzar com a chave do XML", () => {
-    expect(conferirArquivoDaNota(Buffer.from(xml()), "n.xml", { numero: "45901", chaveDeAcesso: null }).problemas).toEqual([]);
+  it("sem chave ou série informadas, não há o que cruzar com elas", () => {
+    expect(conferirArquivoDaNota(Buffer.from(xml()), "n.xml", { numero: "45901", serie: null, chaveDeAcesso: null }).problemas).toEqual([]);
   });
-  it("XML que não é NF-e (uma NFS-e municipal) é aceito sem cruzar nada", () => {
-    expect(conferirArquivoDaNota(Buffer.from("<?xml version=\"1.0\"?><CompNfse><Numero>7</Numero></CompNfse>"), "n.xml", esperado)).toMatchObject({ formato: "xml", problemas: [], dados: null });
+  it("o XML que se declara NF-e e não dá para ler é recusado, e não passa por municipal", () => {
+    for (const ruim of [xml().slice(0, 150), xml().replace("</ide>", "</emit>"), xml("123"), xml().replace("<nfeProc", '<!DOCTYPE x [<!ENTITY a "b">]><nfeProc')]) {
+      const r = conferirArquivoDaNota(Buffer.from(ruim), "n.xml", esperado);
+      expect(r.formato).toBe("xml");
+      expect(r.problemas).toEqual([{ campo: "arquivo", problema: "O XML se declara NF-e, mas não foi possível lê-lo (malformado, cortado ou sem o número e a chave). Envie o XML original da NF-e ou o PDF." }]);
+    }
+  });
+  it("XML de outro tipo (uma NFS-e municipal) é aceito sem cruzar nada, com aviso", () => {
+    expect(conferirArquivoDaNota(Buffer.from('<?xml version="1.0"?><CompNfse><Numero>7</Numero></CompNfse>'), "n.xml", esperado))
+      .toMatchObject({ formato: "xml", problemas: [], dados: null, identidade: null, avisos: ["O XML não é de NF-e: não foi conferido com o número, a série e a chave informados."] });
   });
   it("o que não é PDF nem XML, vazio ou grande demais não passa", () => {
     expect(conferirArquivoDaNota(Buffer.from("MZ\u0090\u0000bin"), "n.pdf", esperado).formato).toBeNull();
     expect(conferirArquivoDaNota(Buffer.alloc(0), "n.pdf", esperado).formato).toBeNull();
     expect(conferirArquivoDaNota(Buffer.alloc(25 * 1024 * 1024 + 1, 0x20), "n.pdf", esperado).grande).toBe(true);
   });
-  it("XML maior que o limite de leitura é guardado, mas não é lido nem cruzado", () => {
+  it("o XML tem de caber nos 2 MB do leitor: acima disso é recusado, nunca guardado sem leitura", () => {
     const grande = Buffer.from(xml() + " ".repeat(2 * 1024 * 1024));
-    expect(conferirArquivoDaNota(grande, "n.xml", { numero: "1", chaveDeAcesso: CHAVE })).toMatchObject({ formato: "xml", problemas: [], dados: null });
+    expect(conferirArquivoDaNota(grande, "n.xml", esperado)).toMatchObject({ formato: "xml", xmlGrande: true, identidade: null });
+  });
+  it("o PDF pode ter até 25 MB", () => {
+    expect(conferirArquivoDaNota(Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(24 * 1024 * 1024)]), "n.pdf", esperado)).toMatchObject({ formato: "pdf", grande: false });
+  });
+});
+
+describe("a identidade do XML contra a nota que o guarda (PLU-361)", () => {
+  const identidade = { numero: "45901", serie: "1" as string | null, chave: CHAVE };
+  it("bate quando número, série e chave são os mesmos", () => {
+    expect(cruzarComANota(identidade, { numero: "45901", serie: "1", chaveDeAcesso: CHAVE })).toEqual([]);
+  });
+  it("série e chave não informadas na nota não contradizem o XML; o número sim", () => {
+    expect(cruzarComANota(identidade, { numero: "45901", serie: null, chaveDeAcesso: null })).toEqual([]);
+    expect(cruzarComANota(identidade, { numero: "45902", serie: null, chaveDeAcesso: null }).map((p) => p.campo)).toEqual(["numero"]);
+  });
+  it("diz qual campo diverge", () => {
+    expect(cruzarComANota(identidade, { numero: "1", serie: "2", chaveDeAcesso: CHAVE.replace(/9$/, "8") }).map((p) => p.campo).sort()).toEqual(["chaveDeAcesso", "numero", "serie"]);
   });
 });
 

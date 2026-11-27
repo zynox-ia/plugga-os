@@ -7,6 +7,7 @@ import {
   notaFiscalDetalhadaSchema,
   opcoesDasNotasSchema,
   type CancelarNota,
+  type CompanyKey,
   type CriarNota,
   type EditarNota,
   type ExcluirNota,
@@ -22,8 +23,8 @@ import type { AuthPrincipal } from "../core/auth/auth.types";
 import { ArmazenamentoDeDocumentos } from "../lead-documentos/armazenamento-de-documentos";
 import { nomeSeguro } from "../lead-documentos/lead-documentos.rules";
 import { RELOGIO_DO_FINANCEIRO, type Relogio } from "./financeiro.service";
-import { avisosDoXml, conferirArquivoDaNota, papelNasNotas, registraLado, type PapelNasNotas } from "./notas-fiscais.rules";
-import { PrismaNotasFiscaisRepository, type ArquivoGuardadoDaNota } from "./prisma-notas-fiscais.repository";
+import { avisosDoXml, conferirArquivoDaNota, cruzarComANota, papelNasNotas, registraLado, type PapelNasNotas } from "./notas-fiscais.rules";
+import { PrismaNotasFiscaisRepository, type ArquivoGuardadoDaNota, type TrocaDeArquivo } from "./prisma-notas-fiscais.repository";
 
 export type ArquivoRecebido = { buffer: Buffer; nomeOriginal: string };
 export type ArquivoDaNotaParaBaixar = { arquivo: ArquivoGuardadoDaNota; stream: NodeJS.ReadableStream; encerrar: () => void };
@@ -56,9 +57,9 @@ export class NotasFiscaisService {
   }
 
   /**
-   * Registra a nota, com o arquivo (PDF ou XML) se veio. O arquivo é conferido pelo conteúdo e, sendo
-   * XML de NF-e, cruzado com a chave e o número informados, antes de ir ao armazenamento; se a gravação
-   * falhar, o arquivo recém-enviado sai de lá.
+   * Registra a nota, com o arquivo (PDF ou XML) se veio. O arquivo é conferido pelo conteúdo e, sendo XML de NF-e, cruzado
+   * com o número, a série e a chave informados, antes de ir ao armazenamento; se a gravação falhar, o arquivo recém-enviado
+   * sai de lá.
    */
   async registrar(dados: CriarNota, arquivo: ArquivoRecebido | undefined, principal: AuthPrincipal): Promise<NotaFiscalDetalhada> {
     const papel = this.papel(principal);
@@ -67,9 +68,9 @@ export class NotasFiscaisService {
     let guardado: ArquivoGuardadoDaNota | null = null;
     let avisos: string[] = [];
     if (arquivo) {
-      const conferido = this.conferir(arquivo, { numero: dados.numero, chaveDeAcesso: dados.chaveDeAcesso ?? null });
-      avisos = avisosDoXml(conferido.dados, dados.tipo, await this.repositorio.cnpjDaEmpresa(dados.empresa));
-      guardado = await this.guardar(id, arquivo, conferido.tipo);
+      const c = this.conferir(arquivo, { numero: dados.numero, serie: dados.serie ?? null, chaveDeAcesso: dados.chaveDeAcesso ?? null });
+      avisos = [...c.avisos, ...avisosDoXml(c.dados, dados.tipo, await this.repositorio.cnpjDaEmpresa(dados.empresa))];
+      guardado = { ...(await this.guardar(dados.empresa, id, arquivo, c.tipo)), identidade: c.identidade };
     }
     try {
       await this.repositorio.criar(id, dados, guardado, avisos, principal, papel, this.agora());
@@ -80,10 +81,15 @@ export class NotasFiscaisService {
     return this.obter(id, principal);
   }
 
-  async corrigir(id: string, dados: EditarNota, principal: AuthPrincipal): Promise<NotaFiscalDetalhada> {
+  /** A correção, com motivo e, se vier, o arquivo novo (PDF ou XML) junto: o XML tem de bater com a nota como ela ficará. */
+  async corrigir(id: string, dados: EditarNota, arquivo: ArquivoRecebido | undefined, principal: AuthPrincipal): Promise<NotaFiscalDetalhada> {
+    const papel = this.papel(principal);
+    if (!papel.gerencia) throw new AcessoNegado("Só a gerência do Financeiro corrige uma nota fiscal.");
+    const troca = arquivo ? await this.prepararTroca(id, arquivo, principal) : null;
     try {
-      await this.repositorio.corrigir(id, dados, principal, this.papel(principal), this.agora());
+      await this.repositorio.corrigir(id, dados, principal, papel, this.agora(), troca?.troca);
     } catch (erro) {
+      await this.descartar(troca?.troca.arquivo ?? null);
       throw traduzir(erro);
     }
     return this.obter(id, principal);
@@ -99,18 +105,16 @@ export class NotasFiscaisService {
     await this.repositorio.excluir(id, dados.motivo, principal, this.papel(principal), this.agora());
   }
 
-  /** Troca o arquivo da nota (ou põe o primeiro). O XML de NF-e é cruzado com o número e a chave que a nota já tem. */
+  /** Troca o arquivo da nota (ou põe o primeiro). O XML de NF-e é cruzado com a nota sob o lock, na gravação. */
   async trocarArquivo(id: string, arquivo: ArquivoRecebido | undefined, principal: AuthPrincipal): Promise<NotaFiscalDetalhada> {
     const papel = this.papel(principal);
     if (!papel.gerencia) throw new AcessoNegado("Só a gerência do Financeiro troca o arquivo de uma nota fiscal.");
     if (!arquivo) throw new RequisicaoInvalida("Envie o arquivo.", [{ campo: "arquivo", problema: "Anexe o PDF ou o XML da nota." }]);
-    const nota = await this.repositorio.obter(id, papel);
-    const conferido = this.conferir(arquivo, { numero: nota.numero, chaveDeAcesso: nota.chaveDeAcesso });
-    const guardado = await this.guardar(id, arquivo, conferido.tipo);
+    const { troca } = await this.prepararTroca(id, arquivo, principal);
     try {
-      await this.repositorio.trocarArquivo(id, guardado, principal, papel, this.agora());
+      await this.repositorio.trocarArquivo(id, troca, principal, papel, this.agora());
     } catch (erro) {
-      await this.descartar(guardado);
+      await this.descartar(troca.arquivo);
       throw erro;
     }
     return this.obter(id, principal);
@@ -124,18 +128,38 @@ export class NotasFiscaisService {
 
   // ------------------------------------------------------------ apoio
 
-  private conferir(arquivo: ArquivoRecebido, informado: { numero: string; chaveDeAcesso: string | null }) {
+  /** Confere o arquivo (conteúdo, tamanho, legibilidade) e o guarda; o cruzamento com a nota fica para a gravação, sob o lock. */
+  private async prepararTroca(id: string, arquivo: ArquivoRecebido, principal: AuthPrincipal): Promise<{ troca: TrocaDeArquivo }> {
+    const nota = await this.repositorio.obter(id, this.papel(principal));
+    const c = this.conferir(arquivo, null);
+    const guardado = { ...(await this.guardar(nota.empresa, id, arquivo, c.tipo)), identidade: c.identidade };
+    const troca: TrocaDeArquivo = {
+      arquivo: guardado,
+      avisos: c.avisos,
+      conferir: (naNota) => {
+        if (!c.identidade) return;
+        const problemas = cruzarComANota(c.identidade, naNota);
+        if (problemas.length) throw new ArquivoRecusado(problemas.map((p) => p.problema).join(" "), problemas);
+      },
+    };
+    return { troca };
+  }
+
+  /** `informado` é o que a pessoa disse da nota no registro; sem ele (troca e correção), o cruzamento é feito sob o lock. */
+  private conferir(arquivo: ArquivoRecebido, informado: { numero: string; serie: string | null; chaveDeAcesso: string | null } | null) {
     const c = conferirArquivoDaNota(arquivo.buffer, arquivo.nomeOriginal, informado);
     if (arquivo.buffer.length === 0) throw new TipoNaoPermitido("O arquivo está vazio.");
     if (c.grande) throw new LimiteExcedido("O arquivo passa de 25 MB.", "ARQUIVO_GRANDE_DEMAIS");
     if (c.formato === null || c.tipo === null) throw new TipoNaoPermitido("Anexe o PDF (DANFE) ou o XML da nota. Este arquivo não é nenhum dos dois.");
+    if (c.xmlGrande) throw new LimiteExcedido("O XML passa de 2 MB. Envie o XML original da NF-e ou o PDF.", "ARQUIVO_GRANDE_DEMAIS");
     if (c.problemas.length) throw new ArquivoRecusado(c.problemas.map((p) => p.problema).join(" "), c.problemas);
     return { ...c, tipo: c.tipo };
   }
 
-  private async guardar(notaId: string, arquivo: ArquivoRecebido, tipo: ArquivoGuardadoDaNota["tipo"]): Promise<ArquivoGuardadoDaNota> {
+  private async guardar(empresa: CompanyKey, notaId: string, arquivo: ArquivoRecebido, tipo: ArquivoGuardadoDaNota["tipo"]): Promise<ArquivoGuardadoDaNota> {
     const nome = arquivo.nomeOriginal.trim().slice(0, 200) || "arquivo";
-    const guardado: ArquivoGuardadoDaNota = { chave: `financeiro/notas-fiscais/${notaId}/${randomUUID()}-${nomeSeguro(nome)}`, nome, tamanho: arquivo.buffer.length, tipo };
+    // A chave é isolada por empresa, como a dos extratos da Conciliação.
+    const guardado: ArquivoGuardadoDaNota = { chave: `financeiro/notas-fiscais/${empresa}/${notaId}/${randomUUID()}-${nomeSeguro(nome)}`, nome, tamanho: arquivo.buffer.length, tipo };
     await this.armazenamento.enviar(guardado.chave, arquivo.buffer, tipo);
     return guardado;
   }
@@ -145,7 +169,7 @@ export class NotasFiscaisService {
     try {
       await this.armazenamento.excluir(guardado.chave);
     } catch {
-      this.logger.warn("arquivo de nota não registrada não pôde ser removido do armazenamento");
+      this.logger.warn("arquivo de nota não gravada não pôde ser removido do armazenamento");
     }
   }
 }

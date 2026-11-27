@@ -5,10 +5,10 @@ import { criarNotaSchema, editarNotaSchema, listarNotasQuerySchema, opcoesDasNot
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AuditAppender } from "../src/audit/audit-appender.js";
-import { AcessoNegado, Conflito, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../src/common/errors/dominio.js";
+import { AcessoNegado, ArquivoRecusado, Conflito, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../src/common/errors/dominio.js";
 import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
-import { papelNasNotas } from "../src/financeiro/notas-fiscais.rules.js";
-import { PrismaNotasFiscaisRepository, type ArquivoGuardadoDaNota } from "../src/financeiro/prisma-notas-fiscais.repository.js";
+import { cruzarComANota, papelNasNotas, type IdentidadeDoXml } from "../src/financeiro/notas-fiscais.rules.js";
+import { PrismaNotasFiscaisRepository, type ArquivoGuardadoDaNota, type TrocaDeArquivo } from "../src/financeiro/prisma-notas-fiscais.repository.js";
 import { contextoBanco } from "../src/prisma/contexto-banco.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
 import { assertSafeTestDatabaseUrl } from "./safe-test-environment.js";
@@ -68,6 +68,21 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
       : { tipo, companyId: dados.empresa ?? "waze", fornecedorId: dados.fornecedorId ?? ids.fornecedorA, categoriaId: ids.categoriaDespesa, descricao: `${marca} conta`, valor: 8432.17, vencimento: AGORA, etapa: (dados.etapa ?? "aberta") as never, origem: "avulsa" },
     select: { id: true, numero: true },
   }));
+  /** Um XML de NF-e com a identidade dada; a conferência é a do serviço (a identidade contra a nota como ela está no lock). */
+  const xmlDaNota = (identidade: IdentidadeDoXml, nome = "nota.xml") => {
+    const vistas: { numero: string; serie: string | null; chaveDeAcesso: string | null }[] = [];
+    const troca: TrocaDeArquivo = {
+      arquivo: { chave: `financeiro/notas-fiscais/plugga/${marca}/${randomUUID()}.xml`, nome, tamanho: 900, tipo: "application/xml", identidade },
+      avisos: [],
+      conferir: (nota) => {
+        vistas.push(nota);
+        const problemas = cruzarComANota(identidade, nota);
+        if (problemas.length) throw new ArquivoRecusado(problemas.map((p) => p.problema).join(" "), problemas);
+      },
+    };
+    return { troca, vistas };
+  };
+  const chaveNova = () => String(Math.floor(Math.random() * 1e15)).padStart(44, "6");
   const comoRuntime = async <T>(nome: string, fazer: (tx: Prisma.TransactionClient) => Promise<T>) => app.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT set_config('plugga.session_hash', ${quem(nome).hash}, true)`;
     return fazer(tx);
@@ -197,6 +212,45 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     await expect(inserir(p.id)).resolves.toBe(1);
   });
 
+  it("o histórico só se grava como a regra manda: alteração é da gerência Fiscal, e o marco de registro é do autor, uma vez, na transação da nota", async () => {
+    const id = await registrar(saida(), "fiscal-m");
+    const marco = (por: string, tipo: string, autor = por) => comoRuntime(por, (tx) => tx.$executeRaw`
+      INSERT INTO public.historico_de_nota_fiscal (nota_fiscal_id, tipo, por_id) VALUES (${id}::uuid, ${tipo}, ${quem(autor).id}::uuid)`);
+    // Quem só lê as saídas não grava marco nenhum (nem o de cancelamento).
+    for (const tipo of ["registrada", "corrigida", "arquivo_substituido", "cancelada", "excluida", "vinculada", "desvinculada"]) {
+      await expect(marco("pagar", tipo), `pagar / ${tipo}`).rejects.toThrow();
+      await expect(marco("sem-tela", tipo), `sem tela / ${tipo}`).rejects.toThrow();
+    }
+    // Quem registrou, mas não é gerente, não grava marco de alteração.
+    for (const tipo of ["corrigida", "arquivo_substituido", "cancelada", "excluida", "vinculada", "desvinculada"]) await expect(marco("fiscal-m", tipo), `fiscal-m / ${tipo}`).rejects.toThrow();
+    // O autor tem de ser a própria sessão.
+    await expect(marco("fiscal-g", "corrigida", "fiscal-m")).rejects.toThrow();
+    // A gerência Fiscal grava os marcos de alteração.
+    await expect(marco("fiscal-g", "corrigida")).resolves.toBe(1);
+    // O marco "registrada" já existe (nasceu com a nota): outro, nem pelo autor, nem pela gerência.
+    await expect(marco("fiscal-m", "registrada")).rejects.toThrow();
+    await expect(marco("fiscal-g", "registrada")).rejects.toThrow();
+  });
+
+  it("o marco de registro só vale na mesma transação em que a nota nasceu e para quem a registrou", async () => {
+    const id = randomUUID();
+    const inserirNota = (tx: Prisma.TransactionClient, por: string) => tx.$executeRaw`
+      INSERT INTO public.notas_fiscais (id, tipo, company_id, modelo, numero, emitida_em, valor, client_id, registrada_por_id)
+      VALUES (${id}::uuid, 'entrada', 'plugga', 'nfe', ${numero()}, ${AGORA}, 10, ${ids.clienteA}::uuid, ${quem(por).id}::uuid)`;
+    const marco = (tx: Prisma.TransactionClient, por: string) => tx.$executeRaw`
+      INSERT INTO public.historico_de_nota_fiscal (nota_fiscal_id, tipo, por_id) VALUES (${id}::uuid, 'registrada', ${quem(por).id}::uuid)`;
+    // Na mesma transação, pelo próprio autor: vale.
+    await comoRuntime("fiscal-m", async (tx) => { await inserirNota(tx, "fiscal-m"); await marco(tx, "fiscal-m"); });
+    // Depois, em outra transação, o autor não grava um segundo marco de registro...
+    await expect(comoRuntime("fiscal-m", (tx) => marco(tx, "fiscal-m"))).rejects.toThrow();
+    // ...e uma nota sem marco (registrada em outra transação) não aceita o marco depois.
+    const solta = randomUUID();
+    await root.$executeRaw`INSERT INTO public.notas_fiscais (id, tipo, company_id, modelo, numero, emitida_em, valor, client_id, registrada_por_id)
+      VALUES (${solta}::uuid, 'entrada', 'plugga', 'nfe', ${numero()}, ${AGORA}, 10, ${ids.clienteA}::uuid, ${quem("fiscal-m").id}::uuid)`;
+    await expect(comoRuntime("fiscal-m", (tx) => tx.$executeRaw`
+      INSERT INTO public.historico_de_nota_fiscal (nota_fiscal_id, tipo, por_id) VALUES (${solta}::uuid, 'registrada', ${quem("fiscal-m").id}::uuid)`)).rejects.toThrow();
+  });
+
   // ---------------------------------------------------------------- unicidade
 
   it("número repetido na entrada (mesma empresa, tipo, modelo e série) é recusado com a mensagem clara", async () => {
@@ -232,6 +286,21 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     // Excluída por engano, libera a chave.
     await excluir(primeira);
     await expect(registrar(saida({ chaveDeAcesso: chave }))).resolves.toBeTruthy();
+  });
+
+  it("a chave repetida de uma nota de outra empresa não revela número, empresa nem data; da mesma empresa, sim", async () => {
+    const chave = chaveNova();
+    const n = numero();
+    await registrar(entrada({ chaveDeAcesso: chave, numero: n }));
+    const deOutraEmpresa = await registrar(saida({ chaveDeAcesso: chave })).catch((e: unknown) => e);
+    expect(deOutraEmpresa).toBeInstanceOf(Conflito);
+    expect((deOutraEmpresa as Conflito).mensagemParaUsuario).toBe("Esta chave de acesso já está registrada.");
+    expect(JSON.stringify((deOutraEmpresa as Conflito).detalhes)).not.toContain(n);
+    const daMesmaEmpresa = await registrar(entrada({ chaveDeAcesso: chave, serie: "9" })).catch((e: unknown) => e);
+    expect((daMesmaEmpresa as Conflito).mensagemParaUsuario).toBe(`Esta chave de acesso já está registrada na nota nº ${n}.`);
+    // Quem só vê o outro lado não enxerga a nota: a resposta também é a genérica (e nunca o número).
+    const outroLado = await registrar(saida({ chaveDeAcesso: chave }), "pagar").catch((e: unknown) => e);
+    expect(outroLado).toBeInstanceOf(AcessoNegado);
   });
 
   it("duas gravações ao mesmo tempo: só uma passa", async () => {
@@ -299,6 +368,18 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     await expect(como("pagar", () => repositorio.opcoes(opcoesDasNotasQuerySchema.parse({ tipo: "entrada" }), quem("pagar").papel))).rejects.toBeInstanceOf(AcessoNegado);
   });
 
+  it("a função dos lançamentos, mesmo por ids, respeita empresa, tipo e cliente pedidos", async () => {
+    const cobranca = await lancamento("entrada");
+    const conta = await lancamento("saida");
+    const consulta = (extra: string) => comoRuntime("fiscal-g", (tx) => tx.$queryRawUnsafe<{ id: string }[]>(
+      `SELECT id FROM plugga_security.lancamentos_para_notas(ARRAY['${cobranca.id}', '${conta.id}']::uuid[], NULL, ${extra})`));
+    expect((await consulta("NULL, NULL, NULL")).map((l) => l.id).sort()).toEqual([cobranca.id, conta.id].sort());
+    expect((await consulta("'entrada'::public.financeiro_tipo_lancamento, NULL, NULL")).map((l) => l.id)).toEqual([cobranca.id]);
+    expect((await consulta("NULL, 'waze', NULL")).map((l) => l.id)).toEqual([conta.id]);
+    expect((await consulta(`NULL, NULL, '${ids.clienteB}'::uuid`)).map((l) => l.id)).toEqual([]);
+    expect((await consulta(`NULL, NULL, '${ids.clienteA}'::uuid`)).map((l) => l.id)).toEqual([cobranca.id]);
+  });
+
   // ---------------------------------------------------------------- corrigir
 
   it("corrigir guarda o antes e o depois de cada campo e o motivo; sem mudança é recusado", async () => {
@@ -316,7 +397,55 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     expect(antes.registrada.em).toBe(nota.registrada.em);
     await expect(corrigir(id, { motivo: "nada", valor: "2700.50" })).rejects.toThrow("Nada");
     const evento = await root.eventLog.findFirstOrThrow({ where: { entityId: id, eventName: "financeiro.nota_fiscal.corrigida" } });
-    expect(evento.payload).toEqual({ campos: ["serie", "valor", "contraparte"], vinculo: false });
+    expect(evento.payload).toEqual({ campos: ["serie", "valor", "contraparte"], vinculo: false, comArquivo: false });
+  });
+
+  it("a nota com XML de NF-e guarda o número, a série e a chave do XML, e a correção dessas três só vale com o XML novo", async () => {
+    const n = numero();
+    const chave = chaveNova();
+    const id = await registrar(entrada({ numero: n, serie: "1", chaveDeAcesso: chave }), "fiscal-g", { chave: `financeiro/notas-fiscais/plugga/${marca}/x.xml`, nome: "x.xml", tamanho: 500, tipo: "application/xml", identidade: { numero: n, serie: "1", chave } });
+    const [guardado] = await root.$queryRaw<{ xml_numero: string; xml_serie: string; xml_chave: string }[]>`SELECT xml_numero, xml_serie, xml_chave FROM public.notas_fiscais WHERE id = ${id}::uuid`;
+    expect(guardado).toEqual({ xml_numero: n, xml_serie: "1", xml_chave: chave });
+    // Corrigir o número sem mandar o XML novo é recusado, e nada muda.
+    const novoNumero = numero();
+    await expect(corrigir(id, { motivo: "Número errado.", numero: novoNumero })).rejects.toThrow("XML anexado");
+    await expect(corrigir(id, { motivo: "Série errada.", serie: "2" })).rejects.toBeInstanceOf(RequisicaoInvalida);
+    await expect(corrigir(id, { motivo: "Chave errada.", chaveDeAcesso: chaveNova() })).rejects.toBeInstanceOf(RequisicaoInvalida);
+    expect((await ver(id)).numero).toBe(n);
+    // Outros campos seguem livres, e apagar a chave não contradiz o XML.
+    await expect(corrigir(id, { motivo: "Valor.", valor: "9.00" })).resolves.toBeUndefined();
+    // Com o XML da nota corrigida, na mesma correção: vale, e a identidade guardada passa a ser a nova.
+    const novo = xmlDaNota({ numero: novoNumero, serie: "1", chave });
+    await como("fiscal-g", () => repositorio.corrigir(id, editarNotaSchema.parse({ motivo: "Número errado.", numero: novoNumero }), quem("fiscal-g").principal, quem("fiscal-g").papel, AGORA, novo.troca));
+    expect(novo.vistas).toEqual([{ numero: novoNumero, serie: "1", chaveDeAcesso: chave }]);
+    const depois = await ver(id);
+    expect(depois.numero).toBe(novoNumero);
+    expect(depois.arquivo).toMatchObject({ formato: "xml" });
+    expect(depois.historico.map((h) => h.tipo)).toEqual(expect.arrayContaining(["corrigida", "arquivo_substituido"]));
+    // Um XML que não bate com a correção desfaz a correção inteira.
+    const errado = xmlDaNota({ numero: numero(), serie: "1", chave });
+    await expect(como("fiscal-g", () => repositorio.corrigir(id, editarNotaSchema.parse({ motivo: "Valor.", valor: "11.00", numero: numero() }), quem("fiscal-g").principal, quem("fiscal-g").papel, AGORA, errado.troca))).rejects.toBeInstanceOf(ArquivoRecusado);
+    expect((await ver(id)).valor).toBe("9.00");
+  });
+
+  it("trocar o XML confere a identidade com a nota como ela está sob o lock, não como estava na leitura anterior", async () => {
+    const n = numero();
+    const chave = chaveNova();
+    const id = await registrar(entrada({ numero: n, serie: "1", chaveDeAcesso: chave }));
+    // Uma correção muda o número antes da troca...
+    const outroNumero = numero();
+    await corrigir(id, { motivo: "Número errado.", numero: outroNumero });
+    // ...e o XML do número antigo, que a leitura anterior aprovaria, é recusado: a conferência vê o número novo.
+    const antigo = xmlDaNota({ numero: n, serie: "1", chave });
+    await expect(como("fiscal-g", () => repositorio.trocarArquivo(id, antigo.troca, quem("fiscal-g").principal, quem("fiscal-g").papel, AGORA))).rejects.toBeInstanceOf(ArquivoRecusado);
+    expect(antigo.vistas).toEqual([{ numero: outroNumero, serie: "1", chaveDeAcesso: chave }]);
+    expect((await ver(id)).arquivo).toBeNull();
+    // O XML do número certo passa, e a nota fica com a identidade dele.
+    const certo = xmlDaNota({ numero: outroNumero, serie: "1", chave });
+    await como("fiscal-g", () => repositorio.trocarArquivo(id, certo.troca, quem("fiscal-g").principal, quem("fiscal-g").papel, AGORA));
+    expect((await ver(id)).arquivo).toMatchObject({ formato: "xml" });
+    const [guardado] = await root.$queryRaw<{ xml_numero: string }[]>`SELECT xml_numero FROM public.notas_fiscais WHERE id = ${id}::uuid`;
+    expect(guardado?.xml_numero).toBe(outroNumero);
   });
 
   it("corrigir o número para um que já existe é recusado como no registro", async () => {
@@ -423,12 +552,13 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
   it("trocar o arquivo guarda a troca no histórico e a nota segue viva", async () => {
     const id = await registrar(saida());
     const novo: ArquivoGuardadoDaNota = { chave: `financeiro/notas-fiscais/${marca}/${randomUUID()}.xml`, nome: "nota.xml", tamanho: 900, tipo: "application/xml" };
-    await como("fiscal-g", () => repositorio.trocarArquivo(id, novo, quem("fiscal-g").principal, quem("fiscal-g").papel, AGORA));
+    const troca: TrocaDeArquivo = { arquivo: novo, avisos: [], conferir: () => undefined };
+    await como("fiscal-g", () => repositorio.trocarArquivo(id, troca, quem("fiscal-g").principal, quem("fiscal-g").papel, AGORA));
     const nota = await ver(id);
     expect(nota.arquivo).toEqual({ nome: "nota.xml", formato: "xml", tamanho: 900 });
     expect(nota.historico[0]).toMatchObject({ tipo: "arquivo_substituido", campos: { arquivo: { de: null, para: "nota.xml" } } });
     expect(await como("fiscal-g", () => repositorio.arquivoDaNota(id, quem("fiscal-g").papel))).toEqual(novo);
-    await expect(como("fiscal-m", () => repositorio.trocarArquivo(id, novo, quem("fiscal-m").principal, quem("fiscal-m").papel, AGORA))).rejects.toBeInstanceOf(AcessoNegado);
+    await expect(como("fiscal-m", () => repositorio.trocarArquivo(id, troca, quem("fiscal-m").principal, quem("fiscal-m").papel, AGORA))).rejects.toBeInstanceOf(AcessoNegado);
   });
 
   // ---------------------------------------------------------------- lista e RLS por tela
