@@ -48,6 +48,14 @@ const nextConfig: NextConfig = {
   // monorepo root or the @plugga/shared link is missed.
   output: "standalone",
   outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
+  // Os dados de exemplo dos protótipos (notas-fiscais-exemplo.ts, propostas-exemplo.ts,
+  // prototipo-centro-de-custo-exemplos.ts...) chegam por import() dentro de um ramo que só existe em
+  // desenvolvimento. O rastreador lista o arquivo antes de o ramo morrer e o standalone o copiaria para a
+  // imagem: fora dela, por convenção de nome (*-exemplo.ts, *-exemplos.ts). Os globs são relativos a esta
+  // pasta; test/next-config-exemplos.test.ts cobra que todo arquivo de exemplo do app esteja coberto.
+  outputFileTracingExcludes: {
+    "/**": ["app/**/*-exemplo.{ts,tsx}", "app/**/*-exemplos.{ts,tsx}"],
+  },
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
   },
