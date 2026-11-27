@@ -19,6 +19,7 @@ import {
   corpoDoRecebimento,
   eventosPorDia,
   problemaDoAnexo,
+  problemaDoArquivoDaNf,
   valorAtualDaCorrecao,
   textoDaAcao,
   resumoDaTrilhaDoLancamento,
@@ -238,5 +239,22 @@ describe("registrar a NF pela ficha (PLU-361)", () => {
     const r = corpoDoRegistroDaNf({ numero: "x", emitidaEm: "", valor: "0", modelo: "nfse" }, hoje);
     assert.equal(r.corpo, undefined);
     assert.deepEqual(Object.keys(r.porCampo).sort(), ["emitidaEm", "numero", "valor"]);
+  });
+});
+
+describe("o arquivo da NF é o da nota: PDF ou XML (PLU-361)", () => {
+  const mb = 1024 * 1024;
+  it("aceita PDF e XML, pelo tipo ou pela extensão (o navegador nem sempre diz o tipo do XML)", () => {
+    assert.equal(problemaDoArquivoDaNf({ type: "application/pdf", name: "DANFE.pdf", size: 3 * mb }), null);
+    assert.equal(problemaDoArquivoDaNf({ type: "text/xml", name: "nota.xml", size: 40_000 }), null);
+    assert.equal(problemaDoArquivoDaNf({ type: "application/xml", name: "nota.xml", size: 40_000 }), null);
+    assert.equal(problemaDoArquivoDaNf({ type: "", name: "NFe3526.XML", size: 40_000 }), null);
+  });
+  it("recusa imagem, outros tipos, vazio e mais de 25 MB; o XML acima de 2 MB não é lido pelo servidor", () => {
+    assert.ok(problemaDoArquivoDaNf({ type: "image/png", name: "foto.png", size: 1000 }));
+    assert.ok(problemaDoArquivoDaNf({ type: "application/pdf", name: "a.pdf", size: 0 }));
+    assert.ok(problemaDoArquivoDaNf({ type: "application/pdf", name: "a.pdf", size: 25 * mb + 1 }));
+    assert.ok(problemaDoArquivoDaNf({ type: "text/xml", name: "a.xml", size: 2 * mb + 1 }));
+    assert.equal(problemaDoArquivoDaNf(undefined), "escolha o arquivo.");
   });
 });

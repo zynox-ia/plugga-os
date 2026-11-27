@@ -39,7 +39,7 @@ import visao from "../pipelines/resumo-do-lead.module.css";
 import { EmpresaComPonto } from "../suprimentos/empresa";
 import { Alert, Button, Dialog, TextareaField } from "../ui";
 import { AcaoDaEtapaDoLancamento, CorrigirValor, RegistrarNf, RegistrarRecebimento } from "./acoes-do-lancamento";
-import { AnexarArquivo, AnexosDoLancamento, enviarAnexo } from "./anexos-do-lancamento";
+import { AnexarArquivo, AnexosDoLancamento, enviarAcaoComArquivo, enviarAnexo } from "./anexos-do-lancamento";
 import { ContaAPagarForm } from "./conta-a-pagar-form";
 import styles from "./ficha.module.css";
 import { ICONE_DA_NATUREZA, rotuloDoTipo, SetaDoTipo } from "./partes";
@@ -107,9 +107,10 @@ export function FichaDoLancamento({ lancamento: inicial, opcoes, gerente, aoFech
     return r.dados.etapa !== l.etapa || r.dados.cancelado !== l.cancelado;
   }
 
-  async function agir(acao: AcaoDoLancamento): Promise<boolean> {
+  async function agir(acao: AcaoDoLancamento, arquivo?: File): Promise<boolean> {
     setOcupado(true); setErro(null); setAviso(null);
-    const r = await enviar<Lancamento>(`/api/financeiro/lancamentos/${l.id}/acoes`, "POST", acao);
+    // "Registrar NF" leva o arquivo da nota na mesma requisição (multipart); as outras ações são JSON.
+    const r = arquivo ? await enviarAcaoComArquivo(l.id, acao, arquivo) : await enviar<Lancamento>(`/api/financeiro/lancamentos/${l.id}/acoes`, "POST", acao);
     setOcupado(false);
     if (r.ok) { atualizado(r.dados, AVISO_DA_ACAO[acao.acao]); return true; }
     if (r.erro.codigo === "CONFLITO_ESTADO") {
@@ -192,7 +193,7 @@ export function FichaDoLancamento({ lancamento: inicial, opcoes, gerente, aoFech
     {janela === "editar" && opcoes ? <ContaAPagarForm opcoes={opcoes} lancamento={l} gerente={gerente} aoCancelar={() => setJanela(null)} aoSalvar={(novo) => { setJanela(null); atualizado(novo, "Conta atualizada."); }} /> : null}
     {janela === "cancelar" ? <MotivoDoCancelamento codigo={l.codigo} aoVoltar={() => setJanela(null)}
       aoConfirmar={async (motivo) => { const ok = await agir({ acao: "cancelar", motivo }); if (ok) setJanela(null); return ok; }} /> : null}
-    {janela === "nf" ? <RegistrarNf l={l} hoje={hoje} aoVoltar={() => setJanela(null)} aoAgir={agir} aoAnexar={anexar} /> : null}
+    {janela === "nf" ? <RegistrarNf l={l} hoje={hoje} aoVoltar={() => setJanela(null)} aoAgir={agir} /> : null}
     {janela === "receber" ? <RegistrarRecebimento l={l} opcoes={opcoes} hoje={hoje} aoVoltar={() => setJanela(null)} aoAgir={agir} aoAnexar={anexar} /> : null}
     {janela === "corrigir" ? <CorrigirValor l={l} aoVoltar={() => setJanela(null)} aoAgir={agir} aoAnexar={anexar} /> : null}
     {janela !== null && typeof janela === "object" ? <AnexarArquivo l={l} tipoInicial={janela.anexar} aoVoltar={() => setJanela(null)} aoEnviar={anexar} /> : null}

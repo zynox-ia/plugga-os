@@ -206,6 +206,20 @@ export function problemaDoAnexo(arquivo: { type: string; size: number } | undefi
   return null;
 }
 
+/**
+ * O arquivo da NF é o da nota (PLU-361): PDF até 25 MB, ou XML até 2 MB (o que a API lê e cruza com o número e a chave). Confere tipo,
+ * extensão e tamanho antes do envio; a API confere de novo pelo conteúdo.
+ */
+export function problemaDoArquivoDaNf(arquivo: { type: string; name: string; size: number } | undefined): string | null {
+  if (!arquivo) return "escolha o arquivo.";
+  const ehXml = /^(?:text|application)\/xml$/.test(arquivo.type) || (arquivo.type === "" && /\.xml$/i.test(arquivo.name));
+  if (arquivo.size === 0) return "o arquivo está vazio.";
+  if (arquivo.type !== "application/pdf" && !ehXml) return "envie o PDF (DANFE) ou o XML da nota.";
+  if (ehXml && arquivo.size > 2 * 1024 * 1024) return "o XML passa de 2 MB.";
+  if (arquivo.size > ANEXO_DO_LANCAMENTO_MAX_BYTES) return "o arquivo passa de 25 MB.";
+  return null;
+}
+
 // ---------------------------------------------------------------- ações da etapa (PLU-337)
 
 /** O botão principal do rodapé em cada etapa, quando a API permite a ação. */
