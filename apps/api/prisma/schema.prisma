@@ -3320,6 +3320,8 @@ model NotaFiscal {
   xmlNumero          String?          @map("xml_numero")
   xmlSerie           String?          @map("xml_serie")
   xmlChave           String?          @map("xml_chave")
+  /// O que o arquivo disse e vale conferir; o gatilho o leva ao marco de registro do histórico.
+  avisosDoRegistro   String[]         @default([]) @map("avisos_do_registro")
   estado             NotaFiscalEstado @default(viva)
   canceladaEm        DateTime?        @map("cancelada_em") @db.Timestamptz(6)
   canceladaPorId     String?          @map("cancelada_por_id") @db.Uuid

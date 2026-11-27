@@ -53,6 +53,8 @@ CREATE TABLE public.notas_fiscais (
   xml_numero text,
   xml_serie text,
   xml_chave text,
+  -- O que o arquivo disse e vale conferir (um XML que não é de NF-e foi guardado sem conferência); vai ao marco de registro.
+  avisos_do_registro text[] NOT NULL DEFAULT '{}',
   estado public.nota_fiscal_estado NOT NULL DEFAULT 'viva',
   cancelada_em timestamptz(6),
   cancelada_por_id uuid,
@@ -90,6 +92,7 @@ CREATE TABLE public.notas_fiscais (
     (xml_numero IS NULL) = (xml_chave IS NULL)
     AND (xml_numero IS NULL OR (arquivo_tipo = 'application/xml' AND xml_numero ~ '^[1-9][0-9]{0,8}$' AND xml_chave ~ '^[0-9]{44}$'))
     AND (xml_serie IS NULL OR xml_numero IS NOT NULL)),
+  CONSTRAINT notas_fiscais_avisos_validos CHECK (cardinality(avisos_do_registro) <= 5),
   CONSTRAINT notas_fiscais_cancelamento_coerente CHECK (
     (estado = 'cancelada') = (cancelada_em IS NOT NULL)
     AND (cancelada_em IS NULL) = (cancelada_por_id IS NULL)
@@ -137,6 +140,7 @@ CREATE TABLE public.historico_de_nota_fiscal (
   CONSTRAINT historico_de_nota_fiscal_tipo_valido CHECK (tipo IN ('registrada', 'corrigida', 'arquivo_substituido', 'vinculada', 'desvinculada', 'cancelada', 'excluida'))
 );
 CREATE INDEX historico_de_nota_fiscal_nota_idx ON public.historico_de_nota_fiscal (nota_fiscal_id, em);
+CREATE UNIQUE INDEX historico_de_nota_fiscal_registrada_key ON public.historico_de_nota_fiscal (nota_fiscal_id) WHERE tipo = 'registrada';
 
 -- Tipo, empresa, quem registrou e quando não mudam; a nota cancelada ou excluída não muda mais.
 CREATE FUNCTION public.notas_fiscais_imutaveis() RETURNS trigger
@@ -154,6 +158,20 @@ BEGIN
 END
 $fn$;
 CREATE TRIGGER notas_fiscais_imutaveis BEFORE UPDATE ON public.notas_fiscais FOR EACH ROW EXECUTE FUNCTION public.notas_fiscais_imutaveis();
+
+-- O marco "registrada" é gravado pelo banco, no INSERT da nota, e por mais ninguém: autor e instante são os da própria linha, e um comando
+-- que insere várias notas cria um marco por nota. A função é SECURITY DEFINER (grava no histórico em nome do dono) e ninguém mais a executa.
+CREATE FUNCTION public.notas_fiscais_registrar_marco() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
+AS $fn$
+BEGIN
+  INSERT INTO public.historico_de_nota_fiscal (nota_fiscal_id, tipo, em, por_id, dados)
+  VALUES (NEW.id, 'registrada', NEW.registrada_em, NEW.registrada_por_id, jsonb_build_object('avisos', to_jsonb(NEW.avisos_do_registro)));
+  RETURN NULL;
+END
+$fn$;
+REVOKE ALL ON FUNCTION public.notas_fiscais_registrar_marco() FROM PUBLIC;
+CREATE TRIGGER notas_fiscais_registrar_marco AFTER INSERT ON public.notas_fiscais FOR EACH ROW EXECUTE FUNCTION public.notas_fiscais_registrar_marco();
 
 -- RLS: mesmo regime das demais tabelas do Financeiro; sem DELETE para ninguém.
 DO $tabelas$
@@ -191,31 +209,21 @@ CREATE POLICY rls_atualizar ON public.notas_fiscais FOR UPDATE TO plugga_runtime
 -- O histórico é o da nota: lê quem lê a nota; grava quem pode gravar nela (registrar ou alterar).
 CREATE POLICY rls_ler ON public.historico_de_nota_fiscal FOR SELECT TO plugga_runtime
   USING (EXISTS (SELECT 1 FROM public.notas_fiscais n WHERE n.id = nota_fiscal_id));
--- Quem registra uma nota grava o primeiro marco dela: a política não pode consultar o próprio histórico (o Postgres a recusa por
--- recursão), então a pergunta "a nota ainda não tem marco?" fica numa função SECURITY DEFINER que devolve só o sim ou o não.
-CREATE FUNCTION plugga_security.nota_sem_historico(nota uuid) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-AS $fn$
-  SELECT NOT EXISTS (SELECT 1 FROM public.historico_de_nota_fiscal h WHERE h.nota_fiscal_id = $1)
-$fn$;
-REVOKE ALL ON FUNCTION plugga_security.nota_sem_historico(uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION plugga_security.nota_sem_historico(uuid) TO plugga_runtime;
-
--- Os marcos de alteração (corrigida, arquivo_substituido, vinculada, desvinculada, cancelada, excluida) são da gerência
--- Fiscal, a mesma que pode alterar a nota. O marco "registrada" é o primeiro e único: nasce na MESMA transação em que a
--- nota foi gravada (a linha da nota tem o xmin da transação corrente), pelo autor do registro, e só se a nota ainda não
--- tem nenhum marco. Quem só lê uma nota (Contas a pagar, Contas a receber) não grava marco nenhum.
+-- Os marcos de alteração (corrigida, arquivo_substituido, vinculada, desvinculada, cancelada, excluida) são da gerência Fiscal, a mesma
+-- que pode alterar a nota, e em nome dela. O marco "registrada" não é de ninguém que passe pelo pool da aplicação: nasce no gatilho
+-- da nota (o dono do banco tem a única política que o admite) e o índice único parcial garante um por nota. Quem só lê uma nota
+-- (Contas a pagar, Contas a receber) não grava marco nenhum.
 CREATE POLICY rls_inserir ON public.historico_de_nota_fiscal FOR INSERT TO plugga_runtime
   WITH CHECK (
-    por_id = (SELECT plugga_security.usuario_id())
+    tipo <> 'registrada'
+    AND por_id = (SELECT plugga_security.usuario_id())
     AND EXISTS (SELECT 1 FROM public.notas_fiscais n WHERE n.id = nota_fiscal_id)
-    AND (
-      (tipo = 'registrada'
-        AND EXISTS (SELECT 1 FROM public.notas_fiscais n WHERE n.id = nota_fiscal_id AND n.registrada_por_id = (SELECT plugga_security.usuario_id())
-          AND n.xmin = pg_current_xact_id()::xid)
-        AND plugga_security.nota_sem_historico(nota_fiscal_id))
-      OR (tipo <> 'registrada' AND (SELECT plugga_security.tem_tela(ARRAY['financeiro.fiscal'], true)))
-    ));
+    AND (SELECT plugga_security.tem_tela(ARRAY['financeiro.fiscal'], true))
+  );
+DO $dono$
+BEGIN
+  EXECUTE format('CREATE POLICY rls_dono_registra ON public.historico_de_nota_fiscal FOR INSERT TO %I WITH CHECK (tipo = ''registrada'')', current_user);
+END $dono$;
 
 -- Nome, cidade e UF dos clientes para quem não lê `clients` (é do CRM): só o que a tela mostra, dos
 -- clientes ativos ou que uma nota ou um lançamento citam (`alvos`: a conferência por id) ou, na busca, dos ativos (`so_ativos`)
