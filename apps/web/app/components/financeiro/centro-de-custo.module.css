@@ -360,7 +360,8 @@ a.botaoLink { text-decoration: none; }
 .travado > svg { flex: none; color: var(--ui-muted); }
 .valorTravado { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .valorTravado > svg { flex: none; color: var(--ui-muted); }
-.dicaTravada { margin: -4px 0 0; }
+/* O DatePicker do DS sempre desenha a linha de ajuda; sem texto, ela não ocupa espaço (como nas Notas). */
+.semAjuda :global(.ui-field-hint):empty { display: none; }
 
 
 /* v5: o resumo do projeto (ficha e página) em quatro cartões; o do orçamento com o dobro da largura,

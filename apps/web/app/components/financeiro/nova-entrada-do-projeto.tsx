@@ -90,11 +90,10 @@ export function NovaEntradaDoProjeto({ projeto, aoFechar, aoCriar }: { projeto: 
         <CampoTravado rotulo="Empresa" icone={<Building2 size={15} aria-hidden="true" />}>{ROTULO_DA_EMPRESA[projeto.empresa]}</CampoTravado>
       </div>
       <CampoTravado rotulo="Projeto" icone={<FolderKanban size={15} aria-hidden="true" />}>{projeto.nome}</CampoTravado>
-      <p className={`ui-field-hint ${styles.dicaTravada}`}>Cliente, projeto e empresa vêm do centro de custo. Para outro projeto, crie a entrada a partir dele ou em Lançamentos.</p>
       <div className="ui-dialog-grid">
-        <CampoDeMenu label="Competência" required options={competencias} value={campos.competencia} icon={<CalendarDays />} hint="O mês do serviço cobrado." error={erros.competencia}
+        <CampoDeMenu label="Competência" required options={competencias} value={campos.competencia} icon={<CalendarDays />} error={erros.competencia}
           onChange={(v) => mudar({ competencia: v })} />
-        <DatePicker label="Vencimento" required min={hoje} value={campos.vencimento} onChange={(v) => mudar({ vencimento: v })} error={erros.vencimento} />
+        <div className={styles.semAjuda}><DatePicker label="Vencimento" required min={hoje} value={campos.vencimento} onChange={(v) => mudar({ vencimento: v })} error={erros.vencimento} hint="" /></div>
       </div>
       <TextField label="Descrição" required maxLength={200} value={campos.descricao} onChange={(e) => mudar({ descricao: e.target.value })} placeholder="Ex.: 4ª parcela · comissionamento" error={erros.descricao} />
       <TextField label="Valor" required inputMode="decimal" prefix="R$" placeholder="0,00" value={campos.valor} onChange={(e) => mudar({ valor: valorEmDigitacao(e.target.value) })} error={erros.valor} />
