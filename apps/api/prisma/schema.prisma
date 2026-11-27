@@ -3316,6 +3316,10 @@ model NotaFiscal {
   arquivoNome        String?          @map("arquivo_nome")
   arquivoTamanho     Int?             @map("arquivo_tamanho")
   arquivoTipo        String?          @map("arquivo_tipo")
+  /// O que o XML de NF-e anexado diz: a correção e a troca conferem contra isto.
+  xmlNumero          String?          @map("xml_numero")
+  xmlSerie           String?          @map("xml_serie")
+  xmlChave           String?          @map("xml_chave")
   estado             NotaFiscalEstado @default(viva)
   canceladaEm        DateTime?        @map("cancelada_em") @db.Timestamptz(6)
   canceladaPorId     String?          @map("cancelada_por_id") @db.Uuid

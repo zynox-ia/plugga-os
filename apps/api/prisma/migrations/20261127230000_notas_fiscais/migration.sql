@@ -24,6 +24,8 @@
 -- durante a construção. O volume é pequeno e o Financeiro está desligado em produção.
 -- `ADD CONSTRAINT ... FOREIGN KEY` numa tabela nova, vazia, não varre nada.
 BEGIN;
+-- Se o SHARE em `lancamentos` (abaixo) não vier logo, o deploy falha em vez de enfileirar as escritas atrás dele.
+SET LOCAL lock_timeout = '15s';
 
 CREATE TYPE public.nota_fiscal_modelo AS ENUM ('nfe', 'nfse', 'outra');
 CREATE TYPE public.nota_fiscal_estado AS ENUM ('viva', 'cancelada', 'excluida');
@@ -47,6 +49,10 @@ CREATE TABLE public.notas_fiscais (
   arquivo_nome text,
   arquivo_tamanho integer,
   arquivo_tipo text,
+  -- O que o XML de NF-e anexado diz (número, série e chave): a correção e a troca conferem contra isto.
+  xml_numero text,
+  xml_serie text,
+  xml_chave text,
   estado public.nota_fiscal_estado NOT NULL DEFAULT 'viva',
   cancelada_em timestamptz(6),
   cancelada_por_id uuid,
@@ -80,6 +86,10 @@ CREATE TABLE public.notas_fiscais (
     AND (arquivo_chave IS NULL) = (arquivo_tamanho IS NULL)
     AND (arquivo_chave IS NULL) = (arquivo_tipo IS NULL)
     AND (arquivo_chave IS NULL OR (arquivo_tamanho > 0 AND arquivo_tipo IN ('application/pdf', 'application/xml')))),
+  CONSTRAINT notas_fiscais_xml_coerente CHECK (
+    (xml_numero IS NULL) = (xml_chave IS NULL)
+    AND (xml_numero IS NULL OR (arquivo_tipo = 'application/xml' AND xml_numero ~ '^[1-9][0-9]{0,8}$' AND xml_chave ~ '^[0-9]{44}$'))
+    AND (xml_serie IS NULL OR xml_numero IS NOT NULL)),
   CONSTRAINT notas_fiscais_cancelamento_coerente CHECK (
     (estado = 'cancelada') = (cancelada_em IS NOT NULL)
     AND (cancelada_em IS NULL) = (cancelada_por_id IS NULL)
@@ -159,7 +169,7 @@ END $tabelas$;
 
 GRANT SELECT, INSERT ON public.notas_fiscais TO plugga_runtime;
 GRANT UPDATE (modelo, numero, serie, chave_acesso, emitida_em, valor, client_id, fornecedor_id, lancamento_id,
-  arquivo_chave, arquivo_nome, arquivo_tamanho, arquivo_tipo,
+  arquivo_chave, arquivo_nome, arquivo_tamanho, arquivo_tipo, xml_numero, xml_serie, xml_chave,
   estado, cancelada_em, cancelada_por_id, cancelamento_motivo, excluida_em, excluida_por_id, exclusao_motivo, atualizada_em)
   ON public.notas_fiscais TO plugga_runtime;
 GRANT SELECT, INSERT ON public.historico_de_nota_fiscal TO plugga_runtime;
@@ -181,8 +191,31 @@ CREATE POLICY rls_atualizar ON public.notas_fiscais FOR UPDATE TO plugga_runtime
 -- O histórico é o da nota: lê quem lê a nota; grava quem pode gravar nela (registrar ou alterar).
 CREATE POLICY rls_ler ON public.historico_de_nota_fiscal FOR SELECT TO plugga_runtime
   USING (EXISTS (SELECT 1 FROM public.notas_fiscais n WHERE n.id = nota_fiscal_id));
+-- Quem registra uma nota grava o primeiro marco dela: a política não pode consultar o próprio histórico (o Postgres a recusa por
+-- recursão), então a pergunta "a nota ainda não tem marco?" fica numa função SECURITY DEFINER que devolve só o sim ou o não.
+CREATE FUNCTION plugga_security.nota_sem_historico(nota uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+AS $fn$
+  SELECT NOT EXISTS (SELECT 1 FROM public.historico_de_nota_fiscal h WHERE h.nota_fiscal_id = $1)
+$fn$;
+REVOKE ALL ON FUNCTION plugga_security.nota_sem_historico(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION plugga_security.nota_sem_historico(uuid) TO plugga_runtime;
+
+-- Os marcos de alteração (corrigida, arquivo_substituido, vinculada, desvinculada, cancelada, excluida) são da gerência
+-- Fiscal, a mesma que pode alterar a nota. O marco "registrada" é o primeiro e único: nasce na MESMA transação em que a
+-- nota foi gravada (a linha da nota tem o xmin da transação corrente), pelo autor do registro, e só se a nota ainda não
+-- tem nenhum marco. Quem só lê uma nota (Contas a pagar, Contas a receber) não grava marco nenhum.
 CREATE POLICY rls_inserir ON public.historico_de_nota_fiscal FOR INSERT TO plugga_runtime
-  WITH CHECK (por_id = (SELECT plugga_security.usuario_id()) AND EXISTS (SELECT 1 FROM public.notas_fiscais n WHERE n.id = nota_fiscal_id));
+  WITH CHECK (
+    por_id = (SELECT plugga_security.usuario_id())
+    AND EXISTS (SELECT 1 FROM public.notas_fiscais n WHERE n.id = nota_fiscal_id)
+    AND (
+      (tipo = 'registrada'
+        AND EXISTS (SELECT 1 FROM public.notas_fiscais n WHERE n.id = nota_fiscal_id AND n.registrada_por_id = (SELECT plugga_security.usuario_id())
+          AND n.xmin = pg_current_xact_id()::xid)
+        AND plugga_security.nota_sem_historico(nota_fiscal_id))
+      OR (tipo <> 'registrada' AND (SELECT plugga_security.tem_tela(ARRAY['financeiro.fiscal'], true)))
+    ));
 
 -- Nome, cidade e UF dos clientes para quem não lê `clients` (é do CRM): só o que a tela mostra, dos
 -- clientes ativos ou que uma nota ou um lançamento citam (`alvos`: a conferência por id) ou, na busca, dos ativos (`so_ativos`)
@@ -207,8 +240,9 @@ REVOKE ALL ON FUNCTION plugga_security.clientes_para_notas(text, uuid[], boolean
 GRANT EXECUTE ON FUNCTION plugga_security.clientes_para_notas(text, uuid[], boolean) TO plugga_runtime;
 
 -- Os lançamentos que uma nota pode acompanhar, para quem tem a tela Fiscal (que não lê lançamentos) ou
--- a tela do lado: por id (`alvos`: os que as notas citam), ou, sem ids, os não cancelados, filtrados por
--- tipo, empresa, cliente ou fornecedor e busca (descrição ou número). Fora as pernas de transferência.
+-- a tela do lado, sempre dentro do tipo, da empresa e do cliente ou fornecedor pedidos: por id (`alvos`: os que as
+-- notas citam, cancelados também, para a ficha dizer que o lançamento foi cancelado) ou, sem ids, os não cancelados
+-- que casam com a busca (descrição ou número). Fora as pernas de transferência.
 -- `nota_numero` é o da nota viva que já o acompanha.
 CREATE FUNCTION plugga_security.lancamentos_para_notas(alvos uuid[], busca text, p_tipo public.financeiro_tipo_lancamento, p_empresa text, p_contraparte uuid)
 RETURNS TABLE(id uuid, tipo public.financeiro_tipo_lancamento, numero integer, company_id text, descricao text, valor numeric, vencimento timestamptz,
@@ -222,12 +256,12 @@ AS $fn$
   WHERE l.transferencia_id IS NULL
     AND ((l.tipo = 'entrada' AND plugga_security.tem_tela(ARRAY['financeiro.fiscal', 'financeiro.receber']))
       OR (l.tipo = 'saida' AND plugga_security.tem_tela(ARRAY['financeiro.fiscal', 'financeiro.pagar'])))
+    AND ($3 IS NULL OR l.tipo = $3)
+    AND ($4 IS NULL OR l.company_id = $4)
+    AND ($5 IS NULL OR l.client_id = $5 OR l.fornecedor_id = $5)
     AND (
       ($1 IS NOT NULL AND l.id = ANY($1))
       OR ($1 IS NULL AND l.cancelado_em IS NULL
-        AND ($3 IS NULL OR l.tipo = $3)
-        AND ($4 IS NULL OR l.company_id = $4)
-        AND ($5 IS NULL OR l.client_id = $5 OR l.fornecedor_id = $5)
         AND ($2 IS NULL OR length(trim($2)) = 0
           OR l.descricao ILIKE '%' || replace(replace(replace(trim($2), '\', '\\'), '%', '\%'), '_', '\_') || '%'
           OR l.numero = CASE WHEN length(regexp_replace($2, '\D', '', 'g')) BETWEEN 1 AND 9 THEN regexp_replace($2, '\D', '', 'g')::integer END))
@@ -238,8 +272,9 @@ $fn$;
 REVOKE ALL ON FUNCTION plugga_security.lancamentos_para_notas(uuid[], text, public.financeiro_tipo_lancamento, text, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION plugga_security.lancamentos_para_notas(uuid[], text, public.financeiro_tipo_lancamento, text, uuid) TO plugga_runtime;
 
--- O diretório de pessoas: a definição de 20261127170000_diretorio_uma_vez_por_comando, mais quem registrou,
--- cancelou ou excluiu uma nota e quem fez um marco do histórico dela, para quem tem Financeiro.
+-- O diretório de pessoas: a definição de 20261127170000_diretorio_uma_vez_por_comando (os ramos antigos, idênticos), mais
+-- quem registrou, cancelou ou excluiu uma nota e quem fez um marco do histórico dela, por lado: Fiscal vê as duas listas,
+-- Contas a receber as entradas, Contas a pagar as saídas (Compras e Conciliação, nenhuma).
 CREATE OR REPLACE FUNCTION plugga_security.diretorio_visivel() RETURNS SETOF uuid
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $fn$
@@ -254,6 +289,8 @@ DECLARE
   v_contratos boolean;
   v_crm boolean;
   v_compras boolean;
+  v_notas_entradas boolean;
+  v_notas_saidas boolean;
   v_fornecedores boolean;
   v_estoque boolean;
 BEGIN
@@ -277,6 +314,9 @@ BEGIN
   v_contratos := v_telas && ('{crm.contratos}'::text[] || v_financeiro);
   v_crm := v_telas && v_telas_crm;
   v_compras := v_telas && ('{suprimentos.compras}'::text[] || v_financeiro);
+  -- Notas fiscais (PLU-361): Fiscal vê os autores das duas listas; Contas a receber, os das entradas; Contas a pagar, os das saídas.
+  v_notas_entradas := v_telas && '{financeiro.fiscal,financeiro.receber}'::text[];
+  v_notas_saidas := v_telas && '{financeiro.fiscal,financeiro.pagar}'::text[];
   v_fornecedores := 'suprimentos.fornecedores' = ANY(v_telas);
   v_estoque := 'suprimentos.estoque' = ANY(v_telas);
 
@@ -302,8 +342,10 @@ BEGIN
     UNION SELECT c.criado_por_id FROM public.cotacoes_de_compra c WHERE v_compras
     UNION SELECT unnest(ARRAY[l.criado_por_id, l.aprovado_por_id, l.pagamento_registrado_por_id,
         l.recebimento_registrado_por_id, l.conciliado_por_id, l.cancelado_por_id]) FROM public.lancamentos l WHERE v_compras
-    UNION SELECT unnest(ARRAY[n.registrada_por_id, n.cancelada_por_id, n.excluida_por_id]) FROM public.notas_fiscais n WHERE v_compras
-    UNION SELECT h.por_id FROM public.historico_de_nota_fiscal h WHERE v_compras
+    UNION SELECT unnest(ARRAY[n.registrada_por_id, n.cancelada_por_id, n.excluida_por_id]) FROM public.notas_fiscais n
+      WHERE (n.tipo = 'entrada' AND v_notas_entradas) OR (n.tipo = 'saida' AND v_notas_saidas)
+    UNION SELECT h.por_id FROM public.historico_de_nota_fiscal h JOIN public.notas_fiscais n ON n.id = h.nota_fiscal_id
+      WHERE (n.tipo = 'entrada' AND v_notas_entradas) OR (n.tipo = 'saida' AND v_notas_saidas)
     UNION SELECT d.user_id FROM public.user_departamentos d JOIN public.users u ON u.id = d.user_id
       WHERE v_compras AND u.status = 'active' AND d.departamento = 'suprimentos' AND 'suprimentos.compras' = ANY(d.telas)
     UNION SELECT unnest(ARRAY[f.criado_por_id, f.atualizado_por_id]) FROM public.fornecedores f WHERE v_fornecedores

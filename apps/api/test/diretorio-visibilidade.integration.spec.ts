@@ -34,6 +34,9 @@ const PESSOAS = {
   clientes: { departamento: ["crm", "membro", ["crm.clientes"]], sessao: "valida" },
   contratos: { departamento: ["crm", "membro", ["crm.contratos"]], sessao: "valida" },
   financeiro: { departamento: ["financeiro", "gerente", ["financeiro.receber"]], sessao: "valida" },
+  fiscal: { departamento: ["financeiro", "membro", ["financeiro.fiscal"]], sessao: "valida" },
+  pagar: { departamento: ["financeiro", "membro", ["financeiro.pagar"]], sessao: "valida" },
+  conciliacao: { departamento: ["financeiro", "membro", ["financeiro.conciliacao"]], sessao: "valida" },
   compras: { departamento: ["suprimentos", "membro", ["suprimentos.compras"]], sessao: "valida" },
   fornecedores: { departamento: ["suprimentos", "membro", ["suprimentos.fornecedores"]], sessao: "valida" },
   estoque: { departamento: ["suprimentos", "membro", ["suprimentos.estoque"]], sessao: "valida" },
@@ -49,11 +52,15 @@ const PESSOAS = {
   donoCliente: {}, donoContrato: {}, solicitante: {}, aprovador: {}, responsavelEtapa: {}, saiuEtapa: {},
   cotador: {}, lancador: {}, conciliador: {}, fornecedorCriador: {}, fornecedorAtualizador: {},
   movimentador: {}, reservador: {}, encerrador: {}, itemCriador: {}, isolado: {},
+  // Notas fiscais (PLU-361): uma entrada cancelada e uma saída, cada uma com um marco no histórico.
+  notaEntradaAutor: {}, notaEntradaCancelador: {}, notaEntradaHistorico: {}, notaSaidaAutor: {}, notaSaidaHistorico: {},
 } satisfies Record<string, Pessoa>;
 type Nome = keyof typeof PESSOAS;
 const TODOS = Object.keys(PESSOAS) as Nome[];
 
 const CRM_ELEGIVEIS_PIPELINES: Nome[] = ["dev", "admin", "crmGerente", "pipelines", "expirada"];
+const DA_NOTA_DE_ENTRADA: Nome[] = ["notaEntradaAutor", "notaEntradaCancelador", "notaEntradaHistorico"];
+const DA_NOTA_DE_SAIDA: Nome[] = ["notaSaidaAutor", "notaSaidaHistorico"];
 const DO_PEDIDO: Nome[] = ["solicitante", "aprovador", "responsavelEtapa", "saiuEtapa", "cotador", "lancador", "conciliador", "compras"];
 
 // A regra do diretório, registrada pessoa a pessoa antes da PLU-344.
@@ -65,7 +72,12 @@ const VISIVEIS: Record<Nome | "semUsuario", Nome[]> = {
   pipelines: [...CRM_ELEGIVEIS_PIPELINES, "donoNegocio", "criadorNegocio", "atorHistorico", "membroDoPipeline", "donoOportunidade"],
   clientes: ["clientes", "crmGerente", "dev", "admin", "donoCliente"],
   contratos: ["contratos", "crmGerente", "dev", "admin", "donoContrato"],
-  financeiro: ["financeiro", "donoContrato", ...DO_PEDIDO],
+  // Contas a receber vê os autores das notas de entrada; Fiscal, os das duas listas; Contas a pagar, os das saídas;
+  // Conciliação e Compras, de nenhuma (a nota fiscal não é delas).
+  financeiro: ["financeiro", "donoContrato", ...DO_PEDIDO, ...DA_NOTA_DE_ENTRADA],
+  fiscal: ["fiscal", "donoContrato", ...DO_PEDIDO, ...DA_NOTA_DE_ENTRADA, ...DA_NOTA_DE_SAIDA],
+  pagar: ["pagar", "donoContrato", ...DO_PEDIDO, ...DA_NOTA_DE_SAIDA],
+  conciliacao: ["conciliacao", "donoContrato", ...DO_PEDIDO],
   compras: DO_PEDIDO,
   fornecedores: ["fornecedores", "fornecedorCriador", "fornecedorAtualizador"],
   estoque: ["estoque", "movimentador", "reservador", "encerrador", "itemCriador"],
@@ -79,6 +91,7 @@ const VISIVEIS: Record<Nome | "semUsuario", Nome[]> = {
   membroDoPipeline: [], donoOportunidade: [], donoCliente: [], donoContrato: [], solicitante: [], aprovador: [],
   responsavelEtapa: [], saiuEtapa: [], cotador: [], lancador: [], conciliador: [], fornecedorCriador: [],
   fornecedorAtualizador: [], movimentador: [], reservador: [], encerrador: [], itemCriador: [], isolado: [],
+  notaEntradaAutor: [], notaEntradaCancelador: [], notaEntradaHistorico: [], notaSaidaAutor: [], notaSaidaHistorico: [],
 };
 const OBSERVADORES = [...(Object.keys(PESSOAS) as Nome[]).filter((n) => (PESSOAS[n] as Pessoa).sessao), "semUsuario"] as const;
 
@@ -172,6 +185,15 @@ describe.skipIf(!HABILITADO)("RLS: diretório de pessoas por sessão", { timeout
         VALUES (${r.pedido}::uuid, ${r.fornecedor}::uuid, 1, ${marca}, ${marca}, ${id("cotador")}::uuid)`;
       await tx.$executeRaw`INSERT INTO lancamentos (tipo, numero, company_id, descricao, valor, vencimento, etapa, origem, fornecedor_id, updated_at, criado_por_id, conciliado_por_id)
         VALUES ('saida', ${randomInt(1_000_000_000, 2_000_000_000)}, ${marca}, ${marca}, 1, now(), 'aberta', 'avulsa', ${r.fornecedor}::uuid, now(), ${id("lancador")}::uuid, ${id("conciliador")}::uuid)`;
+      // Notas fiscais (PLU-361): entrada cancelada (cliente) e saída (fornecedor), cada uma com um marco.
+      const notaEntrada = randomUUID();
+      const notaSaida = randomUUID();
+      await tx.$executeRaw`INSERT INTO notas_fiscais (id, tipo, company_id, modelo, numero, emitida_em, valor, client_id, estado, cancelada_em, cancelada_por_id, cancelamento_motivo, registrada_por_id)
+        VALUES (${notaEntrada}::uuid, 'entrada', ${marca}, 'nfe', '1', now(), 1, ${r.cliente}::uuid, 'cancelada', now(), ${id("notaEntradaCancelador")}::uuid, 'teste', ${id("notaEntradaAutor")}::uuid)`;
+      await tx.$executeRaw`INSERT INTO notas_fiscais (id, tipo, company_id, modelo, numero, emitida_em, valor, fornecedor_id, registrada_por_id)
+        VALUES (${notaSaida}::uuid, 'saida', ${marca}, 'nfe', '2', now(), 1, ${r.fornecedor}::uuid, ${id("notaSaidaAutor")}::uuid)`;
+      await tx.$executeRaw`INSERT INTO historico_de_nota_fiscal (nota_fiscal_id, tipo, por_id) VALUES (${notaEntrada}::uuid, 'corrigida', ${id("notaEntradaHistorico")}::uuid)`;
+      await tx.$executeRaw`INSERT INTO historico_de_nota_fiscal (nota_fiscal_id, tipo, por_id) VALUES (${notaSaida}::uuid, 'corrigida', ${id("notaSaidaHistorico")}::uuid)`;
       await tx.$executeRaw`INSERT INTO itens_de_estoque (id, company_id, codigo, nome, categoria, unidade, updated_at, criado_por_id)
         VALUES (${r.item}::uuid, ${marca}, ${codigo}, ${marca}, 'outros', 'un', now(), ${id("itemCriador")}::uuid)`;
       await tx.$executeRaw`INSERT INTO itens_de_pedido (id, pedido_id, descricao, quantidade) VALUES (${r.itemDoPedido}::uuid, ${r.pedido}::uuid, ${marca}, 1)`;
@@ -198,6 +220,8 @@ describe.skipIf(!HABILITADO)("RLS: diretório de pessoas por sessão", { timeout
         await tx.$executeRaw`DELETE FROM reservas_de_estoque WHERE item_id = ${r.item}::uuid`;
         await tx.$executeRaw`DELETE FROM itens_de_pedido WHERE pedido_id = ${r.pedido}::uuid`;
         await tx.$executeRaw`DELETE FROM itens_de_estoque WHERE id = ${r.item}::uuid`;
+        await tx.$executeRaw`DELETE FROM historico_de_nota_fiscal WHERE nota_fiscal_id IN (SELECT id FROM notas_fiscais WHERE company_id = ${marca})`;
+        await tx.$executeRaw`DELETE FROM notas_fiscais WHERE company_id = ${marca}`;
         await tx.$executeRaw`DELETE FROM lancamentos WHERE company_id = ${marca}`;
         await tx.$executeRaw`DELETE FROM cotacoes_de_compra WHERE pedido_id = ${r.pedido}::uuid`;
         await tx.$executeRaw`DELETE FROM pedidos_de_compra_etapas WHERE pedido_id = ${r.pedido}::uuid`;
