@@ -18,7 +18,7 @@ const kwh = (n: number) => `${formatarDecimal(Math.round(n), 0)} kWh`;
 export const PreviaDaProposta = forwardRef<HTMLDivElement, { proposta: Proposta; resultado: ResultadoDaProposta }>(function PreviaDaProposta({ proposta: p, resultado: r }, ref) {
   const versao = versaoVigente(p);
   const e = versao.entradas;
-  const validade = diaLegivel(somarDias(versao.criadaEm, p.validadeDias));
+  const validade = diaLegivel(somarDias(versao.criadaEm, versao.validadeDias));
   const maximo = Math.max(1, ...r.geracaoMensalKwh, ...e.consumoMensalKwh);
   const marca = COR_DA_EMPRESA[p.empresa];
   return <div className={styles.moldura} ref={ref}>

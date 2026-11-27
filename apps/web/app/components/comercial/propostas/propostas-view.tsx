@@ -105,8 +105,8 @@ export function PropostasView({ hoje, visaoInicial, exemplos }: {
     setDestaque(proposta.id);
     setAviso(`Proposta ${proposta.codigo} criada como rascunho.`);
   }
-  function salvarVersao(id: string, entradas: EntradasDaProposta, nota: string) {
-    atualizar(id, (p) => novaVersao(p, { entradas, em: hoje, por: "Você", nota }));
+  function salvarVersao(id: string, entradas: EntradasDaProposta, validadeDias: number, nota: string) {
+    atualizar(id, (p) => novaVersao(p, { entradas, validadeDias, em: hoje, por: "Você", nota }));
     setEditor(null);
     setAberta(id);
     setAviso("Nova versão criada e marcada como vigente.");

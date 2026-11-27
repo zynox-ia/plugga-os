@@ -47,12 +47,12 @@ export function NovaProposta({ editor, hoje, propostas, clientes, cidades, cotac
   cotacoes: readonly CotacaoDeFornecedor[];
   aoCancelar: () => void;
   aoCriar: (proposta: Proposta) => void;
-  aoCriarVersao: (id: string, entradas: EntradasDaProposta, nota: string) => void;
+  aoCriarVersao: (id: string, entradas: EntradasDaProposta, validadeDias: number, nota: string) => void;
 }) {
   const id = useId();
   const base = editor.modo === "versao" ? propostas.find((p) => p.id === editor.id) ?? null : null;
   const inicial = useRef<RascunhoDaProposta>(base
-    ? rascunhoDasEntradas(versaoVigente(base).entradas, { empresa: base.empresa, clienteId: base.cliente.id, projetoId: base.projetoId, cidadeId: base.cidadeId, distribuidora: base.distribuidora, tipoDeTelhado: base.tipoDeTelhado, validadeDias: base.validadeDias })
+    ? rascunhoDasEntradas(versaoVigente(base).entradas, { empresa: base.empresa, clienteId: base.cliente.id, projetoId: base.projetoId, cidadeId: base.cidadeId, distribuidora: base.distribuidora, tipoDeTelhado: base.tipoDeTelhado, validadeDias: versaoVigente(base).validadeDias })
     : rascunhoInicial("waze"));
   const [r, setR] = useState<RascunhoDaProposta>(inicial.current);
   const [etapa, setEtapa] = useState(base ? 2 : 0);
@@ -85,7 +85,7 @@ export function NovaProposta({ editor, hoje, propostas, clientes, cidades, cotac
   const pronto = primeiraPendente(ETAPAS.length) === null && entradas.kit.modulos > 0 && Boolean(entradas.cotacaoVencedoraId);
   function salvar() {
     if (!pronto) { setTentou(true); setEtapa(primeiraPendente(ETAPAS.length) ?? (entradas.kit.modulos > 0 ? 3 : 2)); return; }
-    if (base) { aoCriarVersao(base.id, entradas, nota.trim() || "Nova versão"); return; }
+    if (base) { aoCriarVersao(base.id, entradas, r.validadeDias, nota.trim() || "Nova versão"); return; }
     if (!cliente || !projeto) return;
     const cidade = cidades.find((c) => c.id === r.cidadeId);
     aoCriar(criarProposta({

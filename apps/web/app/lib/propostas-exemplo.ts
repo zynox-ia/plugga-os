@@ -97,7 +97,7 @@ export function propostasDeExemplo(hoje: string): Proposta[] {
     const passou = (estado: Proposta["estado"], em: string, nota?: string) => { p = { ...p, estado, historico: [...p.historico, { em, estado, por: e.por, ...(nota ? { nota } : {}) }] }; };
     if (e.estado !== "rascunho") passou("enviada", somarDias(criada, 1));
     if (comVersaoAnterior) {
-      p = novaVersao(p, { entradas: entradasDe(base), em: somarDias(criada, 3), por: e.por, nota: e.estado === "recusada" ? "Ajuste de módulos e de preço a pedido do cliente" : "Cliente pediu mais geração e outro parcelamento" });
+      p = novaVersao(p, { entradas: entradasDe(base), validadeDias: 15, em: somarDias(criada, 3), por: e.por, nota: e.estado === "recusada" ? "Ajuste de módulos e de preço a pedido do cliente" : "Cliente pediu mais geração e outro parcelamento" });
       if (e.estado === "recusada") passou("recusada", somarDias(criada, 8), "Escolheu outro fornecedor, com preço menor");
     }
     if (e.estado === "aceita") passou("aceita", somarDias(criada, 6), "Aceite por e-mail");

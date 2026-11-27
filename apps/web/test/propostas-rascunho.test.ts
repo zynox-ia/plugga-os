@@ -13,7 +13,7 @@ import {
   trocarModoDeConsumo,
   trocarTipoDeCondicao,
 } from "../app/lib/propostas-rascunho.ts";
-import { calcularProposta, type CotacaoDeFornecedor } from "../app/lib/propostas-solar.ts";
+import { calcularProposta, validarKit, type CotacaoDeFornecedor } from "../app/lib/propostas-solar.ts";
 
 const cidades: CidadeDaProposta[] = [
   { id: "manaus", nome: "Manaus", uf: "AM", distribuidora: "Amazonas Energia", tarifa: 0.98, irradiacaoMensal: [4, 4, 4, 4, 5, 5, 5, 6, 6, 6, 5, 5] },
@@ -78,6 +78,17 @@ describe("do rascunho às entradas das contas", () => {
     assert.deepEqual(e.kit, { modulos: 20, inversorKw: 10, inversores: 2, estruturas: 18, protecoes: 1 });
     assert.equal(e.cotacaoVencedoraId, "a");
     assert.equal(e.maoDeObra, 500_000);
+  });
+  it("sem inversor escolhido, o kit acompanha a potência dos módulos: vários inversores quando um só não basta", () => {
+    const e = entradasDoRascunho({ ...pronto(), modulos: 200 }, catalogo);
+    assert.equal(e.kit.inversorKw, 75);
+    assert.equal(e.kit.inversores, 2);
+    assert.equal(validarKit(e.kit, calcularProposta(e).potenciaKwp), null);
+  });
+  it("com o porte do inversor escolhido, a quantidade mínima acompanha os módulos; a quantidade editada vale", () => {
+    const grande = entradasDoRascunho({ ...pronto(), modulos: 40, inversorKw: 10 }, catalogo);
+    assert.equal(grande.kit.inversores, 2);
+    assert.equal(entradasDoRascunho({ ...pronto(), modulos: 40, inversorKw: 10, ajustes: { inversores: 1 } }, catalogo).kit.inversores, 1);
   });
   it("uma cotação que não existe mais cai na mais barata", () => {
     assert.equal(entradasDoRascunho({ ...pronto(), cotacaoId: "sumiu" }, catalogo).cotacaoVencedoraId, "b");

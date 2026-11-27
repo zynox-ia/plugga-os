@@ -12,7 +12,8 @@ export type EstadoDaProposta = "rascunho" | "enviada" | "negociacao" | "aceita" 
 export const estadosDaProposta: readonly EstadoDaProposta[] = ["rascunho", "enviada", "negociacao", "aceita", "recusada"];
 export const ROTULO_DO_ESTADO: Record<EstadoDaProposta, string> = { rascunho: "Rascunho", enviada: "Enviada", negociacao: "Em negociação", aceita: "Aceita", recusada: "Recusada" };
 
-export type VersaoDaProposta = { numero: number; criadaEm: string; por: string; nota: string; entradas: EntradasDaProposta };
+/** Cada versão tem a própria validade (dias a partir da data dela): a nova versão pode dar outro prazo. */
+export type VersaoDaProposta = { numero: number; criadaEm: string; por: string; nota: string; validadeDias: number; entradas: EntradasDaProposta };
 export type EventoDeEstado = { em: string; estado: EstadoDaProposta; por: string; nota?: string };
 export type ProximaAcao = { descricao: string; em: string };
 
@@ -31,8 +32,6 @@ export type Proposta = {
   responsavel: string;
   estado: EstadoDaProposta;
   proximaAcao: ProximaAcao | null;
-  /** Dias de validade a partir da emissão da versão vigente. */
-  validadeDias: number;
   versoes: VersaoDaProposta[];
   /** O número da versão vigente. */
   vigente: number;
@@ -60,12 +59,12 @@ export function marcarComoEnviada(p: Proposta, { em, por }: { em: string; por: s
 }
 
 /** A nova versão vira a vigente; a proposta já enviada volta para negociação. */
-export function novaVersao(p: Proposta, { entradas, em, por, nota }: { entradas: EntradasDaProposta; em: string; por: string; nota: string }): Proposta {
+export function novaVersao(p: Proposta, { entradas, validadeDias, em, por, nota }: { entradas: EntradasDaProposta; validadeDias: number; em: string; por: string; nota: string }): Proposta {
   const numero = Math.max(...p.versoes.map((v) => v.numero)) + 1;
   const renegocia = p.estado === "enviada";
   return {
     ...p,
-    versoes: [...p.versoes, { numero, criadaEm: em, por, nota, entradas }],
+    versoes: [...p.versoes, { numero, criadaEm: em, por, nota, validadeDias, entradas }],
     vigente: numero,
     estado: renegocia ? "negociacao" : p.estado,
     historico: renegocia ? [...p.historico, { em, estado: "negociacao", por, nota: `Nova versão (v${numero})` }] : p.historico,
@@ -77,11 +76,11 @@ export function proximoCodigo(propostas: readonly Pick<Proposta, "codigo">[]): s
   return `PROP-${String(maior + 1).padStart(4, "0")}`;
 }
 
-export function criarProposta({ entradas, em, por, ...dados }: Pick<Proposta, "id" | "codigo" | "empresa" | "cliente" | "projeto" | "projetoId" | "cidade" | "cidadeId" | "distribuidora" | "tipoDeTelhado" | "validadeDias"> & { entradas: EntradasDaProposta; em: string; por: string }): Proposta {
+export function criarProposta({ entradas, validadeDias, em, por, ...dados }: Pick<Proposta, "id" | "codigo" | "empresa" | "cliente" | "projeto" | "projetoId" | "cidade" | "cidadeId" | "distribuidora" | "tipoDeTelhado"> & { validadeDias: number; entradas: EntradasDaProposta; em: string; por: string }): Proposta {
   return {
     ...dados, responsavel: por, estado: "rascunho",
     proximaAcao: { descricao: "Revisar a proposta e enviar ao cliente", em: somarDias(em, 1) },
-    versoes: [{ numero: 1, criadaEm: em, por, nota: "Primeira versão", entradas }],
+    versoes: [{ numero: 1, criadaEm: em, por, nota: "Primeira versão", validadeDias, entradas }],
     vigente: 1,
     historico: [{ em, estado: "rascunho", por }],
   };

@@ -100,7 +100,7 @@ export function FichaDaProposta({ proposta: p, hoje, aoFechar, aoEnviar, aoCriar
                 <div><dt>Valor</dt><dd>{formatarReais(resultado.preco.valor)}</dd></div>
                 <div><dt>Potência</dt><dd>{potenciaLegivel(resultado.potenciaKwp)} · {versao.entradas.kit.modulos} módulos</dd></div>
                 <div><dt>Condição de pagamento</dt><dd>{descricaoDaCondicao(versao.entradas.condicao, resultado.plano)}</dd></div>
-                <div><dt>Válida até</dt><dd>{diaLegivel(somarDias(versao.criadaEm, p.validadeDias))}</dd></div>
+                <div><dt>Válida até</dt><dd>{diaLegivel(somarDias(versao.criadaEm, versao.validadeDias))}</dd></div>
                 <div><dt>Cidade</dt><dd>{p.cidade} · {p.distribuidora}</dd></div>
                 <div><dt>Responsável</dt><dd>{p.responsavel}</dd></div>
               </dl>

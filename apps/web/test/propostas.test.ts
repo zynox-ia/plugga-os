@@ -32,15 +32,15 @@ const entradas = (modulos = 8): EntradasDaProposta => ({
 
 const base = (parcial: Partial<Proposta> = {}): Proposta => ({
   id: "p1", codigo: "PROP-0007", empresa: "waze", cliente: { id: "c1", nome: "Mercado Boa Vista" }, projeto: "Cobertura do mercado", projetoId: "pr1", cidade: "Manaus/AM", cidadeId: "manaus", distribuidora: "Amazonas Energia", tipoDeTelhado: "Telha metálica", responsavel: "Rafaela Moura",
-  estado: "rascunho", proximaAcao: { descricao: "Revisar o kit", em: "2026-11-30" }, validadeDias: 15,
-  versoes: [{ numero: 1, criadaEm: "2026-11-20", por: "Rafaela Moura", nota: "Primeira versão", entradas: entradas(8) }],
+  estado: "rascunho", proximaAcao: { descricao: "Revisar o kit", em: "2026-11-30" },
+  versoes: [{ numero: 1, criadaEm: "2026-11-20", por: "Rafaela Moura", nota: "Primeira versão", validadeDias: 15, entradas: entradas(8) }],
   vigente: 1, historico: [{ em: "2026-11-20", estado: "rascunho", por: "Rafaela Moura" }],
   ...parcial,
 });
 
 describe("a versão vigente e o resumo", () => {
   it("a vigente é a de número marcado, não necessariamente a última", () => {
-    const p = base({ versoes: [...base().versoes, { numero: 2, criadaEm: "2026-11-22", por: "Diego Tavares", nota: "Mais módulos", entradas: entradas(10) }], vigente: 1 });
+    const p = base({ versoes: [...base().versoes, { numero: 2, criadaEm: "2026-11-22", por: "Diego Tavares", nota: "Mais módulos", validadeDias: 15, entradas: entradas(10) }], vigente: 1 });
     assert.equal(versaoVigente(p).numero, 1);
     assert.equal(versaoVigente({ ...p, vigente: 2 }).numero, 2);
   });
@@ -67,15 +67,20 @@ describe("estado comercial", () => {
 
 describe("versões", () => {
   it("nova versão: próximo número, vira a vigente e as anteriores ficam", () => {
-    const p = novaVersao(base(), { entradas: entradas(10), em: "2026-11-25", por: "Você", nota: "Cliente pediu mais geração" });
+    const p = novaVersao(base(), { entradas: entradas(10), validadeDias: 30, em: "2026-11-25", por: "Você", nota: "Cliente pediu mais geração" });
     assert.deepEqual(p.versoes.map((v) => v.numero), [1, 2]);
     assert.equal(p.vigente, 2);
     assert.equal(p.versoes[1]!.nota, "Cliente pediu mais geração");
     assert.equal(p.versoes[0]!.entradas.kit.modulos, 8);
   });
+  it("cada versão guarda a própria validade: a nova não mexe na da anterior", () => {
+    const p = novaVersao(base(), { entradas: entradas(10), validadeDias: 30, em: "2026-11-25", por: "Você", nota: "Mais prazo" });
+    assert.deepEqual(p.versoes.map((v) => v.validadeDias), [15, 30]);
+    assert.equal(versaoVigente(p).validadeDias, 30);
+  });
   it("a nova versão de uma proposta enviada a volta para negociação", () => {
-    assert.equal(novaVersao(base({ estado: "enviada" }), { entradas: entradas(10), em: "2026-11-25", por: "Você", nota: "" }).estado, "negociacao");
-    assert.equal(novaVersao(base({ estado: "rascunho" }), { entradas: entradas(10), em: "2026-11-25", por: "Você", nota: "" }).estado, "rascunho");
+    assert.equal(novaVersao(base({ estado: "enviada" }), { entradas: entradas(10), validadeDias: 15, em: "2026-11-25", por: "Você", nota: "" }).estado, "negociacao");
+    assert.equal(novaVersao(base({ estado: "rascunho" }), { entradas: entradas(10), validadeDias: 15, em: "2026-11-25", por: "Você", nota: "" }).estado, "rascunho");
   });
 });
 

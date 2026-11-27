@@ -5,6 +5,7 @@ import {
   consumoDosMeses,
   cotacaoMaisBarata,
   dimensionar,
+  inversorSugerido,
   kitSugerido,
   potenciaDaInstalacao,
   PREMISSAS_PADRAO,
@@ -97,7 +98,12 @@ export function sugestaoDoRascunho(r: RascunhoDaProposta) {
 
 export function entradasDoRascunho(r: RascunhoDaProposta, { cidades, cotacoes }: { cidades: readonly CidadeDaProposta[]; cotacoes: readonly CotacaoDeFornecedor[] }): EntradasDaProposta {
   const sugerido = sugestaoDoRascunho(r);
-  const base = kitSugerido({ modulos: r.modulos ?? sugerido.modulos, inversorKw: r.inversorKw ?? sugerido.inversorKw });
+  const modulos = r.modulos ?? sugerido.modulos;
+  const potenciaDoSistema = potenciaDaInstalacao(modulos, r.premissas.potenciaDoModuloWp);
+  // Sem inversor escolhido, ele acompanha a potência dos módulos (e não só a do consumo); com o porte escolhido,
+  // a quantidade mínima que aceita a potência. A quantidade editada (ajustes) vale por cima.
+  const inversor = r.inversorKw === null ? inversorSugerido(potenciaDoSistema) : { kw: r.inversorKw, quantidade: inversorSugerido(potenciaDoSistema, [r.inversorKw]).quantidade };
+  const base = kitSugerido({ modulos, inversorKw: inversor.kw, inversores: inversor.quantidade });
   const kit = { ...base, ...r.ajustes };
   const maisBarata = cotacaoMaisBarata(kit, cotacoes) ?? "";
   const escolhida = r.cotacaoId && cotacoes.some((c) => c.id === r.cotacaoId) ? r.cotacaoId : maisBarata;
