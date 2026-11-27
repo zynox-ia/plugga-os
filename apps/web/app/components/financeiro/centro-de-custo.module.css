@@ -19,8 +19,40 @@
 /* O quinto card (orçamento) ocupa a linha inteira quando a grade cai para 2 colunas. */
 @media (max-width: 1100px) { .metricas > :nth-child(5):last-child { grid-column: 1 / -1; } }
 
-.filtros { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.filtros { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
 .filtro { flex: none; }
+
+/* Filtros minimalistas, os mesmos das Notas fiscais (notas-fiscais.module.css, aprovados pelo André): o
+   FiltroComBusca e o CSS dele não mudam. Sem pílula forte nem sombra; fundo leve e borda do divisor já em
+   repouso, um tom acima no hover e com o menu aberto; texto e ícone no tom secundário (ícone com traço de
+   1,5 e cor suavizada); com filtro ativo o valor vai no tom do texto, em 500. Área de clique de 40 px e
+   respiro de 16 px à esquerda. Na folha de filtros do celular o filtro segue o padrão do sistema. */
+.filtros button[aria-haspopup="listbox"] {
+  width: auto;
+  min-height: 40px;
+  padding: 6px 10px 6px 16px;
+  border-color: var(--ui-divider);
+  border-radius: var(--radius-lg);
+  color: var(--ui-muted);
+  background: color-mix(in srgb, var(--ui-surface) 55%, transparent);
+  box-shadow: none;
+}
+.filtros button[aria-haspopup="listbox"] > span { color: inherit; font-weight: 400; }
+.filtros button[aria-haspopup="listbox"]:hover,
+.filtros button[aria-haspopup="listbox"][aria-expanded="true"] { background: color-mix(in srgb, var(--ui-surface) 80%, transparent); }
+.filtros button[aria-haspopup="listbox"] svg { color: color-mix(in srgb, var(--ui-muted) 80%, var(--ui-surface)); stroke-width: 1.5; }
+.filtros button[aria-haspopup="listbox"]:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+.filtros button[aria-haspopup="listbox"][data-filtrado] { color: var(--ui-text); }
+.filtros button[aria-haspopup="listbox"][data-filtrado] > span { font-weight: 500; }
+/* O painel aberto sai do .filtros (o Radix o põe no body): o FiltroComBusca recebe esta classe (classeDoPainel).
+   Opções no peso de repouso (400) e o realce com o arredondamento do gatilho. */
+.painelDoFiltro:global(.ui-select-content) :global(.ui-select-item),
+.painelDoFiltro:global(.ui-select-content) :global(.ui-select-item) * { font-weight: 400; }
+.painelDoFiltro:global(.ui-select-content) :global(.ui-select-item) { border-radius: var(--radius-md); }
+/* A busca no mesmo peso: sem vidro nem sombra, só uma borda sutil; o foco fica visível. */
+.busca input { background: color-mix(in srgb, var(--ui-surface) 40%, transparent); border-color: var(--ui-divider); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.busca input:hover { background: color-mix(in srgb, var(--ui-surface) 60%, transparent); }
+.busca input:focus { background: var(--ui-surface); border-color: var(--ui-primary); box-shadow: none; outline: none; }
 .conteudo { display: block; flex: none; min-height: auto; }
 
 /* ---------------------------------------------------------------- lista de projetos */
@@ -243,13 +275,14 @@ a.linha:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2p
 /* O cliente tem prioridade na linha: o tipo encolhe primeiro, com reticências. */
 .quemDoCard { flex: 1 1 auto; min-width: 0; }
 .quemDoCard h3 { margin: 0; font-size: 15px; font-weight: 500; line-height: 1.3; }
-.quemDoCard h3 a { display: block; overflow: hidden; color: var(--ui-text); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+/* v8: o nome do cliente sozinho na linha dele, até 2 linhas; o tipo e a empresa vêm na linha de baixo. */
+.quemDoCard h3 a { display: -webkit-box; overflow: hidden; color: var(--ui-text); text-decoration: none; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .quemDoCard h3 a:hover { color: var(--ui-primary); }
 .quemDoCard h3 a:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 3px; border-radius: 4px; }
 .quemDoCard p { margin: 1px 0 0; overflow: hidden; color: var(--ui-muted); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
-.cantoDoCard.cantoDoCard { flex: 0 1 auto; min-width: 120px; max-width: 50%; align-self: center; overflow: hidden; }
+.metaDoCard.metaDoCard { display: flex; min-width: 0; margin-top: 2px; overflow: hidden; }
 .tipoDoCard { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.cantoDoCard > :not(.tipoDoCard) { flex: none; }
+.metaDoCard > :not(.tipoDoCard) { flex: none; }
 /* v4: a barra do orçamento no estilo da barra do Estoque (estoque.module.css, .nivel*), sem mexer nele. */
 .barraOrc { --cor-da-barra: var(--ui-primary); display: grid; gap: 5px; min-width: 0; }
 .barraOrc_atencao { --cor-da-barra: #d98a00; }
@@ -265,17 +298,20 @@ a.linha:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2p
 
 /* v4: rodapé do card com tudo na mesma altura (24 px): o selo e os dois botões. O desenho do botão
    fica com 24 px e a área de clique com 32 px (a do botão pequeno do design system), pelo ::before. */
-.rodapeCompacto :global(.ui-badge) { box-sizing: border-box; height: 24px; padding-block: 0; }
+.rodapeCompacto :global(.ui-badge) { box-sizing: border-box; height: 28px; padding-block: 0; }
 .rodapeCompacto.rodapeCompacto { gap: 8px; }
-.botaoDoRodape.botaoDoRodape { position: relative; width: 24px; height: 24px; min-height: 24px; border-radius: 999px; }
-.botaoDoRodape.botaoDoRodape::before { content: ""; position: absolute; inset: -4px; border-radius: 999px; }
+/* v8: os dois botões são círculos de 28 px (largura = altura, mesma altura do selo); o ícone (14 px) fica
+   no centro da caixa. A área de clique é a do botão pequeno do DS (32 px), pelo ::before. */
+.botaoDoRodape.botaoDoRodape { position: relative; display: inline-grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; min-width: 28px; min-height: 28px; padding: 0; border-radius: 50%; }
+.botaoDoRodape.botaoDoRodape svg { display: block; width: 14px; height: 14px; margin: 0; }
+.botaoDoRodape.botaoDoRodape::before { content: ""; position: absolute; inset: -2px; border-radius: 50%; }
 .botaoDoRodape.botaoDoRodape:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
 /* No celular o design system pede alvo de 44 px (ui.css): o desenho segue com 24 px e a área de
    clique cresce para 44 × 44; os dois botões ficam a 20 px um do outro para as áreas não se sobreporem. */
 @media (max-width: 767px) {
-  .botaoDoRodape.botaoDoRodape { min-width: 24px; }
-  .botaoDoRodape.botaoDoRodape::before { inset: -10px; }
-  .botaoDoRodape + .botaoDoRodape { margin-left: 12px; }
+  .botaoDoRodape.botaoDoRodape { min-width: 28px; }
+  .botaoDoRodape.botaoDoRodape::before { inset: -8px; }
+  .botaoDoRodape + .botaoDoRodape { margin-left: 8px; }
 }
 .rodapeCompacto.rodapeCompacto { padding-top: 10px; }
 

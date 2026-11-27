@@ -103,15 +103,15 @@ export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, pro
   const opcoesDeCliente = [{ value: "", label: "Todos os clientes", icon: <Users /> }, ...clientes.map((c) => ({ value: c.id, label: c.nome, icon: <User /> }))];
   const situacoes = [{ value: "", label: "Todas as situações", icon: <Layers /> }, ...(Object.keys(ROTULO_DA_SITUACAO) as SituacaoDoProjeto[]).map((s) => ({ value: s, label: ROTULO_DA_SITUACAO[s], icon: <Layers /> }))];
 
-  const campoDeBusca = (onde: "barra" | "folha") => <form className="equipe-busca" onSubmit={buscar} role="search" aria-label="Buscar projetos">
+  const campoDeBusca = (onde: "barra" | "folha") => <form className={onde === "barra" ? `equipe-busca ${styles.busca}` : "equipe-busca"} onSubmit={buscar} role="search" aria-label="Buscar projetos">
     <button type="submit" className={estilosClientes.botaoBusca} aria-label="Buscar"><IconSearch className="equipe-busca-icon" /></button>
     <input id={`centro-busca-${onde}`} className="equipe-busca-input" type="search" maxLength={120} aria-label="Buscar projeto, cliente ou código" value={busca}
       onChange={(e) => setBusca(e.target.value)} placeholder="Buscar projeto, cliente ou código…" />
   </form>;
   const filtrosDaTela: [string, ReactElement][] = [
-    ["Empresa", <FiltroComBusca key="empresa" label="Empresa" icon={<Building2 />} semFiltro="" value={filtros.empresa ?? ""} onChange={(v) => ir({ empresa: v ? (v as FiltrosDosProjetos["empresa"]) : undefined })} options={empresas} />],
-    ["Cliente", <FiltroComBusca key="cliente" label="Cliente" icon={<Users />} semFiltro="" value={filtros.cliente ?? ""} onChange={(v) => ir({ cliente: v || undefined })} options={opcoesDeCliente} />],
-    ["Situação", <FiltroComBusca key="situacao" label="Situação" icon={<Layers />} semFiltro="" value={filtros.situacao ?? ""} onChange={(v) => ir({ situacao: v ? (v as SituacaoDoProjeto) : undefined })} options={situacoes} />],
+    ["Empresa", <FiltroComBusca key="empresa" label="Empresa" icon={<Building2 />} semFiltro="" classeDoPainel={styles.painelDoFiltro} value={filtros.empresa ?? ""} onChange={(v) => ir({ empresa: v ? (v as FiltrosDosProjetos["empresa"]) : undefined })} options={empresas} />],
+    ["Cliente", <FiltroComBusca key="cliente" label="Cliente" icon={<Users />} semFiltro="" classeDoPainel={styles.painelDoFiltro} value={filtros.cliente ?? ""} onChange={(v) => ir({ cliente: v || undefined })} options={opcoesDeCliente} />],
+    ["Situação", <FiltroComBusca key="situacao" label="Situação" icon={<Layers />} semFiltro="" classeDoPainel={styles.painelDoFiltro} value={filtros.situacao ?? ""} onChange={(v) => ir({ situacao: v ? (v as SituacaoDoProjeto) : undefined })} options={situacoes} />],
   ];
   const quantosFiltros = [filtros.empresa, filtros.cliente, filtros.situacao, filtros.busca].filter(Boolean).length;
   const rotuloDoResultado = visiveis.length === 1 ? "Ver 1 projeto" : `Ver ${visiveis.length} projetos`;
@@ -194,7 +194,7 @@ const NOME_DO_PROJETO_NO_CARD = false;
 /**
  * A visão padrão: o card de projeto na grade e nas classes dos Cards de
  * Lançamentos, numa variante compacta (v3, pedido do André em 27/11/2026): o
- * cliente ao lado do ícone, como título; tipo e empresa no canto; recebido e
+ * cliente ao lado do ícone, como título (até 2 linhas), com o tipo e a empresa na linha de baixo; recebido e
  * gasto; o orçamento numa linha; responsável, situação e ações no rodapé.
  */
 function CardsDosProjetos({ projetos, hrefDaFicha, aoAbrir, aoCriarEntrada, mostrarProjeto = NOME_DO_PROJETO_NO_CARD }: { projetos: readonly Projeto[]; aoCriarEntrada: (p: Projeto) => void; mostrarProjeto?: boolean } & AcoesDoProjeto) {
@@ -209,8 +209,8 @@ function CardsDosProjetos({ projetos, hrefDaFicha, aoAbrir, aoCriarEntrada, most
           <div className={styles.quemDoCard}>
             <h3><Link href={hrefDaFicha(p.id)} scroll={false} title={`${p.cliente.nome} · ${p.nome}`} aria-label={`${p.cliente.nome}: ${p.nome}`}>{p.cliente.nome}</Link></h3>
             {mostrarProjeto ? <p title={p.nome}>{p.nome}</p> : null}
+            <div className={`${estilosCards.canto} ${styles.metaDoCard}`} title={`${p.tipo} · ${ROTULO_DA_EMPRESA[p.empresa]}`}><span className={styles.tipoDoCard}>{p.tipo}</span><span aria-hidden="true">·</span><EmpresaComPonto empresa={p.empresa} curto /></div>
           </div>
-          <div className={`${estilosCards.canto} ${styles.cantoDoCard}`} title={`${p.tipo} · ${ROTULO_DA_EMPRESA[p.empresa]}`}><span className={styles.tipoDoCard}>{p.tipo}</span><span aria-hidden="true">·</span><EmpresaComPonto empresa={p.empresa} curto /></div>
         </div>
         <dl className={styles.numerosDoCard}>
           <div><dt>Recebido</dt><dd>{reais(r.recebido)}</dd>{r.aReceber ? <dd className={styles.notaDoNumero}>+ {reais(r.aReceber)} a receber</dd> : null}</div>
@@ -220,8 +220,8 @@ function CardsDosProjetos({ projetos, hrefDaFicha, aoAbrir, aoCriarEntrada, most
         <footer className={`${estilosCards.rodape} ${styles.rodapeCompacto}`}>
           <span className={estilosCards.prazo}><span>{p.responsavel ?? "Sem responsável"}</span><small>{p.inicio ? `desde ${dataCurta(p.inicio)}` : "sem início"}</small></span>
           <Badge tone={TOM_DA_SITUACAO[p.situacao]}>{ROTULO_DA_SITUACAO[p.situacao]}</Badge>
-          <Button variant="secondary" size="sm" className={styles.botaoDoRodape} iconOnly icon={<Plus size={13} />} aria-label={`Nova entrada em ${p.nome}, de ${p.cliente.nome}`} title={`Nova entrada em ${p.nome}`} onClick={() => aoCriarEntrada(p)} />
-          <Button variant="secondary" size="sm" className={styles.botaoDoRodape} iconOnly icon={<Eye size={13} />} aria-label={`Abrir o centro de custo de ${p.nome}`} title={`Abrir o centro de custo de ${p.nome}`} onClick={() => aoAbrir(p.id)} />
+          <Button variant="secondary" size="sm" className={styles.botaoDoRodape} iconOnly icon={<Plus size={14} />} aria-label={`Nova entrada em ${p.nome}, de ${p.cliente.nome}`} title={`Nova entrada em ${p.nome}`} onClick={() => aoCriarEntrada(p)} />
+          <Button variant="secondary" size="sm" className={styles.botaoDoRodape} iconOnly icon={<ArrowUpRight size={14} />} aria-label={`Abrir a ficha do projeto ${p.nome}, de ${p.cliente.nome}`} title={`Abrir a ficha do projeto ${p.nome}`} onClick={() => aoAbrir(p.id)} />
         </footer>
       </article>;
     })}
