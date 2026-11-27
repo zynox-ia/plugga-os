@@ -1,0 +1,116 @@
+import type { CompanyKey } from "@plugga/shared";
+
+import { calcularProposta, somarDias, type EntradasDaProposta } from "./propostas-solar.ts";
+
+/**
+ * A proposta de energia solar (protótipo da tela de Propostas, PLU-315): o estado
+ * comercial, as versões (uma vigente, as anteriores ficam), o histórico de estado
+ * e a próxima ação. Gerar o PDF não é enviar: o estado só passa a "enviada" quando
+ * alguém marca. Tudo puro e em memória; as contas vivem em propostas-solar.ts.
+ */
+export type EstadoDaProposta = "rascunho" | "enviada" | "negociacao" | "aceita" | "recusada";
+export const estadosDaProposta: readonly EstadoDaProposta[] = ["rascunho", "enviada", "negociacao", "aceita", "recusada"];
+export const ROTULO_DO_ESTADO: Record<EstadoDaProposta, string> = { rascunho: "Rascunho", enviada: "Enviada", negociacao: "Em negociação", aceita: "Aceita", recusada: "Recusada" };
+
+export type VersaoDaProposta = { numero: number; criadaEm: string; por: string; nota: string; entradas: EntradasDaProposta };
+export type EventoDeEstado = { em: string; estado: EstadoDaProposta; por: string; nota?: string };
+export type ProximaAcao = { descricao: string; em: string };
+
+export type Proposta = {
+  id: string;
+  codigo: string;
+  empresa: CompanyKey;
+  cliente: { id: string; nome: string };
+  projeto: string;
+  projetoId: string;
+  /** A cidade do projeto (nome e UF para mostrar; o id liga ao catálogo com a irradiação). */
+  cidade: string;
+  cidadeId: string;
+  distribuidora: string;
+  tipoDeTelhado: string;
+  responsavel: string;
+  estado: EstadoDaProposta;
+  proximaAcao: ProximaAcao | null;
+  /** Dias de validade a partir da emissão da versão vigente. */
+  validadeDias: number;
+  versoes: VersaoDaProposta[];
+  /** O número da versão vigente. */
+  vigente: number;
+  historico: EventoDeEstado[];
+};
+
+export function versaoVigente(p: Proposta): VersaoDaProposta {
+  return p.versoes.find((v) => v.numero === p.vigente) ?? p.versoes[p.versoes.length - 1]!;
+}
+
+export function resumoDaProposta(p: Proposta): { potenciaKwp: number; valor: number } {
+  const r = calcularProposta(versaoVigente(p).entradas);
+  return { potenciaKwp: r.potenciaKwp, valor: r.preco.valor };
+}
+
+/** Só o rascunho vira enviada; nos outros estados devolve a mesma proposta. */
+export function marcarComoEnviada(p: Proposta, { em, por }: { em: string; por: string }): Proposta {
+  if (p.estado !== "rascunho") return p;
+  return {
+    ...p,
+    estado: "enviada",
+    historico: [...p.historico, { em, estado: "enviada", por }],
+    proximaAcao: { descricao: "Acompanhar a resposta do cliente", em: somarDias(em, 3) },
+  };
+}
+
+/** A nova versão vira a vigente; a proposta já enviada volta para negociação. */
+export function novaVersao(p: Proposta, { entradas, em, por, nota }: { entradas: EntradasDaProposta; em: string; por: string; nota: string }): Proposta {
+  const numero = Math.max(...p.versoes.map((v) => v.numero)) + 1;
+  const renegocia = p.estado === "enviada";
+  return {
+    ...p,
+    versoes: [...p.versoes, { numero, criadaEm: em, por, nota, entradas }],
+    vigente: numero,
+    estado: renegocia ? "negociacao" : p.estado,
+    historico: renegocia ? [...p.historico, { em, estado: "negociacao", por, nota: `Nova versão (v${numero})` }] : p.historico,
+  };
+}
+
+export function proximoCodigo(propostas: readonly Pick<Proposta, "codigo">[]): string {
+  const maior = Math.max(0, ...propostas.map((p) => Number(/(\d+)$/.exec(p.codigo)?.[1] ?? 0)));
+  return `PROP-${String(maior + 1).padStart(4, "0")}`;
+}
+
+export function criarProposta({ entradas, em, por, ...dados }: Pick<Proposta, "id" | "codigo" | "empresa" | "cliente" | "projeto" | "projetoId" | "cidade" | "cidadeId" | "distribuidora" | "tipoDeTelhado" | "validadeDias"> & { entradas: EntradasDaProposta; em: string; por: string }): Proposta {
+  return {
+    ...dados, responsavel: por, estado: "rascunho",
+    proximaAcao: { descricao: "Revisar a proposta e enviar ao cliente", em: somarDias(em, 1) },
+    versoes: [{ numero: 1, criadaEm: em, por, nota: "Primeira versão", entradas }],
+    vigente: 1,
+    historico: [{ em, estado: "rascunho", por }],
+  };
+}
+
+export type FiltrosDasPropostas = { empresa?: CompanyKey; estado?: EstadoDaProposta; busca?: string };
+
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+export function filtrarPropostas(propostas: readonly Proposta[], { empresa, estado, busca }: FiltrosDasPropostas): Proposta[] {
+  const termo = busca ? semAcento(busca.trim()) : "";
+  return propostas.filter((p) => (!empresa || p.empresa === empresa) && (!estado || p.estado === estado)
+    && (!termo || semAcento(`${p.codigo} ${p.cliente.nome} ${p.projeto}`).includes(termo)));
+}
+
+export const temFiltroNasPropostas = (f: FiltrosDasPropostas) => Boolean(f.empresa || f.estado || f.busca);
+export const quantasPropostas = (n: number) => (n === 0 ? "Nenhuma proposta" : n === 1 ? "1 proposta" : `${n} propostas`);
+
+/** Centavos em reais ("R$ 1.234,56"); `inteiro` tira os centavos. */
+export function formatarReais(centavos: number, inteiro = false): string {
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: inteiro ? 0 : 2, maximumFractionDigits: inteiro ? 0 : 2 }).format(centavos / 100);
+}
+
+export const diaLegivel = (dia: string) => dia.split("-").reverse().join("/");
+
+// ---------------------------------------------------------------- catálogos que a tela de Nova proposta usa
+
+/** Cidade com a irradiação mensal no plano dos módulos (kWh/m²/dia), a distribuidora e a tarifa de referência (R$/kWh). */
+export type CidadeDaProposta = { id: string; nome: string; uf: string; distribuidora: string; tarifa: number; irradiacaoMensal: readonly number[] };
+export type ProjetoParaProposta = { id: string; nome: string; cidadeId: string; tipoDeTelhado: string; consumoMedioKwh: number };
+export type ClienteParaProposta = { id: string; nome: string; projetos: readonly ProjetoParaProposta[] };
+export const TIPOS_DE_TELHADO = ["Telha cerâmica", "Telha metálica", "Fibrocimento", "Laje", "Solo"] as const;
