@@ -44,7 +44,7 @@ function CardDaNota({ nota, indice, destacada, aoAbrir }: { nota: NotaFiscal; in
     <div className={estilosLancamentos.valor}><strong>{valor}</strong></div>
     <footer className={estilosLancamentos.rodape}>
       {nota.lancamento
-        ? <span className={styles.vinculo}><Link2 size={14} aria-hidden="true" /><span>Vinculada a {nota.lancamento.codigo} · {nota.lancamento.situacao}</span></span>
+        ? <span className={styles.vinculo}><Link2 size={14} aria-hidden="true" /><span>Vinculada a <span className={styles.semQuebra}>{nota.lancamento.codigo}</span> <span className={styles.semQuebra}>· {nota.lancamento.situacao}</span></span></span>
         : <span className={styles.vinculo}><Unlink size={14} aria-hidden="true" /><span>Sem vínculo</span></span>}
       <Button variant="secondary" size="sm" icon={<ArrowUpRight size={14} />} aria-label={`Ver nota nº ${nota.numero}`} onClick={() => aoAbrir(nota.id)}>Ver nota</Button>
     </footer>

@@ -214,5 +214,7 @@
 .cardDaNota > footer { border-top: 1px dashed var(--ui-border); }
 .vinculo { display: flex; flex: 1 1 auto; align-items: center; gap: 6px; min-width: 0; color: var(--ui-muted); font-size: 12.5px; line-height: 1.3; }
 .vinculo svg { flex: none; }
+/* O código do lançamento (o hífen deixaria quebrar "CR-" / "0915") e a situação não partem: se faltar espaço, a quebra é antes de um deles. */
+.semQuebra { white-space: nowrap; }
 .vinculo > span { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .cardDaNota > footer :global(.ui-button) { flex: none; }
