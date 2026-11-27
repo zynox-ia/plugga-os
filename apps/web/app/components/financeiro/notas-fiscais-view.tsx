@@ -278,7 +278,7 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
                   ? <div className={estilosLista.valor}><strong className={styles.codigo}><Link2 size={13} aria-hidden="true" />{nota.lancamento.codigo}</strong><small>{nota.lancamento.situacao}</small></div>
                   : <span className={styles.semNada}>Sem vínculo</span>}</td>
                 <td data-l="Arquivo">{nota.arquivo
-                  ? <span className={styles.arquivo} title={nota.arquivo.nome}>{nota.arquivo.formato === "xml" ? <FileCode2 size={15} aria-hidden="true" /> : <Paperclip size={15} aria-hidden="true" />}{nota.arquivo.formato.toUpperCase()}</span>
+                  ? <span className={styles.arquivo} title={nota.arquivo.nome}>{nota.arquivo.formato === "xml" ? <FileCode2 size={14} aria-hidden="true" /> : <Paperclip size={14} aria-hidden="true" />}{nota.arquivo.formato.toUpperCase()}</span>
                   : <span className={styles.semNada}>Sem arquivo</span>}</td>
                 <td><div className={estilosLista.acoesLinha}><Button variant="secondary" size="sm" iconOnly icon={<Eye size={14} />} aria-label={`Ver a nota nº ${nota.numero}`} onClick={() => setAberta(nota.id)} /></div></td>
               </tr>)}</tbody>
