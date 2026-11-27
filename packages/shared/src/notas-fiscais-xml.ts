@@ -176,7 +176,11 @@ const conteudo = (no: No | null): string | null => (no && no.filhos.length === 0
  */
 export function dadosDaNfe(xml: string): DadosDaNfe | null {
   const raiz = arvoreDoXml(xml);
-  const inf = raiz ? infNFeDe(raiz) : null;
+  return raiz ? dadosDaArvore(raiz) : null;
+}
+
+function dadosDaArvore(raiz: No): DadosDaNfe | null {
+  const inf = infNFeDe(raiz);
   if (!inf) return null;
   const ide = filho(inf, "ide");
   const numero = conteudo(filho(ide, "nNF"));
@@ -203,21 +207,22 @@ export function dadosDaNfe(xml: string): DadosDaNfe | null {
 }
 
 /**
- * O que um XML recebido é, para quem o confere contra a nota: uma NF-e lida; uma NF-e que não se
- * consegue ler (se declara NF-e, mas está malformada, cortada, com DTD, acima dos tetos ou sem o número
- * e a chave de 44 algarismos); ou um XML de outro tipo (NFS-e municipal, CT-e etc.), que só se guarda.
- * Distinguir os dois últimos é o que impede um XML de NF-e "defeituoso" de passar como se fosse municipal
- * e escapar da conferência. A declaração vale pelo namespace da NF-e nos primeiros bytes ou pela raiz
- * `nfeProc`/`NFe`, com ou sem prefixo.
+ * O que um XML recebido é, pela ESTRUTURA do documento inteiro (já limitado a 2 MiB por quem o recebe), nunca pelos primeiros
+ * bytes: o leitor estrito monta a árvore, e a raiz (sem prólogo, comentários nem instruções) decide.
+ * - `nfe`: a raiz é `nfeProc` ou `NFe` no namespace da NF-e e o `infNFe` tem o número e a chave de 44 algarismos;
+ * - `nfe_ilegivel`: a raiz é de NF-e (no namespace da NF-e ou sem namespace nenhum), mas faltam o `infNFe`, o número ou a
+ *   chave: recusa, não passa por municipal;
+ * - `malformado`: não é XML bem formado, tem DTD ou entidade, ou passa dos tetos do leitor: recusa;
+ * - `outro`: um documento bem formado de outro tipo (NFS-e municipal, CT-e etc.), que só se guarda.
  */
-export type LeituraDoXml = { situacao: "nfe"; dados: DadosDaNfe } | { situacao: "nfe_ilegivel" } | { situacao: "outro" };
-
-const NAMESPACE_NO_INICIO = /http:\/\/www\.portalfiscal\.inf\.br\/nfe(?![\w/-])/;
-const RAIZ_DE_NFE = /^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<(?:[\w.-]+:)?(?:nfeProc|NFe)[\s>/]/;
+export type LeituraDoXml = { situacao: "nfe"; dados: DadosDaNfe } | { situacao: "nfe_ilegivel" } | { situacao: "malformado" } | { situacao: "outro" };
 
 export function lerXmlDaNota(xml: string): LeituraDoXml {
-  const inicio = (xml.charCodeAt(0) === 0xfeff ? xml.slice(1) : xml).slice(0, 4096);
-  if (!NAMESPACE_NO_INICIO.test(inicio) && !RAIZ_DE_NFE.test(inicio)) return { situacao: "outro" };
-  const dados = dadosDaNfe(xml);
+  const raiz = arvoreDoXml(xml);
+  const topo = raiz?.filhos[0];
+  if (!raiz || !topo) return { situacao: "malformado" };
+  const ehRaizDeNfe = (topo.local === "nfeProc" || topo.local === "NFe") && (topo.ns === NAMESPACE_DA_NFE || topo.ns === "");
+  if (!ehRaizDeNfe) return { situacao: "outro" };
+  const dados = dadosDaArvore(raiz);
   return dados && dados.numero && dados.chave ? { situacao: "nfe", dados } : { situacao: "nfe_ilegivel" };
 }

@@ -212,30 +212,42 @@ describe("rigor do analisador de XML (PLU-361)", () => {
   });
 });
 
-describe("o XML se declara NF-e ou é de outro tipo (PLU-361)", () => {
+describe("o XML é classificado pela estrutura do documento inteiro (PLU-361)", () => {
+  const MALFORMADO = { situacao: "malformado" };
+  const ILEGIVEL = { situacao: "nfe_ilegivel" };
   it("o XML de NF-e legível devolve os dados", () => {
     const leitura = lerXmlDaNota(nfe());
     assert.equal(leitura.situacao, "nfe");
     assert.equal(leitura.situacao === "nfe" && leitura.dados.numero, "45901");
   });
-  it("o que se declara NF-e e não dá para ler é ilegível: malformado, cortado, estourando os tetos ou sem número e chave", () => {
-    assert.deepEqual(lerXmlDaNota(nfe().slice(0, 400)), { situacao: "nfe_ilegivel" });
-    assert.deepEqual(lerXmlDaNota(nfe().replace("</ide>", "</emit>")), { situacao: "nfe_ilegivel" });
-    assert.deepEqual(lerXmlDaNota(nfe({ chave: "123" })), { situacao: "nfe_ilegivel" }, "sem a chave de 44 algarismos");
-    assert.deepEqual(lerXmlDaNota(nfe({ numero: "12A" })), { situacao: "nfe_ilegivel" }, "número fora do formato");
-    const doctype = nfe().replace("<nfeProc", '<!DOCTYPE nfeProc [<!ENTITY x "y">]><nfeProc');
-    assert.deepEqual(lerXmlDaNota(doctype), { situacao: "nfe_ilegivel" }, "DTD");
-    const muitosNamespaces = `<nfeProc xmlns="${NS}"${" xmlns:a=\"u\"".repeat(1)}>${"<a:x/>".repeat(21_000)}</nfeProc>`;
-    assert.deepEqual(lerXmlDaNota(muitosNamespaces), { situacao: "nfe_ilegivel" }, "elementos demais");
-  });
-  it("a declaração vale pelo namespace da NF-e ou pela raiz nfeProc/NFe, com ou sem prefixo", () => {
+  it("a raiz nfeProc ou NFe no namespace da NF-e é NF-e, com ou sem prefixo; sem número ou chave é ilegível, não municipal", () => {
     assert.equal(lerXmlDaNota(nfe({ prefixo: "nfe:" })).situacao, "nfe");
-    assert.deepEqual(lerXmlDaNota(`<?xml version="1.0"?><nfe:NFe xmlns:nfe="${NS}"><nfe:quebrado></nfe:NFe>`), { situacao: "nfe_ilegivel" });
-    assert.deepEqual(lerXmlDaNota(`<NFe><infNFe><ide><nNF>1</nNF></ide></infNFe></NFe>`), { situacao: "nfe_ilegivel" }, "raiz de NF-e sem o namespace é ilegível, não é de outro tipo");
+    assert.deepEqual(lerXmlDaNota(nfe({ chave: "123" })), ILEGIVEL, "sem a chave de 44 algarismos");
+    assert.deepEqual(lerXmlDaNota(nfe({ numero: "12A" })), ILEGIVEL, "número fora do formato");
+    assert.deepEqual(lerXmlDaNota('<NFe><infNFe><ide><nNF>1</nNF></ide></infNFe></NFe>'), ILEGIVEL, "raiz NFe sem namespace não é um XML de outro tipo");
+    assert.deepEqual(lerXmlDaNota(`<nfeProc xmlns="${NS}"><x/></nfeProc>`), ILEGIVEL, "raiz de NF-e sem infNFe");
   });
-  it("XML de outro tipo (NFS-e municipal, CT-e) não se declara NF-e", () => {
+  it("o que não é bem formado, tem DTD ou passa dos tetos é malformado, qualquer que seja a raiz", () => {
+    assert.deepEqual(lerXmlDaNota(nfe().slice(0, 150)), MALFORMADO);
+    assert.deepEqual(lerXmlDaNota(nfe().replace("</ide>", "</emit>")), MALFORMADO);
+    assert.deepEqual(lerXmlDaNota(nfe().replace("<nfeProc", '<!DOCTYPE nfeProc [<!ENTITY x "y">]><nfeProc')), MALFORMADO, "DTD");
+    assert.deepEqual(lerXmlDaNota(`<nfeProc xmlns="${NS}" xmlns:a="u">${"<a:x/>".repeat(21_000)}</nfeProc>`), MALFORMADO, "elementos demais");
+    assert.deepEqual(lerXmlDaNota('<CompNfse><Nfse></CompNfse>'), MALFORMADO, "municipal quebrado");
+    assert.deepEqual(lerXmlDaNota(""), MALFORMADO);
+    assert.deepEqual(lerXmlDaNota("texto solto"), MALFORMADO);
+  });
+  it("outro documento bem formado (NFS-e municipal, CT-e) é de outro tipo, mesmo citando a NF-e", () => {
     assert.deepEqual(lerXmlDaNota('<?xml version="1.0"?><CompNfse><Nfse><InfNfse><Numero>7</Numero></InfNfse></Nfse></CompNfse>'), { situacao: "outro" });
     assert.deepEqual(lerXmlDaNota('<cteProc xmlns="http://www.portalfiscal.inf.br/cte"><CTe/></cteProc>'), { situacao: "outro" });
-    assert.deepEqual(lerXmlDaNota("<a>texto com NFe e nfeProc no meio</a>"), { situacao: "outro" });
+    assert.deepEqual(lerXmlDaNota(`<a><!-- http://www.portalfiscal.inf.br/nfe --><nfeProc>texto</nfeProc></a>`), { situacao: "outro" }, "NFe só como filha");
+    assert.deepEqual(lerXmlDaNota(`<outra:NFe xmlns:outra="http://exemplo.org/nfe"><x/></outra:NFe>`), { situacao: "outro" }, "NFe de outro namespace");
+  });
+  it("o prólogo e os comentários antes da raiz não decidem, por maiores que sejam: vale a raiz, não os primeiros bytes", () => {
+    const comentario = `<!-- ${"x".repeat(5000)} -->`;
+    const prologo = '<?xml version="1.0"?>' + comentario + "<?pi " + "y".repeat(5000) + "?>";
+    assert.equal(lerXmlDaNota(nfe().replace('<?xml version="1.0" encoding="UTF-8"?>', prologo)).situacao, "nfe");
+    // Um documento municipal com o namespace da NF-e citado depois de 4 KB, e outro que só tem a raiz de NF-e depois deles.
+    assert.deepEqual(lerXmlDaNota(`<?xml version="1.0"?>${comentario}<CompNfse><Numero>7</Numero></CompNfse>`), { situacao: "outro" });
+    assert.deepEqual(lerXmlDaNota(`<?xml version="1.0"?>${comentario}<nfeProc xmlns="${NS}"><NFe/></nfeProc>`), ILEGIVEL, "raiz de NF-e depois de 4 KB, sem campos: recusa, não 'outro'");
   });
 });
