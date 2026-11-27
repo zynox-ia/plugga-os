@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import type { Acesso } from "@plugga/shared";
+
+import {
+  avisosDoXml,
+  conferirArquivoDaNota,
+  diferencasDosCampos,
+  etapaImpedeBaixaDaNota,
+  mensagemDoNumeroRepetido,
+  papelNasNotas,
+  problemaDaDataDaNota,
+} from "./notas-fiscais.rules";
+
+const acesso = (telas: string[], nivel: "membro" | "gerente" = "membro"): Acesso => ({
+  plataforma: null,
+  departamentos: [{ departamento: "financeiro", nivel, telas: telas as never }],
+});
+
+describe("o papel nas notas fiscais (PLU-361)", () => {
+  it("a tela Fiscal vê e registra as duas listas; corrigir é da gerência", () => {
+    expect(papelNasNotas(acesso(["financeiro.fiscal"]))).toEqual({ entradas: true, saidas: true, registraEntradas: true, registraSaidas: true, gerencia: false });
+    expect(papelNasNotas(acesso(["financeiro.fiscal"], "gerente")).gerencia).toBe(true);
+  });
+  it("Contas a receber vê e registra só as entradas; Contas a pagar vê só as saídas e não registra", () => {
+    expect(papelNasNotas(acesso(["financeiro.receber"]))).toEqual({ entradas: true, saidas: false, registraEntradas: true, registraSaidas: false, gerencia: false });
+    expect(papelNasNotas(acesso(["financeiro.pagar"]))).toEqual({ entradas: false, saidas: true, registraEntradas: false, registraSaidas: false, gerencia: false });
+  });
+  it("a gerência do Financeiro sem a tela Fiscal não altera notas, como o RLS exige", () => {
+    expect(papelNasNotas(acesso(["financeiro.receber"], "gerente")).gerencia).toBe(false);
+  });
+  it("a plataforma (admin) faz tudo; sem acesso, nada", () => {
+    expect(papelNasNotas({ plataforma: "admin", departamentos: [] })).toEqual({ entradas: true, saidas: true, registraEntradas: true, registraSaidas: true, gerencia: true });
+    expect(papelNasNotas(undefined)).toEqual({ entradas: false, saidas: false, registraEntradas: false, registraSaidas: false, gerencia: false });
+  });
+});
+
+describe("a data de emissão (PLU-361)", () => {
+  it("não pode ser depois de hoje", () => {
+    expect(problemaDaDataDaNota("2026-11-27", "2026-11-27")).toBeNull();
+    expect(problemaDaDataDaNota("2026-11-28", "2026-11-27")).toBe("A data de emissão não pode ser depois de hoje.");
+  });
+});
+
+describe("as diferenças da correção (PLU-361)", () => {
+  it("só entram os campos que mudaram, com o antes e o depois", () => {
+    expect(diferencasDosCampos(
+      { numero: "10", valor: "5.00", serie: null, contraparte: "Alameda" },
+      { numero: "11", valor: "5.00", serie: "1", contraparte: "Alameda" },
+    )).toEqual({ numero: { de: "10", para: "11" }, serie: { de: null, para: "1" } });
+  });
+  it("sem mudança, vazio", () => {
+    expect(diferencasDosCampos({ numero: "10" }, { numero: "10" })).toEqual({});
+  });
+});
+
+describe("a etapa que impede cancelar ou excluir (PLU-361)", () => {
+  it("do boleto em diante a nota já sustenta uma cobrança emitida", () => {
+    for (const etapa of ["boleto_gerado", "enviada", "recebida", "conciliada"] as const) expect(etapaImpedeBaixaDaNota(etapa)).toBe(true);
+  });
+  it("antes disso, e na saída, a nota se cancela", () => {
+    for (const etapa of ["aberta", "aprovada", "paga", "gerada", "nf_emitida"] as const) expect(etapaImpedeBaixaDaNota(etapa)).toBe(false);
+  });
+});
+
+describe("o número repetido (PLU-361)", () => {
+  it("na entrada, cita a empresa, o dia e o cliente", () => {
+    expect(mensagemDoNumeroRepetido({ tipo: "entrada", empresa: "plugga", numero: "1287", emitidaEm: "2026-11-20", contraparte: "Mercado Ponte Nova", registradaPor: "Ana" }))
+      .toBe("A Plugga já tem a nota de entrada nº 1287, emitida em 20/11/2026 para Mercado Ponte Nova.");
+  });
+  it("na saída, cita o fornecedor", () => {
+    expect(mensagemDoNumeroRepetido({ tipo: "saida", empresa: "waze", numero: "45901", emitidaEm: "2026-11-20", contraparte: "Solar Peças", registradaPor: "Ana" }))
+      .toBe("A nota nº 45901 de Solar Peças já está registrada na Waze Energia, emitida em 20/11/2026.");
+  });
+});
+
+const NS = "http://www.portalfiscal.inf.br/nfe";
+const CHAVE = "13261100000000000191550010000459011000459019";
+const xml = (chave = CHAVE, numero = "45901", emitente = "00000000000191") =>
+  `<?xml version="1.0"?><nfeProc xmlns="${NS}"><NFe><infNFe Id="NFe${chave}"><ide><serie>1</serie><nNF>${numero}</nNF></ide><emit><CNPJ>${emitente}</CNPJ></emit></infNFe></NFe></nfeProc>`;
+const pdf = Buffer.from("%PDF-1.7\n%conteudo");
+
+describe("conferir o arquivo da nota (PLU-361)", () => {
+  const esperado = { numero: "45901", chaveDeAcesso: CHAVE as string | null };
+  it("PDF: o formato sai do conteúdo, o nome não conta", () => {
+    expect(conferirArquivoDaNota(pdf, "qualquer.xml", esperado)).toMatchObject({ formato: "pdf", tipo: "application/pdf", problemas: [] });
+  });
+  it("XML da NF-e que bate com o informado passa, e devolve o que leu", () => {
+    const r = conferirArquivoDaNota(Buffer.from(xml()), "nota.pdf", esperado);
+    expect(r).toMatchObject({ formato: "xml", tipo: "application/xml", problemas: [] });
+    expect(r.dados?.emitenteDocumento).toBe("00000000000191");
+  });
+  it("XML com chave ou número diferentes do informado é recusado, por campo", () => {
+    const r = conferirArquivoDaNota(Buffer.from(xml(CHAVE.replace(/9$/, "8"), "7")), "n.xml", esperado);
+    expect(r.problemas.map((p) => p.campo).sort()).toEqual(["chaveDeAcesso", "numero"]);
+  });
+  it("sem chave informada, não há o que cruzar com a chave do XML", () => {
+    expect(conferirArquivoDaNota(Buffer.from(xml()), "n.xml", { numero: "45901", chaveDeAcesso: null }).problemas).toEqual([]);
+  });
+  it("XML que não é NF-e (uma NFS-e municipal) é aceito sem cruzar nada", () => {
+    expect(conferirArquivoDaNota(Buffer.from("<?xml version=\"1.0\"?><CompNfse><Numero>7</Numero></CompNfse>"), "n.xml", esperado)).toMatchObject({ formato: "xml", problemas: [], dados: null });
+  });
+  it("o que não é PDF nem XML, vazio ou grande demais não passa", () => {
+    expect(conferirArquivoDaNota(Buffer.from("MZ\u0090\u0000bin"), "n.pdf", esperado).formato).toBeNull();
+    expect(conferirArquivoDaNota(Buffer.alloc(0), "n.pdf", esperado).formato).toBeNull();
+    expect(conferirArquivoDaNota(Buffer.alloc(25 * 1024 * 1024 + 1, 0x20), "n.pdf", esperado).grande).toBe(true);
+  });
+  it("XML maior que o limite de leitura é guardado, mas não é lido nem cruzado", () => {
+    const grande = Buffer.from(xml() + " ".repeat(2 * 1024 * 1024));
+    expect(conferirArquivoDaNota(grande, "n.xml", { numero: "1", chaveDeAcesso: CHAVE })).toMatchObject({ formato: "xml", problemas: [], dados: null });
+  });
+});
+
+describe("os avisos do XML (PLU-361)", () => {
+  const dados = (emitenteDocumento: string | null, destinatarioDocumento: string | null) => ({ numero: "1", serie: null, chave: null, emitidaEm: null, valor: null, emitente: null, emitenteDocumento, destinatario: null, destinatarioDocumento });
+  it("na entrada, quem emitiu é a empresa: CNPJ diferente é aviso, não recusa", () => {
+    expect(avisosDoXml(dados("11111111000111", null), "entrada", "00000000000191")).toEqual(["O CNPJ do emitente do XML não é o da empresa da nota."]);
+    expect(avisosDoXml(dados("00000000000191", null), "entrada", "00000000000191")).toEqual([]);
+  });
+  it("na saída, quem recebeu é a empresa", () => {
+    expect(avisosDoXml(dados(null, "11111111000111"), "saida", "00000000000191")).toEqual(["O CNPJ do destinatário do XML não é o da empresa da nota."]);
+  });
+  it("sem CNPJ da empresa ou no XML, nada a avisar", () => {
+    expect(avisosDoXml(dados("11111111000111", null), "entrada", null)).toEqual([]);
+    expect(avisosDoXml(dados(null, null), "entrada", "00000000000191")).toEqual([]);
+    expect(avisosDoXml(null, "entrada", "00000000000191")).toEqual([]);
+  });
+});

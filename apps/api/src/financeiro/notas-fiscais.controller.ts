@@ -1,0 +1,139 @@
+import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Query, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { ThrottlerGuard } from "@nestjs/throttler";
+import type { Response } from "express";
+import {
+  ARQUIVO_DA_NOTA_MAX_BYTES,
+  cancelarNotaSchema,
+  editarNotaSchema,
+  excluirNotaSchema,
+  listarNotasQuerySchema,
+  opcoesDasNotasQuerySchema,
+  registrarNotaCorpoSchema,
+  type CancelarNota,
+  type EditarNota,
+  type ExcluirNota,
+  type ListaDasNotas,
+  type ListarNotasQuery,
+  type NotaFiscalDetalhada,
+  type OpcoesDasNotas,
+  type OpcoesDasNotasQuery,
+  type RegistrarNotaCorpo,
+} from "@plugga/shared";
+
+import { UmArquivo } from "../common/upload";
+import { ZodValidationPipe } from "../common/zod-validation.pipe";
+import { Departamento, Tela } from "../core/auth/acesso.decorator";
+import { AcessoGuard } from "../core/auth/acesso.guard";
+import type { AuthPrincipal } from "../core/auth/auth.types";
+import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
+import { OriginCheckGuard } from "../core/auth/origin-check.guard";
+import { SessionAuthGuard } from "../core/auth/session-auth.guard";
+import { cabecalhoDisposicao } from "../lead-documentos/lead-documentos.rules";
+import { FinanceiroHabilitadoGuard } from "./financeiro-habilitado.guard";
+import { NotasFiscaisService, type ArquivoDaNotaParaBaixar } from "./notas-fiscais.service";
+
+/** O limite do multer folga sobre o da nota: quem diz "grande demais" é o serviço, com a mensagem certa. */
+const COM_ARQUIVO = UmArquivo("arquivo", ARQUIVO_DA_NOTA_MAX_BYTES * 2);
+
+/**
+ * Notas fiscais do Financeiro (PLU-361). A tela Fiscal vê e registra as duas listas; Contas a receber e
+ * Contas a pagar leem o lado delas (o serviço e o RLS recortam). Corrigir, cancelar e excluir são da
+ * gerência do Financeiro. Atrás do portão `FinanceiroHabilitadoGuard`, como o resto do módulo.
+ */
+@Controller("financeiro/notas-fiscais")
+@UseGuards(FinanceiroHabilitadoGuard, SessionAuthGuard, AcessoGuard)
+@Departamento("financeiro")
+@Tela("financeiro.fiscal", "financeiro.receber", "financeiro.pagar")
+export class NotasFiscaisController {
+  constructor(@Inject(NotasFiscaisService) private readonly notas: NotasFiscaisService) {}
+
+  @Get()
+  listar(@Query(new ZodValidationPipe(listarNotasQuerySchema)) query: ListarNotasQuery, @CurrentPrincipal() principal: AuthPrincipal): Promise<ListaDasNotas> {
+    return this.notas.listar(query, principal);
+  }
+
+  /** O cliente ou fornecedor e os lançamentos que o formulário oferece. */
+  @Get("opcoes")
+  opcoes(@Query(new ZodValidationPipe(opcoesDasNotasQuerySchema)) query: OpcoesDasNotasQuery, @CurrentPrincipal() principal: AuthPrincipal): Promise<OpcoesDasNotas> {
+    return this.notas.opcoes(query, principal);
+  }
+
+  @Get(":id")
+  obter(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<NotaFiscalDetalhada> {
+    return this.notas.obter(id, principal);
+  }
+
+  /** Registra a nota (multipart: `dados` em JSON e, se houver, `arquivo`). */
+  @Post()
+  @HttpCode(201)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  @UseInterceptors(COM_ARQUIVO)
+  registrar(
+    @Body(new ZodValidationPipe(registrarNotaCorpoSchema)) corpo: RegistrarNotaCorpo,
+    @UploadedFile() arquivo: Express.Multer.File | undefined,
+    @CurrentPrincipal() principal: AuthPrincipal,
+  ): Promise<NotaFiscalDetalhada> {
+    return this.notas.registrar(corpo.dados, arquivo && { buffer: arquivo.buffer, nomeOriginal: arquivo.originalname }, principal);
+  }
+
+  /** A correção, com motivo; o antes e o depois ficam no histórico. */
+  @Patch(":id")
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  corrigir(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(editarNotaSchema)) dados: EditarNota,
+    @CurrentPrincipal() principal: AuthPrincipal,
+  ): Promise<NotaFiscalDetalhada> {
+    return this.notas.corrigir(id, dados, principal);
+  }
+
+  @Post(":id/cancelar")
+  @HttpCode(200)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  cancelar(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(cancelarNotaSchema)) dados: CancelarNota,
+    @CurrentPrincipal() principal: AuthPrincipal,
+  ): Promise<NotaFiscalDetalhada> {
+    return this.notas.cancelar(id, dados, principal);
+  }
+
+  /** Só para a nota registrada por engano: some da lista e fica no histórico. */
+  @Post(":id/excluir")
+  @HttpCode(204)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  excluir(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(excluirNotaSchema)) dados: ExcluirNota,
+    @CurrentPrincipal() principal: AuthPrincipal,
+  ): Promise<void> {
+    return this.notas.excluir(id, dados, principal);
+  }
+
+  /** O arquivo novo da nota (multipart: `arquivo`); o antigo fica guardado. */
+  @Post(":id/arquivo")
+  @HttpCode(200)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  @UseInterceptors(COM_ARQUIVO)
+  trocarArquivo(
+    @Param("id", ParseUUIDPipe) id: string,
+    @UploadedFile() arquivo: Express.Multer.File | undefined,
+    @CurrentPrincipal() principal: AuthPrincipal,
+  ): Promise<NotaFiscalDetalhada> {
+    return this.notas.trocarArquivo(id, arquivo && { buffer: arquivo.buffer, nomeOriginal: arquivo.originalname }, principal);
+  }
+
+  /** PDF abre no navegador e XML baixa: o tipo é o detectado no envio e `nosniff` impede reinterpretação. */
+  @Get(":id/arquivo")
+  async baixarArquivo(@Param("id", ParseUUIDPipe) id: string, @Res() res: Response, @CurrentPrincipal() principal: AuthPrincipal): Promise<void> {
+    const { arquivo, stream, encerrar }: ArquivoDaNotaParaBaixar = await this.notas.baixarArquivo(id, principal);
+    stream.once("close", encerrar);
+    stream.once("error", encerrar);
+    res.status(200);
+    res.setHeader("Content-Type", arquivo.tipo);
+    res.setHeader("Content-Disposition", cabecalhoDisposicao(arquivo.tipo === "application/pdf" ? "inline" : "attachment", arquivo.nome));
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "no-store");
+    stream.pipe(res);
+  }
+}

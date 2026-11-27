@@ -2107,6 +2107,169 @@
   },
   {
     "metodo": "GET",
+    "caminho": "/financeiro/notas-fiscais",
+    "controller": "NotasFiscaisController.listar",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.fiscal",
+      "tela:financeiro.receber",
+      "tela:financeiro.pagar",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
+    "caminho": "/financeiro/notas-fiscais",
+    "controller": "NotasFiscaisController.registrar",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.fiscal",
+      "tela:financeiro.receber",
+      "tela:financeiro.pagar",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
+    "caminho": "/financeiro/notas-fiscais/:id",
+    "controller": "NotasFiscaisController.obter",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.fiscal",
+      "tela:financeiro.receber",
+      "tela:financeiro.pagar",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "PATCH",
+    "caminho": "/financeiro/notas-fiscais/:id",
+    "controller": "NotasFiscaisController.corrigir",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.fiscal",
+      "tela:financeiro.receber",
+      "tela:financeiro.pagar",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
+    "caminho": "/financeiro/notas-fiscais/:id/arquivo",
+    "controller": "NotasFiscaisController.baixarArquivo",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.fiscal",
+      "tela:financeiro.receber",
+      "tela:financeiro.pagar",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
+    "caminho": "/financeiro/notas-fiscais/:id/arquivo",
+    "controller": "NotasFiscaisController.trocarArquivo",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.fiscal",
+      "tela:financeiro.receber",
+      "tela:financeiro.pagar",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
+    "caminho": "/financeiro/notas-fiscais/:id/cancelar",
+    "controller": "NotasFiscaisController.cancelar",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.fiscal",
+      "tela:financeiro.receber",
+      "tela:financeiro.pagar",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
+    "caminho": "/financeiro/notas-fiscais/:id/excluir",
+    "controller": "NotasFiscaisController.excluir",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.fiscal",
+      "tela:financeiro.receber",
+      "tela:financeiro.pagar",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
+    "caminho": "/financeiro/notas-fiscais/opcoes",
+    "controller": "NotasFiscaisController.opcoes",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.fiscal",
+      "tela:financeiro.receber",
+      "tela:financeiro.pagar",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
     "caminho": "/financeiro/opcoes",
     "controller": "FinanceiroController.opcoes",
     "acesso": "acesso",

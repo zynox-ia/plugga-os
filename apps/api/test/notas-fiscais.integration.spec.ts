@@ -1,0 +1,507 @@
+import { randomBytes, randomUUID } from "node:crypto";
+
+import { Prisma, PrismaClient } from "@prisma/client";
+import { criarNotaSchema, editarNotaSchema, listarNotasQuerySchema, opcoesDasNotasQuerySchema, type Acesso, type CriarNota } from "@plugga/shared";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { AuditAppender } from "../src/audit/audit-appender.js";
+import { AcessoNegado, Conflito, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../src/common/errors/dominio.js";
+import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
+import { papelNasNotas } from "../src/financeiro/notas-fiscais.rules.js";
+import { PrismaNotasFiscaisRepository, type ArquivoGuardadoDaNota } from "../src/financeiro/prisma-notas-fiscais.repository.js";
+import { contextoBanco } from "../src/prisma/contexto-banco.js";
+import { PrismaService } from "../src/prisma/prisma.service.js";
+import { assertSafeTestDatabaseUrl } from "./safe-test-environment.js";
+
+/**
+ * Notas fiscais do Financeiro (PLU-361) contra o Postgres de verdade, no login real da aplicação
+ * (sem ser dono, sem SET ROLE): unicidade, vínculo com o lançamento, histórico, cancelamento e
+ * exclusão, RLS por tela (sem DELETE, gerência para corrigir) e o que cada tela vê.
+ *
+ *     pnpm --filter @plugga/api test:financeiro
+ */
+const HABILITADO = process.env.RUN_FINANCEIRO_INTEGRATION_TESTS === "true";
+const PRAZO_MS = 60_000;
+// 27/11/2026, 10h em Manaus.
+const AGORA = new Date("2026-11-27T14:00:00Z");
+
+type Pessoa = { id: string; hash: string; principal: AuthPrincipal; papel: ReturnType<typeof papelNasNotas> };
+
+describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout: PRAZO_MS }, () => {
+  const root = new PrismaClient();
+  const marca = `nf_${randomBytes(6).toString("hex")}`;
+  const login = `${marca}_app`;
+  let app: PrismaService;
+  let repositorio: PrismaNotasFiscaisRepository;
+  const pessoas = new Map<string, Pessoa>();
+  const ids = { clienteA: "", clienteB: "", fornecedorA: "", fornecedorB: "", categoriaReceita: "", categoriaReceitaWaze: "", categoriaDespesa: "" };
+  let ambienteValidado = false;
+  // Números só deste run: a empresa e o tipo são compartilhados com outras suítes.
+  let proximo = 100_000_000 + Math.floor(Math.random() * 600_000_000);
+  const numero = () => String(proximo++);
+  // A cobrança é única por empresa, cliente e competência: cada uma leva a sua.
+  let competencias = Math.floor(Math.random() * 3000);
+
+  const como = <T>(nome: string, fazer: () => Promise<T>) => contextoBanco.run({ sessionHash: pessoas.get(nome)!.hash, agentHash: undefined }, fazer);
+  const quem = (nome: string) => pessoas.get(nome)!;
+
+  const entrada = (extra: Partial<CriarNota> = {}) => criarNotaSchema.parse({
+    tipo: "entrada", empresa: "plugga", modelo: "nfe", numero: numero(), emitidaEm: "2026-11-20", valor: "2640.00", contraparteId: ids.clienteA, ...extra,
+  });
+  const saida = (extra: Partial<CriarNota> = {}) => criarNotaSchema.parse({
+    tipo: "saida", empresa: "waze", modelo: "nfe", numero: numero(), emitidaEm: "2026-11-20", valor: "8432.17", contraparteId: ids.fornecedorA, ...extra,
+  });
+  const registrar = async (dados: CriarNota, por = "fiscal-g", arquivo: ArquivoGuardadoDaNota | null = null, avisos: string[] = []) => {
+    const id = randomUUID();
+    const p = quem(por);
+    await como(por, () => repositorio.criar(id, dados, arquivo, avisos, p.principal, p.papel, AGORA));
+    return id;
+  };
+  const ver = (id: string, por = "fiscal-g") => como(por, () => repositorio.obter(id, quem(por).papel));
+  const corrigir = (id: string, dados: unknown, por = "fiscal-g") => como(por, () => repositorio.corrigir(id, editarNotaSchema.parse(dados), quem(por).principal, quem(por).papel, AGORA));
+  const cancelar = (id: string, por = "fiscal-g") => como(por, () => repositorio.cancelar(id, "Emitida em duplicidade.", quem(por).principal, quem(por).papel, AGORA));
+  const excluir = (id: string, por = "fiscal-g") => como(por, () => repositorio.excluir(id, "Registrada por engano.", quem(por).principal, quem(por).papel, AGORA));
+  const listar = (q: Record<string, unknown>, por = "fiscal-g") => como(por, () => repositorio.listar(listarNotasQuerySchema.parse(q), quem(por).papel));
+  const lancamento = async (tipo: "entrada" | "saida", dados: { empresa?: string; clienteId?: string; fornecedorId?: string; etapa?: string } = {}) => (await root.lancamento.create({
+    data: tipo === "entrada"
+      ? { tipo, companyId: dados.empresa ?? "plugga", clientId: dados.clienteId ?? ids.clienteA, categoriaId: (dados.empresa ?? "plugga") === "waze" ? ids.categoriaReceitaWaze : ids.categoriaReceita, descricao: `${marca} cobrança`, valor: 2640, vencimento: AGORA, competencia: `${2000 + competencias++}-11`, etapa: (dados.etapa ?? "gerada") as never, origem: "cobranca_manual" }
+      : { tipo, companyId: dados.empresa ?? "waze", fornecedorId: dados.fornecedorId ?? ids.fornecedorA, categoriaId: ids.categoriaDespesa, descricao: `${marca} conta`, valor: 8432.17, vencimento: AGORA, etapa: (dados.etapa ?? "aberta") as never, origem: "avulsa" },
+    select: { id: true, numero: true },
+  }));
+  const comoRuntime = async <T>(nome: string, fazer: (tx: Prisma.TransactionClient) => Promise<T>) => app.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('plugga.session_hash', ${quem(nome).hash}, true)`;
+    return fazer(tx);
+  });
+
+  beforeAll(async () => {
+    assertSafeTestDatabaseUrl(process.env.DATABASE_URL!, process.env.CI === "true", process.env.PLUGGA_TEST_DB_PORT);
+    ambienteValidado = true;
+    await root.$connect();
+    const senha = randomBytes(32).toString("hex");
+    await root.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('plugga.test_role', ${login}, true)`;
+      await tx.$executeRaw`SELECT set_config('plugga.test_password', ${senha}, true)`;
+      await tx.$executeRawUnsafe(`DO $fixture$ BEGIN EXECUTE format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %L', current_setting('plugga.test_role'), current_setting('plugga.test_password')); END $fixture$`);
+    });
+    await root.$executeRawUnsafe(`GRANT plugga_runtime TO "${login}"`);
+    const url = new URL(process.env.DATABASE_URL!);
+    url.username = login;
+    url.password = senha;
+    url.searchParams.set("connection_limit", "4");
+    app = new PrismaService({ datasources: { db: { url: url.toString() } } });
+    await app.$connect();
+    repositorio = new PrismaNotasFiscaisRepository(app, new AuditAppender());
+
+    for (const id of ["plugga", "waze"]) await root.company.upsert({ where: { id }, create: { id, name: id }, update: {} });
+    const admin = await root.role.upsert({ where: { key: "admin" }, create: { key: "admin", name: "Admin" }, update: {} });
+    const nova = async (nome: string, acesso: Acesso) => {
+      const u = await root.user.create({ data: { email: `${marca}-${nome}@teste.local`, name: `${marca} ${nome}` } });
+      const hash = randomBytes(32).toString("hex");
+      await root.session.create({ data: { userId: u.id, tokenHash: hash, expiresAt: new Date(Date.now() + 3_600_000), absoluteExpiresAt: new Date(Date.now() + 7_200_000) } });
+      if (acesso.plataforma) await root.userPlatformRole.create({ data: { userId: u.id, roleId: admin.id } });
+      for (const d of acesso.departamentos) await root.userDepartamento.create({ data: { userId: u.id, departamento: d.departamento, nivel: d.nivel, telas: d.telas ?? [] } });
+      pessoas.set(nome, { id: u.id, hash, principal: { id: u.id, kind: "user", acesso }, papel: papelNasNotas(acesso) });
+    };
+    const fin = (nivel: "membro" | "gerente", telas: string[]): Acesso => ({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel, telas: telas as never }] });
+    await nova("fiscal-g", fin("gerente", ["financeiro.fiscal"]));
+    await nova("fiscal-m", fin("membro", ["financeiro.fiscal"]));
+    await nova("receber", fin("membro", ["financeiro.receber"]));
+    await nova("pagar", fin("membro", ["financeiro.pagar"]));
+    await nova("sem-tela", fin("membro", []));
+    await nova("admin", { plataforma: "admin", departamentos: [] });
+
+    ids.clienteA = (await root.client.create({ data: { name: `${marca} Cliente A`, city: "Manaus", state: "AM" } })).id;
+    ids.clienteB = (await root.client.create({ data: { name: `${marca} Cliente B` } })).id;
+    ids.fornecedorA = (await root.fornecedor.create({ data: { nome: `${marca} Fornecedor A`, categoria: "servico", cidade: "Parintins", uf: "AM" } })).id;
+    ids.fornecedorB = (await root.fornecedor.create({ data: { nome: `${marca} Fornecedor B`, categoria: "servico" } })).id;
+    const sufixo = String(parseInt(marca.slice(3), 16) % 100_000);
+    const categoria = (companyId: string, codigo: string, tipo: "receita" | "despesa") => root.categoriaFinanceira.create({
+      data: { companyId, codigo, nome: `${marca} ${codigo}`, tipo, natureza: tipo === "receita" ? "receita" : "servico", grupoNome: "Teste" },
+    });
+    ids.categoriaReceita = (await categoria("plugga", `9.07.${sufixo}`, "receita")).id;
+    ids.categoriaDespesa = (await categoria("waze", `9.08.${sufixo}`, "despesa")).id;
+    ids.categoriaReceitaWaze = (await categoria("waze", `9.09.${sufixo}`, "receita")).id;
+  }, PRAZO_MS);
+
+  afterAll(async () => {
+    if (ambienteValidado) {
+      await app?.$disconnect();
+      await root.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+        await tx.$executeRaw`DELETE FROM public.historico_de_nota_fiscal WHERE nota_fiscal_id IN (SELECT id FROM public.notas_fiscais WHERE registrada_por_id IN (SELECT id FROM public.users WHERE email LIKE ${`${marca}-%`}))`;
+        await tx.$executeRaw`DELETE FROM public.notas_fiscais WHERE registrada_por_id IN (SELECT id FROM public.users WHERE email LIKE ${`${marca}-%`})`;
+        await tx.lancamento.deleteMany({ where: { descricao: { startsWith: marca } } });
+        await tx.categoriaFinanceira.deleteMany({ where: { nome: { startsWith: marca } } });
+        await tx.fornecedor.deleteMany({ where: { nome: { startsWith: marca } } });
+        await tx.client.deleteMany({ where: { name: { startsWith: marca } } });
+      });
+      await root.session.deleteMany({ where: { user: { email: { startsWith: marca } } } });
+      await root.user.deleteMany({ where: { email: { startsWith: marca } } });
+      await root.$executeRawUnsafe(`DROP ROLE IF EXISTS "${login}"`);
+    }
+    await root.$disconnect();
+  }, PRAZO_MS);
+
+  // ---------------------------------------------------------------- registrar
+
+  it("registra a nota de entrada com cliente e cidade, arquivo, histórico e evento sem texto livre", async () => {
+    const arquivo: ArquivoGuardadoDaNota = { chave: `financeiro/notas-fiscais/${marca}/a.pdf`, nome: "DANFE 1287.pdf", tamanho: 1234, tipo: "application/pdf" };
+    const id = await registrar(entrada({ serie: "1" }), "fiscal-g", arquivo, ["O CNPJ do emitente do XML não é o da empresa da nota."]);
+    const nota = await ver(id);
+    expect(nota).toMatchObject({
+      tipo: "entrada", empresa: "plugga", modelo: "nfe", serie: "1", valor: "2640.00", emitidaEm: "2026-11-20", estado: "viva", lancamento: null,
+      contraparte: { id: ids.clienteA, nome: `${marca} Cliente A`, papel: "cliente", cidade: "Manaus", uf: "AM" },
+      arquivo: { nome: "DANFE 1287.pdf", formato: "pdf", tamanho: 1234 },
+      pode: { corrigir: true, cancelar: true, excluir: true },
+    });
+    expect(nota.registrada.por?.nome).toBe(`${marca} fiscal-g`);
+    expect(nota.historico).toHaveLength(1);
+    expect(nota.historico[0]).toMatchObject({ tipo: "registrada", avisos: ["O CNPJ do emitente do XML não é o da empresa da nota."] });
+    const evento = await root.eventLog.findFirstOrThrow({ where: { entityId: id, eventName: "financeiro.nota_fiscal.registrada" } });
+    expect(evento.payload).toEqual({ tipo: "entrada", modelo: "nfe", comArquivo: true, comLancamento: false });
+  });
+
+  it("registra a nota de saída com o fornecedor", async () => {
+    const nota = await ver(await registrar(saida()));
+    expect(nota.contraparte).toMatchObject({ id: ids.fornecedorA, papel: "fornecedor", cidade: "Parintins", uf: "AM" });
+  });
+
+  it("o cliente ou fornecedor tem de existir, estar ativo e ser do sentido da nota", async () => {
+    await expect(registrar(entrada({ contraparteId: ids.fornecedorA }))).rejects.toBeInstanceOf(RequisicaoInvalida);
+    await expect(registrar(saida({ contraparteId: randomUUID() }))).rejects.toBeInstanceOf(RequisicaoInvalida);
+    await root.fornecedor.update({ where: { id: ids.fornecedorB }, data: { ativo: false } });
+    await expect(registrar(saida({ contraparteId: ids.fornecedorB }))).rejects.toThrow("inativo");
+    await root.fornecedor.update({ where: { id: ids.fornecedorB }, data: { ativo: true } });
+  });
+
+  it("a data de emissão não é depois de hoje", async () => {
+    await expect(registrar(entrada({ emitidaEm: "2026-11-28" }))).rejects.toThrow("depois de hoje");
+  });
+
+  it("quem registra por lado: Fiscal os dois; Contas a receber só a entrada; Contas a pagar nenhum; sem tela, nada", async () => {
+    await expect(registrar(entrada(), "receber")).resolves.toBeTruthy();
+    await expect(registrar(saida(), "receber")).rejects.toBeInstanceOf(AcessoNegado);
+    await expect(registrar(saida(), "pagar")).rejects.toBeInstanceOf(AcessoNegado);
+    await expect(registrar(entrada(), "pagar")).rejects.toBeInstanceOf(AcessoNegado);
+    await expect(registrar(entrada(), "sem-tela")).rejects.toBeInstanceOf(AcessoNegado);
+  });
+
+  it("no banco, o runtime só insere nota registrada por ele mesmo e viva", async () => {
+    const id = randomUUID();
+    const p = quem("fiscal-m");
+    const inserir = (por: string, estado = "viva") => comoRuntime("fiscal-m", (tx) => tx.$executeRaw`
+      INSERT INTO public.notas_fiscais (id, tipo, company_id, modelo, numero, emitida_em, valor, client_id, registrada_por_id, estado)
+      VALUES (${id}::uuid, 'entrada', 'plugga', 'nfe', ${numero()}, ${AGORA}, 10, ${ids.clienteA}::uuid, ${por}::uuid, ${estado}::public.nota_fiscal_estado)`);
+    await expect(inserir(quem("fiscal-g").id)).rejects.toThrow();
+    await expect(inserir(p.id, "excluida")).rejects.toThrow();
+    await expect(inserir(p.id)).resolves.toBe(1);
+  });
+
+  // ---------------------------------------------------------------- unicidade
+
+  it("número repetido na entrada (mesma empresa, tipo, modelo e série) é recusado com a mensagem clara", async () => {
+    const n = numero();
+    await registrar(entrada({ numero: n, serie: "2" }));
+    const erro = await registrar(entrada({ numero: n, serie: "2", contraparteId: ids.clienteB })).catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(Conflito);
+    expect((erro as Conflito).mensagemParaUsuario).toBe(`A Plugga já tem a nota de entrada nº ${n}, emitida em 20/11/2026 para ${marca} Cliente A.`);
+    expect((erro as Conflito).detalhes?.[0]?.campo).toBe("numero");
+  });
+
+  it("o mesmo número vale em outra série, outro modelo ou outra empresa", async () => {
+    const n = numero();
+    await registrar(entrada({ numero: n, serie: "3" }));
+    await expect(registrar(entrada({ numero: n, serie: "4" }))).resolves.toBeTruthy();
+    await expect(registrar(entrada({ numero: n, serie: "3", modelo: "nfse" }))).resolves.toBeTruthy();
+  });
+
+  it("na saída o emitente é o fornecedor: o mesmo número de outro fornecedor vale; do mesmo, não", async () => {
+    const n = numero();
+    await registrar(saida({ numero: n }));
+    await expect(registrar(saida({ numero: n, contraparteId: ids.fornecedorB }))).resolves.toBeTruthy();
+    const erro = await registrar(saida({ numero: n })).catch((e: unknown) => e);
+    expect((erro as Conflito).mensagemParaUsuario).toBe(`A nota nº ${n} de ${marca} Fornecedor A já está registrada na Waze Energia, emitida em 20/11/2026.`);
+  });
+
+  it("a chave de acesso é única", async () => {
+    const chave = String(Math.floor(Math.random() * 1e15)).padStart(44, "7");
+    const primeira = await registrar(entrada({ chaveDeAcesso: chave }));
+    const erro = await registrar(saida({ chaveDeAcesso: chave })).catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(Conflito);
+    expect((erro as Conflito).detalhes?.[0]?.campo).toBe("chaveDeAcesso");
+    // Excluída por engano, libera a chave.
+    await excluir(primeira);
+    await expect(registrar(saida({ chaveDeAcesso: chave }))).resolves.toBeTruthy();
+  });
+
+  it("duas gravações ao mesmo tempo: só uma passa", async () => {
+    const n = numero();
+    const resultados = await Promise.allSettled([registrar(entrada({ numero: n })), registrar(entrada({ numero: n, contraparteId: ids.clienteB }))]);
+    expect(resultados.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(resultados.filter((r) => r.status === "rejected")).toHaveLength(1);
+  });
+
+  it("a excluída libera o número; a cancelada continua ocupando", async () => {
+    const n = numero();
+    await excluir(await registrar(entrada({ numero: n })));
+    const nova = await registrar(entrada({ numero: n }));
+    await cancelar(nova);
+    await expect(registrar(entrada({ numero: n }))).rejects.toBeInstanceOf(Conflito);
+  });
+
+  // ---------------------------------------------------------------- vínculo
+
+  it("o lançamento tem de ser da mesma empresa e do mesmo sentido, do mesmo cliente, e acompanha uma nota só", async () => {
+    const cobranca = await lancamento("entrada");
+    const outroSentido = await lancamento("saida");
+    const outraEmpresa = await lancamento("entrada", { empresa: "waze" });
+    await expect(registrar(entrada({ lancamentoId: outroSentido.id }))).rejects.toThrow("mesma empresa e do mesmo sentido");
+    await expect(registrar(entrada({ lancamentoId: outraEmpresa.id }))).rejects.toThrow("mesma empresa e do mesmo sentido");
+    await expect(registrar(entrada({ lancamentoId: cobranca.id, contraparteId: ids.clienteB }))).rejects.toThrow("outro cliente");
+    await expect(registrar(entrada({ lancamentoId: randomUUID() }))).rejects.toThrow("não encontrado");
+    const id = await registrar(entrada({ lancamentoId: cobranca.id }));
+    const nota = await ver(id);
+    expect(nota.lancamento).toMatchObject({ id: cobranca.id, codigo: `CR-${String(cobranca.numero).padStart(4, "0")}`, etapa: "gerada", cancelado: false });
+    const segunda = await registrar(entrada({ lancamentoId: cobranca.id })).catch((e: unknown) => e);
+    expect(segunda).toBeInstanceOf(Conflito);
+    expect((segunda as Conflito).mensagemParaUsuario).toMatch(/já tem a nota nº/);
+  });
+
+  it("o banco recusa o vínculo de outra empresa ou de outro sentido mesmo sem passar pela aplicação", async () => {
+    const cobranca = await lancamento("entrada");
+    const p = quem("fiscal-g");
+    const inserir = (empresa: string, tipo: string, extra: string) => root.$executeRawUnsafe(`
+      INSERT INTO public.notas_fiscais (tipo, company_id, modelo, numero, emitida_em, valor, ${extra === "f" ? "fornecedor_id" : "client_id"}, lancamento_id, registrada_por_id)
+      VALUES ('${tipo}', '${empresa}', 'nfe', '${numero()}', now(), 10, '${extra === "f" ? ids.fornecedorA : ids.clienteA}', '${cobranca.id}', '${p.id}')`);
+    await expect(inserir("waze", "entrada", "c")).rejects.toThrow();
+    await expect(inserir("plugga", "saida", "f")).rejects.toThrow();
+    await expect(inserir("plugga", "entrada", "c")).resolves.toBe(1);
+  });
+
+  it("o lançamento cancelado não recebe nota", async () => {
+    const l = await lancamento("entrada");
+    await root.lancamento.update({ where: { id: l.id }, data: { canceladoEm: AGORA, cancelamentoMotivo: "teste" } });
+    await expect(registrar(entrada({ lancamentoId: l.id }))).rejects.toThrow("cancelado");
+  });
+
+  it("as opções oferecem o cliente por busca, o fornecedor, e os lançamentos com o número da nota que já os acompanha", async () => {
+    const cobranca = await lancamento("entrada");
+    const id = await registrar(entrada({ lancamentoId: cobranca.id, numero: numero() }));
+    const nota = await ver(id);
+    const ent = await como("fiscal-g", () => repositorio.opcoes(opcoesDasNotasQuerySchema.parse({ tipo: "entrada", empresa: "plugga", busca: `${marca} Cliente` }), quem("fiscal-g").papel));
+    expect(ent.contrapartes.map((c) => c.nome).sort()).toEqual([`${marca} Cliente A`, `${marca} Cliente B`]);
+    expect(ent.lancamentos.find((l) => l.id === cobranca.id)).toMatchObject({ notaNumero: nota.numero, etapa: "gerada", empresa: "plugga" });
+    expect(ent.lancamentos.every((l) => l.empresa === "plugga")).toBe(true);
+    const sai = await como("fiscal-g", () => repositorio.opcoes(opcoesDasNotasQuerySchema.parse({ tipo: "saida", busca: `${marca} Fornecedor` }), quem("fiscal-g").papel));
+    expect(sai.contrapartes.map((c) => c.nome).sort()).toEqual([`${marca} Fornecedor A`, `${marca} Fornecedor B`]);
+    const semBusca = await como("fiscal-g", () => repositorio.opcoes(opcoesDasNotasQuerySchema.parse({ tipo: "entrada" }), quem("fiscal-g").papel));
+    expect(semBusca.contrapartes).toEqual([]);
+    await expect(como("pagar", () => repositorio.opcoes(opcoesDasNotasQuerySchema.parse({ tipo: "entrada" }), quem("pagar").papel))).rejects.toBeInstanceOf(AcessoNegado);
+  });
+
+  // ---------------------------------------------------------------- corrigir
+
+  it("corrigir guarda o antes e o depois de cada campo e o motivo; sem mudança é recusado", async () => {
+    const id = await registrar(entrada({ serie: "5" }));
+    const antes = await ver(id);
+    const nota = await corrigir(id, { motivo: "Valor e série digitados errado.", valor: "2700.50", serie: null, contraparteId: ids.clienteB }).then(() => ver(id));
+    expect(nota).toMatchObject({ valor: "2700.50", serie: null, contraparte: { id: ids.clienteB } });
+    const item = nota.historico[0]!;
+    expect(item).toMatchObject({ tipo: "corrigida", texto: "Valor e série digitados errado." });
+    expect(item.campos).toEqual({
+      valor: { de: "2640.00", para: "2700.50" },
+      serie: { de: "5", para: null },
+      contraparte: { de: `${marca} Cliente A`, para: `${marca} Cliente B` },
+    });
+    expect(antes.registrada.em).toBe(nota.registrada.em);
+    await expect(corrigir(id, { motivo: "nada", valor: "2700.50" })).rejects.toThrow("Nada");
+    const evento = await root.eventLog.findFirstOrThrow({ where: { entityId: id, eventName: "financeiro.nota_fiscal.corrigida" } });
+    expect(evento.payload).toEqual({ campos: ["serie", "valor", "contraparte"], vinculo: false });
+  });
+
+  it("corrigir o número para um que já existe é recusado como no registro", async () => {
+    const n = numero();
+    await registrar(entrada({ numero: n }));
+    const id = await registrar(entrada());
+    await expect(corrigir(id, { motivo: "Número errado.", numero: n })).rejects.toBeInstanceOf(Conflito);
+    const proprio = await ver(id);
+    await expect(corrigir(id, { motivo: "Mesmo número, outro valor.", numero: proprio.numero, valor: "1.00" })).resolves.toBeUndefined();
+  });
+
+  it("corrigir o vínculo registra vinculada e desvinculada, e uma nota só segura um lançamento", async () => {
+    const a = await lancamento("entrada");
+    const b = await lancamento("entrada");
+    const id = await registrar(entrada({ lancamentoId: a.id }));
+    await corrigir(id, { motivo: "Era a outra cobrança.", lancamentoId: b.id });
+    const nota = await ver(id);
+    expect(nota.lancamento?.id).toBe(b.id);
+    expect(nota.historico[0]).toMatchObject({ tipo: "vinculada", campos: { lancamento: { de: `CR-${String(a.numero).padStart(4, "0")}`, para: `CR-${String(b.numero).padStart(4, "0")}` } } });
+    await corrigir(id, { motivo: "Sem cobrança.", lancamentoId: null });
+    expect((await ver(id)).historico[0]).toMatchObject({ tipo: "desvinculada" });
+    // O lançamento solto fica livre para outra nota.
+    await expect(registrar(entrada({ lancamentoId: b.id }))).resolves.toBeTruthy();
+  });
+
+  it("o vínculo não sai de um lançamento que já passou da etapa da NF", async () => {
+    const l = await lancamento("entrada", { etapa: "boleto_gerado" });
+    const id = await registrar(entrada({ lancamentoId: l.id }));
+    await expect(corrigir(id, { motivo: "Soltar.", lancamentoId: null })).rejects.toBeInstanceOf(EstadoInvalido);
+  });
+
+  it("corrigir, cancelar e excluir são da gerência: a tela Fiscal sem gerência, Contas a receber e a pagar não alteram", async () => {
+    const id = await registrar(entrada());
+    for (const por of ["fiscal-m", "receber"]) {
+      await expect(corrigir(id, { motivo: "Tentativa.", valor: "1.00" }, por)).rejects.toBeInstanceOf(AcessoNegado);
+      await expect(cancelar(id, por)).rejects.toBeInstanceOf(AcessoNegado);
+      await expect(excluir(id, por)).rejects.toBeInstanceOf(AcessoNegado);
+    }
+    expect((await ver(id, "fiscal-m")).pode).toEqual({ corrigir: false, cancelar: false, excluir: false });
+    await expect(corrigir(id, { motivo: "Admin pode.", valor: "1.00" }, "admin")).resolves.toBeUndefined();
+  });
+
+  it("no banco, o UPDATE é da gerência e nada se apaga", async () => {
+    const id = await registrar(entrada());
+    const atualizar = (por: string) => comoRuntime(por, (tx) => tx.$executeRaw`UPDATE public.notas_fiscais SET valor = 5 WHERE id = ${id}::uuid`);
+    expect(await atualizar("fiscal-m")).toBe(0);
+    expect(await atualizar("receber")).toBe(0);
+    expect(await atualizar("fiscal-g")).toBe(1);
+    for (const por of ["fiscal-g", "admin"]) {
+      await expect(comoRuntime(por, (tx) => tx.$executeRaw`DELETE FROM public.notas_fiscais WHERE id = ${id}::uuid`)).rejects.toThrow();
+      await expect(comoRuntime(por, (tx) => tx.$executeRaw`DELETE FROM public.historico_de_nota_fiscal`)).rejects.toThrow();
+      await expect(comoRuntime(por, (tx) => tx.$executeRaw`UPDATE public.historico_de_nota_fiscal SET texto = 'x'`)).rejects.toThrow();
+    }
+  });
+
+  it("tipo, empresa e quem registrou não mudam, nem pelo banco", async () => {
+    const id = await registrar(entrada());
+    for (const coluna of ["tipo = 'saida'", "company_id = 'waze'", "registrada_em = now() - interval '1 day'"]) {
+      await expect(root.$executeRawUnsafe(`UPDATE public.notas_fiscais SET ${coluna} WHERE id = '${id}'`)).rejects.toThrow();
+    }
+  });
+
+  // ---------------------------------------------------------------- cancelar e excluir
+
+  it("cancelar com motivo deixa a nota na lista, com selo, sem vínculo, e libera o lançamento", async () => {
+    const l = await lancamento("entrada");
+    const id = await registrar(entrada({ lancamentoId: l.id }));
+    await cancelar(id);
+    const nota = await ver(id);
+    expect(nota).toMatchObject({ estado: "cancelada", lancamento: null, cancelada: { motivo: "Emitida em duplicidade." }, pode: { corrigir: false, cancelar: false, excluir: false } });
+    expect(nota.historico[0]).toMatchObject({ tipo: "cancelada", texto: "Emitida em duplicidade.", campos: { lancamento: { de: `CR-${String(l.numero).padStart(4, "0")}`, para: null } } });
+    await expect(registrar(entrada({ lancamentoId: l.id }))).resolves.toBeTruthy();
+    // Cancelada não muda mais: nem pela aplicação, nem pelo banco.
+    await expect(corrigir(id, { motivo: "Tarde demais.", valor: "1.00" })).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(cancelar(id)).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(excluir(id)).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(root.$executeRawUnsafe(`UPDATE public.notas_fiscais SET valor = 9 WHERE id = '${id}'`)).rejects.toThrow("não muda mais");
+  });
+
+  it("cancelar ou excluir é recusado quando o lançamento já passou da etapa da NF", async () => {
+    for (const etapa of ["boleto_gerado", "enviada", "recebida"]) {
+      const l = await lancamento("entrada", { etapa });
+      const id = await registrar(entrada({ lancamentoId: l.id }));
+      await expect(cancelar(id)).rejects.toThrow("já passou da etapa da NF");
+      await expect(excluir(id)).rejects.toThrow("já passou da etapa da NF");
+    }
+    const emitida = await lancamento("entrada", { etapa: "nf_emitida" });
+    await expect(cancelar(await registrar(entrada({ lancamentoId: emitida.id })))).resolves.toBeUndefined();
+  });
+
+  it("excluir some da lista e da ficha, fica no histórico do banco e libera o lançamento", async () => {
+    const l = await lancamento("saida");
+    const id = await registrar(saida({ lancamentoId: l.id }));
+    await excluir(id);
+    await expect(ver(id)).rejects.toBeInstanceOf(NaoEncontrado);
+    expect((await listar({ lado: "saida" })).itens.some((n) => n.id === id)).toBe(false);
+    const [linha] = await root.$queryRaw<{ estado: string; exclusao_motivo: string; lancamento_id: string | null }[]>`SELECT estado, exclusao_motivo, lancamento_id FROM public.notas_fiscais WHERE id = ${id}::uuid`;
+    expect(linha).toEqual({ estado: "excluida", exclusao_motivo: "Registrada por engano.", lancamento_id: null });
+    const historico = await root.$queryRaw<{ tipo: string }[]>`SELECT tipo FROM public.historico_de_nota_fiscal WHERE nota_fiscal_id = ${id}::uuid ORDER BY em, tipo`;
+    expect(historico.map((h) => h.tipo).sort()).toEqual(["excluida", "registrada"]);
+    await expect(registrar(saida({ lancamentoId: l.id }))).resolves.toBeTruthy();
+  });
+
+  it("trocar o arquivo guarda a troca no histórico e a nota segue viva", async () => {
+    const id = await registrar(saida());
+    const novo: ArquivoGuardadoDaNota = { chave: `financeiro/notas-fiscais/${marca}/${randomUUID()}.xml`, nome: "nota.xml", tamanho: 900, tipo: "application/xml" };
+    await como("fiscal-g", () => repositorio.trocarArquivo(id, novo, quem("fiscal-g").principal, quem("fiscal-g").papel, AGORA));
+    const nota = await ver(id);
+    expect(nota.arquivo).toEqual({ nome: "nota.xml", formato: "xml", tamanho: 900 });
+    expect(nota.historico[0]).toMatchObject({ tipo: "arquivo_substituido", campos: { arquivo: { de: null, para: "nota.xml" } } });
+    expect(await como("fiscal-g", () => repositorio.arquivoDaNota(id, quem("fiscal-g").papel))).toEqual(novo);
+    await expect(como("fiscal-m", () => repositorio.trocarArquivo(id, novo, quem("fiscal-m").principal, quem("fiscal-m").papel, AGORA))).rejects.toBeInstanceOf(AcessoNegado);
+  });
+
+  // ---------------------------------------------------------------- lista e RLS por tela
+
+  it("a lista filtra por empresa, período de emissão e busca (número ou nome), e a mais recente vem primeiro", async () => {
+    // Janeiro de 2026 é só deste teste: as outras notas da suíte são de novembro.
+    const janela = { de: "2026-01-01", ate: "2026-01-31" };
+    const na = numero();
+    const nb = numero();
+    const a = await registrar(entrada({ emitidaEm: "2026-01-05", numero: na }));
+    const b = await registrar(entrada({ emitidaEm: "2026-01-06", numero: nb, contraparteId: ids.clienteB }));
+    const c = await registrar(entrada({ emitidaEm: "2026-01-06", numero: numero(), empresa: "waze", contraparteId: ids.clienteB }));
+    const ids_ = async (q: Record<string, unknown>) => (await listar({ lado: "entrada", ...janela, ...q })).itens.map((n) => n.id);
+    expect(await ids_({})).toEqual([c, b, a]);
+    expect(await ids_({ empresa: "plugga" })).toEqual([b, a]);
+    expect(await ids_({ de: "2026-01-06", ate: "2026-01-06" })).toEqual([c, b]);
+    expect(await ids_({ de: "2026-01-05", ate: "2026-01-05" })).toEqual([a]);
+    expect(await ids_({ busca: `${nb.slice(0, 3)}.${nb.slice(3)}` })).toEqual([b]);
+    expect(await ids_({ busca: `${marca} Cliente B` })).toEqual([c, b]);
+    const s1 = await registrar(saida({ emitidaEm: "2026-01-07" }));
+    expect((await listar({ lado: "saida", ...janela, busca: `${marca} Fornecedor A` })).itens.map((n) => n.id)).toEqual([s1]);
+    expect((await listar({ lado: "entrada", ...janela, busca: `${marca} Fornecedor A` })).itens).toEqual([]);
+  });
+
+  it("o resumo dos dois lados ignora a cancelada, a busca e a excluída, e o saldo é entradas menos saídas", async () => {
+    await registrar(entrada({ emitidaEm: "2026-11-20", valor: "100.00" }));
+    const recorte = { de: "2026-11-20", ate: "2026-11-20", empresa: "plugga" };
+    const antes = await listar({ lado: "entrada", ...recorte });
+    const cancelada = await registrar(entrada({ emitidaEm: "2026-11-20", valor: "50.00" }));
+    await cancelar(cancelada);
+    const excluida = await registrar(entrada({ emitidaEm: "2026-11-20", valor: "70.00" }));
+    await excluir(excluida);
+    const depois = await listar({ lado: "entrada", ...recorte });
+    expect(depois.resumo.entradas?.quantidade).toBe(antes.resumo.entradas!.quantidade);
+    expect(depois.resumo.entradas?.total).toBe(antes.resumo.entradas!.total);
+    expect(depois.itens.some((n) => n.id === cancelada && n.estado === "cancelada")).toBe(true);
+    expect(depois.itens.some((n) => n.id === excluida)).toBe(false);
+    expect(depois.total).toBe(antes.total + 1);
+    const saldo = new Prisma.Decimal(depois.resumo.entradas!.total).minus(depois.resumo.saidas!.total).toFixed(2);
+    expect(depois.resumo.saldo).toBe(saldo);
+  });
+
+  it("cada tela vê o seu lado: Fiscal os dois; Contas a receber só as entradas; Contas a pagar só as saídas; sem tela, nenhum", async () => {
+    const e = await registrar(entrada());
+    const s = await registrar(saida());
+    expect((await ver(e, "receber")).id).toBe(e);
+    await expect(ver(s, "receber")).rejects.toBeInstanceOf(NaoEncontrado);
+    expect((await ver(s, "pagar")).id).toBe(s);
+    await expect(ver(e, "pagar")).rejects.toBeInstanceOf(NaoEncontrado);
+    await expect(ver(e, "sem-tela")).rejects.toBeInstanceOf(NaoEncontrado);
+    const comoReceber = await listar({ lado: "entrada" }, "receber");
+    expect(comoReceber.resumo).toMatchObject({ saidas: null, saldo: null });
+    expect(comoReceber.resumo.entradas).not.toBeNull();
+    await expect(listar({ lado: "saida" }, "receber")).rejects.toBeInstanceOf(AcessoNegado);
+    await expect(listar({ lado: "entrada" }, "sem-tela")).rejects.toBeInstanceOf(AcessoNegado);
+    await expect(listar({ lado: "entrada" }, "pagar")).rejects.toBeInstanceOf(AcessoNegado);
+    // No banco, a sessão sem tela não enxerga linha nenhuma.
+    expect(await comoRuntime("sem-tela", (tx) => tx.$queryRaw`SELECT id FROM public.notas_fiscais`)).toEqual([]);
+    expect((await comoRuntime("pagar", (tx) => tx.$queryRaw<{ tipo: string }[]>`SELECT DISTINCT tipo FROM public.notas_fiscais`)).map((l) => l.tipo)).toEqual(["saida"]);
+  });
+
+  it("quem tem a tela Fiscal lê o nome de quem registrou, e as funções do banco devolvem o mínimo e nada sem tela", async () => {
+    const nota = await ver(await registrar(entrada(), "fiscal-m"), "fiscal-g");
+    expect(nota.registrada.por?.nome).toBe(`${marca} fiscal-m`);
+    const clientes = (nome: string) => comoRuntime(nome, (tx) => tx.$queryRaw<{ name: string }[]>`SELECT name FROM plugga_security.clientes_para_notas(${`${marca} Cliente`}, NULL::uuid[], true)`);
+    expect((await clientes("fiscal-g")).length).toBe(2);
+    expect((await clientes("receber")).length).toBe(2);
+    expect(await clientes("pagar")).toEqual([]);
+    expect(await clientes("sem-tela")).toEqual([]);
+    const lancs = (nome: string) => comoRuntime(nome, (tx) => tx.$queryRaw<{ id: string }[]>`SELECT id FROM plugga_security.lancamentos_para_notas(NULL::uuid[], NULL, NULL, NULL, NULL)`);
+    expect((await lancs("fiscal-g")).length).toBeGreaterThan(0);
+    expect(await lancs("sem-tela")).toEqual([]);
+    const soSaidas = await comoRuntime("pagar", (tx) => tx.$queryRaw<{ tipo: string }[]>`SELECT DISTINCT tipo FROM plugga_security.lancamentos_para_notas(NULL::uuid[], NULL, NULL, NULL, NULL)`);
+    expect(soSaidas.map((l) => l.tipo)).toEqual(["saida"]);
+  });
+});

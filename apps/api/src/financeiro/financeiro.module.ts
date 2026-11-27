@@ -18,16 +18,19 @@ import { PrismaFinanceiroRepository } from "./prisma-financeiro.repository";
 import { PrismaRelatoriosDoFinanceiroRepository } from "./prisma-relatorios-do-financeiro.repository";
 import { RelatoriosDoFinanceiroController, RelatoriosDoFinanceiroService } from "./relatorios-do-financeiro.controller";
 import { ReflexosDoLancamento } from "./reflexo-do-lancamento";
+import { NotasFiscaisController } from "./notas-fiscais.controller";
+import { NotasFiscaisService } from "./notas-fiscais.service";
+import { PrismaNotasFiscaisRepository } from "./prisma-notas-fiscais.repository";
 
 /**
- * Financeiro (PLU-336): lançamentos, cadastros, as ações de etapa e a conciliação. O Plugga
+ * Financeiro (PLU-336): lançamentos, cadastros, as ações de etapa, a conciliação e as notas fiscais (PLU-361). O Plugga
  * OS é o financeiro, sozinho: a integração com o OMIE foi extinta (decisão do André de
  * 24/11/2026). `ReflexosDoLancamento` fica como a porta genérica dos fatos do lançamento,
  * para quem precisar ouvir (os provedores de boleto e NF, no futuro).
  */
 @Module({
   imports: [AuditModule, CoreModule, PrismaModule],
-  controllers: [FinanceiroController, CadastrosDoFinanceiroController, ConciliacaoController, TransferenciasController, RelatoriosDoFinanceiroController],
+  controllers: [FinanceiroController, CadastrosDoFinanceiroController, ConciliacaoController, TransferenciasController, RelatoriosDoFinanceiroController, NotasFiscaisController],
   providers: [
     FinanceiroHabilitadoGuard,
     PrismaCadastrosDoFinanceiroRepository,
@@ -40,6 +43,8 @@ import { ReflexosDoLancamento } from "./reflexo-do-lancamento";
     PrismaRelatoriosDoFinanceiroRepository,
     RelatoriosDoFinanceiroService,
     ReflexosDoLancamento,
+    NotasFiscaisService,
+    PrismaNotasFiscaisRepository,
     { provide: RELOGIO_DO_FINANCEIRO, useValue: () => new Date() },
   ],
   exports: [PrismaFinanceiroRepository, PrismaContaDaCompraRepository, ReflexosDoLancamento, FinanceiroService, RELOGIO_DO_FINANCEIRO],
