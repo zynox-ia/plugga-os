@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEven
 
 import { valorEmReais } from "../../lib/compras";
 import {
+  contatoDaContraparte,
   filtrarNotas,
   notasDoLado,
   periodosDasNotas,
@@ -296,15 +297,18 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
                 className={estilosLancamentos.entra} style={{ "--i": indice } as CSSProperties}
                 onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a")) setAberta(nota.id); }}>
                 <td data-l="Nota"><div className={estilosLista.oportunidade}>
-                  <span className={estilosLista.iconeOportunidade} aria-hidden="true"><FileText size={16} /></span>
+                  <span className={`${estilosLista.iconeOportunidade} ${styles.iconeDaNota} ${nota.tipo === "entrada" ? styles.cardEntrada : styles.cardSaida}`} aria-hidden="true"><FileText size={16} /></span>
                   <div className="celula-lead-bloco">
-                    <button type="button" className={`lead-nome ${estilosLista.titulo}`} onClick={() => setAberta(nota.id)}>Nº {nota.numero}</button>
-                    <span className={estilosLista.codigo}>Emitida em {diaLegivel(nota.emitidaEm)}{nota.cancelada ? <span className={`ui-badge ui-tone--neutral ${styles.seloCancelada}`}>Cancelada</span> : null}</span>
+                    <span className={styles.numeroEEmpresa}>
+                      <button type="button" className={`lead-nome ${estilosLista.titulo}`} onClick={() => setAberta(nota.id)}>Nº {nota.numero}</button>
+                      <span className={`ui-badge ui-tone--neutral ${styles.seloDaEmpresa}`}><EmpresaComPonto empresa={nota.empresa} curto /></span>
+                    </span>
+                    <span className={`${estilosLista.codigo} ${styles.dataDaNota}`}>Emitida em {diaLegivel(nota.emitidaEm)}{nota.cancelada ? <span className={`ui-badge ui-tone--neutral ${styles.seloCancelada}`}>Cancelada</span> : null}</span>
                   </div>
                 </div></td>
                 <td data-l={rotulos.contraparte}><div className={styles.quem}>
                   <strong title={nota.contraparte.nome}>{nota.contraparte.nome}</strong>
-                  <EmpresaComPonto empresa={nota.empresa} />
+                  {contatoDaContraparte(nota.contraparte) ? <span className={styles.contato} title={contatoDaContraparte(nota.contraparte)}>{contatoDaContraparte(nota.contraparte)}</span> : null}
                 </div></td>
                 <td data-l="Valor"><div className={estilosLista.valor}><strong>{valorEmReais(nota.valor)}</strong></div></td>
                 <td data-l="Lançamento">{nota.lancamento

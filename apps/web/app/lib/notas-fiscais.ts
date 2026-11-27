@@ -19,7 +19,11 @@ export type FormatoDoArquivo = "pdf" | "xml";
 export type ArquivoDaNota = { nome: string; formato: FormatoDoArquivo; tamanho: number };
 
 /** Cliente (nas entradas) ou fornecedor (nas saídas). */
-export type ContraparteDaNota = { id: string; nome: string; papel: "cliente" | "fornecedor" };
+export type ContraparteDaNota = { id: string; nome: string; papel: "cliente" | "fornecedor"; telefone?: string; email?: string; cidade?: string };
+
+/** A linha de contato da lista: telefone · e-mail · cidade; o que falta some, sem separador sobrando. */
+export const contatoDaContraparte = (c: Pick<ContraparteDaNota, "telefone" | "email" | "cidade">): string =>
+  [c.telefone, c.email, c.cidade].map((v) => v?.trim()).filter(Boolean).join(" · ");
 
 /** O lançamento que a nota acompanha: a cobrança (CR) de uma entrada ou a conta a pagar (CP) de uma saída. */
 export type LancamentoParaNota = {

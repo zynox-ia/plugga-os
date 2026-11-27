@@ -5,6 +5,7 @@ import { CONTRAPARTES_DE_EXEMPLO, lancamentosDeExemplo, notasDeExemplo } from ".
 import {
   avisoDoValor,
   casaComABusca,
+  contatoDaContraparte,
   filtrarNotas,
   formatoPeloConteudo,
   intervaloDasNotas,
@@ -308,5 +309,28 @@ describe("gravações da tela no endereço: a fila de chaves que voltam pelo use
     assert.equal(paraY.propria, false);
     fila = paraY.fila;
     assert.equal(reconhecerGravacao(fila, "visao=cards").propria, false);
+  });
+});
+
+describe("a linha de contato do cliente ou fornecedor (telefone · e-mail · cidade)", () => {
+  it("junta o que existe, na ordem telefone, e-mail e cidade", () => {
+    assert.equal(contatoDaContraparte({ telefone: "(92) 99111-2233", email: "financeiro@alameda.exemplo.com.br", cidade: "Manaus" }), "(92) 99111-2233 · financeiro@alameda.exemplo.com.br · Manaus");
+  });
+  it("o que falta some sem deixar separador sobrando", () => {
+    assert.equal(contatoDaContraparte({ email: "a@b.com.br", cidade: "Manaus" }), "a@b.com.br · Manaus");
+    assert.equal(contatoDaContraparte({ telefone: "(92) 99111-2233", cidade: "Manaus" }), "(92) 99111-2233 · Manaus");
+    assert.equal(contatoDaContraparte({ telefone: "(92) 99111-2233" }), "(92) 99111-2233");
+    assert.equal(contatoDaContraparte({ cidade: "Manaus" }), "Manaus");
+  });
+  it("sem nenhum dado, ou com texto vazio ou só espaços, não sobra nada", () => {
+    assert.equal(contatoDaContraparte({}), "");
+    assert.equal(contatoDaContraparte({ telefone: "", email: "   ", cidade: " " }), "");
+  });
+  it("os exemplos têm contato, com casos de dado faltando, e continuam sendo clientes ou fornecedores", () => {
+    const linhas = CONTRAPARTES_DE_EXEMPLO.map(contatoDaContraparte);
+    assert.ok(linhas.every((l) => l.length > 0));
+    assert.ok(CONTRAPARTES_DE_EXEMPLO.some((c) => !c.telefone), "algum sem telefone");
+    assert.ok(CONTRAPARTES_DE_EXEMPLO.some((c) => !c.email), "algum sem e-mail");
+    assert.ok(linhas.every((l) => !/^ ·|· $|· ·/.test(l)), "sem separador sobrando");
   });
 });

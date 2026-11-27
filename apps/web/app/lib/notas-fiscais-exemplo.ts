@@ -8,17 +8,17 @@ import { somarDias, type ContraparteDaNota, type LancamentoParaNota, type NotaFi
  */
 
 export const CONTRAPARTES_DE_EXEMPLO: readonly ContraparteDaNota[] = [
-  { id: "c-alameda", nome: "Condomínio Residencial Alameda", papel: "cliente" },
-  { id: "c-ponte", nome: "Mercado Ponte Nova", papel: "cliente" },
-  { id: "c-vida", nome: "Clínica Vida Plena", papel: "cliente" },
-  { id: "c-horizonte", nome: "Colégio Novo Horizonte", papel: "cliente" },
-  { id: "c-igarape", nome: "Pousada Igarapé Azul", papel: "cliente" },
-  { id: "f-cabos", nome: "Distribuidora Amazônia Cabos", papel: "fornecedor" },
-  { id: "f-solar", nome: "Solar Peças Distribuidora", papel: "fornecedor" },
-  { id: "f-rioverde", nome: "Transportes Rio Verde", papel: "fornecedor" },
-  { id: "f-andaimes", nome: "Locadora Andaimes Forte", papel: "fornecedor" },
-  { id: "f-conecta", nome: "Provedor Conecta Net", papel: "fornecedor" },
-  { id: "f-ribeiro", nome: "Escritório Contábil Ribeiro", papel: "fornecedor" },
+  { id: "c-alameda", nome: "Condomínio Residencial Alameda", papel: "cliente", telefone: "(92) 3234-1100", email: "sindico@alameda.exemplo.com.br", cidade: "Manaus" },
+  { id: "c-ponte", nome: "Mercado Ponte Nova", papel: "cliente", telefone: "(92) 99411-2020", email: "compras@pontenova.exemplo.com.br", cidade: "Manaus" },
+  { id: "c-vida", nome: "Clínica Vida Plena", papel: "cliente", telefone: "(92) 3342-7788", cidade: "Manaus" },
+  { id: "c-horizonte", nome: "Colégio Novo Horizonte", papel: "cliente", email: "secretaria@novohorizonte.exemplo.com.br", cidade: "Parintins" },
+  { id: "c-igarape", nome: "Pousada Igarapé Azul", papel: "cliente", telefone: "(92) 98877-5544", email: "reservas@igarapeazul.exemplo.com.br", cidade: "Presidente Figueiredo" },
+  { id: "f-cabos", nome: "Distribuidora Amazônia Cabos", papel: "fornecedor", telefone: "(92) 3611-9090", email: "vendas@amazoniacabos.exemplo.com.br", cidade: "Manaus" },
+  { id: "f-solar", nome: "Solar Peças Distribuidora", papel: "fornecedor", telefone: "(11) 4002-8100", email: "pedidos@solarpecas.exemplo.com.br", cidade: "São Paulo" },
+  { id: "f-rioverde", nome: "Transportes Rio Verde", papel: "fornecedor", telefone: "(92) 99123-4567", cidade: "Manaus" },
+  { id: "f-andaimes", nome: "Locadora Andaimes Forte", papel: "fornecedor", email: "locacao@andaimesforte.exemplo.com.br", cidade: "Manaus" },
+  { id: "f-conecta", nome: "Provedor Conecta Net", papel: "fornecedor", telefone: "0800 000 1234", email: "empresas@conectanet.exemplo.com.br" },
+  { id: "f-ribeiro", nome: "Escritório Contábil Ribeiro", papel: "fornecedor", telefone: "(92) 3233-5566", email: "contato@contabilribeiro.exemplo.com.br", cidade: "Manaus" },
 ];
 
 const quem = (id: string): ContraparteDaNota => CONTRAPARTES_DE_EXEMPLO.find((c) => c.id === id)!;
