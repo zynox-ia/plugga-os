@@ -22,7 +22,7 @@ import { AcessoNegado, ArquivoRecusado, Conflito, EstadoInvalido, LimiteExcedido
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { ArmazenamentoDeDocumentos } from "../lead-documentos/armazenamento-de-documentos";
 import { nomeSeguro } from "../lead-documentos/lead-documentos.rules";
-import { RELOGIO_DO_FINANCEIRO, type Relogio } from "./financeiro.service";
+import { RELOGIO_DO_FINANCEIRO, type Relogio } from "./relogio-do-financeiro";
 import { avisosDoXml, conferirArquivoDaNota, cruzarComANota, papelNasNotas, registraLado, type PapelNasNotas } from "./notas-fiscais.rules";
 import { PrismaNotasFiscaisRepository, type ArquivoGuardadoDaNota, type TrocaDeArquivo } from "./prisma-notas-fiscais.repository";
 
@@ -65,13 +65,9 @@ export class NotasFiscaisService {
     const papel = this.papel(principal);
     if (!registraLado(papel, dados.tipo)) throw new AcessoNegado(dados.tipo === "entrada" ? "Registrar nota de entrada é de quem tem a tela Fiscal ou Contas a receber." : "Registrar nota de saída é de quem tem a tela Fiscal.");
     const id = randomUUID();
-    let guardado: ArquivoGuardadoDaNota | null = null;
-    let avisos: string[] = [];
-    if (arquivo) {
-      const c = this.conferir(arquivo, { numero: dados.numero, serie: dados.serie ?? null, chaveDeAcesso: dados.chaveDeAcesso ?? null });
-      avisos = [...c.avisos, ...avisosDoXml(c.dados, dados.tipo, await this.repositorio.cnpjDaEmpresa(dados.empresa))];
-      guardado = { ...(await this.guardar(dados.empresa, id, arquivo, c.tipo)), identidade: c.identidade };
-    }
+    const preparado = arquivo ? await this.guardarArquivoDaNovaNota({ tipo: dados.tipo, empresa: dados.empresa, notaId: id, numero: dados.numero, serie: dados.serie ?? null, chaveDeAcesso: dados.chaveDeAcesso ?? null }, arquivo) : null;
+    const guardado = preparado?.arquivo ?? null;
+    const avisos = preparado?.avisos ?? [];
     try {
       await this.repositorio.criar(id, dados, guardado, avisos, principal, papel, this.agora());
     } catch (erro) {
@@ -135,6 +131,25 @@ export class NotasFiscaisService {
   }
 
   // ------------------------------------------------------------ apoio
+
+  /**
+   * O arquivo (PDF ou XML) de uma nota que vai nascer, por quem a registra (a tela de Notas fiscais, ou a ficha da cobrança): conferido
+   * pelo conteúdo e cruzado com o que se informou, gravado no armazenamento ANTES da transação e devolvido com a identidade do XML e os
+   * avisos. Quem chama grava a nota e, se a gravação falhar, chama `descartarArquivo`: o objeto novo ainda não é de nota nenhuma.
+   */
+  async guardarArquivoDaNovaNota(
+    nota: { tipo: "entrada" | "saida"; empresa: CompanyKey; notaId: string; numero: string; serie: string | null; chaveDeAcesso: string | null },
+    arquivo: ArquivoRecebido,
+  ): Promise<{ arquivo: ArquivoGuardadoDaNota; avisos: string[] }> {
+    const c = this.conferir(arquivo, { numero: nota.numero, serie: nota.serie, chaveDeAcesso: nota.chaveDeAcesso });
+    const avisos = [...c.avisos, ...avisosDoXml(c.dados, nota.tipo, await this.repositorio.cnpjDaEmpresa(nota.empresa))];
+    return { arquivo: { ...(await this.guardar(nota.empresa, nota.notaId, arquivo, c.tipo)), identidade: c.identidade }, avisos };
+  }
+
+  /** Tira do armazenamento o arquivo de uma nota que não chegou a ser gravada (nunca referenciado). */
+  async descartarArquivo(guardado: ArquivoGuardadoDaNota | null): Promise<void> {
+    await this.descartar(guardado);
+  }
 
   /** Confere o arquivo (conteúdo, tamanho, legibilidade) e o guarda; o cruzamento com a nota fica para a gravação, sob o lock. */
   private async prepararTroca(id: string, arquivo: ArquivoRecebido, principal: AuthPrincipal): Promise<{ troca: TrocaDeArquivo }> {

@@ -325,6 +325,21 @@ export const acaoDoLancamentoSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("registrar_recebimento"), contaCorrenteId: uuid, recebidoEm: diaDoCalendario, valor: valorPositivo }).strict(),
 ]);
 export type AcaoDoLancamento = z.infer<typeof acaoDoLancamentoSchema>;
+
+/**
+ * O corpo de `POST financeiro/lancamentos/:id/acoes`: o JSON da ação, ou, no multipart de "Registrar NF" (que leva o PDF ou o XML da
+ * nota no campo `arquivo`), o campo `dados` com esse JSON em texto. Só a NF leva arquivo; a API recusa o arquivo nas outras ações.
+ */
+export const acaoDoLancamentoCorpoSchema = z.preprocess((corpo) => {
+  if (corpo && typeof corpo === "object" && "dados" in corpo && typeof (corpo as { dados: unknown }).dados === "string") {
+    try {
+      return JSON.parse((corpo as { dados: string }).dados) as unknown;
+    } catch {
+      return null;
+    }
+  }
+  return corpo;
+}, acaoDoLancamentoSchema);
 export const acoesDoLancamento = [
   "aprovar",
   "cancelar",
@@ -501,7 +516,15 @@ export const lancamentoSchema = lancamentoResumoSchema.extend({
    * Só na entrada: a NF viva vinculada à cobrança, do cadastro de Notas fiscais (`notaId`), ou o registro anterior a esse cadastro
    * (`legado`: só o número e quem registrou, sem nota; não se edita).
    */
-  nf: z.object({ numero: z.string(), serie: z.string().nullable().optional(), notaId: uuid.nullable(), legado: z.boolean(), registrada: registro }).nullable(),
+  nf: z.object({
+    numero: z.string(),
+    serie: z.string().nullable().optional(),
+    notaId: uuid.nullable(),
+    legado: z.boolean(),
+    registrada: registro,
+    /** O arquivo da nota (PDF ou XML), do cadastro de Notas fiscais; baixa-se por `financeiro/notas-fiscais/:notaId/arquivo`. */
+    arquivo: z.object({ nome: z.string(), formato: z.enum(["pdf", "xml"]), tamanho: z.number().int().nonnegative() }).nullable().optional(),
+  }).nullable(),
   envio: registro.extend({ canal: z.string() }).nullable(),
   cobrancas: z.array(registro.extend({ canal: z.string(), nota: z.string().nullable() })),
   ucs: z.array(z.object({ id: uuid, codigo: z.string() })),

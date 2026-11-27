@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  acaoDoLancamentoCorpoSchema,
   acaoDoLancamentoSchema,
   lancamentoSchema,
   acoesDoLancamento,
@@ -86,5 +87,29 @@ describe("a NF na ficha do lançamento (PLU-361)", () => {
     assert.equal(campo.safeParse({ numero: "NFS-e 7", notaId: null, legado: true, registrada }).success, true);
     assert.equal(campo.safeParse(null).success, true);
     assert.equal(campo.safeParse({ numero: "410", registrada }).success, false, "sem notaId e legado");
+  });
+});
+
+describe("a NF com o arquivo na mesma requisição da ação (PLU-361)", () => {
+  it("o corpo JSON de sempre continua valendo para toda ação", () => {
+    assert.deepEqual(acaoDoLancamentoCorpoSchema.parse({ acao: "aprovar" }), { acao: "aprovar" });
+    assert.deepEqual(acaoDoLancamentoCorpoSchema.parse({ acao: "registrar_nf", numero: "410" }), { acao: "registrar_nf", numero: "410" });
+  });
+  it("no multipart, `dados` é o JSON da ação, em texto, e sai validado e normalizado", () => {
+    const acao = acaoDoLancamentoCorpoSchema.parse({ dados: JSON.stringify({ acao: "registrar_nf", numero: "000.410", modelo: "nfe" }) });
+    assert.deepEqual(acao, { acao: "registrar_nf", numero: "410", modelo: "nfe" });
+  });
+  it("`dados` quebrado, ação inválida ou campo a mais no multipart não passam", () => {
+    for (const dados of ["{quebrado", JSON.stringify({ acao: "nao_existe" }), JSON.stringify({ acao: "registrar_nf", numero: "x" }), JSON.stringify({ acao: "registrar_nf", numero: "1", extra: 1 })]) {
+      assert.equal(acaoDoLancamentoCorpoSchema.safeParse({ dados }).success, false, dados);
+    }
+  });
+  it("o detalhe traz o arquivo da NF, do cadastro de notas, ou nada", () => {
+    const campo = lancamentoSchema.shape.nf;
+    const registrada = { por: null, em: "2026-11-20T14:00:00.000Z" };
+    const base = { numero: "410", notaId: "6f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b", legado: false, registrada };
+    assert.equal(campo.safeParse({ ...base, arquivo: { nome: "DANFE.pdf", formato: "pdf", tamanho: 1234 } }).success, true);
+    assert.equal(campo.safeParse({ ...base, arquivo: null }).success, true);
+    assert.equal(campo.safeParse({ ...base, arquivo: { nome: "x", formato: "docx", tamanho: 1 } }).success, false);
   });
 });

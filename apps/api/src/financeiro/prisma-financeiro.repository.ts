@@ -61,7 +61,7 @@ import {
 } from "./financeiro.rules";
 import { paraCategoria, paraConta } from "./prisma-cadastros-do-financeiro.repository";
 import { papelNasNotas } from "./notas-fiscais.rules";
-import { PrismaNotasFiscaisRepository } from "./prisma-notas-fiscais.repository";
+import { PrismaNotasFiscaisRepository, type ArquivoGuardadoDaNota } from "./prisma-notas-fiscais.repository";
 import { ReflexosDoLancamento, type MudancaDoLancamento } from "./reflexo-do-lancamento";
 
 /** O fato de cada ação de etapa, para os conectores. */
@@ -128,8 +128,10 @@ const ZERO = new Prisma.Decimal(0);
 const pessoa = (u: { id: string; name: string } | null) => (u ? { id: u.id, nome: u.name } : null);
 const dia = (data: Date) => diaEmManaus(data);
 type NomesDeClientes = Map<string, string>;
+/** A nota que a ação "registrar NF" cria: o id e o arquivo (já no armazenamento) vêm do serviço, que os descarta se a ação falhar. */
+export type NotaDaAcao = { id: string; arquivo: ArquivoGuardadoDaNota; avisos: string[] };
 /** A NF viva vinculada à cobrança, como a ficha a mostra. */
-type NotaDaFicha = { id: string; numero: string; serie: string | null; registrada_em: Date; registrada_por_id: string; registrada_por_nome: string | null };
+type NotaDaFicha = { id: string; numero: string; serie: string | null; registrada_em: Date; registrada_por_id: string; registrada_por_nome: string | null; arquivo_nome: string | null; arquivo_tamanho: number | null; arquivo_tipo: string | null };
 type PedidosDasContas = Map<string, { id: string; numero: number; valor: string }>;
 
 /** Ordem da lista: em aberto por vencimento, depois liquidados do mais recente, depois cancelados. */
@@ -226,7 +228,7 @@ export class PrismaFinanceiroRepository {
     const [linha, nota] = await this.prisma.comContexto(async (tx) => [
       await tx.lancamento.findUnique({ where: { id }, include: INCLUDE_DO_DETALHE }),
       (await tx.$queryRaw<NotaDaFicha[]>`
-        SELECT n.id, n.numero, n.serie, n.registrada_em, n.registrada_por_id, u.name AS registrada_por_nome
+        SELECT n.id, n.numero, n.serie, n.registrada_em, n.registrada_por_id, u.name AS registrada_por_nome, n.arquivo_nome, n.arquivo_tamanho, n.arquivo_tipo
         FROM public.notas_fiscais n LEFT JOIN public.users u ON u.id = n.registrada_por_id
         WHERE n.lancamento_id = ${id}::uuid AND n.estado = 'viva'`)[0] ?? null,
     ] as const);
@@ -358,7 +360,7 @@ export class PrismaFinanceiroRepository {
   }
 
   /** Uma transação, com o lançamento travado: estado, acesso, gravação, histórico e evento. */
-  async executarAcao(id: string, acao: AcaoDoLancamento, principal: AuthPrincipal, papel: PapelNoFinanceiro, agora: Date): Promise<void> {
+  async executarAcao(id: string, acao: AcaoDoLancamento, principal: AuthPrincipal, papel: PapelNoFinanceiro, agora: Date, notaDaAcao?: NotaDaAcao): Promise<void> {
     await this.prisma.comContexto(async (tx) => {
       // Ordem única das travas (ver notas-fiscais.rules): registrar a NF pega a identidade fiscal ANTES de travar a cobrança, porque a
       // tela Fiscal pega a identidade e só depois o gatilho trava a cobrança; as duas esperariam uma pela outra.
@@ -369,7 +371,8 @@ export class PrismaFinanceiroRepository {
             empresa: empresa.company_id,
             tipo: "entrada",
             modelo: acao.modelo ?? "nfse",
-            serie: acao.serie ?? null,
+            // Com XML de NF-e, a série da nota é a do XML: a identidade é a que a nota terá.
+            serie: acao.serie ?? notaDaAcao?.arquivo.identidade?.serie ?? null,
             fornecedorId: null,
             numero: acao.numero,
             chave: acao.chaveDeAcesso ?? null,
@@ -424,7 +427,7 @@ export class PrismaFinanceiroRepository {
             // (e registra no histórico) quando a nota nasce. As colunas nf_* antigas ficam só para leitura.
             if (!atual.clientId) throw new EstadoInvalido("A cobrança não tem cliente: a nota fiscal não pode ser registrada.");
             await this.notas.criar(
-              randomUUID(),
+              notaDaAcao?.id ?? randomUUID(),
               criarNotaSchema.parse({
                 tipo: "entrada",
                 empresa: atual.companyId,
@@ -437,8 +440,8 @@ export class PrismaFinanceiroRepository {
                 contraparteId: atual.clientId,
                 lancamentoId: id,
               }),
-              null,
-              [],
+              notaDaAcao?.arquivo ?? null,
+              notaDaAcao?.avisos ?? [],
               principal,
               papelNasNotas(principal.acesso),
               agora,
@@ -943,7 +946,8 @@ export class PrismaFinanceiroRepository {
       linhaDoTempo: linhaDoTempo(l, l.historico.map((h) => ({ tipo: h.tipo, em: h.em, por: h.por, dados: h.dados, texto: h.texto }))),
       // A nota viva vinculada é a NF; sem ela, o registro anterior ao cadastro de notas (só leitura).
       nf: nota
-        ? { numero: nota.numero, serie: nota.serie, notaId: nota.id, legado: false, registrada: { por: nota.registrada_por_nome ? { id: nota.registrada_por_id, nome: nota.registrada_por_nome } : null, em: nota.registrada_em.toISOString() } }
+        ? { numero: nota.numero, serie: nota.serie, notaId: nota.id, legado: false, registrada: { por: nota.registrada_por_nome ? { id: nota.registrada_por_id, nome: nota.registrada_por_nome } : null, em: nota.registrada_em.toISOString() },
+            arquivo: nota.arquivo_nome && nota.arquivo_tamanho && nota.arquivo_tipo ? { nome: nota.arquivo_nome, formato: nota.arquivo_tipo === "application/pdf" ? "pdf" as const : "xml" as const, tamanho: nota.arquivo_tamanho } : null }
         : l.nfNumero && l.nfRegistradaEm
           ? { numero: l.nfNumero, serie: null, notaId: null, legado: true, registrada: { por: pessoa(l.nfRegistradaPor), em: l.nfRegistradaEm.toISOString() } }
           : null,

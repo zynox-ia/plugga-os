@@ -3,7 +3,8 @@ import type { Response } from "express";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import {
   ANEXO_DO_LANCAMENTO_MAX_BYTES,
-  acaoDoLancamentoSchema,
+  acaoDoLancamentoCorpoSchema,
+  ARQUIVO_DA_NOTA_MAX_BYTES,
   baixarComprovantesQuerySchema,
   buscarClientesDoFinanceiroQuerySchema,
   criarCobrancaSchema,
@@ -47,6 +48,8 @@ import { cabecalhoDisposicao } from "../lead-documentos/lead-documentos.rules";
 import { FinanceiroService, type ArquivoParaBaixar } from "./financeiro.service";
 
 const COM_ARQUIVO = UmArquivo("arquivo", ANEXO_DO_LANCAMENTO_MAX_BYTES * 2);
+/** O arquivo da NF (registrar_nf, multipart): o buffer não passa do maior limite real da nota (25 MB + 1 byte). */
+const COM_ARQUIVO_DA_NF = UmArquivo("arquivo", ARQUIVO_DA_NOTA_MAX_BYTES + 1);
 
 /**
  * Financeiro (PLU-336). Os Lançamentos são de quem tem Contas a pagar ou Contas
@@ -114,12 +117,14 @@ export class FinanceiroController {
   @Post("lancamentos/:id/acoes")
   @HttpCode(200)
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  @UseInterceptors(COM_ARQUIVO_DA_NF)
   executarAcao(
     @Param("id", ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(acaoDoLancamentoSchema)) acao: AcaoDoLancamento,
+    @Body(new ZodValidationPipe(acaoDoLancamentoCorpoSchema)) acao: AcaoDoLancamento,
+    @UploadedFile() arquivo: Express.Multer.File | undefined,
     @CurrentPrincipal() principal: AuthPrincipal,
   ): Promise<Lancamento> {
-    return this.financeiro.executarAcao(id, acao, principal);
+    return this.financeiro.executarAcao(id, acao, principal, arquivo && { buffer: arquivo.buffer, nomeOriginal: arquivo.originalname });
   }
 
   /** Anexo novo (multipart: `arquivo` e `tipo`); comprovante, NF e boleto substituem o atual. */

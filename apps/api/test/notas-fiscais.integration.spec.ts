@@ -707,6 +707,31 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     expect(legado?.nf_numero).toBeNull();
   });
 
+  it("o arquivo da NF é o arquivo DA NOTA: a nota nasce com ele, a ficha o mostra e o lançamento não ganha anexo; a duplicidade desfaz tudo", async () => {
+    const cobranca = await lancamento("entrada");
+    const n = numero();
+    const notaId = randomUUID();
+    const arquivo: ArquivoGuardadoDaNota = { chave: `financeiro/notas-fiscais/plugga/${notaId}/d.pdf`, nome: "DANFE 410.pdf", tamanho: 100, tipo: "application/pdf" };
+    const quemRegistra = quem("receber");
+    const registrarComArquivo = (id: string, numeroDaNf: string, nota: { id: string; arquivo: ArquivoGuardadoDaNota; avisos: string[] }) =>
+      como("receber", () => financeiro.executarAcao(id, acaoDoLancamentoSchema.parse({ acao: "registrar_nf", numero: numeroDaNf }), quemRegistra.principal, papelNoFinanceiro(quemRegistra.principal.acesso), AGORA, nota));
+    await registrarComArquivo(cobranca.id, n, { id: notaId, arquivo, avisos: ["Aviso do arquivo."] });
+    const f = await ficha(cobranca.id);
+    expect(f.nf).toMatchObject({ notaId, legado: false, arquivo: { nome: "DANFE 410.pdf", formato: "pdf", tamanho: 100 } });
+    expect(f.arquivos.filter((a) => a.tipo === "nf")).toEqual([]);
+    expect((await ver(notaId)).arquivo).toEqual({ nome: "DANFE 410.pdf", formato: "pdf", tamanho: 100 });
+    expect((await ver(notaId)).historico.at(-1)).toMatchObject({ tipo: "registrada", avisos: ["Aviso do arquivo."] });
+    // Número repetido: a ação inteira falha, e nem a nota, nem o arquivo, nem a etapa mudam.
+    const outra = await lancamento("entrada");
+    const segundoId = randomUUID();
+    const segundo = { ...arquivo, chave: `financeiro/notas-fiscais/plugga/${segundoId}/e.pdf` };
+    await expect(registrarComArquivo(outra.id, n, { id: segundoId, arquivo: segundo, avisos: [] })).rejects.toBeInstanceOf(Conflito);
+    const sobras = await root.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS total FROM public.notas_fiscais WHERE id = ${segundoId}::uuid OR arquivo_chave = ${segundo.chave}`;
+    expect(sobras[0]?.total).toBe(0);
+    expect(await etapaDe(outra.id)).toBe("gerada");
+    expect((await ficha(outra.id)).arquivos).toEqual([]);
+  });
+
   it("sem emissão, valor e modelo na ação, a nota nasce com hoje, o valor da cobrança e NFS-e", async () => {
     const cobranca = await lancamento("entrada");
     const n = numero();
