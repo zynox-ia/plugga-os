@@ -291,7 +291,7 @@
 .busca { display: flex; align-items: center; gap: var(--space-xs); flex: 0 0 260px; width: 260px; min-width: 0; max-width: 260px; height: 36px; padding: 0 var(--space-sm); border: 1px solid var(--ui-divider); border-radius: var(--radius-sm); color: var(--ui-muted); background: var(--ui-surface); }
 .busca input { width: 100%; min-width: 0; border: 0; outline: 0; color: var(--ui-text); background: transparent; font: inherit; font-size: 13px; }
 .busca input::placeholder { color: var(--ui-muted); }
-.busca:focus-within { border-color: var(--ui-focus); outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.busca:focus-within { border-color: var(--ui-focus); }
 .filtroResponsavel { width: 210px; min-height: 36px; font-size: 12px; }
 .cabecalhoTabela { width: 100%; justify-content: space-between; flex-wrap: nowrap; padding: 0; }
 .cabecalhoTabela h2 { margin: 0 0 3px; font-size: 16px; font-weight: 600; color: var(--ui-text); }

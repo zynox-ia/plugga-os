@@ -89,7 +89,7 @@
 /* A busca no mesmo peso: sem vidro nem sombra, só uma borda sutil; o foco fica visível. */
 .barra .busca input { background: color-mix(in srgb, var(--ui-surface) 40%, transparent); border-color: var(--ui-divider); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .barra .busca input:hover { background: color-mix(in srgb, var(--ui-surface) 60%, transparent); }
-.barra .busca input:focus { background: var(--ui-surface); border-color: var(--ui-primary); box-shadow: none; outline: 2px solid color-mix(in srgb, var(--ui-primary) 25%, transparent); outline-offset: 1px; }
+.barra .busca input:focus { background: var(--ui-surface); border-color: var(--ui-primary); box-shadow: none; outline: none; }
 
 /* ---------------------------------------------------------------- lista */
 
