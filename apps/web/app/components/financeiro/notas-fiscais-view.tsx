@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEven
 
 import { valorEmReais } from "../../lib/compras";
 import {
-  contatoDaContraparte,
+  localDaContraparte,
   filtrarNotas,
   notasDoLado,
   periodosDasNotas,
@@ -308,7 +308,7 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
                 </div></td>
                 <td data-l={rotulos.contraparte}><div className={styles.quem}>
                   <strong title={nota.contraparte.nome}>{nota.contraparte.nome}</strong>
-                  {contatoDaContraparte(nota.contraparte) ? <span className={styles.contato} title={contatoDaContraparte(nota.contraparte)}>{contatoDaContraparte(nota.contraparte)}</span> : null}
+                  {localDaContraparte(nota.contraparte) ? <span className={styles.contato} title={localDaContraparte(nota.contraparte)}>{localDaContraparte(nota.contraparte)}</span> : null}
                 </div></td>
                 <td data-l="Valor"><div className={estilosLista.valor}><strong>{valorEmReais(nota.valor)}</strong></div></td>
                 <td data-l="Lançamento">{nota.lancamento

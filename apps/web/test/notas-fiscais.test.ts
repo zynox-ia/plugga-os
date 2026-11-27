@@ -5,7 +5,7 @@ import { CONTRAPARTES_DE_EXEMPLO, lancamentosDeExemplo, notasDeExemplo } from ".
 import {
   avisoDoValor,
   casaComABusca,
-  contatoDaContraparte,
+  localDaContraparte,
   filtrarNotas,
   formatoPeloConteudo,
   intervaloDasNotas,
@@ -312,25 +312,21 @@ describe("gravações da tela no endereço: a fila de chaves que voltam pelo use
   });
 });
 
-describe("a linha de contato do cliente ou fornecedor (telefone · e-mail · cidade)", () => {
-  it("junta o que existe, na ordem telefone, e-mail e cidade", () => {
-    assert.equal(contatoDaContraparte({ telefone: "(92) 99111-2233", email: "financeiro@alameda.exemplo.com.br", cidade: "Manaus" }), "(92) 99111-2233 · financeiro@alameda.exemplo.com.br · Manaus");
+describe("o local do cliente ou fornecedor na lista (Cidade – UF)", () => {
+  it("mostra cidade e UF, com travessão", () => {
+    assert.equal(localDaContraparte({ cidade: "Manaus", uf: "AM" }), "Manaus – AM");
+    assert.equal(localDaContraparte({ cidade: "  São Paulo ", uf: " SP " }), "São Paulo – SP");
   });
-  it("o que falta some sem deixar separador sobrando", () => {
-    assert.equal(contatoDaContraparte({ email: "a@b.com.br", cidade: "Manaus" }), "a@b.com.br · Manaus");
-    assert.equal(contatoDaContraparte({ telefone: "(92) 99111-2233", cidade: "Manaus" }), "(92) 99111-2233 · Manaus");
-    assert.equal(contatoDaContraparte({ telefone: "(92) 99111-2233" }), "(92) 99111-2233");
-    assert.equal(contatoDaContraparte({ cidade: "Manaus" }), "Manaus");
+  it("sem UF, só a cidade; sem cidade, nada (a UF sozinha não aparece)", () => {
+    assert.equal(localDaContraparte({ cidade: "Manaus" }), "Manaus");
+    assert.equal(localDaContraparte({ uf: "AM" }), "");
+    assert.equal(localDaContraparte({}), "");
+    assert.equal(localDaContraparte({ cidade: "   ", uf: "AM" }), "");
   });
-  it("sem nenhum dado, ou com texto vazio ou só espaços, não sobra nada", () => {
-    assert.equal(contatoDaContraparte({}), "");
-    assert.equal(contatoDaContraparte({ telefone: "", email: "   ", cidade: " " }), "");
-  });
-  it("os exemplos têm contato, com casos de dado faltando, e continuam sendo clientes ou fornecedores", () => {
-    const linhas = CONTRAPARTES_DE_EXEMPLO.map(contatoDaContraparte);
-    assert.ok(linhas.every((l) => l.length > 0));
-    assert.ok(CONTRAPARTES_DE_EXEMPLO.some((c) => !c.telefone), "algum sem telefone");
-    assert.ok(CONTRAPARTES_DE_EXEMPLO.some((c) => !c.email), "algum sem e-mail");
-    assert.ok(linhas.every((l) => !/^ ·|· $|· ·/.test(l)), "sem separador sobrando");
+  it("os exemplos trazem cidade e UF, com casos sem cidade (a linha some), e não têm telefone nem e-mail", () => {
+    assert.ok(CONTRAPARTES_DE_EXEMPLO.some((c) => localDaContraparte(c) === "Manaus – AM"));
+    assert.ok(CONTRAPARTES_DE_EXEMPLO.some((c) => localDaContraparte(c) === ""), "algum sem cidade");
+    assert.ok(CONTRAPARTES_DE_EXEMPLO.every((c) => !("telefone" in c) && !("email" in c)));
+    assert.ok(CONTRAPARTES_DE_EXEMPLO.filter((c) => c.cidade).every((c) => /^[A-Z]{2}$/.test(c.uf ?? "")), "toda cidade tem UF de duas letras");
   });
 });
