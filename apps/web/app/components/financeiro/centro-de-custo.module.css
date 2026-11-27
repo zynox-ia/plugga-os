@@ -302,14 +302,16 @@ a.linha:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2p
 .rodapeCompacto.rodapeCompacto { gap: 8px; }
 /* v8: os dois botões são círculos de 28 px (largura = altura, mesma altura do selo); o ícone (14 px) fica
    no centro da caixa. A área de clique é a do botão pequeno do DS (32 px), pelo ::before. */
-.botaoDoRodape.botaoDoRodape { position: relative; display: inline-grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; min-width: 28px; min-height: 28px; padding: 0; border-radius: 50%; }
+/* Três classes de especificidade: o design system define `.ui-button--icon-only.ui-button--sm { width: 32px }` (duas) e,
+   conforme a ordem em que o CSS carrega (no dev e no Electron muda), vencia e deixava o botão oval de 32 × 28. */
+.botaoDoRodape.botaoDoRodape.botaoDoRodape { position: relative; display: inline-grid; flex: none; place-items: center; box-sizing: border-box; width: 28px; height: 28px; min-width: 28px; min-height: 28px; max-width: 28px; aspect-ratio: 1; padding: 0; border-radius: 50%; }
 .botaoDoRodape.botaoDoRodape svg { display: block; width: 14px; height: 14px; margin: 0; }
 .botaoDoRodape.botaoDoRodape::before { content: ""; position: absolute; inset: -2px; border-radius: 50%; }
 .botaoDoRodape.botaoDoRodape:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
 /* No celular o design system pede alvo de 44 px (ui.css): o desenho segue com 24 px e a área de
    clique cresce para 44 × 44; os dois botões ficam a 20 px um do outro para as áreas não se sobreporem. */
 @media (max-width: 767px) {
-  .botaoDoRodape.botaoDoRodape { min-width: 28px; }
+  .botaoDoRodape.botaoDoRodape.botaoDoRodape { min-width: 28px; }
   .botaoDoRodape.botaoDoRodape::before { inset: -8px; }
   .botaoDoRodape + .botaoDoRodape { margin-left: 8px; }
 }
