@@ -71,6 +71,16 @@ const motivo = z.string().trim().min(1, "Informe o motivo.").max(MOTIVO_DA_NOTA_
 
 // ---------------------------------------------------------------- entrada
 
+/** O campo `dados` do multipart: um JSON em texto. */
+const jsonEmTexto = z.string().transform((texto, ctx) => {
+  try {
+    return JSON.parse(texto) as unknown;
+  } catch {
+    ctx.addIssue({ code: "custom", message: "O campo dados não é um JSON válido." });
+    return z.NEVER;
+  }
+});
+
 /**
  * `POST financeiro/notas-fiscais` (multipart: `dados` em JSON e, se houver, `arquivo`). Quem
  * registra e quando vêm da sessão. O cliente (entrada) ou o fornecedor (saída) vai em
@@ -108,17 +118,16 @@ export const editarNotaSchema = z.object({
   .refine((v) => Object.keys(v).some((k) => k !== "motivo"), { message: "Nada para corrigir.", path: ["motivo"] });
 export type EditarNota = z.infer<typeof editarNotaSchema>;
 
+/**
+ * O corpo multipart da correção: `dados` é o JSON de `editarNotaSchema`, em texto, e o `arquivo` (opcional) é o
+ * PDF ou XML novo, que troca o da nota junto com a correção. Uma nota com XML de NF-e anexado só aceita número,
+ * série ou chave diferentes dos do XML se vier o XML novo na mesma correção.
+ */
+export const editarNotaCorpoSchema = z.object({ dados: jsonEmTexto.pipe(editarNotaSchema) }).strict();
+export type EditarNotaCorpo = z.infer<typeof editarNotaCorpoSchema>;
+
 /** O corpo multipart do registro: `dados` é o JSON de `criarNotaSchema`, em texto (o arquivo vem em outro campo). */
-export const registrarNotaCorpoSchema = z.object({
-  dados: z.string().transform((texto, ctx) => {
-    try {
-      return JSON.parse(texto) as unknown;
-    } catch {
-      ctx.addIssue({ code: "custom", message: "O campo dados não é um JSON válido." });
-      return z.NEVER;
-    }
-  }).pipe(criarNotaSchema),
-}).strict();
+export const registrarNotaCorpoSchema = z.object({ dados: jsonEmTexto.pipe(criarNotaSchema) }).strict();
 export type RegistrarNotaCorpo = z.infer<typeof registrarNotaCorpoSchema>;
 
 /** `POST financeiro/notas-fiscais/:id/cancelar`: a nota continua na lista, com selo, fora dos totais e sem vínculo. */

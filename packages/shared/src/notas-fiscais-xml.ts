@@ -201,3 +201,23 @@ export function dadosDaNfe(xml: string): DadosDaNfe | null {
     destinatarioDocumento: documento(dest),
   };
 }
+
+/**
+ * O que um XML recebido é, para quem o confere contra a nota: uma NF-e lida; uma NF-e que não se
+ * consegue ler (se declara NF-e, mas está malformada, cortada, com DTD, acima dos tetos ou sem o número
+ * e a chave de 44 algarismos); ou um XML de outro tipo (NFS-e municipal, CT-e etc.), que só se guarda.
+ * Distinguir os dois últimos é o que impede um XML de NF-e "defeituoso" de passar como se fosse municipal
+ * e escapar da conferência. A declaração vale pelo namespace da NF-e nos primeiros bytes ou pela raiz
+ * `nfeProc`/`NFe`, com ou sem prefixo.
+ */
+export type LeituraDoXml = { situacao: "nfe"; dados: DadosDaNfe } | { situacao: "nfe_ilegivel" } | { situacao: "outro" };
+
+const NAMESPACE_NO_INICIO = /http:\/\/www\.portalfiscal\.inf\.br\/nfe(?![\w/-])/;
+const RAIZ_DE_NFE = /^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<(?:[\w.-]+:)?(?:nfeProc|NFe)[\s>/]/;
+
+export function lerXmlDaNota(xml: string): LeituraDoXml {
+  const inicio = (xml.charCodeAt(0) === 0xfeff ? xml.slice(1) : xml).slice(0, 4096);
+  if (!NAMESPACE_NO_INICIO.test(inicio) && !RAIZ_DE_NFE.test(inicio)) return { situacao: "outro" };
+  const dados = dadosDaNfe(xml);
+  return dados && dados.numero && dados.chave ? { situacao: "nfe", dados } : { situacao: "nfe_ilegivel" };
+}

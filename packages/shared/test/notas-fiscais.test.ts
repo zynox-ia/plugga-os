@@ -6,6 +6,7 @@ import {
   cancelarNotaSchema,
   chaveDeAcessoSchema,
   criarNotaSchema,
+  editarNotaCorpoSchema,
   editarNotaSchema,
   excluirNotaSchema,
   formatoDoArquivoDaNota,
@@ -84,6 +85,16 @@ describe("o corpo multipart do registro (PLU-361)", () => {
     assert.equal(registrarNotaCorpoSchema.safeParse({ dados: JSON.stringify(nota({ valor: "0" })) }).success, false);
     assert.equal(registrarNotaCorpoSchema.safeParse({ dados: JSON.stringify(nota()), extra: 1 }).success, false);
     assert.equal(registrarNotaCorpoSchema.safeParse({}).success, false);
+  });
+});
+
+describe("o corpo multipart da correção (PLU-361)", () => {
+  it("`dados` é o JSON da correção em texto, com o motivo", () => {
+    const corpo = editarNotaCorpoSchema.parse({ dados: JSON.stringify({ motivo: "Número errado.", numero: "000.12" }) });
+    assert.deepEqual([corpo.dados.motivo, corpo.dados.numero], ["Número errado.", "12"]);
+  });
+  it("sem motivo, sem campo, JSON quebrado ou campo a mais não passam", () => {
+    for (const dados of ['{"numero":"1"}', '{"motivo":"x"}', "{quebrado", '{"motivo":"x","empresa":"waze"}']) assert.equal(editarNotaCorpoSchema.safeParse({ dados }).success, false, dados);
   });
 });
 

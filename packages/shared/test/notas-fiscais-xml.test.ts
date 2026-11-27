@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { dadosDaNfe, LIMITE_DA_LEITURA_DO_XML, LIMITES_DO_XML, podeLerOXml, sequenciaDeLeituras } from "../src/notas-fiscais-xml.ts";
+import { dadosDaNfe, LIMITE_DA_LEITURA_DO_XML, LIMITES_DO_XML, lerXmlDaNota, podeLerOXml, sequenciaDeLeituras } from "../src/notas-fiscais-xml.ts";
 
 /** Uma NF-e INVENTADA, só com a estrutura que a regra lê (nada de nota real). */
 function nfe({ numero = "000045901", emissao = "<dhEmi>2026-11-20T10:15:00-04:00</dhEmi>", valor = "8432.17", emitente = "Distribuidora Amazônia Cabos", destinatario = "Waze Energia", prefixo = "", serie = "1", chave = "0".repeat(44) } = {}) {
@@ -209,5 +209,33 @@ describe("rigor do analisador de XML (PLU-361)", () => {
     assert.equal(dadosDaNfe(`<nfeProc xmlns="${NS}"><x><NFe>${inf}</NFe></x></nfeProc>`), null, "NFe fora do lugar");
     assert.equal(dadosDaNfe(`<nfeProc xmlns="${NS}">${inf}</nfeProc>`), null, "infNFe direto na raiz");
     assert.equal(dadosDaNfe(`<nfeProc xmlns="${NS}"><NFe><x>${inf}</x></NFe></nfeProc>`), null, "infNFe dentro de outro elemento");
+  });
+});
+
+describe("o XML se declara NF-e ou é de outro tipo (PLU-361)", () => {
+  it("o XML de NF-e legível devolve os dados", () => {
+    const leitura = lerXmlDaNota(nfe());
+    assert.equal(leitura.situacao, "nfe");
+    assert.equal(leitura.situacao === "nfe" && leitura.dados.numero, "45901");
+  });
+  it("o que se declara NF-e e não dá para ler é ilegível: malformado, cortado, estourando os tetos ou sem número e chave", () => {
+    assert.deepEqual(lerXmlDaNota(nfe().slice(0, 400)), { situacao: "nfe_ilegivel" });
+    assert.deepEqual(lerXmlDaNota(nfe().replace("</ide>", "</emit>")), { situacao: "nfe_ilegivel" });
+    assert.deepEqual(lerXmlDaNota(nfe({ chave: "123" })), { situacao: "nfe_ilegivel" }, "sem a chave de 44 algarismos");
+    assert.deepEqual(lerXmlDaNota(nfe({ numero: "12A" })), { situacao: "nfe_ilegivel" }, "número fora do formato");
+    const doctype = nfe().replace("<nfeProc", '<!DOCTYPE nfeProc [<!ENTITY x "y">]><nfeProc');
+    assert.deepEqual(lerXmlDaNota(doctype), { situacao: "nfe_ilegivel" }, "DTD");
+    const muitosNamespaces = `<nfeProc xmlns="${NS}"${" xmlns:a=\"u\"".repeat(1)}>${"<a:x/>".repeat(21_000)}</nfeProc>`;
+    assert.deepEqual(lerXmlDaNota(muitosNamespaces), { situacao: "nfe_ilegivel" }, "elementos demais");
+  });
+  it("a declaração vale pelo namespace da NF-e ou pela raiz nfeProc/NFe, com ou sem prefixo", () => {
+    assert.equal(lerXmlDaNota(nfe({ prefixo: "nfe:" })).situacao, "nfe");
+    assert.deepEqual(lerXmlDaNota(`<?xml version="1.0"?><nfe:NFe xmlns:nfe="${NS}"><nfe:quebrado></nfe:NFe>`), { situacao: "nfe_ilegivel" });
+    assert.deepEqual(lerXmlDaNota(`<NFe><infNFe><ide><nNF>1</nNF></ide></infNFe></NFe>`), { situacao: "nfe_ilegivel" }, "raiz de NF-e sem o namespace é ilegível, não é de outro tipo");
+  });
+  it("XML de outro tipo (NFS-e municipal, CT-e) não se declara NF-e", () => {
+    assert.deepEqual(lerXmlDaNota('<?xml version="1.0"?><CompNfse><Nfse><InfNfse><Numero>7</Numero></InfNfse></Nfse></CompNfse>'), { situacao: "outro" });
+    assert.deepEqual(lerXmlDaNota('<cteProc xmlns="http://www.portalfiscal.inf.br/cte"><CTe/></cteProc>'), { situacao: "outro" });
+    assert.deepEqual(lerXmlDaNota("<a>texto com NFe e nfeProc no meio</a>"), { situacao: "outro" });
   });
 });
