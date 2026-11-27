@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Download, FileText, GitBranch, History, LayoutGrid, UserRound, X, type LucideIcon } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import { descricaoDaCondicao, diaLegivel, formatarReais, ROTULO_DO_ESTADO, versaoVigente, type Proposta } from "../../../lib/propostas";
 import { calcularProposta, formatarDecimal, somarDias } from "../../../lib/propostas-solar";
@@ -11,7 +11,7 @@ import detalhes from "../../pipelines/detalhes-do-lead-modal.module.css";
 import visao from "../../pipelines/resumo-do-lead.module.css";
 import { EmpresaComPonto } from "../../suprimentos/empresa";
 import { Badge, Button } from "../../ui";
-import { imprimirFolha } from "./imprimir-folha";
+import { baixarPdfDaProposta } from "./baixar-pdf";
 import { potenciaLegivel, quandoDaAcao, SeloDoEstado, TOM_DO_ESTADO } from "./partes";
 import { PreviaDaProposta } from "./previa-da-proposta";
 import styles from "./propostas.module.css";
@@ -34,9 +34,7 @@ export function FichaDaProposta({ proposta: p, hoje, aoFechar, aoEnviar, aoCriar
 }) {
   const id = useId();
   const [aba, setAba] = useState<Aba>("resumo");
-  const [imprimir, setImprimir] = useState(false);
   const botoes = useRef<(HTMLButtonElement | null)[]>([]);
-  const folha = useRef<HTMLDivElement>(null);
   const versao = versaoVigente(p);
   const resultado = useMemo(() => calcularProposta(versao.entradas), [versao]);
   const acao = quandoDaAcao(p, hoje);
@@ -51,13 +49,6 @@ export function FichaDaProposta({ proposta: p, hoje, aoFechar, aoEnviar, aoCriar
     if (j === null) return;
     evento.preventDefault(); setAba(abas[j]!.id); botoes.current[j]?.focus();
   }
-  // "Baixar PDF" fora da prévia abre a prévia primeiro; a folha só existe nela.
-  useEffect(() => {
-    if (!imprimir || aba !== "previa" || !folha.current) return;
-    setImprimir(false);
-    imprimirFolha(folha.current);
-  }, [imprimir, aba]);
-
   return <Modal rotulo={`Proposta ${p.codigo}: ${p.projeto}`} aoFechar={aoFechar} largura="larga" className={detalhes.modal}>
     <div className={detalhes.layout}>
       <header className={`${detalhes.cabecalhoLead} plg-parte`}>
@@ -78,7 +69,7 @@ export function FichaDaProposta({ proposta: p, hoje, aoFechar, aoEnviar, aoCriar
         <div className={detalhes.controlesCabecalho}>
           <span className={styles.seloNoTopo}><SeloDoEstado estado={p.estado} /></span>
           <Button variant="secondary" size="sm" icon={<GitBranch size={14} />} onClick={aoCriarVersao}>Nova versão</Button>
-          <Button variant="secondary" size="sm" icon={<Download size={14} />} onClick={() => { setAba("previa"); setImprimir(true); }}>Baixar PDF</Button>
+          <Button variant="secondary" size="sm" icon={<Download size={14} />} onClick={() => baixarPdfDaProposta(p)}>Baixar PDF</Button>
           {p.estado === "rascunho" ? <Button size="sm" icon={<Check size={14} />} onClick={aoEnviar}>Marcar como enviada</Button> : null}
           <FecharModal>{(fechar) => <button type="button" className={`${detalhes.botaoFechar} plg-pressiona`} onClick={fechar} aria-label="Fechar"><X size={18} aria-hidden="true" /></button>}</FecharModal>
         </div>
@@ -144,7 +135,7 @@ export function FichaDaProposta({ proposta: p, hoje, aoFechar, aoEnviar, aoCriar
 
           {aba === "previa" ? <div className={styles.previa}>
             <p className={styles.avisoDaPrevia}>Baixar o PDF não envia a proposta ao cliente: o estado só muda em &quot;Marcar como enviada&quot;.</p>
-            <PreviaDaProposta ref={folha} proposta={p} resultado={resultado} />
+            <PreviaDaProposta proposta={p} resultado={resultado} />
           </div> : null}
         </section>
       </div>

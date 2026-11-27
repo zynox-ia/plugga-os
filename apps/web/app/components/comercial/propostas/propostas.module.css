@@ -78,3 +78,12 @@
 
 .previa { display: grid; gap: 12px; min-width: 0; }
 .avisoDaPrevia { margin: 0; color: var(--ui-muted); font-size: 12.5px; }
+
+/* ---------------------------------------------------------------- rodapé do card */
+
+/* A próxima ação, em uma linha só, alinhada ao centro com o selo e os botões (a data fica na ficha). */
+.acaoDoCard { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ui-text); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.botoesDoCard { display: inline-flex; flex: none; gap: 6px; margin-left: auto; }
+@media (max-width: 767px) {
+  .botoesDoCard :global(.ui-button) { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Sun } from "lucide-react";
+import { Download, Eye, Sun } from "lucide-react";
 import type { CSSProperties } from "react";
 
 import { formatarReais, type Proposta } from "../../../lib/propostas";
@@ -8,6 +8,7 @@ import estilosClientes from "../../clientes/tela-clientes.module.css";
 import estilosLancamentos from "../../financeiro/lancamentos.module.css";
 import { EmpresaComPonto } from "../../suprimentos/empresa";
 import { Button } from "../../ui";
+import { baixarPdfDaProposta } from "./baixar-pdf";
 import { potenciaLegivel, quandoDaAcao, SeloDoEstado } from "./partes";
 import styles from "./propostas.module.css";
 
@@ -17,7 +18,8 @@ export type ResumoDaLinha = { potenciaKwp: number; valor: number };
  * A visão em Cards das Propostas: a mesma grade e o mesmo card de Lançamentos e Notas
  * fiscais (3, 4, 2 e 1 colunas). O ícone e, no canto, o código com a empresa; o projeto
  * como título e o cliente com a cidade; o valor em destaque com a potência; e o rodapé com
- * o estado, a próxima ação e o olho que abre a ficha. O card inteiro também abre a ficha.
+ * o estado, a próxima ação (sem data) e dois botões de ícone: o olho, que abre a ficha, e o download,
+ * que imprime a folha da versão vigente sem abrir a ficha. O card inteiro também abre a ficha.
  */
 export function CardsDasPropostas({ propostas, resumos, hoje, destaque, aoAbrir }: {
   propostas: readonly Proposta[]; resumos: ReadonlyMap<string, ResumoDaLinha>; hoje: string; destaque: string | null; aoAbrir: (id: string) => void;
@@ -41,9 +43,12 @@ export function CardsDasPropostas({ propostas, resumos, hoje, destaque, aoAbrir 
         <footer className={estilosLancamentos.rodape}>
           <SeloDoEstado estado={p.estado} />
           {acao
-            ? <span className={estilosLancamentos.prazo} title={p.proximaAcao!.descricao}><span className={acao.atrasada ? styles.atrasada : undefined}>{acao.texto}</span><small>{p.proximaAcao!.descricao}</small></span>
-            : <span className={`${estilosLancamentos.prazo} ${styles.semNada}`}>Sem próxima ação</span>}
-          <Button variant="secondary" size="sm" iconOnly icon={<Eye size={14} />} aria-label={`Abrir a proposta ${p.codigo}`} onClick={() => aoAbrir(p.id)} />
+            ? <span className={`${styles.acaoDoCard} ${acao.atrasada ? styles.atrasada : ""}`} title={`${p.proximaAcao!.descricao}${acao.atrasada ? " (atrasada)" : ""}`}>{p.proximaAcao!.descricao}{acao.atrasada ? <span className="sr-only"> (atrasada)</span> : null}</span>
+            : <span className={`${styles.acaoDoCard} ${styles.semNada}`}>Sem próxima ação</span>}
+          <span className={styles.botoesDoCard}>
+            <Button variant="secondary" size="sm" iconOnly icon={<Eye size={14} />} aria-label={`Abrir a proposta ${p.codigo}`} onClick={() => aoAbrir(p.id)} />
+            <Button variant="secondary" size="sm" iconOnly icon={<Download size={14} />} aria-label={`Baixar PDF da proposta ${p.codigo}`} title="Baixar PDF" onClick={() => baixarPdfDaProposta(p)} />
+          </span>
         </footer>
       </article>;
     })}
