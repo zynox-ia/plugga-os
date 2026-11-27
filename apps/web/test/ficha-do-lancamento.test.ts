@@ -15,6 +15,7 @@ import {
   corpoDaEdicao,
   corpoDaNovaContaAPagar,
   corpoDoPagamento,
+  corpoDoRegistroDaNf,
   corpoDoRecebimento,
   eventosPorDia,
   problemaDoAnexo,
@@ -214,3 +215,28 @@ describe("ações da etapa", () => {
   });
 });
 
+
+describe("registrar a NF pela ficha (PLU-361)", () => {
+  const hoje = "2026-11-27";
+  const base = { numero: "410", emitidaEm: "2026-11-20", valor: "2.640,00", modelo: "nfse" as const };
+  it("monta a ação com o número da nota, a emissão, o valor em decimal e o modelo", () => {
+    assert.deepEqual(corpoDoRegistroDaNf(base, hoje).corpo, { acao: "registrar_nf", numero: "410", emitidaEm: "2026-11-20", valor: "2640.00", modelo: "nfse" });
+  });
+  it("o número aceita pontos e zeros à esquerda e sai como a nota o guarda", () => {
+    assert.equal(corpoDoRegistroDaNf({ ...base, numero: " 000.410 " }, hoje).corpo?.numero, "410");
+  });
+  it("recusa número com letras ou barra (NFS-e 2026/410), vazio, zero e com mais de 9 algarismos", () => {
+    for (const numero of ["NFS-e 2026/410", "2026/000410", "", "0", "1234567890"]) assert.ok(corpoDoRegistroDaNf({ ...base, numero }, hoje).porCampo.numero, numero);
+  });
+  it("a emissão é obrigatória e não é futura; o valor é maior que zero", () => {
+    assert.ok(corpoDoRegistroDaNf({ ...base, emitidaEm: "" }, hoje).porCampo.emitidaEm);
+    assert.ok(corpoDoRegistroDaNf({ ...base, emitidaEm: "2026-11-28" }, hoje).porCampo.emitidaEm);
+    assert.ok(corpoDoRegistroDaNf({ ...base, valor: "0" }, hoje).porCampo.valor);
+    assert.ok(corpoDoRegistroDaNf({ ...base, valor: "" }, hoje).porCampo.valor);
+  });
+  it("diz todos os campos com problema de uma vez, sem corpo", () => {
+    const r = corpoDoRegistroDaNf({ numero: "x", emitidaEm: "", valor: "0", modelo: "nfse" }, hoje);
+    assert.equal(r.corpo, undefined);
+    assert.deepEqual(Object.keys(r.porCampo).sort(), ["emitidaEm", "numero", "valor"]);
+  });
+});

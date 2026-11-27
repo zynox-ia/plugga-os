@@ -51,7 +51,7 @@ type TipoDoEvento = Exclude<EventoDoLancamento["tipo"], "omie">;
 const ICONE_DO_EVENTO: Record<TipoDoEvento, LucideIcon> = {
   criado: FilePlus2, editado: Pencil, aprovado: CheckCircle2, valor_corrigido: Pencil, nf_registrada: FileText, boleto_registrado: Barcode,
   enviado: Send, cobranca_registrada: MessageSquare, pago: Wallet, recebido: ArrowDownLeft, conciliado: Link2, cancelado: Ban,
-  anexo_enviado: Paperclip, anexo_substituido: Upload,
+  anexo_enviado: Paperclip, anexo_substituido: Upload, nf_desvinculada: FileText,
 };
 
 const AVISO_DA_ACAO: Record<AcaoDoLancamento["acao"], string> = {
@@ -192,7 +192,7 @@ export function FichaDoLancamento({ lancamento: inicial, opcoes, gerente, aoFech
     {janela === "editar" && opcoes ? <ContaAPagarForm opcoes={opcoes} lancamento={l} gerente={gerente} aoCancelar={() => setJanela(null)} aoSalvar={(novo) => { setJanela(null); atualizado(novo, "Conta atualizada."); }} /> : null}
     {janela === "cancelar" ? <MotivoDoCancelamento codigo={l.codigo} aoVoltar={() => setJanela(null)}
       aoConfirmar={async (motivo) => { const ok = await agir({ acao: "cancelar", motivo }); if (ok) setJanela(null); return ok; }} /> : null}
-    {janela === "nf" ? <RegistrarNf l={l} aoVoltar={() => setJanela(null)} aoAgir={agir} aoAnexar={anexar} /> : null}
+    {janela === "nf" ? <RegistrarNf l={l} hoje={hoje} aoVoltar={() => setJanela(null)} aoAgir={agir} aoAnexar={anexar} /> : null}
     {janela === "receber" ? <RegistrarRecebimento l={l} opcoes={opcoes} hoje={hoje} aoVoltar={() => setJanela(null)} aoAgir={agir} aoAnexar={anexar} /> : null}
     {janela === "corrigir" ? <CorrigirValor l={l} aoVoltar={() => setJanela(null)} aoAgir={agir} aoAnexar={anexar} /> : null}
     {janela !== null && typeof janela === "object" ? <AnexarArquivo l={l} tipoInicial={janela.anexar} aoVoltar={() => setJanela(null)} aoEnviar={anexar} /> : null}

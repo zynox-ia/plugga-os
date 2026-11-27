@@ -245,6 +245,26 @@ export function corpoDoPagamento(c: { forma: FormaDoLancamento | ""; contaCorren
   return { porCampo, corpo: { acao: "registrar_pagamento", forma: c.forma, contaCorrenteId: c.contaCorrenteId, pagoEm: c.pagoEm } };
 }
 
+/**
+ * Registrar a NF da cobrança (PLU-361): a NF é uma nota do cadastro de Notas fiscais, vinculada a esta cobrança. Número da nota
+ * (só algarismos, até 9; "000.410" vira "410"), emissão (não futura), valor e modelo. A série e a chave de acesso são opcionais e
+ * ficam para a tela de Notas fiscais (ou para o XML).
+ */
+export function corpoDoRegistroDaNf(c: { numero: string; emitidaEm: string; valor: string; modelo: "nfe" | "nfse" | "outra" }, hoje: string): Validado<Extract<AcaoDoLancamento, { acao: "registrar_nf" }>> {
+  const porCampo: Record<string, string> = {};
+  const numero = c.numero.replace(/\D/g, "").replace(/^0+/, "");
+  if (!c.numero.trim()) porCampo.numero = "informe o número da nota.";
+  else if (/[^\d.\s]/.test(c.numero.trim())) porCampo.numero = "use só algarismos no número, como 410.";
+  else if (!numero) porCampo.numero = "o número da nota começa em 1.";
+  else if (numero.length > 9) porCampo.numero = "o número da nota tem até 9 algarismos.";
+  const dia = diaValido(c.emitidaEm, hoje, "de emissão");
+  if (dia) porCampo.emitidaEm = dia.replace("o dia não pode ser futuro.", "a emissão não pode ser depois de hoje.");
+  const v = valorValido(c.valor);
+  if ("problema" in v) porCampo.valor = v.problema;
+  if (Object.keys(porCampo).length || !("valor" in v)) return { porCampo };
+  return { porCampo, corpo: { acao: "registrar_nf", numero, emitidaEm: c.emitidaEm, valor: v.valor, modelo: c.modelo } };
+}
+
 /** Recebimento da entrada: conta, dia (não futuro) e o valor recebido, que pode diferir do cobrado. */
 export function corpoDoRecebimento(c: { contaCorrenteId: string; recebidoEm: string; valor: string }, hoje: string): Validado<Extract<AcaoDoLancamento, { acao: "registrar_recebimento" }>> {
   const porCampo: Record<string, string> = {};
