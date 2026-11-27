@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, FileCode2, FileText, Link2, Paperclip } from "lucide-react";
+import { Ban, Download, FileCode2, FileText, Link2, Paperclip } from "lucide-react";
 
 import { tamanhoDoArquivo, valorEmReais } from "../../lib/compras";
 import { avisoDoValor, ROTULO_DA_EMPRESA_NA_NOTA, ROTULO_DO_TIPO_DA_NOTA, type NotaFiscal } from "../../lib/notas-fiscais";
@@ -16,8 +16,12 @@ export function FichaDaNotaFiscal({ nota, aoFechar }: { nota: NotaFiscal; aoFech
   const empresa = ROTULO_DA_EMPRESA_NA_NOTA[nota.empresa];
   const descricao = nota.tipo === "entrada" ? `Nota de entrada · emitida pela ${empresa} para ${nota.contraparte.nome}` : `Nota de saída · emitida por ${nota.contraparte.nome} para a ${empresa}`;
   const valorDiferente = avisoDoValor(nota.valor, nota.lancamento);
-  return <Dialog title={`Nota fiscal nº ${nota.numero}`} description={descricao} icon={<FileText size={20} />} onClose={aoFechar} cancelText="Fechar">
+  return <Dialog title={`Nota fiscal nº ${nota.numero}`} description={descricao} icon={<FileText size={20} />} onClose={aoFechar} semRodape>
     <div className="ui-dialog-form">
+      {nota.cancelada ? <section className="ui-dialog-section">
+        <div className="ui-dialog-section-header"><Heading as="h3" icon={<Ban />}>Nota cancelada</Heading></div>
+        <p className={styles.semVinculo}>Cancelada em {diaLegivel(nota.cancelada.em)} por {nota.cancelada.por}. <strong>Motivo:</strong> {nota.cancelada.motivo}</p>
+      </section> : null}
       <section className="ui-dialog-section">
         <dl className={styles.dados}>
           <div><dt>Valor</dt><dd className={styles.valorGrande}>{valorEmReais(nota.valor)}</dd></div>

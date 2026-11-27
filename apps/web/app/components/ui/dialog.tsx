@@ -16,6 +16,7 @@ export function Dialog({
   footer,
   cancelAutoFocus = false,
   cancelText = "Cancelar",
+  semRodape = false,
   accessibleLabel,
   className,
 }: {
@@ -29,6 +30,8 @@ export function Dialog({
   footer?: ReactNode;
   cancelAutoFocus?: boolean;
   cancelText?: string;
+  /** Sem rodapé (nem o botão de fechar): para o diálogo só de leitura, que o X do canto já fecha. */
+  semRodape?: boolean;
   accessibleLabel?: string;
   className?: string;
 }) {
@@ -57,10 +60,10 @@ export function Dialog({
         <FecharModal>{(fechar) => <Button variant="secondary" size="sm" icon={<IconX />} iconOnly aria-label="Fechar diálogo" onClick={fechar} />}</FecharModal>
       </header>
       <div className="ui-dialog-body">{children}</div>
-      <footer ref={footerRef} className="ui-dialog-footer">
+      {semRodape ? null : <footer ref={footerRef} className="ui-dialog-footer">
         <FecharModal>{(fechar) => <Button variant="secondary" onClick={fechar}>{cancelText}</Button>}</FecharModal>
         {footer && <div className="ui-dialog-actions">{footer}</div>}
-      </footer>
+      </footer>}
     </Modal>
   );
 }

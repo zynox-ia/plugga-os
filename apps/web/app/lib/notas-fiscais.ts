@@ -47,6 +47,8 @@ export type NotaFiscal = {
   arquivo: ArquivoDaNota | null;
   registradaEm: string;
   registradaPor: string;
+  /** Presente quando a nota foi cancelada: ela fica na lista, fora dos totais e sem vínculo. */
+  cancelada?: { em: string; motivo: string; por: string };
 };
 
 export const ROTULO_DO_TIPO_DA_NOTA: Record<TipoDaNota, { lado: string; singular: string; contraparte: string; artigo: string }> = {
@@ -130,7 +132,9 @@ const deCentavos = (c: bigint): string => {
 
 export type ResumoDoLado = { quantidade: number; total: string; semLancamento: number; semArquivo: number };
 
-export function resumoDoLado(notas: readonly NotaFiscal[]): ResumoDoLado {
+export function resumoDoLado(todas: readonly NotaFiscal[]): ResumoDoLado {
+  // As canceladas ficam na lista, mas não contam nos totais.
+  const notas = todas.filter((n) => !n.cancelada);
   return {
     quantidade: notas.length,
     total: deCentavos(notas.reduce((soma, n) => soma + centavosDaNota(n.valor), 0n)),
@@ -146,7 +150,7 @@ export function resumoDoLado(notas: readonly NotaFiscal[]): ResumoDoLado {
  */
 export function saldoDasNotas(notas: readonly NotaFiscal[], filtros: FiltrosDasNotas, hoje: string): string {
   const doRecorte = filtrarNotas(notas, { ...(filtros.empresa ? { empresa: filtros.empresa } : {}), ...(filtros.periodo ? { periodo: filtros.periodo } : {}), ...(filtros.intervalo ? { intervalo: filtros.intervalo } : {}) }, hoje);
-  return deCentavos(doRecorte.reduce((saldo, n) => saldo + (n.tipo === "entrada" ? 1n : -1n) * centavosDaNota(n.valor), 0n));
+  return deCentavos(doRecorte.filter((n) => !n.cancelada).reduce((saldo, n) => saldo + (n.tipo === "entrada" ? 1n : -1n) * centavosDaNota(n.valor), 0n));
 }
 
 export const quantasNotas =(n: number, tipo?: TipoDaNota): string =>
