@@ -27,7 +27,7 @@ export const PreviaDaProposta = forwardRef<HTMLDivElement, { proposta: Proposta;
         <div className={styles.marca}><span className={styles.ponto} style={{ background: marca }} aria-hidden="true" />{ROTULO_DA_EMPRESA[p.empresa]}</div>
         <div className={styles.numero}><span>Proposta comercial</span><strong>{p.codigo} · v{versao.numero}</strong><span>{diaLegivel(versao.criadaEm)}</span></div>
         <h2>Energia solar para {p.projeto}</h2>
-        <p>{p.cliente.nome} · {p.cidade}</p>
+        <p>{p.lead.nome} · {p.cidade}</p>
       </header>
 
       <section className={styles.bloco}>

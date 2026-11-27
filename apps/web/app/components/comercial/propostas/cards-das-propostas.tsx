@@ -3,7 +3,7 @@
 import { Download, Eye, Sun } from "lucide-react";
 import type { CSSProperties } from "react";
 
-import { formatarReais, type Proposta } from "../../../lib/propostas";
+import { formatarReais, ROTULO_DA_ETAPA_DO_LEAD, type Proposta } from "../../../lib/propostas";
 import estilosClientes from "../../clientes/tela-clientes.module.css";
 import estilosLancamentos from "../../financeiro/lancamentos.module.css";
 import { EmpresaComPonto } from "../../suprimentos/empresa";
@@ -28,7 +28,7 @@ export function CardsDasPropostas({ propostas, resumos, hoje, destaque, aoAbrir 
     {propostas.map((p, indice) => {
       const { potenciaKwp, valor } = resumos.get(p.id)!;
       const acao = quandoDaAcao(p, hoje);
-      return <article key={p.id} data-proposta={p.id} data-selected={destaque === p.id || undefined} aria-label={`${p.projeto}, ${p.cliente.nome}: ${formatarReais(valor)}`}
+      return <article key={p.id} data-proposta={p.id} data-selected={destaque === p.id || undefined} aria-label={`${p.projeto}, ${p.lead.nome}: ${formatarReais(valor)}`}
         className={`${estilosClientes.card} ${estilosLancamentos.card} ${estilosLancamentos.entra} ${styles.card}`} style={{ "--i": indice } as CSSProperties}
         onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a")) aoAbrir(p.id); }}>
         <div className={estilosLancamentos.topo}>
@@ -37,7 +37,8 @@ export function CardsDasPropostas({ propostas, resumos, hoje, destaque, aoAbrir 
         </div>
         <div className={estilosLancamentos.quem}>
           <h3><button type="button" className={styles.tituloDoCard} title={p.projeto} onClick={() => aoAbrir(p.id)}>{p.projeto}</button></h3>
-          <p>{p.cliente.nome} · {p.cidade}</p>
+          <p>{p.lead.nome} · {p.cidade}</p>
+          <p><span className="sr-only">Etapa do lead no pipeline: </span>{ROTULO_DA_ETAPA_DO_LEAD[p.lead.etapa]}</p>
         </div>
         <div className={estilosLancamentos.valor}><strong>{formatarReais(valor, true)}</strong><small>{potenciaLegivel(potenciaKwp)} · v{p.vigente}</small></div>
         <footer className={estilosLancamentos.rodape}>

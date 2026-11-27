@@ -13,10 +13,11 @@ import {
   novaVersao,
   quantasPropostas,
   resumoDaProposta,
+  ROTULO_DA_ETAPA_DO_LEAD,
   ROTULO_DO_ESTADO,
   temFiltroNasPropostas,
   type CidadeDaProposta,
-  type ClienteParaProposta,
+  type LeadParaProposta,
   type EstadoDaProposta,
   type FiltrosDasPropostas,
   type Proposta,
@@ -41,7 +42,7 @@ type Visao = "cards" | "lista";
 const VISOES: Record<Visao, { rotulo: string; icone: LucideIcon }> = { cards: { rotulo: "Cards", icone: LayoutGrid }, lista: { rotulo: "Lista", icone: List } };
 const ordemDasVisoes: readonly Visao[] = ["cards", "lista"];
 
-export type ExemplosDasPropostas = { propostas: Proposta[]; clientes: ClienteParaProposta[]; cidades: CidadeDaProposta[]; cotacoes: CotacaoDeFornecedor[] };
+export type ExemplosDasPropostas = { propostas: Proposta[]; leads: LeadParaProposta[]; cidades: CidadeDaProposta[]; cotacoes: CotacaoDeFornecedor[] };
 
 /**
  * Propostas de energia solar (PLU-315), PROTÓTIPO visual com dados de exemplo: a lista em
@@ -67,6 +68,8 @@ export function PropostasView({ hoje, visaoInicial, exemplos }: {
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 6000); return () => clearTimeout(t); }, [aviso]);
   useEffect(() => { if (!destaque) return; const t = setTimeout(() => setDestaque(null), 4000); return () => clearTimeout(t); }, [destaque]);
 
+  // A etapa de cada lead acompanha o estado da proposta dele: criar, enviar ou aceitar mexe no pipeline.
+  const leads = useMemo(() => exemplos.leads.map((l) => ({ ...l, etapa: propostas.find((p) => p.lead.id === l.id)?.lead.etapa ?? l.etapa })), [exemplos.leads, propostas]);
   const resumos = useMemo(() => new Map<string, ResumoDaLinha>(propostas.map((p) => [p.id, resumoDaProposta(p)])), [propostas]);
   const filtradas = useMemo(() => filtrarPropostas(propostas, filtros), [propostas, filtros]);
   const filtrado = temFiltroNasPropostas(filtros);
@@ -147,8 +150,8 @@ export function PropostasView({ hoje, visaoInicial, exemplos }: {
         </div>
         <form className={`equipe-busca ${estilosNotas.busca}`} onSubmit={buscar} role="search" aria-label="Buscar propostas">
           <button type="submit" className={estilosClientes.botaoBusca} aria-label="Buscar"><IconSearch className="equipe-busca-icon" /></button>
-          <input className="equipe-busca-input" type="search" maxLength={120} aria-label="Buscar por código, cliente ou projeto" value={busca}
-            onChange={(e) => { setBusca(e.target.value); if (!e.target.value) mudarFiltros({ busca: undefined }); }} placeholder="Buscar código, cliente ou projeto…" />
+          <input className="equipe-busca-input" type="search" maxLength={120} aria-label="Buscar por código, lead ou projeto" value={busca}
+            onChange={(e) => { setBusca(e.target.value); if (!e.target.value) mudarFiltros({ busca: undefined }); }} placeholder="Buscar código, lead ou projeto…" />
         </form>
       </div>
       <div className={estilosNotas.filtros}>
@@ -168,7 +171,7 @@ export function PropostasView({ hoje, visaoInicial, exemplos }: {
           <div className={`${estilosLista.rolagemTabela} ${styles.rolagem}`} role="region" aria-label={`Propostas: ${quantasPropostas(filtradas.length).toLowerCase()}`}>
             <ShellTable caption="Propostas de energia solar">
               <thead><tr>
-                <th scope="col">Projeto</th><th scope="col">Cliente</th><th scope="col">Potência</th><th scope="col">Valor</th>
+                <th scope="col">Projeto</th><th scope="col">Lead ou cliente</th><th scope="col">Potência</th><th scope="col">Valor</th>
                 <th scope="col">Versão</th><th scope="col">Estado</th><th scope="col">Próxima ação</th><th scope="col">Ações</th>
               </tr></thead>
               <tbody>{filtradas.map((p, indice) => {
@@ -183,11 +186,11 @@ export function PropostasView({ hoje, visaoInicial, exemplos }: {
                       <span className={estilosLista.codigo}>{p.codigo} · {p.cidade}</span>
                     </div>
                   </div></td>
-                  <td data-l="Cliente"><div className={estilosNotas.quem}><strong title={p.cliente.nome}>{p.cliente.nome}</strong><EmpresaComPonto empresa={p.empresa} /></div></td>
+                  <td data-l="Lead ou cliente"><div className={estilosNotas.quem}><strong title={p.lead.nome}>{p.lead.nome}</strong><EmpresaComPonto empresa={p.empresa} /></div></td>
                   <td data-l="Potência"><span className={styles.numero}>{potenciaLegivel(potenciaKwp)}</span></td>
                   <td data-l="Valor"><div className={estilosLista.valor}><strong>{formatarReais(valor, true)}</strong></div></td>
                   <td data-l="Versão"><span className={styles.versao} title={`${p.versoes.length} ${p.versoes.length === 1 ? "versão" : "versões"}; a vigente é a v${p.vigente}`}>v{p.vigente}</span></td>
-                  <td data-l="Estado"><SeloDoEstado estado={p.estado} /></td>
+                  <td data-l="Estado"><div className={styles.estadoDaLinha}><SeloDoEstado estado={p.estado} /><small>{ROTULO_DA_ETAPA_DO_LEAD[p.lead.etapa]}</small></div></td>
                   <td data-l="Próxima ação">{acao
                     ? <div className={styles.acaoDaLinha}><span title={p.proximaAcao!.descricao}>{p.proximaAcao!.descricao}</span><small className={acao.atrasada ? styles.atrasada : undefined}>{acao.texto}</small></div>
                     : <span className={estilosNotas.semNada}>Sem próxima ação</span>}</td>
@@ -202,7 +205,7 @@ export function PropostasView({ hoje, visaoInicial, exemplos }: {
 
     {propostaAberta ? <FichaDaProposta proposta={propostaAberta} hoje={hoje} aoFechar={() => setAberta(null)} aoEnviar={() => enviar(propostaAberta.id)}
       aoCriarVersao={() => { setEditor({ modo: "versao", id: propostaAberta.id }); }} /> : null}
-    {editor ? <NovaProposta editor={editor} hoje={hoje} propostas={propostas} clientes={exemplos.clientes} cidades={exemplos.cidades} cotacoes={exemplos.cotacoes}
+    {editor ? <NovaProposta editor={editor} hoje={hoje} propostas={propostas} leads={leads} cidades={exemplos.cidades} cotacoes={exemplos.cotacoes}
       aoCancelar={() => setEditor(null)} aoCriar={salvar} aoCriarVersao={salvarVersao} /> : null}
   </div>;
 }

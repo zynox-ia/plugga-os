@@ -7,7 +7,7 @@ import { CampoDeMenu } from "../../suprimentos/menu-com-busca";
 import { Button } from "../../ui";
 import visao from "../../pipelines/resumo-do-lead.module.css";
 import { CampoNumerico } from "./campo-numerico";
-import type { PropsDaEtapa } from "./etapa-cliente";
+import type { PropsDaEtapa } from "./etapa-lead";
 import styles from "./nova-proposta.module.css";
 
 /** 3. Dimensionamento: as premissas, editáveis, e o sistema que elas sugerem, também editável. */
@@ -26,7 +26,6 @@ export function EtapaDimensionamento({ r, mudar, entradas, resultado, erroDoKit 
         <CampoNumerico label="Potência do módulo" sufixo="Wp" max={1000} valor={p.potenciaDoModuloWp} aoMudar={(potenciaDoModuloWp) => trocarPremissa({ potenciaDoModuloWp })} />
         <CampoNumerico label="Perda anual do módulo" sufixo="% ao ano" escala={100} casas={1} max={10} valor={p.degradacaoAnual} aoMudar={(degradacaoAnual) => trocarPremissa({ degradacaoAnual })} />
         <CampoNumerico label="Reajuste anual da tarifa" sufixo="% ao ano" escala={100} casas={1} max={30} valor={p.reajusteAnual} aoMudar={(reajusteAnual) => trocarPremissa({ reajusteAnual })} />
-        <CampoNumerico label="Taxa mínima da distribuidora" sufixo="kWh/mês" max={1000} valor={p.taxaMinimaKwh} aoMudar={(taxaMinimaKwh) => trocarPremissa({ taxaMinimaKwh })} />
       </div>
     </section>
 

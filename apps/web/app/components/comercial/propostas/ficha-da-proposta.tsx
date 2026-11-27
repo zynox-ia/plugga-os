@@ -3,7 +3,7 @@
 import { Check, Download, FileText, GitBranch, History, LayoutGrid, UserRound, X, type LucideIcon } from "lucide-react";
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
-import { descricaoDaCondicao, diaLegivel, formatarReais, ROTULO_DO_ESTADO, versaoVigente, type Proposta } from "../../../lib/propostas";
+import { descricaoDaCondicao, diaLegivel, formatarReais, ROTULO_DA_ETAPA_DO_LEAD, ROTULO_DO_ESTADO, versaoVigente, type Proposta } from "../../../lib/propostas";
 import { calcularProposta, formatarDecimal, somarDias } from "../../../lib/propostas-solar";
 import estilosFicha from "../../compras/ficha-do-pedido.module.css";
 import { FecharModal, Modal } from "../../modal";
@@ -58,7 +58,7 @@ export function FichaDaProposta({ proposta: p, hoje, aoFechar, aoEnviar, aoCriar
             <div className={detalhes.identidadeLead}>
               <h2 className={detalhes.leadCardTitulo}>{p.projeto}</h2>
               <div className={detalhes.metadadosCabecalho}>
-                <span><UserRound size={13} aria-hidden="true" />{p.cliente.nome}</span><span aria-hidden="true">·</span>
+                <span><UserRound size={13} aria-hidden="true" />{p.lead.nome}</span><span aria-hidden="true">·</span>
                 <span>{p.codigo} · v{versao.numero}</span><span aria-hidden="true">·</span>
                 <span className={estilosFicha.empresaCabecalho}><EmpresaComPonto empresa={p.empresa} curto /></span>
                 <span className={styles.seloNaLinha}><SeloDoEstado estado={p.estado} /></span>
@@ -88,6 +88,8 @@ export function FichaDaProposta({ proposta: p, hoje, aoFechar, aoEnviar, aoCriar
             <section className={visao.secao} aria-labelledby={`${id}-dados`}>
               <h3 id={`${id}-dados`}>Proposta vigente</h3>
               <dl className={visao.grade}>
+                <div><dt>Lead ou cliente</dt><dd>{p.lead.nome}</dd></div>
+                <div><dt>Etapa do lead no pipeline</dt><dd>{ROTULO_DA_ETAPA_DO_LEAD[p.lead.etapa]}</dd></div>
                 <div><dt>Valor</dt><dd>{formatarReais(resultado.preco.valor)}</dd></div>
                 <div><dt>Potência</dt><dd>{potenciaLegivel(resultado.potenciaKwp)} · {versao.entradas.kit.modulos} módulos</dd></div>
                 <div><dt>Condição de pagamento</dt><dd>{descricaoDaCondicao(versao.entradas.condicao, resultado.plano)}</dd></div>

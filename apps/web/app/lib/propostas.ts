@@ -1,5 +1,6 @@
-import type { CompanyKey } from "@plugga/shared";
+import { SOLAR_STAGE_ROLE_LABELS, type CompanyKey, type SolarStageRole } from "@plugga/shared";
 
+import type { ContaDeEnergia, TipoDeInstalacao } from "./propostas-contas.ts";
 import { calcularProposta, formatarDecimal, somarDias, type CondicaoDePagamento, type EntradasDaProposta, type PlanoDePagamento } from "./propostas-solar.ts";
 
 /**
@@ -13,6 +14,30 @@ export const estadosDaProposta: readonly EstadoDaProposta[] = ["rascunho", "envi
 export const ROTULO_DO_ESTADO: Record<EstadoDaProposta, string> = { rascunho: "Rascunho", enviada: "Enviada", negociacao: "Em negociação", aceita: "Aceita", recusada: "Recusada" };
 
 /** Cada versão tem a própria validade (dias a partir da data dela): a nova versão pode dar outro prazo. */
+/**
+ * A proposta pertence a um lead (ou cliente), o mesmo item dos Pipelines do CRM; a etapa é a do lead no pipeline
+ * do processo Solar (os nomes são os do CRM: Qualificação, Cotações/Proposta, O.S de Visita Técnica...).
+ */
+export type EtapaDoLead = SolarStageRole | "perdido";
+export const ROTULO_DA_ETAPA_DO_LEAD: Record<EtapaDoLead, string> = { ...SOLAR_STAGE_ROLE_LABELS, perdido: "Perdido" };
+export type LeadDaProposta = { id: string; nome: string; etapa: EtapaDoLead };
+
+/** Onde o lead fica no pipeline conforme a proposta: em cotações até ser aceita; aceita, segue para a visita técnica; recusada, perdido. */
+export const etapaPorEstado = (estado: EstadoDaProposta): EtapaDoLead => (estado === "aceita" ? "visita" : estado === "recusada" ? "perdido" : "proposta");
+
+/** O lead (ou cliente) que se escolhe ao criar a proposta, com o que o CRM já sabe dele. */
+export type LeadParaProposta = {
+  id: string;
+  nome: string;
+  etapa: EtapaDoLead;
+  empresa: CompanyKey;
+  projeto: string;
+  cidadeId: string;
+  tipoDeInstalacao: TipoDeInstalacao;
+  tipoDeTelhado: string;
+  contas: readonly ContaDeEnergia[];
+};
+
 export type VersaoDaProposta = { numero: number; criadaEm: string; por: string; nota: string; validadeDias: number; entradas: EntradasDaProposta };
 export type EventoDeEstado = { em: string; estado: EstadoDaProposta; por: string; nota?: string };
 export type ProximaAcao = { descricao: string; em: string };
@@ -21,9 +46,9 @@ export type Proposta = {
   id: string;
   codigo: string;
   empresa: CompanyKey;
-  cliente: { id: string; nome: string };
+  lead: LeadDaProposta;
   projeto: string;
-  projetoId: string;
+  tipoDeInstalacao: TipoDeInstalacao;
   /** A cidade do projeto (nome e UF para mostrar; o id liga ao catálogo com a irradiação). */
   cidade: string;
   cidadeId: string;
@@ -50,12 +75,13 @@ export function resumoDaProposta(p: Proposta): { potenciaKwp: number; valor: num
 /** Só o rascunho vira enviada; nos outros estados devolve a mesma proposta. */
 export function marcarComoEnviada(p: Proposta, { em, por }: { em: string; por: string }): Proposta {
   if (p.estado !== "rascunho") return p;
-  return {
-    ...p,
-    estado: "enviada",
-    historico: [...p.historico, { em, estado: "enviada", por }],
-    proximaAcao: { descricao: "Acompanhar a resposta do cliente", em: somarDias(em, 3) },
-  };
+  return { ...mudarEstado(p, "enviada", { em, por }), proximaAcao: { descricao: "Acompanhar a resposta do cliente", em: somarDias(em, 3) } };
+}
+
+/** Muda o estado, registra no histórico e leva o lead à etapa que o estado pede. */
+export function mudarEstado(p: Proposta, estado: EstadoDaProposta, { em, por, nota }: { em: string; por: string; nota?: string }): Proposta {
+  if (p.estado === estado) return p;
+  return { ...p, estado, lead: { ...p.lead, etapa: etapaPorEstado(estado) }, historico: [...p.historico, { em, estado, por, ...(nota ? { nota } : {}) }] };
 }
 
 /** A nova versão vira a vigente; a proposta já enviada volta para negociação. */
@@ -66,8 +92,7 @@ export function novaVersao(p: Proposta, { entradas, validadeDias, em, por, nota 
     ...p,
     versoes: [...p.versoes, { numero, criadaEm: em, por, nota, validadeDias, entradas }],
     vigente: numero,
-    estado: renegocia ? "negociacao" : p.estado,
-    historico: renegocia ? [...p.historico, { em, estado: "negociacao", por, nota: `Nova versão (v${numero})` }] : p.historico,
+    ...(renegocia ? { estado: "negociacao" as const, lead: { ...p.lead, etapa: etapaPorEstado("negociacao") }, historico: [...p.historico, { em, estado: "negociacao" as const, por, nota: `Nova versão (v${numero})` }] } : {}),
   };
 }
 
@@ -76,7 +101,7 @@ export function proximoCodigo(propostas: readonly Pick<Proposta, "codigo">[]): s
   return `PROP-${String(maior + 1).padStart(4, "0")}`;
 }
 
-export function criarProposta({ entradas, validadeDias, em, por, ...dados }: Pick<Proposta, "id" | "codigo" | "empresa" | "cliente" | "projeto" | "projetoId" | "cidade" | "cidadeId" | "distribuidora" | "tipoDeTelhado"> & { validadeDias: number; entradas: EntradasDaProposta; em: string; por: string }): Proposta {
+export function criarProposta({ entradas, validadeDias, em, por, ...dados }: Pick<Proposta, "id" | "codigo" | "empresa" | "lead" | "projeto" | "tipoDeInstalacao" | "cidade" | "cidadeId" | "distribuidora" | "tipoDeTelhado"> & { validadeDias: number; entradas: EntradasDaProposta; em: string; por: string }): Proposta {
   return {
     ...dados, responsavel: por, estado: "rascunho",
     proximaAcao: { descricao: "Revisar a proposta e enviar ao cliente", em: somarDias(em, 1) },
@@ -93,7 +118,7 @@ const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, 
 export function filtrarPropostas(propostas: readonly Proposta[], { empresa, estado, busca }: FiltrosDasPropostas): Proposta[] {
   const termo = busca ? semAcento(busca.trim()) : "";
   return propostas.filter((p) => (!empresa || p.empresa === empresa) && (!estado || p.estado === estado)
-    && (!termo || semAcento(`${p.codigo} ${p.cliente.nome} ${p.projeto}`).includes(termo)));
+    && (!termo || semAcento(`${p.codigo} ${p.lead.nome} ${p.projeto}`).includes(termo)));
 }
 
 export const temFiltroNasPropostas = (f: FiltrosDasPropostas) => Boolean(f.empresa || f.estado || f.busca);
@@ -109,9 +134,7 @@ export const diaLegivel = (dia: string) => dia.split("-").reverse().join("/");
 // ---------------------------------------------------------------- catálogos que a tela de Nova proposta usa
 
 /** Cidade com a irradiação mensal no plano dos módulos (kWh/m²/dia), a distribuidora e a tarifa de referência (R$/kWh). */
-export type CidadeDaProposta = { id: string; nome: string; uf: string; distribuidora: string; tarifa: number; irradiacaoMensal: readonly number[] };
-export type ProjetoParaProposta = { id: string; nome: string; cidadeId: string; tipoDeTelhado: string; consumoMedioKwh: number };
-export type ClienteParaProposta = { id: string; nome: string; projetos: readonly ProjetoParaProposta[] };
+export type CidadeDaProposta = { id: string; nome: string; uf: string; distribuidora: string; tarifa: number; /** Fio B em R$/kWh. */ fioB: number; irradiacaoMensal: readonly number[] };
 export const TIPOS_DE_TELHADO = ["Telha cerâmica", "Telha metálica", "Fibrocimento", "Laje", "Solo"] as const;
 
 /** A condição de pagamento em uma frase, para a ficha e a folha da proposta. */

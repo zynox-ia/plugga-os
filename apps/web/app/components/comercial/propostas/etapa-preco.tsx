@@ -9,7 +9,7 @@ import { SeletorEmCartoes } from "../../financeiro/seletor-em-cartoes";
 import { Button, CurrencyField } from "../../ui";
 import visao from "../../pipelines/resumo-do-lead.module.css";
 import { CampoNumerico } from "./campo-numerico";
-import type { PropsDaEtapa } from "./etapa-cliente";
+import type { PropsDaEtapa } from "./etapa-lead";
 import styles from "./nova-proposta.module.css";
 
 const TIPOS = [

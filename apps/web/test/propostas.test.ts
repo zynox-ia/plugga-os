@@ -4,6 +4,8 @@ import { describe, it } from "node:test";
 import {
   criarProposta,
   descricaoDaCondicao,
+  etapaPorEstado,
+  mudarEstado,
   filtrarPropostas,
   formatarReais,
   marcarComoEnviada,
@@ -18,6 +20,8 @@ import {
 import { kitSugerido, planoDePagamento, PREMISSAS_PADRAO, type EntradasDaProposta } from "../app/lib/propostas-solar.ts";
 
 const entradas = (modulos = 8): EntradasDaProposta => ({
+  contas: [],
+  tipoDeInstalacao: "comercial",
   consumoMensalKwh: Array.from({ length: 12 }, () => 500),
   tarifa: 1,
   premissas: { ...PREMISSAS_PADRAO, irradiacao: 5, degradacaoAnual: 0, reajusteAnual: 0 },
@@ -31,7 +35,7 @@ const entradas = (modulos = 8): EntradasDaProposta => ({
 });
 
 const base = (parcial: Partial<Proposta> = {}): Proposta => ({
-  id: "p1", codigo: "PROP-0007", empresa: "waze", cliente: { id: "c1", nome: "Mercado Boa Vista" }, projeto: "Cobertura do mercado", projetoId: "pr1", cidade: "Manaus/AM", cidadeId: "manaus", distribuidora: "Amazonas Energia", tipoDeTelhado: "Telha metálica", responsavel: "Rafaela Moura",
+  id: "p1", codigo: "PROP-0007", empresa: "waze", projeto: "Cobertura do mercado", lead: { id: "n1", nome: "Mercado Boa Vista", etapa: "proposta" }, tipoDeInstalacao: "comercial", cidade: "Manaus/AM", cidadeId: "manaus", distribuidora: "Amazonas Energia", tipoDeTelhado: "Telha metálica", responsavel: "Rafaela Moura",
   estado: "rascunho", proximaAcao: { descricao: "Revisar o kit", em: "2026-11-30" },
   versoes: [{ numero: 1, criadaEm: "2026-11-20", por: "Rafaela Moura", nota: "Primeira versão", validadeDias: 15, entradas: entradas(8) }],
   vigente: 1, historico: [{ em: "2026-11-20", estado: "rascunho", por: "Rafaela Moura" }],
@@ -65,6 +69,20 @@ describe("estado comercial", () => {
   });
 });
 
+describe("o lead e a etapa dele no pipeline", () => {
+  it("cada estado da proposta leva o lead a uma etapa do processo Solar", () => {
+    assert.deepEqual(["rascunho", "enviada", "negociacao", "aceita", "recusada"].map((e) => etapaPorEstado(e as never)), ["proposta", "proposta", "proposta", "visita", "perdido"]);
+  });
+  it("a etapa vem do estado: a proposta aceita avança o lead para a visita técnica", () => {
+    assert.equal(marcarComoEnviada(base(), { em: "2026-11-27", por: "Você" }).lead.etapa, "proposta");
+    assert.equal(mudarEstado(base({ estado: "enviada" }), "aceita", { em: "2026-11-28", por: "Você" }).lead.etapa, "visita");
+    assert.equal(mudarEstado(base({ estado: "enviada" }), "recusada", { em: "2026-11-28", por: "Você", nota: "Preço" }).lead.etapa, "perdido");
+  });
+  it("a busca também acha pelo nome do lead", () => {
+    assert.equal(filtrarPropostas([base()], { busca: "mercado boa vista" }).length, 1);
+  });
+});
+
 describe("versões", () => {
   it("nova versão: próximo número, vira a vigente e as anteriores ficam", () => {
     const p = novaVersao(base(), { entradas: entradas(10), validadeDias: 30, em: "2026-11-25", por: "Você", nota: "Cliente pediu mais geração" });
@@ -86,7 +104,7 @@ describe("versões", () => {
 
 describe("criar proposta", () => {
   it("nasce rascunho, versão 1 vigente, com o próximo código", () => {
-    const p = criarProposta({ id: "nova", codigo: "PROP-0008", empresa: "waze", cliente: { id: "c2", nome: "Clínica Santa Aurora" }, projeto: "Clínica", projetoId: "pr2", cidade: "Belém/PA", cidadeId: "belem", distribuidora: "Equatorial Pará", tipoDeTelhado: "Laje", entradas: entradas(), validadeDias: 15, em: "2026-11-27", por: "Você" });
+    const p = criarProposta({ id: "nova", codigo: "PROP-0008", empresa: "waze", projeto: "Clínica", lead: { id: "n2", nome: "Clínica Santa Aurora", etapa: "qualificacao" }, tipoDeInstalacao: "comercial", cidade: "Belém/PA", cidadeId: "belem", distribuidora: "Equatorial Pará", tipoDeTelhado: "Laje", entradas: entradas(), validadeDias: 15, em: "2026-11-27", por: "Você" });
     assert.equal(p.estado, "rascunho");
     assert.equal(p.vigente, 1);
     assert.equal(p.versoes.length, 1);
@@ -100,7 +118,7 @@ describe("criar proposta", () => {
 });
 
 describe("filtros e textos", () => {
-  const lista = [base(), base({ id: "p2", codigo: "PROP-0008", empresa: "plugga", estado: "enviada", cliente: { id: "c2", nome: "Clínica Santa Aurora" }, projeto: "Sede" })];
+  const lista = [base(), base({ id: "p2", codigo: "PROP-0008", empresa: "plugga", estado: "enviada", lead: { id: "c2", nome: "Clínica Santa Aurora", etapa: "proposta" }, projeto: "Sede" })];
   it("filtra por empresa, estado e busca (código, cliente ou projeto, sem acento nem caixa)", () => {
     assert.equal(filtrarPropostas(lista, { empresa: "plugga" }).length, 1);
     assert.equal(filtrarPropostas(lista, { estado: "enviada" })[0]!.id, "p2");

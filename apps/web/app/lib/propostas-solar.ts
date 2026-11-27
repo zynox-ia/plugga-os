@@ -15,6 +15,8 @@
  * - o payback simples ignora os dois: investimento ÷ economia do primeiro ano.
  */
 
+import type { ContaDeEnergia, TipoDeInstalacao } from "./propostas-contas.ts";
+
 export const DIAS_DO_MES = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
 export const ROTULO_DO_MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"] as const;
 /** Potências nominais de inversor (kW) que o catálogo costuma ter, da menor à maior. */
@@ -261,6 +263,9 @@ export function planoDePagamento(valor: number, condicao: CondicaoDePagamento): 
 // ---------------------------------------------------------------- a proposta inteira
 
 export type EntradasDaProposta = {
+  /** As contas de energia da proposta; `consumoMensalKwh` e `tarifa` abaixo vêm delas. */
+  contas: readonly ContaDeEnergia[];
+  tipoDeInstalacao: TipoDeInstalacao;
   consumoMensalKwh: readonly number[];
   /** R$ por kWh. */
   tarifa: number;

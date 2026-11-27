@@ -1,60 +1,52 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { CidadeDaProposta, ClienteParaProposta } from "../app/lib/propostas.ts";
+import type { CidadeDaProposta, LeadParaProposta } from "../app/lib/propostas.ts";
+import { contaNova, type ContaDeEnergia } from "../app/lib/propostas-contas.ts";
 import {
   aoEscolherCidade,
-  aoEscolherProjeto,
-  consumoDoRascunho,
+  aoEscolherLead,
+  contaDaCidade,
   entradasDoRascunho,
   mediaDaIrradiacao,
   pendenciaDoRascunho,
   rascunhoDasEntradas,
   rascunhoInicial,
-  trocarModoDeConsumo,
   trocarTipoDeCondicao,
 } from "../app/lib/propostas-rascunho.ts";
 import { calcularProposta, validarKit, type CotacaoDeFornecedor } from "../app/lib/propostas-solar.ts";
 
 const cidades: CidadeDaProposta[] = [
-  { id: "manaus", nome: "Manaus", uf: "AM", distribuidora: "Amazonas Energia", tarifa: 0.98, irradiacaoMensal: [4, 4, 4, 4, 5, 5, 5, 6, 6, 6, 5, 5] },
-  { id: "boa-vista", nome: "Boa Vista", uf: "RR", distribuidora: "Roraima Energia", tarifa: 0.89, irradiacaoMensal: Array.from({ length: 12 }, () => 5.3) },
+  { id: "manaus", nome: "Manaus", uf: "AM", distribuidora: "Amazonas Energia", tarifa: 0.98, fioB: 0.3, irradiacaoMensal: [4, 4, 4, 4, 5, 5, 5, 6, 6, 6, 5, 5] },
+  { id: "boa-vista", nome: "Boa Vista", uf: "RR", distribuidora: "Roraima Energia", tarifa: 0.89, fioB: 0.26, irradiacaoMensal: Array.from({ length: 12 }, () => 5.3) },
 ];
-const clientes: ClienteParaProposta[] = [{ id: "c1", nome: "Mercado Boa Vista", projetos: [{ id: "p1", nome: "Cobertura", cidadeId: "manaus", tipoDeTelhado: "Laje", consumoMedioKwh: 800 }] }];
+const conta = (parcial: Partial<ContaDeEnergia> = {}): ContaDeEnergia => ({ ...contaNova({ id: "c1", nome: "UC principal", distribuidora: "Amazonas Energia", tarifa: 0.98, fioB: 0.3 }), consumoMedioKwh: 800, ...parcial });
+const lead: LeadParaProposta = { id: "l1", nome: "Mercado Boa Vista", etapa: "proposta", empresa: "plugga", projeto: "Cobertura", cidadeId: "manaus", tipoDeInstalacao: "comercial", tipoDeTelhado: "Laje", contas: [conta()] };
 const cotacoes: CotacaoDeFornecedor[] = [
   { id: "a", fornecedor: "A", prazoDias: 10, frete: 95_000, modulo: 63_000, inversorPorKw: 88_000, estrutura: 14_500, protecao: 142_000 },
   { id: "b", fornecedor: "B", prazoDias: 7, frete: 20_000, modulo: 61_500, inversorPorKw: 91_000, estrutura: 15_000, protecao: 136_000 },
 ];
 const catalogo = { cidades, cotacoes };
+const pronto = () => aoEscolherLead(rascunhoInicial("waze"), lead, cidades);
 
 describe("o rascunho da Nova proposta", () => {
   it("começa vazio, com as premissas padrão, margem de 25% e pagamento parcelado", () => {
     const r = rascunhoInicial("waze");
-    assert.equal(r.empresa, "waze");
-    assert.equal(r.clienteId, "");
-    assert.equal(r.premissas.rendimento, 0.8);
-    assert.equal(r.margemBp, 2500);
-    assert.equal(r.condicao.tipo, "parcelado");
-    assert.equal(r.validadeDias, 15);
+    assert.deepEqual([r.leadId, r.contas.length, r.premissas.rendimento, r.margemBp, r.condicao.tipo, r.validadeDias], ["", 0, 0.8, 2500, "parcelado", 15]);
   });
-  it("escolher o projeto traz cidade, telhado, consumo, tarifa, distribuidora e a irradiação média da cidade", () => {
-    const r = aoEscolherProjeto(rascunhoInicial("waze"), clientes[0]!, clientes[0]!.projetos[0]!, cidades);
-    assert.deepEqual([r.clienteId, r.projetoId, r.cidadeId, r.tipoDeTelhado, r.consumoMedioKwh, r.tarifa, r.distribuidora], ["c1", "p1", "manaus", "Laje", 800, 0.98, "Amazonas Energia"]);
+  it("escolher o lead traz a empresa, a cidade e a irradiação dela, o tipo de instalação, o telhado e as contas de energia", () => {
+    const r = pronto();
+    assert.deepEqual([r.leadId, r.empresa, r.cidadeId, r.tipoDeInstalacao, r.tipoDeTelhado, r.contas.length], ["l1", "plugga", "manaus", "comercial", "Laje", 1]);
     assert.equal(r.premissas.irradiacao, mediaDaIrradiacao(cidades[0]!));
     assert.equal(mediaDaIrradiacao(cidades[0]!), 4.92);
+    assert.notEqual(r.contas[0], lead.contas[0], "as contas são cópias: editar o rascunho não mexe no lead");
   });
-  it("trocar a cidade refaz tarifa, distribuidora e irradiação, mas não mexe no consumo", () => {
-    const r = aoEscolherCidade(aoEscolherProjeto(rascunhoInicial("waze"), clientes[0]!, clientes[0]!.projetos[0]!, cidades), cidades[1]!);
-    assert.deepEqual([r.cidadeId, r.tarifa, r.distribuidora, r.premissas.irradiacao, r.consumoMedioKwh], ["boa-vista", 0.89, "Roraima Energia", 5.3, 800]);
-  });
-  it("o consumo vale a média nos 12 meses ou os 12 valores informados; trocar de modo leva os números junto", () => {
-    const r = { ...rascunhoInicial("waze"), consumoMedioKwh: 600 };
-    assert.deepEqual(consumoDoRascunho(r), Array.from({ length: 12 }, () => 600));
-    const meses = trocarModoDeConsumo(r, "meses");
-    assert.deepEqual(meses.consumoMeses, Array.from({ length: 12 }, () => 600));
-    const editado = { ...meses, consumoMeses: [500, 550, 600, 600, 600, 600, 600, 600, 600, 650, 700, 700] };
-    assert.equal(consumoDoRascunho(editado)[0], 500);
-    assert.equal(trocarModoDeConsumo(editado, "media").consumoMedioKwh, 608);
+  it("trocar a cidade refaz só a irradiação; a conta nova nasce com a distribuidora, a tarifa e o Fio B da cidade", () => {
+    const r = aoEscolherCidade(pronto(), cidades[1]!);
+    assert.deepEqual([r.cidadeId, r.premissas.irradiacao, r.contas[0]!.tarifa], ["boa-vista", 5.3, 0.98]);
+    const nova = contaDaCidade("c2", "Anexo", cidades[1]);
+    assert.deepEqual([nova.distribuidora, nova.tarifa, nova.fioB], ["Roraima Energia", 0.89, 0.26]);
+    assert.equal(contaDaCidade("c3", "X", undefined).tarifa, 0);
   });
   it("trocar o tipo de condição põe os valores padrão do novo tipo", () => {
     assert.deepEqual(trocarTipoDeCondicao("avista"), { tipo: "avista", descontoBp: 300 });
@@ -63,8 +55,16 @@ describe("o rascunho da Nova proposta", () => {
   });
 });
 
-describe("do rascunho às entradas das contas", () => {
-  const pronto = () => aoEscolherProjeto(rascunhoInicial("waze"), clientes[0]!, clientes[0]!.projetos[0]!, cidades);
+describe("das contas de energia às entradas das contas", () => {
+  it("o consumo, a tarifa média e o consumo mínimo saem das contas, somando as várias", () => {
+    const r = { ...pronto(), contas: [conta({ consumoMedioKwh: 300, tarifa: 1, creditoPct: 50 }), conta({ id: "c2", nome: "Anexo", consumoMedioKwh: 100, tarifa: 0.6, creditoPct: 50 })] };
+    const e = entradasDoRascunho(r, catalogo);
+    assert.deepEqual(e.consumoMensalKwh, Array.from({ length: 12 }, () => 400));
+    assert.equal(e.tarifa, 0.9);
+    assert.equal(e.premissas.taxaMinimaKwh, 100);
+    assert.equal(e.contas.length, 2);
+    assert.equal(e.tipoDeInstalacao, "comercial");
+  });
   it("sem ajuste, o kit é o sugerido, a cotação vencedora é a mais barata e a mão de obra é R$ 600 por kWp", () => {
     const e = entradasDoRascunho(pronto(), catalogo);
     const r = calcularProposta(e);
@@ -82,37 +82,35 @@ describe("do rascunho às entradas das contas", () => {
   });
   it("sem inversor escolhido, o kit acompanha a potência dos módulos: vários inversores quando um só não basta", () => {
     const e = entradasDoRascunho({ ...pronto(), modulos: 200 }, catalogo);
-    assert.equal(e.kit.inversorKw, 75);
-    assert.equal(e.kit.inversores, 2);
+    assert.deepEqual([e.kit.inversorKw, e.kit.inversores], [75, 2]);
     assert.equal(validarKit(e.kit, calcularProposta(e).potenciaKwp), null);
   });
   it("com o porte do inversor escolhido, a quantidade mínima acompanha os módulos; a quantidade editada vale", () => {
-    const grande = entradasDoRascunho({ ...pronto(), modulos: 40, inversorKw: 10 }, catalogo);
-    assert.equal(grande.kit.inversores, 2);
+    assert.equal(entradasDoRascunho({ ...pronto(), modulos: 40, inversorKw: 10 }, catalogo).kit.inversores, 2);
     assert.equal(entradasDoRascunho({ ...pronto(), modulos: 40, inversorKw: 10, ajustes: { inversores: 1 } }, catalogo).kit.inversores, 1);
   });
   it("uma cotação que não existe mais cai na mais barata", () => {
     assert.equal(entradasDoRascunho({ ...pronto(), cotacaoId: "sumiu" }, catalogo).cotacaoVencedoraId, "b");
   });
-  it("o caminho de volta (nova versão) devolve as mesmas entradas", () => {
+  it("o caminho de volta (nova versão) devolve as mesmas entradas, com as contas", () => {
     const original = entradasDoRascunho({ ...pronto(), modulos: 12, ajustes: { protecoes: 2 }, cotacaoId: "a", maoDeObra: 410_000, margemBp: 3000, condicao: { tipo: "avista", descontoBp: 500 } }, catalogo);
-    const volta = entradasDoRascunho(rascunhoDasEntradas(original, { empresa: "waze", clienteId: "c1", projetoId: "p1", cidadeId: "manaus", distribuidora: "Amazonas Energia", tipoDeTelhado: "Laje", validadeDias: 20 }), catalogo);
+    const volta = entradasDoRascunho(rascunhoDasEntradas(original, { empresa: "waze", leadId: "l1", cidadeId: "manaus", tipoDeTelhado: "Laje", validadeDias: 20 }), catalogo);
     assert.deepEqual(volta, original);
   });
 });
 
 describe("o que falta para avançar na Nova proposta", () => {
-  const pronto = () => aoEscolherProjeto(rascunhoInicial("waze"), clientes[0]!, clientes[0]!.projetos[0]!, cidades);
   const pendencia = (r: ReturnType<typeof pronto>, ate: number) => {
     const entradas = entradasDoRascunho(r, catalogo);
     return pendenciaDoRascunho(r, entradas, calcularProposta(entradas), ate);
   };
-  it("sem cliente e projeto, para na etapa 1, no campo que falta; sem consumo, tarifa ou cidade, na etapa 2", () => {
-    assert.deepEqual(pendencia(rascunhoInicial("waze"), 1), { etapa: 0, campo: "clienteId" });
-    assert.deepEqual(pendencia({ ...rascunhoInicial("waze"), clienteId: "c1" }, 1), { etapa: 0, campo: "projetoId" });
+  it("sem lead, para na etapa 1; sem conta, consumo, tarifa, crédito fechando em 100% ou cidade, na etapa 2", () => {
+    assert.deepEqual(pendencia(rascunhoInicial("waze"), 1), { etapa: 0, campo: "leadId" });
     assert.equal(pendencia(pronto(), 6), null);
-    assert.deepEqual(pendencia({ ...pronto(), consumoMedioKwh: 0 }, 2), { etapa: 1, campo: "consumo" });
-    assert.deepEqual(pendencia({ ...pronto(), tarifa: 0 }, 2), { etapa: 1, campo: "tarifa" });
+    assert.deepEqual(pendencia({ ...pronto(), contas: [] }, 2), { etapa: 1, campo: "contas" });
+    assert.deepEqual(pendencia({ ...pronto(), contas: [conta({ consumoMedioKwh: 0 })] }, 2), { etapa: 1, campo: "consumo" });
+    assert.deepEqual(pendencia({ ...pronto(), contas: [conta({ tarifa: 0 })] }, 2), { etapa: 1, campo: "tarifa" });
+    assert.deepEqual(pendencia({ ...pronto(), contas: [conta({ creditoPct: 60 })] }, 2), { etapa: 1, campo: "creditos" });
     assert.deepEqual(pendencia({ ...pronto(), cidadeId: "" }, 2), { etapa: 1, campo: "cidadeId" });
   });
   it("sem módulo ou sem inversor, não passa do Dimensionamento; o erro vai no campo", () => {

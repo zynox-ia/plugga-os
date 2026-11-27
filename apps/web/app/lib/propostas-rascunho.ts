@@ -1,6 +1,15 @@
 import type { CompanyKey } from "@plugga/shared";
 
-import type { CidadeDaProposta, ClienteParaProposta, ProjetoParaProposta } from "./propostas.ts";
+import type { CidadeDaProposta, LeadParaProposta } from "./propostas.ts";
+import {
+  consumoDasContas,
+  consumoMinimoDasContas,
+  contaNova,
+  tarifaMediaDasContas,
+  validarContas,
+  type ContaDeEnergia,
+  type TipoDeInstalacao,
+} from "./propostas-contas.ts";
 import {
   consumoDosMeses,
   cotacaoMaisBarata,
@@ -8,33 +17,29 @@ import {
   inversorSugerido,
   kitSugerido,
   potenciaDaInstalacao,
-  validarKit,
   PREMISSAS_PADRAO,
+  validarKit,
   type CondicaoDePagamento,
   type CotacaoDeFornecedor,
   type EntradasDaProposta,
-  type ResultadoDaProposta,
   type Premissas,
+  type ResultadoDaProposta,
 } from "./propostas-solar.ts";
 
 /**
  * O que a pessoa digita na Nova proposta (protótipo, PLU-315), antes de virar as
- * entradas das contas. O que ela não mexeu fica nulo e vale a sugestão (módulos,
- * inversor, cotação mais barata, mão de obra), que muda junto com o consumo e as
- * premissas; mexeu uma vez, vale o que ela pôs.
+ * entradas das contas. A proposta parte de um lead (ou cliente) do CRM, que traz o
+ * projeto, a cidade, o tipo de instalação e as contas de energia. O que ela não
+ * mexeu fica nulo e vale a sugestão (módulos, inversor, cotação mais barata, mão de
+ * obra), que muda junto com as contas e as premissas; mexeu uma vez, vale o que ela pôs.
  */
 export type RascunhoDaProposta = {
   empresa: CompanyKey;
-  clienteId: string;
-  projetoId: string;
+  leadId: string;
   cidadeId: string;
-  distribuidora: string;
+  tipoDeInstalacao: TipoDeInstalacao;
   tipoDeTelhado: string;
-  modoDeConsumo: "media" | "meses";
-  consumoMedioKwh: number;
-  consumoMeses: number[];
-  /** R$ por kWh. */
-  tarifa: number;
+  contas: ContaDeEnergia[];
   premissas: Premissas;
   modulos: number | null;
   inversorKw: number | null;
@@ -62,8 +67,7 @@ export function trocarTipoDeCondicao(tipo: CondicaoDePagamento["tipo"]): Condica
 
 export function rascunhoInicial(empresa: CompanyKey): RascunhoDaProposta {
   return {
-    empresa, clienteId: "", projetoId: "", cidadeId: "", distribuidora: "", tipoDeTelhado: "",
-    modoDeConsumo: "media", consumoMedioKwh: 0, consumoMeses: doze(0), tarifa: 0,
+    empresa, leadId: "", cidadeId: "", tipoDeInstalacao: "residencial", tipoDeTelhado: "", contas: [],
     premissas: { ...PREMISSAS_PADRAO }, modulos: null, inversorKw: null, ajustes: {}, cotacaoId: null, maoDeObra: null,
     margemBp: MARGEM_PADRAO_BP, condicao: trocarTipoDeCondicao("parcelado"), validadeDias: VALIDADE_PADRAO_DIAS,
   };
@@ -72,30 +76,29 @@ export function rascunhoInicial(empresa: CompanyKey): RascunhoDaProposta {
 /** A irradiação média da cidade em kWh/m²/dia, com duas casas. */
 export const mediaDaIrradiacao = (cidade: Pick<CidadeDaProposta, "irradiacaoMensal">) => Math.round(consumoDosMeses(cidade.irradiacaoMensal).media * 100) / 100;
 
+/** Trocar a cidade refaz só a irradiação; as contas do lead (tarifa, Fio B, consumo) ficam como estão. */
 export function aoEscolherCidade(r: RascunhoDaProposta, cidade: CidadeDaProposta): RascunhoDaProposta {
-  return { ...r, cidadeId: cidade.id, distribuidora: cidade.distribuidora, tarifa: cidade.tarifa, premissas: { ...r.premissas, irradiacao: mediaDaIrradiacao(cidade) } };
+  return { ...r, cidadeId: cidade.id, premissas: { ...r.premissas, irradiacao: mediaDaIrradiacao(cidade) } };
 }
 
-/** O projeto traz a cidade (com tarifa e irradiação), o telhado e o consumo médio dele. */
-export function aoEscolherProjeto(r: RascunhoDaProposta, cliente: ClienteParaProposta, projeto: ProjetoParaProposta, cidades: readonly CidadeDaProposta[]): RascunhoDaProposta {
-  const cidade = cidades.find((c) => c.id === projeto.cidadeId);
-  const comCidade = cidade ? aoEscolherCidade(r, cidade) : r;
-  return { ...comCidade, clienteId: cliente.id, projetoId: projeto.id, tipoDeTelhado: projeto.tipoDeTelhado, consumoMedioKwh: projeto.consumoMedioKwh, consumoMeses: doze(projeto.consumoMedioKwh), modulos: null, inversorKw: null, ajustes: {} };
+/** O lead traz a empresa, a cidade (com a irradiação), o tipo de instalação, o telhado e as contas de energia dele. */
+export function aoEscolherLead(r: RascunhoDaProposta, lead: LeadParaProposta, cidades: readonly CidadeDaProposta[]): RascunhoDaProposta {
+  const cidade = cidades.find((c) => c.id === lead.cidadeId);
+  const comCidade = cidade ? aoEscolherCidade(r, cidade) : { ...r, cidadeId: "" };
+  return {
+    ...comCidade, empresa: lead.empresa, leadId: lead.id, tipoDeInstalacao: lead.tipoDeInstalacao, tipoDeTelhado: lead.tipoDeTelhado,
+    contas: lead.contas.map((c) => ({ ...c, consumoMeses: [...c.consumoMeses] })), modulos: null, inversorKw: null, ajustes: {},
+  };
 }
 
-export const consumoDoRascunho = (r: RascunhoDaProposta): number[] => (r.modoDeConsumo === "meses" ? r.consumoMeses : doze(r.consumoMedioKwh));
-
-/** Trocar de modo leva os números junto: da média para os 12 meses, todos iguais; dos 12 meses para a média, a deles. */
-export function trocarModoDeConsumo(r: RascunhoDaProposta, modo: RascunhoDaProposta["modoDeConsumo"]): RascunhoDaProposta {
-  if (modo === r.modoDeConsumo) return r;
-  return modo === "meses"
-    ? { ...r, modoDeConsumo: modo, consumoMeses: doze(r.consumoMedioKwh) }
-    : { ...r, modoDeConsumo: modo, consumoMedioKwh: Math.round(consumoDosMeses(r.consumoMeses).media) };
+/** Uma conta nova, já com a distribuidora, a tarifa e o Fio B da cidade; o crédito é redistribuído por quem chama. */
+export function contaDaCidade(id: string, nome: string, cidade: CidadeDaProposta | undefined): ContaDeEnergia {
+  return contaNova({ id, nome, distribuidora: cidade?.distribuidora ?? "", tarifa: cidade?.tarifa ?? 0, fioB: cidade?.fioB ?? 0 });
 }
 
-/** O sistema que as contas sugerem para o consumo e as premissas do rascunho. */
+/** O sistema que as contas sugerem para o consumo das contas e as premissas do rascunho. */
 export function sugestaoDoRascunho(r: RascunhoDaProposta) {
-  return dimensionar({ consumoMedioKwh: consumoDosMeses(consumoDoRascunho(r)).media, irradiacao: r.premissas.irradiacao, rendimento: r.premissas.rendimento, potenciaDoModuloWp: r.premissas.potenciaDoModuloWp });
+  return dimensionar({ consumoMedioKwh: consumoDosMeses(consumoDasContas(r.contas)).media, irradiacao: r.premissas.irradiacao, rendimento: r.premissas.rendimento, potenciaDoModuloWp: r.premissas.potenciaDoModuloWp });
 }
 
 export function entradasDoRascunho(r: RascunhoDaProposta, { cidades, cotacoes }: { cidades: readonly CidadeDaProposta[]; cotacoes: readonly CotacaoDeFornecedor[] }): EntradasDaProposta {
@@ -111,9 +114,12 @@ export function entradasDoRascunho(r: RascunhoDaProposta, { cidades, cotacoes }:
   const escolhida = r.cotacaoId && cotacoes.some((c) => c.id === r.cotacaoId) ? r.cotacaoId : maisBarata;
   const potenciaKwp = potenciaDaInstalacao(kit.modulos, r.premissas.potenciaDoModuloWp);
   return {
-    consumoMensalKwh: consumoDoRascunho(r),
-    tarifa: r.tarifa,
-    premissas: r.premissas,
+    contas: r.contas,
+    tipoDeInstalacao: r.tipoDeInstalacao,
+    consumoMensalKwh: consumoDasContas(r.contas),
+    tarifa: tarifaMediaDasContas(r.contas),
+    // O consumo mínimo (custo de disponibilidade) é o das contas, não uma premissa solta.
+    premissas: { ...r.premissas, taxaMinimaKwh: consumoMinimoDasContas(r.contas) },
     irradiacaoMensalDaCidade: cidades.find((c) => c.id === r.cidadeId)?.irradiacaoMensal ?? doze(r.premissas.irradiacao),
     kit,
     cotacoes,
@@ -125,11 +131,10 @@ export function entradasDoRascunho(r: RascunhoDaProposta, { cidades, cotacoes }:
 }
 
 /** O caminho de volta, para a Nova versão partir da vigente: tudo explícito, nada de sugestão. */
-export function rascunhoDasEntradas(e: EntradasDaProposta, dados: Pick<RascunhoDaProposta, "empresa" | "clienteId" | "projetoId" | "cidadeId" | "distribuidora" | "tipoDeTelhado" | "validadeDias">): RascunhoDaProposta {
-  const media = Math.round(consumoDosMeses(e.consumoMensalKwh).media);
+export function rascunhoDasEntradas(e: EntradasDaProposta, dados: Pick<RascunhoDaProposta, "empresa" | "leadId" | "cidadeId" | "tipoDeTelhado" | "validadeDias">): RascunhoDaProposta {
   return {
-    empresa: dados.empresa, clienteId: dados.clienteId, projetoId: dados.projetoId, cidadeId: dados.cidadeId, distribuidora: dados.distribuidora, tipoDeTelhado: dados.tipoDeTelhado,
-    modoDeConsumo: "meses", consumoMedioKwh: media, consumoMeses: [...e.consumoMensalKwh], tarifa: e.tarifa, premissas: { ...e.premissas },
+    empresa: dados.empresa, leadId: dados.leadId, cidadeId: dados.cidadeId, tipoDeInstalacao: e.tipoDeInstalacao, tipoDeTelhado: dados.tipoDeTelhado,
+    contas: e.contas.map((c) => ({ ...c, consumoMeses: [...c.consumoMeses] })), premissas: { ...e.premissas },
     modulos: e.kit.modulos, inversorKw: e.kit.inversorKw, ajustes: { inversores: e.kit.inversores, estruturas: e.kit.estruturas, protecoes: e.kit.protecoes },
     cotacaoId: e.cotacaoVencedoraId, maoDeObra: e.maoDeObra, margemBp: e.margemBp, condicao: e.condicao, validadeDias: dados.validadeDias,
   };
@@ -139,15 +144,14 @@ export function rascunhoDasEntradas(e: EntradasDaProposta, dados: Pick<RascunhoD
 export type Pendencia = { etapa: number; campo: string };
 
 /**
- * A primeira pendência no caminho até a etapa `ate` (índice da etapa que se quer abrir; 6 salva): cliente e projeto,
- * consumo, tarifa e cidade, módulos e porte do inversor, quantidade e capacidade dos inversores, cotação vencedora.
- * O kit só trava ao sair da etapa Kit (índice 3) para a frente, para dar tempo de corrigir lá.
+ * A primeira pendência no caminho até a etapa `ate` (índice da etapa que se quer abrir; 6 salva): o lead, as contas
+ * de energia (consumo, tarifa, crédito fechando em 100%) e a cidade, módulos e porte do inversor, quantidade e
+ * capacidade dos inversores, cotação vencedora. O kit só trava ao sair da etapa Kit (índice 3) para a frente.
  */
-export function pendenciaDoRascunho(r: RascunhoDaProposta, entradas: EntradasDaProposta, resultado: Pick<ResultadoDaProposta, "consumoMedioKwh" | "potenciaKwp">, ate: number): Pendencia | null {
-  if (ate > 0 && !r.clienteId) return { etapa: 0, campo: "clienteId" };
-  if (ate > 0 && !r.projetoId) return { etapa: 0, campo: "projetoId" };
-  if (ate > 1 && !(resultado.consumoMedioKwh > 0)) return { etapa: 1, campo: "consumo" };
-  if (ate > 1 && !(r.tarifa > 0)) return { etapa: 1, campo: "tarifa" };
+export function pendenciaDoRascunho(r: RascunhoDaProposta, entradas: EntradasDaProposta, resultado: Pick<ResultadoDaProposta, "potenciaKwp">, ate: number): Pendencia | null {
+  if (ate > 0 && !r.leadId) return { etapa: 0, campo: "leadId" };
+  const erroDasContas = ate > 1 ? validarContas(r.contas) : null;
+  if (erroDasContas) return { etapa: 1, campo: erroDasContas.campo };
   if (ate > 1 && !r.cidadeId) return { etapa: 1, campo: "cidadeId" };
   const erro = validarKit(entradas.kit, resultado.potenciaKwp);
   if (erro && ate > 2 && (erro.campo === "modulos" || erro.campo === "inversorKw")) return { etapa: 2, campo: erro.campo };

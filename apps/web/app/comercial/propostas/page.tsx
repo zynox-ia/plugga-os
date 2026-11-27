@@ -18,13 +18,14 @@ import { exigirPagina } from "../../lib/exigir-pagina";
 export default async function PropostasPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") {
     await exigirPagina("/comercial/propostas");
-    const [{ CIDADES_DE_EXEMPLO, CLIENTES_DE_EXEMPLO, COTACOES_DE_EXEMPLO, propostasDeExemplo }, { visao }] = await Promise.all([
+    const [{ CIDADES_DE_EXEMPLO, COTACOES_DE_EXEMPLO, leadsDeExemplo, propostasDeExemplo }, { visao }] = await Promise.all([
       import("../../lib/propostas-exemplo"),
       searchParams,
     ]);
     const hoje = hojeEmManaus();
+    const propostas = propostasDeExemplo(hoje);
     return <PropostasView hoje={hoje} visaoInicial={visao === "lista" ? "lista" : "cards"}
-      exemplos={{ propostas: propostasDeExemplo(hoje), clientes: [...CLIENTES_DE_EXEMPLO], cidades: [...CIDADES_DE_EXEMPLO], cotacoes: [...COTACOES_DE_EXEMPLO] }} />;
+      exemplos={{ propostas, leads: leadsDeExemplo(propostas), cidades: [...CIDADES_DE_EXEMPLO], cotacoes: [...COTACOES_DE_EXEMPLO] }} />;
   }
   notFound();
 }

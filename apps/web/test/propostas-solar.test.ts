@@ -255,6 +255,8 @@ describe("condições de pagamento", () => {
 
 describe("a proposta inteira", () => {
   const entradas = (parcial: Partial<EntradasDaProposta> = {}): EntradasDaProposta => ({
+    contas: [],
+    tipoDeInstalacao: "comercial",
     consumoMensalKwh: plano(500),
     tarifa: 1,
     premissas: { ...PREMISSAS_PADRAO, irradiacao: 5, degradacaoAnual: 0, reajusteAnual: 0 },
