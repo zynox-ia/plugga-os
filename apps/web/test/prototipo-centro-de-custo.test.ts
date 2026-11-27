@@ -8,12 +8,16 @@ import type { Acesso, Tela } from "@plugga/shared";
 import { fechadaPeloPortaoDoFinanceiro, podeAbrirPagina } from "../app/lib/acesso-paginas.ts";
 import {
   barraDoOrcamento,
+  centavosDoDecimal,
   centavosDoTexto,
   comEntradasNovas,
+  comSaidasNovas,
   entradaNova,
   filtrarProjetos,
   prazoDoVencimento,
+  problemasDaNovaDespesa,
   problemasDaNovaEntrada,
+  saidaNova,
   hrefDosProjetos,
   lerFiltrosDosProjetos,
   projetosPorCliente,
@@ -304,5 +308,51 @@ describe("os exemplos do Centro de custo não existem no build de produção, ne
     for (const NODE_ENV of ["development", "test", "production", "", "staging", undefined]) {
       assert.equal(prototipoDoCentroDeCustoHabilitado({ NODE_ENV }), NODE_ENV === "development" || NODE_ENV === "test", String(NODE_ENV));
     }
+  });
+});
+
+describe("nova despesa a partir do centro de custo (PLU-362)", () => {
+  const campos = { projetoId: "usina-solar-residencial-joao", categoria: "servicos" as const, favorecido: "Laudos & Cia", competencia: "2026-11", vencimento: "2026-12-05", descricao: "Laudo de aterramento", valor: "1234.56", observacao: "" };
+  const ids = PROJETOS_DE_EXEMPLO.map((p) => p.id);
+
+  it("o valor do campo de moeda (decimal em reais) vira centavos; vazio, zero ou inválido não serve", () => {
+    assert.equal(centavosDoDecimal("1234.56"), 123_456);
+    assert.equal(centavosDoDecimal("890.00"), 89_000);
+    assert.equal(centavosDoDecimal("0.50"), 50);
+    assert.equal(centavosDoDecimal("25000"), 2_500_000);
+    for (const ruim of ["", "0", "0.00", "abc", "1,234", "-5.00", "1.234.56"]) assert.equal(centavosDoDecimal(ruim), null, ruim);
+  });
+
+  it("pede projeto, categoria, fornecedor, competência, vencimento, descrição e valor", () => {
+    assert.deepEqual(problemasDaNovaDespesa(campos, ids), {});
+    const vazia = problemasDaNovaDespesa({ projetoId: "", categoria: "", favorecido: " ", competencia: "", vencimento: "", descricao: " ", valor: "", observacao: "" }, ids);
+    assert.deepEqual(Object.keys(vazia).sort(), ["categoria", "competencia", "descricao", "favorecido", "projetoId", "valor", "vencimento"]);
+    assert.equal(problemasDaNovaDespesa({ ...campos, projetoId: "nao-existe" }, ids).projetoId, "escolha um projeto da lista.");
+    assert.equal(problemasDaNovaDespesa({ ...campos, vencimento: "2026-02-30" }, ids).vencimento, "escolha um vencimento válido.");
+  });
+
+  it("o vencimento no passado vale (a conta nasce vencida), como na conta a pagar do Financeiro", () => {
+    assert.deepEqual(problemasDaNovaDespesa({ ...campos, vencimento: "2026-01-10" }, ids), {});
+  });
+
+  it("a despesa nasce a pagar, avulsa e marcada como nova, e entra nos números e nos vencimentos do projeto", () => {
+    const nova = saidaNova(campos, 7);
+    assert.equal(nova.situacao, "a_pagar");
+    assert.equal(nova.valor, 123_456);
+    assert.equal(nova.categoria, "servicos");
+    assert.equal(nova.favorecido, "Laudos & Cia");
+    assert.deepEqual(nova.origem, { tipo: "avulsa" });
+    assert.equal(nova.nova, true);
+    const p = projeto("usina-solar-residencial-joao");
+    const antes = resumoDoProjeto(p);
+    const depois = resumoDoProjeto(comSaidasNovas(p, [nova]));
+    assert.equal(depois.aPagar, antes.aPagar + 123_456);
+    assert.equal(depois.gasto, antes.gasto, "a pagar não muda o que já saiu");
+    assert.equal(depois.comprometido, antes.comprometido + 123_456);
+    assert.equal(depois.resultadoPrevisto, antes.resultadoPrevisto - 123_456);
+    assert.equal(saidasPorCategoria(comSaidasNovas(p, [nova])).find((g) => g.categoria === "servicos")?.saidas[0]?.id, nova.id);
+    assert.equal(vencimentosDoProjeto(comSaidasNovas(p, [nova]), "2026-11-27").some((v) => v.tipo === "saida" && v.nova === true && v.descricao === "Laudo de aterramento"), true);
+    assert.equal(comSaidasNovas(p, []), p, "sem novas, o mesmo projeto");
+    assert.equal(projetoVazio(comSaidasNovas(projeto("carport-solar-joao"), [nova])), false);
   });
 });

@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type K
 import { ROTULO_DA_EMPRESA } from "../../lib/compras";
 import {
   comEntradasNovas,
+  comSaidasNovas,
   dataCurta,
   filtrarProjetos,
   hrefDosProjetos,
@@ -31,11 +32,12 @@ import { ShellCard, ShellTable } from "../plugga-shell";
 import { CardDeMetrica } from "../suprimentos/card-de-metrica";
 import { EmpresaComPonto, PontoDaEmpresa } from "../suprimentos/empresa";
 import { FiltroComBusca } from "../suprimentos/menu-com-busca";
-import { Badge, Button, IconSearch } from "../ui";
+import { Badge, Button, IconPlus, IconSearch } from "../ui";
 import { BarraDoOrcamento, iconeDoProjeto, Orcamento, TOM_DA_SITUACAO } from "./centro-de-custo-partes";
 import styles from "./centro-de-custo.module.css";
 import { FichaDoProjeto } from "./ficha-do-projeto";
 import estilosCards from "./lancamentos.module.css";
+import { NovaDespesa, saidasNovasDe, useSaidasNovas } from "./nova-despesa";
 import { entradasNovasDe, NovaEntradaDoProjeto, useEntradasNovas } from "./nova-entrada-do-projeto";
 import type { TelasDeOrigem } from "./projeto-do-centro-de-custo";
 
@@ -65,8 +67,10 @@ export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, pro
   const router = useRouter();
   // As entradas criadas nesta sessão (em memória) entram nos números de cada projeto.
   const novas = useEntradasNovas();
-  const projetos = doServidor.map((p) => comEntradasNovas(p, entradasNovasDe(novas, p.id)));
+  const despesasNovas = useSaidasNovas();
+  const projetos = doServidor.map((p) => comSaidasNovas(comEntradasNovas(p, entradasNovasDe(novas, p.id)), saidasNovasDe(despesasNovas, p.id)));
   const [criandoPara, setCriandoPara] = useState<Projeto | null>(null);
+  const [criandoDespesa, setCriandoDespesa] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 8000); return () => clearTimeout(t); }, [aviso]);
   const hrefDaFicha = (id: string) => hrefDosProjetos(filtros, id);
@@ -103,9 +107,10 @@ export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, pro
   const opcoesDeCliente = [{ value: "", label: "Todos os clientes", icon: <Users /> }, ...clientes.map((c) => ({ value: c.id, label: c.nome, icon: <User /> }))];
   const situacoes = [{ value: "", label: "Todas as situações", icon: <Layers /> }, ...(Object.keys(ROTULO_DA_SITUACAO) as SituacaoDoProjeto[]).map((s) => ({ value: s, label: ROTULO_DA_SITUACAO[s], icon: <Layers /> }))];
 
-  const campoDeBusca = (onde: "barra" | "folha") => <form className={onde === "barra" ? `equipe-busca ${styles.busca}` : "equipe-busca"} onSubmit={buscar} role="search" aria-label="Buscar projetos">
+  // A busca fica no cabeçalho da página, ao lado do "Nova despesa" (pedido do André).
+  const campoDeBusca = () => <form className={`equipe-busca ${styles.busca}`} onSubmit={buscar} role="search" aria-label="Buscar projetos">
     <button type="submit" className={estilosClientes.botaoBusca} aria-label="Buscar"><IconSearch className="equipe-busca-icon" /></button>
-    <input id={`centro-busca-${onde}`} className="equipe-busca-input" type="search" maxLength={120} aria-label="Buscar projeto, cliente ou código" value={busca}
+    <input id="centro-busca" className="equipe-busca-input" type="search" maxLength={120} aria-label="Buscar projeto, cliente ou código" value={busca}
       onChange={(e) => setBusca(e.target.value)} placeholder="Buscar projeto, cliente ou código…" />
   </form>;
   const filtrosDaTela: [string, ReactElement][] = [
@@ -140,6 +145,10 @@ export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, pro
         <h1 className={estilosPipelines.titulo}>Centro de custo</h1>
         <h2 className={`${estilosPipelines.subtitulo} ${styles.subtitulo}`}>{subtitulo}</h2>
       </div>
+      <div className={`${estilosPipelines.acoes} ${styles.acoesDoCabecalho}`}>
+        <div className={styles.buscaDoCabecalho}>{campoDeBusca()}</div>
+        <Button icon={<IconPlus />} onClick={() => setCriandoDespesa(true)}>Nova despesa</Button>
+      </div>
     </header>
 
     <div className={`${styles.metricas} ${styles.metricasDaLista}`} role="group" aria-label="Resumo dos projetos mostrados" style={{ "--colunas": 4 } as CSSProperties}>
@@ -158,7 +167,6 @@ export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, pro
             aria-controls="centro-conteudo" tabIndex={filtros.visao === id ? 0 : -1} onClick={() => ir({ visao: id })}><Icone size={15} aria-hidden="true" />{rotulo}</button>;
         })}
       </div>}
-      busca={campoDeBusca("barra")}
       filtros={<div className={styles.filtros} role="group" aria-label="Filtros dos projetos">
         {filtrosDaTela.map(([rotulo, filtro]) => <div key={rotulo} className={styles.filtro}>{filtro}</div>)}
         {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar</Button> : null}
@@ -166,7 +174,7 @@ export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, pro
       movel={{
         visao: { rotulo: "Visualização", opcoes: ORDEM_DAS_VISOES.map((id) => { const { rotulo, icone: Icone } = VISOES[id]; return { value: id, label: rotulo, icon: <Icone /> }; }), valor: filtros.visao, aoMudar: (v) => ir({ visao: v as VisaoDosProjetos }) },
         filtrosAtivos: quantosFiltros,
-        folha: <>{campoDeBusca("folha")}{filtrosDaTela.map(([rotulo, filtro]) => <CampoDaFolha key={rotulo} rotulo={rotulo}>{filtro}</CampoDaFolha>)}</>,
+        folha: <>{filtrosDaTela.map(([rotulo, filtro]) => <CampoDaFolha key={rotulo} rotulo={rotulo}>{filtro}</CampoDaFolha>)}</>,
         rotuloDoResultado,
         ...(filtrado ? { aoLimpar: limpar } : {}),
       }} />
@@ -177,6 +185,8 @@ export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, pro
 
     {aberto ? <FichaDoProjeto key={aberto.id} projeto={aberto} outros={projetos.filter((p) => p.cliente.id === aberto.cliente.id && p.id !== aberto.id)} abre={abre}
       hrefDe={hrefDaFicha} aoFechar={() => router.push(hrefDosProjetos(filtros), { scroll: false })} /> : null}
+    {criandoDespesa ? <NovaDespesa projetos={projetos} aoFechar={() => setCriandoDespesa(false)}
+      aoCriar={(projeto) => { setCriandoDespesa(false); setAviso(`Despesa criada em Lançamentos, vinculada a ${projeto.nome}.`); }} /> : null}
     {criandoPara ? <NovaEntradaDoProjeto projeto={criandoPara} aoFechar={() => setCriandoPara(null)}
       aoCriar={() => { setAviso(`Entrada criada em Lançamentos, vinculada a ${criandoPara.nome}.`); setCriandoPara(null); }} /> : null}
   </div>;

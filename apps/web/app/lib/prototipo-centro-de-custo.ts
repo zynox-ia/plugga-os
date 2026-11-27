@@ -48,6 +48,9 @@ export type Saida = {
   valor: number;
   /** De onde a conta nasceu: o pedido de compra do projeto, ou lançada no Financeiro. */
   origem: { tipo: "pedido_de_compra"; codigo: string } | { tipo: "avulsa" };
+  /** Criada no protótipo, nesta aba do navegador (some ao recarregar). */
+  nova?: true;
+  observacao?: string;
 };
 
 export type CategoriaDaSaida = "material" | "mao_de_obra" | "servicos" | "locacao" | "frete" | "impostos";
@@ -324,6 +327,82 @@ export function entradaNova(c: CamposDaNovaEntrada, sequencia: number): Entrada 
 
 /** O projeto com as entradas criadas nesta sessão primeiro: os totais passam a contá-las. */
 export const comEntradasNovas = (p: Projeto, novas: readonly Entrada[]): Projeto => (novas.length ? { ...p, entradas: [...novas, ...p.entradas] } : p);
+
+// ---------------------------------------------------------------- nova despesa (protótipo, em memória)
+
+export type CamposDaNovaDespesa = {
+  /** O projeto escolhido (obrigatório): a despesa entra no centro de custo dele. */
+  projetoId: string;
+  categoria: CategoriaDaSaida | "";
+  /** Fornecedor, funcionário ou ajudante. */
+  favorecido: string;
+  /** "aaaa-mm". */
+  competencia: string;
+  vencimento: string;
+  descricao: string;
+  /** Decimal em reais, como o campo de moeda entrega ("1234.56"). */
+  valor: string;
+  observacao: string;
+};
+
+/** O decimal do campo de moeda ("1234.56", "25000") → centavos; vazio, inválido ou não positivo → null. */
+export function centavosDoDecimal(valor: string): number | null {
+  if (!/^\d+(\.\d{1,2})?$/.test(valor)) return null;
+  const centavos = Math.round(Number(valor) * 100);
+  return centavos > 0 ? centavos : null;
+}
+
+const diaDoCalendario = (valor: string): boolean => {
+  const partes = /^(\d{4})-(\d{2})-(\d{2})$/.exec(valor);
+  if (!partes) return false;
+  const [a, m, d] = [Number(partes[1]), Number(partes[2]), Number(partes[3])];
+  const data = new Date(Date.UTC(a, m - 1, d));
+  return data.getUTCFullYear() === a && data.getUTCMonth() === m - 1 && data.getUTCDate() === d;
+};
+
+/**
+ * Os problemas por campo, no tom dos formulários do Financeiro; vazio, a despesa
+ * pode ser criada. `projetos`: os ids dos projetos que existem. Como na conta a
+ * pagar do Financeiro, o vencimento no passado vale (a conta nasce vencida).
+ */
+export function problemasDaNovaDespesa(c: CamposDaNovaDespesa, projetos: readonly string[]): Record<string, string> {
+  const problemas: Record<string, string> = {};
+  if (!c.projetoId) problemas.projetoId = "escolha o projeto.";
+  else if (!projetos.includes(c.projetoId)) problemas.projetoId = "escolha um projeto da lista.";
+  if (!CATEGORIAS_DA_SAIDA.some((x) => x.id === c.categoria)) problemas.categoria = "escolha a categoria.";
+  if (!c.favorecido.trim()) problemas.favorecido = "informe o fornecedor ou favorecido.";
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(c.competencia)) problemas.competencia = "escolha a competência.";
+  if (!c.vencimento) problemas.vencimento = "escolha o vencimento.";
+  else if (!diaDoCalendario(c.vencimento)) problemas.vencimento = "escolha um vencimento válido.";
+  if (!c.descricao.trim()) problemas.descricao = "informe a descrição.";
+  if (centavosDoDecimal(c.valor) === null) problemas.valor = "informe um valor maior que zero.";
+  return problemas;
+}
+
+/**
+ * A despesa criada a partir do centro de custo: no sistema real, uma conta a
+ * pagar em Lançamentos, já vinculada ao projeto; aqui, só em memória. Nasce a
+ * pagar e avulsa; o código definitivo (CP-…) é o que Lançamentos der.
+ */
+export function saidaNova(c: CamposDaNovaDespesa, sequencia: number): Saida {
+  return {
+    id: `nova-saida-${sequencia}`,
+    codigo: `CP-nova-${sequencia}`,
+    descricao: c.descricao.trim(),
+    favorecido: c.favorecido.trim(),
+    categoria: c.categoria as CategoriaDaSaida,
+    vencimento: c.vencimento,
+    pagaEm: null,
+    situacao: "a_pagar",
+    valor: centavosDoDecimal(c.valor)!,
+    origem: { tipo: "avulsa" },
+    nova: true,
+    ...(c.observacao.trim() ? { observacao: c.observacao.trim() } : {}),
+  };
+}
+
+/** O projeto com as despesas criadas nesta sessão primeiro: os totais, as saídas e os vencimentos passam a contá-las. */
+export const comSaidasNovas = (p: Projeto, novas: readonly Saida[]): Projeto => (novas.length ? { ...p, saidas: [...novas, ...p.saidas] } : p);
 
 // ---------------------------------------------------------------- barra do orçamento (no estilo da barra do Estoque)
 

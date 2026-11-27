@@ -181,10 +181,10 @@ export function SaidasDoProjeto({ projeto: p, abre }: { projeto: Projeto; abre: 
           <span><span className={styles.iconeDoGrupo} aria-hidden="true"><IconeDoGrupo size={14} /></span><span><h3 id={`grupo-${g.categoria}`}>{g.rotulo}</h3><small>{g.nota}</small></span></span>
           <span>{reais(g.total)}<small>{g.percentual}% das saídas · {quantas === 1 ? "1 conta" : `${quantas} contas`}</small></span>
         </div>
-        <ul className={styles.linhas}>{g.saidas.map((s) => <li key={s.id} className={`${styles.linha} ${s.situacao === "cancelada" ? styles.cancelada : ""}`}>
+        <ul className={styles.linhas}>{g.saidas.map((s) => <li key={s.id} className={`${styles.linha} ${s.situacao === "cancelada" ? styles.cancelada : ""} ${s.nova ? styles.linhaNova : ""}`}>
           <span className={styles.texto}>
             <strong>{s.descricao}</strong>
-            <small><Origem codigo={s.codigo} tela="lancamentos" abre={abre} /> · {s.favorecido}{s.origem.tipo === "pedido_de_compra" ? <> · do pedido <Origem codigo={s.origem.codigo} tela="compras" abre={abre} /></> : null}</small>
+            <small>{s.nova ? <span className={`${styles.selo} ${styles.seloNovo}`}>Nova</span> : <Origem codigo={s.codigo} tela="lancamentos" abre={abre} />} · {s.favorecido}{s.origem.tipo === "pedido_de_compra" ? <> · do pedido <Origem codigo={s.origem.codigo} tela="compras" abre={abre} /></> : null}</small>
           </span>
           <span className={styles.lado}><strong>{reais(s.valor)}</strong><small>{situacaoDaSaida(s)}</small></span>
         </li>)}</ul>

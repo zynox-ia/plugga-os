@@ -53,6 +53,17 @@
 .busca input { background: color-mix(in srgb, var(--ui-surface) 40%, transparent); border-color: var(--ui-divider); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .busca input:hover { background: color-mix(in srgb, var(--ui-surface) 60%, transparent); }
 .busca input:focus { background: var(--ui-surface); border-color: var(--ui-primary); box-shadow: none; outline: none; }
+/* v9: a busca e o "Nova despesa" ficam no cabeçalho da página, à direita do título. A 390 px o botão vem
+   primeiro (no topo) e a busca ocupa uma linha própria, como nas outras telas. */
+.acoesDoCabecalho.acoesDoCabecalho { flex-wrap: nowrap; justify-content: flex-end; gap: 12px; }
+.buscaDoCabecalho.buscaDoCabecalho { flex: 0 1 280px; min-width: 240px; }
+.buscaDoCabecalho :global(.equipe-busca) { width: 100%; }
+.buscaDoCabecalho.buscaDoCabecalho input { box-sizing: border-box; height: 40px; }
+@media (max-width: 767px) {
+  .acoesDoCabecalho.acoesDoCabecalho { flex-direction: column-reverse; align-items: stretch; width: 100%; gap: 10px; }
+  .buscaDoCabecalho.buscaDoCabecalho { flex: none; min-width: 0; width: 100%; }
+  .acoesDoCabecalho > :global(.ui-button) { width: 100%; justify-content: center; }
+}
 .conteudo { display: block; flex: none; min-height: auto; }
 
 /* ---------------------------------------------------------------- lista de projetos */
