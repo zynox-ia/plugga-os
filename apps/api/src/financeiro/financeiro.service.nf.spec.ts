@@ -1,3 +1,5 @@
+import { Logger } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import type { AcaoDoLancamento } from "@plugga/shared";
 import { describe, expect, it, vi } from "vitest";
 
@@ -21,13 +23,13 @@ const nf = (extra: Record<string, unknown> = {}): AcaoDoLancamento => ({ acao: "
 function montar(executar: () => Promise<void> = async () => undefined) {
   const repositorio = { executarAcao: vi.fn(executar), obter: vi.fn(async () => ({ empresa: "plugga" })) };
   const armazenamento = { enviar: vi.fn(async () => undefined), excluir: vi.fn(async () => undefined) };
-  const notasRepositorio = { cnpjDaEmpresa: vi.fn(async () => "00000000000191") };
+  const notasRepositorio = { cnpjDaEmpresa: vi.fn(async () => "00000000000191"), arquivoEstaNaNota: vi.fn(async () => false) };
   const relogio = () => new Date("2026-11-27T14:00:00Z");
   const notas = new NotasFiscaisService(notasRepositorio as unknown as PrismaNotasFiscaisRepository, armazenamento as unknown as ArmazenamentoDeDocumentos, relogio);
   const service = new FinanceiroService(repositorio as unknown as PrismaFinanceiroRepository, relogio, armazenamento as unknown as ArmazenamentoDeDocumentos, notas);
   // A resposta é validada contra o contrato: aqui só importa o que o serviço pediu ao repositório e ao armazenamento.
   const agir = (acao: AcaoDoLancamento, arquivo?: { buffer: Buffer; nomeOriginal: string }) => service.executarAcao(ID, acao, receber, arquivo).catch((e: unknown) => { if (e instanceof Error && e.name === "ZodError") return null; throw e; });
-  return { repositorio, armazenamento, agir, service };
+  return { repositorio, armazenamento, notasRepositorio, agir, service };
 }
 
 describe("registrar a NF pela ficha, com o arquivo da nota (PLU-361)", () => {
@@ -49,6 +51,55 @@ describe("registrar a NF pela ficha, com o arquivo da nota (PLU-361)", () => {
     expect(armazenamento.enviar).toHaveBeenCalledOnce();
     expect(armazenamento.excluir).toHaveBeenCalledOnce();
     expect(armazenamento.excluir).toHaveBeenCalledWith(chave);
+  });
+
+  describe("a compensação do armazenamento só apaga com o rollback confirmado", () => {
+    const erroDoBanco = (sqlstate: string) => new Prisma.PrismaClientKnownRequestError("falhou", { code: "P2010", clientVersion: "x", meta: { code: sqlstate } });
+    const comFalha = (erro: Error) => montar(async () => { throw erro; });
+
+    it("erro de domínio, de constraint ou de comando do banco, devolvido antes do COMMIT, apaga sem reler", async () => {
+      for (const erro of [new Conflito("Já existe."), erroDoBanco("23505"), erroDoBanco("23514"), new Prisma.PrismaClientKnownRequestError("único", { code: "P2002", clientVersion: "x" })]) {
+        const { armazenamento, notasRepositorio, agir } = comFalha(erro);
+        await expect(agir(nf(), pdf)).rejects.toBe(erro);
+        expect(armazenamento.excluir).toHaveBeenCalledOnce();
+        expect(notasRepositorio.arquivoEstaNaNota).not.toHaveBeenCalled();
+      }
+    });
+
+    it("COMMIT ambíguo (a conexão caiu, o tempo acabou) com a nota já gravada mantém o objeto", async () => {
+      for (const erro of [new Error("Connection terminated unexpectedly"), new Prisma.PrismaClientKnownRequestError("commit", { code: "P2028", clientVersion: "x" }), erroDoBanco("08006")]) {
+        const { armazenamento, notasRepositorio, repositorio, agir } = comFalha(erro);
+        notasRepositorio.arquivoEstaNaNota.mockResolvedValueOnce(true);
+        await expect(agir(nf(), pdf)).rejects.toBe(erro);
+        const nota = (repositorio.executarAcao.mock.calls as unknown as unknown[][])[0]![5] as { id: string; arquivo: { chave: string } };
+        expect(notasRepositorio.arquivoEstaNaNota).toHaveBeenCalledWith(nota.id, nota.arquivo.chave);
+        expect(armazenamento.excluir).not.toHaveBeenCalled();
+      }
+    });
+
+    it("COMMIT ambíguo sem nota gravada apaga o objeto: ninguém o referencia", async () => {
+      const { armazenamento, notasRepositorio, agir } = comFalha(new Error("timeout"));
+      notasRepositorio.arquivoEstaNaNota.mockResolvedValueOnce(false);
+      await expect(agir(nf(), pdf)).rejects.toThrow("timeout");
+      expect(notasRepositorio.arquivoEstaNaNota).toHaveBeenCalledOnce();
+      expect(armazenamento.excluir).toHaveBeenCalledOnce();
+    });
+
+    it("se a releitura também falha, deixa o objeto (órfão é melhor que nota quebrada) e registra o id e a chave para limpeza", async () => {
+      const registro = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+      try {
+        const { armazenamento, notasRepositorio, repositorio, agir } = comFalha(new Error("conexão caiu"));
+        notasRepositorio.arquivoEstaNaNota.mockRejectedValueOnce(new Error("banco fora do ar"));
+        await expect(agir(nf(), pdf)).rejects.toThrow("conexão caiu");
+        expect(armazenamento.excluir).not.toHaveBeenCalled();
+        const nota = (repositorio.executarAcao.mock.calls as unknown as unknown[][])[0]![5] as { id: string; arquivo: { chave: string } };
+        expect(registro).toHaveBeenCalledOnce();
+        const linha = JSON.parse(String(registro.mock.calls[0]![0])) as { evento: string; notaId: string; chave: string };
+        expect(linha).toEqual({ evento: "arquivo_de_nota_com_destino_incerto", notaId: nota.id, chave: nota.arquivo.chave });
+      } finally {
+        registro.mockRestore();
+      }
+    });
   });
 
   it("o XML de NF-e leva a identidade e a série dele à nota; o que não bate com o número informado é recusado antes de gravar", async () => {

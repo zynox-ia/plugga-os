@@ -25,6 +25,7 @@ function montar(criar: () => Promise<void> = async () => undefined) {
     corrigir: vi.fn(async () => undefined),
     trocarArquivo: vi.fn(async () => undefined),
     cnpjDaEmpresa: vi.fn(async () => "00000000000191"),
+    arquivoEstaNaNota: vi.fn(async () => false),
   };
   const armazenamento = { enviar: vi.fn(async () => undefined), excluir: vi.fn(async () => undefined) };
   const service = new NotasFiscaisService(repositorio as unknown as PrismaNotasFiscaisRepository, armazenamento as unknown as ArmazenamentoDeDocumentos, () => new Date("2026-11-27T14:00:00Z"));
@@ -107,6 +108,16 @@ describe("registrar a nota com o arquivo (PLU-361)", () => {
     await expect(registrar(dados(), { buffer: Buffer.from("%PDF-1.7\nx"), nomeOriginal: "n.pdf" })).rejects.toBeInstanceOf(Conflito);
     const chave = (armazenamento.enviar.mock.calls as unknown as string[][])[0]![0];
     expect(armazenamento.excluir).toHaveBeenCalledWith(chave);
+  });
+
+  it("COMMIT ambíguo no registro: com a nota gravada mantém o arquivo, sem ela o apaga, e sem conseguir reler o deixa", async () => {
+    const { armazenamento, repositorio, registrar } = montar(async () => { throw new Error("Connection terminated"); });
+    (repositorio as unknown as { arquivoEstaNaNota: ReturnType<typeof vi.fn> }).arquivoEstaNaNota.mockResolvedValueOnce(true);
+    await expect(registrar(dados(), { buffer: Buffer.from("%PDF-1.7\nx"), nomeOriginal: "n.pdf" })).rejects.toThrow("Connection");
+    expect(armazenamento.excluir).not.toHaveBeenCalled();
+    (repositorio as unknown as { arquivoEstaNaNota: ReturnType<typeof vi.fn> }).arquivoEstaNaNota.mockResolvedValueOnce(false);
+    await expect(registrar(dados(), { buffer: Buffer.from("%PDF-1.7\nx"), nomeOriginal: "n.pdf" })).rejects.toThrow("Connection");
+    expect(armazenamento.excluir).toHaveBeenCalledOnce();
   });
 
   it("arquivo vazio, de outro tipo ou grande demais não vai ao armazenamento", async () => {

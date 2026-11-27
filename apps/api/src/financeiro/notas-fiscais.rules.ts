@@ -59,8 +59,10 @@ export const registraLado = (papel: PapelNasNotas, tipo: TipoDeLancamento): bool
  *   2. a linha da nota (`FOR UPDATE`), quando ela já existe;
  *   3. a(s) linha(s) da(s) cobrança(s) (`FOR UPDATE`), em ordem crescente de id: é o gatilho do banco quem as pega, sob a trava,
  *      para conferir o estado e mover a etapa.
- * Registrar pela ficha (que trava a cobrança para planejar a ação) pega a identidade ANTES da cobrança; corrigir e trocar o vínculo
- * pegam a nota, depois a identidade; cancelar e excluir pegam a nota e deixam a cobrança para o gatilho.
+ * Registrar pela ficha (que trava a cobrança para planejar a ação) pega a identidade ANTES da cobrança. Corrigir e trocar o arquivo
+ * calculam a identidade que a nota terá de uma leitura prévia, travam a identidade, depois a nota, e conferem sob o lock que a nota não
+ * mudou nesse meio tempo (se mudou, recusam com "a nota mudou": quem espera por uma trava nunca segura uma anterior na ordem). Cancelar
+ * e excluir pegam a nota (não há identidade nova) e deixam a cobrança para o gatilho.
  */
 export type IdentidadeFiscal = { empresa: string; tipo: TipoDeLancamento; modelo: string; serie: string | null; fornecedorId: string | null; numero: string };
 

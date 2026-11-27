@@ -226,6 +226,17 @@ export class PrismaNotasFiscaisRepository {
     });
   }
 
+  /**
+   * A nota (já gravada, de qualquer estado) referencia este arquivo? É a releitura de quem não sabe se o COMMIT chegou: o objeto no
+   * armazenamento só pode sair se nenhuma nota o referencia.
+   */
+  async arquivoEstaNaNota(notaId: string, chave: string): Promise<boolean> {
+    return this.prisma.comContexto(async (tx) => {
+      const linhas = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM public.notas_fiscais WHERE id = ${notaId}::uuid AND arquivo_chave = ${chave} LIMIT 1`;
+      return linhas.length > 0;
+    });
+  }
+
   /** O CNPJ da empresa (só algarismos), para o aviso de um XML de outra empresa; nulo se não cadastrado. */
   async cnpjDaEmpresa(empresa: CompanyKey): Promise<string | null> {
     return this.prisma.comContexto(async (tx) => {
@@ -287,6 +298,12 @@ export class PrismaNotasFiscaisRepository {
     if (!papel.gerencia) throw new AcessoNegado("Só a gerência do Financeiro corrige uma nota fiscal.");
     const { motivo, ...mudancas } = dados;
     await this.prisma.comContexto(async (tx) => {
+      // Ordem única das travas (ver notas-fiscais.rules): a identidade que a nota terá vem ANTES da linha da nota. Como ela se calcula da
+      // nota, que ainda não está travada, calcula-se de uma leitura prévia e confere-se, sob o lock, que a nota não mudou no meio do caminho.
+      const previa = await this.linha(tx, id);
+      if (!previa || !veLado(papel, previa.tipo)) throw new NaoEncontrado("Nota fiscal não encontrada.");
+      const identidadePrevia = this.identidadeDaCorrecao(previa, mudancas, troca);
+      if (previa.estado === "viva") await this.travarIdentidade(tx, identidadePrevia);
       const atual = await this.travar(tx, id, papel);
       if (atual.estado !== "viva") throw new EstadoInvalido("A nota está cancelada: não se corrige.");
       const contraparteId = mudancas.contraparteId ?? atual.client_id ?? atual.fornecedor_id!;
@@ -330,6 +347,10 @@ export class PrismaNotasFiscaisRepository {
       if (mudancas.emitidaEm) {
         const problema = problemaDaDataDaNota(mudancas.emitidaEm, diaEmManaus(agora));
         if (problema) throw new RequisicaoInvalida(problema, [{ campo: "emitidaEm", problema }]);
+      }
+      const identidadeFinal2 = { empresa: atual.company_id, tipo: atual.tipo, modelo: depois.modelo, serie: depois.serie, fornecedorId: atual.tipo === "saida" ? contraparteId : null, numero: depois.numero, chave: depois.chave };
+      if (chaveDaTravaDaIdentidade(identidadeFinal2) !== chaveDaTravaDaIdentidade(identidadePrevia) || identidadeFinal2.chave !== identidadePrevia.chave) {
+        throw new EstadoInvalido("A nota mudou enquanto a correção esperava a vez. Abra a nota de novo e repita a correção.");
       }
       await this.conferirRepetida(tx, { id, tipo: atual.tipo, empresa: atual.company_id, modelo: depois.modelo, serie: depois.serie, numero: depois.numero, contraparteId, chave: depois.chave });
 
@@ -378,8 +399,18 @@ export class PrismaNotasFiscaisRepository {
   async trocarArquivo(id: string, troca: TrocaDeArquivo, principal: AuthPrincipal, papel: PapelNasNotas, agora: Date): Promise<void> {
     if (!papel.gerencia) throw new AcessoNegado("Só a gerência do Financeiro troca o arquivo de uma nota fiscal.");
     await this.prisma.comContexto(async (tx) => {
+      // A série do XML só entra na identidade se a nota ainda não a tem; a leitura prévia diz se há identidade a travar antes da nota.
+      const previa = await this.linha(tx, id);
+      if (!previa || !veLado(papel, previa.tipo)) throw new NaoEncontrado("Nota fiscal não encontrada.");
+      const serieDoXmlPrevia = previa.serie === null ? (troca.arquivo.identidade?.serie ?? null) : null;
+      if (previa.estado === "viva" && serieDoXmlPrevia) {
+        await this.travarIdentidade(tx, { empresa: previa.company_id, tipo: previa.tipo, modelo: previa.modelo, serie: serieDoXmlPrevia, fornecedorId: previa.tipo === "saida" ? previa.fornecedor_id : null, numero: previa.numero, chave: previa.chave_acesso });
+      }
       const atual = await this.travar(tx, id, papel);
       if (atual.estado !== "viva") throw new EstadoInvalido("A nota está cancelada: não se altera.");
+      if ((atual.serie === null ? (troca.arquivo.identidade?.serie ?? null) : null) !== serieDoXmlPrevia || atual.numero !== previa.numero || atual.chave_acesso !== previa.chave_acesso) {
+        throw new EstadoInvalido("A nota mudou enquanto a troca do arquivo esperava a vez. Abra a nota de novo e repita a troca.");
+      }
       this.exigirXmlDeNfeSeHouver(atual, troca);
       troca.conferir({ numero: atual.numero, serie: atual.serie, chaveDeAcesso: atual.chave_acesso });
       // A nota sem série que ganha um XML de NF-e recebe a série dele, com marco no histórico (a mesma regra da correção).
@@ -392,6 +423,23 @@ export class PrismaNotasFiscaisRepository {
       await tx.$executeRaw`UPDATE public.notas_fiscais SET atualizada_em = ${agora} WHERE id = ${id}::uuid`;
       await this.gravarArquivo(tx, id, atual, troca, principal, agora);
     });
+  }
+
+  /**
+   * A identidade fiscal que a nota terá depois da correção, calculada da nota como está agora (leitura sem trava): o que a correção
+   * muda, e a série do XML de NF-e que fica (o novo, se veio; o atual, se não) quando a nota ainda não tem série.
+   */
+  private identidadeDaCorrecao(n: LinhaDaNota, mudancas: Omit<EditarNota, "motivo">, troca: TrocaDeArquivo | undefined): IdentidadeFiscal & { chave: string | null } {
+    const serieDoXml = troca ? (troca.arquivo.identidade?.serie ?? null) : n.xml_numero && n.xml_chave ? n.xml_serie : null;
+    return {
+      empresa: n.company_id,
+      tipo: n.tipo,
+      modelo: mudancas.modelo ?? n.modelo,
+      serie: mudancas.serie !== undefined ? mudancas.serie : n.serie === null && serieDoXml ? serieDoXml : n.serie,
+      fornecedorId: n.tipo === "saida" ? (mudancas.contraparteId ?? n.fornecedor_id) : null,
+      numero: mudancas.numero ?? n.numero,
+      chave: mudancas.chaveDeAcesso === undefined ? n.chave_acesso : mudancas.chaveDeAcesso,
+    };
   }
 
   /**

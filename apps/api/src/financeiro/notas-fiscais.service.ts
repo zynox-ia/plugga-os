@@ -18,7 +18,7 @@ import {
   type OpcoesDasNotasQuery,
 } from "@plugga/shared";
 
-import { AcessoNegado, ArquivoRecusado, Conflito, EstadoInvalido, LimiteExcedido, RequisicaoInvalida, TipoNaoPermitido } from "../common/errors/dominio";
+import { AcessoNegado, ArquivoRecusado, Conflito, ErroDeDominio, EstadoInvalido, LimiteExcedido, RequisicaoInvalida, TipoNaoPermitido } from "../common/errors/dominio";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { ArmazenamentoDeDocumentos } from "../lead-documentos/armazenamento-de-documentos";
 import { nomeSeguro } from "../lead-documentos/lead-documentos.rules";
@@ -71,7 +71,7 @@ export class NotasFiscaisService {
     try {
       await this.repositorio.criar(id, dados, guardado, avisos, principal, papel, this.agora());
     } catch (erro) {
-      await this.descartar(guardado);
+      await this.compensarArquivo(guardado, id, erro);
       throw traduzir(erro);
     }
     return this.obter(id, principal);
@@ -85,7 +85,7 @@ export class NotasFiscaisService {
     try {
       await this.repositorio.corrigir(id, dados, principal, papel, this.agora(), troca?.troca);
     } catch (erro) {
-      await this.descartar(troca?.troca.arquivo ?? null);
+      await this.compensarArquivo(troca?.troca.arquivo ?? null, id, erro);
       throw traduzir(erro);
     }
     return this.obter(id, principal);
@@ -118,7 +118,7 @@ export class NotasFiscaisService {
     try {
       await this.repositorio.trocarArquivo(id, troca, principal, papel, this.agora());
     } catch (erro) {
-      await this.descartar(troca.arquivo);
+      await this.compensarArquivo(troca.arquivo, id, erro);
       throw erro;
     }
     return this.obter(id, principal);
@@ -146,9 +146,26 @@ export class NotasFiscaisService {
     return { arquivo: { ...(await this.guardar(nota.empresa, nota.notaId, arquivo, c.tipo)), identidade: c.identidade }, avisos };
   }
 
-  /** Tira do armazenamento o arquivo de uma nota que não chegou a ser gravada (nunca referenciado). */
-  async descartarArquivo(guardado: ArquivoGuardadoDaNota | null): Promise<void> {
-    await this.descartar(guardado);
+  /**
+   * O que fazer com o objeto recém-gravado quando a gravação da nota falhou. Só se apaga com o ROLLBACK CONFIRMADO: um erro de domínio ou
+   * um erro de comando devolvido pelo banco antes do COMMIT. Em erro ambíguo (a conexão caiu, o tempo acabou, o COMMIT sem resposta) o
+   * Postgres pode ter confirmado: relê-se no banco se a nota referencia o objeto; se sim, fica; se não, sai; se a releitura também falha,
+   * fica (órfão é melhor que nota quebrada) e o id e a chave vão ao log para a limpeza.
+   */
+  async compensarArquivo(guardado: ArquivoGuardadoDaNota | null, notaId: string, erro: unknown): Promise<void> {
+    if (!guardado) return;
+    if (rollbackConfirmado(erro)) {
+      await this.descartar(guardado);
+      return;
+    }
+    let referenciado: boolean;
+    try {
+      referenciado = await this.repositorio.arquivoEstaNaNota(notaId, guardado.chave);
+    } catch {
+      this.logger.error(JSON.stringify({ evento: "arquivo_de_nota_com_destino_incerto", notaId, chave: guardado.chave }));
+      return;
+    }
+    if (!referenciado) await this.descartar(guardado);
   }
 
   /** Confere o arquivo (conteúdo, tamanho, legibilidade) e o guarda; o cruzamento com a nota fica para a gravação, sob o lock. */
@@ -195,6 +212,23 @@ export class NotasFiscaisService {
       this.logger.warn("arquivo de nota não gravada não pôde ser removido do armazenamento");
     }
   }
+}
+
+/**
+ * O erro prova que a transação foi desfeita? Sim: o que a própria regra levantou (erro de domínio) e o comando que o banco recusou antes
+ * do COMMIT (violação de unicidade ou de constraint, com o SQLSTATE do comando). Não: conexão, tempo, falha do COMMIT ou erro sem SQLSTATE.
+ */
+export function rollbackConfirmado(erro: unknown): boolean {
+  if (erro instanceof ErroDeDominio) return true;
+  if (erro instanceof Prisma.PrismaClientKnownRequestError) {
+    if (erro.code === "P2002") return true;
+    if (erro.code === "P2010") {
+      const sqlstate = (erro.meta as { code?: unknown } | undefined)?.code;
+      // 08 (conexão), 57 (desligamento) e 58 (sistema) dizem que o banco ou a conexão caiu: o COMMIT pode ter chegado.
+      return typeof sqlstate === "string" && /^[0-9A-Z]{5}$/.test(sqlstate) && !/^(08|57|58|XX)/.test(sqlstate);
+    }
+  }
+  return false;
 }
 
 /** Uma violação de unicidade que escapou da conferência (corrida entre duas gravações) vira o mesmo conflito claro. */

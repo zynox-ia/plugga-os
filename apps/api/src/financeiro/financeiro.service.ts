@@ -123,7 +123,7 @@ export class FinanceiroService {
     try {
       await this.repositorio.executarAcao(id, acao, principal, papel, this.agora(), { id: notaId, arquivo: preparado.arquivo, avisos: preparado.avisos });
     } catch (erro) {
-      await this.notas.descartarArquivo(preparado.arquivo);
+      await this.notas.compensarArquivo(preparado.arquivo, notaId, erro);
       throw erro;
     }
     return this.obter(id, principal);

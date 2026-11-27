@@ -885,7 +885,56 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     expect(await etapaDe(l.id)).toBe("nf_emitida");
   });
 
-  it("a ficha e a tela registrando a mesma nota ao mesmo tempo nunca dão deadlock: um vence, o outro recebe o conflito claro", async () => {
+  it("corrigir e trocar o arquivo também pegam a identidade ANTES da nota: esperam por ela sem segurar a linha da nota", async () => {
+    const lerNota = (id: string) => root.$transaction(async (tx) => { await tx.$queryRaw`SELECT id FROM public.notas_fiscais WHERE id = ${id}::uuid FOR UPDATE NOWAIT`; }, { timeout: 5_000 });
+    const seguraIdentidade = (n: string, serie: string | null = null) => seguraTransacao(
+      async (tx) => { await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${chaveDaTravaDaIdentidade({ empresa: "plugga", tipo: "entrada", modelo: "nfe", serie, fornecedorId: null, numero: n })}))`; },
+      async () => undefined,
+    );
+    // Corrigir o número: a identidade nova é a que se espera; a nota segue livre enquanto isso.
+    const id = await registrar(entrada());
+    const novoNumero = numero();
+    const outraTela = await seguraIdentidade(novoNumero);
+    const corrigindo = corrigir(id, { motivo: "Número errado.", numero: novoNumero }).then(() => null, (e: unknown) => e);
+    expect(await esperarPorTrava()).toBe("advisory");
+    await expect(lerNota(id)).resolves.toBeUndefined();
+    outraTela.liberar();
+    await outraTela.feita;
+    expect(await corrigindo).toBeNull();
+    expect((await ver(id)).numero).toBe(novoNumero);
+    // Trocar o arquivo de uma nota sem série por um XML de NF-e: a identidade com a série do XML.
+    const n = numero();
+    const semSerie = await registrar(entrada({ numero: n }));
+    const xml = xmlDaNota({ numero: n, serie: "6", chave: chaveNova() });
+    const comSerie = await seguraIdentidade(n, "6");
+    const trocando = como("fiscal-g", () => repositorio.trocarArquivo(semSerie, xml.troca, quem("fiscal-g").principal, quem("fiscal-g").papel, AGORA)).then(() => null, (e: unknown) => e);
+    expect(await esperarPorTrava()).toBe("advisory");
+    await expect(lerNota(semSerie)).resolves.toBeUndefined();
+    comSerie.liberar();
+    await comSerie.feita;
+    expect(await trocando).toBeNull();
+    expect((await ver(semSerie)).serie).toBe("6");
+  });
+
+  it("se a nota mudou de identidade enquanto a correção esperava, ela recusa em vez de gravar sob uma identidade que não travou", async () => {
+    const n = numero();
+    const id = await registrar(entrada({ numero: n }));
+    const outraTela = await seguraTransacao(
+      async (tx) => { await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${chaveDaTravaDaIdentidade({ empresa: "plugga", tipo: "entrada", modelo: "nfe", serie: null, fornecedorId: null, numero: n })}))`; },
+      async () => undefined,
+    );
+    const corrigindo = corrigir(id, { motivo: "Valor.", valor: "9.00" }).then(() => null, (e: unknown) => e);
+    await esperarPorTrava();
+    await root.$executeRaw`UPDATE public.notas_fiscais SET numero = ${numero()} WHERE id = ${id}::uuid`;
+    outraTela.liberar();
+    await outraTela.feita;
+    const erro = await corrigindo;
+    expect(erro).toBeInstanceOf(EstadoInvalido);
+    expect(String(erro)).toMatch(/mudou/);
+    expect((await ver(id)).valor).toBe("2640.00");
+  });
+
+  it("a ficha e a tela registrando a mesma nota ao mesmo tempo nunca dão deadlock: um vence, o outro recebe um conflito claro", async () => {
     for (let rodada = 0; rodada < 8; rodada++) {
       const l = await lancamento("entrada");
       const n = numero();
@@ -896,7 +945,8 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
       const falhas = [pelaFicha, pelaTela].filter((r): r is PromiseRejectedResult => r.status === "rejected");
       expect([pelaFicha, pelaTela].filter((r) => r.status === "fulfilled")).toHaveLength(1);
       expect(String(falhas[0]!.reason), "sem deadlock").not.toMatch(/deadlock|40P01/i);
-      expect(falhas[0]!.reason).toBeInstanceOf(Conflito);
+      // Quem perde recebe o conflito de número (a nota já existe) ou o de etapa (a cobrança já tem a NF): conforme quem chegou primeiro.
+      expect([Conflito, EstadoInvalido].some((tipo) => falhas[0]!.reason instanceof tipo), String(falhas[0]!.reason)).toBe(true);
     }
   });
 
