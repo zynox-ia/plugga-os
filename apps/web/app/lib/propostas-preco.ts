@@ -73,12 +73,25 @@ export function calcularPreco({ custoDoKit, maoDeObra, potenciaKwp, itens }: { c
   const base = custo + fixos.reduce((s, v) => s + v, 0);
   const valor = somaDoPreco > 0 ? Math.round((base * 10_000) / (10_000 - somaDoPreco)) : base;
   if (!dentroDoTeto(valor)) return vazio(MENSAGEM_DO_TETO);
-  const calculados: ItemCalculado[] = itens.map((i, k) => ({ ...i, montante: i.tipo === "percentual-do-preco" ? (somaDoPreco > 0 ? Math.round((valor * i.valor) / 10_000) : 0) : (fixos[k] ?? 0) }));
-  // O arredondamento de cada percentual pode não fechar com o total: o resíduo vai para o maior item do preço.
+  const calculados: ItemCalculado[] = itens.map((i, k) => ({ ...i, montante: i.tipo === "percentual-do-preco" ? 0 : (fixos[k] ?? 0) }));
+  // Os percentuais do preço repartem exatamente valor − base: cada um leva o piso do seu valor exato e o resíduo vai, um centavo
+  // por vez, para os maiores restos (maior resto primeiro, em caso de empate o primeiro da lista); nenhum item fica negativo.
   if (somaDoPreco > 0) {
-    const residuo = valor - base - calculados.filter((i) => i.tipo === "percentual-do-preco").reduce((s, i) => s + i.montante, 0);
-    const maior = calculados.reduce((m, i, k) => (i.tipo === "percentual-do-preco" && (m < 0 || i.montante > calculados[m]!.montante) ? k : m), -1);
-    if (residuo !== 0 && maior >= 0) calculados[maior] = { ...calculados[maior]!, montante: calculados[maior]!.montante + residuo };
+    const doPreco = calculados.flatMap((i, k) => (i.tipo === "percentual-do-preco" ? [{ k, exato: (valor * i.valor) / 10_000 }] : []));
+    const pisos = doPreco.map(({ exato }) => Math.floor(exato));
+    let residuo = valor - base - pisos.reduce((s, v) => s + v, 0);
+    const porResto = doPreco.map(({ k, exato }, n) => ({ n, k, resto: exato - (pisos[n] ?? 0) }));
+    const ordem = [...porResto].sort((x, y) => (residuo >= 0 ? y.resto - x.resto : x.resto - y.resto) || x.n - y.n);
+    const passo = residuo >= 0 ? 1 : -1;
+    for (let volta = 0; residuo !== 0 && volta < 4; volta += 1) {
+      for (const { n } of ordem) {
+        if (residuo === 0) break;
+        if (passo < 0 && (pisos[n] ?? 0) <= 0) continue;
+        pisos[n] = (pisos[n] ?? 0) + passo;
+        residuo -= passo;
+      }
+    }
+    doPreco.forEach(({ k }, n) => { calculados[k] = { ...calculados[k]!, montante: pisos[n] ?? 0 }; });
   }
   const total = (marca: "comissao" | "lucro") => calculados.filter((i) => i[marca]).reduce((s, i) => s + i.montante, 0);
   return { custoDoKit, maoDeObra, custo, itens: calculados, valor, margem: valor - custo, comissao: total("comissao"), lucro: total("lucro"), erro: null };

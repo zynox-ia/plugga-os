@@ -61,6 +61,24 @@ describe("o preço por itens configuráveis", () => {
       assert.equal(q.itens.reduce((s, i) => s + i.montante, 0), q.valor - q.custo, String(custo));
     }
   });
+  it("o resíduo se reparte pelos maiores restos, sem deixar nenhum item negativo (base de 1 centavo, oito itens de 10%)", () => {
+    const oito = Array.from({ length: 8 }, (_, k) => item({ id: "i" + k, tipo: "percentual-do-preco", valor: 1000 }));
+    const p = calcularPreco({ custoDoKit: 1, maoDeObra: 0, potenciaKwp: 1, itens: oito });
+    assert.equal(p.valor, 5);
+    assert.deepEqual(p.itens.map((i) => i.montante), [1, 1, 1, 1, 0, 0, 0, 0]);
+    assert.equal(p.itens.reduce((s, i) => s + i.montante, 0), p.valor - p.custo);
+  });
+  it("em qualquer base e combinação de percentuais, nenhum montante é negativo e a soma fecha com valor − base", () => {
+    const conjuntos = [[1000], [2000, 500], [333, 333, 333], [1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000], [4999, 4999], [1, 9998], [100, 200, 300, 400]];
+    for (const bps of conjuntos) {
+      const itens = bps.map((valor, k) => item({ id: "p" + k, tipo: "percentual-do-preco", valor }));
+      for (const custo of [1, 2, 3, 5, 7, 11, 19, 101, 999, 12_345]) {
+        const q = calcularPreco({ custoDoKit: custo, maoDeObra: 0, potenciaKwp: 1, itens });
+        assert.ok(q.itens.every((i) => i.montante >= 0), `${bps} / ${custo}: ${q.itens.map((i) => i.montante)}`);
+        assert.equal(q.itens.reduce((s, i) => s + i.montante, 0), q.valor - q.custo, `${bps} / ${custo}`);
+      }
+    }
+  });
   it("itens de exemplo com a margem total pedida: comissão de 5% e o resto de lucro", () => {
     assert.deepEqual(itensComMargemTotal(2800).map((i) => i.valor), [2300, 500]);
     assert.deepEqual(itensComMargemTotal(300).map((i) => i.valor), [0, 300]);

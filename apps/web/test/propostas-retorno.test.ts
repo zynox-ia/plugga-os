@@ -100,9 +100,9 @@ describe("a projeção ano a ano", () => {
     const [rateada] = projetarAnos({ contas: [conta()], geracaoMensalKwh: plano(18_000), premissas: seca({ inicioDaOperacao: "2026-07" }), investimento: 2_000_000, anos: 1 });
     assert.equal(rateada!.producaoKwh, 9_000);
   });
-  it("o crédito gerado vale por 60 meses: o acumulado nunca passa dos 61 últimos meses de sobra", () => {
+  it("o crédito gerado vale por 60 meses: o acumulado nunca passa dos 60 últimos meses de sobra", () => {
     const anos = projetarAnos({ contas: [conta()], geracaoMensalKwh: plano(18_000), premissas: seca(), investimento: 2_000_000, anos: 25 });
-    assert.ok(anos[24]!.creditoAcumuladoKwh <= 61 * 1_500, String(anos[24]!.creditoAcumuladoKwh));
+    assert.ok(anos[24]!.creditoAcumuladoKwh <= 60 * 1_500, String(anos[24]!.creditoAcumuladoKwh));
     assert.ok(anos[24]!.creditoAcumuladoKwh < 550 * 12 * 25, "sem expirar, o crédito passaria de 165.000 kWh");
   });
   it("várias contas dividem a geração pelo % do crédito, cada uma com a tarifa e o Fio B dela", () => {
@@ -145,9 +145,10 @@ describe("retorno do investimento", () => {
 });
 
 describe("os créditos e o prazo de 60 meses", () => {
-  it("usa primeiro o crédito mais antigo e descarta o que passou de 60 meses", () => {
+  it("usa primeiro o crédito mais antigo; o de idade 59 meses ainda vale, o de 60 já expirou (art. 13) e o de 61 também", () => {
     const lotes = [{ mes: 0, kwh: 100 }, { mes: 30, kwh: 50 }];
-    assert.deepEqual(usarCreditos(lotes, 60, 80), { usado: 80, lotes: [{ mes: 0, kwh: 20 }, { mes: 30, kwh: 50 }] });
+    assert.deepEqual(usarCreditos(lotes, 59, 80), { usado: 80, lotes: [{ mes: 0, kwh: 20 }, { mes: 30, kwh: 50 }] });
+    assert.deepEqual(usarCreditos(lotes, 60, 80), { usado: 50, lotes: [] });
     assert.deepEqual(usarCreditos(lotes, 61, 80), { usado: 50, lotes: [] });
     assert.deepEqual(usarCreditos(lotes, 10, 500), { usado: 150, lotes: [] });
     assert.deepEqual(usarCreditos([], 5, 10), { usado: 0, lotes: [] });

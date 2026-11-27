@@ -36,12 +36,13 @@ export const VALIDADE_DO_CREDITO_MESES = 60;
 export type LoteDeCredito = { mes: number; kwh: number };
 const soma = (v: readonly number[]) => v.reduce((s, x) => s + x, 0);
 
-/** Usa até `necessidade` kWh dos lotes, do mais antigo ao mais novo, descartando o que passou de 60 meses de idade. */
+/** Usa até `necessidade` kWh dos lotes, do mais antigo ao mais novo, descartando o que chegou aos 60 meses de idade. */
 export function usarCreditos(lotes: readonly LoteDeCredito[], mesAtual: number, necessidade: number): { usado: number; lotes: LoteDeCredito[] } {
   let falta = necessidade;
   const restantes: LoteDeCredito[] = [];
   for (const lote of lotes) {
-    if (mesAtual - lote.mes > VALIDADE_DO_CREDITO_MESES) continue;
+    // Aos 60 meses de idade o crédito já expirou (art. 13): só vale com até 59.
+    if (mesAtual - lote.mes >= VALIDADE_DO_CREDITO_MESES) continue;
     const tira = Math.min(lote.kwh, Math.max(0, falta));
     falta -= tira;
     if (lote.kwh - tira > 1e-9) restantes.push({ mes: lote.mes, kwh: lote.kwh - tira });
@@ -117,7 +118,10 @@ export function projetarAnos({ contas, geracaoMensalKwh, premissas: p, investime
 export const valorPresenteLiquido = (fluxos: readonly number[], tma: number) => fluxos.reduce((s, f, t) => s + f / (1 + tma) ** t, 0);
 
 /**
- * A TIR do fluxo (índice 0 = hoje). Varre as taxas de −90% a 1.000% em faixas e conta onde o VPL troca de sinal: uma
+ * A TIR do fluxo (índice 0 = hoje). Limite conhecido: a varredura só enxerga trocas de sinal entre amostras vizinhas, então
+ * raízes tangentes (VPL que toca o zero sem cruzar) e raízes mais próximas que o passo da malha (1,5 a 1,3 ponto percentual
+ * até 100%) podem passar despercebidas; para fluxos de usina solar, com um investimento e depois entradas positivas, há uma raiz só.
+ * Varre as taxas de −90% a 1.000% em faixas e conta onde o VPL troca de sinal: uma
  * troca, e a bisecção acha a raiz; nenhuma, não há TIR; mais de uma, a TIR é indefinida (o fluxo é "não convencional").
  */
 export function analisarTir(fluxos: readonly number[]): { valor: number | null; indefinida: boolean } {
