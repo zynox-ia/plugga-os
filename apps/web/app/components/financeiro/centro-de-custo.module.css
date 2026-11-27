@@ -70,12 +70,14 @@
 
 .lista { max-width: none; }
 .lista :global(td[data-l])::before { font-weight: 500; }
-.lista table th:nth-child(1) { width: 30%; }
+.lista table th:nth-child(1) { width: 24%; }
 .lista table th:nth-child(2) { width: 12%; }
 .lista table th:nth-child(3),
 .lista table th:nth-child(4),
-.lista table th:nth-child(5) { width: 13%; }
-.lista table th:nth-child(6) { width: 12%; }
+.lista table th:nth-child(5) { width: 15%; }
+.lista table th:nth-child(6) { width: 13%; }
+/* A nota sob o valor ("+ R$ 25.500,00 a receber") quebra dentro da célula em vez de invadir a coluna vizinha. */
+.notaDoValor { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
 .lista table th:last-child { width: 72px; min-width: 72px; }
 .linhaDoProjeto { cursor: pointer; }
 .nomeDoProjeto { text-decoration: none; }

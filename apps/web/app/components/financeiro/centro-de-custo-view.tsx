@@ -241,7 +241,7 @@ function CardsDosProjetos({ projetos, hrefDaFicha, aoAbrir, aoCriarEntrada, most
 function Valor({ centavos, nota, sinal = false }: { centavos: number; nota?: string | null; sinal?: boolean }) {
   return <div className={estilosLista.valor}>
     <strong className={sinal && centavos < 0 ? styles.negativo : undefined}>{reais(centavos)}</strong>
-    {nota ? <small>{nota}</small> : null}
+    {nota ? <small className={styles.notaDoValor}>{nota}</small> : null}
   </div>;
 }
 
