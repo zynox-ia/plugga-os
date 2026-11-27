@@ -4,6 +4,7 @@ import { Banknote, CalendarClock, Leaf, Percent, PiggyBank, TrendingUp, Zap, typ
 
 import { formatarReais } from "../../../lib/propostas";
 import { consumoDasContas } from "../../../lib/propostas-contas";
+import { avisoDoFioB } from "../../../lib/propostas-premissas";
 import { formatarDecimal, ROTULO_DO_MES, type EntradasDaProposta, type ResultadoDaProposta } from "../../../lib/propostas-solar";
 import { AZUL_CLARO, AZUL_ESCURO, GraficoDeColunas } from "../../graficos/grafico-de-colunas";
 import { GraficoDeFluxoDeCaixa } from "./grafico-de-fluxo";
@@ -30,7 +31,7 @@ export function ResultadoParaOCliente({ entradas, resultado }: { entradas: Entra
     { rotulo: "Economia por mês", valor: formatarReais(resultado.economiaMensal, true), detalhe: "média de um ano cheio", icone: Banknote },
     { rotulo: "Economia por ano", valor: formatarReais(resultado.economiaAnual, true), detalhe: "no primeiro ano cheio", icone: PiggyBank },
     { rotulo: "Retorno (payback)", valor: tempoDeRetorno(resultado.paybackMeses), detalhe: resultado.paybackMeses === null ? "sem retorno em 25 anos" : `${resultado.paybackMeses} meses`, icone: CalendarClock },
-    { rotulo: "TIR", valor: resultado.tir === null ? "—" : `${formatarDecimal(resultado.tir * 100, 1)}% ao ano`, detalhe: "taxa interna de retorno", icone: Percent },
+    { rotulo: "TIR", valor: resultado.tirIndefinida ? "Não definida" : resultado.tir === null ? "—" : `${formatarDecimal(resultado.tir * 100, 1)}% ao ano`, detalhe: resultado.tirIndefinida ? "o fluxo tem mais de uma taxa possível" : "taxa interna de retorno", icone: Percent },
     { rotulo: "VPL", valor: formatarReais(resultado.vpl, true), detalhe: `TMA de ${formatarDecimal(p.tma * 100, 1)}% ao ano`, icone: TrendingUp },
     { rotulo: "Economia em 25 anos", valor: formatarReais(resultado.economia25Anos, true), detalhe: `inflação da energia de ${formatarDecimal(p.inflacaoDaEnergia * 100, 1)}% ao ano`, icone: PiggyBank },
     { rotulo: "CO₂ evitado", valor: `${formatarDecimal(resultado.co2Kg / 1000, 1)} t`, detalhe: `${formatarDecimal(resultado.arvores, 0)} árvores equivalentes`, icone: Leaf },
@@ -52,5 +53,6 @@ export function ResultadoParaOCliente({ entradas, resultado }: { entradas: Entra
       vazio={{ titulo: "Ainda sem números", texto: "Informe as contas de energia e o kit para ver a geração." }} />
     <GraficoDeFluxoDeCaixa anos={resultado.anos} investimento={resultado.preco.valor} />
     <TabelaDeAnos anos={resultado.anos} />
+    <p className={styles.hipotese} role="note">{avisoDoFioB(p.fioBDe2029)}</p>
   </div>;
 }

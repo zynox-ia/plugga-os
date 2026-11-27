@@ -29,6 +29,11 @@ export type Premissas = {
   icmsPct: number;
   /** Taxa mínima de atratividade, para o VPL. */
   tma: number;
+  /**
+   * Fio B (% do valor cheio) a partir de 2029. É uma HIPÓTESE: a Lei 14.300 remete essa regra à ANEEL, que ainda não a
+   * definiu. De 2026 a 2028 valem os 60%, 75% e 90% da lei.
+   */
+  fioBDe2029: number;
   /** Impacto ambiental: kg de CO₂ por kWh da rede, kg que uma árvore absorve em sua vida e custo de plantá-la (centavos). */
   fatorDeEmissaoKgKwh: number;
   kgDeCO2PorArvore: number;
@@ -53,10 +58,17 @@ export const PREMISSAS_PADRAO: Premissas = {
   icmsNaCompensada: false,
   icmsPct: 0.18,
   tma: 0.06,
+  fioBDe2029: 0.9,
   fatorDeEmissaoKgKwh: 0.0385,
   kgDeCO2PorArvore: 150,
   custoDaArvore: 2_000,
 };
 
-/** O Fio B que se paga sobre a energia compensada pela Lei 14.300: 60% em 2026, 75% em 2027 e 90% de 2028 em diante. */
-export const percentualDoFioB = (ano: number) => (ano <= 2026 ? 0.6 : ano === 2027 ? 0.75 : 0.9);
+/**
+ * O Fio B que se paga sobre a energia compensada pela Lei 14.300: 60% em 2026, 75% em 2027 e 90% em 2028. De 2029 em
+ * diante a lei remete à regra que a ANEEL vai definir: vale a hipótese `deDoisMilEVinteENove` (90% por padrão).
+ */
+export const percentualDoFioB = (ano: number, deDoisMilEVinteENove = 0.9) => (ano <= 2026 ? 0.6 : ano === 2027 ? 0.75 : ano === 2028 ? 0.9 : deDoisMilEVinteENove);
+
+/** O aviso de que o resultado é uma simulação com a hipótese do Fio B a partir de 2029. */
+export const avisoDoFioB = (fioBDe2029: number) => `Simulação: a partir de 2029 o Fio B será definido pela regra que a ANEEL ainda vai editar (Lei 14.300). Esta proposta supõe ${Math.round(fioBDe2029 * 1000) / 10}% do valor cheio, como em 2028; o resultado muda se a regra for outra.`;

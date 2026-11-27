@@ -4,7 +4,9 @@ import { describe, it } from "node:test";
 import { contaNova, type ContaDeEnergia } from "../app/lib/propostas-contas.ts";
 import { PREMISSAS_PADRAO, SIMULTANEIDADE_PADRAO, percentualDoFioB, type Premissas } from "../app/lib/propostas-premissas.ts";
 import {
+  analisarTir,
   impactoAmbiental,
+  usarCreditos,
   paybackEmMeses,
   projetarAnos,
   taxaInternaDeRetorno,
@@ -16,12 +18,20 @@ const seca = (parcial: Partial<Premissas> = {}): Premissas => ({
   ...PREMISSAS_PADRAO, simultaneidade: 0, degradacaoPrimeiroAno: 0, degradacaoAnual: 0, inflacaoDaEnergia: 0, opexAnual: 0, trocaDoInversorPct: 0, inicioDaOperacao: "2026-01", ...parcial,
 });
 const conta = (parcial: Partial<ContaDeEnergia> = {}): ContaDeEnergia => ({ ...contaNova({ id: "c1", nome: "UC", distribuidora: "X", tarifa: 1, fioB: 0.3 }), consumoMedioKwh: 1000, consumoMinimoKwh: 50, ...parcial });
+const plano = (anual: number) => Array.from({ length: 12 }, () => anual / 12);
 const projetar = (premissas: Premissas, contas: ContaDeEnergia[] = [conta()], geracaoAnualKwh = 18_000, anos = 1) =>
-  projetarAnos({ contas, geracaoAnualKwh, premissas, investimento: 2_000_000, anos });
+  projetarAnos({ contas, geracaoMensalKwh: plano(geracaoAnualKwh), premissas, investimento: 2_000_000, anos });
 
 describe("o Fio B escalonado pela Lei 14.300", () => {
   it("60% em 2026, 75% em 2027 e 90% de 2028 em diante", () => {
-    assert.deepEqual([2025, 2026, 2027, 2028, 2040].map(percentualDoFioB), [0.6, 0.6, 0.75, 0.9, 0.9]);
+    assert.deepEqual([2025, 2026, 2027, 2028, 2040].map((a) => percentualDoFioB(a)), [0.6, 0.6, 0.75, 0.9, 0.9]);
+  });
+  it("de 2029 em diante a lei remete à ANEEL: o percentual é uma hipótese editável (90% por padrão); 2026 a 2028 seguem a lei", () => {
+    assert.equal(PREMISSAS_PADRAO.fioBDe2029, 0.9);
+    assert.deepEqual([2027, 2028, 2029, 2035].map((a) => percentualDoFioB(a, 0.7)), [0.75, 0.9, 0.7, 0.7]);
+    const anos = projetar(seca({ fioBDe2029: 0.5, inicioDaOperacao: "2028-01" }), [conta()], 18_000, 3);
+    assert.equal(anos[0]!.economia, 1_140_000 - Math.round(11_400 * 0.3 * 0.9 * 100));
+    assert.equal(anos[1]!.economia, 1_140_000 - Math.round(11_400 * 0.3 * 0.5 * 100));
   });
   it("a simultaneidade padrão por tipo de instalação", () => {
     assert.deepEqual(SIMULTANEIDADE_PADRAO, { residencial: 0.3, comercial: 0.4, industrial: 0.2, rural: 0.0005 });
@@ -78,6 +88,23 @@ describe("a projeção ano a ano", () => {
     assert.ok(com!.economia < sem!.economia);
     assert.equal(com!.economia, Math.round(11_400 * 1 * 0.82 * 100 - 11_400 * 0.3 * 0.6 * 100));
   });
+  it("o ICMS incide só na energia compensada, não na consumida na hora (simultânea)", () => {
+    // simultaneidade 40%: 600 kWh/mês na hora (sem ICMS) + 350 compensados (com ICMS de 18% e Fio B de 60%)
+    const [ano] = projetar(seca({ simultaneidade: 0.4, icmsNaCompensada: true, icmsPct: 0.18 }));
+    assert.equal(ano!.economia, Math.round((600 * 12 + 350 * 12 * 0.82 - 350 * 12 * 0.3 * 0.6) * 100));
+  });
+  it("a sazonalidade do primeiro ano parcial vem do perfil mensal, não da média rateada", () => {
+    const perfil = [0, 0, 0, 0, 0, 0, 3000, 3000, 3000, 3000, 3000, 3000];
+    const [parcial] = projetarAnos({ contas: [conta()], geracaoMensalKwh: perfil, premissas: seca({ inicioDaOperacao: "2026-07" }), investimento: 2_000_000, anos: 1 });
+    assert.equal(parcial!.producaoKwh, 18_000);
+    const [rateada] = projetarAnos({ contas: [conta()], geracaoMensalKwh: plano(18_000), premissas: seca({ inicioDaOperacao: "2026-07" }), investimento: 2_000_000, anos: 1 });
+    assert.equal(rateada!.producaoKwh, 9_000);
+  });
+  it("o crédito gerado vale por 60 meses: o acumulado nunca passa dos 61 últimos meses de sobra", () => {
+    const anos = projetarAnos({ contas: [conta()], geracaoMensalKwh: plano(18_000), premissas: seca(), investimento: 2_000_000, anos: 25 });
+    assert.ok(anos[24]!.creditoAcumuladoKwh <= 61 * 1_500, String(anos[24]!.creditoAcumuladoKwh));
+    assert.ok(anos[24]!.creditoAcumuladoKwh < 550 * 12 * 25, "sem expirar, o crédito passaria de 165.000 kWh");
+  });
   it("várias contas dividem a geração pelo % do crédito, cada uma com a tarifa e o Fio B dela", () => {
     const duas = [conta({ id: "a", creditoPct: 50 }), conta({ id: "b", creditoPct: 50, tarifa: 2, fioB: 0.2 })];
     const [ano] = projetar(seca(), duas, 22_800);
@@ -107,7 +134,7 @@ describe("retorno do investimento", () => {
     assert.equal(paybackEmMeses({ investimento: 0, fluxos: [100], mesesDoPrimeiroAno: 12 }), null);
   });
   it("o fluxo de caixa acumulado parte do investimento e soma os fluxos (economia − OPEX − troca de inversor)", () => {
-    const anos = projetarAnos({ contas: [conta()], geracaoAnualKwh: 18_000, premissas: seca({ opexAnual: 0.01, trocaDoInversorPct: 0.2, trocaDoInversorAnos: 2 }), investimento: 2_000_000, anos: 3 });
+    const anos = projetarAnos({ contas: [conta()], geracaoMensalKwh: plano(18_000), premissas: seca({ opexAnual: 0.01, trocaDoInversorPct: 0.2, trocaDoInversorAnos: 2 }), investimento: 2_000_000, anos: 3 });
     // OPEX 1% de R$ 20.000 = R$ 200 por ano; troca de 20% = R$ 4.000 no 2º ano da operação
     assert.equal(anos[0]!.opex, 20_000);
     assert.equal(anos[1]!.trocaDeInversor, 400_000);
@@ -117,7 +144,31 @@ describe("retorno do investimento", () => {
   });
 });
 
+describe("os créditos e o prazo de 60 meses", () => {
+  it("usa primeiro o crédito mais antigo e descarta o que passou de 60 meses", () => {
+    const lotes = [{ mes: 0, kwh: 100 }, { mes: 30, kwh: 50 }];
+    assert.deepEqual(usarCreditos(lotes, 60, 80), { usado: 80, lotes: [{ mes: 0, kwh: 20 }, { mes: 30, kwh: 50 }] });
+    assert.deepEqual(usarCreditos(lotes, 61, 80), { usado: 50, lotes: [] });
+    assert.deepEqual(usarCreditos(lotes, 10, 500), { usado: 150, lotes: [] });
+    assert.deepEqual(usarCreditos([], 5, 10), { usado: 0, lotes: [] });
+  });
+});
+
+describe("TIR com mais de uma raiz", () => {
+  it("fluxo simples tem uma TIR; sem troca de sinal não há; com várias raízes, é indefinida", () => {
+    assert.ok(Math.abs(analisarTir([-1000, 600, 600]).valor! - 0.130662) < 1e-4);
+    assert.deepEqual(analisarTir([-1000, -10]), { valor: null, indefinida: false });
+    // -100, +230, -132: raízes em 10% e 20%
+    assert.deepEqual(analisarTir([-100, 230, -132]), { valor: null, indefinida: true });
+  });
+});
+
 describe("impacto ambiental", () => {
+  it("árvore que absorve zero kg não dá infinito: sem árvores equivalentes", () => {
+    const a = impactoAmbiental(100_000, { ...PREMISSAS_PADRAO, kgDeCO2PorArvore: 0 });
+    assert.deepEqual([a.arvores, a.custoDeplantio], [0, 0]);
+    assert.ok(a.co2Kg > 0);
+  });
   it("CO₂ evitado pela geração, árvores equivalentes e o custo de plantá-las", () => {
     const a = impactoAmbiental(100_000, PREMISSAS_PADRAO);
     assert.equal(a.co2Kg, Math.round(100_000 * PREMISSAS_PADRAO.fatorDeEmissaoKgKwh));

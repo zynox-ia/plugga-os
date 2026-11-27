@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { calcularPreco, ITENS_DE_PRECO_PADRAO, itensComMargemTotal, itemNovo, validarItensDePreco, type ItemDePreco } from "../app/lib/propostas-preco.ts";
+import { calcularPreco, TETO_DO_PRECO, ITENS_DE_PRECO_PADRAO, itensComMargemTotal, itemNovo, validarItensDePreco, type ItemDePreco } from "../app/lib/propostas-preco.ts";
 
 const item = (parcial: Partial<ItemDePreco>): ItemDePreco => ({ id: "x", nome: "Item", tipo: "fixo", valor: 0, comissao: false, lucro: false, ...parcial });
 const base = { custoDoKit: 1_230_000, maoDeObra: 270_000, potenciaKwp: 4.4 };
@@ -40,6 +40,26 @@ describe("o preço por itens configuráveis", () => {
     assert.equal(p.itens[0]!.montante, 0);
     assert.match(validarItensDePreco([item({ tipo: "percentual-do-preco", valor: 10_000 })])!.mensagem, /100%/);
     assert.equal(validarItensDePreco(ITENS_DE_PRECO_PADRAO), null);
+  });
+  it("o preço tem teto monetário (R$ 100 milhões): acima dele há erro e nenhuma conta em centavos perigosos", () => {
+    assert.equal(TETO_DO_PRECO, 10_000_000_000);
+    const alto = calcularPreco({ custoDoKit: 9_000_000_000, maoDeObra: 2_000_000_000, potenciaKwp: 4, itens: [item({ tipo: "percentual-do-preco", valor: 9999 })] });
+    assert.match(alto.erro!, /R\$ 100 milhões/);
+    assert.equal(alto.valor, 0);
+    const bomba = calcularPreco({ custoDoKit: 1, maoDeObra: 0, potenciaKwp: 1e9, itens: [item({ tipo: "por-kwp", valor: 9_999_999_999 })] });
+    assert.ok(bomba.erro);
+    assert.ok(Number.isSafeInteger(bomba.valor));
+    assert.equal(calcularPreco({ ...base, itens: ITENS_DE_PRECO_PADRAO }).erro, null);
+  });
+  it("o arredondamento dos itens fecha com o total: o resíduo vai para o maior item", () => {
+    const p = calcularPreco({ custoDoKit: 5, maoDeObra: 0, potenciaKwp: 1, itens: ITENS_DE_PRECO_PADRAO });
+    assert.equal(p.valor, 7);
+    assert.equal(p.itens.reduce((s, i) => s + i.montante, 0), p.valor - p.custo);
+    assert.deepEqual(p.itens.map((i) => i.montante), [2, 0]);
+    for (const custo of [1, 3, 17, 999, 123_457]) {
+      const q = calcularPreco({ custoDoKit: custo, maoDeObra: 0, potenciaKwp: 1, itens: ITENS_DE_PRECO_PADRAO });
+      assert.equal(q.itens.reduce((s, i) => s + i.montante, 0), q.valor - q.custo, String(custo));
+    }
   });
   it("itens de exemplo com a margem total pedida: comissão de 5% e o resto de lucro", () => {
     assert.deepEqual(itensComMargemTotal(2800).map((i) => i.valor), [2300, 500]);

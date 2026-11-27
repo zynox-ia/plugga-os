@@ -120,6 +120,17 @@ describe("o que falta para avançar na Nova proposta", () => {
     assert.deepEqual(pendencia({ ...pronto(), modulos: 0 }, 3), { etapa: 2, campo: "modulos" });
     assert.equal(pendencia({ ...pronto(), modulos: 0 }, 2), null);
   });
+  it("módulo de 0 Wp trava o Dimensionamento, com o erro no campo da potência do módulo", () => {
+    const r = { ...pronto(), premissas: { ...pronto().premissas, potenciaDoModuloWp: 0 }, modulos: 8 };
+    assert.deepEqual(pendencia(r, 3), { etapa: 2, campo: "potenciaDoModulo" });
+    assert.equal(pendencia(r, 2), null);
+    // sem módulos editados, o 0 Wp zera a sugestão: ainda assim o erro é o da potência do módulo, não o dos módulos
+    assert.deepEqual(pendencia({ ...pronto(), premissas: { ...pronto().premissas, potenciaDoModuloWp: 0 } }, 3), { etapa: 2, campo: "potenciaDoModulo" });
+  });
+  it("preço acima do teto trava o Preço, no campo dos itens", () => {
+    const r = { ...pronto(), maoDeObra: 9_999_999_999, itensDePreco: [{ id: "f", nome: "Fixo", tipo: "fixo" as const, valor: 9_999_999_999, comissao: false, lucro: false }] };
+    assert.deepEqual(pendencia(r, 5), { etapa: 4, campo: "itens" });
+  });
   it("zero inversores: o Kit abre, mas não deixa passar nem salvar, e o foco é o campo de inversores", () => {
     const r = { ...pronto(), ajustes: { inversores: 0 } };
     assert.equal(pendencia(r, 3), null);

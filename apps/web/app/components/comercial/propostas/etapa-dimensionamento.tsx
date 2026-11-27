@@ -20,7 +20,7 @@ export function EtapaDimensionamento({ r, mudar, entradas, resultado, erroDoKit 
   return <div className={visao.resumo}>
     <section className={visao.secao} aria-labelledby="etapa-premissas">
       <h3 id="etapa-premissas">Premissas</h3>
-      <BlocoDePremissas premissas={p} aoMudar={(parcial) => mudar({ premissas: { ...p, ...parcial } })} />
+      <BlocoDePremissas premissas={p} aoMudar={(parcial) => mudar({ premissas: { ...p, ...parcial } })} {...(!(p.potenciaDoModuloWp > 0) ? { erroDoModulo: "Informe a potência do módulo (Wp)." } : erroDoKit?.campo === "potenciaDoModulo" ? { erroDoModulo: erroDoKit.mensagem } : {})} />
     </section>
 
     <section className={visao.secao} aria-labelledby="etapa-sistema">

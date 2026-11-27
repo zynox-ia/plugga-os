@@ -105,6 +105,11 @@ describe("dimensionamento", () => {
     assert.equal(validarKit({ ...ok, inversorKw: 75 }, 100)?.campo, "inversores");
     assert.equal(validarKit({ ...ok, inversorKw: 75, inversores: 2 }, 100), null);
   });
+  it("módulo sem potência (0 Wp, infinita ou inválida) não passa: a potência instalada do kit precisa ser positiva e finita", () => {
+    const ok = kitSugerido({ modulos: 8, inversorKw: 4 });
+    for (const potencia of [0, -1, Infinity, NaN]) assert.equal(validarKit(ok, potencia)?.campo, "potenciaDoModulo", String(potencia));
+    assert.equal(validarKit({ ...ok, modulos: 0 }, 0)?.campo, "modulos");
+  });
   it("potência, consumo ou premissa que não é número finito não sugere nada", () => {
     for (const entrada of [{ consumoMedioKwh: Infinity, irradiacao: 5, rendimento: 0.8, potenciaDoModuloWp: 550 }, { consumoMedioKwh: 500, irradiacao: Infinity, rendimento: 0.8, potenciaDoModuloWp: 550 }, { consumoMedioKwh: 500, irradiacao: 5, rendimento: 0.8, potenciaDoModuloWp: Infinity }, { consumoMedioKwh: NaN, irradiacao: 5, rendimento: 0.8, potenciaDoModuloWp: 550 }]) {
       assert.deepEqual(dimensionar(entrada), { potenciaSugeridaKwp: 0, modulos: 0, potenciaKwp: 0, inversorKw: 0, inversores: 0 });

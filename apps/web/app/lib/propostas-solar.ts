@@ -11,7 +11,7 @@
 import { consumoDasContas, type ContaDeEnergia, type TipoDeInstalacao } from "./propostas-contas.ts";
 import { PREMISSAS_PADRAO, type Premissas } from "./propostas-premissas.ts";
 import { calcularPreco, type ItemDePreco, type PrecoDaProposta } from "./propostas-preco.ts";
-import { impactoAmbiental, mesesDoPrimeiroAno, paybackEmMeses, projetarAnos, taxaInternaDeRetorno, valorPresenteLiquido, type LinhaDoAno } from "./propostas-retorno.ts";
+import { analisarTir, impactoAmbiental, mesesDoPrimeiroAno, paybackEmMeses, projetarAnos, valorPresenteLiquido, type LinhaDoAno } from "./propostas-retorno.ts";
 
 export { PREMISSAS_PADRAO, type Premissas, type PrecoDaProposta };
 
@@ -132,11 +132,12 @@ export function kitSugerido({ modulos, inversorKw, inversores }: { modulos: numb
   return { modulos, inversorKw, inversores: inversores ?? (inversorKw > 0 ? 1 : 0), estruturas: modulos, protecoes: modulos > 0 ? 1 : 0 };
 }
 
-export type ErroDoKit = { campo: "modulos" | "inversorKw" | "inversores"; mensagem: string };
+export type ErroDoKit = { campo: "modulos" | "potenciaDoModulo" | "inversorKw" | "inversores"; mensagem: string };
 
 /** O kit pode ir à proposta? Ao menos um módulo, um inversor com potência, e a capacidade total aceita a potência do sistema (CC/CA de até 1,3). */
 export function validarKit(kit: KitQuantidades, potenciaKwp: number): ErroDoKit | null {
   if (!(kit.modulos > 0)) return { campo: "modulos", mensagem: "Informe ao menos um módulo." };
+  if (!(potenciaKwp > 0) || !Number.isFinite(potenciaKwp)) return { campo: "potenciaDoModulo", mensagem: "Informe a potência do módulo (Wp): sem ela o sistema não tem potência." };
   if (!(kit.inversorKw > 0)) return { campo: "inversorKw", mensagem: "Escolha a potência do inversor." };
   if (!(kit.inversores >= 1)) return { campo: "inversores", mensagem: "Informe ao menos um inversor." };
   const capacidade = potenciaMaximaDoInversor(kit.inversorKw, kit.inversores);
@@ -245,6 +246,8 @@ export type ResultadoDaProposta = {
   resultadoLiquido25Anos: number;
   paybackMeses: number | null;
   tir: number | null;
+  /** O fluxo tem mais de uma TIR possível: não há um valor único a mostrar. */
+  tirIndefinida: boolean;
   vpl: number;
   co2Kg: number;
   arvores: number;
@@ -264,8 +267,9 @@ export function calcularProposta(e: EntradasDaProposta): ResultadoDaProposta {
   const custoDoKit = soma(linhas.map((l) => l.total));
   const preco = calcularPreco({ custoDoKit, maoDeObra: e.maoDeObra, potenciaKwp, itens: e.itensDePreco });
   const geracaoAnual = soma(geracao);
-  const anos = projetarAnos({ contas: e.contas, geracaoAnualKwh: geracaoAnual, premissas: p, investimento: preco.valor });
+  const anos = projetarAnos({ contas: e.contas, geracaoMensalKwh: geracao, premissas: p, investimento: preco.valor });
   const fluxos = [-preco.valor, ...anos.map((a) => a.fluxo)];
+  const tir = analisarTir(fluxos);
   const fracaoDoPrimeiroAno = mesesDoPrimeiroAno(p) / 12;
   const economiaAnual = anos[0] ? Math.round(anos[0].economia / fracaoDoPrimeiroAno) : 0;
   const ambiental = impactoAmbiental(soma(anos.map((a) => a.producaoKwh)), p);
@@ -287,7 +291,8 @@ export function calcularProposta(e: EntradasDaProposta): ResultadoDaProposta {
     economia25Anos: anos[anos.length - 1]?.economiaAcumulada ?? 0,
     resultadoLiquido25Anos: (anos[anos.length - 1]?.fluxoAcumulado ?? 0),
     paybackMeses: paybackEmMeses({ investimento: preco.valor, fluxos: anos.map((a) => a.fluxo), mesesDoPrimeiroAno: mesesDoPrimeiroAno(p) }),
-    tir: taxaInternaDeRetorno(fluxos),
+    tir: tir.valor,
+    tirIndefinida: tir.indefinida,
     vpl: Math.round(valorPresenteLiquido(fluxos, p.tma)),
     ...ambiental,
   };

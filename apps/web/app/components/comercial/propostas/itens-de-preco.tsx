@@ -15,8 +15,8 @@ const emReais = (centavos: number) => (centavos / 100).toFixed(2);
  * Os itens que compõem o preço sobre o custo: percentual do preço, do kit ou do serviço, por kWp e valor fixo, cada um
  * marcado como comissão e/ou lucro. Os padrões (lucro e comissão) ficam à vista; o montante de cada item é calculado ao lado.
  */
-export function ItensDePreco({ itens, calculados, aoMudar }: { itens: readonly ItemDePreco[]; calculados: readonly ItemCalculado[]; aoMudar: (itens: ItemDePreco[]) => void }) {
-  const erro = validarItensDePreco(itens);
+export function ItensDePreco({ itens, calculados, erroDoPreco, aoMudar }: { itens: readonly ItemDePreco[]; calculados: readonly ItemCalculado[]; erroDoPreco: string | null; aoMudar: (itens: ItemDePreco[]) => void }) {
+  const erro = validarItensDePreco(itens) ?? (erroDoPreco ? { mensagem: erroDoPreco } : null);
   const trocar = (id: string, parcial: Partial<ItemDePreco>) => aoMudar(itens.map((i) => (i.id === id ? { ...i, ...parcial } : i)));
   return <div className={styles.itens} data-campo="itens">
     {itens.map((item, k) => {

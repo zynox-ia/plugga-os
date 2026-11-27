@@ -149,15 +149,16 @@ export type Pendencia = { etapa: number; campo: string };
  * de energia (consumo, tarifa, crédito fechando em 100%) e a cidade, módulos e porte do inversor, quantidade e
  * capacidade dos inversores, cotação vencedora. O kit só trava ao sair da etapa Kit (índice 3) para a frente.
  */
-export function pendenciaDoRascunho(r: RascunhoDaProposta, entradas: EntradasDaProposta, resultado: Pick<ResultadoDaProposta, "potenciaKwp">, ate: number): Pendencia | null {
+export function pendenciaDoRascunho(r: RascunhoDaProposta, entradas: EntradasDaProposta, resultado: Pick<ResultadoDaProposta, "potenciaKwp" | "preco">, ate: number): Pendencia | null {
   if (ate > 0 && !r.leadId) return { etapa: 0, campo: "leadId" };
   const erroDasContas = ate > 1 ? validarContas(r.contas) : null;
   if (erroDasContas) return { etapa: 1, campo: erroDasContas.campo };
   if (ate > 1 && !r.cidadeId) return { etapa: 1, campo: "cidadeId" };
-  const erroDoPreco = ate > 4 ? validarItensDePreco(r.itensDePreco) : null;
+  const erroDoPreco = ate > 4 ? validarItensDePreco(r.itensDePreco) ?? (resultado.preco.erro ? { mensagem: resultado.preco.erro } : null) : null;
   if (erroDoPreco) return { etapa: 4, campo: "itens" };
+  if (ate > 2 && !(r.premissas.potenciaDoModuloWp > 0 && Number.isFinite(r.premissas.potenciaDoModuloWp))) return { etapa: 2, campo: "potenciaDoModulo" };
   const erro = validarKit(entradas.kit, resultado.potenciaKwp);
-  if (erro && ate > 2 && (erro.campo === "modulos" || erro.campo === "inversorKw")) return { etapa: 2, campo: erro.campo };
+  if (erro && ate > 2 && (erro.campo === "modulos" || erro.campo === "potenciaDoModulo" || erro.campo === "inversorKw")) return { etapa: 2, campo: erro.campo };
   if (erro && ate > 3) return { etapa: 3, campo: erro.campo };
   if (ate > 5 && !entradas.cotacaoVencedoraId) return { etapa: 3, campo: "cotacao" };
   return null;

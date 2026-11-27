@@ -31,7 +31,7 @@ export function EtapaPreco({ r, mudar, entradas, resultado, hoje }: PropsDaEtapa
     <section className={visao.secao} aria-labelledby="etapa-valor">
       <h3 id="etapa-valor">Preço</h3>
       <div className={styles.campos}>
-        <CurrencyField label="Mão de obra e instalação" mascaraDeCentavos maximoDeAlgarismos={12} value={emReais(entradas.maoDeObra)} onValueChange={(v) => mudar({ maoDeObra: paraCentavos(v) })} />
+        <CurrencyField label="Mão de obra e instalação" mascaraDeCentavos maximoDeAlgarismos={10} value={emReais(entradas.maoDeObra)} onValueChange={(v) => mudar({ maoDeObra: paraCentavos(v) })} />
       </div>
       {r.maoDeObra !== null ? <div className={styles.acoesDaSecao}><Button variant="secondary" size="sm" icon={<RotateCcw size={14} />} onClick={() => mudar({ maoDeObra: null })}>Voltar à sugestão ({formatarReais(MAO_DE_OBRA_POR_KWP, true)} por kWp)</Button></div> : null}
       <dl className={`${visao.grade} ${styles.composicao}`}>
@@ -47,7 +47,7 @@ export function EtapaPreco({ r, mudar, entradas, resultado, hoje }: PropsDaEtapa
 
     <section className={visao.secao} aria-labelledby="etapa-itens">
       <h3 id="etapa-itens">Itens do preço</h3>
-      <ItensDePreco itens={r.itensDePreco} calculados={preco.itens} aoMudar={(itensDePreco) => mudar({ itensDePreco })} />
+      <ItensDePreco itens={r.itensDePreco} calculados={preco.itens} erroDoPreco={preco.erro} aoMudar={(itensDePreco) => mudar({ itensDePreco })} />
     </section>
 
     <section className={visao.secao} aria-labelledby="etapa-pagamento">

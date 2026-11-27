@@ -36,6 +36,13 @@ export function validarItensDePreco(itens: readonly ItemDePreco[]): { mensagem: 
   return soma >= 10_000 ? { mensagem: `Os percentuais do preço somam ${soma / 100}%; precisam ficar abaixo de 100%.` } : null;
 }
 
+/**
+ * O teto do preço, em centavos (R$ 100 milhões). Antes de qualquer conta com os itens, cada parcela e a soma são
+ * conferidas contra ele: acima disso há erro e o valor fica zerado, e nenhuma multiplicação passa de 10^14, bem
+ * abaixo do maior inteiro seguro.
+ */
+export const TETO_DO_PRECO = 10_000_000_000;
+
 export type PrecoDaProposta = {
   custoDoKit: number;
   maoDeObra: number;
@@ -47,21 +54,32 @@ export type PrecoDaProposta = {
   margem: number;
   comissao: number;
   lucro: number;
+  /** Por que o preço não pôde ser calculado (acima do teto); nulo quando está tudo certo. */
+  erro: string | null;
 };
+
+const MENSAGEM_DO_TETO = "O preço passa de R$ 100 milhões; confira os valores e as quantidades.";
 
 export function calcularPreco({ custoDoKit, maoDeObra, potenciaKwp, itens }: { custoDoKit: number; maoDeObra: number; potenciaKwp: number; itens: readonly ItemDePreco[] }): PrecoDaProposta {
   const custo = custoDoKit + maoDeObra;
+  const vazio = (erro: string | null): PrecoDaProposta => ({ custoDoKit, maoDeObra, custo, itens: itens.map((i) => ({ ...i, montante: 0 })), valor: 0, margem: 0, comissao: 0, lucro: 0, erro });
+  const dentroDoTeto = (n: number) => Number.isFinite(n) && n >= 0 && n <= TETO_DO_PRECO;
+  if (!dentroDoTeto(custoDoKit) || !dentroDoTeto(maoDeObra) || !dentroDoTeto(custo)) return vazio(MENSAGEM_DO_TETO);
   const somaDoPreco = validarItensDePreco(itens) ? 0 : somaDosPercentuaisDoPreco(itens);
-  const fixos = itens.map((i) => {
-    if (i.tipo === "percentual-do-kit") return Math.round((custoDoKit * i.valor) / 10_000);
-    if (i.tipo === "percentual-do-servico") return Math.round((maoDeObra * i.valor) / 10_000);
-    if (i.tipo === "por-kwp") return Math.round(i.valor * potenciaKwp);
-    if (i.tipo === "fixo") return i.valor;
-    return 0;
-  });
+  // Cada item é conferido antes de virar dinheiro: valor × kWp pode estourar o inteiro seguro, então a conta é feita em ponto flutuante só para conferir.
+  const bruto = itens.map((i) => (i.tipo === "percentual-do-kit" ? (custoDoKit * i.valor) / 10_000 : i.tipo === "percentual-do-servico" ? (maoDeObra * i.valor) / 10_000 : i.tipo === "por-kwp" ? i.valor * potenciaKwp : i.tipo === "fixo" ? i.valor : 0));
+  if (!bruto.every(dentroDoTeto) || !dentroDoTeto(custo + bruto.reduce((s, v) => s + v, 0))) return vazio(MENSAGEM_DO_TETO);
+  const fixos = bruto.map((v) => Math.round(v));
   const base = custo + fixos.reduce((s, v) => s + v, 0);
   const valor = somaDoPreco > 0 ? Math.round((base * 10_000) / (10_000 - somaDoPreco)) : base;
+  if (!dentroDoTeto(valor)) return vazio(MENSAGEM_DO_TETO);
   const calculados: ItemCalculado[] = itens.map((i, k) => ({ ...i, montante: i.tipo === "percentual-do-preco" ? (somaDoPreco > 0 ? Math.round((valor * i.valor) / 10_000) : 0) : (fixos[k] ?? 0) }));
+  // O arredondamento de cada percentual pode não fechar com o total: o resíduo vai para o maior item do preço.
+  if (somaDoPreco > 0) {
+    const residuo = valor - base - calculados.filter((i) => i.tipo === "percentual-do-preco").reduce((s, i) => s + i.montante, 0);
+    const maior = calculados.reduce((m, i, k) => (i.tipo === "percentual-do-preco" && (m < 0 || i.montante > calculados[m]!.montante) ? k : m), -1);
+    if (residuo !== 0 && maior >= 0) calculados[maior] = { ...calculados[maior]!, montante: calculados[maior]!.montante + residuo };
+  }
   const total = (marca: "comissao" | "lucro") => calculados.filter((i) => i[marca]).reduce((s, i) => s + i.montante, 0);
-  return { custoDoKit, maoDeObra, custo, itens: calculados, valor, margem: valor - custo, comissao: total("comissao"), lucro: total("lucro") };
+  return { custoDoKit, maoDeObra, custo, itens: calculados, valor, margem: valor - custo, comissao: total("comissao"), lucro: total("lucro"), erro: null };
 }
