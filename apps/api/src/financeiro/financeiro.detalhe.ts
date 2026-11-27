@@ -72,6 +72,11 @@ function resumoDoHistorico(h: ItemDoHistorico): { tipo: EventoDoLancamento["tipo
     case "conciliado":
       // O marco "Conciliado com o extrato" vem das colunas; no histórico, só o desfazer (o motivo vai no texto).
       return d.acao === "desfeito" ? { tipo: "conciliado", resumo: "Conciliação desfeita" } : null;
+    // A NF é uma nota do cadastro (PLU-361): o gatilho do banco registra o vínculo e a saída dele no histórico da cobrança.
+    case "nf_vinculada":
+      return { tipo: "nf_registrada", resumo: `NF nº ${String(d.numero ?? "")} registrada` };
+    case "nf_desvinculada":
+      return { tipo: "nf_desvinculada", resumo: `NF nº ${String(d.numero ?? "")} ${d.motivo === "cancelada" ? "cancelada" : d.motivo === "excluida" ? "excluída" : "desvinculada da cobrança"}` };
     case "anexo_substituido":
       return { tipo: "anexo_substituido", resumo: `${NOME_DO_ANEXO[d.anexo as TipoDeAnexo] ?? "Anexo"} substituído; o anterior segue no histórico` };
     // Os itens antigos do OMIE (integração extinta em 24/11/2026) e os desconhecidos não aparecem.
@@ -88,7 +93,8 @@ export function linhaDoTempo(l: MarcosDoLancamento, historico: ItemDoHistorico[]
   };
   marco("criado", l.createdAt, l.criadoPor, l.tipo === "saida" ? "Conta a pagar criada" : "Cobrança gerada");
   marco("aprovado", l.aprovadoEm, l.aprovadoPor, "Aprovada");
-  marco("nf_registrada", l.nfRegistradaEm, l.nfRegistradaPor, `NF ${l.nfNumero ?? ""} registrada`.replace("  ", " "));
+  // O registro anterior ao cadastro de notas (só leitura); as notas novas entram pelo histórico.
+  marco("nf_registrada", l.nfRegistradaEm, l.nfRegistradaPor, `NF ${l.nfNumero ?? ""} registrada (registro anterior ao cadastro de notas)`.replace("  ", " "));
   marco("boleto_registrado", l.boletoRegistradoEm, l.boletoRegistradoPor, "Boleto gerado");
   marco("enviado", l.enviadoEm, l.enviadoPor, `Enviada ao cliente por ${l.envioCanal ?? "contato"}`);
   marco("pago", l.pagamentoRegistradoEm, l.pagamentoRegistradoPor, "Pagamento registrado");

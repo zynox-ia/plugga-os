@@ -39,7 +39,8 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     empresa: "plugga", fornecedorId: ids.fornecedor, categoriaId: ids.despesaPlugga, contaCorrenteId: ids.contaPlugga,
     descricao: `${marca} conta`, valor: "100.00", vencimento: "2026-11-30", forma: "boleto", ...dados,
   }), principal);
-  const agir = (id: string, acao: unknown) => repositorio.executarAcao(id, acaoDoLancamentoSchema.parse(acao), principal, papel, AGORA);
+  // A NF da cobrança é uma nota: as funções do banco que dão o cliente a ela conferem a tela pela sessão.
+  const agir = (id: string, acao: unknown) => comoAdmin(() => repositorio.executarAcao(id, acaoDoLancamentoSchema.parse(acao), principal, papel, AGORA));
   const novaCobranca = async (competencia: string) => (await prisma.lancamento.create({
     data: { tipo: "entrada", companyId: "plugga", clientId: ids.cliente, categoriaId: ids.receitaPlugga, descricao: `${marca} cobrança ${competencia}`, valor: 50, vencimento: AGORA, competencia, etapa: "gerada", origem: "cobranca_manual" },
     select: { id: true },
@@ -72,6 +73,9 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     await prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
       const lancamentos = { lancamento: { descricao: { startsWith: marca } } };
+      // As NFs das cobranças são notas (PLU-361): saem antes dos lançamentos que elas citam.
+      await tx.$executeRaw`DELETE FROM public.historico_de_nota_fiscal WHERE nota_fiscal_id IN (SELECT n.id FROM public.notas_fiscais n JOIN public.lancamentos l ON l.id = n.lancamento_id WHERE l.descricao LIKE ${`${marca}%`})`;
+      await tx.$executeRaw`DELETE FROM public.notas_fiscais WHERE lancamento_id IN (SELECT id FROM public.lancamentos WHERE descricao LIKE ${`${marca}%`})`;
       await tx.omieEnvio.deleteMany({ where: lancamentos });
       await tx.omieLancamento.deleteMany({ where: lancamentos });
       await tx.anexoDeLancamento.deleteMany({ where: lancamentos });
@@ -261,7 +265,7 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
 
   it("depois do boleto, corrigir o valor exige o boleto novo; os comprovantes do período saem com o nome padronizado", async () => {
     const id = await novaCobranca("2027-07");
-    await agir(id, { acao: "registrar_nf", numero: "NFS-e 7" });
+    await agir(id, { acao: "registrar_nf", numero: "7" });
     await anexar(id, "boleto");
     await agir(id, { acao: "registrar_boleto" });
     // O relógio dos anexos deste teste anda à frente do das ações: o registro do boleto vem depois do anexo.
@@ -284,7 +288,7 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
 
   it("o ZIP do período inclui o comprovante liquidado às 23:59 do último dia, e não o do dia seguinte (PLU-337)", async () => {
     const id = await novaCobranca("2027-08");
-    await agir(id, { acao: "registrar_nf", numero: "NFS-e 8" });
+    await agir(id, { acao: "registrar_nf", numero: "8" });
     await anexar(id, "boleto");
     await agir(id, { acao: "registrar_boleto" });
     await anexar(id, "comprovante");
@@ -299,7 +303,7 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
 
   it("a cobrança anda NF → boleto (com o anexo) → envio → cobrança → recebimento", async () => {
     const id = await novaCobranca("2027-03");
-    await agir(id, { acao: "registrar_nf", numero: "NFS-e 2026/000402" });
+    await agir(id, { acao: "registrar_nf", numero: "402" });
     await expect(agir(id, { acao: "registrar_boleto" })).rejects.toMatchObject({ detalhes: [{ campo: "boleto" }] });
     await anexar(id, "boleto");
     await agir(id, { acao: "registrar_boleto" });
@@ -307,7 +311,7 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     await agir(id, { acao: "registrar_cobranca", canal: "WhatsApp", nota: "Pediu a 2ª via" });
     await agir(id, { acao: "registrar_recebimento", contaCorrenteId: ids.contaPlugga, recebidoEm: "2026-11-23", valor: "48.00" });
     const detalhe = await repositorio.obter(id, papel, AGORA);
-    expect(detalhe).toMatchObject({ etapa: "recebida", nf: { numero: "NFS-e 2026/000402" }, envio: { canal: "E-mail" }, marcos: { recebido: { valor: "48.00" } } });
+    expect(detalhe).toMatchObject({ etapa: "recebida", nf: { numero: "402" }, envio: { canal: "E-mail" }, marcos: { recebido: { valor: "48.00" } } });
     expect(detalhe.cobrancas).toEqual([expect.objectContaining({ canal: "WhatsApp", nota: "Pediu a 2ª via" })]);
     // O canal é texto livre: fica no lançamento e na linha do tempo, nunca no evento.
     const eventos = await prisma.eventLog.findMany({ where: { entityId: id }, select: { payload: true } });

@@ -176,7 +176,7 @@ describe("ações da PLU-337", () => {
   });
 
   it("a entrada anda gerada → NF → boleto (com o anexo) → enviada → recebida", () => {
-    expect(planejarAcao(entrada(), { acao: "registrar_nf", numero: "NFS-e 1" }, SEM_ANEXOS, AGORA)).toMatchObject({ etapa: "nf_emitida" });
+    expect(planejarAcao(entrada(), { acao: "registrar_nf", numero: "1" }, SEM_ANEXOS, AGORA)).toMatchObject({ etapa: "nf_emitida", nf: { numero: "1", serie: null, modelo: null } });
     expect(planejarAcao(entrada({ etapa: "nf_emitida" }), { acao: "registrar_boleto" }, SEM_ANEXOS, AGORA)).toMatchObject({ codigo: "CONFLITO_ESTADO", campo: "boleto" });
     expect(planejarAcao(entrada({ etapa: "nf_emitida" }), { acao: "registrar_boleto" }, { comprovante: false, boleto: true }, AGORA)).toMatchObject({ etapa: "boleto_gerado" });
     expect(planejarAcao(entrada({ etapa: "boleto_gerado" }), { acao: "registrar_envio", canal: "E-mail" }, SEM_ANEXOS, AGORA)).toMatchObject({ etapa: "enviada" });
@@ -184,7 +184,7 @@ describe("ações da PLU-337", () => {
       .toMatchObject({ etapa: "recebida" });
     // Fora de ordem, conflito.
     expect(planejarAcao(entrada(), { acao: "registrar_envio", canal: "E-mail" }, SEM_ANEXOS, AGORA)).toMatchObject({ codigo: "CONFLITO_ESTADO" });
-    expect(planejarAcao(saida(), { acao: "registrar_nf", numero: "x" }, SEM_ANEXOS, AGORA)).toMatchObject({ codigo: "CONFLITO_ESTADO" });
+    expect(planejarAcao(saida(), { acao: "registrar_nf", numero: "1" }, SEM_ANEXOS, AGORA)).toMatchObject({ codigo: "CONFLITO_ESTADO" });
   });
 
   it("a cobrança registrada não muda a etapa; corrigir o valor até conciliar, e o liquidado só pela gerência", () => {

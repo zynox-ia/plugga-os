@@ -149,11 +149,21 @@ export const SEM_ANEXOS: AnexosAtuais = { comprovante: false, boleto: false, bol
 
 export type Recusa = { codigo: "CONFLITO_ESTADO" | "REQUISICAO_INVALIDA"; mensagem: string; campo?: string };
 
+/** O que a ação "registrar NF" diz da nota (PLU-361); o que falta (emissão, valor, modelo) a ficha completa com o lançamento. */
+export type NfDaAcao = {
+  numero: string;
+  serie: string | null;
+  chaveDeAcesso: string | null;
+  emitidaEm: string | null;
+  valor: string | null;
+  modelo: "nfe" | "nfse" | "outra" | null;
+};
+
 export type Plano =
   | { tipo: "aprovar"; etapa: "aprovada" }
   | { tipo: "cancelar"; motivo: string }
   | { tipo: "corrigir_valor"; valor: string; motivo: string }
-  | { tipo: "registrar_nf"; etapa: "nf_emitida"; numero: string }
+  | { tipo: "registrar_nf"; etapa: "nf_emitida"; nf: NfDaAcao }
   | { tipo: "registrar_boleto"; etapa: "boleto_gerado" }
   | { tipo: "registrar_envio"; etapa: "enviada"; canal: string }
   | { tipo: "registrar_cobranca"; canal: string; nota: string | null }
@@ -190,7 +200,11 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
       }
       return { tipo: "corrigir_valor", valor: acao.valor, motivo: acao.motivo };
     case "registrar_nf":
-      return soEntrada(l) ?? etapaExigida(l, ["gerada"], "A NF é registrada na cobrança gerada.") ?? { tipo: "registrar_nf", etapa: "nf_emitida", numero: acao.numero };
+      return soEntrada(l) ?? etapaExigida(l, ["gerada"], "A NF é registrada na cobrança gerada.") ?? {
+        tipo: "registrar_nf",
+        etapa: "nf_emitida",
+        nf: { numero: acao.numero, serie: acao.serie ?? null, chaveDeAcesso: acao.chaveDeAcesso ?? null, emitidaEm: acao.emitidaEm ?? null, valor: acao.valor ?? null, modelo: acao.modelo ?? null },
+      };
     case "registrar_boleto":
       return soEntrada(l) ?? etapaExigida(l, ["nf_emitida"], "O boleto vem depois da NF.")
         ?? (anexos.boleto ? { tipo: "registrar_boleto", etapa: "boleto_gerado" } : conflito("Anexe o boleto antes de registrá-lo.", "boleto"));
@@ -239,7 +253,7 @@ function exemploDe(acao: NomeDaAcaoDoLancamento, agora: Date): AcaoDoLancamento 
   switch (acao) {
     case "cancelar": return { acao, motivo: "x" };
     case "corrigir_valor": return { acao, valor: "1.00", motivo: "x" };
-    case "registrar_nf": return { acao, numero: "x" };
+    case "registrar_nf": return { acao, numero: "1" };
     case "registrar_envio": return { acao, canal: "x" };
     case "registrar_cobranca": return { acao, canal: "x", nota: null };
     case "registrar_pagamento": return { acao, forma: "pix", contaCorrenteId: id, pagoEm: ontem };

@@ -1,13 +1,15 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
 import { Prisma, PrismaClient } from "@prisma/client";
-import { criarNotaSchema, editarNotaSchema, listarNotasQuerySchema, opcoesDasNotasQuerySchema, type Acesso, type CriarNota } from "@plugga/shared";
+import { acaoDoLancamentoSchema, criarNotaSchema, editarNotaSchema, listarNotasQuerySchema, opcoesDasNotasQuerySchema, type Acesso, type CriarNota } from "@plugga/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AuditAppender } from "../src/audit/audit-appender.js";
 import { AcessoNegado, ArquivoRecusado, Conflito, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../src/common/errors/dominio.js";
 import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
+import { papelNoFinanceiro } from "../src/financeiro/financeiro.rules.js";
 import { cruzarComANota, papelNasNotas, type IdentidadeDoXml } from "../src/financeiro/notas-fiscais.rules.js";
+import { PrismaFinanceiroRepository } from "../src/financeiro/prisma-financeiro.repository.js";
 import { PrismaNotasFiscaisRepository, type ArquivoGuardadoDaNota, type TrocaDeArquivo } from "../src/financeiro/prisma-notas-fiscais.repository.js";
 import { contextoBanco } from "../src/prisma/contexto-banco.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
@@ -33,6 +35,7 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
   const login = `${marca}_app`;
   let app: PrismaService;
   let repositorio: PrismaNotasFiscaisRepository;
+  let financeiro: PrismaFinanceiroRepository;
   const pessoas = new Map<string, Pessoa>();
   const ids = { clienteA: "", clienteB: "", fornecedorA: "", fornecedorB: "", categoriaReceita: "", categoriaReceitaWaze: "", categoriaDespesa: "" };
   let ambienteValidado = false;
@@ -83,6 +86,12 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     return { troca, vistas };
   };
   const chaveNova = () => String(Math.floor(Math.random() * 1e15)).padStart(44, "6");
+  const agirNaFicha = (id: string, acao: Record<string, unknown>, por = "receber") =>
+    como(por, () => financeiro.executarAcao(id, acaoDoLancamentoSchema.parse(acao), quem(por).principal, papelNoFinanceiro(quem(por).principal.acesso), AGORA));
+  const ficha = (id: string, por = "receber") => como(por, () => financeiro.obter(id, papelNoFinanceiro(quem(por).principal.acesso), AGORA));
+  const etapaDe = async (id: string) => (await root.lancamento.findUniqueOrThrow({ where: { id }, select: { etapa: true } })).etapa;
+  const historicoDoLancamento = (id: string) => root.$queryRaw<{ tipo: string; dados: { numero: string; motivo?: string } }[]>`
+    SELECT tipo, dados FROM public.historico_de_lancamento WHERE lancamento_id = ${id}::uuid AND tipo IN ('nf_vinculada', 'nf_desvinculada') ORDER BY em, id`;
   const comoRuntime = async <T>(nome: string, fazer: (tx: Prisma.TransactionClient) => Promise<T>) => app.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT set_config('plugga.session_hash', ${quem(nome).hash}, true)`;
     return fazer(tx);
@@ -106,6 +115,7 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     app = new PrismaService({ datasources: { db: { url: url.toString() } } });
     await app.$connect();
     repositorio = new PrismaNotasFiscaisRepository(app, new AuditAppender());
+    financeiro = new PrismaFinanceiroRepository(app, new AuditAppender(), undefined, repositorio);
 
     for (const id of ["plugga", "waze"]) await root.company.upsert({ where: { id }, create: { id, name: id }, update: {} });
     const admin = await root.role.upsert({ where: { key: "admin" }, create: { key: "admin", name: "Admin" }, update: {} });
@@ -144,6 +154,7 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
       await root.$transaction(async (tx) => {
         await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
         await tx.$executeRaw`DELETE FROM public.historico_de_nota_fiscal WHERE nota_fiscal_id IN (SELECT id FROM public.notas_fiscais WHERE registrada_por_id IN (SELECT id FROM public.users WHERE email LIKE ${`${marca}-%`}))`;
+        await tx.$executeRaw`DELETE FROM public.historico_de_lancamento WHERE lancamento_id IN (SELECT id FROM public.lancamentos WHERE descricao LIKE ${`${marca}%`})`;
         await tx.$executeRaw`DELETE FROM public.notas_fiscais WHERE registrada_por_id IN (SELECT id FROM public.users WHERE email LIKE ${`${marca}-%`})`;
         await tx.lancamento.deleteMany({ where: { descricao: { startsWith: marca } } });
         await tx.categoriaFinanceira.deleteMany({ where: { nome: { startsWith: marca } } });
@@ -341,7 +352,7 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     await expect(registrar(entrada({ lancamentoId: randomUUID() }))).rejects.toThrow("não encontrado");
     const id = await registrar(entrada({ lancamentoId: cobranca.id }));
     const nota = await ver(id);
-    expect(nota.lancamento).toMatchObject({ id: cobranca.id, codigo: `CR-${String(cobranca.numero).padStart(4, "0")}`, etapa: "gerada", cancelado: false });
+    expect(nota.lancamento).toMatchObject({ id: cobranca.id, codigo: `CR-${String(cobranca.numero).padStart(4, "0")}`, etapa: "nf_emitida", cancelado: false });
     const segunda = await registrar(entrada({ lancamentoId: cobranca.id })).catch((e: unknown) => e);
     expect(segunda).toBeInstanceOf(Conflito);
     expect((segunda as Conflito).mensagemParaUsuario).toMatch(/já tem a nota nº/);
@@ -370,7 +381,7 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     const nota = await ver(id);
     const ent = await como("fiscal-g", () => repositorio.opcoes(opcoesDasNotasQuerySchema.parse({ tipo: "entrada", empresa: "plugga", busca: `${marca} Cliente` }), quem("fiscal-g").papel));
     expect(ent.contrapartes.map((c) => c.nome).sort()).toEqual([`${marca} Cliente A`, `${marca} Cliente B`]);
-    expect(ent.lancamentos.find((l) => l.id === cobranca.id)).toMatchObject({ notaNumero: nota.numero, etapa: "gerada", empresa: "plugga" });
+    expect(ent.lancamentos.find((l) => l.id === cobranca.id)).toMatchObject({ notaNumero: nota.numero, etapa: "nf_emitida", empresa: "plugga" });
     expect(ent.lancamentos.every((l) => l.empresa === "plugga")).toBe(true);
     const sai = await como("fiscal-g", () => repositorio.opcoes(opcoesDasNotasQuerySchema.parse({ tipo: "saida", busca: `${marca} Fornecedor` }), quem("fiscal-g").papel));
     expect(sai.contrapartes.map((c) => c.nome).sort()).toEqual([`${marca} Fornecedor A`, `${marca} Fornecedor B`]);
@@ -647,6 +658,107 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     expect(nota.historico[0]).toMatchObject({ tipo: "arquivo_substituido", campos: { arquivo: { de: null, para: "nota.xml" } } });
     expect(await como("fiscal-g", () => repositorio.arquivoDaNota(id, quem("fiscal-g").papel))).toEqual(novo);
     await expect(como("fiscal-m", () => repositorio.trocarArquivo(id, troca, quem("fiscal-m").principal, quem("fiscal-m").papel, AGORA))).rejects.toBeInstanceOf(AcessoNegado);
+  });
+
+  // ---------------------------------------------------------------- a ficha da cobrança e a nota
+
+  it("registrar a NF pela ficha cria a nota viva vinculada, leva a cobrança a NF emitida na mesma transação e a ficha a lê", async () => {
+    const cobranca = await lancamento("entrada");
+    const n = numero();
+    await agirNaFicha(cobranca.id, { acao: "registrar_nf", numero: n, emitidaEm: "2026-11-20", valor: "2500.00", modelo: "nfse", serie: "2" });
+    expect(await etapaDe(cobranca.id)).toBe("nf_emitida");
+    const f = await ficha(cobranca.id);
+    expect(f.etapa).toBe("nf_emitida");
+    expect(f.nf).toMatchObject({ numero: n, legado: false, registrada: { por: { id: quem("receber").id } } });
+    const [nota] = (await listar({ lado: "entrada", busca: n })).itens;
+    expect(nota).toMatchObject({ id: f.nf?.notaId, numero: n, serie: "2", modelo: "nfse", valor: "2500.00", emitidaEm: "2026-11-20", estado: "viva", empresa: "plugga", contraparte: { id: ids.clienteA }, lancamento: { id: cobranca.id, etapa: "nf_emitida" } });
+    expect(f.linhaDoTempo.map((e) => e.resumo)).toContain(`NF nº ${n} registrada`);
+    expect((await historicoDoLancamento(cobranca.id)).map((h) => h.tipo)).toEqual(["nf_vinculada"]);
+    // As colunas antigas ficam só para leitura: a ficha não as escreve mais.
+    const [legado] = await root.$queryRaw<{ nf_numero: string | null }[]>`SELECT nf_numero FROM public.lancamentos WHERE id = ${cobranca.id}::uuid`;
+    expect(legado?.nf_numero).toBeNull();
+  });
+
+  it("sem emissão, valor e modelo na ação, a nota nasce com hoje, o valor da cobrança e NFS-e", async () => {
+    const cobranca = await lancamento("entrada");
+    const n = numero();
+    await agirNaFicha(cobranca.id, { acao: "registrar_nf", numero: n });
+    const [nota] = (await listar({ lado: "entrada", busca: n })).itens;
+    expect(nota).toMatchObject({ emitidaEm: "2026-11-27", valor: "2640.00", modelo: "nfse", serie: null });
+  });
+
+  it("o número repetido na ficha é recusado com a mensagem clara e a cobrança segue gerada", async () => {
+    const n = numero();
+    await registrar(entrada({ numero: n, modelo: "nfse" }));
+    const cobranca = await lancamento("entrada");
+    const erro = await agirNaFicha(cobranca.id, { acao: "registrar_nf", numero: n }).catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(Conflito);
+    expect(await etapaDe(cobranca.id)).toBe("gerada");
+    expect((await listar({ lado: "entrada", busca: n })).itens).toHaveLength(1);
+    // Pagar não registra NF de cobrança.
+    await expect(agirNaFicha(cobranca.id, { acao: "registrar_nf", numero: numero() }, "pagar")).rejects.toBeInstanceOf(NaoEncontrado);
+  });
+
+  it("vincular a nota a uma cobrança gerada leva a cobrança a NF emitida, mesmo por quem só tem a tela Fiscal", async () => {
+    const cobranca = await lancamento("entrada");
+    const id = await registrar(entrada());
+    await corrigir(id, { motivo: "É desta cobrança.", lancamentoId: cobranca.id });
+    expect(await etapaDe(cobranca.id)).toBe("nf_emitida");
+    expect((await historicoDoLancamento(cobranca.id)).map((h) => h.tipo)).toEqual(["nf_vinculada"]);
+    // Registrar a nota já vinculada também leva.
+    const outra = await lancamento("entrada");
+    await registrar(entrada({ lancamentoId: outra.id }));
+    expect(await etapaDe(outra.id)).toBe("nf_emitida");
+    // A cobrança que já passou da gerada não volta nem avança por um vínculo novo.
+    const adiante = await lancamento("entrada", { etapa: "enviada" });
+    await registrar(entrada({ lancamentoId: adiante.id }));
+    expect(await etapaDe(adiante.id)).toBe("enviada");
+    expect(await historicoDoLancamento(adiante.id)).toEqual([]);
+  });
+
+  it("cancelar, excluir ou desvincular a nota em NF emitida devolve a cobrança a gerada, com histórico; trocar o vínculo move a etapa", async () => {
+    const a = await lancamento("entrada");
+    const b = await lancamento("entrada");
+    const c = await lancamento("entrada");
+    const idA = await registrar(entrada({ lancamentoId: a.id }));
+    expect(await etapaDe(a.id)).toBe("nf_emitida");
+    await cancelar(idA);
+    expect(await etapaDe(a.id)).toBe("gerada");
+    expect((await historicoDoLancamento(a.id)).map((h) => [h.tipo, h.dados.motivo])).toEqual([["nf_vinculada", undefined], ["nf_desvinculada", "cancelada"]]);
+    const idB = await registrar(entrada({ lancamentoId: b.id }));
+    await excluir(idB);
+    expect(await etapaDe(b.id)).toBe("gerada");
+    expect((await historicoDoLancamento(b.id)).at(-1)?.dados.motivo).toBe("excluida");
+    const idC = await registrar(entrada({ lancamentoId: c.id }));
+    const d = await lancamento("entrada");
+    await corrigir(idC, { motivo: "Era a outra.", lancamentoId: d.id });
+    expect([await etapaDe(c.id), await etapaDe(d.id)]).toEqual(["gerada", "nf_emitida"]);
+    await corrigir(idC, { motivo: "Sem cobrança.", lancamentoId: null });
+    expect(await etapaDe(d.id)).toBe("gerada");
+    const ficha = await como("receber", () => financeiro.obter(d.id, papelNoFinanceiro(quem("receber").principal.acesso), AGORA));
+    expect(ficha.linhaDoTempo.map((e) => e.resumo)).toEqual(expect.arrayContaining([expect.stringMatching(/^NF nº \d+ registrada$/), expect.stringMatching(/^NF nº \d+ desvinculada da cobrança$/)]));
+  });
+
+  it("o banco não deixa a nota sair de uma cobrança que já passou da NF, por nenhum caminho", async () => {
+    const l = await lancamento("entrada", { etapa: "boleto_gerado" });
+    const id = await registrar(entrada({ lancamentoId: l.id }));
+    await expect(root.$executeRaw`UPDATE public.notas_fiscais SET lancamento_id = NULL WHERE id = ${id}::uuid`).rejects.toThrow("sustenta a cobrança");
+    await expect(root.$executeRaw`UPDATE public.notas_fiscais SET estado = 'cancelada', cancelada_em = now(), cancelada_por_id = ${quem("fiscal-g").id}::uuid, cancelamento_motivo = 'x', lancamento_id = NULL WHERE id = ${id}::uuid`).rejects.toThrow("sustenta a cobrança");
+    expect(await etapaDe(l.id)).toBe("boleto_gerado");
+  });
+
+  it("o registro anterior ao cadastro de notas é só leitura: aparece como legado e não volta a etapa se uma nota vinculada depois sair", async () => {
+    const l = await lancamento("entrada", { etapa: "nf_emitida" });
+    await root.$executeRaw`UPDATE public.lancamentos SET nf_numero = 'NFS-e 9', nf_registrada_em = ${AGORA}, nf_registrada_por_id = ${quem("fiscal-g").id}::uuid WHERE id = ${l.id}::uuid`;
+    const f = await ficha(l.id);
+    expect(f.nf).toMatchObject({ numero: "NFS-e 9", notaId: null, legado: true });
+    expect(f.linhaDoTempo.map((e) => e.resumo)).toContain("NF NFS-e 9 registrada (registro anterior ao cadastro de notas)");
+    const id = await registrar(entrada({ lancamentoId: l.id }));
+    expect(await etapaDe(l.id)).toBe("nf_emitida");
+    expect((await ficha(l.id)).nf).toMatchObject({ legado: false, notaId: id });
+    await cancelar(id);
+    expect(await etapaDe(l.id)).toBe("nf_emitida");
+    expect((await ficha(l.id)).nf).toMatchObject({ numero: "NFS-e 9", legado: true });
   });
 
   // ---------------------------------------------------------------- lista e RLS por tela
