@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { ITENS_DE_PRECO_PADRAO } from "../app/lib/propostas-preco.ts";
 import { contaNova, type ContaDeEnergia } from "../app/lib/propostas-contas.ts";
 import {
   calcularProposta,
@@ -17,7 +18,6 @@ import {
   linhasDoKit,
   perfilDeIrradiacao,
   planoDePagamento,
-  precoDaProposta,
   PREMISSAS_PADRAO,
   somarDias,
   totalDaCotacao,
@@ -163,16 +163,6 @@ describe("kit, cotações e preço", () => {
     assert.equal(cotacaoMaisBarata(kit, [A, { ...A, id: "c" }]), "a");
     assert.equal(cotacaoMaisBarata(kit, []), null);
   });
-  it("o valor da proposta é o custo ÷ (1 − margem sobre o preço); os centavos são inteiros", () => {
-    const p = precoDaProposta({ custoDoKit: 1_230_000, maoDeObra: 270_000, margemBp: 2500 });
-    assert.deepEqual(p, { custoDoKit: 1_230_000, maoDeObra: 270_000, custo: 1_500_000, margem: 500_000, valor: 2_000_000, margemBp: 2500 });
-    assert.equal(precoDaProposta({ custoDoKit: 1, maoDeObra: 0, margemBp: 5000 }).valor, 2);
-    assert.equal(precoDaProposta({ custoDoKit: 1001, maoDeObra: 0, margemBp: 3333 }).valor, 1501);
-    assert.equal(precoDaProposta({ custoDoKit: 100, maoDeObra: 0, margemBp: 0 }).valor, 100);
-  });
-  it("margem de 100% ou mais não existe: o valor fica no custo", () => {
-    assert.equal(precoDaProposta({ custoDoKit: 100, maoDeObra: 0, margemBp: 10_000 }).valor, 100);
-  });
 });
 
 describe("condições de pagamento", () => {
@@ -225,7 +215,7 @@ describe("a proposta inteira", () => {
     cotacoes: [A, B],
     cotacaoVencedoraId: "a",
     maoDeObra: 270_000,
-    margemBp: 2500,
+    itensDePreco: ITENS_DE_PRECO_PADRAO,
     condicao: { tipo: "avista", descontoBp: 0 },
     ...parcial,
   });

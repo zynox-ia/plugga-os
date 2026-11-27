@@ -33,7 +33,7 @@ const pronto = () => aoEscolherLead(rascunhoInicial("waze"), lead, cidades);
 describe("o rascunho da Nova proposta", () => {
   it("começa vazio, com as premissas padrão, margem de 25% e pagamento parcelado", () => {
     const r = rascunhoInicial("waze");
-    assert.deepEqual([r.leadId, r.contas.length, r.premissas.perdas, r.margemBp, r.condicao.tipo, r.validadeDias], ["", 0, 0.22, 2500, "parcelado", 15]);
+    assert.deepEqual([r.leadId, r.contas.length, r.premissas.perdas, r.itensDePreco.map((i) => i.valor), r.condicao.tipo, r.validadeDias], ["", 0, 0.22, [2000, 500], "parcelado", 15]);
   });
   it("escolher o lead traz a empresa, a cidade e a irradiação dela, o tipo de instalação, o telhado e as contas de energia", () => {
     const r = pronto();
@@ -96,7 +96,7 @@ describe("das contas de energia às entradas das contas", () => {
     assert.equal(entradasDoRascunho({ ...pronto(), cotacaoId: "sumiu" }, catalogo).cotacaoVencedoraId, "b");
   });
   it("o caminho de volta (nova versão) devolve as mesmas entradas, com as contas", () => {
-    const original = entradasDoRascunho({ ...pronto(), modulos: 12, ajustes: { protecoes: 2 }, cotacaoId: "a", maoDeObra: 410_000, margemBp: 3000, condicao: { tipo: "avista", descontoBp: 500 } }, catalogo);
+    const original = entradasDoRascunho({ ...pronto(), modulos: 12, ajustes: { protecoes: 2 }, cotacaoId: "a", maoDeObra: 410_000, itensDePreco: [{ id: "lucro", nome: "Lucro", tipo: "percentual-do-preco", valor: 3000, comissao: false, lucro: true }], condicao: { tipo: "avista", descontoBp: 500 } }, catalogo);
     const volta = entradasDoRascunho(rascunhoDasEntradas(original, { empresa: "waze", leadId: "l1", cidadeId: "manaus", tipoDeTelhado: "Laje", validadeDias: 20 }), catalogo);
     assert.deepEqual(volta, original);
   });

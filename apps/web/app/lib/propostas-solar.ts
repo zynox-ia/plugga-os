@@ -6,13 +6,14 @@
  *
  * - potência sugerida (kWp) = consumo médio mensal das contas ÷ (irradiação média × 30 × (1 − perdas));
  * - a geração do mês = kWp × irradiação do mês × dias × (1 − perdas);
- * - a margem é sobre o preço de venda: valor = custo ÷ (1 − margem).
+ * - o preço (propostas-preco.ts) soma ao custo os itens configuráveis; os percentuais do preço pesam sobre o valor final.
  */
 import { consumoDasContas, type ContaDeEnergia, type TipoDeInstalacao } from "./propostas-contas.ts";
 import { PREMISSAS_PADRAO, type Premissas } from "./propostas-premissas.ts";
+import { calcularPreco, type ItemDePreco, type PrecoDaProposta } from "./propostas-preco.ts";
 import { impactoAmbiental, mesesDoPrimeiroAno, paybackEmMeses, projetarAnos, taxaInternaDeRetorno, valorPresenteLiquido, type LinhaDoAno } from "./propostas-retorno.ts";
 
-export { PREMISSAS_PADRAO, type Premissas };
+export { PREMISSAS_PADRAO, type Premissas, type PrecoDaProposta };
 
 export const DIAS_DO_MES = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
 export const ROTULO_DO_MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"] as const;
@@ -168,15 +169,6 @@ export function cotacaoMaisBarata(kit: KitQuantidades, cotacoes: readonly Cotaca
 
 // ---------------------------------------------------------------- preço e condições
 
-export type PrecoDaProposta = { custoDoKit: number; maoDeObra: number; custo: number; margem: number; margemBp: number; valor: number };
-
-/** Valor = (kit + mão de obra) ÷ (1 − margem). `margemBp` em pontos-base (2500 = 25%); de 100% para cima, a margem não existe. */
-export function precoDaProposta({ custoDoKit, maoDeObra, margemBp }: { custoDoKit: number; maoDeObra: number; margemBp: number }): PrecoDaProposta {
-  const custo = custoDoKit + maoDeObra;
-  const valor = margemBp > 0 && margemBp < 10_000 ? Math.round((custo * 10_000) / (10_000 - margemBp)) : custo;
-  return { custoDoKit, maoDeObra, custo, margem: valor - custo, margemBp, valor };
-}
-
 export type CondicaoDePagamento =
   | { tipo: "avista"; descontoBp: number }
   | { tipo: "parcelado"; entradaBp: number; parcelas: number }
@@ -222,7 +214,8 @@ export type EntradasDaProposta = {
   cotacoes: readonly CotacaoDeFornecedor[];
   cotacaoVencedoraId: string;
   maoDeObra: number;
-  margemBp: number;
+  /** Os itens que compõem o preço sobre o custo (lucro, comissão, impostos, por kWp...). */
+  itensDePreco: readonly ItemDePreco[];
   condicao: CondicaoDePagamento;
 };
 
@@ -266,7 +259,7 @@ export function calcularProposta(e: EntradasDaProposta): ResultadoDaProposta {
   const vencedora = e.cotacoes.find((c) => c.id === e.cotacaoVencedoraId);
   const linhas = vencedora ? linhasDoKit(e.kit, vencedora) : [];
   const custoDoKit = soma(linhas.map((l) => l.total));
-  const preco = precoDaProposta({ custoDoKit, maoDeObra: e.maoDeObra, margemBp: e.margemBp });
+  const preco = calcularPreco({ custoDoKit, maoDeObra: e.maoDeObra, potenciaKwp, itens: e.itensDePreco });
   const geracaoAnual = soma(geracao);
   const anos = projetarAnos({ contas: e.contas, geracaoAnualKwh: geracaoAnual, premissas: p, investimento: preco.valor });
   const fluxos = [-preco.valor, ...anos.map((a) => a.fluxo)];

@@ -9,6 +9,7 @@ import { SeletorEmCartoes } from "../../financeiro/seletor-em-cartoes";
 import { Button, CurrencyField } from "../../ui";
 import visao from "../../pipelines/resumo-do-lead.module.css";
 import { CampoNumerico } from "./campo-numerico";
+import { ItensDePreco } from "./itens-de-preco";
 import type { PropsDaEtapa } from "./etapa-lead";
 import styles from "./nova-proposta.module.css";
 
@@ -31,16 +32,22 @@ export function EtapaPreco({ r, mudar, entradas, resultado, hoje }: PropsDaEtapa
       <h3 id="etapa-valor">Preço</h3>
       <div className={styles.campos}>
         <CurrencyField label="Mão de obra e instalação" mascaraDeCentavos maximoDeAlgarismos={12} value={emReais(entradas.maoDeObra)} onValueChange={(v) => mudar({ maoDeObra: paraCentavos(v) })} />
-        <CampoNumerico label="Margem sobre o preço" sufixo="%" escala={0.01} casas={1} max={99} valor={r.margemBp} aoMudar={(bp) => mudar({ margemBp: pontos(bp) })} />
       </div>
       {r.maoDeObra !== null ? <div className={styles.acoesDaSecao}><Button variant="secondary" size="sm" icon={<RotateCcw size={14} />} onClick={() => mudar({ maoDeObra: null })}>Voltar à sugestão ({formatarReais(MAO_DE_OBRA_POR_KWP, true)} por kWp)</Button></div> : null}
       <dl className={`${visao.grade} ${styles.composicao}`}>
         <div><dt>Kit</dt><dd>{formatarReais(preco.custoDoKit)}</dd></div>
         <div><dt>Mão de obra</dt><dd>{formatarReais(preco.maoDeObra)}</dd></div>
         <div><dt>Custo total</dt><dd>{formatarReais(preco.custo)}</dd></div>
-        <div><dt>Margem</dt><dd>{formatarReais(preco.margem)}</dd></div>
+        <div><dt>Itens de preço</dt><dd>{formatarReais(preco.margem)}</dd></div>
+        <div><dt>Comissão</dt><dd>{formatarReais(preco.comissao)}</dd></div>
+        <div><dt>Lucro</dt><dd>{formatarReais(preco.lucro)}</dd></div>
         <div className={styles.valorFinal}><dt>Valor da proposta</dt><dd>{formatarReais(preco.valor)}</dd></div>
       </dl>
+    </section>
+
+    <section className={visao.secao} aria-labelledby="etapa-itens">
+      <h3 id="etapa-itens">Itens do preço</h3>
+      <ItensDePreco itens={r.itensDePreco} calculados={preco.itens} aoMudar={(itensDePreco) => mudar({ itensDePreco })} />
     </section>
 
     <section className={visao.secao} aria-labelledby="etapa-pagamento">

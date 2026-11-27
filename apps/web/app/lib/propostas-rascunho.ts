@@ -8,6 +8,7 @@ import {
   type ContaDeEnergia,
   type TipoDeInstalacao,
 } from "./propostas-contas.ts";
+import { ITENS_DE_PRECO_PADRAO, validarItensDePreco, type ItemDePreco } from "./propostas-preco.ts";
 import { SIMULTANEIDADE_PADRAO } from "./propostas-premissas.ts";
 import {
   consumoDosMeses,
@@ -46,14 +47,13 @@ export type RascunhoDaProposta = {
   cotacaoId: string | null;
   /** Centavos; nulo é a sugestão (R$ 600 por kWp). */
   maoDeObra: number | null;
-  margemBp: number;
+  itensDePreco: ItemDePreco[];
   condicao: CondicaoDePagamento;
   validadeDias: number;
 };
 
 /** A mão de obra sugerida: R$ 600 por kWp instalado, em centavos. */
 export const MAO_DE_OBRA_POR_KWP = 60_000;
-export const MARGEM_PADRAO_BP = 2500;
 export const VALIDADE_PADRAO_DIAS = 15;
 
 const doze = (valor: number) => Array.from({ length: 12 }, () => valor);
@@ -68,7 +68,7 @@ export function rascunhoInicial(empresa: CompanyKey): RascunhoDaProposta {
   return {
     empresa, leadId: "", cidadeId: "", tipoDeInstalacao: "residencial", tipoDeTelhado: "", contas: [],
     premissas: { ...PREMISSAS_PADRAO }, modulos: null, inversorKw: null, ajustes: {}, cotacaoId: null, maoDeObra: null,
-    margemBp: MARGEM_PADRAO_BP, condicao: trocarTipoDeCondicao("parcelado"), validadeDias: VALIDADE_PADRAO_DIAS,
+    itensDePreco: ITENS_DE_PRECO_PADRAO.map((i) => ({ ...i })), condicao: trocarTipoDeCondicao("parcelado"), validadeDias: VALIDADE_PADRAO_DIAS,
   };
 }
 
@@ -126,7 +126,7 @@ export function entradasDoRascunho(r: RascunhoDaProposta, { cidades, cotacoes }:
     cotacoes,
     cotacaoVencedoraId: escolhida,
     maoDeObra: r.maoDeObra ?? Math.round(potenciaKwp * MAO_DE_OBRA_POR_KWP),
-    margemBp: r.margemBp,
+    itensDePreco: r.itensDePreco,
     condicao: r.condicao,
   };
 }
@@ -137,7 +137,7 @@ export function rascunhoDasEntradas(e: EntradasDaProposta, dados: Pick<RascunhoD
     empresa: dados.empresa, leadId: dados.leadId, cidadeId: dados.cidadeId, tipoDeInstalacao: e.tipoDeInstalacao, tipoDeTelhado: dados.tipoDeTelhado,
     contas: e.contas.map((c) => ({ ...c, consumoMeses: [...c.consumoMeses] })), premissas: { ...e.premissas },
     modulos: e.kit.modulos, inversorKw: e.kit.inversorKw, ajustes: { inversores: e.kit.inversores, estruturas: e.kit.estruturas, protecoes: e.kit.protecoes },
-    cotacaoId: e.cotacaoVencedoraId, maoDeObra: e.maoDeObra, margemBp: e.margemBp, condicao: e.condicao, validadeDias: dados.validadeDias,
+    cotacaoId: e.cotacaoVencedoraId, maoDeObra: e.maoDeObra, itensDePreco: e.itensDePreco.map((i) => ({ ...i })), condicao: e.condicao, validadeDias: dados.validadeDias,
   };
 }
 
@@ -154,6 +154,8 @@ export function pendenciaDoRascunho(r: RascunhoDaProposta, entradas: EntradasDaP
   const erroDasContas = ate > 1 ? validarContas(r.contas) : null;
   if (erroDasContas) return { etapa: 1, campo: erroDasContas.campo };
   if (ate > 1 && !r.cidadeId) return { etapa: 1, campo: "cidadeId" };
+  const erroDoPreco = ate > 4 ? validarItensDePreco(r.itensDePreco) : null;
+  if (erroDoPreco) return { etapa: 4, campo: "itens" };
   const erro = validarKit(entradas.kit, resultado.potenciaKwp);
   if (erro && ate > 2 && (erro.campo === "modulos" || erro.campo === "inversorKw")) return { etapa: 2, campo: erro.campo };
   if (erro && ate > 3) return { etapa: 3, campo: erro.campo };

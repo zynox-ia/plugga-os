@@ -17,6 +17,7 @@ import {
   versaoVigente,
   type Proposta,
 } from "../app/lib/propostas.ts";
+import { ITENS_DE_PRECO_PADRAO } from "../app/lib/propostas-preco.ts";
 import { kitSugerido, planoDePagamento, PREMISSAS_PADRAO, type EntradasDaProposta } from "../app/lib/propostas-solar.ts";
 
 const entradas = (modulos = 8): EntradasDaProposta => ({
@@ -28,7 +29,7 @@ const entradas = (modulos = 8): EntradasDaProposta => ({
   cotacoes: [{ id: "a", fornecedor: "Solar Norte", prazoDias: 10, frete: 80_000, modulo: 62_000, inversorPorKw: 90_000, estrutura: 18_000, protecao: 150_000 }],
   cotacaoVencedoraId: "a",
   maoDeObra: 270_000,
-  margemBp: 2500,
+  itensDePreco: ITENS_DE_PRECO_PADRAO,
   condicao: { tipo: "avista", descontoBp: 0 },
 });
 

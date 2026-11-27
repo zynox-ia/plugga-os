@@ -1,6 +1,7 @@
 import { criarProposta, etapaPorEstado, mudarEstado, novaVersao, type CidadeDaProposta, type LeadParaProposta, type Proposta } from "./propostas.ts";
 import { consumoDasContas, contaNova, trocarFases, type ContaDeEnergia, type FasesDaConta, type TipoDeInstalacao } from "./propostas-contas.ts";
 import { dimensionar, kitSugerido, PREMISSAS_PADRAO, somarDias, type CondicaoDePagamento, type CotacaoDeFornecedor, type EntradasDaProposta } from "./propostas-solar.ts";
+import { itensComMargemTotal } from "./propostas-preco.ts";
 import { SIMULTANEIDADE_PADRAO } from "./propostas-premissas.ts";
 
 /**
@@ -77,7 +78,7 @@ function entradasDe({ leadId, cotacao, margemBp = 2500, condicao, ajusteDeModulo
   return {
     contas: lead.contas, tipoDeInstalacao: lead.tipoDeInstalacao, premissas, irradiacaoMensalDaCidade: cidade.irradiacaoMensal,
     kit: kitSugerido({ modulos, inversorKw: d.inversorKw, inversores: d.inversores }), cotacoes: COTACOES_DE_EXEMPLO, cotacaoVencedoraId: cotacao,
-    maoDeObra: Math.round((modulos * premissas.potenciaDoModuloWp * 600) / 10), margemBp,
+    maoDeObra: Math.round((modulos * premissas.potenciaDoModuloWp * 600) / 10), itensDePreco: itensComMargemTotal(margemBp),
     condicao: condicao ?? { tipo: "parcelado", entradaBp: 3000, parcelas: 6 },
   };
 }
