@@ -11,6 +11,7 @@ import {
   formatoDoArquivoDaNota,
   listarNotasQuerySchema,
   numeroDaNotaSchema,
+  registrarNotaCorpoSchema,
   serieDaNotaSchema,
 } from "../dist/notas-fiscais.js";
 
@@ -70,6 +71,19 @@ describe("registrar a nota (PLU-361)", () => {
   it("não aceita campo desconhecido: quem registra e o estado não vêm do cliente", () => {
     assert.equal(criarNotaSchema.safeParse(nota({ registradaPorId: ID })).success, false);
     assert.equal(criarNotaSchema.safeParse(nota({ estado: "viva" })).success, false);
+  });
+});
+
+describe("o corpo multipart do registro (PLU-361)", () => {
+  it("`dados` é o JSON da nota em texto, e sai já validado e normalizado", () => {
+    const corpo = registrarNotaCorpoSchema.parse({ dados: JSON.stringify(nota({ numero: "000.045.901", serie: "001" })) });
+    assert.deepEqual([corpo.dados.numero, corpo.dados.serie], ["45901", "1"]);
+  });
+  it("JSON quebrado, nota inválida ou campo a mais não passam", () => {
+    assert.equal(registrarNotaCorpoSchema.safeParse({ dados: "{quebrado" }).success, false);
+    assert.equal(registrarNotaCorpoSchema.safeParse({ dados: JSON.stringify(nota({ valor: "0" })) }).success, false);
+    assert.equal(registrarNotaCorpoSchema.safeParse({ dados: JSON.stringify(nota()), extra: 1 }).success, false);
+    assert.equal(registrarNotaCorpoSchema.safeParse({}).success, false);
   });
 });
 

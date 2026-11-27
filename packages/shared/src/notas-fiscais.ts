@@ -108,6 +108,19 @@ export const editarNotaSchema = z.object({
   .refine((v) => Object.keys(v).some((k) => k !== "motivo"), { message: "Nada para corrigir.", path: ["motivo"] });
 export type EditarNota = z.infer<typeof editarNotaSchema>;
 
+/** O corpo multipart do registro: `dados` é o JSON de `criarNotaSchema`, em texto (o arquivo vem em outro campo). */
+export const registrarNotaCorpoSchema = z.object({
+  dados: z.string().transform((texto, ctx) => {
+    try {
+      return JSON.parse(texto) as unknown;
+    } catch {
+      ctx.addIssue({ code: "custom", message: "O campo dados não é um JSON válido." });
+      return z.NEVER;
+    }
+  }).pipe(criarNotaSchema),
+}).strict();
+export type RegistrarNotaCorpo = z.infer<typeof registrarNotaCorpoSchema>;
+
 /** `POST financeiro/notas-fiscais/:id/cancelar`: a nota continua na lista, com selo, fora dos totais e sem vínculo. */
 export const cancelarNotaSchema = z.object({ motivo }).strict();
 export type CancelarNota = z.infer<typeof cancelarNotaSchema>;
@@ -199,6 +212,8 @@ export const itemDoHistoricoDaNotaSchema = z.object({
   em: z.string().datetime(),
   por: pessoa.nullable(),
   texto: z.string().nullable(),
+  /** O que o arquivo disse e a tela vale conferir (CNPJ do XML diferente do da empresa, por exemplo); nunca recusa. */
+  avisos: z.array(z.string()),
   campos: z.record(z.string(), z.object({ de: z.string().nullable(), para: z.string().nullable() })),
 });
 export type ItemDoHistoricoDaNota = z.infer<typeof itemDoHistoricoDaNotaSchema>;
