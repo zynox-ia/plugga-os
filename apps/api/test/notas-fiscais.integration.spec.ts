@@ -212,43 +212,54 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     await expect(inserir(p.id)).resolves.toBe(1);
   });
 
-  it("o histórico só se grava como a regra manda: alteração é da gerência Fiscal, e o marco de registro é do autor, uma vez, na transação da nota", async () => {
+  it("o INSERT da nota cria exatamente um marco de registro, com o autor e o instante da própria linha", async () => {
+    const id = await registrar(entrada(), "fiscal-m", null, ["Aviso do arquivo."]);
+    const marcos = await root.$queryRaw<{ tipo: string; por_id: string; em: Date; dados: { avisos: string[] } }[]>`
+      SELECT h.tipo, h.por_id, h.em, h.dados FROM public.historico_de_nota_fiscal h WHERE h.nota_fiscal_id = ${id}::uuid`;
+    expect(marcos).toHaveLength(1);
+    expect(marcos[0]).toMatchObject({ tipo: "registrada", por_id: quem("fiscal-m").id, em: AGORA, dados: { avisos: ["Aviso do arquivo."] } });
+  });
+
+  it("um comando que insere várias notas cria um marco por nota", async () => {
+    const base = proximo;
+    proximo += 3;
+    await comoRuntime("fiscal-m", (tx) => tx.$executeRaw`
+      INSERT INTO public.notas_fiscais (tipo, company_id, modelo, numero, emitida_em, valor, client_id, registrada_por_id)
+      SELECT 'entrada', 'plugga', 'nfe', (${base}::int + g)::text, ${AGORA}, 10, ${ids.clienteA}::uuid, ${quem("fiscal-m").id}::uuid FROM generate_series(0, 2) g`);
+    const porNota = await root.$queryRaw<{ numero: string; marcos: number }[]>`
+      SELECT n.numero, count(h.id)::int AS marcos FROM public.notas_fiscais n LEFT JOIN public.historico_de_nota_fiscal h ON h.nota_fiscal_id = n.id AND h.tipo = 'registrada'
+      WHERE n.numero IN (${String(base)}, ${String(base + 1)}, ${String(base + 2)}) AND n.company_id = 'plugga' GROUP BY n.numero ORDER BY n.numero`;
+    expect(porNota.map((n) => n.marcos)).toEqual([1, 1, 1]);
+  });
+
+  it("o marco de registro não se grava à mão, por papel nenhum, nem em duplicidade pelo dono", async () => {
+    const id = await registrar(saida(), "fiscal-m");
+    const manual = (por: string) => comoRuntime(por, (tx) => tx.$executeRaw`
+      INSERT INTO public.historico_de_nota_fiscal (nota_fiscal_id, tipo, por_id) VALUES (${id}::uuid, 'registrada', ${quem(por).id}::uuid)`);
+    for (const por of ["fiscal-m", "fiscal-g", "admin", "pagar", "receber", "sem-tela"]) await expect(manual(por), por).rejects.toThrow();
+    // Na mesma transação em que a nota nasce, o autor também não consegue escrever o marco: ele é do gatilho.
+    const outra = randomUUID();
+    await expect(comoRuntime("fiscal-m", async (tx) => {
+      await tx.$executeRaw`INSERT INTO public.notas_fiscais (id, tipo, company_id, modelo, numero, emitida_em, valor, client_id, registrada_por_id)
+        VALUES (${outra}::uuid, 'entrada', 'plugga', 'nfe', ${numero()}, ${AGORA}, 10, ${ids.clienteA}::uuid, ${quem("fiscal-m").id}::uuid)`;
+      await tx.$executeRaw`INSERT INTO public.historico_de_nota_fiscal (nota_fiscal_id, tipo, por_id) VALUES (${outra}::uuid, 'registrada', ${quem("fiscal-m").id}::uuid)`;
+    })).rejects.toThrow();
+    // O banco só admite um marco de registro por nota, mesmo para o dono.
+    await expect(root.$executeRaw`INSERT INTO public.historico_de_nota_fiscal (nota_fiscal_id, tipo, por_id) VALUES (${id}::uuid, 'registrada', ${quem("fiscal-m").id}::uuid)`).rejects.toThrow();
+    // E ninguém, a não ser o dono do banco, executa a função do gatilho.
+    await expect(comoRuntime("fiscal-g", (tx) => tx.$queryRawUnsafe("SELECT public.notas_fiscais_registrar_marco()"))).rejects.toThrow();
+  });
+
+  it("os marcos de alteração só se gravam pela gerência Fiscal, em nome dela", async () => {
     const id = await registrar(saida(), "fiscal-m");
     const marco = (por: string, tipo: string, autor = por) => comoRuntime(por, (tx) => tx.$executeRaw`
       INSERT INTO public.historico_de_nota_fiscal (nota_fiscal_id, tipo, por_id) VALUES (${id}::uuid, ${tipo}, ${quem(autor).id}::uuid)`);
-    // Quem só lê as saídas não grava marco nenhum (nem o de cancelamento).
-    for (const tipo of ["registrada", "corrigida", "arquivo_substituido", "cancelada", "excluida", "vinculada", "desvinculada"]) {
-      await expect(marco("pagar", tipo), `pagar / ${tipo}`).rejects.toThrow();
-      await expect(marco("sem-tela", tipo), `sem tela / ${tipo}`).rejects.toThrow();
-    }
-    // Quem registrou, mas não é gerente, não grava marco de alteração.
-    for (const tipo of ["corrigida", "arquivo_substituido", "cancelada", "excluida", "vinculada", "desvinculada"]) await expect(marco("fiscal-m", tipo), `fiscal-m / ${tipo}`).rejects.toThrow();
+    const alteracoes = ["corrigida", "arquivo_substituido", "cancelada", "excluida", "vinculada", "desvinculada"];
+    // Quem só lê as saídas, quem não tem tela e quem registrou sem ser gerente não gravam marco nenhum.
+    for (const por of ["pagar", "sem-tela", "fiscal-m"]) for (const tipo of alteracoes) await expect(marco(por, tipo), `${por} / ${tipo}`).rejects.toThrow();
     // O autor tem de ser a própria sessão.
     await expect(marco("fiscal-g", "corrigida", "fiscal-m")).rejects.toThrow();
-    // A gerência Fiscal grava os marcos de alteração.
-    await expect(marco("fiscal-g", "corrigida")).resolves.toBe(1);
-    // O marco "registrada" já existe (nasceu com a nota): outro, nem pelo autor, nem pela gerência.
-    await expect(marco("fiscal-m", "registrada")).rejects.toThrow();
-    await expect(marco("fiscal-g", "registrada")).rejects.toThrow();
-  });
-
-  it("o marco de registro só vale na mesma transação em que a nota nasceu e para quem a registrou", async () => {
-    const id = randomUUID();
-    const inserirNota = (tx: Prisma.TransactionClient, por: string) => tx.$executeRaw`
-      INSERT INTO public.notas_fiscais (id, tipo, company_id, modelo, numero, emitida_em, valor, client_id, registrada_por_id)
-      VALUES (${id}::uuid, 'entrada', 'plugga', 'nfe', ${numero()}, ${AGORA}, 10, ${ids.clienteA}::uuid, ${quem(por).id}::uuid)`;
-    const marco = (tx: Prisma.TransactionClient, por: string) => tx.$executeRaw`
-      INSERT INTO public.historico_de_nota_fiscal (nota_fiscal_id, tipo, por_id) VALUES (${id}::uuid, 'registrada', ${quem(por).id}::uuid)`;
-    // Na mesma transação, pelo próprio autor: vale.
-    await comoRuntime("fiscal-m", async (tx) => { await inserirNota(tx, "fiscal-m"); await marco(tx, "fiscal-m"); });
-    // Depois, em outra transação, o autor não grava um segundo marco de registro...
-    await expect(comoRuntime("fiscal-m", (tx) => marco(tx, "fiscal-m"))).rejects.toThrow();
-    // ...e uma nota sem marco (registrada em outra transação) não aceita o marco depois.
-    const solta = randomUUID();
-    await root.$executeRaw`INSERT INTO public.notas_fiscais (id, tipo, company_id, modelo, numero, emitida_em, valor, client_id, registrada_por_id)
-      VALUES (${solta}::uuid, 'entrada', 'plugga', 'nfe', ${numero()}, ${AGORA}, 10, ${ids.clienteA}::uuid, ${quem("fiscal-m").id}::uuid)`;
-    await expect(comoRuntime("fiscal-m", (tx) => tx.$executeRaw`
-      INSERT INTO public.historico_de_nota_fiscal (nota_fiscal_id, tipo, por_id) VALUES (${solta}::uuid, 'registrada', ${quem("fiscal-m").id}::uuid)`)).rejects.toThrow();
+    for (const tipo of alteracoes) await expect(marco("fiscal-g", tipo), tipo).resolves.toBe(1);
   });
 
   // ---------------------------------------------------------------- unicidade
@@ -426,6 +437,28 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     const errado = xmlDaNota({ numero: numero(), serie: "1", chave });
     await expect(como("fiscal-g", () => repositorio.corrigir(id, editarNotaSchema.parse({ motivo: "Valor.", valor: "11.00", numero: numero() }), quem("fiscal-g").principal, quem("fiscal-g").papel, AGORA, errado.troca))).rejects.toBeInstanceOf(ArquivoRecusado);
     expect((await ver(id)).valor).toBe("9.00");
+  });
+
+  it("a nota com XML de NF-e só aceita, na correção ou na troca, outro XML de NF-e: PDF ou XML de outro tipo é recusado", async () => {
+    const n = numero();
+    const chave = chaveNova();
+    const id = await registrar(entrada({ numero: n, serie: "1", chaveDeAcesso: chave }), "fiscal-g", { chave: `financeiro/notas-fiscais/plugga/${marca}/y.xml`, nome: "y.xml", tamanho: 500, tipo: "application/xml", identidade: { numero: n, serie: "1", chave } });
+    const pdf: TrocaDeArquivo = { arquivo: { chave: `financeiro/notas-fiscais/plugga/${marca}/${randomUUID()}.pdf`, nome: "d.pdf", tamanho: 100, tipo: "application/pdf", identidade: null }, avisos: [], conferir: () => undefined };
+    const outroTipo: TrocaDeArquivo = { arquivo: { ...pdf.arquivo, chave: `financeiro/notas-fiscais/plugga/${marca}/${randomUUID()}.xml`, nome: "m.xml", tipo: "application/xml" }, avisos: ["O XML não é de NF-e."], conferir: () => undefined };
+    const novoNumero = numero();
+    const executor = quem("fiscal-g");
+    // Corrigir o número com um PDF, ou com XML de outro tipo, não vale (nem apaga a identidade do XML anexado).
+    for (const troca of [pdf, outroTipo]) {
+      await expect(como("fiscal-g", () => repositorio.corrigir(id, editarNotaSchema.parse({ motivo: "Número errado.", numero: novoNumero }), executor.principal, executor.papel, AGORA, troca)), troca.arquivo.nome).rejects.toThrow("XML da NF-e");
+      await expect(como("fiscal-g", () => repositorio.trocarArquivo(id, troca, executor.principal, executor.papel, AGORA)), troca.arquivo.nome).rejects.toThrow("XML da NF-e");
+    }
+    const intacta = await ver(id);
+    expect(intacta).toMatchObject({ numero: n, arquivo: { nome: "y.xml", formato: "xml" } });
+    const [guardado] = await root.$queryRaw<{ xml_numero: string | null }[]>`SELECT xml_numero FROM public.notas_fiscais WHERE id = ${id}::uuid`;
+    expect(guardado?.xml_numero).toBe(n);
+    // O XML de NF-e que bate com os valores novos vale (já coberto acima), e uma nota sem XML de NF-e aceita PDF.
+    const semXml = await registrar(entrada());
+    await expect(como("fiscal-g", () => repositorio.trocarArquivo(semXml, pdf, executor.principal, executor.papel, AGORA))).resolves.toBeUndefined();
   });
 
   it("trocar o XML confere a identidade com a nota como ela está sob o lock, não como estava na leitura anterior", async () => {

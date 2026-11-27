@@ -254,14 +254,14 @@ export class PrismaNotasFiscaisRepository {
       await this.conferirRepetida(tx, { id: null, tipo: dados.tipo, empresa: dados.empresa, modelo: dados.modelo, serie: dados.serie ?? null, numero: dados.numero, contraparteId: dados.contraparteId, chave: dados.chaveDeAcesso ?? null });
       await tx.$executeRaw`
         INSERT INTO public.notas_fiscais (id, tipo, company_id, modelo, numero, serie, chave_acesso, emitida_em, valor, client_id, fornecedor_id, lancamento_id,
-          arquivo_chave, arquivo_nome, arquivo_tamanho, arquivo_tipo, xml_numero, xml_serie, xml_chave, registrada_em, registrada_por_id, atualizada_em)
+          arquivo_chave, arquivo_nome, arquivo_tamanho, arquivo_tipo, xml_numero, xml_serie, xml_chave, avisos_do_registro, registrada_em, registrada_por_id, atualizada_em)
         VALUES (${id}::uuid, ${dados.tipo}::public.financeiro_tipo_lancamento, ${dados.empresa}, ${dados.modelo}::public.nota_fiscal_modelo, ${dados.numero}, ${dados.serie ?? null},
           ${dados.chaveDeAcesso ?? null}, ${inicioDoDiaEmManaus(dados.emitidaEm)}, ${dados.valor}::numeric,
           ${dados.tipo === "entrada" ? dados.contraparteId : null}::uuid, ${dados.tipo === "saida" ? dados.contraparteId : null}::uuid, ${dados.lancamentoId ?? null}::uuid,
           ${arquivo?.chave ?? null}, ${arquivo?.nome ?? null}, ${arquivo?.tamanho ?? null}::integer, ${arquivo?.tipo ?? null},
           ${arquivo?.identidade?.numero ?? null}, ${arquivo?.identidade?.serie ?? null}, ${arquivo?.identidade?.chave ?? null},
-          ${agora}, ${principal.id}::uuid, ${agora})`;
-      await this.historia(tx, id, "registrada", principal, agora, { avisos });
+          ${avisos}::text[], ${agora}, ${principal.id}::uuid, ${agora})`;
+      // O marco "registrada" nasce no gatilho da nota, com o autor e o instante da própria linha.
       await this.registrar(tx, "financeiro.nota_fiscal.registrada", id, dados.empresa, principal, { tipo: dados.tipo, modelo: dados.modelo, comArquivo: arquivo !== null, comLancamento: Boolean(dados.lancamentoId) });
     });
   }
@@ -311,7 +311,10 @@ export class PrismaNotasFiscaisRepository {
 
       // O arquivo tem de bater com a nota como ela ficará: o XML novo vem junto, ou o XML que já está anexado (de NF-e) já diz o mesmo.
       const comoFicara: NotaParaConferir = { numero: depois.numero, serie: depois.serie, chaveDeAcesso: depois.chave };
-      if (troca) troca.conferir(comoFicara);
+      if (troca) {
+        this.exigirXmlDeNfeSeHouver(atual, troca);
+        troca.conferir(comoFicara);
+      }
       else if (atual.xml_numero && atual.xml_chave) {
         const problemas = cruzarComANota({ numero: atual.xml_numero, serie: atual.xml_serie, chave: atual.xml_chave }, comoFicara);
         if (problemas.length) {
@@ -346,10 +349,24 @@ export class PrismaNotasFiscaisRepository {
     await this.prisma.comContexto(async (tx) => {
       const atual = await this.travar(tx, id, papel);
       if (atual.estado !== "viva") throw new EstadoInvalido("A nota está cancelada: não se altera.");
+      this.exigirXmlDeNfeSeHouver(atual, troca);
       troca.conferir({ numero: atual.numero, serie: atual.serie, chaveDeAcesso: atual.chave_acesso });
       await tx.$executeRaw`UPDATE public.notas_fiscais SET atualizada_em = ${agora} WHERE id = ${id}::uuid`;
       await this.gravarArquivo(tx, id, atual, troca, principal, agora);
     });
+  }
+
+  /**
+   * A nota que tem um XML de NF-e anexado só troca de arquivo por outro XML de NF-e (cuja identidade a conferência cruza com a nota):
+   * um PDF ou um XML de outro tipo apagaria a identidade guardada e deixaria o número, a série e a chave sem o XML que os sustenta.
+   */
+  private exigirXmlDeNfeSeHouver(atual: Pick<LinhaDaNota, "xml_numero">, troca: TrocaDeArquivo): void {
+    if (atual.xml_numero && !troca.arquivo.identidade) {
+      throw new RequisicaoInvalida(
+        "Esta nota tem o XML da NF-e anexado: o arquivo novo precisa ser o XML da NF-e (um PDF ou um XML de outro tipo não vale). Anexe o XML da NF-e correta.",
+        [{ campo: "arquivo", problema: "Envie o XML da NF-e." }],
+      );
+    }
   }
 
   private async gravarArquivo(tx: Prisma.TransactionClient, id: string, atual: Pick<LinhaDaNota, "company_id" | "arquivo_nome">, troca: TrocaDeArquivo, principal: AuthPrincipal, agora: Date): Promise<void> {

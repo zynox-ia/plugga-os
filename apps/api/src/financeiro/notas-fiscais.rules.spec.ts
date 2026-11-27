@@ -97,12 +97,23 @@ describe("conferir o arquivo da nota (PLU-361)", () => {
   it("sem chave ou série informadas, não há o que cruzar com elas", () => {
     expect(conferirArquivoDaNota(Buffer.from(xml()), "n.xml", { numero: "45901", serie: null, chaveDeAcesso: null }).problemas).toEqual([]);
   });
-  it("o XML que se declara NF-e e não dá para ler é recusado, e não passa por municipal", () => {
-    for (const ruim of [xml().slice(0, 150), xml().replace("</ide>", "</emit>"), xml("123"), xml().replace("<nfeProc", '<!DOCTYPE x [<!ENTITY a "b">]><nfeProc')]) {
+  it("o XML com raiz de NF-e e sem os campos é recusado, e não passa por municipal", () => {
+    const r = conferirArquivoDaNota(Buffer.from(xml("123")), "n.xml", esperado);
+    expect(r.formato).toBe("xml");
+    expect(r.problemas).toEqual([{ campo: "arquivo", problema: "O XML se declara NF-e, mas não foi possível lê-lo (sem o número ou a chave). Envie o XML original da NF-e ou o PDF." }]);
+  });
+  it("o XML malformado, com DTD ou acima dos tetos do leitor é recusado, qualquer que seja o tipo", () => {
+    const comDtd = xml().replace("<nfeProc", '<!DOCTYPE x [<!ENTITY a "b">]><nfeProc');
+    for (const ruim of [xml().slice(0, 150), xml().replace("</ide>", "</emit>"), comDtd, "<CompNfse><Nfse></CompNfse>"]) {
       const r = conferirArquivoDaNota(Buffer.from(ruim), "n.xml", esperado);
-      expect(r.formato).toBe("xml");
-      expect(r.problemas).toEqual([{ campo: "arquivo", problema: "O XML se declara NF-e, mas não foi possível lê-lo (malformado, cortado ou sem o número e a chave). Envie o XML original da NF-e ou o PDF." }]);
+      expect(r.problemas).toEqual([{ campo: "arquivo", problema: "O XML está malformado, tem DTD ou passa dos limites de leitura. Envie o XML original da nota ou o PDF." }]);
     }
+  });
+  it("o prólogo grande antes da raiz não faz um XML de NF-e passar por outro tipo", () => {
+    const grande = xml().replace('<?xml version="1.0"?>', `<?xml version="1.0"?><!-- ${"x".repeat(6000)} -->`);
+    expect(conferirArquivoDaNota(Buffer.from(grande), "n.xml", esperado)).toMatchObject({ identidade: { numero: "45901" }, problemas: [], avisos: [] });
+    const semCampos = `<?xml version="1.0"?><!-- ${"x".repeat(6000)} --><nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe/></nfeProc>`;
+    expect(conferirArquivoDaNota(Buffer.from(semCampos), "n.xml", esperado).problemas).toHaveLength(1);
   });
   it("XML de outro tipo (uma NFS-e municipal) é aceito sem cruzar nada, com aviso", () => {
     expect(conferirArquivoDaNota(Buffer.from('<?xml version="1.0"?><CompNfse><Numero>7</Numero></CompNfse>'), "n.xml", esperado))

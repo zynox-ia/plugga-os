@@ -106,7 +106,8 @@ export type ConferenciaDoArquivo = {
   avisos: string[];
 };
 
-export const PROBLEMA_DO_XML_ILEGIVEL = "O XML se declara NF-e, mas não foi possível lê-lo (malformado, cortado ou sem o número e a chave). Envie o XML original da NF-e ou o PDF.";
+export const PROBLEMA_DO_XML_ILEGIVEL = "O XML se declara NF-e, mas não foi possível lê-lo (sem o número ou a chave). Envie o XML original da NF-e ou o PDF.";
+export const PROBLEMA_DO_XML_MALFORMADO = "O XML está malformado, tem DTD ou passa dos limites de leitura. Envie o XML original da nota ou o PDF.";
 export const AVISO_DO_XML_DE_OUTRO_TIPO = "O XML não é de NF-e: não foi conferido com o número, a série e a chave informados.";
 
 /** O número, a série e a chave que o XML diz, contra os da nota; série e chave só contradizem quando a nota as tem. */
@@ -123,8 +124,9 @@ export function cruzarComANota(
 
 /**
  * Confere o arquivo pelo conteúdo, nunca pelo nome: PDF até 25 MB ou XML até 2 MB (o que o leitor lê). O
- * XML que se declara NF-e tem de ser lido e bater com a nota (número, série e chave); o que se declara NF-e
- * e não se lê é recusado, para não passar por municipal. Sem `informado` (troca e correção), o cruzamento fica para a gravação,
+ * XML cuja raiz é de NF-e tem de ser lido e bater com a nota (número, série e chave); o que tem raiz de NF-e e
+ * não se lê, e o que está malformado, são recusados, para não passar por municipal. A classificação é pela estrutura do
+ * documento inteiro, não pelos primeiros bytes. Sem `informado` (troca e correção), o cruzamento fica para a gravação,
  * sob o lock da nota. O XML de outro tipo (NFS-e municipal, por exemplo)
  * é guardado sem cruzar nada, com aviso.
  */
@@ -142,6 +144,7 @@ export function conferirArquivoDaNota(
   if (conteudo.length > LIMITE_DA_LEITURA_DO_XML) return { ...vazio, formato, tipo: "application/xml", xmlGrande: true };
   const leitura = lerXmlDaNota(conteudo.toString("utf8"));
   if (leitura.situacao === "outro") return { ...vazio, formato, tipo: "application/xml", avisos: [AVISO_DO_XML_DE_OUTRO_TIPO] };
+  if (leitura.situacao === "malformado") return { ...vazio, formato, tipo: "application/xml", problemas: [{ campo: "arquivo", problema: PROBLEMA_DO_XML_MALFORMADO }] };
   if (leitura.situacao === "nfe_ilegivel") return { ...vazio, formato, tipo: "application/xml", problemas: [{ campo: "arquivo", problema: PROBLEMA_DO_XML_ILEGIVEL }] };
   const { dados } = leitura;
   const identidade: IdentidadeDoXml = { numero: dados.numero!, serie: dados.serie, chave: dados.chave! };

@@ -142,4 +142,22 @@ describe("registrar a nota com o arquivo (PLU-361)", () => {
     await expect(service.trocarArquivo("7f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b", { buffer: Buffer.from("%PDF-1.7\nx"), nomeOriginal: "n.pdf" }, fiscal)).rejects.toBeInstanceOf(AcessoNegado);
     expect(armazenamento.enviar).not.toHaveBeenCalled();
   });
+
+  it("corrigir com arquivo: o XML de NF-e leva a identidade e a conferência; o PDF e o XML de outro tipo vão sem identidade, para o repositório decidir", async () => {
+    const { repositorio, service } = montar();
+    const id = "7f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b";
+    const corrigirCom = async (conteudo: string) => {
+      repositorio.corrigir.mockClear();
+      await service.corrigir(id, { motivo: "Número errado.", numero: "45901" } as never, { buffer: Buffer.from(conteudo), nomeOriginal: "arquivo" }, gerente).catch((e: unknown) => { if (!(e instanceof Error && e.name === "ZodError")) throw e; });
+      return (repositorio.corrigir.mock.calls as unknown as unknown[][])[0]![5] as { arquivo: { identidade: unknown; tipo: string }; conferir: (n: { numero: string; serie: string | null; chaveDeAcesso: string | null }) => void };
+    };
+    const nfe = await corrigirCom(xml());
+    expect(nfe.arquivo.identidade).toEqual({ numero: "45901", serie: "1", chave: CHAVE });
+    expect(() => nfe.conferir({ numero: "45901", serie: "1", chaveDeAcesso: CHAVE })).not.toThrow();
+    expect(() => nfe.conferir({ numero: "45902", serie: "1", chaveDeAcesso: CHAVE })).toThrow(ArquivoRecusado);
+    const pdfTroca = await corrigirCom("%PDF-1.7\nx");
+    expect(pdfTroca.arquivo).toMatchObject({ tipo: "application/pdf", identidade: null });
+    const outro = await corrigirCom('<?xml version="1.0"?><CompNfse><Numero>7</Numero></CompNfse>');
+    expect(outro.arquivo).toMatchObject({ tipo: "application/xml", identidade: null });
+  });
 });
