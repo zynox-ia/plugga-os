@@ -246,16 +246,29 @@ export class PrismaNotasFiscaisRepository {
     if (!registraLado(papel, dados.tipo)) throw new AcessoNegado(dados.tipo === "entrada" ? "Registrar nota de entrada é de quem tem a tela Fiscal ou Contas a receber." : "Registrar nota de saída é de quem tem a tela Fiscal.");
     const problemaDaData = problemaDaDataDaNota(dados.emitidaEm, diaEmManaus(agora));
     if (problemaDaData) throw new RequisicaoInvalida(problemaDaData, [{ campo: "emitidaEm", problema: problemaDaData }]);
+    // Com XML de NF-e anexado, a série da nota É a do XML: vazia, vem dele (com aviso no marco de registro); diferente, é recusada.
+    const identidade = arquivo?.identidade ?? null;
+    let serie = dados.serie ?? null;
+    if (identidade) {
+      if (serie && serie !== identidade.serie) {
+        const problema = `A série informada (${serie}) é diferente da do XML da NF-e (${identidade.serie}).`;
+        throw new RequisicaoInvalida(problema, [{ campo: "serie", problema }]);
+      }
+      if (!serie) {
+        serie = identidade.serie;
+        avisos = [...avisos, `A série ${serie} foi preenchida a partir do XML da NF-e.`];
+      }
+    }
     await this.prisma.comContexto(async (tx) => {
       const [empresa] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM public.companies WHERE id = ${dados.empresa}`;
       if (!empresa) throw new RequisicaoInvalida("Empresa não encontrada.", [{ campo: "empresa", problema: "Empresa não encontrada." }]);
       await this.conferirContraparte(tx, dados.tipo, dados.contraparteId);
       if (dados.lancamentoId) await this.conferirLancamento(tx, dados.lancamentoId, { tipo: dados.tipo, empresa: dados.empresa, contraparteId: dados.contraparteId, daNota: null });
-      await this.conferirRepetida(tx, { id: null, tipo: dados.tipo, empresa: dados.empresa, modelo: dados.modelo, serie: dados.serie ?? null, numero: dados.numero, contraparteId: dados.contraparteId, chave: dados.chaveDeAcesso ?? null });
+      await this.conferirRepetida(tx, { id: null, tipo: dados.tipo, empresa: dados.empresa, modelo: dados.modelo, serie, numero: dados.numero, contraparteId: dados.contraparteId, chave: dados.chaveDeAcesso ?? null });
       await tx.$executeRaw`
         INSERT INTO public.notas_fiscais (id, tipo, company_id, modelo, numero, serie, chave_acesso, emitida_em, valor, client_id, fornecedor_id, lancamento_id,
           arquivo_chave, arquivo_nome, arquivo_tamanho, arquivo_tipo, xml_numero, xml_serie, xml_chave, avisos_do_registro, registrada_em, registrada_por_id, atualizada_em)
-        VALUES (${id}::uuid, ${dados.tipo}::public.financeiro_tipo_lancamento, ${dados.empresa}, ${dados.modelo}::public.nota_fiscal_modelo, ${dados.numero}, ${dados.serie ?? null},
+        VALUES (${id}::uuid, ${dados.tipo}::public.financeiro_tipo_lancamento, ${dados.empresa}, ${dados.modelo}::public.nota_fiscal_modelo, ${dados.numero}, ${serie},
           ${dados.chaveDeAcesso ?? null}, ${inicioDoDiaEmManaus(dados.emitidaEm)}, ${dados.valor}::numeric,
           ${dados.tipo === "entrada" ? dados.contraparteId : null}::uuid, ${dados.tipo === "saida" ? dados.contraparteId : null}::uuid, ${dados.lancamentoId ?? null}::uuid,
           ${arquivo?.chave ?? null}, ${arquivo?.nome ?? null}, ${arquivo?.tamanho ?? null}::integer, ${arquivo?.tipo ?? null},
@@ -296,6 +309,21 @@ export class PrismaNotasFiscaisRepository {
         emitidaEm: mudancas.emitidaEm ?? diaEmManaus(atual.emitida_em),
         valor: mudancas.valor === undefined ? atual.valor : dinheiro(mudancas.valor),
       };
+      // Com XML de NF-e anexado (o novo, se veio; o atual, se não), a série da nota É a série do XML: apagá-la ou trocá-la é recusado;
+      // a nota que ainda não a tem (cadastrada sem série) a recebe do XML na primeira correção que não a toca.
+      const identidadeFinal = troca
+        ? (troca.arquivo.identidade ?? null)
+        : atual.xml_numero && atual.xml_chave && atual.xml_serie ? { numero: atual.xml_numero, serie: atual.xml_serie, chave: atual.xml_chave } : null;
+      if (identidadeFinal) {
+        if (mudancas.serie !== undefined) {
+          if (depois.serie !== identidadeFinal.serie) {
+            const problema = `A série da nota é a do XML da NF-e (${identidadeFinal.serie}): não se apaga nem se troca por outra.`;
+            throw new RequisicaoInvalida(problema, [{ campo: "serie", problema }]);
+          }
+        } else if (atual.serie === null) {
+          depois.serie = identidadeFinal.serie;
+        }
+      }
       if (mudancas.emitidaEm) {
         const problema = problemaDaDataDaNota(mudancas.emitidaEm, diaEmManaus(agora));
         if (problema) throw new RequisicaoInvalida(problema, [{ campo: "emitidaEm", problema }]);
@@ -351,6 +379,13 @@ export class PrismaNotasFiscaisRepository {
       if (atual.estado !== "viva") throw new EstadoInvalido("A nota está cancelada: não se altera.");
       this.exigirXmlDeNfeSeHouver(atual, troca);
       troca.conferir({ numero: atual.numero, serie: atual.serie, chaveDeAcesso: atual.chave_acesso });
+      // A nota sem série que ganha um XML de NF-e recebe a série dele, com marco no histórico (a mesma regra da correção).
+      const serieDoXml = troca.arquivo.identidade?.serie ?? null;
+      if (serieDoXml && atual.serie === null) {
+        await this.conferirRepetida(tx, { id, tipo: atual.tipo, empresa: atual.company_id, modelo: atual.modelo, serie: serieDoXml, numero: atual.numero, contraparteId: atual.client_id ?? atual.fornecedor_id!, chave: atual.chave_acesso });
+        await tx.$executeRaw`UPDATE public.notas_fiscais SET serie = ${serieDoXml} WHERE id = ${id}::uuid`;
+        await this.historia(tx, id, "corrigida", principal, agora, { campos: { serie: { de: null, para: serieDoXml } } }, "Série preenchida a partir do XML da NF-e.");
+      }
       await tx.$executeRaw`UPDATE public.notas_fiscais SET atualizada_em = ${agora} WHERE id = ${id}::uuid`;
       await this.gravarArquivo(tx, id, atual, troca, principal, agora);
     });

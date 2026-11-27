@@ -462,6 +462,60 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     await expect(como("fiscal-g", () => repositorio.trocarArquivo(semXml, pdf, executor.principal, executor.papel, AGORA))).resolves.toBeUndefined();
   });
 
+  it("a nota com XML de NF-e tem a série do XML: no registro sem série ela vem do XML, e uma série diferente é recusada", async () => {
+    const n = numero();
+    const chave = chaveNova();
+    const xml = { chave: `financeiro/notas-fiscais/plugga/${marca}/s.xml`, nome: "s.xml", tamanho: 500, tipo: "application/xml" as const, identidade: { numero: n, serie: "3", chave } };
+    const id = await registrar(entrada({ numero: n, chaveDeAcesso: chave }), "fiscal-g", xml);
+    const nota = await ver(id);
+    expect(nota.serie).toBe("3");
+    expect(nota.historico[0]).toMatchObject({ tipo: "registrada", avisos: ["A série 3 foi preenchida a partir do XML da NF-e."] });
+    // Série informada igual à do XML: sem aviso. Diferente: recusada.
+    const m = numero();
+    const igual = await registrar(entrada({ numero: m, serie: "3", chaveDeAcesso: chaveNova() }), "fiscal-g", { ...xml, chave: `financeiro/notas-fiscais/plugga/${marca}/t.xml`, identidade: { numero: m, serie: "3", chave: chaveNova() } });
+    expect((await ver(igual)).historico[0]?.avisos).toEqual([]);
+    await expect(registrar(entrada({ serie: "2" }), "fiscal-g", xml)).rejects.toThrow("série");
+  });
+
+  it("PATCH com NF-e válida não apaga nem troca a série; sem arquivo, também não; o que não toca a série passa", async () => {
+    const n = numero();
+    const chave = chaveNova();
+    const id = await registrar(entrada({ numero: n, serie: "1", chaveDeAcesso: chave }), "fiscal-g", { chave: `financeiro/notas-fiscais/plugga/${marca}/u.xml`, nome: "u.xml", tamanho: 500, tipo: "application/xml", identidade: { numero: n, serie: "1", chave } });
+    const g = quem("fiscal-g");
+    const comArquivo = (dados: Record<string, unknown>, serie = "1") => como("fiscal-g", () => repositorio.corrigir(id, editarNotaSchema.parse(dados), g.principal, g.papel, AGORA, xmlDaNota({ numero: n, serie, chave }).troca));
+    // Apagar a série junto de uma NF-e válida, ou trocá-la por outra que o XML não confirma, é recusado.
+    await expect(comArquivo({ motivo: "Sem série.", serie: null })).rejects.toThrow("série");
+    await expect(comArquivo({ motivo: "Série 2.", serie: "2" })).rejects.toThrow("série");
+    // A NF-e nova de outra série, sem a correção tocar a série, também não passa: a série da nota é a do XML que fica.
+    await expect(comArquivo({ motivo: "Valor.", valor: "7.00" }, "9")).rejects.toBeInstanceOf(ArquivoRecusado);
+    // Sem arquivo, apagar a série é recusado; o que não toca a série passa.
+    await expect(corrigir(id, { motivo: "Sem série.", serie: null })).rejects.toThrow("série");
+    await expect(corrigir(id, { motivo: "Valor.", valor: "8.00" })).resolves.toBeUndefined();
+    expect(await ver(id)).toMatchObject({ serie: "1", valor: "8.00" });
+  });
+
+  it("a nota cadastrada sem série mas com NF-e anexada recebe a série do XML na primeira correção que não a toca, com marco; a troca do arquivo também preenche", async () => {
+    const chave = chaveNova();
+    const n = numero();
+    const id = randomUUID();
+    // Uma nota antiga: tem o XML de NF-e (identidade guardada) mas nasceu sem série.
+    await root.$executeRaw`INSERT INTO public.notas_fiscais (id, tipo, company_id, modelo, numero, chave_acesso, emitida_em, valor, client_id, arquivo_chave, arquivo_nome, arquivo_tamanho, arquivo_tipo, xml_numero, xml_serie, xml_chave, registrada_por_id)
+      VALUES (${id}::uuid, 'entrada', 'plugga', 'nfe', ${n}, ${chave}, ${AGORA}, 10, ${ids.clienteA}::uuid, ${`financeiro/notas-fiscais/plugga/${marca}/${id}.xml`}, 'a.xml', 500, 'application/xml', ${n}, '4', ${chave}, ${quem("fiscal-g").id}::uuid)`;
+    expect((await ver(id)).serie).toBeNull();
+    await expect(corrigir(id, { motivo: "Valor.", valor: "11.00" })).resolves.toBeUndefined();
+    const nota = await ver(id);
+    expect(nota).toMatchObject({ serie: "4", valor: "11.00" });
+    expect(nota.historico.find((h) => h.tipo === "corrigida")?.campos).toMatchObject({ serie: { de: null, para: "4" }, valor: { de: "10.00", para: "11.00" } });
+    // Trocar o arquivo de uma nota sem série por um XML de NF-e também preenche a série, com marco.
+    const m = numero();
+    const semSerie = await registrar(entrada({ numero: m }));
+    const xml = xmlDaNota({ numero: m, serie: "6", chave: chaveNova() });
+    await como("fiscal-g", () => repositorio.trocarArquivo(semSerie, xml.troca, quem("fiscal-g").principal, quem("fiscal-g").papel, AGORA));
+    const trocada = await ver(semSerie);
+    expect(trocada.serie).toBe("6");
+    expect(trocada.historico.map((h) => h.tipo)).toEqual(expect.arrayContaining(["corrigida", "arquivo_substituido"]));
+  });
+
   it("trocar o XML confere a identidade com a nota como ela está sob o lock, não como estava na leitura anterior", async () => {
     const n = numero();
     const chave = chaveNova();
