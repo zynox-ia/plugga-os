@@ -114,7 +114,9 @@ export async function proxyar(request: Request, opcoes: OpcoesDoProxy): Promise<
 }
 
 async function repassar(upstream: Response, tipo?: "arquivo"): Promise<Response> {
-  const corpo = tipo === "arquivo" ? upstream.body : await upstream.text();
+  // 101, 204, 205 e 304 não têm corpo: o Response recusa um corpo, mesmo vazio, com esses status.
+  const semCorpo = [101, 204, 205, 304].includes(upstream.status);
+  const corpo = semCorpo ? null : tipo === "arquivo" ? upstream.body : await upstream.text();
   const resposta = new Response(corpo, {
     status: upstream.status,
     headers: { "content-type": upstream.headers.get("content-type") ?? "application/json" },

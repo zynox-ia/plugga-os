@@ -186,4 +186,11 @@ describe("portão do Financeiro no destino montado (PLU-336)", () => {
       assert.equal(chamadas.at(-1)?.url, "http://api.test/tarefas/financeiro");
     });
   });
+
+  it("resposta sem corpo (204) da API volta como 204, sem quebrar o Response", async () => {
+    simular(() => new Response(null, { status: 204 }));
+    const r = await proxyar(requisicao("{}", { origin: "http://localhost:3000" }), { metodo: "POST", modelo: "/financeiro/notas-fiscais/:id/excluir", ids: { id: ID } });
+    assert.equal(r.status, 204);
+    assert.equal(await r.text(), "");
+  });
 });
