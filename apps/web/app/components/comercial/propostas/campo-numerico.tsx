@@ -5,13 +5,16 @@ import { useEffect, useRef, useState } from "react";
 import { formatarDecimal, lerDecimal } from "../../../lib/propostas-solar";
 import { TextField } from "../../ui";
 
+/** O teto de um campo sem teto próprio: nenhum valor infinito nem absurdo entra nas contas. */
+const TETO_PADRAO = 1_000_000_000;
+
 /**
  * Campo de número em pt-BR para as premissas e quantidades da proposta: a pessoa digita
  * "0,80" ou "1.250"; o que não é número (letra, vírgula dupla) mostra o erro e não vai
  * adiante; vazio vale zero. `escala` mostra o valor numa unidade diferente da guardada
  * (80 na tela, 0,8 na conta). Ao sair do campo, o texto volta ao formato com as casas pedidas.
  */
-export function CampoNumerico({ label, valor, aoMudar, casas = 0, escala = 1, max, prefixo, sufixo, erro, semRotulo = false, ...resto }: {
+export function CampoNumerico({ label, valor, aoMudar, casas = 0, escala = 1, max = TETO_PADRAO, prefixo, sufixo, erro, semRotulo = false, ...resto }: {
   label: string;
   valor: number;
   aoMudar: (valor: number) => void;

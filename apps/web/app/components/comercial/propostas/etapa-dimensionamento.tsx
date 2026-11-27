@@ -11,7 +11,7 @@ import type { PropsDaEtapa } from "./etapa-cliente";
 import styles from "./nova-proposta.module.css";
 
 /** 3. Dimensionamento: as premissas, editáveis, e o sistema que elas sugerem, também editável. */
-export function EtapaDimensionamento({ r, mudar, entradas, resultado }: PropsDaEtapa & { entradas: EntradasDaProposta; resultado: ResultadoDaProposta }) {
+export function EtapaDimensionamento({ r, mudar, entradas, resultado, erroDoKit }: PropsDaEtapa & { entradas: EntradasDaProposta; resultado: ResultadoDaProposta }) {
   const p = r.premissas;
   const trocarPremissa = (parcial: Partial<typeof p>) => mudar({ premissas: { ...p, ...parcial } });
   const { sugerido } = resultado;
@@ -21,12 +21,12 @@ export function EtapaDimensionamento({ r, mudar, entradas, resultado }: PropsDaE
     <section className={visao.secao} aria-labelledby="etapa-premissas">
       <h3 id="etapa-premissas">Premissas</h3>
       <div className={styles.premissas}>
-        <CampoNumerico label="Irradiação média" sufixo="kWh/m²/dia" casas={2} valor={p.irradiacao} aoMudar={(irradiacao) => trocarPremissa({ irradiacao })} />
+        <CampoNumerico label="Irradiação média" sufixo="kWh/m²/dia" casas={2} max={12} valor={p.irradiacao} aoMudar={(irradiacao) => trocarPremissa({ irradiacao })} />
         <CampoNumerico label="Rendimento do sistema" sufixo="%" escala={100} casas={0} max={100} valor={p.rendimento} aoMudar={(rendimento) => trocarPremissa({ rendimento })} />
-        <CampoNumerico label="Potência do módulo" sufixo="Wp" valor={p.potenciaDoModuloWp} aoMudar={(potenciaDoModuloWp) => trocarPremissa({ potenciaDoModuloWp })} />
+        <CampoNumerico label="Potência do módulo" sufixo="Wp" max={1000} valor={p.potenciaDoModuloWp} aoMudar={(potenciaDoModuloWp) => trocarPremissa({ potenciaDoModuloWp })} />
         <CampoNumerico label="Perda anual do módulo" sufixo="% ao ano" escala={100} casas={1} max={10} valor={p.degradacaoAnual} aoMudar={(degradacaoAnual) => trocarPremissa({ degradacaoAnual })} />
         <CampoNumerico label="Reajuste anual da tarifa" sufixo="% ao ano" escala={100} casas={1} max={30} valor={p.reajusteAnual} aoMudar={(reajusteAnual) => trocarPremissa({ reajusteAnual })} />
-        <CampoNumerico label="Taxa mínima da distribuidora" sufixo="kWh/mês" valor={p.taxaMinimaKwh} aoMudar={(taxaMinimaKwh) => trocarPremissa({ taxaMinimaKwh })} />
+        <CampoNumerico label="Taxa mínima da distribuidora" sufixo="kWh/mês" max={1000} valor={p.taxaMinimaKwh} aoMudar={(taxaMinimaKwh) => trocarPremissa({ taxaMinimaKwh })} />
       </div>
     </section>
 
@@ -46,8 +46,10 @@ export function EtapaDimensionamento({ r, mudar, entradas, resultado }: PropsDaE
     <section className={visao.secao} aria-labelledby="etapa-ajuste">
       <h3 id="etapa-ajuste">Sistema da proposta</h3>
       <div className={styles.campos}>
-        <CampoNumerico label="Módulos" sufixo="un" valor={entradas.kit.modulos} aoMudar={(modulos) => mudar({ modulos: Math.round(modulos) })} />
-        <CampoDeMenu label="Inversor" icon={<Zap />} options={tamanhos.map((kw) => ({ value: String(kw), label: `${kw} kW`, icon: <Zap /> }))} value={String(entradas.kit.inversorKw)} onChange={(kw) => mudar({ inversorKw: Number(kw) })} />
+        <div data-campo="modulos"><CampoNumerico label="Módulos" sufixo="un" max={100_000} valor={entradas.kit.modulos} aoMudar={(modulos) => mudar({ modulos: Math.round(modulos) })}
+          {...(erroDoKit?.campo === "modulos" ? { erro: erroDoKit.mensagem } : {})} /></div>
+        <div data-campo="inversorKw"><CampoDeMenu label="Inversor" icon={<Zap />} options={tamanhos.map((kw) => ({ value: String(kw), label: `${kw} kW`, icon: <Zap /> }))} value={String(entradas.kit.inversorKw)} onChange={(kw) => mudar({ inversorKw: Number(kw) })}
+          {...(erroDoKit && erroDoKit.campo !== "modulos" ? { error: erroDoKit.mensagem } : {})} /></div>
       </div>
       <div className={styles.resumoDoSistema}>
         <span>Potência instalada <strong>{formatarDecimal(resultado.potenciaKwp, 2)} kWp</strong></span>

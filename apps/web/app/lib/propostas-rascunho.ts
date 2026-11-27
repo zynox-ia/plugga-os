@@ -8,10 +8,12 @@ import {
   inversorSugerido,
   kitSugerido,
   potenciaDaInstalacao,
+  validarKit,
   PREMISSAS_PADRAO,
   type CondicaoDePagamento,
   type CotacaoDeFornecedor,
   type EntradasDaProposta,
+  type ResultadoDaProposta,
   type Premissas,
 } from "./propostas-solar.ts";
 
@@ -131,4 +133,25 @@ export function rascunhoDasEntradas(e: EntradasDaProposta, dados: Pick<RascunhoD
     modulos: e.kit.modulos, inversorKw: e.kit.inversorKw, ajustes: { inversores: e.kit.inversores, estruturas: e.kit.estruturas, protecoes: e.kit.protecoes },
     cotacaoId: e.cotacaoVencedoraId, maoDeObra: e.maoDeObra, margemBp: e.margemBp, condicao: e.condicao, validadeDias: dados.validadeDias,
   };
+}
+
+/** Onde a Nova proposta para e em qual campo cai o foco, quando ainda falta algo para chegar à etapa `ate` (6 é salvar). */
+export type Pendencia = { etapa: number; campo: string };
+
+/**
+ * A primeira pendência no caminho até a etapa `ate` (índice da etapa que se quer abrir; 6 salva): cliente e projeto,
+ * consumo, tarifa e cidade, módulos e porte do inversor, quantidade e capacidade dos inversores, cotação vencedora.
+ * O kit só trava ao sair da etapa Kit (índice 3) para a frente, para dar tempo de corrigir lá.
+ */
+export function pendenciaDoRascunho(r: RascunhoDaProposta, entradas: EntradasDaProposta, resultado: Pick<ResultadoDaProposta, "consumoMedioKwh" | "potenciaKwp">, ate: number): Pendencia | null {
+  if (ate > 0 && !r.clienteId) return { etapa: 0, campo: "clienteId" };
+  if (ate > 0 && !r.projetoId) return { etapa: 0, campo: "projetoId" };
+  if (ate > 1 && !(resultado.consumoMedioKwh > 0)) return { etapa: 1, campo: "consumo" };
+  if (ate > 1 && !(r.tarifa > 0)) return { etapa: 1, campo: "tarifa" };
+  if (ate > 1 && !r.cidadeId) return { etapa: 1, campo: "cidadeId" };
+  const erro = validarKit(entradas.kit, resultado.potenciaKwp);
+  if (erro && ate > 2 && (erro.campo === "modulos" || erro.campo === "inversorKw")) return { etapa: 2, campo: erro.campo };
+  if (erro && ate > 3) return { etapa: 3, campo: erro.campo };
+  if (ate > 5 && !entradas.cotacaoVencedoraId) return { etapa: 3, campo: "cotacao" };
+  return null;
 }

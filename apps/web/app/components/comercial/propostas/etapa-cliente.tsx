@@ -2,6 +2,7 @@
 
 import { BarChart3, CalendarDays, FolderKanban, UserRound, MapPin, Home } from "lucide-react";
 
+import type { ErroDoKit } from "../../../lib/propostas-solar";
 import { aoEscolherCidade, aoEscolherProjeto, consumoDoRascunho, trocarModoDeConsumo, type RascunhoDaProposta } from "../../../lib/propostas-rascunho";
 import { ROTULO_DO_MES } from "../../../lib/propostas-solar";
 import { TIPOS_DE_TELHADO, type CidadeDaProposta, type ClienteParaProposta } from "../../../lib/propostas";
@@ -22,6 +23,8 @@ export type PropsDaEtapa = {
   cidades: readonly CidadeDaProposta[];
   /** Depois de tentar seguir com algo faltando, os campos que faltam mostram o erro. */
   tentou: boolean;
+  /** O kit que as etapas montam não vale (sem módulo, sem inversor ou com capacidade curta). */
+  erroDoKit: ErroDoKit | null;
 };
 
 const EMPRESAS = [
@@ -40,12 +43,12 @@ export function EtapaCliente({ r, trocar, mudar, clientes, cidades, tentou, trav
     <section className={visao.secao} aria-labelledby="etapa-quem">
       <h3 id="etapa-quem">Cliente e projeto</h3>
       <div className={styles.campos}>
-        <CampoDeMenu label="Cliente" required disabled={travado} options={clientes.map((c) => ({ value: c.id, label: c.nome, icon: <UserRound /> }))} value={r.clienteId || undefined} icon={<UserRound />}
+        <div data-campo="clienteId"><CampoDeMenu label="Cliente" required disabled={travado} options={clientes.map((c) => ({ value: c.id, label: c.nome, icon: <UserRound /> }))} value={r.clienteId || undefined} icon={<UserRound />}
           placeholder="Selecione o cliente" sempreComBusca dicaDaBusca="Buscar cliente…" {...(tentou && !r.clienteId ? { error: "Escolha o cliente." } : {})}
-          onChange={(id) => { if (id !== r.clienteId) trocar({ ...r, clienteId: id, projetoId: "" }); }} />
-        <CampoDeMenu label="Projeto" required disabled={travado || !cliente} options={(cliente?.projetos ?? []).map((p) => ({ value: p.id, label: p.nome, icon: <FolderKanban />, description: `${cidades.find((c) => c.id === p.cidadeId)?.nome ?? ""} · ${p.tipoDeTelhado}` }))}
+          onChange={(id) => { if (id !== r.clienteId) trocar({ ...r, clienteId: id, projetoId: "" }); }} /></div>
+        <div data-campo="projetoId"><CampoDeMenu label="Projeto" required disabled={travado || !cliente} options={(cliente?.projetos ?? []).map((p) => ({ value: p.id, label: p.nome, icon: <FolderKanban />, description: `${cidades.find((c) => c.id === p.cidadeId)?.nome ?? ""} · ${p.tipoDeTelhado}` }))}
           value={r.projetoId || undefined} icon={<FolderKanban />} placeholder={cliente ? "Selecione o projeto" : "Escolha o cliente primeiro"} {...(tentou && !r.projetoId ? { error: "Escolha o projeto." } : {})}
-          onChange={(id) => { const projeto = cliente?.projetos.find((p) => p.id === id); if (cliente && projeto) trocar(aoEscolherProjeto(r, cliente, projeto, cidades)); }} />
+          onChange={(id) => { const projeto = cliente?.projetos.find((p) => p.id === id); if (cliente && projeto) trocar(aoEscolherProjeto(r, cliente, projeto, cidades)); }} /></div>
       </div>
     </section>
   </div>;
@@ -64,18 +67,18 @@ export function EtapaConsumo({ r, trocar, mudar, cidades, tentou }: PropsDaEtapa
       <h3 id="etapa-consumo">Consumo de energia</h3>
       <SeletorEmCartoes legenda="Como informar o consumo" nome="modo-de-consumo" valor={r.modoDeConsumo} aoMudar={(modo) => trocar(trocarModoDeConsumo(r, modo))} opcoes={MODOS} />
       {r.modoDeConsumo === "media"
-        ? <div className={styles.campos}><CampoNumerico label="Consumo médio mensal" required sufixo="kWh" valor={r.consumoMedioKwh} aoMudar={(consumoMedioKwh) => mudar({ consumoMedioKwh })} {...(tentou && !(r.consumoMedioKwh > 0) ? { erro: "Informe o consumo." } : {})} /></div>
-        : <div className={styles.meses}>{ROTULO_DO_MES.map((mes, i) => <CampoNumerico key={mes} label={mes} sufixo="kWh" valor={meses[i] ?? 0}
+        ? <div className={styles.campos} data-campo="consumo"><CampoNumerico label="Consumo médio mensal" required sufixo="kWh" max={10_000_000} valor={r.consumoMedioKwh} aoMudar={(consumoMedioKwh) => mudar({ consumoMedioKwh })} {...(tentou && !(r.consumoMedioKwh > 0) ? { erro: "Informe o consumo." } : {})} /></div>
+        : <div className={styles.meses}>{ROTULO_DO_MES.map((mes, i) => <CampoNumerico key={mes} label={mes} sufixo="kWh" max={10_000_000} valor={meses[i] ?? 0}
             aoMudar={(v) => mudar({ consumoMeses: r.consumoMeses.map((atual, k) => (k === i ? v : atual)) })} />)}</div>}
     </section>
     <section className={visao.secao} aria-labelledby="etapa-local">
       <h3 id="etapa-local">Local e tarifa</h3>
       <div className={styles.campos}>
-        <CampoDeMenu label="Cidade" required options={cidades.map((c) => ({ value: c.id, label: `${c.nome}/${c.uf}`, icon: <MapPin /> }))} value={r.cidadeId || undefined} icon={<MapPin />}
+        <div data-campo="cidadeId"><CampoDeMenu label="Cidade" required options={cidades.map((c) => ({ value: c.id, label: `${c.nome}/${c.uf}`, icon: <MapPin /> }))} value={r.cidadeId || undefined} icon={<MapPin />}
           placeholder="Selecione a cidade" sempreComBusca dicaDaBusca="Buscar cidade…" {...(tentou && !r.cidadeId ? { error: "Escolha a cidade." } : {})}
-          onChange={(id) => { const cidade = cidades.find((c) => c.id === id); if (cidade) trocar(aoEscolherCidade(r, cidade)); }} />
+          onChange={(id) => { const cidade = cidades.find((c) => c.id === id); if (cidade) trocar(aoEscolherCidade(r, cidade)); }} /></div>
         <TextField label="Distribuidora" maxLength={60} value={r.distribuidora} onChange={(e) => mudar({ distribuidora: e.target.value })} />
-        <CampoNumerico label="Tarifa" required prefixo="R$" sufixo="/kWh" casas={4} valor={r.tarifa} aoMudar={(tarifa) => mudar({ tarifa })} {...(tentou && !(r.tarifa > 0) ? { erro: "Informe a tarifa." } : {})} />
+        <div data-campo="tarifa"><CampoNumerico label="Tarifa" required prefixo="R$" sufixo="/kWh" casas={4} max={100} valor={r.tarifa} aoMudar={(tarifa) => mudar({ tarifa })} {...(tentou && !(r.tarifa > 0) ? { erro: "Informe a tarifa." } : {})} /></div>
         <CampoDeMenu label="Telhado ou estrutura" options={TIPOS_DE_TELHADO.map((t) => ({ value: t, label: t, icon: <Home /> }))} value={r.tipoDeTelhado || undefined} icon={<Home />} placeholder="Selecione o tipo" onChange={(tipoDeTelhado) => mudar({ tipoDeTelhado })} />
       </div>
     </section>

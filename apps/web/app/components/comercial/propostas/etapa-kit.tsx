@@ -13,7 +13,7 @@ import styles from "./nova-proposta.module.css";
 type Item = { chave: "modulos" | "inversores" | "estruturas" | "protecoes"; descricao: string; unitario: number };
 
 /** 4. Kit e cotação: a composição com quantidades editáveis, e as cotações lado a lado, com a vencedora marcada. */
-export function EtapaKit({ r, mudar, entradas, resultado }: PropsDaEtapa & { entradas: EntradasDaProposta; resultado: ResultadoDaProposta }) {
+export function EtapaKit({ r, mudar, entradas, resultado, erroDoKit }: PropsDaEtapa & { entradas: EntradasDaProposta; resultado: ResultadoDaProposta }) {
   const { kit, cotacoes } = entradas;
   const vencedora = cotacoes.find((c) => c.id === entradas.cotacaoVencedoraId);
   const maisBarata = cotacaoMaisBarata(kit, cotacoes);
@@ -38,7 +38,8 @@ export function EtapaKit({ r, mudar, entradas, resultado }: PropsDaEtapa & { ent
         <tbody>
           {itens.map((item) => <tr key={item.chave}>
             <th scope="row" data-l="Item">{item.descricao}</th>
-            <td data-l="Quantidade"><CampoNumerico semRotulo label={`Quantidade: ${item.descricao}`} valor={kit[item.chave]} aoMudar={(q) => editar(item.chave, q)} className={styles.quantidade} /></td>
+            <td data-l="Quantidade" data-campo={item.chave}><CampoNumerico semRotulo label={`Quantidade: ${item.descricao}`} max={100_000} valor={kit[item.chave]} aoMudar={(q) => editar(item.chave, q)} className={styles.quantidade}
+              {...(item.chave === "inversores" && erroDoKit?.campo === "inversores" ? { erro: erroDoKit.mensagem } : {})} /></td>
             <td data-l="Unitário">{formatarReais(item.unitario)}</td>
             <td data-l="Total">{formatarReais(item.unitario * kit[item.chave])}</td>
           </tr>)}
@@ -51,7 +52,7 @@ export function EtapaKit({ r, mudar, entradas, resultado }: PropsDaEtapa & { ent
 
     <section className={visao.secao} aria-labelledby="etapa-cotacoes">
       <h3 id="etapa-cotacoes">Fornecedor e cotação vencedora</h3>
-      <fieldset className={styles.cotacoes}>
+      <fieldset className={styles.cotacoes} data-campo="cotacao">
         <legend className="sr-only">Cotação vencedora</legend>
         {cotacoes.map((c) => {
           const total = totalDaCotacao(kit, c);

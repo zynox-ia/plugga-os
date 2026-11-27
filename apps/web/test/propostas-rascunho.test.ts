@@ -8,6 +8,7 @@ import {
   consumoDoRascunho,
   entradasDoRascunho,
   mediaDaIrradiacao,
+  pendenciaDoRascunho,
   rascunhoDasEntradas,
   rascunhoInicial,
   trocarModoDeConsumo,
@@ -97,5 +98,41 @@ describe("do rascunho às entradas das contas", () => {
     const original = entradasDoRascunho({ ...pronto(), modulos: 12, ajustes: { protecoes: 2 }, cotacaoId: "a", maoDeObra: 410_000, margemBp: 3000, condicao: { tipo: "avista", descontoBp: 500 } }, catalogo);
     const volta = entradasDoRascunho(rascunhoDasEntradas(original, { empresa: "waze", clienteId: "c1", projetoId: "p1", cidadeId: "manaus", distribuidora: "Amazonas Energia", tipoDeTelhado: "Laje", validadeDias: 20 }), catalogo);
     assert.deepEqual(volta, original);
+  });
+});
+
+describe("o que falta para avançar na Nova proposta", () => {
+  const pronto = () => aoEscolherProjeto(rascunhoInicial("waze"), clientes[0]!, clientes[0]!.projetos[0]!, cidades);
+  const pendencia = (r: ReturnType<typeof pronto>, ate: number) => {
+    const entradas = entradasDoRascunho(r, catalogo);
+    return pendenciaDoRascunho(r, entradas, calcularProposta(entradas), ate);
+  };
+  it("sem cliente e projeto, para na etapa 1, no campo que falta; sem consumo, tarifa ou cidade, na etapa 2", () => {
+    assert.deepEqual(pendencia(rascunhoInicial("waze"), 1), { etapa: 0, campo: "clienteId" });
+    assert.deepEqual(pendencia({ ...rascunhoInicial("waze"), clienteId: "c1" }, 1), { etapa: 0, campo: "projetoId" });
+    assert.equal(pendencia(pronto(), 6), null);
+    assert.deepEqual(pendencia({ ...pronto(), consumoMedioKwh: 0 }, 2), { etapa: 1, campo: "consumo" });
+    assert.deepEqual(pendencia({ ...pronto(), tarifa: 0 }, 2), { etapa: 1, campo: "tarifa" });
+    assert.deepEqual(pendencia({ ...pronto(), cidadeId: "" }, 2), { etapa: 1, campo: "cidadeId" });
+  });
+  it("sem módulo ou sem inversor, não passa do Dimensionamento; o erro vai no campo", () => {
+    assert.deepEqual(pendencia({ ...pronto(), modulos: 0 }, 3), { etapa: 2, campo: "modulos" });
+    assert.equal(pendencia({ ...pronto(), modulos: 0 }, 2), null);
+  });
+  it("zero inversores: o Kit abre, mas não deixa passar nem salvar, e o foco é o campo de inversores", () => {
+    const r = { ...pronto(), ajustes: { inversores: 0 } };
+    assert.equal(pendencia(r, 3), null);
+    assert.deepEqual(pendencia(r, 4), { etapa: 3, campo: "inversores" });
+    assert.deepEqual(pendencia(r, 6), { etapa: 3, campo: "inversores" });
+  });
+  it("capacidade total abaixo da potência dos módulos também trava", () => {
+    const r = { ...pronto(), modulos: 40, inversorKw: 10, ajustes: { inversores: 1 } };
+    assert.deepEqual(pendencia(r, 4), { etapa: 3, campo: "inversores" });
+    assert.equal(pendencia({ ...r, ajustes: { inversores: 2 } }, 6), null);
+  });
+  it("sem cotação vencedora (catálogo vazio), não salva", () => {
+    const r = pronto();
+    const entradas = entradasDoRascunho(r, { cidades, cotacoes: [] });
+    assert.deepEqual(pendenciaDoRascunho(r, entradas, calcularProposta(entradas), 6), { etapa: 3, campo: "cotacao" });
   });
 });

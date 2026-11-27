@@ -30,7 +30,7 @@ export function EtapaPreco({ r, mudar, entradas, resultado, hoje }: PropsDaEtapa
     <section className={visao.secao} aria-labelledby="etapa-valor">
       <h3 id="etapa-valor">Preço</h3>
       <div className={styles.campos}>
-        <CurrencyField label="Mão de obra e instalação" mascaraDeCentavos value={emReais(entradas.maoDeObra)} onValueChange={(v) => mudar({ maoDeObra: paraCentavos(v) })} />
+        <CurrencyField label="Mão de obra e instalação" mascaraDeCentavos maximoDeAlgarismos={12} value={emReais(entradas.maoDeObra)} onValueChange={(v) => mudar({ maoDeObra: paraCentavos(v) })} />
         <CampoNumerico label="Margem sobre o preço" sufixo="%" escala={0.01} casas={1} max={99} valor={r.margemBp} aoMudar={(bp) => mudar({ margemBp: pontos(bp) })} />
       </div>
       {r.maoDeObra !== null ? <div className={styles.acoesDaSecao}><Button variant="secondary" size="sm" icon={<RotateCcw size={14} />} onClick={() => mudar({ maoDeObra: null })}>Voltar à sugestão ({formatarReais(MAO_DE_OBRA_POR_KWP, true)} por kWp)</Button></div> : null}

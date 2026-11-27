@@ -1,11 +1,11 @@
 "use client";
 
 import { ArrowLeft, ArrowRight, Check, Package, Ruler, Sun, TrendingUp, UserRound, X, Wallet, Zap, type LucideIcon } from "lucide-react";
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import { criarProposta, formatarReais, proximoCodigo, versaoVigente, type CidadeDaProposta, type ClienteParaProposta, type Proposta } from "../../../lib/propostas";
-import { entradasDoRascunho, rascunhoDasEntradas, rascunhoInicial, type RascunhoDaProposta } from "../../../lib/propostas-rascunho";
-import { calcularProposta, type CotacaoDeFornecedor, type EntradasDaProposta } from "../../../lib/propostas-solar";
+import { entradasDoRascunho, pendenciaDoRascunho, rascunhoDasEntradas, rascunhoInicial, type RascunhoDaProposta } from "../../../lib/propostas-rascunho";
+import { calcularProposta, validarKit, type CotacaoDeFornecedor, type EntradasDaProposta } from "../../../lib/propostas-solar";
 import estilosFicha from "../../compras/ficha-do-pedido.module.css";
 import { FecharModal, Modal } from "../../modal";
 import detalhes from "../../pipelines/detalhes-do-lead-modal.module.css";
@@ -59,7 +59,9 @@ export function NovaProposta({ editor, hoje, propostas, clientes, cidades, cotac
   const [tentou, setTentou] = useState(false);
   const [nota, setNota] = useState("");
   const [saindo, setSaindo] = useState(false);
+  const [focar, setFocar] = useState<string | null>(null);
   const botoes = useRef<(HTMLButtonElement | null)[]>([]);
+  const painel = useRef<HTMLElement>(null);
 
   const entradas = useMemo(() => entradasDoRascunho(r, { cidades, cotacoes }), [r, cidades, cotacoes]);
   const resultado = useMemo(() => calcularProposta(entradas), [entradas]);
@@ -68,23 +70,30 @@ export function NovaProposta({ editor, hoje, propostas, clientes, cidades, cotac
   const sujo = JSON.stringify(r) !== JSON.stringify(inicial.current) || nota !== "";
 
   const mudar = (parcial: Partial<RascunhoDaProposta>) => setR((atual) => ({ ...atual, ...parcial }));
-  const props: PropsDaEtapa = { r, mudar, trocar: setR, clientes, cidades, tentou };
+  const erroDoKit = validarKit(entradas.kit, resultado.potenciaKwp);
+  const props: PropsDaEtapa = { r, mudar, trocar: setR, clientes, cidades, tentou, erroDoKit };
 
-  /** A primeira etapa, até `ate`, que ainda pede algo; nulo se está tudo no lugar. */
-  function primeiraPendente(ate: number): number | null {
-    if (ate > 0 && !(r.clienteId && r.projetoId)) return 0;
-    if (ate > 1 && !(resultado.consumoMedioKwh > 0 && r.tarifa > 0 && r.cidadeId)) return 1;
-    return null;
+  /** Quem para o caminho até a etapa `ate` (6 é salvar) vai para a etapa e o campo que faltam, com o erro e o foco nele. */
+  function barrar(ate: number): boolean {
+    const pendencia = pendenciaDoRascunho(r, entradas, resultado, ate);
+    if (!pendencia) return false;
+    setTentou(true);
+    setEtapa(pendencia.etapa);
+    setFocar(pendencia.campo);
+    return true;
   }
-  function ir(destino: number) {
-    const pendente = primeiraPendente(destino);
-    if (pendente !== null) { setTentou(true); setEtapa(pendente); return; }
-    setEtapa(destino);
-  }
+  function ir(destino: number) { if (!barrar(destino)) setEtapa(destino); }
+  // O foco cai no campo da pendência depois que a etapa dele foi desenhada.
+  useEffect(() => {
+    if (!focar) return;
+    setFocar(null);
+    const alvo = painel.current?.querySelector<HTMLElement>(`[data-campo="${focar}"] :is(input, button):not([hidden])`);
+    alvo?.focus(); alvo?.scrollIntoView({ block: "center" });
+  }, [focar, etapa]);
   const ultima = etapa === ETAPAS.length - 1;
-  const pronto = primeiraPendente(ETAPAS.length) === null && entradas.kit.modulos > 0 && Boolean(entradas.cotacaoVencedoraId);
+  const pronto = pendenciaDoRascunho(r, entradas, resultado, ETAPAS.length) === null;
   function salvar() {
-    if (!pronto) { setTentou(true); setEtapa(primeiraPendente(ETAPAS.length) ?? (entradas.kit.modulos > 0 ? 3 : 2)); return; }
+    if (barrar(ETAPAS.length)) return;
     if (base) { aoCriarVersao(base.id, entradas, r.validadeDias, nota.trim() || "Nova versão"); return; }
     if (!cliente || !projeto) return;
     const cidade = cidades.find((c) => c.id === r.cidadeId);
@@ -134,7 +143,7 @@ export function NovaProposta({ editor, hoje, propostas, clientes, cidades, cotac
             </button>
           </div>)}
         </div>
-        <section id={`${id}-painel`} role="tabpanel" aria-labelledby={`${id}-${ETAPAS[etapa]!.id}`} className={`${detalhes.conteudo} ${estilosFicha.painel} ${styles.painel} plg-parte`}>
+        <section ref={painel} id={`${id}-painel`} role="tabpanel" aria-labelledby={`${id}-${ETAPAS[etapa]!.id}`} className={`${detalhes.conteudo} ${estilosFicha.painel} ${styles.painel} plg-parte`}>
           {saindo ? <div className={styles.saida} role="alertdialog" aria-label="Descartar as alterações?">
             <Alert tone="warning" title="Descartar as alterações?">Esta proposta ainda não foi salva.</Alert>
             <div className={styles.saidaAcoes}>
@@ -151,7 +160,7 @@ export function NovaProposta({ editor, hoje, propostas, clientes, cidades, cotac
             <section className={visao.secao} aria-labelledby="etapa-resultado"><h3 id="etapa-resultado">Resultado para o cliente</h3><ResultadoParaOCliente entradas={entradas} resultado={resultado} /></section>
             {base ? <section className={visao.secao} aria-labelledby="etapa-nota"><h3 id="etapa-nota">O que mudou nesta versão</h3>
               <TextareaField aria-label="O que mudou nesta versão" rows={2} maxLength={200} placeholder="Ex.: cliente pediu mais geração" value={nota} onChange={(e) => setNota(e.target.value)} /></section> : null}
-            {tentou && !pronto ? <Alert tone="danger" title="Faltam dados para salvar">Confira o cliente, o consumo, os módulos e a cotação nas etapas anteriores.</Alert> : null}
+            {tentou && !pronto ? <Alert tone="danger" title="Faltam dados para salvar">Confira o cliente, o consumo, o kit e a cotação nas etapas anteriores.</Alert> : null}
           </div> : null}
         </section>
       </div>
