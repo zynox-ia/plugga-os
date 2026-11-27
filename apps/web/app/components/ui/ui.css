@@ -64,7 +64,8 @@
 .ui-select-item[data-disabled] { opacity: .45; pointer-events: none; }
 .ui-select-indicator { position: absolute; right: 10px; display: flex; color: var(--ui-success); }
 .ui-select-scroll { display: flex; justify-content: center; padding: 4px; }
-.ui-date-trigger { display: grid; place-items: center; align-self: stretch; min-width: 40px; margin: 3px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--ui-muted); cursor: pointer; }
+/* Quadrado da altura interna do campo (a altura muda a 767 px), com o raio concentrico ao do campo (8 px menos a borda e a margem). */
+.ui-date-trigger { display: grid; place-items: center; align-self: stretch; flex: none; aspect-ratio: 1; margin: 3px; padding: 0; border: 0; border-radius: var(--radius-xs, 4px); background: transparent; color: var(--ui-muted); cursor: pointer; }
 .ui-date-trigger:hover:not(:disabled), .ui-date-trigger:focus-visible { background: var(--ui-focus-bg); color: var(--ui-text); outline: none; box-shadow: none; }
 .ui-date-trigger:disabled { opacity: .5; cursor: not-allowed; }
 .ui-date-popover { width: 256px; max-width: calc(100vw - 16px); max-height: var(--radix-popover-content-available-height); }
