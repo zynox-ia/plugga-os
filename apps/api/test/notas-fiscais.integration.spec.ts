@@ -934,6 +934,25 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     expect((await ver(id)).valor).toBe("2640.00");
   });
 
+  it("toda troca por XML de NF-e pega a identidade antes da nota, mesmo sem série a preencher", async () => {
+    const n = numero();
+    const chave = chaveNova();
+    const id = await registrar(entrada({ numero: n, serie: "1", chaveDeAcesso: chave }));
+    const xml = xmlDaNota({ numero: n, serie: "1", chave });
+    const outraTela = await seguraTransacao(
+      async (tx) => { await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${chaveDaTravaDaIdentidade({ empresa: "plugga", tipo: "entrada", modelo: "nfe", serie: "1", fornecedorId: null, numero: n })}))`; },
+      async () => undefined,
+    );
+    const trocando = como("fiscal-g", () => repositorio.trocarArquivo(id, xml.troca, quem("fiscal-g").principal, quem("fiscal-g").papel, AGORA)).then(() => null, (e: unknown) => e);
+    expect(await esperarPorTrava()).toBe("advisory");
+    // A nota segue livre enquanto a troca espera a identidade.
+    await expect(root.$transaction(async (tx) => { await tx.$queryRaw`SELECT id FROM public.notas_fiscais WHERE id = ${id}::uuid FOR UPDATE NOWAIT`; }, { timeout: 5_000 })).resolves.toBeUndefined();
+    outraTela.liberar();
+    await outraTela.feita;
+    expect(await trocando).toBeNull();
+    expect((await ver(id)).arquivo).toMatchObject({ formato: "xml" });
+  });
+
   it("trocar o arquivo recusa se o modelo ou o fornecedor da nota mudaram durante a espera: confere a identidade canônica inteira sob o lock", async () => {
     const n = numero();
     const id = await registrar(saida({ numero: n }));

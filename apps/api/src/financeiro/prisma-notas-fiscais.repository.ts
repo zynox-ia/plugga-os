@@ -403,7 +403,8 @@ export class PrismaNotasFiscaisRepository {
       const previa = await this.linha(tx, id);
       if (!previa || !veLado(papel, previa.tipo)) throw new NaoEncontrado("Nota fiscal não encontrada.");
       const identidadePrevia = this.identidadeDaTroca(previa, troca);
-      if (previa.estado === "viva" && previa.serie === null && identidadePrevia.serie !== null) await this.travarIdentidade(tx, identidadePrevia);
+      // Toda troca por XML de NF-e pega a identidade antes da nota (a identidade que o XML confirma é a da nota, com a série dele).
+      if (previa.estado === "viva" && troca.arquivo.identidade) await this.travarIdentidade(tx, identidadePrevia);
       const atual = await this.travar(tx, id, papel);
       if (atual.estado !== "viva") throw new EstadoInvalido("A nota está cancelada: não se altera.");
       // A chave canônica COMPLETA (empresa, tipo, modelo, série, emitente e número) e a chave de acesso: nenhuma pode ter mudado.
