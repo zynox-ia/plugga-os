@@ -16,6 +16,7 @@ import type { IconName } from "../components/plugga-shell";
 import { podeAbrirPagina, TELAS_DAS_ORDENS_DE_SERVICO, TELAS_DOS_LANCAMENTOS } from "./acesso-paginas.ts";
 import { engenhariaHabilitado, financeiroHabilitado, itemDoCentroDeCusto } from "./recursos.ts";
 import { itemDasNotasFiscais } from "./prototipo-das-notas-fiscais.ts";
+import { itemDasPropostas } from "./prototipo-das-propostas.ts";
 
 /**
  * Organização do plugga-os: Departamento → Processo.
@@ -104,7 +105,7 @@ export const DEPARTAMENTOS: Departamento[] = [
     processos: [
       { id: "crm.pipelines", label: "Pipelines", rota: "/comercial/pipelines", status: "parcial" },
       { id: "crm.clientes", label: "Clientes", rota: "/clientes", status: "pronto" },
-      { id: "crm.propostas", label: "Propostas", status: "em-breve" },
+      { id: "crm.propostas", label: "Propostas", ...itemDasPropostas() },
       { id: "crm.contratos", label: "Contratos", rota: "/comercial/contratos", status: "parcial" },
     ],
   },

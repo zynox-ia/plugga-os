@@ -1,6 +1,6 @@
 import type { SessionUser } from "@plugga/shared";
 import { NextResponse, type NextRequest } from "next/server";
-import { CORPO_DO_NAO_ENCONTRADO, fechadaPeloPortaoDoFinanceiro, podeAbrirPagina, proxyFechadoPeloPortaoDoFinanceiro } from "./app/lib/acesso-paginas";
+import { CORPO_DO_NAO_ENCONTRADO, fechadaPeloPortaoDasPropostas, fechadaPeloPortaoDoFinanceiro, podeAbrirPagina, proxyFechadoPeloPortaoDoFinanceiro } from "./app/lib/acesso-paginas";
 
 import { buildContentSecurityPolicy } from "./app/lib/content-security-policy";
 import { apiBaseUrl } from "./app/lib/env-runtime";
@@ -169,7 +169,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   }
   // Com o Financeiro fechado, a página não existe: logado, 404 aqui mesmo, sem ir ao início (PLU-336).
   // Sem sessão continua indo ao login, e com a API fora, ao aviso.
-  const fechada = fechadaPeloPortaoDoFinanceiro(pathname);
+  const fechada = fechadaPeloPortaoDoFinanceiro(pathname) || fechadaPeloPortaoDasPropostas(pathname);
   const podeAbrir = (usuario: SessionUser) => fechada || podeAbrirPagina(usuario.acesso, pathname);
   const decisao = decidirPagina(pathname, leitura, podeAbrir, request.nextUrl.search);
   if (decisao.acao === "seguir" && fechada) return naoEncontrado();

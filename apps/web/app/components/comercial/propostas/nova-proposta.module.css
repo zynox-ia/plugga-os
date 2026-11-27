@@ -1,0 +1,96 @@
+/* Nova proposta (PLU-315), protótipo visual. O modal, o cabeçalho, as abas e os títulos de bloco vêm do
+   padrão das fichas (detalhes-do-lead-modal e resumo-do-lead); aqui fica o que é das etapas da proposta.
+   Tokens do design system; peso máximo 500; só o azul da marca e o vermelho de perigo, como cor. */
+
+.resumoVivo { color: var(--ui-text); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* ---------------------------------------------------------------- campos */
+
+.campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; align-items: start; }
+.meses { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.premissas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.tres fieldset { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.acoesDaSecao { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+/* ---------------------------------------------------------------- dimensionamento */
+
+.sugestao { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.conta { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.conta svg { flex: none; }
+.resumoDoSistema { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 12px; color: var(--ui-muted); font-size: 13px; }
+.resumoDoSistema strong { color: var(--ui-text); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* ---------------------------------------------------------------- kit */
+
+.tabela { width: 100%; min-width: 0; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+/* A folha global põe fundo, caixa alta e outra fonte em todo th: aqui voltam ao texto comum. */
+.tabela th, .tabela td { padding: 8px 10px; border-bottom: 1px solid var(--ui-divider); background: transparent; font-family: inherit; font-size: 13px; font-weight: 400; letter-spacing: normal; line-height: inherit; text-align: right; text-transform: none; vertical-align: middle; }
+.tabela thead th { color: var(--ui-muted); font-size: 12px; font-weight: 500; }
+.tabela th:first-child, .tabela td:first-child { padding-left: 0; text-align: left; }
+.tabela th:last-child, .tabela td:last-child { padding-right: 0; }
+.tabela tbody th { color: var(--ui-text); }
+.tabela tfoot th { color: var(--ui-muted); font-size: 12px; font-weight: 500; }
+.tabela tfoot strong { color: var(--ui-text); font-size: 15px; font-weight: 500; }
+.tabela tbody tr:last-child > * { border-bottom: 0; }
+.tabela tfoot th, .tabela tfoot td { border-top: 1px solid var(--ui-divider); border-bottom: 0; }
+.quantidade { width: 104px; margin-left: auto; }
+
+.cotacoes { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.cotacao { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-width: 0; padding: 12px 14px; border: 1px solid var(--ui-divider); border-radius: var(--radius-lg); background: var(--ui-surface); cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+.cotacao:hover { border-color: var(--ui-border); }
+.cotacao:has(input:focus-visible) { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+.cotacao:has(input:checked) { border-color: color-mix(in srgb, var(--ui-primary) 65%, var(--ui-divider)); }
+.marca { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--ui-divider); border-radius: var(--radius-full); color: transparent; }
+.cotacao:has(input:checked) .marca { border-color: color-mix(in srgb, var(--ui-primary) 65%, var(--ui-divider)); color: var(--ui-primary); background: color-mix(in srgb, var(--ui-primary) 10%, var(--ui-surface)); }
+.cotacaoTexto { display: grid; gap: 2px; min-width: 0; }
+.cotacaoTexto strong { color: var(--ui-text); font-size: 13px; font-weight: 400; }
+.cotacao:has(input:checked) .cotacaoTexto strong { font-weight: 500; }
+.cotacaoTexto small { color: var(--ui-muted); font-size: 12px; }
+.cotacaoTotal { display: grid; justify-items: end; gap: 4px; }
+.cotacaoTotal strong { color: var(--ui-text); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* ---------------------------------------------------------------- preço */
+
+.composicao { margin-top: 12px; }
+.composicao > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.valorFinal { grid-column: 1 / -1; }
+.valorFinal dd { font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+/* ---------------------------------------------------------------- sair com alterações */
+
+.saida { display: grid; gap: 10px; margin-bottom: 14px; }
+.saidaAcoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.descartar { color: var(--ui-danger) !important; }
+
+@media (max-width: 1000px) {
+  .premissas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sugestao { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 767px) {
+  .campos, .premissas { grid-template-columns: minmax(0, 1fr); }
+  .meses { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .tres fieldset { grid-template-columns: minmax(0, 1fr); }
+  .quantidade { width: 100%; }
+  /* O kit vira uma lista de itens: cada linha da tabela, um bloco com os rótulos das colunas. */
+  .tabela, .tabela tbody, .tabela tfoot { display: block; }
+  .tabela thead { display: none; }
+  .tabela tr { display: grid; grid-template-columns: minmax(0, 1.15fr) repeat(2, minmax(0, 1fr)); gap: 6px 10px; padding: 10px 0; border-bottom: 1px solid var(--ui-divider); }
+  .tabela th, .tabela td { padding: 0; border: 0; text-align: left; }
+  .tabela tbody th { grid-column: 1 / -1; font-weight: 500; }
+  .tabela td::before { content: attr(data-l); display: block; color: var(--ui-muted); font-size: 12px; }
+  .tabela tbody tr:last-child { border-bottom: 0; }
+  .tabela tbody tr:last-child td:nth-child(2) { display: none; }
+  .tabela tfoot tr { grid-template-columns: minmax(0, 1fr) auto; border-top: 1px solid var(--ui-divider); border-bottom: 0; }
+  .tabela tfoot th, .tabela tfoot td { border-top: 0; }
+  .tabela tfoot td::before { content: none; }
+  .tabela tfoot th { grid-column: auto; }
+  .cotacao { grid-template-columns: auto minmax(0, 1fr); }
+  .cotacaoTotal { grid-column: 2; justify-items: start; }
+  .aba > span { display: none; }
+}
+@media (max-width: 480px) {
+  .meses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cotacao { transition: none; }
+}

@@ -4,6 +4,7 @@ import { integracoesParaAcesso } from "./integracoes.ts";
 import { podeVerCompras } from "./papel-em-compras.ts";
 import { engenhariaHabilitado, financeiroHabilitado, prototipoDoCentroDeCustoHabilitado, type AmbienteDosRecursos } from "./recursos.ts";
 import { prototipoDasNotasFiscais } from "./prototipo-das-notas-fiscais.ts";
+import { prototipoDasPropostas } from "./prototipo-das-propostas.ts";
 
 /**
  * Lançamentos (e a Visão geral) do Financeiro juntam saídas (`financeiro.pagar`)
@@ -24,6 +25,8 @@ const paginas: ReadonlyArray<readonly [string, Tela | readonly Tela[]]> = [
   ["/crm", "crm.pipelines"],
   ["/documentos", "crm.pipelines"],
   ["/comercial/contratos", "crm.contratos"],
+  // Propostas (PLU-315): protótipo visual, só em desenvolvimento (ver fechadaPeloPortaoDasPropostas).
+  ["/comercial/propostas", "crm.propostas"],
   ["/suprimentos/fornecedores", "suprimentos.fornecedores"],
   ["/suprimentos/compras", "suprimentos.compras"],
   ["/suprimentos/estoque", "suprimentos.estoque"],
@@ -100,6 +103,16 @@ export function fechadaPeloPortaoDoFinanceiro(pathname: string, ambiente?: Ambie
 }
 
 /**
+ * O protótipo das Propostas (PLU-315), com dados de exemplo, não existe fora do
+ * desenvolvimento: o middleware responde 404 antes de renderizar. Sem variável que
+ * o ligue (o build da CI também fecha).
+ */
+export function fechadaPeloPortaoDasPropostas(pathname: string, ambiente?: Pick<AmbienteDosRecursos, "NODE_ENV">): boolean {
+  const segmentos = segmentosCanonicos(pathname);
+  return segmentos[0] === "comercial" && segmentos[1] === "propostas" && !prototipoDasPropostas(ambiente);
+}
+
+/**
  * Proxy do Financeiro com o portão fechado: `/api/financeiro/**` e as Tarefas
  * do Financeiro. A web responde 404 sem depender do portão da API, que pode
  * estar configurado diferente (PLU-336).
@@ -119,6 +132,7 @@ export function podeAbrirPagina(acesso: Acesso, pathname: string, ambiente?: Amb
   if (["/", "/configuracoes", "/agentes-ia", "/auth/google/complete"].includes(pathname)) return true;
   // Portão do Financeiro em construção: desligado, nenhuma página dele abre.
   if (fechadaPeloPortaoDoFinanceiro(pathname, ambiente)) return false;
+  if (fechadaPeloPortaoDasPropostas(pathname, ambiente)) return false;
   // Portão da Engenharia em construção, igual ao do Financeiro.
   if ((pathname === "/engenharia" || pathname.startsWith("/engenharia/")) && !engenhariaHabilitado(ambiente)) return false;
   if (pathname === "/administracao") return papelDoAcesso(acesso) !== "membro";
