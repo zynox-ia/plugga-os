@@ -110,7 +110,7 @@ export function NovaProposta({ editor, hoje, propostas, leads, cidades, cotacoes
   const titulo = base ? `Nova versão de ${base.codigo}` : "Nova proposta";
   const fechar = () => { if (sujo) setSaindo(true); else aoCancelar(); };
 
-  return <Modal rotulo={titulo} aoFechar={fechar} largura="larga" saidaAnimada={false} className={`${detalhes.modal} ${styles.modal}`}>
+  return <Modal rotulo={titulo} aoFechar={fechar} largura="larga" saidaAnimada={false} className={detalhes.modal}>
     <div className={detalhes.layout}>
       <header className={`${detalhes.cabecalhoLead} plg-parte`}>
         <div className={detalhes.identidadeCabecalho}>
@@ -143,7 +143,7 @@ export function NovaProposta({ editor, hoje, propostas, leads, cidades, cotacoes
             </button>
           </div>)}
         </div>
-        <section ref={painel} id={`${id}-painel`} role="tabpanel" aria-labelledby={`${id}-${ETAPAS[etapa]!.id}`} className={`${detalhes.conteudo} ${estilosFicha.painel} ${styles.painel} plg-parte`}>
+        <section ref={painel} id={`${id}-painel`} role="tabpanel" aria-labelledby={`${id}-${ETAPAS[etapa]!.id}`} className={`${detalhes.conteudo} ${estilosFicha.painel} plg-parte`}>
           {saindo ? <div className={styles.saida} role="alertdialog" aria-label="Descartar as alterações?">
             <Alert tone="warning" title="Descartar as alterações?">Esta proposta ainda não foi salva.</Alert>
             <div className={styles.saidaAcoes}>
