@@ -47,10 +47,12 @@ const arredondar = (n: number, casas: number) => Math.round(n * 10 ** casas) / 1
 /** "1.234,56" → 1234.56; "0,80" → 0.8; vazio, negativo ou texto → nulo. */
 export function lerDecimal(texto: string): number | null {
   const t = texto.trim();
-  if (/^\d+(,\d+)?$/.test(t)) return Number(t.replace(",", "."));
-  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) return Number(t.replace(/\./g, "").replace(",", "."));
-  if (/^\d+\.\d{1,2}$/.test(t)) return Number(t);
-  return null;
+  let n: number | null = null;
+  if (/^\d+(,\d+)?$/.test(t)) n = Number(t.replace(",", "."));
+  else if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) n = Number(t.replace(/\./g, "").replace(",", "."));
+  else if (/^\d+\.\d{1,2}$/.test(t)) n = Number(t);
+  // Uma sequência enorme de algarismos vira Infinity: não é um número que a conta aceite.
+  return n !== null && Number.isFinite(n) ? n : null;
 }
 
 export function formatarDecimal(valor: number, casas = 2): string {
@@ -70,21 +72,34 @@ export function consumoDosMeses(meses: readonly number[]): { media: number; tota
   return { media: meses.length ? total / meses.length : 0, total };
 }
 
-/** O menor inversor da lista cuja potência nominal aceita a do sistema; 0 sem sistema. */
-export function inversorSugeridoKw(potenciaKwp: number, tamanhos: readonly number[] = INVERSORES_KW): number {
-  if (!(potenciaKwp > 0)) return 0;
-  return tamanhos.find((kw) => potenciaKwp <= kw * RELACAO_MAXIMA_CC_CA + 1e-9) ?? tamanhos[tamanhos.length - 1] ?? 0;
+/** A potência (kW) que `quantidade` inversores de `kw` aceitam do sistema, pela relação CC/CA. */
+export const potenciaMaximaDoInversor = (kw: number, quantidade: number) => kw * quantidade * RELACAO_MAXIMA_CC_CA;
+
+/**
+ * O inversor para a potência do sistema: o menor da lista que a aceita sozinho (relação CC/CA de até 1,3);
+ * se nem o maior aceita, vários do maior, na quantidade mínima que a aceita. Nunca devolve um conjunto que
+ * viole a relação. Sem sistema, nada.
+ */
+export function inversorSugerido(potenciaKwp: number, tamanhos: readonly number[] = INVERSORES_KW): { kw: number; quantidade: number } {
+  if (!(potenciaKwp > 0) || !Number.isFinite(potenciaKwp)) return { kw: 0, quantidade: 0 };
+  const unico = tamanhos.find((kw) => potenciaKwp <= potenciaMaximaDoInversor(kw, 1) + 1e-9);
+  if (unico !== undefined) return { kw: unico, quantidade: 1 };
+  const maior = tamanhos[tamanhos.length - 1] ?? 0;
+  return maior > 0 ? { kw: maior, quantidade: Math.ceil(arredondar(potenciaKwp / potenciaMaximaDoInversor(maior, 1), 9)) } : { kw: 0, quantidade: 0 };
 }
 
-export type Dimensionamento = { potenciaSugeridaKwp: number; modulos: number; potenciaKwp: number; inversorKw: number };
+export type Dimensionamento = { potenciaSugeridaKwp: number; modulos: number; potenciaKwp: number; inversorKw: number; inversores: number };
 
-/** Potência sugerida, número de módulos (para cima), potência instalada e inversor. Premissa inválida ou sem consumo: tudo zero. */
+const finitoPositivo = (n: number) => n > 0 && Number.isFinite(n);
+
+/** Potência sugerida, número de módulos (para cima), potência instalada e inversores. Premissa inválida, infinita ou sem consumo: tudo zero. */
 export function dimensionar({ consumoMedioKwh, irradiacao, rendimento, potenciaDoModuloWp }: { consumoMedioKwh: number; irradiacao: number; rendimento: number; potenciaDoModuloWp: number }): Dimensionamento {
-  if (!(consumoMedioKwh > 0 && irradiacao > 0 && rendimento > 0 && potenciaDoModuloWp > 0)) return { potenciaSugeridaKwp: 0, modulos: 0, potenciaKwp: 0, inversorKw: 0 };
+  if (![consumoMedioKwh, irradiacao, rendimento, potenciaDoModuloWp].every(finitoPositivo)) return { potenciaSugeridaKwp: 0, modulos: 0, potenciaKwp: 0, inversorKw: 0, inversores: 0 };
   const potenciaSugeridaKwp = consumoMedioKwh / (irradiacao * 30 * rendimento);
   const modulos = Math.ceil(arredondar((potenciaSugeridaKwp * 1000) / potenciaDoModuloWp, 6));
   const potenciaKwp = potenciaDaInstalacao(modulos, potenciaDoModuloWp);
-  return { potenciaSugeridaKwp, modulos, potenciaKwp, inversorKw: inversorSugeridoKw(potenciaKwp) };
+  const { kw, quantidade } = inversorSugerido(potenciaKwp);
+  return { potenciaSugeridaKwp, modulos, potenciaKwp, inversorKw: kw, inversores: quantidade };
 }
 
 export const potenciaDaInstalacao = (modulos: number, potenciaDoModuloWp: number) => Math.round(modulos * potenciaDoModuloWp) / 1000;
@@ -111,8 +126,7 @@ export function geracaoMensalKwh(potenciaKwp: number, irradiacaoMensal: readonly
  * inteiro (os créditos de um mês abatem os outros).
  */
 export function economiaAnual({ geracaoKwh, consumoKwh, taxaMinimaKwh, tarifa }: { geracaoKwh: readonly number[]; consumoKwh: readonly number[]; taxaMinimaKwh: number; tarifa: number }): number {
-  const compensavel = soma(consumoKwh.map((c) => Math.max(0, c - taxaMinimaKwh)));
-  return Math.round(Math.min(soma(geracaoKwh), compensavel) * tarifa * 100);
+  return Math.round(Math.min(soma(geracaoKwh), consumoCompensavelKwh(consumoKwh, taxaMinimaKwh)) * tarifa * 100);
 }
 
 /** Anos para o investimento se pagar com a economia do primeiro ano, com uma casa; nulo sem os dois valores. */
@@ -121,8 +135,18 @@ export function paybackEmAnos(investimento: number, economiaDoAno: number): numb
   return Math.round((investimento / economiaDoAno) * 10) / 10;
 }
 
-export function economiaAcumulada({ economiaAnual: base, anos = ANOS_DA_ECONOMIA, degradacaoAnual, reajusteAnual }: { economiaAnual: number; anos?: number; degradacaoAnual: number; reajusteAnual: number }): { porAno: number[]; total: number } {
-  const porAno = Array.from({ length: anos }, (_, k) => Math.round(base * (1 - degradacaoAnual) ** k * (1 + reajusteAnual) ** k));
+/** O consumo que se pode compensar no ano: o de cada mês acima da taxa mínima. */
+export const consumoCompensavelKwh = (consumoKwh: readonly number[], taxaMinimaKwh: number) => soma(consumoKwh.map((c) => Math.max(0, c - taxaMinimaKwh)));
+
+/**
+ * A economia de cada ano. A geração perde `degradacaoAnual` por ano, mas a economia só cai quando a geração
+ * degradada fica abaixo do consumo compensável: enquanto ainda sobra geração, o que muda é só a tarifa, que sobe
+ * `reajusteAnual` por ano.
+ */
+export function economiaAcumulada({ geracaoAnualKwh, consumoCompensavelKwh: compensavel, tarifa, anos = ANOS_DA_ECONOMIA, degradacaoAnual, reajusteAnual }: {
+  geracaoAnualKwh: number; consumoCompensavelKwh: number; tarifa: number; anos?: number; degradacaoAnual: number; reajusteAnual: number;
+}): { porAno: number[]; total: number } {
+  const porAno = Array.from({ length: anos }, (_, k) => Math.round(Math.min(geracaoAnualKwh * (1 - degradacaoAnual) ** k, compensavel) * tarifa * (1 + reajusteAnual) ** k * 100));
   return { porAno, total: soma(porAno) };
 }
 
@@ -148,9 +172,24 @@ export type CotacaoDeFornecedor = {
   protecao: number;
 };
 
-/** Um inversor, uma estrutura por módulo e um conjunto de proteção: o kit que as contas sugerem. */
-export function kitSugerido({ modulos, inversorKw }: { modulos: number; inversorKw: number }): KitQuantidades {
-  return { modulos, inversorKw, inversores: inversorKw > 0 ? 1 : 0, estruturas: modulos, protecoes: modulos > 0 ? 1 : 0 };
+/** Os inversores sugeridos (um, se não se disser), uma estrutura por módulo e um conjunto de proteção: o kit que as contas sugerem. */
+export function kitSugerido({ modulos, inversorKw, inversores }: { modulos: number; inversorKw: number; inversores?: number }): KitQuantidades {
+  return { modulos, inversorKw, inversores: inversores ?? (inversorKw > 0 ? 1 : 0), estruturas: modulos, protecoes: modulos > 0 ? 1 : 0 };
+}
+
+export type ErroDoKit = { campo: "modulos" | "inversorKw" | "inversores"; mensagem: string };
+
+/** O kit pode ir à proposta? Ao menos um módulo, um inversor com potência, e a capacidade total aceita a potência do sistema (CC/CA de até 1,3). */
+export function validarKit(kit: KitQuantidades, potenciaKwp: number): ErroDoKit | null {
+  if (!(kit.modulos > 0)) return { campo: "modulos", mensagem: "Informe ao menos um módulo." };
+  if (!(kit.inversorKw > 0)) return { campo: "inversorKw", mensagem: "Escolha a potência do inversor." };
+  if (!(kit.inversores >= 1)) return { campo: "inversores", mensagem: "Informe ao menos um inversor." };
+  const capacidade = potenciaMaximaDoInversor(kit.inversorKw, kit.inversores);
+  if (potenciaKwp > capacidade + 1e-9) {
+    const minimo = inversorSugerido(potenciaKwp, [kit.inversorKw]).quantidade;
+    return { campo: "inversores", mensagem: `${kit.inversores} × ${kit.inversorKw} kW aceitam até ${formatarDecimal(capacidade, 1)} kWp, e o sistema tem ${formatarDecimal(potenciaKwp, 2)} kWp. Use ao menos ${minimo} inversores desse porte ou um maior.` };
+  }
+  return null;
 }
 
 /** As linhas do kit pelos preços da cotação; quantidade zero fica de fora, e o frete só entra se há o que entregar. */
@@ -210,7 +249,12 @@ export function planoDePagamento(valor: number, condicao: CondicaoDePagamento): 
     return { tipo: "parcelado", entrada: valor - parcela * n, parcelas: n, valorDaParcela: parcela, totalAPagar: valor };
   }
   const i = condicao.taxaMensalBp / 10_000;
-  const parcela = i > 0 ? Math.round((saldo * i) / (1 - (1 + i) ** -n)) : Math.round(saldo / n);
+  if (!(i > 0)) {
+    // Sem juros é como o parcelado: parcelas iguais e os centavos que sobram da divisão ficam na entrada, para a soma fechar no valor.
+    const parcela = Math.floor(saldo / n);
+    return { tipo: "financiamento", entrada: valor - parcela * n, parcelas: n, valorDaParcela: parcela, totalAPagar: valor };
+  }
+  const parcela = Math.round((saldo * i) / (1 - (1 + i) ** -n));
   return { tipo: "financiamento", entrada: entradaPrevista, parcelas: n, valorDaParcela: parcela, totalAPagar: entradaPrevista + parcela * n };
 }
 
@@ -262,7 +306,7 @@ export function calcularProposta(e: EntradasDaProposta): ResultadoDaProposta {
   const custoDoKit = soma(linhas.map((l) => l.total));
   const preco = precoDaProposta({ custoDoKit, maoDeObra: e.maoDeObra, margemBp: e.margemBp });
   const economia = economiaAnual({ geracaoKwh: geracao, consumoKwh: e.consumoMensalKwh, taxaMinimaKwh: p.taxaMinimaKwh, tarifa: e.tarifa });
-  const acumulada = economiaAcumulada({ economiaAnual: economia, degradacaoAnual: p.degradacaoAnual, reajusteAnual: p.reajusteAnual });
+  const acumulada = economiaAcumulada({ geracaoAnualKwh: soma(geracao), consumoCompensavelKwh: consumoCompensavelKwh(e.consumoMensalKwh, p.taxaMinimaKwh), tarifa: e.tarifa, degradacaoAnual: p.degradacaoAnual, reajusteAnual: p.reajusteAnual });
   const geracaoAnualKwh = Math.round(soma(geracao));
   return {
     consumoMedioKwh,

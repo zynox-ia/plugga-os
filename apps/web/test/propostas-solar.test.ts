@@ -10,7 +10,9 @@ import {
   economiaAnual,
   formatarDecimal,
   geracaoMensalKwh,
-  inversorSugeridoKw,
+  inversorSugerido,
+  RELACAO_MAXIMA_CC_CA,
+  validarKit,
   kitSugerido,
   lerDecimal,
   linhasDoKit,
@@ -54,6 +56,13 @@ describe("dimensionamento", () => {
     assert.equal(d.modulos, 8);
     assert.equal(d.potenciaKwp, 4.4);
     assert.equal(d.inversorKw, 4);
+    assert.equal(d.inversores, 1);
+  });
+  it("um sistema grande leva vários inversores", () => {
+    const d = dimensionar({ consumoMedioKwh: 18_000, irradiacao: 5, rendimento: 0.8, potenciaDoModuloWp: 550 });
+    assert.ok(d.potenciaKwp > 97.5);
+    assert.ok(d.inversores >= 2);
+    assert.ok(d.potenciaKwp <= d.inversorKw * d.inversores * RELACAO_MAXIMA_CC_CA);
   });
   it("não arredonda para menos: potência exata em módulos inteiros não ganha módulo a mais", () => {
     // 600 kWh ÷ (5 × 30 × 0,8) = 5 kWp = 10 módulos de 500 Wp.
@@ -67,17 +76,46 @@ describe("dimensionamento", () => {
       assert.equal(d.modulos, 0);
       assert.equal(d.potenciaKwp, 0);
       assert.equal(d.inversorKw, 0);
+      assert.equal(d.inversores, 0);
     }
   });
   it("o inversor é o menor da lista cuja potência aceita a do sistema (até 1,3× a nominal)", () => {
-    assert.equal(inversorSugeridoKw(4.4), 4);
-    assert.equal(inversorSugeridoKw(5.2), 4);
-    assert.equal(inversorSugeridoKw(5.21), 5);
-    assert.equal(inversorSugeridoKw(0), 0);
-    assert.equal(inversorSugeridoKw(500), 75);
+    assert.deepEqual(inversorSugerido(4.4), { kw: 4, quantidade: 1 });
+    assert.deepEqual(inversorSugerido(5.2), { kw: 4, quantidade: 1 });
+    assert.deepEqual(inversorSugerido(5.21), { kw: 5, quantidade: 1 });
+    assert.deepEqual(inversorSugerido(0), { kw: 0, quantidade: 0 });
+  });
+  it("acima do maior inversor, usa vários do maior, sem nunca violar a relação CC/CA", () => {
+    assert.deepEqual(inversorSugerido(97.5), { kw: 75, quantidade: 1 });
+    assert.deepEqual(inversorSugerido(100), { kw: 75, quantidade: 2 });
+    assert.deepEqual(inversorSugerido(500), { kw: 75, quantidade: 6 });
+    for (let kwp = 0.5; kwp <= 800; kwp += 0.37) {
+      const { kw, quantidade } = inversorSugerido(kwp);
+      assert.ok(quantidade >= 1 && kwp <= kw * quantidade * RELACAO_MAXIMA_CC_CA + 1e-9, `${kwp} kWp → ${quantidade} × ${kw} kW`);
+    }
+  });
+  it("valida o kit: ao menos um módulo e um inversor, e a capacidade total contra a potência", () => {
+    const ok = kitSugerido({ modulos: 8, inversorKw: 4 });
+    assert.equal(validarKit(ok, 4.4), null);
+    assert.deepEqual(validarKit({ ...ok, inversores: 0 }, 4.4)?.campo, "inversores");
+    assert.deepEqual(validarKit({ ...ok, modulos: 0 }, 0)?.campo, "modulos");
+    assert.deepEqual(validarKit({ ...ok, inversorKw: 0 }, 4.4)?.campo, "inversorKw");
+    const curto = validarKit({ ...ok, inversorKw: 3 }, 4.4);
+    assert.equal(curto?.campo, "inversores");
+    assert.match(curto!.mensagem, /3 kW/);
+    assert.equal(validarKit({ ...ok, inversorKw: 75 }, 100)?.campo, "inversores");
+    assert.equal(validarKit({ ...ok, inversorKw: 75, inversores: 2 }, 100), null);
+  });
+  it("potência, consumo ou premissa que não é número finito não sugere nada", () => {
+    for (const entrada of [{ consumoMedioKwh: Infinity, irradiacao: 5, rendimento: 0.8, potenciaDoModuloWp: 550 }, { consumoMedioKwh: 500, irradiacao: Infinity, rendimento: 0.8, potenciaDoModuloWp: 550 }, { consumoMedioKwh: 500, irradiacao: 5, rendimento: 0.8, potenciaDoModuloWp: Infinity }, { consumoMedioKwh: NaN, irradiacao: 5, rendimento: 0.8, potenciaDoModuloWp: 550 }]) {
+      assert.deepEqual(dimensionar(entrada), { potenciaSugeridaKwp: 0, modulos: 0, potenciaKwp: 0, inversorKw: 0, inversores: 0 });
+    }
+    assert.equal(lerDecimal("9".repeat(400)), null);
+    assert.equal(lerDecimal("1" + ",".concat("0".repeat(5))), 1);
   });
   it("o kit sugerido: módulos, um inversor, uma estrutura por módulo e um conjunto de proteção", () => {
     assert.deepEqual(kitSugerido({ modulos: 8, inversorKw: 4 }), { modulos: 8, inversorKw: 4, inversores: 1, estruturas: 8, protecoes: 1 });
+    assert.equal(kitSugerido({ modulos: 200, inversorKw: 75, inversores: 3 }).inversores, 3);
     assert.deepEqual(kitSugerido({ modulos: 0, inversorKw: 0 }), { modulos: 0, inversorKw: 0, inversores: 0, estruturas: 0, protecoes: 0 });
   });
 });
@@ -122,14 +160,21 @@ describe("economia, payback e 25 anos", () => {
     assert.equal(paybackEmAnos(0, 540_000), null);
   });
   it("25 anos sem degradação nem reajuste é 25 vezes a economia do ano", () => {
-    const e = economiaAcumulada({ economiaAnual: 540_000, anos: 25, degradacaoAnual: 0, reajusteAnual: 0 });
+    const e = economiaAcumulada({ geracaoAnualKwh: 6424, consumoCompensavelKwh: 5400, tarifa: 1, anos: 25, degradacaoAnual: 0, reajusteAnual: 0 });
     assert.equal(e.total, 13_500_000);
     assert.equal(e.porAno.length, 25);
   });
-  it("com degradação e reajuste, cada ano rende (1 − d)^k × (1 + r)^k do primeiro", () => {
-    const e = economiaAcumulada({ economiaAnual: 540_000, anos: 3, degradacaoAnual: 0.01, reajusteAnual: 0.05 });
-    assert.deepEqual(e.porAno, [540_000, Math.round(540_000 * 0.99 * 1.05), Math.round(540_000 * 0.99 ** 2 * 1.05 ** 2)]);
+  it("com folga de geração, a degradação não reduz a economia: só o reajuste mexe", () => {
+    // 6.424 kWh gerados contra 5.400 compensáveis: 3 anos de 1% ainda cobrem tudo.
+    const e = economiaAcumulada({ geracaoAnualKwh: 6424, consumoCompensavelKwh: 5400, tarifa: 1, anos: 3, degradacaoAnual: 0.01, reajusteAnual: 0.05 });
+    assert.deepEqual(e.porAno, [540_000, Math.round(540_000 * 1.05), Math.round(540_000 * 1.05 ** 2)]);
     assert.equal(e.total, e.porAno.reduce((s, v) => s + v, 0));
+  });
+  it("sem folga, a geração degradada cai abaixo do consumo e a economia cai com ela", () => {
+    const e = economiaAcumulada({ geracaoAnualKwh: 5400, consumoCompensavelKwh: 5400, tarifa: 1, anos: 3, degradacaoAnual: 0.01, reajusteAnual: 0 });
+    assert.deepEqual(e.porAno, [540_000, Math.round(5400 * 0.99 * 100), Math.round(5400 * 0.99 ** 2 * 100)]);
+    const abaixo = economiaAcumulada({ geracaoAnualKwh: 3000, consumoCompensavelKwh: 5400, tarifa: 1, anos: 2, degradacaoAnual: 0.1, reajusteAnual: 0 });
+    assert.deepEqual(abaixo.porAno, [300_000, 270_000]);
   });
 });
 
@@ -190,8 +235,15 @@ describe("condições de pagamento", () => {
     assert.equal(p.totalAPagar, p.entrada + p.valorDaParcela * 36);
     assert.ok(p.totalAPagar > 2_000_000);
   });
-  it("financiamento sem juros divide o saldo; zero parcelas não quebra", () => {
+  it("financiamento sem juros divide o saldo e a soma bate com o valor, sem perder centavos", () => {
     assert.equal(planoDePagamento(1_200_000, { tipo: "financiamento", entradaBp: 0, parcelas: 12, taxaMensalBp: 0 }).valorDaParcela, 100_000);
+    for (const valor of [1_000_001, 999_999, 2_000_003]) {
+      const p = planoDePagamento(valor, { tipo: "financiamento", entradaBp: 1500, parcelas: 7, taxaMensalBp: 0 });
+      assert.equal(p.entrada + p.valorDaParcela * p.parcelas, valor, String(valor));
+      assert.equal(p.totalAPagar, valor);
+    }
+  });
+  it("zero parcelas não quebra", () => {
     assert.equal(planoDePagamento(1_200_000, { tipo: "parcelado", entradaBp: 0, parcelas: 0 }).totalAPagar, 1_200_000);
   });
   it("a validade soma dias ao dia da emissão, atravessando mês e ano", () => {
