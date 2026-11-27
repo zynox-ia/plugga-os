@@ -106,8 +106,8 @@ CREATE UNIQUE INDEX notas_fiscais_lancamento_viva_key ON public.notas_fiscais (l
   WHERE lancamento_id IS NOT NULL AND estado = 'viva';
 CREATE UNIQUE INDEX notas_fiscais_arquivo_chave_key ON public.notas_fiscais (arquivo_chave) WHERE arquivo_chave IS NOT NULL;
 CREATE INDEX notas_fiscais_lista_idx ON public.notas_fiscais (company_id, tipo, emitida_em DESC) WHERE estado <> 'excluida';
-CREATE INDEX notas_fiscais_client_id_idx ON public.notas_fiscais (client_id) WHERE client_id IS NOT NULL;
-CREATE INDEX notas_fiscais_fornecedor_id_idx ON public.notas_fiscais (fornecedor_id) WHERE fornecedor_id IS NOT NULL;
+CREATE INDEX notas_fiscais_client_id_idx ON public.notas_fiscais (client_id);
+CREATE INDEX notas_fiscais_fornecedor_id_idx ON public.notas_fiscais (fornecedor_id);
 
 CREATE TABLE public.historico_de_nota_fiscal (
   id uuid NOT NULL DEFAULT gen_random_uuid(),

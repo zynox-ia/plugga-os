@@ -275,6 +275,10 @@ model User {
   lancamentosRecebidos           Lancamento[]                @relation("LancamentoRecebimentoRegistradoPor")
   lancamentosConciliados         Lancamento[]                @relation("LancamentoConciliadoPor")
   lancamentosCancelados          Lancamento[]                @relation("LancamentoCanceladoPor")
+  notasFiscaisRegistradas        NotaFiscal[]                @relation("NotaFiscalRegistradaPor")
+  notasFiscaisCanceladas         NotaFiscal[]                @relation("NotaFiscalCanceladaPor")
+  notasFiscaisExcluidas          NotaFiscal[]                @relation("NotaFiscalExcluidaPor")
+  historicoDeNotasFiscais        HistoricoDeNotaFiscal[]
   conexaoGoogleCalendar          ConexaoGoogleCalendar?
   activityRounds                 ActivityRound[]
   uploadedLeadDocuments          LeadDocument[]              @relation("LeadDocumentUploader")
@@ -520,6 +524,7 @@ model Company {
   categoriasFinanceiras CategoriaFinanceira[]
   contasCorrentes ContaCorrente[]
   lancamentos Lancamento[]
+  notasFiscais NotaFiscal[]
   omieConexao OmieConexao?
   omieEnvios OmieEnvio[]
   omieLancamentos OmieLancamento[]
@@ -957,6 +962,7 @@ model Client {
   pedidosDeCompra   PedidoDeCompra[]
   movimentacoesDeEstoque MovimentacaoDeEstoque[]
   lancamentos       Lancamento[]
+  notasFiscais      NotaFiscal[]
   deals             Deal[]
   ordensDeServico   OrdemDeServico[]
   usinas            Usina[]
@@ -1763,6 +1769,7 @@ model Fornecedor {
   atualizadoPor User?             @relation("FornecedorAtualizadoPor", fields: [atualizadoPorId], references: [id], onDelete: SetNull)
   cotacoes      CotacaoDeCompra[]
   lancamentos   Lancamento[]
+  notasFiscais  NotaFiscal[]
 
   @@index([ativo, nome])
   @@map("fornecedores")
@@ -3089,6 +3096,7 @@ model Lancamento {
   anexos                  AnexoDeLancamento[]
   historico               HistoricoDeLancamento[]
   ucs                     UcDeLancamento[]
+  notasFiscais            NotaFiscal[]
   omieEnvios              OmieEnvio[]
   /// O estado no OMIE, do conector; sem linha, `nao_enviado`.
   omie                    OmieLancamento?
@@ -3103,6 +3111,8 @@ model Lancamento {
   transferencia           Transferencia?      @relation(fields: [transferenciaId], references: [id], onDelete: Restrict)
 
   // (tipo, numero) é único fora das transferências: índice parcial `lancamentos_tipo_numero_key` no SQL.
+  /// A chave que o vínculo da nota fiscal usa: o banco garante mesma empresa e mesmo sentido (PLU-361).
+  @@unique([id, companyId, tipo], map: "lancamentos_id_company_id_tipo_key")
   @@index([vencimento])
   @@index([tipo, etapa])
   @@index([fornecedorId])
@@ -3262,6 +3272,92 @@ model HistoricoDeLancamento {
 
   @@index([lancamentoId, em])
   @@map("historico_de_lancamento")
+}
+
+// ---------------------------------------------------------------- Notas fiscais (PLU-361)
+
+enum NotaFiscalModelo {
+  nfe
+  nfse
+  outra
+
+  @@map("nota_fiscal_modelo")
+}
+
+enum NotaFiscalEstado {
+  viva
+  cancelada
+  excluida
+
+  @@map("nota_fiscal_estado")
+}
+
+/// Nota fiscal do Financeiro (PLU-361): de entrada (receita, de um cliente do CRM) ou de saída
+/// (despesa, de um fornecedor). Não se apaga: cancelar (com motivo) a deixa na lista, sem vínculo;
+/// "excluir" (só para registro por engano) a marca como excluída. O banco garante o vínculo com o
+/// lançamento da mesma empresa e do mesmo sentido (chave composta), um lançamento com uma nota viva
+/// no máximo, o número único por emitente e a chave de acesso única: os índices parciais
+/// `notas_fiscais_numero_key`, `notas_fiscais_chave_acesso_key` e `notas_fiscais_lancamento_viva_key`
+/// (e os de lista) vivem só no SQL, como o do lançamento.
+model NotaFiscal {
+  id                 String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tipo               FinanceiroTipoLancamento
+  companyId          String           @map("company_id")
+  modelo             NotaFiscalModelo
+  numero             String
+  serie              String?
+  chaveAcesso        String?          @map("chave_acesso")
+  emitidaEm          DateTime         @map("emitida_em") @db.Timestamptz(6)
+  valor              Decimal          @db.Decimal(14, 2)
+  clientId           String?          @map("client_id") @db.Uuid
+  fornecedorId       String?          @map("fornecedor_id") @db.Uuid
+  lancamentoId       String?          @map("lancamento_id") @db.Uuid
+  arquivoChave       String?          @map("arquivo_chave")
+  arquivoNome        String?          @map("arquivo_nome")
+  arquivoTamanho     Int?             @map("arquivo_tamanho")
+  arquivoTipo        String?          @map("arquivo_tipo")
+  estado             NotaFiscalEstado @default(viva)
+  canceladaEm        DateTime?        @map("cancelada_em") @db.Timestamptz(6)
+  canceladaPorId     String?          @map("cancelada_por_id") @db.Uuid
+  cancelamentoMotivo String?          @map("cancelamento_motivo")
+  excluidaEm         DateTime?        @map("excluida_em") @db.Timestamptz(6)
+  excluidaPorId      String?          @map("excluida_por_id") @db.Uuid
+  exclusaoMotivo     String?          @map("exclusao_motivo")
+  registradaEm       DateTime         @default(now()) @map("registrada_em") @db.Timestamptz(6)
+  registradaPorId    String           @map("registrada_por_id") @db.Uuid
+  atualizadaEm       DateTime         @default(now()) @map("atualizada_em") @db.Timestamptz(6)
+
+  company       Company                @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  client        Client?                @relation(fields: [clientId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  fornecedor    Fornecedor?            @relation(fields: [fornecedorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  lancamento    Lancamento?            @relation(fields: [lancamentoId, companyId, tipo], references: [id, companyId, tipo], onDelete: Restrict, onUpdate: Restrict, map: "notas_fiscais_lancamento_fkey")
+  registradaPor User                   @relation("NotaFiscalRegistradaPor", fields: [registradaPorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  canceladaPor  User?                  @relation("NotaFiscalCanceladaPor", fields: [canceladaPorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  excluidaPor   User?                  @relation("NotaFiscalExcluidaPor", fields: [excluidaPorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  historico     HistoricoDeNotaFiscal[]
+
+  @@index([clientId])
+  @@index([fornecedorId])
+  @@map("notas_fiscais")
+}
+
+/// A linha do tempo da nota (PLU-361). Só de inserção; `dados` guarda o antes e o depois da correção e
+/// `texto` é o motivo, como a pessoa escreveu. `seq` é a ordem de gravação.
+model HistoricoDeNotaFiscal {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  seq          BigInt   @default(autoincrement())
+  notaFiscalId String   @map("nota_fiscal_id") @db.Uuid
+  tipo         String
+  em           DateTime @default(now()) @db.Timestamptz(6)
+  porId        String?  @map("por_id") @db.Uuid
+  dados        Json     @default("{}") @db.JsonB
+  texto        String?
+
+  notaFiscal NotaFiscal @relation(fields: [notaFiscalId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "historico_de_nota_fiscal_nota_fkey")
+  por        User?      @relation(fields: [porId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([notaFiscalId, em], map: "historico_de_nota_fiscal_nota_idx")
+  @@map("historico_de_nota_fiscal")
 }
 
 /// As UCs listadas dentro da cobrança (F3).
