@@ -58,11 +58,11 @@
 /* Filtros minimalistas, só nesta tela (o FiltroComBusca e o CSS dele não mudam): sem pílula forte, sem
    sombra; fundo leve e borda do divisor já em repouso, um tom acima no hover e com o menu aberto (iguais).
    Texto e ícone no tom secundário (--ui-muted, 4,7:1 ou mais sobre o fundo da página); o foco segue
-   visível. Com filtro ativo, o valor escolhido vai no tom do texto, em 500. A área de clique é de 40 px. */
+   visível. Com filtro ativo, o valor escolhido vai no tom do texto, em 500. A área de clique é de 40 px; o respiro à esquerda é de 16 px (era 10). */
 .filtros button[aria-haspopup="listbox"] {
   width: auto;
   min-height: 40px;
-  padding: 6px 10px;
+  padding: 6px 10px 6px 16px;
   border-color: var(--ui-divider);
   border-radius: var(--radius-lg);
   color: var(--ui-muted);
