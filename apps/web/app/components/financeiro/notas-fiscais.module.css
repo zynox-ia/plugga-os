@@ -93,12 +93,14 @@
 
 /* ---------------------------------------------------------------- lista */
 
+/* Cards: a página rola inteira. */
 .conteudo { display: block; min-width: 0; }
+/* Lista: como a Lista de negócios do CRM, a tabela ocupa o espaço útil até o fim da janela, com o cabeçalho fixo e a rolagem
+   dentro dela (o resto vem de lista-de-negocios.module.css: .lista, o card, .rolagemTabela e o thead sticky). No celular o CRM
+   volta à página que rola, e as regras de lá valem aqui também. */
+.conteudoLista { display: flex; flex: 1; min-width: 0; min-height: 0; }
 /* Sem o teto de 1180 px do .lista de Lançamentos: a tabela ocupa a mesma largura dos cards. */
-.conteudo .lista { flex: none; max-width: none; }
-/* A página rola inteira: sem rolagem interna (nem o contain: size) na tabela. */
-.lista :global(.lista-negocios-card) { flex: none; min-height: auto; }
-.lista .rolagem { flex: none; contain: none; min-height: 0; overflow: visible; }
+.conteudoLista .lista { max-width: none; }
 /* O cliente ou fornecedor ganha largura (e, antes de cortar, quebra em duas linhas); o espaço vem do valor, do arquivo e das ações. */
 .lista table th:nth-child(1) { width: 19%; }
 .lista table th:nth-child(2) { width: 30%; }

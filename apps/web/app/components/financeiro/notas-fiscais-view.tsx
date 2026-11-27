@@ -283,10 +283,10 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
 
     {aviso ? <p className="aviso aviso--sucesso" role="status">{aviso}</p> : null}
 
-    <section ref={listaRef} id="notas-lista" role="tabpanel" aria-labelledby={`notas-lado-${lado}`} className={styles.conteudo}>
+    <section ref={listaRef} id="notas-lista" role="tabpanel" aria-labelledby={`notas-lado-${lado}`} className={visao === "lista" ? styles.conteudoLista : styles.conteudo}>
       {vazio ?? (visao === "cards" ? <CardsDasNotasFiscais notas={doLado} destaque={destaque} aoAbrir={setAberta} aoEditar={setEditando} aoCancelar={setCancelando} aoExcluir={setExcluindo} /> : <div className={`lista-negocios ${estilosLista.lista} ${estilosLancamentos.lista} ${styles.lista}`}>
         <ShellCard className="table-card lista-negocios-card">
-          <div className={`${estilosLista.rolagemTabela} ${styles.rolagem}`} role="region" aria-label={`Notas de ${lado === "entrada" ? "entrada" : "saída"}: ${quantasNotas(doLado.length).toLowerCase()}`}>
+          <div className={estilosLista.rolagemTabela} role="region" aria-label={`Notas de ${lado === "entrada" ? "entrada" : "saída"}: ${quantasNotas(doLado.length).toLowerCase()}`}>
             <ShellTable caption={`Notas fiscais de ${lado === "entrada" ? "entrada" : "saída"}`}>
               <thead><tr>
                 <th scope="col">Nota</th><th scope="col">{rotulos.contraparte}</th><th scope="col">Valor</th>
@@ -317,6 +317,10 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
               </tr>)}</tbody>
             </ShellTable>
           </div>
+          {/* O rodapé da lista, como o da Lista de negócios: fecha o cartão e dá o fim à rolagem da tabela. */}
+          <nav className="lista-paginacao" aria-label="Resumo da lista de notas">
+            <span className="lista-paginacao-info" role="status">Mostrando <strong>{doLado.length}</strong> {doLado.length === 1 ? "nota" : "notas"}{filtrado ? " com os filtros" : ""}</span>
+          </nav>
         </ShellCard>
       </div>)}
     </section>
