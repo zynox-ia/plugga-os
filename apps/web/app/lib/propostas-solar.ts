@@ -86,6 +86,9 @@ export function dimensionar({ consumoMedioKwh, irradiacao, rendimento, potenciaD
   return { potenciaSugeridaKwp, modulos, potenciaKwp, inversorKw: kw, inversores: quantidade };
 }
 
+/** A área que os módulos ocupam, em m² (estimativa de 2,7 m² por módulo), com uma casa. */
+export const areaDoSistemaM2 = (modulos: number) => Math.round(modulos * 2.7 * 10) / 10;
+
 export const potenciaDaInstalacao = (modulos: number, potenciaDoModuloWp: number) => Math.round(modulos * potenciaDoModuloWp) / 1000;
 
 // ---------------------------------------------------------------- geração

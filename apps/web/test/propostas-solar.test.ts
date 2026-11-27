@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { ITENS_DE_PRECO_PADRAO } from "../app/lib/propostas-preco.ts";
 import { contaNova, type ContaDeEnergia } from "../app/lib/propostas-contas.ts";
 import {
+  areaDoSistemaM2,
   calcularProposta,
   consumoDosMeses,
   cotacaoMaisBarata,
@@ -110,6 +111,10 @@ describe("dimensionamento", () => {
     }
     assert.equal(lerDecimal("9".repeat(400)), null);
     assert.equal(lerDecimal("1" + ",".concat("0".repeat(5))), 1);
+  });
+  it("a área do sistema, a 2,7 m² por módulo", () => {
+    assert.equal(areaDoSistemaM2(8), 21.6);
+    assert.equal(areaDoSistemaM2(0), 0);
   });
   it("o kit sugerido: módulos, um inversor, uma estrutura por módulo e um conjunto de proteção", () => {
     assert.deepEqual(kitSugerido({ modulos: 8, inversorKw: 4 }), { modulos: 8, inversorKw: 4, inversores: 1, estruturas: 8, protecoes: 1 });
