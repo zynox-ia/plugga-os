@@ -402,13 +402,13 @@ export class PrismaNotasFiscaisRepository {
       // A série do XML só entra na identidade se a nota ainda não a tem; a leitura prévia diz se há identidade a travar antes da nota.
       const previa = await this.linha(tx, id);
       if (!previa || !veLado(papel, previa.tipo)) throw new NaoEncontrado("Nota fiscal não encontrada.");
-      const serieDoXmlPrevia = previa.serie === null ? (troca.arquivo.identidade?.serie ?? null) : null;
-      if (previa.estado === "viva" && serieDoXmlPrevia) {
-        await this.travarIdentidade(tx, { empresa: previa.company_id, tipo: previa.tipo, modelo: previa.modelo, serie: serieDoXmlPrevia, fornecedorId: previa.tipo === "saida" ? previa.fornecedor_id : null, numero: previa.numero, chave: previa.chave_acesso });
-      }
+      const identidadePrevia = this.identidadeDaTroca(previa, troca);
+      if (previa.estado === "viva" && previa.serie === null && identidadePrevia.serie !== null) await this.travarIdentidade(tx, identidadePrevia);
       const atual = await this.travar(tx, id, papel);
       if (atual.estado !== "viva") throw new EstadoInvalido("A nota está cancelada: não se altera.");
-      if ((atual.serie === null ? (troca.arquivo.identidade?.serie ?? null) : null) !== serieDoXmlPrevia || atual.numero !== previa.numero || atual.chave_acesso !== previa.chave_acesso) {
+      // A chave canônica COMPLETA (empresa, tipo, modelo, série, emitente e número) e a chave de acesso: nenhuma pode ter mudado.
+      const identidadeAgora = this.identidadeDaTroca(atual, troca);
+      if (chaveDaTravaDaIdentidade(identidadeAgora) !== chaveDaTravaDaIdentidade(identidadePrevia) || identidadeAgora.chave !== identidadePrevia.chave) {
         throw new EstadoInvalido("A nota mudou enquanto a troca do arquivo esperava a vez. Abra a nota de novo e repita a troca.");
       }
       this.exigirXmlDeNfeSeHouver(atual, troca);
@@ -423,6 +423,19 @@ export class PrismaNotasFiscaisRepository {
       await tx.$executeRaw`UPDATE public.notas_fiscais SET atualizada_em = ${agora} WHERE id = ${id}::uuid`;
       await this.gravarArquivo(tx, id, atual, troca, principal, agora);
     });
+  }
+
+  /** A identidade da nota ao trocar o arquivo: a atual, com a série do XML de NF-e quando a nota ainda não a tem. */
+  private identidadeDaTroca(n: LinhaDaNota, troca: TrocaDeArquivo): IdentidadeFiscal & { chave: string | null } {
+    return {
+      empresa: n.company_id,
+      tipo: n.tipo,
+      modelo: n.modelo,
+      serie: n.serie ?? troca.arquivo.identidade?.serie ?? null,
+      fornecedorId: n.tipo === "saida" ? n.fornecedor_id : null,
+      numero: n.numero,
+      chave: n.chave_acesso,
+    };
   }
 
   /**

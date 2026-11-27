@@ -110,14 +110,16 @@ describe("registrar a nota com o arquivo (PLU-361)", () => {
     expect(armazenamento.excluir).toHaveBeenCalledWith(chave);
   });
 
-  it("COMMIT ambíguo no registro: com a nota gravada mantém o arquivo, sem ela o apaga, e sem conseguir reler o deixa", async () => {
+  it("COMMIT ambíguo no registro nunca apaga o arquivo, qualquer que seja a releitura", async () => {
     const { armazenamento, repositorio, registrar } = montar(async () => { throw new Error("Connection terminated"); });
-    (repositorio as unknown as { arquivoEstaNaNota: ReturnType<typeof vi.fn> }).arquivoEstaNaNota.mockResolvedValueOnce(true);
+    const releitura = (repositorio as unknown as { arquivoEstaNaNota: ReturnType<typeof vi.fn> }).arquivoEstaNaNota;
+    for (const resultado of [true, false]) {
+      releitura.mockResolvedValueOnce(resultado);
+      await expect(registrar(dados(), { buffer: Buffer.from("%PDF-1.7\nx"), nomeOriginal: "n.pdf" })).rejects.toThrow("Connection");
+    }
+    releitura.mockRejectedValueOnce(new Error("fora do ar"));
     await expect(registrar(dados(), { buffer: Buffer.from("%PDF-1.7\nx"), nomeOriginal: "n.pdf" })).rejects.toThrow("Connection");
     expect(armazenamento.excluir).not.toHaveBeenCalled();
-    (repositorio as unknown as { arquivoEstaNaNota: ReturnType<typeof vi.fn> }).arquivoEstaNaNota.mockResolvedValueOnce(false);
-    await expect(registrar(dados(), { buffer: Buffer.from("%PDF-1.7\nx"), nomeOriginal: "n.pdf" })).rejects.toThrow("Connection");
-    expect(armazenamento.excluir).toHaveBeenCalledOnce();
   });
 
   it("arquivo vazio, de outro tipo ou grande demais não vai ao armazenamento", async () => {

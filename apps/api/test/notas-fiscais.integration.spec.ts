@@ -934,6 +934,26 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     expect((await ver(id)).valor).toBe("2640.00");
   });
 
+  it("trocar o arquivo recusa se o modelo ou o fornecedor da nota mudaram durante a espera: confere a identidade canônica inteira sob o lock", async () => {
+    const n = numero();
+    const id = await registrar(saida({ numero: n }));
+    const xml = xmlDaNota({ numero: n, serie: "6", chave: chaveNova() });
+    const outraTela = await seguraTransacao(
+      async (tx) => { await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${chaveDaTravaDaIdentidade({ empresa: "waze", tipo: "saida", modelo: "nfe", serie: "6", fornecedorId: ids.fornecedorA, numero: n })}))`; },
+      async () => undefined,
+    );
+    const trocando = como("fiscal-g", () => repositorio.trocarArquivo(id, xml.troca, quem("fiscal-g").principal, quem("fiscal-g").papel, AGORA)).then(() => null, (e: unknown) => e);
+    await esperarPorTrava();
+    // Enquanto espera, outro caminho muda o modelo e o fornecedor da nota (série e número seguem os mesmos).
+    await root.$executeRaw`UPDATE public.notas_fiscais SET modelo = 'nfse', fornecedor_id = ${ids.fornecedorB}::uuid WHERE id = ${id}::uuid`;
+    outraTela.liberar();
+    await outraTela.feita;
+    const erro = await trocando;
+    expect(erro).toBeInstanceOf(EstadoInvalido);
+    expect(String(erro)).toMatch(/mudou/);
+    expect((await ver(id)).arquivo).toBeNull();
+  });
+
   it("a ficha e a tela registrando a mesma nota ao mesmo tempo nunca dão deadlock: um vence, o outro recebe um conflito claro", async () => {
     for (let rodada = 0; rodada < 8; rodada++) {
       const l = await lancamento("entrada");

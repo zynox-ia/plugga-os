@@ -147,10 +147,11 @@ export class NotasFiscaisService {
   }
 
   /**
-   * O que fazer com o objeto recém-gravado quando a gravação da nota falhou. Só se apaga com o ROLLBACK CONFIRMADO: um erro de domínio ou
-   * um erro de comando devolvido pelo banco antes do COMMIT. Em erro ambíguo (a conexão caiu, o tempo acabou, o COMMIT sem resposta) o
-   * Postgres pode ter confirmado: relê-se no banco se a nota referencia o objeto; se sim, fica; se não, sai; se a releitura também falha,
-   * fica (órfão é melhor que nota quebrada) e o id e a chave vão ao log para a limpeza.
+   * O que fazer com o objeto recém-gravado quando a gravação da nota falhou. Só se apaga com o ROLLBACK COMPROVADO (`rollbackConfirmado`,
+   * lista explícita). Em qualquer resultado ambíguo o objeto FICA, mesmo que a releitura não ache nota: o COMMIT original pode ainda estar
+   * em curso e terminar depois do SELECT, e uma nota que referencia um objeto apagado é pior que um órfão. O que ficou vai ao log
+   * (`arquivo_de_nota_com_destino_incerto`: id, chave, quando e o que a releitura viu) para a rotina de limpeza de órfãos, que é
+   * pendência separada.
    */
   async compensarArquivo(guardado: ArquivoGuardadoDaNota | null, notaId: string, erro: unknown): Promise<void> {
     if (!guardado) return;
@@ -158,14 +159,13 @@ export class NotasFiscaisService {
       await this.descartar(guardado);
       return;
     }
-    let referenciado: boolean;
+    let releitura: "referenciado" | "sem_referencia" | "falhou";
     try {
-      referenciado = await this.repositorio.arquivoEstaNaNota(notaId, guardado.chave);
+      releitura = (await this.repositorio.arquivoEstaNaNota(notaId, guardado.chave)) ? "referenciado" : "sem_referencia";
     } catch {
-      this.logger.error(JSON.stringify({ evento: "arquivo_de_nota_com_destino_incerto", notaId, chave: guardado.chave }));
-      return;
+      releitura = "falhou";
     }
-    if (!referenciado) await this.descartar(guardado);
+    this.logger.error(JSON.stringify({ evento: "arquivo_de_nota_com_destino_incerto", notaId, chave: guardado.chave, quando: this.agora().toISOString(), releitura }));
   }
 
   /** Confere o arquivo (conteúdo, tamanho, legibilidade) e o guarda; o cruzamento com a nota fica para a gravação, sob o lock. */
@@ -215,8 +215,10 @@ export class NotasFiscaisService {
 }
 
 /**
- * O erro prova que a transação foi desfeita? Sim: o que a própria regra levantou (erro de domínio) e o comando que o banco recusou antes
- * do COMMIT (violação de unicidade ou de constraint, com o SQLSTATE do comando). Não: conexão, tempo, falha do COMMIT ou erro sem SQLSTATE.
+ * O erro PROVA que a transação foi desfeita antes do COMMIT? Só pela lista explícita: um erro de domínio levantado pela aplicação, e os
+ * erros que o Postgres devolve com a transação abortada nas classes 22 (dados), 23 (integridade, inclui a violação de unicidade P2002),
+ * 42 (sintaxe e permissão), P0001 (raise_exception, os do gatilho), 40001 e 40P01 (serialização e deadlock). Todo o resto é AMBÍGUO:
+ * 40003, as classes 08, 57, 58 e XX, P2028 (falha do COMMIT), erro sem SQLSTATE, erro de rede ou de tempo.
  */
 export function rollbackConfirmado(erro: unknown): boolean {
   if (erro instanceof ErroDeDominio) return true;
@@ -224,8 +226,7 @@ export function rollbackConfirmado(erro: unknown): boolean {
     if (erro.code === "P2002") return true;
     if (erro.code === "P2010") {
       const sqlstate = (erro.meta as { code?: unknown } | undefined)?.code;
-      // 08 (conexão), 57 (desligamento) e 58 (sistema) dizem que o banco ou a conexão caiu: o COMMIT pode ter chegado.
-      return typeof sqlstate === "string" && /^[0-9A-Z]{5}$/.test(sqlstate) && !/^(08|57|58|XX)/.test(sqlstate);
+      return typeof sqlstate === "string" && /^(22|23|42)[0-9A-Z]{3}$|^(P0001|40001|40P01)$/.test(sqlstate);
     }
   }
   return false;
