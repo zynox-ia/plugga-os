@@ -20,7 +20,8 @@ import {
   type TipoDaNota,
 } from "../../lib/notas-fiscais";
 import { camposDaNota, editarNota } from "../../lib/notas-fiscais-acoes";
-import { dadosDaNfe, podeLerOXml, preencherComANfe, sequenciaDeLeituras } from "../../lib/notas-fiscais-xml";
+import { dadosDaNfe, podeLerOXml, sequenciaDeLeituras } from "@plugga/shared";
+import { preencherComANfe } from "../../lib/notas-fiscais-xml";
 import { PontoDaEmpresa } from "../suprimentos/empresa";
 import { CampoDeMenu } from "../suprimentos/menu-com-busca";
 import { Alert, Button, CurrencyField, DatePicker, Dialog, TextField } from "../ui";

@@ -1,0 +1,258 @@
+import { z } from "zod";
+
+import { diaDoCalendario } from "./compras.js";
+import { VALOR_MAXIMO_DO_LANCAMENTO, etapaDeLancamentoSchema, tipoDeLancamentoSchema } from "./financeiro.js";
+import { companyKeySchema } from "./organization.js";
+import { decimalString, uuid } from "./primitivas.js";
+
+/**
+ * Notas fiscais do Financeiro (PLU-361), em `/financeiro/notas-fiscais`: a lista das notas da
+ * empresa, em dois lados. Entradas são as notas de receita, emitidas pela empresa para um
+ * cliente do CRM; saídas são as notas de despesa, recebidas de um fornecedor de Suprimentos.
+ * É o mesmo sentido de Lançamentos.
+ *
+ * Uma nota é registrada à mão (com o arquivo PDF ou XML, se houver) e pode acompanhar um
+ * lançamento da mesma empresa e do mesmo sentido; a ficha da cobrança e esta lista são o
+ * mesmo registro. Nota não se apaga: corrige-se com histórico (antes e depois), cancela-se
+ * com motivo (continua na lista, fora dos totais e sem vínculo) ou, só se foi registrada por
+ * engano, "exclui-se" com motivo (some da lista e fica no histórico). Quem tem a tela Fiscal
+ * vê as duas listas e registra; corrigir, cancelar e excluir são da gerência do Financeiro.
+ *
+ * Dinheiro como texto decimal ("1500.00"), como no resto do módulo. Dia como "AAAA-MM-DD".
+ */
+
+export const modelosDeNota = ["nfe", "nfse", "outra"] as const;
+export const modeloDaNotaSchema = z.enum(modelosDeNota);
+export type ModeloDaNota = z.infer<typeof modeloDaNotaSchema>;
+
+export const estadosDaNota = ["viva", "cancelada"] as const;
+export const estadoDaNotaSchema = z.enum(estadosDaNota);
+export type EstadoDaNota = z.infer<typeof estadoDaNotaSchema>;
+
+export const ARQUIVO_DA_NOTA_MAX_BYTES = 25 * 1024 * 1024;
+export const MOTIVO_DA_NOTA_MAX = 500;
+export const LIMITE_PADRAO_DA_LISTA_DE_NOTAS = 200;
+export const LIMITE_MAXIMO_DA_LISTA_DE_NOTAS = 500;
+
+// ---------------------------------------------------------------- campos
+
+/** "000.001.287" vira "1287": o número só tem algarismos, sem zeros à esquerda. */
+export const normalizarNumeroDaNota = (texto: string): string => texto.replace(/\D/g, "").replace(/^0+/, "");
+
+export const numeroDaNotaSchema = z
+  .string()
+  .trim()
+  .min(1, "Informe o número da nota.")
+  .refine((v) => !/[^\d.\s]/.test(v), "Use só algarismos no número, como 1287.")
+  .transform(normalizarNumeroDaNota)
+  .refine((v) => v !== "", "O número da nota começa em 1.")
+  .refine((v) => v.length <= 9, "O número da nota tem até 9 algarismos.");
+
+/** De 1 a 5 letras ou algarismos, em maiúsculas; a série numérica sai sem zeros à esquerda ("001" é "1", "0" fica "0"). */
+export const serieDaNotaSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9]{1,5}$/, "A série tem de 1 a 5 letras ou algarismos.")
+  .transform((v) => (/^\d+$/.test(v) ? v.replace(/^0+(?=\d)/, "") : v.toUpperCase()));
+
+/** A chave de acesso da NF-e e da NFC-e: 44 algarismos (espaços e pontos são ignorados). */
+export const chaveDeAcessoSchema = z
+  .string()
+  .trim()
+  .refine((v) => !/[^\d.\s]/.test(v), "A chave de acesso tem só algarismos.")
+  .transform((v) => v.replace(/\D/g, ""))
+  .refine((v) => v.length === 44, "A chave de acesso tem 44 algarismos.");
+
+const valorDaNota = decimalString
+  .refine((v) => Number(v) > 0, "O valor da nota precisa ser maior que zero.")
+  .refine((v) => v.split(".")[0]!.replace(/^0+(?=\d)/, "").length <= VALOR_MAXIMO_DO_LANCAMENTO.split(".")[0]!.length, "Valor acima do máximo de R$ 999.999.999.999,99.");
+
+const motivo = z.string().trim().min(1, "Informe o motivo.").max(MOTIVO_DA_NOTA_MAX, `O motivo tem até ${MOTIVO_DA_NOTA_MAX} caracteres.`);
+
+// ---------------------------------------------------------------- entrada
+
+/**
+ * `POST financeiro/notas-fiscais` (multipart: `dados` em JSON e, se houver, `arquivo`). Quem
+ * registra e quando vêm da sessão. O cliente (entrada) ou o fornecedor (saída) vai em
+ * `contraparteId`. O lançamento é opcional, da mesma empresa e do mesmo sentido.
+ */
+export const criarNotaSchema = z.object({
+  tipo: tipoDeLancamentoSchema,
+  empresa: companyKeySchema,
+  modelo: modeloDaNotaSchema,
+  numero: numeroDaNotaSchema,
+  serie: serieDaNotaSchema.nullable().optional(),
+  chaveDeAcesso: chaveDeAcessoSchema.nullable().optional(),
+  emitidaEm: diaDoCalendario,
+  valor: valorDaNota,
+  contraparteId: uuid,
+  lancamentoId: uuid.nullable().optional(),
+}).strict();
+export type CriarNota = z.infer<typeof criarNotaSchema>;
+
+/**
+ * `PATCH financeiro/notas-fiscais/:id`: a correção, com motivo. Tipo e empresa não mudam (para
+ * isso, exclui-se a nota registrada por engano e registra-se de novo). O que mudar fica no
+ * histórico, com o antes e o depois.
+ */
+export const editarNotaSchema = z.object({
+  modelo: modeloDaNotaSchema,
+  numero: numeroDaNotaSchema,
+  serie: serieDaNotaSchema.nullable(),
+  chaveDeAcesso: chaveDeAcessoSchema.nullable(),
+  emitidaEm: diaDoCalendario,
+  valor: valorDaNota,
+  contraparteId: uuid,
+  lancamentoId: uuid.nullable(),
+}).partial().extend({ motivo }).strict()
+  .refine((v) => Object.keys(v).some((k) => k !== "motivo"), { message: "Nada para corrigir.", path: ["motivo"] });
+export type EditarNota = z.infer<typeof editarNotaSchema>;
+
+/** `POST financeiro/notas-fiscais/:id/cancelar`: a nota continua na lista, com selo, fora dos totais e sem vínculo. */
+export const cancelarNotaSchema = z.object({ motivo }).strict();
+export type CancelarNota = z.infer<typeof cancelarNotaSchema>;
+
+/** `POST financeiro/notas-fiscais/:id/excluir`: só para a nota registrada por engano; some da lista e fica no histórico. */
+export const excluirNotaSchema = z.object({ motivo }).strict();
+export type ExcluirNota = z.infer<typeof excluirNotaSchema>;
+
+const inteiroDaQuery = (max: number) => z.coerce.number().int().min(0).max(max);
+
+/** `GET financeiro/notas-fiscais`: um lado por vez; `de` e `ate` são dias de emissão (inclusive). */
+export const listarNotasQuerySchema = z.object({
+  lado: tipoDeLancamentoSchema,
+  empresa: companyKeySchema.optional(),
+  de: diaDoCalendario.optional(),
+  ate: diaDoCalendario.optional(),
+  /** O número da nota ou o nome do cliente ou fornecedor. */
+  busca: z.string().trim().max(100).optional(),
+  limite: inteiroDaQuery(LIMITE_MAXIMO_DA_LISTA_DE_NOTAS).pipe(z.number().min(1)).default(LIMITE_PADRAO_DA_LISTA_DE_NOTAS),
+  deslocamento: inteiroDaQuery(1_000_000).default(0),
+}).strict().refine((q) => !q.de || !q.ate || q.de <= q.ate, { message: "O dia inicial não pode ser depois do final.", path: ["de"] });
+export type ListarNotasQuery = z.infer<typeof listarNotasQuerySchema>;
+
+/** `GET financeiro/notas-fiscais/opcoes`: o cliente ou fornecedor e os lançamentos que o formulário oferece. */
+export const opcoesDasNotasQuerySchema = z.object({
+  tipo: tipoDeLancamentoSchema,
+  empresa: companyKeySchema.optional(),
+  /** Nome do cliente ou fornecedor; o cadastro de clientes é grande demais para um menu inteiro. */
+  busca: z.string().trim().max(100).optional(),
+  /** Os lançamentos oferecidos: só os desse cliente ou fornecedor, quando já escolhido. */
+  contraparteId: uuid.optional(),
+}).strict();
+export type OpcoesDasNotasQuery = z.infer<typeof opcoesDasNotasQuerySchema>;
+
+// ---------------------------------------------------------------- resposta
+
+const pessoa = z.object({ id: uuid, nome: z.string() });
+
+export const contraparteDaNotaSchema = z.object({
+  id: uuid,
+  nome: z.string(),
+  papel: z.enum(["cliente", "fornecedor"]),
+  cidade: z.string().nullable(),
+  uf: z.string().nullable(),
+});
+export type ContraparteDaNota = z.infer<typeof contraparteDaNotaSchema>;
+
+/** O lançamento que a nota acompanha: a cobrança (CR) de uma entrada ou a conta a pagar (CP) de uma saída. */
+export const lancamentoDaNotaSchema = z.object({
+  id: uuid,
+  codigo: z.string(),
+  descricao: z.string(),
+  valor: z.string(),
+  vencimento: diaDoCalendario,
+  etapa: etapaDeLancamentoSchema,
+  cancelado: z.boolean(),
+});
+export type LancamentoDaNota = z.infer<typeof lancamentoDaNotaSchema>;
+
+export const arquivoDaNotaSchema = z.object({ nome: z.string(), formato: z.enum(["pdf", "xml"]), tamanho: z.number().int().nonnegative() });
+export type ArquivoDaNota = z.infer<typeof arquivoDaNotaSchema>;
+
+export const notaFiscalSchema = z.object({
+  id: uuid,
+  tipo: tipoDeLancamentoSchema,
+  empresa: companyKeySchema,
+  modelo: modeloDaNotaSchema,
+  numero: z.string(),
+  serie: z.string().nullable(),
+  chaveDeAcesso: z.string().nullable(),
+  emitidaEm: diaDoCalendario,
+  valor: z.string(),
+  contraparte: contraparteDaNotaSchema,
+  lancamento: lancamentoDaNotaSchema.nullable(),
+  arquivo: arquivoDaNotaSchema.nullable(),
+  estado: estadoDaNotaSchema,
+  registrada: z.object({ em: z.string().datetime(), por: pessoa.nullable() }),
+  /** Presente quando `estado` é `cancelada`. */
+  cancelada: z.object({ em: z.string().datetime(), por: pessoa.nullable(), motivo: z.string() }).nullable(),
+  /** O que a pessoa pode fazer com esta nota, para a tela mostrar só o que vale. */
+  pode: z.object({ corrigir: z.boolean(), cancelar: z.boolean(), excluir: z.boolean() }),
+});
+export type NotaFiscal = z.infer<typeof notaFiscalSchema>;
+
+/** Um item do histórico: o que mudou e quando. `campos` traz o antes e o depois de cada campo da correção. */
+export const itemDoHistoricoDaNotaSchema = z.object({
+  id: uuid,
+  tipo: z.enum(["registrada", "corrigida", "arquivo_substituido", "vinculada", "desvinculada", "cancelada", "excluida"]),
+  em: z.string().datetime(),
+  por: pessoa.nullable(),
+  texto: z.string().nullable(),
+  campos: z.record(z.string(), z.object({ de: z.string().nullable(), para: z.string().nullable() })),
+});
+export type ItemDoHistoricoDaNota = z.infer<typeof itemDoHistoricoDaNotaSchema>;
+
+export const notaFiscalDetalhadaSchema = notaFiscalSchema.extend({ historico: z.array(itemDoHistoricoDaNotaSchema) });
+export type NotaFiscalDetalhada = z.infer<typeof notaFiscalDetalhadaSchema>;
+
+const resumoDoLado = z.object({ quantidade: z.number().int().nonnegative(), total: z.string(), semLancamento: z.number().int().nonnegative(), semArquivo: z.number().int().nonnegative() });
+export type ResumoDoLadoDasNotas = z.infer<typeof resumoDoLado>;
+
+/**
+ * A lista de um lado e o resumo dos dois, no recorte de empresa e período (a busca não entra
+ * no resumo: ela acha uma nota, não muda o recorte). Cancelada fica na lista e fora dos
+ * totais. O lado que a pessoa não alcança vem nulo, e sem os dois lados o saldo também.
+ */
+export const listaDasNotasSchema = z.object({
+  itens: z.array(notaFiscalSchema),
+  /** As notas do lado que casam com os filtros, antes do limite. */
+  total: z.number().int().nonnegative(),
+  resumo: z.object({ entradas: resumoDoLado.nullable(), saidas: resumoDoLado.nullable(), saldo: z.string().nullable() }),
+});
+export type ListaDasNotas = z.infer<typeof listaDasNotasSchema>;
+
+export const opcoesDasNotasSchema = z.object({
+  contrapartes: z.array(contraparteDaNotaSchema),
+  /** Os lançamentos que a nota pode acompanhar; `notaNumero` é o da nota que já o acompanha (desligado na tela). */
+  lancamentos: z.array(z.object({
+    id: uuid,
+    codigo: z.string(),
+    empresa: companyKeySchema,
+    contraparteId: uuid.nullable(),
+    descricao: z.string(),
+    valor: z.string(),
+    vencimento: diaDoCalendario,
+    etapa: etapaDeLancamentoSchema,
+    notaNumero: z.string().nullable(),
+  })),
+});
+export type OpcoesDasNotas = z.infer<typeof opcoesDasNotasSchema>;
+
+// ---------------------------------------------------------------- arquivo
+
+export type FormatoDoArquivoDaNota = "pdf" | "xml";
+
+/**
+ * O formato pelo conteúdo, nunca pelo nome: PDF começa com "%PDF-"; XML, depois do BOM e de
+ * espaços, com "<?xml" ou com uma tag (e não com "<!", que seria HTML ou DTD). Os primeiros
+ * bytes bastam.
+ */
+export function formatoDoArquivoDaNota(inicio: Uint8Array): FormatoDoArquivoDaNota | null {
+  let i = inicio[0] === 0xef && inicio[1] === 0xbb && inicio[2] === 0xbf ? 3 : 0;
+  const texto = (de: number, n: number) => String.fromCharCode(...inicio.slice(de, de + n));
+  if (texto(i, 5) === "%PDF-") return "pdf";
+  while (i < inicio.length && [0x20, 0x09, 0x0a, 0x0d].includes(inicio[i]!)) i++;
+  if (texto(i, 5) === "<?xml") return "xml";
+  return inicio[i] === 0x3c && /[A-Za-z]/.test(texto(i + 1, 1)) ? "xml" : null;
+}

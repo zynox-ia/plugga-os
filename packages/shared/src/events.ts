@@ -159,6 +159,12 @@ export const catalogoEventos = {
   "financeiro.lancamento.recebido": evento("Recebimento da cobrança registrado", "empresa"),
   "financeiro.anexo.enviado": evento("Anexo do lançamento enviado", "empresa"),
   "financeiro.anexo.substituido": evento("Anexo do lançamento substituído", "empresa"),
+  // Notas fiscais (PLU-361). Sem PII: o motivo e o antes e o depois ficam no histórico da nota, não no evento.
+  "financeiro.nota_fiscal.registrada": evento("Nota fiscal registrada", "empresa"),
+  "financeiro.nota_fiscal.corrigida": evento("Nota fiscal corrigida", "empresa"),
+  "financeiro.nota_fiscal.arquivo_substituido": evento("Arquivo da nota fiscal substituído", "empresa"),
+  "financeiro.nota_fiscal.cancelada": evento("Nota fiscal cancelada", "empresa"),
+  "financeiro.nota_fiscal.excluida": evento("Nota fiscal excluída por engano", "empresa"),
   // Ordens de serviço da Engenharia (PLU-345). Sem PII: nunca o nome nem o documento
   // de quem assina o termo; motivos e laudo ficam na O.S. e na linha do tempo dela.
   "engenharia.ordem.created": evento("Ordem de serviço aberta", "empresa"),
