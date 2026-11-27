@@ -12,6 +12,7 @@ import {
   pendenciaDoRascunho,
   rascunhoDasEntradas,
   rascunhoInicial,
+  trocarTipoDeInstalacao,
   trocarTipoDeCondicao,
 } from "../app/lib/propostas-rascunho.ts";
 import { calcularProposta, validarKit, type CotacaoDeFornecedor } from "../app/lib/propostas-solar.ts";
@@ -32,7 +33,7 @@ const pronto = () => aoEscolherLead(rascunhoInicial("waze"), lead, cidades);
 describe("o rascunho da Nova proposta", () => {
   it("começa vazio, com as premissas padrão, margem de 25% e pagamento parcelado", () => {
     const r = rascunhoInicial("waze");
-    assert.deepEqual([r.leadId, r.contas.length, r.premissas.rendimento, r.margemBp, r.condicao.tipo, r.validadeDias], ["", 0, 0.8, 2500, "parcelado", 15]);
+    assert.deepEqual([r.leadId, r.contas.length, r.premissas.perdas, r.margemBp, r.condicao.tipo, r.validadeDias], ["", 0, 0.22, 2500, "parcelado", 15]);
   });
   it("escolher o lead traz a empresa, a cidade e a irradiação dela, o tipo de instalação, o telhado e as contas de energia", () => {
     const r = pronto();
@@ -56,14 +57,16 @@ describe("o rascunho da Nova proposta", () => {
 });
 
 describe("das contas de energia às entradas das contas", () => {
-  it("o consumo, a tarifa média e o consumo mínimo saem das contas, somando as várias", () => {
+  it("o consumo somado das contas dimensiona o sistema, e as contas vão inteiras nas entradas", () => {
     const r = { ...pronto(), contas: [conta({ consumoMedioKwh: 300, tarifa: 1, creditoPct: 50 }), conta({ id: "c2", nome: "Anexo", consumoMedioKwh: 100, tarifa: 0.6, creditoPct: 50 })] };
     const e = entradasDoRascunho(r, catalogo);
-    assert.deepEqual(e.consumoMensalKwh, Array.from({ length: 12 }, () => 400));
-    assert.equal(e.tarifa, 0.9);
-    assert.equal(e.premissas.taxaMinimaKwh, 100);
     assert.equal(e.contas.length, 2);
     assert.equal(e.tipoDeInstalacao, "comercial");
+    assert.equal(calcularProposta(e).consumoMedioKwh, 400);
+  });
+  it("trocar o tipo de instalação refaz a simultaneidade padrão: 30%, 40%, 20% e 0,05%", () => {
+    assert.equal(pronto().premissas.simultaneidade, 0.4);
+    assert.deepEqual((["residencial", "comercial", "industrial", "rural"] as const).map((t) => trocarTipoDeInstalacao(pronto(), t).premissas.simultaneidade), [0.3, 0.4, 0.2, 0.0005]);
   });
   it("sem ajuste, o kit é o sugerido, a cotação vencedora é a mais barata e a mão de obra é R$ 600 por kWp", () => {
     const e = entradasDoRascunho(pronto(), catalogo);

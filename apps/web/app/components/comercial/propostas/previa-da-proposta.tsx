@@ -4,8 +4,10 @@ import { forwardRef } from "react";
 
 import { COR_DA_EMPRESA, ROTULO_DA_EMPRESA } from "../../../lib/compras";
 import { descricaoDaCondicao, diaLegivel, formatarReais, versaoVigente, type Proposta } from "../../../lib/propostas";
+import { consumoDasContas, tarifaMediaDasContas } from "../../../lib/propostas-contas";
 import { formatarDecimal, ROTULO_DO_MES, somarDias, type ResultadoDaProposta } from "../../../lib/propostas-solar";
 import styles from "./previa.module.css";
+import { tempoDeRetorno } from "./resultado-para-o-cliente";
 
 const kwh = (n: number) => `${formatarDecimal(Math.round(n), 0)} kWh`;
 
@@ -19,7 +21,8 @@ export const PreviaDaProposta = forwardRef<HTMLDivElement, { proposta: Proposta;
   const versao = versaoVigente(p);
   const e = versao.entradas;
   const validade = diaLegivel(somarDias(versao.criadaEm, versao.validadeDias));
-  const maximo = Math.max(1, ...r.geracaoMensalKwh, ...e.consumoMensalKwh);
+  const consumoMensal = consumoDasContas(e.contas);
+  const maximo = Math.max(1, ...r.geracaoMensalKwh, ...consumoMensal);
   const marca = COR_DA_EMPRESA[p.empresa];
   return <div className={styles.moldura} ref={ref}>
     <article className={styles.folha} aria-label={`Prévia da proposta ${p.codigo}, versão ${versao.numero}`}>
@@ -44,7 +47,7 @@ export const PreviaDaProposta = forwardRef<HTMLDivElement, { proposta: Proposta;
         <h3>Geração estimada</h3>
         <svg className={styles.grafico} viewBox="0 0 240 70" role="img" aria-label={`Geração e consumo por mês. Geração anual de ${kwh(r.geracaoAnualKwh)}, ${Math.round(r.cobertura * 100)}% do consumo.`}>
           {ROTULO_DO_MES.map((mes, i) => {
-            const g = ((r.geracaoMensalKwh[i] ?? 0) / maximo) * 50, c = ((e.consumoMensalKwh[i] ?? 0) / maximo) * 50, x = 4 + i * 19.5;
+            const g = ((r.geracaoMensalKwh[i] ?? 0) / maximo) * 50, c = ((consumoMensal[i] ?? 0) / maximo) * 50, x = 4 + i * 19.5;
             return <g key={mes}>
               <rect x={x} y={58 - g} width="7" height={g} rx="1" className={styles.barraGeracao} />
               <rect x={x + 8} y={58 - c} width="7" height={c} rx="1" className={styles.barraConsumo} />
@@ -67,7 +70,7 @@ export const PreviaDaProposta = forwardRef<HTMLDivElement, { proposta: Proposta;
         <dl className={styles.numeros}>
           <div><dt>Por mês</dt><dd>{formatarReais(r.economiaMensal, true)}</dd></div>
           <div><dt>Por ano</dt><dd>{formatarReais(r.economiaAnual, true)}</dd></div>
-          <div><dt>Retorno</dt><dd>{r.paybackAnos === null ? "—" : `${formatarDecimal(r.paybackAnos, 1)} anos`}</dd></div>
+          <div><dt>Retorno</dt><dd>{tempoDeRetorno(r.paybackMeses)}</dd></div>
           <div><dt>Em 25 anos</dt><dd>{formatarReais(r.economia25Anos, true)}</dd></div>
         </dl>
       </section>
@@ -79,7 +82,7 @@ export const PreviaDaProposta = forwardRef<HTMLDivElement, { proposta: Proposta;
 
       <footer className={styles.rodape}>
         <span>Proposta válida até {validade}.</span>
-        <span>Valores e economia estimados com tarifa de {formatarReais(Math.round(e.tarifa * 100))} por kWh e reajuste de {formatarDecimal(e.premissas.reajusteAnual * 100, 1)}% ao ano.</span>
+        <span>Valores e economia estimados com tarifa média de {formatarReais(Math.round(tarifaMediaDasContas(e.contas) * 100))} por kWh e inflação da energia de {formatarDecimal(e.premissas.inflacaoDaEnergia * 100, 1)}% ao ano.</span>
       </footer>
     </article>
   </div>;

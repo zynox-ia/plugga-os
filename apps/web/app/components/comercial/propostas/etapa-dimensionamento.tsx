@@ -6,6 +6,7 @@ import { formatarDecimal, INVERSORES_KW, type EntradasDaProposta, type Resultado
 import { CampoDeMenu } from "../../suprimentos/menu-com-busca";
 import { Button } from "../../ui";
 import visao from "../../pipelines/resumo-do-lead.module.css";
+import { BlocoDePremissas } from "./bloco-premissas";
 import { CampoNumerico } from "./campo-numerico";
 import type { PropsDaEtapa } from "./etapa-lead";
 import styles from "./nova-proposta.module.css";
@@ -13,20 +14,13 @@ import styles from "./nova-proposta.module.css";
 /** 3. Dimensionamento: as premissas, editáveis, e o sistema que elas sugerem, também editável. */
 export function EtapaDimensionamento({ r, mudar, entradas, resultado, erroDoKit }: PropsDaEtapa & { entradas: EntradasDaProposta; resultado: ResultadoDaProposta }) {
   const p = r.premissas;
-  const trocarPremissa = (parcial: Partial<typeof p>) => mudar({ premissas: { ...p, ...parcial } });
   const { sugerido } = resultado;
   const sistemaEditado = r.modulos !== null || r.inversorKw !== null;
   const tamanhos = [...new Set([...INVERSORES_KW, entradas.kit.inversorKw].filter((kw) => kw > 0))].sort((a, b) => a - b);
   return <div className={visao.resumo}>
     <section className={visao.secao} aria-labelledby="etapa-premissas">
       <h3 id="etapa-premissas">Premissas</h3>
-      <div className={styles.premissas}>
-        <CampoNumerico label="Irradiação média" sufixo="kWh/m²/dia" casas={2} max={12} valor={p.irradiacao} aoMudar={(irradiacao) => trocarPremissa({ irradiacao })} />
-        <CampoNumerico label="Rendimento do sistema" sufixo="%" escala={100} casas={0} max={100} valor={p.rendimento} aoMudar={(rendimento) => trocarPremissa({ rendimento })} />
-        <CampoNumerico label="Potência do módulo" sufixo="Wp" max={1000} valor={p.potenciaDoModuloWp} aoMudar={(potenciaDoModuloWp) => trocarPremissa({ potenciaDoModuloWp })} />
-        <CampoNumerico label="Perda anual do módulo" sufixo="% ao ano" escala={100} casas={1} max={10} valor={p.degradacaoAnual} aoMudar={(degradacaoAnual) => trocarPremissa({ degradacaoAnual })} />
-        <CampoNumerico label="Reajuste anual da tarifa" sufixo="% ao ano" escala={100} casas={1} max={30} valor={p.reajusteAnual} aoMudar={(reajusteAnual) => trocarPremissa({ reajusteAnual })} />
-      </div>
+      <BlocoDePremissas premissas={p} aoMudar={(parcial) => mudar({ premissas: { ...p, ...parcial } })} />
     </section>
 
     <section className={visao.secao} aria-labelledby="etapa-sistema">
@@ -38,7 +32,7 @@ export function EtapaDimensionamento({ r, mudar, entradas, resultado, erroDoKit 
         <div><dt>Inversor sugerido</dt><dd>{sugerido.inversorKw} kW</dd></div>
       </dl>
       <p className={styles.conta}><Zap size={13} aria-hidden="true" />
-        {formatarDecimal(resultado.consumoMedioKwh, 0)} kWh ÷ ({formatarDecimal(p.irradiacao, 2)} × 30 × {formatarDecimal(p.rendimento, 2)}) = {formatarDecimal(sugerido.potenciaSugeridaKwp, 2)} kWp
+        {formatarDecimal(resultado.consumoMedioKwh, 0)} kWh ÷ ({formatarDecimal(p.irradiacao, 2)} × 30 × {formatarDecimal(1 - p.perdas, 2)}) = {formatarDecimal(sugerido.potenciaSugeridaKwp, 2)} kWp
       </p>
     </section>
 

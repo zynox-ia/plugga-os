@@ -4,7 +4,7 @@ import { Home, MapPin, Plus, Split } from "lucide-react";
 
 import { TIPOS_DE_TELHADO } from "../../../lib/propostas";
 import { distribuirCreditos, ROTULO_DA_INSTALACAO, tiposDeInstalacao, validarContas } from "../../../lib/propostas-contas";
-import { aoEscolherCidade, contaDaCidade } from "../../../lib/propostas-rascunho";
+import { aoEscolherCidade, contaDaCidade, trocarTipoDeInstalacao } from "../../../lib/propostas-rascunho";
 import { CampoDeMenu } from "../../suprimentos/menu-com-busca";
 import { Button } from "../../ui";
 import visao from "../../pipelines/resumo-do-lead.module.css";
@@ -30,7 +30,7 @@ export function EtapaContas({ r, trocar, mudar, cidades, tentou }: PropsDaEtapa)
           placeholder="Selecione a cidade" sempreComBusca dicaDaBusca="Buscar cidade…" {...(tentou && !r.cidadeId ? { error: "Escolha a cidade." } : {})}
           onChange={(id) => { const escolhida = cidades.find((c) => c.id === id); if (escolhida) trocar(aoEscolherCidade(r, escolhida)); }} /></div>
         <CampoDeMenu label="Tipo de instalação" options={tiposDeInstalacao.map((t) => ({ value: t, label: ROTULO_DA_INSTALACAO[t], icon: <Home /> }))} value={r.tipoDeInstalacao} icon={<Home />}
-          onChange={(tipoDeInstalacao) => mudar({ tipoDeInstalacao: tipoDeInstalacao as typeof r.tipoDeInstalacao })} />
+          onChange={(tipo) => trocar(trocarTipoDeInstalacao(r, tipo as typeof r.tipoDeInstalacao))} />
         <CampoDeMenu label="Telhado ou estrutura" options={TIPOS_DE_TELHADO.map((t) => ({ value: t, label: t, icon: <Home /> }))} value={r.tipoDeTelhado || undefined} icon={<Home />} placeholder="Selecione o tipo" onChange={(tipoDeTelhado) => mudar({ tipoDeTelhado })} />
       </div>
     </section>

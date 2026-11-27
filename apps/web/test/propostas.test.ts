@@ -22,9 +22,7 @@ import { kitSugerido, planoDePagamento, PREMISSAS_PADRAO, type EntradasDaPropost
 const entradas = (modulos = 8): EntradasDaProposta => ({
   contas: [],
   tipoDeInstalacao: "comercial",
-  consumoMensalKwh: Array.from({ length: 12 }, () => 500),
-  tarifa: 1,
-  premissas: { ...PREMISSAS_PADRAO, irradiacao: 5, degradacaoAnual: 0, reajusteAnual: 0 },
+  premissas: { ...PREMISSAS_PADRAO, irradiacao: 5, perdas: 0.2, potenciaDoModuloWp: 550, simultaneidade: 0, degradacaoPrimeiroAno: 0, degradacaoAnual: 0, inflacaoDaEnergia: 0, opexAnual: 0, trocaDoInversorPct: 0, inicioDaOperacao: "2026-01" },
   irradiacaoMensalDaCidade: Array.from({ length: 12 }, () => 5),
   kit: kitSugerido({ modulos, inversorKw: 4 }),
   cotacoes: [{ id: "a", fornecedor: "Solar Norte", prazoDias: 10, frete: 80_000, modulo: 62_000, inversorPorKw: 90_000, estrutura: 18_000, protecao: 150_000 }],

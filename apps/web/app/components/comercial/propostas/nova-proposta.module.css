@@ -94,3 +94,11 @@
 @media (prefers-reduced-motion: reduce) {
   .cotacao { transition: none; }
 }
+
+/* Premissas em grupos: os campos, o ICMS e o impacto ambiental recolhido. */
+.grupos { display: grid; gap: 14px; }
+.icms { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 24px; }
+.recolhido { padding: 2px 0; }
+.recolhido > summary { width: max-content; padding: 4px 0; color: var(--ui-primary); font-size: 12.5px; cursor: pointer; }
+.recolhido > summary:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; border-radius: 4px; }
+.recolhido[open] > summary { margin-bottom: 8px; }

@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { contaNova, type ContaDeEnergia } from "../app/lib/propostas-contas.ts";
 import {
   calcularProposta,
   consumoDosMeses,
   cotacaoMaisBarata,
   dimensionar,
-  economiaAcumulada,
-  economiaAnual,
   formatarDecimal,
   geracaoMensalKwh,
   inversorSugerido,
@@ -16,7 +15,6 @@ import {
   kitSugerido,
   lerDecimal,
   linhasDoKit,
-  paybackEmAnos,
   perfilDeIrradiacao,
   planoDePagamento,
   precoDaProposta,
@@ -140,44 +138,6 @@ describe("geração mensal", () => {
   });
 });
 
-describe("economia, payback e 25 anos", () => {
-  const consumo = plano(500);
-  const geracao = geracaoMensalKwh(4.4, plano(5), 0.8);
-  it("economia anual = energia compensada × tarifa, em centavos; a taxa mínima não se compensa", () => {
-    // 12 × (500 − 50) = 5.400 kWh compensáveis; a geração (6.424) cobre tudo.
-    assert.equal(economiaAnual({ geracaoKwh: geracao, consumoKwh: consumo, taxaMinimaKwh: 50, tarifa: 1 }), 540_000);
-    assert.equal(economiaAnual({ geracaoKwh: geracao, consumoKwh: consumo, taxaMinimaKwh: 50, tarifa: 0.95 }), 513_000);
-  });
-  it("geração abaixo do consumo: compensa só o que gerou (com os créditos somados no ano)", () => {
-    assert.equal(economiaAnual({ geracaoKwh: plano(100), consumoKwh: consumo, taxaMinimaKwh: 50, tarifa: 1 }), 120_000);
-  });
-  it("consumo abaixo da taxa mínima não gera economia", () => {
-    assert.equal(economiaAnual({ geracaoKwh: geracao, consumoKwh: plano(30), taxaMinimaKwh: 50, tarifa: 1 }), 0);
-  });
-  it("payback simples em anos, com uma casa; sem economia, não há payback", () => {
-    assert.equal(paybackEmAnos(2_000_000, 540_000), 3.7);
-    assert.equal(paybackEmAnos(2_000_000, 0), null);
-    assert.equal(paybackEmAnos(0, 540_000), null);
-  });
-  it("25 anos sem degradação nem reajuste é 25 vezes a economia do ano", () => {
-    const e = economiaAcumulada({ geracaoAnualKwh: 6424, consumoCompensavelKwh: 5400, tarifa: 1, anos: 25, degradacaoAnual: 0, reajusteAnual: 0 });
-    assert.equal(e.total, 13_500_000);
-    assert.equal(e.porAno.length, 25);
-  });
-  it("com folga de geração, a degradação não reduz a economia: só o reajuste mexe", () => {
-    // 6.424 kWh gerados contra 5.400 compensáveis: 3 anos de 1% ainda cobrem tudo.
-    const e = economiaAcumulada({ geracaoAnualKwh: 6424, consumoCompensavelKwh: 5400, tarifa: 1, anos: 3, degradacaoAnual: 0.01, reajusteAnual: 0.05 });
-    assert.deepEqual(e.porAno, [540_000, Math.round(540_000 * 1.05), Math.round(540_000 * 1.05 ** 2)]);
-    assert.equal(e.total, e.porAno.reduce((s, v) => s + v, 0));
-  });
-  it("sem folga, a geração degradada cai abaixo do consumo e a economia cai com ela", () => {
-    const e = economiaAcumulada({ geracaoAnualKwh: 5400, consumoCompensavelKwh: 5400, tarifa: 1, anos: 3, degradacaoAnual: 0.01, reajusteAnual: 0 });
-    assert.deepEqual(e.porAno, [540_000, Math.round(5400 * 0.99 * 100), Math.round(5400 * 0.99 ** 2 * 100)]);
-    const abaixo = economiaAcumulada({ geracaoAnualKwh: 3000, consumoCompensavelKwh: 5400, tarifa: 1, anos: 2, degradacaoAnual: 0.1, reajusteAnual: 0 });
-    assert.deepEqual(abaixo.porAno, [300_000, 270_000]);
-  });
-});
-
 describe("kit, cotações e preço", () => {
   const kit = kitSugerido({ modulos: 8, inversorKw: 4 });
   it("as linhas do kit usam os preços da cotação; o frete entra no total", () => {
@@ -254,12 +214,12 @@ describe("condições de pagamento", () => {
 });
 
 describe("a proposta inteira", () => {
+  // Uma conta de 500 kWh por mês, tarifa R$ 1 e Fio B R$ 0,30, com as premissas que cortam o que não é o assunto.
+  const conta: ContaDeEnergia = { ...contaNova({ id: "c1", nome: "UC", distribuidora: "X", tarifa: 1, fioB: 0.3 }), consumoMedioKwh: 500, consumoMinimoKwh: 50 };
   const entradas = (parcial: Partial<EntradasDaProposta> = {}): EntradasDaProposta => ({
-    contas: [],
+    contas: [conta],
     tipoDeInstalacao: "comercial",
-    consumoMensalKwh: plano(500),
-    tarifa: 1,
-    premissas: { ...PREMISSAS_PADRAO, irradiacao: 5, degradacaoAnual: 0, reajusteAnual: 0 },
+    premissas: { ...PREMISSAS_PADRAO, irradiacao: 5, perdas: 0.2, potenciaDoModuloWp: 550, simultaneidade: 0, degradacaoPrimeiroAno: 0, degradacaoAnual: 0, inflacaoDaEnergia: 0, opexAnual: 0, trocaDoInversorPct: 0, inicioDaOperacao: "2026-01" },
     irradiacaoMensalDaCidade: plano(5),
     kit: kitSugerido({ modulos: 8, inversorKw: 4 }),
     cotacoes: [A, B],
@@ -269,18 +229,25 @@ describe("a proposta inteira", () => {
     condicao: { tipo: "avista", descontoBp: 0 },
     ...parcial,
   });
-  it("junta dimensionamento, preço e retorno", () => {
+  it("junta dimensionamento, preço e retorno no modelo da plataforma atual", () => {
     const r = calcularProposta(entradas());
     assert.equal(r.potenciaKwp, 4.4);
     assert.equal(r.geracaoAnualKwh, 6424);
     assert.equal(r.custoDoKit, 1_230_000);
     assert.equal(r.preco.valor, 2_000_000);
-    assert.equal(r.economiaAnual, 540_000);
-    assert.equal(r.economiaMensal, 45_000);
-    assert.equal(r.paybackAnos, 3.7);
-    assert.equal(r.economia25Anos, 13_500_000);
+    // 5.400 kWh compensáveis; Fio B 60% em 2026, 75% em 2027 e 90% depois: 5.400 − 5.400 × 0,30 × 60% = R$ 4.428 no primeiro ano
+    assert.equal(r.anos.length, 25);
+    assert.deepEqual(r.anos.slice(0, 3).map((a) => [a.ano, a.economia]), [[2026, 442_800], [2027, 418_500], [2028, 394_200]]);
+    assert.equal(r.economiaAnual, 442_800);
+    assert.equal(r.economiaMensal, 36_900);
+    assert.equal(r.economia25Anos, 442_800 + 418_500 + 23 * 394_200);
+    assert.equal(r.resultadoLiquido25Anos, r.economia25Anos - 2_000_000);
+    assert.equal(r.paybackMeses, 59);
+    assert.ok(r.tir !== null && r.tir > 0.15 && r.tir < 0.25);
+    assert.ok(r.vpl > 0);
     assert.equal(r.plano.totalAPagar, 2_000_000);
     assert.equal(r.cobertura, 1);
+    assert.ok(r.co2Kg > 0 && r.arvores > 0);
   });
   it("trocar a cotação vencedora muda o custo e o valor", () => {
     const r = calcularProposta(entradas({ cotacaoVencedoraId: "b" }));

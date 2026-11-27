@@ -3,13 +3,12 @@ import type { CompanyKey } from "@plugga/shared";
 import type { CidadeDaProposta, LeadParaProposta } from "./propostas.ts";
 import {
   consumoDasContas,
-  consumoMinimoDasContas,
   contaNova,
-  tarifaMediaDasContas,
   validarContas,
   type ContaDeEnergia,
   type TipoDeInstalacao,
 } from "./propostas-contas.ts";
+import { SIMULTANEIDADE_PADRAO } from "./propostas-premissas.ts";
 import {
   consumoDosMeses,
   cotacaoMaisBarata,
@@ -81,12 +80,17 @@ export function aoEscolherCidade(r: RascunhoDaProposta, cidade: CidadeDaProposta
   return { ...r, cidadeId: cidade.id, premissas: { ...r.premissas, irradiacao: mediaDaIrradiacao(cidade) } };
 }
 
+/** Trocar o tipo de instalação refaz a simultaneidade padrão dele (que continua editável nas premissas). */
+export function trocarTipoDeInstalacao(r: RascunhoDaProposta, tipo: TipoDeInstalacao): RascunhoDaProposta {
+  return { ...r, tipoDeInstalacao: tipo, premissas: { ...r.premissas, simultaneidade: SIMULTANEIDADE_PADRAO[tipo] } };
+}
+
 /** O lead traz a empresa, a cidade (com a irradiação), o tipo de instalação, o telhado e as contas de energia dele. */
 export function aoEscolherLead(r: RascunhoDaProposta, lead: LeadParaProposta, cidades: readonly CidadeDaProposta[]): RascunhoDaProposta {
   const cidade = cidades.find((c) => c.id === lead.cidadeId);
   const comCidade = cidade ? aoEscolherCidade(r, cidade) : { ...r, cidadeId: "" };
   return {
-    ...comCidade, empresa: lead.empresa, leadId: lead.id, tipoDeInstalacao: lead.tipoDeInstalacao, tipoDeTelhado: lead.tipoDeTelhado,
+    ...trocarTipoDeInstalacao(comCidade, lead.tipoDeInstalacao), empresa: lead.empresa, leadId: lead.id, tipoDeTelhado: lead.tipoDeTelhado,
     contas: lead.contas.map((c) => ({ ...c, consumoMeses: [...c.consumoMeses] })), modulos: null, inversorKw: null, ajustes: {},
   };
 }
@@ -98,7 +102,7 @@ export function contaDaCidade(id: string, nome: string, cidade: CidadeDaProposta
 
 /** O sistema que as contas sugerem para o consumo das contas e as premissas do rascunho. */
 export function sugestaoDoRascunho(r: RascunhoDaProposta) {
-  return dimensionar({ consumoMedioKwh: consumoDosMeses(consumoDasContas(r.contas)).media, irradiacao: r.premissas.irradiacao, rendimento: r.premissas.rendimento, potenciaDoModuloWp: r.premissas.potenciaDoModuloWp });
+  return dimensionar({ consumoMedioKwh: consumoDosMeses(consumoDasContas(r.contas)).media, irradiacao: r.premissas.irradiacao, rendimento: 1 - r.premissas.perdas, potenciaDoModuloWp: r.premissas.potenciaDoModuloWp });
 }
 
 export function entradasDoRascunho(r: RascunhoDaProposta, { cidades, cotacoes }: { cidades: readonly CidadeDaProposta[]; cotacoes: readonly CotacaoDeFornecedor[] }): EntradasDaProposta {
@@ -116,10 +120,7 @@ export function entradasDoRascunho(r: RascunhoDaProposta, { cidades, cotacoes }:
   return {
     contas: r.contas,
     tipoDeInstalacao: r.tipoDeInstalacao,
-    consumoMensalKwh: consumoDasContas(r.contas),
-    tarifa: tarifaMediaDasContas(r.contas),
-    // O consumo mínimo (custo de disponibilidade) é o das contas, não uma premissa solta.
-    premissas: { ...r.premissas, taxaMinimaKwh: consumoMinimoDasContas(r.contas) },
+    premissas: r.premissas,
     irradiacaoMensalDaCidade: cidades.find((c) => c.id === r.cidadeId)?.irradiacaoMensal ?? doze(r.premissas.irradiacao),
     kit,
     cotacoes,

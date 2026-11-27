@@ -1,21 +1,18 @@
 /**
- * Contas da proposta de energia solar (protótipo da tela de Propostas, PLU-315):
- * dimensionamento, geração, kit e cotação, preço, condições de pagamento, economia
- * e payback. Lib pura: sem React, sem API, sem relógio. Dinheiro em centavos
- * inteiros; energia em kWh e potência em kWp, como números comuns.
+ * Contas da proposta de energia solar (protótipo da tela de Propostas, PLU-315): dimensionamento, geração, kit e
+ * cotação, preço, condições de pagamento e o resultado. Lib pura: sem React, sem API, sem relógio. Dinheiro em
+ * centavos inteiros; energia em kWh e potência em kWp. As premissas estão em propostas-premissas.ts e a projeção de
+ * 25 anos, a TIR, o VPL e o payback, em propostas-retorno.ts.
  *
- * Premissas (todas editáveis na tela; os valores padrão são um ponto de partida
- * para o André validar):
- * - potência sugerida (kWp) = consumo médio mensal ÷ (irradiação média × 30 × rendimento);
- * - rendimento é o desempenho global do sistema (perdas de temperatura, cabos, inversor, sujeira);
- * - a taxa mínima da distribuidora (30, 50 ou 100 kWh) não se compensa: a economia vale só
- *   sobre o consumo que passa dela, e os créditos do ano se somam;
- * - a margem é sobre o preço de venda: valor = custo ÷ (1 − margem);
- * - na economia de 25 anos, o módulo perde `degradacaoAnual` por ano e a tarifa sobe `reajusteAnual`;
- * - o payback simples ignora os dois: investimento ÷ economia do primeiro ano.
+ * - potência sugerida (kWp) = consumo médio mensal das contas ÷ (irradiação média × 30 × (1 − perdas));
+ * - a geração do mês = kWp × irradiação do mês × dias × (1 − perdas);
+ * - a margem é sobre o preço de venda: valor = custo ÷ (1 − margem).
  */
+import { consumoDasContas, type ContaDeEnergia, type TipoDeInstalacao } from "./propostas-contas.ts";
+import { PREMISSAS_PADRAO, type Premissas } from "./propostas-premissas.ts";
+import { impactoAmbiental, mesesDoPrimeiroAno, paybackEmMeses, projetarAnos, taxaInternaDeRetorno, valorPresenteLiquido, type LinhaDoAno } from "./propostas-retorno.ts";
 
-import type { ContaDeEnergia, TipoDeInstalacao } from "./propostas-contas.ts";
+export { PREMISSAS_PADRAO, type Premissas };
 
 export const DIAS_DO_MES = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
 export const ROTULO_DO_MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"] as const;
@@ -24,22 +21,6 @@ export const INVERSORES_KW = [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 50, 75] 
 /** Quanto a potência dos módulos (kWp) pode passar da nominal do inversor (kW). */
 export const RELACAO_MAXIMA_CC_CA = 1.3;
 export const ANOS_DA_ECONOMIA = 25;
-
-export type Premissas = {
-  /** Irradiação média no plano dos módulos, em kWh/m²/dia. */
-  irradiacao: number;
-  /** Desempenho global do sistema, de 0 a 1 (0,80 = 80%). */
-  rendimento: number;
-  potenciaDoModuloWp: number;
-  /** Perda de geração do módulo por ano, em fração (0,007 = 0,7%). */
-  degradacaoAnual: number;
-  /** Reajuste anual da tarifa, em fração. */
-  reajusteAnual: number;
-  /** Taxa mínima da distribuidora, em kWh por mês. */
-  taxaMinimaKwh: number;
-};
-
-export const PREMISSAS_PADRAO: Premissas = { irradiacao: 5, rendimento: 0.8, potenciaDoModuloWp: 550, degradacaoAnual: 0.007, reajusteAnual: 0.05, taxaMinimaKwh: 50 };
 
 const soma = (valores: readonly number[]) => valores.reduce((s, v) => s + v, 0);
 const arredondar = (n: number, casas: number) => Math.round(n * 10 ** casas) / 10 ** casas;
@@ -118,38 +99,6 @@ export function perfilDeIrradiacao(mensalDaCidade: readonly number[], media: num
 /** kWh por mês: potência × irradiação do mês × dias do mês × rendimento. */
 export function geracaoMensalKwh(potenciaKwp: number, irradiacaoMensal: readonly number[], rendimento: number): number[] {
   return DIAS_DO_MES.map((dias, i) => potenciaKwp * (irradiacaoMensal[i] ?? 0) * dias * rendimento);
-}
-
-// ---------------------------------------------------------------- economia e retorno
-
-/**
- * Economia do ano em centavos: a energia compensada vezes a tarifa. Só o consumo
- * acima da taxa mínima se compensa, e a geração do ano inteiro cobre o do ano
- * inteiro (os créditos de um mês abatem os outros).
- */
-export function economiaAnual({ geracaoKwh, consumoKwh, taxaMinimaKwh, tarifa }: { geracaoKwh: readonly number[]; consumoKwh: readonly number[]; taxaMinimaKwh: number; tarifa: number }): number {
-  return Math.round(Math.min(soma(geracaoKwh), consumoCompensavelKwh(consumoKwh, taxaMinimaKwh)) * tarifa * 100);
-}
-
-/** Anos para o investimento se pagar com a economia do primeiro ano, com uma casa; nulo sem os dois valores. */
-export function paybackEmAnos(investimento: number, economiaDoAno: number): number | null {
-  if (!(investimento > 0 && economiaDoAno > 0)) return null;
-  return Math.round((investimento / economiaDoAno) * 10) / 10;
-}
-
-/** O consumo que se pode compensar no ano: o de cada mês acima da taxa mínima. */
-export const consumoCompensavelKwh = (consumoKwh: readonly number[], taxaMinimaKwh: number) => soma(consumoKwh.map((c) => Math.max(0, c - taxaMinimaKwh)));
-
-/**
- * A economia de cada ano. A geração perde `degradacaoAnual` por ano, mas a economia só cai quando a geração
- * degradada fica abaixo do consumo compensável: enquanto ainda sobra geração, o que muda é só a tarifa, que sobe
- * `reajusteAnual` por ano.
- */
-export function economiaAcumulada({ geracaoAnualKwh, consumoCompensavelKwh: compensavel, tarifa, anos = ANOS_DA_ECONOMIA, degradacaoAnual, reajusteAnual }: {
-  geracaoAnualKwh: number; consumoCompensavelKwh: number; tarifa: number; anos?: number; degradacaoAnual: number; reajusteAnual: number;
-}): { porAno: number[]; total: number } {
-  const porAno = Array.from({ length: anos }, (_, k) => Math.round(Math.min(geracaoAnualKwh * (1 - degradacaoAnual) ** k, compensavel) * tarifa * (1 + reajusteAnual) ** k * 100));
-  return { porAno, total: soma(porAno) };
 }
 
 // ---------------------------------------------------------------- kit e cotações
@@ -263,12 +212,9 @@ export function planoDePagamento(valor: number, condicao: CondicaoDePagamento): 
 // ---------------------------------------------------------------- a proposta inteira
 
 export type EntradasDaProposta = {
-  /** As contas de energia da proposta; `consumoMensalKwh` e `tarifa` abaixo vêm delas. */
+  /** As contas de energia da proposta: delas saem o consumo, as tarifas e o Fio B. */
   contas: readonly ContaDeEnergia[];
   tipoDeInstalacao: TipoDeInstalacao;
-  consumoMensalKwh: readonly number[];
-  /** R$ por kWh. */
-  tarifa: number;
   premissas: Premissas;
   /** A curva mensal da cidade (kWh/m²/dia); a média vem da premissa. */
   irradiacaoMensalDaCidade: readonly number[];
@@ -293,42 +239,60 @@ export type ResultadoDaProposta = {
   custoDoKit: number;
   preco: PrecoDaProposta;
   plano: PlanoDePagamento;
+  /** A projeção ano a ano (25 anos), com fatura sem e com solar, economia e fluxo de caixa. */
+  anos: LinhaDoAno[];
+  /** A economia de um ano cheio de operação e a média por mês. */
   economiaAnual: number;
   economiaMensal: number;
-  paybackAnos: number | null;
-  economiaPorAno: number[];
+  /** Soma da economia dos 25 anos e o fluxo líquido acumulado (já descontados investimento, OPEX e troca do inversor). */
   economia25Anos: number;
+  resultadoLiquido25Anos: number;
+  paybackMeses: number | null;
+  tir: number | null;
+  vpl: number;
+  co2Kg: number;
+  arvores: number;
+  custoDeplantio: number;
 };
 
 export function calcularProposta(e: EntradasDaProposta): ResultadoDaProposta {
-  const { media: consumoMedioKwh, total: consumoAnualKwh } = consumoDosMeses(e.consumoMensalKwh);
+  const consumoMensal = consumoDasContas(e.contas);
+  const { media: consumoMedioKwh, total: consumoAnualKwh } = consumoDosMeses(consumoMensal);
   const { premissas: p } = e;
-  const sugerido = dimensionar({ consumoMedioKwh, irradiacao: p.irradiacao, rendimento: p.rendimento, potenciaDoModuloWp: p.potenciaDoModuloWp });
+  const rendimento = 1 - p.perdas;
+  const sugerido = dimensionar({ consumoMedioKwh, irradiacao: p.irradiacao, rendimento, potenciaDoModuloWp: p.potenciaDoModuloWp });
   const potenciaKwp = potenciaDaInstalacao(e.kit.modulos, p.potenciaDoModuloWp);
-  const geracao = geracaoMensalKwh(potenciaKwp, perfilDeIrradiacao(e.irradiacaoMensalDaCidade, p.irradiacao), p.rendimento);
+  const geracao = geracaoMensalKwh(potenciaKwp, perfilDeIrradiacao(e.irradiacaoMensalDaCidade, p.irradiacao), rendimento);
   const vencedora = e.cotacoes.find((c) => c.id === e.cotacaoVencedoraId);
   const linhas = vencedora ? linhasDoKit(e.kit, vencedora) : [];
   const custoDoKit = soma(linhas.map((l) => l.total));
   const preco = precoDaProposta({ custoDoKit, maoDeObra: e.maoDeObra, margemBp: e.margemBp });
-  const economia = economiaAnual({ geracaoKwh: geracao, consumoKwh: e.consumoMensalKwh, taxaMinimaKwh: p.taxaMinimaKwh, tarifa: e.tarifa });
-  const acumulada = economiaAcumulada({ geracaoAnualKwh: soma(geracao), consumoCompensavelKwh: consumoCompensavelKwh(e.consumoMensalKwh, p.taxaMinimaKwh), tarifa: e.tarifa, degradacaoAnual: p.degradacaoAnual, reajusteAnual: p.reajusteAnual });
-  const geracaoAnualKwh = Math.round(soma(geracao));
+  const geracaoAnual = soma(geracao);
+  const anos = projetarAnos({ contas: e.contas, geracaoAnualKwh: geracaoAnual, premissas: p, investimento: preco.valor });
+  const fluxos = [-preco.valor, ...anos.map((a) => a.fluxo)];
+  const fracaoDoPrimeiroAno = mesesDoPrimeiroAno(p) / 12;
+  const economiaAnual = anos[0] ? Math.round(anos[0].economia / fracaoDoPrimeiroAno) : 0;
+  const ambiental = impactoAmbiental(soma(anos.map((a) => a.producaoKwh)), p);
   return {
     consumoMedioKwh,
     consumoAnualKwh,
     sugerido,
     potenciaKwp,
     geracaoMensalKwh: geracao,
-    geracaoAnualKwh,
-    cobertura: consumoAnualKwh > 0 ? Math.min(1, soma(geracao) / consumoAnualKwh) : 0,
+    geracaoAnualKwh: Math.round(geracaoAnual),
+    cobertura: consumoAnualKwh > 0 ? Math.min(1, geracaoAnual / consumoAnualKwh) : 0,
     linhasDoKit: linhas,
     custoDoKit,
     preco,
     plano: planoDePagamento(preco.valor, e.condicao),
-    economiaAnual: economia,
-    economiaMensal: Math.round(economia / 12),
-    paybackAnos: paybackEmAnos(preco.valor, economia),
-    economiaPorAno: acumulada.porAno,
-    economia25Anos: acumulada.total,
+    anos,
+    economiaAnual,
+    economiaMensal: Math.round(economiaAnual / 12),
+    economia25Anos: anos[anos.length - 1]?.economiaAcumulada ?? 0,
+    resultadoLiquido25Anos: (anos[anos.length - 1]?.fluxoAcumulado ?? 0),
+    paybackMeses: paybackEmMeses({ investimento: preco.valor, fluxos: anos.map((a) => a.fluxo), mesesDoPrimeiroAno: mesesDoPrimeiroAno(p) }),
+    tir: taxaInternaDeRetorno(fluxos),
+    vpl: Math.round(valorPresenteLiquido(fluxos, p.tma)),
+    ...ambiental,
   };
 }

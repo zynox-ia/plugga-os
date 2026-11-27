@@ -1,7 +1,7 @@
 import { criarProposta, etapaPorEstado, mudarEstado, novaVersao, type CidadeDaProposta, type LeadParaProposta, type Proposta } from "./propostas.ts";
-import { consumoDasContas, consumoMinimoDasContas, contaNova, trocarFases, type ContaDeEnergia, type FasesDaConta, type TipoDeInstalacao } from "./propostas-contas.ts";
+import { consumoDasContas, contaNova, trocarFases, type ContaDeEnergia, type FasesDaConta, type TipoDeInstalacao } from "./propostas-contas.ts";
 import { dimensionar, kitSugerido, PREMISSAS_PADRAO, somarDias, type CondicaoDePagamento, type CotacaoDeFornecedor, type EntradasDaProposta } from "./propostas-solar.ts";
-import { tarifaMediaDasContas } from "./propostas-contas.ts";
+import { SIMULTANEIDADE_PADRAO } from "./propostas-premissas.ts";
 
 /**
  * DADOS DE EXEMPLO do protótipo das Propostas (PLU-315), todos inventados: leads, contas de
@@ -71,11 +71,11 @@ function entradasDe({ leadId, cotacao, margemBp = 2500, condicao, ajusteDeModulo
   const cidade = CIDADES_DE_EXEMPLO.find((c) => c.id === lead.cidadeId)!;
   const media = cidade.irradiacaoMensal.reduce((s, v) => s + v, 0) / 12;
   const consumoMensalKwh = consumoDasContas(lead.contas);
-  const premissas = { ...PREMISSAS_PADRAO, irradiacao: Math.round(media * 100) / 100, taxaMinimaKwh: consumoMinimoDasContas(lead.contas) };
-  const d = dimensionar({ consumoMedioKwh: consumoMensalKwh.reduce((s, v) => s + v, 0) / 12, irradiacao: premissas.irradiacao, rendimento: premissas.rendimento, potenciaDoModuloWp: premissas.potenciaDoModuloWp });
+  const premissas = { ...PREMISSAS_PADRAO, irradiacao: Math.round(media * 100) / 100, simultaneidade: SIMULTANEIDADE_PADRAO[lead.tipoDeInstalacao] };
+  const d = dimensionar({ consumoMedioKwh: consumoMensalKwh.reduce((s, v) => s + v, 0) / 12, irradiacao: premissas.irradiacao, rendimento: 1 - premissas.perdas, potenciaDoModuloWp: premissas.potenciaDoModuloWp });
   const modulos = d.modulos + ajusteDeModulos;
   return {
-    contas: lead.contas, tipoDeInstalacao: lead.tipoDeInstalacao, consumoMensalKwh, tarifa: tarifaMediaDasContas(lead.contas), premissas, irradiacaoMensalDaCidade: cidade.irradiacaoMensal,
+    contas: lead.contas, tipoDeInstalacao: lead.tipoDeInstalacao, premissas, irradiacaoMensalDaCidade: cidade.irradiacaoMensal,
     kit: kitSugerido({ modulos, inversorKw: d.inversorKw, inversores: d.inversores }), cotacoes: COTACOES_DE_EXEMPLO, cotacaoVencedoraId: cotacao,
     maoDeObra: Math.round((modulos * premissas.potenciaDoModuloWp * 600) / 10), margemBp,
     condicao: condicao ?? { tipo: "parcelado", entradaBp: 3000, parcelas: 6 },
