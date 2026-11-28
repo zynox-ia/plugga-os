@@ -6,6 +6,7 @@ import {
   type CriarNota,
   type EditarNota,
   type EtapaDeLancamento,
+  type ListaDasNotas,
   type ModeloDaNota,
   type NotaFiscal as NotaDaApi,
 } from "@plugga/shared";
@@ -200,6 +201,24 @@ export function ofertaDaBusca(resposta: { ok: true; dados: { contrapartes: Contr
   if (!resposta.ok) return { ids: [], conhecidas: [], falhou: true };
   const { contrapartes, referenciadas = [] } = resposta.dados;
   return { ids: contrapartes.map((c) => c.id), conhecidas: [...contrapartes, ...referenciadas], falhou: false };
+}
+
+/** O que a tela guarda da leitura da lista: a lista da API (com o resumo dos lados), as notas no formato da tela e o erro da última leitura. */
+export type LeituraDasNotas = { lista: ListaDasNotas | null; notas: NotaFiscal[]; erro: string | null };
+
+/**
+ * O que a tela guarda depois de uma leitura da lista. Deu certo: o que chegou. Falhou sob um filtro novo (lado, empresa, período, busca):
+ * a lista anterior era de OUTRO filtro e não pode seguir na tela, então sai junto com o resumo (a tela mostra "—") e o erro aparece, com
+ * "Tentar de novo". Falhou a atualização por baixo (depois de salvar, cancelar ou excluir), que é do mesmo filtro: a lista fica como está.
+ */
+export function depoisDaLeitura(atual: LeituraDasNotas, resultado: { ok: true; lista: ListaDasNotas; notas: NotaFiscal[] } | { ok: false; mensagem: string }, silenciosa: boolean): LeituraDasNotas {
+  if (resultado.ok) return { lista: resultado.lista, notas: resultado.notas, erro: null };
+  return silenciosa ? atual : { lista: null, notas: [], erro: resultado.mensagem };
+}
+
+/** "Ver mais": as notas que chegaram entram depois das que a tela já tem, sem repetir; a lista nova leva o total e o resumo de agora. */
+export function depoisDaMaisNotas(atual: LeituraDasNotas, lista: ListaDasNotas, novas: readonly NotaFiscal[]): LeituraDasNotas {
+  return { lista, notas: [...atual.notas, ...novas.filter((n) => !atual.notas.some((a) => a.id === n.id))], erro: null };
 }
 
 export const quantasNotas = (n: number, tipo?: TipoDaNota): string =>

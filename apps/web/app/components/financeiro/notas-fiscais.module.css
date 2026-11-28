@@ -101,6 +101,9 @@
 .conteudoLista { display: flex; flex: 1; min-width: 0; min-height: 0; }
 /* Sem o teto de 1180 px do .lista de Lançamentos: a tabela ocupa a mesma largura dos cards. */
 .conteudoLista .lista { max-width: none; }
+/* Os estados de carregando, vazio e erro ocupam a largura toda e ficam centralizados, como nos Cards: sem isto, o flex do .conteudoLista os
+   encolhe ao conteúdo e os deixa à esquerda (o esqueleto de carregamento chegava a 0 px de largura). */
+.conteudoLista > :global(.lista-negocios-vazia) { flex: 1 1 auto; align-self: stretch; width: 100%; min-width: 0; }
 /* Larguras da tabela (desktop), explícitas: table-layout fixed (o da tabela do CRM), as cinco primeiras colunas em porcentagem e a das
    ações sem largura, que fica com o resto (17%: o "Ver nota" + três pontos + respiro). Nota 22, Cliente/Fornecedor 28 (a maior), Valor 11,
    Lançamento 12 e Arquivo 10. O valor vai à direita. No celular a tabela vira lista de itens e nada disso vale. (calc() com % não

@@ -13,6 +13,8 @@ import {
   estadoDoEnderecoDasNotas,
   formatoPeloConteudo,
   INICIO_DO_ARQUIVO_DA_NOTA_BYTES,
+  depoisDaLeitura,
+  depoisDaMaisNotas,
   intervaloDasNotas,
   lerInicioDoArquivo,
   ofertaDaBusca,
@@ -128,6 +130,33 @@ describe("a consulta da lista à API", () => {
   it("o número perde pontos e zeros à esquerda", () => {
     assert.equal(numeroNormalizado("000.001.287"), "1287");
     assert.equal(numeroNormalizado("0"), "");
+  });
+});
+
+describe("o que a tela guarda depois de ler a lista (PLU-361)", () => {
+  const nota = (id: string) => ({ ...notaDaApi(daApi()), id });
+  const lista = (itens: string[]) => ({ itens: [], total: itens.length, resumo: { entradas: null, saidas: null, saldo: null } });
+  const anterior = { lista: lista(["a", "b"]), notas: [nota("a"), nota("b")], erro: null };
+
+  it("leitura que deu certo troca tudo pelo que chegou e limpa o erro", () => {
+    const nova = { lista: lista(["c"]), notas: [nota("c")] };
+    assert.deepEqual(depoisDaLeitura({ ...anterior, erro: "falhou antes" }, { ok: true, ...nova }, false), { ...nova, erro: null });
+  });
+
+  it("leitura que FALHOU sob um filtro novo não deixa a lista anterior valer: nada de lista, nada de totais, e o erro aparece", () => {
+    const r = depoisDaLeitura(anterior, { ok: false, mensagem: "Não foi possível carregar as notas fiscais." }, false);
+    assert.deepEqual(r, { lista: null, notas: [], erro: "Não foi possível carregar as notas fiscais." });
+  });
+
+  it("a atualização por baixo (depois de salvar, cancelar ou excluir) que falha mantém a lista, que é do mesmo filtro, e não mostra erro", () => {
+    assert.deepEqual(depoisDaLeitura(anterior, { ok: false, mensagem: "x" }, true), anterior);
+  });
+
+  it("\"Ver mais\" soma as notas novas às que a tela já tem, sem repetir, e leva o total novo", () => {
+    const r = depoisDaMaisNotas(anterior, lista(["a", "b", "c"]), [nota("b"), nota("c")]);
+    assert.deepEqual(r.notas.map((n) => n.id), ["a", "b", "c"]);
+    assert.equal(r.lista?.total, 3);
+    assert.equal(r.erro, null);
   });
 });
 

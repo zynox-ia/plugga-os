@@ -9,6 +9,8 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type K
 import { valorEmReais } from "../../lib/compras";
 import {
   consultaDasNotas,
+  depoisDaLeitura,
+  depoisDaMaisNotas,
   localDaContraparte,
   notaApareceNosFiltros,
   notaDaApi,
@@ -23,6 +25,7 @@ import {
   temFiltroNasNotas,
   tiposDaNota,
   type FiltrosDasNotas,
+  type LeituraDasNotas,
   type VisaoDasNotas,
   type NotaFiscal,
   type PeriodoDasNotas,
@@ -76,11 +79,12 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
   inicial: { lista: ListaDasNotas | null; erro: string | null };
 }) {
   const filtrosIniciais: FiltrosDasNotas = intervaloInicial ? { intervalo: intervaloInicial } : {};
-  const [lista, setLista] = useState<ListaDasNotas | null>(inicial.lista);
-  const [notas, setNotas] = useState<NotaFiscal[]>(() => inicial.lista?.itens.map(notaDaApi) ?? []);
+  // A lista, as notas e o erro andam juntos: uma leitura que falha sob um filtro novo tira a lista anterior (lib/notas-fiscais: depoisDaLeitura).
+  const [leitura, setLeitura] = useState<LeituraDasNotas>(() => ({ lista: inicial.lista, notas: inicial.lista?.itens.map(notaDaApi) ?? [], erro: inicial.erro }));
+  const { lista, notas, erro: erroDaLista } = leitura;
+  const setNotas = (muda: (atuais: NotaFiscal[]) => NotaFiscal[]) => setLeitura((a) => ({ ...a, notas: muda(a.notas) }));
   const [carregando, setCarregando] = useState(false);
   const [carregandoMais, setCarregandoMais] = useState(false);
-  const [erroDaLista, setErroDaLista] = useState<string | null>(inicial.erro);
   const [versao, setVersao] = useState(0);
   const [lado, setLado] = useState<TipoDaNota>(ladoInicial);
   const [filtros, setFiltros] = useState<FiltrosDasNotas>(filtrosIniciais);
@@ -128,15 +132,12 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
     const aborto = new AbortController();
     const calado = silencioso.current;
     silencioso.current = false;
-    if (!calado) { setCarregando(true); setErroDaLista(null); }
+    if (!calado) { setCarregando(true); setLeitura((a) => ({ ...a, erro: null })); }
     void listarNotas(consultaDasNotas(lado, filtros, hoje), aborto.signal).then((r) => {
       if (aborto.signal.aborted) return;
       setCarregando(false);
-      if (!r.ok) { if (!calado) setErroDaLista(r.erro.mensagem); return; }
-      dadosDa.current = chave;
-      setErroDaLista(null);
-      setLista(r.dados);
-      setNotas(r.dados.itens.map(notaDaApi));
+      if (r.ok) dadosDa.current = chave;
+      setLeitura((a) => depoisDaLeitura(a, r.ok ? { ok: true, lista: r.dados, notas: r.dados.itens.map(notaDaApi) } : { ok: false, mensagem: r.erro.mensagem }, calado));
     });
     return () => aborto.abort();
   }, [chave, hoje]);
@@ -146,9 +147,9 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
     setCarregandoMais(true);
     const r = await listarNotas(consultaDasNotas(lado, filtros, hoje, notas.length));
     setCarregandoMais(false);
-    if (!r.ok) { setAviso(null); setErroDaLista(r.erro.mensagem); return; }
-    setLista(r.dados);
-    setNotas((atuais) => [...atuais, ...r.dados.itens.map(notaDaApi).filter((n) => !atuais.some((a) => a.id === n.id))]);
+    // Falhou: a lista de agora segue como está (é do mesmo filtro) e o botão continua ali para tentar de novo.
+    if (!r.ok) return;
+    setLeitura((a) => depoisDaMaisNotas(a, r.dados, r.dados.itens.map(notaDaApi)));
   }
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 6000); return () => clearTimeout(t); }, [aviso]);
   useEffect(() => { if (!destaque) return; const t = setTimeout(() => setDestaque(null), 4000); return () => clearTimeout(t); }, [destaque]);
