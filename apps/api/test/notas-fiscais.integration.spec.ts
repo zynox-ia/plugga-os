@@ -26,6 +26,13 @@ const HABILITADO = process.env.RUN_FINANCEIRO_INTEGRATION_TESTS === "true";
 const PRAZO_MS = 60_000;
 // 27/11/2026, 10h em Manaus.
 const AGORA = new Date("2026-11-27T14:00:00Z");
+/**
+ * O vencimento dos lançamentos deste spec: bem depois de qualquer janela que os outros specs do Financeiro leem. Os cards dos lançamentos (a pagar,
+ * a receber, vencidos) somam, por empresa, TODO lançamento em aberto com vencimento até o fim do mês da data consultada; os specs rodam em paralelo
+ * no mesmo banco, e um lançamento daqui com vencimento perto das datas deles mudava os cards entre duas leituras (conciliacao: "C6 no saldo").
+ * As notas não dependem do vencimento.
+ */
+const VENCIMENTO_LONGE = new Date("2040-01-10T04:00:00Z");
 
 type Pessoa = { id: string; hash: string; principal: AuthPrincipal; papel: ReturnType<typeof papelNasNotas> };
 
@@ -67,8 +74,8 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
   const listar = (q: Record<string, unknown>, por = "fiscal-g") => como(por, () => repositorio.listar(listarNotasQuerySchema.parse(q), quem(por).papel));
   const lancamento = async (tipo: "entrada" | "saida", dados: { empresa?: string; clienteId?: string; fornecedorId?: string; etapa?: string } = {}) => (await root.lancamento.create({
     data: tipo === "entrada"
-      ? { tipo, companyId: dados.empresa ?? "plugga", clientId: dados.clienteId ?? ids.clienteA, categoriaId: (dados.empresa ?? "plugga") === "waze" ? ids.categoriaReceitaWaze : ids.categoriaReceita, descricao: `${marca} cobrança`, valor: 2640, vencimento: AGORA, competencia: `${2000 + competencias++}-11`, etapa: (dados.etapa ?? "gerada") as never, origem: "cobranca_manual" }
-      : { tipo, companyId: dados.empresa ?? "waze", fornecedorId: dados.fornecedorId ?? ids.fornecedorA, categoriaId: ids.categoriaDespesa, descricao: `${marca} conta`, valor: 8432.17, vencimento: AGORA, etapa: (dados.etapa ?? "aberta") as never, origem: "avulsa" },
+      ? { tipo, companyId: dados.empresa ?? "plugga", clientId: dados.clienteId ?? ids.clienteA, categoriaId: (dados.empresa ?? "plugga") === "waze" ? ids.categoriaReceitaWaze : ids.categoriaReceita, descricao: `${marca} cobrança`, valor: 2640, vencimento: VENCIMENTO_LONGE, competencia: `${2000 + competencias++}-11`, etapa: (dados.etapa ?? "gerada") as never, origem: "cobranca_manual" }
+      : { tipo, companyId: dados.empresa ?? "waze", fornecedorId: dados.fornecedorId ?? ids.fornecedorA, categoriaId: ids.categoriaDespesa, descricao: `${marca} conta`, valor: 8432.17, vencimento: VENCIMENTO_LONGE, etapa: (dados.etapa ?? "aberta") as never, origem: "avulsa" },
     select: { id: true, numero: true },
   }));
   /** Um XML de NF-e com a identidade dada; a conferência é a do serviço (a identidade contra a nota como ela está no lock). */
