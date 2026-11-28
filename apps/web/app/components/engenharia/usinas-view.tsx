@@ -78,7 +78,7 @@ export function UsinasView({ filtros, monitoramento, cadastro, plataformas, fich
       <div className="lista-negocios-vazia-icone" aria-hidden="true">{filtrado ? <Filter size={22} /> : <Sun size={22} />}</div>
       <h3 className="lista-negocios-vazia-titulo">{filtrado ? "Nenhuma usina com esses filtros" : "Nenhuma usina cadastrada"}</h3>
       <p className="lista-negocios-vazia-desc">{filtrado ? "Experimente outra busca ou limpe os filtros." : "Cadastre a usina com o cliente e a UC, ou ela nasce no comissionamento."}</p>
-      {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button> : podeCadastrar ? <Button size="sm" icon={<IconPlus />} onClick={() => setCriando(true)}>Nova usina</Button> : null}
+      {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button> : null}
     </div>;
   } else {
     conteudo = <>

@@ -153,7 +153,7 @@ export function FornecedoresView({
             <Truck size={26} aria-hidden="true" />
             <h3>{filtrado ? "Nenhum fornecedor encontrado para a busca." : "Nenhum fornecedor cadastrado ainda."}</h3>
             <p>{filtrado ? "Experimente outro nome, CNPJ ou ajuste os filtros." : "Cadastre o primeiro fornecedor para usá-lo nas cotações de Compras."}</p>
-            {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button> : <Button size="sm" icon={<IconPlus />} onClick={() => setCriando(true)}>Cadastrar fornecedor</Button>}
+            {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button> : null}
           </div>
         ) : visao === "cards" ? (
           <CardsDeFornecedores {...props} hrefDaFicha={(id) => hrefDeFornecedores(filtros, id)} />

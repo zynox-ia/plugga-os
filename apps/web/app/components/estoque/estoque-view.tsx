@@ -104,7 +104,7 @@ export function EstoqueView({ filtros, itens, todosOsItens, movimentacoes, ficha
     <div className="lista-negocios-vazia-icone" aria-hidden="true"><Package size={22} /></div>
     <h3 className="lista-negocios-vazia-titulo">{titulo}</h3>
     <p className="lista-negocios-vazia-desc">{texto}</p>
-    {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button> : movimentos ? null : <Button size="sm" icon={<IconPlus />} onClick={() => setCriando(true)}>Cadastrar item</Button>}
+    {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button> : null}
   </div>;
 
   let conteudo;

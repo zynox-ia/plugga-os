@@ -61,7 +61,7 @@ export function ObrasView({ filtros, lista, opcoes, opcoesDaEngenharia, ficha, f
     <div className="lista-negocios-vazia-icone" aria-hidden="true">{filtrado ? <Filter size={22} /> : <HardHat size={22} />}</div>
     <h3 className="lista-negocios-vazia-titulo">{filtrado ? "Nenhuma obra com esses filtros" : "Nenhuma obra"}</h3>
     <p className="lista-negocios-vazia-desc">{filtrado ? "Experimente outra busca ou limpe os filtros." : "Obras grandes (acima de uma instalação comum) entram aqui com marcos e documentos."}</p>
-    {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button> : <Button size="sm" icon={<IconPlus />} onClick={() => setCriando(true)}>Nova obra</Button>}
+    {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button> : null}
   </div> : <>
     {lista.total > lista.itens.length ? <p className={styles.muted} role="status">Mostrando {lista.itens.length} de {lista.total} obras. Use a busca ou os filtros para ver as demais.</p> : null}
     <CardsDeObras obras={lista.itens} hrefDaFicha={hrefDaFicha} aoAbrir={abrir} />

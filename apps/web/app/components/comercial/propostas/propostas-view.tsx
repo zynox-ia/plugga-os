@@ -123,7 +123,7 @@ export function PropostasView({ hoje, visaoInicial, exemplos }: {
     <div className="lista-negocios-vazia-icone" aria-hidden="true">{filtrado ? <Filter size={22} /> : <Sun size={22} />}</div>
     <h3 className="lista-negocios-vazia-titulo">{filtrado ? "Nenhuma proposta com esses filtros" : "Nenhuma proposta ainda"}</h3>
     <p className="lista-negocios-vazia-desc">{filtrado ? "Experimente outra busca, outra empresa ou outro estado." : "Aqui ficam as propostas de energia solar da Plugga e da Waze Energia. Crie a primeira a partir do consumo do cliente."}</p>
-    {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button> : <Button size="sm" icon={<IconPlus />} onClick={() => setEditor({ modo: "nova" })}>Nova proposta</Button>}
+    {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button> : null}
   </div> : null;
 
   return <div className={`${estilosClientes.pagina} ${styles.pagina}`}>

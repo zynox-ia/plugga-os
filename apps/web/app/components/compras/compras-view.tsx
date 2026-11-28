@@ -152,7 +152,6 @@ export function ComprasView({ filtros, colunas, pedidos, total, opcoes, ficha, f
                 <div className="lista-negocios-vazia-icone" aria-hidden="true"><ShoppingCart size={22} /></div>
                 <h3 className="lista-negocios-vazia-titulo">Nenhum pedido de compra ainda</h3>
                 <p className="lista-negocios-vazia-desc">Quando alguém pedir material ou serviço, o pedido entra em “Pedido gerado” e segue pelas etapas daqui.</p>
-                {podeCriar ? <Button size="sm" icon={<IconPlus />} onClick={() => setCriando(true)}>Abrir o primeiro pedido</Button> : null}
               </div></div> : null}
               <QuadroDeCompras colunas={colunasVisiveis} cancelados={canceladosVisiveis} colunasRef={colunasRef} aoAbrir={abrir} aoNovo={podeCriar ? () => setCriando(true) : undefined} />
             </div>

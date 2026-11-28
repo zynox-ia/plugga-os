@@ -280,9 +280,7 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
       : lado === "entrada"
         ? "Aqui ficam as notas que a Plugga e a Waze Energia emitem para os clientes. Registre a primeira com o PDF ou o XML."
         : "Aqui ficam as notas que os fornecedores emitem para a Plugga e a Waze Energia. Registre a primeira com o PDF ou o XML."}</p>
-    {filtrado
-      ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button>
-      : <Button size="sm" icon={<IconPlus />} onClick={() => setAdicionando(true)}>Adicionar nota fiscal</Button>}
+    {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button> : null}
   </div> : null);
 
   return <div className={`${estilosClientes.pagina} ${styles.pagina}`}>
