@@ -7,8 +7,8 @@ import type { ArmazenamentoDeDocumentos } from "../lead-documentos/armazenamento
 import { NotasFiscaisService } from "./notas-fiscais.service";
 import type { PrismaNotasFiscaisRepository } from "./prisma-notas-fiscais.repository";
 
-const CHAVE = "13261100000000000191550010000459011000459019";
-const xml = (chave = CHAVE, numero = "45901", emitente = "00000000000191", serie = "1") =>
+const CHAVE = "13261199999001000159550010000459011000459019";
+const xml = (chave = CHAVE, numero = "45901", emitente = "99999001000159", serie = "1") =>
   `<?xml version="1.0"?><nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe Id="NFe${chave}"><ide><serie>${serie}</serie><nNF>${numero}</nNF></ide><emit><CNPJ>${emitente}</CNPJ></emit></infNFe></NFe></nfeProc>`;
 
 const fiscal: AuthPrincipal = { id: "6f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b", kind: "user", acesso: { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.fiscal"] }] } };
@@ -24,7 +24,7 @@ function montar(criar: () => Promise<void> = async () => undefined) {
     obter: vi.fn(async () => ({ historico: [], empresa: "plugga" })),
     corrigir: vi.fn(async () => undefined),
     trocarArquivo: vi.fn(async () => undefined),
-    cnpjDaEmpresa: vi.fn(async () => "00000000000191"),
+    cnpjDaEmpresa: vi.fn(async () => "99999001000159"),
     arquivoEstaNaNota: vi.fn(async () => false),
   };
   const armazenamento = { enviar: vi.fn(async () => undefined), excluir: vi.fn(async () => undefined) };
@@ -98,7 +98,7 @@ describe("registrar a nota com o arquivo (PLU-361)", () => {
 
   it("o CNPJ do XML que não é o da empresa vira aviso no histórico, não recusa", async () => {
     const { repositorio, registrar } = montar();
-    await registrar(dados(), { buffer: Buffer.from(xml(CHAVE, "45901", "11111111000111")), nomeOriginal: "n.xml" });
+    await registrar(dados(), { buffer: Buffer.from(xml(CHAVE, "45901", "99999002000101")), nomeOriginal: "n.xml" });
     const avisos = (repositorio.criar.mock.calls as unknown as unknown[][])[0]![3];
     expect(avisos).toEqual(["O CNPJ do emitente do XML não é o da empresa da nota."]);
   });

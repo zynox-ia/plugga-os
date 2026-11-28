@@ -42,10 +42,10 @@ const novoNumero = () => String(++proximo).padStart(8, "1");
 
 /** Uma NF-e INVENTADA, só com a estrutura que o leitor lê (nada de nota real). */
 function nfeSintetica(numero: string, emitente: string, destinatario: string, valor: string): string {
-  const chave = `1326110000000000019155001${numero.padStart(9, "0")}1${numero.padStart(9, "0")}`;
+  const chave = `1326119999900100015955001${numero.padStart(9, "0")}1${numero.padStart(9, "0")}`;
   return `<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><NFe><infNFe Id="NFe${chave}" versao="4.00">`
     + `<ide><nNF>${numero}</nNF><serie>1</serie><dhEmi>${hoje}T09:00:00-04:00</dhEmi></ide>`
-    + `<emit><CNPJ>00000000000191</CNPJ><xNome>${emitente}</xNome></emit><dest><CNPJ>11111111000191</CNPJ><xNome>${destinatario}</xNome></dest>`
+    + `<emit><CNPJ>99999001000159</CNPJ><xNome>${emitente}</xNome></emit><dest><CNPJ>99999002000101</CNPJ><xNome>${destinatario}</xNome></dest>`
     + `<total><ICMSTot><vNF>${valor}</vNF></ICMSTot></total></infNFe></NFe></nfeProc>`;
 }
 

@@ -12,9 +12,9 @@ import type { PrismaFinanceiroRepository } from "./prisma-financeiro.repository"
 import type { PrismaNotasFiscaisRepository } from "./prisma-notas-fiscais.repository";
 
 /** A NF da cobrança é o arquivo DA NOTA, enviado na mesma requisição da ação e compensado no armazenamento se a ação falhar (PLU-361). */
-const CHAVE = "13261100000000000191550010000459011000459019";
+const CHAVE = "13261199999001000159550010000459011000459019";
 const xml = (numero = "410", serie = "1") =>
-  `<?xml version="1.0"?><nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe Id="NFe${CHAVE}"><ide><serie>${serie}</serie><nNF>${numero}</nNF></ide><emit><CNPJ>00000000000191</CNPJ></emit></infNFe></NFe></nfeProc>`;
+  `<?xml version="1.0"?><nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe Id="NFe${CHAVE}"><ide><serie>${serie}</serie><nNF>${numero}</nNF></ide><emit><CNPJ>99999001000159</CNPJ></emit></infNFe></NFe></nfeProc>`;
 const pdf = { buffer: Buffer.from("%PDF-1.7\nx"), nomeOriginal: "DANFE 410.pdf" };
 const ID = "7f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b";
 const receber: AuthPrincipal = { id: "6f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b", kind: "user", acesso: { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.receber"] }] } };
@@ -23,7 +23,7 @@ const nf = (extra: Record<string, unknown> = {}): AcaoDoLancamento => ({ acao: "
 function montar(executar: () => Promise<unknown> = async () => ({ notaFiscalCriada: null })) {
   const repositorio = { executarAcao: vi.fn(executar), obter: vi.fn(async () => ({ empresa: "plugga" })) };
   const armazenamento = { enviar: vi.fn(async () => undefined), excluir: vi.fn(async () => undefined) };
-  const notasRepositorio = { cnpjDaEmpresa: vi.fn(async () => "00000000000191"), arquivoEstaNaNota: vi.fn(async () => false) };
+  const notasRepositorio = { cnpjDaEmpresa: vi.fn(async () => "99999001000159"), arquivoEstaNaNota: vi.fn(async () => false) };
   const relogio = () => new Date("2026-11-27T14:00:00Z");
   const notas = new NotasFiscaisService(notasRepositorio as unknown as PrismaNotasFiscaisRepository, armazenamento as unknown as ArmazenamentoDeDocumentos, relogio);
   const service = new FinanceiroService(repositorio as unknown as PrismaFinanceiroRepository, relogio, armazenamento as unknown as ArmazenamentoDeDocumentos, notas);

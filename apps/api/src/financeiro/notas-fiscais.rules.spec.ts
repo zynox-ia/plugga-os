@@ -76,8 +76,8 @@ describe("o número repetido (PLU-361)", () => {
 });
 
 const NS = "http://www.portalfiscal.inf.br/nfe";
-const CHAVE = "13261100000000000191550010000459011000459019";
-const xml = (chave = CHAVE, numero = "45901", emitente = "00000000000191", serie = "1") =>
+const CHAVE = "13261199999001000159550010000459011000459019";
+const xml = (chave = CHAVE, numero = "45901", emitente = "99999001000159", serie = "1") =>
   `<?xml version="1.0"?><nfeProc xmlns="${NS}"><NFe><infNFe Id="NFe${chave}"><ide><serie>${serie}</serie><nNF>${numero}</nNF></ide><emit><CNPJ>${emitente}</CNPJ></emit></infNFe></NFe></nfeProc>`;
 const pdf = Buffer.from("%PDF-1.7\n%conteudo");
 
@@ -89,7 +89,7 @@ describe("conferir o arquivo da nota (PLU-361)", () => {
   it("XML da NF-e que bate com o informado passa, e devolve o que leu e a identidade para guardar", () => {
     const r = conferirArquivoDaNota(Buffer.from(xml()), "nota.pdf", esperado);
     expect(r).toMatchObject({ formato: "xml", tipo: "application/xml", problemas: [], avisos: [], identidade: { numero: "45901", serie: "1", chave: CHAVE } });
-    expect(r.dados?.emitenteDocumento).toBe("00000000000191");
+    expect(r.dados?.emitenteDocumento).toBe("99999001000159");
   });
   it("XML com chave, número ou série diferentes do informado é recusado, por campo", () => {
     const r = conferirArquivoDaNota(Buffer.from(xml(CHAVE.replace(/9$/, "8"), "7", undefined, "2")), "n.xml", esperado);
@@ -168,15 +168,15 @@ describe("a identidade do XML contra a nota que o guarda (PLU-361)", () => {
 describe("os avisos do XML (PLU-361)", () => {
   const dados = (emitenteDocumento: string | null, destinatarioDocumento: string | null) => ({ numero: "1", serie: null, chave: null, emitidaEm: null, valor: null, emitente: null, emitenteDocumento, destinatario: null, destinatarioDocumento });
   it("na entrada, quem emitiu é a empresa: CNPJ diferente é aviso, não recusa", () => {
-    expect(avisosDoXml(dados("11111111000111", null), "entrada", "00000000000191")).toEqual(["O CNPJ do emitente do XML não é o da empresa da nota."]);
-    expect(avisosDoXml(dados("00000000000191", null), "entrada", "00000000000191")).toEqual([]);
+    expect(avisosDoXml(dados("99999002000101", null), "entrada", "99999001000159")).toEqual(["O CNPJ do emitente do XML não é o da empresa da nota."]);
+    expect(avisosDoXml(dados("99999001000159", null), "entrada", "99999001000159")).toEqual([]);
   });
   it("na saída, quem recebeu é a empresa", () => {
-    expect(avisosDoXml(dados(null, "11111111000111"), "saida", "00000000000191")).toEqual(["O CNPJ do destinatário do XML não é o da empresa da nota."]);
+    expect(avisosDoXml(dados(null, "99999002000101"), "saida", "99999001000159")).toEqual(["O CNPJ do destinatário do XML não é o da empresa da nota."]);
   });
   it("sem CNPJ da empresa ou no XML, nada a avisar", () => {
-    expect(avisosDoXml(dados("11111111000111", null), "entrada", null)).toEqual([]);
-    expect(avisosDoXml(dados(null, null), "entrada", "00000000000191")).toEqual([]);
-    expect(avisosDoXml(null, "entrada", "00000000000191")).toEqual([]);
+    expect(avisosDoXml(dados("99999002000101", null), "entrada", null)).toEqual([]);
+    expect(avisosDoXml(dados(null, null), "entrada", "99999001000159")).toEqual([]);
+    expect(avisosDoXml(null, "entrada", "99999001000159")).toEqual([]);
   });
 });
