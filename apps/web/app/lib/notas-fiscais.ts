@@ -203,22 +203,38 @@ export function ofertaDaBusca(resposta: { ok: true; dados: { contrapartes: Contr
   return { ids: contrapartes.map((c) => c.id), conhecidas: [...contrapartes, ...referenciadas], falhou: false };
 }
 
-/** O que a tela guarda da leitura da lista: a lista da API (com o resumo dos lados), as notas no formato da tela e o erro da última leitura. */
-export type LeituraDasNotas = { lista: ListaDasNotas | null; notas: NotaFiscal[]; erro: string | null };
+/**
+ * O que a tela guarda da leitura da lista: a lista da API (com o resumo dos lados), as notas no formato da tela e o erro da última leitura.
+ * `chave` diz de que pedido é: o filtro (lado, empresa, período, busca) mais a sequência (a releitura depois de salvar). Toda resposta
+ * (leitura ou "Ver mais") leva a chave do pedido e só vale se for a que a tela quer AGORA (`vigente`): uma resposta atrasada de um filtro que
+ * a pessoa já deixou não reassenta a lista antiga nem apaga o erro do filtro novo.
+ */
+export type LeituraDasNotas = { chave: string | null; lista: ListaDasNotas | null; notas: NotaFiscal[]; erro: string | null };
 
 /**
  * O que a tela guarda depois de uma leitura da lista. Deu certo: o que chegou. Falhou sob um filtro novo (lado, empresa, período, busca):
  * a lista anterior era de OUTRO filtro e não pode seguir na tela, então sai junto com o resumo (a tela mostra "—") e o erro aparece, com
- * "Tentar de novo". Falhou a atualização por baixo (depois de salvar, cancelar ou excluir), que é do mesmo filtro: a lista fica como está.
+ * "Tentar de novo". Falhou a atualização por baixo (depois de salvar, cancelar ou excluir), que é do mesmo filtro: a lista fica como está
+ * (com a chave nova, para o "Ver mais" seguinte valer). Resposta de uma chave que não é a vigente é descartada.
  */
-export function depoisDaLeitura(atual: LeituraDasNotas, resultado: { ok: true; lista: ListaDasNotas; notas: NotaFiscal[] } | { ok: false; mensagem: string }, silenciosa: boolean): LeituraDasNotas {
-  if (resultado.ok) return { lista: resultado.lista, notas: resultado.notas, erro: null };
-  return silenciosa ? atual : { lista: null, notas: [], erro: resultado.mensagem };
+export function depoisDaLeitura(
+  atual: LeituraDasNotas,
+  resultado: { ok: true; chave: string; lista: ListaDasNotas; notas: NotaFiscal[] } | { ok: false; chave: string; mensagem: string },
+  silenciosa: boolean,
+  vigente: string,
+): LeituraDasNotas {
+  if (resultado.chave !== vigente) return atual;
+  if (resultado.ok) return { chave: resultado.chave, lista: resultado.lista, notas: resultado.notas, erro: null };
+  return silenciosa ? { ...atual, chave: resultado.chave } : { chave: resultado.chave, lista: null, notas: [], erro: resultado.mensagem };
 }
 
-/** "Ver mais": as notas que chegaram entram depois das que a tela já tem, sem repetir; a lista nova leva o total e o resumo de agora. */
-export function depoisDaMaisNotas(atual: LeituraDasNotas, lista: ListaDasNotas, novas: readonly NotaFiscal[]): LeituraDasNotas {
-  return { lista, notas: [...atual.notas, ...novas.filter((n) => !atual.notas.some((a) => a.id === n.id))], erro: null };
+/**
+ * "Ver mais": as notas que chegaram entram depois das que a tela já tem, sem repetir; a lista nova leva o total e o resumo de agora. Só vale se
+ * o pedido, a leitura de agora e a chave vigente são da mesma chave; senão a resposta (que ficou para trás) é descartada.
+ */
+export function depoisDaMaisNotas(atual: LeituraDasNotas, resposta: { chave: string; lista: ListaDasNotas; novas: readonly NotaFiscal[] }, vigente: string): LeituraDasNotas {
+  if (resposta.chave !== vigente || atual.chave !== vigente) return atual;
+  return { chave: atual.chave, lista: resposta.lista, notas: [...atual.notas, ...resposta.novas.filter((n) => !atual.notas.some((a) => a.id === n.id))], erro: null };
 }
 
 export const quantasNotas = (n: number, tipo?: TipoDaNota): string =>

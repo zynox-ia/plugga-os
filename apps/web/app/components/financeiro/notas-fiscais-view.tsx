@@ -80,7 +80,7 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
 }) {
   const filtrosIniciais: FiltrosDasNotas = intervaloInicial ? { intervalo: intervaloInicial } : {};
   // A lista, as notas e o erro andam juntos: uma leitura que falha sob um filtro novo tira a lista anterior (lib/notas-fiscais: depoisDaLeitura).
-  const [leitura, setLeitura] = useState<LeituraDasNotas>(() => ({ lista: inicial.lista, notas: inicial.lista?.itens.map(notaDaApi) ?? [], erro: inicial.erro }));
+  const [leitura, setLeitura] = useState<LeituraDasNotas>(() => ({ chave: JSON.stringify([ladoInicial, filtrosIniciais, 0]), lista: inicial.lista, notas: inicial.lista?.itens.map(notaDaApi) ?? [], erro: inicial.erro }));
   const { lista, notas, erro: erroDaLista } = leitura;
   const setNotas = (muda: (atuais: NotaFiscal[]) => NotaFiscal[]) => setLeitura((a) => ({ ...a, notas: muda(a.notas) }));
   const [carregando, setCarregando] = useState(false);
@@ -123,6 +123,10 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
   const listaRef = useRef<HTMLElement>(null);
   // A lista que a tela já tem vale para esta chave (lado, filtros e versão); mudou a chave, pede de novo.
   const chave = JSON.stringify([lado, filtros, versao]);
+  // A chave que a tela quer AGORA: a resposta de qualquer leitura ou "Ver mais" de outra chave é descartada (lib: depoisDaLeitura).
+  const chaveVigente = useRef(chave);
+  chaveVigente.current = chave;
+  const maisEmVoo = useRef<AbortController | null>(null);
   const dadosDa = useRef<string | null>(inicial.lista || inicial.erro ? JSON.stringify([ladoInicial, filtrosIniciais, 0]) : null);
   // Depois de salvar, cancelar ou excluir, a lista se atualiza por baixo, sem trocar pelo "carregando".
   const silencioso = useRef(false);
@@ -132,24 +136,34 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
     const aborto = new AbortController();
     const calado = silencioso.current;
     silencioso.current = false;
-    if (!calado) { setCarregando(true); setLeitura((a) => ({ ...a, erro: null })); }
+    // Uma leitura nova (outro filtro ou a releitura por baixo) deixa para trás o "Ver mais" que estava em voo.
+    maisEmVoo.current?.abort();
+    maisEmVoo.current = null;
+    setCarregandoMais(false);
+    if (!calado) { setCarregando(true); setLeitura((a) => ({ ...a, chave, erro: null })); }
     void listarNotas(consultaDasNotas(lado, filtros, hoje), aborto.signal).then((r) => {
       if (aborto.signal.aborted) return;
       setCarregando(false);
       if (r.ok) dadosDa.current = chave;
-      setLeitura((a) => depoisDaLeitura(a, r.ok ? { ok: true, lista: r.dados, notas: r.dados.itens.map(notaDaApi) } : { ok: false, mensagem: r.erro.mensagem }, calado));
+      setLeitura((a) => depoisDaLeitura(a, r.ok ? { ok: true, chave, lista: r.dados, notas: r.dados.itens.map(notaDaApi) } : { ok: false, chave, mensagem: r.erro.mensagem }, calado, chaveVigente.current));
     });
     return () => aborto.abort();
   }, [chave, hoje]);
   /** "Ver mais": as próximas notas do mesmo recorte, depois das que a tela já mostra. */
   async function verMais() {
     if (carregandoMais) return;
+    const doPedido = chave;
+    const aborto = new AbortController();
+    maisEmVoo.current = aborto;
     setCarregandoMais(true);
-    const r = await listarNotas(consultaDasNotas(lado, filtros, hoje, notas.length));
+    const r = await listarNotas(consultaDasNotas(lado, filtros, hoje, notas.length), aborto.signal);
+    // Trocou o filtro (ou releu) no meio: o efeito já abortou este pedido e limpou o "carregando"; a resposta que ficou para trás não vale.
+    if (aborto.signal.aborted) return;
+    maisEmVoo.current = null;
     setCarregandoMais(false);
     // Falhou: a lista de agora segue como está (é do mesmo filtro) e o botão continua ali para tentar de novo.
     if (!r.ok) return;
-    setLeitura((a) => depoisDaMaisNotas(a, r.dados, r.dados.itens.map(notaDaApi)));
+    setLeitura((a) => depoisDaMaisNotas(a, { chave: doPedido, lista: r.dados, novas: r.dados.itens.map(notaDaApi) }, chaveVigente.current));
   }
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 6000); return () => clearTimeout(t); }, [aviso]);
   useEffect(() => { if (!destaque) return; const t = setTimeout(() => setDestaque(null), 4000); return () => clearTimeout(t); }, [destaque]);

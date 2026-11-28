@@ -136,27 +136,57 @@ describe("a consulta da lista à API", () => {
 describe("o que a tela guarda depois de ler a lista (PLU-361)", () => {
   const nota = (id: string) => ({ ...notaDaApi(daApi()), id });
   const lista = (itens: string[]) => ({ itens: [], total: itens.length, resumo: { entradas: null, saidas: null, saldo: null } });
-  const anterior = { lista: lista(["a", "b"]), notas: [nota("a"), nota("b")], erro: null };
+  /** A chave de uma leitura é o filtro (lado, empresa, período, busca) mais a sequência: uma resposta só vale para a chave que a tela quer AGORA. */
+  const A = JSON.stringify(["entrada", {}, 0]);
+  const B = JSON.stringify(["saida", {}, 0]);
+  const anterior = { chave: A, lista: lista(["a", "b"]), notas: [nota("a"), nota("b")], erro: null };
 
   it("leitura que deu certo troca tudo pelo que chegou e limpa o erro", () => {
-    const nova = { lista: lista(["c"]), notas: [nota("c")] };
-    assert.deepEqual(depoisDaLeitura({ ...anterior, erro: "falhou antes" }, { ok: true, ...nova }, false), { ...nova, erro: null });
+    const nova = { chave: A, lista: lista(["c"]), notas: [nota("c")] };
+    assert.deepEqual(depoisDaLeitura({ ...anterior, erro: "falhou antes" }, { ok: true, ...nova }, false, A), { ...nova, erro: null });
   });
 
   it("leitura que FALHOU sob um filtro novo não deixa a lista anterior valer: nada de lista, nada de totais, e o erro aparece", () => {
-    const r = depoisDaLeitura(anterior, { ok: false, mensagem: "Não foi possível carregar as notas fiscais." }, false);
-    assert.deepEqual(r, { lista: null, notas: [], erro: "Não foi possível carregar as notas fiscais." });
+    const r = depoisDaLeitura(anterior, { ok: false, chave: B, mensagem: "Não foi possível carregar as notas fiscais." }, false, B);
+    assert.deepEqual(r, { chave: B, lista: null, notas: [], erro: "Não foi possível carregar as notas fiscais." });
   });
 
   it("a atualização por baixo (depois de salvar, cancelar ou excluir) que falha mantém a lista, que é do mesmo filtro, e não mostra erro", () => {
-    assert.deepEqual(depoisDaLeitura(anterior, { ok: false, mensagem: "x" }, true), anterior);
+    const depois = JSON.stringify(["entrada", {}, 1]);
+    assert.deepEqual(depoisDaLeitura(anterior, { ok: false, chave: depois, mensagem: "x" }, true, depois), { ...anterior, chave: depois });
+  });
+
+  it("a resposta de uma leitura que não é mais a vigente é descartada, de sucesso ou de falha", () => {
+    assert.equal(depoisDaLeitura(anterior, { ok: true, chave: A, lista: lista(["z"]), notas: [nota("z")] }, false, B), anterior);
+    assert.equal(depoisDaLeitura(anterior, { ok: false, chave: A, mensagem: "x" }, false, B), anterior);
   });
 
   it("\"Ver mais\" soma as notas novas às que a tela já tem, sem repetir, e leva o total novo", () => {
-    const r = depoisDaMaisNotas(anterior, lista(["a", "b", "c"]), [nota("b"), nota("c")]);
+    const r = depoisDaMaisNotas(anterior, { chave: A, lista: lista(["a", "b", "c"]), novas: [nota("b"), nota("c")] }, A);
     assert.deepEqual(r.notas.map((n) => n.id), ["a", "b", "c"]);
     assert.equal(r.lista?.total, 3);
     assert.equal(r.erro, null);
+    assert.equal(r.chave, A);
+  });
+
+  it("a ordem das respostas: o filtro novo falha e, DEPOIS, chega o \"Ver mais\" do filtro antigo: ele é ignorado e o erro fica", () => {
+    // 1. A tela está no filtro A, com notas, e pede "Ver mais" (em voo, com a chave A).
+    const vermais = { chave: A, lista: lista(["a", "b", "c"]), novas: [nota("c")] };
+    // 2. A pessoa troca para o filtro B, que falha.
+    const falhou = depoisDaLeitura(anterior, { ok: false, chave: B, mensagem: "Não foi possível carregar as notas fiscais." }, false, B);
+    assert.equal(falhou.lista, null);
+    // 3. A resposta tardia do "Ver mais" do filtro A não reassenta a lista antiga nem apaga o erro.
+    const depois = depoisDaMaisNotas(falhou, vermais, B);
+    assert.deepEqual(depois, falhou);
+    assert.equal(depois.erro, "Não foi possível carregar as notas fiscais.");
+  });
+
+  it("\"Ver mais\" também é descartado se a leitura de agora já é de outra chave (ainda sem resposta, ou recarregada por baixo)", () => {
+    const vermais = { chave: A, lista: lista(["a", "b", "c"]), novas: [nota("c")] };
+    // A chave vigente mudou (outro filtro ou nova sequência) e a leitura ainda é a antiga.
+    assert.equal(depoisDaMaisNotas(anterior, vermais, B), anterior);
+    const outra = { ...anterior, chave: B };
+    assert.deepEqual(depoisDaMaisNotas(outra, vermais, A), outra);
   });
 });
 
