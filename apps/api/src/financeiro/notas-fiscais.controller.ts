@@ -39,6 +39,13 @@ import { NotasFiscaisService, type ArquivoDaNotaParaBaixar } from "./notas-fisca
 const COM_ARQUIVO = UmArquivo("arquivo", ARQUIVO_DA_NOTA_MAX_BYTES + 1);
 
 /**
+ * A política do download do arquivo (PDF inline, XML anexo). A rota da web que o repassa não passa pelo middleware (o corpo do upload
+ * passaria truncado), então a CSP com nonce de lá não vale: o arquivo traz a sua, estática e a mais restritiva que ainda deixa o visualizador
+ * de PDF do navegador abrir o arquivo (conferido no Chromium): nada carrega, só a própria origem pode enquadrá-lo, tudo em sandbox.
+ */
+export const CSP_DO_ARQUIVO_DA_NOTA = "default-src 'none'; frame-ancestors 'self'; sandbox";
+
+/**
  * Notas fiscais do Financeiro (PLU-361). A tela Fiscal vê e registra as duas listas; Contas a receber e
  * Contas a pagar leem o lado delas (o serviço e o RLS recortam). Corrigir, cancelar e excluir são da
  * gerência do Financeiro. Atrás do portão `FinanceiroHabilitadoGuard`, como o resto do módulo.
@@ -138,6 +145,7 @@ export class NotasFiscaisController {
     res.setHeader("Content-Type", arquivo.tipo);
     res.setHeader("Content-Disposition", cabecalhoDisposicao(arquivo.tipo === "application/pdf" ? "inline" : "attachment", arquivo.nome));
     res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Security-Policy", CSP_DO_ARQUIVO_DA_NOTA);
     res.setHeader("Cache-Control", "no-store");
     stream.pipe(res);
   }
