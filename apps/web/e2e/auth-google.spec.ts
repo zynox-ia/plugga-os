@@ -98,7 +98,7 @@ test.describe("Login Google — tela de entrada", () => {
     // suíte inteira divide.
     await page.getByLabel("E-mail", { exact: true }).fill("alguem@plugga.local");
     await page.getByLabel("Senha", { exact: true }).fill("senha-errada-mesmo");
-    await expect(page.getByRole("button", { name: "Fazer login" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Fazer login", exact: true })).toBeEnabled();
   });
 
   test("a recusa do Google vira mensagem genérica, sem vazar detalhe", async ({ page }) => {

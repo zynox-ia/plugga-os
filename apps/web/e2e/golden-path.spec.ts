@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("E-mail", { exact: true }).fill("desenvolvimento@plugga.local");
   await page.getByLabel("Senha", { exact: true }).fill(process.env.SEED_ADMIN_PASSWORD ?? "local_only_change_me");
-  await page.getByRole("button", { name: "Fazer login" }).click();
+  await page.getByRole("button", { name: "Fazer login", exact: true }).click();
   await expect(page).toHaveURL("/");
 });
 

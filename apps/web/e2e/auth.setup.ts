@@ -23,7 +23,7 @@ setup("authenticate as the seeded local admin", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("E-mail", { exact: true }).fill(email);
   await page.getByLabel("Senha", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Fazer login" }).click();
+  await page.getByRole("button", { name: "Fazer login", exact: true }).click();
 
   // Com o dev ocupado (outros agentes editando em modo watch), o login passa dos 5 s padrão.
   await expect(page).toHaveURL("/", { timeout: 15_000 });
