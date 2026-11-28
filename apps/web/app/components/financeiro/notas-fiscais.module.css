@@ -263,3 +263,12 @@
   .numeroEEmpresa { flex-wrap: wrap; row-gap: 2px; }
   .conteudoLista .dataDaNota { overflow: visible; text-overflow: clip; white-space: normal; }
 }
+
+/* ---------------------------------------------------------------- historico da ficha */
+
+.historico { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.historicoItem { display: grid; gap: 3px; min-width: 0; padding: 10px 12px; border: 1px solid var(--ui-divider); border-radius: var(--radius-lg); background: var(--ui-surface); }
+.historicoItem strong { color: var(--ui-text); font-size: 13px; font-weight: 500; }
+.historicoItem small { color: var(--ui-muted); font-size: 12px; overflow-wrap: anywhere; }
+.historicoMudanca { margin: 0; color: var(--ui-text); font-size: 12.5px; overflow-wrap: anywhere; }
+.historicoAviso { margin: 0; color: var(--ui-warning); font-size: 12.5px; }

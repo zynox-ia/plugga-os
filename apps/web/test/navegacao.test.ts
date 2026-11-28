@@ -178,7 +178,7 @@ describe("barra lateral pelo acesso", () => {
     assert.equal(item("Centro de custo").status, "parcial");
     assert.equal(navIdForPathname("/financeiro/centro-de-custo/usina-solar-residencial-joao"), "/financeiro/centro-de-custo");
     assert.equal(tituloForNavId("/financeiro/centro-de-custo"), "Centro de custo");
-    // O protótipo das Notas fiscais abre nos testes (e no desenvolvimento); fora deles, em breve (prototipo-das-notas-fiscais.test.ts).
+    // As Notas fiscais são uma tela real do Financeiro: o item acompanha o portão do Financeiro (notas-fiscais-portao.test.ts).
     assert.equal(item("Notas fiscais").id, "financeiro.fiscal");
     assert.equal(item("Notas fiscais").rota, "/financeiro/notas-fiscais");
     assert.equal(item("Notas fiscais").status, "parcial");

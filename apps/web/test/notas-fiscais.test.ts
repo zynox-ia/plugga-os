@@ -1,87 +1,101 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { CONTRAPARTES_DE_EXEMPLO, lancamentosDeExemplo, notasDeExemplo } from "../app/lib/notas-fiscais-exemplo.ts";
+import type { NotaFiscal as NotaDaApi } from "@plugga/shared";
+
 import {
   avisoDoValor,
-  casaComABusca,
-  localDaContraparte,
-  filtrarNotas,
+  consultaDasNotas,
+  corpoDaCorrecao,
+  corpoDoRegistro,
+  enfileirarGravacao,
+  errosDoFormularioDaApi,
+  estadoDoEnderecoDasNotas,
   formatoPeloConteudo,
   intervaloDasNotas,
-  lancamentosParaVincular,
-  notasDoLado,
+  notaApareceNosFiltros,
+  localDaContraparte,
+  notaDaApi,
   numeroNormalizado,
-  temFiltroNasNotas,
-  enfileirarGravacao,
-  estadoDoEnderecoDasNotas,
-  reconhecerGravacao,
-  visaoDasNotas,
-  visoesDasNotas,
   ORDEM_DOS_CAMPOS,
   problemaDoArquivo,
-  resumoDoLado,
-  saldoDasNotas,
-  validarNota,
+  quantasNotas,
+  reconhecerGravacao,
+  temFiltroNasNotas,
+  validarCampos,
+  visaoDasNotas,
+  visoesDasNotas,
   type CamposDaNota,
+  type LancamentoParaNota,
 } from "../app/lib/notas-fiscais.ts";
 
 const HOJE = "2026-11-27";
-const notas = notasDeExemplo(HOJE);
-const lancamentos = lancamentosDeExemplo(HOJE);
-const contexto = { hoje: HOJE, notas, contrapartes: CONTRAPARTES_DE_EXEMPLO, lancamentos, registradaPor: "Teste", novoId: "nova" };
 const bytes = (texto: string) => new TextEncoder().encode(texto);
+const CONTRAPARTE = "5f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b";
+const OUTRA = "6f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b";
+const LANCAMENTO = "7f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b";
 const campos = (parcial: Partial<CamposDaNota> = {}): CamposDaNota => ({
-  tipo: "entrada", empresa: "plugga", numero: "1290", emitidaEm: HOJE, valor: "2640.00", contraparteId: "c-ponte", lancamento: "", arquivo: null, ...parcial,
+  tipo: "entrada", empresa: "plugga", numero: "1290", emitidaEm: HOJE, valor: "2640.00", contraparteId: CONTRAPARTE, lancamento: "", arquivo: null, ...parcial,
+});
+const lancamento = (parcial: Partial<LancamentoParaNota> = {}): LancamentoParaNota => ({
+  id: LANCAMENTO, codigo: "CR-0916", empresa: "plugga", contraparteId: CONTRAPARTE, descricao: "Auditoria", valor: "2640.00", vencimento: "2026-12-07", situacao: "Gerada", notaNumero: null, ...parcial,
+});
+const daApi = (parcial: Partial<NotaDaApi> = {}): NotaDaApi => ({
+  id: "8f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b", tipo: "entrada", empresa: "plugga", modelo: "nfse", numero: "1287", serie: null, chaveDeAcesso: null, emitidaEm: "2026-11-25", valor: "12500.00",
+  contraparte: { id: CONTRAPARTE, nome: "Condomínio Residencial Alameda", papel: "cliente", cidade: "Manaus", uf: "AM" },
+  lancamento: { id: LANCAMENTO, codigo: "CR-0912", descricao: "Gestão de energia", valor: "12500.00", vencimento: "2026-12-05", etapa: "nf_emitida", cancelado: false },
+  arquivo: { nome: "NF-1287.pdf", formato: "pdf", tamanho: 2048 },
+  estado: "viva",
+  registrada: { em: "2026-11-26T02:30:00.000Z", por: { id: "9f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b", nome: "Marina Costa" } },
+  cancelada: null,
+  pode: { corrigir: true, cancelar: true, excluir: true },
+  ...parcial,
 });
 
-describe("dados de exemplo das Notas fiscais (PLU-361)", () => {
-  it("cobrem os dois lados, as duas empresas, com e sem lançamento e com e sem arquivo", () => {
-    for (const tipo of ["entrada", "saida"] as const) {
-      const lado = notasDoLado(notas, tipo);
-      assert.ok(lado.some((n) => n.empresa === "plugga") && lado.some((n) => n.empresa === "waze"), tipo);
-      assert.ok(lado.some((n) => n.lancamento) && lado.some((n) => !n.lancamento), tipo);
-      assert.ok(lado.some((n) => n.arquivo) && lado.some((n) => !n.arquivo), tipo);
-    }
+describe("a nota da API no formato da tela (PLU-361)", () => {
+  it("traz o rótulo da etapa do lançamento e o dia do registro em Manaus (UTC−4), com quem registrou", () => {
+    const nota = notaDaApi(daApi());
+    assert.equal(nota.lancamento?.situacao, "NF emitida");
+    assert.equal(nota.lancamento?.codigo, "CR-0912");
+    // 02:30 UTC de 26/11 ainda é 25/11 em Manaus.
+    assert.equal(nota.registradaEm, "2026-11-25");
+    assert.equal(nota.registradaPor, "Marina Costa");
+    assert.equal(nota.cancelada, undefined);
+    assert.deepEqual(nota.pode, { corrigir: true, cancelar: true, excluir: true });
+    assert.equal(nota.contraparte.cidade, "Manaus");
   });
 
-  it("todo vínculo é da mesma empresa, do mesmo sentido e do mesmo cliente ou fornecedor", () => {
-    for (const nota of notas.filter((n) => n.lancamento)) {
-      const l = lancamentos.find((x) => x.codigo === nota.lancamento!.codigo)!;
-      assert.equal(l.tipo, nota.tipo, nota.id);
-      assert.equal(l.empresa, nota.empresa, nota.id);
-      assert.equal(l.contraparteId, nota.contraparte.id, nota.id);
-      assert.equal(nota.contraparte.papel, nota.tipo === "entrada" ? "cliente" : "fornecedor", nota.id);
-    }
+  it("a nota cancelada leva o dia, o motivo e quem cancelou; quem não é conhecido vira \"alguém da equipe\"", () => {
+    const nota = notaDaApi(daApi({ estado: "cancelada", lancamento: null, registrada: { em: "2026-11-26T14:00:00.000Z", por: null },
+      cancelada: { em: "2026-11-27T01:00:00.000Z", por: null, motivo: "Emitida em duplicidade" }, pode: { corrigir: false, cancelar: false, excluir: true } }));
+    assert.deepEqual(nota.cancelada, { em: "2026-11-26", motivo: "Emitida em duplicidade", por: "alguém da equipe" });
+    assert.equal(nota.registradaPor, "alguém da equipe");
+    assert.equal(nota.lancamento, null);
+  });
+
+  it("um lançamento cancelado aparece como Cancelado, e a contraparte sem cidade não leva cidade nem UF", () => {
+    const nota = notaDaApi(daApi({ contraparte: { id: OUTRA, nome: "Provedor Conecta Net", papel: "fornecedor", cidade: null, uf: null },
+      lancamento: { id: LANCAMENTO, codigo: "CP-0925", descricao: "Internet", valor: "349.90", vencimento: "2026-11-25", etapa: "aberta", cancelado: true } }));
+    assert.equal(nota.lancamento?.situacao, "Cancelado");
+    assert.equal("cidade" in nota.contraparte, false);
+    assert.equal(localDaContraparte(nota.contraparte), "");
   });
 });
 
-describe("filtros das Notas fiscais", () => {
-  it("período personalizado: do dia De ao dia Até, com os dois extremos, e vale mais que o atalho", () => {
-    const todas = notasDoLado(filtrarNotas(notas, {}, HOJE), "entrada").length;
-    const recorte = { de: "2026-11-10", ate: "2026-11-20" };
-    const dentro = filtrarNotas(notas, { intervalo: recorte }, HOJE);
-    assert.ok(dentro.length > 0 && dentro.length < notas.length);
-    assert.ok(dentro.every((n) => n.emitidaEm >= recorte.de && n.emitidaEm <= recorte.ate));
-    assert.equal(notas.filter((n) => n.emitidaEm >= recorte.de && n.emitidaEm <= recorte.ate).length, dentro.length);
-    // o último dia entra inteiro e o dia seguinte não
-    const noUltimo = notas.find((n) => n.emitidaEm === dentro[0]!.emitidaEm)!;
-    assert.equal(filtrarNotas(notas, { intervalo: { de: noUltimo.emitidaEm, ate: noUltimo.emitidaEm } }, HOJE).every((n) => n.emitidaEm === noUltimo.emitidaEm), true);
-    assert.equal(filtrarNotas(notas, { intervalo: recorte, periodo: "mes-anterior" }, HOJE).length, dentro.length);
-    assert.ok(todas >= notasDoLado(dentro, "entrada").length);
+describe("a consulta da lista à API", () => {
+  it("o lado e o limite vão sempre; o resto só quando há filtro", () => {
+    assert.deepEqual(consultaDasNotas("entrada", {}, HOJE), { lado: "entrada", limite: "100" });
+    assert.deepEqual(consultaDasNotas("saida", { empresa: "waze", busca: "  cabos " }, HOJE), { lado: "saida", limite: "100", empresa: "waze", busca: "cabos" });
   });
 
-  it("os totais de cada lado e o saldo acompanham o intervalo, e ele conta como filtro ativo (o Limpar aparece)", () => {
-    const recorte = { de: "2026-11-10", ate: "2026-11-20" };
-    const filtradas = filtrarNotas(notas, { intervalo: recorte }, HOJE);
-    const esperadoEntrada = resumoDoLado(notasDoLado(notas.filter((n) => n.emitidaEm >= recorte.de && n.emitidaEm <= recorte.ate), "entrada"));
-    assert.deepEqual(resumoDoLado(notasDoLado(filtradas, "entrada")), esperadoEntrada);
-    const saldo = saldoDasNotas(notas, { intervalo: recorte }, HOJE);
-    const dentro = notas.filter((n) => n.emitidaEm >= recorte.de && n.emitidaEm <= recorte.ate);
-    const centavos = dentro.reduce((s, n) => s + (n.tipo === "entrada" ? 1n : -1n) * BigInt(Math.round(Number(n.valor) * 100)), 0n);
-    assert.equal(Number(saldo), Number(centavos) / 100);
-    assert.equal(temFiltroNasNotas({ intervalo: recorte }), true);
-    assert.equal(temFiltroNasNotas({}), false);
+  it("o atalho de período vira de e até, e o período personalizado vale mais que ele", () => {
+    assert.deepEqual(consultaDasNotas("entrada", { periodo: "mes" }, HOJE), { lado: "entrada", limite: "100", de: "2026-11-01", ate: HOJE });
+    assert.deepEqual(consultaDasNotas("entrada", { periodo: "mes", intervalo: { de: "2026-10-10", ate: "2026-10-20" } }, HOJE), { lado: "entrada", limite: "100", de: "2026-10-10", ate: "2026-10-20" });
+  });
+
+  it("pedir mais manda o deslocamento; sem ele, nada", () => {
+    assert.equal(consultaDasNotas("entrada", {}, HOJE, 100).deslocamento, "100");
+    assert.equal("deslocamento" in consultaDasNotas("entrada", {}, HOJE, 0), false);
   });
 
   it("período: este mês, mês passado, 90 dias e este ano, em dias de Manaus", () => {
@@ -92,65 +106,50 @@ describe("filtros das Notas fiscais", () => {
     assert.deepEqual(intervaloDasNotas("mes-anterior", "2027-01-15"), { de: "2026-12-01", ate: "2026-12-31" });
   });
 
-  it("busca pelo número (sem pontos nem zeros à esquerda) ou pelo nome, sem acento", () => {
-    const nota = { numero: "45812", contraparte: { id: "x", nome: "Distribuidora Amazônia Cabos", papel: "fornecedor" as const } };
-    assert.ok(casaComABusca(nota, "45.812"));
-    assert.ok(casaComABusca(nota, "00045812"));
-    assert.ok(casaComABusca(nota, "amazonia"));
-    assert.ok(!casaComABusca(nota, "999"));
-    assert.ok(!casaComABusca(nota, "000"));
+  it("qualquer filtro conta como filtro ativo (o Limpar aparece); a busca só de espaços, não", () => {
+    assert.equal(temFiltroNasNotas({ intervalo: { de: "2026-11-10", ate: "2026-11-20" } }), true);
+    assert.equal(temFiltroNasNotas({ empresa: "plugga" }), true);
+    assert.equal(temFiltroNasNotas({ periodo: "ano" }), true);
+    assert.equal(temFiltroNasNotas({ busca: "x" }), true);
+    assert.equal(temFiltroNasNotas({ busca: "   " }), false);
+    assert.equal(temFiltroNasNotas({}), false);
+  });
+
+  it("a quantidade de notas no singular com nenhuma e uma, no plural com mais", () => {
+    assert.equal(quantasNotas(0), "Nenhuma nota");
+    assert.equal(quantasNotas(1), "1 nota");
+    assert.equal(quantasNotas(2), "2 notas");
+    assert.equal(quantasNotas(3, "saida"), "3 notas de saída");
+  });
+
+  it("o número perde pontos e zeros à esquerda", () => {
     assert.equal(numeroNormalizado("000.001.287"), "1287");
+    assert.equal(numeroNormalizado("0"), "");
   });
+});
 
-  it("empresa, período e busca juntos; a mais recente primeiro", () => {
-    const daWazeNoMes = filtrarNotas(notas, { empresa: "waze", periodo: "mes" }, HOJE);
-    assert.ok(daWazeNoMes.every((n) => n.empresa === "waze" && n.emitidaEm >= "2026-11-01"));
-    const datas = daWazeNoMes.map((n) => n.emitidaEm);
-    assert.deepEqual(datas, [...datas].sort().reverse());
-    assert.deepEqual(filtrarNotas(notas, { busca: "alameda" }, HOJE).map((n) => n.numero), ["1287", "1284"]);
-  });
-
-  it("saldo das notas: entradas menos saídas com empresa e período; a busca não entra", () => {
-    const nota = (id: string, tipo: "entrada" | "saida", empresa: "plugga" | "waze", valor: string, emitidaEm: string, nome = "Alguém") =>
-      ({ ...notas[0]!, id, tipo, empresa, valor, emitidaEm, contraparte: { id, nome, papel: tipo === "entrada" ? "cliente" as const : "fornecedor" as const } });
-    const conjunto = [
-      nota("a", "entrada", "plugga", "1000.10", "2026-11-20", "Mercado"),
-      nota("b", "saida", "plugga", "250.05", "2026-11-21"),
-      nota("c", "saida", "waze", "2000.00", "2026-11-22"),
-      nota("d", "entrada", "waze", "0.10", "2026-10-15"),
-      nota("e", "saida", "plugga", "0.20", "2026-10-02"),
-    ];
-    assert.equal(saldoDasNotas(conjunto, {}, HOJE), "-1250.05");
-    assert.equal(saldoDasNotas(conjunto, { empresa: "plugga" }, HOJE), "749.85");
-    assert.equal(saldoDasNotas(conjunto, { periodo: "mes" }, HOJE), "-1249.95");
-    assert.equal(saldoDasNotas(conjunto, { empresa: "waze", periodo: "mes-anterior" }, HOJE), "0.10");
-    // A busca acha a nota, mas não muda o saldo.
-    assert.equal(saldoDasNotas(conjunto, { busca: "mercado" }, HOJE), saldoDasNotas(conjunto, {}, HOJE));
-    assert.equal(saldoDasNotas([], {}, HOJE), "0.00");
-    assert.equal(saldoDasNotas([conjunto[4]!], {}, HOJE), "-0.20");
-  });
-
-  it("o resumo soma em centavos e conta o que falta (lançamento e arquivo)", () => {
-    const resumo = resumoDoLado([notas.find((n) => n.id === "nf-s1")!, notas.find((n) => n.id === "nf-s4")!, notas.find((n) => n.id === "nf-s7")!]);
-    assert.deepEqual(resumo, { quantidade: 3, total: "9762.07", semLancamento: 1, semArquivo: 1 });
-    assert.deepEqual(resumoDoLado([]), { quantidade: 0, total: "0.00", semLancamento: 0, semArquivo: 0 });
+describe("a nota salva aparece com os filtros da tela?", () => {
+  const nota = notaDaApi(daApi());
+  it("empresa, período e busca (número ou nome, sem acento) decidem; sem filtro, sempre", () => {
+    assert.equal(notaApareceNosFiltros(nota, {}, HOJE), true);
+    assert.equal(notaApareceNosFiltros(nota, { empresa: "plugga" }, HOJE), true);
+    assert.equal(notaApareceNosFiltros(nota, { empresa: "waze" }, HOJE), false);
+    assert.equal(notaApareceNosFiltros(nota, { periodo: "mes" }, HOJE), true);
+    assert.equal(notaApareceNosFiltros(nota, { periodo: "mes-anterior" }, HOJE), false);
+    assert.equal(notaApareceNosFiltros(nota, { intervalo: { de: "2026-11-25", ate: "2026-11-25" } }, HOJE), true);
+    assert.equal(notaApareceNosFiltros(nota, { intervalo: { de: "2026-11-26", ate: "2026-11-27" } }, HOJE), false);
+    assert.equal(notaApareceNosFiltros(nota, { busca: "1287" }, HOJE), true);
+    assert.equal(notaApareceNosFiltros(nota, { busca: "CONDOMINIO resid" }, HOJE), true);
+    assert.equal(notaApareceNosFiltros(nota, { busca: "999" }, HOJE), false);
+    assert.equal(notaApareceNosFiltros(nota, { busca: "   " }, HOJE), true);
   });
 });
 
 describe("lançamento vinculado", () => {
-  it("só da mesma empresa e do mesmo sentido; com o cliente escolhido, só dele; o que já tem nota vem desligado", () => {
-    const daPlugga = lancamentosParaVincular(lancamentos, notas, { tipo: "entrada", empresa: "plugga", contraparteId: "" });
-    assert.ok(daPlugga.length > 0 && daPlugga.every(({ lancamento }) => lancamento.tipo === "entrada" && lancamento.empresa === "plugga"));
-    assert.equal(daPlugga.find(({ lancamento }) => lancamento.codigo === "CR-0912")?.jaTemNota, "1287");
-    assert.equal(daPlugga.find(({ lancamento }) => lancamento.codigo === "CR-0916")?.jaTemNota, null);
-    const doPonte = lancamentosParaVincular(lancamentos, notas, { tipo: "entrada", empresa: "plugga", contraparteId: "c-ponte" });
-    assert.deepEqual(doPonte.map(({ lancamento }) => lancamento.codigo), ["CR-0916"]);
-    assert.deepEqual(lancamentosParaVincular(lancamentos, notas, { tipo: "saida", empresa: "", contraparteId: "" }), []);
-  });
-
   it("valor diferente do lançamento é aviso, não erro", () => {
     assert.equal(avisoDoValor("2600.00", { valor: "2640.00" }), true);
     assert.equal(avisoDoValor("2640.00", { valor: "2640.00" }), false);
+    assert.equal(avisoDoValor("2640.0", { valor: "2640.00" }), false);
     assert.equal(avisoDoValor("2640.00", null), false);
   });
 });
@@ -171,20 +170,21 @@ describe("arquivo conferido pelo conteúdo", () => {
     assert.equal(problemaDoArquivo({ tamanho: 26 * 1024 * 1024, formato: "pdf" }), "O arquivo passa de 25 MB.");
     assert.match(problemaDoArquivo({ tamanho: 10, formato: null })!, /PDF \(DANFE\) ou o XML/);
     assert.equal(problemaDoArquivo({ tamanho: 10, formato: "xml" }), null);
+    assert.match(problemaDoArquivo({ tamanho: 3 * 1024 * 1024, formato: "xml" })!, /passa de 2 MB/);
   });
 });
 
-describe("adicionar nota fiscal", () => {
+describe("a conferência rápida do formulário", () => {
   it("o foco do primeiro erro segue a ordem visual do modal: arquivo, empresa, lançamento, cliente ou fornecedor, número, emissão, valor", () => {
     assert.deepEqual([...ORDEM_DOS_CAMPOS], ["arquivo", "empresa", "lancamento", "contraparteId", "numero", "emitidaEm", "valor"]);
-    const { erros } = validarNota(campos({ empresa: "", numero: "", emitidaEm: "", valor: "", contraparteId: "" }), contexto);
+    const erros = validarCampos(campos({ empresa: "", numero: "", emitidaEm: "", valor: "", contraparteId: "" }), { hoje: HOJE, lancamento: null });
     assert.equal(ORDEM_DOS_CAMPOS.find((c) => erros[c]), "empresa");
-    const semCliente = validarNota(campos({ contraparteId: "", numero: "" }), contexto).erros;
+    const semCliente = validarCampos(campos({ contraparteId: "", numero: "" }), { hoje: HOJE, lancamento: null });
     assert.equal(ORDEM_DOS_CAMPOS.find((c) => semCliente[c]), "contraparteId", "o cliente vem antes do número");
   });
+
   it("campos obrigatórios com mensagem em português", () => {
-    const { erros, nota } = validarNota(campos({ empresa: "", numero: "", emitidaEm: "", valor: "", contraparteId: "" }), contexto);
-    assert.equal(nota, null);
+    const erros = validarCampos(campos({ empresa: "", numero: "", emitidaEm: "", valor: "", contraparteId: "" }), { hoje: HOJE, lancamento: null });
     assert.deepEqual(erros, {
       empresa: "Escolha a empresa da nota.",
       numero: "Informe o número da nota.",
@@ -192,47 +192,77 @@ describe("adicionar nota fiscal", () => {
       valor: "Informe o valor da nota.",
       contraparteId: "Escolha o cliente da nota.",
     });
-    assert.equal(validarNota(campos({ tipo: "saida", contraparteId: "" }), contexto).erros.contraparteId, "Escolha o fornecedor que emitiu a nota.");
+    assert.equal(validarCampos(campos({ tipo: "saida", contraparteId: "" }), { hoje: HOJE, lancamento: null }).contraparteId, "Escolha o fornecedor que emitiu a nota.");
   });
 
   it("número só com algarismos, a partir de 1 e com até 9; emissão até hoje; valor positivo", () => {
-    assert.equal(validarNota(campos({ numero: "12A" }), contexto).erros.numero, "Use só algarismos no número, como 1287.");
-    assert.equal(validarNota(campos({ numero: "000" }), contexto).erros.numero, "O número da nota começa em 1.");
-    assert.equal(validarNota(campos({ numero: "1234567890" }), contexto).erros.numero, "O número da nota tem até 9 algarismos.");
-    assert.equal(validarNota(campos({ emitidaEm: "2026-11-28" }), contexto).erros.emitidaEm, "A data de emissão não pode ser depois de hoje.");
-    assert.equal(validarNota(campos({ valor: "0.00" }), contexto).erros.valor, "O valor da nota precisa ser maior que zero.");
+    const erro = (parcial: Partial<CamposDaNota>) => validarCampos(campos(parcial), { hoje: HOJE, lancamento: null });
+    assert.equal(erro({ numero: "12A" }).numero, "Use só algarismos no número, como 1287.");
+    assert.equal(erro({ numero: "000" }).numero, "O número da nota começa em 1.");
+    assert.equal(erro({ numero: "1234567890" }).numero, "O número da nota tem até 9 algarismos.");
+    assert.equal(erro({ numero: "001.290" }).numero, undefined);
+    assert.equal(erro({ emitidaEm: "2026-11-28" }).emitidaEm, "A data de emissão não pode ser depois de hoje.");
+    assert.equal(erro({ valor: "0.00" }).valor, "O valor da nota precisa ser maior que zero.");
   });
 
-  it("cliente de um lado não serve no outro", () => {
-    assert.ok(validarNota(campos({ tipo: "saida", contraparteId: "c-ponte" }), contexto).erros.contraparteId);
+  it("o lançamento tem de ser da mesma empresa, do mesmo cliente e sem outra nota", () => {
+    const contra = (l: LancamentoParaNota, parcial: Partial<CamposDaNota> = {}) => validarCampos(campos({ lancamento: l.id, ...parcial }), { hoje: HOJE, lancamento: l }).lancamento;
+    assert.equal(contra(lancamento()), undefined);
+    assert.equal(contra(lancamento({ empresa: "waze" })), "O lançamento precisa ser da mesma empresa e do mesmo sentido da nota.");
+    assert.equal(contra(lancamento({ contraparteId: OUTRA })), "O lançamento é de outro cliente.");
+    assert.equal(contra(lancamento({ contraparteId: OUTRA }), { tipo: "saida" }), "O lançamento é de outro fornecedor.");
+    assert.equal(contra(lancamento({ notaNumero: "1287" })), "CR-0916 já tem a nota nº 1287.");
   });
 
-  it("número repetido: na entrada, mesma empresa e tipo; na saída, também o mesmo fornecedor", () => {
-    assert.equal(validarNota(campos({ numero: "001.287" }), contexto).erros.numero,
-      "A Plugga já tem a nota de entrada nº 1287, emitida em 25/11/2026 para Condomínio Residencial Alameda.");
-    // O mesmo número na outra empresa ou do outro lado vale.
-    assert.equal(validarNota(campos({ numero: "1287", empresa: "waze", contraparteId: "c-ponte" }), contexto).erros.numero, undefined);
-    const saida = campos({ tipo: "saida", empresa: "waze", numero: "45812", contraparteId: "f-cabos", valor: "100.00" });
-    assert.equal(validarNota(saida, contexto).erros.numero, "A nota nº 45812 de Distribuidora Amazônia Cabos já está registrada na Waze Energia, emitida em 26/11/2026.");
-    // Outro fornecedor pode ter uma nota com o mesmo número.
-    assert.equal(validarNota({ ...saida, contraparteId: "f-solar" }, contexto).erros.numero, undefined);
+  it("o arquivo recusado aparece no campo do arquivo", () => {
+    const erros = validarCampos(campos({ arquivo: { nome: "a.zip", formato: null, tamanho: 10 } }), { hoje: HOJE, lancamento: null });
+    assert.match(erros.arquivo!, /PDF \(DANFE\) ou o XML/);
+  });
+});
+
+describe("o corpo que o formulário manda à API", () => {
+  it("o registro leva o número só com algarismos, o modelo padrão do lado e o lançamento por id; sem lançamento, sem o campo", () => {
+    assert.deepEqual(corpoDoRegistro(campos({ numero: "0001.290" })), {
+      tipo: "entrada", empresa: "plugga", modelo: "nfse", numero: "1290", emitidaEm: HOJE, valor: "2640.00", contraparteId: CONTRAPARTE,
+    });
+    const saida = corpoDoRegistro(campos({ tipo: "saida", lancamento: LANCAMENTO }));
+    assert.equal(saida.modelo, "nfe");
+    assert.equal(saida.lancamentoId, LANCAMENTO);
   });
 
-  it("o lançamento tem de ser da mesma empresa, do mesmo sentido, do mesmo cliente e sem outra nota", () => {
-    assert.equal(validarNota(campos({ lancamento: "CP-0933" }), contexto).erros.lancamento, "O lançamento precisa ser da mesma empresa e do mesmo sentido da nota.");
-    assert.equal(validarNota(campos({ lancamento: "CR-0917" }), contexto).erros.lancamento, "O lançamento precisa ser da mesma empresa e do mesmo sentido da nota.");
-    assert.equal(validarNota(campos({ lancamento: "CR-0918" }), contexto).erros.lancamento, "O lançamento é de outro cliente.");
-    assert.equal(validarNota(campos({ contraparteId: "c-alameda", lancamento: "CR-0912" }), contexto).erros.lancamento, "CR-0912 já tem a nota nº 1287.");
+  it("o XML de NF-e leva o modelo, a série e a chave que ele disse", () => {
+    const chave = "13261100000000000191550010000459011000459019";
+    const corpo = corpoDoRegistro(campos({ modelo: "nfe", serie: "1", chaveDeAcesso: chave }));
+    assert.equal(corpo.modelo, "nfe");
+    assert.equal(corpo.serie, "1");
+    assert.equal(corpo.chaveDeAcesso, chave);
   });
 
-  it("válida, vira a nota da lista com o vínculo e o arquivo", () => {
-    const { erros, nota } = validarNota(campos({ numero: "0001.290", lancamento: "CR-0916", arquivo: { nome: "NF-1290.pdf", formato: "pdf", tamanho: 2048 } }), contexto);
-    assert.deepEqual(erros, {});
-    assert.equal(nota?.numero, "1290");
-    assert.equal(nota?.contraparte.nome, "Mercado Ponte Nova");
-    assert.equal(nota?.lancamento?.codigo, "CR-0916");
-    assert.deepEqual(nota?.arquivo, { nome: "NF-1290.pdf", formato: "pdf", tamanho: 2048 });
-    assert.equal(nota?.registradaEm, HOJE);
+  it("a correção leva só o que mudou, com o motivo; sem mudança, nada", () => {
+    const original = notaDaApi(daApi());
+    const igual = campos({ numero: "1287", emitidaEm: "2026-11-25", valor: "12500.0", lancamento: LANCAMENTO });
+    assert.equal(corpoDaCorrecao(original, igual, "motivo"), null);
+    assert.deepEqual(corpoDaCorrecao(original, { ...igual, valor: "12400.00", numero: "1288" }, "  digitado errado "), { numero: "1288", valor: "12400.00", motivo: "digitado errado" });
+    assert.deepEqual(corpoDaCorrecao(original, { ...igual, lancamento: "" }, "sem vínculo"), { lancamentoId: null, motivo: "sem vínculo" });
+    assert.deepEqual(corpoDaCorrecao(original, { ...igual, contraparteId: OUTRA, emitidaEm: "2026-11-24" }, "m"), { emitidaEm: "2026-11-24", contraparteId: OUTRA, motivo: "m" });
+  });
+
+  it("só o arquivo trocado também é uma correção: a API pede ao menos um campo, e o número igual leva a troca", () => {
+    const original = notaDaApi(daApi());
+    const igual = campos({ numero: "1287", emitidaEm: "2026-11-25", valor: "12500.0", lancamento: LANCAMENTO });
+    assert.equal(corpoDaCorrecao(original, igual, "m", true)?.numero, "1287");
+    assert.deepEqual(corpoDaCorrecao(original, igual, " trocou o PDF ", true), { numero: "1287", motivo: "trocou o PDF" });
+    // Com campo mudado, o arquivo novo não acrescenta nada ao corpo.
+    assert.deepEqual(corpoDaCorrecao(original, { ...igual, valor: "1.00" }, "m", true), { valor: "1.00", motivo: "m" });
+  });
+});
+
+describe("o que a API recusou, nos campos do formulário", () => {
+  it("lançamento e cliente ou fornecedor mudam de nome; o que não é campo vira o aviso geral", () => {
+    const { campos: porCampo, geral } = errosDoFormularioDaApi({ lancamentoId: "Já tem nota.", contraparteId: "Outro cliente.", numero: "Repetido.", serie: "A série não bate.", motivo: "Informe o motivo." });
+    assert.deepEqual(porCampo, { lancamento: "Já tem nota.", contraparteId: "Outro cliente.", numero: "Repetido." });
+    assert.equal(geral, "A série não bate.");
+    assert.deepEqual(errosDoFormularioDaApi({}), { campos: {}, geral: null });
   });
 });
 
@@ -294,7 +324,6 @@ describe("gravações da tela no endereço: a fila de chaves que voltam pelo use
     assert.deepEqual(fila, ["a", "b", "a"]);
     const visto = reconhecerGravacao(fila, "a", "a");
     assert.deepEqual(visto, { propria: true, fila: [] });
-    // uma navegação de fora para B depois disso não é confundida com gravação da tela
     assert.equal(reconhecerGravacao(visto.fila, "b", "b").propria, false);
   });
 
@@ -322,11 +351,5 @@ describe("o local do cliente ou fornecedor na lista (Cidade – UF)", () => {
     assert.equal(localDaContraparte({ uf: "AM" }), "");
     assert.equal(localDaContraparte({}), "");
     assert.equal(localDaContraparte({ cidade: "   ", uf: "AM" }), "");
-  });
-  it("os exemplos trazem cidade e UF, com casos sem cidade (a linha some), e não têm telefone nem e-mail", () => {
-    assert.ok(CONTRAPARTES_DE_EXEMPLO.some((c) => localDaContraparte(c) === "Manaus – AM"));
-    assert.ok(CONTRAPARTES_DE_EXEMPLO.some((c) => localDaContraparte(c) === ""), "algum sem cidade");
-    assert.ok(CONTRAPARTES_DE_EXEMPLO.every((c) => !("telefone" in c) && !("email" in c)));
-    assert.ok(CONTRAPARTES_DE_EXEMPLO.filter((c) => c.cidade).every((c) => /^[A-Z]{2}$/.test(c.uf ?? "")), "toda cidade tem UF de duas letras");
   });
 });

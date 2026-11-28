@@ -8,7 +8,7 @@ import type { CampoDaNota, CamposDaNota, ContraparteDaNota, TipoDaNota } from ".
  * API também usa para conferir o arquivo; aqui fica o que decide o que entra no formulário.
  */
 
-/** A empresa do grupo pelo nome na NF-e (o protótipo não tem os CNPJs). */
+/** A empresa do grupo pelo nome na NF-e (a conferência pelo CNPJ é da API, que avisa quando não bate). */
 export function empresaPeloNome(nome: string | null): CompanyKey | null {
   const n = (nome ?? "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
   if (/\bplugga\b/.test(n)) return "plugga";
@@ -50,6 +50,12 @@ export function preencherComANfe(
   por("numero", dados.numero);
   por("emitidaEm", dados.emitidaEm);
   por("valor", dados.valor);
+  // Uma NF-e inteira (número, série e chave): o modelo, a série e a chave vão com a nota, que a API confere com o arquivo.
+  if (dados.numero !== null && dados.serie !== null && dados.chave !== null) {
+    novo.modelo = "nfe";
+    novo.serie = dados.serie;
+    novo.chaveDeAcesso = dados.chave;
+  }
   const nome = novo.tipo === "entrada" ? dados.destinatario : dados.emitente;
   const papel = novo.tipo === "entrada" ? "cliente" : "fornecedor";
   por("contraparteId", contexto.contrapartes.find((c) => c.papel === papel && c.nome === nome)?.id ?? null);

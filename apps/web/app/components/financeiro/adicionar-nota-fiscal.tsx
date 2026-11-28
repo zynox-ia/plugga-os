@@ -1,17 +1,20 @@
 "use client";
 
-import type { CompanyKey } from "@plugga/shared";
+import { dadosDaNfe, podeLerOXml, sequenciaDeLeituras, type CompanyKey, type NotaFiscalDetalhada } from "@plugga/shared";
 import { ArrowDownLeft, ArrowUpRight, Building2, Check, FileCode2, FileText, Info, Link2, Pencil, Plus, Truck, UploadIcon, UserRound, XIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent } from "react";
 
 import { tamanhoDoArquivo, valorEmReais } from "../../lib/compras";
 import {
   avisoDoValor,
+  corpoDaCorrecao,
+  corpoDoRegistro,
+  errosDoFormularioDaApi,
   formatoPeloConteudo,
-  lancamentosParaVincular,
+  lancamentoParaNotaDaApi,
   ORDEM_DOS_CAMPOS,
   ROTULO_DA_EMPRESA_NA_NOTA,
-  validarNota,
+  validarCampos,
   type CamposDaNota,
   type CampoDaNota,
   type ContraparteDaNota,
@@ -19,16 +22,17 @@ import {
   type NotaFiscal,
   type TipoDaNota,
 } from "../../lib/notas-fiscais";
-import { camposDaNota, editarNota } from "../../lib/notas-fiscais-acoes";
-import { dadosDaNfe, podeLerOXml, sequenciaDeLeituras } from "@plugga/shared";
+import { camposDaNota, MOTIVO_DO_CANCELAMENTO_MAX, problemaDoMotivo } from "../../lib/notas-fiscais-acoes";
+import { corrigirNota, opcoesDasNotas, registrarNota } from "../../lib/notas-fiscais-api";
 import { preencherComANfe } from "../../lib/notas-fiscais-xml";
 import { PontoDaEmpresa } from "../suprimentos/empresa";
 import { CampoDeMenu } from "../suprimentos/menu-com-busca";
-import { Alert, Button, CurrencyField, DatePicker, Dialog, TextField } from "../ui";
+import { Alert, Button, CurrencyField, DatePicker, Dialog, TextareaField, TextField } from "../ui";
 import styles from "./notas-fiscais.module.css";
 import { SeletorEmCartoes, type OpcaoEmCartao } from "./seletor-em-cartoes";
 
 const SEM_VINCULO = "__sem";
+const ESPERA_DA_BUSCA_MS = 250;
 const TIPOS: readonly OpcaoEmCartao<TipoDaNota>[] = [
   { value: "entrada", titulo: "Entrada", descricao: "Emitida pela empresa para um cliente", icone: <ArrowDownLeft size={16} /> },
   { value: "saida", titulo: "Saída", descricao: "Recebida de um fornecedor", icone: <ArrowUpRight size={16} />, cor: "vermelha" },
@@ -36,79 +40,127 @@ const TIPOS: readonly OpcaoEmCartao<TipoDaNota>[] = [
 type Tocado = CampoDaNota | "tipo";
 
 /**
- * "Adicionar nota fiscal" no PROTÓTIPO: o registro manual de uma nota já emitida.
- * O arquivo vem primeiro: soltar o XML de uma NF-e preenche os campos vazios
- * (lib/notas-fiscais-xml.ts), no navegador; o PDF só é anexado. O tipo vem do
- * lado escolhido na tela; a empresa, do filtro. Salvar acrescenta a nota à lista
- * em memória (nada vai à API). O arquivo é conferido pelo conteúdo.
+ * "Adicionar nota fiscal" e "Editar nota fiscal" (PLU-361): o registro de uma nota já emitida. O arquivo vem primeiro:
+ * soltar o XML de uma NF-e preenche os campos vazios (lib/notas-fiscais-xml.ts), no navegador; o PDF só é anexado.
+ * O cliente ou fornecedor e os lançamentos vêm da API (a busca do cliente é no servidor: o cadastro é grande demais para
+ * um menu inteiro). Salvar manda a nota e o arquivo numa requisição só; o que a API recusar volta no campo certo.
+ * Na edição, a API pede o motivo da correção e guarda o antes e o depois no histórico.
  */
-export function AdicionarNotaFiscal({ hoje, tipoInicial, empresaInicial, nota: emEdicao, notas, contrapartes, lancamentos, aoCancelar, aoSalvar }: {
+export function AdicionarNotaFiscal({ hoje, tipoInicial, empresaInicial, nota: emEdicao, aoCancelar, aoSalvar }: {
   hoje: string;
   tipoInicial: TipoDaNota;
   empresaInicial: CompanyKey | "";
   /** Em modo edição, a nota aberta: o modal vira "Editar nota fiscal", já preenchido; sem ela, é o cadastro. */
   nota?: NotaFiscal | null;
-  notas: readonly NotaFiscal[];
-  contrapartes: readonly ContraparteDaNota[];
-  lancamentos: readonly LancamentoParaNota[];
   aoCancelar: () => void;
-  aoSalvar: (nota: NotaFiscal) => void;
+  aoSalvar: (nota: NotaFiscalDetalhada) => void;
 }) {
   const [campos, setCampos] = useState<CamposDaNota>(() => (emEdicao ? camposDaNota(emEdicao) : { tipo: tipoInicial, empresa: empresaInicial, numero: "", emitidaEm: hoje, valor: "", contraparteId: "", lancamento: "", arquivo: null }));
-  const [erros, setErros] = useState<Partial<Record<CampoDaNota, string>>>({});
+  const [arquivoNovo, setArquivoNovo] = useState<File | null>(null);
+  const [motivo, setMotivo] = useState("");
+  const [erros, setErros] = useState<Partial<Record<CampoDaNota | "motivo", string>>>({});
   const [tentou, setTentou] = useState(false);
   const [lidoDoXml, setLidoDoXml] = useState(false);
-  // O que a pessoa mexeu: o XML não sobrescreve.
-  // Na edição, o XML só completa o que está vazio: o que a nota já tem conta como mexido.
+  const [enviando, setEnviando] = useState(false);
+  const [recusa, setRecusa] = useState<string | null>(null);
+  // O que veio da API: cada cliente ou fornecedor já visto (para o nome do escolhido), os que o menu oferece agora e os lançamentos.
+  const [conhecidas, setConhecidas] = useState<ReadonlyMap<string, ContraparteDaNota>>(() => new Map(emEdicao ? [[emEdicao.contraparte.id, { ...emEdicao.contraparte }]] : []));
+  const [oferecidas, setOferecidas] = useState<readonly string[]>([]);
+  const [lancamentosDaApi, setLancamentosDaApi] = useState<readonly LancamentoParaNota[]>([]);
+  const [opcoesComFalha, setOpcoesComFalha] = useState(false);
+  // O que a pessoa mexeu: o XML não sobrescreve. Na edição, o que a nota já tem conta como mexido.
   const tocados = useRef(new Set<Tocado>(emEdicao ? ["tipo", "empresa", "emitidaEm"] : []));
-  // Na edição, a própria nota não conta nas repetições (número e lançamento).
-  const outras = emEdicao ? notas.filter((n) => n.id !== emEdicao.id) : notas;
   const camposAtuais = useRef(campos);
   camposAtuais.current = campos;
+  const conhecidasAtuais = useRef(conhecidas);
+  conhecidasAtuais.current = conhecidas;
   const formRef = useRef<HTMLFormElement>(null);
   const leituras = useRef(sequenciaDeLeituras());
   const focar = useRef(false);
+  const espera = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const buscas = useRef(0);
   const mudar = (parcial: Partial<CamposDaNota>) => setCampos((atuais) => ({ ...atuais, ...parcial }));
   const digitar = (campo: Tocado, parcial: Partial<CamposDaNota>) => { tocados.current.add(campo); mudar(parcial); };
+  const aprender = useCallback((lista: readonly ContraparteDaNota[]) => {
+    setConhecidas((atuais) => {
+      const novas = new Map(atuais);
+      for (const c of lista) novas.set(c.id, { id: c.id, nome: c.nome, papel: c.papel, ...(c.cidade ? { cidade: c.cidade } : {}), ...(c.uf ? { uf: c.uf } : {}) });
+      return novas;
+    });
+  }, []);
 
-  const contexto = { hoje, notas, contrapartes, lancamentos, registradaPor: "Você", novoId: `nova-${notas.length + 1}-${Date.now()}` };
-  const validar = (c: CamposDaNota) => (emEdicao ? editarNota(notas, emEdicao.id, c, { hoje, contrapartes, lancamentos }) : validarNota(c, contexto));
+  // Os lançamentos (e o cliente ou fornecedor deles) acompanham o tipo, a empresa e o cliente ou fornecedor escolhidos.
+  useEffect(() => {
+    const aborto = new AbortController();
+    void opcoesDasNotas({ tipo: campos.tipo, ...(campos.empresa ? { empresa: campos.empresa } : {}), ...(campos.contraparteId ? { contraparteId: campos.contraparteId } : {}) }, aborto.signal).then((r) => {
+      if (aborto.signal.aborted) return;
+      setOpcoesComFalha(!r.ok);
+      if (!r.ok) return;
+      aprender(r.dados.contrapartes);
+      setOferecidas(r.dados.contrapartes.map((c) => c.id));
+      setLancamentosDaApi(r.dados.lancamentos.map(lancamentoParaNotaDaApi));
+    });
+    return () => aborto.abort();
+  }, [campos.tipo, campos.empresa, campos.contraparteId, aprender]);
+  useEffect(() => () => { if (espera.current) clearTimeout(espera.current); }, []);
+
+  // Na edição, o lançamento da própria nota não conta como "já tem nota".
+  const lancamentos = useMemo(() => lancamentosDaApi.map((l) => (emEdicao?.lancamento?.id === l.id ? { ...l, notaNumero: null } : l)), [lancamentosDaApi, emEdicao]);
+  const escolhido = campos.lancamento ? lancamentos.find((l) => l.id === campos.lancamento) ?? null : null;
+  const original = emEdicao ?? null;
+  const validar = (c: CamposDaNota) => validarCampos(c, { hoje, lancamento: escolhido });
+  const motivoAgora = original ? problemaDoMotivo(motivo, "correção") : null;
   // Depois da primeira tentativa, os erros acompanham a digitação.
-  const { erros: errosAgora } = validar(campos);
+  const errosAgora: Partial<Record<CampoDaNota | "motivo", string>> = { ...validar(campos), ...(motivoAgora ? { motivo: motivoAgora } : {}) };
   const chaveDosErros = JSON.stringify(errosAgora);
   useEffect(() => { if (tentou) setErros(JSON.parse(chaveDosErros) as typeof errosAgora); }, [chaveDosErros, tentou]);
   useEffect(() => {
     if (!focar.current) return;
     focar.current = false;
-    const primeiro = ORDEM_DOS_CAMPOS.find((c) => erros[c]);
-    const alvo = primeiro ? formRef.current?.querySelector<HTMLElement>(`[data-campo="${primeiro}"] :is(input:not([hidden]), button, [tabindex])`) : null;
+    const primeiro = [...ORDEM_DOS_CAMPOS, "motivo" as const].find((c) => erros[c]);
+    const alvo = primeiro ? formRef.current?.querySelector<HTMLElement>(`[data-campo="${primeiro}"] :is(input:not([hidden]), textarea, button, [tabindex])`) : null;
     alvo?.focus(); alvo?.scrollIntoView({ block: "center" });
   }, [erros]);
 
   const entrada = campos.tipo === "entrada";
   const papel = entrada ? "cliente" : "fornecedor";
-  const opcoesDeContraparte = contrapartes.filter((c) => c.papel === papel).map((c) => ({ value: c.id, label: c.nome, icon: entrada ? <UserRound /> : <Truck /> }));
-  const paraVincular = lancamentosParaVincular(lancamentos, outras, campos);
+  const idsDoMenu = new Set([...oferecidas, ...(campos.contraparteId ? [campos.contraparteId] : [])]);
+  const opcoesDeContraparte = [...idsDoMenu].flatMap((id) => { const c = conhecidas.get(id); return c && c.papel === papel ? [c] : []; })
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")).map((c) => ({ value: c.id, label: c.nome, icon: entrada ? <UserRound /> : <Truck /> }));
   const opcoesDeLancamento = [
     { value: SEM_VINCULO, label: "Sem vínculo", icon: <Link2 /> },
-    ...paraVincular.map(({ lancamento: l, jaTemNota }) => ({
-      value: l.codigo, label: `${l.codigo} · ${l.descricao}`, icon: <Link2 />, aside: valorEmReais(l.valor) ?? undefined,
-      description: jaTemNota ? `Já tem a nota nº ${jaTemNota}` : `${contrapartes.find((c) => c.id === l.contraparteId)?.nome ?? ""} · ${l.situacao}`,
-      ...(jaTemNota ? { disabled: true } : {}),
+    ...lancamentos.map((l) => ({
+      value: l.id, label: `${l.codigo} · ${l.descricao}`, icon: <Link2 />, aside: valorEmReais(l.valor) ?? undefined,
+      description: l.notaNumero ? `Já tem a nota nº ${l.notaNumero}` : `${(l.contraparteId && conhecidas.get(l.contraparteId)?.nome) || ""} · ${l.situacao}`,
+      ...(l.notaNumero ? { disabled: true } : {}),
     })),
   ];
-  const escolhido = campos.lancamento ? lancamentos.find((l) => l.codigo === campos.lancamento) ?? null : null;
   const empresas = (["plugga", "waze"] as const).map((v) => ({ value: v, label: ROTULO_DA_EMPRESA_NA_NOTA[v], icon: <PontoDaEmpresa empresa={v} /> }));
 
   function trocarTipo(tipo: TipoDaNota) {
-    if (tipo !== campos.tipo) digitar("tipo", { tipo, contraparteId: "", lancamento: "" });
+    if (tipo === campos.tipo) return;
+    setOferecidas([]);
+    setLancamentosDaApi([]);
+    digitar("tipo", { tipo, contraparteId: "", lancamento: "" });
   }
-  function escolherLancamento(codigo: string) {
+  function escolherLancamento(id: string) {
     tocados.current.add("lancamento");
-    if (codigo === SEM_VINCULO) { mudar({ lancamento: "" }); return; }
-    const l = lancamentos.find((x) => x.codigo === codigo);
+    if (id === SEM_VINCULO) { mudar({ lancamento: "" }); return; }
+    const l = lancamentos.find((x) => x.id === id);
     // Escolher o lançamento completa o cliente (ou fornecedor) e o valor, se ainda vazios.
-    mudar({ lancamento: codigo, ...(l && !campos.contraparteId ? { contraparteId: l.contraparteId } : {}), ...(l && !campos.valor ? { valor: l.valor } : {}) });
+    mudar({ lancamento: id, ...(l?.contraparteId && !campos.contraparteId && conhecidas.has(l.contraparteId) ? { contraparteId: l.contraparteId } : {}), ...(l && !campos.valor ? { valor: l.valor } : {}) });
+  }
+  /** A busca do cliente ou fornecedor é no servidor; espera a pessoa parar de digitar e descarta a resposta de uma busca que já passou. */
+  function buscarContraparte(texto: string) {
+    if (espera.current) clearTimeout(espera.current);
+    const busca = ++buscas.current;
+    espera.current = setTimeout(() => {
+      void opcoesDasNotas({ tipo: camposAtuais.current.tipo, ...(texto.trim() ? { busca: texto.trim() } : {}) }).then((r) => {
+        if (busca !== buscas.current || !r.ok) return;
+        aprender(r.dados.contrapartes);
+        setOferecidas(r.dados.contrapartes.map((c) => c.id));
+      });
+    }, ESPERA_DA_BUSCA_MS);
   }
   /**
    * Anexa o arquivo na hora; sendo XML de até 2 MB, lê e preenche o que ainda está vazio. PDF,
@@ -117,40 +169,84 @@ export function AdicionarNotaFiscal({ hoje, tipoInicial, empresaInicial, nota: e
    */
   async function anexar(arquivo: CamposDaNota["arquivo"], conteudo: File | null, leitura: number) {
     setLidoDoXml(false);
-    mudar({ arquivo });
+    setRecusa(null);
+    setArquivoNovo(arquivo ? conteudo : null);
+    // Sem arquivo novo na edição, volta o arquivo que a nota já tinha.
+    mudar({ arquivo: arquivo ?? (original ? original.arquivo : null) });
     if (!arquivo || !conteudo || arquivo.formato !== "xml" || !podeLerOXml(arquivo.tamanho)) return;
     const texto = await conteudo.text();
     if (!leituras.current.vale(leitura)) return;
-    const { campos: preenchidos, preenchidos: quais } = preencherComANfe({ ...camposAtuais.current, arquivo }, dadosDaNfe(texto), { contrapartes, tocados: tocados.current });
+    const dados = dadosDaNfe(texto);
+    const contrapartes = () => [...conhecidasAtuais.current.values()];
+    let { campos: preenchidos, preenchidos: quais } = preencherComANfe({ ...camposAtuais.current, arquivo }, dados, { contrapartes: contrapartes(), tocados: tocados.current });
+    // O cliente ou fornecedor do XML só entra se existir no cadastro, com o nome exatamente igual: a API o procura pelo nome.
+    const nome = dados && (preenchidos.tipo === "entrada" ? dados.destinatario : dados.emitente);
+    if (dados && nome && !preenchidos.contraparteId && !tocados.current.has("contraparteId")) {
+      const achados = await opcoesDasNotas({ tipo: preenchidos.tipo, busca: nome });
+      if (!leituras.current.vale(leitura)) return;
+      if (achados.ok) {
+        aprender(achados.dados.contrapartes);
+        const doXml = achados.dados.contrapartes.find((c) => c.nome === nome && c.papel === (preenchidos.tipo === "entrada" ? "cliente" : "fornecedor"));
+        if (doXml) ({ campos: preenchidos, preenchidos: quais } = preencherComANfe({ ...camposAtuais.current, arquivo }, dados, { contrapartes: [...contrapartes(), doXml], tocados: tocados.current }));
+      }
+    }
+    if (preenchidos.tipo !== camposAtuais.current.tipo) { setOferecidas([]); setLancamentosDaApi([]); }
     setCampos(preenchidos);
     setLidoDoXml(quais.length > 0);
   }
 
-  function salvar(evento: FormEvent) {
+  async function salvar(evento: FormEvent) {
     evento.preventDefault();
-    const { erros: encontrados, nota } = validar(campos);
+    if (enviando) return;
     setTentou(true);
-    if (!nota) { focar.current = true; setErros(encontrados); return; }
-    aoSalvar(nota);
+    setRecusa(null);
+    if (Object.keys(errosAgora).length > 0) { focar.current = true; setErros(errosAgora); return; }
+    const arquivo = arquivoNovo;
+    if (original) {
+      const corpo = corpoDaCorrecao(original, campos, motivo, Boolean(arquivo));
+      if (!corpo) { setRecusa("Altere algum dado ou troque o arquivo para salvar."); return; }
+      setEnviando(true);
+      const r = await corrigirNota(original.id, corpo, arquivo);
+      if (r.ok) { aoSalvar(r.dados); return; }
+      recusar(r.erro);
+      return;
+    }
+    setEnviando(true);
+    const r = await registrarNota(corpoDoRegistro(campos), arquivo);
+    if (r.ok) { aoSalvar(r.dados); return; }
+    recusar(r.erro);
+  }
+  /** A API recusou: o que ela aponta por campo vai para o campo; o resto vira o aviso do formulário. */
+  function recusar(erro: { mensagem: string; porCampo: Record<string, string> }) {
+    setEnviando(false);
+    const { campos: porCampo, geral } = errosDoFormularioDaApi(erro.porCampo);
+    const motivoDaApi = erro.porCampo.motivo;
+    if (Object.keys(porCampo).length > 0 || motivoDaApi) {
+      focar.current = true;
+      setErros({ ...errosAgora, ...porCampo, ...(motivoDaApi ? { motivo: motivoDaApi } : {}) });
+    }
+    setRecusa(geral ?? (Object.keys(porCampo).length > 0 ? null : erro.mensagem));
   }
 
   const quantosErros = Object.keys(erros).length;
-  return <Dialog title={emEdicao ? "Editar nota fiscal" : "Adicionar nota fiscal"} icon={emEdicao ? <Pencil size={20} /> : <FileText size={20} />} onClose={aoCancelar}
-    description={emEdicao ? `Altere os dados da nota nº ${emEdicao.numero}. O que já está preenchido fica como está.` : "Registro manual de uma nota já emitida, com o PDF ou o XML."}
-    footer={<Button type="submit" form="form-nota-fiscal" icon={emEdicao ? <Check size={16} /> : <Plus size={16} />}>{emEdicao ? "Salvar alterações" : "Adicionar nota"}</Button>}>
-    <form ref={formRef} id="form-nota-fiscal" className="ui-dialog-form" onSubmit={salvar} noValidate>
+  return <Dialog title={original ? "Editar nota fiscal" : "Adicionar nota fiscal"} icon={original ? <Pencil size={20} /> : <FileText size={20} />} onClose={aoCancelar}
+    description={original ? `Altere os dados da nota nº ${original.numero}. O que já está preenchido fica como está.` : "Registro manual de uma nota já emitida, com o PDF ou o XML."}
+    footer={<Button type="submit" form="form-nota-fiscal" loading={enviando} icon={original ? <Check size={16} /> : <Plus size={16} />}>{original ? "Salvar alterações" : "Adicionar nota"}</Button>}>
+    <form ref={formRef} id="form-nota-fiscal" className="ui-dialog-form" onSubmit={(e) => void salvar(e)} noValidate>
       {tentou && quantosErros ? <Alert tone="danger" title={quantosErros === 1 ? "Confira o campo destacado." : `Confira os ${quantosErros} campos destacados.`} /> : null}
+      {recusa ? <Alert tone="danger" title={recusa} /> : null}
+      {opcoesComFalha ? <Alert tone="warning" title="Não foi possível carregar os lançamentos e os clientes." /> : null}
 
       <section className="ui-dialog-section">
-        <SeletorEmCartoes legenda="Tipo da nota" nome="tipo-da-nota" valor={campos.tipo} aoMudar={trocarTipo} opcoes={TIPOS} />
-        <div data-campo="arquivo"><ArquivoDaNota valor={campos.arquivo} erro={erros.arquivo} iniciar={() => leituras.current.nova()} vale={(n) => leituras.current.vale(n)}
+        {original ? null : <SeletorEmCartoes legenda="Tipo da nota" nome="tipo-da-nota" valor={campos.tipo} aoMudar={trocarTipo} opcoes={TIPOS} />}
+        <div data-campo="arquivo"><ArquivoDaNotaCampo valor={campos.arquivo} erro={erros.arquivo} trocavel={Boolean(original?.arquivo) && !arquivoNovo} iniciar={() => leituras.current.nova()} vale={(n) => leituras.current.vale(n)}
           aoMudar={(arquivo, conteudo, leitura) => void anexar(arquivo, conteudo, leitura)} /></div>
         {lidoDoXml ? <p className={styles.lidoDoXml} role="status"><Info size={14} aria-hidden="true" />Dados lidos do XML; confira antes de salvar.</p> : null}
 
         <div className="ui-dialog-grid">
           <div data-campo="empresa">
             <CampoDeMenu label="Empresa" required options={empresas} value={campos.empresa || undefined} icon={<Building2 />} placeholder="Selecione a empresa" error={erros.empresa}
-              onChange={(v) => { if (v !== campos.empresa) digitar("empresa", { empresa: v as CompanyKey, lancamento: "" }); }} />
+              disabled={Boolean(original)} onChange={(v) => { if (v !== campos.empresa) digitar("empresa", { empresa: v as CompanyKey, lancamento: "" }); }} />
           </div>
           <div data-campo="lancamento"><CampoDeMenu label="Lançamento vinculado" options={opcoesDeLancamento} value={campos.empresa ? campos.lancamento || SEM_VINCULO : undefined} icon={<Link2 />} placeholder="Escolha a empresa primeiro"
             disabled={!campos.empresa} error={erros.lancamento} sempreComBusca dicaDaBusca="Buscar código ou descrição…"
@@ -159,7 +255,7 @@ export function AdicionarNotaFiscal({ hoje, tipoInicial, empresaInicial, nota: e
         <div className="ui-dialog-grid">
           <div data-campo="contraparteId"><CampoDeMenu label={entrada ? "Cliente" : "Fornecedor"} required options={opcoesDeContraparte} value={campos.contraparteId || undefined}
             icon={entrada ? <UserRound /> : <Truck />} placeholder={entrada ? "Selecione o cliente" : "Selecione o fornecedor"} sempreComBusca
-            dicaDaBusca={entrada ? "Buscar cliente…" : "Buscar fornecedor…"} error={erros.contraparteId}
+            dicaDaBusca={entrada ? "Digite o nome do cliente…" : "Buscar fornecedor…"} error={erros.contraparteId} aoBuscar={buscarContraparte}
             onChange={(v) => { if (v !== campos.contraparteId) digitar("contraparteId", { contraparteId: v, lancamento: "" }); }} /></div>
           <div data-campo="numero"><TextField label="Número" required inputMode="numeric" maxLength={14} placeholder="Ex.: 1287" value={campos.numero}
             onChange={(e) => digitar("numero", { numero: e.target.value })} error={erros.numero} /></div>
@@ -167,14 +263,18 @@ export function AdicionarNotaFiscal({ hoje, tipoInicial, empresaInicial, nota: e
           <div data-campo="valor"><CurrencyField label="Valor" required mascaraDeCentavos value={campos.valor} onValueChange={(v) => digitar("valor", { valor: v })} error={erros.valor}
             hint={avisoDoValor(campos.valor, escolhido) ? `Difere do lançamento (${valorEmReais(escolhido!.valor)}). Pode salvar assim.` : undefined} /></div>
         </div>
+        {original ? <div data-campo="motivo"><TextareaField label="Motivo da correção" required maxLength={MOTIVO_DO_CANCELAMENTO_MAX} value={motivo} error={erros.motivo}
+          onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: valor digitado errado" /></div> : null}
       </section>
     </form>
   </Dialog>;
 }
 
 /** Um arquivo só, PDF ou XML: o formato sai dos primeiros bytes, não do nome. */
-function ArquivoDaNota({ valor, erro, iniciar, vale, aoMudar }: {
+function ArquivoDaNotaCampo({ valor, erro, trocavel, iniciar, vale, aoMudar }: {
   valor: CamposDaNota["arquivo"]; erro: string | undefined;
+  /** Na edição, o arquivo que a nota já tem não se remove: troca-se por outro. */
+  trocavel: boolean;
   /** Abre uma leitura nova (a anterior fica obsoleta); `vale` diz se ela ainda é a mais recente. */
   iniciar: () => number; vale: (leitura: number) => boolean;
   aoMudar: (arquivo: CamposDaNota["arquivo"], conteudo: File | null, leitura: number) => void;
@@ -198,7 +298,9 @@ function ArquivoDaNota({ valor, erro, iniciar, vale, aoMudar }: {
       <li data-invalido={Boolean(erro) || undefined}>
         {valor.formato === "xml" ? <FileCode2 size={18} aria-hidden="true" /> : <FileText size={18} aria-hidden="true" />}
         <span><strong>{valor.nome}</strong><small>{valor.formato ? (valor.formato === "xml" ? "XML" : "PDF") : "Formato não reconhecido"} · {tamanhoDoArquivo(valor.tamanho)}</small></span>
-        <Button icon={<XIcon />} iconOnly size="sm" variant="secondary" aria-label={`Remover ${valor.nome}`} onClick={() => aoMudar(null, null, iniciar())} />
+        {trocavel
+          ? <Button size="sm" variant="secondary" icon={<UploadIcon />} onClick={() => input.current?.click()}>Trocar</Button>
+          : <Button icon={<XIcon />} iconOnly size="sm" variant="secondary" aria-label={`Remover ${valor.nome}`} onClick={() => aoMudar(null, null, iniciar())} />}
       </li>
     </ul> : <div className={`ui-file-dropzone ${styles.soltar}`} data-dragging={arrastando || undefined}
       onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }}

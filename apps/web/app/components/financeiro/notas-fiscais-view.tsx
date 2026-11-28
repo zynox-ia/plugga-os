@@ -1,35 +1,34 @@
 "use client";
 
-import type { CompanyKey, OpcoesDoFinanceiro } from "@plugga/shared";
+import type { CompanyKey, ListaDasNotas, NotaFiscalDetalhada, OpcoesDoFinanceiro, ResumoDoLadoDasNotas } from "@plugga/shared";
 import type { LucideIcon } from "lucide-react";
-import { ArrowDownLeft, ArrowUpRight, Building2, FileCode2, FileText, Filter, LayoutGrid, Link2, List, Paperclip, ReceiptText } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Building2, FileCode2, FileText, Filter, LayoutGrid, Link2, List, Paperclip, ReceiptText, TriangleAlert } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from "react";
 
 import { valorEmReais } from "../../lib/compras";
 import {
+  consultaDasNotas,
   localDaContraparte,
-  filtrarNotas,
-  notasDoLado,
+  notaApareceNosFiltros,
+  notaDaApi,
   periodosDasNotas,
   enfileirarGravacao,
   estadoDoEnderecoDasNotas,
   quantasNotas,
   reconhecerGravacao,
   visoesDasNotas,
-  resumoDoLado,
   ROTULO_DO_PERIODO_DAS_NOTAS,
   ROTULO_DO_TIPO_DA_NOTA,
   temFiltroNasNotas,
   tiposDaNota,
-  type ContraparteDaNota,
   type FiltrosDasNotas,
   type VisaoDasNotas,
-  type LancamentoParaNota,
   type NotaFiscal,
   type PeriodoDasNotas,
   type TipoDaNota,
 } from "../../lib/notas-fiscais";
+import { listarNotas } from "../../lib/notas-fiscais-api";
 import { escreverIntervaloNaUrl, type IntervaloLivre } from "../../lib/periodo-livre";
 import estilosClientes from "../clientes/tela-clientes.module.css";
 import estilosLista from "../pipelines/lista-de-negocios.module.css";
@@ -39,8 +38,8 @@ import { EmpresaComPonto, PontoDaEmpresa } from "../suprimentos/empresa";
 import { FiltroComBusca } from "../suprimentos/menu-com-busca";
 import { FiltroDePeriodo, type EscolhaDePeriodo } from "../filtro-de-periodo";
 import { CardsDasNotasFiscais } from "./cards-das-notas-fiscais";
-import { Button, IconPlus, IconSearch } from "../ui";
-import { proximaNotaAposExcluir, excluirNota } from "../../lib/notas-fiscais-acoes";
+import { Button, IconPlus, IconSearch, Skeleton } from "../ui";
+import { proximaNotaAposExcluir } from "../../lib/notas-fiscais-acoes";
 import { AcoesDaNotaFiscal } from "./acoes-da-nota-fiscal";
 import { AdicionarNotaFiscal } from "./adicionar-nota-fiscal";
 import { CancelarNotaFiscal, ExcluirNotaFiscal } from "./confirmar-da-nota-fiscal";
@@ -57,13 +56,15 @@ const LADO: Record<TipoDaNota, { icone: typeof ArrowDownLeft; descricao: string 
 const VISOES: Record<VisaoDasNotas, { rotulo: string; icone: LucideIcon }> = { cards: { rotulo: "Cards", icone: LayoutGrid }, lista: { rotulo: "Lista", icone: List } };
 const diaLegivel = (dia: string) => dia.split("-").reverse().join("/");
 
+const SEM_RESUMO: ResumoDoLadoDasNotas = { quantidade: 0, total: "0.00", semLancamento: 0, semArquivo: 0 };
+
 /**
- * Notas fiscais (PLU-361), PROTÓTIPO visual com dados de exemplo: o seletor
- * Entradas / Saídas, a lista do lado escolhido com filtros de empresa, período e
- * busca, a ficha de leitura e "Adicionar nota fiscal". Tudo em memória: nada vai
- * à API, e recarregar a página volta aos exemplos.
+ * Notas fiscais (PLU-361): o seletor Entradas / Saídas com o resumo de cada lado, a lista do lado escolhido com filtros
+ * de empresa, período (atalhos ou De e Até) e busca, a ficha com o histórico, "Adicionar nota fiscal" e as ações
+ * de editar, cancelar e excluir. Tudo vem da API: a primeira lista chega do servidor, e cada mudança de lado ou filtro
+ * pede de novo (com os estados de carregando, erro e vazio). O que cada pessoa pode fazer com uma nota é da API (`nota.pode`).
  */
-export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoInicial = "lista", opcoes, exemplos }: {
+export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoInicial = "lista", opcoes, inicial }: {
   hoje: string;
   ladoInicial: TipoDaNota;
   /** O período personalizado do endereço (?de=…&ate=…), já validado. */
@@ -71,13 +72,18 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
   /** A visão do endereço (?visao=cards|lista), já validada; a Lista é a padrão. */
   visaoInicial?: VisaoDasNotas;
   opcoes: OpcoesDoFinanceiro | null;
-  /** Os dados de exemplo chegam do servidor por props: o módulo deles nunca entra num bundle de cliente. */
-  exemplos: { notas: NotaFiscal[]; lancamentos: LancamentoParaNota[]; contrapartes: ContraparteDaNota[] };
+  /** A primeira lista, lida no servidor com o lado e o período do endereço; `erro` quando a leitura falhou. */
+  inicial: { lista: ListaDasNotas | null; erro: string | null };
 }) {
-  const [notas, setNotas] = useState<NotaFiscal[]>(exemplos.notas);
-  const { lancamentos, contrapartes } = exemplos;
+  const filtrosIniciais: FiltrosDasNotas = intervaloInicial ? { intervalo: intervaloInicial } : {};
+  const [lista, setLista] = useState<ListaDasNotas | null>(inicial.lista);
+  const [notas, setNotas] = useState<NotaFiscal[]>(() => inicial.lista?.itens.map(notaDaApi) ?? []);
+  const [carregando, setCarregando] = useState(false);
+  const [carregandoMais, setCarregandoMais] = useState(false);
+  const [erroDaLista, setErroDaLista] = useState<string | null>(inicial.erro);
+  const [versao, setVersao] = useState(0);
   const [lado, setLado] = useState<TipoDaNota>(ladoInicial);
-  const [filtros, setFiltros] = useState<FiltrosDasNotas>(intervaloInicial ? { intervalo: intervaloInicial } : {});
+  const [filtros, setFiltros] = useState<FiltrosDasNotas>(filtrosIniciais);
   const [visao, setVisao] = useState<VisaoDasNotas>(visaoInicial);
   const [busca, setBusca] = useState("");
   const [aberta, setAberta] = useState<string | null>(null);
@@ -111,12 +117,45 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
   const seletorRef = useRef<HTMLDivElement>(null);
   const visoesRef = useRef<HTMLDivElement>(null);
   const listaRef = useRef<HTMLElement>(null);
+  // A lista que a tela já tem vale para esta chave (lado, filtros e versão); mudou a chave, pede de novo.
+  const chave = JSON.stringify([lado, filtros, versao]);
+  const dadosDa = useRef<string | null>(inicial.lista || inicial.erro ? JSON.stringify([ladoInicial, filtrosIniciais, 0]) : null);
+  // Depois de salvar, cancelar ou excluir, a lista se atualiza por baixo, sem trocar pelo "carregando".
+  const silencioso = useRef(false);
+  const recarregar = (emSilencio = true) => { silencioso.current = emSilencio; setVersao((v) => v + 1); };
+  useEffect(() => {
+    if (dadosDa.current === chave) return;
+    const aborto = new AbortController();
+    const calado = silencioso.current;
+    silencioso.current = false;
+    if (!calado) { setCarregando(true); setErroDaLista(null); }
+    void listarNotas(consultaDasNotas(lado, filtros, hoje), aborto.signal).then((r) => {
+      if (aborto.signal.aborted) return;
+      setCarregando(false);
+      if (!r.ok) { if (!calado) setErroDaLista(r.erro.mensagem); return; }
+      dadosDa.current = chave;
+      setErroDaLista(null);
+      setLista(r.dados);
+      setNotas(r.dados.itens.map(notaDaApi));
+    });
+    return () => aborto.abort();
+  }, [chave, hoje]);
+  /** "Ver mais": as próximas notas do mesmo recorte, depois das que a tela já mostra. */
+  async function verMais() {
+    if (carregandoMais) return;
+    setCarregandoMais(true);
+    const r = await listarNotas(consultaDasNotas(lado, filtros, hoje, notas.length));
+    setCarregandoMais(false);
+    if (!r.ok) { setAviso(null); setErroDaLista(r.erro.mensagem); return; }
+    setLista(r.dados);
+    setNotas((atuais) => [...atuais, ...r.dados.itens.map(notaDaApi).filter((n) => !atuais.some((a) => a.id === n.id))]);
+  }
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 6000); return () => clearTimeout(t); }, [aviso]);
   useEffect(() => { if (!destaque) return; const t = setTimeout(() => setDestaque(null), 4000); return () => clearTimeout(t); }, [destaque]);
 
-  const filtradas = useMemo(() => filtrarNotas(notas, filtros, hoje), [notas, filtros, hoje]);
-  const doLado = notasDoLado(filtradas, lado);
+  const doLado = notas;
   const filtrado = temFiltroNasNotas(filtros);
+  const resumoDe = (tipo: TipoDaNota): ResumoDoLadoDasNotas | null => (lista ? (tipo === "entrada" ? lista.resumo.entradas : lista.resumo.saidas) ?? SEM_RESUMO : null);
   const rotulos = ROTULO_DO_TIPO_DA_NOTA[lado];
 
   function escolherLado(tipo: TipoDaNota) {
@@ -168,50 +207,72 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
   const mudarPeriodo = (escolha: EscolhaDePeriodo) => { mudarFiltros({ periodo: (escolha.atalho || undefined) as PeriodoDasNotas | undefined, intervalo: escolha.intervalo ?? undefined }); gravarIntervalo(escolha.intervalo); };
   const limpar = () => { setBusca(""); setFiltros({}); gravarIntervalo(null); };
 
-  function adicionada(nota: NotaFiscal) {
-    setNotas((atuais) => [nota, ...atuais]);
+  /** Adicionar: a nota nova tem de aparecer, então o lado dela entra e os filtros que a esconderiam saem; a lista se atualiza. */
+  function adicionada(detalhada: NotaFiscalDetalhada) {
+    const nota = notaDaApi(detalhada);
     setAdicionando(false);
-    escolherLado(nota.tipo);
-    // A nota nova tem de aparecer: os filtros que a esconderiam saem.
-    if (filtrarNotas([nota], filtros, hoje).length === 0) limpar();
+    const mudaDeLado = nota.tipo !== lado;
+    const esconde = !notaApareceNosFiltros(nota, filtros, hoje);
+    if (mudaDeLado) escolherLado(nota.tipo);
+    if (esconde) limpar();
+    if (!mudaDeLado && !esconde) recarregar();
     setDestaque(nota.id);
     setAviso("Nota fiscal adicionada.");
-    requestAnimationFrame(() => listaRef.current?.querySelector(`[data-nota="${nota.id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
   }
 
   /** Editar: a nota atualizada volta para o mesmo lugar da lista, destacada; o filtro que a esconderia sai. */
-  function editada(nota: NotaFiscal) {
+  function editada(detalhada: NotaFiscalDetalhada) {
+    const nota = notaDaApi(detalhada);
     setNotas((atuais) => atuais.map((n) => (n.id === nota.id ? nota : n)));
     setEditando(null);
-    escolherLado(nota.tipo);
-    if (filtrarNotas([nota], filtros, hoje).length === 0) limpar();
+    if (!notaApareceNosFiltros(nota, filtros, hoje)) limpar(); else recarregar();
     setDestaque(nota.id);
     setAviso("Nota fiscal atualizada.");
   }
   /** Cancelar: a nota fica na lista, cancelada (sai dos totais e do vínculo). */
-  function cancelada(nota: NotaFiscal) {
+  function cancelada(detalhada: NotaFiscalDetalhada) {
+    const nota = notaDaApi(detalhada);
     setNotas((atuais) => atuais.map((n) => (n.id === nota.id ? nota : n)));
     setCancelando(null);
     setAviso("Nota fiscal cancelada.");
+    recarregar();
   }
   /** Excluir: o foco vai para a nota seguinte (ou a anterior); sem nenhuma, para o primeiro botão da área (o do estado vazio). */
   function excluida(id: string) {
     const proxima = proximaNotaAposExcluir(doLado.map((n) => n.id), id);
-    setNotas((atuais) => excluirNota(atuais, id));
+    setNotas((atuais) => atuais.filter((n) => n.id !== id));
     setExcluindo(null);
     if (aberta === id) setAberta(null);
     setAviso("Nota fiscal excluída.");
+    recarregar();
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const alvo = (proxima ? listaRef.current?.querySelector<HTMLElement>(`[data-nota="${proxima}"] button`) : null) ?? listaRef.current?.querySelector<HTMLElement>("button");
       alvo?.focus();
     }));
   }
+  // A nota que acabou de ser salva vai para o meio da tela quando a lista a traz.
+  const rolou = useRef<string | null>(null);
+  useEffect(() => {
+    if (!destaque || rolou.current === destaque || !notas.some((n) => n.id === destaque)) return;
+    rolou.current = destaque;
+    requestAnimationFrame(() => listaRef.current?.querySelector(`[data-nota="${destaque}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
+  }, [destaque, notas]);
 
   const empresas = [{ value: "", label: "Todas as empresas", icon: <Building2 /> }, { value: "plugga", label: "Plugga", icon: <PontoDaEmpresa empresa="plugga" /> }, { value: "waze", label: "Waze Energia", icon: <PontoDaEmpresa empresa="waze" /> }];
   const atalhosDePeriodo = periodosDasNotas.map((p) => ({ value: p, label: ROTULO_DO_PERIODO_DAS_NOTAS[p] }));
   const notaAberta = aberta ? notas.find((n) => n.id === aberta) ?? null : null;
+  const notaEmEdicao = editando ? notas.find((n) => n.id === editando) ?? null : null;
+  const notaEmCancelamento = cancelando ? notas.find((n) => n.id === cancelando) ?? null : null;
+  const notaEmExclusao = excluindo ? notas.find((n) => n.id === excluindo) ?? null : null;
 
-  const vazio = doLado.length === 0 ? <div className="lista-negocios-vazia" role="status">
+  const carregandoLista = carregando ? <div className="lista-negocios-vazia" aria-busy="true"><Skeleton label="Carregando as notas fiscais" /></div> : null;
+  const comFalha = !carregando && erroDaLista && notas.length === 0 ? <div className="lista-negocios-vazia" role="alert">
+    <div className="lista-negocios-vazia-icone" aria-hidden="true"><TriangleAlert size={22} /></div>
+    <h3 className="lista-negocios-vazia-titulo">Não foi possível carregar as notas fiscais</h3>
+    <p className="lista-negocios-vazia-desc">{erroDaLista}</p>
+    <Button variant="secondary" size="sm" onClick={() => recarregar(false)}>Tentar de novo</Button>
+  </div> : null;
+  const vazio = carregandoLista ?? comFalha ?? (doLado.length === 0 ? <div className="lista-negocios-vazia" role="status">
     <div className="lista-negocios-vazia-icone" aria-hidden="true">{filtrado ? <Filter size={22} /> : <ReceiptText size={22} />}</div>
     <h3 className="lista-negocios-vazia-titulo">{filtrado ? `Nenhuma ${rotulos.singular} com esses filtros` : `Nenhuma ${rotulos.singular} ainda`}</h3>
     <p className="lista-negocios-vazia-desc">{filtrado
@@ -222,7 +283,7 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
     {filtrado
       ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button>
       : <Button size="sm" icon={<IconPlus />} onClick={() => setAdicionando(true)}>Adicionar nota fiscal</Button>}
-  </div> : null;
+  </div> : null);
 
   return <div className={`${estilosClientes.pagina} ${styles.pagina}`}>
     <header className={`${estilosPipelines.cabecalho} ${styles.cabecalho}`}>
@@ -241,7 +302,7 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
     <div ref={seletorRef} className={styles.seletor} role="tablist" aria-label="Notas de entrada ou de saída" onKeyDown={navegarLados}>
       {tiposDaNota.map((tipo) => {
         const { icone: Icone, descricao } = LADO[tipo];
-        const deste = resumoDoLado(notasDoLado(filtradas, tipo));
+        const deste = resumoDe(tipo);
         return <button key={tipo} type="button" role="tab" id={`notas-lado-${tipo}`} aria-selected={lado === tipo} aria-controls="notas-lista"
           tabIndex={lado === tipo ? 0 : -1} className={`${styles.lado} ${tipo === "entrada" ? styles.ladoEntrada : styles.ladoSaida}`} onClick={() => escolherLado(tipo)}>
           <span className={styles.ladoIcone} aria-hidden="true"><Icone size={18} /></span>
@@ -250,8 +311,8 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
             <span className={styles.ladoDescricao}>{descricao}</span>
           </span>
           <span className={styles.ladoNumeros}>
-            <span className={styles.ladoTotal}>{valorEmReais(deste.total)}</span>
-            <span className={styles.ladoQuantidade}>{quantasNotas(deste.quantidade)}</span>
+            <span className={styles.ladoTotal}>{deste ? valorEmReais(deste.total) : "—"}</span>
+            <span className={styles.ladoQuantidade}>{deste ? quantasNotas(deste.quantidade) : "Sem leitura"}</span>
           </span>
         </button>;
       })}
@@ -284,7 +345,7 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
 
     {aviso ? <p className="aviso aviso--sucesso" role="status">{aviso}</p> : null}
 
-    <section ref={listaRef} id="notas-lista" role="tabpanel" aria-labelledby={`notas-lado-${lado}`} className={visao === "lista" ? styles.conteudoLista : styles.conteudo}>
+    <section ref={listaRef} id="notas-lista" role="tabpanel" aria-labelledby={`notas-lado-${lado}`} aria-busy={carregando || undefined} className={visao === "lista" ? styles.conteudoLista : styles.conteudo}>
       {vazio ?? (visao === "cards" ? <CardsDasNotasFiscais notas={doLado} destaque={destaque} aoAbrir={setAberta} aoEditar={setEditando} aoCancelar={setCancelando} aoExcluir={setExcluindo} /> : <div className={`lista-negocios ${estilosLista.lista} ${estilosLancamentos.lista} ${styles.lista}`}>
         <ShellCard className="table-card lista-negocios-card">
           <div className={estilosLista.rolagemTabela} role="region" aria-label={`Notas de ${lado === "entrada" ? "entrada" : "saída"}: ${quantasNotas(doLado.length).toLowerCase()}`}>
@@ -323,18 +384,23 @@ export function NotasFiscaisView({ hoje, ladoInicial, intervaloInicial, visaoIni
           </div>
           {/* O rodapé da lista, como o da Lista de negócios: fecha o cartão e dá o fim à rolagem da tabela. */}
           <nav className="lista-paginacao" aria-label="Resumo da lista de notas">
-            <span className="lista-paginacao-info" role="status">Mostrando <strong>{doLado.length}</strong> {doLado.length === 1 ? "nota" : "notas"}{filtrado ? " com os filtros" : ""}</span>
+            <span className="lista-paginacao-info" role="status">Mostrando <strong>{doLado.length}</strong>{lista && lista.total > doLado.length ? ` de ${lista.total}` : ""} {(lista?.total ?? doLado.length) === 1 ? "nota" : "notas"}{filtrado ? " com os filtros" : ""}</span>
+            {lista && lista.total > doLado.length ? <Button variant="secondary" size="sm" loading={carregandoMais} onClick={() => void verMais()}>Ver mais</Button> : null}
           </nav>
         </ShellCard>
       </div>)}
+      {!vazio && visao === "cards" && lista && lista.total > doLado.length ? <nav className="lista-paginacao" aria-label="Resumo da lista de notas">
+        <span className="lista-paginacao-info" role="status">Mostrando <strong>{doLado.length}</strong> de {lista.total} notas{filtrado ? " com os filtros" : ""}</span>
+        <Button variant="secondary" size="sm" loading={carregandoMais} onClick={() => void verMais()}>Ver mais</Button>
+      </nav> : null}
     </section>
 
     {notaAberta ? <FichaDaNotaFiscal nota={notaAberta} aoFechar={() => setAberta(null)} /> : null}
-    {editando && notas.find((n) => n.id === editando) ? <AdicionarNotaFiscal key={editando} hoje={hoje} tipoInicial={lado} empresaInicial="" nota={notas.find((n) => n.id === editando)!} notas={notas}
-      contrapartes={contrapartes} lancamentos={lancamentos} aoCancelar={() => setEditando(null)} aoSalvar={editada} /> : null}
-    {cancelando && notas.find((n) => n.id === cancelando) ? <CancelarNotaFiscal nota={notas.find((n) => n.id === cancelando)!} hoje={hoje} por="Você" aoConfirmar={cancelada} aoVoltar={() => setCancelando(null)} /> : null}
-    {excluindo && notas.find((n) => n.id === excluindo) ? <ExcluirNotaFiscal nota={notas.find((n) => n.id === excluindo)!} aoConfirmar={() => excluida(excluindo)} aoVoltar={() => setExcluindo(null)} /> : null}
-    {adicionando ? <AdicionarNotaFiscal hoje={hoje} tipoInicial={lado} empresaInicial={filtros.empresa ?? ""} notas={notas} contrapartes={contrapartes}
-      lancamentos={lancamentos} aoCancelar={() => setAdicionando(false)} aoSalvar={adicionada} /> : null}
+    {notaEmEdicao ? <AdicionarNotaFiscal key={notaEmEdicao.id} hoje={hoje} tipoInicial={lado} empresaInicial="" nota={notaEmEdicao}
+      aoCancelar={() => setEditando(null)} aoSalvar={editada} /> : null}
+    {notaEmCancelamento ? <CancelarNotaFiscal nota={notaEmCancelamento} aoConfirmar={cancelada} aoVoltar={() => setCancelando(null)} /> : null}
+    {notaEmExclusao ? <ExcluirNotaFiscal nota={notaEmExclusao} aoConfirmar={() => excluida(notaEmExclusao.id)} aoVoltar={() => setExcluindo(null)} /> : null}
+    {adicionando ? <AdicionarNotaFiscal hoje={hoje} tipoInicial={lado} empresaInicial={filtros.empresa ?? ""}
+      aoCancelar={() => setAdicionando(false)} aoSalvar={adicionada} /> : null}
   </div>;
 }

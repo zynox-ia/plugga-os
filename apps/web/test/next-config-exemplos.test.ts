@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import nextConfig from "../next.config.ts";
 
 /**
- * Os dados de exemplo dos protótipos (notas-fiscais-exemplo.ts, prototipo-centro-de-custo-exemplos.ts,
+ * Os dados de exemplo dos protótipos (prototipo-centro-de-custo-exemplos.ts,
  * propostas-exemplo.ts...) chegam por `import()` dentro de um ramo que só existe em desenvolvimento. O
  * rastreador do Next lista o arquivo mesmo assim, e `output: "standalone"` o copiaria para a imagem Docker.
  * `outputFileTracingExcludes` tira esses arquivos de todos os traços; este teste garante que um arquivo de
@@ -34,18 +34,18 @@ describe("exemplos dos protótipos fora da imagem (outputFileTracingExcludes)", 
 
   it("o glob vale para todas as rotas do app", () => {
     for (const rota of ["/", "/financeiro/notas-fiscais", "/financeiro/centro-de-custo", "/financeiro/centro-de-custo/[projeto]", "/comercial/propostas"]) {
-      assert.ok(excluido(path.join(APP, "app/lib/notas-fiscais-exemplo.ts"), rota), rota);
+      assert.ok(excluido(path.join(APP, "app/lib/propostas-exemplo.ts"), rota), rota);
     }
   });
   it("cada arquivo de exemplo de protótipo existente está coberto, para não esquecer um novo", () => {
-    assert.ok(exemplos.length >= 3, "os exemplos atuais deviam ser encontrados");
+    assert.ok(exemplos.length >= 2, "os exemplos atuais deviam ser encontrados");
     for (const f of exemplos) assert.ok(excluido(f), `${path.relative(APP, f)} vai para a imagem: cubra-o em outputFileTracingExcludes`);
   });
   it("os exemplos conhecidos estão cobertos", () => {
-    for (const nome of ["notas-fiscais-exemplo.ts", "prototipo-centro-de-custo-exemplos.ts", "propostas-exemplo.ts"]) assert.ok(excluido(path.join(APP, "app/lib", nome)), nome);
+    for (const nome of ["prototipo-centro-de-custo-exemplos.ts", "propostas-exemplo.ts"]) assert.ok(excluido(path.join(APP, "app/lib", nome)), nome);
   });
   it("o código real dos protótipos (portões, tipos, cálculos) não é excluído", () => {
-    for (const nome of ["notas-fiscais.ts", "prototipo-centro-de-custo.ts", "prototipo-das-notas-fiscais.ts", "prototipo-das-propostas.ts", "propostas.ts"]) {
+    for (const nome of ["notas-fiscais.ts", "prototipo-centro-de-custo.ts", "prototipo-das-propostas.ts", "propostas.ts"]) {
       assert.equal(excluido(path.join(APP, "app/lib", nome)), false, nome);
     }
   });

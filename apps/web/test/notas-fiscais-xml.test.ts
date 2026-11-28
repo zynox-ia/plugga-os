@@ -3,9 +3,15 @@ import { describe, it } from "node:test";
 
 import { dadosDaNfe } from "@plugga/shared";
 
-import { CONTRAPARTES_DE_EXEMPLO } from "../app/lib/notas-fiscais-exemplo.ts";
 import { empresaPeloNome, preencherComANfe } from "../app/lib/notas-fiscais-xml.ts";
-import type { CamposDaNota } from "../app/lib/notas-fiscais.ts";
+import type { CamposDaNota, ContraparteDaNota } from "../app/lib/notas-fiscais.ts";
+
+/** Contrapartes INVENTADAS, no formato que a API devolve. */
+const CONTRAPARTES_DE_EXEMPLO: readonly ContraparteDaNota[] = [
+  { id: "c-ponte", nome: "Mercado Ponte Nova", papel: "cliente", cidade: "Manaus", uf: "AM" },
+  { id: "f-cabos", nome: "Distribuidora Amazônia Cabos", papel: "fornecedor", cidade: "Manaus", uf: "AM" },
+  { id: "f-solar", nome: "Solar Peças Distribuidora", papel: "fornecedor", cidade: "São Paulo", uf: "SP" },
+];
 
 /** Uma NF-e INVENTADA, só com a estrutura que a regra lê (nada de nota real). */
 function nfe({ numero = "000045901", emissao = "<dhEmi>2026-11-20T10:15:00-04:00</dhEmi>", valor = "8432.17", emitente = "Distribuidora Amazônia Cabos", destinatario = "Waze Energia", prefixo = "" } = {}) {
@@ -21,6 +27,7 @@ function nfe({ numero = "000045901", emissao = "<dhEmi>2026-11-20T10:15:00-04:00
 </${prefixo}nfeProc>`;
 }
 
+const CHAVE = "13261100000000000191550010000459011000459019";
 const vazios = (parcial: Partial<CamposDaNota> = {}): CamposDaNota => ({
   tipo: "entrada", empresa: "", numero: "", emitidaEm: "2026-11-27", valor: "", contraparteId: "", lancamento: "", arquivo: null, ...parcial,
 });
@@ -40,6 +47,19 @@ describe("o XML preenche o formulário (PLU-361)", () => {
     const { campos, preenchidos } = preencherComANfe(vazios(), dadosDaNfe(nfe()), contexto());
     assert.deepEqual({ ...campos, arquivo: undefined }, { tipo: "saida", empresa: "waze", numero: "45901", emitidaEm: "2026-11-20", valor: "8432.17", contraparteId: "f-cabos", lancamento: "", arquivo: undefined });
     assert.deepEqual(preenchidos, ["tipo", "empresa", "numero", "emitidaEm", "valor", "contraparteId"]);
+  });
+
+  it("o XML de NF-e também leva o modelo, a série e a chave de acesso à nota (a API confere com o arquivo)", () => {
+    const xml = nfe().replace(/Id="NFe\d+"/, `Id="NFe${CHAVE}"`).replace("<nNF>", "<serie>1</serie><nNF>");
+    const { campos } = preencherComANfe(vazios(), dadosDaNfe(xml), contexto());
+    assert.equal(campos.modelo, "nfe");
+    assert.equal(campos.serie, "1");
+    assert.equal(campos.chaveDeAcesso, CHAVE);
+    // Sem série ou sem chave (não é uma NF-e inteira), o formulário não afirma nada disso.
+    const semSerie = preencherComANfe(vazios(), dadosDaNfe(nfe()), contexto()).campos;
+    assert.equal(semSerie.modelo, undefined);
+    assert.equal(semSerie.serie, undefined);
+    assert.equal(semSerie.chaveDeAcesso, undefined);
   });
 
   it("nota emitida pela Plugga: vira entrada, e o cliente só entra se o nome bater exatamente", () => {

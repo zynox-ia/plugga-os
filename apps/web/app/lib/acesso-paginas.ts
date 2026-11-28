@@ -3,7 +3,6 @@ import { alcancaPlataforma, alcancaTela, papelDoAcesso, telasPorDepartamento, ty
 import { integracoesParaAcesso } from "./integracoes.ts";
 import { podeVerCompras } from "./papel-em-compras.ts";
 import { engenhariaHabilitado, financeiroHabilitado, prototipoDoCentroDeCustoHabilitado, type AmbienteDosRecursos } from "./recursos.ts";
-import { prototipoDasNotasFiscais } from "./prototipo-das-notas-fiscais.ts";
 import { prototipoDasPropostas } from "./prototipo-das-propostas.ts";
 
 /**
@@ -98,8 +97,8 @@ export function fechadaPeloPortaoDoFinanceiro(pathname: string, ambiente?: Ambie
   // O protótipo do Centro de custo (PLU-362), com dados de exemplo, não existe fora do desenvolvimento,
   // nem com o Financeiro ligado pela variável (o build da CI): 404 do middleware.
   if (segmentos[1] === "centro-de-custo") return !prototipoDoCentroDeCustoHabilitado(ambiente);
-  // O mesmo para o protótipo das Notas fiscais (PLU-361).
-  return segmentos[1] === "notas-fiscais" && !prototipoDasNotasFiscais(ambiente);
+  // As Notas fiscais (PLU-361) são uma tela real: só o portão do Financeiro as fecha, e a tela Fiscal as abre.
+  return false;
 }
 
 /**

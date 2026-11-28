@@ -4,7 +4,7 @@ import { FileText, Link2, Unlink } from "lucide-react";
 import type { CSSProperties } from "react";
 
 import { valorEmReais } from "../../lib/compras";
-import type { NotaFiscal } from "../../lib/notas-fiscais";
+import { ROTULO_DO_MODELO, type NotaFiscal } from "../../lib/notas-fiscais";
 import estilosClientes from "../clientes/tela-clientes.module.css";
 import { EmpresaComPonto } from "../suprimentos/empresa";
 import { AcoesDaNotaFiscal } from "./acoes-da-nota-fiscal";
@@ -36,7 +36,7 @@ function CardDaNota({ nota, indice, destacada, aoAbrir, aoEditar, aoCancelar, ao
     <div className={estilosLancamentos.topo}>
       <span className={`${estilosLancamentos.caixa} ${styles.iconeDaNota}`} aria-hidden="true"><FileText size={20} /></span>
       <div className={estilosLancamentos.canto}>
-        <span className={styles.numeroDaNota}>NF-e nº {nota.numero}</span><span aria-hidden="true">·</span><EmpresaComPonto empresa={nota.empresa} curto />
+        <span className={styles.numeroDaNota}>{ROTULO_DO_MODELO[nota.modelo]} nº {nota.numero}</span><span aria-hidden="true">·</span><EmpresaComPonto empresa={nota.empresa} curto />
       </div>
     </div>
     <div className={estilosLancamentos.quem}>
