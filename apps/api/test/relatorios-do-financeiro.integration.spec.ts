@@ -103,7 +103,8 @@ describe.skipIf(!HABILITADO)("relatório por categoria no Postgres", () => {
     ids.contaPlugga2 = (await prisma.contaCorrente.create({ data: { companyId: "plugga", nome: `${marca} conta P2` } })).id;
     ids.contaWaze = (await prisma.contaCorrente.create({ data: { companyId: "waze", nome: `${marca} conta W` } })).id;
     // Grupos com a marca no segundo nível, para não colidir com o seed nem com as outras suítes.
-    const nivel = String(10 + (parseInt(marca.slice(4), 16) % 89));
+    // Faixa 55–99, disjunta da de financeiro-cadastros (10–54): as suítes rodam em paralelo no mesmo banco.
+    const nivel = String(55 + (parseInt(marca.slice(4), 16) % 45));
     const sufixo = String(parseInt(marca.slice(4), 16) % 100_000);
     codigos.grupoImpostos = `8.${nivel}`;
     codigos.grupoReceitas = `7.${nivel}`;
