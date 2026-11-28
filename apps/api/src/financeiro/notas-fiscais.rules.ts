@@ -3,6 +3,7 @@ import {
   LIMITE_DA_LEITURA_DO_XML,
   alcancaTela,
   formatoDoArquivoDaNota,
+  INICIO_DO_ARQUIVO_DA_NOTA_BYTES,
   lerXmlDaNota,
   type Acesso,
   type CompanyKey,
@@ -167,7 +168,7 @@ export function conferirArquivoDaNota(
   if (conteudo.length === 0) return vazio;
   if (conteudo.length > ARQUIVO_DA_NOTA_MAX_BYTES) return { ...vazio, grande: true };
   // Só a triagem pelos primeiros bytes (BOM, espaços e a primeira marca); quem decide o que o XML é, é o leitor.
-  const formato = formatoDoArquivoDaNota(conteudo.subarray(0, 65_536));
+  const formato = formatoDoArquivoDaNota(conteudo.subarray(0, INICIO_DO_ARQUIVO_DA_NOTA_BYTES));
   if (formato === null) return vazio;
   if (formato === "pdf") return { ...vazio, formato, tipo: "application/pdf" };
   if (conteudo.length > LIMITE_DA_LEITURA_DO_XML) return { ...vazio, formato, tipo: "application/xml", xmlGrande: true };

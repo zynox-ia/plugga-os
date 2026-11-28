@@ -12,7 +12,9 @@ import {
   errosDoFormularioDaApi,
   estadoDoEnderecoDasNotas,
   formatoPeloConteudo,
+  INICIO_DO_ARQUIVO_DA_NOTA_BYTES,
   intervaloDasNotas,
+  lerInicioDoArquivo,
   notaApareceNosFiltros,
   localDaContraparte,
   notaDaApi,
@@ -171,6 +173,21 @@ describe("arquivo conferido pelo conteúdo", () => {
     assert.match(problemaDoArquivo({ tamanho: 10, formato: null })!, /PDF \(DANFE\) ou o XML/);
     assert.equal(problemaDoArquivo({ tamanho: 10, formato: "xml" }), null);
     assert.match(problemaDoArquivo({ tamanho: 3 * 1024 * 1024, formato: "xml" })!, /passa de 2 MB/);
+  });
+});
+
+describe("o trecho inicial que decide o formato é o mesmo da API", () => {
+  it("o navegador lê o mesmo trecho que a API (64 KiB), não só os primeiros bytes", async () => {
+    assert.equal(INICIO_DO_ARQUIVO_DA_NOTA_BYTES, 65_536);
+    // Um XML que começa por um comentário de 1 KB (o prólogo tem espaço de sobra): a primeira marca só aparece depois dos 64 primeiros bytes.
+    const xml = new Blob([`<!-- ${"x".repeat(1000)} -->
+<NFe/>`]);
+    assert.equal(formatoPeloConteudo(new Uint8Array(await xml.slice(0, 64).arrayBuffer())), "xml", "o comentário já abre o XML");
+    const comEspacos = new Blob([" ".repeat(200), "<NFe/>"]);
+    assert.equal(formatoPeloConteudo(new Uint8Array(await comEspacos.slice(0, 64).arrayBuffer())), null, "com 64 bytes só se vê espaço");
+    assert.equal(formatoPeloConteudo(await lerInicioDoArquivo(comEspacos)), "xml");
+    assert.equal((await lerInicioDoArquivo(new Blob([new Uint8Array(100_000)]))).length, 65_536);
+    assert.equal((await lerInicioDoArquivo(new Blob(["%PDF-1.7"]))).length, 8);
   });
 });
 

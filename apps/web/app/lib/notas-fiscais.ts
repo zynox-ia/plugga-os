@@ -1,6 +1,7 @@
 import {
   ARQUIVO_DA_NOTA_MAX_BYTES as TETO_DO_ARQUIVO_DA_NOTA,
   formatoDoArquivoDaNota,
+  INICIO_DO_ARQUIVO_DA_NOTA_BYTES as INICIO_DO_ARQUIVO,
   type CompanyKey,
   type CriarNota,
   type EditarNota,
@@ -207,6 +208,10 @@ export const ARQUIVO_DA_NOTA_MAX_BYTES = TETO_DO_ARQUIVO_DA_NOTA;
 
 /** O formato pelo conteúdo, não pelo nome (a mesma regra da API). */
 export const formatoPeloConteudo = formatoDoArquivoDaNota;
+
+/** Quantos bytes do começo do arquivo o navegador lê para decidir o formato: os mesmos que a API lê. */
+export const INICIO_DO_ARQUIVO_DA_NOTA_BYTES = INICIO_DO_ARQUIVO;
+export const lerInicioDoArquivo = async (arquivo: Blob): Promise<Uint8Array> => new Uint8Array(await arquivo.slice(0, INICIO_DO_ARQUIVO_DA_NOTA_BYTES).arrayBuffer());
 
 export function problemaDoArquivo(arquivo: { tamanho: number; formato: FormatoDoArquivo | null } | null): string | null {
   if (!arquivo) return null;

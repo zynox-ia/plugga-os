@@ -241,6 +241,12 @@ export type OpcoesDasNotas = z.infer<typeof opcoesDasNotasSchema>;
 export type FormatoDoArquivoDaNota = "pdf" | "xml";
 
 /**
+ * Quantos bytes do começo do arquivo decidem o formato (`formatoDoArquivoDaNota`): a API e o navegador leem o mesmo trecho, de modo que
+ * um XML com prólogo longo (BOM, espaços, comentários) não é aceito por um e recusado pelo outro.
+ */
+export const INICIO_DO_ARQUIVO_DA_NOTA_BYTES = 64 * 1024;
+
+/**
  * O formato pelo conteúdo, nunca pelo nome: PDF começa com "%PDF-" (depois do BOM); XML começa, depois do BOM e de espaços, por `<`
  * seguido de letra, de `?` (declaração ou instrução de processamento) ou de `!--` (comentário). Só a triagem: quem decide se é
  * um XML bem formado, e de que tipo, é o leitor (`lerXmlDaNota`). `<!DOCTYPE` e `<![CDATA[` no início não são XML de nota.

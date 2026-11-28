@@ -11,6 +11,7 @@ import {
   corpoDoRegistro,
   errosDoFormularioDaApi,
   formatoPeloConteudo,
+  lerInicioDoArquivo,
   lancamentoParaNotaDaApi,
   ORDEM_DOS_CAMPOS,
   ROTULO_DA_EMPRESA_NA_NOTA,
@@ -285,7 +286,7 @@ function ArquivoDaNotaCampo({ valor, erro, trocavel, iniciar, vale, aoMudar }: {
   async function escolher(arquivo: File | undefined) {
     if (!arquivo) return;
     const leitura = iniciar();
-    const inicio = new Uint8Array(await arquivo.slice(0, 64).arrayBuffer());
+    const inicio = await lerInicioDoArquivo(arquivo);
     if (!vale(leitura)) return;
     aoMudar({ nome: arquivo.name, tamanho: arquivo.size, formato: formatoPeloConteudo(inicio) }, arquivo, leitura);
   }
