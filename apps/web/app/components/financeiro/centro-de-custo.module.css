@@ -198,10 +198,17 @@ a.linha:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2p
   scroll-margin-top: 16px;
 }
 
-.ficha { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 16px; margin: 0; }
-.ficha div { display: grid; gap: 1px; min-width: 0; }
-.ficha dt { color: var(--ui-muted); font-size: 12px; }
-.ficha dd { margin: 0; overflow: hidden; font-size: 13px; text-overflow: ellipsis; }
+/* A ficha do projeto: lista de definição leve, sem caixa por célula. O contêiner decide as colunas pela largura
+   do próprio bloco (a ficha em modal é larga; a coluna lateral da página é estreita). */
+.fichaDoProjeto { display: grid; gap: 16px; container-type: inline-size; }
+.grupoDaFicha { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; margin: 0; }
+.grupoDaFicha > div { display: grid; align-content: start; gap: 2px; min-width: 0; }
+.grupoDaFicha dt { color: var(--ui-muted); font-size: 12px; line-height: 16px; }
+.grupoDaFicha dd { margin: 0; font-size: 14px; font-weight: 400; line-height: 20px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.grupoDeDinheiro { padding-top: 16px; border-top: 1px solid color-mix(in srgb, var(--ui-divider) 60%, transparent); }
+.responsavel { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.iniciais { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, var(--ui-primary) 9%, var(--ui-surface)); color: var(--ui-primary); font-size: 11px; line-height: 1; }
+@container (min-width: 480px) { .grupoDaFicha { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 .vazioDoProjeto { display: grid; justify-items: center; gap: 6px; padding: 24px 16px; text-align: center; }
 .vazioDoProjeto h2 { margin: 0; font-size: 16px; font-weight: 500; }
@@ -214,7 +221,6 @@ a.linha:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2p
   .linha:not(:has(> .marca)) .lado { padding-left: 0; }
   .lado strong, .lado small { white-space: normal; }
   .texto strong { white-space: normal; }
-  .ficha { grid-template-columns: minmax(0, 1fr); }
   .orcamento { justify-items: start; }
 }
 

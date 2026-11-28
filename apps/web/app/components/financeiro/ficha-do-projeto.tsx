@@ -16,6 +16,7 @@ import { iconeDoProjeto, TOM_DA_SITUACAO } from "./centro-de-custo-partes";
 import styles from "./centro-de-custo.module.css";
 import { NovaDespesa } from "./nova-despesa";
 import { NovaEntradaDoProjeto } from "./nova-entrada-do-projeto";
+import { ResumosDaVisaoGeral } from "./resumos-da-visao-geral";
 import {
   ComprasDoProjeto,
   DadosDoProjeto,
@@ -129,7 +130,7 @@ export function FichaDoProjeto({ projeto: p, outros, abre, hrefDe, aoFechar }: {
             {vazio ? <VazioDoProjeto /> : null}
             <section className={visao.secao} aria-labelledby={`${id}-dados`}>
               <h3 id={`${id}-dados`}>Ficha do projeto</h3>
-              <DadosDoProjeto projeto={p} abre={abre} className={visao.grade} />
+              <DadosDoProjeto projeto={p} abre={abre} />
             </section>
             <section className={visao.secao} aria-labelledby={`${id}-vencimentos`}>
               <h3 id={`${id}-vencimentos`}>Próximos vencimentos</h3>
@@ -139,6 +140,7 @@ export function FichaDoProjeto({ projeto: p, outros, abre, hrefDe, aoFechar }: {
               <h3 id={`${id}-outros`}>Outros projetos de {p.cliente.nome}</h3>
               <ListaDeOutrosProjetos outros={outros} hrefDe={hrefDe} />
             </section> : null}
+            <ResumosDaVisaoGeral projeto={p} id={id} aoVerTodos={setAba} />
           </div> : null}
           {aba === "entradas" ? <EntradasDoProjeto projeto={p} abre={abre} /> : null}
           {aba === "saidas" ? <SaidasDoProjeto projeto={p} abre={abre} /> : null}

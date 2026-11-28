@@ -139,3 +139,51 @@
   .corpo strong, .corpo small { white-space: normal; }
   .grupoTotal small { display: none; }
 }
+
+/* ---------------------------------------------------------------- resumos na Visão geral da ficha (Material e Compras) */
+
+.resumosDoLado { container-type: inline-size; }
+.resumosGrade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.resumoDoLado {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 4px;
+  min-width: 0;
+  padding: 16px 20px;
+  border: 1px solid color-mix(in srgb, var(--ui-divider) 70%, transparent);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--ui-surface) 70%, transparent);
+}
+.resumoTopo { display: flex; align-items: center; gap: 10px; min-width: 0; margin-bottom: 8px; }
+.resumoIcone { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; color: var(--ui-primary); background: color-mix(in srgb, var(--ui-primary) 7%, var(--ui-surface)); }
+.resumoIcone svg { stroke-width: 1.5; }
+.resumoTopo h3 { flex: 1; min-width: 0; margin: 0; color: var(--ui-muted); font-size: 12px; font-weight: 500; line-height: 16px; }
+.resumoTotal { display: grid; flex: none; justify-items: end; font-variant-numeric: tabular-nums; }
+.resumoTotal strong { font-size: 16px; font-weight: 500; line-height: 22px; letter-spacing: -0.01em; }
+.resumoTotal small { color: var(--ui-muted); font-size: 12px; line-height: 16px; }
+.resumoLinhas { display: grid; align-content: start; margin: 0; padding: 0; list-style: none; }
+.resumoLinhas > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--ui-divider) 60%, transparent); }
+.resumoNome { display: grid; min-width: 0; }
+.resumoNome > span { overflow: hidden; font-size: 14px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.resumoNome small { overflow: hidden; color: var(--ui-muted); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.resumoValor { flex: none; font-size: 14px; font-variant-numeric: tabular-nums; line-height: 20px; white-space: nowrap; }
+.resumoVazio { margin: 0; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--ui-divider) 60%, transparent); color: var(--ui-muted); font-size: 14px; }
+.verTodos {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  margin-top: 4px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-primary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.verTodos svg { stroke-width: 1.5; transition: transform 0.15s ease; }
+.verTodos:hover svg { transform: translateX(2px); }
+.verTodos:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; border-radius: 4px; }
+@container (max-width: 640px) { .resumosGrade { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .verTodos svg { transition: none; } }

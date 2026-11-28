@@ -91,24 +91,34 @@ export function VazioDoProjeto({ acao }: { acao?: ReactNode }) {
   </section>;
 }
 
-/** Os dados do cadastro do projeto; `className` escolhe a grade (a da ficha em modal ou a da página). */
-export function DadosDoProjeto({ projeto: p, abre, className }: { projeto: Projeto; abre: TelasDeOrigem; className: string | undefined }) {
+const iniciais = (nome: string) => nome.trim().split(/s+/).slice(0, 2).map((parte) => parte[0]).join("").toUpperCase();
+
+/**
+ * Os dados do cadastro do projeto como lista de definição leve, sem caixa por célula: o rótulo pequeno em cor
+ * secundária e o valor embaixo, em 3 colunas (2 no celular e na coluna estreita da página). Dois grupos, separados
+ * por um fio: o que é do projeto e o que é de dinheiro.
+ */
+export function DadosDoProjeto({ projeto: p, abre }: { projeto: Projeto; abre: TelasDeOrigem }) {
   const r = resumoDoProjeto(p);
-  return <dl className={className}>
-    <div><dt>Cliente</dt><dd>{abre.clientes ? <Link href={ROTA_DA_ORIGEM.clientes.href} className={styles.origem} title={`Abrir ${p.cliente.nome} em Clientes`}>{p.cliente.nome}</Link> : p.cliente.nome}</dd></div>
-    <div><dt>Empresa</dt><dd><EmpresaComPonto empresa={p.empresa} /></dd></div>
-    <div><dt>Tipo</dt><dd>{ROTULO_DA_CLASSE[p.classe]} · {p.tipo}</dd></div>
-    <div><dt>Situação</dt><dd>{ROTULO_DA_SITUACAO[p.situacao]}</dd></div>
-    <div><dt>Responsável</dt><dd>{p.responsavel ?? "—"}</dd></div>
-    <div><dt>Início</dt><dd>{p.inicio ? dataCurta(p.inicio) : "—"}</dd></div>
-    <div><dt>Orçamento</dt><dd>{p.orcamento ? reais(p.orcamento) : "Sem orçamento"}</dd></div>
-    <div><dt>Resultado previsto</dt><dd className={r.resultadoPrevisto < 0 ? styles.negativo : undefined}>{reais(r.resultadoPrevisto)}</dd></div>
-  </dl>;
+  return <div className={styles.fichaDoProjeto}>
+    <dl className={styles.grupoDaFicha} aria-label="Dados do projeto">
+      <div><dt>Cliente</dt><dd>{abre.clientes ? <Link href={ROTA_DA_ORIGEM.clientes.href} className={styles.origem} title={`Abrir ${p.cliente.nome} em Clientes`}>{p.cliente.nome}</Link> : p.cliente.nome}</dd></div>
+      <div><dt>Empresa</dt><dd><EmpresaComPonto empresa={p.empresa} /></dd></div>
+      <div><dt>Tipo</dt><dd>{ROTULO_DA_CLASSE[p.classe]} · {p.tipo}</dd></div>
+      <div><dt>Situação</dt><dd>{ROTULO_DA_SITUACAO[p.situacao]}</dd></div>
+      <div><dt>Início</dt><dd>{p.inicio ? dataCurta(p.inicio) : "—"}</dd></div>
+      <div><dt>Responsável</dt><dd>{p.responsavel ? <span className={styles.responsavel}><span className={styles.iniciais} aria-hidden="true">{iniciais(p.responsavel)}</span>{p.responsavel}</span> : "—"}</dd></div>
+    </dl>
+    <dl className={`${styles.grupoDaFicha} ${styles.grupoDeDinheiro}`} aria-label="Valores do projeto">
+      <div><dt>Orçamento</dt><dd>{p.orcamento ? reais(p.orcamento) : "Sem orçamento"}</dd></div>
+      <div><dt>Resultado previsto</dt><dd className={r.resultadoPrevisto < 0 ? styles.negativo : undefined}>{reais(r.resultadoPrevisto)}</dd></div>
+    </dl>
+  </div>;
 }
 
 export function CadastroDoProjeto({ projeto: p, abre }: { projeto: Projeto; abre: TelasDeOrigem }) {
   return <Bloco titulo="Ficha do projeto" icone={<ClipboardList size={16} aria-hidden="true" />} sub={abre.projetos ? <>Cadastro em <Link href={ROTA_DA_ORIGEM.projetos.href} className={styles.origem}>Projetos, na Engenharia</Link>.</> : "Cadastro em Projetos, na Engenharia."}>
-    <DadosDoProjeto projeto={p} abre={abre} className={styles.ficha} />
+    <DadosDoProjeto projeto={p} abre={abre} />
   </Bloco>;
 }
 
