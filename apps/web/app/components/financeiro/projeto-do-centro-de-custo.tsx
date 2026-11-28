@@ -10,6 +10,7 @@ import {
   ROTA_DO_CENTRO_DE_CUSTO,
   ROTULO_DA_CLASSE,
   ROTULO_DA_SITUACAO,
+  notasDoResumo,
   projetoVazio,
   vencimentosDoProjeto,
   type Projeto,
@@ -20,7 +21,7 @@ import estilosPipelines from "../pipelines/tela-pipelines.module.css";
 import { CardDeMetrica } from "../suprimentos/card-de-metrica";
 import { EmpresaComPonto } from "../suprimentos/empresa";
 import { Badge } from "../ui";
-import { BarraDoOrcamento, iconeDoProjeto, TOM_DA_SITUACAO } from "./centro-de-custo-partes";
+import { BarraDoOrcamento, iconeDoProjeto, NotaEmLinhas, TOM_DA_SITUACAO } from "./centro-de-custo-partes";
 import styles from "./centro-de-custo.module.css";
 import telas from "./financeiro-telas.module.css";
 import { Bloco, ComprasDoProjeto, EntradasDoProjeto, MaterialDoProjeto, ROTA_DA_ORIGEM, SaidasDoProjeto, type TelasDeOrigem } from "./registros-do-projeto";
@@ -43,12 +44,12 @@ export { Bloco, ComprasDoProjeto, EntradasDoProjeto, MaterialDoProjeto, SaidasDo
  */
 export function ResumoDoProjeto({ projeto: p }: { projeto: Projeto }) {
   const r = resumoDoProjeto(p);
-  const composicao = [`pago ${reais(r.pago)}`, r.material ? `material ${reais(r.material)}` : null, r.aPagar ? `+ ${reais(r.aPagar)} a pagar` : null].filter(Boolean).join(" · ");
+  const notas = notasDoResumo(r);
   return <div className={`${styles.metricas} ${styles.metricasDoProjeto} ${r.orcamento ? "" : styles.metricasSemOrcamento}`} role="group" aria-label={`Resumo do centro de custo de ${p.nome}`}>
-    <CardDeMetrica rotulo="Recebido" valor={reais(r.recebido)} icone={<ArrowDownLeft />} nota={r.aReceber ? `+ ${reais(r.aReceber)} a receber` : "nada a receber"} />
-    <CardDeMetrica rotulo="Gasto" valor={reais(r.gasto)} icone={<ArrowUpRight />} nota={composicao} />
+    <CardDeMetrica rotulo="Recebido" valor={reais(r.recebido)} icone={<ArrowDownLeft />} nota={<NotaEmLinhas linhas={notas.recebido} />} />
+    <CardDeMetrica rotulo="Gasto" valor={reais(r.gasto)} icone={<ArrowUpRight />} nota={<NotaEmLinhas linhas={notas.gasto} />} />
     <CardDeMetrica rotulo="Resultado" valor={<span className={r.resultado < 0 ? styles.negativo : undefined}>{reais(r.resultado)}</span>} icone={<Scale />}
-      nota={r.aReceber || r.aPagar ? `recebido menos gasto · previsto ${reais(r.resultadoPrevisto)}` : "recebido menos gasto"} />
+      nota={<NotaEmLinhas linhas={notas.resultado} />} />
     {/* A mesma barra dos cards, no estilo da barra do Estoque. */}
     {r.orcamento ? <CardDeMetrica rotulo="Orçamento consumido" icone={<Wallet />}
       valor={<span className={r.orcamento.estourou ? styles.negativo : undefined}>{r.orcamento.percentual}%</span>}

@@ -12,6 +12,7 @@ import {
   dataCurta,
   filtrarProjetos,
   hrefDosProjetos,
+  notasDosTotais,
   projetosPorCliente,
   reais,
   resumoDoProjeto,
@@ -33,7 +34,7 @@ import { CardDeMetrica } from "../suprimentos/card-de-metrica";
 import { EmpresaComPonto, PontoDaEmpresa } from "../suprimentos/empresa";
 import { FiltroComBusca } from "../suprimentos/menu-com-busca";
 import { Badge, Button, IconPlus, IconSearch } from "../ui";
-import { BarraDoOrcamento, iconeDoProjeto, Orcamento, TOM_DA_SITUACAO } from "./centro-de-custo-partes";
+import { BarraDoOrcamento, iconeDoProjeto, NotaEmLinhas, Orcamento, TOM_DA_SITUACAO } from "./centro-de-custo-partes";
 import styles from "./centro-de-custo.module.css";
 import { FichaDoProjeto } from "./ficha-do-projeto";
 import estilosCards from "./lancamentos.module.css";
@@ -152,9 +153,9 @@ export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, pro
     </header>
 
     <div className={`${styles.metricas} ${styles.metricasDaLista}`} role="group" aria-label="Resumo dos projetos mostrados" style={{ "--colunas": 4 } as CSSProperties}>
-      <CardDeMetrica rotulo="Recebido" valor={reais(totais.recebido)} icone={<ArrowDownLeft />} nota={totais.aReceber ? `+ ${reais(totais.aReceber)} a receber` : "nada a receber"} />
-      <CardDeMetrica rotulo="Gasto" valor={reais(totais.gasto)} icone={<ArrowUpRight />} nota={totais.aPagar ? `pago e material · + ${reais(totais.aPagar)} a pagar` : "pago e material do estoque"} />
-      <CardDeMetrica rotulo="Resultado" valor={<span className={totais.resultado < 0 ? styles.negativo : undefined}>{reais(totais.resultado)}</span>} icone={<Scale />} nota="recebido menos gasto" />
+      <CardDeMetrica rotulo="Recebido" valor={reais(totais.recebido)} icone={<ArrowDownLeft />} nota={<NotaEmLinhas linhas={notasDosTotais(totais).recebido} />} />
+      <CardDeMetrica rotulo="Gasto" valor={reais(totais.gasto)} icone={<ArrowUpRight />} nota={<NotaEmLinhas linhas={notasDosTotais(totais).gasto} />} />
+      <CardDeMetrica rotulo="Resultado" valor={<span className={totais.resultado < 0 ? styles.negativo : undefined}>{reais(totais.resultado)}</span>} icone={<Scale />} nota={<NotaEmLinhas linhas={notasDosTotais(totais).resultado} />} />
       <CardDeMetrica rotulo="Projetos" valor={String(visiveis.length)} icone={<FolderKanban />}
         nota={totais.acimaDoOrcamento ? `${totais.acimaDoOrcamento === 1 ? "1 acima" : `${totais.acimaDoOrcamento} acima`} do orçamento` : "nenhum acima do orçamento"} />
     </div>

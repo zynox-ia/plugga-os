@@ -1,6 +1,6 @@
 import { Sun, Wrench, type LucideIcon } from "lucide-react";
 
-import { barraDoOrcamento, reais, resumoDoProjeto, type Projeto, type SituacaoDoProjeto } from "../../lib/prototipo-centro-de-custo";
+import { barraDoOrcamento, reais, resumoDoProjeto, type LinhaDeNota, type Projeto, type SituacaoDoProjeto } from "../../lib/prototipo-centro-de-custo";
 import type { Tone } from "../ui";
 import styles from "./centro-de-custo.module.css";
 
@@ -10,6 +10,14 @@ export const TOM_DA_SITUACAO: Record<SituacaoDoProjeto, Tone> = { nao_iniciado: 
 
 /** O ícone do projeto: físico (energia solar, eletroposto) ou serviço. */
 export const iconeDoProjeto = (p: Pick<Projeto, "classe">): LucideIcon => (p.classe === "servico" ? Wrench : Sun);
+
+/**
+ * A nota pequena sob o número grande de um cartão do resumo: no máximo duas linhas, cada uma curta
+ * (`line-clamp: 2` é só a rede de segurança). O `extra` de uma linha some no celular.
+ */
+export function NotaEmLinhas({ linhas }: { linhas: readonly LinhaDeNota[] }) {
+  return <span className={styles.notaEmLinhas}>{linhas.map((l) => <span key={l.base}>{l.base}{l.extra ? <span className={styles.notaExtra}>{l.extra}</span> : null}</span>)}</span>;
+}
 
 /** O orçamento consumido: barra e percentual, em perigo quando passa de 100%. */
 export function Orcamento({ projeto }: { projeto: Projeto }) {

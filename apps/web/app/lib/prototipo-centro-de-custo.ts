@@ -280,6 +280,43 @@ export function reais(centavos: number): string {
   return centavos < 0 ? `− ${texto}` : texto;
 }
 
+const BRL_INTEIRO = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+/** Valor para a nota pequena de um cartão: sem centavos a partir de R$ 1.000 (o número grande do cartão tem os centavos). */
+export function reaisNaNota(centavos: number): string {
+  if (Math.abs(centavos) < 100_000) return reais(centavos);
+  const texto = BRL_INTEIRO.format(Math.abs(centavos) / 100);
+  return centavos < 0 ? `− ${texto}` : texto;
+}
+
+/** Uma linha de nota: a `base` sempre aparece; o `extra` só onde há largura (some no celular). */
+export type LinhaDeNota = { base: string; extra?: string };
+export type NotasDoResumo = { recebido: LinhaDeNota[]; gasto: LinhaDeNota[]; resultado: LinhaDeNota[] };
+
+/**
+ * As notas do Recebido, do Gasto e do Resultado, cada uma com NO MÁXIMO duas linhas curtas (pedido do
+ * André): o que já saiu na primeira e o que falta na segunda. No Gasto, o material do estoque fica como
+ * `extra` da primeira linha: some no celular, onde o cartão é estreito, e segue na aba Material.
+ */
+export function notasDoResumo(r: Pick<ResumoDoProjeto, "pago" | "material" | "aPagar" | "aReceber" | "resultadoPrevisto">): NotasDoResumo {
+  return {
+    recebido: [{ base: r.aReceber ? `+ ${reaisNaNota(r.aReceber)} a receber` : "nada a receber" }],
+    gasto: [
+      { base: `${reaisNaNota(r.pago)} pago`, ...(r.material ? { extra: ` · ${reaisNaNota(r.material)} material` } : {}) },
+      ...(r.aPagar ? [{ base: `+ ${reaisNaNota(r.aPagar)} a pagar` }] : []),
+    ],
+    resultado: [{ base: "recebido − gasto" }, ...(r.aReceber || r.aPagar ? [{ base: `previsto ${reaisNaNota(r.resultadoPrevisto)}` }] : [])],
+  };
+}
+
+/** As mesmas notas para os quatro cartões do topo da lista (os totais dos projetos mostrados). */
+export function notasDosTotais(t: { aReceber: number; aPagar: number }): NotasDoResumo {
+  return {
+    recebido: [{ base: t.aReceber ? `+ ${reaisNaNota(t.aReceber)} a receber` : "nada a receber" }],
+    gasto: [{ base: "pago e material" }, ...(t.aPagar ? [{ base: `+ ${reaisNaNota(t.aPagar)} a pagar` }] : [])],
+    resultado: [{ base: "recebido − gasto" }],
+  };
+}
+
 /** "2026-11-18" → "18/11/2026". */
 export const dataCurta = (iso: string): string => iso.split("-").reverse().join("/");
 

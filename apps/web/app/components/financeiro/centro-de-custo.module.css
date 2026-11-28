@@ -332,3 +332,11 @@ a.botaoLink { text-decoration: none; }
   .rotuloLongo { display: none; }
   .rotuloCurto { display: inline; }
 }
+
+/* A nota sob o número grande dos cartões de resumo: no máximo duas linhas (pedido do André). Cada linha é um
+   bloco; o line-clamp é só a rede de segurança. O trecho extra de uma linha (o material, no Gasto) só aparece
+   quando o cartão é largo o bastante para a linha caber inteira (container query no próprio bloco da nota). */
+.notaEmLinhas { display: -webkit-box; overflow: hidden; container-type: inline-size; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.notaEmLinhas > span { display: block; }
+.notaExtra { display: none; }
+@container (min-width: 250px) { .notaExtra { display: inline; } }

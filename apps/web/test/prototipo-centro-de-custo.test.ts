@@ -14,6 +14,8 @@ import {
   comSaidasNovas,
   entradaNova,
   filtrarProjetos,
+  notasDosTotais,
+  notasDoResumo,
   prazoDoVencimento,
   problemasDaNovaDespesa,
   problemasDaNovaEntrada,
@@ -23,6 +25,7 @@ import {
   projetosPorCliente,
   projetoVazio,
   reais,
+  reaisNaNota,
   resumoDoProjeto,
   saidasPorCategoria,
   totalDaSaidaDoEstoque,
@@ -354,5 +357,54 @@ describe("nova despesa a partir do centro de custo (PLU-362)", () => {
     assert.equal(vencimentosDoProjeto(comSaidasNovas(p, [nova]), "2026-11-27").some((v) => v.tipo === "saida" && v.nova === true && v.descricao === "Laudo de aterramento"), true);
     assert.equal(comSaidasNovas(p, []), p, "sem novas, o mesmo projeto");
     assert.equal(projetoVazio(comSaidasNovas(projeto("carport-solar-joao"), [nova])), false);
+  });
+});
+
+describe("notas curtas dos cartões de resumo: no máximo duas linhas (PLU-362)", () => {
+  const nbsp = (t: string) => t.split(String.fromCharCode(160)).join(" ");
+  type L = { base: string; extra?: string };
+  const txt = (linhas: readonly L[]) => linhas.map((l) => nbsp(l.base + (l.extra ?? "")));
+  it("o valor na nota não tem centavos a partir de R$ 1.000 e os tem abaixo disso", () => {
+    assert.equal(nbsp(reaisNaNota(3_253_314)), "R$ 32.533");
+    assert.equal(nbsp(reaisNaNota(100_000)), "R$ 1.000");
+    assert.equal(nbsp(reaisNaNota(99_999)), "R$ 999,99");
+    assert.equal(nbsp(reaisNaNota(0)), "R$ 0,00");
+    assert.equal(nbsp(reaisNaNota(-1_348_800)), "− R$ 13.488");
+  });
+
+  it("o Gasto fecha a composição em duas linhas: o que saiu e o que falta pagar", () => {
+    const r = resumoDoProjeto(projeto("usina-solar-residencial-joao"));
+    const n = notasDoResumo(r);
+    assert.deepEqual(txt(n.gasto), ["R$ 32.533 pago · R$ 3.624 material", "+ R$ 11.600 a pagar"]);
+    assert.deepEqual(txt(n.recebido), ["+ R$ 25.500 a receber"]);
+    assert.deepEqual(txt(n.resultado), ["recebido − gasto", "previsto R$ 37.243"]);
+    // No celular o que sobra do material some da primeira linha (fica na aba Material): a base cabe em ~22 letras.
+    assert.equal(nbsp(n.gasto[0]!.base), "R$ 32.533 pago");
+  });
+
+  it("sem material, sem a pagar ou sem a receber, a nota encurta em vez de deixar texto vazio", () => {
+    const r = resumoDoProjeto(projeto("operacao-manutencao-joao"));
+    assert.equal(txt(notasDoResumo({ ...r, material: 0 }).gasto)[0]!.includes("material"), false);
+    assert.deepEqual(notasDoResumo({ ...r, aPagar: 0 }).gasto.length, 1);
+    assert.deepEqual(txt(notasDoResumo({ ...r, aReceber: 0 }).recebido), ["nada a receber"]);
+    assert.deepEqual(txt(notasDoResumo({ ...r, aReceber: 0, aPagar: 0 }).resultado), ["recebido − gasto"]);
+  });
+
+  it("nenhum projeto de exemplo passa de duas linhas em nenhuma nota, e cada linha cabe em ~38 letras", () => {
+    for (const p of PROJETOS_DE_EXEMPLO) {
+      const n = notasDoResumo(resumoDoProjeto(p));
+      for (const linhas of [n.recebido, n.gasto, n.resultado]) {
+        assert.ok(linhas.length >= 1 && linhas.length <= 2, p.id);
+        for (const l of txt(linhas)) assert.ok(l.length <= 38, `${p.id}: "${l}" (${l.length})`);
+        for (const l of linhas) assert.ok(l.base.length <= 24, `${p.id}: base "${l.base}" (${l.base.length})`);
+      }
+    }
+  });
+
+  it("os cartões da lista usam a mesma regra", () => {
+    const t = notasDosTotais({ aReceber: 10_849_000, aPagar: 3_395_000 });
+    assert.deepEqual(txt(t.recebido), ["+ R$ 108.490 a receber"]);
+    assert.deepEqual(txt(t.gasto), ["pago e material", "+ R$ 33.950 a pagar"]);
+    assert.deepEqual(txt(t.resultado), ["recebido − gasto"]);
   });
 });
