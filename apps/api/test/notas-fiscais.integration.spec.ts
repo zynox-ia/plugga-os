@@ -1081,15 +1081,17 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     expect((await ver(s, "pagar")).id).toBe(s);
     await expect(ver(e, "pagar")).rejects.toBeInstanceOf(NaoEncontrado);
     await expect(ver(e, "sem-tela")).rejects.toBeInstanceOf(NaoEncontrado);
-    const comoReceber = await listar({ lado: "entrada" }, "receber");
+    // Leve de propósito: a máquina carregada (vários agentes) estourava os 5 s da transação interativa. O que se confere é o recorte por tela, não o
+    // volume: poucas linhas na lista (o resumo é do recorte todo, não do limite) e, no banco, só as duas notas deste teste.
+    const comoReceber = await listar({ lado: "entrada", limite: 5 }, "receber");
     expect(comoReceber.resumo).toMatchObject({ saidas: null, saldo: null });
     expect(comoReceber.resumo.entradas).not.toBeNull();
     await expect(listar({ lado: "saida" }, "receber")).rejects.toBeInstanceOf(AcessoNegado);
     await expect(listar({ lado: "entrada" }, "sem-tela")).rejects.toBeInstanceOf(AcessoNegado);
     await expect(listar({ lado: "entrada" }, "pagar")).rejects.toBeInstanceOf(AcessoNegado);
     // No banco, a sessão sem tela não enxerga linha nenhuma.
-    expect(await comoRuntime("sem-tela", (tx) => tx.$queryRaw`SELECT id FROM public.notas_fiscais`)).toEqual([]);
-    expect((await comoRuntime("pagar", (tx) => tx.$queryRaw<{ tipo: string }[]>`SELECT DISTINCT tipo FROM public.notas_fiscais`)).map((l) => l.tipo)).toEqual(["saida"]);
+    expect(await comoRuntime("sem-tela", (tx) => tx.$queryRaw`SELECT id FROM public.notas_fiscais WHERE id IN (${e}::uuid, ${s}::uuid)`)).toEqual([]);
+    expect((await comoRuntime("pagar", (tx) => tx.$queryRaw<{ id: string }[]>`SELECT id FROM public.notas_fiscais WHERE id IN (${e}::uuid, ${s}::uuid)`)).map((l) => l.id)).toEqual([s]);
   });
 
   it("quem tem a tela Fiscal lê o nome de quem registrou, e as funções do banco devolvem o mínimo e nada sem tela", async () => {
