@@ -150,28 +150,11 @@ a.linha:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2p
 .lado { display: grid; justify-items: end; gap: 0; flex: none; text-align: right; font-variant-numeric: tabular-nums; }
 .lado strong { font-size: 13px; font-weight: 500; line-height: 20px; white-space: nowrap; }
 .lado small { color: var(--ui-muted); font-size: 12px; line-height: 16px; white-space: nowrap; }
-.cancelada { background: transparent; border-style: dashed; }
-.cancelada .texto strong, .cancelada .lado strong { color: var(--ui-muted); text-decoration: line-through; }
 
 /* O código da origem: link para a tela de origem, ou só texto para quem não a abre. */
 .origem { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; }
 .origem:hover { color: var(--ui-primary); }
 .origem:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; border-radius: 3px; }
-
-.selo {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 20px;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: rgba(15, 41, 74, 0.06);
-  color: var(--ui-muted);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.seloAlerta { background: color-mix(in srgb, #f59e0b 18%, #fff); color: #92400e; }
 
 /* ---------------------------------------------------------------- detalhe do projeto */
 
@@ -214,43 +197,11 @@ a.linha:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2p
   background: color-mix(in srgb, var(--ui-surface) 78%, transparent);
   scroll-margin-top: 16px;
 }
-.blocoTopo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 4px 12px; }
-.blocoTopo h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; font-weight: 500; }
-.blocoTopo p { margin: 3px 0 0; color: var(--ui-muted); font-size: 12.5px; }
-.blocoTotal { display: grid; justify-items: end; font-variant-numeric: tabular-nums; }
-.blocoTotal strong { font-size: 16px; font-weight: 500; line-height: 22px; }
-.blocoTotal small { color: var(--ui-muted); font-size: 12px; }
-.nota { display: flex; gap: 6px; margin: 0; color: var(--ui-muted); font-size: 12px; line-height: 16px; }
-.nota svg { flex: none; margin-top: 1px; }
-.vazioDoBloco { margin: 0; color: var(--ui-muted); font-size: 12.5px; }
-
-.grupo { display: grid; gap: 6px; }
-.grupo + .grupo { padding-top: 10px; border-top: 1px solid var(--ui-divider); }
-.grupoTopo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; }
-.grupoTopo > span:first-child { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.grupoTopo h3 { margin: 0; font-size: 13px; font-weight: 500; }
-.grupoTopo small { color: var(--ui-muted); font-size: 12px; }
-.grupoTopo > span:last-child { flex: none; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
-.grupoTopo > span:last-child small { display: block; font-weight: 400; }
-.iconeDoGrupo { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 8px; background: var(--ui-subtle); color: var(--ui-muted); }
-
-.total {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0;
-  padding-top: 10px;
-  border-top: 1px solid var(--ui-divider);
-  font-size: 13px;
-}
-.total strong { font-weight: 500; font-variant-numeric: tabular-nums; }
 
 .ficha { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 16px; margin: 0; }
 .ficha div { display: grid; gap: 1px; min-width: 0; }
 .ficha dt { color: var(--ui-muted); font-size: 12px; }
 .ficha dd { margin: 0; overflow: hidden; font-size: 13px; text-overflow: ellipsis; }
-
 
 .vazioDoProjeto { display: grid; justify-items: center; gap: 6px; padding: 24px 16px; text-align: center; }
 .vazioDoProjeto h2 { margin: 0; font-size: 16px; font-weight: 500; }
@@ -339,18 +290,7 @@ a.linha:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2p
   .selosNoTopo { display: none; }
   .selosNaLinha.selosNaLinha { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 }
-/* No celular, Nova entrada vira só o ícone (o nome acessível continua "Nova entrada"). */
-@media (max-width: 720px) {
-  .novaEntradaDoTopo :global(.ui-button-label) { display: none; }
-  .novaEntradaDoTopo.novaEntradaDoTopo { width: 32px; padding: 0; }
-}
 a.botaoLink { text-decoration: none; }
-
-.blocoLado { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-end; gap: 8px 12px; }
-
-/* A entrada criada nesta sessão (protótipo, em memória). */
-.linhaNova { border-color: color-mix(in srgb, var(--ui-primary) 35%, var(--ui-divider)); background: color-mix(in srgb, var(--ui-primary) 4%, #fff); }
-.seloNovo { background: color-mix(in srgb, var(--ui-primary) 12%, #fff); color: var(--ui-primary); }
 
 /* Página inteira: voltar e "Ver como ficha" na mesma linha. */
 .navegacaoDaPagina { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; }
@@ -362,7 +302,6 @@ a.botaoLink { text-decoration: none; }
 .valorTravado > svg { flex: none; color: var(--ui-muted); }
 /* O DatePicker do DS sempre desenha a linha de ajuda; sem texto, ela não ocupa espaço (como nas Notas). */
 .semAjuda :global(.ui-field-hint):empty { display: none; }
-
 
 /* v5: o resumo do projeto (ficha e página) em quatro cartões; o do orçamento com o dobro da largura,
    para o valor, a barra e a legenda caberem numa linha. Abaixo de 1100 px o orçamento vai para a linha
@@ -386,3 +325,10 @@ a.botaoLink { text-decoration: none; }
    sentinela vazio da barra fixa no meio) mais o padding da barra: 32 px visíveis. O André pediu cerca
    de 20% menos; tiro 6 px só aqui, sem mexer no gap da página nem na barra (compartilhados). */
 .metricasDaLista { margin-bottom: -6px; }
+
+/* Nova entrada e Nova saída no cabeçalho da ficha: o nome completo, e no celular só "Entrada" e "Saída". */
+.rotuloCurto { display: none; }
+@media (max-width: 720px) {
+  .rotuloLongo { display: none; }
+  .rotuloCurto { display: inline; }
+}

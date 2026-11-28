@@ -42,7 +42,7 @@ export function useEntradasNovas(): Estado {
 
 export const entradasNovasDe = (novas: Estado, projetoId: string): readonly Entrada[] => novas[projetoId] ?? NENHUMA;
 
-function CampoTravado({ rotulo, icone, children }: { rotulo: string; icone: ReactNode; children: ReactNode }) {
+export function CampoTravado({ rotulo, icone, children }: { rotulo: string; icone: ReactNode; children: ReactNode }) {
   return <div className="ui-field">
     <span className="ui-field-label">{rotulo}</span>
     <div className={`${estilosCompras.escolhido} ${styles.travado}`}>

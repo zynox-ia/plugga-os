@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, Boxes, CalendarDays, ClipboardList, Clock, FileText, Fuel, HardHat, Info, Landmark, Package, PanelsTopLeft, Scale, ShoppingCart, Sparkles, TriangleAlert, Truck, User, Users, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, ArrowUpRight, CalendarDays, ClipboardList, Clock, PanelsTopLeft, Scale, TriangleAlert, User, Users, Wallet } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -10,15 +10,9 @@ import {
   ROTA_DO_CENTRO_DE_CUSTO,
   ROTULO_DA_CLASSE,
   ROTULO_DA_SITUACAO,
-  saidasPorCategoria,
-  totalDaSaidaDoEstoque,
   projetoVazio,
   vencimentosDoProjeto,
-  type CategoriaDaSaida,
-  type CompraDoProjeto,
-  type Entrada,
   type Projeto,
-  type Saida,
 } from "../../lib/prototipo-centro-de-custo";
 import { hojeEmManaus } from "../../lib/compras";
 import estilosClientes from "../clientes/tela-clientes.module.css";
@@ -29,6 +23,10 @@ import { Badge } from "../ui";
 import { BarraDoOrcamento, iconeDoProjeto, TOM_DA_SITUACAO } from "./centro-de-custo-partes";
 import styles from "./centro-de-custo.module.css";
 import telas from "./financeiro-telas.module.css";
+import { Bloco, ComprasDoProjeto, EntradasDoProjeto, MaterialDoProjeto, ROTA_DA_ORIGEM, SaidasDoProjeto, type TelasDeOrigem } from "./registros-do-projeto";
+import registros from "./registros-do-projeto.module.css";
+
+export { Bloco, ComprasDoProjeto, EntradasDoProjeto, MaterialDoProjeto, SaidasDoProjeto, type TelasDeOrigem };
 
 /**
  * As peças do centro de custo de um projeto (PLU-362), PROTÓTIPO: o resumo e as
@@ -36,67 +34,6 @@ import telas from "./financeiro-telas.module.css";
  * ficha em modal e a página inteira usam as mesmas. Só leitura: cada linha vem
  * de onde foi vinculada ao projeto e leva ao registro de origem.
  */
-
-/** Que telas de origem a pessoa abre: sem a tela, o código aparece como texto, sem link. */
-export type TelasDeOrigem = { lancamentos: boolean; compras: boolean; estoque: boolean; clientes: boolean; projetos: boolean };
-
-const ROTA_DA_ORIGEM: Record<keyof TelasDeOrigem, { href: string; tela: string }> = {
-  lancamentos: { href: "/financeiro/lancamentos", tela: "Lançamentos" },
-  compras: { href: "/suprimentos/compras", tela: "Compras" },
-  estoque: { href: "/suprimentos/estoque", tela: "Estoque" },
-  clientes: { href: "/clientes", tela: "Clientes" },
-  projetos: { href: "/engenharia/obras", tela: "Projetos, na Engenharia" },
-};
-
-const ICONE_DA_CATEGORIA: Record<CategoriaDaSaida, LucideIcon> = {
-  material: Package,
-  mao_de_obra: HardHat,
-  servicos: FileText,
-  locacao: Truck,
-  frete: Fuel,
-  impostos: Landmark,
-};
-
-/**
- * O código do registro de origem (CP-0233, PC-0101, EST-0012). No protótipo, o
- * link abre a tela real de origem; no sistema real, abrirá a ficha do registro.
- */
-function Origem({ codigo, tela, abre }: { codigo: string; tela: keyof TelasDeOrigem; abre: TelasDeOrigem }) {
-  if (!abre[tela]) return <span>{codigo}</span>;
-  const destino = ROTA_DA_ORIGEM[tela];
-  return <Link href={destino.href} className={styles.origem} title={`Abrir ${codigo} em ${destino.tela}`}>{codigo}</Link>;
-}
-
-export function Bloco({ id, titulo, icone, sub, total, acao, children }: { id?: string; titulo: string; icone: ReactNode; sub: ReactNode; total?: { valor: string; nota?: string }; acao?: ReactNode; children: ReactNode }) {
-  return <section id={id} className={styles.bloco} aria-labelledby={id ? `${id}-titulo` : undefined} aria-label={id ? undefined : titulo}>
-    <header className={styles.blocoTopo}>
-      <div><h2 id={id ? `${id}-titulo` : undefined}>{icone}{titulo}</h2><p>{sub}</p></div>
-      {total || acao ? <span className={styles.blocoLado}>
-        {total ? <span className={styles.blocoTotal}><strong>{total.valor}</strong>{total.nota ? <small>{total.nota}</small> : null}</span> : null}
-        {acao}
-      </span> : null}
-    </header>
-    {children}
-  </section>;
-}
-
-function situacaoDaEntrada(e: Entrada): string {
-  if (e.situacao === "recebida") return `Recebida em ${dataCurta(e.recebidaEm!)}`;
-  if (e.situacao === "cancelada") return "Cancelada · fora dos totais";
-  return `A receber · vence ${dataCurta(e.vencimento)}`;
-}
-
-function situacaoDaSaida(s: Saida): string {
-  if (s.situacao === "paga") return `Paga em ${dataCurta(s.pagaEm!)}`;
-  if (s.situacao === "cancelada") return "Cancelada · fora dos totais";
-  return `A pagar · vence ${dataCurta(s.vencimento)}`;
-}
-
-function custoDaCompra(c: CompraDoProjeto, abre: TelasDeOrigem): ReactNode {
-  if (c.custo.tipo === "conta") return <>custo em Saídas, na <Origem codigo={c.custo.codigo} tela="lancamentos" abre={abre} /></>;
-  if (c.custo.tipo === "estoque") return "custo pelo Material do estoque";
-  return "ainda sem conta a pagar";
-}
 
 /**
  * Os números do projeto em quatro cards de métrica (v5, pedido do André): Recebido,
@@ -131,7 +68,7 @@ export function ListaDeVencimentos({ projeto: p, hoje }: { projeto: Projeto; hoj
       <span className={telas.texto}><strong>{v.descricao}</strong><small>{v.nova ? "Nova" : v.codigo} · {v.tipo === "entrada" ? "a receber" : "a pagar"} · {dataCurta(v.vencimento)}</small></span>
       <span className={telas.lado}>
         <strong>{v.tipo === "entrada" ? "+" : "−"} {reais(v.valor)}</strong>
-        <span className={`${telas.selo} ${perigo ? telas.seloPerigo : v.tom === "alerta" ? telas.seloAlerta : telas.seloNeutro}`}>{perigo ? <TriangleAlert size={12} aria-hidden="true" /> : <Clock size={12} aria-hidden="true" />}{v.prazo}</span>
+        <span className={`${telas.selo} ${perigo ? telas.seloPerigo : telas.seloNeutro}`}>{perigo ? <TriangleAlert size={12} aria-hidden="true" /> : <Clock size={12} aria-hidden="true" />}{v.prazo}</span>
       </span>
     </div></li>;
   })}</ul>;
@@ -151,76 +88,6 @@ export function VazioDoProjeto({ acao }: { acao?: ReactNode }) {
     <p>Assim que uma cobrança ou uma conta a pagar for vinculada a ele, um pedido de compra for feito para ele ou um material sair do estoque para ele, o valor aparece aqui.</p>
     {acao}
   </section>;
-}
-
-export function EntradasDoProjeto({ projeto: p, abre, acao }: { projeto: Projeto; abre: TelasDeOrigem; acao?: ReactNode }) {
-  const r = resumoDoProjeto(p);
-  return <Bloco id="entradas" titulo="Entradas" icone={<ArrowDownLeft size={16} aria-hidden="true" />} sub="O que o cliente pagou e vai pagar por este projeto."
-    total={{ valor: reais(r.recebido + r.aReceber), nota: r.aReceber ? `${reais(r.recebido)} recebido` : "tudo recebido" }} acao={acao}>
-    {p.entradas.length ? <ul className={styles.linhas}>{p.entradas.map((e) => <li key={e.id} className={`${styles.linha} ${e.situacao === "cancelada" ? styles.cancelada : ""} ${e.nova ? styles.linhaNova : ""}`}>
-      <span className={styles.marca} aria-hidden="true">{e.nova ? <Sparkles size={15} /> : <ArrowDownLeft size={15} />}</span>
-      <span className={styles.texto}>
-        <strong>{e.descricao}</strong>
-        <small>{e.nova ? <span className={`${styles.selo} ${styles.seloNovo}`}>Nova</span> : <Origem codigo={e.codigo} tela="lancamentos" abre={abre} />} · cobrança · vence {dataCurta(e.vencimento)}</small>
-      </span>
-      <span className={styles.lado}><strong>{reais(e.valor)}</strong><small>{situacaoDaEntrada(e)}</small></span>
-    </li>)}</ul> : <p className={styles.vazioDoBloco}>Nenhuma cobrança vinculada a este projeto.</p>}
-  </Bloco>;
-}
-
-export function SaidasDoProjeto({ projeto: p, abre }: { projeto: Projeto; abre: TelasDeOrigem }) {
-  const r = resumoDoProjeto(p);
-  const grupos = saidasPorCategoria(p);
-  return <Bloco id="saidas" titulo="Saídas" icone={<ArrowUpRight size={16} aria-hidden="true" />} sub="Contas a pagar do projeto, por categoria."
-    total={{ valor: reais(r.pago + r.aPagar), nota: r.aPagar ? `${reais(r.pago)} pago` : "tudo pago" }}>
-    {grupos.length ? grupos.map((g) => {
-      const IconeDoGrupo = ICONE_DA_CATEGORIA[g.categoria];
-      const quantas = g.saidas.filter((s) => s.situacao !== "cancelada").length;
-      return <section key={g.categoria} className={styles.grupo} aria-labelledby={`grupo-${g.categoria}`}>
-        <div className={styles.grupoTopo}>
-          <span><span className={styles.iconeDoGrupo} aria-hidden="true"><IconeDoGrupo size={14} /></span><span><h3 id={`grupo-${g.categoria}`}>{g.rotulo}</h3><small>{g.nota}</small></span></span>
-          <span>{reais(g.total)}<small>{g.percentual}% das saídas · {quantas === 1 ? "1 conta" : `${quantas} contas`}</small></span>
-        </div>
-        <ul className={styles.linhas}>{g.saidas.map((s) => <li key={s.id} className={`${styles.linha} ${s.situacao === "cancelada" ? styles.cancelada : ""} ${s.nova ? styles.linhaNova : ""}`}>
-          <span className={styles.texto}>
-            <strong>{s.descricao}</strong>
-            <small>{s.nova ? <span className={`${styles.selo} ${styles.seloNovo}`}>Nova</span> : <Origem codigo={s.codigo} tela="lancamentos" abre={abre} />} · {s.favorecido}{s.origem.tipo === "pedido_de_compra" ? <> · do pedido <Origem codigo={s.origem.codigo} tela="compras" abre={abre} /></> : null}</small>
-          </span>
-          <span className={styles.lado}><strong>{reais(s.valor)}</strong><small>{situacaoDaSaida(s)}</small></span>
-        </li>)}</ul>
-      </section>;
-    }) : <p className={styles.vazioDoBloco}>Nenhuma conta a pagar vinculada a este projeto.</p>}
-  </Bloco>;
-}
-
-export function MaterialDoProjeto({ projeto: p, abre }: { projeto: Projeto; abre: TelasDeOrigem }) {
-  const r = resumoDoProjeto(p);
-  return <Bloco id="material" titulo="Material do estoque" icone={<Boxes size={16} aria-hidden="true" />} sub="O que saiu do estoque para este projeto, pelo custo do dia da saída."
-    total={{ valor: reais(r.material) }}>
-    {p.material.length ? <ul className={styles.linhas}>{p.material.map((m) => <li key={m.id} className={styles.linha}>
-      <span className={styles.marca} aria-hidden="true"><Package size={15} /></span>
-      <span className={styles.texto}>
-        <strong>{m.nome}</strong>
-        <small><Origem codigo={m.item} tela="estoque" abre={abre} /> · {m.quantidade.toLocaleString("pt-BR")} {m.unidade} × {reais(m.custoUnitario)} · saída em {dataCurta(m.data)}</small>
-      </span>
-      <span className={styles.lado}><strong>{reais(totalDaSaidaDoEstoque(m))}</strong><small>por {m.registradaPor}</small></span>
-    </li>)}</ul> : <p className={styles.vazioDoBloco}>Nenhum material saiu do estoque para este projeto.</p>}
-    <p className={styles.nota}><Info size={13} aria-hidden="true" />O material comprado direto para o projeto não entra aqui: ele já está em Saídas, pela conta a pagar.</p>
-  </Bloco>;
-}
-
-export function ComprasDoProjeto({ projeto: p, abre }: { projeto: Projeto; abre: TelasDeOrigem }) {
-  return <Bloco id="compras" titulo="Compras do projeto" icone={<ShoppingCart size={16} aria-hidden="true" />} sub="Pedidos de compra com destino a este projeto.">
-    {p.compras.length ? <ul className={styles.linhas}>{p.compras.map((c) => <li key={c.id} className={styles.linha}>
-      <span className={styles.marca} aria-hidden="true"><ShoppingCart size={15} /></span>
-      <span className={styles.texto}>
-        <strong>{c.titulo}</strong>
-        <small><Origem codigo={c.codigo} tela="compras" abre={abre} />{c.fornecedor ? ` · ${c.fornecedor}` : ""} · {custoDaCompra(c, abre)}</small>
-      </span>
-      <span className={styles.lado}><strong>{c.valor === null ? "—" : reais(c.valor)}</strong><small><span className={styles.selo}>{c.etapa}</span></small></span>
-    </li>)}</ul> : <p className={styles.vazioDoBloco}>Nenhum pedido de compra para este projeto.</p>}
-    <p className={styles.nota}><Info size={13} aria-hidden="true" />Os pedidos não somam de novo: o custo de cada um entra uma vez só, na conta a pagar ou no material do estoque.</p>
-  </Bloco>;
 }
 
 /** Os dados do cadastro do projeto; `className` escolhe a grade (a da ficha em modal ou a da página). */
@@ -244,15 +111,22 @@ export function CadastroDoProjeto({ projeto: p, abre }: { projeto: Projeto; abre
   </Bloco>;
 }
 
-/** Os outros projetos do mesmo cliente; `hrefDe` diz para onde cada um leva (a ficha em modal ou a página). */
+/**
+ * Os outros projetos do mesmo cliente, cada um num cartão para distinguir qual é qual: o nome do projeto
+ * em destaque, o tipo e a empresa, a situação e o resultado. `hrefDe` diz para onde cada um leva (a ficha
+ * em modal ou a página).
+ */
 export function ListaDeOutrosProjetos({ outros, hrefDe }: { outros: readonly Projeto[]; hrefDe: (id: string) => string }) {
-  return <ul className={styles.linhas}>{outros.map((o) => {
+  return <ul className={registros.outros}>{outros.map((o) => {
     const ro = resumoDoProjeto(o);
     const IconeDoOutro = iconeDoProjeto(o);
-    return <li key={o.id}><Link href={hrefDe(o.id)} scroll={false} className={styles.linha}>
-      <span className={styles.marca} aria-hidden="true"><IconeDoOutro size={15} /></span>
-      <span className={styles.texto}><strong>{o.nome}</strong><small>{o.tipo} · <EmpresaComPonto empresa={o.empresa} curto /> · {ROTULO_DA_SITUACAO[o.situacao]}</small></span>
-      <span className={styles.lado}><strong className={ro.resultado < 0 ? styles.negativo : undefined}>{reais(ro.resultado)}</strong><small>resultado</small></span>
+    return <li key={o.id}><Link href={hrefDe(o.id)} scroll={false} className={registros.outro}>
+      <span className={registros.outroIcone} aria-hidden="true"><IconeDoOutro size={18} /></span>
+      <span className={registros.outroTexto}><strong>{o.nome}</strong><small>{o.tipo} <span aria-hidden="true">·</span> <EmpresaComPonto empresa={o.empresa} curto /></small></span>
+      <span className={registros.outroRodape}>
+        <Badge tone={TOM_DA_SITUACAO[o.situacao]}>{ROTULO_DA_SITUACAO[o.situacao]}</Badge>
+        <span className={registros.outroResultado}><small>Resultado</small><strong className={ro.resultado < 0 ? registros.negativo : undefined}>{reais(ro.resultado)}</strong></span>
+      </span>
     </Link></li>;
   })}</ul>;
 }

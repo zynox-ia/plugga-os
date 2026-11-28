@@ -1,0 +1,141 @@
+/* Os quatro lados do centro de custo de um projeto (Entradas, Saídas, Material do estoque, Compras) e a
+   lista de outros projetos do cliente (PLU-362). Visual leve (pedido do André): uma caixa só por bloco, as
+   linhas separadas por um fio e não por caixas, três tamanhos de letra (12, 14 e 18 px; 16 no título), o
+   negrito só no total e no título, ícones de traço fino e tons suaves. Só as cores da paleta: azul primário,
+   vermelho de perigo e neutros. Classes novas deste módulo; nenhuma regra compartilhada muda. */
+
+.bloco {
+  --cor-do-bloco: var(--ui-primary);
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  padding: 22px 24px;
+  border: 1px solid color-mix(in srgb, var(--ui-divider) 70%, transparent);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--ui-surface) 70%, transparent);
+  scroll-margin-top: 16px;
+}
+.vermelha { --cor-do-bloco: var(--ui-danger); }
+.topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
+.titulo { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.iconeDoBloco { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; color: var(--cor-do-bloco); background: color-mix(in srgb, var(--cor-do-bloco) 7%, var(--ui-surface)); }
+.iconeDoBloco svg { stroke-width: 1.5; }
+.titulo h2 { margin: 0; font-size: 16px; font-weight: 500; line-height: 1.25; }
+.titulo p { margin: 2px 0 0; color: var(--ui-muted); font-size: 12px; line-height: 16px; }
+.total { display: grid; justify-items: end; font-variant-numeric: tabular-nums; }
+.total strong { font-size: 18px; font-weight: 500; line-height: 24px; letter-spacing: -0.01em; }
+.total small { color: var(--ui-muted); font-size: 12px; line-height: 16px; }
+
+/* ---------------------------------------------------------------- linhas de registro */
+
+.lista { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.registro {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 16px;
+  min-width: 0;
+  padding: 14px 0;
+  border-top: 1px solid color-mix(in srgb, var(--ui-divider) 60%, transparent);
+}
+/* Colunas de largura fixa: a quantidade × custo, a etapa e o valor ficam alinhados de uma linha para a outra. */
+.registroDoMaterial { grid-template-columns: 88px minmax(0, 1fr) 170px 104px; }
+.registroDaCompra { grid-template-columns: 88px minmax(0, 1fr) 150px 104px; }
+.registroDaCompra > .etapa { justify-self: end; }
+.cancelada .corpo strong, .cancelada .valor strong { color: var(--ui-muted); text-decoration: line-through; }
+.nova { background: color-mix(in srgb, var(--ui-primary) 4%, transparent); }
+
+/* O código do registro de origem, no início da linha: em destaque pelo lugar, sem caixa pesada. */
+.codigo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  color: var(--ui-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.codigo a { color: var(--ui-text); text-decoration: none; }
+.codigo a:hover { color: var(--ui-primary); text-decoration: underline; text-underline-offset: 2px; }
+.codigoNovo { color: var(--ui-primary); }
+.codigoNovo svg { stroke-width: 1.5; }
+
+.corpo { display: grid; min-width: 0; }
+.corpo strong { overflow: hidden; font-size: 14px; font-weight: 400; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.corpo small { overflow: hidden; color: var(--ui-muted); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.valor { display: grid; justify-items: end; text-align: right; font-variant-numeric: tabular-nums; }
+.valor strong { font-size: 14px; font-weight: 400; line-height: 20px; white-space: nowrap; }
+.valor small { color: var(--ui-muted); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.valor .estadoAberto { color: var(--ui-primary); }
+.valor .estadoVencido { color: var(--ui-danger); }
+.conta { color: var(--ui-muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.etapa { display: inline-flex; align-items: center; min-height: 22px; padding: 0 10px; border-radius: 999px; background: color-mix(in srgb, var(--ui-primary) 7%, transparent); color: var(--ui-primary); font-size: 12px; white-space: nowrap; }
+
+.origem { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; }
+.origem:hover { color: var(--ui-primary); }
+.origem:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; border-radius: 3px; }
+
+.vazio { margin: 0; color: var(--ui-muted); font-size: 14px; }
+.nota { display: flex; gap: 6px; margin: 0; color: var(--ui-muted); font-size: 12px; line-height: 16px; }
+.nota svg { flex: none; margin-top: 1px; stroke-width: 1.5; }
+
+/* ---------------------------------------------------------------- saídas por categoria */
+
+.grupo { display: grid; gap: 4px; }
+.grupo + .grupo { margin-top: 12px; }
+.grupoTopo { display: flex; align-items: center; gap: 12px; margin: 0; }
+.iconeDoGrupo { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--ui-subtle); color: var(--ui-muted); }
+.iconeDoGrupo svg { width: 14px; height: 14px; stroke-width: 1.5; }
+.grupoNome { display: grid; flex: 1; min-width: 0; }
+.grupoNome h3 { margin: 0; font-size: 14px; font-weight: 500; line-height: 20px; }
+.grupoNome small { color: var(--ui-muted); font-size: 12px; line-height: 16px; }
+.grupoTotal { display: grid; flex: none; justify-items: end; text-align: right; font-variant-numeric: tabular-nums; }
+.grupoTotal strong { font-size: 14px; font-weight: 500; line-height: 20px; }
+.grupoTotal small { color: var(--ui-muted); font-size: 12px; line-height: 16px; }
+/* A parte da categoria no total das saídas, numa barra fina. */
+.proporcao { display: block; height: 2px; margin-top: 8px; border-radius: 999px; background: color-mix(in srgb, var(--ui-divider) 60%, transparent); }
+.proporcao > span { display: block; inline-size: var(--parte, 0%); height: 100%; border-radius: inherit; background: color-mix(in srgb, var(--cor-do-bloco) 45%, var(--ui-surface)); }
+.grupo .lista { margin-top: 4px; }
+
+/* ---------------------------------------------------------------- outros projetos do cliente */
+
+.outros { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.outro {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 14px;
+  min-width: 0;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 16px 18px;
+  border: 1px solid color-mix(in srgb, var(--ui-divider) 70%, transparent);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--ui-surface) 70%, transparent);
+  color: var(--ui-text);
+  text-decoration: none;
+}
+.outro:hover { border-color: color-mix(in srgb, var(--ui-primary) 30%, var(--ui-divider)); }
+.outro:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+.outroIcone { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--ui-subtle); color: var(--ui-muted); }
+.outroIcone svg { stroke-width: 1.5; }
+.outroTexto { display: grid; min-width: 0; }
+.outroTexto strong { font-size: 14px; font-weight: 500; line-height: 20px; overflow-wrap: anywhere; }
+.outroTexto small { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--ui-muted); font-size: 12px; line-height: 16px; }
+.outroRodape { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: 8px; }
+.outroResultado { display: grid; justify-items: end; font-variant-numeric: tabular-nums; }
+.outroResultado small { color: var(--ui-muted); font-size: 12px; line-height: 16px; }
+.outroResultado strong { font-size: 14px; font-weight: 400; line-height: 20px; }
+.negativo { color: var(--ui-danger); }
+
+@media (max-width: 720px) {
+  .bloco { gap: 16px; padding: 16px; }
+  .registro, .registroDoMaterial, .registroDaCompra { grid-template-columns: minmax(0, 1fr) auto; }
+  .registro > .codigo { grid-column: 1 / -1; }
+  .registro > .valor { grid-column: 2; grid-row: 2; }
+  .registroDoMaterial > .conta, .registroDaCompra > .etapa { grid-column: 1 / -1; justify-self: start; text-align: left; }
+  .corpo strong, .corpo small { white-space: normal; }
+  .grupoTotal small { display: none; }
+}

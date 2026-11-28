@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, FileText, FolderKanban, Plus, Receipt, Tag } from "lucide-react";
+import { Building2, CalendarDays, FileText, FolderKanban, Plus, Receipt, Tag, UserRound } from "lucide-react";
 import { useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 
 import { competenciasParaEscolher } from "../../lib/cobranca-manual";
@@ -8,6 +8,7 @@ import { hojeEmManaus, ROTULO_DA_EMPRESA } from "../../lib/compras";
 import { CATEGORIAS_DA_SAIDA, problemasDaNovaDespesa, saidaNova, type CamposDaNovaDespesa, type Projeto, type Saida } from "../../lib/prototipo-centro-de-custo";
 import { CampoDeMenu } from "../suprimentos/menu-com-busca";
 import styles from "./centro-de-custo.module.css";
+import { CampoTravado } from "./nova-entrada-do-projeto";
 import { Alert, Button, CurrencyField, DatePicker, Dialog, Heading, TextField, TextareaField } from "../ui";
 
 /**
@@ -47,15 +48,17 @@ const VAZIA: CamposDaNovaDespesa = { projetoId: "", categoria: "", favorecido: "
  * formulário de conta a pagar do Financeiro com o campo Projeto, obrigatório. A
  * despesa continua sendo um lançamento do Financeiro; o centro de custo só
  * oferece o atalho. No protótipo, criar a guarda em memória no projeto escolhido.
+ * Com `projeto` (a ficha do projeto), ele já vem escolhido e travado, com o cliente e a
+ * empresa, e o formulário se chama "Nova saída", como o lado onde a conta aparece.
  */
-export function NovaDespesa({ projetos, aoFechar, aoCriar }: { projetos: readonly Projeto[]; aoFechar: () => void; aoCriar: (projeto: Projeto, saida: Saida) => void }) {
+export function NovaDespesa({ projetos, projeto, aoFechar, aoCriar }: { projetos: readonly Projeto[]; projeto?: Projeto; aoFechar: () => void; aoCriar: (projeto: Projeto, saida: Saida) => void }) {
   const hoje = hojeEmManaus();
   const competencias = competenciasParaEscolher(hoje);
-  const [campos, setCampos] = useState<CamposDaNovaDespesa>({ ...VAZIA, competencia: competencias[1]?.value ?? competencias[0]!.value });
+  const [campos, setCampos] = useState<CamposDaNovaDespesa>({ ...VAZIA, projetoId: projeto?.id ?? "", competencia: competencias[1]?.value ?? competencias[0]!.value });
   const [erros, setErros] = useState<Record<string, string>>({});
   const formRef = useRef<HTMLFormElement>(null);
   const mudar = (parcial: Partial<CamposDaNovaDespesa>) => { setCampos((c) => ({ ...c, ...parcial })); if (Object.keys(erros).length) setErros({}); };
-  const escolhido = projetos.find((p) => p.id === campos.projetoId) ?? null;
+  const escolhido = projeto ?? projetos.find((p) => p.id === campos.projetoId) ?? null;
 
   const opcoesDeProjeto = projetos.map((p) => ({ value: p.id, label: p.nome, description: `${p.cliente.nome} · ${ROTULO_DA_EMPRESA[p.empresa]}`, icon: <FolderKanban /> }));
   const opcoesDeCategoria = CATEGORIAS_DA_SAIDA.map((c) => ({ value: c.id, label: c.rotulo, description: c.nota, icon: <Tag /> }));
@@ -74,15 +77,21 @@ export function NovaDespesa({ projetos, aoFechar, aoCriar }: { projetos: readonl
     aoCriar(escolhido, saida);
   }
 
-  return <Dialog title="Nova despesa" icon={<Receipt size={20} />} onClose={aoFechar}
-    description="Uma conta a pagar em Lançamentos, já vinculada ao projeto escolhido."
-    footer={<Button type="submit" form="form-nova-despesa" icon={<Plus size={16} />}>Criar despesa</Button>}>
+  return <Dialog title={projeto ? "Nova saída" : "Nova despesa"} icon={<Receipt size={20} />} onClose={aoFechar}
+    description={projeto ? "Uma conta a pagar em Lançamentos, já vinculada a este projeto." : "Uma conta a pagar em Lançamentos, já vinculada ao projeto escolhido."}
+    footer={<Button type="submit" form="form-nova-despesa" icon={<Plus size={16} />}>{projeto ? "Criar saída" : "Criar despesa"}</Button>}>
     <form ref={formRef} id="form-nova-despesa" className="ui-dialog-form" onSubmit={criar} noValidate>
       {Object.keys(erros).length ? <Alert tone="danger" title="Erro: confira os campos destacados." /> : null}
       <section className="ui-dialog-section">
         <div className="ui-dialog-section-header"><Heading as="h3" icon={<FolderKanban />}>De qual projeto</Heading></div>
-        <CampoDeMenu label="Projeto" required sempreComBusca dicaDaBusca="Buscar projeto ou cliente…" options={opcoesDeProjeto} value={campos.projetoId || undefined} icon={<FolderKanban />}
-          placeholder="Escolha o projeto" error={erros.projetoId} onChange={(v) => mudar({ projetoId: v })} />
+        {projeto ? <>
+          <div className="ui-dialog-grid">
+            <CampoTravado rotulo="Cliente" icone={<UserRound size={15} aria-hidden="true" />}>{projeto.cliente.nome}</CampoTravado>
+            <CampoTravado rotulo="Empresa" icone={<Building2 size={15} aria-hidden="true" />}>{ROTULO_DA_EMPRESA[projeto.empresa]}</CampoTravado>
+          </div>
+          <CampoTravado rotulo="Projeto" icone={<FolderKanban size={15} aria-hidden="true" />}>{projeto.nome}</CampoTravado>
+        </> : <CampoDeMenu label="Projeto" required sempreComBusca dicaDaBusca="Buscar projeto ou cliente…" options={opcoesDeProjeto} value={campos.projetoId || undefined} icon={<FolderKanban />}
+          placeholder="Escolha o projeto" error={erros.projetoId} onChange={(v) => mudar({ projetoId: v })} />}
       </section>
       <section className="ui-dialog-section">
         <div className="ui-dialog-section-header"><Heading as="h3" icon={<FileText />}>O que pagar</Heading></div>

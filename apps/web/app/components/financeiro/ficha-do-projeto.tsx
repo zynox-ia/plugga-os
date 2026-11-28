@@ -14,6 +14,7 @@ import { EmpresaComPonto } from "../suprimentos/empresa";
 import { Badge, Button } from "../ui";
 import { iconeDoProjeto, TOM_DA_SITUACAO } from "./centro-de-custo-partes";
 import styles from "./centro-de-custo.module.css";
+import { NovaDespesa } from "./nova-despesa";
 import { NovaEntradaDoProjeto } from "./nova-entrada-do-projeto";
 import {
   ComprasDoProjeto,
@@ -31,12 +32,16 @@ import {
 type Aba = "geral" | "entradas" | "saidas" | "material" | "compras";
 
 /**
- * A ficha do projeto em modal (PLU-362, pedido do André em 27/11/2026): o
- * padrão das fichas do sistema (lançamento, pedido de compra, lead), com
- * cabeçalho e abas fixos, e as ações no cabeçalho (sem rodapé). Abre a partir do card, com o
- * endereço `?projeto=` (compartilhável); Esc fecha e devolve o foco ao card.
- * Só leitura, com um atalho: Nova entrada, que cria a cobrança em Lançamentos
- * com o cliente e o projeto já preenchidos (no protótipo, em memória).
+ * A ficha do projeto em modal (PLU-362, pedido do André em 27/11/2026): o padrão das
+ * fichas do sistema (lançamento, pedido de compra, lead), com o cabeçalho e as abas
+ * fixos e as ações no cabeçalho (sem rodapé). Abre a partir do card, com o endereço
+ * `?projeto=` (compartilhável); Esc fecha e devolve o foco ao card.
+ *
+ * Só leitura, com dois atalhos no cabeçalho: Nova entrada e Nova saída, que criam o
+ * lançamento em Lançamentos com o cliente e o projeto já preenchidos (no protótipo, em
+ * memória). Cada lado (Entradas, Saídas, Material, Compras) é uma aba, com o total no
+ * cabeçalho do bloco; a visão geral traz o resumo, a ficha, os vencimentos e os outros
+ * projetos do cliente.
  */
 export function FichaDoProjeto({ projeto: p, outros, abre, hrefDe, aoFechar }: {
   projeto: Projeto;
@@ -48,7 +53,7 @@ export function FichaDoProjeto({ projeto: p, outros, abre, hrefDe, aoFechar }: {
 }) {
   const id = useId();
   const [aba, setAba] = useState<Aba>("geral");
-  const [criando, setCriando] = useState(false);
+  const [criando, setCriando] = useState<"entrada" | "saida" | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const botoes = useRef<(HTMLButtonElement | null)[]>([]);
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 8000); return () => clearTimeout(t); }, [aviso]);
@@ -70,8 +75,15 @@ export function FichaDoProjeto({ projeto: p, outros, abre, hrefDe, aoFechar }: {
     evento.preventDefault(); setAba(abas[j]!.id); botoes.current[j]?.focus();
   }
 
-  // O selo da situação aparece à direita do título; quando a faixa aperta (até 1100 px), descem para a linha do subtítulo.
+  // O selo da situação aparece à direita do título; quando a faixa aperta (até 1100 px), desce para a linha do subtítulo.
   const selos = <Badge tone={TOM_DA_SITUACAO[p.situacao]}>{ROTULO_DA_SITUACAO[p.situacao]}</Badge>;
+  /** O nome completo no celular encurta ("Entrada", "Saída"); o nome acessível é sempre o completo. */
+  const botaoDeCriar = (que: "entrada" | "saida") => {
+    const completo = que === "entrada" ? "Nova entrada" : "Nova saída";
+    return <Button variant="secondary" size="sm" icon={<Plus size={14} />} aria-label={completo} title={completo} onClick={() => setCriando(que)}>
+      <span className={styles.rotuloLongo}>{completo}</span><span className={styles.rotuloCurto} aria-hidden="true">{que === "entrada" ? "Entrada" : "Saída"}</span>
+    </Button>;
+  };
 
   return <Modal rotulo={`Centro de custo de ${p.nome}`} aoFechar={aoFechar} largura="larga" className={detalhes.modal}>
     <div className={detalhes.layout}>
@@ -92,8 +104,9 @@ export function FichaDoProjeto({ projeto: p, outros, abre, hrefDe, aoFechar }: {
         </div>
         <div className={detalhes.controlesCabecalho}>
           <span className={styles.selosNoTopo}>{selos}</span>
-          {/* As ações ficam no cabeçalho fixo (pedido do André): Nova entrada e, discreta, a página inteira. */}
-          <Button variant="secondary" size="sm" className={styles.novaEntradaDoTopo} icon={<Plus size={14} />} aria-label="Nova entrada" title="Nova entrada" onClick={() => setCriando(true)}>Nova entrada</Button>
+          {/* As ações ficam no cabeçalho fixo (pedido do André): Nova entrada, Nova saída e, discreta, a página inteira. */}
+          {botaoDeCriar("entrada")}
+          {botaoDeCriar("saida")}
           <Link href={hrefDoProjeto(p.id)} className={`button button--secondary ui-button ui-button--sm ui-button--icon-only ${styles.botaoLink}`} aria-label="Abrir em página inteira" title="Abrir em página inteira">
             <span className="ui-button-icon" aria-hidden="true"><Maximize2 size={14} /></span>
           </Link>
@@ -131,11 +144,12 @@ export function FichaDoProjeto({ projeto: p, outros, abre, hrefDe, aoFechar }: {
           {aba === "saidas" ? <SaidasDoProjeto projeto={p} abre={abre} /> : null}
           {aba === "material" ? <MaterialDoProjeto projeto={p} abre={abre} /> : null}
           {aba === "compras" ? <ComprasDoProjeto projeto={p} abre={abre} /> : null}
-
         </section>
       </div>
     </div>
-    {criando ? <NovaEntradaDoProjeto projeto={p} aoFechar={() => setCriando(false)}
-      aoCriar={() => { setCriando(false); setAba("entradas"); setAviso("Entrada criada em Lançamentos, vinculada a este projeto."); }} /> : null}
+    {criando === "entrada" ? <NovaEntradaDoProjeto projeto={p} aoFechar={() => setCriando(null)}
+      aoCriar={() => { setCriando(null); setAba("entradas"); setAviso("Entrada criada em Lançamentos, vinculada a este projeto."); }} /> : null}
+    {criando === "saida" ? <NovaDespesa projetos={[p]} projeto={p} aoFechar={() => setCriando(null)}
+      aoCriar={() => { setCriando(null); setAba("saidas"); setAviso("Saída criada em Lançamentos, vinculada a este projeto."); }} /> : null}
   </Modal>;
 }
