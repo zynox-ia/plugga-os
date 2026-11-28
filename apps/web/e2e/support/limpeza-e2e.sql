@@ -89,6 +89,14 @@ CREATE TEMP TABLE e2e_obra ON COMMIT DROP AS
 CREATE TEMP TABLE e2e_lanc ON COMMIT DROP AS
   SELECT id FROM lancamentos WHERE descricao ~ (SELECT marca FROM e2e_marca);
 
+-- Notas fiscais (PLU-361) do run: as de um cliente ou fornecedor com a marca no nome ou de um lançamento do run. Os clientes do run só são
+-- desativados pelos specs (não saem aqui); a nota, que aponta para eles, sai antes do lançamento e do fornecedor.
+CREATE TEMP TABLE e2e_cliente ON COMMIT DROP AS
+  SELECT id FROM clients WHERE name ~ (SELECT marca FROM e2e_marca);
+CREATE TEMP TABLE e2e_nota ON COMMIT DROP AS
+  SELECT id FROM notas_fiscais
+  WHERE client_id IN (SELECT id FROM e2e_cliente) OR fornecedor_id IN (SELECT id FROM e2e_forn) OR lancamento_id IN (SELECT id FROM e2e_lanc);
+
 -- Um registro de outra execução (ou de exemplo) que dependa deste run: aborta tudo.
 DO $dependentes$
 BEGIN
@@ -119,6 +127,8 @@ SELECT 'arquivo', arquivo_chave FROM comprovantes_de_pagamento WHERE pedido_id I
 UNION ALL
 SELECT 'arquivo', arquivo_chave FROM anexos_de_lancamento WHERE lancamento_id IN (SELECT id FROM e2e_lanc)
 UNION ALL
+SELECT 'arquivo', arquivo_chave FROM notas_fiscais WHERE id IN (SELECT id FROM e2e_nota) AND arquivo_chave IS NOT NULL
+UNION ALL
 SELECT 'arquivo', arquivo_chave FROM arquivos_de_ordens_de_servico WHERE ordem_id IN (SELECT id FROM e2e_os)
 UNION ALL
 SELECT 'arquivo', print_chave FROM conferencias_de_plataforma WHERE id IN (SELECT id FROM e2e_conferencia)
@@ -126,6 +136,15 @@ UNION ALL
 SELECT 'arquivo', arquivo_chave FROM documentos_de_obra WHERE obra_id IN (SELECT id FROM e2e_obra)
 UNION ALL
 SELECT 'arquivo', e.arquivo_chave FROM evidencias_de_tarefa e JOIN ocorrencias_de_tarefa o ON o.id = e.ocorrencia_id WHERE o.tarefa_id IN (SELECT id FROM e2e_tarefa);
+
+-- As notas do run saem antes do lançamento e do fornecedor a que apontam. As duas tabelas têm RLS FORÇADA e nenhuma política de DELETE (nem
+-- para o dono): sem desligar a força, o DELETE do dono não apagaria linha alguma e a chave estrangeira abortaria tudo. Só nesta transação.
+ALTER TABLE notas_fiscais NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE historico_de_nota_fiscal NO FORCE ROW LEVEL SECURITY;
+DELETE FROM historico_de_nota_fiscal WHERE nota_fiscal_id IN (SELECT id FROM e2e_nota);
+DELETE FROM notas_fiscais WHERE id IN (SELECT id FROM e2e_nota);
+ALTER TABLE notas_fiscais FORCE ROW LEVEL SECURITY;
+ALTER TABLE historico_de_nota_fiscal FORCE ROW LEVEL SECURITY;
 
 -- O que pende do lançamento (PLU-337 e PLU-342) sai antes dele: pedidos ao OMIE,
 -- anexos, linha do tempo e UCs.
@@ -181,4 +200,4 @@ ALTER TABLE omie_envios ENABLE TRIGGER omie_envios_coerente;
 ALTER TABLE ordens_de_servico ENABLE TRIGGER ordens_de_servico_encerrada_nao_muda;
 
 SELECT (SELECT count(*) FROM e2e_lanc) AS lancamentos, (SELECT count(*) FROM e2e_ped) AS pedidos, (SELECT count(*) FROM e2e_os) AS ordens_de_servico, (SELECT count(*) FROM e2e_tarefa) AS tarefas, (SELECT count(*) FROM e2e_usina) AS usinas, (SELECT count(*) FROM e2e_protocolo) AS protocolos, (SELECT count(*) FROM e2e_obra) AS obras,
-       (SELECT count(*) FROM e2e_item) AS itens_de_estoque, (SELECT count(*) FROM e2e_forn) AS fornecedores;
+       (SELECT count(*) FROM e2e_item) AS itens_de_estoque, (SELECT count(*) FROM e2e_forn) AS fornecedores, (SELECT count(*) FROM e2e_nota) AS notas_fiscais;

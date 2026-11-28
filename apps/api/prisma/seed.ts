@@ -163,6 +163,9 @@ async function main() {
       // Membro só do Financeiro para o e2e de Compras (aprova o gerente, paga o membro). Conta
       // própria porque a financeiro.plugga de máquinas antigas pode ter outros departamentos.
       { email: 'financeiro.membro.e2e@plugga.local', name: 'Financeiro · e2e (exemplo)', acesso: membro('financeiro') },
+      // Só a tela Contas a receber do Financeiro (PLU-361): o e2e das Notas fiscais confere que sem a tela Fiscal a página não abre e que
+      // a API só mostra a ela as notas de entrada.
+      { email: 'financeiro.receber.e2e@plugga.local', name: 'Financeiro · só Receber · e2e (exemplo)', acesso: { plataforma: null, departamentos: [{ departamento: 'financeiro', nivel: 'membro', telas: ['financeiro.receber'] }] } },
       // Duas pessoas em Suprimentos, não uma. A segregação de função do
       // POP-COMP-001 §1 exige que quem seleciona a cotação não seja quem aprova
       // nem quem confirma o recebimento — com um comprador só, o caminho
