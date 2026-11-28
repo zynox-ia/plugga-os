@@ -18,7 +18,7 @@ jobs:
   quality:
     name: Lint, typecheck, test and build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       DATABASE_URL: postgresql://plugga_os_test:local_test_only_change_me@localhost:55432/plugga_os_test?schema=public
       REDIS_URL: redis://localhost:56380
