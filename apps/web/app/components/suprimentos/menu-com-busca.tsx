@@ -36,18 +36,20 @@ export type OpcaoDoMenu = {
   grupo?: string;
 };
 
-function ListaDoMenu({ id, rotulo, opcoes, valor, aoEscolher, aoFechar, variante, iconePadrao, sempreComBusca, dicaDaBusca = "Buscar…" }: {
+function ListaDoMenu({ id, rotulo, opcoes, valor, aoEscolher, aoFechar, variante, iconePadrao, sempreComBusca, dicaDaBusca = "Buscar…", aoBuscar }: {
   id: string; rotulo: string; opcoes: readonly OpcaoDoMenu[]; valor: string | undefined;
   aoEscolher: (v: string) => void; aoFechar: () => void; variante: "campo" | "filtro";
   /** Ícone das opções que não trazem o seu (o do gatilho): toda opção tem ícone antes do rótulo, como no SelectField. */
   iconePadrao?: ReactElement;
   sempreComBusca?: boolean; dicaDaBusca?: string;
+  /** A busca é do servidor (a lista é grande demais para vir inteira): as opções já chegam filtradas e o texto digitado vai a quem busca. */
+  aoBuscar?: (texto: string) => void;
 }) {
   const [busca, setBusca] = useState("");
   const [focada, setFocada] = useState<string>();
   const lista = useRef<HTMLDivElement>(null);
   const comBusca = temBusca(opcoes.length, sempreComBusca);
-  const visiveis = useMemo(() => filtrarOpcoes(opcoes, busca), [busca, opcoes]);
+  const visiveis = useMemo(() => (aoBuscar ? opcoes : filtrarOpcoes(opcoes, busca)), [aoBuscar, busca, opcoes]);
   // No diálogo (sempreComBusca), a lista é uma parada do Tab; nos demais, só as setas chegam às opções.
   const noTab = sempreComBusca ? opcaoNoTab(visiveis, focada, valor) : undefined;
   const aviso = avisoDeListaVazia(opcoes.length, visiveis.length);
@@ -90,7 +92,7 @@ function ListaDoMenu({ id, rotulo, opcoes, valor, aoEscolher, aoFechar, variante
     {comBusca ? <div className={styles.menuBusca}>
       <SearchIcon size={15} aria-hidden="true" />
       <input type="search" autoFocus aria-label={`Buscar em ${rotulo}`} aria-controls={`${id}-lista`} aria-describedby={sempreComBusca ? `${id}-aviso` : undefined} placeholder={dicaDaBusca} autoComplete="off" value={busca}
-        onChange={(e) => setBusca(e.target.value)}
+        onChange={(e) => { setBusca(e.target.value); aoBuscar?.(e.target.value); }}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") { e.preventDefault(); focar(0); }
           else if (e.key === "Enter") { e.preventDefault(); const primeira = visiveis.find((o) => !o.disabled); if (primeira) aoEscolher(primeira.value); }
@@ -124,7 +126,7 @@ function focarAoAbrir(evento: Event, valor: string | undefined) {
 }
 
 /** Campo de formulário com menu suspenso: rótulo, gatilho com ícone, ajuda e erro (como o `SelectField`). */
-export function CampoDeMenu({ label, options, value, onChange, placeholder = "Selecione uma opção", icon, required, disabled, hint, error, id, sempreComBusca, dicaDaBusca }: {
+export function CampoDeMenu({ label, options, value, onChange, placeholder = "Selecione uma opção", icon, required, disabled, hint, error, id, sempreComBusca, dicaDaBusca, aoBuscar }: {
   label: string; options: readonly OpcaoDoMenu[]; value: string | undefined; onChange: (v: string) => void;
   placeholder?: string; icon?: ReactElement; required?: boolean; disabled?: boolean; hint?: ReactNode; error?: string; id?: string;
   /**
@@ -132,6 +134,8 @@ export function CampoDeMenu({ label, options, value, onChange, placeholder = "Se
    * diálogo com o nome do campo, com a busca e a lista dentro (combobox com popup de diálogo, WAI-ARIA).
    */
   sempreComBusca?: boolean; dicaDaBusca?: string;
+  /** Busca no servidor: com ela as opções não são filtradas aqui; quem passa a função devolve as opções já filtradas. */
+  aoBuscar?: (texto: string) => void;
 }) {
   const gerado = useId(); const campo = id ?? gerado;
   const [aberto, setAberto] = useState(false);
@@ -159,7 +163,7 @@ export function CampoDeMenu({ label, options, value, onChange, placeholder = "Se
         // O Tab dá a volta dentro do diálogo; sem parar aqui, a armadilha do modal tirava o foco dele quando só há a busca.
         {...(sempreComBusca ? { id: dialogo, "aria-labelledby": `${campo}-rotulo`, onKeyDown: (e: KeyboardEvent) => { if (e.key === "Tab") e.stopPropagation(); } } : {})}
         onOpenAutoFocus={(e) => focarAoAbrir(e, value)} onCloseAutoFocus={(e) => { e.preventDefault(); gatilho.current?.focus(); }}>
-        <ListaDoMenu id={campo} rotulo={label} opcoes={options} valor={value} aoEscolher={escolher} aoFechar={() => setAberto(false)} variante="campo" iconePadrao={icon} sempreComBusca={sempreComBusca} dicaDaBusca={dicaDaBusca} />
+        <ListaDoMenu id={campo} rotulo={label} opcoes={options} valor={value} aoEscolher={escolher} aoFechar={() => setAberto(false)} variante="campo" iconePadrao={icon} sempreComBusca={sempreComBusca} dicaDaBusca={dicaDaBusca} aoBuscar={aoBuscar} />
       </PopoverContent>
     </Popover>
     {hint || error ? <p id={`${campo}-ajuda`} className={error ? "ui-field-error" : "ui-field-hint"}>{error ? `Erro: ${error}` : hint}</p> : null}

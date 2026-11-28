@@ -9,6 +9,7 @@ import {
   fornecedorSchema,
   historicoDeCotacoesRespostaSchema,
   itemDeEstoqueSchema,
+  listaDasNotasSchema,
   listarItensDeEstoqueRespostaSchema,
   lancamentoSchema,
   painelDaConciliacaoSchema,
@@ -247,3 +248,7 @@ export const fetchObra = (id: string) => lerApi("/engenharia/obras/:id", obraSch
 
 /** GET /engenharia/obras/opcoes: responsáveis e catálogos da Nova obra. */
 export const fetchOpcoesDasObras = () => lerApi("/engenharia/obras/opcoes", opcoesDasObrasRespostaSchema);
+
+/** GET /financeiro/notas-fiscais: as notas de um lado, com o resumo dos dois (PLU-361). */
+export const fetchNotasFiscais = (consulta: ConsultaDoFinanceiro) =>
+  lerApi("/financeiro/notas-fiscais", listaDasNotasSchema, {}, { consulta });
