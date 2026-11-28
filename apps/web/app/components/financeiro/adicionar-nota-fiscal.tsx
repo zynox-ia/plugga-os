@@ -13,6 +13,7 @@ import {
   formatoPeloConteudo,
   lerInicioDoArquivo,
   lancamentoParaNotaDaApi,
+  ofertaDaBusca,
   ORDEM_DOS_CAMPOS,
   ROTULO_DA_EMPRESA_NA_NOTA,
   validarCampos,
@@ -69,6 +70,7 @@ export function AdicionarNotaFiscal({ hoje, tipoInicial, empresaInicial, nota: e
   const [oferecidas, setOferecidas] = useState<readonly string[]>([]);
   const [lancamentosDaApi, setLancamentosDaApi] = useState<readonly LancamentoParaNota[]>([]);
   const [opcoesComFalha, setOpcoesComFalha] = useState(false);
+  const [buscaComFalha, setBuscaComFalha] = useState(false);
   // A busca do cliente ou fornecedor no servidor está pendente: o menu não deixa escolher na lista da busca anterior.
   const [buscandoContraparte, setBuscandoContraparte] = useState(false);
   // O que a pessoa mexeu: o XML não sobrescreve. Na edição, o que a nota já tem conta como mexido.
@@ -98,11 +100,12 @@ export function AdicionarNotaFiscal({ hoje, tipoInicial, empresaInicial, nota: e
     void opcoesDasNotas({ tipo: campos.tipo, ...(campos.empresa ? { empresa: campos.empresa } : {}), ...(campos.contraparteId ? { contraparteId: campos.contraparteId } : {}) }, aborto.signal).then((r) => {
       if (aborto.signal.aborted) return;
       setOpcoesComFalha(!r.ok);
-      if (!r.ok) return;
-      // As referenciadas (dos lançamentos) só dão o nome; o que o menu oferece é o resultado da busca.
-      aprender([...r.dados.contrapartes, ...(r.dados.referenciadas ?? [])]);
-      setOferecidas(r.dados.contrapartes.map((c) => c.id));
-      setLancamentosDaApi(r.dados.lancamentos.map(lancamentoParaNotaDaApi));
+      setBuscaComFalha(false);
+      // As referenciadas (dos lançamentos) só dão o nome; o que o menu oferece é o resultado da busca. Falhou: nada de oferta antiga.
+      const oferta = ofertaDaBusca(r);
+      aprender(oferta.conhecidas);
+      setOferecidas(oferta.ids);
+      setLancamentosDaApi(r.ok ? r.dados.lancamentos.map(lancamentoParaNotaDaApi) : []);
     });
     return () => aborto.abort();
   }, [campos.tipo, campos.empresa, campos.contraparteId, aprender]);
@@ -164,9 +167,11 @@ export function AdicionarNotaFiscal({ hoje, tipoInicial, empresaInicial, nota: e
         // Só a última busca vale; ela termina (com resposta ou com falha) e libera a escolha.
         if (busca !== buscas.current) return;
         setBuscandoContraparte(false);
-        if (!r.ok) return;
-        aprender([...r.dados.contrapartes, ...(r.dados.referenciadas ?? [])]);
-        setOferecidas(r.dados.contrapartes.map((c) => c.id));
+        // Falhou: a oferta antiga era de outro termo, então fica vazia e a falha é avisada.
+        const oferta = ofertaDaBusca(r);
+        setBuscaComFalha(oferta.falhou);
+        aprender(oferta.conhecidas);
+        setOferecidas(oferta.ids);
       });
     }, ESPERA_DA_BUSCA_MS);
   }
@@ -261,6 +266,7 @@ export function AdicionarNotaFiscal({ hoje, tipoInicial, empresaInicial, nota: e
       {tentou && quantosErros ? <Alert tone="danger" title={quantosErros === 1 ? "Confira o campo destacado." : `Confira os ${quantosErros} campos destacados.`} /> : null}
       {recusa ? <Alert tone="danger" title={recusa} /> : null}
       {opcoesComFalha ? <Alert tone="warning" title="Não foi possível carregar os lançamentos e os clientes." /> : null}
+      {buscaComFalha ? <Alert tone="warning" title={`Não foi possível buscar ${entrada ? "o cliente" : "o fornecedor"}. Tente de novo.`} /> : null}
 
       <section className="ui-dialog-section">
         {original ? null : <SeletorEmCartoes legenda="Tipo da nota" nome="tipo-da-nota" valor={campos.tipo} aoMudar={trocarTipo} opcoes={TIPOS} />}

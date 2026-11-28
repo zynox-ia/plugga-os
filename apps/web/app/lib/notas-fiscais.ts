@@ -192,6 +192,16 @@ export function notaApareceNosFiltros(nota: NotaFiscal, filtros: FiltrosDasNotas
   return (digitos !== "" && nota.numero.includes(digitos)) || semAcento(nota.contraparte.nome).includes(semAcento(busca));
 }
 
+/**
+ * O que o menu de cliente ou fornecedor passa a oferecer depois de uma busca: o que casou com ela (as referenciadas, dos lançamentos,
+ * só dão o nome). Se a busca falhou, a oferta fica VAZIA e a falha é avisada: a lista antiga era de outro termo.
+ */
+export function ofertaDaBusca(resposta: { ok: true; dados: { contrapartes: ContraparteDaNota[]; referenciadas?: ContraparteDaNota[] } } | { ok: false; erro: unknown }): { ids: string[]; conhecidas: ContraparteDaNota[]; falhou: boolean } {
+  if (!resposta.ok) return { ids: [], conhecidas: [], falhou: true };
+  const { contrapartes, referenciadas = [] } = resposta.dados;
+  return { ids: contrapartes.map((c) => c.id), conhecidas: [...contrapartes, ...referenciadas], falhou: false };
+}
+
 export const quantasNotas = (n: number, tipo?: TipoDaNota): string =>
   `${n === 0 ? "Nenhuma" : n} ${n === 0 || n === 1 ? "nota" : "notas"}${tipo ? ` de ${tipo === "entrada" ? "entrada" : "saída"}` : ""}`;
 

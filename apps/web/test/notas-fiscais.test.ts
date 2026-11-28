@@ -15,6 +15,7 @@ import {
   INICIO_DO_ARQUIVO_DA_NOTA_BYTES,
   intervaloDasNotas,
   lerInicioDoArquivo,
+  ofertaDaBusca,
   notaApareceNosFiltros,
   localDaContraparte,
   notaDaApi,
@@ -188,6 +189,20 @@ describe("o trecho inicial que decide o formato é o mesmo da API", () => {
     assert.equal(formatoPeloConteudo(await lerInicioDoArquivo(comEspacos)), "xml");
     assert.equal((await lerInicioDoArquivo(new Blob([new Uint8Array(100_000)]))).length, 65_536);
     assert.equal((await lerInicioDoArquivo(new Blob(["%PDF-1.7"]))).length, 8);
+  });
+});
+
+describe("o que o menu de cliente ou fornecedor oferece depois de uma busca", () => {
+  const contraparte = (id: string) => ({ id, nome: id, papel: "cliente" as const, cidade: null, uf: null });
+  it("a busca que responde oferece só o que casou, e as referenciadas só dão o nome (não entram na oferta)", () => {
+    const r = ofertaDaBusca({ ok: true, dados: { contrapartes: [contraparte("a"), contraparte("b")], referenciadas: [contraparte("z")] } });
+    assert.deepEqual(r, { ids: ["a", "b"], conhecidas: [contraparte("a"), contraparte("b"), contraparte("z")], falhou: false });
+  });
+  it("a busca que falha NÃO deixa a lista antiga valer para o termo novo: a oferta fica vazia e a falha é avisada", () => {
+    assert.deepEqual(ofertaDaBusca({ ok: false, erro: { mensagem: "Sem conexão", porCampo: {} } }), { ids: [], conhecidas: [], falhou: true });
+  });
+  it("resposta de uma API antiga, sem referenciadas, também serve", () => {
+    assert.deepEqual(ofertaDaBusca({ ok: true, dados: { contrapartes: [contraparte("a")] } }).ids, ["a"]);
   });
 });
 
