@@ -29,11 +29,19 @@ export type OpcoesDoProxy = {
   /** Query: texto bruto (`?a=1`) ou pares; valores vazios são omitidos. */
   consulta?: string | Record<string, string | undefined>;
   corpo?: "json" | "multipart" | "nenhum";
+  /**
+   * Multipart com teto: o tamanho do corpo é conferido ANTES de ele ser lido (Content-Length acima do teto responde 413 na hora) e,
+   * como o Content-Length pode faltar ou mentir, o corpo segue para a API como stream que conta os bytes e aborta ao passar do teto.
+   * Nada é materializado na web e o multipart não é remontado. Sem esta opção, o corpo é lido inteiro e remontado (como antes).
+   */
+  limiteDoCorpoBytes?: number;
   /** Downloads preservam o stream binário e os cabeçalhos seguros da API. */
   resposta?: "arquivo";
   tempoMaximoMs?: number;
   mensagemIndisponivel?: string;
 };
+
+const MENSAGEM_DO_CORPO_GRANDE = "O arquivo é maior do que o limite permitido.";
 
 function erroLocal(status: number, codigo: string, message: string): Response {
   return Response.json({ codigo, message }, { status });
@@ -62,7 +70,8 @@ export async function proxyar(request: Request, opcoes: OpcoesDoProxy): Promise<
 
   const tipoDeCorpo = opcoes.corpo ?? (mutacao && opcoes.metodo !== "DELETE" ? "json" : "nenhum");
   const cabecalhos: Record<string, string> = {};
-  let corpo: string | FormData | undefined;
+  let corpo: string | FormData | ReadableStream<Uint8Array> | undefined;
+  let excedeuOLimite = false;
 
   if (tipoDeCorpo === "json") {
     const bruto = await request.text();
@@ -76,6 +85,24 @@ export async function proxyar(request: Request, opcoes: OpcoesDoProxy): Promise<
     cabecalhos["content-type"] = "application/json";
     // Algumas rotas (logout) não têm corpo; a API espera um objeto.
     corpo = bruto.length > 0 ? bruto : "{}";
+  } else if (tipoDeCorpo === "multipart" && opcoes.limiteDoCorpoBytes !== undefined) {
+    const limite = opcoes.limiteDoCorpoBytes;
+    const tipoDoConteudo = request.headers.get("content-type") ?? "";
+    if (!/^multipart\/form-data\s*;/i.test(tipoDoConteudo) || request.body === null) {
+      return erroLocal(400, "REQUISICAO_INVALIDA", "corpo precisa ser multipart/form-data");
+    }
+    const declarado = request.headers.get("content-length");
+    if (declarado !== null && Number(declarado) > limite) return erroLocal(413, "ARQUIVO_GRANDE_DEMAIS", MENSAGEM_DO_CORPO_GRANDE);
+    // O stream leva o content-type original (com a fronteira); passou do teto, o stream falha e a API não recebe o resto.
+    let total = 0;
+    cabecalhos["content-type"] = tipoDoConteudo;
+    corpo = request.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+      transform(pedaco, controle) {
+        total += pedaco.byteLength;
+        if (total > limite) { excedeuOLimite = true; controle.error(new Error("corpo acima do teto")); return; }
+        controle.enqueue(pedaco);
+      },
+    }));
   } else if (tipoDeCorpo === "multipart") {
     let entrada: FormData;
     try {
@@ -103,13 +130,21 @@ export async function proxyar(request: Request, opcoes: OpcoesDoProxy): Promise<
       method: opcoes.metodo,
       headers: cabecalhos,
       body: corpo,
+      // Corpo em stream: o fetch do Node exige o half-duplex.
+      ...(corpo instanceof ReadableStream ? { duplex: "half" } : {}),
       signal: AbortSignal.timeout(opcoes.tempoMaximoMs ?? TEMPO_MAXIMO_MS),
       cache: "no-store",
-    });
+    } as RequestInit);
   } catch {
+    if (excedeuOLimite) return erroLocal(413, "ARQUIVO_GRANDE_DEMAIS", MENSAGEM_DO_CORPO_GRANDE);
     return erroLocal(503, "SERVICO_INDISPONIVEL", opcoes.mensagemIndisponivel ?? "API indisponível");
   }
 
+  // A API pode responder antes de ler o corpo inteiro: passou do teto, a resposta é a do teto.
+  if (excedeuOLimite) {
+    await upstream.body?.cancel().catch(() => undefined);
+    return erroLocal(413, "ARQUIVO_GRANDE_DEMAIS", MENSAGEM_DO_CORPO_GRANDE);
+  }
   return repassar(upstream, opcoes.resposta);
 }
 

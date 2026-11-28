@@ -31,6 +31,8 @@ export type EstadoDaNota = z.infer<typeof estadoDaNotaSchema>;
 
 export const ARQUIVO_DA_NOTA_MAX_BYTES = 25 * 1024 * 1024;
 export const MOTIVO_DA_NOTA_MAX = 500;
+/** O corpo multipart de um envio de nota: o arquivo mais o JSON `dados` e a moldura do multipart (1 MiB de folga). A web recusa o que passa disto antes de ler. */
+export const CORPO_MAXIMO_DO_ENVIO_DA_NOTA_BYTES = ARQUIVO_DA_NOTA_MAX_BYTES + 1024 * 1024;
 export const LIMITE_PADRAO_DA_LISTA_DE_NOTAS = 200;
 export const LIMITE_MAXIMO_DA_LISTA_DE_NOTAS = 500;
 
