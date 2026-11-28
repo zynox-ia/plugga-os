@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { avisoDeListaVazia, filtrarOpcoes, opcaoNoTab, temBusca } from "../app/lib/menu-com-busca.ts";
+import { avisoDaLista, avisoDeListaVazia, escolhaPermitida, filtrarOpcoes, opcaoDoEnter, opcaoNoTab, temBusca } from "../app/lib/menu-com-busca.ts";
 
 const OBRAS = [
   { value: "1", label: "Subestação Norte", description: "Hotel Rio Negro (sintético)" },
@@ -48,5 +48,28 @@ describe("menu com busca: a opção que o Tab alcança", () => {
     assert.equal(opcaoNoTab([OBRAS[1]!], "1", "3"), "2");
     assert.equal(opcaoNoTab([{ ...OBRAS[0]!, disabled: true }, OBRAS[1]!], "1", "1"), "2");
     assert.equal(opcaoNoTab([], "1", "1"), undefined);
+  });
+});
+
+describe("menu com busca no servidor: a escolha espera a busca pendente", () => {
+  const opcoes = [{ value: "a", label: "Ana", disabled: true }, { value: "b", label: "Bruno" }, { value: "c", label: "Carla" }];
+
+  it("com a busca pendente, nada se escolhe (nem clique, nem Enter na busca): a lista na tela ainda é a da busca anterior", () => {
+    assert.equal(opcaoDoEnter(opcoes, true), undefined);
+    assert.equal(escolhaPermitida(opcoes[1]!, true), false);
+  });
+
+  it("sem busca pendente, o Enter escolhe a primeira habilitada e o clique vale, menos na desabilitada", () => {
+    assert.equal(opcaoDoEnter(opcoes, false)?.value, "b");
+    assert.equal(opcaoDoEnter([], false), undefined);
+    assert.equal(escolhaPermitida(opcoes[1]!, false), true);
+    assert.equal(escolhaPermitida(opcoes[0]!, false), false);
+  });
+
+  it("o aviso diz que está buscando; passada a busca, volta o de lista vazia", () => {
+    assert.equal(avisoDaLista(0, 0, true), "Buscando…");
+    assert.equal(avisoDaLista(5, 2, true), "Buscando…");
+    assert.equal(avisoDaLista(0, 0, false), "Nenhuma opção disponível.");
+    assert.equal(avisoDaLista(5, 2, false), null);
   });
 });

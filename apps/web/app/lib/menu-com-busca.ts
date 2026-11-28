@@ -27,3 +27,14 @@ export function opcaoNoTab(visiveis: readonly { value: string; disabled?: boolea
   const habilitadas = visiveis.filter((o) => !o.disabled);
   return (habilitadas.find((o) => o.value === focada) ?? habilitadas.find((o) => o.value === marcada) ?? habilitadas[0])?.value;
 }
+
+/** A opção pode ser escolhida (por clique ou tecla)? Não, se está desabilitada ou se a busca no servidor ainda não respondeu: a lista na tela é a da busca anterior. */
+export const escolhaPermitida = (opcao: { disabled?: boolean }, buscando: boolean): boolean => !opcao.disabled && !buscando;
+
+/** A opção que o Enter, na caixa de busca, escolhe: a primeira habilitada, e nenhuma enquanto a busca no servidor está pendente. */
+export function opcaoDoEnter<T extends { disabled?: boolean }>(visiveis: readonly T[], buscando: boolean): T | undefined {
+  return buscando ? undefined : visiveis.find((o) => !o.disabled);
+}
+
+/** O aviso da lista: "Buscando…" enquanto a busca no servidor responde; passada ela, o de lista vazia. */
+export const avisoDaLista = (total: number, visiveis: number, buscando: boolean): string | null => (buscando ? "Buscando…" : avisoDeListaVazia(total, visiveis));

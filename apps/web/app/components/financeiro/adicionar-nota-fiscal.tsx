@@ -69,6 +69,8 @@ export function AdicionarNotaFiscal({ hoje, tipoInicial, empresaInicial, nota: e
   const [oferecidas, setOferecidas] = useState<readonly string[]>([]);
   const [lancamentosDaApi, setLancamentosDaApi] = useState<readonly LancamentoParaNota[]>([]);
   const [opcoesComFalha, setOpcoesComFalha] = useState(false);
+  // A busca do cliente ou fornecedor no servidor está pendente: o menu não deixa escolher na lista da busca anterior.
+  const [buscandoContraparte, setBuscandoContraparte] = useState(false);
   // O que a pessoa mexeu: o XML não sobrescreve. Na edição, o que a nota já tem conta como mexido.
   const tocados = useRef(new Set<Tocado>(emEdicao ? ["tipo", "empresa", "emitidaEm"] : []));
   const camposAtuais = useRef(campos);
@@ -97,7 +99,8 @@ export function AdicionarNotaFiscal({ hoje, tipoInicial, empresaInicial, nota: e
       if (aborto.signal.aborted) return;
       setOpcoesComFalha(!r.ok);
       if (!r.ok) return;
-      aprender(r.dados.contrapartes);
+      // As referenciadas (dos lançamentos) só dão o nome; o que o menu oferece é o resultado da busca.
+      aprender([...r.dados.contrapartes, ...(r.dados.referenciadas ?? [])]);
       setOferecidas(r.dados.contrapartes.map((c) => c.id));
       setLancamentosDaApi(r.dados.lancamentos.map(lancamentoParaNotaDaApi));
     });
@@ -155,10 +158,14 @@ export function AdicionarNotaFiscal({ hoje, tipoInicial, empresaInicial, nota: e
   function buscarContraparte(texto: string) {
     if (espera.current) clearTimeout(espera.current);
     const busca = ++buscas.current;
+    setBuscandoContraparte(true);
     espera.current = setTimeout(() => {
       void opcoesDasNotas({ tipo: camposAtuais.current.tipo, ...(texto.trim() ? { busca: texto.trim() } : {}) }).then((r) => {
-        if (busca !== buscas.current || !r.ok) return;
-        aprender(r.dados.contrapartes);
+        // Só a última busca vale; ela termina (com resposta ou com falha) e libera a escolha.
+        if (busca !== buscas.current) return;
+        setBuscandoContraparte(false);
+        if (!r.ok) return;
+        aprender([...r.dados.contrapartes, ...(r.dados.referenciadas ?? [])]);
         setOferecidas(r.dados.contrapartes.map((c) => c.id));
       });
     }, ESPERA_DA_BUSCA_MS);
@@ -273,7 +280,7 @@ export function AdicionarNotaFiscal({ hoje, tipoInicial, empresaInicial, nota: e
         <div className="ui-dialog-grid">
           <div data-campo="contraparteId"><CampoDeMenu label={entrada ? "Cliente" : "Fornecedor"} required options={opcoesDeContraparte} value={campos.contraparteId || undefined}
             icon={entrada ? <UserRound /> : <Truck />} placeholder={entrada ? "Selecione o cliente" : "Selecione o fornecedor"} sempreComBusca
-            dicaDaBusca={entrada ? "Digite o nome do cliente…" : "Buscar fornecedor…"} error={erros.contraparteId} aoBuscar={buscarContraparte}
+            dicaDaBusca={entrada ? "Digite o nome do cliente…" : "Buscar fornecedor…"} error={erros.contraparteId} aoBuscar={buscarContraparte} buscando={buscandoContraparte}
             onChange={(v) => { if (v !== campos.contraparteId) digitar("contraparteId", { contraparteId: v, lancamento: "" }); }} /></div>
           <div data-campo="numero"><TextField label="Número" required inputMode="numeric" maxLength={14} placeholder="Ex.: 1287" value={campos.numero}
             onChange={(e) => digitar("numero", { numero: e.target.value })} error={erros.numero} /></div>
