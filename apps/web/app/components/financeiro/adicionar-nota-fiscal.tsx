@@ -25,7 +25,7 @@ import {
 } from "../../lib/notas-fiscais";
 import { camposDaNota, MOTIVO_DO_CANCELAMENTO_MAX, problemaDoMotivo } from "../../lib/notas-fiscais-acoes";
 import { corrigirNota, opcoesDasNotas, registrarNota } from "../../lib/notas-fiscais-api";
-import { preencherComANfe } from "../../lib/notas-fiscais-xml";
+import { aplicarPreenchimento, preencherComANfe } from "../../lib/notas-fiscais-xml";
 import { PontoDaEmpresa } from "../suprimentos/empresa";
 import { CampoDeMenu } from "../suprimentos/menu-com-busca";
 import { Alert, Button, CurrencyField, DatePicker, Dialog, TextareaField, TextField } from "../ui";
@@ -166,34 +166,51 @@ export function AdicionarNotaFiscal({ hoje, tipoInicial, empresaInicial, nota: e
   /**
    * Anexa o arquivo na hora; sendo XML de até 2 MB, lê e preenche o que ainda está vazio. PDF,
    * XML grande demais ou que não é NF-e só anexa (o tamanho acima de 25 MB é recusado ao salvar,
-   * sem ler o conteúdo). Só a leitura mais recente vale: trocar de arquivo descarta a anterior.
+   * sem ler o conteúdo). Só a leitura mais recente vale: trocar de arquivo descarta a anterior,
+   * em TODOS os retornos (o texto lido, o cliente ou fornecedor achado, a falha da busca).
+   *
+   * O preenchimento entra duas vezes: já com o que o XML diz e, se o cliente ou fornecedor dele existe no cadastro, de novo quando a
+   * busca responde. Cada vez ele é calculado e APLICADO sobre o formulário de agora (`aplicarPreenchimento`): só os campos que ele
+   * preencheu, sem apagar o que a pessoa digitou no meio da espera.
    */
   async function anexar(arquivo: CamposDaNota["arquivo"], conteudo: File | null, leitura: number) {
     setLidoDoXml(false);
     setRecusa(null);
     setArquivoNovo(arquivo ? conteudo : null);
-    // Sem arquivo novo na edição, volta o arquivo que a nota já tinha.
-    mudar({ arquivo: arquivo ?? (original ? original.arquivo : null) });
+    // Sem arquivo novo na edição, volta o arquivo que a nota já tinha; o modelo, a série e a chave são do arquivo anterior e saem com ele.
+    setCampos((atuais) => {
+      const novos = { ...atuais, arquivo: arquivo ?? (original ? original.arquivo : null) };
+      delete novos.modelo;
+      delete novos.serie;
+      delete novos.chaveDeAcesso;
+      return novos;
+    });
     if (!arquivo || !conteudo || arquivo.formato !== "xml" || !podeLerOXml(arquivo.tamanho)) return;
     const texto = await conteudo.text();
     if (!leituras.current.vale(leitura)) return;
     const dados = dadosDaNfe(texto);
-    const contrapartes = () => [...conhecidasAtuais.current.values()];
-    let { campos: preenchidos, preenchidos: quais } = preencherComANfe({ ...camposAtuais.current, arquivo }, dados, { contrapartes: contrapartes(), tocados: tocados.current });
+    if (!dados) return;
+    /** Calcula sobre o formulário de agora e aplica; devolve o que ficou (nulo se a leitura já foi superada). */
+    const aplicar = (extras: readonly ContraparteDaNota[]): CamposDaNota | null => {
+      if (!leituras.current.vale(leitura)) return null;
+      const atuais = camposAtuais.current;
+      const feito = preencherComANfe(atuais, dados, { contrapartes: [...conhecidasAtuais.current.values(), ...extras], tocados: tocados.current });
+      const depois = aplicarPreenchimento(atuais, feito, tocados.current);
+      if (depois.tipo !== atuais.tipo) { setOferecidas([]); setLancamentosDaApi([]); }
+      setCampos((agora) => aplicarPreenchimento(agora, feito, tocados.current));
+      if (feito.preenchidos.length > 0) setLidoDoXml(true);
+      return depois;
+    };
+    const depois = aplicar([]);
+    if (!depois) return;
     // O cliente ou fornecedor do XML só entra se existir no cadastro, com o nome exatamente igual: a API o procura pelo nome.
-    const nome = dados && (preenchidos.tipo === "entrada" ? dados.destinatario : dados.emitente);
-    if (dados && nome && !preenchidos.contraparteId && !tocados.current.has("contraparteId")) {
-      const achados = await opcoesDasNotas({ tipo: preenchidos.tipo, busca: nome });
-      if (!leituras.current.vale(leitura)) return;
-      if (achados.ok) {
-        aprender(achados.dados.contrapartes);
-        const doXml = achados.dados.contrapartes.find((c) => c.nome === nome && c.papel === (preenchidos.tipo === "entrada" ? "cliente" : "fornecedor"));
-        if (doXml) ({ campos: preenchidos, preenchidos: quais } = preencherComANfe({ ...camposAtuais.current, arquivo }, dados, { contrapartes: [...contrapartes(), doXml], tocados: tocados.current }));
-      }
-    }
-    if (preenchidos.tipo !== camposAtuais.current.tipo) { setOferecidas([]); setLancamentosDaApi([]); }
-    setCampos(preenchidos);
-    setLidoDoXml(quais.length > 0);
+    const nome = depois.tipo === "entrada" ? dados.destinatario : dados.emitente;
+    if (!nome || depois.contraparteId || tocados.current.has("contraparteId")) return;
+    const achados = await opcoesDasNotas({ tipo: depois.tipo, busca: nome });
+    if (!leituras.current.vale(leitura) || !achados.ok) return;
+    aprender(achados.dados.contrapartes);
+    const doXml = achados.dados.contrapartes.find((c) => c.nome === nome && c.papel === (depois.tipo === "entrada" ? "cliente" : "fornecedor"));
+    if (doXml) aplicar([doXml]);
   }
 
   async function salvar(evento: FormEvent) {

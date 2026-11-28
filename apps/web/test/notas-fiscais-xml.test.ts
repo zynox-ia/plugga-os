@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import { dadosDaNfe } from "@plugga/shared";
 
-import { empresaPeloNome, preencherComANfe } from "../app/lib/notas-fiscais-xml.ts";
+import { aplicarPreenchimento, empresaPeloNome, preencherComANfe } from "../app/lib/notas-fiscais-xml.ts";
 import type { CamposDaNota, ContraparteDaNota } from "../app/lib/notas-fiscais.ts";
 
 /** Contrapartes INVENTADAS, no formato que a API devolve. */
@@ -95,5 +95,70 @@ describe("o XML preenche o formulário (PLU-361)", () => {
     const { campos, preenchidos } = preencherComANfe(antes, dadosDaNfe("<quebrado"), contexto());
     assert.deepEqual(campos, antes);
     assert.deepEqual(preenchidos, []);
+  });
+});
+
+describe("o preenchimento do XML chega depois de a pessoa digitar: só os campos dele, sobre o estado de agora (PLU-361)", () => {
+  const dados = dadosDaNfe(nfe());
+  /** O que a leitura calculou, sobre o formulário como estava quando o arquivo foi anexado (vazio). */
+  const feito = () => preencherComANfe(vazios(), dados, contexto());
+
+  it("o que a pessoa digitou no meio fica: o preenchimento atrasado não devolve o formulário ao que era", () => {
+    const antigo = feito();
+    // Durante a busca do fornecedor, a pessoa digitou o número e o valor e escolheu a data.
+    const agora = vazios({ numero: "777", valor: "10.00", emitidaEm: "2026-11-01" });
+    const r = aplicarPreenchimento(agora, antigo, new Set(["numero", "valor", "emitidaEm"]) as Set<never>);
+    assert.equal(r.numero, "777");
+    assert.equal(r.valor, "10.00");
+    assert.equal(r.emitidaEm, "2026-11-01");
+    // O que ela não mexeu vem do XML.
+    assert.equal(r.empresa, "waze");
+    assert.equal(r.tipo, "saida");
+    assert.equal(r.contraparteId, "f-cabos");
+  });
+
+  it("campo sem valor de partida que a pessoa preencheu e não marcou como mexido também fica (o estado de agora vale)", () => {
+    const r = aplicarPreenchimento(vazios({ valor: "55.00" }), feito(), new Set() as Set<never>);
+    assert.equal(r.valor, "55.00");
+  });
+
+  it("o cliente ou fornecedor escolhido no meio impede a troca de tipo, e o que depende do tipo não entra", () => {
+    // O XML diz saída (a Waze recebeu), mas a pessoa já escolheu um cliente: o formulário continua uma entrada.
+    const r = aplicarPreenchimento(vazios({ tipo: "entrada", contraparteId: "c-ponte" }), feito(), new Set(["contraparteId"]) as Set<never>);
+    assert.equal(r.tipo, "entrada");
+    assert.equal(r.contraparteId, "c-ponte");
+    assert.equal(r.empresa, "", "a empresa do XML é a do lado de saída: não se aplica a uma entrada");
+    // O lançamento escolhido tem o mesmo efeito.
+    assert.equal(aplicarPreenchimento(vazios({ lancamento: "l1" }), feito(), new Set() as Set<never>).tipo, "entrada");
+  });
+
+  it("o tipo escolhido pela pessoa no seletor fica", () => {
+    const r = aplicarPreenchimento(vazios({ tipo: "entrada" }), feito(), new Set(["tipo"]) as Set<never>);
+    assert.equal(r.tipo, "entrada");
+    assert.equal(r.empresa, "", "o fornecedor e a empresa do XML são do outro lado");
+    assert.equal(r.contraparteId, "");
+  });
+
+  it("o fornecedor achado depois (segunda passada) entra sem apagar o que já foi digitado nem o que a primeira passada pôs", () => {
+    const primeira = aplicarPreenchimento(vazios(), preencherComANfe(vazios(), dados, { contrapartes: [], tocados: new Set() as Set<never> }), new Set() as Set<never>);
+    assert.equal(primeira.contraparteId, "");
+    // A pessoa edita o valor; só então a busca do fornecedor responde.
+    const editado = { ...primeira, valor: "99.00" };
+    const segunda = preencherComANfe(editado, dados, contexto(["valor"]));
+    const r = aplicarPreenchimento(editado, segunda, new Set(["valor"]) as Set<never>);
+    assert.equal(r.contraparteId, "f-cabos");
+    assert.equal(r.valor, "99.00");
+    assert.equal(r.numero, "45901");
+  });
+
+  it("a NF-e inteira leva o modelo, a série e a chave junto (o arquivo, não a pessoa, os diz)", () => {
+    const xml = nfe().replace(/Id="NFe\d+"/, `Id="NFe${CHAVE}"`).replace("<nNF>", "<serie>1</serie><nNF>");
+    const r = aplicarPreenchimento(vazios(), preencherComANfe(vazios(), dadosDaNfe(xml), contexto()), new Set() as Set<never>);
+    assert.deepEqual({ modelo: r.modelo, serie: r.serie, chave: r.chaveDeAcesso }, { modelo: "nfe", serie: "1", chave: CHAVE });
+  });
+
+  it("o arquivo do formulário não é tocado", () => {
+    const arquivo = { nome: "a.xml", formato: "xml" as const, tamanho: 10 };
+    assert.deepEqual(aplicarPreenchimento(vazios({ arquivo }), feito(), new Set() as Set<never>).arquivo, arquivo);
   });
 });

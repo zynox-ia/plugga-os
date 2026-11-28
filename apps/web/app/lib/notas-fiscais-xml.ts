@@ -61,3 +61,30 @@ export function preencherComANfe(
   por("contraparteId", contexto.contrapartes.find((c) => c.papel === papel && c.nome === nome)?.id ?? null);
   return { campos: novo, preenchidos };
 }
+
+/**
+ * Aplica o que a leitura do XML preencheu sobre o formulário COMO ESTÁ AGORA. A leitura pode terminar depois de a pessoa digitar (a
+ * busca do cliente ou fornecedor do XML é assíncrona): o formulário que ela viu já não é o de agora, então só os campos que ela
+ * preencheu (`preenchidos`) entram, e só os que a pessoa não mexeu (`tocados`) nem preencheu por conta própria. O que depende do tipo
+ * (empresa, cliente ou fornecedor) só entra se o tipo é o que a leitura viu: cliente, fornecedor ou lançamento escolhidos impedem a
+ * troca de tipo. O arquivo do formulário não é tocado; o modelo, a série e a chave são do arquivo e vão junto.
+ */
+export function aplicarPreenchimento(
+  atuais: CamposDaNota,
+  feito: { campos: CamposDaNota; preenchidos: readonly (CampoDaNota | "tipo")[] },
+  tocados: ReadonlySet<CampoDaNota | "tipo">,
+): CamposDaNota {
+  const novo: CamposDaNota = { ...atuais };
+  const trocaOTipo = feito.preenchidos.includes("tipo") && !tocados.has("tipo") && !atuais.contraparteId && !atuais.lancamento;
+  if (trocaOTipo) novo.tipo = feito.campos.tipo;
+  for (const campo of feito.preenchidos) {
+    if (campo === "tipo" || campo === "arquivo" || tocados.has(campo)) continue;
+    if ((campo === "empresa" || campo === "contraparteId") && feito.campos.tipo !== novo.tipo) continue;
+    if (!COM_VALOR_DE_PARTIDA.includes(campo) && atuais[campo]) continue;
+    (novo as Record<string, unknown>)[campo] = feito.campos[campo];
+  }
+  if (feito.campos.modelo !== undefined) novo.modelo = feito.campos.modelo;
+  if (feito.campos.serie !== undefined) novo.serie = feito.campos.serie;
+  if (feito.campos.chaveDeAcesso !== undefined) novo.chaveDeAcesso = feito.campos.chaveDeAcesso;
+  return novo;
+}
