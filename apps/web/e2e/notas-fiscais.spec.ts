@@ -2,6 +2,7 @@ import { expect as expectPadrao, test, type APIRequestContext, type Locator, typ
 import type { CreateClientResponse, Lancamento, OpcoesDoFinanceiro } from "@plugga/shared";
 
 import { marcaDaExecucao } from "./support/execucao";
+import { registrarNotaDoRun } from "./support/notas-do-run";
 import { bloquearTerceiros } from "./support/sem-terceiros";
 
 /**
@@ -10,8 +11,9 @@ import { bloquearTerceiros } from "./support/sem-terceiros";
  * da ficha da cobrança (que avança a etapa) e as permissões (sem a tela Fiscal a página não abre; Contas a receber só lê as entradas; quem
  * não é da gerência não vê editar, cancelar nem excluir).
  *
- * Dados sintéticos. O cliente, o fornecedor e a cobrança levam a marca da execução no nome; as notas deles saem no teardown
- * (e2e/support/limpeza-e2e.sql) e o cliente é desativado no afterAll. As contas de exemplo vêm do seed com SEED_SAMPLE_TEAM=true:
+ * Dados sintéticos. O cliente, o fornecedor e a cobrança levam a marca da execução no nome. As notas não têm nome: o spec registra o id de cada
+ * uma que cria (e2e/support/notas-do-run.ts), e o teardown (e2e/support/limpeza-e2e.sql) apaga SÓ essas, abortando se achar uma nota de fora do
+ * run num cliente, fornecedor ou lançamento do run. O cliente é desativado no afterAll. As contas de exemplo vêm do seed com SEED_SAMPLE_TEAM=true:
  * `financeiro.membro.e2e` (membro, todas as telas do Financeiro) e `financeiro.receber.e2e` (membro só com Contas a receber).
  * Os testes se apoiam uns nos outros (a mesma nota é registrada, editada e cancelada): rodam em série.
  */
@@ -50,8 +52,8 @@ const sufixo = Date.now().toString(36).toUpperCase();
 const nomeDoCliente = () => `Cliente ${marca()} NF ${sufixo} (sintético)`;
 const nomeDoFornecedor = () => `Fornecedor ${marca()} NF ${sufixo} (sintético)`;
 
-const dados: { clienteId: string; cobranca: { id: string; codigo: string }; numeroPdf: string; numeroXml: string; numeroSaida: string; numeroCobranca: string } = {
-  clienteId: "", cobranca: { id: "", codigo: "" }, numeroPdf: novoNumero(), numeroXml: novoNumero(), numeroSaida: novoNumero(), numeroCobranca: novoNumero(),
+const dados: { clienteId: string; cobranca: { id: string; codigo: string }; numeroPdf: string; numeroXml: string; numeroSaida: string; numeroCobranca: string; numeroMembro: string } = {
+  clienteId: "", cobranca: { id: "", codigo: "" }, numeroPdf: novoNumero(), numeroXml: novoNumero(), numeroSaida: novoNumero(), numeroCobranca: novoNumero(), numeroMembro: novoNumero(),
 };
 
 const linha = (page: Page, numero: string) => page.locator("tbody tr").filter({ hasText: `Nº ${numero}` });
@@ -89,6 +91,20 @@ async function comoUsuario(browser: import("@playwright/test").Browser, baseURL:
   return { contexto, pagina };
 }
 
+/** Ausência de botão não prova a recusa: a mutação de gerência vai direto à rota da web e a API tem de responder 403 (a nota não muda). */
+async function recusaAsMutacoesDeGerencia(pagina: Page, baseURL: string, id: string) {
+  const H = { origin: new URL(baseURL).origin };
+  const antes = (await (await pagina.request.get(`/api/financeiro/notas-fiscais/${id}`)).json()) as { valor: string; estado: string };
+  const corrigir = await pagina.request.patch(`/api/financeiro/notas-fiscais/${id}`, { headers: H, multipart: { dados: JSON.stringify({ valor: "1.00", motivo: "tentativa sem gerência" }) } });
+  expect(corrigir.status(), await corrigir.text()).toBe(403);
+  const cancelar = await pagina.request.post(`/api/financeiro/notas-fiscais/${id}/cancelar`, { headers: H, data: { motivo: "tentativa sem gerência" } });
+  expect(cancelar.status(), await cancelar.text()).toBe(403);
+  const excluir = await pagina.request.post(`/api/financeiro/notas-fiscais/${id}/excluir`, { headers: H, data: { motivo: "tentativa sem gerência" } });
+  expect(excluir.status(), await excluir.text()).toBe(403);
+  const depois = (await (await pagina.request.get(`/api/financeiro/notas-fiscais/${id}`)).json()) as { valor: string; estado: string };
+  expect(depois).toMatchObject({ valor: antes.valor, estado: "viva" });
+}
+
 async function criarPorApi(request: APIRequestContext, origin: string) {
   const H = { origin };
   const cliente = await request.post("/api/clientes", { headers: H, data: { personType: "pj", name: nomeDoCliente(), email: `nf-${sufixo.toLowerCase()}@teste.local` } });
@@ -114,7 +130,22 @@ test.beforeAll(async ({ request, baseURL }) => {
   await criarPorApi(request, new URL(baseURL!).origin);
 });
 
+/**
+ * As notas criadas pela tela entram no registro do run pelo número (que é único da execução), mesmo se o teste falhou no meio: a limpeza
+ * não pode deixar uma nota para trás nem apagar a de outra pessoa. As criadas por API entram na hora, pelo id da resposta.
+ */
+async function registrarNotasDosNumeros(request: APIRequestContext) {
+  for (const numero of [dados.numeroPdf, dados.numeroXml, dados.numeroSaida, dados.numeroCobranca, dados.numeroMembro]) {
+    for (const lado of ["entrada", "saida"]) {
+      const resposta = await request.get(`/api/financeiro/notas-fiscais?lado=${lado}&busca=${numero}&limite=50`);
+      if (!resposta.ok()) continue;
+      for (const nota of ((await resposta.json()) as { itens: { id: string; numero: string }[] }).itens) if (nota.numero === numero) registrarNotaDoRun(nota.id);
+    }
+  }
+}
+
 test.afterAll(async ({ request, baseURL }) => {
+  await registrarNotasDosNumeros(request);
   if (!dados.clienteId) return;
   const resposta = await request.post(`/api/clientes/${dados.clienteId}/inactivate`, { headers: { origin: new URL(baseURL!).origin }, data: {} });
   expect(resposta.ok()).toBe(true);
@@ -244,6 +275,7 @@ test("exclui uma nota registrada por engano: ela some da lista", async ({ page, 
     arquivo: PDF,
   } });
   expect(criada.status(), await criada.text()).toBe(201);
+  registrarNotaDoRun(((await criada.json()) as { id: string }).id);
 
   await page.goto("/financeiro/notas-fiscais");
   await expect(linha(page, numero)).toBeVisible(DEPOIS_DA_ACAO);
@@ -307,12 +339,13 @@ test("quem não é da tela Fiscal não abre a página, e Contas a receber só l�
     // A API recorta por lado: as entradas, lidas; as saídas, recusadas. E nada de gerência.
     const entradas = await pagina.request.get("/api/financeiro/notas-fiscais?lado=entrada&limite=200");
     expect(entradas.status(), await entradas.text()).toBe(200);
-    const lista = (await entradas.json()) as { itens: { numero: string; tipo: string; pode: { corrigir: boolean; cancelar: boolean; excluir: boolean } }[]; resumo: { saidas: unknown } };
+    const lista = (await entradas.json()) as { itens: { id: string; numero: string; tipo: string; pode: { corrigir: boolean; cancelar: boolean; excluir: boolean } }[]; resumo: { saidas: unknown } };
     const nossa = lista.itens.find((n) => n.numero === String(Number(dados.numeroPdf)));
     expect(nossa, "a nota de entrada registrada pelo admin é lida por Contas a receber").toBeTruthy();
     expect(lista.itens.every((n) => n.tipo === "entrada")).toBe(true);
     expect(nossa!.pode).toEqual({ corrigir: false, cancelar: false, excluir: false });
     expect(lista.resumo.saidas).toBeNull();
+    await recusaAsMutacoesDeGerencia(pagina, baseURL!, nossa!.id);
     const saidas = await pagina.request.get("/api/financeiro/notas-fiscais?lado=saida");
     expect(saidas.status()).toBe(403);
   } finally {
@@ -320,16 +353,35 @@ test("quem não é da tela Fiscal não abre a página, e Contas a receber só l�
   }
 });
 
-test("quem tem a tela Fiscal mas não é da gerência registra e lê, sem editar, cancelar nem excluir", async ({ browser, baseURL }) => {
+test("quem tem a tela Fiscal mas não é da gerência registra uma nota, e a API recusa editar, cancelar e excluir", async ({ browser, baseURL }) => {
   const { contexto, pagina } = await comoUsuario(browser, baseURL!, "financeiro.membro.e2e@plugga.local", "203.0.113.234");
   try {
     await pagina.goto("/financeiro/notas-fiscais");
     await expect(pagina.getByRole("heading", { name: "Notas fiscais", level: 1 })).toBeVisible(DEPOIS_DA_ACAO);
-    await expect(pagina.getByRole("button", { name: "Adicionar nota fiscal" }).first()).toBeVisible();
-    await expect(linha(pagina, dados.numeroPdf)).toBeVisible(DEPOIS_DA_ACAO);
-    await linha(pagina, dados.numeroPdf).getByRole("button", { name: `Mais ações da nota nº ${dados.numeroPdf}` }).click();
+
+    // Registra de verdade (o id entra no registro do run pelo afterAll, pelo número).
+    const dialogo = await abrirAdicionar(pagina);
+    await dialogo.locator("input[type=file]").setInputFiles(PDF);
+    await escolherEmpresa(pagina, dialogo, "Plugga");
+    await escolherContraparte(pagina, dialogo, "Cliente", nomeDoCliente());
+    await dialogo.getByLabel(/^Número/).fill(dados.numeroMembro);
+    await dialogo.getByLabel(/^Valor/).fill("700,00");
+    await dialogo.getByRole("button", { name: "Adicionar nota", exact: true }).click();
+    await expect(pagina.locator(".aviso--sucesso")).toContainText("Nota fiscal adicionada.", DEPOIS_DA_ACAO);
+    await expect(linha(pagina, dados.numeroMembro)).toBeVisible(DEPOIS_DA_ACAO);
+
+    // A tela não oferece editar, cancelar nem excluir...
+    await linha(pagina, dados.numeroMembro).getByRole("button", { name: `Mais ações da nota nº ${dados.numeroMembro}` }).click();
     await expect(pagina.getByRole("menuitem", { name: "Ver detalhes" })).toBeVisible();
     for (const item of ["Editar", "Cancelar nota", "Excluir"]) await expect(pagina.getByRole("menuitem", { name: item })).toHaveCount(0);
+    await pagina.keyboard.press("Escape");
+
+    // ...e a API recusa de fato quem tenta direto pela rota da web.
+    const lista = await pagina.request.get(`/api/financeiro/notas-fiscais?lado=entrada&busca=${dados.numeroMembro}`);
+    const nota = ((await lista.json()) as { itens: { id: string; numero: string }[] }).itens.find((n) => n.numero === dados.numeroMembro);
+    expect(nota, "a nota que o membro acabou de registrar").toBeTruthy();
+    registrarNotaDoRun(nota!.id);
+    await recusaAsMutacoesDeGerencia(pagina, baseURL!, nota!.id);
   } finally {
     await contexto.close();
   }

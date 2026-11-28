@@ -2,7 +2,10 @@
 -- Roda no globalTeardown do Playwright, pelo psql, numa transação só:
 --
 --   psql "$E2E_CLEANUP_DATABASE_URL" -v ON_ERROR_STOP=1 -v run="$E2E_RUN_ID" \
---        -v limpeza_permitida=sim -1 -f e2e/support/limpeza-e2e.sql
+--        -v limpeza_permitida=sim -v notas_ids="$IDS_DAS_NOTAS_DO_RUN" -1 -f e2e/support/limpeza-e2e.sql
+--
+-- `notas_ids`: os ids (separados por vírgula, ou vazio) das notas fiscais que o run registrou (e2e/support/notas-do-run.ts). Obrigatório,
+-- mesmo vazio: sem a variável o psql recusa o script.
 --
 -- Só para o banco LOCAL (127.0.0.1/localhost, portas 55432 e 55433) ou o da CI. O
 -- hook confere o host e a porta da URL antes de chamar e passa
@@ -15,7 +18,7 @@
 
 \set ON_ERROR_STOP on
 
-SELECT set_config('e2e.run', :'run', true), set_config('e2e.permitida', :'limpeza_permitida', true);
+SELECT set_config('e2e.run', :'run', true), set_config('e2e.permitida', :'limpeza_permitida', true), set_config('e2e.notas', :'notas_ids', true);
 
 DO $guarda$
 BEGIN
@@ -89,13 +92,14 @@ CREATE TEMP TABLE e2e_obra ON COMMIT DROP AS
 CREATE TEMP TABLE e2e_lanc ON COMMIT DROP AS
   SELECT id FROM lancamentos WHERE descricao ~ (SELECT marca FROM e2e_marca);
 
--- Notas fiscais (PLU-361) do run: as de um cliente ou fornecedor com a marca no nome ou de um lançamento do run. Os clientes do run só são
--- desativados pelos specs (não saem aqui); a nota, que aponta para eles, sai antes do lançamento e do fornecedor.
+-- Notas fiscais (PLU-361): só as que ESTE run registrou, pelo id (e2e/support/notas-do-run.ts). Uma nota não tem nome para levar a marca, e o dev é
+-- compartilhado: apontar para um cliente, fornecedor ou lançamento do run não faz a nota ser do run (abaixo, uma nota assim aborta tudo). Os clientes
+-- do run só são desativados pelos specs (não saem aqui); a nota, que aponta para eles, sai antes do lançamento e do fornecedor.
 CREATE TEMP TABLE e2e_cliente ON COMMIT DROP AS
   SELECT id FROM clients WHERE name ~ (SELECT marca FROM e2e_marca);
 CREATE TEMP TABLE e2e_nota ON COMMIT DROP AS
   SELECT id FROM notas_fiscais
-  WHERE client_id IN (SELECT id FROM e2e_cliente) OR fornecedor_id IN (SELECT id FROM e2e_forn) OR lancamento_id IN (SELECT id FROM e2e_lanc);
+  WHERE id = ANY (COALESCE(string_to_array(NULLIF(current_setting('e2e.notas', true), ''), ','), ARRAY[]::text[])::uuid[]);
 
 -- Um registro de outra execução (ou de exemplo) que dependa deste run: aborta tudo.
 DO $dependentes$
@@ -106,6 +110,9 @@ BEGIN
     OR EXISTS (SELECT 1 FROM reservas_de_estoque WHERE pedido_id IN (SELECT id FROM e2e_ped) AND item_id NOT IN (SELECT id FROM e2e_item))
     OR EXISTS (SELECT 1 FROM lancamentos WHERE (pedido_de_compra_id IN (SELECT id FROM e2e_ped) OR fornecedor_id IN (SELECT id FROM e2e_forn))
       AND id NOT IN (SELECT id FROM e2e_lanc))
+    OR EXISTS (SELECT 1 FROM notas_fiscais
+      WHERE (client_id IN (SELECT id FROM e2e_cliente) OR fornecedor_id IN (SELECT id FROM e2e_forn) OR lancamento_id IN (SELECT id FROM e2e_lanc))
+        AND id NOT IN (SELECT id FROM e2e_nota))
     OR EXISTS (SELECT 1 FROM ordens_de_servico WHERE ordem_anterior_id IN (SELECT id FROM e2e_os) AND id NOT IN (SELECT id FROM e2e_os))
     OR EXISTS (SELECT 1 FROM resultados_da_conferencia WHERE conferencia_id IN (SELECT id FROM e2e_conferencia) AND usina_id NOT IN (SELECT id FROM e2e_usina))
     OR EXISTS (SELECT 1 FROM resultados_da_conferencia WHERE ordem_de_servico_id IN (SELECT id FROM e2e_os) AND conferencia_id NOT IN (SELECT id FROM e2e_conferencia))

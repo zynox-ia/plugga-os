@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { RUN_ID_VALIDO } from "./execucao";
+import { lerNotasDoRun } from "./notas-do-run";
 
 /** Só o banco local (Docker Compose) ou o da CI. A produção nunca chega aqui. */
 const HOSTS = new Set(["127.0.0.1", "localhost"]);
@@ -35,7 +36,9 @@ export default function limparExecucao(): void {
   const senha = decodeURIComponent(alvo.password);
   alvo.password = "";
   const ambiente = { ...process.env, PGPASSWORD: senha };
-  const argumentos = (conexao: string, arquivo: string) => [conexao, "-v", "ON_ERROR_STOP=1", "-v", `run=${run}`, "-v", "limpeza_permitida=sim", "-1", "-q", "-t", "-A", "-f", arquivo];
+  // As notas fiscais que o run registrou (ids validados como uuid ao ler): só elas saem.
+  const notas = lerNotasDoRun(run).join(",");
+  const argumentos = (conexao: string, arquivo: string) => [conexao, "-v", "ON_ERROR_STOP=1", "-v", `run=${run}`, "-v", "limpeza_permitida=sim", "-v", `notas_ids=${notas}`, "-1", "-q", "-t", "-A", "-f", arquivo];
   const temPsql = spawnSync("psql", ["--version"], { stdio: "ignore" }).status === 0;
   let resultado;
   if (temPsql) {
