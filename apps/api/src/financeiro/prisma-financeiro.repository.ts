@@ -360,8 +360,10 @@ export class PrismaFinanceiroRepository {
   }
 
   /** Uma transação, com o lançamento travado: estado, acesso, gravação, histórico e evento. */
-  async executarAcao(id: string, acao: AcaoDoLancamento, principal: AuthPrincipal, papel: PapelNoFinanceiro, agora: Date, notaDaAcao?: NotaDaAcao): Promise<void> {
-    await this.prisma.comContexto(async (tx) => {
+  async executarAcao(id: string, acao: AcaoDoLancamento, principal: AuthPrincipal, papel: PapelNoFinanceiro, agora: Date, notaDaAcao?: NotaDaAcao): Promise<{ notaFiscalCriada: { id: string } | null }> {
+    return this.prisma.comContexto(async (tx) => {
+      // O id da nota criada NESTA ação, o que o INSERT devolveu (só em registrar_nf).
+      let notaCriada: string | null = null;
       // Ordem única das travas (ver notas-fiscais.rules): registrar a NF pega a identidade fiscal ANTES de travar a cobrança, porque a
       // tela Fiscal pega a identidade e só depois o gatilho trava a cobrança; as duas esperariam uma pela outra.
       if (acao.acao === "registrar_nf") {
@@ -426,7 +428,7 @@ export class PrismaFinanceiroRepository {
             // A NF é uma nota viva vinculada a esta cobrança, criada aqui, na mesma transação; o banco leva a cobrança a NF emitida
             // (e registra no histórico) quando a nota nasce. As colunas nf_* antigas ficam só para leitura.
             if (!atual.clientId) throw new EstadoInvalido("A cobrança não tem cliente: a nota fiscal não pode ser registrada.");
-            await this.notas.criar(
+            notaCriada = await this.notas.criar(
               notaDaAcao?.id ?? randomUUID(),
               criarNotaSchema.parse({
                 tipo: "entrada",
@@ -478,6 +480,7 @@ export class PrismaFinanceiroRepository {
       await aplicar();
       // Quem estiver inscrito nos reflexos ouve o fato na mesma transação.
       await this.reflexos.aoMudar(tx, { lancamentoId: id, empresa: atual.companyId, tipo: atual.tipo, etapaAntes: atual.etapa, mudanca: MUDANCA_DO_PLANO[plano.tipo], porId: principal.id });
+      return { notaFiscalCriada: notaCriada ? { id: notaCriada } : null };
     });
   }
 

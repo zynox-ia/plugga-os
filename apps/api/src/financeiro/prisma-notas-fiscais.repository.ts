@@ -267,7 +267,7 @@ export class PrismaNotasFiscaisRepository {
     principal: AuthPrincipal,
     papel: PapelNasNotas,
     agora: Date,
-  ): Promise<void> {
+  ): Promise<string> {
     if (!registraLado(papel, dados.tipo)) throw new AcessoNegado(dados.tipo === "entrada" ? "Registrar nota de entrada é de quem tem a tela Fiscal ou Contas a receber." : "Registrar nota de saída é de quem tem a tela Fiscal.");
     const problemaDaData = problemaDaDataDaNota(dados.emitidaEm, diaEmManaus(agora));
     if (problemaDaData) throw new RequisicaoInvalida(problemaDaData, [{ campo: "emitidaEm", problema: problemaDaData }]);
@@ -284,13 +284,13 @@ export class PrismaNotasFiscaisRepository {
         avisos = [...avisos, `A série ${serie} foi preenchida a partir do XML da NF-e.`];
       }
     }
-    await this.prisma.comContexto(async (tx) => {
+    return this.prisma.comContexto(async (tx) => {
       const [empresa] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM public.companies WHERE id = ${dados.empresa}`;
       if (!empresa) throw new RequisicaoInvalida("Empresa não encontrada.", [{ campo: "empresa", problema: "Empresa não encontrada." }]);
       await this.conferirContraparte(tx, dados.tipo, dados.contraparteId);
       if (dados.lancamentoId) await this.conferirLancamento(tx, dados.lancamentoId, { tipo: dados.tipo, empresa: dados.empresa, contraparteId: dados.contraparteId, daNota: null });
       await this.conferirRepetida(tx, { id: null, tipo: dados.tipo, empresa: dados.empresa, modelo: dados.modelo, serie, numero: dados.numero, contraparteId: dados.contraparteId, chave: dados.chaveDeAcesso ?? null });
-      await tx.$executeRaw`
+      const [inserida] = await tx.$queryRaw<{ id: string }[]>`
         INSERT INTO public.notas_fiscais (id, tipo, company_id, modelo, numero, serie, chave_acesso, emitida_em, valor, client_id, fornecedor_id, lancamento_id,
           arquivo_chave, arquivo_nome, arquivo_tamanho, arquivo_tipo, xml_numero, xml_serie, xml_chave, avisos_do_registro, registrada_em, registrada_por_id, atualizada_em)
         VALUES (${id}::uuid, ${dados.tipo}::public.financeiro_tipo_lancamento, ${dados.empresa}, ${dados.modelo}::public.nota_fiscal_modelo, ${dados.numero}, ${serie},
@@ -298,9 +298,12 @@ export class PrismaNotasFiscaisRepository {
           ${dados.tipo === "entrada" ? dados.contraparteId : null}::uuid, ${dados.tipo === "saida" ? dados.contraparteId : null}::uuid, ${dados.lancamentoId ?? null}::uuid,
           ${arquivo?.chave ?? null}, ${arquivo?.nome ?? null}, ${arquivo?.tamanho ?? null}::integer, ${arquivo?.tipo ?? null},
           ${arquivo?.identidade?.numero ?? null}, ${arquivo?.identidade?.serie ?? null}, ${arquivo?.identidade?.chave ?? null},
-          ${avisos}::text[], ${agora}, ${principal.id}::uuid, ${agora})`;
+          ${avisos}::text[], ${agora}, ${principal.id}::uuid, ${agora})
+        RETURNING id`;
       // O marco "registrada" nasce no gatilho da nota, com o autor e o instante da própria linha.
       await this.registrar(tx, "financeiro.nota_fiscal.registrada", id, dados.empresa, principal, { tipo: dados.tipo, modelo: dados.modelo, comArquivo: arquivo !== null, comLancamento: Boolean(dados.lancamentoId) });
+      // O id que o INSERT devolveu: o da nota criada nesta transação.
+      return inserida!.id;
     });
   }
 

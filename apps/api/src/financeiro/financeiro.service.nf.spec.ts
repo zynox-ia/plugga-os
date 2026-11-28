@@ -20,7 +20,7 @@ const ID = "7f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b";
 const receber: AuthPrincipal = { id: "6f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b", kind: "user", acesso: { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.receber"] }] } };
 const nf = (extra: Record<string, unknown> = {}): AcaoDoLancamento => ({ acao: "registrar_nf", numero: "410", ...extra }) as AcaoDoLancamento;
 
-function montar(executar: () => Promise<void> = async () => undefined) {
+function montar(executar: () => Promise<unknown> = async () => ({ notaFiscalCriada: null })) {
   const repositorio = { executarAcao: vi.fn(executar), obter: vi.fn(async () => ({ empresa: "plugga" })) };
   const armazenamento = { enviar: vi.fn(async () => undefined), excluir: vi.fn(async () => undefined) };
   const notasRepositorio = { cnpjDaEmpresa: vi.fn(async () => "00000000000191"), arquivoEstaNaNota: vi.fn(async () => false) };
@@ -31,6 +31,27 @@ function montar(executar: () => Promise<void> = async () => undefined) {
   const agir = (acao: AcaoDoLancamento, arquivo?: { buffer: Buffer; nomeOriginal: string }) => service.executarAcao(ID, acao, receber, arquivo).catch((e: unknown) => { if (e instanceof Error && e.name === "ZodError") return null; throw e; });
   return { repositorio, armazenamento, notasRepositorio, agir, service };
 }
+
+describe("a resposta da ação registrar_nf traz a nota criada nela (PLU-361)", () => {
+  /** A ficha lida depois do commit (`obter`) é a de AGORA; o id da nota criada vem do INSERT da transação, que o repositório devolve. */
+  const lancamentoLido = { id: ID } as never;
+  it("registrar_nf devolve a ficha mais o id que o repositório devolveu do INSERT, sem consultar o vínculo atual", async () => {
+    const { repositorio, service } = montar();
+    repositorio.executarAcao.mockResolvedValueOnce({ notaFiscalCriada: { id: "criada-na-transacao" } } as never);
+    const obter = vi.spyOn(service, "obter").mockResolvedValue(lancamentoLido);
+    const r = await service.executarAcao(ID, nf(), receber);
+    expect(r).toMatchObject({ id: ID, notaFiscalCriada: { id: "criada-na-transacao" } });
+    expect(obter).toHaveBeenCalledOnce();
+  });
+
+  it("as outras ações devolvem só a ficha, sem o campo", async () => {
+    const { repositorio, service } = montar();
+    repositorio.executarAcao.mockResolvedValueOnce({ notaFiscalCriada: null } as never);
+    vi.spyOn(service, "obter").mockResolvedValue(lancamentoLido);
+    const r = await service.executarAcao(ID, { acao: "aprovar" }, receber);
+    expect("notaFiscalCriada" in r).toBe(false);
+  });
+});
 
 describe("registrar a NF pela ficha, com o arquivo da nota (PLU-361)", () => {
   it("o PDF vai ao armazenamento numa chave da nota e da empresa, e a ação leva o id e o arquivo da nota ao repositório", async () => {

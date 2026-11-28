@@ -147,22 +147,17 @@ async function enviarERegistrar(page: Page, enviar: () => Promise<void>): Promis
 }
 
 /**
- * A nota que o "Registrar NF" da ficha criou: o id que a resposta da ação traz em `nf.notaId` ou, se não vier, a nota VIVA vinculada à cobrança
- * deste run, lida pela API (nunca uma nota achada só pelo número).
+ * A nota que o "Registrar NF" da ficha criou: SÓ o `notaFiscalCriada.id` da resposta da ação, o id que o INSERT da transação devolveu. Não há
+ * outro caminho: `nf.notaId` da ficha é a nota viva de AGORA (pode já ser outra) e achar pelo número ou pelo vínculo registraria a de outra
+ * pessoa. Sem o campo, a nota fica fora do manifesto e a guarda da limpeza aborta (o comportamento seguro).
  */
-async function registrarNotaDaCobranca(page: Page, resposta: import("@playwright/test").Response): Promise<string> {
+async function registrarNotaDaCobranca(resposta: import("@playwright/test").Response): Promise<string> {
   expect(resposta.status(), await resposta.text()).toBe(200);
-  const doLancamento = (await resposta.json()) as { id: string; nf?: { notaId: string | null } | null };
-  expect(doLancamento.id).toBe(dados.cobranca.id);
-  let id = doLancamento.nf?.notaId ?? null;
-  if (!id) {
-    const lista = await page.request.get(`/api/financeiro/notas-fiscais?lado=entrada&busca=${dados.numeroCobranca}`);
-    const nota = ((await lista.json()) as { itens: { id: string; estado: string; lancamento: { id: string } | null }[] }).itens.find((n) => n.estado === "viva" && n.lancamento?.id === dados.cobranca.id);
-    id = nota?.id ?? null;
-  }
-  expect(id, "o id da nota que a ficha da cobrança criou").toBeTruthy();
-  registrarNotaDoRun(id!);
-  return id!;
+  const corpo = (await resposta.json()) as { id: string; notaFiscalCriada?: { id: string } };
+  expect(corpo.id).toBe(dados.cobranca.id);
+  expect(corpo.notaFiscalCriada?.id, "a resposta da ação registrar_nf traz a nota criada").toBeTruthy();
+  registrarNotaDoRun(corpo.notaFiscalCriada!.id);
+  return corpo.notaFiscalCriada!.id;
 }
 
 test.afterAll(async ({ request, baseURL }) => {
@@ -336,7 +331,7 @@ test("Registrar NF pela ficha da cobrança cria a nota, vincula e avança a etap
   await dialogo.locator("input[type=file]").setInputFiles(PDF);
   const resposta = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === `/api/financeiro/lancamentos/${dados.cobranca.id}/acoes`, DEPOIS_DA_ACAO);
   await dialogo.getByRole("button", { name: "Registrar NF" }).click();
-  await registrarNotaDaCobranca(page, await resposta);
+  await registrarNotaDaCobranca(await resposta);
 
   // A etapa avança e a ficha passa a mostrar a nota.
   await expect(ficha.getByText("NF emitida").first()).toBeVisible(DEPOIS_DA_ACAO);

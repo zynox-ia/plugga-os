@@ -542,6 +542,14 @@ export const lancamentoSchema = lancamentoResumoSchema.extend({
 });
 export type Lancamento = z.infer<typeof lancamentoSchema>;
 
+/**
+ * A resposta de `POST financeiro/lancamentos/:id/acoes`: a ficha como ela está ao fim da ação e, SÓ na ação `registrar_nf`, o id da nota
+ * que ESTA ação criou (o do INSERT dentro da transação). A ficha traz a nota viva ATUAL (`nf.notaId`), que pode já ser outra se a nota foi
+ * trocada entre a ação e a leitura; quem precisa saber qual nota a ação criou (por exemplo, os e2e, para limpar só o que criaram) lê daqui.
+ */
+export const respostaDaAcaoSchema = lancamentoSchema.extend({ notaFiscalCriada: z.object({ id: uuid }).optional() });
+export type RespostaDaAcao = z.infer<typeof respostaDaAcaoSchema>;
+
 // ---------------------------------------------------------------- lista
 
 /** Os ids do filtro único de Situação, agrupados como no protótipo aprovado. */

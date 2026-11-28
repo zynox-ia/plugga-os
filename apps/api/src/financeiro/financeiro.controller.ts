@@ -26,6 +26,7 @@ import {
   type CriarContaAPagar,
   type EditarLancamento,
   type Lancamento,
+  type RespostaDaAcao,
   type ListarLancamentosQuery,
   type ListarLancamentosResposta,
   type OpcoesDoFinanceiro,
@@ -123,7 +124,7 @@ export class FinanceiroController {
     @Body(new ZodValidationPipe(acaoDoLancamentoCorpoSchema)) acao: AcaoDoLancamento,
     @UploadedFile() arquivo: Express.Multer.File | undefined,
     @CurrentPrincipal() principal: AuthPrincipal,
-  ): Promise<Lancamento> {
+  ): Promise<RespostaDaAcao> {
     return this.financeiro.executarAcao(id, acao, principal, arquivo && { buffer: arquivo.buffer, nomeOriginal: arquivo.originalname });
   }
 

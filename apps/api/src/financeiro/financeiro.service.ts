@@ -11,6 +11,7 @@ import {
   type CriarContaAPagar,
   type EditarLancamento,
   type Lancamento,
+  type RespostaDaAcao,
   type ListarLancamentosQuery,
   type ListarLancamentosResposta,
   type OpcoesDoFinanceiro,
@@ -107,11 +108,11 @@ export class FinanceiroService {
    * e gravado no armazenamento antes da transação e, se a ação falhar (número repetido, etapa errada), o objeto novo, que nenhuma
    * nota referencia, sai de lá. Nenhuma outra ação leva arquivo.
    */
-  async executarAcao(id: string, acao: AcaoDoLancamento, principal: AuthPrincipal, arquivo?: ArquivoRecebido): Promise<Lancamento> {
+  async executarAcao(id: string, acao: AcaoDoLancamento, principal: AuthPrincipal, arquivo?: ArquivoRecebido): Promise<RespostaDaAcao> {
     const papel = this.papel(principal);
     if (!arquivo) {
-      await this.repositorio.executarAcao(id, acao, principal, papel, this.agora());
-      return this.obter(id, principal);
+      const { notaFiscalCriada } = await this.repositorio.executarAcao(id, acao, principal, papel, this.agora());
+      return this.respostaDaAcao(id, principal, notaFiscalCriada);
     }
     if (acao.acao !== "registrar_nf") throw new RequisicaoInvalida("Só o registro da NF leva arquivo.", [{ campo: "arquivo", problema: "Esta ação não leva arquivo." }]);
     const lancamento = await this.repositorio.obter(id, papel, this.agora());
@@ -120,13 +121,23 @@ export class FinanceiroService {
       { tipo: "entrada", empresa: lancamento.empresa, notaId, numero: acao.numero, serie: acao.serie ?? null, chaveDeAcesso: acao.chaveDeAcesso ?? null },
       arquivo,
     );
+    let criada: { id: string } | null;
     try {
-      await this.repositorio.executarAcao(id, acao, principal, papel, this.agora(), { id: notaId, arquivo: preparado.arquivo, avisos: preparado.avisos });
+      ({ notaFiscalCriada: criada } = await this.repositorio.executarAcao(id, acao, principal, papel, this.agora(), { id: notaId, arquivo: preparado.arquivo, avisos: preparado.avisos }));
     } catch (erro) {
       await this.notas.compensarArquivo(preparado.arquivo, notaId, erro);
       throw erro;
     }
-    return this.obter(id, principal);
+    return this.respostaDaAcao(id, principal, criada);
+  }
+
+  /**
+   * A ficha de agora e, só quando a ação criou uma nota (`registrar_nf`), o id dela como o INSERT da transação o devolveu. A ficha lida depois
+   * do commit mostra a nota viva ATUAL, que pode já ser outra: o id da nota criada nunca é deduzido dela.
+   */
+  private async respostaDaAcao(id: string, principal: AuthPrincipal, criada: { id: string } | null): Promise<RespostaDaAcao> {
+    const ficha = await this.obter(id, principal);
+    return criada ? { ...ficha, notaFiscalCriada: { id: criada.id } } : ficha;
   }
 
 

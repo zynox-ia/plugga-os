@@ -721,6 +721,36 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     expect(legado?.nf_numero).toBeNull();
   });
 
+  it("a ação registrar_nf devolve o id da nota CRIADA nela (o do INSERT da transação), mesmo que outra nota seja vinculada depois", async () => {
+    const cobranca = await lancamento("entrada");
+    const n1 = numero();
+    const id1 = randomUUID();
+    const arquivo = (id: string): ArquivoGuardadoDaNota => ({ chave: `financeiro/notas-fiscais/plugga/${id}/a.pdf`, nome: "a.pdf", tamanho: 100, tipo: "application/pdf" });
+    const registrar = (id: string, numeroDaNf: string, notaId: string) =>
+      como("receber", () => financeiro.executarAcao(id, acaoDoLancamentoSchema.parse({ acao: "registrar_nf", numero: numeroDaNf }), quem("receber").principal, papelNoFinanceiro(quem("receber").principal.acesso), AGORA, { id: notaId, arquivo: arquivo(notaId), avisos: [] }));
+    const primeira = await registrar(cobranca.id, n1, id1);
+    expect(primeira).toEqual({ notaFiscalCriada: { id: id1 } });
+    expect((await ver(id1)).numero).toBe(n1);
+
+    // Sem o objeto da nota na ação (id gerado no repositório), o id devolvido ainda é o da linha inserida.
+    const semArquivo = await lancamento("entrada");
+    const n0 = numero();
+    const devolvida = await agirNaFicha(semArquivo.id, { acao: "registrar_nf", numero: n0 });
+    expect(devolvida.notaFiscalCriada?.id).toBeTruthy();
+    expect((await ver(devolvida.notaFiscalCriada!.id)).numero).toBe(n0);
+
+    // Outra nota passa a acompanhar a cobrança: a ficha mostra a nova, mas a resposta da primeira ação já deu o id da que ELA criou.
+    await cancelar(id1);
+    const n2 = numero();
+    const id2 = randomUUID();
+    const segunda = await registrar(cobranca.id, n2, id2);
+    expect(segunda).toEqual({ notaFiscalCriada: { id: id2 } });
+    expect((await ficha(cobranca.id)).nf).toMatchObject({ notaId: id2 });
+    expect(primeira.notaFiscalCriada?.id).toBe(id1);
+    expect((await ver(id1)).estado).toBe("cancelada");
+
+  });
+
   it("o arquivo da NF é o arquivo DA NOTA: a nota nasce com ele, a ficha o mostra e o lançamento não ganha anexo; a duplicidade desfaz tudo", async () => {
     const cobranca = await lancamento("entrada");
     const n = numero();
