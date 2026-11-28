@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 
 import { proxyar } from "../app/lib/proxy.ts";
 
@@ -188,14 +188,31 @@ describe("portão do Financeiro no destino montado (PLU-336)", () => {
   });
 
   it("resposta sem corpo (204) da API volta como 204, sem quebrar o Response", async () => {
-    simular(() => new Response(null, { status: 204 }));
-    const r = await proxyar(requisicao("{}", { origin: "http://localhost:3000" }), { metodo: "POST", modelo: "/financeiro/notas-fiscais/:id/excluir", ids: { id: ID } });
-    assert.equal(r.status, 204);
-    assert.equal(await r.text(), "");
+    // O destino é do Financeiro: o portão tem de estar ABERTO, qualquer que seja o ambiente de quem roda (com ou sem as variáveis da CI).
+    await comPortao(true, async () => {
+      simular(() => new Response(null, { status: 204 }));
+      const r = await proxyar(requisicao("{}", { origin: "http://localhost:3000" }), { metodo: "POST", modelo: "/financeiro/notas-fiscais/:id/excluir", ids: { id: ID } });
+      assert.equal(r.status, 204);
+      assert.equal(await r.text(), "");
+    });
   });
 });
 
 describe("teto do corpo multipart (PLU-361)", () => {
+  // As rotas das notas são do Financeiro: sem o portão aberto o proxy responde 404 antes de tudo. O bloco fixa o ambiente (NODE_ENV de teste e
+  // a flag ligada) e o devolve, como o portão do Financeiro acima, para valer com e sem as variáveis da CI (pnpm test local).
+  const ambienteDoProcesso = process.env as Record<string, string | undefined>;
+  const anteriores = { NODE_ENV: ambienteDoProcesso.NODE_ENV, NEXT_PUBLIC_FINANCEIRO_HABILITADO: ambienteDoProcesso.NEXT_PUBLIC_FINANCEIRO_HABILITADO };
+  before(() => {
+    ambienteDoProcesso.NODE_ENV = "test";
+    ambienteDoProcesso.NEXT_PUBLIC_FINANCEIRO_HABILITADO = "true";
+  });
+  after(() => {
+    for (const [chave, valor] of Object.entries(anteriores)) {
+      if (valor === undefined) delete ambienteDoProcesso[chave];
+      else ambienteDoProcesso[chave] = valor;
+    }
+  });
   const LIMITE = 1000;
   const FRONTEIRA = "----fronteira123";
   const tipo = `multipart/form-data; boundary=${FRONTEIRA}`;
