@@ -12,8 +12,10 @@ import { bloquearTerceiros } from "./support/sem-terceiros";
  * não é da gerência não vê editar, cancelar nem excluir).
  *
  * Dados sintéticos. O cliente, o fornecedor e a cobrança levam a marca da execução no nome. As notas não têm nome: o spec registra o id de cada
- * uma que cria (e2e/support/notas-do-run.ts), e o teardown (e2e/support/limpeza-e2e.sql) apaga SÓ essas, abortando se achar uma nota de fora do
- * run num cliente, fornecedor ou lançamento do run. O cliente é desativado no afterAll. As contas de exemplo vêm do seed com SEED_SAMPLE_TEAM=true:
+ * uma que cria, SEMPRE o que a RESPOSTA da criação devolve (nunca um id deduzido pelo número, que outra pessoa também pode ter usado), em
+ * e2e/support/notas-do-run.ts; o teardown (e2e/support/limpeza-e2e.sql) apaga SÓ essas, abortando se achar uma nota de fora do run num cliente,
+ * fornecedor ou lançamento do run. Resposta que não se consegue ler = nota não registrada = a guarda aborta a limpeza (o comportamento seguro).
+ * O cliente é desativado no afterAll. As contas de exemplo vêm do seed com SEED_SAMPLE_TEAM=true:
  * `financeiro.membro.e2e` (membro, todas as telas do Financeiro) e `financeiro.receber.e2e` (membro só com Contas a receber).
  * Os testes se apoiam uns nos outros (a mesma nota é registrada, editada e cancelada): rodam em série.
  */
@@ -131,21 +133,39 @@ test.beforeAll(async ({ request, baseURL }) => {
 });
 
 /**
- * As notas criadas pela tela entram no registro do run pelo número (que é único da execução), mesmo se o teste falhou no meio: a limpeza
- * não pode deixar uma nota para trás nem apagar a de outra pessoa. As criadas por API entram na hora, pelo id da resposta.
+ * Envia o formulário e registra o id que a RESPOSTA do POST de criação devolve. A espera pela resposta nasce antes do clique, para não perdê-la.
+ * Só uma criação (201) é registrada; um erro (número repetido, 409) não criou nada.
  */
-async function registrarNotasDosNumeros(request: APIRequestContext) {
-  for (const numero of [dados.numeroPdf, dados.numeroXml, dados.numeroSaida, dados.numeroCobranca, dados.numeroMembro]) {
-    for (const lado of ["entrada", "saida"]) {
-      const resposta = await request.get(`/api/financeiro/notas-fiscais?lado=${lado}&busca=${numero}&limite=50`);
-      if (!resposta.ok()) continue;
-      for (const nota of ((await resposta.json()) as { itens: { id: string; numero: string }[] }).itens) if (nota.numero === numero) registrarNotaDoRun(nota.id);
-    }
+async function enviarERegistrar(page: Page, enviar: () => Promise<void>): Promise<string> {
+  const resposta = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/financeiro/notas-fiscais", DEPOIS_DA_ACAO);
+  await enviar();
+  const r = await resposta;
+  expect(r.status(), await r.text()).toBe(201);
+  const { id } = (await r.json()) as { id: string };
+  registrarNotaDoRun(id);
+  return id;
+}
+
+/**
+ * A nota que o "Registrar NF" da ficha criou: o id que a resposta da ação traz em `nf.notaId` ou, se não vier, a nota VIVA vinculada à cobrança
+ * deste run, lida pela API (nunca uma nota achada só pelo número).
+ */
+async function registrarNotaDaCobranca(page: Page, resposta: import("@playwright/test").Response): Promise<string> {
+  expect(resposta.status(), await resposta.text()).toBe(200);
+  const doLancamento = (await resposta.json()) as { id: string; nf?: { notaId: string | null } | null };
+  expect(doLancamento.id).toBe(dados.cobranca.id);
+  let id = doLancamento.nf?.notaId ?? null;
+  if (!id) {
+    const lista = await page.request.get(`/api/financeiro/notas-fiscais?lado=entrada&busca=${dados.numeroCobranca}`);
+    const nota = ((await lista.json()) as { itens: { id: string; estado: string; lancamento: { id: string } | null }[] }).itens.find((n) => n.estado === "viva" && n.lancamento?.id === dados.cobranca.id);
+    id = nota?.id ?? null;
   }
+  expect(id, "o id da nota que a ficha da cobrança criou").toBeTruthy();
+  registrarNotaDoRun(id!);
+  return id!;
 }
 
 test.afterAll(async ({ request, baseURL }) => {
-  await registrarNotasDosNumeros(request);
   if (!dados.clienteId) return;
   const resposta = await request.post(`/api/clientes/${dados.clienteId}/inactivate`, { headers: { origin: new URL(baseURL!).origin }, data: {} });
   expect(resposta.ok()).toBe(true);
@@ -163,7 +183,7 @@ test("registra uma nota de entrada com o PDF", async ({ page }) => {
   await escolherContraparte(page, dialogo, "Cliente", nomeDoCliente());
   await dialogo.getByLabel(/^Número/).fill(dados.numeroPdf);
   await dialogo.getByLabel(/^Valor/).fill("2.500,00");
-  await dialogo.getByRole("button", { name: "Adicionar nota", exact: true }).click();
+  await enviarERegistrar(page, () => dialogo.getByRole("button", { name: "Adicionar nota", exact: true }).click());
 
   await expect(page.locator(".aviso--sucesso")).toContainText("Nota fiscal adicionada.", DEPOIS_DA_ACAO);
   const nova = linha(page, dados.numeroPdf);
@@ -186,7 +206,7 @@ test("registra pelo XML de uma NF-e sintética: o leitor preenche o formulário"
   await expect(dialogo.getByRole("combobox", { name: /^Empresa/ })).toContainText("Plugga");
   await expect(dialogo.getByLabel(/^Valor/)).toHaveValue(/1\.234,50/);
   await expect(dialogo.getByRole("combobox", { name: /^Cliente/ })).toContainText(nomeDoCliente(), DEPOIS_DA_ACAO);
-  await dialogo.getByRole("button", { name: "Adicionar nota", exact: true }).click();
+  await enviarERegistrar(page, () => dialogo.getByRole("button", { name: "Adicionar nota", exact: true }).click());
 
   await expect(page.locator(".aviso--sucesso")).toContainText("Nota fiscal adicionada.", DEPOIS_DA_ACAO);
   const nova = linha(page, dados.numeroXml);
@@ -295,7 +315,7 @@ test("registra uma nota de saída de um fornecedor, no lado das Saídas", async 
   await escolherContraparte(page, dialogo, "Fornecedor", nomeDoFornecedor());
   await dialogo.getByLabel(/^Número/).fill(dados.numeroSaida);
   await dialogo.getByLabel(/^Valor/).fill("800,00");
-  await dialogo.getByRole("button", { name: "Adicionar nota", exact: true }).click();
+  await enviarERegistrar(page, () => dialogo.getByRole("button", { name: "Adicionar nota", exact: true }).click());
 
   await expect(page.locator(".aviso--sucesso")).toContainText("Nota fiscal adicionada.", DEPOIS_DA_ACAO);
   const nova = linha(page, dados.numeroSaida);
@@ -314,7 +334,9 @@ test("Registrar NF pela ficha da cobrança cria a nota, vincula e avança a etap
   const dialogo = page.getByRole("dialog", { name: `Registrar a NF de ${dados.cobranca.codigo}` });
   await dialogo.getByLabel(/^Número da NF/).fill(dados.numeroCobranca);
   await dialogo.locator("input[type=file]").setInputFiles(PDF);
+  const resposta = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === `/api/financeiro/lancamentos/${dados.cobranca.id}/acoes`, DEPOIS_DA_ACAO);
   await dialogo.getByRole("button", { name: "Registrar NF" }).click();
+  await registrarNotaDaCobranca(page, await resposta);
 
   // A etapa avança e a ficha passa a mostrar a nota.
   await expect(ficha.getByText("NF emitida").first()).toBeVisible(DEPOIS_DA_ACAO);
@@ -359,14 +381,14 @@ test("quem tem a tela Fiscal mas não é da gerência registra uma nota, e a API
     await pagina.goto("/financeiro/notas-fiscais");
     await expect(pagina.getByRole("heading", { name: "Notas fiscais", level: 1 })).toBeVisible(DEPOIS_DA_ACAO);
 
-    // Registra de verdade (o id entra no registro do run pelo afterAll, pelo número).
+    // Registra de verdade (o id da resposta da criação entra no registro do run).
     const dialogo = await abrirAdicionar(pagina);
     await dialogo.locator("input[type=file]").setInputFiles(PDF);
     await escolherEmpresa(pagina, dialogo, "Plugga");
     await escolherContraparte(pagina, dialogo, "Cliente", nomeDoCliente());
     await dialogo.getByLabel(/^Número/).fill(dados.numeroMembro);
     await dialogo.getByLabel(/^Valor/).fill("700,00");
-    await dialogo.getByRole("button", { name: "Adicionar nota", exact: true }).click();
+    const idDoMembro = await enviarERegistrar(pagina, () => dialogo.getByRole("button", { name: "Adicionar nota", exact: true }).click());
     await expect(pagina.locator(".aviso--sucesso")).toContainText("Nota fiscal adicionada.", DEPOIS_DA_ACAO);
     await expect(linha(pagina, dados.numeroMembro)).toBeVisible(DEPOIS_DA_ACAO);
 
@@ -377,11 +399,7 @@ test("quem tem a tela Fiscal mas não é da gerência registra uma nota, e a API
     await pagina.keyboard.press("Escape");
 
     // ...e a API recusa de fato quem tenta direto pela rota da web.
-    const lista = await pagina.request.get(`/api/financeiro/notas-fiscais?lado=entrada&busca=${dados.numeroMembro}`);
-    const nota = ((await lista.json()) as { itens: { id: string; numero: string }[] }).itens.find((n) => n.numero === dados.numeroMembro);
-    expect(nota, "a nota que o membro acabou de registrar").toBeTruthy();
-    registrarNotaDoRun(nota!.id);
-    await recusaAsMutacoesDeGerencia(pagina, baseURL!, nota!.id);
+    await recusaAsMutacoesDeGerencia(pagina, baseURL!, idDoMembro);
   } finally {
     await contexto.close();
   }
