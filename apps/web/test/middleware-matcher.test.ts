@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { describe, it } from "node:test";
+
+
+/**
+ * O Next 15 clona o corpo da requisição para o middleware, com teto de 10 MiB: acima disso o clone trunca e a rota recebe só o
+ * começo. As rotas de upload das notas fiscais (até 25 MB) ficam FORA do matcher: o corpo chega inteiro, em stream, ao proxy, que
+ * já faz tudo o que o middleware fazia para /api (portão do Financeiro, origem, cookie, 404 com envelope) e conta os bytes reais.
+ */
+const { pathToRegexp } = createRequire(import.meta.url)("next/dist/compiled/path-to-regexp") as { pathToRegexp: (caminho: string) => RegExp };
+// O middleware importa next/server (não carrega no node --test): o matcher é lido do texto, e tem de ser um literal (o Next o analisa estaticamente).
+const fonte = readFileSync(new URL("../middleware.ts", import.meta.url), "utf8");
+const matcher = /matcher:\s*\[\s*"([^"]+)"\s*\]/.exec(fonte)?.[1];
+assert.ok(matcher, "o matcher do middleware é um literal de texto");
+const passaPeloMiddleware = (caminho: string) => pathToRegexp(matcher).test(caminho);
+const ID = "00000000-0000-4000-8000-000000001001";
+
+describe("o middleware não vê o corpo dos uploads das notas fiscais (PLU-361)", () => {
+  it("as rotas de upload das notas e da ação registrar_nf da ficha ficam fora do matcher", () => {
+    for (const caminho of [
+      "/api/financeiro/notas-fiscais",
+      `/api/financeiro/notas-fiscais/${ID}`,
+      `/api/financeiro/notas-fiscais/${ID}/arquivo`,
+      `/api/financeiro/lancamentos/${ID}/acoes`,
+    ]) {
+      assert.equal(passaPeloMiddleware(caminho), false, caminho);
+    }
+  });
+
+  it("o resto segue pelo middleware: páginas, outras rotas de /api, e nomes parecidos", () => {
+    for (const caminho of [
+      "/", "/financeiro/notas-fiscais", "/financeiro/lancamentos", "/api/financeiro/lancamentos", `/api/financeiro/lancamentos/${ID}`,
+      `/api/financeiro/lancamentos/${ID}/anexos`, `/api/financeiro/lancamentos/${ID}/acoes/x`, "/api/financeiro/notas-fiscais-de-verdade/x",
+      "/api/auth/login", "/api/financeiro/contas-correntes", `/api/financeiro/contas-correntes/${ID}/extratos`,
+    ]) {
+      assert.equal(passaPeloMiddleware(caminho), true, caminho);
+    }
+  });
+
+  it("os estáticos de sempre continuam de fora", () => {
+    for (const caminho of ["/_next/static/x.js", "/brand/logo.svg", "/fonts/a.woff2", "/favicon.ico"]) assert.equal(passaPeloMiddleware(caminho), false, caminho);
+  });
+});
