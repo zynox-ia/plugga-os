@@ -222,7 +222,10 @@ export const listaDasNotasSchema = z.object({
 export type ListaDasNotas = z.infer<typeof listaDasNotasSchema>;
 
 export const opcoesDasNotasSchema = z.object({
+  /** O que a busca (ou, nas saídas, a lista dos ativos) oferece para ESCOLHER: só o que casa com ela. */
   contrapartes: z.array(contraparteDaNotaSchema),
+  /** O cliente ou fornecedor dos lançamentos oferecidos, só para a tela mostrar o nome ao partir do lançamento; não é resultado de busca. */
+  referenciadas: z.array(contraparteDaNotaSchema),
   /** Os lançamentos que a nota pode acompanhar; `notaNumero` é o da nota que já o acompanha (desligado na tela). */
   lancamentos: z.array(z.object({
     id: uuid,

@@ -216,19 +216,19 @@ export class PrismaNotasFiscaisRepository {
       const lancamentos = await tx.$queryRaw<LinhaDoLancamento[]>`
         SELECT id, tipo, numero, company_id, descricao, valor, vencimento, etapa, client_id, fornecedor_id, cancelado, nota_numero
         FROM plugga_security.lancamentos_para_notas(NULL::uuid[], NULL, ${query.tipo}::public.financeiro_tipo_lancamento, ${query.empresa ?? null}, ${query.contraparteId ?? null}::uuid)`;
-      // O cliente ou fornecedor dos lançamentos oferecidos vai junto, mesmo fora da busca: a tela mostra o nome de quem a pessoa
-      // escolhe ao partir do lançamento, e o vínculo exige que o lançamento seja da mesma contraparte da nota.
-      const jaTem = new Set(contrapartes.map((c) => c.id));
-      const faltam = [...new Set(lancamentos.map((l) => l.client_id ?? l.fornecedor_id).filter((id): id is string => id !== null && !jaTem.has(id)))];
-      if (faltam.length > 0) {
-        const extras: ContraparteDaNota[] = query.tipo === "entrada"
-          ? (await tx.$queryRaw<LinhaDeCliente[]>`SELECT id, name, city, state, active FROM plugga_security.clientes_para_notas(NULL, ${faltam}::uuid[], false)`).map(deCliente)
-          : (await tx.$queryRaw<{ id: string; nome: string; cidade: string | null; uf: string | null }[]>`SELECT id, nome, cidade, uf FROM public.fornecedores WHERE id = ANY(${faltam}::uuid[])`)
+      // O cliente ou fornecedor dos lançamentos oferecidos vem à parte (`referenciadas`): a tela mostra o nome de quem a pessoa escolhe
+      // ao partir do lançamento, sem misturar com o resultado da busca (que só tem o que casa com ela).
+      const doLancamento = [...new Set(lancamentos.map((l) => l.client_id ?? l.fornecedor_id).filter((id): id is string => id !== null))];
+      let referenciadas: ContraparteDaNota[] = [];
+      if (doLancamento.length > 0) {
+        referenciadas = query.tipo === "entrada"
+          ? (await tx.$queryRaw<LinhaDeCliente[]>`SELECT id, name, city, state, active FROM plugga_security.clientes_para_notas(NULL, ${doLancamento}::uuid[], false)`).map(deCliente)
+          : (await tx.$queryRaw<{ id: string; nome: string; cidade: string | null; uf: string | null }[]>`SELECT id, nome, cidade, uf FROM public.fornecedores WHERE id = ANY(${doLancamento}::uuid[])`)
             .map((f) => ({ id: f.id, nome: f.nome, papel: "fornecedor" as const, cidade: f.cidade, uf: f.uf }));
-        contrapartes = [...contrapartes, ...extras].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
       }
       return {
         contrapartes,
+        referenciadas,
         lancamentos: lancamentos.map((l) => ({
           id: l.id, codigo: codigoDoLancamento(l.tipo, l.numero), empresa: l.company_id, contraparteId: l.client_id ?? l.fornecedor_id,
           descricao: l.descricao, valor: dinheiro(l.valor), vencimento: diaEmManaus(l.vencimento), etapa: l.etapa, notaNumero: l.nota_numero,

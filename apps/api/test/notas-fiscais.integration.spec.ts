@@ -413,19 +413,23 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     expect(ent.lancamentos.every((l) => l.empresa === "plugga")).toBe(true);
     const sai = await como("fiscal-g", () => repositorio.opcoes(opcoesDasNotasQuerySchema.parse({ tipo: "saida", busca: `${marca} Fornecedor` }), quem("fiscal-g").papel));
     expect(sai.contrapartes.map((c) => c.nome).sort()).toEqual([`${marca} Fornecedor A`, `${marca} Fornecedor B`]);
-    // Sem busca não há cliente a oferecer, só o dos lançamentos que a lista traz (a tela mostra o nome ao escolher o lançamento primeiro).
+    // Sem busca não há cliente a OFERECER (o cadastro é grande demais): as contrapartes pesquisáveis ficam vazias; o cliente dos
+    // lançamentos oferecidos vem à parte, em `referenciadas`, só para a tela mostrar o nome ao escolher o lançamento primeiro.
     const semBusca = await como("fiscal-g", () => repositorio.opcoes(opcoesDasNotasQuerySchema.parse({ tipo: "entrada" }), quem("fiscal-g").papel));
+    expect(semBusca.contrapartes).toEqual([]);
     const clientesDosLancamentos = new Set(semBusca.lancamentos.map((l) => l.contraparteId).filter(Boolean));
-    expect(semBusca.contrapartes.map((c) => c.id).sort()).toEqual([...clientesDosLancamentos].sort());
-    expect(semBusca.contrapartes.map((c) => c.id)).toContain(ids.clienteA);
+    expect(semBusca.referenciadas.map((c) => c.id).sort()).toEqual([...clientesDosLancamentos].sort());
+    expect(semBusca.referenciadas.map((c) => c.id)).toContain(ids.clienteA);
     await expect(como("pagar", () => repositorio.opcoes(opcoesDasNotasQuerySchema.parse({ tipo: "entrada" }), quem("pagar").papel))).rejects.toBeInstanceOf(AcessoNegado);
   });
 
-  it("as opções de saída trazem também o fornecedor dos lançamentos oferecidos, mesmo fora da busca", async () => {
+  it("as opções de saída separam o fornecedor da busca (pesquisável) do fornecedor dos lançamentos oferecidos (só para o nome)", async () => {
     await lancamento("saida", { fornecedorId: ids.fornecedorB });
     const sai = await como("fiscal-g", () => repositorio.opcoes(opcoesDasNotasQuerySchema.parse({ tipo: "saida", busca: `${marca} Fornecedor A` }), quem("fiscal-g").papel));
-    expect(sai.contrapartes.map((c) => c.id)).toEqual(expect.arrayContaining([ids.fornecedorA, ids.fornecedorB]));
-    expect(new Set(sai.contrapartes.map((c) => c.id)).size).toBe(sai.contrapartes.length);
+    // O resultado da busca é só o que casa com ela: o fornecedor B, que só aparece por um lançamento, não é resultado.
+    expect(sai.contrapartes.map((c) => c.id)).toEqual([ids.fornecedorA]);
+    expect(sai.referenciadas.map((c) => c.id)).toContain(ids.fornecedorB);
+    expect(new Set(sai.referenciadas.map((c) => c.id)).size).toBe(sai.referenciadas.length);
   });
 
   it("a função dos lançamentos, mesmo por ids, respeita empresa, tipo e cliente pedidos", async () => {
