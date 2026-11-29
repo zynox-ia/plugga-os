@@ -601,5 +601,28 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       expect(await doPedido(id)).toMatchObject({ destino: "obra", obraId: obras.a });
       expect(await prisma.movimentacaoDeEstoque.count({ where: { pedidoId: id } })).toBe(0);
     }, PRAZO_MS);
+
+    const contaDireta = (pedidoDeCompraId: string, obraId: string | null) => ({
+      tipo: "saida" as const, companyId: "plugga", fornecedorId, descricao: `${marca} conta direta concorrente`, valor: "1.00", vencimento: AGORA, etapa: "aberta" as const,
+      origem: "pedido_de_compra" as const, pedidoDeCompraId, obraId,
+    });
+
+    it("concorrência: o INSERT da conta em curso segura a troca do projeto do pedido, que é recusada quando a conta confirma", async () => {
+      const id = await novoPedido("conta primeiro", obras.a);
+      const conta = await segurando(async (tx) => { await tx.lancamento.create({ data: contaDireta(id, obras.a) }); });
+      await expect(esperaAtePoder(conta, () => prisma.$executeRaw`UPDATE public.pedidos_de_compra SET obra_id = ${obras.b}::uuid WHERE id = ${id}::uuid`))
+        .rejects.toThrow(/DESTINO_DO_PEDIDO_COM_CONTA/);
+      expect(await doPedido(id)).toMatchObject({ obraId: obras.a });
+      expect((await prisma.lancamento.findUniqueOrThrow({ where: { pedidoDeCompraId: id } })).obraId).toBe(obras.a);
+    }, PRAZO_MS);
+
+    it("concorrência: a troca do projeto do pedido em curso segura o INSERT da conta, que relê o projeto novo e recusa o antigo", async () => {
+      const id = await novoPedido("troca de projeto primeiro", obras.a);
+      const troca = await segurando(async (tx) => { await tx.$executeRaw`UPDATE public.pedidos_de_compra SET obra_id = ${obras.b}::uuid WHERE id = ${id}::uuid`; });
+      await expect(esperaAtePoder(troca, () => prisma.lancamento.create({ data: contaDireta(id, obras.a) }))).rejects.toThrow(/PROJETO_DA_CONTA_DA_COMPRA_E_O_DO_PEDIDO/);
+      expect(await prisma.lancamento.count({ where: { pedidoDeCompraId: id } })).toBe(0);
+      // Com o projeto novo, a conta nasce.
+      await expect(prisma.lancamento.create({ data: contaDireta(id, obras.b), select: { id: true } })).resolves.toMatchObject({ id: expect.any(String) });
+    }, PRAZO_MS);
   });
 });
