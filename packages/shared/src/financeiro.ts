@@ -238,6 +238,8 @@ export const opcoesDoFinanceiroSchema = z.object({
   contasCorrentes: z.array(contaCorrenteSchema),
   fornecedores: z.array(z.object({ id: uuid, nome: z.string() })),
   formasDePagamento: z.array(formaDoLancamentoSchema),
+  /** Os projetos ativos das duas empresas, para o campo Projeto (PLU-362). Opcional até a web ler. */
+  projetos: z.array(z.object({ id: uuid, nome: z.string(), empresa: companyKeySchema })).optional(),
 });
 export type OpcoesDoFinanceiro = z.infer<typeof opcoesDoFinanceiroSchema>;
 
@@ -271,6 +273,8 @@ export const criarContaAPagarSchema = z
     vencimento: diaDoCalendario,
     forma: formaDoLancamentoSchema,
     observacao: textoOpcional(2000),
+    /** O projeto (centro de custo) a que a conta pertence; ativo e da mesma empresa (PLU-362). */
+    projetoId: uuid.nullable().optional(),
   })
   .strict();
 export type CriarContaAPagar = z.infer<typeof criarContaAPagarSchema>;
@@ -285,6 +289,8 @@ export const editarLancamentoSchema = z
     vencimento: diaDoCalendario.optional(),
     forma: formaDoLancamentoSchema.optional(),
     observacao: textoOpcional(2000),
+    /** Vincula ao projeto; `null` tira o vínculo. Vale em qualquer etapa menos cancelado, e nunca na conta da compra (PLU-362). */
+    projetoId: uuid.nullable().optional(),
   })
   .strict();
 export type EditarLancamento = z.infer<typeof editarLancamentoSchema>;
@@ -453,6 +459,8 @@ export const lancamentoResumoSchema = z.object({
   /** Nula na despesa ainda não classificada (CC14); a cobrança sempre tem. */
   categoria: z.object({ id: uuid, codigo: z.string(), nome: z.string(), tipo: tipoDeCategoriaSchema, natureza: naturezaDeCategoriaSchema }).nullable(),
   contaCorrente: z.object({ id: uuid, nome: z.string() }).nullable(),
+  /** O projeto (centro de custo) do lançamento, quando houver (PLU-362). Opcional até a web ler. */
+  projeto: z.object({ id: uuid, nome: z.string() }).nullable().optional(),
   descricao: z.string(),
   valor: z.string(),
   vencimento: diaDoCalendario,
@@ -699,6 +707,8 @@ export const criarCobrancaSchema = z
     vencimento: diaDoCalendario,
     ucIds: z.array(uuid).max(100).default([]),
     observacao: textoOpcional(2000),
+    /** O projeto (centro de custo) a que a cobrança pertence; ativo e da mesma empresa (PLU-362). */
+    projetoId: uuid.nullable().optional(),
   })
   .strict();
 export type CriarCobranca = z.infer<typeof criarCobrancaSchema>;

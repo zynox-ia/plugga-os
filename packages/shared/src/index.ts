@@ -42,3 +42,4 @@ export * from "./tarefas.js";
 export * from "./usinas.js";
 export * from "./protocolos.js";
 export * from "./obras.js";
+export * from "./centro-de-custo.js";

@@ -7,8 +7,11 @@ import {
   lancamentoSchema,
   acoesDoLancamento,
   colunaDaEtapa,
+  criarCobrancaSchema,
   criarContaAPagarSchema,
   editarLancamentoSchema,
+  lancamentoResumoSchema,
+  opcoesDoFinanceiroSchema,
   etapasDeEntrada,
   etapasDeLancamento,
   etapasDeSaida,
@@ -111,5 +114,44 @@ describe("a NF com o arquivo na mesma requisição da ação (PLU-361)", () => {
     assert.equal(campo.safeParse({ ...base, arquivo: { nome: "DANFE.pdf", formato: "pdf", tamanho: 1234 } }).success, true);
     assert.equal(campo.safeParse({ ...base, arquivo: null }).success, true);
     assert.equal(campo.safeParse({ ...base, arquivo: { nome: "x", formato: "docx", tamanho: 1 } }).success, false);
+  });
+});
+
+describe("o projeto do lançamento, vindo do Centro de custo (PLU-362)", () => {
+  const PROJETO = "6f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b";
+  const COBRANCA = { empresa: "plugga", clientId: UUID, competencia: "2026-11", categoriaId: UUID, descricao: "Medição de novembro", valor: "1500.00", vencimento: "2026-12-10" };
+
+  it("criar conta a pagar e cobrança aceitam projetoId (uuid ou nulo) e seguem valendo sem ele", () => {
+    for (const schema of [criarContaAPagarSchema, criarCobrancaSchema]) {
+      const base = schema === criarContaAPagarSchema ? CONTA : COBRANCA;
+      assert.equal(schema.safeParse(base).success, true);
+      assert.equal(schema.parse({ ...base, projetoId: PROJETO }).projetoId, PROJETO);
+      assert.equal(schema.parse({ ...base, projetoId: null }).projetoId, null);
+      assert.equal(schema.safeParse({ ...base, projetoId: "x" }).success, false);
+      assert.equal(schema.safeParse({ ...base, projetoId: "" }).success, false);
+    }
+  });
+
+  it("editar o lançamento troca o projeto (uuid) ou o tira (nulo); sozinho já é uma edição", () => {
+    assert.equal(editarLancamentoSchema.parse({ projetoId: PROJETO }).projetoId, PROJETO);
+    assert.equal(editarLancamentoSchema.parse({ projetoId: null }).projetoId, null);
+    assert.equal(editarLancamentoSchema.safeParse({ projetoId: 7 }).success, false);
+  });
+
+  it("o resumo e a ficha mostram o projeto {id, nome} ou nulo, e o campo é opcional", () => {
+    const campo = lancamentoResumoSchema.shape.projeto;
+    assert.equal(campo.safeParse({ id: PROJETO, nome: "Usina Solar" }).success, true);
+    assert.equal(campo.safeParse(null).success, true);
+    assert.equal(campo.safeParse(undefined).success, true);
+    assert.equal(campo.safeParse({ id: PROJETO }).success, false);
+    assert.equal(lancamentoSchema.shape.projeto, campo);
+  });
+
+  it("as opções trazem os projetos ativos (id, nome e empresa), sem quebrar quem não os manda", () => {
+    const base = { categorias: [], contasCorrentes: [], fornecedores: [], formasDePagamento: [] };
+    assert.equal(opcoesDoFinanceiroSchema.safeParse(base).success, true);
+    assert.equal(opcoesDoFinanceiroSchema.safeParse({ ...base, projetos: [{ id: PROJETO, nome: "Usina Solar", empresa: "waze" }] }).success, true);
+    assert.equal(opcoesDoFinanceiroSchema.safeParse({ ...base, projetos: [{ id: PROJETO, nome: "Usina Solar" }] }).success, false);
+    assert.equal(opcoesDoFinanceiroSchema.safeParse({ ...base, projetos: [{ id: PROJETO, nome: "Usina Solar", empresa: "outra" }] }).success, false);
   });
 });

@@ -317,10 +317,12 @@ export class PrismaFinanceiroRepository {
   }
 
   async editar(id: string, input: EditarLancamento, principal: AuthPrincipal, papel: PapelNoFinanceiro): Promise<void> {
+    // O contrato já aceita `projetoId` (PLU-362, F3), mas a gravação é da F5: até lá, recusa em vez de registrar uma edição que não grava.
+    if (input.projetoId !== undefined) throw new RequisicaoInvalida("O projeto do lançamento ainda não pode ser alterado.", [{ campo: "projetoId", problema: "ainda não disponível" }]);
     await this.prisma.comContexto(async (tx) => {
       const atual = await this.travar(tx, id, papel);
       // Só conta o que muda de valor: a ficha pode reenviar o formulário inteiro.
-      const valorAtual: Record<keyof EditarLancamento, unknown> = {
+      const valorAtual: Record<Exclude<keyof EditarLancamento, "projetoId">, unknown> = {
         fornecedorId: atual.fornecedorId,
         categoriaId: atual.categoriaId,
         contaCorrenteId: atual.contaCorrenteId,
@@ -329,7 +331,7 @@ export class PrismaFinanceiroRepository {
         forma: atual.forma,
         observacao: atual.observacao,
       };
-      const campos = (Object.keys(input) as (keyof EditarLancamento)[])
+      const campos = (Object.keys(input) as Exclude<keyof EditarLancamento, "projetoId">[])
         .filter((campo) => input[campo] !== undefined && input[campo] !== valorAtual[campo])
         .sort();
       const problema = problemaDaEdicao(atual, campos, papel);
