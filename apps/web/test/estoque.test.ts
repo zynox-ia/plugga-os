@@ -189,12 +189,12 @@ describe("Estoque: o que cada papel alcança fora da tela (PLU-333)", () => {
     }
   });
 
-  it("obra e cliente seguem as telas de Obras e de Clientes, e o portão da Engenharia", () => {
+  it("obra e cliente seguem as telas de Obras e de Clientes, inclusive em produção (PLU-365)", () => {
     const quem = pessoa(suprimentos("suprimentos.estoque"), { departamento: "engenharia-obras", nivel: "membro", telas: ["engenharia-obras.obras"] }, { departamento: "crm", nivel: "membro", telas: ["crm.clientes"] });
     const aberto = acessoDoEstoque(quem, DEV);
     assert.equal(aberto.abreObras, true);
     assert.equal(aberto.abreClientes, true);
-    assert.equal(acessoDoEstoque(quem, { NODE_ENV: "production" }).abreObras, false);
+    assert.equal(acessoDoEstoque(quem, { NODE_ENV: "production" }).abreObras, true);
     // Outras telas da Engenharia e do CRM não abrem a ficha.
     const outras = acessoDoEstoque(pessoa({ departamento: "engenharia-obras", nivel: "membro", telas: ["engenharia-obras.os"] }, { departamento: "crm", nivel: "membro", telas: ["crm.pipelines"] }), DEV);
     assert.equal(outras.abreObras, false);
