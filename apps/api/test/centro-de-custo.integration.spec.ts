@@ -463,6 +463,8 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
         await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
         await tx.$executeRaw`UPDATE public.lancamentos SET numero = ${numero} WHERE id = ${id}::uuid`;
       });
+    // Faixa própria deste arquivo (9999, 10000, 123456): `pedidos_de_compra.numero` é UNIQUE e a conta-da-compra.integration.spec.ts,
+    // que roda em paralelo no mesmo banco, usa 10500 e 654321 e o primeiro livre de 900-999.
     const codigosDe = { cr: [] as string[], cp: [] as string[], pc: [] as string[], est: [] as string[] };
     for (const numero of [9999, 10000, 123_456]) {
       const entrada = await entradaAReceber(`entrada ${numero}`, "1.00", projeto, { competencia: `2038-${String((numero % 12) + 1).padStart(2, "0")}` });

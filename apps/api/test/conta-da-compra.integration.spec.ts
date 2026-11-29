@@ -239,15 +239,19 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       .rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: "Não foi possível gerar a conta a pagar deste pedido; avise o Financeiro." });
   }, PRAZO_MS);
 
-  it("a descrição da conta leva o código do pedido por inteiro: PC-0007 com quatro dígitos e PC-10000 sem cortar o número", async () => {
+  it("a descrição da conta leva o código do pedido por inteiro: PC-0xxx com quatro dígitos e PC-10500 sem cortar o número", async () => {
     const descricaoDa = async (pedidoId: string) => (await prisma.lancamento.findUniqueOrThrow({ where: { pedidoDeCompraId: pedidoId }, select: { descricao: true } })).descricao;
+    // Faixa própria deste arquivo: os arquivos do test:financeiro rodam em paralelo no mesmo banco e `numero` é UNIQUE.
+    // O centro-de-custo.integration.spec.ts fixa 9999, 10000 e 123456; aqui, 10500 e 654321. O número curto (3 dígitos, que pede o zero à esquerda)
+    // é o primeiro livre da faixa 900-999, pois a sequência de um banco novo ainda não chegou lá.
+    const [{ livre }] = await prisma.$queryRaw<{ livre: number }[]>`SELECT n AS livre FROM generate_series(900, 999) n WHERE NOT EXISTS (SELECT 1 FROM public.pedidos_de_compra p WHERE p.numero = n) ORDER BY n LIMIT 1`;
     const numerar = (numero: number) => (pedidoId: string) => prisma.$executeRaw`UPDATE public.pedidos_de_compra SET numero = ${numero} WHERE id = ${pedidoId}::uuid`;
-    const curto = await aprovado("admin", true, undefined, numerar(7));
-    const longo = await aprovado("admin", true, undefined, numerar(10000));
-    const maior = await aprovado("admin", true, undefined, numerar(123456));
-    expect(await descricaoDa(curto)).toBe(`PC-0007 · ${marca} cabos`);
-    expect(await descricaoDa(longo)).toBe(`PC-10000 · ${marca} cabos`);
-    expect(await descricaoDa(maior)).toBe(`PC-123456 · ${marca} cabos`);
+    const curto = await aprovado("admin", true, undefined, numerar(livre));
+    const longo = await aprovado("admin", true, undefined, numerar(10500));
+    const maior = await aprovado("admin", true, undefined, numerar(654321));
+    expect(await descricaoDa(curto)).toBe(`PC-0${livre} · ${marca} cabos`);
+    expect(await descricaoDa(longo)).toBe(`PC-10500 · ${marca} cabos`);
+    expect(await descricaoDa(maior)).toBe(`PC-654321 · ${marca} cabos`);
   }, PRAZO_MS);
 
   describe("projeto da conta da compra (Centro de custo, PLU-362 F1)", () => {
