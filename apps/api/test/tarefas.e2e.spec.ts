@@ -1,5 +1,4 @@
 import type { INestApplication } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -60,22 +59,5 @@ describe("tarefas dos departamentos (e2e)", () => {
     await engenharia(http().post(`/tarefas/engenharia-obras/ocorrencias/${ID}/concluir`)).field("checklist", "0,x").expect(400);
     await engenharia(http().post(`/tarefas/engenharia-obras/ocorrencias/${ID}/concluir`)).field("resultado", "Feito").field("checklist", "0,1").expect(200);
     expect(servico.concluir).toHaveBeenLastCalledWith("engenharia-obras", ID, { resultado: "Feito", checklist: [0, 1] }, undefined, expect.anything());
-  });
-
-  it("com o portão do departamento fechado, as tarefas dele respondem 404 antes da sessão; as dos outros seguem", async () => {
-    const config = app.get(ConfigService);
-    const original = config.get.bind(config);
-    const espiao = vi.spyOn(config, "get").mockImplementation(((chave: string, ...resto: unknown[]) =>
-      chave === "ENGENHARIA_LIGADA" ? false : (original as (k: string, ...r: unknown[]) => unknown)(chave, ...resto)) as typeof config.get);
-    try {
-      servico.listar.mockClear();
-      await engenharia(http().get("/tarefas/engenharia-obras")).expect(404);
-      await http().get("/tarefas/engenharia-obras").expect(404);
-      await http().post(`/tarefas/engenharia-obras/ocorrencias/${ID}/concluir`).expect(404);
-      expect(servico.listar).not.toHaveBeenCalled();
-      await como("financeiro:membro")(http().get("/tarefas/financeiro")).expect(200);
-    } finally {
-      espiao.mockRestore();
-    }
   });
 });

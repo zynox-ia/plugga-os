@@ -11,7 +11,6 @@ import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
 import { ThrottlerPorAgenteGuard } from "../core/auth/throttler-por-agente.guard";
-import { EngenhariaHabilitadaGuard } from "./engenharia-habilitada.guard";
 import { TELAS_DAS_ORDENS } from "./engenharia.rules";
 import { OrdensPeloAgenteService } from "./ordens-pelo-agente.service";
 
@@ -21,7 +20,7 @@ import { OrdensPeloAgenteService } from "./ordens-pelo-agente.service";
  * limite de taxa conta por agente. 201 na criação; 200 no pedido repetido.
  */
 @Controller("agentes/engenharia/ordens-de-servico")
-@UseGuards(EngenhariaHabilitadaGuard, SessionAuthGuard, AcaoDeAgenteGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcaoDeAgenteGuard, AcessoGuard)
 @AcaoDeAgente("engenharia.ordem.criar")
 @Departamento(["engenharia-obras"])
 @Tela(...TELAS_DAS_ORDENS)

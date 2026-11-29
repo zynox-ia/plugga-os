@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
 import {
   EVIDENCIA_DE_TAREFA_MAX_BYTES,
   colunasDoKanbanDeTarefas,
@@ -22,7 +21,7 @@ import {
   type Tarefa,
 } from "@plugga/shared";
 
-import { AcessoNegado, ArquivoRecusado, EstadoInvalido, LimiteExcedido, NaoEncontrado, TipoNaoPermitido } from "../common/errors/dominio";
+import { AcessoNegado, ArquivoRecusado, EstadoInvalido, LimiteExcedido, TipoNaoPermitido } from "../common/errors/dominio";
 import { diaEmManaus } from "../compras/dias-uteis";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { ArmazenamentoDeDocumentos } from "../lead-documentos/armazenamento-de-documentos";
@@ -30,7 +29,7 @@ import { detectarTipo } from "../lead-documentos/deteccao-de-tipo";
 import { nomeSeguro } from "../lead-documentos/lead-documentos.rules";
 import { PrismaTarefasRepository, type ArquivoGuardado } from "./prisma-tarefas.repository";
 import { paraOcorrencia, paraTarefa } from "./tarefas.mapeamento";
-import { PORTAO_DO_DEPARTAMENTO, acoesPermitidas, conferirConclusao, noDepartamento, noPeriodo } from "./tarefas.rules";
+import { acoesPermitidas, conferirConclusao, noDepartamento, noPeriodo } from "./tarefas.rules";
 
 export const RELOGIO_DAS_TAREFAS = Symbol("RELOGIO_DAS_TAREFAS");
 export type Relogio = () => Date;
@@ -50,7 +49,6 @@ export class TarefasService {
   constructor(
     @Inject(PrismaTarefasRepository) private readonly repositorio: PrismaTarefasRepository,
     @Inject(ArmazenamentoDeDocumentos) private readonly armazenamento: ArmazenamentoDeDocumentos,
-    @Inject(ConfigService) private readonly config: ConfigService,
     @Inject(RELOGIO_DAS_TAREFAS) private readonly agora: Relogio,
   ) {}
 
@@ -154,10 +152,8 @@ export class TarefasService {
 
   // ------------------------------------------------------------ apoio
 
-  /** Portão do departamento (404, como se não existisse) e acesso ao departamento. */
+  /** Acesso ao departamento. */
   private exigir(departamento: DepartamentoComTarefas, principal: AuthPrincipal): void {
-    const portao = PORTAO_DO_DEPARTAMENTO[departamento];
-    if (portao && this.config.get<boolean>(portao) !== true) throw new NaoEncontrado("Não encontrado.");
     if (!noDepartamento(principal.acesso, departamento)) throw new AcessoNegado("Você não tem acesso às tarefas deste departamento.");
   }
 

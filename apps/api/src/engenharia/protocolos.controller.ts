@@ -30,7 +30,6 @@ import type { AuthPrincipal } from "../core/auth/auth.types";
 import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
-import { EngenhariaHabilitadaGuard } from "./engenharia-habilitada.guard";
 import { ProtocolosService } from "./protocolos.service";
 
 const DISTRIBUIDORA = new ZodValidationPipe(idDeDistribuidoraSchema);
@@ -42,7 +41,7 @@ const DISTRIBUIDORA = new ZodValidationPipe(idDeDistribuidoraSchema);
  * As rotas fixas vêm antes de `:id`.
  */
 @Controller("protocolos")
-@UseGuards(EngenhariaHabilitadaGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento(["engenharia-obras", "energia-opm"])
 export class ProtocolosController {
   constructor(@Inject(ProtocolosService) private readonly protocolos: ProtocolosService) {}

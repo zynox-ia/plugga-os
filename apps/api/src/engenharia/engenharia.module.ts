@@ -6,7 +6,6 @@ import { CoreModule } from "../core/core.module";
 import { ArmazenamentoDeDocumentos } from "../lead-documentos/armazenamento-de-documentos";
 import { PrismaModule } from "../prisma/prisma.module";
 import { TarefasModule } from "../tarefas/tarefas.module";
-import { EngenhariaHabilitadaGuard } from "./engenharia-habilitada.guard";
 import { AgendaDeCampoController, ConfiguracoesDaEngenhariaController, EngenhariaController, VisaoGeralDaEngenhariaController } from "./engenharia.controller";
 import { EngenhariaService, RELOGIO_DA_ENGENHARIA } from "./engenharia.service";
 import { PrismaEngenhariaRepository } from "./prisma-engenharia.repository";
@@ -34,7 +33,6 @@ import { TermoDaOrdemPdf } from "./termo-da-ordem.pdf";
   imports: [AuditModule, CoreModule, PrismaModule, ComprasModule, TarefasModule],
   controllers: [EngenhariaController, VisaoGeralDaEngenhariaController, ConfiguracoesDaEngenhariaController, AgendaDeCampoController, UsinasController, MonitoramentoController, PlataformasController, ProtocolosController, OrdensPeloAgenteController, ObrasController],
   providers: [
-    EngenhariaHabilitadaGuard,
     EngenhariaService,
     PrismaEngenhariaRepository,
     PrismaUsinasRepository,

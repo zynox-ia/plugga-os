@@ -1,6 +1,5 @@
 import {
   caiNoDia,
-  departamentosComTarefas,
   semanaDe,
   somarDias,
   type Acesso,
@@ -20,21 +19,6 @@ import { diaEmManaus, inicioDoDiaEmManaus } from "../compras/dias-uteis";
  * Regras das Tarefas (PLU-349, PLU-340), puras: geração das ocorrências por
  * dia, situação pelo prazo, períodos, Kanban e quem pode o quê.
  */
-
-/** Portão de cada departamento: a chave do ConfigService, ou nulo se não há portão. */
-export const PORTAO_DO_DEPARTAMENTO: Record<DepartamentoComTarefas, "ENGENHARIA_LIGADA" | null> = {
-  financeiro: null,
-  "engenharia-obras": "ENGENHARIA_LIGADA",
-  "energia-opm": null,
-};
-
-/** Os departamentos com o portão aberto; portão sem valor conta como fechado. */
-export function departamentosLigados(lerPortao: (portao: "ENGENHARIA_LIGADA") => boolean | undefined): DepartamentoComTarefas[] {
-  return departamentosComTarefas.filter((departamento) => {
-    const portao = PORTAO_DO_DEPARTAMENTO[departamento];
-    return portao === null || lerPortao(portao) === true;
-  });
-}
 
 /** Quem é do departamento: alguma tela dele, ou a plataforma (a mesma regra do RLS). */
 export function noDepartamento(acesso: Acesso | undefined, departamento: DepartamentoComTarefas): boolean {

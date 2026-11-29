@@ -30,7 +30,6 @@ import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
 import { cabecalhoDisposicao } from "../lead-documentos/lead-documentos.rules";
-import { EngenhariaHabilitadaGuard } from "./engenharia-habilitada.guard";
 import { ObrasService } from "./obras.service";
 
 const COM_ARQUIVO = UmArquivo("arquivo", DOCUMENTO_DE_OBRA_MAX_BYTES * 2);
@@ -40,7 +39,7 @@ const COM_ARQUIVO = UmArquivo("arquivo", DOCUMENTO_DE_OBRA_MAX_BYTES * 2);
  * As rotas fixas vêm antes de `:id`.
  */
 @Controller("engenharia/obras")
-@UseGuards(EngenhariaHabilitadaGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento(["engenharia-obras"])
 @Tela("engenharia-obras.obras")
 export class ObrasController {

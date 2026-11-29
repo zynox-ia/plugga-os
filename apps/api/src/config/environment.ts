@@ -54,8 +54,6 @@ export const environmentSchema = z
     // API and unit tests boot without Redis; enabled locally/on the worker host.
     JOBS_ENABLED: environmentBoolean.default(false),
     JOBS_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(1),
-    // Portão da Engenharia e Obras (PLU-345): ver `engenhariaLigada`. O Financeiro não tem portão (PLU-365).
-    ENGENHARIA_HABILITADO: environmentBoolean.default(false),
     DEV_AUTH_ENABLED: environmentBoolean.default(false),
     // Rota sem @Public/@Authenticated/@Roles: `warn` só registra em log (padrão,
     // até o inventário ser aprovado); `enforce` nega. Voltar a `warn` não exige
@@ -393,20 +391,7 @@ export const environmentSchema = z
     }
   });
 
-/**
- * Portão da Engenharia e Obras (PLU-345), até o André liberar o módulo: liga com
- * `NODE_ENV` development ou test (lido cru, antes do padrão do schema), ou com
- * `ENGENHARIA_HABILITADO=true`. Sem `NODE_ENV`, fica desligado. O Financeiro
- * não tem portão: está sempre ligado (PLU-365).
- */
-export function engenhariaLigada(nodeEnvCru: unknown, habilitado: boolean): boolean {
-  return nodeEnvCru === "development" || nodeEnvCru === "test" || habilitado;
-}
-
-export type Environment = z.infer<typeof environmentSchema> & {
-  /** Calculado por `engenhariaLigada` a partir do ambiente cru; não é variável de ambiente. */
-  ENGENHARIA_LIGADA: boolean;
-};
+export type Environment = z.infer<typeof environmentSchema>;
 
 export function validateEnvironment(input: Record<string, unknown>): Environment {
   const result = environmentSchema.safeParse(input);
@@ -418,8 +403,5 @@ export function validateEnvironment(input: Record<string, unknown>): Environment
     throw new Error(`Invalid environment configuration: ${details}`);
   }
 
-  return {
-    ...result.data,
-    ENGENHARIA_LIGADA: engenhariaLigada(input.NODE_ENV, result.data.ENGENHARIA_HABILITADO),
-  };
+  return result.data;
 }

@@ -79,8 +79,7 @@ describe.skipIf(!HABILITADO)("engenharia: usinas e monitoramento no Postgres", {
     repo = new PrismaUsinasRepository(app, auditoria);
     ordens = new PrismaEngenhariaRepository(app, auditoria);
     const armazenamento = { enviar: async (chave: string) => { guardados.push(chave); }, excluir: async () => undefined, ler: async () => { throw new Error("sem leitura no teste"); } };
-    const config = { get: (chave: string) => (chave === "ENGENHARIA_LIGADA" ? true : undefined) };
-    const tarefas = new TarefasService(new PrismaTarefasRepository(app, auditoria), armazenamento as never, config as never, () => AGORA);
+    const tarefas = new TarefasService(new PrismaTarefasRepository(app, auditoria), armazenamento as never, () => AGORA);
     servico = new UsinasService(repo, ordens, armazenamento as never, tarefas, new ProtocolosService(new PrismaProtocolosRepository(app, auditoria), tarefas, () => AGORA), () => AGORA);
 
     for (const id of ["plugga", "waze"]) await root.company.upsert({ where: { id }, create: { id, name: id }, update: {} });

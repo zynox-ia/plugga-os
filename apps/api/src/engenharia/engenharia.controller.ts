@@ -46,7 +46,6 @@ import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
 import { cabecalhoDisposicao } from "../lead-documentos/lead-documentos.rules";
-import { EngenhariaHabilitadaGuard } from "./engenharia-habilitada.guard";
 import { EngenhariaService, type ArquivoParaBaixar } from "./engenharia.service";
 import { TELAS_DAS_ORDENS } from "./engenharia.rules";
 
@@ -60,7 +59,7 @@ const COM_ASSINATURA = UmArquivo("assinatura", LIMITE_MULTER_BYTES);
  * Waze. O portão vem antes da sessão: desligado, tudo responde 404.
  */
 @Controller("engenharia/ordens-de-servico")
-@UseGuards(EngenhariaHabilitadaGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento(["engenharia-obras"])
 @Tela(...TELAS_DAS_ORDENS)
 export class EngenhariaController {
@@ -193,7 +192,7 @@ export class EngenhariaController {
  * Engenharia; cada bloco mostra o que as telas da pessoa alcançam (o RLS recorta).
  */
 @Controller("engenharia/visao-geral")
-@UseGuards(EngenhariaHabilitadaGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento(["engenharia-obras"])
 export class VisaoGeralDaEngenhariaController {
   constructor(@Inject(EngenhariaService) private readonly engenharia: EngenhariaService) {}
@@ -209,7 +208,7 @@ export class VisaoGeralDaEngenhariaController {
  * e quem agenda. Lê quem opera as O.S.; muda o gerente da Engenharia.
  */
 @Controller("engenharia/configuracoes")
-@UseGuards(EngenhariaHabilitadaGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento(["engenharia-obras"])
 @Tela(...TELAS_DAS_ORDENS)
 export class ConfiguracoesDaEngenhariaController {
@@ -234,7 +233,7 @@ export class ConfiguracoesDaEngenhariaController {
 
 /** Agenda de campo dos técnicos (PLU-346): quem opera as O.S. Reagendar é a ação `agendar` da O.S. */
 @Controller("engenharia/agenda")
-@UseGuards(EngenhariaHabilitadaGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento(["engenharia-obras"])
 @Tela(...TELAS_DAS_ORDENS)
 export class AgendaDeCampoController {

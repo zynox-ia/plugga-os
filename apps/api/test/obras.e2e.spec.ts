@@ -1,5 +1,4 @@
 import type { INestApplication } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -72,18 +71,5 @@ describe("obras (e2e)", () => {
     // O nome acentuado chega ao serviço como foi enviado.
     await engenharia(http().post(`/engenharia/obras/${ID}/documentos`)).field("categoria", "outro").attach("arquivo", Buffer.from("%PDF-1.4"), "Medição elétrica ção.pdf").expect(201);
     expect(servico.anexar).toHaveBeenLastCalledWith(ID, expect.anything(), expect.objectContaining({ nomeOriginal: "Medição elétrica ção.pdf" }), expect.anything());
-  });
-
-  it("com o portão da Engenharia fechado, tudo responde 404 antes da sessão", async () => {
-    const config = app.get(ConfigService);
-    const original = config.get.bind(config);
-    const espiao = vi.spyOn(config, "get").mockImplementation(((chave: string, ...resto: unknown[]) =>
-      chave === "ENGENHARIA_LIGADA" ? false : (original as (k: string, ...r: unknown[]) => unknown)(chave, ...resto)) as typeof config.get);
-    try {
-      await engenharia(http().get("/engenharia/obras")).expect(404);
-      await http().post("/engenharia/obras").expect(404);
-    } finally {
-      espiao.mockRestore();
-    }
   });
 });

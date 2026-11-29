@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 
 import type { INestApplication } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
 import { Test } from "@nestjs/testing";
 import type { Acesso, AcaoDeAgente } from "@plugga/shared";
 import request from "supertest";
@@ -68,18 +67,5 @@ describe("O.S. pelo robô (e2e)", () => {
     await postar("robo").send({ ...corpo, clienteNome: "Fulano" }).expect(400);
     await postar("robo").send({ ...corpo, documento: "123" }).expect(400);
     expect(servico.criar).not.toHaveBeenCalled();
-  });
-
-  it("com o portão da Engenharia fechado, responde 404 antes da sessão", async () => {
-    const config = app.get(ConfigService);
-    const original = config.get.bind(config);
-    const espiao = vi.spyOn(config, "get").mockImplementation(((chave: string, ...resto: unknown[]) =>
-      chave === "ENGENHARIA_LIGADA" ? false : (original as (k: string, ...r: unknown[]) => unknown)(chave, ...resto)) as typeof config.get);
-    try {
-      await postar("robo").send(corpo).expect(404);
-      await http().post("/agentes/engenharia/ordens-de-servico").expect(404);
-    } finally {
-      espiao.mockRestore();
-    }
   });
 });

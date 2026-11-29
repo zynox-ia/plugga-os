@@ -28,7 +28,7 @@ import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
 import { cabecalhoDisposicao } from "../lead-documentos/lead-documentos.rules";
-import { PortaoDoDepartamentoGuard } from "./portao-do-departamento.guard";
+import { DepartamentoDaRotaGuard } from "./departamento-da-rota.guard";
 import { TarefasService, type ArquivoParaBaixar } from "./tarefas.service";
 
 const COM_EVIDENCIA = UmArquivo("evidencia", EVIDENCIA_DE_TAREFA_MAX_BYTES * 2);
@@ -40,7 +40,7 @@ const DEPARTAMENTO = new ZodValidationPipe(departamentoComTarefasSchema);
  * é do departamento da rota.
  */
 @Controller("tarefas/:departamento")
-@UseGuards(PortaoDoDepartamentoGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(DepartamentoDaRotaGuard, SessionAuthGuard, AcessoGuard)
 @Departamento(["financeiro", "engenharia-obras", "energia-opm"])
 export class TarefasController {
   constructor(@Inject(TarefasService) private readonly tarefas: TarefasService) {}

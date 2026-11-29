@@ -73,8 +73,7 @@ describe.skipIf(!HABILITADO)("protocolos na distribuidora no Postgres", { timeou
     const auditoria = new AuditAppender();
     repo = new PrismaProtocolosRepository(app, auditoria);
     const armazenamento = { enviar: async () => undefined, excluir: async () => undefined, ler: async () => { throw new Error("sem leitura no teste"); } };
-    const config = { get: (chave: string) => (chave === "ENGENHARIA_LIGADA" ? true : undefined) };
-    const tarefas = new TarefasService(new PrismaTarefasRepository(app, auditoria), armazenamento as never, config as never, () => AGORA);
+    const tarefas = new TarefasService(new PrismaTarefasRepository(app, auditoria), armazenamento as never, () => AGORA);
     servico = new ProtocolosService(repo, tarefas, () => agora);
 
     for (const id of ["plugga", "waze"]) await root.company.upsert({ where: { id }, create: { id, name: id }, update: {} });

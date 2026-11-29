@@ -14,14 +14,13 @@ import { diasParaGerar, prazoDaOcorrencia } from "./tarefas.rules";
 export async function gerarOcorrencias(
   tx: Prisma.TransactionClient,
   ate: string,
-  /** `departamentos`: só estes (o agendador passa os de portão aberto, PLU-336). */
-  filtro: { departamento?: string; departamentos?: readonly string[]; tarefaId?: string } = {},
+  filtro: { departamento?: string; tarefaId?: string } = {},
 ): Promise<number> {
   const limite = inicioDoDiaEmManaus(ate);
   const tarefas = await tx.tarefa.findMany({
     where: {
       encerradaEm: null,
-      ...(filtro.departamento ? { departamento: filtro.departamento } : filtro.departamentos ? { departamento: { in: [...filtro.departamentos] } } : {}),
+      ...(filtro.departamento ? { departamento: filtro.departamento } : {}),
       ...(filtro.tarefaId ? { id: filtro.tarefaId } : {}),
       OR: [{ geradaAte: null }, { geradaAte: { lt: limite } }],
     },

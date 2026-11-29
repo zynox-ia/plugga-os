@@ -40,7 +40,6 @@ import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
 import { cabecalhoDisposicao } from "../lead-documentos/lead-documentos.rules";
-import { EngenhariaHabilitadaGuard } from "./engenharia-habilitada.guard";
 import { UsinasService } from "./usinas.service";
 
 const COM_PRINT = UmArquivo("print", PRINT_DA_CONFERENCIA_MAX_BYTES * 2);
@@ -52,7 +51,7 @@ const COM_PLANILHA = UmArquivo("arquivo", PLANILHA_DE_USINAS_MAX_BYTES * 2);
  * quem cadastra (tela de Usinas). O portão vem antes da sessão.
  */
 @Controller("engenharia/usinas")
-@UseGuards(EngenhariaHabilitadaGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento(["engenharia-obras"])
 export class UsinasController {
   constructor(@Inject(UsinasService) private readonly usinas: UsinasService) {}
@@ -103,7 +102,7 @@ export class UsinasController {
 
 /** Monitoramento do dia por plataforma (PLU-347). */
 @Controller("engenharia/monitoramento")
-@UseGuards(EngenhariaHabilitadaGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento(["engenharia-obras"])
 export class MonitoramentoController {
   constructor(@Inject(UsinasService) private readonly usinas: UsinasService) {}
@@ -143,7 +142,7 @@ export class MonitoramentoController {
 
 /** Plataformas de inversor (Configurações da Engenharia, PLU-347). Muda só o gerente. */
 @Controller("engenharia/plataformas")
-@UseGuards(EngenhariaHabilitadaGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento(["engenharia-obras"])
 export class PlataformasController {
   constructor(@Inject(UsinasService) private readonly usinas: UsinasService) {}
