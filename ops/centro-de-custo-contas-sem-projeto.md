@@ -1,0 +1,74 @@
+# Centro de custo: contas da compra sem projeto (PLU-362)
+
+Uma conta a pagar que nasceu de um pedido de compra **de projeto** normalmente herda o projeto do pedido e conta no
+centro de custo dele. Na virada do vínculo (migrations `20261129130000`, `…190000` e `…200000`) algumas contas
+antigas **ficaram sem projeto de propósito**, para o custo não contar errado. Esta nota diz como listar e como
+resolver à mão. Nada aqui é rotina da aplicação: a conta da compra é imutável no projeto, então a correção é do
+dono do banco, com backup antes e com a decisão do Financeiro.
+
+## Por que ficam sem projeto
+
+| Motivo | O que aconteceu | O que o projeto mostra hoje |
+|---|---|---|
+| `entrada_no_estoque` | O pedido antigo de projeto deu **entrada no estoque** e o material saiu depois para o projeto. Somar a conta e a saída do estoque contaria duas vezes. | O material, pela saída do estoque. A conta **não** soma. |
+| `projeto_de_outra_empresa` | O pedido é de uma empresa e o projeto dele, de outra (o pedido não tinha amarra de empresa). A conta, que tem, não pode ir para esse projeto. | Nada da conta. |
+| `sem_projeto` | Outro motivo: conta que o vínculo ainda não alcançou. | Nada da conta. |
+
+O pedido continua no projeto (aparece em "Compras do projeto" como "ainda sem conta"); só a conta saiu. As contas
+desfeitas por `entrada_no_estoque` têm um item na linha do tempo ("Projeto retirado: …").
+
+## Como listar
+
+Pela aplicação (sessão de quem tem Contas a pagar ou Centro de custo), a função devolve uma linha por conta:
+
+```sql
+SELECT * FROM plugga_security.contas_da_compra_sem_projeto();
+```
+
+Pelo `psql` do dono do banco (sem sessão a função não devolve nada, porque confere a tela), a mesma lista:
+
+```sql
+SELECT l.numero AS conta, p.numero AS pedido, l.company_id AS empresa, o.nome AS projeto, o.company_id AS empresa_do_projeto, l.valor,
+       l.cancelado_em IS NOT NULL AS cancelada,
+       CASE WHEN EXISTS (SELECT 1 FROM public.movimentacoes_de_estoque m WHERE m.pedido_id = p.id AND m.tipo = 'entrada' AND m.origem = 'compra') THEN 'entrada_no_estoque'
+            WHEN o.company_id <> l.company_id THEN 'projeto_de_outra_empresa' ELSE 'sem_projeto' END AS motivo
+  FROM public.lancamentos l
+  JOIN public.pedidos_de_compra p ON p.id = l.pedido_de_compra_id
+  JOIN public.obras o ON o.id = p.obra_id
+ WHERE l.origem = 'pedido_de_compra' AND l.obra_id IS NULL
+ ORDER BY l.numero;
+```
+
+## Como resolver uma conta
+
+1. **`entrada_no_estoque`**: confira se o que o projeto recebeu do estoque cobre o que a conta pagou. Se a saída do estoque já
+   representa o material, deixe como está (é o normal). Vincular a conta de volta só se a equipe decidir que ela deve contar
+   no projeto: o material desse pedido já está nas saídas do estoque do projeto, então passa a contar duas vezes. Decida
+   com o Financeiro antes.
+2. **`projeto_de_outra_empresa`**: descubra o projeto certo **da empresa da conta** e vincule a conta a ele; se o pedido
+   também está errado, corrija o `obra_id` do pedido.
+
+Para vincular (no `psql` do dono, em transação; o gatilho da troca do projeto da conta da compra é desligado só aqui):
+
+```sql
+BEGIN;
+ALTER TABLE public.lancamentos DISABLE TRIGGER lancamentos_projeto_na_troca;
+UPDATE public.lancamentos SET obra_id = '<id do projeto, da mesma empresa da conta>'
+ WHERE id = '<id da conta>' AND origem = 'pedido_de_compra' AND obra_id IS NULL;
+ALTER TABLE public.lancamentos ENABLE TRIGGER lancamentos_projeto_na_troca;
+COMMIT;
+```
+
+Para corrigir o projeto do pedido junto (o gatilho `pedidos_de_compra_destino_com_conta` o recusa depois que a conta existe,
+então ele também é desligado só na transação):
+
+```sql
+BEGIN;
+ALTER TABLE public.pedidos_de_compra DISABLE TRIGGER pedidos_de_compra_destino_com_conta;
+UPDATE public.pedidos_de_compra SET destino = 'obra', obra_id = '<id do projeto>' WHERE id = '<id do pedido>';
+ALTER TABLE public.pedidos_de_compra ENABLE TRIGGER pedidos_de_compra_destino_com_conta;
+COMMIT;
+```
+
+Depois, confira `SELECT tgname, tgenabled FROM pg_trigger WHERE tgname IN ('lancamentos_projeto_na_troca', 'pedidos_de_compra_destino_com_conta')`:
+os dois têm de estar `O` (ligados).

@@ -97,6 +97,8 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       await tx.anexoDeLancamento.deleteMany({ where: { lancamento: { pedidoDeCompraId: { in: ids } } } });
       await tx.historicoDeLancamento.deleteMany({ where: { lancamento: { pedidoDeCompraId: { in: ids } } } });
       await tx.lancamento.deleteMany({ where: { pedidoDeCompraId: { in: ids } } });
+      await tx.movimentacaoDeEstoque.deleteMany({ where: { pedidoId: { in: ids } } });
+      await tx.itemDeEstoque.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.pedidoDeCompra.updateMany({ where: { id: { in: ids } }, data: { cotacaoSelecionadaId: null } });
       await tx.cotacaoDeCompra.deleteMany({ where: { pedidoId: { in: ids } } });
       await tx.pedidoDeCompra.deleteMany({ where: { id: { in: ids } } });
@@ -399,6 +401,7 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       return sql.slice(sql.indexOf("\n", inicio) + 1, fim);
     };
     const refazerBackfill = trecho("20261129190000_projeto_das_contas_da_compra_na_mesma_empresa", "backfill");
+    const desfazer = trecho("20261129200000_conta_da_compra_com_entrada_no_estoque_sai_do_projeto", "desfazer");
     /** Pelo dono, sem réplica: as FKs e os gatilhos ficam ligados, como no deploy. */
     const rodar = (sql: string) => prisma.$executeRawUnsafe(sql);
     const contaDe = (pedidoId: string) => prisma.lancamento.findUniqueOrThrow({ where: { pedidoDeCompraId: pedidoId } });
@@ -435,6 +438,56 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       // A lista é de quem tem Contas a pagar ou o Centro de custo: quem só tem Compras não a lê.
       expect(await comoRuntime("comprador", (tx) => tx.$queryRaw`SELECT conta_id FROM plugga_security.contas_da_compra_sem_projeto()`)).toEqual([]);
       expect((await comoRuntime("admin", (tx) => tx.$queryRaw<{ pedido_id: string }[]>`SELECT pedido_id FROM plugga_security.contas_da_compra_sem_projeto()`)).map((l) => l.pedido_id)).toContain(incoerente);
+    }, PRAZO_MS);
+
+    it("a conta de pedido que deu entrada no estoque sai do projeto (com o motivo na linha do tempo), a outra fica, repetir não muda nada e o backfill não a revincula", async () => {
+      const item = await prisma.itemDeEstoque.create({ data: { companyId: "plugga", codigo: `W3-${marca.slice(3).toUpperCase()}`, nome: `${marca} cabo do estoque`, categoria: "outros", unidade: "un" } });
+      // O legado: a entrada por compra em pedido de projeto, que hoje o banco recusa (só a preparação roda em réplica).
+      const entradaPorCompra = (pedidoId: string) => prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+        await tx.movimentacaoDeEstoque.create({ data: { itemId: item.id, tipo: "entrada", origem: "compra", pedidoId, data: AGORA, quantidade: "10", saldoDepois: "10", registradaPorId: pessoas.admin.id, registradaEm: AGORA } });
+      });
+      const duplicada = await aprovado("admin", true, obras.a);
+      const normal = await aprovado("admin", true, obras.a);
+      const internaComEntrada = await aprovado("admin", true);
+      await entradaPorCompra(duplicada);
+      await entradaPorCompra(internaComEntrada);
+      expect((await contaDe(duplicada)).obraId).toBe(obras.a);
+
+      await rodar(desfazer);
+      expect((await contaDe(duplicada)).obraId).toBeNull();
+      expect((await contaDe(normal)).obraId).toBe(obras.a);
+      expect((await contaDe(internaComEntrada)).obraId).toBeNull();
+      // O pedido segue no projeto; a conta, não.
+      expect((await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id: duplicada }, select: { obraId: true } })).obraId).toBe(obras.a);
+      // O motivo na linha do tempo da conta, e só nas desfeitas.
+      const conta = await contaDe(duplicada);
+      const eventos = await prisma.historicoDeLancamento.findMany({ where: { lancamentoId: { in: [conta.id, (await contaDe(normal)).id] }, tipo: "projeto_alterado" } });
+      expect(eventos).toHaveLength(1);
+      expect(eventos[0]).toMatchObject({ lancamentoId: conta.id, porId: null, dados: { de: { id: obras.a, nome: `${marca} projeto A` }, para: null, motivo: "entrada_no_estoque" } });
+      const ficha = await como("admin", () => financeiro.obter(conta.id, papel, AGORA));
+      expect(ficha.linhaDoTempo.find((e) => e.tipo === "projeto_alterado")?.resumo).toBe(`Projeto retirado: ${marca} projeto A`);
+      // A equipe as acha pela consulta, com o motivo.
+      const faltam = (await semProjeto()).filter((l) => [duplicada, normal, internaComEntrada].includes(l.pedido_id));
+      expect(faltam).toEqual([{ pedido_id: duplicada, motivo: "entrada_no_estoque", empresa: "plugga", projeto_empresa: "plugga" }]);
+      // O projeto não soma mais a conta (o material segue pela saída do estoque), e o pedido dela aparece sem conta no projeto.
+      const noProjeto = (await como("admin", () => prisma.comContexto((tx) => tx.$queryRaw<{ id: string }[]>`SELECT id FROM plugga_security.centro_de_custo_lancamentos(${obras.a}::uuid)`)))
+        .map((l) => l.id);
+      expect(noProjeto).toContain((await contaDe(normal)).id);
+      expect(noProjeto).not.toContain(conta.id);
+      const compras = await como("admin", () => prisma.comContexto((tx) => tx.$queryRaw<{ id: string; conta_numero: number | null }[]>`SELECT id, conta_numero FROM plugga_security.centro_de_custo_compras(${obras.a}::uuid)`));
+      expect(compras.find((c) => c.id === duplicada)?.conta_numero).toBeNull();
+      expect(compras.find((c) => c.id === normal)?.conta_numero).toBe((await contaDe(normal)).numero);
+
+      // Repetir não muda nada (nem repete o item da linha do tempo), o backfill refeito não a revincula, e o gatilho voltou.
+      const antes = await prisma.lancamento.findMany({ where: { pedidoDeCompraId: { in: [duplicada, normal, internaComEntrada] } }, orderBy: { id: "asc" } });
+      await rodar(desfazer);
+      await rodar(refazerBackfill);
+      expect(await prisma.lancamento.findMany({ where: { pedidoDeCompraId: { in: [duplicada, normal, internaComEntrada] } }, orderBy: { id: "asc" } })).toEqual(antes);
+      expect(await prisma.historicoDeLancamento.count({ where: { lancamentoId: conta.id, tipo: "projeto_alterado" } })).toBe(1);
+      const [gatilho] = await prisma.$queryRaw<{ tgenabled: string }[]>`SELECT tgenabled::text FROM pg_trigger WHERE tgname = 'lancamentos_projeto_na_troca' AND tgrelid = 'public.lancamentos'::regclass`;
+      expect(gatilho?.tgenabled).toBe("O");
+      await expect(mudarProjeto((await contaDe(normal)).id, obras.b)).rejects.toThrow(/PROJETO_DA_CONTA_DA_COMPRA_NAO_MUDA/);
     }, PRAZO_MS);
   });
 });
