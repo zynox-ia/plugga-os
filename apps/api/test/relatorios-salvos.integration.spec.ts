@@ -260,8 +260,8 @@ describe.skipIf(!HABILITADO)("relatórios salvos do financeiro no Postgres", () 
     expect(recebidoPeloResumidor?.hoje).toBe("2037-04-02");
     expect(recebidoPeloResumidor?.definicoes).toHaveLength(resposta.itens.length);
     expect(recebidoPeloResumidor?.definicoes.map((d) => d.modelo)).toEqual(resposta.itens.map((i) => i.relatorio.modelo));
-    expect(meus[0]?.resumo.periodo).toEqual({ de: "2037-04-01", ate: "2037-04-30" });
-    expect(meus[1]?.resumo.periodo).toEqual({ de: "2037-03-01", ate: "2037-03-31" });
+    expect(meus[0]?.resumo?.periodo).toEqual({ de: "2037-04-01", ate: "2037-04-30" });
+    expect(meus[1]?.resumo?.periodo).toEqual({ de: "2037-03-01", ate: "2037-03-31" });
     // O limite da lista corta os mais antigos, e o total diz quantos existem.
     const cortada = await como("colega", () => repositorio.listar(2));
     expect(cortada.itens).toHaveLength(2);

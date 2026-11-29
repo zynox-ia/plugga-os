@@ -10,6 +10,7 @@ import {
   type DefinicaoDoRelatorio,
   type LadoDoResultado,
   type ResultadoDoRelatorio,
+  type ResumoDoRelatorio,
   type TipoDeLancamento,
 } from "@plugga/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -431,9 +432,11 @@ describe.skipIf(!HABILITADO)("motor dos relatórios no Postgres", () => {
     expect(lado(porProjeto, "saidas").grupos.map((g) => [g.nome, g.total])).toEqual([[`${marca} Projeto P`, "100.00"], [`${marca} Projeto W`, "40.00"], ["Sem projeto", "270.30"]]);
   }, PRAZO_MS);
 
-  it("os modelos de tempo e situação e os agrupamentos por período e faixa de atraso são da R3b: 422 legível, sem consultar o banco", async () => {
-    await expect(resultado(definicao("fluxo"))).rejects.toThrow(/ainda não está disponível/);
-    await expect(resultado(definicao("categorias", { agrupamento: "periodo" }))).rejects.toThrow(/ainda não está disponível/);
+  it("os modelos de tempo e situação e os agrupamentos por período e faixa de atraso (R3b) respondem, sem 422; o detalhe está em relatorios-motor-tempo", async () => {
+    expect((await resultado(definicao("fluxo", daMarca()))).agrupamento).toBe("periodo");
+    expect((await resultado(definicao("categorias", { ...daMarca(), agrupamento: "periodo" }))).janela).toBe("mes");
+    expect((await resultado(definicao("abertas", {}))).agrupamento).toBe("atraso");
+    expect((await resultado(definicao("comparativo", daMarca()))).modelo).toBe("comparativo");
   }, PRAZO_MS);
 
   // ------------------------------------------------------------------------------------------ plano
@@ -586,7 +589,7 @@ describe.skipIf(!HABILITADO)("motor dos relatórios no Postgres", () => {
       definicao("impostos", daMarca(), { atalho: "mes" }),
       definicao("projeto", { projeto: [ids.obraP, ids.obraW], base: "vencimento" }),
     ];
-    const resumos = await como("relatorios", () => servico.resumir(definicoes, "2033-03-25"));
+    const resumos = (await como("relatorios", () => servico.resumir(definicoes, "2033-03-25"))) as readonly ResumoDoRelatorio[];
     expect(resumos).toHaveLength(definicoes.length);
     for (const [i, def] of definicoes.entries()) {
       const aberto = await como("relatorios", () => servico.resultado(def));
@@ -603,7 +606,7 @@ describe.skipIf(!HABILITADO)("motor dos relatórios no Postgres", () => {
     expect([resumos[2]!.entradas, resumos[2]!.saldo, resumos[3]!.saidas, resumos[3]!.saldo]).toEqual([null, null, null, null]);
     expect(resumos[3]!.entradas?.total).toBe("650.50");
     // Sem a tela o resumo vem zerado (o 403 é do guarda da rota), e uma lista vazia não consulta nada.
-    expect((await como("pagar", () => servico.resumir([definicoes[0]!], "2033-03-25")))[0]).toMatchObject({ entradas: { total: "0.00", maiorCategoria: null }, saldo: "0.00" });
+    expect(((await como("pagar", () => servico.resumir([definicoes[0]!], "2033-03-25"))) as readonly ResumoDoRelatorio[])[0]).toMatchObject({ entradas: { total: "0.00", maiorCategoria: null }, saldo: "0.00" });
     expect(await servico.resumir([], "2033-03-25")).toEqual([]);
   }, PRAZO_MS);
 
