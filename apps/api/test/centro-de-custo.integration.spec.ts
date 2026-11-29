@@ -411,17 +411,19 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
     }
   }, PRAZO_MS);
 
-  it("sem a tela não há valores: quem não é do Financeiro não lista nem abre projeto, e sem a tela o cliente não vem nomeado", async () => {
+  it("sem a tela não há valores: nem quem é de outro departamento, nem quem só tem Contas a pagar, lista ou abre projeto", async () => {
     const vazia = await lista({}, "crm");
     expect(vazia.itens).toEqual([]);
     expect(vazia.total).toBe(0);
     expect(vazia.totais).toEqual({ recebido: "0.00", aReceber: "0.00", gasto: "0.00", aPagar: "0.00", resultado: "0.00", acimaDoOrcamento: 0 });
     await expect(ficha(ids.p1, "crm")).rejects.toBeInstanceOf(NaoEncontrado);
-    // Quem só tem Contas a pagar vê projetos, mas nenhum nome de cliente ou responsável e nenhuma entrada.
+    // Quem só tem Contas a pagar também não: a leitura é da tela Centro de custo (as saídas do projeto que ele vê em
+    // Contas a pagar seguem lá), e sem a tela nenhuma função devolve linha, nem nome de cliente ou responsável.
     const soPagar = await lista({}, "pagar");
-    expect(item(soPagar, ids.p1).cliente).toMatchObject({ nome: "Sem nome" });
-    expect(item(soPagar, ids.p1).resumo.recebido).toBe("0.00");
-    expect(item(soPagar, ids.p1).resumo.aReceber).toBe("0.00");
+    expect(soPagar.itens).toEqual([]);
+    expect(soPagar.total).toBe(0);
+    expect(soPagar.clientes).toEqual([]);
+    await expect(ficha(ids.p1, "pagar")).rejects.toBeInstanceOf(NaoEncontrado);
   }, PRAZO_MS);
 
   it("a busca por código não trunca a partir do número 10000 (CR, CP, PC e EST), nem em 9999", async () => {

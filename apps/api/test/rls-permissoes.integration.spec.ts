@@ -960,7 +960,7 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
     }
   });
 
-  it("centro de custo (PLU-362): a tela lê os dois lados só do que tem projeto, os nomes pela função, e não escreve nada", async () => {
+  it("centro de custo (PLU-362): a tela não tem política em tabela nenhuma, lê só pelas funções, e as tabelas filhas seguem fechadas para ela", async () => {
     const criarPessoa = async (nome: string, telas: string[]) => {
       const pessoa = await root.user.create({ data: { name: `${marca}-${nome}`, email: `${marca}-${nome}@teste.local` } });
       idsUsuarios.push(pessoa.id);
@@ -990,44 +990,94 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
     const saida = (obraId: string | null) => ({ itemId: item.id, tipo: "saida" as const, data: new Date(), quantidade: 1, destino: "interno" as const, saldoDepois: 5, registradaPorId: responsavel.id, ...(obraId ? { destino: "obra" as const, obraId } : {}) });
     const saidaDoProjeto = await root.movimentacaoDeEstoque.create({ data: saida(projeto.id), select: { id: true } });
     const saidaSemDestino = await root.movimentacaoDeEstoque.create({ data: saida(null), select: { id: true } });
+    // As filhas do lançamento e da obra, que as políticas antigas abriam à tela por herdar a visibilidade da linha-mãe.
+    const anexo = await root.anexoDeLancamento.create({ data: { lancamentoId: saidaComProjeto.id, tipo: "comprovante", arquivoChave: `${marca}/cc.pdf`, arquivoNome: "cc.pdf", arquivoTamanho: 1, arquivoTipo: "application/pdf" }, select: { id: true } });
+    const historico = await root.historicoDeLancamento.create({ data: { lancamentoId: saidaComProjeto.id, tipo: "editado" }, select: { id: true } });
+    await root.ucDeLancamento.create({ data: { lancamentoId: saidaComProjeto.id, consumerUnitId: unidades.get("a")! } });
+    const envio = await root.omieEnvio.create({ data: { lancamentoId: saidaComProjeto.id, companyId: empresaId, operacao: "upsert" }, select: { id: true } });
+    await root.omieLancamento.upsert({ where: { lancamentoId: saidaComProjeto.id }, create: { lancamentoId: saidaComProjeto.id, companyId: empresaId }, update: {} });
+    await root.omieCategoria.create({ data: { categoriaId: despesa.id, companyId: empresaId, omieCodigo: `${marca}-cc` } });
+    const marco = await root.marcoDeObra.create({ data: { obraId: projeto.id, ordem: 1, nome: `${marca}-cc-marco`, previstoEm: new Date() }, select: { id: true } });
+    const documento = await root.documentoDeObra.create({ data: { obraId: projeto.id, serieId: randomUUID(), versao: 1, categoria: "outro", arquivoChave: `${marca}/cc-doc.pdf`, arquivoNome: "doc.pdf", arquivoTamanho: 1, arquivoTipo: "application/pdf" }, select: { id: true } });
     const ver = (nome: string, leitura: (tx: Prisma.TransactionClient) => Promise<unknown>) => contexto(nome, leitura);
     const lancamento = (nome: string, alvo: { id: string }) => ver(nome, (tx) => tx.lancamento.findUnique({ where: alvo, select: { id: true } }));
+    const funcao = <T extends object>(nome: string, consulta: Prisma.Sql) => contexto(nome, (tx) => tx.$queryRaw<T[]>(consulta));
     try {
-      // Os dois lados do projeto, sem Contas a pagar nem a receber; o que não tem projeto segue fechado para a tela.
-      expect(await lancamento("cc", saidaComProjeto)).toEqual(saidaComProjeto);
-      expect(await lancamento("cc", entradaComProjeto)).toEqual(entradaComProjeto);
-      expect(await lancamento("cc", saidaSemProjeto)).toBeNull();
-      expect(await lancamento("cc", entradaSemProjeto)).toBeNull();
-      // Quem só tem Contas a pagar segue vendo só a saída; sem a tela e sem Financeiro, nada.
+      // 1. A tela não lê NADA direto: nem os lançamentos com projeto, nem o projeto, o pedido, a saída do estoque, o item
+      // ou a categoria (a leitura dela é só pelas funções, abaixo). Quem tem Contas a pagar segue vendo só a saída.
+      for (const alvo of [saidaComProjeto, saidaSemProjeto, entradaComProjeto, entradaSemProjeto]) expect(await lancamento("cc", alvo), "cc").toBeNull();
       expect(await lancamento("cc-pagar", saidaComProjeto)).toEqual(saidaComProjeto);
       expect(await lancamento("cc-pagar", entradaComProjeto)).toBeNull();
       for (const nome of ["a", "sem-tela"]) {
         expect(await lancamento(nome, saidaComProjeto), nome).toBeNull();
         expect(await lancamento(nome, entradaComProjeto), nome).toBeNull();
       }
-      // O projeto, o pedido do projeto e a saída do estoque para o projeto (e o item dela); não o pedido interno, a saída sem projeto, o item sem saída.
-      expect(await ver("cc", (tx) => tx.obra.findUnique({ where: projeto, select: { id: true } }))).toEqual(projeto);
-      expect(await ver("cc", (tx) => tx.pedidoDeCompra.findUnique({ where: pedido, select: { id: true } }))).toEqual(pedido);
-      expect(await ver("cc", (tx) => tx.pedidoDeCompra.findUnique({ where: pedidoInterno, select: { id: true } }))).toBeNull();
-      expect(await ver("cc", (tx) => tx.movimentacaoDeEstoque.findUnique({ where: saidaDoProjeto, select: { id: true } }))).toEqual(saidaDoProjeto);
-      expect(await ver("cc", (tx) => tx.movimentacaoDeEstoque.findUnique({ where: saidaSemDestino, select: { id: true } }))).toBeNull();
-      expect(await ver("cc", (tx) => tx.itemDeEstoque.findUnique({ where: item, select: { id: true } }))).toEqual(item);
-      expect(await ver("cc", (tx) => tx.itemDeEstoque.findUnique({ where: itemSemSaida, select: { id: true } }))).toBeNull();
-      // A categoria só a dos lançamentos do projeto: a receita e a despesa do projeto, não a da saída solta.
-      expect(await ver("cc", (tx) => tx.categoriaFinanceira.findUnique({ where: despesa, select: { id: true } }))).toEqual(despesa);
-      expect(await ver("cc", (tx) => tx.categoriaFinanceira.findUnique({ where: receita, select: { id: true } }))).toEqual(receita);
-      expect(await ver("cc", (tx) => tx.categoriaFinanceira.findUnique({ where: outraDespesa, select: { id: true } }))).toBeNull();
+      expect(await ver("cc", (tx) => tx.obra.findUnique({ where: projeto, select: { id: true } }))).toBeNull();
+      expect(await ver("cc-pagar", (tx) => tx.obra.findUnique({ where: projeto, select: { id: true } }))).toEqual(projeto);
+      expect(await ver("cc", (tx) => tx.pedidoDeCompra.findUnique({ where: pedido, select: { id: true } }))).toBeNull();
+      expect(await ver("cc", (tx) => tx.movimentacaoDeEstoque.findUnique({ where: saidaDoProjeto, select: { id: true } }))).toBeNull();
+      expect(await ver("cc", (tx) => tx.itemDeEstoque.findUnique({ where: item, select: { id: true } }))).toBeNull();
+      expect(await ver("cc", (tx) => tx.categoriaFinanceira.findUnique({ where: despesa, select: { id: true } }))).toBeNull();
+      expect(await ver("cc", (tx) => tx.categoriaFinanceira.findUnique({ where: receita, select: { id: true } }))).toBeNull();
       // Cliente, fornecedor e diretório seguem fechados: os nomes vêm só pela função.
       expect(await ver("cc", (tx) => tx.client.findUnique({ where: { id: registros.get("a")! }, select: { id: true } }))).toBeNull();
       expect(await ver("cc", (tx) => tx.fornecedor.findUnique({ where: fornecedor, select: { id: true } }))).toBeNull();
+
+      // 2. As filhas seguem fechadas para a tela, e abertas para quem as lê de verdade (Contas a pagar; quem vê a obra).
+      const filhas = (tx: Prisma.TransactionClient) => Promise.all([
+        tx.anexoDeLancamento.count({ where: { id: anexo.id } }),
+        tx.historicoDeLancamento.count({ where: { id: historico.id } }),
+        tx.ucDeLancamento.count({ where: { lancamentoId: saidaComProjeto.id } }),
+        tx.omieEnvio.count({ where: { id: envio.id } }),
+        tx.omieLancamento.count({ where: { lancamentoId: saidaComProjeto.id } }),
+        tx.omieCategoria.count({ where: { categoriaId: despesa.id } }),
+        tx.marcoDeObra.count({ where: { id: marco.id } }),
+        tx.documentoDeObra.count({ where: { id: documento.id } }),
+      ]);
+      expect(await ver("cc", filhas)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+      expect(await ver("cc-pagar", filhas)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+      // ...e a tela não escreve nelas: inserir na filha de um lançamento que ela não enxerga é recusado, e o que existe não muda.
+      await expect(contexto("cc", (tx) => tx.anexoDeLancamento.create({ data: { lancamentoId: saidaComProjeto.id, tipo: "comprovante", arquivoChave: `${marca}/cc2.pdf`, arquivoNome: "cc2.pdf", arquivoTamanho: 1, arquivoTipo: "application/pdf" } }))).rejects.toThrow(/row-level security/);
+      await expect(contexto("cc", (tx) => tx.historicoDeLancamento.create({ data: { lancamentoId: saidaComProjeto.id, tipo: "editado" } }))).rejects.toThrow(/row-level security/);
+      await expect(contexto("cc", (tx) => tx.ucDeLancamento.create({ data: { lancamentoId: entradaComProjeto.id, consumerUnitId: unidades.get("a")! } }))).rejects.toThrow(/row-level security/);
+      await expect(contexto("cc", (tx) => tx.omieEnvio.create({ data: { lancamentoId: saidaComProjeto.id, companyId: empresaId, operacao: "cancelar" } }))).rejects.toThrow();
+      expect((await contexto("cc", (tx) => tx.omieEnvio.updateMany({ where: { id: envio.id }, data: { estado: "descartado" } }))).count).toBe(0);
+      expect((await contexto("cc", (tx) => tx.anexoDeLancamento.updateMany({ where: { id: anexo.id }, data: { arquivoNome: "x" } }))).count).toBe(0);
+      expect((await contexto("cc", (tx) => tx.marcoDeObra.updateMany({ where: { id: marco.id }, data: { nome: "x" } }))).count).toBe(0);
+      expect((await contexto("cc", (tx) => tx.documentoDeObra.updateMany({ where: { id: documento.id }, data: { arquivoNome: "x" } }))).count).toBe(0);
+
+      // 3. As funções: a tela lê o projeto, as duas pontas dos lançamentos, as saídas do estoque e os pedidos DELE; ninguém mais.
+      type Linha = { id: string };
+      const doProjeto = (nome: string) => Promise.all([
+        funcao<Linha>(nome, Prisma.sql`SELECT id FROM plugga_security.centro_de_custo_obra(${projeto.id}::uuid)`),
+        funcao<Linha>(nome, Prisma.sql`SELECT id FROM plugga_security.centro_de_custo_lancamentos(${projeto.id}::uuid)`),
+        funcao<Linha>(nome, Prisma.sql`SELECT id FROM plugga_security.centro_de_custo_material(${projeto.id}::uuid)`),
+        funcao<Linha>(nome, Prisma.sql`SELECT id FROM plugga_security.centro_de_custo_compras(${projeto.id}::uuid)`),
+        funcao<Linha>(nome, Prisma.sql`SELECT id FROM plugga_security.centro_de_custo_lista(NULL, NULL, ${`${marca}-cc-projeto`}::text, ARRAY[]::text[], ARRAY[]::text[])`),
+      ]);
+      const [obra, lancamentos, material, compras, lista] = await doProjeto("cc");
+      expect(obra.map((l) => l.id)).toEqual([projeto.id]);
+      expect(lancamentos.map((l) => l.id).sort()).toEqual([saidaComProjeto.id, entradaComProjeto.id].sort());
+      expect(material.map((l) => l.id)).toEqual([saidaDoProjeto.id]);
+      expect(compras.map((l) => l.id)).toEqual([pedido.id]);
+      expect(lista.map((l) => l.id)).toEqual([projeto.id]);
+      // O pedido interno, a saída sem projeto e o lançamento solto não aparecem em lugar nenhum.
+      expect([...lancamentos, ...compras, ...material].some((l) => [saidaSemProjeto.id, entradaSemProjeto.id, pedidoInterno.id, saidaSemDestino.id].includes(l.id))).toBe(false);
+      for (const nome of ["cc-pagar", "a", "sem-tela", "financeiro"]) {
+        expect((await doProjeto(nome)).map((linhas) => linhas.length), nome).toEqual([0, 0, 0, 0, 0]);
+      }
+      expect((await doProjeto("admin")).map((linhas) => linhas.length)).toEqual([1, 2, 1, 1, 1]);
+      // Sem sessão (sem a GUC do contexto) as funções também não devolvem nada.
+      expect(await app().$queryRaw<Linha[]>`SELECT id FROM plugga_security.centro_de_custo_lancamentos(${projeto.id}::uuid)`).toEqual([]);
+
       const nomes = (nome: string, alvo: string | null) => contexto(nome, (tx) => tx.$queryRaw<{ tipo: string; id: string; nome: string }[]>`SELECT tipo, id, nome FROM plugga_security.nomes_do_centro_de_custo(${alvo}::uuid)`);
-      const doProjeto = await nomes("cc", projeto.id);
-      expect(doProjeto.map((n) => [n.tipo, n.id]).sort()).toEqual([["cliente", registros.get("a")!], ["fornecedor", fornecedor.id], ["pessoa", responsavel.id]].sort());
+      const nomesDoProjeto = await nomes("cc", projeto.id);
+      expect(nomesDoProjeto.map((n) => [n.tipo, n.id]).sort()).toEqual([["cliente", registros.get("a")!], ["fornecedor", fornecedor.id], ["pessoa", responsavel.id]].sort());
       expect((await nomes("cc", null)).map((n) => n.tipo).sort()).toEqual(expect.arrayContaining(["cliente", "pessoa"]));
       for (const nome of ["cc-pagar", "a", "sem-tela", "financeiro"]) expect(await nomes(nome, projeto.id), nome).toEqual([]);
       expect((await nomes("admin", projeto.id)).length).toBe(3);
 
-      // Só leitura: nada de inserir, mudar ou apagar, nem lançamento, nem projeto, nem estoque, nem pedido.
+      // 4. Só leitura: nada de inserir, mudar ou apagar, nem lançamento, nem projeto, nem estoque, nem pedido.
       const novo = { ...comum, tipo: "saida" as const, fornecedorId: fornecedor.id, categoriaId: despesa.id, obraId: projeto.id, descricao: `${marca}-cc-nova`, etapa: "aberta" as const };
       await expect(contexto("cc", (tx) => tx.lancamento.create({ data: novo }))).rejects.toThrow(/row-level security/);
       await expect(contexto("cc", (tx) => tx.lancamento.create({ data: { ...novo, tipo: "entrada", fornecedorId: null, clientId: registros.get("a")!, categoriaId: receita.id, competencia: "2027-01", etapa: "gerada", origem: "cobranca_manual" } }))).rejects.toThrow(/row-level security/);
@@ -1039,14 +1089,39 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
       await expect(contexto("cc", (tx) => tx.movimentacaoDeEstoque.create({ data: { ...saida(projeto.id), itemId: itemSemSaida.id } }))).rejects.toThrow(/row-level security/);
       expect((await contexto("cc", (tx) => tx.pedidoDeCompra.updateMany({ where: pedido, data: { titulo: "x" } }))).count).toBe(0);
       expect((await contexto("cc", (tx) => tx.itemDeEstoque.updateMany({ where: item, data: { nome: "x" } }))).count).toBe(0);
+
+      // 5. A forma no catálogo: nenhuma política cita a tela do Centro de custo; as funções são DEFINER, de SQL estático,
+      // com o search_path fixo, sem EXECUTE para PUBLIC e com EXECUTE para o grupo da aplicação.
+      const [contagem] = await root.$queryRaw<{ politicas: number }[]>`
+        SELECT count(*)::int AS politicas FROM pg_policies WHERE schemaname = 'public' AND (coalesce(qual, '') || coalesce(with_check, '')) LIKE '%financeiro.centro-de-custo%'`;
+      expect(contagem?.politicas).toBe(0);
+      const formas = await root.$queryRaw<{ nome: string; definer: boolean; fixo: boolean; estatica: boolean; publico: boolean; runtime: boolean }[]>`
+        SELECT p.proname AS nome, p.prosecdef AS definer,
+               coalesce(p.proconfig::text LIKE '%search_path=pg_catalog, pg_temp%', false) AS fixo,
+               l.lanname = 'sql' AS estatica,
+               EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS publico,
+               has_function_privilege('plugga_runtime', p.oid, 'EXECUTE') AS runtime
+          FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang
+         WHERE p.pronamespace = 'plugga_security'::regnamespace
+           AND p.proname IN ('centro_de_custo_lista', 'centro_de_custo_obra', 'centro_de_custo_lancamentos', 'centro_de_custo_material', 'centro_de_custo_compras', 'nomes_do_centro_de_custo')
+         ORDER BY p.proname`;
+      expect(formas.map((f) => f.nome)).toEqual(["centro_de_custo_compras", "centro_de_custo_lancamentos", "centro_de_custo_lista", "centro_de_custo_material", "centro_de_custo_obra", "nomes_do_centro_de_custo"]);
+      for (const f of formas) expect(f, f.nome).toMatchObject({ definer: true, fixo: true, estatica: true, publico: false, runtime: true });
     } finally {
       await root.$transaction(async (tx) => {
         await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+        await tx.omieEnvio.deleteMany({ where: { lancamentoId: saidaComProjeto.id } });
+        await tx.omieLancamento.deleteMany({ where: { lancamentoId: saidaComProjeto.id } });
+        await tx.omieCategoria.deleteMany({ where: { categoriaId: despesa.id } });
+        await tx.ucDeLancamento.deleteMany({ where: { lancamentoId: saidaComProjeto.id } });
+        await tx.anexoDeLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: marca } } } });
         await tx.historicoDeLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: marca } } } });
         await tx.lancamento.deleteMany({ where: { descricao: { startsWith: marca } } });
         await tx.movimentacaoDeEstoque.deleteMany({ where: { itemId: { in: [item.id, itemSemSaida.id] } } });
         await tx.itemDeEstoque.deleteMany({ where: { id: { in: [item.id, itemSemSaida.id] } } });
         await tx.pedidoDeCompra.deleteMany({ where: { id: { in: [pedido.id, pedidoInterno.id] } } });
+        await tx.documentoDeObra.deleteMany({ where: { obraId: projeto.id } });
+        await tx.marcoDeObra.deleteMany({ where: { obraId: projeto.id } });
         await tx.obra.deleteMany({ where: { id: projeto.id } });
       });
       await root.categoriaFinanceira.deleteMany({ where: { nome: { startsWith: marca } } });
