@@ -365,6 +365,31 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       }
       await expect(prisma.lancamento.create({ data: dados(pedidoSemProjeto, null), select: { id: true } })).resolves.toMatchObject({ id: expect.any(String) });
     }, PRAZO_MS);
+
+    it("o INSERT direto de conta da compra só vale na empresa do pedido, mesmo sem projeto: conta da Waze para pedido interno da Plugga é recusada, pelo dono e pelo pool; a aprovação segue", async () => {
+      const novoPedido = (titulo: string, obraId?: string) => como("admin", () => compras(true).criar(criarPedidoDeCompraSchema.parse({
+        empresa: "plugga", titulo: `${marca} ${titulo}`, ...(obraId ? { destino: "obra", obraId } : { destino: "interno" }), itens: [{ descricao: "Cabo", quantidade: "1" }], prazoEntregaDesejado: "2026-12-10",
+      }), pessoas.admin, AGORA));
+      const dados = (companyId: string, pedidoDeCompraId: string, obraId: string | null) => ({
+        tipo: "saida" as const, companyId, fornecedorId, descricao: `${marca} conta avulsa de outra empresa`, valor: "1.00", vencimento: AGORA, etapa: "aberta" as const,
+        origem: "pedido_de_compra" as const, pedidoDeCompraId, obraId,
+      });
+      const RECUSA = /EMPRESA_DA_CONTA_DA_COMPRA_E_A_DO_PEDIDO/;
+      const pedidoInterno = await novoPedido("insert direto de outra empresa, interno");
+      const pedidoComProjeto = await novoPedido("insert direto de outra empresa, com projeto", obras.a);
+      // Os dois sem projeto na conta (interno) ou com o projeto do pedido: só a empresa da conta é a errada.
+      await expect(prisma.lancamento.create({ data: dados("waze", pedidoInterno, null) })).rejects.toThrow(RECUSA);
+      await expect(prisma.lancamento.create({ data: dados("waze", pedidoComProjeto, obras.a) })).rejects.toThrow();
+      // Pelo pool da aplicação, em quem tem Contas a pagar (o pool não lê o pedido: quem decide é o gatilho).
+      await expect(comoRuntime("contasAPagar", (tx) => tx.$executeRaw`
+        INSERT INTO public.lancamentos (tipo, company_id, fornecedor_id, descricao, valor, vencimento, etapa, origem, pedido_de_compra_id, obra_id, updated_at)
+        VALUES ('saida', 'waze', ${fornecedorId}::uuid, 'x', 1, now(), 'aberta', 'pedido_de_compra', ${pedidoInterno}::uuid, NULL, now())`)).rejects.toThrow(RECUSA);
+      expect(await prisma.lancamento.count({ where: { pedidoDeCompraId: { in: [pedidoInterno, pedidoComProjeto] } } })).toBe(0);
+      // A empresa do pedido passa; e a aprovação normal, que cria a conta pela função, também.
+      await expect(prisma.lancamento.create({ data: dados("plugga", pedidoInterno, null), select: { id: true } })).resolves.toMatchObject({ id: expect.any(String) });
+      const aprovada = await aprovado("admin", true, obras.a);
+      expect((await prisma.lancamento.findUniqueOrThrow({ where: { pedidoDeCompraId: aprovada }, select: { companyId: true, obraId: true } }))).toEqual({ companyId: "plugga", obraId: obras.a });
+    }, PRAZO_MS);
   });
 
   describe("pedido com conta não muda de destino, projeto nem empresa (Centro de custo, PLU-362)", () => {
