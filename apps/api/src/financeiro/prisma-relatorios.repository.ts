@@ -90,6 +90,10 @@ export async function opcoesPorIds(tx: Cliente, lista: ListaDeOpcoes, ids: reado
 export const LOTES_SIMULTANEOS = 3;
 /** Quantos resumos da lista cada transação carrega: a folga até o tempo limite dela vale até ~500 ms por resumo. */
 export const RESUMOS_POR_TRANSACAO = 10;
+/** O resumo que começa com menos do que isto no prazo nem vai ao banco: o `statement_timeout` dele cortaria até o ROLLBACK TO. */
+export const MINIMO_POR_RESUMO_MS = 50;
+/** Quanto a rede de segurança da transação de um lote passa do prazo da lista: o commit do que terminou a tempo. */
+export const FOLGA_DO_COMMIT_MS = 2_000;
 
 @Injectable()
 export class PrismaRelatoriosRepository {
@@ -108,43 +112,63 @@ export class PrismaRelatoriosRepository {
    * (5 s) a partir de ~20 mil lançamentos (medido: 200 resumos = 4,6 s com 20 mil). Dentro de um lote, cada um roda num
    * SAVEPOINT: se o banco recusar um deles, a transação desfaz só aquele e segue com os outros (sem o savepoint, o Postgres
    * abortaria a transação inteira).
+   *
+   * O prazo é ABSOLUTO e da lista toda: espera na fila do pool + execução, de todos os lotes, cabem em `prazoTotalMs`
+   * (e esse cabe nos 15 s da leitura da web). Cada lote entra com o que resta dele: a espera por uma conexão (`maxWait`)
+   * nunca passa disso, e dentro da transação cada resumo só começa se ainda houver tempo e roda com `statement_timeout`
+   * igual ao que resta. O que não coube vira erro só nos cards (o resumo que o prazo cortou, o lote que não conseguiu
+   * conexão, o que nem começou); o que terminou dentro do prazo sai com a resposta.
    */
   async somasDeVarios(ps: readonly ParametrosDoMotor[], prazoTotalMs = PRAZO_TOTAL_DO_RESUMO_DA_LISTA_MS): Promise<(LinhaDoMotor[] | { erro: string })[]> {
     const lotes: (readonly ParametrosDoMotor[])[] = [];
     for (let inicio = 0; inicio < ps.length; inicio += RESUMOS_POR_TRANSACAO) lotes.push(ps.slice(inicio, inicio + RESUMOS_POR_TRANSACAO));
     const somas: (LinhaDoMotor[] | { erro: string })[][] = lotes.map(() => []);
     // Os lotes são independentes: até `LOTES_SIMULTANEOS` correm juntos, cada um na própria conexão. Dentro de uma transação
-    // externa (que `comContexto` reaproveita) eles correm um de cada vez, porque uma transação só atende uma consulta por vez.
-    const simultaneos = this.prisma.dentroDeTransacao() ? 1 : LOTES_SIMULTANEOS;
+    // externa (que `comContexto` reaproveita) eles correm um de cada vez, porque uma transação só atende uma consulta por vez;
+    // nela as opções e o `statement_timeout` pertencem à transação externa, e vale só a conferência do prazo entre os resumos.
+    const emTransacaoExterna = this.prisma.dentroDeTransacao();
+    const simultaneos = emTransacaoExterna ? 1 : LOTES_SIMULTANEOS;
     let proximo = 0;
-    // O prazo é da lista toda, e não de cada lote: cabe no tempo máximo da leitura da web. O lote que perde a transação, a conexão
-    // ou o prazo vira erro só nos cards dele; os outros lotes seguem.
     const limite = Date.now() + prazoTotalMs;
+    const errosDoLote = (lote: readonly ParametrosDoMotor[]) => lote.map(() => ({ erro: ERRO_DO_BANCO_NO_RESUMO }));
     await Promise.all(Array.from({ length: Math.min(simultaneos, lotes.length) }, async () => {
       while (proximo < lotes.length) {
         const i = proximo++;
         const lote = lotes[i]!;
         const restante = limite - Date.now();
-        if (restante <= 0) {
-          somas[i] = lote.map(() => ({ erro: ERRO_DO_BANCO_NO_RESUMO }));
+        if (restante < MINIMO_POR_RESUMO_MS) {
+          somas[i] = errosDoLote(lote);
           continue;
         }
         try {
-          // O prazo da transação do lote é o que resta do prazo da lista (o padrão do Prisma é 5 s; um lote leva ~1 s). Dentro de
-          // uma transação externa as opções pertencem a ela.
-          somas[i] = await this.prisma.comContexto((tx) => this.somasDoLote(tx, lote), simultaneos > 1 ? { timeout: restante } : undefined);
+          // `maxWait` é a espera pela conexão: não passa do que resta do prazo. O `timeout` da transação é só a rede de segurança,
+          // um pouco além do prazo (os resumos já terminam sozinhos nele), para o commit do que terminou a tempo não ser cortado.
+          const opcoes = emTransacaoExterna ? undefined : { maxWait: Math.floor(restante), timeout: Math.floor(restante) + FOLGA_DO_COMMIT_MS };
+          somas[i] = await this.prisma.comContexto((tx) => this.somasDoLote(tx, lote, limite, !emTransacaoExterna), opcoes);
         } catch (erro) {
           this.log.warn(`um lote de ${lote.length} resumos falhou no banco: ${erro instanceof Error ? erro.name : "erro"}`);
-          somas[i] = lote.map(() => ({ erro: ERRO_DO_BANCO_NO_RESUMO }));
+          somas[i] = errosDoLote(lote);
         }
       }
     }));
     return somas.flat();
   }
 
-  private async somasDoLote(tx: Cliente, lote: readonly ParametrosDoMotor[]): Promise<(LinhaDoMotor[] | { erro: string })[]> {
+  private async somasDoLote(tx: Cliente, lote: readonly ParametrosDoMotor[], limite: number, limitarOComando: boolean): Promise<(LinhaDoMotor[] | { erro: string })[]> {
     const somas: (LinhaDoMotor[] | { erro: string })[] = [];
+    let comandoLimitado = false;
     for (const p of lote) {
+      // O prazo já corre desde antes da transação (a espera pela conexão conta): o resumo que não cabe nele nem começa.
+      const restante = limite - Date.now();
+      if (restante < MINIMO_POR_RESUMO_MS) {
+        somas.push({ erro: ERRO_DO_BANCO_NO_RESUMO });
+        continue;
+      }
+      if (limitarOComando) {
+        // Local à transação (acaba no commit). Fica fora do SAVEPOINT: o ROLLBACK TO não desfaz o que o RELEASE manteria.
+        await tx.$executeRaw`SELECT set_config('statement_timeout', ${String(Math.ceil(restante))}, true)`;
+        comandoLimitado = true;
+      }
       await tx.$executeRaw`SAVEPOINT resumo_do_relatorio`;
       try {
         somas.push(await somasDoMotor(tx, p));
@@ -156,6 +180,8 @@ export class PrismaRelatoriosRepository {
         somas.push({ erro: ERRO_DO_BANCO_NO_RESUMO });
       }
     }
+    // O commit não corre sob o `statement_timeout` do último resumo (que pode ser de poucos ms).
+    if (comandoLimitado) await tx.$executeRaw`SELECT set_config('statement_timeout', '0', true)`;
     return somas;
   }
 

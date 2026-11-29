@@ -167,9 +167,9 @@ describe.skipIf(!HABILITADO)("resumo de 200 relatórios sobre um volume real de 
       expect(erros, JSON.stringify(erros.slice(0, 2))).toHaveLength(0);
       expect((resumos as readonly ResumoDoRelatorio[]).some((r) => r.entradas !== null && Number(r.entradas.total) > 0)).toBe(true);
     }
-    // O tempo é da LISTA INTEIRA em cada rodada (20 lotes de 10, até 3 juntos), e não de uma transação. Cada lote tem a própria transação,
-    // que leva o que resta do prazo total da lista, e não o padrão do Prisma.
-    console.info(`[escala] ${LANCAMENTOS} lançamentos, 200 resumos (lotes de 10, até 3 juntos): lista inteira em ${tempos.join(" ms, ")} ms (prazo total da lista: ${PRAZO_TOTAL_DO_RESUMO_DA_LISTA_MS} ms; transação de um lote: o que resta desse prazo; padrão do Prisma sem prazo próprio: ${TEMPO_LIMITE_PADRAO_DA_TRANSACAO_MS} ms)`);
+    // O tempo é da LISTA INTEIRA em cada rodada (20 lotes de 10, até 3 juntos), e não de uma transação. Cada lote tem a própria transação;
+    // o prazo é absoluto (espera pelo pool + execução, de todos os lotes), e cada lote entra com o que resta dele.
+    console.info(`[escala] ${LANCAMENTOS} lançamentos, 200 resumos (lotes de 10, até 3 juntos): lista inteira em ${tempos.join(" ms, ")} ms (prazo total da lista: ${PRAZO_TOTAL_DO_RESUMO_DA_LISTA_MS} ms; espera pelo pool e execução contam nele; padrão do Prisma sem prazo próprio: ${TEMPO_LIMITE_PADRAO_DA_TRANSACAO_MS} ms)`);
     // Não se afirma um tempo (a máquina de cada um é outra): o que quebra o teste é um card virar erro, por lote que perdeu a transação ou o prazo da lista.
   }, PRAZO_MS);
 });

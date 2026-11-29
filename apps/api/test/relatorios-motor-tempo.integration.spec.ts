@@ -419,4 +419,74 @@ describe.skipIf(!HABILITADO)("motor dos relatórios, tempo e situação, no Post
     expect(Array.isArray(somas[2])).toBe(true);
     expect(somas[2]).toEqual(somas[0]);
   }, PRAZO_MS);
+  describe("o prazo absoluto do resumo da lista, com a fila do pool (PLU-360)", () => {
+    /** Um pool de UMA conexão: o que um lote espera por ela conta no prazo da lista. */
+    const urlPequena = () => {
+      const url = new URL(process.env.DATABASE_URL!);
+      url.searchParams.set("connection_limit", "1");
+      return url.toString();
+    };
+    const dormir = (ms: number) => new Promise((resolver) => setTimeout(resolver, ms));
+    let pequeno: PrismaService;
+    beforeAll(async () => {
+      pequeno = new PrismaService({ datasourceUrl: urlPequena() });
+      await pequeno.$connect();
+    });
+    afterAll(async () => {
+      await pequeno.$disconnect();
+    });
+    const lista = (n: number) => {
+      const real = parametrosDoRelatorio(definicao("fluxo", daMarca("fluxo"), FLUXO), HOJE);
+      return Array.from({ length: n }, () => real);
+    };
+
+    it("com a única conexão ocupada por mais tempo do que resta do prazo, a lista volta no prazo, com o erro só nos cards (e não 10 s depois)", async () => {
+      const repositorio = new PrismaRelatoriosRepository(pequeno);
+      const ocupado = pequeno.$transaction((tx) => tx.$executeRaw`SELECT pg_sleep(2)`, { timeout: 10_000 });
+      await dormir(150);
+      const inicio = Date.now();
+      const somas = await como("relatorios", () => repositorio.somasDeVarios(lista(30), 700));
+      const gasto = Date.now() - inicio;
+      expect(somas).toHaveLength(30);
+      expect(somas.every((soma) => !Array.isArray(soma) && "erro" in soma)).toBe(true);
+      expect(gasto).toBeLessThan(700 + 600);
+      await ocupado;
+    }, PRAZO_MS);
+
+    it("a espera que cabe no prazo não perde nada: os três lotes passam pela mesma conexão, e o statement_timeout não vaza para ela", async () => {
+      const repositorio = new PrismaRelatoriosRepository(pequeno);
+      const ocupado = pequeno.$transaction((tx) => tx.$executeRaw`SELECT pg_sleep(0.5)`, { timeout: 10_000 });
+      await dormir(100);
+      const somas = await como("relatorios", () => repositorio.somasDeVarios(lista(30), 8_000));
+      expect(somas).toHaveLength(30);
+      expect(somas.every((soma) => Array.isArray(soma))).toBe(true);
+      await ocupado;
+      // A transação é local: a mesma (e única) conexão volta ao pool sem limite de comando.
+      const limite = (await pequeno.$queryRaw<{ statement_timeout: string }[]>`SHOW statement_timeout`)[0]?.statement_timeout;
+      expect(limite).toBe("0");
+    }, PRAZO_MS);
+
+    it("o statement_timeout local cancela o resumo que passa do prazo e o SAVEPOINT deixa a transação seguir", async () => {
+      const resultado = await pequeno.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT set_config('statement_timeout', ${"150"}, true)`;
+        await tx.$executeRaw`SAVEPOINT resumo_do_relatorio`;
+        let cancelado = false;
+        const inicio = Date.now();
+        try {
+          await tx.$executeRaw`SELECT pg_sleep(3)`;
+        } catch {
+          cancelado = true;
+          await tx.$executeRaw`ROLLBACK TO SAVEPOINT resumo_do_relatorio`;
+          await tx.$executeRaw`RELEASE SAVEPOINT resumo_do_relatorio`;
+        }
+        const gasto = Date.now() - inicio;
+        await tx.$executeRaw`SELECT set_config('statement_timeout', '0', true)`;
+        const um = (await tx.$queryRaw<{ um: number }[]>`SELECT 1::int AS um`)[0]?.um;
+        return { cancelado, gasto, um };
+      }, { timeout: 10_000 });
+      expect(resultado.cancelado).toBe(true);
+      expect(resultado.gasto).toBeLessThan(1_500);
+      expect(resultado.um).toBe(1);
+    }, PRAZO_MS);
+  });
 });
