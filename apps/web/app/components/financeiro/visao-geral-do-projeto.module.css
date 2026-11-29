@@ -1,0 +1,169 @@
+/* A Visão geral da ficha do projeto (PLU-362). Volume baixo (pedido do André): uma família de cartão (fio
+   de 1 px, o mesmo raio, o mesmo título de 14 px), e a diferença entre as partes vem só do ícone e da cor de
+   acento — entra em azul, sai em vermelho de perigo, o resto em marinho —, sempre tingida de leve. Só a
+   paleta do design system. */
+
+.visao { display: grid; gap: 16px; min-width: 0; }
+.negativo, .card .valor.negativo { color: var(--ui-danger); }
+
+/* ---------------------------------------------------------------- a família de cartão */
+
+.card, .bloco {
+  --acento: var(--color-navy-800);
+  --tinta: var(--ui-surface);
+  --borda: var(--ui-divider);
+  --forte: var(--ui-text);
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--borda);
+  border-radius: var(--radius-lg);
+  background: var(--tinta);
+}
+.bloco { gap: 10px; }
+.rotulo, .cabecalho { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--forte); font-size: 14px; font-weight: 500; line-height: 1.3; }
+.marca { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 10px; background: color-mix(in srgb, var(--acento) 10%, white); color: var(--acento); }
+.marcaPequena { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px; background: color-mix(in srgb, var(--acento) 8%, white); color: var(--acento); }
+.totalDoBloco { display: grid; margin-left: auto; font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
+.totalDoBloco small { color: var(--ui-muted); font-size: 11.5px; font-weight: 400; }
+.valor { margin-top: 8px; color: var(--forte); font-size: 22px; font-weight: 500; line-height: 1.15; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nota { color: var(--ui-muted); font-size: 12px; line-height: 1.45; }
+
+/* Um tratamento por sentido: tinta leve, borda e texto na cor. */
+.recebido, .ladoEntrada { --acento: var(--color-blue-700); --tinta: color-mix(in srgb, var(--color-blue-600) 5%, white); --borda: color-mix(in srgb, var(--color-blue-600) 16%, white); --forte: var(--color-blue-700); }
+.gasto, .ladoSaida { --acento: var(--ui-danger); --tinta: color-mix(in srgb, var(--ui-danger) 4%, white); --borda: color-mix(in srgb, var(--ui-danger) 15%, white); --forte: #8f1c22; }
+
+/* ---------------------------------------------------------------- bento do resumo */
+
+.bento { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 12px; }
+.resultado { grid-row: span 2; grid-template-rows: auto auto auto 1fr; }
+.resultado .valor { font-size: 28px; }
+.balanca { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; align-self: end; gap: 8px 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--ui-divider); color: var(--ui-muted); font-size: 12px; }
+.balanca b { color: var(--ui-text); font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
+.trilho { display: block; height: 6px; border-radius: 3px; background: #eef2f6; }
+.trilho i { display: block; height: 100%; border-radius: inherit; }
+.barraRecebido { background: var(--color-blue-600); }
+.barraGasto { background: var(--ui-danger); }
+
+.orcamento { grid-column: span 2; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 18px; }
+.semOrcamento .resultado { grid-row: auto; }
+.anel { --cor-do-anel: var(--color-blue-600); position: relative; display: grid; place-items: center; width: 84px; height: 84px; }
+.anel svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.anel circle { fill: none; stroke-width: 8; stroke-linecap: round; }
+.anelTrilho { stroke: #eef2f6; }
+.anelAPagar { stroke: color-mix(in srgb, var(--cor-do-anel) 28%, white); }
+.anelSaiu { stroke: var(--cor-do-anel); }
+.anel strong { position: relative; font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.anel_atencao .anel { --cor-do-anel: var(--color-navy-850); }
+.anel_estourado .anel { --cor-do-anel: var(--ui-danger); }
+.anel_estourado .anel strong { color: var(--ui-danger); }
+.orcamentoTexto { display: grid; gap: 10px; min-width: 0; }
+.orcamentoTopo { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; font-size: 14px; font-weight: 500; }
+.orcamentoTopo span { display: inline-flex; align-items: center; gap: 6px; }
+.orcamentoTopo svg { color: var(--ui-muted); }
+.orcamentoTopo small { color: var(--ui-muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.legenda { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 4px 22px; }
+.legenda > span { display: grid; color: var(--ui-muted); font-size: 11.5px; }
+.legenda > span::before { content: ""; width: 16px; height: 4px; margin-bottom: 6px; border-radius: 2px; background: var(--cor); }
+.legenda b { color: var(--ui-text); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.legSaiu { --cor: var(--color-blue-600); }
+.legAPagar { --cor: color-mix(in srgb, var(--color-blue-600) 28%, white); }
+.legLivre { --cor: #eef2f6; }
+.legAcima { --cor: var(--ui-danger); }
+.legAcima b { color: var(--ui-danger); }
+.anel_atencao .legSaiu { --cor: var(--color-navy-850); }
+.anel_atencao .legAPagar { --cor: color-mix(in srgb, var(--color-navy-850) 28%, white); }
+.anel_estourado .legSaiu { --cor: var(--ui-danger); }
+.anel_estourado .legAPagar { --cor: color-mix(in srgb, var(--ui-danger) 28%, white); }
+
+/* ---------------------------------------------------------------- linhas com fio (vencimentos, material, compras) */
+
+.linhas { display: grid; margin: 0; padding: 0; list-style: none; }
+.linhas > li { border-top: 1px solid color-mix(in srgb, var(--borda) 80%, transparent); }
+.vencimento, .item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 0; }
+.linhas > li:last-child { padding-bottom: 2px; }
+.canhoto { display: grid; place-content: center; width: 40px; height: 40px; border-radius: 10px; background: color-mix(in srgb, var(--acento) 9%, white); color: var(--forte); line-height: 1; text-align: center; }
+.canhoto b { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.canhoto small { margin-top: 2px; color: var(--ui-muted); font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+.texto { display: grid; min-width: 0; }
+.texto strong { overflow: hidden; font-size: 13.5px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.texto small { overflow: hidden; color: var(--ui-muted); font-size: 12px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.lado { display: grid; justify-items: end; gap: 4px; }
+.lado strong { color: var(--forte); font-size: 13.5px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.prazo { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-muted); font-size: 11.5px; white-space: nowrap; }
+.prazoHoje { padding: 1px 7px; border-radius: 10px; background: var(--color-navy-850); color: #fff; font-weight: 500; }
+.prazoVencido { padding: 1px 7px; border-radius: 10px; background: var(--ui-danger); color: #fff; font-weight: 500; }
+.nada { margin: 0; color: var(--ui-muted); font-size: 13px; }
+.uso { display: block; width: 72px; height: 4px; overflow: hidden; border-radius: 2px; background: #e6ecf2; }
+.uso i { display: block; height: 100%; border-radius: inherit; background: var(--color-navy-800); }
+
+/* ---------------------------------------------------------------- vencimentos em espelho */
+
+.espelho { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ladoDoEspelho { align-content: start; }
+
+/* ---------------------------------------------------------------- dados do projeto */
+
+/* Seis células iguais numa grade só: o fio entre elas é o próprio gap sobre o fundo do divisor, então todas
+   as bordas coincidem. Cada célula tem a marca do ícone à esquerda e o rótulo e o valor empilhados à direita. */
+.dados { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin: 0; overflow: hidden; border: 1px solid var(--ui-divider); border-radius: var(--radius-md); background: var(--ui-divider); }
+.dado { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; column-gap: 12px; row-gap: 2px; min-width: 0; padding: 14px 16px; background: var(--ui-surface); }
+.dado .marcaPequena { grid-row: 1 / 3; --acento: var(--color-blue-700); }
+.dado dt { align-self: end; height: 16px; overflow: hidden; color: var(--ui-muted); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.dado dd { align-self: start; min-width: 0; height: 20px; margin: 0; overflow: hidden; color: var(--ui-text); font-size: 14px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dado dd .negativo { color: var(--ui-danger); }
+.empresa { display: flex; align-items: center; gap: 6px; height: 20px; }
+.empresa::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--color-blue-600); }
+.waze::before { background: var(--color-navy-850); }
+.responsavel { display: flex; align-items: center; gap: 6px; min-width: 0; height: 20px; }
+.nomeResponsavel { overflow: hidden; text-overflow: ellipsis; }
+.iniciais { display: grid; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: color-mix(in srgb, var(--color-blue-600) 10%, white); color: var(--color-blue-700); font-size: 9px; font-weight: 500; }
+.verTodos:focus { outline: none; }
+.verTodos:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; border-radius: 6px; }
+
+/* ---------------------------------------------------------------- material e compras */
+
+.dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.dupla1 { grid-template-columns: 1fr; }
+.verTodos { display: inline-flex; align-items: center; justify-self: start; gap: 6px; padding: 0; border: 0; background: none; color: var(--ui-primary); font: 500 12.5px/1.4 var(--font-general-sans), sans-serif; text-decoration: none; cursor: pointer; }
+.verTodos:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---------------------------------------------------------------- vazio */
+
+.vazio { justify-items: center; gap: 6px; padding: 24px 20px; border-style: dashed; text-align: center; }
+.vazio h3 { margin: 4px 0 0; font-size: 14px; font-weight: 500; }
+
+/* ---------------------------------------------------------------- telas menores */
+
+@media (max-width: 1100px) {
+  .valor { font-size: 20px; }
+  .resultado .valor { font-size: 26px; }
+}
+
+@media (max-width: 900px) {
+  .bento { grid-template-columns: 1fr 1fr; }
+  .resultado { grid-column: 1 / -1; grid-row: auto; }
+  .orcamento { grid-column: 1 / -1; }
+  .dupla { grid-template-columns: 1fr; }
+  .dados { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px) {
+  .visao { gap: 12px; }
+  .card, .bloco { padding: 12px; }
+  .valor { font-size: 18px; }
+  .resultado .valor { font-size: 24px; }
+  .orcamento { gap: 14px; }
+  .anel { width: 72px; height: 72px; }
+  .legenda { gap: 4px 12px; }
+  .legenda b { font-size: 13px; }
+  .espelho { grid-template-columns: 1fr; }
+  .dado { padding: 12px; column-gap: 10px; }
+}
+
+@media (max-width: 520px) {
+  .dados { grid-template-columns: 1fr; }
+}

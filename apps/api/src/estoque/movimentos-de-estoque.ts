@@ -1,12 +1,13 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { Prisma, type ComprasDestino, type EstoqueDestinoSaida, type EstoqueOrigemEntrada } from "@prisma/client";
+import { Prisma, type ComprasDestino, type ComprasEtapa, type EstoqueDestinoSaida, type EstoqueOrigemEntrada } from "@prisma/client";
 import type { NomeDeEventoDoCatalogo } from "@plugga/shared";
 
 import { AuditAppender } from "../audit/audit-appender";
 import { EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { diaEmManaus, inicioDoDiaEmManaus } from "../compras/dias-uteis";
-import { D, planejarMovimento, type MovimentoPlanejado } from "./estoque.rules";
+import { travarPedidoDeCompra } from "../compras/trava-do-pedido";
+import { D, idCanonico, itemIndisponivelParaOPedido, planejarMovimento, problemaDaEntradaDoPedido, unidadeDiferenteDaDoItem, type MovimentoPlanejado, type PedidoDaEntrada } from "./estoque.rules";
 
 /** Origem ou destino gravado na movimentação. */
 export type VinculoDoMovimento = {
@@ -37,6 +38,29 @@ type Pedido = { id: string; companyId: string; destino: ComprasDestino; obraId: 
 /** O dia de Manaus (AAAA-MM-DD) como o instante que a coluna `data` guarda: o início do dia em Manaus. */
 export const diaComoData = (dia: string) => inicioDoDiaEmManaus(dia);
 
+export type PedidoParaEntradaDoItem = PedidoDaEntrada & { id: string; titulo: string; etapa: ComprasEtapa };
+
+/**
+ * Os pedidos da empresa do item com linha vinculada a ele, com o total pedido e
+ * o que já entrou por compra. Lê pela função restrita do banco
+ * (`plugga_security.pedidos_para_entrada_do_item`), que entrega só isso a quem
+ * pode registrar a movimentação, inclusive a quem só tem a tela de Estoque.
+ */
+export async function pedidosParaEntrada(tx: Prisma.TransactionClient, itemId: string, pedidoId: string | null): Promise<PedidoParaEntradaDoItem[]> {
+  const linhas = await tx.$queryRaw<{
+    id: string; numero: number; titulo: string; etapa: ComprasEtapa; cancelado: boolean; atendido_pelo_estoque: boolean; para_projeto: boolean;
+    pedida: Prisma.Decimal; recebida: Prisma.Decimal; unidade_em_conflito: boolean;
+  }[]>`
+    SELECT id, numero, titulo, etapa, cancelado, atendido_pelo_estoque, para_projeto, pedida, recebida, unidade_em_conflito
+    FROM plugga_security.pedidos_para_entrada_do_item(${itemId}::uuid, ${pedidoId}::uuid)`;
+  return linhas.map((l) => ({
+    id: l.id, numero: l.numero, titulo: l.titulo, etapa: l.etapa, cancelado: l.cancelado, atendidoPeloEstoque: l.atendido_pelo_estoque, paraProjeto: l.para_projeto, pedida: D(l.pedida), recebida: D(l.recebida),
+    // O critério da cobertura e da reserva (no banco, plugga_security.unidade_conflita, com o mesmo teste de paridade):
+    // linha do item em outra unidade tira o pedido da entrada. Os rótulos das linhas não saem do banco.
+    unidadeEmConflito: l.unidade_em_conflito,
+  }));
+}
+
 /**
  * O único caminho de escrita do saldo (PLU-332). Cada movimento trava o item
  * (`FOR UPDATE`), planeja pelas regras puras, grava o saldo e a movimentação e
@@ -49,14 +73,17 @@ export class MovimentosDeEstoque {
   constructor(@Inject(AuditAppender) private readonly auditoria: AuditAppender) {}
 
   async aplicar(tx: Prisma.TransactionClient, m: MovimentoParaAplicar, principal: AuthPrincipal, agora: Date) {
+    const entradaDoPedido = m.movimento.tipo === "entrada" && m.vinculo.origem === "compra" && m.vinculo.pedidoId ? m.vinculo.pedidoId : null;
+    // Pedido antes do item, como Compras: o limite confere o pedido sem corrida com cancelamento ou edição.
+    if (entradaDoPedido) await travarPedidoDeCompra(tx, entradaDoPedido);
     const travado = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM public.itens_de_estoque WHERE id = ${m.itemId}::uuid FOR UPDATE`;
     if (travado.length === 0) throw new NaoEncontrado("Item de estoque não encontrado.");
     const item = await tx.itemDeEstoque.findUniqueOrThrow({ where: { id: m.itemId }, select: { emEstoque: true, reservado: true, custoMedio: true, ativo: true, companyId: true } });
-    if (m.empresa && item.companyId !== m.empresa) throw new RequisicaoInvalida("O item de estoque é de outra empresa.", [{ campo: "itemId", problema: "Escolha um item da mesma empresa." }]);
-    if (m.exigirAtivo && !item.ativo) throw new EstadoInvalido("O item de estoque está inativo.");
-    if (m.movimento.tipo === "entrada" && m.vinculo.origem === "compra" && m.vinculo.pedidoId) {
-      await this.garantirLimiteDaEntradaDoPedido(tx, m.vinculo.pedidoId, m.itemId, m.movimento.quantidade);
-    }
+    // A mesma regra da análise de estoque (cobertura), aqui sob a trava do item.
+    const indisponivel = itemIndisponivelParaOPedido(item, { empresa: m.empresa, exigirAtivo: m.exigirAtivo });
+    if (indisponivel === "outra_empresa") throw new RequisicaoInvalida("O item de estoque é de outra empresa.", [{ campo: "itemId", problema: "Escolha um item da mesma empresa." }]);
+    if (indisponivel === "inativo") throw new EstadoInvalido("O item de estoque está inativo.");
+    if (entradaDoPedido && m.movimento.tipo === "entrada") await this.garantirLimiteDaEntradaDoPedido(tx, entradaDoPedido, m.itemId, m.movimento.quantidade);
 
     const plano = planejarMovimento(item, m.movimento);
     if (!plano.ok) throw new EstadoInvalido(plano.recusa.mensagem, plano.recusa.campo ? [{ campo: plano.recusa.campo, problema: plano.recusa.mensagem }] : undefined);
@@ -98,10 +125,22 @@ export class MovimentosDeEstoque {
 
   /** "Atender pelo estoque": cada item do pedido, vinculado, ganha uma reserva do que pede. */
   async reservar(tx: Prisma.TransactionClient, pedido: Pedido, principal: AuthPrincipal, agora: Date): Promise<void> {
-    const itens = await tx.itemDePedido.findMany({ where: { pedidoId: pedido.id }, select: { id: true, quantidade: true, itemDeEstoqueId: true }, orderBy: { itemDeEstoqueId: "asc" } });
+    const itens = await tx.itemDePedido.findMany({ where: { pedidoId: pedido.id }, select: { id: true, descricao: true, quantidade: true, unidade: true, itemDeEstoqueId: true }, orderBy: { itemDeEstoqueId: "asc" } });
     const semVinculo = itens.filter((item) => !item.itemDeEstoqueId);
     if (itens.length === 0 || semVinculo.length > 0) {
       throw new EstadoInvalido("Para atender pelo estoque, todos os itens do pedido precisam estar vinculados a um item de estoque.");
+    }
+    // Trava os itens (em ordem de id) ANTES de criar as reservas: a chave estrangeira da reserva
+    // segura o item em modo compartilhado, e duas reservas do mesmo item subindo de compartilhado
+    // para exclusivo se travavam em ciclo (auditoria de 27/11/2026, S3).
+    const ids = [...new Set(itens.map((item) => item.itemDeEstoqueId!))].sort();
+    const travados = await this.travarItens(tx, ids);
+    // Com os itens travados, a unidade de cada linha tem de ser a do item: o número reservado é contado nela.
+    for (const item of itens) {
+      const doEstoque = travados.get(item.itemDeEstoqueId!);
+      if (doEstoque && unidadeDiferenteDaDoItem(item.unidade, doEstoque.unidade)) {
+        throw new EstadoInvalido(`Não dá para atender pelo estoque: a linha “${item.descricao}” está em ${item.unidade} e o item ${doEstoque.codigo} é controlado em ${doEstoque.unidade}. Corrija a unidade e a quantidade da linha (ou desvincule o item) e decida de novo.`);
+      }
     }
     for (const item of itens) {
       const reserva = await tx.reservaDeEstoque.create({
@@ -140,11 +179,21 @@ export class MovimentosDeEstoque {
     agora: Date,
     dia: Date,
   ): Promise<void> {
-    const ids = entradas.map((entrada) => entrada.itemDoPedidoId);
+    // Ids canônicos: o mesmo item do pedido em outra caixa é repetido, e a busca no mapa do banco acha a linha.
+    const ids = entradas.map((entrada) => idCanonico(entrada.itemDoPedidoId));
     if (new Set(ids).size !== ids.length) throw new RequisicaoInvalida("Item do pedido repetido na entrada no estoque.");
-    const itens = await tx.itemDePedido.findMany({ where: { pedidoId: pedido.id, id: { in: ids } }, select: { id: true, itemDeEstoqueId: true } });
-    const porId = new Map(itens.map((item) => [item.id, item.itemDeEstoqueId]));
-    const ordenadas = [...entradas].sort((a, b) => String(porId.get(a.itemDoPedidoId)).localeCompare(String(porId.get(b.itemDoPedidoId))));
+    const canonicas = entradas.map((entrada) => ({ ...entrada, itemDoPedidoId: idCanonico(entrada.itemDoPedidoId) }));
+    const itens = await tx.itemDePedido.findMany({ where: { pedidoId: pedido.id, id: { in: ids } }, select: { id: true, descricao: true, unidade: true, itemDeEstoqueId: true } });
+    const porId = new Map(itens.map((item) => [idCanonico(item.id), item.itemDeEstoqueId]));
+    // Trava os itens (em ordem de id) e confere a unidade de cada linha contra a do item antes de dar entrada.
+    const travados = await this.travarItens(tx, [...new Set(itens.flatMap((item) => (item.itemDeEstoqueId ? [item.itemDeEstoqueId] : [])))].sort());
+    for (const item of itens) {
+      const doEstoque = item.itemDeEstoqueId ? travados.get(item.itemDeEstoqueId) : undefined;
+      if (doEstoque && unidadeDiferenteDaDoItem(item.unidade, doEstoque.unidade)) {
+        throw new EstadoInvalido(`A linha “${item.descricao}” está em ${item.unidade} e o item ${doEstoque.codigo} é controlado em ${doEstoque.unidade}: tire a linha da entrada no estoque e registre a entrada pela tela do Estoque, em ${doEstoque.unidade}.`);
+      }
+    }
+    const ordenadas = [...canonicas].sort((a, b) => String(porId.get(a.itemDoPedidoId)).localeCompare(String(porId.get(b.itemDoPedidoId))));
     for (const entrada of ordenadas) {
       const itemDeEstoqueId = porId.get(entrada.itemDoPedidoId);
       if (itemDeEstoqueId === undefined) throw new RequisicaoInvalida("A entrada no estoque cita um item que não é deste pedido.");
@@ -186,23 +235,29 @@ export class MovimentosDeEstoque {
    * de origem "compra" ligadas ao pedido, para este item (manuais e a do
    * recebimento), não passa da quantidade dos itens do pedido vinculados a ele.
    * Roda com o item já travado, então duas entradas simultâneas não passam juntas.
+   *
+   * As quantidades vêm de `pedidosParaEntrada`, não de `itens_de_pedido`: quem
+   * só tem a tela de Estoque não lê as linhas do pedido (PLU-332).
    */
   private async garantirLimiteDaEntradaDoPedido(tx: Prisma.TransactionClient, pedidoId: string, itemId: string, quantidade: Prisma.Decimal): Promise<void> {
-    const [pedido, item] = await Promise.all([
-      tx.pedidoDeCompra.findUnique({ where: { id: pedidoId }, select: { numero: true, itens: { where: { itemDeEstoqueId: itemId }, select: { quantidade: true } } } }),
+    const [linhas, cabecalho, item] = await Promise.all([
+      pedidosParaEntrada(tx, itemId, pedidoId),
+      tx.pedidoDeCompra.findUnique({ where: { id: pedidoId }, select: { numero: true } }),
       tx.itemDeEstoque.findUniqueOrThrow({ where: { id: itemId }, select: { unidade: true } }),
     ]);
-    if (!pedido) throw new RequisicaoInvalida("Pedido de compra não encontrado.", [{ campo: "pedidoId", problema: "Escolha um pedido de compra." }]);
-    const numero = `PC-${String(pedido.numero).padStart(4, "0")}`;
-    const pedida = pedido.itens.reduce((soma, i) => soma.add(i.quantidade), D(0));
-    if (pedida.isZero()) {
-      throw new RequisicaoInvalida(`O pedido ${numero} não tem este item vinculado ao estoque.`, [{ campo: "pedidoId", problema: "O pedido não tem este item." }]);
-    }
-    const ja = (await tx.movimentacaoDeEstoque.aggregate({ where: { pedidoId, itemId, tipo: "entrada", origem: "compra" }, _sum: { quantidade: true } }))._sum.quantidade ?? D(0);
-    if (D(ja).add(quantidade).gt(pedida)) {
-      const mensagem = `Este pedido (${numero}) já deu entrada de ${D(ja).toFixed(3)} ${item.unidade} deste item, de ${pedida.toFixed(3)} ${item.unidade} pedidos.`;
-      throw new EstadoInvalido(mensagem, [{ campo: "quantidade", problema: mensagem }]);
-    }
+    if (!cabecalho) throw new RequisicaoInvalida("Pedido de compra não encontrado.", [{ campo: "pedidoId", problema: "Escolha um pedido de compra." }]);
+    const problema = problemaDaEntradaDoPedido(linhas[0] ?? null, quantidade, item.unidade, cabecalho.numero);
+    if (!problema) return;
+    const detalhe = [{ campo: problema.campo, problema: problema.campo === "pedidoId" && !problema.estado ? "O pedido não tem este item." : problema.mensagem }];
+    throw problema.estado ? new EstadoInvalido(problema.mensagem, detalhe) : new RequisicaoInvalida(problema.mensagem, detalhe);
+  }
+
+  /** Trava os itens de estoque em ordem de id e devolve código e unidade de cada um. */
+  private async travarItens(tx: Prisma.TransactionClient, ids: readonly string[]): Promise<Map<string, { codigo: string; unidade: string }>> {
+    if (ids.length === 0) return new Map();
+    const linhas = await tx.$queryRaw<{ id: string; codigo: string; unidade: string }[]>`
+      SELECT id, codigo, unidade FROM public.itens_de_estoque WHERE id = ANY(${[...ids].sort()}::uuid[]) ORDER BY id FOR UPDATE`;
+    return new Map(linhas.map((l) => [l.id, { codigo: l.codigo, unidade: l.unidade }]));
   }
 
   private destinoDoPedido(pedido: Pedido): VinculoDoMovimento {

@@ -78,8 +78,7 @@ describe.skipIf(!HABILITADO)("tarefas: ocorrências no Postgres", { timeout: PRA
     app = new PrismaService({ datasources: { db: { url: await criarLogin(login, "plugga_runtime") } } });
     jobs = new PrismaClient({ datasources: { db: { url: await criarLogin(loginJobs, "plugga_jobs_runtime") } } });
     repo = new PrismaTarefasRepository(app, new AuditAppender());
-    const config = { get: (chave: string) => (chave === "ENGENHARIA_LIGADA" || chave === "FINANCEIRO_LIGADO" ? true : undefined) };
-    servico = new TarefasService(repo, {} as never, config as never, () => AGORA);
+    servico = new TarefasService(repo, {} as never, () => AGORA);
 
     for (const id of ["plugga", "waze"]) await root.company.upsert({ where: { id }, create: { id, name: id }, update: {} });
     const perfis: Record<string, { departamento: string; nivel: "membro" | "gerente"; telas: string[] }> = {

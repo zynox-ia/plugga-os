@@ -89,6 +89,15 @@ describe.skipIf(!HABILITADO)("acesso por departamento (modelo de 4 papéis)", ()
     expect((await repositorio.findUserById(criado.id))?.acesso.departamentos[0]?.telas).toEqual([]);
   });
 
+  it("o CHECK de telas do banco aceita a tela Centro de custo só no Financeiro (PLU-362)", async () => {
+    const criado = await repositorio.createInvitedMember({ email: "centro-de-custo@teste.local", name: "Centro de custo", acesso: {
+      plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.relatorios", "financeiro.centro-de-custo"] }],
+    } });
+    expect((await repositorio.findUserById(criado.id))?.acesso.departamentos[0]?.telas).toEqual(["financeiro.relatorios", "financeiro.centro-de-custo"]);
+    // De outro departamento, o CHECK telas_coerentes recusa mesmo sem passar pelo contrato.
+    await expect(repositorio.replaceAcesso(criado.id, { plataforma: null, departamentos: [{ departamento: "crm", nivel: "membro", telas: ["financeiro.centro-de-custo"] as never }] }, ator)).rejects.toThrow();
+  });
+
   it("remoção conserva a identidade, revoga credenciais e readmissão concede apenas acesso novo", async () => {
     const antigo = await repositorio.createInvitedMember({ email: "remocao@teste.local", name: "Removido", acesso: {
       plataforma: null, departamentos: [{ departamento: "crm", nivel: "membro", telas: ["crm.clientes"] }],

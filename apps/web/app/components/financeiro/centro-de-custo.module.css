@@ -1,0 +1,262 @@
+/* Centro de custo por projeto (PLU-362).
+   Tokens do design system; peso máximo 500; cor de situação só no que sinaliza
+   (resultado negativo, orçamento estourado), como nas outras telas do Financeiro. */
+
+.pagina { min-width: 0; }
+.subtitulo { max-width: 46ch; }
+
+/* As cores do card de métrica vivem na grade de Suprimentos (MetricasDoTopo); esta grade as repete. */
+.metricas {
+  --pv-texto: var(--ui-text, #0f294a);
+  --pv-atenuado: rgba(15, 41, 74, 0.6);
+  --pv-poco: rgba(15, 41, 74, 0.07);
+  --pv-primaria: #0070e0;
+  --pv-ambar: #f59e0b;
+  display: grid; grid-template-columns: repeat(var(--colunas, 4), minmax(0, 1fr)); gap: 12px; flex-shrink: 0;
+}
+@media (max-width: 1100px) { .metricas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .metricas { gap: 8px; } }
+/* O quinto card (orçamento) ocupa a linha inteira quando a grade cai para 2 colunas. */
+@media (max-width: 1100px) { .metricas > :nth-child(5):last-child { grid-column: 1 / -1; } }
+
+.filtros { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
+.filtro { flex: none; }
+
+/* Filtros minimalistas, os mesmos das Notas fiscais (notas-fiscais.module.css, aprovados pelo André): o
+   FiltroComBusca e o CSS dele não mudam. Sem pílula forte nem sombra; fundo leve e borda do divisor já em
+   repouso, um tom acima no hover e com o menu aberto; texto e ícone no tom secundário (ícone com traço de
+   1,5 e cor suavizada); com filtro ativo o valor vai no tom do texto, em 500. Área de clique de 40 px e
+   respiro de 16 px à esquerda. Na folha de filtros do celular o filtro segue o padrão do sistema. */
+.filtros button[aria-haspopup="listbox"] {
+  width: auto;
+  min-height: 40px;
+  padding: 6px 10px 6px 16px;
+  border-color: var(--ui-divider);
+  border-radius: var(--radius-lg);
+  color: var(--ui-muted);
+  background: color-mix(in srgb, var(--ui-surface) 55%, transparent);
+  box-shadow: none;
+}
+.filtros button[aria-haspopup="listbox"] > span { color: inherit; font-weight: 400; }
+.filtros button[aria-haspopup="listbox"]:hover,
+.filtros button[aria-haspopup="listbox"][aria-expanded="true"] { background: color-mix(in srgb, var(--ui-surface) 80%, transparent); }
+.filtros button[aria-haspopup="listbox"] svg { color: color-mix(in srgb, var(--ui-muted) 80%, var(--ui-surface)); stroke-width: 1.5; }
+.filtros button[aria-haspopup="listbox"]:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+.filtros button[aria-haspopup="listbox"][data-filtrado] { color: var(--ui-text); }
+.filtros button[aria-haspopup="listbox"][data-filtrado] > span { font-weight: 500; }
+/* O painel aberto sai do .filtros (o Radix o põe no body): o FiltroComBusca recebe esta classe (classeDoPainel).
+   Opções no peso de repouso (400) e o realce com o arredondamento do gatilho. */
+.painelDoFiltro:global(.ui-select-content) :global(.ui-select-item),
+.painelDoFiltro:global(.ui-select-content) :global(.ui-select-item) * { font-weight: 400; }
+.painelDoFiltro:global(.ui-select-content) :global(.ui-select-item) { border-radius: var(--radius-md); }
+/* A busca no mesmo peso: sem vidro nem sombra, só uma borda sutil; o foco fica visível. */
+.busca input { background: color-mix(in srgb, var(--ui-surface) 40%, transparent); border-color: var(--ui-divider); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.busca input:hover { background: color-mix(in srgb, var(--ui-surface) 60%, transparent); }
+.busca input:focus { background: var(--ui-surface); border-color: var(--ui-primary); box-shadow: none; outline: none; }
+/* v9: a busca e o "Nova despesa" ficam no cabeçalho da página, à direita do título. A 390 px o botão vem
+   primeiro (no topo) e a busca ocupa uma linha própria, como nas outras telas. */
+.acoesDoCabecalho.acoesDoCabecalho { flex-wrap: nowrap; justify-content: flex-end; gap: 12px; }
+.buscaDoCabecalho.buscaDoCabecalho { flex: 0 1 280px; min-width: 240px; }
+.buscaDoCabecalho :global(.equipe-busca) { width: 100%; }
+.buscaDoCabecalho.buscaDoCabecalho input { box-sizing: border-box; height: 40px; }
+@media (max-width: 767px) {
+  .acoesDoCabecalho.acoesDoCabecalho { flex-direction: column-reverse; align-items: stretch; width: 100%; gap: 10px; }
+  .buscaDoCabecalho.buscaDoCabecalho { flex: none; min-width: 0; width: 100%; }
+  .acoesDoCabecalho > :global(.ui-button) { width: 100%; justify-content: center; }
+}
+.conteudo { display: block; flex: none; min-height: auto; }
+
+/* ---------------------------------------------------------------- lista de projetos */
+
+.lista { max-width: none; }
+.lista :global(td[data-l])::before { font-weight: 500; }
+.lista table th:nth-child(1) { width: 24%; }
+.lista table th:nth-child(2) { width: 12%; }
+.lista table th:nth-child(3),
+.lista table th:nth-child(4),
+.lista table th:nth-child(5) { width: 15%; }
+.lista table th:nth-child(6) { width: 13%; }
+/* A nota sob o valor ("+ R$ 25.500,00 a receber") quebra dentro da célula em vez de invadir a coluna vizinha. */
+.notaDoValor { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
+.lista table th:last-child { width: 72px; min-width: 72px; }
+.linhaDoProjeto { cursor: pointer; }
+.nomeDoProjeto { text-decoration: none; }
+.nomeDoProjeto:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; border-radius: 4px; }
+.subLinha { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--ui-muted); font-size: 12px; line-height: 1.35; }
+.subLinha > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subLinha > span:last-child { flex: none; }
+
+.negativo { color: var(--ui-danger) !important; }
+
+.orcamento { display: grid; justify-items: center; gap: 4px; min-width: 0; font-variant-numeric: tabular-nums; }
+.orcamento strong { font-size: 13px; font-weight: 500; }
+.orcamento small { color: var(--ui-muted); font-size: 12px; }
+.trilho { display: block; width: min(96px, 100%); height: 6px; overflow: hidden; border-radius: 99px; background: rgba(15, 41, 74, 0.07); }
+.trilho > span { display: block; height: 100%; border-radius: inherit; background: var(--ui-primary); }
+.trilhoEstourado > span { background: var(--ui-danger); }
+.semOrcamento { color: var(--ui-muted); font-size: 12px; }
+
+/* ---------------------------------------------------------------- por cliente */
+
+.clientes { display: grid; gap: 12px; }
+.cliente {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--ui-divider);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--ui-surface) 95%, transparent);
+}
+.clienteTopo { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; }
+.clienteTopo h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; font-weight: 500; }
+.clienteTopo p { margin: 3px 0 0; color: var(--ui-muted); font-size: 12.5px; }
+.clienteTopo p > span { display: inline-flex; vertical-align: -1px; }
+.totaisDoCliente { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0; }
+.totaisDoCliente div { display: grid; gap: 1px; }
+.totaisDoCliente dt { color: var(--ui-muted); font-size: 12px; }
+.totaisDoCliente dd { margin: 0; font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* ---------------------------------------------------------------- linhas (detalhe e por cliente) */
+
+.linhas { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.linha {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-divider);
+  border-radius: var(--radius-lg);
+  background: #fff;
+  color: var(--ui-text);
+  text-decoration: none;
+}
+a.linha:hover { border-color: color-mix(in srgb, var(--ui-primary) 35%, var(--ui-divider)); }
+a.linha:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+.marca {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(15, 41, 74, 0.06);
+  color: var(--ui-muted);
+}
+.texto { display: grid; gap: 0; min-width: 0; flex: 1; }
+.texto strong { overflow: hidden; font-size: 13px; font-weight: 500; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.texto small { color: var(--ui-muted); font-size: 12px; line-height: 16px; }
+.lado { display: grid; justify-items: end; gap: 0; flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+.lado strong { font-size: 13px; font-weight: 500; line-height: 20px; white-space: nowrap; }
+.lado small { color: var(--ui-muted); font-size: 12px; line-height: 16px; white-space: nowrap; }
+
+@media (max-width: 720px) {
+  .linha { flex-wrap: wrap; }
+  .texto { flex-basis: calc(100% - 40px); }
+  .lado { justify-items: start; flex-basis: 100%; padding-left: 38px; text-align: left; }
+  .linha:not(:has(> .marca)) .lado { padding-left: 0; }
+  .lado strong, .lado small { white-space: normal; }
+  .texto strong { white-space: normal; }
+  .orcamento { justify-items: start; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .entra { animation: centro-sobe 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: calc(min(var(--i, 0), 12) * 30ms); }
+}
+@keyframes centro-sobe { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ---------------------------------------------------------------- v2: cards, ficha em modal, nova entrada */
+
+/* Card do projeto (a grade e as proporções vêm dos Cards de Lançamentos). */
+.numerosDoCard { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; margin: 0; }
+.numerosDoCard div { display: grid; align-content: start; gap: 1px; min-width: 0; }
+.numerosDoCard dt { color: var(--ui-muted); font-size: 12px; }
+.numerosDoCard dd { margin: 0; overflow: hidden; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.numerosDoCard .notaDoNumero { color: var(--ui-muted); font-size: 12px; font-weight: 400; }
+/* v3: card compacto (pedido do André em 27/11/2026). Classe dobrada para vencer o .card de Lançamentos sem mexer nele. */
+.cardCompacto.cardCompacto { gap: 9px; padding: 14px 16px; }
+@media (max-width: 720px) { .cardCompacto.cardCompacto { padding: 12px 14px; } }
+.topoDoCard { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.caixaCompacta.caixaCompacta { width: 34px; height: 34px; border-radius: 10px; }
+/* O cliente tem prioridade na linha: o tipo encolhe primeiro, com reticências. */
+.quemDoCard { flex: 1 1 auto; min-width: 0; }
+.quemDoCard h3 { margin: 0; font-size: 15px; font-weight: 500; line-height: 1.3; }
+/* v8: o nome do cliente sozinho na linha dele, até 2 linhas; o tipo e a empresa vêm na linha de baixo. */
+.quemDoCard h3 a { display: -webkit-box; overflow: hidden; color: var(--ui-text); text-decoration: none; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.quemDoCard h3 a:hover { color: var(--ui-primary); }
+.quemDoCard h3 a:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 3px; border-radius: 4px; }
+.quemDoCard p { margin: 1px 0 0; overflow: hidden; color: var(--ui-muted); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.metaDoCard.metaDoCard { display: flex; min-width: 0; margin-top: 2px; overflow: hidden; }
+.tipoDoCard { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.metaDoCard > :not(.tipoDoCard) { flex: none; }
+/* v4: a barra do orçamento no estilo da barra do Estoque (estoque.module.css, .nivel*), sem mexer nele. */
+.barraOrc { --cor-da-barra: var(--ui-primary); display: grid; gap: 5px; min-width: 0; }
+.barraOrc_atencao { --cor-da-barra: var(--color-navy-850); }
+
+/* O selo da situação do projeto: só a paleta (sem verde). */
+.selo { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border: 1px solid transparent; border-radius: 999px; font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap; }
+.seloPequeno { gap: 4px; height: 18px; padding: 0 7px; font-size: 10.5px; }
+.seloPonto { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.selo_nao_iniciado { border-color: #cbd5df; background: #edf1f5; color: #46596c; }
+.selo_em_andamento { border-color: color-mix(in srgb, var(--ui-primary) 25%, white); background: color-mix(in srgb, var(--ui-primary) 8%, white); color: var(--color-blue-700); }
+.selo_concluido { border-color: var(--color-navy-850); background: var(--color-navy-850); color: #fff; }
+.barraOrc_estourado { --cor-da-barra: var(--ui-danger); }
+.barraOrcTrilho { position: relative; display: block; height: 8px; margin-top: 2px; border-radius: 999px; background: #e3eaf2; }
+.barraOrcSaiu { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 999px; background: var(--cor-da-barra); }
+/* O a pagar: a mesma cor, hachurada, por baixo do sólido, do início até o comprometido. */
+.barraOrcAPagar { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 999px; background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.75) 0 3px, transparent 3px 6px), var(--cor-da-barra); }
+.barraOrcLimite { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ui-text); }
+.barraOrcLegenda { display: block; overflow: hidden; color: var(--ui-muted); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.barraOrc_estourado .barraOrcLegenda { color: var(--ui-danger); }
+.semOrcamentoNaLinha { display: block; color: var(--ui-muted); font-size: 12px; line-height: 16px; }
+
+/* v4: rodapé do card com tudo na mesma altura (24 px): o selo e os dois botões. O desenho do botão
+   fica com 24 px e a área de clique com 32 px (a do botão pequeno do design system), pelo ::before. */
+.rodapeCompacto :global(.ui-badge) { box-sizing: border-box; height: 28px; padding-block: 0; }
+.rodapeCompacto.rodapeCompacto { gap: 8px; }
+/* O responsável longo ("Técnico de campo") encurta com reticências em vez de passar por cima do selo da situação. */
+.responsavelDoCard { grid-template-columns: minmax(0, 1fr); }
+.responsavelDoCard > span, .responsavelDoCard > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* v8: os dois botões são círculos de 28 px (largura = altura, mesma altura do selo); o ícone (14 px) fica
+   no centro da caixa. A área de clique é a do botão pequeno do DS (32 px), pelo ::before. */
+/* Três classes de especificidade: o design system define `.ui-button--icon-only.ui-button--sm { width: 32px }` (duas) e,
+   conforme a ordem em que o CSS carrega (no dev e no Electron muda), vencia e deixava o botão oval de 32 × 28. */
+.botaoDoRodape.botaoDoRodape.botaoDoRodape { position: relative; display: inline-grid; flex: none; place-items: center; box-sizing: border-box; width: 28px; height: 28px; min-width: 28px; min-height: 28px; max-width: 28px; aspect-ratio: 1; padding: 0; border-radius: 50%; }
+.botaoDoRodape.botaoDoRodape svg { display: block; width: 14px; height: 14px; margin: 0; }
+.botaoDoRodape.botaoDoRodape::before { content: ""; position: absolute; inset: -2px; border-radius: 50%; }
+.botaoDoRodape.botaoDoRodape:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+/* No celular o design system pede alvo de 44 px (ui.css): o desenho segue com 24 px e a área de
+   clique cresce para 44 × 44; os dois botões ficam a 20 px um do outro para as áreas não se sobreporem. */
+@media (max-width: 767px) {
+  .botaoDoRodape.botaoDoRodape.botaoDoRodape { min-width: 28px; }
+  .botaoDoRodape.botaoDoRodape::before { inset: -8px; }
+  .botaoDoRodape + .botaoDoRodape { margin-left: 8px; }
+}
+.rodapeCompacto.rodapeCompacto { padding-top: 10px; }
+
+/* Nova entrada: cliente, projeto e empresa travados, vindos do centro de custo. */
+.travado { color: var(--ui-text); }
+.travado > svg { flex: none; color: var(--ui-muted); }
+.valorTravado { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.valorTravado > svg { flex: none; color: var(--ui-muted); }
+/* Os ícones dos menus da Nova saída/despesa (categoria e competência) têm 18 px, o mesmo do ícone do DatePicker na
+   linha de baixo. O menu fixa o ícone em 16 px; a margem negativa devolve os 2 px, e o texto não se mexe. */
+.icone18 { display: inline-flex; width: 18px; height: 18px; margin: -1px; }
+.icone18 > svg { width: 18px; height: 18px; }
+/* O DatePicker do DS sempre desenha a linha de ajuda; sem texto, ela não ocupa espaço (como nas Notas). */
+.semAjuda :global(.ui-field-hint):empty { display: none; }
+
+/* Lista: o espaço entre os cartões e a barra de filtros é o gap de 12 px da página duas vezes (há o
+   sentinela vazio da barra fixa no meio) mais o padding da barra: 32 px visíveis. O André pediu cerca
+   de 20% menos; tiro 6 px só aqui, sem mexer no gap da página nem na barra (compartilhados). */
+.metricasDaLista { margin-bottom: -6px; }
+
+
+/* A nota sob o número grande dos cartões de resumo: no máximo duas linhas (pedido do André). Cada linha é um
+   bloco; o line-clamp é só a rede de segurança. O trecho extra de uma linha (o material, no Gasto) só aparece
+   quando o cartão é largo o bastante para a linha caber inteira (container query no próprio bloco da nota). */
+.notaEmLinhas { display: -webkit-box; overflow: hidden; container-type: inline-size; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.notaEmLinhas > span { display: block; }
+.notaExtra { display: none; }
+@container (min-width: 250px) { .notaExtra { display: inline; } }

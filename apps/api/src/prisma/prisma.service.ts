@@ -19,6 +19,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     await validarPapelBanco(this, "plugga_runtime");
   }
 
+  /** Já estamos dentro de uma transação (`comContexto` reaproveita a dela): quem quer paralelismo de transações não o tem aqui. */
+  dentroDeTransacao(): boolean {
+    return transacaoAtual.getStore() !== undefined;
+  }
+
   /** Só trabalho de banco: HTTP, storage e outros I/Os ficam fora desta transação curta. */
   async comContexto<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>, opcoes?: OpcoesTransacao): Promise<T> {
     const contexto = { ...contextoBanco.getStore() };

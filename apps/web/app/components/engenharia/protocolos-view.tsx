@@ -79,7 +79,7 @@ export function ProtocolosView({ filtros, lista, opcoes, opcoesDaEngenharia, fic
     <div className="lista-negocios-vazia-icone" aria-hidden="true">{filtrado ? <Filter size={22} /> : <FileCheck size={22} />}</div>
     <h3 className="lista-negocios-vazia-titulo">{filtrado ? "Nenhum protocolo com esses filtros" : "Nenhum protocolo"}</h3>
     <p className="lista-negocios-vazia-desc">{filtrado ? "Experimente outra busca ou limpe os filtros." : "Ao abrir um pedido na distribuidora, registre o número aqui: o lembrete avisa quando verificar."}</p>
-    {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button> : opcoes ? <Button size="sm" icon={<IconPlus />} onClick={() => setCriando(true)}>Novo protocolo</Button> : null}
+    {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button> : null}
   </div> : <>
     {lista.total > lista.itens.length ? <p className={styles.muted} role="status">Mostrando {lista.itens.length} de {lista.total} protocolos. Use a busca ou os filtros para ver os demais.</p> : null}
     <CardsDeProtocolos protocolos={lista.itens} hoje={hoje} mostrarDepartamento={departamentos.length > 1} hrefDaFicha={hrefDaFicha} aoAbrir={abrir} />

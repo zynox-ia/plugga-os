@@ -9,7 +9,7 @@ import {
   type ListarMovimentacoesResposta,
   type Movimentacao,
 } from "@plugga/shared";
-import { ArrowRight, Building2, CalendarDays, Filter, History, LayoutGrid, List, Package, Tag } from "lucide-react";
+import { ArrowRight, Building2, Filter, History, LayoutGrid, List, Package, Tag } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement } from "react";
 
@@ -26,7 +26,9 @@ import {
   type TipoRegistravel,
   type VisaoDoEstoque,
 } from "../../lib/estoque";
+import type { AcessoDoEstoque } from "../../lib/estoque-acesso";
 import { BarraFixa, CampoDaFolha, classeDaPaginaComBarra } from "../barra-fixa";
+import { FiltroDePeriodo, type EscolhaDePeriodo } from "../filtro-de-periodo";
 import estilosClientes from "../clientes/tela-clientes.module.css";
 import estilosPipelines from "../pipelines/tela-pipelines.module.css";
 import { PontoDaEmpresa } from "../suprimentos/empresa";
@@ -53,7 +55,7 @@ const VISOES: { id: VisaoDoEstoque; rotulo: string; icone: typeof List }[] = [
  * lista, as movimentações por dia, a ficha do item e o registro de entrada,
  * saída e ajuste. Filtros, visão e ficha vão no endereço.
  */
-export function EstoqueView({ filtros, itens, todosOsItens, movimentacoes, ficha, fichaNaoEncontrada, hoje, podeAbrirPedido }: {
+export function EstoqueView({ filtros, itens, todosOsItens, movimentacoes, ficha, fichaNaoEncontrada, hoje, acesso }: {
   filtros: FiltrosDeEstoque;
   itens: ItemDeEstoqueNaLista[];
   /** Todos os itens ativos, sem filtro: alimentam os menus de item. */
@@ -62,7 +64,7 @@ export function EstoqueView({ filtros, itens, todosOsItens, movimentacoes, ficha
   ficha: ItemDeEstoque | null;
   fichaNaoEncontrada: boolean;
   hoje: string;
-  podeAbrirPedido: boolean;
+  acesso: AcessoDoEstoque;
 }) {
   const router = useRouter();
   const [busca, setBusca] = useState(filtros.busca ?? "");
@@ -102,14 +104,14 @@ export function EstoqueView({ filtros, itens, todosOsItens, movimentacoes, ficha
     <div className="lista-negocios-vazia-icone" aria-hidden="true"><Package size={22} /></div>
     <h3 className="lista-negocios-vazia-titulo">{titulo}</h3>
     <p className="lista-negocios-vazia-desc">{texto}</p>
-    {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button> : movimentos ? null : <Button size="sm" icon={<IconPlus />} onClick={() => setCriando(true)}>Cadastrar item</Button>}
+    {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button> : null}
   </div>;
 
   let conteudo;
   if (movimentos) {
     conteudo = !movimentacoes || movimentacoes.dias.length === 0
       ? vazio("Nenhuma movimentação encontrada", "Entradas, saídas, ajustes e reservas aparecem aqui, com data e autoria.")
-      : <MovimentacoesDoEstoque dias={movimentacoes.dias} hoje={hoje} aoAbrir={setDetalhe} />;
+      : <MovimentacoesDoEstoque dias={movimentacoes.dias} hoje={hoje} acesso={acesso} aoAbrir={setDetalhe} />;
   } else if (itens.length === 0) {
     conteudo = filtrado ? vazio("Nenhum item encontrado", "Não há itens com a busca ou os filtros atuais.") : vazio("Nenhum item no estoque ainda", "Cadastre o primeiro item ou dê entrada pelo recebimento de uma compra.");
   } else {
@@ -121,6 +123,8 @@ export function EstoqueView({ filtros, itens, todosOsItens, movimentacoes, ficha
 
   const empresas = [{ value: "todas", label: "Todas as empresas", icon: <Building2 /> }, { value: "plugga", label: "Plugga", icon: <PontoDaEmpresa empresa="plugga" /> }, { value: "waze", label: "Waze Energia", icon: <PontoDaEmpresa empresa="waze" /> }];
 
+  // Atalho e intervalo se excluem; sem nenhum dos dois (Limpar do painel), volta aos últimos 30 dias.
+  const mudarPeriodo = (escolha: EscolhaDePeriodo) => ir({ periodo: (escolha.atalho || "30") as FiltrosDeEstoque["periodo"], intervalo: escolha.intervalo ?? undefined });
   const filtrosDaVisao: [string, ReactElement][] = [
     ["Empresa", <FiltroComBusca key="empresa" label="Empresa" icon={<Building2 />} semFiltro="todas" value={filtros.empresa ?? "todas"} onChange={(v) => ir({ empresa: v === "todas" ? undefined : (v as FiltrosDeEstoque["empresa"]) })} options={empresas} />],
     ...(movimentos ? [
@@ -128,8 +132,8 @@ export function EstoqueView({ filtros, itens, todosOsItens, movimentacoes, ficha
         options={[{ value: "todos", label: "Todos os tipos", icon: <History /> }, ...tiposDeMovimentacao.map((t) => { const Icone = ICONE_DO_TIPO[t]; return { value: t, label: ROTULO_DO_FILTRO_DE_TIPO[t], icon: <Icone /> }; })]} />],
       ["Item", <FiltroComBusca key="item" label="Item" icon={<Package />} semFiltro="todos" value={filtros.itemId ?? "todos"} onChange={(v) => ir({ itemId: v === "todos" ? undefined : v })}
         options={[{ value: "todos", label: "Todos os itens", icon: <Package /> }, ...todosOsItens.filter((i) => !filtros.empresa || i.empresa === filtros.empresa).map((i) => ({ value: i.id, label: i.nome, description: `${i.codigo} · ${ROTULO_DA_EMPRESA[i.empresa]}` }))]} />],
-      ["Período", <FiltroComBusca key="periodo" label="Período" icon={<CalendarDays />} semFiltro="30" value={filtros.periodo} onChange={(v) => ir({ periodo: v as FiltrosDeEstoque["periodo"] })}
-        options={periodosDeMovimentacao.map((p) => ({ value: p, label: ROTULO_DO_PERIODO_DE_MOVIMENTACAO[p], icon: <CalendarDays /> }))} />],
+      ["Período", <FiltroDePeriodo key="periodo" cheio semTodoOPeriodo semFiltro="30" atalhos={periodosDeMovimentacao.map((p) => ({ value: p, label: ROTULO_DO_PERIODO_DE_MOVIMENTACAO[p] }))}
+        atalho={filtros.periodo} intervalo={filtros.intervalo ?? null} aoMudar={mudarPeriodo} />],
     ] as [string, ReactElement][] : [
       ["Categoria", <FiltroComBusca key="categoria" label="Categoria" icon={<Tag />} semFiltro="todas" value={filtros.categoria ?? "todas"} onChange={(v) => ir({ categoria: v === "todas" ? undefined : (v as FiltrosDeEstoque["categoria"]) })}
         options={[{ value: "todas", label: "Todas as categorias", icon: <Tag /> }, ...categoriasDeItemDeEstoque.map((c) => ({ value: c, label: rotulosDaCategoriaDeItemDeEstoque[c], icon: <Tag /> }))]} />],
@@ -137,7 +141,7 @@ export function EstoqueView({ filtros, itens, todosOsItens, movimentacoes, ficha
         options={[{ value: "qualquer", label: "Qualquer saldo", icon: <Filter /> }, ...filtrosDeSaldoDaTela.map((s) => ({ value: s, label: ROTULO_DO_FILTRO_DE_SALDO[s], icon: <Filter /> }))]} />],
     ] as [string, ReactElement][]),
   ];
-  const ativos = [filtros.busca, filtros.empresa, ...(movimentos ? [filtros.tipo, filtros.itemId, filtros.periodo !== "30" ? filtros.periodo : undefined] : [filtros.categoria, filtros.saldo])].filter(Boolean).length;
+  const ativos = [filtros.busca, filtros.empresa, ...(movimentos ? [filtros.tipo, filtros.itemId, filtros.periodo !== "30" ? filtros.periodo : undefined, filtros.intervalo] : [filtros.categoria, filtros.saldo])].filter(Boolean).length;
   const totalDaVisao = movimentos ? (movimentacoes?.dias.reduce((s, d) => s + d.movimentacoes.length, 0) ?? 0) : itens.length;
   const campoDeBusca = (sufixo: string) => <form className="equipe-busca" onSubmit={buscar} role="search" aria-label="Buscar no estoque">
     <button type="submit" className={estilosClientes.botaoBusca} aria-label="Buscar"><IconSearch className="equipe-busca-icon" /></button>
@@ -185,9 +189,9 @@ export function EstoqueView({ filtros, itens, todosOsItens, movimentacoes, ficha
 
     <section id="estoque-conteudo" className={`${estilosClientes.conteudo} ${styles.conteudo}`} role="tabpanel" aria-labelledby={`estoque-visao-${filtros.visao}`}>{conteudo}</section>
 
-    {ficha ? <FichaDoItem key={ficha.id} item={ficha} aoFechar={fecharFicha} aoEditar={() => setEditando(true)}
-      aoMovimentar={(tipo) => setRegistrando({ item: naLista(ficha.id) ?? ficha, tipo })} aoRepor={podeAbrirPedido ? () => setRepondo(true) : undefined} /> : null}
-    {detalhe ? <DetalheDaMovimentacao m={detalhe} aoFechar={() => setDetalhe(null)} aoVerItem={abrirFicha} /> : null}
+    {ficha ? <FichaDoItem key={ficha.id} item={ficha} acesso={acesso} aoFechar={fecharFicha} aoEditar={() => setEditando(true)}
+      aoMovimentar={(tipo) => setRegistrando({ item: naLista(ficha.id) ?? ficha, tipo })} aoRepor={acesso.criaPedidos ? () => setRepondo(true) : undefined} /> : null}
+    {detalhe ? <DetalheDaMovimentacao m={detalhe} acesso={acesso} aoFechar={() => setDetalhe(null)} aoVerItem={abrirFicha} /> : null}
     {registrando ? <RegistrarMovimentacao itens={todosOsItens} itemInicial={registrando.item} tipoInicial={registrando.tipo} aoCancelar={() => setRegistrando(null)}
       aoCadastrarItem={() => { setRegistrando(null); setCriando(true); }}
       aoRegistrar={(m) => { setRegistrando(null); setAviso(`${m.tipo === "entrada" ? "Entrada registrada" : m.tipo === "saida" ? "Saída registrada" : "Ajuste registrado"}: ${m.item.nome}.`); router.refresh(); }} /> : null}

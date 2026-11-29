@@ -267,12 +267,19 @@ model User {
   omieTestes                     OmieConexao[]               @relation("OmieConexaoTestadaPor")
   omieConfirmacoes               OmieConexao[]               @relation("OmieConexaoConfirmadaPor")
   omieEnviosCriados              OmieEnvio[]                 @relation("OmieEnvioCriadoPor")
+  extratosImportados             ExtratoBancario[]           @relation("ExtratoImportadoPor")
+  movimentosConciliados          MovimentoDoExtrato[]        @relation("MovimentoConciliadoPor")
   lancamentosCriados             Lancamento[]                @relation("LancamentoCriadoPor")
   lancamentosAprovados           Lancamento[]                @relation("LancamentoAprovadoPor")
   lancamentosPagos               Lancamento[]                @relation("LancamentoPagamentoRegistradoPor")
   lancamentosRecebidos           Lancamento[]                @relation("LancamentoRecebimentoRegistradoPor")
   lancamentosConciliados         Lancamento[]                @relation("LancamentoConciliadoPor")
   lancamentosCancelados          Lancamento[]                @relation("LancamentoCanceladoPor")
+  notasFiscaisRegistradas        NotaFiscal[]                @relation("NotaFiscalRegistradaPor")
+  notasFiscaisCanceladas         NotaFiscal[]                @relation("NotaFiscalCanceladaPor")
+  notasFiscaisExcluidas          NotaFiscal[]                @relation("NotaFiscalExcluidaPor")
+  historicoDeNotasFiscais        HistoricoDeNotaFiscal[]
+  relatoriosDoFinanceiro         RelatorioDoFinanceiro[]     @relation("RelatorioDoFinanceiroCriadoPor")
   conexaoGoogleCalendar          ConexaoGoogleCalendar?
   activityRounds                 ActivityRound[]
   uploadedLeadDocuments          LeadDocument[]              @relation("LeadDocumentUploader")
@@ -518,8 +525,14 @@ model Company {
   categoriasFinanceiras CategoriaFinanceira[]
   contasCorrentes ContaCorrente[]
   lancamentos Lancamento[]
+  notasFiscais NotaFiscal[]
   omieConexao OmieConexao?
   omieEnvios OmieEnvio[]
+  omieLancamentos OmieLancamento[]
+  omieCategorias OmieCategoria[]
+  omieContasCorrentes OmieContaCorrente[]
+  extratosBancarios ExtratoBancario[]
+  movimentosDoExtrato MovimentoDoExtrato[]
   omiePausas OmiePausa[]
   pipelines Pipeline[]
   ordensDeServico OrdemDeServico[]
@@ -950,6 +963,7 @@ model Client {
   pedidosDeCompra   PedidoDeCompra[]
   movimentacoesDeEstoque MovimentacaoDeEstoque[]
   lancamentos       Lancamento[]
+  notasFiscais      NotaFiscal[]
   deals             Deal[]
   ordensDeServico   OrdemDeServico[]
   usinas            Usina[]
@@ -1302,12 +1316,12 @@ model ConsumerUnit {
   cycles           Cycle[]
   energyStudies    EnergyEfficiencyStudy[]
   deals            DealConsumerUnit[]
-
-  @@index([clientId])
   lancamentos      UcDeLancamento[]
   ordensDeServico  OrdemDeServico[]
   usinas           Usina[]
   protocolos       Protocolo[]
+
+  @@index([clientId])
   @@map("consumer_units")
 }
 
@@ -1756,6 +1770,7 @@ model Fornecedor {
   atualizadoPor User?             @relation("FornecedorAtualizadoPor", fields: [atualizadoPorId], references: [id], onDelete: SetNull)
   cotacoes      CotacaoDeCompra[]
   lancamentos   Lancamento[]
+  notasFiscais  NotaFiscal[]
 
   @@index([ativo, nome])
   @@map("fornecedores")
@@ -1825,7 +1840,11 @@ model Obra {
   medicoes            MedicaoTecnica[]
   versoesDeProjeto    ProjetoVersao[]
   movimentacoesDeEstoque MovimentacaoDeEstoque[]
+  /// Os lançamentos do Financeiro vinculados ao projeto (PLU-362).
+  lancamentos Lancamento[]
 
+  /// A chave da FK composta de `lancamentos` (projeto só da mesma empresa).
+  @@unique([id, companyId], map: "obras_id_company_id_key")
   @@index([companyId, ativa])
   @@index([companyId, etapaAtual])
   @@map("obras")
@@ -2773,6 +2792,11 @@ enum FinanceiroOrigem {
   pedido_de_compra
   agente
   cobranca_manual
+  /// Nascem pagos na Conciliação, sem a aprovação F2 (PLU-339, C5).
+  tarifa_bancaria
+  conciliacao
+  /// As duas pernas de uma transferência entre contas (C6): sem a aprovação F2, fora dos cards.
+  transferencia
 
   @@map("financeiro_origem")
 }
@@ -2821,12 +2845,16 @@ model CategoriaFinanceira {
   natureza  FinanceiroNaturezaCategoria
   grupoNome String                      @map("grupo_nome")
   ativa     Boolean                     @default(true)
+  /// A categoria do "Criar tarifa" da Conciliação: uma por empresa, só de despesa ativa (PLU-339).
+  tarifaBancaria Boolean                @default(false) @map("tarifa_bancaria")
   lidaEm    DateTime?                   @map("lida_em") @db.Timestamptz(6)
   createdAt DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   company     Company      @relation(fields: [companyId], references: [id])
   lancamentos Lancamento[]
+  /// O vínculo com o OMIE, do conector.
+  omie        OmieCategoria?
 
   @@unique([companyId, codigo])
   @@unique([id, companyId])
@@ -2844,16 +2872,153 @@ model ContaCorrente {
   numero      String?
   saldo       Decimal?  @db.Decimal(14, 2)
   saldoLidoEm DateTime? @map("saldo_lido_em") @db.Timestamptz(6)
+  /// O saldo informado pela gerência e o dia dele (início do dia de Manaus); os dois juntos.
+  saldoInicial   Decimal?  @map("saldo_inicial") @db.Decimal(14, 2)
+  saldoInicialEm DateTime? @map("saldo_inicial_em") @db.Timestamptz(6)
   ativa       Boolean   @default(true)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   company     Company      @relation(fields: [companyId], references: [id])
   lancamentos Lancamento[]
+  /// O vínculo com o OMIE, do conector.
+  omie        OmieContaCorrente?
+  extratos    ExtratoBancario[]
+  movimentosDoExtrato MovimentoDoExtrato[]
+  transferenciasDeOrigem  Transferencia[] @relation("TransferenciaOrigem")
+  transferenciasDeDestino Transferencia[] @relation("TransferenciaDestino")
 
   @@unique([companyId, omieCodigo])
   @@unique([id, companyId])
   @@map("contas_correntes")
+}
+
+/// Um arquivo de extrato bancário importado (PLU-339, Conciliação). O original fica no
+/// armazenamento, isolado por empresa; o mesmo arquivo não entra duas vezes na conta.
+model ExtratoBancario {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId        String    @map("company_id")
+  contaCorrenteId  String    @map("conta_corrente_id") @db.Uuid
+  /// "ofx" ou "csv" (CHECK no banco).
+  origem           String
+  arquivoChave     String    @map("arquivo_chave")
+  arquivoNome      String    @map("arquivo_nome")
+  arquivoTamanho   Int       @map("arquivo_tamanho")
+  arquivoSha256    String    @map("arquivo_sha256")
+  periodoDe        DateTime  @map("periodo_de") @db.Timestamptz(6)
+  periodoAte       DateTime  @map("periodo_ate") @db.Timestamptz(6)
+  saldoInformado   Decimal?  @map("saldo_informado") @db.Decimal(14, 2)
+  saldoInformadoEm DateTime? @map("saldo_informado_em") @db.Timestamptz(6)
+  movimentos       Int
+  novos            Int
+  importadoPorId   String?   @map("importado_por_id") @db.Uuid
+  importadoEm      DateTime  @default(now()) @map("importado_em") @db.Timestamptz(6)
+
+  company       Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  contaCorrente ContaCorrente        @relation(fields: [contaCorrenteId], references: [id], onDelete: Restrict)
+  importadoPor  User?                @relation("ExtratoImportadoPor", fields: [importadoPorId], references: [id], onDelete: SetNull)
+  linhas        MovimentoDoExtrato[]
+
+  @@unique([contaCorrenteId, arquivoSha256])
+  @@unique([id, companyId])
+  @@index([companyId])
+  @@index([importadoPorId])
+  @@map("extratos_bancarios")
+}
+
+/// Uma linha do extrato bancário: o valor com sinal (+ crédito, − débito). O identificador
+/// do banco é único por conta. A descrição é dado bancário: não vai a log nem a evento.
+model MovimentoDoExtrato {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId       String   @map("company_id")
+  contaCorrenteId String   @map("conta_corrente_id") @db.Uuid
+  extratoId       String   @map("extrato_id") @db.Uuid
+  /// O início do dia de Manaus.
+  dia             DateTime @db.Timestamptz(6)
+  valor           Decimal  @db.Decimal(14, 2)
+  descricao       String
+  identificador   String
+  /// O TRNTYPE do OFX (FEE, SRVCHG...); nulo nos que entraram antes da C5 (PLU-339).
+  tipoNoBanco     String?  @map("tipo_no_banco")
+  /// "pendente", "conciliado" ou "marcado" (CHECK no banco).
+  estado          String   @default("pendente")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// O lançamento do par (C3); a chave composta no banco garante a mesma conta.
+  lancamentoId    String?   @unique @map("lancamento_id") @db.Uuid
+  conciliadoEm    DateTime? @map("conciliado_em") @db.Timestamptz(6)
+  conciliadoPorId String?   @map("conciliado_por_id") @db.Uuid
+
+  company       Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  contaCorrente ContaCorrente   @relation(fields: [contaCorrenteId], references: [id], onDelete: Restrict)
+  extrato       ExtratoBancario @relation(fields: [extratoId], references: [id], onDelete: Restrict)
+  lancamento    Lancamento?     @relation("ParDaConciliacao", fields: [lancamentoId], references: [id], onDelete: Restrict)
+  /// Os lançamentos criados a partir desta linha na Conciliação (um vivo por linha: índice parcial no SQL).
+  lancamentosCriados Lancamento[] @relation("LancamentoDaLinhaDoExtrato")
+  conciliadoPor User?           @relation("MovimentoConciliadoPor", fields: [conciliadoPorId], references: [id], onDelete: SetNull)
+
+  @@unique([contaCorrenteId, identificador])
+  @@index([contaCorrenteId, dia])
+  @@index([extratoId])
+  @@index([companyId])
+  @@map("movimentos_do_extrato")
+}
+
+/// A transferência entre duas contas da mesma empresa (PLU-339, C6), com número próprio
+/// (TR-0001) e duas pernas em `lancamentos`. Empresa e autor sem relação no Prisma (as FKs
+/// ficam no SQL). Só a gerência do Financeiro cria; nada se apaga.
+model Transferencia {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Da sequência `transferencias_numero_seq`.
+  numero         Int      @unique @default(autoincrement())
+  companyId      String   @map("company_id")
+  contaOrigemId  String   @map("conta_origem_id") @db.Uuid
+  contaDestinoId String   @map("conta_destino_id") @db.Uuid
+  valor          Decimal  @db.Decimal(14, 2)
+  /// O início do dia de Manaus.
+  dia            DateTime @db.Timestamptz(6)
+  descricao      String
+  criadaPorId    String?  @map("criada_por_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  contaOrigem  ContaCorrente @relation("TransferenciaOrigem", fields: [contaOrigemId], references: [id], onDelete: Restrict)
+  contaDestino ContaCorrente @relation("TransferenciaDestino", fields: [contaDestinoId], references: [id], onDelete: Restrict)
+  pernas       Lancamento[]
+
+  @@unique([id, companyId])
+  @@index([contaOrigemId])
+  @@index([contaDestinoId])
+  @@map("transferencias")
+}
+
+/// O vínculo de uma categoria do Plugga OS com o OMIE (PLU-342), do conector. A empresa é
+/// a da categoria (chave composta no banco). A aplicação só lê; a importação grava.
+model OmieCategoria {
+  categoriaId String    @id @map("categoria_id") @db.Uuid
+  companyId   String    @map("company_id")
+  omieCodigo  String    @map("omie_codigo")
+  lidaEm      DateTime? @map("lida_em") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  categoria CategoriaFinanceira @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
+  company   Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, omieCodigo])
+  @@map("omie_categorias")
+}
+
+/// O vínculo de uma conta corrente do Plugga OS com o OMIE (PLU-342), do conector.
+model OmieContaCorrente {
+  contaCorrenteId String    @id @map("conta_corrente_id") @db.Uuid
+  companyId       String    @map("company_id")
+  omieCodigo      String    @map("omie_codigo")
+  lidaEm          DateTime? @map("lida_em") @db.Timestamptz(6)
+  updatedAt       DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  contaCorrente ContaCorrente @relation(fields: [contaCorrenteId], references: [id], onDelete: Restrict)
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, omieCodigo])
+  @@map("omie_contas_correntes")
 }
 
 /// Saída (conta a pagar) ou entrada (cobrança de um cliente numa competência).
@@ -2867,7 +3032,8 @@ model Lancamento {
   companyId                  String                   @map("company_id")
   fornecedorId               String?                  @map("fornecedor_id") @db.Uuid
   clientId                   String?                  @map("client_id") @db.Uuid
-  categoriaId                String                   @map("categoria_id") @db.Uuid
+  /// Nula na despesa ainda não classificada (CC14); a cobrança sempre tem (CHECK).
+  categoriaId                String?                  @map("categoria_id") @db.Uuid
   contaCorrenteId            String?                  @map("conta_corrente_id") @db.Uuid
   descricao                  String
   valor                      Decimal                  @db.Decimal(14, 2)
@@ -2880,7 +3046,11 @@ model Lancamento {
   observacao                 String?
   origem                     FinanceiroOrigem
   pedidoDeCompraId           String?                  @unique @map("pedido_de_compra_id") @db.Uuid
-  omieEstado                 FinanceiroEstadoOmie     @default(nao_enviado) @map("omie_estado")
+  /// O projeto (obra) do lançamento, para o Centro de custo (PLU-362). No SQL a FK é composta
+  /// `(obra_id, company_id)` (mesma empresa); o gatilho exige projeto ativo, recusa projeto em transferência
+  /// e em lançamento cancelado, e na conta da compra o valor vem do pedido e não muda.
+  obraId                     String?                  @map("obra_id") @db.Uuid
+  omieEstado                FinanceiroEstadoOmie     @default(nao_enviado) @map("omie_estado")
   omieCodigo                 String?                  @map("omie_codigo")
   omieMotivo                 String?                  @map("omie_motivo")
   criadoPorId                String?                  @map("criado_por_id") @db.Uuid
@@ -2901,6 +3071,8 @@ model Lancamento {
   liquidadoEm                DateTime?                @map("liquidado_em") @db.Timestamptz(6)
   conciliadoEm               DateTime?                @map("conciliado_em") @db.Timestamptz(6)
   conciliadoPorId            String?                  @map("conciliado_por_id") @db.Uuid
+  /// "Marcar pendente" na conciliação: o pago que ainda não apareceu no extrato.
+  conciliacaoMarcada         Boolean                  @default(false) @map("conciliacao_marcada")
   canceladoEm                DateTime?                @map("cancelado_em") @db.Timestamptz(6)
   canceladoPorId             String?                  @map("cancelado_por_id") @db.Uuid
   cancelamentoMotivo         String?                  @map("cancelamento_motivo")
@@ -2918,9 +3090,10 @@ model Lancamento {
   company                  Company             @relation(fields: [companyId], references: [id])
   fornecedor               Fornecedor?         @relation(fields: [fornecedorId], references: [id])
   client                   Client?             @relation(fields: [clientId], references: [id])
-  categoria                CategoriaFinanceira @relation(fields: [categoriaId], references: [id])
+  categoria                CategoriaFinanceira? @relation(fields: [categoriaId], references: [id])
   contaCorrente            ContaCorrente?      @relation(fields: [contaCorrenteId], references: [id])
   pedidoDeCompra           PedidoDeCompra?     @relation(fields: [pedidoDeCompraId], references: [id])
+  obra                     Obra?               @relation(fields: [obraId], references: [id], onDelete: Restrict)
   criadoPor                User?               @relation("LancamentoCriadoPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
   aprovadoPor              User?               @relation("LancamentoAprovadoPor", fields: [aprovadoPorId], references: [id], onDelete: SetNull)
   pagamentoRegistradoPor   User?               @relation("LancamentoPagamentoRegistradoPor", fields: [pagamentoRegistradoPorId], references: [id], onDelete: SetNull)
@@ -2933,14 +3106,45 @@ model Lancamento {
   anexos                  AnexoDeLancamento[]
   historico               HistoricoDeLancamento[]
   ucs                     UcDeLancamento[]
+  notasFiscais            NotaFiscal[]
   omieEnvios              OmieEnvio[]
+  /// O estado no OMIE, do conector; sem linha, `nao_enviado`.
+  omie                    OmieLancamento?
+  /// A linha do extrato bancário conciliada com o lançamento (PLU-339).
+  movimentoDoExtrato      MovimentoDoExtrato? @relation("ParDaConciliacao")
+  /// A linha do extrato de que o lançamento nasceu na Conciliação (criação guiada, tarifa ou a
+  /// perna da transferência), conciliada ou não; gravada uma vez, não muda (gatilho).
+  movimentoDeOrigemId     String?             @map("movimento_de_origem_id") @db.Uuid
+  movimentoDeOrigem       MovimentoDoExtrato? @relation("LancamentoDaLinhaDoExtrato", fields: [movimentoDeOrigemId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// A transferência entre contas da perna (C6); a perna leva o número dela (TR-0001).
+  transferenciaId         String?             @map("transferencia_id") @db.Uuid
+  transferencia           Transferencia?      @relation(fields: [transferenciaId], references: [id], onDelete: Restrict)
 
-  @@unique([tipo, numero])
+  // (tipo, numero) é único fora das transferências: índice parcial `lancamentos_tipo_numero_key` no SQL.
+  /// A chave que o vínculo da nota fiscal usa: o banco garante mesma empresa e mesmo sentido (PLU-361).
+  @@unique([id, companyId, tipo], map: "lancamentos_id_company_id_tipo_key")
   @@index([vencimento])
   @@index([tipo, etapa])
   @@index([fornecedorId])
   @@index([clientId])
   @@map("lancamentos")
+}
+
+/// O estado do lançamento no OMIE (PLU-342), do conector: derivado dos envios pelo
+/// gatilho, que é o único a gravar. A aplicação só lê.
+model OmieLancamento {
+  lancamentoId String               @id @map("lancamento_id") @db.Uuid
+  companyId    String               @map("company_id")
+  estado       FinanceiroEstadoOmie @default(nao_enviado)
+  codigo       String?
+  motivo       String?
+  updatedAt    DateTime             @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  lancamento Lancamento @relation(fields: [lancamentoId], references: [id], onDelete: Restrict)
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
+  @@index([companyId])
+  @@map("omie_lancamentos")
 }
 
 /// A conferência do par do OMIE de uma empresa (PLU-342): o último ListarEmpresas,
@@ -3078,6 +3282,122 @@ model HistoricoDeLancamento {
 
   @@index([lancamentoId, em])
   @@map("historico_de_lancamento")
+}
+
+// ---------------------------------------------------------------- Notas fiscais (PLU-361)
+
+enum NotaFiscalModelo {
+  nfe
+  nfse
+  outra
+
+  @@map("nota_fiscal_modelo")
+}
+
+enum NotaFiscalEstado {
+  viva
+  cancelada
+  excluida
+
+  @@map("nota_fiscal_estado")
+}
+
+/// Nota fiscal do Financeiro (PLU-361): de entrada (receita, de um cliente do CRM) ou de saída
+/// (despesa, de um fornecedor). Não se apaga: cancelar (com motivo) a deixa na lista, sem vínculo;
+/// "excluir" (só para registro por engano) a marca como excluída. O banco garante o vínculo com o
+/// lançamento da mesma empresa e do mesmo sentido (chave composta), um lançamento com uma nota viva
+/// no máximo, o número único por emitente e a chave de acesso única: os índices parciais
+/// `notas_fiscais_numero_key`, `notas_fiscais_chave_acesso_key` e `notas_fiscais_lancamento_viva_key`
+/// (e os de lista) vivem só no SQL, como o do lançamento.
+model NotaFiscal {
+  id                 String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tipo               FinanceiroTipoLancamento
+  companyId          String           @map("company_id")
+  modelo             NotaFiscalModelo
+  numero             String
+  serie              String?
+  chaveAcesso        String?          @map("chave_acesso")
+  emitidaEm          DateTime         @map("emitida_em") @db.Timestamptz(6)
+  valor              Decimal          @db.Decimal(14, 2)
+  clientId           String?          @map("client_id") @db.Uuid
+  fornecedorId       String?          @map("fornecedor_id") @db.Uuid
+  lancamentoId       String?          @map("lancamento_id") @db.Uuid
+  arquivoChave       String?          @map("arquivo_chave")
+  arquivoNome        String?          @map("arquivo_nome")
+  arquivoTamanho     Int?             @map("arquivo_tamanho")
+  arquivoTipo        String?          @map("arquivo_tipo")
+  /// O que o XML de NF-e anexado diz: a correção e a troca conferem contra isto.
+  xmlNumero          String?          @map("xml_numero")
+  xmlSerie           String?          @map("xml_serie")
+  xmlChave           String?          @map("xml_chave")
+  /// O que o arquivo disse e vale conferir; o gatilho o leva ao marco de registro do histórico.
+  avisosDoRegistro   String[]         @default([]) @map("avisos_do_registro")
+  estado             NotaFiscalEstado @default(viva)
+  canceladaEm        DateTime?        @map("cancelada_em") @db.Timestamptz(6)
+  canceladaPorId     String?          @map("cancelada_por_id") @db.Uuid
+  cancelamentoMotivo String?          @map("cancelamento_motivo")
+  excluidaEm         DateTime?        @map("excluida_em") @db.Timestamptz(6)
+  excluidaPorId      String?          @map("excluida_por_id") @db.Uuid
+  exclusaoMotivo     String?          @map("exclusao_motivo")
+  registradaEm       DateTime         @default(now()) @map("registrada_em") @db.Timestamptz(6)
+  registradaPorId    String           @map("registrada_por_id") @db.Uuid
+  atualizadaEm       DateTime         @default(now()) @map("atualizada_em") @db.Timestamptz(6)
+
+  company       Company                @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  client        Client?                @relation(fields: [clientId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  fornecedor    Fornecedor?            @relation(fields: [fornecedorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  lancamento    Lancamento?            @relation(fields: [lancamentoId, companyId, tipo], references: [id, companyId, tipo], onDelete: Restrict, onUpdate: Restrict, map: "notas_fiscais_lancamento_fkey")
+  registradaPor User                   @relation("NotaFiscalRegistradaPor", fields: [registradaPorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  canceladaPor  User?                  @relation("NotaFiscalCanceladaPor", fields: [canceladaPorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  excluidaPor   User?                  @relation("NotaFiscalExcluidaPor", fields: [excluidaPorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  historico     HistoricoDeNotaFiscal[]
+
+  @@index([clientId])
+  @@index([fornecedorId])
+  @@map("notas_fiscais")
+}
+
+/// A linha do tempo da nota (PLU-361). Só de inserção; `dados` guarda o antes e o depois da correção e
+/// `texto` é o motivo, como a pessoa escreveu. `seq` é a ordem de gravação.
+model HistoricoDeNotaFiscal {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  seq          BigInt   @default(autoincrement())
+  notaFiscalId String   @map("nota_fiscal_id") @db.Uuid
+  tipo         String
+  em           DateTime @default(now()) @db.Timestamptz(6)
+  porId        String?  @map("por_id") @db.Uuid
+  dados        Json     @default("{}") @db.JsonB
+  texto        String?
+
+  notaFiscal NotaFiscal @relation(fields: [notaFiscalId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "historico_de_nota_fiscal_nota_fkey")
+  por        User?      @relation(fields: [porId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([notaFiscalId, em], map: "historico_de_nota_fiscal_nota_idx")
+  @@map("historico_de_nota_fiscal")
+}
+
+/// Relatório ou modelo salvo da equipe do Financeiro (PLU-360, R4): só a definição (modelo, filtros e período, que é
+/// um atalho OU duas datas); os valores são sempre recalculados ao abrir. `filtros` é validado pelo contrato do
+/// modelo (`filtrosDoRelatorioSchema`); o banco confere a espécie, o modelo e o período (CHECK). O autor e a
+/// espécie não mudam (gatilho). `updated_at` é do banco (gatilho): o "Gerado em" da tela. Sem `@updatedAt`
+/// para o Prisma não mandar o campo. O índice `(especie, updated_at DESC)` vive só no SQL.
+model RelatorioDoFinanceiro {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  criadoPorId String    @map("criado_por_id") @db.Uuid
+  especie     String
+  nome        String
+  modelo      String
+  filtros     Json      @default("{}") @db.JsonB
+  atalho      String?
+  de          DateTime? @db.Date
+  ate         DateTime? @db.Date
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  criadoPor User @relation("RelatorioDoFinanceiroCriadoPor", fields: [criadoPorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([criadoPorId], map: "relatorios_do_financeiro_criado_por_id_idx")
+  @@map("relatorios_do_financeiro")
 }
 
 /// As UCs listadas dentro da cobrança (F3).

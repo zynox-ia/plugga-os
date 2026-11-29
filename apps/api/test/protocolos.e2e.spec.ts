@@ -1,5 +1,4 @@
 import type { INestApplication } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -77,19 +76,5 @@ describe("protocolos na distribuidora (e2e)", () => {
     await engenharia(http().patch("/protocolos/distribuidoras/Nova%20X")).send({ ativa: false }).expect(400);
     await engenharia(http().patch("/protocolos/distribuidoras/amazonas-energia")).send({ agenciaVirtualUrl: "http://agencia.exemplo.com.br" }).expect(400);
     await engenharia(http().patch("/protocolos/distribuidoras/amazonas-energia")).send({ agenciaVirtualUrl: "https://agencia.exemplo.com.br/servicos" }).expect(200);
-  });
-
-  it("com o portão da Engenharia fechado, tudo responde 404 antes da sessão", async () => {
-    const config = app.get(ConfigService);
-    const original = config.get.bind(config);
-    const espiao = vi.spyOn(config, "get").mockImplementation(((chave: string, ...resto: unknown[]) =>
-      chave === "ENGENHARIA_LIGADA" ? false : (original as (k: string, ...r: unknown[]) => unknown)(chave, ...resto)) as typeof config.get);
-    try {
-      await operacional(http().get("/protocolos")).expect(404);
-      await http().get("/protocolos").expect(404);
-      await http().post(`/protocolos/${ID}/verificacoes`).expect(404);
-    } finally {
-      espiao.mockRestore();
-    }
   });
 });

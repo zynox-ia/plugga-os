@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
-import { acaoDoLancamentoSchema, criarCobrancaSchema, criarContaAPagarSchema, listarLancamentosQuerySchema, quadroFinanceiroQuerySchema } from "@plugga/shared";
+import { acaoDoLancamentoSchema, criarCobrancaSchema, criarContaAPagarSchema, editarLancamentoSchema, listarLancamentosQuerySchema, quadroFinanceiroQuerySchema } from "@plugga/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AuditAppender } from "../src/audit/audit-appender.js";
@@ -33,13 +33,19 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
   const sessao = randomBytes(32).toString("hex");
   const comoAdmin = <T>(fazer: () => Promise<T>) => contextoBanco.run({ sessionHash: sessao, agentHash: undefined }, fazer);
   const papel = papelNoFinanceiro({ plataforma: "admin", departamentos: [] });
-  const ids = { fornecedor: "", cliente: "", despesaPlugga: "", despesaWaze: "", receitaPlugga: "", contaPlugga: "", contaWaze: "" };
+  const ids = { fornecedor: "", cliente: "", despesaPlugga: "", despesaWaze: "", receitaPlugga: "", contaPlugga: "", contaWaze: "", obra: "", obraWaze: "", obraInativa: "", obraOutra: "" };
+  const comoRuntime = <T>(fazer: (tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0]) => Promise<T>) => prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe("SET LOCAL ROLE plugga_runtime");
+    await tx.$executeRaw`SELECT set_config('plugga.session_hash', ${sessao}, true)`;
+    return fazer(tx);
+  });
 
   const novaConta = (dados: Record<string, unknown> = {}) => repositorio.criarContaAPagar(criarContaAPagarSchema.parse({
     empresa: "plugga", fornecedorId: ids.fornecedor, categoriaId: ids.despesaPlugga, contaCorrenteId: ids.contaPlugga,
     descricao: `${marca} conta`, valor: "100.00", vencimento: "2026-11-30", forma: "boleto", ...dados,
   }), principal);
-  const agir = (id: string, acao: unknown) => repositorio.executarAcao(id, acaoDoLancamentoSchema.parse(acao), principal, papel, AGORA);
+  // A NF da cobrança é uma nota: as funções do banco que dão o cliente a ela conferem a tela pela sessão.
+  const agir = (id: string, acao: unknown) => comoAdmin(() => repositorio.executarAcao(id, acaoDoLancamentoSchema.parse(acao), principal, papel, AGORA));
   const novaCobranca = async (competencia: string) => (await prisma.lancamento.create({
     data: { tipo: "entrada", companyId: "plugga", clientId: ids.cliente, categoriaId: ids.receitaPlugga, descricao: `${marca} cobrança ${competencia}`, valor: 50, vencimento: AGORA, competencia, etapa: "gerada", origem: "cobranca_manual" },
     select: { id: true },
@@ -65,6 +71,12 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     ids.receitaPlugga = (await categoria("plugga", `9.02.${sufixo}`, "receita")).id;
     ids.contaPlugga = (await prisma.contaCorrente.create({ data: { companyId: "plugga", omieCodigo: `${marca}-p`, nome: `${marca} conta P` } })).id;
     ids.contaWaze = (await prisma.contaCorrente.create({ data: { companyId: "waze", omieCodigo: `${marca}-w`, nome: `${marca} conta W` } })).id;
+    // Projetos (obras) do centro de custo: dois ativos na Plugga, um na Waze e um inativo.
+    const obra = (companyId: string, nome: string, ativa = true) => prisma.obra.create({ data: { companyId, nome: `${marca} ${nome}`, ativa } }).then((o) => o.id);
+    ids.obra = await obra("plugga", "projeto A");
+    ids.obraOutra = await obra("plugga", "projeto B");
+    ids.obraWaze = await obra("waze", "projeto W");
+    ids.obraInativa = await obra("plugga", "projeto inativo", false);
   }, PRAZO_MS);
 
   afterAll(async () => {
@@ -72,12 +84,19 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     await prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
       const lancamentos = { lancamento: { descricao: { startsWith: marca } } };
+      // As NFs das cobranças são notas (PLU-361): saem antes dos lançamentos que elas citam.
+      await tx.$executeRaw`DELETE FROM public.historico_de_nota_fiscal WHERE nota_fiscal_id IN (SELECT n.id FROM public.notas_fiscais n JOIN public.lancamentos l ON l.id = n.lancamento_id WHERE l.descricao LIKE ${`${marca}%`})`;
+      await tx.$executeRaw`DELETE FROM public.notas_fiscais WHERE lancamento_id IN (SELECT id FROM public.lancamentos WHERE descricao LIKE ${`${marca}%`})`;
       await tx.omieEnvio.deleteMany({ where: lancamentos });
+      await tx.omieLancamento.deleteMany({ where: lancamentos });
       await tx.anexoDeLancamento.deleteMany({ where: lancamentos });
       await tx.historicoDeLancamento.deleteMany({ where: lancamentos });
       await tx.ucDeLancamento.deleteMany({ where: lancamentos });
       await tx.consumerUnit.deleteMany({ where: { code: { startsWith: marca } } });
       await tx.lancamento.deleteMany({ where: { descricao: { startsWith: marca } } });
+      await tx.transferencia.deleteMany({ where: { descricao: { startsWith: marca } } });
+      await tx.pedidoDeCompra.deleteMany({ where: { titulo: { startsWith: marca } } });
+      await tx.obra.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.categoriaFinanceira.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.contaCorrente.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.fornecedor.deleteMany({ where: { nome: { startsWith: marca } } });
@@ -110,6 +129,32 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     await expect(prisma.lancamento.create({
       data: { tipo: "saida", companyId: "plugga", fornecedorId: ids.fornecedor, categoriaId: ids.despesaWaze, descricao: `${marca} x`, valor: 1, vencimento: AGORA, etapa: "aberta", origem: "avulsa" },
     })).rejects.toThrow();
+  }, PRAZO_MS);
+
+  it("conta sem categoria (CC14): nasce, aparece na lista e na ficha pedindo a classificação, é aprovada, e classificar é editar", async () => {
+    const id = await novaConta({ categoriaId: undefined, descricao: `${marca} sem categoria` });
+    const ficha = await repositorio.obter(id, papel, AGORA);
+    expect(ficha.categoria).toBeNull();
+    expect(ficha.pendencias[0]).toEqual({ texto: "Classificar a categoria", feito: false });
+    expect((await listar({ busca: `${marca} sem categoria` })).itens.map((i) => [i.id, i.categoria])).toEqual([[id, null]]);
+    await agir(id, { acao: "aprovar" });
+    await repositorio.editar(id, { categoriaId: ids.despesaPlugga }, principal, papel);
+    const classificada = await repositorio.obter(id, papel, AGORA);
+    expect(classificada.categoria?.id).toBe(ids.despesaPlugga);
+    expect(classificada.pendencias.map((p) => p.texto)).not.toContain("Classificar a categoria");
+    // A categoria de outra empresa segue recusada na classificação.
+    const outra = await novaConta({ categoriaId: undefined });
+    await expect(repositorio.editar(outra, { categoriaId: ids.despesaWaze }, principal, papel)).rejects.toBeInstanceOf(RequisicaoInvalida);
+  }, PRAZO_MS);
+
+  it("a despesa pode ficar sem categoria (CC14); a cobrança não", async () => {
+    const despesa = await novaConta();
+    await prisma.$executeRaw`UPDATE public.lancamentos SET categoria_id = NULL WHERE id = ${despesa}::uuid`;
+    // Classificar de novo vale; e a categoria de outra empresa segue recusada pela chave composta.
+    await expect(prisma.$executeRaw`UPDATE public.lancamentos SET categoria_id = ${ids.despesaWaze}::uuid WHERE id = ${despesa}::uuid`).rejects.toThrow();
+    await prisma.$executeRaw`UPDATE public.lancamentos SET categoria_id = ${ids.despesaPlugga}::uuid WHERE id = ${despesa}::uuid`;
+    const cobranca = await novaCobranca("2026-09");
+    await expect(prisma.$executeRaw`UPDATE public.lancamentos SET categoria_id = NULL WHERE id = ${cobranca}::uuid`).rejects.toThrow(/lancamentos_entrada_com_categoria/);
   }, PRAZO_MS);
 
   it("tipo, número, empresa e origem não mudam", async () => {
@@ -234,7 +279,7 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
 
   it("depois do boleto, corrigir o valor exige o boleto novo; os comprovantes do período saem com o nome padronizado", async () => {
     const id = await novaCobranca("2027-07");
-    await agir(id, { acao: "registrar_nf", numero: "NFS-e 7" });
+    await agir(id, { acao: "registrar_nf", numero: "7" });
     await anexar(id, "boleto");
     await agir(id, { acao: "registrar_boleto" });
     // O relógio dos anexos deste teste anda à frente do das ações: o registro do boleto vem depois do anexo.
@@ -255,9 +300,24 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     expect((await repositorio.comprovantesDoPeriodo({ de: "2026-11-22", ate: "2026-11-22", tipos: ["saida"] }, 500)).itens.filter((i) => i.nomePadronizado.includes(`${marca} Cliente`))).toHaveLength(0);
   }, PRAZO_MS);
 
+  it("o ZIP do período inclui o comprovante liquidado às 23:59 do último dia, e não o do dia seguinte (PLU-337)", async () => {
+    const id = await novaCobranca("2027-08");
+    await agir(id, { acao: "registrar_nf", numero: "8" });
+    await anexar(id, "boleto");
+    await agir(id, { acao: "registrar_boleto" });
+    await anexar(id, "comprovante");
+    await agir(id, { acao: "registrar_recebimento", contaCorrenteId: ids.contaPlugga, recebidoEm: "2026-11-20", valor: "50.00" });
+    // Dado legado ou importado, com hora: 20/11 às 23:59:30 em Manaus (03:59:30Z do dia 21).
+    await prisma.$executeRaw`UPDATE public.lancamentos SET recebido_em = '2026-11-21 03:59:30+00' WHERE id = ${id}::uuid`;
+    const doDia = (dia: string) => comoAdmin(() => repositorio.comprovantesDoPeriodo({ de: dia, ate: dia, tipos: ["entrada"] }, 500));
+    const nomes = (r: Awaited<ReturnType<typeof doDia>>) => r.itens.filter((i) => i.nomePadronizado.includes(`${marca} Cliente`) && i.nomePadronizado.includes(" · R$ 50,00") && i.nomePadronizado.startsWith("2026-11-20"));
+    expect(nomes(await doDia("2026-11-20"))).toHaveLength(1);
+    expect(nomes(await doDia("2026-11-21"))).toHaveLength(0);
+  }, PRAZO_MS);
+
   it("a cobrança anda NF → boleto (com o anexo) → envio → cobrança → recebimento", async () => {
     const id = await novaCobranca("2027-03");
-    await agir(id, { acao: "registrar_nf", numero: "NFS-e 2026/000402" });
+    await agir(id, { acao: "registrar_nf", numero: "402" });
     await expect(agir(id, { acao: "registrar_boleto" })).rejects.toMatchObject({ detalhes: [{ campo: "boleto" }] });
     await anexar(id, "boleto");
     await agir(id, { acao: "registrar_boleto" });
@@ -265,7 +325,7 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     await agir(id, { acao: "registrar_cobranca", canal: "WhatsApp", nota: "Pediu a 2ª via" });
     await agir(id, { acao: "registrar_recebimento", contaCorrenteId: ids.contaPlugga, recebidoEm: "2026-11-23", valor: "48.00" });
     const detalhe = await repositorio.obter(id, papel, AGORA);
-    expect(detalhe).toMatchObject({ etapa: "recebida", nf: { numero: "NFS-e 2026/000402" }, envio: { canal: "E-mail" }, marcos: { recebido: { valor: "48.00" } } });
+    expect(detalhe).toMatchObject({ etapa: "recebida", nf: { numero: "402" }, envio: { canal: "E-mail" }, marcos: { recebido: { valor: "48.00" } } });
     expect(detalhe.cobrancas).toEqual([expect.objectContaining({ canal: "WhatsApp", nota: "Pediu a 2ª via" })]);
     // O canal é texto livre: fica no lançamento e na linha do tempo, nunca no evento.
     const eventos = await prisma.eventLog.findMany({ where: { entityId: id }, select: { payload: true } });
@@ -330,8 +390,18 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     expect(resposta.itens.every((i) => i.tipo === "saida")).toBe(true);
     expect(resposta.resumo).toMatchObject({ aReceber: null, saldoProjetado: null, vencidos: { aReceber: null } });
     expect(resposta.alcance).toEqual({ saidas: true, entradas: false });
-    // O modo só-resumo devolve os mesmos metric cards da lista.
-    expect(await repositorio.resumo(soPagar, undefined, AGORA)).toEqual((await repositorio.listar(listarLancamentosQuerySchema.parse({}), soPagar, AGORA)).resumo);
+    // O modo só-resumo devolve os mesmos metric cards da lista. Os dois somam o banco
+    // inteiro, e os outros arquivos do test:financeiro gravam em paralelo: compara um par
+    // lido sem escrita no meio (a mesma leitura antes e depois), até 5 tentativas.
+    let par: [unknown, unknown] = [null, undefined];
+    for (let tentativa = 0; tentativa < 5; tentativa++) {
+      const antes = await repositorio.resumo(soPagar, undefined, AGORA);
+      const daLista = (await repositorio.listar(listarLancamentosQuerySchema.parse({}), soPagar, AGORA)).resumo;
+      const depois = await repositorio.resumo(soPagar, undefined, AGORA);
+      par = [antes, daLista];
+      if (JSON.stringify(antes) === JSON.stringify(depois)) break;
+    }
+    expect(par[0]).toEqual(par[1]);
     const entrada = await novaCobranca("2027-01");
     await expect(repositorio.obter(entrada, soPagar, AGORA)).rejects.toBeInstanceOf(NaoEncontrado);
     // Com Conciliação o RLS deixa alterar a entrada; quem barra é a aplicação, que opera só o tipo da tela.
@@ -352,4 +422,243 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     expect(Number(preparo.totalSaidas)).toBeGreaterThan(0);
     expect(Number(preparo.totalEntradas)).toBeGreaterThan(0);
   }, PRAZO_MS);
+
+  describe("projeto do lançamento (Centro de custo, PLU-362 F1)", () => {
+    const projetoDe = async (id: string) => (await prisma.lancamento.findUniqueOrThrow({ where: { id }, select: { obraId: true } })).obraId;
+    const gravarProjeto = (id: string, obraId: string | null) => comoRuntime((tx) => tx.$executeRaw`UPDATE public.lancamentos SET obra_id = ${obraId}::uuid WHERE id = ${id}::uuid`);
+    const contaPaga = async () => {
+      const id = await novaConta();
+      await agir(id, { acao: "aprovar" });
+      await anexar(id, "comprovante");
+      await agir(id, { acao: "registrar_pagamento", forma: "pix", contaCorrenteId: ids.contaPlugga, pagoEm: "2026-11-23" });
+      return id;
+    };
+    const saidaNova = (obraId: string | null, companyId = "plugga") => prisma.lancamento.create({
+      data: { tipo: "saida", companyId, fornecedorId: ids.fornecedor, descricao: `${marca} com projeto`, valor: 10, vencimento: AGORA, etapa: "aberta", origem: "avulsa", obraId },
+      select: { id: true },
+    }).then((l) => l.id);
+
+    it("nasce com o projeto da mesma empresa e sem projeto por padrão; a cobrança também leva projeto", async () => {
+      expect(await projetoDe(await novaConta())).toBeNull();
+      expect(await projetoDe(await saidaNova(ids.obra))).toBe(ids.obra);
+      const cobranca = await prisma.lancamento.create({
+        data: { tipo: "entrada", companyId: "plugga", clientId: ids.cliente, categoriaId: ids.receitaPlugga, descricao: `${marca} cobrança com projeto`, valor: 50, vencimento: AGORA, competencia: "2031-03", etapa: "gerada", origem: "cobranca_manual", obraId: ids.obra },
+        select: { id: true, obraId: true },
+      });
+      expect(cobranca.obraId).toBe(ids.obra);
+    }, PRAZO_MS);
+
+    it("o banco recusa projeto de outra empresa, na criação e na troca", async () => {
+      await expect(saidaNova(ids.obraWaze)).rejects.toThrow(/lancamentos_obra_da_empresa_fkey/);
+      const id = await saidaNova(ids.obra);
+      await expect(gravarProjeto(id, ids.obraWaze)).rejects.toThrow(/lancamentos_obra_da_empresa_fkey/);
+      expect(await projetoDe(id)).toBe(ids.obra);
+    }, PRAZO_MS);
+
+    it("o banco recusa projeto inativo, na criação e na troca, mas deixa tirar o projeto e manter o já vinculado", async () => {
+      await expect(saidaNova(ids.obraInativa)).rejects.toThrow(/PROJETO_DO_LANCAMENTO_INATIVO/);
+      const id = await saidaNova(ids.obra);
+      await expect(gravarProjeto(id, ids.obraInativa)).rejects.toThrow(/PROJETO_DO_LANCAMENTO_INATIVO/);
+      // Desativar o projeto depois não bloqueia o lançamento já vinculado, nem editar outro campo dele.
+      const velho = await saidaNova(ids.obraOutra);
+      await prisma.obra.update({ where: { id: ids.obraOutra }, data: { ativa: false } });
+      await prisma.lancamento.update({ where: { id: velho }, data: { observacao: "segue valendo" } });
+      expect(await projetoDe(velho)).toBe(ids.obraOutra);
+      await expect(gravarProjeto(id, ids.obraOutra)).rejects.toThrow(/PROJETO_DO_LANCAMENTO_INATIVO/);
+      await gravarProjeto(velho, null);
+      expect(await projetoDe(velho)).toBeNull();
+      await prisma.obra.update({ where: { id: ids.obraOutra }, data: { ativa: true } });
+    }, PRAZO_MS);
+
+    it("transferência entre contas não tem projeto, nem ao criar a perna nem depois", async () => {
+      const outraConta = (await prisma.contaCorrente.create({ data: { companyId: "plugga", omieCodigo: `${marca}-t`, nome: `${marca} conta T` } })).id;
+      const transferencia = await prisma.transferencia.create({
+        data: { companyId: "plugga", contaOrigemId: ids.contaPlugga, contaDestinoId: outraConta, valor: 10, dia: AGORA, descricao: `${marca} transferência` },
+      });
+      const perna = (obraId: string | null) => prisma.lancamento.create({
+        data: { tipo: "saida", companyId: "plugga", transferenciaId: transferencia.id, contaCorrenteId: ids.contaPlugga, descricao: `${marca} perna`, valor: 10, vencimento: AGORA, etapa: "paga", origem: "transferencia", pagoEm: AGORA, pagamentoRegistradoEm: AGORA, obraId },
+        select: { id: true },
+      });
+      await expect(perna(ids.obra)).rejects.toThrow(/lancamentos_transferencia_sem_projeto/);
+      const { id } = await perna(null);
+      await expect(gravarProjeto(id, ids.obra)).rejects.toThrow(/lancamentos_transferencia_sem_projeto/);
+      expect(await projetoDe(id)).toBeNull();
+    }, PRAZO_MS);
+
+    it("B3: o projeto se vincula, troca e tira com o lançamento já pago, e só o projeto muda", async () => {
+      const id = await contaPaga();
+      const antes = await prisma.lancamento.findUniqueOrThrow({ where: { id } });
+      await gravarProjeto(id, ids.obra);
+      expect(await projetoDe(id)).toBe(ids.obra);
+      await gravarProjeto(id, ids.obraOutra);
+      expect(await projetoDe(id)).toBe(ids.obraOutra);
+      await gravarProjeto(id, null);
+      await gravarProjeto(id, ids.obra);
+      const depois = await prisma.lancamento.findUniqueOrThrow({ where: { id } });
+      expect({ ...depois, obraId: null }).toEqual({ ...antes, obraId: null });
+      expect(depois.obraId).toBe(ids.obra);
+      // A mesma coisa vale para a cobrança já recebida: o projeto não depende da etapa.
+      const recebida = await prisma.lancamento.create({
+        data: { tipo: "entrada", companyId: "plugga", clientId: ids.cliente, categoriaId: ids.receitaPlugga, descricao: `${marca} cobrança recebida`, valor: 50, vencimento: AGORA, competencia: "2031-04", etapa: "recebida", origem: "cobranca_manual", recebidoEm: AGORA, valorRecebido: 50, recebimentoRegistradoEm: AGORA },
+        select: { id: true },
+      });
+      await gravarProjeto(recebida.id, ids.obra);
+      expect(await projetoDe(recebida.id)).toBe(ids.obra);
+    }, PRAZO_MS);
+
+    it("B3: lançamento cancelado não troca de projeto, nem vincula, nem tira", async () => {
+      const comProjeto = await saidaNova(ids.obra);
+      const semProjeto = await novaConta();
+      for (const id of [comProjeto, semProjeto]) await agir(id, { acao: "cancelar", motivo: "Lançada por engano" });
+      await expect(gravarProjeto(comProjeto, ids.obraOutra)).rejects.toThrow(/PROJETO_DO_LANCAMENTO_CANCELADO/);
+      await expect(gravarProjeto(comProjeto, null)).rejects.toThrow(/PROJETO_DO_LANCAMENTO_CANCELADO/);
+      await expect(gravarProjeto(semProjeto, ids.obra)).rejects.toThrow(/PROJETO_DO_LANCAMENTO_CANCELADO/);
+      expect(await projetoDe(comProjeto)).toBe(ids.obra);
+      expect(await projetoDe(semProjeto)).toBeNull();
+      // Cancelar e mudar o projeto no mesmo comando também é recusado.
+      const aberta = await saidaNova(ids.obra);
+      await expect(comoRuntime((tx) => tx.$executeRaw`UPDATE public.lancamentos SET obra_id = ${ids.obraOutra}::uuid, cancelado_em = now(), cancelamento_motivo = 'x' WHERE id = ${aberta}::uuid`))
+        .rejects.toThrow(/PROJETO_DO_LANCAMENTO_CANCELADO/);
+    }, PRAZO_MS);
+  });
+
+  describe("projeto do lançamento pela API (Centro de custo, PLU-362 F5)", () => {
+    const projetoDe = async (id: string) => (await prisma.lancamento.findUniqueOrThrow({ where: { id }, select: { obraId: true } })).obraId;
+    const ficha = (id: string) => comoAdmin(() => repositorio.obter(id, papel, AGORA));
+    const editar = (id: string, dados: Record<string, unknown>) => comoAdmin(() => repositorio.editar(id, editarLancamentoSchema.parse(dados), principal, papel));
+    const cobranca = (competencia: string, dados: Record<string, unknown> = {}) => comoAdmin(() => repositorio.criarCobranca(criarCobrancaSchema.parse({
+      empresa: "plugga", clientId: ids.cliente, competencia, categoriaId: ids.receitaPlugga, descricao: `${marca} cobrança ${competencia}`,
+      valor: "80.00", vencimento: "2032-06-10", ...dados,
+    }), principal));
+    const contaPaga = async (dados: Record<string, unknown> = {}) => {
+      const id = await novaConta(dados);
+      await agir(id, { acao: "aprovar" });
+      await anexar(id, "comprovante");
+      await agir(id, { acao: "registrar_pagamento", forma: "pix", contaCorrenteId: ids.contaPlugga, pagoEm: "2026-11-23" });
+      return id;
+    };
+    const mensagem = (promessa: Promise<unknown>) => promessa.then(() => null, (e: Error) => e.message);
+
+    it("a conta a pagar e a cobrança nascem com o projeto, que sai no resumo e na ficha; sem projeto, é nulo", async () => {
+      const comProjeto = await novaConta({ projetoId: ids.obra });
+      const resumo = (await listar({ busca: `${marca} conta` })).itens.find((i) => i.id === comProjeto);
+      expect(resumo?.projeto).toEqual({ id: ids.obra, nome: `${marca} projeto A` });
+      expect((await ficha(comProjeto)).projeto).toEqual({ id: ids.obra, nome: `${marca} projeto A` });
+      expect(await projetoDe(comProjeto)).toBe(ids.obra);
+      expect((await ficha(await novaConta({ projetoId: null }))).projeto).toBeNull();
+      expect((await ficha(await novaConta())).projeto).toBeNull();
+      const entrada = await cobranca("2032-01", { projetoId: ids.obra });
+      expect(await projetoDe(entrada)).toBe(ids.obra);
+      expect((await ficha(entrada)).projeto).toEqual({ id: ids.obra, nome: `${marca} projeto A` });
+      expect(await projetoDe(await cobranca("2032-02"))).toBeNull();
+    }, PRAZO_MS);
+
+    it("as opções devolvem só os projetos ativos, com a empresa", async () => {
+      const { projetos } = await comoAdmin(() => repositorio.opcoes(papel));
+      const meus = (projetos ?? []).filter((p) => p.nome.startsWith(marca));
+      expect(meus.map((p) => p.id).sort()).toEqual([ids.obra, ids.obraOutra, ids.obraWaze].sort());
+      expect(meus.find((p) => p.id === ids.obraWaze)).toEqual({ id: ids.obraWaze, nome: `${marca} projeto W`, empresa: "waze" });
+      expect(meus.some((p) => p.id === ids.obraInativa)).toBe(false);
+    }, PRAZO_MS);
+
+    it("recusa, com a mensagem certa, projeto de outra empresa, inexistente ou inativo, na criação", async () => {
+      expect(await mensagem(novaConta({ projetoId: ids.obraWaze }))).toBe("O projeto é de outra empresa.");
+      expect(await mensagem(novaConta({ projetoId: ids.obraInativa }))).toBe("O projeto está inativo.");
+      expect(await mensagem(novaConta({ projetoId: randomUUID() }))).toBe("Escolha um projeto da empresa.");
+      expect(await mensagem(cobranca("2032-03", { projetoId: ids.obraWaze }))).toBe("O projeto é de outra empresa.");
+      expect(await mensagem(cobranca("2032-03", { projetoId: ids.obraInativa }))).toBe("O projeto está inativo.");
+      expect(await prisma.lancamento.count({ where: { descricao: `${marca} cobrança 2032-03` } })).toBe(0);
+      await expect(novaConta({ projetoId: ids.obraWaze })).rejects.toMatchObject({ detalhes: [{ campo: "projetoId" }] });
+    }, PRAZO_MS);
+
+    it("edita o projeto da conta aberta, troca e tira, e cada troca vai à linha do tempo com os nomes", async () => {
+      const id = await novaConta();
+      await editar(id, { projetoId: ids.obra });
+      expect((await ficha(id)).projeto?.id).toBe(ids.obra);
+      await editar(id, { projetoId: ids.obraOutra });
+      await editar(id, { projetoId: null });
+      expect(await projetoDe(id)).toBeNull();
+      const resumos = (await ficha(id)).linhaDoTempo.filter((e) => e.tipo === "projeto_alterado").map((e) => e.resumo);
+      expect(resumos).toHaveLength(3);
+      expect(resumos).toEqual(expect.arrayContaining([
+        `Projeto vinculado: ${marca} projeto A`,
+        `Projeto alterado de ${marca} projeto A para ${marca} projeto B`,
+        `Projeto retirado: ${marca} projeto B`,
+      ]));
+      // Enviar o mesmo projeto de novo não grava nem registra.
+      await editar(id, { projetoId: null });
+      expect((await ficha(id)).linhaDoTempo.filter((e) => e.tipo === "projeto_alterado")).toHaveLength(3);
+      // Junto com outro campo: o "editado" leva só o outro campo, e a troca tem o item próprio.
+      await editar(id, { projetoId: ids.obra, observacao: "com projeto" });
+      const historico = await prisma.historicoDeLancamento.findMany({ where: { lancamentoId: id, tipo: "editado" } });
+      expect(historico.map((h) => h.dados)).toEqual([{ campos: ["observacao"] }]);
+      const evento = await prisma.eventLog.findFirstOrThrow({ where: { entityId: id, eventName: "financeiro.lancamento.updated" }, orderBy: { occurredAt: "desc" } });
+      expect(JSON.stringify(evento.payload)).toContain("projetoId");
+    }, PRAZO_MS);
+
+    it("B3: troca o projeto de um lançamento já pago e de uma cobrança já recebida, só o projeto", async () => {
+      const id = await contaPaga({ projetoId: ids.obra });
+      const antes = await prisma.lancamento.findUniqueOrThrow({ where: { id } });
+      await editar(id, { projetoId: ids.obraOutra });
+      expect(await projetoDe(id)).toBe(ids.obraOutra);
+      const depois = await prisma.lancamento.findUniqueOrThrow({ where: { id } });
+      expect({ ...depois, obraId: null, updatedAt: null }).toEqual({ ...antes, obraId: null, updatedAt: null });
+      const f = await ficha(id);
+      expect(f).toMatchObject({ etapa: "paga", podeEditar: false, podeEditarProjeto: true, projeto: { id: ids.obraOutra } });
+      expect(f.linhaDoTempo.some((e) => e.tipo === "projeto_alterado" && e.resumo === `Projeto alterado de ${marca} projeto A para ${marca} projeto B`)).toBe(true);
+      // Pago, só o projeto muda: outro campo, sozinho ou junto, segue recusado.
+      expect(await mensagem(editar(id, { descricao: `${marca} outra` }))).toBe("Lançamento pago, recebido ou cancelado não se edita.");
+      expect(await mensagem(editar(id, { projetoId: ids.obra, descricao: `${marca} outra` }))).toBe("Depois de pago ou recebido, só o projeto muda.");
+      expect(await projetoDe(id)).toBe(ids.obraOutra);
+      await editar(id, { projetoId: null });
+      expect(await projetoDe(id)).toBeNull();
+      // O projeto de outra empresa e o inativo seguem recusados também no lançamento pago.
+      expect(await mensagem(editar(id, { projetoId: ids.obraWaze }))).toBe("O projeto é de outra empresa.");
+      expect(await mensagem(editar(id, { projetoId: ids.obraInativa }))).toBe("O projeto está inativo.");
+
+      const recebida = (await prisma.lancamento.create({
+        data: { tipo: "entrada", companyId: "plugga", clientId: ids.cliente, categoriaId: ids.receitaPlugga, descricao: `${marca} cobrança recebida F5`, valor: 50, vencimento: AGORA, competencia: "2032-04", etapa: "recebida", origem: "cobranca_manual", recebidoEm: AGORA, valorRecebido: 50, recebimentoRegistradoEm: AGORA },
+        select: { id: true },
+      })).id;
+      await editar(recebida, { projetoId: ids.obra });
+      expect(await projetoDe(recebida)).toBe(ids.obra);
+      expect((await ficha(recebida)).podeEditarProjeto).toBe(true);
+    }, PRAZO_MS);
+
+    it("recusa projeto na transferência, na conta da compra e no cancelado", async () => {
+      const outraConta = (await prisma.contaCorrente.create({ data: { companyId: "plugga", omieCodigo: `${marca}-f5`, nome: `${marca} conta F5` } })).id;
+      const transferencia = await prisma.transferencia.create({ data: { companyId: "plugga", contaOrigemId: ids.contaPlugga, contaDestinoId: outraConta, valor: 10, dia: AGORA, descricao: `${marca} transferência F5` } });
+      const perna = (await prisma.lancamento.create({
+        data: { tipo: "saida", companyId: "plugga", transferenciaId: transferencia.id, contaCorrenteId: ids.contaPlugga, descricao: `${marca} perna F5`, valor: 10, vencimento: AGORA, etapa: "paga", origem: "transferencia", pagoEm: AGORA, pagamentoRegistradoEm: AGORA },
+        select: { id: true },
+      })).id;
+      expect(await mensagem(editar(perna, { projetoId: ids.obra }))).toBe("Transferência entre contas não tem projeto.");
+      expect((await ficha(perna)).podeEditarProjeto).toBe(false);
+      expect(await projetoDe(perna)).toBeNull();
+
+      // Conta da compra: o projeto vem do pedido.
+      const pedido = await prisma.pedidoDeCompra.create({ data: { companyId: "plugga", titulo: `${marca} pedido F5`, destino: "obra", obraId: ids.obra, solicitanteId: principal.id, prazoEntregaDesejado: AGORA }, select: { id: true } });
+      const daCompra = (await prisma.lancamento.create({
+        data: { tipo: "saida", companyId: "plugga", fornecedorId: ids.fornecedor, descricao: `${marca} conta da compra F5`, valor: 10, vencimento: AGORA, etapa: "aprovada", origem: "pedido_de_compra", pedidoDeCompraId: pedido.id, aprovadoEm: AGORA, obraId: ids.obra },
+        select: { id: true },
+      })).id;
+      for (const projetoId of [ids.obraOutra, null]) {
+        expect(await mensagem(editar(daCompra, { projetoId }))).toBe("O projeto desta conta vem do pedido de compra e não muda aqui.");
+      }
+      expect(await projetoDe(daCompra)).toBe(ids.obra);
+      expect((await ficha(daCompra)).podeEditarProjeto).toBe(false);
+
+      // Cancelado: nem vincula, nem troca, nem tira.
+      const comProjeto = await novaConta({ projetoId: ids.obra });
+      const semProjeto = await novaConta();
+      for (const id of [comProjeto, semProjeto]) await agir(id, { acao: "cancelar", motivo: "Lançada por engano" });
+      for (const [id, projetoId] of [[comProjeto, ids.obraOutra], [comProjeto, null], [semProjeto, ids.obra]] as const) {
+        expect(await mensagem(editar(id, { projetoId }))).toBe("Lançamento cancelado não muda de projeto.");
+      }
+      expect(await projetoDe(comProjeto)).toBe(ids.obra);
+      expect(await projetoDe(semProjeto)).toBeNull();
+      expect((await ficha(comProjeto)).podeEditarProjeto).toBe(false);
+      expect(await prisma.historicoDeLancamento.count({ where: { lancamentoId: { in: [comProjeto, semProjeto, daCompra, perna] }, tipo: "projeto_alterado" } })).toBe(0);
+    }, PRAZO_MS);
+  });
 });

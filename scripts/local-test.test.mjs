@@ -221,6 +221,8 @@ test("migrate-from-zero pins test-only seed and MFA settings over hostile ambien
     SEED_ADMIN_EMAIL: "production-admin@example.com",
     SEED_ADMIN_PASSWORD: "production-password",
     SEED_SAMPLE_TEAM: "true",
+    SEED_SAMPLE_FINANCEIRO: "true",
+    SEED_SAMPLE_CADASTROS: "true",
     MFA_ENCRYPTION_KEY: "ambient-key-must-not-reach-tests",
   });
 
@@ -231,6 +233,8 @@ test("migrate-from-zero pins test-only seed and MFA settings over hostile ambien
     "local_test_only_seed_password_change_me",
   );
   assert.equal(seedCall.env.SEED_SAMPLE_TEAM, "false");
+  assert.equal(seedCall.env.SEED_SAMPLE_FINANCEIRO, "false");
+  assert.equal(seedCall.env.SEED_SAMPLE_CADASTROS, "false");
   assert.equal(seedCall.env.MFA_ENCRYPTION_KEY, Buffer.alloc(32).toString("base64"));
 });
 

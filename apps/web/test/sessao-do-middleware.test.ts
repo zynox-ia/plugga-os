@@ -3,7 +3,9 @@ import { describe, it } from "node:test";
 
 import { sessionUserSchema } from "@plugga/shared";
 
-import { caminhoCompleto, decidirPagina, destinoAoVoltar, destinoDoParametro, lerSessaoDaApi, type LeituraDaSessao } from "../app/lib/sessao-do-middleware.ts";
+import { TEMPO_MAXIMO_MS } from "../app/lib/api-core.ts";
+import { PRAZO_DA_SESSAO_MS, PRAZO_DA_TENTATIVA_MS, prazoDaTentativa } from "../app/lib/sessao-do-middleware.ts";
+import { caminhoCompleto, consultarSessaoParaVoltar, decidirPagina, destinoAoVoltar, destinoDoAviso, destinoDoParametro, lerSessaoDaApi, passoDoTentarDeNovo, type LeituraDaSessao } from "../app/lib/sessao-do-middleware.ts";
 
 const USUARIO = sessionUserSchema.parse({
   id: "11111111-1111-4111-8111-111111111111",
@@ -59,6 +61,77 @@ describe("lerSessaoDaApi: só 401/403 são sem sessão (PLU-343)", () => {
   it("conexão recusada: indisponível por rede", async () => {
     const recusada = Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:3001"), { code: "ECONNREFUSED" }) });
     assert.deepEqual(await ler(recusada), { tipo: "indisponivel", motivo: "rede" });
+  });
+});
+
+describe("passoDoTentarDeNovo: o retry do aviso usa o mesmo contrato do middleware (PLU-343)", () => {
+  it("200 com o contrato volta; 401/403 vão ao login", async () => {
+    assert.equal(await passoDoTentarDeNovo(Response.json(USUARIO)), "voltar");
+    assert.equal(await passoDoTentarDeNovo(new Response(null, { status: 401 })), "login");
+    assert.equal(await passoDoTentarDeNovo(new Response(null, { status: 403 })), "login");
+  });
+
+  it("200 fora do contrato espera, em vez de recarregar e cair no aviso de novo em laço", async () => {
+    assert.equal(await passoDoTentarDeNovo(Response.json({ qualquer: "coisa" })), "esperar");
+    assert.equal(await passoDoTentarDeNovo(new Response("<html>", { status: 200 })), "esperar");
+    assert.equal(await passoDoTentarDeNovo(new Response(null, { status: 204 })), "esperar");
+  });
+
+  it("503 e outras recusas esperam", async () => {
+    for (const status of [503, 500, 502, 429, 404]) assert.equal(await passoDoTentarDeNovo(new Response(null, { status })), "esperar", String(status));
+  });
+});
+
+describe("consultarSessaoParaVoltar: o retry tem prazo e retoma (PLU-343)", () => {
+  /** Um fetch que só termina quando o sinal aborta, como uma conexão com a web que parou. */
+  const parado = (async (_url: string, init?: RequestInit) => new Promise<Response>((_, rejeitar) => {
+    init?.signal?.addEventListener("abort", () => rejeitar(init.signal?.reason));
+  })) as unknown as typeof fetch;
+
+  it("a conexão parada não congela a tentativa: o prazo aborta e o passo é esperar", async () => {
+    const inicio = Date.now();
+    assert.equal(await consultarSessaoParaVoltar(parado, 20), "esperar");
+    assert.ok(Date.now() - inicio < 2_000);
+  });
+
+  it("depois do prazo, a próxima tentativa retoma e volta à página quando a sessão responde", async () => {
+    assert.equal(await consultarSessaoParaVoltar(parado, 20), "esperar");
+    let pedido: { url: string; init?: RequestInit } | undefined;
+    const responde = (async (url: string, init?: RequestInit) => { pedido = { url, init }; return Response.json(USUARIO); }) as unknown as typeof fetch;
+    assert.equal(await consultarSessaoParaVoltar(responde, 20), "voltar");
+    assert.equal(pedido?.url, "/api/auth/me");
+    assert.equal(pedido?.init?.cache, "no-store");
+    assert.ok(pedido?.init?.signal instanceof AbortSignal);
+  });
+
+  it("o corpo que para no meio também respeita o prazo", async () => {
+    const corpoParado = (async (_url: string, init?: RequestInit) => new Response(new ReadableStream({
+      start(controle) { init?.signal?.addEventListener("abort", () => controle.error(init.signal?.reason)); },
+    }), { status: 200, headers: { "content-type": "application/json" } })) as unknown as typeof fetch;
+    assert.equal(await consultarSessaoParaVoltar(corpoParado, 20), "esperar");
+  });
+
+  it("o prazo do cliente vem do prazo do proxy e do middleware, com folga: nunca desiste antes deles", () => {
+    assert.equal(PRAZO_DA_SESSAO_MS, TEMPO_MAXIMO_MS);
+    assert.equal(PRAZO_DA_TENTATIVA_MS, prazoDaTentativa(TEMPO_MAXIMO_MS));
+    assert.ok(PRAZO_DA_TENTATIVA_MS > TEMPO_MAXIMO_MS);
+  });
+
+  it("em escala: a sessão que responde logo antes do prazo do proxy faz voltar; a que nunca chega espera", async () => {
+    const proxy = 60;
+    const cliente = prazoDaTentativa(proxy);
+    const demora = (ms: number) => (async (_url: string, init?: RequestInit) => new Promise<Response>((resolver, rejeitar) => {
+      const relogio = setTimeout(() => resolver(Response.json(USUARIO)), ms);
+      init?.signal?.addEventListener("abort", () => { clearTimeout(relogio); rejeitar(init.signal?.reason); });
+    })) as unknown as typeof fetch;
+    // Como a sessão entre 11 e 14 s com o proxy de 15 s: o cliente não pode desistir antes.
+    assert.equal(await consultarSessaoParaVoltar(demora(proxy - 1), cliente), "voltar");
+    assert.equal(await consultarSessaoParaVoltar(parado, cliente), "esperar");
+  });
+
+  it("sem rede até a web, espera; 401 vai ao login", async () => {
+    assert.equal(await consultarSessaoParaVoltar((async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch, 20), "esperar");
+    assert.equal(await consultarSessaoParaVoltar((async () => new Response(null, { status: 401 })) as unknown as typeof fetch, 20), "login");
   });
 });
 
@@ -119,6 +192,35 @@ describe("destino com a query (PLU-343, reteste do QA)", () => {
     assert.equal(destinoDoParametro("javascript:alert(1)"), null);
     assert.equal(destinoDoParametro("https://evil.example/x"), null);
     assert.equal(destinoDoParametro(undefined), null);
+  });
+
+  it("o aviso reescrito volta à página pedida pelo cabeçalho do middleware, não por um ?de= que a página já tinha (PLU-357)", () => {
+    // /suprimentos/fornecedores?fornecedor=…&de=/administracao, reescrita para o aviso: a query da página chega inteira.
+    const pedida = `${ficha}&de=%2Fadministracao`;
+    assert.equal(destinoDoAviso(pedida, "/administracao"), pedida);
+    // Repetido, o ?de= chega como array: não quebra e não vale.
+    assert.equal(destinoDoAviso(ficha, ["/a", "/b"]), ficha);
+  });
+
+  it("aberto direto (pelo exigirPagina), o aviso usa o ?de=, validado e só se for texto", () => {
+    const direto = `/indisponivel?de=${encodeURIComponent(ficha)}`;
+    assert.equal(destinoDoAviso(direto, ficha), ficha);
+    assert.equal(destinoDoAviso(direto, ["/a", "/b"]), null);
+    assert.equal(destinoDoAviso(direto, "//evil.example"), null);
+    assert.equal(destinoDoAviso(null, undefined), null);
+  });
+
+  it("sem a evidência de abertura direta (o cabeçalho do middleware no próprio aviso), o ?de= não vale (PLU-357)", () => {
+    assert.equal(destinoDoAviso(null, ficha), null);
+    assert.equal(destinoDoAviso("//evil.example/x", ficha), null);
+    assert.equal(destinoDoAviso("/indisponivelx?de=1", ficha), "/indisponivelx?de=1");
+  });
+
+  it("o fallback pela janela também passa pela validação de destino (PLU-357)", () => {
+    // O endereço da janela, normalizado, não pode sair da origem.
+    assert.equal(destinoAoVoltar(null, "/.//evil.example", ""), "/");
+    assert.equal(destinoAoVoltar(null, "/x/..//evil.example", "?a=1"), "/");
+    assert.equal(destinoAoVoltar(null, "/suprimentos/estoque", "?visao=lista"), "/suprimentos/estoque?visao=lista");
   });
 
   it("ida e volta: o destino codificado no ?de= volta inteiro", () => {

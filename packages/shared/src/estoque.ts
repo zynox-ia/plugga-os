@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { diaDoCalendario, obraDeCompraSchema, quantidadeString } from "./compras.js";
+import { diaDoCalendario, etapaDeCompraSchema, obraDeCompraSchema, quantidadeString } from "./compras.js";
 import { companyKeySchema } from "./organization.js";
 import { decimalString, isoDate, uuid } from "./primitivas.js";
 
@@ -383,9 +383,50 @@ export type ListarMovimentacoesResposta = z.infer<typeof listarMovimentacoesResp
 // ---------------------------------------------------------------- ligação com Compras
 
 /**
+ * A linha do pedido vinculada a um item de estoque usa a unidade do item (o
+ * saldo, a reserva e a entrada contam nela). Comparação de unidades: igualdade
+ * exata depois de tirar os espaços das pontas e normalizar o Unicode (NFC).
+ * Caixa e espaço interno contam ("mL" não é "ML"; "rolo 50" não é "rolo50").
+ * Linha sem unidade não conflita: adota a do item. Uma regra só para a API e a web.
+ */
+export function unidadeDaLinhaConflita(unidadeDaLinha: string | null | undefined, unidadeDoItem: string): boolean {
+  const linha = unidadeComparavel(unidadeDaLinha ?? "");
+  if (!linha) return false;
+  return linha !== unidadeComparavel(unidadeDoItem);
+}
+
+/**
+ * Espaços das pontas (só os ASCII: espaço, tab e quebras) fora, e Unicode NFC.
+ * É o mesmo que `plugga_security.unidade_conflita` faz no banco
+ * (`btrim(u, E' \t\n\r\f\v')` e `normalize(…, NFC)`): as duas pontas comparam igual.
+ */
+function unidadeComparavel(unidade: string): string {
+  return aparaUnidade(unidade).normalize("NFC");
+}
+
+/**
+ * A unidade sem os espaços ASCII das pontas (espaço, tab, LF, VT, FF, CR), o
+ * mesmo recorte da comparação. Use para gravar e enviar a unidade, em vez do
+ * `trim` do JavaScript, que tira também espaços Unicode (NBSP e outros).
+ */
+export function aparaUnidade(unidade: string): string {
+  return unidade.replace(/^[ \t\n\r\f\v]+|[ \t\n\r\f\v]+$/g, "");
+}
+
+/**
+ * Por que a linha não é atendida inteira pelo estoque: sem item de estoque
+ * vinculado, item inativo, item de outra empresa, linha em unidade diferente da
+ * do item ou disponível insuficiente.
+ */
+export const motivosSemCobertura = ["sem_vinculo", "inativo", "outra_empresa", "unidade_diferente", "insuficiente"] as const;
+export const motivoSemCoberturaSchema = z.enum(motivosSemCobertura);
+export type MotivoSemCobertura = z.infer<typeof motivoSemCoberturaSchema>;
+
+/**
  * Quanto o estoque da empresa do pedido atende, item a item, na análise de
- * estoque: `GET /suprimentos/compras/pedidos/:id/atendimento`. Item do pedido
- * sem item de estoque vinculado não é atendido pelo estoque.
+ * estoque: `GET /suprimentos/compras/pedidos/:id/atendimento`. Segue as mesmas
+ * condições da reserva: linhas do mesmo item dividem um disponível só (na
+ * ordem do pedido), e item inativo ou de outra empresa não atende.
  */
 export const atendimentoPeloEstoqueSchema = z.object({
   itens: z.array(
@@ -393,13 +434,20 @@ export const atendimentoPeloEstoqueSchema = z.object({
       itemDoPedidoId: uuid,
       descricao: z.string(),
       quantidadePedida: z.string(),
+      /** Unidade da linha como está no pedido (a vinculada usa a do item). */
+      unidadePedida: z.string().nullable(),
       itemDeEstoque: z.object({ id: uuid, codigo: z.string(), nome: z.string(), unidade: z.string() }).nullable(),
+      /** Disponível do item (em estoque − reservado, nunca negativo); nulo sem vínculo. */
       disponivel: z.string().nullable(),
-      /** min(pedido, disponível); "0" sem vínculo. */
+      /** Soma das linhas deste pedido com o mesmo item; nulo sem vínculo. */
+      pedidoDoItem: z.string().nullable(),
+      /** O que o estoque atende desta linha, depois das linhas anteriores do mesmo item; "0.000" quando não atende. */
       atende: z.string(),
+      /** Nulo quando atende a linha inteira. */
+      motivo: motivoSemCoberturaSchema.nullable(),
     }),
   ),
-  /** Todos os itens vinculados e com disponível suficiente: dá para decidir "estoque". */
+  /** Todas as linhas atendidas inteiras: dá para decidir "estoque". */
   atendeTudo: z.boolean(),
 });
 export type AtendimentoPeloEstoque = z.infer<typeof atendimentoPeloEstoqueSchema>;
@@ -415,6 +463,30 @@ export const vincularItensAoEstoqueSchema = z
 export type VincularItensAoEstoque = z.infer<typeof vincularItensAoEstoqueSchema>;
 
 /** A entrada no estoque do recebimento de uma aquisição é `entradaNoEstoque` na ação `confirmar_recebimento` (compras.ts). */
+
+/**
+ * Pedidos de compra que ainda podem receber entrada do item:
+ * `GET /suprimentos/estoque/itens/:id/pedidos-para-entrada`, para a entrada de
+ * origem "Compra" do registro de movimentação. Basta a tela de Estoque: vem só o
+ * mínimo do pedido (número, título, etapa e as quantidades deste item), não as
+ * demais linhas. Ficam de fora o pedido cancelado, o atendido pelo estoque (o
+ * material sai da reserva, não entra por compra) e o que já recebeu tudo.
+ */
+export const pedidoParaEntradaSchema = z.object({
+  id: uuid,
+  numero: z.number().int().positive(),
+  titulo: z.string(),
+  etapa: etapaDeCompraSchema,
+  /** Soma das linhas do pedido vinculadas ao item. */
+  pedida: z.string(),
+  /** Entradas de origem compra já ligadas ao pedido, deste item (manuais e a do recebimento). */
+  recebida: z.string(),
+  /** pedida − recebida, sempre > 0 aqui. */
+  falta: z.string(),
+});
+export type PedidoParaEntrada = z.infer<typeof pedidoParaEntradaSchema>;
+export const pedidosParaEntradaRespostaSchema = z.object({ itens: z.array(pedidoParaEntradaSchema) });
+export type PedidosParaEntradaResposta = z.infer<typeof pedidosParaEntradaRespostaSchema>;
 
 /**
  * "Abrir pedido de compra" a partir de um item abaixo do mínimo:

@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import {
   DIAS_DE_CONCLUIDOS_NO_QUADRO,
@@ -7,7 +7,6 @@ import {
   type AtendimentoPeloEstoque,
   type VincularItensAoEstoque,
   type CompanyKey,
-  type CriarObra,
   type CriarPedidoDeCompra,
   type EditarPedidoDeCompra,
   type ListarPedidosDeCompraQuery,
@@ -17,9 +16,11 @@ import {
   type PedidoDeCompraResumo,
   type QuadroDeComprasQuery,
   type RegistrarCotacao,
+  type ContaAPagarDoPedido,
 } from "@plugga/shared";
 
 import { AuditAppender } from "../audit/audit-appender";
+import { PrismaContaDaCompraRepository } from "../financeiro/prisma-conta-da-compra.repository";
 import { EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
@@ -41,11 +42,34 @@ import {
   somarValores,
   type EstadoDoPedido,
 } from "./compras.rules";
-import { D } from "../estoque/estoque.rules";
+import { coberturaPeloEstoque, ENTRADA_EM_PEDIDO_DE_PROJETO, idCanonico, itemIndisponivelParaOPedido, unidadeDiferenteDaDoItem } from "../estoque/estoque.rules";
 import { diaComoData, MovimentosDeEstoque } from "../estoque/movimentos-de-estoque";
 import { diaEmManaus, fimDoDiaEmManaus, inicioDoDiaEmManaus } from "./dias-uteis";
+import { travarPedidoDeCompra } from "./trava-do-pedido";
 
 export type ArquivoGuardado = { chave: string; nome: string; tamanho: number; tipo: string };
+
+type UnidadesDoEstoque = ReadonlyMap<string, { codigo: string; unidade: string }>;
+
+/**
+ * A unidade gravada em cada linha (PLU-332): a linha vinculada a um item de
+ * estoque usa a unidade do item. Vazia, adota a do item; igual em outra grafia
+ * ("M"), grava a do item; diferente ("cx" para um item em "m"), recusa com as
+ * duas unidades, em vez de trocar em silêncio. Linha sem vínculo fica livre.
+ */
+function unidadesDasLinhas(itens: readonly { descricao: string; unidade?: string | null; itemDeEstoqueId?: string | null }[], doEstoque: UnidadesDoEstoque): (string | null)[] {
+  return itens.map((linha, n) => {
+    if (!linha.itemDeEstoqueId) return linha.unidade ?? null;
+    const item = doEstoque.get(idCanonico(linha.itemDeEstoqueId));
+    // Todo vínculo passou pela conferência; um que não resolve é erro, nunca linha sem conferência.
+    if (!item) throw new RequisicaoInvalida("Item de estoque não encontrado, inativo ou de outra empresa.", [{ campo: `itens.${n}.itemDeEstoqueId`, problema: "Escolha um item ativo do estoque da empresa do pedido." }]);
+    if (unidadeDiferenteDaDoItem(linha.unidade, item.unidade)) {
+      const mensagem = `A linha “${linha.descricao}” está em ${linha.unidade}, mas o item ${item.codigo} do estoque é controlado em ${item.unidade}. Use ${item.unidade} na linha, ajustando a quantidade, ou desvincule o item.`;
+      throw new RequisicaoInvalida(mensagem, [{ campo: `itens.${n}.unidade`, problema: mensagem }]);
+    }
+    return item.unidade;
+  });
+}
 
 /** O prazo de entrega desejado não fica no passado: hoje (até 23:59 de Manaus) é o mínimo. */
 function garantirPrazoFuturo(dia: string, agora: Date): void {
@@ -61,12 +85,24 @@ const DIA_MS = 86_400_000;
  * transação só, com o pedido travado (`FOR UPDATE`): a etapa, a passagem que
  * fecha, a que abre, a autoria e o evento entram juntos ou não entram.
  */
+/** A parte do Financeiro de que Compras precisa (W3). */
+/** O destino, o projeto e a empresa do pedido vão para a conta a pagar na aprovação e ficam lá (Centro de custo, PLU-362). */
+const DESTINO_COM_CONTA = "O destino, o projeto e a empresa do pedido não mudam depois que a conta a pagar dele foi gerada: ela já está no centro de custo do projeto.";
+
+/** O pedido que já deu entrada no estoque não vira pedido de projeto: o material já saiu do estoque para o projeto e a conta contaria de novo. */
+const ENTRADA_COM_DESTINO_DE_PROJETO = "Este pedido já deu entrada no estoque e não pode virar pedido de projeto: o material já está no estoque e a conta a pagar dele contaria de novo no projeto. Para destinar a um projeto, abra um novo pedido.";
+
+type ContaDaCompra = Pick<PrismaContaDaCompraRepository, "criarNaAprovacao" | "cancelarComOPedido" | "contasDosPedidos">;
+const SEM_FINANCEIRO: ContaDaCompra = { criarNaAprovacao: async () => null, cancelarComOPedido: async () => undefined, contasDosPedidos: async () => new Map() };
+
 @Injectable()
 export class PrismaComprasRepository {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(AuditAppender) private readonly auditoria: AuditAppender,
     @Inject(MovimentosDeEstoque) private readonly estoque: MovimentosDeEstoque,
+    // A conta a pagar do pedido aprovado (W3). Sem o Financeiro (nos testes de Compras), nada.
+    @Optional() @Inject(PrismaContaDaCompraRepository) private readonly contaDaCompra: ContaDaCompra = SEM_FINANCEIRO,
   ) {}
 
   // ------------------------------------------------------------ leitura
@@ -112,10 +148,13 @@ export class PrismaComprasRepository {
     return { AND: condicoes };
   }
 
-  async detalhe(id: string): Promise<{ linha: LinhaDoDetalhe; clientes: NomesDeClientes }> {
-    const linha = await this.prisma.comContexto((tx) => tx.pedidoDeCompra.findUnique({ where: { id }, include: INCLUDE_DO_DETALHE }));
+  async detalhe(id: string): Promise<{ linha: LinhaDoDetalhe; clientes: NomesDeClientes; contaAPagar: ContaAPagarDoPedido | null }> {
+    const [linha, contas] = await this.prisma.comContexto((tx) => Promise.all([
+      tx.pedidoDeCompra.findUnique({ where: { id }, include: INCLUDE_DO_DETALHE }),
+      this.contaDaCompra.contasDosPedidos(tx, [id]),
+    ]));
     if (!linha) throw new NaoEncontrado("Pedido de compra não encontrado.");
-    return { linha, clientes: await this.nomesDeClientes(linha.clientId ? [linha.clientId] : []) };
+    return { linha, clientes: await this.nomesDeClientes(linha.clientId ? [linha.clientId] : []), contaAPagar: contas.get(linha.id) ?? null };
   }
 
   /** Estado mínimo para decidir acesso a arquivo e etapa, sem o detalhe inteiro. */
@@ -177,9 +216,10 @@ export class PrismaComprasRepository {
     const solicitanteId = origem ? principal.id : input.solicitanteId ?? principal.id;
     await this.garantirPessoas(principal, [origem ? null : solicitanteId, input.responsavelId ?? null]);
     await this.garantirObra(input.obraId ?? null, input.empresa);
-    await this.garantirItensDeEstoque(input.itens.map((item) => item.itemDeEstoqueId ?? null), input.empresa);
     const passagem = passagemInicial(agora);
     return this.comVinculosValidos(() => this.prisma.comContexto(async (tx) => {
+      const doEstoque = await this.garantirItensDeEstoque(input.itens.map((item) => item.itemDeEstoqueId ?? null), input.empresa, tx);
+      const unidades = unidadesDasLinhas(input.itens, doEstoque);
       const pedido = await tx.pedidoDeCompra.create({
         data: {
           companyId: input.empresa,
@@ -197,7 +237,7 @@ export class PrismaComprasRepository {
           // A criação segue o relógio injetado, como o prazo e a passagem inicial: as regras
           // comparam dias com ela (o recebimento não pode ser anterior à criação).
           createdAt: agora,
-          itens: { create: input.itens.map((item) => ({ descricao: item.descricao, quantidade: item.quantidade, unidade: item.unidade ?? null, itemDeEstoqueId: item.itemDeEstoqueId ?? null })) },
+          itens: { create: input.itens.map((item, n) => ({ descricao: item.descricao, quantidade: item.quantidade, unidade: unidades[n] ?? null, itemDeEstoqueId: item.itemDeEstoqueId ?? null })) },
           etapas: { create: { ...passagem, responsavelId: input.responsavelId ?? null } },
         },
         select: { id: true, numero: true },
@@ -228,13 +268,17 @@ export class PrismaComprasRepository {
       const problema = problemaDoDestino(destinoFinal);
       if (problema) throw new RequisicaoInvalida(problema.problema, [problema]);
       const empresa = input.empresa ?? (atual.companyId as CompanyKey);
+      // A conta a pagar do pedido herdou o projeto e a empresa: se o pedido mudasse, ela ficaria no projeto antigo.
+      const mudaOndeCusta = destinoFinal.destino !== atual.destino || destinoFinal.obraId !== atual.obraId || empresa !== atual.companyId;
+      if (mudaOndeCusta && (await this.contaDaCompra.contasDosPedidos(tx, [id])).has(id)) throw new EstadoInvalido(DESTINO_COM_CONTA);
       if (destinoFinal.obraId && (input.obraId !== undefined || input.empresa !== undefined)) await this.garantirObra(destinoFinal.obraId, empresa, tx);
       await this.garantirPessoas(principal, [input.solicitanteId ?? null, input.responsavelId ?? null], tx);
       // O vínculo com o estoque é da empresa do pedido: vale para itens novos e para a troca de empresa.
       const vinculos = input.itens
         ? input.itens.map((item) => item.itemDeEstoqueId ?? null)
         : input.empresa !== undefined ? (await tx.itemDePedido.findMany({ where: { pedidoId: id }, select: { itemDeEstoqueId: true } })).map((item) => item.itemDeEstoqueId) : [];
-      await this.garantirItensDeEstoque(vinculos, empresa, tx);
+      const doEstoque = await this.garantirItensDeEstoque(vinculos, empresa, tx);
+      const unidades = input.itens ? unidadesDasLinhas(input.itens, doEstoque) : [];
 
       try {
         await tx.pedidoDeCompra.update({
@@ -258,7 +302,7 @@ export class PrismaComprasRepository {
       }
       if (input.itens) {
         await tx.itemDePedido.deleteMany({ where: { pedidoId: id } });
-        await tx.itemDePedido.createMany({ data: input.itens.map((item) => ({ pedidoId: id, descricao: item.descricao, quantidade: item.quantidade, unidade: item.unidade ?? null, itemDeEstoqueId: item.itemDeEstoqueId ?? null })) });
+        await tx.itemDePedido.createMany({ data: input.itens.map((item, n) => ({ pedidoId: id, descricao: item.descricao, quantidade: item.quantidade, unidade: unidades[n] ?? null, itemDeEstoqueId: item.itemDeEstoqueId ?? null })) });
       }
       await this.registrar(tx, "compras.pedido.updated", "pedido_de_compra", id, empresa, principal, { campos });
     });
@@ -309,6 +353,8 @@ export class PrismaComprasRepository {
           if (acao.entradaNoEstoque) throw new RequisicaoInvalida("Pedido atendido pelo estoque não dá entrada: a reserva vira saída.");
           await this.estoque.baixarReservas(tx, doPedido, principal, agora, recebidoEm);
         } else if (acao.entradaNoEstoque) {
+          // Centro de custo (PLU-362): a conta a pagar do pedido de projeto já conta; o material não passa pelo estoque.
+          if (pedido.destino === "obra") throw new RequisicaoInvalida(ENTRADA_EM_PEDIDO_DE_PROJETO, [{ campo: "entradaNoEstoque", problema: "Pedido de projeto não dá entrada no estoque." }]);
           await this.estoque.entradaDoRecebimento(tx, doPedido, acao.entradaNoEstoque, principal, agora, recebidoEm);
         }
       }
@@ -324,6 +370,10 @@ export class PrismaComprasRepository {
         await tx.pedidoDeCompraEtapa.create({ data: { ...abrirPassagem, pedidoId: id, responsavelId: pedido.responsavelId } });
       }
       await tx.pedidoDeCompra.update({ where: { id }, data: { ...alteracoes, ...autoriaDaAcao(acao, principal.id, agora) } });
+      // A aprovação gera a conta a pagar no Financeiro, na mesma transação (W3, PLU-341).
+      if (acao.acao === "aprovar") await this.contaDaCompra.criarNaAprovacao(tx, id, principal);
+      // O cancelamento leva junto a conta ainda não paga (W3c).
+      if (acao.acao === "cancelar") await this.contaDaCompra.cancelarComOPedido(tx, id, acao.motivo, principal);
       await this.registrar(tx, evento, "pedido_de_compra", id, pedido.companyId, principal, {
         acao: acao.acao,
         de: pedido.etapa,
@@ -389,50 +439,42 @@ export class PrismaComprasRepository {
     });
   }
 
-  async criarObra(input: CriarObra, principal: AuthPrincipal): Promise<ObraDeCompra> {
-    const obra = await this.comVinculosValidos(() => this.prisma.comContexto(async (tx) => {
-      const criada = await tx.obra.create({
-        data: { companyId: input.empresa, nome: input.nome, clientId: input.clientId ?? null, criadoPorId: principal.id },
-        select: { id: true, nome: true, companyId: true, clientId: true },
-      });
-      await this.registrar(tx, "compras.obra.created", "obra", criada.id, input.empresa, principal, { comCliente: criada.clientId !== null });
-      return criada;
-    }));
-    return this.paraObra(obra, await this.nomesDeClientes(obra.clientId ? [obra.clientId] : []));
-  }
-
   /** Quanto o estoque da empresa do pedido atende, item a item (análise de estoque). */
   async atendimento(pedidoId: string): Promise<AtendimentoPeloEstoque> {
     const pedido = await this.prisma.comContexto((tx) => tx.pedidoDeCompra.findUnique({
       where: { id: pedidoId },
       select: {
+        companyId: true,
         itens: {
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-          select: { id: true, descricao: true, quantidade: true, itemDeEstoque: { select: { id: true, codigo: true, nome: true, unidade: true, emEstoque: true, reservado: true } } },
+          select: {
+            id: true, descricao: true, quantidade: true, unidade: true,
+            itemDeEstoque: { select: { id: true, codigo: true, nome: true, unidade: true, emEstoque: true, reservado: true, ativo: true, companyId: true } },
+          },
         },
       },
     }));
     if (!pedido) throw new NaoEncontrado("Pedido de compra não encontrado.");
-    const itens = pedido.itens.map((item) => {
-      const estoque = item.itemDeEstoque;
-      const disponivel = estoque ? estoque.emEstoque.sub(estoque.reservado) : null;
-      const atende = disponivel === null ? D(0) : Prisma.Decimal.min(item.quantidade, Prisma.Decimal.max(disponivel, 0));
-      return {
-        itemDoPedidoId: item.id,
-        descricao: item.descricao,
-        quantidadePedida: item.quantidade.toFixed(3),
-        itemDeEstoque: estoque ? { id: estoque.id, codigo: estoque.codigo, nome: estoque.nome, unidade: estoque.unidade } : null,
-        disponivel: disponivel?.toFixed(3) ?? null,
-        atende: atende.toFixed(3),
-        cobre: disponivel !== null && disponivel.gte(item.quantidade),
-      };
-    });
+    // As mesmas condições da reserva: linhas do mesmo item dividem o disponível; inativo e outra empresa não atendem.
+    const cobertura = coberturaPeloEstoque(pedido.itens.map((item) => ({ quantidade: item.quantidade, unidade: item.unidade, item: item.itemDeEstoque })), pedido.companyId);
     return {
-      itens: itens.map((item) => ({
-        itemDoPedidoId: item.itemDoPedidoId, descricao: item.descricao, quantidadePedida: item.quantidadePedida,
-        itemDeEstoque: item.itemDeEstoque, disponivel: item.disponivel, atende: item.atende,
-      })),
-      atendeTudo: itens.length > 0 && itens.every((item) => item.cobre),
+      itens: pedido.itens.map((item, i) => {
+        const linha = cobertura.linhas[i]!;
+        // Vínculo com item de outra empresa (inconsistente): só o motivo, nada do item.
+        const estoque = linha.motivo === "outra_empresa" ? null : item.itemDeEstoque;
+        return {
+          itemDoPedidoId: item.id,
+          descricao: item.descricao,
+          quantidadePedida: item.quantidade.toFixed(3),
+          unidadePedida: item.unidade,
+          itemDeEstoque: estoque ? { id: estoque.id, codigo: estoque.codigo, nome: estoque.nome, unidade: estoque.unidade } : null,
+          disponivel: linha.disponivel?.toFixed(3) ?? null,
+          pedidoDoItem: linha.pedidoDoItem?.toFixed(3) ?? null,
+          atende: linha.atende.toFixed(3),
+          motivo: linha.motivo,
+        };
+      }),
+      atendeTudo: cobertura.atendeTudo,
     };
   }
 
@@ -440,14 +482,17 @@ export class PrismaComprasRepository {
   async vincularItens(pedidoId: string, input: VincularItensAoEstoque, principal: AuthPrincipal): Promise<void> {
     await this.prisma.comContexto(async (tx) => {
       await this.travar(tx, pedidoId);
-      const pedido = await tx.pedidoDeCompra.findUniqueOrThrow({ where: { id: pedidoId }, select: { etapa: true, canceladoEm: true, companyId: true, itens: { select: { id: true } } } });
+      const pedido = await tx.pedidoDeCompra.findUniqueOrThrow({ where: { id: pedidoId }, select: { etapa: true, canceladoEm: true, companyId: true, itens: { select: { id: true, descricao: true, unidade: true } } } });
       const recusa = problemaDaEdicao(pedido, true);
       if (recusa) throw new EstadoInvalido(recusa.mensagem);
-      const doPedido = new Set(pedido.itens.map((item) => item.id));
-      if (input.itens.some((item) => !doPedido.has(item.itemDoPedidoId))) throw new RequisicaoInvalida("Um dos itens não é deste pedido.");
-      await this.garantirItensDeEstoque(input.itens.map((item) => item.itemDeEstoqueId), pedido.companyId as CompanyKey, tx);
-      for (const item of input.itens) {
-        await tx.itemDePedido.update({ where: { id: item.itemDoPedidoId }, data: { itemDeEstoqueId: item.itemDeEstoqueId } });
+      const doPedido = new Map(pedido.itens.map((item) => [idCanonico(item.id), item]));
+      if (input.itens.some((item) => !doPedido.has(idCanonico(item.itemDoPedidoId)))) throw new RequisicaoInvalida("Um dos itens não é deste pedido.");
+      if (new Set(input.itens.map((item) => idCanonico(item.itemDoPedidoId))).size !== input.itens.length) throw new RequisicaoInvalida("Item do pedido repetido nos vínculos.");
+      const doEstoque = await this.garantirItensDeEstoque(input.itens.map((item) => item.itemDeEstoqueId), pedido.companyId as CompanyKey, tx);
+      // Vincular: a linha passa a usar a unidade do item (vazia adota; diferente recusa). Desvincular mantém a unidade.
+      const unidades = unidadesDasLinhas(input.itens.map((item) => ({ ...doPedido.get(idCanonico(item.itemDoPedidoId))!, itemDeEstoqueId: item.itemDeEstoqueId })), doEstoque);
+      for (const [n, item] of input.itens.entries()) {
+        await tx.itemDePedido.update({ where: { id: item.itemDoPedidoId }, data: { itemDeEstoqueId: item.itemDeEstoqueId, ...(item.itemDeEstoqueId ? { unidade: unidades[n] } : {}) } });
       }
       await this.registrar(tx, "compras.pedido.updated", "pedido_de_compra", pedidoId, pedido.companyId, principal, { campos: ["itens.itemDeEstoqueId"] });
     });
@@ -455,15 +500,26 @@ export class PrismaComprasRepository {
 
   // ------------------------------------------------------------ apoio
 
-  /** Item de estoque vinculado: existe, está ativo e é da empresa do pedido. */
-  private async garantirItensDeEstoque(ids: (string | null)[], empresa: CompanyKey, tx?: Prisma.TransactionClient): Promise<void> {
-    const alvos = [...new Set(ids.filter((id): id is string => id !== null))];
-    if (alvos.length === 0) return;
-    const consultar = (cliente: Prisma.TransactionClient) => cliente.itemDeEstoque.count({ where: { id: { in: alvos }, companyId: empresa, ativo: true } });
-    const encontrados = tx ? await consultar(tx) : await this.prisma.comContexto(consultar);
-    if (encontrados !== alvos.length) {
-      throw new RequisicaoInvalida("Item de estoque não encontrado, inativo ou de outra empresa.", [{ campo: "itemDeEstoqueId", problema: "Escolha um item ativo do estoque da empresa do pedido." }]);
+  /**
+   * Item de estoque vinculado: existe, está ativo e é da empresa do pedido.
+   * Confere na transação que grava o vínculo, com os itens travados em modo
+   * compartilhado (em ordem de id): a troca de empresa do item, que trava o item
+   * para escrever, espera o vínculo terminar ou termina antes da conferência.
+   */
+  private async garantirItensDeEstoque(ids: (string | null)[], empresa: CompanyKey, tx: Prisma.TransactionClient): Promise<UnidadesDoEstoque> {
+    const alvos = [...new Set(ids.filter((id): id is string => id !== null).map(idCanonico))].sort();
+    if (alvos.length === 0) return new Map();
+    const travados = await tx.$queryRaw<{ id: string; company_id: string; ativo: boolean; codigo: string; unidade: string }[]>`
+      SELECT id, company_id, ativo, codigo, unidade FROM public.itens_de_estoque WHERE id = ANY(${alvos}::uuid[]) ORDER BY id FOR SHARE`;
+    const validos = travados.filter((item) => itemIndisponivelParaOPedido({ companyId: item.company_id, ativo: item.ativo }, { empresa, exigirAtivo: true }) === null);
+    if (validos.length !== alvos.length) {
+      // A recusa aponta cada linha (pelo índice em `ids`, a ordem do envio), além do campo genérico.
+      const aceitos = new Set(validos.map((item) => idCanonico(item.id)));
+      const problema = "Escolha um item ativo do estoque da empresa do pedido.";
+      const linhas = ids.flatMap((id, n) => (id !== null && !aceitos.has(idCanonico(id)) ? [{ campo: `itens.${n}.itemDeEstoqueId`, problema }] : []));
+      throw new RequisicaoInvalida("Item de estoque não encontrado, inativo ou de outra empresa.", [{ campo: "itemDeEstoqueId", problema }, ...linhas]);
     }
+    return new Map(validos.map((item) => [idCanonico(item.id), { codigo: item.codigo, unidade: item.unidade }]));
   }
 
   private filtrosComuns(query: { empresa?: CompanyKey; responsavelId?: string; destino?: Prisma.PedidoDeCompraWhereInput["destino"] }): Prisma.PedidoDeCompraWhereInput {
@@ -491,7 +547,7 @@ export class PrismaComprasRepository {
   }
 
   private async garantirPessoas(principal: AuthPrincipal, ids: (string | null)[], tx?: Prisma.TransactionClient): Promise<void> {
-    const alvos = [...new Set(ids.filter((id): id is string => id !== null))];
+    const alvos = [...new Set(ids.filter((id): id is string => id !== null).map(idCanonico))];
     if (alvos.length === 0) return;
     const consultar = (cliente: Prisma.TransactionClient) => cliente.user.count({ where: { AND: [{ id: { in: alvos } }, this.elegiveis(principal)] } });
     const encontrados = tx ? await consultar(tx) : await this.prisma.comContexto(consultar);
@@ -520,6 +576,8 @@ export class PrismaComprasRepository {
   }
 
   private traduzirVinculo(erro: unknown): never {
+    if (erro instanceof Error && erro.message.includes("DESTINO_DO_PEDIDO_COM_CONTA")) throw new EstadoInvalido(DESTINO_COM_CONTA);
+    if (erro instanceof Error && erro.message.includes("PEDIDO_COM_ENTRADA_NAO_VIRA_PROJETO")) throw new EstadoInvalido(ENTRADA_COM_DESTINO_DE_PROJETO);
     if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2003") {
       throw new RequisicaoInvalida("Cliente não encontrado.", [{ campo: "clientId", problema: "Escolha um cliente do cadastro." }]);
     }
@@ -527,6 +585,8 @@ export class PrismaComprasRepository {
   }
 
   private async travar(tx: Prisma.TransactionClient, id: string): Promise<void> {
+    // A trava comum primeiro (a entrada por compra no Estoque também a toma), depois a linha.
+    await travarPedidoDeCompra(tx, id);
     const linhas = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM public.pedidos_de_compra WHERE id = ${id}::uuid FOR UPDATE`;
     if (linhas.length === 0) throw new NaoEncontrado("Pedido de compra não encontrado.");
   }

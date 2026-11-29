@@ -5,6 +5,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import "./typography.css";
 import { AppShell } from "./components/app-shell";
+import { ModalidadeDeEntrada } from "./components/modalidade-de-entrada";
 
 const generalSans = localFont({
   src: [
@@ -77,6 +78,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
   return (
     <html lang="pt-BR" className={`${generalSans.variable}`} suppressHydrationWarning>
       <body className={`${generalSans.className}`} suppressHydrationWarning>
+        <ModalidadeDeEntrada />
         <AppShell>{children}</AppShell>
       </body>
     </html>

@@ -122,11 +122,15 @@ describe("travas otimistas (updateMany condicionado, direto ou via transicionar)
 describe("tempo e dinheiro no banco", () => {
   const schema = ler("prisma/schema.prisma");
 
-  it("todo DateTime é timestamptz", () => {
+  it("todo DateTime é timestamptz (ou uma data de calendário, sem hora)", () => {
+    // `@db.Date` é dia de calendário, sem hora nem fuso (ex.: o período personalizado de um relatório salvo):
+    // não tem o problema do timestamp sem fuso que esta regra evita. Fora isso, só timestamptz.
     const soltos = schema
       .split("\n")
-      .filter((l) => /^\s+\w+\s+DateTime\??\s/.test(l) && !l.includes("@db.Timestamptz"));
+      .filter((l) => /^\s+\w+\s+DateTime\??\s/.test(l) && !l.includes("@db.Timestamptz") && !l.includes("@db.Date"));
     expect(soltos).toEqual([]);
+    const datas = schema.split("\n").filter((l) => /^\s+\w+\s+DateTime\??\s/.test(l) && l.includes("@db.Date"));
+    expect(datas.map((l) => l.trim().split(/\s+/)[0])).toEqual(["de", "ate"]);
   });
 
   it("não há Float no schema (valor monetário e quantidade são Decimal)", () => {

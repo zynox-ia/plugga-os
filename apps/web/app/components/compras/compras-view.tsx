@@ -1,13 +1,15 @@
 "use client";
 
 import type { OpcoesDeCompraResposta, PedidoDeCompra, PedidoDeCompraResumo, QuadroDeComprasResposta } from "@plugga/shared";
-import { Ban, Building2, CalendarDays, List, ShoppingCart, SquareKanban, UserRound } from "lucide-react";
+import { Ban, Building2, List, RotateCw, ShoppingCart, SquareKanban, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactElement } from "react";
 
-import { hrefDeCompras, numeroDoPedido, ROTULO_DA_EMPRESA, periodosDeCompra, ROTULO_DO_PERIODO, textoDoDestino, type FiltrosDeCompras } from "../../lib/compras";
+import { hrefDeCompras, numeroDoPedido, ROTULO_DA_EMPRESA, periodosDeCompra, ROTULO_DO_PERIODO, textoDoDestino, textosDaBusca, type FiltrosDeCompras } from "../../lib/compras";
+import type { FalhaDaFicha } from "../../lib/ficha-do-pedido";
 import { BarraFixa, CampoDaFolha, classeDaPaginaComBarra, classeDosControlesDaBarra } from "../barra-fixa";
+import { FiltroDePeriodo, type EscolhaDePeriodo } from "../filtro-de-periodo";
 import estilosClientes from "../clientes/tela-clientes.module.css";
 import { BarraRolagemMinimalista } from "../pipelines/quadro-do-pipeline";
 import estilosPipelines from "../pipelines/tela-pipelines.module.css";
@@ -34,7 +36,7 @@ function casaComBusca(p: PedidoDeCompraResumo, busca: string): boolean {
  * empresa como filtro, e a lista de todos os pedidos. Filtros e ficha vão no
  * endereço; a etapa só avança pela ação da ficha.
  */
-export function ComprasView({ filtros, colunas, pedidos, total, opcoes, ficha, fichaNaoEncontrada, podeCriar }: {
+export function ComprasView({ filtros, colunas, pedidos, total, opcoes, ficha, falhaDaFicha, podeCriar }: {
   filtros: FiltrosDeCompras;
   /** Só quem opera Compras cria pedido; o Financeiro abre a tela para aprovar e pagar. */
   podeCriar: boolean;
@@ -43,7 +45,7 @@ export function ComprasView({ filtros, colunas, pedidos, total, opcoes, ficha, f
   total: number;
   opcoes: OpcoesDeCompraResposta;
   ficha: PedidoDeCompra | null;
-  fichaNaoEncontrada: boolean;
+  falhaDaFicha: FalhaDaFicha | null;
 }) {
   const router = useRouter();
   const [busca, setBusca] = useState(filtros.busca ?? "");
@@ -55,7 +57,7 @@ export function ComprasView({ filtros, colunas, pedidos, total, opcoes, ficha, f
   const ir = (parcial: Partial<FiltrosDeCompras>, pedido: string | null = null) => router.push(hrefDeCompras({ ...filtros, ...parcial }, pedido), { scroll: false });
   const abrir = (id: string) => ir({}, id);
   const fecharFicha = () => ir({});
-  const filtrado = Boolean(filtros.busca || filtros.empresa || filtros.responsavel || filtros.destino || filtros.periodo);
+  const filtrado = Boolean(filtros.busca || filtros.empresa || filtros.responsavel || filtros.destino || filtros.periodo || filtros.intervalo);
   const limpar = () => { setBusca(""); router.push(hrefDeCompras({ visao: filtros.visao, cancelados: filtros.cancelados, situacao: filtros.situacao }), { scroll: false }); };
 
   function buscar(evento: FormEvent) {
@@ -74,19 +76,22 @@ export function ComprasView({ filtros, colunas, pedidos, total, opcoes, ficha, f
   const canceladosVisiveis = filtros.cancelados ? pedidos.filter((p) => casaComBusca(p, termo)) : null;
   const semPedidos = quadro && !filtrado && colunas.every((c) => c.quantidade === 0);
 
+  const textoDaBusca = textosDaBusca(filtros.visao);
   const campoDeBusca = (sufixo: string) => <form className="equipe-busca" onSubmit={buscar} role="search" aria-label="Buscar pedidos">
     <button type="submit" className={estilosClientes.botaoBusca} aria-label="Buscar pedidos"><IconSearch className="equipe-busca-icon" /></button>
-    <input id={`compras-busca-${sufixo}`} className="equipe-busca-input" type="search" maxLength={150} aria-label="Buscar pedido por número, título ou destino" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar pedido, item ou destino…" />
+    <input id={`compras-busca-${sufixo}`} className="equipe-busca-input" type="search" maxLength={150} aria-label={textoDaBusca.rotulo} value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={textoDaBusca.dica} />
   </form>;
   const filtroDeEmpresa = <FiltroComBusca key="empresa" label="Empresa" icon={<Building2 />} semFiltro="todas" value={filtros.empresa ?? "todas"} onChange={(v) => ir({ empresa: v === "todas" ? undefined : (v as FiltrosDeCompras["empresa"]) })}
     options={[{ value: "todas", label: "Todas as empresas", icon: <Building2 /> }, ...(["plugga", "waze"] as const).map((e) => ({ value: e, label: ROTULO_DA_EMPRESA[e], icon: <PontoDaEmpresa empresa={e} /> }))]} />;
+  // Atalho e intervalo se excluem: escolher um limpa o outro (o endereço leva só um dos dois).
+  const mudarPeriodo = (escolha: EscolhaDePeriodo) => ir({ periodo: (escolha.atalho || undefined) as FiltrosDeCompras["periodo"], intervalo: escolha.intervalo ?? undefined });
   // Responsável e Período só na lista (pedido do André); no quadro ficam Empresa, Cancelados e a busca.
   const filtrosDaLista: [string, ReactElement][] = [
     ["Empresa", filtroDeEmpresa],
     ["Responsável", <FiltroComBusca key="responsavel" label="Responsável" icon={<UserRound />} semFiltro="todos" value={filtros.responsavel ?? "todos"} onChange={(v) => ir({ responsavel: v === "todos" ? undefined : v })}
       options={[{ value: "todos", label: "Todos os responsáveis", icon: <UserRound /> }, ...opcoes.pessoas.map((p) => ({ value: p.id, label: p.nome, icon: <UserRound /> }))]} />],
-    ["Período", <FiltroComBusca key="periodo" label="Período" icon={<CalendarDays />} semFiltro="qualquer" value={filtros.periodo ?? "qualquer"} onChange={(v) => ir({ periodo: v === "qualquer" ? undefined : (v as FiltrosDeCompras["periodo"]) })}
-      options={[{ value: "qualquer", label: "Qualquer período", icon: <CalendarDays /> }, ...periodosDeCompra.map((p) => ({ value: p, label: ROTULO_DO_PERIODO[p], icon: <CalendarDays /> }))]} />],
+    ["Período", <FiltroDePeriodo key="periodo" cheio rotuloDoTodos="Qualquer período" atalhos={periodosDeCompra.map((p) => ({ value: p, label: ROTULO_DO_PERIODO[p] }))}
+      atalho={filtros.periodo ?? ""} intervalo={filtros.intervalo ?? null} aoMudar={mudarPeriodo} />],
   ];
   const visoes = <nav className={estilosPipelines.visoes} aria-label="Visualização dos pedidos">
     <Link href={hrefDeCompras({ ...filtros, visao: "quadro" })} aria-current={quadro ? "page" : undefined} scroll={false}><SquareKanban size={15} aria-hidden="true" /><span>Quadro</span></Link>
@@ -127,13 +132,17 @@ export function ComprasView({ filtros, colunas, pedidos, total, opcoes, ficha, f
         acoesQuandoPresa={podeCriar ? <Button iconOnly icon={<IconPlus />} aria-label="Novo pedido" title="Novo pedido" onClick={() => setCriando(true)} /> : undefined}
         movel={{
           visao: { opcoes: [{ value: "quadro", label: "Quadro", icon: <SquareKanban /> }, { value: "lista", label: "Todos os pedidos", icon: <List /> }], valor: filtros.visao, aoMudar: (v) => ir({ visao: v as FiltrosDeCompras["visao"] }) },
-          filtrosAtivos: [filtros.busca, filtros.empresa, filtros.responsavel, filtros.periodo].filter(Boolean).length,
+          filtrosAtivos: [filtros.busca, filtros.empresa, filtros.responsavel, filtros.periodo, filtros.intervalo].filter(Boolean).length,
           aoLimpar: filtrado ? limpar : undefined,
           rotuloDoResultado: `Ver ${pedidos.length} ${pedidos.length === 1 ? "pedido" : "pedidos"}`,
           folha: <>{campoDeBusca("folha")}{filtrosDaLista.map(([rotulo, filtro]) => <CampoDaFolha key={rotulo} rotulo={rotulo}>{filtro}</CampoDaFolha>)}</>,
         }} />}
 
-      {fichaNaoEncontrada ? <p className="aviso aviso--alerta" role="status">Pedido não encontrado. O link pode estar errado.</p> : null}
+      {falhaDaFicha?.tipo === "nao_encontrada" ? <p className="aviso aviso--alerta" role="status">{falhaDaFicha.texto}</p> : null}
+      {falhaDaFicha?.tipo === "consulta" ? <div className={`aviso aviso--erro ${styles.falhaDaFicha}`} role="alert">
+        <span>{falhaDaFicha.texto}</span>
+        <Button variant="secondary" size="sm" icon={<RotateCw size={14} />} onClick={() => router.refresh()}>Tentar de novo</Button>
+      </div> : null}
 
       {quadro ? (
         <div className="quadro-pipeline" style={{ "--cor": "#7C5CFF" } as CSSProperties}>
@@ -143,7 +152,6 @@ export function ComprasView({ filtros, colunas, pedidos, total, opcoes, ficha, f
                 <div className="lista-negocios-vazia-icone" aria-hidden="true"><ShoppingCart size={22} /></div>
                 <h3 className="lista-negocios-vazia-titulo">Nenhum pedido de compra ainda</h3>
                 <p className="lista-negocios-vazia-desc">Quando alguém pedir material ou serviço, o pedido entra em “Pedido gerado” e segue pelas etapas daqui.</p>
-                {podeCriar ? <Button size="sm" icon={<IconPlus />} onClick={() => setCriando(true)}>Abrir o primeiro pedido</Button> : null}
               </div></div> : null}
               <QuadroDeCompras colunas={colunasVisiveis} cancelados={canceladosVisiveis} colunasRef={colunasRef} aoAbrir={abrir} aoNovo={podeCriar ? () => setCriando(true) : undefined} />
             </div>

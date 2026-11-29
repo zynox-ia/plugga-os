@@ -1,0 +1,94 @@
+/* Propostas de energia solar (PLU-315), protótipo visual. Tokens do design system; peso máximo 500,
+   azul da marca, vermelho de perigo e neutros. A lista, os cards e os filtros reaproveitam o desenho
+   de Notas fiscais e de Lançamentos; aqui fica só o que é das propostas. */
+
+.pagina { min-width: 0; }
+.cabecalho { align-items: flex-start; }
+.subtitulo { max-width: 60ch; }
+.acoes { flex-wrap: wrap; justify-content: flex-end; }
+
+/* ---------------------------------------------------------------- lista */
+
+.conteudo { display: block; min-width: 0; }
+/* A tabela ocupa a mesma largura dos cards e a página rola inteira (sem rolagem interna). */
+.conteudo .lista { flex: none; max-width: none; }
+.lista :global(.lista-negocios-card) { flex: none; min-height: auto; }
+.lista .rolagem { flex: none; contain: none; min-height: 0; overflow: visible; }
+.lista :global(td[data-l])::before { font-weight: 500; }
+.lista table th:nth-child(1) { width: 20%; }
+.lista table th:nth-child(2) { width: 16%; }
+.lista table th:nth-child(3) { width: 9%; }
+.lista table th:nth-child(4) { width: 10%; }
+.lista table th:nth-child(5) { width: 6%; }
+.lista table th:nth-child(6) { width: 17%; }
+.lista table th:nth-child(7) { width: 16%; }
+.lista table th:last-child { width: 6%; }
+.lista tbody tr[data-selected="true"] td { transition: background-color .6s ease; }
+.numero { font-size: 13px; font-variant-numeric: tabular-nums; }
+.versao { display: inline-flex; align-items: center; padding: 2px 9px; border: 1px solid var(--ui-divider); border-radius: var(--radius-full); color: var(--ui-text); background: var(--ui-subtle); font-size: 11.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.acaoDaLinha { display: grid; gap: 2px; min-width: 0; }
+.acaoDaLinha > span { overflow: hidden; color: var(--ui-text); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.acaoDaLinha > small { color: var(--ui-muted); font-size: 12px; }
+.atrasada { color: var(--ui-danger) !important; }
+.semNada { color: var(--ui-muted); font-size: 12px; }
+
+/* ---------------------------------------------------------------- cards */
+
+/* O título do card é um botão que abre a ficha, com o aspecto do link do card de Lançamentos. */
+.tituloDoCard { display: block; max-width: 100%; margin: 0; padding: 0; overflow: hidden; border: 0; background: none; color: var(--ui-text); font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.tituloDoCard:hover { color: var(--ui-primary); }
+.tituloDoCard:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 3px; border-radius: 4px; }
+.card { cursor: pointer; transition: border-color .6s ease, box-shadow .6s ease; }
+.card[data-selected="true"] { border-color: color-mix(in srgb, var(--ui-primary) 55%, var(--ui-divider)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-primary) 12%, transparent); }
+
+@media (max-width: 767px) {
+  .acoes { flex-wrap: nowrap; justify-content: flex-start; }
+  .nova { flex: 1 1 auto; }
+}
+
+/* ---------------------------------------------------------------- ficha */
+
+/* O selo da situação fica à direita; quando a faixa aperta, desce para a linha do subtítulo. */
+.seloNaLinha.seloNaLinha { display: none; }
+@media (max-width: 1100px) {
+  .seloNoTopo { display: none; }
+  .seloNaLinha.seloNaLinha { display: inline-flex; }
+}
+.proximaAcao { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: 0; font-size: 14px; }
+.proximaAcao strong { font-weight: 500; }
+.proximaAcao span { color: var(--ui-muted); font-size: 13px; }
+.historico { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.historico li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--ui-muted); font-size: 13px; }
+
+.versoes { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.versaoCard { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--ui-divider); border-radius: var(--radius-lg); background: var(--ui-surface); }
+.versaoCard[data-vigente] { border-color: color-mix(in srgb, var(--ui-primary) 65%, var(--ui-divider)); }
+.versaoNumero { display: grid; place-items: center; min-width: 34px; height: 34px; border-radius: 10px; color: var(--ui-muted); background: var(--ui-subtle); font-size: 13px; font-weight: 500; }
+.versaoCard[data-vigente] .versaoNumero { color: var(--ui-primary); background: color-mix(in srgb, var(--ui-primary) 10%, var(--ui-surface)); }
+.versaoTexto { display: grid; gap: 2px; min-width: 0; }
+.versaoTexto strong { overflow-wrap: anywhere; color: var(--ui-text); font-size: 13px; font-weight: 500; }
+.versaoTexto small, .versaoValor small { color: var(--ui-muted); font-size: 12px; }
+.versaoValor { display: grid; justify-items: end; gap: 2px; }
+.versaoValor strong { font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.anterior { color: var(--ui-muted); font-size: 12px; }
+@media (max-width: 560px) {
+  .versaoCard { grid-template-columns: auto minmax(0, 1fr); }
+  .versaoValor { grid-column: 2; justify-items: start; }
+}
+
+.previa { display: grid; gap: 12px; min-width: 0; }
+.avisoDaPrevia { margin: 0; color: var(--ui-muted); font-size: 12.5px; }
+
+/* ---------------------------------------------------------------- rodapé do card */
+
+/* A próxima ação, em uma linha só, alinhada ao centro com o selo e os botões (a data fica na ficha). */
+.acaoDoCard { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ui-text); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.botoesDoCard { display: inline-flex; flex: none; gap: 6px; margin-left: auto; }
+@media (max-width: 767px) {
+  .botoesDoCard :global(.ui-button) { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+}
+
+.estadoDaLinha { display: grid; justify-items: center; gap: 4px; }
+.estadoDaLinha { min-width: 0; }
+/* A etapa do lead pode ser longa ("O.S de Visita Técnica"): quebra dentro da coluna em vez de invadir a vizinha. */
+.estadoDaLinha small { max-width: 100%; color: var(--ui-muted); font-size: 11.5px; line-height: 1.3; overflow-wrap: anywhere; white-space: normal; }

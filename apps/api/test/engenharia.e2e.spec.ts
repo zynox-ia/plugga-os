@@ -1,5 +1,4 @@
 import type { INestApplication } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -112,28 +111,5 @@ describe("ordens de serviço da Engenharia (e2e)", () => {
     await engenharia(http().post(`/engenharia/ordens-de-servico/${ID}/pedidos-de-material`)).send({ prazoEntregaDesejado: "2026-12-01", itens: [] }).expect(400);
     expect(servico.pedirMaterial).not.toHaveBeenCalled();
     await engenharia(http().post(`/engenharia/ordens-de-servico/${ID}/pedidos-de-material`)).send({ prazoEntregaDesejado: "2026-12-01", itens: [{ descricao: "Cabo", quantidade: "10" }] }).expect(201);
-  });
-
-  it("com o portão da Engenharia fechado, todas as rotas respondem 404, antes até da sessão", async () => {
-    const config = app.get(ConfigService);
-    const original = config.get.bind(config);
-    const espiao = vi.spyOn(config, "get").mockImplementation(((chave: string, ...resto: unknown[]) =>
-      chave === "ENGENHARIA_LIGADA" ? false : (original as (k: string, ...r: unknown[]) => unknown)(chave, ...resto)) as typeof config.get);
-    try {
-      servico.listar.mockClear();
-      await engenharia(http().get("/engenharia/ordens-de-servico")).expect(404);
-      await engenharia(http().get(`/engenharia/ordens-de-servico/${ID}`)).expect(404);
-      await engenharia(http().post(`/engenharia/ordens-de-servico/${ID}/acoes`)).send({ acao: "cancelar", motivo: "x" }).expect(404);
-      // Sem cookie nem cabeçalho de sessão: 404, não 401.
-      await http().get("/engenharia/ordens-de-servico").expect(404);
-      await http().get("/engenharia/ordens-de-servico/quadro").expect(404);
-      await http().get("/engenharia/visao-geral").expect(404);
-      await http().get("/engenharia/agenda").expect(404);
-      await http().get("/engenharia/configuracoes").expect(404);
-      expect(servico.listar).not.toHaveBeenCalled();
-    } finally {
-      espiao.mockRestore();
-    }
-    await http().get("/engenharia/ordens-de-servico").expect(401);
   });
 });

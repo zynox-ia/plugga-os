@@ -25,6 +25,14 @@ describe("nova cobrança manual", () => {
     assert.equal(corpoDaCobranca({ ...campos, contaCorrenteId: u(4), observacao: "x" }).corpo?.contaCorrenteId, u(4));
   });
 
+  it("o projeto é opcional: vai no corpo só quando escolhido, e começa vazio", () => {
+    const campos = { ...cobrancaVazia("2026-11-24"), empresa: "plugga" as const, clientId: u(1), categoriaId: u(2), descricao: "Gestão", valor: "100,00", vencimento: "2026-12-05" };
+    assert.equal(cobrancaVazia("2026-11-24").projetoId, "");
+    assert.equal("projetoId" in (corpoDaCobranca(campos).corpo ?? {}), false);
+    assert.equal(corpoDaCobranca(campos).porCampo.projetoId, undefined);
+    assert.equal(corpoDaCobranca({ ...campos, projetoId: u(7) }).corpo?.projetoId, u(7));
+  });
+
   it("a repetida (409) traz a existente em `existente`; sem ela, não há o que abrir", () => {
     const envelope = { codigo: "CONFLITO_UNICIDADE", mensagem: "Já existe a CR-0012 deste cliente nesta competência.", detalhes: [{ campo: "competencia", problema: "Uma cobrança por cliente e competência." }], existente: { codigo: "CR-0012", id: u(9) } };
     assert.deepEqual(cobrancaExistente(envelope), { codigo: "CR-0012", id: u(9) });

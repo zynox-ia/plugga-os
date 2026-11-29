@@ -11,6 +11,7 @@ import {
   type CriarContaAPagar,
   type EditarLancamento,
   type Lancamento,
+  type RespostaDaAcao,
   type ListarLancamentosQuery,
   type ListarLancamentosResposta,
   type OpcoesDoFinanceiro,
@@ -41,14 +42,15 @@ import { nomeSeguro } from "../lead-documentos/lead-documentos.rules";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { papelNoFinanceiro, tiposVisiveis, type PapelNoFinanceiro } from "./financeiro.rules";
 import { LIMITE_DO_ZIP_BYTES, escreverZip } from "./zip-armazenado";
+import { NotasFiscaisService } from "./notas-fiscais.service";
+import { RELOGIO_DO_FINANCEIRO, type Relogio } from "./relogio-do-financeiro";
 import { PrismaFinanceiroRepository, type ArquivoDoLancamento } from "./prisma-financeiro.repository";
 
 export type ArquivoRecebido = { buffer: Buffer; nomeOriginal: string };
 export type ArquivoParaBaixar = { arquivo: ArquivoDoLancamento; stream: NodeJS.ReadableStream; encerrar: () => void };
 const TIPOS_ACEITOS = ["application/pdf", "image/jpeg", "image/png"];
 
-export const RELOGIO_DO_FINANCEIRO = Symbol("RELOGIO_DO_FINANCEIRO");
-export type Relogio = () => Date;
+export { RELOGIO_DO_FINANCEIRO, type Relogio };
 
 /** Lançamentos do Financeiro (PLU-336). O acesso por tipo sai do papel; o RLS confere de novo no banco. */
 @Injectable()
@@ -59,6 +61,7 @@ export class FinanceiroService {
     @Inject(PrismaFinanceiroRepository) private readonly repositorio: PrismaFinanceiroRepository,
     @Inject(RELOGIO_DO_FINANCEIRO) private readonly agora: Relogio,
     @Inject(ArmazenamentoDeDocumentos) private readonly armazenamento: ArmazenamentoDeDocumentos,
+    @Inject(NotasFiscaisService) private readonly notas: NotasFiscaisService,
   ) {}
 
   async listar(query: ListarLancamentosQuery, principal: AuthPrincipal): Promise<ListarLancamentosResposta> {
@@ -84,8 +87,8 @@ export class FinanceiroService {
     return lancamentoSchema.parse(await this.repositorio.obter(id, papel, this.agora()));
   }
 
-  async opcoes(): Promise<OpcoesDoFinanceiro> {
-    return opcoesDoFinanceiroSchema.parse(await this.repositorio.opcoes());
+  async opcoes(principal: AuthPrincipal): Promise<OpcoesDoFinanceiro> {
+    return opcoesDoFinanceiroSchema.parse(await this.repositorio.opcoes(this.papel(principal)));
   }
 
   async criarContaAPagar(input: CriarContaAPagar, principal: AuthPrincipal): Promise<Lancamento> {
@@ -100,16 +103,43 @@ export class FinanceiroService {
     return this.obter(id, principal);
   }
 
-  async executarAcao(id: string, acao: AcaoDoLancamento, principal: AuthPrincipal): Promise<Lancamento> {
-    await this.repositorio.executarAcao(id, acao, principal, this.papel(principal), this.agora());
-    return this.obter(id, principal);
+  /**
+   * Uma ação da etapa. "Registrar NF" pode levar o arquivo da nota (PDF ou XML) na mesma requisição: ele é o arquivo DA NOTA, conferido
+   * e gravado no armazenamento antes da transação e, se a ação falhar (número repetido, etapa errada), o objeto novo, que nenhuma
+   * nota referencia, sai de lá. Nenhuma outra ação leva arquivo.
+   */
+  async executarAcao(id: string, acao: AcaoDoLancamento, principal: AuthPrincipal, arquivo?: ArquivoRecebido): Promise<RespostaDaAcao> {
+    const papel = this.papel(principal);
+    if (!arquivo) {
+      const { notaFiscalCriada } = await this.repositorio.executarAcao(id, acao, principal, papel, this.agora());
+      return this.respostaDaAcao(id, principal, notaFiscalCriada);
+    }
+    if (acao.acao !== "registrar_nf") throw new RequisicaoInvalida("Só o registro da NF leva arquivo.", [{ campo: "arquivo", problema: "Esta ação não leva arquivo." }]);
+    const lancamento = await this.repositorio.obter(id, papel, this.agora());
+    const notaId = randomUUID();
+    const preparado = await this.notas.guardarArquivoDaNovaNota(
+      { tipo: "entrada", empresa: lancamento.empresa, notaId, numero: acao.numero, serie: acao.serie ?? null, chaveDeAcesso: acao.chaveDeAcesso ?? null },
+      arquivo,
+    );
+    let criada: { id: string } | null;
+    try {
+      ({ notaFiscalCriada: criada } = await this.repositorio.executarAcao(id, acao, principal, papel, this.agora(), { id: notaId, arquivo: preparado.arquivo, avisos: preparado.avisos }));
+    } catch (erro) {
+      await this.notas.compensarArquivo(preparado.arquivo, notaId, erro);
+      throw erro;
+    }
+    return this.respostaDaAcao(id, principal, criada);
   }
 
-  /** "Tentar de novo" no OMIE (PLU-342): os envios com erro voltam à fila. */
-  async tentarDeNovoNoOmie(id: string, principal: AuthPrincipal): Promise<Lancamento> {
-    await this.repositorio.tentarDeNovoNoOmie(id, principal, this.papel(principal), this.agora());
-    return this.obter(id, principal);
+  /**
+   * A ficha de agora e, só quando a ação criou uma nota (`registrar_nf`), o id dela como o INSERT da transação o devolveu. A ficha lida depois
+   * do commit mostra a nota viva ATUAL, que pode já ser outra: o id da nota criada nunca é deduzido dela.
+   */
+  private async respostaDaAcao(id: string, principal: AuthPrincipal, criada: { id: string } | null): Promise<RespostaDaAcao> {
+    const ficha = await this.obter(id, principal);
+    return criada ? { ...ficha, notaFiscalCriada: { id: criada.id } } : ficha;
   }
+
 
   /**
    * Anexo do lançamento (PLU-337): PDF, JPEG ou PNG conferido pelo conteúdo, nunca
@@ -118,6 +148,8 @@ export class FinanceiroService {
    */
   async enviarAnexo(id: string, tipo: TipoDeAnexo, arquivo: ArquivoRecebido | undefined, principal: AuthPrincipal): Promise<Lancamento> {
     const papel = this.papel(principal);
+    // A NF é o arquivo da nota (PLU-361): vai com o registro da NF ou pela tela de Notas fiscais. O anexo antigo segue lido, mas não recebe NF nova.
+    if (tipo === "nf") throw new RequisicaoInvalida("A NF é o arquivo da nota fiscal: envie-a junto com o registro da NF, ou pela tela de Notas fiscais.", [{ campo: "tipo", problema: "A NF não é mais anexada ao lançamento." }]);
     if (!arquivo) throw new RequisicaoInvalida("Envie o arquivo.", [{ campo: "arquivo", problema: "Anexe um PDF ou uma imagem." }]);
     if (arquivo.buffer.length === 0) throw new TipoNaoPermitido("O arquivo está vazio.");
     if (arquivo.buffer.length > ANEXO_DO_LANCAMENTO_MAX_BYTES) throw new LimiteExcedido("O arquivo é maior que o limite de 25 MiB.", "ARQUIVO_GRANDE_DEMAIS");

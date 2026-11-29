@@ -1,0 +1,84 @@
+/* A proposta em folhas A4. Tudo em cqw (1% da largura da folha), para ela encolher inteira no celular e imprimir
+   do mesmo jeito, uma folha por página. Peso máximo 500; azul da marca e neutros. */
+
+.moldura { container-type: inline-size; display: grid; gap: 14px; width: 100%; max-width: 794px; margin: 0 auto; }
+.folha { display: flex; flex-direction: column; box-sizing: border-box; width: 100%; aspect-ratio: 210 / 297; overflow: hidden; border: 1px solid var(--ui-divider); border-radius: 4px; background: #fff; color: #0f294a; box-shadow: 0 10px 30px -18px rgba(15, 41, 74, 0.35); font-size: 1.75cqw; line-height: 1.35; break-after: page; page-break-after: always; }
+.folha:last-child { break-after: auto; page-break-after: auto; }
+.conteudo { display: flex; flex: 1; flex-direction: column; min-height: 0; padding-bottom: 1.5cqw; overflow: hidden; }
+
+.cabecalho { display: flex; justify-content: space-between; align-items: center; padding: 2.4cqw 5cqw 1.6cqw; border-bottom: 1px solid #dbe5f0; color: #5b6f87; font-size: 1.45cqw; }
+.marcaPequena { display: inline-flex; align-items: center; gap: 0.8cqw; color: #0f294a; font-size: 1.7cqw; font-weight: 500; }
+.rodape { display: flex; justify-content: space-between; gap: 2cqw; margin-top: auto; padding: 1.6cqw 5cqw 2.2cqw; border-top: 1px solid #dbe5f0; color: #5b6f87; font-size: 1.4cqw; }
+
+.capa { position: relative; padding: 4.2cqw 5cqw 4cqw; color: #fff; background: linear-gradient(135deg, #0f294a, #0058b0); }
+.capa h2 { margin: 0.6cqw 0 0.6cqw; color: #fff; font-size: 3.9cqw; font-weight: 500; letter-spacing: -0.01em; line-height: 1.15; }
+.capa p { margin: 0; font-size: 1.9cqw; opacity: 0.85; }
+.capa .para { margin-top: 5cqw; font-size: 1.6cqw; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
+.capa .validade { margin-top: 2.4cqw; font-size: 1.7cqw; opacity: 1; }
+.marca { display: inline-flex; align-items: center; gap: 1cqw; font-size: 2.1cqw; font-weight: 500; }
+.ponto { display: inline-block; width: 1.5cqw; height: 1.5cqw; border-radius: 50%; box-shadow: 0 0 0 0.4cqw rgba(255, 255, 255, 0.85); }
+.marcaPequena .ponto { box-shadow: none; }
+.numero { position: absolute; top: 4cqw; right: 5cqw; display: grid; justify-items: end; gap: 0.2cqw; font-size: 1.5cqw; opacity: 0.9; }
+.numero strong { font-size: 1.9cqw; font-weight: 500; }
+
+.bloco { padding: 2.6cqw 5cqw 0; }
+.bloco h3 { margin: 0 0 1.2cqw; color: #0058b0; font-size: 1.55cqw; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; }
+.bloco h4 { margin: 1.4cqw 0 0.4cqw; color: #0f294a; font-size: 1.7cqw; font-weight: 500; }
+.bloco p { margin: 0; }
+.texto { font-size: 1.75cqw; }
+.sub { margin: 1.6cqw 0 0.6cqw !important; color: #5b6f87; font-size: 1.5cqw; }
+.duas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3cqw; }
+.duas p { font-size: 1.65cqw; color: #1d3b63; }
+
+.numeros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.4cqw; margin: 0; }
+.numeros > div { padding: 1.4cqw 1.6cqw; border: 1px solid #dbe5f0; border-radius: 1.2cqw; background: #f6f9fc; }
+.numeros dt { color: #5b6f87; font-size: 1.45cqw; }
+.numeros dd { margin: 0.4cqw 0 0; font-size: 1.95cqw; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+.tabela { width: 100%; min-width: 0; border-collapse: collapse; font-size: 1.55cqw; font-variant-numeric: tabular-nums; }
+.tabela th, .tabela td { padding: 0.9cqw 1cqw; border-bottom: 1px solid #dbe5f0; background: transparent; font-family: inherit; font-size: 1.55cqw; font-weight: 400; letter-spacing: normal; line-height: 1.3; text-align: right; text-transform: none; }
+.tabela thead th { color: #5b6f87; font-size: 1.4cqw; font-weight: 500; }
+.tabela th:first-child, .tabela td:first-child { text-align: left; }
+.tabela tbody th { color: #0f294a; font-weight: 500; }
+.tabela small { display: block; color: #5b6f87; font-size: 1.3cqw; font-weight: 400; }
+.tabela tbody tr:last-child > * { border-bottom: 0; }
+.sub2 { margin-top: 2.4cqw !important; }
+.compacta th, .compacta td { padding: 0.62cqw 1cqw; font-size: 1.5cqw; }
+
+.grafico { display: block; width: 100%; height: auto; }
+.grafico text { fill: #5b6f87; font-size: 4.4px; }
+.barraGeracao { fill: #0058b0; }
+.barraConsumo { fill: #00a3ff; }
+.zero { stroke: #9fb3cc; stroke-width: 0.4; }
+.area { fill: rgba(0, 88, 176, 0.12); }
+.linha { fill: none; stroke: #0058b0; stroke-width: 1.2; stroke-linejoin: round; }
+.legenda { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8cqw 1.4cqw; margin: 0.6cqw 0 0 !important; color: #5b6f87; font-size: 1.45cqw; }
+.chaveGeracao, .chaveConsumo { display: inline-block; width: 1.3cqw; height: 1.3cqw; margin-right: -0.5cqw; border-radius: 0.3cqw; }
+.chaveGeracao { background: #0058b0; }
+.chaveConsumo { background: #00a3ff; }
+
+.kitCard { display: flex; justify-content: space-between; gap: 2cqw; padding: 1.6cqw 2cqw; border: 1px solid #dbe5f0; border-radius: 1.2cqw; background: #f6f9fc; font-size: 1.8cqw; }
+.kitCard strong { font-weight: 500; }
+.kitCard span { color: #1d3b63; font-variant-numeric: tabular-nums; }
+.kit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8cqw 2cqw; margin: 0; padding: 0; list-style: none; font-size: 1.65cqw; }
+.kit li { position: relative; padding-left: 2cqw; }
+.kit li::before { content: ""; position: absolute; left: 0; top: 0.75cqw; width: 0.9cqw; height: 0.9cqw; border-radius: 50%; background: #0058b0; }
+
+.investimento { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3cqw; margin: 2.6cqw 5cqw 0; padding: 2cqw 2.4cqw; border: 1px solid #b9d3ef; border-radius: 1.4cqw; background: #eef5fc; }
+.investimento h3 { margin-bottom: 0.4cqw; }
+.investimento strong { font-size: 3.4cqw; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.investimento p { font-size: 1.8cqw; }
+
+.termos { display: grid; gap: 1.6cqw; margin: 0; }
+.termos dt { color: #0f294a; font-size: 1.75cqw; font-weight: 500; }
+.termos dd { margin: 0.3cqw 0 0; color: #1d3b63; font-size: 1.6cqw; }
+
+@media print {
+  /* O CSS global trava html e body na altura da janela, com overflow escondido: o Chromium imprimia uma página só. */
+  :global(html[data-imprimindo-proposta]):has(.moldura),
+  :global(html[data-imprimindo-proposta]):has(.moldura) :global(body) { height: auto !important; min-height: 0 !important; overflow: visible !important; }
+  .moldura { display: block; max-width: none; gap: 0; }
+  .folha { border: 0; border-radius: 0; box-shadow: none; }
+}
+
+.hipotese { margin: 1.4cqw 0 0 !important; padding: 1.2cqw 1.6cqw; border: 1px solid #dbe5f0; border-radius: 1cqw; background: #f6f9fc; color: #1d3b63; font-size: 1.45cqw; line-height: 1.4; }

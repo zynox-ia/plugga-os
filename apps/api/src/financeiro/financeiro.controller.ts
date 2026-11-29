@@ -1,10 +1,10 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Query, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
-import { FileInterceptor } from "@nestjs/platform-express";
 import type { Response } from "express";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import {
   ANEXO_DO_LANCAMENTO_MAX_BYTES,
-  acaoDoLancamentoSchema,
+  acaoDoLancamentoCorpoSchema,
+  ARQUIVO_DA_NOTA_MAX_BYTES,
   baixarComprovantesQuerySchema,
   buscarClientesDoFinanceiroQuerySchema,
   criarCobrancaSchema,
@@ -26,6 +26,7 @@ import {
   type CriarContaAPagar,
   type EditarLancamento,
   type Lancamento,
+  type RespostaDaAcao,
   type ListarLancamentosQuery,
   type ListarLancamentosResposta,
   type OpcoesDoFinanceiro,
@@ -35,6 +36,7 @@ import {
   type ResumoDosLancamentosResposta,
 } from "@plugga/shared";
 
+import { UmArquivo } from "../common/upload";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { Departamento, Tela } from "../core/auth/acesso.decorator";
 import { AcessoGuard } from "../core/auth/acesso.guard";
@@ -42,19 +44,19 @@ import type { AuthPrincipal } from "../core/auth/auth.types";
 import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
-import { FinanceiroHabilitadoGuard } from "./financeiro-habilitado.guard";
 import { cabecalhoDisposicao } from "../lead-documentos/lead-documentos.rules";
 import { FinanceiroService, type ArquivoParaBaixar } from "./financeiro.service";
 
-const COM_ARQUIVO = FileInterceptor("arquivo", { limits: { fileSize: ANEXO_DO_LANCAMENTO_MAX_BYTES * 2 } });
+const COM_ARQUIVO = UmArquivo("arquivo", ANEXO_DO_LANCAMENTO_MAX_BYTES * 2);
+/** O arquivo da NF (registrar_nf, multipart): o buffer não passa do maior limite real da nota (25 MB + 1 byte). */
+const COM_ARQUIVO_DA_NF = UmArquivo("arquivo", ARQUIVO_DA_NOTA_MAX_BYTES + 1);
 
 /**
  * Financeiro (PLU-336). Os Lançamentos são de quem tem Contas a pagar ou Contas
- * a receber; cada um vê só o seu tipo (o serviço e o RLS recortam). Atrás do
- * portão `FinanceiroHabilitadoGuard` até o módulo ficar completo.
+ * a receber; cada um vê só o seu tipo (o serviço e o RLS recortam).
  */
 @Controller("financeiro")
-@UseGuards(FinanceiroHabilitadoGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento("financeiro")
 @Tela("financeiro.pagar", "financeiro.receber")
 export class FinanceiroController {
@@ -114,23 +116,14 @@ export class FinanceiroController {
   @Post("lancamentos/:id/acoes")
   @HttpCode(200)
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  @UseInterceptors(COM_ARQUIVO_DA_NF)
   executarAcao(
     @Param("id", ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(acaoDoLancamentoSchema)) acao: AcaoDoLancamento,
+    @Body(new ZodValidationPipe(acaoDoLancamentoCorpoSchema)) acao: AcaoDoLancamento,
+    @UploadedFile() arquivo: Express.Multer.File | undefined,
     @CurrentPrincipal() principal: AuthPrincipal,
-  ): Promise<Lancamento> {
-    return this.financeiro.executarAcao(id, acao, principal);
-  }
-
-  /** "Tentar de novo" (PLU-342): os envios ao OMIE com erro voltam à fila. 409 se não há nenhum. */
-  @Post("lancamentos/:id/omie/tentar-de-novo")
-  @HttpCode(200)
-  @UseGuards(OriginCheckGuard, ThrottlerGuard)
-  tentarDeNovoNoOmie(
-    @Param("id", ParseUUIDPipe) id: string,
-    @CurrentPrincipal() principal: AuthPrincipal,
-  ): Promise<Lancamento> {
-    return this.financeiro.tentarDeNovoNoOmie(id, principal);
+  ): Promise<RespostaDaAcao> {
+    return this.financeiro.executarAcao(id, acao, principal, arquivo && { buffer: arquivo.buffer, nomeOriginal: arquivo.originalname });
   }
 
   /** Anexo novo (multipart: `arquivo` e `tipo`); comprovante, NF e boleto substituem o atual. */
@@ -198,8 +191,8 @@ export class FinanceiroController {
   /** Menus dos formulários e filtros: vale para qualquer tela do Financeiro. */
   @Get("opcoes")
   @Tela("financeiro.pagar", "financeiro.receber", "financeiro.conciliacao", "financeiro.fiscal")
-  opcoes(): Promise<OpcoesDoFinanceiro> {
-    return this.financeiro.opcoes();
+  opcoes(@CurrentPrincipal() principal: AuthPrincipal): Promise<OpcoesDoFinanceiro> {
+    return this.financeiro.opcoes(principal);
   }
 
   /** PDF e imagem abrem no navegador; o tipo é o detectado no envio, e `nosniff` impede reinterpretação. */

@@ -7,7 +7,7 @@ import { bloquearTerceiros } from "./support/sem-terceiros";
  * Financeiro (PLU-336/337): a conta a pagar avulsa pela tela de Lançamentos, da
  * criação à aprovação, a correção de valor e o pagamento com comprovante, e o
  * cancelamento com motivo. Dados sintéticos; as
- * categorias e contas correntes vêm do seed local. O que o spec cria leva a
+ * categorias e contas correntes vêm do seed local (SEED_SAMPLE_FINANCEIRO=true). O que o spec cria leva a
  * marca da execução e sai no teardown (e2e/support/execucao-teardown.ts).
  */
 
@@ -181,54 +181,18 @@ test("cobrança manual: uma por cliente e competência, e a repetida oferece abr
   await expect(ficha(page).getByRole("heading", { name: descricao })).toBeVisible(ABRIR_A_FICHA);
 });
 
-test("Tentar de novo sem envio com erro de verdade (409): a ficha relê o lançamento e o botão some", async ({ page, baseURL }) => {
+test("sem a integração com o OMIE, a ficha não fala dele e a aprovação não promete envio", async ({ page, baseURL }) => {
   await bloquearTerceiros(page);
   const descricao = `Tarifa ${marcaDaExecucao()} ${Date.now().toString(36)} (sintético)`;
   await criarConta(page, baseURL!, descricao);
+  // Extinta em 24/11/2026: nem aba, nem faixa, nem "Tentar de novo", antes ou depois de aprovar.
+  await expect(ficha(page).getByRole("tab", { name: "OMIE" })).toHaveCount(0);
+  await expect(ficha(page).getByText(/OMIE/)).toHaveCount(0);
 
-  // No local a gravação no OMIE não está liberada e nada chega a "erro": a resposta
-  // da aprovação (real) volta com o envio recusado, só no navegador.
-  await page.route("**/api/financeiro/lancamentos/*/acoes", async (rota) => {
-    const resposta = await rota.fetch();
-    const l = await resposta.json();
-    await rota.fulfill({ response: resposta, json: { ...l, omie: { estado: "erro", codigo: null, motivo: "recusada" } } });
-  });
   await ficha(page).getByRole("button", { name: "Aprovar" }).click();
-  await expect(ficha(page).getByText("Não foi ao OMIE da Waze Energia: o OMIE recusou o lançamento; confira categoria, conta corrente e valor.")).toBeVisible();
-
-  // 409: nenhum envio com erro de verdade; a ficha relê o lançamento e o botão some.
-  await page.route("**/api/financeiro/lancamentos/*/omie/tentar-de-novo", (rota) =>
-    rota.fulfill({ status: 409, json: { codigo: "CONFLITO_ESTADO", mensagem: "Nenhum envio ao OMIE com erro neste lançamento." } }));
-  await ficha(page).getByRole("button", { name: "Tentar de novo" }).click();
-  await expect(ficha(page).getByText("Nenhum envio ao OMIE com erro neste lançamento.")).toBeVisible();
+  await expect(ficha(page).locator(".aviso--sucesso")).toContainText("Conta aprovada");
+  await expect(ficha(page).getByText(/OMIE/)).toHaveCount(0);
   await expect(ficha(page).getByRole("button", { name: "Tentar de novo" })).toHaveCount(0);
-
-});
-
-test("Tentar de novo com sucesso: o envio volta à fila e a linha do tempo registra", async ({ page, baseURL }) => {
-  await bloquearTerceiros(page);
-  const descricao = `Tarifa ${marcaDaExecucao()} ${Date.now().toString(36)} (sintético)`;
-  await criarConta(page, baseURL!, descricao);
-  await page.route("**/api/financeiro/lancamentos/*/acoes", async (rota) => {
-    const resposta = await rota.fetch();
-    const l = await resposta.json();
-    await rota.fulfill({ response: resposta, json: { ...l, omie: { estado: "erro", codigo: null, motivo: "indisponivel" } } });
-  });
-  await ficha(page).getByRole("button", { name: "Aprovar" }).click();
-  await page.route("**/api/financeiro/lancamentos/*/omie/tentar-de-novo", async (rota) => {
-    const atual = await (await page.request.get(rota.request().url().replace("/omie/tentar-de-novo", ""))).json();
-    await rota.fulfill({ json: {
-      ...atual, updatedAt: new Date().toISOString(), omie: { estado: "enviando", codigo: null, motivo: null },
-      linhaDoTempo: [{ tipo: "omie", em: new Date().toISOString(), por: null, resumo: "Envio ao OMIE pedido de novo", texto: null }, ...atual.linhaDoTempo],
-    } });
-  });
-  await ficha(page).getByRole("tab", { name: "OMIE" }).click();
-  await expect(ficha(page).getByText("Não foi ao OMIE da Waze Energia: o OMIE não respondeu.")).toBeVisible();
-  await ficha(page).getByRole("button", { name: "Tentar de novo" }).click();
-  await expect(ficha(page).locator(".aviso--sucesso")).toContainText("Envio ao OMIE da Waze Energia pedido de novo.");
-  await expect(ficha(page).getByText("Enviando ao OMIE da Waze Energia…")).toBeVisible();
-  await ficha(page).getByRole("tab", { name: "Linha do tempo" }).click();
-  await expect(ficha(page).getByRole("region", { name: "Linha do tempo do lançamento" }).getByText("Envio ao OMIE pedido de novo")).toBeVisible();
 });
 
 test("cancelar pede o motivo, e a ficha mostra onde parou", async ({ page, baseURL }) => {

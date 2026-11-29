@@ -64,7 +64,8 @@
 .ui-select-item[data-disabled] { opacity: .45; pointer-events: none; }
 .ui-select-indicator { position: absolute; right: 10px; display: flex; color: var(--ui-success); }
 .ui-select-scroll { display: flex; justify-content: center; padding: 4px; }
-.ui-date-trigger { display: grid; place-items: center; align-self: stretch; min-width: 40px; margin: 3px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--ui-muted); cursor: pointer; }
+/* Quadrado da altura interna do campo (a altura muda a 767 px), com o raio concentrico ao do campo (8 px menos a borda e a margem). */
+.ui-date-trigger { display: grid; place-items: center; align-self: stretch; flex: none; aspect-ratio: 1; margin: 3px; padding: 0; border: 0; border-radius: var(--radius-xs, 4px); background: transparent; color: var(--ui-muted); cursor: pointer; }
 .ui-date-trigger:hover:not(:disabled), .ui-date-trigger:focus-visible { background: var(--ui-focus-bg); color: var(--ui-text); outline: none; box-shadow: none; }
 .ui-date-trigger:disabled { opacity: .5; cursor: not-allowed; }
 .ui-date-popover { width: 256px; max-width: calc(100vw - 16px); max-height: var(--radix-popover-content-available-height); }
@@ -121,7 +122,7 @@
 .ui-option--danger { color: var(--ui-danger); }
 .ui-popover-empty { margin: 0; padding: 16px 10px; font-size: 13px; color: var(--ui-muted); }
 .ui-menu-trigger { width: 100%; justify-content: space-between; gap: 16px; }
-.ui-menu-trigger--icon { width: 32px; padding: 0; gap: 0; }
+.ui-menu-trigger--icon { width: 32px; padding: 0; gap: 0; justify-content: center; }
 .ui-popover-root:has(.ui-menu-trigger--icon) .ui-popover { right: 0; left: auto; width: 220px; }
 .ui-menu-trigger:focus-visible, .ui-menu-trigger[aria-expanded="true"], .ui-option:focus-visible { outline: none; box-shadow: none; background: var(--ui-focus-bg); }
 .ui-menu-check { display: grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--ui-border); border-radius: 4px; }
@@ -1297,3 +1298,11 @@ select.ui-input {
   flex-shrink: 0;
 }
 
+/* Anel de foco só com teclado. (1) Contêiner que recebe foco por programa (diálogo, painel, alvo de
+   tabindex="-1") nunca desenha anel: o foco está nos controles de dentro. (2) Depois de um clique
+   (data-entrada="mouse", ModalidadeDeEntrada), nenhum controle não editável mostra o anel, mesmo que o
+   navegador acenda :focus-visible por um foco movido pelo código; com Tab ou setas ele volta. Campos de
+   texto seguem com a borda de edição, sem anel externo. */
+dialog:is(:focus, :focus-visible),
+:is(.modal-conteudo, [role="dialog"], [tabindex="-1"]):not(input, textarea, select, button, a):is(:focus, :focus-visible) { outline: none !important; }
+:root[data-entrada="mouse"] :focus-visible:not(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]), textarea, select, [contenteditable="true"]) { outline: none !important; }

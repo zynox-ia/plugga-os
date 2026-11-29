@@ -69,7 +69,7 @@ export function VinculoComEstoque({ numero, empresa, itens, indisponivel, valor,
 
 /** No recebimento da aquisição: dar entrada no estoque dos itens vinculados, com a quantidade recebida e o custo unitário. */
 export function EntradaNoEstoqueDoRecebimento({ pedido, valor, aoMudar, erros, disabled }: {
-  pedido: Pick<PedidoDeCompra, "itens">;
+  pedido: Pick<PedidoDeCompra, "itens" | "destino">;
   valor: EstadoDaEntrada;
   aoMudar: (v: EstadoDaEntrada) => void;
   erros: Record<string, string>;

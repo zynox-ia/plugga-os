@@ -1,5 +1,4 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import {
   ARQUIVO_DE_ORDEM_MAX_BYTES,
@@ -38,6 +37,7 @@ import {
 } from "@plugga/shared";
 import type { Response } from "express";
 
+import { UmArquivo } from "../common/upload";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { Departamento, Tela } from "../core/auth/acesso.decorator";
 import { AcessoGuard } from "../core/auth/acesso.guard";
@@ -46,21 +46,20 @@ import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
 import { cabecalhoDisposicao } from "../lead-documentos/lead-documentos.rules";
-import { EngenhariaHabilitadaGuard } from "./engenharia-habilitada.guard";
 import { EngenhariaService, type ArquivoParaBaixar } from "./engenharia.service";
 import { TELAS_DAS_ORDENS } from "./engenharia.rules";
 
 /** Backstop de memória do multer; o limite preciso é conferido no serviço. */
 const LIMITE_MULTER_BYTES = ARQUIVO_DE_ORDEM_MAX_BYTES * 2;
-const COM_ARQUIVO = FileInterceptor("arquivo", { limits: { fileSize: LIMITE_MULTER_BYTES } });
-const COM_ASSINATURA = FileInterceptor("assinatura", { limits: { fileSize: LIMITE_MULTER_BYTES } });
+const COM_ARQUIVO = UmArquivo("arquivo", LIMITE_MULTER_BYTES);
+const COM_ASSINATURA = UmArquivo("assinatura", LIMITE_MULTER_BYTES);
 
 /**
  * Ordens de serviço da Engenharia (PLU-345), uma fila global para Plugga e
  * Waze. O portão vem antes da sessão: desligado, tudo responde 404.
  */
 @Controller("engenharia/ordens-de-servico")
-@UseGuards(EngenhariaHabilitadaGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento(["engenharia-obras"])
 @Tela(...TELAS_DAS_ORDENS)
 export class EngenhariaController {
@@ -193,7 +192,7 @@ export class EngenhariaController {
  * Engenharia; cada bloco mostra o que as telas da pessoa alcançam (o RLS recorta).
  */
 @Controller("engenharia/visao-geral")
-@UseGuards(EngenhariaHabilitadaGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento(["engenharia-obras"])
 export class VisaoGeralDaEngenhariaController {
   constructor(@Inject(EngenhariaService) private readonly engenharia: EngenhariaService) {}
@@ -209,7 +208,7 @@ export class VisaoGeralDaEngenhariaController {
  * e quem agenda. Lê quem opera as O.S.; muda o gerente da Engenharia.
  */
 @Controller("engenharia/configuracoes")
-@UseGuards(EngenhariaHabilitadaGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento(["engenharia-obras"])
 @Tela(...TELAS_DAS_ORDENS)
 export class ConfiguracoesDaEngenhariaController {
@@ -234,7 +233,7 @@ export class ConfiguracoesDaEngenhariaController {
 
 /** Agenda de campo dos técnicos (PLU-346): quem opera as O.S. Reagendar é a ação `agendar` da O.S. */
 @Controller("engenharia/agenda")
-@UseGuards(EngenhariaHabilitadaGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento(["engenharia-obras"])
 @Tela(...TELAS_DAS_ORDENS)
 export class AgendaDeCampoController {

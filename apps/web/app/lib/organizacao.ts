@@ -14,7 +14,7 @@ import {
 
 import type { IconName } from "../components/plugga-shell";
 import { podeAbrirPagina, TELAS_DAS_ORDENS_DE_SERVICO, TELAS_DOS_LANCAMENTOS } from "./acesso-paginas.ts";
-import { engenhariaHabilitado, financeiroHabilitado } from "./recursos.ts";
+import { itemDasPropostas } from "./prototipo-das-propostas.ts";
 
 /**
  * Organização do plugga-os: Departamento → Processo.
@@ -103,7 +103,7 @@ export const DEPARTAMENTOS: Departamento[] = [
     processos: [
       { id: "crm.pipelines", label: "Pipelines", rota: "/comercial/pipelines", status: "parcial" },
       { id: "crm.clientes", label: "Clientes", rota: "/clientes", status: "pronto" },
-      { id: "crm.propostas", label: "Propostas", status: "em-breve" },
+      { id: "crm.propostas", label: "Propostas", ...itemDasPropostas() },
       { id: "crm.contratos", label: "Contratos", rota: "/comercial/contratos", status: "parcial" },
     ],
   },
@@ -145,23 +145,31 @@ export const DEPARTAMENTOS: Departamento[] = [
     id: "financeiro",
     label: "Financeiro",
     icon: "wallet",
-    // Menu aprovado pelo André em 23/11/2026 (PLU-336). Os ids de tela não
-    // mudaram: as saídas dos Lançamentos exigem `financeiro.pagar` e as
-    // entradas, `financeiro.receber`; Tarefas abre com qualquer tela do
-    // Financeiro. Fiscal segue como tela concedível, sem item no menu (P2).
+    // Menu aprovado pelo André em 23/11/2026 (PLU-336), com Notas fiscais,
+    // Centro de custo e Relatórios desde 27/11/2026 (PLU-360). As saídas dos
+    // Lançamentos exigem `financeiro.pagar` e as entradas, `financeiro.receber`;
+    // Tarefas abre com qualquer tela do Financeiro; Notas fiscais é a tela
+    // Fiscal; Centro de custo e Relatórios têm tela própria (PLU-362, PLU-360).
     processos: [
-      { label: "Visão geral", telas: TELAS_DOS_LANCAMENTOS, status: "em-breve" },
-      // Com o portão do Financeiro fechado (build de produção), o item segue em breve.
-      { label: "Lançamentos", telas: TELAS_DOS_LANCAMENTOS, ...(financeiroHabilitado() ? { rota: "/financeiro/lancamentos", status: "parcial" as const } : { status: "em-breve" as const }) },
+      { label: "Visão geral", telas: TELAS_DOS_LANCAMENTOS, rota: "/financeiro/visao-geral", status: "parcial" as const },
+      { label: "Lançamentos", telas: TELAS_DOS_LANCAMENTOS, rota: "/financeiro/lancamentos", status: "parcial" as const },
       // As antigas "Rotinas do dia": a tela compartilhada de Tarefas (PLU-340).
-      { label: "Tarefas", telas: telasPorDepartamento.financeiro, ...(financeiroHabilitado() ? { rota: "/financeiro/tarefas", status: "parcial" as const } : { status: "em-breve" as const }) },
-      { id: "financeiro.conciliacao", label: "Conciliação", status: "em-breve" },
+      { label: "Tarefas", telas: telasPorDepartamento.financeiro, rota: "/financeiro/tarefas", status: "parcial" as const },
+      // A API da conciliação já existe (PLU-339); a tela lê o extrato e os pares.
+      { id: "financeiro.conciliacao", label: "Conciliação", rota: "/financeiro/conciliacao", status: "parcial" as const },
+      // Notas fiscais (PLU-361): a tela Fiscal.
+      { id: "financeiro.fiscal", label: "Notas fiscais", rota: "/financeiro/notas-fiscais", status: "parcial" as const },
+      // Centro de custo (PLU-362): tela própria.
+      { id: "financeiro.centro-de-custo", label: "Centro de custo", rota: "/financeiro/centro-de-custo", status: "parcial" as const },
+      { id: "financeiro.relatorios", label: "Relatórios", rota: "/financeiro/relatorios", status: "parcial" as const },
     ],
     telas: [
       { id: "financeiro.pagar", label: "Contas a pagar" },
       { id: "financeiro.receber", label: "Contas a receber" },
       { id: "financeiro.conciliacao", label: "Conciliação" },
       { id: "financeiro.fiscal", label: "Fiscal" },
+      { id: "financeiro.relatorios", label: "Relatórios" },
+      { id: "financeiro.centro-de-custo", label: "Centro de custo" },
     ],
   },
   {
@@ -179,24 +187,22 @@ export const DEPARTAMENTOS: Departamento[] = [
     label: "Engenharia e Obras",
     icon: "hardhat",
     processos: [
-      // Visão geral do dia da Engenharia (PLU-349), atrás do portão.
-      { label: "Visão geral", telas: telasPorDepartamento["engenharia-obras"], ...(engenhariaHabilitado() ? { rota: "/engenharia/visao-geral", status: "parcial" as const } : { status: "em-breve" as const }) },
-      // Obras com marcos e documentos (PLU-350), atrás do portão.
-      { id: "engenharia-obras.obras", label: "Obras", ...(engenhariaHabilitado() ? { rota: "/engenharia/obras", status: "parcial" as const } : { status: "em-breve" as const }) },
-      { id: "engenharia-obras.projetos", label: "Projetos elétricos", status: "em-breve" },
-      // Com o portão da Engenharia fechado (build de produção), o item segue em breve (PLU-345).
-      { label: "Ordens de serviço", telas: TELAS_DAS_ORDENS_DE_SERVICO, ...(engenhariaHabilitado() ? { rota: "/engenharia/ordens-de-servico", status: "parcial" as const } : { status: "em-breve" as const }) },
-      // Agenda de campo (PLU-346), atrás do portão.
-      { label: "Agenda de campo", telas: TELAS_DAS_ORDENS_DE_SERVICO, ...(engenhariaHabilitado() ? { rota: "/engenharia/agenda", status: "parcial" as const } : { status: "em-breve" as const }) },
-      { label: "Tarefas", telas: telasPorDepartamento["engenharia-obras"], ...(engenhariaHabilitado() ? { rota: "/engenharia/tarefas", status: "parcial" as const } : { status: "em-breve" as const }) },
-      { id: "engenharia-obras.instalacoes", label: "Instalações", status: "em-breve" },
-      { id: "engenharia-obras.manutencao", label: "Manutenção", status: "em-breve" },
-      { id: "engenharia-obras.visitas", label: "Visitas técnicas", status: "em-breve" },
-      // Usinas e o monitoramento do dia (PLU-347), atrás do portão.
-      { label: "Usinas", telas: telasPorDepartamento["engenharia-obras"], ...(engenhariaHabilitado() ? { rota: "/engenharia/usinas", status: "parcial" as const } : { status: "em-breve" as const }) },
-      { id: "engenharia-obras.relatorios", label: "Relatórios de campo · fotos e aceite", status: "em-breve" },
-      // Protocolos na distribuidora (PLU-348), atrás do portão. O Operacional abre a mesma tela, sem item no menu.
-      { id: "engenharia-obras.protocolos", label: "Protocolos", ...(engenhariaHabilitado() ? { rota: "/engenharia/protocolos", status: "parcial" as const } : { status: "em-breve" as const }) },
+      // O menu segue o protótipo aprovado da Engenharia: só as telas que existem, nesta ordem.
+      // Os ids das telas que não estão no menu (projetos, instalações, manutenção, visitas,
+      // relatórios) continuam em `telas`, no editor de acesso, sem migration.
+      // Visão geral do dia (PLU-349).
+      { label: "Visão geral", telas: telasPorDepartamento["engenharia-obras"], rota: "/engenharia/visao-geral", status: "parcial" as const },
+      // Ordens de serviço (PLU-345).
+      { label: "Ordens de serviço", telas: TELAS_DAS_ORDENS_DE_SERVICO, rota: "/engenharia/ordens-de-servico", status: "parcial" as const },
+      // Agenda de campo (PLU-346).
+      { label: "Agenda de campo", telas: TELAS_DAS_ORDENS_DE_SERVICO, rota: "/engenharia/agenda", status: "parcial" as const },
+      // Usinas e o monitoramento do dia (PLU-347).
+      { label: "Usinas", telas: telasPorDepartamento["engenharia-obras"], rota: "/engenharia/usinas", status: "parcial" as const },
+      // Protocolos na distribuidora (PLU-348). O Operacional abre a mesma tela, sem item no menu.
+      { id: "engenharia-obras.protocolos", label: "Protocolos", rota: "/engenharia/protocolos", status: "parcial" as const },
+      { label: "Tarefas", telas: telasPorDepartamento["engenharia-obras"], rota: "/engenharia/tarefas", status: "parcial" as const },
+      // Obras com marcos e documentos (PLU-350).
+      { id: "engenharia-obras.obras", label: "Obras", rota: "/engenharia/obras", status: "parcial" as const },
     ],
     // Ordens de serviço abre com qualquer uma de quatro telas; o editor de acesso segue concedendo as oito.
     telas: [

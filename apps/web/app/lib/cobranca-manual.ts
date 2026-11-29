@@ -2,6 +2,7 @@ import { VALOR_MAXIMO_DO_LANCAMENTO, type CompanyKey, type CriarCobranca, type O
 
 import { decimalDigitado } from "./compras.ts";
 import { competenciaLegivel } from "./financeiro.ts";
+import { atalhosDeMes } from "./periodo-por-atalho.ts";
 
 /**
  * Nova cobrança manual e "Baixar comprovantes" (PLU-337, W4). A cobrança em lote
@@ -20,6 +21,8 @@ export type CamposDaCobranca = {
   vencimento: string;
   ucIds: string[];
   observacao: string;
+  /** O projeto (centro de custo); vazio é "sem projeto" (PLU-362). */
+  projetoId: string;
 };
 
 const mesDe = (dia: string) => dia.slice(0, 7);
@@ -30,7 +33,7 @@ function somarMeses(mes: string, n: number): string {
 }
 
 export const cobrancaVazia = (hoje: string): CamposDaCobranca => ({
-  empresa: null, clientId: "", competencia: somarMeses(mesDe(hoje), -1), categoriaId: "", contaCorrenteId: "", descricao: "", valor: "", vencimento: "", ucIds: [], observacao: "",
+  empresa: null, clientId: "", competencia: somarMeses(mesDe(hoje), -1), categoriaId: "", contaCorrenteId: "", descricao: "", valor: "", vencimento: "", ucIds: [], observacao: "", projetoId: "",
 });
 
 /** A competência é o mês do consumo: a anterior primeiro (a mais comum), depois a atual e as duas antes. */
@@ -39,7 +42,7 @@ export function competenciasParaEscolher(hoje: string): { value: string; label: 
   return [-1, 0, -2, -3].map((n) => somarMeses(atual, n)).map((m) => ({ value: m, label: competenciaLegivel(m) }));
 }
 
-/** Categorias de receita ativas da empresa, na ordem do código do OMIE. */
+/** Categorias de receita ativas da empresa, na ordem do código. */
 export function categoriasDaEntrada(opcoes: Pick<OpcoesDoFinanceiro, "categorias">, empresa: CompanyKey | null) {
   if (!empresa) return [];
   return opcoes.categorias
@@ -56,7 +59,7 @@ export function corpoDaCobranca(c: CamposDaCobranca): { corpo?: CriarCobranca; p
   if (!c.empresa) porCampo.empresa = "escolha a empresa (Plugga ou Waze Energia).";
   if (!c.clientId) porCampo.clientId = "escolha o cliente.";
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(c.competencia)) porCampo.competencia = "escolha a competência.";
-  if (!c.categoriaId) porCampo.categoriaId = c.empresa ? "escolha a categoria do OMIE." : "escolha a empresa primeiro.";
+  if (!c.categoriaId) porCampo.categoriaId = c.empresa ? "escolha a categoria." : "escolha a empresa primeiro.";
   if (!c.descricao.trim()) porCampo.descricao = "descreva a cobrança.";
   else if (c.descricao.trim().length > 200) porCampo.descricao = "use até 200 caracteres.";
   const valor = decimalDigitado(c.valor);
@@ -72,6 +75,7 @@ export function corpoDaCobranca(c: CamposDaCobranca): { corpo?: CriarCobranca; p
       ...(c.contaCorrenteId ? { contaCorrenteId: c.contaCorrenteId } : {}),
       descricao: c.descricao.trim(), valor, vencimento: c.vencimento, ucIds: c.ucIds,
       ...(c.observacao.trim() ? { observacao: c.observacao.trim() } : {}),
+      ...(c.projetoId ? { projetoId: c.projetoId } : {}),
     },
   };
 }
@@ -97,15 +101,8 @@ export const PRAZO_DO_ZIP_MS = 10 * 60_000;
 
 /** Os meses para escolher (do atual para trás), com o primeiro e o último dia. */
 export function mesesParaBaixar(hoje: string, quantos = 12): { value: string; label: string; de: string; ate: string }[] {
-  const atual = mesDe(hoje);
-  return Array.from({ length: quantos }, (_, i) => {
-    const mes = somarMeses(atual, -i);
-    const [ano, m] = mes.split("-").map(Number) as [number, number];
-    const ultimo = new Date(Date.UTC(ano, m, 0)).getUTCDate();
-    // O mês corrente vai até hoje: dia futuro não tem comprovante.
-    const ate = i === 0 ? hoje : `${mes}-${String(ultimo).padStart(2, "0")}`;
-    return { value: mes, label: competenciaLegivel(mes), de: `${mes}-01`, ate };
-  });
+  // O mês corrente vai até hoje: dia futuro não tem comprovante.
+  return atalhosDeMes(hoje, quantos, competenciaLegivel);
 }
 
 /** O endereço do .zip pelo proxy da web, só com o que foi escolhido. */

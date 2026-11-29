@@ -1,6 +1,31 @@
-import { etapasDeCompra, rotulosDaEtapaDeCompra, rotulosDaFormaDePagamento, type EtapaDeCompra, type PedidoDeCompra } from "@plugga/shared";
+import { etapasDeCompra, rotulosDaEtapaDeCompra, rotulosDaFormaDePagamento, type Acesso, type AcaoDoPedido, type AtendimentoPeloEstoque, type ContaAPagarDoPedido, type EtapaDeCompra, type OrigemDoAtendimento, type PedidoDeCompra } from "@plugga/shared";
 
-import { diaCurto, hojeEmManaus, valorEmReais } from "./compras.ts";
+import { podeAbrirPagina } from "./acesso-paginas.ts";
+import type { ResultadoApi } from "./api-core.ts";
+import { textoDaLinha } from "./cobertura-do-estoque.ts";
+import { AVISO_DA_ACAO, diaCurto, hojeEmManaus, valorEmReais } from "./compras.ts";
+import { ehUuid } from "./estoque.ts";
+import { hrefDosLancamentos } from "./financeiro.ts";
+
+const ROTULO_DA_ETAPA_DA_CONTA: Record<ContaAPagarDoPedido["etapa"], string> = {
+  aberta: "Aberta", aprovada: "Aprovada", paga: "Paga", conciliada: "Conciliada",
+};
+
+/**
+ * O vínculo do pedido com a conta a pagar que a aprovação gerou no Financeiro (W3,
+ * PLU-341): o código e a etapa da conta (ou "Cancelada"), que a API entrega a quem vê o
+ * pedido. O link para a ficha do lançamento só vai para quem abre os Lançamentos (a
+ * conferência cobre as telas do Financeiro); quem tem só Compras vê o código
+ * e a etapa, sem link, para saber se o Financeiro já pagou. Sem conta, nada aparece.
+ */
+export function vinculoDaContaAPagar(conta: ContaAPagarDoPedido | null | undefined, acesso: Acesso | null | undefined): { codigo: string; situacao: string; href: string | null } | null {
+  if (!conta || !acesso) return null;
+  return {
+    codigo: conta.codigo,
+    situacao: conta.cancelado ? "Cancelada" : ROTULO_DA_ETAPA_DA_CONTA[conta.etapa],
+    href: podeAbrirPagina(acesso, "/financeiro/lancamentos") ? hrefDosLancamentos({}, conta.id) : null,
+  };
+}
 
 /**
  * Ficha do pedido de compra (PLU-328): contas e textos que a tela mostra a
@@ -106,8 +131,14 @@ export function atividadesPorDia(lista: AtividadeDoPedido[], hoje: string): { di
   return [...grupos].map(([dia, itens]) => ({ dia, rotulo: dia === hoje ? "Hoje" : `${diaCurto(dia)} ${dia.slice(0, 4)}`, itens }));
 }
 
+/**
+ * Depois que a conta a pagar do pedido existe (mesmo cancelada), a empresa, o destino e o projeto dele não mudam:
+ * a conta herdou os três e a API recusa a troca (409). A tela os mostra em leitura e a edição não os manda.
+ */
+export const destinoDoPedidoEmLeitura = (pedido: Pick<PedidoDeCompra, "contaAPagar"> | undefined): boolean => Boolean(pedido?.contaAPagar);
+
 /** Só o que mudou em relação ao pedido, para o PATCH não reescrever o que outra pessoa alterou. */
-export function camposDoPedidoAlterados(pedido: PedidoDeCompra, corpo: Record<string, unknown>, itensEditaveis: boolean): Record<string, unknown> {
+export function camposDoPedidoAlterados(pedido: PedidoDeCompra, corpo: Record<string, unknown>, itensEditaveis: boolean, destinoEmLeitura = false): Record<string, unknown> {
   const original: Record<string, unknown> = {
     empresa: pedido.empresa, titulo: pedido.titulo, descricao: pedido.descricao,
     destino: pedido.destino.tipo, obraId: pedido.destino.obra?.id ?? null, clientId: pedido.destino.cliente?.id ?? null,
@@ -117,12 +148,59 @@ export function camposDoPedidoAlterados(pedido: PedidoDeCompra, corpo: Record<st
   const mudou: Record<string, unknown> = {};
   for (const [campo, valor] of Object.entries(corpo)) {
     if (campo === "itens" && !itensEditaveis) continue;
+    if (destinoEmLeitura && ["empresa", "destino", "obraId", "clientId"].includes(campo)) continue;
     const comparavel = campo === "itens" ? (valor as { quantidade: string }[]).map((i) => ({ ...i, quantidade: String(Number(i.quantidade)) })) : valor;
     if (JSON.stringify(comparavel) !== JSON.stringify(original[campo])) mudou[campo] = valor;
   }
   // O destino é validado junto com o vínculo: se um muda, os três vão.
   if (["destino", "obraId", "clientId"].some((c) => c in mudou)) Object.assign(mudou, { destino: corpo.destino, obraId: corpo.obraId, clientId: corpo.clientId });
   return mudou;
+}
+
+/** A recusa como a API a escreveu, com o problema dos campos quando vier. */
+export function textoDaRecusa(erro: { mensagem: string; porCampo: Record<string, string | undefined> }): string {
+  const campos = Object.values(erro.porCampo).filter(Boolean);
+  return campos.length ? `${erro.mensagem} ${campos.join(" ")}` : erro.mensagem;
+}
+
+/** O aviso depois da ação aceita; `depois` é o pedido que a API devolveu. */
+export function avisoDaAcao(acao: AcaoDoPedido, depois: Pick<PedidoDeCompra, "origemAtendimento" | "cotacoes">): string | null {
+  if (acao.acao === "decidir_estoque") return acao.origem === "estoque" ? "Atendido pelo estoque: o pedido foi para Retirada." : "Precisa comprar: o pedido foi para Cotações.";
+  if (acao.acao === "selecionar_cotacao") return `Vencedora: ${depois.cotacoes.find((c) => c.id === acao.cotacaoId)?.fornecedor.nome ?? "escolhida"}.`;
+  if (acao.acao === "confirmar_recebimento" && depois.origemAtendimento === "estoque") return "Recebimento confirmado: material entregue do estoque.";
+  return AVISO_DA_ACAO[acao.acao] ?? null;
+}
+
+/** Quem saiu do estoque não fez aquisição. */
+export const tituloDoConcluido = (origem: OrigemDoAtendimento | null): string => (origem === "estoque" ? "Entrega do estoque concluída" : "Aquisição concluída");
+
+export type FalhaDaFicha = { tipo: "nao_encontrada" | "consulta"; texto: string };
+
+/**
+ * O que dizer quando o endereço pede uma ficha que não abriu. Só o 404, ou um
+ * link que não é de pedido, é "não encontrado"; o resto é falha da consulta.
+ */
+export function falhaDaFicha(pedido: string | undefined, resultado: ResultadoApi<unknown> | null): FalhaDaFicha | null {
+  if (!pedido) return null;
+  if (ehUuid(pedido) && (!resultado || resultado.ok)) return null;
+  if (!resultado || resultado.ok || resultado.erro.tipo === "naoEncontrado") return { tipo: "nao_encontrada", texto: "Pedido não encontrado. O link pode estar errado." };
+  return { tipo: "consulta", texto: `Não foi possível abrir o pedido. ${resultado.erro.mensagem}` };
+}
+
+/**
+ * O botão "atender pelo estoque": a reserva exige todos os itens vinculados e a
+ * cobertura (as mesmas condições do servidor) atendendo tudo. `null` é consulta
+ * em andamento; sem resposta ("erro") o botão segue, e quem recusa é o servidor.
+ */
+export function opcaoDoEstoque(vinculados: boolean, cobertura: AtendimentoPeloEstoque | "erro" | null): { disponivel: boolean; texto: string } {
+  if (!vinculados) return { disponivel: false, texto: "Para atender pelo estoque, todos os itens precisam estar vinculados a um item do estoque." };
+  if (cobertura === null) return { disponivel: false, texto: "Consultando o estoque…" };
+  if (cobertura === "erro") return { disponivel: true, texto: "Não deu para consultar o estoque agora; o saldo é conferido ao decidir." };
+  if (cobertura.atendeTudo) return { disponivel: true, texto: "Reserva o material no estoque. Vai direto para Retirada." };
+  const [primeira, ...demais] = cobertura.itens.filter((l) => l.motivo !== null);
+  const motivo = primeira ? ` ${primeira.descricao}: ${textoDaLinha(primeira).porque}` : "";
+  const resto = demais.length ? ` Mais ${demais.length} ${demais.length === 1 ? "item" : "itens"} sem atendimento acima.` : "";
+  return { disponivel: false, texto: `O estoque não atende tudo.${motivo}${resto}` };
 }
 
 /** A trilha resumida para telas estreitas: "3 de 7 · Cotações", a barra e a próxima etapa do caminho. */

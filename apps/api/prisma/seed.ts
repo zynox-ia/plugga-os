@@ -15,13 +15,19 @@ const roleRows = [
 
 const integrationRows = [
   { key: 'bitrix', name: 'Bitrix', owner: 'Operações' },
-  { key: 'omie', name: 'OMIE', owner: 'Financeiro' },
   { key: 'pluggamob-ocpp', name: 'PluggaMob / OCPP', owner: 'PluggaMob' },
   { key: 'pagbank', name: 'PagBank', owner: 'Financeiro' },
   { key: 'whatsapp', name: 'WhatsApp', owner: 'Operações' },
   { key: 'telegram', name: 'Telegram', owner: 'Tecnologia' },
   { key: 'rapidapi', name: 'RapidAPI', owner: 'Tecnologia' },
   { key: 'openrouter', name: 'OpenRouter (modelo de linguagem)', owner: 'Tecnologia' },
+] as const;
+
+/** As contas correntes de exemplo do Financeiro: a chave é a empresa e o nome. */
+const contasDeExemplo = [
+  { companyId: 'plugga', nome: 'Banco A · Plugga (exemplo)', banco: 'Banco A' },
+  { companyId: 'plugga', nome: 'Banco B · Plugga (exemplo)', banco: 'Banco B' },
+  { companyId: 'waze', nome: 'Banco A · Waze (exemplo)', banco: 'Banco A' },
 ] as const;
 
 const companyRows = [
@@ -157,6 +163,9 @@ async function main() {
       // Membro só do Financeiro para o e2e de Compras (aprova o gerente, paga o membro). Conta
       // própria porque a financeiro.plugga de máquinas antigas pode ter outros departamentos.
       { email: 'financeiro.membro.e2e@plugga.local', name: 'Financeiro · e2e (exemplo)', acesso: membro('financeiro') },
+      // Só a tela Contas a receber do Financeiro (PLU-361): o e2e das Notas fiscais confere que sem a tela Fiscal a página não abre e que
+      // a API só mostra a ela as notas de entrada.
+      { email: 'financeiro.receber.e2e@plugga.local', name: 'Financeiro · só Receber · e2e (exemplo)', acesso: { plataforma: null, departamentos: [{ departamento: 'financeiro', nivel: 'membro', telas: ['financeiro.receber'] }] } },
       // Duas pessoas em Suprimentos, não uma. A segregação de função do
       // POP-COMP-001 §1 exige que quem seleciona a cotação não seja quem aprova
       // nem quem confirma o recebimento — com um comprador só, o caminho
@@ -184,82 +193,92 @@ async function main() {
     }
   }
 
-// Cadastros de apoio de Compras, para a tela de novo pedido não abrir vazia
-  // numa máquina recém-semeada. O fornecedor é cadastro único das duas empresas
-  // (PLU-326); a obra ainda tem empresa. São dados sintéticos: nenhum
-  // fornecedor real, nenhum CNPJ verdadeiro.
+  // Cadastros de exemplo de Compras e da Engenharia, para a tela de novo pedido e as
+  // de Obras e Usinas não abrirem vazias numa máquina recém-semeada. O fornecedor é
+  // cadastro único das duas empresas (PLU-326); a obra ainda tem empresa. São dados
+  // sintéticos: nenhum fornecedor real, nenhum CNPJ verdadeiro.
+  //
+  // Ficam atrás de SEED_SAMPLE_CADASTROS (PLU-365): em ambiente real a equipe cadastra os
+  // dela, e o "(exemplo)" não pode aparecer nas listas. A CI e a máquina de quem
+  // desenvolve ligam a variável; sem ela, nada é criado.
+  if (process.env.SEED_SAMPLE_CADASTROS === 'true') {
   const fornecedoresDeExemplo = [
-    { nome: 'Elétrica Norte (exemplo)', categoria: 'material_eletrico' },
-    { nome: 'Suprimentos Manaus (exemplo)', categoria: 'escritorio' },
-    { nome: 'Materiais de Obra Amazonas (exemplo)', categoria: 'material_de_obra' },
-  ] as const;
+      { nome: 'Elétrica Norte (exemplo)', categoria: 'material_eletrico' },
+      { nome: 'Suprimentos Manaus (exemplo)', categoria: 'escritorio' },
+      { nome: 'Materiais de Obra Amazonas (exemplo)', categoria: 'material_de_obra' },
+    ] as const;
 
-  for (const fornecedor of fornecedoresDeExemplo) {
-    const existente = await prisma.fornecedor.findFirst({
-      where: { nome: fornecedor.nome },
-      select: { id: true },
-    });
-    if (!existente) {
-      await prisma.fornecedor.create({ data: { ...fornecedor } });
+    for (const fornecedor of fornecedoresDeExemplo) {
+      const existente = await prisma.fornecedor.findFirst({
+        where: { nome: fornecedor.nome },
+        select: { id: true },
+      });
+      if (!existente) {
+        await prisma.fornecedor.create({ data: { ...fornecedor } });
+      }
+    }
+
+    const obrasDeExemplo = [
+      { companyId: 'plugga', nome: 'Subestação Santa Tereza (exemplo)' },
+      { companyId: 'waze', nome: 'Usina Jardim Floresta (exemplo)' },
+    ] as const;
+
+    for (const obra of obrasDeExemplo) {
+      const existente = await prisma.obra.findFirst({
+        where: { companyId: obra.companyId, nome: obra.nome },
+        select: { id: true },
+      });
+      if (!existente) {
+        await prisma.obra.create({ data: { ...obra } });
+      }
     }
   }
 
-  const obrasDeExemplo = [
-    { companyId: 'plugga', nome: 'Subestação Santa Tereza (exemplo)' },
-    { companyId: 'waze', nome: 'Usina Jardim Floresta (exemplo)' },
-  ] as const;
-
-  for (const obra of obrasDeExemplo) {
-    const existente = await prisma.obra.findFirst({
-      where: { companyId: obra.companyId, nome: obra.nome },
-      select: { id: true },
+  // Financeiro (PLU-336): plano de contas e contas correntes sintéticos de cada empresa,
+  // sem saldo inicial. Nunca sobrescreve o que já existe.
+  //
+  // Fica atrás de SEED_SAMPLE_FINANCEIRO (PLU-365): são categorias e contas "(exemplo)"
+  // que a equipe nunca deve ver num ambiente real, onde a gerência do Financeiro cadastra
+  // as dela em Configurações. A CI e a máquina de quem desenvolve ligam a variável; sem
+  // ela, nada é criado.
+  if (process.env.SEED_SAMPLE_FINANCEIRO === 'true') {
+    const gruposDoPlano: Record<string, string> = {
+      '1.01': 'Receitas de gestão de energia',
+      '1.02': 'Receitas de engenharia',
+      '2.01': 'Materiais e logística',
+      '2.02': 'Locações',
+      '2.03': 'Despesas administrativas',
+      '2.04': 'Despesas bancárias',
+      '2.05': 'Impostos e taxas',
+      '2.07': 'Pessoas e reembolsos',
+    };
+    const categoriasDeExemplo = [
+      { codigo: '1.01.01', nome: 'Gestão de energia (exemplo)', tipo: 'receita', natureza: 'receita', empresas: ['plugga'] },
+      { codigo: '1.02.01', nome: 'Serviços de engenharia (exemplo)', tipo: 'receita', natureza: 'receita', empresas: ['waze'] },
+      { codigo: '2.01.01', nome: 'Materiais e equipamentos (exemplo)', tipo: 'despesa', natureza: 'material', empresas: ['plugga', 'waze'] },
+      { codigo: '2.02.01', nome: 'Locação de equipamentos (exemplo)', tipo: 'despesa', natureza: 'locacao', empresas: ['plugga', 'waze'] },
+      { codigo: '2.03.01', nome: 'Aluguel e condomínio (exemplo)', tipo: 'despesa', natureza: 'aluguel', empresas: ['plugga', 'waze'] },
+      { codigo: '2.03.02', nome: 'Honorários contábeis (exemplo)', tipo: 'despesa', natureza: 'servico', empresas: ['plugga', 'waze'] },
+      { codigo: '2.03.04', nome: 'Internet e telefonia (exemplo)', tipo: 'despesa', natureza: 'telecom', empresas: ['plugga', 'waze'] },
+      { codigo: '2.04.01', nome: 'Tarifas bancárias (exemplo)', tipo: 'despesa', natureza: 'tarifa', empresas: ['plugga', 'waze'] },
+      { codigo: '2.05.01', nome: 'Impostos e taxas (exemplo)', tipo: 'despesa', natureza: 'imposto', empresas: ['plugga', 'waze'] },
+      { codigo: '2.07.01', nome: 'Reembolsos à equipe (exemplo)', tipo: 'despesa', natureza: 'pessoal', empresas: ['plugga', 'waze'] },
+    ] as const;
+    await prisma.categoriaFinanceira.createMany({
+      data: categoriasDeExemplo.flatMap(({ empresas, ...categoria }) => empresas.map((companyId) => ({
+        ...categoria,
+        companyId,
+        grupoNome: gruposDoPlano[categoria.codigo.split('.').slice(0, 2).join('.')] ?? 'Outros',
+      }))),
+      skipDuplicates: true,
     });
-    if (!existente) {
-      await prisma.obra.create({ data: { ...obra } });
+    // A chave natural das contas de exemplo é a empresa e o nome (não há índice único que o
+    // `skipDuplicates` respeite): cria só a que falta, e rodar o seed de novo não duplica.
+    for (const conta of contasDeExemplo) {
+      const existe = await prisma.contaCorrente.findFirst({ where: { companyId: conta.companyId, nome: conta.nome }, select: { id: true } });
+      if (!existe) await prisma.contaCorrente.create({ data: conta });
     }
   }
-
-  // Financeiro (PLU-336): o espelho do OMIE de cada empresa enquanto a leitura do
-  // OMIE (PLU-342) não existe. Plano de contas e contas sintéticos, sem saldo:
-  // o saldo só aparece quando o OMIE for lido. Nunca sobrescreve o que já existe.
-  const gruposDoPlano: Record<string, string> = {
-    '1.01': 'Receitas de gestão de energia',
-    '1.02': 'Receitas de engenharia',
-    '2.01': 'Materiais e logística',
-    '2.02': 'Locações',
-    '2.03': 'Despesas administrativas',
-    '2.04': 'Despesas bancárias',
-    '2.05': 'Impostos e taxas',
-    '2.07': 'Pessoas e reembolsos',
-  };
-  const categoriasDeExemplo = [
-    { codigo: '1.01.01', nome: 'Gestão de energia (exemplo)', tipo: 'receita', natureza: 'receita', empresas: ['plugga'] },
-    { codigo: '1.02.01', nome: 'Serviços de engenharia (exemplo)', tipo: 'receita', natureza: 'receita', empresas: ['waze'] },
-    { codigo: '2.01.01', nome: 'Materiais e equipamentos (exemplo)', tipo: 'despesa', natureza: 'material', empresas: ['plugga', 'waze'] },
-    { codigo: '2.02.01', nome: 'Locação de equipamentos (exemplo)', tipo: 'despesa', natureza: 'locacao', empresas: ['plugga', 'waze'] },
-    { codigo: '2.03.01', nome: 'Aluguel e condomínio (exemplo)', tipo: 'despesa', natureza: 'aluguel', empresas: ['plugga', 'waze'] },
-    { codigo: '2.03.02', nome: 'Honorários contábeis (exemplo)', tipo: 'despesa', natureza: 'servico', empresas: ['plugga', 'waze'] },
-    { codigo: '2.03.04', nome: 'Internet e telefonia (exemplo)', tipo: 'despesa', natureza: 'telecom', empresas: ['plugga', 'waze'] },
-    { codigo: '2.04.01', nome: 'Tarifas bancárias (exemplo)', tipo: 'despesa', natureza: 'tarifa', empresas: ['plugga', 'waze'] },
-    { codigo: '2.05.01', nome: 'Impostos e taxas (exemplo)', tipo: 'despesa', natureza: 'imposto', empresas: ['plugga', 'waze'] },
-    { codigo: '2.07.01', nome: 'Reembolsos à equipe (exemplo)', tipo: 'despesa', natureza: 'pessoal', empresas: ['plugga', 'waze'] },
-  ] as const;
-  await prisma.categoriaFinanceira.createMany({
-    data: categoriasDeExemplo.flatMap(({ empresas, ...categoria }) => empresas.map((companyId) => ({
-      ...categoria,
-      companyId,
-      grupoNome: gruposDoPlano[categoria.codigo.split('.').slice(0, 2).join('.')] ?? 'Outros',
-    }))),
-    skipDuplicates: true,
-  });
-  await prisma.contaCorrente.createMany({
-    data: [
-      { companyId: 'plugga', omieCodigo: 'exemplo-plugga-1', nome: 'Banco A · Plugga (exemplo)', banco: 'Banco A' },
-      { companyId: 'plugga', omieCodigo: 'exemplo-plugga-2', nome: 'Banco B · Plugga (exemplo)', banco: 'Banco B' },
-      { companyId: 'waze', omieCodigo: 'exemplo-waze-1', nome: 'Banco A · Waze (exemplo)', banco: 'Banco A' },
-    ],
-    skipDuplicates: true,
-  });
 
   const integrations = await Promise.all(
     integrationRows.map((integration) =>
@@ -298,16 +317,6 @@ async function main() {
         attempt: 1,
         triggeredBy: 'seed:inventory-only',
         logRef: 'mock://job-runs/inventory-bitrix-sync',
-      },
-      {
-        id: '00000000-0000-4000-8000-000000000102',
-        jobKey: 'inventory.omie-sync',
-        integrationId: integrationByKey.get('omie')?.id,
-        scheduledFor: new Date('2026-08-06T12:05:00.000Z'),
-        status: 'skipped',
-        attempt: 1,
-        triggeredBy: 'seed:inventory-only',
-        logRef: 'mock://job-runs/inventory-omie-sync',
       },
       {
         id: '00000000-0000-4000-8000-000000000103',
@@ -350,7 +359,8 @@ async function main() {
         segmentHistory: { create: { segment: 'r1' } },
       },
     });
-    const location = partner.locations[0];
+    // Criado logo acima, no mesmo `create`.
+    const location = partner.locations[0]!;
     const connector = location.stations[0]?.connectors[0];
     await prisma.evSession.create({
       data: {
@@ -392,17 +402,19 @@ async function main() {
   }
 
   // Cliente com UC para a Engenharia (PLU-347): a Nova usina e a Nova O.S. pedem a
-  // UC do cliente, e nenhuma tela cria UC. Sintético, criado só se não existir;
-  // o e2e das usinas o encontra pela busca "Cliente com UC".
-  const clienteComUc = await prisma.client.upsert({
-    where: { id: '00000000-0000-0000-0000-0000000000c2' },
-    update: {},
-    create: { id: '00000000-0000-0000-0000-0000000000c2', name: 'Cliente com UC (exemplo)', segment: 'opm' },
-  });
-  if (!(await prisma.consumerUnit.findFirst({ where: { clientId: clienteComUc.id, code: 'UC-E2E-0001' }, select: { id: true } }))) {
-    await prisma.consumerUnit.create({
-      data: { clientId: clienteComUc.id, code: 'UC-E2E-0001', distributor: 'Amazonas Energia', address: 'Manaus, AM' },
+  // UC do cliente, e nenhuma tela cria UC. Sintético, criado só se não existir; o e2e das
+  // usinas o encontra pela busca "Cliente com UC". Atrás de SEED_SAMPLE_CADASTROS (PLU-365).
+  if (process.env.SEED_SAMPLE_CADASTROS === 'true') {
+    const clienteComUc = await prisma.client.upsert({
+      where: { id: '00000000-0000-0000-0000-0000000000c2' },
+      update: {},
+      create: { id: '00000000-0000-0000-0000-0000000000c2', name: 'Cliente com UC (exemplo)', segment: 'opm' },
     });
+    if (!(await prisma.consumerUnit.findFirst({ where: { clientId: clienteComUc.id, code: 'UC-E2E-0001' }, select: { id: true } }))) {
+      await prisma.consumerUnit.create({
+        data: { clientId: clienteComUc.id, code: 'UC-E2E-0001', distributor: 'Amazonas Energia', address: 'Manaus, AM' },
+      });
+    }
   }
   // Premissas do estudo de eficiência energética (ADR/decisões 2026-08-08).
   // Idempotente como o resto do seed: reexecutar não sobrescreve uma versão já

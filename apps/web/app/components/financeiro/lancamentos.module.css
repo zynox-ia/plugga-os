@@ -15,6 +15,10 @@
 @media (max-width: 720px) { .metricas { gap: 8px; } }
 .filtros { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .filtro { flex: none; }
+/* Experimento: fundo dos gatilhos de Situação, Empresa e Vencimento 30% mais transparente (só nesta tela). */
+.filtrosTranslucidos button[aria-haspopup="listbox"] { background: color-mix(in srgb, var(--ui-surface, #ffffff) 70%, transparent); }
+.filtrosTranslucidos button[aria-haspopup="listbox"]:hover,
+.filtrosTranslucidos button[aria-haspopup="listbox"][aria-expanded="true"] { background: color-mix(in srgb, var(--ui-subtle, #f3f7fb) 70%, transparent); }
 .teto { margin: 0; font-size: 12px; color: var(--ui-muted); }
 
 /* Com a barra presa, a página rola inteira: nada de rolagem interna nos cards, na lista ou no quadro. */
@@ -43,7 +47,6 @@
 .caixa { display: grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px; border-radius: 12px; background: var(--ui-subtle); color: var(--ui-muted); }
 
 .canto { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ui-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.pendencia { display: inline-flex; color: var(--ui-danger); }
 
 .quem { min-width: 0; }
 .quem h3 { margin: 0; min-width: 0; font-size: 15px; font-weight: 500; line-height: 1.3; }
@@ -81,7 +84,6 @@
 .cartaoQuadro :global(.cartao-negocio) { border-radius: var(--radius-lg); }
 .empresaQuadro { font-size: 12px; }
 .valorQuadro { margin: 0; font-size: 17px; font-weight: 500; color: var(--ui-text); font-variant-numeric: tabular-nums; }
-.alertaQuadro { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--ui-danger); }
 .prazoQuadro { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--ui-muted); }
 .prazoQuadro span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rodapeQuadro { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

@@ -134,3 +134,119 @@ describe("proxy genérico (T123/T124)", () => {
     assert.equal(r.headers.get("cache-control"), "no-store");
   });
 });
+
+describe("o Financeiro não tem portão: o proxy sempre segue (PLU-365)", () => {
+  it("o destino do Financeiro segue para a API, em produção também, sem variável nenhuma", async () => {
+    const ambiente = process.env as Record<string, string | undefined>;
+    const anterior = ambiente.NODE_ENV;
+    ambiente.NODE_ENV = "production";
+    try {
+      simular(() => Response.json({ ok: true }));
+      assert.equal((await proxyar(requisicao(), { metodo: "GET", modelo: "/tarefas/financeiro" })).status, 200);
+      assert.equal(chamadas.at(-1)?.url, "http://api.test/tarefas/financeiro");
+      assert.equal((await proxyar(requisicao(), { metodo: "GET", modelo: "financeiro/lancamentos" })).status, 200);
+      assert.equal(chamadas.at(-1)?.url, "http://api.test/financeiro/lancamentos");
+    } finally {
+      if (anterior === undefined) delete ambiente.NODE_ENV;
+      else ambiente.NODE_ENV = anterior;
+    }
+  });
+
+  it("resposta sem corpo (204) da API volta como 204, sem quebrar o Response", async () => {
+    simular(() => new Response(null, { status: 204 }));
+    const r = await proxyar(requisicao("{}", { origin: "http://localhost:3000" }), { metodo: "POST", modelo: "/financeiro/notas-fiscais/:id/excluir", ids: { id: ID } });
+    assert.equal(r.status, 204);
+    assert.equal(await r.text(), "");
+  });
+});
+
+describe("teto do corpo multipart (PLU-361)", () => {
+  const LIMITE = 1000;
+  const FRONTEIRA = "----fronteira123";
+  const tipo = `multipart/form-data; boundary=${FRONTEIRA}`;
+  const opcoes = { metodo: "POST", modelo: "/financeiro/notas-fiscais", corpo: "multipart", limiteDoCorpoBytes: LIMITE } as const;
+  const origem = { origin: "http://localhost:3000" };
+
+  /** O corpo chega em pedaços (sem Content-Length), como um envio em stream; `pedacos` de `tamanho` bytes cada. */
+  const emStream = (pedacos: number, tamanho: number, extra: Record<string, string> = {}) => {
+    let enviados = 0;
+    const corpo = new ReadableStream<Uint8Array>({
+      pull(controle) {
+        if (enviados >= pedacos) { controle.close(); return; }
+        enviados += 1;
+        controle.enqueue(new Uint8Array(tamanho).fill(65));
+      },
+    }, { highWaterMark: 0 });
+    const pedido = new Request("http://localhost:3000/api/x", { method: "POST", body: corpo, headers: { "content-type": tipo, ...origem, ...extra }, duplex: "half" } as RequestInit);
+    return { pedido, lidos: () => enviados };
+  };
+  /** A API simulada lê o corpo inteiro que a web lhe manda (e falha como o fetch falha quando o stream de saída dá erro). */
+  const apiQueLe = () => {
+    const lido = { bytes: 0, contentType: "" };
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      lido.contentType = (init?.headers as Record<string, string>)["content-type"] ?? "";
+      const corpo = init?.body as ReadableStream<Uint8Array>;
+      const leitor = corpo.getReader();
+      for (;;) {
+        const { done, value } = await leitor.read();
+        if (done) break;
+        lido.bytes += value.byteLength;
+      }
+      return Response.json({ ok: true });
+    }) as typeof fetch;
+    return lido;
+  };
+
+  it("Content-Length acima do teto: 413 na hora, sem ler o corpo nem chamar a API", async () => {
+    simular(() => Response.json({}));
+    const { pedido, lidos } = emStream(5, 1000, { "content-length": "5000" });
+    const r = await proxyar(pedido, opcoes);
+    assert.equal(r.status, 413);
+    assert.equal((await r.json() as { codigo: string }).codigo, "ARQUIVO_GRANDE_DEMAIS");
+    assert.equal(chamadas.length, 0);
+    assert.equal(lidos(), 0);
+  });
+
+  it("sem Content-Length, o corpo passa do teto: lê só até o teto, aborta e responde 413", async () => {
+    const lido = apiQueLe();
+    const { pedido, lidos } = emStream(100, 400);
+    const r = await proxyar(pedido, opcoes);
+    assert.equal(r.status, 413);
+    // Nunca chega à API mais do que o teto, e o resto do corpo (40 000 bytes) não é puxado.
+    assert.ok(lido.bytes <= LIMITE, `a API recebeu ${lido.bytes} bytes`);
+    assert.ok(lidos() < 10, `a web leu ${lidos()} pedaços de 100`);
+  });
+
+  it("Content-Length mentindo (diz pouco, manda muito) também é cortado no teto", async () => {
+    const lido = apiQueLe();
+    const { pedido } = emStream(100, 400, { "content-length": "10" });
+    const r = await proxyar(pedido, opcoes);
+    assert.equal(r.status, 413);
+    assert.ok(lido.bytes <= LIMITE);
+  });
+
+  it("dentro do teto, o corpo segue inteiro e sem remontar, com o content-type e a fronteira originais", async () => {
+    const lido = apiQueLe();
+    const { pedido } = emStream(2, 400);
+    const r = await proxyar(pedido, opcoes);
+    assert.equal(r.status, 200);
+    assert.equal(lido.bytes, 800);
+    assert.equal(lido.contentType, tipo);
+  });
+
+  it("sem multipart no content-type, ou sem corpo, é 400 e a API nem é chamada", async () => {
+    simular(() => Response.json({}));
+    const json = new Request("http://localhost:3000/api/x", { method: "POST", body: "{}", headers: { "content-type": "application/json", ...origem } });
+    assert.equal((await proxyar(json, opcoes)).status, 400);
+    const vazio = new Request("http://localhost:3000/api/x", { method: "POST", headers: { "content-type": tipo, ...origem } });
+    assert.equal((await proxyar(vazio, opcoes)).status, 400);
+    assert.equal(chamadas.length, 0);
+  });
+
+  it("a recusa de origem vem antes de qualquer leitura do corpo", async () => {
+    simular(() => Response.json({}));
+    const { pedido, lidos } = emStream(3, 100, { origin: "http://outro.exemplo" });
+    assert.equal((await proxyar(pedido, opcoes)).status, 403);
+    assert.equal(lidos(), 0);
+  });
+});

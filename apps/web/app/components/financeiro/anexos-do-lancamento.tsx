@@ -1,6 +1,6 @@
 "use client";
 
-import { type AnexoDoLancamento, type Lancamento, type TipoDeAnexo } from "@plugga/shared";
+import { type AcaoDoLancamento, type AnexoDoLancamento, type Lancamento, type TipoDeAnexo } from "@plugga/shared";
 import { Download, FileText, History, Paperclip, ShieldCheck, Upload } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
@@ -27,6 +27,21 @@ export async function enviarAnexo(lancamentoId: string, tipo: TipoDeAnexo, arqui
   }
 }
 
+/** Uma ação com o arquivo da nota (multipart: `dados` com o JSON da ação e o `arquivo`): "Registrar NF". Devolve o lançamento atualizado. */
+export async function enviarAcaoComArquivo(lancamentoId: string, acao: AcaoDoLancamento, arquivo: File): Promise<RespostaDeEnvio<Lancamento>> {
+  const formulario = new FormData();
+  formulario.set("dados", JSON.stringify(acao));
+  formulario.set("arquivo", arquivo);
+  try {
+    const resposta = await fetch(`/api/financeiro/lancamentos/${lancamentoId}/acoes`, { method: "POST", body: formulario });
+    const dados = await resposta.json().catch(() => null);
+    if (!resposta.ok) return { ok: false, erro: lerErro(dados, "Não foi possível registrar a NF. Tente de novo.") };
+    return { ok: true, dados: dados as Lancamento };
+  } catch {
+    return { ok: false, erro: { mensagem: "Sem conexão com o servidor. Tente de novo.", porCampo: {} } };
+  }
+}
+
 const quemEnviou = (a: AnexoDoLancamento) => `${dataEmManaus(a.enviado.em)}${a.enviado.por ? ` por ${a.enviado.por.nome}` : ""}`;
 
 function Baixar({ anexo, rotulo }: { anexo: AnexoDoLancamento; rotulo: string }) {
@@ -47,8 +62,13 @@ export function AnexosDoLancamento({ l, ocupado, aoAnexar }: { l: Lancamento; oc
       <div><h3>Anexos</h3><p>Boleto, NF, comprovante e outros documentos ficam no próprio lançamento, no armazenamento do Plugga OS.</p></div>
       {podeAnexar ? <Button variant="secondary" size="sm" icon={<Upload size={14} />} disabled={ocupado} onClick={() => aoAnexar(null)}>Anexar</Button> : null}
     </div>
-    {grupos.length === 0 ? <div className="ui-empty"><span className="ui-empty-mark" aria-hidden="true"><Paperclip size={18} /></span><h3>Sem anexos</h3>
-      {podeAnexar ? <p>Anexe o boleto, a NF ou o comprovante em PDF, JPG ou PNG.</p> : null}</div>
+    {l.nf?.arquivo && l.nf.notaId ? <div className={styles.anexoLinha}>
+      <FileText size={16} aria-hidden="true" />
+      <span className={styles.anexoTexto}><strong>{l.nf.arquivo.nome}</strong><small>Arquivo da NF nº {l.nf.numero} · {tamanhoDoArquivo(l.nf.arquivo.tamanho)} · fica na nota fiscal</small></span>
+      <span className={styles.anexoAcoes}><a className="button button--secondary ui-button ui-button--sm" href={urlDoArquivo(`/financeiro/notas-fiscais/${l.nf.notaId}/arquivo`)} target="_blank" rel="noopener noreferrer" aria-label={`Baixar ${l.nf.arquivo.nome}`}><span className="ui-button-icon" aria-hidden="true"><Download /></span><span className="ui-button-label">Baixar</span></a></span>
+    </div> : null}
+    {grupos.length === 0 && !l.nf?.arquivo ? <div className="ui-empty"><span className="ui-empty-mark" aria-hidden="true"><Paperclip size={18} /></span><h3>Sem anexos</h3>
+      {podeAnexar ? <p>Anexe o boleto ou o comprovante em PDF, JPG ou PNG. A NF vai com o registro dela.</p> : null}</div>
       : <ul className={styles.anexos}>
         {grupos.map((g) => {
           const a = g.atual;
@@ -60,7 +80,7 @@ export function AnexosDoLancamento({ l, ocupado, aoAnexar }: { l: Lancamento; oc
                 <small>{ROTULO_DO_ANEXO[g.tipo]}{a.nomePadronizado ? ` · enviado como “${a.nome}”` : ""} · {tamanhoDoArquivo(a.tamanhoBytes)} · {quemEnviou(a)}</small>
               </span>
               <span className={styles.anexoAcoes}>
-                {podeAnexar && anexoComVersoes(g.tipo) ? <Button variant="secondary" size="sm" icon={<Upload size={14} />} disabled={ocupado} aria-label={`Substituir ${ROTULO_DO_ANEXO[g.tipo].toLowerCase()}`} onClick={() => aoAnexar(g.tipo)}>Substituir</Button> : null}
+                {podeAnexar && anexoComVersoes(g.tipo) && g.tipo !== "nf" ? <Button variant="secondary" size="sm" icon={<Upload size={14} />} disabled={ocupado} aria-label={`Substituir ${ROTULO_DO_ANEXO[g.tipo].toLowerCase()}`} onClick={() => aoAnexar(g.tipo)}>Substituir</Button> : null}
                 <Baixar anexo={a} rotulo={`Baixar ${a.nomePadronizado ?? a.nome}`} />
               </span>
             </div> : <p className={styles.anexoTexto}><strong>{ROTULO_DO_ANEXO[g.tipo]}</strong><small>Só versões anteriores.</small></p>}
@@ -81,7 +101,8 @@ export function AnexosDoLancamento({ l, ocupado, aoAnexar }: { l: Lancamento; oc
   </div>;
 }
 
-const OPCOES_DE_TIPO = (["comprovante", "nf", "boleto", "documento"] as const).map((t) => ({ valor: t, rotulo: ROTULO_DO_ANEXO[t] }));
+// A NF não é mais anexada ao lançamento: o arquivo é o da nota (registrar a NF, ou a tela de Notas fiscais).
+const OPCOES_DE_TIPO = (["comprovante", "boleto", "documento"] as const).map((t) => ({ valor: t, rotulo: ROTULO_DO_ANEXO[t] }));
 
 /** Anexar (tipo e arquivo) ou substituir um tipo já escolhido. */
 export function AnexarArquivo({ l, tipoInicial, aoVoltar, aoEnviar }: {

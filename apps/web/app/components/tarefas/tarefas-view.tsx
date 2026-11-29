@@ -3,7 +3,7 @@
 import { periodosDeTarefas, type ListarTarefasResposta, type OcorrenciaDeTarefa, type OpcoesDeTarefasResposta } from "@plugga/shared";
 import { Building2, CalendarCheck, CalendarDays, CalendarRange, Info, Layers, List, SquareKanban, Tag, TriangleAlert, UserRound, Users, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import {
   hrefDeTarefas,
@@ -88,7 +88,7 @@ export function TarefasView({ config, filtros, resposta, opcoes, acoesDoCabecalh
       <div className="lista-negocios-vazia-icone" aria-hidden="true"><CalendarCheck size={22} /></div>
       <h3 className="lista-negocios-vazia-titulo">{atrasadas ? "Nada atrasado" : "Nenhuma tarefa nesse período"}</h3>
       <p className="lista-negocios-vazia-desc">{atrasadas ? "Todas as tarefas estão em dia." : "Troque o período ou crie uma tarefa."}</p>
-      {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button> : podeCriar ? <Button size="sm" icon={<IconPlus />} onClick={() => setCriando(true)}>Nova tarefa</Button> : null}
+      {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button> : null}
     </div>;
   } else if (filtros.visao === "kanban") {
     conteudo = <>
@@ -109,7 +109,7 @@ export function TarefasView({ config, filtros, resposta, opcoes, acoesDoCabecalh
       </div>
       <div className={estilosPipelines.acoes}>
         {podeCriar ? <Button icon={<IconPlus />} onClick={() => setCriando(true)}>Nova tarefa</Button> : null}
-        {acoesDoCabecalho}
+        {acoesDoCabecalho != null ? <Fragment key="acoes-do-cabecalho">{acoesDoCabecalho}</Fragment> : null}
       </div>
     </header>
 

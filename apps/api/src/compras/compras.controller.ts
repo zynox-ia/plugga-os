@@ -1,5 +1,4 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import {
   ARQUIVO_DE_COMPRA_MAX_BYTES,
@@ -8,7 +7,6 @@ import {
   type AtendimentoPeloEstoque,
   type VincularItensAoEstoque,
   buscarClientesDeCompraQuerySchema,
-  criarObraSchema,
   criarPedidoDeCompraSchema,
   editarPedidoDeCompraSchema,
   listarPedidosDeCompraQuerySchema,
@@ -17,12 +15,10 @@ import {
   type AcaoDoPedido,
   type BuscarClientesDeCompraQuery,
   type BuscarClientesDeCompraResposta,
-  type CriarObra,
   type CriarPedidoDeCompra,
   type EditarPedidoDeCompra,
   type ListarPedidosDeCompraQuery,
   type ListarPedidosDeCompraResposta,
-  type ObraDeCompra,
   type OpcoesDeCompraResposta,
   type PedidoDeCompra,
   type QuadroDeComprasQuery,
@@ -31,6 +27,7 @@ import {
 } from "@plugga/shared";
 import type { Response } from "express";
 
+import { UmArquivo } from "../common/upload";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { Departamento, Tela } from "../core/auth/acesso.decorator";
 import { AcessoGuard } from "../core/auth/acesso.guard";
@@ -43,7 +40,7 @@ import { ComprasService, type ArquivoParaBaixar } from "./compras.service";
 
 /** Backstop de memória do multer; o limite preciso (25 MiB) é conferido no serviço. */
 const LIMITE_MULTER_BYTES = ARQUIVO_DE_COMPRA_MAX_BYTES * 2;
-const COM_ARQUIVO = FileInterceptor("arquivo", { limits: { fileSize: LIMITE_MULTER_BYTES } });
+const COM_ARQUIVO = UmArquivo("arquivo", LIMITE_MULTER_BYTES);
 
 /**
  * Compras de Suprimentos (PLU-327), um quadro global para Plugga e Waze. Entra
@@ -70,13 +67,6 @@ export class ComprasController {
   @Get("clientes")
   clientes(@Query(new ZodValidationPipe(buscarClientesDeCompraQuerySchema)) query: BuscarClientesDeCompraQuery, @CurrentPrincipal() principal: AuthPrincipal): Promise<BuscarClientesDeCompraResposta> {
     return this.compras.buscarClientes(query, principal);
-  }
-
-  @Post("obras")
-  @HttpCode(201)
-  @UseGuards(OriginCheckGuard, ThrottlerGuard)
-  criarObra(@Body(new ZodValidationPipe(criarObraSchema)) input: CriarObra, @CurrentPrincipal() principal: AuthPrincipal): Promise<ObraDeCompra> {
-    return this.compras.criarObra(input, principal);
   }
 
   @Get("pedidos")

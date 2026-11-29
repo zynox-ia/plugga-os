@@ -1,0 +1,18 @@
+/* Itens que compõem o preço (PLU-315), protótipo visual. Tokens do design system; peso máximo 500. */
+
+.itens { display: grid; gap: 10px; margin-top: 10px; }
+.item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) auto minmax(0, 0.8fr) auto; align-items: end; gap: 12px; min-width: 0; padding: 12px 14px; border: 1px solid var(--ui-divider); border-radius: var(--radius-lg); background: var(--ui-surface); }
+.marcas { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-bottom: 8px; }
+.montante { display: grid; gap: 2px; padding-bottom: 8px; text-align: right; }
+.montante span { color: var(--ui-muted); font-size: 12px; }
+.montante strong { color: var(--ui-text); font-size: 13.5px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rodape { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+
+@media (max-width: 1000px) {
+  .item { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .montante { text-align: left; }
+}
+@media (max-width: 767px) {
+  .item { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+  .marcas, .montante { padding-bottom: 0; }
+}

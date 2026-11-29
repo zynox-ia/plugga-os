@@ -15,6 +15,7 @@ import {
   type Movimentacao,
   type NomeDeEventoDoCatalogo,
   type ObraDeCompra,
+  type PedidoParaEntrada,
   type RegistrarMovimentacao,
 } from "@plugga/shared";
 
@@ -23,8 +24,8 @@ import { Conflito, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../
 import { diaEmManaus, fimDoDiaEmManaus, inicioDoDiaEmManaus } from "../compras/dias-uteis";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
-import { D, diaValido, origemOuDestino, proximoCodigo, saldoParaContrato, ultimas8Semanas } from "./estoque.rules";
-import { MovimentosDeEstoque, diaComoData } from "./movimentos-de-estoque";
+import { D, aceitaEntradaDoPedido, diaValido, faltaEntrar, origemOuDestino, proximoCodigo, saldoParaContrato, ultimas8Semanas } from "./estoque.rules";
+import { MovimentosDeEstoque, diaComoData, pedidosParaEntrada } from "./movimentos-de-estoque";
 
 const PESSOA = { select: { id: true, name: true } } as const;
 const INCLUDE_DA_MOVIMENTACAO = {
@@ -126,7 +127,7 @@ export class PrismaEstoqueRepository {
       })),
       ultimasMovimentacoes: ultimas.map((m) => paraMovimentacao(m, clientes)),
       podeInativar: linha.reservas.length === 0,
-      podeTrocarEmpresa: linha._count.movimentacoes === 0,
+      podeTrocarEmpresa: linha._count.movimentacoes === 0 && (await this.prisma.comContexto((tx) => podeTrocarEmpresa(tx, id))),
       criadoPor: pessoa(linha.criadoPor),
       createdAt: linha.createdAt.toISOString(),
       updatedAt: linha.updatedAt.toISOString(),
@@ -168,9 +169,11 @@ export class PrismaEstoqueRepository {
     const campos = Object.entries(input).filter(([, v]) => v !== undefined).map(([c]) => c).sort();
     if (campos.length === 0) return;
     await this.comCodigoUnico(() => this.prisma.comContexto(async (tx) => {
-      const atual = await tx.itemDeEstoque.findUnique({ where: { id }, select: { companyId: true, _count: { select: { movimentacoes: true, itensDePedido: true } } } });
-      if (!atual) throw new NaoEncontrado("Item de estoque não encontrado.");
-      if (input.empresa && input.empresa !== atual.companyId && (atual._count.movimentacoes > 0 || atual._count.itensDePedido > 0)) {
+      // Trava o item antes de conferir: uma movimentação ou um vínculo em curso termina antes da contagem.
+      const travado = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM public.itens_de_estoque WHERE id = ${id}::uuid FOR UPDATE`;
+      if (travado.length === 0) throw new NaoEncontrado("Item de estoque não encontrado.");
+      const atual = await tx.itemDeEstoque.findUniqueOrThrow({ where: { id }, select: { companyId: true } });
+      if (input.empresa && input.empresa !== atual.companyId && !(await podeTrocarEmpresa(tx, id))) {
         throw new EstadoInvalido("A empresa do item só muda enquanto ele não tem movimentação nem pedido vinculado.");
       }
       await tx.itemDeEstoque.update({
@@ -308,6 +311,19 @@ export class PrismaEstoqueRepository {
     return linhas.map((l) => ({ id: l.id, nome: l.name }));
   }
 
+  /** Pedidos que ainda aceitam entrada do item, para a origem "Compra" do registro de movimentação. */
+  async pedidosParaEntrada(itemId: string): Promise<PedidoParaEntrada[]> {
+    const linhas = await this.prisma.comContexto(async (tx) => {
+      const item = await tx.itemDeEstoque.findUnique({ where: { id: itemId }, select: { id: true } });
+      if (!item) throw new NaoEncontrado("Item de estoque não encontrado.");
+      return pedidosParaEntrada(tx, itemId, null);
+    });
+    return linhas.filter(aceitaEntradaDoPedido).map((p) => ({
+      id: p.id, numero: p.numero, titulo: p.titulo, etapa: p.etapa,
+      pedida: p.pedida.toFixed(3), recebida: p.recebida.toFixed(3), falta: faltaEntrar(p).toFixed(3),
+    }));
+  }
+
   /** Para o "Abrir pedido de compra": empresa, nome, unidade e quanto falta para o mínimo. */
   async paraReposicao(id: string): Promise<{ empresa: CompanyKey; codigo: string; nome: string; unidade: string; ativo: boolean; falta: string }> {
     const item = await this.prisma.comContexto((tx) => tx.itemDeEstoque.findUnique({ where: { id }, select: SELECT_DO_ITEM }));
@@ -343,6 +359,20 @@ export class PrismaEstoqueRepository {
       actorId: principal.id, payload, occurredAt: new Date(),
     });
   }
+}
+
+/**
+ * A empresa do item só muda sem movimentação e sem pedido vinculado. A mesma
+ * conta para a ficha (`podeTrocarEmpresa`) e para a edição. Os vínculos vêm da
+ * função restrita do banco: quem só tem Estoque não lê `itens_de_pedido`, e o
+ * desconhecido (NULL) conta como vinculado.
+ */
+async function podeTrocarEmpresa(tx: Prisma.TransactionClient, id: string): Promise<boolean> {
+  const [movimentacoes, [vinculos]] = await Promise.all([
+    tx.movimentacaoDeEstoque.count({ where: { itemId: id } }),
+    tx.$queryRaw<{ n: number | null }[]>`SELECT plugga_security.vinculos_do_item_de_estoque(${id}::uuid) AS n`,
+  ]);
+  return movimentacoes === 0 && vinculos?.n === 0;
 }
 
 export function paraItemNaLista(linha: LinhaDoItem): ItemDeEstoqueNaLista {

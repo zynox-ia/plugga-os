@@ -279,14 +279,9 @@ const _todasAsAcoesListadas: Exclude<NomeDaAcaoDoPedido, (typeof acoesDoPedido)[
 void _todasAsAcoesListadas;
 
 /**
- * Obra mínima para o destino do pedido, criada em `POST .../compras/obras`
- * enquanto não há tela de obras. A obra tem empresa, como o pedido.
+ * O destino "obra" do pedido escolhe uma obra do cadastro de Obras da Engenharia
+ * (PLU-350); o Compras não cria obra (PLU-355). A obra tem empresa, como o pedido.
  */
-export const criarObraSchema = z
-  .object({ empresa: companyKeySchema, nome: texto(1, 200, "informe o nome da obra"), clientId: uuid.nullable().optional() })
-  .strict();
-export type CriarObra = z.infer<typeof criarObraSchema>;
-
 const clienteResumido = z.object({ id: uuid, nome: z.string() });
 
 export const obraDeCompraSchema = z.object({ id: uuid, empresa: companyKeySchema, nome: z.string(), cliente: clienteResumido.nullable() });
@@ -366,6 +361,21 @@ export const destinoDoPedidoSchema = z.object({
   cliente: z.object({ id: uuid, nome: z.string() }).nullable(),
 });
 
+/**
+ * A conta a pagar que o pedido aprovado gerou no Financeiro (W3, PLU-341). É sempre uma
+ * saída; as etapas são as da saída do Financeiro (um teste da API confere), declaradas
+ * aqui porque `financeiro.ts` importa este arquivo.
+ */
+export const etapasDaContaDoPedido = ["aberta", "aprovada", "paga", "conciliada"] as const;
+export const contaAPagarDoPedidoSchema = z.object({
+  id: uuid,
+  /** "CP-0412". */
+  codigo: z.string(),
+  etapa: z.enum(etapasDaContaDoPedido),
+  cancelado: z.boolean(),
+});
+export type ContaAPagarDoPedido = z.infer<typeof contaAPagarDoPedidoSchema>;
+
 export const pedidoDeCompraSchema = z.object({
   id: uuid,
   empresa: companyKeySchema,
@@ -392,6 +402,11 @@ export const pedidoDeCompraSchema = z.object({
     .nullable(),
   /** Comprovante enviado na etapa de pagamento, antes de registrá-lo. */
   comprovantePendente: arquivoDeCompraSchema.nullable(),
+  /**
+   * A conta a pagar no Financeiro, criada na aprovação. Nula antes de aprovar, em pedido
+   * aprovado antes da W3 e com o Financeiro desligado. Opcional no contrato até a web ler.
+   */
+  contaAPagar: contaAPagarDoPedidoSchema.nullable().optional(),
   passagens: z.array(passagemDeEtapaSchema),
   /** Quem fez cada marco. Nulo enquanto o marco não aconteceu. */
   marcos: z.object({

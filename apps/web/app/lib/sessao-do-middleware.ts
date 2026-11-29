@@ -1,6 +1,7 @@
 import { sessionUserSchema, type SessionUser } from "@plugga/shared";
 
-import { safeRelativePath } from "./safe-redirect.ts";
+import { TEMPO_MAXIMO_MS } from "./api-core.ts";
+import { safeRedirect, safeRelativePath } from "./safe-redirect.ts";
 
 /**
  * Leitura da sessão no middleware (PLU-343). Só 401 e 403 de `GET /auth/me`
@@ -47,7 +48,14 @@ export async function lerSessaoDaApi({ cookie, base, tempoMs, buscar = fetch }: 
   } catch (erro) {
     return { tipo: "indisponivel", motivo: ehTempoEsgotado(erro) ? "tempo" : "rede" };
   }
+  return lerRespostaDaSessao(resposta);
+}
 
+/**
+ * O que a resposta de `GET /auth/me` (ou do espelho `/api/auth/me`) diz da
+ * sessão: 401/403 sem sessão; outra recusa ou fora do contrato, indisponível.
+ */
+async function lerRespostaDaSessao(resposta: Response): Promise<LeituraDaSessao> {
   if (resposta.status === 401 || resposta.status === 403) return { tipo: "semSessao" };
   if (!resposta.ok) return { tipo: "indisponivel", motivo: "servidor" };
 
@@ -56,6 +64,45 @@ export async function lerSessaoDaApi({ cookie, base, tempoMs, buscar = fetch }: 
     return resultado.success ? { tipo: "autenticado", usuario: resultado.data } : { tipo: "indisponivel", motivo: "contrato" };
   } catch {
     return { tipo: "indisponivel", motivo: "contrato" };
+  }
+}
+
+/**
+ * O passo do aviso depois de consultar o espelho `/api/auth/me`, pelo mesmo
+ * contrato do middleware: voltar à página só com a sessão válida, porque um 2xx
+ * fora do contrato faria o middleware mostrar o aviso de novo, em laço.
+ */
+export async function passoDoTentarDeNovo(resposta: Response): Promise<"voltar" | "login" | "esperar"> {
+  const leitura = await lerRespostaDaSessao(resposta);
+  return leitura.tipo === "autenticado" ? "voltar" : leitura.tipo === "semSessao" ? "login" : "esperar";
+}
+
+/** Prazo para conferir a sessão no middleware: o mesmo do proxy (api-core.ts), que o espelho `/api/auth/me` usa. */
+export const PRAZO_DA_SESSAO_MS = TEMPO_MAXIMO_MS;
+
+/**
+ * Prazo do cliente para uma tentativa: o do proxy, mais um terço de folga
+ * (15 s viram 20 s). Menor que o do proxy, uma sessão que responde em 11 a
+ * 14 s nunca tiraria a pessoa do aviso, embora recarregar a página funcionasse.
+ */
+export function prazoDaTentativa(prazoDoProxyMs: number): number {
+  return Math.ceil(prazoDoProxyMs * (4 / 3));
+}
+
+/** Prazo de cada tentativa do aviso, derivado do prazo do proxy. */
+export const PRAZO_DA_TENTATIVA_MS = prazoDaTentativa(TEMPO_MAXIMO_MS);
+
+/**
+ * Uma tentativa do aviso: consulta o espelho da sessão com prazo, então uma
+ * conexão com a web que pare (no pedido ou no meio do corpo) vira "esperar" e
+ * a próxima tentativa é agendada, em vez de congelar o aviso.
+ */
+export async function consultarSessaoParaVoltar(buscar: typeof fetch = fetch, prazoMs = PRAZO_DA_TENTATIVA_MS): Promise<"voltar" | "login" | "esperar"> {
+  try {
+    return await passoDoTentarDeNovo(await buscar("/api/auth/me", { cache: "no-store", signal: AbortSignal.timeout(prazoMs) }));
+  } catch {
+    // Sem rede até a web, ou o prazo esgotado: tenta de novo na próxima volta.
+    return "esperar";
   }
 }
 
@@ -91,12 +138,28 @@ export function decidirPagina(pathname: string, leitura: LeituraDaSessao, podeAb
 export function destinoAoVoltar(destino: string | null, caminhoAtual: string, busca: string): string {
   if (destino) return destino;
   if (caminhoAtual === ROTA_DE_API_INDISPONIVEL) return "/";
-  return `${caminhoAtual}${busca}`;
+  // O endereço da janela passa pela mesma validação: normalizado, não sai da origem (PLU-357).
+  return safeRedirect(`${caminhoAtual}${busca}`);
 }
 
 /** O `?de=` do aviso, só se for um caminho da mesma origem (nada de //outro-site, javascript: etc.). */
-export function destinoDoParametro(de: string | undefined | null): string | null {
-  return safeRelativePath(de) ?? null;
+export function destinoDoParametro(de: string | string[] | undefined | null): string | null {
+  // Repetido (`?de=a&de=b`), o parâmetro chega como array: não vale.
+  return typeof de === "string" ? safeRelativePath(de) : null;
+}
+
+/**
+ * Para onde o aviso volta (PLU-357). Reescrito pelo middleware, o aviso vem
+ * com a query da PÁGINA pedida, que pode ter um `de` dela: o destino é o
+ * cabeçalho interno que o middleware sempre sobrescreve, com o endereço
+ * pedido. Só aberto direto (o `exigirPagina` manda para
+ * `/indisponivel?de=…`) vale o `?de=`.
+ */
+export function destinoDoAviso(cabecalho: string | null, de: string | string[] | undefined | null): string | null {
+  const pedida = safeRelativePath(cabecalho);
+  if (!pedida) return null;
+  // O cabeçalho no próprio aviso é a evidência de abertura direta: só então o `?de=` vale.
+  return pedida.split(/[?#]/)[0] === ROTA_DE_API_INDISPONIVEL ? destinoDoParametro(de) : pedida;
 }
 
 /**

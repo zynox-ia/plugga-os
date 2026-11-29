@@ -1,5 +1,4 @@
 import type { INestApplication } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -71,20 +70,5 @@ describe("usinas, monitoramento e plataformas (e2e)", () => {
 
     await engenharia(http().post("/engenharia/plataformas")).send({}).expect(400);
     await engenharia(http().patch("/engenharia/plataformas/growatt")).send({}).expect(400);
-  });
-
-  it("com o portão da Engenharia fechado, tudo responde 404 antes da sessão", async () => {
-    const config = app.get(ConfigService);
-    const original = config.get.bind(config);
-    const espiao = vi.spyOn(config, "get").mockImplementation(((chave: string, ...resto: unknown[]) =>
-      chave === "ENGENHARIA_LIGADA" ? false : (original as (k: string, ...r: unknown[]) => unknown)(chave, ...resto)) as typeof config.get);
-    try {
-      await engenharia(http().get("/engenharia/usinas")).expect(404);
-      await http().get("/engenharia/monitoramento").expect(404);
-      await http().post("/engenharia/monitoramento/growatt/conferir").expect(404);
-      await http().get("/engenharia/plataformas").expect(404);
-    } finally {
-      espiao.mockRestore();
-    }
   });
 });

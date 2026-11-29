@@ -12,9 +12,12 @@ import {
   corpoDaCorrecao,
   corpoDoPagamento,
   corpoDoRecebimento,
+  corpoDoRegistroDaNf,
   problemaDoAnexo,
+  problemaDoArquivoDaNf,
   ROTULO_DA_FORMA,
   textoDaAcao,
+  valorAtualDaCorrecao,
   valorEmDigitacao,
 } from "../../lib/ficha-do-lancamento";
 import { detalheDaConta } from "../../lib/configuracoes-do-financeiro";
@@ -24,7 +27,7 @@ import { CampoDeMenu } from "../suprimentos/menu-com-busca";
 import { Alert, Button, DatePicker, Dialog, FileDropzone, TextField, TextareaField } from "../ui";
 import styles from "./ficha.module.css";
 
-type Agir = (acao: AcaoDoLancamento) => Promise<boolean>;
+type Agir = (acao: AcaoDoLancamento, arquivo?: File) => Promise<boolean>;
 /** Anexa e devolve o problema, ou nulo. */
 type Anexar = (tipo: TipoDeAnexo, arquivo: File) => Promise<string | null>;
 
@@ -46,12 +49,12 @@ const contasDoMenu = (opcoes: OpcoesDoFinanceiro | null, l: Lancamento) =>
 const canais = CANAIS_DE_CONTATO.map((c) => ({ value: c, label: c, icon: <MessageSquare /> }));
 
 /** O arquivo do campo: o atual (com link) e o seletor para anexar ou trocar. */
-function CampoDoArquivo({ rotulo, obrigatorio, anexoAtual, arquivo, aoMudar, erro, disabled }: {
-  rotulo: string; obrigatorio: boolean; anexoAtual: Lancamento["comprovanteAtual"]; arquivo: File[]; aoMudar: (f: File[]) => void; erro?: string; disabled: boolean;
+function CampoDoArquivo({ rotulo, obrigatorio, anexoAtual, arquivo, aoMudar, erro, disabled, formatos = "PDF ou imagem até 25 MB" }: {
+  formatos?: string; rotulo: string; obrigatorio: boolean; anexoAtual: Lancamento["comprovanteAtual"]; arquivo: File[]; aoMudar: (f: File[]) => void; erro?: string; disabled: boolean;
 }) {
   return <div className={styles.campoDoArquivo}>
     {anexoAtual ? <div className={estilosFicha.arquivoPendente}><LinkDoAnexo anexo={anexoAtual} /><span className={estilosFicha.muted}>{tamanhoDoArquivo(anexoAtual.tamanhoBytes)} · já anexado</span></div> : null}
-    <FileDropzone label={anexoAtual ? `Trocar ${rotulo.toLowerCase()} (opcional)` : `${rotulo}${obrigatorio ? "" : " (opcional)"}, PDF ou imagem até 25 MB`} value={arquivo} disabled={disabled}
+    <FileDropzone label={anexoAtual ? `Trocar ${rotulo.toLowerCase()} (opcional)` : `${rotulo}${obrigatorio ? "" : " (opcional)"}, ${formatos}`} value={arquivo} disabled={disabled}
       onChange={(arquivos) => aoMudar(arquivos.slice(-1))} />
     {erro ? <p className="ui-field-error" role="alert">{erro}</p> : null}
   </div>;
@@ -70,7 +73,7 @@ export function AcaoDaEtapaDoLancamento({ l, opcoes, ocupado, hoje, formId, aoAg
   if (l.cancelado) return null;
   switch (l.etapa) {
     case "aberta": return pode("aprovar") ? <Destaque icone={CheckCircle2} titulo="Aprovação">
-      <p>Confira e aprove. Aprovada, a conta segue para o pagamento e vai ao OMIE da {empresa}.</p>
+      <p>Confira e aprove. Aprovada, a conta da {empresa} segue para o pagamento.</p>
     </Destaque> : null;
     case "aprovada": return pode("registrar_pagamento") ? <Destaque icone={Wallet} titulo="Registrar pagamento">
       <p>{valorEmReais(l.valor)} para <strong>{l.favorecido.nome}</strong>. O comprovante fica guardado no lançamento, no armazenamento do Plugga OS.</p>
@@ -82,11 +85,11 @@ export function AcaoDaEtapaDoLancamento({ l, opcoes, ocupado, hoje, formId, aoAg
       <p className={estilosFicha.muted}>Falta conciliar com a linha do extrato.</p>
     </Destaque>;
     case "gerada": return pode("registrar_nf") ? <Destaque icone={FileText} titulo="Emitir a nota fiscal">
-      <p>A cobrança já está no OMIE da {empresa}{l.omie.codigo ? ` (título ${l.omie.codigo})` : ""}. Emita a NFS-e no portal da prefeitura e registre o número; o PDF pode ir junto.</p>
+      <p>Emita a NFS-e da {empresa} no portal da prefeitura e registre o número; o PDF pode ir junto.</p>
     </Destaque> : null;
-    case "nf_emitida": return pode("registrar_boleto") ? <Destaque icone={Barcode} titulo="Gerar o boleto">
-      <p>Gere o boleto no OMIE da {empresa} e anexe o PDF aqui: o link do OMIE vale 24 horas, o arquivo guardado não expira.</p>
-      {l.nf ? <p className={estilosFicha.muted}>NF {l.nf.numero} · {valorEmReais(l.valor)} · vence em {diaLegivel(l.vencimento)}.</p> : null}
+    case "nf_emitida": return pode("registrar_boleto") ? <Destaque icone={Barcode} titulo="Anexar o boleto">
+      <p>Gere o boleto no banco da {empresa} e anexe o PDF aqui. Ele fica guardado no lançamento e vai junto com a NF para o cliente.</p>
+      {l.nf ? <p className={estilosFicha.muted}>{l.nf.legado ? `NF ${l.nf.numero} (registro anterior ao cadastro de notas)` : `NF nº ${l.nf.numero}`} · {valorEmReais(l.valor)} · vence em {diaLegivel(l.vencimento)}.{l.nf.arquivo && l.nf.notaId ? <> <a href={urlDoArquivo(`/financeiro/notas-fiscais/${l.nf.notaId}/arquivo`)} target="_blank" rel="noopener noreferrer">Abrir o arquivo da NF ({l.nf.arquivo.formato.toUpperCase()})</a></> : null}</p> : null}
       <FormDoBoleto l={l} ocupado={ocupado} formId={formId} aoAgir={aoAgir} aoAnexar={aoAnexar} />
     </Destaque> : null;
     case "boleto_gerado": return pode("registrar_envio") ? <Destaque icone={Send} titulo="Enviar ao cliente">
@@ -146,14 +149,14 @@ function FormDoPagamento({ l, opcoes, ocupado, hoje, formId, aoAgir, aoAnexar }:
     {!opcoes ? <Alert tone="warning" title="Não foi possível ler as contas correntes. Recarregue a página para pagar." /> : null}
     <div className={styles.camposDaEtapa}>
       <CampoDeMenu label="Forma de pagamento" required options={formas} value={forma || undefined} icon={<CreditCard />} placeholder="Selecione" error={erros.forma} onChange={(v) => setForma(v as FormaDoLancamento)} />
-      <CampoDeMenu label="Conta corrente (do OMIE)" required options={contasDoMenu(opcoes, l)} value={conta || undefined} icon={<Landmark />} placeholder="Selecione a conta" disabled={!opcoes} hint="De onde saiu o pagamento." error={erros.contaCorrenteId} onChange={setConta} />
+      <CampoDeMenu label="Conta corrente" required options={contasDoMenu(opcoes, l)} value={conta || undefined} icon={<Landmark />} placeholder="Selecione a conta" disabled={!opcoes} hint="De onde saiu o pagamento." error={erros.contaCorrenteId} onChange={setConta} />
       <DatePicker label="Pago em" required max={hoje} value={pagoEm} onChange={setPagoEm} error={erros.pagoEm} />
     </div>
     <CampoDoArquivo rotulo="Comprovante" obrigatorio anexoAtual={l.comprovanteAtual} arquivo={arquivo} aoMudar={(f) => { setArquivo(f); setErros((e) => ({ ...e, comprovante: "" })); }} erro={erros.comprovante || undefined} disabled={ocupado} />
   </form>;
 }
 
-/** O PDF do boleto (obrigatório até o GerarBoleto do OMIE): anexa e registra. */
+/** O PDF do boleto, gerado no banco: anexa e registra. */
 function FormDoBoleto({ l, ocupado, formId, aoAgir, aoAnexar }: { l: Lancamento; ocupado: boolean; formId: string; aoAgir: Agir; aoAnexar: Anexar }) {
   const [arquivo, setArquivo] = useState<File[]>([]);
   const [erro, setErro] = useState<string | null>(null);
@@ -208,33 +211,45 @@ function FormDaCobranca({ ocupado, aoAgir }: { ocupado: boolean; aoAgir: Agir })
   </form>;
 }
 
-/** Número da NF (obrigatório) e o PDF (opcional), anexado antes de registrar. */
-export function RegistrarNf({ l, aoVoltar, aoAgir, aoAnexar }: { l: Lancamento; aoVoltar: () => void; aoAgir: Agir; aoAnexar: Anexar }) {
+const MODELOS_DA_NF = [
+  { value: "nfse", label: "NFS-e (nota de serviço)", icon: <FileText /> },
+  { value: "nfe", label: "NF-e (nota de produto)", icon: <FileText /> },
+  { value: "outra", label: "Outra", icon: <FileText /> },
+];
+
+/**
+ * A NF da cobrança é uma nota do cadastro de Notas fiscais (PLU-361), vinculada a esta cobrança: número, emissão, valor e modelo; o PDF
+ * (opcional) é anexado antes de registrar. Série e chave de acesso se completam na tela de Notas fiscais.
+ */
+export function RegistrarNf({ l, hoje, aoVoltar, aoAgir }: { l: Lancamento; hoje: string; aoVoltar: () => void; aoAgir: Agir }) {
   const [numero, setNumero] = useState("");
+  const [emitidaEm, setEmitidaEm] = useState(hoje);
+  const [valor, setValor] = useState(Number(l.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const [modelo, setModelo] = useState<"nfe" | "nfse" | "outra">("nfse");
   const [arquivo, setArquivo] = useState<File[]>([]);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState(false);
   async function confirmar(evento: FormEvent) {
     evento.preventDefault();
-    const porCampo: Record<string, string> = {};
-    const n = textoDaAcao(numero, 60, "informe o número da NF.");
-    if (n) porCampo.numero = n;
-    const p = arquivo[0] ? problemaDoAnexo(arquivo[0]) : null;
+    const { corpo, porCampo } = corpoDoRegistroDaNf({ numero, emitidaEm, valor, modelo }, hoje);
+    const p = arquivo[0] ? problemaDoArquivoDaNf(arquivo[0]) : null;
     if (p) porCampo.arquivo = p;
     setErros(porCampo);
-    if (Object.keys(porCampo).length) return;
+    if (!corpo || p) return;
     setEnviando(true);
-    const falha = arquivo[0] ? await aoAnexar("nf", arquivo[0]) : null;
-    if (falha) { setEnviando(false); setErros({ arquivo: falha }); return; }
-    const ok = await aoAgir({ acao: "registrar_nf", numero: numero.trim() });
+    // O arquivo é o da NOTA e vai na mesma requisição da ação: se a ação falhar (número repetido), nada fica guardado.
+    const ok = await aoAgir(corpo, arquivo[0]);
     setEnviando(false);
     if (ok) aoVoltar();
   }
-  return <Dialog title={`Registrar a NF de ${l.codigo}`} size="estreita" icon={<FileText size={20} />} description="A NFS-e emitida no portal da prefeitura. O PDF fica guardado no lançamento." onClose={aoVoltar} cancelText="Voltar"
+  return <Dialog title={`Registrar a NF de ${l.codigo}`} size="estreita" icon={<FileText size={20} />} description="A nota fica no cadastro de Notas fiscais, vinculada a esta cobrança, com o arquivo." onClose={aoVoltar} cancelText="Voltar"
     footer={<Button type="submit" form="form-registrar-nf" icon={<FileText size={15} />} disabled={enviando}>{enviando ? "Registrando…" : "Registrar NF"}</Button>}>
     <form id="form-registrar-nf" className="ui-dialog-form" onSubmit={(e) => void confirmar(e)} noValidate>
-      <TextField label="Número da NF" required maxLength={60} autoFocus value={numero} onChange={(e) => setNumero(e.target.value)} placeholder="Ex.: 2026/000410" error={erros.numero} />
-      <CampoDoArquivo rotulo="PDF da NF" obrigatorio={false} anexoAtual={atual(l, "nf")} arquivo={arquivo} aoMudar={(f) => { setArquivo(f); setErros((e) => ({ ...e, arquivo: "" })); }} erro={erros.arquivo || undefined} disabled={enviando} />
+      <TextField label="Número da NF" required maxLength={12} autoFocus inputMode="numeric" value={numero} onChange={(e) => setNumero(e.target.value)} placeholder="Ex.: 410" error={erros.numero} />
+      <CampoDeMenu label="Modelo" required options={MODELOS_DA_NF} value={modelo} icon={<FileText />} disabled={enviando} onChange={(v) => setModelo(v as "nfe" | "nfse" | "outra")} />
+      <DatePicker label="Emitida em" required max={hoje} value={emitidaEm} onChange={setEmitidaEm} error={erros.emitidaEm} />
+      <TextField label="Valor da nota" required inputMode="decimal" prefix="R$" value={valor} onChange={(e) => setValor(valorEmDigitacao(e.target.value))} error={erros.valor} />
+      <CampoDoArquivo rotulo="Arquivo da NF" formatos="PDF até 25 MB ou XML até 2 MB" obrigatorio={false} anexoAtual={null} arquivo={arquivo} aoMudar={(f) => { setArquivo(f); setErros((e) => ({ ...e, arquivo: "" })); }} erro={erros.arquivo || undefined} disabled={enviando} />
     </form>
   </Dialog>;
 }
@@ -265,7 +280,7 @@ export function RegistrarRecebimento({ l, opcoes, hoje, aoVoltar, aoAgir, aoAnex
     footer={<Button type="submit" form="form-registrar-recebimento" icon={<CheckCircle2 size={15} />} disabled={enviando}>{enviando ? "Registrando…" : "Registrar recebimento"}</Button>}>
     <form id="form-registrar-recebimento" className="ui-dialog-form" onSubmit={(e) => void confirmar(e)} noValidate>
       {!opcoes ? <Alert tone="warning" title="Não foi possível ler as contas correntes. Recarregue a página." /> : null}
-      <CampoDeMenu label="Conta corrente (do OMIE)" required options={contasDoMenu(opcoes, l)} value={conta || undefined} icon={<Landmark />} placeholder="Selecione a conta" disabled={!opcoes} hint="Onde o dinheiro entrou." error={erros.contaCorrenteId} onChange={setConta} />
+      <CampoDeMenu label="Conta corrente" required options={contasDoMenu(opcoes, l)} value={conta || undefined} icon={<Landmark />} placeholder="Selecione a conta" disabled={!opcoes} hint="Onde o dinheiro entrou." error={erros.contaCorrenteId} onChange={setConta} />
       <DatePicker label="Recebido em" required max={hoje} value={recebidoEm} onChange={setRecebidoEm} error={erros.recebidoEm} />
       <TextField label="Valor recebido" required inputMode="decimal" prefix="R$" value={valor} onChange={(e) => setValor(valorEmDigitacao(e.target.value))} error={erros.valor} />
       <CampoDoArquivo rotulo="Comprovante" obrigatorio={false} anexoAtual={l.comprovanteAtual} arquivo={arquivo} aoMudar={(f) => { setArquivo(f); setErros((e) => ({ ...e, comprovante: "" })); }} erro={erros.comprovante || undefined} disabled={enviando} />
@@ -285,9 +300,11 @@ export function CorrigirValor({ l, aoVoltar, aoAgir, aoAnexar }: { l: Lancamento
   const [erros, setErros] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState(false);
   const pedeBoleto = boletoNovoNaCorrecao(l);
+  // Na cobrança recebida, o recebido: é o que a API corrige (recebida a menor, volta ao nominal).
+  const valorAtual = valorAtualDaCorrecao(l);
   async function confirmar(evento: FormEvent) {
     evento.preventDefault();
-    const { corpo, porCampo } = corpoDaCorrecao({ valor, motivo }, l.valor);
+    const { corpo, porCampo } = corpoDaCorrecao({ valor, motivo }, valorAtual);
     if (pedeBoleto) {
       const problema = arquivo[0] ? problemaDoAnexo(arquivo[0]) : "anexe o boleto com o valor novo.";
       if (problema) porCampo.boleto = problema;
@@ -302,13 +319,13 @@ export function CorrigirValor({ l, aoVoltar, aoAgir, aoAnexar }: { l: Lancamento
     setEnviando(false);
     if (ok) aoVoltar();
   }
-  return <Dialog title={`Corrigir o valor de ${l.codigo}`} size="estreita" icon={<Pencil size={20} />} description={`Valor atual: ${valorEmReais(l.valor)}. A correção e o motivo ficam na linha do tempo.`} onClose={aoVoltar} cancelText="Voltar"
+  return <Dialog title={`Corrigir o valor de ${l.codigo}`} size="estreita" icon={<Pencil size={20} />} description={`Valor atual: ${valorEmReais(valorAtual)}. A correção e o motivo ficam na linha do tempo.`} onClose={aoVoltar} cancelText="Voltar"
     footer={<Button type="submit" form="form-corrigir-valor" icon={<Pencil size={15} />} disabled={enviando}>{enviando ? "Corrigindo…" : "Corrigir valor"}</Button>}>
     <form id="form-corrigir-valor" className="ui-dialog-form" onSubmit={(e) => void confirmar(e)} noValidate>
       <TextField label="Novo valor" required inputMode="decimal" prefix="R$" autoFocus value={valor} onChange={(e) => setValor(valorEmDigitacao(e.target.value))} placeholder="0,00" error={erros.valor} />
       <TextareaField label="Motivo" required maxLength={500} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: juros do atraso" error={erros.motivo} />
       {pedeBoleto ? <>
-        <Alert tone="info" title="O boleto já foi gerado com o valor antigo">Gere no OMIE o boleto com o valor novo e anexe aqui. O anterior fica nas versões anteriores.</Alert>
+        <Alert tone="info" title="O boleto já foi gerado com o valor antigo">Gere no banco o boleto com o valor novo e anexe aqui. O anterior fica nas versões anteriores.</Alert>
         <CampoDoArquivo rotulo="Boleto com o valor novo" obrigatorio anexoAtual={null} arquivo={arquivo} aoMudar={(f) => { setArquivo(f); setErros((e) => ({ ...e, boleto: "" })); }} erro={erros.boleto || undefined} disabled={enviando} />
       </> : null}
     </form>

@@ -20,6 +20,7 @@ export const RELOGIO_DO_AGENDADOR = Symbol("RELOGIO_DO_AGENDADOR");
  * departamentos até o fim da semana, no papel de jobs. A leitura também gera o
  * que faltar, então um dia sem o agendador (Redis fora, JOBS_ENABLED desligado)
  * não perde ocorrência; o agendador deixa o dia pronto antes de alguém abrir a tela.
+ * Gera de todos os departamentos: nenhum tem portão (PLU-365).
  */
 @Injectable()
 export class GerarOcorrenciasDoDiaHandler implements JobHandler {

@@ -20,13 +20,6 @@ import { diaEmManaus, inicioDoDiaEmManaus } from "../compras/dias-uteis";
  * dia, situação pelo prazo, períodos, Kanban e quem pode o quê.
  */
 
-/** Portão de cada departamento: a chave do ConfigService, ou nulo se não há portão. */
-export const PORTAO_DO_DEPARTAMENTO: Record<DepartamentoComTarefas, "FINANCEIRO_LIGADO" | "ENGENHARIA_LIGADA" | null> = {
-  financeiro: "FINANCEIRO_LIGADO",
-  "engenharia-obras": "ENGENHARIA_LIGADA",
-  "energia-opm": null,
-};
-
 /** Quem é do departamento: alguma tela dele, ou a plataforma (a mesma regra do RLS). */
 export function noDepartamento(acesso: Acesso | undefined, departamento: DepartamentoComTarefas): boolean {
   if (!acesso) return false;

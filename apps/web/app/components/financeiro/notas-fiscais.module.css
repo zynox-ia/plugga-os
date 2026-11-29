@@ -1,0 +1,277 @@
+/* Notas fiscais (PLU-361), protótipo visual. Tokens do design system; peso máximo 500,
+   azuis da marca e neutros. O seletor Entradas / Saídas é o elemento principal da tela. */
+
+.pagina { min-width: 0; }
+.cabecalho { align-items: flex-start; }
+.subtitulo { max-width: 52ch; }
+.acoes { flex-wrap: wrap; justify-content: flex-end; }
+
+
+/* ---------------------------------------------------------------- seletor */
+
+.seletor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; flex-shrink: 0; }
+.lado {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--ui-divider);
+  border-radius: var(--radius-xl);
+  color: var(--ui-text);
+  background: color-mix(in srgb, var(--ui-surface) 95%, transparent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease;
+}
+/* Cor do lado escolhido: as mesmas variáveis e regras do seletor do modal (mais abaixo, grupo
+   "escolha"). Só o bloco SELECIONADO fica colorido; o outro é neutro (divisor, ícone neutro, título em 400). */
+.lado, .escolhaOpcao { --mistura-da-borda: 65%; --mistura-do-icone: 10%; }
+.ladoEntrada, .escolhaAzul, .cardEntrada { --cor-da-escolha: var(--ui-primary); }
+.ladoSaida, .escolhaVermelha, .cardSaida { --cor-da-escolha: var(--ui-danger); }
+/* Sobre o fundo da página (degradê; o trecho mais escuro amostrado mede 205,227,247) o mínimo para 3:1 é 80%
+   no azul (3,13:1) e 70% no vermelho (3,18:1). No modal, sobre o fundo do diálogo (#f7f9fc), 65% bastam. */
+.ladoEntrada { --mistura-da-borda: 80%; }
+.ladoSaida { --mistura-da-borda: 70%; }
+.lado:hover { box-shadow: 0 2px 8px color-mix(in srgb, var(--ui-text) 6%, transparent); }
+.lado:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 3px; }
+.lado[aria-selected="true"], .escolhaOpcao:has(input:checked) { border-color: color-mix(in srgb, var(--cor-da-escolha, var(--ui-primary)) var(--mistura-da-borda), var(--ui-divider)); }
+.lado[aria-selected="true"] .ladoIcone, .escolhaOpcao:has(input:checked) .escolhaIcone { color: var(--cor-da-escolha, var(--ui-primary)); background: color-mix(in srgb, var(--cor-da-escolha, var(--ui-primary)) var(--mistura-do-icone), var(--ui-surface)); }
+.ladoIcone { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: var(--ui-muted); background: var(--ui-subtle); }
+.ladoTexto { display: grid; gap: 2px; min-width: 0; }
+.ladoNome { font-size: 16px; font-weight: 400; line-height: 1.25; }
+.lado[aria-selected="true"] .ladoNome { font-weight: 500; }
+.ladoDescricao { overflow: hidden; color: var(--ui-muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.ladoNumeros { display: grid; justify-items: end; gap: 2px; min-width: 0; }
+.ladoTotal { font-size: 17px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; white-space: nowrap; }
+.ladoQuantidade { color: var(--ui-muted); font-size: 12px; white-space: nowrap; }
+
+/* ---------------------------------------------------------------- busca e filtros */
+
+.barra { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; }
+/* A busca como a de Lançamentos (BarraFixa): cresce até 280 px e não passa disso; o resto da linha é dos filtros. */
+.busca { flex: 1 1 180px; width: auto; min-width: 160px; max-width: 280px; }
+.filtros { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
+
+/* Filtros minimalistas, só nesta tela (o FiltroComBusca e o CSS dele não mudam): sem pílula forte, sem
+   sombra; fundo leve e borda do divisor já em repouso, um tom acima no hover e com o menu aberto (iguais).
+   Texto e ícone no tom secundário (--ui-muted, 4,7:1 ou mais sobre o fundo da página); o foco segue
+   visível. Com filtro ativo, o valor escolhido vai no tom do texto, em 500. A área de clique é de 40 px; o respiro à esquerda é de 16 px (era 10). */
+.filtros button[aria-haspopup="listbox"] {
+  width: auto;
+  min-height: 40px;
+  padding: 6px 10px 6px 16px;
+  border-color: var(--ui-divider);
+  border-radius: var(--radius-lg);
+  color: var(--ui-muted);
+  background: color-mix(in srgb, var(--ui-surface) 55%, transparent);
+  box-shadow: none;
+}
+.filtros button[aria-haspopup="listbox"] > span { color: inherit; font-weight: 400; }
+.filtros button[aria-haspopup="listbox"]:hover,
+.filtros button[aria-haspopup="listbox"][aria-expanded="true"] { background: color-mix(in srgb, var(--ui-surface) 80%, transparent); }
+/* Ícone do gatilho e seta mais discretos: traço de 1,5 (era 2) e cor secundária suavizada (80% do tom
+   secundário sobre a superfície), mesmo com filtro ativo; o tamanho e o texto não mudam. */
+.filtros button[aria-haspopup="listbox"] svg { color: color-mix(in srgb, var(--ui-muted) 80%, var(--ui-surface)); stroke-width: 1.5; }
+.filtros button[aria-haspopup="listbox"]:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+.filtros button[aria-haspopup="listbox"][data-filtrado] { color: var(--ui-text); }
+.filtros button[aria-haspopup="listbox"][data-filtrado] > span { font-weight: 500; }
+/* O painel do menu aberto sai do .filtros (o Radix o põe no body); por isso o FiltroComBusca recebe esta
+   classe para ele (classeDoPainel). Só os painéis dos filtros desta tela mudam: as opções ficam no peso
+   de repouso (400; o marcado se vê pelo realce e pelo visto) e o realce usa o arredondamento do gatilho
+   (12 px), e não os 8 px e o 500 do menu compartilhado. */
+.painelDoFiltro:global(.ui-select-content) :global(.ui-select-item),
+.painelDoFiltro:global(.ui-select-content) :global(.ui-select-item) * { font-weight: 400; }
+.painelDoFiltro:global(.ui-select-content) :global(.ui-select-item) { border-radius: var(--radius-md); }
+
+/* A busca no mesmo peso: sem vidro nem sombra, só uma borda sutil; o foco fica visível. */
+.barra .busca input { background: color-mix(in srgb, var(--ui-surface) 40%, transparent); border-color: var(--ui-divider); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.barra .busca input:hover { background: color-mix(in srgb, var(--ui-surface) 60%, transparent); }
+.barra .busca input:focus { background: var(--ui-surface); border-color: var(--ui-primary); box-shadow: none; outline: none; }
+
+/* ---------------------------------------------------------------- lista */
+
+/* Cards: a página rola inteira. */
+.conteudo { display: block; min-width: 0; }
+/* Lista: como a Lista de negócios do CRM, a tabela ocupa o espaço útil até o fim da janela, com o cabeçalho fixo e a rolagem
+   dentro dela (o resto vem de lista-de-negocios.module.css: .lista, o card, .rolagemTabela e o thead sticky). No celular o CRM
+   volta à página que rola, e as regras de lá valem aqui também. */
+.conteudoLista { display: flex; flex: 1; min-width: 0; min-height: 0; }
+/* Sem o teto de 1180 px do .lista de Lançamentos: a tabela ocupa a mesma largura dos cards. */
+.conteudoLista .lista { max-width: none; }
+/* Os estados de carregando, vazio e erro ocupam a largura toda e ficam centralizados, como nos Cards: sem isto, o flex do .conteudoLista os
+   encolhe ao conteúdo e os deixa à esquerda (o esqueleto de carregamento chegava a 0 px de largura). */
+.conteudoLista > :global(.lista-negocios-vazia) { flex: 1 1 auto; align-self: stretch; width: 100%; min-width: 0; }
+/* Larguras da tabela (desktop), explícitas: table-layout fixed (o da tabela do CRM), as cinco primeiras colunas em porcentagem e a das
+   ações sem largura, que fica com o resto (17%: o "Ver nota" + três pontos + respiro). Nota 22, Cliente/Fornecedor 28 (a maior), Valor 11,
+   Lançamento 12 e Arquivo 10. O valor vai à direita. No celular a tabela vira lista de itens e nada disso vale. (calc() com % não
+   funciona em célula de tabela fixa: por isso porcentagens simples.) */
+@media (min-width: 768px) {
+  .conteudoLista .lista table { table-layout: fixed; min-width: 920px; }
+  .conteudoLista .lista table th:nth-child(1) { width: 22%; }
+  .conteudoLista .lista table th:nth-child(2) { width: 28%; }
+  .conteudoLista .lista table th:nth-child(3) { width: 11%; }
+  .conteudoLista .lista table th:nth-child(4) { width: 12%; }
+  .conteudoLista .lista table th:nth-child(5) { width: 10%; }
+  .conteudoLista .lista table th:nth-child(3), .conteudoLista .lista table td:nth-child(3) { text-align: right; }
+  .conteudoLista .lista table td:nth-child(3) > div { align-items: flex-end; text-align: right; }
+  .conteudoLista .lista table th:nth-child(6), .conteudoLista .lista table td:nth-child(6) { padding-inline: 8px; }
+}
+/* Tela larga (a partir de 1500 px, onde 22% da tabela passa de 250 px): Nota, Valor, Arquivo e Ações param em px, o que o conteúdo pede com
+   folga, e a coluna do Cliente/Fornecedor (sem largura, a que sobra no table-layout fixed) fica com todo o excedente. */
+@media (min-width: 1500px) {
+  .conteudoLista .lista table th:nth-child(1) { width: 232px; }
+  .conteudoLista .lista table th:nth-child(2) { width: auto; }
+  .conteudoLista .lista table th:nth-child(3) { width: 130px; }
+  .conteudoLista .lista table th:nth-child(5) { width: 115px; }
+  .conteudoLista .lista table th:nth-child(6) { width: 190px; }
+}
+.quem { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+.quem strong { display: -webkit-box; max-width: 100%; overflow: hidden; color: var(--ui-text); font-size: 13px; font-weight: 500; line-height: 1.3; text-align: center; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; }
+.quem > span { font-size: 12px; }
+.codigo { display: inline-flex; align-items: center; gap: 5px; }
+.codigo svg { color: var(--ui-muted); }
+/* O arquivo da nota é texto simples com um ícone pequeno, sem cápsula. */
+.arquivo { display: inline-flex; align-items: center; gap: 5px; color: var(--ui-muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.arquivo svg { flex: none; color: var(--ui-muted); }
+.semNada { color: var(--ui-muted); font-size: 12px; }
+.lista :global(.lista-paginacao-info) { color: var(--ui-muted); font-size: 12px; }
+
+/* A nota recém-adicionada pisca de leve (o realce some sozinho). */
+.lista tbody tr[data-selected="true"] td { transition: background-color .6s ease; }
+
+
+/* ---------------------------------------------------------------- ficha */
+
+.dados { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; margin: 0; }
+.dados > div { display: grid; gap: 3px; min-width: 0; }
+.dados dt { color: var(--ui-muted); font-size: 12px; }
+.dados dd { margin: 0; color: var(--ui-text); font-size: 14px; overflow-wrap: anywhere; }
+.dadoLargo { grid-column: 1 / -1; }
+.dados .valorGrande { font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; line-height: 1.2; }
+.cartao { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 14px; border: 1px solid var(--ui-divider); border-radius: var(--radius-lg); background: var(--ui-surface); }
+.cartaoIcone { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: var(--ui-primary); background: var(--ui-focus-bg); }
+.cartaoTexto { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.cartaoTexto strong { color: var(--ui-text); font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.cartaoTexto small { color: var(--ui-muted); font-size: 12px; overflow-wrap: anywhere; }
+.cartao :global(.ui-button) { flex: none; }
+.semVinculo { margin: 0; color: var(--ui-muted); font-size: 13px; line-height: 1.5; }
+.alertaValor { margin: 8px 0 0; color: var(--ui-warning); font-size: 12.5px; }
+
+/* ---------------------------------------------------------------- formulário */
+
+.escolha { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+/* Seletor em cartões do modal (tipo da nota), no espírito dos blocos da tela: o rádio fica só para o
+   leitor de tela e o teclado (setas). Só o cartão ESCOLHIDO ganha cor, suave: borda de 1 px com 65% da
+   cor do lado sobre o divisor (azul 3,3:1 e vermelho 3,8:1 contra o branco), o quadrado do ícone a 10% da
+   cor com o traço na cor do lado, e o título em 500 (o estado não depende só da cor). O outro fica neutro. */
+.escolhaOpcao { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 12px; border: 1px solid var(--ui-divider); border-radius: var(--radius-lg); background: var(--ui-surface); cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+.escolhaOpcao:hover { border-color: var(--ui-border); }
+.escolhaOpcao:has(input:focus-visible) { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+.escolhaIcone { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: var(--ui-muted); background: var(--ui-subtle); }
+.escolhaTexto { display: grid; gap: 2px; min-width: 0; }
+.escolhaTexto strong { color: var(--ui-text); font-size: 13px; font-weight: 400; }
+.escolhaOpcao:has(input:checked) .escolhaTexto strong { font-weight: 500; }
+.escolhaTexto small { color: var(--ui-muted); font-size: 12px; line-height: 1.4; }
+/* O DatePicker do DS sempre desenha a linha de ajuda; aqui, vazia, ela não ocupa espaço. */
+.semAjuda :global(.ui-field-hint):empty { display: none; }
+.lidoDoXml { display: flex; align-items: center; gap: 6px; margin: -4px 0 0; color: var(--ui-muted); font-size: 12px; }
+.lidoDoXml svg { flex: none; }
+.soltar { padding: 16px; }
+.arquivoEscolhido li[data-invalido="true"] { border-color: var(--ui-danger); }
+
+/* ---------------------------------------------------------------- celular */
+
+@media (max-width: 767px) {
+  .seletor { gap: 8px; }
+  .lado { grid-template-columns: auto minmax(0, 1fr); gap: 10px 8px; padding: 12px; }
+  .ladoIcone { width: 30px; height: 30px; border-radius: 9px; }
+  .ladoIcone svg { width: 16px; height: 16px; }
+  .ladoNome { font-size: 15px; }
+  .ladoDescricao { display: none; }
+  .ladoNumeros { grid-column: 1 / -1; justify-items: start; }
+  .ladoTotal { font-size: 15px; }
+  .barra { flex-direction: column; align-items: stretch; }
+  .busca { flex: none; width: 100%; max-width: none; }
+  .filtros { flex-wrap: nowrap; justify-content: flex-start; gap: 8px; }
+  .filtros button[aria-haspopup="listbox"] { flex: 1 1 0; min-width: 0; border-color: var(--ui-divider); }
+  .quem { align-items: flex-start; }
+  .quem strong { white-space: normal; overflow-wrap: anywhere; }
+  /* Cabeçalho a 390: "Adicionar nota fiscal" ocupa a linha, com a engrenagem ao lado. */
+  .acoes { flex-wrap: nowrap; justify-content: flex-start; gap: 8px; }
+  .adicionar { flex: 1 1 auto; }
+  .dados { grid-template-columns: minmax(0, 1fr); }
+  .escolha { grid-template-columns: minmax(0, 1fr); }
+  .cartao { flex-wrap: wrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lado, .escolhaOpcao { transition: none; }
+}
+
+/* ---------------------------------------------------------------- visão em cards */
+
+/* O título do card é um botão que abre a ficha, com o aspecto do link do card de Lançamentos. */
+.tituloDoCard { display: -webkit-box; max-width: 100%; margin: 0; padding: 0; overflow: hidden; border: 0; background: none; color: var(--ui-text); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.tituloDoCard:hover { color: var(--ui-primary); }
+.tituloDoCard:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 3px; border-radius: 4px; }
+.cardDaNota { cursor: pointer; transition: border-color .6s ease, box-shadow .6s ease; }
+/* A nota recém-adicionada: o mesmo destaque da linha da lista, que some sozinho. */
+.cardDaNota[data-selected="true"] { border-color: color-mix(in srgb, var(--ui-primary) 55%, var(--ui-divider)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-primary) 12%, transparent); }
+.abas { flex-shrink: 0; }
+/* O item selecionado se distingue pelo fundo e pelo realce que já tem, não pelo peso: os dois no mesmo (400). */
+.barra .abas :global(.ui-tab), .barra .abas :global(.ui-tab[aria-selected="true"]) { font-weight: 400; }
+.ladoEsquerdo { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 auto; }
+@media (max-width: 767px) {
+  .ladoEsquerdo { flex-direction: column; align-items: stretch; }
+  .abas { align-self: flex-start; }
+}
+/* Cara de documento fiscal, só com a paleta do sistema: ícone quadrado tingido na cor do lado (o mesmo
+   tamanho e raio dos blocos Entradas e Saídas), número "NF-e nº" em destaque com algarismos tabulares e
+   um picote tracejado entre o corpo e o rodapé. */
+/* O ícone da nota (cards e lista), igual nos dois: quadrado de raio 8 px, fundo tingido a 6% da cor do lado e traço a 70% dela sobre
+   esse fundo (azul 3,03:1 e vermelho 3,52:1; 70% é o mínimo que dá 3:1 no azul). */
+.iconeDaNota.iconeDaNota {
+  --fundo-do-icone: color-mix(in srgb, var(--cor-da-escolha, var(--ui-primary)) 6%, var(--ui-surface));
+  border: 0;
+  border-radius: 8px;
+  background: var(--fundo-do-icone);
+  color: color-mix(in srgb, var(--cor-da-escolha, var(--ui-primary)) 70%, var(--fundo-do-icone));
+}
+.cardDaNota .numeroDaNota { color: var(--ui-text); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.cardDaNota > footer { border-top: 1px dashed var(--ui-border); }
+.vinculo { display: flex; flex: 1 1 auto; align-items: center; gap: 6px; min-width: 0; color: var(--ui-muted); font-size: 12.5px; line-height: 1.3; }
+.vinculo svg { flex: none; }
+/* O código do lançamento (o hífen deixaria quebrar "CR-" / "0915") e a situação não partem: se faltar espaço, a quebra é antes de um deles. */
+.semQuebra { white-space: nowrap; }
+.vinculo > span { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.cardDaNota > footer :global(.ui-button) { flex: none; }
+/* Ações da nota (cards e lista): "Ver nota" e o menu de três pontos lado a lado; o diálogo de confirmação; a nota cancelada. */
+.acoesDaNota { display: inline-flex; flex: none; align-items: center; gap: 6px; }
+.textoDoDialogo { margin: 0; color: var(--ui-text); font-size: 14px; line-height: 1.5; }
+.seloCancelada { margin-left: 8px; vertical-align: middle; }
+.cardDaNota[data-cancelada="true"] strong { color: var(--ui-muted); text-decoration: line-through; }
+/* O menu de três pontos abre dentro do card (ou da linha): o card com o menu aberto sobe sobre os vizinhos. */
+.cardDaNota:has([aria-expanded="true"]) { position: relative; z-index: 5; }
+.lista tbody tr:has([aria-expanded="true"]) { position: relative; z-index: 5; }
+/* Lista: a empresa vira uma etiqueta pequena ao lado do número; a coluna do cliente leva o local (Cidade – UF), numa linha. */
+.numeroEEmpresa { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+.seloDaEmpresa { flex: none; min-height: 20px; padding: 1px 8px; font-size: 11px; font-weight: 400; }
+.contato { display: block; max-width: 100%; overflow: hidden; color: var(--ui-muted); font-size: 12px; line-height: 1.35; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+/* No celular a linha vira item: as ações ficam no canto, então a célula da nota reserva o espaço delas ("Ver nota" + três pontos) e a etiqueta da empresa pode descer. */
+@media (max-width: 767px) {
+  .conteudoLista .lista table td:first-child { padding-right: 160px; }
+  .numeroEEmpresa { flex-wrap: wrap; row-gap: 2px; }
+  .conteudoLista .dataDaNota { overflow: visible; text-overflow: clip; white-space: normal; }
+}
+
+/* ---------------------------------------------------------------- historico da ficha */
+
+.historico { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.historicoItem { display: grid; gap: 3px; min-width: 0; padding: 10px 12px; border: 1px solid var(--ui-divider); border-radius: var(--radius-lg); background: var(--ui-surface); }
+.historicoItem strong { color: var(--ui-text); font-size: 13px; font-weight: 500; }
+.historicoItem small { color: var(--ui-muted); font-size: 12px; overflow-wrap: anywhere; }
+.historicoMudanca { margin: 0; color: var(--ui-text); font-size: 12.5px; overflow-wrap: anywhere; }
+.historicoAviso { margin: 0; color: var(--ui-warning); font-size: 12.5px; }

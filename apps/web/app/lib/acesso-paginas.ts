@@ -2,7 +2,8 @@ import { alcancaPlataforma, alcancaTela, papelDoAcesso, telasPorDepartamento, ty
 
 import { integracoesParaAcesso } from "./integracoes.ts";
 import { podeVerCompras } from "./papel-em-compras.ts";
-import { engenhariaHabilitado, financeiroHabilitado, type AmbienteDosRecursos } from "./recursos.ts";
+import type { AmbienteDosRecursos } from "./recursos.ts";
+import { prototipoDasPropostas } from "./prototipo-das-propostas.ts";
 
 /**
  * Lançamentos (e a Visão geral) do Financeiro juntam saídas (`financeiro.pagar`)
@@ -23,10 +24,20 @@ const paginas: ReadonlyArray<readonly [string, Tela | readonly Tela[]]> = [
   ["/crm", "crm.pipelines"],
   ["/documentos", "crm.pipelines"],
   ["/comercial/contratos", "crm.contratos"],
+  // Propostas (PLU-315): protótipo visual, só em desenvolvimento (ver fechadaPeloPortaoDasPropostas).
+  ["/comercial/propostas", "crm.propostas"],
   ["/suprimentos/fornecedores", "suprimentos.fornecedores"],
   ["/suprimentos/compras", "suprimentos.compras"],
   ["/suprimentos/estoque", "suprimentos.estoque"],
   ["/financeiro/lancamentos", TELAS_DOS_LANCAMENTOS],
+  // A Visão geral junta os mesmos tipos dos Lançamentos (PLU-336).
+  ["/financeiro/visao-geral", TELAS_DOS_LANCAMENTOS],
+  ["/financeiro/conciliacao", "financeiro.conciliacao"],
+  // Notas fiscais (PLU-361) é a tela Fiscal; Relatórios tem a tela dele (PLU-360).
+  ["/financeiro/notas-fiscais", "financeiro.fiscal"],
+  ["/financeiro/relatorios", "financeiro.relatorios"],
+  // Centro de custo (PLU-362): tela própria; a lista e a página de cada projeto (`/[projeto]`) abrem com ela.
+  ["/financeiro/centro-de-custo", "financeiro.centro-de-custo"],
   // Tarefas abre com qualquer tela do Financeiro; a API filtra o que cada um vê.
   ["/financeiro/tarefas", telasPorDepartamento.financeiro],
   ["/engenharia/ordens-de-servico", TELAS_DAS_ORDENS_DE_SERVICO],
@@ -43,13 +54,45 @@ const paginas: ReadonlyArray<readonly [string, Tela | readonly Tela[]]> = [
   ["/engenharia/obras", "engenharia-obras.obras"],
 ];
 
+/** O 404 do portão fechado, no envelope da API (com o alias `message` que os clientes antigos leem). */
+export const CORPO_DO_NAO_ENCONTRADO = { codigo: "NAO_ENCONTRADO", mensagem: "Não encontramos o que você procura.", message: "Não encontramos o que você procura." } as const;
+
+/**
+ * Os segmentos do caminho como o servidor os resolve, para os portões: o Next
+ * decodifica os parâmetros dinâmicos (`/api/tarefas/%66inanceiro` chega ao
+ * handler como `financeiro`), então o portão compara o caminho decodificado
+ * (até três vezes, para a dupla codificação), sem `\`, `//` nem `.`, e em
+ * minúsculas. Errar para mais só fecha um caminho que não existe.
+ */
+function segmentosCanonicos(caminho: string): string[] {
+  let atual = caminho;
+  for (let vez = 0; vez < 3; vez += 1) {
+    let decodificado: string;
+    try {
+      decodificado = decodeURIComponent(atual);
+    } catch {
+      break;
+    }
+    if (decodificado === atual) break;
+    atual = decodificado;
+  }
+  return atual.replace(/\\/g, "/").split("/").filter((s) => s !== "" && s !== ".").map((s) => s.toLowerCase());
+}
+
+/**
+ * O protótipo das Propostas (PLU-315), com dados de exemplo, não existe fora do
+ * desenvolvimento: o middleware responde 404 antes de renderizar. Sem variável que
+ * o ligue (o build da CI também fecha).
+ */
+export function fechadaPeloPortaoDasPropostas(pathname: string, ambiente?: Pick<AmbienteDosRecursos, "NODE_ENV">): boolean {
+  const segmentos = segmentosCanonicos(pathname);
+  return segmentos[0] === "comercial" && segmentos[1] === "propostas" && !prototipoDasPropostas(ambiente);
+}
+
 /** `ambiente` só existe para o teste do portão; a tela usa o do build. */
 export function podeAbrirPagina(acesso: Acesso, pathname: string, ambiente?: AmbienteDosRecursos): boolean {
   if (["/", "/configuracoes", "/agentes-ia", "/auth/google/complete"].includes(pathname)) return true;
-  // Portão do Financeiro em construção: desligado, nenhuma página dele abre (lib/recursos.ts).
-  if ((pathname === "/financeiro" || pathname.startsWith("/financeiro/")) && !financeiroHabilitado(ambiente)) return false;
-  // Portão da Engenharia em construção, igual ao do Financeiro.
-  if ((pathname === "/engenharia" || pathname.startsWith("/engenharia/")) && !engenhariaHabilitado(ambiente)) return false;
+  if (fechadaPeloPortaoDasPropostas(pathname, ambiente)) return false;
   if (pathname === "/administracao") return papelDoAcesso(acesso) !== "membro";
   if (pathname === "/integracoes") return integracoesParaAcesso(acesso, "integracoes").length > 0;
   if (["/jobs", "/estrutura"].includes(pathname) || pathname === "/design-system" || pathname.startsWith("/design-system/")) {

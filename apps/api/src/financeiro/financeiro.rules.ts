@@ -34,6 +34,14 @@ export type PapelNoFinanceiro = {
   gerente: boolean;
 };
 
+/**
+ * As origens que nascem pagas (ou recebidas) na Conciliação (PLU-339, C5). A saída delas não
+ * passa pela aprovação F2: `pagoSemAprovacao` é a marca consultável disso.
+ */
+export const origensPagasSemAprovacao = ["tarifa_bancaria", "conciliacao"] as const;
+export const pagoSemAprovacao = (l: { tipo: TipoDeLancamento; origem: string }): boolean =>
+  l.tipo === "saida" && (origensPagasSemAprovacao as readonly string[]).includes(l.origem);
+
 export function papelNoFinanceiro(acesso: Acesso | undefined): PapelNoFinanceiro {
   if (!acesso) return { saidas: false, entradas: false, gerente: false };
   return {
@@ -89,16 +97,45 @@ export const emCobranca = (l: EstadoDoLancamento, agora: Date): boolean =>
 
 export const colunaDoLancamento = (etapa: EtapaDeLancamento): ColunaDoQuadroFinanceiro => colunaDaEtapa[etapa];
 
-/** CP-0412 para saída e CR-0412 para entrada; o número é global por tipo. */
-export const codigoDoLancamento = (tipo: TipoDeLancamento, numero: number): string =>
-  `${tipo === "saida" ? "CP" : "CR"}-${String(numero).padStart(4, "0")}`;
+/** A transferência entre contas (C6): TR-0012. */
+export const codigoDaTransferencia = (numero: number): string => `TR-${String(numero).padStart(4, "0")}`;
 
-/** "CP-0412", "cp 412" ou "412": o número que a busca procura, se houver. */
-export function numeroDaBusca(busca: string): { tipo: TipoDeLancamento | null; numero: number } | null {
-  const m = /^\s*(?:(cp|cr)\s*-?\s*)?0*(\d{1,9})\s*$/i.exec(busca);
+/**
+ * CP-0412 para saída e CR-0412 para entrada; o número é global por tipo. A perna de uma
+ * transferência (C6) leva o número dela: "TR-0012 · saída" e "TR-0012 · entrada".
+ */
+export const codigoDoLancamento = (tipo: TipoDeLancamento, numero: number, origem?: string): string =>
+  origem === "transferencia"
+    ? `${codigoDaTransferencia(numero)} · ${tipo === "saida" ? "saída" : "entrada"}`
+    : `${tipo === "saida" ? "CP" : "CR"}-${String(numero).padStart(4, "0")}`;
+
+/**
+ * A outra perna de uma transferência, vista de uma delas. O código sai do sentido oposto (é
+ * sempre o outro tipo); o id é nulo quando o RLS esconde a outra perna (quem só tem Contas a
+ * receber não lê a saída, e vice-versa).
+ */
+export function outraPernaDaTransferencia(
+  perna: { id: string; tipo: TipoDeLancamento },
+  numero: number,
+  visiveis: readonly { id: string; tipo: TipoDeLancamento }[],
+): { id: string | null; codigo: string } {
+  const tipo: TipoDeLancamento = perna.tipo === "saida" ? "entrada" : "saida";
+  return { id: visiveis.find((p) => p.id !== perna.id && p.tipo === tipo)?.id ?? null, codigo: codigoDoLancamento(tipo, numero, "transferencia") };
+}
+
+/** As pernas de uma transferência entre contas: não são receita nem despesa (fora dos cards e das ações). */
+export const ehTransferencia = (l: { origem: string }): boolean => l.origem === "transferencia";
+
+/**
+ * "CP-0412", "cp 412", "TR-12" ou "412": o número que a busca procura, se houver. Com TR, só as
+ * pernas das transferências; com CP ou CR, só fora delas.
+ */
+export function numeroDaBusca(busca: string): { tipo: TipoDeLancamento | null; numero: number; transferencia?: boolean } | null {
+  const m = /^\s*(?:(cp|cr|tr)\s*-?\s*)?0*(\d{1,9})\s*$/i.exec(busca);
   if (!m) return null;
   const prefixo = m[1]?.toLowerCase();
-  return { tipo: prefixo === "cp" ? "saida" : prefixo === "cr" ? "entrada" : null, numero: Number(m[2]) };
+  if (prefixo === "tr") return { tipo: null, numero: Number(m[2]), transferencia: true };
+  return { tipo: prefixo === "cp" ? "saida" : prefixo === "cr" ? "entrada" : null, numero: Number(m[2]), ...(prefixo ? { transferencia: false } : {}) };
 }
 
 // ---------------------------------------------------------------- ações
@@ -112,11 +149,21 @@ export const SEM_ANEXOS: AnexosAtuais = { comprovante: false, boleto: false, bol
 
 export type Recusa = { codigo: "CONFLITO_ESTADO" | "REQUISICAO_INVALIDA"; mensagem: string; campo?: string };
 
+/** O que a ação "registrar NF" diz da nota (PLU-361); o que falta (emissão, valor, modelo) a ficha completa com o lançamento. */
+export type NfDaAcao = {
+  numero: string;
+  serie: string | null;
+  chaveDeAcesso: string | null;
+  emitidaEm: string | null;
+  valor: string | null;
+  modelo: "nfe" | "nfse" | "outra" | null;
+};
+
 export type Plano =
   | { tipo: "aprovar"; etapa: "aprovada" }
   | { tipo: "cancelar"; motivo: string }
   | { tipo: "corrigir_valor"; valor: string; motivo: string }
-  | { tipo: "registrar_nf"; etapa: "nf_emitida"; numero: string }
+  | { tipo: "registrar_nf"; etapa: "nf_emitida"; nf: NfDaAcao }
   | { tipo: "registrar_boleto"; etapa: "boleto_gerado" }
   | { tipo: "registrar_envio"; etapa: "enviada"; canal: string }
   | { tipo: "registrar_cobranca"; canal: string; nota: string | null }
@@ -143,7 +190,9 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
       if (estaLiquidado(l.etapa)) return conflito(l.tipo === "saida" ? "Conta já paga não se cancela." : "Cobrança já recebida não se cancela.");
       return { tipo: "cancelar", motivo: acao.motivo };
     case "corrigir_valor":
-      if (estaLiquidado(l.etapa)) return conflito("Depois de pago ou recebido, o valor não se corrige.");
+      // O liquidado e ainda não conciliado se corrige (o "Valor diferente" da Conciliação: juros,
+      // multa ou desconto). Depois de conciliado, o par com o extrato vem antes: desfaz primeiro.
+      if (l.etapa === "conciliada") return conflito("Depois de conciliado, o valor não se corrige: desfaça a conciliação primeiro.");
       // Decisão (a) do Coordenador: depois do boleto, o boleto com o valor antigo não
       // serve; corrigir exige anexar o boleto novo antes (o antigo fica substituído).
       if (l.tipo === "entrada" && (l.etapa === "boleto_gerado" || l.etapa === "enviada") && !anexos.boletoNovo) {
@@ -151,7 +200,11 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
       }
       return { tipo: "corrigir_valor", valor: acao.valor, motivo: acao.motivo };
     case "registrar_nf":
-      return soEntrada(l) ?? etapaExigida(l, ["gerada"], "A NF é registrada na cobrança gerada.") ?? { tipo: "registrar_nf", etapa: "nf_emitida", numero: acao.numero };
+      return soEntrada(l) ?? etapaExigida(l, ["gerada"], "A NF é registrada na cobrança gerada.") ?? {
+        tipo: "registrar_nf",
+        etapa: "nf_emitida",
+        nf: { numero: acao.numero, serie: acao.serie ?? null, chaveDeAcesso: acao.chaveDeAcesso ?? null, emitidaEm: acao.emitidaEm ?? null, valor: acao.valor ?? null, modelo: acao.modelo ?? null },
+      };
     case "registrar_boleto":
       return soEntrada(l) ?? etapaExigida(l, ["nf_emitida"], "O boleto vem depois da NF.")
         ?? (anexos.boleto ? { tipo: "registrar_boleto", etapa: "boleto_gerado" } : conflito("Anexe o boleto antes de registrá-lo.", "boleto"));
@@ -175,8 +228,9 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
 
 /**
  * Acesso por ação. Aprovar é da Gerente do Financeiro (F2). Cancelar ou corrigir o
- * valor da saída já aprovada também, porque mexe numa aprovação dela; o resto
- * basta alcançar o tipo (pagar e receber são de qualquer membro).
+ * valor da saída já aprovada também, porque mexe numa aprovação dela; corrigir o valor
+ * do que já foi pago ou recebido também, nos dois tipos. O resto basta alcançar o tipo
+ * (pagar e receber são de qualquer membro).
  */
 export function podeExecutar(papel: PapelNoFinanceiro, l: Pick<EstadoDoLancamento, "tipo" | "etapa">, acao: NomeDaAcaoDoLancamento): boolean {
   if (!alcancaTipo(papel, l.tipo)) return false;
@@ -184,8 +238,9 @@ export function podeExecutar(papel: PapelNoFinanceiro, l: Pick<EstadoDoLancament
     case "aprovar":
       return papel.gerente;
     case "cancelar":
-    case "corrigir_valor":
       return l.tipo === "saida" && l.etapa !== "aberta" ? papel.gerente : true;
+    case "corrigir_valor":
+      return (l.tipo === "saida" && l.etapa !== "aberta") || estaLiquidado(l.etapa) ? papel.gerente : true;
     default:
       return true;
   }
@@ -198,7 +253,7 @@ function exemploDe(acao: NomeDaAcaoDoLancamento, agora: Date): AcaoDoLancamento 
   switch (acao) {
     case "cancelar": return { acao, motivo: "x" };
     case "corrigir_valor": return { acao, valor: "1.00", motivo: "x" };
-    case "registrar_nf": return { acao, numero: "x" };
+    case "registrar_nf": return { acao, numero: "1" };
     case "registrar_envio": return { acao, canal: "x" };
     case "registrar_cobranca": return { acao, canal: "x", nota: null };
     case "registrar_pagamento": return { acao, forma: "pix", contaCorrenteId: id, pagoEm: ontem };
@@ -223,10 +278,15 @@ export function acoesPermitidas(l: EstadoDoLancamento, papel: PapelNoFinanceiro,
 }
 
 /** O painel "O que falta", na ordem do fluxo. */
-export function pendenciasDoLancamento(l: EstadoDoLancamento, anexos: AnexosAtuais): { texto: string; feito: boolean; opcional?: boolean }[] {
+export function pendenciasDoLancamento(
+  l: EstadoDoLancamento & { categoriaId?: string | null },
+  anexos: AnexosAtuais,
+): { texto: string; feito: boolean; opcional?: boolean }[] {
   const passou = (etapas: readonly EtapaDeLancamento[]) => etapas.includes(l.etapa);
   if (l.tipo === "saida") {
     return [
+      // A despesa pode nascer sem categoria (CC14): a classificação entra no painel, sem travar o fluxo.
+      ...(l.categoriaId === null ? [{ texto: "Classificar a categoria", feito: false }] : []),
       { texto: "Aprovar", feito: passou(["aprovada", "paga", "conciliada"]) },
       { texto: "Anexar o comprovante", feito: anexos.comprovante },
       { texto: "Registrar o pagamento", feito: passou(["paga", "conciliada"]) },
@@ -255,13 +315,30 @@ export const camposDaAprovacao = ["fornecedorId", "contaCorrenteId", "forma", "v
 
 export type ProblemaDaEdicao = { codigo: "CONFLITO_ESTADO" | "REQUISICAO_INVALIDA" | "ACESSO_NEGADO"; mensagem: string; campo?: string };
 
+/**
+ * O projeto (centro de custo) muda em qualquer etapa, inclusive já pago ou recebido (B3, PLU-362), menos no cancelado;
+ * na conta da compra ele vem do pedido e na transferência entre contas não existe.
+ */
+export const podeEditarProjeto = (l: EstadoDoLancamento & { origem: OrigemDoLancamento }, papel: PapelNoFinanceiro): boolean =>
+  alcancaTipo(papel, l.tipo) && l.canceladoEm === null && l.origem !== "pedido_de_compra" && l.origem !== "transferencia";
+
 /** Por que a edição não pode, ou nulo. `campos` são os nomes dos campos enviados. */
 export function problemaDaEdicao(
   l: EstadoDoLancamento & { origem: OrigemDoLancamento },
   campos: readonly string[],
   papel: PapelNoFinanceiro,
 ): ProblemaDaEdicao | null {
-  if (!podeEditar(l, papel)) return { codigo: "CONFLITO_ESTADO", mensagem: "Lançamento pago, recebido ou cancelado não se edita." };
+  const comProjeto = campos.includes("projetoId");
+  if (comProjeto) {
+    if (l.canceladoEm !== null) return { codigo: "CONFLITO_ESTADO", mensagem: "Lançamento cancelado não muda de projeto.", campo: "projetoId" };
+    if (l.origem === "pedido_de_compra") return { codigo: "REQUISICAO_INVALIDA", mensagem: "O projeto desta conta vem do pedido de compra e não muda aqui.", campo: "projetoId" };
+    if (l.origem === "transferencia") return { codigo: "REQUISICAO_INVALIDA", mensagem: "Transferência entre contas não tem projeto.", campo: "projetoId" };
+  }
+  // Já pago ou recebido, só o projeto se muda.
+  const soProjeto = comProjeto && campos.length === 1;
+  if (!podeEditar(l, papel) && !(soProjeto && podeEditarProjeto(l, papel))) {
+    return { codigo: "CONFLITO_ESTADO", mensagem: comProjeto ? "Depois de pago ou recebido, só o projeto muda." : "Lançamento pago, recebido ou cancelado não se edita." };
+  }
   if (campos.includes("fornecedorId") && l.tipo !== "saida") {
     return { codigo: "REQUISICAO_INVALIDA", mensagem: "Cobrança não tem fornecedor.", campo: "fornecedorId" };
   }
@@ -279,7 +356,7 @@ export function problemaDaEdicao(
 
 /**
  * Condição de cada id do filtro de Situação, em termos neutros para o
- * repositório traduzir: tipos, etapas, vencido e OMIE. `cancelado` é o único que
+ * repositório traduzir: tipos, etapas e vencido. `cancelado` é o único que
  * mostra cancelados; os demais excluem.
  */
 export type CondicaoDaSituacao = {
@@ -289,7 +366,8 @@ export type CondicaoDaSituacao = {
   vencido?: boolean;
   /** true: só em aberto. */
   emAberto?: boolean;
-  omieComErro?: boolean;
+  /** true: só as pernas das transferências entre contas (C6). */
+  transferencias?: boolean;
   cancelado: boolean;
 };
 
@@ -323,10 +401,10 @@ export function condicaoDaSituacao(situacao: SituacaoDoFiltroFinanceiro | undefi
       return { etapas: ["conciliada"], cancelado: false };
     case "vencidos":
       return { vencido: true, cancelado: false };
-    case "erro":
-      return { omieComErro: true, cancelado: false };
     case "cancelado":
       return { cancelado: true };
+    case "transferencias":
+      return { transferencias: true, cancelado: false };
   }
 }
 

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { diaDoCalendario } from "./compras.js";
+import { chaveDeAcessoSchema, modeloDaNotaSchema, numeroDaNotaSchema, serieDaNotaSchema } from "./notas-fiscais-campos.js";
 import { companyKeySchema } from "./organization.js";
 import { decimalString, isoDate, uuid } from "./primitivas.js";
 
@@ -76,22 +77,6 @@ export const colunaDaEtapa: Readonly<Record<EtapaDeLancamento, ColunaDoQuadroFin
 /** Pago, recebido ou conciliado: o dinheiro já se moveu, então não vence nem se cancela. */
 export const etapasLiquidadas: readonly EtapaDeLancamento[] = ["paga", "recebida", "conciliada"];
 
-// ---------------------------------------------------------------- OMIE
-
-/** Estado do lançamento no OMIE da empresa (PLU-342). Nesta entrega só `nao_enviado`. */
-export const estadosNoOmie = ["nao_enviado", "enviando", "enviado", "erro", "baixado", "divergente"] as const;
-export const estadoNoOmieSchema = z.enum(estadosNoOmie);
-export type EstadoNoOmie = z.infer<typeof estadoNoOmieSchema>;
-
-export const omieDoLancamentoSchema = z.object({
-  estado: estadoNoOmieSchema,
-  /** Código do lançamento no OMIE, depois de enviado. */
-  codigo: z.string().nullable(),
-  /** Motivo curto, em `erro` e `divergente`. Nunca a resposta crua do OMIE. */
-  motivo: z.string().nullable(),
-});
-export type OmieDoLancamento = z.infer<typeof omieDoLancamentoSchema>;
-
 // ---------------------------------------------------------------- cadastros por empresa
 
 /** Formas de pagamento do lançamento. As do fornecedor mais o débito automático. */
@@ -100,16 +85,14 @@ export const formaDoLancamentoSchema = z.enum(formasDoLancamento);
 export type FormaDoLancamento = z.infer<typeof formaDoLancamentoSchema>;
 
 
-/** Tipo da categoria no OMIE. */
+/** Tipo da categoria. */
 export const tiposDeCategoria = ["receita", "despesa"] as const;
 export const tipoDeCategoriaSchema = z.enum(tiposDeCategoria);
 export type TipoDeCategoria = z.infer<typeof tipoDeCategoriaSchema>;
 
 /**
- * Natureza da categoria, que dá o ícone do card. É campo do Plugga OS (o OMIE não
- * tem): a leitura do OMIE propõe pela palavra do nome e pelo tipo, e o Financeiro
- * corrige nas Configurações. Categoria nova sem palpite fica `outros` (despesa) ou
- * `receita`.
+ * Natureza da categoria, que dá o ícone do card. O Financeiro escolhe nas Configurações.
+ * Categoria nova sem palpite fica `outros` (despesa) ou `receita`.
  */
 export const naturezasDeCategoria = [
   "receita",
@@ -126,7 +109,7 @@ export const naturezasDeCategoria = [
 export const naturezaDeCategoriaSchema = z.enum(naturezasDeCategoria);
 export type NaturezaDeCategoria = z.infer<typeof naturezaDeCategoriaSchema>;
 
-/** Espelho da categoria do OMIE de uma empresa (código como "2.01.01"). */
+/** A categoria do plano de contas de uma empresa (código como "2.01.01"). */
 export const categoriaFinanceiraSchema = z.object({
   id: uuid,
   empresa: companyKeySchema,
@@ -134,13 +117,21 @@ export const categoriaFinanceiraSchema = z.object({
   nome: z.string(),
   tipo: tipoDeCategoriaSchema,
   natureza: naturezaDeCategoriaSchema,
-  /** Os dois primeiros níveis do código ("2.01") e o nome do grupo no OMIE. */
+  /** Os dois primeiros níveis do código ("2.01") e o nome do grupo. */
   grupo: z.object({ codigo: z.string(), nome: z.string() }),
   ativa: z.boolean(),
+  /** A categoria do "Criar tarifa" da Conciliação (PLU-339, C5): no máximo uma por empresa, de despesa ativa. Opcional até a web ler. */
+  tarifaBancaria: z.boolean().optional(),
 });
 export type CategoriaFinanceira = z.infer<typeof categoriaFinanceiraSchema>;
 
-/** Espelho da conta corrente do OMIE de uma empresa. Somente leitura no Plugga OS. */
+/** A resposta do `POST financeiro/categorias` e do `PATCH financeiro/categorias/:id`: com a categoria que perdeu a marca de tarifas, quando a troca a tirou de outra. */
+export const categoriaEditadaSchema = categoriaFinanceiraSchema.extend({
+  desmarcada: z.object({ id: uuid, codigo: z.string(), nome: z.string() }).optional(),
+});
+export type CategoriaEditada = z.infer<typeof categoriaEditadaSchema>;
+
+/** A conta corrente de uma empresa, cadastrada no Plugga OS. */
 export const contaCorrenteSchema = z.object({
   id: uuid,
   empresa: companyKeySchema,
@@ -148,12 +139,93 @@ export const contaCorrenteSchema = z.object({
   banco: z.string().nullable(),
   agencia: z.string().nullable(),
   numero: z.string().nullable(),
-  /** Saldo lido do OMIE e quando; nulos até a primeira leitura. */
-  saldo: z.string().nullable(),
-  saldoLidoEm: isoDate.nullable(),
+  /**
+   * O saldo informado pela gerência e o dia a que ele se refere: o ponto de partida do
+   * saldo da conta no Plugga OS (a conciliação pelo extrato calcula daí em diante).
+   * Os dois juntos, ou nenhum. Opcional no contrato até a web ler.
+   */
+  saldoInicial: z.string().nullable().optional(),
+  saldoInicialEm: diaDoCalendario.nullable().optional(),
+  /**
+   * Nas opções (PLU-339, C4): o saldo inicial (o fim do dia dele) mais todo o liquidado depois
+   * (pago, recebido e conciliado); nulo sem saldo inicial ou para quem não alcança os dois tipos.
+   */
+  saldoCalculado: z.string().nullable().optional(),
+  /** Só o conferido com o extrato: o saldo inicial mais o conciliado depois. A diferença para o `saldoCalculado` é o que falta conciliar. */
+  saldoConciliado: z.string().nullable().optional(),
   ativa: z.boolean(),
 });
 export type ContaCorrente = z.infer<typeof contaCorrenteSchema>;
+
+// ---------------------------------------------------------------- cadastro (S3b)
+// O plano de contas e as contas correntes são do Plugga OS (decisão de 24/11/2026).
+// Só a gerência do Financeiro grava; quem lê é quem já lê as opções. Nada se apaga:
+// o cadastro sai dos menus com `ativa: false`, e o lançamento que já o usa continua.
+
+/** O código hierárquico próprio do Plugga OS: grupo, subgrupo e item ("2.01.01"). */
+export const codigoDaCategoriaSchema = z.string().trim().regex(/^\d\.\d{2}\.\d{2}$/, "Use o formato 2.01.01.");
+const nomeDoCadastro = z.string().trim().min(2, "Nome com ao menos 2 letras.").max(120);
+const campoDoBanco = (max: number) => z.string().trim().max(max).transform((v) => (v === "" ? null : v)).nullable();
+
+/** `POST financeiro/categorias`. A empresa é obrigatória; código e tipo não mudam depois. */
+export const criarCategoriaFinanceiraSchema = z.object({
+  empresa: companyKeySchema,
+  codigo: codigoDaCategoriaSchema,
+  nome: nomeDoCadastro,
+  tipo: tipoDeCategoriaSchema,
+  natureza: naturezaDeCategoriaSchema,
+  grupoNome: z.string().trim().min(2).max(80),
+  /** Já nasce como a categoria de tarifas da empresa (só despesa); a anterior perde a marca, como na edição. */
+  tarifaBancaria: z.boolean().optional(),
+}).strict();
+export type CriarCategoriaFinanceira = z.infer<typeof criarCategoriaFinanceiraSchema>;
+
+/**
+ * `PATCH financeiro/categorias/:id`: só nome, natureza, grupo, ativa e a marca de tarifas.
+ * Marcar outra categoria da empresa desmarca a anterior (a resposta diz qual); inativar a
+ * marcada a desmarca; desmarcar sem pôr outra no lugar vale.
+ */
+export const editarCategoriaFinanceiraSchema = z.object({
+  nome: nomeDoCadastro,
+  natureza: naturezaDeCategoriaSchema,
+  grupoNome: z.string().trim().min(2).max(80),
+  ativa: z.boolean(),
+  tarifaBancaria: z.boolean(),
+}).partial().strict().refine((v) => Object.keys(v).length > 0, "Nada para alterar.");
+export type EditarCategoriaFinanceira = z.infer<typeof editarCategoriaFinanceiraSchema>;
+
+/** O saldo informado pode ser negativo (o cheque especial). */
+const saldoInformado = z.string().trim().regex(/^-?\d{1,12}(\.\d{1,2})?$/, "Use um valor como 1500.00 ou -200.00.");
+/** O saldo e o dia dele vão juntos: os dois, ou nenhum. */
+const saldoComDia = (v: { saldoInicial?: string | null; saldoInicialEm?: string | null }) =>
+  (v.saldoInicial === undefined) === (v.saldoInicialEm === undefined) && (v.saldoInicial === null) === (v.saldoInicialEm === null);
+const SALDO_COM_DIA = { message: "Informe o saldo inicial junto com o dia dele.", path: ["saldoInicialEm"] };
+
+/** `POST financeiro/contas-correntes`. Banco, agência e número são opcionais (o caixa não tem). */
+export const criarContaCorrenteSchema = z.object({
+  empresa: companyKeySchema,
+  nome: nomeDoCadastro,
+  banco: campoDoBanco(80).optional(),
+  agencia: campoDoBanco(20).optional(),
+  numero: campoDoBanco(30).optional(),
+  saldoInicial: saldoInformado.optional(),
+  saldoInicialEm: diaDoCalendario.optional(),
+}).strict().refine(saldoComDia, SALDO_COM_DIA);
+export type CriarContaCorrente = z.infer<typeof criarContaCorrenteSchema>;
+
+/** `PATCH financeiro/contas-correntes/:id`. A empresa não muda; o saldo inicial sai com os dois nulos. */
+export const editarContaCorrenteSchema = z.object({
+  nome: nomeDoCadastro,
+  banco: campoDoBanco(80),
+  agencia: campoDoBanco(20),
+  numero: campoDoBanco(30),
+  saldoInicial: saldoInformado.nullable(),
+  saldoInicialEm: diaDoCalendario.nullable(),
+  ativa: z.boolean(),
+}).partial().strict()
+  .refine((v) => Object.keys(v).length > 0, "Nada para alterar.")
+  .refine(saldoComDia, SALDO_COM_DIA);
+export type EditarContaCorrente = z.infer<typeof editarContaCorrenteSchema>;
 
 /**
  * `GET financeiro/opcoes`: os menus dos formulários e dos filtros. Categorias e
@@ -166,6 +238,8 @@ export const opcoesDoFinanceiroSchema = z.object({
   contasCorrentes: z.array(contaCorrenteSchema),
   fornecedores: z.array(z.object({ id: uuid, nome: z.string() })),
   formasDePagamento: z.array(formaDoLancamentoSchema),
+  /** Os projetos ativos das duas empresas, para o campo Projeto (PLU-362). Opcional até a web ler. */
+  projetos: z.array(z.object({ id: uuid, nome: z.string(), empresa: companyKeySchema })).optional(),
 });
 export type OpcoesDoFinanceiro = z.infer<typeof opcoesDoFinanceiroSchema>;
 
@@ -191,13 +265,16 @@ export const criarContaAPagarSchema = z
   .object({
     empresa: companyKeySchema,
     fornecedorId: uuid,
-    categoriaId: uuid,
+    /** Opcional (CC14): a conta pode nascer sem categoria e ser classificada depois. */
+    categoriaId: uuid.optional(),
     contaCorrenteId: uuid,
     descricao: textoObrigatorio(200),
     valor: valorPositivo,
     vencimento: diaDoCalendario,
     forma: formaDoLancamentoSchema,
     observacao: textoOpcional(2000),
+    /** O projeto (centro de custo) a que a conta pertence; ativo e da mesma empresa (PLU-362). */
+    projetoId: uuid.nullable().optional(),
   })
   .strict();
 export type CriarContaAPagar = z.infer<typeof criarContaAPagarSchema>;
@@ -212,6 +289,8 @@ export const editarLancamentoSchema = z
     vencimento: diaDoCalendario.optional(),
     forma: formaDoLancamentoSchema.optional(),
     observacao: textoOpcional(2000),
+    /** Vincula ao projeto; `null` tira o vínculo. Vale em qualquer etapa menos cancelado, e nunca na conta da compra (PLU-362). */
+    projetoId: uuid.nullable().optional(),
   })
   .strict();
 export type EditarLancamento = z.infer<typeof editarLancamentoSchema>;
@@ -226,7 +305,7 @@ const motivo = textoObrigatorio(500);
  *   (409 com `campo: "comprovante"` sem ele); o dia não pode ser futuro;
  * - `registrar_recebimento` (entrada com boleto ou enviada): comprovante opcional;
  * - `registrar_nf` (entrada gerada), `registrar_boleto` (com NF; exige um anexo
- *   `boleto` atual, até o GerarBoleto do OMIE) e `registrar_envio` (com boleto);
+ *   `boleto` atual) e `registrar_envio` (com boleto);
  * - `registrar_cobranca` (entrada enviada) não muda a etapa: vai à linha do tempo;
  * - `corrigir_valor` antes de liquidar, com motivo; na saída aprovada, só a Gerente.
  */
@@ -234,7 +313,17 @@ export const acaoDoLancamentoSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("aprovar") }).strict(),
   z.object({ acao: z.literal("cancelar"), motivo }).strict(),
   z.object({ acao: z.literal("corrigir_valor"), valor: valorPositivo, motivo }).strict(),
-  z.object({ acao: z.literal("registrar_nf"), numero: textoObrigatorio(60) }).strict(),
+  // A NF da cobrança é uma nota do cadastro de Notas fiscais (PLU-361): nasce viva e vinculada a este lançamento. Sem emissão,
+  // valor e modelo informados, valem hoje (em Manaus), o valor da cobrança e NFS-e (a nota de serviço da Plugga).
+  z.object({
+    acao: z.literal("registrar_nf"),
+    numero: numeroDaNotaSchema,
+    serie: serieDaNotaSchema.nullable().optional(),
+    chaveDeAcesso: chaveDeAcessoSchema.nullable().optional(),
+    emitidaEm: diaDoCalendario.optional(),
+    valor: valorPositivo.optional(),
+    modelo: modeloDaNotaSchema.optional(),
+  }).strict(),
   z.object({ acao: z.literal("registrar_boleto") }).strict(),
   z.object({ acao: z.literal("registrar_envio"), canal: textoObrigatorio(60) }).strict(),
   z.object({ acao: z.literal("registrar_cobranca"), canal: textoObrigatorio(60), nota: textoOpcional(1000) }).strict(),
@@ -242,6 +331,21 @@ export const acaoDoLancamentoSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("registrar_recebimento"), contaCorrenteId: uuid, recebidoEm: diaDoCalendario, valor: valorPositivo }).strict(),
 ]);
 export type AcaoDoLancamento = z.infer<typeof acaoDoLancamentoSchema>;
+
+/**
+ * O corpo de `POST financeiro/lancamentos/:id/acoes`: o JSON da ação, ou, no multipart de "Registrar NF" (que leva o PDF ou o XML da
+ * nota no campo `arquivo`), o campo `dados` com esse JSON em texto. Só a NF leva arquivo; a API recusa o arquivo nas outras ações.
+ */
+export const acaoDoLancamentoCorpoSchema = z.preprocess((corpo) => {
+  if (corpo && typeof corpo === "object" && "dados" in corpo && typeof (corpo as { dados: unknown }).dados === "string") {
+    try {
+      return JSON.parse((corpo as { dados: string }).dados) as unknown;
+    } catch {
+      return null;
+    }
+  }
+  return corpo;
+}, acaoDoLancamentoSchema);
 export const acoesDoLancamento = [
   "aprovar",
   "cancelar",
@@ -296,7 +400,7 @@ export type EnviarAnexo = z.infer<typeof enviarAnexoSchema>;
 export const tiposDeEventoDoLancamento = [
   "criado", "editado", "aprovado", "valor_corrigido", "nf_registrada", "boleto_registrado",
   "enviado", "cobranca_registrada", "pago", "recebido", "conciliado", "cancelado",
-  "anexo_enviado", "anexo_substituido", "omie",
+  "anexo_enviado", "anexo_substituido", "nf_desvinculada", "projeto_alterado",
 ] as const;
 export const tipoDeEventoDoLancamentoSchema = z.enum(tiposDeEventoDoLancamento);
 
@@ -323,13 +427,19 @@ export type SituacaoDoVencimento = z.infer<typeof situacaoDoVencimentoSchema>;
 /** Dias até o vencimento em Manaus (negativo = vencido há tantos dias). */
 export const prazoDoLancamentoSchema = z.object({ situacao: situacaoDoVencimentoSchema, dias: z.number().int() });
 
+/** `conta`: a perna de uma transferência (C6); o id e o nome são os da outra conta. */
 export const favorecidoSchema = z.object({
-  tipo: z.enum(["fornecedor", "cliente"]),
+  tipo: z.enum(["fornecedor", "cliente", "conta"]),
   id: uuid,
   nome: z.string(),
 });
 
-export const origensDoLancamento = ["avulsa", "pedido_de_compra", "agente", "cobranca_manual"] as const;
+/**
+ * `tarifa_bancaria` e `conciliacao` (PLU-339, C5): o lançamento que nasce pago (ou recebido)
+ * na Conciliação, a partir de uma linha do extrato. `transferencia` (C6): as duas pernas de uma
+ * transferência entre contas, que não é receita nem despesa.
+ */
+export const origensDoLancamento = ["avulsa", "pedido_de_compra", "agente", "cobranca_manual", "tarifa_bancaria", "conciliacao", "transferencia"] as const;
 export const origemDoLancamentoSchema = z.enum(origensDoLancamento);
 export type OrigemDoLancamento = z.infer<typeof origemDoLancamentoSchema>;
 
@@ -346,8 +456,11 @@ export const lancamentoResumoSchema = z.object({
   emCobranca: z.boolean(),
   cancelado: z.boolean(),
   favorecido: favorecidoSchema,
-  categoria: z.object({ id: uuid, codigo: z.string(), nome: z.string(), tipo: tipoDeCategoriaSchema, natureza: naturezaDeCategoriaSchema }),
+  /** Nula na despesa ainda não classificada (CC14); a cobrança sempre tem. */
+  categoria: z.object({ id: uuid, codigo: z.string(), nome: z.string(), tipo: tipoDeCategoriaSchema, natureza: naturezaDeCategoriaSchema }).nullable(),
   contaCorrente: z.object({ id: uuid, nome: z.string() }).nullable(),
+  /** O projeto (centro de custo) do lançamento, quando houver (PLU-362). Opcional até a web ler. */
+  projeto: z.object({ id: uuid, nome: z.string() }).nullable().optional(),
   descricao: z.string(),
   valor: z.string(),
   vencimento: diaDoCalendario,
@@ -355,14 +468,30 @@ export const lancamentoResumoSchema = z.object({
   competencia: competencia.nullable(),
   /** Nulo quando liquidado ou cancelado: não vence mais. */
   prazo: prazoDoLancamentoSchema.nullable(),
+  /** UCs ligadas à cobrança. Na saída fica 0. O detalhe continua mandando a lista em `ucs`. */
+  quantidadeDeUcs: z.number().int().nonnegative().optional(),
   /** Dia do pagamento ou do recebimento; nulo antes de liquidar. */
   liquidadoEm: diaDoCalendario.nullable(),
   anexos: z.number().int().nonnegative(),
-  omie: omieDoLancamentoSchema,
   origem: z.object({
     tipo: origemDoLancamentoSchema,
-    pedidoDeCompra: z.object({ id: uuid, numero: z.number().int().positive() }).nullable(),
+    pedidoDeCompra: z.object({
+      id: uuid,
+      numero: z.number().int().positive(),
+      /** O valor original do pedido (a cotação vencedora, que criou a conta). A correção fica só na conta. */
+      valor: z.string().optional(),
+    }).nullable(),
   }),
+  /**
+   * A saída que nasceu paga sem a aprovação F2: a tarifa e a despesa criadas na Conciliação
+   * (e, depois, a "Paga" da Nova despesa, CC15). Derivada da origem. Opcional até a web ler.
+   */
+  pagoSemAprovacao: z.boolean().optional(),
+  /**
+   * A perna de uma transferência entre contas (C6): o código da transferência e o sentido. O
+   * `codigo` do lançamento vem "TR-0012 · saída". Fora dos cards e sem ações.
+   */
+  transferencia: z.object({ id: uuid, codigo: z.string(), sentido: tipoDeLancamentoSchema }).optional(),
   createdAt: isoDate,
 });
 export type LancamentoResumo = z.infer<typeof lancamentoResumoSchema>;
@@ -382,6 +511,8 @@ export const lancamentoSchema = lancamentoResumoSchema.extend({
   /** O que a pessoa da requisição pode fazer agora, já considerando etapa e acesso. */
   acoesPermitidas: z.array(z.enum(acoesDoLancamento)),
   podeEditar: z.boolean(),
+  /** O projeto muda em qualquer etapa menos cancelado, e nunca na conta da compra nem na transferência (PLU-362, B3). Opcional até a web ler. */
+  podeEditarProjeto: z.boolean().optional(),
   updatedAt: isoDate,
   // PLU-337: anexos, linha do tempo, etapas da entrada e o painel "O que falta".
   /**
@@ -391,14 +522,43 @@ export const lancamentoSchema = lancamentoResumoSchema.extend({
   arquivos: z.array(anexoDoLancamentoSchema),
   comprovanteAtual: anexoDoLancamentoSchema.nullable(),
   linhaDoTempo: z.array(eventoDoLancamentoSchema),
-  /** Só na entrada. */
-  nf: z.object({ numero: z.string(), registrada: registro }).nullable(),
+  /**
+   * Só na entrada: a NF viva vinculada à cobrança, do cadastro de Notas fiscais (`notaId`), ou o registro anterior a esse cadastro
+   * (`legado`: só o número e quem registrou, sem nota; não se edita).
+   */
+  nf: z.object({
+    numero: z.string(),
+    serie: z.string().nullable().optional(),
+    notaId: uuid.nullable(),
+    legado: z.boolean(),
+    registrada: registro,
+    /** O arquivo da nota (PDF ou XML), do cadastro de Notas fiscais; baixa-se por `financeiro/notas-fiscais/:notaId/arquivo`. */
+    arquivo: z.object({ nome: z.string(), formato: z.enum(["pdf", "xml"]), tamanho: z.number().int().nonnegative() }).nullable().optional(),
+  }).nullable(),
   envio: registro.extend({ canal: z.string() }).nullable(),
   cobrancas: z.array(registro.extend({ canal: z.string(), nota: z.string().nullable() })),
   ucs: z.array(z.object({ id: uuid, codigo: z.string() })),
   pendencias: z.array(pendenciaDoLancamentoSchema),
+  /** No detalhe, a transferência com as duas contas e a outra perna. */
+  transferencia: z.object({
+    id: uuid,
+    codigo: z.string(),
+    sentido: tipoDeLancamentoSchema,
+    contaOrigem: z.object({ id: uuid, nome: z.string() }),
+    contaDestino: z.object({ id: uuid, nome: z.string() }),
+    /** O `id` é nulo quando a pessoa não alcança a outra perna (só Contas a pagar, ou só a receber). */
+    outraPerna: z.object({ id: uuid.nullable(), codigo: z.string() }),
+  }).optional(),
 });
 export type Lancamento = z.infer<typeof lancamentoSchema>;
+
+/**
+ * A resposta de `POST financeiro/lancamentos/:id/acoes`: a ficha como ela está ao fim da ação e, SÓ na ação `registrar_nf`, o id da nota
+ * que ESTA ação criou (o do INSERT dentro da transação). A ficha traz a nota viva ATUAL (`nf.notaId`), que pode já ser outra se a nota foi
+ * trocada entre a ação e a leitura; quem precisa saber qual nota a ação criou (por exemplo, os e2e, para limpar só o que criaram) lê daqui.
+ */
+export const respostaDaAcaoSchema = lancamentoSchema.extend({ notaFiscalCriada: z.object({ id: uuid }).optional() });
+export type RespostaDaAcao = z.infer<typeof respostaDaAcaoSchema>;
 
 // ---------------------------------------------------------------- lista
 
@@ -417,9 +577,10 @@ export const situacoesDoFiltroFinanceiro = [
   "recebido",
   "conciliado",
   "vencidos",
-  "erro",
   /** Fora do protótipo: sem ele, os cancelados não aparecem em nenhuma situação. */
   "cancelado",
+  /** As pernas das transferências entre contas (C6). */
+  "transferencias",
 ] as const;
 export const situacaoDoFiltroFinanceiroSchema = z.enum(situacoesDoFiltroFinanceiro);
 export type SituacaoDoFiltroFinanceiro = z.infer<typeof situacaoDoFiltroFinanceiroSchema>;
@@ -438,6 +599,8 @@ const filtrosDosLancamentos = {
   vencimento: z.enum(filtrosDeVencimento).optional(),
   /** Nome do favorecido, código ("CP-0412" ou "412") e descrição. */
   busca: z.string().trim().max(120).optional(),
+  /** `true`: só as saídas pagas sem a aprovação F2 (`pagoSemAprovacao`). */
+  pagoSemAprovacao: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
 };
 
 /**
@@ -464,8 +627,13 @@ export const resumoDosLancamentosSchema = z.object({
   aPagar: z
     .object({ valor: z.string(), quantidade: z.number().int().nonnegative(), paraAprovar: z.number().int().nonnegative() })
     .nullable(),
-  /** a receber − a pagar até `ate`, mais o saldo nas contas quando lido do OMIE. Nulo sem acesso aos dois tipos. */
-  saldoProjetado: z.object({ valor: z.string(), saldoNasContas: z.string().nullable() }).nullable(),
+  /**
+   * a receber − a pagar até `ate`, mais o saldo nas contas. O saldo é o calculado no Plugga OS
+   * (o saldo inicial de cada conta ativa mais o liquidado depois); sem nenhuma conta com
+   * saldo inicial, `saldoNasContas` é nulo. `contasSemSaldoInicial`: as contas ativas que ficaram
+   * fora da soma, para a tela pedir o saldo inicial. Nulo sem acesso aos dois tipos.
+   */
+  saldoProjetado: z.object({ valor: z.string(), saldoNasContas: z.string().nullable(), contasSemSaldoInicial: z.number().int().nonnegative().optional() }).nullable(),
   /** Vencidos de qualquer data, só do que a pessoa alcança; a parte que ela não alcança vem nula. */
   vencidos: z.object({ valor: z.string(), aReceber: z.string().nullable(), aPagar: z.string().nullable() }),
 });
@@ -541,6 +709,8 @@ export const criarCobrancaSchema = z
     vencimento: diaDoCalendario,
     ucIds: z.array(uuid).max(100).default([]),
     observacao: textoOpcional(2000),
+    /** O projeto (centro de custo) a que a cobrança pertence; ativo e da mesma empresa (PLU-362). */
+    projetoId: uuid.nullable().optional(),
   })
   .strict();
 export type CriarCobranca = z.infer<typeof criarCobrancaSchema>;
@@ -585,3 +755,253 @@ export const baixarComprovantesQuerySchema = z
   .strict()
   .refine((q) => q.de <= q.ate, { path: ["ate"], message: "o fim do período vem depois do início" });
 export type BaixarComprovantesQuery = z.infer<typeof baixarComprovantesQuerySchema>;
+
+// ---------------------------------------------------------------- conciliação (PLU-339)
+// O extrato vem do banco, por arquivo (OFX; CSV depois). A descrição dos movimentos é dado bancário: só aparece nesta tela.
+
+export const origensDoExtrato = ["ofx", "csv"] as const;
+export const estadosDoMovimentoDoExtrato = ["pendente", "conciliado", "marcado"] as const;
+
+/** Uma linha do extrato bancário: o valor com sinal (+ crédito, − débito). */
+export const movimentoDoExtratoSchema = z.object({
+  id: uuid,
+  contaCorrenteId: uuid,
+  dia: diaDoCalendario,
+  valor: z.string(),
+  descricao: z.string(),
+  estado: z.enum(estadosDoMovimentoDoExtrato),
+  /**
+   * A linha parece tarifa bancária (C5): débito com o tipo FEE ou SRVCHG no OFX, ou com
+   * tarifa, TAR, cesta ou manutenção de conta na descrição. A tela põe o "Criar tarifa" à frente.
+   */
+  pareceTarifa: z.boolean().optional(),
+});
+export type MovimentoDoExtrato = z.infer<typeof movimentoDoExtratoSchema>;
+
+/** Um arquivo de extrato importado. `repetidos`: os movimentos que já tinham entrado por outro arquivo. */
+export const extratoImportadoSchema = z.object({
+  id: uuid,
+  contaCorrenteId: uuid,
+  origem: z.enum(origensDoExtrato),
+  arquivoNome: z.string(),
+  periodo: z.object({ de: diaDoCalendario, ate: diaDoCalendario }),
+  /** O saldo que o banco informa no arquivo, só para conferência. */
+  saldoInformado: z.object({ valor: z.string(), em: diaDoCalendario }).nullable(),
+  movimentos: z.number().int().nonnegative(),
+  novos: z.number().int().nonnegative(),
+  repetidos: z.number().int().nonnegative(),
+  importadoEm: isoDate,
+  /**
+   * Só na resposta da importação: deu para conferir se o arquivo é da conta? Falso quando
+   * falta o número da conta no cadastro ou no arquivo; a tela avisa para a pessoa conferir.
+   */
+  contaConferida: z.boolean().optional(),
+});
+export type ExtratoImportado = z.infer<typeof extratoImportadoSchema>;
+
+/** `GET financeiro/conciliacao/movimentos`: uma conta e um período de até um ano. */
+export const listarMovimentosDoExtratoQuerySchema = z
+  .object({ contaCorrenteId: uuid, de: diaDoCalendario, ate: diaDoCalendario })
+  .strict()
+  .refine((q) => q.de <= q.ate, { message: "O fim do período vem depois do início.", path: ["ate"] })
+  .refine((q) => (Date.parse(q.ate) - Date.parse(q.de)) / 86_400_000 <= 366, { message: "O período vai até um ano.", path: ["ate"] });
+export type ListarMovimentosDoExtratoQuery = z.infer<typeof listarMovimentosDoExtratoQuerySchema>;
+
+export const movimentosDoExtratoRespostaSchema = z.object({
+  itens: z.array(movimentoDoExtratoSchema),
+  /** Os arquivos com movimento no período, do mais recente para o mais antigo. */
+  extratos: z.array(extratoImportadoSchema),
+});
+export type MovimentosDoExtratoResposta = z.infer<typeof movimentosDoExtratoRespostaSchema>;
+
+// ---------------------------------------------------------------- conciliar (PLU-339, C3)
+
+/** O lado do Plugga OS no par: o lançamento pago ou recebido, com o valor liquidado sem sinal. */
+export const lancamentoNaConciliacaoSchema = z.object({
+  id: uuid,
+  tipo: tipoDeLancamentoSchema,
+  codigo: z.string(),
+  empresa: companyKeySchema,
+  contaCorrenteId: uuid,
+  /** O fornecedor (saída) ou o cliente (entrada), pronto para a linha. */
+  favorecido: z.string(),
+  descricao: z.string(),
+  valor: z.string(),
+  liquidadoEm: diaDoCalendario,
+  /** "Marcar pendente" do lado do lançamento: o pago que ainda não apareceu no extrato. */
+  marcado: z.boolean(),
+  /** A perna de uma transferência entre contas (C6): `favorecido` vem "Transferência para/de <conta>". */
+  transferencia: z.boolean().optional(),
+});
+export type LancamentoNaConciliacao = z.infer<typeof lancamentoNaConciliacaoSchema>;
+
+const parDaConciliacaoSchema = z.object({ movimento: movimentoDoExtratoSchema, lancamento: lancamentoNaConciliacaoSchema });
+
+/** Uma conta, ou todas as que a pessoa alcança (filtradas pela empresa, se vier), num período de até um ano. */
+export const escopoDaConciliacaoSchema = z
+  .object({ contaCorrenteId: uuid.optional(), empresa: companyKeySchema.optional(), de: diaDoCalendario, ate: diaDoCalendario })
+  .strict()
+  .refine((q) => q.de <= q.ate, { message: "O fim do período vem depois do início.", path: ["ate"] })
+  .refine((q) => (Date.parse(q.ate) - Date.parse(q.de)) / 86_400_000 <= 366, { message: "O período vai até um ano.", path: ["ate"] });
+export type EscopoDaConciliacao = z.infer<typeof escopoDaConciliacaoSchema>;
+
+/**
+ * `GET financeiro/conciliacao`. Sugerido: mesma conta, mesmo sentido (saída = débito), mesmo
+ * valor e data a ±3 dias, par único dos dois lados. Valor diferente: idem, com outro valor.
+ * `faltaConciliar`: os movimentos não conciliados (em módulo) mais o liquidado dos sem extrato.
+ */
+export const painelDaConciliacaoSchema = z.object({
+  escopo: z.object({ contaCorrenteId: uuid.nullable(), empresa: companyKeySchema.nullable(), de: diaDoCalendario, ate: diaDoCalendario }),
+  resumo: z.object({
+    movimentos: z.number().int().nonnegative(),
+    conciliados: z.number().int().nonnegative(),
+    sugeridos: z.number().int().nonnegative(),
+    valorDiferente: z.number().int().nonnegative(),
+    semLancamento: z.number().int().nonnegative(),
+    semExtrato: z.number().int().nonnegative(),
+    faltaConciliar: z.string(),
+  }),
+  sugeridos: z.array(parDaConciliacaoSchema),
+  /** `diferenca`: o lançamento menos o extrato, com sinal. */
+  valorDiferente: z.array(parDaConciliacaoSchema.extend({ diferenca: z.string() })),
+  /**
+   * Os pendentes e os marcados. `candidatos`: os ids dos lançamentos possíveis pela mesma regra
+   * do sugerido (mesma conta, sentido e valor, a ±3 dias, sem par e não marcados); com 2 ou
+   * mais, a linha é ambígua e a pessoa escolhe o par.
+   */
+  semLancamento: z.array(movimentoDoExtratoSchema.extend({ candidatos: z.array(uuid).optional() })),
+  /** `candidatos`: os ids das linhas do extrato possíveis, pelo mesmo critério. */
+  semExtrato: z.array(lancamentoNaConciliacaoSchema.extend({ candidatos: z.array(uuid).optional() })),
+  /**
+   * Os lançamentos candidatos de uma linha sem par que não estão em `semExtrato`: os liquidados
+   * logo antes ou logo depois do período (a janela de ±3 dias), para a tela mostrar o par.
+   */
+  lancamentosCandidatos: z.array(lancamentoNaConciliacaoSchema).optional(),
+  conciliados: z.array(parDaConciliacaoSchema.extend({ conciliadoEm: isoDate, conciliadoPor: z.object({ id: uuid, nome: z.string() }).nullable() })),
+  /** Os arquivos de extrato do escopo que tocam o período. */
+  extratos: z.array(extratoImportadoSchema),
+});
+export type PainelDaConciliacao = z.infer<typeof painelDaConciliacaoSchema>;
+
+/** `POST financeiro/conciliacao/conciliar`: sempre o mesmo valor; senão, 409 com a mensagem pronta. */
+export const conciliarSchema = z.object({ movimentoId: uuid, lancamentoId: uuid }).strict();
+export type Conciliar = z.infer<typeof conciliarSchema>;
+
+/** `POST financeiro/conciliacao/desfazer`: só a gerência, com motivo. */
+export const desfazerConciliacaoSchema = z.object({ movimentoId: uuid, motivo: z.string().trim().min(3, "Informe o motivo.").max(500) }).strict();
+export type DesfazerConciliacao = z.infer<typeof desfazerConciliacaoSchema>;
+
+/** `POST financeiro/conciliacao/marcar`: "Marcar pendente" e "Retomar", da linha do extrato ou do lançamento. */
+export const marcarNaConciliacaoSchema = z.union([
+  z.object({ movimentoId: uuid, marcado: z.boolean() }).strict(),
+  z.object({ lancamentoId: uuid, marcado: z.boolean() }).strict(),
+]);
+export type MarcarNaConciliacao = z.infer<typeof marcarNaConciliacaoSchema>;
+
+// ---------------------------------------------------------------- criar na conciliação (PLU-339, C5)
+// O lançamento que nasce de uma linha do extrato sem par: pago (ou recebido) no dia da linha,
+// na conta dela, e conciliado com ela quando o valor é o mesmo.
+
+const LIMITE_DO_LOTE_DE_TARIFAS = 200;
+
+/** `GET financeiro/conciliacao/movimentos/:id/tarifa`: o que o diálogo "Criar tarifa" já traz preenchido. */
+export const sugestaoDaTarifaSchema = z.object({
+  movimento: movimentoDoExtratoSchema,
+  /** A categoria de tarifas da empresa da conta; nula, o diálogo pede uma categoria de despesa. */
+  categoria: z.object({ id: uuid, codigo: z.string(), nome: z.string() }).nullable(),
+  /** O fornecedor da última tarifa da mesma conta, se ainda ativo. */
+  fornecedor: z.object({ id: uuid, nome: z.string() }).nullable(),
+});
+export type SugestaoDaTarifa = z.infer<typeof sugestaoDaTarifaSchema>;
+
+/**
+ * `POST financeiro/conciliacao/tarifa`: de quem tem a tela Conciliação. O valor e o dia são os da
+ * linha (débito pendente ou marcado); a tarifa nasce paga e conciliada. Com a categoria de tarifas
+ * marcada na empresa, `categoriaId` pode faltar (outro é 400); sem ela, é obrigatório.
+ */
+export const criarTarifaSchema = z.object({
+  movimentoId: uuid,
+  fornecedorId: uuid,
+  categoriaId: uuid.optional(),
+  descricao: textoObrigatorio(200).optional(),
+}).strict();
+export type CriarTarifa = z.infer<typeof criarTarifaSchema>;
+
+/**
+ * `POST financeiro/conciliacao/tarifas`: "Criar as N tarifas". Cada linha usa a categoria marcada
+ * e o fornecedor da última tarifa da conta dela; `fornecedorId` e `categoriaId` só entram onde
+ * falta a sugestão. Uma transação por linha: a que falha vai em `recusadas`, e as outras ficam.
+ */
+export const criarTarifasSchema = z.object({
+  movimentoIds: z.array(uuid).min(1).max(LIMITE_DO_LOTE_DE_TARIFAS).refine((ids) => new Set(ids).size === ids.length, "Linhas repetidas."),
+  fornecedorId: uuid.optional(),
+  categoriaId: uuid.optional(),
+}).strict();
+export type CriarTarifas = z.infer<typeof criarTarifasSchema>;
+
+export const tarifasCriadasSchema = z.object({
+  criadas: z.number().int().nonnegative(),
+  recusadas: z.array(z.object({ movimentoId: uuid, mensagem: z.string() })),
+});
+export type TarifasCriadas = z.infer<typeof tarifasCriadasSchema>;
+
+const doExtrato = {
+  movimentoId: uuid,
+  descricao: textoObrigatorio(200),
+  /** Padrão: o valor da linha. Outro valor só com `conciliar: false` ("Criar sem conciliar"). */
+  valor: valorPositivo.optional(),
+  /** Padrão true: concilia com a linha. Falso: nasce pago (ou recebido) e a linha fica sem par. */
+  conciliar: z.boolean().default(true),
+};
+
+/**
+ * `POST financeiro/conciliacao/lancamento`: a criação guiada de uma linha sem par, no dia e na
+ * conta dela. A saída (débito) é só da gerência e nasce paga sem a aprovação F2; a entrada
+ * (crédito), de quem tem a tela Conciliação, nasce recebida, na competência do mês do crédito
+ * se não vier outra.
+ */
+export const criarLancamentoDoExtratoSchema = z.discriminatedUnion("tipo", [
+  z.object({ tipo: z.literal("saida"), ...doExtrato, fornecedorId: uuid, categoriaId: uuid.optional(), forma: formaDoLancamentoSchema.optional() }).strict(),
+  z.object({ tipo: z.literal("entrada"), ...doExtrato, clienteId: uuid, categoriaId: uuid, competencia: competencia.optional() }).strict(),
+]);
+export type CriarLancamentoDoExtrato = z.infer<typeof criarLancamentoDoExtratoSchema>;
+
+/** A resposta do "Criar tarifa" e da criação guiada. */
+export const lancamentoCriadoNaConciliacaoSchema = z.object({
+  lancamento: z.object({ id: uuid, codigo: z.string() }),
+  conciliado: z.boolean(),
+});
+export type LancamentoCriadoNaConciliacao = z.infer<typeof lancamentoCriadoNaConciliacaoSchema>;
+
+// ---------------------------------------------------------------- transferência entre contas (PLU-339, C6)
+// Duas contas da mesma empresa, com número próprio (TR-0001): a saída na origem, já paga, e a
+// entrada no destino, já recebida, com o mesmo valor e dia. Só a gerência do Financeiro cria.
+
+/** `POST financeiro/transferencias`. O dia não pode ser futuro. */
+export const criarTransferenciaSchema = z.object({
+  contaOrigemId: uuid,
+  contaDestinoId: uuid,
+  valor: valorPositivo,
+  dia: diaDoCalendario,
+  descricao: textoObrigatorio(200).optional(),
+}).strict().refine((t) => t.contaOrigemId !== t.contaDestinoId, { message: "Escolha duas contas diferentes.", path: ["contaDestinoId"] });
+export type CriarTransferencia = z.infer<typeof criarTransferenciaSchema>;
+
+/**
+ * `POST financeiro/conciliacao/transferencia`: de uma linha sem par. Débito: a conta da linha é
+ * a origem; crédito: o destino. O valor e o dia são os da linha, e a perna dela nasce conciliada.
+ */
+export const transferenciaDoExtratoSchema = z.object({
+  movimentoId: uuid,
+  outraContaId: uuid,
+  descricao: textoObrigatorio(200).optional(),
+}).strict();
+export type TransferenciaDoExtrato = z.infer<typeof transferenciaDoExtratoSchema>;
+
+export const transferenciaCriadaSchema = z.object({
+  transferencia: z.object({ id: uuid, codigo: z.string() }),
+  saida: z.object({ id: uuid, codigo: z.string() }),
+  entrada: z.object({ id: uuid, codigo: z.string() }),
+  conciliado: z.boolean(),
+});
+export type TransferenciaCriada = z.infer<typeof transferenciaCriadaSchema>;

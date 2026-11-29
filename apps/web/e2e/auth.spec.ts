@@ -34,7 +34,7 @@ test.describe("Auth — session gate, login, logout", () => {
 
     await page.getByLabel("E-mail", { exact: true }).fill(email);
     await page.getByLabel("Senha", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Fazer login" }).click();
+    await page.getByRole("button", { name: "Fazer login", exact: true }).click();
 
     await expect(page).toHaveURL(/\/clientes$/);
   });
@@ -43,7 +43,7 @@ test.describe("Auth — session gate, login, logout", () => {
     await page.goto("/login");
     await page.getByLabel("E-mail", { exact: true }).fill(email);
     await page.getByLabel("Senha", { exact: true }).fill("definitely-wrong-password");
-    await page.getByRole("button", { name: "Fazer login" }).click();
+    await page.getByRole("button", { name: "Fazer login", exact: true }).click();
 
     // O login usa `.auth-error-msg`; os demais formulários de auth usam `.auth-error`.
     await expect(page.locator(".auth-error-msg")).toHaveText("E-mail ou senha inválidos.");
@@ -54,7 +54,7 @@ test.describe("Auth — session gate, login, logout", () => {
     await page.goto("/login");
     await page.getByLabel("E-mail", { exact: true }).fill(email);
     await page.getByLabel("Senha", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Fazer login" }).click();
+    await page.getByRole("button", { name: "Fazer login", exact: true }).click();
     await expect(page).toHaveURL("/");
     await expect(page.locator(".app-shell")).toBeVisible();
 
@@ -71,7 +71,7 @@ test.describe("Auth — session gate, login, logout", () => {
     await page.goto("/login");
     await page.getByLabel("E-mail", { exact: true }).fill(email);
     await page.getByLabel("Senha", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Fazer login" }).click();
+    await page.getByRole("button", { name: "Fazer login", exact: true }).click();
     await expect(page).toHaveURL("/");
 
     await page.goto("/login");

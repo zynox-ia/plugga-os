@@ -18,7 +18,7 @@ jobs:
   quality:
     name: Lint, typecheck, test and build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       DATABASE_URL: postgresql://plugga_os_test:local_test_only_change_me@localhost:55432/plugga_os_test?schema=public
       REDIS_URL: redis://localhost:56380
@@ -27,14 +27,7 @@ jobs:
       # Chave sintética de 32 bytes zerados, exclusiva dos testes de 2FA.
       MFA_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       SEED_ADMIN_PASSWORD: ci_local_only_change_me
-      # Portão do Financeiro em construção (apps/web/app/lib/recursos.ts): ligado
-      # na CI para os testes rodarem; a produção fica sem as variáveis até o
-      # módulo estar completo. A web lê a NEXT_PUBLIC_ no build; a API, a outra.
-      NEXT_PUBLIC_FINANCEIRO_HABILITADO: "true"
-      FINANCEIRO_HABILITADO: "true"
-      # Mesmo portão para a Engenharia e Obras (PLU-345).
-      NEXT_PUBLIC_ENGENHARIA_HABILITADO: "true"
-      ENGENHARIA_HABILITADO: "true"
+      # Financeiro e Engenharia não têm portão por variável (PLU-365): estão sempre ligados.
 
     services:
       postgres:
@@ -145,6 +138,12 @@ jobs:
           # precisa de alguém da equipe comercial para ser responsável. O banco
           # da CI é descartável e a senha é a fictícia de CI.
           SEED_SAMPLE_TEAM: "true"
+          # Categorias e contas correntes "(exemplo)" do Financeiro (PLU-365): o
+          # e2e e as integrações precisam delas; só aqui, nunca em produção.
+          SEED_SAMPLE_FINANCEIRO: "true"
+          # Fornecedores, obras e cliente com UC "(exemplo)" (PLU-365): os e2e de Compras,
+          # Obras e Usinas os usam; só aqui, nunca em produção.
+          SEED_SAMPLE_CADASTROS: "true"
         run: pnpm db:seed
 
       - name: Verify append-only database triggers
@@ -183,6 +182,7 @@ jobs:
           test/rls-permissoes.integration.spec.ts
           test/isolamento-membros.integration.spec.ts
           test/vinculos-equipe.integration.spec.ts
+          test/diretorio-visibilidade.integration.spec.ts
           test/google-calendar.integration.spec.ts
           --no-file-parallelism
 

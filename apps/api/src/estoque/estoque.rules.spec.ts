@@ -2,7 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import {
   D,
+  ENTRADA_EM_PEDIDO_DE_PROJETO,
+  aceitaEntradaDoPedido,
+  coberturaPeloEstoque,
   custoMedioDepoisDaEntrada,
+  type LinhaParaCobertura,
+  faltaEntrar,
+  itemIndisponivelParaOPedido,
+  problemaDaEntradaDoPedido,
+  idCanonico,
+  unidadeDiferenteDaDoItem,
+  type PedidoDaEntrada,
   diaValido,
   origemOuDestino,
   planejarMovimento,
@@ -147,5 +157,105 @@ describe("código, semanas e textos", () => {
     const agora = new Date("2026-11-23T14:00:00Z");
     expect(diaValido("2026-11-23", agora)).toBe(true);
     expect(diaValido("2026-11-24", agora)).toBe(false);
+  });
+
+  describe("cobertura pelo estoque na análise", () => {
+    const item = (id: string, dados: Partial<NonNullable<LinhaParaCobertura["item"]>> = {}) => ({ id, companyId: "plugga", ativo: true, emEstoque: D(10), reservado: D(5), ...dados });
+    const textos = (r: ReturnType<typeof coberturaPeloEstoque>) => r.linhas.map((l) => [l.atende.toFixed(3), l.motivo, l.pedidoDoItem?.toFixed(3) ?? null]);
+
+    it("linhas do mesmo item dividem o disponível, na ordem do pedido", () => {
+      const r = coberturaPeloEstoque([{ quantidade: D(4), item: item("a") }, { quantidade: D(4), item: item("a") }, { quantidade: D(2), item: item("b") }], "plugga");
+      expect(textos(r)).toEqual([["4.000", null, "8.000"], ["1.000", "insuficiente", "8.000"], ["2.000", null, "2.000"]]);
+      expect(r.atendeTudo).toBe(false);
+    });
+
+    it("item inativo, de outra empresa ou sem vínculo não atende", () => {
+      const r = coberturaPeloEstoque([
+        { quantidade: D(1), item: item("a", { ativo: false }) },
+        { quantidade: D(1), item: item("b", { companyId: "waze" }) },
+        { quantidade: D(1), item: null },
+      ], "plugga");
+      expect(textos(r)).toEqual([["0.000", "inativo", "1.000"], ["0.000", "outra_empresa", null], ["0.000", "sem_vinculo", null]]);
+      // Do item de outra empresa não sai nem o disponível.
+      expect(r.linhas[1]!.disponivel).toBeNull();
+      expect(r.atendeTudo).toBe(false);
+    });
+
+    it("linha vinculada em outra unidade não atende, não consome o disponível nem entra na demanda do item", () => {
+      const r = coberturaPeloEstoque([
+        { quantidade: D(4), unidade: "cx", item: item("a", { unidade: "m" }) },
+        { quantidade: D(5), unidade: " m ", item: item("a", { unidade: "m" }) },
+      ], "plugga");
+      // A demanda do item é a das linhas em metros (5), não 4 cx + 5 m.
+      expect(textos(r)).toEqual([["0.000", "unidade_diferente", null], ["5.000", null, "5.000"]]);
+    });
+
+    it("unidade: igualdade exata depois de trim e NFC; caixa e espaço interno contam; sem unidade não conflita", () => {
+      expect(unidadeDiferenteDaDoItem(" m ", "m")).toBe(false);
+      expect(unidadeDiferenteDaDoItem("M", "m")).toBe(true);
+      expect(unidadeDiferenteDaDoItem("mL", "ML")).toBe(true);
+      expect(unidadeDiferenteDaDoItem("rolo 50", "rolo50")).toBe(true);
+      // "é" composto e decomposto são a mesma unidade.
+      expect(unidadeDiferenteDaDoItem("pé", "pé")).toBe(false);
+      expect(unidadeDiferenteDaDoItem(null, "m")).toBe(false);
+      expect(unidadeDiferenteDaDoItem("  ", "m")).toBe(false);
+      expect(unidadeDiferenteDaDoItem("cx", "m")).toBe(true);
+    });
+
+    it("o id canônico é o do banco: minúsculas", () => {
+      expect(idCanonico(" 1E7C3A5B-0000-4000-8000-00000000000A ")).toBe("1e7c3a5b-0000-4000-8000-00000000000a");
+    });
+
+    it("a análise e a gravação usam a mesma regra do item", () => {
+      const ativo = { companyId: "plugga", ativo: true };
+      expect(itemIndisponivelParaOPedido(ativo, { empresa: "plugga", exigirAtivo: true })).toBeNull();
+      expect(itemIndisponivelParaOPedido(ativo, { empresa: "waze", exigirAtivo: true })).toBe("outra_empresa");
+      expect(itemIndisponivelParaOPedido({ companyId: "waze", ativo: false }, { empresa: "plugga", exigirAtivo: true })).toBe("outra_empresa");
+      expect(itemIndisponivelParaOPedido({ ...ativo, ativo: false }, { empresa: "plugga", exigirAtivo: true })).toBe("inativo");
+      // Baixa e liberação encerram compromisso: valem com o item inativo.
+      expect(itemIndisponivelParaOPedido({ ...ativo, ativo: false }, { exigirAtivo: false })).toBeNull();
+    });
+
+    it("atende tudo quando cada item cobre a soma das suas linhas; disponível negativo vira zero", () => {
+      expect(coberturaPeloEstoque([{ quantidade: D(2), item: item("a") }, { quantidade: D(3), item: item("a") }], "plugga").atendeTudo).toBe(true);
+      const zerado = coberturaPeloEstoque([{ quantidade: D(1), item: item("a", { emEstoque: D(1), reservado: D(1) }) }], "plugga");
+      expect([zerado.linhas[0]!.disponivel?.toFixed(3), zerado.linhas[0]!.motivo]).toEqual(["0.000", "insuficiente"]);
+      expect(coberturaPeloEstoque([], "plugga").atendeTudo).toBe(false);
+    });
+  });
+
+  describe("entrada por compra ligada ao pedido", () => {
+    const pedido = (dados: Partial<PedidoDaEntrada> = {}): PedidoDaEntrada => ({ numero: 7, cancelado: false, atendidoPeloEstoque: false, paraProjeto: false, pedida: D(10), recebida: D(4), unidadeEmConflito: false, ...dados });
+
+    it("aceita até o que falta do item", () => {
+      expect(problemaDaEntradaDoPedido(pedido(), D(6), "m", 7)).toBeNull();
+      expect(problemaDaEntradaDoPedido(pedido(), D("6.001"), "m", 7)).toMatchObject({
+        campo: "quantidade", estado: true, mensagem: "Este pedido (PC-0007) já deu entrada de 4.000 m deste item, de 10.000 m pedidos.",
+      });
+    });
+
+    it("recusa pedido sem o item, cancelado ou atendido pelo estoque", () => {
+      expect(problemaDaEntradaDoPedido(null, D(1), "m", 12)).toMatchObject({ campo: "pedidoId", estado: false, mensagem: "O pedido PC-0012 não tem este item vinculado ao estoque." });
+      expect(problemaDaEntradaDoPedido(pedido({ cancelado: true }), D(1), "m", 7)).toMatchObject({ campo: "pedidoId", estado: true });
+      expect(problemaDaEntradaDoPedido(pedido({ atendidoPeloEstoque: true }), D(1), "m", 7)).toMatchObject({ campo: "pedidoId", estado: true });
+      expect(problemaDaEntradaDoPedido(pedido({ paraProjeto: true }), D(1), "m", 7)).toEqual({ mensagem: ENTRADA_EM_PEDIDO_DE_PROJETO, campo: "pedidoId", estado: true });
+    });
+
+    it("recusa o pedido com linha do item em outra unidade e orienta a entrada avulsa convertida (revisão leva 9)", () => {
+      expect(problemaDaEntradaDoPedido(pedido({ unidadeEmConflito: true }), D(1), "m", 7)).toEqual({
+        campo: "pedidoId", estado: true,
+        mensagem: "O pedido PC-0007 tem linha deste item em outra unidade, e o item é controlado em m: a entrada não se liga a este pedido. Registre a entrada sem pedido, com a quantidade convertida para m.",
+      });
+      expect(aceitaEntradaDoPedido(pedido({ unidadeEmConflito: true }))).toBe(false);
+    });
+
+    it("só aparece na escolha o pedido que ainda aceita entrada", () => {
+      expect(aceitaEntradaDoPedido(pedido())).toBe(true);
+      expect(aceitaEntradaDoPedido(pedido({ recebida: D(10) }))).toBe(false);
+      expect(aceitaEntradaDoPedido(pedido({ cancelado: true }))).toBe(false);
+      expect(aceitaEntradaDoPedido(pedido({ atendidoPeloEstoque: true }))).toBe(false);
+      expect(aceitaEntradaDoPedido(pedido({ paraProjeto: true }))).toBe(false);
+      expect(faltaEntrar(pedido({ recebida: D(12) })).toFixed(3)).toBe("0.000");
+    });
   });
 });

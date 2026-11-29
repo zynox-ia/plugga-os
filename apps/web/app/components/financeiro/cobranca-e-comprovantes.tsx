@@ -1,7 +1,7 @@
 "use client";
 
 import type { ClientesDoFinanceiroResposta, CompanyKey, Lancamento, OpcoesDoFinanceiro, SugestaoDeCobrancaResposta } from "@plugga/shared";
-import { Building2, CalendarDays, Download, Landmark, Plus, Receipt, Search, Tag, X } from "lucide-react";
+import { Building2, CalendarDays, Download, FolderKanban, Landmark, Plus, Receipt, Search, Tag, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { enviar, lerErro } from "../../lib/clientes";
@@ -9,11 +9,13 @@ import { categoriasDaEntrada, cobrancaExistente, cobrancaVazia, competenciasPara
 import { hojeEmManaus, ROTULO_DA_EMPRESA, valorEmReais } from "../../lib/compras";
 import { detalheDaConta } from "../../lib/configuracoes-do-financeiro";
 import { competenciaLegivel } from "../../lib/financeiro";
-import { contasDaEmpresa, valorEmDigitacao } from "../../lib/ficha-do-lancamento";
+import { contasDaEmpresa, projetosDaEmpresa, valorEmDigitacao } from "../../lib/ficha-do-lancamento";
 import estilosCompras from "../compras/compras.module.css";
+import { FiltroDePeriodo, type EscolhaDePeriodo } from "../filtro-de-periodo";
 import { CampoDeMenu } from "../suprimentos/menu-com-busca";
 import { Alert, Button, Checkbox, DatePicker, Dialog, TextField, TextareaField } from "../ui";
 import styles from "./ficha.module.css";
+import { opcoesDeProjeto, SEM_PROJETO } from "./projeto-do-lancamento";
 
 type Cliente = ClientesDoFinanceiroResposta["itens"][number];
 
@@ -102,10 +104,11 @@ export function NovaCobranca({ opcoes, aoCancelar, aoSalvar, aoAbrirExistente }:
   const focarErro = () => requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
 
   const empresas = (["plugga", "waze"] as const).map((v) => ({ value: v, label: ROTULO_DA_EMPRESA[v], icon: <Building2 /> }));
+  const projetos = opcoesDeProjeto(projetosDaEmpresa(opcoes, campos.empresa));
   const contas = contasDaEmpresa(opcoes, campos.empresa).map((c) => ({ value: c.id, label: c.nome, ...(detalheDaConta(c) ? { description: detalheDaConta(c) } : {}), icon: <Landmark /> }));
 
   return <Dialog title="Nova cobrança" icon={<Receipt size={20} />} onClose={aoCancelar}
-    description="Uma cobrança por cliente, empresa e competência. Ao criar, o título vai ao OMIE da empresa."
+    description="Uma cobrança por cliente, empresa e competência."
     footer={<Button type="submit" form="form-nova-cobranca" icon={<Plus size={16} />} disabled={enviando}>{enviando ? "Criando…" : "Criar cobrança"}</Button>}>
     <form ref={formRef} id="form-nova-cobranca" className="ui-dialog-form" onSubmit={(e) => void salvar(e)} noValidate>
       {mensagem ? <Alert tone="danger" title={`Erro: ${mensagem}`}>
@@ -113,8 +116,8 @@ export function NovaCobranca({ opcoes, aoCancelar, aoSalvar, aoAbrirExistente }:
       </Alert> : null}
       <Alert tone="info" title="Em breve: gerar as cobranças do mês a partir da Operação mensal." />
       <div className="ui-dialog-grid">
-        <CampoDeMenu label="Empresa" required options={empresas} value={campos.empresa ?? undefined} icon={<Building2 />} placeholder="Selecione a empresa" hint="Em qual empresa do OMIE o título entra." error={erros.empresa}
-          onChange={(v) => { setRepetida(null); comDescricao({ empresa: v as CompanyKey, categoriaId: "", contaCorrenteId: "" }); }} />
+        <CampoDeMenu label="Empresa" required options={empresas} value={campos.empresa ?? undefined} icon={<Building2 />} placeholder="Selecione a empresa" hint="De qual empresa é a cobrança." error={erros.empresa}
+          onChange={(v) => { setRepetida(null); comDescricao({ empresa: v as CompanyKey, categoriaId: "", contaCorrenteId: "", projetoId: "" }); }} />
         <CampoDeMenu label="Competência" required options={competenciasParaEscolher(hoje)} value={campos.competencia} icon={<CalendarDays />} hint="O mês do consumo cobrado." error={erros.competencia}
           onChange={(v) => { setRepetida(null); comDescricao({ competencia: v }); }} />
       </div>
@@ -134,7 +137,7 @@ export function NovaCobranca({ opcoes, aoCancelar, aoSalvar, aoAbrirExistente }:
         {cliente.ucs.map((uc) => <Checkbox key={uc.id} label={uc.codigo} checked={campos.ucIds.includes(uc.id)}
           onChange={(e) => mudar({ ucIds: e.target.checked ? [...campos.ucIds, uc.id] : campos.ucIds.filter((x) => x !== uc.id) })} />)}
       </fieldset> : null}
-      <CampoDeMenu label="Categoria (do OMIE)" required options={categorias.map((c) => ({ value: c.id, label: c.nome, description: c.codigo, icon: <Tag />, grupo: `${c.grupo.codigo} · ${c.grupo.nome}` }))} value={campos.categoriaId || undefined} icon={<Tag />}
+      <CampoDeMenu label="Categoria" required options={categorias.map((c) => ({ value: c.id, label: c.nome, description: c.codigo, icon: <Tag />, grupo: `${c.grupo.codigo} · ${c.grupo.nome}` }))} value={campos.categoriaId || undefined} icon={<Tag />}
         placeholder={campos.empresa ? "Selecione a categoria" : "Escolha a empresa primeiro"} disabled={!campos.empresa} error={erros.categoriaId} onChange={(v) => comDescricao({ categoriaId: v })} />
       <TextField label="Descrição" required maxLength={200} value={campos.descricao} onChange={(e) => { setDescricaoTocada(true); mudar({ descricao: e.target.value }); }} placeholder="Ex.: Gestão de energia · out/2026" error={erros.descricao} />
       <div className="ui-dialog-grid">
@@ -145,8 +148,10 @@ export function NovaCobranca({ opcoes, aoCancelar, aoSalvar, aoAbrirExistente }:
         </div>
         <DatePicker label="Vencimento" required min={hoje} value={campos.vencimento} onChange={(v) => mudar({ vencimento: v })} error={erros.vencimento} />
       </div>
-      <CampoDeMenu label="Conta corrente (do OMIE)" options={contas} value={campos.contaCorrenteId || undefined} icon={<Landmark />} placeholder={campos.empresa ? "Opcional" : "Escolha a empresa primeiro"} disabled={!campos.empresa}
+      <CampoDeMenu label="Conta corrente" options={contas} value={campos.contaCorrenteId || undefined} icon={<Landmark />} placeholder={campos.empresa ? "Opcional" : "Escolha a empresa primeiro"} disabled={!campos.empresa}
         hint="Onde o dinheiro deve entrar, se já souber." error={erros.contaCorrenteId} onChange={(v) => mudar({ contaCorrenteId: v })} />
+      <CampoDeMenu label="Projeto" options={projetos} value={campos.projetoId || SEM_PROJETO} icon={<FolderKanban />} disabled={!campos.empresa}
+        placeholder={campos.empresa ? "Sem projeto" : "Escolha a empresa primeiro"} error={erros.projetoId} onChange={(v) => mudar({ projetoId: v === SEM_PROJETO ? "" : v })} />
       <TextareaField label="Observação" maxLength={2000} value={campos.observacao} onChange={(e) => mudar({ observacao: e.target.value })} error={erros.observacao} />
     </form>
   </Dialog>;
@@ -161,14 +166,15 @@ export function BaixarComprovantes({ empresaInicial, alcance, aoFechar }: { empr
   const meses = mesesParaBaixar(hojeEmManaus());
   const tipos = tiposDoZip(alcance);
   const [empresa, setEmpresa] = useState<CompanyKey | "">(empresaInicial ?? "");
-  const [mes, setMes] = useState(meses[0]!.value);
+  const [escolha, setEscolha] = useState<EscolhaDePeriodo>({ atalho: meses[0]!.value, intervalo: null });
   const [tipo, setTipo] = useState<TipoDoZip>(tipos[0]!.value);
   const [erro, setErro] = useState<string | null>(null);
   const [baixando, setBaixando] = useState(false);
 
   async function baixar(evento: FormEvent) {
     evento.preventDefault();
-    const periodo = meses.find((m) => m.value === mes)!;
+    // Atalho e intervalo livre são exclusivos; sem nenhum dos dois (Limpar), vale o mês de hoje.
+    const periodo = escolha.intervalo ?? meses.find((m) => m.value === escolha.atalho) ?? meses[0]!;
     setBaixando(true); setErro(null);
     try {
       const resposta = await fetch(hrefDoZip({ empresa: empresa || null, de: periodo.de, ate: periodo.ate, tipo }));
@@ -194,7 +200,7 @@ export function BaixarComprovantes({ empresaInicial, alcance, aoFechar }: { empr
     <form id="form-baixar-comprovantes" className="ui-dialog-form" onSubmit={(e) => void baixar(e)} noValidate>
       {erro ? <Alert tone="danger" title={`Erro: ${erro}`} /> : null}
       <CampoDeMenu label="Empresa" options={empresas} value={empresa} icon={<Building2 />} onChange={(v) => setEmpresa(v as CompanyKey | "")} />
-      <CampoDeMenu label="Mês" required options={meses.map((m) => ({ value: m.value, label: m.label, icon: <CalendarDays /> }))} value={mes} icon={<CalendarDays />} hint="Pelo dia do pagamento ou do recebimento." onChange={setMes} />
+      <FiltroDePeriodo variante="campo" semTodoOPeriodo atalhos={meses} atalho={escolha.atalho || meses[0]!.value} intervalo={escolha.intervalo} dica="Pelo dia do pagamento ou do recebimento." aoMudar={setEscolha} />
       {tipos.length > 1 ? <CampoDeMenu label="Quais" options={tipos.map((t) => ({ value: t.value, label: t.label, icon: <Receipt /> }))} value={tipo} icon={<Receipt />} onChange={(v) => setTipo(v as TipoDoZip)} /> : null}
       <p className={styles.notaDosAnexos}>Os arquivos já estão guardados nos lançamentos; o .zip só junta os atuais do período, até 500.</p>
     </form>

@@ -38,25 +38,37 @@ export type CamposDaContaAPagar = {
   vencimento: string;
   forma: FormaDoLancamento | "";
   observacao: string;
+  /** O projeto (centro de custo); vazio é "sem projeto" (PLU-362). */
+  projetoId: string;
 };
 
-export const contaAPagarVazia = (): CamposDaContaAPagar => ({ empresa: null, fornecedorId: "", categoriaId: "", contaCorrenteId: "", descricao: "", valor: "", vencimento: "", forma: "boleto", observacao: "" });
+export const contaAPagarVazia = (): CamposDaContaAPagar => ({ empresa: null, fornecedorId: "", categoriaId: "", contaCorrenteId: "", descricao: "", valor: "", vencimento: "", forma: "boleto", observacao: "", projetoId: "" });
 
 export function camposDoLancamento(l: Lancamento): CamposDaContaAPagar {
   return {
     empresa: l.empresa,
     fornecedorId: l.favorecido.id,
-    categoriaId: l.categoria.id,
+    // Sem categoria (CC14), o formulário abre com a categoria em branco para classificar.
+    categoriaId: l.categoria?.id ?? "",
     contaCorrenteId: l.contaCorrente?.id ?? "",
     descricao: l.descricao,
     valor: Number(l.valor).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
     vencimento: l.vencimento,
     forma: l.forma ?? "",
     observacao: l.observacao ?? "",
+    projetoId: l.projeto?.id ?? "",
   };
 }
 
-/** Categorias de despesa ativas da empresa, agrupadas como no OMIE ("2.01 · Materiais"). */
+/** Os projetos ativos da empresa, por nome. O projeto atual do lançamento continua na lista mesmo inativo (o menu não pode escondê-lo). */
+export function projetosDaEmpresa(opcoes: Pick<OpcoesDoFinanceiro, "projetos">, empresa: CompanyKey | null, atual?: { id: string; nome: string } | null): { id: string; nome: string }[] {
+  if (!empresa) return [];
+  const lista = (opcoes.projetos ?? []).filter((p) => p.empresa === empresa).map((p) => ({ id: p.id, nome: p.nome }));
+  if (atual && !lista.some((p) => p.id === atual.id)) lista.push(atual);
+  return lista.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+}
+
+/** Categorias de despesa ativas da empresa, na ordem do código ("2.01.01", "2.01.02"…). */
 export function categoriasDaSaida(opcoes: Pick<OpcoesDoFinanceiro, "categorias">, empresa: CompanyKey | null, atual?: string) {
   if (!empresa) return [];
   return opcoes.categorias
@@ -80,7 +92,6 @@ export function corpoDaNovaContaAPagar(c: CamposDaContaAPagar): { corpo?: Record
   if (!c.fornecedorId) porCampo.fornecedorId = "escolha o fornecedor ou favorecido.";
   if (!c.descricao.trim()) porCampo.descricao = "descreva o que pagar.";
   else if (c.descricao.trim().length > 200) porCampo.descricao = "use até 200 caracteres.";
-  if (!c.categoriaId) porCampo.categoriaId = c.empresa ? "escolha a categoria do OMIE." : "escolha a empresa primeiro.";
   if (!c.contaCorrenteId) porCampo.contaCorrenteId = c.empresa ? "escolha a conta corrente." : "escolha a empresa primeiro.";
   const valor = decimalDigitado(c.valor);
   if (!valor || Number(valor) <= 0) porCampo.valor = "informe o valor, como 1.234,56.";
@@ -91,9 +102,11 @@ export function corpoDaNovaContaAPagar(c: CamposDaContaAPagar): { corpo?: Record
   return {
     porCampo,
     corpo: {
-      empresa: c.empresa, fornecedorId: c.fornecedorId, categoriaId: c.categoriaId, contaCorrenteId: c.contaCorrenteId,
+      // A categoria é opcional (CC14): sem ela, a conta fica para classificar depois.
+      empresa: c.empresa, fornecedorId: c.fornecedorId, ...(c.categoriaId ? { categoriaId: c.categoriaId } : {}), contaCorrenteId: c.contaCorrenteId,
       descricao: c.descricao.trim(), valor, vencimento: c.vencimento, forma: c.forma,
       ...(c.observacao.trim() ? { observacao: c.observacao.trim() } : {}),
+      ...(c.projetoId ? { projetoId: c.projetoId } : {}),
     },
   };
 }
@@ -102,12 +115,13 @@ export function corpoDaNovaContaAPagar(c: CamposDaContaAPagar): { corpo?: Record
  * Edição antes de pagar: só o que mudou vai no PATCH. Empresa e valor não se
  * editam aqui (o valor muda pela ação "Corrigir valor", com motivo).
  */
-export function corpoDaEdicao(antes: CamposDaContaAPagar, depois: CamposDaContaAPagar): { corpo: Record<string, unknown>; porCampo: Record<string, string> } {
+export function corpoDaEdicao(antes: CamposDaContaAPagar, depois: CamposDaContaAPagar, projetoMuda = true): { corpo: Record<string, unknown>; porCampo: Record<string, string> } {
   const porCampo: Record<string, string> = {};
   if (!depois.descricao.trim()) porCampo.descricao = "descreva o que pagar.";
   else if (depois.descricao.trim().length > 200) porCampo.descricao = "use até 200 caracteres.";
   if (!depois.vencimento) porCampo.vencimento = "informe o vencimento (dd/mm/aaaa).";
-  if (!depois.categoriaId) porCampo.categoriaId = "escolha a categoria do OMIE.";
+  // A conta que nasceu sem categoria (a da compra, CC14) se edita sem ela; a que tinha não fica sem.
+  if (!depois.categoriaId && antes.categoriaId) porCampo.categoriaId = "escolha a categoria.";
   if (!depois.contaCorrenteId) porCampo.contaCorrenteId = "escolha a conta corrente.";
   if (!depois.forma) porCampo.forma = "escolha a forma de pagamento.";
   const corpo: Record<string, unknown> = {};
@@ -116,7 +130,19 @@ export function corpoDaEdicao(antes: CamposDaContaAPagar, depois: CamposDaContaA
   }
   if (depois.descricao.trim() !== antes.descricao.trim()) corpo.descricao = depois.descricao.trim();
   if (depois.observacao.trim() !== antes.observacao.trim()) corpo.observacao = depois.observacao.trim() || null;
+  // Sem projeto vai como null: é assim que a API tira o vínculo. Onde o projeto não muda (`projetoMuda` falso), nunca vai: a API recusaria o salvamento inteiro.
+  if (projetoMuda && depois.projetoId !== antes.projetoId) corpo.projetoId = depois.projetoId || null;
   return { corpo, porCampo };
+}
+
+/**
+ * Por que o projeto não muda na edição (a conta da compra herda o do pedido; o cancelado e a transferência não trocam), ou nulo
+ * se ele muda. A API diz isso em `podeEditarProjeto`; sem o campo (contrato antigo), o campo segue livre.
+ */
+export function motivoDoProjetoEmLeitura(l: Pick<Lancamento, "podeEditarProjeto" | "origem" | "cancelado">): string | null {
+  if (l.podeEditarProjeto !== false) return null;
+  if (l.origem.tipo === "pedido_de_compra") return "O projeto desta conta vem do pedido de compra e não muda.";
+  return l.cancelado ? "O projeto de um lançamento cancelado não muda." : "O projeto não muda neste lançamento.";
 }
 
 /** Na saída aprovada, fornecedor, conta, forma e vencimento só mudam pela Gerente do Financeiro (regra da API). */
@@ -166,39 +192,6 @@ export function eventosPorDia<T extends { em: string }>(eventos: readonly T[], h
   return [...grupos.entries()].map(([dia, itens]) => ({ dia, rotulo: dia === hoje ? "Hoje" : dia === diaDeOntem ? "Ontem" : diaLegivelDoIso(dia), itens }));
 }
 
-/**
- * Os motivos curtos da fila do OMIE (PLU-342), em texto para a tela. Um motivo
- * fora da lista (o texto de uma divergência lida do OMIE) aparece como veio.
- */
-const MOTIVO_DO_OMIE: Record<string, string> = {
-  credenciais_invalidas: "o OMIE recusou as credenciais da empresa; a Gerente do Financeiro confere em Integrações",
-  limite_de_consumo: "o limite de uso da API do OMIE foi atingido; o envio volta sozinho mais tarde",
-  recusada: "o OMIE recusou o lançamento; confira categoria, conta corrente e valor",
-  resposta_inesperada: "o OMIE respondeu algo inesperado",
-  indisponivel: "o OMIE não respondeu",
-  modo_mock: "a integração está em modo de demonstração",
-  modo_sem_escrita: "a integração com o OMIE está só em leitura",
-  escrita_nao_liberada: "a gravação no OMIE ainda não foi liberada",
-};
-/** O motivo como fim de frase: o código vira texto com ponto final; o texto cru fica como veio. */
-// `Object.hasOwn`: um motivo como "constructor" passa no formato do banco e não pode cair no protótipo.
-export const motivoDoOmie = (motivo: string): string => (Object.hasOwn(MOTIVO_DO_OMIE, motivo) ? `${MOTIVO_DO_OMIE[motivo]}.` : motivo);
-
-/** O estado do lançamento no OMIE, numa frase (aba OMIE e a faixa da visão geral). */
-export function fraseDoOmie(l: Pick<Lancamento, "omie" | "tipo">, empresa: string): { texto: string; tom: "neutro" | "perigo" } {
-  const { estado, codigo, motivo } = l.omie;
-  switch (estado) {
-    case "nao_enviado": return motivo
-      ? { texto: `Ainda não está no OMIE da ${empresa}: ${motivoDoOmie(motivo)}`, tom: "neutro" }
-      : { texto: `Ainda não está no OMIE: vai para a ${empresa} quando ${l.tipo === "saida" ? "for aprovada" : "for gerada"}.`, tom: "neutro" };
-    case "enviando": return { texto: `Enviando ao OMIE da ${empresa}…`, tom: "neutro" };
-    case "enviado": return { texto: `No OMIE da ${empresa}${codigo ? ` · código ${codigo}` : ""}.`, tom: "neutro" };
-    case "baixado": return { texto: `Baixado no OMIE da ${empresa}${codigo ? ` · código ${codigo}` : ""}.`, tom: "neutro" };
-    case "erro": return { texto: `Não foi ao OMIE da ${empresa}${motivo ? `: ${motivoDoOmie(motivo)}` : "."}`, tom: "perigo" };
-    case "divergente": return { texto: `Diferente no OMIE da ${empresa}${motivo ? `: ${motivoDoOmie(motivo)}` : "."}`, tom: "perigo" };
-  }
-}
-
 // ---------------------------------------------------------------- anexos
 
 export const ROTULO_DO_ANEXO: Record<TipoDeAnexo, string> = { comprovante: "Comprovante", nf: "Nota fiscal", boleto: "Boleto", documento: "Documento" };
@@ -234,6 +227,20 @@ export function problemaDoAnexo(arquivo: { type: string; size: number } | undefi
   if (!arquivo) return "escolha o arquivo.";
   if (!TIPOS_DE_ARQUIVO.includes(arquivo.type)) return "envie PDF, JPG ou PNG.";
   if (arquivo.size > ANEXO_DO_LANCAMENTO_MAX_BYTES) return `o arquivo passa de ${ANEXO_DO_LANCAMENTO_MAX_BYTES / 1024 / 1024} MB.`;
+  return null;
+}
+
+/**
+ * O arquivo da NF é o da nota (PLU-361): PDF até 25 MB, ou XML até 2 MB (o que a API lê e cruza com o número e a chave). Confere tipo,
+ * extensão e tamanho antes do envio; a API confere de novo pelo conteúdo.
+ */
+export function problemaDoArquivoDaNf(arquivo: { type: string; name: string; size: number } | undefined): string | null {
+  if (!arquivo) return "escolha o arquivo.";
+  const ehXml = /^(?:text|application)\/xml$/.test(arquivo.type) || (arquivo.type === "" && /\.xml$/i.test(arquivo.name));
+  if (arquivo.size === 0) return "o arquivo está vazio.";
+  if (arquivo.type !== "application/pdf" && !ehXml) return "envie o PDF (DANFE) ou o XML da nota.";
+  if (ehXml && arquivo.size > 2 * 1024 * 1024) return "o XML passa de 2 MB.";
+  if (arquivo.size > ANEXO_DO_LANCAMENTO_MAX_BYTES) return "o arquivo passa de 25 MB.";
   return null;
 }
 
@@ -276,6 +283,26 @@ export function corpoDoPagamento(c: { forma: FormaDoLancamento | ""; contaCorren
   return { porCampo, corpo: { acao: "registrar_pagamento", forma: c.forma, contaCorrenteId: c.contaCorrenteId, pagoEm: c.pagoEm } };
 }
 
+/**
+ * Registrar a NF da cobrança (PLU-361): a NF é uma nota do cadastro de Notas fiscais, vinculada a esta cobrança. Número da nota
+ * (só algarismos, até 9; "000.410" vira "410"), emissão (não futura), valor e modelo. A série e a chave de acesso são opcionais e
+ * ficam para a tela de Notas fiscais (ou para o XML).
+ */
+export function corpoDoRegistroDaNf(c: { numero: string; emitidaEm: string; valor: string; modelo: "nfe" | "nfse" | "outra" }, hoje: string): Validado<Extract<AcaoDoLancamento, { acao: "registrar_nf" }>> {
+  const porCampo: Record<string, string> = {};
+  const numero = c.numero.replace(/\D/g, "").replace(/^0+/, "");
+  if (!c.numero.trim()) porCampo.numero = "informe o número da nota.";
+  else if (/[^\d.\s]/.test(c.numero.trim())) porCampo.numero = "use só algarismos no número, como 410.";
+  else if (!numero) porCampo.numero = "o número da nota começa em 1.";
+  else if (numero.length > 9) porCampo.numero = "o número da nota tem até 9 algarismos.";
+  const dia = diaValido(c.emitidaEm, hoje, "de emissão");
+  if (dia) porCampo.emitidaEm = dia.replace("o dia não pode ser futuro.", "a emissão não pode ser depois de hoje.");
+  const v = valorValido(c.valor);
+  if ("problema" in v) porCampo.valor = v.problema;
+  if (Object.keys(porCampo).length || !("valor" in v)) return { porCampo };
+  return { porCampo, corpo: { acao: "registrar_nf", numero, emitidaEm: c.emitidaEm, valor: v.valor, modelo: c.modelo } };
+}
+
 /** Recebimento da entrada: conta, dia (não futuro) e o valor recebido, que pode diferir do cobrado. */
 export function corpoDoRecebimento(c: { contaCorrenteId: string; recebidoEm: string; valor: string }, hoje: string): Validado<Extract<AcaoDoLancamento, { acao: "registrar_recebimento" }>> {
   const porCampo: Record<string, string> = {};
@@ -307,6 +334,13 @@ export function corpoDaCorrecao(c: { valor: string; motivo: string }, atual: str
   if (Object.keys(porCampo).length || !("valor" in v)) return { porCampo };
   return { porCampo, corpo: { acao: "corrigir_valor", valor: v.valor, motivo: c.motivo.trim() } };
 }
+
+/**
+ * O valor de que a correção parte: na cobrança recebida, o recebido, que é o que a API corrige
+ * (recebida a menor, dá para voltar ao nominal); no resto, o valor do lançamento.
+ */
+export const valorAtualDaCorrecao = (l: Pick<Lancamento, "tipo" | "etapa" | "valor"> & { marcos: { recebido: { valor: string } | null } }): string =>
+  l.tipo === "entrada" && l.etapa === "recebida" ? (l.marcos.recebido?.valor ?? l.valor) : l.valor;
 
 /** Na cobrança com o boleto gerado ou já enviada, corrigir o valor pede antes o boleto novo. */
 export const boletoNovoNaCorrecao = (l: Pick<Lancamento, "tipo" | "etapa">): boolean => l.tipo === "entrada" && (l.etapa === "boleto_gerado" || l.etapa === "enviada");

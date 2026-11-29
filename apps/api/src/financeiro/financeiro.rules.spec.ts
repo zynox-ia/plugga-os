@@ -6,6 +6,7 @@ import {
   acoesPermitidas,
   codigoDoLancamento,
   condicaoDaSituacao,
+  outraPernaDaTransferencia,
   diasParaVencer,
   emCobranca,
   fimDoMesEmManaus,
@@ -15,6 +16,7 @@ import {
   pendenciasDoLancamento,
   planejarAcao,
   podeEditar,
+  podeEditarProjeto,
   podeExecutar,
   prazoDoLancamento,
   problemaDaEdicao,
@@ -89,10 +91,28 @@ describe("código e busca", () => {
   });
 
   it("a busca reconhece o código com ou sem prefixo", () => {
-    expect(numeroDaBusca("CP-0412")).toEqual({ tipo: "saida", numero: 412 });
-    expect(numeroDaBusca("cr 2081")).toEqual({ tipo: "entrada", numero: 2081 });
+    // Com CP ou CR, fora das transferências; com TR, só as pernas delas (C6); sem prefixo, tudo.
+    expect(numeroDaBusca("CP-0412")).toEqual({ tipo: "saida", numero: 412, transferencia: false });
+    expect(numeroDaBusca("cr 2081")).toEqual({ tipo: "entrada", numero: 2081, transferencia: false });
+    expect(numeroDaBusca("TR-0012")).toEqual({ tipo: null, numero: 12, transferencia: true });
     expect(numeroDaBusca("412")).toEqual({ tipo: null, numero: 412 });
     expect(numeroDaBusca("Hotel")).toBeNull();
+  });
+
+  it("o código da perna de uma transferência é o da transferência, com o sentido", () => {
+    expect(codigoDoLancamento("saida", 12, "transferencia")).toBe("TR-0012 · saída");
+    expect(codigoDoLancamento("entrada", 12, "transferencia")).toBe("TR-0012 · entrada");
+    expect(codigoDoLancamento("saida", 12, "avulsa")).toBe("CP-0012");
+    expect(condicaoDaSituacao("transferencias")).toEqual({ transferencias: true, cancelado: false });
+  });
+
+  it("a outra perna sai do sentido oposto; sem acesso a ela (RLS), o id é nulo e nunca aponta para a própria", () => {
+    const entrada = { id: "e", tipo: "entrada" as const };
+    const saida = { id: "s", tipo: "saida" as const };
+    expect(outraPernaDaTransferencia(entrada, 12, [entrada, saida])).toEqual({ id: "s", codigo: "TR-0012 · saída" });
+    expect(outraPernaDaTransferencia(saida, 12, [saida, entrada])).toEqual({ id: "e", codigo: "TR-0012 · entrada" });
+    // Só com Contas a receber, a saída não vem em `pernas`.
+    expect(outraPernaDaTransferencia(entrada, 12, [entrada])).toEqual({ id: null, codigo: "TR-0012 · saída" });
   });
 });
 
@@ -126,7 +146,11 @@ describe("ações", () => {
     // O pagamento aparece mesmo antes do comprovante: a tela o habilita depois do anexo.
     expect(acoesPermitidas(saida({ etapa: "aprovada" }), MEMBRO_PAGAR, SEM_ANEXOS, AGORA)).toEqual(["registrar_pagamento"]);
     expect(acoesPermitidas(saida({ etapa: "aprovada" }), GERENTE, SEM_ANEXOS, AGORA)).toEqual(["cancelar", "corrigir_valor", "registrar_pagamento"]);
-    expect(acoesPermitidas(saida({ etapa: "paga" }), GERENTE, SEM_ANEXOS, AGORA)).toEqual([]);
+    // O liquidado e não conciliado: só a gerência corrige o valor (o "Valor diferente" da Conciliação).
+    expect(acoesPermitidas(saida({ etapa: "paga" }), GERENTE, SEM_ANEXOS, AGORA)).toEqual(["corrigir_valor"]);
+    expect(acoesPermitidas(saida({ etapa: "paga" }), MEMBRO_PAGAR, SEM_ANEXOS, AGORA)).toEqual([]);
+    expect(acoesPermitidas(entrada({ etapa: "recebida" }), MEMBRO_RECEBER, SEM_ANEXOS, AGORA)).toEqual([]);
+    expect(acoesPermitidas(saida({ etapa: "conciliada" }), GERENTE, SEM_ANEXOS, AGORA)).toEqual([]);
     expect(acoesPermitidas(entrada({ etapa: "enviada" }), MEMBRO_RECEBER, SEM_ANEXOS, AGORA)).toEqual(["cancelar", "corrigir_valor", "registrar_cobranca", "registrar_recebimento"]);
   });
 });
@@ -153,7 +177,7 @@ describe("ações da PLU-337", () => {
   });
 
   it("a entrada anda gerada → NF → boleto (com o anexo) → enviada → recebida", () => {
-    expect(planejarAcao(entrada(), { acao: "registrar_nf", numero: "NFS-e 1" }, SEM_ANEXOS, AGORA)).toMatchObject({ etapa: "nf_emitida" });
+    expect(planejarAcao(entrada(), { acao: "registrar_nf", numero: "1" }, SEM_ANEXOS, AGORA)).toMatchObject({ etapa: "nf_emitida", nf: { numero: "1", serie: null, modelo: null } });
     expect(planejarAcao(entrada({ etapa: "nf_emitida" }), { acao: "registrar_boleto" }, SEM_ANEXOS, AGORA)).toMatchObject({ codigo: "CONFLITO_ESTADO", campo: "boleto" });
     expect(planejarAcao(entrada({ etapa: "nf_emitida" }), { acao: "registrar_boleto" }, { comprovante: false, boleto: true }, AGORA)).toMatchObject({ etapa: "boleto_gerado" });
     expect(planejarAcao(entrada({ etapa: "boleto_gerado" }), { acao: "registrar_envio", canal: "E-mail" }, SEM_ANEXOS, AGORA)).toMatchObject({ etapa: "enviada" });
@@ -161,13 +185,22 @@ describe("ações da PLU-337", () => {
       .toMatchObject({ etapa: "recebida" });
     // Fora de ordem, conflito.
     expect(planejarAcao(entrada(), { acao: "registrar_envio", canal: "E-mail" }, SEM_ANEXOS, AGORA)).toMatchObject({ codigo: "CONFLITO_ESTADO" });
-    expect(planejarAcao(saida(), { acao: "registrar_nf", numero: "x" }, SEM_ANEXOS, AGORA)).toMatchObject({ codigo: "CONFLITO_ESTADO" });
+    expect(planejarAcao(saida(), { acao: "registrar_nf", numero: "1" }, SEM_ANEXOS, AGORA)).toMatchObject({ codigo: "CONFLITO_ESTADO" });
   });
 
-  it("a cobrança registrada não muda a etapa; corrigir o valor só antes de liquidar", () => {
+  it("a cobrança registrada não muda a etapa; corrigir o valor até conciliar, e o liquidado só pela gerência", () => {
     expect(planejarAcao(entrada({ etapa: "enviada" }), { acao: "registrar_cobranca", canal: "WhatsApp", nota: "Pediu 2ª via" }, SEM_ANEXOS, AGORA))
       .toEqual({ tipo: "registrar_cobranca", canal: "WhatsApp", nota: "Pediu 2ª via" });
-    expect(planejarAcao(saida({ etapa: "paga" }), { acao: "corrigir_valor", valor: "10.00", motivo: "x" }, SEM_ANEXOS, AGORA)).toMatchObject({ codigo: "CONFLITO_ESTADO" });
+    const corrigir = { acao: "corrigir_valor" as const, valor: "10.00", motivo: "Juros" };
+    expect(planejarAcao(saida({ etapa: "paga" }), corrigir, SEM_ANEXOS, AGORA)).toEqual({ tipo: "corrigir_valor", valor: "10.00", motivo: "Juros" });
+    expect(planejarAcao(entrada({ etapa: "recebida" }), corrigir, SEM_ANEXOS, AGORA)).toMatchObject({ tipo: "corrigir_valor" });
+    expect(planejarAcao(saida({ etapa: "conciliada" }), corrigir, SEM_ANEXOS, AGORA))
+      .toEqual({ codigo: "CONFLITO_ESTADO", mensagem: "Depois de conciliado, o valor não se corrige: desfaça a conciliação primeiro." });
+    expect(podeExecutar(MEMBRO_PAGAR, saida({ etapa: "paga" }), "corrigir_valor")).toBe(false);
+    expect(podeExecutar(MEMBRO_RECEBER, entrada({ etapa: "recebida" }), "corrigir_valor")).toBe(false);
+    expect(podeExecutar(GERENTE, entrada({ etapa: "recebida" }), "corrigir_valor")).toBe(true);
+    // Antes de liquidar, a entrada segue de qualquer membro do Contas a receber.
+    expect(podeExecutar(MEMBRO_RECEBER, entrada({ etapa: "enviada" }), "corrigir_valor")).toBe(true);
     expect(podeExecutar(MEMBRO_PAGAR, saida({ etapa: "aprovada" }), "corrigir_valor")).toBe(false);
     expect(podeExecutar(GERENTE, saida({ etapa: "aprovada" }), "corrigir_valor")).toBe(true);
   });
@@ -188,6 +221,13 @@ describe("ações da PLU-337", () => {
     const daEntrada = pendenciasDoLancamento(entrada({ etapa: "enviada" }), { comprovante: false, boleto: true });
     expect(daEntrada.filter((p) => p.feito).map((p) => p.texto)).toEqual(["Emitir a NF", "Gerar o boleto", "Enviar ao cliente"]);
     expect(daEntrada.find((p) => p.texto.startsWith("Anexar"))?.opcional).toBe(true);
+  });
+
+  it("a despesa sem categoria (CC14) pede a classificação primeiro, sem travar o resto do fluxo", () => {
+    const semCategoria = pendenciasDoLancamento({ ...saida({ etapa: "aprovada" }), categoriaId: null }, COM_COMPROVANTE);
+    expect(semCategoria[0]).toEqual({ texto: "Classificar a categoria", feito: false });
+    expect(semCategoria.slice(1).map((p) => p.texto)).toEqual(["Aprovar", "Anexar o comprovante", "Registrar o pagamento", "Conciliar com o extrato"]);
+    expect(pendenciasDoLancamento({ ...saida({ etapa: "aprovada" }), categoriaId: "c-1" }, COM_COMPROVANTE).map((p) => p.texto)).not.toContain("Classificar a categoria");
   });
 });
 
@@ -212,6 +252,29 @@ describe("edição da conta aprovada", () => {
     expect(problemaDaEdicao({ ...entrada(), origem: "cobranca_manual" }, ["fornecedorId"], GERENTE)).toMatchObject({ codigo: "REQUISICAO_INVALIDA" });
     expect(problemaDaEdicao({ ...saida({ etapa: "paga" }), origem: "avulsa" }, ["descricao"], GERENTE)).toMatchObject({ codigo: "CONFLITO_ESTADO" });
   });
+
+  it("o projeto muda em qualquer etapa menos cancelado, e sozinho depois de pago (B3)", () => {
+    const paga = { ...saida({ etapa: "paga" }), origem: "avulsa" as const };
+    const recebida = { ...entrada({ etapa: "recebida" }), origem: "cobranca_manual" as const };
+    expect(problemaDaEdicao(paga, ["projetoId"], MEMBRO_PAGAR)).toBeNull();
+    expect(problemaDaEdicao(recebida, ["projetoId"], GERENTE)).toBeNull();
+    expect(problemaDaEdicao({ ...saida({ etapa: "conciliada" }), origem: "avulsa" }, ["projetoId"], MEMBRO_PAGAR)).toBeNull();
+    // Aberta e aprovada: o projeto não é campo da aprovação, o membro também o muda.
+    expect(problemaDaEdicao(aprovada, ["projetoId"], MEMBRO_PAGAR)).toBeNull();
+    expect(problemaDaEdicao(paga, ["projetoId", "descricao"], GERENTE)).toMatchObject({ codigo: "CONFLITO_ESTADO", mensagem: "Depois de pago ou recebido, só o projeto muda." });
+    expect(problemaDaEdicao(paga, ["descricao"], GERENTE)).toMatchObject({ codigo: "CONFLITO_ESTADO", mensagem: "Lançamento pago, recebido ou cancelado não se edita." });
+    // Quem não alcança o tipo não troca o projeto.
+    expect(podeEditarProjeto(recebida, MEMBRO_PAGAR)).toBe(false);
+  });
+
+  it("o projeto não muda no cancelado, na conta da compra nem na transferência", () => {
+    const cancelada = { ...saida({ canceladoEm: AGORA }), origem: "avulsa" as const };
+    expect(problemaDaEdicao(cancelada, ["projetoId"], GERENTE)).toMatchObject({ codigo: "CONFLITO_ESTADO", mensagem: "Lançamento cancelado não muda de projeto.", campo: "projetoId" });
+    expect(problemaDaEdicao({ ...aprovada, origem: "pedido_de_compra" }, ["projetoId"], GERENTE)).toMatchObject({ codigo: "REQUISICAO_INVALIDA", campo: "projetoId" });
+    expect(problemaDaEdicao({ ...saida({ etapa: "paga" }), origem: "transferencia" }, ["projetoId"], GERENTE)).toMatchObject({ codigo: "REQUISICAO_INVALIDA", mensagem: "Transferência entre contas não tem projeto." });
+    expect([cancelada, { ...aprovada, origem: "pedido_de_compra" as const }, { ...aprovada, origem: "transferencia" as const }].map((l) => podeEditarProjeto(l, GERENTE))).toEqual([false, false, false]);
+    expect(podeEditarProjeto(aprovada, GERENTE)).toBe(true);
+  });
 });
 
 describe("filtro de Situação", () => {
@@ -225,6 +288,5 @@ describe("filtro de Situação", () => {
     expect(condicaoDaSituacao("receber-cobranca").etapas).toEqual(["enviada"]);
     expect(condicaoDaSituacao("concluido").etapas).toEqual(["paga", "recebida", "conciliada"]);
     expect(condicaoDaSituacao("vencidos")).toMatchObject({ vencido: true });
-    expect(condicaoDaSituacao("erro")).toMatchObject({ omieComErro: true });
   });
 });

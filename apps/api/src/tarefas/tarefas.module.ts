@@ -8,7 +8,7 @@ import { JobsQueueModule } from "../jobs/queue/jobs-queue.module";
 import { ArmazenamentoDeDocumentos } from "../lead-documentos/armazenamento-de-documentos";
 import { PrismaModule } from "../prisma/prisma.module";
 import { AGENDAMENTO_DA_GERACAO, GERAR_OCORRENCIAS_JOB_KEY, GerarOcorrenciasDoDiaHandler, RELOGIO_DO_AGENDADOR } from "./gerar-ocorrencias-do-dia.handler";
-import { PortaoDoDepartamentoGuard } from "./portao-do-departamento.guard";
+import { DepartamentoDaRotaGuard } from "./departamento-da-rota.guard";
 import { PrismaTarefasRepository } from "./prisma-tarefas.repository";
 import { TarefasController } from "./tarefas.controller";
 import { RELOGIO_DAS_TAREFAS, TarefasService } from "./tarefas.service";
@@ -22,7 +22,7 @@ import { RELOGIO_DAS_TAREFAS, TarefasService } from "./tarefas.service";
   imports: [AuditModule, CoreModule, PrismaModule, JobsQueueModule],
   controllers: [TarefasController],
   providers: [
-    PortaoDoDepartamentoGuard,
+    DepartamentoDaRotaGuard,
     TarefasService,
     PrismaTarefasRepository,
     ArmazenamentoDeDocumentos,

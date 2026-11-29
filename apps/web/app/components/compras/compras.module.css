@@ -99,6 +99,15 @@
   margin-left: 2px;
 }
 
+/* Ficha que não abriu por falha da consulta: o aviso e o "Tentar de novo" lado a lado, ou empilhados no celular. */
+.falhaDaFicha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .vazioQuadro {
   position: absolute;
   inset: 64px 0 0;
@@ -214,6 +223,34 @@
 
 .adicionar {
   justify-self: start;
+}
+
+/* Linha vinculada ao estoque em outra unidade (dado antigo): o aviso ocupa a linha inteira. */
+.conflitoDaUnidade {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--ui-subtle);
+  font-size: 12.5px;
+  color: var(--ui-text);
+}
+
+.conflitoDaUnidade p {
+  margin: 0;
+  min-width: 0;
+}
+
+/* A recusa da API para a linha, embaixo dela. */
+.erroDaLinha {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ui-danger);
 }
 
 .resultados {

@@ -39,9 +39,6 @@ export const eventNames = {
   // Conta da Autentique de uma empresa conectada ou desconectada pela tela. Quem, quando e qual empresa; nunca o token.
   autentiqueConectada: "integracao.autentique.connected",
   autentiqueDesconectada: "integracao.autentique.disconnected",
-  // Conta do OMIE conectada ou desconectada pela tela. Quem e quando; nunca a chave nem o segredo.
-  omieConectado: "integracao.omie.connected",
-  omieDesconectado: "integracao.omie.disconnected",
   // IA pela assinatura (Claude e Codex): início do login e conta removida. Quem e quando; nunca token.
   iaAssinaturaLoginIniciado: "integracao.ia_assinatura.login_started",
   iaAssinaturaContaRemovida: "integracao.ia_assinatura.account_removed",
@@ -140,6 +137,15 @@ export const catalogoEventos = {
   "estoque.reserva.liberada": evento("Reserva de estoque liberada", "empresa"),
   // Financeiro (PLU-336). Sem PII: o motivo do cancelamento e a descrição ficam no lançamento, não no evento.
   "financeiro.lancamento.created": evento("Lançamento financeiro criado", "empresa"),
+  // Cadastros do Financeiro (PLU-342, S3b). Payload só com o código, o tipo e os nomes de campos.
+  // Conciliação (PLU-339). Só contagens: a descrição dos movimentos é dado bancário e não vai ao evento.
+  "financeiro.extrato.importado": evento("Extrato bancário importado", "empresa"),
+  "financeiro.lancamento.conciliado": evento("Lançamento conciliado com o extrato", "empresa"),
+  "financeiro.lancamento.conciliacao_desfeita": evento("Conciliação do lançamento desfeita", "empresa"),
+  "financeiro.categoria.created": evento("Categoria financeira cadastrada", "empresa"),
+  "financeiro.categoria.updated": evento("Categoria financeira alterada", "empresa"),
+  "financeiro.conta_corrente.created": evento("Conta corrente cadastrada", "empresa"),
+  "financeiro.conta_corrente.updated": evento("Conta corrente alterada", "empresa"),
   "financeiro.lancamento.updated": evento("Lançamento financeiro alterado", "empresa"),
   "financeiro.lancamento.aprovado": evento("Conta a pagar aprovada", "empresa"),
   "financeiro.lancamento.cancelado": evento("Lançamento financeiro cancelado", "empresa"),
@@ -153,6 +159,17 @@ export const catalogoEventos = {
   "financeiro.lancamento.recebido": evento("Recebimento da cobrança registrado", "empresa"),
   "financeiro.anexo.enviado": evento("Anexo do lançamento enviado", "empresa"),
   "financeiro.anexo.substituido": evento("Anexo do lançamento substituído", "empresa"),
+  // Notas fiscais (PLU-361). Sem PII: o motivo e o antes e o depois ficam no histórico da nota, não no evento.
+  "financeiro.nota_fiscal.registrada": evento("Nota fiscal registrada", "empresa"),
+  "financeiro.nota_fiscal.corrigida": evento("Nota fiscal corrigida", "empresa"),
+  "financeiro.nota_fiscal.arquivo_substituido": evento("Arquivo da nota fiscal substituído", "empresa"),
+  "financeiro.nota_fiscal.cancelada": evento("Nota fiscal cancelada", "empresa"),
+  "financeiro.nota_fiscal.excluida": evento("Nota fiscal excluída por engano", "empresa"),
+  // Relatórios e modelos da equipe do Financeiro (PLU-360). Sem empresa (a empresa é um filtro da definição) e sem PII:
+  // o payload leva só a espécie, o modelo e os nomes dos campos alterados, nunca o nome do relatório nem os filtros.
+  "financeiro.relatorio.created": evento("Relatório ou modelo do Financeiro salvo", "plataforma"),
+  "financeiro.relatorio.updated": evento("Relatório ou modelo do Financeiro alterado", "plataforma"),
+  "financeiro.relatorio.deleted": evento("Relatório ou modelo do Financeiro excluído", "plataforma"),
   // Ordens de serviço da Engenharia (PLU-345). Sem PII: nunca o nome nem o documento
   // de quem assina o termo; motivos e laudo ficam na O.S. e na linha do tempo dela.
   "engenharia.ordem.created": evento("Ordem de serviço aberta", "empresa"),
@@ -187,13 +204,6 @@ export const catalogoEventos = {
   "tarefas.tarefa.created": evento("Tarefa do departamento criada", "empresa"),
   "tarefas.tarefa.encerrada": evento("Tarefa do departamento encerrada", "empresa"),
   "tarefas.ocorrencia.concluida": evento("Tarefa do dia concluída", "empresa"),
-  // OMIE por empresa (PLU-342). Nunca a chave, o segredo nem a resposta do OMIE.
-  "integracoes.omie.conectada": evento("Par do OMIE da empresa gravado", "empresa"),
-  "integracoes.omie.desconectada": evento("Par do OMIE da empresa removido", "empresa"),
-  "integracoes.omie.testada": evento("Conexão do OMIE da empresa testada", "empresa"),
-  "integracoes.omie.confirmada": evento("Conexão do OMIE da empresa confirmada", "empresa"),
-  "integracoes.omie.bloqueada": evento("Conexão do OMIE da empresa bloqueada pela conferência do CNPJ", "empresa"),
-  "integracoes.omie.conta_antiga_movida": evento("Conta única do OMIE movida para a empresa", "empresa"),
   "organizacao.empresa.cnpj_definido": evento("CNPJ da empresa no Plugga OS definido", "empresa"),
   // Fornecedor é cadastro único das duas empresas: o escopo é a plataforma. Sem PII, só os nomes dos campos.
   "suprimentos.fornecedor.created": evento("Fornecedor cadastrado", "plataforma"),
@@ -283,8 +293,6 @@ export const eventosLegados: readonly string[] = [
   "integracao.telegram.disconnected",
   "integracao.autentique.connected",
   "integracao.autentique.disconnected",
-  "integracao.omie.connected",
-  "integracao.omie.disconnected",
   "integracao.ia_assinatura.login_started",
   "integracao.ia_assinatura.account_removed",
   "auth.password.changed",

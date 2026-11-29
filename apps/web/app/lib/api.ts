@@ -9,8 +9,14 @@ import {
   fornecedorSchema,
   historicoDeCotacoesRespostaSchema,
   itemDeEstoqueSchema,
+  listaDasNotasSchema,
+  listarProjetosDoCentroRespostaSchema,
+  listarRelatoriosSalvosRespostaSchema,
+  opcoesDosRelatoriosSchema,
+  projetoDoCentroRespostaSchema,
   listarItensDeEstoqueRespostaSchema,
   lancamentoSchema,
+  painelDaConciliacaoSchema,
   listarLancamentosRespostaSchema,
   listarMovimentacoesRespostaSchema,
   opcoesDoFinanceiroSchema,
@@ -182,6 +188,10 @@ export const fetchLancamento = (id: string) => lerApi("/financeiro/lancamentos/:
 /** GET /financeiro/opcoes: categorias e contas por empresa, fornecedores ativos e formas de pagamento. */
 export const fetchOpcoesDoFinanceiro = () => lerApi("/financeiro/opcoes", opcoesDoFinanceiroSchema);
 
+/** GET /financeiro/conciliacao: sugeridos, divergências, sem par e conciliados (PLU-339). */
+export const fetchPainelDaConciliacao = (consulta: ConsultaDoFinanceiro) =>
+  lerApi("/financeiro/conciliacao", painelDaConciliacaoSchema, {}, { consulta });
+
 type ConsultaDaEngenharia = Record<string, string | undefined>;
 
 /** GET /engenharia/ordens-de-servico: até 200 O.S., o total e as contagens dos metric cards e do filtro (PLU-345). */
@@ -242,3 +252,25 @@ export const fetchObra = (id: string) => lerApi("/engenharia/obras/:id", obraSch
 
 /** GET /engenharia/obras/opcoes: responsáveis e catálogos da Nova obra. */
 export const fetchOpcoesDasObras = () => lerApi("/engenharia/obras/opcoes", opcoesDasObrasRespostaSchema);
+
+/** GET /financeiro/notas-fiscais: as notas de um lado, com o resumo dos dois (PLU-361). */
+export const fetchNotasFiscais = (consulta: ConsultaDoFinanceiro) =>
+  lerApi("/financeiro/notas-fiscais", listaDasNotasSchema, {}, { consulta });
+
+/** GET /financeiro/centro-de-custo: os projetos com o resumo, os totais do topo e os clientes do filtro (PLU-362). */
+export const fetchProjetosDoCentroDeCusto = (consulta: Record<string, string | undefined>) =>
+  lerApi("/financeiro/centro-de-custo", listarProjetosDoCentroRespostaSchema, {}, { consulta });
+
+/** GET /financeiro/centro-de-custo/:projetoId: o projeto com as linhas das quatro abas (PLU-362). */
+export const fetchProjetoDoCentroDeCusto = (projetoId: string) =>
+  lerApi("/financeiro/centro-de-custo/:projetoId", projetoDoCentroRespostaSchema, { projetoId });
+
+/**
+ * GET /financeiro/relatorios/salvos?especie=: os relatórios (cada um com o resumo calculado na sessão de quem lê) ou os modelos
+ * da equipe (sem resumo), cada espécie com o próprio teto (PLU-360).
+ */
+export const fetchRelatoriosSalvos = (especie: "relatorio" | "modelo") =>
+  lerApi("/financeiro/relatorios/salvos", listarRelatoriosSalvosRespostaSchema, {}, { consulta: { especie } });
+
+/** GET /financeiro/relatorios/opcoes: o plano de contas e as listas dos filtros do relatório (PLU-360). */
+export const fetchOpcoesDosRelatorios = () => lerApi("/financeiro/relatorios/opcoes", opcoesDosRelatoriosSchema);

@@ -1,10 +1,22 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, describe, it } from "node:test";
 
 import { departamentos, telasPorDepartamento, type Acesso, type Tela } from "@plugga/shared";
 
-import { CONFIGURACOES, DEPARTAMENTOS, configuracoesParaAcesso, telasDoDepartamento } from "../app/lib/organizacao.ts";
-import { navGroupsForAccess, navIdForPathname, tituloForNavId } from "../app/lib/navigation.ts";
+/**
+ * O sitemap é o do ambiente de teste (o protótipo das Propostas só abre fora da
+ * produção), e organizacao.ts monta os menus ao carregar: o ambiente é fixado
+ * ANTES de importar, sem depender do NODE_ENV de quem roda o teste.
+ */
+const ambiente = process.env as Record<string, string | undefined>;
+const nodeEnvAnterior = ambiente.NODE_ENV;
+ambiente.NODE_ENV = "test";
+after(() => {
+  if (nodeEnvAnterior === undefined) delete ambiente.NODE_ENV;
+  else ambiente.NODE_ENV = nodeEnvAnterior;
+});
+const { CONFIGURACOES, DEPARTAMENTOS, configuracoesParaAcesso, telasDoDepartamento } = await import("../app/lib/organizacao.ts");
+const { navGroupsForAccess, navIdForPathname, tituloForNavId } = await import("../app/lib/navigation.ts");
 
 function rotulos(acesso?: Acesso) {
   return navGroupsForAccess(acesso ?? null)
@@ -50,12 +62,15 @@ describe("sitemap da barra lateral", () => {
     );
     assert.deepEqual(itens["CRM"], ["Pipelines", "Clientes", "Propostas", "Contratos"]);
     assert.deepEqual(itens["Suprimentos"], ["Compras", "Fornecedores", "Estoque"]);
-    // Menu do Financeiro aprovado em 23/11/2026 (PLU-336); Fiscal fica fora do menu (P2).
+    // Menu do Financeiro aprovado em 23/11/2026 (PLU-336), com Notas fiscais, Centro de custo e Relatórios (PLU-360).
     assert.deepEqual(itens["Financeiro"], [
       "Visão geral",
       "Lançamentos",
       "Tarefas",
       "Conciliação",
+      "Notas fiscais",
+      "Centro de custo",
+      "Relatórios",
     ]);
     assert.ok(!itens["Engenharia e Obras"]?.includes("Estoque e entrega em obra"));
   });
@@ -72,10 +87,13 @@ describe("sitemap da barra lateral", () => {
     assert.equal(ferramentas?.id, "ferramentas");
     assert.deepEqual(ferramentas?.items.map((item) => item.label), ["Agentes IA", "Configurações"]);
     assert.equal(ferramentas?.items.at(-1)?.id, "/configuracoes");
-    const rotulosDoMenu = grupos.flatMap((grupo) => grupo.items).map((item) => item.label);
+    const rotulosDoMenu = grupos.filter((grupo) => grupo.label !== "Financeiro").flatMap((grupo) => grupo.items).map((item) => item.label);
     for (const fora of ["Atividades", "Documentos", "Relatórios", "Central de Pendências"]) {
       assert.ok(!rotulosDoMenu.includes(fora), `${fora} não deve estar no menu`);
     }
+    // Relatórios existe só como item do Financeiro (PLU-360), não como item geral.
+    const comRelatorios = grupos.filter((grupo) => grupo.items.some((item) => item.label === "Relatórios")).map((grupo) => grupo.label);
+    assert.deepEqual(comRelatorios, ["Financeiro"]);
     assert.equal(navIdForPathname("/documentos"), "/documentos");
     assert.equal(tituloForNavId("/agentes-ia"), "Agentes IA");
     assert.equal(tituloForNavId("/comercial/atividades"), "Atividades");
@@ -141,16 +159,51 @@ describe("barra lateral pelo acesso", () => {
   it("o menu do Financeiro segue as telas: Lançamentos com pagar ou receber, Conciliação com a dela (PLU-336)", () => {
     const itens = (...telas: Tela[]) => navGroupsForAccess({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas }] })
       .find((grupo) => grupo.label === "Financeiro")?.items.map((item) => item.label);
+    // Centro de custo (protótipo, PLU-362) tem tela própria: só ela mostra o item (Tarefas abre com qualquer uma).
     assert.deepEqual(itens("financeiro.pagar"), ["Visão geral", "Lançamentos", "Tarefas"]);
     assert.deepEqual(itens("financeiro.receber"), ["Visão geral", "Lançamentos", "Tarefas"]);
     assert.deepEqual(itens("financeiro.conciliacao"), ["Tarefas", "Conciliação"]);
-    assert.deepEqual(itens("financeiro.fiscal"), ["Tarefas"]);
+    assert.deepEqual(itens("financeiro.fiscal"), ["Tarefas", "Notas fiscais"]);
+    assert.deepEqual(itens("financeiro.relatorios"), ["Tarefas", "Relatórios"]);
+    assert.deepEqual(itens("financeiro.centro-de-custo"), ["Tarefas", "Centro de custo"]);
   });
 
-  it("o editor de acesso concede as 4 telas do Financeiro, separadas do menu (PLU-336)", () => {
+  it("menu do Financeiro na ordem aprovada; Notas fiscais, Centro de custo e Relatórios com tela (PLU-360, PLU-361, PLU-362)", () => {
+    const financeiro = DEPARTAMENTOS.find((departamento) => departamento.id === "financeiro")!;
+    assert.deepEqual(financeiro.processos.map((processo) => processo.label), [
+      "Visão geral", "Lançamentos", "Tarefas", "Conciliação", "Notas fiscais", "Centro de custo", "Relatórios",
+    ]);
+    const item = (label: string) => financeiro.processos.find((processo) => processo.label === label)!;
+    // O Centro de custo é uma tela real do Financeiro: o item acompanha o portão do Financeiro (centro-de-custo.test.ts).
+    assert.equal(item("Centro de custo").id, "financeiro.centro-de-custo");
+    assert.equal(item("Centro de custo").rota, "/financeiro/centro-de-custo");
+    assert.equal(item("Centro de custo").status, "parcial");
+    assert.equal(navIdForPathname("/financeiro/centro-de-custo/usina-solar-residencial-joao"), "/financeiro/centro-de-custo");
+    assert.equal(tituloForNavId("/financeiro/centro-de-custo"), "Centro de custo");
+    // As Notas fiscais são uma tela real do Financeiro: o item acompanha o portão do Financeiro (notas-fiscais-portao.test.ts).
+    assert.equal(item("Notas fiscais").id, "financeiro.fiscal");
+    assert.equal(item("Notas fiscais").rota, "/financeiro/notas-fiscais");
+    assert.equal(item("Notas fiscais").status, "parcial");
+    assert.equal(navIdForPathname("/financeiro/notas-fiscais"), "/financeiro/notas-fiscais");
+    assert.equal(tituloForNavId("/financeiro/notas-fiscais"), "Notas fiscais");
+    // Nos testes o portão está aberto: Relatórios leva à tela dele.
+    assert.equal(item("Relatórios").id, "financeiro.relatorios");
+    assert.equal(item("Relatórios").rota, "/financeiro/relatorios");
+    const grupo = navGroupsForAccess({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.relatorios"] }] })
+      .find((g) => g.label === "Financeiro")!;
+    assert.ok(grupo.items.some((i) => i.id === "/financeiro/relatorios" && !i.disabled));
+    assert.ok(!grupo.items.some((i) => i.id === "/financeiro/centro-de-custo"), "Relatórios não mostra o Centro de custo");
+    const comCentro = navGroupsForAccess({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.centro-de-custo"] }] })
+      .find((g) => g.label === "Financeiro")!;
+    assert.ok(comCentro.items.some((i) => i.id === "/financeiro/centro-de-custo" && !i.disabled));
+    assert.equal(navIdForPathname("/financeiro/relatorios"), "/financeiro/relatorios");
+    assert.equal(tituloForNavId("/financeiro/relatorios"), "Relatórios");
+  });
+
+  it("o editor de acesso concede as 6 telas do Financeiro, separadas do menu (PLU-336, PLU-360)", () => {
     const financeiro = DEPARTAMENTOS.find((departamento) => departamento.id === "financeiro")!;
     assert.deepEqual(telasDoDepartamento(financeiro).map((tela) => tela.id), [...telasPorDepartamento.financeiro]);
-    assert.deepEqual(telasDoDepartamento(financeiro).map((tela) => tela.label), ["Contas a pagar", "Contas a receber", "Conciliação", "Fiscal"]);
+    assert.deepEqual(telasDoDepartamento(financeiro).map((tela) => tela.label), ["Contas a pagar", "Contas a receber", "Conciliação", "Fiscal", "Relatórios", "Centro de custo"]);
     // Nos demais, as telas seguem o catálogo de acesso, na mesma ordem.
     for (const departamento of DEPARTAMENTOS.filter((d) => d.id !== "financeiro")) {
       assert.deepEqual(telasDoDepartamento(departamento).map((tela) => tela.id), [...telasPorDepartamento[departamento.id]], departamento.id);
@@ -164,6 +217,21 @@ describe("barra lateral pelo acesso", () => {
     assert.ok(telasDoDepartamento(engenharia).some((tela) => tela.id === "engenharia-obras.protocolos"));
     assert.ok(!energia.processos.some((processo) => processo.label === "Protocolos"));
     assert.ok(engenharia.processos.some((processo) => processo.id === "engenharia-obras.protocolos"));
+  });
+
+  it("menu da Engenharia segue o protótipo aprovado; as telas fora dele seguem no editor de acesso", () => {
+    const engenharia = DEPARTAMENTOS.find((departamento) => departamento.id === "engenharia-obras")!;
+    assert.deepEqual(engenharia.processos.map((processo) => processo.label), [
+      "Visão geral", "Ordens de serviço", "Agenda de campo", "Usinas", "Protocolos", "Tarefas", "Obras",
+    ]);
+    // Nos testes o portão está aberto: cada item leva à sua tela.
+    assert.ok(engenharia.processos.every((processo) => processo.rota?.startsWith("/engenharia/")));
+    const telas = telasDoDepartamento(engenharia).map((tela) => tela.id);
+    const foraDoMenu = ["engenharia-obras.projetos", "engenharia-obras.instalacoes", "engenharia-obras.manutencao", "engenharia-obras.visitas", "engenharia-obras.relatorios"] as const;
+    for (const id of foraDoMenu) {
+      assert.ok(telas.includes(id), id);
+      assert.ok(!engenharia.processos.some((processo) => processo.id === id), id);
+    }
   });
 
   it("gerente vê o departamento que gere, como o membro", () => {

@@ -1,15 +1,16 @@
+import type { SessionUser } from "@plugga/shared";
 import { NextResponse, type NextRequest } from "next/server";
-import { podeAbrirPagina } from "./app/lib/acesso-paginas";
+import { fechadaPeloPortaoDasPropostas, podeAbrirPagina } from "./app/lib/acesso-paginas";
 
 import { buildContentSecurityPolicy } from "./app/lib/content-security-policy";
 import { apiBaseUrl } from "./app/lib/env-runtime";
 import { shouldBypassSessionCheck } from "./app/lib/public-paths";
-import { CABECALHO_DO_CAMINHO, decidirPagina, lerSessaoDaApi, ROTA_DE_API_INDISPONIVEL } from "./app/lib/sessao-do-middleware";
+import { CABECALHO_DO_CAMINHO, decidirPagina, lerSessaoDaApi, PRAZO_DA_SESSAO_MS, ROTA_DE_API_INDISPONIVEL } from "./app/lib/sessao-do-middleware";
 
 // Mesma folga de proxy.ts e do FETCH_TIMEOUT_TUNEL_MS de app/lib/api.ts:
 // validar a sessão atravessa o túnel SSH (~2 s de base), e 5 s expulsava
 // usuário logado para /login em qualquer pico de latência.
-const FETCH_TIMEOUT_MS = 15_000;
+const FETCH_TIMEOUT_MS = PRAZO_DA_SESSAO_MS;
 
 /**
  * 🔒 SEGURANÇA [VULN-4]: nonce de 16 bytes aleatórios por requisição, único a
@@ -88,12 +89,44 @@ function avisoDeIndisponivelComCsp(request: NextRequest): NextResponse {
   const csp = buildContentSecurityPolicy(nonce, process.env.NODE_ENV === "production");
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("Content-Security-Policy", csp);
+  // O aviso volta à página pedida por aqui, não por um `de` da query dela (PLU-357).
+  requestHeaders.set(CABECALHO_DO_CAMINHO, `${request.nextUrl.pathname}${request.nextUrl.search}`);
   const destino = request.nextUrl.clone();
   destino.pathname = ROTA_DE_API_INDISPONIVEL;
   const response = NextResponse.rewrite(destino, { request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
   response.headers.set("Cache-Control", "no-store");
   return response;
+}
+
+/**
+ * Página fechada por portão (hoje, o protótipo das Propostas): 404 do próprio
+ * middleware, como resposta direta. O Next devolve o status de uma resposta
+ * dessas como está; num rewrite ou na continuação, o status sairia do render,
+ * e uma resposta já em streaming iria com 200. Sem script, então a CSP fecha
+ * tudo menos o estilo inline. Vale para navegação direta, RSC e prefetch (o
+ * App Router, sem payload RSC, recarrega o endereço e mostra esta página).
+ */
+function naoEncontrado(): NextResponse {
+  const html = `<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Página não encontrada · Plugga OS</title>
+<style>
+:root{color-scheme:light dark;--fundo:#f6f6f4;--texto:#1d1d1b;--suave:#6b6b66;--borda:#d9d9d4}
+@media (prefers-color-scheme:dark){:root{--fundo:#161615;--texto:#ececea;--suave:#a3a39e;--borda:#3a3a37}}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--fundo);color:var(--texto);font:400 16px/1.5 system-ui,sans-serif;padding:0 16px}
+main{max-width:28rem;text-align:center}h1{font-size:1.5rem;font-weight:500;margin:0 0 .5rem}p{color:var(--suave);margin:0 0 1.5rem}
+a{display:inline-block;color:inherit;border:1px solid var(--borda);border-radius:8px;padding:.5rem 1rem;text-decoration:none;font-weight:500}a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+</style></head>
+<body><main><p>Erro 404</p><h1>Página não encontrada</h1><p>O endereço não existe ou não está disponível.</p><a href="/">Voltar ao início</a></main></body></html>`;
+  return new NextResponse(html, {
+    status: 404,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    },
+  });
 }
 
 /**
@@ -128,7 +161,12 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     // /auth/me respondeu 200 fora do contrato (web e API em versões diferentes?): não desloga, mas avisa no log.
     console.warn("middleware: /auth/me respondeu fora do contrato; mostrando API indisponível");
   }
-  const decisao = decidirPagina(pathname, leitura, (usuario) => podeAbrirPagina(usuario.acesso, pathname), request.nextUrl.search);
+  // O protótipo das Propostas não existe fora do desenvolvimento: logado, 404 aqui mesmo, sem ir ao início.
+  // Sem sessão continua indo ao login, e com a API fora, ao aviso.
+  const fechada = fechadaPeloPortaoDasPropostas(pathname);
+  const podeAbrir = (usuario: SessionUser) => fechada || podeAbrirPagina(usuario.acesso, pathname);
+  const decisao = decidirPagina(pathname, leitura, podeAbrir, request.nextUrl.search);
+  if (decisao.acao === "seguir" && fechada) return naoEncontrado();
 
   switch (decisao.acao) {
     case "inicio":
@@ -145,6 +183,14 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   }
 }
 
+/**
+ * Fora do matcher, além dos estáticos: as rotas de UPLOAD das notas fiscais (e a ação registrar_nf da ficha, que leva o arquivo da
+ * nota) e as da Engenharia que aceitam arquivo acima de 10 MiB (foto e PDF da O.S., documento da obra, print da conferência; PLU-365).
+ * O Next 15 clona o corpo da requisição para o middleware com teto de 10 MiB (`middlewareClientMaxBodySize`) e, acima dele,
+ * o clone trunca: a rota receberia só o começo de um PDF válido de até 25 MB (50 MB, no documento da obra). Sem o middleware, o corpo chega inteiro, em stream,
+ * ao proxy (app/lib/proxy.ts), que já faz o que o middleware fazia em /api: a conferência de origem, o cookie de sessão repassado à API e o teto de bytes REAIS do corpo. O matcher precisa ser
+ * um literal (o Next o analisa estaticamente); test/middleware-matcher.test.ts confere quem fica fora.
+ */
 export const config = {
-  matcher: ["/((?!_next|brand|fonts|favicon.ico).*)"],
+  matcher: ["/((?!_next|brand|fonts|favicon.ico|api/financeiro/notas-fiscais(?:/|$)|api/financeiro/lancamentos/[^/]+/acoes$|api/engenharia/obras/[^/]+/documentos$|api/engenharia/ordens-de-servico/[^/]+/(?:fotos|termo/pdf-assinado)$|api/engenharia/monitoramento/[^/]+/conferir$).*)"],
 };

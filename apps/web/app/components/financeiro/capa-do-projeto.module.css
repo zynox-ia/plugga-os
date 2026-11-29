@@ -1,0 +1,156 @@
+/* A ficha do projeto (PLU-362): o quadro do modal, a capa compacta e as abas. Volume baixo (pedido do André):
+   uma família de cartão, os mesmos raios, a diferença vem do ícone e da cor de acento. Só tokens do design
+   system e a paleta (azul, marinho, vermelho de perigo e neutros). Classes deste módulo; nenhuma regra
+   compartilhada muda. */
+
+/* ---------------------------------------------------------------- quadro do modal */
+
+.modal:global(.modal) {
+  width: min(1040px, calc(100vw - 48px));
+  max-width: calc(100vw - 32px);
+  height: min(720px, calc(100dvh - 48px));
+  max-height: min(720px, calc(100dvh - 48px));
+  margin-inline: auto;
+  border-radius: var(--radius-lg);
+  background: var(--ui-surface);
+  box-shadow: 0 20px 48px -12px rgba(15, 34, 64, 0.22), 0 0 0 1px var(--ui-divider);
+  font-family: var(--font-general-sans), sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.modal :global(.modal-conteudo) { height: 100%; max-height: none; overflow: hidden; background: var(--ui-surface); }
+/* A regra das fichas do sistema: peso de letra até 500. */
+.modal strong, .modal b { font-weight: 500; }
+.layout { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+/* O quadro recebe só o foco inicial (programático), nunca pelo Tab: sem anel. */
+.layout:focus { outline: none; }
+.rolagem { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.rolagem:focus { outline: none; }
+.rolagem:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: -2px; }
+
+/* ---------------------------------------------------------------- capa */
+
+.capa {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "avatar nome acoes";
+  align-items: center;
+  gap: 12px 16px;
+  padding: 16px 20px 16px 24px;
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  flex: none;
+}
+.avatar { grid-area: avatar; box-shadow: 0 0 0 2px var(--ui-surface), 0 0 0 3px var(--ui-divider); }
+.nome { grid-area: nome; display: grid; gap: 2px; min-width: 0; }
+.tipo { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-muted); font-size: 12px; }
+.tipo svg { flex: none; }
+.linhaDoTitulo { display: flex; align-items: center; gap: 4px 10px; min-width: 0; }
+.linhaDoTitulo > span { flex: none; }
+.titulo { min-width: 0; margin: 0; color: var(--ui-text); font-size: 20px; font-weight: 500; line-height: 1.25; letter-spacing: -0.005em; overflow-wrap: anywhere; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin: 0; color: var(--ui-muted); font-size: 13px; }
+.cliente { color: var(--ui-text); font-weight: 500; text-decoration: none; }
+.empresa { display: inline-flex; align-items: center; gap: 6px; }
+.empresa::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--color-blue-600); }
+.waze::before { background: var(--color-navy-850); }
+.acoes { grid-area: acoes; display: flex; align-items: center; gap: 8px; }
+
+.botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px 0 10px;
+  border: 1px solid var(--ui-divider);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--ui-text);
+  font: 500 12px/1 var(--font-general-sans), sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard);
+}
+.botao:hover { background: var(--ui-subtle); color: var(--ui-primary); }
+.botao:focus { outline: none; }
+.botao:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+.botaoIcone { display: grid; place-items: center; }
+.botaoIcone svg { width: 15px; height: 15px; }
+.entrada .botaoIcone { color: var(--color-blue-700); }
+.saida .botaoIcone { color: var(--ui-danger); }
+.redondo { width: 32px; padding: 0; border-radius: 50%; }
+.curto { display: none; }
+
+/* ---------------------------------------------------------------- links de seção da página inteira */
+
+.abas { display: flex; gap: 6px; padding: 10px 20px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--ui-divider); background: var(--ui-surface); flex: none; }
+.abas::-webkit-scrollbar { display: none; }
+.aba {
+  --cor: var(--color-navy-850);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--ui-muted);
+  font: 500 13px/1 var(--font-general-sans), sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.aba svg { width: 15px; height: 15px; color: var(--cor); }
+.aba:hover { color: var(--ui-text); background: var(--ui-subtle); }
+.aba:focus { outline: none; }
+.aba:focus-visible { outline: 2px solid var(--cor); outline-offset: 2px; }
+.conta { color: var(--ui-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.abaEntradas { --cor: var(--color-blue-700); }
+.abaSaidas { --cor: var(--ui-danger); }
+.abaMaterial { --cor: var(--color-navy-800); }
+.abaCompras { --cor: var(--color-blue-700); }
+
+.aviso { margin: 16px 24px 0; }
+.painel { display: grid; align-content: start; gap: 16px; min-width: 0; padding: 20px 24px 26px; }
+
+/* ---------------------------------------------------------------- página inteira */
+
+/* `flex: none`: a página de Clientes é uma coluna flex de altura fixa; sem isto, a ficha encolhe e a capa some. */
+.pagina { display: grid; flex: none; gap: 0; min-width: 0; overflow: clip; border: 1px solid var(--ui-divider); border-radius: var(--radius-lg); background: var(--ui-surface); }
+.pagina strong, .pagina b { font-weight: 500; }
+.voltar { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; }
+.voltar a { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-muted); font-size: 13px; text-decoration: none; }
+.voltar a:hover { color: var(--ui-primary); }
+.voltar a:focus { outline: none; }
+.voltar a:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; border-radius: 4px; }
+.visaoNaPagina { display: grid; gap: 12px; min-width: 0; }
+.visaoNaPagina > h2 { margin: 0; color: var(--ui-text); font-size: 16px; font-weight: 500; }
+
+/* ---------------------------------------------------------------- telas menores */
+
+@media (max-width: 768px) {
+  .modal:global(.modal) { width: calc(100vw - 16px); max-width: calc(100vw - 16px); height: calc(100dvh - 16px); max-height: calc(100dvh - 16px); }
+  /* No celular a capa rola junto com o conteúdo; as abas ficam presas no topo. */
+  .layout { overflow-y: auto; }
+  .rolagem { flex: none; overflow: visible; }
+  .layout > .abasDoModal { position: sticky; top: 0; z-index: 3; }
+  .capa { padding: 14px 16px; gap: 4px 12px; }
+  .modal .capa { grid-template-areas: "avatar tipo acoes" "avatar titulo titulo" ". meta meta"; }
+  .modal .nome { display: contents; }
+  .modal .tipo { grid-area: tipo; }
+  .modal .linhaDoTitulo { grid-area: titulo; }
+  .modal .meta { grid-area: meta; }
+  .avatar { width: 44px !important; height: 44px !important; }
+  .titulo { font-size: 17px; }
+  .inicio { display: none; }
+  .longo { display: none; }
+  .curto { display: inline; }
+  .aviso { margin: 12px 16px 0; }
+  .painel { gap: 12px; padding: 14px 12px 20px; }
+}
+
+@media (max-width: 420px) {
+  .abasDoModal button svg { display: none; }
+}
