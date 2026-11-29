@@ -655,7 +655,7 @@ describe.skipIf(!HABILITADO)("motor dos relatórios no Postgres", () => {
         FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang
        WHERE p.pronamespace = 'plugga_security'::regnamespace AND p.proname LIKE 'relatorio\\_%'
        ORDER BY p.proname`;
-    expect(formas.map((f) => f.nome)).toEqual(["relatorio_lancamentos", "relatorio_opcoes", "relatorio_plano", "relatorio_resultado"]);
+    expect(formas.map((f) => f.nome)).toEqual(["relatorio_exportacao", "relatorio_lancamentos", "relatorio_opcoes", "relatorio_plano", "relatorio_resultado"]);
     for (const f of formas) expect(f, f.nome).toMatchObject({ definer: true, fixo: true, estatica: true, publico: false, runtime: true, confereATela: true });
   }, PRAZO_MS);
 });

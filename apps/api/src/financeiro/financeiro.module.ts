@@ -27,6 +27,10 @@ import { PrismaRelatoriosSalvosRepository } from "./prisma-relatorios-salvos.rep
 import { RESUMIDOR_DE_RELATORIOS } from "./relatorios-salvos.rules";
 import { RelatoriosSalvosController } from "./relatorios-salvos.controller";
 import { RelatoriosSalvosService } from "./relatorios-salvos.service";
+import { RelatoriosExportacaoController } from "./relatorios-exportacao.controller";
+import { RelatorioPdf } from "./relatorios-exportacao.pdf";
+import { RelatoriosExportacaoService } from "./relatorios-exportacao.service";
+import { PrismaRelatoriosExportacaoRepository } from "./prisma-relatorios-exportacao.repository";
 import { ReflexosDoLancamento } from "./reflexo-do-lancamento";
 import { NotasFiscaisController } from "./notas-fiscais.controller";
 import { NotasFiscaisService } from "./notas-fiscais.service";
@@ -40,7 +44,7 @@ import { PrismaNotasFiscaisRepository } from "./prisma-notas-fiscais.repository"
  */
 @Module({
   imports: [AuditModule, CoreModule, PrismaModule],
-  controllers: [FinanceiroController, CadastrosDoFinanceiroController, ConciliacaoController, TransferenciasController, RelatoriosDoFinanceiroController, RelatoriosController, RelatoriosSalvosController, CentroDeCustoController, NotasFiscaisController],
+  controllers: [FinanceiroController, CadastrosDoFinanceiroController, ConciliacaoController, TransferenciasController, RelatoriosDoFinanceiroController, RelatoriosController, RelatoriosSalvosController, RelatoriosExportacaoController, CentroDeCustoController, NotasFiscaisController],
   providers: [
     FinanceiroHabilitadoGuard,
     PrismaCadastrosDoFinanceiroRepository,
@@ -56,6 +60,9 @@ import { PrismaNotasFiscaisRepository } from "./prisma-notas-fiscais.repository"
     RelatoriosService,
     PrismaRelatoriosSalvosRepository,
     RelatoriosSalvosService,
+    PrismaRelatoriosExportacaoRepository,
+    RelatorioPdf,
+    RelatoriosExportacaoService,
     // O resumo de cada relatório da lista é do motor (R3a), calculado na sessão de quem lê.
     { provide: RESUMIDOR_DE_RELATORIOS, useExisting: RelatoriosService },
     CentroDeCustoService,

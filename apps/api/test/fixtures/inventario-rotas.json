@@ -2348,6 +2348,21 @@
   },
   {
     "metodo": "GET",
+    "caminho": "/financeiro/relatorios/exportar",
+    "controller": "RelatoriosExportacaoController.exportar",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.relatorios",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
     "caminho": "/financeiro/relatorios/opcoes",
     "controller": "RelatoriosController.opcoes",
     "acesso": "acesso",
@@ -2470,6 +2485,21 @@
       "AcessoGuard",
       "OriginCheckGuard",
       "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
+    "caminho": "/financeiro/relatorios/salvos/:id/exportar",
+    "controller": "RelatoriosExportacaoController.exportarSalvo",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.relatorios",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard"
     ]
   },
   {
