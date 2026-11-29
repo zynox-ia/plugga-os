@@ -15,3 +15,44 @@
 .grupo:first-child .grupoRotulo {
   padding-top: 4px;
 }
+
+/* A caixa de seleção da opção, no menu de várias escolhas: a mesma do Checkbox do sistema, sem ser um controle à parte. */
+.caixa {
+  display: inline-grid;
+  flex: none;
+  place-content: center;
+  inline-size: 18px;
+  block-size: 18px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-surface);
+  color: white;
+}
+
+.caixa[data-marcada] {
+  border-color: var(--ui-primary);
+  background: var(--ui-primary);
+}
+
+.rodape {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 4px 8px;
+  border-top: 1px solid var(--ui-divider);
+}
+
+.limpar {
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ui-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.limpar:hover { background: var(--ui-focus-bg); }
+:global(html:not([data-entrada="mouse"])) .limpar:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 1px; }

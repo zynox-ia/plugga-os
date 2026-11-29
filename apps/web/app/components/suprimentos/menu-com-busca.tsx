@@ -36,7 +36,7 @@ export type OpcaoDoMenu = {
   grupo?: string;
 };
 
-function ListaDoMenu({ id, rotulo, opcoes, valor, aoEscolher, aoFechar, variante, iconePadrao, sempreComBusca, dicaDaBusca = "Buscar…", aoBuscar, buscando = false }: {
+export function ListaDoMenu({ id, rotulo, opcoes, valor, aoEscolher, aoFechar, variante, iconePadrao, sempreComBusca, dicaDaBusca = "Buscar…", aoBuscar, buscando = false, marcados }: {
   id: string; rotulo: string; opcoes: readonly OpcaoDoMenu[]; valor: string | undefined;
   aoEscolher: (v: string) => void; aoFechar: () => void; variante: "campo" | "filtro";
   /** Ícone das opções que não trazem o seu (o do gatilho): toda opção tem ícone antes do rótulo, como no SelectField. */
@@ -46,6 +46,8 @@ function ListaDoMenu({ id, rotulo, opcoes, valor, aoEscolher, aoFechar, variante
   aoBuscar?: (texto: string) => void;
   /** A busca no servidor ainda não respondeu: a lista é a da busca anterior, então nada se escolhe até ela chegar. */
   buscando?: boolean;
+  /** Escolha de várias opções: as marcadas (cada uma com a caixa de seleção); quem usa mantém o menu aberto a cada toque. */
+  marcados?: ReadonlySet<string>;
 }) {
   const [busca, setBusca] = useState("");
   const [focada, setFocada] = useState<string>();
@@ -53,7 +55,7 @@ function ListaDoMenu({ id, rotulo, opcoes, valor, aoEscolher, aoFechar, variante
   const comBusca = temBusca(opcoes.length, sempreComBusca);
   const visiveis = useMemo(() => (aoBuscar ? opcoes : filtrarOpcoes(opcoes, busca)), [aoBuscar, busca, opcoes]);
   // No diálogo (sempreComBusca), a lista é uma parada do Tab; nos demais, só as setas chegam às opções.
-  const noTab = sempreComBusca ? opcaoNoTab(visiveis, focada, valor) : undefined;
+  const noTab = sempreComBusca ? opcaoNoTab(visiveis, focada, marcados ? [...marcados][0] : valor) : undefined;
   const aviso = avisoDaLista(opcoes.length, visiveis.length, buscando);
   const rica = opcoes.some((o) => o.description || o.aside);
 
@@ -76,18 +78,19 @@ function ListaDoMenu({ id, rotulo, opcoes, valor, aoEscolher, aoFechar, variante
 
   const classeItem = variante === "filtro" ? `ui-select-item ${estilosPipelines.popoverItem} ${estilosFiltro.opcao}` : "ui-select-item";
   const opcao = (o: OpcaoDoMenu) => {
-    const marcado = o.value === valor;
+    const marcado = marcados ? marcados.has(o.value) : o.value === valor;
     return <div key={o.value} role="option" tabIndex={o.value === noTab ? 0 : -1} onFocus={sempreComBusca ? () => setFocada(o.value) : undefined} data-valor={o.value} aria-selected={marcado} aria-disabled={o.disabled || buscando || undefined}
       data-state={marcado ? "checked" : "unchecked"}
       className={`${classeItem} ${rica ? styles.opcaoRica : ""} ${variante === "filtro" && marcado ? estilosPipelines.popoverItemAtivo : ""}`}
       onMouseMove={(e) => { if (document.activeElement !== e.currentTarget && !o.disabled) e.currentTarget.focus({ preventScroll: true }); }}
       onClick={() => { if (escolhaPermitida(o, buscando)) aoEscolher(o.value); }}>
       <span className="ui-option-label">
+        {marcados ? <span className={estilosGrupo.caixa} data-marcada={marcado || undefined} aria-hidden="true">{marcado ? <CheckIcon size={12} strokeWidth={3} /> : null}</span> : null}
         <span className="ui-option-icon" aria-hidden="true">{o.icon ?? iconePadrao}</span>
         {rica ? <span className={styles.opcaoTextos}><span className={styles.opcaoNome}>{o.label}</span>{o.description ? <small>{o.description}</small> : null}</span> : <span>{o.label}</span>}
       </span>
       {o.aside ? <span className={`${styles.opcaoValor} ${o.tone ? styles[`opcaoValor_${o.tone}`] : ""}`}>{o.aside}</span> : null}
-      <span className="ui-select-indicator">{marcado ? <CheckIcon size={16} aria-hidden="true" /> : null}</span>
+      {marcados ? null : <span className="ui-select-indicator">{marcado ? <CheckIcon size={16} aria-hidden="true" /> : null}</span>}
     </div>;
   };
   return <>
@@ -100,7 +103,7 @@ function ListaDoMenu({ id, rotulo, opcoes, valor, aoEscolher, aoFechar, variante
           else if (e.key === "Enter") { e.preventDefault(); const primeira = opcaoDoEnter(visiveis, buscando); if (primeira) aoEscolher(primeira.value); }
         }} />
     </div> : null}
-    <div ref={lista} id={`${id}-lista`} role="listbox" aria-label={rotulo} aria-busy={buscando || undefined} className={`ui-select-viewport ${styles.menuLista}`} onKeyDown={teclar}>
+    <div ref={lista} id={`${id}-lista`} role="listbox" aria-label={rotulo} aria-multiselectable={marcados ? true : undefined} aria-busy={buscando || undefined} className={`ui-select-viewport ${styles.menuLista}`} onKeyDown={teclar}>
       {/* Com a busca filtrando, o grupo que fica sem opção some junto com o rótulo. */}
       {agruparOpcoes(visiveis).map(({ grupo, opcoes: doGrupo }, indice) => grupo === undefined
         ? doGrupo.map(opcao)
@@ -116,7 +119,7 @@ function ListaDoMenu({ id, rotulo, opcoes, valor, aoEscolher, aoFechar, variante
 }
 
 /** Ao abrir, o foco vai para a busca (se houver) ou para a opção marcada. */
-function focarAoAbrir(evento: Event, valor: string | undefined) {
+export function focarAoAbrir(evento: Event, valor: string | undefined) {
   evento.preventDefault();
   const painel = evento.currentTarget as HTMLElement;
   requestAnimationFrame(() => {

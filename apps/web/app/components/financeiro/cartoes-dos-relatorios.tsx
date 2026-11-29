@@ -1,31 +1,42 @@
 "use client";
 
+import type { RelatorioSalvo } from "@plugga/shared";
 import { ArrowUpRight, CalendarDays, Pencil } from "lucide-react";
 import type { CSSProperties } from "react";
 
-import { baseDoRelatorio, periodoLegivel, reais, rotulosDasBases, type RelatorioSalvo } from "../../lib/prototipo-relatorios";
-import { diaLegivel, quantosLancamentos } from "../../lib/relatorios-do-financeiro";
+import {
+  baseDoItem, diaDoInstanteEmManaus, diaLegivel, nomeDoAutor, numerosDoCard, periodoDoItem, periodoLegivel, porcento, quantosLancamentos, reais, rotulosDasBases,
+  type ItemDoRelatorio, type LadoDoCard,
+} from "../../lib/relatorios";
 import clientes from "../clientes/tela-clientes.module.css";
 import estilosLista from "../pipelines/lista-de-negocios.module.css";
 import { ShellCard, ShellTable } from "../plugga-shell";
 import { Button } from "../ui";
 import centro from "./centro-de-custo.module.css";
 import cards from "./lancamentos.module.css";
-import { ICONE_DO_MODELO, LinhaDoRelatorio, numerosDoRelatorio, porcento, type ItemDoRelatorio } from "./partes-dos-relatorios";
-import styles from "./prototipo-relatorios.module.css";
+import { ICONE_DO_MODELO, LinhaDoRelatorio } from "./partes-dos-relatorios";
+import styles from "./relatorios.module.css";
 
 /**
  * O card e a lista dos relatórios (PLU-360), na família do Centro de custo: o tipo da análise e a empresa sob o
  * nome; o período como dado próprio; o Resultado em destaque; Entradas e Saídas lado a lado com a barra da
- * proporção entre elas. O relatório de um lado só destaca o total do lado e a maior categoria.
+ * proporção entre elas. O relatório de um lado só destaca o total do lado e a maior categoria. O nome do autor
+ * aparece discreto no rodapé; Editar só para quem pode (o autor e a gerência do Financeiro). Se o resumo de um
+ * relatório não pôde ser calculado, o card mostra o motivo e os outros seguem.
  */
 
-export type AcoesDoRelatorio = { aoAbrir: (relatorio: RelatorioSalvo) => void; aoEditar: (relatorio: RelatorioSalvo) => void };
+export type AcoesDoRelatorio = {
+  hoje: string;
+  /** Editar só aparece para o autor e para a gerência; o banco recusa o resto. */
+  podeEditar: (relatorio: RelatorioSalvo) => boolean;
+  aoAbrir: (relatorio: RelatorioSalvo) => void;
+  aoEditar: (relatorio: RelatorioSalvo) => void;
+};
 
-function Botoes({ relatorio, aoAbrir, aoEditar }: { relatorio: RelatorioSalvo } & AcoesDoRelatorio) {
+function Botoes({ relatorio, aoAbrir, aoEditar, podeEditar }: { relatorio: RelatorioSalvo } & AcoesDoRelatorio) {
   return <>
-    <Button variant="secondary" size="sm" className={centro.botaoDoRodape} iconOnly icon={<Pencil size={14} />}
-      aria-label={`Editar ${relatorio.nome}`} title="Editar relatório" onClick={() => aoEditar(relatorio)} />
+    {podeEditar(relatorio) ? <Button variant="secondary" size="sm" className={centro.botaoDoRodape} iconOnly icon={<Pencil size={14} />}
+      aria-label={`Editar ${relatorio.nome}`} title="Editar relatório" onClick={() => aoEditar(relatorio)} /> : null}
     <Button variant="secondary" size="sm" className={centro.botaoDoRodape} iconOnly icon={<ArrowUpRight size={14} />}
       aria-label={`Abrir ${relatorio.nome}`} title="Abrir relatório" onClick={() => aoAbrir(relatorio)} />
   </>;
@@ -36,47 +47,53 @@ function Proporcao({ parte, rotulo, sentido }: { parte: number; rotulo: string; 
     style={{ "--parte": `${Math.round(parte * 1000) / 10}%` } as CSSProperties}><i /><i /></span>;
 }
 
+const total = (lado: LadoDoCard | null) => lado?.total ?? 0;
+
 function CardDoRelatorio({ item, indice, ...acoes }: { item: ItemDoRelatorio; indice: number } & AcoesDoRelatorio) {
-  const { relatorio, resultado } = item;
-  const { filtros, modelo } = relatorio;
-  const n = numerosDoRelatorio(item);
+  const { relatorio, resumo, erro } = item;
+  const { modelo, filtros } = relatorio;
+  const n = resumo ? numerosDoCard(resumo) : null;
   const Icone = ICONE_DO_MODELO[modelo];
-  const sentido = n.tipo === "entrada" ? styles.entrada : styles.saida;
+  const periodo = periodoDoItem(item, acoes.hoje);
+  const geradoEm = diaDoInstanteEmManaus(relatorio.updatedAt);
+  const sentido = n?.tipo === "entrada" ? styles.entrada : styles.saida;
   return <article className={`${clientes.card} ${cards.card} ${centro.cardCompacto} ${cards.entra}`} style={{ "--i": indice } as CSSProperties}
     aria-label={relatorio.nome}>
     <div className={centro.topoDoCard}>
       <span className={`${cards.caixa} ${centro.caixaCompacta}`} aria-hidden="true"><Icone size={18} /></span>
       <div className={centro.quemDoCard}>
         <h3><button type="button" className={styles.tituloDoCard} onClick={() => acoes.aoAbrir(relatorio)}>{relatorio.nome}</button></h3>
-        <LinhaDoRelatorio relatorio={relatorio} classe={`${cards.canto} ${centro.metaDoCard} ${styles.linhaDoCard}`} />
+        <LinhaDoRelatorio modelo={modelo} filtros={filtros} classe={`${cards.canto} ${centro.metaDoCard} ${styles.linhaDoCard}`} />
       </div>
     </div>
     <p className={styles.periodoDoCard}>
       <CalendarDays size={14} aria-hidden="true" />
-      <span>{periodoLegivel(filtros.de, filtros.ate)}</span>
-      <small>{rotulosDasBases[baseDoRelatorio(modelo, filtros)]}</small>
+      <span>{periodoLegivel(periodo.de, periodo.ate)}</span>
+      <small>{rotulosDasBases[baseDoItem(item)]}</small>
     </p>
-    <div className={styles.destaque}>
-      <span>{n.tipo ? (n.tipo === "entrada" ? "Entradas no período" : "Saídas no período") : "Resultado"}</span>
-      <strong className={n.tipo ? sentido : resultado.saldo < 0 ? centro.negativo : undefined}>{reais(n.tipo ? n.lado : resultado.saldo)}</strong>
-    </div>
-    {n.tipo ? <>
-      <dl className={centro.numerosDoCard}>
-        <div><dt>Lançamentos</dt><dd>{n.lancamentos}</dd></div>
-        <div><dt>Maior categoria</dt><dd title={n.maior?.nome}>{n.maior ? `${n.maior.nome} · ${porcento(n.maior.parte)}` : "—"}</dd></div>
-      </dl>
-      <Proporcao parte={n.maior?.parte ?? 0} sentido={n.tipo === "entrada" ? "entrada" : "saida"}
-        rotulo={n.maior ? `${n.maior.nome}: ${porcento(n.maior.parte)} do total` : "Sem lançamentos"} />
-    </> : <>
-      <dl className={centro.numerosDoCard}>
-        <div><dt>Entradas</dt><dd className={styles.entrada}>{reais(resultado.entradas.total)}</dd></div>
-        <div><dt>Saídas</dt><dd className={styles.saida}>{reais(resultado.saidas.total)}</dd></div>
-      </dl>
-      <Proporcao parte={n.parteDasEntradas} rotulo={`Entradas ${porcento(n.parteDasEntradas)}; saídas ${porcento(1 - n.parteDasEntradas)}`} />
-    </>}
+    {resumo && n ? <>
+      <div className={styles.destaque}>
+        <span>{n.tipo ? (n.tipo === "entrada" ? "Entradas no período" : "Saídas no período") : "Resultado"}</span>
+        <strong className={n.tipo ? sentido : (resumo.saldo ?? 0) < 0 ? centro.negativo : undefined}>{reais(n.tipo ? n.lado : resumo.saldo ?? 0)}</strong>
+      </div>
+      {n.tipo ? <>
+        <dl className={centro.numerosDoCard}>
+          <div><dt>Lançamentos</dt><dd>{n.lancamentos}</dd></div>
+          <div><dt>Maior categoria</dt><dd title={n.maior?.nome}>{n.maior ? `${n.maior.nome} · ${porcento(n.maior.parte)}` : "—"}</dd></div>
+        </dl>
+        <Proporcao parte={n.maior?.parte ?? 0} sentido={n.tipo}
+          rotulo={n.maior ? `${n.maior.nome}: ${porcento(n.maior.parte)} do total` : "Sem lançamentos"} />
+      </> : <>
+        <dl className={centro.numerosDoCard}>
+          <div><dt>Entradas</dt><dd className={styles.entrada}>{reais(total(resumo.entradas))}</dd></div>
+          <div><dt>Saídas</dt><dd className={styles.saida}>{reais(total(resumo.saidas))}</dd></div>
+        </dl>
+        <Proporcao parte={n.parteDasEntradas} rotulo={`Entradas ${porcento(n.parteDasEntradas)}; saídas ${porcento(1 - n.parteDasEntradas)}`} />
+      </>}
+    </> : <p className={styles.erroDoCard} role="alert">{erro ?? "Não foi possível calcular este relatório."}</p>}
     <footer className={`${cards.rodape} ${centro.rodapeCompacto}`}>
-      <span className={cards.prazo}><span>Gerado em <time dateTime={relatorio.geradoEm}>{diaLegivel(relatorio.geradoEm)}</time></span>
-        <small>{quantosLancamentos(n.lancamentos)}</small></span>
+      <span className={cards.prazo}><span>Gerado em <time dateTime={geradoEm}>{diaLegivel(geradoEm)}</time></span>
+        <small className={styles.autorDoCard} title={`Criado por ${nomeDoAutor(relatorio.autor)}`}>{n ? `${quantosLancamentos(n.lancamentos)} · ` : ""}{nomeDoAutor(relatorio.autor)}</small></span>
       <Botoes relatorio={relatorio} {...acoes} />
     </footer>
   </article>;
@@ -106,30 +123,32 @@ export function ListaDosRelatorios({ itens, ...acoes }: { itens: ItemDoRelatorio
           <thead><tr><th scope="col">Relatório</th><th scope="col">Período</th><th scope="col">Entradas</th><th scope="col">Saídas</th>
             <th scope="col">Resultado</th><th scope="col">Gerado em</th><th scope="col"><span className="sr-only">Ações</span></th></tr></thead>
           <tbody>{itens.map((item, indice) => {
-            const { relatorio, resultado } = item;
-            const { filtros, modelo } = relatorio;
-            const n = numerosDoRelatorio(item);
+            const { relatorio, resumo, erro } = item;
+            const { modelo, filtros } = relatorio;
+            const n = resumo ? numerosDoCard(resumo) : null;
             const Icone = ICONE_DO_MODELO[modelo];
-            const contagem = (lado: typeof resultado.entradas) => quantosLancamentos(lado.grupos.reduce((s, g) => s + g.linhas.reduce((t, l) => t + l.lancamentos.length, 0), 0));
+            const periodo = periodoDoItem(item, acoes.hoje);
+            const geradoEm = diaDoInstanteEmManaus(relatorio.updatedAt);
+            const contagem = (lado: LadoDoCard | null) => (lado ? quantosLancamentos(lado.quantidade) : undefined);
             return <tr key={relatorio.id} className={`${centro.linhaDoProjeto} ${centro.entra}`} style={{ "--i": indice } as CSSProperties}
               onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a")) acoes.aoAbrir(relatorio); }}>
               <td data-l="Relatório"><div className={estilosLista.oportunidade}>
                 <span className={estilosLista.iconeOportunidade} aria-hidden="true"><Icone size={16} /></span>
                 <div className="celula-lead-bloco">
                   <button type="button" className={`lead-nome ${estilosLista.titulo}`} title={relatorio.nome} onClick={() => acoes.aoAbrir(relatorio)}>{relatorio.nome}</button>
-                  <LinhaDoRelatorio relatorio={relatorio} classe={`${centro.subLinha} ${styles.linhaDaLista}`} />
+                  <LinhaDoRelatorio modelo={modelo} filtros={filtros} classe={`${centro.subLinha} ${styles.linhaDaLista}`} />
+                  {!resumo ? <small className={styles.erroDaLista} role="alert">{erro ?? "Não foi possível calcular este relatório."}</small> : null}
                 </div>
               </div></td>
               <td data-l="Período"><div className={estilosLista.valor}>
-                <strong>{periodoLegivel(filtros.de, filtros.ate)}</strong><small>{rotulosDasBases[baseDoRelatorio(modelo, filtros)]}</small>
+                <strong>{periodoLegivel(periodo.de, periodo.ate)}</strong><small>{rotulosDasBases[baseDoItem(item)]}</small>
               </div></td>
-              <td data-l="Entradas"><Valor centavos={n.tipo === "saida" ? null : resultado.entradas.total} classe={styles.entrada}
-                nota={n.tipo === "saida" ? undefined : contagem(resultado.entradas)} /></td>
-              <td data-l="Saídas"><Valor centavos={n.tipo === "entrada" ? null : resultado.saidas.total} classe={styles.saida}
-                nota={n.tipo === "entrada" ? undefined : contagem(resultado.saidas)} /></td>
-              <td data-l="Resultado"><Valor centavos={n.tipo ? null : resultado.saldo} classe={resultado.saldo < 0 ? centro.negativo : undefined}
-                nota={!n.tipo && resultado.entradas.total ? `margem ${porcento(resultado.saldo / resultado.entradas.total)}` : undefined} /></td>
-              <td data-l="Gerado em"><div className={estilosLista.valor}><strong><time dateTime={relatorio.geradoEm}>{diaLegivel(relatorio.geradoEm)}</time></strong></div></td>
+              <td data-l="Entradas"><Valor centavos={resumo && n?.tipo !== "saida" ? total(resumo.entradas) : null} classe={styles.entrada} nota={resumo && n?.tipo !== "saida" ? contagem(resumo.entradas) : undefined} /></td>
+              <td data-l="Saídas"><Valor centavos={resumo && n?.tipo !== "entrada" ? total(resumo.saidas) : null} classe={styles.saida} nota={resumo && n?.tipo !== "entrada" ? contagem(resumo.saidas) : undefined} /></td>
+              <td data-l="Resultado"><Valor centavos={resumo && !n?.tipo ? resumo.saldo : null} classe={(resumo?.saldo ?? 0) < 0 ? centro.negativo : undefined}
+                nota={resumo && !n?.tipo && total(resumo.entradas) ? `margem ${porcento((resumo.saldo ?? 0) / total(resumo.entradas))}` : undefined} /></td>
+              <td data-l="Gerado em"><div className={estilosLista.valor}><strong><time dateTime={geradoEm}>{diaLegivel(geradoEm)}</time></strong>
+                <small className={styles.autorDaLista} title={`Criado por ${nomeDoAutor(relatorio.autor)}`}>{nomeDoAutor(relatorio.autor)}</small></div></td>
               <td><div className={`${estilosLista.acoesLinha} ${styles.acoesDaLinha}`}><Botoes relatorio={relatorio} {...acoes} /></div></td>
             </tr>;
           })}</tbody>

@@ -1,25 +1,27 @@
 "use client";
 
+import { relatorioSalvoSchema, type OpcoesDosRelatorios, type RelatorioSalvo } from "@plugga/shared";
 import { Building2, CalendarDays, FileText, Filter, Layers, LayoutGrid, List } from "lucide-react";
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type KeyboardEvent } from "react";
 
-import { baseDoRelatorio, gerarRelatorio, rotulosDasBases, type CategoriaDoPlano, type Lancamento, type RelatorioSalvo } from "../../lib/prototipo-relatorios";
+import { baseDoItem, empresaUnica, mensagemDoErro, podeMexerNoRelatorio, rotulosDasBases, type ItemDoRelatorio } from "../../lib/relatorios";
 import { BarraFixa, CampoDaFolha, classeDaPaginaComBarra } from "../barra-fixa";
 import clientes from "../clientes/tela-clientes.module.css";
 import pipelines from "../pipelines/tela-pipelines.module.css";
 import { PontoDaEmpresa } from "../suprimentos/empresa";
 import { FiltroComBusca } from "../suprimentos/menu-com-busca";
-import { Button, IconPlus, IconSearch } from "../ui";
+import { Alert, Button, IconPlus, IconSearch } from "../ui";
 import { CardsDosRelatorios, ListaDosRelatorios, type AcoesDoRelatorio } from "./cartoes-dos-relatorios";
 import centro from "./centro-de-custo.module.css";
-import { FiltrosDoPrototipoDeRelatorios, type ModeloSalvo } from "./filtros-do-prototipo-de-relatorios";
+import { FichaDoRelatorio } from "./ficha-do-relatorio";
+import { FiltrosDoRelatorio, type DadosDoRelatorio } from "./filtros-do-relatorio";
 import { nomeDaEmpresa, SEM_EMPRESA } from "./partes-dos-relatorios";
-import styles from "./prototipo-relatorios.module.css";
-import { ResultadoDoPrototipoDeRelatorios } from "./resultado-do-prototipo-de-relatorios";
+import styles from "./relatorios.module.css";
 
 const visoes = [{ value: "cards", label: "Cards", icon: <LayoutGrid size={15} /> }, { value: "lista", label: "Lista", icon: <List size={15} /> }];
-const semEmpresa = SEM_EMPRESA;
 const normalizar = (texto: string) => texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR");
+const empresasDoFiltro = ["plugga", "waze"] as const;
 
 function navegarVisao(evento: KeyboardEvent<HTMLDivElement>) {
   const botoes = evento.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
@@ -32,42 +34,68 @@ function navegarVisao(evento: KeyboardEvent<HTMLDivElement>) {
   proximo.focus();
 }
 
-export function PrototipoRelatoriosView({ hoje, categorias, lancamentos, salvos: iniciais }: {
-  hoje: string; categorias: readonly CategoriaDoPlano[]; lancamentos: readonly Lancamento[]; salvos: RelatorioSalvo[];
+async function gravar(url: string, metodo: "POST" | "PATCH", corpo: object): Promise<{ relatorio: RelatorioSalvo } | { erro: string }> {
+  try {
+    const resposta = await fetch(url, { method: metodo, headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) });
+    const dados: unknown = await resposta.json().catch(() => null);
+    if (!resposta.ok) return { erro: mensagemDoErro(dados, "Não foi possível salvar o relatório. Tente de novo.") };
+    const lido = relatorioSalvoSchema.safeParse(dados);
+    return lido.success ? { relatorio: lido.data } : { erro: "A resposta do servidor não pôde ser lida." };
+  } catch {
+    return { erro: "Sem conexão com o servidor. Tente de novo." };
+  }
+}
+
+const URL_DOS_SALVOS = "/api/financeiro/relatorios/salvos";
+
+/**
+ * Relatórios do Financeiro (PLU-360): a lista de relatórios da equipe (cards ou lista) com o resumo de cada um, lido
+ * pelo servidor na sessão de quem abre. Novo, Editar e "Salvar também como modelo" gravam pela API e a lista é lida
+ * de novo; a ficha busca o resultado ao abrir. Os modelos da equipe são os relatórios salvos de espécie `modelo`.
+ */
+export function RelatoriosView({ hoje, itens, opcoes, usuarioId, gerencia }: {
+  hoje: string; itens: ItemDoRelatorio[]; opcoes: OpcoesDosRelatorios; usuarioId: string; gerencia: boolean;
 }) {
-  const [salvos, setSalvos] = useState(iniciais);
-  const [modelosSalvos, setModelosSalvos] = useState<ModeloSalvo[]>([]);
-  const [aberto, setAberto] = useState<string | null>(null);
+  const router = useRouter();
+  const [aberto, setAberto] = useState<RelatorioSalvo | null>(null);
   const [configurando, setConfigurando] = useState<{ inicial?: RelatorioSalvo } | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
   const [visao, setVisao] = useState("cards");
   const [busca, setBusca] = useState("");
   const [empresa, setEmpresa] = useState("");
   const [base, setBase] = useState("");
-  const itens = useMemo(() => salvos.map((relatorio) => ({
-    relatorio, resultado: gerarRelatorio(relatorio.modelo, relatorio.filtros, lancamentos, hoje),
-  })), [salvos, lancamentos, hoje]);
-  const ficha = itens.find(({ relatorio }) => relatorio.id === aberto);
-  const visiveis = itens.filter(({ relatorio }) => normalizar(relatorio.nome).includes(normalizar(busca.trim()))
-    && (!empresa || (relatorio.filtros.empresa ?? semEmpresa) === empresa)
-    && (!base || baseDoRelatorio(relatorio.modelo, relatorio.filtros) === base));
-  const opcoesDeEmpresa = [...new Set(lancamentos.map((item) => item.empresa))].sort();
+  useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 8000); return () => clearTimeout(t); }, [aviso]);
+
+  const relatorios = itens.filter(({ relatorio }) => relatorio.especie === "relatorio");
+  const modelosDaEquipe = itens.filter(({ relatorio }) => relatorio.especie === "modelo").map(({ relatorio }) => relatorio);
+  const visiveis = relatorios.filter(({ relatorio }) => normalizar(relatorio.nome).includes(normalizar(busca.trim()))
+    && (!empresa || (empresaUnica(relatorio.filtros) ?? SEM_EMPRESA) === empresa)
+    && (!base || baseDoItem({ relatorio, resumo: null }) === base));
   const filtrosDaTela = [
     { label: "Empresa", icon: <Building2 />, value: empresa, onChange: setEmpresa,
-      options: [{ value: "", label: "Qualquer empresa", icon: <Building2 /> }, { value: semEmpresa, label: semEmpresa, icon: <Layers /> }, ...opcoesDeEmpresa.map((value) => ({ value, label: nomeDaEmpresa(value), icon: <PontoDaEmpresa empresa={value} /> }))] },
+      options: [{ value: "", label: "Qualquer empresa", icon: <Building2 /> }, { value: SEM_EMPRESA, label: SEM_EMPRESA, icon: <Layers /> }, ...empresasDoFiltro.map((value) => ({ value, label: nomeDaEmpresa(value), icon: <PontoDaEmpresa empresa={value} /> }))] },
     { label: "Base de data", icon: <CalendarDays />, value: base, onChange: setBase,
       options: [{ value: "", label: "Todas as bases" }, ...Object.entries(rotulosDasBases).map(([value, label]) => ({ value, label }))] },
   ];
   const quantosFiltros = [empresa, base, busca.trim()].filter(Boolean).length;
   const limpar = () => { setBusca(""); setEmpresa(""); setBase(""); };
-  const acoes: AcoesDoRelatorio = { aoAbrir: (r) => setAberto(r.id), aoEditar: (r) => setConfigurando({ inicial: r }) };
+  const podeEditar = (relatorio: RelatorioSalvo) => podeMexerNoRelatorio(relatorio, { usuarioId, gerencia });
+  const acoes: AcoesDoRelatorio = { hoje, podeEditar, aoAbrir: setAberto, aoEditar: (r) => setConfigurando({ inicial: r }) };
 
-  function gerar(config: Pick<ModeloSalvo, "nome" | "modelo" | "filtros">, nomeDoModelo?: string) {
-    const id = configurando?.inicial?.id ?? crypto.randomUUID();
-    const relatorio = { ...config, id, geradoEm: hoje };
-    setSalvos((atuais) => [relatorio, ...atuais.filter((item) => item.id !== id)]);
-    if (nomeDoModelo) setModelosSalvos((atuais) => [...atuais, { ...config, id: crypto.randomUUID(), nome: nomeDoModelo }]);
-    setAberto(id);
+  /** Grava o relatório (e, se pedido, o modelo); devolve a causa da falha ou `null` quando tudo foi salvo. */
+  async function gerar({ nome, ...definicao }: DadosDoRelatorio, nomeDoModelo?: string): Promise<string | null> {
+    const editando = configurando?.inicial;
+    const salvo = await (editando ? gravar(`${URL_DOS_SALVOS}/${editando.id}`, "PATCH", { nome, ...definicao })
+      : gravar(URL_DOS_SALVOS, "POST", { especie: "relatorio", nome, ...definicao }));
+    if ("erro" in salvo) return salvo.erro;
+    if (nomeDoModelo) {
+      const modelo = await gravar(URL_DOS_SALVOS, "POST", { especie: "modelo", nome: nomeDoModelo, ...definicao });
+      if ("erro" in modelo) setAviso(`O relatório foi salvo, mas o modelo não: ${modelo.erro}`);
+    }
+    router.refresh();
+    setAberto(salvo.relatorio);
     setConfigurando(null);
+    return null;
   }
 
   return <div className={`${clientes.pagina} ${centro.pagina} ${classeDaPaginaComBarra} ${styles.pagina}`}>
@@ -108,6 +136,7 @@ export function PrototipoRelatoriosView({ hoje, categorias, lancamentos, salvos:
       }} />
 
     <section id="relatorios-conteudo" className={`${clientes.conteudo} ${centro.conteudo}`} role="tabpanel" aria-labelledby={`relatorios-visao-${visao}`}>
+      {aviso ? <Alert tone="warning" title="Atenção">{aviso}</Alert> : null}
       {visiveis.length ? (visao === "cards" ? <CardsDosRelatorios itens={visiveis} {...acoes} /> : <ListaDosRelatorios itens={visiveis} {...acoes} />)
         : <div className="lista-negocios-vazia" role="status">
           <div className="lista-negocios-vazia-icone" aria-hidden="true">{quantosFiltros ? <Filter size={22} /> : <FileText size={22} />}</div>
@@ -116,9 +145,9 @@ export function PrototipoRelatoriosView({ hoje, categorias, lancamentos, salvos:
         </div>}
     </section>
 
-    {ficha && <ResultadoDoPrototipoDeRelatorios key={ficha.relatorio.id} {...ficha} hoje={hoje} categorias={categorias}
-      aoEditar={() => acoes.aoEditar(ficha.relatorio)} aoFechar={() => setAberto(null)} />}
-    {configurando && <FiltrosDoPrototipoDeRelatorios {...configurando} modelosSalvos={modelosSalvos} lancamentos={lancamentos} hoje={hoje}
+    {aberto && <FichaDoRelatorio key={aberto.id} relatorio={aberto} hoje={hoje} podeEditar={podeEditar(aberto)}
+      aoEditar={() => setConfigurando({ inicial: aberto })} aoFechar={() => setAberto(null)} />}
+    {configurando && <FiltrosDoRelatorio {...configurando} modelosDaEquipe={modelosDaEquipe} opcoes={opcoes} hoje={hoje}
       aoFechar={() => setConfigurando(null)} aoGerar={gerar} />}
   </div>;
 }
