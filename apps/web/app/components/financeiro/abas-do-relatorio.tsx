@@ -26,7 +26,7 @@ import vg from "./visao-geral-do-projeto.module.css";
  */
 
 export type Sentido = "entrada" | "saida";
-type Definicao = Pick<RelatorioSalvo, "modelo" | "filtros" | "periodo">;
+type Definicao = Pick<RelatorioSalvo, "modelo" | "filtros" | "periodo"> & { hoje?: string };
 
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const ICONE_DO_AGRUPAMENTO: Record<Exclude<Agrupamento, "categorias">, LucideIcon> = {

@@ -46,13 +46,14 @@ export class RelatoriosExportacaoService {
   }
 
   /** Exporta uma definição ainda não salva; sem nome, vale o do modelo. */
-  async exportar(definicao: DefinicaoDoRelatorio, formato: FormatoDeExportacao, nome?: string): Promise<ArquivoExportado> {
+  async exportar(definicao: DefinicaoDoRelatorio, formato: FormatoDeExportacao, nome?: string, hojeDaFicha?: string): Promise<ArquivoExportado> {
     const titulo = nome ?? nomeDoModelo(definicao.modelo);
-    const parametros = parametrosDoRelatorio(definicao, this.motor.hoje());
+    const hoje = this.motor.hojeDaLeitura(hojeDaFicha);
+    const parametros = parametrosDoRelatorio(definicao, hoje);
     const arquivo = (conteudo: Buffer): ArquivoExportado => ({ nome: nomeDoArquivoDoRelatorio(titulo, parametros.periodo, formato), tipo: TIPO_DO_ARQUIVO[formato], conteudo });
 
     if (formato === "pdf") {
-      const resultado = await this.motor.resultado(definicao);
+      const resultado = await this.motor.resultado(definicao, hoje);
       return arquivo(await this.pdf.render({ nome: titulo, empresas: parametros.empresas, resultado, geradoEm: this.agora() }));
     }
     if (formato === "xlsx") throw new NaoProcessavel("O Excel está indisponível por enquanto. Exporte em CSV, que abre no Excel, ou em PDF.");

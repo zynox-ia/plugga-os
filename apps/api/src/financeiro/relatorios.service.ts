@@ -14,7 +14,7 @@ import {
 } from "@plugga/shared";
 
 import { NaoProcessavel } from "../common/errors/dominio";
-import { diaEmManaus } from "../compras/dias-uteis";
+import { diaEmManaus, inicioDoDiaEmManaus } from "../compras/dias-uteis";
 import { termoDaBusca } from "./centro-de-custo.rules";
 import { ERRO_DO_BANCO_NO_RESUMO, PrismaRelatoriosRepository } from "./prisma-relatorios.repository";
 import { RELOGIO_DO_FINANCEIRO, type Relogio } from "./relogio-do-financeiro";
@@ -46,14 +46,27 @@ export class RelatoriosService {
     return diaEmManaus(this.agora());
   }
 
-  async resultado(definicao: DefinicaoDoRelatorio): Promise<ResultadoDoRelatorio> {
-    const parametros = parametrosDoRelatorio(definicao, this.hoje());
+  /**
+   * O dia de referência de uma leitura. A ficha aberta leva o `hoje` que o resultado devolveu, para a situação e o atraso
+   * (e a conta que vence nesse dia) não mudarem na virada da meia-noite de Manaus. Só vale o hoje ou o dia anterior: uma
+   * data qualquer deixaria quem consulta escolher o "hoje" do relatório.
+   */
+  hojeDaLeitura(informado?: string): string {
+    const hoje = this.hoje();
+    if (informado === undefined || informado === hoje) return hoje;
+    const ontem = diaEmManaus(new Date(inicioDoDiaEmManaus(hoje).getTime() - 3_600_000));
+    if (informado === ontem) return informado;
+    throw new NaoProcessavel("O relatório foi aberto há mais de um dia. Feche e abra de novo para ler os valores de hoje.");
+  }
+
+  async resultado(definicao: DefinicaoDoRelatorio, hoje?: string): Promise<ResultadoDoRelatorio> {
+    const parametros = parametrosDoRelatorio(definicao, this.hojeDaLeitura(hoje));
     const { linhas, cadastro } = await this.repositorio.resultado(parametros);
     return resultadoDoRelatorioSchema.parse(montarResultado(parametros, linhas, cadastro));
   }
 
-  async lancamentosDaLinha(query: LancamentosDaLinhaQuery): Promise<LancamentosDaLinha> {
-    const parametros = parametrosDoRelatorio(query.definicao, this.hoje());
+  async lancamentosDaLinha(query: LancamentosDaLinhaQuery, hoje?: string): Promise<LancamentosDaLinha> {
+    const parametros = parametrosDoRelatorio(query.definicao, this.hojeDaLeitura(hoje));
     // O lado pedido precisa ser um lado que o relatório lê; senão a linha não existe (lista vazia, sem consultar).
     if (!parametros.lados.includes(query.lado)) return lancamentosDaLinhaSchema.parse({ itens: [], total: 0, soma: "0.00" });
     const linhas = await this.repositorio.lancamentos({ ...parametros, lados: [query.lado] }, query.chaveDoGrupo, query.chaveDaLinha);

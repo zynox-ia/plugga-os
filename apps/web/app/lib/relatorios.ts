@@ -116,8 +116,10 @@ const CAMPOS_UNICOS = ["base", "situacao", "tipo", "agrupamento", "janela"] as c
  * A definição do relatório como a API a lê da query: `modelo`, o período (`atalho` OU `de` e `ate`) e os filtros soltos,
  * as listas separadas por vírgula. Lista vazia e filtro vazio não vão.
  */
-export function consultaDaDefinicao(definicao: Pick<DefinicaoDoRelatorio, "modelo" | "filtros" | "periodo">): URLSearchParams {
+export function consultaDaDefinicao(definicao: DefinicaoDaFicha): URLSearchParams {
   const consulta = new URLSearchParams({ modelo: definicao.modelo });
+  // O dia de referência que o resultado devolveu: a situação e o atraso das expansões e do arquivo seguem o dele.
+  if (definicao.hoje) consulta.set("hoje", definicao.hoje);
   if ("atalho" in definicao.periodo) consulta.set("atalho", definicao.periodo.atalho);
   else { consulta.set("de", definicao.periodo.de); consulta.set("ate", definicao.periodo.ate); }
   for (const campo of CAMPOS_EM_LISTA) {
@@ -131,7 +133,8 @@ export function consultaDaDefinicao(definicao: Pick<DefinicaoDoRelatorio, "model
   return consulta;
 }
 
-type DefinicaoDaFicha = Pick<DefinicaoDoRelatorio, "modelo" | "filtros" | "periodo">;
+/** A definição da ficha; `hoje` só existe depois do resultado, e é o dia que ele devolveu. */
+export type DefinicaoDaFicha = Pick<DefinicaoDoRelatorio, "modelo" | "filtros" | "periodo"> & { hoje?: string };
 
 /**
  * A definição que a ficha mostra: a do relatório como estava ao abrir, com o período já RESOLVIDO pelo servidor quando o
@@ -140,9 +143,11 @@ type DefinicaoDaFicha = Pick<DefinicaoDoRelatorio, "modelo" | "filtros" | "perio
  * aberta, ou o mês virar, a ficha, a categoria expandida e o arquivo continuam sendo o mesmo recorte. Os valores seguem
  * atuais. Sem resultado ainda, vale a definição capturada ao abrir.
  */
-export function definicaoDaFicha(relatorio: DefinicaoDaFicha, resultado: { periodo: { de: string; ate: string } } | null): DefinicaoDaFicha {
+export function definicaoDaFicha(relatorio: DefinicaoDaFicha, resultado: { hoje: string; periodo: { de: string; ate: string } } | null): DefinicaoDaFicha {
   const { modelo, filtros } = relatorio;
-  return { modelo, filtros, periodo: resultado ? { de: resultado.periodo.de, ate: resultado.periodo.ate } : relatorio.periodo };
+  // O `hoje` do resultado vai junto: na virada da meia-noite, a situação e o atraso (e a conta que vence nesse dia) das
+  // expansões e do arquivo seguem o dia em que a ficha foi lida.
+  return resultado ? { modelo, filtros, periodo: { de: resultado.periodo.de, ate: resultado.periodo.ate }, hoje: resultado.hoje } : { modelo, filtros, periodo: relatorio.periodo };
 }
 
 /** A consulta da exportação de uma definição (a rota `GET /financeiro/relatorios/exportar`): a definição, o formato e o nome do arquivo. */

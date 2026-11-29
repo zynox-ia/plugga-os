@@ -575,6 +575,8 @@ export type OpcoesDosRelatorios = z.infer<typeof opcoesDosRelatoriosSchema>;
 /** Os filtros em lista viajam na query separados por vírgula (`empresa=plugga,waze`); a chave repetida também vale. */
 const FILTROS_EM_LISTA: ReadonlySet<string> = new Set(["empresa", "grupo", "categoria", "cliente", "fornecedor", "projeto", "conta"]);
 const CAMPOS_DO_PERIODO = ["atalho", "de", "ate"] as const;
+/** O dia de referência da leitura (`hoje`), que a rota lê à parte: nunca é filtro do relatório. */
+const CHAVE_DO_HOJE = "hoje";
 
 function emLista(valor: unknown): unknown {
   const partes = (Array.isArray(valor) ? valor : [valor]).flatMap((parte) => (typeof parte === "string" ? parte.split(",") : [parte]));
@@ -592,12 +594,19 @@ function definicaoDaQuery(bruto: unknown, reservadas: readonly string[] = []): u
   const periodo: Record<string, unknown> = {};
   const filtros: Record<string, unknown> = {};
   for (const [chave, valor] of Object.entries(query)) {
-    if (chave === "modelo" || reservadas.includes(chave)) continue;
+    if (chave === "modelo" || chave === CHAVE_DO_HOJE || reservadas.includes(chave)) continue;
     if ((CAMPOS_DO_PERIODO as readonly string[]).includes(chave)) periodo[chave] = valor;
     else filtros[chave] = FILTROS_EM_LISTA.has(chave) ? emLista(valor) : valor;
   }
   return { modelo: query.modelo, filtros, periodo };
 }
+
+/**
+ * O `hoje` que a ficha aberta leva nas expansões e na exportação (`?hoje=AAAA-MM-DD`): o dia que o resultado devolveu,
+ * para a situação e o atraso não mudarem na virada da meia-noite com a ficha aberta. Opcional; a API só o aceita se for o
+ * hoje ou o dia anterior em Manaus.
+ */
+export const hojeDaLeituraSchema = diaDoCalendario.optional();
 
 /** `GET /financeiro/relatorios/resultado`: a definição do relatório na query, validada como a do relatório salvo. */
 export const resultadoDoRelatorioQuerySchema = z.preprocess((bruto) => definicaoDaQuery(bruto), definicaoDoRelatorioSchema);

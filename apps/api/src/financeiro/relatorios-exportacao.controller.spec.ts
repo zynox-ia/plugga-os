@@ -53,8 +53,10 @@ describe("Relatórios: a exportação por definição leva o nome do relatório 
     const res = { status: () => res, setHeader: (k: string, v: string) => { cabecalhos[k] = v; }, end: () => undefined };
     const definicao = { modelo: "categorias", filtros: {}, periodo: { de: "2026-11-01", ate: "2026-11-30" } };
     const controller = new RelatoriosExportacaoController(servico as never);
-    await controller.exportar({ formato: "csv", nome: "Fechamento", definicao } as never, res as never);
-    expect(chamadas).toEqual([[definicao, "csv", "Fechamento"]]);
+    await controller.exportar({ formato: "csv", nome: "Fechamento", definicao } as never, undefined, res as never);
+    // O hoje da ficha (o que o resultado devolveu) segue até o serviço; sem ele, o serviço usa o do relógio.
+    await controller.exportar({ formato: "csv", nome: "Fechamento", definicao } as never, "2026-11-30", res as never);
+    expect(chamadas).toEqual([[definicao, "csv", "Fechamento", undefined], [definicao, "csv", "Fechamento", "2026-11-30"]]);
     expect(cabecalhos["Cache-Control"]).toBe("no-store");
   });
 });

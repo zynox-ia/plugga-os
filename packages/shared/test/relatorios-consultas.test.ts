@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { lancamentosDaLinhaQuerySchema, opcoesDosRelatoriosQuerySchema, resultadoDoRelatorioQuerySchema } from "../dist/relatorios-do-financeiro.js";
+import { hojeDaLeituraSchema, lancamentosDaLinhaQuerySchema, opcoesDosRelatoriosQuerySchema, resultadoDoRelatorioQuerySchema } from "../dist/relatorios-do-financeiro.js";
+import { exportarRelatorioQuerySchema } from "../dist/relatorios-exportacao.js";
 
 const ID = "6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
 const OUTRO = "7a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
@@ -69,4 +70,17 @@ test("as opções aceitam as empresas em lista e a busca; nada além", () => {
   assert.equal(opcoesDosRelatoriosQuerySchema.safeParse({ ids: "nao-e-uuid" }).success, false);
   assert.equal(opcoesDosRelatoriosQuerySchema.safeParse({ ids: Array.from({ length: 201 }, () => A) }).success, false);
   assert.equal(opcoesDosRelatoriosQuerySchema.safeParse({ busca: "a".repeat(101) }).success, false);
+});
+
+test("o hoje da ficha viaja na query sem virar filtro, na definição, na linha e na exportação (PLU-360)", () => {
+  const hoje = hojeDaLeituraSchema;
+  assert.equal(hoje.safeParse("2026-11-30").success, true);
+  assert.equal(hoje.safeParse(undefined).success, true);
+  assert.equal(hoje.safeParse("30/11/2026").success, false);
+  const definicao = { modelo: "categorias", de: "2026-11-01", ate: "2026-11-30", hoje: "2026-11-30" };
+  const lida = resultadoDoRelatorioQuerySchema.safeParse(definicao);
+  assert.equal(lida.success, true);
+  assert.deepEqual(lida.data?.filtros, {});
+  assert.equal(lancamentosDaLinhaQuerySchema.safeParse({ ...definicao, lado: "saida", chaveDoGrupo: "a_vencer", chaveDaLinha: "x" }).success, true);
+  assert.equal(exportarRelatorioQuerySchema.safeParse({ ...definicao, formato: "csv" }).success, true);
 });

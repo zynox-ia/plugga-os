@@ -329,6 +329,27 @@ describe.skipIf(!HABILITADO)("motor dos relatórios, tempo e situação, no Post
     expect([aVencer.total, aVencer.soma, aVencer.itens.map((i) => i.situacao).sort()]).toEqual([2, "30.00", ["aberta", "aberta"]]);
   }, PRAZO_MS);
 
+  it("virada da meia-noite: com o hoje da ficha, a conta que vence nesse dia continua a vencer na leitura e na expansão; sem ele, a leitura já é do dia seguinte; um dia mais antigo é recusado", async () => {
+    // A ficha leu o resultado em 20/01 (hoje); a expansão chega às 00h30 de Manaus de 21/01.
+    const depoisDaMeiaNoite = new RelatoriosService(new PrismaRelatoriosRepository(prisma), () => new Date("2036-01-21T04:30:00Z"));
+    const def = definicao("abertas", daMarca("abertas"));
+    const daFicha = await como("relatorios", () => depoisDaMeiaNoite.resultado(def, HOJE));
+    expect(daFicha.hoje).toBe(HOJE);
+    expect(grupos(lado(daFicha, "saidas"))).toEqual([["A vencer", "30.00", 2], ["1 a 30 dias de atraso", "70.00", 2], ["31 a 60 dias de atraso", "110.00", 2], ["Mais de 60 dias de atraso", "70.00", 1]]);
+    const linha = lado(daFicha, "saidas").grupos.find((g) => g.chave === "a_vencer")!.linhas[0]!;
+    const expandida = lancamentosDaLinhaSchema.parse(await como("relatorios", () => depoisDaMeiaNoite.lancamentosDaLinha({ definicao: def, lado: "saida", chaveDoGrupo: "a_vencer", chaveDaLinha: linha.chave }, HOJE)));
+    expect([expandida.total, expandida.soma, expandida.itens.map((i) => i.situacao).sort()]).toEqual([2, "30.00", ["aberta", "aberta"]]);
+    // Sem o hoje da ficha, a leitura já é de 21/01: a conta que vencia em 20/01 passou para "1 a 30 dias" e saiu da expansão.
+    const doDiaSeguinte = await como("relatorios", () => depoisDaMeiaNoite.resultado(def));
+    expect([doDiaSeguinte.hoje, grupos(lado(doDiaSeguinte, "saidas"))[0]]).toEqual([somaDias(HOJE, 1), ["A vencer", "10.00", 1]]);
+    const semHoje = lancamentosDaLinhaSchema.parse(await como("relatorios", () => depoisDaMeiaNoite.lancamentosDaLinha({ definicao: def, lado: "saida", chaveDoGrupo: "a_vencer", chaveDaLinha: linha.chave })));
+    expect([semHoje.total, semHoje.soma]).toEqual([1, "10.00"]);
+    // A janela é só hoje e ontem: dois dias antes, ou um dia no futuro, não escolhem o "hoje" do relatório.
+    for (const recusado of [somaDias(HOJE, -1), somaDias(HOJE, 2)]) {
+      await expect(como("relatorios", () => depoisDaMeiaNoite.resultado(def, recusado))).rejects.toBeInstanceOf(NaoProcessavel);
+    }
+  }, PRAZO_MS);
+
   // ------------------------------------------------------------------------------------------ os tetos
 
   it("tetos de janelas (D8): o fluxo por dia cobre até 366 dias e o comparativo até 36 meses; passou, o erro diz o que reduzir", async () => {

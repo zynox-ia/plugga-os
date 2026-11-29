@@ -1,5 +1,6 @@
 import { Controller, Get, Inject, Query, UseGuards } from "@nestjs/common";
 import {
+  hojeDaLeituraSchema,
   lancamentosDaLinhaQuerySchema,
   opcoesDosRelatoriosQuerySchema,
   resultadoDoRelatorioQuerySchema,
@@ -31,14 +32,23 @@ export class RelatoriosController {
 
   /** O resultado de um relatório: `?modelo=categorias&atalho=mes&base=vencimento&empresa=plugga,waze…`. */
   @Get("resultado")
-  resultado(@Query(new ZodValidationPipe(resultadoDoRelatorioQuerySchema)) query: ResultadoDoRelatorioQuery): Promise<ResultadoDoRelatorio> {
-    return this.servico.resultado(query);
+  resultado(
+    @Query(new ZodValidationPipe(resultadoDoRelatorioQuerySchema)) query: ResultadoDoRelatorioQuery,
+    @Query("hoje", new ZodValidationPipe(hojeDaLeituraSchema)) hoje?: string,
+  ): Promise<ResultadoDoRelatorio> {
+    return this.servico.resultado(query, hoje);
   }
 
-  /** Os lançamentos de uma linha: a mesma definição, o lado e as chaves do grupo e da linha que o resultado devolveu. */
+  /**
+   * Os lançamentos de uma linha: a mesma definição, o lado e as chaves do grupo e da linha que o resultado devolveu; o
+   * `hoje` opcional é o que o resultado devolveu (só vale o hoje ou o dia anterior em Manaus).
+   */
   @Get("resultado/lancamentos")
-  lancamentosDaLinha(@Query(new ZodValidationPipe(lancamentosDaLinhaQuerySchema)) query: LancamentosDaLinhaQuery): Promise<LancamentosDaLinha> {
-    return this.servico.lancamentosDaLinha(query);
+  lancamentosDaLinha(
+    @Query(new ZodValidationPipe(lancamentosDaLinhaQuerySchema)) query: LancamentosDaLinhaQuery,
+    @Query("hoje", new ZodValidationPipe(hojeDaLeituraSchema)) hoje?: string,
+  ): Promise<LancamentosDaLinha> {
+    return this.servico.lancamentosDaLinha(query, hoje);
   }
 
   /** O plano de categorias e as listas de fornecedores, clientes, projetos e contas dos filtros. */

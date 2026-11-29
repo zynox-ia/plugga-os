@@ -290,21 +290,35 @@ describe("o recorte da ficha: expansão e arquivo leem o mesmo que ela mostra", 
     const aberto = salvo({ filtros: { empresa: ["plugga"], categoria: ["2.01.01"] }, periodo: { atalho: "mes" } });
     assert.deepEqual(definicaoDaFicha(aberto, null), { modelo: "categorias", filtros: aberto.filtros, periodo: { atalho: "mes" } });
     // O mês virou depois: o resultado da ficha é de novembro, e o atalho "mes" de agora seria dezembro.
-    const recorte = definicaoDaFicha(aberto, { periodo: { de: "2026-11-01", ate: "2026-11-30" } });
+    const recorte = definicaoDaFicha(aberto, { hoje: "2026-11-15", periodo: { de: "2026-11-01", ate: "2026-11-30" } });
     assert.deepEqual(recorte.periodo, { de: "2026-11-01", ate: "2026-11-30" });
     assert.deepEqual(recorte.filtros, aberto.filtros);
   });
 
+  it("leva o hoje que o resultado devolveu nas expansões e no arquivo: na virada da meia-noite, a conta que vence nesse dia continua achada", () => {
+    // A ficha leu o resultado no dia 30, às 23h59 de Manaus; a expansão e o CSV acontecem já no dia 1º.
+    const aberto = salvo({ filtros: { base: "vencimento", situacao: "aberta" }, periodo: { de: "2026-11-01", ate: "2026-11-30" } });
+    const recorte = definicaoDaFicha(aberto, { hoje: "2026-11-30", periodo: { de: "2026-11-01", ate: "2026-11-30" } });
+    assert.equal(consultaDaDefinicao(recorte).get("hoje"), "2026-11-30");
+    const exportacao = consultaDaExportacao(recorte, "csv", "Em aberto");
+    assert.equal(exportacao.get("hoje"), "2026-11-30");
+    // A API lê o hoje à parte: não é filtro do relatório, e a consulta continua valendo para os dois schemas.
+    assert.equal(exportarRelatorioQuerySchema.safeParse(Object.fromEntries(exportacao)).success, true);
+    assert.equal(resultadoDoRelatorioQuerySchema.safeParse(Object.fromEntries(consultaDaDefinicao(recorte))).success, true);
+    // Antes do resultado ainda não há hoje: vale o do servidor.
+    assert.equal(consultaDaDefinicao(definicaoDaFicha(aberto, null)).get("hoje"), null);
+  });
+
   it("não depende da versão salva depois: a definição vem da ficha, não do banco", () => {
     const aoAbrir = salvo({ nome: "Fechamento", filtros: { grupo: ["2.01"] }, periodo: { atalho: "anterior" } });
-    const recorte = definicaoDaFicha(aoAbrir, { periodo: { de: "2026-10-01", ate: "2026-10-31" } });
+    const recorte = definicaoDaFicha(aoAbrir, { hoje: "2026-11-15", periodo: { de: "2026-10-01", ate: "2026-10-31" } });
     // Outra pessoa troca o filtro e o atalho do relatório salvo: o recorte da ficha aberta não muda.
     salvo({ nome: "Fechamento", filtros: { grupo: ["2.05"] }, periodo: { atalho: "ano" } });
-    assert.deepEqual(recorte, { modelo: "categorias", filtros: { grupo: ["2.01"] }, periodo: { de: "2026-10-01", ate: "2026-10-31" } });
+    assert.deepEqual(recorte, { modelo: "categorias", filtros: { grupo: ["2.01"] }, periodo: { de: "2026-10-01", ate: "2026-10-31" }, hoje: "2026-11-15" });
   });
 
   it("a exportação leva a definição, o período resolvido, o formato e o nome, e não o id do relatório", () => {
-    const recorte = definicaoDaFicha(salvo({ filtros: { empresa: ["plugga", "waze"], cliente: [ID] } }), { periodo: { de: "2026-11-01", ate: "2026-11-30" } });
+    const recorte = definicaoDaFicha(salvo({ filtros: { empresa: ["plugga", "waze"], cliente: [ID] } }), { hoje: "2026-11-15", periodo: { de: "2026-11-01", ate: "2026-11-30" } });
     const consulta = consultaDaExportacao(recorte, "csv", " Fechamento de novembro ");
     assert.equal(consulta.get("modelo"), "categorias");
     assert.equal(consulta.get("de"), "2026-11-01");

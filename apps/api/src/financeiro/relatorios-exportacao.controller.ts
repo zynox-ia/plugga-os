@@ -2,6 +2,7 @@ import { Controller, Get, Inject, Param, ParseUUIDPipe, Query, Res, UseGuards } 
 import {
   exportarRelatorioQuerySchema,
   exportarRelatorioSalvoQuerySchema,
+  hojeDaLeituraSchema,
   type ExportarRelatorioQuery,
   type ExportarRelatorioSalvoQuery,
 } from "@plugga/shared";
@@ -37,8 +38,12 @@ export class RelatoriosExportacaoController {
 
   /** Um relatório ainda não salvo: a definição vai na query, a mesma do `/resultado`, mais `formato`. */
   @Get("exportar")
-  async exportar(@Query(new ZodValidationPipe(exportarRelatorioQuerySchema)) query: ExportarRelatorioQuery, @Res() res: Response): Promise<void> {
-    enviar(res, await this.servico.exportar(query.definicao, query.formato, query.nome));
+  async exportar(
+    @Query(new ZodValidationPipe(exportarRelatorioQuerySchema)) query: ExportarRelatorioQuery,
+    @Query("hoje", new ZodValidationPipe(hojeDaLeituraSchema)) hoje: string | undefined,
+    @Res() res: Response,
+  ): Promise<void> {
+    enviar(res, await this.servico.exportar(query.definicao, query.formato, query.nome, hoje));
   }
 }
 
