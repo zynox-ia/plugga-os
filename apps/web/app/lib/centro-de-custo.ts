@@ -314,14 +314,24 @@ export const ROTA_DO_CENTRO_DE_CUSTO = "/financeiro/centro-de-custo";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const ehIdDeProjeto = (valor: string | undefined): valor is string => valor !== undefined && UUID.test(valor);
 
+/** Os parâmetros do endereço como o Next os entrega: o repetido (`?busca=a&busca=b`) vem como lista. */
+export type ParametrosDoEndereco = Record<string, string | string[] | undefined>;
+
+/** O primeiro valor do parâmetro: o repetido vale pelo primeiro, e a lista vazia é como se não viesse. */
+export const primeiroDoParametro = (valor: string | string[] | undefined): string | undefined => (Array.isArray(valor) ? valor[0] : valor);
+
 /** Os filtros do endereço; o que não vale (empresa, cliente ou situação desconhecidos) é descartado. */
-export function lerFiltrosDosProjetos(parametros: Record<string, string | undefined>): FiltrosDosProjetos {
-  const empresa = parametros.empresa === "plugga" || parametros.empresa === "waze" ? parametros.empresa : undefined;
-  const situacao = parametros.situacao && Object.hasOwn(ROTULO_DA_SITUACAO, parametros.situacao) ? (parametros.situacao as SituacaoDoProjeto) : undefined;
-  const cliente = ehIdDeProjeto(parametros.cliente) ? parametros.cliente : undefined;
-  const busca = parametros.busca?.trim().slice(0, 120) || undefined;
+export function lerFiltrosDosProjetos(parametros: ParametrosDoEndereco): FiltrosDosProjetos {
+  const valor = (nome: string) => primeiroDoParametro(parametros[nome]);
+  const empresa = valor("empresa") === "plugga" || valor("empresa") === "waze" ? (valor("empresa") as CompanyKey) : undefined;
+  const situacaoLida = valor("situacao");
+  const situacao = situacaoLida && Object.hasOwn(ROTULO_DA_SITUACAO, situacaoLida) ? (situacaoLida as SituacaoDoProjeto) : undefined;
+  const clienteLido = valor("cliente");
+  const cliente = ehIdDeProjeto(clienteLido) ? clienteLido : undefined;
+  const busca = valor("busca")?.trim().slice(0, 120) || undefined;
+  const visao = valor("visao");
   return {
-    visao: parametros.visao === "clientes" || parametros.visao === "lista" ? parametros.visao : "cards",
+    visao: visao === "clientes" || visao === "lista" ? visao : "cards",
     ...(empresa ? { empresa } : {}),
     ...(cliente ? { cliente } : {}),
     ...(situacao ? { situacao } : {}),

@@ -27,6 +27,7 @@ import {
   hrefDosProjetos,
   iniciais,
   lerFiltrosDosProjetos,
+  primeiroDoParametro,
   listaDoContrato,
   nomeDoCliente,
   notasDosTotais,
@@ -306,6 +307,20 @@ describe("visão por cliente: o projeto interno vai para 'Sem cliente'", () => {
 });
 
 describe("filtros e endereços", () => {
+  it("o parâmetro repetido no endereço vale pelo primeiro e não quebra nenhum filtro", () => {
+    // `?busca=obra&busca=cabo` chega como lista: o trim() em lista derrubava a página.
+    assert.equal(primeiroDoParametro(["obra", "cabo"]), "obra");
+    assert.equal(primeiroDoParametro([]), undefined);
+    assert.equal(primeiroDoParametro("obra"), "obra");
+    assert.equal(primeiroDoParametro(undefined), undefined);
+    assert.deepEqual(
+      lerFiltrosDosProjetos({ busca: ["  obra ", "cabo"], empresa: ["waze", "plugga"], visao: ["lista", "clientes"], situacao: ["em_andamento", "x"], cliente: [id(1), id(2)] }),
+      { visao: "lista", empresa: "waze", cliente: id(1), situacao: "em_andamento", busca: "obra" },
+    );
+    // O primeiro inválido descarta o filtro, sem cair para o segundo, e a lista vazia é como se não viesse.
+    assert.deepEqual(lerFiltrosDosProjetos({ empresa: ["outra", "plugga"], situacao: ["toString"], busca: [], visao: [] }), { visao: "cards" });
+  });
+
   it("o endereço guarda os filtros e descarta o que não é válido", () => {
     const filtros = lerFiltrosDosProjetos({ visao: "clientes", empresa: "waze", cliente: id(1), situacao: "em_andamento", busca: "  usina " });
     assert.deepEqual(filtros, { visao: "clientes", empresa: "waze", cliente: id(1), situacao: "em_andamento", busca: "usina" });

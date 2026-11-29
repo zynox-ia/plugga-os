@@ -1,7 +1,7 @@
 import { CentroDeCustoView } from "../../components/financeiro/centro-de-custo-view";
 import { EstadoDaApi } from "../../components/estado-da-api";
 import { fetchProjetosDoCentroDeCusto } from "../../lib/api";
-import { consultaDosProjetos, ehIdDeProjeto, lerFiltrosDosProjetos, listaDoContrato, ROTA_DO_CENTRO_DE_CUSTO } from "../../lib/centro-de-custo";
+import { consultaDosProjetos, ehIdDeProjeto, lerFiltrosDosProjetos, listaDoContrato, primeiroDoParametro, ROTA_DO_CENTRO_DE_CUSTO, type ParametrosDoEndereco } from "../../lib/centro-de-custo";
 import { exigirPagina } from "../../lib/exigir-pagina";
 
 /**
@@ -11,12 +11,13 @@ import { exigirPagina } from "../../lib/exigir-pagina";
  * erro com a causa, nunca uma lista vazia. `?projeto=<id>` abre a ficha em modal por cima da lista, e ela lê as
  * linhas do projeto quando abre.
  */
-export default async function CentroDeCustoPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+export default async function CentroDeCustoPage({ searchParams }: { searchParams: Promise<ParametrosDoEndereco> }) {
   await exigirPagina(ROTA_DO_CENTRO_DE_CUSTO);
   const parametros = await searchParams;
   const filtros = lerFiltrosDosProjetos(parametros);
+  const projeto = primeiroDoParametro(parametros.projeto);
   const resposta = await fetchProjetosDoCentroDeCusto(consultaDosProjetos(filtros));
   if (!resposta.ok) return <EstadoDaApi erro={resposta.erro} eyebrow="Centro de custo" />;
   const { projetos, total, totais, clientes } = listaDoContrato(resposta.dados);
-  return <CentroDeCustoView filtros={filtros} projetos={projetos} total={total} totais={totais} clientes={clientes} projetoAberto={ehIdDeProjeto(parametros.projeto) ? parametros.projeto : null} />;
+  return <CentroDeCustoView filtros={filtros} projetos={projetos} total={total} totais={totais} clientes={clientes} projetoAberto={ehIdDeProjeto(projeto) ? projeto : null} />;
 }
