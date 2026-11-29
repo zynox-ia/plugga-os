@@ -13,16 +13,19 @@ import {
   type ResumoDoRelatorio,
 } from "@plugga/shared";
 
+import { NaoProcessavel } from "../common/errors/dominio";
 import { diaEmManaus } from "../compras/dias-uteis";
 import { termoDaBusca } from "./centro-de-custo.rules";
-import { PrismaRelatoriosRepository } from "./prisma-relatorios.repository";
+import { ERRO_DO_BANCO_NO_RESUMO, PrismaRelatoriosRepository } from "./prisma-relatorios.repository";
 import { RELOGIO_DO_FINANCEIRO, type Relogio } from "./relogio-do-financeiro";
+import type { ErroDoResumo } from "./relatorios-salvos.rules";
 import {
   montarLancamentosDaLinha,
   montarOpcoes,
   montarResultado,
   parametrosDoRelatorio,
   resumoDoResultado,
+  type ParametrosDoMotor,
 } from "./relatorios.rules";
 
 /**
@@ -64,12 +67,31 @@ export class RelatoriosService {
 
   /**
    * O resumo de cada relatório (o card e a linha da lista), na ordem das definições, calculado na sessão de quem lê e
-   * numa transação só. É o `ResumidorDeRelatorios` que a lista dos relatórios salvos (R4) espera.
+   * numa transação só. Um relatório que não pode ser resumido (teto de janelas, falha do banco) devolve `{ erro }` no
+   * lugar do seu resumo, e os outros seguem. É o `ResumidorDeRelatorios` que a lista dos relatórios salvos (R4) espera.
    */
-  async resumir(definicoes: readonly DefinicaoDoRelatorio[], hoje: string): Promise<readonly ResumoDoRelatorio[]> {
-    const todos = definicoes.map((definicao) => parametrosDoRelatorio(definicao, hoje));
-    const somas = await this.repositorio.somasDeVarios(todos);
-    return todos.map((parametros, i) => resumoDoRelatorioParse(montarResultado(parametros, somas[i] ?? [], [])));
+  async resumir(definicoes: readonly DefinicaoDoRelatorio[], hoje: string): Promise<readonly (ResumoDoRelatorio | ErroDoResumo)[]> {
+    // Um relatório que não resolve (teto de janelas) vira o erro dele sem ir ao banco; os outros seguem.
+    const resolvidos = definicoes.map((definicao): { parametros: ParametrosDoMotor } | ErroDoResumo => {
+      try {
+        return { parametros: parametrosDoRelatorio(definicao, hoje) };
+      } catch (erro) {
+        return { erro: erro instanceof NaoProcessavel ? erro.message : ERRO_DO_BANCO_NO_RESUMO };
+      }
+    });
+    const paraOBanco = resolvidos.flatMap((r) => ("parametros" in r ? [r.parametros] : []));
+    const somas = await this.repositorio.somasDeVarios(paraOBanco);
+    let proxima = 0;
+    return resolvidos.map((r): ResumoDoRelatorio | ErroDoResumo => {
+      if ("erro" in r) return r;
+      const soma = somas[proxima++]!;
+      if ("erro" in soma) return soma;
+      try {
+        return resumoDoRelatorioParse(montarResultado(r.parametros, soma, []));
+      } catch {
+        return { erro: ERRO_DO_BANCO_NO_RESUMO };
+      }
+    });
   }
 }
 

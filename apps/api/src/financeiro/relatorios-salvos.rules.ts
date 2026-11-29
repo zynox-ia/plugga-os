@@ -105,13 +105,17 @@ export function camposAlterados(antes: RelatorioSalvo, depois: { nome: string } 
 /** O payload do evento de criação e de exclusão: a espécie e o modelo, nunca o nome nem os filtros. */
 export const payloadDoRelatorio = (relatorio: { especie: EspecieDeRelatorio; modelo: string }) => ({ especie: relatorio.especie, modelo: relatorio.modelo });
 
+/** O resumo que não pôde ser calculado: o motivo, legível, que o card daquele relatório mostra. */
+export type ErroDoResumo = { erro: string };
+
 /**
  * A porta do resumo de cada relatório da lista (PLU-360, R3a/R4): o motor dos relatórios a implementa. Recebe as
- * definições e o dia de hoje em Manaus (o atalho do período se resolve contra ele) e devolve **um resumo por
- * definição, na mesma ordem**, calculado na sessão de quem lê (o motor roda em `comContexto`).
+ * definições e o dia de hoje em Manaus (o atalho do período se resolve contra ele) e devolve **um resultado por
+ * definição, na mesma ordem**, calculado na sessão de quem lê (o motor roda em `comContexto`). Um relatório que não
+ * pode ser resumido (teto de janelas, falha do banco) devolve `{ erro }` no lugar do seu resumo, sem derrubar os outros.
  */
 export interface ResumidorDeRelatorios {
-  resumir(definicoes: readonly DefinicaoDoRelatorio[], hoje: string): Promise<readonly ResumoDoRelatorio[]>;
+  resumir(definicoes: readonly DefinicaoDoRelatorio[], hoje: string): Promise<readonly (ResumoDoRelatorio | ErroDoResumo)[]>;
 }
 
 /** O token de injeção do `ResumidorDeRelatorios`. */

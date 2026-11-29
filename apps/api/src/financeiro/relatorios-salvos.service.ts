@@ -33,7 +33,14 @@ export class RelatoriosSalvosService {
     const { itens, total } = await this.repositorio.listar(LIMITE_DOS_RELATORIOS_SALVOS);
     const resumos = await this.resumidor.resumir(itens, hoje);
     if (resumos.length !== itens.length) throw new Error("o resumidor de relatórios devolveu um número de resumos diferente do de relatórios");
-    return listarRelatoriosSalvosRespostaSchema.parse({ hoje, itens: itens.map((relatorio, i) => ({ relatorio, resumo: resumos[i] })), total });
+    return listarRelatoriosSalvosRespostaSchema.parse({
+      hoje,
+      itens: itens.map((relatorio, i) => {
+        const resumo = resumos[i]!;
+        return "erro" in resumo ? { relatorio, resumo: null, erro: resumo.erro } : { relatorio, resumo };
+      }),
+      total,
+    });
   }
 
   async obter(id: string): Promise<RelatorioSalvo> {

@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import type { CompanyKey, NaturezaDeCategoria, SituacaoDoRelatorio, TipoDeCategoria, TipoDeLancamento } from "@plugga/shared";
 import { companyKeys, LIMITE_DAS_OPCOES_DO_RELATORIO, LIMITE_DOS_LANCAMENTOS_DO_RELATORIO } from "@plugga/shared";
@@ -20,28 +20,31 @@ import type { CategoriaDoCadastro, LancamentoDoMotor, LinhaDoMotor, OpcaoDoMotor
 type Cliente = Prisma.TransactionClient;
 export type ListaDeOpcoes = "fornecedores" | "clientes" | "projetos" | "contas";
 
+/** O que o card mostra quando o banco recusa o resumo de um relatório (o motivo técnico fica no log). */
+export const ERRO_DO_BANCO_NO_RESUMO = "Não foi possível calcular o resumo deste relatório agora. Abra o relatório para ver o detalhe.";
+
 /** As empresas do Plugga OS: o relatório só fala das duas; uma linha de outro identificador (de um banco compartilhado) não entra. */
 const daEmpresaConhecida = <T extends { empresa: string | null }>(linhas: readonly T[]): T[] =>
   linhas.filter((l) => l.empresa === null || (companyKeys as readonly string[]).includes(l.empresa));
 
 const decimal = (valor: Prisma.Decimal | string | number | null): Prisma.Decimal => new Prisma.Decimal(valor ?? 0);
 
-/** Os 18 primeiros argumentos das funções do resultado e da lista da linha: os mesmos, na mesma ordem. */
+/** Os 20 primeiros argumentos das funções do resultado e da lista da linha: os mesmos, na mesma ordem (a janela é nula fora do agrupamento por período). */
 function argumentos(p: ParametrosDoMotor): Prisma.Sql {
   return Prisma.sql`${[...p.lados]}::text[], ${[...p.empresas]}::text[], ${p.base}::text, ${p.desde}::timestamptz, ${p.antes}::timestamptz,
     ${p.mesDe}::text, ${p.mesAte}::text, ${p.inicioDeHoje}::timestamptz, ${p.situacao}::text, ${p.agrupamento}::text,
     ${[...p.grupos]}::text[], ${[...p.categorias]}::text[], ${[...p.clientes]}::uuid[], ${[...p.fornecedores]}::uuid[], ${[...p.projetos]}::uuid[], ${[...p.contas]}::uuid[],
-    ${p.natureza}::text, ${p.soComProjeto}::boolean`;
+    ${p.natureza}::text, ${p.soComProjeto}::boolean, ${p.soPendentes}::boolean, ${p.janela}::text`;
 }
 
 /** Os agregados por lado, grupo da dimensão e categoria. */
 export async function somasDoMotor(tx: Cliente, p: ParametrosDoMotor): Promise<LinhaDoMotor[]> {
   if (p.vazio || p.lados.length === 0) return [];
   const linhas = await tx.$queryRaw<
-    { lado: TipoDeLancamento; dimId: string | null; dimNome: string | null; catCodigo: string | null; catNome: string | null; catGrupoNome: string | null; catNatureza: NaturezaDeCategoria | null;
+    { lado: TipoDeLancamento; dimId: string | null; dimNome: string | null; dimChave: string | null; catCodigo: string | null; catNome: string | null; catGrupoNome: string | null; catNatureza: NaturezaDeCategoria | null;
       total: Prisma.Decimal; realizado: Prisma.Decimal; quantidade: number }[]
   >`
-    SELECT lado, dim_id AS "dimId", dim_nome AS "dimNome", cat_codigo AS "catCodigo", cat_nome AS "catNome", cat_grupo_nome AS "catGrupoNome",
+    SELECT lado, dim_id AS "dimId", dim_nome AS "dimNome", dim_chave AS "dimChave", cat_codigo AS "catCodigo", cat_nome AS "catNome", cat_grupo_nome AS "catGrupoNome",
            cat_natureza AS "catNatureza", total, realizado, quantidade
       FROM plugga_security.relatorio_resultado(${argumentos(p)})`;
   return linhas.map((l) => ({ ...l, total: decimal(l.total), realizado: decimal(l.realizado) }));
@@ -77,6 +80,8 @@ export async function opcoesDaLista(tx: Cliente, lista: ListaDeOpcoes, empresas:
 
 @Injectable()
 export class PrismaRelatoriosRepository {
+  private readonly log = new Logger(PrismaRelatoriosRepository.name);
+
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   /** O relatório: os agregados e o plano de categorias, na mesma transação (um retrato só). */
@@ -84,11 +89,26 @@ export class PrismaRelatoriosRepository {
     return this.prisma.comContexto(async (tx) => ({ linhas: await somasDoMotor(tx, p), cadastro: await cadastroDoPlano(tx, p.empresas) }));
   }
 
-  /** Só os agregados de vários relatórios, numa transação só (o resumo dos cards da lista). */
-  somasDeVarios(ps: readonly ParametrosDoMotor[]): Promise<LinhaDoMotor[][]> {
+  /**
+   * Só os agregados de vários relatórios, numa transação só (o resumo dos cards da lista). Cada um roda dentro de um
+   * SAVEPOINT: se o banco recusar um deles, a transação desfaz só aquele e segue com os outros (sem o savepoint, o
+   * Postgres abortaria a transação inteira).
+   */
+  somasDeVarios(ps: readonly ParametrosDoMotor[]): Promise<(LinhaDoMotor[] | { erro: string })[]> {
     return this.prisma.comContexto(async (tx) => {
-      const todas: LinhaDoMotor[][] = [];
-      for (const p of ps) todas.push(await somasDoMotor(tx, p));
+      const todas: (LinhaDoMotor[] | { erro: string })[] = [];
+      for (const p of ps) {
+        await tx.$executeRaw`SAVEPOINT resumo_do_relatorio`;
+        try {
+          todas.push(await somasDoMotor(tx, p));
+          await tx.$executeRaw`RELEASE SAVEPOINT resumo_do_relatorio`;
+        } catch (erro) {
+          await tx.$executeRaw`ROLLBACK TO SAVEPOINT resumo_do_relatorio`;
+          await tx.$executeRaw`RELEASE SAVEPOINT resumo_do_relatorio`;
+          this.log.warn(`o resumo de um relatório falhou no banco: ${erro instanceof Error ? erro.name : "erro"}`);
+          todas.push({ erro: ERRO_DO_BANCO_NO_RESUMO });
+        }
+      }
       return todas;
     });
   }

@@ -2,9 +2,12 @@ import { Prisma } from "@prisma/client";
 import {
   agrupamentoDoRelatorio,
   baseDoRelatorio,
+  faixasDeAtraso,
   janelaDoRelatorio,
-  obterModeloDoRelatorio,
+  LIMITE_DE_JANELAS_POR_DIA,
+  LIMITE_DE_MESES_DO_COMPARATIVO,
   resolverPeriodo,
+  rotulosDasFaixasDeAtraso,
   tipoDoRelatorio,
   type AgrupamentoDoRelatorio,
   type BaseDoRelatorio,
@@ -35,13 +38,13 @@ import { inicioDoDiaEmManaus, inicioDoDiaSeguinteEmManaus } from "../compras/dia
 import { codigoDoLancamento } from "./financeiro.rules";
 
 /**
- * O motor dos Relatórios do Financeiro (PLU-360, R3a): regras puras sobre o que o banco devolve. O banco soma por lado,
- * grupo (a dimensão) e categoria, já recortado pela base, pelo período e pelos filtros; aqui se montam os grupos e as
- * linhas, ordena, completa o plano de contas com o que não teve movimento e resume o relatório para o card.
+ * O motor dos Relatórios do Financeiro (PLU-360, R3a e R3b): regras puras sobre o que o banco devolve. O banco soma por
+ * lado, grupo (a dimensão) e categoria, já recortado pela base, pelo período e pelos filtros; aqui se montam os grupos
+ * e as linhas, ordena, completa o plano de contas com o que não teve movimento e resume o relatório para o card.
  *
- * R3a cobre os modelos de dimensão (categorias, impostos, fornecedor, cliente e projeto) e os agrupamentos por grupo
- * do plano, fornecedor, cliente e projeto. Tempo e situação (fluxo, abertas, comparativo; período e faixa de atraso)
- * são da R3b.
+ * Os oito modelos e os seis agrupamentos (grupo do plano, fornecedor, cliente, projeto, período e faixa de atraso)
+ * passam por este motor. O período agrupa por janela (dia, semana ISO ou mês, no calendário de Manaus) e a faixa de
+ * atraso se mede contra o hoje de Manaus; o banco faz as duas contas, e aqui se confere o teto de janelas.
  */
 
 const ZERO = new Prisma.Decimal(0);
@@ -49,9 +52,6 @@ const CEM = new Prisma.Decimal(100);
 const SEM = "sem";
 const SEM_CATEGORIA = "Sem categoria";
 const SEM_NOME = "Sem nome";
-
-export const MODELOS_DA_R3A: readonly ModeloDeRelatorio[] = ["categorias", "impostos", "fornecedor", "cliente", "projeto"];
-export const AGRUPAMENTOS_DA_R3A: readonly AgrupamentoDoRelatorio[] = ["categorias", "fornecedor", "cliente", "projeto"];
 
 /** O que o `Prisma.sql` do repositório recebe: tudo já resolvido (dias, lados, listas), sem texto do usuário solto. */
 export type ParametrosDoMotor = {
@@ -75,6 +75,8 @@ export type ParametrosDoMotor = {
   /** O início do dia de hoje em Manaus. */
   inicioDeHoje: Date;
   situacao: SituacaoDoRelatorio | null;
+  /** Só o que não foi liquidado (Contas em aberto e vencidas): a aberta e a vencida, sem a já paga ou recebida. */
+  soPendentes: boolean;
   grupos: readonly string[];
   categorias: readonly string[];
   clientes: readonly string[];
@@ -97,20 +99,61 @@ const ultimoDiaDoMes = (mes: string): string => {
   return `${mes}-${String(new Date(Date.UTC(ano, numero, 0)).getUTCDate()).padStart(2, "0")}`;
 };
 
+const UTC_DO_DIA = (dia: string): number => Date.UTC(Number(dia.slice(0, 4)), Number(dia.slice(5, 7)) - 1, Number(dia.slice(8, 10)));
+const DIA_EM_MS = 86_400_000;
+/** A segunda-feira da semana ISO do dia, como milissegundos UTC do dia. */
+const segundaDaSemana = (dia: string): number => {
+  const instante = UTC_DO_DIA(dia);
+  return instante - ((new Date(instante).getUTCDay() + 6) % 7) * DIA_EM_MS;
+};
+const mesesDoPeriodo = (periodo: { de: string; ate: string }): number =>
+  Number(periodo.ate.slice(0, 4)) * 12 + Number(periodo.ate.slice(5, 7)) - (Number(periodo.de.slice(0, 4)) * 12 + Number(periodo.de.slice(5, 7))) + 1;
+
+/** Quantas janelas do tipo o período toca: dias corridos, semanas ISO (começam na segunda) ou meses do calendário. */
+export function janelasDoPeriodo(periodo: { de: string; ate: string }, janela: JanelaDoRelatorio): number {
+  if (janela === "dia") return (UTC_DO_DIA(periodo.ate) - UTC_DO_DIA(periodo.de)) / DIA_EM_MS + 1;
+  if (janela === "semana") return (segundaDaSemana(periodo.ate) - segundaDaSemana(periodo.de)) / (7 * DIA_EM_MS) + 1;
+  return mesesDoPeriodo(periodo);
+}
+
+const PLURAL_DA_JANELA: Readonly<Record<JanelaDoRelatorio, string>> = { dia: "dias", semana: "semanas", mes: "meses" };
+const SUGESTAO_DO_TETO: Readonly<Record<JanelaDoRelatorio, string>> = {
+  dia: "Reduza o período ou agrupe por semana ou por mês.",
+  semana: "Reduza o período ou agrupe por mês.",
+  mes: "Reduza o período.",
+};
+
+/**
+ * Os tetos de janelas (D8): até 366 janelas (o fluxo por dia cobre um ano) e, no comparativo mês a mês, até 36 meses.
+ * Estourou, o relatório não roda: erro legível (422) que diz o que reduzir.
+ */
+export function conferirOsTetosDeJanelas(modelo: ModeloDeRelatorio, periodo: { de: string; ate: string }, janela: JanelaDoRelatorio | null): void {
+  if (janela === null) return;
+  if (modelo === "comparativo") {
+    const meses = mesesDoPeriodo(periodo);
+    if (meses > LIMITE_DE_MESES_DO_COMPARATIVO) {
+      throw new NaoProcessavel(`O comparativo mês a mês mostra até ${LIMITE_DE_MESES_DO_COMPARATIVO} meses, e o período escolhido tem ${meses}. Reduza o período.`);
+    }
+  }
+  const janelas = janelasDoPeriodo(periodo, janela);
+  if (janelas > LIMITE_DE_JANELAS_POR_DIA) {
+    throw new NaoProcessavel(`O relatório mostra até ${LIMITE_DE_JANELAS_POR_DIA} janelas, e o período escolhido tem ${janelas} ${PLURAL_DA_JANELA[janela]}. ${SUGESTAO_DO_TETO[janela]}`);
+  }
+}
+
 /**
  * Resolve a definição de um relatório nos parâmetros do motor. O período do atalho se resolve contra `hoje`. Na base
  * Competência o dia de referência é o primeiro do mês (a entrada pela `competencia`, a saída pelo mês do vencimento),
- * então entram os meses cujo primeiro dia cai no período. Modelo e agrupamento que dependem de janela ou de faixa de
- * atraso ainda não existem (R3b).
+ * então entram os meses cujo primeiro dia cai no período. O agrupamento por período confere o teto de janelas; Contas em
+ * aberto e vencidas lê só o que não foi liquidado (a situação `aberta` ou `vencida` restringe ainda mais).
  */
 export function parametrosDoRelatorio(definicao: DefinicaoDoRelatorio, hoje: string): ParametrosDoMotor {
   const { modelo } = definicao;
   const filtros: FiltrosDoRelatorio = definicao.filtros;
-  if (!MODELOS_DA_R3A.includes(modelo)) throw new NaoProcessavel(`O modelo "${obterModeloDoRelatorio(modelo).nome}" ainda não está disponível.`);
   const agrupamento = agrupamentoDoRelatorio(modelo, filtros);
-  if (!AGRUPAMENTOS_DA_R3A.includes(agrupamento)) throw new NaoProcessavel("O agrupamento por período ou por faixa de atraso ainda não está disponível.");
-
   const periodo = resolverPeriodo(definicao.periodo, hoje);
+  const janela = janelaDoRelatorio(modelo, filtros);
+  conferirOsTetosDeJanelas(modelo, periodo, janela);
   const base = baseDoRelatorio(modelo, filtros);
   const tipo = tipoDoRelatorio(modelo, filtros);
   const clientes = filtros.cliente ?? [];
@@ -141,7 +184,7 @@ export function parametrosDoRelatorio(definicao: DefinicaoDoRelatorio, hoje: str
     base,
     tipo,
     agrupamento,
-    janela: janelaDoRelatorio(modelo, filtros),
+    janela,
     lados,
     empresas: filtros.empresa ?? [],
     desde,
@@ -150,6 +193,7 @@ export function parametrosDoRelatorio(definicao: DefinicaoDoRelatorio, hoje: str
     mesAte,
     inicioDeHoje: inicioDoDiaEmManaus(hoje),
     situacao: base === "realizado" ? null : filtros.situacao ?? null,
+    soPendentes: modelo === "abertas",
     grupos: filtros.grupo ?? [],
     categorias: filtros.categoria ?? [],
     clientes,
@@ -171,6 +215,8 @@ export type LinhaDoMotor = {
   /** O fornecedor, o cliente ou o projeto do agrupamento; nulo = "Sem X", e sempre nulo no agrupamento por grupo do plano. */
   dimId: string | null;
   dimNome: string | null;
+  /** No agrupamento por período, o primeiro dia da janela (`aaaa-mm-dd`); no por atraso, a faixa; nos demais, nulo. */
+  dimChave?: string | null;
   catCodigo: string | null;
   catNome: string | null;
   catGrupoNome: string | null;
@@ -224,16 +270,37 @@ export const grupoDoCodigo = (codigo: string): string => codigo.split(".").slice
 /** Os rótulos do "Sem X" de cada agrupamento. */
 const SEM_DA_DIMENSAO: Readonly<Record<"fornecedor" | "cliente" | "projeto", string>> = { fornecedor: "Sem fornecedor", cliente: "Sem cliente", projeto: "Sem projeto" };
 
-type ChaveDoGrupo = { chave: string; codigo: string | null; nome: string };
+type ChaveDoGrupo = { chave: string; codigo: string | null; nome: string; inicio: string | null };
 
-function grupoDaLinha(linha: LinhaDoMotor, agrupamento: AgrupamentoDoRelatorio): ChaveDoGrupo {
-  if (agrupamento === "fornecedor" || agrupamento === "cliente" || agrupamento === "projeto") {
-    return linha.dimId === null ? { chave: SEM, codigo: null, nome: SEM_DA_DIMENSAO[agrupamento] } : { chave: linha.dimId, codigo: null, nome: linha.dimNome ?? SEM_NOME };
+const MESES_POR_EXTENSO = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"] as const;
+const diaLegivel = (dia: string): string => `${dia.slice(8, 10)}/${dia.slice(5, 7)}/${dia.slice(0, 4)}`;
+
+/** O nome da janela que começa em `inicio`: "29/11/2026", "Semana de 23/11/2026" ou "Novembro de 2026". */
+export function nomeDaJanela(inicio: string, janela: JanelaDoRelatorio): string {
+  if (janela === "dia") return diaLegivel(inicio);
+  if (janela === "semana") return `Semana de ${diaLegivel(inicio)}`;
+  return `${MESES_POR_EXTENSO[Number(inicio.slice(5, 7)) - 1]} de ${inicio.slice(0, 4)}`;
+}
+
+function grupoDaLinha(linha: LinhaDoMotor, agrupamento: AgrupamentoDoRelatorio, janela: JanelaDoRelatorio | null): ChaveDoGrupo {
+  if (agrupamento === "periodo") {
+    return linha.dimChave
+      ? { chave: linha.dimChave, codigo: null, nome: nomeDaJanela(linha.dimChave, janela ?? "mes"), inicio: linha.dimChave }
+      : { chave: SEM, codigo: null, nome: "Sem data", inicio: null };
   }
-  if (linha.catCodigo === null) return { chave: SEM, codigo: null, nome: SEM_CATEGORIA };
+  if (agrupamento === "atraso") {
+    const faixa = faixasDeAtraso.find((f) => f === linha.dimChave);
+    return faixa ? { chave: faixa, codigo: null, nome: rotulosDasFaixasDeAtraso[faixa], inicio: null } : { chave: SEM, codigo: null, nome: "Sem vencimento", inicio: null };
+  }
+  if (agrupamento === "fornecedor" || agrupamento === "cliente" || agrupamento === "projeto") {
+    return linha.dimId === null
+      ? { chave: SEM, codigo: null, nome: SEM_DA_DIMENSAO[agrupamento], inicio: null }
+      : { chave: linha.dimId, codigo: null, nome: linha.dimNome ?? SEM_NOME, inicio: null };
+  }
+  if (linha.catCodigo === null) return { chave: SEM, codigo: null, nome: SEM_CATEGORIA, inicio: null };
   const codigo = grupoDoCodigo(linha.catCodigo);
   const nome = linha.catGrupoNome ?? "Outros";
-  return { chave: `${codigo}|${nome}`, codigo, nome };
+  return { chave: `${codigo}|${nome}`, codigo, nome, inicio: null };
 }
 
 function linhaDaCategoria(linha: LinhaDoMotor): Omit<LinhaDoResultado, "total" | "quantidade"> {
@@ -247,8 +314,21 @@ function linhaDaCategoria(linha: LinhaDoMotor): Omit<LinhaDoResultado, "total" |
 type NoDaLinha = Omit<LinhaDoResultado, "total" | "quantidade"> & { total: Prisma.Decimal; quantidade: number };
 type NoDoGrupo = ChaveDoGrupo & { total: Prisma.Decimal; quantidade: number; linhas: Map<string, NoDaLinha> };
 
+/** A ordem dos grupos: o período, do mais antigo ao mais novo; a faixa de atraso, da a vencer à mais atrasada; os demais, do maior total para o menor. */
+function ordenarOsGrupos(grupos: NoDoGrupo[], agrupamento: AgrupamentoDoRelatorio): NoDoGrupo[] {
+  if (agrupamento === "periodo") return grupos.sort((a, b) => (a.chave === SEM ? 1 : 0) - (b.chave === SEM ? 1 : 0) || a.chave.localeCompare(b.chave));
+  if (agrupamento === "atraso") {
+    const posicao = (chave: string): number => {
+      const i = (faixasDeAtraso as readonly string[]).indexOf(chave);
+      return i === -1 ? faixasDeAtraso.length : i;
+    };
+    return grupos.sort((a, b) => posicao(a.chave) - posicao(b.chave));
+  }
+  return grupos.sort(compararPorTotal);
+}
+
 /** As somas de um lado viram os grupos da dimensão e, dentro, as categorias (a mesma categoria das duas empresas soma numa linha). */
-export function montarLado(linhas: readonly LinhaDoMotor[], agrupamento: AgrupamentoDoRelatorio): LadoDoResultado {
+export function montarLado(linhas: readonly LinhaDoMotor[], agrupamento: AgrupamentoDoRelatorio, janela: JanelaDoRelatorio | null = null): LadoDoResultado {
   const grupos = new Map<string, NoDoGrupo>();
   let total = ZERO;
   let realizado = ZERO;
@@ -257,7 +337,7 @@ export function montarLado(linhas: readonly LinhaDoMotor[], agrupamento: Agrupam
     total = total.add(linha.total);
     realizado = realizado.add(linha.realizado);
     quantidade += linha.quantidade;
-    const chaveDoGrupo = grupoDaLinha(linha, agrupamento);
+    const chaveDoGrupo = grupoDaLinha(linha, agrupamento, janela);
     const grupo = grupos.get(chaveDoGrupo.chave) ?? { ...chaveDoGrupo, total: ZERO, quantidade: 0, linhas: new Map<string, NoDaLinha>() };
     grupos.set(chaveDoGrupo.chave, grupo);
     grupo.total = grupo.total.add(linha.total);
@@ -273,7 +353,7 @@ export function montarLado(linhas: readonly LinhaDoMotor[], agrupamento: Agrupam
     chave: grupo.chave,
     codigo: grupo.codigo,
     nome: grupo.nome,
-    inicio: null,
+    inicio: grupo.inicio,
     total: grupo.total.toFixed(2),
     quantidade: grupo.quantidade,
     linhas: [...grupo.linhas.values()].sort(compararPorTotal).map(paraLinha),
@@ -283,7 +363,7 @@ export function montarLado(linhas: readonly LinhaDoMotor[], agrupamento: Agrupam
     quantidade,
     realizado: realizado.toFixed(2),
     emAberto: total.sub(realizado).toFixed(2),
-    grupos: [...grupos.values()].sort(compararPorTotal).map(paraGrupo),
+    grupos: ordenarOsGrupos([...grupos.values()], agrupamento).map(paraGrupo),
   };
 }
 
@@ -346,8 +426,8 @@ export function montarPlanoDoLado(linhas: readonly LinhaDoMotor[], cadastro: rea
 /** O resultado do relatório: cada lado só existe se o modelo o usa (A6: nenhum lado some por falta de acesso). */
 export function montarResultado(parametros: ParametrosDoMotor, linhas: readonly LinhaDoMotor[], cadastro: readonly CategoriaDoCadastro[]): ResultadoDoRelatorio {
   const doLado = (lado: TipoDeLancamento) => linhas.filter((l) => l.lado === lado);
-  const entradas = parametros.lados.includes("entrada") ? montarLado(doLado("entrada"), parametros.agrupamento) : null;
-  const saidas = parametros.lados.includes("saida") ? montarLado(doLado("saida"), parametros.agrupamento) : null;
+  const entradas = parametros.lados.includes("entrada") ? montarLado(doLado("entrada"), parametros.agrupamento, parametros.janela) : null;
+  const saidas = parametros.lados.includes("saida") ? montarLado(doLado("saida"), parametros.agrupamento, parametros.janela) : null;
   return {
     hoje: parametros.hoje,
     modelo: parametros.modelo,

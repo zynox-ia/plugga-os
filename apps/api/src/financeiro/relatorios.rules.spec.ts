@@ -5,12 +5,15 @@ import { describe, expect, it } from "vitest";
 import { NaoProcessavel } from "../common/errors/dominio";
 import {
   compararCodigos,
+  conferirOsTetosDeJanelas,
+  janelasDoPeriodo,
   montarLado,
   montarLancamentosDaLinha,
   montarListaDeOpcoes,
   montarOpcoes,
   montarPlanoDoLado,
   montarResultado,
+  nomeDaJanela,
   parametrosDoRelatorio,
   percentualDe,
   resumoDoResultado,
@@ -80,11 +83,124 @@ describe("parâmetros do motor (PLU-360, R3a)", () => {
     expect(parametrosDoRelatorio(definicao({ modelo: "categorias" }), HOJE).saidasPeloVencimento).toBe(false);
   });
 
-  it("modelos e agrupamentos de tempo e situação ainda não existem (R3b): 422 legível", () => {
-    for (const modelo of ["fluxo", "abertas", "comparativo"] as const) {
-      expect(() => parametrosDoRelatorio(definicao({ modelo }), HOJE), modelo).toThrow(NaoProcessavel);
-    }
-    expect(() => parametrosDoRelatorio(definicao({ modelo: "categorias", filtros: { agrupamento: "periodo" } }), HOJE)).toThrow(/ainda não está disponível/);
+  it("os modelos de tempo e situação (fluxo, abertas e comparativo) resolvem sem 422: janela, base, lados e só pendentes", () => {
+    const fluxo = parametrosDoRelatorio(definicao({ modelo: "fluxo", filtros: { janela: "semana", conta: ["8d1f8b6e-3b7a-4f5e-9c01-2f0f4d7a1a11"] } }), HOJE);
+    expect([fluxo.base, fluxo.agrupamento, fluxo.janela, fluxo.lados, fluxo.soPendentes, fluxo.situacao]).toEqual(["realizado", "periodo", "semana", ["entrada", "saida"], false, null]);
+    // A janela padrão do período é o mês; sem o agrupamento por período não há janela.
+    expect(parametrosDoRelatorio(definicao({ modelo: "fluxo" }), HOJE).janela).toBe("mes");
+    expect(parametrosDoRelatorio(definicao({ modelo: "categorias" }), HOJE).janela).toBeNull();
+    const abertas = parametrosDoRelatorio(definicao({ modelo: "abertas", filtros: { situacao: "vencida" } }), HOJE);
+    expect([abertas.base, abertas.agrupamento, abertas.janela, abertas.soPendentes, abertas.situacao]).toEqual(["vencimento", "atraso", null, true, "vencida"]);
+    // Sem a situação, Contas em aberto e vencidas ainda só lê o que não foi liquidado.
+    expect(parametrosDoRelatorio(definicao({ modelo: "abertas" }), HOJE)).toMatchObject({ soPendentes: true, situacao: null, base: "vencimento" });
+    const comparativo = parametrosDoRelatorio(definicao({ modelo: "comparativo", filtros: { base: "competencia" }, periodo: { de: "2026-01-01", ate: "2026-12-31" } }), HOJE);
+    expect([comparativo.base, comparativo.agrupamento, comparativo.janela, comparativo.mesDe, comparativo.mesAte, comparativo.saidasPeloVencimento]).toEqual(["competencia", "periodo", "mes", "2026-01", "2026-12", true]);
+    // O agrupamento por período vale em qualquer modelo, e só Contas em aberto e vencidas pede só pendentes.
+    expect(parametrosDoRelatorio(definicao({ modelo: "categorias", filtros: { agrupamento: "periodo", janela: "dia" } }), HOJE)).toMatchObject({ agrupamento: "periodo", janela: "dia", soPendentes: false });
+  });
+});
+
+describe("tetos de janelas (D8)", () => {
+  const periodo = (de: string, ate: string) => ({ de, ate });
+
+  it("conta as janelas que o período toca: dias corridos, semanas ISO que começam na segunda e meses do calendário", () => {
+    expect(janelasDoPeriodo(periodo("2026-11-01", "2026-11-30"), "dia")).toBe(30);
+    expect(janelasDoPeriodo(periodo("2026-11-29", "2026-11-29"), "dia")).toBe(1);
+    // 01/11/2026 é domingo (semana de 26/10) e 30/11 é segunda: 6 semanas.
+    expect(janelasDoPeriodo(periodo("2026-11-01", "2026-11-30"), "semana")).toBe(6);
+    // Domingo e segunda seguinte são duas semanas; segunda a domingo é uma.
+    expect(janelasDoPeriodo(periodo("2026-11-22", "2026-11-23"), "semana")).toBe(2);
+    expect(janelasDoPeriodo(periodo("2026-11-23", "2026-11-29"), "semana")).toBe(1);
+    expect(janelasDoPeriodo(periodo("2026-11-15", "2026-12-02"), "mes")).toBe(2);
+    expect(janelasDoPeriodo(periodo("2026-12-31", "2027-01-01"), "mes")).toBe(2);
+    expect(janelasDoPeriodo(periodo("2026-01-01", "2026-12-31"), "mes")).toBe(12);
+  });
+
+  it("o fluxo por dia cobre até 366 dias (um ano bissexto inteiro cabe) e o 367º vira 422 com a sugestão", () => {
+    expect(() => conferirOsTetosDeJanelas("fluxo", periodo("2028-01-01", "2028-12-31"), "dia")).not.toThrow();
+    expect(() => conferirOsTetosDeJanelas("fluxo", periodo("2027-01-01", "2028-01-02"), "dia")).toThrow(NaoProcessavel);
+    expect(() => conferirOsTetosDeJanelas("fluxo", periodo("2027-01-01", "2028-01-02"), "dia")).toThrow(/366 janelas.*367 dias.*semana ou por mês/);
+    // Sem agrupamento por período não há janela, então não há teto.
+    expect(() => conferirOsTetosDeJanelas("fluxo", periodo("2000-01-01", "2100-12-31"), null)).not.toThrow();
+  });
+
+  it("o comparativo cobre até 36 meses, e o 37º vira 422; por dia, semana ou mês, o teto de 366 janelas também vale", () => {
+    expect(() => conferirOsTetosDeJanelas("comparativo", periodo("2024-01-01", "2026-12-31"), "mes")).not.toThrow();
+    expect(() => conferirOsTetosDeJanelas("comparativo", periodo("2024-01-01", "2027-01-31"), "mes")).toThrow(/até 36 meses.*tem 37\. Reduza o período/);
+    // 36 meses por dia estoura as 366 janelas.
+    expect(() => conferirOsTetosDeJanelas("comparativo", periodo("2024-01-01", "2026-12-31"), "dia")).toThrow(/366 janelas/);
+    expect(() => conferirOsTetosDeJanelas("fluxo", periodo("2000-01-01", "2100-12-31"), "mes")).toThrow(/366 janelas.*1212 meses/);
+    expect(() => conferirOsTetosDeJanelas("fluxo", periodo("2000-01-01", "2020-12-31"), "semana")).toThrow(/semanas.*agrupe por mês/);
+  });
+
+  it("parametrosDoRelatorio confere o teto contra o período já resolvido; o relatório sem janela segue", () => {
+    // O atalho "ano" tem 365 ou 366 dias: cabe no fluxo por dia.
+    expect(() => parametrosDoRelatorio(definicao({ modelo: "fluxo", filtros: { janela: "dia" }, periodo: { atalho: "ano" } }), "2028-06-15")).not.toThrow();
+    expect(() => parametrosDoRelatorio(definicao({ modelo: "fluxo", filtros: { janela: "dia" }, periodo: { de: "2026-01-01", ate: "2027-01-02" } }), HOJE)).toThrow(/367 dias/);
+    expect(() => parametrosDoRelatorio(definicao({ modelo: "categorias", periodo: { de: "2000-01-01", ate: "2100-12-31" } }), HOJE)).not.toThrow();
+  });
+});
+
+describe("grupos por período e por faixa de atraso", () => {
+  const comChave = (chave: string | null, sobre: Partial<LinhaDoMotor> = {}) => iss({ dimChave: chave, ...sobre });
+
+  it("nomeia a janela: o dia, a semana pela segunda e o mês por extenso", () => {
+    expect(nomeDaJanela("2026-11-29", "dia")).toBe("29/11/2026");
+    expect(nomeDaJanela("2026-11-23", "semana")).toBe("Semana de 23/11/2026");
+    expect(nomeDaJanela("2026-03-01", "mes")).toBe("Março de 2026");
+    expect(nomeDaJanela("2026-12-01", "mes")).toBe("Dezembro de 2026");
+  });
+
+  it("por período: o grupo é a janela, com o início, em ordem cronológica (não do maior total), e a categoria é a linha", () => {
+    const lado = montarLado([
+      comChave("2026-12-01", { total: d("900.00"), quantidade: 3 }),
+      comChave("2026-10-01", { total: d("10.00") }),
+      comChave("2026-11-01", { total: d("40.00") }),
+      comChave("2026-11-01", { catCodigo: "2.01.03", catNome: "Serviços", catGrupoNome: "Custos", catNatureza: "servico", total: d("5.00") }),
+    ], "periodo", "mes");
+    expect(lado.grupos.map((g) => [g.chave, g.inicio, g.nome, g.codigo, g.total, g.quantidade])).toEqual([
+      ["2026-10-01", "2026-10-01", "Outubro de 2026", null, "10.00", 1],
+      ["2026-11-01", "2026-11-01", "Novembro de 2026", null, "45.00", 2],
+      ["2026-12-01", "2026-12-01", "Dezembro de 2026", null, "900.00", 3],
+    ]);
+    expect(lado.grupos[1]!.linhas.map((l) => [l.nome, l.total])).toEqual([["ISS", "40.00"], ["Serviços", "5.00"]]);
+    // A soma das janelas é o total do lado.
+    expect(lado.total).toBe("955.00");
+    expect(lado.grupos.reduce((t, g) => t.add(g.total), d("0")).toFixed(2)).toBe(lado.total);
+  });
+
+  it("por período sem janela informada, o grupo vira mês; sem data, vai por último como Sem data", () => {
+    const lado = montarLado([comChave(null, { total: d("1.00") }), comChave("2026-11-02", { total: d("2.00") })], "periodo");
+    expect(lado.grupos.map((g) => [g.chave, g.nome, g.inicio])).toEqual([["2026-11-02", "Novembro de 2026", "2026-11-02"], ["sem", "Sem data", null]]);
+  });
+
+  it("por faixa de atraso: da a vencer à mais atrasada, mesmo com o maior total na última, e sem início", () => {
+    const lado = montarLado([
+      comChave("mais_de_60", { total: d("900.00") }),
+      comChave("a_vencer", { total: d("1.00") }),
+      comChave("de_31_a_60", { total: d("50.00") }),
+      comChave("ate_30", { total: d("20.00") }),
+    ], "atraso");
+    expect(lado.grupos.map((g) => [g.chave, g.nome, g.inicio, g.total])).toEqual([
+      ["a_vencer", "A vencer", null, "1.00"],
+      ["ate_30", "1 a 30 dias de atraso", null, "20.00"],
+      ["de_31_a_60", "31 a 60 dias de atraso", null, "50.00"],
+      ["mais_de_60", "Mais de 60 dias de atraso", null, "900.00"],
+    ]);
+  });
+
+  it("o resultado de tempo passa pelo contrato: janela e início no grupo, e o resumo soma os mesmos totais", () => {
+    const parametros = parametrosDoRelatorio(definicao({ modelo: "fluxo", filtros: { janela: "semana" }, periodo: { de: "2026-11-01", ate: "2026-11-30" } }), HOJE);
+    const servicos = { catCodigo: "2.01.03", catNome: "Serviços", catGrupoNome: "Custos", catNatureza: "servico" as const };
+    const linhas = [
+      linha({ lado: "saida", dimChave: "2026-11-02", ...servicos, total: d("30.00"), realizado: d("30.00") }),
+      linha({ lado: "saida", dimChave: "2026-11-09", ...servicos, total: d("20.00"), realizado: d("20.00") }),
+      linha({ lado: "entrada", dimChave: "2026-11-09", catCodigo: "1.01.01", catNome: "Receita", catGrupoNome: "Receitas", catNatureza: "receita", total: d("100.00"), realizado: d("100.00") }),
+    ];
+    const resultado = resultadoDoRelatorioSchema.parse(montarResultado(parametros, linhas, []));
+    expect([resultado.agrupamento, resultado.janela, resultado.saldo]).toEqual(["periodo", "semana", "50.00"]);
+    expect(resultado.saidas!.grupos.map((g) => [g.inicio, g.nome, g.total])).toEqual([["2026-11-02", "Semana de 02/11/2026", "30.00"], ["2026-11-09", "Semana de 09/11/2026", "20.00"]]);
+    expect(resumoDoRelatorioSchema.parse(resumoDoResultado(resultado))).toMatchObject({ saldo: "50.00", saidas: { total: "50.00", quantidade: 2 }, entradas: { total: "100.00", quantidade: 1 } });
   });
 });
 
