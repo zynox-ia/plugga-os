@@ -38,9 +38,11 @@ export type CamposDaContaAPagar = {
   vencimento: string;
   forma: FormaDoLancamento | "";
   observacao: string;
+  /** O projeto (centro de custo); vazio é "sem projeto" (PLU-362). */
+  projetoId: string;
 };
 
-export const contaAPagarVazia = (): CamposDaContaAPagar => ({ empresa: null, fornecedorId: "", categoriaId: "", contaCorrenteId: "", descricao: "", valor: "", vencimento: "", forma: "boleto", observacao: "" });
+export const contaAPagarVazia = (): CamposDaContaAPagar => ({ empresa: null, fornecedorId: "", categoriaId: "", contaCorrenteId: "", descricao: "", valor: "", vencimento: "", forma: "boleto", observacao: "", projetoId: "" });
 
 export function camposDoLancamento(l: Lancamento): CamposDaContaAPagar {
   return {
@@ -54,7 +56,16 @@ export function camposDoLancamento(l: Lancamento): CamposDaContaAPagar {
     vencimento: l.vencimento,
     forma: l.forma ?? "",
     observacao: l.observacao ?? "",
+    projetoId: l.projeto?.id ?? "",
   };
+}
+
+/** Os projetos ativos da empresa, por nome. O projeto atual do lançamento continua na lista mesmo inativo (o menu não pode escondê-lo). */
+export function projetosDaEmpresa(opcoes: Pick<OpcoesDoFinanceiro, "projetos">, empresa: CompanyKey | null, atual?: { id: string; nome: string } | null): { id: string; nome: string }[] {
+  if (!empresa) return [];
+  const lista = (opcoes.projetos ?? []).filter((p) => p.empresa === empresa).map((p) => ({ id: p.id, nome: p.nome }));
+  if (atual && !lista.some((p) => p.id === atual.id)) lista.push(atual);
+  return lista.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 }
 
 /** Categorias de despesa ativas da empresa, na ordem do código ("2.01.01", "2.01.02"…). */
@@ -95,6 +106,7 @@ export function corpoDaNovaContaAPagar(c: CamposDaContaAPagar): { corpo?: Record
       empresa: c.empresa, fornecedorId: c.fornecedorId, ...(c.categoriaId ? { categoriaId: c.categoriaId } : {}), contaCorrenteId: c.contaCorrenteId,
       descricao: c.descricao.trim(), valor, vencimento: c.vencimento, forma: c.forma,
       ...(c.observacao.trim() ? { observacao: c.observacao.trim() } : {}),
+      ...(c.projetoId ? { projetoId: c.projetoId } : {}),
     },
   };
 }
@@ -118,6 +130,8 @@ export function corpoDaEdicao(antes: CamposDaContaAPagar, depois: CamposDaContaA
   }
   if (depois.descricao.trim() !== antes.descricao.trim()) corpo.descricao = depois.descricao.trim();
   if (depois.observacao.trim() !== antes.observacao.trim()) corpo.observacao = depois.observacao.trim() || null;
+  // Sem projeto vai como null: é assim que a API tira o vínculo.
+  if (depois.projetoId !== antes.projetoId) corpo.projetoId = depois.projetoId || null;
   return { corpo, porCampo };
 }
 

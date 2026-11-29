@@ -1,7 +1,7 @@
 "use client";
 
 import { formasDoLancamento, type Lancamento, type OpcoesDoFinanceiro } from "@plugga/shared";
-import { Building2, CreditCard, FileText, Landmark, Lock, Pencil, Plus, Receipt, Save, Tag, Truck } from "lucide-react";
+import { Building2, CreditCard, FileText, FolderKanban, Landmark, Lock, Pencil, Plus, Receipt, Save, Tag, Truck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { enviar, type ErroDoFormulario } from "../../lib/clientes";
@@ -14,11 +14,13 @@ import {
   contasDaEmpresa,
   corpoDaEdicao,
   corpoDaNovaContaAPagar,
+  projetosDaEmpresa,
   ROTULO_DA_FORMA,
   valorEmDigitacao,
   type CamposDaContaAPagar,
 } from "../../lib/ficha-do-lancamento";
 import { CampoDeMenu } from "../suprimentos/menu-com-busca";
+import { opcoesDeProjeto, SEM_PROJETO } from "./projeto-do-lancamento";
 import { Alert, Button, DatePicker, Dialog, Heading, TextField, TextareaField } from "../ui";
 import { displayCurrency } from "../ui/currency-value";
 
@@ -64,6 +66,7 @@ export function ContaAPagarForm({ opcoes, lancamento, gerente, aoCancelar, aoSal
   }, [opcoes.fornecedores, lancamento]);
   const categorias = categoriasDaSaida(opcoes, campos.empresa, lancamento?.categoria?.id).map((c) => ({ value: c.id, label: c.nome, description: c.codigo, icon: <Tag />, grupo: `${c.grupo.codigo} · ${c.grupo.nome}` }));
   const contas = contasDaEmpresa(opcoes, campos.empresa, lancamento?.contaCorrente?.id).map((c) => ({ value: c.id, label: c.nome, ...(c.banco ? { description: [c.banco, c.agencia ? `ag ${c.agencia}` : null, c.numero ? `cc ${c.numero}` : null].filter(Boolean).join(" · ") } : {}), icon: <Landmark /> }));
+  const projetos = opcoesDeProjeto(projetosDaEmpresa(opcoes, campos.empresa, lancamento?.projeto));
   const formas = formasDoLancamento.map((f) => ({ value: f, label: ROTULO_DA_FORMA[f], icon: <CreditCard /> }));
   const empresas = (["plugga", "waze"] as const).map((v) => ({ value: v, label: ROTULO_DA_EMPRESA[v], icon: <Building2 /> }));
   const dicaTravado = travados ? "Na conta aprovada, só a Gerente do Financeiro muda este campo." : undefined;
@@ -95,7 +98,7 @@ export function ContaAPagarForm({ opcoes, lancamento, gerente, aoCancelar, aoSal
         <div className="ui-dialog-grid">
           <CampoDeMenu label="Empresa" required options={empresas} value={campos.empresa ?? undefined} icon={<Building2 />} placeholder="Selecione a empresa"
             disabled={editando} hint={editando ? "A empresa não muda depois de criada." : "Decide de qual empresa é a conta."} error={e("empresa")}
-            onChange={(v) => { const empresa = v as CamposDaContaAPagar["empresa"]; if (empresa !== campos.empresa) mudar({ empresa, categoriaId: "", contaCorrenteId: "" }); }} />
+            onChange={(v) => { const empresa = v as CamposDaContaAPagar["empresa"]; if (empresa !== campos.empresa) mudar({ empresa, categoriaId: "", contaCorrenteId: "", projetoId: "" }); }} />
           <CampoDeMenu label="Fornecedor ou favorecido" required options={fornecedores} value={campos.fornecedorId || undefined} icon={<Truck />} placeholder="Selecione"
             disabled={travados} hint={dicaTravado} error={e("fornecedorId")} onChange={(v) => mudar({ fornecedorId: v })} />
         </div>
@@ -117,6 +120,8 @@ export function ContaAPagarForm({ opcoes, lancamento, gerente, aoCancelar, aoSal
         <CampoDeMenu label="Conta corrente" required options={contas} value={campos.contaCorrenteId || undefined} icon={travados ? <Lock /> : <Landmark />}
           placeholder={campos.empresa ? "Selecione a conta" : "Escolha a empresa primeiro"} disabled={!campos.empresa || travados} hint={dicaTravado ?? "De onde sai o pagamento."} error={e("contaCorrenteId")}
           onChange={(v) => mudar({ contaCorrenteId: v })} />
+        <CampoDeMenu label="Projeto" options={projetos} value={campos.projetoId || SEM_PROJETO} icon={<FolderKanban />} disabled={!campos.empresa}
+          placeholder={campos.empresa ? "Sem projeto" : "Escolha a empresa primeiro"} error={e("projetoId")} onChange={(v) => mudar({ projetoId: v === SEM_PROJETO ? "" : v })} />
         <TextareaField label="Observação" maxLength={2000} value={campos.observacao} onChange={(ev) => mudar({ observacao: ev.target.value })} placeholder="Ex.: pagar até o meio-dia; código de barras no anexo" error={e("observacao")} />
       </section>
     </form>

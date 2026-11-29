@@ -1,7 +1,7 @@
 "use client";
 
 import type { ClientesDoFinanceiroResposta, CompanyKey, Lancamento, OpcoesDoFinanceiro, SugestaoDeCobrancaResposta } from "@plugga/shared";
-import { Building2, CalendarDays, Download, Landmark, Plus, Receipt, Search, Tag, X } from "lucide-react";
+import { Building2, CalendarDays, Download, FolderKanban, Landmark, Plus, Receipt, Search, Tag, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { enviar, lerErro } from "../../lib/clientes";
@@ -9,12 +9,13 @@ import { categoriasDaEntrada, cobrancaExistente, cobrancaVazia, competenciasPara
 import { hojeEmManaus, ROTULO_DA_EMPRESA, valorEmReais } from "../../lib/compras";
 import { detalheDaConta } from "../../lib/configuracoes-do-financeiro";
 import { competenciaLegivel } from "../../lib/financeiro";
-import { contasDaEmpresa, valorEmDigitacao } from "../../lib/ficha-do-lancamento";
+import { contasDaEmpresa, projetosDaEmpresa, valorEmDigitacao } from "../../lib/ficha-do-lancamento";
 import estilosCompras from "../compras/compras.module.css";
 import { FiltroDePeriodo, type EscolhaDePeriodo } from "../filtro-de-periodo";
 import { CampoDeMenu } from "../suprimentos/menu-com-busca";
 import { Alert, Button, Checkbox, DatePicker, Dialog, TextField, TextareaField } from "../ui";
 import styles from "./ficha.module.css";
+import { opcoesDeProjeto, SEM_PROJETO } from "./projeto-do-lancamento";
 
 type Cliente = ClientesDoFinanceiroResposta["itens"][number];
 
@@ -103,6 +104,7 @@ export function NovaCobranca({ opcoes, aoCancelar, aoSalvar, aoAbrirExistente }:
   const focarErro = () => requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
 
   const empresas = (["plugga", "waze"] as const).map((v) => ({ value: v, label: ROTULO_DA_EMPRESA[v], icon: <Building2 /> }));
+  const projetos = opcoesDeProjeto(projetosDaEmpresa(opcoes, campos.empresa));
   const contas = contasDaEmpresa(opcoes, campos.empresa).map((c) => ({ value: c.id, label: c.nome, ...(detalheDaConta(c) ? { description: detalheDaConta(c) } : {}), icon: <Landmark /> }));
 
   return <Dialog title="Nova cobrança" icon={<Receipt size={20} />} onClose={aoCancelar}
@@ -115,7 +117,7 @@ export function NovaCobranca({ opcoes, aoCancelar, aoSalvar, aoAbrirExistente }:
       <Alert tone="info" title="Em breve: gerar as cobranças do mês a partir da Operação mensal." />
       <div className="ui-dialog-grid">
         <CampoDeMenu label="Empresa" required options={empresas} value={campos.empresa ?? undefined} icon={<Building2 />} placeholder="Selecione a empresa" hint="De qual empresa é a cobrança." error={erros.empresa}
-          onChange={(v) => { setRepetida(null); comDescricao({ empresa: v as CompanyKey, categoriaId: "", contaCorrenteId: "" }); }} />
+          onChange={(v) => { setRepetida(null); comDescricao({ empresa: v as CompanyKey, categoriaId: "", contaCorrenteId: "", projetoId: "" }); }} />
         <CampoDeMenu label="Competência" required options={competenciasParaEscolher(hoje)} value={campos.competencia} icon={<CalendarDays />} hint="O mês do consumo cobrado." error={erros.competencia}
           onChange={(v) => { setRepetida(null); comDescricao({ competencia: v }); }} />
       </div>
@@ -148,6 +150,8 @@ export function NovaCobranca({ opcoes, aoCancelar, aoSalvar, aoAbrirExistente }:
       </div>
       <CampoDeMenu label="Conta corrente" options={contas} value={campos.contaCorrenteId || undefined} icon={<Landmark />} placeholder={campos.empresa ? "Opcional" : "Escolha a empresa primeiro"} disabled={!campos.empresa}
         hint="Onde o dinheiro deve entrar, se já souber." error={erros.contaCorrenteId} onChange={(v) => mudar({ contaCorrenteId: v })} />
+      <CampoDeMenu label="Projeto" options={projetos} value={campos.projetoId || SEM_PROJETO} icon={<FolderKanban />} disabled={!campos.empresa}
+        placeholder={campos.empresa ? "Sem projeto" : "Escolha a empresa primeiro"} error={erros.projetoId} onChange={(v) => mudar({ projetoId: v === SEM_PROJETO ? "" : v })} />
       <TextareaField label="Observação" maxLength={2000} value={campos.observacao} onChange={(e) => mudar({ observacao: e.target.value })} error={erros.observacao} />
     </form>
   </Dialog>;

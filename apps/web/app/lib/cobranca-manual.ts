@@ -21,6 +21,8 @@ export type CamposDaCobranca = {
   vencimento: string;
   ucIds: string[];
   observacao: string;
+  /** O projeto (centro de custo); vazio é "sem projeto" (PLU-362). */
+  projetoId: string;
 };
 
 const mesDe = (dia: string) => dia.slice(0, 7);
@@ -31,7 +33,7 @@ function somarMeses(mes: string, n: number): string {
 }
 
 export const cobrancaVazia = (hoje: string): CamposDaCobranca => ({
-  empresa: null, clientId: "", competencia: somarMeses(mesDe(hoje), -1), categoriaId: "", contaCorrenteId: "", descricao: "", valor: "", vencimento: "", ucIds: [], observacao: "",
+  empresa: null, clientId: "", competencia: somarMeses(mesDe(hoje), -1), categoriaId: "", contaCorrenteId: "", descricao: "", valor: "", vencimento: "", ucIds: [], observacao: "", projetoId: "",
 });
 
 /** A competência é o mês do consumo: a anterior primeiro (a mais comum), depois a atual e as duas antes. */
@@ -73,6 +75,7 @@ export function corpoDaCobranca(c: CamposDaCobranca): { corpo?: CriarCobranca; p
       ...(c.contaCorrenteId ? { contaCorrenteId: c.contaCorrenteId } : {}),
       descricao: c.descricao.trim(), valor, vencimento: c.vencimento, ucIds: c.ucIds,
       ...(c.observacao.trim() ? { observacao: c.observacao.trim() } : {}),
+      ...(c.projetoId ? { projetoId: c.projetoId } : {}),
     },
   };
 }

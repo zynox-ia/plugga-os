@@ -10,6 +10,7 @@ import {
   Clock,
   FilePlus2,
   FileText,
+  FolderKanban,
   History,
   LayoutGrid,
   Link2,
@@ -41,6 +42,7 @@ import { Alert, Button, Dialog, TextareaField } from "../ui";
 import { AcaoDaEtapaDoLancamento, CorrigirValor, RegistrarNf, RegistrarRecebimento } from "./acoes-do-lancamento";
 import { AnexarArquivo, AnexosDoLancamento, enviarAcaoComArquivo, enviarAnexo } from "./anexos-do-lancamento";
 import { ContaAPagarForm } from "./conta-a-pagar-form";
+import { ProjetoDoLancamento } from "./projeto-do-lancamento";
 import styles from "./ficha.module.css";
 import { ICONE_DA_NATUREZA, rotuloDoTipo, SetaDoTipo } from "./partes";
 
@@ -51,7 +53,7 @@ type TipoDoEvento = Exclude<EventoDoLancamento["tipo"], "omie">;
 const ICONE_DO_EVENTO: Record<TipoDoEvento, LucideIcon> = {
   criado: FilePlus2, editado: Pencil, aprovado: CheckCircle2, valor_corrigido: Pencil, nf_registrada: FileText, boleto_registrado: Barcode,
   enviado: Send, cobranca_registrada: MessageSquare, pago: Wallet, recebido: ArrowDownLeft, conciliado: Link2, cancelado: Ban,
-  anexo_enviado: Paperclip, anexo_substituido: Upload, nf_desvinculada: FileText,
+  anexo_enviado: Paperclip, anexo_substituido: Upload, nf_desvinculada: FileText, projeto_alterado: FolderKanban,
 };
 
 const AVISO_DA_ACAO: Record<AcaoDoLancamento["acao"], string> = {
@@ -66,7 +68,7 @@ const AVISO_DA_ACAO: Record<AcaoDoLancamento["acao"], string> = {
   registrar_recebimento: "Recebimento registrado.",
 };
 
-type Janela = null | "editar" | "cancelar" | "nf" | "receber" | "corrigir" | { anexar: TipoDeAnexo | null };
+type Janela = null | "editar" | "projeto" | "cancelar" | "nf" | "receber" | "corrigir" | { anexar: TipoDeAnexo | null };
 
 const iniciais = (nome: string) => nome.trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
 
@@ -168,6 +170,8 @@ export function FichaDoLancamento({ lancamento: inicial, opcoes, gerente, aoFech
         </div>
         <div className={detalhes.controlesCabecalho}>
           {l.podeEditar && l.tipo === "saida" && opcoes ? <Button variant="secondary" size="sm" icon={<Pencil size={14} />} disabled={ocupado} onClick={() => setJanela("editar")}>Editar</Button> : null}
+          {/* Já paga ou recebida (e a cobrança, que não tem edição), só o projeto muda (B3, PLU-362). */}
+          {l.podeEditarProjeto && !(l.podeEditar && l.tipo === "saida") && opcoes?.projetos ? <Button variant="secondary" size="sm" icon={<FolderKanban size={14} />} disabled={ocupado} onClick={() => setJanela("projeto")}>Projeto</Button> : null}
           <FecharModal>{(fechar) => <button type="button" className={`${detalhes.botaoFechar} plg-pressiona`} disabled={ocupado} onClick={fechar} aria-label="Fechar"><X size={18} aria-hidden="true" /></button>}</FecharModal>
         </div>
       </header>
@@ -191,6 +195,7 @@ export function FichaDoLancamento({ lancamento: inicial, opcoes, gerente, aoFech
       </div>
     </div>
     {janela === "editar" && opcoes ? <ContaAPagarForm opcoes={opcoes} lancamento={l} gerente={gerente} aoCancelar={() => setJanela(null)} aoSalvar={(novo) => { setJanela(null); atualizado(novo, "Conta atualizada."); }} /> : null}
+    {janela === "projeto" && opcoes ? <ProjetoDoLancamento opcoes={opcoes} lancamento={l} aoCancelar={() => setJanela(null)} aoSalvar={(novo) => { setJanela(null); atualizado(novo, "Projeto atualizado."); }} /> : null}
     {janela === "cancelar" ? <MotivoDoCancelamento codigo={l.codigo} aoVoltar={() => setJanela(null)}
       aoConfirmar={async (motivo) => { const ok = await agir({ acao: "cancelar", motivo }); if (ok) setJanela(null); return ok; }} /> : null}
     {janela === "nf" ? <RegistrarNf l={l} hoje={hoje} aoVoltar={() => setJanela(null)} aoAgir={agir} /> : null}
@@ -287,6 +292,7 @@ function VisaoGeralDoLancamento({ l, opcoes, hoje, ocupado, aoAgir, aoAnexar, ao
         <div><dt>Empresa</dt><dd>{empresa}</dd></div>
         <div><dt>{l.favorecido.tipo === "fornecedor" ? "Fornecedor" : "Cliente"}</dt><dd>{l.favorecido.nome}</dd></div>
         <div><dt>Categoria</dt><dd>{l.categoria ? <>{l.categoria.nome}<small>{l.categoria.codigo}</small></> : "Sem categoria · classificar"}</dd></div>
+        <div><dt>Projeto</dt><dd>{l.projeto ? l.projeto.nome : "Sem projeto"}</dd></div>
         <div><dt>Conta corrente</dt><dd>{l.contaCorrente?.nome ?? "Não informada"}</dd></div>
         <div><dt>Forma de pagamento</dt><dd>{l.forma ? ROTULO_DA_FORMA[l.forma] : "Não informada"}</dd></div>
         <div><dt>Vencimento</dt><dd>{diaLegivel(l.vencimento)}</dd></div>

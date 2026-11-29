@@ -19,6 +19,7 @@ import {
   corpoDoRecebimento,
   eventosPorDia,
   problemaDoAnexo,
+  projetosDaEmpresa,
   problemaDoArquivoDaNf,
   valorAtualDaCorrecao,
   textoDaAcao,
@@ -63,6 +64,55 @@ describe("linha do tempo", () => {
     const dias = eventosPorDia([evento("2026-11-24T15:00:00.000Z"), evento("2026-11-23T03:30:00.000Z")], "2026-11-24"); // 22/11 23:30 em Manaus
     assert.deepEqual(dias.map((d) => d.rotulo), ["Hoje", "22/11/2026"]);
     assert.equal(eventosPorDia([evento("2026-11-23T15:00:00.000Z")], "2026-11-24")[0]?.rotulo, "Ontem");
+  });
+});
+
+describe("projeto do lançamento (PLU-362)", () => {
+  const preenchida = { ...contaAPagarVazia(), empresa: "plugga" as const, fornecedorId: u(2), categoriaId: u(3), contaCorrenteId: u(4), descricao: "Honorários", valor: "1.234,56", vencimento: "2026-12-05", forma: "pix" as const };
+  const projetos = [
+    { id: u(60), nome: "Usina Solar Beta", empresa: "plugga" as const },
+    { id: u(61), nome: "Usina Alfa", empresa: "plugga" as const },
+    { id: u(62), nome: "Projeto da Waze", empresa: "waze" as const },
+  ];
+
+  it("a nova conta leva o projeto escolhido no corpo; sem projeto, o campo nem vai", () => {
+    assert.deepEqual(corpoDaNovaContaAPagar({ ...preenchida, projetoId: u(60) }).corpo?.projetoId, u(60));
+    assert.equal("projetoId" in (corpoDaNovaContaAPagar(preenchida).corpo ?? {}), false);
+    assert.equal(contaAPagarVazia().projetoId, "");
+  });
+
+  it("o projeto é opcional: a conta sem projeto não acusa erro em campo nenhum", () => {
+    assert.equal(corpoDaNovaContaAPagar(preenchida).porCampo.projetoId, undefined);
+    assert.equal(corpoDaEdicao(camposDoLancamento(saida), camposDoLancamento(saida)).porCampo.projetoId, undefined);
+  });
+
+  it("a edição abre com o projeto atual e manda só a troca; tirar o projeto vai como null", () => {
+    const comProjeto = { ...saida, projeto: { id: u(60), nome: "Usina Solar Beta" } };
+    const antes = camposDoLancamento(comProjeto);
+    assert.equal(antes.projetoId, u(60));
+    assert.equal(camposDoLancamento(saida).projetoId, "");
+    assert.deepEqual(corpoDaEdicao(antes, antes).corpo, {});
+    assert.deepEqual(corpoDaEdicao(antes, { ...antes, projetoId: u(61) }).corpo, { projetoId: u(61) });
+    assert.deepEqual(corpoDaEdicao(antes, { ...antes, projetoId: "" }).corpo, { projetoId: null });
+    assert.deepEqual(corpoDaEdicao(camposDoLancamento(saida), { ...camposDoLancamento(saida), projetoId: u(61), descricao: "Outra" }).corpo, { descricao: "Outra", projetoId: u(61) });
+  });
+
+  it("o menu mostra só os projetos da empresa escolhida, por nome, e nenhum sem empresa", () => {
+    assert.deepEqual(projetosDaEmpresa({ projetos }, "plugga").map((p) => p.nome), ["Usina Alfa", "Usina Solar Beta"]);
+    assert.deepEqual(projetosDaEmpresa({ projetos }, "waze").map((p) => p.nome), ["Projeto da Waze"]);
+    assert.deepEqual(projetosDaEmpresa({ projetos }, null), []);
+    assert.deepEqual(projetosDaEmpresa({}, "plugga"), []);
+  });
+
+  it("o projeto atual continua no menu mesmo inativo, sem duplicar o que já está", () => {
+    const inativo = { id: u(70), nome: "Projeto encerrado" };
+    assert.deepEqual(projetosDaEmpresa({ projetos }, "plugga", inativo).map((p) => p.nome), ["Projeto encerrado", "Usina Alfa", "Usina Solar Beta"]);
+    assert.equal(projetosDaEmpresa({ projetos }, "plugga", { id: u(60), nome: "Usina Solar Beta" }).length, 2);
+  });
+
+  it("a troca de projeto tem o próprio item na linha do tempo, agrupada no dia", () => {
+    const evento = { tipo: "projeto_alterado" as const, em: "2026-11-24T15:00:00.000Z", por: pessoa, resumo: "Projeto alterado de Usina Alfa para Usina Solar Beta", texto: null };
+    assert.deepEqual(eventosPorDia([evento], "2026-11-24")[0]?.itens.map((i) => i.tipo), ["projeto_alterado"]);
   });
 });
 
