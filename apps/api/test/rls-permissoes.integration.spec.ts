@@ -127,7 +127,8 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
 
   it("habilita e força RLS em todos os modelos e mantém os grupos sem bypass", async () => {
     const tabelas = Prisma.dmmf.datamodel.models.map((m) => m.dbName ?? m.name);
-    expect(tabelas).toHaveLength(119);
+    expect(tabelas).toHaveLength(120);
+    expect(tabelas).toContain("relatorios_do_financeiro");
     expect(tabelas).toEqual(expect.arrayContaining(["omie_lancamentos", "omie_categorias", "omie_contas_correntes", "extratos_bancarios", "movimentos_do_extrato", "transferencias"]));
     expect(tabelas).toEqual(expect.arrayContaining(["marcos_de_obra", "documentos_de_obra"]));
     expect(tabelas).toContain("pedidos_de_agente");
@@ -1126,6 +1127,82 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
       });
       await root.categoriaFinanceira.deleteMany({ where: { nome: { startsWith: marca } } });
       await root.fornecedor.deleteMany({ where: fornecedor });
+    }
+  });
+
+  it("relatórios salvos do Financeiro (PLU-360): a tela lê e cria; só o autor ou a gerência edita e apaga; o autor não muda; a função de nomes exige a tela", async () => {
+    const criarPessoa = async (nome: string, nivel: "membro" | "gerente", telas: string[]) => {
+      const pessoa = await root.user.create({ data: { name: `${marca}-${nome}`, email: `${marca}-${nome}@teste.local` } });
+      idsUsuarios.push(pessoa.id);
+      const hash = randomBytes(32).toString("hex");
+      pessoas.set(nome, { id: pessoa.id, hash });
+      await root.session.create({ data: { userId: pessoa.id, tokenHash: hash, expiresAt: new Date(Date.now() + 3_600_000), absoluteExpiresAt: new Date(Date.now() + 7_200_000) } });
+      await root.userDepartamento.create({ data: { userId: pessoa.id, departamento: "financeiro", nivel, telas } });
+      return pessoa.id;
+    };
+    const tela = ["financeiro.relatorios"];
+    const autor = await criarPessoa("rel-autor", "membro", tela);
+    const colega = await criarPessoa("rel-colega", "membro", tela);
+    await criarPessoa("rel-gerente", "gerente", tela);
+    await criarPessoa("rel-gerente-pagar", "gerente", ["financeiro.pagar"]);
+    await criarPessoa("rel-pagar", "membro", ["financeiro.pagar"]);
+    type Id = { id: string }[];
+    const inserir = (quem: string, criadoPor: string, nome: string) => contexto(quem, (tx) => tx.$queryRaw<Id>`
+      INSERT INTO relatorios_do_financeiro (criado_por_id, especie, nome, modelo, filtros, atalho)
+      VALUES (${criadoPor}::uuid, 'relatorio', ${`${marca}-${nome}`}, 'categorias', '{}'::jsonb, 'mes') RETURNING id`);
+    const ler = (quem: string) => contexto(quem, (tx) => tx.$queryRaw<Id>`SELECT id FROM relatorios_do_financeiro WHERE nome LIKE ${`${marca}-%`}`);
+    const renomear = (quem: string, id: string, nome: string) => contexto(quem, (tx) => tx.$queryRaw<Id>`UPDATE relatorios_do_financeiro SET nome = ${`${marca}-${nome}`} WHERE id = ${id}::uuid RETURNING id`);
+    const apagar = (quem: string, id: string) => contexto(quem, (tx) => tx.$queryRaw<Id>`DELETE FROM relatorios_do_financeiro WHERE id = ${id}::uuid RETURNING id`);
+    const nomeNoBanco = async (id: string) => (await root.relatorioDoFinanceiro.findUnique({ where: { id }, select: { nome: true } }))?.nome ?? null;
+    try {
+      // Criar: a tela, e o autor é a própria sessão.
+      const [proprio] = await inserir("rel-autor", autor, "meu");
+      await expect(inserir("rel-autor", colega, "em-nome-do-colega")).rejects.toThrow();
+      await expect(inserir("rel-pagar", pessoas.get("rel-pagar")!.id, "sem-a-tela")).rejects.toThrow();
+      await expect(inserir("rel-gerente-pagar", pessoas.get("rel-gerente-pagar")!.id, "gerente-sem-a-tela")).rejects.toThrow();
+      // Ler: quem tem a tela vê o de todos; quem não tem não vê linha alguma.
+      expect((await ler("rel-colega")).map((r) => r.id)).toContain(proprio!.id);
+      expect(await ler("rel-pagar")).toEqual([]);
+      expect(await ler("rel-gerente-pagar")).toEqual([]);
+      // Editar e apagar: o colega com a tela, não; quem é da gerência mas sem a tela, não; o banco decide, não o controlador.
+      expect(await renomear("rel-colega", proprio!.id, "do-colega")).toEqual([]);
+      expect(await apagar("rel-colega", proprio!.id)).toEqual([]);
+      expect(await renomear("rel-gerente-pagar", proprio!.id, "gerente-sem-a-tela")).toEqual([]);
+      expect(await apagar("rel-gerente-pagar", proprio!.id)).toEqual([]);
+      expect(await nomeNoBanco(proprio!.id)).toBe(`${marca}-meu`);
+      // O autor edita o próprio; o autor não se troca (nem o autor passa o relatório adiante).
+      expect(await renomear("rel-autor", proprio!.id, "meu-renomeado")).toEqual([{ id: proprio!.id }]);
+      await expect(contexto("rel-autor", (tx) => tx.$executeRaw`UPDATE relatorios_do_financeiro SET criado_por_id = ${colega}::uuid WHERE id = ${proprio!.id}::uuid`)).rejects.toThrow();
+      await expect(root.$executeRaw`UPDATE relatorios_do_financeiro SET criado_por_id = ${colega}::uuid WHERE id = ${proprio!.id}::uuid`).rejects.toThrow();
+      await expect(root.$executeRaw`UPDATE relatorios_do_financeiro SET especie = 'modelo' WHERE id = ${proprio!.id}::uuid`).rejects.toThrow();
+      expect((await root.relatorioDoFinanceiro.findUniqueOrThrow({ where: { id: proprio!.id } })).criadoPorId).toBe(autor);
+      // A gerência do Financeiro com a tela edita e apaga o de outra pessoa, sem virar o autor.
+      expect(await renomear("rel-gerente", proprio!.id, "da-gerencia")).toEqual([{ id: proprio!.id }]);
+      expect((await root.relatorioDoFinanceiro.findUniqueOrThrow({ where: { id: proprio!.id } })).criadoPorId).toBe(autor);
+      expect(await apagar("rel-gerente", proprio!.id)).toEqual([{ id: proprio!.id }]);
+      const [outro] = await inserir("rel-colega", colega, "do-colega");
+      expect(await apagar("rel-colega", outro!.id)).toEqual([{ id: outro!.id }]);
+      // O nome do autor: só para quem tem a tela, e só de quem criou algum relatório.
+      const [vivo] = await inserir("rel-autor", autor, "para-os-nomes");
+      const nomes = (quem: string, alvos: string[]) => contexto(quem, (tx) => tx.$queryRaw<{ id: string; nome: string }[]>`SELECT id, nome FROM plugga_security.nomes_dos_autores_de_relatorios(${alvos}::uuid[])`);
+      expect(vivo).toBeDefined();
+      expect(await nomes("rel-colega", [autor, colega])).toEqual([{ id: autor, nome: `${marca}-rel-autor` }]);
+      expect(await nomes("rel-pagar", [autor])).toEqual([]);
+      expect(await nomes("rel-gerente-pagar", [autor])).toEqual([]);
+      expect(await app().$queryRaw`SELECT id FROM plugga_security.nomes_dos_autores_de_relatorios(ARRAY[${autor}]::uuid[])`).toEqual([]);
+      const [forma] = await root.$queryRaw<{ definer: boolean; fixo: boolean; publico: boolean; runtime: boolean }[]>`
+        SELECT p.prosecdef AS definer, coalesce(p.proconfig::text LIKE '%search_path=pg_catalog, pg_temp%', false) AS fixo,
+               EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS publico,
+               has_function_privilege('plugga_runtime', p.oid, 'EXECUTE') AS runtime
+          FROM pg_proc p WHERE p.oid = 'plugga_security.nomes_dos_autores_de_relatorios(uuid[])'::regprocedure`;
+      expect(forma).toEqual({ definer: true, fixo: true, publico: false, runtime: true });
+      // Nenhuma política nova nas tabelas-base: a leitura dos lançamentos não ganhou a tela Relatórios.
+      const [politicas] = await root.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM pg_policies
+         WHERE schemaname = 'public' AND tablename <> 'relatorios_do_financeiro' AND (coalesce(qual, '') || coalesce(with_check, '')) LIKE '%financeiro.relatorios%'`;
+      expect(politicas?.n).toBe(0);
+    } finally {
+      await root.relatorioDoFinanceiro.deleteMany({ where: { nome: { startsWith: marca } } });
     }
   });
 
