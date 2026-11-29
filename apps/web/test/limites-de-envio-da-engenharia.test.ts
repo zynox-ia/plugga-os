@@ -27,7 +27,7 @@ describe("o teto de corpo das rotas de upload da Engenharia (PLU-365)", () => {
       "monitoramento/[plataformaId]/conferir": "CORPO_MAXIMO_DA_CONFERENCIA_BYTES",
     };
     for (const [caminho, constante] of Object.entries(esperado)) {
-      assert.match(rota(caminho), new RegExp(`corpo: "multipart", limiteDoCorpoBytes: ${constante} \}`), caminho);
+      assert.ok(rota(caminho).includes(`corpo: "multipart", limiteDoCorpoBytes: ${constante} }`), caminho);
     }
   });
 });
