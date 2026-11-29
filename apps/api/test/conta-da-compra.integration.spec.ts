@@ -506,6 +506,88 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       expect((await comoRuntime("admin", (tx) => tx.$queryRaw<{ pedido_id: string }[]>`SELECT pedido_id FROM plugga_security.contas_da_compra_sem_projeto()`)).map((l) => l.pedido_id)).toContain(incoerente);
     }, PRAZO_MS);
 
+    it("o diagnóstico separa o pedido de OUTRA empresa: pedido e conta de empresas diferentes é `pedido_de_outra_empresa`, mesmo com o projeto da empresa da conta; o backfill não as liga", async () => {
+      const projetoDaWaze = (await prisma.obra.create({ data: { companyId: "waze", nome: `${marca} projeto da Waze (pedido de outra empresa)` } })).id;
+      const peloProjeto = await aprovado("admin", true);
+      const peloPedido = await aprovado("admin", true);
+      const peloPedidoEPeloProjeto = await aprovado("admin", true);
+      await comoAntes(peloProjeto, projetoDaWaze);
+      // Pedido da Waze com o projeto da Plugga (a empresa da conta): o projeto não destoa da conta, o pedido sim.
+      await comoAntes(peloPedido, obras.a);
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+        await tx.$executeRaw`UPDATE public.pedidos_de_compra SET company_id = 'waze' WHERE id = ${peloPedido}::uuid`;
+      });
+      await comoAntes(peloPedidoEPeloProjeto, projetoDaWaze);
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+        await tx.$executeRaw`UPDATE public.pedidos_de_compra SET company_id = 'waze' WHERE id = ${peloPedidoEPeloProjeto}::uuid`;
+      });
+      await expect(rodar(refazerBackfill)).resolves.not.toThrow();
+      for (const pedido of [peloProjeto, peloPedido, peloPedidoEPeloProjeto]) expect((await contaDe(pedido)).obraId).toBeNull();
+      const lista = (await semProjeto()).filter((l) => [peloProjeto, peloPedido, peloPedidoEPeloProjeto].includes(l.pedido_id));
+      const motivo = (pedido: string) => lista.find((l) => l.pedido_id === pedido)?.motivo;
+      expect(motivo(peloProjeto)).toBe("projeto_de_outra_empresa");
+      expect(motivo(peloPedido)).toBe("pedido_de_outra_empresa");
+      expect(motivo(peloPedidoEPeloProjeto)).toBe("pedido_de_outra_empresa");
+      // Mesma exigência de antes: só quem tem Contas a pagar lê; quem só tem o Centro de custo ou só Compras, não.
+      expect(await comoRuntime("soCentro", (tx) => tx.$queryRaw`SELECT conta_id FROM plugga_security.contas_da_compra_sem_projeto()`)).toEqual([]);
+      expect(await comoRuntime("comprador", (tx) => tx.$queryRaw`SELECT conta_id FROM plugga_security.contas_da_compra_sem_projeto()`)).toEqual([]);
+      expect((await comoRuntime("contasAPagar", (tx) => tx.$queryRaw<{ pedido_id: string }[]>`SELECT pedido_id FROM plugga_security.contas_da_compra_sem_projeto()`)).map((l) => l.pedido_id)).toContain(peloPedido);
+    }, PRAZO_MS);
+
+    it("a consulta de leitura pré-deploy do roteiro (ops/centro-de-custo-contas-sem-projeto.md), em transação somente leitura, conta e lista os três motivos", async () => {
+      const roteiro = readFileSync(new URL("../../../ops/centro-de-custo-contas-sem-projeto.md", import.meta.url), "utf8").split(String.fromCharCode(13)).join("");
+      const delimitador = "`".repeat(3);
+      const inicio = roteiro.indexOf(delimitador + "sql", roteiro.indexOf("## Antes do deploy"));
+      const bloco = roteiro.slice(roteiro.indexOf("\n", inicio) + 1, roteiro.indexOf(delimitador, inicio + 3));
+      expect(bloco.startsWith("BEGIN READ ONLY;")).toBe(true);
+      expect(bloco.trimEnd().endsWith("ROLLBACK;")).toBe(true);
+      expect(bloco).not.toMatch(/\b(INSERT|UPDATE|DELETE|ALTER|DROP|CREATE|TRUNCATE)\b/i);
+      // O que roda é o trecho do meio, dentro de uma transação somente leitura (o BEGIN e o ROLLBACK são do psql).
+      const [contagemSql, listaSql] = bloco.split("\n").filter((l) => !l.trimStart().startsWith("--")).join("\n")
+        .replace("BEGIN READ ONLY;", "").replace("ROLLBACK;", "").split(/;\s*$/m).map((s) => s.trim()).filter(Boolean);
+      expect(listaSql).toBeDefined();
+
+      const projetoDaWaze = (await prisma.obra.create({ data: { companyId: "waze", nome: `${marca} projeto da Waze (pré-deploy)` } })).id;
+      const item = await prisma.itemDeEstoque.create({ data: { companyId: "plugga", codigo: `W4-${marca.slice(3).toUpperCase()}`, nome: `${marca} cabo do estoque (pré-deploy)`, categoria: "outros", unidade: "un" } });
+      const legado = (pedidoId: string, parcial: { obraId?: string; companyId?: string }) => prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+        await tx.pedidoDeCompra.update({ where: { id: pedidoId }, data: { destino: "obra", ...(parcial.obraId ? { obraId: parcial.obraId } : {}), ...(parcial.companyId ? { companyId: parcial.companyId } : {}) } });
+      });
+      const comEntrada = await aprovado("admin", true, obras.a);
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+        await tx.movimentacaoDeEstoque.create({ data: { itemId: item.id, tipo: "entrada", origem: "compra", pedidoId: comEntrada, data: AGORA, quantidade: "10", saldoDepois: "10", registradaPorId: pessoas.admin.id, registradaEm: AGORA } });
+      });
+      const doProjetoDeOutraEmpresa = await aprovado("admin", true);
+      await legado(doProjetoDeOutraEmpresa, { obraId: projetoDaWaze });
+      const doPedidoDeOutraEmpresa = await aprovado("admin", true);
+      await legado(doPedidoDeOutraEmpresa, { obraId: obras.a, companyId: "waze" });
+      const normal = await aprovado("admin", true, obras.a);
+      const numeroDe = async (id: string) => (await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id }, select: { numero: true } })).numero;
+
+      const { contagem, lista } = await prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+        const contagem = await tx.$queryRawUnsafe<Record<string, bigint>[]>(contagemSql!);
+        const lista = await tx.$queryRawUnsafe<{ conta: number; pedido: number; empresa_da_conta: string; empresa_do_pedido: string; empresa_do_projeto: string; motivo: string }[]>(listaSql!);
+        return { contagem: contagem[0]!, lista };
+      });
+      const nossos = await Promise.all([comEntrada, doProjetoDeOutraEmpresa, doPedidoDeOutraEmpresa, normal].map(numeroDe));
+      const daLista = (n: number) => lista.find((l) => l.pedido === n);
+      expect(daLista(nossos[0]!)).toMatchObject({ motivo: "entrada_no_estoque", empresa_da_conta: "plugga", empresa_do_pedido: "plugga", empresa_do_projeto: "plugga" });
+      expect(daLista(nossos[1]!)).toMatchObject({ motivo: "projeto_de_outra_empresa", empresa_da_conta: "plugga", empresa_do_pedido: "plugga", empresa_do_projeto: "waze" });
+      expect(daLista(nossos[2]!)).toMatchObject({ motivo: "pedido_de_outra_empresa", empresa_da_conta: "plugga", empresa_do_pedido: "waze", empresa_do_projeto: "plugga" });
+      expect(daLista(nossos[3]!)).toBeUndefined();
+      // A contagem é a da lista, motivo a motivo, e a soma dos três grupos é o tamanho dela.
+      const quantos = (motivo: string) => lista.filter((l) => l.motivo === motivo).length;
+      expect(Number(contagem.a_com_entrada_no_estoque)).toBe(quantos("entrada_no_estoque"));
+      expect(Number(contagem.b_pedido_de_outra_empresa)).toBe(quantos("pedido_de_outra_empresa"));
+      expect(Number(contagem.c_projeto_de_outra_empresa)).toBe(quantos("projeto_de_outra_empresa"));
+      expect(Number(contagem.a_com_entrada_e_saida_do_mesmo_item_para_o_projeto)).toBeLessThanOrEqual(Number(contagem.a_com_entrada_no_estoque));
+      expect(Number(contagem.a_com_entrada_no_estoque) + Number(contagem.b_pedido_de_outra_empresa) + Number(contagem.c_projeto_de_outra_empresa)).toBe(lista.length);
+    }, PRAZO_MS);
+
     it("a conta de pedido que deu entrada no estoque sai do projeto (com o motivo na linha do tempo), a outra fica, repetir não muda nada e o backfill não a revincula", async () => {
       const item = await prisma.itemDeEstoque.create({ data: { companyId: "plugga", codigo: `W3-${marca.slice(3).toUpperCase()}`, nome: `${marca} cabo do estoque`, categoria: "outros", unidade: "un" } });
       // O legado: a entrada por compra em pedido de projeto, que hoje o banco recusa (só a preparação roda em réplica).
