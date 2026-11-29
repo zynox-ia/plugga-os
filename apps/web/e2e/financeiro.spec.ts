@@ -7,7 +7,7 @@ import { bloquearTerceiros } from "./support/sem-terceiros";
  * Financeiro (PLU-336/337): a conta a pagar avulsa pela tela de Lançamentos, da
  * criação à aprovação, a correção de valor e o pagamento com comprovante, e o
  * cancelamento com motivo. Dados sintéticos; as
- * categorias e contas correntes vêm do seed local. O que o spec cria leva a
+ * categorias e contas correntes vêm do seed local (SEED_SAMPLE_FINANCEIRO=true). O que o spec cria leva a
  * marca da execução e sai no teardown (e2e/support/execucao-teardown.ts).
  */
 

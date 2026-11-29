@@ -229,42 +229,49 @@ async function main() {
   }
 
   // Financeiro (PLU-336): plano de contas e contas correntes sintéticos de cada empresa,
-  // sem saldo inicial (a gerência informa nas Configurações). Nunca sobrescreve o que já existe.
-  const gruposDoPlano: Record<string, string> = {
-    '1.01': 'Receitas de gestão de energia',
-    '1.02': 'Receitas de engenharia',
-    '2.01': 'Materiais e logística',
-    '2.02': 'Locações',
-    '2.03': 'Despesas administrativas',
-    '2.04': 'Despesas bancárias',
-    '2.05': 'Impostos e taxas',
-    '2.07': 'Pessoas e reembolsos',
-  };
-  const categoriasDeExemplo = [
-    { codigo: '1.01.01', nome: 'Gestão de energia (exemplo)', tipo: 'receita', natureza: 'receita', empresas: ['plugga'] },
-    { codigo: '1.02.01', nome: 'Serviços de engenharia (exemplo)', tipo: 'receita', natureza: 'receita', empresas: ['waze'] },
-    { codigo: '2.01.01', nome: 'Materiais e equipamentos (exemplo)', tipo: 'despesa', natureza: 'material', empresas: ['plugga', 'waze'] },
-    { codigo: '2.02.01', nome: 'Locação de equipamentos (exemplo)', tipo: 'despesa', natureza: 'locacao', empresas: ['plugga', 'waze'] },
-    { codigo: '2.03.01', nome: 'Aluguel e condomínio (exemplo)', tipo: 'despesa', natureza: 'aluguel', empresas: ['plugga', 'waze'] },
-    { codigo: '2.03.02', nome: 'Honorários contábeis (exemplo)', tipo: 'despesa', natureza: 'servico', empresas: ['plugga', 'waze'] },
-    { codigo: '2.03.04', nome: 'Internet e telefonia (exemplo)', tipo: 'despesa', natureza: 'telecom', empresas: ['plugga', 'waze'] },
-    { codigo: '2.04.01', nome: 'Tarifas bancárias (exemplo)', tipo: 'despesa', natureza: 'tarifa', empresas: ['plugga', 'waze'] },
-    { codigo: '2.05.01', nome: 'Impostos e taxas (exemplo)', tipo: 'despesa', natureza: 'imposto', empresas: ['plugga', 'waze'] },
-    { codigo: '2.07.01', nome: 'Reembolsos à equipe (exemplo)', tipo: 'despesa', natureza: 'pessoal', empresas: ['plugga', 'waze'] },
-  ] as const;
-  await prisma.categoriaFinanceira.createMany({
-    data: categoriasDeExemplo.flatMap(({ empresas, ...categoria }) => empresas.map((companyId) => ({
-      ...categoria,
-      companyId,
-      grupoNome: gruposDoPlano[categoria.codigo.split('.').slice(0, 2).join('.')] ?? 'Outros',
-    }))),
-    skipDuplicates: true,
-  });
-  // A chave natural das contas de exemplo é a empresa e o nome (não há índice único que o
-  // `skipDuplicates` respeite): cria só a que falta, e rodar o seed de novo não duplica.
-  for (const conta of contasDeExemplo) {
-    const existe = await prisma.contaCorrente.findFirst({ where: { companyId: conta.companyId, nome: conta.nome }, select: { id: true } });
-    if (!existe) await prisma.contaCorrente.create({ data: conta });
+  // sem saldo inicial. Nunca sobrescreve o que já existe.
+  //
+  // Fica atrás de SEED_SAMPLE_FINANCEIRO (PLU-365): são categorias e contas "(exemplo)"
+  // que a equipe nunca deve ver num ambiente real, onde a gerência do Financeiro cadastra
+  // as dela em Configurações. A CI e a máquina de quem desenvolve ligam a variável; sem
+  // ela, nada é criado.
+  if (process.env.SEED_SAMPLE_FINANCEIRO === 'true') {
+    const gruposDoPlano: Record<string, string> = {
+      '1.01': 'Receitas de gestão de energia',
+      '1.02': 'Receitas de engenharia',
+      '2.01': 'Materiais e logística',
+      '2.02': 'Locações',
+      '2.03': 'Despesas administrativas',
+      '2.04': 'Despesas bancárias',
+      '2.05': 'Impostos e taxas',
+      '2.07': 'Pessoas e reembolsos',
+    };
+    const categoriasDeExemplo = [
+      { codigo: '1.01.01', nome: 'Gestão de energia (exemplo)', tipo: 'receita', natureza: 'receita', empresas: ['plugga'] },
+      { codigo: '1.02.01', nome: 'Serviços de engenharia (exemplo)', tipo: 'receita', natureza: 'receita', empresas: ['waze'] },
+      { codigo: '2.01.01', nome: 'Materiais e equipamentos (exemplo)', tipo: 'despesa', natureza: 'material', empresas: ['plugga', 'waze'] },
+      { codigo: '2.02.01', nome: 'Locação de equipamentos (exemplo)', tipo: 'despesa', natureza: 'locacao', empresas: ['plugga', 'waze'] },
+      { codigo: '2.03.01', nome: 'Aluguel e condomínio (exemplo)', tipo: 'despesa', natureza: 'aluguel', empresas: ['plugga', 'waze'] },
+      { codigo: '2.03.02', nome: 'Honorários contábeis (exemplo)', tipo: 'despesa', natureza: 'servico', empresas: ['plugga', 'waze'] },
+      { codigo: '2.03.04', nome: 'Internet e telefonia (exemplo)', tipo: 'despesa', natureza: 'telecom', empresas: ['plugga', 'waze'] },
+      { codigo: '2.04.01', nome: 'Tarifas bancárias (exemplo)', tipo: 'despesa', natureza: 'tarifa', empresas: ['plugga', 'waze'] },
+      { codigo: '2.05.01', nome: 'Impostos e taxas (exemplo)', tipo: 'despesa', natureza: 'imposto', empresas: ['plugga', 'waze'] },
+      { codigo: '2.07.01', nome: 'Reembolsos à equipe (exemplo)', tipo: 'despesa', natureza: 'pessoal', empresas: ['plugga', 'waze'] },
+    ] as const;
+    await prisma.categoriaFinanceira.createMany({
+      data: categoriasDeExemplo.flatMap(({ empresas, ...categoria }) => empresas.map((companyId) => ({
+        ...categoria,
+        companyId,
+        grupoNome: gruposDoPlano[categoria.codigo.split('.').slice(0, 2).join('.')] ?? 'Outros',
+      }))),
+      skipDuplicates: true,
+    });
+    // A chave natural das contas de exemplo é a empresa e o nome (não há índice único que o
+    // `skipDuplicates` respeite): cria só a que falta, e rodar o seed de novo não duplica.
+    for (const conta of contasDeExemplo) {
+      const existe = await prisma.contaCorrente.findFirst({ where: { companyId: conta.companyId, nome: conta.nome }, select: { id: true } });
+      if (!existe) await prisma.contaCorrente.create({ data: conta });
+    }
   }
 
   const integrations = await Promise.all(

@@ -18,7 +18,8 @@ const describeSeed = enabled ? describe : describe.skip;
 const REPO_ROOT = path.resolve(process.cwd(), "../..");
 
 async function runSeed(): Promise<void> {
-  await execFileAsync("pnpm", ["db:seed"], { cwd: REPO_ROOT, timeout: 120_000 });
+  // Os exemplos do Financeiro só nascem com a flag (PLU-365); este teste confere que o re-seed não os duplica.
+  await execFileAsync("pnpm", ["db:seed"], { cwd: REPO_ROOT, timeout: 120_000, env: { ...process.env, SEED_SAMPLE_FINANCEIRO: "true" } });
 }
 
 describeSeed("seed preserves integration cutover state (integration)", () => {

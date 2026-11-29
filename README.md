@@ -110,6 +110,11 @@ Diferenças deliberadas do container em relação ao `pnpm dev`:
   `SEED_ADMIN_PASSWORD` do arquivo e recrie somente a API
   (`docker compose up -d --force-recreate api`). Assim um re-seed futuro não
   troca a senha administrativa silenciosamente.
+- **O seed é só para ambiente local e CI. Nunca o rode em produção.** Na
+  produção (a VPS) só se aplicam migrações (`migrate deploy`, pelo
+  `ops/deploy.sh`); o seed não faz parte do deploy. As categorias e contas correntes "(exemplo)" do
+  Financeiro só nascem com `SEED_SAMPLE_FINANCEIRO=true` (CI e a sua máquina);
+  em produção a gerência do Financeiro cadastra as dela em Configurações.
 
 > **Rate limit por IP fica mais grosso neste modo.** Com `api` e `web` em
 > containers separados, a requisição chega à API pelo IP da bridge do Compose,
