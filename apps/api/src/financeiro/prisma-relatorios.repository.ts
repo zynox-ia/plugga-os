@@ -86,6 +86,13 @@ export async function opcoesPorIds(tx: Cliente, lista: ListaDeOpcoes, ids: reado
   return daEmpresaConhecida(linhas);
 }
 
+/** O prazo da transação de um lote de resumos. */
+export const PRAZO_DO_LOTE_MS = 20_000;
+/** Quantos lotes de resumos correm juntos (cada um na sua conexão do pool). */
+export const LOTES_SIMULTANEOS = 3;
+/** Quantos resumos da lista cada transação carrega: a folga até o tempo limite dela vale até ~500 ms por resumo. */
+export const RESUMOS_POR_TRANSACAO = 10;
+
 @Injectable()
 export class PrismaRelatoriosRepository {
   private readonly log = new Logger(PrismaRelatoriosRepository.name);
@@ -98,27 +105,46 @@ export class PrismaRelatoriosRepository {
   }
 
   /**
-   * Só os agregados de vários relatórios, numa transação só (o resumo dos cards da lista). Cada um roda dentro de um
-   * SAVEPOINT: se o banco recusar um deles, a transação desfaz só aquele e segue com os outros (sem o savepoint, o
-   * Postgres abortaria a transação inteira).
+   * Só os agregados de vários relatórios (o resumo dos cards da lista), na ordem das definições. Vão em lotes de
+   * `RESUMOS_POR_TRANSACAO`, cada lote numa transação curta: 200 resumos numa transação só estouravam o tempo limite dela
+   * (5 s) a partir de ~20 mil lançamentos (medido: 200 resumos = 4,6 s com 20 mil). Dentro de um lote, cada um roda num
+   * SAVEPOINT: se o banco recusar um deles, a transação desfaz só aquele e segue com os outros (sem o savepoint, o Postgres
+   * abortaria a transação inteira).
    */
-  somasDeVarios(ps: readonly ParametrosDoMotor[]): Promise<(LinhaDoMotor[] | { erro: string })[]> {
-    return this.prisma.comContexto(async (tx) => {
-      const todas: (LinhaDoMotor[] | { erro: string })[] = [];
-      for (const p of ps) {
-        await tx.$executeRaw`SAVEPOINT resumo_do_relatorio`;
-        try {
-          todas.push(await somasDoMotor(tx, p));
-          await tx.$executeRaw`RELEASE SAVEPOINT resumo_do_relatorio`;
-        } catch (erro) {
-          await tx.$executeRaw`ROLLBACK TO SAVEPOINT resumo_do_relatorio`;
-          await tx.$executeRaw`RELEASE SAVEPOINT resumo_do_relatorio`;
-          this.log.warn(`o resumo de um relatório falhou no banco: ${erro instanceof Error ? erro.name : "erro"}`);
-          todas.push({ erro: ERRO_DO_BANCO_NO_RESUMO });
-        }
+  async somasDeVarios(ps: readonly ParametrosDoMotor[]): Promise<(LinhaDoMotor[] | { erro: string })[]> {
+    const lotes: (readonly ParametrosDoMotor[])[] = [];
+    for (let inicio = 0; inicio < ps.length; inicio += RESUMOS_POR_TRANSACAO) lotes.push(ps.slice(inicio, inicio + RESUMOS_POR_TRANSACAO));
+    const somas: (LinhaDoMotor[] | { erro: string })[][] = lotes.map(() => []);
+    // Os lotes são independentes: até `LOTES_SIMULTANEOS` correm juntos, cada um na própria conexão. Dentro de uma transação
+    // externa (que `comContexto` reaproveita) eles correm um de cada vez, porque uma transação só atende uma consulta por vez.
+    const simultaneos = this.prisma.dentroDeTransacao() ? 1 : LOTES_SIMULTANEOS;
+    let proximo = 0;
+    await Promise.all(Array.from({ length: Math.min(simultaneos, lotes.length) }, async () => {
+      while (proximo < lotes.length) {
+        const i = proximo++;
+        // Prazo próprio do lote (o padrão do Prisma é 5 s): um lote leva ~1 s, e um engasgo do banco não derruba a lista toda. Dentro
+        // de uma transação externa as opções pertencem a ela.
+        somas[i] = await this.prisma.comContexto((tx) => this.somasDoLote(tx, lotes[i]!), simultaneos > 1 ? { timeout: PRAZO_DO_LOTE_MS } : undefined);
       }
-      return todas;
-    });
+    }));
+    return somas.flat();
+  }
+
+  private async somasDoLote(tx: Cliente, lote: readonly ParametrosDoMotor[]): Promise<(LinhaDoMotor[] | { erro: string })[]> {
+    const somas: (LinhaDoMotor[] | { erro: string })[] = [];
+    for (const p of lote) {
+      await tx.$executeRaw`SAVEPOINT resumo_do_relatorio`;
+      try {
+        somas.push(await somasDoMotor(tx, p));
+        await tx.$executeRaw`RELEASE SAVEPOINT resumo_do_relatorio`;
+      } catch (erro) {
+        await tx.$executeRaw`ROLLBACK TO SAVEPOINT resumo_do_relatorio`;
+        await tx.$executeRaw`RELEASE SAVEPOINT resumo_do_relatorio`;
+        this.log.warn(`o resumo de um relatório falhou no banco: ${erro instanceof Error ? erro.name : "erro"}`);
+        somas.push({ erro: ERRO_DO_BANCO_NO_RESUMO });
+      }
+    }
+    return somas;
   }
 
   lancamentos(p: ParametrosDoMotor, chaveDoGrupo: string, chaveDaLinha: string): Promise<LancamentoDoMotor[]> {
