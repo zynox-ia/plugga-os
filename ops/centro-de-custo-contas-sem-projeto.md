@@ -103,27 +103,66 @@ SELECT l.numero AS conta, p.numero AS pedido, l.company_id AS empresa, o.nome AS
 2. **`projeto_de_outra_empresa`**: descubra o projeto certo **da empresa da conta** e vincule a conta a ele; se o pedido
    também está errado, corrija o `obra_id` do pedido.
 
-Para vincular (no `psql` do dono, em transação; o gatilho da troca do projeto da conta da compra é desligado só aqui):
+### Como vincular: UMA transação, com o par conferido e o motivo registrado
+
+Quando a conta **e** o pedido mudam, as duas trocas vão **numa transação só**: se uma falhar, nenhuma vale. O roteiro, no
+`psql` do dono do banco, com backup antes, é este (troque os valores entre `<…>`):
 
 ```sql
 BEGIN;
+SET LOCAL lock_timeout = '15s';
+
+-- 1. Trava o par e CONFERE antes de mudar qualquer coisa. Tem de voltar EXATAMENTE 1 linha, com
+--    conta_sem_projeto = true, empresa_da_conta = empresa_do_projeto e o pedido sendo o da conta.
+--    Qualquer coisa diferente: ROLLBACK e investigue.
+SELECT l.id AS conta, p.id AS pedido, l.company_id AS empresa_da_conta, o.company_id AS empresa_do_projeto,
+       l.obra_id IS NULL AS conta_sem_projeto, p.obra_id AS projeto_atual_do_pedido
+  FROM public.lancamentos l
+  JOIN public.pedidos_de_compra p ON p.id = l.pedido_de_compra_id
+  JOIN public.obras o ON o.id = '<id do projeto, da mesma empresa da conta>'
+ WHERE l.id = '<id da conta>' AND p.id = '<id do pedido>' AND l.origem = 'pedido_de_compra'
+   FOR UPDATE OF l, p;
+
+-- 2. Libera, só nesta transação, o que a aplicação nunca permite: os dois gatilhos de imutabilidade e o INSERT do dono
+--    na linha do tempo (o dono também está sujeito às políticas).
 ALTER TABLE public.lancamentos DISABLE TRIGGER lancamentos_projeto_na_troca;
-UPDATE public.lancamentos SET obra_id = '<id do projeto, da mesma empresa da conta>'
- WHERE id = '<id da conta>' AND origem = 'pedido_de_compra' AND obra_id IS NULL;
-ALTER TABLE public.lancamentos ENABLE TRIGGER lancamentos_projeto_na_troca;
-COMMIT;
-```
-
-Para corrigir o projeto do pedido junto (o gatilho `pedidos_de_compra_destino_com_conta` o recusa depois que a conta existe,
-então ele também é desligado só na transação):
-
-```sql
-BEGIN;
 ALTER TABLE public.pedidos_de_compra DISABLE TRIGGER pedidos_de_compra_destino_com_conta;
+CREATE POLICY rls_projeto_owner_historico ON public.historico_de_lancamento FOR INSERT TO CURRENT_USER
+  WITH CHECK (tipo = 'projeto_alterado');
+
+-- 3. As trocas (omita a do pedido se só a conta precisa mudar).
 UPDATE public.pedidos_de_compra SET destino = 'obra', obra_id = '<id do projeto>' WHERE id = '<id do pedido>';
+UPDATE public.lancamentos SET obra_id = '<id do projeto>' WHERE id = '<id da conta>' AND origem = 'pedido_de_compra' AND obra_id IS NULL;
+
+-- 4. O motivo, na linha do tempo da conta (quem decidiu e por quê, em texto claro).
+INSERT INTO public.historico_de_lancamento (lancamento_id, tipo, dados, texto)
+VALUES ('<id da conta>', 'projeto_alterado',
+        jsonb_build_object('de', NULL, 'para', jsonb_build_object('id', '<id do projeto>', 'nome', '<nome do projeto>'), 'motivo', 'correcao_manual'),
+        '<motivo: ex. "Vinculada ao projeto X por decisão do Financeiro em dd/mm/aaaa: o pedido era do projeto certo, da mesma empresa">');
+
+-- 5. Desfaz a liberação (tudo ainda dentro da transação).
+DROP POLICY rls_projeto_owner_historico ON public.historico_de_lancamento;
+ALTER TABLE public.lancamentos ENABLE TRIGGER lancamentos_projeto_na_troca;
 ALTER TABLE public.pedidos_de_compra ENABLE TRIGGER pedidos_de_compra_destino_com_conta;
-COMMIT;
+
+-- 6. VERIFICAÇÃO ANTES DO COMMIT. Os três resultados abaixo têm de estar certos; se algum não estiver, ROLLBACK.
+--    (a) os dois gatilhos de volta, ligados ('O'):
+SELECT tgname, tgenabled FROM pg_trigger
+ WHERE tgname IN ('lancamentos_projeto_na_troca', 'pedidos_de_compra_destino_com_conta');           -- 2 linhas, ambas 'O'
+--    (b) o par coerente: a conta e o pedido no mesmo projeto, e o projeto da empresa da conta -> par_coerente = true
+SELECT l.obra_id = p.obra_id AND o.company_id = l.company_id AS par_coerente
+  FROM public.lancamentos l JOIN public.pedidos_de_compra p ON p.id = l.pedido_de_compra_id JOIN public.obras o ON o.id = l.obra_id
+ WHERE l.id = '<id da conta>';
+--    (c) o motivo gravado, uma vez, e a política temporária removida:
+SELECT count(*) AS itens_do_motivo FROM public.historico_de_lancamento WHERE lancamento_id = '<id da conta>' AND tipo = 'projeto_alterado' AND texto IS NOT NULL;
+SELECT count(*) AS politica_restante FROM pg_policies WHERE policyname = 'rls_projeto_owner_historico';   -- 0
+
+COMMIT;   -- só se a verificação do passo 6 estiver certa; senão, ROLLBACK;
 ```
 
-Depois, confira `SELECT tgname, tgenabled FROM pg_trigger WHERE tgname IN ('lancamentos_projeto_na_troca', 'pedidos_de_compra_destino_com_conta')`:
-os dois têm de estar `O` (ligados).
+Se só a conta precisa mudar (o pedido já está no projeto certo), é o mesmo roteiro sem a troca do pedido no passo 3; o
+gatilho do pedido pode ficar ligado (omita a linha do `DISABLE`/`ENABLE` dele).
+
+Depois do `COMMIT`, confira de novo, fora da transação:
+`SELECT tgname, tgenabled FROM pg_trigger WHERE tgname IN ('lancamentos_projeto_na_troca', 'pedidos_de_compra_destino_com_conta')`
+(os dois `O`) e a ficha da conta no Financeiro (a linha do tempo mostra "Projeto vinculado: …").
