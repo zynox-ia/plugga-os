@@ -25,7 +25,7 @@ describe.skipIf(!HABILITADO)("cadastros do Financeiro no Postgres", () => {
   const prisma = new PrismaService();
   const cadastros = new PrismaCadastrosDoFinanceiroRepository(prisma, new AuditAppender());
   const marca = `cad-${randomUUID().slice(0, 8)}`;
-  // Segundo nível do código do grupo: faixa 10–54, disjunta da de relatorios-do-financeiro (55–99). As duas suítes rodam em paralelo no mesmo banco.
+  // Segundo nível do código do grupo: faixa 10–54, disjunta da dos relatórios novos (55–99). As suítes rodam em paralelo no mesmo banco.
   const sufixo = String(parseInt(marca.slice(4), 16) % 45 + 10);
   const sessoes = { gerente: randomBytes(32).toString("hex"), membro: randomBytes(32).toString("hex") };
   const pessoas: Record<keyof typeof sessoes, AuthPrincipal> = {} as never;
