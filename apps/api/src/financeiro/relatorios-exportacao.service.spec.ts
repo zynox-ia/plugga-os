@@ -19,11 +19,11 @@ const lancamento = (numero: number, total: number): LancamentoDoBanco => ({
   grupoCodigo: "1.01", grupoNome: "Receitas", catCodigo: "1.01.01", catNome: "Gestão", projeto: null, conta: null, valor: new Prisma.Decimal("10.00"), total,
 });
 
-function montar(lidos: { linhas: LancamentoDoBanco[]; total: number }) {
+function montar(lidos: { linhas: LancamentoDoBanco[]; total: number }, limite?: number) {
   const repositorio = { lancamentos: vi.fn().mockResolvedValue(lidos) };
   const motor = { hoje: () => "2033-03-25", resultado: vi.fn() };
   const salvos = { obter: vi.fn().mockResolvedValue({ nome: "Março 2033", ...definicao() }) };
-  const servico = new RelatoriosExportacaoService(motor as unknown as RelatoriosService, salvos as unknown as RelatoriosSalvosService, repositorio as unknown as PrismaRelatoriosExportacaoRepository, new RelatorioPdf(), () => AGORA);
+  const servico = new RelatoriosExportacaoService(motor as unknown as RelatoriosService, salvos as unknown as RelatoriosSalvosService, repositorio as unknown as PrismaRelatoriosExportacaoRepository, new RelatorioPdf(), () => AGORA, limite);
   return { servico, repositorio, motor, salvos };
 }
 
@@ -38,7 +38,7 @@ describe("exportação dos relatórios", () => {
     expect(texto).toContain("Código;Tipo;Data na base");
     expect(texto).toContain("10/03/2033");
     expect(texto).toContain(";10,00");
-    expect(repositorio.lancamentos).toHaveBeenCalledWith(expect.objectContaining({ modelo: "categorias", base: "realizado", lados: ["entrada", "saida"] }));
+    expect(repositorio.lancamentos).toHaveBeenCalledWith(expect.objectContaining({ modelo: "categorias", base: "realizado", lados: ["entrada", "saida"] }), LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO + 1);
   });
 
   it("no limite de 20.000 lançamentos exporta; acima dele, 422 legível pedindo para reduzir o período", async () => {
@@ -48,6 +48,20 @@ describe("exportação dos relatórios", () => {
     const erro = await acima.servico.exportar(definicao(), "csv").catch((e: unknown) => e);
     expect(erro).toBeInstanceOf(NaoProcessavel);
     expect((erro as Error).message).toMatch(/20\.000 lançamentos\. Reduza o período/);
+  });
+
+  it("o teto é injetável: com limite 3, três lançamentos exportam, quatro dão 422, e o repositório é chamado com limite + 1", async () => {
+    const dentro = montar({ linhas: [lancamento(1, 3)], total: 3 }, 3);
+    await expect(dentro.servico.exportar(definicao(), "csv")).resolves.toBeDefined();
+    expect(dentro.repositorio.lancamentos).toHaveBeenCalledWith(expect.anything(), 4);
+    const acima = montar({ linhas: [lancamento(1, 4)], total: 4 }, 3);
+    await expect(acima.servico.exportar(definicao(), "csv")).rejects.toThrow(/mais de 3 lançamentos. Reduza o período/);
+  });
+
+  it("sem injeção o teto é o do contrato, e o repositório é chamado com 20.001", async () => {
+    const { servico, repositorio } = montar({ linhas: [], total: 0 });
+    await servico.exportar(definicao(), "csv");
+    expect(repositorio.lancamentos).toHaveBeenCalledWith(expect.anything(), LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO + 1);
   });
 
   it("o Excel recusa com 422 'indisponível' enquanto a biblioteca não está instalada", async () => {

@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException, type INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { Prisma } from "@prisma/client";
-import { definicaoDoRelatorioSchema, LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO, type Acesso, type CompanyKey, type DefinicaoDoRelatorio } from "@plugga/shared";
+import { definicaoDoRelatorioSchema, type Acesso, type CompanyKey, type DefinicaoDoRelatorio } from "@plugga/shared";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -42,7 +42,6 @@ const PRAZO_MS = 120_000;
 /** O dia de hoje do relatório: 25/03/2034 em Manaus. */
 const AGORA = new Date("2034-03-25T15:00:00Z");
 const MARCO = { de: "2034-03-01", ate: "2034-03-31" };
-const AGOSTO = { de: "2034-08-01", ate: "2034-08-31" };
 const diaDeManaus = (dia: string) => new Date(`${dia}T04:00:00Z`);
 
 /** Uma linha do CSV em células, desfazendo as aspas. */
@@ -74,14 +73,13 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
     pagar: { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.pagar"] }] },
     semFinanceiro: { plataforma: null, departamentos: [{ departamento: "crm", nivel: "membro", telas: ["crm.clientes"] }] },
   } as unknown as Record<Quem, Acesso>;
-  const ids = { f1: "", c1: "", c2: "", contaP: "", contaW: "", contaLim: "", obraP: "", servP: "", servW: "", recP: "", limP: "" };
+  const ids = { f1: "", c1: "", c2: "", contaP: "", contaW: "", obraP: "", servP: "", servW: "", recP: "" };
   let app: INestApplication;
   let servico: RelatoriosExportacaoService;
+  let servicoPequeno: RelatoriosExportacaoService;
   let motor: RelatoriosService;
   let salvoId = "";
-  /** A numeração das saídas é uma sequência do banco: as 20.001 do teste do teto a empurram, e ela volta ao que era no fim (se ninguém mais a usou nesse meio tempo). */
-  const sequencia = { antes: null as number | null, depois: null as number | null };
-  const valorDaSequencia = async () => Number((await prisma.$queryRaw<{ v: bigint }[]>`SELECT last_value AS v FROM public.lancamentos_saida_numero_seq`)[0]?.v);
+  let appPequeno: INestApplication;
 
   /** A sessão de teste: quem pede vem no cabeçalho; o resto (acesso, filtro de erros, contexto do banco) é o da aplicação. */
   @Injectable()
@@ -96,6 +94,18 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
     }
   }
 
+  /** A rota de exportação com os guards reais de acesso e o filtro de erros da aplicação; só a sessão é de teste. */
+  const subir = async (servicoDaRota: RelatoriosExportacaoService): Promise<INestApplication> => {
+    const modulo = await Test.createTestingModule({ controllers: [RelatoriosExportacaoController], providers: [{ provide: RelatoriosExportacaoService, useValue: servicoDaRota }] })
+      .overrideGuard(FinanceiroHabilitadoGuard).useValue({ canActivate: () => true })
+      .overrideGuard(SessionAuthGuard).useClass(SessaoDeTeste)
+      .compile();
+    const aplicacao = modulo.createNestApplication();
+    aplicacao.useGlobalInterceptors(new ContextoBancoInterceptor());
+    aplicacao.useGlobalFilters(new FiltroGlobalDeExcecoes());
+    await aplicacao.init();
+    return aplicacao;
+  };
   const como = <T>(quem: Quem, fazer: () => Promise<T>) => contextoBanco.run({ sessionHash: sessoes[quem], agentHash: undefined }, fazer);
   const definicao = (modelo: DefinicaoDoRelatorio["modelo"], filtros: Record<string, unknown> = {}, periodo: Record<string, unknown> = MARCO): DefinicaoDoRelatorio =>
     definicaoDoRelatorioSchema.parse({ modelo, filtros: { conta: [ids.contaP, ids.contaW], ...filtros }, periodo });
@@ -152,7 +162,6 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
     ids.c2 = (await prisma.client.create({ data: { name: `${marca} Cliente Dois` } })).id;
     ids.contaP = (await prisma.contaCorrente.create({ data: { companyId: "plugga", nome: `${marca} conta P` } })).id;
     ids.contaW = (await prisma.contaCorrente.create({ data: { companyId: "waze", nome: `${marca} conta W` } })).id;
-    ids.contaLim = (await prisma.contaCorrente.create({ data: { companyId: "plugga", nome: `${marca} conta limite` } })).id;
     ids.obraP = (await prisma.obra.create({ data: { companyId: "plugga", nome: `${marca} Projeto P` } })).id;
     const nivel = String(55 + (parseInt(marca.slice(3), 16) % 45));
     const categoria = (companyId: CompanyKey, codigo: string, nome: string, tipo: "receita" | "despesa", natureza: "receita" | "servico" | "outros", grupoNome: string) =>
@@ -160,7 +169,6 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
     ids.servP = await categoria("plugga", `9.${nivel}.01`, "Serviços", "despesa", "servico", "Custos");
     ids.servW = await categoria("waze", `9.${nivel}.01`, "Serviços", "despesa", "servico", "Custos");
     ids.recP = await categoria("plugga", `3.${nivel}.01`, "Gestão de energia", "receita", "receita", "Receitas");
-    ids.limP = await categoria("plugga", `9.${nivel}.02`, "Limite", "despesa", "outros", "Custos");
 
     // Março de 2034 (hoje = 25/03).
     await saida({ categoria: ids.servP, conta: ids.contaP, venc: "2034-03-10", pago: "2034-03-12", valor: "100.00", obra: ids.obraP, nome: "serviço pago", extra: { descricao: `=cmd() ${marca} serviço pago` } });
@@ -175,14 +183,10 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
     motor = new RelatoriosService(repositorio, () => AGORA);
     const salvos = new RelatoriosSalvosService(new PrismaRelatoriosSalvosRepository(prisma, new AuditAppender()), motor, () => AGORA);
     servico = new RelatoriosExportacaoService(motor, salvos, new PrismaRelatoriosExportacaoRepository(prisma), new RelatorioPdf(), () => AGORA);
-    const modulo = await Test.createTestingModule({ controllers: [RelatoriosExportacaoController], providers: [{ provide: RelatoriosExportacaoService, useValue: servico }] })
-      .overrideGuard(FinanceiroHabilitadoGuard).useValue({ canActivate: () => true })
-      .overrideGuard(SessionAuthGuard).useClass(SessaoDeTeste)
-      .compile();
-    app = modulo.createNestApplication();
-    app.useGlobalInterceptors(new ContextoBancoInterceptor());
-    app.useGlobalFilters(new FiltroGlobalDeExcecoes());
-    await app.init();
+    app = await subir(servico);
+    // O mesmo serviço com o teto em 5 lançamentos: o 422 sem gravar 20.001 linhas no banco compartilhado.
+    servicoPequeno = new RelatoriosExportacaoService(motor, salvos, new PrismaRelatoriosExportacaoRepository(prisma), new RelatorioPdf(), () => AGORA, 5);
+    appPequeno = await subir(servicoPequeno);
 
     salvoId = (await prisma.relatorioDoFinanceiro.create({
       data: { criadoPorId: pessoas.admin, especie: "relatorio", nome: `${marca} Saídas de março — ação`, modelo: "categorias", filtros: { conta: [ids.contaP, ids.contaW] }, de: new Date("2034-03-01T00:00:00Z"), ate: new Date("2034-03-31T00:00:00Z"),
@@ -194,9 +198,10 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
 
   afterAll(async () => {
     await app?.close();
+    await appPequeno?.close();
     await prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
-      const contas = [ids.contaP, ids.contaW, ids.contaLim];
+      const contas = [ids.contaP, ids.contaW];
       const lancamentos = { OR: [{ descricao: { startsWith: marca } }, { contaCorrenteId: { in: contas } }] };
       await tx.historicoDeLancamento.deleteMany({ where: { lancamento: lancamentos } });
       await tx.lancamento.deleteMany({ where: lancamentos });
@@ -207,10 +212,6 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
       await tx.fornecedor.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.client.deleteMany({ where: { name: { startsWith: marca } } });
     });
-    // Só desfaz a numeração se ninguém mais a usou desde o fim do teste do teto: voltar atrás com número de outro em uso quebraria o dele.
-    if (sequencia.antes !== null && sequencia.depois !== null) {
-      await prisma.$executeRaw`SELECT setval('public.lancamentos_saida_numero_seq', ${sequencia.antes}::bigint, true) WHERE (SELECT last_value FROM public.lancamentos_saida_numero_seq) = ${sequencia.depois}::bigint`;
-    }
     await prisma.session.deleteMany({ where: { tokenHash: { in: Object.values(sessoes) } } });
     await prisma.user.deleteMany({ where: { email: { startsWith: marca } } });
     await prisma.$disconnect();
@@ -266,6 +267,24 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
     // Na Competência a data é o mês.
     const comp = linhasDoCsv((await como("relatorios", () => servico.exportar(definicao("categorias", { base: "competencia" }), "csv"))).conteudo);
     expect(comp.find((c) => c[3]!.includes("recebida em parte"))![2]).toBe("03/2034");
+  }, PRAZO_MS);
+
+  it("os modelos de tempo e situação: fluxo e comparativo exportam o que o resultado soma; Contas em aberto exporta só o que não foi liquidado", async () => {
+    const dados = (modelo: DefinicaoDoRelatorio["modelo"], filtros: Record<string, unknown>) => definicaoDoRelatorioSchema.parse({ modelo, filtros, periodo: MARCO });
+    const confere = async (def: DefinicaoDoRelatorio) => {
+      const resultado = await como("relatorios", () => motor.resultado(def));
+      const linhas = linhasDoCsv((await como("relatorios", () => servico.exportar(def, "csv"))).conteudo);
+      expect(somaPorTipo(linhas, "Entrada").toFixed(2), def.modelo).toBe(resultado.entradas?.total ?? "0.00");
+      expect(somaPorTipo(linhas, "Saída").toFixed(2), def.modelo).toBe(resultado.saidas?.total ?? "0.00");
+      return { resultado, linhas };
+    };
+    await confere(dados("fluxo", { conta: [ids.contaP, ids.contaW] }));
+    await confere(dados("comparativo", { conta: [ids.contaP, ids.contaW], base: "vencimento" }));
+    const abertas = await confere(dados("abertas", {}));
+    expect([abertas.resultado.entradas?.total, abertas.resultado.saidas?.total]).toEqual(["250.00", "355.55"]);
+    expect(new Set(abertas.linhas.map((c) => c[10]))).toEqual(new Set(["Em aberto", "Vencida"]));
+    const pdf = await como("relatorios", () => servico.exportar(dados("abertas", {}), "pdf"));
+    expect((await paginasDoPdf(pdf.conteudo)).join(" ")).toContain(reais("355.55"));
   }, PRAZO_MS);
 
   it("o PDF traz os totais e a árvore de grupos e categorias de cada lado, e o nome do arquivo", async () => {
@@ -331,23 +350,15 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
     expect(JSON.stringify(excel.body)).toContain("Excel");
   }, PRAZO_MS);
 
-  it("o teto: com 20.000 lançamentos exporta; com 20.001, 422 legível pedindo para reduzir o período", async () => {
-    const lote = (de: number, ate: number) => ({
-      data: Array.from({ length: ate - de }, (_, i) => ({
-        tipo: "saida" as const, companyId: "plugga", fornecedorId: ids.f1, categoriaId: ids.limP, contaCorrenteId: ids.contaLim, descricao: `${marca} teto ${de + i}`, valor: new Prisma.Decimal("1.00"),
-        vencimento: diaDeManaus("2034-08-10"), origem: "avulsa" as const, aprovadoEm: AGORA, etapa: "aprovada" as const,
-      })),
-    });
-    sequencia.antes = await valorDaSequencia();
-    for (let de = 0; de < LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO; de += 5000) await prisma.lancamento.createMany(lote(de, Math.min(de + 5000, LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO)));
-    const url = (formato: string) => `/financeiro/relatorios/exportar?${new URLSearchParams({ formato, modelo: "categorias", ...AGOSTO, base: "vencimento", conta: ids.contaLim }).toString()}`;
-    const no = await baixar(url("csv"), "relatorios").expect(200);
-    expect(linhasDoCsv(no.body as Buffer)).toHaveLength(LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO);
-    await prisma.lancamento.createMany(lote(LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO, LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO + 1));
-    const acima = await request(app.getHttpServer()).get(url("csv")).set("x-quem", "relatorios").expect(422);
-    expect(JSON.stringify(acima.body)).toMatch(/20\.000 lançamentos\. Reduza o período/);
-    sequencia.depois = await valorDaSequencia();
-    // O PDF é o resumo e não tem esse teto.
-    await baixar(url("pdf"), "relatorios").expect(200);
-  }, PRAZO_MS * 2);
+  it("o teto (aqui em 5): com 5 lançamentos exporta, com 6, 422 legível pedindo para reduzir o período; o PDF, que é o resumo, não tem o teto", async () => {
+    // Por vencimento, as contas da marca têm 6 lançamentos em março (4 saídas e 2 entradas); em 5, o relatório todo passa do teto.
+    const cheio = `/financeiro/relatorios/exportar?${consulta("csv", { base: "vencimento" })}`;
+    await baixar(cheio, "relatorios").expect(200);
+    const acima = await request(appPequeno.getHttpServer()).get(cheio).set("x-quem", "relatorios").expect(422);
+    expect(JSON.stringify(acima.body)).toMatch(/mais de 5 lançamentos. Reduza o período/);
+    // Reduzindo o período (ou filtrando), cabe: só as entradas são 2.
+    const so = await baixar(`/financeiro/relatorios/exportar?${consulta("csv", { base: "vencimento", modelo: "cliente" })}`, "relatorios").expect(200);
+    expect(linhasDoCsv(so.body as Buffer)).toHaveLength(2);
+    await request(appPequeno.getHttpServer()).get(`/financeiro/relatorios/exportar?${consulta("pdf", { base: "vencimento" })}`).set("x-quem", "relatorios").expect(200);
+  }, PRAZO_MS);
 });

@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import { LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO, type DefinicaoDoRelatorio, type FormatoDeExportacao } from "@plugga/shared";
 
 import { NaoProcessavel } from "../common/errors/dominio";
@@ -15,6 +15,9 @@ import {
 import { parametrosDoRelatorio } from "./relatorios.rules";
 import { RelatoriosSalvosService } from "./relatorios-salvos.service";
 import { RelatoriosService } from "./relatorios.service";
+
+/** O teto de lançamentos de um Excel ou CSV; quem não o injeta usa o do contrato (20.000). Só os testes o diminuem. */
+export const LIMITE_DA_EXPORTACAO = Symbol("LIMITE_DA_EXPORTACAO");
 
 /** O arquivo pronto, em memória: o nome, o tipo e o conteúdo. */
 export type ArquivoExportado = { nome: string; tipo: string; conteudo: Buffer };
@@ -33,6 +36,7 @@ export class RelatoriosExportacaoService {
     @Inject(PrismaRelatoriosExportacaoRepository) private readonly repositorio: PrismaRelatoriosExportacaoRepository,
     @Inject(RelatorioPdf) private readonly pdf: RelatorioPdf,
     @Inject(RELOGIO_DO_FINANCEIRO) private readonly agora: Relogio,
+    @Optional() @Inject(LIMITE_DA_EXPORTACAO) private readonly limite: number = LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO,
   ) {}
 
   /** Exporta um relatório salvo: a definição é a dele (o período do atalho se resolve contra o hoje de Manaus). */
@@ -53,9 +57,9 @@ export class RelatoriosExportacaoService {
     }
     if (formato === "xlsx") throw new NaoProcessavel("O Excel está indisponível por enquanto. Exporte em CSV, que abre no Excel, ou em PDF.");
 
-    const { linhas, total } = await this.repositorio.lancamentos(parametros);
-    if (total > LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO) {
-      throw new NaoProcessavel(`O relatório tem mais de ${LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO.toLocaleString("pt-BR")} lançamentos. Reduza o período ou use filtros.`);
+    const { linhas, total } = await this.repositorio.lancamentos(parametros, this.limite + 1);
+    if (total > this.limite) {
+      throw new NaoProcessavel(`O relatório tem mais de ${this.limite.toLocaleString("pt-BR")} lançamentos. Reduza o período ou use filtros.`);
     }
     return arquivo(Buffer.from(csvDosLancamentos(montarLancamentosExportados(linhas), parametros.base), "utf8"));
   }
