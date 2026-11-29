@@ -13,6 +13,7 @@ import {
   contaAPagarVazia,
   contasDaEmpresa,
   corpoDaEdicao,
+  motivoDoProjetoEmLeitura,
   corpoDaNovaContaAPagar,
   projetosDaEmpresa,
   ROTULO_DA_FORMA,
@@ -46,6 +47,8 @@ export function ContaAPagarForm({ opcoes, lancamento, gerente, aoCancelar, aoSal
   const formRef = useRef<HTMLFormElement>(null);
   const focar = useRef(false);
   const travados = lancamento ? camposTravadosNaAprovada(lancamento, gerente) : false;
+  // Na conta da compra (e no cancelado) o projeto não muda: o campo fica em leitura e a edição não o manda.
+  const projetoEmLeitura = lancamento ? motivoDoProjetoEmLeitura(lancamento) : null;
 
   useEffect(() => {
     if (!erro || !focar.current) return;
@@ -75,7 +78,7 @@ export function ContaAPagarForm({ opcoes, lancamento, gerente, aoCancelar, aoSal
     evento.preventDefault();
     let corpo: Record<string, unknown> | undefined;
     let porCampo: Record<string, string>;
-    if (lancamento) ({ corpo, porCampo } = corpoDaEdicao(inicial, campos));
+    if (lancamento) ({ corpo, porCampo } = corpoDaEdicao(inicial, campos, projetoEmLeitura === null));
     else ({ corpo, porCampo } = corpoDaNovaContaAPagar(campos));
     if (Object.keys(porCampo).length || !corpo) { focar.current = true; setErro({ mensagem: "Confira os campos destacados.", porCampo }); return; }
     if (lancamento && Object.keys(corpo).length === 0) { aoCancelar(); return; }
@@ -120,8 +123,8 @@ export function ContaAPagarForm({ opcoes, lancamento, gerente, aoCancelar, aoSal
         <CampoDeMenu label="Conta corrente" required options={contas} value={campos.contaCorrenteId || undefined} icon={travados ? <Lock /> : <Landmark />}
           placeholder={campos.empresa ? "Selecione a conta" : "Escolha a empresa primeiro"} disabled={!campos.empresa || travados} hint={dicaTravado ?? "De onde sai o pagamento."} error={e("contaCorrenteId")}
           onChange={(v) => mudar({ contaCorrenteId: v })} />
-        <CampoDeMenu label="Projeto" options={projetos} value={campos.projetoId || SEM_PROJETO} icon={<FolderKanban />} disabled={!campos.empresa}
-          placeholder={campos.empresa ? "Sem projeto" : "Escolha a empresa primeiro"} error={e("projetoId")} onChange={(v) => mudar({ projetoId: v === SEM_PROJETO ? "" : v })} />
+        <CampoDeMenu label="Projeto" options={projetos} value={campos.projetoId || SEM_PROJETO} icon={projetoEmLeitura ? <Lock /> : <FolderKanban />} disabled={!campos.empresa || projetoEmLeitura !== null}
+          placeholder={campos.empresa ? "Sem projeto" : "Escolha a empresa primeiro"} hint={projetoEmLeitura ?? undefined} error={e("projetoId")} onChange={(v) => mudar({ projetoId: v === SEM_PROJETO ? "" : v })} />
         <TextareaField label="Observação" maxLength={2000} value={campos.observacao} onChange={(ev) => mudar({ observacao: ev.target.value })} placeholder="Ex.: pagar até o meio-dia; código de barras no anexo" error={e("observacao")} />
       </section>
     </form>

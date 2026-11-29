@@ -13,6 +13,7 @@ import {
   contaAPagarVazia,
   corpoDaCorrecao,
   corpoDaEdicao,
+  motivoDoProjetoEmLeitura,
   corpoDaNovaContaAPagar,
   corpoDoPagamento,
   corpoDoRegistroDaNf,
@@ -95,6 +96,21 @@ describe("projeto do lançamento (PLU-362)", () => {
     assert.deepEqual(corpoDaEdicao(antes, { ...antes, projetoId: u(61) }).corpo, { projetoId: u(61) });
     assert.deepEqual(corpoDaEdicao(antes, { ...antes, projetoId: "" }).corpo, { projetoId: null });
     assert.deepEqual(corpoDaEdicao(camposDoLancamento(saida), { ...camposDoLancamento(saida), projetoId: u(61), descricao: "Outra" }).corpo, { descricao: "Outra", projetoId: u(61) });
+  });
+
+  it("onde o projeto não muda (conta da compra, cancelado), a edição o mostra em leitura e nunca o manda, para a API não recusar o salvamento inteiro", () => {
+    const daCompra = { ...saida, etapa: "aprovada" as const, origem: { tipo: "pedido_de_compra" as const, pedidoDeCompra: { id: u(70), numero: 7 } }, projeto: { id: u(60), nome: "Usina Solar Beta" }, podeEditarProjeto: false };
+    assert.equal(motivoDoProjetoEmLeitura(daCompra), "O projeto desta conta vem do pedido de compra e não muda.");
+    assert.equal(motivoDoProjetoEmLeitura({ ...saida, cancelado: true, podeEditarProjeto: false }), "O projeto de um lançamento cancelado não muda.");
+    assert.equal(motivoDoProjetoEmLeitura({ ...saida, podeEditarProjeto: false }), "O projeto não muda neste lançamento.");
+    // Onde muda (ou o contrato antigo não diz), o campo segue livre.
+    assert.equal(motivoDoProjetoEmLeitura({ ...saida, podeEditarProjeto: true }), null);
+    assert.equal(motivoDoProjetoEmLeitura(saida), null);
+    // Mesmo que o estado do campo mude, o corpo da conta da compra não leva o projeto, e o resto da edição segue.
+    const antes = camposDoLancamento(daCompra);
+    assert.deepEqual(corpoDaEdicao(antes, { ...antes, projetoId: u(61), descricao: "Outra" }, false).corpo, { descricao: "Outra" });
+    assert.deepEqual(corpoDaEdicao(antes, { ...antes, projetoId: "" }, false).corpo, {});
+    assert.deepEqual(corpoDaEdicao(antes, { ...antes, projetoId: u(61) }).corpo, { projetoId: u(61) });
   });
 
   it("o menu mostra só os projetos da empresa escolhida, por nome, e nenhum sem empresa", () => {

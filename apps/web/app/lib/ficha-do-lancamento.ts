@@ -115,7 +115,7 @@ export function corpoDaNovaContaAPagar(c: CamposDaContaAPagar): { corpo?: Record
  * Edição antes de pagar: só o que mudou vai no PATCH. Empresa e valor não se
  * editam aqui (o valor muda pela ação "Corrigir valor", com motivo).
  */
-export function corpoDaEdicao(antes: CamposDaContaAPagar, depois: CamposDaContaAPagar): { corpo: Record<string, unknown>; porCampo: Record<string, string> } {
+export function corpoDaEdicao(antes: CamposDaContaAPagar, depois: CamposDaContaAPagar, projetoMuda = true): { corpo: Record<string, unknown>; porCampo: Record<string, string> } {
   const porCampo: Record<string, string> = {};
   if (!depois.descricao.trim()) porCampo.descricao = "descreva o que pagar.";
   else if (depois.descricao.trim().length > 200) porCampo.descricao = "use até 200 caracteres.";
@@ -130,9 +130,19 @@ export function corpoDaEdicao(antes: CamposDaContaAPagar, depois: CamposDaContaA
   }
   if (depois.descricao.trim() !== antes.descricao.trim()) corpo.descricao = depois.descricao.trim();
   if (depois.observacao.trim() !== antes.observacao.trim()) corpo.observacao = depois.observacao.trim() || null;
-  // Sem projeto vai como null: é assim que a API tira o vínculo.
-  if (depois.projetoId !== antes.projetoId) corpo.projetoId = depois.projetoId || null;
+  // Sem projeto vai como null: é assim que a API tira o vínculo. Onde o projeto não muda (`projetoMuda` falso), nunca vai: a API recusaria o salvamento inteiro.
+  if (projetoMuda && depois.projetoId !== antes.projetoId) corpo.projetoId = depois.projetoId || null;
   return { corpo, porCampo };
+}
+
+/**
+ * Por que o projeto não muda na edição (a conta da compra herda o do pedido; o cancelado e a transferência não trocam), ou nulo
+ * se ele muda. A API diz isso em `podeEditarProjeto`; sem o campo (contrato antigo), o campo segue livre.
+ */
+export function motivoDoProjetoEmLeitura(l: Pick<Lancamento, "podeEditarProjeto" | "origem" | "cancelado">): string | null {
+  if (l.podeEditarProjeto !== false) return null;
+  if (l.origem.tipo === "pedido_de_compra") return "O projeto desta conta vem do pedido de compra e não muda.";
+  return l.cancelado ? "O projeto de um lançamento cancelado não muda." : "O projeto não muda neste lançamento.";
 }
 
 /** Na saída aprovada, fornecedor, conta, forma e vencimento só mudam pela Gerente do Financeiro (regra da API). */
