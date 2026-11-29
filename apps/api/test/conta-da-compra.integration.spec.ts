@@ -531,4 +531,75 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       await expect(mudarProjeto((await contaDe(normal)).id, obras.b)).rejects.toThrow(/PROJETO_DA_CONTA_DA_COMPRA_NAO_MUDA/);
     }, PRAZO_MS);
   });
+
+  describe("entrada no estoque e conta da compra contra a edição do pedido (Centro de custo, PLU-362, re-revisão)", () => {
+    const MENSAGEM_DA_ENTRADA = "Este pedido já deu entrada no estoque e não pode virar pedido de projeto: o material já está no estoque e a conta a pagar dele contaria de novo no projeto. Para destinar a um projeto, abra um novo pedido.";
+    const novoPedido = (titulo: string, obraId?: string) => como("admin", () => compras(true).criar(criarPedidoDeCompraSchema.parse({
+      empresa: "plugga", titulo: `${marca} ${titulo}`, ...(obraId ? { destino: "obra", obraId } : { destino: "interno" }), itens: [{ descricao: "Cabo", quantidade: "1" }], prazoEntregaDesejado: "2026-12-10",
+    }), pessoas.admin, AGORA));
+    const doPedido = (id: string) => prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id }, select: { destino: true, obraId: true } });
+    type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+    let itemId: string;
+    const entradaPorCompra = (cliente: Tx | PrismaService, pedidoId: string) =>
+      cliente.movimentacaoDeEstoque.create({ data: { itemId, tipo: "entrada", origem: "compra", pedidoId, data: AGORA, quantidade: "10", saldoDepois: "10", registradaPorId: pessoas.admin.id, registradaEm: AGORA } });
+    const esperar = (ms: number) => new Promise<void>((resolver) => setTimeout(resolver, ms));
+    /** Uma transação que faz o que `fazer` e segura a trava até `soltar()`; devolve quando já fez. */
+    const segurando = async (fazer: (tx: Tx) => Promise<unknown>) => {
+      let soltar!: () => void;
+      const solta = new Promise<void>((resolver) => { soltar = resolver; });
+      let feito!: () => void;
+      const fez = new Promise<void>((resolver) => { feito = resolver; });
+      const termino = prisma.$transaction(async (tx) => { await fazer(tx); feito(); await solta; }, { timeout: 30_000 });
+      termino.catch(() => feito());
+      await fez;
+      return { soltar, termino };
+    };
+    /** Roda `outra` com a trava segura e confere que ela ESPEROU (não acabou antes de soltar). */
+    const esperaAtePoder = async <T>(segurada: { soltar: () => void; termino: Promise<unknown> }, outra: () => Promise<T>) => {
+      let acabou = false;
+      const resultado = outra().then((r) => { acabou = true; return r; }, (e: unknown) => { acabou = true; throw e; });
+      resultado.catch(() => undefined);
+      await esperar(700);
+      expect(acabou, "a segunda operação devia esperar a trava da primeira").toBe(false);
+      segurada.soltar();
+      await segurada.termino;
+      return resultado;
+    };
+
+    beforeAll(async () => {
+      itemId = (await prisma.itemDeEstoque.create({ data: { companyId: "plugga", codigo: `RR-${marca.slice(3).toUpperCase()}`, nome: `${marca} cabo da re-revisão`, categoria: "outros", unidade: "un" } })).id;
+    }, PRAZO_MS);
+
+    it("o pedido interno que já deu entrada no estoque não vira pedido de projeto (API 409 em português); sem entrada, vira", async () => {
+      const comEntrada = await novoPedido("interno com entrada");
+      const semEntrada = await novoPedido("interno sem entrada");
+      await entradaPorCompra(prisma, comEntrada);
+      await expect(como("admin", () => compras(true).editar(comEntrada, editarPedidoDeCompraSchema.parse({ destino: "obra", obraId: obras.a }), pessoas.admin, AGORA)))
+        .rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: MENSAGEM_DA_ENTRADA });
+      expect(await doPedido(comEntrada)).toMatchObject({ destino: "interno", obraId: null });
+      // O banco recusa por si, para quem escreve por fora da aplicação.
+      await expect(prisma.$executeRaw`UPDATE public.pedidos_de_compra SET destino = 'obra', obra_id = ${obras.a}::uuid WHERE id = ${comEntrada}::uuid`).rejects.toThrow(/PEDIDO_COM_ENTRADA_NAO_VIRA_PROJETO/);
+      // Título e outros campos seguem editáveis, e o pedido sem entrada vira projeto como sempre.
+      await como("admin", () => compras(true).editar(comEntrada, editarPedidoDeCompraSchema.parse({ titulo: `${marca} interno com entrada, renomeado` }), pessoas.admin, AGORA));
+      await como("admin", () => compras(true).editar(semEntrada, editarPedidoDeCompraSchema.parse({ destino: "obra", obraId: obras.a }), pessoas.admin, AGORA));
+      expect(await doPedido(semEntrada)).toMatchObject({ destino: "obra", obraId: obras.a });
+    }, PRAZO_MS);
+
+    it("concorrência: a entrada em curso segura a troca do destino, que é recusada quando a entrada confirma", async () => {
+      const id = await novoPedido("entrada primeiro");
+      const entrada = await segurando(async (tx) => { await entradaPorCompra(tx, id); });
+      await expect(esperaAtePoder(entrada, () => prisma.$executeRaw`UPDATE public.pedidos_de_compra SET destino = 'obra', obra_id = ${obras.a}::uuid WHERE id = ${id}::uuid`))
+        .rejects.toThrow(/PEDIDO_COM_ENTRADA_NAO_VIRA_PROJETO/);
+      expect(await doPedido(id)).toMatchObject({ destino: "interno", obraId: null });
+      expect(await prisma.movimentacaoDeEstoque.count({ where: { pedidoId: id } })).toBe(1);
+    }, PRAZO_MS);
+
+    it("concorrência: a troca do destino em curso segura a entrada, que é recusada quando a troca confirma", async () => {
+      const id = await novoPedido("troca primeiro");
+      const troca = await segurando(async (tx) => { await tx.$executeRaw`UPDATE public.pedidos_de_compra SET destino = 'obra', obra_id = ${obras.a}::uuid WHERE id = ${id}::uuid`; });
+      await expect(esperaAtePoder(troca, () => entradaPorCompra(prisma, id))).rejects.toThrow(/ENTRADA_EM_PEDIDO_DE_PROJETO/);
+      expect(await doPedido(id)).toMatchObject({ destino: "obra", obraId: obras.a });
+      expect(await prisma.movimentacaoDeEstoque.count({ where: { pedidoId: id } })).toBe(0);
+    }, PRAZO_MS);
+  });
 });

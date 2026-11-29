@@ -89,6 +89,9 @@ const DIA_MS = 86_400_000;
 /** O destino, o projeto e a empresa do pedido vão para a conta a pagar na aprovação e ficam lá (Centro de custo, PLU-362). */
 const DESTINO_COM_CONTA = "O destino, o projeto e a empresa do pedido não mudam depois que a conta a pagar dele foi gerada: ela já está no centro de custo do projeto.";
 
+/** O pedido que já deu entrada no estoque não vira pedido de projeto: o material já saiu do estoque para o projeto e a conta contaria de novo. */
+const ENTRADA_COM_DESTINO_DE_PROJETO = "Este pedido já deu entrada no estoque e não pode virar pedido de projeto: o material já está no estoque e a conta a pagar dele contaria de novo no projeto. Para destinar a um projeto, abra um novo pedido.";
+
 type ContaDaCompra = Pick<PrismaContaDaCompraRepository, "criarNaAprovacao" | "cancelarComOPedido" | "contasDosPedidos">;
 const SEM_FINANCEIRO: ContaDaCompra = { criarNaAprovacao: async () => null, cancelarComOPedido: async () => undefined, contasDosPedidos: async () => new Map() };
 
@@ -574,6 +577,7 @@ export class PrismaComprasRepository {
 
   private traduzirVinculo(erro: unknown): never {
     if (erro instanceof Error && erro.message.includes("DESTINO_DO_PEDIDO_COM_CONTA")) throw new EstadoInvalido(DESTINO_COM_CONTA);
+    if (erro instanceof Error && erro.message.includes("PEDIDO_COM_ENTRADA_NAO_VIRA_PROJETO")) throw new EstadoInvalido(ENTRADA_COM_DESTINO_DE_PROJETO);
     if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2003") {
       throw new RequisicaoInvalida("Cliente não encontrado.", [{ campo: "clientId", problema: "Escolha um cliente do cadastro." }]);
     }
