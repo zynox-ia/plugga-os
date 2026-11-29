@@ -151,69 +151,6 @@ a.linha:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2p
 .lado strong { font-size: 13px; font-weight: 500; line-height: 20px; white-space: nowrap; }
 .lado small { color: var(--ui-muted); font-size: 12px; line-height: 16px; white-space: nowrap; }
 
-/* O código da origem: link para a tela de origem, ou só texto para quem não a abre. */
-.origem { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; }
-.origem:hover { color: var(--ui-primary); }
-.origem:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; border-radius: 3px; }
-
-/* ---------------------------------------------------------------- detalhe do projeto */
-
-.voltar { display: inline-flex; align-items: center; gap: 6px; width: fit-content; color: var(--ui-muted); font-size: 13px; text-decoration: none; }
-.voltar:hover { color: var(--ui-primary); }
-.voltar:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; border-radius: 4px; }
-.quemEOque { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; color: var(--ui-muted); font-size: 13px; }
-.quemEOque > span { display: inline-flex; align-items: center; gap: 6px; }
-.quemEOque > span + span::before { content: "·"; margin-right: 4px; color: var(--ui-divider); }
-
-.secoes { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.secoes a {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--ui-divider);
-  border-radius: var(--radius-full);
-  background: #fff;
-  color: var(--ui-text);
-  font-size: 13px;
-  text-decoration: none;
-}
-.secoes a:hover { border-color: color-mix(in srgb, var(--ui-primary) 35%, var(--ui-divider)); }
-.secoes a:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
-.secoes a span { color: var(--ui-muted); font-variant-numeric: tabular-nums; }
-
-.corpo { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-.principal, .lateral { display: grid; gap: 16px; min-width: 0; align-content: start; }
-@media (max-width: 1100px) { .corpo { grid-template-columns: minmax(0, 1fr); } }
-
-.bloco {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-  padding: 14px 16px;
-  border: 1px solid var(--ui-divider);
-  border-radius: var(--radius-xl);
-  background: color-mix(in srgb, var(--ui-surface) 78%, transparent);
-  scroll-margin-top: 16px;
-}
-
-/* A ficha do projeto: lista de definição leve, sem caixa por célula. O contêiner decide as colunas pela largura
-   do próprio bloco (a ficha em modal é larga; a coluna lateral da página é estreita). */
-.fichaDoProjeto { display: grid; gap: 16px; container-type: inline-size; }
-.grupoDaFicha { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; margin: 0; }
-.grupoDaFicha > div { display: grid; align-content: start; gap: 2px; min-width: 0; }
-.grupoDaFicha dt { color: var(--ui-muted); font-size: 12px; line-height: 16px; }
-.grupoDaFicha dd { margin: 0; font-size: 14px; font-weight: 400; line-height: 20px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.grupoDeDinheiro { padding-top: 16px; border-top: 1px solid color-mix(in srgb, var(--ui-divider) 60%, transparent); }
-.responsavel { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-.iniciais { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, var(--ui-primary) 9%, var(--ui-surface)); color: var(--ui-primary); font-size: 11px; line-height: 1; }
-@container (min-width: 480px) { .grupoDaFicha { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-
-.vazioDoProjeto { display: grid; justify-items: center; gap: 6px; padding: 24px 16px; text-align: center; }
-.vazioDoProjeto h2 { margin: 0; font-size: 16px; font-weight: 500; }
-.vazioDoProjeto p { max-width: 52ch; margin: 0; color: var(--ui-muted); font-size: 13px; }
-
 @media (max-width: 720px) {
   .linha { flex-wrap: wrap; }
   .texto { flex-basis: calc(100% - 40px); }
@@ -255,7 +192,15 @@ a.linha:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2p
 .metaDoCard > :not(.tipoDoCard) { flex: none; }
 /* v4: a barra do orçamento no estilo da barra do Estoque (estoque.module.css, .nivel*), sem mexer nele. */
 .barraOrc { --cor-da-barra: var(--ui-primary); display: grid; gap: 5px; min-width: 0; }
-.barraOrc_atencao { --cor-da-barra: #d98a00; }
+.barraOrc_atencao { --cor-da-barra: var(--color-navy-850); }
+
+/* O selo da situação do projeto: só a paleta (sem verde). */
+.selo { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border: 1px solid transparent; border-radius: 999px; font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap; }
+.seloPequeno { gap: 4px; height: 18px; padding: 0 7px; font-size: 10.5px; }
+.seloPonto { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.selo_nao_iniciado { border-color: #cbd5df; background: #edf1f5; color: #46596c; }
+.selo_em_andamento { border-color: color-mix(in srgb, var(--ui-primary) 25%, white); background: color-mix(in srgb, var(--ui-primary) 8%, white); color: var(--color-blue-700); }
+.selo_concluido { border-color: var(--color-navy-850); background: var(--color-navy-850); color: #fff; }
 .barraOrc_estourado { --cor-da-barra: var(--ui-danger); }
 .barraOrcTrilho { position: relative; display: block; height: 8px; margin-top: 2px; border-radius: 999px; background: #e3eaf2; }
 .barraOrcSaiu { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 999px; background: var(--cor-da-barra); }
@@ -287,20 +232,6 @@ a.linha:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2p
 }
 .rodapeCompacto.rodapeCompacto { padding-top: 10px; }
 
-.painelDaFicha { display: grid; gap: 16px; align-content: start; }
-/* Cabeçalho da ficha (v6): os selos à direita do título; até 1100 px descem para a linha do subtítulo,
-   antes de qualquer coisa quebrar. Um dos dois fica com display: none (fora da árvore de acessibilidade). */
-.selosNoTopo { display: inline-flex; align-items: center; gap: 8px; }
-.selosNaLinha.selosNaLinha { display: none; }
-@media (max-width: 1100px) {
-  .selosNoTopo { display: none; }
-  .selosNaLinha.selosNaLinha { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-}
-a.botaoLink { text-decoration: none; }
-
-/* Página inteira: voltar e "Ver como ficha" na mesma linha. */
-.navegacaoDaPagina { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; }
-
 /* Nova entrada: cliente, projeto e empresa travados, vindos do centro de custo. */
 .travado { color: var(--ui-text); }
 .travado > svg { flex: none; color: var(--ui-muted); }
@@ -309,35 +240,11 @@ a.botaoLink { text-decoration: none; }
 /* O DatePicker do DS sempre desenha a linha de ajuda; sem texto, ela não ocupa espaço (como nas Notas). */
 .semAjuda :global(.ui-field-hint):empty { display: none; }
 
-/* v5: o resumo do projeto (ficha e página) em quatro cartões; o do orçamento com o dobro da largura,
-   para o valor, a barra e a legenda caberem numa linha. Abaixo de 1100 px o orçamento vai para a linha
-   de baixo, inteiro; no celular, Recebido e Gasto lado a lado e os outros dois em linhas inteiras. */
-.metricasDoProjeto.metricasDoProjeto { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr); }
-.metricasSemOrcamento.metricasSemOrcamento { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-@media (max-width: 1100px) {
-  .metricasDoProjeto.metricasDoProjeto { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .metricasDoProjeto.metricasDoProjeto > :nth-child(4) { grid-column: 1 / -1; }
-}
-@media (max-width: 720px) {
-  .metricasDoProjeto.metricasDoProjeto { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .metricasDoProjeto.metricasDoProjeto > :nth-child(3) { grid-column: 1 / -1; }
-  .metricasDoProjeto .barraOrcLegenda { white-space: normal; }
-}
-
-/* Próximos vencimentos: as linhas do bloco Vencimentos da Visão geral (financeiro-telas.module.css). */
-.vencimentos { gap: 6px; }
-
 /* Lista: o espaço entre os cartões e a barra de filtros é o gap de 12 px da página duas vezes (há o
    sentinela vazio da barra fixa no meio) mais o padding da barra: 32 px visíveis. O André pediu cerca
    de 20% menos; tiro 6 px só aqui, sem mexer no gap da página nem na barra (compartilhados). */
 .metricasDaLista { margin-bottom: -6px; }
 
-/* Nova entrada e Nova saída no cabeçalho da ficha: o nome completo, e no celular só "Entrada" e "Saída". */
-.rotuloCurto { display: none; }
-@media (max-width: 720px) {
-  .rotuloLongo { display: none; }
-  .rotuloCurto { display: inline; }
-}
 
 /* A nota sob o número grande dos cartões de resumo: no máximo duas linhas (pedido do André). Cada linha é um
    bloco; o line-clamp é só a rede de segurança. O trecho extra de uma linha (o material, no Gasto) só aparece

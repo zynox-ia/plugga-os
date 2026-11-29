@@ -7,12 +7,15 @@ import type { Acesso, Tela } from "@plugga/shared";
 
 import { fechadaPeloPortaoDoFinanceiro, podeAbrirPagina } from "../app/lib/acesso-paginas.ts";
 import {
+  anelDoOrcamento,
   barraDoOrcamento,
   centavosDoDecimal,
   centavosDoTexto,
   comEntradasNovas,
   comSaidasNovas,
+  contagemDasCompras,
   entradaNova,
+  etapaDaCompra,
   filtrarProjetos,
   notasDosTotais,
   notasDoResumo,
@@ -21,6 +24,7 @@ import {
   problemasDaNovaEntrada,
   saidaNova,
   hrefDosProjetos,
+  iniciais,
   lerFiltrosDosProjetos,
   projetosPorCliente,
   projetoVazio,
@@ -29,6 +33,7 @@ import {
   resumoDoProjeto,
   saidasPorCategoria,
   totalDaSaidaDoEstoque,
+  usoDoMaterial,
   vencimentosDoProjeto,
   type Projeto,
 } from "../app/lib/prototipo-centro-de-custo.ts";
@@ -406,5 +411,48 @@ describe("notas curtas dos cartões de resumo: no máximo duas linhas (PLU-362)"
     assert.deepEqual(txt(t.recebido), ["+ R$ 108.490 a receber"]);
     assert.deepEqual(txt(t.gasto), ["pago e material", "+ R$ 33.950 a pagar"]);
     assert.deepEqual(txt(t.resultado), ["recebido − gasto"]);
+  });
+});
+
+describe("identidade da ficha do projeto: avatar, material, compras e orçamento (PLU-362, direção B)", () => {
+  it("as iniciais de quem não tem avatar: as duas primeiras palavras, com acento e espaços sobrando", () => {
+    assert.equal(iniciais("João Ferreira"), "JF");
+    assert.equal(iniciais("  clínica   vida plena "), "CV");
+    assert.equal(iniciais("Rafael"), "R");
+    assert.equal(iniciais(""), "");
+  });
+
+  it("nos exemplos, só o João tem avatar, e ele é uma ilustração", () => {
+    const comAvatar = clientesDeExemplo().filter((c) => c.avatar);
+    assert.deepEqual(comAvatar.map((c) => [c.id, c.avatar]), [["cli-joao", "ilustracao-1"]]);
+  });
+
+  it("o material mostra quanto do previsto já saiu; sem previsto, a parte do item no custo do material", () => {
+    const p = projeto("usina-solar-residencial-joao");
+    const total = resumoDoProjeto(p).material;
+    assert.deepEqual(usoDoMaterial(p.material[0]!, total), { percentual: 80, barra: 80, texto: "120 de 150 m previstos" });
+    assert.deepEqual(usoDoMaterial({ ...p.material[0]!, quantidade: 180 }, total).barra, 100, "passou do previsto: a barra para em 100%");
+    assert.equal(usoDoMaterial({ ...p.material[0]!, quantidade: 180 }, total).percentual, 120);
+    const semPrevisto = { ...p.material[3]!, previsto: undefined };
+    assert.deepEqual(usoDoMaterial(semPrevisto, total), { percentual: 31, barra: 31, texto: "do custo do material" });
+    for (const q of PROJETOS_DE_EXEMPLO) for (const m of q.material) assert.ok(m.previsto && m.previsto >= m.quantidade, `${q.id} ${m.item}`);
+  });
+
+  it("as compras estão nas 7 etapas reais do pedido, com a posição e o rótulo", () => {
+    assert.deepEqual(etapaDaCompra({ etapa: "pedido_gerado" }), { posicao: 1, total: 7, rotulo: "Pedido gerado", concluida: false });
+    assert.deepEqual(etapaDaCompra({ etapa: "concluido" }), { posicao: 7, total: 7, rotulo: "Concluído", concluida: true });
+    const solar = projeto("usina-solar-residencial-joao").compras;
+    assert.deepEqual(solar.map((c) => etapaDaCompra(c).rotulo), ["Concluído", "Retirada", "Cotações"]);
+    assert.deepEqual(contagemDasCompras(solar), { concluidos: 1, emAndamento: 1, emCotacao: 1 });
+    assert.deepEqual(contagemDasCompras([]), { concluidos: 0, emAndamento: 0, emCotacao: 0 });
+  });
+
+  it("o anel do orçamento: o que saiu e o comprometido em % do orçamento, até 100; azul escuro em atenção e vermelho só no estouro", () => {
+    const solar = anelDoOrcamento(resumoDoProjeto(projeto("usina-solar-residencial-joao")))!;
+    assert.deepEqual(solar, { saiu: 53.2, comprometido: 70.2, tom: "normal", livre: 2_024_286 });
+    const condominio = anelDoOrcamento(resumoDoProjeto(projeto("usina-solar-condominio")))!;
+    assert.deepEqual([condominio.comprometido, condominio.tom, condominio.livre], [100, "estourado", 0]);
+    assert.equal(anelDoOrcamento(resumoDoProjeto(projeto("eletroposto-ponto-certo")))!.tom, "atencao");
+    assert.equal(anelDoOrcamento(resumoDoProjeto(projeto("operacao-manutencao-joao"))), null);
   });
 });

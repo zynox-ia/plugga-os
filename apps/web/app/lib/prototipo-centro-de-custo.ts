@@ -1,4 +1,4 @@
-import type { CompanyKey } from "@plugga/shared";
+import { etapasDeCompra, rotulosDaEtapaDeCompra, type CompanyKey, type EtapaDeCompra } from "@plugga/shared";
 
 /**
  * PROTÓTIPO do Centro de custo por projeto (PLU-362), só para o André avaliar o
@@ -68,6 +68,8 @@ export type SaidaDoEstoque = {
   data: string;
   /** Quem registrou a saída no Estoque. */
   registradaPor: string;
+  /** Quanto o projeto vai usar do item, na mesma unidade (o planejado); sem ele, a barra mostra a parte do item no custo do material. */
+  previsto?: number;
 };
 
 export type CompraDoProjeto = {
@@ -76,7 +78,8 @@ export type CompraDoProjeto = {
   codigo: string;
   titulo: string;
   fornecedor: string | null;
-  etapa: string;
+  /** Uma das 7 etapas reais do pedido de compra (Pedido gerado → Concluído). */
+  etapa: EtapaDeCompra;
   valor: number | null;
   /** Onde o custo do pedido aparece neste centro de custo, para não contar duas vezes. */
   custo: { tipo: "conta"; codigo: string } | { tipo: "estoque" } | { tipo: "ainda_sem_conta" };
@@ -85,7 +88,7 @@ export type CompraDoProjeto = {
 export type Projeto = {
   id: string;
   nome: string;
-  cliente: { id: string; nome: string };
+  cliente: ClienteDoProjeto;
   empresa: CompanyKey;
   classe: ClasseDoProjeto;
   /** O que é o projeto: "Energia solar", "Operação e manutenção"… */
@@ -100,6 +103,13 @@ export type Projeto = {
   material: SaidaDoEstoque[];
   compras: CompraDoProjeto[];
 };
+
+/**
+ * O cliente do projeto. `avatar`: a imagem de identificação, quando houver; no protótipo, só uma ilustração
+ * desenhada (nunca a foto de uma pessoa). Sem ela, a tela mostra as iniciais.
+ */
+export type ClienteDoProjeto = { id: string; nome: string; avatar?: AvatarDoCliente };
+export type AvatarDoCliente = "ilustracao-1";
 
 export const ROTULO_DA_SITUACAO: Record<SituacaoDoProjeto, string> = {
   nao_iniciado: "Não iniciado",
@@ -515,4 +525,50 @@ export function vencimentosDoProjeto(p: Projeto, hoje: string): VencimentoDoProj
     ...p.entradas.filter((e) => e.situacao === "a_receber").map((e) => linha(e, "entrada")),
     ...p.saidas.filter((s) => s.situacao === "a_pagar").map((s) => linha(s, "saida")),
   ].sort((a, b) => a.vencimento.localeCompare(b.vencimento) || a.codigo.localeCompare(b.codigo));
+}
+
+// ---------------------------------------------------------------- identidade da ficha (direção B, PLU-362)
+
+/** "João Ferreira" → "JF"; "Clínica Vida Plena" → "CV". Para o círculo de quem não tem avatar. */
+export function iniciais(nome: string): string {
+  return nome.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((parte) => parte[0]!.toLocaleUpperCase("pt-BR")).join("");
+}
+
+/**
+ * A barra do item de material: quanto do previsto já saiu do estoque para o projeto (até 100% na barra, o
+ * percentual real no texto). Sem previsto, a parte do item no custo do material do projeto.
+ */
+export function usoDoMaterial(m: SaidaDoEstoque, totalDoMaterial: number): { percentual: number; barra: number; texto: string } {
+  if (m.previsto && m.previsto > 0) {
+    const percentual = Math.round((m.quantidade / m.previsto) * 100);
+    const n = (x: number) => x.toLocaleString("pt-BR");
+    return { percentual, barra: Math.min(100, percentual), texto: `${n(m.quantidade)} de ${n(m.previsto)} ${m.unidade} previstos` };
+  }
+  const percentual = totalDoMaterial ? Math.round((totalDaSaidaDoEstoque(m) / totalDoMaterial) * 100) : 0;
+  return { percentual, barra: percentual, texto: "do custo do material" };
+}
+
+/** A etapa do pedido na linha das 7 etapas: a posição (1 a 7), o rótulo e se já terminou. */
+export function etapaDaCompra(c: Pick<CompraDoProjeto, "etapa">): { posicao: number; total: number; rotulo: string; concluida: boolean } {
+  return { posicao: etapasDeCompra.indexOf(c.etapa) + 1, total: etapasDeCompra.length, rotulo: rotulosDaEtapaDeCompra[c.etapa], concluida: c.etapa === "concluido" };
+}
+
+/** Quantos pedidos em cada estado, para a vitrine das Compras: concluídos, ainda até as cotações e o resto em andamento. */
+export function contagemDasCompras(compras: readonly CompraDoProjeto[]): { concluidos: number; emAndamento: number; emCotacao: number } {
+  const ateAsCotacoes = (e: EtapaDeCompra) => etapasDeCompra.indexOf(e) <= etapasDeCompra.indexOf("cotacoes");
+  const abertas = compras.filter((c) => c.etapa !== "concluido");
+  return {
+    concluidos: compras.length - abertas.length,
+    emCotacao: abertas.filter((c) => ateAsCotacoes(c.etapa)).length,
+    emAndamento: abertas.filter((c) => !ateAsCotacoes(c.etapa)).length,
+  };
+}
+
+/** O anel do orçamento: o que saiu e o comprometido em % do orçamento (até 100 no anel), o tom e quanto ainda está livre. */
+export function anelDoOrcamento(r: ResumoDoProjeto): { saiu: number; comprometido: number; tom: BarraDoOrcamento["tom"]; livre: number } | null {
+  if (!r.orcamento) return null;
+  const { valor, percentual, estourou } = r.orcamento;
+  const pct = (centavos: number) => Math.min(100, Math.round((centavos / valor) * 1000) / 10);
+  const tom = estourou ? "estourado" : percentual >= ATENCAO_DO_ORCAMENTO ? "atencao" : "normal";
+  return { saiu: pct(r.gasto), comprometido: pct(r.comprometido), tom, livre: Math.max(0, valor - r.comprometido) };
 }

@@ -1,10 +1,10 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { comEntradasNovas, comSaidasNovas, hrefDoProjeto, type Projeto } from "../../lib/prototipo-centro-de-custo";
-import { Button } from "../ui";
+import { BotaoDaCapa } from "./capa-do-projeto";
 import { NovaDespesa, saidasNovasDe, useSaidasNovas } from "./nova-despesa";
 import { entradasNovasDe, NovaEntradaDoProjeto, useEntradasNovas } from "./nova-entrada-do-projeto";
 import { ProjetoDoCentroDeCusto, type TelasDeOrigem } from "./projeto-do-centro-de-custo";
@@ -20,8 +20,8 @@ export function PaginaDoProjeto({ projeto, outros, abre }: { projeto: Projeto; o
   return <>
     <ProjetoDoCentroDeCusto projeto={p} outros={outros} abre={abre} hrefDe={hrefDoProjeto}
       acao={<>
-        <Button variant="secondary" icon={<Plus size={16} />} onClick={() => setCriando("saida")}>Nova saída</Button>
-        <Button icon={<Plus size={16} />} onClick={() => setCriando("entrada")}>Nova entrada</Button>
+        <BotaoDaCapa tom="entrada" icone={<ArrowDownToLine />} rotulo="Nova entrada" curto="Entrada" onClick={() => setCriando("entrada")} />
+        <BotaoDaCapa tom="saida" icone={<ArrowUpFromLine />} rotulo="Nova saída" curto="Saída" onClick={() => setCriando("saida")} />
       </>}
       aviso={aviso ? <p className="aviso aviso--sucesso" role="status">{aviso}</p> : null} />
     {criando === "entrada" ? <NovaEntradaDoProjeto projeto={projeto} aoFechar={() => setCriando(null)}

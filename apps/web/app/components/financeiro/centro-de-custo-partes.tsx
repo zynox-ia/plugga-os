@@ -1,12 +1,20 @@
-import { Sun, Wrench, type LucideIcon } from "lucide-react";
+import { Check, Sun, Wrench, type LucideIcon } from "lucide-react";
 
-import { barraDoOrcamento, reais, resumoDoProjeto, type LinhaDeNota, type Projeto, type SituacaoDoProjeto } from "../../lib/prototipo-centro-de-custo";
-import type { Tone } from "../ui";
+import { barraDoOrcamento, reais, resumoDoProjeto, ROTULO_DA_SITUACAO, type LinhaDeNota, type Projeto, type SituacaoDoProjeto } from "../../lib/prototipo-centro-de-custo";
 import styles from "./centro-de-custo.module.css";
 
 /** Partes do Centro de custo (PLU-362) usadas pela lista e pelo detalhe; sem estado, servem ao servidor e ao cliente. */
 
-export const TOM_DA_SITUACAO: Record<SituacaoDoProjeto, Tone> = { nao_iniciado: "neutral", em_andamento: "info", concluido: "success" };
+/**
+ * O selo da situação do projeto, só na paleta (pedido do André, nada de verde): não iniciado em neutro, em
+ * andamento em azul e concluído em marinho cheio, com o visto.
+ */
+export function SeloDaSituacao({ situacao, pequeno }: { situacao: SituacaoDoProjeto; pequeno?: boolean }) {
+  return <span className={`${styles.selo} ${styles[`selo_${situacao}`]} ${pequeno ? styles.seloPequeno : ""}`}>
+    {situacao === "concluido" ? <Check size={pequeno ? 10 : 12} strokeWidth={2.6} aria-hidden="true" /> : <span className={styles.seloPonto} aria-hidden="true" />}
+    {ROTULO_DA_SITUACAO[situacao]}
+  </span>;
+}
 
 /** O ícone do projeto: físico (energia solar, eletroposto) ou serviço. */
 export const iconeDoProjeto = (p: Pick<Projeto, "classe">): LucideIcon => (p.classe === "servico" ? Wrench : Sun);
@@ -33,7 +41,7 @@ export function Orcamento({ projeto }: { projeto: Projeto }) {
 /**
  * A barra do orçamento no estilo da barra do Estoque (pedido do André em
  * 27/11/2026): sólido o que já saiu, hachurado o a pagar, o traço no limite do
- * orçamento e a legenda embaixo; âmbar perto do limite, vermelho quando passa.
+ * orçamento e a legenda embaixo; marinho perto do limite (sem âmbar), vermelho só quando passa.
  * Só `span`, para caber também dentro da nota de um card de métrica.
  */
 export function BarraDoOrcamento({ projeto }: { projeto: Projeto }) {

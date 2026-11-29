@@ -33,8 +33,8 @@ import { ShellCard, ShellTable } from "../plugga-shell";
 import { CardDeMetrica } from "../suprimentos/card-de-metrica";
 import { EmpresaComPonto, PontoDaEmpresa } from "../suprimentos/empresa";
 import { FiltroComBusca } from "../suprimentos/menu-com-busca";
-import { Badge, Button, IconPlus, IconSearch } from "../ui";
-import { BarraDoOrcamento, iconeDoProjeto, NotaEmLinhas, Orcamento, TOM_DA_SITUACAO } from "./centro-de-custo-partes";
+import { Button, IconPlus, IconSearch } from "../ui";
+import { BarraDoOrcamento, iconeDoProjeto, NotaEmLinhas, Orcamento, SeloDaSituacao } from "./centro-de-custo-partes";
 import styles from "./centro-de-custo.module.css";
 import { FichaDoProjeto } from "./ficha-do-projeto";
 import estilosCards from "./lancamentos.module.css";
@@ -230,7 +230,7 @@ function CardsDosProjetos({ projetos, hrefDaFicha, aoAbrir, aoCriarEntrada, most
         <BarraDoOrcamento projeto={p} />
         <footer className={`${estilosCards.rodape} ${styles.rodapeCompacto}`}>
           <span className={estilosCards.prazo}><span>{p.responsavel ?? "Sem responsável"}</span><small>{p.inicio ? `desde ${dataCurta(p.inicio)}` : "sem início"}</small></span>
-          <Badge tone={TOM_DA_SITUACAO[p.situacao]}>{ROTULO_DA_SITUACAO[p.situacao]}</Badge>
+          <SeloDaSituacao situacao={p.situacao} />
           <Button variant="secondary" size="sm" className={styles.botaoDoRodape} iconOnly icon={<Plus size={14} />} aria-label={`Nova entrada em ${p.nome}, de ${p.cliente.nome}`} title={`Nova entrada em ${p.nome}`} onClick={() => aoCriarEntrada(p)} />
           <Button variant="secondary" size="sm" className={styles.botaoDoRodape} iconOnly icon={<ArrowUpRight size={14} />} aria-label={`Abrir a ficha do projeto ${p.nome}, de ${p.cliente.nome}`} title={`Abrir a ficha do projeto ${p.nome}`} onClick={() => aoAbrir(p.id)} />
         </footer>
@@ -267,7 +267,7 @@ function ListaDosProjetos({ projetos, hrefDaFicha, aoAbrir }: { projetos: readon
                   <span className={styles.subLinha}><span title={`${p.cliente.nome} · ${ROTULO_DA_CLASSE[p.classe]} · ${p.tipo}`}>{p.cliente.nome} · {p.tipo}</span><EmpresaComPonto empresa={p.empresa} curto /></span>
                 </div>
               </div></td>
-              <td data-l="Situação"><div className={estilosLista.etapa}><Badge tone={TOM_DA_SITUACAO[p.situacao]}>{ROTULO_DA_SITUACAO[p.situacao]}</Badge></div></td>
+              <td data-l="Situação"><div className={estilosLista.etapa}><SeloDaSituacao situacao={p.situacao} /></div></td>
               <td data-l="Recebido"><Valor centavos={r.recebido} nota={r.aReceber ? `+ ${reais(r.aReceber)} a receber` : null} /></td>
               <td data-l="Gasto"><Valor centavos={r.gasto} nota={r.aPagar ? `+ ${reais(r.aPagar)} a pagar` : null} /></td>
               <td data-l="Resultado"><Valor centavos={r.resultado} sinal nota={r.aReceber || r.aPagar ? `previsto ${reais(r.resultadoPrevisto)}` : null} /></td>

@@ -1,210 +1,52 @@
-import { ArrowDownLeft, ArrowLeft, ArrowUpRight, CalendarDays, ClipboardList, Clock, PanelsTopLeft, Scale, TriangleAlert, User, Users, Wallet } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, ArrowUpFromLine, Boxes, LayoutGrid, PanelsTopLeft, ShoppingCart } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import {
-  dataCurta,
-  hrefDosProjetos,
-  reais,
-  resumoDoProjeto,
-  ROTA_DO_CENTRO_DE_CUSTO,
-  ROTULO_DA_CLASSE,
-  ROTULO_DA_SITUACAO,
-  notasDoResumo,
-  projetoVazio,
-  vencimentosDoProjeto,
-  type Projeto,
-} from "../../lib/prototipo-centro-de-custo";
 import { hojeEmManaus } from "../../lib/compras";
+import { hrefDosProjetos, projetoVazio, ROTA_DO_CENTRO_DE_CUSTO, type Projeto } from "../../lib/prototipo-centro-de-custo";
 import estilosClientes from "../clientes/tela-clientes.module.css";
-import estilosPipelines from "../pipelines/tela-pipelines.module.css";
-import { CardDeMetrica } from "../suprimentos/card-de-metrica";
-import { EmpresaComPonto } from "../suprimentos/empresa";
-import { Badge } from "../ui";
-import { BarraDoOrcamento, iconeDoProjeto, NotaEmLinhas, TOM_DA_SITUACAO } from "./centro-de-custo-partes";
-import styles from "./centro-de-custo.module.css";
-import telas from "./financeiro-telas.module.css";
-import { Bloco, ComprasDoProjeto, EntradasDoProjeto, MaterialDoProjeto, ROTA_DA_ORIGEM, SaidasDoProjeto, type TelasDeOrigem } from "./registros-do-projeto";
-import registros from "./registros-do-projeto.module.css";
+import { CapaDoProjeto } from "./capa-do-projeto";
+import styles from "./capa-do-projeto.module.css";
+import { ComprasDoProjeto, EntradasDoProjeto, MaterialDoProjeto, SaidasDoProjeto, type TelasDeOrigem } from "./registros-do-projeto";
+import { VisaoGeralDoProjeto } from "./visao-geral-do-projeto";
 
-export { Bloco, ComprasDoProjeto, EntradasDoProjeto, MaterialDoProjeto, SaidasDoProjeto, type TelasDeOrigem };
+export type { TelasDeOrigem };
 
 /**
- * As peças do centro de custo de um projeto (PLU-362), PROTÓTIPO: o resumo e as
- * origens (entradas, saídas por categoria, material do estoque e compras). A
- * ficha em modal e a página inteira usam as mesmas. Só leitura: cada linha vem
- * de onde foi vinculada ao projeto e leva ao registro de origem.
- */
-
-/**
- * Os números do projeto em quatro cards de métrica (v5, pedido do André): Recebido,
- * Gasto, Resultado e Orçamento consumido, este com o dobro da largura para a barra.
- * Gasto é o pago mais o material do estoque (o mesmo critério dos cards da lista),
- * para Recebido − Gasto fechar com o Resultado; a linha pequena mostra a composição.
- */
-export function ResumoDoProjeto({ projeto: p }: { projeto: Projeto }) {
-  const r = resumoDoProjeto(p);
-  const notas = notasDoResumo(r);
-  return <div className={`${styles.metricas} ${styles.metricasDoProjeto} ${r.orcamento ? "" : styles.metricasSemOrcamento}`} role="group" aria-label={`Resumo do centro de custo de ${p.nome}`}>
-    <CardDeMetrica rotulo="Recebido" valor={reais(r.recebido)} icone={<ArrowDownLeft />} nota={<NotaEmLinhas linhas={notas.recebido} />} />
-    <CardDeMetrica rotulo="Gasto" valor={reais(r.gasto)} icone={<ArrowUpRight />} nota={<NotaEmLinhas linhas={notas.gasto} />} />
-    <CardDeMetrica rotulo="Resultado" valor={<span className={r.resultado < 0 ? styles.negativo : undefined}>{reais(r.resultado)}</span>} icone={<Scale />}
-      nota={<NotaEmLinhas linhas={notas.resultado} />} />
-    {/* A mesma barra dos cards, no estilo da barra do Estoque. */}
-    {r.orcamento ? <CardDeMetrica rotulo="Orçamento consumido" icone={<Wallet />}
-      valor={<span className={r.orcamento.estourou ? styles.negativo : undefined}>{r.orcamento.percentual}%</span>}
-      nota={<BarraDoOrcamento projeto={p} />} /> : null}
-  </div>;
-}
-
-/** As linhas do que falta receber e pagar, no desenho do bloco Vencimentos da Visão geral do Financeiro. */
-export function ListaDeVencimentos({ projeto: p, hoje }: { projeto: Projeto; hoje: string }) {
-  const itens = vencimentosDoProjeto(p, hoje);
-  if (!itens.length) return <p className={telas.vazioGrupo}>Nada em aberto: tudo recebido e pago.</p>;
-  return <ul className={`${telas.visao} ${telas.lista} ${styles.vencimentos}`}>{itens.map((v) => {
-    const IconeDoTipo = v.tipo === "entrada" ? ArrowDownLeft : ArrowUpRight;
-    const perigo = v.tom === "perigo";
-    return <li key={v.id}><div className={`${telas.linha} ${perigo ? telas.linhaVencida : ""}`}>
-      <span className={`${telas.marca} ${perigo ? telas.marcaPerigo : ""}`} aria-hidden="true"><IconeDoTipo size={15} /></span>
-      <span className={telas.texto}><strong>{v.descricao}</strong><small>{v.nova ? "Nova" : v.codigo} · {v.tipo === "entrada" ? "a receber" : "a pagar"} · {dataCurta(v.vencimento)}</small></span>
-      <span className={telas.lado}>
-        <strong>{v.tipo === "entrada" ? "+" : "−"} {reais(v.valor)}</strong>
-        <span className={`${telas.selo} ${perigo ? telas.seloPerigo : telas.seloNeutro}`}>{perigo ? <TriangleAlert size={12} aria-hidden="true" /> : <Clock size={12} aria-hidden="true" />}{v.prazo}</span>
-      </span>
-    </div></li>;
-  })}</ul>;
-}
-
-/** Os próximos vencimentos do projeto em bloco, na página inteira. */
-export function VencimentosDoProjeto({ projeto: p, hoje }: { projeto: Projeto; hoje: string }) {
-  return <Bloco titulo="Próximos vencimentos" icone={<CalendarDays size={16} aria-hidden="true" />} sub="O que falta receber e pagar, do mais urgente ao mais distante.">
-    <ListaDeVencimentos projeto={p} hoje={hoje} />
-  </Bloco>;
-}
-
-export function VazioDoProjeto({ acao }: { acao?: ReactNode }) {
-  return <section className={`${styles.bloco} ${styles.vazioDoProjeto}`} aria-label="Centro de custo vazio">
-    <span className={styles.marca} aria-hidden="true"><ClipboardList size={15} /></span>
-    <h2>Nada vinculado a este projeto ainda</h2>
-    <p>Assim que uma cobrança ou uma conta a pagar for vinculada a ele, um pedido de compra for feito para ele ou um material sair do estoque para ele, o valor aparece aqui.</p>
-    {acao}
-  </section>;
-}
-
-const iniciais = (nome: string) => nome.trim().split(/s+/).slice(0, 2).map((parte) => parte[0]).join("").toUpperCase();
-
-/**
- * Os dados do cadastro do projeto como lista de definição leve, sem caixa por célula: o rótulo pequeno em cor
- * secundária e o valor embaixo, em 3 colunas (2 no celular e na coluna estreita da página). Dois grupos, separados
- * por um fio: o que é do projeto e o que é de dinheiro.
- */
-export function DadosDoProjeto({ projeto: p, abre }: { projeto: Projeto; abre: TelasDeOrigem }) {
-  const r = resumoDoProjeto(p);
-  return <div className={styles.fichaDoProjeto}>
-    <dl className={styles.grupoDaFicha} aria-label="Dados do projeto">
-      <div><dt>Cliente</dt><dd>{abre.clientes ? <Link href={ROTA_DA_ORIGEM.clientes.href} className={styles.origem} title={`Abrir ${p.cliente.nome} em Clientes`}>{p.cliente.nome}</Link> : p.cliente.nome}</dd></div>
-      <div><dt>Empresa</dt><dd><EmpresaComPonto empresa={p.empresa} /></dd></div>
-      <div><dt>Tipo</dt><dd>{ROTULO_DA_CLASSE[p.classe]} · {p.tipo}</dd></div>
-      <div><dt>Situação</dt><dd>{ROTULO_DA_SITUACAO[p.situacao]}</dd></div>
-      <div><dt>Início</dt><dd>{p.inicio ? dataCurta(p.inicio) : "—"}</dd></div>
-      <div><dt>Responsável</dt><dd>{p.responsavel ? <span className={styles.responsavel}><span className={styles.iniciais} aria-hidden="true">{iniciais(p.responsavel)}</span>{p.responsavel}</span> : "—"}</dd></div>
-    </dl>
-    <dl className={`${styles.grupoDaFicha} ${styles.grupoDeDinheiro}`} aria-label="Valores do projeto">
-      <div><dt>Orçamento</dt><dd>{p.orcamento ? reais(p.orcamento) : "Sem orçamento"}</dd></div>
-      <div><dt>Resultado previsto</dt><dd className={r.resultadoPrevisto < 0 ? styles.negativo : undefined}>{reais(r.resultadoPrevisto)}</dd></div>
-    </dl>
-  </div>;
-}
-
-export function CadastroDoProjeto({ projeto: p, abre }: { projeto: Projeto; abre: TelasDeOrigem }) {
-  return <Bloco titulo="Ficha do projeto" icone={<ClipboardList size={16} aria-hidden="true" />} sub={abre.projetos ? <>Cadastro em <Link href={ROTA_DA_ORIGEM.projetos.href} className={styles.origem}>Projetos, na Engenharia</Link>.</> : "Cadastro em Projetos, na Engenharia."}>
-    <DadosDoProjeto projeto={p} abre={abre} />
-  </Bloco>;
-}
-
-/**
- * Os outros projetos do mesmo cliente, cada um num cartão para distinguir qual é qual: o nome do projeto
- * em destaque, o tipo e a empresa, a situação e o resultado. `hrefDe` diz para onde cada um leva (a ficha
- * em modal ou a página).
- */
-export function ListaDeOutrosProjetos({ outros, hrefDe }: { outros: readonly Projeto[]; hrefDe: (id: string) => string }) {
-  return <ul className={registros.outros}>{outros.map((o) => {
-    const ro = resumoDoProjeto(o);
-    const IconeDoOutro = iconeDoProjeto(o);
-    return <li key={o.id}><Link href={hrefDe(o.id)} scroll={false} className={registros.outro}>
-      <span className={registros.outroIcone} aria-hidden="true"><IconeDoOutro size={18} /></span>
-      <span className={registros.outroTexto}><strong>{o.nome}</strong><small>{o.tipo} <span aria-hidden="true">·</span> <EmpresaComPonto empresa={o.empresa} curto /></small></span>
-      <span className={registros.outroRodape}>
-        <Badge tone={TOM_DA_SITUACAO[o.situacao]}>{ROTULO_DA_SITUACAO[o.situacao]}</Badge>
-        <span className={registros.outroResultado}><small>Resultado</small><strong className={ro.resultado < 0 ? registros.negativo : undefined}>{reais(ro.resultado)}</strong></span>
-      </span>
-    </Link></li>;
-  })}</ul>;
-}
-
-export function OutrosProjetos({ projeto: p, outros, hrefDe }: { projeto: Projeto; outros: readonly Projeto[]; hrefDe: (id: string) => string }) {
-  if (!outros.length) return null;
-  return <Bloco titulo={`Outros projetos de ${p.cliente.nome}`} icone={<Users size={16} aria-hidden="true" />} sub="Cada projeto tem o seu centro de custo.">
-    <ListaDeOutrosProjetos outros={outros} hrefDe={hrefDe} />
-  </Bloco>;
-}
-
-/**
- * O centro de custo de um projeto em página inteira (a primeira forma do
- * protótipo). Fica para o André comparar com a ficha em modal, que abre da lista.
+ * O centro de custo de um projeto em página inteira (PLU-362), na mesma direção B da ficha em modal: a
+ * capa, a Visão geral e as quatro salas uma embaixo da outra, com as pílulas levando a cada uma. Fica para
+ * o André comparar com a ficha, que abre da lista. `acao`: os botões da capa (Nova saída, Nova entrada).
  */
 export function ProjetoDoCentroDeCusto({ projeto: p, outros, abre, acao, aviso, hrefDe }: { projeto: Projeto; outros: readonly Projeto[]; abre: TelasDeOrigem; acao?: ReactNode; aviso?: ReactNode; hrefDe: (id: string) => string }) {
   const vazio = projetoVazio(p);
-  const Icone = iconeDoProjeto(p);
   const secoes = [
-    { id: "entradas", rotulo: "Entradas", n: p.entradas.length },
-    { id: "saidas", rotulo: "Saídas", n: p.saidas.length },
-    { id: "material", rotulo: "Material do estoque", n: p.material.length },
-    { id: "compras", rotulo: "Compras", n: p.compras.length },
+    { id: "geral", rotulo: "Visão geral", icone: <LayoutGrid aria-hidden="true" />, classe: "" },
+    { id: "entradas", rotulo: "Entradas", n: p.entradas.length, icone: <ArrowDownToLine aria-hidden="true" />, classe: styles.abaEntradas },
+    { id: "saidas", rotulo: "Saídas", n: p.saidas.length, icone: <ArrowUpFromLine aria-hidden="true" />, classe: styles.abaSaidas },
+    { id: "material", rotulo: "Material do estoque", n: p.material.length, icone: <Boxes aria-hidden="true" />, classe: styles.abaMaterial },
+    { id: "compras", rotulo: "Compras", n: p.compras.length, icone: <ShoppingCart aria-hidden="true" />, classe: styles.abaCompras },
   ];
 
-  return <div className={`${estilosClientes.pagina} ${styles.pagina}`}>
-    <div className={styles.navegacaoDaPagina}>
-      <Link href={ROTA_DO_CENTRO_DE_CUSTO} className={styles.voltar}><ArrowLeft size={14} aria-hidden="true" />Centro de custo</Link>
-      <Link href={hrefDosProjetos({ visao: "cards" }, p.id)} className={styles.voltar}><PanelsTopLeft size={14} aria-hidden="true" />Ver como ficha</Link>
-    </div>
-    <header className={estilosPipelines.cabecalho}>
-      <div className={estilosPipelines.tituloGrupo}>
-        <h1 className={estilosPipelines.titulo}>{p.nome}</h1>
-        <p className={styles.quemEOque}>
-          <span><User size={14} aria-hidden="true" />{p.cliente.nome}</span>
-          <span><Icone size={14} aria-hidden="true" />{ROTULO_DA_CLASSE[p.classe]} · {p.tipo}</span>
-          <span><EmpresaComPonto empresa={p.empresa} /></span>
-        </p>
-      </div>
-      <div className={estilosPipelines.acoes}>
-        <Badge tone={TOM_DA_SITUACAO[p.situacao]}>{ROTULO_DA_SITUACAO[p.situacao]}</Badge>
-        {acao}
-      </div>
-    </header>
-
-    <ResumoDoProjeto projeto={p} />
-    {aviso}
-
-    {vazio ? null : <nav aria-label="Seções do centro de custo"><ul className={styles.secoes}>
-      {secoes.map((s) => <li key={s.id}><a href={`#${s.id}`}>{s.rotulo}<span>{s.n}</span></a></li>)}
-    </ul></nav>}
-
-    <div className={styles.corpo}>
-      <div className={styles.principal}>
-        {vazio ? <VazioDoProjeto /> : <>
+  return <div className={estilosClientes.pagina}>
+    <nav className={styles.voltar} aria-label="Voltar">
+      <Link href={ROTA_DO_CENTRO_DE_CUSTO}><ArrowLeft size={14} aria-hidden="true" />Centro de custo</Link>
+      <Link href={hrefDosProjetos({ visao: "cards" }, p.id)}><PanelsTopLeft size={14} aria-hidden="true" />Ver como ficha</Link>
+    </nav>
+    <article className={styles.pagina}>
+      <CapaDoProjeto projeto={p} abre={abre} acoes={acao} nivel="h1" />
+      {vazio ? null : <nav aria-label="Seções do centro de custo" className={`${styles.abas} ${styles.paginaAbas}`}>
+        {secoes.map((s) => <a key={s.id} href={`#${s.id}`} className={`${styles.aba} ${s.classe}`}>{s.icone}{s.rotulo}{s.n !== undefined ? <span className={styles.conta}>{s.n}</span> : null}</a>)}
+      </nav>}
+      {aviso ? <div className={styles.aviso}>{aviso}</div> : null}
+      <div className={styles.painel} id="geral">
+        <VisaoGeralDoProjeto projeto={p} outros={outros} abre={abre} hrefDe={hrefDe} hoje={hojeEmManaus()} vazio={vazio} />
+        {vazio ? null : <>
           <EntradasDoProjeto projeto={p} abre={abre} />
           <SaidasDoProjeto projeto={p} abre={abre} />
           <MaterialDoProjeto projeto={p} abre={abre} />
           <ComprasDoProjeto projeto={p} abre={abre} />
         </>}
       </div>
-
-      <aside className={styles.lateral} aria-label="Sobre o projeto">
-        <CadastroDoProjeto projeto={p} abre={abre} />
-        <VencimentosDoProjeto projeto={p} hoje={hojeEmManaus()} />
-        <OutrosProjetos projeto={p} outros={outros} hrefDe={hrefDe} />
-      </aside>
-    </div>
+    </article>
   </div>;
 }

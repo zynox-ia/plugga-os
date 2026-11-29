@@ -8,7 +8,8 @@ import type { Projeto } from "./prototipo-centro-de-custo.ts";
  * prototipo-centro-de-custo.test.ts), para os exemplos não irem a um chunk do
  * navegador.
  */
-const JOAO = { id: "cli-joao", nome: "João Ferreira" };
+/** O João tem avatar (uma ilustração, não a foto de alguém); os outros clientes aparecem pelas iniciais. */
+const JOAO = { id: "cli-joao", nome: "João Ferreira", avatar: "ilustracao-1" as const };
 const CONDOMINIO = { id: "cli-jardim-das-aguas", nome: "Condomínio Jardim das Águas" };
 const MERCADO = { id: "cli-ponto-certo", nome: "Mercado Ponto Certo" };
 const CLINICA = { id: "cli-vida-plena", nome: "Clínica Vida Plena" };
@@ -43,15 +44,15 @@ export const PROJETOS_DE_EXEMPLO: readonly Projeto[] = [
       { id: "s9", codigo: "CP-0239", descricao: "ART de execução", favorecido: "CREA-AM", categoria: "impostos", vencimento: "2026-10-08", pagaEm: "2026-10-08", situacao: "paga", valor: 26_314, origem: { tipo: "avulsa" } },
     ],
     material: [
-      { id: "m1", item: "EST-0012", nome: "Cabo solar 6 mm² preto", quantidade: 120, unidade: "m", custoUnitario: 890, data: "2026-11-11", registradaPor: "Bruna Alves" },
-      { id: "m2", item: "EST-0013", nome: "Cabo solar 6 mm² vermelho", quantidade: 120, unidade: "m", custoUnitario: 890, data: "2026-11-11", registradaPor: "Bruna Alves" },
-      { id: "m3", item: "EST-0021", nome: "Conector MC4 (par)", quantidade: 24, unidade: "par", custoUnitario: 1_450, data: "2026-11-11", registradaPor: "Bruna Alves" },
-      { id: "m4", item: "EST-0034", nome: "Kit de fixação para telhado cerâmico", quantidade: 12, unidade: "kit", custoUnitario: 9_500, data: "2026-11-12", registradaPor: "Bruna Alves" },
+      { id: "m1", item: "EST-0012", nome: "Cabo solar 6 mm² preto", quantidade: 120, unidade: "m", custoUnitario: 890, data: "2026-11-11", registradaPor: "Bruna Alves", previsto: 150 },
+      { id: "m2", item: "EST-0013", nome: "Cabo solar 6 mm² vermelho", quantidade: 120, unidade: "m", custoUnitario: 890, data: "2026-11-11", registradaPor: "Bruna Alves", previsto: 150 },
+      { id: "m3", item: "EST-0021", nome: "Conector MC4 (par)", quantidade: 24, unidade: "par", custoUnitario: 1_450, data: "2026-11-11", registradaPor: "Bruna Alves", previsto: 24 },
+      { id: "m4", item: "EST-0034", nome: "Kit de fixação para telhado cerâmico", quantidade: 12, unidade: "kit", custoUnitario: 9_500, data: "2026-11-12", registradaPor: "Bruna Alves", previsto: 12 },
     ],
     compras: [
-      { id: "c1", codigo: "PC-0101", titulo: "Módulos fotovoltaicos", fornecedor: "Solar Distribuidora Norte", etapa: "Recebido", valor: 2_840_000, custo: { tipo: "conta", codigo: "CP-0233" } },
-      { id: "c2", codigo: "PC-0104", titulo: "Inversor trifásico", fornecedor: "Energtech Equipamentos", etapa: "Aguardando entrega", valor: 980_000, custo: { tipo: "conta", codigo: "CP-0247" } },
-      { id: "c3", codigo: "PC-0109", titulo: "String box e DPS", fornecedor: null, etapa: "Cotações", valor: null, custo: { tipo: "ainda_sem_conta" } },
+      { id: "c1", codigo: "PC-0101", titulo: "Módulos fotovoltaicos", fornecedor: "Solar Distribuidora Norte", etapa: "concluido", valor: 2_840_000, custo: { tipo: "conta", codigo: "CP-0233" } },
+      { id: "c2", codigo: "PC-0104", titulo: "Inversor trifásico", fornecedor: "Energtech Equipamentos", etapa: "retirada", valor: 980_000, custo: { tipo: "conta", codigo: "CP-0247" } },
+      { id: "c3", codigo: "PC-0109", titulo: "String box e DPS", fornecedor: null, etapa: "cotacoes", valor: null, custo: { tipo: "ainda_sem_conta" } },
     ],
   },
   {
@@ -126,16 +127,16 @@ export const PROJETOS_DE_EXEMPLO: readonly Projeto[] = [
       { id: "s9", codigo: "CP-0211", descricao: "Taxa de análise do projeto na distribuidora", favorecido: "Distribuidora de energia", categoria: "impostos", vencimento: "2026-09-03", pagaEm: "2026-09-03", situacao: "paga", valor: 48_000, origem: { tipo: "avulsa" } },
     ],
     material: [
-      { id: "m1", item: "EST-0012", nome: "Cabo solar 6 mm² preto", quantidade: 600, unidade: "m", custoUnitario: 870, data: "2026-09-22", registradaPor: "Bruna Alves" },
-      { id: "m2", item: "EST-0013", nome: "Cabo solar 6 mm² vermelho", quantidade: 600, unidade: "m", custoUnitario: 870, data: "2026-09-22", registradaPor: "Bruna Alves" },
-      { id: "m3", item: "EST-0040", nome: "Eletroduto PEAD 2\"", quantidade: 180, unidade: "m", custoUnitario: 1_240, data: "2026-09-24", registradaPor: "Bruna Alves" },
-      { id: "m4", item: "EST-0021", nome: "Conector MC4 (par)", quantidade: 80, unidade: "par", custoUnitario: 1_420, data: "2026-09-24", registradaPor: "Bruna Alves" },
+      { id: "m1", item: "EST-0012", nome: "Cabo solar 6 mm² preto", quantidade: 600, unidade: "m", custoUnitario: 870, data: "2026-09-22", registradaPor: "Bruna Alves", previsto: 700 },
+      { id: "m2", item: "EST-0013", nome: "Cabo solar 6 mm² vermelho", quantidade: 600, unidade: "m", custoUnitario: 870, data: "2026-09-22", registradaPor: "Bruna Alves", previsto: 700 },
+      { id: "m3", item: "EST-0040", nome: "Eletroduto PEAD 2\"", quantidade: 180, unidade: "m", custoUnitario: 1_240, data: "2026-09-24", registradaPor: "Bruna Alves", previsto: 220 },
+      { id: "m4", item: "EST-0021", nome: "Conector MC4 (par)", quantidade: 80, unidade: "par", custoUnitario: 1_420, data: "2026-09-24", registradaPor: "Bruna Alves", previsto: 80 },
     ],
     compras: [
-      { id: "c1", codigo: "PC-0082", titulo: "Módulos fotovoltaicos", fornecedor: "Solar Distribuidora Norte", etapa: "Recebido", valor: 15_640_000, custo: { tipo: "conta", codigo: "CP-0201" } },
-      { id: "c2", codigo: "PC-0085", titulo: "Inversores", fornecedor: "Energtech Equipamentos", etapa: "Recebido", valor: 6_820_000, custo: { tipo: "conta", codigo: "CP-0207" } },
-      { id: "c3", codigo: "PC-0097", titulo: "Estrutura de solo reforçada", fornecedor: "Metalúrgica Rio Negro", etapa: "Recebido", valor: 3_950_000, custo: { tipo: "conta", codigo: "CP-0229" } },
-      { id: "c4", codigo: "PC-0090", titulo: "Cabos e eletrodutos para o estoque", fornecedor: "Elétrica Central", etapa: "Atendido pelo estoque", valor: null, custo: { tipo: "estoque" } },
+      { id: "c1", codigo: "PC-0082", titulo: "Módulos fotovoltaicos", fornecedor: "Solar Distribuidora Norte", etapa: "concluido", valor: 15_640_000, custo: { tipo: "conta", codigo: "CP-0201" } },
+      { id: "c2", codigo: "PC-0085", titulo: "Inversores", fornecedor: "Energtech Equipamentos", etapa: "concluido", valor: 6_820_000, custo: { tipo: "conta", codigo: "CP-0207" } },
+      { id: "c3", codigo: "PC-0097", titulo: "Estrutura de solo reforçada", fornecedor: "Metalúrgica Rio Negro", etapa: "concluido", valor: 3_950_000, custo: { tipo: "conta", codigo: "CP-0229" } },
+      { id: "c4", codigo: "PC-0090", titulo: "Cabos e eletrodutos para o estoque", fornecedor: "Elétrica Central", etapa: "concluido", valor: null, custo: { tipo: "estoque" } },
     ],
   },
   {
@@ -160,12 +161,12 @@ export const PROJETOS_DE_EXEMPLO: readonly Projeto[] = [
       { id: "s5", codigo: "CP-0171", descricao: "Obra civil da base dos carregadores", favorecido: "Construtora Igarapé", categoria: "servicos", vencimento: "2026-08-05", pagaEm: "2026-08-05", situacao: "paga", valor: 310_000, origem: { tipo: "avulsa" } },
     ],
     material: [
-      { id: "m1", item: "EST-0051", nome: "Cabo flexível 16 mm²", quantidade: 90, unidade: "m", custoUnitario: 2_150, data: "2026-08-04", registradaPor: "Bruna Alves" },
-      { id: "m2", item: "EST-0058", nome: "Disjuntor DR 40 A", quantidade: 2, unidade: "un", custoUnitario: 18_900, data: "2026-08-04", registradaPor: "Bruna Alves" },
+      { id: "m1", item: "EST-0051", nome: "Cabo flexível 16 mm²", quantidade: 90, unidade: "m", custoUnitario: 2_150, data: "2026-08-04", registradaPor: "Bruna Alves", previsto: 90 },
+      { id: "m2", item: "EST-0058", nome: "Disjuntor DR 40 A", quantidade: 2, unidade: "un", custoUnitario: 18_900, data: "2026-08-04", registradaPor: "Bruna Alves", previsto: 2 },
     ],
     compras: [
-      { id: "c1", codigo: "PC-0061", titulo: "Carregadores veiculares", fornecedor: "EV Power Brasil", etapa: "Recebido", valor: 3_600_000, custo: { tipo: "conta", codigo: "CP-0160" } },
-      { id: "c2", codigo: "PC-0063", titulo: "Quadro de distribuição", fornecedor: "Elétrica Central", etapa: "Recebido", valor: 740_000, custo: { tipo: "conta", codigo: "CP-0163" } },
+      { id: "c1", codigo: "PC-0061", titulo: "Carregadores veiculares", fornecedor: "EV Power Brasil", etapa: "concluido", valor: 3_600_000, custo: { tipo: "conta", codigo: "CP-0160" } },
+      { id: "c2", codigo: "PC-0063", titulo: "Quadro de distribuição", fornecedor: "Elétrica Central", etapa: "concluido", valor: 740_000, custo: { tipo: "conta", codigo: "CP-0163" } },
     ],
   },
   {
