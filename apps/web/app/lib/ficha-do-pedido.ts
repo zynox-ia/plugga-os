@@ -6,7 +6,6 @@ import { textoDaLinha } from "./cobertura-do-estoque.ts";
 import { AVISO_DA_ACAO, diaCurto, hojeEmManaus, valorEmReais } from "./compras.ts";
 import { ehUuid } from "./estoque.ts";
 import { hrefDosLancamentos } from "./financeiro.ts";
-import type { AmbienteDosRecursos } from "./recursos.ts";
 
 const ROTULO_DA_ETAPA_DA_CONTA: Record<ContaAPagarDoPedido["etapa"], string> = {
   aberta: "Aberta", aprovada: "Aprovada", paga: "Paga", conciliada: "Conciliada",
@@ -16,16 +15,15 @@ const ROTULO_DA_ETAPA_DA_CONTA: Record<ContaAPagarDoPedido["etapa"], string> = {
  * O vínculo do pedido com a conta a pagar que a aprovação gerou no Financeiro (W3,
  * PLU-341): o código e a etapa da conta (ou "Cancelada"), que a API entrega a quem vê o
  * pedido. O link para a ficha do lançamento só vai para quem abre os Lançamentos (a
- * conferência cobre as telas do Financeiro e o portão); quem tem só Compras vê o código
+ * conferência cobre as telas do Financeiro); quem tem só Compras vê o código
  * e a etapa, sem link, para saber se o Financeiro já pagou. Sem conta, nada aparece.
- * `ambiente` só existe para o teste do portão; a tela usa o do build.
  */
-export function vinculoDaContaAPagar(conta: ContaAPagarDoPedido | null | undefined, acesso: Acesso | null | undefined, ambiente?: AmbienteDosRecursos): { codigo: string; situacao: string; href: string | null } | null {
+export function vinculoDaContaAPagar(conta: ContaAPagarDoPedido | null | undefined, acesso: Acesso | null | undefined): { codigo: string; situacao: string; href: string | null } | null {
   if (!conta || !acesso) return null;
   return {
     codigo: conta.codigo,
     situacao: conta.cancelado ? "Cancelada" : ROTULO_DA_ETAPA_DA_CONTA[conta.etapa],
-    href: podeAbrirPagina(acesso, "/financeiro/lancamentos", ambiente) ? hrefDosLancamentos({}, conta.id) : null,
+    href: podeAbrirPagina(acesso, "/financeiro/lancamentos") ? hrefDosLancamentos({}, conta.id) : null,
   };
 }
 

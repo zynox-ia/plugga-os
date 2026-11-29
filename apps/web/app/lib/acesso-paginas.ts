@@ -2,7 +2,7 @@ import { alcancaPlataforma, alcancaTela, papelDoAcesso, telasPorDepartamento, ty
 
 import { integracoesParaAcesso } from "./integracoes.ts";
 import { podeVerCompras } from "./papel-em-compras.ts";
-import { engenhariaHabilitado, financeiroHabilitado, type AmbienteDosRecursos } from "./recursos.ts";
+import { engenhariaHabilitado, type AmbienteDosRecursos } from "./recursos.ts";
 import { prototipoDasPropostas } from "./prototipo-das-propostas.ts";
 
 /**
@@ -79,26 +79,6 @@ function segmentosCanonicos(caminho: string): string[] {
   return atual.replace(/\\/g, "/").split("/").filter((s) => s !== "" && s !== ".").map((s) => s.toLowerCase());
 }
 
-/** O caminho (da web ou da API) cai no Financeiro: `/financeiro/**` ou as Tarefas dele. */
-function doFinanceiro(segmentos: string[]): boolean {
-  return segmentos[0] === "financeiro" || (segmentos[0] === "tarefas" && segmentos[1] === "financeiro");
-}
-
-/**
- * Página do Financeiro com o portão fechado (lib/recursos.ts): não existe para
- * ninguém. O middleware responde 404 antes de renderizar, em vez de mandar
- * ao início como faz com quem não tem acesso; o `notFound()` do layout fica
- * como segunda barreira (PLU-336).
- */
-export function fechadaPeloPortaoDoFinanceiro(pathname: string, ambiente?: AmbienteDosRecursos): boolean {
-  const segmentos = segmentosCanonicos(pathname);
-  if (segmentos[0] !== "financeiro") return false;
-  if (!financeiroHabilitado(ambiente)) return true;
-  // As Notas fiscais (PLU-361) e o Centro de custo (PLU-362) são telas reais: só o portão do Financeiro as fecha,
-  // e a tela de cada uma as abre.
-  return false;
-}
-
 /**
  * O protótipo das Propostas (PLU-315), com dados de exemplo, não existe fora do
  * desenvolvimento: o middleware responde 404 antes de renderizar. Sem variável que
@@ -109,26 +89,9 @@ export function fechadaPeloPortaoDasPropostas(pathname: string, ambiente?: Pick<
   return segmentos[0] === "comercial" && segmentos[1] === "propostas" && !prototipoDasPropostas(ambiente);
 }
 
-/**
- * Proxy do Financeiro com o portão fechado: `/api/financeiro/**` e as Tarefas
- * do Financeiro. A web responde 404 sem depender do portão da API, que pode
- * estar configurado diferente (PLU-336).
- */
-export function proxyFechadoPeloPortaoDoFinanceiro(pathname: string, ambiente?: AmbienteDosRecursos): boolean {
-  const segmentos = segmentosCanonicos(pathname);
-  return segmentos[0] === "api" && doFinanceiro(segmentos.slice(1)) && !financeiroHabilitado(ambiente);
-}
-
-/** O destino na API (já com os parâmetros resolvidos) é do Financeiro e o portão está fechado. */
-export function destinoFechadoPeloPortaoDoFinanceiro(destino: string, ambiente?: AmbienteDosRecursos): boolean {
-  return doFinanceiro(segmentosCanonicos(destino)) && !financeiroHabilitado(ambiente);
-}
-
 /** `ambiente` só existe para o teste do portão; a tela usa o do build. */
 export function podeAbrirPagina(acesso: Acesso, pathname: string, ambiente?: AmbienteDosRecursos): boolean {
   if (["/", "/configuracoes", "/agentes-ia", "/auth/google/complete"].includes(pathname)) return true;
-  // Portão do Financeiro em construção: desligado, nenhuma página dele abre.
-  if (fechadaPeloPortaoDoFinanceiro(pathname, ambiente)) return false;
   if (fechadaPeloPortaoDasPropostas(pathname, ambiente)) return false;
   // Portão da Engenharia em construção, igual ao do Financeiro.
   if ((pathname === "/engenharia" || pathname.startsWith("/engenharia/")) && !engenhariaHabilitado(ambiente)) return false;

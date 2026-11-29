@@ -13,7 +13,7 @@ import {
   type Tela,
 } from "@plugga/shared";
 
-import { fechadaPeloPortaoDoFinanceiro, podeAbrirPagina } from "../app/lib/acesso-paginas.ts";
+import { podeAbrirPagina } from "../app/lib/acesso-paginas.ts";
 import {
   acoesDoCentroDeCusto,
   acoesDoProjeto,
@@ -124,7 +124,7 @@ const resumoDe = (p: ProjetoDoCentroResumo): Projeto => projetoDoResumo(p);
 const soma = (valores: number[]) => valores.reduce((t, v) => t + v, 0);
 const nbsp = (t: string) => t.split(String.fromCharCode(160)).join(" ");
 
-describe("o Centro de custo vale em produção pelo portão do Financeiro e pela tela (PLU-362, F6)", () => {
+describe("o Centro de custo vale em produção pela tela, sem portão (PLU-362, PLU-365)", () => {
   it("não há mais trava de desenvolvimento nem exemplos", () => {
     assert.equal("prototipoDoCentroDeCustoHabilitado" in recursos, false);
     assert.equal("itemDoCentroDeCusto" in recursos, false);
@@ -148,24 +148,13 @@ describe("o Centro de custo vale em produção pelo portão do Financeiro e pela
     assert.equal(podeAbrirPagina({ plataforma: null, departamentos: [{ departamento: "crm", nivel: "gerente" }] }, ROTA, { NODE_ENV: "development" }), false);
   });
 
-  it("em produção, o portão do Financeiro fechado fecha a tela; ligado pela variável (a CI), a tela abre para quem a tem", () => {
-    const fechado = { NODE_ENV: "production" };
-    const ligado = { NODE_ENV: "production", NEXT_PUBLIC_FINANCEIRO_HABILITADO: "true" };
+  it("em produção, sem variável nenhuma, a tela abre para quem a tem, e só para ela", () => {
+    const producao = { NODE_ENV: "production" };
     for (const caminho of [ROTA, hrefDoProjeto(id(10)), "/financeiro/%63entro-de-custo", "/financeiro/Centro-de-Custo/"]) {
-      assert.equal(fechadaPeloPortaoDoFinanceiro(caminho, fechado), true, caminho);
-      assert.equal(fechadaPeloPortaoDoFinanceiro(caminho, ligado), false, caminho);
-      assert.equal(podeAbrirPagina(so("financeiro.centro-de-custo"), caminho, fechado), false, caminho);
+      assert.equal(podeAbrirPagina(so("financeiro.centro-de-custo"), caminho, producao), true, caminho);
     }
-    assert.equal(podeAbrirPagina(so("financeiro.centro-de-custo"), ROTA, ligado), true);
-    assert.equal(podeAbrirPagina(so("financeiro.centro-de-custo"), hrefDoProjeto(id(10)), ligado), true);
-    assert.equal(podeAbrirPagina(so("financeiro.pagar"), ROTA, ligado), false, "outra tela do Financeiro não abre o Centro de custo");
-    assert.equal(podeAbrirPagina(so("financeiro.centro-de-custo"), "/financeiro/lancamentos", ligado), false);
-  });
-
-  it("sem NODE_ENV conhecido, o portão fica fechado (falha fechada)", () => {
-    for (const NODE_ENV of [undefined, "", "staging"]) {
-      assert.equal(fechadaPeloPortaoDoFinanceiro(ROTA, NODE_ENV === undefined ? {} : { NODE_ENV }), true, String(NODE_ENV));
-    }
+    assert.equal(podeAbrirPagina(so("financeiro.pagar"), ROTA, producao), false, "outra tela do Financeiro não abre o Centro de custo");
+    assert.equal(podeAbrirPagina(so("financeiro.centro-de-custo"), "/financeiro/lancamentos", producao), false);
   });
 });
 

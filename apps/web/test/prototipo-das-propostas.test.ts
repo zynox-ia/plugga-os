@@ -16,7 +16,7 @@ const soPipelines: Acesso = { plataforma: null, departamentos: [{ departamento: 
 
 describe("o middleware responde 404 ao protótipo das Propostas fora do desenvolvimento (PLU-315)", () => {
   it("na produção, na CI e sem NODE_ENV, a rota e as variações do caminho fecham; o resto do CRM, não", () => {
-    for (const ambiente of [{ NODE_ENV: "production" }, { NODE_ENV: "production", NEXT_PUBLIC_FINANCEIRO_HABILITADO: "true" }, {}, { NODE_ENV: "staging" }]) {
+    for (const ambiente of [{ NODE_ENV: "production" }, { NODE_ENV: "production", NEXT_PUBLIC_ENGENHARIA_HABILITADO: "true" }, {}, { NODE_ENV: "staging" }]) {
       for (const caminho of [ROTA, `${ROTA}/`, `${ROTA}/pp-31`, "/comercial/Propostas", "/comercial//propostas", "/comercial/%70ropostas"]) {
         assert.equal(fechadaPeloPortaoDasPropostas(caminho, ambiente), true, `${JSON.stringify(ambiente)} ${caminho}`);
         assert.equal(podeAbrirPagina(comercial, caminho, ambiente), false, `${JSON.stringify(ambiente)} ${caminho}`);
@@ -42,7 +42,7 @@ describe("protótipo das Propostas só fora da produção (PLU-315)", () => {
     assert.deepEqual(itemDasPropostas({ NODE_ENV: "development" }), { rota: ROTA, status: "parcial" });
   });
   it("na produção, o item fica em breve, sem rota, e nem o build da CI o abre", () => {
-    for (const ambiente of [{ NODE_ENV: "production" }, { NODE_ENV: "production", NEXT_PUBLIC_FINANCEIRO_HABILITADO: "true" }, {}, { NODE_ENV: "" }, { NODE_ENV: "staging" }]) {
+    for (const ambiente of [{ NODE_ENV: "production" }, { NODE_ENV: "production", NEXT_PUBLIC_ENGENHARIA_HABILITADO: "true" }, {}, { NODE_ENV: "" }, { NODE_ENV: "staging" }]) {
       assert.equal(prototipoDasPropostas(ambiente), false, JSON.stringify(ambiente));
       assert.deepEqual(itemDasPropostas(ambiente), { status: "em-breve" });
     }

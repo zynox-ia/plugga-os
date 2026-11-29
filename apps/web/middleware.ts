@@ -1,6 +1,6 @@
 import type { SessionUser } from "@plugga/shared";
 import { NextResponse, type NextRequest } from "next/server";
-import { CORPO_DO_NAO_ENCONTRADO, fechadaPeloPortaoDasPropostas, fechadaPeloPortaoDoFinanceiro, podeAbrirPagina, proxyFechadoPeloPortaoDoFinanceiro } from "./app/lib/acesso-paginas";
+import { fechadaPeloPortaoDasPropostas, podeAbrirPagina } from "./app/lib/acesso-paginas";
 
 import { buildContentSecurityPolicy } from "./app/lib/content-security-policy";
 import { apiBaseUrl } from "./app/lib/env-runtime";
@@ -100,7 +100,7 @@ function avisoDeIndisponivelComCsp(request: NextRequest): NextResponse {
 }
 
 /**
- * Página do Financeiro com o portão fechado (PLU-336): 404 do próprio
+ * Página fechada por portão (hoje, o protótipo das Propostas): 404 do próprio
  * middleware, como resposta direta. O Next devolve o status de uma resposta
  * dessas como está; num rewrite ou na continuação, o status sairia do render,
  * e uma resposta já em streaming iria com 200. Sem script, então a CSP fecha
@@ -144,12 +144,6 @@ a{display:inline-block;color:inherit;border:1px solid var(--borda);border-radius
 export async function middleware(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
 
-  // Financeiro fechado: os proxies dele não existem, antes de qualquer validação local ou da API,
-  // comparando o caminho decodificado (o proxy confere de novo o destino resolvido) (PLU-336).
-  if (proxyFechadoPeloPortaoDoFinanceiro(pathname)) {
-    return NextResponse.json(CORPO_DO_NAO_ENCONTRADO, { status: 404 });
-  }
-
   if (pathname.startsWith("/api/")) {
     return proximaComCsp(request);
   }
@@ -167,9 +161,9 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     // /auth/me respondeu 200 fora do contrato (web e API em versões diferentes?): não desloga, mas avisa no log.
     console.warn("middleware: /auth/me respondeu fora do contrato; mostrando API indisponível");
   }
-  // Com o Financeiro fechado, a página não existe: logado, 404 aqui mesmo, sem ir ao início (PLU-336).
+  // O protótipo das Propostas não existe fora do desenvolvimento: logado, 404 aqui mesmo, sem ir ao início.
   // Sem sessão continua indo ao login, e com a API fora, ao aviso.
-  const fechada = fechadaPeloPortaoDoFinanceiro(pathname) || fechadaPeloPortaoDasPropostas(pathname);
+  const fechada = fechadaPeloPortaoDasPropostas(pathname);
   const podeAbrir = (usuario: SessionUser) => fechada || podeAbrirPagina(usuario.acesso, pathname);
   const decisao = decidirPagina(pathname, leitura, podeAbrir, request.nextUrl.search);
   if (decisao.acao === "seguir" && fechada) return naoEncontrado();

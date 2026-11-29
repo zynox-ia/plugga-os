@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { afterEach, before, describe, it } from "node:test";
+import { after, afterEach, before, describe, it } from "node:test";
 
 import { sessionUserSchema } from "@plugga/shared";
 import type { NextRequest, NextResponse } from "next/server";
@@ -80,40 +80,6 @@ function vaiAoInicio(resposta: NextResponse): boolean {
   return local !== null && new URL(local).pathname === "/";
 }
 
-type Portao = { NODE_ENV: string; NEXT_PUBLIC_FINANCEIRO_HABILITADO: string | undefined };
-/** Portão fechado: produção, com a variável desligada ou ausente. */
-const FECHADOS: readonly Portao[] = [
-  { NODE_ENV: "production", NEXT_PUBLIC_FINANCEIRO_HABILITADO: undefined },
-  { NODE_ENV: "production", NEXT_PUBLIC_FINANCEIRO_HABILITADO: "false" },
-];
-/** Portão aberto: desenvolvimento, ou produção com a variável (a CI liga `true`). */
-const ABERTOS: readonly Portao[] = [
-  { NODE_ENV: "development", NEXT_PUBLIC_FINANCEIRO_HABILITADO: undefined },
-  { NODE_ENV: "production", NEXT_PUBLIC_FINANCEIRO_HABILITADO: "true" },
-];
-
-/**
- * O portão do Financeiro lê o NODE_ENV e a NEXT_PUBLIC_FINANCEIRO_HABILITADO
- * (lib/recursos.ts): cada cenário fixa as duas e as devolve, sem depender do
- * ambiente em que o teste roda (a CI liga a variável).
- */
-async function comPortao<T>(portao: Portao, fazer: () => Promise<T>): Promise<T> {
-  const ambiente = process.env as Record<string, string | undefined>;
-  const anteriores = { NODE_ENV: ambiente.NODE_ENV, NEXT_PUBLIC_FINANCEIRO_HABILITADO: ambiente.NEXT_PUBLIC_FINANCEIRO_HABILITADO };
-  const fixar = (valores: Record<string, string | undefined>) => {
-    for (const [chave, valor] of Object.entries(valores)) {
-      if (valor === undefined) delete ambiente[chave];
-      else ambiente[chave] = valor;
-    }
-  };
-  fixar(portao);
-  try {
-    return await fazer();
-  } finally {
-    fixar(anteriores);
-  }
-}
-
 describe("middleware: API fora do ar não desloga (PLU-343)", () => {
   it("200 com a sessão: abre a página", async () => {
     apiResponde(Response.json(USUARIO));
@@ -173,131 +139,46 @@ describe("middleware: API fora do ar não desloga (PLU-343)", () => {
   });
 });
 
-describe("middleware: Financeiro fechado responde 404 (PLU-336)", () => {
+describe("middleware: o Financeiro não tem portão (PLU-365)", () => {
   const SEM_FINANCEIRO = sessionUserSchema.parse({ ...USUARIO, acesso: { plataforma: null, departamentos: [{ departamento: "suprimentos", nivel: "membro" }] } });
+  const COM_FINANCEIRO = sessionUserSchema.parse({ ...USUARIO, acesso: { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.pagar"] }] } });
+  const NODE_ENV_ORIGINAL = process.env.NODE_ENV;
+  const ambiente = process.env as Record<string, string | undefined>;
 
-  it("logado, com o portão fechado: o próprio middleware responde 404, antes de renderizar, em vez de ir ao início", async () => {
-    const paginas = ["/financeiro/lancamentos", "/financeiro", "/financeiro/", "/financeiro/xyz/abc?aba=1", "/%66inanceiro/lancamentos", "/Financeiro/conciliacao"];
-    // Navegação direta, navegação do App Router (RSC) e prefetch.
-    const tipos: Record<string, string>[] = [{}, { rsc: "1" }, { rsc: "1", "next-router-prefetch": "1" }];
-    for (const portao of FECHADOS) {
-      await comPortao(portao, async () => {
-        for (const usuario of [USUARIO, SEM_FINANCEIRO]) {
-          for (const caminho of paginas) {
-            for (const extras of tipos) {
-              apiResponde(Response.json(usuario));
-              const resposta = await middleware(new CriarRequest(`http://localhost:3000${caminho}`, { headers: { cookie: "sessao=abc", ...extras } }));
-              const cenario = `${caminho} ${JSON.stringify(extras)} ${JSON.stringify(portao)}`;
-              // Resposta direta: nem continuação, nem rewrite, nem redirect (o Next devolve o status como está).
-              assert.equal(resposta.status, 404, cenario);
-              for (const interno of ["x-middleware-next", "x-middleware-rewrite", "location"]) assert.equal(resposta.headers.get(interno), null, `${interno} ${cenario}`);
-              assert.equal(resposta.headers.get("Cache-Control"), "no-store", cenario);
-              assert.match(resposta.headers.get("content-type") ?? "", /^text\/html/, cenario);
-              assert.match(await resposta.text(), /Página não encontrada/, cenario);
-            }
-          }
-        }
-      });
-    }
+  // O ambiente de produção: o Financeiro abre pelo acesso, sem variável nenhuma.
+  before(() => { ambiente.NODE_ENV = "production"; });
+  after(() => {
+    if (NODE_ENV_ORIGINAL === undefined) delete ambiente.NODE_ENV;
+    else ambiente.NODE_ENV = NODE_ENV_ORIGINAL;
   });
 
-  it("sem sessão, com o portão fechado, continua indo ao login", async () => {
-    for (const portao of FECHADOS) {
-      await comPortao(portao, async () => {
-        apiResponde(new Response(null, { status: 401 }));
-        assert.deepEqual(resultado(await middleware(pedir("/financeiro/lancamentos"))), { tipo: "login", redirectTo: "/financeiro/lancamentos" }, JSON.stringify(portao));
-      });
-    }
-  });
-
-  it("com o portão aberto, quem não tem acesso ao Financeiro continua indo ao início", async () => {
-    for (const portao of ABERTOS) {
-      await comPortao(portao, async () => {
-        apiResponde(Response.json(SEM_FINANCEIRO));
-        assert.equal(vaiAoInicio(await middleware(pedir("/financeiro/lancamentos"))), true, JSON.stringify(portao));
-        apiResponde(Response.json(USUARIO));
-        assert.deepEqual(resultado(await middleware(pedir("/financeiro/lancamentos"))), { tipo: "seguir" }, JSON.stringify(portao));
-      });
-    }
-  });
-
-  it("o portão fechado não abre outras páginas sem acesso", async () => {
-    for (const portao of FECHADOS) {
-      await comPortao(portao, async () => {
-        apiResponde(Response.json(SEM_FINANCEIRO));
-        assert.equal(vaiAoInicio(await middleware(pedir("/clientes"))), true, JSON.stringify(portao));
-      });
-    }
-  });
-
-  it("com o portão fechado, os proxies do Financeiro respondem 404 sem chamar a API, inclusive mutações", async () => {
-    const proxies = ["/api/financeiro", "/api/financeiro/lancamentos?situacao=vencidas", "/api/financeiro/conciliacao/conciliar", "/api/financeiro/comprovantes.zip", "/api/tarefas/financeiro", "/api/tarefas/financeiro/ocorrencias/1/concluir"];
-    for (const portao of FECHADOS) {
-      await comPortao(portao, async () => {
-        let chamou = false;
-        globalThis.fetch = (async () => { chamou = true; return Response.json(USUARIO); }) as typeof fetch;
-        for (const caminho of proxies) {
-          for (const method of ["GET", "POST"]) {
-            const resposta = await middleware(new CriarRequest(`http://localhost:3000${caminho}`, { method, headers: { cookie: "sessao=abc" } }));
-            const cenario = `${method} ${caminho} ${JSON.stringify(portao)}`;
-            assert.equal(resposta.status, 404, cenario);
-            assert.equal(resposta.headers.get("x-middleware-next"), null, cenario);
-            // O envelope da API, com o alias `message` que os clientes antigos leem.
-            assert.deepEqual(await resposta.json(), { codigo: "NAO_ENCONTRADO", mensagem: "Não encontramos o que você procura.", message: "Não encontramos o que você procura." }, cenario);
-          }
-        }
-        assert.equal(chamou, false);
-      });
-    }
-  });
-
-  it("com o portão fechado, o caminho codificado do proxy também responde 404: o Next decodifica o parâmetro (PLU-336)", async () => {
-    const codificados = [
-      "/api/tarefas/%66inanceiro", // o [departamento] chega "financeiro" ao handler
-      "/api/tarefas/%66%69%6E%61%6E%63%65%69%72%6F/ocorrencias/1/concluir",
-      "/api/tarefas/%2566inanceiro", // dupla codificação
-      "/api/tarefas/Financeiro", "/api/tarefas/%46INANCEIRO", "/api/FINANCEIRO/lancamentos",
-      "/api/%66inanceiro/lancamentos",
-      "/api/tarefas%2Ffinanceiro", "/api%2Ftarefas%2Ffinanceiro", "/api/tarefas/financeiro%2Focorrencias",
-      "/api//financeiro/lancamentos", "/api/./financeiro/lancamentos", "/api/tarefas/./financeiro",
-    ];
-    await comPortao(FECHADOS[0]!, async () => {
-      let chamou = false;
-      globalThis.fetch = (async () => { chamou = true; return Response.json(USUARIO); }) as typeof fetch;
-      for (const caminho of codificados) {
-        const resposta = await middleware(new CriarRequest(`http://localhost:3000${caminho}`, { method: "POST", headers: { cookie: "sessao=abc" } }));
-        assert.equal(resposta.status, 404, caminho);
-        assert.equal(resposta.headers.get("x-middleware-next"), null, caminho);
+  it("em produção, quem tem a tela abre as páginas do Financeiro, e o admin também", async () => {
+    for (const usuario of [COM_FINANCEIRO, USUARIO]) {
+      for (const caminho of ["/financeiro/lancamentos", "/financeiro/visao-geral"]) {
+        apiResponde(Response.json(usuario));
+        assert.deepEqual(resultado(await middleware(pedir(caminho))), { tipo: "seguir" }, caminho);
       }
-      assert.equal(chamou, false);
-    });
-  });
-
-  it("decodificação malformada ou de outro departamento não vira o Financeiro", async () => {
-    await comPortao(FECHADOS[0]!, async () => {
-      for (const caminho of ["/api/tarefas/%E0%A4%A", "/api/tarefas/%65ngenharia-obras", "/api/tarefas/financeiro-x", "/api/financeiros"]) {
-        assert.ok((await middleware(pedir(caminho))).headers.get("x-middleware-next"), caminho);
-      }
-    });
-  });
-
-  it("com o portão aberto, os proxies do Financeiro seguem; e o fechado não pega os outros proxies", async () => {
-    for (const portao of ABERTOS) {
-      await comPortao(portao, async () => {
-        assert.ok((await middleware(pedir("/api/financeiro/lancamentos"))).headers.get("x-middleware-next"), JSON.stringify(portao));
-      });
     }
-    await comPortao(FECHADOS[0]!, async () => {
-      for (const caminho of ["/api/financeiros", "/api/tarefas/engenharia-obras", "/api/tarefas/financeiro-x", "/api/suprimentos/compras"]) {
-        assert.ok((await middleware(pedir(caminho))).headers.get("x-middleware-next"), caminho);
-      }
-    });
   });
 
-  it("cada cenário devolve o ambiente como estava", async () => {
-    const antes = { NODE_ENV: process.env.NODE_ENV, flag: process.env.NEXT_PUBLIC_FINANCEIRO_HABILITADO };
-    await comPortao(FECHADOS[0]!, async () => {});
-    await comPortao(ABERTOS[1]!, async () => { throw new Error("falha no meio"); }).catch(() => {});
-    assert.deepEqual({ NODE_ENV: process.env.NODE_ENV, flag: process.env.NEXT_PUBLIC_FINANCEIRO_HABILITADO }, antes);
+  it("sem sessão, vai ao login com o destino", async () => {
+    apiResponde(new Response(null, { status: 401 }));
+    assert.deepEqual(resultado(await middleware(pedir("/financeiro/lancamentos"))), { tipo: "login", redirectTo: "/financeiro/lancamentos" });
+  });
+
+  it("quem não tem acesso ao Financeiro vai ao início, como em qualquer outra página sem acesso", async () => {
+    apiResponde(Response.json(SEM_FINANCEIRO));
+    assert.equal(vaiAoInicio(await middleware(pedir("/financeiro/lancamentos"))), true);
+    apiResponde(Response.json(SEM_FINANCEIRO));
+    assert.equal(vaiAoInicio(await middleware(pedir("/clientes"))), true);
+  });
+
+  it("os proxies do Financeiro e das Tarefas dele seguem para a rota, sem 404 do middleware", async () => {
+    for (const caminho of ["/api/financeiro/lancamentos?situacao=vencidas", "/api/financeiro/conciliacao/conciliar", "/api/tarefas/financeiro", "/api/tarefas/financeiro/ocorrencias/1/concluir"]) {
+      for (const method of ["GET", "POST"]) {
+        const resposta = await middleware(new CriarRequest(`http://localhost:3000${caminho}`, { method, headers: { cookie: "sessao=abc" } }));
+        assert.ok(resposta.headers.get("x-middleware-next"), `${method} ${caminho}`);
+      }
+    }
   });
 });

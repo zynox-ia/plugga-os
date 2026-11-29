@@ -135,84 +135,32 @@ describe("proxy genérico (T123/T124)", () => {
   });
 });
 
-describe("portão do Financeiro no destino montado (PLU-336)", () => {
-  /** Fixa NODE_ENV e a flag, e devolve como estavam. */
-  async function comPortao(aberto: boolean, fazer: () => Promise<void>): Promise<void> {
+describe("o Financeiro não tem portão: o proxy sempre segue (PLU-365)", () => {
+  it("o destino do Financeiro segue para a API, em produção também, sem variável nenhuma", async () => {
     const ambiente = process.env as Record<string, string | undefined>;
-    const anteriores = { NODE_ENV: ambiente.NODE_ENV, NEXT_PUBLIC_FINANCEIRO_HABILITADO: ambiente.NEXT_PUBLIC_FINANCEIRO_HABILITADO };
+    const anterior = ambiente.NODE_ENV;
     ambiente.NODE_ENV = "production";
-    if (aberto) ambiente.NEXT_PUBLIC_FINANCEIRO_HABILITADO = "true";
-    else delete ambiente.NEXT_PUBLIC_FINANCEIRO_HABILITADO;
     try {
-      await fazer();
-    } finally {
-      for (const [chave, valor] of Object.entries(anteriores)) {
-        if (valor === undefined) delete ambiente[chave];
-        else ambiente[chave] = valor;
-      }
-    }
-  }
-
-  it("fechado: o destino do Financeiro responde 404 antes da origem, do corpo e da API", async () => {
-    await comPortao(false, async () => {
-      simular(() => Response.json({}));
-      // Sem origin (seria 403) e com corpo inválido (seria 400): o portão vem antes.
-      for (const opcoes of [
-        { metodo: "POST", modelo: "/tarefas/financeiro" },
-        { metodo: "POST", modelo: "/tarefas/financeiro/:id/encerrar", ids: { id: ID } },
-        { metodo: "POST", modelo: "/financeiro/conciliacao/conciliar" },
-        { metodo: "GET", modelo: "financeiro/lancamentos" },
-        { metodo: "PATCH", modelo: "/financeiro/categorias/:id", ids: { id: "../x" } },
-        { metodo: "POST", prefixo: "", modelo: "/tarefas/Financeiro" },
-      ] as const) {
-        const r = await proxyar(requisicao("não é json"), opcoes);
-        assert.equal(r.status, 404, opcoes.modelo);
-        assert.deepEqual(await r.json(), { codigo: "NAO_ENCONTRADO", mensagem: "Não encontramos o que você procura.", message: "Não encontramos o que você procura." });
-      }
-      assert.equal(chamadas.length, 0);
-    });
-  });
-
-  it("fechado: os outros destinos seguem; aberto: o Financeiro segue", async () => {
-    await comPortao(false, async () => {
-      simular(() => Response.json({ ok: true }));
-      for (const modelo of ["/tarefas/engenharia-obras", "/financeiros", "/compras/pedidos"]) {
-        assert.equal((await proxyar(requisicao(), { metodo: "GET", modelo })).status, 200, modelo);
-      }
-    });
-    await comPortao(true, async () => {
       simular(() => Response.json({ ok: true }));
       assert.equal((await proxyar(requisicao(), { metodo: "GET", modelo: "/tarefas/financeiro" })).status, 200);
       assert.equal(chamadas.at(-1)?.url, "http://api.test/tarefas/financeiro");
-    });
+      assert.equal((await proxyar(requisicao(), { metodo: "GET", modelo: "financeiro/lancamentos" })).status, 200);
+      assert.equal(chamadas.at(-1)?.url, "http://api.test/financeiro/lancamentos");
+    } finally {
+      if (anterior === undefined) delete ambiente.NODE_ENV;
+      else ambiente.NODE_ENV = anterior;
+    }
   });
 
   it("resposta sem corpo (204) da API volta como 204, sem quebrar o Response", async () => {
-    // O destino é do Financeiro: o portão tem de estar ABERTO, qualquer que seja o ambiente de quem roda (com ou sem as variáveis da CI).
-    await comPortao(true, async () => {
-      simular(() => new Response(null, { status: 204 }));
-      const r = await proxyar(requisicao("{}", { origin: "http://localhost:3000" }), { metodo: "POST", modelo: "/financeiro/notas-fiscais/:id/excluir", ids: { id: ID } });
-      assert.equal(r.status, 204);
-      assert.equal(await r.text(), "");
-    });
+    simular(() => new Response(null, { status: 204 }));
+    const r = await proxyar(requisicao("{}", { origin: "http://localhost:3000" }), { metodo: "POST", modelo: "/financeiro/notas-fiscais/:id/excluir", ids: { id: ID } });
+    assert.equal(r.status, 204);
+    assert.equal(await r.text(), "");
   });
 });
 
 describe("teto do corpo multipart (PLU-361)", () => {
-  // As rotas das notas são do Financeiro: sem o portão aberto o proxy responde 404 antes de tudo. O bloco fixa o ambiente (NODE_ENV de teste e
-  // a flag ligada) e o devolve, como o portão do Financeiro acima, para valer com e sem as variáveis da CI (pnpm test local).
-  const ambienteDoProcesso = process.env as Record<string, string | undefined>;
-  const anteriores = { NODE_ENV: ambienteDoProcesso.NODE_ENV, NEXT_PUBLIC_FINANCEIRO_HABILITADO: ambienteDoProcesso.NEXT_PUBLIC_FINANCEIRO_HABILITADO };
-  before(() => {
-    ambienteDoProcesso.NODE_ENV = "test";
-    ambienteDoProcesso.NEXT_PUBLIC_FINANCEIRO_HABILITADO = "true";
-  });
-  after(() => {
-    for (const [chave, valor] of Object.entries(anteriores)) {
-      if (valor === undefined) delete ambienteDoProcesso[chave];
-      else ambienteDoProcesso[chave] = valor;
-    }
-  });
   const LIMITE = 1000;
   const FRONTEIRA = "----fronteira123";
   const tipo = `multipart/form-data; boundary=${FRONTEIRA}`;

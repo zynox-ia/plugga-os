@@ -129,11 +129,10 @@ test("Centro de custo abre só com a tela dele, na lista e na página de cada pr
   assert.equal(abre(so("financeiro.centro-de-custo"), "/financeiro/tarefas"), true);
   assert.equal(abre(so("financeiro.centro-de-custo"), "/financeiro/lancamentos"), false);
   assert.equal(abre(so("financeiro.centro-de-custo"), "/financeiro/relatorios"), false);
-  // Em produção vale o portão do Financeiro, como nas Notas fiscais: fechado, nada abre; ligado pela variável (a CI), a tela abre.
+  // Em produção, sem variável nenhuma (o Financeiro não tem portão): a tela abre para quem a tem, e só para ela.
   const producao = { NODE_ENV: "production" };
-  assert.equal(podeAbrirPagina(so("financeiro.centro-de-custo"), "/financeiro/centro-de-custo", producao), false);
-  assert.equal(podeAbrirPagina(so("financeiro.centro-de-custo"), "/financeiro/centro-de-custo", { ...producao, NEXT_PUBLIC_FINANCEIRO_HABILITADO: "true" }), true);
-  assert.equal(podeAbrirPagina(so("financeiro.pagar"), "/financeiro/centro-de-custo", { ...producao, NEXT_PUBLIC_FINANCEIRO_HABILITADO: "true" }), false);
+  assert.equal(podeAbrirPagina(so("financeiro.centro-de-custo"), "/financeiro/centro-de-custo", producao), true);
+  assert.equal(podeAbrirPagina(so("financeiro.pagar"), "/financeiro/centro-de-custo", producao), false);
 });
 
 test("Compras abre com a tela suprimentos.compras ou com o Financeiro (PLU-328)", () => {

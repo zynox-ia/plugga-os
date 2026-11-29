@@ -1,36 +1,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { Acesso } from "@plugga/shared";
+
 import { podeAbrirPagina } from "../app/lib/acesso-paginas.ts";
-import { engenhariaHabilitado, financeiroHabilitado } from "../app/lib/recursos.ts";
+import { engenhariaHabilitado } from "../app/lib/recursos.ts";
 
-test("o Financeiro fica ligado no desenvolvimento e nos testes, inclusive sem a variável", () => {
-  assert.equal(financeiroHabilitado({ NODE_ENV: "development" }), true);
-  assert.equal(financeiroHabilitado({ NODE_ENV: "test" }), true);
-});
-
-test("sem NODE_ENV conhecido, fica desligado (falha fechada), salvo com a variável", () => {
-  assert.equal(financeiroHabilitado({}), false);
-  assert.equal(financeiroHabilitado({ NODE_ENV: "staging" }), false);
-  assert.equal(financeiroHabilitado({ NEXT_PUBLIC_FINANCEIRO_HABILITADO: "true" }), true);
-});
-
-test("na produção, só com NEXT_PUBLIC_FINANCEIRO_HABILITADO=true (a CI); sem ela, desligado", () => {
-  assert.equal(financeiroHabilitado({ NODE_ENV: "production" }), false);
-  for (const valor of ["", "false", "1", "TRUE "]) {
-    assert.equal(financeiroHabilitado({ NODE_ENV: "production", NEXT_PUBLIC_FINANCEIRO_HABILITADO: valor }), false, valor);
+test("o Financeiro não tem portão: abre em produção para quem tem a tela, sem variável nenhuma (PLU-365)", () => {
+  const admin: Acesso = { plataforma: "admin", departamentos: [] };
+  const membro: Acesso = { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.pagar"] }] };
+  for (const ambiente of [{ NODE_ENV: "production" }, { NODE_ENV: "staging" }, {}, { NODE_ENV: "development" }, { NODE_ENV: "test" }]) {
+    for (const caminho of ["/financeiro/lancamentos", "/financeiro", "/financeiro/visao-geral", "/financeiro/tarefas"]) {
+      assert.equal(podeAbrirPagina(admin, caminho, ambiente), true, `${JSON.stringify(ambiente)} ${caminho}`);
+    }
+    assert.equal(podeAbrirPagina(membro, "/financeiro/lancamentos", ambiente), true, JSON.stringify(ambiente));
+    // O que continua valendo é o acesso pelas telas: quem não tem a tela não abre.
+    assert.equal(podeAbrirPagina({ plataforma: null, departamentos: [] }, "/financeiro/lancamentos", ambiente), false, JSON.stringify(ambiente));
+    assert.equal(podeAbrirPagina(membro, "/financeiro/relatorios", ambiente), false, JSON.stringify(ambiente));
   }
-  assert.equal(financeiroHabilitado({ NODE_ENV: "production", NEXT_PUBLIC_FINANCEIRO_HABILITADO: "true" }), true);
-});
-
-test("com o portão desligado, nenhuma página do Financeiro abre, nem para o admin", () => {
-  const admin = { plataforma: "admin", departamentos: [] } as const;
-  const desligado = { NODE_ENV: "production" };
-  assert.equal(podeAbrirPagina({ ...admin, departamentos: [] }, "/financeiro/lancamentos", desligado), false);
-  assert.equal(podeAbrirPagina({ ...admin, departamentos: [] }, "/financeiro", desligado), false);
-  assert.equal(podeAbrirPagina({ ...admin, departamentos: [] }, "/financeiro/lancamentos", { NODE_ENV: "development" }), true);
-  // O portão não alcança outras rotas.
-  assert.equal(podeAbrirPagina({ ...admin, departamentos: [] }, "/suprimentos/compras", desligado), true);
 });
 
 test("a Engenharia tem o mesmo portão, com a variável dela (PLU-345)", () => {
@@ -38,9 +25,6 @@ test("a Engenharia tem o mesmo portão, com a variável dela (PLU-345)", () => {
   assert.equal(engenhariaHabilitado({ NODE_ENV: "test" }), true);
   assert.equal(engenhariaHabilitado({}), false);
   assert.equal(engenhariaHabilitado({ NODE_ENV: "production" }), false);
-  // A variável do Financeiro não liga a Engenharia, nem o contrário.
-  assert.equal(engenhariaHabilitado({ NODE_ENV: "production", NEXT_PUBLIC_FINANCEIRO_HABILITADO: "true" }), false);
-  assert.equal(financeiroHabilitado({ NODE_ENV: "production", NEXT_PUBLIC_ENGENHARIA_HABILITADO: "true" }), false);
   assert.equal(engenhariaHabilitado({ NODE_ENV: "production", NEXT_PUBLIC_ENGENHARIA_HABILITADO: "1" }), false);
   assert.equal(engenhariaHabilitado({ NODE_ENV: "production", NEXT_PUBLIC_ENGENHARIA_HABILITADO: "true" }), true);
 });

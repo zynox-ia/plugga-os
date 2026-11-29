@@ -14,7 +14,7 @@ import {
 
 import type { IconName } from "../components/plugga-shell";
 import { podeAbrirPagina, TELAS_DAS_ORDENS_DE_SERVICO, TELAS_DOS_LANCAMENTOS } from "./acesso-paginas.ts";
-import { engenhariaHabilitado, financeiroHabilitado } from "./recursos.ts";
+import { engenhariaHabilitado } from "./recursos.ts";
 import { itemDasPropostas } from "./prototipo-das-propostas.ts";
 
 /**
@@ -152,18 +152,17 @@ export const DEPARTAMENTOS: Departamento[] = [
     // Tarefas abre com qualquer tela do Financeiro; Notas fiscais é a tela
     // Fiscal; Centro de custo e Relatórios têm tela própria (PLU-362, PLU-360).
     processos: [
-      { label: "Visão geral", telas: TELAS_DOS_LANCAMENTOS, ...(financeiroHabilitado() ? { rota: "/financeiro/visao-geral", status: "parcial" as const } : { status: "em-breve" as const }) },
-      // Com o portão do Financeiro fechado (build de produção), o item segue em breve.
-      { label: "Lançamentos", telas: TELAS_DOS_LANCAMENTOS, ...(financeiroHabilitado() ? { rota: "/financeiro/lancamentos", status: "parcial" as const } : { status: "em-breve" as const }) },
+      { label: "Visão geral", telas: TELAS_DOS_LANCAMENTOS, rota: "/financeiro/visao-geral", status: "parcial" as const },
+      { label: "Lançamentos", telas: TELAS_DOS_LANCAMENTOS, rota: "/financeiro/lancamentos", status: "parcial" as const },
       // As antigas "Rotinas do dia": a tela compartilhada de Tarefas (PLU-340).
-      { label: "Tarefas", telas: telasPorDepartamento.financeiro, ...(financeiroHabilitado() ? { rota: "/financeiro/tarefas", status: "parcial" as const } : { status: "em-breve" as const }) },
+      { label: "Tarefas", telas: telasPorDepartamento.financeiro, rota: "/financeiro/tarefas", status: "parcial" as const },
       // A API da conciliação já existe (PLU-339); a tela lê o extrato e os pares.
-      { id: "financeiro.conciliacao", label: "Conciliação", ...(financeiroHabilitado() ? { rota: "/financeiro/conciliacao", status: "parcial" as const } : { status: "em-breve" as const }) },
-      // Notas fiscais (PLU-361): a tela Fiscal; com o portão do Financeiro fechado (build de produção), o item segue em breve.
-      { id: "financeiro.fiscal", label: "Notas fiscais", ...(financeiroHabilitado() ? { rota: "/financeiro/notas-fiscais", status: "parcial" as const } : { status: "em-breve" as const }) },
-      // Centro de custo (PLU-362): tela própria; com o portão do Financeiro fechado (build de produção), o item segue em breve.
-      { id: "financeiro.centro-de-custo", label: "Centro de custo", ...(financeiroHabilitado() ? { rota: "/financeiro/centro-de-custo", status: "parcial" as const } : { status: "em-breve" as const }) },
-      { id: "financeiro.relatorios", label: "Relatórios", ...(financeiroHabilitado() ? { rota: "/financeiro/relatorios", status: "parcial" as const } : { status: "em-breve" as const }) },
+      { id: "financeiro.conciliacao", label: "Conciliação", rota: "/financeiro/conciliacao", status: "parcial" as const },
+      // Notas fiscais (PLU-361): a tela Fiscal.
+      { id: "financeiro.fiscal", label: "Notas fiscais", rota: "/financeiro/notas-fiscais", status: "parcial" as const },
+      // Centro de custo (PLU-362): tela própria.
+      { id: "financeiro.centro-de-custo", label: "Centro de custo", rota: "/financeiro/centro-de-custo", status: "parcial" as const },
+      { id: "financeiro.relatorios", label: "Relatórios", rota: "/financeiro/relatorios", status: "parcial" as const },
     ],
     telas: [
       { id: "financeiro.pagar", label: "Contas a pagar" },

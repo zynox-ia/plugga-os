@@ -160,27 +160,24 @@ describe("trilha resumida em 390 px", () => {
 });
 
 describe("conta a pagar do pedido (PLU-341)", () => {
-  const ligado = { NODE_ENV: "production", NEXT_PUBLIC_FINANCEIRO_HABILITADO: "true" };
-  const desligado = { NODE_ENV: "production" };
   const comLancamentos: Acesso = { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.pagar"] }] };
   const soCompras: Acesso = { plataforma: null, departamentos: [{ departamento: "suprimentos", nivel: "membro", telas: ["suprimentos.compras"] }] };
   const conta = { id: A, codigo: "CP-0412", etapa: "aprovada" as const, cancelado: false };
 
   it("mostra o código, a etapa e o link da ficha do lançamento para quem abre os Lançamentos", () => {
-    assert.deepEqual(vinculoDaContaAPagar(conta, comLancamentos, ligado), { codigo: "CP-0412", situacao: "Aprovada", href: `/financeiro/lancamentos?lancamento=${A}` });
-    assert.equal(vinculoDaContaAPagar({ ...conta, etapa: "paga" }, comLancamentos, ligado)?.situacao, "Paga");
-    assert.equal(vinculoDaContaAPagar({ ...conta, etapa: "conciliada", cancelado: true }, comLancamentos, ligado)?.situacao, "Cancelada");
+    assert.deepEqual(vinculoDaContaAPagar(conta, comLancamentos), { codigo: "CP-0412", situacao: "Aprovada", href: `/financeiro/lancamentos?lancamento=${A}` });
+    assert.equal(vinculoDaContaAPagar({ ...conta, etapa: "paga" }, comLancamentos)?.situacao, "Paga");
+    assert.equal(vinculoDaContaAPagar({ ...conta, etapa: "conciliada", cancelado: true }, comLancamentos)?.situacao, "Cancelada");
   });
 
-  it("quem tem só Compras vê o código e a etapa, sem link; com o portão desligado, também sem link", () => {
-    assert.deepEqual(vinculoDaContaAPagar({ ...conta, etapa: "paga" }, soCompras, ligado), { codigo: "CP-0412", situacao: "Paga", href: null });
-    assert.equal(vinculoDaContaAPagar(conta, comLancamentos, desligado)?.href, null);
+  it("quem tem só Compras vê o código e a etapa, sem link", () => {
+    assert.deepEqual(vinculoDaContaAPagar({ ...conta, etapa: "paga" }, soCompras), { codigo: "CP-0412", situacao: "Paga", href: null });
   });
 
   it("não aparece sem conta ou sem a sessão", () => {
-    assert.equal(vinculoDaContaAPagar(null, comLancamentos, ligado), null);
-    assert.equal(vinculoDaContaAPagar(undefined, comLancamentos, ligado), null);
-    assert.equal(vinculoDaContaAPagar(conta, null, ligado), null);
+    assert.equal(vinculoDaContaAPagar(null, comLancamentos), null);
+    assert.equal(vinculoDaContaAPagar(undefined, comLancamentos), null);
+    assert.equal(vinculoDaContaAPagar(conta, null), null);
   });
 });
 
