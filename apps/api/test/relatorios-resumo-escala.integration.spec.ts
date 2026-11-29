@@ -18,12 +18,15 @@ import { assertSafeTestDatabaseUrl } from "./safe-test-environment";
  * volume de lançamentos de verdade, e o teste prova que a lista inteira volta, sem erro de resumo (um lote que passasse
  * do tempo limite da transação viraria erro).
  *
- * O volume vem de RELATORIOS_ESCALA_LANCAMENTOS (padrão 20.000, metade entrada e metade saída, em 2031 e 2032, longe das
- * outras suítes que dividem o banco). Para repetir a medição em banco descartável (plugga_<nome>_test):
+ * NÃO roda no banco de teste compartilhado: dezenas de milhares de lançamentos empurram a numeração (um índice único por tipo e
+ * número), travam as leituras das outras suítes e estouram o tempo delas. Por isso fica fora do `test:financeiro` e só roda em
+ * banco descartável (plugga_<nome>_test que não seja o plugga_os_test), que se cria, migra e apaga à parte:
  *
- *     RELATORIOS_ESCALA_LANCAMENTOS=60000 pnpm --filter @plugga/api test:financeiro-escala
+ *     RUN_FINANCEIRO_ESCALA_TESTS=true DATABASE_URL=postgresql://…@127.0.0.1:55433/plugga_<nome>_test?schema=public  *     RELATORIOS_ESCALA_LANCAMENTOS=60000 pnpm --filter @plugga/api test:financeiro-escala
+ *
+ * O volume vem de RELATORIOS_ESCALA_LANCAMENTOS (padrão 20.000, metade entrada e metade saída, em 2031 e 2032).
  */
-const HABILITADO = process.env.RUN_FINANCEIRO_INTEGRATION_TESTS === "true";
+const HABILITADO = process.env.RUN_FINANCEIRO_ESCALA_TESTS === "true";
 const PRAZO_MS = 600_000;
 const LANCAMENTOS = Number(process.env.RELATORIOS_ESCALA_LANCAMENTOS ?? 20_000);
 const AGORA = new Date("2032-12-15T15:00:00Z");
@@ -40,6 +43,7 @@ describe.skipIf(!HABILITADO)("resumo de 200 relatórios sobre um volume real de 
 
   beforeAll(async () => {
     assertSafeTestDatabaseUrl(process.env.DATABASE_URL!, process.env.CI === "true", process.env.PLUGGA_TEST_DB_PORT);
+    if (new URL(process.env.DATABASE_URL!).pathname === "/plugga_os_test") throw new Error("O teste de escala só roda em banco descartável (plugga_<nome>_test), nunca no plugga_os_test compartilhado.");
     await prisma.$connect();
     for (const id of ["plugga", "waze"]) await prisma.company.upsert({ where: { id }, create: { id, name: id }, update: {} });
     const papelAdmin = await prisma.role.upsert({ where: { key: "admin" }, create: { key: "admin", name: "Admin" }, update: {} });
