@@ -20,6 +20,11 @@ import { RelatoriosDoFinanceiroController, RelatoriosDoFinanceiroService } from 
 import { CentroDeCustoController } from "./centro-de-custo.controller";
 import { CentroDeCustoService } from "./centro-de-custo.service";
 import { PrismaCentroDeCustoRepository } from "./prisma-centro-de-custo.repository";
+import { PrismaRelatoriosSalvosRepository } from "./prisma-relatorios-salvos.repository";
+import { RESUMIDOR_DE_RELATORIOS } from "./relatorios-salvos.rules";
+import { RelatoriosSalvosController } from "./relatorios-salvos.controller";
+import { RelatoriosSalvosService } from "./relatorios-salvos.service";
+import { ResumidorDeRelatoriosPendente } from "./resumidor-de-relatorios-pendente";
 import { ReflexosDoLancamento } from "./reflexo-do-lancamento";
 import { NotasFiscaisController } from "./notas-fiscais.controller";
 import { NotasFiscaisService } from "./notas-fiscais.service";
@@ -33,7 +38,7 @@ import { PrismaNotasFiscaisRepository } from "./prisma-notas-fiscais.repository"
  */
 @Module({
   imports: [AuditModule, CoreModule, PrismaModule],
-  controllers: [FinanceiroController, CadastrosDoFinanceiroController, ConciliacaoController, TransferenciasController, RelatoriosDoFinanceiroController, CentroDeCustoController, NotasFiscaisController],
+  controllers: [FinanceiroController, CadastrosDoFinanceiroController, ConciliacaoController, TransferenciasController, RelatoriosDoFinanceiroController, RelatoriosSalvosController, CentroDeCustoController, NotasFiscaisController],
   providers: [
     FinanceiroHabilitadoGuard,
     PrismaCadastrosDoFinanceiroRepository,
@@ -45,6 +50,10 @@ import { PrismaNotasFiscaisRepository } from "./prisma-notas-fiscais.repository"
     PrismaFinanceiroRepository,
     PrismaRelatoriosDoFinanceiroRepository,
     RelatoriosDoFinanceiroService,
+    PrismaRelatoriosSalvosRepository,
+    RelatoriosSalvosService,
+    // O resumo da lista é do motor da R3a: até lá, o provisório diz que não está disponível (503).
+    { provide: RESUMIDOR_DE_RELATORIOS, useClass: ResumidorDeRelatoriosPendente },
     CentroDeCustoService,
     PrismaCentroDeCustoRepository,
     ReflexosDoLancamento,

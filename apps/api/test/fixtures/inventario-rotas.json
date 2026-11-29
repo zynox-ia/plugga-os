@@ -2347,6 +2347,87 @@
     ]
   },
   {
+    "metodo": "GET",
+    "caminho": "/financeiro/relatorios/salvos",
+    "controller": "RelatoriosSalvosController.listar",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.relatorios",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
+    "caminho": "/financeiro/relatorios/salvos",
+    "controller": "RelatoriosSalvosController.criar",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.relatorios",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "DELETE",
+    "caminho": "/financeiro/relatorios/salvos/:id",
+    "controller": "RelatoriosSalvosController.apagar",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.relatorios",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
+    "caminho": "/financeiro/relatorios/salvos/:id",
+    "controller": "RelatoriosSalvosController.obter",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.relatorios",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "PATCH",
+    "caminho": "/financeiro/relatorios/salvos/:id",
+    "controller": "RelatoriosSalvosController.editar",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.relatorios",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
     "metodo": "POST",
     "caminho": "/financeiro/transferencias",
     "controller": "TransferenciasController.criar",

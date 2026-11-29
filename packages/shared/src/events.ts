@@ -165,6 +165,11 @@ export const catalogoEventos = {
   "financeiro.nota_fiscal.arquivo_substituido": evento("Arquivo da nota fiscal substituído", "empresa"),
   "financeiro.nota_fiscal.cancelada": evento("Nota fiscal cancelada", "empresa"),
   "financeiro.nota_fiscal.excluida": evento("Nota fiscal excluída por engano", "empresa"),
+  // Relatórios e modelos da equipe do Financeiro (PLU-360). Sem empresa (a empresa é um filtro da definição) e sem PII:
+  // o payload leva só a espécie, o modelo e os nomes dos campos alterados, nunca o nome do relatório nem os filtros.
+  "financeiro.relatorio.created": evento("Relatório ou modelo do Financeiro salvo", "plataforma"),
+  "financeiro.relatorio.updated": evento("Relatório ou modelo do Financeiro alterado", "plataforma"),
+  "financeiro.relatorio.deleted": evento("Relatório ou modelo do Financeiro excluído", "plataforma"),
   // Ordens de serviço da Engenharia (PLU-345). Sem PII: nunca o nome nem o documento
   // de quem assina o termo; motivos e laudo ficam na O.S. e na linha do tempo dela.
   "engenharia.ordem.created": evento("Ordem de serviço aberta", "empresa"),
