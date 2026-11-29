@@ -47,7 +47,7 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
   });
 
   /** Leva um pedido até a aprovação, por quem, com o portão do Financeiro ligado ou não; com projeto (obra) se passar `obraId`. */
-  const aprovado = async (quem: keyof typeof sessoes, ligado: boolean, obraId?: string, antesDeAprovar?: () => Promise<unknown>) => {
+  const aprovado = async (quem: keyof typeof sessoes, ligado: boolean, obraId?: string, antesDeAprovar?: (pedidoId: string) => Promise<unknown>) => {
     const repositorio = compras(ligado);
     const acao = (id: string, dados: unknown) => como(quem, () => repositorio.executarAcao(id, acaoDoPedidoSchema.parse(dados), pessoas[quem], AGORA));
     const id = await como(quem, () => repositorio.criar(criarPedidoDeCompraSchema.parse({
@@ -59,7 +59,7 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       { chave: `${marca}/${randomUUID()}`, nome: "orcamento.pdf", tamanho: 10, tipo: "application/pdf" }, pessoas[quem]));
     await acao(id, { acao: "selecionar_cotacao", cotacaoId: cotacao });
     await acao(id, { acao: "enviar_para_aprovacao" });
-    await antesDeAprovar?.();
+    await antesDeAprovar?.(id);
     await acao(id, { acao: "aprovar" });
     return id;
   };
@@ -234,6 +234,17 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
     // Pela aplicação, a recusa vira um 409 com mensagem clara, e não um erro cru.
     await expect(como("admin", () => prisma.comContexto((tx) => portao(true).criarNaAprovacao(tx, emAndamento, pessoas.admin))))
       .rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: "Não foi possível gerar a conta a pagar deste pedido; avise o Financeiro." });
+  }, PRAZO_MS);
+
+  it("a descrição da conta leva o código do pedido por inteiro: PC-0007 com quatro dígitos e PC-10000 sem cortar o número", async () => {
+    const descricaoDa = async (pedidoId: string) => (await prisma.lancamento.findUniqueOrThrow({ where: { pedidoDeCompraId: pedidoId }, select: { descricao: true } })).descricao;
+    const numerar = (numero: number) => (pedidoId: string) => prisma.$executeRaw`UPDATE public.pedidos_de_compra SET numero = ${numero} WHERE id = ${pedidoId}::uuid`;
+    const curto = await aprovado("admin", true, undefined, numerar(7));
+    const longo = await aprovado("admin", true, undefined, numerar(10000));
+    const maior = await aprovado("admin", true, undefined, numerar(123456));
+    expect(await descricaoDa(curto)).toBe(`PC-0007 · ${marca} cabos`);
+    expect(await descricaoDa(longo)).toBe(`PC-10000 · ${marca} cabos`);
+    expect(await descricaoDa(maior)).toBe(`PC-123456 · ${marca} cabos`);
   }, PRAZO_MS);
 
   describe("projeto da conta da compra (Centro de custo, PLU-362 F1)", () => {
