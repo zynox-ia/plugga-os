@@ -61,6 +61,8 @@ export class RelatoriosService {
   }
 
   async opcoes(query: OpcoesDosRelatoriosQuery): Promise<OpcoesDosRelatorios> {
+    // Com ids, só os itens deles (nome e empresa), sem o plano: o modal de edição conhece o que ficou fora do lote de 500.
+    if (query.ids?.length) return opcoesDosRelatoriosSchema.parse(montarOpcoes({ plano: [], ...(await this.repositorio.opcoesDosIds(query.ids)) }));
     const lidas = await this.repositorio.opcoes(query.empresa ?? [], termoDaBusca(query.busca));
     return opcoesDosRelatoriosSchema.parse(montarOpcoes(lidas));
   }

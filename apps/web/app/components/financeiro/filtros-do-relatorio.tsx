@@ -2,7 +2,7 @@
 
 import type { CompanyKey, OpcoesDosRelatorios, PeriodoDoRelatorio, RelatorioSalvo } from "@plugga/shared";
 import { ArrowDownUp, Building2, CalendarDays, FileText, FolderKanban, Landmark, Layers, ListFilter, Tag, Truck, UserRound } from "lucide-react";
-import { useId, useMemo, useState, type FormEvent, type ReactElement } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent, type ReactElement } from "react";
 
 import { ROTULO_DA_EMPRESA } from "../../lib/compras";
 import {
@@ -10,7 +10,7 @@ import {
   rotulosDasBases, rotulosDasJanelas, rotulosDasSituacoes, rotulosDosAgrupamentos, tipoDoRelatorio, type AtalhoDoModal, type Filtros, type Modelo,
 } from "../../lib/relatorios";
 import {
-  ajustarFiltros, camposDeListaVisiveis, filtrosIniciais, opcoesDeCategoria, opcoesDeGrupo, opcoesDePessoaOuCoisa, periodoInicial,
+  ajustarFiltros, camposDeListaVisiveis, filtrosIniciais, idsDasListas, opcoesConhecidas, opcoesDeCategoria, opcoesDeGrupo, opcoesDePessoaOuCoisa, periodoInicial,
   situacoesPermitidas, TEXTOS_DAS_LISTAS, tiposDaAnalise, type CampoDeLista, type FiltrosEmEdicao, type OpcaoDeLista,
 } from "../../lib/relatorios-filtros";
 import { CampoDeMenuMultiplo } from "../suprimentos/campo-de-menu-multiplo";
@@ -60,6 +60,18 @@ export function FiltrosDoRelatorio({ inicial, modelosDaEquipe, opcoes: dados, ho
   const [falha, setFalha] = useState<string | null>(null);
   const { nome, modelo, filtros, atalho, de, ate } = rascunho;
   const busca = useBuscaDeOpcoesDoRelatorio(dados, filtros.empresa ?? []);
+  // O que o cadastro conhece de projeto e conta, mais o que a tela viu fora do lote de 500 (busca e ids salvos), com a empresa.
+  const conhecidas = useMemo(() => opcoesConhecidas(dados, busca.conhecidos), [dados, busca.conhecidos]);
+  const idsSalvos = idsDasListas(filtros).join(",");
+  // Ao abrir um relatório ou modelo salvo, resolve os ids que ficaram fora do lote (nome e empresa); com eles conhecidos, a
+  // troca de empresa os limpa como limpa os do lote.
+  useEffect(() => { if (idsSalvos) busca.resolver(idsSalvos.split(",")); }, [idsSalvos, busca.resolver]);
+  useEffect(() => {
+    setRascunho((atual) => {
+      const ajustados = ajustarFiltros(atual.modelo, atual.filtros, conhecidas);
+      return JSON.stringify(ajustados) === JSON.stringify(atual.filtros) ? atual : { ...atual, filtros: ajustados };
+    });
+  }, [conhecidas]);
   const tipo = tipoDoRelatorio(modelo, filtros);
   const base = baseDoRelatorio(modelo, filtros);
   const agrupamento = agrupamentoDoRelatorio(modelo, filtros);
@@ -72,7 +84,7 @@ export function FiltrosDoRelatorio({ inicial, modelosDaEquipe, opcoes: dados, ho
     categoria: new Map(dados.plano.map((c) => [c.codigo, c.nome])),
   }), [dados.plano]);
 
-  const atualizar = (parcial: FiltrosEmEdicao) => setRascunho((atual) => ({ ...atual, filtros: ajustarFiltros(atual.modelo, { ...atual.filtros, ...parcial }, dados) }));
+  const atualizar = (parcial: FiltrosEmEdicao) => setRascunho((atual) => ({ ...atual, filtros: ajustarFiltros(atual.modelo, { ...atual.filtros, ...parcial }, conhecidas) }));
   const periodoPorAtalho = (valor: AtalhoDoModal) => (valor === "personalizado" ? { de, ate } : diasDoPeriodo({ atalho: valor }, hoje));
 
   function escolherModelo(valor: string) {
@@ -88,7 +100,11 @@ export function FiltrosDoRelatorio({ inicial, modelosDaEquipe, opcoes: dados, ho
     if (campo === "grupo") return opcoesDeGrupo(dados.plano, modelo, filtros);
     if (campo === "categoria") return opcoesDeCategoria(dados.plano, modelo, filtros);
     const lista = listaDoCampo[campo]!;
-    return opcoesDePessoaOuCoisa(busca.achados[lista] ?? dados[lista].itens, filtros);
+    const itens = opcoesDePessoaOuCoisa(busca.achados[lista] ?? conhecidas[lista].itens, filtros);
+    // O que o relatório já guarda e a lista (ou a busca) não traz continua no menu, marcado e com o nome.
+    const nomes = busca.nomes;
+    const faltam = ((filtros[campo] ?? []) as string[]).filter((id) => !itens.some((item) => item.value === id) && nomes.has(id));
+    return [...itens, ...faltam.map((id) => ({ value: id, label: nomes.get(id)! }))];
   }
 
   function campoDeLista(campo: CampoDeLista) {
@@ -110,7 +126,7 @@ export function FiltrosDoRelatorio({ inicial, modelosDaEquipe, opcoes: dados, ho
     const periodo: PeriodoDoRelatorio = atalho === "personalizado" ? { de, ate } : { atalho };
     setEnviando(true);
     setFalha(null);
-    const motivo = await aoGerar({ nome: nome.trim(), modelo, filtros: ajustarFiltros(modelo, filtros, dados), periodo }, salvarModelo ? nomeDoModelo.trim() : undefined);
+    const motivo = await aoGerar({ nome: nome.trim(), modelo, filtros: ajustarFiltros(modelo, filtros, conhecidas), periodo }, salvarModelo ? nomeDoModelo.trim() : undefined);
     setEnviando(false);
     if (motivo) setFalha(motivo);
   }

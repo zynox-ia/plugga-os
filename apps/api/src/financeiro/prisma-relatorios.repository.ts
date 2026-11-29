@@ -78,6 +78,14 @@ export async function opcoesDaLista(tx: Cliente, lista: ListaDeOpcoes, empresas:
   return daEmpresaConhecida(linhas);
 }
 
+/** Os itens de um conjunto de ids (nome e empresa), só os que a lista de opções mostraria; sem o teto de 500. */
+export async function opcoesPorIds(tx: Cliente, lista: ListaDeOpcoes, ids: readonly string[]): Promise<OpcaoDoMotor[]> {
+  const linhas = await tx.$queryRaw<OpcaoDoMotor[]>`
+    SELECT id, nome, empresa, total
+      FROM plugga_security.relatorio_opcoes_por_ids(${lista}::text, ${[...ids]}::uuid[])`;
+  return daEmpresaConhecida(linhas);
+}
+
 @Injectable()
 export class PrismaRelatoriosRepository {
   private readonly log = new Logger(PrismaRelatoriosRepository.name);
@@ -115,6 +123,16 @@ export class PrismaRelatoriosRepository {
 
   lancamentos(p: ParametrosDoMotor, chaveDoGrupo: string, chaveDaLinha: string): Promise<LancamentoDoMotor[]> {
     return this.prisma.comContexto((tx) => lancamentosDoMotor(tx, p, chaveDoGrupo, chaveDaLinha));
+  }
+
+  /** Os itens dos ids pedidos, nas quatro listas, sem o plano: o modal de edição os conhece pelo nome e pela empresa. */
+  opcoesDosIds(ids: readonly string[]): Promise<{ fornecedores: OpcaoDoMotor[]; clientes: OpcaoDoMotor[]; projetos: OpcaoDoMotor[]; contas: OpcaoDoMotor[] }> {
+    return this.prisma.comContexto(async (tx) => ({
+      fornecedores: await opcoesPorIds(tx, "fornecedores", ids),
+      clientes: await opcoesPorIds(tx, "clientes", ids),
+      projetos: await opcoesPorIds(tx, "projetos", ids),
+      contas: await opcoesPorIds(tx, "contas", ids),
+    }));
   }
 
   opcoes(empresas: readonly CompanyKey[], termo: string | null): Promise<{ plano: CategoriaDoCadastro[]; fornecedores: OpcaoDoMotor[]; clientes: OpcaoDoMotor[]; projetos: OpcaoDoMotor[]; contas: OpcaoDoMotor[] }> {

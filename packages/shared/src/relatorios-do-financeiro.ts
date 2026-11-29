@@ -623,12 +623,22 @@ export const lancamentosDaLinhaQuerySchema = z.preprocess(
 );
 export type LancamentosDaLinhaQuery = z.infer<typeof lancamentosDaLinhaQuerySchema>;
 
-/** `GET /financeiro/relatorios/opcoes`: as empresas estreitam o plano, os projetos e as contas; a busca olha o nome nas quatro listas. */
+/**
+ * `GET /financeiro/relatorios/opcoes`: as empresas estreitam o plano, os projetos e as contas; a busca olha o nome nas quatro
+ * listas. Com `ids` (até 200), a resposta traz só os itens desses ids (nome e empresa, sem o plano e sem o teto de 500):
+ * é como o modal de edição conhece o projeto, a conta, o cliente ou o fornecedor que o relatório salvo guarda e que ficou
+ * fora do lote.
+ */
 export const opcoesDosRelatoriosQuerySchema = z.preprocess(
-  (bruto) => (typeof bruto === "object" && bruto !== null && !Array.isArray(bruto) && "empresa" in bruto ? { ...bruto, empresa: emLista((bruto as { empresa: unknown }).empresa) } : bruto),
+  (bruto) => {
+    if (typeof bruto !== "object" || bruto === null || Array.isArray(bruto)) return bruto;
+    const lido = bruto as Record<string, unknown>;
+    return { ...lido, ..."empresa" in lido ? { empresa: emLista(lido.empresa) } : {}, ..."ids" in lido ? { ids: emLista(lido.ids) } : {} };
+  },
   z.object({
     empresa: z.array(companyKeySchema).max(2).optional(),
     busca: z.string().trim().max(100).optional(),
+    ids: z.array(uuid).max(200).optional(),
   }).strict(),
 );
 export type OpcoesDosRelatoriosQuery = z.infer<typeof opcoesDosRelatoriosQuerySchema>;

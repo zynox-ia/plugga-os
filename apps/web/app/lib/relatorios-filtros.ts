@@ -137,5 +137,28 @@ export function ajustarFiltros(modelo: Modelo, filtros: FiltrosEmEdicao, opcoes:
   return proximos;
 }
 
+/** Um projeto ou uma conta que a tela já viu, de dentro do lote ou achado por busca ou por id, com a empresa dele. */
+export type ItemComEmpresa = { id: string; nome: string; empresa: CompanyKey };
+
+/**
+ * As opções com o que a tela viu fora do lote de 500 (achado pela busca do servidor ou resolvido pelo id salvo): projetos
+ * e contas levam a empresa, e é ela que limpa a escolha quando a empresa do filtro muda. Sem isto, uma conta achada pela
+ * busca ficava no filtro depois da troca de empresa, sumia do menu e o resultado dava zero.
+ */
+export function opcoesConhecidas<T extends Pick<OpcoesDosRelatorios, "projetos" | "contas">>(
+  opcoes: T, vistos: { projetos: readonly ItemComEmpresa[]; contas: readonly ItemComEmpresa[] },
+): T {
+  const uniao = (lista: T["projetos"], extras: readonly ItemComEmpresa[]): T["projetos"] => {
+    const ids = new Set(lista.itens.map((item) => item.id));
+    return { ...lista, itens: [...lista.itens, ...extras.filter((item) => !ids.has(item.id))] };
+  };
+  return { ...opcoes, projetos: uniao(opcoes.projetos, vistos.projetos), contas: uniao(opcoes.contas, vistos.contas) };
+}
+
+/** Os ids que o relatório guarda nos filtros de cliente, fornecedor, projeto e conta, sem repetir. */
+export function idsDasListas(filtros: FiltrosEmEdicao): string[] {
+  return [...new Set([filtros.cliente, filtros.fornecedor, filtros.projeto, filtros.conta].flatMap((lista) => lista ?? []))];
+}
+
 /** O rótulo do atalho (ou "Personalizado"). */
 export const rotuloDoAtalho = (atalho: AtalhoDoModal) => atalhosDoModal[atalho];

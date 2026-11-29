@@ -572,6 +572,20 @@ describe.skipIf(!HABILITADO)("motor dos relatórios no Postgres", () => {
     expect((await como("relatorios", () => servico.opcoes({ empresa: ["waze"], busca: marca }))).projetos.itens.map((p) => p.id)).toEqual([ids.obraW]);
   }, PRAZO_MS);
 
+  it("os ids salvos se resolvem para nome e empresa mesmo fora do lote: só o que a lista mostraria, e nada sem a tela", async () => {
+    const pedidos = [ids.f1, ids.c2, ids.obraW, ids.contaP, randomUUID()];
+    const achados = opcoesDosRelatoriosSchema.parse(await como("relatorios", () => servico.opcoes({ ids: pedidos })));
+    expect(achados.plano).toEqual([]);
+    expect(achados.fornecedores.itens.map((f) => f.id)).toEqual([ids.f1]);
+    expect(achados.clientes.itens.map((c) => c.id)).toEqual([ids.c2]);
+    expect(achados.projetos.itens.map((p) => [p.id, p.empresa])).toEqual([[ids.obraW, "waze"]]);
+    expect(achados.contas.itens.map((c) => [c.id, c.empresa])).toEqual([[ids.contaP, "plugga"]]);
+    expect(achados.fornecedores.itens[0]?.nome).toBe(`${marca} Fornecedor Alfa Ação`);
+    // Um id de outra lista não aparece na lista errada, e sem a tela Relatórios nada volta.
+    const semTela = await como("pagar", () => servico.opcoes({ ids: pedidos }));
+    expect([semTela.fornecedores.itens, semTela.clientes.itens, semTela.projetos.itens, semTela.contas.itens]).toEqual([[], [], [], []]);
+  }, PRAZO_MS);
+
   it("o teto das opções corta a lista e o total diz quantos existem; a lista de nomes sai em ordem", async () => {
     const [primeira, ...demais] = await comoRuntime("relatorios", (tx) => tx.$queryRaw<{ id: string; nome: string; total: number }[]>`
       SELECT id, nome, total FROM plugga_security.relatorio_opcoes('fornecedores', ARRAY[]::text[], ${marca.toLowerCase()}::text, 1)`);
@@ -658,7 +672,7 @@ describe.skipIf(!HABILITADO)("motor dos relatórios no Postgres", () => {
         FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang
        WHERE p.pronamespace = 'plugga_security'::regnamespace AND p.proname LIKE 'relatorio\\_%'
        ORDER BY p.proname`;
-    expect(formas.map((f) => f.nome)).toEqual(["relatorio_exportacao", "relatorio_lancamentos", "relatorio_opcoes", "relatorio_plano", "relatorio_resultado"]);
+    expect(formas.map((f) => f.nome)).toEqual(["relatorio_exportacao", "relatorio_lancamentos", "relatorio_opcoes", "relatorio_opcoes_por_ids", "relatorio_plano", "relatorio_resultado"]);
     for (const f of formas) expect(f, f.nome).toMatchObject({ definer: true, fixo: true, estatica: true, publico: false, runtime: true, confereATela: true });
   }, PRAZO_MS);
 });

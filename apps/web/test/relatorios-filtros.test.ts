@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { definicaoDoRelatorioSchema, type OpcaoDeCategoria, type OpcoesDosRelatorios } from "@plugga/shared";
 
 import {
-  ajustarFiltros, camposDeListaVisiveis, filtrosIniciais, opcoesDeCategoria, opcoesDeGrupo, opcoesDePessoaOuCoisa, periodoInicial, situacoesPermitidas,
+  ajustarFiltros, camposDeListaVisiveis, filtrosIniciais, idsDasListas, opcoesConhecidas, opcoesDeCategoria, opcoesDeGrupo, opcoesDePessoaOuCoisa, periodoInicial, situacoesPermitidas,
 } from "../app/lib/relatorios-filtros.ts";
 
 const hoje = "2026-11-29";
@@ -122,5 +122,40 @@ describe("os filtros depois de uma mudança", () => {
     assert.deepEqual(ajustarFiltros("categorias", { agrupamento: "fornecedor", janela: "dia" }, opcoes), { agrupamento: "fornecedor" });
     assert.deepEqual(ajustarFiltros("categorias", { agrupamento: "periodo", janela: "dia" }, opcoes), { agrupamento: "periodo", janela: "dia" });
     assert.deepEqual(ajustarFiltros("fluxo", { janela: "semana" }, opcoes), { janela: "semana" });
+  });
+});
+
+describe("opção fora do lote de 500 (achada pela busca ou resolvida pelo id salvo)", () => {
+  const D = "00000000-0000-4000-8000-00000000000d";
+  const E = "00000000-0000-4000-8000-00000000000e";
+  // O lote só conhece A, B e C; a conta D (Plugga) e o projeto E (Waze) vieram da busca do servidor.
+  const vistos = { projetos: [{ id: E, nome: "Obra achada Waze", empresa: "waze" as const }], contas: [{ id: D, nome: "Conta achada Plugga", empresa: "plugga" as const }] };
+
+  it("sem os metadados do item achado, a troca de empresa o deixa preso no filtro (o defeito)", () => {
+    const antes = ajustarFiltros("categorias", { empresa: ["waze"], conta: [D], projeto: [E] }, opcoes);
+    assert.deepEqual(antes.conta, [D]);
+  });
+
+  it("com a empresa do item achado, a troca de empresa limpa a conta e o projeto que não valem mais", () => {
+    const conhecidas = opcoesConhecidas(opcoes, vistos);
+    const aposTrocar = ajustarFiltros("categorias", { empresa: ["waze"], conta: [D, C], projeto: [E, A] }, conhecidas);
+    assert.deepEqual(aposTrocar, { empresa: ["waze"], conta: [C], projeto: [E] });
+    assert.deepEqual(ajustarFiltros("categorias", { empresa: ["plugga"], conta: [D], projeto: [E] }, conhecidas), { empresa: ["plugga"], conta: [D] });
+    // Sem empresa escolhida (as duas), tudo fica.
+    assert.deepEqual(ajustarFiltros("categorias", { conta: [D], projeto: [E] }, conhecidas), { conta: [D], projeto: [E] });
+  });
+
+  it("junta o lote e o visto sem repetir, e não muda o que já vinha", () => {
+    const conhecidas = opcoesConhecidas(opcoes, { projetos: [...vistos.projetos, { id: A, nome: "Obra Plugga", empresa: "plugga" }], contas: vistos.contas });
+    assert.deepEqual(conhecidas.projetos.itens.map((p) => p.id), [A, B, E]);
+    assert.deepEqual(conhecidas.contas.itens.map((c) => c.id), [C, D]);
+    assert.equal(opcoes.projetos.itens.length, 2);
+    assert.equal(conhecidas.contas.total, opcoes.contas.total);
+  });
+
+  it("os ids que a edição precisa resolver são os das quatro listas, sem repetir", () => {
+    assert.deepEqual(idsDasListas({ cliente: [A], fornecedor: [B], projeto: [E, A], conta: [D] }), [A, B, E, D]);
+    assert.deepEqual(idsDasListas({ empresa: ["plugga"], categoria: ["2.01.01"] }), []);
+    assert.deepEqual(idsDasListas({}), []);
   });
 });

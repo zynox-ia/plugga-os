@@ -62,5 +62,11 @@ test("as opções aceitam as empresas em lista e a busca; nada além", () => {
   assert.deepEqual(opcoesDosRelatoriosQuerySchema.parse({ empresa: "waze", busca: "  Ação " }), { empresa: ["waze"], busca: "Ação" });
   assert.equal(opcoesDosRelatoriosQuerySchema.safeParse({ empresa: "outra" }).success, false);
   assert.equal(opcoesDosRelatoriosQuerySchema.safeParse({ x: "1" }).success, false);
+  const A = "6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
+  const B = "7a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+  assert.deepEqual(opcoesDosRelatoriosQuerySchema.parse({ ids: `${A},${B}` }), { ids: [A, B] });
+  assert.deepEqual(opcoesDosRelatoriosQuerySchema.parse({ ids: [A] }), { ids: [A] });
+  assert.equal(opcoesDosRelatoriosQuerySchema.safeParse({ ids: "nao-e-uuid" }).success, false);
+  assert.equal(opcoesDosRelatoriosQuerySchema.safeParse({ ids: Array.from({ length: 201 }, () => A) }).success, false);
   assert.equal(opcoesDosRelatoriosQuerySchema.safeParse({ busca: "a".repeat(101) }).success, false);
 });
