@@ -1,7 +1,7 @@
 "use client";
 
 import { resultadoDoRelatorioSchema, type RelatorioSalvo } from "@plugga/shared";
-import { ArrowDownToLine, ArrowUpFromLine, Download, LayoutGrid, ListTree, Pencil, X, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Download, LayoutGrid, ListFilter, ListTree, Pencil, X, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import {
@@ -15,7 +15,7 @@ import { Alert, Button, Dialog, Skeleton } from "../ui";
 import { LadoDoRelatorio, PlanoDoRelatorio, VisaoGeralDoRelatorio, type Sentido } from "./abas-do-relatorio";
 import { BotaoDaCapa } from "./capa-do-projeto";
 import capa from "./capa-do-projeto.module.css";
-import { ehEmpresa, ICONE_DO_MODELO, nomeDaEmpresa } from "./partes-dos-relatorios";
+import { EstadoVazio, ehEmpresa, ICONE_DO_MODELO, nomeDaEmpresa } from "./partes-dos-relatorios";
 import styles from "./relatorios.module.css";
 
 type Aba = "geral" | "entradas" | "saidas" | "categorias";
@@ -42,6 +42,8 @@ export function FichaDoRelatorio({ relatorio, hoje, podeEditar, aoEditar, aoFech
   const { modelo, filtros } = relatorio;
   const Icone = ICONE_DO_MODELO[modelo];
   const resultado = leitura.tipo === "pronto" ? leitura.resultado : null;
+  // Cliente com fornecedor não deixa lado nenhum: a ficha diz isso, em vez de abas e cartões em branco.
+  const semLados = resultado !== null && !resultado.entradas && !resultado.saidas;
 
   useEffect(() => {
     const controle = new AbortController();
@@ -61,12 +63,13 @@ export function FichaDoRelatorio({ relatorio, hoje, podeEditar, aoEditar, aoFech
   useEffect(() => { quadro.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => { rolagem.current?.scrollTo({ top: 0 }); quadro.current?.scrollTo({ top: 0 }); }, [aba]);
 
-  const abas = ([
+  const todasAsAbas = ([
     { id: "geral", titulo: "Visão geral", curto: "Geral", icone: LayoutGrid },
     !resultado || resultado.entradas ? { id: "entradas", titulo: "Entradas", curto: "Entradas", ...(resultado?.entradas ? { conta: resultado.entradas.quantidade } : {}), icone: ArrowDownToLine } : null,
     !resultado || resultado.saidas ? { id: "saidas", titulo: "Saídas", curto: "Saídas", ...(resultado?.saidas ? { conta: resultado.saidas.quantidade } : {}), icone: ArrowUpFromLine } : null,
     { id: "categorias", titulo: "Por categoria", curto: "Categorias", ...(resultado ? { conta: categoriasComMovimento(resultado.plano) } : {}), icone: ListTree },
   ] satisfies ({ id: Aba; titulo: string; curto: string; conta?: number; icone: LucideIcon } | null)[]).filter((a) => a !== null);
+  const abas = semLados ? todasAsAbas.filter((a) => a.id === "geral") : todasAsAbas;
 
   function irPara(proxima: Aba) {
     setAba(proxima);
@@ -120,11 +123,13 @@ export function FichaDoRelatorio({ relatorio, hoje, podeEditar, aoEditar, aoFech
           {leitura.tipo === "lendo" ? <Skeleton label="Calculando o relatório" /> : null}
           {leitura.tipo === "erro" ? <Alert tone="danger" title="Não deu para carregar">{leitura.mensagem}{" "}
             <Button variant="secondary" size="sm" onClick={() => setTentativa((n) => n + 1)}>Tentar de novo</Button></Alert> : null}
-          {resultado && aba === "geral" ? <VisaoGeralDoRelatorio resultado={resultado}
+          {semLados ? <EstadoVazio icone={ListFilter} titulo="Nenhuma entrada nem saída para mostrar"
+            texto="Cliente e fornecedor juntos excluem os dois lados. Edite o relatório e escolha só um deles." /> : null}
+          {resultado && !semLados && aba === "geral" ? <VisaoGeralDoRelatorio resultado={resultado}
             aoVer={(sentido: Sentido) => irPara(sentido === "entrada" ? "entradas" : "saidas")} /> : null}
-          {resultado?.entradas && aba === "entradas" ? <LadoDoRelatorio sentido="entrada" secao={resultado.entradas} base={resultado.base} definicao={relatorio} /> : null}
-          {resultado?.saidas && aba === "saidas" ? <LadoDoRelatorio sentido="saida" secao={resultado.saidas} base={resultado.base} definicao={relatorio} /> : null}
-          {resultado && aba === "categorias" ? <PlanoDoRelatorio plano={resultado.plano} /> : null}
+          {resultado?.entradas && !semLados && aba === "entradas" ? <LadoDoRelatorio sentido="entrada" secao={resultado.entradas} base={resultado.base} definicao={relatorio} /> : null}
+          {resultado?.saidas && !semLados && aba === "saidas" ? <LadoDoRelatorio sentido="saida" secao={resultado.saidas} base={resultado.base} definicao={relatorio} /> : null}
+          {resultado && !semLados && aba === "categorias" ? <PlanoDoRelatorio plano={resultado.plano} /> : null}
         </div>
       </section>
     </div>

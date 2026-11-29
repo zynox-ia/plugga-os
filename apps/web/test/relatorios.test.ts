@@ -8,7 +8,7 @@ import {
 
 import {
   atalhoDoPeriodo, categoriasComMovimento, comSinal, consultaDaDefinicao, diaDoInstanteEmManaus, diasDoPeriodo, empresaUnica, EXCEL_DISPONIVEL,
-  FORMATOS_DA_EXPORTACAO, itemDoContrato, maiorCategoriaDoLado, mensagemDoErro, nomeDoArquivoBaixado, numerosDoCard, periodoDoItem, periodoLegivel,
+  FORMATOS_DA_EXPORTACAO, itemDoContrato, ladosDoRelatorio, maiorCategoriaDoLado, mensagemDoErro, nomeDoArquivoBaixado, numerosDoCard, periodoDoItem, periodoLegivel,
   podeMexerNoRelatorio, porcento, reais, resultadoDoContrato, resumoDaSelecao, tipoDoRelatorio,
 } from "../app/lib/relatorios.ts";
 
@@ -89,7 +89,7 @@ describe("o adaptador do contrato para a tela", () => {
     assert.equal(primeiro.resumo?.saldo, -150);
     assert.equal(primeiro.resumo?.saidas?.maior?.total, 725);
     assert.equal(primeiro.resumo?.saidas?.maior?.parte, 0.63);
-    assert.deepEqual(numerosDoCard(primeiro.resumo!), { tipo: null, lado: 0, lancamentos: 3, maior: null, parteDasEntradas: 10 / 21.5 });
+    assert.deepEqual(numerosDoCard(primeiro.resumo!), { tipo: null, semLados: false, lado: 0, lancamentos: 3, maior: null, parteDasEntradas: 10 / 21.5 });
     assert.equal(segundo.resumo, null);
     assert.equal(segundo.erro, "Reduza o período do fluxo por dia.");
     assert.deepEqual(periodoDoItem(segundo, hoje), { de: "2026-01-01", ate: "2026-12-31" });
@@ -108,6 +108,63 @@ describe("o adaptador do contrato para a tela", () => {
     assert.equal(n.lado, 10_000);
     assert.equal(n.lancamentos, 4);
     assert.deepEqual(n.maior, { nome: "Materiais", total: 6_000, parte: 0.6 });
+  });
+
+  // Num relatório de "Entradas e saídas" (tipo nulo) o filtro de cliente deixa só as entradas, o de fornecedor só as saídas, e os dois juntos nenhum lado.
+  const resumoDeCategorias = (lados: { entradas?: boolean; saidas?: boolean }) => itemDoContrato(listarRelatoriosSalvosRespostaSchema.parse({
+    hoje, total: 1,
+    itens: [{ relatorio: salvo({ modelo: "categorias" }), resumo: {
+      periodo: { de: "2026-11-01", ate: "2026-11-30" }, base: "realizado", tipo: null, saldo: null,
+      entradas: lados.entradas ? { total: "300.00", quantidade: 2, maiorCategoria: { nome: "Instalação", total: "200.00", percentual: "66.7" } } : null,
+      saidas: lados.saidas ? { total: "80.00", quantidade: 1, maiorCategoria: { nome: "Materiais", total: "80.00", percentual: "100.0" } } : null,
+    } }],
+  }).itens[0]!).resumo!;
+
+  it("com cliente selecionado só há entradas: o card destaca o lado que existe, sem resultado nem saídas zeradas", () => {
+    const resumo = resumoDeCategorias({ entradas: true });
+    const n = numerosDoCard(resumo);
+    assert.equal(n.tipo, "entrada");
+    assert.equal(n.semLados, false);
+    assert.equal(n.lado, 30_000);
+    assert.equal(n.lancamentos, 2);
+    assert.deepEqual(n.maior, { nome: "Instalação", total: 20_000, parte: 0.667 });
+    assert.equal(resumo.saidas, null);
+    assert.equal(resumo.saldo, null);
+  });
+
+  it("com fornecedor selecionado só há saídas", () => {
+    const n = numerosDoCard(resumoDeCategorias({ saidas: true }));
+    assert.equal(n.tipo, "saida");
+    assert.equal(n.semLados, false);
+    assert.equal(n.lado, 8_000);
+    assert.deepEqual(n.maior, { nome: "Materiais", total: 8_000, parte: 1 });
+  });
+
+  it("com cliente e fornecedor juntos não há lado nenhum: o card mostra o estado vazio, nunca zero", () => {
+    const resumo = resumoDeCategorias({});
+    const n = numerosDoCard(resumo);
+    assert.equal(n.semLados, true);
+    assert.equal(n.tipo, null);
+    assert.equal(n.lancamentos, 0);
+    assert.equal(resumo.entradas, null);
+    assert.equal(resumo.saidas, null);
+  });
+
+  it("com os dois lados o resultado é o saldo e a proporção vem dos totais", () => {
+    const n = numerosDoCard(resumoDeCategorias({ entradas: true, saidas: true }));
+    assert.equal(n.tipo, null);
+    assert.equal(n.semLados, false);
+    assert.equal(n.lancamentos, 3);
+  });
+});
+
+describe("os lados que os filtros deixam, na tela", () => {
+  it("avisa quando cliente e fornecedor juntos excluem os dois lados", () => {
+    assert.deepEqual(ladosDoRelatorio("categorias", { cliente: [ID], fornecedor: [OUTRO] }), []);
+    assert.deepEqual(ladosDoRelatorio("categorias", { cliente: [ID] }), ["entrada"]);
+    assert.deepEqual(ladosDoRelatorio("categorias", { fornecedor: [OUTRO] }), ["saida"]);
+    assert.deepEqual(ladosDoRelatorio("categorias", { tipo: "saida", fornecedor: [OUTRO] }), ["saida"]);
+    assert.deepEqual(ladosDoRelatorio("categorias", { tipo: "saida", cliente: [ID] }), []);
   });
 });
 

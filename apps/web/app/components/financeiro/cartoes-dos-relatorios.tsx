@@ -48,6 +48,7 @@ function Proporcao({ parte, rotulo, sentido }: { parte: number; rotulo: string; 
 }
 
 const total = (lado: LadoDoCard | null) => lado?.total ?? 0;
+const centavosDoLado = (lado: LadoDoCard | null | undefined) => (lado ? lado.total : null);
 
 function CardDoRelatorio({ item, indice, ...acoes }: { item: ItemDoRelatorio; indice: number } & AcoesDoRelatorio) {
   const { relatorio, resumo, erro } = item;
@@ -71,7 +72,7 @@ function CardDoRelatorio({ item, indice, ...acoes }: { item: ItemDoRelatorio; in
       <span>{periodoLegivel(periodo.de, periodo.ate)}</span>
       <small>{rotulosDasBases[baseDoItem(item)]}</small>
     </p>
-    {resumo && n ? <>
+    {resumo && n ? (n.semLados ? <p className={styles.semLadosDoCard} role="status">Os filtros deixam este relatório sem entradas nem saídas.</p> : <>
       <div className={styles.destaque}>
         <span>{n.tipo ? (n.tipo === "entrada" ? "Entradas no período" : "Saídas no período") : "Resultado"}</span>
         <strong className={n.tipo ? sentido : (resumo.saldo ?? 0) < 0 ? centro.negativo : undefined}>{reais(n.tipo ? n.lado : resumo.saldo ?? 0)}</strong>
@@ -90,7 +91,7 @@ function CardDoRelatorio({ item, indice, ...acoes }: { item: ItemDoRelatorio; in
         </dl>
         <Proporcao parte={n.parteDasEntradas} rotulo={`Entradas ${porcento(n.parteDasEntradas)}; saídas ${porcento(1 - n.parteDasEntradas)}`} />
       </>}
-    </> : <p className={styles.erroDoCard} role="alert">{erro ?? "Não foi possível calcular este relatório."}</p>}
+    </>) : <p className={styles.erroDoCard} role="alert">{erro ?? "Não foi possível calcular este relatório."}</p>}
     <footer className={`${cards.rodape} ${centro.rodapeCompacto}`}>
       <span className={cards.prazo}><span>Gerado em <time dateTime={geradoEm}>{diaLegivel(geradoEm)}</time></span>
         <small className={styles.autorDoCard} title={`Criado por ${nomeDoAutor(relatorio.autor)}`}>{n ? `${quantosLancamentos(n.lancamentos)} · ` : ""}{nomeDoAutor(relatorio.autor)}</small></span>
@@ -125,7 +126,7 @@ export function ListaDosRelatorios({ itens, ...acoes }: { itens: ItemDoRelatorio
           <tbody>{itens.map((item, indice) => {
             const { relatorio, resumo, erro } = item;
             const { modelo, filtros } = relatorio;
-            const n = resumo ? numerosDoCard(resumo) : null;
+            const semLados = resumo ? numerosDoCard(resumo).semLados : false;
             const Icone = ICONE_DO_MODELO[modelo];
             const periodo = periodoDoItem(item, acoes.hoje);
             const geradoEm = diaDoInstanteEmManaus(relatorio.updatedAt);
@@ -137,16 +138,17 @@ export function ListaDosRelatorios({ itens, ...acoes }: { itens: ItemDoRelatorio
                 <div className="celula-lead-bloco">
                   <button type="button" className={`lead-nome ${estilosLista.titulo}`} title={relatorio.nome} onClick={() => acoes.aoAbrir(relatorio)}>{relatorio.nome}</button>
                   <LinhaDoRelatorio modelo={modelo} filtros={filtros} classe={`${centro.subLinha} ${styles.linhaDaLista}`} />
+                  {semLados ? <small className={styles.semLadosDaLista}>Os filtros deixam este relatório sem entradas nem saídas.</small> : null}
                   {!resumo ? <small className={styles.erroDaLista} role="alert">{erro ?? "Não foi possível calcular este relatório."}</small> : null}
                 </div>
               </div></td>
               <td data-l="Período"><div className={estilosLista.valor}>
                 <strong>{periodoLegivel(periodo.de, periodo.ate)}</strong><small>{rotulosDasBases[baseDoItem(item)]}</small>
               </div></td>
-              <td data-l="Entradas"><Valor centavos={resumo && n?.tipo !== "saida" ? total(resumo.entradas) : null} classe={styles.entrada} nota={resumo && n?.tipo !== "saida" ? contagem(resumo.entradas) : undefined} /></td>
-              <td data-l="Saídas"><Valor centavos={resumo && n?.tipo !== "entrada" ? total(resumo.saidas) : null} classe={styles.saida} nota={resumo && n?.tipo !== "entrada" ? contagem(resumo.saidas) : undefined} /></td>
-              <td data-l="Resultado"><Valor centavos={resumo && !n?.tipo ? resumo.saldo : null} classe={(resumo?.saldo ?? 0) < 0 ? centro.negativo : undefined}
-                nota={resumo && !n?.tipo && total(resumo.entradas) ? `margem ${porcento((resumo.saldo ?? 0) / total(resumo.entradas))}` : undefined} /></td>
+              <td data-l="Entradas"><Valor centavos={centavosDoLado(resumo?.entradas)} classe={styles.entrada} nota={contagem(resumo?.entradas ?? null)} /></td>
+              <td data-l="Saídas"><Valor centavos={centavosDoLado(resumo?.saidas)} classe={styles.saida} nota={contagem(resumo?.saidas ?? null)} /></td>
+              <td data-l="Resultado"><Valor centavos={resumo?.saldo ?? null} classe={(resumo?.saldo ?? 0) < 0 ? centro.negativo : undefined}
+                nota={resumo?.saldo != null && total(resumo.entradas) ? `margem ${porcento(resumo.saldo / total(resumo.entradas))}` : undefined} /></td>
               <td data-l="Gerado em"><div className={estilosLista.valor}><strong><time dateTime={geradoEm}>{diaLegivel(geradoEm)}</time></strong>
                 <small className={styles.autorDaLista} title={`Criado por ${nomeDoAutor(relatorio.autor)}`}>{nomeDoAutor(relatorio.autor)}</small></div></td>
               <td><div className={`${estilosLista.acoesLinha} ${styles.acoesDaLinha}`}><Botoes relatorio={relatorio} {...acoes} /></div></td>

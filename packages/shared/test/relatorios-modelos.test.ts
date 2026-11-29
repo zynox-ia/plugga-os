@@ -5,7 +5,7 @@ import {
   agrupamentoDoRelatorio, baseDoRelatorio, criarRelatorioSchema, definicaoDoRelatorioSchema, editarRelatorioSchema, filtrosDoRelatorioSchema,
   janelaDoRelatorio, lancamentosDaLinhaSchema, listarRelatoriosSalvosRespostaSchema, modelosDeRelatorio, modelosDoRelatorio,
   obterModeloDoRelatorio, opcoesDosRelatoriosSchema, periodoDoRelatorioSchema, relatorioSalvoSchema, resolverAtalhoDoPeriodo,
-  resolverPeriodo, resultadoDoRelatorioSchema, resumoDoRelatorioSchema, tipoDoRelatorio,
+  ladosDoRelatorio, resolverPeriodo, resultadoDoRelatorioSchema, resumoDoRelatorioSchema, tipoDoRelatorio,
 } from "../dist/relatorios-do-financeiro.js";
 
 const ID = "6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
@@ -338,4 +338,17 @@ test("as opções dos filtros trazem o plano e as listas com total (PLU-360 R2)"
   assert.equal(opcoesDosRelatoriosSchema.safeParse({ ...opcoes, projetos: { itens: [{ id: OUTRO, nome: "Usina Sul" }], total: 1 } }).success, false);
   assert.equal(opcoesDosRelatoriosSchema.safeParse({ ...opcoes, plano: [{ ...opcoes.plano[0], natureza: "outra" }] }).success, false);
   assert.equal(opcoesDosRelatoriosSchema.safeParse({ ...opcoes, clientes: undefined }).success, false);
+});
+
+test("os lados do relatório: o tipo menos o que cliente e fornecedor excluem; os dois juntos não deixam lado (PLU-360 rev.)", () => {
+  const ID = "00000000-0000-4000-8000-000000000001";
+  assert.deepEqual(ladosDoRelatorio("categorias", {}), ["entrada", "saida"]);
+  assert.deepEqual(ladosDoRelatorio("categorias", { tipo: "entrada" }), ["entrada"]);
+  assert.deepEqual(ladosDoRelatorio("categorias", { cliente: [ID] }), ["entrada"]);
+  assert.deepEqual(ladosDoRelatorio("categorias", { fornecedor: [ID] }), ["saida"]);
+  assert.deepEqual(ladosDoRelatorio("categorias", { cliente: [ID], fornecedor: [ID] }), []);
+  assert.deepEqual(ladosDoRelatorio("impostos", {}), ["saida"]);
+  assert.deepEqual(ladosDoRelatorio("cliente", { cliente: [ID] }), ["entrada"]);
+  assert.deepEqual(ladosDoRelatorio("fornecedor", { fornecedor: [ID] }), ["saida"]);
+  assert.deepEqual(ladosDoRelatorio("categorias", { cliente: [], fornecedor: [] }), ["entrada", "saida"]);
 });

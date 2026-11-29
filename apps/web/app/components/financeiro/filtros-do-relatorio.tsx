@@ -6,7 +6,7 @@ import { useId, useMemo, useState, type FormEvent, type ReactElement } from "rea
 
 import { ROTULO_DA_EMPRESA } from "../../lib/compras";
 import {
-  agrupamentoDoRelatorio, atalhoDoPeriodo, atalhosDoModal, baseDoRelatorio, diasDoPeriodo, modelos, obterModelo, resumoDaSelecao,
+  agrupamentoDoRelatorio, atalhoDoPeriodo, atalhosDoModal, baseDoRelatorio, diasDoPeriodo, ladosDoRelatorio, modelos, obterModelo, resumoDaSelecao,
   rotulosDasBases, rotulosDasJanelas, rotulosDasSituacoes, rotulosDosAgrupamentos, tipoDoRelatorio, type AtalhoDoModal, type Filtros, type Modelo,
 } from "../../lib/relatorios";
 import {
@@ -165,6 +165,8 @@ export function FiltrosDoRelatorio({ inicial, modelosDaEquipe, opcoes: dados, ho
             options={[todos, ...situacoes.map((value) => ({ value, label: rotulosDasSituacoes[value] }))]}
             onChange={(valor) => atualizar({ situacao: valor ? (valor as Filtros["situacao"]) : undefined })} /> : null}
         </div>
+        {ladosDoRelatorio(modelo, filtros).length === 0 ? <p className={styles.avisoDoFiltro} role="status">
+          Cliente e fornecedor juntos não deixam nenhuma entrada nem saída.</p> : null}
       </section> : null}
 
       <section className="ui-dialog-section">

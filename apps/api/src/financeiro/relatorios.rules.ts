@@ -4,6 +4,7 @@ import {
   baseDoRelatorio,
   faixasDeAtraso,
   janelaDoRelatorio,
+  ladosDoRelatorio,
   LIMITE_DE_JANELAS_POR_DIA,
   LIMITE_DE_MESES_DO_COMPARATIVO,
   resolverPeriodo,
@@ -158,9 +159,7 @@ export function parametrosDoRelatorio(definicao: DefinicaoDoRelatorio, hoje: str
   const tipo = tipoDoRelatorio(modelo, filtros);
   const clientes = filtros.cliente ?? [];
   const fornecedores = filtros.fornecedor ?? [];
-  const lados: TipoDeLancamento[] = [];
-  if (tipo !== "saida" && fornecedores.length === 0) lados.push("entrada");
-  if (tipo !== "entrada" && clientes.length === 0) lados.push("saida");
+  const lados = ladosDoRelatorio(modelo, filtros);
 
   let desde = inicioDoDiaEmManaus(periodo.de);
   let antes = inicioDoDiaSeguinteEmManaus(periodo.ate);

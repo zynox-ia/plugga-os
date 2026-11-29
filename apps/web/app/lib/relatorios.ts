@@ -1,5 +1,6 @@
 import {
   agrupamentoDoRelatorio as agrupamentoDoContrato, baseDoRelatorio as baseDoContrato, janelaDoRelatorio as janelaDoContrato,
+  ladosDoRelatorio as ladosDoContrato,
   modelosDoRelatorio, obterModeloDoRelatorio, resolverPeriodo, rotulosDosAtalhosDoPeriodoDoRelatorio,
   rotulosDasBasesDoRelatorio, rotulosDasFaixasDeAtraso, rotulosDasJanelasDoRelatorio, rotulosDasSituacoesDoRelatorio,
   rotulosDosAgrupamentosDoRelatorio, tipoDoRelatorio as tipoDoContrato,
@@ -40,6 +41,8 @@ export type AtalhoDoModal = keyof typeof atalhosDoModal;
 
 export const tipoDoRelatorio = (modelo: Modelo, filtros: Pick<Filtros, "tipo">): TipoDeLancamento | "" => tipoDoContrato(modelo, filtros) ?? "";
 export const baseDoRelatorio = baseDoContrato;
+/** Os lados que os filtros deixam (cliente só entrada, fornecedor só saída; os dois juntos, nenhum). */
+export const ladosDoRelatorio = ladosDoContrato;
 export const agrupamentoDoRelatorio = agrupamentoDoContrato;
 export const janelaDoRelatorio = janelaDoContrato;
 
@@ -239,16 +242,24 @@ export function itemDoContrato({ relatorio, resumo, erro }: RelatorioSalvoComRes
   };
 }
 
-/** O que o card e a lista mostram: o total do lado (ou o resultado), a contagem, a maior categoria e a proporção entre os lados. */
+/**
+ * O que o card e a lista mostram: o total do lado (ou o resultado), a contagem, a maior categoria e a proporção entre os
+ * lados. O lado efetivo vem da PRESENÇA dos dados, não do tipo da definição: um filtro de cliente deixa só as entradas
+ * (e fornecedor só as saídas) mesmo num relatório de "Entradas e saídas", e cliente com fornecedor não deixa lado
+ * nenhum (`semLados`). Lado nulo nunca vira zero.
+ */
 export function numerosDoCard(resumo: ResumoDoCard) {
-  const lado = resumo.tipo === "entrada" ? resumo.entradas : resumo.tipo === "saida" ? resumo.saidas : null;
-  const giro = (resumo.entradas?.total ?? 0) + (resumo.saidas?.total ?? 0);
+  const { entradas, saidas } = resumo;
+  const tipo: TipoDeLancamento | null = entradas && saidas ? null : entradas ? "entrada" : saidas ? "saida" : null;
+  const lado = tipo === "entrada" ? entradas : tipo === "saida" ? saidas : null;
+  const giro = (entradas?.total ?? 0) + (saidas?.total ?? 0);
   return {
-    tipo: resumo.tipo,
+    tipo,
+    semLados: !entradas && !saidas,
     lado: lado?.total ?? 0,
-    lancamentos: (resumo.entradas?.quantidade ?? 0) + (resumo.saidas?.quantidade ?? 0),
+    lancamentos: (entradas?.quantidade ?? 0) + (saidas?.quantidade ?? 0),
     maior: lado?.maior ?? null,
-    parteDasEntradas: giro ? (resumo.entradas?.total ?? 0) / giro : 0.5,
+    parteDasEntradas: giro ? (entradas?.total ?? 0) / giro : 0.5,
   };
 }
 

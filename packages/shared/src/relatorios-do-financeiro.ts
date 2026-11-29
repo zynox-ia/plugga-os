@@ -175,6 +175,21 @@ export function tipoDoRelatorio(modelo: ModeloDeRelatorio, filtros: Pick<Filtros
   return obterModeloDoRelatorio(modelo).tipoFixo ?? filtros.tipo ?? null;
 }
 
+/**
+ * Os lados que o relatório lê: o `tipo`, menos o que os filtros excluem (cliente só existe na entrada, fornecedor só na
+ * saída). Cliente e fornecedor juntos não deixam lado nenhum. A API e a tela usam a mesma regra.
+ */
+export function ladosDoRelatorio(
+  modelo: ModeloDeRelatorio,
+  filtros: { tipo?: TipoDeLancamento | undefined; cliente?: readonly string[] | undefined; fornecedor?: readonly string[] | undefined },
+): TipoDeLancamento[] {
+  const tipo = tipoDoRelatorio(modelo, filtros);
+  const lados: TipoDeLancamento[] = [];
+  if (tipo !== "saida" && !filtros.fornecedor?.length) lados.push("entrada");
+  if (tipo !== "entrada" && !filtros.cliente?.length) lados.push("saida");
+  return lados;
+}
+
 /** A base de data do relatório: a fixa do modelo, senão o filtro, senão realizado. */
 export function baseDoRelatorio(modelo: ModeloDeRelatorio, filtros: Pick<FiltrosDeUmModelo, "base">): BaseDoRelatorio {
   return obterModeloDoRelatorio(modelo).baseFixa ?? filtros.base ?? "realizado";
