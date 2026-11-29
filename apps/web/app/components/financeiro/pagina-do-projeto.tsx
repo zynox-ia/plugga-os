@@ -1,15 +1,15 @@
 "use client";
 
-import { ArrowDownToLine, ArrowUpFromLine } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { comEntradasNovas, comSaidasNovas, hrefDoProjeto, type Projeto } from "../../lib/prototipo-centro-de-custo";
-import { BotaoDaCapa } from "./capa-do-projeto";
+import { Button } from "../ui";
 import { NovaDespesa, saidasNovasDe, useSaidasNovas } from "./nova-despesa";
 import { entradasNovasDe, NovaEntradaDoProjeto, useEntradasNovas } from "./nova-entrada-do-projeto";
 import { ProjetoDoCentroDeCusto, type TelasDeOrigem } from "./projeto-do-centro-de-custo";
 
-/** A página inteira do projeto (PLU-362), com a Nova entrada e a Nova saída: a forma anterior à ficha em modal, mantida para comparar. */
+/** Página inteira do projeto, com criação de entradas e saídas nas respectivas seções. */
 export function PaginaDoProjeto({ projeto, outros, abre }: { projeto: Projeto; outros: readonly Projeto[]; abre: TelasDeOrigem }) {
   const novas = useEntradasNovas();
   const despesasNovas = useSaidasNovas();
@@ -19,10 +19,8 @@ export function PaginaDoProjeto({ projeto, outros, abre }: { projeto: Projeto; o
   const p = comSaidasNovas(comEntradasNovas(projeto, entradasNovasDe(novas, projeto.id)), saidasNovasDe(despesasNovas, projeto.id));
   return <>
     <ProjetoDoCentroDeCusto projeto={p} outros={outros} abre={abre} hrefDe={hrefDoProjeto}
-      acao={<>
-        <BotaoDaCapa tom="entrada" icone={<ArrowDownToLine />} rotulo="Nova entrada" curto="Entrada" onClick={() => setCriando("entrada")} />
-        <BotaoDaCapa tom="saida" icone={<ArrowUpFromLine />} rotulo="Nova saída" curto="Saída" onClick={() => setCriando("saida")} />
-      </>}
+      acaoEntrada={<Button icon={<Plus size={16} />} onClick={() => setCriando("entrada")}>Nova entrada</Button>}
+      acaoSaida={<Button icon={<Plus size={16} />} onClick={() => setCriando("saida")}>Nova saída</Button>}
       aviso={aviso ? <p className="aviso aviso--sucesso" role="status">{aviso}</p> : null} />
     {criando === "entrada" ? <NovaEntradaDoProjeto projeto={projeto} aoFechar={() => setCriando(null)}
       aoCriar={() => { setCriando(null); setAviso("Entrada criada em Lançamentos, vinculada a este projeto."); }} /> : null}

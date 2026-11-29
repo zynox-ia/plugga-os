@@ -84,9 +84,9 @@ export function FichaDoProjeto({ projeto: p, outros, abre, hrefDe, aoFechar }: {
         <div className={styles.painel}>
           {aba === "geral" ? <VisaoGeralDoProjeto projeto={p} outros={outros} abre={abre} hrefDe={hrefDe} hoje={hojeEmManaus()} vazio={projetoVazio(p)} aoVerTodos={irPara} /> : null}
           {aba === "entradas" ? <EntradasDoProjeto projeto={p} abre={abre}
-            acao={<Button size="sm" icon={<Plus size={14} />} onClick={() => setCriando("entrada")}>Nova entrada</Button>} /> : null}
+            acao={<Button icon={<Plus size={16} />} onClick={() => setCriando("entrada")}>Nova entrada</Button>} /> : null}
           {aba === "saidas" ? <SaidasDoProjeto projeto={p} abre={abre}
-            acao={<Button size="sm" icon={<Plus size={14} />} onClick={() => setCriando("saida")}>Nova saída</Button>} /> : null}
+            acao={<Button icon={<Plus size={16} />} onClick={() => setCriando("saida")}>Nova saída</Button>} /> : null}
           {aba === "material" ? <MaterialDoProjeto projeto={p} abre={abre} /> : null}
           {aba === "compras" ? <ComprasDoProjeto projeto={p} abre={abre} /> : null}
         </div>

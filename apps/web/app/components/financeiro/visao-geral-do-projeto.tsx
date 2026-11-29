@@ -146,7 +146,7 @@ export function CartaoDoCliente({ projeto: p, outros, abre, hrefDe }: { projeto:
       <div><dt><Building2 size={13} aria-hidden="true" />Empresa</dt><dd><span className={`${styles.empresa} ${p.empresa === "waze" ? styles.waze : ""}`}>{ROTULO_DA_EMPRESA[p.empresa]}</span></dd></div>
       <div><dt><ClipboardList size={13} aria-hidden="true" />Tipo</dt><dd>{ROTULO_DA_CLASSE[p.classe]}</dd></div>
       <div><dt><CalendarDays size={13} aria-hidden="true" />Início</dt><dd>{p.inicio ? dataCurta(p.inicio) : "—"}</dd></div>
-      <div><dt><HardHat size={13} aria-hidden="true" />Responsável</dt><dd>{p.responsavel ? <><span className={styles.iniciais} aria-hidden="true">{iniciais(p.responsavel)}</span>{p.responsavel}</> : "—"}</dd></div>
+      <div><dt><HardHat size={13} aria-hidden="true" />Responsável</dt><dd>{p.responsavel ? <span className={styles.responsavel}><span className={styles.iniciais} aria-hidden="true">{iniciais(p.responsavel)}</span><span className={styles.nomeResponsavel}>{p.responsavel}</span></span> : "—"}</dd></div>
       <div><dt><Wallet size={13} aria-hidden="true" />Orçamento</dt><dd>{p.orcamento ? reais(p.orcamento) : "Sem orçamento"}</dd></div>
       <div><dt><Scale size={13} aria-hidden="true" />Resultado previsto</dt><dd className={r.resultadoPrevisto < 0 ? styles.negativo : undefined}>{reais(r.resultadoPrevisto)}</dd></div>
     </dl>

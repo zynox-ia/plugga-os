@@ -128,13 +128,10 @@ a.cliente:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 
 .voltar a:hover { color: var(--ui-primary); }
 .voltar a:focus { outline: none; }
 .voltar a:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; border-radius: 4px; }
-.paginaAbas { border-bottom: 0; padding-bottom: 0; }
+.visaoNaPagina { display: grid; gap: 12px; min-width: 0; }
+.visaoNaPagina > h2 { margin: 0; color: var(--ui-text); font-size: 16px; font-weight: 600; }
 
 /* ---------------------------------------------------------------- telas menores */
-
-@media (max-width: 900px) {
-  .pagina .capa { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "avatar nome" "acoes acoes"; }
-}
 
 @media (max-width: 768px) {
   .modal:global(.modal) { width: calc(100vw - 16px); max-width: calc(100vw - 16px); height: calc(100dvh - 16px); max-height: calc(100dvh - 16px); }
