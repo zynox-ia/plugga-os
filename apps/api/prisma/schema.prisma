@@ -279,6 +279,7 @@ model User {
   notasFiscaisCanceladas         NotaFiscal[]                @relation("NotaFiscalCanceladaPor")
   notasFiscaisExcluidas          NotaFiscal[]                @relation("NotaFiscalExcluidaPor")
   historicoDeNotasFiscais        HistoricoDeNotaFiscal[]
+  relatoriosDoFinanceiro         RelatorioDoFinanceiro[]     @relation("RelatorioDoFinanceiroCriadoPor")
   conexaoGoogleCalendar          ConexaoGoogleCalendar?
   activityRounds                 ActivityRound[]
   uploadedLeadDocuments          LeadDocument[]              @relation("LeadDocumentUploader")
@@ -3373,6 +3374,30 @@ model HistoricoDeNotaFiscal {
 
   @@index([notaFiscalId, em], map: "historico_de_nota_fiscal_nota_idx")
   @@map("historico_de_nota_fiscal")
+}
+
+/// Relatório ou modelo salvo da equipe do Financeiro (PLU-360, R4): só a definição (modelo, filtros e período, que é
+/// um atalho OU duas datas); os valores são sempre recalculados ao abrir. `filtros` é validado pelo contrato do
+/// modelo (`filtrosDoRelatorioSchema`); o banco confere a espécie, o modelo e o período (CHECK). O autor e a
+/// espécie não mudam (gatilho). `updated_at` é do banco (gatilho): o "Gerado em" da tela. Sem `@updatedAt`
+/// para o Prisma não mandar o campo. O índice `(especie, updated_at DESC)` vive só no SQL.
+model RelatorioDoFinanceiro {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  criadoPorId String    @map("criado_por_id") @db.Uuid
+  especie     String
+  nome        String
+  modelo      String
+  filtros     Json      @default("{}") @db.JsonB
+  atalho      String?
+  de          DateTime? @db.Date
+  ate         DateTime? @db.Date
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  criadoPor User @relation("RelatorioDoFinanceiroCriadoPor", fields: [criadoPorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([criadoPorId], map: "relatorios_do_financeiro_criado_por_id_idx")
+  @@map("relatorios_do_financeiro")
 }
 
 /// As UCs listadas dentro da cobrança (F3).
