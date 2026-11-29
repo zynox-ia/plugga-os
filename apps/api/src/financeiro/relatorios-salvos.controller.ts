@@ -1,9 +1,11 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import {
   criarRelatorioSchema,
   editarRelatorioSchema,
+  listarRelatoriosSalvosQuerySchema,
   type CriarRelatorio,
   type EditarRelatorio,
+  type ListarRelatoriosSalvosQuery,
   type ListarRelatoriosSalvosResposta,
   type RelatorioSalvo,
 } from "@plugga/shared";
@@ -31,9 +33,10 @@ import { RelatoriosSalvosService } from "./relatorios-salvos.service";
 export class RelatoriosSalvosController {
   constructor(@Inject(RelatoriosSalvosService) private readonly servico: RelatoriosSalvosService) {}
 
+  /** `?especie=relatorio|modelo`: cada espécie com o próprio teto; os modelos vêm sem resumo. */
   @Get()
-  listar(): Promise<ListarRelatoriosSalvosResposta> {
-    return this.servico.listar();
+  listar(@Query(new ZodValidationPipe(listarRelatoriosSalvosQuerySchema)) query: ListarRelatoriosSalvosQuery): Promise<ListarRelatoriosSalvosResposta> {
+    return this.servico.listar(query.especie);
   }
 
   @Get(":id")

@@ -27,6 +27,8 @@ import styles from "./relatorios.module.css";
 
 export type AcoesDoRelatorio = {
   hoje: string;
+  /** Quantos relatórios existem; passando dos que a lista traz (o teto), o rodapé diz "Mostrando N de TOTAL". */
+  total: number;
   /** Editar só aparece para o autor e para a gerência; o banco recusa o resto. */
   podeEditar: (relatorio: RelatorioSalvo) => boolean;
   aoAbrir: (relatorio: RelatorioSalvo) => void;
@@ -100,10 +102,18 @@ function CardDoRelatorio({ item, indice, ...acoes }: { item: ItemDoRelatorio; in
   </article>;
 }
 
+const quantosRelatorios = (n: number) => (n === 1 ? "relatório" : "relatórios");
+/** "Mostrando 200 de 230 relatórios", só quando a lista passa do teto. */
+const Mostrando = ({ mostrados, total }: { mostrados: number; total: number }) =>
+  <>Mostrando <strong>{mostrados}</strong>{total > mostrados ? ` de ${total}` : ""} {quantosRelatorios(total > mostrados ? total : mostrados)}</>;
+
 export function CardsDosRelatorios({ itens, ...acoes }: { itens: ItemDoRelatorio[] } & AcoesDoRelatorio) {
   return <div className={cards.areaCards}><div className={cards.grade}>
     {itens.map((item, indice) => <CardDoRelatorio key={item.relatorio.id} item={item} indice={indice} {...acoes} />)}
-  </div></div>;
+  </div>
+  {acoes.total > itens.length ? <nav className={`lista-paginacao ${styles.rodapeDosCards}`} aria-label="Paginação dos relatórios">
+    <span className="lista-paginacao-info" role="status"><Mostrando mostrados={itens.length} total={acoes.total} /></span>
+  </nav> : null}</div>;
 }
 
 function Valor({ centavos, classe, nota }: { centavos: number | null; classe?: string | undefined; nota?: string | undefined }) {
@@ -157,7 +167,7 @@ export function ListaDosRelatorios({ itens, ...acoes }: { itens: ItemDoRelatorio
         </ShellTable>
       </div>
       <nav className="lista-paginacao" aria-label="Paginação dos relatórios">
-        <span className="lista-paginacao-info" role="status">Mostrando <strong>{itens.length}</strong> {itens.length === 1 ? "relatório" : "relatórios"}</span>
+        <span className="lista-paginacao-info" role="status"><Mostrando mostrados={itens.length} total={acoes.total} /></span>
       </nav>
     </ShellCard>
   </div>;

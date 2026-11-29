@@ -51,10 +51,11 @@ const URL_DOS_SALVOS = "/api/financeiro/relatorios/salvos";
 /**
  * Relatórios do Financeiro (PLU-360): a lista de relatórios da equipe (cards ou lista) com o resumo de cada um, lido
  * pelo servidor na sessão de quem abre. Novo, Editar e "Salvar também como modelo" gravam pela API e a lista é lida
- * de novo; a ficha busca o resultado ao abrir. Os modelos da equipe são os relatórios salvos de espécie `modelo`.
+ * de novo; a ficha busca o resultado ao abrir. Os modelos da equipe são os relatórios salvos de espécie `modelo`, lidos à parte:
+ * os relatórios passam do teto da lista sem fazer um modelo sumir do seletor, e a lista diz "Mostrando N de TOTAL" quando passam.
  */
-export function RelatoriosView({ hoje, itens, opcoes, usuarioId, gerencia }: {
-  hoje: string; itens: ItemDoRelatorio[]; opcoes: OpcoesDosRelatorios; usuarioId: string; gerencia: boolean;
+export function RelatoriosView({ hoje, itens, total, modelosDaEquipe, opcoes, usuarioId, gerencia }: {
+  hoje: string; itens: ItemDoRelatorio[]; total: number; modelosDaEquipe: readonly RelatorioSalvo[]; opcoes: OpcoesDosRelatorios; usuarioId: string; gerencia: boolean;
 }) {
   const router = useRouter();
   const [aberto, setAberto] = useState<RelatorioSalvo | null>(null);
@@ -66,9 +67,7 @@ export function RelatoriosView({ hoje, itens, opcoes, usuarioId, gerencia }: {
   const [base, setBase] = useState("");
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 8000); return () => clearTimeout(t); }, [aviso]);
 
-  const relatorios = itens.filter(({ relatorio }) => relatorio.especie === "relatorio");
-  const modelosDaEquipe = itens.filter(({ relatorio }) => relatorio.especie === "modelo").map(({ relatorio }) => relatorio);
-  const visiveis = relatorios.filter(({ relatorio }) => normalizar(relatorio.nome).includes(normalizar(busca.trim()))
+  const visiveis = itens.filter(({ relatorio }) => normalizar(relatorio.nome).includes(normalizar(busca.trim()))
     && (!empresa || (empresaUnica(relatorio.filtros) ?? SEM_EMPRESA) === empresa)
     && (!base || baseDoItem({ relatorio, resumo: null }) === base));
   const filtrosDaTela = [
@@ -80,7 +79,7 @@ export function RelatoriosView({ hoje, itens, opcoes, usuarioId, gerencia }: {
   const quantosFiltros = [empresa, base, busca.trim()].filter(Boolean).length;
   const limpar = () => { setBusca(""); setEmpresa(""); setBase(""); };
   const podeEditar = (relatorio: RelatorioSalvo) => podeMexerNoRelatorio(relatorio, { usuarioId, gerencia });
-  const acoes: AcoesDoRelatorio = { hoje, podeEditar, aoAbrir: setAberto, aoEditar: (r) => setConfigurando({ inicial: r }) };
+  const acoes: AcoesDoRelatorio = { hoje, total, podeEditar, aoAbrir: setAberto, aoEditar: (r) => setConfigurando({ inicial: r }) };
 
   /** Grava o relatório (e, se pedido, o modelo); devolve a causa da falha ou `null` quando tudo foi salvo. */
   async function gerar({ nome, ...definicao }: DadosDoRelatorio, nomeDoModelo?: string): Promise<string | null> {

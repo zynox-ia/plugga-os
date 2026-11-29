@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import type { CriarRelatorio, EditarRelatorio, NomeDeEventoDoCatalogo, RelatorioSalvo } from "@plugga/shared";
+import type { CriarRelatorio, EditarRelatorio, EspecieDeRelatorio, NomeDeEventoDoCatalogo, RelatorioSalvo } from "@plugga/shared";
 
 import { AuditAppender } from "../audit/audit-appender";
 import { AcessoNegado, NaoEncontrado } from "../common/errors/dominio";
@@ -28,12 +28,13 @@ export class PrismaRelatoriosSalvosRepository {
     @Inject(AuditAppender) private readonly auditoria: AuditAppender,
   ) {}
 
-  /** Os mais recentes (até `limite`), o mais novo primeiro, e quantos existem. */
-  async listar(limite: number): Promise<{ itens: RelatorioSalvo[]; total: number }> {
+  /** Os mais recentes (até `limite`), o mais novo primeiro, e quantos existem — só da espécie pedida, ou das duas sem ela. */
+  async listar(limite: number, especie?: EspecieDeRelatorio): Promise<{ itens: RelatorioSalvo[]; total: number }> {
+    const where = especie ? { especie } : {};
     return this.prisma.comContexto(async (tx) => {
       const [linhas, total] = await Promise.all([
-        tx.relatorioDoFinanceiro.findMany({ orderBy: [{ updatedAt: "desc" }, { id: "asc" }], take: limite }),
-        tx.relatorioDoFinanceiro.count(),
+        tx.relatorioDoFinanceiro.findMany({ where, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], take: limite }),
+        tx.relatorioDoFinanceiro.count({ where }),
       ]);
       const autores = await this.autoresDe(tx, linhas);
       return { itens: linhas.map((linha) => paraRelatorioSalvo(linha, autores.get(linha.criadoPorId) ?? SEM_NOME)), total };

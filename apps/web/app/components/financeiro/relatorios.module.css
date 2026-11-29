@@ -201,6 +201,7 @@
 .erroDoCard { margin: 0; padding-top: 10px; border-top: 1px solid var(--ui-divider); color: var(--ui-danger); font-size: 13px; line-height: 18px; }
 .semLadosDoCard { margin: 0; padding-top: 10px; border-top: 1px solid var(--ui-divider); color: var(--ui-muted); font-size: 13px; line-height: 18px; }
 .semLadosDaLista { display: block; color: var(--ui-muted); font-size: 12px; line-height: 16px; }
+.rodapeDosCards { margin-block-start: 16px; }
 .erroDaLista { display: block; color: var(--ui-danger); font-size: 12px; line-height: 16px; }
 .autorDoCard, .autorDaLista { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notaDeErro { color: var(--ui-danger); }

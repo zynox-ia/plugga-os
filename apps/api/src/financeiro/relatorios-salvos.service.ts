@@ -1,10 +1,12 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
+  LIMITE_DOS_MODELOS_DA_EQUIPE,
   LIMITE_DOS_RELATORIOS_SALVOS,
   listarRelatoriosSalvosRespostaSchema,
   relatorioSalvoSchema,
   type CriarRelatorio,
   type EditarRelatorio,
+  type EspecieDeRelatorio,
   type ListarRelatoriosSalvosResposta,
   type RelatorioSalvo,
 } from "@plugga/shared";
@@ -28,15 +30,22 @@ export class RelatoriosSalvosService {
     @Inject(RELOGIO_DO_FINANCEIRO) private readonly agora: Relogio,
   ) {}
 
-  async listar(): Promise<ListarRelatoriosSalvosResposta> {
+  /**
+   * A lista: cada espécie tem o próprio teto (`especie`), para um modelo não sumir depois de 200 relatórios novos nem
+   * ocupar vaga de card. Só os relatórios exibidos são resumidos; o modelo da equipe vai sem resumo.
+   */
+  async listar(especie?: EspecieDeRelatorio): Promise<ListarRelatoriosSalvosResposta> {
     const hoje = diaEmManaus(this.agora());
-    const { itens, total } = await this.repositorio.listar(LIMITE_DOS_RELATORIOS_SALVOS);
-    const resumos = await this.resumidor.resumir(itens, hoje);
-    if (resumos.length !== itens.length) throw new Error("o resumidor de relatórios devolveu um número de resumos diferente do de relatórios");
+    const { itens, total } = await this.repositorio.listar(especie === "modelo" ? LIMITE_DOS_MODELOS_DA_EQUIPE : LIMITE_DOS_RELATORIOS_SALVOS, especie);
+    const aResumir = itens.filter((relatorio) => relatorio.especie === "relatorio");
+    const resumos = await this.resumidor.resumir(aResumir, hoje);
+    if (resumos.length !== aResumir.length) throw new Error("o resumidor de relatórios devolveu um número de resumos diferente do de relatórios");
+    let proximo = 0;
     return listarRelatoriosSalvosRespostaSchema.parse({
       hoje,
-      itens: itens.map((relatorio, i) => {
-        const resumo = resumos[i]!;
+      itens: itens.map((relatorio) => {
+        if (relatorio.especie === "modelo") return { relatorio, resumo: null };
+        const resumo = resumos[proximo++]!;
         return "erro" in resumo ? { relatorio, resumo: null, erro: resumo.erro } : { relatorio, resumo };
       }),
       total,

@@ -250,7 +250,7 @@ describe.skipIf(!HABILITADO)("relatórios salvos do financeiro no Postgres", () 
     const a = await criar("autor", "lista A", { periodo: { atalho: "mes" } });
     const b = await criar("colega", "lista B", { periodo: { de: "2037-03-01", ate: "2037-03-31" } });
     await editarComo("autor", a.id, { nome: nome("lista A, editada"), periodo: { atalho: "mes" }, filtros: { empresa: ["plugga"] } });
-    const resposta = listarRelatoriosSalvosRespostaSchema.parse(await como("colega", () => servico.listar()));
+    const resposta = listarRelatoriosSalvosRespostaSchema.parse(await como("colega", () => servico.listar("relatorio")));
     expect(resposta.hoje).toBe("2037-04-02");
     const meus = resposta.itens.filter((i) => [a.id, b.id].includes(i.relatorio.id));
     // O editado por último é o primeiro (updated_at desc).
@@ -267,6 +267,50 @@ describe.skipIf(!HABILITADO)("relatórios salvos do financeiro no Postgres", () 
     expect(cortada.itens).toHaveLength(2);
     expect(cortada.total).toBeGreaterThanOrEqual(2);
     expect(cortada.itens.map((i) => i.id)).toEqual(resposta.itens.slice(0, 2).map((i) => i.relatorio.id));
+  }, PRAZO_MS);
+
+  it("cada espécie tem o próprio teto: 201+ relatórios novos não escondem o modelo e os modelos não ocupam vaga de card", async () => {
+    // Direto no banco, em massa e no passado (2001–2002), para a lista real não mudar para as outras suítes: o modelo é o mais
+    // antigo, atrás de 205 relatórios; 205 modelos de massa mostram o teto próprio dos modelos.
+    // (O gatilho do banco leva o updated_at a now() em todo UPDATE; por isso o antigo já nasce no passado.)
+    const [{ id: idDoAntigo }] = await prisma.$queryRaw<{ id: string }[]>`
+      INSERT INTO relatorios_do_financeiro (criado_por_id, especie, nome, modelo, filtros, atalho, created_at, updated_at)
+      VALUES (${pessoas.autor}::uuid, 'modelo', ${nome("modelo antigo")}, 'fluxo', '{}'::jsonb, 'mes', timestamptz '2001-01-01 00:00:00+00', timestamptz '2001-01-01 00:00:00+00')
+      RETURNING id::text`;
+    const antigo = { id: idDoAntigo! };
+    const massa = (especie: string, quantos: number, inicio: string) => prisma.$executeRaw`
+      INSERT INTO relatorios_do_financeiro (criado_por_id, especie, nome, modelo, filtros, atalho, created_at, updated_at)
+      SELECT ${pessoas.autor}::uuid, ${especie}, ${marca} || ' massa ' || ${especie} || ' ' || n, 'categorias', '{}'::jsonb, 'mes',
+             ${inicio}::timestamptz, ${inicio}::timestamptz + (n || ' minutes')::interval
+      FROM generate_series(1, ${quantos}::int) n`;
+    await massa("relatorio", 205, "2002-01-01 00:00:00+00");
+    await massa("modelo", 205, "2001-06-01 00:00:00+00");
+    const relatoriosNoBanco = await prisma.relatorioDoFinanceiro.count({ where: { especie: "relatorio" } });
+    const modelosNoBanco = await prisma.relatorioDoFinanceiro.count({ where: { especie: "modelo" } });
+
+    // Os relatórios: 200 (o teto), todos relatórios, só eles resumidos, e o total diz que existem mais.
+    const relatorios = listarRelatoriosSalvosRespostaSchema.parse(await como("colega", () => servico.listar("relatorio")));
+    expect(relatorios.itens).toHaveLength(200);
+    expect(relatorios.itens.every((i) => i.relatorio.especie === "relatorio" && i.resumo !== null)).toBe(true);
+    expect(relatorios.total).toBe(relatoriosNoBanco);
+    expect(relatorios.total).toBeGreaterThanOrEqual(205);
+    expect(recebidoPeloResumidor?.definicoes).toHaveLength(200);
+
+    // Os modelos: o teto é deles, sem resumo, e o resumidor não é chamado para nenhum. O modelo antigo fica de fora só pelo
+    // teto dos modelos (205 mais novos), nunca pelos relatórios.
+    const modelos = listarRelatoriosSalvosRespostaSchema.parse(await como("colega", () => servico.listar("modelo")));
+    expect(modelos.itens).toHaveLength(200);
+    expect(modelos.itens.every((i) => i.relatorio.especie === "modelo" && i.resumo === null && i.erro === undefined)).toBe(true);
+    expect(modelos.total).toBe(modelosNoBanco);
+    expect(recebidoPeloResumidor?.definicoes).toHaveLength(0);
+
+    // Sem os 205 modelos de massa (o caso real: poucos modelos), o modelo mais antigo aparece mesmo atrás de 205 relatórios.
+    await prisma.relatorioDoFinanceiro.deleteMany({ where: { nome: { startsWith: `${marca} massa modelo` } } });
+    const soModelos = await como("colega", () => servico.listar("modelo"));
+    expect(soModelos.itens.map((i) => i.relatorio.id)).toContain(antigo.id);
+    const misturada = await como("colega", () => servico.listar());
+    expect(misturada.itens.map((i) => i.relatorio.id)).not.toContain(antigo.id);
+    await prisma.relatorioDoFinanceiro.deleteMany({ where: { nome: { startsWith: `${marca} massa` } } });
   }, PRAZO_MS);
 
   it("um resumidor que devolve menos resumos que relatórios não vira lista pela metade", async () => {

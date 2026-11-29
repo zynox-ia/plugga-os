@@ -5,7 +5,7 @@ import {
   agrupamentoDoRelatorio, baseDoRelatorio, criarRelatorioSchema, definicaoDoRelatorioSchema, editarRelatorioSchema, filtrosDoRelatorioSchema,
   janelaDoRelatorio, lancamentosDaLinhaSchema, listarRelatoriosSalvosRespostaSchema, modelosDeRelatorio, modelosDoRelatorio,
   obterModeloDoRelatorio, opcoesDosRelatoriosSchema, periodoDoRelatorioSchema, relatorioSalvoSchema, resolverAtalhoDoPeriodo,
-  ladosDoRelatorio, resolverPeriodo, resultadoDoRelatorioSchema, resumoDoRelatorioSchema, tipoDoRelatorio,
+  ladosDoRelatorio, LIMITE_DOS_MODELOS_DA_EQUIPE, listarRelatoriosSalvosQuerySchema, resolverPeriodo, resultadoDoRelatorioSchema, resumoDoRelatorioSchema, tipoDoRelatorio,
 } from "../dist/relatorios-do-financeiro.js";
 
 const ID = "6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
@@ -351,4 +351,21 @@ test("os lados do relatório: o tipo menos o que cliente e fornecedor excluem; o
   assert.deepEqual(ladosDoRelatorio("cliente", { cliente: [ID] }), ["entrada"]);
   assert.deepEqual(ladosDoRelatorio("fornecedor", { fornecedor: [ID] }), ["saida"]);
   assert.deepEqual(ladosDoRelatorio("categorias", { cliente: [], fornecedor: [] }), ["entrada", "saida"]);
+});
+
+test("o modelo da equipe vai sem resumo na lista, e a lista aceita o filtro de espécie (PLU-360 rev.)", () => {
+  const modelo = {
+    id: ID, especie: "modelo", nome: "Fechamento", modelo: "categorias", filtros: {}, periodo: { atalho: "mes" },
+    autor: AUTOR, createdAt: "2026-11-29T14:00:00.000Z", updatedAt: "2026-11-29T15:30:00.000Z",
+  };
+  const lista = (item: object) => listarRelatoriosSalvosRespostaSchema.safeParse({ hoje: "2026-11-29", itens: [item], total: 1 });
+  assert.equal(lista({ relatorio: modelo, resumo: null }).success, true);
+  assert.equal(lista({ relatorio: modelo, resumo: null, erro: "x" }).success, false);
+  const resumo = { periodo: { de: "2026-11-01", ate: "2026-11-30" }, base: "realizado", tipo: null, entradas: null, saidas: null, saldo: null };
+  assert.equal(lista({ relatorio: modelo, resumo }).success, false);
+  assert.deepEqual(listarRelatoriosSalvosQuerySchema.parse({ especie: "modelo" }), { especie: "modelo" });
+  assert.deepEqual(listarRelatoriosSalvosQuerySchema.parse({}), {});
+  assert.equal(listarRelatoriosSalvosQuerySchema.safeParse({ especie: "rascunho" }).success, false);
+  assert.equal(listarRelatoriosSalvosQuerySchema.safeParse({ especie: "modelo", x: "1" }).success, false);
+  assert.equal(LIMITE_DOS_MODELOS_DA_EQUIPE, 200);
 });

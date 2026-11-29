@@ -265,8 +265,12 @@ export const fetchProjetosDoCentroDeCusto = (consulta: Record<string, string | u
 export const fetchProjetoDoCentroDeCusto = (projetoId: string) =>
   lerApi("/financeiro/centro-de-custo/:projetoId", projetoDoCentroRespostaSchema, { projetoId });
 
-/** GET /financeiro/relatorios/salvos: os relatórios e modelos da equipe, cada um com o resumo calculado na sessão de quem lê (PLU-360). */
-export const fetchRelatoriosSalvos = () => lerApi("/financeiro/relatorios/salvos", listarRelatoriosSalvosRespostaSchema);
+/**
+ * GET /financeiro/relatorios/salvos?especie=: os relatórios (cada um com o resumo calculado na sessão de quem lê) ou os modelos
+ * da equipe (sem resumo), cada espécie com o próprio teto (PLU-360).
+ */
+export const fetchRelatoriosSalvos = (especie: "relatorio" | "modelo") =>
+  lerApi("/financeiro/relatorios/salvos", listarRelatoriosSalvosRespostaSchema, {}, { consulta: { especie } });
 
 /** GET /financeiro/relatorios/opcoes: o plano de contas e as listas dos filtros do relatório (PLU-360). */
 export const fetchOpcoesDosRelatorios = () => lerApi("/financeiro/relatorios/opcoes", opcoesDosRelatoriosSchema);

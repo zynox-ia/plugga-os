@@ -33,6 +33,8 @@ const percentual = z.string().regex(/^\d{1,3}\.\d$/);
 export const LIMITE_DAS_LISTAS_DO_FILTRO = 50;
 export const LIMITE_DAS_OPCOES_DO_RELATORIO = 500;
 export const LIMITE_DOS_RELATORIOS_SALVOS = 200;
+/** Os modelos da equipe do seletor do modal: teto próprio, que os relatórios não consomem. */
+export const LIMITE_DOS_MODELOS_DA_EQUIPE = 200;
 /** Os lançamentos de uma linha expandida. */
 export const LIMITE_DOS_LANCAMENTOS_DO_RELATORIO = 500;
 export const LIMITE_DE_JANELAS_POR_DIA = 366;
@@ -512,11 +514,24 @@ export const relatorioSalvoComResumoSchema = z.object({
   resumo: resumoDoRelatorioSchema.nullable(),
   erro: z.string().min(1).optional(),
 }).superRefine((item, ctx) => {
+  // O modelo da equipe é só um ponto de partida do seletor: não tem resumo e não tem erro de resumo.
+  if (item.relatorio.especie === "modelo") {
+    if (item.resumo !== null || item.erro !== undefined) ctx.addIssue({ code: "custom", path: ["resumo"], message: "O modelo da equipe não tem resumo." });
+    return;
+  }
   if ((item.resumo === null) !== (item.erro !== undefined)) {
     ctx.addIssue({ code: "custom", path: ["erro"], message: "O erro vem junto com o resumo nulo, e só nesse caso." });
   }
 });
 export type RelatorioSalvoComResumo = z.infer<typeof relatorioSalvoComResumoSchema>;
+
+/**
+ * `GET /financeiro/relatorios/salvos?especie=relatorio|modelo`. Cada espécie tem o próprio teto (`total` conta só a espécie):
+ * os relatórios (200) vêm com o resumo; os modelos (200) vêm sem. Sem `especie`, a lista mistura as duas (200, os mais
+ * recentes), e o modelo sem resumo.
+ */
+export const listarRelatoriosSalvosQuerySchema = z.object({ especie: especieDeRelatorioSchema.optional() }).strict();
+export type ListarRelatoriosSalvosQuery = z.infer<typeof listarRelatoriosSalvosQuerySchema>;
 
 export const listarRelatoriosSalvosRespostaSchema = z.object({
   hoje: diaDoCalendario,
