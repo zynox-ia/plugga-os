@@ -46,6 +46,15 @@ describe("exemplos dos protótipos fora da imagem (outputFileTracingExcludes)", 
   it("os exemplos conhecidos estão cobertos", () => {
     for (const nome of ["prototipo-centro-de-custo-exemplos.ts", "prototipo-relatorios-exemplos.ts", "propostas-exemplo.ts"]) assert.ok(excluido(path.join(APP, "app/lib", nome)), nome);
   });
+  it("o rastreador também exclui os exemplos de Relatórios com os separadores do Windows", () => {
+    const projeto = "C:\\repo\\apps\\web";
+    const arquivo = path.win32.join(projeto, "app/lib/prototipo-relatorios-exemplos.ts");
+    const opcoes = { dot: true, contains: true };
+    const globs = Object.entries(excludes)
+      .filter(([rota]) => picomatch(rota, opcoes)("/financeiro/relatorios"))
+      .flatMap(([, valores]) => valores.map((glob) => path.win32.join(projeto, glob)));
+    assert.ok(picomatch(globs, opcoes)(arquivo));
+  });
   it("o código real dos protótipos (portões, tipos, cálculos) não é excluído", () => {
     for (const nome of ["notas-fiscais.ts", "prototipo-centro-de-custo.ts", "prototipo-das-propostas.ts", "propostas.ts"]) {
       assert.equal(excluido(path.join(APP, "app/lib", nome)), false, nome);

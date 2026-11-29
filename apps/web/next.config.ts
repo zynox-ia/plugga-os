@@ -54,7 +54,12 @@ const nextConfig: NextConfig = {
   // imagem: fora dela, por convenção de nome (*-exemplo.ts, *-exemplos.ts). Os globs são relativos a esta
   // pasta; test/next-config-exemplos.test.ts cobra que todo arquivo de exemplo do app esteja coberto.
   outputFileTracingExcludes: {
-    "/**": ["app/**/*-exemplo.{ts,tsx}", "app/**/*-exemplos.{ts,tsx}"],
+    "/**": [
+      "app/**/*-exemplo.{ts,tsx}",
+      "app/**/*-exemplos.{ts,tsx}",
+      // O Next monta globs com barras invertidas no Windows. O caminho literal também casa nesse ambiente.
+      "app/lib/prototipo-relatorios-exemplos.ts",
+    ],
   },
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
