@@ -1,177 +1,186 @@
+
 "use client";
 
-import {
-  ArrowDownLeft, ArrowLeft, ArrowUpRight, ChevronRight, Copy, FileDown, FileText, FolderKanban,
-  Layers, Plus, ReceiptText, Save, SlidersHorizontal, Timer, Trash2, TrendingUp, Wallet,
-} from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { ArrowUpRight, Building2, CalendarDays, FileText, Filter, LayoutGrid, List, Pencil } from "lucide-react";
+import { useMemo, useState, type KeyboardEvent } from "react";
 
+import { baseDoRelatorio, gerarRelatorio, rotulosDasBases, type Lancamento, type RelatorioSalvo } from "../../lib/prototipo-relatorios";
 import { diaLegivel, rotuloDoPeriodo } from "../../lib/relatorios-do-financeiro";
-import {
-  filtrosIniciais, modelos, obterModelo, rotulosDaGranularidade, rotulosDasBases,
-  rotulosDasSituacoes, rotulosDosTipos, type Lancamento, type Modelo, type RelatorioSalvo,
-} from "../../lib/prototipo-relatorios";
-import { Button, Dialog, DropdownMenu, TextField } from "../ui";
-import { FiltrosDoPrototipoDeRelatorios } from "./filtros-do-prototipo-de-relatorios";
-import { ResultadoDoPrototipoDeRelatorios, VazioDosRelatorios } from "./resultado-do-prototipo-de-relatorios";
+import { BarraFixa, CampoDaFolha, classeDaPaginaComBarra } from "../barra-fixa";
+import clientes from "../clientes/tela-clientes.module.css";
+import lista from "../pipelines/lista-de-negocios.module.css";
+import pipelines from "../pipelines/tela-pipelines.module.css";
+import { ShellCard, ShellTable } from "../plugga-shell";
+import { FiltroComBusca } from "../suprimentos/menu-com-busca";
+import { Button, IconPlus, IconSearch } from "../ui";
+import centro from "./centro-de-custo.module.css";
+import { FiltrosDoPrototipoDeRelatorios, type ModeloSalvo } from "./filtros-do-prototipo-de-relatorios";
+import cards from "./lancamentos.module.css";
 import styles from "./prototipo-relatorios.module.css";
+import { ResultadoDoPrototipoDeRelatorios, ValoresDoRelatorio } from "./resultado-do-prototipo-de-relatorios";
 
-const icones = {
-  categorias: Layers, impostos: ReceiptText, fornecedor: ArrowUpRight, cliente: ArrowDownLeft,
-  projeto: FolderKanban, fluxo: Wallet, abertas: Timer, comparativo: TrendingUp,
-};
+const visoes = [{ value: "cards", label: "Cards", icon: <LayoutGrid size={15} /> }, { value: "lista", label: "Lista", icon: <List size={15} /> }];
+const semEmpresa = "Todas as empresas";
+const normalizar = (texto: string) => texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR");
 
-function resumoDosFiltros({ filtros, modelo }: RelatorioSalvo) {
-  const { de, ate, empresa, base, situacao, tipo, granularidade, ...demais } = filtros;
-  return [rotuloDoPeriodo(de, ate), empresa ?? "Todas as empresas",
-    rotulosDasBases[base ?? (modelo === "abertas" ? "vencimento" : "realizado")],
-    situacao && rotulosDasSituacoes[situacao], tipo && rotulosDosTipos[tipo],
-    granularidade && rotulosDaGranularidade[granularidade], ...Object.values(demais)].filter(Boolean).join(" · ");
+function navegarVisao(evento: KeyboardEvent<HTMLDivElement>) {
+  const botoes = evento.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+  const outro = evento.currentTarget.querySelector<HTMLButtonElement>('[aria-selected="false"]');
+  const proximo = evento.key === "Home" ? botoes[0] : evento.key === "End" ? botoes[1]
+    : ["ArrowLeft", "ArrowRight"].includes(evento.key) ? outro : null;
+  if (!proximo) return;
+  evento.preventDefault();
+  proximo.click();
+  proximo.focus();
 }
 
-function NomeDoRelatorio({ relatorio, title, aoFechar, aoSalvar }: {
-  relatorio: RelatorioSalvo; title: string; aoFechar: () => void; aoSalvar: (nome: string) => void;
-}) {
-  const id = useId();
-  const [nome, setNome] = useState(relatorio.nome);
-  return <Dialog title={title} icon={<Save />} onClose={aoFechar}
-    className={styles.dialogo} footer={<Button type="submit" form={id} disabled={!nome.trim()}>Salvar</Button>}>
-    <form id={id} onSubmit={(evento) => { evento.preventDefault(); if (nome.trim()) aoSalvar(nome.trim()); }}>
-      <TextField label="Nome" required maxLength={100} value={nome} onChange={(evento) => setNome(evento.target.value)} />
-    </form>
-  </Dialog>;
+type Item = { relatorio: RelatorioSalvo; resultado: ReturnType<typeof gerarRelatorio> };
+type Acoes = { aoAbrir: (relatorio: RelatorioSalvo) => void; aoEditar: (relatorio: RelatorioSalvo) => void };
+
+function AcoesDoRelatorio({ relatorio, aoAbrir, aoEditar }: { relatorio: RelatorioSalvo } & Acoes) {
+  return <>
+    <Button variant="secondary" size="sm" className={centro.botaoDoRodape} iconOnly icon={<Pencil />}
+      aria-label={`Editar ${relatorio.nome}`} title="Editar relatório" onClick={() => aoEditar(relatorio)} />
+    <Button variant="secondary" size="sm" className={centro.botaoDoRodape} iconOnly icon={<ArrowUpRight />}
+      aria-label={`Abrir ${relatorio.nome}`} title="Abrir relatório" onClick={() => aoAbrir(relatorio)} />
+  </>;
 }
 
-type Modal = { tipo: "modelos" | "exportar" }
-  | { tipo: "filtros" | "salvar" | "duplicar" | "apagar"; relatorio: RelatorioSalvo };
+function Metadados({ relatorio }: { relatorio: RelatorioSalvo }) {
+  const { filtros, modelo } = relatorio;
+  return <>{rotuloDoPeriodo(filtros.de, filtros.ate)}<br />{filtros.empresa ?? semEmpresa} · {rotulosDasBases[baseDoRelatorio(modelo, filtros)]}</>;
+}
 
-function ListaDeModelos({ aoEscolher }: { aoEscolher: (modelo: Modelo) => void }) {
-  return <ul className={styles.modelos}>{modelos.map(({ id, nome, descricao }) => {
-    const Icone = icones[id];
-    return <li key={id}><button type="button" className={styles.modelo} onClick={() => aoEscolher(id)}>
-      <span className={styles.icone}><Icone size={18} aria-hidden="true" /></span>
-      <span className={styles.textoDoModelo}><span>{nome}</span><small>{descricao}</small></span>
-      <ChevronRight size={16} aria-hidden="true" className={styles.setaDoModelo} />
-    </button></li>;
-  })}</ul>;
+function CardsDosRelatorios({ itens, ...acoes }: { itens: Item[] } & Acoes) {
+  return <div className={cards.grade}>
+    {itens.map(({ relatorio, resultado }) => <article key={relatorio.id} className={`shell-card ${cards.card} ${centro.cardCompacto}`}>
+      <div className={centro.topoDoCard}>
+        <span className={`${cards.caixa} ${centro.caixaCompacta}`} aria-hidden="true"><FileText size={18} /></span>
+        <div className={centro.quemDoCard}>
+          <h3><button className={styles.tituloDoCard} type="button" onClick={() => acoes.aoAbrir(relatorio)}>{relatorio.nome}</button></h3>
+          <p><Metadados relatorio={relatorio} /></p>
+        </div>
+      </div>
+      <dl className={`${centro.numerosDoCard} ${styles.numerosDoCard}`}>
+        <ValoresDoRelatorio resultado={resultado} />
+      </dl>
+      <footer className={`${cards.rodape} ${centro.rodapeCompacto}`}>
+        <span className={cards.prazo}><small>Gerado em <time dateTime={relatorio.geradoEm}>{diaLegivel(relatorio.geradoEm)}</time></small></span>
+        <AcoesDoRelatorio relatorio={relatorio} {...acoes} />
+      </footer>
+    </article>)}
+  </div>;
+}
+
+function ListaDosRelatorios({ itens, ...acoes }: { itens: Item[] } & Acoes) {
+  return <div className={`lista-negocios ${lista.lista}`}>
+    <ShellCard className="table-card lista-negocios-card">
+      <div className={lista.rolagemTabela}>
+        <ShellTable caption="Relatórios financeiros">
+          <thead><tr><th scope="col">Relatório</th><th scope="col">Resumo do período</th><th scope="col">Gerado em</th><th scope="col"><span className="sr-only">Ações</span></th></tr></thead>
+          <tbody>{itens.map(({ relatorio, resultado }) => <tr key={relatorio.id}>
+            <td data-l="Relatório"><div className={lista.oportunidade}>
+              <span className={lista.iconeOportunidade} aria-hidden="true"><FileText size={16} /></span>
+              <div className={centro.quemDoCard}><h3><button className={styles.tituloDoCard} onClick={() => acoes.aoAbrir(relatorio)}>{relatorio.nome}</button></h3>
+                <p><Metadados relatorio={relatorio} /></p></div>
+            </div></td>
+            <td data-l="Resumo do período"><dl className={`${centro.numerosDoCard} ${styles.numerosDoCard}`}><ValoresDoRelatorio resultado={resultado} /></dl></td>
+            <td data-l="Gerado em"><time dateTime={relatorio.geradoEm}>{diaLegivel(relatorio.geradoEm)}</time></td>
+            <td><div className={lista.acoesLinha}><AcoesDoRelatorio relatorio={relatorio} {...acoes} /></div></td>
+          </tr>)}</tbody>
+        </ShellTable>
+      </div>
+    </ShellCard>
+  </div>;
 }
 
 export function PrototipoRelatoriosView({ hoje, lancamentos, salvos: iniciais }: {
   hoje: string; lancamentos: readonly Lancamento[]; salvos: RelatorioSalvo[];
 }) {
   const [salvos, setSalvos] = useState(iniciais);
-  const [resultado, setResultado] = useState<RelatorioSalvo | null>(null);
-  const [modal, setModal] = useState<Modal | null>(null);
-  const [aviso, setAviso] = useState("");
-  const [formato, setFormato] = useState("");
-  const titulo = useRef<HTMLHeadingElement>(null);
-  const focarTitulo = useRef(false);
-  useEffect(() => {
-    if (focarTitulo.current && !modal) {
-      focarTitulo.current = false;
-      titulo.current?.focus();
-      titulo.current?.scrollIntoView({ block: "nearest" });
-    }
-  }, [resultado, modal]);
+  const [modelosSalvos, setModelosSalvos] = useState<ModeloSalvo[]>([]);
+  const [aberto, setAberto] = useState<string | null>(null);
+  const [configurando, setConfigurando] = useState<{ inicial?: RelatorioSalvo } | null>(null);
+  const [visao, setVisao] = useState("cards");
+  const [busca, setBusca] = useState("");
+  const [empresa, setEmpresa] = useState("");
+  const [base, setBase] = useState("");
+  const itens = useMemo(() => salvos.map((relatorio) => ({
+    relatorio, resultado: gerarRelatorio(relatorio.modelo, relatorio.filtros, lancamentos, hoje),
+  })), [salvos, lancamentos, hoje]);
+  const ficha = itens.find(({ relatorio }) => relatorio.id === aberto);
+  const visiveis = itens.filter(({ relatorio }) => normalizar(relatorio.nome).includes(normalizar(busca.trim()))
+    && (!empresa || (relatorio.filtros.empresa ?? semEmpresa) === empresa)
+    && (!base || baseDoRelatorio(relatorio.modelo, relatorio.filtros) === base));
+  const opcoesDeEmpresa = [...new Set(lancamentos.map((item) => item.empresa))];
+  const filtrosDaTela = [
+    { label: "Empresa", icon: <Building2 />, value: empresa, onChange: setEmpresa,
+      options: [{ value: "", label: "Qualquer empresa" }, { value: semEmpresa, label: semEmpresa }, ...opcoesDeEmpresa.map((value) => ({ value, label: value }))] },
+    { label: "Base de data", icon: <CalendarDays />, value: base, onChange: setBase,
+      options: [{ value: "", label: "Todas as bases" }, ...Object.entries(rotulosDasBases).map(([value, label]) => ({ value, label }))] },
+  ];
+  const quantosFiltros = [empresa, base, busca.trim()].filter(Boolean).length;
+  const limpar = () => { setBusca(""); setEmpresa(""); setBase(""); };
+  const acoes: Acoes = { aoAbrir: (r) => setAberto(r.id), aoEditar: (r) => setConfigurando({ inicial: r }) };
 
-  const fechar = () => { setModal(null); setFormato(""); };
-  function escolher(modelo: Modelo) {
-    setModal({ tipo: "filtros", relatorio: {
-      id: crypto.randomUUID(), modelo, nome: obterModelo(modelo).nome, filtros: filtrosIniciais(modelo, hoje), geradoEm: hoje,
-    } });
-  }
-  function abrirResultado(relatorio: RelatorioSalvo) {
-    const gerado = { ...relatorio, geradoEm: hoje };
-    setSalvos((atuais) => atuais.map((item) => item === relatorio ? gerado : item));
-    focarTitulo.current = true;
-    setResultado(gerado);
-    setAviso("");
-    fechar();
-  }
-  function salvar(relatorio: RelatorioSalvo, nome: string, copiar: boolean) {
-    const salvo = { ...relatorio, nome, id: copiar ? crypto.randomUUID() : relatorio.id };
-    setSalvos((atuais) => atuais.some((item) => item.id === salvo.id)
-      ? atuais.map((item) => item.id === salvo.id ? salvo : item)
-      : [...atuais, salvo]);
-    if (!copiar && resultado?.id === salvo.id) setResultado(salvo);
-    setAviso(copiar ? "Cópia salva em Meus relatórios." : "Relatório salvo em Meus relatórios.");
-    fechar();
-  }
-  function voltar() {
-    focarTitulo.current = true;
-    setResultado(null);
-    setAviso("");
+  function gerar(config: Pick<ModeloSalvo, "nome" | "modelo" | "filtros">, nomeDoModelo?: string) {
+    const id = configurando?.inicial?.id ?? crypto.randomUUID();
+    const relatorio = { ...config, id, geradoEm: hoje };
+    setSalvos((atuais) => [relatorio, ...atuais.filter((item) => item.id !== id)]);
+    if (nomeDoModelo) setModelosSalvos((atuais) => [...atuais, { ...config, id: crypto.randomUUID(), nome: nomeDoModelo }]);
+    setAberto(id);
+    setConfigurando(null);
   }
 
-  const jaSalvo = salvos.some((item) => item.id === resultado?.id);
-  return <div className={styles.pagina}>
-    {resultado && <div className={styles.voltar}>
-      <Button variant="secondary" size="sm" icon={<ArrowLeft size={16} />} onClick={voltar}>Relatórios</Button>
-    </div>}
-    <header className={styles.cabecalho}>
-      <div>
-        <h1 ref={titulo} tabIndex={-1}>{resultado ? resultado.nome : "Relatórios"}</h1>
-        <p>{resultado ? resumoDosFiltros(resultado) : "Relatórios financeiros salvos e modelos para novas análises."}</p>
+  return <div className={`${clientes.pagina} ${centro.pagina} ${classeDaPaginaComBarra} ${styles.pagina}`}>
+    <header className={pipelines.cabecalho}>
+      <div className={pipelines.tituloGrupo}>
+        <h1 className={pipelines.titulo}>Relatórios</h1>
+        <p className={`${pipelines.subtitulo} ${centro.subtitulo}`}>Acompanhe entradas, saídas e resultados do Financeiro.</p>
       </div>
-      <div className={styles.acoes}>
-        {resultado ? <>
-          <Button variant="secondary" icon={<SlidersHorizontal size={16} />} onClick={() => setModal({ tipo: "filtros", relatorio: resultado })}>Editar filtros</Button>
-          <Button variant="secondary" icon={<FileDown size={16} />} onClick={() => setModal({ tipo: "exportar" })}>Exportar</Button>
-          <Button icon={<Save size={16} />} onClick={() => setModal({ tipo: "salvar", relatorio: resultado })}>{jaSalvo ? "Salvar alterações" : "Salvar relatório"}</Button>
-        </> : <Button icon={<Plus size={18} />} onClick={() => setModal({ tipo: "modelos" })}>Novo relatório</Button>}
+      <div className={`${pipelines.acoes} ${centro.acoesDoCabecalho}`}>
+        <div className={centro.buscaDoCabecalho}>
+          <form className={`equipe-busca ${centro.busca}`} role="search" aria-label="Buscar relatórios" onSubmit={(e) => e.preventDefault()}>
+            <button type="submit" className={clientes.botaoBusca} aria-label="Buscar"><IconSearch className="equipe-busca-icon" /></button>
+            <input className="equipe-busca-input" type="search" maxLength={120} aria-label="Buscar por nome"
+              value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar relatório…" />
+          </form>
+        </div>
+        <Button icon={<IconPlus />} onClick={() => setConfigurando({})}>Novo relatório</Button>
       </div>
     </header>
-    <div role="status" className={aviso ? styles.aviso : styles.status}>{aviso}</div>
 
-    {resultado ? <ResultadoDoPrototipoDeRelatorios key={resultado.id} relatorio={resultado} lancamentos={lancamentos} hoje={hoje} /> : <>
-      <section className={styles.painel} aria-labelledby="meus-relatorios">
-        <header className={styles.topoDoPainel}><h2 id="meus-relatorios">Meus relatórios</h2></header>
-        {salvos.length ? <>
-          <div className={styles.colunas} aria-hidden="true"><span>Relatório</span><span>Filtros</span><span>Última geração</span></div>
-          <ul className={styles.salvos}>{salvos.map((relatorio) => <li key={relatorio.id} className={styles.salvo}>
-            <button type="button" className={styles.abrirSalvo} onClick={() => abrirResultado(relatorio)}>
-              <span className={styles.icone}><FileText size={17} aria-hidden="true" /></span>
-              <span><span>{relatorio.nome}</span><small>{obterModelo(relatorio.modelo).nome}</small></span>
-            </button>
-            <small className={styles.filtrosSalvos}>{resumoDosFiltros(relatorio)}</small>
-            <span className={styles.dataSalva}><span className={styles.rotuloDaData}>Gerado em </span><time dateTime={relatorio.geradoEm}>{diaLegivel(relatorio.geradoEm)}</time></span>
-            <span className={styles.menu}><DropdownMenu label={`Ações de ${relatorio.nome}`} variant="icon" items={[
-              { id: "editar", label: "Editar filtros", icon: <SlidersHorizontal />, onSelect: () => setModal({ tipo: "filtros", relatorio }) },
-              { id: "duplicar", label: "Duplicar", icon: <Copy />, onSelect: () => setModal({ tipo: "duplicar", relatorio }) },
-              { id: "apagar", label: "Apagar", icon: <Trash2 />, danger: true, onSelect: () => setModal({ tipo: "apagar", relatorio }) },
-            ]} /></span>
-          </li>)}</ul>
-        </> : <VazioDosRelatorios titulo="Nenhum relatório salvo" texto="Ao salvar um relatório, você poderá abri-lo de novo por aqui." />}
-      </section>
-      <section className={styles.galeria} aria-labelledby="modelos-dos-relatorios">
-        <h2 id="modelos-dos-relatorios">Modelos de relatório</h2>
-        <ListaDeModelos aoEscolher={escolher} />
-      </section>
-    </>}
+    <BarraFixa rotulo="Visualização e filtros dos relatórios"
+      abas={<div className={`${pipelines.visoes} ${clientes.abas}`} role="tablist" aria-label="Visualização dos relatórios" onKeyDown={navegarVisao}>
+        {visoes.map(({ value, label, icon }) => <button key={value} type="button" id={`relatorios-visao-${value}`} className="ui-tab" role="tab"
+          aria-selected={visao === value} aria-controls="relatorios-conteudo" tabIndex={visao === value ? 0 : -1} onClick={() => setVisao(value)}>{icon}{label}</button>)}
+      </div>}
+      filtros={<div className={centro.filtros} role="group" aria-label="Filtros dos relatórios">
+        {filtrosDaTela.map((props) => <div key={props.label} className={centro.filtro}>
+          <FiltroComBusca {...props} semFiltro="" classeDoPainel={`${centro.painelDoFiltro} ${styles.painelDoFiltro}`} />
+        </div>)}
+        {quantosFiltros > 0 && <Button variant="secondary" size="sm" onClick={limpar}>Limpar</Button>}
+      </div>}
+      movel={{
+        visao: { rotulo: "Visualização dos relatórios", opcoes: visoes, valor: visao, aoMudar: setVisao },
+        filtrosAtivos: quantosFiltros,
+        folha: <>{filtrosDaTela.map((props) => <CampoDaFolha key={props.label} rotulo={props.label}><FiltroComBusca {...props} semFiltro="" classeDoPainel={styles.painelDoFiltro} /></CampoDaFolha>)}</>,
+        rotuloDoResultado: visiveis.length === 1 ? "Ver 1 relatório" : `Ver ${visiveis.length} relatórios`,
+        ...(quantosFiltros ? { aoLimpar: limpar } : {}),
+      }} />
 
-    {modal?.tipo === "modelos" && <Dialog title="Escolher modelo" icon={<Layers />} size="larga" semRodape
-      onClose={fechar} className={styles.dialogo}><ListaDeModelos aoEscolher={escolher} /></Dialog>}
-    {modal?.tipo === "filtros" && <FiltrosDoPrototipoDeRelatorios modelo={modal.relatorio.modelo} iniciais={modal.relatorio.filtros}
-      lancamentos={lancamentos} hoje={hoje} aoFechar={fechar} aoGerar={(filtros) => abrirResultado({ ...modal.relatorio, filtros })} />}
-    {modal?.tipo === "salvar" && <NomeDoRelatorio relatorio={modal.relatorio} title="Salvar relatório"
-      aoFechar={fechar} aoSalvar={(nome) => salvar(modal.relatorio, nome, false)} />}
-    {modal?.tipo === "duplicar" && <NomeDoRelatorio relatorio={{ ...modal.relatorio, nome: `Cópia de ${modal.relatorio.nome}`.slice(0, 100) }} title="Duplicar relatório"
-      aoFechar={fechar} aoSalvar={(nome) => salvar(modal.relatorio, nome, true)} />}
-    {modal?.tipo === "apagar" && <Dialog title="Apagar relatório" variant="danger" icon={<Trash2 />} onClose={fechar} cancelAutoFocus
-      className={styles.dialogo} footer={<Button variant="danger" onClick={() => {
-        setSalvos((atuais) => atuais.filter((item) => item.id !== modal.relatorio.id));
-        focarTitulo.current = true;
-        setAviso("Relatório apagado.");
-        fechar();
-      }}>Apagar</Button>}>
-      <p className={styles.paragrafo}>O relatório “{modal.relatorio.nome}” será removido de Meus relatórios.</p>
-    </Dialog>}
-    {modal?.tipo === "exportar" && <Dialog title="Exportar relatório" icon={<FileDown />} onClose={fechar} cancelText="Fechar" className={styles.dialogo}>
-      <div className={styles.acoes}>
-        {["PDF", "Excel", "CSV"].map((item) => <Button key={item} variant={formato === item ? "primary" : "secondary"}
-          aria-pressed={formato === item} onClick={() => setFormato(item)}>{item}</Button>)}
-      </div>
-      <p className={styles.estadoDaExportacao} role="status">{formato ? `${formato} selecionado. A geração do arquivo ainda não está disponível.` : "Selecione o formato de exportação."}</p>
-    </Dialog>}
+    <section id="relatorios-conteudo" className={`${clientes.conteudo} ${centro.conteudo}`} role="tabpanel" aria-labelledby={`relatorios-visao-${visao}`}>
+      {visiveis.length ? (visao === "cards" ? <CardsDosRelatorios itens={visiveis} {...acoes} /> : <ListaDosRelatorios itens={visiveis} {...acoes} />)
+        : <div className="lista-negocios-vazia" role="status">
+          <div className="lista-negocios-vazia-icone" aria-hidden="true">{quantosFiltros ? <Filter size={22} /> : <FileText size={22} />}</div>
+          <h3 className="lista-negocios-vazia-titulo">{quantosFiltros ? "Nenhum relatório com esses filtros" : "Nenhum relatório ainda"}</h3>
+          <p className="lista-negocios-vazia-desc">{quantosFiltros ? "Experimente outra busca ou limpe os filtros." : "Os relatórios que você gerar aparecerão aqui."}</p>
+        </div>}
+    </section>
+
+    {ficha && <ResultadoDoPrototipoDeRelatorios key={ficha.relatorio.id} {...ficha} hoje={hoje}
+      aoEditar={() => acoes.aoEditar(ficha.relatorio)} aoFechar={() => setAberto(null)} />}
+    {configurando && <FiltrosDoPrototipoDeRelatorios {...configurando} modelosSalvos={modelosSalvos} lancamentos={lancamentos} hoje={hoje}
+      aoFechar={() => setConfigurando(null)} aoGerar={gerar} />}
   </div>;
 }
