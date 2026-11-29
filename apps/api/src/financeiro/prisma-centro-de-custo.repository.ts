@@ -145,9 +145,9 @@ export class PrismaCentroDeCustoRepository {
                OR o.client_id::text = ANY(${clientesDaBusca}::text[])
                OR o.tipo::text = ANY(${tiposDaBusca}::text[])
                OR EXISTS (SELECT 1 FROM public.lancamentos l WHERE l.obra_id = o.id
-                    AND position(${termo}::text IN lower((CASE WHEN l.tipo = 'saida' THEN 'cp' ELSE 'cr' END) || '-' || lpad(l.numero::text, 4, '0'))) > 0)
+                    AND position(${termo}::text IN lower((CASE WHEN l.tipo = 'saida' THEN 'cp' ELSE 'cr' END) || '-' || lpad(l.numero::text, greatest(4, length(l.numero::text)), '0'))) > 0)
                OR EXISTS (SELECT 1 FROM public.pedidos_de_compra p WHERE p.obra_id = o.id
-                    AND position(${termo}::text IN lower('pc-' || lpad(p.numero::text, 4, '0'))) > 0)
+                    AND position(${termo}::text IN lower('pc-' || lpad(p.numero::text, greatest(4, length(p.numero::text)), '0'))) > 0)
                OR EXISTS (SELECT 1 FROM public.movimentacoes_de_estoque m JOIN public.itens_de_estoque i ON i.id = m.item_id
                     WHERE m.obra_id = o.id AND m.tipo = 'saida' AND position(${termo}::text IN lower(i.codigo)) > 0))
         ),

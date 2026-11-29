@@ -424,4 +424,36 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
     expect(item(soPagar, ids.p1).resumo.aReceber).toBe("0.00");
   }, PRAZO_MS);
 
+  it("a busca por código não trunca a partir do número 10000 (CR, CP, PC e EST), nem em 9999", async () => {
+    const projeto = await obra("Códigos longos", { clientId: ids.clienteAlfa, tipo: "projeto" });
+    /** O número do lançamento vem da sequência: o teste o fixa pela réplica (sem gatilhos), na fixture, como o de outras suítes. */
+    const renumerar = (id: string, numero: number) =>
+      prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+        await tx.$executeRaw`UPDATE public.lancamentos SET numero = ${numero} WHERE id = ${id}::uuid`;
+      });
+    const codigosDe = { cr: [] as string[], cp: [] as string[], pc: [] as string[], est: [] as string[] };
+    for (const numero of [9999, 10000, 123_456]) {
+      const entrada = await entradaAReceber(`entrada ${numero}`, "1.00", projeto, { competencia: `2038-${String((numero % 12) + 1).padStart(2, "0")}` });
+      await renumerar(entrada.id, numero);
+      const saida = await saidaAberta(`saída ${numero}`, "1.00", projeto);
+      await renumerar(saida.id, numero);
+      await pedido(`pedido ${numero}`, projeto, { numero });
+      codigosDe.cr.push(`CR-${String(numero).padStart(4, "0")}`);
+      codigosDe.cp.push(`CP-${String(numero).padStart(4, "0")}`);
+      codigosDe.pc.push(`PC-${String(numero).padStart(4, "0")}`);
+    }
+    // O código do item é texto livre (maiúsculas, dígitos e ./-): não leva preenchimento, mas entra na mesma busca.
+    const codigoDoItem = `EST-${marca.slice(3).toUpperCase()}-10000`;
+    const itemLongo = await prisma.itemDeEstoque.create({ data: { companyId: "plugga", codigo: codigoDoItem, nome: `${marca} Item longo`, categoria: "outros", unidade: "un" } });
+    await saidaDoEstoque(itemLongo.id, projeto, "1", "1.0000");
+    codigosDe.est.push(codigoDoItem);
+
+    const achados = async (busca: string) => (await lista({ busca })).itens.map((p) => p.id);
+    expect(codigosDe.cr).toEqual(["CR-9999", "CR-10000", "CR-123456"]);
+    for (const codigo of [...codigosDe.cr, ...codigosDe.cp, ...codigosDe.pc, ...codigosDe.est]) {
+      expect(await achados(codigo), codigo).toEqual([projeto]);
+    }
+  }, PRAZO_MS);
+
 });
