@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, it } from "node:test";
+
+import ts from "typescript";
 
 import nextConfig from "../next.config.ts";
 
@@ -33,7 +35,7 @@ describe("exemplos dos protótipos fora da imagem (outputFileTracingExcludes)", 
   const exemplos = todos.filter((f) => /exempl/i.test(path.basename(f)));
 
   it("o glob vale para todas as rotas do app", () => {
-    for (const rota of ["/", "/financeiro/notas-fiscais", "/financeiro/centro-de-custo", "/financeiro/centro-de-custo/[projeto]", "/comercial/propostas"]) {
+    for (const rota of ["/", "/financeiro/notas-fiscais", "/financeiro/relatorios", "/financeiro/centro-de-custo", "/financeiro/centro-de-custo/[projeto]", "/comercial/propostas"]) {
       assert.ok(excluido(path.join(APP, "app/lib/propostas-exemplo.ts"), rota), rota);
     }
   });
@@ -42,11 +44,41 @@ describe("exemplos dos protótipos fora da imagem (outputFileTracingExcludes)", 
     for (const f of exemplos) assert.ok(excluido(f), `${path.relative(APP, f)} vai para a imagem: cubra-o em outputFileTracingExcludes`);
   });
   it("os exemplos conhecidos estão cobertos", () => {
-    for (const nome of ["prototipo-centro-de-custo-exemplos.ts", "propostas-exemplo.ts"]) assert.ok(excluido(path.join(APP, "app/lib", nome)), nome);
+    for (const nome of ["prototipo-centro-de-custo-exemplos.ts", "prototipo-relatorios-exemplos.ts", "propostas-exemplo.ts"]) assert.ok(excluido(path.join(APP, "app/lib", nome)), nome);
   });
   it("o código real dos protótipos (portões, tipos, cálculos) não é excluído", () => {
     for (const nome of ["notas-fiscais.ts", "prototipo-centro-de-custo.ts", "prototipo-das-propostas.ts", "propostas.ts"]) {
       assert.equal(excluido(path.join(APP, "app/lib", nome)), false, nome);
     }
   });
+});
+
+it("os exemplos só são alcançados pelo import dinâmico da rota autenticada em dev/teste", () => {
+  const raiz = path.resolve(import.meta.dirname, "../app");
+  const exemplos = path.join(raiz, "lib", "prototipo-relatorios-exemplos.ts");
+  const rota = path.join(raiz, "financeiro", "relatorios", "page.tsx");
+  const arquivos = readdirSync(raiz, { recursive: true, encoding: "utf8" })
+    .filter((nome) => /\.tsx?$/.test(nome)).map((nome) => path.join(raiz, nome));
+  const fontes = new Map(arquivos.map((arquivo) => [arquivo, readFileSync(arquivo, "utf8")]));
+  const dependencias = (arquivo: string) => {
+    const { importedFiles } = ts.preProcessFile(fontes.get(arquivo)!, true, true);
+    return importedFiles.filter(({ fileName }) => fileName.startsWith(".")).flatMap(({ fileName }) => {
+      const base = path.resolve(path.dirname(arquivo), fileName);
+      return [base, `${base}.ts`, `${base}.tsx`, path.join(base, "index.ts"), path.join(base, "index.tsx")]
+        .filter((candidato) => fontes.has(candidato));
+    });
+  };
+  const visitados = new Set<string>();
+  function visitar(arquivo: string) {
+    assert.notEqual(arquivo, exemplos, "Os exemplos foram alcançados por um módulo cliente");
+    if (visitados.has(arquivo)) return;
+    visitados.add(arquivo);
+    dependencias(arquivo).forEach(visitar);
+  }
+  assert.ok(dependencias(rota).includes(exemplos), "O detector precisa reconhecer o import dinâmico");
+  for (const [arquivo, fonte] of fontes) {
+    if (/^\s*(?:\/\/[^\n]*\n|\/\*[\s\S]*?\*\/\s*)*["']use client["']/.test(fonte)) visitar(arquivo);
+    if (arquivo !== rota) assert.ok(!dependencias(arquivo).includes(exemplos), arquivo);
+  }
+  assert.match(fontes.get(rota)!, /await exigirPagina\("\/financeiro\/relatorios"\);\s*if \(process\.env\.NODE_ENV === "development" \|\| process\.env\.NODE_ENV === "test"\) \{[^}]*import\("\.\.\/\.\.\/lib\/prototipo-relatorios-exemplos"\)/);
 });

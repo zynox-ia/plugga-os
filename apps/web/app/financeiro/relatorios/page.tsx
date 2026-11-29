@@ -15,6 +15,12 @@ const TELAS_DAS_OPCOES = ["financeiro.pagar", "financeiro.receber", "financeiro.
 /** Relatório por grupo e categoria (PLU-360): abre com a tela de Relatórios; cada seção soma o que a sessão vê. */
 export default async function RelatoriosDoFinanceiroPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sessao = await exigirPagina("/financeiro/relatorios");
+  if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") {
+    const exemplos = await import("../../lib/prototipo-relatorios-exemplos");
+    const { PrototipoRelatoriosView } = await import("../../components/financeiro/prototipo-relatorios-view");
+    const hoje = hojeEmManaus();
+    return <PrototipoRelatoriosView hoje={hoje} {...exemplos.dadosDosRelatorios(hoje)} />;
+  }
   const hoje = hojeEmManaus();
   const filtros = lerFiltrosDoRelatorio(await searchParams, hoje);
   const leOpcoes = TELAS_DAS_OPCOES.some((tela) => alcancaTela(sessao.acesso, tela));
