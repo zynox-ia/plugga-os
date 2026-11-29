@@ -593,8 +593,20 @@ export const resumoDoRelatorioSchema = z.object({
 });
 export type ResumoDoRelatorio = z.infer<typeof resumoDoRelatorioSchema>;
 
-/** `GET /financeiro/relatorios/salvos`: os mais recentes (200), cada um com o resumo calculado na sessão de quem lê. */
-export const relatorioSalvoComResumoSchema = z.object({ relatorio: relatorioSalvoSchema, resumo: resumoDoRelatorioSchema });
+/**
+ * `GET /financeiro/relatorios/salvos`: os mais recentes (200), cada um com o resumo calculado na sessão de quem lê.
+ * Se o resumo de um relatório não puder ser calculado (um teto de janelas estourado, uma falha do banco), o `resumo`
+ * vem nulo e o `erro` traz o motivo legível: o card daquele relatório mostra o erro e os outros seguem.
+ */
+export const relatorioSalvoComResumoSchema = z.object({
+  relatorio: relatorioSalvoSchema,
+  resumo: resumoDoRelatorioSchema.nullable(),
+  erro: z.string().min(1).optional(),
+}).superRefine((item, ctx) => {
+  if ((item.resumo === null) !== (item.erro !== undefined)) {
+    ctx.addIssue({ code: "custom", path: ["erro"], message: "O erro vem junto com o resumo nulo, e só nesse caso." });
+  }
+});
 export type RelatorioSalvoComResumo = z.infer<typeof relatorioSalvoComResumoSchema>;
 
 export const listarRelatoriosSalvosRespostaSchema = z.object({

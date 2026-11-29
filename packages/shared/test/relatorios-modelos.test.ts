@@ -232,6 +232,23 @@ test("o relatório salvo leva a espécie, o autor, as datas e o período como at
   assert.equal(listarRelatoriosSalvosRespostaSchema.safeParse({ hoje: "2026-11-29", itens: [{ relatorio: base }], total: 1 }).success, false);
 });
 
+test("na lista, o resumo que não pôde ser calculado vem nulo com o erro do card, e só nesse caso (PLU-360 R3b)", () => {
+  const relatorio = {
+    id: ID, especie: "relatorio", nome: "Fluxo do ano", modelo: "fluxo", filtros: { janela: "dia" },
+    periodo: { de: "2020-01-01", ate: "2026-12-31" }, autor: AUTOR, createdAt: "2026-11-29T14:00:00.000Z", updatedAt: "2026-11-29T15:30:00.000Z",
+  };
+  const resumo = { periodo: { de: "2020-01-01", ate: "2026-12-31" }, base: "realizado", tipo: null, entradas: null, saidas: null, saldo: null };
+  const lista = (item: object) => listarRelatoriosSalvosRespostaSchema.safeParse({ hoje: "2026-11-29", itens: [item], total: 1 });
+  const erro = "O relatório mostra até 366 janelas, e o período escolhido tem 2557 dias. Reduza o período ou agrupe por semana ou por mês.";
+  // O erro e o resumo nulo vão juntos; o resumo sozinho segue como era.
+  assert.equal(lista({ relatorio, resumo: null, erro }).success, true);
+  assert.equal(lista({ relatorio, resumo }).success, true);
+  assert.equal(lista({ relatorio, resumo: null }).success, false);
+  assert.equal(lista({ relatorio, resumo, erro }).success, false);
+  assert.equal(lista({ relatorio, resumo: null, erro: "" }).success, false);
+  assert.equal(lista({ relatorio }).success, false);
+});
+
 // ---------------------------------------------------------------- resultado, resumo, lançamentos e opções
 
 const linha = (nome: string, total: string, quantidade: number) => ({ chave: `l-${nome}`, codigo: "2.01.01", nome, natureza: "material", total, quantidade });
