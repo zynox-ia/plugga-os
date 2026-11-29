@@ -16,7 +16,7 @@ export const rotulosDosFiltros = {
 
 type Campo = keyof typeof rotulosDosFiltros;
 export type Atalho = AtalhoDoPeriodo | "trimestre" | "personalizado";
-export type Filtros = Partial<Record<Campo, string>> & { de: string; ate: string };
+export type Filtros = Partial<Record<Campo, string>> & { de: string; ate: string; agrupamento?: string };
 export type Modelo = "categorias" | "impostos" | "fornecedor" | "cliente" | "projeto" | "fluxo" | "abertas" | "comparativo";
 
 export const modelos: readonly { id: Modelo; nome: string; descricao: string; campos: readonly Campo[] }[] = [
@@ -35,6 +35,31 @@ export const rotulosDasBases: Record<string, string> = { realizado: "Pago ou rec
 export const rotulosDasSituacoes: Record<string, string> = { realizada: "Pago ou recebido", aberta: "Em aberto", vencida: "Vencida" };
 export const rotulosDosTipos: Record<string, string> = { entrada: "A receber", saida: "A pagar" };
 export const rotulosDaGranularidade: Record<string, string> = { dia: "Dia", semana: "Semana", mes: "Mês" };
+export const rotulosDosAgrupamentos = {
+  categorias: "Grupo e categoria", fornecedor: "Fornecedor", cliente: "Cliente",
+  projeto: "Projeto", periodo: "Período", atraso: "Faixa de atraso",
+};
+export type Agrupamento = keyof typeof rotulosDosAgrupamentos;
+const agrupamentosDosModelos: Record<Modelo, Agrupamento> = {
+  categorias: "categorias", impostos: "categorias", fornecedor: "fornecedor", cliente: "cliente",
+  projeto: "projeto", fluxo: "periodo", abertas: "atraso", comparativo: "periodo",
+};
+
+export function agrupamentoDoRelatorio(modelo: Modelo, filtros: Filtros): Agrupamento {
+  const { agrupamento } = filtros;
+  return agrupamento && Object.hasOwn(rotulosDosAgrupamentos, agrupamento)
+    ? agrupamento as Agrupamento : agrupamentosDosModelos[modelo];
+}
+
+export function tipoDoRelatorio(modelo: Modelo, filtros: Filtros) {
+  if (modelo === "impostos" || modelo === "fornecedor") return "saida";
+  if (modelo === "cliente") return "entrada";
+  return filtros.tipo ?? "";
+}
+
+export function baseDoRelatorio(modelo: Modelo, filtros: Filtros) {
+  return modelo === "abertas" ? "vencimento" : filtros.base ?? "realizado";
+}
 
 export type Lancamento = {
   id: string; descricao: string; tipo: "entrada" | "saida"; valor: number;
@@ -113,19 +138,18 @@ function rotuloDaJanela(dia: string, granularidade: string) {
 
 function agrupar(itens: Lancamento[], modelo: Modelo, filtros: Filtros, hoje: string): Secao {
   const grupos = new Map<string, Grupo>();
+  const agrupamento = agrupamentoDoRelatorio(modelo, filtros);
   const dimensoes = {
     fornecedor: (item: Lancamento) => item.fornecedor ?? "Sem fornecedor",
     cliente: (item: Lancamento) => item.cliente ?? "Sem cliente",
     projeto: (item: Lancamento) => item.projeto ?? "Sem projeto",
-    abertas: (item: Lancamento) => faixaDeAtraso(item.vencimento, hoje),
-    fluxo: (item: Lancamento) => rotuloDaJanela(diaNaBase(item, modelo, filtros)!, filtros.granularidade ?? "mes"),
-    comparativo: (item: Lancamento) => rotuloDaJanela(diaNaBase(item, modelo, filtros)!, "mes"),
+    atraso: (item: Lancamento) => faixaDeAtraso(item.vencimento, hoje),
+    periodo: (item: Lancamento) => rotuloDaJanela(diaNaBase(item, modelo, filtros)!, filtros.granularidade ?? "mes"),
     categorias: (item: Lancamento) => item.grupo,
-    impostos: (item: Lancamento) => item.grupo,
   };
   let total = 0;
   for (const item of itens) {
-    const nome = dimensoes[modelo](item);
+    const nome = dimensoes[agrupamento](item);
     const grupo = grupos.get(nome) ?? { nome, primeiroDia: diaNaBase(item, modelo, filtros)!, total: 0, linhas: [] };
     let linha = grupo.linhas.find((linha) => linha.nome === item.categoria);
     if (!linha) {
@@ -140,17 +164,18 @@ function agrupar(itens: Lancamento[], modelo: Modelo, filtros: Filtros, hoje: st
   }
   for (const grupo of grupos.values()) grupo.linhas.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   const lista = [...grupos.values()];
-  if (modelo !== "fluxo" && modelo !== "comparativo") lista.sort((a, b) => b.total - a.total);
+  if (agrupamento !== "periodo") lista.sort((a, b) => b.total - a.total);
   return { total, grupos: lista };
 }
 
 export function gerarRelatorio(modelo: Modelo, filtros: Filtros, lancamentos: readonly Lancamento[], hoje: string) {
-  const campos = ["empresa", ...obterModelo(modelo).campos] as const;
+  const campos = ["empresa", "grupo", "categoria", "cliente", "fornecedor", "projeto", "conta", "situacao"] as const;
+  const tipo = tipoDoRelatorio(modelo, filtros);
   const itens = lancamentosDoModelo(modelo, lancamentos).filter((item) => {
     const dia = diaNaBase(item, modelo, filtros);
-    if (!dia || dia < filtros.de || dia > filtros.ate) return false;
+    if (!dia || dia < filtros.de || dia > filtros.ate || (tipo && item.tipo !== tipo)) return false;
     return campos.every((campo) => {
-      if (!filtros[campo] || campo === "base" || campo === "granularidade") return true;
+      if (!filtros[campo]) return true;
       if (campo === "situacao") return situacaoDoLancamento(item, hoje) === filtros.situacao;
       return item[campo] === filtros[campo];
     });

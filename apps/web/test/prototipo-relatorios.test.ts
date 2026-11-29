@@ -42,3 +42,20 @@ it("cada modelo gera dados no recorte inicial e respeita seu agrupamento", () =>
   assert.deepEqual(comparativo.saidas.grupos.map(({ nome }) => nome), ["Outubro de 2026", "Novembro de 2026"]);
   assert.deepEqual(periodoDoModelo("trimestre", hoje), { de: "2026-10-01", ate: "2026-12-31" });
 });
+
+it("permite analisar apenas saídas agrupadas por fornecedor em uma configuração livre", () => {
+  const filtros = { ...filtrosIniciais("categorias", hoje), tipo: "saida", agrupamento: "fornecedor", empresa: "Plugga" };
+  const { entradas, saidas } = gerarRelatorio("categorias", filtros, lancamentos, hoje);
+  assert.equal(entradas.total, 0);
+  assert.ok(saidas.grupos.some(({ nome }) => nome === "Prefeitura de Manaus"));
+  assert.ok(saidas.grupos.flatMap((grupo) => grupo.linhas).flatMap((linha) => linha.lancamentos)
+    .every((item) => item.empresa === "Plugga"));
+});
+
+it("agrupa por mês na base selecionada, preservando os filtros do modelo", () => {
+  const filtros = { de: "2026-10-01", ate: "2026-11-30", base: "competencia", agrupamento: "periodo", situacao: "vencida" };
+  const resultado = gerarRelatorio("projeto", filtros, lancamentos, hoje);
+  assert.deepEqual(resultado.saidas.grupos.map(({ nome }) => nome), ["Outubro de 2026", "Novembro de 2026"]);
+  assert.ok(resultado.saidas.grupos.every(({ linhas }) => linhas.every(({ lancamentos }) =>
+    lancamentos.every(({ projeto, realizado }) => projeto && !realizado))));
+});
