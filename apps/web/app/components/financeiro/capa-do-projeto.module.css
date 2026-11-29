@@ -129,7 +129,7 @@ a.cliente:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 
 .voltar a:focus { outline: none; }
 .voltar a:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; border-radius: 4px; }
 .visaoNaPagina { display: grid; gap: 12px; min-width: 0; }
-.visaoNaPagina > h2 { margin: 0; color: var(--ui-text); font-size: 16px; font-weight: 600; }
+.visaoNaPagina > h2 { margin: 0; color: var(--ui-text); font-size: 16px; font-weight: 500; }
 
 /* ---------------------------------------------------------------- telas menores */
 
