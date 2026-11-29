@@ -295,6 +295,36 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       // O resto da conta segue editável como sempre (o gatilho só olha o projeto).
       await prisma.lancamento.update({ where: { id: conta.id }, data: { observacao: "classificada depois" } });
     }, PRAZO_MS);
+
+    it("o INSERT direto de conta da compra só vale com o projeto do pedido: sem projeto, com outro ou em pedido sem projeto é recusado, pelo dono e pelo pool", async () => {
+      const novoPedido = (titulo: string, obraId?: string) => como("admin", () => compras(true).criar(criarPedidoDeCompraSchema.parse({
+        empresa: "plugga", titulo: `${marca} ${titulo}`, ...(obraId ? { destino: "obra", obraId } : { destino: "interno" }), itens: [{ descricao: "Cabo", quantidade: "1" }], prazoEntregaDesejado: "2026-12-10",
+      }), pessoas.admin, AGORA));
+      const dados = (pedidoDeCompraId: string, obraId: string | null) => ({
+        tipo: "saida" as const, companyId: "plugga", fornecedorId, descricao: `${marca} conta avulsa do pedido`, valor: "1.00", vencimento: AGORA, etapa: "aberta" as const,
+        origem: "pedido_de_compra" as const, pedidoDeCompraId, obraId,
+      });
+      const pedidoComProjeto = await novoPedido("insert direto com projeto", obras.a);
+      const pedidoSemProjeto = await novoPedido("insert direto sem projeto");
+      const RECUSA = /PROJETO_DA_CONTA_DA_COMPRA_E_O_DO_PEDIDO/;
+      // Pelo dono: sem o projeto do pedido, com outro projeto, e projeto em pedido que não tem.
+      await expect(prisma.lancamento.create({ data: dados(pedidoComProjeto, null) })).rejects.toThrow(RECUSA);
+      await expect(prisma.lancamento.create({ data: dados(pedidoComProjeto, obras.b) })).rejects.toThrow(RECUSA);
+      await expect(prisma.lancamento.create({ data: dados(pedidoSemProjeto, obras.a) })).rejects.toThrow(RECUSA);
+      // Pelo pool da aplicação, em quem tem a tela do Financeiro.
+      await expect(comoRuntime("admin", (tx) => tx.$executeRaw`
+        INSERT INTO public.lancamentos (tipo, company_id, fornecedor_id, descricao, valor, vencimento, etapa, origem, pedido_de_compra_id, obra_id, updated_at)
+        VALUES ('saida', 'plugga', ${fornecedorId}::uuid, 'x', 1, now(), 'aberta', 'pedido_de_compra', ${pedidoComProjeto}::uuid, NULL, now())`)).rejects.toThrow(RECUSA);
+      expect(await prisma.lancamento.count({ where: { pedidoDeCompraId: { in: [pedidoComProjeto, pedidoSemProjeto] } } })).toBe(0);
+      // O projeto do pedido, e nenhum projeto no pedido sem, passam (mesmo com o projeto desativado depois do pedido).
+      await prisma.obra.update({ where: { id: obras.a }, data: { ativa: false } });
+      try {
+        await expect(prisma.lancamento.create({ data: dados(pedidoComProjeto, obras.a), select: { id: true } })).resolves.toMatchObject({ id: expect.any(String) });
+      } finally {
+        await prisma.obra.update({ where: { id: obras.a }, data: { ativa: true } });
+      }
+      await expect(prisma.lancamento.create({ data: dados(pedidoSemProjeto, null), select: { id: true } })).resolves.toMatchObject({ id: expect.any(String) });
+    }, PRAZO_MS);
   });
 
   describe("pedido com conta não muda de destino, projeto nem empresa (Centro de custo, PLU-362)", () => {
