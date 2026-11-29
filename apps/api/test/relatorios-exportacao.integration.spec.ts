@@ -79,6 +79,9 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
   let servico: RelatoriosExportacaoService;
   let motor: RelatoriosService;
   let salvoId = "";
+  /** A numeração das saídas é uma sequência do banco: as 20.001 do teste do teto a empurram, e ela volta ao que era no fim (se ninguém mais a usou nesse meio tempo). */
+  const sequencia = { antes: null as number | null, depois: null as number | null };
+  const valorDaSequencia = async () => Number((await prisma.$queryRaw<{ v: bigint }[]>`SELECT last_value AS v FROM public.lancamentos_saida_numero_seq`)[0]?.v);
 
   /** A sessão de teste: quem pede vem no cabeçalho; o resto (acesso, filtro de erros, contexto do banco) é o da aplicação. */
   @Injectable()
@@ -204,6 +207,10 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
       await tx.fornecedor.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.client.deleteMany({ where: { name: { startsWith: marca } } });
     });
+    // Só desfaz a numeração se ninguém mais a usou desde o fim do teste do teto: voltar atrás com número de outro em uso quebraria o dele.
+    if (sequencia.antes !== null && sequencia.depois !== null) {
+      await prisma.$executeRaw`SELECT setval('public.lancamentos_saida_numero_seq', ${sequencia.antes}::bigint, true) WHERE (SELECT last_value FROM public.lancamentos_saida_numero_seq) = ${sequencia.depois}::bigint`;
+    }
     await prisma.session.deleteMany({ where: { tokenHash: { in: Object.values(sessoes) } } });
     await prisma.user.deleteMany({ where: { email: { startsWith: marca } } });
     await prisma.$disconnect();
@@ -331,6 +338,7 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
         vencimento: diaDeManaus("2034-08-10"), origem: "avulsa" as const, aprovadoEm: AGORA, etapa: "aprovada" as const,
       })),
     });
+    sequencia.antes = await valorDaSequencia();
     for (let de = 0; de < LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO; de += 5000) await prisma.lancamento.createMany(lote(de, Math.min(de + 5000, LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO)));
     const url = (formato: string) => `/financeiro/relatorios/exportar?${new URLSearchParams({ formato, modelo: "categorias", ...AGOSTO, base: "vencimento", conta: ids.contaLim }).toString()}`;
     const no = await baixar(url("csv"), "relatorios").expect(200);
@@ -338,6 +346,7 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
     await prisma.lancamento.createMany(lote(LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO, LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO + 1));
     const acima = await request(app.getHttpServer()).get(url("csv")).set("x-quem", "relatorios").expect(422);
     expect(JSON.stringify(acima.body)).toMatch(/20\.000 lançamentos\. Reduza o período/);
+    sequencia.depois = await valorDaSequencia();
     // O PDF é o resumo e não tem esse teto.
     await baixar(url("pdf"), "relatorios").expect(200);
   }, PRAZO_MS * 2);
