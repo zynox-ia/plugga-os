@@ -194,6 +194,8 @@ export type PedidoDaEntrada = {
   numero: number;
   cancelado: boolean;
   atendidoPeloEstoque: boolean;
+  /** Destino projeto: a conta a pagar do pedido conta no centro de custo, então o material não passa pelo estoque. */
+  paraProjeto: boolean;
   /** Soma das linhas do pedido vinculadas ao item. */
   pedida: Prisma.Decimal;
   /** Entradas de origem compra já ligadas ao pedido, deste item. */
@@ -207,6 +209,9 @@ export function faltaEntrar(pedido: Pick<PedidoDaEntrada, "pedida" | "recebida">
   const falta = pedido.pedida.sub(pedido.recebida);
   return falta.gt(0) ? falta : ZERO;
 }
+
+/** Regra do Centro de custo (PLU-362): material de pedido de projeto não entra no estoque, ou contaria duas vezes. */
+export const ENTRADA_EM_PEDIDO_DE_PROJETO = "Pedido de projeto não dá entrada no estoque: a conta a pagar dele já conta no centro de custo do projeto. Se sobrar material, registre a entrada manual no Estoque, sem ligar a este pedido.";
 
 /**
  * A entrada por compra ligada a um pedido: o pedido tem o item vinculado, não
@@ -224,6 +229,7 @@ export function problemaDaEntradaDoPedido(
   if (!pedido || pedido.pedida.lte(0)) return { mensagem: `O pedido ${numero} não tem este item vinculado ao estoque.`, campo: "pedidoId", estado: false };
   if (pedido.cancelado) return { mensagem: `O pedido ${numero} está cancelado: não recebe entrada.`, campo: "pedidoId", estado: true };
   if (pedido.atendidoPeloEstoque) return { mensagem: `O pedido ${numero} foi atendido pelo estoque: o material sai da reserva, não entra por compra.`, campo: "pedidoId", estado: true };
+  if (pedido.paraProjeto) return { mensagem: ENTRADA_EM_PEDIDO_DE_PROJETO, campo: "pedidoId", estado: true };
   // Mesmo critério da cobertura e da reserva: linha deste item em outra unidade não aceita entrada ligada ao pedido.
   if (pedido.unidadeEmConflito) {
     return {
@@ -244,7 +250,7 @@ export function problemaDaEntradaDoPedido(
 
 /** Pedido que aparece na escolha da entrada por compra: aceita entrada e ainda falta receber. */
 export function aceitaEntradaDoPedido(pedido: PedidoDaEntrada): boolean {
-  return !pedido.cancelado && !pedido.atendidoPeloEstoque && !pedido.unidadeEmConflito && faltaEntrar(pedido).gt(0);
+  return !pedido.cancelado && !pedido.atendidoPeloEstoque && !pedido.paraProjeto && !pedido.unidadeEmConflito && faltaEntrar(pedido).gt(0);
 }
 
 /** Por que uma linha do pedido não é atendida inteira pelo estoque. */

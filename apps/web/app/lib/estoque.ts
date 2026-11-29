@@ -272,11 +272,14 @@ export const UNIDADES_DE_ESTOQUE = ["un", "m", "par", "kit", "cx", "kg", "rolo",
 export type EntradaDoItem = { marcado: boolean; quantidade: string; custo: string };
 export type EstadoDaEntrada = Record<string, EntradaDoItem>;
 
-/** Itens do pedido vinculados ao estoque: os que podem dar entrada no recebimento. */
-export const itensComVinculo = (pedido: Pick<PedidoDeCompra, "itens">) => pedido.itens.filter((i) => i.itemDeEstoque);
+/**
+ * Itens do pedido vinculados ao estoque: os que podem dar entrada no recebimento. Pedido de projeto não tem nenhum:
+ * a conta a pagar dele já conta no centro de custo, e o material não passa pelo estoque (PLU-362).
+ */
+export const itensComVinculo = (pedido: Pick<PedidoDeCompra, "itens" | "destino">) => (pedido.destino.tipo === "obra" ? [] : pedido.itens.filter((i) => i.itemDeEstoque));
 
 /** Começa com todos os vinculados marcados e a quantidade do pedido. */
-export function entradaInicial(pedido: Pick<PedidoDeCompra, "itens">): EstadoDaEntrada {
+export function entradaInicial(pedido: Pick<PedidoDeCompra, "itens" | "destino">): EstadoDaEntrada {
   return Object.fromEntries(itensComVinculo(pedido).map((i) => [i.id, { marcado: true, quantidade: Number(i.quantidade).toLocaleString("pt-BR", { maximumFractionDigits: 3 }), custo: "" }]));
 }
 

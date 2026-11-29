@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   D,
+  ENTRADA_EM_PEDIDO_DE_PROJETO,
   aceitaEntradaDoPedido,
   coberturaPeloEstoque,
   custoMedioDepoisDaEntrada,
@@ -224,7 +225,7 @@ describe("código, semanas e textos", () => {
   });
 
   describe("entrada por compra ligada ao pedido", () => {
-    const pedido = (dados: Partial<PedidoDaEntrada> = {}): PedidoDaEntrada => ({ numero: 7, cancelado: false, atendidoPeloEstoque: false, pedida: D(10), recebida: D(4), unidadeEmConflito: false, ...dados });
+    const pedido = (dados: Partial<PedidoDaEntrada> = {}): PedidoDaEntrada => ({ numero: 7, cancelado: false, atendidoPeloEstoque: false, paraProjeto: false, pedida: D(10), recebida: D(4), unidadeEmConflito: false, ...dados });
 
     it("aceita até o que falta do item", () => {
       expect(problemaDaEntradaDoPedido(pedido(), D(6), "m", 7)).toBeNull();
@@ -237,6 +238,7 @@ describe("código, semanas e textos", () => {
       expect(problemaDaEntradaDoPedido(null, D(1), "m", 12)).toMatchObject({ campo: "pedidoId", estado: false, mensagem: "O pedido PC-0012 não tem este item vinculado ao estoque." });
       expect(problemaDaEntradaDoPedido(pedido({ cancelado: true }), D(1), "m", 7)).toMatchObject({ campo: "pedidoId", estado: true });
       expect(problemaDaEntradaDoPedido(pedido({ atendidoPeloEstoque: true }), D(1), "m", 7)).toMatchObject({ campo: "pedidoId", estado: true });
+      expect(problemaDaEntradaDoPedido(pedido({ paraProjeto: true }), D(1), "m", 7)).toEqual({ mensagem: ENTRADA_EM_PEDIDO_DE_PROJETO, campo: "pedidoId", estado: true });
     });
 
     it("recusa o pedido com linha do item em outra unidade e orienta a entrada avulsa convertida (revisão leva 9)", () => {
@@ -252,6 +254,7 @@ describe("código, semanas e textos", () => {
       expect(aceitaEntradaDoPedido(pedido({ recebida: D(10) }))).toBe(false);
       expect(aceitaEntradaDoPedido(pedido({ cancelado: true }))).toBe(false);
       expect(aceitaEntradaDoPedido(pedido({ atendidoPeloEstoque: true }))).toBe(false);
+      expect(aceitaEntradaDoPedido(pedido({ paraProjeto: true }))).toBe(false);
       expect(faltaEntrar(pedido({ recebida: D(12) })).toFixed(3)).toBe("0.000");
     });
   });

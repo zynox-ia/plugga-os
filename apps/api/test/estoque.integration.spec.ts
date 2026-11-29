@@ -102,6 +102,7 @@ describe.skipIf(!HABILITADO)("estoque: saldo, movimentações e reservas no Post
       await tx.reservaDeEstoque.deleteMany({ where: { OR: [{ itemId: { in: itens } }, { pedidoId: { in: pedidos } }] } });
       await tx.pedidoDeCompra.deleteMany({ where: { id: { in: pedidos } } });
       await tx.itemDeEstoque.deleteMany({ where: { id: { in: itens } } });
+      await tx.obra.deleteMany({ where: { nome: { startsWith: marca } } });
     });
     await prisma.user.deleteMany({ where: { email: { startsWith: marca } } });
     await prisma.$disconnect();
@@ -237,6 +238,56 @@ describe.skipIf(!HABILITADO)("estoque: saldo, movimentações e reservas no Post
       const depois = await saldo(id);
       expect([depois.emEstoque.toFixed(3), depois.custoMedio?.toFixed(4)]).toEqual(["20.000", "15.0000"]);
       expect(await prisma.movimentacaoDeEstoque.findFirst({ where: { itemId: id, pedidoId: pedido }, select: { tipo: true, origem: true } })).toEqual({ tipo: "entrada", origem: "compra" });
+    } finally {
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+        await tx.pedidoDeCompra.updateMany({ where: { id: pedido }, data: { cotacaoSelecionadaId: null } });
+        await tx.cotacaoDeCompra.deleteMany({ where: { pedidoId: pedido } });
+        await tx.fornecedor.delete({ where: { id: fornecedor.id } });
+      });
+    }
+  }, PRAZO_MS);
+
+  it("pedido de projeto não dá entrada no estoque: o recebimento, a entrada manual e o banco recusam (PLU-362)", async () => {
+    const id = await criarItem({ saldoInicial: "10", custoUnitario: "10.00" });
+    const obraId = (await prisma.obra.create({ data: { nome: `${marca} projeto`, companyId: "plugga" } })).id;
+    const pedido = await compras.criar(criarPedidoDeCompraSchema.parse({
+      empresa: "plugga", titulo: `${marca} pedido de projeto`, destino: "obra", obraId, prazoEntregaDesejado: "2026-12-10",
+      itens: [{ descricao: "material", quantidade: "10", itemDeEstoqueId: id }],
+    }), principal, AGORA);
+    const itemDoPedido = (await prisma.itemDePedido.findFirstOrThrow({ where: { pedidoId: pedido }, select: { id: true } })).id;
+    await compras.executarAcao(pedido, acaoDoPedidoSchema.parse({ acao: "iniciar_analise" }), principal, AGORA);
+    await compras.executarAcao(pedido, acaoDoPedidoSchema.parse({ acao: "decidir_estoque", origem: "aquisicao" }), principal, AGORA);
+    const fornecedor = await prisma.fornecedor.create({ data: { nome: `${marca} fornecedor projeto`, categoria: "servico" } });
+    const dadosDoRecebimento = { acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "200.00" };
+    try {
+      const cotacao = await compras.registrarCotacao(pedido, { fornecedorId: fornecedor.id, valor: "200.00" }, { chave: `${marca}/p`, nome: "p.pdf", tamanho: 1, tipo: "application/pdf" }, principal);
+      for (const acao of [{ acao: "selecionar_cotacao", cotacaoId: cotacao }, { acao: "enviar_para_aprovacao" }, { acao: "aprovar" }, { acao: "registrar_pagamento", forma: "pix" }]) {
+        await naSessao(() => compras.executarAcao(pedido, acaoDoPedidoSchema.parse(acao), principal, AGORA));
+      }
+      // Recebimento: pedir a entrada no estoque é recusado com a regra, e nada muda (a ação roda numa transação).
+      await expect(naSessao(() => compras.executarAcao(pedido, acaoDoPedidoSchema.parse({
+        ...dadosDoRecebimento, entradaNoEstoque: [{ itemDoPedidoId: itemDoPedido, quantidade: "10", custoUnitario: "20.00" }],
+      }), principal, AGORA))).rejects.toThrow(/Pedido de projeto não dá entrada no estoque/);
+      expect((await saldo(id)).emEstoque.toFixed(3)).toBe("10.000");
+      expect((await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id: pedido }, select: { etapa: true } })).etapa).toBe("retirada");
+      expect(await prisma.movimentacaoDeEstoque.count({ where: { pedidoId: pedido } })).toBe(0);
+
+      // Entrada manual de origem Compra ligada ao pedido: recusada, e o pedido nem aparece na escolha do Estoque.
+      await expect(mover({ tipo: "entrada", itemId: id, quantidade: "1", custoUnitario: "1.00", origem: { tipo: "compra", pedidoId: pedido } }))
+        .rejects.toThrow(/Pedido de projeto não dá entrada no estoque/);
+      expect((await naSessao(() => estoque.pedidosParaEntrada(id))).map((p) => p.id)).not.toContain(pedido);
+
+      // O banco não deixa passar nem por SQL direto.
+      await expect(prisma.movimentacaoDeEstoque.create({ data: {
+        itemId: id, tipo: "entrada", data: AGORA, quantidade: "1", custoUnitario: "1.00", custoMedioNoMomento: "10.00", origem: "compra", pedidoId: pedido, saldoDepois: "11", registradaPorId: principal.id, registradaEm: AGORA,
+      } })).rejects.toThrow(/ENTRADA_EM_PEDIDO_DE_PROJETO/);
+
+      // A sobra volta por entrada manual sem ligar ao pedido; o recebimento sem entrada conclui o pedido.
+      await mover({ tipo: "entrada", itemId: id, quantidade: "2", custoUnitario: "10.00", origem: { tipo: "devolucao" } });
+      expect((await saldo(id)).emEstoque.toFixed(3)).toBe("12.000");
+      await naSessao(() => compras.executarAcao(pedido, acaoDoPedidoSchema.parse(dadosDoRecebimento), principal, AGORA));
+      expect((await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id: pedido }, select: { etapa: true } })).etapa).toBe("concluido");
     } finally {
       await prisma.$transaction(async (tx) => {
         await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");

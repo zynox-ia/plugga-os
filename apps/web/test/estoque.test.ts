@@ -8,6 +8,7 @@ import {
   deltaDaMovimentacao,
   entradaDoRecebimento,
   entradaInicial,
+  itensComVinculo,
   horaEmManaus,
   hrefDeEstoque,
   lerFiltrosDeEstoque,
@@ -249,12 +250,18 @@ describe("Estoque: origem ou destino com link (PLU-333)", () => {
 
 describe("Compras ↔ Estoque: entrada no recebimento (PLU-333)", () => {
   const ITEM = "22222222-2222-4222-8222-222222222222";
-  const pedido = { itens: [
+  const pedido = { destino: { tipo: "interno" as const, obra: null, cliente: null }, itens: [
     { id: ITEM, descricao: "Cabo", quantidade: "1234.500", unidade: "m", itemDeEstoque: { id: ID, codigo: "ME-0021", nome: "Cabo solar" } },
     { id: "33333333-3333-4333-8333-333333333333", descricao: "Frete", quantidade: "1", unidade: null, itemDeEstoque: null },
   ] };
   it("só os itens vinculados entram, marcados e com a quantidade do pedido", () => {
     assert.deepEqual(entradaInicial(pedido), { [ITEM]: { marcado: true, quantidade: "1.234,5", custo: "" } });
+  });
+  it("pedido de projeto não oferece entrada no estoque: a conta a pagar já conta no centro de custo (PLU-362)", () => {
+    const deProjeto = { ...pedido, destino: { tipo: "obra" as const, obra: { id: ID, nome: "Usina" }, cliente: null } };
+    assert.deepEqual(itensComVinculo(deProjeto), []);
+    assert.deepEqual(entradaInicial(deProjeto), {});
+    assert.equal(itensComVinculo(pedido).length, 1);
   });
   it("monta o entradaNoEstoque ou devolve os erros por item", () => {
     assert.deepEqual(entradaDoRecebimento({ [ITEM]: { marcado: true, quantidade: "1.234,5", custo: "6,90" } }), { entrada: [{ itemDoPedidoId: ITEM, quantidade: "1234.5", custoUnitario: "6.90" }], erros: {} });

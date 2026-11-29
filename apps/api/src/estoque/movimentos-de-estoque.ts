@@ -48,13 +48,13 @@ export type PedidoParaEntradaDoItem = PedidoDaEntrada & { id: string; titulo: st
  */
 export async function pedidosParaEntrada(tx: Prisma.TransactionClient, itemId: string, pedidoId: string | null): Promise<PedidoParaEntradaDoItem[]> {
   const linhas = await tx.$queryRaw<{
-    id: string; numero: number; titulo: string; etapa: ComprasEtapa; cancelado: boolean; atendido_pelo_estoque: boolean;
+    id: string; numero: number; titulo: string; etapa: ComprasEtapa; cancelado: boolean; atendido_pelo_estoque: boolean; para_projeto: boolean;
     pedida: Prisma.Decimal; recebida: Prisma.Decimal; unidade_em_conflito: boolean;
   }[]>`
-    SELECT id, numero, titulo, etapa, cancelado, atendido_pelo_estoque, pedida, recebida, unidade_em_conflito
+    SELECT id, numero, titulo, etapa, cancelado, atendido_pelo_estoque, para_projeto, pedida, recebida, unidade_em_conflito
     FROM plugga_security.pedidos_para_entrada_do_item(${itemId}::uuid, ${pedidoId}::uuid)`;
   return linhas.map((l) => ({
-    id: l.id, numero: l.numero, titulo: l.titulo, etapa: l.etapa, cancelado: l.cancelado, atendidoPeloEstoque: l.atendido_pelo_estoque, pedida: D(l.pedida), recebida: D(l.recebida),
+    id: l.id, numero: l.numero, titulo: l.titulo, etapa: l.etapa, cancelado: l.cancelado, atendidoPeloEstoque: l.atendido_pelo_estoque, paraProjeto: l.para_projeto, pedida: D(l.pedida), recebida: D(l.recebida),
     // O critério da cobertura e da reserva (no banco, plugga_security.unidade_conflita, com o mesmo teste de paridade):
     // linha do item em outra unidade tira o pedido da entrada. Os rótulos das linhas não saem do banco.
     unidadeEmConflito: l.unidade_em_conflito,

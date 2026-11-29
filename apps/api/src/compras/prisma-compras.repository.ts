@@ -42,7 +42,7 @@ import {
   somarValores,
   type EstadoDoPedido,
 } from "./compras.rules";
-import { coberturaPeloEstoque, idCanonico, itemIndisponivelParaOPedido, unidadeDiferenteDaDoItem } from "../estoque/estoque.rules";
+import { coberturaPeloEstoque, ENTRADA_EM_PEDIDO_DE_PROJETO, idCanonico, itemIndisponivelParaOPedido, unidadeDiferenteDaDoItem } from "../estoque/estoque.rules";
 import { diaComoData, MovimentosDeEstoque } from "../estoque/movimentos-de-estoque";
 import { diaEmManaus, fimDoDiaEmManaus, inicioDoDiaEmManaus } from "./dias-uteis";
 import { travarPedidoDeCompra } from "./trava-do-pedido";
@@ -344,6 +344,8 @@ export class PrismaComprasRepository {
           if (acao.entradaNoEstoque) throw new RequisicaoInvalida("Pedido atendido pelo estoque não dá entrada: a reserva vira saída.");
           await this.estoque.baixarReservas(tx, doPedido, principal, agora, recebidoEm);
         } else if (acao.entradaNoEstoque) {
+          // Centro de custo (PLU-362): a conta a pagar do pedido de projeto já conta; o material não passa pelo estoque.
+          if (pedido.destino === "obra") throw new RequisicaoInvalida(ENTRADA_EM_PEDIDO_DE_PROJETO, [{ campo: "entradaNoEstoque", problema: "Pedido de projeto não dá entrada no estoque." }]);
           await this.estoque.entradaDoRecebimento(tx, doPedido, acao.entradaNoEstoque, principal, agora, recebidoEm);
         }
       }
