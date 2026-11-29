@@ -222,7 +222,7 @@ function CardsDosProjetos({ projetos, hrefDaFicha, aoAbrir, aoCriarEntrada, most
         </dl>
         <BarraDoOrcamento projeto={p} />
         <footer className={`${estilosCards.rodape} ${styles.rodapeCompacto}`}>
-          <span className={estilosCards.prazo}><span>{p.responsavel ?? "Sem responsável"}</span><small>{p.inicio ? `desde ${dataCurta(p.inicio)}` : "sem início"}</small></span>
+          <span className={`${estilosCards.prazo} ${styles.responsavelDoCard}`}><span title={p.responsavel ?? undefined}>{p.responsavel ?? "Sem responsável"}</span><small>{p.inicio ? `desde ${dataCurta(p.inicio)}` : "sem início"}</small></span>
           <SeloDaSituacao situacao={p.situacao} />
           <Button variant="secondary" size="sm" className={styles.botaoDoRodape} iconOnly icon={<Plus size={14} />} aria-label={`Nova entrada em ${p.nome}${p.cliente ? `, de ${p.cliente.nome}` : ""}`} title={`Nova entrada em ${p.nome}`} onClick={() => aoCriarEntrada(p)} />
           <Button variant="secondary" size="sm" className={styles.botaoDoRodape} iconOnly icon={<ArrowUpRight size={14} />} aria-label={`Abrir a ficha do projeto ${p.nome}${p.cliente ? `, de ${p.cliente.nome}` : ""}`} title={`Abrir a ficha do projeto ${p.nome}`} onClick={() => aoAbrir(p.id)} />

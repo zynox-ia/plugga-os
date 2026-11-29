@@ -215,6 +215,9 @@ a.linha:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2p
    fica com 24 px e a área de clique com 32 px (a do botão pequeno do design system), pelo ::before. */
 .rodapeCompacto :global(.ui-badge) { box-sizing: border-box; height: 28px; padding-block: 0; }
 .rodapeCompacto.rodapeCompacto { gap: 8px; }
+/* O responsável longo ("Técnico de campo") encurta com reticências em vez de passar por cima do selo da situação. */
+.responsavelDoCard { grid-template-columns: minmax(0, 1fr); }
+.responsavelDoCard > span, .responsavelDoCard > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* v8: os dois botões são círculos de 28 px (largura = altura, mesma altura do selo); o ícone (14 px) fica
    no centro da caixa. A área de clique é a do botão pequeno do DS (32 px), pelo ::before. */
 /* Três classes de especificidade: o design system define `.ui-button--icon-only.ui-button--sm { width: 32px }` (duas) e,
