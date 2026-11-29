@@ -99,7 +99,7 @@ export function grupoDaSaidaPelaNatureza(natureza: NaturezaDeCategoria | null): 
 export const LIMITE_DA_LISTA_DO_CENTRO_DE_CUSTO = 300;
 
 /**
- * `GET financeiro/centro-de-custo/projetos`. A busca olha o nome do projeto, o
+ * `GET /financeiro/centro-de-custo`. A busca olha o nome do projeto, o
  * cliente, o tipo e os códigos das origens (CR-, CP-, PC-, EST-). Os projetos
  * inativos ficam fora.
  */
@@ -297,7 +297,7 @@ export const projetoDoCentroSchema = projetoDoCentroResumoSchema.extend({
 });
 export type ProjetoDoCentro = z.infer<typeof projetoDoCentroSchema>;
 
-/** `GET financeiro/centro-de-custo/projetos/:id`. */
+/** `GET /financeiro/centro-de-custo/:projetoId`. */
 export const projetoDoCentroRespostaSchema = z.object({
   /** O dia de hoje em Manaus, para os vencimentos da ficha. */
   hoje: diaDoCalendario,
