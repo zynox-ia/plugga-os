@@ -123,6 +123,33 @@ it("a exportação repassa o arquivo com o tipo e o nome que a API mandou", asyn
   assert.equal(solto.headers.get("content-disposition"), disposicao);
 });
 
+it("toda resposta dos proxies dos relatórios sai com Cache-Control: private, no-store, a de sucesso, a recusa e o arquivo (PLU-360)", async () => {
+  process.env.API_INTERNAL_URL = "http://api.test";
+  const esperado = "private, no-store";
+  const corpoCriar = JSON.stringify({ especie: "relatorio", nome: "F", modelo: "categorias", filtros: {}, periodo: { atalho: "mes" } });
+  const chamadas: [string, () => Promise<Response>][] = [
+    ["resultado", () => resultado(pedido("/api/financeiro/relatorios/resultado?modelo=categorias&atalho=mes"))],
+    ["lancamentos", () => lancamentosDaLinha(pedido("/api/financeiro/relatorios/resultado/lancamentos?modelo=categorias&atalho=mes"))],
+    ["opcoes", () => opcoes(pedido("/api/financeiro/relatorios/opcoes?busca=a"))],
+    ["criar", () => criar(pedido("/api/financeiro/relatorios/salvos", { method: "POST", body: corpoCriar }))],
+    ["editar", () => editar(pedido(`/api/financeiro/relatorios/salvos/${ID}`, { method: "PATCH", body: corpoCriar }), contexto(ID))],
+    ["exportar", () => exportar(pedido("/api/financeiro/relatorios/exportar?formato=csv&modelo=categorias&atalho=mes"))],
+    ["exportar salvo", () => exportarSalvo(pedido(`/api/financeiro/relatorios/salvos/${ID}/exportar?formato=csv`), contexto(ID))],
+  ];
+  const respostas: [string, () => Response][] = [
+    ["sucesso", () => Response.json({ ok: true })],
+    ["recusa", () => Response.json({ codigo: "X", message: "recusado" }, { status: 403 })],
+    ["arquivo", () => new Response("a;b", { status: 200, headers: { "content-type": "text/csv", "content-disposition": "attachment; filename=\"r.csv\"", "cache-control": "no-store" } })],
+  ];
+  for (const [nome, chamar] of chamadas) {
+    for (const [situacao, responder] of respostas) {
+      globalThis.fetch = async () => responder();
+      const resposta = await comPortaoAberto(chamar);
+      assert.equal(resposta.headers.get("cache-control"), esperado, `${nome} / ${situacao}`);
+    }
+  }
+});
+
 it("a recusa do Excel (422) chega com a mensagem, e não como arquivo", async () => {
   process.env.API_INTERNAL_URL = "http://api.test";
   globalThis.fetch = async () => Response.json({ codigo: "NAO_PROCESSAVEL", message: "O Excel está indisponível por enquanto." }, { status: 422 });

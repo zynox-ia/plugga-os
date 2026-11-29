@@ -39,6 +39,11 @@ export type OpcoesDoProxy = {
   resposta?: "arquivo";
   tempoMaximoMs?: number;
   mensagemIndisponivel?: string;
+  /**
+   * Resposta com dados de sessão (valores financeiros, nomes): sai com `Cache-Control: private, no-store`, para nenhum cache
+   * compartilhado ou do navegador guardar o corpo JSON, inclusive o da recusa. Vale também para o download (o arquivo e a recusa em JSON).
+   */
+  semCache?: boolean;
 };
 
 const MENSAGEM_DO_CORPO_GRANDE = "O arquivo é maior do que o limite permitido.";
@@ -145,10 +150,10 @@ export async function proxyar(request: Request, opcoes: OpcoesDoProxy): Promise<
     await upstream.body?.cancel().catch(() => undefined);
     return erroLocal(413, "ARQUIVO_GRANDE_DEMAIS", MENSAGEM_DO_CORPO_GRANDE);
   }
-  return repassar(upstream, opcoes.resposta);
+  return repassar(upstream, opcoes.resposta, opcoes.semCache);
 }
 
-async function repassar(upstream: Response, tipo?: "arquivo"): Promise<Response> {
+async function repassar(upstream: Response, tipo?: "arquivo", semCache?: boolean): Promise<Response> {
   // 101, 204, 205 e 304 não têm corpo: o Response recusa um corpo, mesmo vazio, com esses status.
   const semCorpo = [101, 204, 205, 304].includes(upstream.status);
   const corpo = semCorpo ? null : tipo === "arquivo" ? upstream.body : await upstream.text();
@@ -162,6 +167,7 @@ async function repassar(upstream: Response, tipo?: "arquivo"): Promise<Response>
       if (valor) resposta.headers.set(nome, valor);
     }
   }
+  if (semCache) resposta.headers.set("cache-control", "private, no-store");
   for (const setCookie of upstream.headers.getSetCookie()) {
     resposta.headers.append("set-cookie", setCookie);
   }
@@ -172,8 +178,8 @@ type Ids = Record<string, string>;
 type Consulta = OpcoesDoProxy["consulta"];
 
 /** `/clientes/**` e demais rotas na raiz da API. */
-export const proxyApiMutation = (request: Request, metodo: "POST" | "PATCH", modelo: string, ids?: Ids) =>
-  proxyar(request, { metodo, modelo, ids });
+export const proxyApiMutation = (request: Request, metodo: "POST" | "PATCH", modelo: string, ids?: Ids, semCache?: boolean) =>
+  proxyar(request, { metodo, modelo, ids, ...(semCache ? { semCache } : {}) });
 
 export const proxyAuthPost = (request: Request, modelo: string, ids?: Ids) =>
   proxyar(request, { metodo: "POST", prefixo: "/auth", modelo, ids, mensagemIndisponivel: "auth service unavailable" });
