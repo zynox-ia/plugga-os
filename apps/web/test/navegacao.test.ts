@@ -4,9 +4,9 @@ import { after, describe, it } from "node:test";
 import { departamentos, telasPorDepartamento, type Acesso, type Tela } from "@plugga/shared";
 
 /**
- * O sitemap é o do portão aberto (Financeiro e Engenharia, lib/recursos.ts), e
- * organizacao.ts monta os menus ao carregar: o ambiente é fixado ANTES de
- * importar, sem depender de NODE_ENV nem das flags de quem roda o teste.
+ * O sitemap é o do ambiente de teste (o protótipo das Propostas só abre fora da
+ * produção), e organizacao.ts monta os menus ao carregar: o ambiente é fixado
+ * ANTES de importar, sem depender do NODE_ENV de quem roda o teste.
  */
 const ambiente = process.env as Record<string, string | undefined>;
 const nodeEnvAnterior = ambiente.NODE_ENV;

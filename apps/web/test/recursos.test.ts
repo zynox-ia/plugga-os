@@ -4,7 +4,6 @@ import { test } from "node:test";
 import type { Acesso } from "@plugga/shared";
 
 import { podeAbrirPagina } from "../app/lib/acesso-paginas.ts";
-import { engenhariaHabilitado } from "../app/lib/recursos.ts";
 
 test("o Financeiro não tem portão: abre em produção para quem tem a tela, sem variável nenhuma (PLU-365)", () => {
   const admin: Acesso = { plataforma: "admin", departamentos: [] };
@@ -20,25 +19,28 @@ test("o Financeiro não tem portão: abre em produção para quem tem a tela, se
   }
 });
 
-test("a Engenharia tem o mesmo portão, com a variável dela (PLU-345)", () => {
-  assert.equal(engenhariaHabilitado({ NODE_ENV: "development" }), true);
-  assert.equal(engenhariaHabilitado({ NODE_ENV: "test" }), true);
-  assert.equal(engenhariaHabilitado({}), false);
-  assert.equal(engenhariaHabilitado({ NODE_ENV: "production" }), false);
-  assert.equal(engenhariaHabilitado({ NODE_ENV: "production", NEXT_PUBLIC_ENGENHARIA_HABILITADO: "1" }), false);
-  assert.equal(engenhariaHabilitado({ NODE_ENV: "production", NEXT_PUBLIC_ENGENHARIA_HABILITADO: "true" }), true);
+test("a Engenharia não tem portão: abre em produção sem variável, para quem tem a tela (PLU-365)", () => {
+  const caminhos = ["/engenharia/visao-geral", "/engenharia/ordens-de-servico", "/engenharia/agenda", "/engenharia/usinas", "/engenharia/protocolos", "/engenharia/tarefas", "/engenharia/obras"];
+  const admin: Acesso = { plataforma: "admin", departamentos: [] };
+  const gerente: Acesso = { plataforma: null, departamentos: [{ departamento: "engenharia-obras", nivel: "gerente" }] };
+  const semAcesso: Acesso = { plataforma: null, departamentos: [{ departamento: "suprimentos", nivel: "gerente" }] };
+  for (const ambiente of [{ NODE_ENV: "production" }, { NODE_ENV: "staging" }, {}, { NODE_ENV: "development" }, { NODE_ENV: "test" }]) {
+    for (const caminho of caminhos) {
+      assert.equal(podeAbrirPagina(admin, caminho, ambiente), true, `${JSON.stringify(ambiente)} ${caminho}`);
+      assert.equal(podeAbrirPagina(gerente, caminho, ambiente), true, `${JSON.stringify(ambiente)} ${caminho}`);
+      assert.equal(podeAbrirPagina(semAcesso, caminho, ambiente), false, `${JSON.stringify(ambiente)} ${caminho}`);
+    }
+  }
 });
 
-test("Ordens de serviço: fechada com o portão desligado; aberta com a tela de O.S., instalação, manutenção ou visita", () => {
+test("Ordens de serviço abre com a tela de O.S., instalação, manutenção ou visita, inclusive em produção", () => {
   const caminho = "/engenharia/ordens-de-servico";
-  const desligado = { NODE_ENV: "production" };
-  const ligado = { NODE_ENV: "development" };
+  const producao = { NODE_ENV: "production" };
   const com = (tela: string) => ({ plataforma: null, departamentos: [{ departamento: "engenharia-obras", nivel: "membro", telas: [tela] }] }) as Parameters<typeof podeAbrirPagina>[0];
-  assert.equal(podeAbrirPagina({ plataforma: "admin", departamentos: [] }, caminho, desligado), false);
-  assert.equal(podeAbrirPagina({ plataforma: "admin", departamentos: [] }, caminho, ligado), true);
+  assert.equal(podeAbrirPagina({ plataforma: "admin", departamentos: [] }, caminho, producao), true);
   for (const tela of ["engenharia-obras.os", "engenharia-obras.instalacoes", "engenharia-obras.manutencao", "engenharia-obras.visitas"]) {
-    assert.equal(podeAbrirPagina(com(tela), caminho, ligado), true, tela);
+    assert.equal(podeAbrirPagina(com(tela), caminho, producao), true, tela);
   }
-  assert.equal(podeAbrirPagina(com("engenharia-obras.obras"), caminho, ligado), false);
-  assert.equal(podeAbrirPagina({ plataforma: null, departamentos: [{ departamento: "suprimentos", nivel: "gerente" }] }, caminho, ligado), false);
+  assert.equal(podeAbrirPagina(com("engenharia-obras.obras"), caminho, producao), false);
+  assert.equal(podeAbrirPagina({ plataforma: null, departamentos: [{ departamento: "suprimentos", nivel: "gerente" }] }, caminho, producao), false);
 });

@@ -14,7 +14,6 @@ import {
 
 import type { IconName } from "../components/plugga-shell";
 import { podeAbrirPagina, TELAS_DAS_ORDENS_DE_SERVICO, TELAS_DOS_LANCAMENTOS } from "./acesso-paginas.ts";
-import { engenhariaHabilitado } from "./recursos.ts";
 import { itemDasPropostas } from "./prototipo-das-propostas.ts";
 
 /**
@@ -189,22 +188,21 @@ export const DEPARTAMENTOS: Departamento[] = [
     icon: "hardhat",
     processos: [
       // O menu segue o protótipo aprovado da Engenharia: só as telas que existem, nesta ordem.
-      // Todas atrás do portão: com ele fechado (build de produção), os itens seguem em breve.
       // Os ids das telas que não estão no menu (projetos, instalações, manutenção, visitas,
       // relatórios) continuam em `telas`, no editor de acesso, sem migration.
       // Visão geral do dia (PLU-349).
-      { label: "Visão geral", telas: telasPorDepartamento["engenharia-obras"], ...(engenhariaHabilitado() ? { rota: "/engenharia/visao-geral", status: "parcial" as const } : { status: "em-breve" as const }) },
+      { label: "Visão geral", telas: telasPorDepartamento["engenharia-obras"], rota: "/engenharia/visao-geral", status: "parcial" as const },
       // Ordens de serviço (PLU-345).
-      { label: "Ordens de serviço", telas: TELAS_DAS_ORDENS_DE_SERVICO, ...(engenhariaHabilitado() ? { rota: "/engenharia/ordens-de-servico", status: "parcial" as const } : { status: "em-breve" as const }) },
+      { label: "Ordens de serviço", telas: TELAS_DAS_ORDENS_DE_SERVICO, rota: "/engenharia/ordens-de-servico", status: "parcial" as const },
       // Agenda de campo (PLU-346).
-      { label: "Agenda de campo", telas: TELAS_DAS_ORDENS_DE_SERVICO, ...(engenhariaHabilitado() ? { rota: "/engenharia/agenda", status: "parcial" as const } : { status: "em-breve" as const }) },
+      { label: "Agenda de campo", telas: TELAS_DAS_ORDENS_DE_SERVICO, rota: "/engenharia/agenda", status: "parcial" as const },
       // Usinas e o monitoramento do dia (PLU-347).
-      { label: "Usinas", telas: telasPorDepartamento["engenharia-obras"], ...(engenhariaHabilitado() ? { rota: "/engenharia/usinas", status: "parcial" as const } : { status: "em-breve" as const }) },
+      { label: "Usinas", telas: telasPorDepartamento["engenharia-obras"], rota: "/engenharia/usinas", status: "parcial" as const },
       // Protocolos na distribuidora (PLU-348). O Operacional abre a mesma tela, sem item no menu.
-      { id: "engenharia-obras.protocolos", label: "Protocolos", ...(engenhariaHabilitado() ? { rota: "/engenharia/protocolos", status: "parcial" as const } : { status: "em-breve" as const }) },
-      { label: "Tarefas", telas: telasPorDepartamento["engenharia-obras"], ...(engenhariaHabilitado() ? { rota: "/engenharia/tarefas", status: "parcial" as const } : { status: "em-breve" as const }) },
+      { id: "engenharia-obras.protocolos", label: "Protocolos", rota: "/engenharia/protocolos", status: "parcial" as const },
+      { label: "Tarefas", telas: telasPorDepartamento["engenharia-obras"], rota: "/engenharia/tarefas", status: "parcial" as const },
       // Obras com marcos e documentos (PLU-350).
-      { id: "engenharia-obras.obras", label: "Obras", ...(engenhariaHabilitado() ? { rota: "/engenharia/obras", status: "parcial" as const } : { status: "em-breve" as const }) },
+      { id: "engenharia-obras.obras", label: "Obras", rota: "/engenharia/obras", status: "parcial" as const },
     ],
     // Ordens de serviço abre com qualquer uma de quatro telas; o editor de acesso segue concedendo as oito.
     telas: [

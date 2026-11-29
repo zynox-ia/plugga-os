@@ -147,21 +147,21 @@ test("Compras abre com a tela suprimentos.compras ou com o Financeiro (PLU-328)"
   assert.equal(podeAbrirPagina({ plataforma: "admin", departamentos: [] }, caminho), true);
 });
 
-test("Protocolos abre com a tela de protocolos da Engenharia ou do Operacional, com o portão aberto (PLU-348)", () => {
+test("Protocolos abre com a tela de protocolos da Engenharia ou do Operacional, inclusive em produção (PLU-348, PLU-365)", () => {
   const caminho = "/engenharia/protocolos";
   const abre = (acesso: Acesso, NODE_ENV = "development") => podeAbrirPagina(acesso, caminho, { NODE_ENV });
   assert.equal(abre({ plataforma: null, departamentos: [{ departamento: "engenharia-obras", nivel: "membro", telas: ["engenharia-obras.protocolos"] }] }), true);
   assert.equal(abre({ plataforma: null, departamentos: [{ departamento: "energia-opm", nivel: "membro", telas: ["energia-opm.protocolos"] }] }), true);
   assert.equal(abre({ plataforma: null, departamentos: [{ departamento: "engenharia-obras", nivel: "membro", telas: ["engenharia-obras.usinas"] }] }), false);
   assert.equal(abre({ plataforma: null, departamentos: [{ departamento: "energia-opm", nivel: "membro", telas: ["energia-opm.ciclos"] }] }), false);
-  assert.equal(abre({ plataforma: null, departamentos: [{ departamento: "engenharia-obras", nivel: "membro", telas: ["engenharia-obras.protocolos"] }] }, "production"), false);
+  assert.equal(abre({ plataforma: null, departamentos: [{ departamento: "engenharia-obras", nivel: "membro", telas: ["engenharia-obras.protocolos"] }] }, "production"), true);
 });
 
-test("Obras abre com a tela de Obras, com o portão aberto (PLU-350)", () => {
+test("Obras abre com a tela de Obras, inclusive em produção (PLU-350, PLU-365)", () => {
   const caminho = "/engenharia/obras";
   const abre = (telas: ("engenharia-obras.obras" | "engenharia-obras.os")[], NODE_ENV = "development") =>
     podeAbrirPagina({ plataforma: null, departamentos: [{ departamento: "engenharia-obras", nivel: "membro", telas }] }, caminho, { NODE_ENV });
   assert.equal(abre(["engenharia-obras.obras"]), true);
   assert.equal(abre(["engenharia-obras.os"]), false);
-  assert.equal(abre(["engenharia-obras.obras"], "production"), false);
+  assert.equal(abre(["engenharia-obras.obras"], "production"), true);
 });

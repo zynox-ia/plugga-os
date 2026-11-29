@@ -2,7 +2,7 @@ import { alcancaPlataforma, alcancaTela, papelDoAcesso, telasPorDepartamento, ty
 
 import { integracoesParaAcesso } from "./integracoes.ts";
 import { podeVerCompras } from "./papel-em-compras.ts";
-import { engenhariaHabilitado, type AmbienteDosRecursos } from "./recursos.ts";
+import type { AmbienteDosRecursos } from "./recursos.ts";
 import { prototipoDasPropostas } from "./prototipo-das-propostas.ts";
 
 /**
@@ -93,8 +93,6 @@ export function fechadaPeloPortaoDasPropostas(pathname: string, ambiente?: Pick<
 export function podeAbrirPagina(acesso: Acesso, pathname: string, ambiente?: AmbienteDosRecursos): boolean {
   if (["/", "/configuracoes", "/agentes-ia", "/auth/google/complete"].includes(pathname)) return true;
   if (fechadaPeloPortaoDasPropostas(pathname, ambiente)) return false;
-  // Portão da Engenharia em construção, igual ao do Financeiro.
-  if ((pathname === "/engenharia" || pathname.startsWith("/engenharia/")) && !engenhariaHabilitado(ambiente)) return false;
   if (pathname === "/administracao") return papelDoAcesso(acesso) !== "membro";
   if (pathname === "/integracoes") return integracoesParaAcesso(acesso, "integracoes").length > 0;
   if (["/jobs", "/estrutura"].includes(pathname) || pathname === "/design-system" || pathname.startsWith("/design-system/")) {
