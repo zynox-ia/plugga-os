@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
 import { Prisma } from "@prisma/client";
-import { definicaoDoRelatorioSchema, modelosDoRelatorio, type DefinicaoDoRelatorio, type ResumoDoRelatorio } from "@plugga/shared";
+import { definicaoDoRelatorioSchema, modelosDoRelatorio, PRAZO_TOTAL_DO_RESUMO_DA_LISTA_MS, type DefinicaoDoRelatorio, type ResumoDoRelatorio } from "@plugga/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { PrismaRelatoriosRepository } from "../src/financeiro/prisma-relatorios.repository.js";
@@ -16,7 +16,7 @@ import { assertSafeTestDatabaseUrl } from "./safe-test-environment";
  * lançamentos encostava no tempo limite de 5 s da transação (medido: 4,6 a 5,0 s). Aqui o tempo é medido com 200
  * definições representativas (os oito modelos, períodos de um mês a dois anos, as três bases e filtros de lista) sobre um
  * volume de lançamentos de verdade, e o teste prova que a lista inteira volta, sem erro de resumo (um lote que passasse
- * do tempo limite da transação viraria erro).
+ * do prazo total da lista, 10 s, viraria erro nos cards dele).
  *
  * NÃO roda no banco de teste compartilhado: dezenas de milhares de lançamentos empurram a numeração (um índice único por tipo e
  * número), travam as leituras das outras suítes e estouram o tempo delas. Por isso fica fora do `test:financeiro` e só roda em
@@ -30,8 +30,8 @@ const HABILITADO = process.env.RUN_FINANCEIRO_ESCALA_TESTS === "true";
 const PRAZO_MS = 600_000;
 const LANCAMENTOS = Number(process.env.RELATORIOS_ESCALA_LANCAMENTOS ?? 20_000);
 const AGORA = new Date("2032-12-15T15:00:00Z");
-/** O tempo limite padrão de uma transação interativa do Prisma: o que um lote do resumo da lista não pode alcançar. */
-const TEMPO_LIMITE_DA_TRANSACAO_MS = 5_000;
+/** O tempo limite padrão de uma transação interativa do Prisma: o que cada lote de 10 resumos não pode alcançar (leva ~1 s). */
+const TEMPO_LIMITE_PADRAO_DA_TRANSACAO_MS = 5_000;
 const diaDeManaus = (dia: string) => new Date(`${dia}T04:00:00Z`);
 
 describe.skipIf(!HABILITADO)("resumo de 200 relatórios sobre um volume real de lançamentos", () => {
@@ -151,7 +151,7 @@ describe.skipIf(!HABILITADO)("resumo de 200 relatórios sobre um volume real de 
     });
   };
 
-  it("200 definições representativas voltam resumidas, sem erro de resumo, sem estourar o tempo limite da transação", async () => {
+  it("200 definições representativas voltam resumidas, sem erro de resumo, dentro do prazo da lista, sem erro de lote", async () => {
     const definicoes = duzentas();
     expect(definicoes).toHaveLength(200);
     const [contagem] = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM lancamentos WHERE descricao LIKE ${`${marca}%`}`;
@@ -167,7 +167,9 @@ describe.skipIf(!HABILITADO)("resumo de 200 relatórios sobre um volume real de 
       expect(erros, JSON.stringify(erros.slice(0, 2))).toHaveLength(0);
       expect((resumos as readonly ResumoDoRelatorio[]).some((r) => r.entradas !== null && Number(r.entradas.total) > 0)).toBe(true);
     }
-    console.info(`[escala] ${LANCAMENTOS} lançamentos, 200 resumos (lotes de 10, até 3 juntos): ${tempos.join(" ms, ")} ms (limite da transação: ${TEMPO_LIMITE_DA_TRANSACAO_MS} ms)`);
-    // Não se afirma um tempo (a máquina de cada um é outra): o que quebra o teste é um lote estourar o tempo limite da transação.
+    // O tempo é da LISTA INTEIRA em cada rodada (20 lotes de 10, até 3 juntos), e não de uma transação. Cada lote tem a própria transação,
+    // que leva o que resta do prazo total da lista, e não o padrão do Prisma.
+    console.info(`[escala] ${LANCAMENTOS} lançamentos, 200 resumos (lotes de 10, até 3 juntos): lista inteira em ${tempos.join(" ms, ")} ms (prazo total da lista: ${PRAZO_TOTAL_DO_RESUMO_DA_LISTA_MS} ms; transação de um lote: o que resta desse prazo; padrão do Prisma sem prazo próprio: ${TEMPO_LIMITE_PADRAO_DA_TRANSACAO_MS} ms)`);
+    // Não se afirma um tempo (a máquina de cada um é outra): o que quebra o teste é um card virar erro, por lote que perdeu a transação ou o prazo da lista.
   }, PRAZO_MS);
 });
