@@ -198,6 +198,11 @@ DELETE FROM protocolos WHERE id IN (SELECT id FROM e2e_protocolo);
 DELETE FROM distribuidoras WHERE id IN (SELECT id FROM e2e_distribuidora);
 DELETE FROM itens_de_estoque WHERE id IN (SELECT id FROM e2e_item);
 DELETE FROM fornecedores WHERE id IN (SELECT id FROM e2e_forn);
+-- Relatórios e modelos do Financeiro (PLU-360) com a marca no nome. A tabela força o RLS e o dono só tem a política de leitura: o RLS
+-- sai só nesta transação (o desfazer do ALTER vem junto com um erro no meio).
+ALTER TABLE relatorios_do_financeiro NO FORCE ROW LEVEL SECURITY;
+DELETE FROM relatorios_do_financeiro WHERE nome ~ (SELECT marca FROM e2e_marca);
+ALTER TABLE relatorios_do_financeiro FORCE ROW LEVEL SECURITY;
 
 ALTER TABLE movimentacoes_de_estoque ENABLE TRIGGER movimentacoes_de_estoque_append_only;
 ALTER TABLE comprovantes_de_pagamento ENABLE TRIGGER comprovantes_de_pagamento_so_substitui;
