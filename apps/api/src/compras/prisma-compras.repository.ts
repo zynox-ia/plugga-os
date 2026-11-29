@@ -86,6 +86,9 @@ const DIA_MS = 86_400_000;
  * fecha, a que abre, a autoria e o evento entram juntos ou não entram.
  */
 /** A parte do Financeiro de que Compras precisa (W3). */
+/** O destino, o projeto e a empresa do pedido vão para a conta a pagar na aprovação e ficam lá (Centro de custo, PLU-362). */
+const DESTINO_COM_CONTA = "O destino, o projeto e a empresa do pedido não mudam depois que a conta a pagar dele foi gerada: ela já está no centro de custo do projeto.";
+
 type ContaDaCompra = Pick<PrismaContaDaCompraRepository, "criarNaAprovacao" | "cancelarComOPedido" | "contasDosPedidos">;
 const SEM_FINANCEIRO: ContaDaCompra = { criarNaAprovacao: async () => null, cancelarComOPedido: async () => undefined, contasDosPedidos: async () => new Map() };
 
@@ -262,6 +265,9 @@ export class PrismaComprasRepository {
       const problema = problemaDoDestino(destinoFinal);
       if (problema) throw new RequisicaoInvalida(problema.problema, [problema]);
       const empresa = input.empresa ?? (atual.companyId as CompanyKey);
+      // A conta a pagar do pedido herdou o projeto e a empresa: se o pedido mudasse, ela ficaria no projeto antigo.
+      const mudaOndeCusta = destinoFinal.destino !== atual.destino || destinoFinal.obraId !== atual.obraId || empresa !== atual.companyId;
+      if (mudaOndeCusta && (await this.contaDaCompra.contasDosPedidos(tx, [id])).has(id)) throw new EstadoInvalido(DESTINO_COM_CONTA);
       if (destinoFinal.obraId && (input.obraId !== undefined || input.empresa !== undefined)) await this.garantirObra(destinoFinal.obraId, empresa, tx);
       await this.garantirPessoas(principal, [input.solicitanteId ?? null, input.responsavelId ?? null], tx);
       // O vínculo com o estoque é da empresa do pedido: vale para itens novos e para a troca de empresa.
@@ -567,6 +573,7 @@ export class PrismaComprasRepository {
   }
 
   private traduzirVinculo(erro: unknown): never {
+    if (erro instanceof Error && erro.message.includes("DESTINO_DO_PEDIDO_COM_CONTA")) throw new EstadoInvalido(DESTINO_COM_CONTA);
     if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2003") {
       throw new RequisicaoInvalida("Cliente não encontrado.", [{ campo: "clientId", problema: "Escolha um cliente do cadastro." }]);
     }

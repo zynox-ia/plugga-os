@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-import { acaoDoPedidoSchema, criarPedidoDeCompraSchema } from "@plugga/shared";
+import { acaoDoPedidoSchema, criarPedidoDeCompraSchema, editarPedidoDeCompraSchema } from "@plugga/shared";
 import type { ConfigService } from "@nestjs/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -294,6 +294,68 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       expect((await contaDo(semProjeto)).obraId).toBeNull();
       // O resto da conta segue editável como sempre (o gatilho só olha o projeto).
       await prisma.lancamento.update({ where: { id: conta.id }, data: { observacao: "classificada depois" } });
+    }, PRAZO_MS);
+  });
+
+  describe("pedido com conta não muda de destino, projeto nem empresa (Centro de custo, PLU-362)", () => {
+    const MENSAGEM = "O destino, o projeto e a empresa do pedido não mudam depois que a conta a pagar dele foi gerada: ela já está no centro de custo do projeto.";
+    const editar = (id: string, dados: unknown, ligado = true) =>
+      como("admin", () => compras(ligado).editar(id, editarPedidoDeCompraSchema.parse(dados), pessoas.admin, AGORA));
+    const doPedido = (id: string) => prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id }, select: { destino: true, obraId: true, companyId: true, titulo: true } });
+    const pedidoDe = (obraId: string | undefined, titulo: string) => como("admin", () => compras(true).criar(criarPedidoDeCompraSchema.parse({
+      empresa: "plugga", titulo: `${marca} ${titulo}`, ...(obraId ? { destino: "obra", obraId } : { destino: "interno" }), itens: [{ descricao: "Cabo", quantidade: "1" }], prazoEntregaDesejado: "2026-12-10",
+    }), pessoas.admin, AGORA));
+
+    it("antes da conta o pedido troca de projeto e de destino à vontade", async () => {
+      const id = await pedidoDe(obras.a, "troca antes");
+      await editar(id, { obraId: obras.b });
+      expect(await doPedido(id)).toMatchObject({ destino: "obra", obraId: obras.b });
+      await editar(id, { destino: "interno" });
+      expect(await doPedido(id)).toMatchObject({ destino: "interno", obraId: null });
+    }, PRAZO_MS);
+
+    it("depois da conta, a API recusa trocar o projeto, o destino ou a empresa, com mensagem clara, e a conta e o pedido ficam como estão", async () => {
+      const id = await aprovado("admin", true, obras.a);
+      const antes = await doPedido(id);
+      for (const dados of [{ obraId: obras.b }, { destino: "interno" }, { empresa: "waze" }]) {
+        await expect(editar(id, dados), JSON.stringify(dados)).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: MENSAGEM });
+      }
+      expect(await doPedido(id)).toEqual(antes);
+      expect((await prisma.lancamento.findUniqueOrThrow({ where: { pedidoDeCompraId: id } })).obraId).toBe(obras.a);
+      // Repetir o mesmo valor e mudar o resto vale: o formulário reenvia o destino, e o título segue editável.
+      await editar(id, { obraId: obras.a, destino: "obra", empresa: "plugga", titulo: `${marca} cabos renomeado` });
+      expect(await doPedido(id)).toMatchObject({ destino: "obra", obraId: obras.a, companyId: "plugga", titulo: `${marca} cabos renomeado` });
+    }, PRAZO_MS);
+
+    it("o pedido de destino interno também fica: sem projeto, a conta nascida dele não pode virar conta de projeto por troca do pedido", async () => {
+      const id = await aprovado("admin", true);
+      await expect(editar(id, { destino: "obra", obraId: obras.a })).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: MENSAGEM });
+      expect(await doPedido(id)).toMatchObject({ destino: "interno", obraId: null });
+    }, PRAZO_MS);
+
+    it("com o Financeiro desligado a conta que já existe segura o pedido do mesmo jeito (o aviso do banco vira a mesma resposta)", async () => {
+      const id = await aprovado("admin", true, obras.a);
+      await expect(editar(id, { obraId: obras.b }, false)).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: MENSAGEM });
+      expect((await doPedido(id)).obraId).toBe(obras.a);
+    }, PRAZO_MS);
+
+    it("o pedido aprovado sem conta (Financeiro desligado na aprovação) ainda troca de projeto", async () => {
+      const id = await aprovado("admin", false, obras.a);
+      expect(await prisma.lancamento.count({ where: { pedidoDeCompraId: id } })).toBe(0);
+      await editar(id, { obraId: obras.b }, false);
+      expect((await doPedido(id)).obraId).toBe(obras.b);
+    }, PRAZO_MS);
+
+    it("o banco recusa por qualquer caminho: dono, pool da aplicação e comprador só com Compras; o resto do pedido segue livre", async () => {
+      const id = await aprovado("comprador", true, obras.a);
+      await expect(prisma.pedidoDeCompra.update({ where: { id }, data: { obraId: obras.b } })).rejects.toThrow(/DESTINO_DO_PEDIDO_COM_CONTA/);
+      await expect(prisma.pedidoDeCompra.update({ where: { id }, data: { companyId: "waze" } })).rejects.toThrow(/DESTINO_DO_PEDIDO_COM_CONTA/);
+      await expect(prisma.pedidoDeCompra.update({ where: { id }, data: { destino: "interno", obraId: null } })).rejects.toThrow(/DESTINO_DO_PEDIDO_COM_CONTA/);
+      await expect(comoRuntime("comprador", (tx) => tx.$executeRaw`UPDATE public.pedidos_de_compra SET obra_id = ${obras.b}::uuid WHERE id = ${id}::uuid`)).rejects.toThrow(/DESTINO_DO_PEDIDO_COM_CONTA/);
+      expect((await doPedido(id)).obraId).toBe(obras.a);
+      // O que a conta não herdou segue editável.
+      await prisma.pedidoDeCompra.update({ where: { id }, data: { titulo: `${marca} só o título` } });
+      expect((await doPedido(id)).titulo).toBe(`${marca} só o título`);
     }, PRAZO_MS);
   });
 });
