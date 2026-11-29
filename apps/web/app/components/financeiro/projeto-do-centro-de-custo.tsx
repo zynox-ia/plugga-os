@@ -3,14 +3,14 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { hojeEmManaus } from "../../lib/compras";
-import { hrefDosProjetos, projetoVazio, ROTA_DO_CENTRO_DE_CUSTO, type Projeto } from "../../lib/prototipo-centro-de-custo";
+import { hrefDosProjetos, projetoVazio, ROTA_DO_CENTRO_DE_CUSTO, type ProjetoCompleto } from "../../lib/centro-de-custo";
 import estilosClientes from "../clientes/tela-clientes.module.css";
 import { CapaDoProjeto } from "./capa-do-projeto";
 import styles from "./capa-do-projeto.module.css";
 import { ComprasDoProjeto, EntradasDoProjeto, MaterialDoProjeto, SaidasDoProjeto } from "./registros-do-projeto";
 import { VisaoGeralDoProjeto } from "./visao-geral-do-projeto";
 
-export function ProjetoDoCentroDeCusto({ projeto: p, acaoEntrada, acaoSaida, aviso }: { projeto: Projeto; acaoEntrada?: ReactNode; acaoSaida?: ReactNode; aviso?: ReactNode }) {
+export function ProjetoDoCentroDeCusto({ projeto: p, acaoEntrada, acaoSaida, aviso }: { projeto: ProjetoCompleto; acaoEntrada?: ReactNode; acaoSaida?: ReactNode; aviso?: ReactNode }) {
   return <div className={estilosClientes.pagina}>
     <nav className={styles.voltar} aria-label="Voltar">
       <Link href={ROTA_DO_CENTRO_DE_CUSTO}><ArrowLeft size={14} aria-hidden="true" />Centro de custo</Link>

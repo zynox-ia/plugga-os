@@ -1,6 +1,6 @@
 import { Check, Sun, Wrench, type LucideIcon } from "lucide-react";
 
-import { barraDoOrcamento, reais, resumoDoProjeto, ROTULO_DA_SITUACAO, type LinhaDeNota, type Projeto, type SituacaoDoProjeto } from "../../lib/prototipo-centro-de-custo";
+import { barraDoOrcamento, reais, ROTULO_DA_SITUACAO, type LinhaDeNota, type Projeto, type SituacaoDoProjeto } from "../../lib/centro-de-custo";
 import styles from "./centro-de-custo.module.css";
 
 /** Partes do Centro de custo (PLU-362) usadas pela lista e pelo detalhe; sem estado, servem ao servidor e ao cliente. */
@@ -29,7 +29,7 @@ export function NotaEmLinhas({ linhas }: { linhas: readonly LinhaDeNota[] }) {
 
 /** O orçamento consumido: barra e percentual, em perigo quando passa de 100%. */
 export function Orcamento({ projeto }: { projeto: Projeto }) {
-  const { orcamento } = resumoDoProjeto(projeto);
+  const { orcamento } = projeto.resumo;
   if (!orcamento) return <span className={styles.semOrcamento}>Sem orçamento</span>;
   return <span className={styles.orcamento}>
     <strong className={orcamento.estourou ? styles.negativo : undefined}>{orcamento.percentual}%</strong>
@@ -45,7 +45,7 @@ export function Orcamento({ projeto }: { projeto: Projeto }) {
  * Só `span`, para caber também dentro da nota de um card de métrica.
  */
 export function BarraDoOrcamento({ projeto }: { projeto: Projeto }) {
-  const b = barraDoOrcamento(resumoDoProjeto(projeto));
+  const b = barraDoOrcamento(projeto.resumo);
   if (!b) return <span className={styles.semOrcamentoNaLinha}>Sem orçamento</span>;
   return <span className={`${styles.barraOrc} ${styles[`barraOrc_${b.tom}`]}`} role="img" aria-label={b.rotulo}>
     <span className={styles.barraOrcTrilho} aria-hidden="true">

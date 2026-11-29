@@ -1,22 +1,35 @@
-import { etapasDeCompra, rotulosDaEtapaDeCompra, type CompanyKey, type EtapaDeCompra } from "@plugga/shared";
+import {
+  etapasDeCompra,
+  gruposDaSaida,
+  rotulosDaClasseDoProjeto,
+  rotulosDaEtapaDeCompra,
+  rotulosDaSituacaoDoProjeto,
+  rotulosDoGrupoDaSaida,
+  type ClasseDoProjeto,
+  type CompanyKey,
+  type EtapaDeCompra,
+  type GrupoDaSaida,
+  type ListarProjetosDoCentroResposta,
+  type ProjetoDoCentro,
+  type ProjetoDoCentroResumo,
+  type SituacaoDoProjeto,
+  type TotaisDoCentroDeCusto,
+} from "@plugga/shared";
 
 /**
- * PROTÓTIPO do Centro de custo por projeto (PLU-362), só para o André avaliar o
- * desenho: os tipos, os cálculos, os filtros e os endereços. Os dados de EXEMPLO
- * ficam em `prototipo-centro-de-custo-exemplos.ts`, que só o servidor importa
- * (teste em prototipo-centro-de-custo.test.ts): nada deles vai para um chunk do
- * navegador; descem por props só com a trava de desenvolvimento aberta.
- * A tela só existe em desenvolvimento (`prototipoDoCentroDeCustoHabilitado`).
- * Quando o desenho for aprovado, este módulo sai e a tela passa a ler a API.
+ * Centro de custo por projeto (PLU-362): o modelo da tela, os cálculos que a tela faz sobre o que a API
+ * entrega, os filtros e os endereços.
  *
- * Valores em centavos (inteiros), para as somas não acumularem erro.
+ * A API (`GET /financeiro/centro-de-custo` e `GET /financeiro/centro-de-custo/:projetoId`, contrato em
+ * `@plugga/shared`) manda o dinheiro como string decimal e o resumo de cada projeto já calculado. A tela
+ * trabalha em centavos (inteiros), para as somas não acumularem erro; `projetoDoResumo` e `projetoDoContrato`
+ * fazem a conversão, sem passar por ponto flutuante.
  *
- * O centro de custo não recebe lançamentos: ele junta o que já está vinculado
- * ao projeto nas origens (o lançamento, o pedido de compra, a saída de estoque).
+ * A lista usa o resumo do servidor; as linhas (entradas, saídas, material e compras) só chegam no detalhe,
+ * lido quando a ficha ou a página do projeto abre. Filtros e busca (inclusive por código) valem no servidor.
  */
 
-export type SituacaoDoProjeto = "nao_iniciado" | "em_andamento" | "concluido";
-export type ClasseDoProjeto = "fisico" | "servico";
+export type { ClasseDoProjeto, GrupoDaSaida, SituacaoDoProjeto };
 
 export type Entrada = {
   id: string;
@@ -29,7 +42,7 @@ export type Entrada = {
   recebidaEm: string | null;
   situacao: "recebida" | "a_receber" | "cancelada";
   valor: number;
-  /** Criada no protótipo, nesta aba do navegador (some ao recarregar). */
+  /** Criada nesta aba do navegador, em memória (some ao recarregar). */
   nova?: true;
   observacao?: string;
 };
@@ -39,21 +52,20 @@ export type Saida = {
   /** O código do lançamento (CP-0001). */
   codigo: string;
   descricao: string;
-  /** Fornecedor, funcionário ou ajudante. */
+  /** O fornecedor. */
   favorecido: string;
-  categoria: CategoriaDaSaida;
+  /** O grupo pela natureza da categoria; sem categoria, "a classificar". */
+  grupo: GrupoDaSaida;
   vencimento: string;
   pagaEm: string | null;
   situacao: "paga" | "a_pagar" | "cancelada";
   valor: number;
   /** De onde a conta nasceu: o pedido de compra do projeto, ou lançada no Financeiro. */
   origem: { tipo: "pedido_de_compra"; codigo: string } | { tipo: "avulsa" };
-  /** Criada no protótipo, nesta aba do navegador (some ao recarregar). */
+  /** Criada nesta aba do navegador, em memória (some ao recarregar). */
   nova?: true;
   observacao?: string;
 };
-
-export type CategoriaDaSaida = "material" | "mao_de_obra" | "servicos" | "locacao" | "frete" | "impostos";
 
 export type SaidaDoEstoque = {
   id: string;
@@ -62,14 +74,14 @@ export type SaidaDoEstoque = {
   nome: string;
   quantidade: number;
   unidade: string;
-  /** Custo médio do item no dia da saída, em centavos por unidade. */
+  /** Custo médio do item no dia da saída, em centavos por unidade (pode ter fração de centavo). */
   custoUnitario: number;
+  /** Quantidade × custo, em centavos: é o que soma no resumo. */
+  valor: number;
   /** "aaaa-mm-dd". */
   data: string;
   /** Quem registrou a saída no Estoque. */
-  registradaPor: string;
-  /** Quanto o projeto vai usar do item, na mesma unidade (o planejado); sem ele, a barra mostra a parte do item no custo do material. */
-  previsto?: number;
+  registradaPor: string | null;
 };
 
 export type CompraDoProjeto = {
@@ -85,58 +97,9 @@ export type CompraDoProjeto = {
   custo: { tipo: "conta"; codigo: string } | { tipo: "estoque" } | { tipo: "ainda_sem_conta" };
 };
 
-export type Projeto = {
-  id: string;
-  nome: string;
-  cliente: ClienteDoProjeto;
-  empresa: CompanyKey;
-  classe: ClasseDoProjeto;
-  /** O que é o projeto: "Energia solar", "Operação e manutenção"… */
-  tipo: string;
-  situacao: SituacaoDoProjeto;
-  responsavel: string | null;
-  /** "aaaa-mm-dd". */
-  inicio: string | null;
-  orcamento: number | null;
-  entradas: Entrada[];
-  saidas: Saida[];
-  material: SaidaDoEstoque[];
-  compras: CompraDoProjeto[];
-};
+export type ClienteDoProjeto = { id: string; nome: string };
 
-/**
- * O cliente do projeto. `avatar`: a imagem de identificação, quando houver; no protótipo, só uma ilustração
- * desenhada (nunca a foto de uma pessoa). Sem ela, a tela mostra as iniciais.
- */
-export type ClienteDoProjeto = { id: string; nome: string; avatar?: AvatarDoCliente };
-export type AvatarDoCliente = "ilustracao-1";
-
-export const ROTULO_DA_SITUACAO: Record<SituacaoDoProjeto, string> = {
-  nao_iniciado: "Não iniciado",
-  em_andamento: "Em andamento",
-  concluido: "Concluído",
-};
-
-export const ROTULO_DA_CLASSE: Record<ClasseDoProjeto, string> = { fisico: "Projeto físico", servico: "Serviço" };
-
-/** A ordem e o nome dos grupos das saídas. */
-export const CATEGORIAS_DA_SAIDA: readonly { id: CategoriaDaSaida; rotulo: string; nota: string }[] = [
-  { id: "material", rotulo: "Material e equipamentos", nota: "Comprado direto para o projeto" },
-  { id: "mao_de_obra", rotulo: "Mão de obra", nota: "Funcionários e ajudantes" },
-  { id: "servicos", rotulo: "Serviços de terceiros", nota: "Projetos, laudos e empreiteiros" },
-  { id: "locacao", rotulo: "Locação de equipamentos", nota: "Andaimes, guindaste, ferramentas" },
-  { id: "frete", rotulo: "Frete e deslocamento", nota: "Transporte de material e equipe" },
-  { id: "impostos", rotulo: "Impostos e taxas", nota: "ART, taxas da distribuidora" },
-];
-
-// ---------------------------------------------------------------- cálculos
-
-const SAIDA_CONTA = (s: Saida) => s.situacao !== "cancelada";
-
-export const totalDaSaidaDoEstoque = (m: SaidaDoEstoque): number => Math.round(m.quantidade * m.custoUnitario);
-
-const soma = (valores: number[]) => valores.reduce((total, v) => total + v, 0);
-
+/** Os números do projeto, em centavos, calculados pelo servidor. */
 export type ResumoDoProjeto = {
   recebido: number;
   aReceber: number;
@@ -154,49 +117,198 @@ export type ResumoDoProjeto = {
   orcamento: { valor: number; percentual: number; estourou: boolean } | null;
 };
 
-/**
- * Os números do centro de custo, só da soma das linhas: cancelado não entra.
- * O material do estoque entra pelo custo da saída; o pedido de compra não soma
- * de novo (o custo dele já está na conta a pagar ou na saída do estoque).
- */
-export function resumoDoProjeto(p: Projeto): ResumoDoProjeto {
-  const recebido = soma(p.entradas.filter((e) => e.situacao === "recebida").map((e) => e.valor));
-  const aReceber = soma(p.entradas.filter((e) => e.situacao === "a_receber").map((e) => e.valor));
-  const pago = soma(p.saidas.filter((s) => s.situacao === "paga").map((s) => s.valor));
-  const aPagar = soma(p.saidas.filter((s) => s.situacao === "a_pagar").map((s) => s.valor));
-  const material = soma(p.material.map(totalDaSaidaDoEstoque));
-  const gasto = pago + material;
-  const comprometido = pago + aPagar + material;
+export type ContagensDoProjeto = { entradas: number; saidas: number; material: number; compras: number };
+
+/** O projeto como a lista o mostra: o cabeçalho, o resumo e as contagens. */
+export type Projeto = {
+  id: string;
+  nome: string;
+  /** Nulo no projeto interno. */
+  cliente: ClienteDoProjeto | null;
+  empresa: CompanyKey;
+  classe: ClasseDoProjeto;
+  /** O que é o projeto: "Energia solar", "Operação e manutenção"… */
+  tipo: string;
+  situacao: SituacaoDoProjeto;
+  responsavel: string | null;
+  /** "aaaa-mm-dd". */
+  inicio: string | null;
+  orcamento: number | null;
+  resumo: ResumoDoProjeto;
+  contagens: ContagensDoProjeto;
+};
+
+/** O projeto com as linhas das quatro abas, como o detalhe o entrega. */
+export type ProjetoCompleto = Projeto & {
+  entradas: Entrada[];
+  saidas: Saida[];
+  material: SaidaDoEstoque[];
+  compras: CompraDoProjeto[];
+};
+
+export const ROTULO_DA_SITUACAO: Readonly<Record<SituacaoDoProjeto, string>> = rotulosDaSituacaoDoProjeto;
+export const ROTULO_DA_CLASSE: Readonly<Record<ClasseDoProjeto, string>> = rotulosDaClasseDoProjeto;
+
+/** O nome do cliente na tela: o projeto interno não tem. */
+export const SEM_CLIENTE = "Sem cliente";
+export const nomeDoCliente = (p: Pick<Projeto, "cliente">): string => p.cliente?.nome ?? SEM_CLIENTE;
+
+// ---------------------------------------------------------------- dinheiro e conversão do contrato
+
+/** "1234.50" → 123450; "-12.3" → -1230; "7" → 700. Sem ponto flutuante: o contrato manda no máximo 2 casas. */
+export function centavosDoDecimalDaApi(decimal: string): number {
+  const m = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(decimal);
+  if (!m) throw new Error(`valor decimal inválido: ${decimal}`);
+  const centavos = Number(m[2]) * 100 + Number((m[3] ?? "").padEnd(2, "0"));
+  return m[1] ? -centavos : centavos;
+}
+
+const centavos = centavosDoDecimalDaApi;
+
+function resumoDoContrato(p: ProjetoDoCentroResumo, orcamento: number | null): ResumoDoProjeto {
+  const r = p.resumo;
   return {
-    recebido,
-    aReceber,
-    pago,
-    aPagar,
-    material,
-    gasto,
-    resultado: recebido - gasto,
-    resultadoPrevisto: recebido + aReceber - comprometido,
-    comprometido,
-    orcamento: p.orcamento
-      ? { valor: p.orcamento, percentual: Math.round((comprometido / p.orcamento) * 100), estourou: comprometido > p.orcamento }
-      : null,
+    recebido: centavos(r.recebido),
+    aReceber: centavos(r.aReceber),
+    pago: centavos(r.pago),
+    aPagar: centavos(r.aPagar),
+    material: centavos(r.material),
+    gasto: centavos(r.gasto),
+    resultado: centavos(r.resultado),
+    resultadoPrevisto: centavos(r.resultadoPrevisto),
+    comprometido: centavos(r.comprometido),
+    orcamento: orcamento !== null && r.orcamentoConsumido ? { valor: orcamento, percentual: r.orcamentoConsumido.percentual, estourou: r.orcamentoConsumido.estourou } : null,
   };
 }
 
-export type GrupoDeSaidas = { categoria: CategoriaDaSaida; rotulo: string; nota: string; total: number; percentual: number; saidas: Saida[] };
+/** O projeto da lista, a partir do resumo da API. */
+export function projetoDoResumo(p: ProjetoDoCentroResumo): Projeto {
+  const orcamento = p.orcamento === null ? null : centavos(p.orcamento);
+  return {
+    id: p.id,
+    nome: p.nome,
+    cliente: p.cliente ? { id: p.cliente.id, nome: p.cliente.nome } : null,
+    empresa: p.empresa,
+    classe: p.classe,
+    tipo: p.tipo,
+    situacao: p.situacao,
+    responsavel: p.responsavel?.nome ?? null,
+    inicio: p.inicio,
+    orcamento,
+    resumo: resumoDoContrato(p, orcamento),
+    contagens: { ...p.contagens },
+  };
+}
 
-/** As saídas por categoria, na ordem de `CATEGORIAS_DA_SAIDA`; o total e o percentual não contam as canceladas. */
-export function saidasPorCategoria(p: Projeto): GrupoDeSaidas[] {
+/** O projeto com as linhas, a partir do detalhe da API. */
+export function projetoDoContrato(p: ProjetoDoCentro): ProjetoCompleto {
+  return {
+    ...projetoDoResumo(p),
+    entradas: p.entradas.map((e) => ({
+      id: e.id,
+      codigo: e.codigo,
+      descricao: e.descricao,
+      vencimento: e.vencimento,
+      recebidaEm: e.recebidaEm,
+      situacao: e.situacao,
+      valor: centavos(e.valor),
+      ...(e.observacao ? { observacao: e.observacao } : {}),
+    })),
+    saidas: p.saidas.map((s) => ({
+      id: s.id,
+      codigo: s.codigo,
+      descricao: s.descricao,
+      favorecido: s.favorecido,
+      grupo: s.grupo,
+      vencimento: s.vencimento,
+      pagaEm: s.pagaEm,
+      situacao: s.situacao,
+      valor: centavos(s.valor),
+      origem: s.origem,
+      ...(s.observacao ? { observacao: s.observacao } : {}),
+    })),
+    material: p.material.map((m) => ({
+      id: m.id,
+      item: m.item,
+      nome: m.nome,
+      quantidade: Number(m.quantidade),
+      unidade: m.unidade,
+      custoUnitario: Number(m.custoUnitario) * 100,
+      valor: centavos(m.valor),
+      data: m.data,
+      registradaPor: m.registradaPor,
+    })),
+    compras: p.compras.map((c) => ({
+      id: c.id,
+      codigo: c.codigo,
+      titulo: c.titulo,
+      fornecedor: c.fornecedor,
+      etapa: c.etapa,
+      valor: c.valor === null ? null : centavos(c.valor),
+      custo: c.custo,
+    })),
+  };
+}
+
+/** Os quatro cartões do topo, em centavos. */
+export type TotaisDosProjetos = { recebido: number; aReceber: number; gasto: number; aPagar: number; resultado: number; acimaDoOrcamento: number };
+
+export function totaisDoContrato(t: TotaisDoCentroDeCusto): TotaisDosProjetos {
+  return {
+    recebido: centavos(t.recebido),
+    aReceber: centavos(t.aReceber),
+    gasto: centavos(t.gasto),
+    aPagar: centavos(t.aPagar),
+    resultado: centavos(t.resultado),
+    acimaDoOrcamento: t.acimaDoOrcamento,
+  };
+}
+
+export type ListaDeProjetos = { hoje: string; projetos: Projeto[]; total: number; totais: TotaisDosProjetos; clientes: ClienteDoProjeto[] };
+
+export function listaDoContrato(r: ListarProjetosDoCentroResposta): ListaDeProjetos {
+  return { hoje: r.hoje, projetos: r.itens.map(projetoDoResumo), total: r.total, totais: totaisDoContrato(r.totais), clientes: r.clientes.map((c) => ({ id: c.id, nome: c.nome })) };
+}
+
+// ---------------------------------------------------------------- grupos das saídas
+
+const NOTA_DO_GRUPO: Readonly<Record<GrupoDaSaida, string>> = {
+  material: "Comprado direto para o projeto",
+  mao_de_obra: "Funcionários e ajudantes",
+  servicos: "Projetos, laudos e empreiteiros",
+  locacao: "Andaimes, guindaste, ferramentas",
+  impostos: "ART, taxas da distribuidora",
+  outras: "Demais despesas do projeto",
+  a_classificar: "Ainda sem categoria no plano de contas",
+};
+
+/** A ordem e o nome dos grupos das saídas (os do servidor). */
+export const GRUPOS_DA_SAIDA: readonly { id: GrupoDaSaida; rotulo: string; nota: string }[] = gruposDaSaida.map((id) => ({ id, rotulo: rotulosDoGrupoDaSaida[id], nota: NOTA_DO_GRUPO[id] }));
+
+/** Os grupos que o formulário de nova saída oferece: "a classificar" é o que fica sem categoria. */
+export const GRUPOS_PARA_ESCOLHER = GRUPOS_DA_SAIDA.filter((g) => g.id !== "a_classificar");
+
+// ---------------------------------------------------------------- cálculos
+
+const SAIDA_CONTA = (s: Saida) => s.situacao !== "cancelada";
+
+const soma = (valores: number[]) => valores.reduce((total, v) => total + v, 0);
+
+export type GrupoDeSaidas = { grupo: GrupoDaSaida; rotulo: string; nota: string; total: number; percentual: number; saidas: Saida[] };
+
+/** As saídas por grupo, na ordem de `GRUPOS_DA_SAIDA`; o total e o percentual não contam as canceladas. */
+export function saidasPorGrupo(p: Pick<ProjetoCompleto, "saidas">): GrupoDeSaidas[] {
   const totalGeral = soma(p.saidas.filter(SAIDA_CONTA).map((s) => s.valor));
-  return CATEGORIAS_DA_SAIDA.flatMap(({ id, rotulo, nota }) => {
-    const saidas = p.saidas.filter((s) => s.categoria === id);
+  return GRUPOS_DA_SAIDA.flatMap(({ id, rotulo, nota }) => {
+    const saidas = p.saidas.filter((s) => s.grupo === id);
     if (!saidas.length) return [];
     const total = soma(saidas.filter(SAIDA_CONTA).map((s) => s.valor));
-    return [{ categoria: id, rotulo, nota, total, percentual: totalGeral ? Math.round((total / totalGeral) * 100) : 0, saidas }];
+    return [{ grupo: id, rotulo, nota, total, percentual: totalGeral ? Math.round((total / totalGeral) * 100) : 0, saidas }];
   });
 }
 
-export const projetoVazio = (p: Projeto): boolean => !p.entradas.length && !p.saidas.length && !p.material.length && !p.compras.length;
+/** Sem nada vinculado em nenhuma das quatro abas (as canceladas não contam). */
+export const projetoVazio = (p: Pick<Projeto, "contagens">): boolean => !p.contagens.entradas && !p.contagens.saidas && !p.contagens.material && !p.contagens.compras;
 
 // ---------------------------------------------------------------- filtros e endereços
 
@@ -206,11 +318,14 @@ export type FiltrosDosProjetos = { visao: VisaoDosProjetos; empresa?: CompanyKey
 
 export const ROTA_DO_CENTRO_DE_CUSTO = "/financeiro/centro-de-custo";
 
-/** `clientes`: os ids de cliente válidos (o filtro de outro id é descartado). */
-export function lerFiltrosDosProjetos(parametros: Record<string, string | undefined>, clientes: readonly string[]): FiltrosDosProjetos {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const ehIdDeProjeto = (valor: string | undefined): valor is string => valor !== undefined && UUID.test(valor);
+
+/** Os filtros do endereço; o que não vale (empresa, cliente ou situação desconhecidos) é descartado. */
+export function lerFiltrosDosProjetos(parametros: Record<string, string | undefined>): FiltrosDosProjetos {
   const empresa = parametros.empresa === "plugga" || parametros.empresa === "waze" ? parametros.empresa : undefined;
   const situacao = parametros.situacao && Object.hasOwn(ROTULO_DA_SITUACAO, parametros.situacao) ? (parametros.situacao as SituacaoDoProjeto) : undefined;
-  const cliente = parametros.cliente && clientes.includes(parametros.cliente) ? parametros.cliente : undefined;
+  const cliente = ehIdDeProjeto(parametros.cliente) ? parametros.cliente : undefined;
   const busca = parametros.busca?.trim().slice(0, 120) || undefined;
   return {
     visao: parametros.visao === "clientes" || parametros.visao === "lista" ? parametros.visao : "cards",
@@ -219,6 +334,11 @@ export function lerFiltrosDosProjetos(parametros: Record<string, string | undefi
     ...(situacao ? { situacao } : {}),
     ...(busca ? { busca } : {}),
   };
+}
+
+/** A consulta da lista na API: a visão é só da tela. */
+export function consultaDosProjetos(f: FiltrosDosProjetos): Record<string, string | undefined> {
+  return { empresa: f.empresa, clienteId: f.cliente, situacao: f.situacao, busca: f.busca };
 }
 
 /** O endereço da lista; com `projeto`, a ficha dele aberta em modal por cima (endereço compartilhável). */
@@ -238,49 +358,29 @@ export const hrefDoProjeto = (id: string): string => `${ROTA_DO_CENTRO_DE_CUSTO}
 
 export const temFiltroNosProjetos = (f: FiltrosDosProjetos): boolean => Boolean(f.empresa || f.cliente || f.situacao || f.busca);
 
-const semAcento = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR");
+export type ClienteComProjetos = { cliente: ClienteDoProjeto; projetos: Projeto[]; empresas: CompanyKey[]; recebido: number; gasto: number; resultado: number };
 
-/** Busca no nome do projeto, no cliente, no tipo e nos códigos das origens (CR-, CP-, PC-, EST-). */
-export function filtrarProjetos(projetos: readonly Projeto[], f: FiltrosDosProjetos): Projeto[] {
-  const termo = f.busca ? semAcento(f.busca) : null;
-  return projetos.filter((p) => {
-    if (f.empresa && p.empresa !== f.empresa) return false;
-    if (f.cliente && p.cliente.id !== f.cliente) return false;
-    if (f.situacao && p.situacao !== f.situacao) return false;
-    if (!termo) return true;
-    const textos = [p.nome, p.cliente.nome, p.tipo, ...p.entradas.map((e) => e.codigo), ...p.saidas.map((s) => s.codigo), ...p.compras.map((c) => c.codigo), ...p.material.map((m) => m.item)];
-    return textos.some((t) => semAcento(t).includes(termo));
-  });
-}
+/** O grupo dos projetos sem cliente (os internos) na visão por cliente. */
+export const GRUPO_SEM_CLIENTE: ClienteDoProjeto = { id: "sem-cliente", nome: SEM_CLIENTE };
 
-export type ClienteComProjetos = { cliente: Projeto["cliente"]; projetos: Projeto[]; empresas: CompanyKey[]; recebido: number; gasto: number; resultado: number };
-
-/** Um cliente pode ter quantos projetos forem necessários: na visão por cliente, eles aparecem juntos, com a soma. */
+/**
+ * Um cliente pode ter quantos projetos forem necessários: na visão por cliente, eles aparecem juntos, com a soma.
+ * Os projetos sem cliente ficam num grupo "Sem cliente", sempre por último.
+ */
 export function projetosPorCliente(projetos: readonly Projeto[]): ClienteComProjetos[] {
   const grupos = new Map<string, ClienteComProjetos>();
   for (const p of projetos) {
-    const r = resumoDoProjeto(p);
-    const g = grupos.get(p.cliente.id) ?? { cliente: p.cliente, projetos: [], empresas: [], recebido: 0, gasto: 0, resultado: 0 };
+    const cliente = p.cliente ?? GRUPO_SEM_CLIENTE;
+    const g = grupos.get(cliente.id) ?? { cliente, projetos: [], empresas: [], recebido: 0, gasto: 0, resultado: 0 };
     g.projetos.push(p);
     if (!g.empresas.includes(p.empresa)) g.empresas.push(p.empresa);
-    g.recebido += r.recebido;
-    g.gasto += r.gasto;
-    g.resultado += r.resultado;
-    grupos.set(p.cliente.id, g);
+    g.recebido += p.resumo.recebido;
+    g.gasto += p.resumo.gasto;
+    g.resultado += p.resumo.resultado;
+    grupos.set(cliente.id, g);
   }
-  return [...grupos.values()].sort((a, b) => b.projetos.length - a.projetos.length || a.cliente.nome.localeCompare(b.cliente.nome, "pt-BR"));
-}
-
-export function totaisDosProjetos(projetos: readonly Projeto[]): { recebido: number; aReceber: number; gasto: number; aPagar: number; resultado: number; acimaDoOrcamento: number } {
-  const resumos = projetos.map(resumoDoProjeto);
-  return {
-    recebido: soma(resumos.map((r) => r.recebido)),
-    aReceber: soma(resumos.map((r) => r.aReceber)),
-    gasto: soma(resumos.map((r) => r.gasto)),
-    aPagar: soma(resumos.map((r) => r.aPagar)),
-    resultado: soma(resumos.map((r) => r.resultado)),
-    acimaDoOrcamento: resumos.filter((r) => r.orcamento?.estourou).length,
-  };
+  const semCliente = (g: ClienteComProjetos) => (g.cliente.id === GRUPO_SEM_CLIENTE.id ? 1 : 0);
+  return [...grupos.values()].sort((a, b) => semCliente(a) - semCliente(b) || b.projetos.length - a.projetos.length || a.cliente.nome.localeCompare(b.cliente.nome, "pt-BR"));
 }
 
 const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
@@ -326,7 +426,7 @@ export function notasDosTotais(t: { aReceber: number; aPagar: number }): NotasDo
 /** "2026-11-18" → "18/11/2026". */
 export const dataCurta = (iso: string): string => iso.split("-").reverse().join("/");
 
-// ---------------------------------------------------------------- nova entrada (protótipo, em memória)
+// ---------------------------------------------------------------- nova entrada (em memória, até gravar na API)
 
 export type CamposDaNovaEntrada = { descricao: string; competencia: string; valor: string; vencimento: string; observacao: string };
 
@@ -349,11 +449,7 @@ export function problemasDaNovaEntrada(c: CamposDaNovaEntrada, hoje: string): Re
   return problemas;
 }
 
-/**
- * A entrada criada a partir do centro de custo: no sistema real, uma cobrança em
- * Lançamentos, já com o cliente e o projeto; aqui, só em memória. Nasce a
- * receber; o código definitivo (CR-…) é o que Lançamentos der.
- */
+/** A entrada criada a partir do centro de custo, ainda só em memória. Nasce a receber; o código definitivo (CR-…) é o que Lançamentos der. */
 export function entradaNova(c: CamposDaNovaEntrada, sequencia: number): Entrada {
   return {
     id: `nova-${sequencia}`,
@@ -368,15 +464,12 @@ export function entradaNova(c: CamposDaNovaEntrada, sequencia: number): Entrada 
   };
 }
 
-/** O projeto com as entradas criadas nesta sessão primeiro: os totais passam a contá-las. */
-export const comEntradasNovas = (p: Projeto, novas: readonly Entrada[]): Projeto => (novas.length ? { ...p, entradas: [...novas, ...p.entradas] } : p);
-
-// ---------------------------------------------------------------- nova despesa (protótipo, em memória)
+// ---------------------------------------------------------------- nova despesa (em memória, até gravar na API)
 
 export type CamposDaNovaDespesa = {
   /** O projeto escolhido (obrigatório): a despesa entra no centro de custo dele. */
   projetoId: string;
-  categoria: CategoriaDaSaida | "";
+  categoria: GrupoDaSaida | "";
   /** Fornecedor, funcionário ou ajudante. */
   favorecido: string;
   /** "aaaa-mm". */
@@ -412,7 +505,7 @@ export function problemasDaNovaDespesa(c: CamposDaNovaDespesa, projetos: readonl
   const problemas: Record<string, string> = {};
   if (!c.projetoId) problemas.projetoId = "escolha o projeto.";
   else if (!projetos.includes(c.projetoId)) problemas.projetoId = "escolha um projeto da lista.";
-  if (!CATEGORIAS_DA_SAIDA.some((x) => x.id === c.categoria)) problemas.categoria = "escolha a categoria.";
+  if (!GRUPOS_PARA_ESCOLHER.some((x) => x.id === c.categoria)) problemas.categoria = "escolha a categoria.";
   if (!c.favorecido.trim()) problemas.favorecido = "informe o fornecedor ou favorecido.";
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(c.competencia)) problemas.competencia = "escolha a competência.";
   if (!c.vencimento) problemas.vencimento = "escolha o vencimento.";
@@ -422,18 +515,14 @@ export function problemasDaNovaDespesa(c: CamposDaNovaDespesa, projetos: readonl
   return problemas;
 }
 
-/**
- * A despesa criada a partir do centro de custo: no sistema real, uma conta a
- * pagar em Lançamentos, já vinculada ao projeto; aqui, só em memória. Nasce a
- * pagar e avulsa; o código definitivo (CP-…) é o que Lançamentos der.
- */
+/** A despesa criada a partir do centro de custo, ainda só em memória. Nasce a pagar e avulsa; o código definitivo (CP-…) é o que Lançamentos der. */
 export function saidaNova(c: CamposDaNovaDespesa, sequencia: number): Saida {
   return {
     id: `nova-saida-${sequencia}`,
     codigo: `CP-nova-${sequencia}`,
     descricao: c.descricao.trim(),
     favorecido: c.favorecido.trim(),
-    categoria: c.categoria as CategoriaDaSaida,
+    grupo: c.categoria as GrupoDaSaida,
     vencimento: c.vencimento,
     pagaEm: null,
     situacao: "a_pagar",
@@ -444,8 +533,42 @@ export function saidaNova(c: CamposDaNovaDespesa, sequencia: number): Saida {
   };
 }
 
-/** O projeto com as despesas criadas nesta sessão primeiro: os totais, as saídas e os vencimentos passam a contá-las. */
-export const comSaidasNovas = (p: Projeto, novas: readonly Saida[]): Projeto => (novas.length ? { ...p, saidas: [...novas, ...p.saidas] } : p);
+const orcamentoConsumido = (resumo: ResumoDoProjeto, comprometido: number): ResumoDoProjeto["orcamento"] =>
+  resumo.orcamento ? { valor: resumo.orcamento.valor, percentual: Math.round((comprometido / resumo.orcamento.valor) * 100), estourou: comprometido > resumo.orcamento.valor } : null;
+
+/** O resumo com o que se criou nesta sessão: a receber e a pagar sobem, o resultado previsto e o orçamento acompanham. */
+export function resumoComNovas(resumo: ResumoDoProjeto, entradas: readonly Entrada[], saidas: readonly Saida[]): ResumoDoProjeto {
+  if (!entradas.length && !saidas.length) return resumo;
+  const aReceber = resumo.aReceber + soma(entradas.map((e) => e.valor));
+  const aPagar = resumo.aPagar + soma(saidas.map((s) => s.valor));
+  const comprometido = resumo.comprometido + soma(saidas.map((s) => s.valor));
+  return { ...resumo, aReceber, aPagar, comprometido, resultadoPrevisto: resumo.recebido + aReceber - comprometido, orcamento: orcamentoConsumido(resumo, comprometido) };
+}
+
+/** O projeto com as entradas criadas nesta sessão primeiro: o resumo as conta e, no detalhe, as linhas as mostram. */
+export function comEntradasNovas<P extends Projeto>(p: P, novas: readonly Entrada[]): P {
+  if (!novas.length) return p;
+  const base = { ...p, resumo: resumoComNovas(p.resumo, novas, []), contagens: { ...p.contagens, entradas: p.contagens.entradas + novas.length } };
+  return ("entradas" in p ? { ...base, entradas: [...novas, ...(p as unknown as ProjetoCompleto).entradas] } : base) as P;
+}
+
+/** O projeto com as despesas criadas nesta sessão primeiro: o resumo, as saídas e os vencimentos passam a contá-las. */
+export function comSaidasNovas<P extends Projeto>(p: P, novas: readonly Saida[]): P {
+  if (!novas.length) return p;
+  const base = { ...p, resumo: resumoComNovas(p.resumo, [], novas), contagens: { ...p.contagens, saidas: p.contagens.saidas + novas.length } };
+  return ("saidas" in p ? { ...base, saidas: [...novas, ...(p as unknown as ProjetoCompleto).saidas] } : base) as P;
+}
+
+/** Os cartões do topo com o que mudou nos projetos mostrados por causa das criações desta sessão. */
+export function totaisComNovas(totais: TotaisDosProjetos, antes: readonly Projeto[], depois: readonly Projeto[]): TotaisDosProjetos {
+  const diferenca = (campo: (p: Projeto) => number) => soma(depois.map(campo)) - soma(antes.map(campo));
+  return {
+    ...totais,
+    aReceber: totais.aReceber + diferenca((p) => p.resumo.aReceber),
+    aPagar: totais.aPagar + diferenca((p) => p.resumo.aPagar),
+    acimaDoOrcamento: totais.acimaDoOrcamento + diferenca((p) => (p.resumo.orcamento?.estourou ? 1 : 0)),
+  };
+}
 
 // ---------------------------------------------------------------- barra do orçamento (no estilo da barra do Estoque)
 
@@ -511,7 +634,7 @@ export function prazoDoVencimento(dias: number): { prazo: string; tom: Venciment
  * O que falta receber e pagar no projeto, do vencimento mais antigo ao mais
  * distante (as vencidas primeiro). Cancelado, recebido e pago não entram.
  */
-export function vencimentosDoProjeto(p: Projeto, hoje: string): VencimentoDoProjeto[] {
+export function vencimentosDoProjeto(p: Pick<ProjetoCompleto, "entradas" | "saidas">, hoje: string): VencimentoDoProjeto[] {
   const base = diaUtc(hoje);
   const linha = (l: { id: string; codigo: string; descricao: string; valor: number; vencimento: string; nova?: true }, tipo: VencimentoDoProjeto["tipo"]): VencimentoDoProjeto => {
     const dias = Math.round((diaUtc(l.vencimento) - base) / 86_400_000);
@@ -523,24 +646,16 @@ export function vencimentosDoProjeto(p: Projeto, hoje: string): VencimentoDoProj
   ].sort((a, b) => a.vencimento.localeCompare(b.vencimento) || a.codigo.localeCompare(b.codigo));
 }
 
-// ---------------------------------------------------------------- identidade da ficha (direção B, PLU-362)
+// ---------------------------------------------------------------- identidade da ficha
 
 /** "João Ferreira" → "JF"; "Clínica Vida Plena" → "CV". Para o círculo de quem não tem avatar. */
 export function iniciais(nome: string): string {
   return nome.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((parte) => parte[0]!.toLocaleUpperCase("pt-BR")).join("");
 }
 
-/**
- * A barra do item de material: quanto do previsto já saiu do estoque para o projeto (até 100% na barra, o
- * percentual real no texto). Sem previsto, a parte do item no custo do material do projeto.
- */
-export function usoDoMaterial(m: SaidaDoEstoque, totalDoMaterial: number): { percentual: number; barra: number; texto: string } {
-  if (m.previsto && m.previsto > 0) {
-    const percentual = Math.round((m.quantidade / m.previsto) * 100);
-    const n = (x: number) => x.toLocaleString("pt-BR");
-    return { percentual, barra: Math.min(100, percentual), texto: `${n(m.quantidade)} de ${n(m.previsto)} ${m.unidade} previstos` };
-  }
-  const percentual = totalDoMaterial ? Math.round((totalDaSaidaDoEstoque(m) / totalDoMaterial) * 100) : 0;
+/** A barra do item de material: a parte do item no custo do material do projeto. */
+export function usoDoMaterial(m: Pick<SaidaDoEstoque, "valor">, totalDoMaterial: number): { percentual: number; barra: number; texto: string } {
+  const percentual = totalDoMaterial ? Math.round((m.valor / totalDoMaterial) * 100) : 0;
   return { percentual, barra: percentual, texto: "do custo do material" };
 }
 
@@ -550,7 +665,7 @@ export function etapaDaCompra(c: Pick<CompraDoProjeto, "etapa">): { posicao: num
 }
 
 /** Quantos pedidos em cada estado, para a vitrine das Compras: concluídos, ainda até as cotações e o resto em andamento. */
-export function contagemDasCompras(compras: readonly CompraDoProjeto[]): { concluidos: number; emAndamento: number; emCotacao: number } {
+export function contagemDasCompras(compras: readonly Pick<CompraDoProjeto, "etapa">[]): { concluidos: number; emAndamento: number; emCotacao: number } {
   const ateAsCotacoes = (e: EtapaDeCompra) => etapasDeCompra.indexOf(e) <= etapasDeCompra.indexOf("cotacoes");
   const abertas = compras.filter((c) => c.etapa !== "concluido");
   return {

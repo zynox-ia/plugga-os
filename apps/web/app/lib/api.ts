@@ -10,6 +10,8 @@ import {
   historicoDeCotacoesRespostaSchema,
   itemDeEstoqueSchema,
   listaDasNotasSchema,
+  listarProjetosDoCentroRespostaSchema,
+  projetoDoCentroRespostaSchema,
   listarItensDeEstoqueRespostaSchema,
   lancamentoSchema,
   painelDaConciliacaoSchema,
@@ -252,3 +254,11 @@ export const fetchOpcoesDasObras = () => lerApi("/engenharia/obras/opcoes", opco
 /** GET /financeiro/notas-fiscais: as notas de um lado, com o resumo dos dois (PLU-361). */
 export const fetchNotasFiscais = (consulta: ConsultaDoFinanceiro) =>
   lerApi("/financeiro/notas-fiscais", listaDasNotasSchema, {}, { consulta });
+
+/** GET /financeiro/centro-de-custo: os projetos com o resumo, os totais do topo e os clientes do filtro (PLU-362). */
+export const fetchProjetosDoCentroDeCusto = (consulta: Record<string, string | undefined>) =>
+  lerApi("/financeiro/centro-de-custo", listarProjetosDoCentroRespostaSchema, {}, { consulta });
+
+/** GET /financeiro/centro-de-custo/:projetoId: o projeto com as linhas das quatro abas (PLU-362). */
+export const fetchProjetoDoCentroDeCusto = (projetoId: string) =>
+  lerApi("/financeiro/centro-de-custo/:projetoId", projetoDoCentroRespostaSchema, { projetoId });

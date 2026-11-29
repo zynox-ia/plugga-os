@@ -1,25 +1,24 @@
 import { notFound } from "next/navigation";
 
+import { EstadoDaApi } from "../../../components/estado-da-api";
 import { PaginaDoProjeto } from "../../../components/financeiro/pagina-do-projeto";
+import { fetchProjetoDoCentroDeCusto } from "../../../lib/api";
+import { ehIdDeProjeto, hrefDoProjeto, projetoDoContrato, ROTA_DO_CENTRO_DE_CUSTO } from "../../../lib/centro-de-custo";
 import { exigirPagina } from "../../../lib/exigir-pagina";
-import { hrefDoProjeto } from "../../../lib/prototipo-centro-de-custo";
 
 /**
- * O centro de custo de um projeto em página inteira (PLU-362), PROTÓTIPO com dados
- * de exemplo; só no desenvolvimento e nos testes. A primeira forma, mantida para o
- * André comparar com a ficha em modal (`/financeiro/centro-de-custo?projeto=<id>`).
- * Os exemplos chegam por `import()` dentro do ramo do NODE_ENV escrito por extenso,
- * para não existirem no build de produção (ver a página da lista).
+ * O centro de custo de um projeto em página inteira (PLU-362), a mesma ficha do modal com todas as seções numa
+ * rolagem só. O endereço é o id do projeto: um valor que não é id, ou um projeto que a API não conhece ou a
+ * sessão não lê, é 404; outra falha de leitura é um estado de erro, com o caminho de volta à lista.
  */
 export default async function ProjetoDoCentroDeCustoPage({ params }: { params: Promise<{ projeto: string }> }) {
-  if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") {
-    const { projeto: id } = await params;
-    // A guarda vem antes de qualquer leitura, inclusive a dos exemplos.
-    await exigirPagina(hrefDoProjeto(id));
-    const { projetoDeExemplo } = await import("../../../lib/prototipo-centro-de-custo-exemplos");
-    const projeto = projetoDeExemplo(id);
-    if (!projeto) notFound();
-    return <PaginaDoProjeto projeto={projeto} />;
+  const { projeto: id } = await params;
+  await exigirPagina(hrefDoProjeto(id));
+  if (!ehIdDeProjeto(id)) notFound();
+  const resposta = await fetchProjetoDoCentroDeCusto(id);
+  if (!resposta.ok) {
+    if (resposta.erro.tipo === "naoEncontrado") notFound();
+    return <EstadoDaApi erro={resposta.erro} eyebrow="Centro de custo" voltar={{ href: ROTA_DO_CENTRO_DE_CUSTO, rotulo: "Voltar ao Centro de custo" }} />;
   }
-  notFound();
+  return <PaginaDoProjeto projeto={projetoDoContrato(resposta.dados.projeto)} />;
 }

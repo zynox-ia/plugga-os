@@ -10,14 +10,13 @@ import {
   notasDoResumo,
   reais,
   reaisNaNota,
-  resumoDoProjeto,
   ROTULO_DA_CLASSE,
-  totalDaSaidaDoEstoque,
   usoDoMaterial,
   vencimentosDoProjeto,
   type Projeto,
+  type ProjetoCompleto,
   type VencimentoDoProjeto,
-} from "../../lib/prototipo-centro-de-custo";
+} from "../../lib/centro-de-custo";
 import { NotaEmLinhas } from "./centro-de-custo-partes";
 import { IconeDoMaterial } from "./ilustracoes-do-projeto";
 import { MiniEtapas } from "./registros-do-projeto";
@@ -41,7 +40,7 @@ function VerTodos({ lado, rotulo, aoVerTodos }: { lado: LadoDaFicha; rotulo: str
 }
 
 export function ResumoDoProjeto({ projeto: p }: { projeto: Projeto }) {
-  const r = resumoDoProjeto(p);
+  const r = p.resumo;
   const notas = notasDoResumo(r);
   const anel = anelDoOrcamento(r);
   const maior = Math.max(r.recebido, r.gasto, 1);
@@ -103,7 +102,7 @@ function LinhaDoVencimento({ v }: { v: VencimentoDoProjeto }) {
 }
 
 /** O que falta receber e pagar, em espelho: a receber à esquerda (azul), a pagar à direita (vermelho). */
-export function VencimentosEmEspelho({ projeto: p, hoje }: { projeto: Projeto; hoje: string }) {
+export function VencimentosEmEspelho({ projeto: p, hoje }: { projeto: ProjetoCompleto; hoje: string }) {
   const itens = vencimentosDoProjeto(p, hoje);
   const lados = [
     { tipo: "entrada" as const, titulo: "A receber", icone: <ArrowDownToLine size={15} />, vazio: "Nada a receber.", classe: styles.ladoEntrada },
@@ -129,7 +128,7 @@ function Dado({ icone, rotulo, children }: { icone: ReactNode; rotulo: string; c
 
 /** Os dados do projeto numa grade regular de seis células iguais (o cliente já está na capa). */
 export function DadosDoProjeto({ projeto: p }: { projeto: Projeto }) {
-  const r = resumoDoProjeto(p);
+  const r = p.resumo;
   return <section className={styles.bloco} aria-label="Dados do projeto">
     <h3 className={styles.cabecalho}><span className={styles.marca} aria-hidden="true"><ClipboardList size={16} /></span>Dados do projeto</h3>
     <dl className={styles.dados}>
@@ -153,16 +152,16 @@ function Bloco({ titulo, icone, total, contagem, children }: { titulo: string; i
 }
 
 /** Os itens de maior custo do material do estoque: ícone do tipo, quantidade × custo, a barra fina do que já saiu e o total. */
-export function MaterialEmResumo({ projeto: p, aoVerTodos }: { projeto: Projeto; aoVerTodos?: ((lado: LadoDaFicha) => void) | undefined }) {
-  const r = resumoDoProjeto(p);
-  const itens = [...p.material].sort((a, b) => totalDaSaidaDoEstoque(b) - totalDaSaidaDoEstoque(a)).slice(0, LINHAS_NO_RESUMO);
+export function MaterialEmResumo({ projeto: p, aoVerTodos }: { projeto: ProjetoCompleto; aoVerTodos?: ((lado: LadoDaFicha) => void) | undefined }) {
+  const r = p.resumo;
+  const itens = [...p.material].sort((a, b) => b.valor - a.valor).slice(0, LINHAS_NO_RESUMO);
   return <Bloco titulo="Material do estoque" icone={<Boxes size={15} />} total={reais(r.material)} contagem={p.material.length === 1 ? "1 item" : `${p.material.length} itens`}>
     <ul className={styles.linhas}>{itens.map((m) => {
       const uso = usoDoMaterial(m, r.material);
       return <li key={m.id} className={styles.item}>
         <span className={styles.marcaPequena} aria-hidden="true"><IconeDoMaterial nome={m.nome} size={14} /></span>
         <span className={styles.texto}><strong>{m.nome}</strong><small>{m.quantidade.toLocaleString("pt-BR")} {m.unidade} × {reais(m.custoUnitario)}</small></span>
-        <span className={styles.lado}><strong>{reais(totalDaSaidaDoEstoque(m))}</strong><span className={styles.uso} role="img" aria-label={`${uso.percentual}% ${uso.texto}`}><i style={{ inlineSize: `${uso.barra}%` }} /></span></span>
+        <span className={styles.lado}><strong>{reais(m.valor)}</strong><span className={styles.uso} role="img" aria-label={`${uso.percentual}% ${uso.texto}`}><i style={{ inlineSize: `${uso.barra}%` }} /></span></span>
       </li>;
     })}</ul>
     <VerTodos lado="material" rotulo={`Ver todos (${p.material.length})`} aoVerTodos={aoVerTodos} />
@@ -170,7 +169,7 @@ export function MaterialEmResumo({ projeto: p, aoVerTodos }: { projeto: Projeto;
 }
 
 /** Os pedidos de compra do projeto: cada um numa linha, com a etapa em texto e o mini-progresso das 7 etapas. */
-export function ComprasEmResumo({ projeto: p, aoVerTodos }: { projeto: Projeto; aoVerTodos?: ((lado: LadoDaFicha) => void) | undefined }) {
+export function ComprasEmResumo({ projeto: p, aoVerTodos }: { projeto: ProjetoCompleto; aoVerTodos?: ((lado: LadoDaFicha) => void) | undefined }) {
   const total = p.compras.reduce((s, c) => s + (c.valor ?? 0), 0);
   return <Bloco titulo="Compras" icone={<ShoppingCart size={15} />} total={reais(total)} contagem={p.compras.length === 1 ? "1 pedido" : `${p.compras.length} pedidos`}>
     <ul className={styles.linhas}>{p.compras.slice(0, LINHAS_NO_RESUMO).map((c) => {
@@ -193,7 +192,7 @@ export function VazioDoProjeto() {
 }
 
 export function VisaoGeralDoProjeto({ projeto: p, hoje, vazio, aoVerTodos }: {
-  projeto: Projeto; hoje: string; vazio: boolean;
+  projeto: ProjetoCompleto; hoje: string; vazio: boolean;
   aoVerTodos?: (lado: LadoDaFicha) => void;
 }) {
   const temMaterial = p.material.length > 0;

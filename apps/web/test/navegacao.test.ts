@@ -168,13 +168,13 @@ describe("barra lateral pelo acesso", () => {
     assert.deepEqual(itens("financeiro.centro-de-custo"), ["Tarefas", "Centro de custo"]);
   });
 
-  it("menu do Financeiro na ordem aprovada; Notas fiscais e Centro de custo (protótipos) e Relatórios com tela (PLU-360, PLU-361, PLU-362)", () => {
+  it("menu do Financeiro na ordem aprovada; Notas fiscais, Centro de custo e Relatórios com tela (PLU-360, PLU-361, PLU-362)", () => {
     const financeiro = DEPARTAMENTOS.find((departamento) => departamento.id === "financeiro")!;
     assert.deepEqual(financeiro.processos.map((processo) => processo.label), [
       "Visão geral", "Lançamentos", "Tarefas", "Conciliação", "Notas fiscais", "Centro de custo", "Relatórios",
     ]);
     const item = (label: string) => financeiro.processos.find((processo) => processo.label === label)!;
-    // O protótipo do Centro de custo abre nos testes (e no desenvolvimento); fora deles, em breve (prototipo-centro-de-custo.test.ts).
+    // O Centro de custo é uma tela real do Financeiro: o item acompanha o portão do Financeiro (centro-de-custo.test.ts).
     assert.equal(item("Centro de custo").id, "financeiro.centro-de-custo");
     assert.equal(item("Centro de custo").rota, "/financeiro/centro-de-custo");
     assert.equal(item("Centro de custo").status, "parcial");

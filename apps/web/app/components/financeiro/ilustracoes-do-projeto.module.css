@@ -1,4 +1,4 @@
-/* O avatar do cliente (PLU-362, direção B): a ilustração sobre o gelo da marca, ou as iniciais no gradiente azul. */
+/* O avatar do cliente (PLU-362, direção B): as iniciais no gradiente azul. */
 .avatar {
   display: inline-grid;
   place-items: center;
@@ -7,7 +7,6 @@
   border-radius: 50%;
   background: linear-gradient(135deg, var(--color-cyan-50, #f0f8ff), var(--color-cyan-100, #bae6fd));
 }
-.avatar svg { inline-size: 100%; block-size: 100%; }
 .iniciais {
   background: linear-gradient(135deg, var(--color-blue-500, #0077ff), var(--color-blue-700, #004da8));
   color: #fff;

@@ -3,14 +3,14 @@
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { comEntradasNovas, comSaidasNovas, type Projeto } from "../../lib/prototipo-centro-de-custo";
+import { comEntradasNovas, comSaidasNovas, type ProjetoCompleto } from "../../lib/centro-de-custo";
 import { Button } from "../ui";
 import { NovaDespesa, saidasNovasDe, useSaidasNovas } from "./nova-despesa";
 import { entradasNovasDe, NovaEntradaDoProjeto, useEntradasNovas } from "./nova-entrada-do-projeto";
 import { ProjetoDoCentroDeCusto } from "./projeto-do-centro-de-custo";
 
 /** Página inteira do projeto, com criação de entradas e saídas nas respectivas seções. */
-export function PaginaDoProjeto({ projeto }: { projeto: Projeto }) {
+export function PaginaDoProjeto({ projeto }: { projeto: ProjetoCompleto }) {
   const novas = useEntradasNovas();
   const despesasNovas = useSaidasNovas();
   const [criando, setCriando] = useState<"entrada" | "saida" | null>(null);

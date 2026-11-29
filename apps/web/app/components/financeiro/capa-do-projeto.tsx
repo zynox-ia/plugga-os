@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { ROTULO_DA_EMPRESA } from "../../lib/compras";
-import { dataCurta, ROTULO_DA_CLASSE, type Projeto } from "../../lib/prototipo-centro-de-custo";
+import { dataCurta, nomeDoCliente, ROTULO_DA_CLASSE, type Projeto } from "../../lib/centro-de-custo";
 import { iconeDoProjeto, SeloDaSituacao } from "./centro-de-custo-partes";
 import styles from "./capa-do-projeto.module.css";
 import { AvatarDoCliente } from "./ilustracoes-do-projeto";
@@ -17,7 +17,7 @@ export function CapaDoProjeto({ projeto: p, acoes, nivel = "h2", idDoTitulo }: {
   const Titulo = nivel;
   const Icone = iconeDoProjeto(p);
   return <header className={styles.capa}>
-    <AvatarDoCliente cliente={p.cliente} tamanho={52} className={styles.avatar} />
+    <AvatarDoCliente nome={nomeDoCliente(p)} tamanho={52} className={styles.avatar} />
     <div className={styles.nome}>
       <span className={styles.tipo}><Icone size={13} aria-hidden="true" />{p.tipo}<span aria-hidden="true">·</span>{ROTULO_DA_CLASSE[p.classe]}</span>
       <div className={styles.linhaDoTitulo}>
@@ -25,7 +25,7 @@ export function CapaDoProjeto({ projeto: p, acoes, nivel = "h2", idDoTitulo }: {
         <SeloDaSituacao situacao={p.situacao} pequeno />
       </div>
       <p className={styles.meta}>
-        <span className={styles.cliente}>{p.cliente.nome}</span>
+        <span className={styles.cliente}>{nomeDoCliente(p)}</span>
         <span className={`${styles.empresa} ${p.empresa === "waze" ? styles.waze : ""}`}>{ROTULO_DA_EMPRESA[p.empresa]}</span>
         {p.inicio ? <span className={styles.inicio}>Início {dataCurta(p.inicio)}</span> : null}
       </p>

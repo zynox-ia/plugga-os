@@ -10,21 +10,22 @@ import {
   comEntradasNovas,
   comSaidasNovas,
   dataCurta,
-  filtrarProjetos,
   hrefDosProjetos,
+  nomeDoCliente,
   notasDosTotais,
   projetosPorCliente,
   reais,
-  resumoDoProjeto,
   ROTULO_DA_CLASSE,
   ROTULO_DA_SITUACAO,
   temFiltroNosProjetos,
-  totaisDosProjetos,
+  totaisComNovas,
+  type ClienteDoProjeto,
   type FiltrosDosProjetos,
   type Projeto,
   type SituacaoDoProjeto,
+  type TotaisDosProjetos,
   type VisaoDosProjetos,
-} from "../../lib/prototipo-centro-de-custo";
+} from "../../lib/centro-de-custo";
 import { BarraFixa, CampoDaFolha, classeDaPaginaComBarra } from "../barra-fixa";
 import estilosClientes from "../clientes/tela-clientes.module.css";
 import estilosLista from "../pipelines/lista-de-negocios.module.css";
@@ -51,20 +52,23 @@ const ORDEM_DAS_VISOES: VisaoDosProjetos[] = ["cards", "lista", "clientes"];
 type AcoesDoProjeto = { hrefDaFicha: (id: string) => string; aoAbrir: (id: string) => void };
 
 /**
- * Centro de custo (PLU-362), PROTÓTIPO: a lista dos projetos com o que cada um
- * recebeu, gastou e deu de resultado. Só leitura; os números vêm dos dados de
- * exemplo, que o servidor manda por props. Visões Cards (padrão), Lista e Por
- * cliente; filtros, visão e a ficha aberta (`?projeto=`) vão no endereço.
+ * Centro de custo (PLU-362): a lista dos projetos com o que cada um recebeu, gastou e deu de resultado. Só
+ * leitura; o resumo de cada projeto e os quatro cartões do topo vêm da API (o servidor aplica os filtros e a
+ * busca). Visões Cards (padrão), Lista e Por cliente; filtros, visão e a ficha aberta (`?projeto=`) vão no
+ * endereço. A ficha lê as linhas do projeto quando abre.
  */
-export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, projetoAberto }: {
+export function CentroDeCustoView({ filtros, projetos: doServidor, total, totais: totaisDoServidor, clientes, projetoAberto }: {
   filtros: FiltrosDosProjetos;
   projetos: readonly Projeto[];
-  clientes: readonly Projeto["cliente"][];
+  /** Quantos projetos há no filtro, que pode passar do que a lista traz. */
+  total: number;
+  totais: TotaisDosProjetos;
+  clientes: readonly ClienteDoProjeto[];
   /** O id do projeto com a ficha aberta em modal, ou nulo. */
   projetoAberto: string | null;
 }) {
   const router = useRouter();
-  // As entradas criadas nesta sessão (em memória) entram nos números de cada projeto.
+  // As entradas e despesas criadas nesta sessão (por enquanto só em memória) entram nos números de cada projeto.
   const novas = useEntradasNovas();
   const despesasNovas = useSaidasNovas();
   const projetos = doServidor.map((p) => comSaidasNovas(comEntradasNovas(p, entradasNovasDe(novas, p.id)), saidasNovasDe(despesasNovas, p.id)));
@@ -74,6 +78,7 @@ export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, pro
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 8000); return () => clearTimeout(t); }, [aviso]);
   const hrefDaFicha = (id: string) => hrefDosProjetos(filtros, id);
   const abrir = (id: string) => router.push(hrefDaFicha(id), { scroll: false });
+  const totais = totaisComNovas(totaisDoServidor, doServidor, projetos);
   const aberto = projetoAberto ? projetos.find((p) => p.id === projetoAberto) ?? null : null;
   const [busca, setBusca] = useState(filtros.busca ?? "");
   useEffect(() => setBusca(filtros.busca ?? ""), [filtros.busca]);
@@ -99,8 +104,7 @@ export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, pro
     abasRef.current?.querySelector<HTMLButtonElement>(`#centro-visao-${visao}`)?.focus();
   }
 
-  const visiveis = filtrarProjetos(projetos, filtros);
-  const totais = totaisDosProjetos(visiveis);
+  const visiveis = projetos;
 
   const empresas = [{ value: "", label: "Todas as empresas", icon: <Building2 /> }, { value: "plugga", label: ROTULO_DA_EMPRESA.plugga, icon: <PontoDaEmpresa empresa="plugga" /> }, { value: "waze", label: ROTULO_DA_EMPRESA.waze, icon: <PontoDaEmpresa empresa="waze" /> }];
   const opcoesDeCliente = [{ value: "", label: "Todos os clientes", icon: <Users /> }, ...clientes.map((c) => ({ value: c.id, label: c.nome, icon: <User /> }))];
@@ -118,7 +122,7 @@ export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, pro
     ["Situação", <FiltroComBusca key="situacao" label="Situação" icon={<Layers />} semFiltro="" classeDoPainel={styles.painelDoFiltro} value={filtros.situacao ?? ""} onChange={(v) => ir({ situacao: v ? (v as SituacaoDoProjeto) : undefined })} options={situacoes} />],
   ];
   const quantosFiltros = [filtros.empresa, filtros.cliente, filtros.situacao, filtros.busca].filter(Boolean).length;
-  const rotuloDoResultado = visiveis.length === 1 ? "Ver 1 projeto" : `Ver ${visiveis.length} projetos`;
+  const rotuloDoResultado = total === 1 ? "Ver 1 projeto" : `Ver ${total} projetos`;
 
   const subtitulo = filtros.empresa ? `O que entrou e saiu de cada projeto da ${ROTULO_DA_EMPRESA[filtros.empresa]}.` : "O que entrou e saiu de cada projeto, das duas empresas.";
 
@@ -133,7 +137,7 @@ export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, pro
   } else if (filtros.visao === "clientes") {
     conteudo = <PorCliente projetos={visiveis} hrefDaFicha={hrefDaFicha} aoAbrir={abrir} />;
   } else if (filtros.visao === "lista") {
-    conteudo = <ListaDosProjetos projetos={visiveis} hrefDaFicha={hrefDaFicha} aoAbrir={abrir} />;
+    conteudo = <ListaDosProjetos projetos={visiveis} total={total} hrefDaFicha={hrefDaFicha} aoAbrir={abrir} />;
   } else {
     conteudo = <CardsDosProjetos projetos={visiveis} hrefDaFicha={hrefDaFicha} aoAbrir={abrir} aoCriarEntrada={setCriandoPara} />;
   }
@@ -154,7 +158,7 @@ export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, pro
       <CardDeMetrica rotulo="Recebido" valor={reais(totais.recebido)} icone={<ArrowDownLeft />} nota={<NotaEmLinhas linhas={notasDosTotais(totais).recebido} />} />
       <CardDeMetrica rotulo="Gasto" valor={reais(totais.gasto)} icone={<ArrowUpRight />} nota={<NotaEmLinhas linhas={notasDosTotais(totais).gasto} />} />
       <CardDeMetrica rotulo="Resultado" valor={<span className={totais.resultado < 0 ? styles.negativo : undefined}>{reais(totais.resultado)}</span>} icone={<Scale />} nota={<NotaEmLinhas linhas={notasDosTotais(totais).resultado} />} />
-      <CardDeMetrica rotulo="Projetos" valor={String(visiveis.length)} icone={<FolderKanban />}
+      <CardDeMetrica rotulo="Projetos" valor={String(total)} icone={<FolderKanban />}
         nota={totais.acimaDoOrcamento ? `${totais.acimaDoOrcamento === 1 ? "1 acima" : `${totais.acimaDoOrcamento} acima`} do orçamento` : "nenhum acima do orçamento"} />
     </div>
 
@@ -182,7 +186,7 @@ export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, pro
 
     <section id="centro-conteudo" className={`${estilosClientes.conteudo} ${styles.conteudo}`} role="tabpanel" aria-labelledby={`centro-visao-${filtros.visao}`}>{conteudo}</section>
 
-    {aberto ? <FichaDoProjeto key={aberto.id} projeto={aberto} aoFechar={() => router.push(hrefDosProjetos(filtros), { scroll: false })} /> : null}
+    {projetoAberto ? <FichaDoProjeto key={projetoAberto} id={projetoAberto} doResumo={aberto} aoFechar={() => router.push(hrefDosProjetos(filtros), { scroll: false })} /> : null}
     {criandoDespesa ? <NovaDespesa projetos={projetos} aoFechar={() => setCriandoDespesa(false)}
       aoCriar={(projeto) => { setCriandoDespesa(false); setAviso(`Despesa criada em Lançamentos, vinculada a ${projeto.nome}.`); }} /> : null}
     {criandoPara ? <NovaEntradaDoProjeto projeto={criandoPara} aoFechar={() => setCriandoPara(null)}
@@ -208,14 +212,14 @@ const NOME_DO_PROJETO_NO_CARD = false;
 function CardsDosProjetos({ projetos, hrefDaFicha, aoAbrir, aoCriarEntrada, mostrarProjeto = NOME_DO_PROJETO_NO_CARD }: { projetos: readonly Projeto[]; aoCriarEntrada: (p: Projeto) => void; mostrarProjeto?: boolean } & AcoesDoProjeto) {
   return <div className={estilosCards.areaCards}><div className={estilosCards.grade}>
     {projetos.map((p, indice) => {
-      const r = resumoDoProjeto(p);
+      const r = p.resumo;
       const Icone = iconeDoProjeto(p);
       return <article key={p.id} className={`${estilosClientes.card} ${estilosCards.card} ${styles.cardCompacto} ${estilosCards.entra}`} style={{ "--i": indice } as CSSProperties}
-        aria-label={`${p.cliente.nome}: ${p.nome}`}>
+        aria-label={rotuloDoProjeto(p)}>
         <div className={styles.topoDoCard}>
           <span className={`${estilosCards.caixa} ${styles.caixaCompacta}`} aria-hidden="true" title={`${ROTULO_DA_CLASSE[p.classe]} · ${p.tipo}`}><Icone size={18} /></span>
           <div className={styles.quemDoCard}>
-            <h3><Link href={hrefDaFicha(p.id)} scroll={false} title={`${p.cliente.nome} · ${p.nome}`} aria-label={`${p.cliente.nome}: ${p.nome}`}>{p.cliente.nome}</Link></h3>
+            <h3><Link href={hrefDaFicha(p.id)} scroll={false} title={p.cliente ? `${p.cliente.nome} · ${p.nome}` : p.nome} aria-label={rotuloDoProjeto(p)}>{p.cliente?.nome ?? p.nome}</Link></h3>
             {mostrarProjeto ? <p title={p.nome}>{p.nome}</p> : null}
             <div className={`${estilosCards.canto} ${styles.metaDoCard}`} title={`${p.tipo} · ${ROTULO_DA_EMPRESA[p.empresa]}`}><span className={styles.tipoDoCard}>{p.tipo}</span><span aria-hidden="true">·</span><EmpresaComPonto empresa={p.empresa} curto /></div>
           </div>
@@ -228,13 +232,16 @@ function CardsDosProjetos({ projetos, hrefDaFicha, aoAbrir, aoCriarEntrada, most
         <footer className={`${estilosCards.rodape} ${styles.rodapeCompacto}`}>
           <span className={estilosCards.prazo}><span>{p.responsavel ?? "Sem responsável"}</span><small>{p.inicio ? `desde ${dataCurta(p.inicio)}` : "sem início"}</small></span>
           <SeloDaSituacao situacao={p.situacao} />
-          <Button variant="secondary" size="sm" className={styles.botaoDoRodape} iconOnly icon={<Plus size={14} />} aria-label={`Nova entrada em ${p.nome}, de ${p.cliente.nome}`} title={`Nova entrada em ${p.nome}`} onClick={() => aoCriarEntrada(p)} />
-          <Button variant="secondary" size="sm" className={styles.botaoDoRodape} iconOnly icon={<ArrowUpRight size={14} />} aria-label={`Abrir a ficha do projeto ${p.nome}, de ${p.cliente.nome}`} title={`Abrir a ficha do projeto ${p.nome}`} onClick={() => aoAbrir(p.id)} />
+          <Button variant="secondary" size="sm" className={styles.botaoDoRodape} iconOnly icon={<Plus size={14} />} aria-label={`Nova entrada em ${p.nome}${p.cliente ? `, de ${p.cliente.nome}` : ""}`} title={`Nova entrada em ${p.nome}`} onClick={() => aoCriarEntrada(p)} />
+          <Button variant="secondary" size="sm" className={styles.botaoDoRodape} iconOnly icon={<ArrowUpRight size={14} />} aria-label={`Abrir a ficha do projeto ${p.nome}${p.cliente ? `, de ${p.cliente.nome}` : ""}`} title={`Abrir a ficha do projeto ${p.nome}`} onClick={() => aoAbrir(p.id)} />
         </footer>
       </article>;
     })}
   </div></div>;
 }
+
+/** O nome acessível do projeto: o cliente e o projeto; o interno, sem cliente, só o projeto. */
+const rotuloDoProjeto = (p: Projeto): string => (p.cliente ? `${p.cliente.nome}: ${p.nome}` : p.nome);
 
 function Valor({ centavos, nota, sinal = false }: { centavos: number; nota?: string | null; sinal?: boolean }) {
   return <div className={estilosLista.valor}>
@@ -243,17 +250,17 @@ function Valor({ centavos, nota, sinal = false }: { centavos: number; nota?: str
   </div>;
 }
 
-function ListaDosProjetos({ projetos, hrefDaFicha, aoAbrir }: { projetos: readonly Projeto[] } & AcoesDoProjeto) {
+function ListaDosProjetos({ projetos, total, hrefDaFicha, aoAbrir }: { projetos: readonly Projeto[]; total: number } & AcoesDoProjeto) {
   return <div className={`lista-negocios ${estilosLista.lista} ${styles.lista}`}>
     <ShellCard className="table-card lista-negocios-card">
       <div className="card-heading"><div className={estilosLista.cabecalhoTabela}>
-        <div><h2>{projetos.length === 1 ? "1 projeto" : `${projetos.length} projetos`}</h2><span>Cada projeto é um centro de custo. Abra um para ver de onde vem cada valor.</span></div>
+        <div><h2>{total === 1 ? "1 projeto" : `${total} projetos`}</h2><span>Cada projeto é um centro de custo. Abra um para ver de onde vem cada valor.</span></div>
       </div></div>
       <div className={estilosLista.rolagemTabela} role="region" aria-label="Projetos" tabIndex={0}>
         <ShellTable caption="Projetos e os seus centros de custo">
           <thead><tr><th scope="col">Projeto</th><th scope="col">Situação</th><th scope="col">Recebido</th><th scope="col">Gasto</th><th scope="col">Resultado</th><th scope="col">Orçamento</th><th scope="col"><span className="sr-only">Ações</span></th></tr></thead>
           <tbody>{projetos.map((p, indice) => {
-            const r = resumoDoProjeto(p);
+            const r = p.resumo;
             const Icone = iconeDoProjeto(p);
             return <tr key={p.id} className={`${styles.linhaDoProjeto} ${styles.entra}`} style={{ "--i": indice } as CSSProperties}
               onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a")) aoAbrir(p.id); }}>
@@ -261,7 +268,7 @@ function ListaDosProjetos({ projetos, hrefDaFicha, aoAbrir }: { projetos: readon
                 <span className={estilosLista.iconeOportunidade} aria-hidden="true"><Icone size={16} /></span>
                 <div className="celula-lead-bloco">
                   <Link href={hrefDaFicha(p.id)} scroll={false} className={`lead-nome ${estilosLista.titulo} ${styles.nomeDoProjeto}`} title={p.nome}>{p.nome}</Link>
-                  <span className={styles.subLinha}><span title={`${p.cliente.nome} · ${ROTULO_DA_CLASSE[p.classe]} · ${p.tipo}`}>{p.cliente.nome} · {p.tipo}</span><EmpresaComPonto empresa={p.empresa} curto /></span>
+                  <span className={styles.subLinha}><span title={`${nomeDoCliente(p)} · ${ROTULO_DA_CLASSE[p.classe]} · ${p.tipo}`}>{nomeDoCliente(p)} · {p.tipo}</span><EmpresaComPonto empresa={p.empresa} curto /></span>
                 </div>
               </div></td>
               <td data-l="Situação"><div className={estilosLista.etapa}><SeloDaSituacao situacao={p.situacao} /></div></td>
@@ -275,7 +282,7 @@ function ListaDosProjetos({ projetos, hrefDaFicha, aoAbrir }: { projetos: readon
         </ShellTable>
       </div>
       <nav className="lista-paginacao" aria-label="Paginação dos projetos">
-        <span className="lista-paginacao-info" role="status">Mostrando <strong>{projetos.length}</strong> {projetos.length === 1 ? "projeto" : "projetos"}</span>
+        <span className="lista-paginacao-info" role="status">Mostrando <strong>{projetos.length}</strong>{total > projetos.length ? ` de ${total}` : ""} {total === 1 ? "projeto" : "projetos"}</span>
       </nav>
     </ShellCard>
   </div>;
@@ -296,7 +303,7 @@ function PorCliente({ projetos, hrefDaFicha }: { projetos: readonly Projeto[] } 
       </dl>
     </header>
     <ul className={styles.linhas}>{g.projetos.map((p) => {
-      const r = resumoDoProjeto(p);
+      const r = p.resumo;
       const Icone = iconeDoProjeto(p);
       return <li key={p.id}><Link href={hrefDaFicha(p.id)} scroll={false} className={styles.linha}>
         <span className={styles.marca} aria-hidden="true"><Icone size={15} /></span>

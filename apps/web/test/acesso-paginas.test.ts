@@ -115,7 +115,7 @@ test("Relatórios abre só com a tela de Relatórios, e Notas fiscais com a Fisc
 test("Centro de custo abre só com a tela dele, na lista e na página de cada projeto, atrás do portão (PLU-362)", () => {
   const so = (...telas: Tela[]): Acesso => ({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas }] });
   const abre = (acesso: Acesso, caminho: string) => podeAbrirPagina(acesso, caminho, { NODE_ENV: "development" });
-  for (const caminho of ["/financeiro/centro-de-custo", "/financeiro/centro-de-custo/usina-solar-residencial-joao"]) {
+  for (const caminho of ["/financeiro/centro-de-custo", "/financeiro/centro-de-custo/0b1b7a5e-3a07-4a8e-9a44-5d6f1d1d6a10"]) {
     assert.equal(abre(so("financeiro.centro-de-custo"), caminho), true, caminho);
     for (const tela of ["financeiro.pagar", "financeiro.receber", "financeiro.conciliacao", "financeiro.fiscal", "financeiro.relatorios"] as const) {
       assert.equal(abre(so(tela), caminho), false, `${tela} ${caminho}`);
@@ -129,8 +129,11 @@ test("Centro de custo abre só com a tela dele, na lista e na página de cada pr
   assert.equal(abre(so("financeiro.centro-de-custo"), "/financeiro/tarefas"), true);
   assert.equal(abre(so("financeiro.centro-de-custo"), "/financeiro/lancamentos"), false);
   assert.equal(abre(so("financeiro.centro-de-custo"), "/financeiro/relatorios"), false);
-  // A trava de desenvolvimento do protótipo segue (sai na F6): em produção nem a tela nova abre.
-  assert.equal(podeAbrirPagina(so("financeiro.centro-de-custo"), "/financeiro/centro-de-custo", { NODE_ENV: "production" }), false);
+  // Em produção vale o portão do Financeiro, como nas Notas fiscais: fechado, nada abre; ligado pela variável (a CI), a tela abre.
+  const producao = { NODE_ENV: "production" };
+  assert.equal(podeAbrirPagina(so("financeiro.centro-de-custo"), "/financeiro/centro-de-custo", producao), false);
+  assert.equal(podeAbrirPagina(so("financeiro.centro-de-custo"), "/financeiro/centro-de-custo", { ...producao, NEXT_PUBLIC_FINANCEIRO_HABILITADO: "true" }), true);
+  assert.equal(podeAbrirPagina(so("financeiro.pagar"), "/financeiro/centro-de-custo", { ...producao, NEXT_PUBLIC_FINANCEIRO_HABILITADO: "true" }), false);
 });
 
 test("Compras abre com a tela suprimentos.compras ou com o Financeiro (PLU-328)", () => {

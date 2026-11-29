@@ -5,17 +5,17 @@ import { useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 
 import { competenciasParaEscolher } from "../../lib/cobranca-manual";
 import { hojeEmManaus, ROTULO_DA_EMPRESA } from "../../lib/compras";
-import { CATEGORIAS_DA_SAIDA, problemasDaNovaDespesa, saidaNova, type CamposDaNovaDespesa, type Projeto, type Saida } from "../../lib/prototipo-centro-de-custo";
+import { GRUPOS_PARA_ESCOLHER, nomeDoCliente, problemasDaNovaDespesa, saidaNova, type CamposDaNovaDespesa, type Projeto, type Saida } from "../../lib/centro-de-custo";
 import { CampoDeMenu } from "../suprimentos/menu-com-busca";
 import styles from "./centro-de-custo.module.css";
 import { CampoTravado } from "./nova-entrada-do-projeto";
 import { Alert, Button, CurrencyField, DatePicker, Dialog, Heading, TextField, TextareaField } from "../ui";
 
 /**
- * Despesas criadas no protótipo do Centro de custo (PLU-362): só em memória,
- * nesta aba do navegador, como as entradas novas. Valem para a lista, a ficha em
- * modal e a página do projeto enquanto a pessoa navega; recarregar a página
- * apaga tudo. Nascem aqui, no cliente; não vêm do módulo de exemplos.
+ * Despesas criadas no Centro de custo (PLU-362), por enquanto só em memória,
+ * nesta aba do navegador, como as entradas novas: a gravação em Lançamentos é a
+ * fatia seguinte (F7). Valem para a lista, a ficha em modal e a página do
+ * projeto enquanto a pessoa navega; recarregar a página apaga tudo.
  */
 type Estado = Readonly<Record<string, readonly Saida[]>>;
 let estado: Estado = {};
@@ -47,7 +47,7 @@ const VAZIA: CamposDaNovaDespesa = { projetoId: "", categoria: "", favorecido: "
  * Nova despesa a partir do centro de custo (pedido do André em 27/11/2026): o
  * formulário de conta a pagar do Financeiro com o campo Projeto, obrigatório. A
  * despesa continua sendo um lançamento do Financeiro; o centro de custo só
- * oferece o atalho. No protótipo, criar a guarda em memória no projeto escolhido.
+ * oferece o atalho. Por enquanto, criar a guarda em memória no projeto escolhido.
  * Com `projeto` (a ficha do projeto), ele já vem escolhido e travado, com o cliente e a
  * empresa, e o formulário se chama "Nova saída", como o lado onde a conta aparece.
  */
@@ -60,8 +60,8 @@ export function NovaDespesa({ projetos, projeto, aoFechar, aoCriar }: { projetos
   const mudar = (parcial: Partial<CamposDaNovaDespesa>) => { setCampos((c) => ({ ...c, ...parcial })); if (Object.keys(erros).length) setErros({}); };
   const escolhido = projeto ?? projetos.find((p) => p.id === campos.projetoId) ?? null;
 
-  const opcoesDeProjeto = projetos.map((p) => ({ value: p.id, label: p.nome, description: `${p.cliente.nome} · ${ROTULO_DA_EMPRESA[p.empresa]}`, icon: <FolderKanban /> }));
-  const opcoesDeCategoria = CATEGORIAS_DA_SAIDA.map((c) => ({ value: c.id, label: c.rotulo, description: c.nota, icon: <span className={styles.icone18}><Tag /></span> }));
+  const opcoesDeProjeto = projetos.map((p) => ({ value: p.id, label: p.nome, description: `${nomeDoCliente(p)} · ${ROTULO_DA_EMPRESA[p.empresa]}`, icon: <FolderKanban /> }));
+  const opcoesDeCategoria = GRUPOS_PARA_ESCOLHER.map((c) => ({ value: c.id, label: c.rotulo, description: c.nota, icon: <span className={styles.icone18}><Tag /></span> }));
 
   function criar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -86,7 +86,7 @@ export function NovaDespesa({ projetos, projeto, aoFechar, aoCriar }: { projetos
         <div className="ui-dialog-section-header"><Heading as="h3" icon={<FolderKanban />}>De qual projeto</Heading></div>
         {projeto ? <>
           <div className="ui-dialog-grid">
-            <CampoTravado rotulo="Cliente" icone={<UserRound size={15} aria-hidden="true" />}>{projeto.cliente.nome}</CampoTravado>
+            <CampoTravado rotulo="Cliente" icone={<UserRound size={15} aria-hidden="true" />}>{nomeDoCliente(projeto)}</CampoTravado>
             <CampoTravado rotulo="Empresa" icone={<Building2 size={15} aria-hidden="true" />}>{ROTULO_DA_EMPRESA[projeto.empresa]}</CampoTravado>
           </div>
           <CampoTravado rotulo="Projeto" icone={<FolderKanban size={15} aria-hidden="true" />}>{projeto.nome}</CampoTravado>

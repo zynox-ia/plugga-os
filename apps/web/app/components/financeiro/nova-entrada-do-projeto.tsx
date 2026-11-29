@@ -6,17 +6,17 @@ import { useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode 
 import { competenciasParaEscolher } from "../../lib/cobranca-manual";
 import { hojeEmManaus, ROTULO_DA_EMPRESA } from "../../lib/compras";
 import { valorEmDigitacao } from "../../lib/ficha-do-lancamento";
-import { entradaNova, problemasDaNovaEntrada, type CamposDaNovaEntrada, type Entrada, type Projeto } from "../../lib/prototipo-centro-de-custo";
+import { entradaNova, nomeDoCliente, problemasDaNovaEntrada, type CamposDaNovaEntrada, type Entrada, type Projeto } from "../../lib/centro-de-custo";
 import estilosCompras from "../compras/compras.module.css";
 import { CampoDeMenu } from "../suprimentos/menu-com-busca";
 import { Alert, Button, DatePicker, Dialog, TextField, TextareaField } from "../ui";
 import styles from "./centro-de-custo.module.css";
 
 /**
- * Entradas criadas no protótipo do Centro de custo (PLU-362): só em memória,
- * nesta aba do navegador. Valem para a lista, a ficha em modal e a página do
- * projeto enquanto a pessoa navega; recarregar a página apaga tudo. Nascem
- * aqui, no cliente; não vêm do módulo de exemplos.
+ * Entradas criadas no Centro de custo (PLU-362), por enquanto só em memória,
+ * nesta aba do navegador: a gravação em Lançamentos é a fatia seguinte (F7).
+ * Valem para a lista, a ficha em modal e a página do projeto enquanto a pessoa
+ * navega; recarregar a página apaga tudo.
  */
 type Estado = Readonly<Record<string, readonly Entrada[]>>;
 let estado: Estado = {};
@@ -56,7 +56,7 @@ export function CampoTravado({ rotulo, icone, children }: { rotulo: string; icon
  * Nova entrada a partir do centro de custo (pedido do André em 27/11/2026): o
  * formulário de cobrança do Financeiro com o cliente, o projeto e a empresa já
  * preenchidos e travados. A entrada continua sendo um lançamento do Financeiro;
- * o centro de custo só oferece o atalho. No protótipo, criar a guarda em memória.
+ * o centro de custo só oferece o atalho. Por enquanto, criar a guarda em memória.
  */
 export function NovaEntradaDoProjeto({ projeto, aoFechar, aoCriar }: { projeto: Projeto; aoFechar: () => void; aoCriar: (entrada: Entrada) => void }) {
   const hoje = hojeEmManaus();
@@ -86,7 +86,7 @@ export function NovaEntradaDoProjeto({ projeto, aoFechar, aoCriar }: { projeto: 
     <form ref={formRef} id="form-nova-entrada-do-projeto" className="ui-dialog-form" onSubmit={criar} noValidate>
       {Object.keys(erros).length ? <Alert tone="danger" title="Erro: confira os campos destacados." /> : null}
       <div className="ui-dialog-grid">
-        <CampoTravado rotulo="Cliente" icone={<UserRound size={15} aria-hidden="true" />}>{projeto.cliente.nome}</CampoTravado>
+        <CampoTravado rotulo="Cliente" icone={<UserRound size={15} aria-hidden="true" />}>{nomeDoCliente(projeto)}</CampoTravado>
         <CampoTravado rotulo="Empresa" icone={<Building2 size={15} aria-hidden="true" />}>{ROTULO_DA_EMPRESA[projeto.empresa]}</CampoTravado>
       </div>
       <CampoTravado rotulo="Projeto" icone={<FolderKanban size={15} aria-hidden="true" />}>{projeto.nome}</CampoTravado>

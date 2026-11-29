@@ -14,7 +14,7 @@ import {
 
 import type { IconName } from "../components/plugga-shell";
 import { podeAbrirPagina, TELAS_DAS_ORDENS_DE_SERVICO, TELAS_DOS_LANCAMENTOS } from "./acesso-paginas.ts";
-import { engenhariaHabilitado, financeiroHabilitado, itemDoCentroDeCusto } from "./recursos.ts";
+import { engenhariaHabilitado, financeiroHabilitado } from "./recursos.ts";
 import { itemDasPropostas } from "./prototipo-das-propostas.ts";
 
 /**
@@ -161,8 +161,8 @@ export const DEPARTAMENTOS: Departamento[] = [
       { id: "financeiro.conciliacao", label: "Conciliação", ...(financeiroHabilitado() ? { rota: "/financeiro/conciliacao", status: "parcial" as const } : { status: "em-breve" as const }) },
       // Notas fiscais (PLU-361): a tela Fiscal; com o portão do Financeiro fechado (build de produção), o item segue em breve.
       { id: "financeiro.fiscal", label: "Notas fiscais", ...(financeiroHabilitado() ? { rota: "/financeiro/notas-fiscais", status: "parcial" as const } : { status: "em-breve" as const }) },
-      // Centro de custo (PLU-362): protótipo visual, aberto só no desenvolvimento e nos testes; na produção, em breve.
-      { id: "financeiro.centro-de-custo", label: "Centro de custo", ...itemDoCentroDeCusto() },
+      // Centro de custo (PLU-362): tela própria; com o portão do Financeiro fechado (build de produção), o item segue em breve.
+      { id: "financeiro.centro-de-custo", label: "Centro de custo", ...(financeiroHabilitado() ? { rota: "/financeiro/centro-de-custo", status: "parcial" as const } : { status: "em-breve" as const }) },
       { id: "financeiro.relatorios", label: "Relatórios", ...(financeiroHabilitado() ? { rota: "/financeiro/relatorios", status: "parcial" as const } : { status: "em-breve" as const }) },
     ],
     telas: [

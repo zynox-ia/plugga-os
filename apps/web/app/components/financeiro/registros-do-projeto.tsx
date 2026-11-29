@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowUpFromLine, Boxes, Check, Clock, FileText, Fuel, HardHat, Landmark, Package, ShoppingCart, Sparkles, TriangleAlert, Truck, X, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Boxes, Check, CircleHelp, Clock, FileText, HardHat, Landmark, Package, ShoppingCart, Sparkles, Tag, TriangleAlert, Truck, X, type LucideIcon } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { hojeEmManaus } from "../../lib/compras";
@@ -7,16 +7,14 @@ import {
   dataCurta,
   etapaDaCompra,
   reais,
-  resumoDoProjeto,
-  saidasPorCategoria,
-  totalDaSaidaDoEstoque,
+  saidasPorGrupo,
   usoDoMaterial,
-  type CategoriaDaSaida,
   type CompraDoProjeto,
   type Entrada,
-  type Projeto,
+  type GrupoDaSaida,
+  type ProjetoCompleto,
   type Saida,
-} from "../../lib/prototipo-centro-de-custo";
+} from "../../lib/centro-de-custo";
 import { IconeDoMaterial } from "./ilustracoes-do-projeto";
 import styles from "./registros-do-projeto.module.css";
 
@@ -27,13 +25,14 @@ import styles from "./registros-do-projeto.module.css";
  * vem de onde foi vinculada ao projeto, com o código do registro de origem em texto simples.
  */
 
-const ICONE_DA_CATEGORIA: Record<CategoriaDaSaida, LucideIcon> = {
+const ICONE_DO_GRUPO: Record<GrupoDaSaida, LucideIcon> = {
   material: Package,
   mao_de_obra: HardHat,
   servicos: FileText,
   locacao: Truck,
-  frete: Fuel,
   impostos: Landmark,
+  outras: Tag,
+  a_classificar: CircleHelp,
 };
 
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -100,8 +99,8 @@ function Linha({ sentido, dia, codigo, titulo, detalhe, valor, estado, nova }: {
   </li>;
 }
 
-export function EntradasDoProjeto({ projeto: p, acao }: { projeto: Projeto; acao?: ReactNode }) {
-  const r = resumoDoProjeto(p);
+export function EntradasDoProjeto({ projeto: p, acao }: { projeto: ProjetoCompleto; acao?: ReactNode }) {
+  const r = p.resumo;
   const hoje = hojeEmManaus();
   const total = r.recebido + r.aReceber;
   const estado = (e: Entrada) => estadoDoLancamento(e.situacao === "recebida" ? "feito" : e.situacao === "cancelada" ? "cancelado" : "aberto", e.recebidaEm, e.vencimento, hoje, { feito: "Recebida", aberto: "A receber" });
@@ -116,17 +115,17 @@ export function EntradasDoProjeto({ projeto: p, acao }: { projeto: Projeto; acao
   </Lado>;
 }
 
-export function SaidasDoProjeto({ projeto: p, acao }: { projeto: Projeto; acao?: ReactNode }) {
-  const r = resumoDoProjeto(p);
-  const grupos = saidasPorCategoria(p);
+export function SaidasDoProjeto({ projeto: p, acao }: { projeto: ProjetoCompleto; acao?: ReactNode }) {
+  const r = p.resumo;
+  const grupos = saidasPorGrupo(p);
   const hoje = hojeEmManaus();
   const estado = (s: Saida) => estadoDoLancamento(s.situacao === "paga" ? "feito" : s.situacao === "cancelada" ? "cancelado" : "aberto", s.pagaEm, s.vencimento, hoje, { feito: "Paga", aberto: "A pagar" });
   return <Lado id="saidas" titulo="Saídas" acento="saida" icone={<ArrowUpFromLine size={16} />} total={reais(r.pago + r.aPagar)} acao={acao}
     partes={[{ rotulo: "Pago", valor: reais(r.pago) }, { rotulo: "A pagar", valor: reais(r.aPagar) }]}>
     {grupos.length ? <>
       <ul className={`${styles.lista} ${styles.categorias}`} aria-label="Para onde foi o dinheiro">{grupos.map((g) => {
-        const Icone = ICONE_DA_CATEGORIA[g.categoria];
-        return <li key={g.categoria} className={styles.categoria}>
+        const Icone = ICONE_DO_GRUPO[g.grupo];
+        return <li key={g.grupo} className={styles.categoria}>
           <span className={styles.marcaPequena} aria-hidden="true"><Icone size={14} /></span>
           <span className={styles.categoriaNome}>{g.rotulo}</span>
           <span className={styles.categoriaBarra} aria-hidden="true"><i style={{ "--parte": `${Math.max(g.percentual, 1.5)}%` } as CSSProperties} /></span>
@@ -135,8 +134,8 @@ export function SaidasDoProjeto({ projeto: p, acao }: { projeto: Projeto; acao?:
       })}</ul>
       {grupos.map((g) => {
         const quantas = g.saidas.filter((s) => s.situacao !== "cancelada").length;
-        return <section key={g.categoria} className={styles.grupo} aria-labelledby={`grupo-${g.categoria}`}>
-          <h3 id={`grupo-${g.categoria}`} className={styles.grupoTitulo}>{g.rotulo}<span>{quantas === 1 ? "1 conta" : `${quantas} contas`} · {reais(g.total)}</span></h3>
+        return <section key={g.grupo} className={styles.grupo} aria-labelledby={`grupo-${g.grupo}`}>
+          <h3 id={`grupo-${g.grupo}`} className={styles.grupoTitulo}>{g.rotulo}<span>{quantas === 1 ? "1 conta" : `${quantas} contas`} · {reais(g.total)}</span></h3>
           <ul className={styles.lista}>{g.saidas.map((s) => <Linha key={s.id} sentido="sai" dia={s.pagaEm ?? s.vencimento} nova={s.nova}
             codigo={<Codigo codigo={s.codigo} nova={s.nova} />} titulo={s.descricao}
             detalhe={<>{s.favorecido}{s.origem.tipo === "pedido_de_compra" ? <> · do pedido <Origem codigo={s.origem.codigo} /></> : null}</>}
@@ -147,8 +146,8 @@ export function SaidasDoProjeto({ projeto: p, acao }: { projeto: Projeto; acao?:
   </Lado>;
 }
 
-export function MaterialDoProjeto({ projeto: p }: { projeto: Projeto }) {
-  const r = resumoDoProjeto(p);
+export function MaterialDoProjeto({ projeto: p }: { projeto: ProjetoCompleto }) {
+  const r = p.resumo;
   const ultima = p.material.reduce<string | null>((u, m) => (!u || m.data > u ? m.data : u), null);
   return <Lado id="material" titulo="Material do estoque" acento="neutro" icone={<Boxes size={16} />} total={reais(r.material)}
     partes={[{ rotulo: "Itens", valor: String(p.material.length) }, { rotulo: "Última saída", valor: ultima ? dataCurta(ultima) : "—" }]}>
@@ -156,13 +155,13 @@ export function MaterialDoProjeto({ projeto: p }: { projeto: Projeto }) {
       const uso = usoDoMaterial(m, r.material);
       return <li key={m.id} className={`${styles.linha} ${styles.linhaDoMaterial}`}>
         <span className={styles.marcaPequena} aria-hidden="true"><IconeDoMaterial nome={m.nome} size={15} /></span>
-        <span className={styles.texto}><strong>{m.nome}</strong><small><Origem codigo={m.item} /> · saiu em {dataCurta(m.data)} · {m.registradaPor}</small></span>
+        <span className={styles.texto}><strong>{m.nome}</strong><small><Origem codigo={m.item} /> · saiu em {dataCurta(m.data)}{m.registradaPor ? ` · ${m.registradaPor}` : ""}</small></span>
         <span className={styles.conta}>{m.quantidade.toLocaleString("pt-BR")} {m.unidade} <span aria-hidden="true">×</span><span className="sr-only">vezes</span> {reais(m.custoUnitario)}</span>
         <span className={styles.uso}>
           <span className={styles.usoTrilho} role="img" aria-label={`${uso.percentual}% ${uso.texto}`}><i style={{ inlineSize: `${uso.barra}%` }} /></span>
           <small aria-hidden="true">{uso.texto} · {uso.percentual}%</small>
         </span>
-        <span className={styles.valor}><strong>{reais(totalDaSaidaDoEstoque(m))}</strong></span>
+        <span className={styles.valor}><strong>{reais(m.valor)}</strong></span>
       </li>;
     })}</ul> : <p className={styles.vazio}>Nenhum material saiu do estoque para este projeto.</p>}
   </Lado>;
@@ -174,7 +173,7 @@ function custoDaCompra(c: CompraDoProjeto): ReactNode {
   return "ainda sem conta a pagar";
 }
 
-export function ComprasDoProjeto({ projeto: p }: { projeto: Projeto }) {
+export function ComprasDoProjeto({ projeto: p }: { projeto: ProjetoCompleto }) {
   const total = p.compras.reduce((s, c) => s + (c.valor ?? 0), 0);
   const conta = contagemDasCompras(p.compras);
   return <Lado id="compras" titulo="Compras do projeto" acento="entrada" icone={<ShoppingCart size={16} />} total={reais(total)}

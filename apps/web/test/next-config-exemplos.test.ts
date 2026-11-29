@@ -9,7 +9,7 @@ import ts from "typescript";
 import nextConfig from "../next.config.ts";
 
 /**
- * Os dados de exemplo dos protótipos (prototipo-centro-de-custo-exemplos.ts,
+ * Os dados de exemplo dos protótipos (prototipo-relatorios-exemplos.ts,
  * propostas-exemplo.ts...) chegam por `import()` dentro de um ramo que só existe em desenvolvimento. O
  * rastreador do Next lista o arquivo mesmo assim, e `output: "standalone"` o copiaria para a imagem Docker.
  * `outputFileTracingExcludes` tira esses arquivos de todos os traços; este teste garante que um arquivo de
@@ -35,7 +35,7 @@ describe("exemplos dos protótipos fora da imagem (outputFileTracingExcludes)", 
   const exemplos = todos.filter((f) => /exempl/i.test(path.basename(f)));
 
   it("o glob vale para todas as rotas do app", () => {
-    for (const rota of ["/", "/financeiro/notas-fiscais", "/financeiro/relatorios", "/financeiro/centro-de-custo", "/financeiro/centro-de-custo/[projeto]", "/comercial/propostas"]) {
+    for (const rota of ["/", "/financeiro/notas-fiscais", "/financeiro/relatorios", "/comercial/propostas"]) {
       assert.ok(excluido(path.join(APP, "app/lib/propostas-exemplo.ts"), rota), rota);
     }
   });
@@ -44,7 +44,7 @@ describe("exemplos dos protótipos fora da imagem (outputFileTracingExcludes)", 
     for (const f of exemplos) assert.ok(excluido(f), `${path.relative(APP, f)} vai para a imagem: cubra-o em outputFileTracingExcludes`);
   });
   it("os exemplos conhecidos estão cobertos", () => {
-    for (const nome of ["prototipo-centro-de-custo-exemplos.ts", "prototipo-relatorios-exemplos.ts", "propostas-exemplo.ts"]) assert.ok(excluido(path.join(APP, "app/lib", nome)), nome);
+    for (const nome of ["prototipo-relatorios-exemplos.ts", "propostas-exemplo.ts"]) assert.ok(excluido(path.join(APP, "app/lib", nome)), nome);
   });
   it("o rastreador também exclui os exemplos de Relatórios com os separadores do Windows", () => {
     const projeto = "C:\\repo\\apps\\web";
@@ -56,7 +56,7 @@ describe("exemplos dos protótipos fora da imagem (outputFileTracingExcludes)", 
     assert.ok(picomatch(globs, opcoes)(arquivo));
   });
   it("o código real dos protótipos (portões, tipos, cálculos) não é excluído", () => {
-    for (const nome of ["notas-fiscais.ts", "prototipo-centro-de-custo.ts", "prototipo-das-propostas.ts", "propostas.ts"]) {
+    for (const nome of ["notas-fiscais.ts", "centro-de-custo.ts", "prototipo-das-propostas.ts", "propostas.ts"]) {
       assert.equal(excluido(path.join(APP, "app/lib", nome)), false, nome);
     }
   });
