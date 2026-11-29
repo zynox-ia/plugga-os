@@ -79,7 +79,8 @@ export function RelatoriosView({ hoje, itens, total, modelosDaEquipe, opcoes, us
   const quantosFiltros = [empresa, base, busca.trim()].filter(Boolean).length;
   const limpar = () => { setBusca(""); setEmpresa(""); setBase(""); };
   const podeEditar = (relatorio: RelatorioSalvo) => podeMexerNoRelatorio(relatorio, { usuarioId, gerencia });
-  const acoes: AcoesDoRelatorio = { hoje, total, podeEditar, aoAbrir: setAberto, aoEditar: (r) => setConfigurando({ inicial: r }) };
+  // O "de TOTAL" só aparece quando a API cortou a lista no teto; o filtro de busca da tela, que esconde alguns, não é corte.
+  const acoes: AcoesDoRelatorio = { hoje, total: total > itens.length ? total : visiveis.length, podeEditar, aoAbrir: setAberto, aoEditar: (r) => setConfigurando({ inicial: r }) };
 
   /** Grava o relatório (e, se pedido, o modelo); devolve a causa da falha ou `null` quando tudo foi salvo. */
   async function gerar({ nome, ...definicao }: DadosDoRelatorio, nomeDoModelo?: string): Promise<string | null> {
