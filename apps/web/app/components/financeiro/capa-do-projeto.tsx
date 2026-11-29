@@ -1,19 +1,14 @@
-import { Check } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { dataCurta, ROTULO_DA_CLASSE, ROTULO_DA_SITUACAO, type Projeto } from "../../lib/prototipo-centro-de-custo";
 import { ROTULO_DA_EMPRESA } from "../../lib/compras";
+import { dataCurta, ROTULO_DA_CLASSE, type Projeto } from "../../lib/prototipo-centro-de-custo";
+import { iconeDoProjeto, SeloDaSituacao } from "./centro-de-custo-partes";
 import styles from "./capa-do-projeto.module.css";
-import { AvatarDoCliente, CenaDaCapa, IlustracaoDoTipo } from "./ilustracoes-do-projeto";
+import { AvatarDoCliente } from "./ilustracoes-do-projeto";
 import { ROTA_DA_ORIGEM, type TelasDeOrigem } from "./registros-do-projeto";
 
-/**
- * A capa da ficha do projeto (PLU-362, direção B): marinho, com o avatar do cliente, o tipo do projeto em
- * selo ilustrado, o nome e a situação. A cena da usina fica à direita, NA FAIXA DE BAIXO: a de cima é das
- * ações (situação, Nova entrada, Nova saída, página inteira, fechar), que nunca ficam sobre a ilustração.
- * No celular, as ações descem para uma faixa própria e a cena fica atrás do nome, esmaecida.
- */
+/** Identidade do projeto, com o avatar do cliente, a situação e os controles da ficha. */
 export function CapaDoProjeto({ projeto: p, abre, acoes, nivel = "h2", idDoTitulo }: {
   projeto: Projeto;
   abre: TelasDeOrigem;
@@ -22,35 +17,28 @@ export function CapaDoProjeto({ projeto: p, abre, acoes, nivel = "h2", idDoTitul
   idDoTitulo?: string;
 }) {
   const Titulo = nivel;
+  const Icone = iconeDoProjeto(p);
   return <header className={styles.capa}>
-    <span className={styles.tipo}><span className={styles.tipoIcone}><IlustracaoDoTipo projeto={p} /></span>{p.tipo}<span className={styles.classe}>{ROTULO_DA_CLASSE[p.classe]}</span></span>
-    <SeloNaCapa projeto={p} />
-    <div className={styles.acoes}>{acoes}</div>
-    <div className={styles.identidade}>
-      <AvatarDoCliente cliente={p.cliente} tamanho={60} className={styles.avatar} />
-      <div className={styles.nome}>
+    <AvatarDoCliente cliente={p.cliente} tamanho={52} className={styles.avatar} />
+    <div className={styles.nome}>
+      <span className={styles.tipo}><Icone size={13} aria-hidden="true" />{p.tipo}<span aria-hidden="true">·</span>{ROTULO_DA_CLASSE[p.classe]}</span>
+      <div className={styles.linhaDoTitulo}>
         <Titulo id={idDoTitulo} className={styles.titulo}>{p.nome}</Titulo>
-        <p className={styles.meta}>
-          {abre.clientes ? <Link href={ROTA_DA_ORIGEM.clientes.href} className={styles.cliente} title={`Abrir ${p.cliente.nome} em Clientes`}>{p.cliente.nome}</Link> : <span className={styles.cliente}>{p.cliente.nome}</span>}
-          <span className={`${styles.empresa} ${p.empresa === "waze" ? styles.waze : ""}`}>{ROTULO_DA_EMPRESA[p.empresa]}</span>
-          {p.inicio ? <span className={styles.inicio}>Início {dataCurta(p.inicio)}</span> : null}
-        </p>
+        <SeloDaSituacao situacao={p.situacao} pequeno />
       </div>
+      <p className={styles.meta}>
+        {abre.clientes ? <Link href={ROTA_DA_ORIGEM.clientes.href} className={styles.cliente} title={`Abrir ${p.cliente.nome} em Clientes`}>{p.cliente.nome}</Link> : <span className={styles.cliente}>{p.cliente.nome}</span>}
+        <span className={`${styles.empresa} ${p.empresa === "waze" ? styles.waze : ""}`}>{ROTULO_DA_EMPRESA[p.empresa]}</span>
+        {p.inicio ? <span className={styles.inicio}>Início {dataCurta(p.inicio)}</span> : null}
+      </p>
     </div>
-    <CenaDaCapa className={styles.cena} />
+    {acoes ? <div className={styles.acoes}>{acoes}</div> : null}
   </header>;
-}
-
-function SeloNaCapa({ projeto: p }: { projeto: Projeto }) {
-  return <span className={`${styles.situacao} ${styles[`situacao_${p.situacao}`]}`}>
-    {p.situacao === "concluido" ? <Check size={13} strokeWidth={2.4} aria-hidden="true" /> : <span className={styles.ponto} aria-hidden="true" />}
-    {ROTULO_DA_SITUACAO[p.situacao]}
-  </span>;
 }
 
 type PropsDoBotao = { icone: ReactNode; rotulo: string; curto?: string; tom?: "entrada" | "saida"; redondo?: boolean };
 
-/** Um botão da capa: contorno claro sobre o marinho; o de ícone é um círculo de verdade. Com `href`, um link. */
+/** Controle da capa. Com `href`, renderiza um link. */
 export function BotaoDaCapa({ icone, rotulo, curto, tom, redondo, href, onClick }: PropsDoBotao & ({ href: string; onClick?: never } | { onClick: () => void; href?: never })) {
   const classe = `${styles.botao} ${redondo ? styles.redondo : ""} ${tom ? styles[tom] : ""}`;
   const conteudo = <>

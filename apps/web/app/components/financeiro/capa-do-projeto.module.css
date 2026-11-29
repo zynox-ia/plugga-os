@@ -1,6 +1,7 @@
-/* A ficha do projeto (PLU-362, direção B "capa e salas"): o quadro do modal, a capa marinho e as abas em
-   pílula. Só tokens do design system e a paleta (azul, marinho, ciano da marca, vermelho de perigo e
-   neutros). Classes deste módulo; nenhuma regra compartilhada muda. */
+/* A ficha do projeto (PLU-362): o quadro do modal, a capa compacta e as abas. Volume baixo (pedido do André):
+   uma família de cartão, os mesmos raios, a diferença vem do ícone e da cor de acento. Só tokens do design
+   system e a paleta (azul, marinho, vermelho de perigo e neutros). Classes deste módulo; nenhuma regra
+   compartilhada muda. */
 
 /* ---------------------------------------------------------------- quadro do modal */
 
@@ -24,49 +25,39 @@
 /* O quadro recebe só o foco inicial (programático), nunca pelo Tab: sem anel. */
 .layout:focus { outline: none; }
 .rolagem { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.rolagem:focus { outline: none; }
 .rolagem:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: -2px; }
 
 /* ---------------------------------------------------------------- capa */
 
 .capa {
-  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  grid-template-areas: "tipo situacao acoes" "identidade cena cena";
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "avatar nome acoes";
   align-items: center;
-  gap: 14px 12px;
-  padding: 16px 20px 18px 24px;
-  overflow: hidden;
-  isolation: isolate;
-  color: #fff;
-  background: radial-gradient(120% 160% at 88% 0%, var(--color-navy-800), var(--color-navy-900) 72%);
+  gap: 12px 16px;
+  padding: 16px 20px 16px 24px;
+  color: var(--ui-text);
+  background: var(--ui-surface);
   flex: none;
 }
-.tipo { grid-area: tipo; display: inline-flex; align-items: center; gap: 8px; justify-self: start; min-width: 0; font-size: 12px; font-weight: 500; white-space: nowrap; }
-.tipoIcone { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: linear-gradient(140deg, var(--color-blue-500), var(--color-blue-700)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); }
-.tipoIcone svg { width: 22px; height: 22px; }
-.classe { margin-left: 4px; color: rgba(255, 255, 255, 0.62); font-weight: 400; }
-.situacao { grid-area: situacao; display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 12px; border-radius: var(--radius-full); border: 1px solid rgba(255, 255, 255, 0.24); color: rgba(255, 255, 255, 0.86); font-size: 12px; font-weight: 500; white-space: nowrap; }
-.ponto { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.situacao_em_andamento { border-color: rgba(51, 181, 255, 0.4); background: rgba(51, 181, 255, 0.14); color: var(--color-cyan-100); }
-.situacao_em_andamento .ponto { background: var(--color-cyan-300); box-shadow: 0 0 0 3px rgba(51, 181, 255, 0.25); }
-.situacao_concluido { border-color: #fff; background: #fff; color: var(--color-navy-850); }
-.acoes { grid-area: acoes; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.identidade { grid-area: identidade; position: relative; z-index: 1; display: flex; align-items: center; gap: 16px; min-width: 0; }
-.avatar { box-shadow: 0 0 0 3px var(--color-navy-900), 0 0 0 4.5px var(--color-cyan-300); }
-.nome { display: grid; gap: 4px; min-width: 0; }
-.titulo { margin: 0; color: #fff; font-size: 22px; font-weight: 500; line-height: 1.2; letter-spacing: -0.01em; overflow-wrap: anywhere; }
-.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin: 0; color: rgba(255, 255, 255, 0.74); font-size: 13px; }
-.cliente { color: #fff; font-weight: 500; text-decoration: none; }
+.avatar { grid-area: avatar; box-shadow: 0 0 0 2px var(--ui-surface), 0 0 0 3px var(--ui-divider); }
+.nome { grid-area: nome; display: grid; gap: 2px; min-width: 0; }
+.tipo { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-muted); font-size: 12px; }
+.tipo svg { flex: none; }
+.linhaDoTitulo { display: flex; align-items: center; gap: 4px 10px; min-width: 0; }
+.linhaDoTitulo > span { flex: none; }
+.titulo { min-width: 0; margin: 0; color: var(--ui-text); font-size: 20px; font-weight: 500; line-height: 1.25; letter-spacing: -0.005em; overflow-wrap: anywhere; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin: 0; color: var(--ui-muted); font-size: 13px; }
+.cliente { color: var(--ui-text); font-weight: 500; text-decoration: none; }
 a.cliente:hover { text-decoration: underline; text-underline-offset: 3px; }
-a.cliente:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 3px; }
+a.cliente:focus { outline: none; }
+a.cliente:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; border-radius: 3px; }
 .empresa { display: inline-flex; align-items: center; gap: 6px; }
-.empresa::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--color-cyan-300); }
-.waze::before { background: #fff; }
-/* A cena mora na faixa de baixo, à direita (área "cena"): nunca debaixo das ações. */
-.cena { grid-area: cena; justify-self: end; align-self: end; width: 300px; height: 112px; margin: -6px -20px -18px 0; pointer-events: none; }
+.empresa::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--color-blue-600); }
+.waze::before { background: var(--color-navy-850); }
+.acoes { grid-area: acoes; display: flex; align-items: center; gap: 8px; }
 
-/* Botões da capa: contorno claro; o de ícone é um círculo. */
 .botao {
   display: inline-flex;
   align-items: center;
@@ -74,40 +65,40 @@ a.cliente:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-r
   gap: 6px;
   height: 32px;
   padding: 0 14px 0 10px;
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  border: 1px solid var(--ui-divider);
   border-radius: var(--radius-full);
-  background: rgba(255, 255, 255, 0.06);
-  color: #fff;
+  background: transparent;
+  color: var(--ui-text);
   font: 500 12px/1 var(--font-general-sans), sans-serif;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard);
 }
-.botao:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.5); }
+.botao:hover { background: var(--ui-subtle); color: var(--ui-primary); }
 .botao:focus { outline: none; }
-.botao:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.botao:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
 .botaoIcone { display: grid; place-items: center; }
 .botaoIcone svg { width: 15px; height: 15px; }
-.entrada .botaoIcone { color: var(--color-cyan-300); }
-.saida .botaoIcone { color: color-mix(in srgb, var(--ui-danger) 40%, white); }
+.entrada .botaoIcone { color: var(--color-blue-700); }
+.saida .botaoIcone { color: var(--ui-danger); }
 .redondo { width: 32px; padding: 0; border-radius: 50%; }
 .curto { display: none; }
 
-/* ---------------------------------------------------------------- abas em pílula */
+/* ---------------------------------------------------------------- links de seção da página inteira */
 
-.abas { display: flex; gap: 6px; padding: 12px 20px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--ui-divider); background: var(--ui-surface); flex: none; }
+.abas { display: flex; gap: 6px; padding: 10px 20px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--ui-divider); background: var(--ui-surface); flex: none; }
 .abas::-webkit-scrollbar { display: none; }
 .aba {
   --cor: var(--color-navy-850);
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 34px;
-  padding: 0 14px 0 12px;
-  border: 1px solid var(--ui-divider);
+  height: 32px;
+  padding: 0 12px 0 10px;
+  border: 1px solid transparent;
   border-radius: var(--radius-full);
-  background: var(--ui-surface);
+  background: transparent;
   color: var(--ui-muted);
   font: 500 13px/1 var(--font-general-sans), sans-serif;
   text-decoration: none;
@@ -115,17 +106,14 @@ a.cliente:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-r
   cursor: pointer;
 }
 .aba svg { width: 15px; height: 15px; color: var(--cor); }
-.aba:hover { color: var(--ui-text); border-color: color-mix(in srgb, var(--cor) 35%, var(--ui-divider)); }
+.aba:hover { color: var(--ui-text); background: var(--ui-subtle); }
 .aba:focus { outline: none; }
 .aba:focus-visible { outline: 2px solid var(--cor); outline-offset: 2px; }
 .conta { color: var(--ui-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.aba[aria-selected="true"] { border-color: var(--cor); background: var(--cor); color: #fff; box-shadow: 0 6px 14px -8px var(--cor); }
-.aba[aria-selected="true"] svg, .aba[aria-selected="true"] .conta { color: rgba(255, 255, 255, 0.86); }
-.abaEntradas { --cor: var(--color-blue-600); }
+.abaEntradas { --cor: var(--color-blue-700); }
 .abaSaidas { --cor: var(--ui-danger); }
 .abaMaterial { --cor: var(--color-navy-800); }
 .abaCompras { --cor: var(--color-blue-700); }
-.abaCurta { display: none; }
 
 .aviso { margin: 16px 24px 0; }
 .painel { display: grid; align-content: start; gap: 16px; min-width: 0; padding: 20px 24px 26px; }
@@ -133,18 +121,19 @@ a.cliente:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-r
 /* ---------------------------------------------------------------- página inteira */
 
 /* `flex: none`: a página de Clientes é uma coluna flex de altura fixa; sem isto, a ficha encolhe e a capa some. */
-.pagina { display: grid; flex: none; gap: 0; min-width: 0; overflow: clip; border: 1px solid var(--ui-divider); border-radius: var(--radius-xl); background: var(--ui-surface); }
+.pagina { display: grid; flex: none; gap: 0; min-width: 0; overflow: clip; border: 1px solid var(--ui-divider); border-radius: var(--radius-lg); background: var(--ui-surface); }
 .pagina strong, .pagina b { font-weight: 500; }
 .voltar { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; }
 .voltar a { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-muted); font-size: 13px; text-decoration: none; }
 .voltar a:hover { color: var(--ui-primary); }
+.voltar a:focus { outline: none; }
 .voltar a:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; border-radius: 4px; }
 .paginaAbas { border-bottom: 0; padding-bottom: 0; }
 
 /* ---------------------------------------------------------------- telas menores */
 
 @media (max-width: 900px) {
-  .cena { width: 220px; height: 84px; opacity: 0.8; }
+  .pagina .capa { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "avatar nome" "acoes acoes"; }
 }
 
 @media (max-width: 768px) {
@@ -152,26 +141,22 @@ a.cliente:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-r
   /* No celular a capa rola junto com o conteúdo; as abas ficam presas no topo. */
   .layout { overflow-y: auto; }
   .rolagem { flex: none; overflow: visible; }
-  .abas { position: sticky; top: 0; z-index: 3; padding: 10px 12px; }
-  .capa {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "tipo situacao" "identidade identidade" "acoes acoes";
-    padding: 14px 16px 16px;
-    gap: 12px;
-  }
-  /* A cena vai para trás do nome, esmaecida; as ações ficam na faixa de baixo, fora dela. */
-  .cena { grid-area: identidade; z-index: 0; width: 200px; height: 76px; margin: 0 -16px 0 0; opacity: 0.32; }
-  .classe { display: none; }
-  .titulo { font-size: 18px; }
-  .identidade { gap: 12px; }
-  .avatar { width: 52px !important; height: 52px !important; }
+  .layout > .abasDoModal { position: sticky; top: 0; z-index: 3; }
+  .capa { padding: 14px 16px; gap: 4px 12px; }
+  .modal .capa { grid-template-areas: "avatar tipo acoes" "avatar titulo titulo" ". meta meta"; }
+  .modal .nome { display: contents; }
+  .modal .tipo { grid-area: tipo; }
+  .modal .linhaDoTitulo { grid-area: titulo; }
+  .modal .meta { grid-area: meta; }
+  .avatar { width: 44px !important; height: 44px !important; }
+  .titulo { font-size: 17px; }
   .inicio { display: none; }
-  .acoes { justify-content: flex-start; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
-  .acoes > :nth-last-child(2) { margin-left: auto; }
   .longo { display: none; }
   .curto { display: inline; }
-  .abaLonga { display: none; }
-  .abaCurta { display: inline; }
   .aviso { margin: 12px 16px 0; }
   .painel { gap: 12px; padding: 14px 12px 20px; }
+}
+
+@media (max-width: 420px) {
+  .abasDoModal button svg { display: none; }
 }

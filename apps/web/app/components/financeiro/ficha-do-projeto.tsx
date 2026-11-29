@@ -1,11 +1,14 @@
 "use client";
 
-import { ArrowDownToLine, ArrowUpFromLine, Boxes, LayoutGrid, Maximize2, ShoppingCart, X, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Boxes, LayoutGrid, Maximize2, Plus, ShoppingCart, X, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { hojeEmManaus } from "../../lib/compras";
 import { hrefDoProjeto, projetoVazio, type Projeto } from "../../lib/prototipo-centro-de-custo";
+import estilosFicha from "../compras/ficha-do-pedido.module.css";
 import { FecharModal, Modal } from "../modal";
+import detalhes from "../pipelines/detalhes-do-lead-modal.module.css";
+import { Button } from "../ui";
 import { BotaoDaCapa, CapaDoProjeto } from "./capa-do-projeto";
 import styles from "./capa-do-projeto.module.css";
 import { NovaDespesa } from "./nova-despesa";
@@ -16,13 +19,8 @@ import { VisaoGeralDoProjeto, type LadoDaFicha } from "./visao-geral-do-projeto"
 type Aba = "geral" | LadoDaFicha;
 
 /**
- * A ficha do projeto em modal (PLU-362), na direção B aprovada pelo André ("capa e salas"): a capa marinho
- * com o avatar do cliente, o tipo do projeto e as ações (Nova entrada, Nova saída, página inteira, fechar),
- * as abas em pílula — a ativa com o fundo da cor do seu sentido — e cada lado numa sala da sua cor. Abre a
- * partir do card, com o endereço `?projeto=` (compartilhável); Esc fecha e devolve o foco ao card.
- *
- * Só leitura, com os dois atalhos da capa: Nova entrada e Nova saída criam o lançamento em Lançamentos com
- * o cliente e o projeto já preenchidos (no protótipo, em memória).
+ * A ficha em modal abre a partir do card ou do endereço compartilhável `?projeto=`.
+ * As ações em Entradas e Saídas preenchem o cliente e o projeto no formulário correspondente.
  */
 export function FichaDoProjeto({ projeto: p, outros, abre, hrefDe, aoFechar }: {
   projeto: Projeto;
@@ -39,19 +37,21 @@ export function FichaDoProjeto({ projeto: p, outros, abre, hrefDe, aoFechar }: {
   const botoes = useRef<(HTMLButtonElement | null)[]>([]);
   const rolagem = useRef<HTMLElement | null>(null);
   const quadro = useRef<HTMLDivElement | null>(null);
-  // O showModal() põe o foco no primeiro botão (Nova entrada), e o Chrome mostra o anel ao abrir pelo endereço.
-  // O foco inicial vai para o próprio quadro da ficha, sem anel: o primeiro Tab segue para a capa e as abas.
+  // O primeiro Tab segue do quadro para os controles da capa e as abas.
   useEffect(() => { quadro.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 8000); return () => clearTimeout(t); }, [aviso]);
   // Trocar de aba ou de projeto volta ao topo do painel.
-  useEffect(() => { rolagem.current?.scrollTo?.({ top: 0 }); }, [aba, p.id]);
+  useEffect(() => {
+    rolagem.current?.scrollTo({ top: 0 });
+    quadro.current?.scrollTo({ top: 0 });
+  }, [aba, p.id]);
 
-  const abas: { id: Aba; titulo: string; curto: string; conta?: number; icone: LucideIcon; classe?: string }[] = [
+  const abas: { id: Aba; titulo: string; curto: string; conta?: number; icone: LucideIcon }[] = [
     { id: "geral", titulo: "Visão geral", curto: "Geral", icone: LayoutGrid },
-    { id: "entradas", titulo: "Entradas", curto: "Entradas", conta: p.entradas.length, icone: ArrowDownToLine, classe: styles.abaEntradas },
-    { id: "saidas", titulo: "Saídas", curto: "Saídas", conta: p.saidas.length, icone: ArrowUpFromLine, classe: styles.abaSaidas },
-    { id: "material", titulo: "Material do estoque", curto: "Material", conta: p.material.length, icone: Boxes, classe: styles.abaMaterial },
-    { id: "compras", titulo: "Compras", curto: "Compras", conta: p.compras.length, icone: ShoppingCart, classe: styles.abaCompras },
+    { id: "entradas", titulo: "Entradas", curto: "Entradas", conta: p.entradas.length, icone: ArrowDownToLine },
+    { id: "saidas", titulo: "Saídas", curto: "Saídas", conta: p.saidas.length, icone: ArrowUpFromLine },
+    { id: "material", titulo: "Material do estoque", curto: "Material", conta: p.material.length, icone: Boxes },
+    { id: "compras", titulo: "Compras", curto: "Compras", conta: p.compras.length, icone: ShoppingCart },
   ];
   function navegar(evento: KeyboardEvent<HTMLDivElement>) {
     const i = abas.findIndex((a) => a.id === aba);
@@ -67,23 +67,26 @@ export function FichaDoProjeto({ projeto: p, outros, abre, hrefDe, aoFechar }: {
   return <Modal rotulo={`Centro de custo de ${p.nome}`} aoFechar={aoFechar} largura="larga" className={styles.modal}>
     <div ref={quadro} tabIndex={-1} className={styles.layout}>
       <CapaDoProjeto projeto={p} abre={abre} acoes={<>
-        <BotaoDaCapa tom="entrada" icone={<ArrowDownToLine />} rotulo="Nova entrada" curto="Entrada" onClick={() => setCriando("entrada")} />
-        <BotaoDaCapa tom="saida" icone={<ArrowUpFromLine />} rotulo="Nova saída" curto="Saída" onClick={() => setCriando("saida")} />
         <BotaoDaCapa redondo icone={<Maximize2 />} rotulo="Abrir em página inteira" href={hrefDoProjeto(p.id)} />
         <FecharModal>{(fechar) => <BotaoDaCapa redondo icone={<X />} rotulo="Fechar" onClick={fechar} />}</FecharModal>
       </>} />
-      <div className={styles.abas} role="tablist" aria-label="Seções do centro de custo" aria-orientation="horizontal" onKeyDown={navegar}>
-        {abas.map((a, i) => <button key={a.id} ref={(el) => { botoes.current[i] = el; }} type="button" role="tab" id={`${id}-${a.id}`} aria-selected={aba === a.id} aria-controls={`${id}-painel`}
-          aria-label={a.conta !== undefined ? `${a.titulo} ${a.conta}` : a.titulo} tabIndex={aba === a.id ? 0 : -1} className={`${styles.aba} ${a.classe ?? ""}`} onClick={() => setAba(a.id)}>
-          <a.icone aria-hidden="true" /><span className={styles.abaLonga}>{a.titulo}</span><span className={styles.abaCurta} aria-hidden="true">{a.curto}</span>{a.conta !== undefined ? <span className={styles.conta}>{a.conta}</span> : null}
-        </button>)}
+      <div className={`${detalhes.navegacao} ${estilosFicha.abas} ${styles.abasDoModal}`} role="tablist" aria-label="Seções do centro de custo" aria-orientation="horizontal" onKeyDown={navegar}>
+        {abas.map((a, i) => <div key={a.id}>
+          <button ref={(el) => { botoes.current[i] = el; }} type="button" role="tab" id={`${id}-${a.id}`} aria-selected={aba === a.id} aria-controls={`${id}-painel`}
+            aria-label={a.conta !== undefined ? `${a.titulo} ${a.conta}` : a.titulo} tabIndex={aba === a.id ? 0 : -1} className={detalhes.abaBotao} onClick={() => setAba(a.id)}>
+            <a.icone size={15} aria-hidden="true" />
+            <span><span className={estilosFicha.abaLonga}>{a.titulo}</span><span className={estilosFicha.abaCurta} aria-hidden="true">{a.curto}</span>{a.conta !== undefined ? <span className={estilosFicha.contaAba}> {a.conta}</span> : null}</span>
+          </button>
+        </div>)}
       </div>
       <section ref={rolagem} id={`${id}-painel`} role="tabpanel" aria-labelledby={`${id}-${aba}`} tabIndex={0} className={styles.rolagem}>
         {aviso ? <p role="status" className={`aviso aviso--sucesso ${styles.aviso}`}>{aviso}</p> : null}
         <div className={styles.painel}>
           {aba === "geral" ? <VisaoGeralDoProjeto projeto={p} outros={outros} abre={abre} hrefDe={hrefDe} hoje={hojeEmManaus()} vazio={projetoVazio(p)} aoVerTodos={irPara} /> : null}
-          {aba === "entradas" ? <EntradasDoProjeto projeto={p} abre={abre} /> : null}
-          {aba === "saidas" ? <SaidasDoProjeto projeto={p} abre={abre} /> : null}
+          {aba === "entradas" ? <EntradasDoProjeto projeto={p} abre={abre}
+            acao={<Button size="sm" icon={<Plus size={14} />} onClick={() => setCriando("entrada")}>Nova entrada</Button>} /> : null}
+          {aba === "saidas" ? <SaidasDoProjeto projeto={p} abre={abre}
+            acao={<Button size="sm" icon={<Plus size={14} />} onClick={() => setCriando("saida")}>Nova saída</Button>} /> : null}
           {aba === "material" ? <MaterialDoProjeto projeto={p} abre={abre} /> : null}
           {aba === "compras" ? <ComprasDoProjeto projeto={p} abre={abre} /> : null}
         </div>
