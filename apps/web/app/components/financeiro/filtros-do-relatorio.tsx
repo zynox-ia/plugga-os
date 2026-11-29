@@ -64,8 +64,12 @@ export function FiltrosDoRelatorio({ inicial, modelosDaEquipe, opcoes: dados, ho
   const conhecidas = useMemo(() => opcoesConhecidas(dados, busca.conhecidos), [dados, busca.conhecidos]);
   const idsSalvos = idsDasListas(filtros).join(",");
   // Ao abrir um relatório ou modelo salvo, resolve os ids que ficaram fora do lote (nome e empresa); com eles conhecidos, a
-  // troca de empresa os limpa como limpa os do lote.
+  // troca de empresa os limpa como limpa os do lote. Até lerem (ou se a leitura falhar), o Gerar fica bloqueado: sem a empresa
+  // deles, trocar a empresa não os limparia e a combinação incompatível seria gravada.
   useEffect(() => { if (idsSalvos) busca.resolver(idsSalvos.split(",")); }, [idsSalvos, busca.resolver]);
+  const leituraDosIds = busca.situacaoDosIds(idsDasListas(filtros));
+  const lendoOsIds = leituraDosIds.lendo;
+  const falhouOsIds = leituraDosIds.falhou;
   useEffect(() => {
     setRascunho((atual) => {
       const ajustados = ajustarFiltros(atual.modelo, atual.filtros, conhecidas);
@@ -122,7 +126,7 @@ export function FiltrosDoRelatorio({ inicial, modelosDaEquipe, opcoes: dados, ho
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
-    if (!nome.trim() || !de || !ate || de > ate || (salvarModelo && !nomeDoModelo.trim())) return;
+    if (lendoOsIds || falhouOsIds || !nome.trim() || !de || !ate || de > ate || (salvarModelo && !nomeDoModelo.trim())) return;
     const periodo: PeriodoDoRelatorio = atalho === "personalizado" ? { de, ate } : { atalho };
     setEnviando(true);
     setFalha(null);
@@ -140,7 +144,7 @@ export function FiltrosDoRelatorio({ inicial, modelosDaEquipe, opcoes: dados, ho
 
   return <Dialog title={inicial ? "Editar relatório" : "Novo relatório"} icon={<FileText size={20} />}
     onClose={aoFechar} className={styles.dialogo}
-    footer={<Button type="submit" form={formId} loading={enviando} icon={<FileText size={16} />}>Gerar relatório</Button>}>
+    footer={<Button type="submit" form={formId} loading={enviando} disabled={lendoOsIds || falhouOsIds} icon={<FileText size={16} />}>Gerar relatório</Button>}>
     <form id={formId} className="ui-dialog-form" onSubmit={(evento) => { void enviar(evento); }}>
       <section className="ui-dialog-section">
         <CampoDeMenu label="Começar de um modelo" icon={<Layers />} options={opcoesDeModelo} value={selecao} onChange={escolherModelo} />
@@ -189,6 +193,8 @@ export function FiltrosDoRelatorio({ inicial, modelosDaEquipe, opcoes: dados, ho
         <Checkbox label="Salvar também como modelo" checked={salvarModelo} onChange={(e) => setSalvarModelo(e.target.checked)} />
         {salvarModelo && <TextField label="Nome do modelo" required maxLength={100} value={nomeDoModelo} placeholder="Ex.: Fechamento por categoria"
           onChange={(e) => { e.target.setCustomValidity(e.target.value.trim() ? "" : "Informe o nome do modelo."); setNomeDoModelo(e.target.value); }} />}
+        {falhouOsIds ? <Alert tone="danger" title="Não deu para carregar">Não foi possível ler os clientes, fornecedores, projetos ou contas deste relatório.{" "}
+          <Button variant="secondary" size="sm" onClick={() => busca.resolver(idsSalvos.split(","), true)}>Tentar de novo</Button></Alert> : null}
         {falha ? <Alert tone="danger" title="Não foi possível salvar">{falha}</Alert> : null}
       </section>
     </form>

@@ -157,6 +157,45 @@ test("exporta em CSV com o lançamento; só PDF e CSV são oferecidos", async ({
   expect(texto.charCodeAt(0)).toBe(0xfeff);
 });
 
+test("ao editar um relatório com um projeto fora do lote, o Gerar espera a leitura dos ids, mostra o erro com Tentar de novo e só então libera", async ({ page, request, baseURL }) => {
+  // O projeto salvo não está no lote das opções (id sintético): o modal precisa ler o nome e a empresa dele em /opcoes?ids=.
+  const idFora = "0b8d6f3e-5a1c-4e27-9d44-7c2f1a9b6e30";
+  const nome = `Ids fora do lote ${marca()} R6 ${sufixo} (sintético)`;
+  const criado = await request.post("/api/financeiro/relatorios/salvos", { headers: { origin: new URL(baseURL!).origin }, data: {
+    especie: "relatorio", nome, modelo: "categorias", filtros: { empresa: ["plugga"], projeto: [idFora] }, periodo: { atalho: "mes" },
+  } });
+  expect([200, 201], await criado.text()).toContain(criado.status());
+
+  // A primeira resposta de /opcoes?ids= fica retida, depois vira 503; a segunda (Tentar de novo) segue ao servidor.
+  let chamadas = 0;
+  const liberar: { depois?: () => Promise<void> } = {};
+  await page.route((url) => url.pathname === "/api/financeiro/relatorios/opcoes" && url.searchParams.has("ids"), async (rota) => {
+    chamadas += 1;
+    if (chamadas > 1) { await rota.continue(); return; }
+    await new Promise<void>((retomar) => { liberar.depois = async () => retomar(); });
+    await rota.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "indisponível" }) });
+  });
+  await abrir(page);
+  await page.getByRole("button", { name: `Editar ${nome}` }).click();
+  const dialogo = page.getByRole("dialog", { name: "Editar relatório" });
+  const gerar = dialogo.getByRole("button", { name: "Gerar relatório" });
+  // Resposta atrasada: o botão fica bloqueado, e o Enter no formulário não envia.
+  await expectar(dialogo.getByRole("textbox", { name: /Nome do relatório/ })).toHaveValue(nome);
+  await expectar(gerar).toBeDisabled();
+  await dialogo.getByRole("textbox", { name: /Nome do relatório/ }).press("Enter");
+  await expectar(dialogo).toBeVisible();
+  // 503: o aviso aparece, com Tentar de novo, e o botão segue bloqueado.
+  await expect.poll(() => liberar.depois !== undefined).toBe(true);
+  await liberar.depois!();
+  await expectar(dialogo.getByText("Não deu para carregar")).toBeVisible();
+  await expectar(gerar).toBeDisabled();
+  // Tentar de novo: a leitura volta, o aviso some e o botão libera.
+  await dialogo.getByRole("button", { name: "Tentar de novo" }).click();
+  await expectar(dialogo.getByText("Não deu para carregar")).toHaveCount(0);
+  await expectar(gerar).toBeEnabled();
+  expect(chamadas).toBe(2);
+});
+
 test("sem rolagem horizontal no celular", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await bloquearTerceiros(page);
