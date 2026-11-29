@@ -147,6 +147,7 @@ export class CentroDeCustoService {
       hoje: diaEmManaus(this.agora()),
       projeto: {
         ...cabecalhoDoProjeto(ficha.projeto, clientes, responsaveis),
+        ativo: ficha.projeto.ativa,
         resumo: resumoDasSomas(somasDasLinhas({ entradas, saidas, material }), ficha.projeto.orcamento),
         contagens: {
           entradas: entradas.filter((e) => e.situacao !== "cancelada").length,

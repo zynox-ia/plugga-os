@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { projetoDoCentroRespostaSchema, type Lancamento } from "@plugga/shared";
 
 import { hojeEmManaus } from "../../lib/compras";
-import { hrefDoProjeto, projetoDoContrato, projetoVazio, type Projeto, type ProjetoCompleto } from "../../lib/centro-de-custo";
+import { acoesDoProjeto, hrefDoProjeto, projetoDoContrato, projetoVazio, type AcoesDoCentroDeCusto, type Projeto, type ProjetoCompleto } from "../../lib/centro-de-custo";
 import estilosFicha from "../compras/ficha-do-pedido.module.css";
 import { FecharModal, Modal } from "../modal";
 import detalhes from "../pipelines/detalhes-do-lead-modal.module.css";
@@ -28,9 +28,11 @@ type Leitura = { tipo: "lendo" } | { tipo: "erro"; naoEncontrado: boolean } | { 
  * da API quando ela abre (`GET /api/financeiro/centro-de-custo/:id`); `doResumo` é o projeto da lista, quando está
  * nela, e dá a capa enquanto o detalhe carrega. A falha de leitura aparece dentro do modal, nunca como ficha vazia.
  */
-export function FichaDoProjeto({ id, doResumo, aoFechar }: {
+export function FichaDoProjeto({ id, doResumo, acoes, aoFechar }: {
   id: string;
   doResumo: Projeto | null;
+  /** O que a pessoa pode criar (pela sessão); o projeto inativo ainda esconde as duas. */
+  acoes: AcoesDoCentroDeCusto;
   aoFechar: () => void;
 }) {
   const router = useRouter();
@@ -56,7 +58,7 @@ export function FichaDoProjeto({ id, doResumo, aoFechar }: {
   const nome = p?.nome ?? doResumo?.nome;
   // Um Modal só, do carregamento à ficha pronta: o diálogo não reabre (nem repete a entrada) quando o detalhe chega.
   return <Modal rotulo={nome ? `Centro de custo de ${nome}` : "Centro de custo do projeto"} aoFechar={aoFechar} largura="larga" className={styles.modal}>
-    {p ? <FichaCompleta projeto={p} aoCriar={aoCriar} /> : <div className={styles.layout}>
+    {p ? <FichaCompleta projeto={p} acoes={acoes} aoCriar={aoCriar} /> : <div className={styles.layout}>
       {doResumo ? <CapaDoProjeto projeto={doResumo} acoes={<FecharModal>{(fechar) => <BotaoDaCapa redondo icone={<X />} rotulo="Fechar" onClick={fechar} />}</FecharModal>} />
         : <header className={styles.capa}>
           <div className={styles.nome}><h2 className={styles.titulo}>Centro de custo</h2></div>
@@ -74,8 +76,9 @@ export function FichaDoProjeto({ id, doResumo, aoFechar }: {
   </Modal>;
 }
 
-function FichaCompleta({ projeto: p, aoCriar }: { projeto: ProjetoCompleto; aoCriar: () => void }) {
+function FichaCompleta({ projeto: p, acoes, aoCriar }: { projeto: ProjetoCompleto; acoes: AcoesDoCentroDeCusto; aoCriar: () => void }) {
   const id = useId();
+  const podem = acoesDoProjeto(acoes, p.ativo);
   const [aba, setAba] = useState<Aba>("geral");
   const [criando, setCriando] = useState<"entrada" | "saida" | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -129,17 +132,17 @@ function FichaCompleta({ projeto: p, aoCriar }: { projeto: ProjetoCompleto; aoCr
         <div className={styles.painel}>
           {aba === "geral" ? <VisaoGeralDoProjeto projeto={p} hoje={hojeEmManaus()} vazio={projetoVazio(p)} aoVerTodos={irPara} /> : null}
           {aba === "entradas" ? <EntradasDoProjeto projeto={p}
-            acao={<Button icon={<Plus size={16} />} onClick={() => setCriando("entrada")}>Nova entrada</Button>} /> : null}
+            acao={podem.entrada ? <Button icon={<Plus size={16} />} onClick={() => setCriando("entrada")}>Nova entrada</Button> : undefined} /> : null}
           {aba === "saidas" ? <SaidasDoProjeto projeto={p}
-            acao={<Button icon={<Plus size={16} />} onClick={() => setCriando("saida")}>Nova saída</Button>} /> : null}
+            acao={podem.saida ? <Button icon={<Plus size={16} />} onClick={() => setCriando("saida")}>Nova saída</Button> : undefined} /> : null}
           {aba === "material" ? <MaterialDoProjeto projeto={p} /> : null}
           {aba === "compras" ? <ComprasDoProjeto projeto={p} /> : null}
         </div>
       </section>
     </div>
-    {criando === "entrada" ? <NovaEntradaDoProjeto projeto={p} aoFechar={() => setCriando(null)}
+    {criando === "entrada" && podem.entrada ? <NovaEntradaDoProjeto projeto={p} aoFechar={() => setCriando(null)}
       aoCriar={(l: Lancamento) => { setCriando(null); setAba("entradas"); setAviso(`Entrada ${l.codigo} criada em Lançamentos, vinculada a este projeto.`); aoCriar(); }} /> : null}
-    {criando === "saida" ? <NovaDespesa projeto={p} aoFechar={() => setCriando(null)}
+    {criando === "saida" && podem.saida ? <NovaDespesa projeto={p} aoFechar={() => setCriando(null)}
       aoCriar={(l: Lancamento) => { setCriando(null); setAba("saidas"); setAviso(`Saída ${l.codigo} criada em Lançamentos, vinculada a este projeto.`); aoCriar(); }} /> : null}
   </>;
 }

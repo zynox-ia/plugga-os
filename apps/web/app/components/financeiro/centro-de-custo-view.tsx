@@ -16,6 +16,7 @@ import {
   ROTULO_DA_CLASSE,
   ROTULO_DA_SITUACAO,
   temFiltroNosProjetos,
+  type AcoesDoCentroDeCusto,
   type ClienteDoProjeto,
   type FiltrosDosProjetos,
   type Projeto,
@@ -54,7 +55,7 @@ type AcoesDoProjeto = { hrefDaFicha: (id: string) => string; aoAbrir: (id: strin
  * busca). Visões Cards (padrão), Lista e Por cliente; filtros, visão e a ficha aberta (`?projeto=`) vão no
  * endereço. A ficha lê as linhas do projeto quando abre.
  */
-export function CentroDeCustoView({ filtros, projetos, total, totais, clientes, projetoAberto }: {
+export function CentroDeCustoView({ filtros, projetos, total, totais, clientes, projetoAberto, acoes }: {
   filtros: FiltrosDosProjetos;
   projetos: readonly Projeto[];
   /** Quantos projetos há no filtro, que pode passar do que a lista traz. */
@@ -63,6 +64,8 @@ export function CentroDeCustoView({ filtros, projetos, total, totais, clientes, 
   clientes: readonly ClienteDoProjeto[];
   /** O id do projeto com a ficha aberta em modal, ou nulo. */
   projetoAberto: string | null;
+  /** O que a pessoa pode criar: nova entrada pede Contas a receber; nova saída e nova despesa, Contas a pagar. Sem nenhuma, sem botão. */
+  acoes: AcoesDoCentroDeCusto;
 }) {
   const router = useRouter();
   const [criandoPara, setCriandoPara] = useState<Projeto | null>(null);
@@ -131,7 +134,7 @@ export function CentroDeCustoView({ filtros, projetos, total, totais, clientes, 
   } else if (filtros.visao === "lista") {
     conteudo = <ListaDosProjetos projetos={visiveis} total={total} hrefDaFicha={hrefDaFicha} aoAbrir={abrir} />;
   } else {
-    conteudo = <CardsDosProjetos projetos={visiveis} hrefDaFicha={hrefDaFicha} aoAbrir={abrir} aoCriarEntrada={setCriandoPara} />;
+    conteudo = <CardsDosProjetos projetos={visiveis} hrefDaFicha={hrefDaFicha} aoAbrir={abrir} aoCriarEntrada={acoes.entrada ? setCriandoPara : undefined} />;
   }
 
   return <div className={`${estilosClientes.pagina} ${styles.pagina} ${classeDaPaginaComBarra}`}>
@@ -142,7 +145,7 @@ export function CentroDeCustoView({ filtros, projetos, total, totais, clientes, 
       </div>
       <div className={`${estilosPipelines.acoes} ${styles.acoesDoCabecalho}`}>
         <div className={styles.buscaDoCabecalho}>{campoDeBusca()}</div>
-        <Button icon={<IconPlus />} onClick={() => setCriandoDespesa(true)}>Nova despesa</Button>
+        {acoes.saida ? <Button icon={<IconPlus />} onClick={() => setCriandoDespesa(true)}>Nova despesa</Button> : null}
       </div>
     </header>
 
@@ -178,10 +181,10 @@ export function CentroDeCustoView({ filtros, projetos, total, totais, clientes, 
 
     <section id="centro-conteudo" className={`${estilosClientes.conteudo} ${styles.conteudo}`} role="tabpanel" aria-labelledby={`centro-visao-${filtros.visao}`}>{conteudo}</section>
 
-    {projetoAberto ? <FichaDoProjeto key={projetoAberto} id={projetoAberto} doResumo={aberto} aoFechar={() => router.push(hrefDosProjetos(filtros), { scroll: false })} /> : null}
-    {criandoDespesa ? <NovaDespesa projetos={projetos} aoFechar={() => setCriandoDespesa(false)}
+    {projetoAberto ? <FichaDoProjeto key={projetoAberto} id={projetoAberto} doResumo={aberto} acoes={acoes} aoFechar={() => router.push(hrefDosProjetos(filtros), { scroll: false })} /> : null}
+    {criandoDespesa && acoes.saida ? <NovaDespesa projetos={projetos} aoFechar={() => setCriandoDespesa(false)}
       aoCriar={(l) => { setCriandoDespesa(false); setAviso(`Saída ${l.codigo} criada em Lançamentos, vinculada a ${l.projeto?.nome ?? "o projeto"}.`); router.refresh(); }} /> : null}
-    {criandoPara ? <NovaEntradaDoProjeto projeto={criandoPara} aoFechar={() => setCriandoPara(null)}
+    {criandoPara && acoes.entrada ? <NovaEntradaDoProjeto projeto={criandoPara} aoFechar={() => setCriandoPara(null)}
       aoCriar={(l) => { setAviso(`Entrada ${l.codigo} criada em Lançamentos, vinculada a ${criandoPara.nome}.`); setCriandoPara(null); router.refresh(); }} /> : null}
   </div>;
 }
@@ -201,7 +204,7 @@ const NOME_DO_PROJETO_NO_CARD = false;
  * cliente ao lado do ícone, como título (até 2 linhas), com o tipo e a empresa na linha de baixo; recebido e
  * gasto; o orçamento numa linha; responsável, situação e ações no rodapé.
  */
-function CardsDosProjetos({ projetos, hrefDaFicha, aoAbrir, aoCriarEntrada, mostrarProjeto = NOME_DO_PROJETO_NO_CARD }: { projetos: readonly Projeto[]; aoCriarEntrada: (p: Projeto) => void; mostrarProjeto?: boolean } & AcoesDoProjeto) {
+function CardsDosProjetos({ projetos, hrefDaFicha, aoAbrir, aoCriarEntrada, mostrarProjeto = NOME_DO_PROJETO_NO_CARD }: { projetos: readonly Projeto[]; aoCriarEntrada?: (p: Projeto) => void; mostrarProjeto?: boolean } & AcoesDoProjeto) {
   return <div className={estilosCards.areaCards}><div className={estilosCards.grade}>
     {projetos.map((p, indice) => {
       const r = p.resumo;
@@ -224,7 +227,7 @@ function CardsDosProjetos({ projetos, hrefDaFicha, aoAbrir, aoCriarEntrada, most
         <footer className={`${estilosCards.rodape} ${styles.rodapeCompacto}`}>
           <span className={`${estilosCards.prazo} ${styles.responsavelDoCard}`}><span title={p.responsavel ?? undefined}>{p.responsavel ?? "Sem responsável"}</span><small>{p.inicio ? `desde ${dataCurta(p.inicio)}` : "sem início"}</small></span>
           <SeloDaSituacao situacao={p.situacao} />
-          <Button variant="secondary" size="sm" className={styles.botaoDoRodape} iconOnly icon={<Plus size={14} />} aria-label={`Nova entrada em ${p.nome}${p.cliente ? `, de ${p.cliente.nome}` : ""}`} title={`Nova entrada em ${p.nome}`} onClick={() => aoCriarEntrada(p)} />
+          {aoCriarEntrada ? <Button variant="secondary" size="sm" className={styles.botaoDoRodape} iconOnly icon={<Plus size={14} />} aria-label={`Nova entrada em ${p.nome}${p.cliente ? `, de ${p.cliente.nome}` : ""}`} title={`Nova entrada em ${p.nome}`} onClick={() => aoCriarEntrada(p)} /> : null}
           <Button variant="secondary" size="sm" className={styles.botaoDoRodape} iconOnly icon={<ArrowUpRight size={14} />} aria-label={`Abrir a ficha do projeto ${p.nome}${p.cliente ? `, de ${p.cliente.nome}` : ""}`} title={`Abrir a ficha do projeto ${p.nome}`} onClick={() => aoAbrir(p.id)} />
         </footer>
       </article>;

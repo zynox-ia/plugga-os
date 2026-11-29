@@ -15,6 +15,8 @@ import {
 
 import { fechadaPeloPortaoDoFinanceiro, podeAbrirPagina } from "../app/lib/acesso-paginas.ts";
 import {
+  acoesDoCentroDeCusto,
+  acoesDoProjeto,
   anelDoOrcamento,
   barraDoOrcamento,
   centavosDoDecimalDaApi,
@@ -72,6 +74,7 @@ const A_RESUMO: ProjetoDoCentroResumo = {
 };
 const A: ProjetoDoCentro = {
   ...A_RESUMO,
+  ativo: true,
   entradas: [
     { id: id(100), codigo: "CR-0001", descricao: "Entrada sintética", vencimento: "2026-04-10", recebidaEm: "2026-04-09", situacao: "recebida", valor: "25000.00", observacao: null },
     { id: id(101), codigo: "CR-0002", descricao: "Parcela sintética", vencimento: "2026-12-10", recebidaEm: null, situacao: "a_receber", valor: "5000.00", observacao: "Observação sintética" },
@@ -472,6 +475,67 @@ describe("a ficha do projeto não leva a outras telas", () => {
     assert.equal((visao.match(/<Link\b/g) ?? []).length, 0);
     assert.equal(/next\/link|\boutros\b|hrefDe\b|AvatarDoCliente/.test(visao), false, "a Visão geral não repete o cliente nem lista outros projetos");
     assert.match(visao, /aria-label="Dados do projeto"/);
+  });
+});
+
+describe("o que se cria a partir do Centro de custo (PLU-362, 3ª revisão)", () => {
+  const CENTRO = "financeiro.centro-de-custo" as const;
+  const admin: Acesso = { plataforma: "admin", departamentos: [] };
+
+  it("só Centro de custo lê, mas não cria nada: nenhuma ação", () => {
+    assert.deepEqual(acoesDoCentroDeCusto(so(CENTRO)), { entrada: false, saida: false });
+  });
+
+  it("Contas a receber cria a entrada; Contas a pagar cria a saída e a despesa; cada lado só com o seu", () => {
+    assert.deepEqual(acoesDoCentroDeCusto(so(CENTRO, "financeiro.pagar")), { entrada: false, saida: true });
+    assert.deepEqual(acoesDoCentroDeCusto(so(CENTRO, "financeiro.receber")), { entrada: true, saida: false });
+    assert.deepEqual(acoesDoCentroDeCusto(so(CENTRO, "financeiro.pagar", "financeiro.receber")), { entrada: true, saida: true });
+  });
+
+  it("o admin cria dos dois lados, e sem sessão nada", () => {
+    assert.deepEqual(acoesDoCentroDeCusto(admin), { entrada: true, saida: true });
+    assert.deepEqual(acoesDoCentroDeCusto(undefined), { entrada: false, saida: false });
+  });
+
+  it("o projeto inativo esconde as duas ações, mesmo para quem pode criar", () => {
+    const tudo = acoesDoCentroDeCusto(admin);
+    assert.deepEqual(acoesDoProjeto(tudo, true), tudo);
+    assert.deepEqual(acoesDoProjeto(tudo, false), { entrada: false, saida: false });
+    assert.deepEqual(acoesDoProjeto({ entrada: false, saida: true }, true), { entrada: false, saida: true });
+  });
+
+  it("o detalhe do contrato diz se o projeto está ativo, e o schema exige o campo", () => {
+    assert.equal(projetoDoContrato(A).ativo, true);
+    assert.equal(projetoDoContrato({ ...A, ativo: false }).ativo, false);
+    const semAtivo: Partial<ProjetoDoCentro> = { ...A };
+    delete semAtivo.ativo;
+    assert.equal(projetoDoCentroRespostaSchema.safeParse({ hoje: "2026-11-29", projeto: semAtivo }).success, false);
+    assert.equal(projetoDoCentroRespostaSchema.safeParse({ hoje: "2026-11-29", projeto: A }).success, true);
+  });
+
+  const WEB = path.resolve(import.meta.dirname, "..");
+  const ler = (relativo: string) => readFileSync(path.join(WEB, relativo), "utf8").replaceAll(String.fromCharCode(13), "");
+
+  it("as duas páginas tiram o alcance da sessão já obtida no servidor e o passam para a tela", () => {
+    for (const pagina of ["app/financeiro/centro-de-custo/page.tsx", "app/financeiro/centro-de-custo/[projeto]/page.tsx"]) {
+      const codigo = ler(pagina);
+      assert.ok(codigo.includes("const sessao = await exigirPagina("), pagina);
+      assert.ok(codigo.includes("acoes={acoesDoCentroDeCusto(sessao.acesso)}"), pagina);
+    }
+  });
+
+  it("nenhum botão de criar aparece fora da guarda do alcance", () => {
+    const lista = ler("app/components/financeiro/centro-de-custo-view.tsx");
+    assert.ok(lista.includes("{acoes.saida ? <Button icon={<IconPlus />} onClick={() => setCriandoDespesa(true)}>Nova despesa</Button> : null}"));
+    assert.ok(lista.includes("aoCriarEntrada={acoes.entrada ? setCriandoPara : undefined}"));
+    assert.ok(lista.includes("criandoDespesa && acoes.saida ?"));
+    assert.ok(lista.includes("criandoPara && acoes.entrada ?"));
+    for (const arquivo of ["ficha-do-projeto", "pagina-do-projeto"]) {
+      const codigo = ler(`app/components/financeiro/${arquivo}.tsx`);
+      assert.ok(codigo.includes("const podem = acoesDoProjeto(acoes, "), arquivo);
+      assert.ok(codigo.includes('podem.entrada ? <Button icon={<Plus size={16} />} onClick={() => setCriando("entrada")}>Nova entrada</Button> : undefined'), arquivo);
+      assert.ok(codigo.includes('podem.saida ? <Button icon={<Plus size={16} />} onClick={() => setCriando("saida")}>Nova saída</Button> : undefined'), arquivo);
+    }
   });
 });
 

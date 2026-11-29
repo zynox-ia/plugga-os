@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { EstadoDaApi } from "../../../components/estado-da-api";
 import { PaginaDoProjeto } from "../../../components/financeiro/pagina-do-projeto";
 import { fetchProjetoDoCentroDeCusto } from "../../../lib/api";
-import { ehIdDeProjeto, hrefDoProjeto, projetoDoContrato, ROTA_DO_CENTRO_DE_CUSTO } from "../../../lib/centro-de-custo";
+import { acoesDoCentroDeCusto, ehIdDeProjeto, hrefDoProjeto, projetoDoContrato, ROTA_DO_CENTRO_DE_CUSTO } from "../../../lib/centro-de-custo";
 import { exigirPagina } from "../../../lib/exigir-pagina";
 
 /**
@@ -13,12 +13,12 @@ import { exigirPagina } from "../../../lib/exigir-pagina";
  */
 export default async function ProjetoDoCentroDeCustoPage({ params }: { params: Promise<{ projeto: string }> }) {
   const { projeto: id } = await params;
-  await exigirPagina(hrefDoProjeto(id));
+  const sessao = await exigirPagina(hrefDoProjeto(id));
   if (!ehIdDeProjeto(id)) notFound();
   const resposta = await fetchProjetoDoCentroDeCusto(id);
   if (!resposta.ok) {
     if (resposta.erro.tipo === "naoEncontrado") notFound();
     return <EstadoDaApi erro={resposta.erro} eyebrow="Centro de custo" voltar={{ href: ROTA_DO_CENTRO_DE_CUSTO, rotulo: "Voltar ao Centro de custo" }} />;
   }
-  return <PaginaDoProjeto projeto={projetoDoContrato(resposta.dados.projeto)} />;
+  return <PaginaDoProjeto projeto={projetoDoContrato(resposta.dados.projeto)} acoes={acoesDoCentroDeCusto(sessao.acesso)} />;
 }

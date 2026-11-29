@@ -1,7 +1,7 @@
 import { CentroDeCustoView } from "../../components/financeiro/centro-de-custo-view";
 import { EstadoDaApi } from "../../components/estado-da-api";
 import { fetchProjetosDoCentroDeCusto } from "../../lib/api";
-import { consultaDosProjetos, ehIdDeProjeto, lerFiltrosDosProjetos, listaDoContrato, primeiroDoParametro, ROTA_DO_CENTRO_DE_CUSTO, type ParametrosDoEndereco } from "../../lib/centro-de-custo";
+import { acoesDoCentroDeCusto, consultaDosProjetos, ehIdDeProjeto, lerFiltrosDosProjetos, listaDoContrato, primeiroDoParametro, ROTA_DO_CENTRO_DE_CUSTO, type ParametrosDoEndereco } from "../../lib/centro-de-custo";
 import { exigirPagina } from "../../lib/exigir-pagina";
 
 /**
@@ -12,12 +12,12 @@ import { exigirPagina } from "../../lib/exigir-pagina";
  * linhas do projeto quando abre.
  */
 export default async function CentroDeCustoPage({ searchParams }: { searchParams: Promise<ParametrosDoEndereco> }) {
-  await exigirPagina(ROTA_DO_CENTRO_DE_CUSTO);
+  const sessao = await exigirPagina(ROTA_DO_CENTRO_DE_CUSTO);
   const parametros = await searchParams;
   const filtros = lerFiltrosDosProjetos(parametros);
   const projeto = primeiroDoParametro(parametros.projeto);
   const resposta = await fetchProjetosDoCentroDeCusto(consultaDosProjetos(filtros));
   if (!resposta.ok) return <EstadoDaApi erro={resposta.erro} eyebrow="Centro de custo" />;
   const { projetos, total, totais, clientes } = listaDoContrato(resposta.dados);
-  return <CentroDeCustoView filtros={filtros} projetos={projetos} total={total} totais={totais} clientes={clientes} projetoAberto={ehIdDeProjeto(projeto) ? projeto : null} />;
+  return <CentroDeCustoView filtros={filtros} projetos={projetos} total={total} totais={totais} clientes={clientes} projetoAberto={ehIdDeProjeto(projeto) ? projeto : null} acoes={acoesDoCentroDeCusto(sessao.acesso)} />;
 }

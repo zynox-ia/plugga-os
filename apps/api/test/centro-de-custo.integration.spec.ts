@@ -344,7 +344,8 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
     const lis = await lista();
     for (const id of [ids.p1, ids.p2, ids.p3, ids.p4]) {
       const f = projetoDoCentroRespostaSchema.parse(await ficha(id));
-      const { entradas, saidas, material, compras, ...cabecalhoEResumo } = f.projeto;
+      const { ativo, entradas, saidas, material, compras, ...cabecalhoEResumo } = f.projeto;
+      expect(ativo, id).toBe(true);
       expect(cabecalhoEResumo, id).toEqual(item(lis, id));
       expect(f.projeto.contagens).toEqual({
         entradas: entradas.filter((e) => e.situacao !== "cancelada").length, saidas: saidas.filter((s) => s.situacao !== "cancelada").length, material: material.length, compras: compras.length,
@@ -424,6 +425,9 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
     await expect(ficha(randomUUID())).rejects.toBeInstanceOf(NaoEncontrado);
     const inativo = (await ficha(ids.p5)).projeto;
     expect(inativo.resumo.pago).toBe("5555.00");
+    // O detalhe diz se o projeto está ativo: a tela não oferece criar entrada nem saída no inativo, que a API recusa.
+    expect(inativo.ativo).toBe(false);
+    expect((await ficha(ids.p1)).projeto.ativo).toBe(true);
   }, PRAZO_MS);
 
   it("pela tela Centro de custo, sem Contas a pagar nem a receber, vê os dois lados, igual ao administrador", async () => {

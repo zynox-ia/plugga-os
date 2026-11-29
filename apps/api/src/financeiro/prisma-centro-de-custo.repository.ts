@@ -45,6 +45,7 @@ export type ProjetoDaFicha = {
   inicioEm: Date | null;
   orcamento: Prisma.Decimal | null;
   marcos: { total: number; feitos: number };
+  ativa: boolean;
 };
 
 export type LancamentoDoProjeto = {
@@ -168,10 +169,10 @@ export class PrismaCentroDeCustoRepository {
   async obter(id: string): Promise<FichaDoCentro | null> {
     return this.prisma.comContexto(async (tx) => {
       const obras = await tx.$queryRaw<
-        { id: string; nome: string; empresa: CompanyKey; clienteId: string | null; tipo: TipoDeObra; responsavelId: string | null; inicioEm: Date | null; orcamento: Prisma.Decimal | null; marcosTotal: number; marcosFeitos: number }[]
+        { id: string; nome: string; empresa: CompanyKey; clienteId: string | null; tipo: TipoDeObra; responsavelId: string | null; inicioEm: Date | null; orcamento: Prisma.Decimal | null; marcosTotal: number; marcosFeitos: number; ativa: boolean }[]
       >`
         SELECT id, nome, empresa, cliente_id AS "clienteId", tipo, responsavel_id AS "responsavelId", inicio_em AS "inicioEm", orcamento,
-               marcos_total AS "marcosTotal", marcos_feitos AS "marcosFeitos"
+               marcos_total AS "marcosTotal", marcos_feitos AS "marcosFeitos", ativa
           FROM plugga_security.centro_de_custo_obra(${id}::uuid)`;
       const obra = obras[0];
       if (!obra) return null;
@@ -221,6 +222,7 @@ export class PrismaCentroDeCustoRepository {
           inicioEm: obra.inicioEm,
           orcamento: decimal(obra.orcamento),
           marcos: { total: obra.marcosTotal, feitos: obra.marcosFeitos },
+          ativa: obra.ativa,
         },
         clientes: nomesDo(nomes, "cliente"),
         responsaveis: nomesDo(nomes, "pessoa"),

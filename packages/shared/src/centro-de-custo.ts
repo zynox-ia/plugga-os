@@ -290,6 +290,8 @@ export type CompraDoProjeto = z.infer<typeof compraDoProjetoSchema>;
 
 /** O projeto inteiro: o resumo da lista mais as linhas das quatro abas. */
 export const projetoDoCentroSchema = projetoDoCentroResumoSchema.extend({
+  /** O projeto está ativo. O detalhe lê o inativo também (a lista não), e a API só cria entrada ou saída em projeto ativo. */
+  ativo: z.boolean(),
   entradas: z.array(entradaDoProjetoSchema),
   saidas: z.array(saidaDoProjetoSchema),
   material: z.array(materialDoProjetoSchema),

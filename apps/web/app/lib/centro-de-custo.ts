@@ -1,4 +1,5 @@
 import {
+  alcancaTela,
   etapasDeCompra,
   gruposDaSaida,
   rotulosDaClasseDoProjeto,
@@ -6,6 +7,7 @@ import {
   rotulosDaSituacaoDoProjeto,
   rotulosDoGrupoDaSaida,
   type ClasseDoProjeto,
+  type Acesso,
   type CompanyKey,
   type EtapaDeCompra,
   type GrupoDaSaida,
@@ -136,6 +138,8 @@ export type Projeto = {
 
 /** O projeto com as linhas das quatro abas, como o detalhe o entrega. */
 export type ProjetoCompleto = Projeto & {
+  /** Inativo não recebe entrada nem saída nova: a API recusa. */
+  ativo: boolean;
   entradas: Entrada[];
   saidas: Saida[];
   material: SaidaDoEstoque[];
@@ -200,6 +204,7 @@ export function projetoDoResumo(p: ProjetoDoCentroResumo): Projeto {
 export function projetoDoContrato(p: ProjetoDoCentro): ProjetoCompleto {
   return {
     ...projetoDoResumo(p),
+    ativo: p.ativo,
     entradas: p.entradas.map((e) => ({
       id: e.id,
       codigo: e.codigo,
@@ -245,6 +250,20 @@ export function projetoDoContrato(p: ProjetoDoCentro): ProjetoCompleto {
     })),
   };
 }
+
+/**
+ * O que a pessoa pode CRIAR a partir do Centro de custo. Ler as entradas e as saídas dos projetos é da tela Centro de
+ * custo (B1); criar é de Contas a receber (nova entrada) e de Contas a pagar (nova saída e nova despesa), como em
+ * Lançamentos, e a API confere cada uma. Sem nenhuma das duas, a tela não oferece ação nenhuma.
+ */
+export type AcoesDoCentroDeCusto = { entrada: boolean; saida: boolean };
+export const acoesDoCentroDeCusto = (acesso: Acesso | undefined): AcoesDoCentroDeCusto => ({
+  entrada: alcancaTela(acesso, "financeiro.receber"),
+  saida: alcancaTela(acesso, "financeiro.pagar"),
+});
+/** O projeto inativo não aceita criação: a API recusa, então nenhuma ação aparece nele. */
+export const acoesDoProjeto = (acoes: AcoesDoCentroDeCusto, projetoAtivo: boolean): AcoesDoCentroDeCusto =>
+  projetoAtivo ? acoes : { entrada: false, saida: false };
 
 /** Os quatro cartões do topo, em centavos. */
 export type TotaisDosProjetos = { recebido: number; aReceber: number; gasto: number; aPagar: number; resultado: number; acimaDoOrcamento: number };
