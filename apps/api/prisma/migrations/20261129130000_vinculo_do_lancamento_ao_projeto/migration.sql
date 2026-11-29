@@ -88,13 +88,15 @@ $fn$;
 
 -- backfill:inicio
 -- Só as contas do pedido com projeto e ainda sem ele; roda antes do gatilho abaixo (que tornaria a coluna
--- imutável nelas). Repetir não muda nada. A empresa do projeto é a do pedido (Compras confere), e o filtro
--- por empresa só protege a FK de um dado antigo fora da regra.
+-- imutável nelas). Repetir não muda nada. O projeto só se vincula quando é da mesma empresa da conta
+-- (`obras.company_id = l.company_id`): o `obra_id` do pedido não tem essa amarra, e a FK composta acima abortaria o
+-- deploy com um dado antigo de outra empresa. Essa conta fica sem projeto.
 UPDATE public.lancamentos l
    SET obra_id = p.obra_id
   FROM public.pedidos_de_compra p
+  JOIN public.obras o ON o.id = p.obra_id
  WHERE l.pedido_de_compra_id = p.id AND l.origem = 'pedido_de_compra'
-   AND p.obra_id IS NOT NULL AND l.obra_id IS NULL AND p.company_id = l.company_id;
+   AND p.obra_id IS NOT NULL AND l.obra_id IS NULL AND p.company_id = l.company_id AND o.company_id = l.company_id;
 -- backfill:fim
 
 -- ------------------------------------------------------------ as regras do projeto

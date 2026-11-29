@@ -282,6 +282,30 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       expect(await prisma.lancamento.findMany({ where: { pedidoDeCompraId: { in: [comProjeto, semProjeto] } }, orderBy: { id: "asc" } })).toEqual(antes);
     }, PRAZO_MS);
 
+    it("backfill, com as FKs ligadas: o pedido da Plugga com projeto da Waze não aborta o deploy, a conta fica sem projeto e a de projeto da mesma empresa é vinculada", async () => {
+      const projetoDaWaze = (await prisma.obra.create({ data: { companyId: "waze", nome: `${marca} projeto da Waze (130000)` } })).id;
+      const coerente = await aprovado("admin", true, obras.a);
+      const incoerente = await aprovado("admin", true);
+      // O estado de antes do vínculo: só esta preparação roda em réplica (que desliga também as FKs).
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+        await tx.$executeRaw`UPDATE public.pedidos_de_compra SET destino = 'obra', obra_id = ${projetoDaWaze}::uuid WHERE id = ${incoerente}::uuid`;
+        await tx.$executeRaw`UPDATE public.lancamentos SET obra_id = NULL WHERE pedido_de_compra_id IN (${coerente}::uuid, ${incoerente}::uuid)`;
+      });
+      // No deploy o gatilho do projeto ainda não existe quando o backfill roda; aqui só ele sai do caminho, e as FKs ficam ligadas.
+      const comFks = () => prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("ALTER TABLE public.lancamentos DISABLE TRIGGER lancamentos_projeto_na_troca");
+        await tx.$executeRawUnsafe(backfill);
+        await tx.$executeRawUnsafe("ALTER TABLE public.lancamentos ENABLE TRIGGER lancamentos_projeto_na_troca");
+      });
+      await expect(comFks()).resolves.not.toThrow();
+      expect((await contaDo(coerente)).obraId).toBe(obras.a);
+      expect((await contaDo(incoerente)).obraId).toBeNull();
+      await comFks();
+      expect((await contaDo(coerente)).obraId).toBe(obras.a);
+      expect((await contaDo(incoerente)).obraId).toBeNull();
+    }, PRAZO_MS);
+
     it("a conta da compra nunca troca de projeto: nem para outro, nem para nenhum, nem a sem projeto ganha um; pelo pool também", async () => {
       const id = await aprovado("admin", true, obras.a);
       const semProjeto = await aprovado("admin", true);
