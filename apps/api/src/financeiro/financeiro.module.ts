@@ -17,6 +17,9 @@ import { FinanceiroService, RELOGIO_DO_FINANCEIRO } from "./financeiro.service";
 import { PrismaFinanceiroRepository } from "./prisma-financeiro.repository";
 import { PrismaRelatoriosDoFinanceiroRepository } from "./prisma-relatorios-do-financeiro.repository";
 import { RelatoriosDoFinanceiroController, RelatoriosDoFinanceiroService } from "./relatorios-do-financeiro.controller";
+import { PrismaRelatoriosRepository } from "./prisma-relatorios.repository";
+import { RelatoriosController } from "./relatorios.controller";
+import { RelatoriosService } from "./relatorios.service";
 import { CentroDeCustoController } from "./centro-de-custo.controller";
 import { CentroDeCustoService } from "./centro-de-custo.service";
 import { PrismaCentroDeCustoRepository } from "./prisma-centro-de-custo.repository";
@@ -24,7 +27,6 @@ import { PrismaRelatoriosSalvosRepository } from "./prisma-relatorios-salvos.rep
 import { RESUMIDOR_DE_RELATORIOS } from "./relatorios-salvos.rules";
 import { RelatoriosSalvosController } from "./relatorios-salvos.controller";
 import { RelatoriosSalvosService } from "./relatorios-salvos.service";
-import { ResumidorDeRelatoriosPendente } from "./resumidor-de-relatorios-pendente";
 import { ReflexosDoLancamento } from "./reflexo-do-lancamento";
 import { NotasFiscaisController } from "./notas-fiscais.controller";
 import { NotasFiscaisService } from "./notas-fiscais.service";
@@ -38,7 +40,7 @@ import { PrismaNotasFiscaisRepository } from "./prisma-notas-fiscais.repository"
  */
 @Module({
   imports: [AuditModule, CoreModule, PrismaModule],
-  controllers: [FinanceiroController, CadastrosDoFinanceiroController, ConciliacaoController, TransferenciasController, RelatoriosDoFinanceiroController, RelatoriosSalvosController, CentroDeCustoController, NotasFiscaisController],
+  controllers: [FinanceiroController, CadastrosDoFinanceiroController, ConciliacaoController, TransferenciasController, RelatoriosDoFinanceiroController, RelatoriosController, RelatoriosSalvosController, CentroDeCustoController, NotasFiscaisController],
   providers: [
     FinanceiroHabilitadoGuard,
     PrismaCadastrosDoFinanceiroRepository,
@@ -50,10 +52,12 @@ import { PrismaNotasFiscaisRepository } from "./prisma-notas-fiscais.repository"
     PrismaFinanceiroRepository,
     PrismaRelatoriosDoFinanceiroRepository,
     RelatoriosDoFinanceiroService,
+    PrismaRelatoriosRepository,
+    RelatoriosService,
     PrismaRelatoriosSalvosRepository,
     RelatoriosSalvosService,
-    // O resumo da lista é do motor da R3a: até lá, o provisório diz que não está disponível (503).
-    { provide: RESUMIDOR_DE_RELATORIOS, useClass: ResumidorDeRelatoriosPendente },
+    // O resumo de cada relatório da lista é do motor (R3a), calculado na sessão de quem lê.
+    { provide: RESUMIDOR_DE_RELATORIOS, useExisting: RelatoriosService },
     CentroDeCustoService,
     PrismaCentroDeCustoRepository,
     ReflexosDoLancamento,

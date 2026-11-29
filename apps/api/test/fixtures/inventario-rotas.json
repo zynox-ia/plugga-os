@@ -2348,6 +2348,51 @@
   },
   {
     "metodo": "GET",
+    "caminho": "/financeiro/relatorios/opcoes",
+    "controller": "RelatoriosController.opcoes",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.relatorios",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
+    "caminho": "/financeiro/relatorios/resultado",
+    "controller": "RelatoriosController.resultado",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.relatorios",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
+    "caminho": "/financeiro/relatorios/resultado/lancamentos",
+    "controller": "RelatoriosController.lancamentosDaLinha",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.relatorios",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
     "caminho": "/financeiro/relatorios/salvos",
     "controller": "RelatoriosSalvosController.listar",
     "acesso": "acesso",

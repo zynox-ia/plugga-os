@@ -1206,6 +1206,59 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
     }
   });
 
+  it("relatórios, motor (PLU-360 R3a): quem tem só Relatórios lê os dois lados pelas funções, não lê as tabelas-base e não escreve em nada", async () => {
+    const criarPessoa = async (nome: string, telas: string[]) => {
+      const pessoa = await root.user.create({ data: { name: `${marca}-${nome}`, email: `${marca}-${nome}@teste.local` } });
+      idsUsuarios.push(pessoa.id);
+      const hash = randomBytes(32).toString("hex");
+      pessoas.set(nome, { id: pessoa.id, hash });
+      await root.session.create({ data: { userId: pessoa.id, tokenHash: hash, expiresAt: new Date(Date.now() + 3_600_000), absoluteExpiresAt: new Date(Date.now() + 7_200_000) } });
+      await root.userDepartamento.create({ data: { userId: pessoa.id, departamento: "financeiro", nivel: "membro", telas } });
+    };
+    await criarPessoa("rm-so-relatorios", ["financeiro.relatorios"]);
+    await criarPessoa("rm-pagar", ["financeiro.pagar"]);
+    const fornecedor = await root.fornecedor.create({ data: { nome: `${marca}-rm-forn`, categoria: "servico" }, select: { id: true } });
+    const despesa = await root.categoriaFinanceira.create({ data: { companyId: empresaId, codigo: "9.7.1", nome: `${marca}-rm-desp`, tipo: "despesa", natureza: "outros", grupoNome: "RLS" }, select: { id: true } });
+    const receita = await root.categoriaFinanceira.create({ data: { companyId: empresaId, codigo: "9.7.2", nome: `${marca}-rm-rec`, tipo: "receita", natureza: "receita", grupoNome: "RLS" }, select: { id: true } });
+    const dia = new Date("2034-06-15T04:00:00Z");
+    const comum = { companyId: empresaId, valor: 10, vencimento: dia, origem: "avulsa" as const };
+    const saida = await root.lancamento.create({ data: { ...comum, tipo: "saida", fornecedorId: fornecedor.id, categoriaId: despesa.id, descricao: `${marca}-rm-saida`, etapa: "aberta" }, select: { id: true } });
+    const entrada = await root.lancamento.create({ data: { ...comum, tipo: "entrada", clientId: registros.get("a")!, categoriaId: receita.id, descricao: `${marca}-rm-entrada`, competencia: "2034-06", etapa: "gerada", origem: "cobranca_manual" }, select: { id: true } });
+    const doBanco = (nome: string) => contexto(nome, (tx) => tx.$queryRaw<{ lado: string; quantidade: number }[]>`
+      SELECT lado, quantidade FROM plugga_security.relatorio_resultado(
+        ARRAY['entrada','saida']::text[], ARRAY[${empresaId}]::text[], 'vencimento', ${dia}::timestamptz, ${new Date("2034-06-16T04:00:00Z")}::timestamptz, '', '',
+        ${new Date("2034-06-01T04:00:00Z")}::timestamptz, NULL::text, 'categorias', ARRAY[]::text[], ARRAY[]::text[], ARRAY[]::uuid[], ARRAY[]::uuid[], ARRAY[]::uuid[], ARRAY[]::uuid[],
+        NULL::text, false) ORDER BY lado`);
+    try {
+      // A tela lê os dois lados pela função, sem Contas a pagar nem a receber...
+      expect(await doBanco("rm-so-relatorios")).toEqual([{ lado: "entrada", quantidade: 1 }, { lado: "saida", quantidade: 1 }]);
+      // ...mas nenhuma tabela-base diretamente.
+      for (const alvo of [saida, entrada]) expect(await contexto("rm-so-relatorios", (tx) => tx.lancamento.findUnique({ where: alvo, select: { id: true } }))).toBeNull();
+      for (const nome of ["rm-so-relatorios"]) {
+        expect(await contexto(nome, (tx) => tx.categoriaFinanceira.findUnique({ where: despesa, select: { id: true } }))).toBeNull();
+        expect(await contexto(nome, (tx) => tx.fornecedor.findUnique({ where: fornecedor, select: { id: true } }))).toBeNull();
+        expect(await contexto(nome, (tx) => tx.client.findUnique({ where: { id: registros.get("a")! }, select: { id: true } }))).toBeNull();
+      }
+      // Quem tem só Contas a pagar (sem a tela) não recebe nada da função, e continua vendo só a saída pela política de sempre.
+      expect(await doBanco("rm-pagar")).toEqual([]);
+      expect(await contexto("rm-pagar", (tx) => tx.lancamento.findUnique({ where: entrada, select: { id: true } }))).toBeNull();
+      // Só leitura: nem lançamento novo, nem mudança, nem exclusão, nem nas filhas.
+      await expect(contexto("rm-so-relatorios", (tx) => tx.lancamento.create({ data: { ...comum, tipo: "saida", fornecedorId: fornecedor.id, categoriaId: despesa.id, descricao: `${marca}-rm-nova`, etapa: "aberta" } }))).rejects.toThrow(/row-level security/);
+      expect((await contexto("rm-so-relatorios", (tx) => tx.lancamento.updateMany({ where: { id: saida.id }, data: { descricao: "x" } }))).count).toBe(0);
+      await expect(contexto("rm-so-relatorios", (tx) => tx.lancamento.deleteMany({ where: { id: saida.id } }))).rejects.toThrow(/permission denied/);
+      await expect(contexto("rm-so-relatorios", (tx) => tx.anexoDeLancamento.create({ data: { lancamentoId: saida.id, tipo: "comprovante", arquivoChave: `${marca}/rm.pdf`, arquivoNome: "rm.pdf", arquivoTamanho: 1, arquivoTipo: "application/pdf" } }))).rejects.toThrow(/row-level security/);
+      await expect(contexto("rm-so-relatorios", (tx) => tx.historicoDeLancamento.create({ data: { lancamentoId: saida.id, tipo: "editado" } }))).rejects.toThrow(/row-level security/);
+      expect((await contexto("rm-so-relatorios", (tx) => tx.categoriaFinanceira.updateMany({ where: { id: despesa.id }, data: { nome: "x" } }))).count).toBe(0);
+    } finally {
+      await root.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+        await tx.lancamento.deleteMany({ where: { descricao: { startsWith: `${marca}-rm-` } } });
+      });
+      await root.categoriaFinanceira.deleteMany({ where: { id: { in: [despesa.id, receita.id] } } });
+      await root.fornecedor.deleteMany({ where: fornecedor });
+    }
+  });
+
   it("omie por empresa: o par e a conferência são de quem gere o OMIE; o uso só sai do par conferido", async () => {
     const membro = await root.user.create({ data: { name: `${marca}-omie-membro`, email: `${marca}-omie-membro@teste.local` } });
     idsUsuarios.push(membro.id);
