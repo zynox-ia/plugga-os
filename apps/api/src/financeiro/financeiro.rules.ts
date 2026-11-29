@@ -315,13 +315,30 @@ export const camposDaAprovacao = ["fornecedorId", "contaCorrenteId", "forma", "v
 
 export type ProblemaDaEdicao = { codigo: "CONFLITO_ESTADO" | "REQUISICAO_INVALIDA" | "ACESSO_NEGADO"; mensagem: string; campo?: string };
 
+/**
+ * O projeto (centro de custo) muda em qualquer etapa, inclusive já pago ou recebido (B3, PLU-362), menos no cancelado;
+ * na conta da compra ele vem do pedido e na transferência entre contas não existe.
+ */
+export const podeEditarProjeto = (l: EstadoDoLancamento & { origem: OrigemDoLancamento }, papel: PapelNoFinanceiro): boolean =>
+  alcancaTipo(papel, l.tipo) && l.canceladoEm === null && l.origem !== "pedido_de_compra" && l.origem !== "transferencia";
+
 /** Por que a edição não pode, ou nulo. `campos` são os nomes dos campos enviados. */
 export function problemaDaEdicao(
   l: EstadoDoLancamento & { origem: OrigemDoLancamento },
   campos: readonly string[],
   papel: PapelNoFinanceiro,
 ): ProblemaDaEdicao | null {
-  if (!podeEditar(l, papel)) return { codigo: "CONFLITO_ESTADO", mensagem: "Lançamento pago, recebido ou cancelado não se edita." };
+  const comProjeto = campos.includes("projetoId");
+  if (comProjeto) {
+    if (l.canceladoEm !== null) return { codigo: "CONFLITO_ESTADO", mensagem: "Lançamento cancelado não muda de projeto.", campo: "projetoId" };
+    if (l.origem === "pedido_de_compra") return { codigo: "REQUISICAO_INVALIDA", mensagem: "O projeto desta conta vem do pedido de compra e não muda aqui.", campo: "projetoId" };
+    if (l.origem === "transferencia") return { codigo: "REQUISICAO_INVALIDA", mensagem: "Transferência entre contas não tem projeto.", campo: "projetoId" };
+  }
+  // Já pago ou recebido, só o projeto se muda.
+  const soProjeto = comProjeto && campos.length === 1;
+  if (!podeEditar(l, papel) && !(soProjeto && podeEditarProjeto(l, papel))) {
+    return { codigo: "CONFLITO_ESTADO", mensagem: comProjeto ? "Depois de pago ou recebido, só o projeto muda." : "Lançamento pago, recebido ou cancelado não se edita." };
+  }
   if (campos.includes("fornecedorId") && l.tipo !== "saida") {
     return { codigo: "REQUISICAO_INVALIDA", mensagem: "Cobrança não tem fornecedor.", campo: "fornecedorId" };
   }

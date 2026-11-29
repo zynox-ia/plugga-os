@@ -400,7 +400,7 @@ export type EnviarAnexo = z.infer<typeof enviarAnexoSchema>;
 export const tiposDeEventoDoLancamento = [
   "criado", "editado", "aprovado", "valor_corrigido", "nf_registrada", "boleto_registrado",
   "enviado", "cobranca_registrada", "pago", "recebido", "conciliado", "cancelado",
-  "anexo_enviado", "anexo_substituido", "nf_desvinculada",
+  "anexo_enviado", "anexo_substituido", "nf_desvinculada", "projeto_alterado",
 ] as const;
 export const tipoDeEventoDoLancamentoSchema = z.enum(tiposDeEventoDoLancamento);
 
@@ -511,6 +511,8 @@ export const lancamentoSchema = lancamentoResumoSchema.extend({
   /** O que a pessoa da requisição pode fazer agora, já considerando etapa e acesso. */
   acoesPermitidas: z.array(z.enum(acoesDoLancamento)),
   podeEditar: z.boolean(),
+  /** O projeto muda em qualquer etapa menos cancelado, e nunca na conta da compra nem na transferência (PLU-362, B3). Opcional até a web ler. */
+  podeEditarProjeto: z.boolean().optional(),
   updatedAt: isoDate,
   // PLU-337: anexos, linha do tempo, etapas da entrada e o painel "O que falta".
   /**

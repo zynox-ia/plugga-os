@@ -16,6 +16,7 @@ import {
   pendenciasDoLancamento,
   planejarAcao,
   podeEditar,
+  podeEditarProjeto,
   podeExecutar,
   prazoDoLancamento,
   problemaDaEdicao,
@@ -250,6 +251,29 @@ describe("edição da conta aprovada", () => {
   it("cobrança não tem fornecedor; liquidado não se edita", () => {
     expect(problemaDaEdicao({ ...entrada(), origem: "cobranca_manual" }, ["fornecedorId"], GERENTE)).toMatchObject({ codigo: "REQUISICAO_INVALIDA" });
     expect(problemaDaEdicao({ ...saida({ etapa: "paga" }), origem: "avulsa" }, ["descricao"], GERENTE)).toMatchObject({ codigo: "CONFLITO_ESTADO" });
+  });
+
+  it("o projeto muda em qualquer etapa menos cancelado, e sozinho depois de pago (B3)", () => {
+    const paga = { ...saida({ etapa: "paga" }), origem: "avulsa" as const };
+    const recebida = { ...entrada({ etapa: "recebida" }), origem: "cobranca_manual" as const };
+    expect(problemaDaEdicao(paga, ["projetoId"], MEMBRO_PAGAR)).toBeNull();
+    expect(problemaDaEdicao(recebida, ["projetoId"], GERENTE)).toBeNull();
+    expect(problemaDaEdicao({ ...saida({ etapa: "conciliada" }), origem: "avulsa" }, ["projetoId"], MEMBRO_PAGAR)).toBeNull();
+    // Aberta e aprovada: o projeto não é campo da aprovação, o membro também o muda.
+    expect(problemaDaEdicao(aprovada, ["projetoId"], MEMBRO_PAGAR)).toBeNull();
+    expect(problemaDaEdicao(paga, ["projetoId", "descricao"], GERENTE)).toMatchObject({ codigo: "CONFLITO_ESTADO", mensagem: "Depois de pago ou recebido, só o projeto muda." });
+    expect(problemaDaEdicao(paga, ["descricao"], GERENTE)).toMatchObject({ codigo: "CONFLITO_ESTADO", mensagem: "Lançamento pago, recebido ou cancelado não se edita." });
+    // Quem não alcança o tipo não troca o projeto.
+    expect(podeEditarProjeto(recebida, MEMBRO_PAGAR)).toBe(false);
+  });
+
+  it("o projeto não muda no cancelado, na conta da compra nem na transferência", () => {
+    const cancelada = { ...saida({ canceladoEm: AGORA }), origem: "avulsa" as const };
+    expect(problemaDaEdicao(cancelada, ["projetoId"], GERENTE)).toMatchObject({ codigo: "CONFLITO_ESTADO", mensagem: "Lançamento cancelado não muda de projeto.", campo: "projetoId" });
+    expect(problemaDaEdicao({ ...aprovada, origem: "pedido_de_compra" }, ["projetoId"], GERENTE)).toMatchObject({ codigo: "REQUISICAO_INVALIDA", campo: "projetoId" });
+    expect(problemaDaEdicao({ ...saida({ etapa: "paga" }), origem: "transferencia" }, ["projetoId"], GERENTE)).toMatchObject({ codigo: "REQUISICAO_INVALIDA", mensagem: "Transferência entre contas não tem projeto." });
+    expect([cancelada, { ...aprovada, origem: "pedido_de_compra" as const }, { ...aprovada, origem: "transferencia" as const }].map((l) => podeEditarProjeto(l, GERENTE))).toEqual([false, false, false]);
+    expect(podeEditarProjeto(aprovada, GERENTE)).toBe(true);
   });
 });
 

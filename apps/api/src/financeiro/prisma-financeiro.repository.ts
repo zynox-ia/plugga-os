@@ -50,6 +50,7 @@ import {
   pagoSemAprovacao,
   planejarAcao,
   podeEditar,
+  podeEditarProjeto,
   podeExecutar,
   problemaDaEdicao,
   prazoDoLancamento,
@@ -82,6 +83,8 @@ const INCLUDE_DO_LANCAMENTO = {
   fornecedor: { select: { id: true, nome: true } },
   categoria: { select: { id: true, codigo: true, nome: true, tipo: true, natureza: true } },
   contaCorrente: { select: { id: true, nome: true } },
+  // O projeto (centro de custo, PLU-362): quem lê Lançamentos lê as obras (`rls_ler`).
+  obra: { select: { id: true, nome: true } },
   pedidoDeCompra: { select: { id: true, numero: true } },
   criadoPor: PESSOA,
   aprovadoPor: PESSOA,
@@ -265,11 +268,13 @@ export class PrismaFinanceiroRepository {
   /** `papel`: o saldo calculado da conta só para quem alcança os dois tipos (senão, pelo RLS, ele seria parcial). */
   async opcoes(papel: PapelNoFinanceiro): Promise<OpcoesDoFinanceiro> {
     const veSaldo = papel.saidas && papel.entradas;
-    const [categorias, contas, fornecedores, saldos] = await this.prisma.comContexto((tx) => Promise.all([
+    const [categorias, contas, fornecedores, saldos, projetos] = await this.prisma.comContexto((tx) => Promise.all([
       tx.categoriaFinanceira.findMany({ orderBy: [{ companyId: "asc" }, { codigo: "asc" }] }),
       tx.contaCorrente.findMany({ orderBy: [{ companyId: "asc" }, { nome: "asc" }] }),
       tx.fornecedor.findMany({ where: { ativo: true }, select: { id: true, nome: true }, orderBy: { nome: "asc" } }),
       veSaldo ? this.saldosDasContas(tx) : Promise.resolve([]),
+      // Os projetos ativos das duas empresas, para o campo Projeto (PLU-362).
+      tx.obra.findMany({ where: { ativa: true }, select: { id: true, nome: true, companyId: true }, orderBy: [{ companyId: "asc" }, { nome: "asc" }] }),
     ]));
     const saldoDa = new Map(saldos.map((c) => [c.id, c]));
     return {
@@ -281,6 +286,7 @@ export class PrismaFinanceiroRepository {
       })),
       fornecedores,
       formasDePagamento: [...formasDoLancamento],
+      projetos: projetos.map((p) => ({ id: p.id, nome: p.nome, empresa: p.companyId as CompanyKey })),
     };
   }
 
@@ -292,6 +298,7 @@ export class PrismaFinanceiroRepository {
       // Sem categoria (CC14), a conta nasce para ser classificada depois.
       if (input.categoriaId) await this.garantirCategoria(tx, input.categoriaId, input.empresa, "saida");
       await this.garantirConta(tx, input.contaCorrenteId, input.empresa);
+      if (input.projetoId) await this.garantirProjeto(tx, input.projetoId, input.empresa);
       const criado = await tx.lancamento.create({
         data: {
           tipo: "saida",
@@ -304,6 +311,7 @@ export class PrismaFinanceiroRepository {
           vencimento: inicioDoDiaEmManaus(input.vencimento),
           forma: input.forma,
           observacao: input.observacao ?? null,
+          obraId: input.projetoId ?? null,
           etapa: "aberta",
           origem: "avulsa",
           criadoPorId: principal.id,
@@ -317,12 +325,10 @@ export class PrismaFinanceiroRepository {
   }
 
   async editar(id: string, input: EditarLancamento, principal: AuthPrincipal, papel: PapelNoFinanceiro): Promise<void> {
-    // O contrato já aceita `projetoId` (PLU-362, F3), mas a gravação é da F5: até lá, recusa em vez de registrar uma edição que não grava.
-    if (input.projetoId !== undefined) throw new RequisicaoInvalida("O projeto do lançamento ainda não pode ser alterado.", [{ campo: "projetoId", problema: "ainda não disponível" }]);
     await this.prisma.comContexto(async (tx) => {
       const atual = await this.travar(tx, id, papel);
       // Só conta o que muda de valor: a ficha pode reenviar o formulário inteiro.
-      const valorAtual: Record<Exclude<keyof EditarLancamento, "projetoId">, unknown> = {
+      const valorAtual: Record<keyof EditarLancamento, unknown> = {
         fornecedorId: atual.fornecedorId,
         categoriaId: atual.categoriaId,
         contaCorrenteId: atual.contaCorrenteId,
@@ -330,8 +336,9 @@ export class PrismaFinanceiroRepository {
         vencimento: dia(atual.vencimento),
         forma: atual.forma,
         observacao: atual.observacao,
+        projetoId: atual.obraId,
       };
-      const campos = (Object.keys(input) as Exclude<keyof EditarLancamento, "projetoId">[])
+      const campos = (Object.keys(input) as (keyof EditarLancamento)[])
         .filter((campo) => input[campo] !== undefined && input[campo] !== valorAtual[campo])
         .sort();
       const problema = problemaDaEdicao(atual, campos, papel);
@@ -343,6 +350,9 @@ export class PrismaFinanceiroRepository {
       if (input.fornecedorId && campos.includes("fornecedorId")) await this.garantirFornecedor(tx, input.fornecedorId);
       if (input.categoriaId && campos.includes("categoriaId")) await this.garantirCategoria(tx, input.categoriaId, atual.companyId, atual.tipo);
       if (input.contaCorrenteId && campos.includes("contaCorrenteId")) await this.garantirConta(tx, input.contaCorrenteId, atual.companyId);
+      if (input.projetoId && campos.includes("projetoId")) await this.garantirProjeto(tx, input.projetoId, atual.companyId);
+      // Os nomes ficam no registro: a linha do tempo segue certa se o projeto for renomeado depois.
+      const nomesDosProjetos = campos.includes("projetoId") ? await this.nomesDosProjetos(tx, [atual.obraId, input.projetoId ?? null]) : null;
       await tx.lancamento.update({
         where: { id },
         data: {
@@ -353,9 +363,16 @@ export class PrismaFinanceiroRepository {
           ...(campos.includes("vencimento") && input.vencimento ? { vencimento: inicioDoDiaEmManaus(input.vencimento) } : {}),
           ...(campos.includes("forma") ? { forma: input.forma } : {}),
           ...(campos.includes("observacao") ? { observacao: input.observacao } : {}),
+          ...(campos.includes("projetoId") ? { obraId: input.projetoId ?? null } : {}),
         },
       });
-      await tx.historicoDeLancamento.create({ data: { lancamentoId: id, tipo: "editado", porId: principal.id, dados: { campos } } });
+      // A troca de projeto tem item próprio na linha do tempo (B3); os outros campos seguem no "editado".
+      const outrosCampos = campos.filter((campo) => campo !== "projetoId");
+      if (outrosCampos.length > 0) await tx.historicoDeLancamento.create({ data: { lancamentoId: id, tipo: "editado", porId: principal.id, dados: { campos: outrosCampos } } });
+      if (nomesDosProjetos) {
+        const projeto = (projetoId: string | null) => (projetoId ? { id: projetoId, nome: nomesDosProjetos.get(projetoId) ?? "Projeto" } : null);
+        await tx.historicoDeLancamento.create({ data: { lancamentoId: id, tipo: "projeto_alterado", porId: principal.id, dados: { de: projeto(atual.obraId), para: projeto(input.projetoId ?? null) } } });
+      }
       await this.registrar(tx, "financeiro.lancamento.updated", id, atual.companyId, principal, { campos });
       await this.reflexos.aoMudar(tx, { lancamentoId: id, empresa: atual.companyId, tipo: atual.tipo, etapaAntes: atual.etapa, mudanca: "editado", porId: principal.id });
     });
@@ -546,6 +563,7 @@ export class PrismaFinanceiroRepository {
         }
         await this.garantirCategoria(tx, input.categoriaId, input.empresa, "entrada");
         if (input.contaCorrenteId) await this.garantirConta(tx, input.contaCorrenteId, input.empresa);
+        if (input.projetoId) await this.garantirProjeto(tx, input.projetoId, input.empresa);
         const criado = await tx.lancamento.create({
           data: {
             tipo: "entrada",
@@ -558,6 +576,7 @@ export class PrismaFinanceiroRepository {
             vencimento: inicioDoDiaEmManaus(input.vencimento),
             competencia: input.competencia,
             observacao: input.observacao ?? null,
+            obraId: input.projetoId ?? null,
             etapa: "gerada",
             origem: "cobranca_manual",
             criadoPorId: principal.id,
@@ -706,7 +725,7 @@ export class PrismaFinanceiroRepository {
     const linha = linhas.length === 0 ? null : await tx.lancamento.findUnique({
       where: { id },
       select: {
-        tipo: true, etapa: true, canceladoEm: true, vencimento: true, companyId: true, origem: true, pedidoDeCompraId: true, clientId: true, valor: true,
+        tipo: true, etapa: true, canceladoEm: true, vencimento: true, companyId: true, origem: true, pedidoDeCompraId: true, clientId: true, valor: true, obraId: true,
         fornecedorId: true, categoriaId: true, contaCorrenteId: true, descricao: true, forma: true, observacao: true,
       },
     });
@@ -728,6 +747,22 @@ export class PrismaFinanceiroRepository {
       : c.tipo !== (tipo === "saida" ? "despesa" : "receita") ? (tipo === "saida" ? "Conta a pagar usa categoria de despesa." : "Cobrança usa categoria de receita.")
       : !c.ativa ? "A categoria está inativa." : null;
     if (problema) throw new RequisicaoInvalida(problema, [{ campo: "categoriaId", problema }]);
+  }
+
+  /** O projeto do lançamento: existe, está ativo e é da mesma empresa (PLU-362, D7). O banco repete a regra (FK composta e gatilho). */
+  private async garantirProjeto(tx: Prisma.TransactionClient, id: string, empresa: string): Promise<void> {
+    const p = await tx.obra.findUnique({ where: { id }, select: { companyId: true, ativa: true } });
+    const problema = !p ? "Escolha um projeto da empresa."
+      : p.companyId !== empresa ? "O projeto é de outra empresa."
+      : !p.ativa ? "O projeto está inativo." : null;
+    if (problema) throw new RequisicaoInvalida(problema, [{ campo: "projetoId", problema }]);
+  }
+
+  private async nomesDosProjetos(tx: Prisma.TransactionClient, ids: (string | null)[]): Promise<Map<string, string>> {
+    const unicos = [...new Set(ids.filter((id): id is string => id !== null))];
+    if (unicos.length === 0) return new Map();
+    const obras = await tx.obra.findMany({ where: { id: { in: unicos } }, select: { id: true, nome: true } });
+    return new Map(obras.map((o) => [o.id, o.nome]));
   }
 
   private async garantirConta(tx: Prisma.TransactionClient, id: string, empresa: string): Promise<void> {
@@ -880,6 +915,7 @@ export class PrismaFinanceiroRepository {
       favorecido,
       categoria: l.categoria,
       contaCorrente: l.contaCorrente,
+      projeto: l.obra,
       descricao: l.descricao,
       valor: l.valor.toFixed(2),
       vencimento: dia(l.vencimento),
@@ -945,6 +981,7 @@ export class PrismaFinanceiroRepository {
       // A perna da transferência não muda (o par não diverge): sem ações nem edição.
       acoesPermitidas: ehTransferencia(l) ? [] : acoesPermitidas(l, papel, anexos, agora),
       podeEditar: !ehTransferencia(l) && podeEditar(l, papel),
+      podeEditarProjeto: podeEditarProjeto(l, papel),
       updatedAt: l.updatedAt.toISOString(),
       arquivos,
       comprovanteAtual: arquivos.find((a) => a.tipo === "comprovante" && !a.substituido) ?? null,

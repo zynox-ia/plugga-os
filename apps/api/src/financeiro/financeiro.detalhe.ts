@@ -63,6 +63,16 @@ function resumoDoHistorico(h: ItemDoHistorico): { tipo: EventoDoLancamento["tipo
   switch (h.tipo) {
     case "editado":
       return { tipo: "editado", resumo: "Lançamento editado" };
+    case "projeto_alterado": {
+      const de = (d.de as { nome?: string } | null) ?? null;
+      const para = (d.para as { nome?: string } | null) ?? null;
+      return {
+        tipo: "projeto_alterado",
+        resumo: de && para ? `Projeto alterado de ${de.nome ?? "outro projeto"} para ${para.nome ?? "outro projeto"}`
+          : para ? `Projeto vinculado: ${para.nome ?? "projeto"}`
+          : `Projeto retirado: ${de?.nome ?? "projeto"}`,
+      };
+    }
     case "valor_corrigido":
       return { tipo: "valor_corrigido", resumo: `Valor corrigido de ${emReais(String(d.de))} para ${emReais(String(d.para))}` };
     case "cobranca_registrada":
