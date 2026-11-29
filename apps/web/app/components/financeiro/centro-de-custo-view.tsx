@@ -7,8 +7,6 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type K
 
 import { ROTULO_DA_EMPRESA } from "../../lib/compras";
 import {
-  comEntradasNovas,
-  comSaidasNovas,
   dataCurta,
   hrefDosProjetos,
   nomeDoCliente,
@@ -18,7 +16,6 @@ import {
   ROTULO_DA_CLASSE,
   ROTULO_DA_SITUACAO,
   temFiltroNosProjetos,
-  totaisComNovas,
   type ClienteDoProjeto,
   type FiltrosDosProjetos,
   type Projeto,
@@ -39,8 +36,8 @@ import { BarraDoOrcamento, iconeDoProjeto, NotaEmLinhas, Orcamento, SeloDaSituac
 import styles from "./centro-de-custo.module.css";
 import { FichaDoProjeto } from "./ficha-do-projeto";
 import estilosCards from "./lancamentos.module.css";
-import { NovaDespesa, saidasNovasDe, useSaidasNovas } from "./nova-despesa";
-import { entradasNovasDe, NovaEntradaDoProjeto, useEntradasNovas } from "./nova-entrada-do-projeto";
+import { NovaDespesa } from "./nova-despesa";
+import { NovaEntradaDoProjeto } from "./nova-entrada-do-projeto";
 
 const VISOES: Record<VisaoDosProjetos, { rotulo: string; icone: LucideIcon }> = {
   cards: { rotulo: "Cards", icone: LayoutGrid },
@@ -57,7 +54,7 @@ type AcoesDoProjeto = { hrefDaFicha: (id: string) => string; aoAbrir: (id: strin
  * busca). Visões Cards (padrão), Lista e Por cliente; filtros, visão e a ficha aberta (`?projeto=`) vão no
  * endereço. A ficha lê as linhas do projeto quando abre.
  */
-export function CentroDeCustoView({ filtros, projetos: doServidor, total, totais: totaisDoServidor, clientes, projetoAberto }: {
+export function CentroDeCustoView({ filtros, projetos, total, totais, clientes, projetoAberto }: {
   filtros: FiltrosDosProjetos;
   projetos: readonly Projeto[];
   /** Quantos projetos há no filtro, que pode passar do que a lista traz. */
@@ -68,17 +65,12 @@ export function CentroDeCustoView({ filtros, projetos: doServidor, total, totais
   projetoAberto: string | null;
 }) {
   const router = useRouter();
-  // As entradas e despesas criadas nesta sessão (por enquanto só em memória) entram nos números de cada projeto.
-  const novas = useEntradasNovas();
-  const despesasNovas = useSaidasNovas();
-  const projetos = doServidor.map((p) => comSaidasNovas(comEntradasNovas(p, entradasNovasDe(novas, p.id)), saidasNovasDe(despesasNovas, p.id)));
   const [criandoPara, setCriandoPara] = useState<Projeto | null>(null);
   const [criandoDespesa, setCriandoDespesa] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 8000); return () => clearTimeout(t); }, [aviso]);
   const hrefDaFicha = (id: string) => hrefDosProjetos(filtros, id);
   const abrir = (id: string) => router.push(hrefDaFicha(id), { scroll: false });
-  const totais = totaisComNovas(totaisDoServidor, doServidor, projetos);
   const aberto = projetoAberto ? projetos.find((p) => p.id === projetoAberto) ?? null : null;
   const [busca, setBusca] = useState(filtros.busca ?? "");
   useEffect(() => setBusca(filtros.busca ?? ""), [filtros.busca]);
@@ -188,9 +180,9 @@ export function CentroDeCustoView({ filtros, projetos: doServidor, total, totais
 
     {projetoAberto ? <FichaDoProjeto key={projetoAberto} id={projetoAberto} doResumo={aberto} aoFechar={() => router.push(hrefDosProjetos(filtros), { scroll: false })} /> : null}
     {criandoDespesa ? <NovaDespesa projetos={projetos} aoFechar={() => setCriandoDespesa(false)}
-      aoCriar={(projeto) => { setCriandoDespesa(false); setAviso(`Despesa criada em Lançamentos, vinculada a ${projeto.nome}.`); }} /> : null}
+      aoCriar={(l) => { setCriandoDespesa(false); setAviso(`Saída ${l.codigo} criada em Lançamentos, vinculada a ${l.projeto?.nome ?? "o projeto"}.`); router.refresh(); }} /> : null}
     {criandoPara ? <NovaEntradaDoProjeto projeto={criandoPara} aoFechar={() => setCriandoPara(null)}
-      aoCriar={() => { setAviso(`Entrada criada em Lançamentos, vinculada a ${criandoPara.nome}.`); setCriandoPara(null); }} /> : null}
+      aoCriar={(l) => { setAviso(`Entrada ${l.codigo} criada em Lançamentos, vinculada a ${criandoPara.nome}.`); setCriandoPara(null); router.refresh(); }} /> : null}
   </div>;
 }
 

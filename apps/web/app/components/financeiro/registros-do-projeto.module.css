@@ -42,7 +42,6 @@
 .cancelada { opacity: 0.7; }
 .cancelada .canhoto { background: var(--ui-subtle); color: var(--ui-muted); }
 .cancelada .texto strong, .cancelada .valor strong { color: var(--ui-muted); text-decoration: line-through; }
-.nova .texto strong::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--ui-primary); vertical-align: 2px; }
 
 .texto { display: grid; min-width: 0; }
 .texto strong { overflow: hidden; font-size: 14px; font-weight: 400; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
@@ -55,7 +54,6 @@
 .estado_vencido { padding: 1px 7px; border-radius: 10px; background: var(--ui-danger); color: #fff; font-weight: 500; }
 
 .codigo { color: var(--ui-text); font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; white-space: nowrap; }
-.codigoNovo { display: inline-flex; align-items: center; gap: 3px; color: var(--ui-primary); }
 
 .vazio { margin: 0; padding: 16px; border: 1px dashed var(--ui-divider); border-radius: var(--radius-lg); color: var(--ui-muted); font-size: 14px; }
 

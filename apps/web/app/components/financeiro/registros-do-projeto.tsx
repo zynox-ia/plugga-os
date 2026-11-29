@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowUpFromLine, Boxes, Check, CircleHelp, Clock, FileText, HardHat, Landmark, Package, ShoppingCart, Sparkles, Tag, TriangleAlert, Truck, X, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Boxes, Check, CircleHelp, Clock, FileText, HardHat, Landmark, Package, ShoppingCart, Tag, TriangleAlert, Truck, X, type LucideIcon } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { hojeEmManaus } from "../../lib/compras";
@@ -42,12 +42,6 @@ export function Origem({ codigo }: { codigo: string }) {
   return <span className={styles.codigo}>{codigo}</span>;
 }
 
-/** O código em destaque: o do registro de origem, ou "Nova" para o criado nesta sessão. */
-function Codigo({ codigo, nova }: { codigo: string; nova?: true | undefined }) {
-  if (nova) return <span className={`${styles.codigo} ${styles.codigoNovo}`}><Sparkles size={11} aria-hidden="true" />Nova</span>;
-  return <Origem codigo={codigo} />;
-}
-
 /** As 7 etapas do pedido em traços curtos: discreto, ao lado do valor; o texto da etapa vai na linha. */
 export function MiniEtapas({ compra }: { compra: Pick<CompraDoProjeto, "etapa"> }) {
   const e = etapaDaCompra(compra);
@@ -85,11 +79,11 @@ function estadoDoLancamento(situacao: "feito" | "aberto" | "cancelado", feitoEm:
 const ICONE_DO_ESTADO: Record<Estado["tom"], LucideIcon> = { feito: Check, aberto: Clock, hoje: Clock, vencido: TriangleAlert, cancelado: X };
 
 /** Uma linha de lançamento: o canhoto da data (tracejado quando em aberto), o texto e o valor com o sinal. */
-function Linha({ sentido, dia, codigo, titulo, detalhe, valor, estado, nova }: { sentido: "entra" | "sai"; dia: string; codigo: ReactNode; titulo: string; detalhe: ReactNode; valor: number; estado: Estado; nova?: true | undefined }) {
+function Linha({ sentido, dia, codigo, titulo, detalhe, valor, estado }: { sentido: "entra" | "sai"; dia: string; codigo: ReactNode; titulo: string; detalhe: ReactNode; valor: number; estado: Estado }) {
   const [, mes, d] = dia.split("-");
   const Icone = ICONE_DO_ESTADO[estado.tom];
   const aberto = estado.tom === "aberto" || estado.tom === "hoje" || estado.tom === "vencido";
-  return <li className={`${styles.linha} ${aberto ? styles.aberta : ""} ${estado.tom === "cancelado" ? styles.cancelada : ""} ${nova ? styles.nova : ""}`}>
+  return <li className={`${styles.linha} ${aberto ? styles.aberta : ""} ${estado.tom === "cancelado" ? styles.cancelada : ""}`}>
     <span className={styles.canhoto} aria-hidden="true"><b>{d}</b><small>{MESES[Number(mes) - 1]}</small></span>
     <span className={styles.texto}><strong>{titulo}</strong><small>{codigo} · {detalhe}</small></span>
     <span className={styles.valor}>
@@ -109,8 +103,8 @@ export function EntradasDoProjeto({ projeto: p, acao }: { projeto: ProjetoComple
     {total ? <span className={styles.medidor} role="img" aria-label={`${Math.round((r.recebido / total) * 100)}% recebido`}>
       <i className={styles.medidorCheio} style={{ inlineSize: `${(r.recebido / total) * 100}%` }} />
     </span> : null}
-    {p.entradas.length ? <ul className={styles.lista}>{p.entradas.map((e) => <Linha key={e.id} sentido="entra" dia={e.recebidaEm ?? e.vencimento} nova={e.nova}
-      codigo={<Codigo codigo={e.codigo} nova={e.nova} />} titulo={e.descricao} detalhe="Cobrança em Lançamentos" valor={e.valor} estado={estado(e)} />)}</ul>
+    {p.entradas.length ? <ul className={styles.lista}>{p.entradas.map((e) => <Linha key={e.id} sentido="entra" dia={e.recebidaEm ?? e.vencimento}
+      codigo={<Origem codigo={e.codigo} />} titulo={e.descricao} detalhe="Cobrança em Lançamentos" valor={e.valor} estado={estado(e)} />)}</ul>
       : <p className={styles.vazio}>Nenhuma cobrança vinculada a este projeto.</p>}
   </Lado>;
 }
@@ -136,8 +130,8 @@ export function SaidasDoProjeto({ projeto: p, acao }: { projeto: ProjetoCompleto
         const quantas = g.saidas.filter((s) => s.situacao !== "cancelada").length;
         return <section key={g.grupo} className={styles.grupo} aria-labelledby={`grupo-${g.grupo}`}>
           <h3 id={`grupo-${g.grupo}`} className={styles.grupoTitulo}>{g.rotulo}<span>{quantas === 1 ? "1 conta" : `${quantas} contas`} · {reais(g.total)}</span></h3>
-          <ul className={styles.lista}>{g.saidas.map((s) => <Linha key={s.id} sentido="sai" dia={s.pagaEm ?? s.vencimento} nova={s.nova}
-            codigo={<Codigo codigo={s.codigo} nova={s.nova} />} titulo={s.descricao}
+          <ul className={styles.lista}>{g.saidas.map((s) => <Linha key={s.id} sentido="sai" dia={s.pagaEm ?? s.vencimento}
+            codigo={<Origem codigo={s.codigo} />} titulo={s.descricao}
             detalhe={<>{s.favorecido}{s.origem.tipo === "pedido_de_compra" ? <> · do pedido <Origem codigo={s.origem.codigo} /></> : null}</>}
             valor={s.valor} estado={estado(s)} />)}</ul>
         </section>;

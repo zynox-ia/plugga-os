@@ -93,7 +93,7 @@ function LinhaDoVencimento({ v }: { v: VencimentoDoProjeto }) {
   const [, mes, dia] = v.vencimento.split("-");
   return <li className={styles.vencimento}>
     <span className={styles.canhoto} aria-hidden="true"><b>{dia}</b><small>{MESES[Number(mes) - 1]}</small></span>
-    <span className={styles.texto}><strong>{v.descricao}</strong><small>{v.nova ? "Nova" : v.codigo} · {dataCurta(v.vencimento)}</small></span>
+    <span className={styles.texto}><strong>{v.descricao}</strong><small>{v.codigo} · {dataCurta(v.vencimento)}</small></span>
     <span className={styles.lado}>
       <strong>{v.tipo === "entrada" ? "+" : "−"} {reais(v.valor)}</strong>
       <span className={`${styles.prazo} ${v.tom === "perigo" ? styles.prazoVencido : v.tom === "alerta" ? styles.prazoHoje : ""}`}>{v.tom === "perigo" ? <TriangleAlert size={11} aria-hidden="true" /> : <Clock size={11} aria-hidden="true" />}{v.prazo}</span>

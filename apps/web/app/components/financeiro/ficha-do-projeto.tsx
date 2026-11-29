@@ -1,20 +1,21 @@
 "use client";
 
 import { ArrowDownToLine, ArrowUpFromLine, Boxes, LayoutGrid, Maximize2, Plus, ShoppingCart, X, type LucideIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
-import { projetoDoCentroRespostaSchema } from "@plugga/shared";
+import { projetoDoCentroRespostaSchema, type Lancamento } from "@plugga/shared";
 
 import { hojeEmManaus } from "../../lib/compras";
-import { comEntradasNovas, comSaidasNovas, hrefDoProjeto, projetoDoContrato, projetoVazio, type Projeto, type ProjetoCompleto } from "../../lib/centro-de-custo";
+import { hrefDoProjeto, projetoDoContrato, projetoVazio, type Projeto, type ProjetoCompleto } from "../../lib/centro-de-custo";
 import estilosFicha from "../compras/ficha-do-pedido.module.css";
 import { FecharModal, Modal } from "../modal";
 import detalhes from "../pipelines/detalhes-do-lead-modal.module.css";
 import { Alert, Button, Skeleton } from "../ui";
 import { BotaoDaCapa, CapaDoProjeto } from "./capa-do-projeto";
 import styles from "./capa-do-projeto.module.css";
-import { NovaDespesa, saidasNovasDe, useSaidasNovas } from "./nova-despesa";
-import { entradasNovasDe, NovaEntradaDoProjeto, useEntradasNovas } from "./nova-entrada-do-projeto";
+import { NovaDespesa } from "./nova-despesa";
+import { NovaEntradaDoProjeto } from "./nova-entrada-do-projeto";
 import { ComprasDoProjeto, EntradasDoProjeto, MaterialDoProjeto, SaidasDoProjeto } from "./registros-do-projeto";
 import { VisaoGeralDoProjeto, type LadoDaFicha } from "./visao-geral-do-projeto";
 
@@ -32,13 +33,14 @@ export function FichaDoProjeto({ id, doResumo, aoFechar }: {
   doResumo: Projeto | null;
   aoFechar: () => void;
 }) {
+  const router = useRouter();
   const [leitura, setLeitura] = useState<Leitura>({ tipo: "lendo" });
   const [tentativa, setTentativa] = useState(0);
-  const novasEntradas = useEntradasNovas();
-  const novasSaidas = useSaidasNovas();
+  // Depois de criar uma entrada ou saída, o projeto é lido de novo sem voltar ao carregamento: a ficha segue aberta, na mesma aba.
+  const [recargas, setRecargas] = useState(0);
   useEffect(() => {
     const controle = new AbortController();
-    setLeitura({ tipo: "lendo" });
+    setLeitura((atual) => (recargas > 0 && atual.tipo === "pronto" ? atual : { tipo: "lendo" }));
     fetch(`/api/financeiro/centro-de-custo/${encodeURIComponent(id)}`, { signal: controle.signal, cache: "no-store" })
       .then(async (resposta) => {
         const lido = resposta.ok ? projetoDoCentroRespostaSchema.safeParse(await resposta.json()) : null;
@@ -46,13 +48,15 @@ export function FichaDoProjeto({ id, doResumo, aoFechar }: {
       })
       .catch((erro: unknown) => { if (!(erro instanceof DOMException && erro.name === "AbortError")) setLeitura({ tipo: "erro", naoEncontrado: false }); });
     return () => controle.abort();
-  }, [id, tentativa]);
+  }, [id, tentativa, recargas]);
+  // A lista atrás da ficha também lê do servidor de novo: os números do card acompanham o que se criou.
+  const aoCriar = () => { setRecargas((n) => n + 1); router.refresh(); };
 
-  const p = leitura.tipo === "pronto" ? comSaidasNovas(comEntradasNovas(leitura.projeto, entradasNovasDe(novasEntradas, id)), saidasNovasDe(novasSaidas, id)) : null;
+  const p = leitura.tipo === "pronto" ? leitura.projeto : null;
   const nome = p?.nome ?? doResumo?.nome;
   // Um Modal só, do carregamento à ficha pronta: o diálogo não reabre (nem repete a entrada) quando o detalhe chega.
   return <Modal rotulo={nome ? `Centro de custo de ${nome}` : "Centro de custo do projeto"} aoFechar={aoFechar} largura="larga" className={styles.modal}>
-    {p ? <FichaCompleta projeto={p} /> : <div className={styles.layout}>
+    {p ? <FichaCompleta projeto={p} aoCriar={aoCriar} /> : <div className={styles.layout}>
       {doResumo ? <CapaDoProjeto projeto={doResumo} acoes={<FecharModal>{(fechar) => <BotaoDaCapa redondo icone={<X />} rotulo="Fechar" onClick={fechar} />}</FecharModal>} />
         : <header className={styles.capa}>
           <div className={styles.nome}><h2 className={styles.titulo}>Centro de custo</h2></div>
@@ -70,7 +74,7 @@ export function FichaDoProjeto({ id, doResumo, aoFechar }: {
   </Modal>;
 }
 
-function FichaCompleta({ projeto: p }: { projeto: ProjetoCompleto }) {
+function FichaCompleta({ projeto: p, aoCriar }: { projeto: ProjetoCompleto; aoCriar: () => void }) {
   const id = useId();
   const [aba, setAba] = useState<Aba>("geral");
   const [criando, setCriando] = useState<"entrada" | "saida" | null>(null);
@@ -134,8 +138,8 @@ function FichaCompleta({ projeto: p }: { projeto: ProjetoCompleto }) {
       </section>
     </div>
     {criando === "entrada" ? <NovaEntradaDoProjeto projeto={p} aoFechar={() => setCriando(null)}
-      aoCriar={() => { setCriando(null); setAba("entradas"); setAviso("Entrada criada em Lançamentos, vinculada a este projeto."); }} /> : null}
-    {criando === "saida" ? <NovaDespesa projetos={[p]} projeto={p} aoFechar={() => setCriando(null)}
-      aoCriar={() => { setCriando(null); setAba("saidas"); setAviso("Saída criada em Lançamentos, vinculada a este projeto."); }} /> : null}
+      aoCriar={(l: Lancamento) => { setCriando(null); setAba("entradas"); setAviso(`Entrada ${l.codigo} criada em Lançamentos, vinculada a este projeto.`); aoCriar(); }} /> : null}
+    {criando === "saida" ? <NovaDespesa projeto={p} aoFechar={() => setCriando(null)}
+      aoCriar={(l: Lancamento) => { setCriando(null); setAba("saidas"); setAviso(`Saída ${l.codigo} criada em Lançamentos, vinculada a este projeto.`); aoCriar(); }} /> : null}
   </>;
 }

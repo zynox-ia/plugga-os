@@ -42,8 +42,6 @@ export type Entrada = {
   recebidaEm: string | null;
   situacao: "recebida" | "a_receber" | "cancelada";
   valor: number;
-  /** Criada nesta aba do navegador, em memória (some ao recarregar). */
-  nova?: true;
   observacao?: string;
 };
 
@@ -62,8 +60,6 @@ export type Saida = {
   valor: number;
   /** De onde a conta nasceu: o pedido de compra do projeto, ou lançada no Financeiro. */
   origem: { tipo: "pedido_de_compra"; codigo: string } | { tipo: "avulsa" };
-  /** Criada nesta aba do navegador, em memória (some ao recarregar). */
-  nova?: true;
   observacao?: string;
 };
 
@@ -285,9 +281,6 @@ const NOTA_DO_GRUPO: Readonly<Record<GrupoDaSaida, string>> = {
 /** A ordem e o nome dos grupos das saídas (os do servidor). */
 export const GRUPOS_DA_SAIDA: readonly { id: GrupoDaSaida; rotulo: string; nota: string }[] = gruposDaSaida.map((id) => ({ id, rotulo: rotulosDoGrupoDaSaida[id], nota: NOTA_DO_GRUPO[id] }));
 
-/** Os grupos que o formulário de nova saída oferece: "a classificar" é o que fica sem categoria. */
-export const GRUPOS_PARA_ESCOLHER = GRUPOS_DA_SAIDA.filter((g) => g.id !== "a_classificar");
-
 // ---------------------------------------------------------------- cálculos
 
 const SAIDA_CONTA = (s: Saida) => s.situacao !== "cancelada";
@@ -426,150 +419,6 @@ export function notasDosTotais(t: { aReceber: number; aPagar: number }): NotasDo
 /** "2026-11-18" → "18/11/2026". */
 export const dataCurta = (iso: string): string => iso.split("-").reverse().join("/");
 
-// ---------------------------------------------------------------- nova entrada (em memória, até gravar na API)
-
-export type CamposDaNovaEntrada = { descricao: string; competencia: string; valor: string; vencimento: string; observacao: string };
-
-/** "1.234,56" → 123456 centavos; vazio, inválido ou não positivo → null. */
-export function centavosDoTexto(texto: string): number | null {
-  const limpo = texto.trim().replace(/\./g, "").replace(",", ".");
-  if (!/^\d+(\.\d{1,2})?$/.test(limpo)) return null;
-  const centavos = Math.round(Number(limpo) * 100);
-  return centavos > 0 ? centavos : null;
-}
-
-/** Os problemas por campo, no tom dos formulários do Financeiro; vazio, a entrada pode ser criada. */
-export function problemasDaNovaEntrada(c: CamposDaNovaEntrada, hoje: string): Record<string, string> {
-  const problemas: Record<string, string> = {};
-  if (!c.descricao.trim()) problemas.descricao = "informe a descrição.";
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(c.competencia)) problemas.competencia = "escolha a competência.";
-  if (centavosDoTexto(c.valor) === null) problemas.valor = "informe um valor maior que zero.";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(c.vencimento)) problemas.vencimento = "escolha o vencimento.";
-  else if (c.vencimento < hoje) problemas.vencimento = "o vencimento não pode ser antes de hoje.";
-  return problemas;
-}
-
-/** A entrada criada a partir do centro de custo, ainda só em memória. Nasce a receber; o código definitivo (CR-…) é o que Lançamentos der. */
-export function entradaNova(c: CamposDaNovaEntrada, sequencia: number): Entrada {
-  return {
-    id: `nova-${sequencia}`,
-    codigo: `CR-nova-${sequencia}`,
-    descricao: c.descricao.trim(),
-    vencimento: c.vencimento,
-    recebidaEm: null,
-    situacao: "a_receber",
-    valor: centavosDoTexto(c.valor)!,
-    nova: true,
-    ...(c.observacao.trim() ? { observacao: c.observacao.trim() } : {}),
-  };
-}
-
-// ---------------------------------------------------------------- nova despesa (em memória, até gravar na API)
-
-export type CamposDaNovaDespesa = {
-  /** O projeto escolhido (obrigatório): a despesa entra no centro de custo dele. */
-  projetoId: string;
-  categoria: GrupoDaSaida | "";
-  /** Fornecedor, funcionário ou ajudante. */
-  favorecido: string;
-  /** "aaaa-mm". */
-  competencia: string;
-  vencimento: string;
-  descricao: string;
-  /** Decimal em reais, como o campo de moeda entrega ("1234.56"). */
-  valor: string;
-  observacao: string;
-};
-
-/** O decimal do campo de moeda ("1234.56", "25000") → centavos; vazio, inválido ou não positivo → null. */
-export function centavosDoDecimal(valor: string): number | null {
-  if (!/^\d+(\.\d{1,2})?$/.test(valor)) return null;
-  const centavos = Math.round(Number(valor) * 100);
-  return centavos > 0 ? centavos : null;
-}
-
-const diaDoCalendario = (valor: string): boolean => {
-  const partes = /^(\d{4})-(\d{2})-(\d{2})$/.exec(valor);
-  if (!partes) return false;
-  const [a, m, d] = [Number(partes[1]), Number(partes[2]), Number(partes[3])];
-  const data = new Date(Date.UTC(a, m - 1, d));
-  return data.getUTCFullYear() === a && data.getUTCMonth() === m - 1 && data.getUTCDate() === d;
-};
-
-/**
- * Os problemas por campo, no tom dos formulários do Financeiro; vazio, a despesa
- * pode ser criada. `projetos`: os ids dos projetos que existem. Como na conta a
- * pagar do Financeiro, o vencimento no passado vale (a conta nasce vencida).
- */
-export function problemasDaNovaDespesa(c: CamposDaNovaDespesa, projetos: readonly string[]): Record<string, string> {
-  const problemas: Record<string, string> = {};
-  if (!c.projetoId) problemas.projetoId = "escolha o projeto.";
-  else if (!projetos.includes(c.projetoId)) problemas.projetoId = "escolha um projeto da lista.";
-  if (!GRUPOS_PARA_ESCOLHER.some((x) => x.id === c.categoria)) problemas.categoria = "escolha a categoria.";
-  if (!c.favorecido.trim()) problemas.favorecido = "informe o fornecedor ou favorecido.";
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(c.competencia)) problemas.competencia = "escolha a competência.";
-  if (!c.vencimento) problemas.vencimento = "escolha o vencimento.";
-  else if (!diaDoCalendario(c.vencimento)) problemas.vencimento = "escolha um vencimento válido.";
-  if (!c.descricao.trim()) problemas.descricao = "informe a descrição.";
-  if (centavosDoDecimal(c.valor) === null) problemas.valor = "informe um valor maior que zero.";
-  return problemas;
-}
-
-/** A despesa criada a partir do centro de custo, ainda só em memória. Nasce a pagar e avulsa; o código definitivo (CP-…) é o que Lançamentos der. */
-export function saidaNova(c: CamposDaNovaDespesa, sequencia: number): Saida {
-  return {
-    id: `nova-saida-${sequencia}`,
-    codigo: `CP-nova-${sequencia}`,
-    descricao: c.descricao.trim(),
-    favorecido: c.favorecido.trim(),
-    grupo: c.categoria as GrupoDaSaida,
-    vencimento: c.vencimento,
-    pagaEm: null,
-    situacao: "a_pagar",
-    valor: centavosDoDecimal(c.valor)!,
-    origem: { tipo: "avulsa" },
-    nova: true,
-    ...(c.observacao.trim() ? { observacao: c.observacao.trim() } : {}),
-  };
-}
-
-const orcamentoConsumido = (resumo: ResumoDoProjeto, comprometido: number): ResumoDoProjeto["orcamento"] =>
-  resumo.orcamento ? { valor: resumo.orcamento.valor, percentual: Math.round((comprometido / resumo.orcamento.valor) * 100), estourou: comprometido > resumo.orcamento.valor } : null;
-
-/** O resumo com o que se criou nesta sessão: a receber e a pagar sobem, o resultado previsto e o orçamento acompanham. */
-export function resumoComNovas(resumo: ResumoDoProjeto, entradas: readonly Entrada[], saidas: readonly Saida[]): ResumoDoProjeto {
-  if (!entradas.length && !saidas.length) return resumo;
-  const aReceber = resumo.aReceber + soma(entradas.map((e) => e.valor));
-  const aPagar = resumo.aPagar + soma(saidas.map((s) => s.valor));
-  const comprometido = resumo.comprometido + soma(saidas.map((s) => s.valor));
-  return { ...resumo, aReceber, aPagar, comprometido, resultadoPrevisto: resumo.recebido + aReceber - comprometido, orcamento: orcamentoConsumido(resumo, comprometido) };
-}
-
-/** O projeto com as entradas criadas nesta sessão primeiro: o resumo as conta e, no detalhe, as linhas as mostram. */
-export function comEntradasNovas<P extends Projeto>(p: P, novas: readonly Entrada[]): P {
-  if (!novas.length) return p;
-  const base = { ...p, resumo: resumoComNovas(p.resumo, novas, []), contagens: { ...p.contagens, entradas: p.contagens.entradas + novas.length } };
-  return ("entradas" in p ? { ...base, entradas: [...novas, ...(p as unknown as ProjetoCompleto).entradas] } : base) as P;
-}
-
-/** O projeto com as despesas criadas nesta sessão primeiro: o resumo, as saídas e os vencimentos passam a contá-las. */
-export function comSaidasNovas<P extends Projeto>(p: P, novas: readonly Saida[]): P {
-  if (!novas.length) return p;
-  const base = { ...p, resumo: resumoComNovas(p.resumo, [], novas), contagens: { ...p.contagens, saidas: p.contagens.saidas + novas.length } };
-  return ("saidas" in p ? { ...base, saidas: [...novas, ...(p as unknown as ProjetoCompleto).saidas] } : base) as P;
-}
-
-/** Os cartões do topo com o que mudou nos projetos mostrados por causa das criações desta sessão. */
-export function totaisComNovas(totais: TotaisDosProjetos, antes: readonly Projeto[], depois: readonly Projeto[]): TotaisDosProjetos {
-  const diferenca = (campo: (p: Projeto) => number) => soma(depois.map(campo)) - soma(antes.map(campo));
-  return {
-    ...totais,
-    aReceber: totais.aReceber + diferenca((p) => p.resumo.aReceber),
-    aPagar: totais.aPagar + diferenca((p) => p.resumo.aPagar),
-    acimaDoOrcamento: totais.acimaDoOrcamento + diferenca((p) => (p.resumo.orcamento?.estourou ? 1 : 0)),
-  };
-}
-
 // ---------------------------------------------------------------- barra do orçamento (no estilo da barra do Estoque)
 
 export type BarraDoOrcamento = {
@@ -617,7 +466,6 @@ export type VencimentoDoProjeto = {
   dias: number;
   prazo: string;
   tom: "perigo" | "alerta" | "neutro";
-  nova?: true;
 };
 
 const diaUtc = (iso: string) => { const [a, m, d] = iso.split("-").map(Number) as [number, number, number]; return Date.UTC(a, m - 1, d); };
@@ -636,9 +484,9 @@ export function prazoDoVencimento(dias: number): { prazo: string; tom: Venciment
  */
 export function vencimentosDoProjeto(p: Pick<ProjetoCompleto, "entradas" | "saidas">, hoje: string): VencimentoDoProjeto[] {
   const base = diaUtc(hoje);
-  const linha = (l: { id: string; codigo: string; descricao: string; valor: number; vencimento: string; nova?: true }, tipo: VencimentoDoProjeto["tipo"]): VencimentoDoProjeto => {
+  const linha = (l: { id: string; codigo: string; descricao: string; valor: number; vencimento: string }, tipo: VencimentoDoProjeto["tipo"]): VencimentoDoProjeto => {
     const dias = Math.round((diaUtc(l.vencimento) - base) / 86_400_000);
-    return { id: `${tipo}-${l.id}`, codigo: l.codigo, descricao: l.descricao, tipo, valor: l.valor, vencimento: l.vencimento, dias, ...prazoDoVencimento(dias), ...(l.nova ? { nova: true as const } : {}) };
+    return { id: `${tipo}-${l.id}`, codigo: l.codigo, descricao: l.descricao, tipo, valor: l.valor, vencimento: l.vencimento, dias, ...prazoDoVencimento(dias) };
   };
   return [
     ...p.entradas.filter((e) => e.situacao === "a_receber").map((e) => linha(e, "entrada")),

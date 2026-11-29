@@ -17,18 +17,12 @@ import { fechadaPeloPortaoDoFinanceiro, podeAbrirPagina } from "../app/lib/acess
 import {
   anelDoOrcamento,
   barraDoOrcamento,
-  centavosDoDecimal,
   centavosDoDecimalDaApi,
-  centavosDoTexto,
-  comEntradasNovas,
-  comSaidasNovas,
   consultaDosProjetos,
   contagemDasCompras,
   ehIdDeProjeto,
-  entradaNova,
   etapaDaCompra,
   GRUPOS_DA_SAIDA,
-  GRUPOS_PARA_ESCOLHER,
   hrefDoProjeto,
   hrefDosProjetos,
   iniciais,
@@ -38,18 +32,13 @@ import {
   notasDosTotais,
   notasDoResumo,
   prazoDoVencimento,
-  problemasDaNovaDespesa,
-  problemasDaNovaEntrada,
   projetoDoContrato,
   projetoDoResumo,
   projetosPorCliente,
   projetoVazio,
   reais,
   reaisNaNota,
-  resumoComNovas,
-  saidaNova,
   saidasPorGrupo,
-  totaisComNovas,
   usoDoMaterial,
   vencimentosDoProjeto,
   type Projeto,
@@ -284,8 +273,6 @@ describe("saídas por grupo: os do servidor, com Outras e A classificar, sem Fre
       "Material e equipamentos", "Mão de obra", "Serviços de terceiros", "Locação de equipamentos", "Impostos e taxas", "Outras despesas", "A classificar",
     ]);
     assert.equal(GRUPOS_DA_SAIDA.some((g) => /frete/i.test(g.rotulo) || (g.id as string) === "frete"), false);
-    assert.equal(GRUPOS_PARA_ESCOLHER.some((g) => g.id === "a_classificar"), false, "o formulário não oferece 'a classificar'");
-    assert.equal(GRUPOS_PARA_ESCOLHER.length, 6);
   });
 
   it("agrupa pela ordem fixa; o total e o percentual não contam a cancelada, que segue na lista do grupo", () => {
@@ -353,116 +340,6 @@ describe("valores em reais", () => {
     assert.equal(nbsp(reaisNaNota(99_999)), "R$ 999,99");
     assert.equal(nbsp(reaisNaNota(0)), "R$ 0,00");
     assert.equal(nbsp(reaisNaNota(-1_348_800)), "− R$ 13.488");
-  });
-});
-
-describe("nova entrada a partir do centro de custo (por enquanto só em memória)", () => {
-  const campos = { descricao: "4ª parcela · comissionamento", competencia: "2026-11", valor: "1.234,56", vencimento: "2026-12-20", observacao: "" };
-
-  it("o valor digitado vira centavos; vazio, zero ou inválido não serve", () => {
-    assert.equal(centavosDoTexto("1.234,56"), 123_456);
-    assert.equal(centavosDoTexto("890"), 89_000);
-    assert.equal(centavosDoTexto("0,5"), 50);
-    for (const ruim of ["", "0", "0,00", "abc", "1,234", "-5"]) assert.equal(centavosDoTexto(ruim), null, ruim);
-  });
-
-  it("pede descrição, competência, valor e vencimento, sem vencimento no passado", () => {
-    assert.deepEqual(problemasDaNovaEntrada(campos, "2026-11-27"), {});
-    const vazia = problemasDaNovaEntrada({ descricao: " ", competencia: "", valor: "", vencimento: "", observacao: "" }, "2026-11-27");
-    assert.deepEqual(Object.keys(vazia).sort(), ["competencia", "descricao", "valor", "vencimento"]);
-    assert.equal(problemasDaNovaEntrada({ ...campos, vencimento: "2026-11-26" }, "2026-11-27").vencimento, "o vencimento não pode ser antes de hoje.");
-  });
-
-  it("nasce a receber, marcada como nova, e entra no resumo da lista e do detalhe sem mexer no recebido", () => {
-    const nova = entradaNova(campos, 1);
-    assert.equal(nova.situacao, "a_receber");
-    assert.equal(nova.valor, 123_456);
-    assert.equal(nova.nova, true);
-    const lista = resumoDe(A_RESUMO);
-    const antes = lista.resumo;
-    const depois = comEntradasNovas(lista, [nova]);
-    assert.equal(depois.resumo.aReceber, antes.aReceber + 123_456);
-    assert.equal(depois.resumo.recebido, antes.recebido, "a receber não muda o recebido");
-    assert.equal(depois.resumo.resultado, antes.resultado);
-    assert.equal(depois.resumo.resultadoPrevisto, antes.resultadoPrevisto + 123_456);
-    assert.equal(depois.contagens.entradas, lista.contagens.entradas + 1);
-    assert.equal("entradas" in depois, false, "a lista não tem linhas");
-    assert.equal(comEntradasNovas(lista, []), lista, "sem novas, o mesmo projeto");
-    const detalhe = comEntradasNovas(completo(), [nova]);
-    assert.equal(detalhe.entradas[0], nova, "no detalhe, a nova vem primeiro");
-    assert.equal(detalhe.entradas.length, 4);
-    assert.equal(projetoVazio(comEntradasNovas(resumoDe(INTERNO_RESUMO), [nova])), false, "o projeto vazio deixa de ser vazio");
-  });
-});
-
-describe("nova despesa a partir do centro de custo (por enquanto só em memória)", () => {
-  const campos = { projetoId: id(10), categoria: "servicos" as const, favorecido: "Laudos & Cia", competencia: "2026-11", vencimento: "2026-12-05", descricao: "Laudo de aterramento", valor: "1234.56", observacao: "" };
-  const ids = [id(10), id(11), id(12)];
-
-  it("o valor do campo de moeda (decimal em reais) vira centavos; vazio, zero ou inválido não serve", () => {
-    assert.equal(centavosDoDecimal("1234.56"), 123_456);
-    assert.equal(centavosDoDecimal("890.00"), 89_000);
-    assert.equal(centavosDoDecimal("0.50"), 50);
-    assert.equal(centavosDoDecimal("25000"), 2_500_000);
-    for (const ruim of ["", "0", "0.00", "abc", "1,234", "-5.00", "1.234.56"]) assert.equal(centavosDoDecimal(ruim), null, ruim);
-  });
-
-  it("pede projeto, categoria, fornecedor, competência, vencimento, descrição e valor; só os grupos do formulário valem", () => {
-    assert.deepEqual(problemasDaNovaDespesa(campos, ids), {});
-    const vazia = problemasDaNovaDespesa({ projetoId: "", categoria: "", favorecido: " ", competencia: "", vencimento: "", descricao: " ", valor: "", observacao: "" }, ids);
-    assert.deepEqual(Object.keys(vazia).sort(), ["categoria", "competencia", "descricao", "favorecido", "projetoId", "valor", "vencimento"]);
-    assert.equal(problemasDaNovaDespesa({ ...campos, projetoId: "nao-existe" }, ids).projetoId, "escolha um projeto da lista.");
-    assert.equal(problemasDaNovaDespesa({ ...campos, vencimento: "2026-02-30" }, ids).vencimento, "escolha um vencimento válido.");
-    assert.equal(problemasDaNovaDespesa({ ...campos, categoria: "outras" }, ids).categoria, undefined);
-    assert.equal(problemasDaNovaDespesa({ ...campos, categoria: "a_classificar" }, ids).categoria, "escolha a categoria.");
-    assert.equal(problemasDaNovaDespesa({ ...campos, categoria: "frete" as never }, ids).categoria, "escolha a categoria.", "Frete saiu");
-  });
-
-  it("o vencimento no passado vale (a conta nasce vencida), como na conta a pagar do Financeiro", () => {
-    assert.deepEqual(problemasDaNovaDespesa({ ...campos, vencimento: "2026-01-10" }, ids), {});
-  });
-
-  it("nasce a pagar, avulsa e marcada como nova, e entra no resumo, no grupo e nos vencimentos", () => {
-    const nova = saidaNova(campos, 7);
-    assert.equal(nova.situacao, "a_pagar");
-    assert.equal(nova.valor, 123_456);
-    assert.equal(nova.grupo, "servicos");
-    assert.equal(nova.favorecido, "Laudos & Cia");
-    assert.deepEqual(nova.origem, { tipo: "avulsa" });
-    assert.equal(nova.nova, true);
-    const p = completo();
-    const depois = comSaidasNovas(p, [nova]);
-    assert.equal(depois.resumo.aPagar, p.resumo.aPagar + 123_456);
-    assert.equal(depois.resumo.gasto, p.resumo.gasto, "a pagar não muda o que já saiu");
-    assert.equal(depois.resumo.comprometido, p.resumo.comprometido + 123_456);
-    assert.equal(depois.resumo.resultadoPrevisto, p.resumo.resultadoPrevisto - 123_456);
-    assert.equal(depois.resumo.orcamento?.percentual, Math.round(((1_750_000 + 123_456) / 4_000_000) * 100));
-    assert.equal(saidasPorGrupo(depois).find((g) => g.grupo === "servicos")?.saidas[0]?.id, nova.id);
-    assert.equal(vencimentosDoProjeto(depois, "2026-11-27").some((v) => v.tipo === "saida" && v.nova === true && v.descricao === "Laudo de aterramento"), true);
-    assert.equal(comSaidasNovas(p, []), p, "sem novas, o mesmo projeto");
-  });
-
-  it("o resumo com novas fecha as contas e o orçamento estoura quando passa do limite", () => {
-    const r = resumoDe(ESTOURADO_RESUMO).resumo;
-    const com = resumoComNovas(r, [], [saidaNova({ ...campos, valor: "100.00" }, 1)]);
-    assert.equal(com.comprometido, 1_810_000);
-    assert.equal(com.orcamento?.percentual, 181);
-    assert.equal(com.orcamento?.estourou, true);
-    const semOrcamento = resumoDe(INTERNO_RESUMO).resumo;
-    assert.equal(resumoComNovas(semOrcamento, [entradaNova({ descricao: "x", competencia: "2026-11", valor: "10,00", vencimento: "2026-12-01", observacao: "" }, 2)], []).orcamento, null);
-  });
-
-  it("os cartões do topo acompanham o que se criou nos projetos mostrados", () => {
-    const antes = listaDoContrato(LISTA);
-    const nova = saidaNova({ ...campos, projetoId: id(10), valor: "100.00" }, 3);
-    const depois = antes.projetos.map((p) => (p.id === id(10) ? comSaidasNovas(p, [nova]) : p));
-    const t = totaisComNovas(antes.totais, antes.projetos, depois);
-    assert.equal(t.aPagar, antes.totais.aPagar + 10_000);
-    assert.equal(t.recebido, antes.totais.recebido);
-    assert.equal(t.acimaDoOrcamento, antes.totais.acimaDoOrcamento);
-    // Uma despesa que estoura o orçamento do projeto A entra na contagem dos acima do orçamento.
-    const grande = antes.projetos.map((p) => (p.id === id(10) ? comSaidasNovas(p, [saidaNova({ ...campos, valor: "30000.00" }, 4)]) : p));
-    assert.equal(totaisComNovas(antes.totais, antes.projetos, grande).acimaDoOrcamento, antes.totais.acimaDoOrcamento + 1);
   });
 });
 
