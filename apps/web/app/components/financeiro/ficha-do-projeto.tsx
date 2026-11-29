@@ -38,6 +38,10 @@ export function FichaDoProjeto({ projeto: p, outros, abre, hrefDe, aoFechar }: {
   const [aviso, setAviso] = useState<string | null>(null);
   const botoes = useRef<(HTMLButtonElement | null)[]>([]);
   const rolagem = useRef<HTMLElement | null>(null);
+  const quadro = useRef<HTMLDivElement | null>(null);
+  // O showModal() põe o foco no primeiro botão (Nova entrada), e o Chrome mostra o anel ao abrir pelo endereço.
+  // O foco inicial vai para o próprio quadro da ficha, sem anel: o primeiro Tab segue para a capa e as abas.
+  useEffect(() => { quadro.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 8000); return () => clearTimeout(t); }, [aviso]);
   // Trocar de aba ou de projeto volta ao topo do painel.
   useEffect(() => { rolagem.current?.scrollTo?.({ top: 0 }); }, [aba, p.id]);
@@ -61,7 +65,7 @@ export function FichaDoProjeto({ projeto: p, outros, abre, hrefDe, aoFechar }: {
   }
 
   return <Modal rotulo={`Centro de custo de ${p.nome}`} aoFechar={aoFechar} largura="larga" className={styles.modal}>
-    <div className={styles.layout}>
+    <div ref={quadro} tabIndex={-1} className={styles.layout}>
       <CapaDoProjeto projeto={p} abre={abre} acoes={<>
         <BotaoDaCapa tom="entrada" icone={<ArrowDownToLine />} rotulo="Nova entrada" curto="Entrada" onClick={() => setCriando("entrada")} />
         <BotaoDaCapa tom="saida" icone={<ArrowUpFromLine />} rotulo="Nova saída" curto="Saída" onClick={() => setCriando("saida")} />

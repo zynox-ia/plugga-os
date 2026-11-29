@@ -21,6 +21,8 @@
 /* A regra das fichas do sistema: peso de letra até 500. */
 .modal strong, .modal b { font-weight: 500; }
 .layout { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+/* O quadro recebe só o foco inicial (programático), nunca pelo Tab: sem anel. */
+.layout:focus { outline: none; }
 .rolagem { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 .rolagem:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: -2px; }
 
