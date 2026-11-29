@@ -141,6 +141,9 @@ jobs:
           # Categorias e contas correntes "(exemplo)" do Financeiro (PLU-365): o
           # e2e e as integrações precisam delas; só aqui, nunca em produção.
           SEED_SAMPLE_FINANCEIRO: "true"
+          # Fornecedores, obras e cliente com UC "(exemplo)" (PLU-365): os e2e de Compras,
+          # Obras e Usinas os usam; só aqui, nunca em produção.
+          SEED_SAMPLE_CADASTROS: "true"
         run: pnpm db:seed
 
       - name: Verify append-only database triggers

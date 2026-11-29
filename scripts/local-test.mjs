@@ -166,6 +166,7 @@ export function buildLocalTestEnvironment(sourceEnvironment = process.env) {
     SEED_ADMIN_PASSWORD: "local_test_only_seed_password_change_me",
     SEED_SAMPLE_TEAM: "false",
     SEED_SAMPLE_FINANCEIRO: "false",
+    SEED_SAMPLE_CADASTROS: "false",
   };
 }
 

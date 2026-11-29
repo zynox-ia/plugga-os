@@ -193,38 +193,44 @@ async function main() {
     }
   }
 
-// Cadastros de apoio de Compras, para a tela de novo pedido não abrir vazia
-  // numa máquina recém-semeada. O fornecedor é cadastro único das duas empresas
-  // (PLU-326); a obra ainda tem empresa. São dados sintéticos: nenhum
-  // fornecedor real, nenhum CNPJ verdadeiro.
+  // Cadastros de exemplo de Compras e da Engenharia, para a tela de novo pedido e as
+  // de Obras e Usinas não abrirem vazias numa máquina recém-semeada. O fornecedor é
+  // cadastro único das duas empresas (PLU-326); a obra ainda tem empresa. São dados
+  // sintéticos: nenhum fornecedor real, nenhum CNPJ verdadeiro.
+  //
+  // Ficam atrás de SEED_SAMPLE_CADASTROS (PLU-365): em ambiente real a equipe cadastra os
+  // dela, e o "(exemplo)" não pode aparecer nas listas. A CI e a máquina de quem
+  // desenvolve ligam a variável; sem ela, nada é criado.
+  if (process.env.SEED_SAMPLE_CADASTROS === 'true') {
   const fornecedoresDeExemplo = [
-    { nome: 'Elétrica Norte (exemplo)', categoria: 'material_eletrico' },
-    { nome: 'Suprimentos Manaus (exemplo)', categoria: 'escritorio' },
-    { nome: 'Materiais de Obra Amazonas (exemplo)', categoria: 'material_de_obra' },
-  ] as const;
+      { nome: 'Elétrica Norte (exemplo)', categoria: 'material_eletrico' },
+      { nome: 'Suprimentos Manaus (exemplo)', categoria: 'escritorio' },
+      { nome: 'Materiais de Obra Amazonas (exemplo)', categoria: 'material_de_obra' },
+    ] as const;
 
-  for (const fornecedor of fornecedoresDeExemplo) {
-    const existente = await prisma.fornecedor.findFirst({
-      where: { nome: fornecedor.nome },
-      select: { id: true },
-    });
-    if (!existente) {
-      await prisma.fornecedor.create({ data: { ...fornecedor } });
+    for (const fornecedor of fornecedoresDeExemplo) {
+      const existente = await prisma.fornecedor.findFirst({
+        where: { nome: fornecedor.nome },
+        select: { id: true },
+      });
+      if (!existente) {
+        await prisma.fornecedor.create({ data: { ...fornecedor } });
+      }
     }
-  }
 
-  const obrasDeExemplo = [
-    { companyId: 'plugga', nome: 'Subestação Santa Tereza (exemplo)' },
-    { companyId: 'waze', nome: 'Usina Jardim Floresta (exemplo)' },
-  ] as const;
+    const obrasDeExemplo = [
+      { companyId: 'plugga', nome: 'Subestação Santa Tereza (exemplo)' },
+      { companyId: 'waze', nome: 'Usina Jardim Floresta (exemplo)' },
+    ] as const;
 
-  for (const obra of obrasDeExemplo) {
-    const existente = await prisma.obra.findFirst({
-      where: { companyId: obra.companyId, nome: obra.nome },
-      select: { id: true },
-    });
-    if (!existente) {
-      await prisma.obra.create({ data: { ...obra } });
+    for (const obra of obrasDeExemplo) {
+      const existente = await prisma.obra.findFirst({
+        where: { companyId: obra.companyId, nome: obra.nome },
+        select: { id: true },
+      });
+      if (!existente) {
+        await prisma.obra.create({ data: { ...obra } });
+      }
     }
   }
 
@@ -396,17 +402,19 @@ async function main() {
   }
 
   // Cliente com UC para a Engenharia (PLU-347): a Nova usina e a Nova O.S. pedem a
-  // UC do cliente, e nenhuma tela cria UC. Sintético, criado só se não existir;
-  // o e2e das usinas o encontra pela busca "Cliente com UC".
-  const clienteComUc = await prisma.client.upsert({
-    where: { id: '00000000-0000-0000-0000-0000000000c2' },
-    update: {},
-    create: { id: '00000000-0000-0000-0000-0000000000c2', name: 'Cliente com UC (exemplo)', segment: 'opm' },
-  });
-  if (!(await prisma.consumerUnit.findFirst({ where: { clientId: clienteComUc.id, code: 'UC-E2E-0001' }, select: { id: true } }))) {
-    await prisma.consumerUnit.create({
-      data: { clientId: clienteComUc.id, code: 'UC-E2E-0001', distributor: 'Amazonas Energia', address: 'Manaus, AM' },
+  // UC do cliente, e nenhuma tela cria UC. Sintético, criado só se não existir; o e2e das
+  // usinas o encontra pela busca "Cliente com UC". Atrás de SEED_SAMPLE_CADASTROS (PLU-365).
+  if (process.env.SEED_SAMPLE_CADASTROS === 'true') {
+    const clienteComUc = await prisma.client.upsert({
+      where: { id: '00000000-0000-0000-0000-0000000000c2' },
+      update: {},
+      create: { id: '00000000-0000-0000-0000-0000000000c2', name: 'Cliente com UC (exemplo)', segment: 'opm' },
     });
+    if (!(await prisma.consumerUnit.findFirst({ where: { clientId: clienteComUc.id, code: 'UC-E2E-0001' }, select: { id: true } }))) {
+      await prisma.consumerUnit.create({
+        data: { clientId: clienteComUc.id, code: 'UC-E2E-0001', distributor: 'Amazonas Energia', address: 'Manaus, AM' },
+      });
+    }
   }
   // Premissas do estudo de eficiência energética (ADR/decisões 2026-08-08).
   // Idempotente como o resto do seed: reexecutar não sobrescreve uma versão já
