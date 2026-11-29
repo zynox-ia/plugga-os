@@ -20,14 +20,15 @@ export type ExportarRelatorioSalvoQuery = z.infer<typeof exportarRelatorioSalvoQ
 
 /**
  * `GET /financeiro/relatorios/exportar?formato=&modelo=…`: um relatório ainda não salvo; a definição vai na query, a
- * mesma do `/resultado`.
+ * mesma do `/resultado`. `nome` (opcional) é o título do arquivo: a ficha aberta exporta a definição que mostra, com o período
+ * já resolvido, e leva o nome do relatório.
  */
 export const exportarRelatorioQuerySchema = z.preprocess(
   (bruto) => {
     if (typeof bruto !== "object" || bruto === null || Array.isArray(bruto)) return bruto;
-    const { formato, ...definicao } = bruto as Record<string, unknown>;
-    return { formato, definicao };
+    const { formato, nome, ...definicao } = bruto as Record<string, unknown>;
+    return { formato, nome, definicao };
   },
-  z.object({ formato: formatoDeExportacaoSchema, definicao: resultadoDoRelatorioQuerySchema }).strict(),
+  z.object({ formato: formatoDeExportacaoSchema, nome: z.string().trim().min(1).max(100).optional(), definicao: resultadoDoRelatorioQuerySchema }).strict(),
 );
 export type ExportarRelatorioQuery = z.infer<typeof exportarRelatorioQuerySchema>;

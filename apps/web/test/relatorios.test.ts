@@ -8,7 +8,7 @@ import {
 
 import {
   atalhoDoPeriodo, categoriasComMovimento, comSinal, consultaDaDefinicao, diaDoInstanteEmManaus, diasDoPeriodo, empresaUnica, EXCEL_DISPONIVEL,
-  FORMATOS_DA_EXPORTACAO, itemDoContrato, ladosDoRelatorio, maiorCategoriaDoLado, mensagemDoErro, nomeDoArquivoBaixado, numerosDoCard, periodoDoItem, periodoLegivel,
+  FORMATOS_DA_EXPORTACAO, consultaDaExportacao, definicaoDaFicha, itemDoContrato, ladosDoRelatorio, maiorCategoriaDoLado, mensagemDoErro, nomeDoArquivoBaixado, numerosDoCard, periodoDoItem, periodoLegivel,
   podeMexerNoRelatorio, porcento, reais, resultadoDoContrato, resumoDaSelecao, tipoDoRelatorio,
 } from "../app/lib/relatorios.ts";
 
@@ -282,5 +282,38 @@ describe("autoria, exportação e erros", () => {
     assert.equal(mensagemDoErro({ mensagem: "sem permissão" }, "padrão"), "sem permissão");
     assert.equal(mensagemDoErro(null, "padrão"), "padrão");
     assert.equal(mensagemDoErro({ message: 42 }, "padrão"), "padrão");
+  });
+});
+
+describe("o recorte da ficha: expansão e arquivo leem o mesmo que ela mostra", () => {
+  it("o atalho vira os dias que o servidor resolveu quando o resultado chegou; antes dele, vale a definição capturada", () => {
+    const aberto = salvo({ filtros: { empresa: ["plugga"], categoria: ["2.01.01"] }, periodo: { atalho: "mes" } });
+    assert.deepEqual(definicaoDaFicha(aberto, null), { modelo: "categorias", filtros: aberto.filtros, periodo: { atalho: "mes" } });
+    // O mês virou depois: o resultado da ficha é de novembro, e o atalho "mes" de agora seria dezembro.
+    const recorte = definicaoDaFicha(aberto, { periodo: { de: "2026-11-01", ate: "2026-11-30" } });
+    assert.deepEqual(recorte.periodo, { de: "2026-11-01", ate: "2026-11-30" });
+    assert.deepEqual(recorte.filtros, aberto.filtros);
+  });
+
+  it("não depende da versão salva depois: a definição vem da ficha, não do banco", () => {
+    const aoAbrir = salvo({ nome: "Fechamento", filtros: { grupo: ["2.01"] }, periodo: { atalho: "anterior" } });
+    const recorte = definicaoDaFicha(aoAbrir, { periodo: { de: "2026-10-01", ate: "2026-10-31" } });
+    // Outra pessoa troca o filtro e o atalho do relatório salvo: o recorte da ficha aberta não muda.
+    salvo({ nome: "Fechamento", filtros: { grupo: ["2.05"] }, periodo: { atalho: "ano" } });
+    assert.deepEqual(recorte, { modelo: "categorias", filtros: { grupo: ["2.01"] }, periodo: { de: "2026-10-01", ate: "2026-10-31" } });
+  });
+
+  it("a exportação leva a definição, o período resolvido, o formato e o nome, e não o id do relatório", () => {
+    const recorte = definicaoDaFicha(salvo({ filtros: { empresa: ["plugga", "waze"], cliente: [ID] } }), { periodo: { de: "2026-11-01", ate: "2026-11-30" } });
+    const consulta = consultaDaExportacao(recorte, "csv", " Fechamento de novembro ");
+    assert.equal(consulta.get("modelo"), "categorias");
+    assert.equal(consulta.get("de"), "2026-11-01");
+    assert.equal(consulta.get("ate"), "2026-11-30");
+    assert.equal(consulta.get("atalho"), null);
+    assert.equal(consulta.get("empresa"), "plugga,waze");
+    assert.equal(consulta.get("cliente"), ID);
+    assert.equal(consulta.get("formato"), "csv");
+    assert.equal(consulta.get("nome"), "Fechamento de novembro");
+    assert.equal(exportarRelatorioQuerySchema.safeParse(Object.fromEntries(consulta)).success, true);
   });
 });

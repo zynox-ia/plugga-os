@@ -44,3 +44,17 @@ describe("Relatórios: o acesso às rotas de exportação (PLU-360, R5)", () => 
     }
   });
 });
+
+describe("Relatórios: a exportação por definição leva o nome do relatório (PLU-360, rev.)", () => {
+  it("repassa a definição, o formato e o nome ao serviço, e o arquivo sai como anexo sem cache", async () => {
+    const chamadas: unknown[][] = [];
+    const servico = { exportar: async (...args: unknown[]) => { chamadas.push(args); return { nome: "relatorio_x.csv", tipo: "text/csv", conteudo: Buffer.from("a") }; } };
+    const cabecalhos: Record<string, string> = {};
+    const res = { status: () => res, setHeader: (k: string, v: string) => { cabecalhos[k] = v; }, end: () => undefined };
+    const definicao = { modelo: "categorias", filtros: {}, periodo: { de: "2026-11-01", ate: "2026-11-30" } };
+    const controller = new RelatoriosExportacaoController(servico as never);
+    await controller.exportar({ formato: "csv", nome: "Fechamento", definicao } as never, res as never);
+    expect(chamadas).toEqual([[definicao, "csv", "Fechamento"]]);
+    expect(cabecalhos["Cache-Control"]).toBe("no-store");
+  });
+});

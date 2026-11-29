@@ -131,6 +131,28 @@ export function consultaDaDefinicao(definicao: Pick<DefinicaoDoRelatorio, "model
   return consulta;
 }
 
+type DefinicaoDaFicha = Pick<DefinicaoDoRelatorio, "modelo" | "filtros" | "periodo">;
+
+/**
+ * A definição que a ficha mostra: a do relatório como estava ao abrir, com o período já RESOLVIDO pelo servidor quando o
+ * resultado chegou (o atalho "mês" vira os dias de então). As expansões de categoria e o arquivo exportado usam esta
+ * definição, e não a versão salva mais recente nem o atalho de agora: se outra pessoa editar o relatório com a ficha
+ * aberta, ou o mês virar, a ficha, a categoria expandida e o arquivo continuam sendo o mesmo recorte. Os valores seguem
+ * atuais. Sem resultado ainda, vale a definição capturada ao abrir.
+ */
+export function definicaoDaFicha(relatorio: DefinicaoDaFicha, resultado: { periodo: { de: string; ate: string } } | null): DefinicaoDaFicha {
+  const { modelo, filtros } = relatorio;
+  return { modelo, filtros, periodo: resultado ? { de: resultado.periodo.de, ate: resultado.periodo.ate } : relatorio.periodo };
+}
+
+/** A consulta da exportação de uma definição (a rota `GET /financeiro/relatorios/exportar`): a definição, o formato e o nome do arquivo. */
+export function consultaDaExportacao(definicao: DefinicaoDaFicha, formato: "pdf" | "xlsx" | "csv", nome: string): URLSearchParams {
+  const consulta = consultaDaDefinicao(definicao);
+  consulta.set("formato", formato);
+  if (nome.trim()) consulta.set("nome", nome.trim());
+  return consulta;
+}
+
 // ---------------------------------------------------------------- o resultado, em centavos
 
 export type Linha = { chave: string; codigo: string | null; nome: string; natureza: NaturezaDeCategoria | null; total: number; quantidade: number };

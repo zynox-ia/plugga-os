@@ -2,10 +2,10 @@
 
 import { resultadoDoRelatorioSchema, type RelatorioSalvo } from "@plugga/shared";
 import { ArrowDownToLine, ArrowUpFromLine, Download, LayoutGrid, ListFilter, ListTree, Pencil, X, type LucideIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import {
-  baseDoRelatorio, categoriasComMovimento, consultaDaDefinicao, diasDoPeriodo, empresaUnica, FORMATOS_DA_EXPORTACAO, mensagemDoErro, nomeDoArquivoBaixado,
+  baseDoRelatorio, categoriasComMovimento, consultaDaDefinicao, consultaDaExportacao, definicaoDaFicha, diasDoPeriodo, empresaUnica, FORMATOS_DA_EXPORTACAO, mensagemDoErro, nomeDoArquivoBaixado,
   nomeDoAutor, obterModelo, periodoLegivel, resultadoDoContrato, rotulosDasBases, type FormatoDaExportacao, type Resultado,
 } from "../../lib/relatorios";
 import ficha from "../compras/ficha-do-pedido.module.css";
@@ -43,6 +43,8 @@ export function FichaDoRelatorio({ relatorio, hoje, podeEditar, aoEditar, aoFech
   const Icone = ICONE_DO_MODELO[modelo];
   const resultado = leitura.tipo === "pronto" ? leitura.resultado : null;
   // Cliente com fornecedor não deixa lado nenhum: a ficha diz isso, em vez de abas e cartões em branco.
+  // O recorte da ficha, fixo enquanto ela está aberta: as categorias e o arquivo leem este, não a última versão salva.
+  const recorte = useMemo(() => definicaoDaFicha(relatorio, resultado), [relatorio, resultado]);
   const semLados = resultado !== null && !resultado.entradas && !resultado.saidas;
 
   useEffect(() => {
@@ -127,18 +129,22 @@ export function FichaDoRelatorio({ relatorio, hoje, podeEditar, aoEditar, aoFech
             texto="Cliente e fornecedor juntos excluem os dois lados. Edite o relatório e escolha só um deles." /> : null}
           {resultado && !semLados && aba === "geral" ? <VisaoGeralDoRelatorio resultado={resultado}
             aoVer={(sentido: Sentido) => irPara(sentido === "entrada" ? "entradas" : "saidas")} /> : null}
-          {resultado?.entradas && !semLados && aba === "entradas" ? <LadoDoRelatorio sentido="entrada" secao={resultado.entradas} base={resultado.base} definicao={relatorio} /> : null}
-          {resultado?.saidas && !semLados && aba === "saidas" ? <LadoDoRelatorio sentido="saida" secao={resultado.saidas} base={resultado.base} definicao={relatorio} /> : null}
+          {resultado?.entradas && !semLados && aba === "entradas" ? <LadoDoRelatorio sentido="entrada" secao={resultado.entradas} base={resultado.base} definicao={recorte} /> : null}
+          {resultado?.saidas && !semLados && aba === "saidas" ? <LadoDoRelatorio sentido="saida" secao={resultado.saidas} base={resultado.base} definicao={recorte} /> : null}
           {resultado && !semLados && aba === "categorias" ? <PlanoDoRelatorio plano={resultado.plano} /> : null}
         </div>
       </section>
     </div>
-    {exportando ? <Exportar relatorio={relatorio} aoFechar={() => setExportando(false)} /> : null}
+    {exportando ? <Exportar nome={relatorio.nome} recorte={recorte} aoFechar={() => setExportando(false)} /> : null}
   </Modal>;
 }
 
-/** Exportar: PDF (o resumo) e CSV (todos os lançamentos) por download direto; o arquivo vem da API pelo proxy da própria origem. */
-function Exportar({ relatorio, aoFechar }: { relatorio: RelatorioSalvo; aoFechar: () => void }) {
+/**
+ * Exportar: PDF (o resumo) e CSV (todos os lançamentos) por download direto; o arquivo vem da API pelo proxy da própria origem.
+ * Leva a definição da ficha com o período resolvido (a rota de exportação por definição), para o arquivo ser o recorte que a
+ * ficha mostra mesmo que o relatório tenha sido editado por outra pessoa ou o mês tenha virado depois de aberta.
+ */
+function Exportar({ nome, recorte, aoFechar }: { nome: string; recorte: ReturnType<typeof definicaoDaFicha>; aoFechar: () => void }) {
   const [formato, setFormato] = useState<FormatoDaExportacao | "">("");
   const [baixando, setBaixando] = useState(false);
   const [falha, setFalha] = useState<string | null>(null);
@@ -148,7 +154,7 @@ function Exportar({ relatorio, aoFechar }: { relatorio: RelatorioSalvo; aoFechar
     setBaixando(true);
     setFalha(null);
     try {
-      const resposta = await fetch(`/api/financeiro/relatorios/salvos/${encodeURIComponent(relatorio.id)}/exportar?formato=${escolhido}`, { cache: "no-store" });
+      const resposta = await fetch(`/api/financeiro/relatorios/exportar?${consultaDaExportacao(recorte, escolhido, nome).toString()}`, { cache: "no-store" });
       if (!resposta.ok) { setFalha(mensagemDoErro(await resposta.json().catch(() => null), "Não foi possível gerar o arquivo. Tente de novo.")); return; }
       const url = URL.createObjectURL(await resposta.blob());
       const link = document.createElement("a");
