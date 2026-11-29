@@ -10,7 +10,7 @@ import styles from "./capa-do-projeto.module.css";
 import { ComprasDoProjeto, EntradasDoProjeto, MaterialDoProjeto, SaidasDoProjeto } from "./registros-do-projeto";
 import { VisaoGeralDoProjeto } from "./visao-geral-do-projeto";
 
-export function ProjetoDoCentroDeCusto({ projeto: p, outros, acaoEntrada, acaoSaida, aviso, hrefDe }: { projeto: Projeto; outros: readonly Projeto[]; acaoEntrada?: ReactNode; acaoSaida?: ReactNode; aviso?: ReactNode; hrefDe: (id: string) => string }) {
+export function ProjetoDoCentroDeCusto({ projeto: p, acaoEntrada, acaoSaida, aviso }: { projeto: Projeto; acaoEntrada?: ReactNode; acaoSaida?: ReactNode; aviso?: ReactNode }) {
   return <div className={estilosClientes.pagina}>
     <nav className={styles.voltar} aria-label="Voltar">
       <Link href={ROTA_DO_CENTRO_DE_CUSTO}><ArrowLeft size={14} aria-hidden="true" />Centro de custo</Link>
@@ -22,7 +22,7 @@ export function ProjetoDoCentroDeCusto({ projeto: p, outros, acaoEntrada, acaoSa
       <div className={styles.painel}>
         <section className={styles.visaoNaPagina} aria-labelledby="geral-titulo">
           <h2 id="geral-titulo">Visão geral</h2>
-          <VisaoGeralDoProjeto projeto={p} outros={outros} hrefDe={hrefDe} hoje={hojeEmManaus()} vazio={projetoVazio(p)} />
+          <VisaoGeralDoProjeto projeto={p} hoje={hojeEmManaus()} vazio={projetoVazio(p)} />
         </section>
         <EntradasDoProjeto projeto={p} acao={acaoEntrada} />
         <SaidasDoProjeto projeto={p} acao={acaoSaida} />

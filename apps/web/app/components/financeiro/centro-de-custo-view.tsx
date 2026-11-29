@@ -182,8 +182,7 @@ export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, pro
 
     <section id="centro-conteudo" className={`${estilosClientes.conteudo} ${styles.conteudo}`} role="tabpanel" aria-labelledby={`centro-visao-${filtros.visao}`}>{conteudo}</section>
 
-    {aberto ? <FichaDoProjeto key={aberto.id} projeto={aberto} outros={projetos.filter((p) => p.cliente.id === aberto.cliente.id && p.id !== aberto.id)}
-      hrefDe={hrefDaFicha} aoFechar={() => router.push(hrefDosProjetos(filtros), { scroll: false })} /> : null}
+    {aberto ? <FichaDoProjeto key={aberto.id} projeto={aberto} aoFechar={() => router.push(hrefDosProjetos(filtros), { scroll: false })} /> : null}
     {criandoDespesa ? <NovaDespesa projetos={projetos} aoFechar={() => setCriandoDespesa(false)}
       aoCriar={(projeto) => { setCriandoDespesa(false); setAviso(`Despesa criada em Lançamentos, vinculada a ${projeto.nome}.`); }} /> : null}
     {criandoPara ? <NovaEntradaDoProjeto projeto={criandoPara} aoFechar={() => setCriandoPara(null)}

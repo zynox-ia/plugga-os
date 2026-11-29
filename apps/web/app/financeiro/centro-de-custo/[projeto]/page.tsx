@@ -16,11 +16,10 @@ export default async function ProjetoDoCentroDeCustoPage({ params }: { params: P
     const { projeto: id } = await params;
     // A guarda vem antes de qualquer leitura, inclusive a dos exemplos.
     await exigirPagina(hrefDoProjeto(id));
-    const { PROJETOS_DE_EXEMPLO, projetoDeExemplo } = await import("../../../lib/prototipo-centro-de-custo-exemplos");
+    const { projetoDeExemplo } = await import("../../../lib/prototipo-centro-de-custo-exemplos");
     const projeto = projetoDeExemplo(id);
     if (!projeto) notFound();
-    const outros = PROJETOS_DE_EXEMPLO.filter((p) => p.cliente.id === projeto.cliente.id && p.id !== projeto.id);
-    return <PaginaDoProjeto projeto={projeto} outros={outros} />;
+    return <PaginaDoProjeto projeto={projeto} />;
   }
   notFound();
 }

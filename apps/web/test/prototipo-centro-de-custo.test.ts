@@ -467,8 +467,10 @@ describe("a ficha do projeto não leva a outras telas (PLU-362)", () => {
     assert.equal(/next\/link/.test(lerFonte("registros-do-projeto.tsx")), false, "registros-do-projeto não usa Link");
     // Na capa, o Link é só o do botão "Abrir em página inteira"; o nome do cliente é um <span>.
     assert.match(lerFonte("capa-do-projeto.tsx"), /<span className=\{styles\.cliente\}>\{p\.cliente\.nome\}<\/span>/);
-    // Na Visão geral, o único Link é o dos outros projetos do cliente (dentro do próprio Centro de custo).
-    assert.equal((lerFonte("visao-geral-do-projeto.tsx").match(/<Link\b/g) ?? []).length, 1);
-    assert.match(lerFonte("visao-geral-do-projeto.tsx"), /<Link href=\{hrefDe\(o\.id\)\}/);
+    // A Visão geral não tem Link nenhum: o cliente está só na capa e os dados do projeto são texto.
+    const visao = lerFonte("visao-geral-do-projeto.tsx");
+    assert.equal((visao.match(/<Link\b/g) ?? []).length, 0);
+    assert.equal(/next\/link|\boutros\b|hrefDe\b|AvatarDoCliente/.test(visao), false, "a Visão geral não repete o cliente nem lista outros projetos");
+    assert.match(visao, /aria-label="Dados do projeto"/);
   });
 });

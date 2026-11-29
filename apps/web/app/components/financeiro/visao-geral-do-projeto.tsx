@@ -1,5 +1,4 @@
 import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, Boxes, Building2, CalendarDays, ClipboardList, Clock, HardHat, Scale, ShoppingCart, TriangleAlert, Wallet } from "lucide-react";
-import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { ROTULO_DA_EMPRESA } from "../../lib/compras";
@@ -19,15 +18,15 @@ import {
   type Projeto,
   type VencimentoDoProjeto,
 } from "../../lib/prototipo-centro-de-custo";
-import { iconeDoProjeto, NotaEmLinhas, SeloDaSituacao } from "./centro-de-custo-partes";
-import { AvatarDoCliente, IconeDoMaterial } from "./ilustracoes-do-projeto";
+import { NotaEmLinhas } from "./centro-de-custo-partes";
+import { IconeDoMaterial } from "./ilustracoes-do-projeto";
 import { MiniEtapas } from "./registros-do-projeto";
 import styles from "./visao-geral-do-projeto.module.css";
 
 /**
  * A Visão geral da ficha do projeto (PLU-362): o resumo em bento (o Resultado em destaque, com a balança do
  * recebido e do gasto; Recebido e Gasto simétricos, cada um tingido de leve na cor do seu sentido; o Orçamento
- * num anel), os vencimentos em espelho (a receber × a pagar), o cartão do cliente com os outros projetos dele e
+ * num anel), os vencimentos em espelho (a receber × a pagar), os dados do projeto em grade e
  * os resumos de Material e Compras em listas com fio. Uma família de cartão só; a diferença vem do ícone e da
  * cor de acento. A ficha em modal e a página inteira usam a mesma.
  */
@@ -119,38 +118,28 @@ export function VencimentosEmEspelho({ projeto: p, hoje }: { projeto: Projeto; h
   })}</div>;
 }
 
-/** O cliente em cartão de visita (o avatar para identificar, os outros projetos dele) e os dados do projeto. */
-export function CartaoDoCliente({ projeto: p, outros, hrefDe }: { projeto: Projeto; outros: readonly Projeto[]; hrefDe: (id: string) => string }) {
+/** Uma célula da grade de dados: a marca do ícone à esquerda; o rótulo e o valor alinhados à direita dela. */
+function Dado({ icone, rotulo, children }: { icone: ReactNode; rotulo: string; children: ReactNode }) {
+  return <div className={styles.dado}>
+    <span className={styles.marcaPequena} aria-hidden="true">{icone}</span>
+    <dt>{rotulo}</dt>
+    <dd>{children}</dd>
+  </div>;
+}
+
+/** Os dados do projeto numa grade regular de seis células iguais (o cliente já está na capa). */
+export function DadosDoProjeto({ projeto: p }: { projeto: Projeto }) {
   const r = resumoDoProjeto(p);
-  const quantos = outros.length + 1;
-  return <section className={`${styles.bloco} ${styles.visita}`} aria-label="Cliente e dados do projeto">
-    <div className={styles.cliente}>
-      <div className={styles.clienteTopo}>
-        <AvatarDoCliente cliente={p.cliente} tamanho={48} className={styles.avatar} />
-        <span className={styles.clienteNome}>
-          <strong>{p.cliente.nome}</strong>
-          <small>Cliente · {quantos === 1 ? "1 projeto" : `${quantos} projetos`}</small>
-        </span>
-      </div>
-      {outros.length ? <ul className={styles.outros} aria-label={`Outros projetos de ${p.cliente.nome}`}>{outros.map((o) => {
-        const ro = resumoDoProjeto(o);
-        const Icone = iconeDoProjeto(o);
-        return <li key={o.id}><Link href={hrefDe(o.id)} scroll={false} className={styles.outro}>
-          <span className={styles.marca} aria-hidden="true"><Icone size={15} /></span>
-          <span className={styles.outroTexto}><strong>{o.nome}</strong><SeloDaSituacao situacao={o.situacao} pequeno /></span>
-          <span className={`${styles.outroResultado} ${ro.resultado < 0 ? styles.negativo : ""}`}>{reaisNaNota(ro.resultado)}</span>
-        </Link></li>;
-      })}</ul> : null}
-    </div>
-    <div className={styles.dadosCol}><dl className={styles.dados}>
-      <div><dt><Building2 size={13} aria-hidden="true" />Empresa</dt><dd><span className={`${styles.empresa} ${p.empresa === "waze" ? styles.waze : ""}`}>{ROTULO_DA_EMPRESA[p.empresa]}</span></dd></div>
-      <div><dt><ClipboardList size={13} aria-hidden="true" />Tipo</dt><dd>{ROTULO_DA_CLASSE[p.classe]}</dd></div>
-      <div><dt><CalendarDays size={13} aria-hidden="true" />Início</dt><dd>{p.inicio ? dataCurta(p.inicio) : "—"}</dd></div>
-      <div><dt><HardHat size={13} aria-hidden="true" />Responsável</dt><dd>{p.responsavel ? <span className={styles.responsavel}><span className={styles.iniciais} aria-hidden="true">{iniciais(p.responsavel)}</span><span className={styles.nomeResponsavel}>{p.responsavel}</span></span> : "—"}</dd></div>
-      <div><dt><Wallet size={13} aria-hidden="true" />Orçamento</dt><dd>{p.orcamento ? reais(p.orcamento) : "Sem orçamento"}</dd></div>
-      <div><dt><Scale size={13} aria-hidden="true" />Resultado previsto</dt><dd className={r.resultadoPrevisto < 0 ? styles.negativo : undefined}>{reais(r.resultadoPrevisto)}</dd></div>
+  return <section className={styles.bloco} aria-label="Dados do projeto">
+    <h3 className={styles.cabecalho}><span className={styles.marca} aria-hidden="true"><ClipboardList size={16} /></span>Dados do projeto</h3>
+    <dl className={styles.dados}>
+      <Dado icone={<Building2 size={15} />} rotulo="Empresa"><span className={`${styles.empresa} ${p.empresa === "waze" ? styles.waze : ""}`}>{ROTULO_DA_EMPRESA[p.empresa]}</span></Dado>
+      <Dado icone={<ClipboardList size={15} />} rotulo="Tipo">{ROTULO_DA_CLASSE[p.classe]}</Dado>
+      <Dado icone={<CalendarDays size={15} />} rotulo="Início">{p.inicio ? dataCurta(p.inicio) : "—"}</Dado>
+      <Dado icone={<HardHat size={15} />} rotulo="Responsável">{p.responsavel ? <span className={styles.responsavel}><span className={styles.iniciais} aria-hidden="true">{iniciais(p.responsavel)}</span><span className={styles.nomeResponsavel}>{p.responsavel}</span></span> : "—"}</Dado>
+      <Dado icone={<Wallet size={15} />} rotulo="Orçamento">{p.orcamento ? reais(p.orcamento) : "Sem orçamento"}</Dado>
+      <Dado icone={<Scale size={15} />} rotulo="Resultado previsto"><span className={r.resultadoPrevisto < 0 ? styles.negativo : undefined}>{reais(r.resultadoPrevisto)}</span></Dado>
     </dl>
-    </div>
   </section>;
 }
 
@@ -203,8 +192,8 @@ export function VazioDoProjeto() {
   </section>;
 }
 
-export function VisaoGeralDoProjeto({ projeto: p, outros, hrefDe, hoje, vazio, aoVerTodos }: {
-  projeto: Projeto; outros: readonly Projeto[]; hrefDe: (id: string) => string; hoje: string; vazio: boolean;
+export function VisaoGeralDoProjeto({ projeto: p, hoje, vazio, aoVerTodos }: {
+  projeto: Projeto; hoje: string; vazio: boolean;
   aoVerTodos?: (lado: LadoDaFicha) => void;
 }) {
   const temMaterial = p.material.length > 0;
@@ -212,7 +201,7 @@ export function VisaoGeralDoProjeto({ projeto: p, outros, hrefDe, hoje, vazio, a
   return <div className={styles.visao}>
     <ResumoDoProjeto projeto={p} />
     {vazio ? <VazioDoProjeto /> : <VencimentosEmEspelho projeto={p} hoje={hoje} />}
-    <CartaoDoCliente projeto={p} outros={outros} hrefDe={hrefDe} />
+    <DadosDoProjeto projeto={p} />
     {temMaterial || temCompras ? <div className={`${styles.dupla} ${temMaterial && temCompras ? "" : styles.dupla1}`}>
       {temMaterial ? <MaterialEmResumo projeto={p} aoVerTodos={aoVerTodos} /> : null}
       {temCompras ? <ComprasEmResumo projeto={p} aoVerTodos={aoVerTodos} /> : null}

@@ -22,11 +22,8 @@ type Aba = "geral" | LadoDaFicha;
  * A ficha em modal abre a partir do card ou do endereço compartilhável `?projeto=`.
  * As ações em Entradas e Saídas preenchem o cliente e o projeto no formulário correspondente.
  */
-export function FichaDoProjeto({ projeto: p, outros, hrefDe, aoFechar }: {
+export function FichaDoProjeto({ projeto: p, aoFechar }: {
   projeto: Projeto;
-  outros: readonly Projeto[];
-  /** O endereço da ficha de outro projeto (a lista por baixo, com a ficha dele aberta). */
-  hrefDe: (id: string) => string;
   aoFechar: () => void;
 }) {
   const id = useId();
@@ -81,7 +78,7 @@ export function FichaDoProjeto({ projeto: p, outros, hrefDe, aoFechar }: {
       <section ref={rolagem} id={`${id}-painel`} role="tabpanel" aria-labelledby={`${id}-${aba}`} tabIndex={0} className={styles.rolagem}>
         {aviso ? <p role="status" className={`aviso aviso--sucesso ${styles.aviso}`}>{aviso}</p> : null}
         <div className={styles.painel}>
-          {aba === "geral" ? <VisaoGeralDoProjeto projeto={p} outros={outros} hrefDe={hrefDe} hoje={hojeEmManaus()} vazio={projetoVazio(p)} aoVerTodos={irPara} /> : null}
+          {aba === "geral" ? <VisaoGeralDoProjeto projeto={p} hoje={hojeEmManaus()} vazio={projetoVazio(p)} aoVerTodos={irPara} /> : null}
           {aba === "entradas" ? <EntradasDoProjeto projeto={p}
             acao={<Button icon={<Plus size={16} />} onClick={() => setCriando("entrada")}>Nova entrada</Button>} /> : null}
           {aba === "saidas" ? <SaidasDoProjeto projeto={p}

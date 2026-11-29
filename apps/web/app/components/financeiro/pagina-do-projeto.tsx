@@ -3,14 +3,14 @@
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { comEntradasNovas, comSaidasNovas, hrefDoProjeto, type Projeto } from "../../lib/prototipo-centro-de-custo";
+import { comEntradasNovas, comSaidasNovas, type Projeto } from "../../lib/prototipo-centro-de-custo";
 import { Button } from "../ui";
 import { NovaDespesa, saidasNovasDe, useSaidasNovas } from "./nova-despesa";
 import { entradasNovasDe, NovaEntradaDoProjeto, useEntradasNovas } from "./nova-entrada-do-projeto";
 import { ProjetoDoCentroDeCusto } from "./projeto-do-centro-de-custo";
 
 /** Página inteira do projeto, com criação de entradas e saídas nas respectivas seções. */
-export function PaginaDoProjeto({ projeto, outros }: { projeto: Projeto; outros: readonly Projeto[] }) {
+export function PaginaDoProjeto({ projeto }: { projeto: Projeto }) {
   const novas = useEntradasNovas();
   const despesasNovas = useSaidasNovas();
   const [criando, setCriando] = useState<"entrada" | "saida" | null>(null);
@@ -18,7 +18,7 @@ export function PaginaDoProjeto({ projeto, outros }: { projeto: Projeto; outros:
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 8000); return () => clearTimeout(t); }, [aviso]);
   const p = comSaidasNovas(comEntradasNovas(projeto, entradasNovasDe(novas, projeto.id)), saidasNovasDe(despesasNovas, projeto.id));
   return <>
-    <ProjetoDoCentroDeCusto projeto={p} outros={outros} hrefDe={hrefDoProjeto}
+    <ProjetoDoCentroDeCusto projeto={p}
       acaoEntrada={<Button icon={<Plus size={16} />} onClick={() => setCriando("entrada")}>Nova entrada</Button>}
       acaoSaida={<Button icon={<Plus size={16} />} onClick={() => setCriando("saida")}>Nova saída</Button>}
       aviso={aviso ? <p className="aviso aviso--sucesso" role="status">{aviso}</p> : null} />
