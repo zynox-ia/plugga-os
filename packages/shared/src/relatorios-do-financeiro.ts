@@ -633,3 +633,66 @@ export const opcoesDosRelatoriosSchema = z.object({
   contas: listaDeOpcoes(pessoaOuCoisa.extend({ empresa: companyKeySchema })),
 });
 export type OpcoesDosRelatorios = z.infer<typeof opcoesDosRelatoriosSchema>;
+
+// ---------------------------------------------------------------- consultas HTTP do motor (R3a)
+
+/** Os filtros em lista viajam na query separados por vírgula (`empresa=plugga,waze`); a chave repetida também vale. */
+const FILTROS_EM_LISTA: ReadonlySet<string> = new Set(["empresa", "grupo", "categoria", "cliente", "fornecedor", "projeto", "conta"]);
+const CAMPOS_DO_PERIODO = ["atalho", "de", "ate"] as const;
+
+function emLista(valor: unknown): unknown {
+  const partes = (Array.isArray(valor) ? valor : [valor]).flatMap((parte) => (typeof parte === "string" ? parte.split(",") : [parte]));
+  return partes.map((parte) => (typeof parte === "string" ? parte.trim() : parte)).filter((parte) => parte !== "");
+}
+
+/**
+ * A definição de um relatório como a query a leva: `modelo`, o período (`atalho` OU `de` e `ate`) e os filtros soltos
+ * (`base`, `empresa=plugga,waze`, `fornecedor=id,id`...). `reservadas` são as chaves que a rota lê à parte. Qualquer
+ * outra chave vai para os filtros, onde o modelo a recusa.
+ */
+function definicaoDaQuery(bruto: unknown, reservadas: readonly string[] = []): unknown {
+  if (typeof bruto !== "object" || bruto === null || Array.isArray(bruto)) return bruto;
+  const query = bruto as Record<string, unknown>;
+  const periodo: Record<string, unknown> = {};
+  const filtros: Record<string, unknown> = {};
+  for (const [chave, valor] of Object.entries(query)) {
+    if (chave === "modelo" || reservadas.includes(chave)) continue;
+    if ((CAMPOS_DO_PERIODO as readonly string[]).includes(chave)) periodo[chave] = valor;
+    else filtros[chave] = FILTROS_EM_LISTA.has(chave) ? emLista(valor) : valor;
+  }
+  return { modelo: query.modelo, filtros, periodo };
+}
+
+/** `GET /financeiro/relatorios/resultado`: a definição do relatório na query, validada como a do relatório salvo. */
+export const resultadoDoRelatorioQuerySchema = z.preprocess((bruto) => definicaoDaQuery(bruto), definicaoDoRelatorioSchema);
+export type ResultadoDoRelatorioQuery = DefinicaoDoRelatorio;
+
+/**
+ * `GET /financeiro/relatorios/resultado/lancamentos`: a definição do relatório, o lado e as chaves (opacas) do grupo e
+ * da linha que o resultado devolveu. O servidor refaz a chave no banco, sem interpretá-la.
+ */
+export const lancamentosDaLinhaQuerySchema = z.preprocess(
+  (bruto) => {
+    const definicao = definicaoDaQuery(bruto, ["lado", "chaveDoGrupo", "chaveDaLinha"]);
+    if (typeof bruto !== "object" || bruto === null || Array.isArray(bruto)) return definicao;
+    const { lado, chaveDoGrupo, chaveDaLinha } = bruto as Record<string, unknown>;
+    return { definicao, lado, chaveDoGrupo, chaveDaLinha };
+  },
+  z.object({
+    definicao: definicaoDoRelatorioSchema,
+    lado: tipoDeLancamentoSchema,
+    chaveDoGrupo: z.string().min(1).max(300),
+    chaveDaLinha: z.string().min(1).max(300),
+  }).strict(),
+);
+export type LancamentosDaLinhaQuery = z.infer<typeof lancamentosDaLinhaQuerySchema>;
+
+/** `GET /financeiro/relatorios/opcoes`: as empresas estreitam o plano, os projetos e as contas; a busca olha o nome nas quatro listas. */
+export const opcoesDosRelatoriosQuerySchema = z.preprocess(
+  (bruto) => (typeof bruto === "object" && bruto !== null && !Array.isArray(bruto) && "empresa" in bruto ? { ...bruto, empresa: emLista((bruto as { empresa: unknown }).empresa) } : bruto),
+  z.object({
+    empresa: z.array(companyKeySchema).max(2).optional(),
+    busca: z.string().trim().max(100).optional(),
+  }).strict(),
+);
+export type OpcoesDosRelatoriosQuery = z.infer<typeof opcoesDosRelatoriosQuerySchema>;
