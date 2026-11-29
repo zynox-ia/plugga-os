@@ -273,11 +273,11 @@ describe.skipIf(!HABILITADO)("relatórios salvos do financeiro no Postgres", () 
     // Direto no banco, em massa e no passado (2001–2002), para a lista real não mudar para as outras suítes: o modelo é o mais
     // antigo, atrás de 205 relatórios; 205 modelos de massa mostram o teto próprio dos modelos.
     // (O gatilho do banco leva o updated_at a now() em todo UPDATE; por isso o antigo já nasce no passado.)
-    const [{ id: idDoAntigo }] = await prisma.$queryRaw<{ id: string }[]>`
+    const [inserido] = await prisma.$queryRaw<{ id: string }[]>`
       INSERT INTO relatorios_do_financeiro (criado_por_id, especie, nome, modelo, filtros, atalho, created_at, updated_at)
       VALUES (${pessoas.autor}::uuid, 'modelo', ${nome("modelo antigo")}, 'fluxo', '{}'::jsonb, 'mes', timestamptz '2001-01-01 00:00:00+00', timestamptz '2001-01-01 00:00:00+00')
       RETURNING id::text`;
-    const antigo = { id: idDoAntigo! };
+    const antigo = { id: inserido!.id };
     const massa = (especie: string, quantos: number, inicio: string) => prisma.$executeRaw`
       INSERT INTO relatorios_do_financeiro (criado_por_id, especie, nome, modelo, filtros, atalho, created_at, updated_at)
       SELECT ${pessoas.autor}::uuid, ${especie}, ${marca} || ' massa ' || ${especie} || ' ' || n, 'categorias', '{}'::jsonb, 'mes',
