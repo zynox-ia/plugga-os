@@ -36,7 +36,7 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
   const financeiro = new PrismaFinanceiroRepository(prisma, auditoria);
   const papel = papelNoFinanceiro({ plataforma: "admin", departamentos: [] });
   const marca = `w3-${randomUUID().slice(0, 8)}`;
-  const sessoes = { admin: randomBytes(32).toString("hex"), comprador: randomBytes(32).toString("hex"), outro: randomBytes(32).toString("hex") };
+  const sessoes = { admin: randomBytes(32).toString("hex"), comprador: randomBytes(32).toString("hex"), outro: randomBytes(32).toString("hex"), soCentro: randomBytes(32).toString("hex"), contasAPagar: randomBytes(32).toString("hex") };
   const pessoas = {} as Record<keyof typeof sessoes, AuthPrincipal>;
   let fornecedorId: string;
   const como = <T>(quem: keyof typeof sessoes, fazer: () => Promise<T>) => contextoBanco.run({ sessionHash: sessoes[quem], agentHash: undefined }, fazer);
@@ -80,6 +80,9 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       // O comprador só tem Compras (não lê o Financeiro); o outro só tem Estoque.
       if (quem === "comprador") await prisma.userDepartamento.create({ data: { userId: pessoa.id, departamento: "suprimentos", nivel: "gerente", telas: ["suprimentos.compras"] } });
       if (quem === "outro") await prisma.userDepartamento.create({ data: { userId: pessoa.id, departamento: "suprimentos", nivel: "membro", telas: ["suprimentos.estoque"] } });
+      // Quem tem só o Centro de custo lê o custo dos projetos, não as contas a pagar; quem tem Contas a pagar lê as contas.
+      if (quem === "soCentro") await prisma.userDepartamento.create({ data: { userId: pessoa.id, departamento: "financeiro", nivel: "membro", telas: ["financeiro.centro-de-custo"] } });
+      if (quem === "contasAPagar") await prisma.userDepartamento.create({ data: { userId: pessoa.id, departamento: "financeiro", nivel: "membro", telas: ["financeiro.pagar"] } });
       await prisma.session.create({ data: { userId: pessoa.id, tokenHash: sessoes[quem], expiresAt: new Date(Date.now() + 3_600_000), absoluteExpiresAt: new Date(Date.now() + 7_200_000) } });
       pessoas[quem] = { id: pessoa.id, kind: "user", acesso: { plataforma: quem === "admin" ? "admin" : null, departamentos: [] } } as AuthPrincipal;
     }
@@ -472,6 +475,9 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       await expect(mudarProjeto((await contaDe(coerente)).id, obras.b)).rejects.toThrow(/PROJETO_DA_CONTA_DA_COMPRA_NAO_MUDA/);
       // A lista é de quem tem Contas a pagar ou o Centro de custo: quem só tem Compras não a lê.
       expect(await comoRuntime("comprador", (tx) => tx.$queryRaw`SELECT conta_id FROM plugga_security.contas_da_compra_sem_projeto()`)).toEqual([]);
+      // Quem tem SÓ o Centro de custo não lê as contas sem projeto (número, valor, cancelamento): isso é de Contas a pagar.
+      expect(await comoRuntime("soCentro", (tx) => tx.$queryRaw`SELECT conta_id FROM plugga_security.contas_da_compra_sem_projeto()`)).toEqual([]);
+      expect((await comoRuntime("contasAPagar", (tx) => tx.$queryRaw<{ pedido_id: string }[]>`SELECT pedido_id FROM plugga_security.contas_da_compra_sem_projeto()`)).map((l) => l.pedido_id)).toContain(incoerente);
       expect((await comoRuntime("admin", (tx) => tx.$queryRaw<{ pedido_id: string }[]>`SELECT pedido_id FROM plugga_security.contas_da_compra_sem_projeto()`)).map((l) => l.pedido_id)).toContain(incoerente);
     }, PRAZO_MS);
 
