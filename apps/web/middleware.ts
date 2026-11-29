@@ -185,12 +185,12 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
 
 /**
  * Fora do matcher, além dos estáticos: as rotas de UPLOAD das notas fiscais (e a ação registrar_nf da ficha, que leva o arquivo da
- * nota). O Next 15 clona o corpo da requisição para o middleware com teto de 10 MiB (`middlewareClientMaxBodySize`) e, acima dele,
- * o clone trunca: a rota receberia só o começo de um PDF válido de até 25 MB. Sem o middleware, o corpo chega inteiro, em stream,
- * ao proxy (app/lib/proxy.ts), que já faz o que o middleware fazia em /api: o portão do Financeiro sobre o destino montado (404 com
- * o envelope), a conferência de origem, o cookie de sessão repassado à API e o teto de bytes REAIS do corpo. O matcher precisa ser
+ * nota) e as da Engenharia que aceitam arquivo acima de 10 MiB (foto e PDF da O.S., documento da obra, print da conferência; PLU-365).
+ * O Next 15 clona o corpo da requisição para o middleware com teto de 10 MiB (`middlewareClientMaxBodySize`) e, acima dele,
+ * o clone trunca: a rota receberia só o começo de um PDF válido de até 25 MB (50 MB, no documento da obra). Sem o middleware, o corpo chega inteiro, em stream,
+ * ao proxy (app/lib/proxy.ts), que já faz o que o middleware fazia em /api: a conferência de origem, o cookie de sessão repassado à API e o teto de bytes REAIS do corpo. O matcher precisa ser
  * um literal (o Next o analisa estaticamente); test/middleware-matcher.test.ts confere quem fica fora.
  */
 export const config = {
-  matcher: ["/((?!_next|brand|fonts|favicon.ico|api/financeiro/notas-fiscais(?:/|$)|api/financeiro/lancamentos/[^/]+/acoes$).*)"],
+  matcher: ["/((?!_next|brand|fonts|favicon.ico|api/financeiro/notas-fiscais(?:/|$)|api/financeiro/lancamentos/[^/]+/acoes$|api/engenharia/obras/[^/]+/documentos$|api/engenharia/ordens-de-servico/[^/]+/(?:fotos|termo/pdf-assinado)$|api/engenharia/monitoramento/[^/]+/conferir$).*)"],
 };

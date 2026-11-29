@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 /**
  * O Next 15 clona o corpo da requisição para o middleware, com teto de 10 MiB: acima disso o clone trunca e a rota recebe só o
  * começo. As rotas de upload das notas fiscais (até 25 MB) ficam FORA do matcher: o corpo chega inteiro, em stream, ao proxy, que
- * já faz tudo o que o middleware fazia para /api (portão do Financeiro, origem, cookie, 404 com envelope) e conta os bytes reais.
+ * já faz tudo o que o middleware fazia para /api (origem, cookie, 404 com envelope) e conta os bytes reais.
  */
 const { pathToRegexp } = createRequire(import.meta.url)("next/dist/compiled/path-to-regexp") as { pathToRegexp: (caminho: string) => RegExp };
 // O middleware importa next/server (não carrega no node --test): o matcher é lido do texto, e tem de ser um literal (o Next o analisa estaticamente).
@@ -26,6 +26,28 @@ describe("o middleware não vê o corpo dos uploads das notas fiscais (PLU-361)"
       `/api/financeiro/lancamentos/${ID}/acoes`,
     ]) {
       assert.equal(passaPeloMiddleware(caminho), false, caminho);
+    }
+  });
+
+  it("as rotas de upload da Engenharia que passam de 10 MiB também ficam fora do matcher (PLU-365)", () => {
+    for (const caminho of [
+      `/api/engenharia/obras/${ID}/documentos`,
+      `/api/engenharia/ordens-de-servico/${ID}/fotos`,
+      `/api/engenharia/ordens-de-servico/${ID}/termo/pdf-assinado`,
+      "/api/engenharia/monitoramento/solarman/conferir",
+    ]) {
+      assert.equal(passaPeloMiddleware(caminho), false, caminho);
+    }
+  });
+
+  it("o resto da Engenharia segue pelo middleware: leituras, ações, termo na tela, importação da planilha e nomes parecidos (PLU-365)", () => {
+    for (const caminho of [
+      "/engenharia/obras", `/api/engenharia/obras/${ID}`, `/api/engenharia/obras/${ID}/documentos/${ID}`, `/api/engenharia/obras/${ID}/documentos/x`,
+      `/api/engenharia/ordens-de-servico/${ID}/acoes`, `/api/engenharia/ordens-de-servico/${ID}/termo`, `/api/engenharia/ordens-de-servico/${ID}/fotos/x`,
+      `/api/engenharia/ordens-de-servico/${ID}/arquivos/${ID}`, "/api/engenharia/usinas/importacao", "/api/engenharia/monitoramento",
+      "/api/engenharia/monitoramento/solarman/conferir/x", "/api/engenharia/monitoramento/conferencias/x/print",
+    ]) {
+      assert.equal(passaPeloMiddleware(caminho), true, caminho);
     }
   });
 
