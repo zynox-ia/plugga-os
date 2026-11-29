@@ -13,7 +13,7 @@ import { BotaoDaCapa, CapaDoProjeto } from "./capa-do-projeto";
 import styles from "./capa-do-projeto.module.css";
 import { NovaDespesa } from "./nova-despesa";
 import { NovaEntradaDoProjeto } from "./nova-entrada-do-projeto";
-import { ComprasDoProjeto, EntradasDoProjeto, MaterialDoProjeto, SaidasDoProjeto, type TelasDeOrigem } from "./registros-do-projeto";
+import { ComprasDoProjeto, EntradasDoProjeto, MaterialDoProjeto, SaidasDoProjeto } from "./registros-do-projeto";
 import { VisaoGeralDoProjeto, type LadoDaFicha } from "./visao-geral-do-projeto";
 
 type Aba = "geral" | LadoDaFicha;
@@ -22,10 +22,9 @@ type Aba = "geral" | LadoDaFicha;
  * A ficha em modal abre a partir do card ou do endereço compartilhável `?projeto=`.
  * As ações em Entradas e Saídas preenchem o cliente e o projeto no formulário correspondente.
  */
-export function FichaDoProjeto({ projeto: p, outros, abre, hrefDe, aoFechar }: {
+export function FichaDoProjeto({ projeto: p, outros, hrefDe, aoFechar }: {
   projeto: Projeto;
   outros: readonly Projeto[];
-  abre: TelasDeOrigem;
   /** O endereço da ficha de outro projeto (a lista por baixo, com a ficha dele aberta). */
   hrefDe: (id: string) => string;
   aoFechar: () => void;
@@ -66,7 +65,7 @@ export function FichaDoProjeto({ projeto: p, outros, abre, hrefDe, aoFechar }: {
 
   return <Modal rotulo={`Centro de custo de ${p.nome}`} aoFechar={aoFechar} largura="larga" className={styles.modal}>
     <div ref={quadro} tabIndex={-1} className={styles.layout}>
-      <CapaDoProjeto projeto={p} abre={abre} acoes={<>
+      <CapaDoProjeto projeto={p} acoes={<>
         <BotaoDaCapa redondo icone={<Maximize2 />} rotulo="Abrir em página inteira" href={hrefDoProjeto(p.id)} />
         <FecharModal>{(fechar) => <BotaoDaCapa redondo icone={<X />} rotulo="Fechar" onClick={fechar} />}</FecharModal>
       </>} />
@@ -82,13 +81,13 @@ export function FichaDoProjeto({ projeto: p, outros, abre, hrefDe, aoFechar }: {
       <section ref={rolagem} id={`${id}-painel`} role="tabpanel" aria-labelledby={`${id}-${aba}`} tabIndex={0} className={styles.rolagem}>
         {aviso ? <p role="status" className={`aviso aviso--sucesso ${styles.aviso}`}>{aviso}</p> : null}
         <div className={styles.painel}>
-          {aba === "geral" ? <VisaoGeralDoProjeto projeto={p} outros={outros} abre={abre} hrefDe={hrefDe} hoje={hojeEmManaus()} vazio={projetoVazio(p)} aoVerTodos={irPara} /> : null}
-          {aba === "entradas" ? <EntradasDoProjeto projeto={p} abre={abre}
+          {aba === "geral" ? <VisaoGeralDoProjeto projeto={p} outros={outros} hrefDe={hrefDe} hoje={hojeEmManaus()} vazio={projetoVazio(p)} aoVerTodos={irPara} /> : null}
+          {aba === "entradas" ? <EntradasDoProjeto projeto={p}
             acao={<Button icon={<Plus size={16} />} onClick={() => setCriando("entrada")}>Nova entrada</Button>} /> : null}
-          {aba === "saidas" ? <SaidasDoProjeto projeto={p} abre={abre}
+          {aba === "saidas" ? <SaidasDoProjeto projeto={p}
             acao={<Button icon={<Plus size={16} />} onClick={() => setCriando("saida")}>Nova saída</Button>} /> : null}
-          {aba === "material" ? <MaterialDoProjeto projeto={p} abre={abre} /> : null}
-          {aba === "compras" ? <ComprasDoProjeto projeto={p} abre={abre} /> : null}
+          {aba === "material" ? <MaterialDoProjeto projeto={p} /> : null}
+          {aba === "compras" ? <ComprasDoProjeto projeto={p} /> : null}
         </div>
       </section>
     </div>

@@ -55,10 +55,6 @@
 .estado_vencido { padding: 1px 7px; border-radius: 10px; background: var(--ui-danger); color: #fff; font-weight: 500; }
 
 .codigo { color: var(--ui-text); font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; white-space: nowrap; }
-.origem { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 30%, transparent); text-underline-offset: 2px; }
-.origem:hover { color: var(--ui-primary); }
-.origem:focus { outline: none; }
-.origem:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; border-radius: 3px; }
 .codigoNovo { display: inline-flex; align-items: center; gap: 3px; color: var(--ui-primary); }
 
 .vazio { margin: 0; padding: 16px; border: 1px dashed var(--ui-divider); border-radius: var(--radius-lg); color: var(--ui-muted); font-size: 14px; }

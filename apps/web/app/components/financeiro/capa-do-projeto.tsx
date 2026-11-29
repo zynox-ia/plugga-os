@@ -6,12 +6,10 @@ import { dataCurta, ROTULO_DA_CLASSE, type Projeto } from "../../lib/prototipo-c
 import { iconeDoProjeto, SeloDaSituacao } from "./centro-de-custo-partes";
 import styles from "./capa-do-projeto.module.css";
 import { AvatarDoCliente } from "./ilustracoes-do-projeto";
-import { ROTA_DA_ORIGEM, type TelasDeOrigem } from "./registros-do-projeto";
 
 /** Identidade do projeto, com o avatar do cliente, a situação e os controles da ficha. */
-export function CapaDoProjeto({ projeto: p, abre, acoes, nivel = "h2", idDoTitulo }: {
+export function CapaDoProjeto({ projeto: p, acoes, nivel = "h2", idDoTitulo }: {
   projeto: Projeto;
-  abre: TelasDeOrigem;
   acoes: ReactNode;
   nivel?: "h1" | "h2";
   idDoTitulo?: string;
@@ -27,7 +25,7 @@ export function CapaDoProjeto({ projeto: p, abre, acoes, nivel = "h2", idDoTitul
         <SeloDaSituacao situacao={p.situacao} pequeno />
       </div>
       <p className={styles.meta}>
-        {abre.clientes ? <Link href={ROTA_DA_ORIGEM.clientes.href} className={styles.cliente} title={`Abrir ${p.cliente.nome} em Clientes`}>{p.cliente.nome}</Link> : <span className={styles.cliente}>{p.cliente.nome}</span>}
+        <span className={styles.cliente}>{p.cliente.nome}</span>
         <span className={`${styles.empresa} ${p.empresa === "waze" ? styles.waze : ""}`}>{ROTULO_DA_EMPRESA[p.empresa]}</span>
         {p.inicio ? <span className={styles.inicio}>Início {dataCurta(p.inicio)}</span> : null}
       </p>

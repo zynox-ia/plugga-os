@@ -1,5 +1,4 @@
 import { ArrowDownToLine, ArrowUpFromLine, Boxes, Check, Clock, FileText, Fuel, HardHat, Landmark, Package, ShoppingCart, Sparkles, TriangleAlert, Truck, X, type LucideIcon } from "lucide-react";
-import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 
 import { hojeEmManaus } from "../../lib/compras";
@@ -25,19 +24,8 @@ import styles from "./registros-do-projeto.module.css";
  * Os quatro lados do centro de custo de um projeto (PLU-362): Entradas, Saídas por categoria, Material do
  * estoque e Compras. Todos no mesmo desenho (pedido do André: menos volume): o cabeçalho com o ícone na cor de
  * acento do lado, o total e as partes; as linhas num cartão só, separadas por um fio. Só leitura: cada linha
- * vem de onde foi vinculada ao projeto, com o código do registro de origem, e leva a ele.
+ * vem de onde foi vinculada ao projeto, com o código do registro de origem em texto simples.
  */
-
-/** Que telas de origem a pessoa abre: sem a tela, o código aparece como texto, sem link. */
-export type TelasDeOrigem = { lancamentos: boolean; compras: boolean; estoque: boolean; clientes: boolean; projetos: boolean };
-
-export const ROTA_DA_ORIGEM: Record<keyof TelasDeOrigem, { href: string; tela: string }> = {
-  lancamentos: { href: "/financeiro/lancamentos", tela: "Lançamentos" },
-  compras: { href: "/suprimentos/compras", tela: "Compras" },
-  estoque: { href: "/suprimentos/estoque", tela: "Estoque" },
-  clientes: { href: "/clientes", tela: "Clientes" },
-  projetos: { href: "/engenharia/obras", tela: "Projetos, na Engenharia" },
-};
 
 const ICONE_DA_CATEGORIA: Record<CategoriaDaSaida, LucideIcon> = {
   material: Package,
@@ -50,20 +38,15 @@ const ICONE_DA_CATEGORIA: Record<CategoriaDaSaida, LucideIcon> = {
 
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
-/**
- * O código do registro de origem (CP-0233, PC-0101, EST-0012). No protótipo, o
- * link abre a tela real de origem; no sistema real, abrirá a ficha do registro.
- */
-export function Origem({ codigo, tela, abre }: { codigo: string; tela: keyof TelasDeOrigem; abre: TelasDeOrigem }) {
-  if (!abre[tela]) return <span className={styles.codigo}>{codigo}</span>;
-  const destino = ROTA_DA_ORIGEM[tela];
-  return <Link href={destino.href} className={`${styles.codigo} ${styles.origem}`} title={`Abrir ${codigo} em ${destino.tela}`}>{codigo}</Link>;
+/** O código do registro de origem (CP-0233, PC-0101, EST-0012): texto simples, sem levar a outra tela. */
+export function Origem({ codigo }: { codigo: string }) {
+  return <span className={styles.codigo}>{codigo}</span>;
 }
 
 /** O código em destaque: o do registro de origem, ou "Nova" para o criado nesta sessão. */
-function Codigo({ codigo, tela, abre, nova }: { codigo: string; tela: keyof TelasDeOrigem; abre: TelasDeOrigem; nova?: true | undefined }) {
+function Codigo({ codigo, nova }: { codigo: string; nova?: true | undefined }) {
   if (nova) return <span className={`${styles.codigo} ${styles.codigoNovo}`}><Sparkles size={11} aria-hidden="true" />Nova</span>;
-  return <Origem codigo={codigo} tela={tela} abre={abre} />;
+  return <Origem codigo={codigo} />;
 }
 
 /** As 7 etapas do pedido em traços curtos: discreto, ao lado do valor; o texto da etapa vai na linha. */
@@ -117,7 +100,7 @@ function Linha({ sentido, dia, codigo, titulo, detalhe, valor, estado, nova }: {
   </li>;
 }
 
-export function EntradasDoProjeto({ projeto: p, abre, acao }: { projeto: Projeto; abre: TelasDeOrigem; acao?: ReactNode }) {
+export function EntradasDoProjeto({ projeto: p, acao }: { projeto: Projeto; acao?: ReactNode }) {
   const r = resumoDoProjeto(p);
   const hoje = hojeEmManaus();
   const total = r.recebido + r.aReceber;
@@ -128,12 +111,12 @@ export function EntradasDoProjeto({ projeto: p, abre, acao }: { projeto: Projeto
       <i className={styles.medidorCheio} style={{ inlineSize: `${(r.recebido / total) * 100}%` }} />
     </span> : null}
     {p.entradas.length ? <ul className={styles.lista}>{p.entradas.map((e) => <Linha key={e.id} sentido="entra" dia={e.recebidaEm ?? e.vencimento} nova={e.nova}
-      codigo={<Codigo codigo={e.codigo} tela="lancamentos" abre={abre} nova={e.nova} />} titulo={e.descricao} detalhe="Cobrança em Lançamentos" valor={e.valor} estado={estado(e)} />)}</ul>
+      codigo={<Codigo codigo={e.codigo} nova={e.nova} />} titulo={e.descricao} detalhe="Cobrança em Lançamentos" valor={e.valor} estado={estado(e)} />)}</ul>
       : <p className={styles.vazio}>Nenhuma cobrança vinculada a este projeto.</p>}
   </Lado>;
 }
 
-export function SaidasDoProjeto({ projeto: p, abre, acao }: { projeto: Projeto; abre: TelasDeOrigem; acao?: ReactNode }) {
+export function SaidasDoProjeto({ projeto: p, acao }: { projeto: Projeto; acao?: ReactNode }) {
   const r = resumoDoProjeto(p);
   const grupos = saidasPorCategoria(p);
   const hoje = hojeEmManaus();
@@ -155,8 +138,8 @@ export function SaidasDoProjeto({ projeto: p, abre, acao }: { projeto: Projeto; 
         return <section key={g.categoria} className={styles.grupo} aria-labelledby={`grupo-${g.categoria}`}>
           <h3 id={`grupo-${g.categoria}`} className={styles.grupoTitulo}>{g.rotulo}<span>{quantas === 1 ? "1 conta" : `${quantas} contas`} · {reais(g.total)}</span></h3>
           <ul className={styles.lista}>{g.saidas.map((s) => <Linha key={s.id} sentido="sai" dia={s.pagaEm ?? s.vencimento} nova={s.nova}
-            codigo={<Codigo codigo={s.codigo} tela="lancamentos" abre={abre} nova={s.nova} />} titulo={s.descricao}
-            detalhe={<>{s.favorecido}{s.origem.tipo === "pedido_de_compra" ? <> · do pedido <Origem codigo={s.origem.codigo} tela="compras" abre={abre} /></> : null}</>}
+            codigo={<Codigo codigo={s.codigo} nova={s.nova} />} titulo={s.descricao}
+            detalhe={<>{s.favorecido}{s.origem.tipo === "pedido_de_compra" ? <> · do pedido <Origem codigo={s.origem.codigo} /></> : null}</>}
             valor={s.valor} estado={estado(s)} />)}</ul>
         </section>;
       })}
@@ -164,7 +147,7 @@ export function SaidasDoProjeto({ projeto: p, abre, acao }: { projeto: Projeto; 
   </Lado>;
 }
 
-export function MaterialDoProjeto({ projeto: p, abre }: { projeto: Projeto; abre: TelasDeOrigem }) {
+export function MaterialDoProjeto({ projeto: p }: { projeto: Projeto }) {
   const r = resumoDoProjeto(p);
   const ultima = p.material.reduce<string | null>((u, m) => (!u || m.data > u ? m.data : u), null);
   return <Lado id="material" titulo="Material do estoque" acento="neutro" icone={<Boxes size={16} />} total={reais(r.material)}
@@ -173,7 +156,7 @@ export function MaterialDoProjeto({ projeto: p, abre }: { projeto: Projeto; abre
       const uso = usoDoMaterial(m, r.material);
       return <li key={m.id} className={`${styles.linha} ${styles.linhaDoMaterial}`}>
         <span className={styles.marcaPequena} aria-hidden="true"><IconeDoMaterial nome={m.nome} size={15} /></span>
-        <span className={styles.texto}><strong>{m.nome}</strong><small><Origem codigo={m.item} tela="estoque" abre={abre} /> · saiu em {dataCurta(m.data)} · {m.registradaPor}</small></span>
+        <span className={styles.texto}><strong>{m.nome}</strong><small><Origem codigo={m.item} /> · saiu em {dataCurta(m.data)} · {m.registradaPor}</small></span>
         <span className={styles.conta}>{m.quantidade.toLocaleString("pt-BR")} {m.unidade} <span aria-hidden="true">×</span><span className="sr-only">vezes</span> {reais(m.custoUnitario)}</span>
         <span className={styles.uso}>
           <span className={styles.usoTrilho} role="img" aria-label={`${uso.percentual}% ${uso.texto}`}><i style={{ inlineSize: `${uso.barra}%` }} /></span>
@@ -185,13 +168,13 @@ export function MaterialDoProjeto({ projeto: p, abre }: { projeto: Projeto; abre
   </Lado>;
 }
 
-function custoDaCompra(c: CompraDoProjeto, abre: TelasDeOrigem): ReactNode {
-  if (c.custo.tipo === "conta") return <>custo em Saídas, na <Origem codigo={c.custo.codigo} tela="lancamentos" abre={abre} /></>;
+function custoDaCompra(c: CompraDoProjeto): ReactNode {
+  if (c.custo.tipo === "conta") return <>custo em Saídas, na <Origem codigo={c.custo.codigo} /></>;
   if (c.custo.tipo === "estoque") return "custo pelo Material do estoque";
   return "ainda sem conta a pagar";
 }
 
-export function ComprasDoProjeto({ projeto: p, abre }: { projeto: Projeto; abre: TelasDeOrigem }) {
+export function ComprasDoProjeto({ projeto: p }: { projeto: Projeto }) {
   const total = p.compras.reduce((s, c) => s + (c.valor ?? 0), 0);
   const conta = contagemDasCompras(p.compras);
   return <Lado id="compras" titulo="Compras do projeto" acento="entrada" icone={<ShoppingCart size={16} />} total={reais(total)}
@@ -200,9 +183,9 @@ export function ComprasDoProjeto({ projeto: p, abre }: { projeto: Projeto; abre:
       const e = etapaDaCompra(c);
       return <li key={c.id} className={`${styles.linha} ${styles.linhaDaCompra}`}>
         <span className={styles.marcaPequena} aria-hidden="true"><IconeDoMaterial nome={c.titulo} size={15} /></span>
-        <span className={styles.texto}><strong>{c.titulo}</strong><small><Origem codigo={c.codigo} tela="compras" abre={abre} /> · {c.fornecedor ?? "fornecedor ainda não escolhido"}</small></span>
+        <span className={styles.texto}><strong>{c.titulo}</strong><small><Origem codigo={c.codigo} /> · {c.fornecedor ?? "fornecedor ainda não escolhido"}</small></span>
         <span className={styles.etapa}><span>{e.rotulo} <small>· {e.posicao} de {e.total}</small></span><MiniEtapas compra={c} /></span>
-        <span className={styles.valor}><strong>{c.valor === null ? "—" : reais(c.valor)}</strong><small className={styles.estado}>{custoDaCompra(c, abre)}</small></span>
+        <span className={styles.valor}><strong>{c.valor === null ? "—" : reais(c.valor)}</strong><small className={styles.estado}>{custoDaCompra(c)}</small></span>
       </li>;
     })}</ul> : <p className={styles.vazio}>Nenhum pedido de compra para este projeto.</p>}
   </Lado>;

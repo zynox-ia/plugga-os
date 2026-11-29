@@ -40,7 +40,6 @@ import { FichaDoProjeto } from "./ficha-do-projeto";
 import estilosCards from "./lancamentos.module.css";
 import { NovaDespesa, saidasNovasDe, useSaidasNovas } from "./nova-despesa";
 import { entradasNovasDe, NovaEntradaDoProjeto, useEntradasNovas } from "./nova-entrada-do-projeto";
-import type { TelasDeOrigem } from "./projeto-do-centro-de-custo";
 
 const VISOES: Record<VisaoDosProjetos, { rotulo: string; icone: LucideIcon }> = {
   cards: { rotulo: "Cards", icone: LayoutGrid },
@@ -57,13 +56,12 @@ type AcoesDoProjeto = { hrefDaFicha: (id: string) => string; aoAbrir: (id: strin
  * exemplo, que o servidor manda por props. Visões Cards (padrão), Lista e Por
  * cliente; filtros, visão e a ficha aberta (`?projeto=`) vão no endereço.
  */
-export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, projetoAberto, abre }: {
+export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, projetoAberto }: {
   filtros: FiltrosDosProjetos;
   projetos: readonly Projeto[];
   clientes: readonly Projeto["cliente"][];
   /** O id do projeto com a ficha aberta em modal, ou nulo. */
   projetoAberto: string | null;
-  abre: TelasDeOrigem;
 }) {
   const router = useRouter();
   // As entradas criadas nesta sessão (em memória) entram nos números de cada projeto.
@@ -184,7 +182,7 @@ export function CentroDeCustoView({ filtros, projetos: doServidor, clientes, pro
 
     <section id="centro-conteudo" className={`${estilosClientes.conteudo} ${styles.conteudo}`} role="tabpanel" aria-labelledby={`centro-visao-${filtros.visao}`}>{conteudo}</section>
 
-    {aberto ? <FichaDoProjeto key={aberto.id} projeto={aberto} outros={projetos.filter((p) => p.cliente.id === aberto.cliente.id && p.id !== aberto.id)} abre={abre}
+    {aberto ? <FichaDoProjeto key={aberto.id} projeto={aberto} outros={projetos.filter((p) => p.cliente.id === aberto.cliente.id && p.id !== aberto.id)}
       hrefDe={hrefDaFicha} aoFechar={() => router.push(hrefDosProjetos(filtros), { scroll: false })} /> : null}
     {criandoDespesa ? <NovaDespesa projetos={projetos} aoFechar={() => setCriandoDespesa(false)}
       aoCriar={(projeto) => { setCriandoDespesa(false); setAviso(`Despesa criada em Lançamentos, vinculada a ${projeto.nome}.`); }} /> : null}

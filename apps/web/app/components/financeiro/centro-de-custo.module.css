@@ -237,6 +237,10 @@ a.linha:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2p
 .travado > svg { flex: none; color: var(--ui-muted); }
 .valorTravado { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .valorTravado > svg { flex: none; color: var(--ui-muted); }
+/* Os ícones dos menus da Nova saída/despesa (categoria e competência) têm 18 px, o mesmo do ícone do DatePicker na
+   linha de baixo. O menu fixa o ícone em 16 px; a margem negativa devolve os 2 px, e o texto não se mexe. */
+.icone18 { display: inline-flex; width: 18px; height: 18px; margin: -1px; }
+.icone18 > svg { width: 18px; height: 18px; }
 /* O DatePicker do DS sempre desenha a linha de ajuda; sem texto, ela não ocupa espaço (como nas Notas). */
 .semAjuda :global(.ui-field-hint):empty { display: none; }
 

@@ -21,7 +21,7 @@ import {
 } from "../../lib/prototipo-centro-de-custo";
 import { iconeDoProjeto, NotaEmLinhas, SeloDaSituacao } from "./centro-de-custo-partes";
 import { AvatarDoCliente, IconeDoMaterial } from "./ilustracoes-do-projeto";
-import { MiniEtapas, ROTA_DA_ORIGEM, type TelasDeOrigem } from "./registros-do-projeto";
+import { MiniEtapas } from "./registros-do-projeto";
 import styles from "./visao-geral-do-projeto.module.css";
 
 /**
@@ -120,7 +120,7 @@ export function VencimentosEmEspelho({ projeto: p, hoje }: { projeto: Projeto; h
 }
 
 /** O cliente em cartão de visita (o avatar para identificar, os outros projetos dele) e os dados do projeto. */
-export function CartaoDoCliente({ projeto: p, outros, abre, hrefDe }: { projeto: Projeto; outros: readonly Projeto[]; abre: TelasDeOrigem; hrefDe: (id: string) => string }) {
+export function CartaoDoCliente({ projeto: p, outros, hrefDe }: { projeto: Projeto; outros: readonly Projeto[]; hrefDe: (id: string) => string }) {
   const r = resumoDoProjeto(p);
   const quantos = outros.length + 1;
   return <section className={`${styles.bloco} ${styles.visita}`} aria-label="Cliente e dados do projeto">
@@ -128,7 +128,7 @@ export function CartaoDoCliente({ projeto: p, outros, abre, hrefDe }: { projeto:
       <div className={styles.clienteTopo}>
         <AvatarDoCliente cliente={p.cliente} tamanho={48} className={styles.avatar} />
         <span className={styles.clienteNome}>
-          {abre.clientes ? <Link href={ROTA_DA_ORIGEM.clientes.href} title={`Abrir ${p.cliente.nome} em Clientes`}>{p.cliente.nome}</Link> : <strong>{p.cliente.nome}</strong>}
+          <strong>{p.cliente.nome}</strong>
           <small>Cliente · {quantos === 1 ? "1 projeto" : `${quantos} projetos`}</small>
         </span>
       </div>
@@ -150,7 +150,7 @@ export function CartaoDoCliente({ projeto: p, outros, abre, hrefDe }: { projeto:
       <div><dt><Wallet size={13} aria-hidden="true" />Orçamento</dt><dd>{p.orcamento ? reais(p.orcamento) : "Sem orçamento"}</dd></div>
       <div><dt><Scale size={13} aria-hidden="true" />Resultado previsto</dt><dd className={r.resultadoPrevisto < 0 ? styles.negativo : undefined}>{reais(r.resultadoPrevisto)}</dd></div>
     </dl>
-    {abre.projetos ? <p className={styles.cadastro}><Link href={ROTA_DA_ORIGEM.projetos.href}>Cadastro em Projetos</Link></p> : null}</div>
+    </div>
   </section>;
 }
 
@@ -203,8 +203,8 @@ export function VazioDoProjeto() {
   </section>;
 }
 
-export function VisaoGeralDoProjeto({ projeto: p, outros, abre, hrefDe, hoje, vazio, aoVerTodos }: {
-  projeto: Projeto; outros: readonly Projeto[]; abre: TelasDeOrigem; hrefDe: (id: string) => string; hoje: string; vazio: boolean;
+export function VisaoGeralDoProjeto({ projeto: p, outros, hrefDe, hoje, vazio, aoVerTodos }: {
+  projeto: Projeto; outros: readonly Projeto[]; hrefDe: (id: string) => string; hoje: string; vazio: boolean;
   aoVerTodos?: (lado: LadoDaFicha) => void;
 }) {
   const temMaterial = p.material.length > 0;
@@ -212,7 +212,7 @@ export function VisaoGeralDoProjeto({ projeto: p, outros, abre, hrefDe, hoje, va
   return <div className={styles.visao}>
     <ResumoDoProjeto projeto={p} />
     {vazio ? <VazioDoProjeto /> : <VencimentosEmEspelho projeto={p} hoje={hoje} />}
-    <CartaoDoCliente projeto={p} outros={outros} abre={abre} hrefDe={hrefDe} />
+    <CartaoDoCliente projeto={p} outros={outros} hrefDe={hrefDe} />
     {temMaterial || temCompras ? <div className={`${styles.dupla} ${temMaterial && temCompras ? "" : styles.dupla1}`}>
       {temMaterial ? <MaterialEmResumo projeto={p} aoVerTodos={aoVerTodos} /> : null}
       {temCompras ? <ComprasEmResumo projeto={p} aoVerTodos={aoVerTodos} /> : null}

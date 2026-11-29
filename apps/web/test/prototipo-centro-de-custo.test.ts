@@ -377,29 +377,27 @@ describe("notas curtas dos cartões de resumo: no máximo duas linhas (PLU-362)"
     assert.equal(nbsp(reaisNaNota(-1_348_800)), "− R$ 13.488");
   });
 
-  it("o Gasto fecha a composição em duas linhas: o que saiu e o que falta pagar", () => {
+  it("o Gasto tem uma linha só, simétrica ao Recebido: o que falta pagar", () => {
     const r = resumoDoProjeto(projeto("usina-solar-residencial-joao"));
     const n = notasDoResumo(r);
-    assert.deepEqual(txt(n.gasto), ["R$ 32.533 pago · R$ 3.624 material", "+ R$ 11.600 a pagar"]);
+    assert.deepEqual(txt(n.gasto), ["+ R$ 11.600 a pagar"]);
     assert.deepEqual(txt(n.recebido), ["+ R$ 25.500 a receber"]);
     assert.deepEqual(txt(n.resultado), ["recebido − gasto", "previsto R$ 37.243"]);
-    // No celular o que sobra do material some da primeira linha (fica na aba Material): a base cabe em ~22 letras.
-    assert.equal(nbsp(n.gasto[0]!.base), "R$ 32.533 pago");
   });
 
-  it("sem material, sem a pagar ou sem a receber, a nota encurta em vez de deixar texto vazio", () => {
+  it("sem a pagar ou sem a receber, a nota diz que não há nada, em vez de deixar texto vazio", () => {
     const r = resumoDoProjeto(projeto("operacao-manutencao-joao"));
-    assert.equal(txt(notasDoResumo({ ...r, material: 0 }).gasto)[0]!.includes("material"), false);
-    assert.deepEqual(notasDoResumo({ ...r, aPagar: 0 }).gasto.length, 1);
+    assert.deepEqual(txt(notasDoResumo({ ...r, aPagar: 0 }).gasto), ["nada a pagar"]);
     assert.deepEqual(txt(notasDoResumo({ ...r, aReceber: 0 }).recebido), ["nada a receber"]);
     assert.deepEqual(txt(notasDoResumo({ ...r, aReceber: 0, aPagar: 0 }).resultado), ["recebido − gasto"]);
   });
 
-  it("nenhum projeto de exemplo passa de duas linhas em nenhuma nota, e cada linha cabe em ~38 letras", () => {
+  it("Recebido e Gasto têm uma linha só; nenhuma nota passa de duas, e cada linha cabe em ~38 letras", () => {
     for (const p of PROJETOS_DE_EXEMPLO) {
       const n = notasDoResumo(resumoDoProjeto(p));
       for (const linhas of [n.recebido, n.gasto, n.resultado]) {
         assert.ok(linhas.length >= 1 && linhas.length <= 2, p.id);
+        if (linhas !== n.resultado) assert.equal(linhas.length, 1, p.id);
         for (const l of txt(linhas)) assert.ok(l.length <= 38, `${p.id}: "${l}" (${l.length})`);
         for (const l of linhas) assert.ok(l.base.length <= 24, `${p.id}: base "${l.base}" (${l.base.length})`);
       }
@@ -454,5 +452,23 @@ describe("identidade da ficha do projeto: avatar, material, compras e orçamento
     assert.deepEqual([condominio.comprometido, condominio.tom, condominio.livre], [100, "estourado", 0]);
     assert.equal(anelDoOrcamento(resumoDoProjeto(projeto("eletroposto-ponto-certo")))!.tom, "atencao");
     assert.equal(anelDoOrcamento(resumoDoProjeto(projeto("operacao-manutencao-joao"))), null);
+  });
+});
+
+describe("a ficha do projeto não leva a outras telas (PLU-362)", () => {
+  const lerFonte = (arquivo: string) => readFileSync(path.join(import.meta.dirname, "..", "app", "components", "financeiro", arquivo), "utf8");
+
+  it("o código do registro de origem e o nome do cliente são texto: sem link nem rota de origem", () => {
+    for (const arquivo of ["registros-do-projeto.tsx", "capa-do-projeto.tsx", "visao-geral-do-projeto.tsx"]) {
+      const fonte = lerFonte(arquivo);
+      assert.equal(/ROTA_DA_ORIGEM|TelasDeOrigem|\babre\b/.test(fonte), false, `${arquivo}: sem rota de origem`);
+      assert.equal(/Cadastro em Projetos/.test(fonte), false, `${arquivo}: sem o link de cadastro`);
+    }
+    assert.equal(/next\/link/.test(lerFonte("registros-do-projeto.tsx")), false, "registros-do-projeto não usa Link");
+    // Na capa, o Link é só o do botão "Abrir em página inteira"; o nome do cliente é um <span>.
+    assert.match(lerFonte("capa-do-projeto.tsx"), /<span className=\{styles\.cliente\}>\{p\.cliente\.nome\}<\/span>/);
+    // Na Visão geral, o único Link é o dos outros projetos do cliente (dentro do próprio Centro de custo).
+    assert.equal((lerFonte("visao-geral-do-projeto.tsx").match(/<Link\b/g) ?? []).length, 1);
+    assert.match(lerFonte("visao-geral-do-projeto.tsx"), /<Link href=\{hrefDe\(o\.id\)\}/);
   });
 });

@@ -303,17 +303,13 @@ export type LinhaDeNota = { base: string; extra?: string };
 export type NotasDoResumo = { recebido: LinhaDeNota[]; gasto: LinhaDeNota[]; resultado: LinhaDeNota[] };
 
 /**
- * As notas do Recebido, do Gasto e do Resultado, cada uma com NO MÁXIMO duas linhas curtas (pedido do
- * André): o que já saiu na primeira e o que falta na segunda. No Gasto, o material do estoque fica como
- * `extra` da primeira linha: some no celular, onde o cartão é estreito, e segue na aba Material.
+ * As notas do Recebido, do Gasto e do Resultado. Recebido e Gasto têm UMA linha, simétricas: o que falta
+ * receber / pagar, ou "nada a receber" / "nada a pagar". O Resultado tem até duas.
  */
-export function notasDoResumo(r: Pick<ResumoDoProjeto, "pago" | "material" | "aPagar" | "aReceber" | "resultadoPrevisto">): NotasDoResumo {
+export function notasDoResumo(r: Pick<ResumoDoProjeto, "aPagar" | "aReceber" | "resultadoPrevisto">): NotasDoResumo {
   return {
     recebido: [{ base: r.aReceber ? `+ ${reaisNaNota(r.aReceber)} a receber` : "nada a receber" }],
-    gasto: [
-      { base: `${reaisNaNota(r.pago)} pago`, ...(r.material ? { extra: ` · ${reaisNaNota(r.material)} material` } : {}) },
-      ...(r.aPagar ? [{ base: `+ ${reaisNaNota(r.aPagar)} a pagar` }] : []),
-    ],
+    gasto: [{ base: r.aPagar ? `+ ${reaisNaNota(r.aPagar)} a pagar` : "nada a pagar" }],
     resultado: [{ base: "recebido − gasto" }, ...(r.aReceber || r.aPagar ? [{ base: `previsto ${reaisNaNota(r.resultadoPrevisto)}` }] : [])],
   };
 }

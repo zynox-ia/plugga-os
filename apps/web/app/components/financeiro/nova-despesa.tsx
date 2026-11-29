@@ -61,7 +61,7 @@ export function NovaDespesa({ projetos, projeto, aoFechar, aoCriar }: { projetos
   const escolhido = projeto ?? projetos.find((p) => p.id === campos.projetoId) ?? null;
 
   const opcoesDeProjeto = projetos.map((p) => ({ value: p.id, label: p.nome, description: `${p.cliente.nome} · ${ROTULO_DA_EMPRESA[p.empresa]}`, icon: <FolderKanban /> }));
-  const opcoesDeCategoria = CATEGORIAS_DA_SAIDA.map((c) => ({ value: c.id, label: c.rotulo, description: c.nota, icon: <Tag /> }));
+  const opcoesDeCategoria = CATEGORIAS_DA_SAIDA.map((c) => ({ value: c.id, label: c.rotulo, description: c.nota, icon: <span className={styles.icone18}><Tag /></span> }));
 
   function criar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -96,14 +96,14 @@ export function NovaDespesa({ projetos, projeto, aoFechar, aoCriar }: { projetos
       <section className="ui-dialog-section">
         <div className="ui-dialog-section-header"><Heading as="h3" icon={<FileText />}>O que pagar</Heading></div>
         <div className="ui-dialog-grid">
-          <CampoDeMenu label="Categoria" required options={opcoesDeCategoria} value={campos.categoria || undefined} icon={<Tag />} placeholder="Selecione a categoria" error={erros.categoria}
+          <CampoDeMenu label="Categoria" required options={opcoesDeCategoria} value={campos.categoria || undefined} icon={<span className={styles.icone18}><Tag /></span>} placeholder="Selecione a categoria" error={erros.categoria}
             onChange={(v) => mudar({ categoria: v as CamposDaNovaDespesa["categoria"] })} />
           <TextField label="Fornecedor ou favorecido" required maxLength={120} value={campos.favorecido} onChange={(e) => mudar({ favorecido: e.target.value })}
             placeholder="Ex.: Paulo Nascimento (técnico)" error={erros.favorecido} />
         </div>
         <TextField label="Descrição" required maxLength={200} value={campos.descricao} onChange={(e) => mudar({ descricao: e.target.value })} placeholder="Ex.: Ajudante na instalação dos módulos" error={erros.descricao} />
         <div className="ui-dialog-grid">
-          <CampoDeMenu label="Competência" required options={competencias} value={campos.competencia} icon={<CalendarDays />} error={erros.competencia}
+          <CampoDeMenu label="Competência" required options={competencias} value={campos.competencia} icon={<span className={styles.icone18}><CalendarDays /></span>} error={erros.competencia}
             onChange={(v) => mudar({ competencia: v })} />
           {/* Só o aviso do vencimento passado aparece; a dica fixa do campo, não (padrão das Notas). */}
           <div className={styles.semAjuda}><DatePicker label="Vencimento" required value={campos.vencimento} onChange={(v) => mudar({ vencimento: v })} error={erros.vencimento}
