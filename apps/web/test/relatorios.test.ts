@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
-  exportarRelatorioQuerySchema, listarRelatoriosSalvosRespostaSchema, resultadoDoRelatorioQuerySchema, resultadoDoRelatorioSchema,
+  exportarRelatorioQuerySchema, listarRelatoriosSalvosRespostaSchema, PRAZO_TOTAL_DO_RESUMO_DA_LISTA_MS, resultadoDoRelatorioQuerySchema, resultadoDoRelatorioSchema,
   type LadoDoResultado, type RelatorioSalvo, type ResultadoDoRelatorio,
 } from "@plugga/shared";
 
+import { TEMPO_MAXIMO_MS } from "../app/lib/api-core.ts";
 import {
   atalhoDoPeriodo, categoriasComMovimento, comSinal, consultaDaDefinicao, diaDoInstanteEmManaus, diasDoPeriodo, empresaUnica, EXCEL_DISPONIVEL,
   FORMATOS_DA_EXPORTACAO, consultaDaExportacao, definicaoDaFicha, itemDoContrato, ladosDoRelatorio, maiorCategoriaDoLado, mensagemDoErro, nomeDoArquivoBaixado, numerosDoCard, periodoDoItem, periodoLegivel,
@@ -282,6 +283,13 @@ describe("autoria, exportação e erros", () => {
     assert.equal(mensagemDoErro({ mensagem: "sem permissão" }, "padrão"), "sem permissão");
     assert.equal(mensagemDoErro(null, "padrão"), "padrão");
     assert.equal(mensagemDoErro({ message: 42 }, "padrão"), "padrão");
+  });
+});
+
+describe("a lista dos relatórios: o prazo da API cabe no tempo máximo da leitura da web (PLU-360)", () => {
+  it("a API para de calcular os resumos antes de a web cortar a leitura, com folga para a fila do pool e a resposta", () => {
+    // Um lote perdido vira erro só nos cards dele (a API devolve a lista); a web cortando antes derrubaria a lista toda.
+    assert.ok(PRAZO_TOTAL_DO_RESUMO_DA_LISTA_MS + 2_000 < TEMPO_MAXIMO_MS, `${PRAZO_TOTAL_DO_RESUMO_DA_LISTA_MS} ms + a espera por conexão (2 s) passam de ${TEMPO_MAXIMO_MS} ms`);
   });
 });
 

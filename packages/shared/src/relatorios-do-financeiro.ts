@@ -33,6 +33,12 @@ const percentual = z.string().regex(/^\d{1,3}\.\d$/);
 export const LIMITE_DAS_LISTAS_DO_FILTRO = 50;
 export const LIMITE_DAS_OPCOES_DO_RELATORIO = 500;
 export const LIMITE_DOS_RELATORIOS_SALVOS = 200;
+/**
+ * O prazo total para a API calcular os resumos da lista dos relatórios (PLU-360). Cabe no tempo máximo de uma leitura da web
+ * (15 s), com folga para a fila do pool e a resposta: um lote que não termina nele vira erro só nos cards dele, em vez de a
+ * web cortar a lista inteira antes de a API responder.
+ */
+export const PRAZO_TOTAL_DO_RESUMO_DA_LISTA_MS = 10_000;
 /** Os modelos da equipe do seletor do modal: teto próprio, que os relatórios não consomem. */
 export const LIMITE_DOS_MODELOS_DA_EQUIPE = 200;
 /** Os lançamentos de uma linha expandida. */
