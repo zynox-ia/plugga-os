@@ -1652,6 +1652,36 @@
   },
   {
     "metodo": "GET",
+    "caminho": "/financeiro/centro-de-custo",
+    "controller": "CentroDeCustoController.listar",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.centro-de-custo",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
+    "caminho": "/financeiro/centro-de-custo/:projetoId",
+    "controller": "CentroDeCustoController.obter",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.centro-de-custo",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "FinanceiroHabilitadoGuard",
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
     "caminho": "/financeiro/clientes",
     "controller": "FinanceiroController.buscarClientes",
     "acesso": "acesso",
