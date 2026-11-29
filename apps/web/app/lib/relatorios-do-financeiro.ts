@@ -1,4 +1,4 @@
-import { PRIMEIRO_DIA_DO_RELATORIO, ULTIMO_DIA_DO_RELATORIO, companyKeys, type CompanyKey, type GrupoDoRelatorio, type RelatorioPorCategoria, type SecaoDoRelatorio, type TipoDeLancamento } from "@plugga/shared";
+import { BOM_DO_CSV, PRIMEIRO_DIA_DO_RELATORIO, ULTIMO_DIA_DO_RELATORIO, companyKeys, decimalNoCsv, linhaDoCsv, numeroDoCsv, pareceFormula, type CelulaDoCsv, type CompanyKey, type GrupoDoRelatorio, type RelatorioPorCategoria, type SecaoDoRelatorio, type TipoDeLancamento } from "@plugga/shared";
 
 /**
  * Relatório por grupo e categoria do Financeiro (PLU-360): o filtro da URL, os
@@ -108,42 +108,14 @@ export function quantosLancamentos(n: number): string {
 
 // ---------------------------------------------------------------- CSV
 
-/** Decimal do servidor ("-1234.5") no formato das planilhas em pt-BR ("-1234,50"), sem passar por número. */
-export function decimalNoCsv(valor: string): string {
-  const [inteiro, casas = ""] = valor.split(".");
-  return `${inteiro},${(casas + "00").slice(0, 2)}`;
-}
+/** O decimal em pt-BR e a neutralização de fórmula são do shared: a exportação da API usa a mesma regra. */
+export { decimalNoCsv, pareceFormula };
 
 /** O percentual do servidor ("12.5") com vírgula e a mesma casa ("12,5"). */
 const percentualNoCsv = (valor: string) => valor.replace(".", ",");
 
-/** Uma célula numérica (decimal já com vírgula): vai crua, para a planilha somar, mesmo negativa. */
-type Numero = { numero: string };
-const numero = (valor: string): Numero => ({ numero: valor });
-type Celula = string | Numero;
-
-/**
- * Texto livre (nome de grupo e de categoria vêm do cadastro) que a planilha
- * executaria como fórmula (OWASP, CSV Injection). Decide a forma canônica: o
- * primeiro caractere significativo, depois de normalizar (NFKC, que leva
- * `＝ ＋ － ＠` de largura cheia a `= + - @`) e de pular espaços e caracteres de
- * controle iniciais. Tab e retorno no começo também contam. O texto assim ganha
- * um apóstrofo na frente e vai entre aspas; o separador, as aspas e a quebra de
- * linha também vão entre aspas.
- */
-export function pareceFormula(valor: string): boolean {
-  if (/^[\t\r]/.test(valor)) return true;
-  const significativo = valor.normalize("NFKC").replace(/^[\s\p{Cc}]+/u, "");
-  return /^[=+\-@]/.test(significativo);
-}
-function celula(valor: Celula): string {
-  if (typeof valor !== "string") return valor.numero;
-  const texto = pareceFormula(valor) ? `'${valor}` : valor;
-  return texto !== valor || /[;"\n\r]/.test(texto) ? `"${texto.replace(/"/g, "\"\"")}"` : texto;
-}
-
-/** O BOM do UTF-8, que faz o Excel ler os acentos. */
-const BOM = String.fromCharCode(0xfeff);
+const numero = numeroDoCsv;
+type Celula = CelulaDoCsv;
 
 const ROTULO_DA_SECAO: Record<"entradas" | "saidas", string> = { entradas: "Entradas", saidas: "Saídas" };
 
@@ -179,7 +151,7 @@ export function csvDoRelatorio(relatorio: RelatorioPorCategoria): string {
   linhas.push([]);
   const resultado = resultadoDoRelatorio(relatorio);
   linhas.push(resultado.tipo === "inteiro" ? ["Resultado", numero(decimalNoCsv(resultado.valor))] : ["Resultado", resultado.texto]);
-  return `${BOM}${linhas.map((linha) => linha.map(celula).join(";")).join("\r\n")}\r\n`;
+  return `${BOM_DO_CSV}${linhas.map(linhaDoCsv).join("\r\n")}\r\n`;
 }
 
 export function nomeDoCsv(relatorio: Pick<RelatorioPorCategoria, "de" | "ate" | "empresa">): string {
