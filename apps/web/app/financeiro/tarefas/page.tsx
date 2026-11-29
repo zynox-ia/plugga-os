@@ -22,8 +22,6 @@ function configuracao(abreLancamentos: boolean, abreConciliacao: boolean): Confi
       ...(abreLancamentos ? { lancamentos: { href: "/financeiro/lancamentos", rotulo: "Abrir os lançamentos" } } : {}),
       ...(abreConciliacao ? { conciliacao: { href: "/financeiro/conciliacao", rotulo: "Abrir a conciliação" } } : {}),
     },
-    // Texto do protótipo em vigor (#rotinas): a antiga rotina de copiar comprovantes saiu (PLU-337).
-    nota: "Copiar comprovantes deixou de ser tarefa: o comprovante fica guardado no próprio lançamento.",
   };
 }
 
