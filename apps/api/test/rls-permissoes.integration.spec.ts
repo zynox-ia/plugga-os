@@ -1224,6 +1224,9 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
     const comum = { companyId: empresaId, valor: 10, vencimento: dia, origem: "avulsa" as const };
     const saida = await root.lancamento.create({ data: { ...comum, tipo: "saida", fornecedorId: fornecedor.id, categoriaId: despesa.id, descricao: `${marca}-rm-saida`, etapa: "aberta" }, select: { id: true } });
     const entrada = await root.lancamento.create({ data: { ...comum, tipo: "entrada", clientId: registros.get("a")!, categoriaId: receita.id, descricao: `${marca}-rm-entrada`, competencia: "2034-06", etapa: "gerada", origem: "cobranca_manual" }, select: { id: true } });
+    // Linhas que existem de verdade nas tabelas filhas que o S1 do Centro de custo mostrou ficarem expostas por uma política de SELECT em lancamentos.
+    const ucDaSaida = await root.ucDeLancamento.create({ data: { lancamentoId: saida.id, consumerUnitId: unidades.get("a")! } });
+    const envioDaSaida = await root.omieEnvio.create({ data: { lancamentoId: saida.id, companyId: empresaId, operacao: "upsert" }, select: { id: true } });
     const doBanco = (nome: string) => contexto(nome, (tx) => tx.$queryRaw<{ lado: string; quantidade: number }[]>`
       SELECT lado, quantidade FROM plugga_security.relatorio_resultado(
         ARRAY['entrada','saida']::text[], ARRAY[${empresaId}]::text[], 'vencimento', ${dia}::timestamptz, ${new Date("2034-06-16T04:00:00Z")}::timestamptz, '', '',
@@ -1249,9 +1252,22 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
       await expect(contexto("rm-so-relatorios", (tx) => tx.anexoDeLancamento.create({ data: { lancamentoId: saida.id, tipo: "comprovante", arquivoChave: `${marca}/rm.pdf`, arquivoNome: "rm.pdf", arquivoTamanho: 1, arquivoTipo: "application/pdf" } }))).rejects.toThrow(/row-level security/);
       await expect(contexto("rm-so-relatorios", (tx) => tx.historicoDeLancamento.create({ data: { lancamentoId: saida.id, tipo: "editado" } }))).rejects.toThrow(/row-level security/);
       expect((await contexto("rm-so-relatorios", (tx) => tx.categoriaFinanceira.updateMany({ where: { id: despesa.id }, data: { nome: "x" } }))).count).toBe(0);
+      // Nem nas UCs do lançamento nem na fila do OMIE: não lê, não cria, não altera e não apaga, com o login runtime.
+      expect(await contexto("rm-so-relatorios", (tx) => Promise.all([tx.ucDeLancamento.count({ where: { lancamentoId: saida.id } }), tx.omieEnvio.count({ where: { id: envioDaSaida.id } })]))).toEqual([0, 0]);
+      await expect(contexto("rm-so-relatorios", (tx) => tx.ucDeLancamento.create({ data: { lancamentoId: entrada.id, consumerUnitId: unidades.get("a")! } }))).rejects.toThrow(/row-level security/);
+      await expect(contexto("rm-so-relatorios", (tx) => tx.omieEnvio.create({ data: { lancamentoId: saida.id, companyId: empresaId, operacao: "cancelar" } }))).rejects.toThrow();
+      expect((await contexto("rm-so-relatorios", (tx) => tx.omieEnvio.updateMany({ where: { id: envioDaSaida.id }, data: { estado: "descartado" } }))).count).toBe(0);
+      await expect(contexto("rm-so-relatorios", (tx) => tx.ucDeLancamento.deleteMany({ where: { lancamentoId: saida.id } }))).rejects.toThrow(/permission denied/);
+      await expect(contexto("rm-so-relatorios", (tx) => tx.omieEnvio.deleteMany({ where: { id: envioDaSaida.id } }))).rejects.toThrow(/permission denied/);
+      // As linhas seguem como estavam, vistas pelo dono do banco.
+      expect(await root.omieEnvio.findUniqueOrThrow({ where: { id: envioDaSaida.id }, select: { estado: true } })).toEqual({ estado: "pendente" });
+      expect(await root.ucDeLancamento.count({ where: { lancamentoId: ucDaSaida.lancamentoId } })).toBe(1);
     } finally {
       await root.$transaction(async (tx) => {
         await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+        await tx.omieEnvio.deleteMany({ where: { lancamentoId: saida.id } });
+        await tx.omieLancamento.deleteMany({ where: { lancamentoId: saida.id } });
+        await tx.ucDeLancamento.deleteMany({ where: { lancamentoId: saida.id } });
         await tx.lancamento.deleteMany({ where: { descricao: { startsWith: `${marca}-rm-` } } });
       });
       await root.categoriaFinanceira.deleteMany({ where: { id: { in: [despesa.id, receita.id] } } });
