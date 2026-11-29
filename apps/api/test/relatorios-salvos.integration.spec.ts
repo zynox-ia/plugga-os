@@ -277,7 +277,8 @@ describe.skipIf(!HABILITADO)("relatórios salvos do financeiro no Postgres", () 
       INSERT INTO relatorios_do_financeiro (criado_por_id, especie, nome, modelo, filtros, atalho, created_at, updated_at)
       VALUES (${pessoas.autor}::uuid, 'modelo', ${nome("modelo antigo")}, 'fluxo', '{}'::jsonb, 'mes', timestamptz '2001-01-01 00:00:00+00', timestamptz '2001-01-01 00:00:00+00')
       RETURNING id::text`;
-    const antigo = { id: inserido!.id };
+    if (!inserido) throw new Error("o INSERT do modelo antigo não devolveu o id");
+    const antigo = { id: inserido.id };
     const massa = (especie: string, quantos: number, inicio: string) => prisma.$executeRaw`
       INSERT INTO relatorios_do_financeiro (criado_por_id, especie, nome, modelo, filtros, atalho, created_at, updated_at)
       SELECT ${pessoas.autor}::uuid, ${especie}, ${marca} || ' massa ' || ${especie} || ' ' || n, 'categorias', '{}'::jsonb, 'mes',

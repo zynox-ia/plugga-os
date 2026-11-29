@@ -85,7 +85,7 @@ describe.skipIf(!HABILITADO)("resumo de 200 relatórios sobre um volume real de 
     for (let inicio = 0; inicio < LANCAMENTOS; inicio += 2_000) {
       const lote: Prisma.LancamentoCreateManyInput[] = [];
       for (let n = inicio; n < Math.min(inicio + 2_000, LANCAMENTOS); n++) {
-        const { vencimento, competencia } = dia(n);
+        const { vencimento } = dia(n);
         const liquidado = diaDeManaus(vencimento);
         const valor = new Prisma.Decimal(((n * 37) % 90_000) / 100 + 10);
         const aberta = n % 7 === 0;
@@ -140,8 +140,9 @@ describe.skipIf(!HABILITADO)("resumo de 200 relatórios sobre um volume real de 
       if (i % 6 === 0 && campos.includes("projeto")) filtros.projeto = [ids.obras[i % 19]!, ids.obras[(i + 2) % 19]!];
       if (i % 9 === 0 && campos.includes("fornecedor") && modelo === "fornecedor") filtros.fornecedor = ids.fornecedores.slice(0, 5);
       if (i % 9 === 0 && campos.includes("cliente") && modelo === "cliente") filtros.cliente = ids.clientes.slice(0, 5);
-      if (modelo === "fluxo") filtros.janela = periodo.hasOwnProperty("de") && (periodo as { de?: string }).de === "2031-01-01" ? "mes" : "semana";
-      if (modelo === "comparativo" && "de" in periodo && periodo.de === "2031-01-01") return definicaoDoRelatorioSchema.parse({ modelo, filtros, periodo: { atalho: "ano" } });
+      const doisAnos = "de" in periodo && periodo.de === "2031-01-01";
+      if (modelo === "fluxo") filtros.janela = doisAnos ? "mes" : "semana";
+      if (modelo === "comparativo" && doisAnos) return definicaoDoRelatorioSchema.parse({ modelo, filtros, periodo: { atalho: "ano" } });
       return definicaoDoRelatorioSchema.parse({ modelo, filtros, periodo });
     });
   };
