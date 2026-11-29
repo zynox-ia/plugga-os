@@ -33,7 +33,12 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
   const sessao = randomBytes(32).toString("hex");
   const comoAdmin = <T>(fazer: () => Promise<T>) => contextoBanco.run({ sessionHash: sessao, agentHash: undefined }, fazer);
   const papel = papelNoFinanceiro({ plataforma: "admin", departamentos: [] });
-  const ids = { fornecedor: "", cliente: "", despesaPlugga: "", despesaWaze: "", receitaPlugga: "", contaPlugga: "", contaWaze: "" };
+  const ids = { fornecedor: "", cliente: "", despesaPlugga: "", despesaWaze: "", receitaPlugga: "", contaPlugga: "", contaWaze: "", obra: "", obraWaze: "", obraInativa: "", obraOutra: "" };
+  const comoRuntime = <T>(fazer: (tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0]) => Promise<T>) => prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe("SET LOCAL ROLE plugga_runtime");
+    await tx.$executeRaw`SELECT set_config('plugga.session_hash', ${sessao}, true)`;
+    return fazer(tx);
+  });
 
   const novaConta = (dados: Record<string, unknown> = {}) => repositorio.criarContaAPagar(criarContaAPagarSchema.parse({
     empresa: "plugga", fornecedorId: ids.fornecedor, categoriaId: ids.despesaPlugga, contaCorrenteId: ids.contaPlugga,
@@ -66,6 +71,12 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     ids.receitaPlugga = (await categoria("plugga", `9.02.${sufixo}`, "receita")).id;
     ids.contaPlugga = (await prisma.contaCorrente.create({ data: { companyId: "plugga", omieCodigo: `${marca}-p`, nome: `${marca} conta P` } })).id;
     ids.contaWaze = (await prisma.contaCorrente.create({ data: { companyId: "waze", omieCodigo: `${marca}-w`, nome: `${marca} conta W` } })).id;
+    // Projetos (obras) do centro de custo: dois ativos na Plugga, um na Waze e um inativo.
+    const obra = (companyId: string, nome: string, ativa = true) => prisma.obra.create({ data: { companyId, nome: `${marca} ${nome}`, ativa } }).then((o) => o.id);
+    ids.obra = await obra("plugga", "projeto A");
+    ids.obraOutra = await obra("plugga", "projeto B");
+    ids.obraWaze = await obra("waze", "projeto W");
+    ids.obraInativa = await obra("plugga", "projeto inativo", false);
   }, PRAZO_MS);
 
   afterAll(async () => {
@@ -83,6 +94,8 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
       await tx.ucDeLancamento.deleteMany({ where: lancamentos });
       await tx.consumerUnit.deleteMany({ where: { code: { startsWith: marca } } });
       await tx.lancamento.deleteMany({ where: { descricao: { startsWith: marca } } });
+      await tx.transferencia.deleteMany({ where: { descricao: { startsWith: marca } } });
+      await tx.obra.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.categoriaFinanceira.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.contaCorrente.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.fornecedor.deleteMany({ where: { nome: { startsWith: marca } } });
@@ -408,4 +421,103 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     expect(Number(preparo.totalSaidas)).toBeGreaterThan(0);
     expect(Number(preparo.totalEntradas)).toBeGreaterThan(0);
   }, PRAZO_MS);
+
+  describe("projeto do lançamento (Centro de custo, PLU-362 F1)", () => {
+    const projetoDe = async (id: string) => (await prisma.lancamento.findUniqueOrThrow({ where: { id }, select: { obraId: true } })).obraId;
+    const gravarProjeto = (id: string, obraId: string | null) => comoRuntime((tx) => tx.$executeRaw`UPDATE public.lancamentos SET obra_id = ${obraId}::uuid WHERE id = ${id}::uuid`);
+    const contaPaga = async () => {
+      const id = await novaConta();
+      await agir(id, { acao: "aprovar" });
+      await anexar(id, "comprovante");
+      await agir(id, { acao: "registrar_pagamento", forma: "pix", contaCorrenteId: ids.contaPlugga, pagoEm: "2026-11-23" });
+      return id;
+    };
+    const saidaNova = (obraId: string | null, companyId = "plugga") => prisma.lancamento.create({
+      data: { tipo: "saida", companyId, fornecedorId: ids.fornecedor, descricao: `${marca} com projeto`, valor: 10, vencimento: AGORA, etapa: "aberta", origem: "avulsa", obraId },
+      select: { id: true },
+    }).then((l) => l.id);
+
+    it("nasce com o projeto da mesma empresa e sem projeto por padrão; a cobrança também leva projeto", async () => {
+      expect(await projetoDe(await novaConta())).toBeNull();
+      expect(await projetoDe(await saidaNova(ids.obra))).toBe(ids.obra);
+      const cobranca = await prisma.lancamento.create({
+        data: { tipo: "entrada", companyId: "plugga", clientId: ids.cliente, categoriaId: ids.receitaPlugga, descricao: `${marca} cobrança com projeto`, valor: 50, vencimento: AGORA, competencia: "2031-03", etapa: "gerada", origem: "cobranca_manual", obraId: ids.obra },
+        select: { id: true, obraId: true },
+      });
+      expect(cobranca.obraId).toBe(ids.obra);
+    }, PRAZO_MS);
+
+    it("o banco recusa projeto de outra empresa, na criação e na troca", async () => {
+      await expect(saidaNova(ids.obraWaze)).rejects.toThrow(/lancamentos_obra_da_empresa_fkey/);
+      const id = await saidaNova(ids.obra);
+      await expect(gravarProjeto(id, ids.obraWaze)).rejects.toThrow(/lancamentos_obra_da_empresa_fkey/);
+      expect(await projetoDe(id)).toBe(ids.obra);
+    }, PRAZO_MS);
+
+    it("o banco recusa projeto inativo, na criação e na troca, mas deixa tirar o projeto e manter o já vinculado", async () => {
+      await expect(saidaNova(ids.obraInativa)).rejects.toThrow(/PROJETO_DO_LANCAMENTO_INATIVO/);
+      const id = await saidaNova(ids.obra);
+      await expect(gravarProjeto(id, ids.obraInativa)).rejects.toThrow(/PROJETO_DO_LANCAMENTO_INATIVO/);
+      // Desativar o projeto depois não bloqueia o lançamento já vinculado, nem editar outro campo dele.
+      const velho = await saidaNova(ids.obraOutra);
+      await prisma.obra.update({ where: { id: ids.obraOutra }, data: { ativa: false } });
+      await prisma.lancamento.update({ where: { id: velho }, data: { observacao: "segue valendo" } });
+      expect(await projetoDe(velho)).toBe(ids.obraOutra);
+      await expect(gravarProjeto(id, ids.obraOutra)).rejects.toThrow(/PROJETO_DO_LANCAMENTO_INATIVO/);
+      await gravarProjeto(velho, null);
+      expect(await projetoDe(velho)).toBeNull();
+      await prisma.obra.update({ where: { id: ids.obraOutra }, data: { ativa: true } });
+    }, PRAZO_MS);
+
+    it("transferência entre contas não tem projeto, nem ao criar a perna nem depois", async () => {
+      const outraConta = (await prisma.contaCorrente.create({ data: { companyId: "plugga", omieCodigo: `${marca}-t`, nome: `${marca} conta T` } })).id;
+      const transferencia = await prisma.transferencia.create({
+        data: { companyId: "plugga", contaOrigemId: ids.contaPlugga, contaDestinoId: outraConta, valor: 10, dia: AGORA, descricao: `${marca} transferência` },
+      });
+      const perna = (obraId: string | null) => prisma.lancamento.create({
+        data: { tipo: "saida", companyId: "plugga", transferenciaId: transferencia.id, contaCorrenteId: ids.contaPlugga, descricao: `${marca} perna`, valor: 10, vencimento: AGORA, etapa: "paga", origem: "transferencia", pagoEm: AGORA, pagamentoRegistradoEm: AGORA, obraId },
+        select: { id: true },
+      });
+      await expect(perna(ids.obra)).rejects.toThrow(/lancamentos_transferencia_sem_projeto/);
+      const { id } = await perna(null);
+      await expect(gravarProjeto(id, ids.obra)).rejects.toThrow(/lancamentos_transferencia_sem_projeto/);
+      expect(await projetoDe(id)).toBeNull();
+    }, PRAZO_MS);
+
+    it("B3: o projeto se vincula, troca e tira com o lançamento já pago, e só o projeto muda", async () => {
+      const id = await contaPaga();
+      const antes = await prisma.lancamento.findUniqueOrThrow({ where: { id } });
+      await gravarProjeto(id, ids.obra);
+      expect(await projetoDe(id)).toBe(ids.obra);
+      await gravarProjeto(id, ids.obraOutra);
+      expect(await projetoDe(id)).toBe(ids.obraOutra);
+      await gravarProjeto(id, null);
+      await gravarProjeto(id, ids.obra);
+      const depois = await prisma.lancamento.findUniqueOrThrow({ where: { id } });
+      expect({ ...depois, obraId: null }).toEqual({ ...antes, obraId: null });
+      expect(depois.obraId).toBe(ids.obra);
+      // A mesma coisa vale para a cobrança já recebida: o projeto não depende da etapa.
+      const recebida = await prisma.lancamento.create({
+        data: { tipo: "entrada", companyId: "plugga", clientId: ids.cliente, categoriaId: ids.receitaPlugga, descricao: `${marca} cobrança recebida`, valor: 50, vencimento: AGORA, competencia: "2031-04", etapa: "recebida", origem: "cobranca_manual", recebidoEm: AGORA, valorRecebido: 50, recebimentoRegistradoEm: AGORA },
+        select: { id: true },
+      });
+      await gravarProjeto(recebida.id, ids.obra);
+      expect(await projetoDe(recebida.id)).toBe(ids.obra);
+    }, PRAZO_MS);
+
+    it("B3: lançamento cancelado não troca de projeto, nem vincula, nem tira", async () => {
+      const comProjeto = await saidaNova(ids.obra);
+      const semProjeto = await novaConta();
+      for (const id of [comProjeto, semProjeto]) await agir(id, { acao: "cancelar", motivo: "Lançada por engano" });
+      await expect(gravarProjeto(comProjeto, ids.obraOutra)).rejects.toThrow(/PROJETO_DO_LANCAMENTO_CANCELADO/);
+      await expect(gravarProjeto(comProjeto, null)).rejects.toThrow(/PROJETO_DO_LANCAMENTO_CANCELADO/);
+      await expect(gravarProjeto(semProjeto, ids.obra)).rejects.toThrow(/PROJETO_DO_LANCAMENTO_CANCELADO/);
+      expect(await projetoDe(comProjeto)).toBe(ids.obra);
+      expect(await projetoDe(semProjeto)).toBeNull();
+      // Cancelar e mudar o projeto no mesmo comando também é recusado.
+      const aberta = await saidaNova(ids.obra);
+      await expect(comoRuntime((tx) => tx.$executeRaw`UPDATE public.lancamentos SET obra_id = ${ids.obraOutra}::uuid, cancelado_em = now(), cancelamento_motivo = 'x' WHERE id = ${aberta}::uuid`))
+        .rejects.toThrow(/PROJETO_DO_LANCAMENTO_CANCELADO/);
+    }, PRAZO_MS);
+  });
 });

@@ -1839,7 +1839,11 @@ model Obra {
   medicoes            MedicaoTecnica[]
   versoesDeProjeto    ProjetoVersao[]
   movimentacoesDeEstoque MovimentacaoDeEstoque[]
+  /// Os lançamentos do Financeiro vinculados ao projeto (PLU-362).
+  lancamentos Lancamento[]
 
+  /// A chave da FK composta de `lancamentos` (projeto só da mesma empresa).
+  @@unique([id, companyId], map: "obras_id_company_id_key")
   @@index([companyId, ativa])
   @@index([companyId, etapaAtual])
   @@map("obras")
@@ -3041,7 +3045,11 @@ model Lancamento {
   observacao                 String?
   origem                     FinanceiroOrigem
   pedidoDeCompraId           String?                  @unique @map("pedido_de_compra_id") @db.Uuid
-  omieEstado                 FinanceiroEstadoOmie     @default(nao_enviado) @map("omie_estado")
+  /// O projeto (obra) do lançamento, para o Centro de custo (PLU-362). No SQL a FK é composta
+  /// `(obra_id, company_id)` (mesma empresa); o gatilho exige projeto ativo, recusa projeto em transferência
+  /// e em lançamento cancelado, e na conta da compra o valor vem do pedido e não muda.
+  obraId                     String?                  @map("obra_id") @db.Uuid
+  omieEstado                FinanceiroEstadoOmie     @default(nao_enviado) @map("omie_estado")
   omieCodigo                 String?                  @map("omie_codigo")
   omieMotivo                 String?                  @map("omie_motivo")
   criadoPorId                String?                  @map("criado_por_id") @db.Uuid
@@ -3084,6 +3092,7 @@ model Lancamento {
   categoria                CategoriaFinanceira? @relation(fields: [categoriaId], references: [id])
   contaCorrente            ContaCorrente?      @relation(fields: [contaCorrenteId], references: [id])
   pedidoDeCompra           PedidoDeCompra?     @relation(fields: [pedidoDeCompraId], references: [id])
+  obra                     Obra?               @relation(fields: [obraId], references: [id], onDelete: Restrict)
   criadoPor                User?               @relation("LancamentoCriadoPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
   aprovadoPor              User?               @relation("LancamentoAprovadoPor", fields: [aprovadoPorId], references: [id], onDelete: SetNull)
   pagamentoRegistradoPor   User?               @relation("LancamentoPagamentoRegistradoPor", fields: [pagamentoRegistradoPorId], references: [id], onDelete: SetNull)

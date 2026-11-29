@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 import { acaoDoPedidoSchema, criarPedidoDeCompraSchema } from "@plugga/shared";
 import type { ConfigService } from "@nestjs/config";
@@ -45,12 +46,12 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
     return fazer(tx);
   });
 
-  /** Leva um pedido até a aprovação, por quem, com o portão do Financeiro ligado ou não. */
-  const aprovado = async (quem: keyof typeof sessoes, ligado: boolean) => {
+  /** Leva um pedido até a aprovação, por quem, com o portão do Financeiro ligado ou não; com projeto (obra) se passar `obraId`. */
+  const aprovado = async (quem: keyof typeof sessoes, ligado: boolean, obraId?: string, antesDeAprovar?: () => Promise<unknown>) => {
     const repositorio = compras(ligado);
     const acao = (id: string, dados: unknown) => como(quem, () => repositorio.executarAcao(id, acaoDoPedidoSchema.parse(dados), pessoas[quem], AGORA));
     const id = await como(quem, () => repositorio.criar(criarPedidoDeCompraSchema.parse({
-      empresa: "plugga", titulo: `${marca} cabos`, destino: "interno", itens: [{ descricao: "Cabo", quantidade: "10" }], prazoEntregaDesejado: "2026-12-10",
+      empresa: "plugga", titulo: `${marca} cabos`, ...(obraId ? { destino: "obra", obraId } : { destino: "interno" }), itens: [{ descricao: "Cabo", quantidade: "10" }], prazoEntregaDesejado: "2026-12-10",
     }), pessoas[quem], AGORA));
     await acao(id, { acao: "iniciar_analise" });
     await acao(id, { acao: "decidir_estoque", origem: "aquisicao" });
@@ -58,6 +59,7 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       { chave: `${marca}/${randomUUID()}`, nome: "orcamento.pdf", tamanho: 10, tipo: "application/pdf" }, pessoas[quem]));
     await acao(id, { acao: "selecionar_cotacao", cotacaoId: cotacao });
     await acao(id, { acao: "enviar_para_aprovacao" });
+    await antesDeAprovar?.();
     await acao(id, { acao: "aprovar" });
     return id;
   };
@@ -65,6 +67,7 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
   const cancelar = (id: string, quem: keyof typeof sessoes, ligado: boolean, motivo = "Compra desistida") =>
     como(quem, () => compras(ligado).executarAcao(id, acaoDoPedidoSchema.parse({ acao: "cancelar", motivo }), pessoas[quem], AGORA));
   let contaCorrenteId: string;
+  const obras = { a: "", b: "" };
 
   beforeAll(async () => {
     await prisma.$connect();
@@ -82,6 +85,8 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
     }
     fornecedorId = (await prisma.fornecedor.create({ data: { nome: `${marca} fornecedor`, categoria: "servico" } })).id;
     contaCorrenteId = (await prisma.contaCorrente.create({ data: { companyId: "plugga", nome: `${marca} conta` } })).id;
+    obras.a = (await prisma.obra.create({ data: { companyId: "plugga", nome: `${marca} projeto A` } })).id;
+    obras.b = (await prisma.obra.create({ data: { companyId: "plugga", nome: `${marca} projeto B` } })).id;
   }, PRAZO_MS);
 
   afterAll(async () => {
@@ -95,6 +100,7 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       await tx.pedidoDeCompra.updateMany({ where: { id: { in: ids } }, data: { cotacaoSelecionadaId: null } });
       await tx.cotacaoDeCompra.deleteMany({ where: { pedidoId: { in: ids } } });
       await tx.pedidoDeCompra.deleteMany({ where: { id: { in: ids } } });
+      await tx.obra.deleteMany({ where: { nome: { startsWith: marca } } });
     });
     await prisma.fornecedor.deleteMany({ where: { nome: { startsWith: marca } } });
     await prisma.contaCorrente.deleteMany({ where: { nome: { startsWith: marca } } });
@@ -227,4 +233,67 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
     await expect(como("admin", () => prisma.comContexto((tx) => portao(true).criarNaAprovacao(tx, emAndamento, pessoas.admin))))
       .rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: "Não foi possível gerar a conta a pagar deste pedido; avise o Financeiro." });
   }, PRAZO_MS);
+
+  describe("projeto da conta da compra (Centro de custo, PLU-362 F1)", () => {
+    const contaDo = (pedidoId: string) => prisma.lancamento.findUniqueOrThrow({ where: { pedidoDeCompraId: pedidoId }, select: { id: true, obraId: true, companyId: true } });
+    const mudarProjeto = (id: string, obraId: string | null) => prisma.$executeRaw`UPDATE public.lancamentos SET obra_id = ${obraId}::uuid WHERE id = ${id}::uuid`;
+    /** O backfill da migration, lido do próprio arquivo: o que roda no deploy é o que o teste exercita. */
+    const backfill = readFileSync(new URL("../prisma/migrations/20261129130000_vinculo_do_lancamento_ao_projeto/migration.sql", import.meta.url), "utf8")
+      .match(/-- backfill:inicio\r?\n([\s\S]*?)-- backfill:fim/)![1]!;
+    const rodarBackfill = () => prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+      return tx.$executeRawUnsafe(backfill);
+    });
+    // A conta que existia antes da F1: sem projeto, como o banco a deixava. O gatilho do projeto fica de fora só nesta preparação.
+    const comoAntesDaF1 = (contaId: string) => prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+      await tx.$executeRaw`UPDATE public.lancamentos SET obra_id = NULL WHERE id = ${contaId}::uuid`;
+    });
+
+    it("a conta herda o projeto do pedido; pedido sem projeto dá conta sem projeto; chamar de novo não muda nada", async () => {
+      const id = await aprovado("admin", true, obras.a);
+      expect(await contaDo(id)).toMatchObject({ obraId: obras.a, companyId: "plugga" });
+      const semProjeto = await aprovado("admin", true);
+      expect((await contaDo(semProjeto)).obraId).toBeNull();
+      const conta = await contaDo(id);
+      const [denovo] = await como("admin", () => prisma.comContexto((tx) => tx.$queryRaw<{ id: string; criada: boolean }[]>`SELECT id, criada FROM plugga_security.financeiro_conta_da_compra(${id}::uuid)`));
+      expect(denovo).toEqual({ id: conta.id, criada: false });
+      expect((await contaDo(id)).obraId).toBe(obras.a);
+    }, PRAZO_MS);
+
+    it("a aprovação não falha porque o projeto foi desativado depois de o pedido ser criado: a conta nasce com o projeto", async () => {
+      const id = await aprovado("admin", true, obras.b, () => prisma.obra.update({ where: { id: obras.b }, data: { ativa: false } }));
+      expect((await contaDo(id)).obraId).toBe(obras.b);
+      await prisma.obra.update({ where: { id: obras.b }, data: { ativa: true } });
+    }, PRAZO_MS);
+
+    it("backfill: a conta antiga ganha o projeto do pedido, a de pedido sem projeto fica como está, e repetir não muda nada", async () => {
+      const comProjeto = await aprovado("admin", true, obras.a);
+      const semProjeto = await aprovado("admin", true);
+      await comoAntesDaF1((await contaDo(comProjeto)).id);
+      expect((await contaDo(comProjeto)).obraId).toBeNull();
+      await rodarBackfill();
+      expect((await contaDo(comProjeto)).obraId).toBe(obras.a);
+      expect((await contaDo(semProjeto)).obraId).toBeNull();
+      const antes = await prisma.lancamento.findMany({ where: { pedidoDeCompraId: { in: [comProjeto, semProjeto] } }, orderBy: { id: "asc" } });
+      await rodarBackfill();
+      expect(await prisma.lancamento.findMany({ where: { pedidoDeCompraId: { in: [comProjeto, semProjeto] } }, orderBy: { id: "asc" } })).toEqual(antes);
+    }, PRAZO_MS);
+
+    it("a conta da compra nunca troca de projeto: nem para outro, nem para nenhum, nem a sem projeto ganha um; pelo pool também", async () => {
+      const id = await aprovado("admin", true, obras.a);
+      const semProjeto = await aprovado("admin", true);
+      const conta = await contaDo(id);
+      const outra = await contaDo(semProjeto);
+      await expect(mudarProjeto(conta.id, obras.b)).rejects.toThrow(/PROJETO_DA_CONTA_DA_COMPRA_NAO_MUDA/);
+      await expect(mudarProjeto(conta.id, null)).rejects.toThrow(/PROJETO_DA_CONTA_DA_COMPRA_NAO_MUDA/);
+      await expect(mudarProjeto(outra.id, obras.a)).rejects.toThrow(/PROJETO_DA_CONTA_DA_COMPRA_NAO_MUDA/);
+      await expect(comoRuntime("admin", (tx) => tx.$executeRaw`UPDATE public.lancamentos SET obra_id = ${obras.b}::uuid WHERE id = ${conta.id}::uuid`))
+        .rejects.toThrow(/PROJETO_DA_CONTA_DA_COMPRA_NAO_MUDA/);
+      expect((await contaDo(id)).obraId).toBe(obras.a);
+      expect((await contaDo(semProjeto)).obraId).toBeNull();
+      // O resto da conta segue editável como sempre (o gatilho só olha o projeto).
+      await prisma.lancamento.update({ where: { id: conta.id }, data: { observacao: "classificada depois" } });
+    }, PRAZO_MS);
+  });
 });
