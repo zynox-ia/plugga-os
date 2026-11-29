@@ -388,4 +388,53 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       expect((await doPedido(id)).titulo).toBe(`${marca} só o título`);
     }, PRAZO_MS);
   });
+
+  describe("contas da compra antigas e o projeto (Centro de custo, PLU-362)", () => {
+    /** O trecho de uma migration entre `-- <marca>:inicio` e `-- <marca>:fim`: o que roda no deploy é o que o teste exercita. */
+    const trecho = (migration: string, nome: string) => {
+      const sql = readFileSync(new URL(`../prisma/migrations/${migration}/migration.sql`, import.meta.url), "utf8");
+      const inicio = sql.indexOf(`-- ${nome}:inicio`);
+      const fim = sql.indexOf(`-- ${nome}:fim`);
+      if (inicio < 0 || fim < inicio) throw new Error(`trecho ${nome} não achado em ${migration}`);
+      return sql.slice(sql.indexOf("\n", inicio) + 1, fim);
+    };
+    const refazerBackfill = trecho("20261129190000_projeto_das_contas_da_compra_na_mesma_empresa", "backfill");
+    /** Pelo dono, sem réplica: as FKs e os gatilhos ficam ligados, como no deploy. */
+    const rodar = (sql: string) => prisma.$executeRawUnsafe(sql);
+    const contaDe = (pedidoId: string) => prisma.lancamento.findUniqueOrThrow({ where: { pedidoDeCompraId: pedidoId } });
+    const mudarProjeto = (id: string, obraId: string | null) => prisma.$executeRaw`UPDATE public.lancamentos SET obra_id = ${obraId}::uuid WHERE id = ${id}::uuid`;
+    const semProjeto = async () => como("admin", () => prisma.comContexto((tx) => tx.$queryRaw<{ pedido_id: string; motivo: string; empresa: string; projeto_empresa: string }[]>`
+      SELECT pedido_id, motivo, empresa, projeto_empresa FROM plugga_security.contas_da_compra_sem_projeto()`));
+    /** O estado de antes do vínculo: o pedido com o projeto dado (se for dado) e a conta sem projeto, como o banco a deixava. Só esta preparação roda em réplica. */
+    const comoAntes = (pedidoId: string, projetoDoPedido?: string) => prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+      if (projetoDoPedido) await tx.$executeRaw`UPDATE public.pedidos_de_compra SET destino = 'obra', obra_id = ${projetoDoPedido}::uuid WHERE id = ${pedidoId}::uuid`;
+      await tx.$executeRaw`UPDATE public.lancamentos SET obra_id = NULL WHERE pedido_de_compra_id = ${pedidoId}::uuid`;
+    });
+
+    it("o backfill refeito, com as FKs e os gatilhos ligados, vincula a conta de projeto da mesma empresa, deixa sem projeto (e listada) a de projeto de outra empresa, e repetir não muda nada", async () => {
+      const projetoDaWaze = (await prisma.obra.create({ data: { companyId: "waze", nome: `${marca} projeto da Waze` } })).id;
+      const coerente = await aprovado("admin", true);
+      const incoerente = await aprovado("admin", true);
+      await comoAntes(coerente, obras.a);
+      // Pedido da Plugga com projeto da Waze: o `obra_id` do pedido não tem amarra de empresa, a conta tem.
+      await comoAntes(incoerente, projetoDaWaze);
+      expect((await contaDe(incoerente)).companyId).toBe("plugga");
+      await expect(rodar(refazerBackfill)).resolves.not.toThrow();
+      expect((await contaDe(coerente)).obraId).toBe(obras.a);
+      expect((await contaDe(incoerente)).obraId).toBeNull();
+      const lista = (await semProjeto()).filter((l) => [coerente, incoerente].includes(l.pedido_id));
+      expect(lista).toEqual([{ pedido_id: incoerente, motivo: "projeto_de_outra_empresa", empresa: "plugga", projeto_empresa: "waze" }]);
+      // Repetir não muda nada, e o gatilho do projeto voltou: a conta da compra segue imutável nele.
+      const antes = await prisma.lancamento.findMany({ where: { pedidoDeCompraId: { in: [coerente, incoerente] } }, orderBy: { id: "asc" } });
+      await rodar(refazerBackfill);
+      expect(await prisma.lancamento.findMany({ where: { pedidoDeCompraId: { in: [coerente, incoerente] } }, orderBy: { id: "asc" } })).toEqual(antes);
+      const [gatilho] = await prisma.$queryRaw<{ tgenabled: string }[]>`SELECT tgenabled::text FROM pg_trigger WHERE tgname = 'lancamentos_projeto_na_troca' AND tgrelid = 'public.lancamentos'::regclass`;
+      expect(gatilho?.tgenabled).toBe("O");
+      await expect(mudarProjeto((await contaDe(coerente)).id, obras.b)).rejects.toThrow(/PROJETO_DA_CONTA_DA_COMPRA_NAO_MUDA/);
+      // A lista é de quem tem Contas a pagar ou o Centro de custo: quem só tem Compras não a lê.
+      expect(await comoRuntime("comprador", (tx) => tx.$queryRaw`SELECT conta_id FROM plugga_security.contas_da_compra_sem_projeto()`)).toEqual([]);
+      expect((await comoRuntime("admin", (tx) => tx.$queryRaw<{ pedido_id: string }[]>`SELECT pedido_id FROM plugga_security.contas_da_compra_sem_projeto()`)).map((l) => l.pedido_id)).toContain(incoerente);
+    }, PRAZO_MS);
+  });
 });
