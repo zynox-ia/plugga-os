@@ -12,6 +12,7 @@ import {
   camposDoPedidoAlterados,
   comparacaoComOrcado,
   destaquesDasCotacoes,
+  destinoDoPedidoEmLeitura,
   diasUteisEntre,
   etapasPuladas,
   falhaDaFicha,
@@ -124,6 +125,23 @@ describe("edição envia só o que mudou", () => {
   it("título e destino: o destino vai com o vínculo", () => {
     assert.deepEqual(camposDoPedidoAlterados(pedido(), corpo({ titulo: "Cabos 6 mm", destino: "obra", obraId: C }), true),
       { titulo: "Cabos 6 mm", destino: "obra", obraId: C, clientId: null });
+  });
+
+  it("pedido com conta a pagar (mesmo cancelada): empresa, destino e projeto ficam em leitura e nunca vão no PATCH", () => {
+    const conta = { id: B, codigo: "CP-0007", etapa: "aprovada" as const, cancelado: false };
+    const comObra = pedido({ destino: { tipo: "obra", obra: { id: C, nome: "Obra" }, cliente: null }, contaAPagar: conta });
+    const troca = corpo({ empresa: "waze", titulo: "Cabos 6 mm", destino: "interno", obraId: null, clientId: null });
+    assert.equal(destinoDoPedidoEmLeitura(comObra), true);
+    assert.equal(destinoDoPedidoEmLeitura(pedido({ contaAPagar: { ...conta, cancelado: true } })), true);
+    assert.deepEqual(camposDoPedidoAlterados(comObra, troca, true, true), { titulo: "Cabos 6 mm" });
+    // Sem a trava (pedido sem conta), a troca vai inteira, com o destino junto do vínculo.
+    assert.deepEqual(camposDoPedidoAlterados(pedido(), corpo({ empresa: "waze" }), true), { empresa: "waze" });
+  });
+
+  it("sem conta a pagar (nula, ausente ou pedido novo), o destino segue editável", () => {
+    assert.equal(destinoDoPedidoEmLeitura(pedido({ contaAPagar: null })), false);
+    assert.equal(destinoDoPedidoEmLeitura(pedido()), false);
+    assert.equal(destinoDoPedidoEmLeitura(undefined), false);
   });
 
   it("itens fora da etapa editável não vão", () => {

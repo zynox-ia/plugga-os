@@ -60,18 +60,29 @@ export const opcoesDeEmpresa =(["plugga", "waze"] as const).map((e) => ({
   rotulo: <><span className={styles.empresaPonto} style={{ background: COR_DA_EMPRESA[e] }} aria-hidden="true" />{ROTULO_DA_EMPRESA[e]}</>,
 }));
 
+/** Um valor que não se escolhe mais (só leitura), com o rótulo ligado a ele para o leitor de tela. */
+export function CampoEmLeitura({ rotulo, children }: { rotulo: string; children: ReactNode }) {
+  const id = useId();
+  return <div className="ui-field">
+    <span className={styles.rotulo} id={id}>{rotulo}</span>
+    <div className={styles.escolhido} role="group" aria-labelledby={id}><span>{children}</span></div>
+  </div>;
+}
+
 export type DestinoEscolhido = { destino: DestinoDeCompra; obraId: string | null; clientId: string | null; cliente: { id: string; nome: string } | null };
 
 /**
  * Destino do pedido: uma obra do cadastro de Obras da mesma empresa (PLU-355: o Compras só escolhe;
  * a obra nasce na tela de Obras), cliente por busca, ou uso interno.
  */
-export function DestinoDoPedido({ empresa, obras, valor, aoMudar, erros }: {
+export function DestinoDoPedido({ empresa, obras, valor, aoMudar, erros, emLeitura }: {
   empresa: CompanyKey | null;
   obras: ObraDeCompra[];
   valor: DestinoEscolhido;
   aoMudar: (d: DestinoEscolhido) => void;
   erros: Record<string, string | undefined>;
+  /** Pedido com conta a pagar: o destino e o projeto não mudam mais, então só se mostram. */
+  emLeitura?: boolean;
 }) {
   const [busca, setBusca] = useState("");
   const [clientes, setClientes] = useState<BuscarClientesDeCompraResposta["itens"] | null>(null);
@@ -86,6 +97,12 @@ export function DestinoDoPedido({ empresa, obras, valor, aoMudar, erros }: {
     }, 250);
     return () => { clearTimeout(espera); controle.abort(); };
   }, [busca, valor.destino]);
+
+  if (emLeitura) return <>
+    <CampoEmLeitura rotulo="Tipo de destino">{rotulosDoDestinoDeCompra[valor.destino]}</CampoEmLeitura>
+    {valor.destino === "obra" ? <CampoEmLeitura rotulo="Obra">{obras.find((o) => o.id === valor.obraId)?.nome ?? "-"}</CampoEmLeitura> : null}
+    {valor.destino === "cliente" ? <CampoEmLeitura rotulo="Cliente">{valor.cliente?.nome ?? "-"}</CampoEmLeitura> : null}
+  </>;
 
   return <>
     <Segmentado rotulo="Tipo de destino" valor={valor.destino} aoMudar={(destino) => aoMudar({ destino, obraId: null, clientId: null, cliente: null })}

@@ -6,12 +6,12 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { enviar, type ErroDoFormulario } from "../../lib/clientes";
 import { decimalDigitado, hojeEmManaus, problemaDoPrazo, quantidadeDigitada } from "../../lib/compras";
-import { camposDoPedidoAlterados } from "../../lib/ficha-do-pedido";
+import { camposDoPedidoAlterados, destinoDoPedidoEmLeitura } from "../../lib/ficha-do-pedido";
 import { corrigirParaAUnidadeDoItem, erroDaLinha, problemaDaUnidade, unidadeAoVincular, unidadeDaLinha, unidadeParaEnviar } from "../../lib/unidade-da-linha";
 import { useItensDeEstoque, VinculoComEstoque } from "../suprimentos/ligacao-com-estoque";
 import { Alert, Button, DatePicker, Dialog, Heading, TextField, TextareaField } from "../ui";
 import { displayCurrency } from "../ui/currency-value";
-import { CampoDeEscolha, DestinoDoPedido, opcoesDeEmpresa, Segmentado, type DestinoEscolhido } from "./campos-de-compra";
+import { CampoDeEscolha, CampoEmLeitura, DestinoDoPedido, opcoesDeEmpresa, Segmentado, type DestinoEscolhido } from "./campos-de-compra";
 import styles from "./compras.module.css";
 
 type Item = { chave: number; descricao: string; quantidade: string; unidade: string; estoqueId: string | null };
@@ -37,6 +37,8 @@ export function NovoPedido({ opcoes, pedido, aoCancelar, aoSalvar }: {
   opcoes: OpcoesDeCompraResposta; pedido?: PedidoDeCompra; aoCancelar: () => void; aoSalvar: (pedido: PedidoDeCompra) => void;
 }) {
   const editando = Boolean(pedido);
+  // Com a conta a pagar gerada, a empresa, o destino e o projeto do pedido ficam só em leitura (a API recusa a troca).
+  const destinoEmLeitura = destinoDoPedidoEmLeitura(pedido);
   const itensEditaveis = !pedido || ETAPAS_COM_ITENS_EDITAVEIS.has(pedido.etapa);
   const [empresa, setEmpresa] = useState<CompanyKey | null>(pedido?.empresa ?? null);
   const [titulo, setTitulo] = useState(pedido?.titulo ?? "");
@@ -98,7 +100,7 @@ export function NovoPedido({ opcoes, pedido, aoCancelar, aoSalvar }: {
       itens: preenchidos.map((i) => ({ descricao: i.descricao.trim(), quantidade: quantidadeDigitada(i.quantidade), unidade: unidadeParaEnviar(i), ...(i.estoqueId ? { itemDeEstoqueId: i.estoqueId } : {}) })),
       prazoEntregaDesejado: prazo, valorOrcado: orcado, responsavelId: responsavel || null,
     };
-    const envio = pedido ? camposDoPedidoAlterados(pedido, corpo, itensEditaveis) : corpo;
+    const envio = pedido ? camposDoPedidoAlterados(pedido, corpo, itensEditaveis, destinoEmLeitura) : corpo;
     if (pedido && Object.keys(envio).length === 0) { aoCancelar(); return; }
     // Os itens só vão com cada linha vinculada na unidade do item; um PATCH que não mexe nos itens passa.
     if ("itens" in envio) {
@@ -121,13 +123,15 @@ export function NovoPedido({ opcoes, pedido, aoCancelar, aoSalvar }: {
       {erro?.mensagem ? <Alert tone="danger" title={erro.mensagem} /> : null}
       <section className="ui-dialog-section">
         <div className="ui-dialog-section-header"><Heading as="h3" icon={<FileText />}>O que comprar</Heading></div>
-        <Segmentado rotulo="Empresa" obrigatorio valor={empresa} aoMudar={(v) => { setEmpresa(v); if (destino.destino === "obra" && v !== empresa) setDestino({ ...destino, obraId: null }); if (v !== empresa) setItens((atuais) => atuais.map((i) => ({ ...i, estoqueId: null }))); }} opcoes={opcoesDeEmpresa} erro={e("empresa")} />
+        {destinoEmLeitura && empresa
+          ? <CampoEmLeitura rotulo="Empresa">{opcoesDeEmpresa.find((o) => o.valor === empresa)?.rotulo}</CampoEmLeitura>
+          : <Segmentado rotulo="Empresa" obrigatorio valor={empresa} aoMudar={(v) => { setEmpresa(v); if (destino.destino === "obra" && v !== empresa) setDestino({ ...destino, obraId: null }); if (v !== empresa) setItens((atuais) => atuais.map((i) => ({ ...i, estoqueId: null }))); }} opcoes={opcoesDeEmpresa} erro={e("empresa")} />}
         <TextField label="Título" required maxLength={200} value={titulo} onChange={(ev) => setTitulo(ev.target.value)} placeholder="Ex.: Kit solar 8,2 kWp" error={e("titulo")} />
         <TextareaField label="Descrição e observações" maxLength={4000} value={descricao} onChange={(ev) => setDescricao(ev.target.value)} placeholder="Marca preferida, especificação, local de entrega…" error={e("descricao")} />
       </section>
       <section className="ui-dialog-section">
         <div className="ui-dialog-section-header"><Heading as="h3" icon={<HardHat />}>Destino</Heading><p className="ui-dialog-section-desc">Para onde vai o material ou serviço.</p></div>
-        <DestinoDoPedido empresa={empresa} obras={obras} valor={destino} aoMudar={setDestino} erros={{ obraId: e("obraId"), clientId: e("clientId") }} />
+        <DestinoDoPedido empresa={empresa} obras={obras} valor={destino} aoMudar={setDestino} erros={{ obraId: e("obraId"), clientId: e("clientId") }} emLeitura={destinoEmLeitura} />
       </section>
       <section className="ui-dialog-section">
         <div className="ui-dialog-section-header"><Heading as="h3" icon={<ListChecks />}>Itens</Heading><p className="ui-dialog-section-desc">{itensEditaveis ? "Descrição, quantidade e unidade de cada item. Vincule ao estoque para poder atender por ele." : "Os itens não mudam depois da análise de estoque: as cotações já foram pedidas sobre eles."}</p></div>

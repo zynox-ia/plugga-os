@@ -133,8 +133,14 @@ export function atividadesPorDia(lista: AtividadeDoPedido[], hoje: string): { di
   return [...grupos].map(([dia, itens]) => ({ dia, rotulo: dia === hoje ? "Hoje" : `${diaCurto(dia)} ${dia.slice(0, 4)}`, itens }));
 }
 
+/**
+ * Depois que a conta a pagar do pedido existe (mesmo cancelada), a empresa, o destino e o projeto dele não mudam:
+ * a conta herdou os três e a API recusa a troca (409). A tela os mostra em leitura e a edição não os manda.
+ */
+export const destinoDoPedidoEmLeitura = (pedido: Pick<PedidoDeCompra, "contaAPagar"> | undefined): boolean => Boolean(pedido?.contaAPagar);
+
 /** Só o que mudou em relação ao pedido, para o PATCH não reescrever o que outra pessoa alterou. */
-export function camposDoPedidoAlterados(pedido: PedidoDeCompra, corpo: Record<string, unknown>, itensEditaveis: boolean): Record<string, unknown> {
+export function camposDoPedidoAlterados(pedido: PedidoDeCompra, corpo: Record<string, unknown>, itensEditaveis: boolean, destinoEmLeitura = false): Record<string, unknown> {
   const original: Record<string, unknown> = {
     empresa: pedido.empresa, titulo: pedido.titulo, descricao: pedido.descricao,
     destino: pedido.destino.tipo, obraId: pedido.destino.obra?.id ?? null, clientId: pedido.destino.cliente?.id ?? null,
@@ -144,6 +150,7 @@ export function camposDoPedidoAlterados(pedido: PedidoDeCompra, corpo: Record<st
   const mudou: Record<string, unknown> = {};
   for (const [campo, valor] of Object.entries(corpo)) {
     if (campo === "itens" && !itensEditaveis) continue;
+    if (destinoEmLeitura && ["empresa", "destino", "obraId", "clientId"].includes(campo)) continue;
     const comparavel = campo === "itens" ? (valor as { quantidade: string }[]).map((i) => ({ ...i, quantidade: String(Number(i.quantidade)) })) : valor;
     if (JSON.stringify(comparavel) !== JSON.stringify(original[campo])) mudou[campo] = valor;
   }
