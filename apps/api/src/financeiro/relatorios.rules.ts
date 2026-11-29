@@ -1,0 +1,471 @@
+import { Prisma } from "@prisma/client";
+import {
+  agrupamentoDoRelatorio,
+  baseDoRelatorio,
+  janelaDoRelatorio,
+  obterModeloDoRelatorio,
+  resolverPeriodo,
+  tipoDoRelatorio,
+  type AgrupamentoDoRelatorio,
+  type BaseDoRelatorio,
+  type CompanyKey,
+  type DefinicaoDoRelatorio,
+  type FiltrosDoRelatorio,
+  type GrupoDoPlanoDoResultado,
+  type GrupoDoResultado,
+  type JanelaDoRelatorio,
+  type LadoDoPlanoDoResultado,
+  type LadoDoResultado,
+  type LancamentoDaLinha,
+  type LancamentosDaLinha,
+  type LinhaDoResultado,
+  type ModeloDeRelatorio,
+  type NaturezaDeCategoria,
+  type OpcaoDeCategoria,
+  type OpcoesDosRelatorios,
+  type ResultadoDoRelatorio,
+  type ResumoDoRelatorio,
+  type SituacaoDoRelatorio,
+  type TipoDeCategoria,
+  type TipoDeLancamento,
+} from "@plugga/shared";
+
+import { NaoProcessavel } from "../common/errors/dominio";
+import { inicioDoDiaEmManaus, inicioDoDiaSeguinteEmManaus } from "../compras/dias-uteis";
+import { codigoDoLancamento } from "./financeiro.rules";
+
+/**
+ * O motor dos Relatórios do Financeiro (PLU-360, R3a): regras puras sobre o que o banco devolve. O banco soma por lado,
+ * grupo (a dimensão) e categoria, já recortado pela base, pelo período e pelos filtros; aqui se montam os grupos e as
+ * linhas, ordena, completa o plano de contas com o que não teve movimento e resume o relatório para o card.
+ *
+ * R3a cobre os modelos de dimensão (categorias, impostos, fornecedor, cliente e projeto) e os agrupamentos por grupo
+ * do plano, fornecedor, cliente e projeto. Tempo e situação (fluxo, abertas, comparativo; período e faixa de atraso)
+ * são da R3b.
+ */
+
+const ZERO = new Prisma.Decimal(0);
+const CEM = new Prisma.Decimal(100);
+const SEM = "sem";
+const SEM_CATEGORIA = "Sem categoria";
+const SEM_NOME = "Sem nome";
+
+export const MODELOS_DA_R3A: readonly ModeloDeRelatorio[] = ["categorias", "impostos", "fornecedor", "cliente", "projeto"];
+export const AGRUPAMENTOS_DA_R3A: readonly AgrupamentoDoRelatorio[] = ["categorias", "fornecedor", "cliente", "projeto"];
+
+/** O que o `Prisma.sql` do repositório recebe: tudo já resolvido (dias, lados, listas), sem texto do usuário solto. */
+export type ParametrosDoMotor = {
+  modelo: ModeloDeRelatorio;
+  /** O dia de hoje em Manaus, contra o qual o atalho do período e a situação foram resolvidos. */
+  hoje: string;
+  periodo: { de: string; ate: string };
+  base: BaseDoRelatorio;
+  /** O lado que o modelo e o filtro pedem; `null` = os dois. */
+  tipo: TipoDeLancamento | null;
+  agrupamento: AgrupamentoDoRelatorio;
+  janela: JanelaDoRelatorio | null;
+  /** Os lados que o relatório lê: o `tipo`, menos o que o filtro de cliente (só entrada) ou de fornecedor (só saída) exclui. */
+  lados: readonly TipoDeLancamento[];
+  empresas: readonly CompanyKey[];
+  desde: Date;
+  antes: Date;
+  /** Os meses `aaaa-mm` da base Competência (a entrada); vazios (`""`) fora dela. */
+  mesDe: string;
+  mesAte: string;
+  /** O início do dia de hoje em Manaus. */
+  inicioDeHoje: Date;
+  situacao: SituacaoDoRelatorio | null;
+  grupos: readonly string[];
+  categorias: readonly string[];
+  clientes: readonly string[];
+  fornecedores: readonly string[];
+  projetos: readonly string[];
+  contas: readonly string[];
+  natureza: NaturezaDeCategoria | null;
+  soComProjeto: boolean;
+  saidasPeloVencimento: boolean;
+  /** O período não contém nenhum mês inteiro na base Competência: o relatório é vazio sem ir ao banco. */
+  vazio: boolean;
+};
+
+const proximoMes = (mes: string): string => {
+  const [ano, numero] = mes.split("-").map(Number) as [number, number];
+  return numero === 12 ? `${ano + 1}-01` : `${ano}-${String(numero + 1).padStart(2, "0")}`;
+};
+const ultimoDiaDoMes = (mes: string): string => {
+  const [ano, numero] = mes.split("-").map(Number) as [number, number];
+  return `${mes}-${String(new Date(Date.UTC(ano, numero, 0)).getUTCDate()).padStart(2, "0")}`;
+};
+
+/**
+ * Resolve a definição de um relatório nos parâmetros do motor. O período do atalho se resolve contra `hoje`. Na base
+ * Competência o dia de referência é o primeiro do mês (a entrada pela `competencia`, a saída pelo mês do vencimento),
+ * então entram os meses cujo primeiro dia cai no período. Modelo e agrupamento que dependem de janela ou de faixa de
+ * atraso ainda não existem (R3b).
+ */
+export function parametrosDoRelatorio(definicao: DefinicaoDoRelatorio, hoje: string): ParametrosDoMotor {
+  const { modelo } = definicao;
+  const filtros: FiltrosDoRelatorio = definicao.filtros;
+  if (!MODELOS_DA_R3A.includes(modelo)) throw new NaoProcessavel(`O modelo "${obterModeloDoRelatorio(modelo).nome}" ainda não está disponível.`);
+  const agrupamento = agrupamentoDoRelatorio(modelo, filtros);
+  if (!AGRUPAMENTOS_DA_R3A.includes(agrupamento)) throw new NaoProcessavel("O agrupamento por período ou por faixa de atraso ainda não está disponível.");
+
+  const periodo = resolverPeriodo(definicao.periodo, hoje);
+  const base = baseDoRelatorio(modelo, filtros);
+  const tipo = tipoDoRelatorio(modelo, filtros);
+  const clientes = filtros.cliente ?? [];
+  const fornecedores = filtros.fornecedor ?? [];
+  const lados: TipoDeLancamento[] = [];
+  if (tipo !== "saida" && fornecedores.length === 0) lados.push("entrada");
+  if (tipo !== "entrada" && clientes.length === 0) lados.push("saida");
+
+  let desde = inicioDoDiaEmManaus(periodo.de);
+  let antes = inicioDoDiaSeguinteEmManaus(periodo.ate);
+  let mesDe = "";
+  let mesAte = "";
+  let vazio = false;
+  if (base === "competencia") {
+    mesDe = periodo.de.endsWith("-01") ? periodo.de.slice(0, 7) : proximoMes(periodo.de.slice(0, 7));
+    mesAte = periodo.ate.slice(0, 7);
+    vazio = mesDe > mesAte;
+    if (!vazio) {
+      desde = inicioDoDiaEmManaus(`${mesDe}-01`);
+      antes = inicioDoDiaSeguinteEmManaus(ultimoDiaDoMes(mesAte));
+    }
+  }
+
+  return {
+    modelo,
+    hoje,
+    periodo,
+    base,
+    tipo,
+    agrupamento,
+    janela: janelaDoRelatorio(modelo, filtros),
+    lados,
+    empresas: filtros.empresa ?? [],
+    desde,
+    antes,
+    mesDe,
+    mesAte,
+    inicioDeHoje: inicioDoDiaEmManaus(hoje),
+    situacao: base === "realizado" ? null : filtros.situacao ?? null,
+    grupos: filtros.grupo ?? [],
+    categorias: filtros.categoria ?? [],
+    clientes,
+    fornecedores,
+    projetos: filtros.projeto ?? [],
+    contas: filtros.conta ?? [],
+    natureza: modelo === "impostos" ? "imposto" : null,
+    soComProjeto: modelo === "projeto",
+    saidasPeloVencimento: base === "competencia" && lados.includes("saida"),
+    vazio,
+  };
+}
+
+// ---------------------------------------------------------------- o que o banco devolve
+
+/** Uma soma do banco: um lado, um grupo da dimensão e uma categoria (de uma empresa). */
+export type LinhaDoMotor = {
+  lado: TipoDeLancamento;
+  /** O fornecedor, o cliente ou o projeto do agrupamento; nulo = "Sem X", e sempre nulo no agrupamento por grupo do plano. */
+  dimId: string | null;
+  dimNome: string | null;
+  catCodigo: string | null;
+  catNome: string | null;
+  catGrupoNome: string | null;
+  catNatureza: NaturezaDeCategoria | null;
+  total: Prisma.Decimal;
+  /** A parte do total que já foi paga ou recebida. */
+  realizado: Prisma.Decimal;
+  quantidade: number;
+};
+
+/** Uma categoria do cadastro (o plano), para completar a aba Por categoria com a que não teve movimento. */
+export type CategoriaDoCadastro = {
+  empresa: CompanyKey;
+  codigo: string;
+  nome: string;
+  tipo: TipoDeCategoria;
+  natureza: NaturezaDeCategoria;
+  grupoCodigo: string;
+  grupoNome: string;
+  ativa: boolean;
+};
+
+// ---------------------------------------------------------------- ordenação
+
+/** "2.04.01" vem antes de "2.10.01": compara nível a nível, como número. */
+export function compararCodigos(a: string, b: string): number {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const diferenca = (pa[i] ?? -1) - (pb[i] ?? -1);
+    if (diferenca !== 0) return diferenca;
+  }
+  return 0;
+}
+
+const compararNomes = (a: string, b: string): number => a.localeCompare(b, "pt-BR");
+
+/** Do maior total para o menor (a ordem do protótipo), pelo nome no empate; "Sem X" por último. */
+function compararPorTotal(a: { chave: string; nome: string; total: Prisma.Decimal }, b: { chave: string; nome: string; total: Prisma.Decimal }): number {
+  const semA = a.chave === SEM ? 1 : 0;
+  const semB = b.chave === SEM ? 1 : 0;
+  if (semA !== semB) return semA - semB;
+  return b.total.comparedTo(a.total) || compararNomes(a.nome, b.nome) || a.chave.localeCompare(b.chave);
+}
+
+// ---------------------------------------------------------------- chaves (o banco as refaz com as mesmas expressões)
+
+/** O grupo do plano: os dois primeiros níveis do código ("2.01.05" → "2.01"). */
+export const grupoDoCodigo = (codigo: string): string => codigo.split(".").slice(0, 2).join(".");
+
+/** Os rótulos do "Sem X" de cada agrupamento. */
+const SEM_DA_DIMENSAO: Readonly<Record<"fornecedor" | "cliente" | "projeto", string>> = { fornecedor: "Sem fornecedor", cliente: "Sem cliente", projeto: "Sem projeto" };
+
+type ChaveDoGrupo = { chave: string; codigo: string | null; nome: string };
+
+function grupoDaLinha(linha: LinhaDoMotor, agrupamento: AgrupamentoDoRelatorio): ChaveDoGrupo {
+  if (agrupamento === "fornecedor" || agrupamento === "cliente" || agrupamento === "projeto") {
+    return linha.dimId === null ? { chave: SEM, codigo: null, nome: SEM_DA_DIMENSAO[agrupamento] } : { chave: linha.dimId, codigo: null, nome: linha.dimNome ?? SEM_NOME };
+  }
+  if (linha.catCodigo === null) return { chave: SEM, codigo: null, nome: SEM_CATEGORIA };
+  const codigo = grupoDoCodigo(linha.catCodigo);
+  const nome = linha.catGrupoNome ?? "Outros";
+  return { chave: `${codigo}|${nome}`, codigo, nome };
+}
+
+function linhaDaCategoria(linha: LinhaDoMotor): Omit<LinhaDoResultado, "total" | "quantidade"> {
+  if (linha.catCodigo === null) return { chave: SEM, codigo: null, nome: SEM_CATEGORIA, natureza: null };
+  const nome = linha.catNome ?? SEM_NOME;
+  return { chave: `${linha.catCodigo}|${nome}`, codigo: linha.catCodigo, nome, natureza: linha.catNatureza };
+}
+
+// ---------------------------------------------------------------- o lado
+
+type NoDaLinha = Omit<LinhaDoResultado, "total" | "quantidade"> & { total: Prisma.Decimal; quantidade: number };
+type NoDoGrupo = ChaveDoGrupo & { total: Prisma.Decimal; quantidade: number; linhas: Map<string, NoDaLinha> };
+
+/** As somas de um lado viram os grupos da dimensão e, dentro, as categorias (a mesma categoria das duas empresas soma numa linha). */
+export function montarLado(linhas: readonly LinhaDoMotor[], agrupamento: AgrupamentoDoRelatorio): LadoDoResultado {
+  const grupos = new Map<string, NoDoGrupo>();
+  let total = ZERO;
+  let realizado = ZERO;
+  let quantidade = 0;
+  for (const linha of linhas) {
+    total = total.add(linha.total);
+    realizado = realizado.add(linha.realizado);
+    quantidade += linha.quantidade;
+    const chaveDoGrupo = grupoDaLinha(linha, agrupamento);
+    const grupo = grupos.get(chaveDoGrupo.chave) ?? { ...chaveDoGrupo, total: ZERO, quantidade: 0, linhas: new Map<string, NoDaLinha>() };
+    grupos.set(chaveDoGrupo.chave, grupo);
+    grupo.total = grupo.total.add(linha.total);
+    grupo.quantidade += linha.quantidade;
+    const base = linhaDaCategoria(linha);
+    const no = grupo.linhas.get(base.chave) ?? { ...base, total: ZERO, quantidade: 0 };
+    no.total = no.total.add(linha.total);
+    no.quantidade += linha.quantidade;
+    grupo.linhas.set(base.chave, no);
+  }
+  const paraLinha = (no: NoDaLinha): LinhaDoResultado => ({ chave: no.chave, codigo: no.codigo, nome: no.nome, natureza: no.natureza, total: no.total.toFixed(2), quantidade: no.quantidade });
+  const paraGrupo = (grupo: NoDoGrupo): GrupoDoResultado => ({
+    chave: grupo.chave,
+    codigo: grupo.codigo,
+    nome: grupo.nome,
+    inicio: null,
+    total: grupo.total.toFixed(2),
+    quantidade: grupo.quantidade,
+    linhas: [...grupo.linhas.values()].sort(compararPorTotal).map(paraLinha),
+  });
+  return {
+    total: total.toFixed(2),
+    quantidade,
+    realizado: realizado.toFixed(2),
+    emAberto: total.sub(realizado).toFixed(2),
+    grupos: [...grupos.values()].sort(compararPorTotal).map(paraGrupo),
+  };
+}
+
+// ---------------------------------------------------------------- o plano de contas
+
+type NoDaCategoriaDoPlano = { codigo: string | null; nome: string; natureza: NaturezaDeCategoria | null; total: Prisma.Decimal; quantidade: number };
+type NoDoGrupoDoPlano = { codigo: string | null; nome: string; total: Prisma.Decimal; quantidade: number; categorias: Map<string, NoDaCategoriaDoPlano> };
+
+/**
+ * O plano de contas inteiro de um lado, com o total de cada grupo e categoria no recorte do relatório: a categoria
+ * ativa sem movimento aparece zerada (`quantidade` 0); a inativa só aparece se tiver movimento. As duas empresas
+ * compartilham o código, então a mesma categoria das duas soma junta (grupo por código + nome do grupo, categoria por
+ * código + nome). O movimento sem categoria cai em "Sem categoria", no fim.
+ */
+export function montarPlanoDoLado(linhas: readonly LinhaDoMotor[], cadastro: readonly CategoriaDoCadastro[], tipo: TipoDeCategoria): LadoDoPlanoDoResultado {
+  const grupos = new Map<string, NoDoGrupoDoPlano>();
+  const no = (grupoCodigo: string | null, grupoNome: string, codigo: string | null, nome: string, natureza: NaturezaDeCategoria | null): { grupo: NoDoGrupoDoPlano; categoria: NoDaCategoriaDoPlano } => {
+    const chaveDoGrupo = grupoCodigo === null ? SEM : `${grupoCodigo}|${grupoNome}`;
+    const grupo = grupos.get(chaveDoGrupo) ?? { codigo: grupoCodigo, nome: grupoNome, total: ZERO, quantidade: 0, categorias: new Map<string, NoDaCategoriaDoPlano>() };
+    grupos.set(chaveDoGrupo, grupo);
+    const chave = codigo === null ? SEM : `${codigo}|${nome}`;
+    const categoria = grupo.categorias.get(chave) ?? { codigo, nome, natureza, total: ZERO, quantidade: 0 };
+    grupo.categorias.set(chave, categoria);
+    return { grupo, categoria };
+  };
+  const chavesComMovimento = new Set(linhas.filter((l) => l.catCodigo !== null).map((l) => `${l.catCodigo}|${l.catNome}`));
+  for (const categoria of cadastro) {
+    if (categoria.tipo !== tipo) continue;
+    if (categoria.ativa || chavesComMovimento.has(`${categoria.codigo}|${categoria.nome}`)) no(categoria.grupoCodigo, categoria.grupoNome, categoria.codigo, categoria.nome, categoria.natureza);
+  }
+  let total = ZERO;
+  let quantidade = 0;
+  for (const linha of linhas) {
+    const { grupo, categoria } = linha.catCodigo === null
+      ? no(null, SEM_CATEGORIA, null, SEM_CATEGORIA, null)
+      : no(grupoDoCodigo(linha.catCodigo), linha.catGrupoNome ?? "Outros", linha.catCodigo, linha.catNome ?? SEM_NOME, linha.catNatureza);
+    categoria.total = categoria.total.add(linha.total);
+    categoria.quantidade += linha.quantidade;
+    grupo.total = grupo.total.add(linha.total);
+    grupo.quantidade += linha.quantidade;
+    total = total.add(linha.total);
+    quantidade += linha.quantidade;
+  }
+  const porCodigo = (a: { codigo: string | null; nome: string }, b: { codigo: string | null; nome: string }): number => {
+    if (a.codigo === null || b.codigo === null) return (a.codigo === null ? 1 : 0) - (b.codigo === null ? 1 : 0);
+    return compararCodigos(a.codigo, b.codigo) || compararNomes(a.nome, b.nome);
+  };
+  const paraGrupo = (grupo: NoDoGrupoDoPlano): GrupoDoPlanoDoResultado => ({
+    codigo: grupo.codigo,
+    nome: grupo.nome,
+    total: grupo.total.toFixed(2),
+    quantidade: grupo.quantidade,
+    categorias: [...grupo.categorias.values()].sort(porCodigo).map((c) => ({ codigo: c.codigo, nome: c.nome, natureza: c.natureza, total: c.total.toFixed(2), quantidade: c.quantidade })),
+  });
+  return { total: total.toFixed(2), quantidade, grupos: [...grupos.values()].sort(porCodigo).map(paraGrupo) };
+}
+
+// ---------------------------------------------------------------- o resultado
+
+/** O resultado do relatório: cada lado só existe se o modelo o usa (A6: nenhum lado some por falta de acesso). */
+export function montarResultado(parametros: ParametrosDoMotor, linhas: readonly LinhaDoMotor[], cadastro: readonly CategoriaDoCadastro[]): ResultadoDoRelatorio {
+  const doLado = (lado: TipoDeLancamento) => linhas.filter((l) => l.lado === lado);
+  const entradas = parametros.lados.includes("entrada") ? montarLado(doLado("entrada"), parametros.agrupamento) : null;
+  const saidas = parametros.lados.includes("saida") ? montarLado(doLado("saida"), parametros.agrupamento) : null;
+  return {
+    hoje: parametros.hoje,
+    modelo: parametros.modelo,
+    periodo: parametros.periodo,
+    base: parametros.base,
+    tipo: parametros.tipo,
+    agrupamento: parametros.agrupamento,
+    janela: parametros.janela,
+    saidasPeloVencimento: parametros.saidasPeloVencimento,
+    entradas,
+    saidas,
+    saldo: entradas && saidas ? new Prisma.Decimal(entradas.total).sub(saidas.total).toFixed(2) : null,
+    plano: {
+      entradas: entradas ? montarPlanoDoLado(doLado("entrada"), cadastro, "receita") : null,
+      saidas: saidas ? montarPlanoDoLado(doLado("saida"), cadastro, "despesa") : null,
+    },
+  };
+}
+
+// ---------------------------------------------------------------- o resumo do card
+
+/** O percentual com uma casa ("12.5"); 0 sobre total zero. */
+export function percentualDe(parte: Prisma.Decimal, total: Prisma.Decimal): string {
+  if (total.isZero()) return "0.0";
+  return parte.mul(CEM).div(total).toDecimalPlaces(1, Prisma.Decimal.ROUND_HALF_UP).toFixed(1);
+}
+
+/** A maior categoria do lado, somando a mesma categoria em todos os grupos; "Sem categoria" só se for a única. */
+function maiorCategoriaDoLado(lado: LadoDoResultado): { nome: string; total: string; percentual: string } | null {
+  const somas = new Map<string, { nome: string; chave: string; total: Prisma.Decimal }>();
+  for (const grupo of lado.grupos) {
+    for (const linha of grupo.linhas) {
+      const atual = somas.get(linha.chave) ?? { nome: linha.nome, chave: linha.chave, total: ZERO };
+      atual.total = atual.total.add(linha.total);
+      somas.set(linha.chave, atual);
+    }
+  }
+  const maior = [...somas.values()].sort(compararPorTotal)[0];
+  return maior ? { nome: maior.nome, total: maior.total.toFixed(2), percentual: percentualDe(maior.total, new Prisma.Decimal(lado.total)) } : null;
+}
+
+/** O que o card e a linha da lista mostram: o período resolvido, os totais de cada lado, o saldo e a maior categoria. */
+export function resumoDoResultado(resultado: ResultadoDoRelatorio): ResumoDoRelatorio {
+  const doLado = (lado: LadoDoResultado | null) => (lado ? { total: lado.total, quantidade: lado.quantidade, maiorCategoria: maiorCategoriaDoLado(lado) } : null);
+  return { periodo: resultado.periodo, base: resultado.base, tipo: resultado.tipo, entradas: doLado(resultado.entradas), saidas: doLado(resultado.saidas), saldo: resultado.saldo };
+}
+
+// ---------------------------------------------------------------- lançamentos da linha
+
+/** Uma linha de `relatorio_lancamentos`. */
+export type LancamentoDoMotor = {
+  id: string;
+  tipo: TipoDeLancamento;
+  numero: number;
+  empresa: CompanyKey;
+  descricao: string;
+  favorecido: string | null;
+  situacao: SituacaoDoRelatorio;
+  dia: string;
+  vencimento: string;
+  liquidadoEm: string | null;
+  valor: Prisma.Decimal;
+  total: number;
+  soma: Prisma.Decimal;
+};
+
+export function montarLancamentosDaLinha(linhas: readonly LancamentoDoMotor[]): LancamentosDaLinha {
+  const itens = linhas.map<LancamentoDaLinha>((l) => ({
+    id: l.id,
+    codigo: codigoDoLancamento(l.tipo, l.numero),
+    tipo: l.tipo,
+    empresa: l.empresa,
+    descricao: l.descricao,
+    favorecido: l.favorecido,
+    situacao: l.situacao,
+    dia: l.dia,
+    vencimento: l.vencimento,
+    liquidadoEm: l.liquidadoEm,
+    valor: l.valor.toFixed(2),
+  }));
+  const primeira = linhas[0];
+  return { itens, total: primeira ? primeira.total : 0, soma: (primeira ? primeira.soma : ZERO).toFixed(2) };
+}
+
+// ---------------------------------------------------------------- opções dos filtros
+
+export type OpcaoDoMotor = { id: string; nome: string; empresa: CompanyKey | null; total: number };
+
+/** As opções de uma lista: o teto já foi aplicado no banco; `total` é quantos existem. */
+export function montarListaDeOpcoes(linhas: readonly OpcaoDoMotor[]): { itens: { id: string; nome: string; empresa: CompanyKey | null }[]; total: number } {
+  return { itens: linhas.map(({ id, nome, empresa }) => ({ id, nome, empresa })), total: linhas[0]?.total ?? 0 };
+}
+
+/** O plano das opções: pelo código (número a número), a mesma categoria das duas empresas lado a lado. */
+export function montarPlanoDeOpcoes(cadastro: readonly CategoriaDoCadastro[]): OpcaoDeCategoria[] {
+  return [...cadastro]
+    .sort((a, b) => compararCodigos(a.codigo, b.codigo) || a.empresa.localeCompare(b.empresa))
+    .map((c) => ({ empresa: c.empresa, codigo: c.codigo, nome: c.nome, tipo: c.tipo, natureza: c.natureza, grupo: { codigo: c.grupoCodigo, nome: c.grupoNome }, ativa: c.ativa }));
+}
+
+/** As opções com os projetos e as contas (que levam a empresa); fornecedor e cliente não levam. */
+export function montarOpcoes(entrada: {
+  plano: readonly CategoriaDoCadastro[];
+  fornecedores: readonly OpcaoDoMotor[];
+  clientes: readonly OpcaoDoMotor[];
+  projetos: readonly OpcaoDoMotor[];
+  contas: readonly OpcaoDoMotor[];
+}): OpcoesDosRelatorios {
+  const semEmpresa = (lista: ReturnType<typeof montarListaDeOpcoes>) => ({ itens: lista.itens.map(({ id, nome }) => ({ id, nome })), total: lista.total });
+  const comEmpresa = (lista: ReturnType<typeof montarListaDeOpcoes>) => ({
+    itens: lista.itens.flatMap(({ id, nome, empresa }) => (empresa ? [{ id, nome, empresa }] : [])),
+    total: lista.total,
+  });
+  return {
+    plano: montarPlanoDeOpcoes(entrada.plano),
+    fornecedores: semEmpresa(montarListaDeOpcoes(entrada.fornecedores)),
+    clientes: semEmpresa(montarListaDeOpcoes(entrada.clientes)),
+    projetos: comEmpresa(montarListaDeOpcoes(entrada.projetos)),
+    contas: comEmpresa(montarListaDeOpcoes(entrada.contas)),
+  };
+}
