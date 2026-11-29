@@ -216,10 +216,12 @@ describe("detalhe do projeto (PLU-362)", () => {
   });
 
   it("a resposta do detalhe junta o resumo e as quatro listas, sem lado sem acesso (B1)", () => {
-    const resposta = { hoje: "2026-11-29", projeto: { ...projeto, entradas: [entrada], saidas: [saida], material: [material], compras: [compra] } };
+    const detalhe = { ...projeto, ativo: true };
+    const resposta = { hoje: "2026-11-29", projeto: { ...detalhe, entradas: [entrada], saidas: [saida], material: [material], compras: [compra] } };
     assert.equal(projetoDoCentroRespostaSchema.safeParse(resposta).success, true);
-    assert.equal(projetoDoCentroRespostaSchema.safeParse({ ...resposta, projeto: { ...projeto, entradas: [], saidas: [], material: [], compras: [] } }).success, true);
+    assert.equal(projetoDoCentroRespostaSchema.safeParse({ ...resposta, projeto: { ...detalhe, entradas: [], saidas: [], material: [], compras: [] } }).success, true);
     assert.equal(projetoDoCentroRespostaSchema.safeParse({ ...resposta, projeto: { ...resposta.projeto, entradas: null } }).success, false);
-    assert.equal(projetoDoCentroRespostaSchema.safeParse({ hoje: "2026-11-29", projeto }).success, false);
+    assert.equal(projetoDoCentroRespostaSchema.safeParse({ ...resposta, projeto: { ...projeto, entradas: [entrada], saidas: [saida], material: [material], compras: [compra] } }).success, false);
+    assert.equal(projetoDoCentroRespostaSchema.safeParse({ hoje: "2026-11-29", projeto: detalhe }).success, false);
   });
 });
