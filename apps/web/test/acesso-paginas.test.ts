@@ -112,6 +112,27 @@ test("Relatórios abre só com a tela de Relatórios, e Notas fiscais com a Fisc
   assert.equal(podeAbrirPagina(so("financeiro.fiscal"), "/financeiro/notas-fiscais", { NODE_ENV: "production" }), false);
 });
 
+test("Centro de custo abre só com a tela dele, na lista e na página de cada projeto, atrás do portão (PLU-362)", () => {
+  const so = (...telas: Tela[]): Acesso => ({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas }] });
+  const abre = (acesso: Acesso, caminho: string) => podeAbrirPagina(acesso, caminho, { NODE_ENV: "development" });
+  for (const caminho of ["/financeiro/centro-de-custo", "/financeiro/centro-de-custo/usina-solar-residencial-joao"]) {
+    assert.equal(abre(so("financeiro.centro-de-custo"), caminho), true, caminho);
+    for (const tela of ["financeiro.pagar", "financeiro.receber", "financeiro.conciliacao", "financeiro.fiscal", "financeiro.relatorios"] as const) {
+      assert.equal(abre(so(tela), caminho), false, `${tela} ${caminho}`);
+    }
+    assert.equal(abre({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "gerente" }] }, caminho), true, caminho);
+    assert.equal(abre({ plataforma: null, departamentos: [{ departamento: "crm", nivel: "gerente" }] }, caminho), false, caminho);
+    assert.equal(abre({ plataforma: "admin", departamentos: [] }, caminho), true, caminho);
+  }
+  assert.equal(abre(so("financeiro.centro-de-custo"), "/financeiro/centro-de-custo-outros"), false);
+  // A tela só abre o Centro de custo e as Tarefas; não empresta os Lançamentos nem os Relatórios.
+  assert.equal(abre(so("financeiro.centro-de-custo"), "/financeiro/tarefas"), true);
+  assert.equal(abre(so("financeiro.centro-de-custo"), "/financeiro/lancamentos"), false);
+  assert.equal(abre(so("financeiro.centro-de-custo"), "/financeiro/relatorios"), false);
+  // A trava de desenvolvimento do protótipo segue (sai na F6): em produção nem a tela nova abre.
+  assert.equal(podeAbrirPagina(so("financeiro.centro-de-custo"), "/financeiro/centro-de-custo", { NODE_ENV: "production" }), false);
+});
+
 test("Compras abre com a tela suprimentos.compras ou com o Financeiro (PLU-328)", () => {
   const caminho = "/suprimentos/compras";
   assert.equal(podeAbrirPagina({ plataforma: null, departamentos: [{ departamento: "suprimentos", nivel: "membro", telas: ["suprimentos.compras"] }] }, caminho), true);

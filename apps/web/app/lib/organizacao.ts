@@ -150,7 +150,7 @@ export const DEPARTAMENTOS: Departamento[] = [
     // Centro de custo e Relatórios desde 27/11/2026 (PLU-360). As saídas dos
     // Lançamentos exigem `financeiro.pagar` e as entradas, `financeiro.receber`;
     // Tarefas abre com qualquer tela do Financeiro; Notas fiscais é a tela
-    // Fiscal; Centro de custo ainda não tem tela nem permissão própria.
+    // Fiscal; Centro de custo e Relatórios têm tela própria (PLU-362, PLU-360).
     processos: [
       { label: "Visão geral", telas: TELAS_DOS_LANCAMENTOS, ...(financeiroHabilitado() ? { rota: "/financeiro/visao-geral", status: "parcial" as const } : { status: "em-breve" as const }) },
       // Com o portão do Financeiro fechado (build de produção), o item segue em breve.
@@ -162,7 +162,7 @@ export const DEPARTAMENTOS: Departamento[] = [
       // Notas fiscais (PLU-361): a tela Fiscal; com o portão do Financeiro fechado (build de produção), o item segue em breve.
       { id: "financeiro.fiscal", label: "Notas fiscais", ...(financeiroHabilitado() ? { rota: "/financeiro/notas-fiscais", status: "parcial" as const } : { status: "em-breve" as const }) },
       // Centro de custo (PLU-362): protótipo visual, aberto só no desenvolvimento e nos testes; na produção, em breve.
-      { label: "Centro de custo", telas: telasPorDepartamento.financeiro, ...itemDoCentroDeCusto() },
+      { id: "financeiro.centro-de-custo", label: "Centro de custo", ...itemDoCentroDeCusto() },
       { id: "financeiro.relatorios", label: "Relatórios", ...(financeiroHabilitado() ? { rota: "/financeiro/relatorios", status: "parcial" as const } : { status: "em-breve" as const }) },
     ],
     telas: [
@@ -171,6 +171,7 @@ export const DEPARTAMENTOS: Departamento[] = [
       { id: "financeiro.conciliacao", label: "Conciliação" },
       { id: "financeiro.fiscal", label: "Fiscal" },
       { id: "financeiro.relatorios", label: "Relatórios" },
+      { id: "financeiro.centro-de-custo", label: "Centro de custo" },
     ],
   },
   {

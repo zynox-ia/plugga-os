@@ -44,13 +44,22 @@ const so = (...telas: Tela[]): Acesso => ({ plataforma: null, departamentos: [{ 
 const ROTA = "/financeiro/centro-de-custo";
 
 describe("protótipo do Centro de custo só fora da produção (PLU-362)", () => {
-  it("abre no desenvolvimento e nos testes, com qualquer tela do Financeiro", () => {
+  it("abre no desenvolvimento e nos testes, só com a tela Centro de custo (PLU-362, F2)", () => {
     assert.equal(prototipoDoCentroDeCustoHabilitado({ NODE_ENV: "development" }), true);
     assert.equal(prototipoDoCentroDeCustoHabilitado({ NODE_ENV: "test" }), true);
     assert.deepEqual(itemDoCentroDeCusto({ NODE_ENV: "development" }), { rota: ROTA, status: "parcial" });
-    for (const tela of ["financeiro.pagar", "financeiro.receber", "financeiro.conciliacao", "financeiro.fiscal", "financeiro.relatorios"] as const) {
-      assert.equal(podeAbrirPagina(so(tela), `${ROTA}/usina-solar-residencial-joao`, { NODE_ENV: "development" }), true, tela);
+    for (const caminho of [ROTA, `${ROTA}/usina-solar-residencial-joao`]) {
+      assert.equal(podeAbrirPagina(so("financeiro.centro-de-custo"), caminho, { NODE_ENV: "development" }), true, caminho);
+      assert.equal(podeAbrirPagina(so("financeiro.centro-de-custo"), caminho, { NODE_ENV: "test" }), true, caminho);
+      // As outras telas do Financeiro (inclusive o editor completo do acesso sem a nova) não abrem mais o Centro de custo.
+      for (const tela of ["financeiro.pagar", "financeiro.receber", "financeiro.conciliacao", "financeiro.fiscal", "financeiro.relatorios"] as const) {
+        assert.equal(podeAbrirPagina(so(tela), caminho, { NODE_ENV: "development" }), false, `${tela} ${caminho}`);
+      }
+      assert.equal(podeAbrirPagina(so(), caminho, { NODE_ENV: "development" }), false);
     }
+    // Gerente do Financeiro (todas as telas do catálogo) e admin da plataforma abrem.
+    assert.equal(podeAbrirPagina({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "gerente" }] }, ROTA, { NODE_ENV: "development" }), true);
+    assert.equal(podeAbrirPagina({ plataforma: "admin", departamentos: [] }, ROTA, { NODE_ENV: "development" }), true);
     assert.equal(podeAbrirPagina({ plataforma: null, departamentos: [{ departamento: "crm", nivel: "gerente" }] }, ROTA, { NODE_ENV: "development" }), false);
   });
 
@@ -60,6 +69,7 @@ describe("protótipo do Centro de custo só fora da produção (PLU-362)", () =>
     assert.deepEqual(itemDoCentroDeCusto(producao), { status: "em-breve" });
     assert.equal(fechadaPeloPortaoDoFinanceiro(ROTA, producao), true);
     assert.equal(podeAbrirPagina(so("financeiro.pagar"), ROTA, producao), false);
+    assert.equal(podeAbrirPagina(so("financeiro.centro-de-custo"), ROTA, producao), false);
   });
 
   it("nem o build da CI, com o Financeiro ligado pela variável, abre o protótipo; o resto do Financeiro segue aberto", () => {
@@ -69,6 +79,7 @@ describe("protótipo do Centro de custo só fora da produção (PLU-362)", () =>
     for (const caminho of [ROTA, `${ROTA}/usina-solar-residencial-joao`, "/financeiro/%63entro-de-custo", "/financeiro/Centro-de-Custo/", "/financeiro//centro-de-custo"]) {
       assert.equal(fechadaPeloPortaoDoFinanceiro(caminho, daCi), true, caminho);
       assert.equal(podeAbrirPagina(so("financeiro.pagar"), caminho, daCi), false, caminho);
+      assert.equal(podeAbrirPagina(so("financeiro.centro-de-custo"), caminho, daCi), false, caminho);
     }
     assert.equal(fechadaPeloPortaoDoFinanceiro("/financeiro/lancamentos", daCi), false);
     assert.equal(podeAbrirPagina(so("financeiro.pagar"), "/financeiro/lancamentos", daCi), true);

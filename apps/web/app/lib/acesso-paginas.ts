@@ -36,8 +36,8 @@ const paginas: ReadonlyArray<readonly [string, Tela | readonly Tela[]]> = [
   // Notas fiscais (PLU-361) é a tela Fiscal; Relatórios tem a tela dele (PLU-360).
   ["/financeiro/notas-fiscais", "financeiro.fiscal"],
   ["/financeiro/relatorios", "financeiro.relatorios"],
-  // Centro de custo (PLU-362): o protótipo abre com qualquer tela do Financeiro; a tela própria vem com a API.
-  ["/financeiro/centro-de-custo", telasPorDepartamento.financeiro],
+  // Centro de custo (PLU-362): tela própria; a lista e a página de cada projeto (`/[projeto]`) abrem com ela.
+  ["/financeiro/centro-de-custo", "financeiro.centro-de-custo"],
   // Tarefas abre com qualquer tela do Financeiro; a API filtra o que cada um vê.
   ["/financeiro/tarefas", telasPorDepartamento.financeiro],
   ["/engenharia/ordens-de-servico", TELAS_DAS_ORDENS_DE_SERVICO],

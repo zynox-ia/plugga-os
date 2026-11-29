@@ -159,12 +159,13 @@ describe("barra lateral pelo acesso", () => {
   it("o menu do Financeiro segue as telas: Lançamentos com pagar ou receber, Conciliação com a dela (PLU-336)", () => {
     const itens = (...telas: Tela[]) => navGroupsForAccess({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas }] })
       .find((grupo) => grupo.label === "Financeiro")?.items.map((item) => item.label);
-    // Centro de custo (protótipo, PLU-362) abre com qualquer tela do Financeiro, como Tarefas.
-    assert.deepEqual(itens("financeiro.pagar"), ["Visão geral", "Lançamentos", "Tarefas", "Centro de custo"]);
-    assert.deepEqual(itens("financeiro.receber"), ["Visão geral", "Lançamentos", "Tarefas", "Centro de custo"]);
-    assert.deepEqual(itens("financeiro.conciliacao"), ["Tarefas", "Conciliação", "Centro de custo"]);
-    assert.deepEqual(itens("financeiro.fiscal"), ["Tarefas", "Notas fiscais", "Centro de custo"]);
-    assert.deepEqual(itens("financeiro.relatorios"), ["Tarefas", "Centro de custo", "Relatórios"]);
+    // Centro de custo (protótipo, PLU-362) tem tela própria: só ela mostra o item (Tarefas abre com qualquer uma).
+    assert.deepEqual(itens("financeiro.pagar"), ["Visão geral", "Lançamentos", "Tarefas"]);
+    assert.deepEqual(itens("financeiro.receber"), ["Visão geral", "Lançamentos", "Tarefas"]);
+    assert.deepEqual(itens("financeiro.conciliacao"), ["Tarefas", "Conciliação"]);
+    assert.deepEqual(itens("financeiro.fiscal"), ["Tarefas", "Notas fiscais"]);
+    assert.deepEqual(itens("financeiro.relatorios"), ["Tarefas", "Relatórios"]);
+    assert.deepEqual(itens("financeiro.centro-de-custo"), ["Tarefas", "Centro de custo"]);
   });
 
   it("menu do Financeiro na ordem aprovada; Notas fiscais e Centro de custo (protótipos) e Relatórios com tela (PLU-360, PLU-361, PLU-362)", () => {
@@ -174,6 +175,7 @@ describe("barra lateral pelo acesso", () => {
     ]);
     const item = (label: string) => financeiro.processos.find((processo) => processo.label === label)!;
     // O protótipo do Centro de custo abre nos testes (e no desenvolvimento); fora deles, em breve (prototipo-centro-de-custo.test.ts).
+    assert.equal(item("Centro de custo").id, "financeiro.centro-de-custo");
     assert.equal(item("Centro de custo").rota, "/financeiro/centro-de-custo");
     assert.equal(item("Centro de custo").status, "parcial");
     assert.equal(navIdForPathname("/financeiro/centro-de-custo/usina-solar-residencial-joao"), "/financeiro/centro-de-custo");
@@ -190,15 +192,18 @@ describe("barra lateral pelo acesso", () => {
     const grupo = navGroupsForAccess({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.relatorios"] }] })
       .find((g) => g.label === "Financeiro")!;
     assert.ok(grupo.items.some((i) => i.id === "/financeiro/relatorios" && !i.disabled));
-    assert.ok(grupo.items.some((i) => i.id === "/financeiro/centro-de-custo" && !i.disabled));
+    assert.ok(!grupo.items.some((i) => i.id === "/financeiro/centro-de-custo"), "Relatórios não mostra o Centro de custo");
+    const comCentro = navGroupsForAccess({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.centro-de-custo"] }] })
+      .find((g) => g.label === "Financeiro")!;
+    assert.ok(comCentro.items.some((i) => i.id === "/financeiro/centro-de-custo" && !i.disabled));
     assert.equal(navIdForPathname("/financeiro/relatorios"), "/financeiro/relatorios");
     assert.equal(tituloForNavId("/financeiro/relatorios"), "Relatórios");
   });
 
-  it("o editor de acesso concede as 5 telas do Financeiro, separadas do menu (PLU-336, PLU-360)", () => {
+  it("o editor de acesso concede as 6 telas do Financeiro, separadas do menu (PLU-336, PLU-360)", () => {
     const financeiro = DEPARTAMENTOS.find((departamento) => departamento.id === "financeiro")!;
     assert.deepEqual(telasDoDepartamento(financeiro).map((tela) => tela.id), [...telasPorDepartamento.financeiro]);
-    assert.deepEqual(telasDoDepartamento(financeiro).map((tela) => tela.label), ["Contas a pagar", "Contas a receber", "Conciliação", "Fiscal", "Relatórios"]);
+    assert.deepEqual(telasDoDepartamento(financeiro).map((tela) => tela.label), ["Contas a pagar", "Contas a receber", "Conciliação", "Fiscal", "Relatórios", "Centro de custo"]);
     // Nos demais, as telas seguem o catálogo de acesso, na mesma ordem.
     for (const departamento of DEPARTAMENTOS.filter((d) => d.id !== "financeiro")) {
       assert.deepEqual(telasDoDepartamento(departamento).map((tela) => tela.id), [...telasPorDepartamento[departamento.id]], departamento.id);
