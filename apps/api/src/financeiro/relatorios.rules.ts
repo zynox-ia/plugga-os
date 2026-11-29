@@ -57,7 +57,7 @@ const SEM_NOME = "Sem nome";
 /** O que o `Prisma.sql` do repositório recebe: tudo já resolvido (dias, lados, listas), sem texto do usuário solto. */
 export type ParametrosDoMotor = {
   modelo: ModeloDeRelatorio;
-  /** O dia de hoje em Manaus, contra o qual o atalho do período e a situação foram resolvidos. */
+  /** O dia de referência da situação e do atraso (o hoje de Manaus, ou o dia em que a ficha aberta leu). Não resolve o atalho do período. */
   hoje: string;
   periodo: { de: string; ate: string };
   base: BaseDoRelatorio;
@@ -143,16 +143,18 @@ export function conferirOsTetosDeJanelas(modelo: ModeloDeRelatorio, periodo: { d
 }
 
 /**
- * Resolve a definição de um relatório nos parâmetros do motor. O período do atalho se resolve contra `hoje`. Na base
+ * Resolve a definição de um relatório nos parâmetros do motor. Dois relógios, que não se misturam: o período do atalho
+ * se resolve sempre contra `hojeReal` (o hoje de Manaus agora), e `hoje` é só o dia de referência da situação e do atraso
+ * (o da ficha aberta, se ela atravessou a meia-noite; por padrão o próprio `hojeReal`). Na base
  * Competência o dia de referência é o primeiro do mês (a entrada pela `competencia`, a saída pelo mês do vencimento),
  * então entram os meses cujo primeiro dia cai no período. O agrupamento por período confere o teto de janelas; Contas em
  * aberto e vencidas lê só o que não foi liquidado (a situação `aberta` ou `vencida` restringe ainda mais).
  */
-export function parametrosDoRelatorio(definicao: DefinicaoDoRelatorio, hoje: string): ParametrosDoMotor {
+export function parametrosDoRelatorio(definicao: DefinicaoDoRelatorio, hojeReal: string, hoje: string = hojeReal): ParametrosDoMotor {
   const { modelo } = definicao;
   const filtros: FiltrosDoRelatorio = definicao.filtros;
   const agrupamento = agrupamentoDoRelatorio(modelo, filtros);
-  const periodo = resolverPeriodo(definicao.periodo, hoje);
+  const periodo = resolverPeriodo(definicao.periodo, hojeReal);
   const janela = janelaDoRelatorio(modelo, filtros);
   conferirOsTetosDeJanelas(modelo, periodo, janela);
   const base = baseDoRelatorio(modelo, filtros);

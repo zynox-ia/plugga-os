@@ -21,7 +21,7 @@ const lancamento = (numero: number, total: number): LancamentoDoBanco => ({
 
 function montar(lidos: { linhas: LancamentoDoBanco[]; total: number }, limite?: number) {
   const repositorio = { lancamentos: vi.fn().mockResolvedValue(lidos) };
-  const motor = { hoje: () => "2033-03-25", hojeDaLeitura: vi.fn((informado?: string) => informado ?? "2033-03-25"), resultado: vi.fn() };
+  const motor = { hoje: () => "2033-03-25", hojeDaLeitura: vi.fn((_periodo: unknown, informado?: string) => informado ?? "2033-03-25"), resultado: vi.fn() };
   const salvos = { obter: vi.fn().mockResolvedValue({ nome: "Março 2033", ...definicao() }) };
   const servico = new RelatoriosExportacaoService(motor as unknown as RelatoriosService, salvos as unknown as RelatoriosSalvosService, repositorio as unknown as PrismaRelatoriosExportacaoRepository, new RelatorioPdf(), () => AGORA, limite);
   return { servico, repositorio, motor, salvos };
@@ -88,7 +88,7 @@ describe("exportação dos relatórios", () => {
   it("o hoje da ficha vai para o CSV e para o PDF: o arquivo é do dia em que a ficha leu, e não do dia da exportação", async () => {
     const csv = montar({ linhas: [], total: 0 });
     await csv.servico.exportar(definicao("abertas"), "csv", "Em aberto", "2033-03-24");
-    expect(csv.motor.hojeDaLeitura).toHaveBeenCalledWith("2033-03-24");
+    expect(csv.motor.hojeDaLeitura).toHaveBeenCalledWith(expect.anything(), "2033-03-24");
     expect(csv.repositorio.lancamentos).toHaveBeenCalledWith(expect.objectContaining({ hoje: "2033-03-24" }), expect.anything());
     const pdf = montar({ linhas: [], total: 0 });
     pdf.motor.resultado.mockResolvedValue({

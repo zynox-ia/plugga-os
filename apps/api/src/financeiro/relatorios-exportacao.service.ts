@@ -48,8 +48,8 @@ export class RelatoriosExportacaoService {
   /** Exporta uma definição ainda não salva; sem nome, vale o do modelo. */
   async exportar(definicao: DefinicaoDoRelatorio, formato: FormatoDeExportacao, nome?: string, hojeDaFicha?: string): Promise<ArquivoExportado> {
     const titulo = nome ?? nomeDoModelo(definicao.modelo);
-    const hoje = this.motor.hojeDaLeitura(hojeDaFicha);
-    const parametros = parametrosDoRelatorio(definicao, hoje);
+    const hoje = this.motor.hojeDaLeitura(definicao.periodo, hojeDaFicha);
+    const parametros = parametrosDoRelatorio(definicao, this.motor.hoje(), hoje);
     const arquivo = (conteudo: Buffer): ArquivoExportado => ({ nome: nomeDoArquivoDoRelatorio(titulo, parametros.periodo, formato), tipo: TIPO_DO_ARQUIVO[formato], conteudo });
 
     if (formato === "pdf") {
