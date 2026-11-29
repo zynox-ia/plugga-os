@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import type { Lancamento, OpcoesDoFinanceiro } from "@plugga/shared";
 
 import { marcaDaExecucao } from "./support/execucao";
@@ -187,6 +187,110 @@ test("a página inteira do projeto lê o detalhe; um id que não existe é 404",
   expect(inexistente?.status()).toBe(404);
   const semId = await page.goto("/financeiro/centro-de-custo/usina-solar");
   expect(semId?.status()).toBe(404);
+});
+
+const diaDigitado = (dias: number) => { const [a, m, d] = dia(dias).split("-"); return `${d}/${m}/${a}`; };
+
+/** Abre um menu do formulário e escolhe a opção (a primeira, sem texto); o menu com busca digita o texto antes. */
+async function escolher(page: Page, dialogo: Locator, campo: RegExp, opcao?: string, comBusca = false) {
+  await dialogo.getByRole("combobox", { name: campo }).click();
+  if (comBusca && opcao) await page.keyboard.type(opcao);
+  const opcoes = page.getByRole("listbox").last().getByRole("option");
+  await (opcao ? opcoes.filter({ hasText: opcao }).first() : opcoes.first()).click();
+}
+
+test("Nova entrada e Nova saída da ficha gravam de verdade, com o projeto, e a ficha lê do servidor de novo", async ({ page, request, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await bloquearTerceiros(page);
+  const origin = new URL(baseURL!).origin;
+  const nomeDoFornecedor = `Fornecedor ${marca()} CC ${sufixo} (sintético)`;
+  const criado = await request.post("/api/suprimentos/fornecedores", { headers: { origin }, data: { nome: nomeDoFornecedor, categoria: "servico" } });
+  expect(criado.status(), await criado.text()).toBe(201);
+  const opcoes = (await (await request.get("/api/financeiro/opcoes")).json()) as OpcoesDoFinanceiro;
+  const material = opcoes.categorias.find((c) => c.empresa === "plugga" && c.tipo === "despesa" && c.natureza === "material" && c.ativa)!;
+  const receita = opcoes.categorias.find((c) => c.empresa === "plugga" && c.tipo === "receita" && c.ativa)!;
+
+  await page.goto(`/financeiro/centro-de-custo?projeto=${dados.projetoId}`);
+  const ficha = page.getByRole("dialog", { name: `Centro de custo de ${nomeDoProjeto()}` });
+  await expectar(ficha).toBeVisible();
+
+  // Nova entrada: cliente, empresa e projeto travados; a categoria de receita é do Financeiro.
+  await ficha.getByRole("tab", { name: /^Entradas/ }).click();
+  await ficha.getByRole("button", { name: "Nova entrada" }).click();
+  const entrada = page.getByRole("dialog", { name: "Nova entrada" });
+  await expectar(entrada).toContainText(nomeDoCliente());
+  await expectar(entrada).toContainText(nomeDoProjeto());
+  await entrada.getByRole("button", { name: "Criar entrada" }).click();
+  await expectar(entrada.getByText(/Erro: Confira os campos destacados/)).toBeVisible();
+  const descricaoDaEntrada = `Parcela ${marca()} CC ${sufixo} (F7 sintético)`;
+  await escolher(page, entrada, /Categoria/, receita.nome);
+  await entrada.getByLabel("Descrição").fill(descricaoDaEntrada);
+  await entrada.getByLabel("Valor").fill("3.000,00");
+  await entrada.getByRole("textbox", { name: /Vencimento/ }).fill(diaDigitado(15));
+  // A competência que já tem cobrança do cliente (a do seed do spec) é recusada com o código da existente, no próprio formulário.
+  await entrada.getByRole("button", { name: "Criar entrada" }).click();
+  await expectar(entrada.getByText(new RegExp(`Já existe a cobrança ${dados.cobranca}`))).toBeVisible();
+  await entrada.getByRole("combobox", { name: /Competência/ }).click();
+  await page.getByRole("listbox").last().getByRole("option").nth(2).click();
+  await entrada.getByRole("button", { name: "Criar entrada" }).click();
+  await expectar(entrada).toBeHidden();
+  await expectar(ficha.getByRole("status").filter({ hasText: "criada em Lançamentos, vinculada a este projeto" })).toBeVisible();
+  // Não é linha em memória: a ficha leu o projeto de novo, e a cobrança nova está entre as entradas, a receber.
+  await expectar(ficha.getByRole("tab", { name: /^Entradas 2/ })).toBeVisible();
+  await expectar(ficha.getByText(descricaoDaEntrada)).toBeVisible();
+  await page.reload();
+  await expectar(page.getByRole("dialog", { name: `Centro de custo de ${nomeDoProjeto()}` }).getByRole("tab", { name: /^Entradas 2/ })).toBeVisible();
+
+  // Nova saída: fornecedor do cadastro, categoria real, conta e forma; sem competência. O erro de projeto da API aparece no formulário.
+  const aposRecarga = page.getByRole("dialog", { name: `Centro de custo de ${nomeDoProjeto()}` });
+  await aposRecarga.getByRole("tab", { name: /^Saídas/ }).click();
+  await aposRecarga.getByRole("button", { name: "Nova saída" }).click();
+  const saida = page.getByRole("dialog", { name: "Nova saída" });
+  await expectar(saida.getByRole("combobox", { name: /Competência/ })).toHaveCount(0);
+  await expectar(saida).toContainText(nomeDoProjeto());
+  const descricaoDaSaida = `Ajudante ${marca()} CC ${sufixo} (F7 sintético)`;
+  await escolher(page, saida, /Categoria/, material.nome);
+  await escolher(page, saida, /Fornecedor ou favorecido/, nomeDoFornecedor, true);
+  await saida.getByLabel("Descrição").fill(descricaoDaSaida);
+  await saida.getByLabel("Valor").pressSequentially("150000");
+  await expectar(saida.getByLabel("Valor")).toHaveValue(/1\.500,00/);
+  await saida.getByRole("textbox", { name: /Vencimento/ }).fill(diaDigitado(12));
+  await escolher(page, saida, /Forma de pagamento/, "PIX");
+  await escolher(page, saida, /Conta corrente/);
+  await page.route("**/api/financeiro/lancamentos", (rota) => rota.request().method() === "POST"
+    ? rota.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ codigo: "VALIDACAO", mensagem: "Confira os campos destacados.", detalhes: [{ campo: "projetoId", problema: "o projeto não está ativo." }] }) })
+    : rota.fallback(), { times: 1 });
+  await saida.getByRole("button", { name: "Criar saída" }).click();
+  await expectar(saida.getByText("Erro: Projeto: o projeto não está ativo.")).toBeVisible();
+  const resposta = page.waitForResponse((r) => r.url().endsWith("/api/financeiro/lancamentos") && r.request().method() === "POST");
+  await saida.getByRole("button", { name: "Criar saída" }).click();
+  const gravada = (await (await resposta).json()) as Lancamento;
+  expect(gravada.etapa, "a saída nasce aberta, para a aprovação").toBe("aberta");
+  expect(gravada.projeto?.id).toBe(dados.projetoId);
+  await expectar(saida).toBeHidden();
+  await expectar(aposRecarga.getByRole("tab", { name: /^Saídas 3/ })).toBeVisible();
+  await expectar(aposRecarga.getByText(descricaoDaSaida)).toBeVisible();
+  await expectar(aposRecarga.getByText(gravada.codigo).first()).toBeVisible();
+  await aposRecarga.getByRole("button", { name: "Fechar" }).click();
+
+  // O "Nova despesa" do topo da lista escolhe o projeto entre os ativos e grava do mesmo jeito; os números do card vêm do servidor.
+  await page.goto(`/financeiro/centro-de-custo?busca=${encodeURIComponent(marca() + " CC " + sufixo)}`);
+  await page.getByRole("button", { name: "Nova despesa" }).click();
+  const despesa = page.getByRole("dialog", { name: "Nova despesa" });
+  await expectar(despesa.getByRole("combobox", { name: /Categoria/ })).toBeDisabled();
+  await escolher(page, despesa, /Projeto/, nomeDoProjeto(), true);
+  const descricaoDaDespesa = `Frete ${marca()} CC ${sufixo} (F7 sintético)`;
+  await escolher(page, despesa, /Categoria/, material.nome);
+  await escolher(page, despesa, /Fornecedor ou favorecido/, nomeDoFornecedor, true);
+  await despesa.getByLabel("Descrição").fill(descricaoDaDespesa);
+  await despesa.getByLabel("Valor").pressSequentially("20000");
+  await despesa.getByRole("textbox", { name: /Vencimento/ }).fill(diaDigitado(8));
+  await escolher(page, despesa, /Conta corrente/);
+  await despesa.getByRole("button", { name: "Criar despesa" }).click();
+  await expectar(despesa).toBeHidden();
+  await expectar(page.getByRole("status").filter({ hasText: `vinculada a ${nomeDoProjeto()}` })).toBeVisible();
+  // 1.500,00 + 200,00 de saídas novas a pagar, além dos 1.500,00 que já havia.
+  await expectar(page.getByRole("article", { name: new RegExp(literal(nomeDoProjeto())) })).toContainText("+ R$ 3.200,00 a pagar");
 });
 
 test("sem a tela Centro de custo, a página não abre e a API recusa", async ({ browser, baseURL }) => {
