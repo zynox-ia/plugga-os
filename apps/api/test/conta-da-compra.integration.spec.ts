@@ -244,7 +244,9 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
     // Faixa própria deste arquivo: os arquivos do test:financeiro rodam em paralelo no mesmo banco e `numero` é UNIQUE.
     // O centro-de-custo.integration.spec.ts fixa 9999, 10000 e 123456; aqui, 10500 e 654321. O número curto (3 dígitos, que pede o zero à esquerda)
     // é o primeiro livre da faixa 900-999, pois a sequência de um banco novo ainda não chegou lá.
-    const [{ livre }] = await prisma.$queryRaw<{ livre: number }[]>`SELECT n AS livre FROM generate_series(900, 999) n WHERE NOT EXISTS (SELECT 1 FROM public.pedidos_de_compra p WHERE p.numero = n) ORDER BY n LIMIT 1`;
+    const [primeiroLivre] = await prisma.$queryRaw<{ livre: number }[]>`SELECT n AS livre FROM generate_series(900, 999) n WHERE NOT EXISTS (SELECT 1 FROM public.pedidos_de_compra p WHERE p.numero = n) ORDER BY n LIMIT 1`;
+    if (!primeiroLivre) throw new Error("Nenhum número livre na faixa 900-999 para o teste do código curto.");
+    const { livre } = primeiroLivre;
     const numerar = (numero: number) => (pedidoId: string) => prisma.$executeRaw`UPDATE public.pedidos_de_compra SET numero = ${numero} WHERE id = ${pedidoId}::uuid`;
     const curto = await aprovado("admin", true, undefined, numerar(livre));
     const longo = await aprovado("admin", true, undefined, numerar(10500));
