@@ -269,18 +269,59 @@
 .mioloAcoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
 .vazioDireita { margin: 0; color: var(--ui-muted); font-size: 12.5px; }
 
+/* Conciliação no detalhe da referência de 23/11: contagem leve ao lado do título, ícone da conta
+   no contexto, botão do meio na largura da coluna, lançamento com o código em azul e, no lado
+   que falta do par, um cartão tracejado. Só aqui: a Visão geral usa os mesmos blocos. */
+.conciliacao .blocoTopo h2 { align-items: baseline; gap: 6px; font-size: 15px; line-height: 22px; }
+.conciliacao .contagem { min-height: 0; margin: 0; padding: 0; background: none; font-size: 11.5px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.conciliacao .faixaContexto p { display: inline-flex; align-items: center; gap: 6px; }
+.conciliacao .faixaContexto svg { flex: none; color: var(--ui-muted); }
+.conciliacao .faixaBarra { width: 360px; }
+.conciliacao .stat small { color: color-mix(in srgb, var(--ui-text) 75%, var(--ui-muted)); font-weight: 500; }
+.conciliacao .cartaoPar { border-color: color-mix(in srgb, var(--ui-divider) 75%, #fff); background: color-mix(in srgb, #fff 92%, transparent); }
+.conciliacao .cartaoPar b { color: color-mix(in srgb, var(--ui-text) 80%, var(--ui-muted)); font-weight: 400; }
+.conciliacao .cartaoPar small a { color: var(--ui-primary); text-decoration: none; }
+.conciliacao .cartaoPar small a:hover { text-decoration: underline; }
+.conciliacao .cartaoPar small a:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; border-radius: 4px; }
+.conciliacao .miolo { justify-items: stretch; }
+.conciliacao .miolo > button { inline-size: 100%; }
+.conciliacao .miolo small { justify-self: center; }
+.conciliacao .mioloAcoes { flex-wrap: nowrap; }
+.conciliacao .mioloAcoes > button { flex: 1; min-inline-size: 0; }
+.conciliacao .mioloAcoes > :global(.ui-popover-root) { flex: none; }
+.semPar {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-block-size: 82px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px dashed var(--ui-divider);
+  border-radius: var(--radius-lg);
+  color: var(--ui-muted);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
 @media (max-width: 1100px) {
   .blocos { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 1100px) {
   .gradeCabeca, .sugestao { grid-template-columns: minmax(0, 1fr); }
   .gradeCabeca span:nth-child(2) { display: none; }
+  /* Numa coluna só, o cabeçalho das duas colunas não tem onde ficar: o par vem junto
+     (extrato e lançamento) e a ação logo abaixo dele. */
+  .conciliacao .gradeCabeca { display: none; }
+  .conciliacao .sugestao { gap: 8px; }
+  .conciliacao .sugestao > :last-child { order: 2; }
+  .conciliacao .sugestao > .miolo { order: 3; justify-self: center; inline-size: min(100%, 240px); margin-top: 2px; }
+  .conciliacao .semPar { min-block-size: 0; }
 }
 @media (max-width: 720px) {
   .linha, .par { display: grid; grid-template-columns: minmax(0, 1fr); }
   .lado, .parAcoes { justify-items: start; justify-content: flex-start; text-align: left; }
   .blocoTopo { flex-wrap: wrap; }
-  .faixaBarra { width: 100%; }
+  .faixaBarra, .conciliacao .faixaBarra { width: 100%; }
 }
 
 /* Conciliação: o tipo do lançamento criado a partir da linha sem par. */

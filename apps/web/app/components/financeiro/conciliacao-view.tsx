@@ -17,7 +17,7 @@ import {
   type OpcoesDoFinanceiro,
   type PainelDaConciliacao,
 } from "@plugga/shared";
-import { Building2, Cloud, Landmark, Link2, Pencil, Plus, Receipt } from "lucide-react";
+import { Building2, Cloud, Landmark, Layers, Link2, ListChecks, Pencil, Plus, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
@@ -187,7 +187,7 @@ export function ConciliacaoView({ filtros, painel, opcoes, gerente, buscaCliente
   const podeCriar = (movimento: MovimentoDoExtrato) => opcoes !== null && opcoesDeCriacao(movimento, acessoDaCriacao, outrasContasDaLinha(opcoes, movimento).length).length > 0;
   const semCriacao = (movimento: MovimentoDoExtrato) => (opcoes ? motivoSemCriacao(movimento, acessoDaCriacao, outrasContasDaLinha(opcoes, movimento).length) : null);
 
-  return <div className={`${estilosClientes.pagina} ${styles.pagina}`}>
+  return <div className={`${estilosClientes.pagina} ${styles.pagina} ${styles.conciliacao}`}>
     <header className={estilosPipelines.cabecalho}>
       <div className={estilosPipelines.tituloGrupo}>
         <h1 className={estilosPipelines.titulo}>Conciliação</h1>
@@ -216,7 +216,7 @@ export function ConciliacaoView({ filtros, painel, opcoes, gerente, buscaCliente
     <section className={styles.faixa} aria-label="Progresso da conciliação">
       <div>
         <div className={styles.faixaContexto}>
-          <p>{contexto}</p>
+          <p><Landmark size={13} aria-hidden="true" />{contexto}</p>
           {opcoes ? <SaldosDaFaixa escopo={escopoDoSaldoAtual} nomeDaConta={contaAtual ? rotuloDaConta(contaAtual) : null} /> : null}
         </div>
         <h2>{painel.resumo.conciliados} de {total} conciliados</h2>
@@ -230,8 +230,8 @@ export function ConciliacaoView({ filtros, painel, opcoes, gerente, buscaCliente
         </div>
         <span className={styles.lido}><Cloud size={14} aria-hidden="true" />{quandoFoiLido(painel.extratos, hoje)}</span>
         <div className={styles.faixaBotoes}>
-          <Button size="sm" variant="secondary" icon={<Cloud size={14} />} onClick={() => setImportando(true)} disabled={!opcoes || contas.length === 0}>Ler extrato</Button>
-          {painel.resumo.sugeridos > 0 ? <Button size="sm" icon={<Link2 size={14} />} onClick={() => setLote(true)} disabled={ocupado}>{painel.resumo.sugeridos === 1 ? "Conciliar o sugerido" : `Conciliar os ${painel.resumo.sugeridos} sugeridos`}</Button> : null}
+          <Button size="sm" variant="secondary" icon={<RefreshCw size={14} />} onClick={() => setImportando(true)} disabled={!opcoes || contas.length === 0}>Ler extrato</Button>
+          {painel.resumo.sugeridos > 0 ? <Button size="sm" icon={<ListChecks size={14} />} onClick={() => setLote(true)} disabled={ocupado}>{painel.resumo.sugeridos === 1 ? "Conciliar o sugerido" : `Conciliar os ${painel.resumo.sugeridos} sugeridos`}</Button> : null}
         </div>
       </div>
     </section>
@@ -248,19 +248,6 @@ export function ConciliacaoView({ filtros, painel, opcoes, gerente, buscaCliente
         </li>)}
       </Grade>
     </Secao>
-
-    {painel.valorDiferente.length ? <Secao titulo="Valor diferente" total={painel.valorDiferente.length} sub="O par só concilia quando o valor é o mesmo." vazio={false} vazioTexto="">
-      <Grade>
-        {painel.valorDiferente.map((par) => <li key={par.movimento.id} className={styles.sugestao}>
-          <CartaoDoExtrato movimento={par.movimento} />
-          <div className={styles.miolo}>
-            {correcaoDoPar(par, gerente) ? <Button size="sm" variant="secondary" icon={<Pencil size={14} />} disabled={ocupado} onClick={() => setCorrigirId(par.movimento.id)}>Corrigir</Button> : null}
-            <small>Diferença {valorEmReais(par.diferenca.replace(/^-/, ""))} {par.diferenca.startsWith("-") ? "a menos" : "a mais"} no Plugga OS</small>
-          </div>
-          <CartaoDoLancamento lancamento={par.lancamento} />
-        </li>)}
-      </Grade>
-    </Secao> : null}
 
     <Secao titulo="No extrato, sem lançamento" total={painel.semLancamento.length} sub="Crie o lançamento a partir da linha do extrato, ou marque como pendente para ver depois." vazio={painel.semLancamento.length === 0} vazioTexto="Toda linha do extrato tem par ou já foi conciliada."
       acao={tarifas.length ? <Button variant="secondary" icon={<Plus size={16} />} disabled={ocupado} onClick={() => setLoteTarifas(true)}>{tarifas.length === 1 ? "Criar a tarifa" : `Criar as ${tarifas.length} tarifas`}</Button> : null}>
@@ -282,20 +269,33 @@ export function ConciliacaoView({ filtros, painel, opcoes, gerente, buscaCliente
               {movimento.estado === "marcado" ? <small>Marcado como pendente.</small> : null}
               {!movimento.pareceTarifa && !podeCriar(movimento) && semCriacao(movimento) ? <small>{semCriacao(movimento)}</small> : null}
             </div>
-            {lancamento ? <CartaoDoLancamento lancamento={lancamento} /> : <p className={styles.vazioDireita}>{movimento.pareceTarifa ? "Tarifa bancária, sem lançamento." : "Nenhum lançamento com o mesmo valor."}</p>}
+            {lancamento ? <CartaoDoLancamento lancamento={lancamento} /> : <p className={styles.semPar}>{movimento.pareceTarifa ? "Tarifa bancária, sem lançamento." : "Nenhum lançamento com o mesmo valor."}</p>}
           </li>;
         })}
       </Grade>
     </Secao>
 
     {painel.semExtrato.length ? <Secao titulo="Pago ou recebido, sem extrato" total={painel.semExtrato.length} sub="O dinheiro saiu ou entrou no Plugga OS e ainda não apareceu no extrato." vazio={false} vazioTexto="">
-      <ul className={styles.grade}>{painel.semExtrato.map((lancamento) => <li key={lancamento.id} className={styles.sugestao}>
-        <p className={styles.vazioDireita}>{lancamento.marcado ? "Marcado como pendente." : "Ainda não apareceu no extrato."}</p>
+      <Grade>{painel.semExtrato.map((lancamento) => <li key={lancamento.id} className={styles.sugestao}>
+        <p className={styles.semPar}>{lancamento.marcado ? "Marcado como pendente." : "Ainda não apareceu no extrato."}</p>
         <div className={styles.miolo}>
           <Button size="sm" variant="secondary" disabled={ocupado} onClick={() => void agir("/api/financeiro/conciliacao/marcar", marcarNaConciliacaoSchema, { lancamentoId: lancamento.id, marcado: !lancamento.marcado }, lancamento.marcado ? "Lançamento retomado." : "Lançamento marcado como pendente.")}>{lancamento.marcado ? "Retomar" : "Marcar pendente"}</Button>
         </div>
         <CartaoDoLancamento lancamento={lancamento} />
-      </li>)}</ul>
+      </li>)}</Grade>
+    </Secao> : null}
+
+    {painel.valorDiferente.length ? <Secao titulo="Valor diferente" total={painel.valorDiferente.length} sub="O par só concilia quando o valor é o mesmo." vazio={false} vazioTexto="">
+      <Grade>
+        {painel.valorDiferente.map((par) => <li key={par.movimento.id} className={styles.sugestao}>
+          <CartaoDoExtrato movimento={par.movimento} />
+          <div className={styles.miolo}>
+            {correcaoDoPar(par, gerente) ? <Button size="sm" variant="secondary" icon={<Pencil size={14} />} disabled={ocupado} onClick={() => setCorrigirId(par.movimento.id)}>Corrigir</Button> : null}
+            <small>Diferença {valorEmReais(par.diferenca.replace(/^-/, ""))} {par.diferenca.startsWith("-") ? "a menos" : "a mais"} no Plugga OS</small>
+          </div>
+          <CartaoDoLancamento lancamento={par.lancamento} />
+        </li>)}
+      </Grade>
     </Secao> : null}
 
     {painel.conciliados.length ? <Secao titulo="Conciliados" total={painel.conciliados.length} sub="Pares já conferidos neste período." vazio={false} vazioTexto=""
@@ -425,7 +425,7 @@ function Secao({ titulo, total, sub, vazio, vazioTexto, acao, children }: { titu
 
 function Grade({ children }: { children: ReactNode }) {
   return <div className={styles.grade}>
-    <div className={styles.gradeCabeca} aria-hidden="true"><span><Landmark size={14} />Extrato do banco</span><span /><span><Receipt size={14} />Lançamentos do Plugga OS</span></div>
+    <div className={styles.gradeCabeca} aria-hidden="true"><span><Landmark size={14} />Extrato do banco</span><span /><span><Layers size={14} />Lançamentos do Plugga OS</span></div>
     <ul className={styles.grade}>{children}</ul>
   </div>;
 }
