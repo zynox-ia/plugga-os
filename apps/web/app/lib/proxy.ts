@@ -47,8 +47,8 @@ export type OpcoesDoProxy = {
 
 const MENSAGEM_DO_CORPO_GRANDE = "O arquivo é maior do que o limite permitido.";
 
-function erroLocal(status: number, codigo: string, message: string): Response {
-  return Response.json({ codigo, message }, { status });
+function erroLocal(status: number, codigo: string, message: string, semCache?: boolean): Response {
+  return Response.json({ codigo, message }, { status, ...(semCache ? { headers: { "cache-control": "private, no-store" } } : {}) });
 }
 
 function consultaDe(consulta: OpcoesDoProxy["consulta"]): string {
@@ -59,12 +59,12 @@ function consultaDe(consulta: OpcoesDoProxy["consulta"]): string {
 export async function proxyar(request: Request, opcoes: OpcoesDoProxy): Promise<Response> {
   const mutacao = opcoes.metodo !== "GET";
   if (mutacao && !isOriginAllowed(request)) {
-    return erroLocal(403, "ACESSO_NEGADO", "origin not allowed");
+    return erroLocal(403, "ACESSO_NEGADO", "origin not allowed", opcoes.semCache);
   }
 
   const caminho = montarCaminho(opcoes.modelo.replace(/^\//, ""), opcoes.ids);
   if (caminho === null) {
-    return erroLocal(400, "REQUISICAO_INVALIDA", "identificador inválido");
+    return erroLocal(400, "REQUISICAO_INVALIDA", "identificador inválido", opcoes.semCache);
   }
 
   const tipoDeCorpo = opcoes.corpo ?? (mutacao && opcoes.metodo !== "DELETE" ? "json" : "nenhum");
@@ -78,7 +78,7 @@ export async function proxyar(request: Request, opcoes: OpcoesDoProxy): Promise<
       try {
         JSON.parse(bruto);
       } catch {
-        return erroLocal(400, "REQUISICAO_INVALIDA", "request body must be valid JSON");
+        return erroLocal(400, "REQUISICAO_INVALIDA", "request body must be valid JSON", opcoes.semCache);
       }
     }
     cabecalhos["content-type"] = "application/json";
@@ -88,10 +88,10 @@ export async function proxyar(request: Request, opcoes: OpcoesDoProxy): Promise<
     const limite = opcoes.limiteDoCorpoBytes;
     const tipoDoConteudo = request.headers.get("content-type") ?? "";
     if (!/^multipart\/form-data\s*;/i.test(tipoDoConteudo) || request.body === null) {
-      return erroLocal(400, "REQUISICAO_INVALIDA", "corpo precisa ser multipart/form-data");
+      return erroLocal(400, "REQUISICAO_INVALIDA", "corpo precisa ser multipart/form-data", opcoes.semCache);
     }
     const declarado = request.headers.get("content-length");
-    if (declarado !== null && Number(declarado) > limite) return erroLocal(413, "ARQUIVO_GRANDE_DEMAIS", MENSAGEM_DO_CORPO_GRANDE);
+    if (declarado !== null && Number(declarado) > limite) return erroLocal(413, "ARQUIVO_GRANDE_DEMAIS", MENSAGEM_DO_CORPO_GRANDE, opcoes.semCache);
     // O stream leva o content-type original (com a fronteira); passou do teto, o stream falha e a API não recebe o resto.
     let total = 0;
     cabecalhos["content-type"] = tipoDoConteudo;
@@ -107,7 +107,7 @@ export async function proxyar(request: Request, opcoes: OpcoesDoProxy): Promise<
     try {
       entrada = await request.formData();
     } catch {
-      return erroLocal(400, "REQUISICAO_INVALIDA", "corpo precisa ser multipart/form-data");
+      return erroLocal(400, "REQUISICAO_INVALIDA", "corpo precisa ser multipart/form-data", opcoes.semCache);
     }
     // Remonta em vez de repassar cru: o `content-type` precisa carregar o
     // boundary que o `fetch` gera para este novo corpo.
@@ -135,14 +135,14 @@ export async function proxyar(request: Request, opcoes: OpcoesDoProxy): Promise<
       cache: "no-store",
     } as RequestInit);
   } catch {
-    if (excedeuOLimite) return erroLocal(413, "ARQUIVO_GRANDE_DEMAIS", MENSAGEM_DO_CORPO_GRANDE);
-    return erroLocal(503, "SERVICO_INDISPONIVEL", opcoes.mensagemIndisponivel ?? "API indisponível");
+    if (excedeuOLimite) return erroLocal(413, "ARQUIVO_GRANDE_DEMAIS", MENSAGEM_DO_CORPO_GRANDE, opcoes.semCache);
+    return erroLocal(503, "SERVICO_INDISPONIVEL", opcoes.mensagemIndisponivel ?? "API indisponível", opcoes.semCache);
   }
 
   // A API pode responder antes de ler o corpo inteiro: passou do teto, a resposta é a do teto.
   if (excedeuOLimite) {
     await upstream.body?.cancel().catch(() => undefined);
-    return erroLocal(413, "ARQUIVO_GRANDE_DEMAIS", MENSAGEM_DO_CORPO_GRANDE);
+    return erroLocal(413, "ARQUIVO_GRANDE_DEMAIS", MENSAGEM_DO_CORPO_GRANDE, opcoes.semCache);
   }
   return repassar(upstream, opcoes.resposta, opcoes.semCache);
 }

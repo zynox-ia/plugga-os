@@ -150,6 +150,37 @@ it("toda resposta dos proxies dos relatórios sai com Cache-Control: private, no
   }
 });
 
+it("as recusas locais dos proxies dos relatórios também saem com Cache-Control: private, no-store: UUID inválido, origem recusada, JSON inválido e API indisponível (PLU-360)", async () => {
+  process.env.API_INTERNAL_URL = "http://api.test";
+  const esperado = "private, no-store";
+  let chamouAApi = false;
+  globalThis.fetch = async () => { chamouAApi = true; throw new Error("sem conexão"); };
+  const corpo = JSON.stringify({ especie: "relatorio", nome: "F", modelo: "categorias", filtros: {}, periodo: { atalho: "mes" } });
+  const locais: [string, number, () => Promise<Response>][] = [
+    ["uuid inválido (editar)", 400, () => editar(pedido("/api/financeiro/relatorios/salvos/nao-e-uuid", { method: "PATCH", body: corpo }), contexto("nao-e-uuid"))],
+    ["uuid inválido (exportar salvo)", 400, () => exportarSalvo(pedido("/api/financeiro/relatorios/salvos/nao-e-uuid/exportar?formato=csv"), contexto("nao-e-uuid"))],
+    ["origem recusada (criar)", 403, () => criar(new Request("http://localhost:3000/api/financeiro/relatorios/salvos", { method: "POST", body: corpo, headers: { ...COOKIE, origin: "http://invasor.test" } }))],
+    ["origem recusada (editar)", 403, () => editar(new Request(`http://localhost:3000/api/financeiro/relatorios/salvos/${ID}`, { method: "PATCH", body: corpo, headers: { ...COOKIE, origin: "http://invasor.test" } }), contexto(ID))],
+    ["json inválido (criar)", 400, () => criar(pedido("/api/financeiro/relatorios/salvos", { method: "POST", body: "{nao-e-json" }))],
+  ];
+  for (const [nome, status, chamar] of locais) {
+    const resposta = await comPortaoAberto(chamar);
+    assert.equal(resposta.status, status, nome);
+    assert.equal(resposta.headers.get("cache-control"), esperado, nome);
+  }
+  assert.equal(chamouAApi, false, "a recusa local não chega à API");
+  // API indisponível: o fetch lança, e o 503 local sai sem cache também.
+  for (const [nome, chamar] of [
+    ["resultado", () => resultado(pedido("/api/financeiro/relatorios/resultado?modelo=categorias&atalho=mes"))],
+    ["exportar", () => exportar(pedido("/api/financeiro/relatorios/exportar?formato=csv&modelo=categorias&atalho=mes"))],
+    ["criar", () => criar(pedido("/api/financeiro/relatorios/salvos", { method: "POST", body: corpo }))],
+  ] as [string, () => Promise<Response>][]) {
+    const resposta = await comPortaoAberto(chamar);
+    assert.equal(resposta.status, 503, nome);
+    assert.equal(resposta.headers.get("cache-control"), esperado, nome);
+  }
+});
+
 it("a recusa do Excel (422) chega com a mensagem, e não como arquivo", async () => {
   process.env.API_INTERNAL_URL = "http://api.test";
   globalThis.fetch = async () => Response.json({ codigo: "NAO_PROCESSAVEL", message: "O Excel está indisponível por enquanto." }, { status: 422 });
