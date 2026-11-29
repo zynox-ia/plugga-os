@@ -1,12 +1,12 @@
 -- Centro de custo (PLU-362), correção da revisão independente (S2): a conta de pedido que deu entrada no estoque sai do
--- projeto, para o custo não contar duas vezes.
+-- projeto, para a equipe conferir se o custo não conta duas vezes.
 --
 -- Por que: a regra B2 do André diz que a conta do pedido de projeto é o que conta e que o pedido de projeto deixa de dar
--- entrada no estoque (20261129140000). Mas os pedidos ANTIGOS de projeto que já tinham entrado no estoque e depois saído
--- para o mesmo projeto passaram a somar a conta (pelo vínculo da 20261129130000) mais a saída do estoque (o material).
--- Sem atribuir nada por conta própria (não dá para saber quanto da entrada foi para qual projeto), o padrão é desfazer
--- o vínculo dessas contas: ficam sem projeto, o material continua no projeto pela saída do estoque, e a equipe confere
--- uma a uma (`plugga_security.contas_da_compra_sem_projeto()`, motivo `entrada_no_estoque`; o roteiro está em
+-- entrada no estoque (20261129140000). Os pedidos ANTIGOS de projeto que já tinham entrado no estoque podem ter o mesmo
+-- material na conta (pelo vínculo da 20261129130000) e na saída do estoque para o projeto: isso NÃO está comprovado, só é
+-- possível (a consulta de leitura pré-deploy em ops/centro-de-custo-contas-sem-projeto.md conta os casos). Sem atribuir
+-- nada por conta própria (não dá para saber quanto da entrada foi para qual projeto), o padrão é desfazer o vínculo
+-- dessas contas: ficam sem projeto, o material continua no projeto pela saída do estoque, e a equipe confere uma a uma (`plugga_security.contas_da_compra_sem_projeto()`, motivo `entrada_no_estoque`; o roteiro está em
 -- ops/centro-de-custo-contas-sem-projeto.md). Cada conta desfeita ganha um item na linha do tempo, com o motivo.
 --
 -- Idempotente: a conta já sem projeto não é tocada, e o backfill refeito (20261129190000) nunca revincula conta de pedido com
@@ -47,7 +47,7 @@ BEGIN
     INSERT INTO public.historico_de_lancamento (lancamento_id, tipo, dados, texto)
     VALUES (v_conta.id, 'projeto_alterado',
             jsonb_build_object('de', jsonb_build_object('id', v_conta.obra_id, 'nome', v_conta.projeto), 'para', NULL, 'motivo', 'entrada_no_estoque'),
-            'O pedido desta conta deu entrada no estoque e o material sai do estoque para o projeto: a conta e a saída contariam duas vezes. A equipe confere e decide.');
+            'O pedido desta conta deu entrada no estoque; a conta saiu do projeto para conferência.');
   END LOOP;
   ALTER TABLE public.lancamentos ENABLE TRIGGER lancamentos_projeto_na_troca;
 END

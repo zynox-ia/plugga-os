@@ -505,7 +505,8 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       const conta = await contaDe(duplicada);
       const eventos = await prisma.historicoDeLancamento.findMany({ where: { lancamentoId: { in: [conta.id, (await contaDe(normal)).id] }, tipo: "projeto_alterado" } });
       expect(eventos).toHaveLength(1);
-      expect(eventos[0]).toMatchObject({ lancamentoId: conta.id, porId: null, dados: { de: { id: obras.a, nome: `${marca} projeto A` }, para: null, motivo: "entrada_no_estoque" } });
+      expect(eventos[0]).toMatchObject({ lancamentoId: conta.id, porId: null, dados: { de: { id: obras.a, nome: `${marca} projeto A` }, para: null, motivo: "entrada_no_estoque" },
+        texto: "O pedido desta conta deu entrada no estoque; a conta saiu do projeto para conferência." });
       const ficha = await como("admin", () => financeiro.obter(conta.id, papel, AGORA));
       expect(ficha.linhaDoTempo.find((e) => e.tipo === "projeto_alterado")?.resumo).toBe(`Projeto retirado: ${marca} projeto A`);
       // A equipe as acha pela consulta, com o motivo.
