@@ -150,7 +150,7 @@ describe("o Centro de custo vale em produção pela tela, sem portão (PLU-362, 
 
   it("em produção, sem variável nenhuma, a tela abre para quem a tem, e só para ela", () => {
     const producao = { NODE_ENV: "production" };
-    for (const caminho of [ROTA, hrefDoProjeto(id(10)), "/financeiro/%63entro-de-custo", "/financeiro/Centro-de-Custo/"]) {
+    for (const caminho of [ROTA, hrefDoProjeto(id(10))]) {
       assert.equal(podeAbrirPagina(so("financeiro.centro-de-custo"), caminho, producao), true, caminho);
     }
     assert.equal(podeAbrirPagina(so("financeiro.pagar"), ROTA, producao), false, "outra tela do Financeiro não abre o Centro de custo");

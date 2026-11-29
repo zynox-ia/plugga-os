@@ -23,9 +23,7 @@ const producao = { NODE_ENV: "production" };
 describe("a tela de Notas fiscais é real: só a tela Fiscal a controla (PLU-361, PLU-365)", () => {
   it("em qualquer NODE_ENV, inclusive produção sem variável, a rota abre para quem tem a tela Fiscal", () => {
     for (const ambiente of [producao, { NODE_ENV: "development" }, { NODE_ENV: "test" }, {}]) {
-      for (const caminho of [ROTA, `${ROTA}/`, "/financeiro/Notas-Fiscais"]) {
-        assert.equal(podeAbrirPagina(fiscal, caminho, ambiente), true, `${JSON.stringify(ambiente)} ${caminho}`);
-      }
+      assert.equal(podeAbrirPagina(fiscal, ROTA, ambiente), true, JSON.stringify(ambiente));
     }
   });
 

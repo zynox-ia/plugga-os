@@ -63,7 +63,7 @@ test("Fornecedores abre só com a tela suprimentos.fornecedores (PLU-326)", () =
 
 test("Lançamentos abre com financeiro.pagar ou financeiro.receber (PLU-336)", () => {
   const caminho = "/financeiro/lancamentos";
-  // Com o portão do Financeiro ligado, como no localhost (o teste não depende do NODE_ENV da máquina).
+  // O Financeiro não tem portão (PLU-365): abre pelo acesso em qualquer NODE_ENV; o teste fixa um para não depender da máquina.
   const abre = (acesso: Acesso, pathname: string) => podeAbrirPagina(acesso, pathname, { NODE_ENV: "development" });
   const so = (...telas: ("financeiro.pagar" | "financeiro.receber" | "financeiro.conciliacao" | "financeiro.fiscal")[]): Acesso =>
     ({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas }] });
@@ -79,10 +79,10 @@ test("Lançamentos abre com financeiro.pagar ou financeiro.receber (PLU-336)", (
   assert.equal(abre(so("financeiro.conciliacao"), "/financeiro/visao-geral"), false);
   assert.equal(abre(so("financeiro.conciliacao"), "/financeiro/conciliacao"), true);
   assert.equal(abre(so("financeiro.pagar"), "/financeiro/conciliacao"), false);
-  assert.equal(podeAbrirPagina(so("financeiro.conciliacao"), "/financeiro/conciliacao", { NODE_ENV: "production" }), false);
+  assert.equal(podeAbrirPagina(so("financeiro.conciliacao"), "/financeiro/conciliacao", { NODE_ENV: "production" }), true);
 });
 
-test("Tarefas do Financeiro abre com qualquer tela do Financeiro, e só com o portão aberto (PLU-340)", () => {
+test("Tarefas do Financeiro abre com qualquer tela do Financeiro, inclusive em produção (PLU-340, PLU-365)", () => {
   const caminho = "/financeiro/tarefas";
   const so = (...telas: ("financeiro.pagar" | "financeiro.receber" | "financeiro.conciliacao" | "financeiro.fiscal")[]): Acesso =>
     ({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas }] });
@@ -91,10 +91,10 @@ test("Tarefas do Financeiro abre com qualquer tela do Financeiro, e só com o po
   assert.equal(abre(so("financeiro.conciliacao")), true);
   assert.equal(abre(so()), false);
   assert.equal(abre({ plataforma: null, departamentos: [{ departamento: "engenharia-obras", nivel: "gerente" }] }), false);
-  assert.equal(podeAbrirPagina(so("financeiro.pagar"), caminho, { NODE_ENV: "production" }), false);
+  assert.equal(podeAbrirPagina(so("financeiro.pagar"), caminho, { NODE_ENV: "production" }), true);
 });
 
-test("Relatórios abre só com a tela de Relatórios, e Notas fiscais com a Fiscal, atrás do portão (PLU-360)", () => {
+test("Relatórios abre só com a tela de Relatórios, e Notas fiscais com a Fiscal, inclusive em produção (PLU-360, PLU-365)", () => {
   const so = (...telas: Tela[]): Acesso => ({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas }] });
   const abre = (acesso: Acesso, caminho: string) => podeAbrirPagina(acesso, caminho, { NODE_ENV: "development" });
   assert.equal(abre(so("financeiro.relatorios"), "/financeiro/relatorios"), true);
@@ -108,11 +108,11 @@ test("Relatórios abre só com a tela de Relatórios, e Notas fiscais com a Fisc
   assert.equal(abre(so("financeiro.relatorios"), "/financeiro/tarefas"), true);
   assert.equal(abre(so("financeiro.fiscal"), "/financeiro/notas-fiscais"), true);
   assert.equal(abre(so("financeiro.relatorios"), "/financeiro/notas-fiscais"), false);
-  assert.equal(podeAbrirPagina(so("financeiro.relatorios"), "/financeiro/relatorios", { NODE_ENV: "production" }), false);
-  assert.equal(podeAbrirPagina(so("financeiro.fiscal"), "/financeiro/notas-fiscais", { NODE_ENV: "production" }), false);
+  assert.equal(podeAbrirPagina(so("financeiro.relatorios"), "/financeiro/relatorios", { NODE_ENV: "production" }), true);
+  assert.equal(podeAbrirPagina(so("financeiro.fiscal"), "/financeiro/notas-fiscais", { NODE_ENV: "production" }), true);
 });
 
-test("Centro de custo abre só com a tela dele, na lista e na página de cada projeto, atrás do portão (PLU-362)", () => {
+test("Centro de custo abre só com a tela dele, na lista e na página de cada projeto (PLU-362)", () => {
   const so = (...telas: Tela[]): Acesso => ({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas }] });
   const abre = (acesso: Acesso, caminho: string) => podeAbrirPagina(acesso, caminho, { NODE_ENV: "development" });
   for (const caminho of ["/financeiro/centro-de-custo", "/financeiro/centro-de-custo/0b1b7a5e-3a07-4a8e-9a44-5d6f1d1d6a10"]) {

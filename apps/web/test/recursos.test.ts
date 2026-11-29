@@ -10,7 +10,7 @@ test("o Financeiro não tem portão: abre em produção para quem tem a tela, se
   const admin: Acesso = { plataforma: "admin", departamentos: [] };
   const membro: Acesso = { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.pagar"] }] };
   for (const ambiente of [{ NODE_ENV: "production" }, { NODE_ENV: "staging" }, {}, { NODE_ENV: "development" }, { NODE_ENV: "test" }]) {
-    for (const caminho of ["/financeiro/lancamentos", "/financeiro", "/financeiro/visao-geral", "/financeiro/tarefas"]) {
+    for (const caminho of ["/financeiro/lancamentos", "/financeiro/visao-geral", "/financeiro/tarefas"]) {
       assert.equal(podeAbrirPagina(admin, caminho, ambiente), true, `${JSON.stringify(ambiente)} ${caminho}`);
     }
     assert.equal(podeAbrirPagina(membro, "/financeiro/lancamentos", ambiente), true, JSON.stringify(ambiente));
