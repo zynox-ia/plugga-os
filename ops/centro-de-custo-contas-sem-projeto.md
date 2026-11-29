@@ -127,11 +127,12 @@ SELECT l.numero AS conta, p.numero AS pedido, l.company_id AS empresa, p.company
 ### Como vincular: UMA transação, com o trio conferido e o motivo registrado
 
 Quando a conta **e** o pedido mudam, as duas trocas vão **numa transação só**: se uma falhar, nenhuma vale. O roteiro, no
-`psql` do dono do banco, com backup antes, é este (troque os valores entre `<…>`):
+`psql` do dono do banco, com backup antes, é este (troque os valores entre `<…>`; o `\set` abaixo guarda o motivo uma vez só):
 
 ```sql
 BEGIN;
 SET LOCAL lock_timeout = '15s';
+\set motivo '<motivo: ex. Vinculada ao projeto X por decisão do Financeiro em dd/mm/aaaa: o pedido era do projeto certo, da mesma empresa>'
 
 -- 1. Trava o trio (conta, pedido e projeto) e CONFERE antes de mudar qualquer coisa. Tem de voltar EXATAMENTE 1 linha, com
 --    conta_sem_projeto = true e as TRÊS empresas iguais (empresa_da_conta = empresa_do_pedido = empresa_do_projeto; se o
@@ -157,11 +158,14 @@ CREATE POLICY rls_projeto_owner_historico ON public.historico_de_lancamento FOR 
 UPDATE public.pedidos_de_compra SET destino = 'obra', obra_id = '<id do projeto>' /*, company_id = '<empresa da conta>' */ WHERE id = '<id do pedido>';
 UPDATE public.lancamentos SET obra_id = '<id do projeto>' WHERE id = '<id da conta>' AND origem = 'pedido_de_compra' AND obra_id IS NULL;
 
--- 4. O motivo, na linha do tempo da conta (quem decidiu e por quê, em texto claro).
+-- 4. O motivo, na linha do tempo da conta (quem decidiu e por quê, em texto claro). O RETURNING guarda o id do item, que o
+--    passo 6 confere (a conta pode já ter outros itens de projeto no histórico).
 INSERT INTO public.historico_de_lancamento (lancamento_id, tipo, dados, texto)
 VALUES ('<id da conta>', 'projeto_alterado',
         jsonb_build_object('de', NULL, 'para', jsonb_build_object('id', '<id do projeto>', 'nome', '<nome do projeto>'), 'motivo', 'correcao_manual'),
-        '<motivo: ex. "Vinculada ao projeto X por decisão do Financeiro em dd/mm/aaaa: o pedido era do projeto certo, da mesma empresa">');
+        :'motivo')
+RETURNING id AS item_do_motivo
+\gset
 
 -- 5. Desfaz a liberação (tudo ainda dentro da transação).
 DROP POLICY rls_projeto_owner_historico ON public.historico_de_lancamento;
@@ -176,8 +180,9 @@ SELECT tgname, tgenabled FROM pg_trigger
 SELECT l.obra_id = p.obra_id AND p.company_id = l.company_id AND o.company_id = l.company_id AS trio_coerente
   FROM public.lancamentos l JOIN public.pedidos_de_compra p ON p.id = l.pedido_de_compra_id JOIN public.obras o ON o.id = l.obra_id
  WHERE l.id = '<id da conta>';
---    (c) o motivo gravado, uma vez, e a política temporária removida:
-SELECT count(*) AS itens_do_motivo FROM public.historico_de_lancamento WHERE lancamento_id = '<id da conta>' AND tipo = 'projeto_alterado' AND texto IS NOT NULL;
+--    (c) o motivo DESTA execução, pelo id que o INSERT devolveu (e não pelo histórico inteiro da conta), e a política temporária removida:
+SELECT count(*) AS itens_do_motivo FROM public.historico_de_lancamento
+ WHERE id = :'item_do_motivo' AND lancamento_id = '<id da conta>' AND tipo = 'projeto_alterado' AND dados->>'motivo' = 'correcao_manual' AND texto = :'motivo';   -- 1
 SELECT count(*) AS politica_restante FROM pg_policies WHERE policyname = 'rls_projeto_owner_historico';   -- 0
 
 COMMIT;   -- só se a verificação do passo 6 estiver certa; senão, ROLLBACK;
