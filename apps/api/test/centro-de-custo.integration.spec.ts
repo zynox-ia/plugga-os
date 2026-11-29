@@ -395,6 +395,31 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
     expect(f.resumo.comprometido).toBe("825.25");
   }, PRAZO_MS);
 
+  it("o pedido cancelado não aparece: a busca não acha o projeto pelo código dele e os nomes não trazem o fornecedor dele; o lançamento cancelado segue visível", async () => {
+    const comCancelado = await obra("Só com pedido cancelado");
+    const comVivo = await obra("Com pedido vivo");
+    const comVinculo = async (titulo: string, obraId: string, extra: Partial<Prisma.PedidoDeCompraUncheckedCreateInput>) => {
+      const p = await pedido(titulo, obraId, extra);
+      const cotacao = await prisma.cotacaoDeCompra.create({ data: { pedidoId: p.id, fornecedorId: ids.fornecedor, valor: "10.00", arquivoChave: `${marca}/n-${titulo}`, arquivoNome: "n.pdf" } });
+      await prisma.pedidoDeCompra.update({ where: { id: p.id }, data: { cotacaoSelecionadaId: cotacao.id } });
+      return { ...p, codigo: `PC-${String(p.numero).padStart(4, "0")}` };
+    };
+    const cancelado = await comVinculo("cancelado do projeto", comCancelado, { canceladoEm: AGORA, motivoCancelamento: "teste" });
+    const vivo = await comVinculo("vivo do projeto", comVivo, {});
+    // Busca: o código do pedido cancelado não acha o projeto; o do vivo acha.
+    expect(idsDe(await lista({ busca: cancelado.codigo }))).not.toContain(comCancelado);
+    expect(idsDe(await lista({ busca: vivo.codigo }))).toContain(comVivo);
+    // Pelo nome o projeto segue na lista (ele existe; só o pedido cancelado não o justifica).
+    expect(idsDe(await lista({ busca: nomeDoProjeto("Só com pedido cancelado") }))).toContain(comCancelado);
+    // Nomes: o fornecedor vencedor de pedido cancelado não vai à tela; o do pedido vivo, sim.
+    const doPedido = (obraId: string) => como("tela", () => restrito.comContexto((tx) => tx.$queryRaw<{ tipo: string; id: string }[]>`SELECT tipo, id FROM plugga_security.nomes_do_centro_de_custo(${obraId}::uuid)`));
+    expect((await doPedido(comCancelado)).filter((n) => n.tipo === "fornecedor_do_pedido")).toEqual([]);
+    expect((await doPedido(comVivo)).filter((n) => n.tipo === "fornecedor_do_pedido").map((n) => n.id)).toEqual([vivo.id]);
+    // O lançamento cancelado continua como estava: a ficha o mostra (e fora da soma).
+    await saidaAberta("cancelada do projeto do pedido", "5.00", comVivo, { etapa: "aprovada", aprovadoEm: AGORA, ...cancelada });
+    expect((await ficha(comVivo)).projeto.saidas.map((s) => s.situacao)).toEqual(["cancelada"]);
+  }, PRAZO_MS);
+
   it("detalhe: projeto inexistente é 404; a ficha vale para o inativo (só a lista o esconde)", async () => {
     await expect(ficha(randomUUID())).rejects.toBeInstanceOf(NaoEncontrado);
     const inativo = (await ficha(ids.p5)).projeto;
