@@ -29,7 +29,6 @@ import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
 import { cabecalhoDisposicao } from "../lead-documentos/lead-documentos.rules";
-import { FinanceiroHabilitadoGuard } from "./financeiro-habilitado.guard";
 import { NotasFiscaisService, type ArquivoDaNotaParaBaixar } from "./notas-fiscais.service";
 
 /**
@@ -48,10 +47,10 @@ export const CSP_DO_ARQUIVO_DA_NOTA = "default-src 'none'; frame-ancestors 'self
 /**
  * Notas fiscais do Financeiro (PLU-361). A tela Fiscal vê e registra as duas listas; Contas a receber e
  * Contas a pagar leem o lado delas (o serviço e o RLS recortam). Corrigir, cancelar e excluir são da
- * gerência do Financeiro. Atrás do portão `FinanceiroHabilitadoGuard`, como o resto do módulo.
+ * gerência do Financeiro.
  */
 @Controller("financeiro/notas-fiscais")
-@UseGuards(FinanceiroHabilitadoGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento("financeiro")
 @Tela("financeiro.fiscal", "financeiro.receber", "financeiro.pagar")
 export class NotasFiscaisController {

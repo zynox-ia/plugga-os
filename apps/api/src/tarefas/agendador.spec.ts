@@ -34,12 +34,12 @@ describe("agendador das tarefas", () => {
     };
     const prisma = { $transaction: vi.fn((fazer: (t: typeof tx) => unknown) => fazer(tx)) };
     // Quarta, 25/11/2026: a semana vai até domingo, 29/11.
-    const handler = new GerarOcorrenciasDoDiaHandler(prisma as never, portoes({ FINANCEIRO_LIGADO: true, ENGENHARIA_LIGADA: true }), () => new Date("2026-11-25T14:00:00Z"));
+    const handler = new GerarOcorrenciasDoDiaHandler(prisma as never, portoes({ ENGENHARIA_LIGADA: true }), () => new Date("2026-11-25T14:00:00Z"));
     expect(await handler.process()).toEqual({ logRef: "os://tarefas/ocorrencias hoje=2026-11-25 ate=2026-11-29 criadas=0" });
     expect(tx.tarefa.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ encerradaEm: null }) }));
   });
 
-  describe("portão por departamento (PLU-336)", () => {
+  describe("portão por departamento: o Financeiro não tem portão (PLU-365), a Engenharia ainda tem (PLU-345)", () => {
     /** Tarefas já cadastradas, uma por departamento, únicas na quinta 26/11 e nunca geradas. */
     const TAREFAS = [
       { id: "fin", departamento: "financeiro" },
@@ -67,29 +67,29 @@ describe("agendador das tarefas", () => {
       return { resultado, geradas, atualizadas: tx.tarefa.update.mock.calls.map(([{ where }]) => (where as { id: string }).id) };
     }
 
-    it("com o Financeiro fechado, não gera as ocorrências das tarefas financeiras já cadastradas, e gera as dos outros", async () => {
-      const { resultado, geradas, atualizadas } = await gerarCom({ FINANCEIRO_LIGADO: false, ENGENHARIA_LIGADA: true });
-      expect(geradas).toEqual(["eng", "ene"]);
-      // Nem marca a financeira como gerada: quando o portão abrir, ela gera o que faltar.
-      expect(atualizadas).toEqual(["eng", "ene"]);
+    it("com a Engenharia fechada, não gera as ocorrências das tarefas dela já cadastradas, e gera as dos outros", async () => {
+      const { resultado, geradas, atualizadas } = await gerarCom({ ENGENHARIA_LIGADA: false });
+      expect(geradas).toEqual(["fin", "ene"]);
+      // Nem marca a da Engenharia como gerada: quando o portão abrir, ela gera o que faltar.
+      expect(atualizadas).toEqual(["fin", "ene"]);
       expect(resultado.logRef).toMatch(/criadas=2$/);
     });
 
-    it("com os portões abertos, gera de todos os departamentos", async () => {
-      expect((await gerarCom({ FINANCEIRO_LIGADO: true, ENGENHARIA_LIGADA: true })).geradas).toEqual(["fin", "eng", "ene"]);
+    it("com o portão da Engenharia aberto, gera de todos os departamentos", async () => {
+      expect((await gerarCom({ ENGENHARIA_LIGADA: true })).geradas).toEqual(["fin", "eng", "ene"]);
     });
 
-    it("portão sem valor conta como fechado (falha fechada), como na API de Tarefas", async () => {
-      expect((await gerarCom({})).geradas).toEqual(["ene"]);
+    it("o Financeiro gera sempre, sem portão nenhum; portão da Engenharia sem valor conta como fechado (falha fechada)", async () => {
+      expect((await gerarCom({})).geradas).toEqual(["fin", "ene"]);
     });
 
-    it("fechado → aberto → repetido: nada fica marcado no fechamento e a reabertura gera o que faltou, uma vez só", async () => {
+    it("Engenharia fechada → aberta → repetida: nada fica marcado no fechamento e a reabertura gera o que faltou, uma vez só", async () => {
       // Estado persistido entre as execuções, como no Postgres: a marca geradaAte e o unique (tarefa, dia).
       const tarefas = [
         // Recorrente em dia útil, desde 16/11, já gerada até domingo 22/11 (antes de fechar).
-        { id: "fin-diaria", departamento: "financeiro", tipo: "recorrente", regra: { recorrencia: "dia_util" }, dia: new Date("2026-11-16T04:00:00Z"), horarioLimite: "18:00", geradaAte: new Date("2026-11-22T04:00:00Z") as Date | null },
+        { id: "eng-diaria", departamento: "engenharia-obras", tipo: "recorrente", regra: { recorrencia: "dia_util" }, dia: new Date("2026-11-16T04:00:00Z"), horarioLimite: "18:00", geradaAte: new Date("2026-11-22T04:00:00Z") as Date | null },
         // Única na quarta 25/11, dentro da semana fechada.
-        { id: "fin-unica", departamento: "financeiro", tipo: "unica", regra: null, dia: new Date("2026-11-25T04:00:00Z"), horarioLimite: "18:00", geradaAte: null as Date | null },
+        { id: "eng-unica", departamento: "engenharia-obras", tipo: "unica", regra: null, dia: new Date("2026-11-25T04:00:00Z"), horarioLimite: "18:00", geradaAte: null as Date | null },
         { id: "ene", departamento: "energia-opm", tipo: "unica", regra: null, dia: new Date("2026-11-26T04:00:00Z"), horarioLimite: "18:00", geradaAte: null as Date | null },
       ];
       const ocorrencias = new Set<string>();
@@ -118,27 +118,27 @@ describe("agendador das tarefas", () => {
         },
       };
       const prisma = { $transaction: vi.fn((fazer: (t: typeof tx) => unknown) => fazer(tx)) };
-      const rodar = (ligado: boolean, agora: string) => new GerarOcorrenciasDoDiaHandler(prisma as never, portoes({ FINANCEIRO_LIGADO: ligado, ENGENHARIA_LIGADA: true }), () => new Date(agora)).process();
-      const doFinanceiro = () => [...ocorrencias].filter((o) => o.startsWith("fin-")).sort();
+      const rodar = (ligado: boolean, agora: string) => new GerarOcorrenciasDoDiaHandler(prisma as never, portoes({ ENGENHARIA_LIGADA: ligado }), () => new Date(agora)).process();
+      const daEngenharia = () => [...ocorrencias].filter((o) => o.startsWith("eng-")).sort();
 
-      // Segunda 23/11, fechado: só a Energia; as marcas do Financeiro ficam como estavam.
+      // Segunda 23/11, fechada: só a Energia; as marcas da Engenharia ficam como estavam.
       expect((await rodar(false, "2026-11-23T13:00:00Z")).logRef).toMatch(/criadas=1$/);
-      expect(doFinanceiro()).toEqual([]);
-      expect(tarefas.find((t) => t.id === "fin-diaria")!.geradaAte).toEqual(new Date("2026-11-22T04:00:00Z"));
-      expect(tarefas.find((t) => t.id === "fin-unica")!.geradaAte).toBeNull();
+      expect(daEngenharia()).toEqual([]);
+      expect(tarefas.find((t) => t.id === "eng-diaria")!.geradaAte).toEqual(new Date("2026-11-22T04:00:00Z"));
+      expect(tarefas.find((t) => t.id === "eng-unica")!.geradaAte).toBeNull();
 
       // Quarta 02/12, aberto: gera desde a última marca (23/11) até o domingo da semana do job (06/12),
       // inclusive os dias úteis em que o módulo esteve fechado, que nascem atrasados.
       expect((await rodar(true, "2026-12-02T13:00:00Z")).logRef).toMatch(/ate=2026-12-06 criadas=11$/);
-      expect(doFinanceiro()).toEqual([
-        "fin-diaria 2026-11-23", "fin-diaria 2026-11-24", "fin-diaria 2026-11-25", "fin-diaria 2026-11-26", "fin-diaria 2026-11-27",
-        "fin-diaria 2026-11-30", "fin-diaria 2026-12-01", "fin-diaria 2026-12-02", "fin-diaria 2026-12-03", "fin-diaria 2026-12-04",
-        "fin-unica 2026-11-25",
+      expect(daEngenharia()).toEqual([
+        "eng-diaria 2026-11-23", "eng-diaria 2026-11-24", "eng-diaria 2026-11-25", "eng-diaria 2026-11-26", "eng-diaria 2026-11-27",
+        "eng-diaria 2026-11-30", "eng-diaria 2026-12-01", "eng-diaria 2026-12-02", "eng-diaria 2026-12-03", "eng-diaria 2026-12-04",
+        "eng-unica 2026-11-25",
       ]);
 
       // Repetido no mesmo dia: nada novo.
       expect((await rodar(true, "2026-12-02T15:00:00Z")).logRef).toMatch(/criadas=0$/);
-      expect(doFinanceiro()).toHaveLength(11);
+      expect(daEngenharia()).toHaveLength(11);
     });
   });
 });

@@ -2,7 +2,6 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { acaoDoPedidoSchema, criarPedidoDeCompraSchema, editarPedidoDeCompraSchema } from "@plugga/shared";
-import type { ConfigService } from "@nestjs/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AuditAppender } from "../src/audit/audit-appender.js";
@@ -18,8 +17,7 @@ import { PrismaService } from "../src/prisma/prisma.service.js";
 /**
  * W3 (PLU-341), fatia (a), contra o Postgres: a aprovação do pedido de compra cria a
  * conta a pagar no Financeiro, pela função do banco, mesmo para quem só tem Compras;
- * a ficha de Compras vê a conta e a do Financeiro vê o pedido; com o Financeiro
- * desligado, nada muda em Compras.
+ * a ficha de Compras vê a conta e a do Financeiro vê o pedido.
  *
  *     pnpm --filter @plugga/api test:financeiro
  */
@@ -31,8 +29,9 @@ const AGORA = new Date("2026-11-23T14:00:00Z");
 describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () => {
   const prisma = new PrismaService();
   const auditoria = new AuditAppender();
-  const portao = (ligado: boolean) => new PrismaContaDaCompraRepository({ get: () => ligado } as unknown as ConfigService, auditoria);
-  const compras = (ligado: boolean) => new PrismaComprasRepository(prisma, auditoria, new MovimentosDeEstoque(auditoria), portao(ligado));
+  const contaDaCompra = new PrismaContaDaCompraRepository(auditoria);
+  // `comConta` falso é o pedido de antes do Financeiro: o repositório de Compras sem o da conta a pagar (o padrão dele nos testes).
+  const compras = (comConta: boolean) => new PrismaComprasRepository(prisma, auditoria, new MovimentosDeEstoque(auditoria), comConta ? contaDaCompra : undefined);
   const financeiro = new PrismaFinanceiroRepository(prisma, auditoria);
   const papel = papelNoFinanceiro({ plataforma: "admin", departamentos: [] });
   const marca = `w3-${randomUUID().slice(0, 8)}`;
@@ -46,9 +45,9 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
     return fazer(tx);
   });
 
-  /** Leva um pedido até a aprovação, por quem, com o portão do Financeiro ligado ou não; com projeto (obra) se passar `obraId`. */
-  const aprovado = async (quem: keyof typeof sessoes, ligado: boolean, obraId?: string, antesDeAprovar?: (pedidoId: string) => Promise<unknown>) => {
-    const repositorio = compras(ligado);
+  /** Leva um pedido até a aprovação, por quem, com a conta a pagar nascendo na aprovação (`comConta`) ou sem ela (o pedido de antes do Financeiro); com projeto (obra) se passar `obraId`. */
+  const aprovado = async (quem: keyof typeof sessoes, comConta: boolean, obraId?: string, antesDeAprovar?: (pedidoId: string) => Promise<unknown>) => {
+    const repositorio = compras(comConta);
     const acao = (id: string, dados: unknown) => como(quem, () => repositorio.executarAcao(id, acaoDoPedidoSchema.parse(dados), pessoas[quem], AGORA));
     const id = await como(quem, () => repositorio.criar(criarPedidoDeCompraSchema.parse({
       empresa: "plugga", titulo: `${marca} cabos`, ...(obraId ? { destino: "obra", obraId } : { destino: "interno" }), itens: [{ descricao: "Cabo", quantidade: "10" }], prazoEntregaDesejado: "2026-12-10",
@@ -64,8 +63,8 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
     return id;
   };
 
-  const cancelar = (id: string, quem: keyof typeof sessoes, ligado: boolean, motivo = "Compra desistida") =>
-    como(quem, () => compras(ligado).executarAcao(id, acaoDoPedidoSchema.parse({ acao: "cancelar", motivo }), pessoas[quem], AGORA));
+  const cancelar = (id: string, quem: keyof typeof sessoes, comConta: boolean, motivo = "Compra desistida") =>
+    como(quem, () => compras(comConta).executarAcao(id, acaoDoPedidoSchema.parse({ acao: "cancelar", motivo }), pessoas[quem], AGORA));
   let contaCorrenteId: string;
   const obras = { a: "", b: "" };
 
@@ -144,20 +143,13 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
     expect(denovo?.id).toBe(conta.id);
     expect(await prisma.lancamento.count({ where: { pedidoDeCompraId: id } })).toBe(1);
     // Um evento de criação só, com o ator que aprovou, mesmo chamando de novo pela aplicação.
-    await como("admin", () => prisma.comContexto((tx) => portao(true).criarNaAprovacao(tx, id, pessoas.admin)));
+    await como("admin", () => prisma.comContexto((tx) => contaDaCompra.criarNaAprovacao(tx, id, pessoas.admin)));
     const eventos = await prisma.eventLog.findMany({ where: { entityId: conta.id, eventName: "financeiro.lancamento.created" }, select: { actorId: true, payload: true } });
     expect(eventos).toEqual([{ actorId: pessoas.admin.id, payload: { tipo: "saida", origem: "pedido_de_compra" } }]);
   }, PRAZO_MS);
 
-  it("com o Financeiro desligado, a aprovação segue como antes: sem conta, e a ficha de Compras sem o campo", async () => {
-    const id = await aprovado("admin", false);
-    expect(await prisma.lancamento.count({ where: { pedidoDeCompraId: id } })).toBe(0);
-    expect((await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id } })).etapa).toBe("pagamento");
-    expect((await como("admin", () => compras(false).detalhe(id))).contaAPagar).toBeNull();
-  }, PRAZO_MS);
-
   it("pelo pool da aplicação: quem só tem Compras cria e vê a conta pela função, sem ler lançamentos; quem não tem Compras nem Financeiro não vê", async () => {
-    // Aprovado pelo comprador com o portão desligado, para a conta nascer aqui, como plugga_runtime.
+    // Aprovado pelo comprador sem a conta (o pedido de antes do Financeiro), para a conta nascer aqui, como plugga_runtime.
     const id = await aprovado("comprador", false);
     const [criada] = await comoRuntime("comprador", (tx) => tx.$queryRaw<{ id: string }[]>`SELECT id FROM plugga_security.financeiro_conta_da_compra(${id}::uuid)`);
     expect(criada?.id).toEqual(expect.any(String));
@@ -183,7 +175,7 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
     expect((await como("admin", () => compras(true).detalhe(id))).contaAPagar).toMatchObject({ cancelado: true });
   }, PRAZO_MS);
 
-  it("a conta já paga fica como está quando o pedido é cancelado; com o Financeiro desligado, o cancelamento não toca a conta", async () => {
+  it("a conta já paga fica como está quando o pedido é cancelado; o pedido sem conta (de antes do Financeiro) cancela sem tocar em conta nenhuma", async () => {
     const pago = await aprovado("admin", true);
     const conta = await prisma.lancamento.findUniqueOrThrow({ where: { pedidoDeCompraId: pago }, select: { id: true } });
     await como("admin", () => financeiro.registrarAnexo(conta.id, "comprovante", { chave: `${marca}/${randomUUID()}.pdf`, nome: "c.pdf", tamanho: 1, tipo: "application/pdf" }, pessoas.admin, papel, AGORA));
@@ -191,9 +183,10 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
     await cancelar(pago, "admin", true);
     expect(await prisma.lancamento.findUniqueOrThrow({ where: { id: conta.id }, select: { etapa: true, canceladoEm: true } })).toEqual({ etapa: "paga", canceladoEm: null });
 
-    const desligado = await aprovado("admin", true);
-    await cancelar(desligado, "admin", false);
-    expect((await prisma.lancamento.findUniqueOrThrow({ where: { pedidoDeCompraId: desligado }, select: { canceladoEm: true } })).canceladoEm).toBeNull();
+    const semConta = await aprovado("admin", false);
+    await cancelar(semConta, "admin", false);
+    expect(await prisma.lancamento.count({ where: { pedidoDeCompraId: semConta } })).toBe(0);
+    expect((await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id: semConta } })).canceladoEm).not.toBeNull();
   }, PRAZO_MS);
 
   it("pelo pool da aplicação: quem só tem Compras cancela a conta pela função; outra pessoa, ou pedido não cancelado, é recusado", async () => {
@@ -232,10 +225,10 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
     })).rejects.toThrow(/CONTA_DA_COMPRA_SEM_SESSAO/);
     expect(await prisma.lancamento.count({ where: { pedidoDeCompraId: { in: [id, emAndamento] } } })).toBe(0);
     // Pela aplicação, a recusa do cancelamento também vira 409 com mensagem clara.
-    await expect(como("comprador", () => prisma.comContexto((tx) => portao(true).cancelarComOPedido(tx, id, "x", pessoas.comprador))))
+    await expect(como("comprador", () => prisma.comContexto((tx) => contaDaCompra.cancelarComOPedido(tx, id, "x", pessoas.comprador))))
       .rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: "Não foi possível cancelar a conta a pagar deste pedido; avise o Financeiro." });
     // Pela aplicação, a recusa vira um 409 com mensagem clara, e não um erro cru.
-    await expect(como("admin", () => prisma.comContexto((tx) => portao(true).criarNaAprovacao(tx, emAndamento, pessoas.admin))))
+    await expect(como("admin", () => prisma.comContexto((tx) => contaDaCompra.criarNaAprovacao(tx, emAndamento, pessoas.admin))))
       .rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: "Não foi possível gerar a conta a pagar deste pedido; avise o Financeiro." });
   }, PRAZO_MS);
 
@@ -400,8 +393,8 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
 
   describe("pedido com conta não muda de destino, projeto nem empresa (Centro de custo, PLU-362)", () => {
     const MENSAGEM = "O destino, o projeto e a empresa do pedido não mudam depois que a conta a pagar dele foi gerada: ela já está no centro de custo do projeto.";
-    const editar = (id: string, dados: unknown, ligado = true) =>
-      como("admin", () => compras(ligado).editar(id, editarPedidoDeCompraSchema.parse(dados), pessoas.admin, AGORA));
+    const editar = (id: string, dados: unknown, comConta = true) =>
+      como("admin", () => compras(comConta).editar(id, editarPedidoDeCompraSchema.parse(dados), pessoas.admin, AGORA));
     const doPedido = (id: string) => prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id }, select: { destino: true, obraId: true, companyId: true, titulo: true } });
     const pedidoDe = (obraId: string | undefined, titulo: string) => como("admin", () => compras(true).criar(criarPedidoDeCompraSchema.parse({
       empresa: "plugga", titulo: `${marca} ${titulo}`, ...(obraId ? { destino: "obra", obraId } : { destino: "interno" }), itens: [{ descricao: "Cabo", quantidade: "1" }], prazoEntregaDesejado: "2026-12-10",
@@ -434,13 +427,13 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       expect(await doPedido(id)).toMatchObject({ destino: "interno", obraId: null });
     }, PRAZO_MS);
 
-    it("com o Financeiro desligado a conta que já existe segura o pedido do mesmo jeito (o aviso do banco vira a mesma resposta)", async () => {
+    it("mesmo que Compras não consulte o Financeiro, a conta que já existe segura o pedido do mesmo jeito (o aviso do banco vira a mesma resposta)", async () => {
       const id = await aprovado("admin", true, obras.a);
       await expect(editar(id, { obraId: obras.b }, false)).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: MENSAGEM });
       expect((await doPedido(id)).obraId).toBe(obras.a);
     }, PRAZO_MS);
 
-    it("o pedido aprovado sem conta (Financeiro desligado na aprovação) ainda troca de projeto", async () => {
+    it("o pedido aprovado sem conta (de antes do Financeiro) ainda troca de projeto", async () => {
       const id = await aprovado("admin", false, obras.a);
       expect(await prisma.lancamento.count({ where: { pedidoDeCompraId: id } })).toBe(0);
       await editar(id, { obraId: obras.b }, false);

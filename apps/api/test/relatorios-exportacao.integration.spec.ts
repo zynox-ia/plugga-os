@@ -10,7 +10,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FiltroGlobalDeExcecoes } from "../src/common/errors/filtro-global.js";
 import { ContextoBancoInterceptor } from "../src/core/auth/contexto-banco.interceptor.js";
 import { SessionAuthGuard } from "../src/core/auth/session-auth.guard.js";
-import { FinanceiroHabilitadoGuard } from "../src/financeiro/financeiro-habilitado.guard.js";
 import { PrismaRelatoriosExportacaoRepository } from "../src/financeiro/prisma-relatorios-exportacao.repository.js";
 import { PrismaRelatoriosRepository } from "../src/financeiro/prisma-relatorios.repository.js";
 import { PrismaRelatoriosSalvosRepository } from "../src/financeiro/prisma-relatorios-salvos.repository.js";
@@ -97,7 +96,6 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
   /** A rota de exportação com os guards reais de acesso e o filtro de erros da aplicação; só a sessão é de teste. */
   const subir = async (servicoDaRota: RelatoriosExportacaoService): Promise<INestApplication> => {
     const modulo = await Test.createTestingModule({ controllers: [RelatoriosExportacaoController], providers: [{ provide: RelatoriosExportacaoService, useValue: servicoDaRota }] })
-      .overrideGuard(FinanceiroHabilitadoGuard).useValue({ canActivate: () => true })
       .overrideGuard(SessionAuthGuard).useClass(SessaoDeTeste)
       .compile();
     const aplicacao = modulo.createNestApplication();

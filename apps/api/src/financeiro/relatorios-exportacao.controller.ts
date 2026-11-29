@@ -12,16 +12,14 @@ import { Departamento, Tela } from "../core/auth/acesso.decorator";
 import { AcessoGuard } from "../core/auth/acesso.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
 import { cabecalhoDisposicao } from "../lead-documentos/lead-documentos.rules";
-import { FinanceiroHabilitadoGuard } from "./financeiro-habilitado.guard";
 import { RelatoriosExportacaoService, type ArquivoExportado } from "./relatorios-exportacao.service";
 
 /**
  * A exportação dos Relatórios do Financeiro (PLU-360, R5), da tela `financeiro.relatorios`: PDF (o resumo), Excel e CSV
- * (todos os lançamentos). Só leitura, no mesmo motor e com as mesmas funções de leitura do resultado. Atrás do portão
- * do Financeiro. O arquivo sai em memória, como anexo, sem cache.
+ * (todos os lançamentos). Só leitura, no mesmo motor e com as mesmas funções de leitura do resultado. O arquivo sai em memória, como anexo, sem cache.
  */
 @Controller("financeiro/relatorios")
-@UseGuards(FinanceiroHabilitadoGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento("financeiro")
 @Tela("financeiro.relatorios")
 export class RelatoriosExportacaoController {

@@ -15,16 +15,15 @@ import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { Departamento, Tela } from "../core/auth/acesso.decorator";
 import { AcessoGuard } from "../core/auth/acesso.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
-import { FinanceiroHabilitadoGuard } from "./financeiro-habilitado.guard";
 import { RelatoriosService } from "./relatorios.service";
 
 /**
  * O motor dos Relatórios do Financeiro (PLU-360, R3a), da tela `financeiro.relatorios`. Só leitura. Quem tem a tela vê
  * as entradas e as saídas (A6), mesmo sem Contas a pagar/receber: o banco libera por funções de leitura que conferem a
- * tela, e não por política nas tabelas-base. A definição do relatório vai na query. Atrás do portão do Financeiro.
+ * tela, e não por política nas tabelas-base. A definição do relatório vai na query.
  */
 @Controller("financeiro/relatorios")
-@UseGuards(FinanceiroHabilitadoGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento("financeiro")
 @Tela("financeiro.relatorios")
 export class RelatoriosController {

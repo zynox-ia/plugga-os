@@ -20,7 +20,6 @@ import type { AuthPrincipal } from "../core/auth/auth.types";
 import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
-import { FinanceiroHabilitadoGuard } from "./financeiro-habilitado.guard";
 import { PrismaCadastrosDoFinanceiroRepository } from "./prisma-cadastros-do-financeiro.repository";
 
 /**
@@ -29,7 +28,7 @@ import { PrismaCadastrosDoFinanceiroRepository } from "./prisma-cadastros-do-fin
  * Sem exclusão: `ativa: false` tira dos menus e o lançamento que já usa continua.
  */
 @Controller("financeiro")
-@UseGuards(FinanceiroHabilitadoGuard, SessionAuthGuard, AcessoGuard, OriginCheckGuard, ThrottlerGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard, OriginCheckGuard, ThrottlerGuard)
 @Departamento("financeiro", "gerente")
 @Tela("financeiro.pagar", "financeiro.receber", "financeiro.conciliacao", "financeiro.fiscal")
 export class CadastrosDoFinanceiroController {

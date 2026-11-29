@@ -54,9 +54,7 @@ export const environmentSchema = z
     // API and unit tests boot without Redis; enabled locally/on the worker host.
     JOBS_ENABLED: environmentBoolean.default(false),
     JOBS_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(1),
-    // Portão do Financeiro (PLU-336) até o módulo ficar completo: ver `financeiroLigado`.
-    FINANCEIRO_HABILITADO: environmentBoolean.default(false),
-    // Portão da Engenharia e Obras (PLU-345), com a mesma regra: ver `engenhariaLigada`.
+    // Portão da Engenharia e Obras (PLU-345): ver `engenhariaLigada`. O Financeiro não tem portão (PLU-365).
     ENGENHARIA_HABILITADO: environmentBoolean.default(false),
     DEV_AUTH_ENABLED: environmentBoolean.default(false),
     // Rota sem @Public/@Authenticated/@Roles: `warn` só registra em log (padrão,
@@ -396,26 +394,16 @@ export const environmentSchema = z
   });
 
 /**
- * Portão do Financeiro (PLU-336), com a mesma regra da web (`lib/recursos.ts`):
- * liga com `NODE_ENV` development ou test, ou com `FINANCEIRO_HABILITADO=true`.
- * Lê o `NODE_ENV` cru, antes do padrão do schema: sem a variável, fica desligado.
+ * Portão da Engenharia e Obras (PLU-345), até o André liberar o módulo: liga com
+ * `NODE_ENV` development ou test (lido cru, antes do padrão do schema), ou com
+ * `ENGENHARIA_HABILITADO=true`. Sem `NODE_ENV`, fica desligado. O Financeiro
+ * não tem portão: está sempre ligado (PLU-365).
  */
-export function financeiroLigado(nodeEnvCru: unknown, habilitado: boolean): boolean {
+export function engenhariaLigada(nodeEnvCru: unknown, habilitado: boolean): boolean {
   return nodeEnvCru === "development" || nodeEnvCru === "test" || habilitado;
 }
 
-/**
- * Portão da Engenharia e Obras (PLU-345), igual ao do Financeiro, até o André
- * liberar o módulo: liga com `NODE_ENV` development ou test, ou com
- * `ENGENHARIA_HABILITADO=true`. Sem `NODE_ENV`, fica desligado.
- */
-export function engenhariaLigada(nodeEnvCru: unknown, habilitado: boolean): boolean {
-  return financeiroLigado(nodeEnvCru, habilitado);
-}
-
 export type Environment = z.infer<typeof environmentSchema> & {
-  /** Calculado por `financeiroLigado` a partir do ambiente cru; não é variável de ambiente. */
-  FINANCEIRO_LIGADO: boolean;
   /** Calculado por `engenhariaLigada` a partir do ambiente cru; não é variável de ambiente. */
   ENGENHARIA_LIGADA: boolean;
 };
@@ -432,7 +420,6 @@ export function validateEnvironment(input: Record<string, unknown>): Environment
 
   return {
     ...result.data,
-    FINANCEIRO_LIGADO: financeiroLigado(input.NODE_ENV, result.data.FINANCEIRO_HABILITADO),
     ENGENHARIA_LIGADA: engenhariaLigada(input.NODE_ENV, result.data.ENGENHARIA_HABILITADO),
   };
 }

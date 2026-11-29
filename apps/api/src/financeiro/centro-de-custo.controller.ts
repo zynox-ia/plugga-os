@@ -11,15 +11,14 @@ import { Departamento, Tela } from "../core/auth/acesso.decorator";
 import { AcessoGuard } from "../core/auth/acesso.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
 import { CentroDeCustoService } from "./centro-de-custo.service";
-import { FinanceiroHabilitadoGuard } from "./financeiro-habilitado.guard";
 
 /**
  * Centro de custo por projeto (PLU-362), da tela `financeiro.centro-de-custo`. Só leitura. Quem tem a tela vê as
  * entradas e as saídas dos projetos, mesmo sem Contas a pagar/receber (decisão B1): o banco libera só os lançamentos
- * com projeto, por políticas próprias da tela. Atrás do portão do Financeiro.
+ * com projeto, por políticas próprias da tela.
  */
 @Controller("financeiro/centro-de-custo")
-@UseGuards(FinanceiroHabilitadoGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento("financeiro")
 @Tela("financeiro.centro-de-custo")
 export class CentroDeCustoController {

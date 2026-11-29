@@ -22,14 +22,14 @@ import { diaEmManaus, inicioDoDiaEmManaus } from "../compras/dias-uteis";
  */
 
 /** Portão de cada departamento: a chave do ConfigService, ou nulo se não há portão. */
-export const PORTAO_DO_DEPARTAMENTO: Record<DepartamentoComTarefas, "FINANCEIRO_LIGADO" | "ENGENHARIA_LIGADA" | null> = {
-  financeiro: "FINANCEIRO_LIGADO",
+export const PORTAO_DO_DEPARTAMENTO: Record<DepartamentoComTarefas, "ENGENHARIA_LIGADA" | null> = {
+  financeiro: null,
   "engenharia-obras": "ENGENHARIA_LIGADA",
   "energia-opm": null,
 };
 
 /** Os departamentos com o portão aberto; portão sem valor conta como fechado. */
-export function departamentosLigados(lerPortao: (portao: "FINANCEIRO_LIGADO" | "ENGENHARIA_LIGADA") => boolean | undefined): DepartamentoComTarefas[] {
+export function departamentosLigados(lerPortao: (portao: "ENGENHARIA_LIGADA") => boolean | undefined): DepartamentoComTarefas[] {
   return departamentosComTarefas.filter((departamento) => {
     const portao = PORTAO_DO_DEPARTAMENTO[departamento];
     return portao === null || lerPortao(portao) === true;

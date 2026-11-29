@@ -40,7 +40,7 @@ describe.skipIf(!HABILITADO)("tarefas: ocorrências no Postgres", { timeout: PRA
   let servico: TarefasService;
   let ambienteValidado = false;
   /** Os portões abertos, para a API de Tarefas e o agendador. */
-  const config = { get: (chave: string) => (chave === "ENGENHARIA_LIGADA" || chave === "FINANCEIRO_LIGADO" ? true : undefined) };
+  const config = { get: (chave: string) => (chave === "ENGENHARIA_LIGADA" ? true : undefined) };
 
   const principal = (nome: string): AuthPrincipal => ({ id: pessoas.get(nome)!.id, kind: "user", acesso: pessoas.get(nome)!.acesso });
   const como = <T>(nome: string, fazer: () => Promise<T>) => contextoBanco.run({ sessionHash: pessoas.get(nome)!.hash, agentHash: undefined }, fazer);

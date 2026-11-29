@@ -6,10 +6,10 @@ import { RequisicaoInvalida } from "../common/errors/dominio";
 import { PORTAO_DO_DEPARTAMENTO } from "./tarefas.rules";
 
 /**
- * Portão das Tarefas pelo departamento da rota, antes da sessão, como os
- * portões do Financeiro e da Engenharia: o departamento com o portão fechado
- * responde 404. Um departamento que não tem Tarefas é identificador inválido (400),
- * como todo parâmetro de rota fora do formato.
+ * Portão das Tarefas pelo departamento da rota, antes da sessão, como o
+ * portão da Engenharia: o departamento com o portão fechado responde 404 (o
+ * Financeiro não tem portão). Um departamento que não tem Tarefas é
+ * identificador inválido (400), como todo parâmetro de rota fora do formato.
  */
 @Injectable()
 export class PortaoDoDepartamentoGuard implements CanActivate {

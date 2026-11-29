@@ -11,7 +11,6 @@ import { ConciliacaoService } from "./conciliacao.service";
 import { PrismaConciliacaoRepository } from "./prisma-conciliacao.repository";
 import { PrismaCadastrosDoFinanceiroRepository } from "./prisma-cadastros-do-financeiro.repository";
 import { PrismaContaDaCompraRepository } from "./prisma-conta-da-compra.repository";
-import { FinanceiroHabilitadoGuard } from "./financeiro-habilitado.guard";
 import { FinanceiroController } from "./financeiro.controller";
 import { FinanceiroService, RELOGIO_DO_FINANCEIRO } from "./financeiro.service";
 import { PrismaFinanceiroRepository } from "./prisma-financeiro.repository";
@@ -44,7 +43,6 @@ import { PrismaNotasFiscaisRepository } from "./prisma-notas-fiscais.repository"
   imports: [AuditModule, CoreModule, PrismaModule],
   controllers: [FinanceiroController, CadastrosDoFinanceiroController, ConciliacaoController, TransferenciasController, RelatoriosController, RelatoriosSalvosController, RelatoriosExportacaoController, CentroDeCustoController, NotasFiscaisController],
   providers: [
-    FinanceiroHabilitadoGuard,
     PrismaCadastrosDoFinanceiroRepository,
     PrismaContaDaCompraRepository,
     ConciliacaoService,

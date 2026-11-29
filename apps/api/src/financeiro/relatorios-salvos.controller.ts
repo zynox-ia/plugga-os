@@ -18,16 +18,15 @@ import type { AuthPrincipal } from "../core/auth/auth.types";
 import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
-import { FinanceiroHabilitadoGuard } from "./financeiro-habilitado.guard";
 import { RelatoriosSalvosService } from "./relatorios-salvos.service";
 
 /**
  * Relatórios e modelos da equipe do Financeiro (PLU-360, R4), da tela `financeiro.relatorios`. Quem tem a tela vê e
  * usa todos, com o nome do autor; só o autor ou a gerência do Financeiro edita ou apaga (o RLS da tabela decide; o
- * serviço traduz a recusa em 403). Atrás do portão do Financeiro.
+ * serviço traduz a recusa em 403).
  */
 @Controller("financeiro/relatorios/salvos")
-@UseGuards(FinanceiroHabilitadoGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento("financeiro")
 @Tela("financeiro.relatorios")
 export class RelatoriosSalvosController {

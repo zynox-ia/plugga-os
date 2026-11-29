@@ -10,14 +10,13 @@ import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
 import { ConciliacaoService } from "./conciliacao.service";
-import { FinanceiroHabilitadoGuard } from "./financeiro-habilitado.guard";
 
 /**
  * A transferência entre contas da mesma empresa (PLU-339, C6), fora da Conciliação: só a
  * gerência do Financeiro. As duas pernas nascem liquidadas e esperam o extrato de cada conta.
  */
 @Controller("financeiro")
-@UseGuards(FinanceiroHabilitadoGuard, SessionAuthGuard, AcessoGuard, OriginCheckGuard, ThrottlerGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard, OriginCheckGuard, ThrottlerGuard)
 @Departamento("financeiro", "gerente")
 @Tela("financeiro.pagar", "financeiro.receber", "financeiro.conciliacao")
 export class TransferenciasController {

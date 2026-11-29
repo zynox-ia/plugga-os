@@ -27,11 +27,6 @@ describe("portão da Engenharia", () => {
     expect(ligada({})).toBe(false);
   });
 
-  it("independente do portão do Financeiro", () => {
-    expect(ligada({ FINANCEIRO_HABILITADO: "true" })).toBe(false);
-    expect(validateEnvironment({ ...BASE, ENGENHARIA_HABILITADO: "true" }).FINANCEIRO_LIGADO).toBe(false);
-  });
-
   it("desligado, a rota responde 404 como se não existisse", () => {
     expect(() => guard({}).canActivate()).toThrow(NotFoundException);
     expect(guard({ NODE_ENV: "test" }).canActivate()).toBe(true);

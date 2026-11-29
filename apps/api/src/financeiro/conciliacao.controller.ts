@@ -38,14 +38,13 @@ import { OriginCheckGuard } from "../core/auth/origin-check.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
 import { ConciliacaoService } from "./conciliacao.service";
 import { EXTRATO_MAX_BYTES } from "./extrato-ofx";
-import { FinanceiroHabilitadoGuard } from "./financeiro-habilitado.guard";
 
 /** O limite do multer folga sobre o do extrato: quem diz "grande demais" é o serviço, com a mensagem certa. */
 const COM_EXTRATO = UmArquivo("arquivo", EXTRATO_MAX_BYTES * 2);
 
 /** A conciliação (PLU-339): de quem tem a tela Conciliação do Financeiro. */
 @Controller("financeiro")
-@UseGuards(FinanceiroHabilitadoGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento("financeiro")
 @Tela("financeiro.conciliacao")
 export class ConciliacaoController {

@@ -44,7 +44,6 @@ import type { AuthPrincipal } from "../core/auth/auth.types";
 import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
-import { FinanceiroHabilitadoGuard } from "./financeiro-habilitado.guard";
 import { cabecalhoDisposicao } from "../lead-documentos/lead-documentos.rules";
 import { FinanceiroService, type ArquivoParaBaixar } from "./financeiro.service";
 
@@ -54,11 +53,10 @@ const COM_ARQUIVO_DA_NF = UmArquivo("arquivo", ARQUIVO_DA_NOTA_MAX_BYTES + 1);
 
 /**
  * Financeiro (PLU-336). Os Lançamentos são de quem tem Contas a pagar ou Contas
- * a receber; cada um vê só o seu tipo (o serviço e o RLS recortam). Atrás do
- * portão `FinanceiroHabilitadoGuard` até o módulo ficar completo.
+ * a receber; cada um vê só o seu tipo (o serviço e o RLS recortam).
  */
 @Controller("financeiro")
-@UseGuards(FinanceiroHabilitadoGuard, SessionAuthGuard, AcessoGuard)
+@UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento("financeiro")
 @Tela("financeiro.pagar", "financeiro.receber")
 export class FinanceiroController {
