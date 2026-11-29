@@ -1,4 +1,9 @@
+import type { CategoriaFinanceira, CompanyKey } from "@plugga/shared";
+
 import { diaLegivel, periodoDoAtalho, type AtalhoDoPeriodo } from "./relatorios-do-financeiro.ts";
+
+/** A categoria do cadastro do Financeiro (`GET /financeiro/opcoes`): a árvore do plano de contas vem dela, nunca do código. */
+export type CategoriaDoPlano = Pick<CategoriaFinanceira, "empresa" | "codigo" | "nome" | "tipo" | "natureza" | "grupo" | "ativa">;
 
 export const rotulosDosFiltros = {
   empresa: "Empresa",
@@ -63,12 +68,13 @@ export function baseDoRelatorio(modelo: Modelo, filtros: Filtros) {
 
 export type Lancamento = {
   id: string; descricao: string; tipo: "entrada" | "saida"; valor: number;
-  empresa: string; grupo: string; categoria: string; cliente?: string; fornecedor?: string;
+  empresa: CompanyKey; grupo: string; codigoDoGrupo: string; categoria: string; codigoDaCategoria: string;
+  natureza: CategoriaFinanceira["natureza"]; cliente?: string; fornecedor?: string;
   projeto?: string; conta?: string; realizado?: string; vencimento: string; competencia: string;
 };
 
 export type RelatorioSalvo = { id: string; nome: string; modelo: Modelo; filtros: Filtros; geradoEm: string };
-export type Linha = { nome: string; total: number; lancamentos: Lancamento[] };
+export type Linha = { nome: string; codigo: string; natureza: Lancamento["natureza"]; total: number; lancamentos: Lancamento[] };
 type Grupo = { nome: string; primeiroDia: string; total: number; linhas: Linha[] };
 type Secao = { total: number; grupos: Grupo[] };
 
@@ -76,7 +82,25 @@ const data = (dia: string) => new Date(`${dia}T00:00:00Z`);
 const iso = (valor: Date) => valor.toISOString().slice(0, 10);
 const mesLegivel = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
 const moeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
-export const reais = (centavos: number) => moeda.format(centavos / 100);
+/** O mesmo sinal do Centro de custo: "− R$ 9.619,60". */
+export function reais(centavos: number) {
+  const texto = moeda.format(Math.abs(centavos) / 100);
+  return centavos < 0 ? `− ${texto}` : texto;
+}
+
+const mesCurto = new Intl.DateTimeFormat("pt-BR", { month: "short", timeZone: "UTC" });
+const curto = (dia: string) => `${Number(dia.slice(8, 10))} ${mesCurto.format(data(dia)).replace(".", "")}`;
+const ultimoDia = (dia: string) => iso(new Date(Date.UTC(Number(dia.slice(0, 4)), Number(dia.slice(5, 7)), 0)));
+
+/** O período para ler de relance: "Novembro de 2026", "Ano de 2026", "3 a 17 nov 2026" ou "1 out a 30 nov 2026". */
+export function periodoLegivel(de: string, ate: string) {
+  if (de.slice(5) === "01-01" && ate === `${de.slice(0, 4)}-12-31`) return `Ano de ${de.slice(0, 4)}`;
+  const mesmoMes = de.slice(0, 7) === ate.slice(0, 7);
+  if (mesmoMes && de.endsWith("-01") && ate === ultimoDia(de)) return rotuloDaJanela(de, "mes");
+  if (de === ate) return `${curto(de)} ${de.slice(0, 4)}`;
+  if (mesmoMes) return `${Number(de.slice(8, 10))} a ${curto(ate)} ${ate.slice(0, 4)}`;
+  return de.slice(0, 4) === ate.slice(0, 4) ? `${curto(de)} a ${curto(ate)} ${ate.slice(0, 4)}` : `${curto(de)} ${de.slice(0, 4)} a ${curto(ate)} ${ate.slice(0, 4)}`;
+}
 
 export function periodoDoModelo(atalho: Exclude<Atalho, "personalizado">, hoje: string) {
   if (atalho !== "trimestre") return periodoDoAtalho(atalho, hoje);
@@ -106,7 +130,7 @@ export function situacaoDoLancamento(item: Lancamento, hoje: string) {
 export function lancamentosDoModelo(modelo: Modelo, itens: readonly Lancamento[]) {
   const aceita = {
     categorias: () => true,
-    impostos: (item: Lancamento) => item.tipo === "saida" && item.grupo === "Impostos" && Boolean(item.realizado),
+    impostos: (item: Lancamento) => item.tipo === "saida" && item.natureza === "imposto" && Boolean(item.realizado),
     fornecedor: (item: Lancamento) => item.tipo === "saida",
     cliente: (item: Lancamento) => item.tipo === "entrada",
     projeto: (item: Lancamento) => Boolean(item.projeto),
@@ -153,7 +177,7 @@ function agrupar(itens: Lancamento[], modelo: Modelo, filtros: Filtros, hoje: st
     const grupo = grupos.get(nome) ?? { nome, primeiroDia: diaNaBase(item, modelo, filtros)!, total: 0, linhas: [] };
     let linha = grupo.linhas.find((linha) => linha.nome === item.categoria);
     if (!linha) {
-      linha = { nome: item.categoria, total: 0, lancamentos: [] };
+      linha = { nome: item.categoria, codigo: item.codigoDaCategoria, natureza: item.natureza, total: 0, lancamentos: [] };
       grupo.linhas.push(linha);
     }
     linha.lancamentos.push(item);
@@ -162,7 +186,7 @@ function agrupar(itens: Lancamento[], modelo: Modelo, filtros: Filtros, hoje: st
     total += item.valor;
     grupos.set(nome, grupo);
   }
-  for (const grupo of grupos.values()) grupo.linhas.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  for (const grupo of grupos.values()) grupo.linhas.sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, "pt-BR"));
   const lista = [...grupos.values()];
   if (agrupamento !== "periodo") lista.sort((a, b) => b.total - a.total);
   return { total, grupos: lista };
@@ -183,4 +207,42 @@ export function gerarRelatorio(modelo: Modelo, filtros: Filtros, lancamentos: re
   const entradas = agrupar(itens.filter(({ tipo }) => tipo === "entrada"), modelo, filtros, hoje);
   const saidas = agrupar(itens.filter(({ tipo }) => tipo === "saida"), modelo, filtros, hoje);
   return { entradas, saidas, saldo: entradas.total - saidas.total };
+}
+
+export type NoDaCategoria = { codigo: string; nome: string; natureza: Lancamento["natureza"]; total: number; lancamentos: Lancamento[] };
+export type NoDoGrupo = { codigo: string; nome: string; total: number; categorias: NoDaCategoria[] };
+export type LadoDoPlano = { total: number; grupos: NoDoGrupo[] };
+
+const porCodigo = (a: { codigo: string }, b: { codigo: string }) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true });
+
+/**
+ * A árvore do plano de contas inteira (receitas e despesas), com o total de cada grupo e categoria no recorte do
+ * relatório. As categorias vêm do cadastro; as duas empresas compartilham o código, então a mesma categoria das
+ * duas soma junta. Categoria ativa sem movimento aparece zerada; a inativa só aparece se tiver movimento.
+ */
+export function planoDeContas(categorias: readonly CategoriaDoPlano[], itens: readonly Lancamento[], empresa?: string) {
+  const lados = { receita: new Map<string, NoDoGrupo>(), despesa: new Map<string, NoDoGrupo>() };
+  function no(tipo: CategoriaDoPlano["tipo"], grupo: { codigo: string; nome: string }, categoria: Pick<NoDaCategoria, "codigo" | "nome" | "natureza">) {
+    const doGrupo = lados[tipo].get(grupo.codigo) ?? { ...grupo, total: 0, categorias: [] };
+    lados[tipo].set(grupo.codigo, doGrupo);
+    let daCategoria = doGrupo.categorias.find(({ codigo }) => codigo === categoria.codigo);
+    if (!daCategoria) doGrupo.categorias.push(daCategoria = { ...categoria, total: 0, lancamentos: [] });
+    return { doGrupo, daCategoria };
+  }
+  for (const c of categorias) {
+    if (c.ativa && (!empresa || c.empresa === empresa)) no(c.tipo, c.grupo, { codigo: c.codigo, nome: c.nome, natureza: c.natureza });
+  }
+  for (const item of itens) {
+    const { doGrupo, daCategoria } = no(item.tipo === "entrada" ? "receita" : "despesa", { codigo: item.codigoDoGrupo, nome: item.grupo },
+      { codigo: item.codigoDaCategoria, nome: item.categoria, natureza: item.natureza });
+    daCategoria.lancamentos.push(item);
+    daCategoria.total += item.valor;
+    doGrupo.total += item.valor;
+  }
+  const lado = (mapa: Map<string, NoDoGrupo>): LadoDoPlano => {
+    const grupos = [...mapa.values()].sort(porCodigo);
+    for (const grupo of grupos) grupo.categorias.sort(porCodigo);
+    return { total: grupos.reduce((soma, grupo) => soma + grupo.total, 0), grupos };
+  };
+  return { entradas: lado(lados.receita), saidas: lado(lados.despesa) };
 }

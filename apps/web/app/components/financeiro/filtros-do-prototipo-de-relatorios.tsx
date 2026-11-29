@@ -9,9 +9,11 @@ import {
   rotulosDaGranularidade, rotulosDasBases, rotulosDasSituacoes, rotulosDosAgrupamentos, rotulosDosFiltros,
   tipoDoRelatorio, type Atalho, type Filtros, type Lancamento, type Modelo, type RelatorioSalvo,
 } from "../../lib/prototipo-relatorios";
+import { PontoDaEmpresa } from "../suprimentos/empresa";
 import { CampoDeMenu, type OpcaoDoMenu } from "../suprimentos/menu-com-busca";
 import { Button, Checkbox, DatePicker, Dialog, Heading, TextField } from "../ui";
 import centro from "./centro-de-custo.module.css";
+import { nomeDaEmpresa } from "./partes-dos-relatorios";
 import styles from "./prototipo-relatorios.module.css";
 
 export type ModeloSalvo = Pick<RelatorioSalvo, "id" | "nome" | "modelo" | "filtros">;
@@ -62,7 +64,7 @@ export function FiltrosDoPrototipoDeRelatorios({ inicial, modelosSalvos, lancame
   const tipoFixo = ["impostos", "fornecedor", "cliente"].includes(modelo);
   const baseFixa = ["impostos", "fluxo", "abertas"].includes(modelo);
   const itens = lancamentosDoModelo(modelo, lancamentos);
-  const empresas = [...new Set(itens.map((item) => item.empresa))].map((value) => ({ value, label: value }));
+  const empresas = [...new Set(itens.map((item) => item.empresa))].sort().map((value) => ({ value, label: nomeDaEmpresa(value), icon: <PontoDaEmpresa empresa={value} /> }));
 
   function itensCompativeis(proximos: Filtros) {
     const tipoNovo = tipoDoRelatorio(modelo, proximos);
@@ -140,7 +142,7 @@ export function FiltrosDoPrototipoDeRelatorios({ inicial, modelosSalvos, lancame
         </div>
         <div className="ui-dialog-grid">
           <CampoDeMenu label="Empresa" icon={<Building2 />} value={filtros.empresa ?? ""}
-            options={[{ value: "", label: "Todas as empresas" }, ...empresas]} onChange={(valor) => atualizar({ empresa: valor || undefined })} />
+            options={[{ value: "", label: "Todas as empresas", icon: <Building2 /> }, ...empresas]} onChange={(valor) => atualizar({ empresa: valor || undefined })} />
           <CampoDeMenu label="Base de data" icon={<CalendarDays />} value={base} options={opcoes(rotulosDasBases)} disabled={baseFixa}
             onChange={(valor) => atualizar({ base: valor, situacao: undefined })} />
         </div>

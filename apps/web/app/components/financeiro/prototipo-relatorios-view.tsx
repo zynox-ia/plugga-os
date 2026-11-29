@@ -1,26 +1,24 @@
-
 "use client";
 
-import { ArrowUpRight, Building2, CalendarDays, FileText, Filter, LayoutGrid, List, Pencil } from "lucide-react";
+import { Building2, CalendarDays, FileText, Filter, Layers, LayoutGrid, List } from "lucide-react";
 import { useMemo, useState, type KeyboardEvent } from "react";
 
-import { baseDoRelatorio, gerarRelatorio, rotulosDasBases, type Lancamento, type RelatorioSalvo } from "../../lib/prototipo-relatorios";
-import { diaLegivel, rotuloDoPeriodo } from "../../lib/relatorios-do-financeiro";
+import { baseDoRelatorio, gerarRelatorio, rotulosDasBases, type CategoriaDoPlano, type Lancamento, type RelatorioSalvo } from "../../lib/prototipo-relatorios";
 import { BarraFixa, CampoDaFolha, classeDaPaginaComBarra } from "../barra-fixa";
 import clientes from "../clientes/tela-clientes.module.css";
-import lista from "../pipelines/lista-de-negocios.module.css";
 import pipelines from "../pipelines/tela-pipelines.module.css";
-import { ShellCard, ShellTable } from "../plugga-shell";
+import { PontoDaEmpresa } from "../suprimentos/empresa";
 import { FiltroComBusca } from "../suprimentos/menu-com-busca";
 import { Button, IconPlus, IconSearch } from "../ui";
+import { CardsDosRelatorios, ListaDosRelatorios, type AcoesDoRelatorio } from "./cartoes-dos-relatorios";
 import centro from "./centro-de-custo.module.css";
 import { FiltrosDoPrototipoDeRelatorios, type ModeloSalvo } from "./filtros-do-prototipo-de-relatorios";
-import cards from "./lancamentos.module.css";
+import { nomeDaEmpresa, SEM_EMPRESA } from "./partes-dos-relatorios";
 import styles from "./prototipo-relatorios.module.css";
-import { ResultadoDoPrototipoDeRelatorios, ValoresDoRelatorio } from "./resultado-do-prototipo-de-relatorios";
+import { ResultadoDoPrototipoDeRelatorios } from "./resultado-do-prototipo-de-relatorios";
 
 const visoes = [{ value: "cards", label: "Cards", icon: <LayoutGrid size={15} /> }, { value: "lista", label: "Lista", icon: <List size={15} /> }];
-const semEmpresa = "Todas as empresas";
+const semEmpresa = SEM_EMPRESA;
 const normalizar = (texto: string) => texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR");
 
 function navegarVisao(evento: KeyboardEvent<HTMLDivElement>) {
@@ -34,68 +32,8 @@ function navegarVisao(evento: KeyboardEvent<HTMLDivElement>) {
   proximo.focus();
 }
 
-type Item = { relatorio: RelatorioSalvo; resultado: ReturnType<typeof gerarRelatorio> };
-type Acoes = { aoAbrir: (relatorio: RelatorioSalvo) => void; aoEditar: (relatorio: RelatorioSalvo) => void };
-
-function AcoesDoRelatorio({ relatorio, aoAbrir, aoEditar }: { relatorio: RelatorioSalvo } & Acoes) {
-  return <>
-    <Button variant="secondary" size="sm" className={centro.botaoDoRodape} iconOnly icon={<Pencil />}
-      aria-label={`Editar ${relatorio.nome}`} title="Editar relatório" onClick={() => aoEditar(relatorio)} />
-    <Button variant="secondary" size="sm" className={centro.botaoDoRodape} iconOnly icon={<ArrowUpRight />}
-      aria-label={`Abrir ${relatorio.nome}`} title="Abrir relatório" onClick={() => aoAbrir(relatorio)} />
-  </>;
-}
-
-function Metadados({ relatorio }: { relatorio: RelatorioSalvo }) {
-  const { filtros, modelo } = relatorio;
-  return <>{rotuloDoPeriodo(filtros.de, filtros.ate)}<br />{filtros.empresa ?? semEmpresa} · {rotulosDasBases[baseDoRelatorio(modelo, filtros)]}</>;
-}
-
-function CardsDosRelatorios({ itens, ...acoes }: { itens: Item[] } & Acoes) {
-  return <div className={cards.grade}>
-    {itens.map(({ relatorio, resultado }) => <article key={relatorio.id} className={`shell-card ${cards.card} ${centro.cardCompacto}`}>
-      <div className={centro.topoDoCard}>
-        <span className={`${cards.caixa} ${centro.caixaCompacta}`} aria-hidden="true"><FileText size={18} /></span>
-        <div className={centro.quemDoCard}>
-          <h3><button className={styles.tituloDoCard} type="button" onClick={() => acoes.aoAbrir(relatorio)}>{relatorio.nome}</button></h3>
-          <p><Metadados relatorio={relatorio} /></p>
-        </div>
-      </div>
-      <dl className={`${centro.numerosDoCard} ${styles.numerosDoCard}`}>
-        <ValoresDoRelatorio resultado={resultado} />
-      </dl>
-      <footer className={`${cards.rodape} ${centro.rodapeCompacto}`}>
-        <span className={cards.prazo}><small>Gerado em <time dateTime={relatorio.geradoEm}>{diaLegivel(relatorio.geradoEm)}</time></small></span>
-        <AcoesDoRelatorio relatorio={relatorio} {...acoes} />
-      </footer>
-    </article>)}
-  </div>;
-}
-
-function ListaDosRelatorios({ itens, ...acoes }: { itens: Item[] } & Acoes) {
-  return <div className={`lista-negocios ${lista.lista}`}>
-    <ShellCard className="table-card lista-negocios-card">
-      <div className={lista.rolagemTabela}>
-        <ShellTable caption="Relatórios financeiros">
-          <thead><tr><th scope="col">Relatório</th><th scope="col">Resumo do período</th><th scope="col">Gerado em</th><th scope="col"><span className="sr-only">Ações</span></th></tr></thead>
-          <tbody>{itens.map(({ relatorio, resultado }) => <tr key={relatorio.id}>
-            <td data-l="Relatório"><div className={lista.oportunidade}>
-              <span className={lista.iconeOportunidade} aria-hidden="true"><FileText size={16} /></span>
-              <div className={centro.quemDoCard}><h3><button className={styles.tituloDoCard} onClick={() => acoes.aoAbrir(relatorio)}>{relatorio.nome}</button></h3>
-                <p><Metadados relatorio={relatorio} /></p></div>
-            </div></td>
-            <td data-l="Resumo do período"><dl className={`${centro.numerosDoCard} ${styles.numerosDoCard}`}><ValoresDoRelatorio resultado={resultado} /></dl></td>
-            <td data-l="Gerado em"><time dateTime={relatorio.geradoEm}>{diaLegivel(relatorio.geradoEm)}</time></td>
-            <td><div className={lista.acoesLinha}><AcoesDoRelatorio relatorio={relatorio} {...acoes} /></div></td>
-          </tr>)}</tbody>
-        </ShellTable>
-      </div>
-    </ShellCard>
-  </div>;
-}
-
-export function PrototipoRelatoriosView({ hoje, lancamentos, salvos: iniciais }: {
-  hoje: string; lancamentos: readonly Lancamento[]; salvos: RelatorioSalvo[];
+export function PrototipoRelatoriosView({ hoje, categorias, lancamentos, salvos: iniciais }: {
+  hoje: string; categorias: readonly CategoriaDoPlano[]; lancamentos: readonly Lancamento[]; salvos: RelatorioSalvo[];
 }) {
   const [salvos, setSalvos] = useState(iniciais);
   const [modelosSalvos, setModelosSalvos] = useState<ModeloSalvo[]>([]);
@@ -112,16 +50,16 @@ export function PrototipoRelatoriosView({ hoje, lancamentos, salvos: iniciais }:
   const visiveis = itens.filter(({ relatorio }) => normalizar(relatorio.nome).includes(normalizar(busca.trim()))
     && (!empresa || (relatorio.filtros.empresa ?? semEmpresa) === empresa)
     && (!base || baseDoRelatorio(relatorio.modelo, relatorio.filtros) === base));
-  const opcoesDeEmpresa = [...new Set(lancamentos.map((item) => item.empresa))];
+  const opcoesDeEmpresa = [...new Set(lancamentos.map((item) => item.empresa))].sort();
   const filtrosDaTela = [
     { label: "Empresa", icon: <Building2 />, value: empresa, onChange: setEmpresa,
-      options: [{ value: "", label: "Qualquer empresa" }, { value: semEmpresa, label: semEmpresa }, ...opcoesDeEmpresa.map((value) => ({ value, label: value }))] },
+      options: [{ value: "", label: "Qualquer empresa", icon: <Building2 /> }, { value: semEmpresa, label: semEmpresa, icon: <Layers /> }, ...opcoesDeEmpresa.map((value) => ({ value, label: nomeDaEmpresa(value), icon: <PontoDaEmpresa empresa={value} /> }))] },
     { label: "Base de data", icon: <CalendarDays />, value: base, onChange: setBase,
       options: [{ value: "", label: "Todas as bases" }, ...Object.entries(rotulosDasBases).map(([value, label]) => ({ value, label }))] },
   ];
   const quantosFiltros = [empresa, base, busca.trim()].filter(Boolean).length;
   const limpar = () => { setBusca(""); setEmpresa(""); setBase(""); };
-  const acoes: Acoes = { aoAbrir: (r) => setAberto(r.id), aoEditar: (r) => setConfigurando({ inicial: r }) };
+  const acoes: AcoesDoRelatorio = { aoAbrir: (r) => setAberto(r.id), aoEditar: (r) => setConfigurando({ inicial: r }) };
 
   function gerar(config: Pick<ModeloSalvo, "nome" | "modelo" | "filtros">, nomeDoModelo?: string) {
     const id = configurando?.inicial?.id ?? crypto.randomUUID();
@@ -178,7 +116,7 @@ export function PrototipoRelatoriosView({ hoje, lancamentos, salvos: iniciais }:
         </div>}
     </section>
 
-    {ficha && <ResultadoDoPrototipoDeRelatorios key={ficha.relatorio.id} {...ficha} hoje={hoje}
+    {ficha && <ResultadoDoPrototipoDeRelatorios key={ficha.relatorio.id} {...ficha} hoje={hoje} categorias={categorias}
       aoEditar={() => acoes.aoEditar(ficha.relatorio)} aoFechar={() => setAberto(null)} />}
     {configurando && <FiltrosDoPrototipoDeRelatorios {...configurando} modelosSalvos={modelosSalvos} lancamentos={lancamentos} hoje={hoje}
       aoFechar={() => setConfigurando(null)} aoGerar={gerar} />}

@@ -19,7 +19,11 @@ export default async function RelatoriosDoFinanceiroPage({ searchParams }: { sea
     const exemplos = await import("../../lib/prototipo-relatorios-exemplos");
     const { PrototipoRelatoriosView } = await import("../../components/financeiro/prototipo-relatorios-view");
     const hoje = hojeEmManaus();
-    return <PrototipoRelatoriosView hoje={hoje} {...exemplos.dadosDosRelatorios(hoje)} />;
+    // As categorias vêm do cadastro do Financeiro; só os valores dos lançamentos são sintéticos.
+    const opcoes = await fetchOpcoesDoFinanceiro();
+    if (!opcoes.ok) return <EstadoDaApi erro={opcoes.erro} eyebrow="Relatórios" />;
+    const { categorias } = opcoes.dados;
+    return <PrototipoRelatoriosView hoje={hoje} categorias={categorias} {...exemplos.dadosDosRelatorios(hoje, categorias)} />;
   }
   const hoje = hojeEmManaus();
   const filtros = lerFiltrosDoRelatorio(await searchParams, hoje);
