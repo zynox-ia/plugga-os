@@ -4457,6 +4457,8 @@ tbody tr:last-child td { border-bottom: 0; }
    ========================================================================== */
 .plg-mascara { display: block; overflow: clip; padding-block-end: .12em; margin-block-end: -.12em; }
 .plg-mascara > .plg-titulo { display: block; }
+/* Raiz do conteúdo de aba: só marca o bloco, sem caixa própria no layout. */
+.plg-painel { display: contents; }
 .plg-surge--direita,
 .notifications-menu-panel,
 .user-menu-panel,
@@ -4490,6 +4492,15 @@ tbody tr:last-child td { border-bottom: 0; }
   }
   .ui-popover-content[data-state="open"] { transform-origin: var(--radix-popover-content-transform-origin); }
   .ui-select-content[data-state="open"] { transform-origin: var(--radix-select-content-transform-origin); }
+
+  /* Avisos que aparecem depois de uma ação (salvo, erro, alerta): o sistema
+     não tem toast, a mensagem nasce no lugar e surge como os menus. */
+  .aviso,
+  .ui-alert,
+  .busca-cliente-resultados {
+    transform-origin: var(--plg-origem, top left);
+    animation: plg-surgir var(--motion-menu) var(--ease-back-out) backwards;
+  }
 
   /* Clique: afunda na hora em que aperta e volta curto ao soltar. As
      transições de cor já existentes são repetidas para somar a escala. */
