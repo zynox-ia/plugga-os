@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect } from "react";
 
+import { EntradaDeTela, Mascara } from "./entrada";
 import { ShellCard } from "./plugga-shell";
 
 /**
@@ -31,43 +32,47 @@ export function ErroDeRota({
   }, [error]);
 
   return (
-    <ShellCard className="panel-card">
-      <div role="alert" data-testid="estado-erro-inesperado">
-        <div className="card-heading">
-          <div>
-            {modulo ? <span className="eyebrow">{modulo}</span> : null}
-            <h2>Algo deu errado</h2>
+    <EntradaDeTela>
+      <ShellCard className="panel-card">
+        <div role="alert" data-testid="estado-erro-inesperado">
+          <div className="card-heading">
+            <div>
+              {modulo ? <span className="eyebrow">{modulo}</span> : null}
+              <h2><Mascara>Algo deu errado</Mascara></h2>
+            </div>
           </div>
+          <p className="card-note">
+            Não foi possível mostrar esta tela.
+            {error.digest ? ` Informe o código ${error.digest} ao suporte.` : ""}
+          </p>
+          <p className="card-note">
+            <button type="button" className="button plg-item-topo" onClick={() => reset()}>
+              Tentar novamente
+            </button>
+          </p>
         </div>
-        <p className="card-note">
-          Não foi possível mostrar esta tela.
-          {error.digest ? ` Informe o código ${error.digest} ao suporte.` : ""}
-        </p>
-        <p className="card-note">
-          <button type="button" className="button" onClick={() => reset()}>
-            Tentar novamente
-          </button>
-        </p>
-      </div>
-    </ShellCard>
+      </ShellCard>
+    </EntradaDeTela>
   );
 }
 
 export function NaoEncontradoRota({ modulo, voltar }: { modulo?: string; voltar?: { href: string; rotulo: string } }) {
   return (
-    <ShellCard className="panel-card">
-      <div data-testid="estado-nao-encontrado">
-        <div className="card-heading">
-          <div>
-            {modulo ? <span className="eyebrow">{modulo}</span> : null}
-            <h2>Página não encontrada</h2>
+    <EntradaDeTela>
+      <ShellCard className="panel-card">
+        <div data-testid="estado-nao-encontrado">
+          <div className="card-heading">
+            <div>
+              {modulo ? <span className="eyebrow">{modulo}</span> : null}
+              <h2><Mascara>Página não encontrada</Mascara></h2>
+            </div>
           </div>
+          <p className="card-note">Não encontramos o que você procurou. O endereço pode estar incorreto ou o registro foi removido.</p>
+          <p className="card-note">
+            <Link href={voltar?.href ?? "/"}>{voltar?.rotulo ?? "Voltar ao início"}</Link>
+          </p>
         </div>
-        <p className="card-note">Não encontramos o que você procurou. O endereço pode estar incorreto ou o registro foi removido.</p>
-        <p className="card-note">
-          <Link href={voltar?.href ?? "/"}>{voltar?.rotulo ?? "Voltar ao início"}</Link>
-        </p>
-      </div>
-    </ShellCard>
+      </ShellCard>
+    </EntradaDeTela>
   );
 }

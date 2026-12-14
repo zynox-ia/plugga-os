@@ -1,3 +1,4 @@
+import { EntradaDeTela, Mascara } from "./entrada";
 import { ShellCard, StatusPill } from "./plugga-shell";
 
 type PlaceholderStatus = "em-construcao" | "em-breve" | "bloqueado";
@@ -20,15 +21,17 @@ export function PlaceholderScreen({
   const badge = STATUS_COPY[status];
 
   return (
-    <ShellCard className="panel-card">
-      <div className="card-heading">
-        <div>
-          <span className="eyebrow">Área</span>
-          <h2>{title}</h2>
+    <EntradaDeTela>
+      <ShellCard className="panel-card">
+        <div className="card-heading">
+          <div>
+            <span className="eyebrow">Área</span>
+            <h2><Mascara>{title}</Mascara></h2>
+          </div>
+          <StatusPill variant={badge.variant}>{badge.label}</StatusPill>
         </div>
-        <StatusPill variant={badge.variant}>{badge.label}</StatusPill>
-      </div>
-      <p className="card-note">{description}</p>
-    </ShellCard>
+        <p className="card-note">{description}</p>
+      </ShellCard>
+    </EntradaDeTela>
   );
 }

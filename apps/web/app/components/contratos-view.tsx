@@ -9,6 +9,7 @@ import { formatarData } from "../lib/format";
 import { NovoContratoModal } from "./contratos/novo-contrato-modal";
 import { ShellCard, ShellTable, StatusPill } from "./plugga-shell";
 import { Button, IconPlus } from "./ui";
+import { Mascara } from "./entrada";
 
 const STATUS_LABEL: Record<string, string> = {
   rascunho: "Rascunho",
@@ -42,11 +43,12 @@ export function ContratosView({ items, isLive }: { items: ContractSummary[]; isL
       <div className="card-heading">
         <div>
           <span className="eyebrow">Comercial</span>
-          <h2>Contratos</h2>
+          <h2><Mascara>Contratos</Mascara></h2>
         </div>
         <div className="row-actions">
           {!isLive ? <StatusPill variant="warning">Dados de exemplo (API indisponível)</StatusPill> : null}
           <Button
+            className="plg-item-topo"
             variant="primary"
             icon={<IconPlus />}
             onClick={() => setShowCreate(true)}

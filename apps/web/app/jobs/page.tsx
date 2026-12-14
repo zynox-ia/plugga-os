@@ -1,3 +1,4 @@
+import { EntradaDeTela } from "../components/entrada";
 import { EstadoDaApi } from "../components/estado-da-api";
 import { JobsView } from "../components/jobs-view";
 import { fetchJobs } from "../lib/api";
@@ -10,5 +11,5 @@ export default async function JobsPage() {
   const estado = resolverEstado(await fetchJobs(), (resposta) => resposta.items, FALLBACK_JOB_RUNS);
   if (estado.estado === "erro") return <EstadoDaApi erro={estado.erro} eyebrow="Plataforma" />;
 
-  return <JobsView items={estado.dados} isLive={estado.estado === "ok"} />;
+  return <EntradaDeTela><JobsView items={estado.dados} isLive={estado.estado === "ok"} /></EntradaDeTela>;
 }

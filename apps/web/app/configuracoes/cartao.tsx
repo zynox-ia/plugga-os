@@ -23,7 +23,7 @@ export function CartaoDaConfiguracao({
 }) {
   return (
     <section
-      className={`${styles.vidro} ${className}`}
+      className={`${styles.vidro} plg-cartao ${className}`}
       aria-labelledby={rotulo ? undefined : tituloId}
       aria-label={rotulo}
     >

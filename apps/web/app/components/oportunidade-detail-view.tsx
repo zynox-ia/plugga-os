@@ -15,6 +15,7 @@ import {
 } from "../lib/commercial-client";
 import { ShellCard, StatusPill } from "./plugga-shell";
 import { formatarDataHora } from "../lib/format";
+import { Mascara } from "./entrada";
 
 const STAGE_LABEL: Record<string, string> = {
   leads: "Leads",
@@ -142,7 +143,7 @@ export function OportunidadeDetailView({ opportunity }: { opportunity: Opportuni
           <div className="card-heading">
             <div>
               <span className="eyebrow">Comercial · Oportunidade</span>
-              <h2>{opportunity.title}</h2>
+              <h2><Mascara>{opportunity.title}</Mascara></h2>
             </div>
             <StatusPill variant={STATUS_VARIANT[opportunity.status] ?? "neutral"}>{opportunity.status}</StatusPill>
           </div>
@@ -255,7 +256,7 @@ export function OportunidadeDetailView({ opportunity }: { opportunity: Opportuni
           <div className="card-heading">
             <div>
               <span className="eyebrow">Ações</span>
-              <h2>Trabalhar oportunidade</h2>
+              <h2><Mascara>Trabalhar oportunidade</Mascara></h2>
             </div>
           </div>
           <div style={{ padding: "0 18px 18px", display: "grid", gap: 8 }}>

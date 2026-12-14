@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+import { COREOGRAFIA, useEntrada } from "../../lib/movimento";
+import { Mascara } from "../entrada";
 import { SplineBackground } from "../spline-background";
 
 const TYPING_PHRASES = [
@@ -27,6 +30,20 @@ export function AuthCard({
   const [phraseIndex, setPhraseIndex] = useState(0);
   const [displayText, setDisplayText] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
+  // Entrada (PLU-325): a marca salta, o título sobe da máscara, os campos e os
+  // botões em camadas; na vitrine, o título e os cartões de vidro saltando.
+  const raiz = useRef<HTMLDivElement>(null);
+  useEntrada(raiz, (passos) => {
+    const t = COREOGRAFIA.acesso;
+    passos.pilulas(".auth-brand-header", t.marca);
+    passos.titulos(".auth-panel-left .plg-titulo", t.titulo);
+    passos.campos(".auth-pill-field, .auth-field, .auth-panel-left .ui-field, .auth-reset-hint, .auth-hint", t.campos);
+    passos.itens(".auth-form-fields .auth-pill-options, .auth-pill-submit, .auth-submit, .auth-form-fields > .ui-button, .auth-panel-left [role=status]", t.acoes);
+    passos.itens(".auth-legal-notice, .auth-card-footer, .auth-panel-left > .auth-pill-options", t.rodape);
+    passos.titulos(".auth-panel-right .plg-titulo", t.vitrineTitulo);
+    passos.kpis(".auth-glass-card", t.vitrine);
+    passos.itens(".auth-hero-footer", t.vitrineRodape);
+  });
 
   useEffect(() => {
     const currentPhrase = TYPING_PHRASES[phraseIndex] ?? "";
@@ -59,7 +76,7 @@ export function AuthCard({
   }, [displayText, isDeleting, phraseIndex]);
 
   return (
-    <div className="auth-root">
+    <div ref={raiz} className="auth-root" data-plg-raiz="" data-plg-aguarda="">
       <SplineBackground />
 
       <div className={`auth-frame${variant === "single" ? " auth-frame--single" : ""}`}>
@@ -68,8 +85,8 @@ export function AuthCard({
           <div className="auth-brand-header">
             <img src="/brand/icone-azul.svg" alt="Plugga" className="auth-brand-logo" />
           </div>
-          {title ? <h1 className="auth-form-title">{title}</h1> : null}
-          {description ? <p className="auth-form-subtitle">{description}</p> : null}
+          {title ? <h1 className="auth-form-title"><Mascara>{title}</Mascara></h1> : null}
+          {description ? <p className="auth-form-subtitle"><Mascara>{description}</Mascara></p> : null}
           {children}
           {footer ? <div className={variant === "single" ? "auth-card-footer" : "auth-pill-options"}>{footer}</div> : null}
         </div>
@@ -78,11 +95,13 @@ export function AuthCard({
           <div className="auth-panel-right">
           <div className="auth-hero-content">
             <h2 className="auth-hero-title">
-              Gestão Operacional. <br />
-              <span className="auth-hero-highlight">
-                {displayText}
-                <span className="auth-typing-cursor">|</span>
-              </span>
+              <Mascara>
+                Gestão Operacional. <br />
+                <span className="auth-hero-highlight">
+                  {displayText}
+                  <span className="auth-typing-cursor">|</span>
+                </span>
+              </Mascara>
             </h2>
 
             {/* Floating Glassmorphic UI Card Showcase (Centered) */}

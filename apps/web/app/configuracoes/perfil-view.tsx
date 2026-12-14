@@ -17,7 +17,7 @@ export function PerfilView() {
 
   return (
     <div className={styles.perfil}>
-      <section className={`${styles.vidro} ${styles.credencial}`} aria-label="Identificação e contato">
+      <section className={`${styles.vidro} ${styles.credencial} plg-cartao`} aria-label="Identificação e contato">
         <div className={styles.capa} aria-hidden="true">
           <svg
             className={styles.arcos}

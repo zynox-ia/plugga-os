@@ -9,6 +9,7 @@ import { aplicarFiltros, FILTROS_INICIAIS, hojeNoFuso, valorCurto } from "../../
 import { ShellCard } from "../plugga-shell";
 import { calcularPrevisao, calcularProjecaoSelecionada, idsSelecionadosDaPipeline, META_TRIMESTRAL_EXEMPLO, valorDoNegocioNoCenario, type CenárioPrevisao, type PontoPrevisao, type SelecaoDaPrevisao } from "../../lib/previsao";
 import styles from "./previsao-do-pipeline.module.css";
+import { entradaDePainel, useEntrada } from "../../lib/movimento";
 
 const CENARIOS: Array<{ id: CenárioPrevisao; nome: string; legenda: string }> = [
   { id: "comprometido", nome: "Comprometido", legenda: "Ganhos + etapas finais" },
@@ -131,6 +132,13 @@ function GraficoPrevisao({ serie, meta, selecionado, cenario }: { serie: PontoPr
   );
 }
 
+/** Cenários são os indicadores da aba; os demais cartões, o gráfico, a projeção e os vendedores. */
+const ALVOS_DA_PREVISAO = {
+  kpis: "[role=radiogroup] > .shell-card",
+  cartoes: ":scope > :not([role=radiogroup]) > .shell-card, :scope > .shell-card",
+  itens: "li, tbody > tr",
+};
+
 export function PrevisaoDoPipeline({ pipeline, negocios, busca }: { pipeline: Pipeline; negocios: Deal[]; busca: string }) {
   const hoje = hojeNoFuso();
   const dados = useMemo(() => calcularPrevisao(negocios, pipeline, hoje), [negocios, pipeline, hoje]);
@@ -140,6 +148,10 @@ export function PrevisaoDoPipeline({ pipeline, negocios, busca }: { pipeline: Pi
   const [selecao, setSelecao] = useState<SelecaoDaPrevisao>(null);
   const idsIncluidos = idsSelecionadosDaPipeline(pipeline.id, selecao, dados.negociosAbertos);
   const quantidadeIncluida = dados.negociosAbertos.filter((deal) => idsIncluidos.has(deal.id)).length;
+  // Entrada (PLU-325), como painel da aba: cenários saltam como KPIs, cartões sobem,
+  // negócios e vendedores em cascata e barras crescem. Trocar cenário ou marcar negócio não re-anima.
+  const raiz = useRef<HTMLElement>(null);
+  useEntrada(raiz, (passos) => entradaDePainel(passos, ALVOS_DA_PREVISAO));
   const projecaoSelecionada = calcularProjecaoSelecionada(dados.negociosAbertos, idsIncluidos, cenario, pipeline.stages);
   const meta = META_TRIMESTRAL_EXEMPLO;
   const cenarios = CENARIOS.map((item) => ({ ...item, ...dados.cenarios[item.id] }));
@@ -161,7 +173,7 @@ export function PrevisaoDoPipeline({ pipeline, negocios, busca }: { pipeline: Pi
   }
 
   return (
-    <main className={styles.pagina}>
+    <main ref={raiz} className={styles.pagina} data-plg-raiz="">
       <div className={styles.cenarios} role="radiogroup" aria-label="Cenário de previsão">
         {cenarios.map((item) => (
           <ShellCard key={item.id} className={`${styles.cartao} ${styles.cenario} ${cenario === item.id ? styles.cenarioAtivo : ""}`}>
@@ -169,7 +181,7 @@ export function PrevisaoDoPipeline({ pipeline, negocios, busca }: { pipeline: Pi
               <span className={styles.cenarioRotulo}>{item.nome}<i aria-hidden="true" /></span>
               <b className={styles.cenarioValor}>{moeda(item.valor)}</b>
               <small className={styles.cenarioNota}>{item.legenda} · {Math.round(item.percentualMeta)}% da meta</small>
-              <span className={`${styles.barra} ${tomDaBarra[item.id]}`} aria-hidden="true"><span style={{ inlineSize: `${Math.min(100, Math.max(0, item.percentualMeta))}%` }} /></span>
+              <span className={`${styles.barra} ${tomDaBarra[item.id]}`} aria-hidden="true"><span className="plg-barra" style={{ inlineSize: `${Math.min(100, Math.max(0, item.percentualMeta))}%` }} /></span>
             </button>
           </ShellCard>
         ))}
@@ -255,7 +267,7 @@ export function PrevisaoDoPipeline({ pipeline, negocios, busca }: { pipeline: Pi
                       <td data-l="Mais provável" className={styles.direita}>{valorCurto(vendedor.provavel)}</td>
                       <td data-l="Atingimento">
                         <span className={styles.atingimento}>
-                          <span className={`${styles.barra} ${atingimento >= 100 ? styles.barraBoa : styles.barraPrimaria}`} aria-hidden="true"><span style={{ inlineSize: `${Math.min(100, Math.max(0, atingimento))}%` }} /></span>
+                          <span className={`${styles.barra} ${atingimento >= 100 ? styles.barraBoa : styles.barraPrimaria}`} aria-hidden="true"><span className="plg-barra" style={{ inlineSize: `${Math.min(100, Math.max(0, atingimento))}%` }} /></span>
                           <span>{Math.round(atingimento)}%</span>
                         </span>
                       </td>

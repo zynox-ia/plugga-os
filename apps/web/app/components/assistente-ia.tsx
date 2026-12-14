@@ -86,7 +86,7 @@ export function AssistenteIA() {
       </button>
 
       {aberto ? (
-        <section className={styles.painel} role="dialog" aria-label="Assistente IA">
+        <section className={`${styles.painel} plg-surge`} role="dialog" aria-label="Assistente IA">
           <header className={styles.topo}>
             <span className={styles.topoTitulo}>Agent</span>
             <div className={styles.topoAcoes}>

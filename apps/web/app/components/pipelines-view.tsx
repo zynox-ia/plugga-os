@@ -59,6 +59,7 @@ export function PipelinesView({
   useEntrada(raiz, (passos) => {
     passos.titulos(".plg-titulo", COREOGRAFIA.pipelines.titulo);
     passos.itens(".plg-item", COREOGRAFIA.pipelines.acoes);
+    passos.cartoes(".plg-cartao", COREOGRAFIA.pipelines.vazio);
   }, { rota: "/comercial/pipelines" });
   const prioridadesPendentes = useRef(new Set<string>());
   const movimentoPendente = useRef(false);
@@ -300,7 +301,7 @@ export function PipelinesView({
           )}
         </>
       ) : (
-        <section className="pipelines-vazio">
+        <section className="pipelines-vazio plg-cartao">
           <span className="pipelines-vazio-icone" aria-hidden="true">
             <Icone nome="etapas" tamanho={28} />
           </span>

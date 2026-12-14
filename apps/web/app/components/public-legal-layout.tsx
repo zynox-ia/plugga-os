@@ -1,9 +1,13 @@
 import type { ReactNode } from "react";
+import { EntradaDeTela } from "./entrada";
 import { SplineBackground } from "./spline-background";
+
+/** Entrada enxuta (PLU-325): o cartão de vidro abre e o texto desce em camadas, com teto. */
+const ALVOS_DO_TEXTO = { cartoes: ".legal-page", itens: ".legal-header, .legal-page > :is(h1, h2, p, ul, ol)" };
 
 export function PublicLegalLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="auth-root legal-root">
+    <EntradaDeTela className="auth-root legal-root" alvos={ALVOS_DO_TEXTO}>
       <SplineBackground />
 
       <main className="legal-page legal-page--glass">
@@ -15,6 +19,6 @@ export function PublicLegalLayout({ children }: { children: ReactNode }) {
         </header>
         {children}
       </main>
-    </div>
+    </EntradaDeTela>
   );
 }

@@ -155,7 +155,7 @@ function FaixaDeProtecao({ mfa }: { mfa: EstadoDoMfa }) {
       : "Ative a autenticação em duas etapas para exigir um código do aplicativo em cada login.";
   return (
     <section
-      className={`${styles.vidro} ${styles.faixa} ${protegida ? styles.faixaProtegida : ""}`}
+      className={`${styles.vidro} ${styles.faixa} ${protegida ? styles.faixaProtegida : ""} plg-cartao`}
       aria-labelledby="protecao-titulo"
     >
       <span className={styles.faixaIcone} aria-hidden="true">

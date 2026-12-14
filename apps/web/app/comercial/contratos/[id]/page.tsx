@@ -1,3 +1,4 @@
+import { EntradaDeTela } from "../../../components/entrada";
 import { ContratoDetailView } from "../../../components/contrato-detail-view";
 import { EstadoDaApi } from "../../../components/estado-da-api";
 import { fetchContract } from "../../../lib/api";
@@ -18,5 +19,5 @@ export default async function ContratoDetailPage({ params }: { params: Promise<{
     );
   }
 
-  return <ContratoDetailView contract={resultado.dados} />;
+  return <EntradaDeTela><ContratoDetailView contract={resultado.dados} /></EntradaDeTela>;
 }

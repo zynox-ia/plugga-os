@@ -15,6 +15,7 @@ import { IntegracoesView } from "./integracoes-view";
 import { NotificacoesView } from "./notificacoes-view";
 import { PerfilView } from "./perfil-view";
 import { SegurancaDaContaView } from "./seguranca-da-conta-view";
+import { EntradaDeTela, Mascara, PainelDeEntrada } from "../components/entrada";
 
 const ICONE_DA_SECAO: Record<string, ComponentType<{ size?: number; className?: string; "aria-hidden"?: boolean }>> = {
   perfil: UserRound,
@@ -24,6 +25,9 @@ const ICONE_DA_SECAO: Record<string, ComponentType<{ size?: number; className?: 
   integracoes: Cable,
   desenvolvedor: Terminal,
 };
+
+/** Fora do painel da aba, entram só as abas (e as sub-abas do Desenvolvedor) depois do título. */
+const ALVOS_DA_TELA = { acoes: ".config-nav [role=tab], .ui-tabs-list" };
 
 export type ConfiguracoesViewProps = {
   abaInicial?: string | null;
@@ -60,7 +64,9 @@ export function ConfiguracoesView({
     }
   }, [abaInicial, visiveis]);
 
-  const secao = visiveis.find((item) => item.id === ativa) ?? visiveis[0];
+  // Antes do efeito acima rodar, a aba da URL já vale: sem isso o primeiro
+  // quadro mostrava (e animava) a primeira aba e logo trocava para a pedida.
+  const secao = visiveis.find((item) => item.id === (ativa ?? abaInicial)) ?? visiveis[0];
 
   function trocarAba(indice: number) {
     const item = visiveis[indice];
@@ -82,11 +88,12 @@ export function ConfiguracoesView({
 
   if (visiveis.length === 0) {
     return (
+      <EntradaDeTela>
       <ShellCard className="panel-card">
         <div className="card-heading">
           <div>
             <span className="eyebrow">Configurações</span>
-            <h2>Sem acesso a esta área</h2>
+            <h2><Mascara>Sem acesso a esta área</Mascara></h2>
           </div>
         </div>
         <p className="card-note">
@@ -97,11 +104,15 @@ export function ConfiguracoesView({
           {CONFIGURACOES.length} seções existem no sistema; o seu papel não alcança nenhuma.
         </p>
       </ShellCard>
+      </EntradaDeTela>
     );
   }
 
+  // Entrada (PLU-325): título em máscara e as abas em cascata; o conteúdo da
+  // aba entra pelo painel, que remonta a cada troca de aba. O cabeçalho só troca
+  // o texto: não re-anima ao mudar de aba nem a query string.
   return (
-    <div className="config-layout">
+    <EntradaDeTela className="config-layout" coreografia="tela" alvos={ALVOS_DA_TELA}>
       <nav className={`config-nav ${styles.navegacaoAbas}`} aria-label="Seções de configuração" role="tablist">
         {visiveis.map((item, indice) => {
           const IconeComp = item.id ? ICONE_DA_SECAO[item.id] : null;
@@ -138,11 +149,12 @@ export function ConfiguracoesView({
       <div className={secao?.id === "equipe" ? "equipe-layout" : undefined} role="tabpanel" id={`config-painel-${secao?.id}`} aria-labelledby={`config-aba-${secao?.id}`} tabIndex={0}>
       <header className={styles.cabecalhoPagina}>
         <div className={styles.cabecalhoTextos}>
-          <h1>{secao?.label}</h1>
-          <h2>{secao?.descricao}</h2>
+          <h1><Mascara>{secao?.label}</Mascara></h1>
+          <h2><Mascara>{secao?.descricao}</Mascara></h2>
         </div>
         {secao?.id === "desenvolvedor" ? <SubAbasDoDesenvolvedor valor={subDev} aoMudar={setSubDev} /> : null}
       </header>
+      <PainelDeEntrada key={secao?.id === "desenvolvedor" ? `desenvolvedor-${subDev}` : secao?.id}>
       {secao?.id === "perfil" ? (
         <PerfilView />
       ) : secao?.id === "seguranca" ? (
@@ -174,7 +186,8 @@ export function ConfiguracoesView({
           </p>
         </ShellCard>
       )}
+      </PainelDeEntrada>
       </div>
-    </div>
+    </EntradaDeTela>
   );
 }

@@ -80,7 +80,7 @@ export function DesenvolvedorView({ subAba, jobsDados, erroJobs, acesso }: Desen
       ) : !erroJobs && jobsDados?.isLive ? (
         <JobsView items={jobsDados.items} isLive={jobsDados.isLive} />
       ) : (
-        <EstadoDaApi erro={erroJobs ?? erroDe("indisponivel")} eyebrow="Jobs" />
+        <EstadoDaApi erro={erroJobs ?? erroDe("indisponivel")} eyebrow="Jobs" tela={false} />
       )}
     </div>
   );

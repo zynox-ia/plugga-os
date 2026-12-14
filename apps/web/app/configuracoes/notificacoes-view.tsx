@@ -81,7 +81,7 @@ function Celula({ aviso, canal, ligado }: { aviso: Aviso; canal: "no sistema" | 
 export function NotificacoesView() {
   return (
     <div className={styles.pagina}>
-      <section className={`${styles.vidro} ${styles.compacto}`} aria-label="Preferências de notificação">
+      <section className={`${styles.vidro} ${styles.compacto} plg-cartao`} aria-label="Preferências de notificação">
         <table className={styles.tabelaDeAvisos}>
           <caption className={styles.somenteLeitor}>Quando ser avisado, em cada canal</caption>
           <thead>

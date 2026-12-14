@@ -7,6 +7,7 @@ import { mfaRequest, MfaError } from "../../lib/mfa-client";
 import { safeRedirect } from "../../lib/safe-redirect";
 import { Alert, Button } from "../ui";
 import { MfaCodeField } from "./mfa-code-field";
+import { Mascara } from "../entrada";
 
 export function MfaChallenge({ redirectTo }: { redirectTo?: string }) {
   const router = useRouter();
@@ -72,8 +73,8 @@ export function MfaChallenge({ redirectTo }: { redirectTo?: string }) {
 
   return (
     <div className="auth-form-container">
-      <h1 className="auth-form-title">Confirme seu acesso</h1>
-      <p className="auth-form-subtitle">Sua conta está protegida com autenticação em duas etapas.</p>
+      <h1 className="auth-form-title"><Mascara>Confirme seu acesso</Mascara></h1>
+      <p className="auth-form-subtitle"><Mascara>Sua conta está protegida com autenticação em duas etapas.</Mascara></p>
       {error && <Alert tone="danger" title={error} />}
       {!challenge ? (
         <>

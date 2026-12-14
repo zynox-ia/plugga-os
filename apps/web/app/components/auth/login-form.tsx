@@ -8,6 +8,7 @@ import { googleLoginErrorMessage, type GoogleLoginErrorCode } from "@plugga/shar
 import type { GoogleAuthConfig } from "../../lib/google";
 import { safeRedirect } from "../../lib/safe-redirect";
 import { GoogleSignInButton } from "./google-sign-in-button";
+import { Mascara } from "../entrada";
 
 function loginErrorMessage(status: number): string {
   if (status === 429) return "Muitas tentativas. Aguarde um minuto e tente novamente.";
@@ -67,9 +68,9 @@ export function LoginForm({
 
   return (
     <div className="auth-form-container">
-      <h1 className="auth-form-title">Acessar a plataforma</h1>
+      <h1 className="auth-form-title"><Mascara>Acessar a plataforma</Mascara></h1>
       <p className="auth-form-subtitle">
-        Digite seus dados para gerenciar a sua operação
+        <Mascara>Digite seus dados para gerenciar a sua operação</Mascara>
       </p>
 
       <form className="auth-form-fields" method="post" onSubmit={handleSubmit}>

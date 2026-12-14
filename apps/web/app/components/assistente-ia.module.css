@@ -49,12 +49,8 @@
   border-radius: 14px;
   box-shadow: 0 18px 45px rgba(5, 19, 41, 0.55);
   overflow: hidden;
-  animation: painel-ia-entrar 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@keyframes painel-ia-entrar {
-  from { transform: translateY(8px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
+  /* Entrada: a dos menus (.plg-surge, bloco Movimento do globals.css), crescendo do botão. */
+  --plg-origem: bottom right;
 }
 
 .topo {

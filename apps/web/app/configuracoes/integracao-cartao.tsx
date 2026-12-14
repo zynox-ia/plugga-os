@@ -67,7 +67,7 @@ export function CartaoDeIntegracao({
   janela?: JanelaDaIntegracao | null;
 }) {
   return (
-    <article className={styles.cartao} aria-label={nome}>
+    <article className={`${styles.cartao} plg-cartao`} aria-label={nome}>
       <div className={styles.topo}>
         <span className={styles.marca} aria-hidden="true"><Icone size={20} /></span>
         <div className={styles.titulo}>

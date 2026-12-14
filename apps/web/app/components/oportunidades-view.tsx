@@ -8,6 +8,7 @@ import { useState } from "react";
 import { createOpportunity } from "../lib/commercial-client";
 import { ShellCard, ShellTable, StatusPill } from "./plugga-shell";
 import { formatarDiaMes } from "../lib/format";
+import { Mascara } from "./entrada";
 
 type TabId = "kanban" | "lista" | "revisitar" | "ganhas" | "perdidas";
 
@@ -81,7 +82,7 @@ export function OportunidadesView({ items, isLive }: { items: OpportunitySummary
       <div className="card-heading">
         <div>
           <span className="eyebrow">Comercial</span>
-          <h2>Oportunidades</h2>
+          <h2><Mascara>Oportunidades</Mascara></h2>
         </div>
         <div className="row-actions">
           {!isLive ? <StatusPill variant="warning">Dados de exemplo (API indisponível)</StatusPill> : null}
