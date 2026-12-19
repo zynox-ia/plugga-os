@@ -4,39 +4,78 @@
 
 .barra {
   position: relative;
+  z-index: 15;
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  justify-content: flex-end;
-  height: 48px;
-  padding: 0 16px;
-  border-top: 1px solid rgba(15, 41, 74, 0.12);
+  justify-content: space-between;
+  gap: 16px;
+  height: 44px;
+  padding: 0 24px 0 20px;
+  border-top: 1px solid rgba(0, 51, 51, 0.1);
+  background: rgba(239, 249, 249, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: var(--font-base), var(--font-general-sans), sans-serif;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #596e6e;
+  white-space: nowrap;
+}
+
+.statusDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #00af88;
+  box-shadow: 0 0 0 3px rgba(0, 175, 136, 0.22);
+  flex-shrink: 0;
+}
+
+.direita {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  margin-left: auto;
+}
+
+.copyright {
+  font-size: 12px;
+  line-height: 18px;
+  color: #596e6e;
+  white-space: nowrap;
 }
 
 .botao {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 34px;
-  padding: 0 10px;
-  color: rgba(15, 41, 74, 0.6);
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  color: #596e6e;
   background: transparent;
   border: none;
   border-radius: 8px;
   cursor: pointer;
-  font: 400 13px/1 var(--font-articulat), "Articulat CF", sans-serif;
+  font: 500 12px/1 var(--font-base), var(--font-general-sans), sans-serif;
   transition: background 0.15s ease, color 0.15s ease;
 }
 
 .botao:hover,
 .botaoAberto {
-  color: #0f294a;
-  background: rgba(15, 41, 74, 0.07);
+  color: #003333;
+  background: rgba(0, 51, 51, 0.06);
 }
 
 .painel {
   position: absolute;
-  right: 12px;
+  right: 20px;
   bottom: calc(100% + 10px);
   z-index: 80;
   display: flex;
@@ -44,10 +83,10 @@
   width: min(420px, calc(100vw - 32px));
   height: min(600px, calc(100vh - 160px));
   color: #ffffff;
-  background: linear-gradient(170deg, #0a192f 0%, #0d2440 100%);
-  border: 1px solid rgba(0, 163, 255, 0.25);
-  border-radius: 14px;
-  box-shadow: 0 18px 45px rgba(5, 19, 41, 0.55);
+  background: linear-gradient(170deg, #002b2b 0%, #001414 100%);
+  border: 1px solid rgba(0, 175, 136, 0.28);
+  border-radius: 16px;
+  box-shadow: 0 18px 45px rgba(0, 20, 20, 0.45);
   overflow: hidden;
   /* Entrada: a dos menus (.plg-surge, bloco Movimento do globals.css), crescendo do botão. */
   --plg-origem: bottom right;
@@ -200,4 +239,15 @@
 .enviar:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+@media (max-width: 600px) {
+  .barra {
+    padding: 0 14px;
+    gap: 10px;
+  }
+
+  .copyright {
+    display: none;
+  }
 }

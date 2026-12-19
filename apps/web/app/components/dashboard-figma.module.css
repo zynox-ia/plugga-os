@@ -1,0 +1,1526 @@
+/* ==========================================================================
+   03 · Dashboard — Plugga OS (fiel ao Figma: 01A/01B/01C Desktop & Mobile)
+   ========================================================================== */
+
+.dashboard.dashboard {
+  --dash-bg: #eff9f9;
+  --dash-ink: #003333;
+  --dash-muted: #596e6e;
+  --dash-primary: #007c5f;
+  --dash-accent: #00af88;
+  --dash-line: #cadcdb;
+  --dash-line-strong: #afc2c2;
+  --dash-neutral-surface: #dfefef;
+  --dash-info-surface: #edfaf5;
+  --dash-error: #b42318;
+  --dash-error-surface: #fdecea;
+  --dash-frost: rgba(255, 255, 255, 0.72);
+  --dash-frost-strong: rgba(255, 255, 255, 0.92);
+  --dash-action-grad: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%);
+  --dash-petrol-grad: linear-gradient(
+    172.6deg,
+    rgba(0, 43, 43, 0.95) 0.5%,
+    rgba(0, 81, 81, 0.94) 48%,
+    rgba(0, 20, 20, 0.95) 95.6%
+  );
+
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  color: var(--dash-ink);
+  font-family: var(--font-base), var(--font-general-sans), sans-serif;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ==========================================================================
+   Header Row
+   ========================================================================== */
+
+.dashboard .headerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
+.dashboard .titleBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dashboard .greeting {
+  margin: 0;
+  font-family: var(--font-display), var(--font-base), sans-serif;
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--dash-ink);
+}
+
+.dashboard .subtitle {
+  margin: 0;
+  font-family: var(--font-base), sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--dash-muted);
+}
+
+.dashboard .headerActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.dashboard .secondaryBtn {
+  height: 40px;
+  padding: 0 20px;
+  margin: 0;
+  border-radius: 12px;
+  border: 1px solid var(--dash-line);
+  background: #ffffff;
+  box-shadow: none;
+  color: var(--dash-ink);
+  font-family: var(--font-base), sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.dashboard .secondaryBtn:hover {
+  background: #f5fbfb;
+  border-color: var(--dash-line-strong);
+  color: var(--dash-ink);
+}
+
+.dashboard .secondaryBtn:focus {
+  outline: none;
+}
+
+.dashboard .secondaryBtn:focus-visible {
+  outline: 2px solid var(--dash-primary);
+  outline-offset: 2px;
+}
+
+.dashboard .primaryBtn {
+  height: 40px;
+  padding: 0 20px;
+  margin: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--dash-action-grad);
+  box-shadow: 0 4px 12px rgba(0, 20, 20, 0.12);
+  color: #ffffff;
+  font-family: var(--font-base), sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: filter 150ms ease, transform 140ms ease, box-shadow 150ms ease;
+}
+
+.dashboard .primaryBtn:hover {
+  background: linear-gradient(90deg, #0d4b4b 0%, #00d9a6 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(0, 20, 20, 0.18);
+  transform: translateY(-1px);
+}
+
+.dashboard .primaryBtn:focus {
+  outline: none;
+}
+
+.dashboard .primaryBtn:focus-visible {
+  outline: 2px solid var(--dash-primary);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   Hero Bento Card + Paired "19 decisões aguardam" Pocket
+   ========================================================================== */
+
+.dashboard .heroWrap {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.dashboard .decisionsPocket {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 3;
+  padding: 0;
+  background: transparent;
+}
+
+.dashboard .decisionsCard {
+  width: 302px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: 18px;
+  border: 1px solid #ffffff;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06);
+  text-decoration: none;
+  color: var(--dash-ink);
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+.dashboard .decisionsCard:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 28px rgba(0, 20, 20, 0.09);
+}
+
+.dashboard .decisionsIcon {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--dash-info-surface);
+  color: var(--dash-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dashboard .decisionsText {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dashboard .decisionsTitle {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dash-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dashboard .decisionsSub {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--dash-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dashboard .accentArrowBtn {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(0, 175, 136, 0.16);
+  color: var(--dash-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 140ms ease;
+}
+
+.dashboard .accentArrowBtnSm {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+
+.dashboard .decisionsCard:hover .accentArrowBtn,
+.dashboard .accentArrowBtn:hover {
+  background: rgba(0, 175, 136, 0.26);
+}
+
+.dashboard .heroCard {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 24px;
+  padding: 24px;
+  min-height: 348px;
+  width: 100%;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  overflow: visible;
+}
+
+.dashboard .heroNotchBg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  filter: drop-shadow(0 8px 24px rgba(0, 20, 20, 0.06));
+}
+
+/* Left Summary Column */
+.dashboard .heroSummary {
+  position: relative;
+  z-index: 1;
+  width: 380px;
+  max-width: 100%;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+}
+
+.dashboard .tabsRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dashboard .tabBtn {
+  height: 32px;
+  padding: 0 14px 0 12px;
+  margin: 0;
+  border-radius: 10px;
+  border: 1px solid var(--dash-line);
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: none;
+  color: var(--dash-muted);
+  font-family: var(--font-base), sans-serif;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.dashboard .tabBtn:hover {
+  color: var(--dash-ink);
+  border-color: var(--dash-line-strong);
+  background: #ffffff;
+}
+
+.dashboard .tabBtn:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.dashboard .tabBtn:focus-visible {
+  outline: 2px solid var(--dash-primary);
+  outline-offset: 2px;
+}
+
+.dashboard .tabBtnActive:focus {
+  outline: none;
+  box-shadow: 0 4px 12px rgba(0, 20, 20, 0.12);
+}
+
+.dashboard .tabBtnActive {
+  border: 0;
+  background: var(--dash-action-grad);
+  background-origin: border-box;
+  background-clip: border-box;
+  color: #ffffff;
+  font-weight: 400;
+  box-shadow: 0 4px 12px rgba(0, 20, 20, 0.12);
+}
+
+.dashboard .tabBtnActive:hover {
+  background: var(--dash-action-grad);
+  color: #ffffff;
+  border: 0;
+}
+
+.dashboard .heroMetricGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.dashboard .heroMetricLabel {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--dash-muted);
+}
+
+.dashboard .heroMetricValue {
+  margin: 0;
+  font-family: var(--font-display), var(--font-base), sans-serif;
+  font-size: 42px;
+  line-height: 46px;
+  font-weight: 500;
+  letter-spacing: -1.5px;
+  word-spacing: -0.18em;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+  color: var(--dash-ink);
+  white-space: nowrap;
+}
+
+.dashboard .progressGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.dashboard .progressTrack {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--dash-neutral-surface);
+  overflow: hidden;
+}
+
+.dashboard .progressFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--dash-primary);
+  transform-origin: left center;
+  animation: dashGrowX 640ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dashboard .progressMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.dashboard .progressMetaLeft {
+  color: var(--dash-muted);
+}
+
+.dashboard .progressMetaRight {
+  color: var(--dash-primary);
+  font-weight: 500;
+}
+
+.dashboard .miniRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.dashboard .miniCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid #ffffff;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 2px 10px rgba(0, 20, 20, 0.03);
+}
+
+.dashboard .miniIcon {
+  color: var(--dash-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dashboard .miniLabel {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--dash-muted);
+}
+
+.dashboard .miniValue {
+  margin: 0;
+  font-family: var(--font-display), var(--font-base), sans-serif;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 500;
+  word-spacing: -0.16em;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+  color: var(--dash-ink);
+  white-space: nowrap;
+}
+
+/* Right Visual Panel inside Hero */
+.dashboard .heroVisual {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 300px;
+  border-radius: 14px;
+  background: transparent;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.dashboard .heroVisualBg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.dashboard .chartSvg {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 256px;
+  display: block;
+}
+
+.dashboard .chartTagSolid {
+  position: absolute;
+  right: 46px;
+  bottom: 126px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 4px 12px rgba(0, 20, 20, 0.08);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  animation: dashPopUp 420ms cubic-bezier(0.22, 1, 0.36, 1) 460ms both;
+}
+
+.dashboard .chartTagSolidMuted {
+  color: var(--dash-muted);
+  font-weight: 400;
+}
+
+.dashboard .chartTagSolidValue {
+  color: var(--dash-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard .chartTagDashed {
+  position: absolute;
+  right: 142px;
+  top: 72px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px dashed var(--dash-primary);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  animation: dashPopUp 420ms cubic-bezier(0.22, 1, 0.36, 1) 660ms both;
+}
+
+/* Entrance animations for Financeiro, Comercial, and Operação charts */
+.dashboard .animLineDraw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: dashDrawPath 740ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+}
+
+.dashboard .animLineDrawDelayed {
+  opacity: 0;
+  animation: dashFadeIn 420ms ease-out 560ms both;
+}
+
+.dashboard .animAreaFade {
+  opacity: 0;
+  animation: dashFadeIn 620ms ease-out 200ms both;
+}
+
+.dashboard .animDotPop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dashDotPop 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dashboard .animGuideRise {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: dashGrowY 460ms cubic-bezier(0.22, 1, 0.36, 1) 380ms both;
+}
+
+.dashboard .chartTagDashedValue {
+  color: var(--dash-primary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Comercial Funnel */
+.dashboard .funnelWrap {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 72px 28px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+}
+
+.dashboard .funnelRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+}
+
+.dashboard .funnelLabel {
+  width: 98px;
+  flex-shrink: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--dash-muted);
+}
+
+.dashboard .funnelBarTrack {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dashboard .funnelBar {
+  height: 26px;
+  border-radius: 8px;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.28) 0,
+    rgba(255, 255, 255, 0.28) 3px,
+    transparent 3px,
+    transparent 7px
+  );
+  transform-origin: left center;
+  animation: dashGrowX 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dashboard .funnelCount {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dash-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  animation: dashFadeSlide 380ms ease-out both;
+}
+
+.dashboard .funnelFootnote {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--dash-primary);
+  animation: dashFadeSlide 420ms ease-out 420ms both;
+}
+
+/* Operação Line Chart */
+.dashboard .opChartWrap {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 52px 18px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.dashboard .opLegend {
+  position: absolute;
+  left: 24px;
+  top: 22px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dash-muted);
+}
+
+.dashboard .opLegendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dashboard .opDotSolid {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--dash-accent);
+}
+
+.dashboard .opDotRing {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: 2px solid #7fb8ae;
+  background: #ffffff;
+}
+
+.dashboard .opChartArea {
+  position: relative;
+  width: 100%;
+  height: 204px;
+}
+
+.dashboard .opCalloutPlan {
+  position: absolute;
+  left: 61%;
+  top: 10%;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid #7fb8ae;
+  background: #ffffff;
+  color: var(--dash-ink);
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  animation: dashPopUp 400ms cubic-bezier(0.22, 1, 0.36, 1) 500ms both;
+}
+
+.dashboard .opCalloutDone {
+  position: absolute;
+  left: 61%;
+  top: 30%;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--dash-accent);
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  animation: dashPopUp 400ms cubic-bezier(0.22, 1, 0.36, 1) 600ms both;
+}
+
+.dashboard .opXAxis {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  padding: 0 6px 0 36px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dash-muted);
+  text-align: center;
+}
+
+.dashboard .opXAxisActive {
+  color: var(--dash-primary);
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   Bottom 3-Column Bento Grid
+   ========================================================================== */
+
+.dashboard .bentoGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+  align-items: stretch;
+}
+
+.dashboard .cardLight {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06);
+  min-width: 0;
+}
+
+.dashboard .cardDark {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid rgba(0, 175, 136, 0.22);
+  background: var(--dash-petrol-grad);
+  box-shadow: 0 16px 32px rgba(0, 20, 20, 0.16);
+  color: #ffffff;
+  min-width: 0;
+}
+
+.dashboard .cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.dashboard .cardTitle {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--dash-ink);
+}
+
+.dashboard .cardDark .cardTitle {
+  color: #ffffff;
+}
+
+.dashboard .cardLink {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--dash-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
+
+.dashboard .cardLink:hover {
+  color: var(--dash-primary);
+}
+
+.dashboard .cardDark .cardLink {
+  color: #afc2c2;
+}
+
+.dashboard .cardDark .cardLink:hover {
+  color: #ffffff;
+}
+
+.dashboard .kpiNum {
+  margin: 0;
+  font-family: var(--font-display), var(--font-base), sans-serif;
+  font-size: 26px;
+  line-height: 30px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  word-spacing: -0.18em;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+  color: var(--dash-ink);
+  white-space: nowrap;
+}
+
+.dashboard .cardDark .kpiNum {
+  color: #ffffff;
+}
+
+.dashboard .kpiSub {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dash-muted);
+}
+
+.dashboard .cardDark .kpiSub {
+  color: #afc2c2;
+}
+
+/* Split Progress Bar (Contas do mês) */
+.dashboard .splitBar {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+  height: 8px;
+}
+
+.dashboard .splitBarGreen {
+  width: 60%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--dash-primary);
+}
+
+.dashboard .splitBarGray {
+  flex: 1 1 0;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--dash-line-strong);
+}
+
+.dashboard .accountsList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.dashboard .accountRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.dashboard .dotGreen,
+.dashboard .dotGray,
+.dashboard .dotAccent {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.dashboard .dotGreen {
+  background: var(--dash-primary);
+}
+
+.dashboard .dotGray {
+  background: var(--dash-line-strong);
+}
+
+.dashboard .dotAccent {
+  width: 6px;
+  height: 6px;
+  background: var(--dash-accent);
+}
+
+.dashboard .accountText {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dashboard .accountLabel {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--dash-ink);
+}
+
+.dashboard .accountCount {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dash-muted);
+}
+
+.dashboard .accountAmount {
+  font-family: var(--font-display), var(--font-base), sans-serif;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 500;
+  word-spacing: -0.16em;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+  color: var(--dash-ink);
+  white-space: nowrap;
+}
+
+.dashboard .alertPillRed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: var(--dash-error-surface);
+  color: var(--dash-error);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.dashboard .alertPillRedStrong {
+  flex: 1 1 0;
+  min-width: 0;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dashboard .alertPillRedCount {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Dark Card Department List (Tarefas atrasadas) */
+.dashboard .inlineTotal {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.dashboard .deptBox {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.dashboard .deptRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 20px;
+  color: #ffffff;
+}
+
+.dashboard .deptRow + .deptRow {
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.dashboard .deptName {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.dashboard .deptCount {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard .darkFooter {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.dashboard .darkFooterRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  line-height: 18px;
+  color: #afc2c2;
+}
+
+.dashboard .darkFooterVal {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard .darkProgressTrack {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.dashboard .darkProgressFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--dash-accent);
+}
+
+/* Column 3 — Stacked OS + Compras */
+.dashboard .stackedCol {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.dashboard .osHeader {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.dashboard .osBadgeIcon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(0, 175, 136, 0.14);
+  color: var(--dash-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dashboard .osHeaderText {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dashboard .osBottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dashboard .inlineMetric {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.dashboard .badgesRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dashboard .pillRed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--dash-error-surface);
+  color: var(--dash-error);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.dashboard .pillAccent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--dash-primary);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgba(0, 20, 20, 0.06);
+}
+
+.dashboard .comprasCard {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 126px 16px 18px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06);
+  overflow: hidden;
+  min-height: 136px;
+}
+
+.dashboard .comprasCard .kpiSub {
+  white-space: nowrap;
+}
+
+.dashboard .comprasFooter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dashboard .comprasArt {
+  position: absolute;
+  right: -6px;
+  bottom: 2px;
+  width: 130px;
+  height: 130px;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* ==========================================================================
+   Bottom Status Bar
+   ========================================================================== */
+
+.dashboard .statusBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 4px 0;
+  border-top: 1px solid var(--dash-line);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dash-muted);
+}
+
+.dashboard .statusIndicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dashboard .statusDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--dash-accent);
+  box-shadow: 0 0 0 3px rgba(0, 175, 136, 0.2);
+}
+
+.dashboard .statusDotWarn {
+  background: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.2);
+}
+
+/* ==========================================================================
+   Responsive — Tablet & Mobile (390px Figma target, safe down to 320px)
+   ========================================================================== */
+
+@media (max-width: 1240px) {
+  .dashboard .heroWrap {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .dashboard .decisionsPocket {
+    position: static;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .dashboard .decisionsCard {
+    width: 100%;
+  }
+
+  .dashboard .bentoGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard .stackedCol {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard .heroSummary {
+    width: 330px;
+  }
+}
+
+@media (max-width: 960px) {
+  .dashboard.dashboard {
+    gap: 16px;
+  }
+
+  .dashboard .headerRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .dashboard .greeting {
+    font-size: 24px;
+    line-height: 30px;
+  }
+
+  .dashboard .subtitle {
+    font-size: 13px;
+  }
+
+  .dashboard .headerActions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .dashboard .secondaryBtn,
+  .dashboard .primaryBtn {
+    width: 100%;
+    padding: 0 12px;
+  }
+
+  .dashboard .heroWrap {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .dashboard .decisionsPocket {
+    position: static;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .dashboard .decisionsCard {
+    width: 100%;
+  }
+
+  .dashboard .heroCard {
+    flex-direction: column;
+    padding: 18px;
+    gap: 18px;
+    min-height: 0;
+    border-radius: 18px;
+  }
+
+  .dashboard .heroSummary {
+    width: 100%;
+    gap: 14px;
+  }
+
+  .dashboard .tabsRow {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .dashboard .tabBtn {
+    justify-content: center;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .dashboard .heroMetricValue {
+    font-size: 34px;
+    line-height: 38px;
+    letter-spacing: -1px;
+  }
+
+  .dashboard .heroVisual {
+    min-height: 220px;
+  }
+
+  .dashboard .chartSvg {
+    height: 184px;
+  }
+
+  .dashboard .chartTagSolid {
+    left: 12px;
+    right: auto;
+    top: 12px;
+    bottom: auto;
+  }
+
+  .dashboard .chartTagDashed {
+    display: none;
+  }
+
+  .dashboard .funnelWrap {
+    padding: 18px 14px;
+  }
+
+  .dashboard .funnelLabel {
+    width: 78px;
+    font-size: 12px;
+  }
+
+  .dashboard .opChartWrap {
+    padding: 46px 12px 12px;
+  }
+
+  .dashboard .opLegend {
+    left: 14px;
+    top: 14px;
+  }
+
+  .dashboard .opCalloutPlan,
+  .dashboard .opCalloutDone {
+    display: none;
+  }
+
+  .dashboard .bentoGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard .stackedCol {
+    grid-column: auto;
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard .comprasCard {
+    padding: 18px 112px 18px 18px;
+  }
+
+  .dashboard .comprasArt {
+    width: 112px;
+    height: 112px;
+    right: -4px;
+    bottom: 6px;
+  }
+}
+
+@keyframes dashDrawPath {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes dashFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dashPopUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dashDotPop {
+  from {
+    opacity: 0;
+    transform: scale(0.25);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes dashGrowX {
+  from {
+    transform: scaleX(0);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes dashGrowY {
+  from {
+    transform: scaleY(0);
+    opacity: 0;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes dashFadeSlide {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard .progressFill,
+  .dashboard .chartTagSolid,
+  .dashboard .chartTagDashed,
+  .dashboard .animLineDraw,
+  .dashboard .animLineDrawDelayed,
+  .dashboard .animAreaFade,
+  .dashboard .animDotPop,
+  .dashboard .animGuideRise,
+  .dashboard .funnelBar,
+  .dashboard .funnelCount,
+  .dashboard .funnelFootnote,
+  .dashboard .opCalloutPlan,
+  .dashboard .opCalloutDone {
+    animation: none !important;
+    opacity: 1 !important;
+    stroke-dashoffset: 0 !important;
+    transform: none !important;
+  }
+}
+
+@media (max-width: 360px) {
+  .dashboard .miniRow {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard .comprasCard {
+    padding-right: 92px;
+  }
+
+  .dashboard .comprasArt {
+    width: 96px;
+    height: 96px;
+  }
+}

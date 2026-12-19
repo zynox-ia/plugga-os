@@ -22,15 +22,26 @@
   --shell-petrol-border: rgba(0, 175, 136, 0.22);
 
   display: flex;
-  align-items: stretch;
-  gap: 32px;
-  padding: 16px 32px 16px 16px;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
   height: 100dvh;
   width: 100%;
   overflow: hidden;
-  background: var(--shell-bg);
+  background: var(--shell-bg) url("/brand/shell-fundo-claro.png") center / cover no-repeat;
   color: var(--shell-ink);
   font-family: var(--font-base), var(--font-general-sans), sans-serif;
+}
+
+.shell .shellBody {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: stretch;
+  gap: 32px;
+  padding: 16px 32px 14px 16px;
+  overflow: hidden;
 }
 
 /* ==========================================================================
@@ -1160,6 +1171,11 @@
 
 @media (max-width: 960px) {
   .shell.shell {
+    padding: 0;
+    gap: 0;
+  }
+
+  .shell .shellBody {
     padding: 12px 16px 0;
     gap: 0;
   }

@@ -1,1225 +1,739 @@
 "use client";
 
-import { useRef, useState, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
-import { ShellCard } from "./plugga-shell";
+import Link from "next/link";
+import { Suspense, useEffect, useRef, useState } from "react";
 import {
-  DREProjectionCard,
-  MargensLucroCard,
-  CustosTributosCard,
-  CashflowAgingCard,
-} from "./dashboard/cockpit-financial-cards";
-import {
-  PipelineConversaoCard,
-  GeracaoLeadsCard,
-  ProjetosAndamentoCard,
-  GestaoOSCard,
-} from "./dashboard/cockpit-commercial-cards";
-import {
-  SLAEficienciaSetorCard,
-  GargalosOperacionaisCard,
-  DesempenhoColaboradorCard,
-} from "./dashboard/cockpit-operations-cards";
+  Activity,
+  ArrowUpRight,
+  CircleAlert,
+  CircleCheck,
+  Clock,
+  CreditCard,
+  Download,
+  HardHat,
+  Plus,
+  RotateCcw,
+  Target,
+  Zap,
+} from "lucide-react";
+
 import type { HealthCheck } from "../lib/api";
 import { COREOGRAFIA, useEntrada } from "../lib/movimento";
+import { useSessionUser } from "../lib/use-session-user";
+import { Mascara } from "./entrada";
+import styles from "./dashboard-figma.module.css";
 
-type DashboardTab = "overview" | "operacoes" | "metricas" | "relatorios";
+type HeroTab = "financeiro" | "comercial" | "operacao";
 
-// ==========================================
-// COMPONENTES INDIVIDUALIZADOS DE GRÁFICOS SVG
-// ==========================================
+const FUNNEL_ITEMS = [
+  { label: "Leads", count: 420, width: "86%", bg: "rgba(0, 124, 95, 0.38)" },
+  { label: "Qualificados", count: 186, width: "54%", bg: "rgba(0, 124, 95, 0.31)" },
+  { label: "Propostas", count: 74, width: "33%", bg: "rgba(0, 124, 95, 0.25)" },
+  { label: "Fechados", count: 23, width: "18%", bg: "#00af88" },
+];
 
-// 1. Sparkline Suave com Nó Destacado (Inspiração: Reference Image 1 & 2)
-function SoftWavySparkline({ color = "#00A3FF" }: { color?: string }) {
+const WEEK_DAYS = [
+  { label: "Seg", active: false },
+  { label: "Ter", active: false },
+  { label: "Qua", active: false },
+  { label: "Qui", active: true },
+  { label: "Sex", active: false },
+  { label: "Sáb", active: false },
+];
+
+const TAB_EXPORTS: Record<HeroTab, string[][]> = {
+  financeiro: [
+    ["Indicador", "Valor"],
+    ["Faturamento líquido", "R$ 1,52 mi"],
+    ["Meta do mês", "72%"],
+    ["Projeção", "R$ 2,1 mi"],
+    ["EBITDA", "27,1%"],
+    ["Margem líquida", "21,4%"],
+  ],
+  comercial: [
+    ["Indicador", "Valor"],
+    ["Vendas fechadas no mês", "R$ 980 mil"],
+    ["Meta do mês", "64%"],
+    ["Pipeline", "R$ 3,4 mi"],
+    ["Conversão", "23%"],
+    ["Ticket médio", "R$ 42 mil"],
+  ],
+  operacao: [
+    ["Indicador", "Valor"],
+    ["Ordens concluídas no mês", "312"],
+    ["Entregues no prazo", "81%"],
+    ["Equipes em campo", "6"],
+    ["SLA médio", "2,4 dias"],
+    ["Retrabalho", "3,1%"],
+  ],
+};
+
+function useElementSize(ref: React.RefObject<HTMLDivElement | null>) {
+  const [size, setSize] = useState<{ w: number; h: number }>({ w: 1086, h: 312 });
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w > 0 && h > 0) {
+        setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+      }
+    };
+    update();
+    window.addEventListener("resize", update);
+    if (typeof ResizeObserver === "undefined") {
+      return () => window.removeEventListener("resize", update);
+    }
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [ref]);
+
+  return size;
+}
+
+function HeroVisualBox({
+  hasNotch,
+  showGrid = false,
+  children,
+}: {
+  hasNotch: boolean;
+  showGrid?: boolean;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const size = useElementSize(ref);
+
+  const useNotch = hasNotch && size.w > 340 && size.h > 100;
+  const panelPath = useNotch
+    ? buildNotchedCardPath(size.w, size.h, 304, 62, 14, 20)
+    : `M 14 0 H ${size.w - 14} A 14 14 0 0 1 ${size.w} 14 V ${size.h - 14} A 14 14 0 0 1 ${size.w - 14} ${size.h} H 14 A 14 14 0 0 1 0 ${size.h - 14} V 14 A 14 14 0 0 1 14 0 Z`;
+
   return (
-    <div style={{ width: "100%", height: 36, position: "relative" }}>
-      <svg width="100%" height="36" viewBox="0 0 120 36" fill="none" preserveAspectRatio="none">
+    <div ref={ref} className={styles.heroVisual}>
+      <svg
+        className={styles.heroVisualBg}
+        viewBox={`0 0 ${size.w} ${size.h}`}
+        fill="none"
+        aria-hidden="true"
+      >
         <defs>
-          <linearGradient id={`waveSparkGrad-${color.replace("#", "")}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity="0.35" />
-            <stop offset="100%" stopColor={color} stopOpacity="0.0" />
+          <linearGradient id="dashVisualBgGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#eff9f9" stopOpacity="0.45" />
+            <stop offset="100%" stopColor="#eff9f9" stopOpacity="0.88" />
+          </linearGradient>
+          {showGrid ? (
+            <pattern id="dashVisualGrid" width="46" height="46" patternUnits="userSpaceOnUse">
+              <path
+                d="M 46 0 L 0 0 0 46"
+                fill="none"
+                stroke="rgba(202, 220, 219, 0.52)"
+                strokeWidth="1"
+              />
+            </pattern>
+          ) : null}
+        </defs>
+        <path d={panelPath} fill="url(#dashVisualBgGrad)" />
+        {showGrid ? <path d={panelPath} fill="url(#dashVisualGrid)" /> : null}
+      </svg>
+      {children}
+    </div>
+  );
+}
+
+function FinancialGrowthChart({ hasNotch }: { hasNotch: boolean }) {
+  return (
+    <HeroVisualBox hasNotch={hasNotch} showGrid>
+      <div className={styles.chartTagDashed}>
+        <span className={styles.chartTagSolidMuted}>Projeção</span>
+        <span className={styles.chartTagDashedValue}>R$ 2,1 mi</span>
+      </div>
+      <div className={styles.chartTagSolid}>
+        <span className={styles.chartTagSolidMuted}>Abr</span>
+        <span className={styles.chartTagSolidValue}>R$ 1,52 mi</span>
+      </div>
+      <svg
+        className={styles.chartSvg}
+        viewBox="0 0 640 256"
+        fill="none"
+        preserveAspectRatio="xMidYMax meet"
+        aria-label="Curva de faturamento líquido e projeção até abril"
+      >
+        <defs>
+          <linearGradient id="dashFinArea" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#00af88" stopOpacity="0.24" />
+            <stop offset="100%" stopColor="#00af88" stopOpacity="0.01" />
           </linearGradient>
         </defs>
-        <path d="M0,26 C20,26 35,16 55,20 C75,24 90,4 110,6 L120,4 L120,36 L0,36 Z" fill={`url(#waveSparkGrad-${color.replace("#", "")})`} />
-        <path d="M0,26 C20,26 35,16 55,20 C75,24 90,4 110,6 L120,4" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" />
-        <circle cx="120" cy="4" r="3.5" fill={color} stroke="#FFFFFF" strokeWidth="1.5" />
-      </svg>
-    </div>
-  );
-}
-
-// 2. Gráfico de Pilares Verticais com Última Barra Destacada (Inspiração: Reference Image 1)
-function VerticalPillarsChart({ values = [40, 65, 50, 80, 60, 95] }: { values?: number[] }) {
-  return (
-    <div style={{ display: "flex", alignItems: "flex-end", gap: "5px", height: 34, width: "100%" }}>
-      {values.map((h, i) => {
-        const isLast = i === values.length - 1;
-        return (
-          <div
-            key={i}
-            style={{
-              flex: 1,
-              height: `${h}%`,
-              borderRadius: "4px 4px 2px 2px",
-              background: isLast
-                ? "linear-gradient(180deg, #00A3FF 0%, #0F294A 100%)"
-                : "rgba(15, 41, 74, 0.12)",
-              boxShadow: isLast ? "0 2px 8px rgba(0, 163, 255, 0.4)" : "none",
-              transition: "height 0.3s ease",
-            }}
-          />
-        );
-      })}
-    </div>
-  );
-}
-
-// 3. Anel Circular de Progresso / Donut Ring (Inspiração: Reference Image 1 & 3)
-function CircularDonutRing({ percentage = 99.2, size = 42, color = "#00A3FF" }: { percentage?: number; size?: number; color?: string }) {
-  const radius = (size - 8) / 2;
-  const strokeWidth = 3.8;
-  const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (percentage / 100) * circumference;
-
-  return (
-    <div style={{ position: "relative", width: size, height: size, display: "grid", placeItems: "center" }}>
-      <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }}>
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="rgba(15, 41, 74, 0.1)" strokeWidth={strokeWidth} />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke={color}
-          strokeWidth={strokeWidth}
-          strokeDasharray={circumference}
-          strokeDashoffset={strokeDashoffset}
+        <path
+          className={styles.animAreaFade}
+          d="M 28 238 L 108 202 L 188 214 L 268 164 L 348 138 L 428 96 L 428 256 L 28 256 Z"
+          fill="url(#dashFinArea)"
+        />
+        <path
+          className={styles.animLineDraw}
+          pathLength={1}
+          d="M 28 238 L 108 202 L 188 214 L 268 164 L 348 138 L 428 96"
+          stroke="#007c5f"
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          className={styles.animLineDrawDelayed}
+          d="M 428 96 L 522 38"
+          stroke="#007c5f"
+          strokeWidth="3"
+          strokeDasharray="6 7"
           strokeLinecap="round"
         />
+        <circle className={styles.animDotPop} style={{ animationDelay: "120ms" }} cx="28" cy="238" r="5" fill="#ffffff" stroke="#007c5f" strokeWidth="2.5" />
+        <circle className={styles.animDotPop} style={{ animationDelay: "200ms" }} cx="108" cy="202" r="5" fill="#ffffff" stroke="#007c5f" strokeWidth="2.5" />
+        <circle className={styles.animDotPop} style={{ animationDelay: "280ms" }} cx="188" cy="214" r="5" fill="#ffffff" stroke="#007c5f" strokeWidth="2.5" />
+        <circle className={styles.animDotPop} style={{ animationDelay: "360ms" }} cx="268" cy="164" r="5" fill="#ffffff" stroke="#007c5f" strokeWidth="2.5" />
+        <circle className={styles.animDotPop} style={{ animationDelay: "440ms" }} cx="348" cy="138" r="5" fill="#ffffff" stroke="#007c5f" strokeWidth="2.5" />
+        <circle className={styles.animDotPop} style={{ animationDelay: "520ms" }} cx="428" cy="96" r="6" fill="#00af88" stroke="#007c5f" strokeWidth="2.5" />
+        <circle
+          className={styles.animDotPop}
+          style={{ animationDelay: "660ms" }}
+          cx="522"
+          cy="38"
+          r="7"
+          fill="#ffffff"
+          stroke="#007c5f"
+          strokeWidth="2.5"
+          strokeDasharray="3 3"
+        />
       </svg>
-      <span style={{ position: "absolute", fontSize: "10px", fontWeight: 600, color: "#0F294A" }}>
-        {Math.round(percentage)}%
-      </span>
-    </div>
+    </HeroVisualBox>
   );
 }
 
-// 4. Barra Segmentada Horizontal de Progresso (Inspiração: Reference Image 1)
-function SegmentedStackBar() {
+function CommercialFunnelChart({ hasNotch }: { hasNotch: boolean }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "6px", width: "100%" }}>
-      <div style={{ display: "flex", height: "7px", borderRadius: "999px", overflow: "hidden", gap: "2px" }}>
-        <div style={{ flex: 45, background: "#00A3FF" }} title="Corporativo (45%)" />
-        <div style={{ flex: 35, background: "#10b981" }} title="Industrial (35%)" />
-        <div style={{ flex: 20, background: "#f59e0b" }} title="Multiusina (20%)" />
-      </div>
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "10px", color: "rgba(15, 41, 74, 0.6)" }}>
-        <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-          <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#00A3FF" }} /> Corp 45%
-        </span>
-        <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-          <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#10b981" }} /> Ind 35%
-        </span>
-        <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-          <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#f59e0b" }} /> Multi 20%
-        </span>
-      </div>
-    </div>
-  );
-}
-
-// 5. Medidor Semicircular / Gauge Chart (Inspiração: Reference Image 1 & 2)
-function SemicircularGauge({ value = 84.5, title = "Meta Mensal de Economia" }: { value?: number; title?: string }) {
-  void title;
-  const radius = 64;
-  const strokeWidth = 12;
-  const circumference = Math.PI * radius;
-  const offset = circumference - (value / 100) * circumference;
-
-  return (
-    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%", gap: "10px" }}>
-      <div style={{ position: "relative", display: "flex", justifyContent: "center", alignItems: "flex-end", width: "100%", height: "105px" }}>
-        <svg width="180" height="96" viewBox="0 0 180 96" fill="none">
-          <defs>
-            <linearGradient id="gaugeArcGradPremium" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#00A3FF" />
-              <stop offset="50%" stopColor="#0066CC" />
-              <stop offset="100%" stopColor="#10b981" />
-            </linearGradient>
-            <filter id="arcGlow" x="-10%" y="-10%" width="120%" height="120%">
-              <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="#00A3FF" floodOpacity="0.25" />
-            </filter>
-          </defs>
-
-          {/* Arco de Fundo Suave */}
-          <path
-            d="M 18 90 A 64 64 0 0 1 162 90"
-            fill="none"
-            stroke="rgba(15, 41, 74, 0.08)"
-            strokeWidth={strokeWidth}
-            strokeLinecap="round"
-          />
-
-          {/* Arco de Progresso Gradiente com Glow */}
-          <path
-            d="M 18 90 A 64 64 0 0 1 162 90"
-            fill="none"
-            stroke="url(#gaugeArcGradPremium)"
-            strokeWidth={strokeWidth}
-            strokeDasharray={circumference}
-            strokeDashoffset={offset}
-            strokeLinecap="round"
-            filter="url(#arcGlow)"
-          />
-
-          {/* Pontos de Marcadores de Escala (0%, 50%, 100%) */}
-          <circle cx="18" cy="90" r="2.5" fill="rgba(15, 41, 74, 0.25)" />
-          <circle cx="90" cy="26" r="2.5" fill="rgba(15, 41, 74, 0.25)" />
-          <circle cx="162" cy="90" r="2.5" fill="rgba(15, 41, 74, 0.25)" />
-        </svg>
-
-        {/* Display Central em Destaque Absoluto */}
-        <div style={{ position: "absolute", bottom: "4px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center" }}>
-          <div style={{ fontSize: "28px", fontWeight: 600, color: "#0F294A", lineHeight: 1, letterSpacing: "-0.02em" }}>
-            {value}%
-          </div>
-          <span
-            style={{
-              fontSize: "10.5px",
-              fontWeight: 500,
-              color: "#059669",
-              background: "rgba(16, 185, 129, 0.12)",
-              padding: "2px 8px",
-              borderRadius: "999px",
-              marginTop: "4px",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "3px",
-            }}
-          >
-            ▲ +4.5% vs Meta
-          </span>
-        </div>
-      </div>
-
-      {/* Roda-pé Integrado do Card com Estatísticas em Duas Colunas */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          width: "100%",
-          paddingTop: "12px",
-          borderTop: "1px solid rgba(15, 41, 74, 0.08)",
-          marginTop: "2px",
-        }}
-      >
-        <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-          <span style={{ fontSize: "11px", color: "rgba(15, 41, 74, 0.55)" }}>Projeção do Mês</span>
-          <span style={{ fontSize: "13.5px", fontWeight: 500, color: "#0F294A" }}>R$ 574.000</span>
-        </div>
-        <div style={{ width: "1px", height: "24px", background: "rgba(15, 41, 74, 0.08)" }} />
-        <div style={{ display: "flex", flexDirection: "column", gap: "2px", textAlign: "right" }}>
-          <span style={{ fontSize: "11px", color: "rgba(15, 41, 74, 0.55)" }}>Economia Realizada</span>
-          <span style={{ fontSize: "13.5px", fontWeight: 500, color: "#059669" }}>R$ 485.200</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// 7. Gráfico de Pontos Por Dia / Dot Plot Stem Chart (Inspiração: Reference Image 1)
-function DotPlotChart({ values = [2, 5, 3, 8, 4, 1, 6] }: { values?: number[] }) {
-  const days = ["S", "M", "T", "W", "T", "F", "S"];
-  const max = Math.max(...values, 10);
-  return (
-    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", height: "42px", width: "100%", paddingTop: "4px" }}>
-      {values.map((v, idx) => {
-        const heightPct = (v / max) * 100;
-        const isPeak = v === Math.max(...values);
-        return (
-          <div key={idx} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "3px", flex: 1 }}>
-            <div style={{ position: "relative", height: "26px", width: "2px", background: "rgba(15, 41, 74, 0.12)", display: "flex", alignItems: "flex-end" }}>
+    <HeroVisualBox hasNotch={hasNotch}>
+      <div className={styles.funnelWrap} aria-label="Funil comercial do mês">
+        {FUNNEL_ITEMS.map((item, idx) => (
+          <div className={styles.funnelRow} key={item.label}>
+            <span className={styles.funnelLabel}>{item.label}</span>
+            <div className={styles.funnelBarTrack}>
               <div
+                className={styles.funnelBar}
                 style={{
-                  position: "absolute",
-                  bottom: `${heightPct}%`,
-                  left: "50%",
-                  transform: "translate(-50%, 50%)",
-                  width: isPeak ? "9px" : "6px",
-                  height: isPeak ? "9px" : "6px",
-                  borderRadius: "50%",
-                  background: isPeak ? "#00A3FF" : "#0F294A",
-                  boxShadow: isPeak ? "0 0 8px rgba(0, 163, 255, 0.6)" : "none",
+                  width: item.width,
+                  backgroundColor: item.bg,
+                  animationDelay: `${idx * 90}ms`,
                 }}
               />
+              <span
+                className={styles.funnelCount}
+                style={{ animationDelay: `${idx * 90 + 180}ms` }}
+              >
+                {item.count}
+              </span>
             </div>
-            <span style={{ fontSize: "9.5px", color: isPeak ? "#00A3FF" : "rgba(15, 41, 74, 0.6)", fontWeight: isPeak ? 600 : 400 }}>
-              {days[idx]}
-            </span>
           </div>
-        );
-      })}
-    </div>
+        ))}
+        <p className={styles.funnelFootnote}>Conversão de lead para venda: 5,5%</p>
+      </div>
+    </HeroVisualBox>
   );
 }
 
-// 8. Barra de Funil Por Etapas (Onboarding / Implantação)
-function StepFunnelProgress({ currentStep = 3 }: { currentStep?: number }) {
-  const steps = ["Triagem", "Análise", "Auditoria", "Concluído"];
+function OperationsLineChart({ hasNotch }: { hasNotch: boolean }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "6px", width: "100%" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-        {steps.map((s, idx) => {
-          const isDone = idx < currentStep;
-          const isCurrent = idx === currentStep - 1;
-          return (
-            <div
-              key={s}
-              style={{
-                flex: 1,
-                height: "6px",
-                borderRadius: "999px",
-                background: isDone
-                  ? isCurrent
-                    ? "#00A3FF"
-                    : "#10b981"
-                  : "rgba(15, 41, 74, 0.1)",
-                transition: "all 0.3s ease",
-              }}
+    <HeroVisualBox hasNotch={hasNotch}>
+      <div className={styles.opChartWrap} aria-label="Ordens concluídas versus planejadas na semana">
+        <div className={styles.opLegend}>
+          <span className={styles.opLegendItem}>
+            <span className={styles.opDotSolid} />
+            <span>Concluídas</span>
+          </span>
+          <span className={styles.opLegendItem}>
+            <span className={styles.opDotRing} />
+            <span>Planejadas</span>
+          </span>
+        </div>
+
+        <div className={styles.opChartArea}>
+          <span className={styles.opCalloutPlan}>64 planejadas</span>
+          <span className={styles.opCalloutDone}>58 concluídas</span>
+
+          <svg
+            width="100%"
+            height="100%"
+            viewBox="0 0 600 186"
+            fill="none"
+            preserveAspectRatio="none"
+          >
+            <defs>
+              <linearGradient id="dashOpArea" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#00af88" stopOpacity="0.2" />
+                <stop offset="100%" stopColor="#00af88" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <text x="12" y="42" fill="#596e6e" fontSize="11">60</text>
+            <text x="12" y="88" fill="#596e6e" fontSize="11">40</text>
+            <text x="12" y="134" fill="#596e6e" fontSize="11">20</text>
+
+            <line x1="36" y1="38" x2="600" y2="38" stroke="rgba(0,51,51,0.06)" strokeWidth="1" />
+            <line x1="36" y1="84" x2="600" y2="84" stroke="rgba(0,51,51,0.06)" strokeWidth="1" />
+            <line x1="36" y1="130" x2="600" y2="130" stroke="rgba(0,51,51,0.06)" strokeWidth="1" />
+
+            <line className={styles.animGuideRise} x1="358" y1="12" x2="358" y2="182" stroke="#afc2c2" strokeWidth="1.5" />
+
+            <path
+              className={styles.animAreaFade}
+              d="M 36 74 C 96 56, 134 36, 194 58 C 254 80, 300 62, 358 50 C 418 40, 470 50, 520 96 C 555 128, 578 144, 600 156 L 600 186 L 36 186 Z"
+              fill="url(#dashOpArea)"
             />
-          );
-        })}
-      </div>
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "10px", color: "rgba(15, 41, 74, 0.6)" }}>
-        <span>Onboarding (Etapa {currentStep}/4)</span>
-        <span style={{ fontWeight: 500, color: "#059669" }}>75% concluído</span>
-      </div>
-    </div>
-  );
-}
-
-// 9. Comparação Dual-Tone de Créditos GD (Injetado vs Compensado)
-function DualToneComparisonBar() {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "5px", width: "100%" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px" }}>
-        <span style={{ color: "rgba(15, 41, 74, 0.65)" }}>Injetados: <strong style={{ color: "#00A3FF" }}>320 MWh</strong></span>
-        <span style={{ color: "rgba(15, 41, 74, 0.65)" }}>Compensados: <strong style={{ color: "#10b981" }}>295 MWh</strong></span>
-      </div>
-      <div style={{ position: "relative", height: "8px", borderRadius: "999px", background: "rgba(15, 41, 74, 0.08)", overflow: "hidden" }}>
-        <div style={{ width: "100%", height: "100%", background: "#00A3FF", opacity: 0.3, borderRadius: "999px" }} />
-        <div style={{ position: "absolute", top: 0, left: 0, width: "92%", height: "100%", background: "#10b981", borderRadius: "999px" }} />
-      </div>
-    </div>
-  );
-}
-
-// 10. Relógio de Velocidade / Speedometer Clock
-function SpeedometerClockArc({ label = "1,8 dias", subtitle = "Tempo Médio" }: { label?: string; subtitle?: string }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: "10px", width: "100%" }}>
-      <div style={{ position: "relative", width: 34, height: 34, display: "grid", placeItems: "center" }}>
-        <svg width="34" height="34" viewBox="0 0 34 34">
-          <circle cx="17" cy="17" r="13" fill="none" stroke="rgba(15, 41, 74, 0.1)" strokeWidth="3" strokeDasharray="60 25" />
-          <circle cx="17" cy="17" r="13" fill="none" stroke="#10b981" strokeWidth="3" strokeDasharray="55 30" strokeDashoffset="8" strokeLinecap="round" />
-        </svg>
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2.5" style={{ position: "absolute" }}>
-          <circle cx="12" cy="12" r="10" />
-          <polyline points="12 6 12 12 16 14" />
-        </svg>
-      </div>
-      <div>
-        <div style={{ fontSize: "14px", fontWeight: 600, color: "#0F294A" }}>{label}</div>
-        <div style={{ fontSize: "10.5px", color: "rgba(15, 41, 74, 0.55)" }}>{subtitle}</div>
-      </div>
-    </div>
-  );
-}
-
-// Dados Fictícios de Clientes e Transações OPM para a Plugga
-const PLUGGA_CLIENT_TRANSACTIONS = [
-  {
-    id: "tx-p1",
-    activity: "Hospital São Lucas • Gestão de Fatura & GD",
-    user: "HSL",
-    role: "Cliente Corporativo",
-    price: "R$ 48.500,00",
-    date: "18 Abr 2026",
-    status: "active",
-    statusLabel: "Economia Ativa",
-  },
-  {
-    id: "tx-p2",
-    activity: "Grupo Alvorada • Geração Distribuída Compensada",
-    user: "GA",
-    role: "Contrato OPM Premium",
-    price: "R$ 112.300,00",
-    date: "17 Abr 2026",
-    status: "active",
-    statusLabel: "Economia Ativa",
-  },
-  {
-    id: "tx-p3",
-    activity: "Indústria Matarazzo • Auditoria Tarifária & Erros",
-    user: "IM",
-    role: "Auditoria Contínua",
-    price: "R$ 24.620,00",
-    date: "15 Abr 2026",
-    status: "pending",
-    statusLabel: "Em Contestação",
-  },
-  {
-    id: "tx-p4",
-    activity: "Rede Supermercados Viva • OPM de Energia & Relatório",
-    user: "SV",
-    role: "Cliente Multiusina",
-    price: "R$ 67.800,00",
-    date: "14 Abr 2026",
-    status: "active",
-    statusLabel: "Economia Ativa",
-  },
-];
-
-const WAZE_TRANSACTIONS = [
-  {
-    id: "tx-w1",
-    activity: "Usina Solar Park 1 • Repasse de Crédito",
-    user: "USP",
-    role: "Geradora GD",
-    price: "R$ 85.400,00",
-    date: "18 Abr 2026",
-    status: "active",
-    statusLabel: "Ativo",
-  },
-  {
-    id: "tx-w2",
-    activity: "Consórcio Verde • Rateio de Energia",
-    user: "CV",
-    role: "Consorciado",
-    price: "R$ 42.100,00",
-    date: "16 Abr 2026",
-    status: "active",
-    statusLabel: "Ativo",
-  },
-];
-
-// ==========================================
-// CARD IMUTÁVEL: DECISÕES DE HOJE (COCKPIT CEO)
-// ==========================================
-function DecisoesDeHojeCard() {
-  return (
-    <div
-      className="plg-cartao"
-      style={{
-        position: "relative",
-        marginTop: "24px",
-        padding: "11px",
-        display: "flex",
-        flexDirection: "column",
-        borderRadius: "24px",
-        background: "linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.08) 100%)",
-        border: "1px solid rgba(255, 255, 255, 0.25)",
-      }}
-    >
-      <div
-        style={{
-          marginTop: "-35px",
-          padding: "20px 22px",
-          borderRadius: "20px",
-          background: "linear-gradient(155deg, #0A192F 0%, #0F2B4A 60%, #051329 100%)",
-          backdropFilter: "blur(24px)",
-          WebkitBackdropFilter: "blur(24px)",
-          color: "#FFFFFF",
-          display: "flex",
-          flexDirection: "column",
-          gap: "16px",
-          boxShadow: "0 18px 45px rgba(5, 19, 41, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12)",
-          border: "1px solid rgba(0, 163, 255, 0.25)",
-        }}
-      >
-        <div>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 500, color: "#FFFFFF", letterSpacing: "-0.01em" }}>
-              Decisões de hoje
-            </h3>
-            <span style={{ fontSize: "12px", fontWeight: 400, color: "rgba(255, 255, 255, 0.55)" }}>
-              19 itens
-            </span>
-          </div>
-          <p style={{ margin: "4px 0 0 0", fontSize: "11.5px", color: "rgba(255, 255, 255, 0.65)", lineHeight: "1.35" }}>
-            Demandas prioritárias que exigem sua atuação hoje.
-          </p>
+            <path
+              className={styles.animAreaFade}
+              style={{ animationDelay: "140ms" }}
+              d="M 36 60 C 96 42, 134 28, 194 46 C 254 64, 300 48, 358 34 C 418 24, 470 38, 520 82 C 555 112, 578 132, 600 146"
+              stroke="#7fb8ae"
+              strokeWidth="2"
+              strokeDasharray="5 5"
+              fill="none"
+            />
+            <path
+              className={styles.animLineDraw}
+              pathLength={1}
+              d="M 36 74 C 96 56, 134 36, 194 58 C 254 80, 300 62, 358 50 C 418 40, 470 50, 520 96 C 555 128, 578 144, 600 156"
+              stroke="#00af88"
+              strokeWidth="2.5"
+              fill="none"
+            />
+            <circle className={styles.animDotPop} style={{ animationDelay: "460ms" }} cx="358" cy="34" r="4.5" fill="#ffffff" stroke="#7fb8ae" strokeWidth="2" />
+            <circle className={styles.animDotPop} style={{ animationDelay: "520ms" }} cx="358" cy="50" r="5" fill="#00af88" stroke="#ffffff" strokeWidth="2" />
+          </svg>
         </div>
 
-        {/* Lista Minimalista dos 5 Itens das Decisões de Hoje */}
-        <div style={{ display: "flex", flexDirection: "column" }}>
-          {/* Item 1: Faturas com inconsistência */}
-          <div
-            className="plg-item"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "10px 0",
-              borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "11px" }}>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "#00A3FF", flexShrink: 0 }}>
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" y1="8" x2="12" y2="12" />
-                <line x1="12" y1="16" x2="12.01" y2="16" />
-              </svg>
-              <div>
-                <div style={{ fontSize: "13px", fontWeight: 500, color: "#FFFFFF" }}>
-                  Faturas com inconsistência
-                </div>
-                <div style={{ fontSize: "11px", color: "rgba(255, 255, 255, 0.55)", marginTop: "1px" }}>
-                  divergência de tarifa / cobrança
-                </div>
-              </div>
-            </div>
-            <span style={{ fontSize: "13px", fontWeight: 500, color: "#00A3FF", marginLeft: "auto" }}>
-              3
+        <div className={styles.opXAxis}>
+          {WEEK_DAYS.map((day) => (
+            <span key={day.label} className={day.active ? styles.opXAxisActive : undefined}>
+              {day.label}
             </span>
-          </div>
-
-          {/* Item 2: Relatórios aguardando envio */}
-          <div
-            className="plg-item"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "10px 0",
-              borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "11px" }}>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "rgba(255, 255, 255, 0.70)", flexShrink: 0 }}>
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <line x1="12" y1="18" x2="12" y2="12" />
-                <polyline points="9 15 12 12 15 15" />
-              </svg>
-              <div>
-                <div style={{ fontSize: "13px", fontWeight: 500, color: "rgba(255, 255, 255, 0.90)" }}>
-                  Relatórios aguardando envio
-                </div>
-                <div style={{ fontSize: "11px", color: "rgba(255, 255, 255, 0.55)", marginTop: "1px" }}>
-                  consolidados prontos para cliente
-                </div>
-              </div>
-            </div>
-            <span style={{ fontSize: "13px", fontWeight: 500, color: "rgba(255, 255, 255, 0.80)", marginLeft: "auto" }}>
-              5
-            </span>
-          </div>
-
-          {/* Item 3: Clientes sem atualização */}
-          <div
-            className="plg-item"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "10px 0",
-              borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "11px" }}>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "rgba(255, 255, 255, 0.70)", flexShrink: 0 }}>
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
-              <div>
-                <div style={{ fontSize: "13px", fontWeight: 500, color: "rgba(255, 255, 255, 0.90)" }}>
-                  Clientes sem atualização
-                </div>
-                <div style={{ fontSize: "11px", color: "rgba(255, 255, 255, 0.55)", marginTop: "1px" }}>
-                  unidades consumidoras pendentes
-                </div>
-              </div>
-            </div>
-            <span style={{ fontSize: "13px", fontWeight: 500, color: "rgba(255, 255, 255, 0.80)", marginLeft: "auto" }}>
-              2
-            </span>
-          </div>
-
-          {/* Item 4: Oportunidades comerciais quentes */}
-          <div
-            className="plg-item"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "10px 0",
-              borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "11px" }}>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "#f59e0b", flexShrink: 0 }}>
-                <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 3.5z" />
-              </svg>
-              <div>
-                <div style={{ fontSize: "13px", fontWeight: 500, color: "rgba(255, 255, 255, 0.90)" }}>
-                  Oportunidades quentes
-                </div>
-                <div style={{ fontSize: "11px", color: "rgba(255, 255, 255, 0.55)", marginTop: "1px" }}>
-                  propostas OPM em fechamento
-                </div>
-              </div>
-            </div>
-            <span style={{ fontSize: "13px", fontWeight: 500, color: "#f59e0b", marginLeft: "auto" }}>
-              4
-            </span>
-          </div>
-
-          {/* Item 5: Aprovações de compras e pedidos */}
-          <div
-            className="plg-item"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "10px 0 2px 0",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "11px" }}>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "#00AF88", flexShrink: 0 }}>
-                <path d="M9 11l3 3L22 4" />
-                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-              </svg>
-              <div>
-                <div style={{ fontSize: "13px", fontWeight: 500, color: "rgba(255, 255, 255, 0.90)" }}>
-                  Aprovações de compras
-                </div>
-                <div style={{ fontSize: "11px", color: "rgba(255, 255, 255, 0.55)", marginTop: "1px" }}>
-                  pedidos e cotações pendentes
-                </div>
-              </div>
-            </div>
-            <span style={{ fontSize: "13px", fontWeight: 500, color: "#00AF88", marginLeft: "auto" }}>
-              5
-            </span>
-          </div>
+          ))}
         </div>
-
-        <button
-          type="button"
-          style={{
-            width: "100%",
-            height: "38px",
-            borderRadius: "999px",
-            background: "rgba(0, 163, 255, 0.16)",
-            backdropFilter: "blur(12px)",
-            border: "1px solid rgba(0, 163, 255, 0.30)",
-            color: "#FFFFFF",
-            fontSize: "12.5px",
-            fontWeight: 500,
-            cursor: "pointer",
-            transition: "all 0.2s ease",
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "8px",
-            marginTop: "2px",
-          }}
-        >
-          Tratar pendências
-          <span style={{ fontSize: "12px", opacity: 0.9 }}>&rarr;</span>
-        </button>
       </div>
-    </div>
+    </HeroVisualBox>
   );
 }
 
-function DashboardContent({ health }: { health: HealthCheck | null }) {
-  void health;
-  const searchParams = useSearchParams();
-  const empresaParam = searchParams.get("empresa");
-  const isPlugga = empresaParam !== "waze";
+function buildNotchedCardPath(w: number, h: number, nw: number, nh: number, r = 22, ri = 24): string {
+  const safeR = Math.min(r, h / 2, (w - nw) / 2);
+  const safeRi = Math.min(ri, nh - safeR, nw - safeR);
+  return [
+    `M ${safeR} 0`,
+    `H ${w - nw - safeR}`,
+    `A ${safeR} ${safeR} 0 0 1 ${w - nw} ${safeR}`,
+    `V ${nh - safeRi}`,
+    `A ${safeRi} ${safeRi} 0 0 0 ${w - nw + safeRi} ${nh}`,
+    `H ${w - safeR}`,
+    `A ${safeR} ${safeR} 0 0 1 ${w} ${nh + safeR}`,
+    `V ${h - safeR}`,
+    `A ${safeR} ${safeR} 0 0 1 ${w - safeR} ${h}`,
+    `H ${safeR}`,
+    `A ${safeR} ${safeR} 0 0 1 0 ${h - safeR}`,
+    `V ${safeR}`,
+    `A ${safeR} ${safeR} 0 0 1 ${safeR} 0`,
+    "Z",
+  ].join(" ");
+}
 
-  const [activeTab] = useState<DashboardTab>("overview");
-  void PLUGGA_CLIENT_TRANSACTIONS;
-  void WAZE_TRANSACTIONS;
-
-  // Entrada da tela (PLU-325), como o Home do Penvo: título em máscara →
-  // indicadores saltando → cartões do cockpit → itens de lista → barras → pílulas.
+function DashboardContent({ health: _health }: { health: HealthCheck | null }) {
+  void _health;
+  const [activeTab, setActiveTab] = useState<HeroTab>("financeiro");
+  const { usuario } = useSessionUser();
   const raiz = useRef<HTMLDivElement>(null);
+  const heroCardRef = useRef<HTMLDivElement>(null);
+  const heroSize = useElementSize(heroCardRef);
+
+  const hasNotch = heroSize.w >= 820;
+  const heroBgPath = hasNotch
+    ? buildNotchedCardPath(heroSize.w, heroSize.h, 314, 70, 22, 24)
+    : `M 22 0 H ${heroSize.w - 22} A 22 22 0 0 1 ${heroSize.w} 22 V ${heroSize.h - 22} A 22 22 0 0 1 ${heroSize.w - 22} ${heroSize.h} H 22 A 22 22 0 0 1 0 ${heroSize.h - 22} V 22 A 22 22 0 0 1 22 0 Z`;
+
   useEntrada(raiz, (passos) => {
     const t = COREOGRAFIA.dashboard;
-    passos.titulos(".plg-titulo", t.titulo);
-    passos.itens(".plg-item-topo", t.acoes);
-    passos.kpis(".plg-kpi", t.kpis);
-    passos.cartoes(".plg-cockpit .shell-card, .plg-cockpit .plg-cartao", t.cartoes);
-    passos.itens(".plg-item", t.itens);
-    passos.barras(".plg-barra", t.barras);
-    passos.pilulas(".plg-pilula", t.pilulas);
-  }, { rota: "/" });
+    passos.titulos(".dashboard-cabecalho .plg-titulo", t.titulo);
+    passos.kpis(".dashboard-bento-card", t.kpis);
+  });
+
+  const primeiroNome = usuario?.name?.trim().split(/\s+/)[0] || "Plugga";
+
+  function handleExport() {
+    const rows = TAB_EXPORTS[activeTab];
+    const csv = rows.map((row) => row.map((cell) => `"${cell}"`).join(";")).join("\n");
+    const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `dashboard-${activeTab}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
 
   return (
-    <div ref={raiz} data-plg-raiz="" data-plg-aguarda="" className="dashboard-view" style={{ display: "flex", flexDirection: "column", gap: "22px" }}>
-      {/* 1. Cabeçalho de Boas-Vindas & Ações Principais (Alinhados com Título e Subtítulo) */}
-      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: "16px", flexWrap: "wrap" }}>
-        <div>
-          <h1
-            style={{
-              fontSize: "30px",
-              fontWeight: 400,
-              color: "#0F294A",
-              margin: "0 0 4px 0",
-              fontFamily: 'var(--font-articulat), "Articulat CF", sans-serif',
-              letterSpacing: "-0.01em",
-            }}
-          >
-            <span className="plg-mascara"><span className="plg-titulo">Bem-vindo, <strong style={{ fontWeight: 500, color: "#0F294A" }}>André</strong></span></span>
+    <div
+      ref={raiz}
+      data-plg-raiz=""
+      data-plg-aguarda=""
+      className={`${styles.dashboard} dashboard-root`}
+    >
+      {/* Cabeçalho da página */}
+      <header className={`${styles.headerRow} dashboard-cabecalho`}>
+        <div className={styles.titleBlock}>
+          <h1 className={styles.greeting}>
+            <Mascara>{`Bom dia, ${primeiroNome}`}</Mascara>
           </h1>
-          <p
-            style={{
-              fontSize: "13.5px",
-              color: "rgba(15, 41, 74, 0.65)",
-              margin: 0,
-              fontFamily: 'var(--font-articulat), "Articulat CF", sans-serif',
-            }}
-          >
-            <span className="plg-mascara"><span className="plg-titulo">Aqui está a visão clara do desempenho de suas operações e estrutura OPM</span></span>
+          <p className={styles.subtitle}>
+            Abril de 2026 · R$ 1,52 mi faturados · 72% da meta
           </p>
         </div>
 
-        {/* Grupo de Botões Alinhados à Direita com o Título */}
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <button
-            className="button button--secondary plg-item-topo"
-            type="button"
-            style={{
-              height: "40px",
-              padding: "0 18px",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "8px",
-              fontSize: "13px",
-              boxSizing: "border-box",
-              cursor: "pointer",
-            }}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
-            Exportar
+        <div className={styles.headerActions}>
+          <button type="button" className={styles.secondaryBtn} onClick={handleExport}>
+            <Download size={16} strokeWidth={1.8} aria-hidden="true" />
+            <span>Exportar</span>
           </button>
+          <Link href="/comercial/pipelines" className={styles.primaryBtn}>
+            <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
+            <span>Nova proposta</span>
+          </Link>
+        </div>
+      </header>
 
-          <button
-            className="button button--primary plg-item-topo"
-            type="button"
-            style={{
-              height: "40px",
-              padding: "0 20px",
-              borderRadius: "999px",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "8px",
-              fontSize: "13px",
-              fontWeight: 500,
-              boxSizing: "border-box",
-              cursor: "pointer",
-            }}
+      {/* Hero Bento Card + "19 decisões aguardam" */}
+      <section className={`${styles.heroWrap} dashboard-bento-card`} aria-label="Resumo do mês">
+        <div className={styles.decisionsPocket}>
+          <Link href="/financeiro/lancamentos" className={styles.decisionsCard}>
+            <span className={styles.decisionsIcon} aria-hidden="true">
+              <CircleCheck size={18} strokeWidth={1.9} />
+            </span>
+            <span className={styles.decisionsText}>
+              <strong className={styles.decisionsTitle}>19 decisões aguardam</strong>
+              <span className={styles.decisionsSub}>faturas, propostas e compras</span>
+            </span>
+            <span className={styles.accentArrowBtn} aria-hidden="true">
+              <ArrowUpRight size={18} strokeWidth={2} />
+            </span>
+          </Link>
+        </div>
+
+        <div ref={heroCardRef} className={styles.heroCard}>
+          <svg
+            className={styles.heroNotchBg}
+            viewBox={`0 0 ${heroSize.w} ${heroSize.h}`}
+            fill="none"
+            aria-hidden="true"
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-            {isPlugga ? "Nova Operação OPM" : "Novo Contrato GD"}
-          </button>
-        </div>
-      </div>
-
-      {/* EXECUTIVE KPI STRIP (4 Mini-Indicadores de Topo - Pulso Rápido) */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: "16px" }}>
-        {/* KPI 1: Faturamento Líquido (Mês/Proj) */}
-        <ShellCard className="plg-kpi plg-lift" style={{ padding: "20px", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "10px" }}>
-            <div style={{ width: 36, height: 36, borderRadius: "50%", background: "rgba(0, 163, 255, 0.1)", display: "grid", placeItems: "center", color: "#00A3FF" }}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <line x1="12" y1="1" x2="12" y2="23" />
-                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-              </svg>
-            </div>
-            <span className="plg-pilula" style={{ fontSize: "11px", fontWeight: 500, color: "#059669", background: "rgba(16, 185, 129, 0.1)", padding: "3px 8px", borderRadius: "999px" }}>
-              +12.4% vs ant.
-            </span>
-          </div>
-          <div>
-            <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>
-              Faturamento Líquido (Mês)
-            </span>
-            <div style={{ fontSize: "26px", fontWeight: 500, color: "#0F294A", marginTop: "4px", letterSpacing: "-0.02em" }}>
-              R$ 1.520.000
-            </div>
-            <span style={{ fontSize: "11.5px", color: "rgba(15, 41, 74, 0.55)", marginTop: "2px", display: "block" }}>
-              Projeção: <strong style={{ color: "#00A3FF", fontWeight: 500 }}>R$ 2.100.000</strong> (Meta 92%)
-            </span>
-          </div>
-        </ShellCard>
-
-        {/* KPI 2: EBITDA Consolidado (R$ & %) */}
-        <ShellCard className="plg-kpi plg-lift" style={{ padding: "20px", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "10px" }}>
-            <div style={{ width: 36, height: 36, borderRadius: "50%", background: "rgba(16, 185, 129, 0.1)", display: "grid", placeItems: "center", color: "#10b981" }}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
-              </svg>
-            </div>
-            <span className="plg-pilula" style={{ fontSize: "11px", fontWeight: 500, color: "#059669", background: "rgba(16, 185, 129, 0.1)", padding: "3px 8px", borderRadius: "999px" }}>
-              +4.2% margem
-            </span>
-          </div>
-          <div>
-            <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>
-              EBITDA Consolidado
-            </span>
-            <div style={{ fontSize: "26px", fontWeight: 500, color: "#0F294A", marginTop: "4px", letterSpacing: "-0.02em" }}>
-              R$ 412.000
-            </div>
-            <span style={{ fontSize: "11.5px", color: "rgba(15, 41, 74, 0.55)", marginTop: "2px", display: "block" }}>
-              Margem Operacional: <strong style={{ color: "#059669", fontWeight: 500 }}>27,1%</strong> (Meta: 25%)
-            </span>
-          </div>
-        </ShellCard>
-
-        {/* KPI 3: Pipeline em Vendas */}
-        <ShellCard className="plg-kpi plg-lift" style={{ padding: "20px", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "10px" }}>
-            <div style={{ width: 36, height: 36, borderRadius: "50%", background: "rgba(245, 158, 11, 0.1)", display: "grid", placeItems: "center", color: "#f59e0b" }}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
-            </div>
-            <span className="plg-pilula" style={{ fontSize: "11px", fontWeight: 500, color: "#f59e0b", background: "rgba(245, 158, 11, 0.1)", padding: "3px 8px", borderRadius: "999px" }}>
-              Conv. 61,9%
-            </span>
-          </div>
-          <div>
-            <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>
-              Pipeline em Vendas
-            </span>
-            <div style={{ fontSize: "26px", fontWeight: 500, color: "#0F294A", marginTop: "4px", letterSpacing: "-0.02em" }}>
-              R$ 8.950.000
-            </div>
-            <span style={{ fontSize: "11.5px", color: "rgba(15, 41, 74, 0.55)", marginTop: "2px", display: "block" }}>
-              138 propostas • <strong style={{ color: "#0F294A", fontWeight: 500 }}>R$ 64,8k</strong> ticket médio
-            </span>
-          </div>
-        </ShellCard>
-
-        {/* KPI 4: SLA Geral (%) */}
-        <ShellCard className="plg-kpi plg-lift" style={{ padding: "20px", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "10px" }}>
-            <div style={{ width: 36, height: 36, borderRadius: "50%", background: "rgba(16, 185, 129, 0.1)", display: "grid", placeItems: "center", color: "#10b981" }}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                <polyline points="22 4 12 14.01 9 11.01" />
-              </svg>
-            </div>
-            <span className="plg-pilula" style={{ fontSize: "11px", fontWeight: 500, color: "#059669", background: "rgba(16, 185, 129, 0.1)", padding: "3px 8px", borderRadius: "999px" }}>
-              Meta: 90%
-            </span>
-          </div>
-          <div>
-            <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>
-              SLA Operacional Geral
-            </span>
-            <div style={{ fontSize: "26px", fontWeight: 500, color: "#0F294A", marginTop: "4px", letterSpacing: "-0.02em" }}>
-              91,4%
-            </div>
-            <span style={{ fontSize: "11.5px", color: "rgba(15, 41, 74, 0.55)", marginTop: "2px", display: "block" }}>
-              268 de 290 entregas no prazo acordado
-            </span>
-          </div>
-        </ShellCard>
-      </div>
-
-      {/* ABA 1: VISÃO GERAL — COCKPIT EXECUTIVO DO CEO */}
-      {activeTab === "overview" && (
-        <div className="plg-cockpit" style={{ display: "flex", flexDirection: "column", gap: "18px", width: "100%" }}>
-          {/* BLOCO SUPERIOR: DUAS COLUNAS (FINANCEIRO & DECISÕES) */}
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.85fr) minmax(320px, 1fr)", gap: "18px", alignItems: "start", width: "100%" }}>
-            {/* Coluna Esquerda Superior */}
-            <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-              <DREProjectionCard />
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "16px" }}>
-                <MargensLucroCard />
-                <CustosTributosCard />
-              </div>
+            <path
+              d={heroBgPath}
+              fill="rgba(255, 255, 255, 0.84)"
+              stroke="rgba(255, 255, 255, 0.96)"
+              strokeWidth="1.5"
+            />
+          </svg>
+          <div className={styles.heroSummary}>
+            <div className={styles.tabsRow} role="tablist" aria-label="Visões do resumo">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "financeiro"}
+                className={`${styles.tabBtn}${activeTab === "financeiro" ? ` ${styles.tabBtnActive}` : ""}`}
+                onClick={() => setActiveTab("financeiro")}
+              >
+                <CreditCard size={14} strokeWidth={1.8} aria-hidden="true" />
+                <span>Financeiro</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "comercial"}
+                className={`${styles.tabBtn}${activeTab === "comercial" ? ` ${styles.tabBtnActive}` : ""}`}
+                onClick={() => setActiveTab("comercial")}
+              >
+                <Target size={14} strokeWidth={1.8} aria-hidden="true" />
+                <span>Comercial</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "operacao"}
+                className={`${styles.tabBtn}${activeTab === "operacao" ? ` ${styles.tabBtnActive}` : ""}`}
+                onClick={() => setActiveTab("operacao")}
+              >
+                <HardHat size={14} strokeWidth={1.8} aria-hidden="true" />
+                <span>Operação</span>
+              </button>
             </div>
 
-            {/* Coluna Direita Superior */}
-            <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-              <DecisoesDeHojeCard />
-              <CashflowAgingCard />
-            </div>
-          </div>
-
-          {/* CARD EM LARGURA TOTAL (100%): PIPELINE & CONVERSÃO DE VENDAS */}
-          <PipelineConversaoCard />
-
-          {/* BLOCO INFERIOR: DUAS COLUNAS (OPERAÇÕES, ENGENHARIA & PRODUTIVIDADE) */}
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.85fr) minmax(320px, 1fr)", gap: "18px", alignItems: "start", width: "100%" }}>
-            {/* Coluna Esquerda Inferior */}
-            <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-              <GeracaoLeadsCard />
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "16px" }}>
-                <ProjetosAndamentoCard />
-                <GestaoOSCard />
-              </div>
-              <SLAEficienciaSetorCard />
-            </div>
-
-            {/* Coluna Direita Inferior */}
-            <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-              <GargalosOperacionaisCard />
-              <DesempenhoColaboradorCard />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ABA 2: OPERAÇÕES OPM */}
-      {activeTab === "operacoes" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-          <div>
-            <h2 style={{ fontSize: "20px", fontWeight: 500, color: "#0F294A", margin: "0 0 4px 0" }}>
-              Operações OPM • Gestão de Faturas & Processos Energéticos
-            </h2>
-            <p style={{ fontSize: "13px", color: "rgba(15, 41, 74, 0.65)", margin: 0 }}>
-              Painel operacional de acompanhamento detalhado das faturas, auditorias e solicitações em distribuidoras.
-            </p>
-          </div>
-
-          {/* Grid dos 10 Cards Operacionais OPM com Visualização Individualizada por Card */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: "16px" }}>
-            {/* Card 1: Faturas em Análise + Barra Segmentada */}
-            <ShellCard style={{ padding: "18px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "12px" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Faturas em Análise</span>
-                <span style={{ fontSize: "11px", fontWeight: 500, color: "#00A3FF", background: "rgba(0, 163, 255, 0.1)", padding: "2px 8px", borderRadius: "999px" }}>Em Auditoria</span>
-              </div>
-              <div>
-                <div style={{ fontSize: "22px", fontWeight: 500, color: "#0F294A", letterSpacing: "-0.01em" }}>48 faturas</div>
-                <span style={{ fontSize: "11.5px", color: "rgba(15, 41, 74, 0.55)", marginTop: "2px", display: "block" }}>em triagem e auditoria automática</span>
-              </div>
-              <SegmentedStackBar />
-            </ShellCard>
-
-            {/* Card 2: Relatórios Pendentes + Circular Donut Ring */}
-            <ShellCard style={{ padding: "18px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Relatórios Pendentes</span>
-                <div style={{ fontSize: "22px", fontWeight: 500, color: "#0F294A", letterSpacing: "-0.01em" }}>5 relatórios</div>
-                <span style={{ fontSize: "11.5px", color: "rgba(15, 41, 74, 0.55)" }}>aguardando envio ao cliente</span>
-                <span style={{ fontSize: "10.5px", fontWeight: 500, color: "#d97706", background: "rgba(245, 158, 11, 0.1)", padding: "2px 7px", borderRadius: "999px", width: "fit-content", marginTop: "2px" }}>Ação Própria</span>
-              </div>
-              <CircularDonutRing percentage={83.3} size={46} color="#f59e0b" />
-            </ShellCard>
-
-            {/* Card 3: Clientes em Implantação + Funnel Progress */}
-            <ShellCard style={{ padding: "18px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "12px" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Clientes em Implantação</span>
-                <span style={{ fontSize: "11px", fontWeight: 500, color: "#059669", background: "rgba(16, 185, 129, 0.1)", padding: "2px 8px", borderRadius: "999px" }}>Onboarding</span>
-              </div>
-              <div>
-                <div style={{ fontSize: "22px", fontWeight: 500, color: "#0F294A", letterSpacing: "-0.01em" }}>6 clientes</div>
-                <span style={{ fontSize: "11.5px", color: "rgba(15, 41, 74, 0.55)", marginTop: "2px", display: "block" }}>em onboarding de contrato OPM</span>
-              </div>
-              <StepFunnelProgress currentStep={3} />
-            </ShellCard>
-
-            {/* Card 4: Contratos em Gestão + Vertical Pillars Chart */}
-            <ShellCard style={{ padding: "18px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "12px" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Contratos em Gestão</span>
-                <span style={{ fontSize: "11px", fontWeight: 500, color: "#0F294A", background: "rgba(15, 41, 74, 0.08)", padding: "2px 8px", borderRadius: "999px" }}>Ativos</span>
-              </div>
-              <div>
-                <div style={{ fontSize: "22px", fontWeight: 500, color: "#0F294A", letterSpacing: "-0.01em" }}>45 contratos</div>
-                <span style={{ fontSize: "11.5px", color: "rgba(15, 41, 74, 0.55)", marginTop: "2px", display: "block" }}>sob gestão continuada de energia</span>
-              </div>
-              <VerticalPillarsChart values={[30, 45, 60, 50, 70, 85]} />
-            </ShellCard>
-
-            {/* Card 5: Solicitações Abertas + Dot Plot Chart */}
-            <ShellCard style={{ padding: "18px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "12px" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Solicitações Abertas</span>
-                <span style={{ fontSize: "11px", fontWeight: 500, color: "#00A3FF", background: "rgba(0, 163, 255, 0.1)", padding: "2px 8px", borderRadius: "999px" }}>Em Curso</span>
-              </div>
-              <div>
-                <div style={{ fontSize: "22px", fontWeight: 500, color: "#0F294A", letterSpacing: "-0.01em" }}>14 chamados</div>
-                <span style={{ fontSize: "11.5px", color: "rgba(15, 41, 74, 0.55)", marginTop: "2px", display: "block" }}>em andamento com suporte técnico</span>
-              </div>
-              <DotPlotChart values={[3, 6, 4, 9, 5, 2, 7]} />
-            </ShellCard>
-
-            {/* Card 6: Erros Encontrados + Soft Wavy Sparkline Red Alert */}
-            <ShellCard style={{ padding: "18px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "12px" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Erros em Faturas</span>
-                <span style={{ fontSize: "11px", fontWeight: 500, color: "#dc2626", background: "rgba(239, 68, 68, 0.1)", padding: "2px 8px", borderRadius: "999px" }}>Contestação</span>
-              </div>
-              <div>
-                <div style={{ fontSize: "22px", fontWeight: 500, color: "#0F294A", letterSpacing: "-0.01em" }}>3 inconsistências</div>
-                <span style={{ fontSize: "11.5px", color: "rgba(15, 41, 74, 0.55)", marginTop: "2px", display: "block" }}>cobradas indevidamente pela distribuidora</span>
-              </div>
-              <SoftWavySparkline color="#dc2626" />
-            </ShellCard>
-
-            {/* Card 7: Chamados Distribuidora + Speedometer Clock */}
-            <ShellCard style={{ padding: "18px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "12px" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Chamados Concessionária</span>
-                <span style={{ fontSize: "11px", fontWeight: 500, color: "#d97706", background: "rgba(245, 158, 11, 0.1)", padding: "2px 8px", borderRadius: "999px" }}>Distribuidora</span>
-              </div>
-              <SpeedometerClockArc label="8 abertos" subtitle="Prazo médio 48h" />
-            </ShellCard>
-
-            {/* Card 8: Créditos GD + Dual Tone Comparison Bar */}
-            <ShellCard style={{ padding: "18px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "12px" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Créditos GD Acompanhamento</span>
-                <span style={{ fontSize: "11px", fontWeight: 500, color: "#059669", background: "rgba(16, 185, 129, 0.1)", padding: "2px 8px", borderRadius: "999px" }}>Compensação</span>
-              </div>
-              <DualToneComparisonBar />
-            </ShellCard>
-
-            {/* Card 9: Unidades sem Fatura + Semicircular Gauge Arc */}
-            <ShellCard style={{ padding: "18px", display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "center" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Sem Fatura Recebida</span>
-                <span style={{ fontSize: "11px", fontWeight: 500, color: "#dc2626", background: "rgba(239, 68, 68, 0.1)", padding: "2px 8px", borderRadius: "999px" }}>Atraso</span>
-              </div>
-              <SemicircularGauge value={12} title="Índice de Atraso" />
-            </ShellCard>
-
-            {/* Card 10: Auditoria Energética + Circular Donut Ring */}
-            <ShellCard style={{ padding: "18px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Auditoria Energética</span>
-                <div style={{ fontSize: "22px", fontWeight: 500, color: "#0F294A", letterSpacing: "-0.01em" }}>4 estudos</div>
-                <span style={{ fontSize: "11.5px", color: "rgba(15, 41, 74, 0.55)" }}>enquadramento tarifário</span>
-                <span style={{ fontSize: "10.5px", fontWeight: 500, color: "#9333ea", background: "rgba(147, 51, 234, 0.1)", padding: "2px 7px", borderRadius: "999px", width: "fit-content", marginTop: "2px" }}>Estudo Fatura</span>
-              </div>
-              <CircularDonutRing percentage={75} size={46} color="#9333ea" />
-            </ShellCard>
-          </div>
-        </div>
-      )}
-
-      {/* ABA 3: MÉTRICAS CHAVE */}
-      {activeTab === "metricas" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-          <div>
-            <h2 style={{ fontSize: "20px", fontWeight: 500, color: "#0F294A", margin: "0 0 4px 0" }}>
-              Métricas Chave • Indicadores de Gestão & Performance Plugga
-            </h2>
-            <p style={{ fontSize: "13px", color: "rgba(15, 41, 74, 0.65)", margin: 0 }}>
-              KPIs de eficiência, economia acumulada, ticket médio e retornos contratuais.
-            </p>
-          </div>
-
-          {/* Grid dos 10 Cards de Métricas Chave com Gráficos Exclusivos */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: "16px" }}>
-            {/* Metric 1: Economia Média + Soft Wavy Sparkline */}
-            <ShellCard style={{ padding: "18px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "10px" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Economia Média por Cliente</span>
-                <span style={{ fontSize: "11px", fontWeight: 500, color: "#059669", background: "rgba(16, 185, 129, 0.1)", padding: "2px 8px", borderRadius: "999px" }}>Meta: R$ 10k</span>
-              </div>
-              <div>
-                <div style={{ fontSize: "22px", fontWeight: 500, color: "#0F294A", letterSpacing: "-0.01em" }}>R$ 11.550/mês</div>
-                <span style={{ fontSize: "11.5px", color: "rgba(15, 41, 74, 0.55)" }}>redução média por contrato</span>
-              </div>
-              <SoftWavySparkline color="#059669" />
-            </ShellCard>
-
-            {/* Metric 2: Economia Total + Vertical Pillars Chart */}
-            <ShellCard style={{ padding: "18px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "10px" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Economia Total Acumulada</span>
-                <span style={{ fontSize: "11px", fontWeight: 500, color: "#0F294A", background: "rgba(15, 41, 74, 0.08)", padding: "2px 8px", borderRadius: "999px" }}>Histórico Global</span>
-              </div>
-              <div>
-                <div style={{ fontSize: "22px", fontWeight: 500, color: "#0F294A", letterSpacing: "-0.01em" }}>R$ 5.480.000</div>
-                <span style={{ fontSize: "11.5px", color: "rgba(15, 41, 74, 0.55)" }}>total gerado aos clientes</span>
-              </div>
-              <VerticalPillarsChart values={[30, 50, 65, 75, 85, 100]} />
-            </ShellCard>
-
-            {/* Metric 3: Percentual Médio + Circular Donut Ring */}
-            <ShellCard style={{ padding: "18px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <div>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Percentual Médio de Redução</span>
-                <div style={{ fontSize: "24px", fontWeight: 500, color: "#0F294A", marginTop: "4px" }}>18,4%</div>
-                <span style={{ fontSize: "11.5px", color: "rgba(15, 41, 74, 0.55)" }}>economia na conta de luz</span>
-              </div>
-              <CircularDonutRing percentage={18.4} size={50} color="#00A3FF" />
-            </ShellCard>
-
-            {/* Metric 4: Ticket Médio + Segmented Stack Bar */}
-            <ShellCard style={{ padding: "18px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "10px" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Ticket Médio Plugga</span>
-                <span style={{ fontSize: "11px", fontWeight: 500, color: "#9333ea", background: "rgba(147, 51, 234, 0.1)", padding: "2px 8px", borderRadius: "999px" }}>MRR Sustentável</span>
-              </div>
-              <div>
-                <div style={{ fontSize: "22px", fontWeight: 500, color: "#0F294A", letterSpacing: "-0.01em" }}>R$ 3.400/mês</div>
-                <span style={{ fontSize: "11.5px", color: "rgba(15, 41, 74, 0.55)" }}>receita média por contrato</span>
-              </div>
-              <SegmentedStackBar />
-            </ShellCard>
-
-            {/* Metric 5: Receita Recorrente + Dot Plot Chart */}
-            <ShellCard style={{ padding: "18px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "10px" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Receita Recorrente Mensal</span>
-                <span style={{ fontSize: "11px", fontWeight: 500, color: "#059669", background: "rgba(16, 185, 129, 0.1)", padding: "2px 8px", borderRadius: "999px" }}>+8.2% este mês</span>
-              </div>
-              <div>
-                <div style={{ fontSize: "22px", fontWeight: 500, color: "#0F294A", letterSpacing: "-0.01em" }}>R$ 142.800</div>
-                <span style={{ fontSize: "11.5px", color: "rgba(15, 41, 74, 0.55)" }}>MRR total no período</span>
-              </div>
-              <DotPlotChart values={[4, 7, 5, 10, 8, 6, 9]} />
-            </ShellCard>
-
-            {/* Metric 6: Taxa de Retenção + Semicircular Gauge */}
-            <ShellCard style={{ padding: "18px", display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "center" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Taxa de Retenção (LTV)</span>
-                <span style={{ fontSize: "11px", fontWeight: 500, color: "#059669", background: "rgba(16, 185, 129, 0.1)", padding: "2px 8px", borderRadius: "999px" }}>Alta Retenção</span>
-              </div>
-              <SemicircularGauge value={98.6} title="Lealdade Contratual" />
-            </ShellCard>
-
-            {/* Metric 7: Tempo Médio de Entrega + Speedometer Clock Arc */}
-            <ShellCard style={{ padding: "18px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "10px" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Tempo de Entrega</span>
-                <span style={{ fontSize: "11px", fontWeight: 500, color: "#0F294A", background: "rgba(15, 41, 74, 0.08)", padding: "2px 8px", borderRadius: "999px" }}>&lt; 2.0 dias</span>
-              </div>
-              <SpeedometerClockArc label="1,8 dias" subtitle="Entrega de relatórios" />
-            </ShellCard>
-
-            {/* Metric 8: Faturas Auditadas + Step Funnel Progress */}
-            <ShellCard style={{ padding: "18px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "10px" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Faturas Auditadas</span>
-                <span style={{ fontSize: "11px", fontWeight: 500, color: "#00A3FF", background: "rgba(0, 163, 255, 0.1)", padding: "2px 8px", borderRadius: "999px" }}>100% Auditadas</span>
-              </div>
-              <div>
-                <div style={{ fontSize: "22px", fontWeight: 500, color: "#0F294A", letterSpacing: "-0.01em" }}>1.284 faturas</div>
-                <span style={{ fontSize: "11.5px", color: "rgba(15, 41, 74, 0.55)" }}>processadas no mês</span>
-              </div>
-              <StepFunnelProgress currentStep={4} />
-            </ShellCard>
-
-            {/* Metric 9: Valor Recuperado + Dual Tone Comparison Bar */}
-            <ShellCard style={{ padding: "18px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "10px" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Valor Recuperado</span>
-                <span style={{ fontSize: "11px", fontWeight: 500, color: "#059669", background: "rgba(16, 185, 129, 0.1)", padding: "2px 8px", borderRadius: "999px" }}>Recuperação Ativa</span>
-              </div>
-              <DualToneComparisonBar />
-            </ShellCard>
-
-            {/* Metric 10: Performance por Cliente + Semicircular Gauge */}
-            <ShellCard style={{ padding: "18px", display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "center" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
-                <span style={{ fontSize: "12px", fontWeight: 500, color: "rgba(15, 41, 74, 0.65)" }}>Performance Global</span>
-                <span style={{ fontSize: "11px", fontWeight: 500, color: "#059669", background: "rgba(16, 185, 129, 0.1)", padding: "2px 8px", borderRadius: "999px" }}>Excelente</span>
-              </div>
-              <SemicircularGauge value={94.2} title="Índice de Atingimento" />
-            </ShellCard>
-          </div>
-        </div>
-      )}
-
-      {/* ABA 4: RELATÓRIOS */}
-      {activeTab === "relatorios" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-          <div>
-            <h2 style={{ fontSize: "20px", fontWeight: 500, color: "#0F294A", margin: "0 0 4px 0" }}>
-              Relatórios • Central de Documentos & Auditorias Plugga
-            </h2>
-            <p style={{ fontSize: "13px", color: "rgba(15, 41, 74, 0.65)", margin: 0 }}>
-              Acesso rápido e exportação imediata dos relatórios consolidados de economia, faturas e auditorias.
-            </p>
-          </div>
-
-          {/* Grid dos 10 Cards/Atalhos de Relatórios */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "16px" }}>
-            {[
-              { title: "Relatório de Economia por Cliente", desc: "Detalhamento completo mês a mês da economia em R$ e kWh.", doc: "PDF • 2.4 MB" },
-              { title: "Relatório de Faturas Auditadas", desc: "Histórico de contas validadas e inconsistências detectadas.", doc: "XLSX • 1.8 MB" },
-              { title: "Relatório de Créditos de Energia", desc: "Balanço de geração distribuída e créditos compensados.", doc: "PDF • 3.1 MB" },
-              { title: "Relatório de Performance Mensal", desc: "Indicadores consolidados de eficiência energética e metas.", doc: "PDF • 1.5 MB" },
-              { title: "Relatório de Pendências com Distribuidora", desc: "Status de chamados e contestação de cobranças indevidas.", doc: "PDF • 1.1 MB" },
-              { title: "Relatório de Contratos Ativos", desc: "Vigência, cláusulas e vigência dos contratos OPM.", doc: "XLSX • 950 KB" },
-              { title: "Relatório de Oportunidades Comerciais", desc: "Mapeamento de potencial de expansão e nova economia.", doc: "PDF • 1.9 MB" },
-              { title: "Relatório de Inconsistências Encontradas", desc: "Registro detalhado de erros tarifários pela distribuidora.", doc: "PDF • 1.4 MB" },
-              { title: "Relatório Executivo Plugga", desc: "Resumo consolidado para conselho e diretoria executiva.", doc: "PDF • 4.2 MB" },
-              { title: "Relatório Consolidado Mensal", desc: "Visão 360° do ecossistema de gestão de energia no mês.", doc: "ZIP • 8.5 MB" },
-            ].map((r, idx) => (
-              <ShellCard key={idx} style={{ padding: "18px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: "14px" }}>
-                <div>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "6px" }}>
-                    <h4 style={{ margin: 0, fontSize: "14px", fontWeight: 500, color: "#0F294A" }}>{r.title}</h4>
-                    <span style={{ fontSize: "11px", color: "rgba(15, 41, 74, 0.5)", background: "rgba(15, 41, 74, 0.06)", padding: "2px 6px", borderRadius: "4px" }}>{r.doc}</span>
+            {activeTab === "financeiro" ? (
+              <>
+                <div className={styles.heroMetricGroup}>
+                  <p className={styles.heroMetricLabel}>Faturamento líquido</p>
+                  <p className={styles.heroMetricValue}>R$ 1,52 mi</p>
+                </div>
+                <div className={styles.progressGroup}>
+                  <div className={styles.progressTrack} aria-hidden="true">
+                    <div key="fin-prog" className={styles.progressFill} style={{ width: "72%" }} />
                   </div>
-                  <p style={{ margin: 0, fontSize: "12px", color: "rgba(15, 41, 74, 0.65)", lineHeight: "1.4" }}>{r.desc}</p>
+                  <div className={styles.progressMeta}>
+                    <span className={styles.progressMetaLeft}>72% da meta do mês</span>
+                    <span className={styles.progressMetaRight}>Projeção R$ 2,1 mi</span>
+                  </div>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <button
-                    type="button"
-                    style={{
-                      flex: 1,
-                      height: "32px",
-                      borderRadius: "999px",
-                      background: "rgba(0, 163, 255, 0.12)",
-                      border: "1px solid rgba(0, 163, 255, 0.25)",
-                      color: "#0070E0",
-                      fontSize: "12px",
-                      fontWeight: 500,
-                      cursor: "pointer",
-                      display: "inline-flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: "6px",
-                    }}
-                  >
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                      <polyline points="7 10 12 15 17 10" />
-                      <line x1="12" y1="15" x2="12" y2="3" />
-                    </svg>
-                    Baixar Relatório
-                  </button>
+                <div className={styles.miniRow}>
+                  <div className={styles.miniCard}>
+                    <span className={styles.miniIcon} aria-hidden="true">
+                      <Activity size={18} strokeWidth={1.8} />
+                    </span>
+                    <span className={styles.miniLabel}>EBITDA</span>
+                    <p className={styles.miniValue}>27,1%</p>
+                  </div>
+                  <div className={styles.miniCard}>
+                    <span className={styles.miniIcon} aria-hidden="true">
+                      <CreditCard size={18} strokeWidth={1.8} />
+                    </span>
+                    <span className={styles.miniLabel}>Margem líquida</span>
+                    <p className={styles.miniValue}>21,4%</p>
+                  </div>
                 </div>
-              </ShellCard>
-            ))}
+              </>
+            ) : activeTab === "comercial" ? (
+              <>
+                <div className={styles.heroMetricGroup}>
+                  <p className={styles.heroMetricLabel}>Vendas fechadas no mês</p>
+                  <p className={styles.heroMetricValue}>R$ 980 mil</p>
+                </div>
+                <div className={styles.progressGroup}>
+                  <div className={styles.progressTrack} aria-hidden="true">
+                    <div key="com-prog" className={styles.progressFill} style={{ width: "64%" }} />
+                  </div>
+                  <div className={styles.progressMeta}>
+                    <span className={styles.progressMetaLeft}>64% da meta do mês</span>
+                    <span className={styles.progressMetaRight}>Pipeline R$ 3,4 mi</span>
+                  </div>
+                </div>
+                <div className={styles.miniRow}>
+                  <div className={styles.miniCard}>
+                    <span className={styles.miniIcon} aria-hidden="true">
+                      <Target size={18} strokeWidth={1.8} />
+                    </span>
+                    <span className={styles.miniLabel}>Conversão</span>
+                    <p className={styles.miniValue}>23%</p>
+                  </div>
+                  <div className={styles.miniCard}>
+                    <span className={styles.miniIcon} aria-hidden="true">
+                      <CreditCard size={18} strokeWidth={1.8} />
+                    </span>
+                    <span className={styles.miniLabel}>Ticket médio</span>
+                    <p className={styles.miniValue}>R$ 42 mil</p>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className={styles.heroMetricGroup}>
+                  <p className={styles.heroMetricLabel}>Ordens concluídas no mês</p>
+                  <p className={styles.heroMetricValue}>312</p>
+                </div>
+                <div className={styles.progressGroup}>
+                  <div className={styles.progressTrack} aria-hidden="true">
+                    <div key="op-prog" className={styles.progressFill} style={{ width: "81%" }} />
+                  </div>
+                  <div className={styles.progressMeta}>
+                    <span className={styles.progressMetaLeft}>81% entregues no prazo</span>
+                    <span className={styles.progressMetaRight}>6 equipes em campo</span>
+                  </div>
+                </div>
+                <div className={styles.miniRow}>
+                  <div className={styles.miniCard}>
+                    <span className={styles.miniIcon} aria-hidden="true">
+                      <Clock size={18} strokeWidth={1.8} />
+                    </span>
+                    <span className={styles.miniLabel}>SLA médio</span>
+                    <p className={styles.miniValue}>2,4 dias</p>
+                  </div>
+                  <div className={styles.miniCard}>
+                    <span className={styles.miniIcon} aria-hidden="true">
+                      <RotateCcw size={18} strokeWidth={1.8} />
+                    </span>
+                    <span className={styles.miniLabel}>Retrabalho</span>
+                    <p className={styles.miniValue}>3,1%</p>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
+
+          {activeTab === "financeiro" ? (
+            <FinancialGrowthChart hasNotch={hasNotch} />
+          ) : activeTab === "comercial" ? (
+            <CommercialFunnelChart hasNotch={hasNotch} />
+          ) : (
+            <OperationsLineChart hasNotch={hasNotch} />
+          )}
         </div>
-      )}
+      </section>
+
+      {/* Grid Bento inferior — 3 colunas */}
+      <section className={styles.bentoGrid} aria-label="Indicadores operacionais e financeiros">
+        {/* Coluna 1: Contas do mês */}
+        <article className={`${styles.cardLight} dashboard-bento-card`}>
+          <div className={styles.cardHeader}>
+            <h2 className={styles.cardTitle}>Contas do mês</h2>
+          </div>
+
+          <div>
+            <p className={styles.kpiNum}>R$ 412 mil</p>
+            <p className={styles.kpiSub}>saldo projetado até 30 de abril</p>
+          </div>
+
+          <div className={styles.splitBar} aria-hidden="true">
+            <span className={styles.splitBarGreen} />
+            <span className={styles.splitBarGray} />
+          </div>
+
+          <div className={styles.accountsList}>
+            <div className={styles.accountRow}>
+              <span className={styles.dotGreen} aria-hidden="true" />
+              <div className={styles.accountText}>
+                <span className={styles.accountLabel}>A receber</span>
+                <span className={styles.accountCount}>42 lançamentos</span>
+              </div>
+              <span className={styles.accountAmount}>R$ 1,18 mi</span>
+            </div>
+            <div className={styles.accountRow}>
+              <span className={styles.dotGray} aria-hidden="true" />
+              <div className={styles.accountText}>
+                <span className={styles.accountLabel}>A pagar</span>
+                <span className={styles.accountCount}>5 para aprovar</span>
+              </div>
+              <span className={styles.accountAmount}>R$ 768 mil</span>
+            </div>
+          </div>
+
+          <div className={styles.alertPillRed}>
+            <CircleAlert size={16} strokeWidth={2} aria-hidden="true" />
+            <span className={styles.alertPillRedStrong}>R$ 64,2 mil vencidos</span>
+            <span className={styles.alertPillRedCount}>9 lançamentos</span>
+          </div>
+        </article>
+
+        {/* Coluna 2: Tarefas atrasadas */}
+        <article className={`${styles.cardDark} dashboard-bento-card`}>
+          <div className={styles.cardHeader}>
+            <h2 className={styles.cardTitle}>Tarefas atrasadas</h2>
+          </div>
+
+          <div className={styles.inlineTotal}>
+            <p className={styles.kpiNum}>14</p>
+            <span className={styles.kpiSub}>atrasadas em 3 departamentos</span>
+          </div>
+
+          <div className={styles.deptBox}>
+            <div className={styles.deptRow}>
+              <CreditCard size={16} strokeWidth={1.8} aria-hidden="true" />
+              <span className={styles.deptName}>Financeiro</span>
+              <span className={styles.deptCount}>6</span>
+            </div>
+            <div className={styles.deptRow}>
+              <HardHat size={16} strokeWidth={1.8} aria-hidden="true" />
+              <span className={styles.deptName}>Engenharia e Obras</span>
+              <span className={styles.deptCount}>5</span>
+            </div>
+            <div className={styles.deptRow}>
+              <Zap size={16} strokeWidth={1.8} aria-hidden="true" />
+              <span className={styles.deptName}>Energia e OPM</span>
+              <span className={styles.deptCount}>3</span>
+            </div>
+          </div>
+
+          <div className={styles.darkFooter}>
+            <div className={styles.darkFooterRow}>
+              <span>Concluídas hoje</span>
+              <span className={styles.darkFooterVal}>18 de 26</span>
+            </div>
+            <div className={styles.darkProgressTrack} aria-hidden="true">
+              <div className={styles.darkProgressFill} style={{ width: "69%" }} />
+            </div>
+          </div>
+        </article>
+
+        {/* Coluna 3: Ordens de serviço + Compras */}
+        <div className={styles.stackedCol}>
+          <article className={`${styles.cardLight} dashboard-bento-card`}>
+            <div className={styles.osHeader}>
+              <span className={styles.osBadgeIcon} aria-hidden="true">
+                <HardHat size={18} strokeWidth={1.8} />
+              </span>
+              <div className={styles.osHeaderText}>
+                <h2 className={styles.cardTitle}>Ordens de serviço</h2>
+                <span className={styles.kpiSub}>Engenharia e Obras</span>
+              </div>
+              <Link
+                href="/engenharia/ordens-de-servico"
+                className={`${styles.accentArrowBtn} ${styles.accentArrowBtnSm}`}
+                aria-label="Abrir ordens de serviço"
+              >
+                <ArrowUpRight size={16} strokeWidth={2} aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className={styles.osBottom}>
+              <div className={styles.inlineMetric}>
+                <p className={styles.kpiNum}>37</p>
+                <span className={styles.kpiSub}>em aberto</span>
+              </div>
+              <div className={styles.badgesRow}>
+                <span className={styles.pillRed}>4 atrasadas</span>
+                <span className={styles.pillAccent}>
+                  <span className={styles.dotAccent} aria-hidden="true" />
+                  <span>6 em campo</span>
+                </span>
+              </div>
+            </div>
+          </article>
+
+          <article className={`${styles.comprasCard} dashboard-bento-card`}>
+            <div>
+              <h2 className={styles.cardTitle}>Compras</h2>
+              <p className={styles.kpiSub}>Suprimentos</p>
+            </div>
+
+            <div className={styles.inlineMetric}>
+              <p className={styles.kpiNum}>11</p>
+              <span className={styles.kpiSub}>pedidos · R$ 48,6 mil</span>
+            </div>
+
+            <div className={styles.comprasFooter}>
+              <span className={styles.pillRed}>3 vencidos</span>
+            </div>
+
+            <img
+              src="/brand/dashboard-compras-3d.png"
+              alt=""
+              aria-hidden="true"
+              className={styles.comprasArt}
+            />
+          </article>
+        </div>
+      </section>
     </div>
   );
 }
 
 export function DashboardView({ health }: { health: HealthCheck | null }) {
   return (
-    <Suspense fallback={<div style={{ padding: "20px", color: "#0F294A" }}>Carregando dashboard...</div>}>
+    <Suspense fallback={<div style={{ padding: "20px", color: "#003333" }}>Carregando dashboard…</div>}>
       <DashboardContent health={health} />
     </Suspense>
   );

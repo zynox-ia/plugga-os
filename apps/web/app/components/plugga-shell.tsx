@@ -354,12 +354,13 @@ export function PluggaShell({
         onClick={() => setMobileNavOpen(false)}
       />
 
-      <aside
-        className={`${styles.sidebar} sidebar${mobileNavOpen ? ` ${styles.sidebarOpen} sidebar--open` : ""}${isCollapsed ? ` ${styles.sidebarCollapsed} sidebar--collapsed` : ""}`}
-        aria-label="Navegação principal"
-        id="main-navigation"
-        suppressHydrationWarning
-      >
+      <div className={styles.shellBody}>
+        <aside
+          className={`${styles.sidebar} sidebar${mobileNavOpen ? ` ${styles.sidebarOpen} sidebar--open` : ""}${isCollapsed ? ` ${styles.sidebarCollapsed} sidebar--collapsed` : ""}`}
+          aria-label="Navegação principal"
+          id="main-navigation"
+          suppressHydrationWarning
+        >
         <div className={`${styles.brandLockup} brand-lockup`}>
           <span
             className={`${styles.brandMark} brand-mark`}
@@ -467,9 +468,10 @@ export function PluggaShell({
         <main className={`${styles.mainContent} main-content`} id="main-content">
           {children}
         </main>
-
-        <AssistenteIA />
+        </div>
       </div>
+
+      <AssistenteIA />
 
       <GlobalSearchModal
         open={searchOpen}
