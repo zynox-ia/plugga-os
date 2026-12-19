@@ -2,11 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { LogOut, Settings, SlidersHorizontal, User } from "lucide-react";
 
 import { papelDoAcesso } from "@plugga/shared";
 
 import { ROTULO_DO_PAPEL } from "../lib/organizacao";
 import { useSessionUser } from "../lib/use-session-user";
+import styles from "./shell-figma.module.css";
 
 /**
  * Menu da conta, aberto pela engrenagem da barra superior. Reúne perfil,
@@ -19,8 +21,6 @@ export function UserMenu() {
   const { usuario } = useSessionUser();
   const container = useRef<HTMLDivElement>(null);
 
-  // Clique fora e Escape fecham: um menu que só fecha pelo próprio botão
-  // prende o usuário quando ele já mudou de ideia.
   useEffect(() => {
     if (!aberto) return;
 
@@ -64,9 +64,9 @@ export function UserMenu() {
   }
 
   return (
-    <div className="user-menu" ref={container}>
+    <div className={`${styles.popoverWrap} user-menu`} ref={container}>
       <button
-        className="topbar-icon"
+        className={styles.topbarIconBtn}
         type="button"
         onClick={alternarMenu}
         aria-haspopup="menu"
@@ -74,58 +74,55 @@ export function UserMenu() {
         aria-label="Abrir menu da conta"
         title="Conta e configurações"
       >
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="3.2" />
-          <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.88.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.7 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.7a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.7a1.7 1.7 0 0 0 1.88-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.3 9v.09a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03Z" />
-        </svg>
+        <Settings size={18} strokeWidth={1.7} aria-hidden="true" />
       </button>
 
       {aberto ? (
-        <div className="user-menu-panel" role="menu">
+        <div className={`${styles.popoverPanel} ${styles.userPanel}`} role="menu">
           {usuario ? (
-            <div className="user-menu-header">
-              <div className="user-menu-person">
-                <strong>{usuario.name}</strong>
-                <span className="user-menu-role-tag">{ROTULO_DO_PAPEL[papelDoAcesso(usuario.acesso)]}</span>
+            <div className={styles.userHeader}>
+              <div className={styles.userNameRow}>
+                <strong className={styles.userName}>{usuario.name}</strong>
+                <span className={styles.userRoleTag}>
+                  {ROTULO_DO_PAPEL[papelDoAcesso(usuario.acesso)]}
+                </span>
               </div>
-              <span>{usuario.email}</span>
+              <span className={styles.userEmail}>{usuario.email}</span>
             </div>
           ) : null}
 
-          <button className="user-menu-item" type="button" role="menuitem" onClick={() => irPara("/configuracoes?aba=perfil")}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="8" r="4" />
-              <path d="M4 21a8 8 0 0 1 16 0" />
-            </svg>
-            Meu perfil
-          </button>
-          <button className="user-menu-item" type="button" role="menuitem" onClick={() => irPara("/configuracoes")}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 6h10" />
-              <path d="M18 6h2" />
-              <path d="M14 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" />
-              <path d="M4 18h4" />
-              <path d="M12 18h8" />
-              <path d="M10 18a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" />
-            </svg>
-            Configurações
-          </button>
+          <div className={styles.userOptions}>
+            <button
+              className={styles.userItem}
+              type="button"
+              role="menuitem"
+              onClick={() => irPara("/configuracoes?aba=perfil")}
+            >
+              <User size={18} strokeWidth={1.7} aria-hidden="true" />
+              <span>Meu perfil</span>
+            </button>
+            <button
+              className={styles.userItem}
+              type="button"
+              role="menuitem"
+              onClick={() => irPara("/configuracoes")}
+            >
+              <SlidersHorizontal size={18} strokeWidth={1.7} aria-hidden="true" />
+              <span>Configurações</span>
+            </button>
 
-          <div className="user-menu-divider" role="separator" />
+            <div className={styles.userDivider} role="separator" />
 
-          <button
-            className="user-menu-item user-menu-item--danger"
-            type="button"
-            role="menuitem"
-            onClick={sair}
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M10 17l5-5-5-5" />
-              <path d="M15 12H3" />
-              <path d="M21 19V5a2 2 0 0 0-2-2h-6" />
-            </svg>
-            Sair
-          </button>
+            <button
+              className={`${styles.userItem} ${styles.userItemDanger}`}
+              type="button"
+              role="menuitem"
+              onClick={sair}
+            >
+              <LogOut size={18} strokeWidth={1.7} aria-hidden="true" />
+              <span>Sair</span>
+            </button>
+          </div>
         </div>
       ) : null}
     </div>

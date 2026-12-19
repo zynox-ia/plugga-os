@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { User } from "lucide-react";
+
 import { useSessionUser } from "../lib/use-session-user";
+import styles from "./shell-figma.module.css";
 
 /**
  * Cartão de quem está logado, no pé da barra lateral. Ocupa o lugar do antigo
@@ -20,13 +22,21 @@ export function SidebarUser() {
   const exibeUsuario = mounted ? usuario : null;
 
   return (
-    <div className="sidebar-user" suppressHydrationWarning>
-      <span className="sidebar-user-avatar" aria-hidden="true" suppressHydrationWarning>
-        <User size={16} strokeWidth={2} />
+    <div className={`${styles.sidebarUserCard} sidebar-user`} suppressHydrationWarning>
+      <span
+        className={`${styles.sidebarUserAvatar} sidebar-user-avatar`}
+        aria-hidden="true"
+        suppressHydrationWarning
+      >
+        <User size={18} strokeWidth={1.8} />
       </span>
-      <span className="sidebar-user-info" suppressHydrationWarning>
-        <strong suppressHydrationWarning>{exibeUsuario?.name ?? "Carregando…"}</strong>
-        <span suppressHydrationWarning>{exibeUsuario?.email ?? ""}</span>
+      <span className={`${styles.sidebarUserInfo} sidebar-user-info`} suppressHydrationWarning>
+        <strong className={styles.sidebarUserName} suppressHydrationWarning>
+          {exibeUsuario?.name ?? "Carregando…"}
+        </strong>
+        <span className={styles.sidebarUserEmail} suppressHydrationWarning>
+          {exibeUsuario?.email ?? ""}
+        </span>
       </span>
     </div>
   );
