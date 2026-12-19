@@ -15,6 +15,7 @@ export type AcoesDoNegocio = {
   /** `aoRecusar` recebe o motivo da recusa do servidor (ex.: pendências do processo Solar) quando o aviso do quadro não está visível. */
   moverEtapa: (negocio: Deal, etapaId: string, antesDeId?: string | null, origem?: DealTransitionOrigin, aoRecusar?: (mensagem: string) => void) => Promise<Deal | null>;
   abrirDetalhes: (negocio: Deal) => void;
+  editarLead?: (negocio: Deal) => void;
   atualizar: (negocio: Deal) => void;
   ganhar: (negocio: Deal, origem?: DealTransitionOrigin) => void;
   perder: (negocio: Deal, origem?: DealTransitionOrigin) => void;
@@ -38,11 +39,11 @@ export function BarraRolagemMinimalista({ containerRef, className = "" }: { cont
 
     const atualizar = () => {
       const { scrollLeft, scrollWidth, clientWidth } = el;
+      const larguraTrilho = trilhoRef.current?.clientWidth ?? 180;
       if (scrollWidth <= clientWidth + 2) {
-        setPosicao((p) => ({ ...p, visivel: false }));
+        setPosicao({ thumbWidth: larguraTrilho, thumbLeft: 0, visivel: true });
         return;
       }
-      const larguraTrilho = trilhoRef.current?.clientWidth ?? 380;
       const proporcaoVisivel = Math.min(1, clientWidth / scrollWidth);
       const thumbWidth = Math.max(48, larguraTrilho * proporcaoVisivel);
       const maxScroll = scrollWidth - clientWidth;

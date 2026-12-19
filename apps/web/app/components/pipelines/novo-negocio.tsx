@@ -4,40 +4,38 @@ import {
   cnpjValido,
   cpfValido,
   somenteDigitos,
-  type PipelinePerson,
   type Deal,
   type Pipeline,
+  type PipelinePerson,
 } from "@plugga/shared";
+import {
+  Building2,
+  ChevronDown,
+  Contact,
+  FileText,
+  GitBranch,
+  Kanban,
+  Mail,
+  Pencil,
+  Plus,
+  Save,
+  Smartphone,
+  User,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { useRef, useState } from "react";
 
 import { enviar, type ErroDoFormulario } from "../../lib/clientes";
 import { EMPRESAS_POR_ID } from "../../lib/organizacao";
-import {
-  Alert,
-  Button,
-  Dialog,
-  Heading,
-  IconLayers,
-  IconPlus,
-  IconUser,
-  IconUserPlus,
-  SelectField,
-  TextField,
-} from "../ui";
+import { Alert, Dialog } from "../ui";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
 } from "../ui/shadcn/select";
-
-function AvatarResponsavel({ nome }: { nome: string }) {
-  return (
-    <span className="ui-member-avatar ui-member-avatar--fallback" aria-hidden="true" title={nome}>
-      <IconUser width={15} height={15} />
-    </span>
-  );
-}
+import styles from "./modal-lead-figma.module.css";
 
 function mascaraTelefone(valor: string): string {
   const d = valor.replace(/\D/g, "").slice(0, 11);
@@ -65,46 +63,62 @@ function mascaraDocumento(valor: string, tipo: "pf" | "pj"): string {
   return `${s.slice(0, 2)}.${s.slice(2, 5)}.${s.slice(5, 8)}/${s.slice(8, 12)}-${s.slice(12)}`;
 }
 
-/**
- * Modal de Novo Lead no CRM: direciona o funil e etapa e cadastra os dados do lead.
- */
-export function NovoNegocio({
-  pipelines,
-  pipelineInicial,
-  etapaInicialId,
-  usuarioId,
-  podeAtribuir,
-  responsaveis,
-  aoCriar,
-  aoFechar,
-}: {
+type LeadFormBaseProps = {
+  modo: "criar" | "editar";
+  negocioInicial?: Deal;
   pipelines: Pipeline[];
   pipelineInicial: Pipeline;
   etapaInicialId: string | null;
   usuarioId: string | null;
   podeAtribuir: boolean;
   responsaveis: PipelinePerson[];
-  aoCriar: (negocio: Deal) => void;
+  aoSalvar: (negocio: Deal) => void;
   aoFechar: () => void;
-}) {
-  const [pipelineId, setPipelineId] = useState(pipelineInicial.id);
-  const pipeline = pipelines.find((p) => p.id === pipelineId) ?? pipelineInicial;
-  const equipe = responsaveis.filter((pessoa) => podeAtribuir || pessoa.id === usuarioId).map((pessoa) => ({ ...pessoa, userId: pessoa.id }));
-  const responsavelPadrao = () => usuarioId && equipe.some((m) => m.userId === usuarioId) ? usuarioId : (equipe[0]?.userId ?? "");
-  const [etapaId, setEtapaId] = useState(etapaInicialId ?? pipelineInicial.stages[0]?.id ?? "");
+};
 
-  // Dados do lead
-  const [nomeLead, setNomeLead] = useState("");
-  const [telefoneLead, setTelefoneLead] = useState("");
-  const [emailLead, setEmailLead] = useState("");
-  const [tipoPessoa, setTipoPessoa] = useState<"pf" | "pj">("pj");
-  const [documentoLead, setDocumentoLead] = useState("");
+function FormularioLeadModal({
+  modo,
+  negocioInicial,
+  pipelines,
+  pipelineInicial,
+  etapaInicialId,
+  usuarioId,
+  podeAtribuir,
+  responsaveis,
+  aoSalvar,
+  aoFechar,
+}: LeadFormBaseProps) {
+  const isEditar = modo === "editar" && Boolean(negocioInicial);
+  const [pipelineId, setPipelineId] = useState(negocioInicial?.pipelineId ?? pipelineInicial.id);
+  const pipeline = pipelines.find((p) => p.id === pipelineId) ?? pipelineInicial;
+  const equipe = responsaveis
+    .filter((pessoa) => podeAtribuir || pessoa.id === usuarioId || pessoa.id === negocioInicial?.owner.id)
+    .map((pessoa) => ({ ...pessoa, userId: pessoa.id }));
+
+  const responsavelPadrao = () => {
+    if (negocioInicial?.owner.id) return negocioInicial.owner.id;
+    return usuarioId && equipe.some((m) => m.userId === usuarioId) ? usuarioId : (equipe[0]?.userId ?? "");
+  };
+
+  const [etapaId, setEtapaId] = useState(
+    negocioInicial?.stageId ?? etapaInicialId ?? pipelineInicial.stages[0]?.id ?? "",
+  );
+
+  const tipoInicial: "pf" | "pj" = negocioInicial?.lead.personType === "pf" ? "pf" : "pj";
+  const [nomeLead, setNomeLead] = useState(negocioInicial?.lead.name ?? "");
+  const [telefoneLead, setTelefoneLead] = useState(
+    negocioInicial?.lead.phone ? mascaraTelefone(negocioInicial.lead.phone) : "",
+  );
+  const [emailLead, setEmailLead] = useState(negocioInicial?.lead.email ?? "");
+  const [tipoPessoa, setTipoPessoa] = useState<"pf" | "pj">(tipoInicial);
+  const [documentoLead, setDocumentoLead] = useState(
+    negocioInicial?.lead.document ? mascaraDocumento(negocioInicial.lead.document, tipoInicial) : "",
+  );
   const [responsavelId, setResponsavelId] = useState(responsavelPadrao());
-  const responsavelEfetivo = podeAtribuir ? responsavelId : usuarioId ?? "";
+  const responsavelEfetivo = podeAtribuir ? responsavelId : (negocioInicial?.owner.id ?? usuarioId ?? "");
 
   const responsavelTriggerRef = useRef<HTMLButtonElement>(null);
   const [containerResponsavel, setContainerResponsavel] = useState<HTMLElement | null>(null);
-
   const [erro, setErro] = useState<ErroDoFormulario | null>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -115,7 +129,7 @@ export function NovoNegocio({
     setEtapaId(proximo.stages[0]?.id ?? "");
   }
 
-  async function criar() {
+  async function salvar() {
     const porCampo: Record<string, string> = {};
 
     if (!nomeLead.trim()) porCampo.nomeLead = "Informe o nome do lead.";
@@ -132,7 +146,6 @@ export function NovoNegocio({
         porCampo.documentoLead = "CNPJ inválido.";
       }
     }
-
     if (!responsavelEfetivo) porCampo.ownerId = "Escolha o responsável.";
 
     if (Object.keys(porCampo).length > 0) {
@@ -142,7 +155,55 @@ export function NovoNegocio({
     setEnviando(true);
     setErro(null);
 
-    // O cadastro envia os dados próprios do lead, sem criar um cliente antes.
+    if (isEditar && negocioInicial) {
+      let atualizado = negocioInicial;
+      const resposta = await enviar<Deal>(`/api/leads/${negocioInicial.id}`, "PATCH", {
+        title: nomeLead.trim(),
+        ownerId: responsavelEfetivo,
+        lead: {
+          personType: tipoPessoa,
+          name: nomeLead.trim(),
+          phone: telLimpo || null,
+          email: emailLimpo || null,
+          document: docLimpo || null,
+        },
+      });
+      if (!resposta.ok) {
+        setEnviando(false);
+        return setErro(resposta.erro);
+      }
+      atualizado = resposta.dados;
+
+      if (pipelineId !== atualizado.pipelineId) {
+        const respTransf = await enviar<Deal>(`/api/leads/${atualizado.id}/transferencia`, "POST", {
+          targetPipelineId: pipelineId,
+          targetStageId: etapaId,
+          ownerId: responsavelEfetivo,
+          version: atualizado.version,
+        });
+        if (!respTransf.ok) {
+          setEnviando(false);
+          return setErro(respTransf.erro);
+        }
+        atualizado = respTransf.dados;
+      } else if (etapaId !== atualizado.stageId) {
+        const respEtapa = await enviar<Deal>(`/api/leads/${atualizado.id}/etapa`, "POST", {
+          stageId: etapaId,
+          version: atualizado.version,
+          origin: "quadro",
+        });
+        if (!respEtapa.ok) {
+          setEnviando(false);
+          return setErro(respEtapa.erro);
+        }
+        atualizado = respEtapa.dados;
+      }
+
+      setEnviando(false);
+      aoSalvar(atualizado);
+      return;
+    }
+
     const respostaNegocio = await enviar<Deal>("/api/leads", "POST", {
       pipelineId,
       stageId: etapaId,
@@ -171,7 +232,7 @@ export function NovoNegocio({
 
     setEnviando(false);
     if (respostaNegocio.ok) {
-      aoCriar(respostaNegocio.dados);
+      aoSalvar(respostaNegocio.dados);
     } else {
       setErro(respostaNegocio.erro);
     }
@@ -179,211 +240,359 @@ export function NovoNegocio({
 
   const e = erro?.porCampo ?? {};
   const responsavelAtual = equipe.find((m) => m.userId === responsavelEfetivo);
-  const emailDoResponsavel = (m: (typeof equipe)[number]) =>
-    m.email || "Equipe comercial";
+  const emailDoResponsavel = (m: (typeof equipe)[number]) => m.email || "Equipe comercial";
 
   return (
     <Dialog
-      title="Novo Lead"
-      accessibleLabel="Novo lead"
-      description="Cadastre um novo lead no CRM e direcione-o para a etapa do pipeline."
-      icon={<IconUserPlus />}
+      className={styles.dialog}
+      title={isEditar ? "Editar lead" : "Novo lead"}
+      accessibleLabel={isEditar ? "Editar lead" : "Novo lead"}
+      description={
+        isEditar
+          ? "Atualize os dados do contato e do negócio."
+          : "Cadastre o contato e escolha onde ele entra no funil"
+      }
+      icon={isEditar ? <Pencil size={18} strokeWidth={1.8} /> : <UserPlus size={18} strokeWidth={1.8} />}
       onClose={aoFechar}
       size="media"
       footer={
-        <Button
-          variant="primary"
-          icon={<IconPlus />}
-          loading={enviando}
-          onClick={criar}
+        <button
+          type="button"
+          className={styles.submitBtn}
+          disabled={enviando}
+          onClick={() => void salvar()}
         >
-          Cadastrar lead
-        </Button>
+          {isEditar ? <Save size={15} strokeWidth={1.9} aria-hidden="true" /> : <Plus size={16} strokeWidth={2.2} aria-hidden="true" />}
+          <span>
+            {enviando
+              ? isEditar
+                ? "Salvando…"
+                : "Cadastrando…"
+              : isEditar
+                ? "Salvar alterações"
+                : "Cadastrar lead"}
+          </span>
+        </button>
       }
     >
-      <div className="ui-dialog-form">
+      <div className={styles.form}>
         {erro ? (
-          <Alert tone="danger" title={erro.mensagem || "Não foi possível cadastrar o lead."} />
+          <Alert
+            tone="danger"
+            title={
+              erro.mensagem ||
+              (isEditar ? "Não foi possível atualizar o lead." : "Não foi possível cadastrar o lead.")
+            }
+          />
         ) : null}
 
-        {/* Seção 1: Pipeline e Etapa */}
-        <section className="ui-dialog-section" aria-labelledby="secao-funil">
-          <div className="ui-dialog-section-header">
-            <Heading as="h3" id="secao-funil" icon={<IconLayers />}>Pipeline e Etapa</Heading>
-            <p className="ui-dialog-section-desc">
-              Defina o funil comercial e a etapa inicial onde o lead entrará.
-            </p>
+        <div className={styles.grid2}>
+          <div className={styles.field}>
+            <label htmlFor="lead-pipeline" className={styles.label}>Pipeline</label>
+            <div className={`${styles.inputWrap}${e.pipelineId ? ` ${styles.inputWrapError}` : ""}`}>
+              <span className={styles.inputIcon} aria-hidden="true"><Kanban size={16} strokeWidth={1.7} /></span>
+              <select
+                id="lead-pipeline"
+                className={styles.select}
+                value={pipelineId}
+                onChange={(ev) => trocarPipeline(ev.target.value)}
+              >
+                {pipelines.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} · {EMPRESAS_POR_ID[p.companyId]?.nome ?? p.companyId}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={15} className={styles.selectChevron} aria-hidden="true" />
+            </div>
+            {e.pipelineId ? <p className={styles.fieldError} role="alert">{e.pipelineId}</p> : null}
           </div>
-          <div className="ui-dialog-grid">
-            <SelectField
-              id="lead-pipeline"
-              label="Pipeline"
-              required
-              value={pipelineId}
-              error={e.pipelineId}
-              onChange={trocarPipeline}
-              options={pipelines.map((p) => ({
-                value: p.id,
-                label: `${p.name} · ${EMPRESAS_POR_ID[p.companyId].nome}`,
-              }))}
-            />
-            <SelectField
-              id="lead-etapa"
-              label="Etapa inicial"
-              required
-              value={etapaId}
-              error={e.stageId}
-              onChange={setEtapaId}
-              options={pipeline.stages.map((s) => ({
-                value: s.id,
-                label: s.name,
-              }))}
-            />
+
+          <div className={styles.field}>
+            <label htmlFor="lead-etapa" className={styles.label}>
+              {isEditar ? "Etapa atual" : "Etapa inicial"}
+            </label>
+            <div className={`${styles.inputWrap}${e.stageId ? ` ${styles.inputWrapError}` : ""}`}>
+              <span className={styles.inputIcon} aria-hidden="true"><GitBranch size={16} strokeWidth={1.7} /></span>
+              <select
+                id="lead-etapa"
+                className={styles.select}
+                value={etapaId}
+                onChange={(ev) => setEtapaId(ev.target.value)}
+              >
+                {pipeline.stages.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown size={15} className={styles.selectChevron} aria-hidden="true" />
+            </div>
+            {e.stageId ? <p className={styles.fieldError} role="alert">{e.stageId}</p> : null}
           </div>
-          <div className="ui-dialog-notice">
+        </div>
+
+        {!isEditar ? (
+          <div className={styles.notice}>
+            <Building2 size={15} strokeWidth={1.7} aria-hidden="true" />
             <span>
               A empresa vem do pipeline: este lead pertence à{" "}
-              <span className="ui-dialog-notice-empresa">{EMPRESAS_POR_ID[pipeline.companyId].nome}</span>.
+              <strong className={styles.noticeStrong}>
+                {EMPRESAS_POR_ID[pipeline.companyId]?.nome ?? pipeline.companyId}
+              </strong>.
             </span>
           </div>
-        </section>
+        ) : null}
 
-        {/* Seção 2: Dados do Lead */}
-        <section className="ui-dialog-section" aria-labelledby="secao-dados-lead">
-          <div className="ui-dialog-section-header">
-            <Heading as="h3" id="secao-dados-lead" icon={<IconUser />}>Dados do Lead</Heading>
-            <p className="ui-dialog-section-desc">
-              Informações de identificação, contato e responsável da equipe.
-            </p>
-          </div>
+        <div className={styles.divider} role="separator" />
 
-          <TextField
-            id="lead-nome"
-            label="Nome do lead / Razão Social"
-            required
-            value={nomeLead}
-            placeholder="Ex.: Mariana Costa ou Solar Distribuidora"
-            error={e.nomeLead ?? e["lead.name"] ?? e.title}
-            onChange={(ev) => setNomeLead(ev.target.value)}
-          />
-
-          <div className="ui-dialog-grid">
-            <TextField
-              id="lead-telefone"
-              label="Telefone / WhatsApp"
-              value={telefoneLead}
-              inputMode="tel"
-              placeholder="(92) 99999-9999"
-              error={e.telefoneLead ?? e["lead.phone"]}
-              onChange={(ev) => setTelefoneLead(mascaraTelefone(ev.target.value))}
-            />
-            <TextField
-              id="lead-email"
-              label="E-mail"
-              type="email"
-              value={emailLead}
-              placeholder="contato@exemplo.com"
-              error={e.emailLead ?? e["lead.email"]}
-              onChange={(ev) => setEmailLead(ev.target.value)}
+        <div className={styles.field}>
+          <label htmlFor="lead-nome" className={styles.label}>Nome do lead / Razão Social</label>
+          <div className={`${styles.inputWrap}${(e.nomeLead ?? e["lead.name"] ?? e.title) ? ` ${styles.inputWrapError}` : ""}`}>
+            <span className={styles.inputIcon} aria-hidden="true"><Contact size={16} strokeWidth={1.7} /></span>
+            <input
+              id="lead-nome"
+              type="text"
+              className={styles.input}
+              value={nomeLead}
+              placeholder="Ex.: Condomínio Solar Ponta Negra"
+              onChange={(ev) => setNomeLead(ev.target.value)}
             />
           </div>
+          {(e.nomeLead ?? e["lead.name"] ?? e.title) ? (
+            <p className={styles.fieldError} role="alert">{e.nomeLead ?? e["lead.name"] ?? e.title}</p>
+          ) : null}
+        </div>
 
-          <div className="ui-dialog-grid">
-            <SelectField
-              id="lead-tipo-pessoa"
-              label="Tipo de pessoa"
-              value={tipoPessoa}
-              error={e["lead.personType"]}
-              onChange={(val) => {
-                const novoTipo = val as "pf" | "pj";
-                setTipoPessoa(novoTipo);
-                setDocumentoLead("");
-              }}
-              options={[
-                { value: "pj", label: "Pessoa Jurídica (PJ)" },
-                { value: "pf", label: "Pessoa Física (PF)" },
-              ]}
-            />
-
-            <TextField
-              id="lead-documento"
-              label={tipoPessoa === "pf" ? "CPF" : "CNPJ"}
-              value={documentoLead}
-              placeholder={tipoPessoa === "pf" ? "000.000.000-00" : "00.000.000/0000-00"}
-              error={e.documentoLead ?? e["lead.document"]}
-              onChange={(ev) => setDocumentoLead(mascaraDocumento(ev.target.value, tipoPessoa))}
-            />
+        <div className={styles.grid2}>
+          <div className={styles.field}>
+            <label htmlFor="lead-telefone" className={styles.label}>Telefone / WhatsApp</label>
+            <div className={`${styles.inputWrap}${(e.telefoneLead ?? e["lead.phone"]) ? ` ${styles.inputWrapError}` : ""}`}>
+              <span className={styles.inputIcon} aria-hidden="true"><Smartphone size={16} strokeWidth={1.7} /></span>
+              <input
+                id="lead-telefone"
+                type="tel"
+                inputMode="tel"
+                className={styles.input}
+                value={telefoneLead}
+                placeholder="(92) 98765-4321"
+                onChange={(ev) => setTelefoneLead(mascaraTelefone(ev.target.value))}
+              />
+            </div>
+            {(e.telefoneLead ?? e["lead.phone"]) ? (
+              <p className={styles.fieldError} role="alert">{e.telefoneLead ?? e["lead.phone"]}</p>
+            ) : null}
           </div>
 
-          {/* Responsável da equipe */}
-          <div
-            className="ui-field inteira"
-            ref={(node) => {
-              if (node && containerResponsavel !== node) setContainerResponsavel(node);
+          <div className={styles.field}>
+            <label htmlFor="lead-email" className={styles.label}>E-mail</label>
+            <div className={`${styles.inputWrap}${(e.emailLead ?? e["lead.email"]) ? ` ${styles.inputWrapError}` : ""}`}>
+              <span className={styles.inputIcon} aria-hidden="true"><Mail size={16} strokeWidth={1.7} /></span>
+              <input
+                id="lead-email"
+                type="email"
+                className={styles.input}
+                value={emailLead}
+                placeholder="contato@solarpn.com.br"
+                onChange={(ev) => setEmailLead(ev.target.value)}
+              />
+            </div>
+            {(e.emailLead ?? e["lead.email"]) ? (
+              <p className={styles.fieldError} role="alert">{e.emailLead ?? e["lead.email"]}</p>
+            ) : null}
+          </div>
+        </div>
+
+        <div className={styles.grid2}>
+          <div className={styles.field}>
+            <label htmlFor="lead-tipo-pessoa" className={styles.label}>Tipo de pessoa</label>
+            <div className={styles.inputWrap}>
+              <span className={styles.inputIcon} aria-hidden="true"><Users size={16} strokeWidth={1.7} /></span>
+              <select
+                id="lead-tipo-pessoa"
+                className={styles.select}
+                value={tipoPessoa}
+                onChange={(ev) => {
+                  const novoTipo = ev.target.value as "pf" | "pj";
+                  setTipoPessoa(novoTipo);
+                  setDocumentoLead("");
+                }}
+              >
+                <option value="pj">Pessoa Jurídica (PJ)</option>
+                <option value="pf">Pessoa Física (PF)</option>
+              </select>
+              <ChevronDown size={15} className={styles.selectChevron} aria-hidden="true" />
+            </div>
+          </div>
+
+          <div className={styles.field}>
+            <label htmlFor="lead-documento" className={styles.label}>
+              {tipoPessoa === "pf" ? "CPF" : "CNPJ"}
+            </label>
+            <div className={`${styles.inputWrap}${(e.documentoLead ?? e["lead.document"]) ? ` ${styles.inputWrapError}` : ""}`}>
+              <span className={styles.inputIcon} aria-hidden="true"><FileText size={16} strokeWidth={1.7} /></span>
+              <input
+                id="lead-documento"
+                type="text"
+                className={styles.input}
+                value={documentoLead}
+                placeholder={tipoPessoa === "pf" ? "000.000.000-00" : "12.345.678/0001-90"}
+                onChange={(ev) => setDocumentoLead(mascaraDocumento(ev.target.value, tipoPessoa))}
+              />
+            </div>
+            {(e.documentoLead ?? e["lead.document"]) ? (
+              <p className={styles.fieldError} role="alert">{e.documentoLead ?? e["lead.document"]}</p>
+            ) : null}
+          </div>
+        </div>
+
+        <div
+          className={styles.field}
+          ref={(node) => {
+            if (node && containerResponsavel !== node) setContainerResponsavel(node);
+          }}
+        >
+          <label id="negocio-responsavel-label" htmlFor="lead-responsavel" className={styles.label}>
+            Responsável da equipe
+          </label>
+          <Select
+            value={responsavelEfetivo}
+            disabled={!podeAtribuir}
+            onValueChange={(val) => {
+              setResponsavelId(val);
+              setErro((atual) => (atual ? { ...atual, porCampo: { ...atual.porCampo, ownerId: "" } } : null));
             }}
           >
-            <label id="negocio-responsavel-label" htmlFor="lead-responsavel">
-              Responsável da equipe *
-            </label>
-            <Select
-              value={responsavelEfetivo}
-              disabled={!podeAtribuir}
-              onValueChange={(val) => {
-                setResponsavelId(val);
-                setErro((atual) => atual ? { ...atual, porCampo: { ...atual.porCampo, ownerId: "" } } : null);
-              }}
+            <SelectTrigger
+              ref={responsavelTriggerRef}
+              id="lead-responsavel"
+              className={styles.ownerTrigger}
+              aria-labelledby="negocio-responsavel-label"
+              aria-invalid={Boolean(e.ownerId)}
             >
-              <SelectTrigger
-                ref={responsavelTriggerRef}
-                id="lead-responsavel"
-                aria-labelledby="negocio-responsavel-label"
-                aria-invalid={Boolean(e.ownerId)}
-                style={{ minHeight: "48px", padding: "6px 12px" }}
-              >
-                {responsavelAtual ? (
-                  <div className="ui-member-profile">
-                    <AvatarResponsavel nome={responsavelAtual.name} />
-                    <div className="ui-member-text">
-                      <span className="ui-member-name">{responsavelAtual.name}</span>
-                      <span className="ui-member-email">{emailDoResponsavel(responsavelAtual)}</span>
-                    </div>
+              {responsavelAtual ? (
+                <div className={styles.ownerProfile}>
+                  <span className={styles.ownerAvatar} aria-hidden="true">
+                    <User size={15} strokeWidth={1.8} />
+                  </span>
+                  <div className={styles.ownerText}>
+                    <span className={styles.ownerName}>{responsavelAtual.name}</span>
+                    <span className={styles.ownerEmail}>{emailDoResponsavel(responsavelAtual)}</span>
                   </div>
-                ) : (
-                  <span style={{ color: "var(--ui-muted)", fontSize: "13px" }}>Selecione um responsável</span>
-                )}
-              </SelectTrigger>
-              <SelectContent
-                container={containerResponsavel}
-                style={{ width: "var(--radix-select-trigger-width)", maxHeight: "260px" }}
-              >
-                {equipe.length === 0 ? (
-                  <div style={{ padding: "12px", textAlign: "center", color: "var(--ui-muted)", fontSize: "12px" }}>
-                    Nenhuma pessoa ativa com acesso ao CRM
-                  </div>
-                ) : (
-                  equipe.map((m) => (
-                    <SelectItem
-                      key={m.userId}
-                      value={m.userId}
-                      textValue={m.name}
-                      style={{ minHeight: "46px", padding: "6px 12px" }}
-                    >
-                      <div className="ui-member-profile">
-                        <AvatarResponsavel nome={m.name} />
-                        <div className="ui-member-text">
-                          <span className="ui-member-name">{m.name}</span>
-                          <span className="ui-member-email">{emailDoResponsavel(m)}</span>
-                        </div>
+                </div>
+              ) : (
+                <span style={{ color: "#596e6e", fontSize: "13px" }}>Selecione um responsável</span>
+              )}
+            </SelectTrigger>
+            <SelectContent
+              container={containerResponsavel}
+              className={styles.ownerPopover}
+              style={{ width: "var(--radix-select-trigger-width)", maxHeight: "260px" }}
+            >
+              {equipe.length === 0 ? (
+                <div style={{ padding: "12px", textAlign: "center", color: "#596e6e", fontSize: "12px" }}>
+                  Nenhuma pessoa ativa com acesso ao CRM
+                </div>
+              ) : (
+                equipe.map((m) => (
+                  <SelectItem
+                    key={m.userId}
+                    value={m.userId}
+                    textValue={m.name}
+                    style={{ minHeight: "46px", padding: "6px 12px" }}
+                  >
+                    <div className={styles.ownerProfile}>
+                      <span className={styles.ownerAvatar} aria-hidden="true">
+                        <User size={15} strokeWidth={1.8} />
+                      </span>
+                      <div className={styles.ownerText}>
+                        <span className={styles.ownerName}>{m.name}</span>
+                        <span className={styles.ownerEmail}>{emailDoResponsavel(m)}</span>
                       </div>
-                    </SelectItem>
-                  ))
-                )}
-              </SelectContent>
-            </Select>
-            {e.ownerId ? <p className="ui-field-error" role="alert">{e.ownerId}</p> : null}
-          </div>
-        </section>
+                    </div>
+                  </SelectItem>
+                ))
+              )}
+            </SelectContent>
+          </Select>
+          {e.ownerId ? <p className={styles.fieldError} role="alert">{e.ownerId}</p> : null}
+        </div>
       </div>
     </Dialog>
+  );
+}
+
+/**
+ * Modal CRM / 01E · Novo lead (Figma 201:43883).
+ */
+export function NovoNegocio({
+  pipelines,
+  pipelineInicial,
+  etapaInicialId,
+  usuarioId,
+  podeAtribuir,
+  responsaveis,
+  aoCriar,
+  aoFechar,
+}: {
+  pipelines: Pipeline[];
+  pipelineInicial: Pipeline;
+  etapaInicialId: string | null;
+  usuarioId: string | null;
+  podeAtribuir: boolean;
+  responsaveis: PipelinePerson[];
+  aoCriar: (negocio: Deal) => void;
+  aoFechar: () => void;
+}) {
+  return (
+    <FormularioLeadModal
+      modo="criar"
+      pipelines={pipelines}
+      pipelineInicial={pipelineInicial}
+      etapaInicialId={etapaInicialId}
+      usuarioId={usuarioId}
+      podeAtribuir={podeAtribuir}
+      responsaveis={responsaveis}
+      aoSalvar={aoCriar}
+      aoFechar={aoFechar}
+    />
+  );
+}
+
+/**
+ * Modal CRM / 01F · Editar lead (Figma 318:257731).
+ */
+export function EditarLeadModal({
+  negocio,
+  pipelines,
+  pipelineInicial,
+  usuarioId,
+  podeAtribuir,
+  responsaveis,
+  aoAtualizar,
+  aoFechar,
+}: {
+  negocio: Deal;
+  pipelines: Pipeline[];
+  pipelineInicial: Pipeline;
+  usuarioId: string | null;
+  podeAtribuir: boolean;
+  responsaveis: PipelinePerson[];
+  aoAtualizar: (negocio: Deal) => void;
+  aoFechar: () => void;
+}) {
+  return (
+    <FormularioLeadModal
+      modo="editar"
+      negocioInicial={negocio}
+      pipelines={pipelines}
+      pipelineInicial={pipelineInicial}
+      etapaInicialId={negocio.stageId}
+      usuarioId={usuarioId}
+      podeAtribuir={podeAtribuir}
+      responsaveis={responsaveis}
+      aoSalvar={aoAtualizar}
+      aoFechar={aoFechar}
+    />
   );
 }

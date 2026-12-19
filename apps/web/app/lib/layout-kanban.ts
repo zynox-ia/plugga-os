@@ -1,8 +1,8 @@
 export const ESPACO_COLUNAS_KANBAN = 16;
-const LARGURA_MINIMA = 232;
-const LARGURA_MAXIMA = 264;
-/** Com uma coluna só (celular), o cartão mantém a largura confortável de antes. */
-const LARGURA_MAXIMA_COLUNA_UNICA = 320;
+const LARGURA_MINIMA = 280;
+const LARGURA_MAXIMA = 328;
+/** Com uma coluna só (celular), o cartão aproveita melhor a largura da tela. */
+const LARGURA_MAXIMA_COLUNA_UNICA = 360;
 
 /** Distribui apenas etapas inteiras; telas estreitas podem ficar abaixo do mínimo. */
 export function calcularLayoutKanban(larguraDisponivel: number, totalEtapas: number) {

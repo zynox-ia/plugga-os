@@ -4,33 +4,38 @@
  * apoio 11,5–12px em texto atenuado. Cores pelos tokens da Plugga.
  */
 .pagina {
-  --pv-texto: var(--ui-text, #0f294a);
-  --pv-atenuado: rgba(15, 41, 74, 0.6);
-  --pv-linha: rgba(15, 41, 74, 0.1);
-  --pv-linha-forte: rgba(15, 41, 74, 0.22);
-  --pv-poco: rgba(15, 41, 74, 0.07);
-  --pv-primaria: #0070e0;
-  --pv-ambar: #f59e0b;
-  --pv-ceu: #00a3ff;
-  --pv-ardosia: #8a9bb0;
-  --pv-bom: #059669;
+  --pv-texto: #003333;
+  --pv-atenuado: #596e6e;
+  --pv-linha: rgba(0, 51, 51, 0.09);
+  --pv-linha-forte: #afc2c2;
+  --pv-poco: #dfefef;
+  --pv-primaria: #007c5f;
+  --pv-ambar: #00af88;
+  --pv-ceu: #00af88;
+  --pv-ardosia: #8fa6a6;
+  --pv-bom: #00af88;
 
   display: grid;
   gap: 16px;
   min-width: 0;
-  padding: var(--space-md) 0 var(--space-xl);
+  padding: 4px 0 20px;
   color: var(--pv-texto);
-  font-family: var(--font-general-sans), "General Sans", sans-serif;
-  font-weight: 500;
+  font-family: var(--font-base), var(--font-general-sans), sans-serif;
+  font-weight: 400;
+  font-synthesis: none;
 }
 
-/* Superfície: o cartão de vidro da Plugga, com o respiro da referência. */
+/* Superfície: o cartão de vidro da Plugga (01D · Previsão). */
 .cartao:global(.shell-card),
 .cartao:global(.shell-card):hover {
   min-width: 0;
   padding: 20px;
-  /* Vidro mais denso que o padrão: gráfico e listas precisam de leitura limpa. */
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.76) 100%);
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 4px 16px rgba(0, 20, 20, 0.045) !important;
 }
 
 /* ---------- Cabeçalho dos cartões ---------- */
@@ -60,12 +65,24 @@
 }
 .cenarioBotao:focus-visible { outline: 2px solid var(--pv-primaria); outline-offset: 2px; }
 .cenarioAtivo:global(.shell-card),
-.cenarioAtivo:global(.shell-card):hover { border-color: var(--pv-texto); box-shadow: 0 10px 30px -4px rgba(10, 25, 47, 0.08); }
-.cenarioRotulo { display: flex; align-items: center; justify-content: space-between; color: var(--pv-atenuado); font-size: 12px; font-weight: 500; }
+.cenarioAtivo:global(.shell-card):hover {
+  border: 0 !important;
+  background: linear-gradient(98deg, #002b2b 0%, #006652 54%, #00af88 100%);
+  background-origin: border-box;
+  background-clip: border-box;
+  color: #ffffff;
+  box-shadow: 0 14px 28px rgba(0, 20, 20, 0.16);
+}
+.cenarioRotulo { display: flex; align-items: center; justify-content: space-between; color: var(--pv-atenuado); font-size: 13px; font-weight: 400; }
+.cenarioAtivo .cenarioRotulo { color: rgba(255, 255, 255, 0.85); }
 .cenarioRotulo i { flex: none; width: 18px; height: 18px; border: 1.5px solid var(--pv-linha-forte); border-radius: 50%; }
-.cenarioAtivo .cenarioRotulo i { border: 5px solid var(--pv-texto); }
-.cenarioValor { color: var(--pv-texto); font-size: 26px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cenarioNota { color: var(--pv-atenuado); font-size: 11.5px; font-weight: 400; }
+.cenarioAtivo .cenarioRotulo i { border: 5px solid #ffffff; }
+.cenarioValor { color: var(--pv-texto); font-family: var(--font-display), var(--font-base), sans-serif; font-size: 26px; font-weight: 500; letter-spacing: -0.02em; word-spacing: normal; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cenarioAtivo .cenarioValor { color: #ffffff; }
+.cenarioNota { color: var(--pv-atenuado); font-size: 12px; font-weight: 400; }
+.cenarioAtivo .cenarioNota { color: rgba(255, 255, 255, 0.78); }
+.cenarioAtivo .barra { background: rgba(255, 255, 255, 0.24); }
+.cenarioAtivo .barra > span { background: #ffffff; }
 
 /* Barra de progresso (meter da referência). */
 .barra { display: block; height: 6px; overflow: hidden; border-radius: 99px; background: var(--pv-poco); }
@@ -75,31 +92,33 @@
 .barraCeu > span { background: var(--pv-ceu); }
 .barraBoa > span { background: var(--pv-bom); }
 
-/* ---------- Grade: gráfico (2/3) + sua projeção (1/3) ---------- */
+/* ---------- Grade: 3 colunas exatas alinhadas aos cenários acima ---------- */
 
-.gradePrincipal { display: grid; align-items: stretch; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 16px; }
+.gradePrincipal { display: grid; align-items: stretch; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.cartaoGrafico { grid-column: 1 / span 2; display: flex; flex-direction: column; }
 .cartaoGrafico .cabecalho { flex-wrap: wrap; }
 
-.legenda { display: flex; flex-wrap: wrap; gap: 14px; color: var(--pv-atenuado); font-size: 12px; font-weight: 500; }
+.legenda { display: flex; flex-wrap: wrap; gap: 16px; color: var(--pv-atenuado); font-size: 12px; font-weight: 400; }
 .legenda span { display: inline-flex; align-items: center; gap: 6px; }
-.legenda i { display: inline-block; width: 10px; }
+.legenda i { display: inline-block; width: 12px; height: 3px; border-radius: 99px; }
 .chaveGanho,
-.chaveRealizada { height: 3px; border-radius: 2px; background: var(--pv-primaria); }
-.chaveProjecao { height: 0; border-top: 2px dashed var(--pv-ambar); }
-.chaveMeta { height: 0; border-top: 2px dashed var(--pv-ardosia); }
+.chaveRealizada { background: #007c5f; }
+.chaveProjecao { background: #00af88; }
+.chaveMeta { background: #9ab0b0; }
 
-.grafico { position: relative; }
-.grafico svg { display: block; width: 100%; height: 290px; overflow: visible; }
-.grade { stroke: var(--pv-linha); stroke-width: 1; }
-.rotuloEixo { fill: var(--pv-atenuado); font-family: var(--font-general-sans), sans-serif; font-size: 11px; font-weight: 400; }
+.grafico { position: relative; flex: 1 1 0; min-height: 290px; display: flex; flex-direction: column; }
+.grafico svg { display: block; width: 100%; height: 100%; flex: 1 1 0; overflow: visible; }
+.grade { stroke: rgba(0, 51, 51, 0.09); stroke-width: 1; stroke-dasharray: 3 4; }
+.rotuloEixo { fill: #596e6e; font-family: var(--font-base), sans-serif; font-size: 11px; font-weight: 400; }
 .rotuloDataOculto { display: none; }
-.faixaProjecao { fill: color-mix(in srgb, var(--pv-ambar) 16%, transparent); }
-.linhaRealizada { fill: none; stroke: var(--pv-primaria); stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
-.linhaMeta { fill: none; stroke: var(--pv-ardosia); stroke-width: 1.5; stroke-dasharray: 4 5; }
-.linhaProjecao { fill: none; stroke: var(--pv-ambar); stroke-width: 2; stroke-dasharray: 6 6; stroke-linecap: round; stroke-linejoin: round; }
-.pontoRealizado { fill: var(--pv-primaria); stroke: #ffffff; stroke-width: 2; }
-.marcadorHoje { stroke: var(--pv-ambar); stroke-width: 1.5; }
-.rotuloHoje { fill: var(--pv-ambar); font-family: var(--font-general-sans), sans-serif; font-size: 11px; font-weight: 500; }
+.faixaProjecao { fill: rgba(0, 175, 136, 0.14); }
+.linhaRealizada { fill: none; stroke: #007c5f; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.linhaMeta { fill: none; stroke: #9ab0b0; stroke-width: 1.5; stroke-dasharray: 2 5; stroke-linecap: round; }
+.linhaProjecao { fill: none; stroke: #00af88; stroke-width: 2.5; stroke-dasharray: 6 6; stroke-linecap: round; stroke-linejoin: round; }
+.pontoRealizado { fill: #ffffff; stroke: #007c5f; stroke-width: 2.5; }
+.pontoProjecao { fill: #00af88; stroke: #ffffff; stroke-width: 1.5; }
+.marcadorHoje { stroke: #afc2c2; stroke-width: 1.5; stroke-dasharray: 4 4; }
+.rotuloHoje { fill: #003333; font-family: var(--font-base), sans-serif; font-size: 11.5px; font-weight: 500; }
 .linhaHover { stroke: var(--pv-linha-forte); stroke-width: 1; }
 .pontoHover { fill: #ffffff; stroke: var(--pv-primaria); stroke-width: 2.5; }
 
@@ -109,24 +128,42 @@
 .tooltip i { flex: none; width: 10px; }
 .tooltip .chaveRealizada { background: #ffffff; }
 
-/* ---------- Sua projeção ---------- */
+/* ---------- Sua projeção (Figma 196:44597) ---------- */
 
-.cartaoProjecao { display: flex; flex-direction: column; }
-.minhaProjecao { display: grid; margin: 0 0 12px; }
-.minhaProjecao b { color: var(--pv-texto); font-size: 30px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.cartaoProjecao { grid-column: 3; display: flex; flex-direction: column; }
+.cartaoProjecao .cabecalho { margin-bottom: 12px; }
+.minhaProjecao { display: grid; margin: 0 0 14px; }
+.minhaProjecao b { color: var(--pv-texto); font-family: var(--font-display), var(--font-base), sans-serif; font-size: 28px; font-weight: 500; letter-spacing: -0.02em; word-spacing: normal; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .minhaProjecao small { margin-top: 4px; color: var(--pv-atenuado); font-size: 12px; font-weight: 400; }
 
-.negocios { display: grid; gap: 2px; max-height: 300px; margin: 0 -8px; padding: 0 8px; overflow: auto; list-style: none; scrollbar-width: thin; scrollbar-color: var(--pv-linha-forte) transparent; }
-.negocio { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-radius: 12px; cursor: pointer; }
-.negocio:hover { background: var(--pv-poco); }
+.negocios {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-height: 318px;
+  margin: 0;
+  padding: 0 0 18px;
+  border-top: 1px solid rgba(0, 51, 51, 0.08);
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 24px), transparent 100%);
+}
+.negocios::-webkit-scrollbar { display: none; }
+.negocios > li + li { border-top: 1px solid rgba(0, 51, 51, 0.08); }
+.negocio { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-radius: 0; cursor: pointer; transition: background-color 140ms ease; }
+.negocio:hover { background: rgba(0, 175, 136, 0.05); }
 .negocio input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
-.caixa { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--pv-linha-forte); border-radius: 7px; color: transparent; background: rgba(255, 255, 255, 0.6); transition: background-color .15s ease, border-color .15s ease; }
-.negocio input:checked + .caixa { border-color: var(--pv-primaria); color: #ffffff; background: var(--pv-primaria); }
-.negocio input:focus-visible + .caixa { outline: 2px solid var(--pv-primaria); outline-offset: 2px; }
-.negocioCorpo { display: grid; flex: 1; min-width: 0; line-height: 1.3; }
-.negocioCorpo b { overflow: hidden; color: var(--pv-texto); font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.negocioCorpo small { color: var(--pv-atenuado); font-size: 11.5px; font-weight: 400; }
-.negocioValor { color: var(--pv-texto); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.caixa { display: grid; flex: none; place-items: center; width: 18px; height: 18px; border: 1.5px solid #afc2c2; border-radius: 5px; color: transparent; background: #ffffff; transition: background-color .15s ease, border-color .15s ease; }
+.caixa svg { width: 12px; height: 12px; }
+.negocio input:checked + .caixa { border-color: #00af88; color: #ffffff; background: #00af88; }
+.negocio input:focus-visible + .caixa { outline: 2px solid #00af88; outline-offset: 2px; }
+.negocioCorpo { display: grid; flex: 1; min-width: 0; gap: 2px; line-height: 1.3; }
+.negocioCorpo b { overflow: hidden; color: #003333; font-size: 13.5px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.negocioCorpo small { color: #596e6e; font-size: 11.5px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.negocioValor { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 13.5px; font-weight: 500; letter-spacing: -0.01em; word-spacing: -0.14em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .negocio input:not(:checked) ~ .negocioCorpo,
 .negocio input:not(:checked) ~ .negocioValor { opacity: 0.45; }
 
@@ -153,6 +190,8 @@
 
 @media (max-width: 1279px) {
   .gradePrincipal { grid-template-columns: minmax(0, 1fr); }
+  .cartaoGrafico,
+  .cartaoProjecao { grid-column: auto; }
   .negocios { max-height: 260px; }
 }
 

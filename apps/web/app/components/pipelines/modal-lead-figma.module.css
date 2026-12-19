@@ -1,0 +1,361 @@
+/* ==========================================================================
+   CRM / 01E · Novo lead (201:43883) & 01F · Editar lead (318:257731)
+   ========================================================================== */
+
+.dialog:global(.ui-dialog) {
+  border-radius: 24px !important;
+  border: 1px solid rgba(255, 255, 255, 0.94) !important;
+  background: #ffffff !important;
+  box-shadow: 0 24px 64px rgba(0, 20, 20, 0.22) !important;
+  max-width: 608px !important;
+  width: min(608px, calc(100vw - 24px)) !important;
+  font-family: var(--font-base), var(--font-general-sans), sans-serif;
+  font-synthesis: none;
+  color: #003333;
+  overflow: hidden;
+}
+
+.dialog:global(.ui-dialog) :global(.ui-dialog-header) {
+  padding: 22px 24px 16px !important;
+  border-bottom: 0 !important;
+  background: transparent !important;
+  align-items: center !important;
+}
+
+.dialog:global(.ui-dialog) :global(.ui-dialog-header-icon) {
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 12px !important;
+  background: #edfaf5 !important;
+  color: #007c5f !important;
+  border: 0 !important;
+}
+
+.dialog:global(.ui-dialog) :global(.ui-dialog-title) {
+  font-family: var(--font-display), var(--font-base), sans-serif !important;
+  font-size: 20px !important;
+  line-height: 26px !important;
+  font-weight: 500 !important;
+  color: #003333 !important;
+  letter-spacing: -0.01em;
+}
+
+.dialog:global(.ui-dialog) :global(.ui-dialog-subtitle) {
+  font-family: var(--font-base), sans-serif !important;
+  font-size: 12.5px !important;
+  line-height: 18px !important;
+  font-weight: 400 !important;
+  color: #596e6e !important;
+  margin-top: 2px !important;
+}
+
+.dialog:global(.ui-dialog) :global(.ui-dialog-header) > button {
+  width: 34px !important;
+  height: 34px !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  color: #596e6e !important;
+  box-shadow: none !important;
+}
+
+.dialog:global(.ui-dialog) :global(.ui-dialog-header) > button:hover {
+  background: rgba(0, 51, 51, 0.06) !important;
+  color: #003333 !important;
+}
+
+.dialog:global(.ui-dialog) :global(.ui-dialog-body) {
+  padding: 4px 24px 18px !important;
+  background: transparent !important;
+}
+
+.dialog:global(.ui-dialog) :global(.ui-dialog-footer) {
+  padding: 14px 24px 22px !important;
+  border-top: 0 !important;
+  background: transparent !important;
+  justify-content: flex-end !important;
+  gap: 12px !important;
+}
+
+.dialog:global(.ui-dialog) :global(.ui-dialog-footer) > button {
+  height: 40px !important;
+  padding: 0 16px !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  background: transparent !important;
+  color: #007c5f !important;
+  font-family: var(--font-base), sans-serif !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+.dialog:global(.ui-dialog) :global(.ui-dialog-footer) > button:hover {
+  background: #edfaf5 !important;
+  color: #007c5f !important;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.label {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: #003333;
+}
+
+.inputWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 12px;
+  gap: 10px;
+  border-radius: 12px;
+  border: 1px solid #cadcdb;
+  background: #ffffff;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.inputWrap:focus-within {
+  border-color: #00af88 !important;
+  box-shadow: 0 0 0 3px rgba(0, 175, 136, 0.14) !important;
+}
+
+.inputWrapError {
+  border-color: #b42318;
+}
+
+.inputIcon {
+  color: #596e6e;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  border: 0 !important;
+  outline: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #003333;
+  font-family: var(--font-base), sans-serif;
+  font-size: 13.5px;
+  font-weight: 400;
+  padding: 0;
+}
+
+.input::placeholder {
+  color: #8fa6a6;
+}
+
+.dialog:global(.ui-dialog) select.select {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 100% !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  line-height: 42px !important;
+  border: 0 !important;
+  outline: none !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: #003333;
+  font-family: var(--font-base), sans-serif;
+  font-size: 13.5px;
+  font-weight: 400;
+  padding: 0 26px 0 0 !important;
+  margin: 0 !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  cursor: pointer;
+}
+
+.selectChevron {
+  position: absolute;
+  right: 12px;
+  color: #596e6e;
+  pointer-events: none;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #eff9f9;
+  color: #596e6e;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.notice svg {
+  color: #596e6e;
+  flex-shrink: 0;
+}
+
+.noticeStrong {
+  color: #003333;
+  font-weight: 500;
+}
+
+.divider {
+  height: 1px;
+  background: #e3eceb;
+  margin: 2px 0;
+}
+
+.ownerTrigger {
+  width: 100%;
+  min-height: 52px !important;
+  padding: 6px 12px !important;
+  border-radius: 12px !important;
+  border: 1px solid #cadcdb !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  color: #003333 !important;
+}
+
+.ownerTrigger:focus-visible {
+  border-color: #007c5f !important;
+  box-shadow: 0 0 0 3px rgba(0, 124, 95, 0.12) !important;
+}
+
+.ownerProfile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  text-align: left;
+}
+
+.ownerAvatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: #edfaf5;
+  color: #007c5f;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ownerPopover {
+  background: #ffffff !important;
+  border: 1px solid #cadcdb !important;
+  border-radius: 14px !important;
+  box-shadow: 0 14px 32px rgba(0, 20, 20, 0.16) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  z-index: 90 !important;
+}
+
+.ownerText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ownerName {
+  font-size: 13.5px;
+  line-height: 18px;
+  font-weight: 500;
+  color: #003333;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ownerEmail {
+  font-size: 11.5px;
+  line-height: 16px;
+  color: #596e6e;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fieldError {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: #b42318;
+}
+
+.submitBtn {
+  height: 40px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%);
+  box-shadow: 0 4px 12px rgba(0, 20, 20, 0.14);
+  color: #ffffff;
+  font-family: var(--font-base), sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: filter 140ms ease, transform 140ms ease;
+}
+
+.submitBtn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.submitBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .grid2 {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .dialog:global(.ui-dialog) :global(.ui-dialog-header) {
+    padding: 18px 18px 12px !important;
+  }
+
+  .dialog:global(.ui-dialog) :global(.ui-dialog-body) {
+    padding: 4px 18px 14px !important;
+    max-height: calc(100dvh - 170px) !important;
+    overflow-y: auto !important;
+  }
+
+  .dialog:global(.ui-dialog) :global(.ui-dialog-footer) {
+    padding: 12px 18px 18px !important;
+  }
+}

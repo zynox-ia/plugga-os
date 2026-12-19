@@ -1,11 +1,11 @@
 "use client";
 
 import type { Deal, Pipeline } from "@plugga/shared";
-import { ArrowRight, CalendarDays, Check, Clock, Eye, FileText, Kanban, MoreHorizontal, User, UserCheck, X } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, Clock, Eye, Kanban, MoreHorizontal, Pencil, User, UserCheck, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 
-import { diasNaEtapa, estaParado, negocioConvertido } from "../../lib/negocios";
+import { diasNaEtapa, estaParado, negocioConvertido, valorCurto } from "../../lib/negocios";
 import { formatarCampoDoPipeline } from "../../lib/campos-do-pipeline";
 import { formatarDataHora, FUSO_HORARIO } from "../../lib/format";
 import { Avatar } from "./icones";
@@ -127,6 +127,11 @@ export function MenuDoNegocio({
                   <button type="button" role="menuitem" onClick={escolher(aoVerLead)}>
                     <Eye size={15} strokeWidth={1.7} aria-hidden="true" /> Ver detalhes do lead
                   </button>
+                  {acoes.editarLead ? (
+                    <button type="button" role="menuitem" onClick={escolher(() => acoes.editarLead?.(negocio))}>
+                      <Pencil size={15} strokeWidth={1.7} aria-hidden="true" /> Editar lead
+                    </button>
+                  ) : null}
                   {negocio.status === "open" ? <span className="menu-negocio-divisor" role="separator" /> : null}
                 </>
               ) : null}
@@ -242,7 +247,6 @@ export function CartaoDeNegocio({
       >
         <header className={styles.cabecalho}>
           <span className={styles.codigo} title={`Identificador abreviado. ID completo: ${negocio.id}`}>
-            <FileText size={14} aria-hidden="true" />
             <span>PLU-{String(negocio.number).padStart(4, "0")}</span>
           </span>
           <div className={styles.acoesCabecalho}>
@@ -266,10 +270,14 @@ export function CartaoDeNegocio({
 
         <div className={styles.metadados}>
           <span className={styles.chegada} title={`Chegada em ${formatarDataHora(negocio.createdAt)}`}>
-            <span className={styles.calendario}><CalendarDays size={14} aria-hidden="true" /></span>
+            <CalendarDays size={13} aria-hidden="true" />
             <time dateTime={negocio.createdAt}>{formatoChegada.format(new Date(negocio.createdAt))}</time>
           </span>
-          <span className={styles.status} data-status={negocio.status}>{STATUS_DO_LEAD[negocio.status]}</span>
+          {negocio.status === "open" && negocio.value !== null && Number(negocio.value) > 0 ? (
+            <span className={styles.valorCartao}>{valorCurto(Number(negocio.value))}</span>
+          ) : (
+            <span className={styles.status} data-status={negocio.status}>{STATUS_DO_LEAD[negocio.status]}</span>
+          )}
         </div>
 
         {negocio.tags.length > 0 ? (

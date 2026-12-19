@@ -1,14 +1,13 @@
 "use client";
 
 import type { Pipeline } from "@plugga/shared";
-import { ChartNoAxesCombined, Check, ChevronDown, Kanban, List } from "lucide-react";
+import { ChartNoAxesCombined, Check, ChevronDown, Kanban, List, Settings } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { hrefDaVisao, type Visao } from "../../lib/negocios";
 import { EMPRESAS_POR_ID } from "../../lib/organizacao";
-import { Button, IconSettings } from "../ui";
 import estilos from "./tela-pipelines.module.css";
 
 const VISOES: { valor: Visao; rotulo: string; icone: (props: { size?: number; className?: string }) => ReactNode }[] = [
@@ -87,19 +86,8 @@ export function NavegacaoPipelines({
 
       {rolagem}
 
-      {/* Ações da direita: Botão Configurar Pipelines + Seletor de Funil */}
+      {/* Ações da direita: Seletor de Funil + Botão ícone Configurar Pipelines */}
       <div className={estilos.navegacaoDireita}>
-        {podeConfigurar && aoConfigurar ? (
-          <Button
-            variant="secondary"
-            icon={<IconSettings />}
-            loading={carregandoConfiguracao}
-            onClick={aoConfigurar}
-          >
-            Configurar pipelines
-          </Button>
-        ) : null}
-
         <div className={estilos.seletorContainer} ref={containerRef}>
         <button
           type="button"
@@ -111,7 +99,7 @@ export function NavegacaoPipelines({
         >
           <span
             className={estilos.seletorCorDot}
-            style={{ backgroundColor: selecionado.color || "#0077FF" }}
+            style={{ backgroundColor: selecionado.color || "#00af88" }}
             aria-hidden="true"
           />
           <span className={estilos.seletorLabel}>{selecionado.name}</span>
@@ -168,6 +156,19 @@ export function NavegacaoPipelines({
           </div>
         )}
         </div>
+
+        {podeConfigurar && aoConfigurar ? (
+          <button
+            type="button"
+            className={estilos.configBtn}
+            aria-label="Configurar pipelines"
+            title="Configurar pipelines"
+            disabled={carregandoConfiguracao}
+            onClick={aoConfigurar}
+          >
+            <Settings size={18} strokeWidth={1.7} aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
     </div>
   );

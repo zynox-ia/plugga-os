@@ -2,9 +2,8 @@
 
 import type { Deal, Pipeline } from "@plugga/shared";
 import { Check } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
-import { iniciais } from "../../lib/clientes";
 import { aplicarFiltros, FILTROS_INICIAIS, hojeNoFuso, valorCurto } from "../../lib/negocios";
 import { ShellCard } from "../plugga-shell";
 import { calcularPrevisao, calcularProjecaoSelecionada, idsSelecionadosDaPipeline, META_TRIMESTRAL_EXEMPLO, valorDoNegocioNoCenario, type CenárioPrevisao, type PontoPrevisao, type SelecaoDaPrevisao } from "../../lib/previsao";
@@ -18,51 +17,93 @@ const CENARIOS: Array<{ id: CenárioPrevisao; nome: string; legenda: string }> =
 ];
 
 function moeda(valor: number) { return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }); }
-function dataCurta(data: string) { return new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${data}T12:00:00Z`)); }
+function dataCurta(data: string) {
+  if (!data) return "";
+  return new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short", timeZone: "UTC" })
+    .format(new Date(`${data}T12:00:00Z`))
+    .replace(/\s+de\s+/gi, " ")
+    .replace(/\.$/, "");
+}
+function eixoYCurto(valor: number) {
+  if (valor <= 0.5) return "0";
+  return valorCurto(valor).replace(/^R\$\s*/, "");
+}
+
+function adicionarDiasIso(dataIso: string, dias: number): string {
+  const base = new Date(`${dataIso}T12:00:00Z`);
+  base.setUTCDate(base.getUTCDate() + dias);
+  return base.toISOString().slice(0, 10);
+}
 
 function GraficoPrevisao({ serie, meta, selecionado, cenario }: { serie: PontoPrevisao[]; meta: number; selecionado: number; cenario: string }) {
   const [hover, setHover] = useState<number | null>(null);
   const graficoRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
-  const [largura, setLargura] = useState(760);
+  const [dimensoes, setDimensoes] = useState({ largura: 760, altura: 310 });
   const [tooltipLeft, setTooltipLeft] = useState<number | null>(null);
+
   useEffect(() => {
     const elemento = graficoRef.current;
     if (!elemento) return;
     const observer = new ResizeObserver(([entry]) => {
-      if (entry) setLargura(Math.max(320, Math.round(entry.contentRect.width)));
+      if (entry) {
+        setDimensoes({
+          largura: Math.max(320, Math.round(entry.contentRect.width)),
+          altura: Math.max(260, Math.round(entry.contentRect.height)),
+        });
+      }
     });
     observer.observe(elemento);
     return () => observer.disconnect();
   }, []);
+
+  const { largura, altura } = dimensoes;
   const mobile = largura < 640;
-  const altura = 290;
-  const alturaGrafico = altura;
-  const deslocamentoSvg = (alturaGrafico - altura) / 2;
-  const margem = { topo: 18, direita: 12, baixo: 32, esquerda: mobile ? 44 : 58 };
+  const margem = { topo: 16, direita: 14, baixo: 26, esquerda: mobile ? 44 : 54 };
   const plotLargura = largura - margem.esquerda - margem.direita;
   const plotAltura = altura - margem.topo - margem.baixo;
-  const hojeIndice = Math.max(0, serie.findIndex((item) => item.data === hojeNoFuso()));
-  const realizadoHoje = serie[hojeIndice]?.realizado ?? 0;
-  const valoresProjetados = serie.map((item, indice) => {
-    if (indice <= hojeIndice) return item.realizado;
-    const fracao = (indice - hojeIndice) / Math.max(1, serie.length - 1 - hojeIndice);
-    return realizadoHoje + (selecionado - realizadoHoje) * fracao ** 1.25;
+
+  // Janela visual centrada em "Hoje" (6 semanas de histórico à esquerda + 6 semanas de projeção à direita)
+  const hojeIso = hojeNoFuso();
+  const hojeOriginal = Math.max(0, serie.findIndex((item) => item.data === hojeIso));
+  const realizadoHoje = serie[hojeOriginal]?.realizado ?? (serie.at(-1)?.realizado ?? 0);
+  const totalPontos = 13; // índices 0..12, com "Hoje" no centro exato (índice 6)
+  const hojeIndice = 6;
+
+  const serieVisual = useMemo(() => {
+    const pontos: Array<{ data: string; realizado: number; projetado: number; ritmoMeta: number }> = [];
+    for (let i = 0; i < totalPontos; i++) {
+      const data = adicionarDiasIso(hojeIso, (i - hojeIndice) * 7);
+      const fracaoTotal = i / (totalPontos - 1);
+      const ritmoMeta = meta * fracaoTotal;
+      if (i <= hojeIndice) {
+        const fracaoPassado = i / hojeIndice;
+        const realizado = realizadoHoje * fracaoPassado ** 1.25;
+        pontos.push({ data, realizado, projetado: realizado, ritmoMeta });
+      } else {
+        const fracaoFuturo = (i - hojeIndice) / (totalPontos - 1 - hojeIndice);
+        const projetado = realizadoHoje + (selecionado - realizadoHoje) * fracaoFuturo ** 1.15;
+        pontos.push({ data, realizado: realizadoHoje, projetado, ritmoMeta });
+      }
+    }
+    return pontos;
+  }, [hojeIso, meta, realizadoHoje, selecionado]);
+
+  const faixa = serieVisual.map((item) => {
+    const distancia = Math.max(0, item.projetado - realizadoHoje);
+    return { baixa: Math.max(realizadoHoje, item.projetado - distancia * 0.16), alta: item.projetado + distancia * 0.14 };
   });
-  const faixa = valoresProjetados.map((valor) => {
-    const distancia = valor - realizadoHoje;
-    return { baixa: Math.max(realizadoHoje, valor - distancia * 0.18), alta: valor + distancia * 0.14 };
-  });
-  const maximo = Math.max(selecionado, meta, ...faixa.map((item) => item.alta), ...serie.map((ponto) => ponto.realizado), 1) * 1.1;
+
+  const maximo = Math.max(selecionado, meta, ...faixa.map((item) => item.alta), realizadoHoje, 1) * 1.08;
   const ponto = (valor: number, indice: number) => ({
-    x: margem.esquerda + (serie.length <= 1 ? 0 : (indice / (serie.length - 1)) * plotLargura),
+    x: margem.esquerda + (indice / (totalPontos - 1)) * plotLargura,
     y: margem.topo + plotAltura - (valor / maximo) * plotAltura,
   });
-  const linha = (valores: Array<number | null>, inicio = 0) => {
+
+  const linha = (valores: number[], inicio = 0) => {
     let caminho = "";
     let anterior: { x: number; y: number } | null = null;
     valores.slice(inicio).forEach((valor, posicao) => {
-      if (valor === null) { anterior = null; return; }
       const atual = ponto(valor, posicao + inicio);
       if (!anterior) caminho += `M${atual.x} ${atual.y}`;
       else {
@@ -73,16 +114,25 @@ function GraficoPrevisao({ serie, meta, selecionado, cenario }: { serie: PontoPr
     });
     return caminho;
   };
-  const realizados = serie.slice(0, hojeIndice + 1);
-  const areaRealizado = `${linha(realizados.map((item) => item.realizado))} L${ponto(realizadoHoje, hojeIndice).x} ${margem.topo + plotAltura} L${margem.esquerda} ${margem.topo + plotAltura} Z`;
+
+  const realizados = serieVisual.slice(0, hojeIndice + 1).map((item) => item.realizado);
+  const projetados = serieVisual.map((item) => item.projetado);
+  const hojeXY = ponto(realizadoHoje, hojeIndice);
+  const ultimoIndice = totalPontos - 1;
+  const fimProjXY = ponto(projetados[ultimoIndice] ?? realizadoHoje, ultimoIndice);
+  const inicioMetaXY = ponto(0, 0);
+  const fimMetaXY = ponto(meta, ultimoIndice);
+
+  const areaRealizado = `${linha(realizados)} L${hojeXY.x} ${margem.topo + plotAltura} L${margem.esquerda} ${margem.topo + plotAltura} Z`;
   const faixaAlta = faixa.slice(hojeIndice).map((item, posicao) => {
     const xy = ponto(item.alta, posicao + hojeIndice);
     return `${posicao ? "L" : "M"}${xy.x} ${xy.y}`;
   }).join(" ");
   const faixaBaixa = faixa.slice(hojeIndice).map((item, posicao) => ponto(item.baixa, posicao + hojeIndice)).reverse().map((xy) => `L${xy.x} ${xy.y}`).join(" ");
-  const tooltip = hover === null ? null : serie[hover];
-  const xyTooltip = hover === null ? null : ponto(valoresProjetados[hover] ?? 0, hover);
-  const datasChave = Array.from({ length: 7 }, (_, indice) => Math.round(indice * (serie.length - 1) / 6));
+
+  const tooltip = hover === null ? null : serieVisual[hover];
+  const xyTooltip = hover === null ? null : ponto(projetados[hover] ?? 0, hover);
+  const datasChave = [0, 2, 4, 8, 10, 12];
 
   useLayoutEffect(() => {
     const elementoGrafico = graficoRef.current;
@@ -97,7 +147,7 @@ function GraficoPrevisao({ serie, meta, selecionado, cenario }: { serie: PontoPr
     const rect = evento.currentTarget.getBoundingClientRect();
     const fracaoX = (evento.clientX - rect.left) / rect.width;
     const posicao = (fracaoX * largura - margem.esquerda) / plotLargura;
-    setHover(Math.min(serie.length - 1, Math.max(0, Math.round(posicao * (serie.length - 1)))));
+    setHover(Math.min(ultimoIndice, Math.max(0, Math.round(posicao * ultimoIndice))));
   }
 
   return (
@@ -105,29 +155,33 @@ function GraficoPrevisao({ serie, meta, selecionado, cenario }: { serie: PontoPr
       <svg viewBox={`0 0 ${largura} ${altura}`} role="img" tabIndex={0} aria-label="Gráfico semanal de ganhos, projeção e ritmo da meta" onPointerMove={moverPonteiro} onPointerLeave={() => setHover(null)} onKeyDown={(evento) => {
         if (evento.key === "ArrowRight" || evento.key === "ArrowLeft") {
           evento.preventDefault();
-          setHover((atual) => Math.min(serie.length - 1, Math.max(0, (atual ?? hojeIndice) + (evento.key === "ArrowRight" ? 1 : -1))));
+          setHover((atual) => Math.min(ultimoIndice, Math.max(0, (atual ?? hojeIndice) + (evento.key === "ArrowRight" ? 1 : -1))));
         }
       }}>
-        <defs><linearGradient id="previsao-area-ganho" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--ui-primary)" stopOpacity=".24" /><stop offset="1" stopColor="var(--ui-primary)" stopOpacity="0" /></linearGradient></defs>
+        <defs><linearGradient id="previsao-area-ganho" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#00af88" stopOpacity=".22" /><stop offset="100%" stopColor="#00af88" stopOpacity="0" /></linearGradient></defs>
         {[0, 0.25, 0.5, 0.75, 1].map((fracao) => {
           const y = margem.topo + plotAltura * (1 - fracao);
-          return <g key={fracao}><line x1={margem.esquerda} x2={largura - margem.direita} y1={y} y2={y} className={styles.grade} /><text x={margem.esquerda - 10} y={y + 4} textAnchor="end" className={styles.rotuloEixo}>{valorCurto(maximo * fracao)}</text></g>;
+          return <g key={fracao}><line x1={margem.esquerda} x2={largura - margem.direita} y1={y} y2={y} className={styles.grade} /><text x={margem.esquerda - 10} y={y + 4} textAnchor="end" className={styles.rotuloEixo}>{eixoYCurto(maximo * fracao)}</text></g>;
         })}
         <path d={`${faixaAlta} ${faixaBaixa} Z`} className={styles.faixaProjecao} />
         <path d={areaRealizado} fill="url(#previsao-area-ganho)" />
-        <path d={linha(realizados.map((item) => item.realizado))} className={styles.linhaRealizada} />
-        <path d={linha(serie.map((item) => item.ritmoMeta))} className={styles.linhaMeta} />
-        <path d={linha(valoresProjetados, hojeIndice)} className={styles.linhaProjecao} />
-        <circle cx={ponto(realizadoHoje, hojeIndice).x} cy={ponto(realizadoHoje, hojeIndice).y} r="4" className={styles.pontoRealizado} />
+        <line x1={inicioMetaXY.x} y1={inicioMetaXY.y} x2={fimMetaXY.x} y2={fimMetaXY.y} className={styles.linhaMeta} />
+        <path d={linha(realizados)} className={styles.linhaRealizada} />
+        <path d={linha(projetados, hojeIndice)} className={styles.linhaProjecao} />
+        <g>
+          <line x1={hojeXY.x} x2={hojeXY.x} y1={margem.topo} y2={margem.topo + plotAltura} className={styles.marcadorHoje} />
+          <text x={hojeXY.x + 8} y={margem.topo + 12} textAnchor="start" className={styles.rotuloHoje}>Hoje</text>
+        </g>
+        <circle cx={hojeXY.x} cy={hojeXY.y} r="5" className={styles.pontoRealizado} />
+        <circle cx={fimProjXY.x} cy={fimProjXY.y} r="5" className={styles.pontoProjecao} />
         {datasChave.map((indice) => {
-          const xy = ponto(valoresProjetados[indice] ?? 0, indice);
-          return <text key={indice} x={xy.x} y={altura - 7} textAnchor={indice === 0 ? "start" : indice === serie.length - 1 ? "end" : "middle"} className={`${styles.rotuloEixo} ${mobile && indice !== datasChave[0] && indice !== datasChave.at(-1) ? styles.rotuloDataOculto : ""}`}>{dataCurta(serie[indice]?.data ?? "")}</text>;
+          const xy = ponto(0, indice);
+          return <text key={indice} x={xy.x} y={altura - 4} textAnchor={indice === 0 ? "start" : indice === ultimoIndice ? "end" : "middle"} className={`${styles.rotuloEixo} ${mobile && indice !== 0 && indice !== ultimoIndice ? styles.rotuloDataOculto : ""}`}>{dataCurta(serieVisual[indice]?.data ?? "")}</text>;
         })}
-        <g><line x1={ponto(0, hojeIndice).x} x2={ponto(0, hojeIndice).x} y1={margem.topo} y2={margem.topo + plotAltura} className={styles.marcadorHoje} /><text x={ponto(0, hojeIndice).x + 6} y={margem.topo + 12} className={styles.rotuloHoje}>Hoje</text></g>
         {hover !== null ? <line x1={ponto(0, hover).x} x2={ponto(0, hover).x} y1={margem.topo} y2={margem.topo + plotAltura} className={styles.linhaHover} /> : null}
         {hover !== null && xyTooltip ? <circle cx={xyTooltip.x} cy={xyTooltip.y} r="5" className={styles.pontoHover} /> : null}
       </svg>
-      {tooltip && xyTooltip ? <div ref={tooltipRef} className={styles.tooltip} role="status" style={{ left: tooltipLeft === null ? "50%" : `${tooltipLeft}px`, top: `${Math.max(4, deslocamentoSvg + xyTooltip.y - 12)}px` }}><strong>{dataCurta(tooltip.data)}</strong><span><i className={styles.chaveProjecao} /> {cenario}: {moeda(valoresProjetados[hover ?? 0] ?? 0)}</span><span><i className={styles.chaveRealizada} /> Ganho: {moeda(tooltip.realizado)}</span><span><i className={styles.chaveMeta} /> Meta: {moeda(tooltip.ritmoMeta)}</span></div> : null}
+      {tooltip && xyTooltip ? <div ref={tooltipRef} className={styles.tooltip} role="status" style={{ left: tooltipLeft === null ? "50%" : `${tooltipLeft}px`, top: `${Math.max(4, xyTooltip.y - 12)}px` }}><strong>{dataCurta(tooltip.data)}</strong><span><i className={styles.chaveProjecao} /> {cenario}: {moeda(tooltip.projetado)}</span><span><i className={styles.chaveRealizada} /> Ganho: {moeda(tooltip.realizado)}</span><span><i className={styles.chaveMeta} /> Meta: {moeda(tooltip.ritmoMeta)}</span></div> : null}
     </div>
   );
 }
@@ -173,7 +227,7 @@ export function PrevisaoDoPipeline({ pipeline, negocios, busca }: { pipeline: Pi
   }
 
   return (
-    <main ref={raiz} className={styles.pagina} data-plg-raiz="">
+    <section ref={raiz} className={styles.pagina} data-plg-raiz="" aria-label="Previsão do pipeline">
       <div className={styles.cenarios} role="radiogroup" aria-label="Cenário de previsão">
         {cenarios.map((item) => (
           <ShellCard key={item.id} className={`${styles.cartao} ${styles.cenario} ${cenario === item.id ? styles.cenarioAtivo : ""}`}>
@@ -236,49 +290,6 @@ export function PrevisaoDoPipeline({ pipeline, negocios, busca }: { pipeline: Pi
           ) : <p className={styles.vazio}>Nenhum negócio aberto com fechamento previsto neste trimestre.</p>}
         </ShellCard>
       </div>
-
-      <ShellCard className={styles.cartao}>
-        <header className={styles.cabecalho}>
-          <div>
-            <h2 className={styles.titulo}>Por vendedor</h2>
-            <p className={styles.subtitulo}>Meta, valor ganho e projeção de cada carteira · meta de exemplo</p>
-          </div>
-        </header>
-        {dados.vendedores.length ? (
-          <div className={styles.tabelaRolagem}>
-            <table className={styles.tabela}>
-              <thead>
-                <tr><th>Vendedor</th><th className={styles.direita}>Meta</th><th className={styles.direita}>Ganho</th><th className={styles.direita}>Comprometido</th><th className={styles.direita}>Mais provável</th><th>Atingimento</th></tr>
-              </thead>
-              <tbody>
-                {dados.vendedores.map((vendedor) => {
-                  const atingimento = vendedor.meta > 0 ? ((vendedor.ganho + vendedor.provavel) / vendedor.meta) * 100 : 0;
-                  return (
-                    <tr key={vendedor.id}>
-                      <td data-l="Vendedor">
-                        <span className={styles.vendedor}>
-                          <span className={styles.avatar} style={{ "--cor-avatar": `hsl(${[...vendedor.nome].reduce((hash, letra) => (hash * 31 + letra.charCodeAt(0)) % 360, 7)} 52% 42%)` } as CSSProperties} aria-hidden="true">{iniciais(vendedor.nome)}</span>
-                          <b>{vendedor.nome}</b>
-                        </span>
-                      </td>
-                      <td data-l="Meta" className={styles.direita}>{valorCurto(vendedor.meta)}</td>
-                      <td data-l="Ganho" className={styles.direita}>{valorCurto(vendedor.ganho)}</td>
-                      <td data-l="Comprometido" className={styles.direita}>{valorCurto(vendedor.comprometido)}</td>
-                      <td data-l="Mais provável" className={styles.direita}>{valorCurto(vendedor.provavel)}</td>
-                      <td data-l="Atingimento">
-                        <span className={styles.atingimento}>
-                          <span className={`${styles.barra} ${atingimento >= 100 ? styles.barraBoa : styles.barraPrimaria}`} aria-hidden="true"><span className="plg-barra" style={{ inlineSize: `${Math.min(100, Math.max(0, atingimento))}%` }} /></span>
-                          <span>{Math.round(atingimento)}%</span>
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : <p className={styles.vazio}>Ainda não há negócios com responsável neste trimestre.</p>}
-      </ShellCard>
-    </main>
+    </section>
   );
 }

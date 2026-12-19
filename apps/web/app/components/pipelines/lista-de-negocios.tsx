@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  Check,
   CheckSquare,
   Download,
   Eye,
@@ -19,7 +20,6 @@ import { formatarBRL } from "../../lib/format";
 import { COREOGRAFIA, useEntrada } from "../../lib/movimento";
 import {
   diasNaEtapa,
-  estaParado,
   podeAtribuirLead,
 } from "../../lib/negocios";
 import { camposPersonalizadosNaLista, csvNegocios, filtrarNegociosLista, ordenarNegociosLista, valorPonderadoDoNegocio, type CampoOrdenacaoLista, type SituacaoLista } from "../../lib/negocios/lista-de-negocios";
@@ -156,17 +156,17 @@ export function ListaDeNegocios({
 
   return (
     <div ref={raiz} className={`lista-negocios ${styles.lista}`} data-plg-raiz="">
-      {/* Barra de lote flutuante quando há itens selecionados */}
+      {/* Barra de lote flutuante quando há itens selecionados (CRM / 01C · Seleção ativa) */}
       {marcados.length > 0 ? (
-        <div className="barra-lote" role="region" aria-label="Ações em lote">
-          <div className="barra-lote-info" role="status">
+        <div className={`barra-lote ${styles.barraLote}`} role="region" aria-label="Ações em lote">
+          <div className={`barra-lote-info ${styles.barraLoteInfo}`} role="status">
             <CheckSquare size={15} aria-hidden="true" />
-            <span>{marcados.length === 1 ? "1 lead selecionado" : `${marcados.length} leads selecionados`}</span>
+            <span>{marcados.length === 1 ? "1 negócio selecionado" : `${marcados.length} negócios selecionados`}</span>
           </div>
-          <div className="barra-lote-controles">
+          <div className={`barra-lote-controles ${styles.barraLoteControles}`}>
             <Select value={lote.tipo} onValueChange={(tipo) => setLote({ tipo: tipo as Lote["tipo"], valor: "" })}>
               <SelectTrigger className={styles.selectLote} aria-label="Ação em lote"><SelectValue /></SelectTrigger>
-              <SelectContent>
+              <SelectContent className={styles.selectPopover}>
                 {podeAtribuir ? <SelectItem value="owner">Trocar responsável</SelectItem> : null}
                 {pipeline.tags.length > 0 ? <SelectItem value="tag">Adicionar etiqueta</SelectItem> : null}
                 <SelectItem value="stage">Mover de etapa</SelectItem>
@@ -175,22 +175,28 @@ export function ListaDeNegocios({
             </Select>
             <Select value={lote.valor} onValueChange={(valor) => setLote((atual) => ({ ...atual, valor }))}>
               <SelectTrigger className={styles.selectLote} aria-label="Destino da ação"><SelectValue placeholder="Escolha…" /></SelectTrigger>
-              <SelectContent>{opcoesDoLote.map((o) => <SelectItem key={o.id} value={o.id}>{o.nome}</SelectItem>)}</SelectContent>
+              <SelectContent className={styles.selectPopover}>{opcoesDoLote.map((o) => <SelectItem key={o.id} value={o.id}>{o.nome}</SelectItem>)}</SelectContent>
             </Select>
-            <Button
-              variant="primary"
-              size="sm"
+            <button
+              type="button"
+              className={styles.aplicarLoteBtn}
               disabled={!lote.valor || aplicando || (lote.tipo === "owner" && !podeAtribuir)}
               onClick={aplicarLote}
             >
-              {aplicando ? "Aplicando…" : "Aplicar"}
-            </Button>
-            <Button variant="secondary" size="sm" icon={<X size={14} />} onClick={() => {
-              setSelecionados(new Set());
-        botaoSelecao.current?.querySelector("button")?.focus();
-            }}>
-              Limpar seleção
-            </Button>
+              <Check size={15} strokeWidth={2.2} aria-hidden="true" />
+              <span>{aplicando ? "Aplicando…" : "Aplicar"}</span>
+            </button>
+            <button
+              type="button"
+              className={styles.limparLoteBtn}
+              onClick={() => {
+                setSelecionados(new Set());
+                botaoSelecao.current?.querySelector("button")?.focus();
+              }}
+            >
+              <X size={14} strokeWidth={1.9} aria-hidden="true" />
+              <span>Limpar seleção</span>
+            </button>
           </div>
         </div>
       ) : null}
@@ -286,7 +292,6 @@ export function ListaDeNegocios({
               <tbody>
                 {linhasPaginadas.map((n) => {
                   const etapa = pipeline.stages.find((e) => e.id === n.stageId);
-                  const parado = estaParado(n, pipeline);
                   const dias = diasNaEtapa(n);
                   const camposLista = camposPersonalizadosNaLista(n, pipeline, responsaveis);
                   const camposListaVisiveis = camposLista.slice(0, 3);
@@ -331,7 +336,6 @@ export function ListaDeNegocios({
                             />
                             <span>{etapa?.name ?? "Sem etapa"}</span>
                           </span>
-                          {parado ? <span className={styles.alertaRisco}>Parado há {dias} dias</span> : null}
                         </div>
                       </td>
                       <td data-l="Valor">
@@ -340,10 +344,18 @@ export function ListaDeNegocios({
                           <small>{formatarBRL(valorPonderadoDoNegocio(n, pipeline))} ponderado</small>
                         </div>
                       </td>
-                      <td data-l="Responsável"><div className={styles.responsavel} title={n.owner.name}><User className={styles.iconeResponsavel} size={14} strokeWidth={2} aria-hidden="true" /><strong>{n.owner.name.split(/\s+/)[0]}</strong></div></td>
+                      <td data-l="Responsável"><div className={styles.responsavel} title={n.owner.name}><span className={styles.iconeResponsavel} aria-hidden="true"><User size={13} strokeWidth={1.9} /></span><strong>{n.owner.name.split(/\s+/)[0]}</strong></div></td>
                       <td data-l="Na etapa há"><span className={styles.contato}>{dias === 0 ? "hoje" : dias === 1 ? "1 dia" : `${dias} dias`}</span></td>
                       <td className={styles.colunaAcoes}><div className={styles.acoesLinha}>
-                        <Button variant="secondary" size="sm" icon={<Eye />} iconOnly aria-label={`Ver detalhes de ${n.title}`} onClick={() => acoes.abrirDetalhes(n)} />
+                        <button
+                          type="button"
+                          className={styles.acaoIconeBtn}
+                          aria-label={`Ver detalhes de ${n.title}`}
+                          title="Ver detalhes"
+                          onClick={() => acoes.abrirDetalhes(n)}
+                        >
+                          <Eye size={16} strokeWidth={1.7} aria-hidden="true" />
+                        </button>
                         <MenuDoNegocio negocio={n} pipeline={pipeline} acoes={acoes} aoVerLead={() => acoes.abrirDetalhes(n)} menuClassName={styles.menuVidro} mostrarPrioridade />
                       </div></td>
                     </tr>

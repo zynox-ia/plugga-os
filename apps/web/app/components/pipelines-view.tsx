@@ -15,7 +15,7 @@ import { moverCartao } from "./pipelines/arrasto-kanban";
 import { GanhoDoNegocio, PerdaDoNegocio } from "./pipelines/encerrar-negocio";
 import { Icone } from "./pipelines/icones";
 import { EscolhaDeClienteNaConversao, SucessoDaConversao } from "./pipelines/modal-conversao-lead";
-import { NovoNegocio } from "./pipelines/novo-negocio";
+import { EditarLeadModal, NovoNegocio } from "./pipelines/novo-negocio";
 import { NavegacaoPipelines } from "./pipelines/navegacao-pipelines";
 import { BarraRolagemMinimalista, QuadroDoPipeline, type AcoesDoNegocio } from "./pipelines/quadro-do-pipeline";
 import { TransferirNegocio } from "./pipelines/transferir-negocio";
@@ -72,6 +72,7 @@ export function PipelinesView({
   const [carregandoConfiguracao, setCarregandoConfiguracao] = useState(false);
   const [negocios, setNegocios] = useState(doServidor);
   const [criando, setCriando] = useState<{ etapaId?: string } | null>(null);
+  const [editandoLead, setEditandoLead] = useState<Deal | null>(null);
   const [encerrando, setEncerrando] = useState<Encerramento | null>(null);
   const [convertendo, setConvertendo] = useState<Conversao | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -152,6 +153,7 @@ export function PipelinesView({
 
   const acoes: AcoesDoNegocio = {
     abrirDetalhes: (negocio) => abrirDetalhes(negocio.id),
+    editarLead: (negocio) => setEditandoLead(negocio),
     atualizar: (negocio) => aplicar([negocio]),
     async definirPrioridade(negocio, prioridade) {
       if (prioridadesPendentes.current.has(negocio.id)) return null;
@@ -227,26 +229,26 @@ export function PipelinesView({
         </div>
         {selecionado ? (
           <div className={estilos.acoes}>
-            <div className="equipe-busca plg-item">
-              <IconSearch className="equipe-busca-icon" />
+            <div className={`${estilos.buscaBox} equipe-busca plg-item`}>
+              <IconSearch className={`${estilos.buscaIcon} equipe-busca-icon`} />
               <input
                 type="search"
-                className="equipe-busca-input"
+                className={`${estilos.buscaInput} equipe-busca-input`}
                 placeholder="Buscar negócio, cliente ou contato…"
                 aria-label="Buscar negócios"
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
               />
             </div>
-            <Button
-              className="plg-item"
-              variant="primary"
-              icon={<IconPlus />}
+            <button
+              type="button"
+              className={`${estilos.novoLeadBtn} plg-item`}
               aria-label="Novo lead"
               onClick={() => setCriando({})}
             >
-              Novo lead
-            </Button>
+              <IconPlus />
+              <span>Novo lead</span>
+            </button>
           </div>
         ) : null}
       </header>
@@ -351,6 +353,23 @@ export function PipelinesView({
             else router.push(hrefDaVisao(negocio.pipelineId, visao));
           }}
           aoFechar={() => setCriando(null)}
+        />
+      ) : null}
+
+      {editandoLead && selecionado ? (
+        <EditarLeadModal
+          negocio={editandoLead}
+          pipelines={ativos}
+          pipelineInicial={selecionado}
+          usuarioId={usuario?.id ?? null}
+          podeAtribuir={podeAtribuir}
+          responsaveis={responsaveis}
+          aoAtualizar={(negocio) => {
+            setEditandoLead(null);
+            if (negocio.pipelineId === selecionado.id) confirmado([negocio]);
+            else router.push(hrefDaVisao(negocio.pipelineId, visao));
+          }}
+          aoFechar={() => setEditandoLead(null)}
         />
       ) : null}
 
