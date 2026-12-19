@@ -170,36 +170,77 @@
   color: #8fa6a6;
 }
 
-.dialog:global(.ui-dialog) select.select {
-  flex: 1 1 0;
-  min-width: 0;
-  width: 100% !important;
-  height: 42px !important;
-  min-height: 42px !important;
-  line-height: 42px !important;
-  border: 0 !important;
-  outline: none !important;
-  background: transparent !important;
-  background-color: transparent !important;
-  background-image: none !important;
+.selectTrigger {
+  width: 100%;
+  height: 44px !important;
+  min-height: 44px !important;
+  padding: 0 12px !important;
+  border-radius: 12px !important;
+  border: 1px solid #cadcdb !important;
+  background: #ffffff !important;
   box-shadow: none !important;
-  color: #003333;
-  font-family: var(--font-base), sans-serif;
-  font-size: 13.5px;
-  font-weight: 400;
-  padding: 0 26px 0 0 !important;
-  margin: 0 !important;
-  -webkit-appearance: none !important;
-  -moz-appearance: none !important;
-  appearance: none !important;
-  cursor: pointer;
+  color: #003333 !important;
+  font-family: var(--font-base), sans-serif !important;
+  font-size: 13.5px !important;
+  font-weight: 400 !important;
 }
 
-.selectChevron {
-  position: absolute;
-  right: 12px;
-  color: #596e6e;
-  pointer-events: none;
+.selectTrigger:focus-visible,
+.selectTrigger[data-state="open"] {
+  border-color: #00af88 !important;
+  box-shadow: 0 0 0 3px rgba(0, 175, 136, 0.14) !important;
+}
+
+.selectTriggerInner {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.selectValueText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #003333;
+}
+
+.selectOption {
+  font-family: var(--font-base), sans-serif !important;
+  font-size: 13px !important;
+  color: #003333 !important;
+  border-radius: 10px !important;
+  padding: 8px 10px !important;
+}
+
+.selectOption[data-highlighted] {
+  background: rgba(0, 175, 136, 0.08) !important;
+  color: #003333 !important;
+}
+
+.selectOption[data-state="checked"] {
+  background: #e0f6f1 !important;
+  color: #003333 !important;
+  font-weight: 500 !important;
+}
+
+.selectOption :global(.ui-select-indicator) {
+  color: #00af88 !important;
+}
+
+.optionRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.optionIcon {
+  color: #007c5f;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
 }
 
 .notice {

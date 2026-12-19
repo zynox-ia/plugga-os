@@ -10,7 +10,6 @@ import {
 } from "@plugga/shared";
 import {
   Building2,
-  ChevronDown,
   Contact,
   FileText,
   GitBranch,
@@ -118,7 +117,7 @@ function FormularioLeadModal({
   const responsavelEfetivo = podeAtribuir ? responsavelId : (negocioInicial?.owner.id ?? usuarioId ?? "");
 
   const responsavelTriggerRef = useRef<HTMLButtonElement>(null);
-  const [containerResponsavel, setContainerResponsavel] = useState<HTMLElement | null>(null);
+  const [containerModal, setContainerModal] = useState<HTMLElement | null>(null);
   const [erro, setErro] = useState<ErroDoFormulario | null>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -158,6 +157,7 @@ function FormularioLeadModal({
     if (isEditar && negocioInicial) {
       let atualizado = negocioInicial;
       const resposta = await enviar<Deal>(`/api/leads/${negocioInicial.id}`, "PATCH", {
+        version: negocioInicial.version,
         title: nomeLead.trim(),
         ownerId: responsavelEfetivo,
         lead: {
@@ -176,8 +176,8 @@ function FormularioLeadModal({
 
       if (pipelineId !== atualizado.pipelineId) {
         const respTransf = await enviar<Deal>(`/api/leads/${atualizado.id}/transferencia`, "POST", {
-          targetPipelineId: pipelineId,
-          targetStageId: etapaId,
+          pipelineId,
+          stageId: etapaId,
           ownerId: responsavelEfetivo,
           version: atualizado.version,
         });
@@ -275,11 +275,17 @@ function FormularioLeadModal({
         </button>
       }
     >
-      <div className={styles.form}>
+      <div
+        className={styles.form}
+        ref={(node) => {
+          if (node && containerModal !== node) setContainerModal(node);
+        }}
+      >
         {erro ? (
           <Alert
             tone="danger"
             title={
+              Object.values(erro.porCampo).filter(Boolean).join(" · ") ||
               erro.mensagem ||
               (isEditar ? "Não foi possível atualizar o lead." : "Não foi possível cadastrar o lead.")
             }
@@ -288,46 +294,73 @@ function FormularioLeadModal({
 
         <div className={styles.grid2}>
           <div className={styles.field}>
-            <label htmlFor="lead-pipeline" className={styles.label}>Pipeline</label>
-            <div className={`${styles.inputWrap}${e.pipelineId ? ` ${styles.inputWrapError}` : ""}`}>
-              <span className={styles.inputIcon} aria-hidden="true"><Kanban size={16} strokeWidth={1.7} /></span>
-              <select
+            <label id="lead-pipeline-label" htmlFor="lead-pipeline" className={styles.label}>Pipeline</label>
+            <Select value={pipelineId} onValueChange={trocarPipeline}>
+              <SelectTrigger
                 id="lead-pipeline"
-                className={styles.select}
-                value={pipelineId}
-                onChange={(ev) => trocarPipeline(ev.target.value)}
+                aria-labelledby="lead-pipeline-label"
+                className={`${styles.selectTrigger}${e.pipelineId ? ` ${styles.inputWrapError}` : ""}`}
               >
-                {pipelines.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} · {EMPRESAS_POR_ID[p.companyId]?.nome ?? p.companyId}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={15} className={styles.selectChevron} aria-hidden="true" />
-            </div>
+                <span className={styles.selectTriggerInner}>
+                  <span className={styles.inputIcon} aria-hidden="true"><Kanban size={16} strokeWidth={1.7} /></span>
+                  <span className={styles.selectValueText}>
+                    {pipeline.name} · {EMPRESAS_POR_ID[pipeline.companyId]?.nome ?? pipeline.companyId}
+                  </span>
+                </span>
+              </SelectTrigger>
+              <SelectContent
+                container={containerModal}
+                className={styles.ownerPopover}
+                style={{ width: "var(--radix-select-trigger-width)", maxHeight: "260px" }}
+              >
+                {pipelines.map((p) => {
+                  const label = `${p.name} · ${EMPRESAS_POR_ID[p.companyId]?.nome ?? p.companyId}`;
+                  return (
+                    <SelectItem key={p.id} value={p.id} textValue={label} className={styles.selectOption}>
+                      <span className={styles.optionRow}>
+                        <span className={styles.optionIcon} aria-hidden="true"><Kanban size={15} strokeWidth={1.7} /></span>
+                        <span>{label}</span>
+                      </span>
+                    </SelectItem>
+                  );
+                })}
+              </SelectContent>
+            </Select>
             {e.pipelineId ? <p className={styles.fieldError} role="alert">{e.pipelineId}</p> : null}
           </div>
 
           <div className={styles.field}>
-            <label htmlFor="lead-etapa" className={styles.label}>
+            <label id="lead-etapa-label" htmlFor="lead-etapa" className={styles.label}>
               {isEditar ? "Etapa atual" : "Etapa inicial"}
             </label>
-            <div className={`${styles.inputWrap}${e.stageId ? ` ${styles.inputWrapError}` : ""}`}>
-              <span className={styles.inputIcon} aria-hidden="true"><GitBranch size={16} strokeWidth={1.7} /></span>
-              <select
+            <Select value={etapaId} onValueChange={setEtapaId}>
+              <SelectTrigger
                 id="lead-etapa"
-                className={styles.select}
-                value={etapaId}
-                onChange={(ev) => setEtapaId(ev.target.value)}
+                aria-labelledby="lead-etapa-label"
+                className={`${styles.selectTrigger}${e.stageId ? ` ${styles.inputWrapError}` : ""}`}
+              >
+                <span className={styles.selectTriggerInner}>
+                  <span className={styles.inputIcon} aria-hidden="true"><GitBranch size={16} strokeWidth={1.7} /></span>
+                  <span className={styles.selectValueText}>
+                    {pipeline.stages.find((s) => s.id === etapaId)?.name ?? "Selecione a etapa"}
+                  </span>
+                </span>
+              </SelectTrigger>
+              <SelectContent
+                container={containerModal}
+                className={styles.ownerPopover}
+                style={{ width: "var(--radix-select-trigger-width)", maxHeight: "260px" }}
               >
                 {pipeline.stages.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
+                  <SelectItem key={s.id} value={s.id} textValue={s.name} className={styles.selectOption}>
+                    <span className={styles.optionRow}>
+                      <span className={styles.optionIcon} aria-hidden="true"><GitBranch size={15} strokeWidth={1.7} /></span>
+                      <span>{s.name}</span>
+                    </span>
+                  </SelectItem>
                 ))}
-              </select>
-              <ChevronDown size={15} className={styles.selectChevron} aria-hidden="true" />
-            </div>
+              </SelectContent>
+            </Select>
             {e.stageId ? <p className={styles.fieldError} role="alert">{e.stageId}</p> : null}
           </div>
         </div>
@@ -373,6 +406,7 @@ function FormularioLeadModal({
                 id="lead-telefone"
                 type="tel"
                 inputMode="tel"
+                maxLength={15}
                 className={styles.input}
                 value={telefoneLead}
                 placeholder="(92) 98765-4321"
@@ -405,24 +439,46 @@ function FormularioLeadModal({
 
         <div className={styles.grid2}>
           <div className={styles.field}>
-            <label htmlFor="lead-tipo-pessoa" className={styles.label}>Tipo de pessoa</label>
-            <div className={styles.inputWrap}>
-              <span className={styles.inputIcon} aria-hidden="true"><Users size={16} strokeWidth={1.7} /></span>
-              <select
+            <label id="lead-tipo-pessoa-label" htmlFor="lead-tipo-pessoa" className={styles.label}>Tipo de pessoa</label>
+            <Select
+              value={tipoPessoa}
+              onValueChange={(val) => {
+                const novoTipo = val as "pf" | "pj";
+                setTipoPessoa(novoTipo);
+                setDocumentoLead((atual) => mascaraDocumento(atual, novoTipo));
+              }}
+            >
+              <SelectTrigger
                 id="lead-tipo-pessoa"
-                className={styles.select}
-                value={tipoPessoa}
-                onChange={(ev) => {
-                  const novoTipo = ev.target.value as "pf" | "pj";
-                  setTipoPessoa(novoTipo);
-                  setDocumentoLead("");
-                }}
+                aria-labelledby="lead-tipo-pessoa-label"
+                className={styles.selectTrigger}
               >
-                <option value="pj">Pessoa Jurídica (PJ)</option>
-                <option value="pf">Pessoa Física (PF)</option>
-              </select>
-              <ChevronDown size={15} className={styles.selectChevron} aria-hidden="true" />
-            </div>
+                <span className={styles.selectTriggerInner}>
+                  <span className={styles.inputIcon} aria-hidden="true"><Users size={16} strokeWidth={1.7} /></span>
+                  <span className={styles.selectValueText}>
+                    {tipoPessoa === "pj" ? "Pessoa Jurídica (PJ)" : "Pessoa Física (PF)"}
+                  </span>
+                </span>
+              </SelectTrigger>
+              <SelectContent
+                container={containerModal}
+                className={styles.ownerPopover}
+                style={{ width: "var(--radix-select-trigger-width)" }}
+              >
+                <SelectItem value="pj" textValue="Pessoa Jurídica (PJ)" className={styles.selectOption}>
+                  <span className={styles.optionRow}>
+                    <span className={styles.optionIcon} aria-hidden="true"><Building2 size={15} strokeWidth={1.7} /></span>
+                    <span>Pessoa Jurídica (PJ)</span>
+                  </span>
+                </SelectItem>
+                <SelectItem value="pf" textValue="Pessoa Física (PF)" className={styles.selectOption}>
+                  <span className={styles.optionRow}>
+                    <span className={styles.optionIcon} aria-hidden="true"><User size={15} strokeWidth={1.7} /></span>
+                    <span>Pessoa Física (PF)</span>
+                  </span>
+                </SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className={styles.field}>
@@ -434,6 +490,8 @@ function FormularioLeadModal({
               <input
                 id="lead-documento"
                 type="text"
+                inputMode="numeric"
+                maxLength={tipoPessoa === "pf" ? 14 : 18}
                 className={styles.input}
                 value={documentoLead}
                 placeholder={tipoPessoa === "pf" ? "000.000.000-00" : "12.345.678/0001-90"}
@@ -446,12 +504,7 @@ function FormularioLeadModal({
           </div>
         </div>
 
-        <div
-          className={styles.field}
-          ref={(node) => {
-            if (node && containerResponsavel !== node) setContainerResponsavel(node);
-          }}
-        >
+        <div className={styles.field}>
           <label id="negocio-responsavel-label" htmlFor="lead-responsavel" className={styles.label}>
             Responsável da equipe
           </label>
@@ -485,7 +538,7 @@ function FormularioLeadModal({
               )}
             </SelectTrigger>
             <SelectContent
-              container={containerResponsavel}
+              container={containerModal}
               className={styles.ownerPopover}
               style={{ width: "var(--radix-select-trigger-width)", maxHeight: "260px" }}
             >
