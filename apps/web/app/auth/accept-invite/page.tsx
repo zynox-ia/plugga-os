@@ -13,11 +13,7 @@ export default async function AcceptInvitePage({
   const { token } = await searchParams;
 
   return (
-    <AuthCard
-      title="Bem-vindo(a) ao plugga-os"
-      description="Defina sua senha para concluir o convite."
-      footer={<a href="/login">Voltar para o login</a>}
-    >
+    <AuthCard variant="single">
       <AcceptInviteForm token={token} />
     </AuthCard>
   );

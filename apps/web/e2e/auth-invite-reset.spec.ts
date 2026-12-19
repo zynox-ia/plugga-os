@@ -37,7 +37,7 @@ test.describe("Auth — invite accept and password reset", () => {
     await page.getByRole("button", { name: "Enviar link de redefinição" }).click();
 
     await expect(page.locator(".auth-success")).toHaveText(
-      "Se este e-mail estiver cadastrado, enviaremos um link para redefinir a senha.",
+      "Se o e-mail estiver cadastrado, você vai receber um link para criar uma nova senha.",
     );
   });
 

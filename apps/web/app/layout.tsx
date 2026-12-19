@@ -54,6 +54,40 @@ const generalSans = localFont({
   display: "swap",
 });
 
+const syne = localFont({
+  src: [
+    {
+      path: "../public/fonts/Syne-Variable-latin-ext.woff2",
+      weight: "400 700",
+      style: "normal",
+    },
+    {
+      path: "../public/fonts/Syne-Variable-latin.woff2",
+      weight: "400 700",
+      style: "normal",
+    },
+  ],
+  variable: "--font-base",
+  display: "swap",
+});
+
+const zalandoSansExpanded = localFont({
+  src: [
+    {
+      path: "../public/fonts/ZalandoSansExpanded-Variable-latin-ext.woff2",
+      weight: "400 700",
+      style: "normal",
+    },
+    {
+      path: "../public/fonts/ZalandoSansExpanded-Variable-latin.woff2",
+      weight: "400 700",
+      style: "normal",
+    },
+  ],
+  variable: "--font-display",
+  display: "swap",
+});
+
 // 🔒 SEGURANÇA [VULN-4]: middleware.ts gera um nonce novo por requisição e só
 // esse nonce autoriza script a rodar (ver content-security-policy.ts). Uma
 // rota que o Next consegue pré-renderizar em build (sem cookies()/headers()
@@ -76,7 +110,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="pt-BR" className={`${generalSans.variable}`} suppressHydrationWarning>
+    <html
+      lang="pt-BR"
+      className={`${generalSans.variable} ${syne.variable} ${zalandoSansExpanded.variable}`}
+      suppressHydrationWarning
+    >
       <body className={`${generalSans.className}`} suppressHydrationWarning>
         <ModalidadeDeEntrada />
         <AppShell>{children}</AppShell>
