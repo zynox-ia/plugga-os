@@ -4,6 +4,7 @@ import type { ClientListItem } from "@plugga/shared";
 import { ArrowDown, ArrowUp, ArrowUpDown, Eye, Users } from "lucide-react";
 import { useMemo, useRef } from "react";
 
+import { ROTULO_PAPEL } from "../../lib/clientes";
 import { AvatarDoCliente, documentoETelefone, localDoCliente, ResponsavelDoCliente, SeloDeSituacao } from "./dados-do-cliente";
 import { MenuDoCliente } from "./menu-do-cliente";
 import { PaginacaoDeClientes } from "./paginacao-clientes";
@@ -23,7 +24,8 @@ const COLUNAS = [
 export function contatoPrincipalDoCliente(cliente: ClientListItem): { nome: string; detalhe: string | null } {
   const local = localDoCliente(cliente);
   if (cliente.personType === "pf") return { nome: cliente.name, detalhe: ["Titular", local].filter(Boolean).join(" · ") };
-  return { nome: cliente.primaryContactName ?? "Não informado", detalhe: local };
+  const papel = cliente.primaryContactRole ? ROTULO_PAPEL[cliente.primaryContactRole] : null;
+  return { nome: cliente.primaryContactName ?? "Não informado", detalhe: [papel, local].filter(Boolean).join(" · ") || null };
 }
 
 export function ordenarClientes(itens: readonly ClientListItem[], ordem: OrdemDaLista): ClientListItem[] {
