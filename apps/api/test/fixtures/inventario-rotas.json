@@ -97,6 +97,23 @@
   },
   {
     "metodo": "POST",
+    "caminho": "/atividades/:id/cancelamento",
+    "controller": "AtividadesController.cancel",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.pipelines",
+      "tela:crm.clientes",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
     "caminho": "/atividades/:id/conclusao",
     "controller": "AtividadesController.complete",
     "acesso": "acesso",

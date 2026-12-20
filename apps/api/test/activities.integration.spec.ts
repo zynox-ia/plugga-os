@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  completeActivityRequestSchema, createActivityRequestSchema, listActivitiesQuerySchema,
+  cancelActivityRequestSchema, completeActivityRequestSchema, createActivityRequestSchema, listActivitiesQuerySchema,
   type Activity, type ActivityTarget,
 } from "@plugga/shared";
 import { PrismaAtividadesRepository } from "../src/atividades/prisma-atividades.repository";
@@ -130,6 +130,23 @@ describe.skipIf(process.env.RUN_ACTIVITIES_INTEGRATION_TESTS !== "true")("ativid
     await expect(as(member, () => repo.update(a.id, { version: current.version, notes: "Apagar passado" }, member))).rejects.toBeInstanceOf(EstadoInvalido);
     await expect(as(member, () => runtime.comContexto((tx) => tx.activityRound.update({ where: { id: current.currentRound.id }, data: { dueAt: new Date() } })))).rejects.toThrow();
     await expect(as(member, () => runtime.comContexto((tx) => tx.activityChange.updateMany({ where: { activityId: a.id }, data: { kind: "updated" } })))).rejects.toThrow();
+  });
+
+  it("cancelar exige motivo, encerra a rodada sem resultado, vai ao histórico e não admite nova ação", async () => {
+    const a = await as(member, () => repo.create({ ...input(), location: "  Sala de reunião  " }, member));
+    expect(a.location).toBe("Sala de reunião");
+    expect(() => cancelActivityRequestSchema.parse({ version: a.version, roundId: a.currentRound.id, reason: "  " })).toThrow();
+    const cancel = cancelActivityRequestSchema.parse({ version: a.version, roundId: a.currentRound.id, reason: "Cliente desmarcou" });
+    const cancelled = await as(member, () => repo.cancel(a.id, cancel, member));
+    expect(cancelled.currentRound).toMatchObject({ status: "cancelled", endReason: "cancelled", cancelReason: "Cliente desmarcou", completedAt: null, outcome: null });
+    const history = await as(member, () => repo.history(a.id, { limit: 30 }, member));
+    expect(history.entries.map((e) => e.kind)).toEqual(["created", "cancelled"]);
+    await expect(as(member, () => repo.cancel(a.id, cancel, member))).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(as(member, () => repo.complete(a.id, done(cancelled), member))).rejects.toBeInstanceOf(EstadoInvalido);
+    const listed = await as(member, () => repo.list(listActivitiesQuerySchema.parse({ scope: "target", dealId, bucket: "cancelled", limit: 100 }), member));
+    expect(listed.activities.map((i) => i.id)).toContain(a.id);
+    const open = await as(member, () => repo.list(listActivitiesQuerySchema.parse({ scope: "target", dealId, bucket: "overdue", limit: 100 }), member));
+    expect(open.activities.map((i) => i.id)).not.toContain(a.id);
   });
 
   it("falha depois da escrita da próxima atividade reverte toda a conclusão", async () => {

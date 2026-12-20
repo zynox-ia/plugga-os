@@ -4,6 +4,17 @@ export function exigeRodadaAberta(version: number, expectedVersion: number, ende
   if (version !== expectedVersion || endedAt !== null) throw new EstadoInvalido("A atividade mudou ou foi encerrada. Recarregue antes de continuar.");
 }
 
+/** Tarefa do processo Solar é conduzida pelo processo (move o card ao concluir): não se cancela por fora dele. */
+export function exigeAtividadeCancelavel(origin: string): void {
+  if (origin === "process") throw new RequisicaoInvalida("Esta atividade é do processo e não pode ser cancelada.");
+}
+
+/** Local vazio vira ausência: o banco só aceita texto com conteúdo. */
+export function normalizarLocal(local: string | null | undefined): string | null {
+  const texto = local?.trim();
+  return texto ? texto : null;
+}
+
 export function validarAgenda(startsAt: Date, dueAt: Date): void {
   if (!Number.isFinite(startsAt.getTime()) || !Number.isFinite(dueAt.getTime()) || dueAt < startsAt) {
     throw new RequisicaoInvalida("Confira o horário da atividade.", [{ campo: "dueAt", problema: "o fim não pode ser anterior ao início" }]);

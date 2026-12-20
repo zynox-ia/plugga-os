@@ -1,8 +1,8 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import {
-  completeActivityRequestSchema, createActivityRequestSchema, listActivitiesQuerySchema, listActivityHistoryQuerySchema, updateActivityRequestSchema,
-  type CompleteActivityRequest, type CreateActivityRequest, type ListActivitiesQuery, type ListActivityHistoryQuery, type UpdateActivityRequest,
+  cancelActivityRequestSchema, completeActivityRequestSchema, createActivityRequestSchema, listActivitiesQuerySchema, listActivityHistoryQuerySchema, updateActivityRequestSchema,
+  type CancelActivityRequest, type CompleteActivityRequest, type CreateActivityRequest, type ListActivitiesQuery, type ListActivityHistoryQuery, type UpdateActivityRequest,
 } from "@plugga/shared";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { Departamento, Tela } from "../core/auth/acesso.decorator";
@@ -46,6 +46,13 @@ export class AtividadesController {
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
   complete(@Param("id", ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(completeActivityRequestSchema)) input: CompleteActivityRequest, @CurrentPrincipal() principal: AuthPrincipal) {
     return this.service.complete(id, input, principal);
+  }
+
+  @Post(":id/cancelamento")
+  @HttpCode(200)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  cancel(@Param("id", ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(cancelActivityRequestSchema)) input: CancelActivityRequest, @CurrentPrincipal() principal: AuthPrincipal) {
+    return this.service.cancel(id, input, principal);
   }
 
   @Get(":id/historico")

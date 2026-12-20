@@ -3,7 +3,7 @@ import { isoDate, uuid } from "./primitivas.js";
 
 export const activityTypeSchema = z.enum(["task", "call", "meeting", "visit"]);
 export type ActivityType = z.infer<typeof activityTypeSchema>;
-export const activityStatusSchema = z.enum(["todo", "doing", "done"]);
+export const activityStatusSchema = z.enum(["todo", "doing", "done", "cancelled"]);
 export type ActivityStatus = z.infer<typeof activityStatusSchema>;
 export const activityPrioritySchema = z.enum(["normal", "medio", "urgente"]);
 export const activityTargetSchema = z.discriminatedUnion("kind", [
@@ -16,16 +16,17 @@ export type ActivityActor = z.infer<typeof activityActorSchema>;
 
 const title = z.string().trim().min(1, "informe o título").max(120);
 const notes = z.string().trim().max(2000);
+const location = z.string().trim().max(200);
 const instant = z.string().datetime({ offset: true }).transform((value) => new Date(value).toISOString());
 const schedule = { ownerId: uuid, startsAt: instant, dueAt: instant };
 const content = { type: activityTypeSchema, title, notes: notes.default(""), priority: activityPrioritySchema.default("normal") };
 const ordered = (value: { startsAt: string; dueAt: string }) => value.dueAt >= value.startsAt;
 const orderError = { message: "o fim não pode ser anterior ao início", path: ["dueAt"] };
 
-export const createActivityRequestSchema = z.object({ requestId: uuid, target: activityTargetSchema, ...content, ...schedule }).strict().refine(ordered, orderError);
+export const createActivityRequestSchema = z.object({ requestId: uuid, target: activityTargetSchema, ...content, location: location.optional(), ...schedule }).strict().refine(ordered, orderError);
 export type CreateActivityRequest = z.infer<typeof createActivityRequestSchema>;
 export const updateActivityRequestSchema = z.object({
-  version: z.number().int().positive(), title: title.optional(), notes: notes.optional(), priority: activityPrioritySchema.optional(),
+  version: z.number().int().positive(), title: title.optional(), notes: notes.optional(), location: location.nullable().optional(), priority: activityPrioritySchema.optional(),
   ownerId: uuid.optional(), startsAt: instant.optional(), dueAt: instant.optional(), status: z.enum(["todo", "doing"]).optional(),
 }).strict().refine((value) => Object.entries(value).some(([key, entry]) => key !== "version" && entry !== undefined), "informe uma alteração")
   .refine((value) => !value.startsAt || !value.dueAt || ordered({ startsAt: value.startsAt, dueAt: value.dueAt }), orderError);
@@ -34,34 +35,39 @@ export const activityOutcomeSchema = z.object({
   summary: z.string().trim().min(1, "registre o resultado da atividade").max(2000),
   documentIds: z.array(uuid).max(50).default([]).refine((ids) => new Set(ids).size === ids.length, "documento repetido"),
 }).strict();
+/** Cancelar encerra a rodada vigente sem resultado; o motivo é obrigatório e fica no histórico. */
+export const cancelActivityRequestSchema = z.object({
+  version: z.number().int().positive(), roundId: uuid, reason: z.string().trim().min(3, "informe o motivo do cancelamento").max(500),
+}).strict();
+export type CancelActivityRequest = z.infer<typeof cancelActivityRequestSchema>;
 export const completeActivityRequestSchema = z.object({
   version: z.number().int().positive(), roundId: uuid, outcome: activityOutcomeSchema,
-  nextAction: z.object({ ...content, ...schedule }).strict().refine(ordered, orderError).optional(),
+  nextAction: z.object({ ...content, location: location.optional(), ...schedule }).strict().refine(ordered, orderError).optional(),
 }).strict();
 export type CompleteActivityRequest = z.infer<typeof completeActivityRequestSchema>;
 
 export const activityRoundSchema = z.object({
   id: uuid, number: z.number().int().positive(), status: activityStatusSchema, ownerId: uuid,
   startsAt: isoDate, dueAt: isoDate, openedAt: isoDate, openedBy: activityActorSchema,
-  endedAt: isoDate.nullable(), endReason: z.enum(["completed", "revised"]).nullable(),
+  endedAt: isoDate.nullable(), endReason: z.enum(["completed", "revised", "cancelled"]).nullable(), cancelReason: z.string().nullable().default(null),
   completedAt: isoDate.nullable(), completedBy: activityActorSchema.nullable(), outcome: activityOutcomeSchema.nullable(), nextActivityId: uuid.nullable(),
 });
 export type ActivityRound = z.infer<typeof activityRoundSchema>;
 export const activitySchema = z.object({
-  id: uuid, version: z.number().int().positive(), target: activityTargetSchema, ...content,
+  id: uuid, version: z.number().int().positive(), target: activityTargetSchema, ...content, location: z.string().nullable().default(null),
   origin: z.enum(["manual", "process", "revisit"]), ruleKey: z.string().nullable(),
   createdAt: isoDate, createdBy: activityActorSchema, currentRound: activityRoundSchema,
 });
 export type Activity = z.infer<typeof activitySchema>;
 export const activityHistoryEntrySchema = z.object({
-  id: uuid, kind: z.enum(["created", "updated", "completed", "reopened"]), occurredAt: isoDate, actor: activityActorSchema, snapshot: activitySchema,
+  id: uuid, kind: z.enum(["created", "updated", "completed", "reopened", "cancelled"]), occurredAt: isoDate, actor: activityActorSchema, snapshot: activitySchema,
 });
 export type ActivityHistoryEntry = z.infer<typeof activityHistoryEntrySchema>;
 export const listActivityHistoryQuerySchema = z.object({ cursor: uuid.optional(), limit: z.coerce.number().int().min(1).max(100).default(30) }).strict();
 export type ListActivityHistoryQuery = z.infer<typeof listActivityHistoryQuerySchema>;
 export const listActivitiesQuerySchema = z.object({
   scope: z.enum(["mine", "team", "target"]).default("mine"), dealId: uuid.optional(), clientId: uuid.optional(),
-  bucket: z.enum(["all", "overdue", "today", "next7", "completed"]).default("all"),
+  bucket: z.enum(["all", "overdue", "today", "next7", "completed", "cancelled"]).default("all"),
   cursor: uuid.optional(), limit: z.coerce.number().int().min(1).max(100).default(30),
 }).strict().refine((value) => !(value.dealId && value.clientId), "escolha um único alvo")
   .refine((value) => value.scope !== "target" || !!(value.dealId || value.clientId), "informe o alvo da consulta");

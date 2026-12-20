@@ -3,7 +3,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import {
   activityHistoryResponseSchema, alcancaTela, completeActivityResponseSchema, listActivitiesResponseSchema,
-  type Activity, type ActivityTarget, type CompleteActivityRequest, type CompleteActivityResponse,
+  type Activity, type ActivityTarget, type CompleteActivityRequest, type CancelActivityRequest, type CompleteActivityResponse,
   type CreateActivityRequest, type ListActivitiesQuery, type ListActivityHistoryQuery, type UpdateActivityRequest,
 } from "@plugga/shared";
 import { AcessoNegado, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
@@ -15,7 +15,7 @@ import { AuditAppender } from "../audit/audit-appender";
 import { aoConcluirTarefaDoProcesso } from "../processo-solar/automacoes-solar";
 import { travarPipelines } from "../pipelines/travar-pipelines";
 import { AtividadesRepository } from "./atividades.repository";
-import { exigeRodadaAberta, janelaManaus, validarAgenda } from "./atividades.rules";
+import { exigeAtividadeCancelavel, exigeRodadaAberta, janelaManaus, normalizarLocal, validarAgenda } from "./atividades.rules";
 import { actor, INCLUDE_ATIVIDADE, registrarMudancaDeAtividade, target, view, type Row } from "./atividades.persistence";
 
 const notFound = () => new NaoEncontrado("Atividade não encontrada.");
@@ -65,6 +65,7 @@ export class PrismaAtividadesRepository extends AtividadesRepository {
       if (query.cursor) filters.push(Prisma.sql`a.id > ${query.cursor}::uuid`);
       const now = new Date(); const range = janelaManaus(now);
       if (query.bucket === "completed") filters.push(Prisma.sql`r.status = 'done'`);
+      else if (query.bucket === "cancelled") filters.push(Prisma.sql`r.status = 'cancelled'`);
       else if (query.bucket !== "all") {
         filters.push(Prisma.sql`r.ended_at IS NULL`);
         if (query.bucket === "overdue") filters.push(Prisma.sql`r.due_at < ${now}`);
@@ -92,7 +93,10 @@ export class PrismaAtividadesRepository extends AtividadesRepository {
       const dueAt = input.dueAt === undefined ? round.dueAt : new Date(input.dueAt);
       validarAgenda(startsAt, dueAt);
       if (input.ownerId !== undefined && input.ownerId !== round.ownerId) await this.authorizeOwner(tx, input.ownerId, target(row), current);
-      await this.cas(tx, id, input.version, { title: input.title, notes: input.notes, priority: input.priority });
+      await this.cas(tx, id, input.version, {
+        title: input.title, notes: input.notes, priority: input.priority,
+        ...(input.location !== undefined ? { location: normalizarLocal(input.location) } : {}),
+      });
       await tx.activityRound.update({ where: { id: round.id }, data: { startsAt, dueAt, status: input.status, ownerId: input.ownerId } });
       return this.record(tx, id, "updated", current, new Date());
     });
@@ -125,6 +129,20 @@ export class PrismaAtividadesRepository extends AtividadesRepository {
       // Tarefa do processo Solar: a conclusão do Atendimento avança o card na mesma transação.
       if (row.origin === "process") await aoConcluirTarefaDoProcesso(tx, this.auditoria, current, now, row);
       return completeActivityResponseSchema.parse({ activity, nextActivity });
+    });
+  }
+
+  async cancel(id: string, input: CancelActivityRequest, principal: AuthPrincipal): Promise<Activity> {
+    return this.prisma.comContexto(async (tx) => {
+      const current = await this.principal(tx, principal);
+      const row = await this.lock(tx, id, current); const round = row.rounds[0]!;
+      exigeRodadaAberta(row.version, input.version, round.endedAt);
+      if (round.id !== input.roundId) throw new EstadoInvalido("A rodada da atividade mudou. Recarregue.");
+      exigeAtividadeCancelavel(row.origin);
+      const now = new Date();
+      await this.cas(tx, id, input.version, {});
+      await tx.activityRound.update({ where: { id: round.id }, data: { status: "cancelled", endedAt: now, endReason: "cancelled", cancelReason: input.reason.trim() } });
+      return this.record(tx, id, "cancelled", current, now);
     });
   }
 
@@ -198,7 +216,7 @@ export class PrismaAtividadesRepository extends AtividadesRepository {
     validarAgenda(new Date(input.startsAt), new Date(input.dueAt));
     const created = await tx.activity.create({ data: {
       dealId: input.target.kind === "deal" ? input.target.dealId : null, clientId: input.target.kind === "client" ? input.target.clientId : null,
-      type: input.type, title: input.title, notes: input.notes, priority: input.priority,
+      type: input.type, title: input.title, notes: input.notes, location: normalizarLocal(input.location), priority: input.priority,
       createdByType: who.type, createdById: principal.id, creationRequestId: input.requestId, creationHash: hash, createdAt: now,
       rounds: { create: { number: 1, ownerId: input.ownerId, startsAt: new Date(input.startsAt), dueAt: new Date(input.dueAt), openedAt: now, openedByType: who.type, openedById: principal.id } },
     } });
@@ -214,7 +232,7 @@ export class PrismaAtividadesRepository extends AtividadesRepository {
     if (documents.length !== ids.length) throw new RequisicaoInvalida("Use documentos disponíveis do próprio negócio.", [{ campo: "outcome.documentIds", problema: "documento inválido ou indisponível" }]);
   }
 
-  private record(tx: Prisma.TransactionClient, id: string, kind: "created" | "updated" | "completed", principal: AuthPrincipal, now: Date): Promise<Activity> {
+  private record(tx: Prisma.TransactionClient, id: string, kind: "created" | "updated" | "completed" | "cancelled", principal: AuthPrincipal, now: Date): Promise<Activity> {
     return registrarMudancaDeAtividade(tx, id, kind, principal, now);
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EstadoInvalido, RequisicaoInvalida } from "../common/errors/dominio";
-import { exigeRodadaAberta, validarAgenda, janelaManaus } from "./atividades.rules";
+import { exigeAtividadeCancelavel, exigeRodadaAberta, janelaManaus, normalizarLocal, validarAgenda } from "./atividades.rules";
 
 describe("atividades: estado, CAS e agenda", () => {
   it("recusa versão antiga e rodada encerrada antes de alterar dados", () => {
@@ -18,5 +18,16 @@ describe("atividades: estado, CAS e agenda", () => {
     expect(range.today.toISOString()).toBe("2026-11-09T04:00:00.000Z");
     expect(range.tomorrow.toISOString()).toBe("2026-11-10T04:00:00.000Z");
     expect(range.afterNext7.toISOString()).toBe("2026-11-17T04:00:00.000Z");
+  });
+  it("tarefa do processo não se cancela por fora dele; manual e revisita sim", () => {
+    expect(() => exigeAtividadeCancelavel("process")).toThrow(RequisicaoInvalida);
+    expect(() => exigeAtividadeCancelavel("manual")).not.toThrow();
+    expect(() => exigeAtividadeCancelavel("revisit")).not.toThrow();
+  });
+  it("local vazio ou só com espaços vira ausência; texto é aparado", () => {
+    expect(normalizarLocal(undefined)).toBeNull();
+    expect(normalizarLocal(null)).toBeNull();
+    expect(normalizarLocal("   ")).toBeNull();
+    expect(normalizarLocal("  Escritório da obra  ")).toBe("Escritório da obra");
   });
 });
