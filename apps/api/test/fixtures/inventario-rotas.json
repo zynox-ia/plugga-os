@@ -512,6 +512,20 @@
   },
   {
     "metodo": "GET",
+    "caminho": "/clientes/:id/negocios",
+    "controller": "ClientesController.deals",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.clientes",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
     "caminho": "/clientes/duplicates",
     "controller": "ClientesController.duplicateCandidates",
     "acesso": "acesso",

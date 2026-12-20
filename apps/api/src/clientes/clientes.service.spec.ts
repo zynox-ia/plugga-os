@@ -42,6 +42,7 @@ function fakeRepository(overrides: Partial<ClientesRepository> = {}): ClientesRe
     list: naoUsado,
     selecaoNegocio: naoUsado,
     get: naoUsado,
+    deals: naoUsado,
     create: naoUsado,
     update: naoUsado,
     activate: naoUsado,

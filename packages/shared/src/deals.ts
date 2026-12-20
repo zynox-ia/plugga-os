@@ -280,6 +280,26 @@ export type ListDealHistoryQuery = z.infer<typeof listDealHistoryQuerySchema>;
 export const listDealHistoryResponseSchema = z.object({ entries: z.array(dealHistoryEntrySchema), nextCursor: uuid.nullable() });
 export type ListDealHistoryResponse = z.infer<typeof listDealHistoryResponseSchema>;
 
+/**
+ * Negócio de um cliente (aba Projetos/Propostas da ficha): só o que identifica o negócio e o funil,
+ * sem valor, perfil do lead nem contato. `solar` diz se o funil é do processo Solar, o único que guarda projetos solares.
+ */
+export const clientDealSchema = z.object({
+  id: uuid,
+  number: z.number().int().positive(),
+  title: z.string(),
+  status: dealStatusSchema,
+  pipelineId: uuid,
+  pipelineName: z.string(),
+  stageId: uuid,
+  stageName: z.string(),
+  solar: z.boolean(),
+  createdAt: isoDate,
+});
+export type ClientDeal = z.infer<typeof clientDealSchema>;
+export const clientDealsResponseSchema = z.object({ deals: z.array(clientDealSchema) });
+export type ClientDealsResponse = z.infer<typeof clientDealsResponseSchema>;
+
 export const listDealsResponseSchema = z.object({ deals: z.array(dealSchema) });
 export type ListDealsResponse = z.infer<typeof listDealsResponseSchema>;
 

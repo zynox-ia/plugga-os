@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type {
   ClientContactInput,
+  ClientDealsResponse,
   ClientDetail,
   ClientDuplicateCandidatesResponse,
   ClientOwnersResponse,
@@ -26,6 +27,7 @@ export class ClientesService {
   list(query: ListClientsQuery, principal: AuthPrincipal): Promise<ListClientsResponse> { return this.repository.list(query, principal); }
   selecaoNegocio(query: ClientSelectionQuery, principal: AuthPrincipal): Promise<ClientSelectionResponse> { return this.repository.selecaoNegocio(query, principal); }
   get(id: string, principal: AuthPrincipal): Promise<ClientDetail> { return this.repository.get(id, principal); }
+  deals(id: string, principal: AuthPrincipal): Promise<ClientDealsResponse> { return this.repository.deals(id, principal); }
   create(input: CreateClientRequest, principal: AuthPrincipal): Promise<CreateClientResponse> { return this.repository.create(input, principal); }
   update(id: string, input: UpdateClientRequest, principal: AuthPrincipal): Promise<ClientDetail> { return this.repository.update(id, input, principal); }
   activate(id: string, principal: AuthPrincipal): Promise<ClientDetail> { return this.repository.activate(id, principal); }

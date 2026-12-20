@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Prisma, type ActorType } from "@prisma/client";
 import {
+  clientDealsResponseSchema,
   clientDetailSchema,
   clientDuplicateCandidatesResponseSchema,
   clientOwnersResponseSchema,
@@ -10,6 +11,7 @@ import {
   somenteDigitos,
   telefoneNacional,
   type ClientContactInput,
+  type ClientDealsResponse,
   type ClientDetail,
   type ClientDuplicateCandidate,
   type ClientDuplicateCandidatesResponse,
@@ -32,6 +34,7 @@ import { AuditAppender } from "../audit/audit-appender";
 import { Conflito, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { exigeAcessoATela, exigeAtribuicaoPermitida, gerenciaRegistros } from "../core/auth/escopo-registros";
+import { lerPerfilDeProcesso } from "../pipelines/solar-profile.rules";
 import { PrismaService } from "../prisma/prisma.service";
 import { ClientesRepository } from "./clientes.repository";
 import { camposInformados, paraDetalhe, paraItemDeLista, paraSelecaoDeNegocio, problemasDaEdicao } from "./clientes.rules";
@@ -131,6 +134,33 @@ export class PrismaClientesRepository extends ClientesRepository {
     const linha = await this.prisma.comContexto((tx) => tx.client.findUnique({ where: { id }, include: COM_DONO_E_CONTATOS }));
     if (!linha) throw new NaoEncontrado("Cliente não encontrado.");
     return clientDetailSchema.parse(paraDetalhe(linha));
+  }
+
+  async deals(id: string, principal: AuthPrincipal): Promise<ClientDealsResponse> {
+    exigeAcessoATela(principal, "crm.clientes");
+    const { cliente, negocios } = await this.prisma.comContexto(async (tx) => ({
+      cliente: await tx.client.findUnique({ where: { id }, select: { id: true } }),
+      negocios: await tx.deal.findMany({
+        where: { clientId: id },
+        orderBy: { number: "desc" },
+        take: 500,
+        select: {
+          id: true, number: true, title: true, status: true, createdAt: true, pipelineId: true, stageId: true,
+          stage: { select: { name: true } },
+          pipeline: { select: { name: true, processProfile: true } },
+        },
+      }),
+    }));
+    if (!cliente) throw new NaoEncontrado("Cliente não encontrado.");
+    return clientDealsResponseSchema.parse({
+      deals: negocios.map((negocio) => ({
+        id: negocio.id, number: negocio.number, title: negocio.title, status: negocio.status,
+        pipelineId: negocio.pipelineId, pipelineName: negocio.pipeline.name,
+        stageId: negocio.stageId, stageName: negocio.stage.name,
+        solar: lerPerfilDeProcesso(negocio.pipeline.processProfile)?.key === "solar_commercial",
+        createdAt: negocio.createdAt.toISOString(),
+      })),
+    });
   }
 
   async create(input: CreateClientRequest, principal: AuthPrincipal): Promise<CreateClientResponse> {

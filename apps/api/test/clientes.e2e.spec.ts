@@ -2,6 +2,7 @@ import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import type {
   ClientContactInput,
+  ClientDealsResponse,
   ClientDetail,
   ClientDuplicateCandidatesResponse,
   ClientOwnersResponse,
@@ -86,6 +87,12 @@ class InMemoryClientesRepository extends ClientesRepository {
         paraItemDeLista({ ...c, updatedAt: new Date(c.updatedAt), contacts: c.contacts.map((ct) => ({ ...ct, createdAt: new Date(ct.createdAt) })) }),
       ),
     };
+  }
+
+  async deals(id: string, principal: AuthPrincipal): Promise<ClientDealsResponse> {
+    exigeAcessoATela(principal, "crm.clientes");
+    if (!this.clients.some((c) => c.id === id)) throw new NaoEncontrado("Cliente não encontrado.");
+    return { deals: [] };
   }
 
   async get(id: string, principal: AuthPrincipal): Promise<ClientDetail> {
@@ -186,6 +193,9 @@ describe("clientes API (e2e)", () => {
       expect(resposta.body.items.map((item: { id: string }) => item.id)).toContain(CLIENT_ALHEIO.id);
     }
     await comercial(request(app.getHttpServer()).get(`/clientes/${CLIENT_ALHEIO.id}`)).expect(200);
+    await comercial(request(app.getHttpServer()).get(`/clientes/${CLIENT_ALHEIO.id}/negocios`)).expect(200).expect((res) => expect(res.body).toEqual({ deals: [] }));
+    await comercial(request(app.getHttpServer()).get("/clientes/00000000-0000-4000-8000-0000000009ff/negocios")).expect(404);
+    await comercial(request(app.getHttpServer()).get("/clientes/nao-e-uuid/negocios")).expect(400);
     await comercial(request(app.getHttpServer()).patch(`/clientes/${CLIENT_ALHEIO.id}`)).send({ name: "Atualizado" }).expect(200);
     await comercial(request(app.getHttpServer()).post(`/clientes/${CLIENT_ALHEIO.id}/activate`)).expect(200);
     await comercial(request(app.getHttpServer()).post(`/clientes/${CLIENT_ALHEIO.id}/inactivate`)).send({}).expect(200);
@@ -206,7 +216,7 @@ describe("clientes API (e2e)", () => {
       id: DONO.id, kind: "user", acesso: { plataforma: null, departamentos: [{ departamento: "crm", nivel: "membro", telas: ["crm.pipelines"] }] },
     });
     try {
-      for (const caminho of ["/clientes", "/clientes/selecao-negocio?q=Cliente", "/clientes/duplicates?name=Cliente", "/clientes/responsaveis", `/clientes/${CLIENT_A.id}`]) {
+      for (const caminho of ["/clientes", "/clientes/selecao-negocio?q=Cliente", "/clientes/duplicates?name=Cliente", "/clientes/responsaveis", `/clientes/${CLIENT_A.id}`, `/clientes/${CLIENT_A.id}/negocios`]) {
         await request(app.getHttpServer()).get(caminho).expect(403);
       }
     } finally {

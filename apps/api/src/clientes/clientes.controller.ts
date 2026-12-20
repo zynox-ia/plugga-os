@@ -12,6 +12,7 @@ import {
   updateClientContactRequestSchema,
   updateClientRequestSchema,
   type ClientContactInput,
+  type ClientDealsResponse,
   type ClientDetail,
   type ClientDuplicateCandidatesResponse,
   type ClientOwnersResponse,
@@ -74,6 +75,12 @@ export class ClientesController {
   @Get(":id")
   get(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<ClientDetail> {
     return this.service.get(id, principal);
+  }
+
+  /** Negócios do cliente (só leitura, filtrados no banco por cliente): alimenta as abas Projetos e Propostas da ficha. */
+  @Get(":id/negocios")
+  deals(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<ClientDealsResponse> {
+    return this.service.deals(id, principal);
   }
 
   @Post()
