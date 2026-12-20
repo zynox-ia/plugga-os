@@ -93,7 +93,7 @@ test("cartão compacto preserva identificação e detalhes sem o bloco de invest
   await expect(detalhes.getByRole("tab", { name: "Propostas", exact: true })).toBeEnabled();
   const abas = detalhes.getByRole("tablist", { name: "Seções do lead" });
   await expect(abas).toHaveAttribute("aria-orientation", "horizontal");
-  await expect(abas.getByRole("tab")).toHaveText(["Visão geral", "Perfil", "Tarefas", "Propostas", "Oportunidade", "Histórico", "Documentos"]);
+  await expect(abas.getByRole("tab")).toHaveText(["Visão geral", "Perfil", "Tarefas", "Propostas", "Projetos", "Histórico", "Documentos"]);
   await abas.getByRole("tab", { name: "Visão geral", exact: true }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(abas.getByRole("tab", { name: "Perfil", exact: true })).toBeFocused();
@@ -102,7 +102,7 @@ test("cartão compacto preserva identificação e detalhes sem o bloco de invest
   await expect(detalhes.getByLabel(/^Nome \/ nome fantasia/)).toHaveValue(negocio.lead.name);
   await expect(detalhes.getByLabel("E-mail", { exact: true })).toHaveValue(negocio.lead.email!);
   await expect(detalhes.getByRole("textbox", { name: /CPF|CNPJ|Documento/ })).toHaveCount(0);
-  await abas.getByRole("tab", { name: "Oportunidade", exact: true }).click();
+  await abas.getByRole("tab", { name: "Projetos", exact: true }).click();
   await expect(detalhes.getByLabel(/^Investimento estimado/)).toHaveValue("65.000,00");
   await expect(detalhes.getByLabel("Previsão de fechamento", { exact: true })).toHaveValue("2099-12-31");
   await abas.getByRole("tab", { name: "Documentos", exact: true }).click();
@@ -129,7 +129,12 @@ test("prioridade persiste no cadastro do lead", async ({ page }) => {
   await page.goto(`/comercial/pipelines?pipeline=${pipeline.id}`);
   const cartao = page.getByRole("article", { name: `Lead ${negocio.lead.name}`, exact: true });
   const prioridade = cartao.getByRole("button", { name: `Prioridade de ${negocio.lead.name}`, exact: true });
-  await expect(prioridade).toContainText("Prioridade");
+  // Figma 191:25868: cartão sem prioridade não desenha selo, nem ao apontar o cartão.
+  await expect(prioridade).toHaveCount(0);
+  const definida = await page.request.patch(`/api/leads/${negocio.id}/prioridade`, { data: { priority: "normal" }, headers: { origin: new URL(page.url()).origin } });
+  expect(definida.ok()).toBe(true);
+  await page.reload();
+  await expect(prioridade).toContainText("Normal");
   await prioridade.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "Escolher prioridade", exact: true })).toBeVisible();

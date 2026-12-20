@@ -9,14 +9,18 @@ import styles from "./cartao-de-negocio.module.css";
 const OPCOES = [{ value: "urgente", label: "Urgente" }, { value: "medio", label: "Médio" }, { value: "normal", label: "Normal" }] as const;
 export type PrioridadeVisual = "" | typeof OPCOES[number]["value"];
 
-/** Selo de prioridade do cartão (Plugga/Selo pequeno). Sem prioridade, o selo só aparece ao apontar para o cartão. */
+/**
+ * Selo de prioridade do cartão (Plugga/Selo pequeno, Figma 191:25868). O Figma só desenha o selo em cartão
+ * com prioridade; sem prioridade não há selo (nem fantasma ao apontar). Clicar no selo troca ou limpa a prioridade.
+ */
 export function SeletorBadgePrioridade({ nome, value, onChange }: {
   nome: string;
   value: PrioridadeVisual;
   onChange: (value: PrioridadeVisual) => void;
 }) {
   const [aberto, setAberto] = useState(false);
-  const rotulo = OPCOES.find((opcao) => opcao.value === value)?.label ?? "Prioridade";
+  const rotulo = OPCOES.find((opcao) => opcao.value === value)?.label;
+  if (!rotulo) return null;
 
   return (
     <Popover open={aberto} onOpenChange={setAberto}>

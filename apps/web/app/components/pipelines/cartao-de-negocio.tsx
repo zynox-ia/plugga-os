@@ -1,7 +1,7 @@
 "use client";
 
 import type { Deal, Pipeline } from "@plugga/shared";
-import { Archive, ArrowRight, Calendar, Check, CircleCheck, CircleX, Clock, Copy, Ellipsis, Eye, Kanban, MessageSquarePlus, Pencil, RotateCcw, User, UserCheck } from "lucide-react";
+import { Archive, ArrowRight, Calendar, CircleCheck, CircleX, Clock, Copy, Ellipsis, Eye, MessageSquarePlus, Pencil, RotateCcw, User, UserCheck } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 
@@ -23,12 +23,10 @@ const STATUS_DO_LEAD = { open: "Em aberto", won: "Contrato assinado", lost: "Per
 
 export function MenuDoNegocio({
   negocio,
-  pipeline,
   acoes,
   aoVerLead,
   menuClassName = "",
   gatilhoClassName = "",
-  mostrarPrioridade = false,
 }: {
   negocio: Deal;
   pipeline: Pipeline;
@@ -38,6 +36,7 @@ export function MenuDoNegocio({
   menuClassName?: string;
   /** Classe extra do botão ⋯ (cada tela dimensiona o gatilho). */
   gatilhoClassName?: string;
+  /** Sem uso: a prioridade não está no menu do Figma. Mantida só até a lista parar de passá-la. */
   mostrarPrioridade?: boolean;
 }) {
   const [aberto, setAberto] = useState(false);
@@ -131,92 +130,43 @@ export function MenuDoNegocio({
               style={posicao ? { top: posicao.top, left: posicao.left, "--plg-origem": posicao.origem } as CSSProperties : { visibility: "hidden" }}
             >
               {aoVerLead ? (
-                <>
-                  <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(aoVerLead)}>
-                    <Eye {...ICONE} /> Ver detalhes do lead
-                  </button>
-                  {acoes.editarLead ? (
-                    <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.editarLead?.(negocio))}>
-                      <Pencil {...ICONE} /> Editar lead
-                    </button>
-                  ) : null}
-                  {acoes.registrarContato && negocio.status === "open" ? (
-                    <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.registrarContato?.(negocio))}>
-                      <MessageSquarePlus {...ICONE} /> Registrar contato
-                    </button>
-                  ) : null}
-                  {negocio.status === "open" ? <span className={menuEstilos.divisor} role="separator" /> : null}
-                </>
+                <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(aoVerLead)}>
+                  <Eye {...ICONE} /> Ver detalhes
+                </button>
               ) : null}
-
-              {mostrarPrioridade ? (
-                <>
-                  <span className={menuEstilos.titulo}>Prioridade</span>
-                  {(
-                    [
-                      { valor: null, rotulo: "Sem prioridade" },
-                      { valor: "urgente", rotulo: "Urgente" },
-                      { valor: "medio", rotulo: "Médio" },
-                      { valor: "normal", rotulo: "Normal" },
-                    ] as const
-                  ).map((opcao) => (
-                    <button
-                      key={opcao.rotulo}
-                      type="button"
-                      role="menuitemradio"
-                      className={menuEstilos.item}
-                      aria-checked={negocio.priority === opcao.valor}
-                      onClick={escolher(() => void acoes.definirPrioridade(negocio, opcao.valor))}
-                    >
-                      {negocio.priority === opcao.valor ? <Check {...ICONE} /> : <span className={menuEstilos.espaco} aria-hidden="true" />}
-                      {opcao.rotulo}
-                    </button>
-                  ))}
-                  <span className={menuEstilos.divisor} role="separator" />
-                </>
+              {acoes.editarLead ? (
+                <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.editarLead?.(negocio))}>
+                  <Pencil {...ICONE} /> Editar
+                </button>
+              ) : null}
+              {acoes.registrarContato && negocio.status === "open" ? (
+                <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.registrarContato?.(negocio))}>
+                  <MessageSquarePlus {...ICONE} /> Registrar contato
+                </button>
+              ) : null}
+              {negocio.status === "open" && acoes.escolherEtapa ? (
+                <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.escolherEtapa?.(negocio))}>
+                  <ArrowRight {...ICONE} /> Mover negócio
+                </button>
               ) : null}
               {negocio.status === "open" ? (
-                <>
-                  {acoes.escolherEtapa ? (
-                    <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.escolherEtapa?.(negocio))}>
-                      <Kanban {...ICONE} /> Mover negócio
-                    </button>
-                  ) : (
-                    <>
-                      <span className={menuEstilos.titulo}>Mover para etapa</span>
-                      {pipeline.stages
-                        .filter((e) => e.id !== negocio.stageId)
-                        .map((e) => (
-                          <button key={e.id} type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => void acoes.moverEtapa(negocio, e.id))}>
-                            <Kanban {...ICONE} style={{ color: e.color }} />
-                            {e.name}
-                          </button>
-                        ))}
-                    </>
-                  )}
-                  <span className={menuEstilos.divisor} role="separator" />
-                  <button type="button" role="menuitem" className={`${menuEstilos.item} ${menuEstilos.itemSucesso}`} onClick={escolher(() => acoes.ganhar(negocio))}>
-                    <CircleCheck {...ICONE} /> {pipeline.wonLabel}
-                  </button>
-                  <button type="button" role="menuitem" className={`${menuEstilos.item} ${menuEstilos.itemPerigo}`} onClick={escolher(() => acoes.perder(negocio))}>
-                    <CircleX {...ICONE} /> {pipeline.lostLabel}
-                  </button>
-                  <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.transferir(negocio))}>
-                    <ArrowRight {...ICONE} /> Mover para outro pipeline
-                  </button>
-                  {!negocioConvertido(negocio) && acoes.converter ? (
-                    <button type="button" role="menuitem" className={menuEstilos.item} disabled={Boolean(acoes.convertendoId)} onClick={escolher(() => acoes.converter?.(negocio))}>
-                      <UserCheck {...ICONE} /> {acoes.convertendoId === negocio.id ? "Convertendo…" : "Converter em cliente"}
-                    </button>
-                  ) : null}
-                </>
+                <button type="button" role="menuitem" className={`${menuEstilos.item} ${menuEstilos.itemSucesso}`} onClick={escolher(() => acoes.ganhar(negocio))}>
+                  <CircleCheck {...ICONE} /> Marcar como ganho
+                </button>
               ) : null}
-              {(aoVerLead || negocio.status === "open") && (acoes.reabrir || acoes.duplicar || acoes.arquivar) ? (
-                (negocio.status === "lost" && acoes.reabrir) || acoes.duplicar || acoes.arquivar ? <span className={menuEstilos.divisor} role="separator" /> : null
+              {negocio.status === "open" && !negocioConvertido(negocio) && acoes.converter ? (
+                <button type="button" role="menuitem" className={menuEstilos.item} disabled={Boolean(acoes.convertendoId)} onClick={escolher(() => acoes.converter?.(negocio))}>
+                  <UserCheck {...ICONE} /> {acoes.convertendoId === negocio.id ? "Convertendo…" : "Converter em cliente"}
+                </button>
               ) : null}
               {negocio.status === "lost" && acoes.reabrir ? (
                 <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.reabrir?.(negocio))}>
                   <RotateCcw {...ICONE} /> Reabrir negócio
+                </button>
+              ) : null}
+              {acoes.alterarResponsavel ? (
+                <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.alterarResponsavel?.(negocio))}>
+                  <User {...ICONE} /> Alterar responsável
                 </button>
               ) : null}
               {acoes.duplicar ? (
@@ -224,8 +174,15 @@ export function MenuDoNegocio({
                   <Copy {...ICONE} /> Duplicar negócio
                 </button>
               ) : null}
+              {/* Ações destrutivas: separadas e em vermelho, como o "Excluir" do Plugga/Menu de ações. */}
+              {negocio.status === "open" || acoes.arquivar ? <span className={menuEstilos.divisor} role="separator" /> : null}
+              {negocio.status === "open" ? (
+                <button type="button" role="menuitem" className={`${menuEstilos.item} ${menuEstilos.itemPerigo}`} onClick={escolher(() => acoes.perder(negocio))}>
+                  <CircleX {...ICONE} /> Marcar como perdido
+                </button>
+              ) : null}
               {acoes.arquivar ? (
-                <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.arquivar?.(negocio))}>
+                <button type="button" role="menuitem" className={`${menuEstilos.item} ${menuEstilos.itemPerigo}`} onClick={escolher(() => acoes.arquivar?.(negocio))}>
                   <Archive {...ICONE} /> Arquivar negócio
                 </button>
               ) : null}

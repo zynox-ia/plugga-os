@@ -94,20 +94,6 @@
 .selo[data-prioridade="medio"] { background: #edfaf5; color: #03654d; }
 .selo[data-prioridade="normal"] { background: #dfefef; color: #465a5a; }
 
-/* Sem prioridade: o selo só aparece quando o ponteiro está no cartão (ou o foco chega nele). */
-.seloPrioridade[data-prioridade=""] {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px #cadcdb;
-  color: #596e6e;
-}
-
-@media (hover: hover) {
-  .seloPrioridade[data-prioridade=""] { opacity: 0; }
-  .cartao:hover .seloPrioridade[data-prioridade=""],
-  .seloPrioridade[data-prioridade=""]:focus-visible,
-  .seloPrioridade[data-prioridade=""][aria-expanded="true"] { opacity: 1; }
-}
-
 .seloStatus[data-status="open"] { background: #dfefef; color: #465a5a; }
 .seloStatus[data-status="won"] { background: #edfaf5; color: #03654d; }
 .seloStatus[data-status="lost"] { background: #fdecea; color: #b42318; }
