@@ -1,7 +1,7 @@
 "use client";
 
 import { listDealHistoryResponseSchema, type DealHistoryEntry, type DealHistoryValue } from "@plugga/shared";
-import { ArrowRight, Archive, CircleCheck, CircleX, Flag, History, MessageSquare, Paperclip, Pencil, UserRoundPlus, Workflow, type LucideIcon } from "lucide-react";
+import { ArrowRight, Archive, CircleCheck, CircleX, Flag, History, MessageSquare, Paperclip, Pencil, RotateCcw, UserRoundPlus, Workflow, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { enviar } from "../../lib/clientes";
 import { formatarBRL, formatarDataHora } from "../../lib/format";
@@ -24,11 +24,12 @@ const CAMPOS: Record<string, { rotulo: string; feminino?: boolean; plural?: bool
 };
 const ICONES: Record<DealHistoryEntry["kind"], LucideIcon> = {
   created: UserRoundPlus, stage_changed: Workflow, priority_changed: Flag, document_added: Paperclip, document_archived: Archive,
-  client_converted: UserRoundPlus, won: CircleCheck, lost: CircleX, transferred: ArrowRight, field_changed: Pencil,
+  client_converted: UserRoundPlus, won: CircleCheck, lost: CircleX, transferred: ArrowRight, field_changed: Pencil, archived: Archive, restored: RotateCcw,
 };
 const TITULOS: Record<Exclude<DealHistoryEntry["kind"], "field_changed">, string> = {
   created: "Lead cadastrado", stage_changed: "Etapa alterada", priority_changed: "Prioridade alterada", document_added: "Documento adicionado", document_archived: "Documento arquivado",
   client_converted: "Lead convertido em cliente", won: "Negócio ganho", lost: "Negócio perdido", transferred: "Pipeline alterado",
+  archived: "Negócio arquivado", restored: "Negócio restaurado",
 };
 const PRIORIDADES = { urgente: "Urgente", medio: "Médio", normal: "Normal" };
 
