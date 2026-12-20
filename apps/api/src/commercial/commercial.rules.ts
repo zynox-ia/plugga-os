@@ -58,6 +58,16 @@ export function assertContractTransitionAllowed(current: ContractStatus, target:
   }
 }
 
+/**
+ * Só rascunho se exclui: depois de enviado para revisão ou assinatura o contrato
+ * já tem histórico e pode ter documento na Autentique; daí em diante só se encerra.
+ */
+export function assertContractCanBeDeleted(status: ContractStatus): void {
+  if (status !== "rascunho") {
+    throw new EstadoInvalido("só contrato em rascunho pode ser excluído; contrato já enviado ou assinado se encerra");
+  }
+}
+
 export function assertContractCanActivate(signedAt: Date | null | undefined): void {
   if (!signedAt) {
     throw new EstadoInvalido(

@@ -25,6 +25,7 @@ import { AppModule } from "../src/app.module";
 import { CommercialRepository } from "../src/commercial/commercial.repository";
 import {
   assertContractCanActivate,
+  assertContractCanBeDeleted,
   assertContractHasOwnerAndNextAction,
   assertContractTransitionAllowed,
   assertOpportunityHasOwnerAndNextAction,
@@ -285,6 +286,14 @@ class InMemoryCommercialRepository extends CommercialRepository {
     return created;
   }
 
+  async deleteContract(id: string, principal: AuthPrincipal): Promise<void> {
+    exigeAcessoATela(principal, "crm.contratos");
+    const current = await this.contract(id, principal);
+    assertContractCanBeDeleted(current.status as ContractStatus);
+    this.contracts.delete(id);
+    this.record("commercial.contract.deleted", "contract", id, principal, { clientId: current.clientId });
+  }
+
   async updateContractStatus(
     id: string,
     input: UpdateContractStatusRequest,
@@ -345,6 +354,8 @@ describe("commercial API (e2e)", () => {
         request(app.getHttpServer()).get(path).set("x-dev-principal", OWNER_ID).set("x-dev-departamentos", "crm:gerente"),
       post: (path: string) =>
         request(app.getHttpServer()).post(path).set("x-dev-principal", OWNER_ID).set("x-dev-departamentos", "crm:gerente"),
+      delete: (path: string) =>
+        request(app.getHttpServer()).delete(path).set("x-dev-principal", OWNER_ID).set("x-dev-departamentos", "crm:gerente"),
     };
   }
 
@@ -354,6 +365,8 @@ describe("commercial API (e2e)", () => {
         request(app.getHttpServer()).get(path).set("x-dev-principal", "local-viewer").set("x-dev-departamentos", "financeiro:membro"),
       post: (path: string) =>
         request(app.getHttpServer()).post(path).set("x-dev-principal", "local-viewer").set("x-dev-departamentos", "financeiro:membro"),
+      delete: (path: string) =>
+        request(app.getHttpServer()).delete(path).set("x-dev-principal", "local-viewer").set("x-dev-departamentos", "financeiro:membro"),
     };
   }
 
@@ -522,6 +535,34 @@ describe("commercial API (e2e)", () => {
     expect(response.body.status).toBe("rascunho");
     expect(repository.events.some((event) => event.eventName === "commercial.contract_created")).toBe(true);
   });
+
+  it("exclui contrato em rascunho e audita", async () => {
+    const id = "00000000-0000-4000-8000-000000000510";
+    repository.seedContract({ id, status: "rascunho" });
+
+    await asComercial().delete(`/commercial/contracts/${id}`).expect(204);
+    await asComercial().get(`/commercial/contracts/${id}`).expect(404);
+    expect(repository.events.some((event) => event.eventName === "commercial.contract.deleted" && event.entityId === id)).toBe(true);
+  });
+
+  it("o Financeiro lê contratos, mas não exclui", async () => {
+    const id = "00000000-0000-4000-8000-000000000512";
+    repository.seedContract({ id, status: "rascunho" });
+
+    await asViewer().delete(`/commercial/contracts/${id}`).expect(403);
+    await asComercial().get(`/commercial/contracts/${id}`).expect(200);
+  });
+
+  it.each(["revisao_interna", "aguardando_assinatura", "ativo", "vencendo", "encerrado"] as const)(
+    "recusa excluir contrato %s: só rascunho se exclui",
+    async (status) => {
+      const id = "00000000-0000-4000-8000-000000000511";
+      repository.seedContract({ id, status });
+
+      await asComercial().delete(`/commercial/contracts/${id}`).expect(409);
+      await asComercial().get(`/commercial/contracts/${id}`).expect(200);
+    },
+  );
 
   it("blocks skipping a contract status in the sequence", async () => {
     const id = "00000000-0000-4000-8000-000000000501";
