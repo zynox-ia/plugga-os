@@ -1,0 +1,122 @@
+/* Conteúdo dos pop-ups de ação em lote da lista de negócios (Figma 245:101421 e seguintes):
+   lista dos negócios afetados e campo "Novo responsável". O pop-up em si é o PopupDeConfirmacao. */
+
+.lista {
+  display: flex;
+  flex-direction: column;
+  max-height: 232px;
+  overflow-y: auto;
+  border: 1px solid #cadcdb;
+  border-radius: 16px;
+  background: #f7fbfb;
+  scrollbar-width: thin;
+  scrollbar-color: #cadcdb transparent;
+}
+
+.linha {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 14px;
+}
+
+.linha + .linha { border-top: 1px solid #cadcdb; }
+
+.linha strong,
+.linha span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.linha strong {
+  color: #003333;
+  font-family: var(--font-base), sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 16.8px;
+}
+
+.linha span {
+  color: #596e6e;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.4px;
+}
+
+/* Plugga/Campo (46:309) com ícone à esquerda: caixa 46, borda #AFC2C2, raio 12, pad 12 16. */
+.campo { display: flex; flex-direction: column; gap: 8px; }
+
+.rotulo {
+  color: #003333;
+  font-family: var(--font-base), sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.caixa {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 46px;
+  padding: 12px 16px;
+  border: 1px solid #afc2c2;
+  border-radius: 12px;
+  color: #003333;
+  background: #ffffff;
+  font-family: var(--font-base), sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.caixa:hover { border-color: #00af88; }
+.caixa[data-state="open"],
+.caixa:focus-visible { border-color: #00af88; box-shadow: 0 0 0 3px rgba(0, 175, 136, 0.14); outline: 0; }
+.caixa svg { flex: 0 0 20px; color: #596e6e; }
+.caixa > span:not([aria-hidden]) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.caixa[data-placeholder] > span:not([aria-hidden]) { color: #596e6e; }
+
+/* Lista suspensa (Plugga/Menu de ações): renderizada dentro do <dialog>. */
+.popover {
+  z-index: 10;
+  min-width: var(--radix-select-trigger-width);
+  max-height: min(280px, var(--radix-select-content-available-height));
+  padding: 8px;
+  overflow: hidden;
+  border: 1px solid #cadcdb;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 12px 24px rgba(0, 20, 20, 0.14);
+  color: #003333;
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+}
+
+.opcoes { display: flex; flex-direction: column; gap: 2px; max-height: inherit; overflow-y: auto; }
+
+.opcao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+  transition: background-color 140ms ease;
+}
+
+.opcao[data-highlighted] { background: rgba(0, 175, 136, 0.08); }
+.opcao[data-state="checked"] { background: #edfaf5; }
+.marca { display: inline-flex; color: #007c5f; }

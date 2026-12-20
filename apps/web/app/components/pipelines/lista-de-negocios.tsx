@@ -25,6 +25,7 @@ import { COREOGRAFIA, useEntrada } from "../../lib/movimento";
 import { diasNaEtapa, podeAtribuirLead } from "../../lib/negocios";
 import { camposPersonalizadosNaLista, csvNegocios, filtrarNegociosLista, ordenarNegociosLista, valorPonderadoDoNegocio, type CampoOrdenacaoLista, type SituacaoLista } from "../../lib/negocios/lista-de-negocios";
 import { useSessionUser } from "../../lib/use-session-user";
+import { AlterarResponsavelEmLote } from "./alterar-responsavel-em-lote";
 import { MenuDoNegocio } from "./cartao-de-negocio";
 import type { AcoesDoNegocio } from "./quadro-do-pipeline";
 import styles from "./lista-de-negocios.module.css";
@@ -163,6 +164,7 @@ export function ListaDeNegocios({
   const [lote, setLote] = useState<Lote>({ tipo: podeAtribuir ? "owner" : "stage", valor: "" });
   const [aplicando, setAplicando] = useState(false);
   const [pagina, setPagina] = useState(1);
+  const [alterandoResponsavel, setAlterandoResponsavel] = useState(false);
   const raiz = useRef<HTMLDivElement>(null);
   // Entrada (PLU-325): topo da tabela, linhas em cascata (com teto) e as
   // etapas saltando no fim. Só na montagem: filtrar, ordenar e paginar não re-animam.
@@ -231,15 +233,18 @@ export function ListaDeNegocios({
     .map((tipo) => ({ id: tipo, nome: ROTULO_DA_ACAO[tipo] }));
 
   async function aplicarLote() {
-    if (!lote.valor || marcados.length === 0 || (lote.tipo === "owner" && !podeAtribuir)) return;
+    // Trocar responsável abre o pop-up "Alterar responsável" (Figma 245:101421), que pede o novo responsável.
+    if (lote.tipo === "owner") {
+      if (podeAtribuir) setAlterandoResponsavel(true);
+      return;
+    }
+    if (!lote.valor || marcados.length === 0) return;
     const acao: BulkDealsAction =
-      lote.tipo === "owner"
-        ? { type: "owner", ownerId: lote.valor }
-        : lote.tipo === "tag"
-          ? { type: "tag", tagId: lote.valor }
-          : lote.tipo === "stage"
-            ? { type: "stage", stageId: lote.valor }
-            : { type: "priority", priority: lote.valor === "sem-prioridade" ? null : lote.valor as "urgente" | "medio" | "normal" };
+      lote.tipo === "tag"
+        ? { type: "tag", tagId: lote.valor }
+        : lote.tipo === "stage"
+          ? { type: "stage", stageId: lote.valor }
+          : { type: "priority", priority: lote.valor === "sem-prioridade" ? null : lote.valor as "urgente" | "medio" | "normal" };
     setAplicando(true);
     const ok = await acoes.emLote(marcados, acao);
     setAplicando(false);
@@ -472,11 +477,13 @@ export function ListaDeNegocios({
             <SeletorDoLote rotulo="Ação em lote" valor={lote.tipo} aoMudar={(tipo) => setLote({ tipo: tipo as Lote["tipo"], valor: "" })} opcoes={tiposDeAcao} />
           </div>
           <div className={styles.barraDestino}>
-            <SeletorDoLote rotulo="Destino da ação" valor={lote.valor} aoMudar={(valor) => setLote((atual) => ({ ...atual, valor }))} opcoes={opcoesDoLote} placeholder="Escolha…" comPonto={lote.tipo === "stage"} />
+            {lote.tipo === "owner" ? null : (
+              <SeletorDoLote rotulo="Destino da ação" valor={lote.valor} aoMudar={(valor) => setLote((atual) => ({ ...atual, valor }))} opcoes={opcoesDoLote} placeholder="Escolha…" comPonto={lote.tipo === "stage"} />
+            )}
             <button
               type="button"
               className={styles.aplicar}
-              disabled={!lote.valor || aplicando || (lote.tipo === "owner" && !podeAtribuir)}
+              disabled={aplicando || (lote.tipo === "owner" ? !podeAtribuir : !lote.valor)}
               onClick={aplicarLote}
             >
               <Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
@@ -488,6 +495,19 @@ export function ListaDeNegocios({
             <span>Limpar seleção</span>
           </button>
         </div>
+      ) : null}
+
+      {alterandoResponsavel && marcados.length > 0 ? (
+        <AlterarResponsavelEmLote
+          negocios={negocios.filter((n) => marcados.includes(n.id))}
+          responsaveis={responsaveis}
+          aoConfirmar={async (ownerId) => {
+            const ok = await acoes.emLote(marcados, { type: "owner", ownerId });
+            if (ok) setSelecionados(new Set());
+            return ok;
+          }}
+          aoVoltar={() => setAlterandoResponsavel(false)}
+        />
       ) : null}
     </div>
   );

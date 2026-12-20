@@ -388,3 +388,36 @@ test("negócio aberto mantém as ações de etapa, ganho, perda e transferência
     "Ver detalhes do lead", "Editar lead", "Proposta", "Ganho", "Perdido", "Mover para outro pipeline",
   ]);
 });
+
+test("trocar responsável em lote abre o pop-up Alterar responsável e envia a ação owner", async ({ page }) => {
+  await page.goto(`/comercial/pipelines?pipeline=${pipeline.id}&visao=lista`);
+  await page.getByRole("button", { name: "Selecionar negócios", exact: true }).click();
+  const caixas = page.locator("tbody").getByRole("checkbox");
+  await caixas.nth(0).check();
+  await caixas.nth(1).check();
+  await page.getByRole("combobox", { name: "Ação em lote" }).click();
+  await page.getByRole("option", { name: "Trocar responsável" }).click();
+  // Para "Trocar responsável" não há destino na barra: o pop-up pede o novo responsável.
+  await expect(page.getByRole("combobox", { name: "Destino da ação" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Aplicar", exact: true }).click();
+  const popup = page.getByRole("dialog", { name: "Alterar responsável", exact: true });
+  await expect(popup).toBeVisible();
+  await expect(popup.getByText("Os 2 negócios selecionados passam para o novo responsável.")).toBeVisible();
+  await expect(popup.getByRole("listitem")).toHaveCount(2);
+  const transferir = popup.getByRole("button", { name: "Transferir negócios", exact: true });
+  await expect(transferir).toBeDisabled();
+  await popup.getByRole("combobox", { name: "Novo responsável" }).click();
+  const opcao = page.getByRole("option").first();
+  const nome = (await opcao.innerText()).trim();
+  await opcao.click();
+  await expect(popup.getByRole("combobox", { name: "Novo responsável" })).toContainText(nome);
+  await expect(transferir).toBeEnabled();
+  await page.route("**/api/leads/lote", (route) => route.fulfill({ json: { deals: [] } }));
+  const envio = page.waitForRequest((r) => new URL(r.url()).pathname === "/api/leads/lote");
+  await transferir.click();
+  const corpo = (await envio).postDataJSON();
+  expect(corpo.action.type).toBe("owner");
+  expect(corpo.dealIds).toHaveLength(2);
+  await expect(popup).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Ações em lote" })).toHaveCount(0);
+});
