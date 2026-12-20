@@ -52,6 +52,7 @@ export function FichaCliente({
   const [menuAberto, setMenuAberto] = useState(false);
   const [inativando, setInativando] = useState(false);
   const [exportando, setExportando] = useState(false);
+  const [editando, setEditando] = useState(false);
   const [acao, setAcao] = useState<AcaoDoCabecalho | null>(null);
   const [dialogo, setDialogo] = useState<HTMLElement | null>(null);
   const botoes = useRef<(HTMLButtonElement | null)[]>([]);
@@ -88,7 +89,7 @@ export function FichaCliente({
       : evento.key === "Home" ? 0 : evento.key === "End" ? total - 1 : -1;
     if (proximo < 0) return;
     evento.preventDefault();
-    setAba(ABAS_DA_FICHA[proximo]!.id);
+    trocarAba(ABAS_DA_FICHA[proximo]!.id);
     botoes.current[proximo]?.focus();
   }
 
@@ -97,6 +98,8 @@ export function FichaCliente({
   const local = [cliente.city, cliente.state].filter(Boolean).join(" / ");
   const identificacao = documento ? `${ehPj ? "CNPJ" : "CPF"} ${documento}` : ROTULO_TIPO[cliente.personType];
   const Conteudo = COMPONENTE_DA_ABA[aba];
+  function editarPerfil() { setAba("perfil"); setEditando(true); }
+  function trocarAba(nova: IdDaAba) { setAba(nova); setEditando(false); }
   const escolher = (acao: () => void) => () => { setMenuAberto(false); acao(); };
 
   return (
@@ -119,19 +122,19 @@ export function FichaCliente({
             <span className={estilos.situacao} data-situacao={cliente.active ? "ativo" : "inativo"}><i aria-hidden="true" />{cliente.active ? "Ativo" : "Inativo"}</span>
           </div>
         </div>
-        <div className={estilos.controles}>
+        <div className={estilos.controles} data-editando={editando && aba === "perfil" ? "true" : undefined}>
           {acao ? (
             <button type="button" className={`${estilos.botao} ${estilos.botaoPrimario}`} aria-label={acao.rotulo} title={acao.desabilitado ? acao.motivo : undefined} disabled={acao.desabilitado || ocupado} onClick={acao.aoClicar}>
               <acao.icone size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /><span className={estilos.rotuloDoBotao}>{acao.rotulo}</span>
             </button>
           ) : (
-            <button type="button" className={estilos.botao} aria-label="Editar" disabled={ocupado} onClick={() => setAba("perfil")}>
+            <button type="button" className={estilos.botao} aria-label="Editar" disabled={ocupado} onClick={editarPerfil}>
               <Pencil size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /><span className={estilos.rotuloDoBotao}>Editar</span>
             </button>
           )}
           <Popover open={menuAberto} onOpenChange={setMenuAberto}>
             <PopoverTrigger asChild>
-              <button type="button" className={estilos.botaoVidro} aria-label="Mais ações do cliente" aria-haspopup="menu" aria-expanded={menuAberto} disabled={ocupado}><Ellipsis size={18} {...ICONE} /></button>
+              <button type="button" className={`${estilos.botaoVidro} ${estilos.maisAcoes}`} aria-label="Mais ações do cliente" aria-haspopup="menu" aria-expanded={menuAberto} disabled={ocupado}><Ellipsis size={18} {...ICONE} /></button>
             </PopoverTrigger>
             <PopoverContent ref={menu} container={dialogo} className={estilos.menu} align="end" sideOffset={8} role="menu" aria-label="Ações do cliente"
               onOpenAutoFocus={(evento) => { evento.preventDefault(); menu.current?.querySelector<HTMLButtonElement>("button")?.focus(); }}
@@ -142,7 +145,7 @@ export function FichaCliente({
                 if (proximo >= 0) { evento.preventDefault(); itens[proximo]?.focus(); }
                 if (evento.key === "Tab") setMenuAberto(false);
               }}>
-              <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(() => setAba("perfil"))}><Pencil size={16} {...ICONE} />Editar cliente</button>
+              <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(editarPerfil)}><Pencil size={16} {...ICONE} />Editar cliente</button>
               <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(() => setAba("projetos"))}><SolarPanel size={16} {...ICONE} />Novo projeto</button>
               <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(() => setAba("propostas"))}><ClipboardList size={16} {...ICONE} />Nova proposta</button>
               <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(() => setExportando(true))}><Download size={16} {...ICONE} />Exportar dados</button>
@@ -162,7 +165,7 @@ export function FichaCliente({
             const Icone = ICONE_DA_ABA[item.id];
             return (
               <button key={item.id} ref={(elemento) => { botoes.current[indice] = elemento; }} type="button" role="tab" id={`${id}-${item.id}`} aria-label={item.rotulo}
-                aria-selected={aba === item.id} aria-controls={`${id}-painel`} tabIndex={aba === item.id ? 0 : -1} className={estilos.aba} onClick={() => setAba(item.id)}>
+                aria-selected={aba === item.id} aria-controls={`${id}-painel`} tabIndex={aba === item.id ? 0 : -1} className={estilos.aba} onClick={() => trocarAba(item.id)}>
                 <Icone size={16} {...ICONE} /><span className={estilos.rotuloDaAba}>{item.rotulo}</span>
               </button>
             );
@@ -186,7 +189,7 @@ export function FichaCliente({
             </div>
           ) : null}
         </div>
-        <Conteudo key={aba} cliente={cliente} responsaveis={responsaveis} aoAtualizar={atualizar} aoIrParaAba={setAba} definirAcaoDoCabecalho={setAcao} />
+        <Conteudo key={aba} cliente={cliente} responsaveis={responsaveis} aoAtualizar={atualizar} aoIrParaAba={trocarAba} definirAcaoDoCabecalho={setAcao} editando={editando && aba === "perfil"} definirEditando={setEditando} />
       </section>
 
       {exportando ? <ExportarClientePopup cliente={cliente} aoVoltar={() => setExportando(false)} /> : null}

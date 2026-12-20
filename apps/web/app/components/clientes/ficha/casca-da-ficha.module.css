@@ -220,6 +220,10 @@
 .botaoVidro:disabled { opacity: 0.5; cursor: not-allowed; }
 .botaoVidro:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
 
+/* Editar perfil (330:322311): o desktop só mostra o fechar; o mobile mantém o "…" (330:323157). */
+.controles[data-editando="true"] .botao,
+.controles[data-editando="true"] .maisAcoes { display: none; }
+
 /* ---------- Menu · Mais ações (330:316320) ---------- */
 
 .menu:global(.ui-popover-content) {
@@ -390,6 +394,7 @@
   }
 
   .botao .rotuloDoBotao { display: none; }
+  .controles[data-editando="true"] .maisAcoes { display: inline-grid; }
 
   /* A ação primária vira um quadrado de 40 px com o degradê, só com o ícone. */
   .botaoPrimario {
