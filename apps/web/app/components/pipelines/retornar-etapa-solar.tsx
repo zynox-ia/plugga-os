@@ -1,17 +1,17 @@
 "use client";
 
 import type { Deal, DealTransitionOrigin, Pipeline } from "@plugga/shared";
-import { Check, Columns3, ArrowLeft } from "lucide-react";
+import { ArrowLeft, Check, Columns3, MessageSquare } from "lucide-react";
 import { useState } from "react";
 
 import { enviar } from "../../lib/clientes";
 import { etapasDeRetornoSolar } from "../../lib/processo-solar";
-import { SelecaoSolar } from "./campos-solar";
+import { CampoSolar, SelecaoSolar } from "./campos-solar";
 import { ErroSolar, ModalSolar } from "./modal-solar";
 
 /**
  * Retornar etapa (processo Solar) — Figma 245:119415 (desktop) / 245:119495 (mobile).
- * O campo "Motivo" do desenho não tem onde ser gravado na API de movimentação e fica de fora.
+ * O campo "Motivo" é do desenho, mas a API de movimentação ainda não recebe o motivo: ele não é enviado (ver pendência de API).
  */
 export function RetornarEtapaSolar({ pipeline, negocio, etapaDestinoId, origem = "quadro", aoConcluir, aoFechar }: {
   pipeline: Pipeline; negocio: Deal; etapaDestinoId: string; origem?: DealTransitionOrigin;
@@ -19,6 +19,7 @@ export function RetornarEtapaSolar({ pipeline, negocio, etapaDestinoId, origem =
 }) {
   const opcoes = etapasDeRetornoSolar(pipeline, negocio.stageId);
   const [destino, setDestino] = useState(opcoes.some((etapa) => etapa.id === etapaDestinoId) ? etapaDestinoId : "");
+  const [motivo, setMotivo] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -36,6 +37,7 @@ export function RetornarEtapaSolar({ pipeline, negocio, etapaDestinoId, origem =
       rotuloDaAcao={enviando ? "Retornando…" : "Confirmar retorno"} iconeDaAcao={Check} aoConfirmar={() => void confirmar()} acaoDesabilitada={!destino} ocupado={enviando}>
       {erro ? <ErroSolar>{erro}</ErroSolar> : null}
       <SelecaoSolar rotulo="Retornar para" icone={Columns3} valor={destino} aoAlterar={setDestino} desabilitado={enviando} opcoes={opcoes.map((etapa) => ({ value: etapa.id, label: etapa.name }))} />
+      <CampoSolar rotulo="Motivo" icone={MessageSquare} valor={motivo} aoAlterar={setMotivo} maxLength={2000} desabilitado={enviando} />
     </ModalSolar>
   );
 }

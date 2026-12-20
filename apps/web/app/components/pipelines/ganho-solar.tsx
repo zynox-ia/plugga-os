@@ -64,6 +64,7 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
   ];
   const valor = negocio.value ? formatarBRL(negocio.value) : "Sem valor";
   const cartao = <CartaoDeValorSolar rotulo="Valor do negócio" valor={valor} detalhes={detalhes} />;
+  const cartaoDoSucesso = <CartaoDeValorSolar rotulo="Valor do negócio" valor={valor} detalhes={potencia ? [{ icone: Zap, texto: potencia }] : []} />;
 
   function terminar() { aoConcluir(resultado?.lead ?? negocio); }
 
@@ -93,7 +94,7 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
         secundario="branco" rotuloSecundario="Fechar" aoSecundario={terminar} semAcaoPrincipal={!clienteDoGanho || !podeVerClientes}
         rotuloDaAcao="Abrir cliente" iconeDaAcao={ArrowUpRight} linkDaAcao={clienteDoGanho ? `/clientes?cliente=${clienteDoGanho.id}` : undefined} aoConfirmar={terminar}>
         <ConfeteSolar />
-        {cartao}
+        {cartaoDoSucesso}
       </ModalSolar>
     );
   }
@@ -109,6 +110,7 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
         </div>
         {negocio.lead.email ? <CampoSolar rotulo="E-mail" icone={Mail} valor={negocio.lead.email} somenteLeitura /> : null}
         <CampoSolar rotulo="Responsável" icone={UserRound} valor={negocio.owner.name} somenteLeitura />
+        <ListaSolar><LinhaSolar titulo="Documentos e proposta" detalhe="Vincular à ficha do cliente" /></ListaSolar>
       </ModalSolar>
     );
   }
@@ -136,12 +138,14 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
       rotuloDaAcao={jaConvertido ? (enviando ? "Confirmando…" : `Confirmar ${rotuloGanho}`) : "Continuar"} iconeDaAcao={jaConvertido ? Check : ArrowRight} aoConfirmar={continuar} ocupado={enviando}>
       {erro ? <ErroSolar>{erro}</ErroSolar> : null}
       {cartao}
-      {jaConvertido
-        ? <ListaSolar><LinhaSolar titulo="Cliente" detalhe={negocio.client?.name ?? negocio.lead.name} selo={{ texto: "Vinculado" }} /></ListaSolar>
-        : <ListaSolar escolha rotulo="Como registrar o cliente">
-          <LinhaSolar titulo="Criar cliente" detalhe="Usar os dados do lead" marcada={escolha === "criar"} aoEscolher={() => setEscolha("criar")} selo={escolha === "criar" ? { texto: "Selecionado" } : { texto: "Escolher", tom: "neutro" }} />
-          {podeVerClientes ? <LinhaSolar titulo="Vincular cliente" detalhe="Buscar na base existente" marcada={escolha === "vincular"} aoEscolher={() => setEscolha("vincular")} selo={escolha === "vincular" ? { texto: "Selecionado" } : { texto: "Escolher", tom: "neutro" }} /> : null}
-        </ListaSolar>}
+      <ListaSolar rotulo="Registro do ganho">
+        {jaConvertido
+          ? <LinhaSolar titulo="Cliente" detalhe={negocio.client?.name ?? negocio.lead.name} selo={{ texto: "Vinculado" }} />
+          : <div role="radiogroup" aria-label="Como registrar o cliente" className={estilos.opcoes}>
+            <LinhaSolar titulo="Criar cliente" detalhe="Usar os dados do lead" marcada={escolha === "criar"} aoEscolher={() => setEscolha("criar")} selo={escolha === "criar" ? { texto: "Selecionado" } : { texto: "Escolher", tom: "neutro" }} />
+            {podeVerClientes ? <LinhaSolar titulo="Vincular cliente" detalhe="Buscar na base existente" marcada={escolha === "vincular"} aoEscolher={() => setEscolha("vincular")} selo={escolha === "vincular" ? { texto: "Selecionado" } : { texto: "Escolher", tom: "neutro" }} /> : null}
+          </div>}
+      </ListaSolar>
     </ModalSolar>
   );
 }

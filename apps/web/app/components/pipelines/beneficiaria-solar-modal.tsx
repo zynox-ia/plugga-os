@@ -44,7 +44,7 @@ export function BeneficiariaSolarModal({ negocioId, aoAdicionar, aoFechar }: {
     if (problema) setErro(problema); else aoFechar();
   }
   return <>
-    <ModalSolar titulo="Adicionar beneficiária" descricao="Vincule uma unidade consumidora\nbeneficiária ao projeto." icone={PlugZap} aoFechar={pedirSaida}
+    <ModalSolar titulo="Adicionar beneficiária" descricao={"Vincule uma unidade consumidora\nbeneficiária ao projeto."} icone={PlugZap} aoFechar={pedirSaida}
       formulario={formulario} rotuloDaAcao="Vincular unidade" iconeDaAcao={Paperclip} acaoDesabilitada={enviando}>
       <FormularioSolar id={formulario} aoEnviar={vincular}>
         {erro ? <ErroSolar>{erro}</ErroSolar> : null}

@@ -8,15 +8,15 @@ import { LinhaSolar, ListaSolar, ModalSolar } from "./modal-solar";
 
 /**
  * Cotações e proposta — Figma 245:117076 (desktop) / 245:117161 (mobile).
- * A linha "Cotação vencedora" do desenho não tem dado no negócio e fica de fora.
+ * A linha "Cotação vencedora" não tem dado no negócio e fica de fora; a proposta mostra os dados reais.
  */
 export function CotacoesPropostaModal({ proposta, atividade, aoFechar, aoSolicitar }: {
   proposta: LeadProposal; atividade?: Activity; aoFechar: () => void; aoSolicitar: () => void;
 }) {
   const concluida = atividade?.currentRound.status === "done";
-  const atrasada = !!atividade && !concluida && new Date(atividade.currentRound.dueAt).getTime() < Date.now();
+  const atrasada = !!atividade && !concluida && !!atividade.currentRound.dueAt && new Date(atividade.currentRound.dueAt).getTime() < Date.now();
   return typeof document === "undefined" ? null : createPortal(
-    <ModalSolar titulo="Cotações e proposta" descricao={"Confira a proposta e\nsolicite a visita técnica."} icone={FileText} aoFechar={aoFechar}
+    <ModalSolar titulo="Cotações e proposta" descricao={"Cotação e proposta estão prontas.\nAgora é hora de agendar a visita."} icone={FileText} aoFechar={aoFechar}
       rotuloDaAcao="Solicitar visita" iconeDaAcao={Calendar} aoConfirmar={aoSolicitar}>
       <ListaSolar>
         <LinhaSolar titulo={`Proposta ${codigoProposta(proposta)}${proposta.version ? ` · v${proposta.version}` : ""}`} detalhe={proposta.content.title}

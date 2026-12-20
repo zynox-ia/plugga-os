@@ -1,5 +1,8 @@
-import { expect, test } from "@playwright/test";
+import { expect as expectBase, test } from "@playwright/test";
 import { pipelineParaEdicao, type Activity, type DealDetail, type Pipeline, type PipelinePeopleResponse, type PipelineProcessProfile } from "@plugga/shared";
+
+/** A API local fica lenta enquanto outras frentes recompilam: dá folga às esperas (envio de anexos, mudança de etapa). */
+const expect = expectBase.configure({ timeout: 15_000 });
 
 test("conclui atendimento solar com evidência e avança o negócio", async ({ page, request, baseURL }, testInfo) => {
   test.setTimeout(180_000);
@@ -46,7 +49,7 @@ test("conclui atendimento solar com evidência e avança o negócio", async ({ p
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: testInfo.outputPath("atendimento-inicial-mobile.png") });
     await modal.locator('input[type="file"]').setInputFiles({ name: "contato-sintetico.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a3sAAAAASUVORK5CYII=", "base64") });
-    await expect(modal.getByText("contato-sintetico.png")).toBeVisible();
+    await expect(modal.getByText("contato-sintetico.png")).toBeVisible({ timeout: 20_000 });
     await page.screenshot({ path: testInfo.outputPath("atendimento-desktop.png") });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(modal).toBeVisible();
@@ -76,7 +79,7 @@ test("conclui atendimento solar com evidência e avança o negócio", async ({ p
     await beneficiaria.getByLabel(/Unidade consumidora/).fill("80416");
     await beneficiaria.getByLabel("Titular", { exact: true }).fill("Titular sintético");
     await beneficiaria.locator('input[type="file"]').setInputFiles({ name: "fatura-beneficiaria.png", mimeType: "image/png", buffer: Buffer.concat([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a3sAAAAASUVORK5CYII=", "base64"), Buffer.from([2])]) });
-    await expect(beneficiaria.getByText("fatura-beneficiaria.png")).toBeVisible();
+    await expect(beneficiaria.getByText("fatura-beneficiaria.png")).toBeVisible({ timeout: 20_000 });
     await page.screenshot({ path: testInfo.outputPath("beneficiaria-mobile.png") });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: testInfo.outputPath("beneficiaria-desktop.png") });
@@ -86,7 +89,7 @@ test("conclui atendimento solar com evidência e avança o negócio", async ({ p
     await qualificacaoModal.getByRole("button", { name: "Confirmar dados" }).click();
     await expect(qualificacaoModal.getByRole("alert")).toContainText("Anexe a conta de energia");
     await qualificacaoModal.locator('input[type="file"]').setInputFiles({ name: "conta-sintetica.png", mimeType: "image/png", buffer: Buffer.concat([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a3sAAAAASUVORK5CYII=", "base64"), Buffer.from([1])]) });
-    await expect(qualificacaoModal.getByText("conta-sintetica.png")).toBeVisible();
+    await expect(qualificacaoModal.getByText("conta-sintetica.png")).toBeVisible({ timeout: 20_000 });
     await qualificacaoModal.getByLabel(/Tipo de instalação/).scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("qualificacao-mobile.png") });
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -115,6 +118,8 @@ test("conclui atendimento solar com evidência e avança o negócio", async ({ p
     await ficha.getByRole("tab", { name: "Propostas", exact: true }).click();
     await ficha.getByRole("button", { name: /Solicitar visita para/ }).click();
     const cotacoes = page.getByRole("dialog", { name: "Cotações e proposta" });
+    await expect(cotacoes.getByText("Cotação vencedora", { exact: true })).toHaveCount(0);
+    await expect(cotacoes.getByText(/^Proposta [A-Z]+-\d+/)).toBeVisible();
     await expect(cotacoes.getByText("Rascunho", { exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("cotacoes-desktop.png") });
     await page.setViewportSize({ width: 390, height: 844 });

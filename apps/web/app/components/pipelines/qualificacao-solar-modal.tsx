@@ -49,7 +49,7 @@ export function QualificacaoSolarModal({ negocioId, salvando, erro, aoSalvar, ao
   const ocupado = salvando || enviando;
   const detalheDaConta = nomeConta || `${dados.consumerUnit.trim() ? `UC ${dados.consumerUnit.trim()} · fatura` : "Fatura"} em PDF, JPG ou PNG`;
   const modal = <>
-    <ModalSolar titulo="Qualificação solar" descricao="Confirme os dados obrigatórios (*)\npara seguir com a proposta." icone={Zap} aoFechar={pedirSaida}
+    <ModalSolar titulo="Qualificação solar" descricao={"Confirme os dados obrigatórios (*)\npara seguir com a proposta."} icone={Zap} aoFechar={pedirSaida}
       formulario={formulario} rotuloDaAcao={salvando ? "Salvando…" : "Confirmar dados"} iconeDaAcao={Check} acaoDesabilitada={enviando} ocupado={salvando}>
       <FormularioSolar id={formulario} aoEnviar={() => void confirmar()}>
         {erro || erroUpload ? <ErroSolar>{erroUpload ?? erro}</ErroSolar> : null}
