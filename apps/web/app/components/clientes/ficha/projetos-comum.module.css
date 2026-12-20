@@ -219,7 +219,6 @@
 @media (max-width: 640px) {
   .resumo { flex-direction: column; gap: 16px; }
   .resumoTexto { flex-basis: auto; width: auto; }
-  .numero { font-size: 28px; line-height: 33.6px; }
   .legendaMes { display: none; }
   .lista { grid-template-columns: 1fr; }
 }

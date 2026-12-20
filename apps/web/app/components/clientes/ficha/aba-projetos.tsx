@@ -14,7 +14,7 @@ import { hrefDoNegocio, useDadosComerciais, type ProjetoDoCliente } from "./proj
 import type { PropsDaAba } from "./tipos";
 
 const ICONE = { size: 14, strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
-const RAIO_DO_ANEL = 23;
+const RAIO_DO_ANEL = 25.5;
 const VOLTA = 2 * Math.PI * RAIO_DO_ANEL;
 
 /**
@@ -90,17 +90,11 @@ export function AbaProjetos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
   const [novoAberto, setNovoAberto] = useState(false);
   const negociosAbertos = dados.estado === "pronto" ? dados.negocios.filter((negocio) => negocio.status === "open" && negocio.solar) : [];
 
+  // Sempre habilitado, como no Figma: sem negócio Solar em aberto o modal explica o motivo ao criar.
   useEffect(() => {
-    const semNegocio = dados.estado === "pronto" && negociosAbertos.length === 0;
-    definirAcaoDoCabecalho({
-      rotulo: "Novo projeto",
-      icone: Plus,
-      aoClicar: () => setNovoAberto(true),
-      desabilitado: dados.estado !== "pronto" || semNegocio,
-      motivo: semNegocio ? "O projeto nasce dentro de um negócio em aberto do processo Solar. Este cliente não tem um." : undefined,
-    });
+    definirAcaoDoCabecalho({ rotulo: "Novo projeto", icone: Plus, aoClicar: () => setNovoAberto(true) });
     return () => definirAcaoDoCabecalho(null);
-  }, [dados.estado, definirAcaoDoCabecalho, negociosAbertos.length]);
+  }, [definirAcaoDoCabecalho]);
 
   if (dados.estado === "carregando") {
     return <div className={estilos.aba} role="status" aria-label="Carregando projetos">

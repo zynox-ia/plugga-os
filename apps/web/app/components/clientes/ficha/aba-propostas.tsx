@@ -121,17 +121,15 @@ export function AbaPropostas({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
   const router = useRouter();
   const negocioAberto = dados.estado === "pronto" ? dados.negocios.find((negocio) => negocio.status === "open") : undefined;
 
-  // A proposta nasce dentro de um negócio: o botão leva ao negócio em aberto mais recente, onde ela é criada.
+  // A proposta nasce dentro de um negócio: leva ao negócio em aberto mais recente ou, sem ele, ao Pipelines para criar um.
   useEffect(() => {
     definirAcaoDoCabecalho({
       rotulo: "Nova proposta",
       icone: Plus,
-      aoClicar: () => { if (negocioAberto) router.push(hrefDoNegocio(negocioAberto)); },
-      desabilitado: !negocioAberto,
-      motivo: dados.estado === "pronto" && !negocioAberto ? "A proposta é criada dentro de um negócio em aberto. Este cliente não tem um." : undefined,
+      aoClicar: () => router.push(negocioAberto ? hrefDoNegocio(negocioAberto) : "/comercial/pipelines"),
     });
     return () => definirAcaoDoCabecalho(null);
-  }, [dados.estado, definirAcaoDoCabecalho, negocioAberto, router]);
+  }, [definirAcaoDoCabecalho, negocioAberto, router]);
 
   if (dados.estado === "carregando") {
     return <div className={estilos.aba} role="status" aria-label="Carregando propostas">
