@@ -1,0 +1,14 @@
+/* Nota do pop-up "Mover negócio": texto de apoio condicional (Syne 12/14,4, #596E6E). */
+.nota {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: #596e6e;
+  font-family: var(--font-base), sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.4px;
+}
+
+.nota svg { flex: none; margin-top: 0; }
