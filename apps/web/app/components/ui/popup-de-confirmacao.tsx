@@ -24,6 +24,7 @@ export function PopupDeConfirmacao({
   tom = "perigo",
   icone,
   rotuloDaAcao,
+  rotuloDoVoltar = "Voltar",
   iconeDaAcao,
   aoConfirmar,
   aoVoltar,
@@ -38,6 +39,8 @@ export function PopupDeConfirmacao({
   /** Troca o ícone padrão do tom (lixeira, check ou alerta). */
   icone?: LucideIcon;
   rotuloDaAcao: string;
+  /** O texto do botão que só fecha o pop-up ("Voltar" por padrão; o Figma das Propostas usa "Cancelar"). */
+  rotuloDoVoltar?: string;
   iconeDaAcao?: LucideIcon;
   aoConfirmar: () => void;
   aoVoltar: () => void;
@@ -66,7 +69,7 @@ export function PopupDeConfirmacao({
         ) : null}
         {children}
         <div className={estilos.acoes}>
-          <button type="button" className={estilos.voltar} autoFocus onClick={aoVoltar}>Voltar</button>
+          <button type="button" className={estilos.voltar} autoFocus onClick={aoVoltar}>{rotuloDoVoltar}</button>
           <button type="button" className={estilos.acao} disabled={acaoDesabilitada} onClick={aoConfirmar}>
             <IconeDaAcao size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
             {rotuloDaAcao}

@@ -15,16 +15,13 @@ import { exigirPagina } from "../../lib/exigir-pagina";
  * dos exemplos. A view (cliente) recebe os dados só por props. O teste
  * prototipo-das-propostas.test.ts confere a condição e que nenhum componente cliente importa os exemplos.
  */
-export default async function PropostasPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+export default async function PropostasPage() {
   if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") {
     await exigirPagina("/comercial/propostas");
-    const [{ CIDADES_DE_EXEMPLO, COTACOES_DE_EXEMPLO, leadsDeExemplo, propostasDeExemplo }, { visao }] = await Promise.all([
-      import("../../lib/propostas-exemplo"),
-      searchParams,
-    ]);
+    const { CIDADES_DE_EXEMPLO, COTACOES_DE_EXEMPLO, leadsDeExemplo, propostasDeExemplo } = await import("../../lib/propostas-exemplo");
     const hoje = hojeEmManaus();
     const propostas = propostasDeExemplo(hoje);
-    return <PropostasView hoje={hoje} visaoInicial={visao === "lista" ? "lista" : "cards"}
+    return <PropostasView hoje={hoje}
       exemplos={{ propostas, leads: leadsDeExemplo(propostas), cidades: [...CIDADES_DE_EXEMPLO], cotacoes: [...COTACOES_DE_EXEMPLO] }} />;
   }
   notFound();

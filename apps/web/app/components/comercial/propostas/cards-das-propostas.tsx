@@ -1,57 +1,55 @@
 "use client";
 
-import { Download, Eye, Sun } from "lucide-react";
+import { ClipboardList, Eye, Pencil, Trash2, UserRound } from "lucide-react";
 import type { CSSProperties } from "react";
 
-import { formatarReais, ROTULO_DA_ETAPA_DO_LEAD, type Proposta } from "../../../lib/propostas";
-import estilosClientes from "../../clientes/tela-clientes.module.css";
-import estilosLancamentos from "../../financeiro/lancamentos.module.css";
-import { EmpresaComPonto } from "../../suprimentos/empresa";
-import { Button } from "../../ui";
-import { baixarPdfDaProposta } from "./baixar-pdf";
-import { potenciaLegivel, quandoDaAcao, SeloDoEstado } from "./partes";
-import styles from "./propostas.module.css";
+import { atualizadaEm, diaCurto, formatarReais, primeiroNome, ROTULO_DO_ESTADO, type EstadoDaProposta, type Proposta } from "../../../lib/propostas";
+import styles from "./lista-de-propostas.module.css";
 
 export type ResumoDaLinha = { potenciaKwp: number; valor: number };
 
+const ICONE = { size: 16, strokeWidth: 1.3, absoluteStrokeWidth: true } as const;
+
+/** O selo de estado do card (Figma 06B): ponto e texto nas cores de cada estado. */
+export const SeloDaProposta = ({ estado }: { estado: EstadoDaProposta }) =>
+  <span className={styles.selo} data-estado={estado}><span className={styles.seloPonto} aria-hidden="true" />{ROTULO_DO_ESTADO[estado]}</span>;
+
 /**
- * A visão em Cards das Propostas: a mesma grade e o mesmo card de Lançamentos e Notas
- * fiscais (3, 4, 2 e 1 colunas). O ícone e, no canto, o código com a empresa; o projeto
- * como título e o cliente com a cidade; o valor em destaque com a potência; e o rodapé com
- * o estado, a próxima ação (sem data) e dois botões de ícone: o olho, que abre a ficha, e o download,
- * que imprime a folha da versão vigente sem abrir a ficha. O card inteiro também abre a ficha.
+ * Os cards das Propostas (Figma 06B · Cards, 245:75690 e mobile 245:76359): código e versão com o selo de estado, o projeto com a
+ * data da última atualização, o valor em destaque e, no rodapé, o responsável e as ações (ver, editar e excluir). Editar abre uma
+ * nova versão. O card inteiro também abre a ficha.
  */
-export function CardsDasPropostas({ propostas, resumos, hoje, destaque, aoAbrir }: {
-  propostas: readonly Proposta[]; resumos: ReadonlyMap<string, ResumoDaLinha>; hoje: string; destaque: string | null; aoAbrir: (id: string) => void;
+export function CardsDasPropostas({ propostas, resumos, destaque, aoAbrir, aoEditar, aoExcluir }: {
+  propostas: readonly Proposta[]; resumos: ReadonlyMap<string, ResumoDaLinha>; destaque: string | null;
+  aoAbrir: (id: string) => void; aoEditar: (id: string) => void; aoExcluir: (id: string) => void;
 }) {
-  return <div className={estilosLancamentos.areaCards}><div className={estilosLancamentos.grade}>
+  return <div className={styles.grade}>
     {propostas.map((p, indice) => {
-      const { potenciaKwp, valor } = resumos.get(p.id)!;
-      const acao = quandoDaAcao(p, hoje);
+      const { valor } = resumos.get(p.id)!;
       return <article key={p.id} data-proposta={p.id} data-selected={destaque === p.id || undefined} aria-label={`${p.projeto}, ${p.lead.nome}: ${formatarReais(valor)}`}
-        className={`${estilosClientes.card} ${estilosLancamentos.card} ${estilosLancamentos.entra} ${styles.card}`} style={{ "--i": indice } as CSSProperties}
+        className={styles.card} style={{ "--i": indice } as CSSProperties}
         onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a")) aoAbrir(p.id); }}>
-        <div className={estilosLancamentos.topo}>
-          <span className={estilosLancamentos.caixa} aria-hidden="true"><Sun size={20} /></span>
-          <div className={estilosLancamentos.canto}><span>{p.codigo}</span><span aria-hidden="true">·</span><EmpresaComPonto empresa={p.empresa} curto /></div>
+        <div className={styles.topo}>
+          <span className={styles.codigo}>{p.codigo} · v{p.vigente}</span>
+          <SeloDaProposta estado={p.estado} />
         </div>
-        <div className={estilosLancamentos.quem}>
-          <h3><button type="button" className={styles.tituloDoCard} title={p.projeto} onClick={() => aoAbrir(p.id)}>{p.projeto}</button></h3>
-          <p>{p.lead.nome} · {p.cidade}</p>
-          <p><span className="sr-only">Etapa do lead no pipeline: </span>{ROTULO_DA_ETAPA_DO_LEAD[p.lead.etapa]}</p>
+        <div className={styles.nome}>
+          <span className={styles.avatar} aria-hidden="true"><ClipboardList size={18} strokeWidth={1.3} absoluteStrokeWidth /></span>
+          <div className={styles.nomeTexto}>
+            <h3><button type="button" className={styles.titulo} title={p.projeto} onClick={() => aoAbrir(p.id)}>{p.projeto}</button></h3>
+            <p>Atualizada em {diaCurto(atualizadaEm(p))}</p>
+          </div>
         </div>
-        <div className={estilosLancamentos.valor}><strong>{formatarReais(valor, true)}</strong><small>{potenciaLegivel(potenciaKwp)} · v{p.vigente}</small></div>
-        <footer className={estilosLancamentos.rodape}>
-          <SeloDoEstado estado={p.estado} />
-          {acao
-            ? <span className={`${styles.acaoDoCard} ${acao.atrasada ? styles.atrasada : ""}`} title={`${p.proximaAcao!.descricao}${acao.atrasada ? " (atrasada)" : ""}`}>{p.proximaAcao!.descricao}{acao.atrasada ? <span className="sr-only"> (atrasada)</span> : null}</span>
-            : <span className={`${styles.acaoDoCard} ${styles.semNada}`}>Sem próxima ação</span>}
-          <span className={styles.botoesDoCard}>
-            <Button variant="secondary" size="sm" iconOnly icon={<Eye size={14} />} aria-label={`Abrir a proposta ${p.codigo}`} onClick={() => aoAbrir(p.id)} />
-            <Button variant="secondary" size="sm" iconOnly icon={<Download size={14} />} aria-label={`Baixar PDF da proposta ${p.codigo}`} title="Baixar PDF" onClick={() => baixarPdfDaProposta(p)} />
+        <strong className={styles.valor}>{formatarReais(valor, true)}</strong>
+        <footer className={styles.rodape}>
+          <span className={styles.responsavel} title={p.responsavel}><UserRound size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /><span>{primeiroNome(p.responsavel)}</span></span>
+          <span className={styles.acoes}>
+            <button type="button" className={styles.acao} aria-label={`Abrir a proposta ${p.codigo}`} title="Ver" onClick={() => aoAbrir(p.id)}><Eye {...ICONE} aria-hidden="true" /></button>
+            <button type="button" className={styles.acao} aria-label={`Editar a proposta ${p.codigo} (nova versão)`} title="Editar" onClick={() => aoEditar(p.id)}><Pencil {...ICONE} aria-hidden="true" /></button>
+            <button type="button" className={`${styles.acao} ${styles.excluir}`} aria-label={`Excluir a proposta ${p.codigo}`} title="Excluir" onClick={() => aoExcluir(p.id)}><Trash2 {...ICONE} aria-hidden="true" /></button>
           </span>
         </footer>
       </article>;
     })}
-  </div></div>;
+  </div>;
 }

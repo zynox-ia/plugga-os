@@ -98,7 +98,7 @@ export function novaVersao(p: Proposta, { entradas, validadeDias, em, por, nota 
 
 export function proximoCodigo(propostas: readonly Pick<Proposta, "codigo">[]): string {
   const maior = Math.max(0, ...propostas.map((p) => Number(/(\d+)$/.exec(p.codigo)?.[1] ?? 0)));
-  return `PROP-${String(maior + 1).padStart(4, "0")}`;
+  return `PR-${String(maior + 1).padStart(3, "0")}`;
 }
 
 export function criarProposta({ entradas, validadeDias, em, por, ...dados }: Pick<Proposta, "id" | "codigo" | "empresa" | "lead" | "projeto" | "tipoDeInstalacao" | "cidade" | "cidadeId" | "distribuidora" | "tipoDeTelhado"> & { validadeDias: number; entradas: EntradasDaProposta; em: string; por: string }): Proposta {
@@ -111,17 +111,37 @@ export function criarProposta({ entradas, validadeDias, em, por, ...dados }: Pic
   };
 }
 
-export type FiltrosDasPropostas = { empresa?: CompanyKey; estado?: EstadoDaProposta; busca?: string };
+/** O período do filtro: as propostas atualizadas nos últimos N dias (a atualização é a data da última versão ou do último evento de estado). */
+export type PeriodoDasPropostas = "7" | "30" | "90";
+export const ROTULO_DO_PERIODO: Record<PeriodoDasPropostas, string> = { "7": "Últimos 7 dias", "30": "Últimos 30 dias", "90": "Últimos 90 dias" };
+export type FiltrosDasPropostas = { empresa?: CompanyKey; estado?: EstadoDaProposta; busca?: string; responsavel?: string; periodo?: PeriodoDasPropostas };
 
 const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-export function filtrarPropostas(propostas: readonly Proposta[], { empresa, estado, busca }: FiltrosDasPropostas): Proposta[] {
+/** O dia (AAAA-MM-DD) da última mudança da proposta: a versão mais recente ou o último evento de estado. */
+export function atualizadaEm(p: Proposta): string {
+  return [...p.versoes.map((v) => v.criadaEm), ...p.historico.map((h) => h.em)].reduce((a, b) => (b > a ? b : a));
+}
+
+/** "16 dez 2026", como no card. */
+export function diaCurto(dia: string): string {
+  const [ano, mes, d] = dia.split("-").map(Number);
+  const meses = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  return `${d} ${meses[(mes ?? 1) - 1]} ${ano}`;
+}
+
+/** O primeiro nome, para o rodapé do card. */
+export const primeiroNome = (nome: string) => nome.trim().split(/\s+/)[0] ?? nome;
+
+export function filtrarPropostas(propostas: readonly Proposta[], { empresa, estado, busca, responsavel, periodo }: FiltrosDasPropostas, hoje?: string): Proposta[] {
   const termo = busca ? semAcento(busca.trim()) : "";
-  return propostas.filter((p) => (!empresa || p.empresa === empresa) && (!estado || p.estado === estado)
+  const desde = periodo && hoje ? somarDias(hoje, -Number(periodo)) : null;
+  return propostas.filter((p) => (!empresa || p.empresa === empresa) && (!estado || p.estado === estado) && (!responsavel || p.responsavel === responsavel)
+    && (!desde || atualizadaEm(p) >= desde)
     && (!termo || semAcento(`${p.codigo} ${p.lead.nome} ${p.projeto}`).includes(termo)));
 }
 
-export const temFiltroNasPropostas = (f: FiltrosDasPropostas) => Boolean(f.empresa || f.estado || f.busca);
+export const temFiltroNasPropostas = (f: FiltrosDasPropostas) => Boolean(f.empresa || f.estado || f.busca || f.responsavel || f.periodo);
 export const quantasPropostas = (n: number) => (n === 0 ? "Nenhuma proposta" : n === 1 ? "1 proposta" : `${n} propostas`);
 
 /** Centavos em reais ("R$ 1.234,56"); `inteiro` tira os centavos. */

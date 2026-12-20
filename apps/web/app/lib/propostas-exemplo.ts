@@ -110,7 +110,7 @@ export function propostasDeExemplo(hoje: string): Proposta[] {
     const comVersaoAnterior = e.estado === "negociacao" || e.estado === "recusada";
     // A primeira versão sempre nasce rascunho; o histórico conta o resto até o estado de hoje.
     let p = criarProposta({
-      id: e.id, codigo: `PROP-${String(e.n).padStart(4, "0")}`, empresa: lead.empresa, lead: { id: lead.id, nome: lead.nome, etapa: etapaPorEstado("rascunho") }, projeto: lead.projeto, tipoDeInstalacao: lead.tipoDeInstalacao,
+      id: e.id, codigo: `PR-${String(e.n).padStart(3, "0")}`, empresa: lead.empresa, lead: { id: lead.id, nome: lead.nome, etapa: etapaPorEstado("rascunho") }, projeto: lead.projeto, tipoDeInstalacao: lead.tipoDeInstalacao,
       cidade: `${cidade.nome}/${cidade.uf}`, cidadeId: cidade.id, distribuidora: cidade.distribuidora, tipoDeTelhado: lead.tipoDeTelhado,
       entradas: entradasDe({ ...base, ajusteDeModulos: comVersaoAnterior ? -2 : 0 }), validadeDias: 15, em: criada, por: e.por,
     });
