@@ -219,3 +219,74 @@ export function eventosDoHistorico(
   }
   return eventos;
 }
+
+// ---------- Desempenho da equipe (10A) ----------
+
+export type LinhaDeDesempenho = { responsavelId: string; concluidas: number; pendentes: number; atrasadas: number; total: number };
+
+/** Atividades com início nos últimos 30 dias (e as que ainda vão acontecer), por responsável: concluídas, pendentes e atrasadas. */
+export function atividadesPorResponsavel(atividades: readonly Activity[], agora: Date): LinhaDeDesempenho[] {
+  const corte = agora.getTime() - 30 * 86_400_000;
+  const linhas = new Map<string, LinhaDeDesempenho>();
+  for (const atividade of atividades) {
+    if (new Date(atividade.currentRound.startsAt).getTime() < corte) continue;
+    const id = atividade.currentRound.ownerId;
+    const linha = linhas.get(id) ?? { responsavelId: id, concluidas: 0, pendentes: 0, atrasadas: 0, total: 0 };
+    const estado = estadoDaAtividade(atividade, agora);
+    if (estado === "concluida") linha.concluidas += 1; else if (estado === "atrasada") linha.atrasadas += 1; else linha.pendentes += 1;
+    linha.total += 1;
+    linhas.set(id, linha);
+  }
+  return [...linhas.values()].sort((a, b) => b.total - a.total || a.responsavelId.localeCompare(b.responsavelId));
+}
+
+/** Das concluídas, quantas saíram até o prazo e quantas depois. */
+export function entregasNoPrazo(atividades: readonly Activity[]): { noPrazo: number; atrasadas: number; total: number } {
+  let noPrazo = 0; let atrasadas = 0;
+  for (const atividade of atividades) {
+    const rodada = atividade.currentRound;
+    if (rodada.status !== "done" || !rodada.completedAt) continue;
+    if (new Date(rodada.completedAt).getTime() <= new Date(rodada.dueAt).getTime()) noPrazo += 1; else atrasadas += 1;
+  }
+  return { noPrazo, atrasadas, total: noPrazo + atrasadas };
+}
+
+/** Concluídas em cada uma das últimas `semanas` janelas de 7 dias; a última termina agora (S1 é a mais antiga). */
+export function concluidasPorSemana(atividades: readonly Activity[], agora: Date, semanas = 6): number[] {
+  const contagem = Array.from({ length: semanas }, () => 0);
+  const semana = 7 * 86_400_000;
+  for (const atividade of atividades) {
+    const concluidaEm = atividade.currentRound.status === "done" ? atividade.currentRound.completedAt : null;
+    if (!concluidaEm) continue;
+    const atras = agora.getTime() - new Date(concluidaEm).getTime();
+    if (atras < 0 || atras >= semanas * semana) continue;
+    contagem[semanas - 1 - Math.floor(atras / semana)]! += 1;
+  }
+  return contagem;
+}
+
+// ---------- Negócios parados (10I) ----------
+
+export type NegocioParadoEntrada = { id: string; titulo: string; etapa: string; responsavel: string; criadoEm: string };
+export type NegocioParado = NegocioParadoEntrada & { dias: number };
+
+/**
+ * Negócio aberto sem atividade há mais de 7 dias: nenhuma atividade aberta ainda por vir e a última
+ * atividade (a conclusão ou, se aberta, o prazo; senão a criação do negócio) é mais antiga que 7 dias.
+ */
+export function negociosParados(negocios: readonly NegocioParadoEntrada[], atividades: readonly Activity[], agora: Date, dias = 7): NegocioParado[] {
+  const porNegocio = new Map<string, Activity[]>();
+  for (const atividade of atividades) {
+    if (atividade.target.kind !== "deal") continue;
+    porNegocio.set(atividade.target.dealId, [...(porNegocio.get(atividade.target.dealId) ?? []), atividade]);
+  }
+  const resultado: NegocioParado[] = [];
+  for (const negocio of negocios) {
+    const deles = porNegocio.get(negocio.id) ?? [];
+    if (deles.some((atividade) => estadoDaAtividade(atividade, agora) === "pendente")) continue;
+    const ultima = Math.max(new Date(negocio.criadoEm).getTime(), ...deles.map((atividade) => new Date(atividade.currentRound.completedAt ?? atividade.currentRound.dueAt).getTime()));
+    const parado = Math.floor((agora.getTime() - ultima) / 86_400_000);
+    if (parado > dias) resultado.push({ ...negocio, dias: parado });
+  }
+  return resultado.sort((a, b) => b.dias - a.dias || a.titulo.localeCompare(b.titulo, "pt-BR"));
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Upload, X, type LucideIcon } from "lucide-react";
+import { X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
@@ -133,25 +133,6 @@ export function AnexoSolar({ titulo, detalhe, icone: Icone, aceita, multiplo = f
       <span className={estilos.anexoAcao}><Icone size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />{titulo}</span>
       <span className={estilos.anexoDetalhe}>{detalhe}</span>
       <input type="file" accept={aceita} multiple={multiplo} disabled={desabilitado} onChange={(evento) => {
-        const arquivos = Array.from(evento.target.files ?? []);
-        evento.target.value = "";
-        if (arquivos.length) aoEscolher(arquivos);
-      }} />
-    </label>
-  );
-}
-
-/** Zona de anexo grande (Figma 319:284457): círculo #007C5F de 44 px, título 15/18 600, detalhe e selo "Obrigatório". */
-export function AnexoGrandeSolar({ titulo, detalhe, aceita, obrigatorio = false, arquivo, desabilitado = false, aoEscolher }: {
-  titulo: string; detalhe: string; aceita: string; obrigatorio?: boolean; arquivo?: string | null; desabilitado?: boolean; aoEscolher: (arquivos: File[]) => void;
-}) {
-  return (
-    <label className={estilos.anexoGrande} data-desabilitado={desabilitado || undefined}>
-      <span className={estilos.anexoGrandeIcone} aria-hidden="true"><Upload size={20} strokeWidth={1.3} absoluteStrokeWidth /></span>
-      <span className={estilos.anexoGrandeTitulo}>{titulo}</span>
-      <span className={estilos.anexoDetalhe}>{arquivo ?? detalhe}</span>
-      {obrigatorio && !arquivo ? <SeloSolar tom="vermelho">Obrigatório</SeloSolar> : null}
-      <input type="file" accept={aceita} disabled={desabilitado} onChange={(evento) => {
         const arquivos = Array.from(evento.target.files ?? []);
         evento.target.value = "";
         if (arquivos.length) aoEscolher(arquivos);

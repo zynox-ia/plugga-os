@@ -45,9 +45,16 @@ test.afterAll(async ({ request, baseURL }) => {
   if (pipeline) await criar(request, baseURL!, `/api/pipelines/${pipeline.id}/arquivar`, {});
 });
 
+/** A lista chega por várias páginas da API: espera o "Carregando…" sumir (e a tela hidratar) antes de digitar. */
+async function aguardarCarga(page: import("@playwright/test").Page) {
+  await expect(page.getByRole("heading", { name: "Carregando atividades…" })).toHaveCount(0, { timeout: 30_000 });
+}
+
 async function buscar(page: import("@playwright/test").Page, texto: string) {
   await page.goto("/comercial/atividades");
   await expect(page.getByRole("heading", { level: 1, name: "Atividades" })).toBeVisible();
+  // Só depois de carregar (e hidratar) a busca digitada vale.
+  await aguardarCarga(page);
   await page.getByRole("searchbox", { name: "Buscar atividade ou negócio" }).fill(texto);
 }
 
@@ -114,6 +121,7 @@ test("reagenda a atividade e conclui exigindo o resultado", async ({ page }) => 
 
 test("calendário agrupa por mês e no celular a lista usa o menu de ações", async ({ page }) => {
   await page.goto("/comercial/atividades?visao=calendario");
+  await aguardarCarga(page);
   await page.getByRole("searchbox", { name: "Buscar atividade ou negócio" }).fill(String(marca));
   const cartao = page.getByTestId("cartao-de-atividade").filter({ hasText: TITULO_ATRASADA });
   await expect(cartao).toContainText(NEGOCIO);
@@ -122,9 +130,28 @@ test("calendário agrupa por mês e no celular a lista usa o menu de ações", a
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/comercial/atividades");
+  await aguardarCarga(page);
   await page.getByRole("searchbox", { name: "Buscar atividade" }).fill(String(marca));
   await page.getByRole("button", { name: `Mais ações de ${TITULO_ATRASADA}` }).click();
   await expect(page.getByRole("button", { name: "Reagendar" })).toBeVisible();
   await page.getByRole("button", { name: "Ver detalhes" }).click();
   await expect(page.getByRole("dialog", { name: TITULO_ATRASADA })).toBeVisible();
+});
+
+test("desempenho da equipe, cancelar sem endpoint e Nova tarefa desabilitados", async ({ page }) => {
+  await buscar(page, TITULO_ATRASADA);
+  await expect(page.getByRole("button", { name: "Nova tarefa" })).toBeDisabled();
+  const desempenho = page.getByRole("region", { name: "Desempenho da equipe" });
+  await expect(desempenho.getByRole("article", { name: "Atividades por responsável" })).toBeVisible();
+  await expect(desempenho.getByRole("article", { name: "Entregas no prazo" })).toBeVisible();
+  await expect(desempenho.getByRole("article", { name: "Concluídas por semana" })).toContainText("Time inteiro · 6 semanas");
+  await desempenho.getByRole("button", { name: "Filtrar o desempenho por responsável" }).click();
+  await page.getByRole("option", { name: /Todos os responsáveis/ }).click();
+
+  await page.getByRole("row").filter({ hasText: TITULO_ATRASADA }).getByRole("button", { name: `Ver detalhes de ${TITULO_ATRASADA}` }).click();
+  await page.getByRole("dialog", { name: TITULO_ATRASADA }).getByRole("button", { name: "Cancelar atividade" }).click();
+  const popup = page.getByRole("dialog", { name: "Cancelar esta atividade?" });
+  await expect(popup.getByRole("button", { name: "Cancelar atividade" })).toBeDisabled();
+  await popup.getByRole("button", { name: "Voltar" }).click();
+  await expect(popup).toHaveCount(0);
 });

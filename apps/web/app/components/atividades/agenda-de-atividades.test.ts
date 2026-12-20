@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Activity } from "@plugga/shared";
 import {
+  atividadesPorResponsavel, concluidasPorSemana, entregasNoPrazo, negociosParados,
   FILTROS_INICIAIS, agruparPorMes, atrasoPorExtenso, contarPorEstado, duracaoPorExtenso, estadoDaAtividade, eventosDoHistorico,
   filtrarAtividades, inicioRelativo, ordenarAgenda, ordenarPorPrazo, paginar, prazoCurto, rotuloDosMeses,
 } from "./agenda-de-atividades.ts";
@@ -99,4 +100,34 @@ test("histórico: criada, reagendada e concluída", () => {
   ], (id) => (id === "ana" ? "Ana Souza" : "Alguém"));
   assert.deepEqual(eventos.map((e) => e.texto), ["Criada por Ana Souza", "Reagendada de 17 dez para 18 dez", "Concluída por Ana Souza"]);
   assert.deepEqual(eventos.map((e) => e.cor), ["verde", "ambar", "verde"]);
+});
+
+test("desempenho: por responsável, entregas no prazo e concluídas por semana", () => {
+  const feita = (id: string, fim: string, concluidaEm: string, dono: string) => {
+    const a = atividade(id, { inicio: fim, fim, status: "done", dono });
+    a.currentRound.completedAt = new Date(concluidaEm).toISOString();
+    return a;
+  };
+  const lista = [
+    feita("a", "2026-12-17T14:00:00Z", "2026-12-17T13:00:00Z", "ana"),
+    feita("b", "2026-12-10T14:00:00Z", "2026-12-12T13:00:00Z", "ana"),
+    atividade("c", { inicio: "2026-12-16T14:00:00Z", dono: "ana" }),
+    atividade("d", { inicio: "2026-12-19T14:00:00Z", dono: "bruno" }),
+    atividade("velha", { inicio: "2026-10-01T14:00:00Z", dono: "bruno" }),
+  ];
+  assert.deepEqual(atividadesPorResponsavel(lista, AGORA), [
+    { responsavelId: "ana", concluidas: 2, pendentes: 0, atrasadas: 1, total: 3 },
+    { responsavelId: "bruno", concluidas: 0, pendentes: 1, atrasadas: 0, total: 1 },
+  ]);
+  assert.deepEqual(entregasNoPrazo(lista), { noPrazo: 1, atrasadas: 1, total: 2 });
+  assert.deepEqual(concluidasPorSemana(lista, AGORA), [0, 0, 0, 0, 0, 2]);
+});
+
+test("negócios parados: sem atividade por vir e última há mais de 7 dias", () => {
+  const entrada = (id: string, criadoEm: string) => ({ id, titulo: id, etapa: "Entrada", responsavel: "Ana", criadoEm });
+  const com = (dealId: string, inicio: string, status: "todo" | "done" = "todo") => ({ ...atividade(`x-${dealId}`, { inicio, status }), target: { kind: "deal" as const, dealId } });
+  const parados = negociosParados(
+    [entrada("novo", "2026-12-16T00:00:00Z"), entrada("sem", "2026-12-01T00:00:00Z"), entrada("agendado", "2026-11-01T00:00:00Z"), entrada("antiga", "2026-11-01T00:00:00Z")],
+    [com("agendado", "2026-12-20T14:00:00Z"), com("antiga", "2026-12-05T14:00:00Z", "done")], AGORA);
+  assert.deepEqual(parados.map((n) => [n.id, n.dias]), [["sem", 17], ["antiga", 12]]);
 });

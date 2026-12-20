@@ -53,6 +53,7 @@ export abstract class CommercialRepository {
   abstract listContracts(query: ContractListQuery, principal: AuthPrincipal): Promise<ContractList>;
   abstract contract(id: string, principal: AuthPrincipal): Promise<ContractDetail>;
   abstract createContract(input: CreateContractRequest, principal: AuthPrincipal): Promise<ContractDetail>;
+  abstract deleteContract(id: string, principal: AuthPrincipal): Promise<void>;
   abstract updateContractStatus(
     id: string,
     input: UpdateContractStatusRequest,

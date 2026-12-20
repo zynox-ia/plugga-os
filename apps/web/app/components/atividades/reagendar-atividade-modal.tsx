@@ -1,13 +1,14 @@
 "use client";
 
 import type { Activity, PipelinePerson, UpdateActivityRequest } from "@plugga/shared";
-import { CalendarDays, User } from "lucide-react";
+import { CalendarDays, MapPin, MessageCircle, User } from "lucide-react";
 import { useState } from "react";
 
 import { horarioDeManaus, instanteEmManaus } from "../../lib/agendamento-atividade";
 import type { ErroDoFormulario } from "../../lib/clientes";
-import { CampoDeData, CampoDeEscolha, CampoDeHorario } from "./campos-de-atividade";
+import { CampoDeData, CampoDeEscolha, CampoDeHorario, CampoDeTexto } from "./campos-de-atividade";
 import estilos from "./modal-de-atividade.module.css";
+import { InterruptorDesabilitado } from "./interruptor-desabilitado";
 import { ModalDeFormulario } from "./modal-de-formulario";
 
 export type DadosParaAtualizar = Omit<UpdateActivityRequest, "version">;
@@ -52,8 +53,13 @@ export function ReagendarAtividadeModal({ atividade, pessoas, nomeDe, salvando, 
       <CampoDeData rotulo="Nova data" valor={data} aoMudar={setData} erro={erros.data} />
       <div className={estilos.linhaDeCampos}>
         <CampoDeHorario rotulo="Horário" valor={hora} aoMudar={setHora} erro={erros.hora} />
-        <CampoDeEscolha rotulo="Responsável" icone={User} valor={responsavel} opcoes={opcoesDePessoas(pessoas, atividade.currentRound.ownerId, nomeDe)} aoEscolher={setResponsavel} />
+        <CampoDeTexto rotulo="Local" icone={MapPin} valor="" desabilitado />
       </div>
+      <div className={estilos.linhaDeCampos}>
+        <CampoDeEscolha rotulo="Responsável" icone={User} valor={responsavel} opcoes={opcoesDePessoas(pessoas, atividade.currentRound.ownerId, nomeDe)} aoEscolher={setResponsavel} />
+        <CampoDeTexto rotulo="Motivo" icone={MessageCircle} valor="" desabilitado />
+      </div>
+      <InterruptorDesabilitado titulo="Avisar o cliente" descricao="Envia o novo horário por WhatsApp." />
     </ModalDeFormulario>
   );
 }

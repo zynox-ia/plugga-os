@@ -12,8 +12,10 @@ export type OpcaoDeResponsavel = { id: string; nome: string; quantidade: number 
  * Seletor "Responsável · Todos" (Plugga/Tipo de pessoa 191:25849) e o
  * Menu · Responsável do 10J: avatar, nome e quantidade de atividades de cada pessoa.
  */
-export function SeletorDeResponsavel({ opcoes, total, valor, aoEscolher }: {
+export function SeletorDeResponsavel({ opcoes, total, valor, aoEscolher, compacto = false }: {
   opcoes: readonly OpcaoDeResponsavel[]; total: number; valor: string; aoEscolher: (id: string) => void;
+  /** Versão do bloco Desempenho da equipe (341:139305): ícone de pessoas e borda. */
+  compacto?: boolean;
 }) {
   const [aberto, setAberto] = useState(false);
   const escolhida = opcoes.find((opcao) => opcao.id === valor);
@@ -21,12 +23,21 @@ export function SeletorDeResponsavel({ opcoes, total, valor, aoEscolher }: {
   return (
     <Popover open={aberto} onOpenChange={setAberto}>
       <PopoverTrigger asChild>
-        <button type="button" className={estilos.seletor} aria-label="Filtrar por responsável" aria-haspopup="listbox" aria-expanded={aberto}>
-          <span className={estilos.seletorPonto} aria-hidden="true" />
-          <strong>Responsável</strong>
-          <span className={estilos.seletorComplemento}>· {escolhida ? escolhida.nome : "Todos"}</span>
-          <ChevronDown size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
-        </button>
+        {compacto ? (
+          <button type="button" className={estilos.seletorCompacto} aria-label="Filtrar o desempenho por responsável" aria-haspopup="listbox" aria-expanded={aberto}>
+            <Users size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+            <strong>Responsável</strong>
+            <span className={estilos.seletorComplemento}>· {escolhida ? escolhida.nome : "Todos"}</span>
+            <ChevronDown size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+          </button>
+        ) : (
+          <button type="button" className={estilos.seletor} aria-label="Filtrar por responsável" aria-haspopup="listbox" aria-expanded={aberto}>
+            <span className={estilos.seletorPonto} aria-hidden="true" />
+            <strong>Responsável</strong>
+            <span className={estilos.seletorComplemento}>· {escolhida ? escolhida.nome : "Todos"}</span>
+            <ChevronDown size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+          </button>
+        )}
       </PopoverTrigger>
       {aberto ? (
         <PopoverContent align="end" sideOffset={6} className={estilos.menuResponsavel} aria-label="Responsável">

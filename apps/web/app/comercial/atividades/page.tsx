@@ -16,10 +16,16 @@ export default async function AtividadesPage({ searchParams }: { searchParams: P
     fetchClients({}),
   ]);
   const negocios: Record<string, NegocioDaAgenda> = {};
-  for (const resposta of porPipeline) {
-    if (!resposta.ok) continue;
-    for (const negocio of resposta.dados.deals) negocios[negocio.id] = { id: negocio.id, titulo: negocio.title, pipelineId: negocio.pipelineId };
-  }
+  porPipeline.forEach((resposta, indice) => {
+    if (!resposta.ok) return;
+    const etapas = new Map(pipelines[indice]!.stages.map((etapa) => [etapa.id, etapa.name]));
+    for (const negocio of resposta.dados.deals) {
+      negocios[negocio.id] = {
+        id: negocio.id, titulo: negocio.title, pipelineId: negocio.pipelineId, etapa: etapas.get(negocio.stageId) ?? "Etapa",
+        responsavel: negocio.owner.name, criadoEm: negocio.createdAt, aberto: negocio.status === "open",
+      };
+    }
+  });
   const nomesDeClientes: Record<string, string> = {};
   if (clientes.ok) for (const cliente of clientes.dados.items) nomesDeClientes[cliente.id] = cliente.name;
 

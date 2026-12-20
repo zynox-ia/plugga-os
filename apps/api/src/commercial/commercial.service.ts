@@ -79,6 +79,10 @@ export class CommercialService {
     return this.repository.createContract(input, principal);
   }
 
+  deleteContract(id: string, principal: AuthPrincipal): Promise<void> {
+    return this.repository.deleteContract(id, principal);
+  }
+
   updateContractStatus(
     id: string,
     input: UpdateContractStatusRequest,

@@ -16,10 +16,10 @@ import { podeConcluir, podeReagendar } from "./menu-da-atividade";
 import { ICONE_DO_TIPO, SeloDeEstado } from "./pecas";
 
 /** 10D · Detalhes da atividade: o que a API tem (negócio, responsável, observações e histórico). Local, lembrete e cancelar ficam de fora. */
-export function DetalhesDaAtividadeModal({ atividade, agora, nomeDoAlvo, hrefDoNegocio, nomeDaPessoa, carregarHistorico, aoEditar, aoReagendar, aoConcluir, aoFechar }: {
+export function DetalhesDaAtividadeModal({ atividade, agora, nomeDoAlvo, hrefDoNegocio, nomeDaPessoa, carregarHistorico, aoEditar, aoReagendar, aoConcluir, aoCancelar, aoFechar }: {
   atividade: Activity; agora: Date; nomeDoAlvo: string; hrefDoNegocio: string | null; nomeDaPessoa: (id: string | null) => string;
   carregarHistorico: (id: string, sinal: AbortSignal) => Promise<Parameters<typeof eventosDoHistorico>[0] | null>;
-  aoEditar: () => void; aoReagendar: () => void; aoConcluir: () => void; aoFechar: () => void;
+  aoEditar: () => void; aoReagendar: () => void; aoConcluir: () => void; aoCancelar: () => void; aoFechar: () => void;
 }) {
   const [entradas, setEntradas] = useState<Parameters<typeof eventosDoHistorico>[0] | null>(null);
   const carregar = useRef(carregarHistorico);
@@ -94,8 +94,9 @@ export function DetalhesDaAtividadeModal({ atividade, agora, nomeDoAlvo, hrefDoN
       ) : null}
 
       <footer className={estilos.rodapeDeDetalhes}>
-        {podeConcluir(atividade) ? <button type="button" className={estilos.textoDoRodape} onClick={aoEditar}>Editar</button> : null}
+        {podeConcluir(atividade) ? <button type="button" className={estilos.perigoTexto} onClick={aoCancelar}>Cancelar atividade</button> : null}
         <div className={estilos.acoesDireita}>
+          {podeConcluir(atividade) ? <button type="button" className={estilos.textoDoRodape} onClick={aoEditar}>Editar</button> : null}
           {podeReagendar(atividade) ? <button type="button" className={estilos.textoDoRodape} onClick={aoReagendar}>Reagendar</button> : null}
           {podeConcluir(atividade) ? <button type="button" className={estilos.primario} onClick={aoConcluir}><Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Concluir</button> : null}
         </div>
