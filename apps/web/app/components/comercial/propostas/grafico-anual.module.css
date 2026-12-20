@@ -1,0 +1,12 @@
+/* Gráfico anual do Resultado (Figma 326:310988): cartão #EFF9F9 de 178 px, colunas de 44 px #4FAB96 e a maior em #007C5F. */
+
+.grafico { height: 178px; margin: 0; padding: 14px 16px 0; border-radius: 14px; background: #eff9f9; }
+.grafico figcaption { color: #003333; font-family: var(--font-base), sans-serif; font-size: 14px; font-weight: 600; line-height: 16.8px; }
+.grafico ol { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); align-items: end; height: 132px; margin: 0; padding: 0 0 26px; list-style: none; }
+.grafico li { display: flex; flex-direction: column; align-items: center; gap: 4px; position: relative; }
+.grafico li > * { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
+.valor { color: #596e6e; font-size: 12px; font-weight: 600; line-height: 14.4px; }
+.barra { width: min(44px, 80%); border-radius: 4px; background: #4fab96; transition: background-color 140ms ease; }
+.barra[data-pico] { background: #007c5f; }
+li:hover .barra { background: #007c5f; }
+.grafico small { position: absolute; top: calc(100% + 8px); color: #596e6e; font-size: 12px; font-weight: 600; line-height: 14.4px; }

@@ -1,7 +1,8 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 
 import styles from "./menu-suspenso.module.css";
 
@@ -22,7 +23,7 @@ type PropsDoGatilho = {
  * de uma escolha só. O gatilho é desenhado por quem usa (`gatilho`); o menu cuida do foco, do Esc, das setas e do clique fora.
  * Renderiza dentro do próprio contêiner, então funciona também dentro de um `<dialog>`.
  */
-export function MenuSuspenso({ rotulo, opcoes, valor, aoEscolher, gatilho, className = "", classeDoPainel = "" }: {
+export function MenuSuspenso({ rotulo, opcoes, valor, aoEscolher, gatilho, className = "", classeDoPainel = "", noDialogo = false }: {
   rotulo: string;
   opcoes: readonly OpcaoDoMenu[];
   valor: string | null;
@@ -30,22 +31,41 @@ export function MenuSuspenso({ rotulo, opcoes, valor, aoEscolher, gatilho, class
   gatilho: (props: PropsDoGatilho, aberto: boolean) => ReactNode;
   className?: string;
   classeDoPainel?: string;
+  /** O painel sai do contêiner que rola e vai para dentro do `<dialog>`, para não ser cortado nem criar rolagem (campos do assistente). */
+  noDialogo?: boolean;
 }) {
   const [aberto, setAberto] = useState(false);
   const raiz = useRef<HTMLDivElement>(null);
   const botao = useRef<HTMLButtonElement>(null);
+  const painel = useRef<HTMLDivElement>(null);
   const idDoPainel = useId();
+  const [dialogo, setDialogo] = useState<HTMLDialogElement | null>(null);
+  const [posicao, setPosicao] = useState<CSSProperties | null>(null);
+
+  // No modo "noDialogo", o painel mede o gatilho contra o <dialog> (o contêiner de posicionamento) ao abrir.
+  useLayoutEffect(() => {
+    if (!aberto || !noDialogo) { setPosicao(null); return; }
+    const alvo = raiz.current?.closest("dialog") ?? null;
+    const gat = botao.current;
+    if (!alvo || !gat) return;
+    const a = alvo.getBoundingClientRect(), g = gat.getBoundingClientRect();
+    setDialogo(alvo);
+    setPosicao({ position: "absolute", top: g.bottom - a.top + 6, left: g.left - a.left, width: g.width, minWidth: 0 });
+  }, [aberto, noDialogo]);
 
   useEffect(() => {
     if (!aberto) return;
-    const fora = (e: PointerEvent) => { if (!raiz.current?.contains(e.target as Node)) setAberto(false); };
+    const fora = (e: PointerEvent) => { const alvo = e.target as Node; if (!raiz.current?.contains(alvo) && !painel.current?.contains(alvo)) setAberto(false); };
     document.addEventListener("pointerdown", fora);
-    // Ao abrir, o foco vai para a opção marcada (ou a primeira), para o teclado seguir daí.
-    const itens = raiz.current?.querySelectorAll<HTMLButtonElement>("[role=menuitemradio]");
-    const marcada = [...(itens ?? [])].find((i) => i.getAttribute("aria-checked") === "true") ?? itens?.[0];
-    if (document.activeElement === botao.current) marcada?.focus({ preventScroll: true });
     return () => document.removeEventListener("pointerdown", fora);
   }, [aberto]);
+  // Ao abrir, o foco vai para a opção marcada (ou a primeira), para o teclado seguir daí; no modo do diálogo, só depois de posicionado.
+  useEffect(() => {
+    if (!aberto || (noDialogo && !posicao)) return;
+    const itens = painel.current?.querySelectorAll<HTMLButtonElement>("[role=menuitemradio]");
+    const marcada = [...(itens ?? [])].find((i) => i.getAttribute("aria-checked") === "true") ?? itens?.[0];
+    if (document.activeElement === botao.current) marcada?.focus({ preventScroll: true });
+  }, [aberto, noDialogo, posicao]);
 
   function fechar(devolverFoco = true) { setAberto(false); if (devolverFoco) botao.current?.focus(); }
   function teclasDoGatilho(e: KeyboardEvent<HTMLButtonElement>) {
@@ -62,9 +82,7 @@ export function MenuSuspenso({ rotulo, opcoes, valor, aoEscolher, gatilho, class
     itens[vai]?.focus();
   }
 
-  return <div ref={raiz} className={`${styles.raiz} ${className}`}>
-    {gatilho({ ref: botao, type: "button", "aria-haspopup": "menu", "aria-expanded": aberto, "aria-controls": aberto ? idDoPainel : undefined, onClick: () => setAberto((a) => !a), onKeyDown: teclasDoGatilho }, aberto)}
-    {aberto ? <div id={idDoPainel} role="menu" aria-label={rotulo} className={`${styles.painel} ${classeDoPainel}`} onKeyDown={teclasDoPainel}>
+  const conteudo = aberto && (!noDialogo || posicao) ? <div ref={painel} id={idDoPainel} role="menu" aria-label={rotulo} className={`${styles.painel} ${classeDoPainel}`} style={posicao ?? undefined} onKeyDown={teclasDoPainel}>
       {opcoes.map((o) => {
         const marcada = o.value === valor;
         return <button key={o.value} type="button" role="menuitemradio" aria-checked={marcada} className={styles.opcao} data-marcada={marcada || undefined}
@@ -75,6 +93,10 @@ export function MenuSuspenso({ rotulo, opcoes, valor, aoEscolher, gatilho, class
           <span className={styles.marca} aria-hidden="true">{marcada ? <Check size={16} strokeWidth={1.3} absoluteStrokeWidth /> : null}</span>
         </button>;
       })}
-    </div> : null}
+    </div> : null;
+
+  return <div ref={raiz} className={`${styles.raiz} ${className}`}>
+    {gatilho({ ref: botao, type: "button", "aria-haspopup": "menu", "aria-expanded": aberto, "aria-controls": aberto ? idDoPainel : undefined, onClick: () => setAberto((a) => !a), onKeyDown: teclasDoGatilho }, aberto)}
+    {noDialogo ? (dialogo && conteudo ? createPortal(conteudo, dialogo) : null) : conteudo}
   </div>;
 }

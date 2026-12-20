@@ -25,9 +25,10 @@ import { FichaDaProposta } from "./ficha-da-proposta";
 import { ModalDeFiltrosDasPropostas } from "./filtros-das-propostas";
 import { MenuSuspenso } from "./menu-suspenso";
 import { NovaProposta, type Editor } from "./nova-proposta";
+import type { ItemDeEstoqueDaProposta } from "./tipos-do-assistente";
 import styles from "./lista-de-propostas.module.css";
 
-export type ExemplosDasPropostas = { propostas: Proposta[]; leads: LeadParaProposta[]; cidades: CidadeDaProposta[]; cotacoes: CotacaoDeFornecedor[] };
+export type ExemplosDasPropostas = { propostas: Proposta[]; leads: LeadParaProposta[]; cidades: CidadeDaProposta[]; cotacoes: CotacaoDeFornecedor[]; estoque: ItemDeEstoqueDaProposta[] };
 
 const ICONE = { strokeWidth: 1.3, absoluteStrokeWidth: true } as const;
 type Situacao = "todas" | "enviada" | "aceita";
@@ -104,12 +105,11 @@ export function PropostasView({ hoje, exemplos }: {
   function atualizar(id: string, f: (p: Proposta) => Proposta) { setPropostas((atuais) => atuais.map((p) => (p.id === id ? f(p) : p))); }
   function salvar(proposta: Proposta) {
     setPropostas((atuais) => [proposta, ...atuais]);
-    setEditor(null);
+    // O assistente segue aberto mostrando "Rascunho salvo"; ele mesmo se fecha em "Ver propostas".
     // A proposta nova tem de aparecer: os filtros que a esconderiam saem.
     if (filtrarPropostas([proposta], filtros, hoje).length === 0) limpar();
     setPagina(1);
     setDestaque(proposta.id);
-    setAviso(`Proposta ${proposta.codigo} criada como rascunho.`);
   }
   function salvarVersao(id: string, entradas: EntradasDaProposta, validadeDias: number, nota: string) {
     atualizar(id, (p) => novaVersao(p, { entradas, validadeDias, em: hoje, por: "Você", nota }));
@@ -207,7 +207,7 @@ export function PropostasView({ hoje, exemplos }: {
 
     {propostaAberta ? <FichaDaProposta proposta={propostaAberta} hoje={hoje} aoFechar={() => setAberta(null)} aoEnviar={() => enviar(propostaAberta.id)}
       aoCriarVersao={() => { setEditor({ modo: "versao", id: propostaAberta.id }); }} /> : null}
-    {editor ? <NovaProposta editor={editor} hoje={hoje} propostas={propostas} leads={leads} cidades={exemplos.cidades} cotacoes={exemplos.cotacoes}
+    {editor ? <NovaProposta editor={editor} hoje={hoje} propostas={propostas} leads={leads} cidades={exemplos.cidades} cotacoes={exemplos.cotacoes} estoque={exemplos.estoque}
       aoCancelar={() => setEditor(null)} aoCriar={salvar} aoCriarVersao={salvarVersao} /> : null}
     {excluindo ? <PopupDeConfirmacao titulo={`Excluir ${excluindo.codigo}?`} mensagem="A proposta e suas versões serão removidas. Essa ação não pode ser desfeita."
       item={`${excluindo.projeto} · ${excluindo.codigo} · v${excluindo.vigente}`} detalheDoItem={`${formatarReais(resumos.get(excluindo.id)!.valor, true)} · ${ROTULO_DO_ESTADO[excluindo.estado]}`}

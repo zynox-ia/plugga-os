@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { PropostasView } from "../../components/comercial/propostas/propostas-view";
+import { fetchItensDeEstoque } from "../../lib/api";
 import { hojeEmManaus } from "../../lib/compras";
 import { exigirPagina } from "../../lib/exigir-pagina";
 
@@ -21,8 +22,12 @@ export default async function PropostasPage() {
     const { CIDADES_DE_EXEMPLO, COTACOES_DE_EXEMPLO, leadsDeExemplo, propostasDeExemplo } = await import("../../lib/propostas-exemplo");
     const hoje = hojeEmManaus();
     const propostas = propostasDeExemplo(hoje);
+    // A aba Estoque de "Adicionar material" lista os itens reais do Estoque de Suprimentos (só leitura); sem a API, a aba fica vazia.
+    const estoque = await fetchItensDeEstoque().then((r) => (r.ok ? r.dados.itens.filter((i) => i.ativo).map((i) => ({
+      id: i.id, codigo: i.codigo, nome: i.nome, unidade: i.unidade, disponivel: Number(i.saldo.disponivel), custoCentavos: i.saldo.custoMedio === null ? null : Math.round(Number(i.saldo.custoMedio) * 100),
+    })) : [])).catch(() => []);
     return <PropostasView hoje={hoje}
-      exemplos={{ propostas, leads: leadsDeExemplo(propostas), cidades: [...CIDADES_DE_EXEMPLO], cotacoes: [...COTACOES_DE_EXEMPLO] }} />;
+      exemplos={{ propostas, leads: leadsDeExemplo(propostas), cidades: [...CIDADES_DE_EXEMPLO], cotacoes: [...COTACOES_DE_EXEMPLO], estoque }} />;
   }
   notFound();
 }

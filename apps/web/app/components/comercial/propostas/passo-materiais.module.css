@@ -1,0 +1,66 @@
+/* CRM / 07D · Materiais (324:301572): cabeçalho com "Adicionar material", tabela de itens e o resumo de custo parcial. */
+
+.passo { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.passo :where(h4, p, strong, span, small, button) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
+.passo :where(h4, p) { margin: 0; }
+
+.cabecalho { display: flex; align-items: center; gap: 12px; }
+.titulos { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.titulos h4 { color: #003333; font-size: 16px; font-weight: 600; line-height: 19.2px; }
+.titulos p { color: #596e6e; font-size: 13px; font-weight: 400; line-height: 15.6px; }
+.adicionar { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 40px; padding: 0 20px; border: 1px solid #cadcdb; border-radius: 12px; color: #003333; background: #ffffff; font-size: 14px; font-weight: 600; line-height: 20px; cursor: pointer; transition: background-color 140ms ease, border-color 140ms ease; }
+.adicionar:hover { background: #eff9f9; border-color: #afc2c2; }
+.adicionar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.tabela { overflow: hidden; border: 1px solid #cadcdb; border-radius: 14px; }
+.linha { display: grid; grid-template-columns: minmax(0, 1fr) 120px 56px 96px 104px 28px; align-items: center; gap: 10px; min-height: 61px; padding: 12px 16px; border-bottom: 1px solid #e3ecec; color: #003333; font-size: 14px; font-weight: 400; line-height: 16.8px; }
+.linha:last-child { border-bottom: 0; }
+.titulosDaTabela { min-height: 34px; padding: 10px 16px; background: #f7fbfb; color: #596e6e; font-size: 12px; font-weight: 600; line-height: 14.4px; }
+.direita { text-align: right; justify-self: end; }
+.nome { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nome strong { color: #003333; font-size: 14px; font-weight: 600; line-height: 16.8px; overflow-wrap: anywhere; }
+.nome small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.selo { display: inline-block; max-width: 100%; padding: 4px 10px; overflow: hidden; border-radius: 8px; font-size: 12px; font-weight: 400; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.selo[data-tom="estoque"] { color: #03654d; background: #edfaf5; }
+.selo[data-tom="distribuidor"] { color: #465a5a; background: #dfefef; }
+.selo[data-tom="acotar"] { color: #9a5b00; background: #fff1db; }
+.total { font-weight: 600; }
+.vazio { color: #8ca6a6; }
+.remover { display: grid; place-items: center; width: 28px; height: 36px; padding: 0; border: 0; border-radius: 8px; color: #8ca6a6; background: transparent; cursor: pointer; transition: color 140ms ease, background-color 140ms ease; }
+.remover:hover { color: #b42318; background: #fdecea; }
+.remover:focus-visible { outline: 2px solid #b42318; outline-offset: 1px; }
+
+/* A quantidade se edita no próprio lugar: o campo parece texto até o mouse ou o foco chegarem. */
+.qtd { min-width: 0; }
+.campoQtd { gap: 0; }
+.campoQtd > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.campoQtd > div:nth-of-type(1) { height: 32px; padding: 0 6px; border-color: transparent; border-radius: 8px; background: transparent; }
+.campoQtd > div:nth-of-type(1):hover { border-color: #cadcdb; }
+.campoQtd input { text-align: right; font-size: 14px; }
+
+.resumo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 14px; background: #eff9f9; }
+.resumo > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.resumo > div:first-child strong { color: #003333; font-size: 13px; font-weight: 600; line-height: 15.6px; }
+.resumo > div:first-child span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.custo { flex: none; align-items: flex-end; }
+.custo span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.custo strong { color: #003333; font-size: 20px; font-weight: 600; line-height: 24px; white-space: nowrap; }
+
+@media (max-width: 767px) {
+  .cabecalho { flex-direction: column; align-items: stretch; }
+  /* No celular cada item vira um cartão: nome e lixeira em cima; origem, quantidade, "× unitário" e total embaixo (Figma 324:301767). */
+  .tabela { display: flex; flex-direction: column; gap: 10px; overflow: visible; border: 0; border-radius: 0; }
+  .titulosDaTabela { display: none; }
+  .linha { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "nome nome nome remover" "origem qtd unit total"; gap: 10px 8px; min-height: 0; padding: 14px; border: 1px solid #cadcdb; border-radius: 14px; background: #ffffff; }
+  .linha:last-child { border-bottom: 1px solid #cadcdb; }
+  .linha > :nth-child(1) { grid-area: nome; }
+  .linha > :nth-child(2) { grid-area: origem; }
+  .linha > :nth-child(3) { grid-area: qtd; justify-self: end; }
+  .linha > :nth-child(4) { grid-area: unit; justify-self: end; font-size: 12px; color: #596e6e; }
+  .linha > :nth-child(4)::before { content: "× "; }
+  .linha > :nth-child(5) { grid-area: total; justify-self: end; }
+  .linha > :nth-child(6) { grid-area: remover; }
+  .vazio { color: #8ca6a6; }
+  .resumo { flex-direction: column; align-items: flex-start; }
+  .custo { align-items: flex-start; }
+}

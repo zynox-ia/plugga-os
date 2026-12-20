@@ -1,51 +1,62 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Check, Package, Ruler, Sun, TrendingUp, UserRound, X, Wallet, Zap, type LucideIcon } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { ArrowLeft, ArrowRight, FileText, Save, X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { criarProposta, etapaPorEstado, formatarReais, proximoCodigo, versaoVigente, type CidadeDaProposta, type LeadParaProposta, type Proposta } from "../../../lib/propostas";
-import { entradasDoRascunho, pendenciaDoRascunho, rascunhoDasEntradas, rascunhoInicial, type RascunhoDaProposta } from "../../../lib/propostas-rascunho";
+import { criarProposta, etapaPorEstado, proximoCodigo, versaoVigente, type CidadeDaProposta, type LeadParaProposta, type Proposta } from "../../../lib/propostas";
+import { aoEscolherLead, entradasDoRascunho, pendenciaDoRascunho, rascunhoDasEntradas, rascunhoInicial, type RascunhoDaProposta } from "../../../lib/propostas-rascunho";
 import { calcularProposta, validarKit, type CotacaoDeFornecedor, type EntradasDaProposta } from "../../../lib/propostas-solar";
-import estilosFicha from "../../compras/ficha-do-pedido.module.css";
 import { FecharModal, Modal } from "../../modal";
-import detalhes from "../../pipelines/detalhes-do-lead-modal.module.css";
-import visao from "../../pipelines/resumo-do-lead.module.css";
-import { Alert, Button, TextareaField } from "../../ui";
-import { EtapaContas } from "./etapa-contas";
-import { EtapaLead, type PropsDaEtapa } from "./etapa-lead";
-import { EtapaDimensionamento } from "./etapa-dimensionamento";
-import { EtapaKit } from "./etapa-kit";
-import { EtapaPreco } from "./etapa-preco";
+import { PopupDeConfirmacao } from "../../ui/popup-de-confirmacao";
 import styles from "./nova-proposta.module.css";
-import { potenciaLegivel } from "./partes";
-import { ResultadoParaOCliente } from "./resultado-para-o-cliente";
+import { ModalRascunhoSalvo } from "./modal-rascunho-salvo";
+import { PassoContas } from "./passo-contas";
+import { PassoCotacao } from "./passo-cotacao";
+import { PassoDestinatario } from "./passo-destinatario";
+import { PassoDimensionamento } from "./passo-dimensionamento";
+import { PassoMateriais } from "./passo-materiais";
+import { PassoPreco } from "./passo-preco";
+import { PassoResultado } from "./passo-resultado";
+import type { ItemDeEstoqueDaProposta, PropsDoPasso } from "./tipos-do-assistente";
 
 export type Editor = { modo: "nova" } | { modo: "versao"; id: string };
 
-type EtapaId = "lead" | "contas" | "dimensionamento" | "kit" | "preco" | "resultado";
-const ETAPAS: readonly { id: EtapaId; titulo: string; curto: string; icone: LucideIcon }[] = [
-  { id: "lead", titulo: "Lead ou cliente", curto: "Lead", icone: UserRound },
-  { id: "contas", titulo: "Contas de energia", curto: "Contas", icone: Zap },
-  { id: "dimensionamento", titulo: "Dimensionamento", curto: "Sistema", icone: Ruler },
-  { id: "kit", titulo: "Kit e cotação", curto: "Kit", icone: Package },
-  { id: "preco", titulo: "Preço e condições", curto: "Preço", icone: Wallet },
-  { id: "resultado", titulo: "Resultado", curto: "Resultado", icone: TrendingUp },
+type PassoId = "destinatario" | "contas" | "dimensionamento" | "materiais" | "cotacao" | "preco" | "resultado";
+const PASSOS: readonly { id: PassoId; titulo: string; subtitulo: string; descricao: string }[] = [
+  { id: "destinatario", titulo: "Destinatário", subtitulo: "Para quem é a proposta", descricao: "Confirme para quem é a proposta e onde o sistema será instalado." },
+  { id: "contas", titulo: "Contas de energia", subtitulo: "Consumo e unidades consumidoras", descricao: "Adicione as contas de energia das unidades consumidoras do cliente." },
+  { id: "dimensionamento", titulo: "Dimensionamento", subtitulo: "Potência e geração do sistema", descricao: "Confira a potência do sistema e a geração estimada." },
+  { id: "materiais", titulo: "Materiais", subtitulo: "Estoque e distribuidores", descricao: "Monte a lista com itens do estoque e dos distribuidores." },
+  { id: "cotacao", titulo: "Cotação", subtitulo: "Preços dos fornecedores", descricao: "Registre ou solicite cotação dos itens sem preço." },
+  { id: "preco", titulo: "Preço e condições", subtitulo: "Margem e pagamento", descricao: "Defina a margem, o desconto e as condições de pagamento." },
+  { id: "resultado", titulo: "Resultado", subtitulo: "Revisão e envio", descricao: "Revise os números antes de salvar o rascunho." },
 ];
+const SALVAR = PASSOS.length;
+
+/** As regras de "o que falta" (lib) contam seis etapas e salvar na 6; aqui são sete e salvar na 7. Estas tabelas traduzem. */
+const ATE_NA_LIB = [0, 1, 2, 3, 4, 4, 5, 6] as const;
+function passoDaPendencia(etapaDaLib: number, campo: string): number {
+  if (campo === "cotacao") return 4;
+  if (etapaDaLib === 1 && campo === "cidadeId") return 0;
+  return etapaDaLib === 4 ? 5 : etapaDaLib;
+}
 
 /**
- * "Nova proposta" e "Nova versão" no PROTÓTIPO (PLU-315): um modal largo, no padrão das fichas
- * (cabeçalho fixo com as ações, abas das etapas), em seis etapas que se calculam na hora. É modal
- * e não página para a lista ficar por baixo, com o foco devolvido ao botão que abriu; as ações
- * (Voltar, Continuar, Salvar) ficam no cabeçalho, sem rodapé. Tudo em memória: salvar acrescenta a
- * proposta à lista e nada vai à API. Fechar com alterações pede confirmação.
+ * "Nova proposta" e "Nova versão" no PROTÓTIPO (PLU-315), no desenho do Figma 07: um modal de 1040 px com o painel escuro das sete
+ * etapas à esquerda e o formulário à direita (cabeçalho, corpo que rola e rodapé com Voltar e Continuar). É modal e não página para a
+ * lista ficar por baixo. Tudo em memória: salvar acrescenta a proposta à lista e nada vai à API. Fechar com alterações pede confirmação.
  */
-export function NovaProposta({ editor, hoje, propostas, leads, cidades, cotacoes, aoCancelar, aoCriar, aoCriarVersao }: {
+export function NovaProposta({ editor, hoje, propostas, leads, cidades, cotacoes, estoque = [], leadIdInicial, aoCancelar, aoCriar, aoCriarVersao }: {
   editor: Editor;
   hoje: string;
   propostas: readonly Proposta[];
   leads: readonly LeadParaProposta[];
   cidades: readonly CidadeDaProposta[];
   cotacoes: readonly CotacaoDeFornecedor[];
+  /** Os itens do Estoque (API real de Suprimentos) que a aba Estoque de "Adicionar material" lista. */
+  estoque?: readonly ItemDeEstoqueDaProposta[];
+  /** Abre já com este lead escolhido (a etapa Destinatário continua visível). */
+  leadIdInicial?: string;
   aoCancelar: () => void;
   aoCriar: (proposta: Proposta) => void;
   aoCriarVersao: (id: string, entradas: EntradasDaProposta, validadeDias: number, nota: string) => void;
@@ -53,16 +64,16 @@ export function NovaProposta({ editor, hoje, propostas, leads, cidades, cotacoes
   const id = useId();
   const base = editor.modo === "versao" ? propostas.find((p) => p.id === editor.id) ?? null : null;
   const inicial = useRef<RascunhoDaProposta>(base
-    ? rascunhoDasEntradas(versaoVigente(base).entradas, { empresa: base.empresa, leadId: base.lead.id, cidadeId: base.cidadeId, tipoDeTelhado: base.tipoDeTelhado, validadeDias: versaoVigente(base).validadeDias })
-    : rascunhoInicial("waze"));
+    ? rascunhoDasEntradas(versaoVigente(base).entradas, { empresa: base.empresa, leadId: base.lead.id, responsavel: base.responsavel, cidadeId: base.cidadeId, tipoDeTelhado: base.tipoDeTelhado, validadeDias: versaoVigente(base).validadeDias })
+    : (() => { const lead = leadIdInicial ? leads.find((l) => l.id === leadIdInicial) : undefined; const vazio = rascunhoInicial("waze"); return lead ? aoEscolherLead(vazio, lead, cidades) : vazio; })());
   const [r, setR] = useState<RascunhoDaProposta>(inicial.current);
-  const [etapa, setEtapa] = useState(base ? 2 : 0);
+  const [passo, setPasso] = useState(base ? 2 : 0);
   const [tentou, setTentou] = useState(false);
   const [nota, setNota] = useState("");
   const [saindo, setSaindo] = useState(false);
+  const [salva, setSalva] = useState<{ projeto: string; empresa: string; entradas: EntradasDaProposta; resultado: ReturnType<typeof calcularProposta> } | null>(null);
   const [focar, setFocar] = useState<string | null>(null);
-  const botoes = useRef<(HTMLButtonElement | null)[]>([]);
-  const painel = useRef<HTMLElement>(null);
+  const corpo = useRef<HTMLDivElement>(null);
 
   const entradas = useMemo(() => entradasDoRascunho(r, { cidades, cotacoes }), [r, cidades, cotacoes]);
   const resultado = useMemo(() => calcularProposta(entradas), [entradas]);
@@ -71,99 +82,102 @@ export function NovaProposta({ editor, hoje, propostas, leads, cidades, cotacoes
 
   const mudar = (parcial: Partial<RascunhoDaProposta>) => setR((atual) => ({ ...atual, ...parcial }));
   const erroDoKit = validarKit(entradas.kit, resultado.potenciaKwp);
-  const props: PropsDaEtapa = { r, mudar, trocar: setR, leads, cidades, tentou, erroDoKit };
+  const props: PropsDoPasso = { r, mudar, trocar: setR, leads, cidades, cotacoes, estoque, propostas, entradas, resultado, tentou, erroDoKit, travado: base !== null, hoje };
 
-  /** Quem para o caminho até a etapa `ate` (6 é salvar) vai para a etapa e o campo que faltam, com o erro e o foco nele. */
+  /** Quem para o caminho até o passo `ate` (7 é salvar) vai para o passo e o campo que faltam, com o erro e o foco nele. */
   function barrar(ate: number): boolean {
-    const pendencia = pendenciaDoRascunho(r, entradas, resultado, ate);
+    const pendencia = pendenciaDoRascunho(r, entradas, resultado, ATE_NA_LIB[Math.min(ate, SALVAR)]!);
     if (!pendencia) return false;
     setTentou(true);
-    setEtapa(pendencia.etapa);
+    setPasso(passoDaPendencia(pendencia.etapa, pendencia.campo));
     setFocar(pendencia.campo);
     return true;
   }
-  function ir(destino: number) { if (!barrar(destino)) setEtapa(destino); }
-  // O foco cai no campo da pendência depois que a etapa dele foi desenhada.
+  function ir(destino: number) { if (destino <= passo || !barrar(destino)) setPasso(destino); }
+  // O foco cai no campo da pendência depois que o passo dele foi desenhado.
   useEffect(() => {
     if (!focar) return;
     setFocar(null);
-    const alvo = painel.current?.querySelector<HTMLElement>(`[data-campo="${focar}"] :is(input, button):not([hidden])`);
+    const alvo = corpo.current?.querySelector<HTMLElement>(`[data-campo="${focar}"] :is(input, button):not([hidden])`) ?? corpo.current?.querySelector<HTMLElement>(`[data-campo="${focar}"]`);
     alvo?.focus(); alvo?.scrollIntoView({ block: "center" });
-  }, [focar, etapa]);
-  const ultima = etapa === ETAPAS.length - 1;
-  const pronto = pendenciaDoRascunho(r, entradas, resultado, ETAPAS.length) === null;
+  }, [focar, passo]);
+
+  const ultimo = passo === SALVAR - 1;
+  const pronto = pendenciaDoRascunho(r, entradas, resultado, ATE_NA_LIB[SALVAR]!) === null;
   function salvar() {
-    if (barrar(ETAPAS.length)) return;
+    if (barrar(SALVAR)) return;
     if (base) { aoCriarVersao(base.id, entradas, r.validadeDias, nota.trim() || "Nova versão"); return; }
     if (!lead) return;
     const cidade = cidades.find((c) => c.id === r.cidadeId);
+    setSalva({ projeto: lead.projeto, empresa: r.empresa === "waze" ? "Waze Energia" : "Plugga", entradas, resultado });
     aoCriar(criarProposta({
       id: `nova-${propostas.length + 1}`, codigo: proximoCodigo(propostas), empresa: r.empresa, lead: { id: lead.id, nome: lead.nome, etapa: etapaPorEstado("rascunho") }, projeto: lead.projeto, tipoDeInstalacao: r.tipoDeInstalacao,
-      cidade: cidade ? `${cidade.nome}/${cidade.uf}` : "", cidadeId: r.cidadeId, distribuidora: r.contas[0]?.distribuidora ?? cidade?.distribuidora ?? "", tipoDeTelhado: r.tipoDeTelhado, entradas, validadeDias: r.validadeDias, em: hoje, por: "Você",
+      cidade: cidade ? `${cidade.nome}/${cidade.uf}` : "", cidadeId: r.cidadeId, distribuidora: r.contas[0]?.distribuidora ?? cidade?.distribuidora ?? "", tipoDeTelhado: r.tipoDeTelhado, entradas, validadeDias: r.validadeDias, em: hoje, por: "Você", responsavel: r.responsavel,
     }));
-  }
-  function navegar(evento: KeyboardEvent<HTMLDivElement>) {
-    const j = evento.key === "ArrowRight" ? (etapa + 1) % ETAPAS.length : evento.key === "ArrowLeft" ? (etapa - 1 + ETAPAS.length) % ETAPAS.length : evento.key === "Home" ? 0 : evento.key === "End" ? ETAPAS.length - 1 : null;
-    if (j === null) return;
-    evento.preventDefault(); ir(j); botoes.current[j]?.focus();
   }
   const titulo = base ? `Nova versão de ${base.codigo}` : "Nova proposta";
   const fechar = () => { if (sujo) setSaindo(true); else aoCancelar(); };
+  const atual = PASSOS[passo]!;
+  const subtitulo = lead ? `${lead.projeto} · ${r.empresa === "waze" ? "Waze Energia" : "Plugga"}` : "Escolha o cliente";
+  const botaoFechar = (classe: string) => <FecharModal>{() => <button type="button" className={`${styles.fechar} ${classe}`} onClick={fechar} aria-label="Fechar"><X size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button>}</FecharModal>;
 
-  return <Modal rotulo={titulo} aoFechar={fechar} largura="larga" saidaAnimada={false} className={detalhes.modal}>
-    <div className={detalhes.layout}>
-      <header className={`${detalhes.cabecalhoLead} plg-parte`}>
-        <div className={detalhes.identidadeCabecalho}>
-          <div className={detalhes.leadCardLinhaSuperior}>
-            <div className={detalhes.iconeLead} aria-hidden="true"><Sun size={20} /></div>
-            <div className={detalhes.identidadeLead}>
-              <h2 className={detalhes.leadCardTitulo}>{titulo}</h2>
-              <div className={detalhes.metadadosCabecalho}>
-                {lead ? <><span>{lead.nome}</span><span aria-hidden="true">·</span><span>{lead.projeto}</span><span aria-hidden="true">·</span></> : <><span>Escolha o lead ou cliente</span><span aria-hidden="true">·</span></>}
-                <span className={styles.resumoVivo} aria-live="polite">{potenciaLegivel(resultado.potenciaKwp)} · {formatarReais(resultado.preco.valor, true)}</span>
-              </div>
-            </div>
-          </div>
+  return <Modal rotulo={titulo} aoFechar={fechar} saidaAnimada={false} className={styles.dialogo}>
+    <div className={styles.layout}>
+      <aside className={styles.painel}>
+        <div className={styles.marca}>
+          <span className={styles.marcaIcone} aria-hidden="true"><FileText size={22} strokeWidth={1.3} absoluteStrokeWidth /></span>
+          <div className={styles.marcaTitulo}><h2>{titulo}</h2><p>{subtitulo}</p></div>
+          {botaoFechar(`${styles.fecharDoPainel} ${styles.soMobile}`)}
         </div>
-        <div className={detalhes.controlesCabecalho}>
-          {etapa > 0 ? <Button variant="secondary" size="sm" icon={<ArrowLeft size={14} />} onClick={() => ir(etapa - 1)}>Voltar</Button> : null}
-          {ultima
-            ? <Button size="sm" icon={<Check size={14} />} onClick={salvar}>{base ? "Salvar versão" : "Salvar proposta"}</Button>
-            : <Button size="sm" icon={<ArrowRight size={14} />} onClick={() => ir(etapa + 1)}>Continuar</Button>}
-          <FecharModal>{() => <button type="button" className={`${detalhes.botaoFechar} plg-pressiona`} onClick={fechar} aria-label="Fechar"><X size={18} aria-hidden="true" /></button>}</FecharModal>
+        <div className={styles.topoMobile}>
+          <p className={styles.atual}>Etapa {passo + 1} de {SALVAR} <strong>{atual.titulo}</strong></p>
+          <div className={styles.barras} aria-hidden="true">{PASSOS.map((p, i) => <span key={p.id} data-feita={i <= passo || undefined} />)}</div>
         </div>
-      </header>
-      <div className={detalhes.painelPrincipal}>
-        <div className={`${detalhes.navegacao} plg-parte`} role="tablist" aria-label="Etapas da proposta" aria-orientation="horizontal" onKeyDown={navegar}>
-          {ETAPAS.map((e, i) => <div key={e.id}>
-            <button ref={(el) => { botoes.current[i] = el; }} type="button" role="tab" id={`${id}-${e.id}`} aria-selected={etapa === i} aria-controls={`${id}-painel`} aria-label={`Etapa ${i + 1}: ${e.titulo}`}
-              tabIndex={etapa === i ? 0 : -1} className={`${detalhes.abaBotao} ${styles.aba}`} onClick={() => ir(i)}>
-              <e.icone size={15} aria-hidden="true" />
-              <span><span className={estilosFicha.abaLonga}>{e.titulo}</span><span className={estilosFicha.abaCurta} aria-hidden="true">{e.curto}</span></span>
+        <div className={styles.espaco} />
+        <ol className={styles.etapas} role="tablist" aria-label="Etapas da proposta" aria-orientation="vertical">
+          {PASSOS.map((p, i) => <li key={p.id} className={styles.etapa} data-estado={i < passo ? "feita" : i === passo ? "atual" : "futura"}>
+            <button type="button" role="tab" id={`${id}-${p.id}`} aria-selected={passo === i} aria-controls={`${id}-painel`} aria-label={`Etapa ${i + 1}: ${p.titulo}`} className={styles.etapaBotao} onClick={() => ir(i)}>
+              <span className={styles.trilho} aria-hidden="true" />
+              <span className={styles.numero} aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
+              <span className={styles.etapaTexto}><span className={styles.etapaTitulo}>{p.titulo}</span><span className={styles.etapaSub}>{p.subtitulo}</span></span>
             </button>
-          </div>)}
+          </li>)}
+        </ol>
+        <p className={styles.painelRodape}>Etapa {passo + 1} de {SALVAR}</p>
+      </aside>
+
+      <section className={styles.formulario} role="tabpanel" id={`${id}-painel`} aria-labelledby={`${id}-${atual.id}`}>
+        <header className={styles.cabecalho}>
+          <div className={styles.titulos}>
+            <span className={styles.eyebrow}>Etapa {passo + 1} de {SALVAR}</span>
+            <h3>{atual.titulo}</h3>
+            <p className={styles.descricao}>{atual.descricao}</p>
+          </div>
+          {botaoFechar(styles.fecharDoFormulario!)}
+        </header>
+        <div ref={corpo} className={styles.corpo}>
+          {atual.id === "destinatario" ? <PassoDestinatario {...props} /> : null}
+          {atual.id === "contas" ? <PassoContas {...props} /> : null}
+          {atual.id === "dimensionamento" ? <PassoDimensionamento {...props} /> : null}
+          {atual.id === "materiais" ? <PassoMateriais {...props} /> : null}
+          {atual.id === "cotacao" ? <PassoCotacao {...props} /> : null}
+          {atual.id === "preco" ? <PassoPreco {...props} /> : null}
+          {atual.id === "resultado" ? <PassoResultado {...props} nota={nota} aoMudarNota={setNota} versao={base !== null} /> : null}
+          {tentou && !pronto && ultimo ? <p role="alert">Faltam dados para salvar. Confira o cliente, as contas, o kit e a cotação nas etapas anteriores.</p> : null}
         </div>
-        <section ref={painel} id={`${id}-painel`} role="tabpanel" aria-labelledby={`${id}-${ETAPAS[etapa]!.id}`} className={`${detalhes.conteudo} ${estilosFicha.painel} plg-parte`}>
-          {saindo ? <div className={styles.saida} role="alertdialog" aria-label="Descartar as alterações?">
-            <Alert tone="warning" title="Descartar as alterações?">Esta proposta ainda não foi salva.</Alert>
-            <div className={styles.saidaAcoes}>
-              <Button variant="secondary" size="sm" onClick={() => setSaindo(false)} autoFocus>Continuar editando</Button>
-              <Button variant="secondary" size="sm" className={styles.descartar} onClick={aoCancelar}>Descartar</Button>
-            </div>
-          </div> : null}
-          {etapa === 0 ? <EtapaLead {...props} travado={base !== null} /> : null}
-          {etapa === 1 ? <EtapaContas {...props} /> : null}
-          {etapa === 2 ? <EtapaDimensionamento {...props} entradas={entradas} resultado={resultado} /> : null}
-          {etapa === 3 ? <EtapaKit {...props} entradas={entradas} resultado={resultado} /> : null}
-          {etapa === 4 ? <EtapaPreco {...props} entradas={entradas} resultado={resultado} hoje={hoje} /> : null}
-          {etapa === 5 ? <div className={visao.resumo}>
-            <section className={visao.secao} aria-labelledby="etapa-resultado"><h3 id="etapa-resultado">Resultado para o cliente</h3><ResultadoParaOCliente entradas={entradas} resultado={resultado} /></section>
-            {base ? <section className={visao.secao} aria-labelledby="etapa-nota"><h3 id="etapa-nota">O que mudou nesta versão</h3>
-              <TextareaField aria-label="O que mudou nesta versão" rows={2} maxLength={200} placeholder="Ex.: cliente pediu mais geração" value={nota} onChange={(e) => setNota(e.target.value)} /></section> : null}
-            {tentou && !pronto ? <Alert tone="danger" title="Faltam dados para salvar">Confira o lead, as contas de energia, o kit e a cotação nas etapas anteriores.</Alert> : null}
-          </div> : null}
-        </section>
-      </div>
+        <footer className={styles.rodape}>
+          {passo === 0
+            ? <button type="button" className={styles.textual} onClick={fechar}>Cancelar</button>
+            : <button type="button" className={styles.textual} onClick={() => ir(passo - 1)}><ArrowLeft size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Voltar</button>}
+          <div className={styles.rodapeDireita}>
+            {ultimo
+              ? <button type="button" className={styles.principal} onClick={salvar}><Save size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{base ? "Salvar versão" : "Salvar rascunho"}</button>
+              : <button type="button" className={styles.principal} onClick={() => ir(passo + 1)}><ArrowRight size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Continuar</button>}
+          </div>
+        </footer>
+      </section>
     </div>
+    {salva ? <ModalRascunhoSalvo projeto={salva.projeto} empresa={salva.empresa} entradas={salva.entradas} resultado={salva.resultado} aoVerPropostas={aoCancelar} /> : null}
+    {saindo && !salva ? <PopupDeConfirmacao tom="aviso" titulo="Descartar as alterações?" mensagem="Esta proposta ainda não foi salva." rotuloDaAcao="Descartar" rotuloDoVoltar="Continuar editando" aoConfirmar={aoCancelar} aoVoltar={() => setSaindo(false)} /> : null}
   </Modal>;
 }

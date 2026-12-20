@@ -101,9 +101,9 @@ export function proximoCodigo(propostas: readonly Pick<Proposta, "codigo">[]): s
   return `PR-${String(maior + 1).padStart(3, "0")}`;
 }
 
-export function criarProposta({ entradas, validadeDias, em, por, ...dados }: Pick<Proposta, "id" | "codigo" | "empresa" | "lead" | "projeto" | "tipoDeInstalacao" | "cidade" | "cidadeId" | "distribuidora" | "tipoDeTelhado"> & { validadeDias: number; entradas: EntradasDaProposta; em: string; por: string }): Proposta {
+export function criarProposta({ entradas, validadeDias, em, por, responsavel, ...dados }: Pick<Proposta, "id" | "codigo" | "empresa" | "lead" | "projeto" | "tipoDeInstalacao" | "cidade" | "cidadeId" | "distribuidora" | "tipoDeTelhado"> & { validadeDias: number; entradas: EntradasDaProposta; em: string; por: string; /** Quem cuida da proposta; sem ele, quem a criou. */ responsavel?: string }): Proposta {
   return {
-    ...dados, responsavel: por, estado: "rascunho",
+    ...dados, responsavel: responsavel ?? por, estado: "rascunho",
     proximaAcao: { descricao: "Revisar a proposta e enviar ao cliente", em: somarDias(em, 1) },
     versoes: [{ numero: 1, criadaEm: em, por, nota: "Primeira versão", validadeDias, entradas }],
     vigente: 1,
