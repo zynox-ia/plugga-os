@@ -20,6 +20,9 @@ const servico = {
   editar: vi.fn().mockResolvedValue({ id: ID }),
   executarAcao: vi.fn().mockResolvedValue({ id: ID }),
   enviarFoto: vi.fn().mockResolvedValue({ id: ID }),
+  registrarChecklistVisita: vi.fn().mockResolvedValue({ id: ID }),
+  registrarAssinaturaVisita: vi.fn().mockResolvedValue({ id: ID }),
+  concluirVisitaSolar: vi.fn().mockResolvedValue({ id: ID }),
   colherTermo: vi.fn().mockResolvedValue({ id: ID }),
   anexarTermoAssinado: vi.fn().mockResolvedValue({ id: ID }),
   pedirMaterial: vi.fn().mockResolvedValue({ id: ID }),
@@ -52,6 +55,20 @@ describe("ordens de serviço da Engenharia (e2e)", () => {
     for (const departamento of ["crm:gerente", "suprimentos:gerente", "financeiro:gerente"]) {
       await como(departamento)(http().get("/engenharia/ordens-de-servico")).expect(403);
     }
+  });
+
+  it("protege a vistoria e valida checklist, resultado e papel da assinatura", async () => {
+    const base = `/engenharia/ordens-de-servico/${ID}`;
+    const checklist = { estrutura: "Telhado", area: "260 m²", padraoEntrada: "Conferido", sombreamento: "Sem restrições" };
+    await como("crm:membro")(http().post(`${base}/checklist-visita`)).send(checklist).expect(403);
+    await engenharia(http().post(`${base}/checklist-visita`)).send({ ...checklist, area: "" }).expect(400);
+    await engenharia(http().post(`${base}/checklist-visita`)).send(checklist).expect(200);
+    expect(servico.registrarChecklistVisita).toHaveBeenCalledWith(ID, checklist, expect.anything());
+    await engenharia(http().post(`${base}/conclusao-visita`)).send({ resultado: "escopo_alterado", alteracao: "Kit" }).expect(400);
+    await engenharia(http().post(`${base}/conclusao-visita`)).send({ resultado: "escopo_confirmado" }).expect(200);
+    expect(servico.concluirVisitaSolar).toHaveBeenCalledWith(ID, { resultado: "escopo_confirmado" }, expect.anything());
+    await engenharia(http().post(`${base}/assinaturas-visita/invalido`)).expect(400);
+    await como("crm:membro")(http().post(`${base}/conclusao-visita`)).send({ resultado: "escopo_confirmado" }).expect(403);
   });
 
   it("a Visão geral é de quem é da Engenharia, com qualquer tela, e filtra por empresa", async () => {

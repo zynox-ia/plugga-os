@@ -246,6 +246,29 @@ export class EngenhariaService {
     return this.obter(id, principal);
   }
 
+  async registrarChecklistVisita(id: string, checklist: import("@plugga/shared").ChecklistVisitaSolar, principal: AuthPrincipal): Promise<OrdemDeServico> {
+    this.exigirAcesso(principal);
+    await this.repositorio.registrarChecklistVisita(id, checklist, principal, this.agora());
+    return this.obter(id, principal);
+  }
+
+  async registrarAssinaturaVisita(id: string, papel: import("@plugga/shared").TipoAssinaturaVisitaSolar, assinatura: ArquivoRecebido | undefined, principal: AuthPrincipal): Promise<OrdemDeServico> {
+    this.exigirAcesso(principal);
+    const ficha = await this.obter(id, principal);
+    if (!ficha.lead || ficha.situacao !== "laudo" || !ficha.checklistVisita) throw new RequisicaoInvalida("Salve o checklist antes de registrar assinaturas.");
+    const png = this.conferir(assinatura, ["image/png"], ASSINATURA_MAX_BYTES, "A assinatura precisa ser um PNG.");
+    const guardado = await this.guardar(id, "assinaturas", png);
+    await this.registrarOuDescartar([guardado], () => this.repositorio.registrarAssinaturaVisita(id, papel, guardado, principal, this.agora()));
+    return this.obter(id, principal);
+  }
+
+  async concluirVisitaSolar(id: string, dados: import("@plugga/shared").ConcluirVisitaSolar, principal: AuthPrincipal): Promise<OrdemDeServico> {
+    this.exigirAcesso(principal);
+    if (principal.kind !== "user") throw new AcessoNegado("Somente uma pessoa da Engenharia pode concluir a visita.");
+    await this.repositorio.concluirVisitaSolar(id, dados, this.agora());
+    return this.obter(id, principal);
+  }
+
   async enviarFoto(id: string, arquivo: ArquivoRecebido | undefined, principal: AuthPrincipal): Promise<OrdemDeServico> {
     this.exigirAcesso(principal);
     // Confere antes de subir; o repositório confere de novo com a O.S. travada.

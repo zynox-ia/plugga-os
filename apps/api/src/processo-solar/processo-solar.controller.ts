@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, UseGuards } from "@nestjs/common";
 import { ThrottlerGuard } from "@nestjs/throttler";
-import { activateSolarProcessRequestSchema, type ActivateSolarProcessRequest } from "@plugga/shared";
+import { activateSolarProcessRequestSchema, criarVisitaSolarSchema, type ActivateSolarProcessRequest, type CriarVisitaSolar } from "@plugga/shared";
 
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { Departamento, Tela } from "../core/auth/acesso.decorator";
@@ -10,6 +10,7 @@ import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
 import { ProcessoSolarService } from "./processo-solar.service";
+import { VisitaSolarService } from "./visita-solar.service";
 
 /** Processo comercial Solar (PLU-312): ativação no pipeline e situação de cada negócio. */
 @Controller()
@@ -17,7 +18,17 @@ import { ProcessoSolarService } from "./processo-solar.service";
 @Departamento("crm")
 @Tela("crm.pipelines")
 export class ProcessoSolarController {
-  constructor(@Inject(ProcessoSolarService) private readonly service: ProcessoSolarService) {}
+  constructor(@Inject(ProcessoSolarService) private readonly service: ProcessoSolarService, @Inject(VisitaSolarService) private readonly visitas: VisitaSolarService) {}
+
+  @Get("processo-solar/tecnicos-visita")
+  tecnicos(@CurrentPrincipal() principal: AuthPrincipal) { return this.visitas.tecnicos(principal); }
+
+  @Post("leads/:dealId/visitas-solares")
+  @HttpCode(201)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  criarVisita(@Param("dealId", ParseUUIDPipe) dealId: string, @Body(new ZodValidationPipe(criarVisitaSolarSchema)) input: CriarVisitaSolar, @CurrentPrincipal() principal: AuthPrincipal) {
+    return this.visitas.criar(dealId, input, principal);
+  }
 
   @Get("leads/:dealId/processo-solar")
   situacao(@Param("dealId", ParseUUIDPipe) dealId: string, @CurrentPrincipal() principal: AuthPrincipal) {

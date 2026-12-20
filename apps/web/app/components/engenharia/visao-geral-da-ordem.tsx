@@ -162,6 +162,7 @@ function AcaoDaEtapa({ ordem, opcoes, hoje, estado, ocupado, aoVerEvidencias, te
       const l = estado.laudo;
       const erros = estado.errosDoLaudo;
       const fotos = ordem.fotos.length;
+      if (ordem.lead) return <Destaque icone={ClipboardPen} titulo="Checklist da visita"><p>Confira a estrutura, a área disponível, o padrão de entrada e o sombreamento. Use a ação abaixo para registrar a vistoria e as fotos.</p></Destaque>;
       return <Destaque icone={ClipboardPen} titulo="Registrar o laudo">
         <p>O que foi encontrado e o que foi feito, com as fotos do campo.</p>
         <TextareaField label="Encontrado" required maxLength={4000} rows={2} value={l.encontrado} onChange={(e) => estado.aoLaudo({ ...l, encontrado: e.target.value })} error={erros.encontrado} placeholder="Ex.: conector MC4 derretido na string 3" disabled={ocupado} />
@@ -173,6 +174,7 @@ function AcaoDaEtapa({ ordem, opcoes, hoje, estado, ocupado, aoVerEvidencias, te
     }
     case "laudo": {
       const laudo = ordem.laudo;
+      if (ordem.lead) return <Destaque icone={Signature} titulo="Vistoria registrada"><p>Checklist e fotos salvos. A conclusão da visita será registrada pela Engenharia.</p></Destaque>;
       return <Destaque icone={Signature} titulo="Termo do cliente">
         {laudo ? <dl className={styles.laudo}>
           <div><dt>Encontrado:</dt><dd>{laudo.encontrado}</dd></div>
@@ -220,7 +222,7 @@ export function VisaoGeralDaOrdem({ ordem, opcoes, hoje, ocupado, estado, aoVerE
       <dl className={visao.grade}>
         <div><dt>Empresa</dt><dd>{ROTULO_DA_EMPRESA[ordem.empresa]}</dd></div>
         <div><dt>Tipo</dt><dd>{ROTULO_DO_TIPO[ordem.tipo]}</dd></div>
-        <div><dt>Cliente</dt><dd>{ordem.cliente.nome}{ordem.uc ? <small>{rotuloDaUc(ordem.uc.codigo)} · {ordem.uc.distribuidora}</small> : null}</dd></div>
+        <div><dt>Cliente</dt><dd>{(ordem.cliente?.nome ?? ordem.lead?.nome ?? "Lead")}{ordem.uc ? <small>{rotuloDaUc(ordem.uc.codigo)} · {ordem.uc.distribuidora}</small> : null}</dd></div>
         {ordem.usina ? <div><dt>Usina</dt><dd>{ordem.usina.nome}<small>{textoDaUsina(ordem.usina)}</small></dd></div> : null}
         {ordem.obra ? <div><dt>Obra</dt><dd>{ordem.obra.nome}</dd></div> : null}
         {ordem.usinaDoComissionamento ? <div><dt>Usina cadastrada</dt><dd>{ordem.usinaDoComissionamento.nome}<small>Cadastrada a partir deste comissionamento</small></dd></div> : null}

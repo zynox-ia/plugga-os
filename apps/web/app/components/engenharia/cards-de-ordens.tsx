@@ -16,13 +16,13 @@ export type AcoesDaOrdem = { hrefDaFicha: (id: string) => string; aoAbrir: (id: 
 export function CardsDeOrdens({ ordens, hoje, hrefDaFicha, aoAbrir }: { ordens: OrdemDeServicoResumo[]; hoje: string } & AcoesDaOrdem) {
   // Sem rolagem interna: a página rola inteira e a barra de filtros gruda no topo.
   return <div className={styles.grade}>
-    {ordens.map((o, indice) => <article key={o.id} className={`${estilosClientes.card} ${styles.card} ${styles.entra}`} style={{ "--i": indice } as CSSProperties} aria-label={`${o.codigo}: ${o.cliente.nome}`}>
+    {ordens.map((o, indice) => <article key={o.id} className={`${estilosClientes.card} ${styles.card} ${styles.entra}`} style={{ "--i": indice } as CSSProperties} aria-label={`${o.codigo}: ${(o.cliente?.nome ?? o.lead?.nome ?? "Lead")}`}>
       <header className={styles.cardTopo}>
         <span className={styles.caixa} aria-hidden="true"><IconeDoTipo tipo={o.tipo} /></span>
         <span className={styles.codigoEmpresa}><span>{o.codigo}</span><span aria-hidden="true">·</span><EmpresaComPonto empresa={o.empresa} curto /></span>
       </header>
       <div className={styles.cardCorpo}>
-        <h3 className={styles.cardTitulo}><Link href={hrefDaFicha(o.id)} scroll={false}>{o.cliente.nome}</Link></h3>
+        <h3 className={styles.cardTitulo}><Link href={hrefDaFicha(o.id)} scroll={false}>{(o.cliente?.nome ?? o.lead?.nome ?? "Lead")}</Link></h3>
         <p className={styles.cardDescricao} title={`${ROTULO_DO_TIPO[o.tipo]} · ${o.descricao}`}>{ROTULO_DO_TIPO[o.tipo]} · {o.descricao}</p>
         <p className={styles.cardMeta}>
           <span className={o.tecnico ? undefined : styles.semTecnico}><UserRound size={14} aria-hidden="true" />{o.tecnico?.nome ?? "Sem técnico"}</span>

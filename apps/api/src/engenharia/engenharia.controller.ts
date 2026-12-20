@@ -2,9 +2,13 @@ import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, P
 import { ThrottlerGuard } from "@nestjs/throttler";
 import {
   ARQUIVO_DE_ORDEM_MAX_BYTES,
+  ASSINATURA_MAX_BYTES,
   acaoDaOrdemDeServicoSchema,
   buscarClientesDaEngenhariaQuerySchema,
   colherTermoSchema,
+  checklistVisitaSolarSchema,
+  tipoAssinaturaVisitaSolarSchema,
+  concluirVisitaSolarSchema,
   criarOrdemDeServicoSchema,
   editarOrdemDeServicoSchema,
   listarOrdensDeServicoQuerySchema,
@@ -14,6 +18,9 @@ import {
   type BuscarClientesDaEngenhariaQuery,
   type BuscarClientesDaEngenhariaResposta,
   type ColherTermo,
+  type ChecklistVisitaSolar,
+  type TipoAssinaturaVisitaSolar,
+  type ConcluirVisitaSolar,
   type CriarOrdemDeServico,
   type EditarOrdemDeServico,
   type ListarOrdensDeServicoQuery,
@@ -53,6 +60,7 @@ import { TELAS_DAS_ORDENS } from "./engenharia.rules";
 const LIMITE_MULTER_BYTES = ARQUIVO_DE_ORDEM_MAX_BYTES * 2;
 const COM_ARQUIVO = UmArquivo("arquivo", LIMITE_MULTER_BYTES);
 const COM_ASSINATURA = UmArquivo("assinatura", LIMITE_MULTER_BYTES);
+const COM_ASSINATURA_VISITA = UmArquivo("assinatura", ASSINATURA_MAX_BYTES);
 
 /**
  * Ordens de serviço da Engenharia (PLU-345), uma fila global para Plugga e
@@ -125,6 +133,28 @@ export class EngenhariaController {
   @UseInterceptors(COM_ARQUIVO)
   enviarFoto(@Param("id", ParseUUIDPipe) id: string, @UploadedFile() arquivo: Express.Multer.File | undefined, @CurrentPrincipal() principal: AuthPrincipal): Promise<OrdemDeServico> {
     return this.engenharia.enviarFoto(id, arquivo && { buffer: arquivo.buffer, nomeOriginal: arquivo.originalname }, principal);
+  }
+
+  @Post(":id/checklist-visita")
+  @HttpCode(200)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  checklistVisita(@Param("id", ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(checklistVisitaSolarSchema)) checklist: ChecklistVisitaSolar, @CurrentPrincipal() principal: AuthPrincipal): Promise<OrdemDeServico> {
+    return this.engenharia.registrarChecklistVisita(id, checklist, principal);
+  }
+
+  @Post(":id/assinaturas-visita/:papel")
+  @HttpCode(201)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  @UseInterceptors(COM_ASSINATURA_VISITA)
+  assinaturaVisita(@Param("id", ParseUUIDPipe) id: string, @Param("papel", new ZodValidationPipe(tipoAssinaturaVisitaSolarSchema)) papel: TipoAssinaturaVisitaSolar, @UploadedFile() arquivo: Express.Multer.File | undefined, @CurrentPrincipal() principal: AuthPrincipal): Promise<OrdemDeServico> {
+    return this.engenharia.registrarAssinaturaVisita(id, papel, arquivo && { buffer: arquivo.buffer, nomeOriginal: arquivo.originalname }, principal);
+  }
+
+  @Post(":id/conclusao-visita")
+  @HttpCode(200)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  concluirVisita(@Param("id", ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(concluirVisitaSolarSchema)) dados: ConcluirVisitaSolar, @CurrentPrincipal() principal: AuthPrincipal): Promise<OrdemDeServico> {
+    return this.engenharia.concluirVisitaSolar(id, dados, principal);
   }
 
   @Get(":id/arquivos/:arquivoId")

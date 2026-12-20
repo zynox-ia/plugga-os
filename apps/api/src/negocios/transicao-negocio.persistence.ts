@@ -124,11 +124,18 @@ export async function executarTransicaoNegocio(
   if (!etapaDestino) throw invalid("Escolha uma etapa deste pipeline.", "stageId");
   const mudouEtapa = atual.stageId !== toStageId || atual.pipelineId !== destino.id;
   const data: Prisma.DealUncheckedUpdateInput = { updatedAt: agora };
+  const papelAtualSolar = papelNoProcesso(origem.processProfile, atual.stageId)?.role ?? null;
+  if (command.kind === "outcome" && papelAtualSolar === "visita") throw new RequisicaoInvalida("A saída da visita depende do resultado da vistoria.");
   // Processo Solar ativado: qualquer entrada (quadro, ficha, lote, API, transferência)
   // cobra as mesmas pendências antes de gravar. Transferência entra pelo Atendimento.
   const alvoSolar = (command.kind === "stage" || command.kind === "transfer") && mudouEtapa ? papelNoProcesso(destino.processProfile, toStageId) : null;
+  if (command.kind === "transfer" && mudouEtapa && papelAtualSolar === "visita") throw new RequisicaoInvalida("A saída da visita depende do resultado da vistoria.");
+  if (command.kind === "stage" && mudouEtapa && command.origin !== "processo") {
+    if (papelAtualSolar === "visita") throw new RequisicaoInvalida("A saída da visita depende do resultado da vistoria.");
+    if (papelAtualSolar === "proposta" && alvoSolar?.role === "visita") throw new RequisicaoInvalida("Solicite uma OS para avançar à visita técnica.");
+  }
   if (alvoSolar?.role) {
-    const de = command.kind === "stage" ? papelNoProcesso(origem.processProfile, atual.stageId)?.role ?? null : null;
+    const de = command.kind === "stage" ? papelAtualSolar : null;
     await exigirAvancoSolar(tx, atual.id, de, alvoSolar.role);
   }
 

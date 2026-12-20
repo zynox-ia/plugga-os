@@ -30,7 +30,7 @@ export type RascunhoProjetoSolar = {
   installationType: LeadSolarInstallationType | "";
   averageConsumptionKwh: string;
   consumerUnit: string;
-  beneficiaryUcs: { id: string; code: string }[];
+  beneficiaryUcs: LeadSolarProject["beneficiaryUcs"];
   energyBillDocumentIds: string[];
   roofType: LeadSolarRoofType | "";
   availableAreaM2: string;

@@ -8,6 +8,10 @@ export type ContextoSolar = {
   vinculo: { nome: boolean; contato: boolean; cliente: boolean };
   /** Projetos do lead com as contas de energia ainda disponíveis (prontas e não arquivadas). */
   projetos: Pick<LeadSolarProject, "installationType" | "averageConsumptionKwh" | "consumerUnit" | "energyBillDocumentIds">[];
+  visitaSolicitada: boolean;
+  visitaConcluida: boolean;
+  revisaoPendente: boolean;
+  visitaCancelada: { proposalId: string; projectId: string } | null;
 };
 
 export const ordemDoPapel = (role: SolarStageRole) => solarStageRoles.indexOf(role);
@@ -36,6 +40,11 @@ export function pendenciasDaSaida(role: SolarStageRole, contexto: ContextoSolar)
       }];
     case "qualificacao":
       return pendenciasDaQualificacao(contexto.projetos).map((message) => ({ code: "qualificacao.dados", message }));
+    case "proposta":
+      if (contexto.revisaoPendente) return [{ code: "proposta.revisao", message: "Finalize a proposta revisada antes de avançar." }];
+      return contexto.visitaSolicitada ? [] : [{ code: "proposta.visita", message: "Solicite uma OS de visita antes de avançar." }];
+    case "visita":
+      return contexto.visitaConcluida ? [] : [{ code: "visita.vistoria", message: "Conclua a vistoria antes de avançar." }];
     default:
       return [];
   }

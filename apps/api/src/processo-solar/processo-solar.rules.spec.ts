@@ -10,7 +10,7 @@ const activation: SolarProcessActivation = {
 };
 const projetoCompleto = { installationType: "residential" as const, averageConsumptionKwh: "450", consumerUnit: "UC-1", energyBillDocumentIds: [id(20)] };
 const contexto = (parcial: Partial<ContextoSolar> = {}): ContextoSolar => ({
-  vinculo: { nome: true, contato: true, cliente: false }, projetos: [projetoCompleto], ...parcial,
+  vinculo: { nome: true, contato: true, cliente: false }, projetos: [projetoCompleto], visitaSolicitada: false, visitaConcluida: false, revisaoPendente: false, visitaCancelada: null, ...parcial,
 });
 
 describe("regras do processo Solar", () => {
@@ -49,5 +49,21 @@ describe("regras do processo Solar", () => {
     ] });
     expect(pendenciasDoAvanco("qualificacao", "proposta", separados).map((item) => item.code)).toEqual(["qualificacao.dados"]);
     expect(pendenciasDoAvanco("qualificacao", "proposta", contexto())).toEqual([]);
+  });
+
+  it("não deixa avançar da proposta sem uma OS de visita", () => {
+    expect(pendenciasDoAvanco("proposta", "visita", contexto()).map((item) => item.code)).toEqual(["proposta.visita"]);
+    expect(pendenciasDoAvanco("proposta", "visita", contexto({ visitaSolicitada: true }))).toEqual([]);
+  });
+
+  it("não deixa avançar da visita antes de concluir a vistoria", () => {
+    expect(pendenciasDoAvanco("visita", "documentos", contexto()).map((item) => item.code)).toEqual(["visita.vistoria"]);
+    expect(pendenciasDoAvanco("visita", "documentos", contexto({ visitaConcluida: true }))).toEqual([]);
+  });
+
+  it("bloqueia avanço da proposta enquanto a revisão está em rascunho", () => {
+    const revisao = contexto({ visitaSolicitada: true, visitaConcluida: true, revisaoPendente: true });
+    expect(pendenciasDoAvanco("proposta", "documentos", revisao).map((item) => item.code)).toEqual(["proposta.revisao"]);
+    expect(pendenciasDoAvanco("proposta", "documentos", { ...revisao, revisaoPendente: false })).toEqual([]);
   });
 });

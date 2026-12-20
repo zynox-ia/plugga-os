@@ -25,6 +25,7 @@ export const SELECT_DO_RESUMO = {
   origem: true,
   descricao: true,
   clientId: true,
+  dealId: true,
   local: true,
   tecnicoId: true,
   apoioId: true,
@@ -72,7 +73,8 @@ export function paraResumo(linha: LinhaDoResumo, pessoas: Nomes, clientes: Nomes
     prioridade: linha.prioridade,
     origem: linha.origem,
     descricao: linha.descricao,
-    cliente: { id: linha.clientId, nome: clientes.get(linha.clientId) ?? "Cliente" },
+    cliente: linha.clientId ? { id: linha.clientId, nome: clientes.get(linha.clientId) ?? "Cliente" } : null,
+    lead: linha.dealId ? { id: linha.dealId, nome: clientes.get(linha.dealId) ?? "Lead" } : null,
     local: linha.local,
     usina: linha.usina
       ? { id: linha.usina.id, nome: linha.usina.nome, potenciaKwp: kwpCurto(linha.usina.potenciaKwp.toString()), plataforma: linha.usina.plataforma.nome }
@@ -119,13 +121,14 @@ export function descricaoDoEvento(tipo: string, dados: Dados, nomes: Nomes): str
   const nome = (id: string | null | undefined) => (id ? nomes.get(id) ?? "pessoa sem acesso" : "");
   const comQuem = () => [nome(dados.tecnicoId), dados.apoioId ? `apoio de ${nome(dados.apoioId)}` : ""].filter(Boolean).join(", ");
   switch (tipo) {
-    case "criada": return "O.S. aberta";
+    case "criada": return dados.agendadaPara ? `O.S. aberta e agendada para ${quando(dados.agendadaPara)} com ${comQuem()}` : "O.S. aberta";
     case "editada": return "Dados da O.S. alterados";
     case "agendada": return `Agendada para ${quando(dados.agendadaPara)} com ${comQuem()}`;
     case "remarcada": return `Remarcada para ${quando(dados.agendadaPara)} com ${comQuem()}`;
     case "checkin": return "Chegada ao local registrada";
     case "checkin_antecipado": return `Chegada antes do dia agendado (${quando(dados.agendadaPara)}); remarcada para agora`;
     case "foto_enviada": return "Foto enviada";
+    case "assinatura_visita_registrada": return dados.papel === "tecnico" ? "Assinatura da pessoa responsável pela visita registrada" : "Assinatura do representante registrada";
     case "laudo_registrado": return "Laudo registrado";
     case "termo_assinado": return dados.modo === "pdf_externo" ? "Termo assinado à parte anexado" : "Termo assinado pelo cliente na tela";
     case "concluida": return "O.S. concluída";
@@ -188,6 +191,15 @@ export function paraFicha(
     laudo: linha.laudoEm && linha.laudoEncontrado !== null && linha.laudoFeito !== null
       ? { encontrado: linha.laudoEncontrado, feito: linha.laudoFeito, recomendacao: linha.laudoRecomendacao, registrado: registro(linha.laudoPorId, linha.laudoEm, pessoas) }
       : null,
+    checklistVisita: linha.checklistVisita as OrdemDeServico["checklistVisita"],
+    contatoVisita: linha.contatoVisita,
+    resultadoVisita: linha.resultadoVisita === "escopo_confirmado" ? { resultado: "escopo_confirmado" }
+      : linha.resultadoVisita === "escopo_alterado" && linha.alteracaoVisita && linha.justificativaVisita
+        ? { resultado: "escopo_alterado", alteracao: linha.alteracaoVisita, justificativa: linha.justificativaVisita } : null,
+    assinaturasVisita: linha.dealId ? {
+      tecnico: linha.arquivos.find((a) => a.id === linha.assinaturaTecnicoId) ? paraArquivo(linha.id, linha.arquivos.find((a) => a.id === linha.assinaturaTecnicoId)!, pessoas) : null,
+      representante: linha.arquivos.find((a) => a.id === linha.assinaturaRepresentanteId) ? paraArquivo(linha.id, linha.arquivos.find((a) => a.id === linha.assinaturaRepresentanteId)!, pessoas) : null,
+    } : null,
     adiamento: linha.situacao === "adiada" && linha.adiadaEm && linha.adiadaPara && linha.adiamentoMotivo
       ? { ...registro(linha.adiadaPorId, linha.adiadaEm, pessoas), motivo: linha.adiamentoMotivo, novaData: diaEmManaus(linha.adiadaPara) }
       : null,
@@ -218,7 +230,7 @@ export function paraFicha(
     historico,
     criada: registro(linha.criadoPorId, linha.createdAt, pessoas),
     concluidaEm: linha.concluidaEm?.toISOString() ?? null,
-    acoesPermitidas: acoesPermitidas(linha.situacao, acesso),
+    acoesPermitidas: acoesPermitidas(linha.situacao, acesso).filter((acao) => linha.clientId !== null || (acao !== "editar" && acao !== "pedir_material" && acao !== "colher_termo")),
     updatedAt: linha.updatedAt.toISOString(),
   };
 }

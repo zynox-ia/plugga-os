@@ -96,7 +96,7 @@ export function MaterialDaOrdem({ ordem, podeAbrirCompras, acaoDePedir }: { orde
 
 const ICONE_DO_EVENTO: Record<EventoDaOrdem["tipo"], LucideIcon> = {
   criada: FilePlus2, editada: Pencil, agendada: CalendarCheck, remarcada: CalendarClock, checkin: MapPin, checkin_antecipado: MapPin,
-  foto_enviada: Camera, laudo_registrado: ClipboardPen, termo_assinado: Signature, concluida: CheckCircle2, adiada: Undo2, cancelada: Ban, material_pedido: Package,
+  foto_enviada: Camera, assinatura_visita_registrada: Signature, laudo_registrado: ClipboardPen, termo_assinado: Signature, concluida: CheckCircle2, adiada: Undo2, cancelada: Ban, material_pedido: Package,
 };
 
 const iniciais = (nome: string) => nome.trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase();

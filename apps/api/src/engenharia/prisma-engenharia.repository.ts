@@ -5,6 +5,9 @@ import {
   LIMITE_DA_LISTA_DE_ORDENS,
   SITUACOES_DO_GRUPO,
   type AcaoDaOrdemDeServico,
+  type ChecklistVisitaSolar,
+  type ConcluirVisitaSolar,
+  type TipoAssinaturaVisitaSolar,
   type ContagensDasColunas,
   type CriarOrdemDeServico,
   type EditarConfiguracaoDeTipoDeOrdem,
@@ -15,7 +18,8 @@ import {
 } from "@plugga/shared";
 
 import { AuditAppender } from "../audit/audit-appender";
-import { NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
+import { AcessoNegado, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
+import { calcularPrazoManaus } from "../atividades/calendario-manaus";
 import { diaEmManaus, inicioDoDiaEmManaus } from "../compras/dias-uteis";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
@@ -182,8 +186,8 @@ export class PrismaEngenhariaRepository {
       if (!linha) throw new NaoEncontrado("Ordem de serviço não encontrada.");
       const [pessoas, clientes, ucs] = await Promise.all([
         this.nomesDePessoas(tx, pessoasDaFicha(linha)),
-        this.nomesDeClientes(tx, [linha.clientId]),
-        this.ucsDosClientes(tx, [linha.clientId]),
+        this.nomesDosAlvos(tx, linha.clientId ? [linha.clientId] : [], linha.dealId ? [linha.dealId] : []),
+        this.ucsDosClientes(tx, linha.clientId ? [linha.clientId] : []),
       ]);
       return { linha, pessoas, clientes, ucs };
     });
@@ -286,8 +290,14 @@ export class PrismaEngenhariaRepository {
     await this.prisma.comContexto(async (tx) => {
       const atual = await this.travar(tx, id);
       exigirAcao(atual.situacao, "editar");
-      if (input.ucId) await this.garantirUc(tx, atual.clientId, input.ucId);
-      if (input.obraId) await this.garantirObra(tx, input.obraId, atual.clientId, atual.companyId);
+      if (input.ucId) {
+        if (!atual.clientId) throw new RequisicaoInvalida("Vincule um cliente antes de associar unidade.");
+        await this.garantirUc(tx, atual.clientId, input.ucId);
+      }
+      if (input.obraId) {
+        if (!atual.clientId) throw new RequisicaoInvalida("Vincule um cliente antes de associar obra.");
+        await this.garantirObra(tx, input.obraId, atual.clientId, atual.companyId);
+      }
       const { prazo, ucId, ...resto } = input;
       await tx.ordemDeServico.update({
         where: { id },
@@ -305,6 +315,7 @@ export class PrismaEngenhariaRepository {
   async executarAcao(id: string, acao: AcaoDaOrdemDeServico, principal: AuthPrincipal, agora: Date): Promise<void> {
     await this.prisma.comContexto(async (tx) => {
       const atual = await this.travar(tx, id);
+      if (atual.dealId && acao.acao === "registrar_laudo") throw new RequisicaoInvalida("Registre o checklist da visita comercial.");
       const fotos = await tx.arquivoDeOrdemDeServico.count({ where: { ordemId: id, categoria: "foto", substituidoEm: null } });
       const plano = planejarAcao({ situacao: atual.situacao, tecnicoId: atual.tecnicoId, agendadaPara: atual.agendadaPara, fotos }, acao, agora, principal.id);
       await this.garantirTecnicos(tx, plano.pessoas);
@@ -316,6 +327,52 @@ export class PrismaEngenhariaRepository {
         ...(plano.registro.tipo === "checkin_antecipado" ? { antecipado: true } : {}),
       });
     });
+  }
+
+  async registrarChecklistVisita(id: string, checklist: ChecklistVisitaSolar, principal: AuthPrincipal, agora: Date): Promise<void> {
+    await this.prisma.comContexto(async (tx) => {
+      const atual = await this.travar(tx, id);
+      if (!atual.dealId) throw new NaoEncontrado("Visita comercial não encontrada.");
+      const fotos = await tx.arquivoDeOrdemDeServico.count({ where: { ordemId: id, categoria: "foto", substituidoEm: null } });
+      const encontrado = `Estrutura e cobertura: ${checklist.estrutura}\nÁrea disponível: ${checklist.area}\nPadrão de entrada: ${checklist.padraoEntrada}\nSombreamento: ${checklist.sombreamento}`;
+      const plano = planejarAcao({ situacao: atual.situacao, tecnicoId: atual.tecnicoId, agendadaPara: atual.agendadaPara, fotos }, { acao: "registrar_laudo", encontrado, feito: "Checklist de visita registrado.", recomendacao: null }, agora, principal.id);
+      await tx.ordemDeServico.update({ where: { id }, data: { ...plano.alteracoes, checklistVisita: checklist } as Prisma.OrdemDeServicoUncheckedUpdateInput });
+      await this.anotar(tx, id, plano.registro, principal, agora);
+      await this.registrar(tx, "engenharia.ordem.laudo_registrado", id, atual.companyId, principal, { de: atual.situacao, para: "laudo" });
+    });
+  }
+
+  async registrarAssinaturaVisita(id: string, papel: TipoAssinaturaVisitaSolar, arquivo: ArquivoGuardado, principal: AuthPrincipal, agora: Date): Promise<void> {
+    await this.prisma.comContexto(async (tx) => {
+      const atual = await this.travar(tx, id);
+      if (!atual.dealId) throw new NaoEncontrado("Visita comercial não encontrada.");
+      if (atual.situacao !== "laudo" || !atual.checklistVisita) throw new RequisicaoInvalida("Salve o checklist antes de registrar assinaturas.");
+      const anterior = papel === "tecnico" ? atual.assinaturaTecnicoId : atual.assinaturaRepresentanteId;
+      const criado = await tx.arquivoDeOrdemDeServico.create({ data: { ordemId: id, categoria: "assinatura", ...this.colunasDoArquivo(arquivo), enviadoPorId: principal.id, enviadoEm: agora }, select: { id: true } });
+      await tx.ordemDeServico.update({ where: { id }, data: papel === "tecnico" ? { assinaturaTecnicoId: criado.id } : { assinaturaRepresentanteId: criado.id } });
+      if (anterior) await tx.arquivoDeOrdemDeServico.update({ where: { id: anterior }, data: { substituidoEm: agora, substituidoPorId: principal.id } });
+      await this.anotar(tx, id, { tipo: "assinatura_visita_registrada", dados: { papel, arquivoId: criado.id }, detalhe: null }, principal, agora);
+      await this.registrar(tx, "engenharia.ordem.assinatura_visita_registrada", id, atual.companyId, principal, { papel, arquivoId: criado.id });
+    });
+  }
+
+  async concluirVisitaSolar(id: string, dados: ConcluirVisitaSolar, agora: Date): Promise<void> {
+    try {
+      await this.prisma.comContexto(async (tx) => {
+        const alteracao = dados.resultado === "escopo_alterado" ? dados.alteracao : null;
+        const justificativa = dados.resultado === "escopo_alterado" ? dados.justificativa : null;
+        const prazo = dados.resultado === "escopo_alterado" ? calcularPrazoManaus(agora, 3) : null;
+        await tx.$queryRaw`SELECT * FROM plugga_security.concluir_visita_solar(${id}::uuid, ${dados.resultado}::text, ${alteracao}::text, ${justificativa}::text, ${prazo}::timestamptz)`;
+      });
+    } catch (erro) {
+      if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2010") {
+        const codigo = String(erro.meta?.code ?? "");
+        if (codigo === "42501") throw new AcessoNegado("Somente a Engenharia pode concluir a visita.");
+        if (codigo === "P0002") throw new NaoEncontrado("Visita comercial ou proposta não encontrada.");
+        if (codigo === "23514" || codigo === "22023") throw new EstadoInvalido("A visita, a proposta ou o negócio mudou. Recarregue a ficha e confira os dados antes de concluir.");
+      }
+      throw erro;
+    }
   }
 
   async registrarFoto(id: string, arquivo: ArquivoGuardado, principal: AuthPrincipal, agora: Date): Promise<void> {
@@ -341,6 +398,7 @@ export class PrismaEngenhariaRepository {
   ): Promise<void> {
     await this.prisma.comContexto(async (tx) => {
       const atual = await this.travar(tx, id);
+      if (atual.dealId) throw new RequisicaoInvalida("Conclua a visita comercial pelo fluxo de vistoria.");
       exigirAcao(atual.situacao, "colher_termo");
       const guardar = (categoria: "assinatura" | "termo_pdf", arquivo: ArquivoGuardado) =>
         tx.arquivoDeOrdemDeServico.create({ data: { ordemId: id, categoria, ...this.colunasDoArquivo(arquivo), enviadoPorId: principal.id, enviadoEm: agora }, select: { id: true } });
@@ -364,6 +422,7 @@ export class PrismaEngenhariaRepository {
     await this.prisma.comContexto(async (tx) => {
       const atual = await this.travar(tx, id);
       exigirAcao(atual.situacao, "pedir_material");
+      if (!atual.clientId) throw new RequisicaoInvalida("Vincule um cliente antes de pedir material.");
       const pedidoId = await criarPedido({ id, numero: atual.numero, companyId: atual.companyId, clientId: atual.clientId });
       const pedido = await tx.pedidoDeCompra.findUniqueOrThrow({ where: { id: pedidoId }, select: { numero: true } });
       await this.anotar(tx, id, { tipo: "material_pedido", dados: { pedidoId, numero: String(pedido.numero) }, detalhe: null }, principal, agora);
@@ -378,7 +437,7 @@ export class PrismaEngenhariaRepository {
     if (linhas.length === 0) throw new NaoEncontrado("Ordem de serviço não encontrada.");
     return tx.ordemDeServico.findUniqueOrThrow({
       where: { id },
-      select: { situacao: true, companyId: true, clientId: true, numero: true, tecnicoId: true, agendadaPara: true },
+      select: { situacao: true, companyId: true, clientId: true, dealId: true, checklistVisita: true, assinaturaTecnicoId: true, assinaturaRepresentanteId: true, numero: true, tecnicoId: true, agendadaPara: true },
     });
   }
 
@@ -468,7 +527,7 @@ export class PrismaEngenhariaRepository {
 
   private async nomesDasLinhas(tx: Prisma.TransactionClient, linhas: LinhaDoResumo[]): Promise<{ clientes: Nomes; pessoas: Nomes }> {
     const [clientes, pessoas] = await Promise.all([
-      this.nomesDeClientes(tx, linhas.map((l) => l.clientId)),
+      this.nomesDosAlvos(tx, linhas.flatMap((l) => l.clientId ? [l.clientId] : []), linhas.flatMap((l) => l.dealId ? [l.dealId] : [])),
       this.nomesDePessoas(tx, linhas.flatMap((l) => [l.tecnicoId, l.apoioId].filter((id): id is string => id !== null))),
     ]);
     return { clientes, pessoas };
@@ -486,6 +545,13 @@ export class PrismaEngenhariaRepository {
     if (unicos.length === 0) return new Map();
     const linhas = await tx.$queryRaw<{ id: string; name: string }[]>`SELECT id, name FROM plugga_security.clientes_para_engenharia(NULL, ${unicos}::uuid[])`;
     return new Map(linhas.map((l) => [l.id, l.name]));
+  }
+
+  private async nomesDosAlvos(tx: Prisma.TransactionClient, clientesIds: string[], dealsIds: string[]): Promise<Nomes> {
+    const clientes = await this.nomesDeClientes(tx, clientesIds);
+    const ids = [...new Set(dealsIds)];
+    const leads = ids.length ? await tx.$queryRaw<{ id: string; name: string }[]>`SELECT id, name FROM plugga_security.leads_das_ordens(${ids}::uuid[])` : [];
+    return new Map([...clientes, ...leads.map((linha) => [linha.id, linha.name] as const)]);
   }
 
   private async ucsDosClientes(tx: Prisma.TransactionClient, clientes: string[]): Promise<UcDaOrdem[]> {

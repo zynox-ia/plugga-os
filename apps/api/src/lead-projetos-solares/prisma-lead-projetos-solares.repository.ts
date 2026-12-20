@@ -23,6 +23,7 @@ import { lerPerfilDeProcesso } from "../pipelines/solar-profile.rules";
 import { travarPipelines } from "../pipelines/travar-pipelines";
 import { aoSalvarQualificacao } from "../processo-solar/automacoes-solar";
 import { LeadProjetosSolaresRepository } from "./lead-projetos-solares.repository";
+import { validarBeneficiarias } from "./beneficiarias.rules";
 
 type Banco = Prisma.TransactionClient;
 type Dados = Omit<CreateLeadSolarProjectRequest, "version">;
@@ -92,12 +93,16 @@ export class PrismaLeadProjetosSolaresRepository extends LeadProjetosSolaresRepo
       this.exigeSolar(deal.pipeline.processProfile);
       if (deal.version !== version) throw new EstadoInvalido("Este lead foi alterado. Recarregue os dados antes de salvar o projeto.");
       const { project, projects, before } = alterar(this.lerLista(deal.solarProjects));
+      validarBeneficiarias(project.beneficiaryUcs, before?.beneficiaryUcs ?? []);
       // Só a conta nova entra na validação de disponibilidade: uma referência já persistida que
       // ficou indisponível (reclassificada/arquivada) é preservada com aviso (PLU-313), sem travar
       // o salvamento de outras alterações no mesmo projeto.
       const antesIds = new Set(before?.energyBillDocumentIds ?? []);
       const novasContas = payload.energyBillDocumentIds.filter((id) => !antesIds.has(id));
       await this.validarContas(tx, dealId, payload.energyBillDocumentIds, novasContas);
+      const contasBeneficiarias = [...new Set(project.beneficiaryUcs.flatMap((uc) => uc.energyBillDocumentId ? [uc.energyBillDocumentId] : []))];
+      const contasAnteriores = new Set((before?.beneficiaryUcs ?? []).flatMap((uc) => uc.energyBillDocumentId ? [uc.energyBillDocumentId] : []));
+      await this.validarContas(tx, dealId, contasBeneficiarias, contasBeneficiarias.filter((id) => !contasAnteriores.has(id)));
       const agora = new Date();
       await tx.deal.update({ where: { id: dealId }, data: { solarProjects: projects, updatedAt: agora } });
       const changes = await this.mudancas(tx, dealId, before, project);
@@ -124,7 +129,7 @@ export class PrismaLeadProjetosSolaresRepository extends LeadProjetosSolaresRepo
       return project[key] ?? null;
     };
     // O campo leva o projeto: o histórico distingue alterações de projetos diferentes do mesmo lead.
-    return ATRIBUTOS.flatMap((key) => JSON.stringify(valor(before, key)) === JSON.stringify(valor(after, key)) ? []
+    return ATRIBUTOS.flatMap((key) => JSON.stringify(key === "beneficiaryUcs" ? before.beneficiaryUcs : valor(before, key)) === JSON.stringify(key === "beneficiaryUcs" ? after.beneficiaryUcs : valor(after, key)) ? []
       : [{ field: `solar:projeto:${after.id}:${key}`, before: valor(before, key), after: valor(after, key) }]);
   }
 

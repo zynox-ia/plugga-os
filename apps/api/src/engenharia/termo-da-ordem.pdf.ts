@@ -69,7 +69,7 @@ export class TermoDaOrdemPdf {
         doc.moveDown(0.8);
 
         secao("Serviço");
-        campo("Cliente", ordem.cliente.nome);
+        campo(ordem.cliente ? "Cliente" : "Lead", ordem.cliente?.nome ?? ordem.lead?.nome ?? "Não informado");
         campo("Tipo", TIPO[ordem.tipo] ?? ordem.tipo);
         campo("Local", [ordem.local, ordem.uc ? `UC ${ordem.uc.codigo} (${ordem.uc.distribuidora})` : null].filter(Boolean).join(" · "));
         campo("Técnico", [ordem.tecnico?.nome, ordem.apoio ? `apoio: ${ordem.apoio.nome}` : null].filter(Boolean).join(" · "));

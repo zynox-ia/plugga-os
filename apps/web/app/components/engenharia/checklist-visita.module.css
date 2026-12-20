@@ -1,0 +1,14 @@
+.formulario { display: grid; gap: 20px; }
+.lista { display: grid; overflow: hidden; border: 1px solid #cadcdb; border-radius: 16px; background: #f7fbfb; }
+.linha { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; }
+.linha + .linha { border-top: 1px solid #cadcdb; }
+.linha > span { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.linha strong { color: #003333; font-size: 14px; font-weight: 600; line-height: 17px; }
+.linha input { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: #596e6e; font: 400 12px/14px var(--font-base), sans-serif; }
+.linha input:focus-visible { outline: 2px solid #007c5f; outline-offset: 3px; }
+.linha small { flex: none; padding: 2px 6px; border-radius: 6px; background: #edfaf5; color: #03654d; font-size: 10px; font-weight: 600; }
+@media (max-width: 600px) {
+  .dialogo:global(.ui-dialog) { width: min(342px, calc(100vw - 48px)); }
+  .dialogo :global(.ui-dialog-footer) { display: flex; flex-direction: column-reverse; align-items: stretch; }
+  .dialogo :global(.ui-dialog-footer) > button, .dialogo :global(.ui-dialog-actions) { width: 100%; }
+}

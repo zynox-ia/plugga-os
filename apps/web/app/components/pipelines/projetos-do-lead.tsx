@@ -13,6 +13,7 @@ import {
 } from "../../lib/projetos-solares-lead";
 import { Button } from "../ui/button";
 import { NovoProjetoSolarModal } from "./novo-projeto-solar-modal";
+import { QualificacaoSolarModal } from "./qualificacao-solar-modal";
 import { VisualizarProjetoSolarModal } from "./visualizar-projeto-solar-modal";
 import styles from "./projetos-do-lead.module.css";
 
@@ -127,7 +128,7 @@ export function ProjetosDoLead({ negocioId, versao, naQualificacao, aoSalvarProj
         </div>
       </article>)}
     </div> : null}
-    {modal?.tipo === "novo" || modal?.tipo === "editar" ? <NovoProjetoSolarModal
+    {modal?.tipo === "novo" && naQualificacao ? <QualificacaoSolarModal negocioId={negocioId} salvando={ocupado} erro={erroModal} aoSalvar={salvar} aoAlterarRascunho={setRascunhoModal} aoFechar={fecharModal} /> : modal?.tipo === "novo" || modal?.tipo === "editar" ? <NovoProjetoSolarModal
       key={modal.tipo === "editar" ? modal.projeto.id : "novo"}
       negocioId={negocioId}
       projeto={modal.tipo === "editar" ? modal.projeto : undefined}

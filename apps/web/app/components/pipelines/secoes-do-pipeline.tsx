@@ -92,7 +92,7 @@ export function SecaoEtapas({ rascunho, aoAlterar, erros, negociosPorEtapa }: Pr
   }
 
   return (
-    <div className="secao-lista">
+    <div className="secao-lista secao-lista--etapas">
       <ErroDaLista texto={erros.stages} />
       <div className="cabecalho-linhas cabecalho-linhas--etapas" aria-hidden="true">
         <span />
@@ -187,11 +187,12 @@ export function SecaoEtapas({ rascunho, aoAlterar, erros, negociosPorEtapa }: Pr
 
 export function SecaoEtiquetas({ rascunho, aoAlterar, erros }: PropsDaSecao) {
   const etiquetas = rascunho.tags;
+  const sugestoes = ["Financiamento", "Aguardando cliente", "Visita agendada", "Ampliação de sistema", "Rural"].filter((nome) => !etiquetas.some((etiqueta) => etiqueta.name.toLocaleLowerCase("pt-BR") === nome.toLocaleLowerCase("pt-BR")));
   const alterar = (i: number, parcial: Partial<(typeof etiquetas)[number]>) =>
     aoAlterar({ tags: etiquetas.map((etiqueta, j) => (j === i ? { ...etiqueta, ...parcial } : etiqueta)) });
 
   return (
-    <div className="secao-lista">
+    <div className="secao-lista secao-lista--etiquetas">
       {etiquetas.some((e) => e.name) ? (
         <div className="previa-etiquetas" aria-label="Prévia das etiquetas">
           {etiquetas
@@ -218,6 +219,7 @@ export function SecaoEtiquetas({ rascunho, aoAlterar, erros }: PropsDaSecao) {
           </li>
         ))}
       </ul>
+      {sugestoes.length > 0 ? <div className="config-adicao-rapida"><p>Sugestões para este pipeline · toque para adicionar</p><div>{sugestoes.map((nome) => <Button key={nome} variant="secondary" size="sm" icon={<IconPlus />} onClick={() => aoAlterar({ tags: [...etiquetas, { chave: novaChave(), name: nome, color: "#0B7A57" }] })}>{nome}</Button>)}</div></div> : null}
     </div>
   );
 }

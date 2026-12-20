@@ -41,7 +41,7 @@ const vazio = (empresa: CompanyKey | undefined): Campos => ({
 });
 
 const daOrdem = (o: OrdemDeServico): Campos => ({
-  empresa: o.empresa, tipo: o.tipo, cliente: { id: o.cliente.id, nome: o.cliente.nome, ucs: o.uc ? [o.uc] : [] }, ucId: o.uc?.id ?? "", obraId: o.obra?.id ?? "", local: o.local ?? "", descricao: o.descricao,
+  empresa: o.empresa, tipo: o.tipo, cliente: o.cliente ? { id: o.cliente.id, nome: o.cliente.nome, ucs: o.uc ? [o.uc] : [] } : null, ucId: o.uc?.id ?? "", obraId: o.obra?.id ?? "", local: o.local ?? "", descricao: o.descricao,
   origem: o.origem, prioridade: o.prioridade, prazo: o.prazo,
   equipamento: o.equipamento.equipamento ?? "", fabricante: o.equipamento.fabricante ?? "", modelo: o.equipamento.modelo ?? "", numeroSerie: o.equipamento.numeroSerie ?? "",
 });

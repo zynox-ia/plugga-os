@@ -41,7 +41,7 @@ export function ListaDeOrdens({ ordens, total, resumo, hoje, aoAbrir }: {
             <td data-l="Ordem de serviço"><div className={estilosLista.oportunidade}>
               <span className={`${estilosLista.iconeOportunidade} ${styles.iconeLinha}`} aria-hidden="true"><IconeDoTipo tipo={o.tipo} tamanho={16} /></span>
               <div className={`celula-lead-bloco ${styles.blocoOrdem}`}>
-                <button type="button" className={`lead-nome ${estilosLista.titulo} ${styles.nomeOrdem}`} title={o.cliente.nome} onClick={() => aoAbrir(o.id)}>{o.cliente.nome}</button>
+                <button type="button" className={`lead-nome ${estilosLista.titulo} ${styles.nomeOrdem}`} title={(o.cliente?.nome ?? o.lead?.nome ?? "Lead")} onClick={() => aoAbrir(o.id)}>{(o.cliente?.nome ?? o.lead?.nome ?? "Lead")}</button>
                 <span className={`${estilosLista.codigo} ${styles.linhaCodigo}`} title={o.descricao}>
                   <span className={styles.cortado}>{o.descricao}</span><span aria-hidden="true">·</span><span>{o.codigo}</span><span aria-hidden="true">·</span><EmpresaComPonto empresa={o.empresa} curto />
                 </span>

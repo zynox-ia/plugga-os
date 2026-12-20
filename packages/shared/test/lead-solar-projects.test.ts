@@ -88,6 +88,17 @@ it("UCs beneficiárias são opcionais e não repetem a UC principal", () => {
   assert.equal(createLeadSolarProjectRequestSchema.safeParse({ ...rascunho, beneficiaryUcs: [{ id: id(5), code: "A" }, { id: id(5), code: "B" }] }).success, false);
 });
 
+it("guarda consumo, titular e documento da beneficiária sem perder projetos antigos", () => {
+  const dados = { id: id(5), code: "UC-BENEF", averageConsumptionKwh: "1.400,5", holder: "  Titular exemplo  ", energyBillDocumentId: id(6) };
+  const parsed = createLeadSolarProjectRequestSchema.parse({ ...rascunho, beneficiaryUcs: [dados] });
+  assert.equal(parsed.beneficiaryUcs[0]!.averageConsumptionKwh, "1400.5");
+  assert.equal(parsed.beneficiaryUcs[0]!.holder, "Titular exemplo");
+  assert.equal(parsed.beneficiaryUcs[0]!.energyBillDocumentId, id(6));
+  const antigo = { id: id(2), ...rascunho, beneficiaryUcs: [{ id: id(5), code: "UC-BENEF" }], createdAt: agora, updatedAt: agora };
+  assert.equal(leadSolarProjectSchema.parse(antigo).beneficiaryUcs[0]!.code, "UC-BENEF");
+  assert.equal(createLeadSolarProjectRequestSchema.safeParse({ ...rascunho, beneficiaryUcs: [{ ...dados, averageConsumptionKwh: "0" }] }).success, false);
+});
+
 it("projeto gravado antes dos campos opcionais continua legível", () => {
   const antigo = { id: id(2), ...rascunho, averageConsumptionKwh: "1840.5", consumerUnit: "004578912", estimatedPowerKwp: "15.2", estimatedInvestment: "117500.00", createdAt: agora, updatedAt: agora };
   assert.deepEqual(leadSolarProjectSchema.parse(antigo).beneficiaryUcs, []);

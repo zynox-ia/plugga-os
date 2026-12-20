@@ -166,6 +166,8 @@ export function NovoProjetoSolarModal({
           evento.preventDefault();
           if (ocupado) return;
           const validacao = validarRascunhoProjetoSolar(dados);
+          const anteriores = new Map((projeto?.beneficiaryUcs ?? []).map((uc) => [uc.id, uc.code]));
+          if (!validacao.beneficiaryUcs && dados.beneficiaryUcs.some((uc) => uc.code.trim() && !uc.averageConsumptionKwh && anteriores.get(uc.id) !== uc.code)) validacao.beneficiaryUcs = "Informe o consumo médio das novas beneficiárias.";
           setErros(validacao);
           if (Object.keys(validacao).length) return;
           if (await aoSalvar(dados)) aoFechar();
@@ -277,6 +279,8 @@ export function NovoProjetoSolarModal({
               disabled={ocupado}
               onChange={(evento) => alterar("beneficiaryUcs", dados.beneficiaryUcs.map((item) => item.id === uc.id ? { ...item, code: evento.target.value } : item))}
             />
+            <TextField label={`Consumo médio da beneficiária ${indice + 1} (kWh/mês)`} value={uc.averageConsumptionKwh ?? ""} disabled={ocupado}
+              onChange={(evento) => alterar("beneficiaryUcs", dados.beneficiaryUcs.map((item) => item.id === uc.id ? { ...item, averageConsumptionKwh: evento.target.value || undefined } : item))} />
             <Button type="button" variant="secondary" size="sm" icon={<X />} iconOnly aria-label={`Remover UC beneficiária ${indice + 1}`} disabled={ocupado}
               onClick={() => alterar("beneficiaryUcs", dados.beneficiaryUcs.filter((item) => item.id !== uc.id))} />
           </div>)}

@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/shadcn/popover";
 import { Avatar } from "./icones";
 import { AgendamentoAtividadeModal, TIPOS_ATIVIDADE } from "./agendamento-atividade-form";
 import { ConcluirAtividadeModal } from "./concluir-atividade-modal";
+import { AtendimentoInicialModal } from "./atendimento-inicial-modal";
 import { HistoricoAtividadeModal } from "./historico-atividade-modal";
 import type { ControleAtividadesDoNegocio } from "./use-atividades-do-negocio";
 import styles from "./atividades-do-negocio.module.css";
@@ -24,8 +25,8 @@ const COLUNAS = [
 ] as const;
 type Janela = { tipo: "nova" } | { tipo: "editar" | "concluir" | "historico"; atividade: Activity };
 
-export function TarefasDoLead({ negocioId, controle, responsaveis, responsavelInicial, aoAlterarRascunho }: {
-  negocioId: string; controle: ControleAtividadesDoNegocio; responsaveis: PipelinePerson[]; responsavelInicial: string;
+export function TarefasDoLead({ negocioId, nomeLead, controle, responsaveis, responsavelInicial, aoAlterarRascunho }: {
+  negocioId: string; nomeLead: string; controle: ControleAtividadesDoNegocio; responsaveis: PipelinePerson[]; responsavelInicial: string;
   aoAlterarRascunho: (alterado: boolean) => void;
 }) {
   const [janela, setJanela] = useState<Janela | null>(null);
@@ -102,7 +103,9 @@ export function TarefasDoLead({ negocioId, controle, responsaveis, responsavelIn
         if (salva) setMensagem(janela.tipo === "editar" ? "Atividade atualizada." : "Atividade criada.");
         return !!salva;
       }} /> : null}
-      {janela.tipo === "concluir" ? <ConcluirAtividadeModal atividade={janela.atividade} pessoas={responsaveis} salvando={controle.salvando} erro={controle.erro} aoAlterarRascunho={aoAlterarRascunho} aoFechar={fecharJanela} aoConcluir={async (dados) => {
+      {janela.tipo === "concluir" && janela.atividade.origin === "process" && janela.atividade.ruleKey === "solar:atendimento" ? <AtendimentoInicialModal atividade={janela.atividade} negocioId={negocioId} nomeLead={nomeLead} salvando={controle.salvando} erro={controle.erro} aoAlterarRascunho={aoAlterarRascunho} aoFechar={fecharJanela} aoConcluir={async (dados) => {
+        const concluida = await controle.concluir(janela.atividade, dados); if (concluida) setMensagem("Atividade concluída."); return !!concluida;
+      }} /> : janela.tipo === "concluir" ? <ConcluirAtividadeModal atividade={janela.atividade} pessoas={responsaveis} salvando={controle.salvando} erro={controle.erro} aoAlterarRascunho={aoAlterarRascunho} aoFechar={fecharJanela} aoConcluir={async (dados) => {
         const concluida = await controle.concluir(janela.atividade, dados); if (concluida) setMensagem("Atividade concluída."); return !!concluida;
       }} /> : null}
       {janela.tipo === "historico" ? <HistoricoAtividadeModal atividade={janela.atividade} pessoas={responsaveis} aoFechar={() => setJanela(null)} /> : null}

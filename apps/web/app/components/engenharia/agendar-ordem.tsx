@@ -43,7 +43,7 @@ export function AgendarOrdem({ ordem, opcoes, hoje, aoCancelar, aoAgendar }: {
   }
 
   return <Dialog title={`Agendar ${ordem.codigo}`} size="estreita" icon={<CalendarCheck size={20} />} onClose={aoCancelar}
-    description={`${ROTULO_DO_TIPO[ordem.tipo]} · ${ordem.cliente.nome} · prazo ${diaLegivel(ordem.prazo)}`}
+    description={`${ROTULO_DO_TIPO[ordem.tipo]} · ${(ordem.cliente?.nome ?? ordem.lead?.nome ?? "Lead")} · prazo ${diaLegivel(ordem.prazo)}`}
     footer={<Button type="submit" form="form-agendar-os" icon={<CalendarCheck size={15} />} disabled={enviando || !opcoes}>{enviando ? "Agendando…" : "Agendar"}</Button>}>
     <form id="form-agendar-os" className="ui-dialog-form" onSubmit={agendar} noValidate>
       {falha ? <Alert tone="danger" title={`Erro: ${falha}`} /> : null}

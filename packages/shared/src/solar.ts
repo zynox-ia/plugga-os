@@ -91,7 +91,14 @@ const money = z.string().trim().transform(normalizarDecimalBr).pipe(
 
 const consumerUnitCode = z.string().trim().min(1, "informe a UC").max(SOLAR_UC_CODE_MAX_LENGTH);
 const opcional = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((value) => value === "" || value === undefined ? null : value, schema.nullable());
-const beneficiaryUcs = z.array(z.object({ id, code: consumerUnitCode }).strict()).max(50);
+const beneficiaryUcs = z.array(z.object({
+  id,
+  code: consumerUnitCode,
+  // Campos ausentes em projetos gravados antes do cadastro detalhado continuam legíveis.
+  averageConsumptionKwh: positiveDecimal.refine((value) => Number(value) > 0, "Informe consumo maior que zero.").optional(),
+  holder: z.string().trim().max(200).optional(),
+  energyBillDocumentId: id.nullable().optional(),
+}).strict()).max(50);
 /** UC principal e beneficiárias distintas, sem identificador repetido. */
 function ucsDistintas(project: { consumerUnit: string; beneficiaryUcs: { id: string; code: string }[] }, ctx: z.RefinementCtx) {
   const codes = new Set([normalize(project.consumerUnit)]);

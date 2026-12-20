@@ -163,4 +163,22 @@ describe.skipIf(process.env.RUN_NEGOCIOS_INTEGRATION_TESTS !== "true")("projetos
       version: versaoAposPreservar,
     }), member))).rejects.toBeInstanceOf(RequisicaoInvalida);
   });
+
+  it("valida consumo e propriedade da fatura da beneficiária", async () => {
+    const documento = async (dealId: string) => db.leadDocument.create({ data: {
+      dealId, category: "conta_de_energia", originalName: "fatura.pdf", safeName: "fatura.pdf",
+      detectedMime: "application/pdf", sizeBytes: 10, storageBucket: "plugga-arquivos",
+      storageKey: `crm/leads/${dealId}/${randomUUID()}-fatura.pdf`, sha256: randomUUID().replace(/-/g, "").padEnd(64, "0"), uploadState: "ready",
+    } });
+    const alheia = await documento(dealComumId);
+    const propria = await documento(dealSolarId);
+    const version = (await db.deal.findUniqueOrThrow({ where: { id: dealSolarId } })).version;
+    const base = { installationType: "residential", averageConsumptionKwh: "500", consumerUnit: "UC-PRINCIPAL", version };
+    const id = randomUUID();
+    const salvar = (uc: object) => as(member, () => repo.create(dealSolarId, createLeadSolarProjectRequestSchema.parse({ ...base, beneficiaryUcs: [uc] }), member));
+    await expect(salvar({ id, code: "UC-BENEFICIARIA" })).rejects.toBeInstanceOf(RequisicaoInvalida);
+    await expect(salvar({ id, code: "UC-BENEFICIARIA", averageConsumptionKwh: "100", energyBillDocumentId: alheia.id })).rejects.toBeInstanceOf(RequisicaoInvalida);
+    const criado = await salvar({ id, code: "UC-BENEFICIARIA", averageConsumptionKwh: "100", holder: "Pessoa sintética", energyBillDocumentId: propria.id });
+    expect(criado.project.beneficiaryUcs[0]).toMatchObject({ id, code: "UC-BENEFICIARIA", averageConsumptionKwh: "100", holder: "Pessoa sintética", energyBillDocumentId: propria.id });
+  });
 });

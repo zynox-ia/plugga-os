@@ -179,6 +179,8 @@ export const catalogoEventos = {
   "engenharia.ordem.checkin_registrado": evento("Chegada do técnico registrada", "empresa"),
   "engenharia.ordem.foto_enviada": evento("Foto da ordem de serviço enviada", "empresa"),
   "engenharia.ordem.laudo_registrado": evento("Laudo da ordem de serviço registrado", "empresa"),
+  "engenharia.ordem.assinatura_visita_registrada": evento("Assinatura da visita registrada", "empresa"),
+  "engenharia.ordem.visita_concluida": evento("Visita comercial concluída", "empresa"),
   "engenharia.ordem.termo_assinado": evento("Termo assinado e ordem de serviço concluída", "empresa"),
   "engenharia.ordem.adiada": evento("Ordem de serviço adiada", "empresa"),
   "engenharia.ordem.cancelada": evento("Ordem de serviço cancelada", "empresa"),

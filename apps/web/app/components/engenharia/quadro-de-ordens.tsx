@@ -14,13 +14,13 @@ import { IconeDoTipo } from "./partes";
 function CartaoDeOrdem({ ordem, hoje, aoAbrir }: { ordem: OrdemDeServicoResumo; hoje: string; aoAbrir: (id: string) => void }) {
   const agenda = agendaDaOrdem(ordem, hoje);
   const quando = [agenda.dia, agenda.detalhe].filter(Boolean).join(" · ");
-  return <article className={`cartao-negocio ${estilosCartao.cartao} ${styles.cartaoQuadro}`} aria-label={`${ordem.codigo}: ${ordem.cliente.nome}`}>
+  return <article className={`cartao-negocio ${estilosCartao.cartao} ${styles.cartaoQuadro}`} aria-label={`${ordem.codigo}: ${(ordem.cliente?.nome ?? ordem.lead?.nome ?? "Lead")}`}>
     <header className={estilosCartao.cabecalho}>
       <span className={estilosCartao.codigo}><IconeDoTipo tipo={ordem.tipo} tamanho={14} /><span>{ordem.codigo}</span></span>
       <EmpresaComPonto empresa={ordem.empresa} curto className={styles.empresaQuadro} />
     </header>
     <div className={estilosCartao.topo}><div className={estilosCartao.identidade}>
-      <h4 className={estilosCartao.titulo}><button type="button" onClick={() => aoAbrir(ordem.id)}>{ordem.cliente.nome}</button></h4>
+      <h4 className={estilosCartao.titulo}><button type="button" onClick={() => aoAbrir(ordem.id)}>{(ordem.cliente?.nome ?? ordem.lead?.nome ?? "Lead")}</button></h4>
       <p className={estilosCartao.cliente} title={`${ROTULO_DO_TIPO[ordem.tipo]} · ${ordem.descricao}`}><span>{ROTULO_DO_TIPO[ordem.tipo]} · {ordem.descricao}</span></p>
     </div></div>
     <footer className={estilosCartao.rodape}>

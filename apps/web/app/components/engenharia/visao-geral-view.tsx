@@ -48,7 +48,7 @@ function LinhaDeOrdem({ ordem: o, hoje, atrasada = false }: { ordem: OrdemDeServ
     <Link href={hrefDasOrdens({ visao: "cards" }, o.id)} className={styles.linhaDoBloco}>
       <span className={styles.caixaPequena} aria-hidden="true"><IconeDoTipo tipo={o.tipo} tamanho={16} /></span>
       <span className={styles.textoDaLinha}>
-        <strong>{o.cliente.nome} · {ROTULO_DO_TIPO[o.tipo]}</strong>
+        <strong>{(o.cliente?.nome ?? o.lead?.nome ?? "Lead")} · {ROTULO_DO_TIPO[o.tipo]}</strong>
         <small>{o.codigo} · {o.tecnico?.nome ?? "Sem técnico"} · <EmpresaComPonto empresa={o.empresa} /></small>
       </span>
       <span className={styles.ladoDaLinha}>

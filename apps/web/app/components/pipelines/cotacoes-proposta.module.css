@@ -1,0 +1,18 @@
+.lista { display: grid; overflow: hidden; border: 1px solid #cadcdb; border-radius: 16px; background: #f7fbfb; }
+.linha { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; }
+.linha + .linha { border-top: 1px solid #cadcdb; }
+.linha > div { display: grid; min-width: 0; gap: 2px; }
+.linha strong { color: #003333; font-size: 14px; line-height: 17px; }
+.linha div span { color: #596e6e; font-size: 12px; line-height: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.selo { flex: none; padding: 2px 6px; border-radius: 6px; background: #edfaf5; color: #03654d; font-size: 10px; font-weight: 600; }
+.revisao :global(.ui-dialog-header-icon) { background: #fff4e5 !important; color: #b56800 !important; }
+.revisao :global(.ui-input-wrap:focus-within) { background: white; }
+.revisao :global(.ui-input[readonly]) { background: transparent; }
+.revisao :global([data-slot="select-trigger"][data-disabled]) { opacity: 1; background: white; color: #003333; }
+.revisao :global(.ui-dialog-footer) > button { background: #fdecea !important; color: #b42318 !important; border-color: #f6c9c4 !important; }
+.revisao .selo { background: #fff1db; color: #9a5b00; }
+@media (max-width: 600px) {
+  .dialogo:global(.ui-dialog) { width: min(342px, calc(100vw - 48px)); }
+  .dialogo :global(.ui-dialog-footer) { display: flex; flex-direction: column-reverse; align-items: stretch; }
+  .dialogo :global(.ui-dialog-footer) > button, .dialogo :global(.ui-dialog-actions) { width: 100%; }
+}

@@ -1181,6 +1181,63 @@
   },
   {
     "metodo": "POST",
+    "caminho": "/engenharia/ordens-de-servico/:id/assinaturas-visita/:papel",
+    "controller": "EngenhariaController.assinaturaVisita",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:engenharia-obras.os",
+      "tela:engenharia-obras.instalacoes",
+      "tela:engenharia-obras.manutencao",
+      "tela:engenharia-obras.visitas",
+      "departamento:engenharia-obras:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
+    "caminho": "/engenharia/ordens-de-servico/:id/checklist-visita",
+    "controller": "EngenhariaController.checklistVisita",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:engenharia-obras.os",
+      "tela:engenharia-obras.instalacoes",
+      "tela:engenharia-obras.manutencao",
+      "tela:engenharia-obras.visitas",
+      "departamento:engenharia-obras:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
+    "caminho": "/engenharia/ordens-de-servico/:id/conclusao-visita",
+    "controller": "EngenhariaController.concluirVisita",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:engenharia-obras.os",
+      "tela:engenharia-obras.instalacoes",
+      "tela:engenharia-obras.manutencao",
+      "tela:engenharia-obras.visitas",
+      "departamento:engenharia-obras:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
     "caminho": "/engenharia/ordens-de-servico/:id/fotos",
     "controller": "EngenhariaController.enviarFoto",
     "acesso": "acesso",
@@ -3050,6 +3107,22 @@
     ]
   },
   {
+    "metodo": "POST",
+    "caminho": "/leads/:dealId/visitas-solares",
+    "controller": "ProcessoSolarController.criarVisita",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.pipelines",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
     "metodo": "GET",
     "caminho": "/leads/:id",
     "controller": "DetalhesNegocioController.get",
@@ -3365,6 +3438,20 @@
     "metodo": "GET",
     "caminho": "/pipelines/pessoas",
     "controller": "PipelinesController.people",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.pipelines",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
+    "caminho": "/processo-solar/tecnicos-visita",
+    "controller": "ProcessoSolarController.tecnicos",
     "acesso": "acesso",
     "papeis": [
       "tela:crm.pipelines",

@@ -1133,6 +1133,7 @@ enum DealPriority {
 /// Ganho e Perdido encerram o negócio na etapa em que ele estava.
 model Deal {
   activities        Activity[]
+  ordensDeVisita    OrdemDeServico[]
   solarProject      Json?               @map("solar_project") @db.JsonB
   solarProjects     Json                @default("[]") @map("solar_projects") @db.JsonB
   customFields      Json                @default("{}") @map("custom_fields") @db.JsonB
@@ -2541,6 +2542,9 @@ model LeadProposal {
   deal                Deal                  @relation(fields: [dealId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   template            LeadProposalTemplate  @relation(fields: [templateId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   versions            LeadProposalVersion[]
+  ordensDeVisita      OrdemDeServico[] @relation("PropostaDaVisita")
+  revisaoVisitaId     String? @unique @map("revisao_visita_id") @db.Uuid
+  revisaoVisita       OrdemDeServico? @relation("RevisaoDaVisita", fields: [revisaoVisitaId], references: [id], onDelete: Restrict)
 
   @@index([dealId, updatedAt, id])
   @@map("lead_proposals")
@@ -3493,7 +3497,18 @@ model OrdemDeServico {
   /// Entrada pelo robô (PLU-351): grupo e quem pediu no canal. Nunca em evento ou log.
   origemGrupo         String?                    @map("origem_grupo")
   origemSolicitante   String?                    @map("origem_solicitante")
-  clientId            String                     @map("client_id") @db.Uuid
+  clientId            String?                    @map("client_id") @db.Uuid
+  dealId              String?                    @map("deal_id") @db.Uuid
+  solarProjectId      String?                    @map("solar_project_id") @db.Uuid
+  proposalId          String?                    @map("proposal_id") @db.Uuid
+  requestId           String?                    @unique @map("request_id") @db.Uuid
+  contatoVisita       String?                    @map("contato_visita")
+  checklistVisita     Json?                      @map("checklist_visita") @db.JsonB
+  assinaturaTecnicoId String?                    @map("assinatura_tecnico_id") @db.Uuid
+  assinaturaRepresentanteId String?               @map("assinatura_representante_id") @db.Uuid
+  resultadoVisita     String?                    @map("resultado_visita")
+  alteracaoVisita     String?                    @map("alteracao_visita")
+  justificativaVisita String?                    @map("justificativa_visita")
   consumerUnitId      String?                    @map("consumer_unit_id") @db.Uuid
   local               String?
   descricao           String
@@ -3532,7 +3547,10 @@ model OrdemDeServico {
   updatedAt           DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   company         Company                     @relation(fields: [companyId], references: [id])
-  client          Client                      @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  client          Client?                     @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  deal            Deal?                       @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  proposal        LeadProposal?               @relation("PropostaDaVisita", fields: [proposalId], references: [id], onDelete: Restrict)
+  revisaoGerada   LeadProposal?               @relation("RevisaoDaVisita")
   consumerUnit    ConsumerUnit?               @relation(fields: [consumerUnitId], references: [id], onDelete: Restrict)
   tecnico         User?                       @relation("OrdemTecnico", fields: [tecnicoId], references: [id], onDelete: SetNull)
   apoio           User?                       @relation("OrdemApoio", fields: [apoioId], references: [id], onDelete: SetNull)
@@ -3548,12 +3566,15 @@ model OrdemDeServico {
   usinasComissionadas Usina[]                 @relation("UsinaDoComissionamento")
   historico       HistoricoDeOrdemDeServico[]
   arquivos        ArquivoDeOrdemDeServico[]
+  assinaturaTecnico ArquivoDeOrdemDeServico? @relation("AssinaturaVisitaTecnico", fields: [assinaturaTecnicoId], references: [id], onDelete: Restrict)
+  assinaturaRepresentante ArquivoDeOrdemDeServico? @relation("AssinaturaVisitaRepresentante", fields: [assinaturaRepresentanteId], references: [id], onDelete: Restrict)
   termo           TermoDeOrdemDeServico?
   pedidosDeCompra PedidoDeCompra[]
 
   @@index([situacao, createdAt])
   @@index([tecnicoId, agendadaPara])
   @@index([clientId])
+  @@index([dealId])
   @@map("ordens_de_servico")
 }
 
@@ -3595,6 +3616,8 @@ model ArquivoDeOrdemDeServico {
   substituidoPor  User?                  @relation("ArquivoDeOrdemSubstituidoPor", fields: [substituidoPorId], references: [id], onDelete: SetNull)
   termoAssinatura TermoDeOrdemDeServico? @relation("TermoAssinatura")
   termoPdf        TermoDeOrdemDeServico? @relation("TermoPdf")
+  visitaComoTecnico OrdemDeServico[] @relation("AssinaturaVisitaTecnico")
+  visitaComoRepresentante OrdemDeServico[] @relation("AssinaturaVisitaRepresentante")
 
   @@index([ordemId, categoria, enviadoEm])
   @@map("arquivos_de_ordens_de_servico")

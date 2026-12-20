@@ -27,10 +27,11 @@ function useField({ id, hint, error, describedBy }: { id?: string; hint?: string
   };
 }
 
-export function TextField({ label, hint, error, id, className = "", prefix, suffix, ...props }: FieldProps & InputHTMLAttributes<HTMLInputElement> & { prefix?: string; suffix?: string }) {
+export function TextField({ label, hint, error, id, className = "", prefix, suffix, leadingIcon, ...props }: FieldProps & InputHTMLAttributes<HTMLInputElement> & { prefix?: string; suffix?: string; leadingIcon?: ReactNode }) {
   const field = useField({ id, hint, error, describedBy: props["aria-describedby"] });
   return <FieldFrame {...{ label, hint, error }} id={field.id} required={props.required}>
     <div className={`ui-input-wrap ${className}`}>
+      {leadingIcon && <span className="ui-input-leading" aria-hidden="true">{leadingIcon}</span>}
       {prefix && <span className="ui-input-adornment" aria-hidden="true">{prefix}</span>}
       <input {...props} {...field} className="ui-input" />
       {suffix && <span className="ui-input-adornment" aria-hidden="true">{suffix}</span>}
