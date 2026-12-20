@@ -663,6 +663,22 @@
     ]
   },
   {
+    "metodo": "DELETE",
+    "caminho": "/commercial/contracts/:id",
+    "controller": "CommercialController.deleteContract",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.contratos",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
     "metodo": "GET",
     "caminho": "/commercial/contracts/:id",
     "controller": "CommercialController.contract",
