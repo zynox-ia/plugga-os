@@ -5,12 +5,14 @@ import { useState, type ReactNode } from "react";
 
 import { enviar, type ErroDoFormulario } from "../../lib/clientes";
 import { hojeNoFuso, negocioConvertido, valorCurto } from "../../lib/negocios";
+import { processoSolarAtivo } from "../../lib/processo-solar";
 import { CircleX, Flag, MessageSquare, X } from "lucide-react";
 
 import { Modal } from "../modal";
 import { Checkbox } from "../ui";
 import { PopupDeConfirmacao } from "../ui/popup-de-confirmacao";
 import { CampoSolar, DataSolar, SelecaoSolar } from "./campos-solar";
+import { GanhoSolar } from "./ganho-solar";
 import { Icone } from "./icones";
 import { ErroSolar } from "./modal-solar";
 
@@ -40,7 +42,12 @@ function Resumo({ negocio }: { negocio: Deal }) {
 }
 
 /** Ganho encerra o negócio na etapa em que ele está; não tem volta pela tela. */
-export function GanhoDoNegocio({ pipeline, negocio, origem = "quadro", aoConcluir, aoFechar }: Props) {
+export function GanhoDoNegocio(props: Props) {
+  // Com o processo Solar ativo, o ganho segue o fluxo do Figma (245:118853): criar ou vincular o cliente.
+  return processoSolarAtivo(props.pipeline) ? <GanhoSolar {...props} /> : <GanhoGenerico {...props} />;
+}
+
+function GanhoGenerico({ pipeline, negocio, origem = "quadro", aoConcluir, aoFechar }: Props) {
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [converterEmCliente, setConverterEmCliente] = useState(!negocioConvertido(negocio));

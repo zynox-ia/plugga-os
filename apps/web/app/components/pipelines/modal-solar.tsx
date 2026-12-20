@@ -1,7 +1,8 @@
 "use client";
 
 import { X, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { Modal } from "../modal";
 import estilos from "./modal-solar.module.css";
@@ -17,7 +18,7 @@ type Tom = "padrao" | "aviso";
 export function ModalSolar({
   titulo, descricao, icone: Icone, tom = "padrao", aoFechar, children,
   rotuloDaAcao, iconeDaAcao: IconeDaAcao, aoConfirmar, formulario, acaoDesabilitada = false, ocupado = false,
-  rotuloSecundario = "Cancelar", aoSecundario, secundario = "rosa", semAcaoPrincipal = false, className, acessibilidade,
+  rotuloSecundario = "Cancelar", aoSecundario, secundario = "rosa", semAcaoPrincipal = false, linkDaAcao, className, acessibilidade,
 }: {
   titulo: string;
   descricao?: ReactNode;
@@ -38,6 +39,8 @@ export function ModalSolar({
   aoSecundario?: () => void;
   secundario?: "rosa" | "branco";
   semAcaoPrincipal?: boolean;
+  /** A ação principal vira um link (navega e chama `aoConfirmar`). */
+  linkDaAcao?: string;
   className?: string;
   acessibilidade?: string;
 }) {
@@ -71,7 +74,10 @@ export function ModalSolar({
         {children ? <div ref={miolo} className={estilos.miolo} data-mais={maisAbaixo || undefined} onScroll={medir}>{children}</div> : null}
         <div className={estilos.acoes}>
           <button type="button" className={estilos.secundario} data-variacao={secundario} disabled={ocupado} onClick={aoSecundario ?? aoFechar}>{rotuloSecundario}</button>
-          {semAcaoPrincipal ? null : <button type={formulario ? "submit" : "button"} form={formulario} className={estilos.principal} disabled={acaoDesabilitada || ocupado} onClick={formulario ? undefined : aoConfirmar}>
+          {semAcaoPrincipal ? null : linkDaAcao ? <Link href={linkDaAcao} className={estilos.principal} onClick={aoConfirmar}>
+            {IconeDaAcao ? <IconeDaAcao size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /> : null}
+            {rotuloDaAcao}
+          </Link> : <button type={formulario ? "submit" : "button"} form={formulario} className={estilos.principal} disabled={acaoDesabilitada || ocupado} onClick={formulario ? undefined : aoConfirmar}>
             {IconeDaAcao ? <IconeDaAcao size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /> : null}
             {rotuloDaAcao}
           </button>}
@@ -81,7 +87,7 @@ export function ModalSolar({
   );
 }
 
-type TomDoSelo = "verde" | "ambar" | "vermelho";
+type TomDoSelo = "verde" | "ambar" | "vermelho" | "neutro";
 
 /** Plugga/Selo (191:25458): 10/16, raio 6, padding 1 6. */
 export function SeloSolar({ tom = "verde", children }: { tom?: TomDoSelo; children: ReactNode }) {
@@ -89,21 +95,27 @@ export function SeloSolar({ tom = "verde", children }: { tom?: TomDoSelo; childr
 }
 
 /** Cartão de linhas do pop-up: fundo #F7FBFB, borda #CADCDB, raio 16, divisores entre linhas. */
-export function ListaSolar({ children, rotulo }: { children: ReactNode; rotulo?: string }) {
-  return <div className={estilos.lista} role={rotulo ? "group" : undefined} aria-label={rotulo}>{children}</div>;
+export function ListaSolar({ children, rotulo, escolha = false }: { children: ReactNode; rotulo?: string; escolha?: boolean }) {
+  return <div className={estilos.lista} role={escolha ? "radiogroup" : rotulo ? "group" : undefined} aria-label={rotulo}>{children}</div>;
 }
 
-export function LinhaSolar({ titulo, detalhe, selo, aoRemover, rotuloDoRemover }: {
+export function LinhaSolar({ titulo, detalhe, selo, aoRemover, rotuloDoRemover, aoEscolher, marcada }: {
   titulo: string; detalhe?: string; selo?: { texto: string; tom?: TomDoSelo };
   aoRemover?: () => void; rotuloDoRemover?: string;
+  /** Linha que é uma opção do grupo (radio): clicar escolhe. */
+  aoEscolher?: () => void; marcada?: boolean;
 }) {
+  const conteudo = <>
+    <div className={estilos.textoDaLinha}>
+      <strong title={titulo}>{titulo}</strong>
+      {detalhe ? <span title={detalhe}>{detalhe}</span> : null}
+    </div>
+    {selo ? <SeloSolar tom={selo.tom}>{selo.texto}</SeloSolar> : null}
+  </>;
+  if (aoEscolher) return <button type="button" role="radio" aria-checked={!!marcada} className={`${estilos.linha} ${estilos.linhaEscolha}`} onClick={aoEscolher}>{conteudo}</button>;
   return (
     <div className={estilos.linha} data-removivel={aoRemover ? "true" : undefined}>
-      <div className={estilos.textoDaLinha}>
-        <strong title={titulo}>{titulo}</strong>
-        {detalhe ? <span title={detalhe}>{detalhe}</span> : null}
-      </div>
-      {selo ? <SeloSolar tom={selo.tom}>{selo.texto}</SeloSolar> : null}
+      {conteudo}
       {aoRemover ? <button type="button" className={estilos.remover} aria-label={rotuloDoRemover ?? "Remover"} onClick={aoRemover}>
         <X size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
       </button> : null}
@@ -160,6 +172,35 @@ export function LinhaEditavelSolar({ titulo, valor, aoAlterar, placeholder, selo
 /** Aviso condicional de erro dentro do pop-up (vermelho só para erro). */
 export function ErroSolar({ children }: { children: ReactNode }) {
   return <p className={estilos.erro} role="alert">{children}</p>;
+}
+
+/** Cartão de destaque em degradê (Figma 319:284092): rótulo 12, valor 32/38,4 600, divisor e detalhes com ícone 13/15,6. */
+export function CartaoDeValorSolar({ rotulo, valor, detalhes }: { rotulo: string; valor: string; detalhes: { icone: LucideIcon; texto: string }[] }) {
+  return (
+    <div className={estilos.cartaoDeValor}>
+      <span className={estilos.cartaoRotulo}>{rotulo}</span>
+      <strong className={estilos.cartaoValor}>{valor}</strong>
+      {detalhes.length ? <>
+        <span className={estilos.cartaoDivisor} aria-hidden="true" />
+        <ul className={estilos.cartaoDetalhes}>
+          {detalhes.map(({ icone: Icone, texto }) => <li key={texto}><Icone size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />{texto}</li>)}
+        </ul>
+      </> : null}
+    </div>
+  );
+}
+
+/** Confete decorativo do "Negócio ganho": cai uma vez, ao redor do pop-up, sem capturar cliques. */
+export function ConfeteSolar() {
+  const pecas = Array.from({ length: 36 }, (_, i) => {
+    const r = (n: number) => { const x = Math.sin((i + 1) * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
+    return { x: Math.round((r(1) - 0.5) * 1300), atraso: Math.round(r(2) * 500), duracao: 1800 + Math.round(r(3) * 1400), giro: Math.round((r(4) - 0.5) * 720), cor: i % 6, formato: i % 3 };
+  });
+  return (
+    <div className={estilos.confete} aria-hidden="true">
+      {pecas.map((p, i) => <span key={i} data-cor={p.cor} data-formato={p.formato} style={{ "--x": `${p.x}px`, "--giro": `${p.giro}deg`, animationDelay: `${p.atraso}ms`, animationDuration: `${p.duracao}ms` } as CSSProperties} />)}
+    </div>
+  );
 }
 
 /** Aviso informativo condicional (não é erro): texto 13/18 em #596E6E. */

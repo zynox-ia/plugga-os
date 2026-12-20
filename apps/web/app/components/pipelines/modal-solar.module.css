@@ -164,6 +164,7 @@
   box-shadow: 0 4px 12px rgba(0, 20, 20, 0.1);
 }
 
+.principal { text-decoration: none; }
 .principal:hover:not(:disabled) { background: linear-gradient(90deg, #003333 0%, #00af88 100%); }
 
 .principal:disabled,
@@ -198,6 +199,7 @@
 .selo[data-tom="verde"] { color: #03654d; background: #edfaf5; }
 .selo[data-tom="ambar"] { color: #9a5b00; background: #fff1db; }
 .selo[data-tom="vermelho"] { color: #b42318; background: #fdecea; }
+.selo[data-tom="neutro"] { color: #465a5a; background: #dfefef; }
 
 /* ---------- Lista ---------- */
 
@@ -221,6 +223,21 @@
 }
 
 .linha + .linha { border-top: 1px solid #cadcdb; }
+
+.linhaEscolha {
+  width: 100%;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.linhaEscolha + .linhaEscolha { border-top: 1px solid #cadcdb; }
+.linhaEscolha:hover { background: #eff9f9; }
+.linhaEscolha:focus-visible { outline: 2px solid #007c5f; outline-offset: -2px; }
 
 .textoDaLinha {
   display: flex;
@@ -361,6 +378,81 @@ button.anexo { width: 100%; font-family: inherit; color: inherit; }
   font-size: 13px;
   font-weight: 400;
   line-height: 18px;
+}
+
+/* ---------- Cartão de valor ---------- */
+
+.cartaoDeValor {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 20px 20px 16px;
+  border-radius: 18px;
+  color: #ffffff;
+  background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%);
+  box-shadow: 0 4px 12px rgba(0, 20, 20, 0.1);
+}
+
+.cartaoRotulo { color: rgba(255, 255, 255, 0.8); font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.cartaoValor { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 32px; font-weight: 600; line-height: 38.4px; }
+.cartaoDivisor { align-self: stretch; height: 1px; margin-top: 4px; background: rgba(255, 255, 255, 0.2); }
+
+.cartaoDetalhes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 6px 0 0;
+  list-style: none;
+}
+
+.cartaoDetalhes li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 15.6px;
+}
+
+.cartaoDetalhes svg { color: rgba(255, 255, 255, 0.85); }
+
+/* ---------- Confete ---------- */
+
+.confete { position: absolute; top: 50%; left: 50%; z-index: 2; width: 0; height: 0; pointer-events: none; }
+
+.confete span {
+  position: absolute;
+  top: -560px;
+  left: var(--x);
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: confete-cai 2600ms cubic-bezier(0.2, 0.6, 0.4, 1) forwards;
+}
+
+.confete span[data-formato="1"] { width: 8px; height: 8px; border-radius: 50%; }
+.confete span[data-formato="2"] { width: 18px; height: 7px; }
+.confete span[data-cor="0"] { background: #00af88; }
+.confete span[data-cor="1"] { background: #00cc9c; }
+.confete span[data-cor="2"] { background: #0b4040; }
+.confete span[data-cor="3"] { background: #ffffff; }
+.confete span[data-cor="4"] { background: #f6c9c4; }
+.confete span[data-cor="5"] { background: #fff1db; }
+
+@keyframes confete-cai {
+  0% { opacity: 1; transform: translateY(0) rotate(0); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(1150px) rotate(var(--giro)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confete { display: none; }
 }
 
 /* ---------- Mobile (342 px) ---------- */
