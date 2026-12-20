@@ -1,0 +1,234 @@
+/* ==========================================================================
+   CRM / 05E · Novo contrato (3 passos) — Figma 330:336370 · 330:339923 · 333:341206
+   Mobile 330:337128 · 330:340695 · 333:342057. Syne: 600 em títulos/rótulos/botões.
+   ========================================================================== */
+
+.dialogo:global(.modal) {
+  --font-general-sans: var(--font-base);
+  --font-articulat: var(--font-base);
+  --font-roobert: var(--font-base);
+  width: min(512px, calc(100vw - 32px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 28px;
+  color: #003333;
+  background: #ffffff;
+  box-shadow: 0 32px 64px rgba(0, 20, 20, 0.28);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+.dialogo:global(.modal)::backdrop {
+  background: rgba(0, 51, 51, 0.32);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.dialogo > :global(.modal-conteudo) { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); overflow: hidden; }
+.dialogo :where(h1, h2, h3, p, label, span, strong, small, button, input, li, i, b) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
+.dialogo :where(h1, h2, h3, p, ol) { margin: 0; }
+
+.alca { display: none; }
+
+/* ---------- Cabeçalho ---------- */
+
+.cabecalho { display: flex; flex: 0 0 auto; align-items: center; gap: 16px; padding: 22px 24px 18px; }
+
+.icone {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  color: #007c5f;
+  background: #e3f5ef;
+}
+
+.titulos { display: flex; flex: 1 1 auto; flex-direction: column; gap: 4px; min-width: 0; }
+.titulos h2 { color: #003333; font-size: 24px; font-weight: 600; line-height: 28.8px; }
+.titulos p { color: #596e6e; font-size: 13px; font-weight: 400; line-height: 15.6px; }
+
+.fechar {
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 12px;
+  color: #003333;
+  background: rgba(255, 255, 255, 0.62);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.fechar:hover { border-color: #cadcdb; background: #eff9f9; }
+.fechar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* ---------- Etapas ---------- */
+
+.passos { display: flex; flex: 0 0 auto; margin: 0; padding: 0 24px; list-style: none; }
+
+.passo {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  height: 40px;
+  padding: 10px 0 0;
+  box-shadow: inset 0 -1px 0 #cadcdb;
+}
+
+.passoNumero { margin-top: 1px; color: #8ca6a6; font-size: 12px; font-weight: 600; line-height: 14.4px; }
+.passoRotulo { color: #596e6e; font-size: 13px; font-weight: 500; line-height: 15.6px; white-space: nowrap; }
+.passo[data-estado="feito"] .passoNumero,
+.passo[data-estado="atual"] .passoNumero { color: #007c5f; }
+.passo[data-estado="feito"] .passoRotulo { color: #003333; }
+.passo[data-estado="atual"] { box-shadow: inset 0 -2px 0 #00af88; }
+.passo[data-estado="atual"] .passoRotulo { color: #003333; font-weight: 600; }
+.rotuloCurto { display: none; }
+
+/* ---------- Corpo e rodapé ---------- */
+
+.corpo { display: flex; flex: 1 1 auto; flex-direction: column; gap: 16px; min-height: 0; padding: 18px 24px 24px; overflow-y: auto; }
+.corpo[data-passo="3"] { gap: 14px; }
+
+.duplo { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+.zona {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  justify-content: center;
+  width: 100%;
+  min-height: 188px;
+  padding: 24px;
+  border: 1px dashed #00af88;
+  border-radius: 16px;
+  color: #003333;
+  background: #eff9f9;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.zona:hover,
+.zona[data-arrastando="true"] { background: #e3f5ef; border-color: #007c5f; }
+.zona[data-erro="true"] { border-color: #b42318; }
+.zona:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.zonaIcone { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: #ffffff; background: #007c5f; }
+.zonaTitulo { font-size: 15px; font-weight: 600; line-height: 18px; text-align: center; }
+.zonaTexto { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; text-align: center; }
+
+.arquivo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 6px 12px 6px 10px;
+  border: 1px solid #cadcdb;
+  border-radius: 999px;
+  color: #007c5f;
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 14.4px;
+}
+
+.arquivo svg { flex: 0 0 14px; }
+.arquivo > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arquivo small { flex: 0 0 auto; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+
+.erroDoArquivo,
+.erro { color: #b42318; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+
+.corpo .aviso { padding: 10px 12px; border-radius: 10px; color: #596e6e; background: #eff9f9; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+
+/* ---------- Passo 2: análise (Figma 330:340612) ---------- */
+
+.analise {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 18px;
+  border-radius: 18px;
+  color: #ffffff;
+  background: linear-gradient(135deg, #053330 0%, #0a7a62 100%);
+}
+
+.documento {
+  position: relative;
+  display: flex;
+  flex: 0 0 76px;
+  flex-direction: column;
+  gap: 5px;
+  width: 76px;
+  height: 98px;
+  padding: 12px 10px;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 8px 18px rgba(0, 20, 20, 0.2);
+}
+
+.documento i { display: block; width: 38px; height: 6px; margin-bottom: 10px; border-radius: 3px; background: #007c5f; }
+.documento b { display: block; height: 4px; border-radius: 2px; background: #d5e2e2; }
+.documento b:nth-of-type(1) { width: 46px; }
+.documento b:nth-of-type(2) { width: 50px; }
+.documento b:nth-of-type(3) { width: 39px; }
+.documento b:nth-of-type(4) { width: 48px; }
+.documento b:nth-of-type(5) { width: 34px; }
+.documento b:nth-of-type(6) { width: 44px; }
+
+.analiseTexto { display: flex; flex: 1 1 auto; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.analiseTexto h3 { font-size: 18px; font-weight: 600; line-height: 21.6px; }
+.analiseTexto p { color: rgba(255, 255, 255, 0.75); font-size: 12px; font-weight: 400; line-height: 14.4px; }
+
+.analiseArquivo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px 4px 8px;
+  border-radius: 999px;
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 13.2px;
+}
+
+.analiseArquivo svg { flex: 0 0 12px; }
+.analiseArquivo > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.rodape { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; gap: 10px; padding: 16px 24px 20px; }
+.principal:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ---------- Mobile (folha de 358 px, Figma 330:337219) ---------- */
+
+@media (max-width: 640px) {
+  .dialogo:global(.modal) { width: min(358px, calc(100vw - 32px)); border-radius: 24px; }
+  .alca { display: block; flex: 0 0 4px; width: 40px; height: 4px; margin: 10px auto 4px; border-radius: 2px; background: #cadcdb; }
+  .cabecalho { gap: 14px; padding: 8px 16px 14px; }
+  .titulos { gap: 2px; }
+  .titulos h2 { font-size: 18px; line-height: 21.6px; }
+  .titulos p { font-size: 12px; line-height: 14.4px; }
+  .fechar { flex-basis: 32px; width: 32px; height: 32px; border-radius: 10px; }
+  .passos { padding: 0 16px; }
+  .rotuloLongo { display: none; }
+  .rotuloCurto { display: inline; }
+  .corpo { padding: 18px 16px 20px; }
+  .zona { min-height: 180px; padding: 20px; }
+  .duplo { grid-template-columns: 1fr; gap: 16px; }
+  .rodape { padding: 12px 16px 16px; }
+  .principal { flex: 1 1 auto; }
+  .analise { gap: 14px; }
+}
