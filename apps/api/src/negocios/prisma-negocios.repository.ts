@@ -6,10 +6,13 @@ import {
   dealClientOptionsResponseSchema,
   dealDetailSchema,
   listDealHistoryResponseSchema,
+  duplicateLeadResponseSchema,
   listDealsResponseSchema,
   problemasDaConversaoDoLead,
   problemasDoCadastro,
   type ArchiveDealRequest,
+  type DuplicateLeadQuery,
+  type DuplicateLeadResponse,
   type BulkDealsRequest,
   type ConvertLeadRequest,
   type ConvertLeadResponse,
@@ -47,7 +50,7 @@ import { lerPerfilDeProcesso } from "../pipelines/solar-profile.rules";
 import { lerProjetoSolar, prepararProjetoSolar } from "./solar-project.persistence";
 import { PrismaService } from "../prisma/prisma.service";
 import { NegociosRepository } from "./negocios.repository";
-import { etapaDaCopia, foraDe, NEGOCIO_ARQUIVADO, problemaDaReabertura, problemaDaRestauracao, problemaDoArquivamento, tituloDaCopia } from "./negocios.rules";
+import { criteriosDeDuplicidade, etapaDaCopia, foraDe, NEGOCIO_ARQUIVADO, problemaDaReabertura, problemaDaRestauracao, problemaDoArquivamento, tituloDaCopia } from "./negocios.rules";
 import { executarTransicaoNegocio, posicaoNaEtapa, registrarEntradaInicial, validarVersaoTransicao } from "./transicao-negocio.persistence";
 import { exigirAvancoSolar, garantirTarefaDoProcesso, papelNoProcesso, sincronizarResponsavelDasTarefas } from "../processo-solar/processo-solar.persistence";
 
@@ -194,6 +197,59 @@ export class PrismaNegociosRepository extends NegociosRepository {
       include: DO_NEGOCIO,
     }));
     return listDealsResponseSchema.parse({ deals: linhas.map((linha) => paraNegocio(linha, pipeline.acesso)) });
+  }
+
+  /**
+   * Negócios fora do arquivo cujo lead ou contatos têm o mesmo e-mail, telefone ou CPF/CNPJ, dos mais
+   * recentes para os mais antigos (até 10). Quem alcança o CRM vê todos os pipelines, como na listagem.
+   */
+  async duplicates(query: DuplicateLeadQuery, principal: AuthPrincipal): Promise<DuplicateLeadResponse> {
+    const criterios = criteriosDeDuplicidade(query);
+    if (!criterios.email && !criterios.telefones.length && !criterios.documento) return { matches: [] };
+    const linhas = await this.prisma.comContexto(async (tx) => {
+      if (!podeVer(await lerAcessoComercial(tx, principal.id))) throw new AcessoNegado("Sem acesso aos negócios do CRM.");
+      const doLead: Prisma.LeadProfileWhereInput[] = [
+        ...(criterios.email ? [{ email: criterios.email }] : []),
+        ...(criterios.telefones.length ? [{ phone: { in: criterios.telefones } }] : []),
+        ...(criterios.documento ? [{ document: criterios.documento }] : []),
+      ];
+      const dosContatos: Prisma.LeadContactWhereInput[] = [
+        ...(criterios.email ? [{ email: criterios.email }] : []),
+        ...(criterios.telefones.length ? [{ phone: { in: criterios.telefones } }] : []),
+        ...(criterios.documento ? [{ cpf: criterios.documento }] : []),
+      ];
+      return tx.deal.findMany({
+        where: {
+          archivedAt: null,
+          ...(query.excludeDealId ? { id: { not: query.excludeDealId } } : {}),
+          OR: [{ profile: { is: { OR: doLead } } }, { leadContacts: { some: { OR: dosContatos } } }],
+        },
+        orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+        take: 10,
+        select: {
+          id: true, number: true, title: true, status: true, updatedAt: true,
+          pipeline: { select: { id: true, name: true } },
+          stage: { select: { id: true, name: true, color: true } },
+          owner: { select: { id: true, name: true } },
+          profile: { select: { name: true, email: true, phone: true, document: true } },
+          leadContacts: { select: { email: true, phone: true, cpf: true } },
+        },
+      });
+    });
+    return duplicateLeadResponseSchema.parse({
+      matches: linhas.map((linha) => {
+        const fontes = [linha.profile ?? { email: null, phone: null, document: null }, ...linha.leadContacts.map((contato) => ({ email: contato.email, phone: contato.phone, document: contato.cpf }))];
+        return {
+          id: linha.id, number: linha.number, title: linha.title, leadName: linha.profile?.name ?? linha.title, status: linha.status,
+          pipeline: linha.pipeline, stage: linha.stage, owner: linha.owner, updatedAt: linha.updatedAt.toISOString(),
+          matchedOn: [
+            ...(criterios.email && fontes.some((fonte) => fonte.email === criterios.email) ? ["email" as const] : []),
+            ...(fontes.some((fonte) => fonte.phone && criterios.telefones.includes(fonte.phone)) ? ["phone" as const] : []),
+            ...(criterios.documento && fontes.some((fonte) => fonte.document === criterios.documento) ? ["document" as const] : []),
+          ],
+        };
+      }),
+    });
   }
 
   async clientOptions(clientId: string, principal: AuthPrincipal): Promise<DealClientOptionsResponse> {

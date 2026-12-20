@@ -330,6 +330,39 @@ export type ClientDeal = z.infer<typeof clientDealSchema>;
 export const clientDealsResponseSchema = z.object({ deals: z.array(clientDealSchema) });
 export type ClientDealsResponse = z.infer<typeof clientDealsResponseSchema>;
 
+/**
+ * Possível duplicidade ao criar lead: negócios (fora do arquivo) cujo lead ou contatos têm o mesmo
+ * e-mail, telefone ou CPF/CNPJ. Só avisa, nunca bloqueia. Os valores chegam como o usuário digitou:
+ * a API tira máscara e maiúsculas, e ignora o que estiver incompleto. `excludeDealId` tira o próprio
+ * negócio quando a consulta vem da edição.
+ */
+export const duplicateLeadQuerySchema = z
+  .object({
+    email: z.string().trim().max(254).optional(),
+    phone: z.string().trim().max(40).optional(),
+    document: z.string().trim().max(30).optional(),
+    excludeDealId: uuid.optional(),
+  })
+  .strict();
+export type DuplicateLeadQuery = z.infer<typeof duplicateLeadQuerySchema>;
+
+export const duplicateLeadMatchSchema = z.object({
+  id: uuid,
+  number: z.number().int().positive(),
+  title: z.string(),
+  leadName: z.string(),
+  status: dealStatusSchema,
+  pipeline: z.object({ id: uuid, name: z.string() }),
+  stage: z.object({ id: uuid, name: z.string(), color: z.string() }),
+  owner: z.object({ id: uuid, name: z.string() }),
+  /** Base do "Atualizado hoje" do aviso. */
+  updatedAt: isoDate,
+  matchedOn: z.array(z.enum(["email", "phone", "document"])).min(1),
+});
+export type DuplicateLeadMatch = z.infer<typeof duplicateLeadMatchSchema>;
+export const duplicateLeadResponseSchema = z.object({ matches: z.array(duplicateLeadMatchSchema) });
+export type DuplicateLeadResponse = z.infer<typeof duplicateLeadResponseSchema>;
+
 export const listDealsResponseSchema = z.object({ deals: z.array(dealSchema) });
 export type ListDealsResponse = z.infer<typeof listDealsResponseSchema>;
 

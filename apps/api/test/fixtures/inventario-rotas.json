@@ -3463,6 +3463,20 @@
     ]
   },
   {
+    "metodo": "GET",
+    "caminho": "/leads/duplicidade",
+    "controller": "NegociosController.duplicates",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.pipelines",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
     "metodo": "POST",
     "caminho": "/leads/lote",
     "controller": "NegociosController.bulk",

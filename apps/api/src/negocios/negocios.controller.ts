@@ -5,6 +5,7 @@ import {
   bulkDealsRequestSchema,
   convertLeadRequestSchema,
   createDealRequestSchema,
+  duplicateLeadQuerySchema,
   duplicateDealRequestSchema,
   listDealsQuerySchema,
   loseDealRequestSchema,
@@ -20,6 +21,8 @@ import {
   type ConvertLeadResponse,
   type CreateDealRequest,
   type DuplicateDealRequest,
+  type DuplicateLeadQuery,
+  type DuplicateLeadResponse,
   type Deal,
   type DealClientOptionsResponse,
   type ListDealsQuery,
@@ -57,6 +60,12 @@ export class NegociosController {
   @Get()
   list(@Query(new ZodValidationPipe(listDealsQuerySchema)) query: ListDealsQuery, @CurrentPrincipal() principal: AuthPrincipal): Promise<ListDealsResponse> {
     return this.service.list(query, principal);
+  }
+
+  /** Aviso de possível duplicidade ao criar lead: negócios com o mesmo e-mail, telefone ou CPF/CNPJ. Nunca bloqueia. */
+  @Get("duplicidade")
+  duplicates(@Query(new ZodValidationPipe(duplicateLeadQuerySchema)) query: DuplicateLeadQuery, @CurrentPrincipal() principal: AuthPrincipal): Promise<DuplicateLeadResponse> {
+    return this.service.duplicates(query, principal);
   }
 
   /** Contatos do cliente já vinculado, para o formulário do negócio. */

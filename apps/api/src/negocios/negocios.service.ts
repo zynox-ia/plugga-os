@@ -1,6 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type {
   ArchiveDealRequest,
+  DuplicateLeadQuery,
+  DuplicateLeadResponse,
   BulkDealsRequest,
   ConvertLeadRequest,
   ConvertLeadResponse,
@@ -41,6 +43,7 @@ export class NegociosService {
   win(id: string, input: WinDealRequest, principal: AuthPrincipal): Promise<Deal> { return this.repository.win(id, input, principal); }
   lose(id: string, input: LoseDealRequest, principal: AuthPrincipal): Promise<Deal> { return this.repository.lose(id, input, principal); }
   transfer(id: string, input: TransferDealRequest, principal: AuthPrincipal): Promise<Deal> { return this.repository.transfer(id, input, principal); }
+  duplicates(query: DuplicateLeadQuery, principal: AuthPrincipal): Promise<DuplicateLeadResponse> { return this.repository.duplicates(query, principal); }
   archive(id: string, input: ArchiveDealRequest, principal: AuthPrincipal): Promise<Deal> { return this.repository.archive(id, input, principal); }
   restore(id: string, input: RestoreDealRequest, principal: AuthPrincipal): Promise<Deal> { return this.repository.restore(id, input, principal); }
   reopen(id: string, input: ReopenDealRequest, principal: AuthPrincipal): Promise<Deal> { return this.repository.reopen(id, input, principal); }

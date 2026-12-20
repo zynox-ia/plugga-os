@@ -1,7 +1,7 @@
 import { bulkDealsActionSchema, createDealRequestSchema, loseDealRequestSchema, moveDealStageRequestSchema, reopenDealRequestSchema } from "@plugga/shared";
 import { describe, expect, it } from "vitest";
 
-import { etapaDaCopia, foraDe, hojeNoFuso, problemaDaPerda, problemaDaReabertura, problemaDaRestauracao, problemaDoArquivamento, problemaDoRetorno, tituloDaCopia } from "./negocios.rules";
+import { criteriosDeDuplicidade, etapaDaCopia, foraDe, hojeNoFuso, problemaDaPerda, problemaDaReabertura, problemaDaRestauracao, problemaDoArquivamento, problemaDoRetorno, tituloDaCopia } from "./negocios.rules";
 
 const ID = "00000000-0000-4000-8000-000000000001";
 
@@ -128,5 +128,21 @@ describe("retorno de etapa", () => {
     expect(moveDealStageRequestSchema.safeParse({ stageId: ID, note: "x".repeat(2001) }).success).toBe(false);
     expect(bulkDealsActionSchema.safeParse({ type: "stage", stageId: ID, note: "Voltou" }).success).toBe(true);
     expect(bulkDealsActionSchema.safeParse({ type: "stage", stageId: ID }).success).toBe(true);
+  });
+});
+
+describe("possível duplicidade", () => {
+  it("tira máscara e maiúsculas e ignora o que está incompleto", () => {
+    expect(criteriosDeDuplicidade({ email: "  Maria@Exemplo.COM ", phone: "(92) 99999-0000", document: "123.456.789-09" })).toEqual({
+      email: "maria@exemplo.com", telefones: ["92999990000", "5592999990000"], documento: "12345678909",
+    });
+    expect(criteriosDeDuplicidade({ email: "maria@", phone: "9299", document: "123.456" })).toEqual({ email: null, telefones: [], documento: null });
+    expect(criteriosDeDuplicidade({})).toEqual({ email: null, telefones: [], documento: null });
+  });
+
+  it("o telefone casa com e sem o 55 do Brasil, e o CNPJ vale como documento", () => {
+    expect(criteriosDeDuplicidade({ phone: "+55 92 99999-0000" }).telefones.sort()).toEqual(["5592999990000", "92999990000"]);
+    expect(criteriosDeDuplicidade({ phone: "9232220000" }).telefones.sort()).toEqual(["559232220000", "9232220000"]);
+    expect(criteriosDeDuplicidade({ document: "12.345.678/0001-95" }).documento).toBe("12345678000195");
   });
 });

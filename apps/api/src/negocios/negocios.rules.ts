@@ -51,6 +51,33 @@ export function problemaDoRetorno(
   return motivo?.trim() ? null : { campo: "note", problema: "informe o motivo do retorno" };
 }
 
+export type CriteriosDeDuplicidade = { email: string | null; telefones: string[]; documento: string | null };
+
+const soDigitos = (valor: string | undefined): string => (valor ?? "").replace(/\D/g, "");
+
+/**
+ * Traduz o que o usuário digitou nos critérios de busca de duplicidade. Valor incompleto vira "sem
+ * critério" (aviso nunca erra por causa de campo pela metade): e-mail precisa de "@" e domínio, telefone
+ * de DDD e número (10 a 13 dígitos) e documento de CPF ou CNPJ completos. O telefone casa com e sem o 55
+ * do Brasil, porque o cadastro guarda das duas formas.
+ */
+export function criteriosDeDuplicidade(entrada: { email?: string; phone?: string; document?: string }): CriteriosDeDuplicidade {
+  const email = (entrada.email ?? "").trim().toLowerCase();
+  const telefone = soDigitos(entrada.phone);
+  const documento = soDigitos(entrada.document);
+  const telefones = new Set<string>();
+  if (telefone.length >= 10 && telefone.length <= 13) {
+    telefones.add(telefone);
+    if (telefone.startsWith("55") && telefone.length >= 12) telefones.add(telefone.slice(2));
+    if (telefone.length <= 11) telefones.add(`55${telefone}`);
+  }
+  return {
+    email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null,
+    telefones: [...telefones],
+    documento: documento.length === 11 || documento.length === 14 ? documento : null,
+  };
+}
+
 /** Reabrir vale para ganho ou perdido fora do arquivo, num pipeline que ainda recebe negócios. */
 export function problemaDaReabertura(negocio: { archivedAt: Date | null; status: string }, pipelineArquivado: boolean): string | null {
   if (negocio.archivedAt) return NEGOCIO_ARQUIVADO;
