@@ -244,20 +244,10 @@
 
 .gatilho:focus-visible { outline: 2px solid var(--plg-primary); outline-offset: 2px; }
 .gatilho svg { flex: none; color: var(--plg-ink); }
-.gatilho .complemento { font-weight: 400; color: var(--plg-muted); }
-.gatilho .contador {
-  display: inline-grid;
-  place-items: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--plg-accent);
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 14px;
-}
+
+.ponto { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--plg-accent); }
+.complemento { font-weight: 400; color: var(--plg-muted); }
+.empresa { min-width: 0; }
 
 /* Só no mobile: os segmentos viram um seletor "Todas ▾". */
 .segmentosMobile { display: none; }
@@ -291,8 +281,8 @@
 .colunas,
 .linha {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 190px 120px 140px 120px;
-  grid-template-areas: "contrato responsavel assinatura estado acoes";
+  grid-template-columns: minmax(0, 1fr) 230px 110px 110px 140px 96px;
+  grid-template-areas: "contrato cliente valor assinatura estado acoes";
   align-items: center;
   column-gap: 12px;
   padding: 0 20px 0 24px;
@@ -372,8 +362,9 @@ a.nome:focus-visible { outline: 2px solid var(--plg-primary); outline-offset: 2p
 }
 
 .celulaCentro > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.celulaCentro svg { flex: none; color: var(--plg-primary); }
-.responsavel { grid-area: responsavel; }
+.cliente { grid-area: cliente; }
+.valor { grid-area: valor; font-size: 14px; font-weight: 600; line-height: 16.8px; }
+.valorMobile { color: var(--plg-primary); font-size: 13px; font-weight: 600; line-height: 15.6px; }
 .assinatura { grid-area: assinatura; color: var(--plg-muted); }
 .celulaEstado { display: flex; justify-content: center; grid-area: estado; }
 
@@ -567,7 +558,9 @@ a.nome:focus-visible { outline: 2px solid var(--plg-primary); outline-offset: 2p
 
   .celulaEstado { justify-content: flex-end; }
   .celulaAcoes { align-self: end; }
-  .responsavel, .assinatura, .somenteDesktop { display: none; }
+  .cliente, .valor, .assinatura, .somenteDesktop { display: none; }
   .somenteMobile { display: inline-grid; }
+  .detalhe .somenteMobile { display: inline; }
+  .valorMobile.somenteMobile { display: block; }
   .botaoIcone.somenteMobile { width: 24px; height: 20px; border-radius: 6px; }
 }

@@ -1,15 +1,29 @@
-import { CONTRACT_STATUS_SEQUENCE, type ContractStatus, type ContractSummary } from "@plugga/shared";
+import { type ContractStatus, type ContractSummary } from "@plugga/shared";
 
 /** Tom do selo (Plugga/Selo 191:25458): verde = em vigor, âmbar = em andamento, cinza = parado/encerrado. */
 export type TomDoSelo = "verde" | "ambar" | "cinza";
 
+/** Os 4 selos do Figma (Plugga/Selo 191:25458) e os estados da API que cada um agrupa. */
+export type ChaveDoSelo = "vigente" | "aguardando" | "revisao" | "encerrado";
+
+export const SELOS: Record<ChaveDoSelo, { rotulo: string; rotuloCompleto: string; tom: TomDoSelo; estados: readonly ContractStatus[] }> = {
+  vigente: { rotulo: "Vigente", rotuloCompleto: "Vigente", tom: "verde", estados: ["ativo", "vencendo"] },
+  aguardando: { rotulo: "Aguardando", rotuloCompleto: "Aguardando assinatura", tom: "ambar", estados: ["aguardando_assinatura"] },
+  revisao: { rotulo: "Em revisão", rotuloCompleto: "Em revisão", tom: "ambar", estados: ["revisao_interna", "rascunho"] },
+  encerrado: { rotulo: "Encerrado", rotuloCompleto: "Encerrado", tom: "cinza", estados: ["encerrado"] },
+};
+
+export function chaveDoSelo(status: ContractStatus): ChaveDoSelo {
+  return (Object.keys(SELOS) as ChaveDoSelo[]).find((chave) => SELOS[chave].estados.includes(status))!;
+}
+
 export const SITUACOES: Record<ContractStatus, { rotulo: string; rotuloCompleto: string; tom: TomDoSelo }> = {
-  rascunho: { rotulo: "Rascunho", rotuloCompleto: "Rascunho", tom: "cinza" },
-  revisao_interna: { rotulo: "Em revisão", rotuloCompleto: "Em revisão interna", tom: "ambar" },
-  aguardando_assinatura: { rotulo: "Aguardando", rotuloCompleto: "Aguardando assinatura", tom: "ambar" },
-  ativo: { rotulo: "Vigente", rotuloCompleto: "Vigente", tom: "verde" },
-  vencendo: { rotulo: "Vencendo", rotuloCompleto: "Vencendo", tom: "ambar" },
-  encerrado: { rotulo: "Encerrado", rotuloCompleto: "Encerrado", tom: "cinza" },
+  rascunho: SELOS.revisao,
+  revisao_interna: SELOS.revisao,
+  aguardando_assinatura: SELOS.aguardando,
+  ativo: SELOS.vigente,
+  vencendo: SELOS.vigente,
+  encerrado: SELOS.encerrado,
 };
 
 export type SegmentoDeContratos = "todas" | "vigentes" | "pendentes";
@@ -31,10 +45,9 @@ export function contarSegmentos(contratos: readonly ContractSummary[]) {
   };
 }
 
-/** A API só deixa o contrato andar para o passo seguinte da sequência. */
+/** A API encerra direto só de `ativo` ou `vencendo`; os demais estados respondem 409. */
 export function podeEncerrar(status: ContractStatus): boolean {
-  const indice = CONTRACT_STATUS_SEQUENCE.indexOf(status);
-  return CONTRACT_STATUS_SEQUENCE[indice + 1] === "encerrado";
+  return status === "ativo" || status === "vencendo";
 }
 
 const FUSO = "America/Manaus";
@@ -55,4 +68,37 @@ export function vigenciaDoContrato(contrato: Pick<ContractSummary, "startsAt" | 
 
 export function normalizar(texto: string): string {
   return texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+}
+
+/** Campos que o Figma mostra e a API ainda não entrega (pedidos ao agente de API); sem dado, a tela mostra "—". */
+export type ContratoDaLista = ContractSummary & {
+  title?: string | null;
+  code?: string | null;
+  value?: string | null;
+  valuePeriod?: string | null;
+  companyId?: "plugga" | "waze" | null;
+};
+
+export function valorDoContrato(contrato: ContratoDaLista): string {
+  if (!contrato.value) return "—";
+  const numero = Number(contrato.value);
+  if (Number.isNaN(numero)) return "—";
+  const base = `R$ ${numero.toLocaleString("pt-BR", { maximumFractionDigits: 2, minimumFractionDigits: Number.isInteger(numero) ? 0 : 2 })}`;
+  return contrato.valuePeriod === "anual" ? `${base}/ano` : contrato.valuePeriod === "mensal" ? `${base}/mês` : base;
+}
+
+/** Linha de destaque dos pop-ups 09H/09I: `CT-0021 · Manutenção preventiva` (sem título/código na API, cai no cliente). */
+export function itemDoContrato(contrato: ContratoDaLista): string {
+  const partes = [contrato.code, contrato.title].filter(Boolean);
+  return partes.length ? partes.join(" · ") : contrato.clientName;
+}
+
+/** Linha de apoio: `R$ 4.800/ano · Vigente`. */
+export function detalheDoContrato(contrato: ContratoDaLista): string {
+  return `${valorDoContrato(contrato)} · ${SITUACOES[contrato.status].rotulo}`;
+}
+
+/** Título dos pop-ups: `Encerrar CT-0021?`; sem código, `Encerrar contrato?`. */
+export function tituloDoPopup(acao: "Encerrar" | "Excluir", contrato: ContratoDaLista): string {
+  return `${acao} ${contrato.code ?? "contrato"}?`;
 }

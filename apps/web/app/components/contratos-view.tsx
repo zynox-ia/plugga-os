@@ -1,22 +1,21 @@
 "use client";
 
-import type { ContractSummary } from "@plugga/shared";
 import {
   Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Download, Ellipsis, Eye, FileText, List, MailCheck,
-  Plus, Search, SlidersHorizontal, Trash2, UserRound,
-} from "lucide-react";
+  Plus, Search, Trash2, } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { EntradaDeTela, Mascara } from "./entrada";
+import { EMPRESAS_POR_ID } from "../lib/organizacao";
 import { EncerrarContrato } from "./contratos/encerrar-contrato";
 import { ExcluirContrato } from "./contratos/excluir-contrato";
-import { FiltrosDeContratos, type FiltrosAplicados } from "./contratos/filtros-de-contratos";
+import { FiltrosDeContratos, SEM_FILTROS, type FiltrosAplicados } from "./contratos/filtros-de-contratos";
 import { NovoContratoModal } from "./contratos/novo-contrato-modal";
 import {
-  contarSegmentos, dataCurta, noSegmento, normalizar, podeEncerrar, SITUACOES, vigenciaDoContrato,
-  type SegmentoDeContratos,
+  chaveDoSelo, contarSegmentos, dataCurta, noSegmento, normalizar, SITUACOES, valorDoContrato,
+  type ContratoDaLista, type SegmentoDeContratos,
 } from "./contratos/situacao-do-contrato";
 import estilos from "./contratos/contratos.module.css";
 
@@ -43,7 +42,7 @@ function useTelaPequena(): boolean {
   return pequena;
 }
 
-function Selo({ status }: { status: ContractSummary["status"] }) {
+function Selo({ status }: { status: ContratoDaLista["status"] }) {
   const situacao = SITUACOES[status];
   const complemento = situacao.rotuloCompleto.slice(situacao.rotulo.length);
   return (
@@ -54,20 +53,20 @@ function Selo({ status }: { status: ContractSummary["status"] }) {
   );
 }
 
-type MenuAberto = { contrato: ContractSummary; x: number; y: number };
+type MenuAberto = { contrato: ContratoDaLista; x: number; y: number };
 
-export function ContratosView({ items }: { items: ContractSummary[] }) {
+export function ContratosView({ items }: { items: ContratoDaLista[] }) {
   const router = useRouter();
   const telaPequena = useTelaPequena();
   const porPagina = telaPequena ? POR_PAGINA_MOBILE : POR_PAGINA_DESKTOP;
   const [criando, setCriando] = useState(false);
   const [busca, setBusca] = useState("");
   const [segmento, setSegmento] = useState<SegmentoDeContratos>("todas");
-  const [filtros, setFiltros] = useState<FiltrosAplicados>({ ownerId: "", status: "" });
+  const [filtros, setFiltros] = useState<FiltrosAplicados>(SEM_FILTROS);
   const [filtrando, setFiltrando] = useState(false);
   const [pagina, setPagina] = useState(1);
-  const [encerrando, setEncerrando] = useState<ContractSummary | null>(null);
-  const [excluindo, setExcluindo] = useState<ContractSummary | null>(null);
+  const [encerrando, setEncerrando] = useState<ContratoDaLista | null>(null);
+  const [excluindo, setExcluindo] = useState<ContratoDaLista | null>(null);
   const [menu, setMenu] = useState<MenuAberto | null>(null);
   const [seletorAberto, setSeletorAberto] = useState(false);
   const seletorRef = useRef<HTMLDivElement>(null);
@@ -81,18 +80,21 @@ export function ContratosView({ items }: { items: ContractSummary[] }) {
 
   const visiveis = useMemo(() => {
     const termo = normalizar(busca.trim());
+    const limite = filtros.periodo ? Date.now() - Number(filtros.periodo) * 86_400_000 : null;
     return items.filter((contrato) =>
       noSegmento(contrato, segmento)
       && (!filtros.ownerId || contrato.ownerId === filtros.ownerId)
-      && (!filtros.status || contrato.status === filtros.status)
-      && (!termo || normalizar(`${contrato.clientName} ${contrato.ownerName ?? ""}`).includes(termo)));
+      && (!filtros.selo || chaveDoSelo(contrato.status) === filtros.selo)
+      && (!filtros.companyId || contrato.companyId === filtros.companyId)
+      && (limite === null || new Date(contrato.signedAt ?? contrato.createdAt).getTime() >= limite)
+      && (!termo || normalizar(`${contrato.title ?? ""} ${contrato.code ?? ""} ${contrato.clientName}`).includes(termo)));
   }, [items, busca, segmento, filtros]);
 
   const totalPaginas = Math.max(1, Math.ceil(visiveis.length / porPagina));
   const paginaAtual = Math.min(pagina, totalPaginas);
   const inicio = (paginaAtual - 1) * porPagina;
   const daPagina = visiveis.slice(inicio, inicio + porPagina);
-  const filtrosAtivos = (filtros.ownerId ? 1 : 0) + (filtros.status ? 1 : 0);
+  const filtrosAtivos = Object.values(filtros).filter(Boolean).length;
   const filtrado = Boolean(busca.trim()) || segmento !== "todas" || filtrosAtivos > 0;
 
   useEffect(() => {
@@ -128,7 +130,7 @@ export function ContratosView({ items }: { items: ContractSummary[] }) {
     };
   }, [seletorAberto]);
 
-  function abrirMenu(contrato: ContractSummary, botao: HTMLElement) {
+  function abrirMenu(contrato: ContratoDaLista, botao: HTMLElement) {
     const caixa = botao.getBoundingClientRect();
     const x = Math.max(8, Math.min(caixa.right - 220, window.innerWidth - 228));
     const y = caixa.bottom + 6 + 160 > window.innerHeight ? Math.max(8, caixa.top - 6 - 160) : caixa.bottom + 6;
@@ -141,6 +143,7 @@ export function ContratosView({ items }: { items: ContractSummary[] }) {
     setSeletorAberto(false);
   }
 
+  const empresaSelecionada = filtros.companyId ? EMPRESAS_POR_ID[filtros.companyId].nome : "Todas as empresas";
   const rotuloDoSegmento = SEGMENTOS.find((s) => s.valor === segmento)!;
   const IconeDoSegmento = rotuloDoSegmento.icone;
 
@@ -156,8 +159,8 @@ export function ContratosView({ items }: { items: ContractSummary[] }) {
             <Search size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
             <input
               type="search"
-              aria-label="Buscar contrato ou cliente"
-              placeholder={telaPequena ? "Buscar contrato…" : "Buscar contrato ou cliente…"}
+              aria-label="Buscar contrato, cliente ou código"
+              placeholder={telaPequena ? "Buscar contrato…" : "Buscar contrato, cliente ou código…"}
               maxLength={150}
               value={busca}
               onChange={(evento) => { setBusca(evento.target.value); setPagina(1); }}
@@ -211,10 +214,11 @@ export function ContratosView({ items }: { items: ContractSummary[] }) {
               </div>
             ) : null}
           </div>
-          <button type="button" className={estilos.gatilho} onClick={() => setFiltrando(true)} aria-label={filtrosAtivos ? `Filtros, ${filtrosAtivos} ativos` : "Filtros"}>
-            <SlidersHorizontal size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
-            <span>Filtros</span>
-            {filtrosAtivos ? <span className={estilos.contador} aria-hidden="true">{filtrosAtivos}</span> : null}
+          <button type="button" className={`${estilos.gatilho} ${estilos.empresa}`} aria-haspopup="dialog" aria-label={`Filtros de contratos. Empresa: ${empresaSelecionada}`} onClick={() => setFiltrando(true)}>
+            <span className={estilos.ponto} aria-hidden="true" />
+            <span>Empresa</span>
+            <span className={`${estilos.complemento} ${estilos.somenteDesktop}`}>· {empresaSelecionada}</span>
+            <ChevronDown size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" style={{ marginLeft: "auto" }} />
           </button>
         </div>
       </div>
@@ -222,7 +226,8 @@ export function ContratosView({ items }: { items: ContractSummary[] }) {
       <section className={`${estilos.tabela} plg-cartao`} role="table" aria-label="Contratos">
         <div className={estilos.colunas} role="row">
           <span role="columnheader">Contrato</span>
-          <span role="columnheader">Responsável</span>
+          <span role="columnheader">Cliente</span>
+          <span role="columnheader">Valor</span>
           <span role="columnheader">Assinatura</span>
           <span role="columnheader">Estado</span>
           <span role="columnheader" className="sr-only">Ações</span>
@@ -232,26 +237,25 @@ export function ContratosView({ items }: { items: ContractSummary[] }) {
             <div className={estilos.celulaContrato} role="cell">
               <span className={estilos.avatar} aria-hidden="true"><FileText size={18} strokeWidth={1.3} absoluteStrokeWidth /></span>
               <div className={estilos.textos}>
-                <Link href={`/comercial/contratos/${contrato.id}`} className={estilos.nome}>{contrato.clientName}</Link>
-                <span className={estilos.detalhe}>{vigenciaDoContrato(contrato)}</span>
+                <Link href={`/comercial/contratos/${contrato.id}`} className={estilos.nome}>{contrato.title || "—"}</Link>
+                <span className={estilos.detalhe}>
+                  {contrato.code || "—"}<span className={estilos.somenteMobile}> · {contrato.clientName}</span>
+                </span>
+                <span className={`${estilos.valorMobile} ${estilos.somenteMobile}`}>{valorDoContrato(contrato)}</span>
               </div>
             </div>
-            <div className={`${estilos.celulaCentro} ${estilos.responsavel}`} role="cell">
-              {contrato.ownerName ? <><UserRound size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /><span>{contrato.ownerName}</span></> : <span>—</span>}
-            </div>
+            <div className={`${estilos.celulaCentro} ${estilos.cliente}`} role="cell"><span>{contrato.clientName}</span></div>
+            <div className={`${estilos.celulaCentro} ${estilos.valor}`} role="cell"><span>{valorDoContrato(contrato)}</span></div>
             <div className={`${estilos.celulaCentro} ${estilos.assinatura}`} role="cell"><span>{dataCurta(contrato.signedAt)}</span></div>
             <div className={estilos.celulaEstado} role="cell"><Selo status={contrato.status} /></div>
             <div className={estilos.celulaAcoes} role="cell">
               <Link href={`/comercial/contratos/${contrato.id}`} className={`${estilos.botaoIcone} ${estilos.somenteDesktop}`} aria-label={`Ver contrato de ${contrato.clientName}`} title="Ver contrato">
                 <Eye {...ICONE} />
               </Link>
-              <button type="button" className={`${estilos.botaoIcone} ${estilos.somenteDesktop}`} aria-label={`Baixar contrato de ${contrato.clientName}`} title="Baixar contrato" disabled>
+              <button type="button" className={`${estilos.botaoIcone} ${estilos.somenteDesktop}`} aria-label={`Baixar contrato de ${contrato.clientName}`} title="Baixar contrato">
                 <Download {...ICONE} />
               </button>
-              <button type="button" className={`${estilos.botaoIcone} ${estilos.somenteDesktop}`} aria-label={`Encerrar contrato de ${contrato.clientName}`} title="Encerrar contrato" disabled={!podeEncerrar(contrato.status)} onClick={() => setEncerrando(contrato)}>
-                <CircleCheck {...ICONE} />
-              </button>
-              <button type="button" className={`${estilos.botaoIcone} ${estilos.botaoPerigo} ${estilos.somenteDesktop}`} aria-label={`Excluir contrato de ${contrato.clientName}`} title="Excluir contrato" disabled={contrato.status !== "rascunho"} onClick={() => setExcluindo(contrato)}>
+              <button type="button" className={`${estilos.botaoIcone} ${estilos.botaoPerigo} ${estilos.somenteDesktop}`} aria-label={`Excluir contrato de ${contrato.clientName}`} title="Excluir contrato" onClick={() => setExcluindo(contrato)}>
                 <Trash2 {...ICONE} />
               </button>
               <button type="button" className={`${estilos.botaoIcone} ${estilos.somenteMobile}`} data-menu-contrato="" aria-haspopup="menu" aria-label={`Mais ações do contrato de ${contrato.clientName}`} aria-expanded={menu?.contrato.id === contrato.id} onClick={(evento) => (menu?.contrato.id === contrato.id ? setMenu(null) : abrirMenu(contrato, evento.currentTarget))}>
@@ -264,7 +268,7 @@ export function ContratosView({ items }: { items: ContractSummary[] }) {
           <div className={estilos.vazio} role="status">
             <span className={estilos.vazioIcone} aria-hidden="true"><FileText size={22} strokeWidth={1.3} absoluteStrokeWidth /></span>
             <h2>{filtrado ? "Nenhum contrato encontrado" : "Nenhum contrato ainda"}</h2>
-            <p>{filtrado ? "Ajuste a busca ou os filtros para ver outros contratos." : "Os contratos criados aparecem aqui, com situação e vigência."}</p>
+            <p>{filtrado ? "Ajuste a busca ou os filtros para ver outros contratos." : "Os contratos criados aparecem aqui."}</p>
           </div>
         ) : null}
       </section>
@@ -290,16 +294,16 @@ export function ContratosView({ items }: { items: ContractSummary[] }) {
             <Eye size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
             Ver contrato
           </Link>
-          <button type="button" role="menuitem" className={estilos.menuItem} disabled={!podeEncerrar(menu.contrato.status)} onClick={() => { setEncerrando(menu.contrato); setMenu(null); }}>
+          <button type="button" role="menuitem" className={estilos.menuItem} onClick={() => { setEncerrando(menu.contrato); setMenu(null); }}>
             <CircleCheck size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
             Encerrar contrato
           </button>
-          <button type="button" role="menuitem" className={estilos.menuItem} disabled>
+          <button type="button" role="menuitem" className={estilos.menuItem} onClick={() => setMenu(null)}>
             <Download size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
             Baixar contrato
           </button>
           <span className={estilos.menuDivisor} role="separator" />
-          <button type="button" role="menuitem" className={`${estilos.menuItem} ${estilos.menuPerigo}`} disabled={menu.contrato.status !== "rascunho"} onClick={() => { setExcluindo(menu.contrato); setMenu(null); }}>
+          <button type="button" role="menuitem" className={`${estilos.menuItem} ${estilos.menuPerigo}`} onClick={() => { setExcluindo(menu.contrato); setMenu(null); }}>
             <Trash2 size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
             Excluir contrato
           </button>

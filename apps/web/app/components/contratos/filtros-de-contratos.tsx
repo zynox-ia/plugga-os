@@ -1,14 +1,22 @@
 "use client";
 
-import type { ContractStatus } from "@plugga/shared";
-import { Check, ChevronDown, CircleCheck, SlidersHorizontal, Users, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, CircleCheck, IdCard, MapPin, SlidersHorizontal, Users, X, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { Modal, FecharModal } from "../modal";
-import { SITUACOES } from "./situacao-do-contrato";
+import { EMPRESAS_POR_ID } from "../../lib/organizacao";
+import { SELOS, type ChaveDoSelo } from "./situacao-do-contrato";
 import estilos from "./filtros-de-contratos.module.css";
 
-export type FiltrosAplicados = { ownerId: string; status: ContractStatus | "" };
+export type PeriodoDeContratos = "" | "30" | "90" | "365";
+export type FiltrosAplicados = { ownerId: string; selo: ChaveDoSelo | ""; companyId: "" | "plugga" | "waze"; periodo: PeriodoDeContratos };
+export const SEM_FILTROS: FiltrosAplicados = { ownerId: "", selo: "", companyId: "", periodo: "" };
+
+export const PERIODOS: { valor: PeriodoDeContratos; rotulo: string }[] = [
+  { valor: "30", rotulo: "Últimos 30 dias" },
+  { valor: "90", rotulo: "Últimos 90 dias" },
+  { valor: "365", rotulo: "Últimos 12 meses" },
+];
 type Opcao = { valor: string; rotulo: string };
 
 function Campo({ rotulo, icone: Icone, opcoes, valor, vazio, aoMudar }: {
@@ -65,8 +73,8 @@ export function FiltrosDeContratos({ responsaveis, valores, aoAplicar, aoFechar 
   aoAplicar: (filtros: FiltrosAplicados) => void;
   aoFechar: () => void;
 }) {
-  const [ownerId, setOwnerId] = useState(valores.ownerId);
-  const [status, setStatus] = useState<string>(valores.status);
+  const [rascunho, setRascunho] = useState<FiltrosAplicados>(valores);
+  const mudar = <K extends keyof FiltrosAplicados>(chave: K) => (valor: string) => setRascunho((atual) => ({ ...atual, [chave]: valor as FiltrosAplicados[K] }));
 
   return (
     <Modal rotulo="Filtros de contratos" largura="estreita" className={estilos.dialogo} aoFechar={aoFechar}>
@@ -82,14 +90,17 @@ export function FiltrosDeContratos({ responsaveis, valores, aoAplicar, aoFechar 
         </FecharModal>
       </header>
       <div className={estilos.corpo}>
-        <Campo rotulo="Responsável" icone={Users} opcoes={responsaveis} valor={ownerId} vazio="Todos" aoMudar={setOwnerId} />
-        <Campo rotulo="Estado" icone={CircleCheck} valor={status} vazio="Todos"
-          opcoes={(Object.keys(SITUACOES) as ContractStatus[]).map((chave) => ({ valor: chave, rotulo: SITUACOES[chave].rotuloCompleto }))}
-          aoMudar={setStatus} />
+        <Campo rotulo="Responsável" icone={Users} opcoes={responsaveis} valor={rascunho.ownerId} vazio="Todos" aoMudar={mudar("ownerId")} />
+        <Campo rotulo="Empresa" icone={MapPin} valor={rascunho.companyId} vazio="Todas as empresas"
+          opcoes={Object.values(EMPRESAS_POR_ID).map((empresa) => ({ valor: empresa.id, rotulo: empresa.nome }))} aoMudar={mudar("companyId")} />
+        <Campo rotulo="Período" icone={IdCard} valor={rascunho.periodo} vazio="Todo o período"
+          opcoes={PERIODOS.map((periodo) => ({ valor: periodo.valor, rotulo: periodo.rotulo }))} aoMudar={mudar("periodo")} />
+        <Campo rotulo="Estado" icone={CircleCheck} valor={rascunho.selo} vazio="Todos"
+          opcoes={(Object.keys(SELOS) as ChaveDoSelo[]).map((chave) => ({ valor: chave, rotulo: SELOS[chave].rotulo }))} aoMudar={mudar("selo")} />
       </div>
       <footer className={estilos.rodape}>
-        <button type="button" className={estilos.limpar} onClick={() => { setOwnerId(""); setStatus(""); aoAplicar({ ownerId: "", status: "" }); }}>Limpar filtros</button>
-        <button type="button" className={estilos.aplicar} onClick={() => aoAplicar({ ownerId, status: status as FiltrosAplicados["status"] })}>
+        <button type="button" className={estilos.limpar} onClick={() => { setRascunho(SEM_FILTROS); aoAplicar(SEM_FILTROS); }}>Limpar filtros</button>
+        <button type="button" className={estilos.aplicar} onClick={() => aoAplicar(rascunho)}>
           <SlidersHorizontal size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
           Aplicar filtros
         </button>
