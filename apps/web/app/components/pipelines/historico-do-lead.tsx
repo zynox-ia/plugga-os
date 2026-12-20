@@ -60,6 +60,8 @@ function EventoDoHistorico({ entrada }: { entrada: DealHistoryEntry }) {
     return valor(conteudo);
   };
   const prioridade = entrada.kind === "priority_changed" ? (entrada.toPriority ? PRIORIDADES[entrada.toPriority] : "Sem prioridade") : null;
+  /** Voltar de etapa exige motivo: a API grava no mesmo evento (field "note"). */
+  const motivoDoRetorno = entrada.kind === "stage_changed" && entrada.field === "note" && typeof entrada.after === "string" ? entrada.after : null;
   let detalhe: React.ReactNode = null;
   if (anotacao) detalhe = <div className={`${estilos.detalhe} ${estilos.anotacao}`}>{valor(entrada.after)}</div>;
   else if (entrada.kind === "reopened" && typeof entrada.after === "string" && entrada.after) detalhe = <div className={`${estilos.detalhe} ${estilos.anotacao}`}>{entrada.after}</div>;
@@ -74,6 +76,7 @@ function EventoDoHistorico({ entrada }: { entrada: DealHistoryEntry }) {
       <div className={estilos.texto}>
         <h4 className={estilos.titulo}>{tituloDoEvento(entrada)}</h4>
         <p className={estilos.meta}>{nome} · <time dateTime={entrada.occurredAt} title={formatarDataHora(entrada.occurredAt)}>{formatarHoraHistorico(entrada.occurredAt)}</time></p>
+        {motivoDoRetorno ? <p className={estilos.motivo}>{motivoDoRetorno}</p> : null}
       </div>
       {detalhe}
     </div>
