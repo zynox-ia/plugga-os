@@ -68,9 +68,9 @@ export function NovoClienteModal({ responsaveis, aoCriar, aoVerCadastro, aoCance
 
   return <>
     <ModalPadrao titulo="Novo cliente" subtitulo="Cadastre os dados básicos. O restante você completa na ficha do cliente." icone={UserPlus} larguraDoModal={608} larguraNoMobile={358}
-      aoFechar={aoCancelar} saidaAnimada={false} onSubmit={salvar} rotuloDoFechar="Fechar"
+      aoFechar={aoCancelar} saidaAnimada={false} onSubmit={salvar} rotuloDoFechar="Fechar" rodapeCheioNoMobile
       rodape={<>
-        <button type="button" className={m.texto} onClick={aoCancelar}>Cancelar</button>
+        <button type="button" className={`${m.texto} ${m.soDesktop}`} onClick={aoCancelar}>Cancelar</button>
         <button type="submit" className={m.primario} disabled={enviando}><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{enviando ? "Cadastrando…" : "Cadastrar cliente"}</button>
       </>}>
       {erro && Object.keys(erro.porCampo).length === 0 ? <p className={`${m.aviso} ${m.avisoErro}`} role="alert">{erro.mensagem}</p> : null}

@@ -115,6 +115,8 @@
 
 /* ---------- Corpo e rodapé ---------- */
 
+.corpo > * { flex-shrink: 0; }
+
 .corpo {
   display: flex;
   flex: 1 1 auto;
@@ -337,7 +339,10 @@
 .opcaoPessoa strong { font-size: 14px; font-weight: 600; line-height: 16.8px; }
 .opcaoPessoa small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
 
-/* ---------- Mobile ---------- */
+/* ---------- Mobile: folha com alça (Figma 328:315651 e 328:315126) ---------- */
+
+.alca { display: none; }
+.soDesktop { display: inline-flex; }
 
 @media (max-width: 640px) {
   .dialogo:global(.modal) {
@@ -345,8 +350,17 @@
     border-radius: 24px;
   }
 
-  .corpo { padding-inline: 20px; }
+  .alca { display: flex; flex: 0 0 auto; justify-content: center; padding: 10px 0 4px; }
+  .alca::before { width: 40px; height: 4px; border-radius: 2px; background: #cadcdb; content: ""; }
+
   .cabecalho,
-  .cabecalhoGrande { padding-inline: 20px; }
-  .rodape { padding-inline: 20px; }
+  .cabecalhoGrande { gap: 12px; padding: 8px 16px 14px; }
+  .cabecalho { gap: 14px; }
+  .cabecalhoGrande .titulo { font-size: 22px; }
+  .cabecalhoGrande .subtitulo { font-size: 12px; }
+  .corpo { padding: 18px 16px 20px; }
+  .cabecalhoGrande + .corpo { gap: 12px; padding: 4px 16px 16px; }
+  .rodape { padding: 12px 16px 16px; }
+  .rodapeCheio > .primario { flex: 1 1 auto; }
+  .soDesktop { display: none; }
 }

@@ -29,6 +29,7 @@ export function ModalPadrao({
   className = "",
   rodape,
   rodapeEntre = false,
+  rodapeCheioNoMobile = false,
   rotuloDoFechar = "Fechar",
   onSubmit,
   children,
@@ -46,6 +47,8 @@ export function ModalPadrao({
   className?: string;
   rodape?: ReactNode;
   rodapeEntre?: boolean;
+  /** No mobile o botão principal do rodapé ocupa a largura toda. */
+  rodapeCheioNoMobile?: boolean;
   rotuloDoFechar?: string;
   /** Com `onSubmit`, corpo e rodapé ficam dentro de um `<form>`. */
   onSubmit?: ComponentProps<"form">["onSubmit"];
@@ -61,6 +64,7 @@ export function ModalPadrao({
   }, [larguraDoModal, larguraNoMobile]);
   const conteudo = (
     <>
+      <div className={estilos.alca} aria-hidden="true" />
       <div className={`${estilos.cabecalho} ${grande ? estilos.cabecalhoGrande : ""}`}>
         <span className={estilos.icone} aria-hidden="true"><Icone size={grande ? 22 : 18} strokeWidth={1.3} absoluteStrokeWidth /></span>
         <div className={estilos.titulos}>
@@ -72,7 +76,7 @@ export function ModalPadrao({
         </button>}</FecharModal>
       </div>
       <div className={estilos.corpo}>{children}</div>
-      {rodape ? <div className={`${estilos.rodape} ${rodapeEntre ? estilos.rodapeEntre : ""}`}>{rodape}</div> : null}
+      {rodape ? <div className={`${estilos.rodape} ${rodapeEntre ? estilos.rodapeEntre : ""} ${rodapeCheioNoMobile ? estilos.rodapeCheio : ""}`}>{rodape}</div> : null}
     </>
   );
 
