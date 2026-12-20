@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EstadoInvalido, RequisicaoInvalida } from "../common/errors/dominio";
-import { exigeAtividadeCancelavel, exigeRodadaAberta, janelaManaus, normalizarLocal, validarAgenda } from "./atividades.rules";
+import { diasParado, exigeAtividadeCancelavel, exigeRodadaAberta, janelaManaus, limiarDeNegocioParado, normalizarLocal, validarAgenda } from "./atividades.rules";
 
 describe("atividades: estado, CAS e agenda", () => {
   it("recusa versão antiga e rodada encerrada antes de alterar dados", () => {
@@ -29,5 +29,20 @@ describe("atividades: estado, CAS e agenda", () => {
     expect(normalizarLocal(null)).toBeNull();
     expect(normalizarLocal("   ")).toBeNull();
     expect(normalizarLocal("  Escritório da obra  ")).toBe("Escritório da obra");
+  });
+  it("negócio parado: último movimento é o mais recente entre criação e atividades; dias inteiros", () => {
+    const agora = new Date("2026-12-20T12:00:00Z");
+    expect(diasParado(new Date("2026-12-01T00:00:00Z"), [], agora)).toMatchObject({ dias: 19, ultimoMovimento: new Date("2026-12-01T00:00:00Z") });
+    const comAtividade = diasParado(new Date("2026-11-01T00:00:00Z"), [new Date("2026-12-05T14:00:00Z"), new Date("2026-12-02T14:00:00Z")], agora);
+    expect(comAtividade.ultimoMovimento).toEqual(new Date("2026-12-05T14:00:00Z"));
+    expect(comAtividade.dias).toBe(14);
+    expect(diasParado(new Date("2026-12-21T00:00:00Z"), [], agora).dias).toBe(0);
+  });
+  it("limiar de parado: mais de 7 dias inteiros = último movimento até 8 dias atrás", () => {
+    const agora = new Date("2026-12-20T12:00:00Z");
+    const limiar = limiarDeNegocioParado(agora, 7);
+    expect(limiar.toISOString()).toBe("2026-12-12T12:00:00.000Z");
+    expect(diasParado(limiar, [], agora).dias).toBe(8);
+    expect(diasParado(new Date(limiar.getTime() + 1), [], agora).dias).toBe(7);
   });
 });

@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  cancelActivityRequestSchema, completeActivityRequestSchema, createActivityRequestSchema, listActivitiesQuerySchema,
+  cancelActivityRequestSchema, completeActivityRequestSchema, createActivityRequestSchema, listActivitiesQuerySchema, listStalledDealsQuerySchema,
   type Activity, type ActivityTarget,
 } from "@plugga/shared";
 import { PrismaAtividadesRepository } from "../src/atividades/prisma-atividades.repository";
@@ -82,7 +82,7 @@ describe.skipIf(process.env.RUN_ACTIVITIES_INTEGRATION_TESTS !== "true")("ativid
     await db.activityRound.deleteMany({ where: { activityId: { in: ids } } });
     await db.activity.deleteMany({ where: { id: { in: ids } } });
     await db.leadDocument.deleteMany({ where: { dealId: { in: [dealId, otherDealId].filter(Boolean) } } });
-    await db.deal.deleteMany({ where: { title: prefix } });
+    await db.deal.deleteMany({ where: { title: { startsWith: prefix } } });
     if (pipelineId) await db.pipeline.delete({ where: { id: pipelineId } });
     if (clientId) await db.client.delete({ where: { id: clientId } });
     await db.user.deleteMany({ where: { email: { startsWith: prefix } } });
@@ -147,6 +147,26 @@ describe.skipIf(process.env.RUN_ACTIVITIES_INTEGRATION_TESTS !== "true")("ativid
     expect(listed.activities.map((i) => i.id)).toContain(a.id);
     const open = await as(member, () => repo.list(listActivitiesQuerySchema.parse({ scope: "target", dealId, bucket: "overdue", limit: 100 }), member));
     expect(open.activities.map((i) => i.id)).not.toContain(a.id);
+  });
+
+  it("negócios parados: só abertos, sem atividade por vir e com último movimento há mais de 7 dias", async () => {
+    const stage = (await db.pipelineStage.findFirstOrThrow({ where: { pipelineId } })).id;
+    const old = new Date(Date.now() - 20 * 86_400_000);
+    const deal = (title: string, createdAt: Date, status: "open" | "lost" = "open") => db.deal.create({ data: { title: `${prefix} ${title}`, pipelineId, stageId: stage, ownerId: member.id, createdAt, status } });
+    const parado = await deal("parado", old); const recente = await deal("recente", new Date()); const perdido = await deal("perdido", old, "lost");
+    const agendado = await deal("agendado", old);
+    await as(member, () => repo.create({ ...input({ kind: "deal", dealId: agendado.id }), startsAt: new Date(Date.now() + 86_400_000).toISOString(), dueAt: new Date(Date.now() + 2 * 86_400_000).toISOString() }, member));
+    const feito = await deal("feito-recente", old);
+    const a = await as(member, () => repo.create({ ...input({ kind: "deal", dealId: feito.id }), startsAt: new Date(Date.now() - 3 * 86_400_000).toISOString(), dueAt: new Date(Date.now() - 3 * 86_400_000).toISOString() }, member));
+    await as(member, () => repo.complete(a.id, done(a), member));
+    const lista = await as(member, () => repo.stalledDeals(listStalledDealsQuerySchema.parse({ limit: 200 }), member));
+    const ids = lista.deals.map((d) => d.dealId);
+    expect(ids).toContain(parado.id);
+    expect(ids).not.toEqual(expect.arrayContaining([recente.id])); expect(ids).not.toContain(perdido.id);
+    expect(ids).not.toContain(agendado.id); expect(ids).not.toContain(feito.id);
+    expect(lista.deals.find((d) => d.dealId === parado.id)).toMatchObject({ daysIdle: 20, ownerId: member.id, pipelineId });
+    await expect(as(member, () => repo.stalledDeals(listStalledDealsQuerySchema.parse({ scope: "team" }), member))).rejects.toBeInstanceOf(AcessoNegado);
+    await expect(as(outsider, () => repo.stalledDeals(listStalledDealsQuerySchema.parse({}), outsider))).rejects.toBeInstanceOf(NaoEncontrado);
   });
 
   it("falha depois da escrita da próxima atividade reverte toda a conclusão", async () => {

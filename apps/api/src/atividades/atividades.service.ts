@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { CancelActivityRequest, CompleteActivityRequest, CreateActivityRequest, ListActivitiesQuery, ListActivityHistoryQuery, UpdateActivityRequest } from "@plugga/shared";
+import type { CancelActivityRequest, CompleteActivityRequest, CreateActivityRequest, ListActivitiesQuery, ListActivityHistoryQuery, ListStalledDealsQuery, UpdateActivityRequest } from "@plugga/shared";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { AtividadesRepository } from "./atividades.repository";
 
@@ -12,5 +12,6 @@ export class AtividadesService {
   update(id: string, input: UpdateActivityRequest, principal: AuthPrincipal) { return this.repository.update(id, input, principal); }
   complete(id: string, input: CompleteActivityRequest, principal: AuthPrincipal) { return this.repository.complete(id, input, principal); }
   cancel(id: string, input: CancelActivityRequest, principal: AuthPrincipal) { return this.repository.cancel(id, input, principal); }
+  stalledDeals(query: ListStalledDealsQuery, principal: AuthPrincipal) { return this.repository.stalledDeals(query, principal); }
   history(id: string, query: ListActivityHistoryQuery, principal: AuthPrincipal) { return this.repository.history(id, query, principal); }
 }

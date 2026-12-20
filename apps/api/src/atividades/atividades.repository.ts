@@ -1,6 +1,6 @@
 import type {
   Activity, ActivityHistoryResponse, CancelActivityRequest, CompleteActivityRequest, CompleteActivityResponse, CreateActivityRequest,
-  ListActivitiesQuery, ListActivitiesResponse, ListActivityHistoryQuery, UpdateActivityRequest,
+  ListActivitiesQuery, ListActivitiesResponse, ListActivityHistoryQuery, ListStalledDealsQuery, ListStalledDealsResponse, UpdateActivityRequest,
 } from "@plugga/shared";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 
@@ -11,5 +11,6 @@ export abstract class AtividadesRepository {
   abstract update(id: string, input: UpdateActivityRequest, principal: AuthPrincipal): Promise<Activity>;
   abstract complete(id: string, input: CompleteActivityRequest, principal: AuthPrincipal): Promise<CompleteActivityResponse>;
   abstract cancel(id: string, input: CancelActivityRequest, principal: AuthPrincipal): Promise<Activity>;
+  abstract stalledDeals(query: ListStalledDealsQuery, principal: AuthPrincipal): Promise<ListStalledDealsResponse>;
   abstract history(id: string, query: ListActivityHistoryQuery, principal: AuthPrincipal): Promise<ActivityHistoryResponse>;
 }

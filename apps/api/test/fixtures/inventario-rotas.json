@@ -145,6 +145,21 @@
     ]
   },
   {
+    "metodo": "GET",
+    "caminho": "/atividades/negocios-parados",
+    "controller": "AtividadesController.stalledDeals",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.pipelines",
+      "tela:crm.clientes",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
     "metodo": "POST",
     "caminho": "/auth/accept-invite",
     "controller": "AuthController.acceptInvite",

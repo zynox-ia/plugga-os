@@ -1,8 +1,8 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import {
-  cancelActivityRequestSchema, completeActivityRequestSchema, createActivityRequestSchema, listActivitiesQuerySchema, listActivityHistoryQuerySchema, updateActivityRequestSchema,
-  type CancelActivityRequest, type CompleteActivityRequest, type CreateActivityRequest, type ListActivitiesQuery, type ListActivityHistoryQuery, type UpdateActivityRequest,
+  cancelActivityRequestSchema, completeActivityRequestSchema, createActivityRequestSchema, listActivitiesQuerySchema, listActivityHistoryQuerySchema, listStalledDealsQuerySchema, updateActivityRequestSchema,
+  type CancelActivityRequest, type CompleteActivityRequest, type CreateActivityRequest, type ListActivitiesQuery, type ListActivityHistoryQuery, type ListStalledDealsQuery, type UpdateActivityRequest,
 } from "@plugga/shared";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { Departamento, Tela } from "../core/auth/acesso.decorator";
@@ -30,6 +30,12 @@ export class AtividadesController {
   @Get()
   list(@Query(new ZodValidationPipe(listActivitiesQuerySchema)) query: ListActivitiesQuery, @CurrentPrincipal() principal: AuthPrincipal) {
     return this.service.list(query, principal);
+  }
+
+  /** Antes de ":id": "negocios-parados" não é um UUID. */
+  @Get("negocios-parados")
+  stalledDeals(@Query(new ZodValidationPipe(listStalledDealsQuerySchema)) query: ListStalledDealsQuery, @CurrentPrincipal() principal: AuthPrincipal) {
+    return this.service.stalledDeals(query, principal);
   }
 
   @Get(":id")

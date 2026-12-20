@@ -15,6 +15,25 @@ export function normalizarLocal(local: string | null | undefined): string | null
   return texto ? texto : null;
 }
 
+const DIA_EM_MS = 86_400_000;
+
+/**
+ * "Parado há mais de N dias" conta dias inteiros (a tela mostra "parado há 8 dias"): o último
+ * movimento tem de ser de até (N + 1) dias atrás. Devolve esse instante-limite, inclusive.
+ */
+export function limiarDeNegocioParado(agora: Date, dias: number): Date {
+  return new Date(agora.getTime() - (dias + 1) * DIA_EM_MS);
+}
+
+/**
+ * Último movimento do negócio: o mais recente entre a criação e as atividades não canceladas
+ * (conclusão, ou o prazo se ainda aberta). Dias inteiros desde então.
+ */
+export function diasParado(criadoEm: Date, momentosDasAtividades: readonly Date[], agora: Date): { ultimoMovimento: Date; dias: number } {
+  const ultimoMovimento = new Date(Math.max(criadoEm.getTime(), ...momentosDasAtividades.map((momento) => momento.getTime())));
+  return { ultimoMovimento, dias: Math.max(0, Math.floor((agora.getTime() - ultimoMovimento.getTime()) / DIA_EM_MS)) };
+}
+
 export function validarAgenda(startsAt: Date, dueAt: Date): void {
   if (!Number.isFinite(startsAt.getTime()) || !Number.isFinite(dueAt.getTime()) || dueAt < startsAt) {
     throw new RequisicaoInvalida("Confira o horário da atividade.", [{ campo: "dueAt", problema: "o fim não pode ser anterior ao início" }]);

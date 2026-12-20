@@ -2,9 +2,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import {
-  activityHistoryResponseSchema, alcancaTela, completeActivityResponseSchema, listActivitiesResponseSchema,
+  activityHistoryResponseSchema, alcancaTela, completeActivityResponseSchema, listActivitiesResponseSchema, listStalledDealsResponseSchema,
   type Activity, type ActivityTarget, type CompleteActivityRequest, type CancelActivityRequest, type CompleteActivityResponse,
-  type CreateActivityRequest, type ListActivitiesQuery, type ListActivityHistoryQuery, type UpdateActivityRequest,
+  type CreateActivityRequest, type ListActivitiesQuery, type ListActivityHistoryQuery, type ListStalledDealsQuery, type UpdateActivityRequest,
 } from "@plugga/shared";
 import { AcessoNegado, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
 import type { AuthPrincipal } from "../core/auth/auth.types";
@@ -15,7 +15,7 @@ import { AuditAppender } from "../audit/audit-appender";
 import { aoConcluirTarefaDoProcesso } from "../processo-solar/automacoes-solar";
 import { travarPipelines } from "../pipelines/travar-pipelines";
 import { AtividadesRepository } from "./atividades.repository";
-import { exigeAtividadeCancelavel, exigeRodadaAberta, janelaManaus, normalizarLocal, validarAgenda } from "./atividades.rules";
+import { diasParado, exigeAtividadeCancelavel, exigeRodadaAberta, janelaManaus, limiarDeNegocioParado, normalizarLocal, validarAgenda } from "./atividades.rules";
 import { actor, INCLUDE_ATIVIDADE, registrarMudancaDeAtividade, target, view, type Row } from "./atividades.persistence";
 
 const notFound = () => new NaoEncontrado("Atividade não encontrada.");
@@ -143,6 +143,42 @@ export class PrismaAtividadesRepository extends AtividadesRepository {
       await this.cas(tx, id, input.version, {});
       await tx.activityRound.update({ where: { id: round.id }, data: { status: "cancelled", endedAt: now, endReason: "cancelled", cancelReason: input.reason.trim() } });
       return this.record(tx, id, "cancelled", current, now);
+    });
+  }
+
+  async stalledDeals(query: ListStalledDealsQuery, principal: AuthPrincipal) {
+    return this.prisma.comContexto(async (tx) => {
+      const current = await this.principal(tx, principal);
+      if (!alcancaTela(current.acesso, "crm.pipelines")) throw notFound();
+      if (query.scope === "team" && !gerenciaRegistros(current, "crm", ["crm.pipelines"])) {
+        throw new AcessoNegado("Somente a gestão pode consultar os negócios da equipe.");
+      }
+      const now = new Date(); const limiar = limiarDeNegocioParado(now, query.days);
+      const rows = await tx.$queryRaw<{ id: string; title: string; stage_name: string; pipeline_id: string; pipeline_name: string; owner_id: string; owner_name: string | null; created_at: Date; last_at: Date | null }[]>(Prisma.sql`
+        SELECT d.id, d.title, s.name AS stage_name, p.id AS pipeline_id, p.name AS pipeline_name, d.owner_id, u.name AS owner_name, d.created_at, m.last_at
+        FROM public.deals d
+        JOIN public.pipeline_stages s ON s.id = d.stage_id
+        JOIN public.pipelines p ON p.id = d.pipeline_id
+        LEFT JOIN public.users u ON u.id = d.owner_id
+        LEFT JOIN LATERAL (
+          SELECT MAX(COALESCE(r.completed_at, r.due_at)) AS last_at
+          FROM public.activities a JOIN public.activity_rounds r ON r.activity_id = a.id AND r.number = a.current_round_number
+          WHERE a.deal_id = d.id AND r.status <> 'cancelled'
+        ) m ON true
+        WHERE d.status = 'open'
+          ${query.scope === "mine" ? Prisma.sql`AND d.owner_id = ${current.id}::uuid` : Prisma.empty}
+          AND NOT EXISTS (
+            SELECT 1 FROM public.activities a2 JOIN public.activity_rounds r2 ON r2.activity_id = a2.id AND r2.number = a2.current_round_number
+            WHERE a2.deal_id = d.id AND r2.ended_at IS NULL AND r2.due_at >= ${now}
+          )
+          AND GREATEST(d.created_at, COALESCE(m.last_at, d.created_at)) <= ${limiar}
+        ORDER BY GREATEST(d.created_at, COALESCE(m.last_at, d.created_at)) ASC, d.id ASC
+        LIMIT ${query.limit}`);
+      return listStalledDealsResponseSchema.parse({ deals: rows.map((row) => {
+        const { ultimoMovimento, dias } = diasParado(row.created_at, row.last_at ? [row.last_at] : [], now);
+        return { dealId: row.id, title: row.title, stageName: row.stage_name, pipelineId: row.pipeline_id, pipelineName: row.pipeline_name,
+          ownerId: row.owner_id, ownerName: row.owner_name, lastActivityAt: ultimoMovimento.toISOString(), daysIdle: dias };
+      }) });
     });
   }
 

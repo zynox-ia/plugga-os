@@ -74,6 +74,18 @@ export const listActivitiesQuerySchema = z.object({
 export type ListActivitiesQuery = z.infer<typeof listActivitiesQuerySchema>;
 export const listActivitiesResponseSchema = z.object({ activities: z.array(activitySchema), nextCursor: uuid.nullable() });
 export type ListActivitiesResponse = z.infer<typeof listActivitiesResponseSchema>;
+/** Negócios abertos sem atividade há mais de `days` dias (padrão 7): sem atividade por vir e o último movimento mais antigo que o limite. */
+export const listStalledDealsQuerySchema = z.object({
+  scope: z.enum(["mine", "team"]).default("mine"), days: z.coerce.number().int().min(1).max(365).default(7), limit: z.coerce.number().int().min(1).max(200).default(100),
+}).strict();
+export type ListStalledDealsQuery = z.infer<typeof listStalledDealsQuerySchema>;
+export const stalledDealSchema = z.object({
+  dealId: uuid, title: z.string(), stageName: z.string(), pipelineId: uuid, pipelineName: z.string(),
+  ownerId: uuid, ownerName: z.string().nullable(), lastActivityAt: isoDate, daysIdle: z.number().int().nonnegative(),
+});
+export type StalledDeal = z.infer<typeof stalledDealSchema>;
+export const listStalledDealsResponseSchema = z.object({ deals: z.array(stalledDealSchema) });
+export type ListStalledDealsResponse = z.infer<typeof listStalledDealsResponseSchema>;
 export const completeActivityResponseSchema = z.object({ activity: activitySchema, nextActivity: activitySchema.nullable() });
 export type CompleteActivityResponse = z.infer<typeof completeActivityResponseSchema>;
 export const activityHistoryResponseSchema = z.object({ entries: z.array(activityHistoryEntrySchema), nextCursor: uuid.nullable() });
