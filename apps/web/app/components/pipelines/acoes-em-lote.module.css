@@ -120,3 +120,60 @@
 .opcao[data-highlighted] { background: rgba(0, 175, 136, 0.08); }
 .opcao[data-state="checked"] { background: #edfaf5; }
 .marca { display: inline-flex; color: #007c5f; }
+
+/* Editar etiquetas em lote (Figma 245:101572): linha com nome, explicação e selo do modo. */
+.linhaEtiqueta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 14px;
+}
+
+.linhaEtiqueta + .linhaEtiqueta { border-top: 1px solid #cadcdb; }
+
+.textos { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+
+.textos strong,
+.textos span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.textos strong {
+  color: #003333;
+  font-family: var(--font-base), sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 16.8px;
+}
+
+.textos span {
+  color: #596e6e;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.4px;
+}
+
+/* Plugga/Selo: 18 px, raio 6, 10/16 600. Clicar alterna o modo da etiqueta. */
+.selo {
+  flex: 0 0 auto;
+  height: 18px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 6px;
+  font-family: var(--font-base), sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: filter 140ms ease;
+}
+
+.selo:hover { filter: brightness(0.96); }
+.selo:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.selo[data-modo="adicionar"] { color: #03654d; background: #edfaf5; }
+.selo[data-modo="manter"] { color: #465a5a; background: #dfefef; }
+.selo[data-modo="remover"] { color: #b42318; background: #fdecea; }

@@ -27,6 +27,7 @@ import { camposPersonalizadosNaLista, csvNegocios, filtrarNegociosLista, ordenar
 import { useSessionUser } from "../../lib/use-session-user";
 import { AlterarResponsavelEmLote } from "./alterar-responsavel-em-lote";
 import { MenuDoNegocio } from "./cartao-de-negocio";
+import { EditarEtiquetasEmLote } from "./editar-etiquetas-em-lote";
 import type { AcoesDoNegocio } from "./quadro-do-pipeline";
 import styles from "./lista-de-negocios.module.css";
 
@@ -46,7 +47,7 @@ type Lote = { tipo: "owner" | "tag" | "stage" | "priority"; valor: string };
 
 const ROTULO_DA_ACAO: Record<Lote["tipo"], string> = {
   owner: "Trocar responsável",
-  tag: "Adicionar etiqueta",
+  tag: "Editar etiquetas",
   stage: "Mover de etapa",
   priority: "Definir prioridade",
 };
@@ -165,6 +166,7 @@ export function ListaDeNegocios({
   const [aplicando, setAplicando] = useState(false);
   const [pagina, setPagina] = useState(1);
   const [alterandoResponsavel, setAlterandoResponsavel] = useState(false);
+  const [editandoEtiquetas, setEditandoEtiquetas] = useState(false);
   const raiz = useRef<HTMLDivElement>(null);
   // Entrada (PLU-325): topo da tabela, linhas em cascata (com teto) e as
   // etapas saltando no fim. Só na montagem: filtrar, ordenar e paginar não re-animam.
@@ -238,13 +240,16 @@ export function ListaDeNegocios({
       if (podeAtribuir) setAlterandoResponsavel(true);
       return;
     }
+    // Editar etiquetas abre o pop-up "Editar etiquetas em lote" (Figma 245:101572).
+    if (lote.tipo === "tag") {
+      setEditandoEtiquetas(true);
+      return;
+    }
     if (!lote.valor || marcados.length === 0) return;
     const acao: BulkDealsAction =
-      lote.tipo === "tag"
-        ? { type: "tag", tagId: lote.valor }
-        : lote.tipo === "stage"
-          ? { type: "stage", stageId: lote.valor }
-          : { type: "priority", priority: lote.valor === "sem-prioridade" ? null : lote.valor as "urgente" | "medio" | "normal" };
+      lote.tipo === "stage"
+        ? { type: "stage", stageId: lote.valor }
+        : { type: "priority", priority: lote.valor === "sem-prioridade" ? null : lote.valor as "urgente" | "medio" | "normal" };
     setAplicando(true);
     const ok = await acoes.emLote(marcados, acao);
     setAplicando(false);
@@ -477,13 +482,13 @@ export function ListaDeNegocios({
             <SeletorDoLote rotulo="Ação em lote" valor={lote.tipo} aoMudar={(tipo) => setLote({ tipo: tipo as Lote["tipo"], valor: "" })} opcoes={tiposDeAcao} />
           </div>
           <div className={styles.barraDestino}>
-            {lote.tipo === "owner" ? null : (
+            {lote.tipo === "owner" || lote.tipo === "tag" ? null : (
               <SeletorDoLote rotulo="Destino da ação" valor={lote.valor} aoMudar={(valor) => setLote((atual) => ({ ...atual, valor }))} opcoes={opcoesDoLote} placeholder="Escolha…" comPonto={lote.tipo === "stage"} />
             )}
             <button
               type="button"
               className={styles.aplicar}
-              disabled={aplicando || (lote.tipo === "owner" ? !podeAtribuir : !lote.valor)}
+              disabled={aplicando || (lote.tipo === "owner" ? !podeAtribuir : lote.tipo === "tag" ? false : !lote.valor)}
               onClick={aplicarLote}
             >
               <Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
@@ -507,6 +512,22 @@ export function ListaDeNegocios({
             return ok;
           }}
           aoVoltar={() => setAlterandoResponsavel(false)}
+        />
+      ) : null}
+
+      {editandoEtiquetas && marcados.length > 0 ? (
+        <EditarEtiquetasEmLote
+          negocios={negocios.filter((n) => marcados.includes(n.id))}
+          etiquetas={pipeline.tags}
+          aoAplicar={async (etiquetaIds) => {
+            // A API de lote adiciona uma etiqueta por chamada.
+            for (const tagId of etiquetaIds) {
+              if (!(await acoes.emLote(marcados, { type: "tag", tagId }))) return false;
+            }
+            setSelecionados(new Set());
+            return true;
+          }}
+          aoVoltar={() => setEditandoEtiquetas(false)}
         />
       ) : null}
     </div>

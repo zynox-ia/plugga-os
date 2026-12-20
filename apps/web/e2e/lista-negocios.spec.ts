@@ -31,7 +31,7 @@ test.beforeAll(async ({ request, baseURL }) => {
     stages: [
       { name: "Entrada", color: "#0077FF", staleAfterDays: null, asksClientConversion: false },
       { name: "Proposta", color: "#00A3FF", staleAfterDays: null, asksClientConversion: false },
-    ], tags: [], lossReasons: [{ name: "Sem interesse", asksRevisitDate: false }], members: [],
+    ], tags: [{ name: "Alta prioridade", color: "#00AF88" }, { name: "Indicação", color: "#007C5F" }], lossReasons: [{ name: "Sem interesse", asksRevisitDate: false }], members: [],
   });
   // A API limita 60 mutações por minuto e IP, e o beforeAll volta a rodar no worker que
   // reinicia após uma falha: com um cliente, são 29 criações por rodada, e duas cabem no limite.
@@ -420,4 +420,34 @@ test("trocar responsável em lote abre o pop-up Alterar responsável e envia a a
   expect(corpo.dealIds).toHaveLength(2);
   await expect(popup).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Ações em lote" })).toHaveCount(0);
+});
+
+test("editar etiquetas em lote adiciona só as etiquetas marcadas como Adicionar e esconde Remover", async ({ page }) => {
+  await page.goto(`/comercial/pipelines?pipeline=${pipeline.id}&visao=lista`);
+  await page.getByRole("button", { name: "Selecionar negócios", exact: true }).click();
+  const caixas = page.locator("tbody").getByRole("checkbox");
+  await caixas.nth(0).check();
+  await caixas.nth(1).check();
+  await caixas.nth(2).check();
+  await page.getByRole("combobox", { name: "Ação em lote" }).click();
+  await page.getByRole("option", { name: "Editar etiquetas" }).click();
+  await page.getByRole("button", { name: "Aplicar", exact: true }).click();
+  const popup = page.getByRole("dialog", { name: "Editar etiquetas em lote", exact: true });
+  await expect(popup).toBeVisible();
+  await expect(popup.getByText("As mudanças valem para os 3 negócios selecionados.")).toBeVisible();
+  await expect(popup.getByRole("listitem")).toHaveCount(2);
+  const aplicar = popup.getByRole("button", { name: "Aplicar etiquetas", exact: true });
+  await expect(aplicar).toBeDisabled();
+  const alta = popup.getByRole("button", { name: /^Alta prioridade: Manter/ });
+  await alta.click();
+  await expect(popup.getByRole("button", { name: /^Alta prioridade: Adicionar/ })).toBeVisible();
+  await expect(popup.getByText("Adicionar aos três negócios", { exact: true })).toBeVisible();
+  await expect(popup.getByText("Remover", { exact: true })).toHaveCount(0);
+  await expect(aplicar).toBeEnabled();
+  const chamadas: unknown[] = [];
+  await page.route("**/api/leads/lote", (route) => { chamadas.push(route.request().postDataJSON()); return route.fulfill({ json: { deals: [] } }); });
+  await aplicar.click();
+  await expect(popup).toHaveCount(0);
+  expect(chamadas).toHaveLength(1);
+  expect((chamadas[0] as { action: { type: string } }).action.type).toBe("tag");
 });

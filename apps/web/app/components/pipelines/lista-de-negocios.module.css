@@ -654,6 +654,7 @@
   .barraDestino { display: flex; align-items: center; gap: 8px; }
   .barraDestino .seletor { flex: 1 1 auto; min-width: 0; }
   .aplicar { flex: 0 0 auto; padding: 0 16px; }
+  .barraDestino > .aplicar:only-child { flex: 1 1 auto; }
   .limparCelular { display: inline-flex; }
   .limparDesktop { display: none; }
   .barraTopo .contagem { flex: 1 1 auto; min-width: 0; }

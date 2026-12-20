@@ -44,7 +44,7 @@ export function AlterarResponsavelEmLote({
   return (
     <PopupDeConfirmacao
       titulo="Alterar responsável"
-      mensagem={total === 1 ? "O negócio selecionado passa para o novo responsável." : `Os ${total} negócios selecionados passam para o novo responsável.`}
+      mensagem={total === 1 ? <>O negócio selecionado passa <br />para o novo responsável.</> : <>Os {total} negócios selecionados passam <br />para o novo responsável.</>}
       tom="sucesso"
       icone={Users}
       rotuloDaAcao={enviando ? "Transferindo…" : "Transferir negócios"}
