@@ -4,7 +4,7 @@ import { activitySchema } from "@plugga/shared";
 import { proximaAtividade } from "../app/lib/proxima-atividade.ts";
 
 const id = (numero: number) => `10000000-0000-4000-8000-${String(numero).padStart(12, "0")}`;
-function atividade(numero: number, dueAt: string, status: "todo" | "doing" | "done" = "todo") {
+function atividade(numero: number, dueAt: string | null, status: "todo" | "doing" | "done" = "todo") {
   const actor = { type: "user", id: id(99) };
   const inicio = "2026-11-01T12:00:00.000Z";
   return activitySchema.parse({
@@ -30,4 +30,11 @@ test("desempate por identidade é estável e a seleção não reordena a lista r
   const entrada = [b, a];
   assert.equal(proximaAtividade(entrada)?.id, a.id);
   assert.deepEqual(entrada.map((item) => item.id), [b.id, a.id]);
+});
+
+test("atividade sem prazo fica depois das que têm prazo", () => {
+  const semPrazo = atividade(1, null);
+  const comPrazo = atividade(2, "2026-12-01T22:00:00.000Z");
+  assert.equal(proximaAtividade([semPrazo, comPrazo])?.id, comPrazo.id);
+  assert.equal(proximaAtividade([semPrazo])?.id, semPrazo.id);
 });
