@@ -15,6 +15,7 @@ import {
   type ClientContactInput,
   type ClientDealsResponse,
   type ClientDetail,
+  type ClientHistoryResponse,
   type ClientNote,
   type ClientDuplicateCandidatesResponse,
   type ClientOwnersResponse,
@@ -85,6 +86,12 @@ export class ClientesController {
   @Get(":id/negocios")
   deals(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<ClientDealsResponse> {
     return this.service.deals(id, principal);
+  }
+
+  /** Linha do tempo do cliente (item 54): contratos, propostas e atividades, do mais recente ao mais antigo. */
+  @Get(":id/historico")
+  history(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<ClientHistoryResponse> {
+    return this.service.history(id, principal);
   }
 
   /** Anotações do cliente (item 55): só leitura e criação, com autor e data. As 200 mais recentes. */

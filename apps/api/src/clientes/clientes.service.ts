@@ -3,6 +3,7 @@ import type {
   ClientContactInput,
   ClientDealsResponse,
   ClientDetail,
+  ClientHistoryResponse,
   ClientDuplicateCandidatesResponse,
   ClientNote,
   ClientOwnersResponse,
@@ -31,6 +32,7 @@ export class ClientesService {
   selecaoNegocio(query: ClientSelectionQuery, principal: AuthPrincipal): Promise<ClientSelectionResponse> { return this.repository.selecaoNegocio(query, principal); }
   get(id: string, principal: AuthPrincipal): Promise<ClientDetail> { return this.repository.get(id, principal); }
   deals(id: string, principal: AuthPrincipal): Promise<ClientDealsResponse> { return this.repository.deals(id, principal); }
+  history(clientId: string, principal: AuthPrincipal): Promise<ClientHistoryResponse> { return this.repository.history(clientId, principal); }
   listNotes(clientId: string, principal: AuthPrincipal): Promise<ListClientNotesResponse> { return this.repository.listNotes(clientId, principal); }
   addNote(clientId: string, input: CreateClientNoteRequest, principal: AuthPrincipal): Promise<ClientNote> { return this.repository.addNote(clientId, input, principal); }
   create(input: CreateClientRequest, principal: AuthPrincipal): Promise<CreateClientResponse> { return this.repository.create(input, principal); }

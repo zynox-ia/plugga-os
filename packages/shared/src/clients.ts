@@ -322,3 +322,35 @@ export type ClientNote = z.infer<typeof clientNoteSchema>;
 /** As 200 mais recentes, da mais nova para a mais antiga. */
 export const listClientNotesResponseSchema = z.object({ items: z.array(clientNoteSchema) });
 export type ListClientNotesResponse = z.infer<typeof listClientNotesResponseSchema>;
+
+// ---------------------------------------------------------------- histórico
+
+/**
+ * Linha do tempo do cliente (item 54): só leitura, montada de contratos, propostas e atividades que já existem.
+ * Cada fonte aparece conforme o acesso de quem lê: quem não tem a tela daquela fonte não vê os eventos dela.
+ */
+export const clientHistoryEventKinds = [
+  "contrato_criado", "contrato_assinado", "contrato_encerrado", "proposta_criada", "proposta_gerada", "atividade_criada", "atividade_concluida",
+] as const;
+export const clientHistoryEventKindSchema = z.enum(clientHistoryEventKinds);
+export type ClientHistoryEventKind = z.infer<typeof clientHistoryEventKindSchema>;
+
+export const clientHistoryEventSchema = z.object({
+  /** Estável entre leituras: "contrato:<id>:criado". Serve de chave na lista. */
+  id: z.string(),
+  kind: clientHistoryEventKindSchema,
+  source: z.enum(["contrato", "proposta", "atividade"]),
+  title: z.string(),
+  occurredAt: isoDate,
+  /** Quem fez, quando o registro guarda (proposta não guarda). */
+  author: clientOwnerSchema.nullable(),
+  /** Id do contrato, da proposta ou da atividade, para a tela abrir o registro. */
+  entityId: uuid,
+  /** O negócio da proposta ou da atividade; contrato não tem. */
+  dealId: uuid.nullable(),
+});
+export type ClientHistoryEvent = z.infer<typeof clientHistoryEventSchema>;
+
+/** Do mais recente ao mais antigo, até 100 eventos. */
+export const clientHistoryResponseSchema = z.object({ events: z.array(clientHistoryEventSchema) });
+export type ClientHistoryResponse = z.infer<typeof clientHistoryResponseSchema>;

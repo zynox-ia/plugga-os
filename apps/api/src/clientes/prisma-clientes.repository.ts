@@ -3,6 +3,7 @@ import { Prisma, type ActorType } from "@prisma/client";
 import {
   clientDealsResponseSchema,
   clientDetailSchema,
+  clientHistoryResponseSchema,
   clientNoteSchema,
   clientDuplicateCandidatesResponseSchema,
   clientOwnersResponseSchema,
@@ -15,6 +16,7 @@ import {
   type ClientContactInput,
   type ClientDealsResponse,
   type ClientDetail,
+  type ClientHistoryResponse,
   type ClientDuplicateCandidate,
   type ClientDuplicateCandidatesResponse,
   type ClientNote,
@@ -42,6 +44,7 @@ import { exigeAcessoATela, exigeAtribuicaoPermitida, gerenciaRegistros } from ".
 import { lerPerfilDeProcesso } from "../pipelines/solar-profile.rules";
 import { PrismaService } from "../prisma/prisma.service";
 import { ClientesRepository } from "./clientes.repository";
+import { montarHistoricoDoCliente } from "./historico-do-cliente.rules";
 import { camposInformados, paraAnotacao, paraDetalhe, paraItemDeLista, paraSelecaoDeNegocio, problemasDaEdicao } from "./clientes.rules";
 
 /** Digits-only comparison: formatting (spaces, dashes, DDI) must not hide a match. */
@@ -170,6 +173,52 @@ export class PrismaClientesRepository extends ClientesRepository {
         solar: lerPerfilDeProcesso(negocio.pipeline.processProfile)?.key === "solar_commercial",
         createdAt: negocio.createdAt.toISOString(),
       })),
+    });
+  }
+
+  async history(clientId: string, principal: AuthPrincipal): Promise<ClientHistoryResponse> {
+    exigeAcessoATela(principal, "crm.clientes");
+    const doCliente: Prisma.ActivityWhereInput = { OR: [{ clientId }, { deal: { clientId } }] };
+    const fontes = await this.prisma.comContexto(async (tx) => {
+      const cliente = await tx.client.findUnique({ where: { id: clientId }, select: { id: true } });
+      if (!cliente) return null;
+      // Cada fonte lê sob o acesso de quem pede (RLS): quem não tem a tela de contratos, por exemplo, não vê os eventos deles.
+      const [contratos, propostas, atividades] = await Promise.all([
+        tx.contract.findMany({
+          where: { clientId }, orderBy: { createdAt: "desc" }, take: 100,
+          select: { id: true, createdAt: true, signedAt: true, closedAt: true, owner: { select: { id: true, name: true } } },
+        }),
+        tx.leadProposal.findMany({
+          where: { deal: { clientId } }, orderBy: { createdAt: "desc" }, take: 100,
+          select: { id: true, number: true, dealId: true, createdAt: true, versions: { select: { version: true, createdAt: true } } },
+        }),
+        tx.activity.findMany({
+          where: doCliente, orderBy: { createdAt: "desc" }, take: 100,
+          select: {
+            id: true, title: true, dealId: true, createdAt: true, createdByType: true, createdById: true,
+            rounds: { where: { completedAt: { not: null } }, select: { id: true, completedAt: true, completedByType: true, completedById: true } },
+          },
+        }),
+      ]);
+      const ids = new Set<string>();
+      for (const atividade of atividades) {
+        if (atividade.createdByType === "user") ids.add(atividade.createdById);
+        for (const rodada of atividade.rounds) if (rodada.completedByType === "user" && rodada.completedById) ids.add(rodada.completedById);
+      }
+      const usuarios = ids.size > 0 ? await tx.user.findMany({ where: { id: { in: [...ids] } }, select: { id: true, name: true } }) : [];
+      return { contratos, propostas, atividades, nomes: new Map(usuarios.map((u) => [u.id, u])) };
+    });
+    if (!fontes) throw new NaoEncontrado("Cliente não encontrado.");
+    const autor = (tipo: string | null, id: string | null) => (tipo === "user" && id ? fontes.nomes.get(id) ?? null : null);
+    return clientHistoryResponseSchema.parse({
+      events: montarHistoricoDoCliente({
+        contratos: fontes.contratos.map((c) => ({ id: c.id, createdAt: c.createdAt, signedAt: c.signedAt, closedAt: c.closedAt, owner: c.owner })),
+        propostas: fontes.propostas.map((p) => ({ id: p.id, number: p.number, dealId: p.dealId, createdAt: p.createdAt, versions: p.versions })),
+        atividades: fontes.atividades.map((a) => ({
+          id: a.id, title: a.title, dealId: a.dealId, createdAt: a.createdAt, creator: autor(a.createdByType, a.createdById),
+          completions: a.rounds.flatMap((r) => (r.completedAt ? [{ roundId: r.id, completedAt: r.completedAt, completedBy: autor(r.completedByType, r.completedById) }] : [])),
+        })),
+      }),
     });
   }
 

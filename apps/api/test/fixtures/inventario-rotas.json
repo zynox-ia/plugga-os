@@ -525,6 +525,20 @@
     ]
   },
   {
+    "metodo": "GET",
+    "caminho": "/clientes/:id/historico",
+    "controller": "ClientesController.history",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.clientes",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
     "metodo": "POST",
     "caminho": "/clientes/:id/inactivate",
     "controller": "ClientesController.inactivate",
