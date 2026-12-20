@@ -18,7 +18,7 @@ export function agruparHistoricoPorDia(entradas: DealHistoryEntry[], agora = new
     let grupo = grupos.get(data);
     if (!grupo) {
       const instante = new Date(entrada.occurredAt);
-      const rotulo = data === hoje ? `Hoje, ${diaMes.format(instante)}` : data === ontem ? `Ontem, ${diaMes.format(instante)}` : diaCompleto.format(instante);
+      const rotulo = data === hoje ? `Hoje · ${diaMes.format(instante)}` : data === ontem ? `Ontem · ${diaMes.format(instante)}` : diaCompleto.format(instante);
       grupo = { data, rotulo, entradas: [] };
       grupos.set(data, grupo);
     }

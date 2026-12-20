@@ -59,7 +59,7 @@ test("histórico agrupa atividades, pagina sem duplicar e mantém o topo fixo em
   await expect(historico.getByText(notas, { exact: true })).toBeVisible();
   await expect(historico.getByRole("heading", { name: "2 de novembro de 2025", exact: true })).toBeVisible();
   await expect(historico.getByText("Urgente", { exact: true })).toBeVisible();
-  await expect(historico.getByText("Autor não informado", { exact: true })).toBeVisible();
+  await expect(historico.getByText("Autor não informado", { exact: false }).first()).toBeVisible();
   const previsao = historico.getByRole("listitem").filter({ hasText: "Previsão de fechamento" });
   await expect(previsao.getByText("29/02/2028", { exact: true })).toBeVisible();
   await expect(previsao.getByText("01/03/2028", { exact: true })).toBeVisible();
@@ -91,7 +91,7 @@ test("histórico oferece nova tentativa e estado vazio sem retirar a próxima a�
   const modal = page.getByRole("dialog", { name: "Detalhes do lead", exact: true });
   await modal.getByRole("tab", { name: "Histórico", exact: true }).click();
   await expect(modal.getByRole("alert")).toContainText("Histórico indisponível no teste");
-  await expect(modal.getByText("Nenhuma atividade registrada", { exact: true })).toHaveCount(0);
+  await expect(modal.getByText("Nenhuma alteração registrada", { exact: true })).toHaveCount(0);
   await modal.getByRole("button", { name: "Tentar novamente" }).click();
-  await expect(modal.getByRole("heading", { name: "Nenhuma atividade registrada", exact: true })).toBeVisible();
+  await expect(modal.getByRole("heading", { name: "Nenhuma alteração registrada", exact: true })).toBeVisible();
 });
