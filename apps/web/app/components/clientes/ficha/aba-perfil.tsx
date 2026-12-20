@@ -9,6 +9,7 @@ import { formatarData } from "../../../lib/format";
 import { MenuDeAcoes } from "../base/menu-de-acoes";
 import { ContatoModal } from "./contato-modal";
 import { EditarPerfil } from "./editar-perfil";
+import { HistoricoDoCliente } from "./historico-do-cliente";
 import estilos from "./perfil.module.css";
 import { RemoverContatoPopup } from "./remover-contato-popup";
 import type { PropsDaAba } from "./tipos";
@@ -25,7 +26,7 @@ function linkDoMapa(cliente: ClientDetail): string | null {
 }
 
 /** CRM / 05B · Perfil (Figma 230:70350 · mobile 230:70677) e Editar perfil (330:322145). */
-export function AbaPerfil({ cliente, aoAtualizar, editando = false, definirEditando }: PropsDaAba) {
+export function AbaPerfil({ cliente, responsaveis, aoAtualizar, editando = false, definirEditando }: PropsDaAba) {
   const [dialogo, setDialogo] = useState<HTMLElement | null>(null);
   const guardarDialogo = useCallback((elemento: HTMLElement | null) => setDialogo(elemento?.closest("dialog") ?? null), []);
   const [contatoEmEdicao, setContatoEmEdicao] = useState<ClientContact | "novo" | null>(null);
@@ -107,6 +108,8 @@ export function AbaPerfil({ cliente, aoAtualizar, editando = false, definirEdita
           )}
         </section>
       ) : null}
+
+      <HistoricoDoCliente cliente={cliente} responsaveis={responsaveis} />
 
       {contatoEmEdicao ? <ContatoModal clienteId={cliente.id} contato={contatoEmEdicao === "novo" ? null : contatoEmEdicao} aoFechar={() => setContatoEmEdicao(null)} aoSalvar={(novo) => { setContatoEmEdicao(null); setErro(null); aoAtualizar(novo); }} /> : null}
       {contatoARemover ? <RemoverContatoPopup clienteId={cliente.id} contato={contatoARemover} aoVoltar={() => setContatoARemover(null)} aoRemover={(novo) => { setContatoARemover(null); setErro(null); aoAtualizar(novo); }} /> : null}

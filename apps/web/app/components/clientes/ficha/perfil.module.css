@@ -225,6 +225,41 @@
 .interruptorCompacto > input:checked + .trilho::after { transform: translateX(14px); }
 .interruptorCompacto > input:focus-visible + .trilho { outline: 2px solid #007c5f; outline-offset: 2px; }
 
+/* ---------- Histórico do cliente (330:321385) ---------- */
+
+.historico { display: flex; flex-direction: column; gap: 12px; }
+.historicoCaixa { display: flex; flex-direction: column; gap: 14px; padding: 16px; border: 1px solid #cadcdb; border-radius: 16px; background: #ffffff; }
+.eventos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 20px; margin: 0; padding: 0; list-style: none; }
+.evento { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.marcador { display: flex; align-items: center; gap: 8px; }
+.eventoIcone { display: grid; flex: 0 0 32px; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: #007c5f; background: #e0f6f1; }
+.eventoLinha { flex: 1 1 auto; height: 2px; background: #cadcdb; }
+.evento:nth-child(3n) .eventoLinha,
+.evento:last-child .eventoLinha { display: none; }
+.eventoTitulo { color: #003333; font-size: 14px; font-weight: 600; line-height: 16.8px; overflow-wrap: anywhere; }
+.eventoQuando { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.semEventos { margin: 0; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 15.7px; }
+
+.verMais {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  align-self: stretch;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 8px;
+  color: #007c5f;
+  background: transparent;
+  font: 600 13px/15.6px var(--font-base), sans-serif;
+  cursor: pointer;
+}
+
+.verMais svg { transition: transform 160ms ease; }
+.verMais svg[data-aberto="true"] { transform: rotate(180deg); }
+.verMais:hover { text-decoration: underline; }
+.verMais:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
 /* ---------- Mobile (230:70677 · 330:323157) ---------- */
 
 @media (max-width: 768px) {
@@ -234,6 +269,10 @@
   .campo dd { white-space: normal; overflow-wrap: anywhere; }
   .cabecalhoDaSecao { margin-top: 6px; }
   .lista { grid-template-columns: minmax(0, 1fr); }
+  .eventos { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .evento { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 12px; row-gap: 2px; }
+  .marcador { grid-row: 1 / span 2; align-self: start; }
+  .eventoLinha { display: none; }
 
   .linhaNomeEDocumento,
   .linhaDeTres,
