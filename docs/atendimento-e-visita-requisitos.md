@@ -78,5 +78,3 @@ As oito telas são: atendimento inicial; qualificação solar; adicionar benefic
 - Uploads são validados no cliente e no servidor, associados ao registro correto e não expõem documentos de outros negócios.
 - Não há avanço indevido nem alteração parcial silenciosa em falhas ou operações concorrentes. Auditoria e permissões continuam válidas nas integrações entre Comercial e Engenharia.
 - Cada comportamento novo tem testes significativos de contrato, API e interface conforme seu risco; verificar o fluxo com dados sintéticos no ambiente local. Antes de declarar o código pronto, executar `pnpm lint`, `pnpm typecheck`, `pnpm test` e `pnpm build` e conferir o resultado renderizado com revisão visual independente.
-
-\n

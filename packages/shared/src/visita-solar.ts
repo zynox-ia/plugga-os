@@ -21,5 +21,3 @@ export const visitaSolarCriadaSchema = z.object({ id: uuid, codigo: z.string(), 
 export type VisitaSolarCriada = z.infer<typeof visitaSolarCriadaSchema>;
 
 export const tecnicosVisitaSolarSchema = z.object({ tecnicos: z.array(z.object({ id: uuid, nome: z.string() })) });
-
-\n
