@@ -9,6 +9,7 @@ import { textoDoCsv, type ClientDetail, type ClientDuplicateCandidate, type Clie
 import { enviar, hrefDaFicha } from "../lib/clientes";
 import { COREOGRAFIA, entradaPadrao, useEntrada } from "../lib/movimento";
 import { FichaCliente } from "./ficha-cliente";
+import { InativarClientePopup } from "./clientes/ficha/inativar-cliente-popup";
 import { Mascara, PainelDeEntrada } from "./entrada";
 import { documentoETelefone, localDoCliente } from "./clientes/dados-do-cliente";
 import { filtrosAtivos, FiltrosDeClientesModal, SEM_FILTROS, type FiltrosDeClientes } from "./clientes/filtros-de-clientes-modal";
@@ -72,6 +73,7 @@ export function ClientesView({
   const [avisos, setAvisos] = useState<ClientDuplicateCandidate[]>([]);
   const [clientes, setClientes] = useState(itens);
   const [erroSituacao, setErroSituacao] = useState<string | null>(null);
+  const [inativando, setInativando] = useState<{ clientes: ClientListItem[]; rotulo: string } | null>(null);
   const abasRef = useRef<HTMLDivElement>(null);
   const pendentesRef = useRef(new Set<string>());
   const [pendentes, setPendentes] = useState<ReadonlySet<string>>(new Set());
@@ -126,11 +128,11 @@ export function ClientesView({
     router.push(hrefDaFicha(null, filtros), { scroll: false });
   }
 
-  async function alterarSituacao(cliente: ClientListItem, ativar: boolean): Promise<boolean> {
+  async function alterarSituacao(cliente: ClientListItem, ativar: boolean, motivo?: string): Promise<boolean> {
     if (pendentesRef.current.has(cliente.id)) return false;
     pendentesRef.current.add(cliente.id);
     setPendentes(new Set(pendentesRef.current));
-    const resposta = await enviar<ClientDetail>(`/api/clientes/${cliente.id}/${ativar ? "activate" : "inactivate"}`, "POST", {});
+    const resposta = await enviar<ClientDetail>(`/api/clientes/${cliente.id}/${ativar ? "activate" : "inactivate"}`, "POST", motivo ? { reason: motivo } : {});
     if (resposta.ok) {
       setClientes((atuais) => atuais.map((item) => item.id === cliente.id ? { ...item, active: resposta.dados.active, updatedAt: resposta.dados.updatedAt } : item));
     } else {
@@ -141,15 +143,27 @@ export function ClientesView({
     return resposta.ok;
   }
 
+  /** Ativar é direto; inativar passa pelo pop-up de confirmação com o motivo (Figma 05A · Inativar cliente). */
   async function mudarSituacao(cliente: ClientListItem) {
     setErroSituacao(null);
-    if (await alterarSituacao(cliente, !cliente.active)) router.refresh();
+    if (cliente.active) return setInativando({ clientes: [cliente], rotulo: cliente.name });
+    if (await alterarSituacao(cliente, true)) router.refresh();
   }
 
   async function aplicarEmLote(acao: "inativar" | "ativar", marcados: ClientListItem[]) {
     setErroSituacao(null);
     const alvo = marcados.filter((cliente) => cliente.active === (acao === "inativar"));
-    for (const cliente of alvo) await alterarSituacao(cliente, acao === "ativar");
+    if (acao === "inativar" && alvo.length > 0) return setInativando({ clientes: alvo, rotulo: alvo.length === 1 ? alvo[0]!.name : `${alvo.length} clientes` });
+    for (const cliente of alvo) await alterarSituacao(cliente, true);
+    setSelecionados(new Set());
+    router.refresh();
+  }
+
+  async function confirmarInativacao(motivo: string) {
+    if (!inativando) return;
+    const { clientes: alvo } = inativando;
+    setInativando(null);
+    for (const cliente of alvo) await alterarSituacao(cliente, false, motivo);
     setSelecionados(new Set());
     router.refresh();
   }
@@ -234,6 +248,8 @@ export function ClientesView({
               aoAplicarEmLote={aplicarEmLote} aoExportar={exportar} filtrado={filtrado} aoLimparFiltros={limpar} />}
         </PainelDeEntrada> : null}
       </section>)}
+
+      {inativando ? <InativarClientePopup nome={inativando.rotulo} ocupado={false} aoConfirmar={confirmarInativacao} aoVoltar={() => setInativando(null)} /> : null}
 
       {filtrando ? <FiltrosDeClientesModal filtros={filtro} responsaveis={responsaveis} cidades={cidades} aoAplicar={aplicarFiltros} aoFechar={() => setFiltrando(false)} /> : null}
 

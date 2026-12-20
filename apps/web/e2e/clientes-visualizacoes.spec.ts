@@ -33,6 +33,11 @@ test.afterAll(async ({ request, baseURL }) => {
 const nomeDe = (n: number) => `${prefixo} ${n}`;
 const linhasDaTabela = (page: Page) => page.getByRole("table", { name: "Clientes cadastrados" }).locator("tbody tr");
 const abrirLista = async (page: Page) => { await page.getByRole("tab", { name: "Lista", exact: true }).click(); };
+const confirmarInativacao = async (page: Page, nome: string) => {
+  const popup = page.getByRole("dialog", { name: `Inativar ${nome}?`, exact: true });
+  await expect(popup).toBeVisible();
+  await popup.getByRole("button", { name: "Inativar", exact: true }).click();
+};
 const abrirMenu = async (page: Page, nome: string) => {
   await page.getByRole("button", { name: `Ações de ${nome}`, exact: true }).click();
   return page.getByRole("menu", { name: `Ações de ${nome}`, exact: true });
@@ -109,6 +114,7 @@ test("o menu da linha alterna a situação, persiste e funciona pelo teclado", a
   const linha = linhasDaTabela(page).first();
   await expect(linha).toContainText("Ativo");
   await (await abrirMenu(page, nome)).getByRole("menuitem", { name: "Inativar cliente", exact: true }).click();
+  await confirmarInativacao(page, nome);
   await expect(linha).toContainText("Inativo");
   expect((await (await request.get(`/api/clientes/${ids[0]}`)).json()).active).toBe(false);
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -135,6 +141,7 @@ test("o menu bloqueia a linha durante o envio e mantém a situação quando há 
   const gatilho = page.getByRole("button", { name: `Ações de ${nome}`, exact: true });
   try {
     await (await abrirMenu(page, nome)).getByRole("menuitem", { name: "Inativar cliente", exact: true }).click();
+    await confirmarInativacao(page, nome);
     await expect(gatilho).toBeDisabled();
     await expect.poll(() => chamadas).toBe(1);
   } finally { liberar(); }
@@ -149,6 +156,7 @@ test("inativar com o filtro de ativos tira a linha da lista sem abrir a ficha", 
   await abrirLista(page);
   await expect(page.getByRole("button", { name: "Ativos", exact: true })).toHaveAttribute("aria-pressed", "true");
   await (await abrirMenu(page, nome)).getByRole("menuitem", { name: "Inativar cliente", exact: true }).click();
+  await confirmarInativacao(page, nome);
   await expect(page.getByText("Nenhum cliente encontrado para a busca.")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect((await (await request.get(`/api/clientes/${ids[2]}`)).json()).active).toBe(false);
@@ -195,6 +203,7 @@ test("lista seleciona clientes entre páginas, aplica em lote e exporta", async 
   await painel.getByRole("checkbox", { name: `Selecionar ${nomeDe(8)}`, exact: true }).check();
   await expect(barra).toContainText("2 clientes selecionados");
   await barra.getByRole("button", { name: "Aplicar", exact: true }).click();
+  await confirmarInativacao(page, "2 clientes");
   await expect(barra).toHaveCount(0);
   for (const indice of [6, 7]) {
     await expect.poll(async () => (await (await request.get(`/api/clientes/${ids[indice]}`)).json()).active).toBe(false);
