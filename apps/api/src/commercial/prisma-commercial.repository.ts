@@ -25,7 +25,7 @@ import {
 
 import { AuditAppender } from "../audit/audit-appender";
 import { transicionar } from "../common/concorrencia";
-import { EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
+import { NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { exigeAcessoATela, exigeAtribuicaoPermitida } from "../core/auth/escopo-registros";
 import { pessoaElegivelParaPipelines } from "../pipelines/acesso-comercial";
@@ -33,7 +33,6 @@ import { PrismaService } from "../prisma/prisma.service";
 import { CommercialRepository } from "./commercial.repository";
 import {
   assertContractCanActivate,
-  assertContractCanBeDeleted,
   assertContractHasOwnerAndNextAction,
   assertContractTransitionAllowed,
   assertOpportunityHasOwnerAndNextAction,
@@ -471,29 +470,6 @@ export class PrismaCommercialRepository extends CommercialRepository {
     });
 
     return this.contract(created.id, principal);
-  }
-
-  async deleteContract(id: string, principal: AuthPrincipal): Promise<void> {
-    exigeAcessoATela(principal, "crm.contratos");
-    const current = await this.prisma.comContexto((tx) => tx.contract.findUnique({ where: { id } }));
-    if (!current) throw new NaoEncontrado("Contrato não encontrado.");
-    assertContractCanBeDeleted(current.status);
-
-    await this.prisma.comContexto(async (tx) => {
-      // O filtro por status impede apagar um contrato que foi enviado entre a leitura e
-      // a exclusão. Nada chama a Autentique: rascunho nunca foi enviado para assinatura.
-      const { count } = await tx.contract.deleteMany({ where: { id, status: "rascunho" } });
-      if (count === 0) throw new EstadoInvalido("O contrato já não está em rascunho e não pode ser excluído.");
-      await this.auditoria.append(tx, {
-        eventName: "commercial.contract.deleted",
-        entityType: "contract",
-        entityId: id,
-        actorType: this.actorType(principal),
-        actorId: principal.id,
-        payload: { clientId: current.clientId, opportunityId: current.opportunityId },
-        occurredAt: new Date(),
-      });
-    });
   }
 
   async updateContractStatus(

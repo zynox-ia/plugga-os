@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Query, UseGuards } from "@nestjs/common";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import {
   contractListQuerySchema,
@@ -164,15 +164,6 @@ export class CommercialController {
     @CurrentPrincipal() principal: AuthPrincipal,
   ): Promise<ContractDetail> {
     return this.service.createContract(input, principal);
-  }
-
-  @Delete("contracts/:id")
-  @Tela("crm.contratos")
-  @HttpCode(204)
-  @UseGuards(OriginCheckGuard, ThrottlerGuard)
-  @Departamento("crm")
-  deleteContract(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<void> {
-    return this.service.deleteContract(id, principal);
   }
 
   @Post("contracts/:id/status")

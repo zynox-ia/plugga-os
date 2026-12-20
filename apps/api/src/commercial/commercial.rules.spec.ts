@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   assertContractCanActivate,
-  assertContractCanBeDeleted,
   assertContractHasOwnerAndNextAction,
   assertContractTransitionAllowed,
   assertOpportunityHasOwnerAndNextAction,
@@ -66,19 +65,6 @@ describe("assertContractTransitionAllowed", () => {
   it("blocks re-submitting encerrado — a closed contract cannot have its dates rewritten", () => {
     expect(() => assertContractTransitionAllowed("encerrado", "encerrado")).toThrow(EstadoInvalido);
   });
-});
-
-describe("assertContractCanBeDeleted", () => {
-  it("permite excluir contrato em rascunho", () => {
-    expect(() => assertContractCanBeDeleted("rascunho")).not.toThrow();
-  });
-
-  it.each(["revisao_interna", "aguardando_assinatura", "ativo", "vencendo", "encerrado"] as const)(
-    "recusa excluir contrato %s — só rascunho se exclui",
-    (status) => {
-      expect(() => assertContractCanBeDeleted(status)).toThrow(EstadoInvalido);
-    },
-  );
 });
 
 describe("assertContractCanActivate", () => {

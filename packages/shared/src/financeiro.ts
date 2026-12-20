@@ -724,6 +724,18 @@ export const clientesDoFinanceiroRespostaSchema = z.object({
 export type ClientesDoFinanceiroResposta = z.infer<typeof clientesDoFinanceiroRespostaSchema>;
 
 /**
+ * `GET financeiro/clientes/:id/cobrancas`: as cobranças (entradas) do cliente que ainda não foram
+ * recebidas nem canceladas, para a ficha do cliente. `emAberto` soma tudo o que está em aberto,
+ * já com as vencidas; `vencidas` é a parte cujo vencimento ficou antes de hoje (dia de Manaus).
+ * Valores em string com 2 casas; cliente sem cobrança volta zerado.
+ */
+export const cobrancasDoClienteSchema = z.object({
+  emAberto: z.object({ valor: z.string(), quantidade: z.number().int().nonnegative() }),
+  vencidas: z.object({ valor: z.string(), quantidade: z.number().int().nonnegative() }),
+});
+export type CobrancasDoCliente = z.infer<typeof cobrancasDoClienteSchema>;
+
+/**
  * `GET financeiro/cobrancas/sugestao?empresa=&clientId=&competencia=` (F4): o valor
  * da cobrança do mesmo cliente e empresa na competência anterior mais recente.
  */

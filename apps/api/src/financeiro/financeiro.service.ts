@@ -2,12 +2,14 @@ import { randomUUID } from "node:crypto";
 
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
+  cobrancasDoClienteSchema,
   lancamentoSchema,
   listarLancamentosRespostaSchema,
   opcoesDoFinanceiroSchema,
   quadroFinanceiroSchema,
   resumoDosLancamentosRespostaSchema,
   type AcaoDoLancamento,
+  type CobrancasDoCliente,
   type CriarContaAPagar,
   type EditarLancamento,
   type Lancamento,
@@ -40,7 +42,7 @@ import { ArmazenamentoDeDocumentos } from "../lead-documentos/armazenamento-de-d
 import { detectarTipo } from "../lead-documentos/deteccao-de-tipo";
 import { nomeSeguro } from "../lead-documentos/lead-documentos.rules";
 import type { AuthPrincipal } from "../core/auth/auth.types";
-import { papelNoFinanceiro, tiposVisiveis, type PapelNoFinanceiro } from "./financeiro.rules";
+import { papelNoFinanceiro, resumirCobrancasDoCliente, tiposVisiveis, type PapelNoFinanceiro } from "./financeiro.rules";
 import { LIMITE_DO_ZIP_BYTES, escreverZip } from "./zip-armazenado";
 import { NotasFiscaisService } from "./notas-fiscais.service";
 import { RELOGIO_DO_FINANCEIRO, type Relogio } from "./relogio-do-financeiro";
@@ -191,6 +193,12 @@ export class FinanceiroService {
   async buscarClientes(busca: string, principal: AuthPrincipal): Promise<ClientesDoFinanceiroResposta> {
     if (!this.papel(principal).entradas) throw new AcessoNegado("A busca de clientes é de quem tem a tela Contas a receber.");
     return clientesDoFinanceiroRespostaSchema.parse({ itens: await this.repositorio.buscarClientesComUcs(busca) });
+  }
+
+  /** Valor em aberto e vencidas de um cliente, para a ficha do CRM: é leitura de entradas, de quem tem Contas a receber. */
+  async cobrancasDoCliente(clientId: string, principal: AuthPrincipal): Promise<CobrancasDoCliente> {
+    if (!this.papel(principal).entradas) throw new AcessoNegado("As cobranças do cliente são de quem tem a tela Contas a receber.");
+    return cobrancasDoClienteSchema.parse(resumirCobrancasDoCliente(await this.repositorio.cobrancasDoCliente(clientId), this.agora()));
   }
 
   async sugestaoDeCobranca(query: SugestaoDeCobrancaQuery, principal: AuthPrincipal): Promise<SugestaoDeCobrancaResposta> {

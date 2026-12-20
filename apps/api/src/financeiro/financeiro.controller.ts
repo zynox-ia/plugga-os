@@ -11,6 +11,7 @@ import {
   sugestaoDeCobrancaQuerySchema,
   type BaixarComprovantesQuery,
   type BuscarClientesDoFinanceiroQuery,
+  type CobrancasDoCliente,
   type ClientesDoFinanceiroResposta,
   type CriarCobranca,
   type SugestaoDeCobrancaQuery,
@@ -168,6 +169,13 @@ export class FinanceiroController {
   @Tela("financeiro.receber")
   buscarClientes(@Query(new ZodValidationPipe(buscarClientesDoFinanceiroQuerySchema)) query: BuscarClientesDoFinanceiroQuery, @CurrentPrincipal() principal: AuthPrincipal): Promise<ClientesDoFinanceiroResposta> {
     return this.financeiro.buscarClientes(query.busca, principal);
+  }
+
+  /** Cobranças do cliente (valor em aberto e vencidas) para a ficha do CRM. Rota mais específica que `clientes`, sem conflito. */
+  @Get("clientes/:id/cobrancas")
+  @Tela("financeiro.receber")
+  cobrancasDoCliente(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<CobrancasDoCliente> {
+    return this.financeiro.cobrancasDoCliente(id, principal);
   }
 
   /** "Baixar comprovantes": os comprovantes atuais do período, com o nome padronizado. */

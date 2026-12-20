@@ -20,6 +20,7 @@ import {
   podeExecutar,
   prazoDoLancamento,
   problemaDaEdicao,
+  resumirCobrancasDoCliente,
   tiposVisiveis,
   type EstadoDoLancamento,
 } from "./financeiro.rules";
@@ -288,5 +289,27 @@ describe("filtro de Situação", () => {
     expect(condicaoDaSituacao("receber-cobranca").etapas).toEqual(["enviada"]);
     expect(condicaoDaSituacao("concluido").etapas).toEqual(["paga", "recebida", "conciliada"]);
     expect(condicaoDaSituacao("vencidos")).toMatchObject({ vencido: true });
+  });
+});
+
+describe("cobranças do cliente", () => {
+  const linhaCobranca = (valor: string, venc: string) => ({ valor, vencimento: dia(venc) });
+
+  it("soma o que está em aberto e separa as vencidas pelo dia de Manaus", () => {
+    const resumo = resumirCobrancasDoCliente(
+      [linhaCobranca("1500.50", "2026-11-10"), linhaCobranca("320.25", "2026-11-22"), linhaCobranca("4000.00", "2026-11-23"), linhaCobranca("100.10", "2026-12-05")],
+      AGORA,
+    );
+    expect(resumo).toEqual({ emAberto: { valor: "5920.85", quantidade: 4 }, vencidas: { valor: "1820.75", quantidade: 2 } });
+  });
+
+  it("o vencimento de hoje ainda não é vencido", () => {
+    expect(resumirCobrancasDoCliente([linhaCobranca("10.00", "2026-11-23")], AGORA).vencidas).toEqual({ valor: "0.00", quantidade: 0 });
+  });
+
+  it("cliente sem cobrança volta zerado e a soma não acumula erro de centavos", () => {
+    expect(resumirCobrancasDoCliente([], AGORA)).toEqual({ emAberto: { valor: "0.00", quantidade: 0 }, vencidas: { valor: "0.00", quantidade: 0 } });
+    const dezCentavos = Array.from({ length: 3 }, () => linhaCobranca("0.10", "2026-11-01"));
+    expect(resumirCobrancasDoCliente(dezCentavos, AGORA).vencidas.valor).toBe("0.30");
   });
 });

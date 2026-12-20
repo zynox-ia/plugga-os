@@ -26,6 +26,7 @@ const servico = {
   sugestaoDeCobranca: vi.fn().mockResolvedValue({ valor: null, competencia: null, codigo: null }),
   prepararZipDeComprovantes: vi.fn().mockResolvedValue({ arquivos: 0, escrever: async (d: NodeJS.WritableStream) => { d.write(Buffer.from([0x50, 0x4b, 0x05, 0x06])); } }),
   baixarAnexo: vi.fn(),
+  cobrancasDoCliente: vi.fn().mockResolvedValue({ emAberto: { valor: "0.00", quantidade: 0 }, vencidas: { valor: "0.00", quantidade: 0 } }),
 };
 
 
@@ -190,6 +191,13 @@ describe("financeiro API (e2e)", () => {
     await financeiro(http().get("/financeiro/clientes?busca=H")).expect(400);
     await financeiro(http().get("/financeiro/clientes?busca=Hotel")).expect(200);
     await financeiro(http().get(`/financeiro/cobrancas/sugestao?empresa=plugga&clientId=${ID}&competencia=2026-11`)).expect(200);
+  });
+
+  it("cobranças do cliente: id precisa ser UUID e a rota é do Contas a receber", async () => {
+    await financeiro(http().get("/financeiro/clientes/nao-e-uuid/cobrancas")).expect(400);
+    await financeiro(http().get(`/financeiro/clientes/${ID}/cobrancas`)).expect(200);
+    await como("financeiro:membro")(http().get(`/financeiro/clientes/${ID}/cobrancas`)).expect(200);
+    await como("crm:membro")(http().get(`/financeiro/clientes/${ID}/cobrancas`)).expect(403);
   });
 
   it("cobrança repetida: o 409 leva a existente em `existente`, sem colidir com o `codigo` do envelope", async () => {

@@ -1721,6 +1721,20 @@
     ]
   },
   {
+    "metodo": "GET",
+    "caminho": "/financeiro/clientes/:id/cobrancas",
+    "controller": "FinanceiroController.cobrancasDoCliente",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.receber",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
     "metodo": "POST",
     "caminho": "/financeiro/cobrancas",
     "controller": "FinanceiroController.criarCobranca",

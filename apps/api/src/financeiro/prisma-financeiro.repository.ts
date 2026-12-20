@@ -614,6 +614,18 @@ export class PrismaFinanceiroRepository {
     return linhas.map((l) => ({ id: l.id, nome: l.name, ucs: ucs.get(l.id) ?? [] }));
   }
 
+  /**
+   * As cobranças (entradas) do cliente ainda não recebidas nem canceladas, só valor e vencimento: a soma
+   * e a divisão em vencidas são da regra pura. A transferência entre contas não é cobrança.
+   */
+  async cobrancasDoCliente(clientId: string): Promise<{ valor: string; vencimento: Date }[]> {
+    const linhas = await this.prisma.comContexto((tx) => tx.lancamento.findMany({
+      where: { tipo: "entrada", clientId, canceladoEm: null, etapa: { in: etapasEmAberto }, origem: { not: "transferencia" } },
+      select: { valor: true, vencimento: true },
+    }));
+    return linhas.map((l) => ({ valor: l.valor.toFixed(2), vencimento: l.vencimento }));
+  }
+
   /** F4: o valor da cobrança do mesmo cliente e empresa na competência anterior mais recente. */
   async sugestaoDeCobranca(empresa: CompanyKey, clientId: string, competencia: string): Promise<{ valor: string | null; competencia: string | null; codigo: string | null }> {
     const anterior = await this.prisma.comContexto((tx) => tx.lancamento.findFirst({

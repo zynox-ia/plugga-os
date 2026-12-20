@@ -90,7 +90,6 @@ export const catalogoEventos = {
   "obras.measurement.recorded": evento("Medição lançada", "empresa"),
   "obras.project_version.created": evento("Versão de projeto criada", "empresa"),
   "commercial.opportunity.won": evento("Oportunidade ganha", "empresa"),
-  "commercial.contract.deleted": evento("Contrato em rascunho excluído", "empresa"),
   "commercial.pipeline.created": evento("Pipeline de venda criado", "empresa"),
   "commercial.pipeline.updated": evento("Configuração do pipeline alterada", "empresa"),
   "commercial.pipeline.archived": evento("Pipeline arquivado", "empresa"),

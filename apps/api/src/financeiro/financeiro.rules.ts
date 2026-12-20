@@ -6,6 +6,7 @@ import {
   etapasLiquidadas,
   type Acesso,
   type AcaoDoLancamento,
+  type CobrancasDoCliente,
   type ColunaDoQuadroFinanceiro,
   type EtapaDeLancamento,
   type FormaDoLancamento,
@@ -89,6 +90,22 @@ export function prazoDoLancamento(l: EstadoDoLancamento, agora: Date): Prazo | n
   if (!emAberto(l)) return null;
   const dias = diasParaVencer(l.vencimento, agora);
   return { situacao: dias < 0 ? "vencido" : dias === 0 ? "vence_hoje" : "no_prazo", dias };
+}
+
+/**
+ * Cobranças do cliente em aberto (já sem as liquidadas e as canceladas, que o banco filtra) e, entre
+ * elas, as vencidas: vencimento antes do dia de hoje em Manaus. Soma em centavos para não acumular
+ * erro de ponto flutuante; o valor volta com 2 casas.
+ */
+export function resumirCobrancasDoCliente(linhas: Array<{ valor: string; vencimento: Date }>, agora: Date): CobrancasDoCliente {
+  const hoje = inicioDoDiaEmManaus(diaEmManaus(agora)).getTime();
+  const centavos = (valor: string) => Math.round(Number(valor) * 100);
+  const vencidas = linhas.filter((l) => l.vencimento.getTime() < hoje);
+  const total = (itens: Array<{ valor: string }>) => (itens.reduce((soma, l) => soma + centavos(l.valor), 0) / 100).toFixed(2);
+  return {
+    emAberto: { valor: total(linhas), quantidade: linhas.length },
+    vencidas: { valor: total(vencidas), quantidade: vencidas.length },
+  };
 }
 
 /** "Em cobrança": entrada enviada e vencida. Não é etapa. */

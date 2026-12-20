@@ -11,7 +11,7 @@ import {
   winOpportunityRequestSchema,
 } from "@plugga/shared";
 
-import { mensagemDeFalha, postarJson, type EntradaDe } from "./requisicao";
+import { postarJson, type EntradaDe } from "./requisicao";
 
 /**
  * Browser-side mutation calls for the Comercial screens. These hit this
@@ -62,16 +62,4 @@ export function updateContractStatus(id: string, input: EntradaDe<typeof updateC
     input,
     SEM_SERVICO,
   );
-}
-
-/** DELETE /commercial/contracts/:id — só contrato em rascunho; resposta 204 sem corpo. */
-export async function deleteContract(id: string): Promise<CommercialResult<null>> {
-  try {
-    const resposta = await fetch(rota(`contracts/${encodeURIComponent(id)}`), { method: "DELETE" });
-    if (resposta.ok) return { ok: true, data: null };
-    const payload = await resposta.json().catch(() => null);
-    return { ok: false, message: mensagemDeFalha(payload, resposta.status) };
-  } catch {
-    return { ok: false, message: SEM_SERVICO };
-  }
 }
