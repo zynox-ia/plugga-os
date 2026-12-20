@@ -91,3 +91,20 @@ test("encerrar só vale no passo seguinte da sequência e o pop-up confirma", as
   await expect(linha.getByText("Encerrado")).toBeVisible({ timeout: 15_000 });
   await expect(linha.getByRole("button", { name: /^Encerrar contrato de/ })).toBeDisabled();
 });
+
+test("excluir abre o pop-up do Figma, mas a exclusão segue desabilitada (a API não tem endpoint)", async ({ page, request, baseURL }) => {
+  const nomeDoCliente = novoNome();
+  await criarContrato(request, baseURL!, "rascunho", nomeDoCliente);
+  await page.goto("/comercial/contratos");
+  await page.getByLabel("Buscar contrato ou cliente").fill(nomeDoCliente);
+  const linha = page.getByRole("row").filter({ hasText: nomeDoCliente });
+  await expect(linha).toHaveCount(1);
+  await expect(linha.getByRole("button", { name: /^Baixar contrato de/ })).toBeDisabled();
+
+  await linha.getByRole("button", { name: /^Excluir contrato de/ }).click();
+  const popup = page.getByRole("dialog", { name: "Excluir contrato?" });
+  await expect(popup.getByText(nomeDoCliente)).toBeVisible();
+  await expect(popup.getByRole("button", { name: "Excluir" })).toBeDisabled();
+  await popup.getByRole("button", { name: "Cancelar" }).click();
+  await expect(popup).toBeHidden();
+});

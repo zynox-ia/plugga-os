@@ -291,7 +291,7 @@
 .colunas,
 .linha {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 200px 120px 150px 72px;
+  grid-template-columns: minmax(0, 1fr) 190px 120px 140px 120px;
   grid-template-areas: "contrato responsavel assinatura estado acoes";
   align-items: center;
   column-gap: 12px;
@@ -416,6 +416,8 @@ a.nome:focus-visible { outline: 2px solid var(--plg-primary); outline-offset: 2p
 
 .botaoIcone:hover:not(:disabled) { background: rgba(0, 175, 136, 0.1); color: var(--plg-ink); }
 .botaoIcone:disabled { opacity: 0.4; cursor: not-allowed; }
+.botaoPerigo, .botaoPerigo:hover:not(:disabled) { color: #b42318; }
+.botaoPerigo:hover:not(:disabled) { background: #fdecea; }
 .botaoIcone:focus-visible { outline: 2px solid var(--plg-primary); outline-offset: 0; }
 .somenteMobile { display: none; }
 
@@ -520,6 +522,9 @@ a.nome:focus-visible { outline: 2px solid var(--plg-primary); outline-offset: 2p
 .menuItem:hover:not(:disabled),
 .menuItem:focus-visible { outline: 0; background: rgba(0, 175, 136, 0.08); }
 .menuItem:disabled { opacity: 0.45; cursor: not-allowed; }
+.menuDivisor { height: 1px; margin: 2px 0; background: var(--plg-hair); }
+.menuPerigo, .menuPerigo svg { color: #b42318; }
+.menuPerigo:hover:not(:disabled) { background: #fdecea; }
 .menuItem[aria-checked="true"] { background: rgba(0, 175, 136, 0.1); }
 .menuItem[aria-checked="true"] svg { color: var(--plg-primary); }
 

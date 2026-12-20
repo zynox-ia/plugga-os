@@ -2,8 +2,8 @@
 
 import type { ContractSummary } from "@plugga/shared";
 import {
-  Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Ellipsis, Eye, FileText, List, MailCheck,
-  Plus, Search, SlidersHorizontal, UserRound,
+  Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Download, Ellipsis, Eye, FileText, List, MailCheck,
+  Plus, Search, SlidersHorizontal, Trash2, UserRound,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { EntradaDeTela, Mascara } from "./entrada";
 import { EncerrarContrato } from "./contratos/encerrar-contrato";
+import { ExcluirContrato } from "./contratos/excluir-contrato";
 import { FiltrosDeContratos, type FiltrosAplicados } from "./contratos/filtros-de-contratos";
 import { NovoContratoModal } from "./contratos/novo-contrato-modal";
 import {
@@ -66,6 +67,7 @@ export function ContratosView({ items }: { items: ContractSummary[] }) {
   const [filtrando, setFiltrando] = useState(false);
   const [pagina, setPagina] = useState(1);
   const [encerrando, setEncerrando] = useState<ContractSummary | null>(null);
+  const [excluindo, setExcluindo] = useState<ContractSummary | null>(null);
   const [menu, setMenu] = useState<MenuAberto | null>(null);
   const [seletorAberto, setSeletorAberto] = useState(false);
   const seletorRef = useRef<HTMLDivElement>(null);
@@ -129,7 +131,7 @@ export function ContratosView({ items }: { items: ContractSummary[] }) {
   function abrirMenu(contrato: ContractSummary, botao: HTMLElement) {
     const caixa = botao.getBoundingClientRect();
     const x = Math.max(8, Math.min(caixa.right - 220, window.innerWidth - 228));
-    const y = caixa.bottom + 6 + 112 > window.innerHeight ? Math.max(8, caixa.top - 6 - 112) : caixa.bottom + 6;
+    const y = caixa.bottom + 6 + 160 > window.innerHeight ? Math.max(8, caixa.top - 6 - 160) : caixa.bottom + 6;
     setMenu({ contrato, x, y });
   }
 
@@ -243,8 +245,14 @@ export function ContratosView({ items }: { items: ContractSummary[] }) {
               <Link href={`/comercial/contratos/${contrato.id}`} className={`${estilos.botaoIcone} ${estilos.somenteDesktop}`} aria-label={`Ver contrato de ${contrato.clientName}`} title="Ver contrato">
                 <Eye {...ICONE} />
               </Link>
+              <button type="button" className={`${estilos.botaoIcone} ${estilos.somenteDesktop}`} aria-label={`Baixar contrato de ${contrato.clientName}`} title="Baixar contrato" disabled>
+                <Download {...ICONE} />
+              </button>
               <button type="button" className={`${estilos.botaoIcone} ${estilos.somenteDesktop}`} aria-label={`Encerrar contrato de ${contrato.clientName}`} title="Encerrar contrato" disabled={!podeEncerrar(contrato.status)} onClick={() => setEncerrando(contrato)}>
                 <CircleCheck {...ICONE} />
+              </button>
+              <button type="button" className={`${estilos.botaoIcone} ${estilos.botaoPerigo} ${estilos.somenteDesktop}`} aria-label={`Excluir contrato de ${contrato.clientName}`} title="Excluir contrato" onClick={() => setExcluindo(contrato)}>
+                <Trash2 {...ICONE} />
               </button>
               <button type="button" className={`${estilos.botaoIcone} ${estilos.somenteMobile}`} data-menu-contrato="" aria-haspopup="menu" aria-label={`Mais ações do contrato de ${contrato.clientName}`} aria-expanded={menu?.contrato.id === contrato.id} onClick={(evento) => (menu?.contrato.id === contrato.id ? setMenu(null) : abrirMenu(contrato, evento.currentTarget))}>
                 <Ellipsis size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
@@ -286,6 +294,15 @@ export function ContratosView({ items }: { items: ContractSummary[] }) {
             <CircleCheck size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
             Encerrar contrato
           </button>
+          <button type="button" role="menuitem" className={estilos.menuItem} disabled>
+            <Download size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+            Baixar contrato
+          </button>
+          <span className={estilos.menuDivisor} role="separator" />
+          <button type="button" role="menuitem" className={`${estilos.menuItem} ${estilos.menuPerigo}`} onClick={() => { setExcluindo(menu.contrato); setMenu(null); }}>
+            <Trash2 size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+            Excluir contrato
+          </button>
         </div>
       ) : null}
 
@@ -297,6 +314,8 @@ export function ContratosView({ items }: { items: ContractSummary[] }) {
           aoFechar={() => setFiltrando(false)}
         />
       ) : null}
+
+      {excluindo ? <ExcluirContrato contrato={excluindo} aoVoltar={() => setExcluindo(null)} /> : null}
 
       {encerrando ? (
         <EncerrarContrato
