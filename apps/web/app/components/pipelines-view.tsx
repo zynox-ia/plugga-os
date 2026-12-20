@@ -17,7 +17,7 @@ import { FiltrosDoFunilModal } from "./pipelines/filtros-do-pipeline";
 import { moverCartao } from "./pipelines/arrasto-kanban";
 import { GanhoDoNegocio, PerdaDoNegocio } from "./pipelines/encerrar-negocio";
 import { RetornarEtapaSolar } from "./pipelines/retornar-etapa-solar";
-import { ehRetornoSolar } from "../lib/processo-solar";
+import { ehRetorno } from "../lib/processo-solar";
 import { Icone } from "./pipelines/icones";
 import { EscolhaDeClienteNaConversao, SucessoDaConversao } from "./pipelines/modal-conversao-lead";
 import { AlterarResponsavelEmLote } from "./pipelines/alterar-responsavel-em-lote";
@@ -204,8 +204,8 @@ export function PipelinesView({
     },
     async moverEtapa(negocio, etapaId, antesDeId, origem = "quadro", aoRecusar) {
       if (movimentoPendente.current) return null;
-      // Processo Solar: voltar de etapa pede confirmação (Retornar etapa, Figma 245:119415); o arrasto volta sozinho.
-      if (selecionado && ehRetornoSolar(selecionado, negocio, etapaId)) { setRetornando({ negocio, etapaId, origem }); return negocio; }
+      // Voltar de etapa pede o motivo (Retornar etapa, Figma 245:119415); o arrasto volta sozinho.
+      if (selecionado && ehRetorno(selecionado, negocio, etapaId)) { setRetornando({ negocio, etapaId, origem }); return negocio; }
       const mudouEtapa = negocio.stageId !== etapaId;
       if (!mudouEtapa && antesDeId === undefined) return negocio;
       movimentoPendente.current = true;

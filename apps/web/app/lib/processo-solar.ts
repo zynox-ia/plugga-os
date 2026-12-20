@@ -1,5 +1,5 @@
 import {
-  solarProcessActivationSchema, solarProcessStateSchema, solarStageRoles, SOLAR_STAGE_ROLE_LABELS,
+  solarProcessActivationSchema, solarProcessStateSchema, SOLAR_STAGE_ROLE_LABELS,
   type ActivateSolarProcessRequest, type Pipeline, type SolarProcessActivation, type SolarProcessState, type SolarStageRole,
 } from "@plugga/shared";
 
@@ -18,19 +18,16 @@ export function papelDaEtapaSolar(pipeline: Pick<Pipeline, "processProfile">, st
   return (Object.keys(stages) as SolarStageRole[]).find((role) => stages[role] === stageId.toLowerCase()) ?? null;
 }
 
-/** Etapas do pipeline cujo papel no processo Solar vem antes do papel da etapa atual (destinos válidos de um retorno). */
-export function etapasDeRetornoSolar(pipeline: Pick<Pipeline, "processProfile" | "stages">, stageId: string): { id: string; name: string }[] {
-  const atual = papelDaEtapaSolar(pipeline, stageId);
+/** Etapas anteriores à atual (position menor): os destinos válidos de um retorno, que a API só aceita com motivo. */
+export function etapasAnteriores(pipeline: Pick<Pipeline, "stages">, stageId: string): { id: string; name: string }[] {
+  const atual = pipeline.stages.find((etapa) => etapa.id === stageId);
   if (!atual) return [];
-  const ordem = solarStageRoles.indexOf(atual);
-  return pipeline.stages
-    .filter((etapa) => { const papel = papelDaEtapaSolar(pipeline, etapa.id); return papel !== null && solarStageRoles.indexOf(papel) < ordem; })
-    .map((etapa) => ({ id: etapa.id, name: etapa.name }));
+  return pipeline.stages.filter((etapa) => etapa.position < atual.position).sort((a, b) => a.position - b.position).map((etapa) => ({ id: etapa.id, name: etapa.name }));
 }
 
-/** Mover para uma etapa anterior do processo Solar: pede confirmação (Retornar etapa) em vez de mover direto. */
-export function ehRetornoSolar(pipeline: Pick<Pipeline, "processProfile" | "stages">, negocio: { status: string; stageId: string }, etapaDestinoId: string): boolean {
-  return negocio.status === "open" && etapasDeRetornoSolar(pipeline, negocio.stageId).some((etapa) => etapa.id === etapaDestinoId);
+/** Mover um negócio aberto para uma etapa anterior pede o motivo (Retornar etapa) em vez de mover direto. */
+export function ehRetorno(pipeline: Pick<Pipeline, "stages">, negocio: { status: string; stageId: string }, etapaDestinoId: string): boolean {
+  return negocio.status === "open" && etapasAnteriores(pipeline, negocio.stageId).some((etapa) => etapa.id === etapaDestinoId);
 }
 
 export async function lerSituacaoSolar(negocioId: string, signal?: AbortSignal): Promise<SolarProcessState> {
