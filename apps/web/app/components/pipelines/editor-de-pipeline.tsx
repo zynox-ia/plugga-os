@@ -1,181 +1,254 @@
 "use client";
 
 import type { CompanyKey } from "@plugga/shared";
-import { useState } from "react";
+import { HardHat, Kanban, List, Settings, Tag, Workflow, Zap, type LucideIcon } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
 
 import { EMPRESAS_POR_ID } from "../../lib/organizacao";
-import { CORES, NOME_DA_COR, novaChave, type Rascunho } from "../../lib/pipelines";
+import { CORES, fundoDaCor, NOME_DA_COR, novaChave, type Rascunho } from "../../lib/pipelines";
 import { Button } from "../ui/button";
-import { TextField, TextareaField } from "../ui/fields";
-import { IconAlertTriangle, IconPlus } from "../ui/icons";
-import { Radio } from "../ui/selection";
-import { SecaoEtapas, SecaoEtiquetas } from "./secoes-do-pipeline";
+import { IconPlus } from "../ui/icons";
+import estilos from "./configurar-pipelines.module.css";
+import { EtapasDoPipeline } from "./etapas-do-pipeline";
+import { SecaoEtiquetas } from "./secoes-do-pipeline";
 import { SecaoCamposDoPipeline } from "./secao-campos-do-pipeline";
 import { SecaoProcessoSolar } from "./secao-processo-solar";
 
 type Aba = "geral" | "etapas" | "etiquetas" | "campos" | "processo";
-const ABAS: { id: Aba; rotulo: string; campos: string[] }[] = [
-  { id: "geral", rotulo: "Geral", campos: ["companyId", "name", "description", "valueLabel", "color"] },
-  { id: "etapas", rotulo: "Etapas", campos: ["stages", "wonLabel", "lostLabel"] },
-  { id: "etiquetas", rotulo: "Etiquetas", campos: ["tags"] },
-  { id: "campos", rotulo: "Campos", campos: ["fields"] },
-  { id: "processo", rotulo: "Processo", campos: [] },
+const ABAS: { id: Aba; rotulo: string; icone: LucideIcon; campos: string[] }[] = [
+  { id: "geral", rotulo: "Geral", icone: Settings, campos: ["companyId", "name", "description", "valueLabel", "color"] },
+  { id: "etapas", rotulo: "Etapas", icone: Kanban, campos: ["stages", "wonLabel", "lostLabel"] },
+  { id: "etiquetas", rotulo: "Etiquetas", icone: Tag, campos: ["tags"] },
+  { id: "campos", rotulo: "Campos", icone: List, campos: ["fields"] },
+  { id: "processo", rotulo: "Processo", icone: Workflow, campos: [] },
 ];
 
 export type PropsDaSecao = { rascunho: Rascunho; aoAlterar: (parcial: Partial<Rascunho>) => void; erros: Record<string, string> };
 
+/**
+ * Abas e conteúdo do pipeline em edição (Figma 02A · Geral, 271:377623).
+ * A aba Geral segue o Figma; Etapas, Etiquetas e Campos ainda usam o conteúdo
+ * anterior até as telas 02B–02D serem portadas.
+ */
 export function EditorDePipeline({
   rascunho,
   aoAlterar,
   empresasPermitidas,
   negociosPorEtapa,
-  totalDeNegocios,
   erros,
-  aoCriarPipeline,
   processoSolar,
+  aoPedirTrocaDeEmpresa,
 }: PropsDaSecao & {
+  /** Pipeline com negócios: a troca de empresa passa pela confirmação da migração (pop-up). */
+  aoPedirTrocaDeEmpresa: (empresa: CompanyKey) => void;
   /** Pipeline gravado e associado ao processo Solar: mostra a aba Processo. */
   processoSolar?: { alteracoesPendentes: boolean; aoAtivado: () => Promise<void> };
   empresasPermitidas: CompanyKey[];
   negociosPorEtapa: Record<string, number>;
-  totalDeNegocios: number;
-  aoCriarPipeline?: () => void;
 }) {
   const [aba, setAba] = useState<Aba>("geral");
+  const abas = ABAS.filter((a) => a.id !== "processo" || (processoSolar && rascunho.id && rascunho.processProfile));
 
   return (
-    <div className="editor-pipeline">
-      <header className="editor-pipeline-topo">
-      <nav className="abas-editor" role="tablist" aria-label="Seções do pipeline">
-        {ABAS.filter((a) => a.id !== "processo" || (processoSolar && rascunho.id && rascunho.processProfile)).map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            role="tab"
-            id={`aba-${a.id}`}
-            aria-controls={`painel-${a.id}`}
-            aria-selected={aba === a.id}
-            className={`aba-item${aba === a.id ? " aba-item--ativa" : ""}`}
-            onClick={() => setAba(a.id)}
-          >
-            <span>{a.rotulo}</span>
-            {a.campos.some((campo) => erros[campo]) ? <span className="marca-erro" aria-label="(com erro)" /> : null}
-          </button>
-        ))}
-      </nav>
-      {(aba !== "geral" || aoCriarPipeline) && aba !== "processo" ? (
-        <Button variant="primary" size="sm" icon={<IconPlus />} disabled={(aba === "etapas" && rascunho.stages.length >= 20) || (aba === "campos" && rascunho.fields.length >= 40)} onClick={() => {
-          if (aba === "geral") aoCriarPipeline?.();
-          else if (aba === "etapas") aoAlterar({ stages: [...rascunho.stages, { chave: novaChave(), name: "", color: "#94A3B8", staleAfterDays: null, asksClientConversion: false }] });
-          else if (aba === "campos") aoAlterar({ fields: [...rascunho.fields, { chave: novaChave(), name: "", type: "text", options: [], showOnCard: false, showInList: false }] });
-          else aoAlterar({ tags: [...rascunho.tags, { chave: novaChave(), name: "", color: "#0077FF" }] });
-        }}>
-          {aba === "geral" ? "Novo pipeline" : aba === "etapas" ? "Adicionar etapa" : aba === "campos" ? "Adicionar campo" : "Nova etiqueta"}
-        </Button>
-      ) : null}
-      </header>
-      <section id={`painel-${aba}`} role="tabpanel" aria-labelledby={`aba-${aba}`} className="painel-pipeline">
-        {aba === "geral" ? <SecaoGeral rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} empresasPermitidas={totalDeNegocios > 0 ? [rascunho.companyId] : empresasPermitidas} totalDeNegocios={totalDeNegocios} /> : null}
-        {aba === "etapas" ? <SecaoEtapas rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} negociosPorEtapa={negociosPorEtapa} /> : null}
-        {aba === "etiquetas" ? <SecaoEtiquetas rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} /> : null}
-        {aba === "campos" ? <SecaoCamposDoPipeline rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} /> : null}
-        {aba === "processo" && processoSolar ? <SecaoProcessoSolar rascunho={rascunho} alteracoesPendentes={processoSolar.alteracoesPendentes} aoAtivado={processoSolar.aoAtivado} /> : null}
-      </section>
+    <>
+      <div className={estilos.abas}>
+        <div className={estilos.trilhoAbas} role="tablist" aria-label="Seções do pipeline">
+          {abas.map(({ id, rotulo, icone: Icone, campos }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`aba-${id}`}
+              aria-controls={`painel-${id}`}
+              aria-selected={aba === id}
+              className={estilos.aba}
+              onClick={() => setAba(id)}
+            >
+              <Icone size={15} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+              <span className={estilos.abaRotulo}>{rotulo}</span>
+              {campos.some((campo) => erros[campo]) ? <span className={estilos.marcaErro} aria-label="(com erro)" /> : null}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className={estilos.area}>
+        <section id={`painel-${aba}`} role="tabpanel" aria-labelledby={`aba-${aba}`} className={estilos.rolagem} data-aba={aba}>
+          {aba === "geral" ? (
+            <SecaoGeral
+              rascunho={rascunho}
+              aoAlterar={aoAlterar}
+              erros={erros}
+              empresasPermitidas={empresasPermitidas}
+              aoEscolherEmpresa={aoPedirTrocaDeEmpresa}
+            />
+          ) : aba === "etapas" ? (
+            <EtapasDoPipeline rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} negociosPorEtapa={negociosPorEtapa} />
+          ) : (
+            <ConteudoAnterior
+              aba={aba}
+              rascunho={rascunho}
+              aoAlterar={aoAlterar}
+              erros={erros}
+              processoSolar={processoSolar}
+            />
+          )}
+        </section>
+      </div>
+    </>
+  );
+}
+
+function SecaoGeral({ rascunho, aoAlterar, erros, empresasPermitidas, aoEscolherEmpresa }: PropsDaSecao & { empresasPermitidas: CompanyKey[]; aoEscolherEmpresa: (empresa: CompanyKey) => void }) {
+  const empresas = Object.values(EMPRESAS_POR_ID).sort((a, b) => Number(a.id === "plugga") - Number(b.id === "plugga"));
+  return (
+    <div className={estilos.geral}>
+      <div className={estilos.card}>
+        <TituloDoCard titulo="Identidade" subtitulo="Como o funil aparece para a equipe" />
+        <Campo id="pipeline-nome" rotulo="Nome do pipeline" erro={erros.name}>
+          {(props) => (
+            <input {...props} className={estilos.caixa} required maxLength={60} placeholder="Ex.: Solar" value={rascunho.name} onChange={(e) => aoAlterar({ name: e.target.value })} />
+          )}
+        </Campo>
+        <Campo id="pipeline-valor" rotulo="Nome do campo de valor" erro={erros.valueLabel}>
+          {(props) => (
+            <input {...props} className={estilos.caixa} required maxLength={40} placeholder="Ex.: Investimento estimado" value={rascunho.valueLabel} onChange={(e) => aoAlterar({ valueLabel: e.target.value })} />
+          )}
+        </Campo>
+        <Campo id="pipeline-descricao" rotulo="Descrição" erro={erros.description} opcional>
+          {(props) => (
+            <textarea
+              {...props}
+              className={`${estilos.caixa} ${estilos.caixaTexto}`}
+              rows={3}
+              maxLength={500}
+              placeholder="O que se vende neste pipeline"
+              value={rascunho.description ?? ""}
+              onChange={(e) => aoAlterar({ description: e.target.value === "" ? null : e.target.value })}
+            />
+          )}
+        </Campo>
+      </div>
+
+      <div className={estilos.colunaLateral}>
+        <fieldset className={estilos.card}>
+          <legend className={estilos.somenteLeitor}>Empresa responsável</legend>
+          <TituloDoCard titulo="Empresa responsável" subtitulo="Dona de todos os negócios do funil" />
+          <div className={estilos.empresas}>
+            {empresas.map((empresa) => {
+              const permitida = empresasPermitidas.includes(empresa.id);
+              const IconeEmpresa = empresa.id === "plugga" ? Zap : HardHat;
+              return (
+                <label key={empresa.id} className={estilos.empresa} data-bloqueada={permitida ? undefined : "true"}>
+                  <span className={estilos.empresaIcone} aria-hidden="true"><IconeEmpresa size={18} strokeWidth={1.3} absoluteStrokeWidth /></span>
+                  <span className={estilos.empresaTexto}>
+                    <span className={estilos.empresaNome} id={`empresa-${empresa.id}-nome`}>{empresa.nome}</span>
+                    <span className={estilos.empresaDescricao} id={`empresa-${empresa.id}-descricao`}>{empresa.id === "waze" ? "Engenharia e obras" : "Consultoria de energia"}</span>
+                  </span>
+                  <input
+                    type="radio"
+                    name="pipeline-empresa"
+                    className={estilos.radio}
+                    aria-labelledby={`empresa-${empresa.id}-nome`}
+                    aria-describedby={`empresa-${empresa.id}-descricao`}
+                    checked={rascunho.companyId === empresa.id}
+                    disabled={!permitida}
+                    onChange={() => aoEscolherEmpresa(empresa.id)}
+                  />
+                </label>
+              );
+            })}
+          </div>
+          {erros.companyId ? <p className={estilos.erro} role="alert">{erros.companyId}</p> : null}
+        </fieldset>
+
+        <fieldset className={estilos.card}>
+          <legend className={estilos.somenteLeitor}>Cor do pipeline</legend>
+          <TituloDoCard titulo="Aparência" subtitulo="Cor do funil no seletor e nos relatórios" />
+          <div className={estilos.paleta} role="radiogroup" aria-label="Cor do pipeline">
+            {CORES.map((cor) => (
+              <button
+                key={cor}
+                type="button"
+                role="radio"
+                aria-checked={rascunho.color === cor}
+                aria-label={NOME_DA_COR[cor]}
+                title={NOME_DA_COR[cor]}
+                className={estilos.cor}
+                onClick={() => aoAlterar({ color: cor })}
+              >
+                <span style={{ background: fundoDaCor(cor) }} />
+              </button>
+            ))}
+          </div>
+          {erros.color ? <p className={estilos.erro} role="alert">{erros.color}</p> : null}
+        </fieldset>
+      </div>
     </div>
   );
 }
 
-function SecaoGeral({ rascunho, aoAlterar, erros, empresasPermitidas, totalDeNegocios }: PropsDaSecao & { empresasPermitidas: CompanyKey[]; totalDeNegocios: number }) {
+function TituloDoCard({ titulo, subtitulo }: { titulo: string; subtitulo: string }) {
   return (
-    <div className="form-grade">
-      <TextField
-        id="pipeline-nome"
-        label="Nome do pipeline"
-        required
-        value={rascunho.name}
-        maxLength={60}
-        placeholder="Ex.: Solar"
-        error={erros.name}
-        onChange={(e) => aoAlterar({ name: e.target.value })}
-      />
-      <TextField
-        id="pipeline-valor"
-        label="Nome do campo de valor"
-        required
-        value={rascunho.valueLabel}
-        maxLength={40}
-        placeholder="Ex.: Investimento estimado"
-        error={erros.valueLabel}
-        onChange={(e) => aoAlterar({ valueLabel: e.target.value })}
-      />
+    <div className={estilos.cardTitulo}>
+      <h3>{titulo}</h3>
+      <p>{subtitulo}</p>
+    </div>
+  );
+}
 
-      <fieldset className="inteira secao-empresa-pipeline">
-        <label className="ui-field-label">
-          Empresa <span className="ui-required">(obrigatório)</span>
-        </label>
-        <div className="opcoes-empresa">
-          {Object.values(EMPRESAS_POR_ID).map((empresa) => {
-            const permitida = empresasPermitidas.includes(empresa.id);
-            const selecionada = rascunho.companyId === empresa.id;
-            return (
-              <div
-                key={empresa.id}
-                className={`ui-role-card opcao-empresa opcao-empresa--${empresa.id}${selecionada ? " ui-role-card--active" : ""}${permitida ? "" : " opcao-empresa--bloqueada"}`}
-                onClick={() => permitida && aoAlterar({ companyId: empresa.id })}
-              >
-                <Radio
-                  name="pipeline-empresa"
-                  label={empresa.nome}
-                  description={empresa.descricao}
-                  checked={selecionada}
-                  disabled={!permitida}
-                  onChange={() => aoAlterar({ companyId: empresa.id })}
-                />
-              </div>
-            );
-          })}
-        </div>
-        {totalDeNegocios === 0 && (
-          <div className="ui-alert ui-tone--warning nota-pipeline">
-            <IconAlertTriangle className="nota-pipeline-icone" />
-            <div>
-              Todo negócio deste pipeline pertence a esta empresa. O acesso é compartilhado pela equipe do CRM nas duas empresas.
-            </div>
-          </div>
-        )}
-      </fieldset>
+function Campo({
+  id,
+  rotulo,
+  erro,
+  opcional = false,
+  children,
+}: {
+  id: string;
+  rotulo: string;
+  erro?: string;
+  opcional?: boolean;
+  children: (props: { id: string; "aria-invalid"?: true; "aria-describedby"?: string }) => ReactNode;
+}) {
+  const idErro = `${useId()}-erro`;
+  return (
+    <div className={estilos.campo} data-tipo={opcional ? "texto-longo" : undefined}>
+      <label htmlFor={id} className={estilos.rotulo}>
+        {rotulo}
+        {opcional ? null : <span className={estilos.somenteLeitor}> (obrigatório)</span>}
+      </label>
+      {children({ id, ...(erro ? { "aria-invalid": true as const, "aria-describedby": idErro } : {}) })}
+      {erro ? <p id={idErro} className={estilos.erro}>{erro}</p> : null}
+    </div>
+  );
+}
 
-      <div className="inteira">
-        <TextareaField
-          id="pipeline-descricao"
-          label="Descrição"
-          rows={2}
-          maxLength={500}
-          placeholder="O que se vende neste pipeline"
-          value={rascunho.description ?? ""}
-          error={erros.description}
-          onChange={(e) => aoAlterar({ description: e.target.value === "" ? null : e.target.value })}
-        />
-      </div>
-
-      <fieldset className="inteira secao-cor-pipeline">
-        <label className="ui-field-label">Cor do pipeline</label>
-        <div className="paleta" role="radiogroup" aria-label="Cor do pipeline">
-          {CORES.map((cor) => (
-            <button
-              key={cor}
-              type="button"
-              role="radio"
-              aria-checked={rascunho.color === cor}
-              aria-label={NOME_DA_COR[cor]}
-              title={NOME_DA_COR[cor]}
-              className="amostra-cor amostra-cor--grande"
-              style={{ background: cor }}
-              onClick={() => aoAlterar({ color: cor })}
-            />
-          ))}
-        </div>
-      </fieldset>
+/** Conteúdo das abas ainda não portadas do Figma (02B–02D e Processo). */
+function ConteudoAnterior({
+  aba,
+  rascunho,
+  aoAlterar,
+  erros,
+  processoSolar,
+}: PropsDaSecao & {
+  aba: Exclude<Aba, "geral" | "etapas">;
+  processoSolar?: { alteracoesPendentes: boolean; aoAtivado: () => Promise<void> };
+}) {
+  return (
+    <div className={`ui-dialog--config-pipelines ${estilos.conteudoAnterior}`}>
+      {aba !== "processo" ? <div className="config-resumo-secao">
+        <div><strong>{aba === "campos" ? `${rascunho.fields.length} campos próprios` : `${rascunho.tags.length} etiquetas`}</strong>
+          <p>{aba === "campos" ? "Aparecem na ficha do negócio nesta ordem" : "Aparecem no cartão do quadro e na lista de negócios"}</p></div>
+        <Button variant="primary" size="sm" icon={<IconPlus />} disabled={(aba === "campos" && rascunho.fields.length >= 40) || (aba === "etiquetas" && rascunho.tags.length >= 40)} onClick={() => {
+          if (aba === "campos") aoAlterar({ fields: [...rascunho.fields, { chave: novaChave(), name: "", type: "text", options: [], showOnCard: false, showInList: false }] });
+          else aoAlterar({ tags: [...rascunho.tags, { chave: novaChave(), name: "", color: "#0077FF" }] });
+        }}>
+          {aba === "campos" ? "Adicionar campo" : "Nova etiqueta"}
+        </Button>
+      </div> : null}
+      {aba === "etiquetas" ? <SecaoEtiquetas rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} /> : null}
+      {aba === "campos" ? <SecaoCamposDoPipeline rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} /> : null}
+      {aba === "processo" && processoSolar ? <SecaoProcessoSolar rascunho={rascunho} alteracoesPendentes={processoSolar.alteracoesPendentes} aoAtivado={processoSolar.aoAtivado} /> : null}
     </div>
   );
 }

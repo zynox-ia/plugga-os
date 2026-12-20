@@ -141,8 +141,10 @@ test.describe("Negócios no quadro do pipeline (PLU-271)", () => {
     await page.getByRole("button", { name: "Configurar pipelines" }).click();
     const config = page.getByRole("dialog", { name: "Configurar pipelines" });
     await config.getByRole("tab", { name: /Etapas/ }).click();
-    await config.getByRole("button", { name: "Excluir Proposta" }).click();
-    const exclusao = config.getByRole("group", { name: "Excluir Proposta" });
+    // Figma 02B: excluir fica no menu da etapa e o destino é escolhido no pop-up de confirmação.
+    await config.getByRole("button", { name: "Ações de Proposta" }).click();
+    await page.getByRole("button", { name: "Excluir Proposta" }).click();
+    const exclusao = page.getByRole("dialog", { name: "Excluir Proposta" });
     await exclusao.getByLabel("Etapa de destino").selectOption({ label: "Negociação" });
     await exclusao.getByRole("button", { name: "Excluir e mover" }).click();
     await config.getByRole("button", { name: "Salvar alterações" }).click();

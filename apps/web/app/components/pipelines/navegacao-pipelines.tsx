@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { hrefDaVisao, type Visao } from "../../lib/negocios";
 import { EMPRESAS_POR_ID } from "../../lib/organizacao";
+import { fundoDaCor } from "../../lib/pipelines";
 import estilos from "./tela-pipelines.module.css";
 
 const VISOES: { valor: Visao; rotulo: string; icone: (props: { size?: number; className?: string }) => ReactNode }[] = [
@@ -99,7 +100,7 @@ export function NavegacaoPipelines({
         >
           <span
             className={estilos.seletorCorDot}
-            style={{ backgroundColor: selecionado.color || "#00af88" }}
+            style={{ background: fundoDaCor(selecionado.color || "#00af88") }}
             aria-hidden="true"
           />
           <span className={estilos.seletorLabel}>{selecionado.name}</span>
