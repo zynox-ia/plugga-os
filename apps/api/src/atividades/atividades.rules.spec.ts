@@ -13,6 +13,12 @@ describe("atividades: estado, CAS e agenda", () => {
     expect(() => validarAgenda(startsAt, startsAt)).not.toThrow();
     expect(() => validarAgenda(startsAt, new Date("2026-11-09T14:59:59Z"))).toThrow(RequisicaoInvalida);
   });
+  it("sem prazo só exige início válido; com prazo, o fim não pode ser anterior", () => {
+    const startsAt = new Date("2026-11-09T15:00:00Z");
+    expect(() => validarAgenda(startsAt, null)).not.toThrow();
+    expect(() => validarAgenda(new Date("invalido"), null)).toThrow(RequisicaoInvalida);
+    expect(() => validarAgenda(startsAt, new Date("2026-11-09T14:00:00Z"))).toThrow(RequisicaoInvalida);
+  });
   it("buckets usam data de Manaus perto da meia-noite UTC, sem depender do TZ local", () => {
     const range = janelaManaus(new Date("2026-11-10T01:30:00Z"));
     expect(range.today.toISOString()).toBe("2026-11-09T04:00:00.000Z");

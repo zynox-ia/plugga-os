@@ -34,8 +34,9 @@ export function diasParado(criadoEm: Date, momentosDasAtividades: readonly Date[
   return { ultimoMovimento, dias: Math.max(0, Math.floor((agora.getTime() - ultimoMovimento.getTime()) / DIA_EM_MS)) };
 }
 
-export function validarAgenda(startsAt: Date, dueAt: Date): void {
-  if (!Number.isFinite(startsAt.getTime()) || !Number.isFinite(dueAt.getTime()) || dueAt < startsAt) {
+/** Sem prazo (`dueAt` nulo) só o início precisa ser um instante válido. */
+export function validarAgenda(startsAt: Date, dueAt: Date | null): void {
+  if (!Number.isFinite(startsAt.getTime()) || (dueAt !== null && (!Number.isFinite(dueAt.getTime()) || dueAt < startsAt))) {
     throw new RequisicaoInvalida("Confira o horário da atividade.", [{ campo: "dueAt", problema: "o fim não pode ser anterior ao início" }]);
   }
 }

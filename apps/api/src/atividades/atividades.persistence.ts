@@ -16,7 +16,7 @@ export function view(row: Row): Activity {
     origin: row.origin, ruleKey: row.ruleKey, createdAt: row.createdAt.toISOString(), createdBy: { type: row.createdByType, id: row.createdById },
     currentRound: {
       id: round.id, number: round.number, status: round.status, ownerId: round.ownerId,
-      startsAt: round.startsAt.toISOString(), dueAt: round.dueAt.toISOString(), openedAt: round.openedAt.toISOString(),
+      startsAt: round.startsAt.toISOString(), dueAt: round.dueAt?.toISOString() ?? null, openedAt: round.openedAt.toISOString(),
       openedBy: { type: round.openedByType, id: round.openedById }, endedAt: round.endedAt?.toISOString() ?? null, endReason: round.endReason, cancelReason: round.cancelReason,
       completedAt: round.completedAt?.toISOString() ?? null, completedBy: round.completedById ? { type: round.completedByType, id: round.completedById } : null,
       outcome: round.outcomeSummary === null ? null : { summary: round.outcomeSummary, documentIds: round.evidence.map((item) => item.leadDocumentId).sort() },

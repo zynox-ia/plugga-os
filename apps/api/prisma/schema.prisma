@@ -2500,7 +2500,8 @@ model ActivityRound {
   status             String                  @default("todo")
   ownerId            String                  @map("owner_id") @db.Uuid
   startsAt           DateTime                @map("starts_at") @db.Timestamptz(6)
-  dueAt              DateTime                @map("due_at") @db.Timestamptz(6)
+  /// Prazo opcional: atividade sem prazo nunca fica atrasada.
+  dueAt              DateTime?               @map("due_at") @db.Timestamptz(6)
   openedAt           DateTime                @default(now()) @map("opened_at") @db.Timestamptz(6)
   openedByType       String                  @map("opened_by_type")
   openedById         String                  @map("opened_by_id") @db.Uuid

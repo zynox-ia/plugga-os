@@ -169,6 +169,35 @@ describe.skipIf(process.env.RUN_ACTIVITIES_INTEGRATION_TESTS !== "true")("ativid
     await expect(as(outsider, () => repo.stalledDeals(listStalledDealsQuerySchema.parse({}), outsider))).rejects.toBeInstanceOf(NaoEncontrado);
   });
 
+  it("tipos novos e atividade sem prazo: nunca atrasada, aceita prazo depois e não esconde negócio parado", async () => {
+    for (const type of ["email", "whatsapp", "internal_task"] as const) {
+      const criada = await as(member, () => repo.create({ ...input(), type, title: `${prefix} ${type}` }, member));
+      expect(criada.type).toBe(type);
+    }
+    const semPrazo = await as(member, () => repo.create(createActivityRequestSchema.parse({
+      requestId: randomUUID(), target: { kind: "deal", dealId }, type: "internal_task", title: `${prefix} sem prazo`, ownerId: member.id, startsAt: "2020-01-01T13:00:00Z",
+    }), member));
+    expect(semPrazo.currentRound.dueAt).toBeNull();
+    const atrasadas = await as(member, () => repo.list(listActivitiesQuerySchema.parse({ scope: "target", dealId, bucket: "overdue", limit: 100 }), member));
+    expect(atrasadas.activities.map((x) => x.id)).not.toContain(semPrazo.id);
+    const todas = await as(member, () => repo.list(listActivitiesQuerySchema.parse({ scope: "target", dealId, bucket: "all", limit: 100 }), member));
+    expect(todas.activities.map((x) => x.id)).toContain(semPrazo.id);
+    const comPrazo = await as(member, () => repo.update(semPrazo.id, { version: semPrazo.version, dueAt: "2020-01-02T13:00:00.000Z" }, member));
+    expect(comPrazo.currentRound.dueAt).toBe("2020-01-02T13:00:00.000Z");
+    await expect(as(member, () => repo.update(semPrazo.id, { version: comPrazo.version, dueAt: "2019-01-01T00:00:00.000Z" }, member))).rejects.toBeInstanceOf(RequisicaoInvalida);
+    const semDeNovo = await as(member, () => repo.update(semPrazo.id, { version: comPrazo.version, dueAt: null }, member));
+    expect(semDeNovo.currentRound.dueAt).toBeNull();
+    const concluida = await as(member, () => repo.complete(semPrazo.id, done(semDeNovo, true), member));
+    expect(concluida.activity.currentRound.status).toBe("done");
+    // O próximo passo aqui tem prazo; uma tarefa sem prazo ainda aberta conta como atividade por vir.
+    const parado = await db.deal.create({ data: { title: `${prefix} parado-sem-prazo`, pipelineId, stageId: (await db.pipelineStage.findFirstOrThrow({ where: { pipelineId } })).id, ownerId: member.id, createdAt: new Date(Date.now() - 30 * 86_400_000) } });
+    await as(member, () => repo.create(createActivityRequestSchema.parse({
+      requestId: randomUUID(), target: { kind: "deal", dealId: parado.id }, type: "task", title: `${prefix} aberta sem prazo`, ownerId: member.id, startsAt: "2020-01-01T13:00:00Z",
+    }), member));
+    const lista = await as(member, () => repo.stalledDeals(listStalledDealsQuerySchema.parse({ limit: 200 }), member));
+    expect(lista.deals.map((d) => d.dealId)).not.toContain(parado.id);
+  });
+
   it("falha depois da escrita da próxima atividade reverte toda a conclusão", async () => {
     const a = await create(); const beforeCount = await db.activity.count({ where: { dealId } });
     runtime.failHistory = true;

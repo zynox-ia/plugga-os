@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isoDate, uuid } from "./primitivas.js";
 
-export const activityTypeSchema = z.enum(["task", "call", "meeting", "visit"]);
+export const activityTypeSchema = z.enum(["task", "call", "meeting", "visit", "email", "whatsapp", "internal_task"]);
 export type ActivityType = z.infer<typeof activityTypeSchema>;
 export const activityStatusSchema = z.enum(["todo", "doing", "done", "cancelled"]);
 export type ActivityStatus = z.infer<typeof activityStatusSchema>;
@@ -18,16 +18,17 @@ const title = z.string().trim().min(1, "informe o título").max(120);
 const notes = z.string().trim().max(2000);
 const location = z.string().trim().max(200);
 const instant = z.string().datetime({ offset: true }).transform((value) => new Date(value).toISOString());
-const schedule = { ownerId: uuid, startsAt: instant, dueAt: instant };
+/** Prazo opcional: sem `dueAt` a atividade não tem prazo e nunca fica atrasada. */
+const schedule = { ownerId: uuid, startsAt: instant, dueAt: instant.nullish().transform((value) => value ?? null) };
 const content = { type: activityTypeSchema, title, notes: notes.default(""), priority: activityPrioritySchema.default("normal") };
-const ordered = (value: { startsAt: string; dueAt: string }) => value.dueAt >= value.startsAt;
+const ordered = (value: { startsAt: string; dueAt?: string | null }) => !value.dueAt || value.dueAt >= value.startsAt;
 const orderError = { message: "o fim não pode ser anterior ao início", path: ["dueAt"] };
 
 export const createActivityRequestSchema = z.object({ requestId: uuid, target: activityTargetSchema, ...content, location: location.optional(), ...schedule }).strict().refine(ordered, orderError);
 export type CreateActivityRequest = z.infer<typeof createActivityRequestSchema>;
 export const updateActivityRequestSchema = z.object({
   version: z.number().int().positive(), title: title.optional(), notes: notes.optional(), location: location.nullable().optional(), priority: activityPrioritySchema.optional(),
-  ownerId: uuid.optional(), startsAt: instant.optional(), dueAt: instant.optional(), status: z.enum(["todo", "doing"]).optional(),
+  ownerId: uuid.optional(), startsAt: instant.optional(), dueAt: instant.nullable().optional(), status: z.enum(["todo", "doing"]).optional(),
 }).strict().refine((value) => Object.entries(value).some(([key, entry]) => key !== "version" && entry !== undefined), "informe uma alteração")
   .refine((value) => !value.startsAt || !value.dueAt || ordered({ startsAt: value.startsAt, dueAt: value.dueAt }), orderError);
 export type UpdateActivityRequest = z.infer<typeof updateActivityRequestSchema>;
@@ -48,7 +49,7 @@ export type CompleteActivityRequest = z.infer<typeof completeActivityRequestSche
 
 export const activityRoundSchema = z.object({
   id: uuid, number: z.number().int().positive(), status: activityStatusSchema, ownerId: uuid,
-  startsAt: isoDate, dueAt: isoDate, openedAt: isoDate, openedBy: activityActorSchema,
+  startsAt: isoDate, dueAt: isoDate.nullable(), openedAt: isoDate, openedBy: activityActorSchema,
   endedAt: isoDate.nullable(), endReason: z.enum(["completed", "revised", "cancelled"]).nullable(), cancelReason: z.string().nullable().default(null),
   completedAt: isoDate.nullable(), completedBy: activityActorSchema.nullable(), outcome: activityOutcomeSchema.nullable(), nextActivityId: uuid.nullable(),
 });

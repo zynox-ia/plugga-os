@@ -90,7 +90,7 @@ export class PrismaAtividadesRepository extends AtividadesRepository {
         throw new RequisicaoInvalida("Responsável e prazo desta atividade são definidos pelo processo.");
       }
       const startsAt = input.startsAt === undefined ? round.startsAt : new Date(input.startsAt);
-      const dueAt = input.dueAt === undefined ? round.dueAt : new Date(input.dueAt);
+      const dueAt = input.dueAt === undefined ? round.dueAt : input.dueAt === null ? null : new Date(input.dueAt);
       validarAgenda(startsAt, dueAt);
       if (input.ownerId !== undefined && input.ownerId !== round.ownerId) await this.authorizeOwner(tx, input.ownerId, target(row), current);
       await this.cas(tx, id, input.version, {
@@ -169,7 +169,7 @@ export class PrismaAtividadesRepository extends AtividadesRepository {
           ${query.scope === "mine" ? Prisma.sql`AND d.owner_id = ${current.id}::uuid` : Prisma.empty}
           AND NOT EXISTS (
             SELECT 1 FROM public.activities a2 JOIN public.activity_rounds r2 ON r2.activity_id = a2.id AND r2.number = a2.current_round_number
-            WHERE a2.deal_id = d.id AND r2.ended_at IS NULL AND r2.due_at >= ${now}
+            WHERE a2.deal_id = d.id AND r2.ended_at IS NULL AND (r2.due_at IS NULL OR r2.due_at >= ${now})
           )
           AND GREATEST(d.created_at, COALESCE(m.last_at, d.created_at)) <= ${limiar}
         ORDER BY GREATEST(d.created_at, COALESCE(m.last_at, d.created_at)) ASC, d.id ASC
@@ -249,12 +249,13 @@ export class PrismaAtividadesRepository extends AtividadesRepository {
       return view(existing);
     }
     await this.authorizeOwner(tx, input.ownerId, input.target, principal);
-    validarAgenda(new Date(input.startsAt), new Date(input.dueAt));
+    const dueAt = input.dueAt ? new Date(input.dueAt) : null;
+    validarAgenda(new Date(input.startsAt), dueAt);
     const created = await tx.activity.create({ data: {
       dealId: input.target.kind === "deal" ? input.target.dealId : null, clientId: input.target.kind === "client" ? input.target.clientId : null,
       type: input.type, title: input.title, notes: input.notes, location: normalizarLocal(input.location), priority: input.priority,
       createdByType: who.type, createdById: principal.id, creationRequestId: input.requestId, creationHash: hash, createdAt: now,
-      rounds: { create: { number: 1, ownerId: input.ownerId, startsAt: new Date(input.startsAt), dueAt: new Date(input.dueAt), openedAt: now, openedByType: who.type, openedById: principal.id } },
+      rounds: { create: { number: 1, ownerId: input.ownerId, startsAt: new Date(input.startsAt), dueAt, openedAt: now, openedByType: who.type, openedById: principal.id } },
     } });
     return this.record(tx, created.id, "created", principal, now);
   }
