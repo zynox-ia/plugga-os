@@ -62,7 +62,7 @@ test("cards mostram avatar de ícone, tipo e cidade; o modal de filtros acompanh
   await expect(filtros).toHaveCount(0);
   await expect(cards.getByRole("article")).toHaveCount(2);
   const pessoaFisica = cards.getByRole("article").first();
-  await expect(pessoaFisica.locator("dl dt")).toHaveText(["Telefone de contato", "Tipo de cadastro"]);
+  await expect(pessoaFisica.locator("dl dt")).toHaveText(["Telefone de contato"]);
   await expect(pessoaFisica.locator("dl dd").first()).toHaveText(/\(11\).*000[01]$/);
   await expect(page.getByRole("button", { name: /^Filtros de clientes/ })).toContainText("Pessoa física");
   await abrirLista(page);

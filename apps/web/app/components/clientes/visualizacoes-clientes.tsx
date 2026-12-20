@@ -57,10 +57,10 @@ export function CardsDeClientes({
             </header>
             <dl className={styles.cardDados}>
               <div className={styles.cardDado}><dt className={styles.cardRotulo}>Telefone de contato</dt><dd className={styles.cardValor} title={item.phoneDisplay ?? undefined}>{item.phoneDisplay ?? "Não informado"}</dd></div>
-              <div className={styles.cardDado}>
-                <dt className={styles.cardRotulo}>{item.personType === "pj" ? "Contato principal" : "Tipo de cadastro"}</dt>
-                <dd className={styles.cardValor} title={item.personType === "pj" ? contato.nome : undefined}>{item.personType === "pj" ? contato.nome : ROTULO_TIPO_DE_CLIENTE.pf}</dd>
-              </div>
+              {item.personType === "pj" ? <div className={styles.cardDado}>
+                <dt className={styles.cardRotulo}>Contato principal</dt>
+                <dd className={styles.cardValor} title={contato.nome}>{contato.nome}</dd>
+              </div> : null}
             </dl>
             <div className={styles.cardEmail} title={item.email ?? undefined}><Mail size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /><span>{item.email ?? "E-mail não informado"}</span></div>
             <footer className={styles.cardRodape}>
