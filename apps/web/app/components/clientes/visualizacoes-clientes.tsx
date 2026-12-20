@@ -57,10 +57,11 @@ export function CardsDeClientes({
             </header>
             <dl className={styles.cardDados}>
               <div className={styles.cardDado}><dt className={styles.cardRotulo}>Telefone de contato</dt><dd className={styles.cardValor} title={item.phoneDisplay ?? undefined}>{item.phoneDisplay ?? "Não informado"}</dd></div>
-              {item.personType === "pj" ? <div className={styles.cardDado}>
-                <dt className={styles.cardRotulo}>Contato principal</dt>
-                <dd className={styles.cardValor} title={contato.nome}>{contato.nome}</dd>
-              </div> : null}
+              <div className={styles.cardDado}>
+                <dt className={styles.cardRotulo}>{item.personType === "pj" ? "Contato principal" : "Tipo de cadastro"}</dt>
+                {/* Tipo de cadastro (Residencial/Comercial…) ainda não existe na API: mostra "—" até o campo chegar. */}
+                <dd className={styles.cardValor} title={item.personType === "pj" ? contato.nome : undefined}>{item.personType === "pj" ? contato.nome : "—"}</dd>
+              </div>
             </dl>
             <div className={styles.cardEmail} title={item.email ?? undefined}><Mail size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /><span>{item.email ?? "E-mail não informado"}</span></div>
             <footer className={styles.cardRodape}>

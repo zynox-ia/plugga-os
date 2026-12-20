@@ -23,7 +23,7 @@ function gerarCpf(): string {
 async function preencherCadastro(dialogo: Locator, dados: { tipo?: "Pessoa física"; nome: string; documento?: string; telefone?: string; email?: string }) {
   if (dados.tipo) {
     await dialogo.getByRole("combobox", { name: "Tipo de pessoa", exact: true }).click();
-    await dialogo.page().getByRole("option", { name: "Pessoa física (PF)", exact: true }).click();
+    await dialogo.page().getByRole("option", { name: "Pessoa Física (PF)", exact: true }).click();
   }
   await dialogo.getByLabel("Nome do cliente / Razão social").fill(dados.nome);
   if (dados.documento) await dialogo.getByLabel(dados.tipo ? "CPF" : "CNPJ", { exact: true }).fill(dados.documento);

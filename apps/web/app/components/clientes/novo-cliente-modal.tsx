@@ -85,7 +85,7 @@ export function NovoClienteModal({ responsaveis, aoCriar, aoVerCadastro, aoCance
       <div className={styles.linha}>
         <CampoDeSelecao id="novo-cliente-tipo" rotulo="Tipo de pessoa" icone={ehPj ? Building : User} valor={tipo}
           aoMudar={(valor) => { const novo = valor as ClientPersonType; setTipo(novo); setDocumento(mascaraDocumento(documento, novo)); setErro(null); }}
-          opcoes={[{ value: "pj", label: `${ROTULO_TIPO.pj} (PJ)`, icone: Building }, { value: "pf", label: `${ROTULO_TIPO.pf} (PF)`, icone: User }]} />
+          opcoes={[{ value: "pj", label: "Pessoa Jurídica (PJ)", icone: Building }, { value: "pf", label: "Pessoa Física (PF)", icone: User }]} />
         <CampoDeTexto id="novo-cliente-documento" rotulo={ehPj ? "CNPJ" : "CPF"} icone={FileText} inputMode="numeric" value={documento} maxLength={20} autoComplete="off" erro={erroDo("document")}
           placeholder={ehPj ? "00.000.000/0000-00" : "000.000.000-00"} onChange={(evento) => setDocumento(mascaraDocumento(evento.target.value, tipo))} />
       </div>
