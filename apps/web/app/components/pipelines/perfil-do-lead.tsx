@@ -1,7 +1,7 @@
 "use client";
 
 import { formatarCep, somenteDigitos, telefoneNacional, ufs, type LeadProfile } from "@plugga/shared";
-import { Building2, Flag, Globe, Hash, House, IdCard, Mail, MapPin, MessageSquare, Phone, Target, UserRound } from "lucide-react";
+import { Building2, Flag, Globe, Hash, House, IdCard, Mail, MapPin, MessageSquare, Phone, Target, UserRound, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { telefoneFormatado } from "../../lib/clientes";
 import { mapaDoEndereco, mascaraCep, mascaraTelefone, normalizarSite, urlSiteSeguro } from "../../lib/perfil-lead";
@@ -9,6 +9,9 @@ import { WhatsAppIcon } from "../ui/whatsapp-icon";
 import { AreaDeTexto, CampoDaFicha, CaixaDeTexto, SeletorDaFicha, useIdsDosCampos } from "./campos-da-ficha";
 import type { PropsEdicaoLead } from "./ficha-do-lead";
 import estilos from "./ficha-perfil.module.css";
+
+/** Glifo do WhatsApp no tamanho do ícone do campo (Figma usa o logotipo no Celular / WhatsApp). */
+const IconeWhatsApp = (({ size = 20 }: { size?: number }) => <span style={{ display: "inline-grid", placeItems: "center", width: size, height: size }}><WhatsAppIcon /></span>) as unknown as LucideIcon;
 
 const ICONE = { strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
 
@@ -77,7 +80,7 @@ export function PerfilDoLead({ rascunho, aoAlterar, erros, editando }: PropsEdic
     </section>
     <section className={`${estilos.secao} ${estilos.secaoEdicao}`} aria-label="Contato e canais"><h4><MessageSquare size={16} {...ICONE} />Contato e canais</h4>
       <div className={`${estilos.campos} ${estilos.camposCanais}`}>
-        {texto("phone", "Celular / WhatsApp", Phone, { type: "tel", inputMode: "tel", autoComplete: "tel-national", maxLength: 20, placeholder: "(11) 99999-0000" })}
+        {texto("phone", "Celular / WhatsApp", IconeWhatsApp, { type: "tel", inputMode: "tel", autoComplete: "tel-national", maxLength: 20, placeholder: "(11) 99999-0000" })}
         {texto("landlinePhone", "Telefone fixo", Phone, { type: "tel", inputMode: "tel", maxLength: 20, placeholder: "(11) 3333-4444" })}
         {texto("email", "E-mail", Mail, { type: "email", inputMode: "email", autoComplete: "email", autoCapitalize: "none", spellCheck: false, maxLength: 254 })}
         {texto("website", "Site", Globe, { type: "url", inputMode: "url", autoComplete: "url", maxLength: 2048, placeholder: "https://empresa.com.br" })}

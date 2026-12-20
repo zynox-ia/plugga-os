@@ -489,7 +489,9 @@
 }
 
 @media (max-width: 768px) {
-  .rodapeSalvar { padding: 12px 16px 16px; }
+  .rodapeSalvar { flex-direction: column-reverse; align-items: stretch; gap: 4px; padding: 12px 16px 16px; }
+  .rodapeSalvar .cancelar { align-self: center; }
+  .rodapeAviso { margin-right: 0; text-align: center; }
   .editar { width: 40px; height: 40px; padding: 0; border-color: rgba(255, 255, 255, 0.9); background: rgba(255, 255, 255, 0.62); }
   .editar:hover:not(:disabled) { border-color: #d9f2e8; background: #eff9f9; }
   .editar .rotuloDoBotao { display: none; }
