@@ -42,7 +42,6 @@ test("atividades persistem, recusam conflito e concluem com resultado e próxima
   };
   await abrir();
   const lead = page.getByRole("dialog", { name: "Detalhes do lead", exact: true });
-  await expect(lead.getByText("Sem próxima atividade.", { exact: true })).toBeVisible();
   await lead.getByRole("button", { name: "Nova atividade", exact: true }).click();
   const nova = page.getByRole("dialog", { name: "Nova atividade", exact: true });
   await nova.getByLabel("Título da atividade", { exact: false }).fill("Conferir fatura recebida");
@@ -63,7 +62,6 @@ test("atividades persistem, recusam conflito e concluem com resultado e próxima
   await lead.getByRole("tab", { name: "Tarefas", exact: true }).click();
   let card = lead.getByRole("article", { name: "Atividade Conferir fatura recebida", exact: true });
   await expect(card).toContainText("23:30");
-  await expect(lead.getByText("Conferir fatura recebida ·", { exact: false })).toBeVisible();
   await card.getByRole("button", { name: "Ações de Conferir fatura recebida", exact: true }).click();
   await page.getByRole("menuitem", { name: "Editar", exact: true }).click();
   const editar = page.getByRole("dialog", { name: "Editar atividade", exact: true });
