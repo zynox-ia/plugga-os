@@ -45,8 +45,12 @@ test("atividades persistem, recusam conflito e concluem com resultado e próxima
   await lead.getByRole("button", { name: "Nova tarefa", exact: true }).click();
   const nova = page.getByRole("dialog", { name: "Nova tarefa", exact: true });
   await nova.getByLabel("Título da tarefa", { exact: false }).fill("Conferir fatura recebida");
+  // Data que não existe: o formulário recusa e aponta o campo Prazo.
+  await nova.getByLabel("Prazo", { exact: true }).fill("31/02/2026");
+  await nova.getByRole("button", { name: "Criar tarefa", exact: true }).click();
+  await expect(nova.getByText("Informe um prazo válido.")).toBeVisible();
+  // O Figma só tem a data: o horário é o padrão interno (18:00 em Manaus).
   await nova.getByLabel("Prazo", { exact: true }).fill("10/12/2026");
-  await nova.getByLabel("Horário do prazo", { exact: true }).fill("23:30");
   await nova.getByLabel("Notas", { exact: true }).fill("Conferir consumo e UC.");
   await expect.poll(() => page.evaluate(() => { const evento = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(evento); return evento.defaultPrevented; })).toBe(true);
   const criacao = page.waitForResponse((resposta) => resposta.request().method() === "POST" && resposta.url().endsWith("/api/atividades"));
@@ -54,7 +58,7 @@ test("atividades persistem, recusam conflito e concluem com resultado e próxima
   const respostaCriacao = await criacao;
   expect(respostaCriacao.status()).toBe(201);
   const atividade: Activity = await respostaCriacao.json();
-  expect(atividade.currentRound.startsAt).toBe("2026-12-11T03:30:00.000Z");
+  expect(atividade.currentRound.startsAt).toBe("2026-12-10T22:00:00.000Z");
   expect(atividade.currentRound.dueAt).toBe(atividade.currentRound.startsAt);
   await expect(nova).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => { const evento = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(evento); return evento.defaultPrevented; })).toBe(false);
@@ -62,7 +66,7 @@ test("atividades persistem, recusam conflito e concluem com resultado e próxima
   await page.getByRole("button", { name: `Ver lead ${negocio.lead.name}`, exact: true }).click();
   await lead.getByRole("tab", { name: "Tarefas", exact: true }).click();
   let card = lead.getByRole("article", { name: "Tarefa Conferir fatura recebida", exact: true });
-  await expect(card).toContainText("23:30");
+  await expect(card).toContainText("10/12 às 18:00");
   await card.getByRole("button", { name: "Ações de Conferir fatura recebida", exact: true }).click();
   await page.getByRole("menuitem", { name: "Editar", exact: true }).click();
   const editar = page.getByRole("dialog", { name: "Editar tarefa", exact: true });
@@ -103,7 +107,6 @@ test("atividades persistem, recusam conflito e concluem com resultado e próxima
   const proxima = concluir.getByRole("region", { name: "Próxima tarefa", exact: true });
   await proxima.getByLabel("Título da tarefa", { exact: false }).fill("Apresentar proposta revisada");
   await proxima.getByLabel("Prazo", { exact: true }).fill("11/12/2026");
-  await proxima.getByLabel("Horário do prazo", { exact: true }).fill("10:00");
   const conclusao = page.waitForResponse((resposta) => resposta.request().method() === "POST" && resposta.url().endsWith(`/api/atividades/${atividade.id}/conclusao`));
   await concluir.getByRole("button", { name: "Concluir tarefa", exact: true }).click();
   expect((await conclusao).status()).toBe(200);

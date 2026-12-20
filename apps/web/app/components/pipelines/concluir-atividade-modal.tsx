@@ -17,7 +17,8 @@ export function ConcluirAtividadeModal({ atividade, pessoas, salvando, erro, aoC
   const prefixo = useId();
   const [resultado, setResultado] = useState("");
   const [agendarProxima, setAgendarProxima] = useState(false);
-  const [proxima, setProxima] = useState(() => agendamentoInicial(atividade.currentRound.ownerId));
+  const [baseDaProxima] = useState(() => agendamentoInicial(atividade.currentRound.ownerId));
+  const [proxima, setProxima] = useState(baseDaProxima);
   const [erros, setErros] = useState<Record<string, string>>({});
   useEffect(() => { aoAlterarRascunho(resultado !== "" || agendarProxima); }, [resultado, agendarProxima, aoAlterarRascunho]);
   useEffect(() => () => aoAlterarRascunho(false), [aoAlterarRascunho]);
@@ -43,7 +44,7 @@ export function ConcluirAtividadeModal({ atividade, pessoas, salvando, erro, aoC
     </label>
     {agendarProxima ? <section className={estilos.secao} aria-label="Próxima tarefa">
       <h3>Próxima tarefa</h3>
-      <CamposAgendamento dados={proxima} aoAlterar={setProxima} pessoas={pessoas} erros={{ ...errosProxima, ...erros }} bloqueado={salvando} />
+      <CamposAgendamento dados={proxima} aoAlterar={setProxima} base={baseDaProxima} pessoas={pessoas} erros={{ ...errosProxima, ...erros }} bloqueado={salvando} />
     </section> : null}
   </ModalDaAtividade>;
 }

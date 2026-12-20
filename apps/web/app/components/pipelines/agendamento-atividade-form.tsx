@@ -5,22 +5,23 @@ import { CalendarDays, Flag, ListTodo, MapPin, Mail, Phone, Plus, Save, Users } 
 import { useEffect, useId, useState } from "react";
 import { horarioDeManaus, instanteEmManaus, validarHorarioDaAtividade, type DadosAgendamento } from "../../lib/agendamento-atividade";
 import type { ErroDoFormulario } from "../../lib/clientes";
-import { SeletorDePessoa, SeletorDaTarefa, PrazoDaTarefa, type OpcaoDaTarefa } from "./campos-da-atividade";
+import { DIA_INVALIDO, SeletorDePessoa, SeletorDaTarefa, PrazoDaTarefa, type OpcaoDaTarefa } from "./campos-da-atividade";
 import { AreaDeTexto, CaixaDeTexto, CampoDaFicha } from "./campos-da-ficha";
 import { IconeWhatsapp } from "./icone-whatsapp";
 import { ModalDaAtividade, RodapeDaAtividade } from "./modal-da-atividade";
+import { HORARIO_PADRAO_DO_PRAZO, PRAZO_SEM_DATA, TIPO_NA_API } from "./tarefas-contrato";
 import estilos from "./atividades-do-negocio.module.css";
 
 /** Nome do tipo nos cartões. */
-export const TIPOS_ATIVIDADE = { task: "Tarefa", call: "Ligação", meeting: "Reunião", visit: "Visita" } as const;
+export const TIPOS_ATIVIDADE: Record<string, string> = { task: "Tarefa", call: "Ligação", meeting: "Reunião", visit: "Visita", whatsapp: "WhatsApp", email: "E-mail" };
 
-/** Tipos do Figma 321:297746. WhatsApp e e-mail aparecem desabilitados: a API só tem visita, ligação, reunião e tarefa. */
+/** Tipos do Figma 321:297746. WhatsApp e e-mail dependem de API (ver tarefas-contrato.ts). */
 const OPCOES_DE_TIPO: OpcaoDaTarefa[] = [
   { valor: "visit", rotulo: "Visita", icone: MapPin },
   { valor: "call", rotulo: "Ligação", icone: Phone },
   { valor: "meeting", rotulo: "Reunião", icone: Users },
-  { valor: "whatsapp", rotulo: "WhatsApp", icone: IconeWhatsapp, desabilitada: true },
-  { valor: "email", rotulo: "E-mail", icone: Mail, desabilitada: true },
+  { valor: "whatsapp", rotulo: "WhatsApp", icone: IconeWhatsapp },
+  { valor: "email", rotulo: "E-mail", icone: Mail },
   { valor: "task", rotulo: "Tarefa interna", icone: ListTodo },
 ];
 
@@ -30,22 +31,20 @@ const OPCOES_DE_PRIORIDADE: OpcaoDaTarefa[] = [
   { valor: "urgente", rotulo: "Urgente", icone: Flag },
 ];
 
-/** Na criação, o início é o próprio prazo (o Figma só tem o campo Prazo); na edição o início já gravado é preservado. */
+/** Sem prazo por padrão (o Figma só tem o campo Prazo, só a data). O início fica no instante de abrir o formulário e só segue o prazo quando há um. */
 export function agendamentoInicial(ownerId: string, atividade?: Activity): DadosAgendamento {
   if (atividade) {
     return {
       type: atividade.type, title: atividade.title, notes: atividade.notes, priority: atividade.priority,
-      ownerId: atividade.currentRound.ownerId, startsAt: horarioDeManaus(atividade.currentRound.startsAt), dueAt: horarioDeManaus(atividade.currentRound.dueAt),
+      ownerId: atividade.currentRound.ownerId, startsAt: horarioDeManaus(atividade.currentRound.startsAt),
+      dueAt: atividade.currentRound.dueAt ? horarioDeManaus(atividade.currentRound.dueAt) : "",
     };
   }
-  const agora = horarioDeManaus(new Date().toISOString());
-  return { type: "task", title: "", notes: "", priority: "normal", ownerId, startsAt: agora, dueAt: agora };
+  return { type: "task", title: "", notes: "", priority: "normal", ownerId, startsAt: horarioDeManaus(new Date().toISOString()), dueAt: "" };
 }
 
 export function validarAgendamento(dados: DadosAgendamento, pessoas: PipelinePerson[]): Record<string, string> {
   const erros: Record<string, string> = { ...validarHorarioDaAtividade(dados.startsAt, dados.dueAt) };
-  // O prazo é obrigatório: sem ele o início derivado também some, e a mensagem fica no campo Prazo.
-  if (!dados.dueAt) { erros.dueAt = "Informe o prazo com data e horário válidos."; delete erros.startsAt; }
   if (!dados.title.trim()) erros.title = "Informe o título.";
   else if (dados.title.trim().length > 120) erros.title = "Use até 120 caracteres.";
   if (dados.notes.trim().length > 2000) erros.notes = "Use até 2.000 caracteres.";
@@ -54,20 +53,26 @@ export function validarAgendamento(dados: DadosAgendamento, pessoas: PipelinePer
 }
 
 export function agendamentoParaEnvio(dados: DadosAgendamento): DadosAgendamento {
-  return { ...dados, title: dados.title.trim(), notes: dados.notes.trim(), startsAt: instanteEmManaus(dados.startsAt)!, dueAt: instanteEmManaus(dados.dueAt || dados.startsAt)! };
+  return {
+    ...dados, type: TIPO_NA_API[dados.type] ?? dados.type, title: dados.title.trim(), notes: dados.notes.trim(), startsAt: instanteEmManaus(dados.startsAt)!,
+    dueAt: dados.dueAt ? instanteEmManaus(dados.dueAt)! : (PRAZO_SEM_DATA as unknown as string),
+  };
 }
 
-export function CamposAgendamento({ dados, aoAlterar, pessoas, erros, inicioGravado, editando = false, agendaFixa = false, bloqueado = false }: {
+export function CamposAgendamento({ dados, aoAlterar, pessoas, erros, base, editando = false, agendaFixa = false, bloqueado = false }: {
   dados: DadosAgendamento; aoAlterar: (dados: DadosAgendamento) => void; pessoas: PipelinePerson[]; erros: Record<string, string>;
-  /** Início já gravado da atividade em edição: o prazo só o puxa para trás se vier antes dele. */
-  inicioGravado?: string; editando?: boolean; agendaFixa?: boolean; bloqueado?: boolean;
+  /** Valores com que o formulário abriu: o início só segue o prazo quando há um, e na edição o horário gravado é preservado. */
+  base: DadosAgendamento; editando?: boolean; agendaFixa?: boolean; bloqueado?: boolean;
 }) {
   const prefixo = useId();
   const id = (nome: string) => `${prefixo}-${nome}`;
   function alterar<K extends keyof DadosAgendamento>(campo: K, valor: DadosAgendamento[K]) { aoAlterar({ ...dados, [campo]: valor }); }
-  function alterarPrazo(prazo: string) {
-    const base = editando ? inicioGravado ?? dados.startsAt : "";
-    aoAlterar({ ...dados, dueAt: prazo, startsAt: editando ? (prazo && prazo < base ? prazo : base) : prazo });
+  /** O Figma só tem a data: o horário é o já gravado (edição) ou o padrão interno. */
+  function alterarPrazo(dia: string) {
+    if (dia === "" || dia === DIA_INVALIDO) { aoAlterar({ ...dados, dueAt: dia, startsAt: base.startsAt }); return; }
+    const hora = base.dueAt.slice(11, 16) || HORARIO_PADRAO_DO_PRAZO;
+    const prazo = `${dia}T${hora}`;
+    aoAlterar({ ...dados, dueAt: prazo, startsAt: editando ? (prazo < base.startsAt ? prazo : base.startsAt) : prazo });
   }
   const erroDoPrazo = erros.dueAt ?? erros.startsAt;
   return <fieldset className={estilos.campos} disabled={bloqueado}>
@@ -87,7 +92,7 @@ export function CamposAgendamento({ dados, aoAlterar, pessoas, erros, inicioGrav
         <SeletorDePessoa id={id("responsavel")} valor={dados.ownerId} aoMudar={(valor) => alterar("ownerId", valor)} pessoas={pessoas} desabilitado={agendaFixa || bloqueado} invalido={!!erros.ownerId} />
       </CampoDaFicha>
       <CampoDaFicha id={id("prazo")} rotulo="Prazo" erro={erroDoPrazo}>
-        <PrazoDaTarefa id={id("prazo")} valor={dados.dueAt} aoMudar={alterarPrazo} desabilitado={agendaFixa || bloqueado} invalido={!!erroDoPrazo} />
+        <PrazoDaTarefa id={id("prazo")} valor={dados.dueAt === DIA_INVALIDO ? DIA_INVALIDO : dados.dueAt.slice(0, 10)} aoMudar={alterarPrazo} desabilitado={agendaFixa || bloqueado} invalido={!!erroDoPrazo} />
       </CampoDaFicha>
     </div>
     <CampoDaFicha id={id("notas")} rotulo="Notas" erro={erros.notes}>
@@ -116,7 +121,7 @@ export function AgendamentoAtividadeModal({ atividade, pessoas, ownerId, salvand
       if (!Object.keys(validacao).length && await aoSalvar(agendamentoParaEnvio(dados), requestId)) aoFechar();
     }}>
     {erro ? <p className={estilos.alerta} role="alert">{erro.mensagem}{erro.codigo === "CONFLITO_ESTADO" ? " Feche este formulário e recarregue as tarefas para conferir a versão atual." : ""}</p> : null}
-    <CamposAgendamento dados={dados} aoAlterar={setDados} pessoas={pessoas} erros={{ ...erro?.porCampo, ...erros }} editando={!!atividade} inicioGravado={inicial.startsAt}
+    <CamposAgendamento dados={dados} aoAlterar={setDados} pessoas={pessoas} erros={{ ...erro?.porCampo, ...erros }} editando={!!atividade} base={inicial}
       agendaFixa={atividade?.origin === "process"} bloqueado={salvando} />
   </ModalDaAtividade>;
 }

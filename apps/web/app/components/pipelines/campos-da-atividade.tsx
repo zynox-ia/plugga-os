@@ -10,11 +10,10 @@ import { ptBR } from "react-day-picker/locale";
 import { horarioDeManaus } from "../../lib/agendamento-atividade";
 import { dateInputError, dateValue, displayDate, maskDateInput, parseDate, parseDateInput } from "../ui/date-value";
 import { IconeDoCampo } from "./campos-da-ficha";
-import { atalhosDoPrazo, horarioValido, mascaraDoHorario } from "./tarefas-formato";
+import { atalhosDoPrazo } from "./tarefas-formato";
 import estilos from "./atividades-do-negocio.module.css";
 
-/** `desabilitada`: aparece como no Figma, mas não pode ser escolhida (sem suporte na API). */
-export type OpcaoDaTarefa = { valor: string; rotulo: string; icone: LucideIcon; desabilitada?: boolean };
+export type OpcaoDaTarefa = { valor: string; rotulo: string; icone: LucideIcon };
 
 /** Lista que abre sob o campo (Figma 321:297746): ícone, nome e marca na opção escolhida. Dentro do `<dialog>`. */
 export function SeletorDaTarefa({ id, valor, aoMudar, icone, opcoes, desabilitado, invalido }: {
@@ -32,7 +31,7 @@ export function SeletorDaTarefa({ id, valor, aoMudar, icone, opcoes, desabilitad
     <SelectPrimitive.Portal container={recipiente}>
       <SelectPrimitive.Content className={estilos.lista} position="popper" align="start" sideOffset={8} collisionPadding={12}>
         <SelectPrimitive.Viewport className={estilos.listaItens}>
-          {opcoes.map((opcao) => <SelectPrimitive.Item key={opcao.valor} value={opcao.valor} textValue={opcao.rotulo} disabled={opcao.desabilitada} className={estilos.opcao}>
+          {opcoes.map((opcao) => <SelectPrimitive.Item key={opcao.valor} value={opcao.valor} textValue={opcao.rotulo} className={estilos.opcao}>
             <span className={estilos.opcaoIcone}><IconeDoCampo icone={opcao.icone} tamanho={16} /></span>
             <SelectPrimitive.ItemText>{opcao.rotulo}</SelectPrimitive.ItemText>
             <SelectPrimitive.ItemIndicator className={estilos.opcaoMarca}><IconeDoCampo icone={Check} tamanho={16} /></SelectPrimitive.ItemIndicator>
@@ -82,15 +81,17 @@ export function SeletorDePessoa({ id, valor, aoMudar, pessoas, desabilitado, inv
 const LETRAS_DA_SEMANA = ["D", "S", "T", "Q", "Q", "S", "S"];
 const maiuscula = (texto: string) => texto.charAt(0).toLocaleUpperCase("pt-BR") + texto.slice(1);
 
+/** Valor de `aoMudar` do prazo quando o texto digitado não é uma data. */
+export const DIA_INVALIDO = "invalido";
+
 /**
- * Prazo (Figma 213:62911 e painel 275:399854): data com calendário e, discreto na mesma caixa,
- * o horário. O valor é `aaaa-mm-ddThh:mm` (hora de Manaus) ou "" enquanto data ou horário não valem.
+ * Prazo (Figma 213:62911 e painel 275:399854): só a data, com calendário e atalhos.
+ * Valor `aaaa-mm-dd`, "" (sem prazo) ou `DIA_INVALIDO` enquanto o texto não vale.
  */
 export function PrazoDaTarefa({ id, valor, aoMudar, desabilitado, invalido }: {
   id: string; valor: string; aoMudar: (valor: string) => void; desabilitado?: boolean; invalido?: boolean;
 }) {
   const [dia, setDia] = useState(() => displayDate(valor.slice(0, 10)));
-  const [hora, setHora] = useState(() => valor.slice(11, 16));
   const [aberto, setAberto] = useState(false);
   const [mes, setMes] = useState<Date>();
   const [recipiente, setRecipiente] = useState<HTMLElement | null>(null);
@@ -101,15 +102,14 @@ export function PrazoDaTarefa({ id, valor, aoMudar, desabilitado, invalido }: {
   const escolhida = parseDateInput(dia);
   const diaValido = !!escolhida && !dateInputError(dia, {});
 
-  function emitir(novoDia: string, novaHora: string) {
-    const data = parseDateInput(novoDia);
-    aoMudar(data && !dateInputError(novoDia, {}) && horarioValido(novaHora) ? `${dateValue(data)}T${novaHora}` : "");
+  function emitir(texto: string) {
+    const data = parseDateInput(texto);
+    aoMudar(!texto ? "" : data && !dateInputError(texto, {}) ? dateValue(data) : DIA_INVALIDO);
   }
-  function mudarDia(texto: string) { setDia(texto); emitir(texto, hora); }
-  function mudarHora(texto: string) { setHora(texto); emitir(dia, texto); }
+  function mudarDia(texto: string) { setDia(texto); emitir(texto); }
   function escolher(iso: string) {
     const texto = displayDate(iso);
-    setDia(texto); emitir(texto, hora); setAberto(false);
+    setDia(texto); emitir(texto); setAberto(false);
     entradaDia.current?.focus();
   }
   function abrir(comFoco: boolean) {
@@ -133,9 +133,6 @@ export function PrazoDaTarefa({ id, valor, aoMudar, desabilitado, invalido }: {
         <input ref={entradaDia} id={id} className={estilos.entradaDoDia} type="text" inputMode="numeric" autoComplete="off" placeholder="dd/mm/aaaa" maxLength={10}
           value={dia} disabled={desabilitado} aria-invalid={invalido ? true : undefined} onChange={(evento) => mudarDia(maskDateInput(evento.target.value))}
           onClick={() => abrir(false)} onKeyDown={aoTeclarNoDia} />
-        <span className={estilos.divisorDoPrazo} aria-hidden="true" />
-        <input className={estilos.entradaDaHora} type="text" inputMode="numeric" autoComplete="off" placeholder="hh:mm" maxLength={5} aria-label="Horário do prazo"
-          value={hora} disabled={desabilitado} aria-invalid={invalido ? true : undefined} onChange={(evento) => mudarHora(mascaraDoHorario(evento.target.value))} />
       </div>
     </PopoverPrimitive.Anchor>
     <PopoverPrimitive.Portal container={recipiente}>

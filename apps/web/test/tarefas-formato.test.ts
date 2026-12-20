@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { atalhosDoPrazo, horarioValido, mascaraDoHorario, prazoDaTarefa, tomDoPrazo } from "../app/components/pipelines/tarefas-formato.ts";
+import { atalhosDoPrazo, prazoDaTarefa, tomDoPrazo } from "../app/components/pipelines/tarefas-formato.ts";
 
 describe("formato da aba Tarefas", () => {
   it("mostra o prazo no fuso de Manaus", () => {
@@ -13,6 +13,7 @@ describe("formato da aba Tarefas", () => {
     assert.equal(tomDoPrazo("todo", "2026-12-13T21:00:00.000Z", agora), "atrasado");
     assert.equal(tomDoPrazo("doing", "2026-12-15T12:00:00.000Z", agora), "proximo");
     assert.equal(tomDoPrazo("todo", "2026-12-20T12:00:00.000Z", agora), "normal");
+    assert.equal(tomDoPrazo("todo", null, agora), "normal");
     assert.equal(tomDoPrazo("done", "2026-12-01T12:00:00.000Z", agora), "concluido");
   });
 
@@ -22,13 +23,5 @@ describe("formato da aba Tarefas", () => {
     ]);
     assert.equal(atalhosDoPrazo("2026-12-20")[2]?.valor, "2026-12-28");
     assert.equal(atalhosDoPrazo("2026-12-30")[2]?.valor, "2027-01-04");
-  });
-
-  it("máscara e validação do horário", () => {
-    assert.equal(mascaraDoHorario("1430"), "14:30");
-    assert.equal(mascaraDoHorario("14a"), "14");
-    assert.equal(horarioValido("23:59"), true);
-    assert.equal(horarioValido("24:00"), false);
-    assert.equal(horarioValido("9:00"), false);
   });
 });

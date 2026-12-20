@@ -2,12 +2,13 @@
 
 import type { Activity, ActivityStatus, PipelinePerson } from "@plugga/shared";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
-import { Check, Clock, History, Kanban, ListTodo, MapPin, Pencil, Phone, Play, Plus, RotateCcw, Users, User, Ellipsis } from "lucide-react";
+import { Check, Clock, History, Kanban, ListTodo, Mail, MapPin, Pencil, Phone, Play, Plus, RotateCcw, Users, User, Ellipsis, type LucideIcon } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { alteracoesDoAgendamento } from "../../lib/agendamento-atividade";
 import { AgendamentoAtividadeModal, TIPOS_ATIVIDADE } from "./agendamento-atividade-form";
 import { AtendimentoInicialModal } from "./atendimento-inicial-modal";
+import { IconeWhatsapp } from "./icone-whatsapp";
 import { ConcluirAtividadeModal } from "./concluir-atividade-modal";
 import { HistoricoAtividadeModal } from "./historico-atividade-modal";
 import { prazoDaTarefa, tomDoPrazo } from "./tarefas-formato";
@@ -33,7 +34,8 @@ export function TarefasDoLead({ negocioId, nomeLead, controle, responsaveis, res
   const focoPendente = useRef<string | null>(null);
   const prefixo = useId();
   const bloqueado = controle.salvando || controle.carregando;
-  const ordenadas = [...controle.atividades].sort((a, b) => a.currentRound.dueAt.localeCompare(b.currentRound.dueAt) || a.id.localeCompare(b.id));
+  // Sem prazo vai para o fim da coluna.
+  const ordenadas = [...controle.atividades].sort((a, b) => (a.currentRound.dueAt ?? "\uffff").localeCompare(b.currentRound.dueAt ?? "\uffff") || a.id.localeCompare(b.id));
   useLayoutEffect(() => {
     if (janela || !focoPendente.current) return;
     quadro.current?.querySelector<HTMLElement>(`[data-atividade-id="${focoPendente.current}"]`)?.focus({ preventScroll: true });
@@ -73,7 +75,7 @@ export function TarefasDoLead({ negocioId, nomeLead, controle, responsaveis, res
       </header>
       {controle.erro && !janela ? <p className={estilos.aviso} role="alert">{controle.erro.mensagem}</p> : null}
       {/* Na recarga o quadro fica à vista, bloqueado, até os dados novos chegarem. */}
-      {controle.carregando && !controle.atividades.length ? <p className={estilos.carregando} role="status">Carregando tarefas…</p> : <div ref={quadro} className={estilos.quadro} aria-label="Tarefas do negócio">
+      {controle.carregando && !controle.atividades.length ? <p className={estilos.somenteLeitor} role="status">Carregando tarefas</p> : <div ref={quadro} className={estilos.quadro} aria-label="Tarefas do negócio">
         {COLUNAS.map((coluna) => {
           const atividades = ordenadas.filter((atividade) => atividade.currentRound.status === coluna.id);
           return <section key={coluna.id} data-estado={coluna.id} className={`${estilos.coluna}${alvo === coluna.id ? ` ${estilos.colunaAlvo}` : ""}`} aria-labelledby={`${prefixo}-${coluna.id}`}
@@ -116,7 +118,7 @@ export function TarefasDoLead({ negocioId, nomeLead, controle, responsaveis, res
   </div>;
 }
 
-const ICONE_DO_TIPO = { task: ListTodo, call: Phone, meeting: Users, visit: MapPin } as const;
+const ICONE_DO_TIPO: Record<string, LucideIcon> = { task: ListTodo, call: Phone, meeting: Users, visit: MapPin, whatsapp: IconeWhatsapp, email: Mail };
 
 /** Cartão de atividade (Figma 208:53291): tipo e rodada, concluir e menu, título, nota ou resultado, responsável e prazo. */
 function CartaoAtividade({ atividade, bloqueado, descricaoId, responsavel, aoIniciarArrasto, aoTerminarArrasto, aoMoverTeclado, aoAlternarAndamento, aoEditar, aoConcluir, aoHistorico }: {
@@ -127,7 +129,8 @@ function CartaoAtividade({ atividade, bloqueado, descricaoId, responsavel, aoIni
   const rodada = atividade.currentRound;
   const concluida = rodada.status === "done";
   const Icone = ICONE_DO_TIPO[atividade.type] ?? ListTodo;
-  const tom = tomDoPrazo(rodada.status, rodada.dueAt, Date.now());
+  const prazo = rodada.dueAt as string | null;
+  const tom = tomDoPrazo(rodada.status, prazo, Date.now());
   const texto = rodada.outcome?.summary ?? atividade.notes;
   const [menuAberto, setMenuAberto] = useState(false);
   const [recipiente, setRecipiente] = useState<HTMLElement | null>(null);
@@ -170,9 +173,9 @@ function CartaoAtividade({ atividade, bloqueado, descricaoId, responsavel, aoIni
       <span className={estilos.pessoa}>
         {responsavel ? <><span className={estilos.avatar} aria-hidden="true"><User size={12} strokeWidth={1.2} absoluteStrokeWidth /></span><span>{responsavel.name.split(/\s+/)[0]}</span></> : <span>Responsável indisponível</span>}
       </span>
-      <time className={estilos.prazo} data-tom={tom} dateTime={rodada.dueAt}>
-        <Clock size={12} strokeWidth={1.2} absoluteStrokeWidth aria-hidden="true" />{tom === "atrasado" ? "Atrasada · " : ""}{prazoDaTarefa(rodada.dueAt)}
-      </time>
+      {prazo ? <time className={estilos.prazo} data-tom={tom} dateTime={prazo}>
+        <Clock size={12} strokeWidth={1.2} absoluteStrokeWidth aria-hidden="true" />{tom === "atrasado" ? "Atrasada · " : ""}{prazoDaTarefa(prazo)}
+      </time> : null}
     </footer>
   </article>;
 }

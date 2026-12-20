@@ -16,8 +16,9 @@ export function prazoDaTarefa(instante: string): string {
 export type TomDoPrazo = "atrasado" | "proximo" | "normal" | "concluido";
 
 /** Concluída: verde escuro; vencida: vermelho; a menos de 48 h: verde; o resto: neutro. */
-export function tomDoPrazo(status: ActivityStatus, prazo: string, agora: number): TomDoPrazo {
+export function tomDoPrazo(status: ActivityStatus, prazo: string | null, agora: number): TomDoPrazo {
   if (status === "done") return "concluido";
+  if (!prazo) return "normal";
   const alvo = new Date(prazo).getTime();
   if (alvo < agora) return "atrasado";
   return (alvo - agora) / 36e5 <= 48 ? "proximo" : "normal";
@@ -47,14 +48,4 @@ export function atalhosDoPrazo(hoje: string): { rotulo: string; valor: string }[
     { rotulo: "Amanhã", valor: comoDia(amanha) },
     { rotulo: `${DIAS_CURTOS[segunda.getUTCDay()]}, ${String(segunda.getUTCDate()).padStart(2, "0")}`, valor: comoDia(segunda) },
   ];
-}
-
-/** Máscara do horário: só dígitos, `HH:MM`. */
-export function mascaraDoHorario(texto: string): string {
-  const digitos = texto.replace(/\D/g, "").slice(0, 4);
-  return digitos.length > 2 ? `${digitos.slice(0, 2)}:${digitos.slice(2)}` : digitos;
-}
-
-export function horarioValido(texto: string): boolean {
-  return /^([01]\d|2[0-3]):[0-5]\d$/.test(texto);
 }
