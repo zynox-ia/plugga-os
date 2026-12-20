@@ -493,6 +493,8 @@ export const lancamentoResumoSchema = z.object({
    */
   transferencia: z.object({ id: uuid, codigo: z.string(), sentido: tipoDeLancamentoSchema }).optional(),
   createdAt: isoDate,
+  /** Forma de pagamento. Opcional no resumo; o detalhe a repete como obrigatória. */
+  forma: formaDoLancamentoSchema.nullable().optional(),
 });
 export type LancamentoResumo = z.infer<typeof lancamentoResumoSchema>;
 
@@ -609,7 +611,12 @@ const filtrosDosLancamentos = {
  * liquidados do mais recente para o mais antigo, depois os cancelados.
  */
 export const listarLancamentosQuerySchema = z
-  .object({ ...filtrosDosLancamentos, situacao: situacaoDoFiltroFinanceiroSchema.optional() })
+  .object({
+    ...filtrosDosLancamentos,
+    situacao: situacaoDoFiltroFinanceiroSchema.optional(),
+    /** Só as entradas (cobranças) deste cliente; a ficha do cliente lê por aqui. */
+    clientId: uuid.optional(),
+  })
   .strict()
   // O vencimento só vale para o que está em aberto: com os cancelados, a lista seria sempre vazia.
   .refine((q) => !(q.situacao === "cancelado" && q.vencimento), { path: ["vencimento"], message: "o vencimento não se aplica aos cancelados" });

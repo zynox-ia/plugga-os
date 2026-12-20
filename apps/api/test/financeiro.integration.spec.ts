@@ -384,6 +384,29 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     expect(lista.alcance).toEqual({ saidas: true, entradas: true });
   }, PRAZO_MS);
 
+  it("clientId lista só as entradas do cliente, com a forma de pagamento no resumo", async () => {
+    const outroCliente = (await prisma.client.create({ data: { name: `${marca} Cliente do filtro` } })).id;
+    const entrada = (clientId: string, competencia: string, forma: "pix" | null) => prisma.lancamento.create({
+      data: { tipo: "entrada", companyId: "plugga", clientId, categoriaId: ids.receitaPlugga, descricao: `${marca} cobrança do filtro ${competencia}`, valor: 80, vencimento: AGORA, competencia, etapa: "gerada", origem: "cobranca_manual", forma },
+    });
+    const doCliente = await entrada(outroCliente, "2033-01", "pix");
+    const semForma = await entrada(outroCliente, "2033-02", null);
+    const deOutro = await entrada(ids.cliente, "2033-03", "pix");
+    const saida = await novaConta({ vencimento: "2026-11-23", valor: "10.00" });
+
+    const lista = await repositorio.listar(listarLancamentosQuerySchema.parse({ clientId: outroCliente }), papel, AGORA);
+    expect(lista.itens.map((i) => i.id).sort()).toEqual([doCliente.id, semForma.id].sort());
+    expect(lista.itens.find((i) => i.id === doCliente.id)).toMatchObject({ tipo: "entrada", forma: "pix", favorecido: { tipo: "cliente", id: outroCliente } });
+    expect(lista.itens.find((i) => i.id === semForma.id)?.forma).toBeNull();
+    expect(lista.itens.map((i) => i.id)).not.toContain(deOutro.id);
+    expect(lista.itens.map((i) => i.id)).not.toContain(saida);
+    expect(lista.total).toBe(2);
+    // Quem só tem Contas a pagar não enxerga entradas: o filtro não abre essa porta.
+    const soPagar = papelNoFinanceiro({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.pagar"] }] });
+    expect((await repositorio.listar(listarLancamentosQuerySchema.parse({ clientId: outroCliente }), soPagar, AGORA)).itens).toEqual([]);
+    expect(() => listarLancamentosQuerySchema.parse({ clientId: "nao-e-uuid" })).toThrow();
+  }, PRAZO_MS);
+
   it("quem só tem Contas a pagar não vê entradas nem o a receber", async () => {
     const soPagar = papelNoFinanceiro({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.pagar"] }] });
     const resposta = await repositorio.listar(listarLancamentosQuerySchema.parse({ busca: marca }), soPagar, AGORA);

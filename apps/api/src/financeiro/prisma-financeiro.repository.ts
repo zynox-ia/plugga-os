@@ -754,6 +754,7 @@ export class PrismaFinanceiroRepository {
     const hoje = inicioDoDiaEmManaus(dia(agora));
     const condicoes: Prisma.LancamentoWhereInput[] = [{ tipo: { in: tipos } }];
     if (query.empresa) condicoes.push({ companyId: query.empresa });
+    if ("clientId" in query && query.clientId) condicoes.push({ tipo: "entrada", clientId: query.clientId });
 
     const situacao = condicaoDaSituacao("situacao" in query ? query.situacao : undefined);
     condicoes.push({ canceladoEm: situacao.cancelado ? { not: null } : null });
@@ -904,6 +905,7 @@ export class PrismaFinanceiroRepository {
       pagoSemAprovacao: pagoSemAprovacao(l),
       ...(t ? { transferencia: { id: t.id, codigo: codigoDaTransferencia(t.numero), sentido: l.tipo } } : {}),
       createdAt: l.createdAt.toISOString(),
+      forma: l.forma,
     };
   }
 
