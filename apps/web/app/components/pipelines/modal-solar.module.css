@@ -340,6 +340,39 @@
   overflow-wrap: anywhere;
 }
 
+.anexoGrande {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 16px;
+  border: 1.5px dashed #00af88;
+  border-radius: 16px;
+  background: #e9f7f2;
+  cursor: pointer;
+  text-align: center;
+  transition: background-color 160ms ease;
+}
+
+.anexoGrande:hover:not([data-desabilitado]) { background: #def2ea; }
+.anexoGrande[data-desabilitado] { opacity: 0.55; cursor: not-allowed; }
+.anexoGrande input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.anexoGrande:has(input:focus-visible) { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.anexoGrandeIcone {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: #ffffff;
+  background: #007c5f;
+}
+
+.anexoGrandeTitulo { max-width: 100%; color: #003333; font-size: 15px; font-weight: 600; line-height: 18px; overflow-wrap: anywhere; }
+
 button.anexo { width: 100%; font-family: inherit; color: inherit; }
 .anexoTitulo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

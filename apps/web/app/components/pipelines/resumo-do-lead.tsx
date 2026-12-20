@@ -9,6 +9,7 @@ import { FUSO_HORARIO, formatarBRL, formatarData, formatarDiaMes, formatarNumero
 import { diasNaEtapa, estaParado } from "../../lib/negocios";
 import { listarProjetosSolaresDoLead, ROTULO_INSTALACAO_SOLAR } from "../../lib/projetos-solares-lead";
 import { displayDate } from "../ui/date-value";
+import { AcoesDoProcessoSolar } from "./acoes-do-processo-solar";
 import type { ControleAtividadesDoNegocio } from "./use-atividades-do-negocio";
 import visao from "./visao-geral-do-lead.module.css";
 
@@ -69,7 +70,7 @@ function Seta({ posicao, atual }: { posicao: keyof typeof SETAS; atual: boolean 
 
 export function ResumoDoLead({
   negocio, pipeline, pendencias = [], atividades, proxima, responsaveis, bloqueado,
-  aoMover, aoGanhar, aoAdicionarAnotacao,
+  aoMover, aoGanhar, aoAdicionarAnotacao, aoAtualizar,
 }: {
   negocio: Deal;
   pipeline: Pipeline;
@@ -81,6 +82,8 @@ export function ResumoDoLead({
   aoMover: (id: string) => void;
   aoGanhar: () => void;
   aoAdicionarAnotacao: (texto: string) => Promise<boolean>;
+  /** Recarrega a ficha depois de uma ação que muda o negócio (ex.: ações do processo Solar). */
+  aoAtualizar?: () => void;
 }) {
   const [anotacao, setAnotacao] = useState("");
   const [erroAnotacao, setErroAnotacao] = useState(false);
@@ -159,6 +162,8 @@ export function ResumoDoLead({
             <h3><Sparkles size={15} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />Resumo do negócio</h3>
             <p>{resumo || "Acompanhe o negócio pelas atividades registradas."}</p>
           </section>
+
+          <AcoesDoProcessoSolar negocio={negocio} pipeline={pipeline} pendencias={pendencias} aoAtualizar={aoAtualizar} />
 
           <section aria-label="Resumo comercial">
             <dl className={visao.indicadores}>
