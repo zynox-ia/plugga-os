@@ -2,7 +2,7 @@
 
 import type { Deal, Pipeline } from "@plugga/shared";
 import { Check } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { aplicarFiltros, FILTROS_INICIAIS, hojeNoFuso, valorCurto } from "../../lib/negocios";
 import { ShellCard } from "../plugga-shell";
@@ -59,16 +59,12 @@ type PropsDoGrafico = {
   selecionado: number;
   comprometido: number;
   melhor: number;
-  cenario: string;
 };
 
 /** Trimestre inteiro, com a série real: ganhos acumulados até hoje e, daí em diante, reta até o cenário escolhido. */
-function GraficoPrevisao({ periodo, serie, meta, realizadoHoje, selecionado, comprometido, melhor, cenario }: PropsDoGrafico) {
-  const [hover, setHover] = useState<number | null>(null);
+function GraficoPrevisao({ periodo, serie, meta, realizadoHoje, selecionado, comprometido, melhor }: PropsDoGrafico) {
   const graficoRef = useRef<HTMLDivElement>(null);
-  const tooltipRef = useRef<HTMLDivElement>(null);
   const [dimensoes, setDimensoes] = useState({ largura: 660, altura: 290 });
-  const [tooltipLeft, setTooltipLeft] = useState<number | null>(null);
 
   useEffect(() => {
     const elemento = graficoRef.current;
@@ -94,13 +90,7 @@ function GraficoPrevisao({ periodo, serie, meta, realizadoHoje, selecionado, com
   const maximo = topoDoEixo(Math.max(selecionado, melhor, meta, realizadoHoje));
   const yDoValor = (valor: number) => baseY - (Math.min(valor, maximo) / maximo) * plotAltura;
 
-  const pontos = serie.map((item) => {
-    const passado = item.data <= hojeIso;
-    const fracao = passado ? 0 : Math.min(1, diasEntre(hojeIso, item.data) / Math.max(1, diasEntre(hojeIso, periodo.fim)));
-    const projetado = passado ? item.realizado : realizadoHoje + (selecionado - realizadoHoje) * fracao;
-    return { ...item, passado, projetado };
-  });
-  const realizados = pontos.filter((item) => item.passado);
+  const realizados = serie.filter((item) => item.data <= hojeIso);
   const caminhoRealizado = realizados.map((item, indice) => `${indice ? "L" : "M"}${xDaData(item.data)} ${yDoValor(item.realizado)}`).join(" ");
   const hojeX = xDaData(hojeIso);
   const hojeY = yDoValor(realizadoHoje);
@@ -117,35 +107,9 @@ function GraficoPrevisao({ periodo, serie, meta, realizadoHoje, selecionado, com
     return datas;
   }, [mobile, periodo.inicio, periodo.fim, hojeIso, duracao]);
 
-  const tooltip = hover === null ? null : pontos[hover];
-  const xyTooltip = tooltip ? { x: xDaData(tooltip.data), y: yDoValor(tooltip.projetado) } : null;
-
-  useLayoutEffect(() => {
-    const elementoGrafico = graficoRef.current;
-    const elementoTooltip = tooltipRef.current;
-    if (hover === null || !xyTooltip || !elementoGrafico || !elementoTooltip) return;
-    const metadeTooltip = elementoTooltip.offsetWidth / 2;
-    setTooltipLeft(Math.max(metadeTooltip + 4, Math.min(elementoGrafico.clientWidth - metadeTooltip - 4, xyTooltip.x)));
-  }, [hover, largura, xyTooltip?.x, cenario]);
-
-  function moverPonteiro(evento: ReactPointerEvent<SVGSVGElement>) {
-    const rect = evento.currentTarget.getBoundingClientRect();
-    const x = ((evento.clientX - rect.left) / rect.width) * largura;
-    let maisProximo = 0;
-    pontos.forEach((item, indice) => { if (Math.abs(xDaData(item.data) - x) < Math.abs(xDaData(pontos[maisProximo]!.data) - x)) maisProximo = indice; });
-    setHover(maisProximo);
-  }
-
-  const hojeIndice = Math.max(0, pontos.findIndex((item) => item.data === hojeIso));
-
   return (
     <div className={styles.grafico} ref={graficoRef}>
-      <svg viewBox={`0 0 ${largura} ${altura}`} role="img" tabIndex={0} aria-label="Gráfico semanal de ganhos, projeção e ritmo da meta" onPointerMove={moverPonteiro} onPointerLeave={() => setHover(null)} onBlur={() => setHover(null)} onKeyDown={(evento) => {
-        if (evento.key === "ArrowRight" || evento.key === "ArrowLeft") {
-          evento.preventDefault();
-          setHover((atual) => Math.min(pontos.length - 1, Math.max(0, (atual ?? hojeIndice) + (evento.key === "ArrowRight" ? 1 : -1))));
-        }
-      }}>
+      <svg viewBox={`0 0 ${largura} ${altura}`} role="img" aria-label="Gráfico semanal de ganhos, projeção e ritmo da meta">
         <defs><linearGradient id="previsao-area-ganho" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#00af88" stopOpacity=".28" /><stop offset="100%" stopColor="#00af88" stopOpacity="0" /></linearGradient></defs>
         {[0, 1, 2, 3, 4].map((degrau) => {
           const y = baseY - (plotAltura * degrau) / 4;
@@ -175,16 +139,7 @@ function GraficoPrevisao({ periodo, serie, meta, realizadoHoje, selecionado, com
             className={styles.rotuloEixo}
           >{dataCurta(data)}</text>
         ))}
-        {tooltip && xyTooltip ? <g><line x1={xyTooltip.x} x2={xyTooltip.x} y1={margem.topo} y2={baseY} className={styles.linhaHover} /><circle cx={xyTooltip.x} cy={xyTooltip.y} r="4" className={styles.pontoHover} /></g> : null}
       </svg>
-      {tooltip && xyTooltip ? (
-        <div ref={tooltipRef} className={styles.tooltip} role="status" style={{ left: tooltipLeft === null ? "50%" : `${tooltipLeft}px`, top: `${Math.max(4, xyTooltip.y - 12)}px` }}>
-          <strong>{dataCurta(tooltip.data)}</strong>
-          <span><i className={styles.chaveProjecao} /> {cenario}: {moeda(tooltip.projetado)}</span>
-          <span><i className={styles.chaveRealizada} /> Ganho: {moeda(tooltip.passado ? tooltip.realizado : realizadoHoje)}</span>
-          <span><i className={styles.chaveMeta} /> Meta: {moeda(tooltip.ritmoMeta)}</span>
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -268,7 +223,6 @@ export function PrevisaoDoPipeline({ pipeline, negocios, busca }: { pipeline: Pi
             selecionado={dados.cenarios[cenario].valor}
             comprometido={dados.cenarios.comprometido.valor}
             melhor={dados.cenarios.melhor.valor}
-            cenario={nomeDoCenario}
           />
         </ShellCard>
 

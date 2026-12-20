@@ -128,17 +128,14 @@ test.describe("Negócios no quadro do pipeline (PLU-271)", () => {
     await page.reload();
     await expect(page.getByRole("region", { name: "Negócios em Proposta", exact: true }).getByRole("article", { name: `Lead ${titulo}`, exact: true })).toBeVisible();
 
-    // Perder exige motivo; "Sem retorno / desistiu" exige a data de revisita.
+    // Perder exige motivo (o Figma não desenha a data de revisita).
     await card.getByRole("button", { name: `Ações de ${titulo}` }).click();
     await page.getByRole("menuitem", { name: "Perdido" }).click();
     const perda = page.getByRole("dialog", { name: "Marcar como perdido" });
     await perda.getByRole("button", { name: "Registrar perda" }).click();
-    await expect(perda.getByRole("alert").filter({ hasText: "Escolha o motivo da perda." })).toHaveCount(2);
+    await expect(perda.getByRole("alert")).toHaveText("Escolha o motivo da perda.");
     await perda.getByRole("combobox", { name: "Motivo" }).click();
-    await page.getByRole("option", { name: /^Sem retorno \/ desistiu/ }).click();
-    await perda.getByRole("button", { name: "Registrar perda" }).click();
-    await expect(perda.getByRole("alert").filter({ hasText: "Este motivo pede a data para revisitar." })).toBeVisible();
-    await perda.getByLabel("Revisitar em", { exact: true }).fill("10/01/2099");
+    await page.getByRole("option", { name: /^Optou por concorrente/ }).click();
     await perda.getByRole("button", { name: "Registrar perda" }).click();
     await expect(card).toHaveCount(0, { timeout: MUTATION_TIMEOUT_MS });
 

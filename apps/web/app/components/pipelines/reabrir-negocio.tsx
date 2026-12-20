@@ -4,15 +4,15 @@ import type { Deal, Pipeline, PipelinePerson } from "@plugga/shared";
 import { History, Kanban, MessageSquare, User } from "lucide-react";
 import { useState } from "react";
 
+import { enviar } from "../../lib/clientes";
 import { CampoSolar, SelecaoSolar } from "./campos-solar";
-import { GradeSolar, LinhaSolar, ListaSolar, ModalSolar } from "./modal-solar";
+import { ErroSolar, GradeSolar, LinhaSolar, ListaSolar, ModalSolar } from "./modal-solar";
 
 /**
  * Reabrir negócio perdido (Figma 245:101280 desktop, 245:101367 mobile): etapa e responsável de volta ao quadro
- * e o motivo. A API ainda não tem a ação de reabrir, então o botão fica desabilitado até existir o endpoint;
- * `aoConcluir` é o ponto de ligação quando ele existir.
+ * e o motivo. Chama `POST /api/leads/:id/reabertura` (rota a ser criada pela API de negócios).
  */
-export function ReabrirNegocio({ negocio, pipeline, responsaveis, aoFechar }: {
+export function ReabrirNegocio({ negocio, pipeline, responsaveis, aoConcluir, aoFechar }: {
   negocio: Deal;
   pipeline: Pipeline;
   responsaveis: PipelinePerson[];
@@ -23,19 +23,32 @@ export function ReabrirNegocio({ negocio, pipeline, responsaveis, aoFechar }: {
   const [etapaId, setEtapaId] = useState(etapas.some((etapa) => etapa.id === negocio.stageId) ? negocio.stageId : (etapas[0]?.id ?? ""));
   const [responsavelId, setResponsavelId] = useState(responsaveis.some((pessoa) => pessoa.id === negocio.owner.id) ? negocio.owner.id : "");
   const [motivo, setMotivo] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  async function reabrir() {
+    if (enviando || !etapaId || !responsavelId) return;
+    setEnviando(true);
+    setErro(null);
+    const resposta = await enviar<Deal>(`/api/leads/${negocio.id}/reabertura`, "POST", { stageId: etapaId, ownerId: responsavelId, note: motivo.trim(), version: negocio.version });
+    setEnviando(false);
+    if (resposta.ok) aoConcluir(resposta.dados);
+    else setErro(resposta.erro.mensagem);
+  }
 
   return (
     <ModalSolar titulo="Reabrir negócio" descricao={<>O negócio volta ao quadro na etapa<br />e com o responsável escolhidos.</>} icone={History}
-      aoFechar={aoFechar} rotuloDaAcao="Reabrir" iconeDaAcao={History} acaoDesabilitada>
+      aoFechar={aoFechar} rotuloDaAcao={enviando ? "Reabrindo…" : "Reabrir"} iconeDaAcao={History} aoConfirmar={() => void reabrir()} acaoDesabilitada={!etapaId || !responsavelId} ocupado={enviando}>
       <ListaSolar rotulo="Negócio perdido">
         <LinhaSolar titulo={negocio.title} detalhe={negocio.lossReason ? `Motivo da perda: ${negocio.lossReason}` : undefined} selo={{ texto: pipeline.lostLabel, tom: "vermelho" }} />
       </ListaSolar>
       <GradeSolar>
-        <SelecaoSolar rotulo="Etapa" icone={Kanban} valor={etapaId || undefined} aoAlterar={setEtapaId} opcoes={etapas.map((etapa) => ({ value: etapa.id, label: etapa.name }))} />
+        <SelecaoSolar rotulo="Etapa" icone={Kanban} valor={etapaId || undefined} aoAlterar={setEtapaId} opcoes={etapas.map((etapa) => ({ value: etapa.id, label: etapa.name }))} desabilitado={enviando} />
         <SelecaoSolar rotulo="Responsável" icone={User} valor={responsavelId || undefined} aoAlterar={setResponsavelId} placeholder="Escolha o responsável"
-          opcoes={responsaveis.map((pessoa) => ({ value: pessoa.id, label: pessoa.name }))} />
+          opcoes={responsaveis.map((pessoa) => ({ value: pessoa.id, label: pessoa.name }))} desabilitado={enviando} />
       </GradeSolar>
-      <CampoSolar rotulo="Motivo" icone={MessageSquare} valor={motivo} aoAlterar={setMotivo} maxLength={500} />
+      <CampoSolar rotulo="Motivo" icone={MessageSquare} valor={motivo} aoAlterar={setMotivo} maxLength={500} desabilitado={enviando} />
+      {erro ? <ErroSolar>{erro}</ErroSolar> : null}
     </ModalSolar>
   );
 }
