@@ -62,9 +62,9 @@
 .cartao:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
 
 .cartaoTopo { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
-.cartaoData { min-width: 0; overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 600; line-height: 14.4px; text-overflow: ellipsis; white-space: nowrap; }
+.cartaoCodigo { min-width: 0; overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 600; line-height: 14.4px; text-overflow: ellipsis; white-space: nowrap; }
 .cartaoTitulo { overflow: hidden; color: #003333; font-size: 14px; font-weight: 600; line-height: 16.8px; text-overflow: ellipsis; white-space: nowrap; }
-.cartaoResponsavel { overflow: hidden; color: #003333; font-size: 13px; font-weight: 600; line-height: 15.6px; text-overflow: ellipsis; white-space: nowrap; }
+.cartaoValor { overflow: hidden; color: #003333; font-size: 13px; font-weight: 600; line-height: 15.6px; text-overflow: ellipsis; white-space: nowrap; }
 .cartaoRodape { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Plugga/Selo: ponto + texto; cores por tom. */
@@ -146,26 +146,23 @@
 .botaoDeIcone:disabled { opacity: 0.45; cursor: not-allowed; }
 .botaoDeIcone:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
 
-.rotuloCurto { display: none; }
-
 .divisor { flex: 0 0 1px; height: 1px; margin: 0; border: 0; background: #e3eceb; }
+
+.valores { display: flex; flex-direction: column; gap: 14px; }
+.valor { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.valor span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.valor strong { overflow: hidden; color: #003333; font-size: 32px; font-weight: 600; line-height: 38.4px; text-overflow: ellipsis; white-space: nowrap; }
+.divisorDeValores { flex: 0 0 1px; height: 1px; margin: 0; border: 0; background: #e3edeb; }
 
 .dados { display: flex; gap: 16px; margin: 0; }
 .dado { display: flex; flex: 1 1 0; flex-direction: column; gap: 3px; min-width: 0; margin: 0; }
 .dado dt { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
 .dado dd { overflow: hidden; margin: 0; color: #003333; font-size: 14px; font-weight: 600; line-height: 16.8px; text-overflow: ellipsis; white-space: nowrap; }
 
-.proxima {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 16px;
-  border: 1px solid #cadcdb;
-  border-radius: 14px;
-  background: #f7fbfb;
-}
-
-.proximaTopo { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
+/* Assinatura Autentic (Figma 330:334503) */
+.assinatura { display: flex; flex-direction: column; gap: 14px; padding: 16px; border: 1px solid #cadcdb; border-radius: 14px; background: #f7fbfb; }
+.assinaturaTopo { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
+.assinaturaResumo { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
 
 .pilula {
   display: inline-flex;
@@ -184,8 +181,52 @@
 }
 
 .pilula svg { flex: 0 0 14px; color: #007c5f; }
-.proximaData { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
-.proximaNota { color: #003333; font-size: 13px; font-weight: 400; line-height: 18px; overflow-wrap: anywhere; }
+
+.etapas { display: flex; margin: 0; padding: 0; list-style: none; }
+.etapa { display: flex; flex: 1 1 0; align-items: center; gap: 10px; min-width: 0; }
+.etapa:last-child { flex: 0 0 auto; }
+.etapaIcone { display: grid; flex: 0 0 28px; place-items: center; width: 28px; height: 28px; border-radius: 10px; color: #007c5f; background: #e0f6f1; }
+.etapaTexto { display: flex; flex-direction: column; gap: 1px; min-width: 0; white-space: nowrap; }
+.etapaTexto strong { color: #003333; font-size: 13px; font-weight: 600; line-height: 15.6px; }
+.etapaTexto small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.etapaLinha { flex: 1 1 auto; height: 2px; min-width: 12px; border-radius: 1px; background: #cadcdb; }
+.etapaLinha[data-feita="true"] { background: #00af88; }
+.etapa[data-estado="aguardando"] .etapaIcone { color: #b26b00; background: #fff5e5; }
+.etapa[data-estado="aguardando"] small { color: #b26b00; }
+.etapa[data-estado="pendente"] .etapaIcone { color: #8ea3a3; background: #eef3f3; }
+.etapa[data-estado="pendente"] strong { color: #8ea3a3; }
+
+/* Documento */
+.documento { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; }
+.arquivo { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.arquivoIcone { display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: #007c5f; background: #d9f2e8; }
+.arquivoTexto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.arquivoTexto strong { overflow: hidden; color: #003333; font-size: 13px; font-weight: 600; line-height: 15.6px; text-overflow: ellipsis; white-space: nowrap; }
+.arquivoTexto small { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; text-overflow: ellipsis; white-space: nowrap; }
+
+.botaoDoDocumento {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid #cadcdb;
+  border-radius: 10px;
+  color: #007c5f;
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 14.4px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.botaoDoDocumento[data-tamanho="alto"] { height: 34px; }
+.botaoDoDocumento:hover { background: #eff9f9; }
+.botaoDoDocumento:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
 
 /* ---------- Vazio, carregando, erro ---------- */
 
@@ -225,30 +266,6 @@
 .tentar:hover { background: #eff9f9; }
 .tentar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
 
-.acaoDoDocumento { display: flex; justify-content: flex-end; margin-top: auto; }
-
-.botaoDoDocumento {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 12px;
-  border: 1px solid #cadcdb;
-  border-radius: 10px;
-  color: #007c5f;
-  background: #ffffff;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 14.4px;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 140ms ease;
-}
-
-.botaoDoDocumento:hover:not(:disabled) { background: #eff9f9; }
-.botaoDoDocumento:disabled { opacity: 0.5; cursor: not-allowed; }
-.botaoDoDocumento:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
 
 /* ---------- Mobile (Figma 230:75218) ---------- */
 
@@ -261,15 +278,18 @@
   .detalheTexto h3 { font-size: 16px; line-height: 19.2px; }
   .detalheTexto p { white-space: normal; }
 
+  .valor strong { font-size: 24px; line-height: 28.8px; }
   .dados { gap: 0; padding: 10px 0; border: 1px solid #e3eceb; border-radius: 12px; background: #f7fbfb; }
   .dado { gap: 2px; padding: 0 8px 0 12px; }
   .dado + .dado { border-left: 1px solid #e3eceb; }
   .dado dt { font-size: 11px; line-height: 13.2px; }
   .dado dd { font-size: 13px; line-height: 15.6px; }
 
-  .rotuloLongo { display: none; }
-  .rotuloCurto { display: inline; }
-  .proximaTopo { flex-wrap: wrap; }
-  .acaoDoDocumento { justify-content: stretch; }
-  .botaoDoDocumento { flex: 1 1 auto; }
+  .divisorDeValores { display: none; }
+  .valores { gap: 12px; }
+  .assinatura .etapas { flex-direction: column; gap: 12px; }
+  .etapa, .etapa:last-child { flex: 0 0 auto; }
+  .etapaLinha { display: none; }
+  .documento { flex-direction: column; align-items: stretch; gap: 12px; margin-top: 0; }
+  .botaoDoDocumento, .botaoDoDocumento[data-tamanho="alto"] { width: 100%; height: 34px; }
 }

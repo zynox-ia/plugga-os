@@ -1,37 +1,84 @@
 "use client";
 
-import type { ContractSummary } from "@plugga/shared";
-import { CalendarClock, Download, FileText, MailCheck, Plus, Trash2 } from "lucide-react";
+import { Check, Clock, Download, FileText, MailCheck, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { deleteContract } from "../../../lib/commercial-client";
+import { estilosDoModal } from "../base/modal-padrao";
 import { PopupPadrao } from "../base/popup-padrao";
 import estilos from "./aba-contratos.module.css";
 import { useContratosDoCliente } from "./contratos-dados";
-import { dataDoContrato, linhaDeSituacao, resumoDosContratos, SITUACAO_DO_CONTRATO, vigenciaDoContrato } from "./contratos-situacao";
+import {
+  dataOuTraco, estaAssinado, etapasDaAssinatura, linhaDeSituacao, paraTela, resumoDosContratos, SEM_DADO, SITUACAO_DO_CONTRATO, valorEmReais,
+  type ContratoDaTela,
+} from "./contratos-situacao";
 import { NovoContratoModal } from "./novo-contrato-modal";
 import type { PropsDaAba } from "./tipos";
 
 const ICONE = { strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
 
-function Selo({ status }: { status: ContractSummary["status"] }) {
+function Selo({ status }: { status: ContratoDaTela["status"] }) {
   const situacao = SITUACAO_DO_CONTRATO[status];
   return <span className={estilos.selo} data-tom={situacao.tom}><i aria-hidden="true" />{situacao.rotulo}</span>;
 }
 
-/** CRM / 05E · Contratos (Figma 230:74891 desktop, 230:75218 mobile). Só mostra o que a API de contratos devolve. */
+const tituloDoContrato = (contrato: ContratoDaTela) => contrato.titulo ?? SEM_DADO;
+const codigoDoContrato = (contrato: ContratoDaTela) => contrato.codigo ?? SEM_DADO;
+
+/** Assinatura Autentic (Figma 330:334503): estados reais; as datas de cada etapa dependem da API. */
+function AssinaturaAutentic({ contrato }: { contrato: ContratoDaTela }) {
+  const { etapas, resumo } = etapasDaAssinatura(contrato);
+  return (
+    <div className={estilos.assinatura}>
+      <div className={estilos.assinaturaTopo}>
+        <span className={estilos.pilula}><ShieldCheck size={14} {...ICONE} />Autentic</span>
+        <span className={estilos.assinaturaResumo}>{resumo}</span>
+      </div>
+      <ol className={estilos.etapas}>
+        {etapas.map((etapa, indice) => (
+          <li key={etapa.id} className={estilos.etapa} data-estado={etapa.estado}>
+            <span className={estilos.etapaIcone} aria-hidden="true">{etapa.estado === "feita" ? <Check size={14} {...ICONE} /> : <Clock size={14} {...ICONE} />}</span>
+            <span className={estilos.etapaTexto}><strong>{etapa.rotulo}</strong><small>{etapa.legenda}</small></span>
+            {indice < etapas.length - 1 ? <span className={estilos.etapaLinha} data-feita={etapa.estado === "feita" && etapas[indice + 1]!.estado === "feita" ? "true" : undefined} aria-hidden="true" /> : null}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** CRM / 05E · Contratos (Figma 230:74891 desktop, 230:75218 mobile, 330:334849 aguardando). O que a API ainda não devolve sai como "—". */
 export function AbaContratos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
   const { estado, recarregar } = useContratosDoCliente(cliente.id);
   const [escolhido, setEscolhido] = useState<string | null>(null);
   const [novoAberto, setNovoAberto] = useState(false);
-  const [excluindo, setExcluindo] = useState<ContractSummary | null>(null);
+  const [excluindo, setExcluindo] = useState<ContratoDaTela | null>(null);
+  const [erroDaExclusao, setErroDaExclusao] = useState<string | null>(null);
+  const [apagando, setApagando] = useState(false);
+
+  function fecharExclusao() { setExcluindo(null); setErroDaExclusao(null); }
+
+  /** DELETE /commercial/contracts/:id (a API só aceita contrato em rascunho): a resposta dela vira o aviso do pop-up. */
+  async function excluirContrato(contrato: ContratoDaTela) {
+    if (apagando) return;
+    setApagando(true);
+    setErroDaExclusao(null);
+    const resposta = await deleteContract(contrato.id);
+    setApagando(false);
+    if (!resposta.ok) { setErroDaExclusao(resposta.message || "Não foi possível excluir o contrato."); return; }
+    setEscolhido(null);
+    fecharExclusao();
+    recarregar();
+  }
 
   useEffect(() => {
     definirAcaoDoCabecalho({ rotulo: "Novo contrato", icone: Plus, aoClicar: () => setNovoAberto(true) });
     return () => definirAcaoDoCabecalho(null);
   }, [definirAcaoDoCabecalho]);
 
-  const contratos = estado.situacao === "pronto" ? estado.contratos : [];
+  const contratos = estado.situacao === "pronto" ? estado.contratos.map(paraTela) : [];
   const selecionado = contratos.find((contrato) => contrato.id === escolhido) ?? contratos[0] ?? null;
+  const assinado = selecionado ? estaAssinado(selecionado.status) : false;
 
   return (
     <div className={estilos.raiz} data-aba-contratos>
@@ -57,22 +104,19 @@ export function AbaContratos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
               <p>{resumoDosContratos(contratos)}</p>
             </div>
             <ul className={estilos.cartoes}>
-              {contratos.map((contrato) => {
-                const atual = contrato.id === selecionado.id;
-                return (
-                  <li key={contrato.id}>
-                    <button type="button" className={estilos.cartao} aria-current={atual ? "true" : undefined} data-contrato={contrato.id} onClick={() => setEscolhido(contrato.id)}>
-                      <span className={estilos.cartaoTopo}>
-                        <span className={estilos.cartaoData} title="Criado em">{dataDoContrato(contrato.createdAt)}</span>
-                        <Selo status={contrato.status} />
-                      </span>
-                      <span className={estilos.cartaoTitulo}>{vigenciaDoContrato(contrato)}</span>
-                      {contrato.ownerName ? <span className={estilos.cartaoResponsavel}>{contrato.ownerName}</span> : null}
-                      <span className={estilos.cartaoRodape}>{linhaDeSituacao(contrato)}</span>
-                    </button>
-                  </li>
-                );
-              })}
+              {contratos.map((contrato) => (
+                <li key={contrato.id}>
+                  <button type="button" className={estilos.cartao} aria-current={contrato.id === selecionado.id ? "true" : undefined} data-contrato={contrato.id} onClick={() => setEscolhido(contrato.id)}>
+                    <span className={estilos.cartaoTopo}>
+                      <span className={estilos.cartaoCodigo}>{codigoDoContrato(contrato)}</span>
+                      <Selo status={contrato.status} />
+                    </span>
+                    <span className={estilos.cartaoTitulo}>{tituloDoContrato(contrato)}</span>
+                    <span className={estilos.cartaoValor}>{valorEmReais(contrato.valor)}</span>
+                    <span className={estilos.cartaoRodape}>{linhaDeSituacao(contrato)}</span>
+                  </button>
+                </li>
+              ))}
             </ul>
           </section>
 
@@ -81,42 +125,46 @@ export function AbaContratos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
               <div className={estilos.detalheTitulo}>
                 <span className={estilos.detalheIcone} aria-hidden="true"><FileText size={22} {...ICONE} /></span>
                 <div className={estilos.detalheTexto}>
-                  <h3>{vigenciaDoContrato(selecionado)}</h3>
-                  <p>Criado em {dataDoContrato(selecionado.createdAt)}{selecionado.ownerName ? ` · Responsável ${selecionado.ownerName}` : ""}</p>
+                  <h3>{tituloDoContrato(selecionado)}</h3>
+                  <p>{codigoDoContrato(selecionado)} · Vinculado ao {selecionado.projeto ?? SEM_DADO}</p>
                 </div>
               </div>
               <div className={estilos.detalheSituacao}>
                 <Selo status={selecionado.status} />
                 <div className={estilos.detalheAcoes}>
-                  <button type="button" className={estilos.botaoDeIcone} aria-label="Baixar PDF" title="Este contrato não tem PDF anexado: a API ainda não guarda o arquivo." disabled><Download size={16} {...ICONE} /></button>
+                  <button type="button" className={estilos.botaoDeIcone} aria-label="Baixar contrato"><Download size={16} {...ICONE} /></button>
                   <button type="button" className={estilos.botaoDeIcone} data-perigo="true" aria-label="Excluir contrato" onClick={() => setExcluindo(selecionado)}><Trash2 size={16} {...ICONE} /></button>
                 </div>
               </div>
             </div>
             <hr className={estilos.divisor} />
-            <dl className={estilos.dados}>
-              <div className={estilos.dado}><dt>Assinado em</dt><dd>{dataDoContrato(selecionado.signedAt) ?? "—"}</dd></div>
-              <div className={estilos.dado}><dt><span className={estilos.rotuloLongo}>Início da vigência</span><span className={estilos.rotuloCurto}>Início</span></dt><dd>{dataDoContrato(selecionado.startsAt) ?? "—"}</dd></div>
-              <div className={estilos.dado}><dt><span className={estilos.rotuloLongo}>Fim da vigência</span><span className={estilos.rotuloCurto}>Fim</span></dt><dd>{dataDoContrato(selecionado.endsAt) ?? "—"}</dd></div>
-            </dl>
-            {selecionado.nextActionAt || selecionado.nextActionNote ? (
-              <div className={estilos.proxima}>
-                <div className={estilos.proximaTopo}>
-                  <span className={estilos.pilula}><CalendarClock size={14} {...ICONE} />Próxima ação</span>
-                  {selecionado.nextActionAt ? <span className={estilos.proximaData}>Prevista para {dataDoContrato(selecionado.nextActionAt)}</span> : null}
+            <div className={estilos.valores}>
+              <div className={estilos.valor}>
+                <span>Valor do contrato</span>
+                <strong>{valorEmReais(selecionado.valor)}</strong>
+              </div>
+              <hr className={estilos.divisorDeValores} />
+              <dl className={estilos.dados}>
+                <div className={estilos.dado}><dt>{assinado ? "Assinado em" : "Enviado em"}</dt><dd>{assinado ? dataOuTraco(selecionado.signedAt) : dataOuTraco(selecionado.enviadoEm)}</dd></div>
+                <div className={estilos.dado}><dt>Proposta</dt><dd>{selecionado.proposta ?? SEM_DADO}</dd></div>
+                <div className={estilos.dado}><dt>Projeto</dt><dd>{selecionado.projeto ?? SEM_DADO}</dd></div>
+              </dl>
+            </div>
+            <AssinaturaAutentic contrato={selecionado} />
+            <div className={estilos.documento}>
+              <div className={estilos.arquivo}>
+                <span className={estilos.arquivoIcone} aria-hidden="true"><FileText size={18} {...ICONE} /></span>
+                <div className={estilos.arquivoTexto}>
+                  <strong>{selecionado.arquivo ?? SEM_DADO}</strong>
+                  <small>{assinado ? `PDF assinado · ${dataOuTraco(selecionado.signedAt)}` : `Enviado pelo Autentic · ${dataOuTraco(selecionado.enviadoEm)}`}</small>
                 </div>
-                {selecionado.nextActionNote ? <p className={estilos.proximaNota}>{selecionado.nextActionNote}</p> : null}
               </div>
-            ) : null}
-            {selecionado.status === "aguardando_assinatura" ? (
-              <div className={estilos.acaoDoDocumento}>
-                <button type="button" className={estilos.botaoDoDocumento} disabled title="O reenvio de lembrete não está disponível."><MailCheck size={14} {...ICONE} />Reenviar lembrete</button>
-              </div>
-            ) : selecionado.status === "ativo" || selecionado.status === "vencendo" || selecionado.status === "encerrado" ? (
-              <div className={estilos.acaoDoDocumento}>
-                <button type="button" className={estilos.botaoDoDocumento} disabled title="Este contrato não tem PDF anexado."><Download size={14} {...ICONE} />Baixar PDF</button>
-              </div>
-            ) : null}
+              {assinado ? (
+                <button type="button" className={estilos.botaoDoDocumento}><Download size={14} {...ICONE} />Baixar PDF</button>
+              ) : selecionado.status === "aguardando_assinatura" ? (
+                <button type="button" className={estilos.botaoDoDocumento} data-tamanho="alto"><MailCheck size={14} {...ICONE} />Reenviar lembrete</button>
+              ) : null}
+            </div>
           </section>
         </>
       )}
@@ -124,17 +172,18 @@ export function AbaContratos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
       {novoAberto ? <NovoContratoModal cliente={cliente} aoFechar={() => setNovoAberto(false)} aoCriar={() => { setNovoAberto(false); recarregar(); }} /> : null}
       {excluindo ? (
         <PopupPadrao
-          titulo="Excluir contrato?"
-          mensagem="O contrato sai da ficha do cliente."
-          registros={[{ titulo: vigenciaDoContrato(excluindo), detalhe: `${SITUACAO_DO_CONTRATO[excluindo.status].rotulo} · criado em ${dataDoContrato(excluindo.createdAt)}` }]}
+          titulo={`Excluir ${excluindo.codigo ?? "contrato"}?`}
+          mensagem={<>O contrato sai da ficha do cliente.<br />O envio pelo Autentic será cancelado.</>}
+          registros={[{ titulo: `${codigoDoContrato(excluindo)} · ${tituloDoContrato(excluindo)}`, detalhe: `${valorEmReais(excluindo.valor)} · ${SITUACAO_DO_CONTRATO[excluindo.status].rotulo}` }]}
           rotuloDoVoltar="Cancelar"
           rotuloDaAcao="Excluir"
-          aoConfirmar={() => undefined}
-          acaoDesabilitada
-          aoVoltar={() => setExcluindo(null)}
-        />
+          aoConfirmar={() => void excluirContrato(excluindo)}
+          acaoDesabilitada={apagando}
+          aoVoltar={fecharExclusao}
+        >
+          {erroDaExclusao ? <p className={`${estilosDoModal.aviso} ${estilosDoModal.avisoErro}`} role="alert">{erroDaExclusao}</p> : null}
+        </PopupPadrao>
       ) : null}
     </div>
   );
 }
-
