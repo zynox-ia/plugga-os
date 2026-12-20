@@ -52,8 +52,8 @@ export function DetalhesDaAtividadeModal({ atividade, agora, nomeDoAlvo, hrefDoN
           <div className={estilos.quandoData}><span>{mesAbreviadoMaiusculo(inicio)}</span><strong>{diaDoMes(inicio)}</strong></div>
           <span className={estilos.quandoDivisor} aria-hidden="true" />
           <div className={estilos.quandoTexto}>
-            <strong>{diaDaSemanaLongo(inicio)} · {horaDoInstante(inicio)} – {horaDoInstante(fim)}</strong>
-            <span className={estilos.quandoDuracao}><Clock size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />{duracaoPorExtenso(inicio, fim)}{estado === "concluida" ? "" : ` · ${inicioRelativo(inicio, agora)}`}</span>
+            <strong>{diaDaSemanaLongo(inicio)} · {horaDoInstante(inicio)}{fim ? ` – ${horaDoInstante(fim)}` : ""}</strong>
+            <span className={estilos.quandoDuracao}><Clock size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />{fim ? duracaoPorExtenso(inicio, fim) : "Sem prazo"}{estado === "concluida" || estado === "cancelada" ? "" : ` · ${inicioRelativo(inicio, agora)}`}</span>
           </div>
         </div>
       </header>

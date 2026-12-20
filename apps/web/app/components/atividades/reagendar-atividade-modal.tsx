@@ -39,8 +39,12 @@ export function ReagendarAtividadeModal({ atividade, pessoas, nomeDe, salvando, 
     const validacao = { ...(data ? {} : { data: "Escolha a nova data." }), ...(novoInicio ? {} : hora ? {} : { hora: "Informe o horário." }) };
     setErros(validacao);
     if (!novoInicio || Object.keys(validacao).length) return;
-    const duracao = new Date(atividade.currentRound.dueAt).getTime() - new Date(atividade.currentRound.startsAt).getTime();
-    const dados: DadosParaAtualizar = { startsAt: novoInicio, dueAt: new Date(new Date(novoInicio).getTime() + Math.max(0, duracao)).toISOString() };
+    const dados: DadosParaAtualizar = { startsAt: novoInicio };
+    // Mantém a duração; sem prazo, continua sem prazo.
+    if (atividade.currentRound.dueAt) {
+      const duracao = new Date(atividade.currentRound.dueAt).getTime() - new Date(atividade.currentRound.startsAt).getTime();
+      dados.dueAt = new Date(new Date(novoInicio).getTime() + Math.max(0, duracao)).toISOString();
+    }
     if (responsavel !== atividade.currentRound.ownerId) dados.ownerId = responsavel;
     const novoLocal = local.trim() || null;
     if (novoLocal !== (atividade.location?.trim() || null)) dados.location = novoLocal;

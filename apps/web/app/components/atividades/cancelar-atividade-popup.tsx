@@ -16,7 +16,7 @@ export function CancelarAtividadePopup({ atividade, nomeDoAlvo, nomeDoResponsave
   atividade: Activity; nomeDoAlvo: string; nomeDoResponsavel: string; agora: Date; salvando: boolean; erro: ErroDoFormulario | null;
   aoCancelar: (motivo: string) => Promise<boolean>; aoVoltar: () => void;
 }) {
-  const situacao = estadoDaAtividade(atividade, agora) === "atrasada" ? atrasoPorExtenso(atividade.currentRound.dueAt, agora) : "Pendente";
+  const situacao = estadoDaAtividade(atividade, agora) === "atrasada" ? atrasoPorExtenso(atividade.currentRound.dueAt ?? atividade.currentRound.startsAt, agora) : "Pendente";
   async function confirmar() { if (await aoCancelar(MOTIVO_PADRAO)) aoVoltar(); }
   return (
     <PopupDeConfirmacao tom="perigo" icone={X} titulo="Cancelar esta atividade?" mensagem={<>A atividade deixa de aparecer na agenda.<br />O histórico do negócio é mantido.</>}

@@ -37,8 +37,12 @@ export function EditarAtividadeModal({ atividade, nomeDoAlvo, pessoas, nomeDe, s
     if (!doProcesso) {
       if (responsavel !== atividade.currentRound.ownerId) dados.ownerId = responsavel;
       if (novoInicio && novoInicio !== new Date(atividade.currentRound.startsAt).toISOString()) {
-        const duracao = new Date(atividade.currentRound.dueAt).getTime() - new Date(atividade.currentRound.startsAt).getTime();
-        dados.startsAt = novoInicio; dados.dueAt = new Date(new Date(novoInicio).getTime() + Math.max(0, duracao)).toISOString();
+        dados.startsAt = novoInicio;
+        // Mantém a duração; sem prazo, continua sem prazo.
+        if (atividade.currentRound.dueAt) {
+          const duracao = new Date(atividade.currentRound.dueAt).getTime() - new Date(atividade.currentRound.startsAt).getTime();
+          dados.dueAt = new Date(new Date(novoInicio).getTime() + Math.max(0, duracao)).toISOString();
+        }
       }
     }
     if (Object.keys(dados).length === 0) { aoFechar(); return; }

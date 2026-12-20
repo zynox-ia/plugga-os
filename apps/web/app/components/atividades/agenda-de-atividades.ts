@@ -9,16 +9,18 @@ import type { Activity, ActivityType } from "@plugga/shared";
 export const FUSO_DA_AGENDA = "America/Manaus";
 
 export type EstadoDaAtividade = "pendente" | "atrasada" | "concluida" | "cancelada";
-export type TipoDoFiltro = ActivityType | "email" | "whatsapp" | "todos";
+export type TipoDoFiltro = ActivityType | "todos";
 export type SegmentoDaAgenda = "todas" | "proximas" | "pendentes" | "atrasadas";
 export type PeriodoDaAgenda = "todos" | "hoje" | "7dias" | "30dias";
 export type VisaoDaAgenda = "agenda" | "calendario";
 
-export const TIPOS_DA_AGENDA: Record<ActivityType, string> = { task: "Tarefa interna", call: "Ligação", meeting: "Reunião", visit: "Visita" };
-/** Tipos do Figma (10A/10C). E-mail e WhatsApp ainda não existem na API: aparecem nos filtros e não casam com nenhuma atividade. */
+export const TIPOS_DA_AGENDA: Record<ActivityType, string> = {
+  task: "Tarefa", call: "Ligação", meeting: "Reunião", visit: "Visita", email: "E-mail", whatsapp: "WhatsApp", internal_task: "Tarefa interna",
+};
+/** Tipos do Figma (10A/10C), na ordem do desenho. */
 export const TIPOS_DO_FIGMA: { valor: Exclude<TipoDoFiltro, "todos">; rotulo: string }[] = [
   { valor: "visit", rotulo: "Visita" }, { valor: "call", rotulo: "Ligação" }, { valor: "meeting", rotulo: "Reunião" },
-  { valor: "email", rotulo: "E-mail" }, { valor: "whatsapp", rotulo: "WhatsApp" }, { valor: "task", rotulo: "Tarefa interna" },
+  { valor: "email", rotulo: "E-mail" }, { valor: "whatsapp", rotulo: "WhatsApp" }, { valor: "internal_task", rotulo: "Tarefa interna" },
 ];
 export const ROTULO_DO_ESTADO: Record<EstadoDaAtividade, string> = { pendente: "Pendente", atrasada: "Atrasada", concluida: "Concluída", cancelada: "Cancelada" };
 export const ROTULO_DO_PERIODO: Record<PeriodoDaAgenda, string> = { todos: "Todo o período", hoje: "Hoje", "7dias": "Próximos 7 dias", "30dias": "Últimos 30 dias" };
@@ -37,7 +39,9 @@ export const FILTROS_INICIAIS: FiltrosDaAgenda = { busca: "", segmento: "todas",
 export function estadoDaAtividade(atividade: Activity, agora: Date): EstadoDaAtividade {
   if (atividade.currentRound.status === "done") return "concluida";
   if (atividade.currentRound.status === "cancelled") return "cancelada";
-  return new Date(atividade.currentRound.dueAt).getTime() < agora.getTime() ? "atrasada" : "pendente";
+  // Sem prazo a atividade nunca fica atrasada.
+  const prazo = atividade.currentRound.dueAt;
+  return prazo !== null && new Date(prazo).getTime() < agora.getTime() ? "atrasada" : "pendente";
 }
 
 export function normalizarTexto(texto: string): string {
@@ -259,7 +263,7 @@ export function entregasNoPrazo(atividades: readonly Activity[]): { noPrazo: num
     const rodada = atividade.currentRound;
     if (rodada.status === "cancelled") { canceladas += 1; continue; }
     if (rodada.status !== "done" || !rodada.completedAt) continue;
-    if (new Date(rodada.completedAt).getTime() <= new Date(rodada.dueAt).getTime()) noPrazo += 1; else atrasadas += 1;
+    if (rodada.dueAt === null || new Date(rodada.completedAt).getTime() <= new Date(rodada.dueAt).getTime()) noPrazo += 1; else atrasadas += 1;
   }
   return { noPrazo, atrasadas, canceladas, total: noPrazo + atrasadas + canceladas };
 }

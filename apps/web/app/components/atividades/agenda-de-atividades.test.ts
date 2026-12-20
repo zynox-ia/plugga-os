@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Activity } from "@plugga/shared";
 import {
-  atividadesPorResponsavel, concluidasPorSemana, entregasNoPrazo,
+  atividadesPorResponsavel, concluidasPorSemana, entregasNoPrazo, TIPOS_DO_FIGMA,
   FILTROS_INICIAIS, agruparPorMes, atrasoPorExtenso, contarPorEstado, duracaoPorExtenso, estadoDaAtividade, eventosDoHistorico,
   filtrarAtividades, inicioRelativo, ordenarAgenda, ordenarPorPrazo, paginar, prazoCurto, rotuloDosMeses,
 } from "./agenda-de-atividades.ts";
@@ -137,4 +137,14 @@ test("atividade cancelada: estado, ordem na agenda, segmento Próximas e histór
     { id: "2", kind: "cancelled", occurredAt: "2026-12-16T12:00:00Z", actor: { type: "user", id: "ana" }, snapshot: cancelada },
   ], () => "Ana Souza");
   assert.deepEqual(eventos.map((e) => e.texto), ["Criada por Ana Souza", "Cancelada por Ana Souza"]);
+});
+
+test("sem prazo: nunca atrasada; tipos novos têm rótulo e filtro", () => {
+  const semPrazo = atividade("s", { inicio: "2026-12-01T14:00:00Z", tipo: "whatsapp" });
+  semPrazo.currentRound.dueAt = null;
+  assert.equal(estadoDaAtividade(semPrazo, AGORA), "pendente");
+  const contexto = { agora: AGORA, nomeDoAlvo: () => "" };
+  assert.deepEqual(filtrarAtividades([semPrazo], { ...FILTROS_INICIAIS, tipo: "whatsapp" }, contexto).map((a) => a.id), ["s"]);
+  assert.deepEqual(filtrarAtividades([semPrazo], { ...FILTROS_INICIAIS, tipo: "email" }, contexto), []);
+  assert.deepEqual(TIPOS_DO_FIGMA.map((t) => t.rotulo), ["Visita", "Ligação", "Reunião", "E-mail", "WhatsApp", "Tarefa interna"]);
 });

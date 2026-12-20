@@ -33,7 +33,7 @@ export function CalendarioDeAtividades({ atividades, contexto }: { atividades: r
                 <div className={estilos.cartaoHorarioELocal}>
                   <div className={estilos.cartaoHorario}>
                     <Clock size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
-                    <span>{horaDoInstante(inicio)} – {horaDoInstante(atividade.currentRound.dueAt)}</span>
+                    <span>{horaDoInstante(inicio)}{atividade.currentRound.dueAt ? ` – ${horaDoInstante(atividade.currentRound.dueAt)}` : ""}</span>
                     {estado === "atrasada" ? <CircleAlert size={14} strokeWidth={1.3} absoluteStrokeWidth aria-label="Atrasada" role="img" /> : null}
                   </div>
                   <div className={estilos.cartaoLocal}>

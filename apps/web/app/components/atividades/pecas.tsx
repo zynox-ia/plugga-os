@@ -1,10 +1,10 @@
 import type { ActivityType } from "@plugga/shared";
-import { FileText, MapPin, Phone, Users, type LucideIcon } from "lucide-react";
+import { FileText, ListChecks, Mail, MapPin, MessageCircle, Phone, Users, type LucideIcon } from "lucide-react";
 
 import { ROTULO_DO_ESTADO, type EstadoDaAtividade } from "./agenda-de-atividades";
 import estilos from "./atividades.module.css";
 
-export const ICONE_DO_TIPO: Record<ActivityType, LucideIcon> = { task: FileText, call: Phone, meeting: Users, visit: MapPin };
+export const ICONE_DO_TIPO: Record<ActivityType, LucideIcon> = { task: FileText, call: Phone, meeting: Users, visit: MapPin, email: Mail, whatsapp: MessageCircle, internal_task: ListChecks };
 
 /** Quadradinho de 34 px (ou o tamanho dado) com o ícone do tipo da atividade. */
 export function IconeDoTipo({ tipo, tamanho = 18 }: { tipo: ActivityType; tamanho?: number }) {
