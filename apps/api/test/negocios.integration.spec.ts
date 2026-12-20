@@ -490,6 +490,32 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
     await expect(negocios.bulk({ dealIds: [soGrupo.id], action: { type: "untag", tagId: "00000000-0000-4000-8000-000000000001" } }, pessoas.ana)).rejects.toBeInstanceOf(RequisicaoInvalida);
   });
 
+  it("retornar etapa exige o motivo, que fica no histórico; avançar e reordenar não pedem", async () => {
+    const negocio = await novo();
+    await negocios.moveStage(negocio.id, { stageId: etapa("Cotações/Proposta") }, pessoas.ana);
+    const antes = await negocios.get(negocio.id, pessoas.ana);
+    const eventos = await prisma.dealHistory.count({ where: { dealId: negocio.id } });
+
+    for (const note of [undefined, "   "]) {
+      const erro = await negocios.moveStage(negocio.id, { stageId: etapa("Qualificação"), note }, pessoas.ana).catch((e: unknown) => e);
+      expect(erro).toBeInstanceOf(RequisicaoInvalida);
+      expect(JSON.stringify((erro as RequisicaoInvalida).detalhes ?? erro)).toContain("note");
+    }
+    expect(await negocios.bulk({ dealIds: [negocio.id], action: { type: "stage", stageId: etapa("Qualificação") } }, pessoas.ana).catch((e: unknown) => e)).toBeInstanceOf(RequisicaoInvalida);
+    expect(await prisma.dealHistory.count({ where: { dealId: negocio.id } })).toBe(eventos);
+    expect((await negocios.get(negocio.id, pessoas.ana)).version).toBe(antes.version);
+
+    const voltou = await negocios.moveStage(negocio.id, { stageId: etapa("Qualificação"), note: "  Faltou o documento do cliente  " }, pessoas.ana);
+    expect(voltou.stageId).toBe(etapa("Qualificação"));
+    const retorno = await prisma.dealHistory.findFirstOrThrow({ where: { dealId: negocio.id, kind: "stage_changed", field: "note" } });
+    expect(retorno).toMatchObject({ afterValue: "Faltou o documento do cliente", fromStageName: "Cotações/Proposta", toStageName: "Qualificação", actorId: pessoas.ana.id });
+
+    // Avançar não pede motivo (e, se vier, também fica no histórico); o lote leva o motivo a todos.
+    await negocios.moveStage(negocio.id, { stageId: etapa("Cotações/Proposta") }, pessoas.ana);
+    await negocios.bulk({ dealIds: [negocio.id], action: { type: "stage", stageId: etapa("Qualificação"), note: "Lote voltou" } }, pessoas.ana);
+    expect(await prisma.dealHistory.count({ where: { dealId: negocio.id, field: "note", afterValue: { equals: "Lote voltou" } } })).toBe(1);
+  }, PRAZO_MS);
+
   it("reabrir devolve ganho e perdido ao quadro: etapa e responsável mantidos ou escolhidos, perda desfeita, histórico com o motivo", async () => {
     const perdido = await novo();
     await negocios.moveStage(perdido.id, { stageId: etapa("Cotações/Proposta") }, pessoas.ana);
@@ -692,7 +718,7 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
     const referencia = await novo();
     const a = await novo({ stageId: etapa("Visita técnica") });
     const b = await novo({ stageId: etapa("Visita técnica") });
-    await Promise.all([a, b].map((n, index) => negocios.moveStage(n.id, { stageId: referencia.stageId, beforeDealId: referencia.id }, index === 0 ? pessoas.ana : pessoas.gestor)));
+    await Promise.all([a, b].map((n, index) => negocios.moveStage(n.id, { stageId: referencia.stageId, beforeDealId: referencia.id, note: "Voltou para qualificar" }, index === 0 ? pessoas.ana : pessoas.gestor)));
     const encontrados = (await negocios.list({ pipelineId: solar.id, status: "open" }, pessoas.ana)).deals.filter((n) => [a.id, b.id, referencia.id].includes(n.id));
     expect(new Set(encontrados.slice(0, 2).map((n) => n.id))).toEqual(new Set([a.id, b.id]));
     expect(encontrados[2]?.id).toBe(referencia.id);
@@ -723,7 +749,7 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
     })) });
     await prisma.leadProfile.createMany({ data: ids.map((dealId) => ({ dealId, personType: "pf" as const, name: `${marca} lead em massa` })) });
     for (const id of ids) {
-      await negocios.moveStage(id, { stageId: ancora.stageId, beforeDealId: ancora.id }, pessoas.ana);
+      await negocios.moveStage(id, { stageId: ancora.stageId, beforeDealId: ancora.id, note: "Voltou para qualificar" }, pessoas.ana);
     }
     const ordenados = await prisma.deal.findMany({
       where: { id: { in: [antes.id, ...ids, ancora.id] } },

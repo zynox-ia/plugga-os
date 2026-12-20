@@ -94,7 +94,7 @@ describe.skipIf(!enabled)("processo Solar: ativação, tarefas do POP e avanços
   };
   const mover = (dealId: string, stageId: string, actor = member) => as(actor, async () => {
     const atual = await deals.get(dealId, actor);
-    return deals.moveStage(dealId, { stageId, version: atual.version, origin: "quadro" }, actor);
+    return deals.moveStage(dealId, { stageId, version: atual.version, origin: "quadro", note: "Retorno de teste" }, actor);
   });
   const moverPeloProcesso = (dealId: string, stageId: string) => as(member, () => runtime.comContexto(async (tx) => {
     const atual = await tx.deal.findUniqueOrThrow({ where: { id: dealId }, select: { pipelineId: true, version: true } });
@@ -308,7 +308,7 @@ describe.skipIf(!enabled)("processo Solar: ativação, tarefas do POP e avanços
     await ativar(p);
     expect(await tarefas(legado.id)).toHaveLength(0);
     await expect(mover(legado.id, p.stages[2]!.id)).rejects.toThrow(/Qualificação/);
-    await mover(legado.id, p.stages[0]!.id); // retorno não tem bloqueio
+    await mover(legado.id, p.stages[0]!.id); // retorno não tem bloqueio de etapa, só pede o motivo
     expect((await tarefas(legado.id)).map((item) => item.ruleKey)).toEqual([SOLAR_PROCESS_TASKS.atendimento.ruleKey]);
     const comum = await pipelineSolar(); // perfil associado, mas sem ativação
     const negocio = await criar(comum, comum.stages[0]!.id, true);

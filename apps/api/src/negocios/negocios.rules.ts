@@ -37,6 +37,20 @@ export function problemaDaRestauracao(negocio: { archivedAt: Date | null }, pipe
   return null;
 }
 
+/**
+ * Mover para uma etapa anterior (posição menor) é um retorno e exige o motivo, que vai para o histórico.
+ * O processo Solar volta etapas por conta própria (origem "processo") e não pede motivo a ninguém.
+ */
+export function problemaDoRetorno(
+  posicaoAtual: number,
+  posicaoDestino: number,
+  motivo: string | null | undefined,
+  origem: string,
+): { campo: string; problema: string } | null {
+  if (origem === "processo" || posicaoDestino >= posicaoAtual) return null;
+  return motivo?.trim() ? null : { campo: "note", problema: "informe o motivo do retorno" };
+}
+
 /** Reabrir vale para ganho ou perdido fora do arquivo, num pipeline que ainda recebe negócios. */
 export function problemaDaReabertura(negocio: { archivedAt: Date | null; status: string }, pipelineArquivado: boolean): string | null {
   if (negocio.archivedAt) return NEGOCIO_ARQUIVADO;

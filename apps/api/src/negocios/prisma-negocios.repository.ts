@@ -414,7 +414,7 @@ export class PrismaNegociosRepository extends NegociosRepository {
     await this.prisma.comContexto(async (tx) => {
       await travarPipelines(tx, [pipeline.id]);
       const atual = await this.negocioAtual(tx, id, pipeline.id, principal);
-      await executarTransicaoNegocio(tx, this.auditoria, principal, new Date(), { kind: "stage", dealId: id, pipelineId: pipeline.id, version: input.version ?? atual.version, toStageId: input.stageId, beforeDealId: input.beforeDealId, origin: input.origin ?? "api" });
+      await executarTransicaoNegocio(tx, this.auditoria, principal, new Date(), { kind: "stage", dealId: id, pipelineId: pipeline.id, version: input.version ?? atual.version, toStageId: input.stageId, beforeDealId: input.beforeDealId, note: input.note, origin: input.origin ?? "api" });
     });
     return this.ler(id, principal);
   }
@@ -701,7 +701,7 @@ export class PrismaNegociosRepository extends NegociosRepository {
         const mover = atuais.filter((n) => n.status === "open" && n.stageId !== destino.id);
         const agora = new Date();
         for (const negocio of [...mover].reverse()) {
-          await executarTransicaoNegocio(tx, this.auditoria, principal, agora, { kind: "stage", dealId: negocio.id, pipelineId: pipeline.id, version: negocio.version, toStageId: destino.id, origin: "lote" });
+          await executarTransicaoNegocio(tx, this.auditoria, principal, agora, { kind: "stage", dealId: negocio.id, pipelineId: pipeline.id, version: negocio.version, toStageId: destino.id, note: action.note, origin: "lote" });
         }
       }
     });

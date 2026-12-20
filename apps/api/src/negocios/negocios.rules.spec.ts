@@ -1,7 +1,7 @@
-import { createDealRequestSchema, loseDealRequestSchema, reopenDealRequestSchema } from "@plugga/shared";
+import { bulkDealsActionSchema, createDealRequestSchema, loseDealRequestSchema, moveDealStageRequestSchema, reopenDealRequestSchema } from "@plugga/shared";
 import { describe, expect, it } from "vitest";
 
-import { etapaDaCopia, foraDe, hojeNoFuso, problemaDaPerda, problemaDaReabertura, problemaDaRestauracao, problemaDoArquivamento, tituloDaCopia } from "./negocios.rules";
+import { etapaDaCopia, foraDe, hojeNoFuso, problemaDaPerda, problemaDaReabertura, problemaDaRestauracao, problemaDoArquivamento, problemaDoRetorno, tituloDaCopia } from "./negocios.rules";
 
 const ID = "00000000-0000-4000-8000-000000000001";
 
@@ -108,5 +108,25 @@ describe("reabertura do negócio", () => {
     expect(reopenDealRequestSchema.safeParse({ note: "x".repeat(501) }).success).toBe(false);
     expect(reopenDealRequestSchema.safeParse({ stageId: "nao-e-uuid" }).success).toBe(false);
     expect(reopenDealRequestSchema.safeParse({ status: "open" }).success).toBe(false);
+  });
+});
+
+describe("retorno de etapa", () => {
+  it("voltar para uma etapa anterior exige o motivo; avançar, reordenar e o processo Solar não", () => {
+    expect(problemaDoRetorno(3, 1, null, "quadro")?.campo).toBe("note");
+    expect(problemaDoRetorno(3, 1, undefined, "api")?.campo).toBe("note");
+    expect(problemaDoRetorno(3, 1, "   ", "ficha")?.campo).toBe("note");
+    expect(problemaDoRetorno(3, 1, "Cliente pediu nova visita", "quadro")).toBeNull();
+    expect(problemaDoRetorno(1, 3, null, "quadro")).toBeNull();
+    expect(problemaDoRetorno(2, 2, null, "quadro")).toBeNull();
+    expect(problemaDoRetorno(3, 1, null, "processo")).toBeNull();
+  });
+
+  it("o contrato aceita o motivo ao mover e no lote, limpa vazio e limita o tamanho", () => {
+    expect(moveDealStageRequestSchema.parse({ stageId: ID, note: "  Voltou  " }).note).toBe("Voltou");
+    expect(moveDealStageRequestSchema.parse({ stageId: ID, note: "" }).note).toBeNull();
+    expect(moveDealStageRequestSchema.safeParse({ stageId: ID, note: "x".repeat(2001) }).success).toBe(false);
+    expect(bulkDealsActionSchema.safeParse({ type: "stage", stageId: ID, note: "Voltou" }).success).toBe(true);
+    expect(bulkDealsActionSchema.safeParse({ type: "stage", stageId: ID }).success).toBe(true);
   });
 });

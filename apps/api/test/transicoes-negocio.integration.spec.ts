@@ -111,7 +111,7 @@ describe.skipIf(!enabled)("transições unificadas: origem, CAS, posição e ato
     const version = current.version;
     await as(member, () => deals.moveStage(deal.id, { stageId: p.stages[1]!.id, version }, member));
     current = await get(deal.id);
-    await as(member, () => deals.moveStage(deal.id, { stageId: p.stages[0]!.id, version: current.version }, member));
+    await as(member, () => deals.moveStage(deal.id, { stageId: p.stages[0]!.id, version: current.version, note: "Voltou para ajustar" }, member));
     const back = await get(deal.id);
     await expect(as(member, () => deals.moveStage(deal.id, { stageId: p.stages[1]!.id, version }, member))).rejects.toBeInstanceOf(EstadoInvalido);
     expect((await get(deal.id)).version).toBe(back.version); expect(await events(deal.id)).toHaveLength(2);

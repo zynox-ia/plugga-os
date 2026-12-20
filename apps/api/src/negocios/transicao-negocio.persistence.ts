@@ -11,12 +11,12 @@ import { valorNoHistorico } from "../pipelines/custom-fields.persistence";
 import { podeConfigurar } from "../pipelines/pipelines.rules";
 import { travarPipelines } from "../pipelines/travar-pipelines";
 import { exigirAvancoSolar, garantirTarefaDoProcesso, papelNoProcesso, sincronizarResponsavelDasTarefas } from "../processo-solar/processo-solar.persistence";
-import { hojeNoFuso, NEGOCIO_ARQUIVADO, problemaDaPerda } from "./negocios.rules";
+import { hojeNoFuso, NEGOCIO_ARQUIVADO, problemaDaPerda, problemaDoRetorno } from "./negocios.rules";
 
 export type TransitionOrigin = DealTransitionOrigin | "lote" | "transferencia" | "configuracao" | "processo";
 type Base = { dealId: string; pipelineId: string; version: number };
 type SingleTransitionCommand = Base & (
-  | { kind: "stage"; toStageId: string; beforeDealId?: string | null; origin: TransitionOrigin }
+  | { kind: "stage"; toStageId: string; beforeDealId?: string | null; note?: string | null; origin: TransitionOrigin }
   | { kind: "transfer"; toPipelineId: string; toStageId: string; ownerId?: string; origin: "transferencia" }
   | { kind: "outcome"; outcome: "won"; origin: TransitionOrigin }
   | { kind: "outcome"; outcome: "lost"; loss: Pick<LoseDealRequest, "lossReasonId" | "revisitOn" | "note">; origin: TransitionOrigin }
@@ -135,6 +135,10 @@ export async function executarTransicaoNegocio(
     if (papelAtualSolar === "visita") throw new RequisicaoInvalida("A saída da visita depende do resultado da vistoria.");
     if (papelAtualSolar === "proposta" && alvoSolar?.role === "visita") throw new RequisicaoInvalida("Solicite uma OS para avançar à visita técnica.");
   }
+  if (command.kind === "stage" && mudouEtapa && etapaOrigem) {
+    const problema = problemaDoRetorno(etapaOrigem.position, etapaDestino.position, command.note, command.origin);
+    if (problema) throw new RequisicaoInvalida("Informe o motivo do retorno.", [problema]);
+  }
   if (alvoSolar?.role) {
     const de = command.kind === "stage" ? papelAtualSolar : null;
     await exigirAvancoSolar(tx, atual.id, de, alvoSolar.role);
@@ -190,6 +194,7 @@ export async function executarTransicaoNegocio(
     dealId: atual.id, kind: command.kind === "outcome" ? command.outcome : command.kind === "transfer" ? "transferred" : "stage_changed",
     fromStageId: atual.stageId, fromStageName: etapaOrigem?.name,
     ...(command.kind === "outcome" ? {} : { toStageId, toStageName: command.kind === "reallocate" ? command.toStageName : etapaDestino.name }),
+    ...(command.kind === "stage" && command.note?.trim() ? { field: "note", afterValue: command.note.trim() } : {}),
     ...(command.kind === "transfer" ? { fromPipelineName: origem.name, toPipelineName: destino.name } : {}),
     actorId: principal.id, occurredAt: agora,
   } });

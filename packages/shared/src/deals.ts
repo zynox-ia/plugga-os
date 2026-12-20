@@ -166,7 +166,12 @@ export type UpdateLeadRequest = z.infer<typeof updateLeadRequestSchema>;
 export const dealTransitionOriginSchema = z.enum(["quadro", "ficha", "api"]);
 export type DealTransitionOrigin = z.infer<typeof dealTransitionOriginSchema>;
 const transitionContext = { version: z.number().int().positive().optional(), origin: dealTransitionOriginSchema.optional() };
-export const moveDealStageRequestSchema = z.object({ stageId: uuid, beforeDealId: uuid.nullable().optional(), ...transitionContext }).strict();
+/**
+ * Motivo de uma volta de etapa. Mover para uma etapa anterior exige o motivo (a API recusa sem ele);
+ * nas demais movimentações é opcional. Fica no histórico do negócio.
+ */
+const motivoDoRetorno = z.preprocess(vazioViraNulo, z.string().trim().max(2000).nullable()).optional();
+export const moveDealStageRequestSchema = z.object({ stageId: uuid, beforeDealId: uuid.nullable().optional(), note: motivoDoRetorno, ...transitionContext }).strict();
 export type MoveDealStageRequest = z.infer<typeof moveDealStageRequestSchema>;
 
 /** Ganhar sempre pode converter o lead em cliente na mesma transação. */
@@ -214,7 +219,7 @@ export const bulkDealsActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("tag"), tagId: uuid }).strict(),
   /** Tira a etiqueta dos negócios que a têm; quem não a tem fica como está. */
   z.object({ type: z.literal("untag"), tagId: uuid }).strict(),
-  z.object({ type: z.literal("stage"), stageId: uuid }).strict(),
+  z.object({ type: z.literal("stage"), stageId: uuid, note: motivoDoRetorno }).strict(),
   z.object({ type: z.literal("priority"), priority: dealPrioritySchema.nullable() }).strict(),
 ]);
 export type BulkDealsAction = z.infer<typeof bulkDealsActionSchema>;
