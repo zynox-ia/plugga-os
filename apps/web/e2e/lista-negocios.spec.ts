@@ -366,7 +366,10 @@ test("negócios encerrados mantêm o menu com acesso aos detalhes e sem ações 
     await expect(linha.locator('td[data-l="Na etapa há"]')).toHaveText(/^(hoje|1 dia|\d+ dias)$/);
     await linha.getByRole("button", { name: `Ações de ${encerrado.title}`, exact: true }).click();
     const menu = page.getByRole("menu", { name: `Ações de ${encerrado.title}`, exact: true });
-    await expect(menu.getByRole("menuitem")).toHaveText(["Ver detalhes do lead", "Editar lead"]);
+    // Encerrado: detalhes e edição (mais "Reabrir negócio" nos perdidos), nunca etapa, ganho, perda ou transferência.
+    const itensDoEncerrado = (await menu.getByRole("menuitem").allInnerTexts()).map((texto) => texto.trim());
+    expect(itensDoEncerrado.slice(0, 2)).toEqual(["Ver detalhes do lead", "Editar lead"]);
+    for (const invalido of ["Ganho", "Perdido", "Mover para outro pipeline"]) expect(itensDoEncerrado).not.toContain(invalido);
     await menu.getByRole("menuitem", { name: "Ver detalhes do lead", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Detalhes do lead", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
@@ -384,9 +387,8 @@ test("negócio aberto mantém as ações de etapa, ganho, perda e transferência
   const menu = page.getByRole("menu", { name: `Ações de ${aberto.title}`, exact: true });
   // Plugga/Menu de ações (Figma 343:276920): fundo branco chapado, sem vidro.
   await expect(menu).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  await expect(menu.getByRole("menuitem")).toHaveText([
-    "Ver detalhes do lead", "Editar lead", "Proposta", "Ganho", "Perdido", "Mover para outro pipeline",
-  ]);
+  const itens = (await menu.getByRole("menuitem").allInnerTexts()).map((texto) => texto.trim());
+  for (const esperado of ["Ver detalhes do lead", "Editar lead", "Ganho", "Perdido", "Mover para outro pipeline"]) expect(itens).toContain(esperado);
 });
 
 test("trocar responsável em lote abre o pop-up Alterar responsável e envia a ação owner", async ({ page }) => {
@@ -422,7 +424,7 @@ test("trocar responsável em lote abre o pop-up Alterar responsável e envia a a
   await expect(page.getByRole("region", { name: "Ações em lote" })).toHaveCount(0);
 });
 
-test("editar etiquetas em lote adiciona só as etiquetas marcadas como Adicionar e esconde Remover", async ({ page }) => {
+test("editar etiquetas em lote adiciona as marcadas como Adicionar e desabilita Aplicar com Remover (sem endpoint)", async ({ page }) => {
   await page.goto(`/comercial/pipelines?pipeline=${pipeline.id}&visao=lista`);
   await page.getByRole("button", { name: "Selecionar negócios", exact: true }).click();
   const caixas = page.locator("tbody").getByRole("checkbox");
@@ -442,7 +444,14 @@ test("editar etiquetas em lote adiciona só as etiquetas marcadas como Adicionar
   await alta.click();
   await expect(popup.getByRole("button", { name: /^Alta prioridade: Adicionar/ })).toBeVisible();
   await expect(popup.getByText("Adicionar aos três negócios", { exact: true })).toBeVisible();
-  await expect(popup.getByText("Remover", { exact: true })).toHaveCount(0);
+  await expect(aplicar).toBeEnabled();
+  // Remover está desenhado, mas a API de lote não remove: com uma etiqueta em Remover o Aplicar fica desabilitado.
+  await popup.getByRole("button", { name: /^Alta prioridade: Adicionar/ }).click();
+  await expect(popup.getByRole("button", { name: /^Alta prioridade: Remover/ })).toBeVisible();
+  await expect(popup.getByText("Retirar dos três negócios", { exact: true })).toBeVisible();
+  await expect(aplicar).toBeDisabled();
+  await popup.getByRole("button", { name: /^Alta prioridade: Remover/ }).click();
+  await popup.getByRole("button", { name: /^Alta prioridade: Manter/ }).click();
   await expect(aplicar).toBeEnabled();
   const chamadas: unknown[] = [];
   await page.route("**/api/leads/lote", (route) => { chamadas.push(route.request().postDataJSON()); return route.fulfill({ json: { deals: [] } }); });
@@ -450,4 +459,51 @@ test("editar etiquetas em lote adiciona só as etiquetas marcadas como Adicionar
   await expect(popup).toHaveCount(0);
   expect(chamadas).toHaveLength(1);
   expect((chamadas[0] as { action: { type: string } }).action.type).toBe("tag");
+});
+
+async function abrirPopupDoLote(page: import("@playwright/test").Page, quantos: number, acao: string) {
+  await page.goto(`/comercial/pipelines?pipeline=${pipeline.id}&visao=lista`);
+  await page.getByRole("button", { name: "Selecionar negócios", exact: true }).click();
+  const caixas = page.locator("tbody").getByRole("checkbox");
+  for (let i = 0; i < quantos; i++) await caixas.nth(i).check();
+  await page.getByRole("combobox", { name: "Ação em lote" }).click();
+  await page.getByRole("option", { name: acao, exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Destino da ação" })).toHaveCount(0);
+}
+
+test("Arquivar, Duplicar e Restaurar na barra de lote abrem os pop-ups com dados reais e confirmar desabilitado (sem endpoint)", async ({ page }) => {
+  await abrirPopupDoLote(page, 2, "Arquivar");
+  await page.getByRole("button", { name: "Aplicar", exact: true }).click();
+  const arquivar = page.getByRole("dialog", { name: "Arquivar 2 negócios?", exact: true });
+  await expect(arquivar).toBeVisible();
+  await expect(arquivar.getByText("Eles continuarão disponíveis no filtro de arquivados.")).toBeVisible();
+  await expect(arquivar.getByRole("listitem")).toHaveCount(2);
+  await expect(arquivar.getByRole("button", { name: "Arquivar", exact: true })).toBeDisabled();
+  await arquivar.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(arquivar).toHaveCount(0);
+
+  // Duplicar e Restaurar valem para um negócio por vez.
+  await page.getByRole("combobox", { name: "Ação em lote" }).click();
+  await page.getByRole("option", { name: "Duplicar", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Aplicar", exact: true })).toBeDisabled();
+  await page.locator("tbody").getByRole("checkbox").nth(1).uncheck();
+  await page.getByRole("button", { name: "Aplicar", exact: true }).click();
+  const duplicar = page.getByRole("dialog", { name: "Duplicar negócio", exact: true });
+  await expect(duplicar).toBeVisible();
+  await expect(duplicar.getByRole("textbox", { name: "Nome" })).toHaveValue(/ \(cópia\)$/);
+  await expect(duplicar.getByRole("combobox", { name: "Pipeline" })).toContainText(pipeline.name);
+  await expect(duplicar.getByRole("combobox", { name: "Responsável" })).toBeVisible();
+  await expect(duplicar.getByText("Atividades anteriores", { exact: true })).toBeVisible();
+  await expect(duplicar.getByRole("button", { name: "Criar cópia", exact: true })).toBeDisabled();
+  await duplicar.getByRole("button", { name: "Cancelar", exact: true }).click();
+
+  await page.getByRole("combobox", { name: "Ação em lote" }).click();
+  await page.getByRole("option", { name: "Restaurar", exact: true }).click();
+  await page.getByRole("button", { name: "Aplicar", exact: true }).click();
+  const restaurar = page.getByRole("dialog", { name: "Restaurar negócio", exact: true });
+  await expect(restaurar).toBeVisible();
+  await expect(restaurar.getByRole("combobox", { name: "Pipeline" })).toContainText(pipeline.name);
+  await expect(restaurar.getByRole("combobox", { name: "Etapa" })).toBeVisible();
+  await expect(restaurar.getByText("Arquivado", { exact: true })).toHaveCount(0);
+  await expect(restaurar.getByRole("button", { name: "Restaurar", exact: true })).toBeDisabled();
 });

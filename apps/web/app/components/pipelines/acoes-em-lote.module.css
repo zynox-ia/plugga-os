@@ -177,3 +177,42 @@
 .selo[data-modo="adicionar"] { color: #03654d; background: #edfaf5; }
 .selo[data-modo="manter"] { color: #465a5a; background: #dfefef; }
 .selo[data-modo="remover"] { color: #b42318; background: #fdecea; }
+
+/* Campos em linha (Pipeline + Responsável / Etapa) e campo de texto dos pop-ups de Duplicar e Restaurar. */
+.camposEmLinha { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+.entrada {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: #003333;
+  background: transparent;
+  font: 400 14px/20px var(--font-base), sans-serif;
+}
+
+.entrada::placeholder { color: #596e6e; }
+.caixaDeTexto { cursor: text; }
+.caixaDeTexto:focus-within { border-color: #00af88; box-shadow: 0 0 0 3px rgba(0, 175, 136, 0.14); }
+
+/* Selo fixo (Plugga/Selo) ao lado do texto da linha: só informa, não clica. */
+.seloFixo {
+  flex: 0 0 auto;
+  height: 18px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-family: var(--font-base), sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.seloFixo[data-tom="verde"] { color: #03654d; background: #edfaf5; }
+.seloFixo[data-tom="neutro"] { color: #465a5a; background: #dfefef; }
+
+@media (max-width: 768px) {
+  .camposEmLinha { grid-template-columns: 1fr; gap: 20px; }
+}

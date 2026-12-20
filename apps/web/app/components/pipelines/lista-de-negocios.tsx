@@ -26,8 +26,11 @@ import { diasNaEtapa, podeAtribuirLead } from "../../lib/negocios";
 import { camposPersonalizadosNaLista, csvNegocios, filtrarNegociosLista, ordenarNegociosLista, valorPonderadoDoNegocio, type CampoOrdenacaoLista, type SituacaoLista } from "../../lib/negocios/lista-de-negocios";
 import { useSessionUser } from "../../lib/use-session-user";
 import { AlterarResponsavelEmLote } from "./alterar-responsavel-em-lote";
+import { ArquivarNegocios } from "./arquivar-negocios";
 import { MenuDoNegocio } from "./cartao-de-negocio";
+import { DuplicarNegocio } from "./duplicar-negocio";
 import { EditarEtiquetasEmLote } from "./editar-etiquetas-em-lote";
+import { RestaurarNegocio } from "./restaurar-negocio";
 import type { AcoesDoNegocio } from "./quadro-do-pipeline";
 import styles from "./lista-de-negocios.module.css";
 
@@ -43,13 +46,21 @@ const SITUACOES = [["open", "Em aberto"], ["won", "Ganhos"], ["lost", "Perdidos"
 
 const ITENS_POR_PAGINA = 6;
 
-type Lote = { tipo: "owner" | "tag" | "stage" | "priority"; valor: string };
+type Lote = { tipo: "owner" | "tag" | "stage" | "priority" | "archive" | "duplicate" | "restore"; valor: string };
+
+/** Ações da barra que abrem um pop-up próprio e não pedem destino na barra. */
+const ABRE_POPUP: Lote["tipo"][] = ["owner", "tag", "archive", "duplicate", "restore"];
+/** Duplicar e Restaurar valem para um negócio por vez. */
+const UM_POR_VEZ: Lote["tipo"][] = ["duplicate", "restore"];
 
 const ROTULO_DA_ACAO: Record<Lote["tipo"], string> = {
   owner: "Trocar responsável",
   tag: "Editar etiquetas",
   stage: "Mover de etapa",
   priority: "Definir prioridade",
+  archive: "Arquivar",
+  duplicate: "Duplicar",
+  restore: "Restaurar",
 };
 
 const formatoInteiro = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 0, maximumFractionDigits: 0 });
@@ -149,8 +160,11 @@ export function ListaDeNegocios({
   negocios,
   acoes,
   responsaveis,
+  pipelines,
 }: {
   responsaveis: PipelinePerson[];
+  /** Todos os pipelines (destinos de Duplicar e Restaurar); sem eles só o atual. */
+  pipelines?: Pipeline[];
   pipeline: Pipeline;
   negocios: Deal[];
   acoes: AcoesDoNegocio;
@@ -167,6 +181,7 @@ export function ListaDeNegocios({
   const [pagina, setPagina] = useState(1);
   const [alterandoResponsavel, setAlterandoResponsavel] = useState(false);
   const [editandoEtiquetas, setEditandoEtiquetas] = useState(false);
+  const [popupDoLote, setPopupDoLote] = useState<"archive" | "duplicate" | "restore" | null>(null);
   const raiz = useRef<HTMLDivElement>(null);
   // Entrada (PLU-325): topo da tabela, linhas em cascata (com teto) e as
   // etapas saltando no fim. Só na montagem: filtrar, ordenar e paginar não re-animam.
@@ -230,7 +245,7 @@ export function ListaDeNegocios({
           ? pipeline.stages.map((e) => ({ id: e.id, nome: e.name }))
           : [{ id: "urgente", nome: "Urgente" }, { id: "medio", nome: "Médio" }, { id: "normal", nome: "Normal" }, { id: "sem-prioridade", nome: "Sem prioridade" }];
 
-  const tiposDeAcao = (["owner", "tag", "stage", "priority"] as const)
+  const tiposDeAcao = (["owner", "tag", "stage", "priority", "archive", "duplicate", "restore"] as const)
     .filter((tipo) => (tipo === "owner" ? podeAtribuir : tipo === "tag" ? pipeline.tags.length > 0 : true))
     .map((tipo) => ({ id: tipo, nome: ROTULO_DA_ACAO[tipo] }));
 
@@ -243,6 +258,11 @@ export function ListaDeNegocios({
     // Editar etiquetas abre o pop-up "Editar etiquetas em lote" (Figma 245:101572).
     if (lote.tipo === "tag") {
       setEditandoEtiquetas(true);
+      return;
+    }
+    // Arquivar, Duplicar e Restaurar também abrem o pop-up (Figma 245:101715, 245:101985 e 245:101852).
+    if (lote.tipo === "archive" || lote.tipo === "duplicate" || lote.tipo === "restore") {
+      if (!UM_POR_VEZ.includes(lote.tipo) || marcados.length === 1) setPopupDoLote(lote.tipo);
       return;
     }
     if (!lote.valor || marcados.length === 0) return;
@@ -482,13 +502,13 @@ export function ListaDeNegocios({
             <SeletorDoLote rotulo="Ação em lote" valor={lote.tipo} aoMudar={(tipo) => setLote({ tipo: tipo as Lote["tipo"], valor: "" })} opcoes={tiposDeAcao} />
           </div>
           <div className={styles.barraDestino}>
-            {lote.tipo === "owner" || lote.tipo === "tag" ? null : (
+            {ABRE_POPUP.includes(lote.tipo) ? null : (
               <SeletorDoLote rotulo="Destino da ação" valor={lote.valor} aoMudar={(valor) => setLote((atual) => ({ ...atual, valor }))} opcoes={opcoesDoLote} placeholder="Escolha…" comPonto={lote.tipo === "stage"} />
             )}
             <button
               type="button"
               className={styles.aplicar}
-              disabled={aplicando || (lote.tipo === "owner" ? !podeAtribuir : lote.tipo === "tag" ? false : !lote.valor)}
+              disabled={aplicando || (lote.tipo === "owner" ? !podeAtribuir : UM_POR_VEZ.includes(lote.tipo) ? marcados.length !== 1 : ABRE_POPUP.includes(lote.tipo) ? false : !lote.valor)}
               onClick={aplicarLote}
             >
               <Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
@@ -512,6 +532,36 @@ export function ListaDeNegocios({
             return ok;
           }}
           aoVoltar={() => setAlterandoResponsavel(false)}
+        />
+      ) : null}
+
+      {popupDoLote === "archive" && marcados.length > 0 ? (
+        <ArquivarNegocios
+          negocios={negocios.filter((n) => marcados.includes(n.id))}
+          pipeline={pipeline}
+          aoConcluir={() => { setSelecionados(new Set()); setPopupDoLote(null); }}
+          aoFechar={() => setPopupDoLote(null)}
+        />
+      ) : null}
+
+      {popupDoLote === "duplicate" && marcados.length === 1 ? (
+        <DuplicarNegocio
+          negocio={negocios.find((n) => n.id === marcados[0])!}
+          pipeline={pipeline}
+          pipelines={pipelines ?? [pipeline]}
+          responsaveis={responsaveis}
+          aoConcluir={() => { setSelecionados(new Set()); setPopupDoLote(null); }}
+          aoFechar={() => setPopupDoLote(null)}
+        />
+      ) : null}
+
+      {popupDoLote === "restore" && marcados.length === 1 ? (
+        <RestaurarNegocio
+          negocio={negocios.find((n) => n.id === marcados[0])!}
+          pipeline={pipeline}
+          pipelines={pipelines ?? [pipeline]}
+          aoConcluir={() => { setSelecionados(new Set()); setPopupDoLote(null); }}
+          aoFechar={() => setPopupDoLote(null)}
         />
       ) : null}
 

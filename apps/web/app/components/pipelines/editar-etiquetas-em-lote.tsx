@@ -10,11 +10,13 @@ import estilos from "./acoes-em-lote.module.css";
 type Modo = "adicionar" | "manter" | "remover";
 
 /**
- * A API de lote só sabe ADICIONAR uma etiqueta (`{ type: "tag", tagId }`). "Remover" já está
- * desenhado e pronto aqui, mas fica escondido até existir o endpoint (decisão do coordenador, 20/12).
+ * A API de lote só sabe ADICIONAR uma etiqueta (`{ type: "tag", tagId }`). O modo "Remover" aparece
+ * como no Figma, mas enquanto não existir endpoint o "Aplicar etiquetas" fica desabilitado
+ * se houver alguma etiqueta marcada para remover.
  */
-const REMOVER_DISPONIVEL = false;
-const MODOS: Modo[] = REMOVER_DISPONIVEL ? ["adicionar", "manter", "remover"] : ["adicionar", "manter"];
+const REMOVER_NA_API = false;
+/** Ordem do clique no selo: Manter → Adicionar → Remover → Manter. */
+const MODOS: Modo[] = ["manter", "adicionar", "remover"];
 const ROTULO_DO_MODO: Record<Modo, string> = { adicionar: "Adicionar", manter: "Manter", remover: "Remover" };
 
 const POR_EXTENSO = ["", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez"];
@@ -50,6 +52,8 @@ export function EditarEtiquetasEmLote({
   const total = negocios.length;
   const modoDe = (id: string): Modo => modos[id] ?? "manter";
   const aAdicionar = etiquetas.filter((etiqueta) => modoDe(etiqueta.id) === "adicionar").map((etiqueta) => etiqueta.id);
+  const aRemover = etiquetas.filter((etiqueta) => modoDe(etiqueta.id) === "remover");
+  const semComoAplicar = aAdicionar.length + aRemover.length === 0 || (aRemover.length > 0 && !REMOVER_NA_API);
 
   const alternar = (id: string) =>
     setModos((atual) => {
@@ -58,7 +62,7 @@ export function EditarEtiquetasEmLote({
     });
 
   async function aplicar() {
-    if (aAdicionar.length === 0 || enviando) return;
+    if (semComoAplicar || enviando) return;
     setEnviando(true);
     const ok = await aoAplicar(aAdicionar);
     setEnviando(false);
@@ -74,7 +78,7 @@ export function EditarEtiquetasEmLote({
       rotuloDaAcao={enviando ? "Aplicando…" : "Aplicar etiquetas"}
       iconeDaAcao={Check}
       rotuloDoVoltar="Cancelar"
-      acaoDesabilitada={aAdicionar.length === 0 || enviando}
+      acaoDesabilitada={semComoAplicar || enviando}
       aoConfirmar={aplicar}
       aoVoltar={aoVoltar}
     >
