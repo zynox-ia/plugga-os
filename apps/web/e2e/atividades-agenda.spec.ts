@@ -84,12 +84,14 @@ test("agenda lista com o nome do negócio, filtra por situação e abre os detal
 });
 
 test("filtros do modal restringem por tipo", async ({ page }) => {
-  await buscar(page, String(marca));
-  await page.getByRole("button", { name: "Filtros de atividades" }).click();
+  // O Figma não desenha de onde o 10C abre: a tela o abre por ?filtros=1.
+  await page.goto("/comercial/atividades?filtros=1");
+  await aguardarCarga(page);
   const filtros = page.getByRole("dialog", { name: "Filtros de atividades" });
   await filtros.getByRole("button", { name: "Tipo" }).click();
   await filtros.getByRole("option", { name: "Visita" }).click();
   await filtros.getByRole("button", { name: "Aplicar filtros" }).click();
+  await page.getByRole("searchbox", { name: "Buscar atividade ou negócio" }).fill(String(marca));
   await expect(page.getByRole("row").filter({ hasText: TITULO_FUTURA })).toHaveCount(1);
   await expect(page.getByRole("row").filter({ hasText: TITULO_ATRASADA })).toHaveCount(0);
 });
