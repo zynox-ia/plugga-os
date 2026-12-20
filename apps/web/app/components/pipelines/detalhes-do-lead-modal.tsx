@@ -9,7 +9,7 @@ import type { RascunhoLead } from "../../lib/rascunho-lead";
 import { Modal } from "../modal";
 import { Button } from "../ui/button";
 import { DocumentosDoLead } from "./documentos-do-lead";
-import { FichaDoLead } from "./ficha-do-lead";
+import { PerfilDoLead } from "./perfil-do-lead";
 import { HistoricoDoLead } from "./historico-do-lead";
 import { OportunidadeDoLead } from "./oportunidade-do-lead";
 import { ProjetosDoLead } from "./projetos-do-lead";
@@ -184,7 +184,7 @@ export function DetalhesDoLeadModal({ negocioId, pipeline, responsaveis, podeAtr
   };
 
   return <Modal rotulo="Detalhes do lead" aoFechar={() => pedirSaida()} saidaAnimada={podeSairDireto} largura="larga" className={casca.dialogo}>
-    <CabecalhoDoLead negocio={negocio} pipeline={pipeline} naVisaoGeral={secao === "resumo"} ocupado={ocupado} alterado={alterado}
+    <CabecalhoDoLead negocio={negocio} pipeline={pipeline} naVisaoGeral={secao === "resumo"} noPerfil={secao === "lead"} editandoPerfil={perfilEditando} ocupado={ocupado} alterado={alterado}
       bloqueioDeFechar={detalhe.salvando || docsOcupados || propostasOcupadas || projetosOcupados || acaoPendente} podeAtribuir={podeAtribuir} acoes={acoesDoCabecalho} />
     <div className={`${casca.abas} plg-parte`} role="tablist" aria-label="Seções do lead" aria-orientation="horizontal" onKeyDown={navegar}>
       <div className={casca.seletorDeAbas} role="presentation">
@@ -206,7 +206,7 @@ export function DetalhesDoLeadModal({ negocioId, pipeline, responsaveis, podeAtr
             aoGanhar={() => executar(acoes.ganhar)} aoAdicionarAnotacao={adicionarAnotacao} />
         ) : null}
         {secao === "lead" || secao === "oportunidade" ? <fieldset className={styles.formularioSemBorda} disabled={ocupado}>
-          {secao === "lead" ? <FichaDoLead podeAtribuir={podeAtribuir} rascunho={rascunho} aoAlterar={detalhe.setRascunho} erros={detalhe.errosCampos} editando={perfilEditando} aoEditar={editarPerfil} responsaveis={equipe} /> : <OportunidadeDoLead negocioId={negocio.id} aoVerDocumentos={() => setSecao("documentos")} podeAtribuir={podeAtribuir} rascunho={rascunho} aoAlterar={detalhe.setRascunho} erros={detalhe.errosCampos} pipeline={pipeline} responsaveis={equipe} />}
+          {secao === "lead" ? <PerfilDoLead rascunho={rascunho} aoAlterar={detalhe.setRascunho} erros={detalhe.errosCampos} editando={perfilEditando} /> : <OportunidadeDoLead negocioId={negocio.id} aoVerDocumentos={() => setSecao("documentos")} podeAtribuir={podeAtribuir} rascunho={rascunho} aoAlterar={detalhe.setRascunho} erros={detalhe.errosCampos} pipeline={pipeline} responsaveis={equipe} />}
         </fieldset> : null}
         <div hidden={secao !== "historico"}><HistoricoDoLead id={negocio.id} ativo={secao === "historico"} revisao={detalhe.revisao + historicoRevisao} /></div>
         {TAREFAS_HABILITADAS && secao === "tarefas" ? <TarefasDoLead negocioId={negocio.id} nomeLead={negocio.lead.name} controle={atividades} responsaveis={equipe} responsavelInicial={negocio.owner.id} aoAlterarRascunho={setAtividadeAlterada} /> : null}
@@ -216,8 +216,9 @@ export function DetalhesDoLeadModal({ negocioId, pipeline, responsaveis, podeAtr
       </> : null}
     </section>
     {perfilEditando || detalhe.alterado ? <div className={casca.rodapeSalvar}>
-      {perfilEditando ? <Button variant="secondary" size="sm" disabled={ocupado} onClick={cancelarPerfil}>Cancelar</Button> : <span>Há alterações não salvas.</span>}
-      <div>{perfilEditando && detalhe.alterado ? <span>Há alterações não salvas.</span> : null}<Button size="sm" icon={<Save />} loading={detalhe.salvando} disabled={ocupado || detalhe.conflito || !detalhe.alterado} onClick={() => void salvarAlteracoes()}>Salvar alterações</Button></div>
+      {perfilEditando ? null : <span className={casca.rodapeAviso}>Há alterações não salvas.</span>}
+      {perfilEditando ? <button type="button" className={casca.cancelar} disabled={ocupado} onClick={cancelarPerfil}>Cancelar</button> : null}
+      <button type="button" className={`${casca.botao} ${casca.primario}`} disabled={ocupado || detalhe.conflito || !detalhe.alterado} aria-busy={detalhe.salvando || undefined} onClick={() => void salvarAlteracoes()}><Save size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{detalhe.salvando ? "Salvando…" : "Salvar alterações"}</button>
     </div> : null}
     {saida ? <Modal rotulo="Descartar alterações?" aoFechar={() => setSaida(null)}><div className={styles.confirmacaoSaida}><h2>Descartar alterações?</h2><p>Há textos ou arquivos ainda não salvos. Continuar descarta este rascunho.</p><div className={styles.propostaAcoes}><Button variant="secondary" autoFocus onClick={() => setSaida(null)}>Continuar editando</Button><Button variant="danger" onClick={() => { const acao = saida.executar; setSaida(null); acao(); }}>{saida.recarregar ? "Descartar e recarregar" : "Descartar e fechar"}</Button></div></div></Modal> : null}
   </Modal>;

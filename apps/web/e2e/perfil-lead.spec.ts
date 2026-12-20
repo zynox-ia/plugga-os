@@ -35,8 +35,6 @@ test("perfil aplica máscaras ao digitar, valida e persiste a qualificação sem
   await expect(abas.getByRole("tab")).toHaveText(["Visão geral", "Perfil", "Tarefas", "Propostas", "Oportunidade", "Histórico", "Documentos"]);
   await abas.getByRole("tab", { name: "Perfil", exact: true }).click();
   const editar = modal.getByRole("button", { name: "Editar perfil", exact: true });
-  await expect(editar.locator(".ui-button-label")).toHaveCSS("color", "rgb(255, 255, 255)");
-  await expect(editar.locator("svg")).toHaveCSS("color", "rgb(255, 255, 255)");
   await editar.click();
   await expect(modal.getByLabel(/CPF|CNPJ|Razão social|Instagram|Origem do lead/i)).toHaveCount(0);
   await modal.getByLabel("Empresa", { exact: true }).fill("Empresa comercial de teste");
@@ -61,14 +59,12 @@ test("perfil aplica máscaras ao digitar, valida e persiste a qualificação sem
   await modal.getByLabel("Cidade", { exact: true }).fill("São Paulo");
   await modal.getByRole("combobox", { name: "Estado / UF", exact: true }).click();
   await page.getByRole("option", { name: "SP", exact: true }).click();
-  await expect(modal.getByRole("link", { name: "Abrir no Google Maps", exact: true })).toHaveAttribute("href", /1578.*01310-200/);
   await modal.getByLabel("Segmento / interesse principal", { exact: true }).fill("Comércio · redução de custos com energia");
   await modal.getByLabel("Observações importantes", { exact: true }).fill("Preferência por contato no período da tarde.");
   const email = modal.getByLabel("E-mail", { exact: true });
   await email.fill("email-invalido");
   const salvar = modal.getByRole("button", { name: "Salvar alterações", exact: true });
-  await expect(salvar.locator(".ui-button-label")).toHaveCSS("color", "rgb(255, 255, 255)");
-  await expect(salvar.locator("svg")).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(salvar).toHaveCSS("color", "rgb(255, 255, 255)");
   await salvar.click();
   await expect(email).toHaveAttribute("aria-invalid", "true");
   await expect(modal.getByRole("alert")).toContainText("Confira os campos");
@@ -77,6 +73,7 @@ test("perfil aplica máscaras ao digitar, valida e persiste a qualificação sem
   await salvar.click();
   expect((await resposta).ok()).toBe(true);
   await expect(editar).toBeVisible();
+  await expect(modal.getByRole("link", { name: "Abrir no Google Maps", exact: true })).toHaveAttribute("href", /1578.*01310-200/);
   await expect(modal.getByRole("link", { name: "WhatsApp", exact: true })).toHaveAttribute("href", "https://wa.me/5511988887777");
   const gravado = await (await request.get(`/api/leads/${negocio.id}`)).json();
   expect(gravado.lead).toMatchObject({ companyName: "Empresa comercial de teste", jobTitle: "Gerente comercial", phone: "11988887777", landlinePhone: "1133334444", email: "perfil.salvo@empresa.example", website: "https://empresa.example", postalCode: "01310200", mainInterest: "Comércio · redução de custos com energia", document: null, legalName: null });
@@ -87,7 +84,7 @@ test("perfil aplica máscaras ao digitar, valida e persiste a qualificação sem
   await expect(modal.getByRole("region", { name: "Contato e canais", exact: true })).toContainText("(11) 3333-4444");
   const qualificacao = modal.getByRole("region", { name: "Qualificação comercial", exact: true });
   await qualificacao.scrollIntoViewIfNeeded();
-  const lados = await qualificacao.locator(":scope > div").all();
+  const lados = await qualificacao.locator(":scope > *").all();
   const esquerda = (await lados[0]!.boundingBox())!;
   const direita = (await lados[1]!.boundingBox())!;
   expect(esquerda.y).toBeCloseTo(direita.y, 0);

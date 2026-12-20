@@ -10,10 +10,11 @@
   --font-general-sans: var(--font-base);
   --font-articulat: var(--font-base);
   --font-roobert: var(--font-base);
+  --topo: max(20px, calc((100dvh - 720px) / 2));
   width: min(1040px, calc(100vw - 40px));
-  max-height: calc(100dvh - 40px);
+  max-height: calc(100dvh - var(--topo) - 20px);
   /* A ficha cresce conforme a aba. O topo fica fixo (como se tivesse a altura da aba mais alta, 720 px no Figma) para o cabeçalho e as abas não pularem ao trocar de aba. */
-  margin: max(20px, calc((100dvh - 720px) / 2)) auto auto;
+  margin: var(--topo) auto auto;
   padding: 0;
   border: 0;
   border-radius: 28px;
@@ -34,7 +35,7 @@
 .dialogo > :global(.modal-conteudo) {
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - 40px);
+  max-height: inherit;
   padding: 0;
   overflow: hidden;
 }
@@ -365,26 +366,43 @@
 .aviso[data-tom="sucesso"] { border-color: #bfe6d6; color: #007c5f; background: #edfaf5; }
 .aviso p { flex: 1 1 100%; }
 
-/* Rodapé de salvar (Perfil em edição) */
+/* Rodapé de salvar (Editar perfil, Figma 321:295297): 1040×77, borda no topo, ações à direita. */
 .rodapeSalvar {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 24px;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px 20px;
   border-top: 1px solid #cadcdb;
-  color: #596e6e;
-  font: 400 13px/15.73px var(--font-base), sans-serif;
   background: #ffffff;
 }
-.rodapeSalvar > div { display: flex; align-items: center; gap: 12px; }
+
+.rodapeAviso { margin-right: auto; color: #596e6e; font: 400 13px/15.73px var(--font-base), sans-serif; }
+
+.cancelar {
+  height: 36px;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  color: #007c5f;
+  background: transparent;
+  font: 600 14px/20px var(--font-base), sans-serif;
+  font-synthesis: none;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.cancelar:hover:not(:disabled) { background: rgba(0, 175, 136, 0.08); }
+.cancelar:disabled { opacity: 0.5; cursor: not-allowed; }
+.cancelar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
 
 /* ---------- Mobile (207:48292): folha ---------- */
 
 @media (max-width: 768px) {
   .dialogo:global(.modal) {
     width: calc(100vw - 32px);
+    --topo: 56px;
     max-height: calc(100dvh - 72px);
     margin: 56px auto auto;
     border-radius: 24px;
@@ -458,5 +476,9 @@
   .aba svg { width: 15px; height: 15px; flex-basis: 15px; }
 
   .corpo { padding: 16px 16px 18px; }
-  .rodapeSalvar { padding: 12px 16px; flex-wrap: wrap; }
+  .rodapeSalvar { padding: 12px 16px 16px; }
+  .editar { width: 40px; height: 40px; padding: 0; border-color: rgba(255, 255, 255, 0.9); background: rgba(255, 255, 255, 0.62); }
+  .editar:hover:not(:disabled) { border-color: #d9f2e8; background: #eff9f9; }
+  .editar .rotuloDoBotao { display: none; }
+  .editar svg { display: block; }
 }

@@ -27,10 +27,12 @@ export type AcoesDoCabecalho = {
  * Cabeçalho da ficha (Figma 207:48035). Na Visão geral os controles são Perdido · Ganho · Mais ações · Fechar;
  * nas demais abas, Editar · Mais ações · Fechar. O menu Mais ações é o 319:285915.
  */
-export function CabecalhoDoLead({ negocio, pipeline, naVisaoGeral, ocupado, alterado, bloqueioDeFechar, podeAtribuir, acoes }: {
+export function CabecalhoDoLead({ negocio, pipeline, naVisaoGeral, noPerfil, editandoPerfil, ocupado, alterado, bloqueioDeFechar, podeAtribuir, acoes }: {
   negocio: DealDetail | null;
   pipeline: Pipeline;
   naVisaoGeral: boolean;
+  noPerfil: boolean;
+  editandoPerfil: boolean;
   ocupado: boolean;
   alterado: boolean;
   bloqueioDeFechar: boolean;
@@ -67,7 +69,7 @@ export function CabecalhoDoLead({ negocio, pipeline, naVisaoGeral, ocupado, alte
           </> : null}
         </> : <>
           {negocio && !aberto ? <span className={estilos.situacao}>{negocio.status === "won" ? "Lead ganho" : "Lead perdido"}</span> : null}
-          <button type="button" className={`${estilos.botao} ${estilos.secundario}`} disabled={!negocio || ocupado} onClick={acoes.editar}><Pencil size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Editar</button>
+          {editandoPerfil ? null : <button type="button" className={`${estilos.botao} ${estilos.secundario} ${estilos.editar}`} disabled={!negocio || ocupado} aria-label={noPerfil ? "Editar perfil" : "Editar lead"} onClick={acoes.editar}><Pencil size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /><span className={estilos.rotuloDoBotao}>Editar</span></button>}
         </>}
         <div className={estilos.ancora}>
         <button ref={botaoMenu} type="button" className={estilos.botaoVidro} disabled={!negocio || ocupado} aria-label="Mais ações do lead" aria-haspopup="menu" aria-expanded={menuAberto} onClick={() => setMenuAberto((valor) => !valor)}><Ellipsis size={18} {...ICONE} /></button>
