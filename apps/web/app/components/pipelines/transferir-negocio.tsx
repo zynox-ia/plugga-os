@@ -78,8 +78,8 @@ export function TransferirNegocio({
   const precisaResponsavel = !responsavelNoDestino && podeAtribuir && responsaveis.length > 0;
   return (
     <PopupDeConfirmacao
-      titulo="Mover negócio"
-      mensagem={<>{negocio.title} sai de {origem.name}<br />e vai para a etapa escolhida.</>}
+      titulo="Mover para outro pipeline"
+      mensagem={<>{negocio.title} sai de {origem.name}<br />e vai para a etapa escolhida do destino.</>}
       tom="sucesso"
       icone={ArrowRight}
       rotuloDoVoltar="Cancelar"

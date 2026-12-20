@@ -33,6 +33,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { enviar, type ErroDoFormulario } from "../../lib/clientes";
 import { EMPRESAS_POR_ID } from "../../lib/organizacao";
 import { FecharModal, Modal } from "../modal";
+import { negociosPossivelmenteDuplicados, PossivelDuplicidade } from "./possivel-duplicidade";
 import styles from "./modal-lead-figma.module.css";
 
 /** Ícone do Figma: traço 1.3 de largura fixa, 20 px nos campos. */
@@ -182,6 +183,10 @@ type LeadFormBaseProps = {
   aoFechar: () => void;
   /** Aberto por cima de outro modal (a ficha do lead): fundo mais escuro, como no Figma 03A. */
   sobreFicha?: boolean;
+  /** Negócios já carregados, para avisar de possível duplicidade (e-mail, telefone ou documento) ao criar. */
+  negociosExistentes?: readonly Deal[];
+  /** Abre o negócio existente apontado pelo aviso de duplicidade. */
+  aoAbrirExistente?: (negocio: Deal) => void;
 };
 
 function FormularioLeadModal({
@@ -196,6 +201,8 @@ function FormularioLeadModal({
   aoSalvar,
   aoFechar,
   sobreFicha = false,
+  negociosExistentes,
+  aoAbrirExistente,
 }: LeadFormBaseProps) {
   const isEditar = modo === "editar" && Boolean(negocioInicial);
   const [pipelineId, setPipelineId] = useState(negocioInicial?.pipelineId ?? pipelineInicial.id);
@@ -230,6 +237,8 @@ function FormularioLeadModal({
   const [containerModal, setContainerModal] = useState<HTMLElement | null>(null);
   const [erro, setErro] = useState<ErroDoFormulario | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [duplicidade, setDuplicidade] = useState<{ coincidencia: "e-mail" | "telefone" | "documento"; valor: string; negocios: Deal[] } | null>(null);
+  const duplicidadesAvisadas = useRef(new Set<string>());
 
   function trocarPipeline(id: string) {
     const proximo = pipelines.find((p) => p.id === id);
@@ -259,6 +268,17 @@ function FormularioLeadModal({
 
     if (Object.keys(porCampo).length > 0) {
       return setErro({ mensagem: "Confira os campos destacados.", porCampo });
+    }
+
+    if (!isEditar && negociosExistentes) {
+      const achado = negociosPossivelmenteDuplicados(negociosExistentes, { email: emailLimpo, telefone: telLimpo, documento: docLimpo });
+      const chave = achado ? `${achado.coincidencia}:${achado.negocios.map((negocio) => negocio.id).join(",")}` : "";
+      if (achado && !duplicidadesAvisadas.current.has(chave)) {
+        duplicidadesAvisadas.current.add(chave);
+        const valor = achado.coincidencia === "e-mail" ? emailLimpo : achado.coincidencia === "telefone" ? telefoneLead : documentoLead;
+        setDuplicidade({ coincidencia: achado.coincidencia, valor, negocios: achado.negocios });
+        return;
+      }
     }
 
     setEnviando(true);
@@ -366,6 +386,7 @@ function FormularioLeadModal({
   const IconeDoSalvar = isEditar ? Save : Plus;
 
   return (
+    <>
     <Modal rotulo={titulo} aoFechar={aoFechar} className={`${styles.dialogo} ${isEditar ? styles.editar : styles.criar}${sobreFicha ? ` ${styles.sobreFicha}` : ""}`}>
       <div
         className={styles.estrutura}
@@ -581,6 +602,12 @@ function FormularioLeadModal({
         </footer>
       </div>
     </Modal>
+    {duplicidade ? (
+      <PossivelDuplicidade coincidencia={duplicidade.coincidencia} valor={duplicidade.valor} negocios={duplicidade.negocios}
+        aoAbrirExistente={aoAbrirExistente ? (negocio) => { setDuplicidade(null); aoFechar(); aoAbrirExistente(negocio); } : undefined}
+        aoFechar={() => setDuplicidade(null)} />
+    ) : null}
+    </>
   );
 }
 
@@ -596,6 +623,8 @@ export function NovoNegocio({
   responsaveis,
   aoCriar,
   aoFechar,
+  negociosExistentes,
+  aoAbrirExistente,
 }: {
   pipelines: Pipeline[];
   pipelineInicial: Pipeline;
@@ -605,6 +634,8 @@ export function NovoNegocio({
   responsaveis: PipelinePerson[];
   aoCriar: (negocio: Deal) => void;
   aoFechar: () => void;
+  negociosExistentes?: readonly Deal[];
+  aoAbrirExistente?: (negocio: Deal) => void;
 }) {
   return (
     <FormularioLeadModal
@@ -617,6 +648,8 @@ export function NovoNegocio({
       responsaveis={responsaveis}
       aoSalvar={aoCriar}
       aoFechar={aoFechar}
+      negociosExistentes={negociosExistentes}
+      aoAbrirExistente={aoAbrirExistente}
     />
   );
 }
