@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   assertContractCanActivate,
   assertContractCanBeDeleted,
+  assertContractCloseReason,
   assertContractHasOwnerAndNextAction,
   assertContractTransitionAllowed,
   assertOpportunityHasOwnerAndNextAction,
@@ -47,6 +48,21 @@ describe("assertContractTransitionAllowed", () => {
     expect(() => assertContractTransitionAllowed("vencendo", "encerrado")).not.toThrow();
   });
 
+  it.each(["ativo", "vencendo"] as const)("permite encerrar direto de %s, sem passar pelos intermediários", (status) => {
+    expect(() => assertContractTransitionAllowed(status, "encerrado")).not.toThrow();
+  });
+
+  it.each(["rascunho", "revisao_interna", "aguardando_assinatura"] as const)(
+    "recusa encerrar contrato %s, que ainda não vigorou",
+    (status) => {
+      expect(() => assertContractTransitionAllowed(status, "encerrado")).toThrow(EstadoInvalido);
+    },
+  );
+
+  it("sugere excluir quando o contrato é rascunho", () => {
+    expect(() => assertContractTransitionAllowed("rascunho", "encerrado")).toThrow(/se exclui/);
+  });
+
   it("allows re-submitting the same status (e.g. to only update owner/next action)", () => {
     expect(() => assertContractTransitionAllowed("revisao_interna", "revisao_interna")).not.toThrow();
   });
@@ -65,6 +81,20 @@ describe("assertContractTransitionAllowed", () => {
 
   it("blocks re-submitting encerrado — a closed contract cannot have its dates rewritten", () => {
     expect(() => assertContractTransitionAllowed("encerrado", "encerrado")).toThrow(EstadoInvalido);
+  });
+});
+
+describe("assertContractCloseReason", () => {
+  it("exige o motivo ao encerrar", () => {
+    expect(() => assertContractCloseReason("encerrado", undefined)).toThrow(RequisicaoInvalida);
+    expect(() => assertContractCloseReason("encerrado", null)).toThrow(RequisicaoInvalida);
+    expect(() => assertContractCloseReason("encerrado", "   ")).toThrow(RequisicaoInvalida);
+    expect(() => assertContractCloseReason("encerrado", "Fim da vigência sem renovação")).not.toThrow();
+  });
+
+  it("recusa motivo fora do encerramento", () => {
+    expect(() => assertContractCloseReason("vencendo", "Qualquer motivo")).toThrow(RequisicaoInvalida);
+    expect(() => assertContractCloseReason("vencendo", undefined)).not.toThrow();
   });
 });
 

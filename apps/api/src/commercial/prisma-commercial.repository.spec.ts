@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { AuditAppender } from "../audit/audit-appender";
-import { AcessoNegado, EstadoInvalido, NaoEncontrado } from "../common/errors/dominio";
+import { AcessoNegado, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import type { PrismaService } from "../prisma/prisma.service";
 import { PrismaCommercialRepository } from "./prisma-commercial.repository";
@@ -137,6 +137,28 @@ describe("Comercial: conteudo da tela autorizada", () => {
     expect(prisma.eventLog.createMany.mock.calls[0]?.[0].data).toMatchObject({ eventName: "commercial.contract.deleted", entityId: registroId });
   });
 
+  it("encerra contrato vigente direto, gravando quando, por quê e na auditoria", async () => {
+    const { prisma, repository } = contextoComHistorico();
+    const contrato = await prisma.contract.findUnique({ where: { id: registroId } });
+    prisma.contract.findUnique.mockResolvedValue({ ...contrato, status: "ativo", signedAt: new Date(proximaAcao), closedAt: null, closeReason: null });
+    await repository.updateContractStatus(registroId, { status: "encerrado", closeReason: " Fim da vigência " }, soContratos);
+    const chamada = prisma.contract.updateMany.mock.calls[0]?.[0];
+    expect(chamada.where).toEqual({ id: registroId, status: "ativo" });
+    expect(chamada.data).toMatchObject({ status: "encerrado", closeReason: "Fim da vigência", closedAt: expect.any(Date) });
+    expect(prisma.eventLog.createMany.mock.calls[0]?.[0].data).toMatchObject({
+      eventName: "commercial.contract_status_updated",
+      payload: { from: "ativo", to: "encerrado", closeReason: "Fim da vigência" },
+    });
+  });
+
+  it("não encerra sem motivo nem grava nada", async () => {
+    const { prisma, repository } = contextoComHistorico();
+    const contrato = await prisma.contract.findUnique({ where: { id: registroId } });
+    prisma.contract.findUnique.mockResolvedValue({ ...contrato, status: "ativo", signedAt: new Date(proximaAcao) });
+    await expect(repository.updateContractStatus(registroId, { status: "encerrado" }, soContratos)).rejects.toBeInstanceOf(RequisicaoInvalida);
+    expect(prisma.contract.updateMany).not.toHaveBeenCalled();
+  });
+
   it("recusa excluir contrato que saiu de rascunho, sem apagar nem auditar", async () => {
     const { prisma, repository } = contextoComHistorico();
     prisma.contract.findUnique.mockResolvedValue({ ...(await prisma.contract.findUnique({ where: { id: registroId } })), status: "aguardando_assinatura" });
@@ -194,7 +216,7 @@ function contextoComHistorico() {
   const contrato = {
     id: registroId, status: "rascunho", ownerId: outroId, owner: oportunidade.owner,
     clientId: clienteId, client: { id: clienteId, name: "Cliente sintético" }, opportunityId: null, opportunity: null,
-    startsAt: null, endsAt: null, signedAt: null, nextActionAt: new Date(proximaAcao), nextActionNote: null,
+    startsAt: null, endsAt: null, signedAt: null, closedAt: null, closeReason: null, nextActionAt: new Date(proximaAcao), nextActionNote: null,
     createdAt: agora, updatedAt: agora,
   };
   prisma.opportunity.findUnique.mockResolvedValue(oportunidade);

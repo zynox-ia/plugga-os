@@ -183,6 +183,9 @@ export const contractSummarySchema = z.object({
   startsAt: isoDate.nullable(),
   endsAt: isoDate.nullable(),
   signedAt: isoDate.nullable(),
+  /** Preenchidos só no contrato encerrado: quando e por quê. */
+  closedAt: isoDate.nullable(),
+  closeReason: z.string().nullable(),
   nextActionAt: isoDate.nullable(),
   nextActionNote: z.string().nullable(),
   createdAt: isoDate,
@@ -242,6 +245,16 @@ export const updateContractStatusRequestSchema = z
     signedAt: isoDate.optional(),
     startsAt: isoDate.optional(),
     endsAt: isoDate.optional(),
+    /** Obrigatório ao encerrar (de ativo ou vencendo) e proibido nas demais mudanças. */
+    closeReason: z.string().trim().min(3, "informe o motivo do encerramento").max(500).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((value, context) => {
+    if (value.status === "encerrado" && !value.closeReason) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ["closeReason"], message: "informe o motivo do encerramento" });
+    }
+    if (value.status !== "encerrado" && value.closeReason) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ["closeReason"], message: "o motivo só vale ao encerrar o contrato" });
+    }
+  });
 export type UpdateContractStatusRequest = z.infer<typeof updateContractStatusRequestSchema>;

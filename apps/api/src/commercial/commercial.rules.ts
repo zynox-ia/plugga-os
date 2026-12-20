@@ -39,12 +39,26 @@ export function assertOpportunityHasOwnerAndNextAction(
   }
 }
 
+/**
+ * Estados de contrato vigente: só deles se pode encerrar direto, sem passar pelos
+ * intermediários da sequência. Rascunho se exclui e contrato ainda em revisão ou
+ * em assinatura não chegou a vigorar.
+ */
+export const CONTRACT_STATUSES_CLOSABLE = new Set<ContractStatus>(["ativo", "vencendo"]);
+
 export function assertContractTransitionAllowed(current: ContractStatus, target: ContractStatus): void {
   // Mesmo-status é permitido nos demais estados (atualizar responsável/próxima
   // ação sem transicionar), mas encerrado é terminal: aceitar encerrado →
   // encerrado permitiria reescrever datas e assinatura de contrato já fechado.
   if (current === "encerrado") {
     throw new EstadoInvalido("o contrato já está encerrado e não admite novas transições");
+  }
+  // Encerrar não segue a sequência: de qualquer estado vigente vai direto.
+  if (target === "encerrado") {
+    if (CONTRACT_STATUSES_CLOSABLE.has(current)) return;
+    throw new EstadoInvalido(
+      `só contrato vigente (ativo ou vencendo) se encerra; "${current}" ainda não vigorou${current === "rascunho" ? " — rascunho se exclui" : ""}`,
+    );
   }
   const currentIndex = CONTRACT_STATUS_SEQUENCE.indexOf(current);
   const targetIndex = CONTRACT_STATUS_SEQUENCE.indexOf(target);
@@ -65,6 +79,17 @@ export function assertContractTransitionAllowed(current: ContractStatus, target:
 export function assertContractCanBeDeleted(status: ContractStatus): void {
   if (status !== "rascunho") {
     throw new EstadoInvalido("só contrato em rascunho pode ser excluído; contrato já enviado ou assinado se encerra");
+  }
+}
+
+/** Encerrar exige o motivo, que fica no contrato e na auditoria; nas demais mudanças ele não existe. */
+export function assertContractCloseReason(target: ContractStatus, reason: string | null | undefined): void {
+  const informado = typeof reason === "string" && reason.trim().length > 0;
+  if (target === "encerrado" && !informado) {
+    throw new RequisicaoInvalida("informe o motivo do encerramento do contrato");
+  }
+  if (target !== "encerrado" && informado) {
+    throw new RequisicaoInvalida("o motivo só vale ao encerrar o contrato");
   }
 }
 

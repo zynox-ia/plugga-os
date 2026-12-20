@@ -26,6 +26,7 @@ import { CommercialRepository } from "../src/commercial/commercial.repository";
 import {
   assertContractCanActivate,
   assertContractCanBeDeleted,
+  assertContractCloseReason,
   assertContractHasOwnerAndNextAction,
   assertContractTransitionAllowed,
   assertOpportunityHasOwnerAndNextAction,
@@ -103,6 +104,8 @@ class InMemoryCommercialRepository extends CommercialRepository {
       startsAt: null,
       endsAt: null,
       signedAt: null,
+      closedAt: null,
+      closeReason: null,
       nextActionAt: null,
       nextActionNote: null,
       createdAt: "2026-08-01T12:00:00.000Z",
@@ -301,6 +304,7 @@ class InMemoryCommercialRepository extends CommercialRepository {
   ): Promise<ContractDetail> {
     const current = await this.contract(id, principal);
     assertContractTransitionAllowed(current.status as ContractStatus, input.status);
+    assertContractCloseReason(input.status, input.closeReason);
 
     if (input.ownerId !== undefined && input.ownerId !== current.ownerId) exigeAtribuicaoPermitida(principal, input.ownerId, "crm");
     const nextOwnerId = input.ownerId ?? current.ownerId;
@@ -321,9 +325,14 @@ class InMemoryCommercialRepository extends CommercialRepository {
       signedAt,
       startsAt: input.startsAt ?? current.startsAt,
       endsAt: input.endsAt ?? current.endsAt,
+      ...(input.status === "encerrado" ? { closedAt: new Date().toISOString(), closeReason: input.closeReason?.trim() ?? null } : {}),
     };
     this.contracts.set(id, updated);
-    this.record("commercial.contract_status_updated", "contract", id, principal, { from: current.status, to: input.status });
+    this.record("commercial.contract_status_updated", "contract", id, principal, {
+      from: current.status,
+      to: input.status,
+      ...(input.status === "encerrado" ? { closeReason: input.closeReason?.trim() } : {}),
+    });
     return updated;
   }
 }
@@ -617,12 +626,66 @@ describe("commercial API (e2e)", () => {
       .expect(200);
     expect(finalResponse.body.status).toBe("vencendo");
 
-    const closed = await asComercial().post(`/commercial/contracts/${id}/status`).send({ status: "encerrado" }).expect(200);
+    const closed = await asComercial()
+      .post(`/commercial/contracts/${id}/status`)
+      .send({ status: "encerrado", closeReason: "Fim da vigência sem renovação" })
+      .expect(200);
     expect(closed.body.status).toBe("encerrado");
 
     const statusUpdates = repository.events.filter(
       (event) => event.eventName === "commercial.contract_status_updated" && event.entityId === id,
     );
     expect(statusUpdates).toHaveLength(5);
+  });
+
+  it.each(["ativo", "vencendo"] as const)("encerra direto de %s com motivo, gravando quando e por quê", async (status) => {
+    const id = `00000000-0000-4000-8000-00000000052${status === "ativo" ? 1 : 2}`;
+    repository.seedContract({ id, status, ownerId: OWNER_ID, nextActionAt: "2026-12-30T12:00:00.000Z", signedAt: "2026-08-20T12:00:00.000Z" });
+
+    const response = await asComercial()
+      .post(`/commercial/contracts/${id}/status`)
+      .send({ status: "encerrado", closeReason: "  Cliente migrou para outro fornecedor  " })
+      .expect(200);
+
+    expect(response.body).toMatchObject({ status: "encerrado", closeReason: "Cliente migrou para outro fornecedor" });
+    expect(response.body.closedAt).toEqual(expect.any(String));
+    expect(repository.events.find((event) => event.entityId === id)?.payload).toMatchObject({
+      from: status,
+      to: "encerrado",
+      closeReason: "Cliente migrou para outro fornecedor",
+    });
+  });
+
+  it("recusa encerrar sem o motivo", async () => {
+    const id = "00000000-0000-4000-8000-000000000523";
+    repository.seedContract({ id, status: "ativo", ownerId: OWNER_ID, nextActionAt: "2026-12-30T12:00:00.000Z" });
+
+    await asComercial().post(`/commercial/contracts/${id}/status`).send({ status: "encerrado" }).expect(400);
+    await asComercial().post(`/commercial/contracts/${id}/status`).send({ status: "encerrado", closeReason: "  " }).expect(400);
+    await asComercial().get(`/commercial/contracts/${id}`).expect(200).expect((res) => expect(res.body.status).toBe("ativo"));
+  });
+
+  it("recusa motivo em mudança que não é o encerramento", async () => {
+    const id = "00000000-0000-4000-8000-000000000524";
+    repository.seedContract({ id, status: "ativo", ownerId: OWNER_ID, nextActionAt: "2026-12-30T12:00:00.000Z" });
+
+    await asComercial().post(`/commercial/contracts/${id}/status`).send({ status: "vencendo", closeReason: "Fora de hora" }).expect(400);
+  });
+
+  it.each(["rascunho", "revisao_interna", "aguardando_assinatura"] as const)(
+    "recusa encerrar contrato %s, que ainda não vigorou",
+    async (status) => {
+      const id = "00000000-0000-4000-8000-000000000525";
+      repository.seedContract({ id, status, ownerId: OWNER_ID, nextActionAt: "2026-12-30T12:00:00.000Z" });
+
+      await asComercial().post(`/commercial/contracts/${id}/status`).send({ status: "encerrado", closeReason: "Teste" }).expect(409);
+    },
+  );
+
+  it("contrato encerrado não admite novo encerramento", async () => {
+    const id = "00000000-0000-4000-8000-000000000526";
+    repository.seedContract({ id, status: "encerrado", closedAt: "2026-12-01T12:00:00.000Z", closeReason: "Primeiro motivo" });
+
+    await asComercial().post(`/commercial/contracts/${id}/status`).send({ status: "encerrado", closeReason: "Outro motivo" }).expect(409);
   });
 });

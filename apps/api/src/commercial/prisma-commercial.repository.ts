@@ -34,6 +34,7 @@ import { CommercialRepository } from "./commercial.repository";
 import {
   assertContractCanActivate,
   assertContractCanBeDeleted,
+  assertContractCloseReason,
   assertContractHasOwnerAndNextAction,
   assertContractTransitionAllowed,
   assertOpportunityHasOwnerAndNextAction,
@@ -101,6 +102,8 @@ type ContractRow = {
   startsAt: Date | null;
   endsAt: Date | null;
   signedAt: Date | null;
+  closedAt: Date | null;
+  closeReason: string | null;
   nextActionAt: Date | null;
   nextActionNote: string | null;
   createdAt: Date;
@@ -510,6 +513,8 @@ export class PrismaCommercialRepository extends CommercialRepository {
     }
 
     assertContractTransitionAllowed(current.status, input.status);
+    assertContractCloseReason(input.status, input.closeReason);
+    const encerrando = input.status === "encerrado";
 
     const nextOwnerId = input.ownerId ?? current.ownerId;
     const nextActionAt = input.nextActionAt ? new Date(input.nextActionAt) : current.nextActionAt;
@@ -537,6 +542,7 @@ export class PrismaCommercialRepository extends CommercialRepository {
           signedAt,
           startsAt,
           endsAt,
+          ...(encerrando ? { closedAt: new Date(), closeReason: input.closeReason?.trim() } : {}),
         },
         `Não é possível aplicar a transição: o contrato já não está em "${current.status}".`,
       );
@@ -547,7 +553,7 @@ export class PrismaCommercialRepository extends CommercialRepository {
           entityId: id,
           actorType: this.actorType(principal),
           actorId: principal.id,
-          payload: { from: current.status, to: input.status },
+          payload: { from: current.status, to: input.status, ...(encerrando ? { closeReason: input.closeReason?.trim() } : {}) },
           occurredAt: new Date(),
         },
       });
@@ -692,6 +698,8 @@ export class PrismaCommercialRepository extends CommercialRepository {
       startsAt: row.startsAt?.toISOString() ?? null,
       endsAt: row.endsAt?.toISOString() ?? null,
       signedAt: row.signedAt?.toISOString() ?? null,
+      closedAt: row.closedAt?.toISOString() ?? null,
+      closeReason: row.closeReason,
       nextActionAt: row.nextActionAt?.toISOString() ?? null,
       nextActionNote: row.nextActionNote,
       createdAt: row.createdAt.toISOString(),
