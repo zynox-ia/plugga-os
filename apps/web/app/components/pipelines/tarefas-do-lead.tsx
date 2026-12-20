@@ -49,7 +49,7 @@ export function TarefasDoLead({ negocioId, nomeLead, controle, responsaveis, res
   }
   function abrir(proxima: Janela) { controle.limparErro(); setJanela(proxima); }
   async function mover(atividade: Activity, destino: ActivityStatus) {
-    if (bloqueado || atividade.currentRound.status === destino || atividade.currentRound.status === "done") return;
+    if (bloqueado || destino === "cancelled" || atividade.currentRound.status === destino || atividade.currentRound.status === "done") return;
     if (destino === "done") { abrir({ tipo: "concluir", atividade }); return; }
     focoPendente.current = atividade.id;
     if (await controle.atualizar(atividade, { status: destino })) setMensagem(`Tarefa ${atividade.title} movida para ${COLUNAS.find((coluna) => coluna.id === destino)?.nome}.`);

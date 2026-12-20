@@ -8,7 +8,7 @@ import { FecharModal, Modal } from "../modal";
 import { formatarDataHoraCurta } from "../../lib/format";
 import estilos from "./atividades-do-negocio.module.css";
 
-const ROTULO = { created: "Criada", updated: "Atualizada", completed: "Concluída", reopened: "Reaberta" } as const;
+const ROTULO = { created: "Criada", updated: "Atualizada", completed: "Concluída", reopened: "Reaberta", cancelled: "Cancelada" } as const;
 
 export function HistoricoAtividadeModal({ atividade, pessoas, aoFechar }: { atividade: Activity; pessoas: PipelinePerson[]; aoFechar: () => void }) {
   const [entradas, setEntradas] = useState<ActivityHistoryEntry[]>([]);
