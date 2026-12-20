@@ -57,7 +57,7 @@ function CartaoDaProposta({ item, aoExcluir }: { item: PropostaDoCliente; aoExcl
       <h3 className={estilos.cartaoNome}>{codigo}</h3>
       <p className={estilos.cartaoSub}>{proposta.content.title}</p>
     </div>
-    <p className={estilosAba.valorDoCartao}>{proposta.content.amount ? formatarBRL(proposta.content.amount) : "Valor a definir"}</p>
+    <p className={estilosAba.valorDoCartao}>{proposta.content.amount ? formatarBRL(proposta.content.amount) : "—"}</p>
     <hr className={estilos.divisor} />
     <div className={estilosAba.rodape}>
       <div className={estilos.informacoes}>
@@ -159,7 +159,7 @@ export function AbaPropostas({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
     {excluindo ? <ExcluirPropostaPopup
       codigo={codigoProposta(excluindo.proposta)}
       descricao={excluindo.proposta.content.title}
-      detalhe={`${excluindo.proposta.content.amount ? formatarBRL(excluindo.proposta.content.amount) : "Valor a definir"} · ${SITUACAO[excluindo.proposta.status].texto}`}
+      detalhe={`${excluindo.proposta.content.amount ? formatarBRL(excluindo.proposta.content.amount) : "—"} · ${SITUACAO[excluindo.proposta.status].texto}`}
       aoFechar={() => setExcluindo(null)} /> : null}
   </div>;
 }
