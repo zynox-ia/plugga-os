@@ -80,27 +80,32 @@ test("mantém os números da paginação limitados mesmo com milhares de página
 
 test("pagina seis registros sem rótulo de tamanho nem campo de salto", async ({ page }) => {
   await page.goto(`/comercial/pipelines?pipeline=${pipeline.id}&visao=lista`);
-  await expect(page.locator(".lista-negocios-card tbody tr")).toHaveCount(6);
+  await expect(page.locator(".lista-negocios tbody tr")).toHaveCount(6);
   await expect(page.locator(".card-subtitulo")).toHaveCount(0);
   await expect(page.getByText("6 por página", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("spinbutton", { name: "Ir para página", exact: true })).toHaveCount(0);
-  const card = page.locator(".lista-negocios-card");
+  const card = page.locator(".lista-negocios > article");
   expect((await card.boundingBox())!.width).toBeCloseTo((await page.locator(".painel-quadro").boundingBox())!.width, 0);
   await expect(card).not.toHaveCSS("backdrop-filter", "none");
   // Desde o 66225cc a lista abre no filtro Situação "Em aberto": dos 25 do cenário, 1 ganho e 1 perdido ficam fora.
-  await expect(page.locator(".lista-paginacao-info")).toHaveText("Mostrando 1–6 de 23 negócios");
-  await expect(page.getByRole("button", { name: "Primeira página", exact: true })).toBeDisabled();
+  await expect(page.locator(".lista-paginacao-info")).toHaveText("Mostrando 1–6 de 23");
+  await expect(page.getByText("1 de 4", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Página anterior", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "Última página", exact: true }).click();
-  await expect(page.locator(".lista-paginacao-info")).toHaveText("Mostrando 19–23 de 23 negócios");
-  await expect(page.locator(".lista-negocios-card tbody tr")).toHaveCount(5);
+  // O Figma (01B) só tem anterior, "N de M" e próxima: sem primeira/última nem números de página.
+  await expect(page.getByRole("button", { name: "Primeira página", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Ir para a página/ })).toHaveCount(0);
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Próxima página", exact: true }).click();
+  await expect(page.locator(".lista-paginacao-info")).toHaveText("Mostrando 19–23 de 23");
+  await expect(page.getByText("4 de 4", { exact: true })).toBeVisible();
+  await expect(page.locator(".lista-negocios tbody tr")).toHaveCount(5);
   await expect(page.getByRole("button", { name: "Próxima página", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "Primeira página", exact: true }).click();
-  await page.getByRole("button", { name: "Ir para a página 3", exact: true }).click();
-  await expect(page.locator(".lista-paginacao-info")).toHaveText("Mostrando 13–18 de 23 negócios");
-  await expect(page.getByRole("button", { name: "Ir para a página 3", exact: true })).toHaveAttribute("aria-current", "page");
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Página anterior", exact: true }).click();
+  await page.getByRole("button", { name: "Próxima página", exact: true }).click();
+  await page.getByRole("button", { name: "Próxima página", exact: true }).click();
+  await expect(page.locator(".lista-paginacao-info")).toHaveText("Mostrando 13–18 de 23");
+  await expect(page.getByText("3 de 4", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Página anterior", exact: true }).click();
-  await expect(page.locator(".lista-paginacao-info")).toHaveText("Mostrando 7–12 de 23 negócios");
+  await expect(page.locator(".lista-paginacao-info")).toHaveText("Mostrando 7–12 de 23");
 });
 
 test("lista e Kanban rolam por dentro sem deslocar controles ou rodapé do agente", async ({ page }) => {
@@ -109,7 +114,7 @@ test("lista e Kanban rolam por dentro sem deslocar controles ou rodapé do agent
     await page.setViewportSize(viewport);
     for (const visao of ["kanban", "lista"]) {
       await page.goto(`/comercial/pipelines?pipeline=${pipeline.id}&visao=${visao}`);
-      await expect(page.locator(".painel-quadro")).toBeVisible();
+      await expect(page.locator(".painel-quadro, [data-painel-quadro]")).toBeVisible();
       if (visao === "lista" && viewport.width < 768) {
         // Desde o 66225cc a lista no celular vira cartões que rolam com a página, sem rolagem interna.
         const regiao = page.getByRole("region", { name: "Oportunidades do pipeline", exact: true });
@@ -119,12 +124,12 @@ test("lista e Kanban rolam por dentro sem deslocar controles ou rodapé do agent
         await proxima.scrollIntoViewIfNeeded();
         await expect(proxima).toBeInViewport({ ratio: 1 });
         await proxima.click();
-        await expect(page.locator(".lista-paginacao-info")).toHaveText("Mostrando 7–12 de 23 negócios");
+        await expect(page.locator(".lista-paginacao-info")).toHaveText("Mostrando 7–12 de 23");
         continue;
       }
       await expect.poll(() => page.locator("main").evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
       const agente = (await page.getByRole("button", { name: "Agent", exact: true }).boundingBox())!;
-      const painel = (await page.locator(".painel-quadro").boundingBox())!;
+      const painel = (await page.locator(".painel-quadro, [data-painel-quadro]").boundingBox())!;
       expect(agente.y + agente.height).toBeLessThanOrEqual(viewport.height);
       expect(painel.y + painel.height).toBeLessThan(agente.y);
       if (viewport.width > 820) {
@@ -133,7 +138,7 @@ test("lista e Kanban rolam por dentro sem deslocar controles ou rodapé do agent
           return Math.abs(painel.y + painel.height - lateral.y - lateral.height);
         }).toBeLessThanOrEqual(1);
       }
-      const controle = visao === "lista" ? page.locator(".lista-paginacao") : page.locator(".coluna-topo").first();
+      const controle = visao === "lista" ? page.locator(".lista-paginacao") : page.locator("[data-coluna-topo]").first();
       const antes = (await controle.boundingBox())!;
       const rolagem = visao === "lista" ? page.getByRole("region", { name: "Oportunidades do pipeline", exact: true }) : page.getByRole("region", { name: "Negócios em Entrada", exact: true });
       const excedente = await rolagem.evaluate((el) => el.scrollHeight - el.clientHeight);
@@ -153,7 +158,7 @@ test("lista e Kanban rolam por dentro sem deslocar controles ou rodapé do agent
         await page.keyboard.press("Home");
         await expect.poll(() => rolagem.evaluate((el) => el.scrollTop)).toBe(0);
         await page.getByRole("button", { name: "Próxima página", exact: true }).click();
-        await expect(page.locator(".lista-paginacao-info")).toHaveText("Mostrando 7–12 de 23 negócios");
+        await expect(page.locator(".lista-paginacao-info")).toHaveText("Mostrando 7–12 de 23");
       }
     }
   }
@@ -196,7 +201,7 @@ test("janelas baixas mantêm o conteúdo alcançável e o agente visível", asyn
     const agente = (await page.getByRole("button", { name: "Agent", exact: true }).boundingBox())!;
     expect(agente.y + agente.height).toBeLessThanOrEqual(480);
     await page.locator("main").evaluate((el) => { el.scrollTop = el.scrollHeight; });
-    const base = (await page.locator(".painel-quadro").boundingBox())!;
+    const base = (await page.locator(".painel-quadro, [data-painel-quadro]").boundingBox())!;
     expect(base.height).toBeGreaterThanOrEqual(240);
     expect(base.y + base.height).toBeLessThan(agente.y);
     if (visao === "lista") await expect(page.getByRole("button", { name: "Próxima página", exact: true })).toBeInViewport();
@@ -205,7 +210,7 @@ test("janelas baixas mantêm o conteúdo alcançável e o agente visível", asyn
 
 test("ordenação pelo cabeçalho e alinhamento da primeira coluna", async ({ page }) => {
   await page.goto(`/comercial/pipelines?pipeline=${pipeline.id}&visao=lista`);
-  const cabecalho = await page.locator(".card-heading h2").boundingBox();
+  const cabecalho = await page.locator(".lista-negocios > article h2").boundingBox();
   const coluna = await page.getByRole("button", { name: "Negócio", exact: true }).boundingBox();
   expect(cabecalho!.x).toBeCloseTo(coluna!.x, 0);
   await expect(page.getByRole("combobox", { name: "Ordenar oportunidades" })).toHaveCount(0);
@@ -232,7 +237,7 @@ test("exibe as colunas da lista e revela a seleção somente ao ativá-la", asyn
   const linha = tabela.locator("tbody tr").first();
   await linha.getByRole("checkbox").check();
   await expect(linha).toHaveAttribute("data-selected", "true");
-  await expect(page.getByText("1 lead selecionado", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 negócio selecionado", { exact: true })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Detalhes do lead", exact: true })).toHaveCount(0);
   await expect(tabela.getByRole("checkbox", { name: "Selecionar todos os leads visíveis" })).toHaveJSProperty("indeterminate", true);
   await expect(tabela.getByRole("columnheader")).toHaveCount(6);
@@ -253,13 +258,13 @@ test("mantém a tabela e os controles contidos em telas estreitas", async ({ pag
     await page.setViewportSize({ width, height: 1000 });
     const selecionar = page.getByRole("button", { name: "Selecionar negócios", exact: true });
     await expect(selecionar).toBeVisible();
-    const card = page.locator(".lista-negocios-card");
+    const card = page.locator(".lista-negocios > article");
     const limite = await card.boundingBox();
     expect(limite!.x + limite!.width).toBeLessThanOrEqual(width + 1);
     const rodape = await page.getByRole("navigation", { name: "Paginação da lista de negócios" }).boundingBox();
     expect(rodape!.x + rodape!.width).toBeLessThanOrEqual(width + 1);
     const paginacao = await page.locator(".lista-paginacao-controles").boundingBox();
-    expect(paginacao!.x + paginacao!.width).toBeCloseTo(rodape!.x + rodape!.width - 16, 0);
+    expect(paginacao!.x + paginacao!.width).toBeCloseTo(rodape!.x + rodape!.width - (width < 768 ? 12 : 20), 0);
     const rolagem = page.getByRole("region", { name: "Oportunidades do pipeline", exact: true });
     // No celular (< 768 px) a tabela vira cartões que cabem na largura e rolam com a página.
     expect(await rolagem.evaluate((el) => getComputedStyle(el).overflowX)).toBe(width < 768 ? "visible" : "auto");
@@ -291,13 +296,13 @@ test("seleciona apenas a página visível e preserva a seleção explícita de o
   await page.getByRole("button", { name: "Selecionar negócios", exact: true }).click();
   const todos = page.getByRole("checkbox", { name: "Selecionar todos os leads visíveis" });
   await todos.check();
-  await expect(page.getByText("6 leads selecionados", { exact: true })).toBeVisible();
+  await expect(page.getByText("6 negócios selecionados", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Próxima página" }).click();
   await expect(todos).not.toBeChecked();
   await todos.check();
-  await expect(page.getByText("12 leads selecionados", { exact: true })).toBeVisible();
+  await expect(page.getByText("12 negócios selecionados", { exact: true })).toBeVisible();
   await todos.uncheck();
-  await expect(page.getByText("6 leads selecionados", { exact: true })).toBeVisible();
+  await expect(page.getByText("6 negócios selecionados", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Página anterior" }).click();
   await expect(todos).toBeChecked();
 
@@ -339,11 +344,11 @@ test("volta uma página após a busca reduzir o número de páginas", async ({ p
   await page.goto(`/comercial/pipelines?pipeline=${pipeline.id}&visao=lista`);
   // "Todos" mantém os 25 do cenário e as 5 páginas, que a busca reduz.
   await page.getByRole("group", { name: "Situação" }).getByRole("button", { name: "Todos", exact: true }).click();
-  await page.getByRole("button", { name: "Ir para a página 5" }).click();
+  for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Próxima página", exact: true }).click();
   await page.getByRole("searchbox", { name: "Buscar negócios" }).fill("Grupo");
-  await expect(page.locator(".lista-paginacao-info")).toHaveText("Mostrando 13–15 de 15 negócios");
+  await expect(page.locator(".lista-paginacao-info")).toHaveText("Mostrando 13–15 de 15");
   await page.getByRole("button", { name: "Página anterior" }).click();
-  await expect(page.locator(".lista-paginacao-info")).toHaveText("Mostrando 7–12 de 15 negócios");
+  await expect(page.locator(".lista-paginacao-info")).toHaveText("Mostrando 7–12 de 15");
 });
 
 test("negócios encerrados mantêm o menu com acesso aos detalhes e sem ações inválidas", async ({ page }) => {
@@ -361,7 +366,7 @@ test("negócios encerrados mantêm o menu com acesso aos detalhes e sem ações 
     await expect(linha.locator('td[data-l="Na etapa há"]')).toHaveText(/^(hoje|1 dia|\d+ dias)$/);
     await linha.getByRole("button", { name: `Ações de ${encerrado.title}`, exact: true }).click();
     const menu = page.getByRole("menu", { name: `Ações de ${encerrado.title}`, exact: true });
-    await expect(menu.getByRole("menuitem")).toHaveText(["Ver detalhes do lead"]);
+    await expect(menu.getByRole("menuitem")).toHaveText(["Ver detalhes do lead", "Editar lead"]);
     await menu.getByRole("menuitem", { name: "Ver detalhes do lead", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Detalhes do lead", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
@@ -377,8 +382,9 @@ test("negócio aberto mantém as ações de etapa, ganho, perda e transferência
   await page.getByRole("searchbox", { name: "Buscar negócios" }).fill(aberto.title);
   await page.getByRole("button", { name: `Ações de ${aberto.title}`, exact: true }).click();
   const menu = page.getByRole("menu", { name: `Ações de ${aberto.title}`, exact: true });
-  await expect(menu).not.toHaveCSS("backdrop-filter", "none");
+  // Plugga/Menu de ações (Figma 343:276920): fundo branco chapado, sem vidro.
+  await expect(menu).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(menu.getByRole("menuitem")).toHaveText([
-    "Ver detalhes do lead", "Proposta", "Ganho", "Perdido", "Mover para outro pipeline",
+    "Ver detalhes do lead", "Editar lead", "Proposta", "Ganho", "Perdido", "Mover para outro pipeline",
   ]);
 });

@@ -1,35 +1,31 @@
 "use client";
 
 import { type BulkDealsAction, type Deal, type Pipeline, type PipelinePerson } from "@plugga/shared";
+import * as Select from "@radix-ui/react-select";
 import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
   Check,
-  CheckSquare,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Eye,
   Filter,
   SolarPanel,
+  SquareCheck,
   User,
   X,
 } from "lucide-react";
-import { useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 
 import { formatarBRL } from "../../lib/format";
 import { COREOGRAFIA, useEntrada } from "../../lib/movimento";
-import {
-  diasNaEtapa,
-  podeAtribuirLead,
-} from "../../lib/negocios";
+import { diasNaEtapa, podeAtribuirLead } from "../../lib/negocios";
 import { camposPersonalizadosNaLista, csvNegocios, filtrarNegociosLista, ordenarNegociosLista, valorPonderadoDoNegocio, type CampoOrdenacaoLista, type SituacaoLista } from "../../lib/negocios/lista-de-negocios";
 import { useSessionUser } from "../../lib/use-session-user";
-import { ShellCard, ShellTable } from "../plugga-shell";
-import { Button, Checkbox } from "../ui";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/shadcn/select";
 import { MenuDoNegocio } from "./cartao-de-negocio";
-
-import { PaginacaoDaLista } from "./paginacao-da-lista";
 import type { AcoesDoNegocio } from "./quadro-do-pipeline";
 import styles from "./lista-de-negocios.module.css";
 
@@ -41,9 +37,110 @@ const COLUNAS: { campo: CampoOrdenacaoLista; rotulo: string }[] = [
   { campo: "contato", rotulo: "Na etapa há" },
 ];
 
+const SITUACOES = [["open", "Em aberto"], ["won", "Ganhos"], ["lost", "Perdidos"], ["all", "Todos"]] as const;
+
 const ITENS_POR_PAGINA = 6;
 
 type Lote = { tipo: "owner" | "tag" | "stage" | "priority"; valor: string };
+
+const ROTULO_DA_ACAO: Record<Lote["tipo"], string> = {
+  owner: "Trocar responsável",
+  tag: "Adicionar etiqueta",
+  stage: "Mover de etapa",
+  priority: "Definir prioridade",
+};
+
+const formatoInteiro = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const formatoCompacto = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", notation: "compact", compactDisplay: "short", maximumFractionDigits: 1 });
+
+/** `R$ 32.000`: centavos só quando existem, para não arredondar o dado. */
+function moeda(valor: string | number | null | undefined): string {
+  const numero = valor === null || valor === undefined || valor === "" ? NaN : Number(valor);
+  if (!Number.isFinite(numero)) return formatarBRL(valor);
+  return Number.isInteger(numero) ? formatoInteiro.format(numero) : formatarBRL(numero);
+}
+
+/** `R$ 726 mil` / `R$ 1,8 mi` para a soma do cabeçalho. */
+function moedaCompacta(valor: number): string {
+  return formatoCompacto.format(valor);
+}
+
+function CaixaDeSelecao({ rotulo, marcada, indeterminada = false, descricao, aoMudar }: {
+  rotulo: string;
+  marcada: boolean;
+  indeterminada?: boolean;
+  descricao?: string;
+  aoMudar: () => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const idDescricao = `${useId()}-descricao`;
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminada;
+  }, [indeterminada]);
+  return (
+    <span className={styles.areaDaCaixa}>
+      <input ref={ref} type="checkbox" className={styles.caixaEntrada} aria-label={rotulo} aria-describedby={descricao ? idDescricao : undefined} checked={marcada} onChange={aoMudar} />
+      <span className={styles.caixa} aria-hidden="true" />
+      {descricao ? <span id={idDescricao} className={styles.somenteLeitor}>{descricao}</span> : null}
+    </span>
+  );
+}
+
+function SeletorDoLote({ rotulo, valor, aoMudar, opcoes, placeholder, comPonto = false }: {
+  rotulo: string;
+  valor: string;
+  aoMudar: (valor: string) => void;
+  opcoes: { id: string; nome: string }[];
+  placeholder?: string;
+  comPonto?: boolean;
+}) {
+  return (
+    <Select.Root value={valor} onValueChange={aoMudar}>
+      <Select.Trigger className={styles.seletor} aria-label={rotulo}>
+        {comPonto && valor ? <span className={styles.seletorPonto} aria-hidden="true" /> : null}
+        <span className={styles.seletorValor}><Select.Value placeholder={placeholder} /></span>
+        <Select.Icon asChild><ChevronDown size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></Select.Icon>
+      </Select.Trigger>
+      <Select.Portal>
+        <Select.Content className={styles.seletorPopover} position="popper" side="top" align="start" sideOffset={6} collisionPadding={8}>
+          <Select.Viewport className={styles.seletorLista}>
+            {opcoes.map((o) => (
+              <Select.Item key={o.id} value={o.id} className={styles.seletorOpcao}>
+                <Select.ItemText>{o.nome}</Select.ItemText>
+                <Select.ItemIndicator className={styles.seletorMarca}><Check size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></Select.ItemIndicator>
+              </Select.Item>
+            ))}
+          </Select.Viewport>
+        </Select.Content>
+      </Select.Portal>
+    </Select.Root>
+  );
+}
+
+function PaginacaoDosNegocios({ pagina, totalItens, itensPorPagina, aoMudarPagina }: {
+  pagina: number;
+  totalItens: number;
+  itensPorPagina: number;
+  aoMudarPagina: (pagina: number) => void;
+}) {
+  const totalPaginas = Math.max(1, Math.ceil(totalItens / itensPorPagina));
+  const inicio = (pagina - 1) * itensPorPagina + 1;
+  const fim = Math.min(pagina * itensPorPagina, totalItens);
+  return (
+    <nav className={`lista-paginacao ${styles.paginacao}`} aria-label="Paginação da lista de negócios">
+      <span className={`lista-paginacao-info ${styles.paginacaoInfo}`} role="status">Mostrando {inicio}–{fim} de {totalItens}</span>
+      <div className={`lista-paginacao-controles ${styles.paginacaoControles}`}>
+        <button type="button" className={styles.paginacaoBotao} disabled={pagina <= 1} onClick={() => aoMudarPagina(pagina - 1)} aria-label="Página anterior">
+          <ChevronLeft size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+        </button>
+        <span className={styles.paginacaoPosicao} aria-current="page">{pagina} de {totalPaginas}</span>
+        <button type="button" className={styles.paginacaoBotao} disabled={pagina >= totalPaginas} onClick={() => aoMudarPagina(pagina + 1)} aria-label="Próxima página">
+          <ChevronRight size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+        </button>
+      </div>
+    </nav>
+  );
+}
 
 export function ListaDeNegocios({
   pipeline,
@@ -70,7 +167,7 @@ export function ListaDeNegocios({
   // Entrada (PLU-325): topo da tabela, linhas em cascata (com teto) e as
   // etapas saltando no fim. Só na montagem: filtrar, ordenar e paginar não re-animam.
   useEntrada(raiz, (passos) => {
-    passos.itens(".card-heading", COREOGRAFIA.lista.cabecalho);
+    passos.itens("[data-lista-cabecalho]", COREOGRAFIA.lista.cabecalho);
     passos.itens("tbody > tr", COREOGRAFIA.lista.linhas);
     passos.pilulas("tbody .etapa-pill", COREOGRAFIA.lista.pilulas);
   });
@@ -129,6 +226,10 @@ export function ListaDeNegocios({
           ? pipeline.stages.map((e) => ({ id: e.id, nome: e.name }))
           : [{ id: "urgente", nome: "Urgente" }, { id: "medio", nome: "Médio" }, { id: "normal", nome: "Normal" }, { id: "sem-prioridade", nome: "Sem prioridade" }];
 
+  const tiposDeAcao = (["owner", "tag", "stage", "priority"] as const)
+    .filter((tipo) => (tipo === "owner" ? podeAtribuir : tipo === "tag" ? pipeline.tags.length > 0 : true))
+    .map((tipo) => ({ id: tipo, nome: ROTULO_DA_ACAO[tipo] }));
+
   async function aplicarLote() {
     if (!lote.valor || marcados.length === 0 || (lote.tipo === "owner" && !podeAtribuir)) return;
     const acao: BulkDealsAction =
@@ -148,6 +249,11 @@ export function ListaDeNegocios({
     }
   }
 
+  const limparSelecao = () => {
+    setSelecionados(new Set());
+    botaoSelecao.current?.querySelector("button")?.focus();
+  };
+
   const aoClicarLinha = (n: Deal, e: MouseEvent<HTMLTableRowElement>) => {
     const alvo = e.target as HTMLElement;
     if (alvo.closest("input, label, button, select, a, [role='menuitem']")) return;
@@ -156,219 +262,233 @@ export function ListaDeNegocios({
 
   return (
     <div ref={raiz} className={`lista-negocios ${styles.lista}`} data-plg-raiz="">
-      {/* Barra de lote flutuante quando há itens selecionados (CRM / 01C · Seleção ativa) */}
-      {marcados.length > 0 ? (
-        <div className={`barra-lote ${styles.barraLote}`} role="region" aria-label="Ações em lote">
-          <div className={`barra-lote-info ${styles.barraLoteInfo}`} role="status">
-            <CheckSquare size={15} aria-hidden="true" />
-            <span>{marcados.length === 1 ? "1 negócio selecionado" : `${marcados.length} negócios selecionados`}</span>
-          </div>
-          <div className={`barra-lote-controles ${styles.barraLoteControles}`}>
-            <Select value={lote.tipo} onValueChange={(tipo) => setLote({ tipo: tipo as Lote["tipo"], valor: "" })}>
-              <SelectTrigger className={styles.selectLote} aria-label="Ação em lote"><SelectValue /></SelectTrigger>
-              <SelectContent className={styles.selectPopover}>
-                {podeAtribuir ? <SelectItem value="owner">Trocar responsável</SelectItem> : null}
-                {pipeline.tags.length > 0 ? <SelectItem value="tag">Adicionar etiqueta</SelectItem> : null}
-                <SelectItem value="stage">Mover de etapa</SelectItem>
-                <SelectItem value="priority">Definir prioridade</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={lote.valor} onValueChange={(valor) => setLote((atual) => ({ ...atual, valor }))}>
-              <SelectTrigger className={styles.selectLote} aria-label="Destino da ação"><SelectValue placeholder="Escolha…" /></SelectTrigger>
-              <SelectContent className={styles.selectPopover}>{opcoesDoLote.map((o) => <SelectItem key={o.id} value={o.id}>{o.nome}</SelectItem>)}</SelectContent>
-            </Select>
-            <button
-              type="button"
-              className={styles.aplicarLoteBtn}
-              disabled={!lote.valor || aplicando || (lote.tipo === "owner" && !podeAtribuir)}
-              onClick={aplicarLote}
-            >
-              <Check size={15} strokeWidth={2.2} aria-hidden="true" />
-              <span>{aplicando ? "Aplicando…" : "Aplicar"}</span>
-            </button>
-            <button
-              type="button"
-              className={styles.limparLoteBtn}
-              onClick={() => {
-                setSelecionados(new Set());
-                botaoSelecao.current?.querySelector("button")?.focus();
-              }}
-            >
-              <X size={14} strokeWidth={1.9} aria-hidden="true" />
-              <span>Limpar seleção</span>
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-
-      <ShellCard className="table-card lista-negocios-card">
-        <div className="card-heading">
-          <div className={styles.cabecalhoTabela}>
-            <div><h2>{totalItens} {totalItens === 1 ? "negócio" : "negócios"}</h2><span>{formatarBRL(valorTotal)} no total</span></div>
-            <div className={styles.controlesTabela}>
-              <div className={styles.segmentado} role="group" aria-label="Situação">
-                {([ ["open", "Em aberto"], ["won", "Ganhos"], ["lost", "Perdidos"], ["all", "Todos"] ] as const).map(([valor, rotulo]) => <button key={valor} type="button" aria-pressed={situacao === valor} onClick={() => { setSituacao(valor); setPagina(1); }}>{rotulo}</button>)}
-              </div>
-              <Button variant="secondary" size="sm" icon={<Download />} iconOnly aria-label="Exportar CSV" title="Exportar CSV" onClick={exportar} />
-              {totalItens > 0 ? <span ref={botaoSelecao} className={styles.selecaoIcone}><Button variant="secondary" size="sm" icon={<CheckSquare />} iconOnly aria-label={selecionando ? "Cancelar seleção" : "Selecionar negócios"} title={selecionando ? "Cancelar seleção" : "Selecionar negócios"} aria-pressed={selecionando} onClick={() => { setSelecionando(!selecionando); setSelecionados(new Set()); }} /></span> : null}
+      <article className={styles.cartao}>
+        <div className={styles.cabecalho} data-lista-cabecalho="">
+          <div className={styles.topo}>
+            <div className={styles.total}>
+              <h2>{totalItens} {totalItens === 1 ? "negócio" : "negócios"}</h2>
+              <span className={styles.soma}>{moedaCompacta(valorTotal)} no total</span>
+            </div>
+            <div className={styles.acoesDaLista}>
+              <button type="button" className={styles.botaoIcone} aria-label="Exportar CSV" title="Exportar CSV" onClick={exportar}>
+                <Download size={18} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+              </button>
+              {totalItens > 0 ? (
+                <span ref={botaoSelecao} className={styles.contem}>
+                  <button
+                    type="button"
+                    className={styles.botaoIcone}
+                    aria-label={selecionando ? "Cancelar seleção" : "Selecionar negócios"}
+                    title={selecionando ? "Cancelar seleção" : "Selecionar negócios"}
+                    aria-pressed={selecionando}
+                    onClick={() => { setSelecionando(!selecionando); setSelecionados(new Set()); }}
+                  >
+                    <SquareCheck size={18} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+                  </button>
+                </span>
+              ) : null}
             </div>
           </div>
+          <div className={styles.segmentado} role="group" aria-label="Situação">
+            {SITUACOES.map(([valor, rotulo]) => (
+              <button key={valor} type="button" aria-pressed={situacao === valor} onClick={() => { setSituacao(valor); setPagina(1); }}>{rotulo}</button>
+            ))}
+          </div>
+          {/* No celular o cabeçalho da tabela some (cartões): o "selecionar todos" vem para cima dos cartões. */}
+          {selecionando && totalItens > 0 ? (
+            <label className={styles.selecionarTodosCelular}>
+              <CaixaDeSelecao
+                rotulo="Selecionar todos os leads visíveis"
+                descricao={`${selecionadosNaPagina} de ${linhasPaginadas.length} nesta página`}
+                marcada={todos}
+                indeterminada={alguns && !todos}
+                aoMudar={alternarTodos}
+              />
+              <span aria-hidden="true">Selecionar todos</span>
+            </label>
+          ) : null}
         </div>
 
         {totalItens === 0 ? (
-          <div className="lista-negocios-vazia" role="status">
-            <div className="lista-negocios-vazia-icone" aria-hidden="true">
-              <Filter size={22} />
-            </div>
-            <h3 className="lista-negocios-vazia-titulo">Nenhum lead encontrado</h3>
-            <p className="lista-negocios-vazia-desc">
-              Não encontramos oportunidades com os filtros ou termo de busca atuais.
-            </p>
+          <div className={styles.vazio} role="status">
+            <div className={styles.vazioIcone} aria-hidden="true"><Filter size={22} strokeWidth={1.3} absoluteStrokeWidth /></div>
+            <h3>Nenhum lead encontrado</h3>
+            <p>Não encontramos oportunidades com os filtros ou termo de busca atuais.</p>
           </div>
         ) : (
           <>
-            {/* No celular o cabeçalho da tabela some (cartões): o "selecionar todos" vem para cima dos cartões. */}
-            {selecionando ? <div className={styles.selecionarTodosCelular}>
-              <Checkbox
-                label="Selecionar todos os leads visíveis"
-                description={`${selecionadosNaPagina} de ${linhasPaginadas.length} nesta página`}
-                checked={todos}
-                indeterminate={alguns && !todos}
-                onChange={alternarTodos}
-              />
-            </div> : null}
             <div className={styles.rolagemTabela} role="region" aria-label="Oportunidades do pipeline" tabIndex={0}>
-            <ShellTable caption={`Lista de negócios do pipeline ${pipeline.name}`}>
-              <thead>
-                <tr>
-                  {COLUNAS.map((c) => (
-                    <th
-                      key={c.rotulo}
-                      scope="col"
-                      aria-sort={
-                        c.campo && ordem.campo === c.campo
-                          ? ordem.direcao === "asc"
-                            ? "ascending"
-                            : "descending"
-                          : undefined
-                      }
-                    >
-                      <div className={styles.cabecalhoColuna}>
-                        {c.campo === "negocio" && selecionando ? <Checkbox
-                          className={styles.checkbox}
-                          label="Selecionar todos os leads visíveis"
-                          checked={todos}
-                          indeterminate={alguns && !todos}
-                          onChange={alternarTodos}
-                        /> : null}
-                        <button
-                            type="button"
-                            className="ordenar"
-                            onClick={() =>
-                              setOrdem((atual) => ({
-                                campo: c.campo!,
-                                direcao: atual.campo === c.campo && atual.direcao === "asc" ? "desc" : "asc",
-                              }))
-                            }
-                          >
-                            <span>{c.rotulo}</span>
-                            {ordem.campo === c.campo ? (
-                              ordem.direcao === "asc" ? (
-                                <ArrowUp size={13} className="ordenar-icone" aria-hidden="true" />
+              <table className={styles.tabela}>
+                <caption className={styles.somenteLeitor}>{`Lista de negócios do pipeline ${pipeline.name}`}</caption>
+                <colgroup>
+                  <col />
+                  <col className={styles.colEtapa} />
+                  <col className={styles.colValor} />
+                  <col className={styles.colResponsavel} />
+                  <col className={styles.colDias} />
+                  <col className={styles.colAcoes} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    {COLUNAS.map((c) => {
+                      const ativa = ordem.campo === c.campo;
+                      return (
+                        <th
+                          key={c.rotulo}
+                          scope="col"
+                          aria-sort={ativa ? (ordem.direcao === "asc" ? "ascending" : "descending") : undefined}
+                        >
+                          <div className={styles.cabecalhoColuna}>
+                            {c.campo === "negocio" && selecionando ? (
+                              <CaixaDeSelecao
+                                rotulo="Selecionar todos os leads visíveis"
+                                marcada={todos}
+                                indeterminada={alguns && !todos}
+                                aoMudar={alternarTodos}
+                              />
+                            ) : null}
+                            <button
+                              type="button"
+                              className={`ordenar ${styles.ordenar}`}
+                              onClick={() => setOrdem((atual) => ({ campo: c.campo, direcao: atual.campo === c.campo && atual.direcao === "asc" ? "desc" : "asc" }))}
+                            >
+                              <span>{c.rotulo}</span>
+                              {ativa ? (
+                                ordem.direcao === "asc"
+                                  ? <ArrowUp size={12} strokeWidth={1.3} absoluteStrokeWidth className={styles.ordenarAtivo} aria-hidden="true" />
+                                  : <ArrowDown size={12} strokeWidth={1.3} absoluteStrokeWidth className={styles.ordenarAtivo} aria-hidden="true" />
                               ) : (
-                                <ArrowDown size={13} className="ordenar-icone" aria-hidden="true" />
-                              )
-                            ) : (
-                              <ArrowUpDown size={12} className="ordenar-icone ordenar-icone--neutro" aria-hidden="true" />
-                            )}
-                          </button>
-                      </div>
-                    </th>
-                  ))}
-                  <th scope="col">Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {linhasPaginadas.map((n) => {
-                  const etapa = pipeline.stages.find((e) => e.id === n.stageId);
-                  const dias = diasNaEtapa(n);
-                  const camposLista = camposPersonalizadosNaLista(n, pipeline, responsaveis);
-                  const camposListaVisiveis = camposLista.slice(0, 3);
-                  const camposListaRestantes = Math.max(0, camposLista.length - camposListaVisiveis.length);
-                  const estaMarcado = selecionados.has(n.id);
-
-                  return (
-                    <tr
-                      key={n.id}
-                      className={estaMarcado ? "linha-marcada" : undefined}
-                      data-selected={estaMarcado}
-                      onClick={(e) => aoClicarLinha(n, e)}
-                      tabIndex={0}
-                      onKeyDown={(evento) => { if (evento.target === evento.currentTarget && evento.key === "Enter") acoes.abrirDetalhes(n); }}
-                    >
-                      <td data-l="Negócio">
-                        <div className={styles.oportunidade}>
-                          {selecionando ? <span>
-                            <Checkbox className={styles.checkbox} label={`Selecionar ${n.lead.name}`} checked={estaMarcado} onChange={() => alternar(n.id)} />
-                          </span> : null}
-                          <span className={styles.iconeOportunidade} aria-hidden="true"><SolarPanel size={16} strokeWidth={1.8} /></span>
-                          <div className="celula-lead-bloco">
-                            <button type="button" className={`lead-nome ${styles.titulo}`} title={n.title} onClick={() => acoes.abrirDetalhes(n)}>{n.title}</button>
-                            <span className={styles.codigo} title={`PLU-${String(n.number).padStart(4, "0")} · ${n.lead.mainInterest || n.lead.companyName || n.lead.name}`}>PLU-{String(n.number).padStart(4, "0")} · {n.lead.mainInterest || n.lead.companyName || n.lead.name}</span>
-                            {camposLista.length > 0 ? <span className={styles.camposLista} title={camposLista.join(" · ")}>
-                              {camposListaVisiveis.map((campo, indice) => <span className={styles.campoLista} key={`${n.id}-campo-${indice}`}>
-                                {indice > 0 ? <span className={styles.separadorCampoLista} aria-hidden="true">·</span> : null}
-                                <span className={styles.valorCampoLista}>{campo}</span>
-                              </span>)}
-                              {camposListaRestantes > 0 ? <span className={styles.contadorCamposLista}>+{camposListaRestantes}</span> : null}
-                            </span> : null}
+                                <ArrowUpDown size={12} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+                              )}
+                            </button>
                           </div>
-                        </div>
-                      </td>
-                      <td data-l="Etapa">
-                        <div className={styles.etapa}>
-                          <span className={`etapa-pill ${styles.badgeEtapa}`} style={{ "--cor-etapa": etapa?.color ?? "var(--ui-primary)" } as CSSProperties}>
-                            <span
-                              className="etapa-dot"
-                              style={{ background: etapa?.color ?? "var(--ui-primary)" }}
-                              aria-hidden="true"
-                            />
+                        </th>
+                      );
+                    })}
+                    <th scope="col"><div className={styles.cabecalhoColuna}><span className={styles.rotuloAcoes}>Ações</span></div></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {linhasPaginadas.map((n) => {
+                    const etapa = pipeline.stages.find((e) => e.id === n.stageId);
+                    const dias = diasNaEtapa(n);
+                    const camposLista = camposPersonalizadosNaLista(n, pipeline, responsaveis);
+                    const camposListaVisiveis = camposLista.slice(0, 3);
+                    const camposListaRestantes = Math.max(0, camposLista.length - camposListaVisiveis.length);
+                    const estaMarcado = selecionados.has(n.id);
+
+                    return (
+                      <tr
+                        key={n.id}
+                        className={estaMarcado ? "linha-marcada" : undefined}
+                        data-selected={estaMarcado}
+                        data-selecionando={selecionando || undefined}
+                        onClick={(e) => aoClicarLinha(n, e)}
+                        tabIndex={0}
+                        onKeyDown={(evento) => { if (evento.target === evento.currentTarget && evento.key === "Enter") acoes.abrirDetalhes(n); }}
+                      >
+                        <td data-l="Negócio" className={styles.celulaNegocio}>
+                          <div className={styles.negocio}>
+                            {selecionando ? (
+                              <CaixaDeSelecao rotulo={`Selecionar ${n.lead.name}`} marcada={estaMarcado} aoMudar={() => alternar(n.id)} />
+                            ) : null}
+                            <span className={styles.iconeNegocio} aria-hidden="true"><SolarPanel size={16} strokeWidth={1.3} absoluteStrokeWidth /></span>
+                            <div className={styles.textoNegocio}>
+                              <button type="button" className={`lead-nome ${styles.titulo}`} title={n.title} onClick={() => acoes.abrirDetalhes(n)}>{n.title}</button>
+                              <span className={styles.codigo} title={`PLU-${String(n.number).padStart(4, "0")} · ${n.lead.mainInterest || n.lead.companyName || n.lead.name}`}>PLU-{String(n.number).padStart(4, "0")} · {n.lead.mainInterest || n.lead.companyName || n.lead.name}</span>
+                              {camposLista.length > 0 ? (
+                                <span className={styles.camposLista} title={camposLista.join(" · ")}>
+                                  {camposListaVisiveis.map((campo, indice) => (
+                                    <span className={styles.campoLista} key={`${n.id}-campo-${indice}`}>
+                                      {indice > 0 ? <span className={styles.separadorCampoLista} aria-hidden="true">·</span> : null}
+                                      <span className={styles.valorCampoLista}>{campo}</span>
+                                    </span>
+                                  ))}
+                                  {camposListaRestantes > 0 ? <span className={styles.contadorCamposLista}>+{camposListaRestantes}</span> : null}
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                        </td>
+                        <td data-l="Etapa" className={styles.celulaEtapa}>
+                          <span className={`etapa-pill ${styles.selo}`} style={{ "--cor-etapa": etapa?.color ?? "#00af88" } as CSSProperties}>
+                            <span className={styles.seloPonto} aria-hidden="true" />
                             <span>{etapa?.name ?? "Sem etapa"}</span>
                           </span>
-                        </div>
-                      </td>
-                      <td data-l="Valor">
-                        <div className={styles.valor}>
-                          <strong>{formatarBRL(n.value)}</strong>
-                          <small>{formatarBRL(valorPonderadoDoNegocio(n, pipeline))} ponderado</small>
-                        </div>
-                      </td>
-                      <td data-l="Responsável"><div className={styles.responsavel} title={n.owner.name}><span className={styles.iconeResponsavel} aria-hidden="true"><User size={13} strokeWidth={1.9} /></span><strong>{n.owner.name.split(/\s+/)[0]}</strong></div></td>
-                      <td data-l="Na etapa há"><span className={styles.contato}>{dias === 0 ? "hoje" : dias === 1 ? "1 dia" : `${dias} dias`}</span></td>
-                      <td className={styles.colunaAcoes}><div className={styles.acoesLinha}>
-                        <button
-                          type="button"
-                          className={styles.acaoIconeBtn}
-                          aria-label={`Ver detalhes de ${n.title}`}
-                          title="Ver detalhes"
-                          onClick={() => acoes.abrirDetalhes(n)}
-                        >
-                          <Eye size={16} strokeWidth={1.7} aria-hidden="true" />
-                        </button>
-                        <MenuDoNegocio negocio={n} pipeline={pipeline} acoes={acoes} aoVerLead={() => acoes.abrirDetalhes(n)} menuClassName={styles.menuVidro} mostrarPrioridade />
-                      </div></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </ShellTable>
+                        </td>
+                        <td data-l="Valor" className={styles.celulaValor}>
+                          <div className={styles.valor}>
+                            <strong>{moeda(n.value)}</strong>
+                            <small>{moeda(valorPonderadoDoNegocio(n, pipeline))} ponderado</small>
+                          </div>
+                        </td>
+                        <td data-l="Responsável" className={styles.celulaResponsavel}>
+                          <div className={styles.responsavel} title={n.owner.name}>
+                            <span className={styles.avatar} aria-hidden="true"><User size={12} strokeWidth={1.3} absoluteStrokeWidth /></span>
+                            <span className={styles.nomeResponsavel}>{n.owner.name.split(/\s+/)[0]}</span>
+                          </div>
+                        </td>
+                        <td data-l="Na etapa há" className={styles.celulaDias}><span className={styles.dias}>{dias === 0 ? "hoje" : dias === 1 ? "1 dia" : `${dias} dias`}</span></td>
+                        <td className={styles.celulaAcoes}>
+                          <div className={styles.acoesLinha}>
+                            <button
+                              type="button"
+                              className={styles.verDetalhes}
+                              aria-label={`Ver detalhes de ${n.title}`}
+                              title="Ver detalhes"
+                              onClick={() => acoes.abrirDetalhes(n)}
+                            >
+                              <Eye size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+                            </button>
+                            <MenuDoNegocio negocio={n} pipeline={pipeline} acoes={acoes} aoVerLead={() => acoes.abrirDetalhes(n)} mostrarPrioridade />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
 
-            <PaginacaoDaLista entidade="negocios" pagina={paginaAtual} totalItens={totalItens} itensPorPagina={ITENS_POR_PAGINA} aoMudarPagina={setPagina} />
+            <PaginacaoDosNegocios pagina={paginaAtual} totalItens={totalItens} itensPorPagina={ITENS_POR_PAGINA} aoMudarPagina={setPagina} />
           </>
         )}
-      </ShellCard>
+      </article>
+
+      {/* Barra de lote sobre as linhas quando há itens selecionados (CRM / 01C · Seleção ativa) */}
+      {marcados.length > 0 ? (
+        <div className={`barra-lote ${styles.barraLote}`} role="region" aria-label="Ações em lote">
+          <div className={styles.barraTopo}>
+            <div className={styles.contagem} role="status">
+              <SquareCheck size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+              <span>{marcados.length === 1 ? "1 negócio selecionado" : `${marcados.length} negócios selecionados`}</span>
+            </div>
+            <button type="button" className={`${styles.limpar} ${styles.limparCelular}`} aria-label="Limpar seleção" onClick={limparSelecao}>
+              <X size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
+              <span aria-hidden="true">Limpar</span>
+            </button>
+          </div>
+          <div className={styles.barraAcao}>
+            <SeletorDoLote rotulo="Ação em lote" valor={lote.tipo} aoMudar={(tipo) => setLote({ tipo: tipo as Lote["tipo"], valor: "" })} opcoes={tiposDeAcao} />
+          </div>
+          <div className={styles.barraDestino}>
+            <SeletorDoLote rotulo="Destino da ação" valor={lote.valor} aoMudar={(valor) => setLote((atual) => ({ ...atual, valor }))} opcoes={opcoesDoLote} placeholder="Escolha…" comPonto={lote.tipo === "stage"} />
+            <button
+              type="button"
+              className={styles.aplicar}
+              disabled={!lote.valor || aplicando || (lote.tipo === "owner" && !podeAtribuir)}
+              onClick={aplicarLote}
+            >
+              <Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
+              <span>{aplicando ? "Aplicando…" : "Aplicar"}</span>
+            </button>
+          </div>
+          <button type="button" className={`${styles.limpar} ${styles.limparDesktop}`} onClick={limparSelecao}>
+            <X size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
+            <span>Limpar seleção</span>
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
