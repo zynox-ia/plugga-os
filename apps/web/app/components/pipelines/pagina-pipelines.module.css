@@ -164,6 +164,45 @@
 .buscaCampo::placeholder { color: #596e6e; opacity: 1; }
 .buscaCampo::-webkit-search-cancel-button { display: none; }
 
+/* Botão de filtros do funil: vidro 40 × 40 como o "Configurar pipelines". Não está no Figma. */
+.filtrar {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #003333;
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.filtrar:hover { background: rgba(255, 255, 255, 0.86); }
+.filtrar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* Com filtros aplicados, um ponto de destaque no canto do botão. */
+.filtrar[data-ativo="true"]::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  background: #00af88;
+  box-sizing: content-box;
+  transform: translate(25%, -25%);
+}
+
 .novoLead {
   position: relative;
   isolation: isolate;
@@ -461,5 +500,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .busca, .novoLead::before, .visoes a, .seletor, .seletorSeta, .configurar, .opcao { transition: none; }
+  .busca, .filtrar, .novoLead::before, .visoes a, .seletor, .seletorSeta, .configurar, .opcao { transition: none; }
 }

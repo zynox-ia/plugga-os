@@ -246,7 +246,7 @@
 
 @media (max-width: 640px) {
   .quadro, .area { flex: none; }
-  .colunas { grid-auto-columns: 100%; height: 680px; }
+  .colunas { grid-auto-columns: 100%; gap: 12px; height: 680px; }
 }
 
 /* Em janelas baixas a página rola em vez de esmagar o quadro. */

@@ -1,17 +1,19 @@
 "use client";
 
 import { alcancaTela, type BulkDealsAction, type ClientDuplicateCandidate, type ConvertLeadResponse, type PipelinePerson, type CompanyKey, type Deal, type DealTransitionOrigin, type ListDealsResponse, type ListPipelinesResponse, type Pipeline } from "@plugga/shared";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, SlidersHorizontal } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { enviar } from "../lib/clientes";
 import { converterLead } from "../lib/conversao-lead";
+import { FILTROS_DO_FUNIL_INICIAIS, filtrosDoFunilAtivos, type FiltrosDoFunil } from "../lib/filtros-do-funil";
 import { hrefDaVisao, negocioConvertido, podeAtribuirLead, type Visao } from "../lib/negocios";
 import { COREOGRAFIA, useEntrada } from "../lib/movimento";
 import { useSessionUser } from "../lib/use-session-user";
 import { Alert, Button, Dialog, IconPlus, IconSettings } from "./ui";
 import { ConfiguracaoDePipelines } from "./pipelines/configuracao-de-pipelines";
+import { FiltrosDoFunilModal } from "./pipelines/filtros-do-pipeline";
 import { moverCartao } from "./pipelines/arrasto-kanban";
 import { GanhoDoNegocio, PerdaDoNegocio } from "./pipelines/encerrar-negocio";
 import { Icone } from "./pipelines/icones";
@@ -84,6 +86,8 @@ export function PipelinesView({
   const podeAtribuir = podeAtribuirLead(usuario?.acesso);
   const celular = useCelular();
   const [busca, setBusca] = useState("");
+  const [filtrando, setFiltrando] = useState(false);
+  const [filtrosAplicados, setFiltrosAplicados] = useState<{ pipelineId: string | null; filtros: FiltrosDoFunil }>({ pipelineId: null, filtros: FILTROS_DO_FUNIL_INICIAIS });
   const [configurando, setConfigurando] = useState<{ tipo: "editar" | "novo"; dados: ListPipelinesResponse } | null>(null);
   const [carregandoConfiguracao, setCarregandoConfiguracao] = useState(false);
   const [negocios, setNegocios] = useState(doServidor);
@@ -102,6 +106,8 @@ export function PipelinesView({
 
   const ativos = pipelines.filter((p) => p.archivedAt === null);
   const selecionado = ativos.find((p) => p.id === selecionadoId) ?? null;
+  // Os filtros do funil valem só para o pipeline em que foram aplicados.
+  const filtrosDoFunil = filtrosAplicados.pipelineId === selecionado?.id ? filtrosAplicados.filtros : FILTROS_DO_FUNIL_INICIAIS;
   const podeConfigurar = canCreateIn.length > 0 || pipelines.some((p) => p.canConfigure);
 
   async function abrirConfiguracao(tipo: "editar" | "novo") {
@@ -256,6 +262,19 @@ export function PipelinesView({
                 onChange={(e) => setBusca(e.target.value)}
               />
             </label>
+            {/* Botão fora do Figma (o desenho só traz o modal 245:100428): vidro 40 × 40 ao lado da busca. */}
+            {visao !== "previsao" ? (
+              <button
+                type="button"
+                className={`${estilos.filtrar} plg-item`}
+                aria-label="Filtros do funil"
+                aria-haspopup="dialog"
+                data-ativo={filtrosDoFunilAtivos(filtrosDoFunil) > 0}
+                onClick={() => setFiltrando(true)}
+              >
+                <SlidersHorizontal size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+              </button>
+            ) : null}
             <button
               type="button"
               className={`${estilos.novoLead} plg-item`}
@@ -315,6 +334,7 @@ export function PipelinesView({
               usuarioId={usuario?.id ?? null}
               acoes={acoes}
               colunasRef={colunasRef}
+              filtrosDoFunil={filtrosDoFunil}
             />
           )}
         </>
@@ -352,6 +372,18 @@ export function PipelinesView({
             setConfigurando(null);
             router.refresh();
           }}
+        />
+      ) : null}
+
+      {filtrando && selecionado ? (
+        <FiltrosDoFunilModal
+          pipeline={selecionado}
+          negocios={negocios}
+          responsaveis={responsaveis}
+          usuarioId={usuario?.id ?? null}
+          filtros={filtrosDoFunil}
+          aoAplicar={(filtros) => setFiltrosAplicados({ pipelineId: selecionado.id, filtros })}
+          aoFechar={() => setFiltrando(false)}
         />
       ) : null}
 

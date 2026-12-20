@@ -3,6 +3,7 @@
 import type { BulkDealsAction, Deal, DealPriority, DealTransitionOrigin, Pipeline, PipelinePerson } from "@plugga/shared";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 
+import { aplicarFiltrosDoFunil, FILTROS_DO_FUNIL_INICIAIS, type FiltrosDoFunil } from "../../lib/filtros-do-funil";
 import { aplicarFiltros, FILTROS_INICIAIS, hojeNoFuso, type Visao } from "../../lib/negocios";
 import { KanbanDoPipeline } from "./kanban-do-pipeline";
 import { ListaDeNegocios } from "./lista-de-negocios";
@@ -159,11 +160,14 @@ export function QuadroDoPipeline({
   visao,
   acoes,
   colunasRef,
+  filtrosDoFunil = FILTROS_DO_FUNIL_INICIAIS,
 }: {
   pipeline: Pipeline;
   responsaveis: PipelinePerson[];
   negocios: Deal[];
   busca: string;
+  /** Filtros do modal "Filtros do funil", aplicados por cima da busca. */
+  filtrosDoFunil?: FiltrosDoFunil;
   visao: Visao;
   usuarioId: string | null;
   acoes: AcoesDoNegocio;
@@ -177,9 +181,9 @@ export function QuadroDoPipeline({
 
   // No Kanban entram os abertos filtrados pela busca; na Lista entram todos filtrados pela busca.
   const visiveis = useMemo(
-    () => aplicarFiltros(negocios, { ...FILTROS_INICIAIS, busca, status: visao === "kanban" ? "open" : "todos" }, hoje, pipeline, responsaveis)
+    () => aplicarFiltrosDoFunil(aplicarFiltros(negocios, { ...FILTROS_INICIAIS, busca, status: visao === "kanban" ? "open" : "todos" }, hoje, pipeline, responsaveis), filtrosDoFunil)
       .filter((negocio) => !campoFiltrado || campoCorrespondeAoFiltro(campoFiltrado, negocio.customFields?.[campoFiltrado.id], filtroAtual.valor, responsaveis)),
-    [negocios, busca, visao, hoje, pipeline, responsaveis, campoFiltrado, filtroAtual.valor],
+    [negocios, busca, visao, hoje, pipeline, responsaveis, campoFiltrado, filtroAtual.valor, filtrosDoFunil],
   );
 
   const filtroDeCampo = visao === "kanban" && camposFiltraveis.length ? (
