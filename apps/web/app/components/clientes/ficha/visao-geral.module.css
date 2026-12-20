@@ -264,6 +264,9 @@ button.indicador:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px
   .abrir { display: none; }
   .aba .valor { font-family: var(--font-base), sans-serif; font-size: 17px; font-weight: 600; line-height: 20.4px; }
   .visual { min-height: 12px; font-size: 10px; line-height: 12px; }
+  .indicador:has(.selo) { gap: 4px; }
+  .selo { height: 18px; padding: 3px 6px; font-size: 10px; line-height: 12px; }
+  .selo svg { width: 11px; height: 11px; }
   .longo { display: none; }
   .curto { display: inline; }
   .linhaDoTempo { gap: 2.2px; height: 10px; }

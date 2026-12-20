@@ -157,7 +157,7 @@ export function AbaVisaoGeral({ cliente, responsaveis, aoAtualizar, aoIrParaAba 
         <Indicador icone={FileText} rotulo="Contratos vigentes" rotuloCurto="Contratos" destino="contratos" aoAbrir={() => aoIrParaAba("contratos")}>
           <p className={estilos.valor}>{contratos.situacao !== "pronto" ? "—" : vigentes.length === 0 ? "Nenhum" : `${vigentes.length} ${vigentes.length === 1 ? "vigente" : "vigentes"}`}</p>
           <div className={estilos.visual}>
-            {dataDaAssinatura ? <span className={estilos.selo}><CircleCheck size={12} {...ICONE} />Assinado em {dataDaAssinatura}</span> : null}
+            {dataDaAssinatura ? <span className={estilos.selo}><CircleCheck size={12} {...ICONE} />Assinado <span className={estilos.longo}>em </span>{dataDaAssinatura}</span> : null}
           </div>
         </Indicador>
       </div>
