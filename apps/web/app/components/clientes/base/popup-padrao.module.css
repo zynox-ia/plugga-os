@@ -5,6 +5,7 @@
   --font-articulat: var(--font-base);
   --font-roobert: var(--font-base);
   width: min(440px, calc(100vw - 48px));
+  max-width: none;
   max-height: none;
   padding: 0;
   border: 0;
@@ -118,7 +119,7 @@
 .acao:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
 
 @media (max-width: 768px) {
-  .popup:global(.modal) { width: min(342px, calc(100vw - 48px)); }
+  .popup:global(.modal) { width: min(342px, calc(100vw - 48px)); max-width: none; }
   .acoes { flex-direction: column-reverse; }
   .voltar,
   .acao { flex: 0 0 40px; width: 100%; }
