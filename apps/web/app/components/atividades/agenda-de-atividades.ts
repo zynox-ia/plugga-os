@@ -1,0 +1,221 @@
+import type { Activity, ActivityType } from "@plugga/shared";
+
+/**
+ * Regras puras da tela Atividades (Figma 10A–10J): estado exibido, rótulos,
+ * formatação no fuso de Manaus, filtros no cliente e agrupamento por mês.
+ * Nada aqui inventa dado: tudo vem do que a API de atividades já devolve.
+ */
+
+export const FUSO_DA_AGENDA = "America/Manaus";
+
+export type EstadoDaAtividade = "pendente" | "atrasada" | "concluida";
+export type SegmentoDaAgenda = "todas" | "proximas" | "pendentes" | "atrasadas";
+export type PeriodoDaAgenda = "todos" | "hoje" | "7dias" | "30dias";
+export type VisaoDaAgenda = "agenda" | "calendario";
+
+export const TIPOS_DA_AGENDA: Record<ActivityType, string> = { task: "Tarefa", call: "Ligação", meeting: "Reunião", visit: "Visita" };
+export const ROTULO_DO_ESTADO: Record<EstadoDaAtividade, string> = { pendente: "Pendente", atrasada: "Atrasada", concluida: "Concluída" };
+export const ROTULO_DO_PERIODO: Record<PeriodoDaAgenda, string> = { todos: "Todo o período", hoje: "Hoje", "7dias": "Próximos 7 dias", "30dias": "Últimos 30 dias" };
+
+export type FiltrosDaAgenda = {
+  busca: string;
+  segmento: SegmentoDaAgenda;
+  responsavelId: string;
+  tipo: ActivityType | "todos";
+  periodo: PeriodoDaAgenda;
+  estado: EstadoDaAtividade | "todos";
+};
+
+export const FILTROS_INICIAIS: FiltrosDaAgenda = { busca: "", segmento: "todas", responsavelId: "todos", tipo: "todos", periodo: "todos", estado: "todos" };
+
+export function estadoDaAtividade(atividade: Activity, agora: Date): EstadoDaAtividade {
+  if (atividade.currentRound.status === "done") return "concluida";
+  return new Date(atividade.currentRound.dueAt).getTime() < agora.getTime() ? "atrasada" : "pendente";
+}
+
+export function normalizarTexto(texto: string): string {
+  return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+
+const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const MESES_LONGOS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const DIAS_CURTOS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const DIAS_LONGOS = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"];
+
+export type PartesDoInstante = { ano: number; mes: number; dia: number; hora: number; minuto: number; semana: number };
+
+const formatadorDePartes = new Intl.DateTimeFormat("en-US", {
+  timeZone: FUSO_DA_AGENDA, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", weekday: "short", hourCycle: "h23",
+});
+const SEMANA: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+/** Ano, mês (1–12), dia, hora, minuto e dia da semana (0 = domingo) do instante, no fuso de Manaus. */
+export function partesDoInstante(instante: string | Date): PartesDoInstante {
+  const data = typeof instante === "string" ? new Date(instante) : instante;
+  const partes = formatadorDePartes.formatToParts(data);
+  const valor = (tipo: Intl.DateTimeFormatPartTypes) => partes.find((parte) => parte.type === tipo)?.value ?? "0";
+  return { ano: Number(valor("year")), mes: Number(valor("month")), dia: Number(valor("day")), hora: Number(valor("hour")), minuto: Number(valor("minute")), semana: SEMANA[valor("weekday")] ?? 0 };
+}
+
+const dois = (numero: number) => String(numero).padStart(2, "0");
+export const horaDoInstante = (instante: string | Date): string => { const p = partesDoInstante(instante); return `${dois(p.hora)}:${dois(p.minuto)}`; };
+export const diaMesDoInstante = (instante: string | Date): string => { const p = partesDoInstante(instante); return `${dois(p.dia)} ${MESES_CURTOS[p.mes - 1]}`; };
+/** "18 dez · 10:00" */
+export const prazoCurto = (instante: string | Date): string => `${diaMesDoInstante(instante).replace(/^0/, "")} · ${horaDoInstante(instante)}`;
+/** "18 dez 2026 · 10:00" */
+export const prazoComAno = (instante: string | Date): string => { const p = partesDoInstante(instante); return `${p.dia} ${MESES_CURTOS[p.mes - 1]} ${p.ano} · ${dois(p.hora)}:${dois(p.minuto)}`; };
+/** "15 dez · 09:12", como no histórico. */
+export const instanteDoHistorico = prazoCurto;
+export const diaDaSemanaCurto = (instante: string | Date): string => DIAS_CURTOS[partesDoInstante(instante).semana]!;
+export const diaDaSemanaLongo = (instante: string | Date): string => DIAS_LONGOS[partesDoInstante(instante).semana]!;
+export const diaDoMes = (instante: string | Date): string => dois(partesDoInstante(instante).dia);
+export const mesAbreviadoMaiusculo = (instante: string | Date): string => MESES_CURTOS[partesDoInstante(instante).mes - 1]!.toUpperCase();
+export const tituloDoMes = (instante: string | Date): string => { const p = partesDoInstante(instante); return `${capitalizar(MESES_LONGOS[p.mes - 1]!)} de ${p.ano}`; };
+const capitalizar = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
+
+/** Chave AAAA-MM-DD do dia, no fuso de Manaus. */
+export function chaveDoDia(instante: string | Date): string {
+  const p = partesDoInstante(instante);
+  return `${p.ano}-${dois(p.mes)}-${dois(p.dia)}`;
+}
+
+export function duracaoPorExtenso(inicio: string, fim: string): string {
+  const minutos = Math.max(0, Math.round((new Date(fim).getTime() - new Date(inicio).getTime()) / 60_000));
+  if (minutos === 0) return "Sem duração";
+  if (minutos < 60) return `${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  const resto = minutos % 60;
+  const textoDeHoras = `${horas} ${horas === 1 ? "hora" : "horas"}`;
+  return resto === 0 ? textoDeHoras : `${textoDeHoras} e ${resto} min`;
+}
+
+/** "começa em 2 horas", "começou há 1 dia", "começa agora". */
+export function inicioRelativo(inicio: string, agora: Date): string {
+  const diferenca = new Date(inicio).getTime() - agora.getTime();
+  const minutos = Math.round(Math.abs(diferenca) / 60_000);
+  if (minutos < 1) return "começa agora";
+  const unidade = minutos < 60 ? `${minutos} min` : minutos < 1440 ? `${Math.round(minutos / 60)} ${Math.round(minutos / 60) === 1 ? "hora" : "horas"}` : `${Math.round(minutos / 1440)} ${Math.round(minutos / 1440) === 1 ? "dia" : "dias"}`;
+  return diferenca > 0 ? `começa em ${unidade}` : `começou há ${unidade}`;
+}
+
+/** "Atrasada há 1 dia", "Atrasada há 3 horas". */
+export function atrasoPorExtenso(prazo: string, agora: Date): string {
+  const minutos = Math.max(1, Math.round((agora.getTime() - new Date(prazo).getTime()) / 60_000));
+  if (minutos < 60) return `Atrasada há ${minutos} min`;
+  if (minutos < 1440) { const horas = Math.round(minutos / 60); return `Atrasada há ${horas} ${horas === 1 ? "hora" : "horas"}`; }
+  const dias = Math.round(minutos / 1440);
+  return `Atrasada há ${dias} ${dias === 1 ? "dia" : "dias"}`;
+}
+
+export type ContextoDaAgenda = {
+  agora: Date;
+  /** Nome do negócio/cliente do alvo da atividade, ou "" quando não resolvido. */
+  nomeDoAlvo: (atividade: Activity) => string;
+};
+
+function dentroDoPeriodo(prazo: string, periodo: PeriodoDaAgenda, agora: Date): boolean {
+  if (periodo === "todos") return true;
+  const hoje = chaveDoDia(agora);
+  const dia = chaveDoDia(prazo);
+  if (periodo === "hoje") return dia === hoje;
+  const instante = new Date(prazo).getTime();
+  const base = agora.getTime();
+  if (periodo === "7dias") return dia >= hoje && instante <= base + 7 * 86_400_000;
+  return instante >= base - 30 * 86_400_000 && instante <= base;
+}
+
+/** Aplica busca, segmento e filtros do modal sobre a lista carregada. */
+export function filtrarAtividades(atividades: readonly Activity[], filtros: FiltrosDaAgenda, contexto: ContextoDaAgenda): Activity[] {
+  const termo = normalizarTexto(filtros.busca);
+  return atividades.filter((atividade) => {
+    const estado = estadoDaAtividade(atividade, contexto.agora);
+    if (filtros.segmento === "proximas" && estado === "concluida") return false;
+    if (filtros.segmento === "pendentes" && estado !== "pendente") return false;
+    if (filtros.segmento === "atrasadas" && estado !== "atrasada") return false;
+    if (filtros.estado !== "todos" && estado !== filtros.estado) return false;
+    if (filtros.responsavelId !== "todos" && atividade.currentRound.ownerId !== filtros.responsavelId) return false;
+    if (filtros.tipo !== "todos" && atividade.type !== filtros.tipo) return false;
+    if (!dentroDoPeriodo(atividade.currentRound.startsAt, filtros.periodo, contexto.agora)) return false;
+    if (termo && !normalizarTexto(`${atividade.title} ${contexto.nomeDoAlvo(atividade)}`).includes(termo)) return false;
+    return true;
+  });
+}
+
+/** Mais cedo primeiro; em empate, o título decide para a ordem não mudar entre cargas. */
+export function ordenarPorPrazo(atividades: readonly Activity[]): Activity[] {
+  return [...atividades].sort((a, b) => a.currentRound.startsAt.localeCompare(b.currentRound.startsAt) || a.title.localeCompare(b.title, "pt-BR") || a.id.localeCompare(b.id));
+}
+
+/** Agenda: as abertas primeiro, da mais próxima para a mais distante; as concluídas depois, da mais recente para a mais antiga. */
+export function ordenarAgenda(atividades: readonly Activity[], agora: Date): Activity[] {
+  const abertas = ordenarPorPrazo(atividades.filter((atividade) => estadoDaAtividade(atividade, agora) !== "concluida"));
+  const concluidas = ordenarPorPrazo(atividades.filter((atividade) => estadoDaAtividade(atividade, agora) === "concluida")).reverse();
+  return [...abertas, ...concluidas];
+}
+
+export function contarPorEstado(atividades: readonly Activity[], agora: Date): { total: number; pendentes: number; atrasadas: number } {
+  let pendentes = 0; let atrasadas = 0;
+  for (const atividade of atividades) {
+    const estado = estadoDaAtividade(atividade, agora);
+    if (estado === "pendente") pendentes += 1;
+    if (estado === "atrasada") atrasadas += 1;
+  }
+  return { total: atividades.length, pendentes, atrasadas };
+}
+
+export type GrupoDoMes = { chave: string; titulo: string; atividades: Activity[] };
+
+/** Agrupa por mês (já ordenadas) para a visão Calendário. */
+export function agruparPorMes(atividades: readonly Activity[]): GrupoDoMes[] {
+  const grupos: GrupoDoMes[] = [];
+  for (const atividade of atividades) {
+    const p = partesDoInstante(atividade.currentRound.startsAt);
+    const chave = `${p.ano}-${dois(p.mes)}`;
+    const ultimo = grupos.at(-1);
+    if (ultimo?.chave === chave) ultimo.atividades.push(atividade);
+    else grupos.push({ chave, titulo: tituloDoMes(atividade.currentRound.startsAt), atividades: [atividade] });
+  }
+  return grupos;
+}
+
+/** "Dezembro e janeiro" (meses distintos presentes, na ordem). */
+export function rotuloDosMeses(grupos: readonly GrupoDoMes[]): string {
+  const nomes = grupos.map((grupo) => MESES_LONGOS[Number(grupo.chave.slice(5)) - 1]!);
+  if (nomes.length === 0) return "";
+  const texto = nomes.length === 1 ? nomes[0]! : `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}`;
+  return capitalizar(texto);
+}
+
+export function paginar<T>(itens: readonly T[], pagina: number, porPagina: number): { itens: T[]; pagina: number; totalDePaginas: number; primeiro: number; ultimo: number } {
+  const totalDePaginas = Math.max(1, Math.ceil(itens.length / porPagina));
+  const atual = Math.min(Math.max(1, pagina), totalDePaginas);
+  const inicio = (atual - 1) * porPagina;
+  const fatia = itens.slice(inicio, inicio + porPagina);
+  return { itens: fatia, pagina: atual, totalDePaginas, primeiro: itens.length === 0 ? 0 : inicio + 1, ultimo: inicio + fatia.length };
+}
+
+export type EventoDoHistorico = { id: string; cor: "verde" | "ambar"; texto: string; quando: string };
+
+/**
+ * Histórico exibido na ficha: criada, reagendada (compara o prazo de cada
+ * registro com o anterior), concluída e reaberta. `nomeDe` resolve o autor.
+ */
+export function eventosDoHistorico(
+  entradas: readonly { id: string; kind: "created" | "updated" | "completed" | "reopened"; occurredAt: string; actor: { type: "user" | "agent" | "system"; id: string | null }; snapshot: Activity }[],
+  nomeDe: (id: string | null) => string,
+): EventoDoHistorico[] {
+  const ordenadas = [...entradas].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
+  const eventos: EventoDoHistorico[] = [];
+  let anterior: Activity | null = null;
+  for (const entrada of ordenadas) {
+    const autor = entrada.actor.type === "user" ? nomeDe(entrada.actor.id) : entrada.actor.type === "system" ? "o sistema" : "um agente";
+    if (entrada.kind === "created") eventos.push({ id: entrada.id, cor: "verde", texto: `Criada por ${autor}`, quando: entrada.occurredAt });
+    else if (entrada.kind === "completed") eventos.push({ id: entrada.id, cor: "verde", texto: `Concluída por ${autor}`, quando: entrada.occurredAt });
+    else if (entrada.kind === "reopened") eventos.push({ id: entrada.id, cor: "ambar", texto: `Reaberta por ${autor}`, quando: entrada.occurredAt });
+    else if (anterior && anterior.currentRound.startsAt !== entrada.snapshot.currentRound.startsAt) {
+      eventos.push({ id: entrada.id, cor: "ambar", texto: `Reagendada de ${diaMesDoInstante(anterior.currentRound.startsAt).replace(/^0/, "")} para ${diaMesDoInstante(entrada.snapshot.currentRound.startsAt).replace(/^0/, "")}`, quando: entrada.occurredAt });
+    } else eventos.push({ id: entrada.id, cor: "ambar", texto: `Atualizada por ${autor}`, quando: entrada.occurredAt });
+    anterior = entrada.snapshot;
+  }
+  return eventos;
+}

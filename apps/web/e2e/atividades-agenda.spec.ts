@@ -1,0 +1,130 @@
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import type { Activity, Deal, Pipeline, PipelinePeopleResponse } from "@plugga/shared";
+
+// IP sintético próprio: as mutações deste spec têm o seu balde no limite da API.
+test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.251" } });
+
+const marca = Date.now();
+const TITULO_ATRASADA = `Ligar E2E ${marca}`;
+const TITULO_FUTURA = `Visita E2E ${marca}`;
+const NEGOCIO = `Negócio agenda E2E ${marca}`;
+let pipeline: Pipeline;
+let negocio: Deal;
+let responsavelId: string;
+
+async function criar<T>(request: APIRequestContext, origin: string, caminho: string, data: object): Promise<T> {
+  const resposta = await request.post(caminho, { headers: { origin }, data });
+  expect(resposta.ok(), await resposta.text()).toBe(true);
+  return resposta.json();
+}
+
+test.beforeAll(async ({ request, baseURL }) => {
+  expect(["localhost", "127.0.0.1"]).toContain(new URL(baseURL!).hostname);
+  const pessoas: PipelinePeopleResponse = await (await request.get("/api/pipelines/pessoas?companyId=plugga")).json();
+  responsavelId = pessoas.people[0]!.id;
+  pipeline = await criar(request, baseURL!, "/api/pipelines", {
+    companyId: "plugga", name: `Agenda de atividades E2E ${marca}`, description: null,
+    valueLabel: "Investimento", color: "#0077FF", wonLabel: "Ganho", lostLabel: "Perdido",
+    stages: [{ name: "Entrada", color: "#0077FF", staleAfterDays: null, asksClientConversion: false }], tags: [], lossReasons: [], members: [],
+  });
+  negocio = await criar(request, baseURL!, "/api/leads", {
+    pipelineId: pipeline.id, stageId: pipeline.stages[0]!.id, ownerId: responsavelId,
+    title: NEGOCIO, lead: { personType: "pj", name: `Lead agenda ${marca}`, email: `agenda-${marca}@teste.local` },
+  });
+  const dia = 86_400_000;
+  const agenda = (inicio: number, duracao = 3_600_000) => ({ startsAt: new Date(inicio).toISOString(), dueAt: new Date(inicio + duracao).toISOString() });
+  await criar<Activity>(request, baseURL!, "/api/atividades", {
+    requestId: crypto.randomUUID(), target: { kind: "deal", dealId: negocio.id }, type: "call", title: TITULO_ATRASADA, notes: "", priority: "normal", ownerId: responsavelId, ...agenda(Date.now() - 2 * dia),
+  });
+  await criar<Activity>(request, baseURL!, "/api/atividades", {
+    requestId: crypto.randomUUID(), target: { kind: "deal", dealId: negocio.id }, type: "visit", title: TITULO_FUTURA, notes: "Levar medidor.", priority: "normal", ownerId: responsavelId, ...agenda(Date.now() + 3 * dia),
+  });
+});
+
+test.afterAll(async ({ request, baseURL }) => {
+  if (pipeline) await criar(request, baseURL!, `/api/pipelines/${pipeline.id}/arquivar`, {});
+});
+
+async function buscar(page: import("@playwright/test").Page, texto: string) {
+  await page.goto("/comercial/atividades");
+  await expect(page.getByRole("heading", { level: 1, name: "Atividades" })).toBeVisible();
+  await page.getByRole("searchbox", { name: "Buscar atividade ou negócio" }).fill(texto);
+}
+
+test("agenda lista com o nome do negócio, filtra por situação e abre os detalhes", async ({ page }) => {
+  await buscar(page, String(marca));
+  const atrasada = page.getByRole("row").filter({ hasText: TITULO_ATRASADA });
+  const futura = page.getByRole("row").filter({ hasText: TITULO_FUTURA });
+  await expect(atrasada).toContainText(NEGOCIO);
+  await expect(atrasada).toContainText("Atrasada");
+  await expect(atrasada).toContainText("Ligação");
+  await expect(futura).toContainText("Pendente");
+  await expect(page.getByRole("status").first()).toContainText("2 atividades");
+
+  await page.getByRole("button", { name: "Atrasadas", exact: true }).click();
+  await expect(futura).toHaveCount(0);
+  await expect(atrasada).toHaveCount(1);
+  await page.getByRole("button", { name: "Todas", exact: true }).click();
+
+  await futura.getByRole("button", { name: `Ver detalhes de ${TITULO_FUTURA}` }).click();
+  const detalhes = page.getByRole("dialog", { name: TITULO_FUTURA });
+  await expect(detalhes).toContainText(NEGOCIO);
+  await expect(detalhes).toContainText("Levar medidor.");
+  await expect(detalhes.getByRole("link", { name: `Abrir ${NEGOCIO}` })).toHaveAttribute("href", `/comercial/pipelines?pipeline=${pipeline.id}&lead=${negocio.id}`);
+  await expect(detalhes.getByText(/Criada por/)).toBeVisible();
+  await detalhes.getByRole("button", { name: "Fechar", exact: true }).click();
+  await expect(detalhes).toHaveCount(0);
+});
+
+test("filtros do modal restringem por tipo", async ({ page }) => {
+  await buscar(page, String(marca));
+  await page.getByRole("button", { name: "Filtros de atividades" }).click();
+  const filtros = page.getByRole("dialog", { name: "Filtros de atividades" });
+  await filtros.getByRole("button", { name: "Tipo" }).click();
+  await filtros.getByRole("option", { name: "Visita" }).click();
+  await filtros.getByRole("button", { name: "Aplicar filtros" }).click();
+  await expect(page.getByRole("row").filter({ hasText: TITULO_FUTURA })).toHaveCount(1);
+  await expect(page.getByRole("row").filter({ hasText: TITULO_ATRASADA })).toHaveCount(0);
+});
+
+test("reagenda a atividade e conclui exigindo o resultado", async ({ page }) => {
+  await buscar(page, TITULO_FUTURA);
+  const linha = page.getByRole("row").filter({ hasText: TITULO_FUTURA });
+  await linha.getByRole("button", { name: `Reagendar ${TITULO_FUTURA}` }).click();
+  const reagendar = page.getByRole("dialog", { name: "Reagendar visita" });
+  await reagendar.getByRole("button", { name: "Nova data" }).click();
+  await page.getByRole("grid").getByRole("button", { name: /20 de/ }).first().click();
+  const resposta = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/atividades/"));
+  await reagendar.getByRole("button", { name: "Reagendar", exact: true }).click();
+  expect((await resposta).status()).toBe(200);
+  await expect(reagendar).toHaveCount(0);
+  await expect(linha).toContainText(/20 .* · /);
+
+  await linha.getByRole("button", { name: `Concluir ${TITULO_FUTURA}` }).click();
+  const popup = page.getByRole("dialog", { name: "Concluir esta atividade?" });
+  await popup.getByRole("button", { name: "Concluir", exact: true }).click();
+  await expect(popup.getByRole("alert")).toContainText("Registre o resultado");
+  await popup.getByLabel("Resultado").fill("Visita feita com o cliente.");
+  const conclusao = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/conclusao"));
+  await popup.getByRole("button", { name: "Concluir", exact: true }).click();
+  expect((await conclusao).status()).toBe(200);
+  await expect(popup).toHaveCount(0);
+  await expect(linha).toContainText("Concluída");
+});
+
+test("calendário agrupa por mês e no celular a lista usa o menu de ações", async ({ page }) => {
+  await page.goto("/comercial/atividades?visao=calendario");
+  await page.getByRole("searchbox", { name: "Buscar atividade ou negócio" }).fill(String(marca));
+  const cartao = page.getByTestId("cartao-de-atividade").filter({ hasText: TITULO_ATRASADA });
+  await expect(cartao).toContainText(NEGOCIO);
+  await expect(cartao).toContainText("Atrasada");
+  await expect(page.getByRole("region").filter({ hasText: /de 20\d\d/ }).first()).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/comercial/atividades");
+  await page.getByRole("searchbox", { name: "Buscar atividade" }).fill(String(marca));
+  await page.getByRole("button", { name: `Mais ações de ${TITULO_ATRASADA}` }).click();
+  await expect(page.getByRole("button", { name: "Reagendar" })).toBeVisible();
+  await page.getByRole("button", { name: "Ver detalhes" }).click();
+  await expect(page.getByRole("dialog", { name: TITULO_ATRASADA })).toBeVisible();
+});

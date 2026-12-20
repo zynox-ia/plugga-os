@@ -1,13 +1,34 @@
-import { PlaceholderScreen } from "../../components/placeholder-screen";
+import { AtividadesView, type NegocioDaAgenda } from "../../components/atividades/atividades-view";
+import { EstadoDaApi } from "../../components/estado-da-api";
+import { fetchClients, fetchDeals, fetchPipelinesAtivos } from "../../lib/api";
 import { exigirPagina } from "../../lib/exigir-pagina";
 
-export default async function AtividadesPage() {
+export default async function AtividadesPage({ searchParams }: { searchParams: Promise<{ visao?: string }> }) {
   await exigirPagina("/comercial/atividades");
+  const { visao } = await searchParams;
+  const resultado = await fetchPipelinesAtivos();
+  if (!resultado.ok) return <EstadoDaApi erro={resultado.erro} eyebrow="Atividades" />;
+
+  // Nomes de negócio e cliente: a API de atividades devolve só os ids do alvo.
+  const pipelines = resultado.dados.pipelines.filter((pipeline) => pipeline.archivedAt === null);
+  const [porPipeline, clientes] = await Promise.all([
+    Promise.all(pipelines.map((pipeline) => fetchDeals(pipeline.id, "all"))),
+    fetchClients({}),
+  ]);
+  const negocios: Record<string, NegocioDaAgenda> = {};
+  for (const resposta of porPipeline) {
+    if (!resposta.ok) continue;
+    for (const negocio of resposta.dados.deals) negocios[negocio.id] = { id: negocio.id, titulo: negocio.title, pipelineId: negocio.pipelineId };
+  }
+  const nomesDeClientes: Record<string, string> = {};
+  if (clientes.ok) for (const cliente of clientes.dados.items) nomesDeClientes[cliente.id] = cliente.name;
+
   return (
-    <PlaceholderScreen
-      title="Atividades"
-      description="As suas tarefas, ligações, reuniões e visitas, separadas em atrasadas, de hoje e dos próximos dias, cada uma ligada ao negócio e ao cliente. A tela está sendo construída."
-      status="em-construcao"
+    <AtividadesView
+      negocios={negocios}
+      clientes={nomesDeClientes}
+      pessoas={resultado.dados.responsaveis}
+      visaoInicial={visao === "calendario" ? "calendario" : "agenda"}
     />
   );
 }

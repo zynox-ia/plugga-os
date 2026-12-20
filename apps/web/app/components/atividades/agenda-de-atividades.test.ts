@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Activity } from "@plugga/shared";
+import {
+  FILTROS_INICIAIS, agruparPorMes, atrasoPorExtenso, contarPorEstado, duracaoPorExtenso, estadoDaAtividade, eventosDoHistorico,
+  filtrarAtividades, inicioRelativo, ordenarAgenda, ordenarPorPrazo, paginar, prazoCurto, rotuloDosMeses,
+} from "./agenda-de-atividades.ts";
+
+const AGORA = new Date("2026-12-18T13:00:00.000Z"); // 09:00 em Manaus (UTC-4)
+
+function atividade(id: string, over: { titulo?: string; tipo?: Activity["type"]; inicio: string; fim?: string; status?: "todo" | "doing" | "done"; dono?: string }): Activity {
+  const inicio = new Date(over.inicio).toISOString();
+  const fim = new Date(over.fim ?? over.inicio).toISOString();
+  return {
+    id, version: 1, target: { kind: "deal", dealId: "d1" }, type: over.tipo ?? "task", title: over.titulo ?? id, notes: "", priority: "normal",
+    origin: "manual", ruleKey: null, createdAt: inicio, createdBy: { type: "user", id: null },
+    currentRound: {
+      id: `${id}-r`, number: 1, status: over.status ?? "todo", ownerId: over.dono ?? "p1", startsAt: inicio, dueAt: fim, openedAt: inicio, openedBy: { type: "user", id: null },
+      endedAt: null, endReason: null, completedAt: null, completedBy: null, outcome: null, nextActivityId: null,
+    },
+  } as Activity;
+}
+
+test("estado: concluída, atrasada (prazo passou) e pendente", () => {
+  assert.equal(estadoDaAtividade(atividade("a", { inicio: "2026-12-18T13:00:00Z", status: "done" }), AGORA), "concluida");
+  assert.equal(estadoDaAtividade(atividade("b", { inicio: "2026-12-18T11:00:00Z", fim: "2026-12-18T12:00:00Z" }), AGORA), "atrasada");
+  assert.equal(estadoDaAtividade(atividade("c", { inicio: "2026-12-18T17:00:00Z", fim: "2026-12-18T18:00:00Z" }), AGORA), "pendente");
+});
+
+test("formata no fuso de Manaus", () => {
+  assert.equal(prazoCurto("2026-12-18T14:00:00Z"), "18 dez · 10:00");
+  assert.equal(prazoCurto("2026-12-05T03:30:00Z"), "4 dez · 23:30");
+});
+
+test("duração e início relativo", () => {
+  assert.equal(duracaoPorExtenso("2026-12-18T14:00:00Z", "2026-12-18T15:00:00Z"), "1 hora");
+  assert.equal(duracaoPorExtenso("2026-12-18T14:00:00Z", "2026-12-18T15:30:00Z"), "1 hora e 30 min");
+  assert.equal(duracaoPorExtenso("2026-12-18T14:00:00Z", "2026-12-18T14:00:00Z"), "Sem duração");
+  assert.equal(inicioRelativo("2026-12-18T15:00:00Z", AGORA), "começa em 2 horas");
+  assert.equal(inicioRelativo("2026-12-17T13:00:00Z", AGORA), "começou há 1 dia");
+  assert.equal(atrasoPorExtenso("2026-12-17T13:00:00Z", AGORA), "Atrasada há 1 dia");
+});
+
+const LISTA = [
+  atividade("visita", { titulo: "Visita técnica", tipo: "visit", inicio: "2026-12-18T14:00:00Z", fim: "2026-12-18T15:00:00Z", dono: "ana" }),
+  atividade("ligar", { titulo: "Ligar para Marina", tipo: "call", inicio: "2026-12-17T18:30:00Z", fim: "2026-12-17T19:00:00Z", dono: "lucas" }),
+  atividade("proposta", { titulo: "Reunião de proposta", tipo: "meeting", inicio: "2026-12-19T13:00:00Z", fim: "2026-12-19T14:00:00Z", dono: "ana" }),
+  atividade("feita", { titulo: "Enviar contrato", inicio: "2026-12-16T20:00:00Z", status: "done", dono: "bruno" }),
+  atividade("janeiro", { titulo: "Revisar kit", inicio: "2027-01-05T19:00:00Z", dono: "bruno" }),
+];
+const contexto = { agora: AGORA, nomeDoAlvo: (a: Activity) => (a.id === "proposta" ? "Hotel Mar Verde" : "Solar Ponta Negra") };
+
+test("segmentos e contagens", () => {
+  assert.deepEqual(contarPorEstado(LISTA, AGORA), { total: 5, pendentes: 3, atrasadas: 1 });
+  assert.deepEqual(filtrarAtividades(LISTA, { ...FILTROS_INICIAIS, segmento: "atrasadas" }, contexto).map((a) => a.id), ["ligar"]);
+  assert.deepEqual(filtrarAtividades(LISTA, { ...FILTROS_INICIAIS, segmento: "proximas" }, contexto).map((a) => a.id), ["visita", "ligar", "proposta", "janeiro"]);
+});
+
+test("busca ignora acento e caixa, e olha o nome do negócio", () => {
+  assert.deepEqual(filtrarAtividades(LISTA, { ...FILTROS_INICIAIS, busca: "REUNIAO" }, contexto).map((a) => a.id), ["proposta"]);
+  assert.deepEqual(filtrarAtividades(LISTA, { ...FILTROS_INICIAIS, busca: "mar verde" }, contexto).map((a) => a.id), ["proposta"]);
+});
+
+test("filtros de responsável, tipo e período", () => {
+  assert.deepEqual(filtrarAtividades(LISTA, { ...FILTROS_INICIAIS, responsavelId: "ana" }, contexto).map((a) => a.id), ["visita", "proposta"]);
+  assert.deepEqual(filtrarAtividades(LISTA, { ...FILTROS_INICIAIS, tipo: "call" }, contexto).map((a) => a.id), ["ligar"]);
+  assert.deepEqual(filtrarAtividades(LISTA, { ...FILTROS_INICIAIS, periodo: "hoje" }, contexto).map((a) => a.id), ["visita"]);
+  assert.deepEqual(filtrarAtividades(LISTA, { ...FILTROS_INICIAIS, periodo: "7dias" }, contexto).map((a) => a.id), ["visita", "proposta"]);
+  assert.deepEqual(filtrarAtividades(LISTA, { ...FILTROS_INICIAIS, periodo: "30dias" }, contexto).map((a) => a.id), ["ligar", "feita"]);
+});
+
+test("ordena por prazo e agrupa por mês", () => {
+  const ordenadas = ordenarPorPrazo(LISTA);
+  assert.deepEqual(ordenadas.map((a) => a.id), ["feita", "ligar", "visita", "proposta", "janeiro"]);
+  const grupos = agruparPorMes(ordenadas);
+  assert.deepEqual(grupos.map((g) => [g.titulo, g.atividades.length]), [["Dezembro de 2026", 4], ["Janeiro de 2027", 1]]);
+  assert.equal(rotuloDosMeses(grupos), "Dezembro e janeiro");
+});
+
+test("agenda: abertas por prazo, concluídas no fim", () => {
+  assert.deepEqual(ordenarAgenda(LISTA, AGORA).map((a) => a.id), ["ligar", "visita", "proposta", "janeiro", "feita"]);
+});
+
+test("paginação", () => {
+  const itens = Array.from({ length: 48 }, (_, i) => i);
+  const pagina = paginar(itens, 2, 6);
+  assert.deepEqual([pagina.primeiro, pagina.ultimo, pagina.totalDePaginas, pagina.itens.length], [7, 12, 8, 6]);
+  assert.equal(paginar(itens, 99, 6).pagina, 8);
+  assert.deepEqual(paginar([], 1, 6), { itens: [], pagina: 1, totalDePaginas: 1, primeiro: 0, ultimo: 0 });
+});
+
+test("histórico: criada, reagendada e concluída", () => {
+  const base = atividade("x", { inicio: "2026-12-17T14:00:00Z" });
+  const reagendada = atividade("x", { inicio: "2026-12-18T14:00:00Z" });
+  const eventos = eventosDoHistorico([
+    { id: "1", kind: "created", occurredAt: "2026-12-15T13:12:00Z", actor: { type: "user", id: "ana" }, snapshot: base },
+    { id: "2", kind: "updated", occurredAt: "2026-12-16T21:40:00Z", actor: { type: "user", id: "ana" }, snapshot: reagendada },
+    { id: "3", kind: "completed", occurredAt: "2026-12-18T15:00:00Z", actor: { type: "user", id: "ana" }, snapshot: reagendada },
+  ], (id) => (id === "ana" ? "Ana Souza" : "Alguém"));
+  assert.deepEqual(eventos.map((e) => e.texto), ["Criada por Ana Souza", "Reagendada de 17 dez para 18 dez", "Concluída por Ana Souza"]);
+  assert.deepEqual(eventos.map((e) => e.cor), ["verde", "ambar", "verde"]);
+});
