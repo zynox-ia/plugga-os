@@ -6,31 +6,8 @@
 .ui-dialog--config-pipelines .config-distribuicao { display: flex; flex: 1 1 160px; gap: 3px; max-width: 360px; min-width: 70px; }
 .ui-dialog--config-pipelines .config-distribuicao span { flex-basis: 0; height: 10px; border-radius: 4px; }
 .ui-dialog--config-pipelines .config-resumo-secao .button { color: #003333; border: 1px solid #cadcdb; background: white; }
-.ui-dialog--config-pipelines .secao-lista--etiquetas .linhas-config { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.ui-dialog--config-pipelines .secao-lista--etiquetas .linhas-config li { min-width: 0; min-height: 77px; flex-wrap: nowrap; padding: 10px; border-color: #cadcdb; border-radius: 16px; }
-.ui-dialog--config-pipelines .secao-lista--etiquetas .linha-etapa-nome { flex: 1 1 0; }
-.ui-dialog--config-pipelines .secao-lista--etiquetas .acoes-linha { margin-left: 0; }
-.ui-dialog--config-pipelines .secao-lista--etiquetas .linha-etapa-nome input { color: #003333; background: color-mix(in srgb, var(--cor-etiqueta) 16%, white); border-color: transparent; font-size: 12px; }
-.ui-dialog--config-pipelines .secao-lista--etiquetas .botao-acao--perigo { color: #596e6e; background: transparent; border-color: transparent; }
-.ui-dialog--config-pipelines .menu-etiqueta { position: relative; }
-.ui-dialog--config-pipelines .menu-etiqueta summary { display: grid; place-items: center; width: 28px; height: 32px; color: #596e6e; cursor: pointer; list-style: none; }
-.ui-dialog--config-pipelines .menu-etiqueta summary::-webkit-details-marker { display: none; }
-.ui-dialog--config-pipelines .menu-etiqueta summary:focus-visible { outline: 2px solid #007c5f; border-radius: 6px; }
-.ui-dialog--config-pipelines .menu-etiqueta .acoes-linha { position: absolute; z-index: 3; top: 30px; right: 0; padding: 5px; background: white; border: 1px solid #cadcdb; border-radius: 10px; box-shadow: 0 6px 16px #00333324; }
-.ui-dialog--config-pipelines .config-adicao-rapida { display: grid; gap: 10px; padding: 16px; border: 1px solid #cadcdb; border-radius: 18px; }
-.ui-dialog--config-pipelines .config-adicao-rapida p { margin: 0; color: #003333; font-size: 13px; }
-.ui-dialog--config-pipelines .config-sugestoes p { display: flex; align-items: center; gap: 8px; }
-.ui-dialog--config-pipelines .config-adicao-rapida > div { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 768px) {
-  .ui-dialog--config-pipelines .secao-lista--etiquetas .linhas-config { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ui-dialog--config-pipelines .config-resumo-secao { flex-direction: column; align-items: stretch; }
   .ui-dialog--config-pipelines .config-distribuicao { flex: none; max-width: none; }
   .ui-dialog--config-pipelines .config-resumo-secao .button { width: 100%; }
-  .ui-dialog--config-pipelines .config-adicao-rapida { background: #eef8f6; }
-  .ui-dialog--config-pipelines .config-adicao-rapida > div { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); }
-  .ui-dialog--config-pipelines .config-adicao-rapida:not(.config-sugestoes) .button { grid-column: span 3; min-width: 0; height: 82px; padding: 6px 2px; flex-direction: column; gap: 6px; font-size: 11px; }
-  .ui-dialog--config-pipelines .config-adicao-rapida:not(.config-sugestoes) .button:nth-child(n+5) { grid-column: span 4; }
-  .ui-dialog--config-pipelines .config-adicao-rapida:not(.config-sugestoes) .ui-button-icon { display: grid; place-items: center; width: 36px; height: 36px; color: #007c5f; background: #d8f4ec; border-radius: 11px; }
-  .ui-dialog--config-pipelines .config-sugestoes .button { grid-column: span 6; min-width: 0; min-height: 54px; }
-  .ui-dialog--config-pipelines .secao-lista--etiquetas .linhas-config li { min-height: 70px; }
 }

@@ -10,7 +10,7 @@ import { Button } from "../ui/button";
 import { IconPlus } from "../ui/icons";
 import estilos from "./configurar-pipelines.module.css";
 import { EtapasDoPipeline } from "./etapas-do-pipeline";
-import { SecaoEtiquetas } from "./secoes-do-pipeline";
+import { EtiquetasDoPipeline } from "./etiquetas-do-pipeline";
 import { SecaoCamposDoPipeline } from "./secao-campos-do-pipeline";
 import { SecaoProcessoSolar } from "./secao-processo-solar";
 
@@ -35,6 +35,7 @@ export function EditorDePipeline({
   aoAlterar,
   empresasPermitidas,
   negociosPorEtapa,
+  usoDasEtiquetas,
   erros,
   processoSolar,
   aoPedirTrocaDeEmpresa,
@@ -45,6 +46,7 @@ export function EditorDePipeline({
   processoSolar?: { alteracoesPendentes: boolean; aoAtivado: () => Promise<void> };
   empresasPermitidas: CompanyKey[];
   negociosPorEtapa: Record<string, number>;
+  usoDasEtiquetas: Record<string, number>;
 }) {
   const [aba, setAba] = useState<Aba>("geral");
   const abas = ABAS.filter((a) => a.id !== "processo" || (processoSolar && rascunho.id && rascunho.processProfile));
@@ -84,6 +86,8 @@ export function EditorDePipeline({
             />
           ) : aba === "etapas" ? (
             <EtapasDoPipeline rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} negociosPorEtapa={negociosPorEtapa} />
+          ) : aba === "etiquetas" ? (
+            <EtiquetasDoPipeline rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} usoDasEtiquetas={usoDasEtiquetas} />
           ) : (
             <ConteudoAnterior
               aba={aba}
@@ -231,22 +235,20 @@ function ConteudoAnterior({
   erros,
   processoSolar,
 }: PropsDaSecao & {
-  aba: Exclude<Aba, "geral" | "etapas">;
+  aba: "campos" | "processo";
   processoSolar?: { alteracoesPendentes: boolean; aoAtivado: () => Promise<void> };
 }) {
   return (
     <div className={`ui-dialog--config-pipelines ${estilos.conteudoAnterior}`}>
-      {aba !== "processo" ? <div className="config-resumo-secao">
-        <div><strong>{aba === "campos" ? `${rascunho.fields.length} campos próprios` : `${rascunho.tags.length} etiquetas`}</strong>
-          <p>{aba === "campos" ? "Aparecem na ficha do negócio nesta ordem" : "Aparecem no cartão do quadro e na lista de negócios"}</p></div>
-        <Button variant="primary" size="sm" icon={<IconPlus />} disabled={(aba === "campos" && rascunho.fields.length >= 40) || (aba === "etiquetas" && rascunho.tags.length >= 40)} onClick={() => {
-          if (aba === "campos") aoAlterar({ fields: [...rascunho.fields, { chave: novaChave(), name: "", type: "text", options: [], showOnCard: false, showInList: false }] });
-          else aoAlterar({ tags: [...rascunho.tags, { chave: novaChave(), name: "", color: "#0077FF" }] });
+      {aba === "campos" ? <div className="config-resumo-secao">
+        <div><strong>{`${rascunho.fields.length} campos próprios`}</strong>
+          <p>Aparecem na ficha do negócio nesta ordem</p></div>
+        <Button variant="primary" size="sm" icon={<IconPlus />} disabled={rascunho.fields.length >= 40} onClick={() => {
+          aoAlterar({ fields: [...rascunho.fields, { chave: novaChave(), name: "", type: "text", options: [], showOnCard: false, showInList: false }] });
         }}>
-          {aba === "campos" ? "Adicionar campo" : "Nova etiqueta"}
+          Adicionar campo
         </Button>
       </div> : null}
-      {aba === "etiquetas" ? <SecaoEtiquetas rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} /> : null}
       {aba === "campos" ? <SecaoCamposDoPipeline rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} /> : null}
       {aba === "processo" && processoSolar ? <SecaoProcessoSolar rascunho={rascunho} alteracoesPendentes={processoSolar.alteracoesPendentes} aoAtivado={processoSolar.aoAtivado} /> : null}
     </div>

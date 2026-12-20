@@ -45,7 +45,8 @@ test("ação da barra acompanha a aba selecionada", async ({ page, request, base
   await modal.getByRole("button", { name: "Financiamento", exact: true }).click();
   await expect(etiquetas).toHaveCount(total + 2);
   await expect(etiquetas.last()).toHaveValue("Financiamento");
-  await modal.locator('summary[aria-label="Ações da etiqueta Financiamento"]').click();
+  // Figma 02C: excluir fica no menu "Mais ações" do cartão da etiqueta.
+  await modal.getByRole("button", { name: "Ações da etiqueta Financiamento", exact: true }).click();
   await modal.getByRole("button", { name: "Excluir etiqueta Financiamento", exact: true }).click();
   await expect(etiquetas).toHaveCount(total + 1);
   await modal.getByRole("tab", { name: "Campos" }).click();

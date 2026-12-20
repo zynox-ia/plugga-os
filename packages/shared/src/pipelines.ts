@@ -158,7 +158,8 @@ export const pipelineSchema = z.object({
   updatedAt: isoDate,
   updatedBy: z.object({ id: uuid, name: z.string() }).nullable(),
   stages: z.array(pipelineStageSchema),
-  tags: z.array(z.object({ id: uuid, name: z.string(), color: z.string() })),
+  /** dealCount: negócios (de qualquer situação) que levam a etiqueta; vem nas leituras da configuração. */
+  tags: z.array(z.object({ id: uuid, name: z.string(), color: z.string(), dealCount: z.number().int().optional() })),
   lossReasons: z.array(z.object({ id: uuid, name: z.string(), asksRevisitDate: z.boolean() })),
   members: z.array(z.object({ userId: uuid, name: z.string(), email: z.string().email().optional(), role: pipelineMemberRoleSchema })),
   /** Negócios do pipeline, de qualquer situação: com algum, a empresa não muda. */

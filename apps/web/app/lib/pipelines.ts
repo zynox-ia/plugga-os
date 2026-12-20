@@ -161,3 +161,21 @@ export function conferirCamposAntesDeSalvar(original: Rascunho, rascunho: Rascun
 export function hrefDoPipeline(id: string | null): string {
   return id ? `/comercial/pipelines?pipeline=${encodeURIComponent(id)}` : "/comercial/pipelines";
 }
+
+/**
+ * Tons de etiqueta do design system (Figma Plugga/Etiqueta 191:25822): Verde, Petróleo e Neutro.
+ * A etiqueta guarda uma cor em hexadecimal; cada tom grava a sua, e cores antigas fora dos três
+ * aparecem como Neutro. Fundo e texto vêm do componente, não da cor gravada.
+ */
+export const TONS_DE_ETIQUETA = {
+  verde: { nome: "Verde", cor: "#00AF88", fundo: "rgba(0, 175, 136, 0.16)", texto: "#03654D" },
+  petroleo: { nome: "Petróleo", cor: "#007C5F", fundo: "#EDFAF5", texto: "#03654D" },
+  neutro: { nome: "Neutro", cor: "#94A3B8", fundo: "#DFEFEF", texto: "#465A5A" },
+} as const;
+export type TomDeEtiqueta = keyof typeof TONS_DE_ETIQUETA;
+
+export function tomDaEtiqueta(cor: string): TomDeEtiqueta {
+  const hex = cor.toUpperCase();
+  const tom = (Object.keys(TONS_DE_ETIQUETA) as TomDeEtiqueta[]).find((chave) => TONS_DE_ETIQUETA[chave].cor === hex);
+  return tom ?? "neutro";
+}

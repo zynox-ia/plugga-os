@@ -283,6 +283,7 @@ export function ConfiguracaoDePipelines({
               aoPedirTrocaDeEmpresa={pedirTrocaDeEmpresa}
               empresasPermitidas={rascunho.id === null ? canCreateIn : canCreateIn.includes(rascunho.companyId) ? canCreateIn : [rascunho.companyId]}
               negociosPorEtapa={Object.fromEntries((atual?.stages ?? []).map((e) => [e.id, e.dealCount]))}
+              usoDasEtiquetas={Object.fromEntries((atual?.tags ?? []).map((t) => [t.id, t.dealCount ?? 0]))}
               erros={erro?.porCampo ?? {}}
               processoSolar={rascunho.id ? { alteracoesPendentes: sujo, aoAtivado: async () => {
                 const resposta = await enviar<ListPipelinesResponse>(`/api/pipelines?pipelineId=${encodeURIComponent(rascunho.id!)}`, "GET");
