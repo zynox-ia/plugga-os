@@ -122,6 +122,8 @@ export const updatePipelineRequestSchema = z
     ...camposDoPipeline,
     updatedAt: isoDate,
     confirmedFieldRemovals: z.array(uuid).max(40).optional(),
+    /** Confirma que os negócios do pipeline passam para a nova empresa junto com ele. */
+    confirmedCompanyChange: z.boolean().optional(),
     /** Etapa excluída que tem negócios → etapa mantida (com id) que os recebe. */
     stageDestinations: z.record(uuid, uuid).default({}),
   })

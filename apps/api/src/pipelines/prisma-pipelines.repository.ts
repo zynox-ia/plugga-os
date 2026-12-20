@@ -195,10 +195,10 @@ export class PrismaPipelinesRepository extends PipelinesRepository {
     if (!atual.canConfigure) throw new AcessoNegado("É necessário acesso de gestão do CRM para configurar pipelines.");
     // Tela desatualizada recebe o motivo certo antes de qualquer outra checagem (ids de etapas já excluídas, por exemplo).
     if (new Date(input.updatedAt).getTime() !== new Date(atual.updatedAt).getTime()) throw new EstadoInvalido(VERSAO_DESATUALIZADA);
-    // Com negócios, ninguém troca a empresa; sem negócios, só quem gere as duas.
-    if (trocaEmpresaComNegocios(atual, input.companyId)) {
-      throw new RequisicaoInvalida("Este pipeline tem negócios e não muda de empresa. Para levar negócios à outra empresa, mova-os para um pipeline dela.", [
-        { campo: "companyId", problema: "pipeline com negócios não muda de empresa" },
+    // Com negócios, a troca leva os negócios junto e precisa da confirmação explícita; em qualquer caso, só quem gere as duas.
+    if (trocaEmpresaComNegocios(atual, input.companyId, input.confirmedCompanyChange === true)) {
+      throw new RequisicaoInvalida("Este pipeline tem negócios. Confirme que eles passam para a outra empresa junto com o pipeline.", [
+        { campo: "companyId", problema: "confirme a migração dos negócios para a nova empresa" },
       ]);
     }
     if (input.companyId !== atual.companyId && !(podeCriarEm(acesso, atual.companyId) && podeCriarEm(acesso, input.companyId))) {
@@ -220,7 +220,7 @@ export class PrismaPipelinesRepository extends PipelinesRepository {
     }
 
     const { campos, secoes } = alteracoes(atual, input);
-    const { stages, tags, lossReasons, members, updatedAt, stageDestinations, fields, confirmedFieldRemovals, processProfile, ...gerais } = input;
+    const { stages, tags, lossReasons, members, updatedAt, stageDestinations, fields, confirmedFieldRemovals, confirmedCompanyChange, processProfile, ...gerais } = input;
     this.garantirSemEquipe(members);
     const removidas = idsRemovidos(atual.stages.map((e) => e.id), stages);
     await this.comNomeUnico(() =>
@@ -275,7 +275,11 @@ export class PrismaPipelinesRepository extends PipelinesRepository {
           else await tx.pipelineLossReason.create({ data: { name, asksRevisitDate, position, pipelineId: id } });
         }
 
-        await this.registrar(tx, "commercial.pipeline.updated", id, input.companyId, principal, { campos, secoes });
+        await this.registrar(tx, "commercial.pipeline.updated", id, input.companyId, principal, {
+          campos,
+          secoes,
+          ...(input.companyId !== atual.companyId ? { empresaAnterior: atual.companyId, negociosMigrados: atual.dealCount, migracaoConfirmada: confirmedCompanyChange === true } : {}),
+        });
       }),
     );
     return this.lerParaQuemPediu(id, principal.id, acesso);

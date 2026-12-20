@@ -85,6 +85,10 @@ export function problemasDosDestinos(
     });
 }
 
-/** Pipeline com negócios não muda de empresa: os negócios mudariam de dono sem ninguém decidir. */
-export const trocaEmpresaComNegocios = (atual: { companyId: string; dealCount: number }, novaEmpresa: string): boolean =>
-  atual.dealCount > 0 && atual.companyId !== novaEmpresa;
+/**
+ * Pipeline com negócios só muda de empresa com a migração confirmada: os negócios
+ * seguem a empresa do pipeline, então trocam de dono junto. Sem a confirmação
+ * explícita de quem configura, a troca é recusada. Devolve true quando deve recusar.
+ */
+export const trocaEmpresaComNegocios = (atual: { companyId: string; dealCount: number }, novaEmpresa: string, migracaoConfirmada = false): boolean =>
+  atual.dealCount > 0 && atual.companyId !== novaEmpresa && !migracaoConfirmada;

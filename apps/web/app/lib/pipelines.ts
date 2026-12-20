@@ -9,17 +9,19 @@ import {
 } from "@plugga/shared";
 
 /** Nome de cada cor da paleta, para leitor de tela e para o seletor. */
-export const NOME_DA_COR: Record<(typeof coresDePipeline)[number], string> = {
+export const CORES = [...coresDePipeline.slice(0, 3), "#00CC9C", ...coresDePipeline.slice(3)] as const;
+export const fundoDaCor = (cor: string) => cor.toUpperCase() === "#00CC9C" ? "linear-gradient(135deg, #0b4040, #00cc9c)" : cor;
+export const NOME_DA_COR: Record<(typeof CORES)[number], string> = {
   "#0077FF": "Azul",
   "#00A3FF": "Céu",
   "#7C5CFF": "Violeta",
+  "#00CC9C": "Verde degradê",
   "#0B7A57": "Verde",
   "#18A957": "Verde-claro",
   "#F5A524": "Âmbar",
   "#E5484D": "Vermelho",
   "#94A3B8": "Cinza",
 };
-export const CORES = coresDePipeline;
 
 /** Item de lista ainda sem id ganha uma chave local, só para o React. */
 export type ComChave<T> = T & { chave: string };
@@ -117,6 +119,7 @@ export function paraEdicao(rascunho: Rascunho, updatedAt: string): UpdatePipelin
     updatedAt,
     stageDestinations: rascunho.stageDestinations,
     confirmedFieldRemovals: rascunho.confirmedFieldRemovals ?? [],
+    ...(rascunho.confirmedCompanyChange ? { confirmedCompanyChange: true } : {}),
   };
 }
 
