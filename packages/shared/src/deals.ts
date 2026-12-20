@@ -173,6 +173,15 @@ export type MoveDealStageRequest = z.infer<typeof moveDealStageRequestSchema>;
 export const winDealRequestSchema = z.object({ convertToClient: z.boolean().default(false), ...transitionContext }).strict();
 export type WinDealRequest = z.infer<typeof winDealRequestSchema>;
 
+/** Arquivar e restaurar não pedem nada além da versão lida (opcional) e de onde veio o pedido. */
+export const archiveDealRequestSchema = z.object({ ...transitionContext }).strict();
+export type ArchiveDealRequest = z.infer<typeof archiveDealRequestSchema>;
+export const restoreDealRequestSchema = archiveDealRequestSchema;
+export type RestoreDealRequest = ArchiveDealRequest;
+/** Duplicar copia os dados do negócio (sem atividades, documentos nem histórico). Corpo vazio. */
+export const duplicateDealRequestSchema = z.object({}).strict();
+export type DuplicateDealRequest = z.infer<typeof duplicateDealRequestSchema>;
+
 /** Perder exige o motivo; a data de revisita é exigida pela API quando o motivo pede. */
 export const loseDealRequestSchema = z
   .object({
@@ -209,8 +218,10 @@ export const bulkDealsRequestSchema = z.object({ dealIds: z.array(uuid).min(1).m
 });
 export type BulkDealsRequest = z.infer<typeof bulkDealsRequestSchema>;
 
+/** Arquivados saem do quadro e das listas: `exclude` (padrão, também sem o parâmetro) os esconde, `only` lista só eles, `include` mistura. */
+export const dealArchivedFilters = ["exclude", "only", "include"] as const;
 export const listDealsQuerySchema = z
-  .object({ pipelineId: uuid, status: z.enum(["open", "won", "lost", "all"]).default("open") })
+  .object({ pipelineId: uuid, status: z.enum(["open", "won", "lost", "all"]).default("open"), archived: z.enum(dealArchivedFilters).optional() })
   .strict();
 export type ListDealsQuery = z.infer<typeof listDealsQuerySchema>;
 
@@ -239,6 +250,8 @@ export const dealSchema = z.object({
   /** Quando entrou na etapa atual: base dos "dias na etapa" e do alerta de parado. */
   stageEnteredAt: isoDate,
   closedAt: isoDate.nullable(),
+  /** Quando foi arquivado; nulo se está no quadro. Arquivado não aceita mudanças até ser restaurado. */
+  archivedAt: isoDate.nullable().optional(),
   lossReason: z.string().nullable(),
   revisitOn: z.string().nullable(),
   createdAt: isoDate,
@@ -258,7 +271,7 @@ export const dealHistoryValueSchema = z.union([
 export type DealHistoryValue = z.infer<typeof dealHistoryValueSchema>;
 export const dealHistoryEntrySchema = z.object({
   id: uuid,
-  kind: z.enum(["created", "stage_changed", "priority_changed", "document_added", "document_archived", "client_converted", "won", "lost", "transferred", "field_changed"]),
+  kind: z.enum(["created", "stage_changed", "priority_changed", "document_added", "document_archived", "client_converted", "won", "lost", "transferred", "field_changed", "archived", "restored"]),
   occurredAt: isoDate,
   actor: historyReferenceSchema.nullable(),
   field: z.string().nullable(),

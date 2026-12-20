@@ -462,6 +462,72 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
     expect((await negocios.get(perdido.id, pessoas.gestor)).version).toBeGreaterThan(antesPerda.version);
   });
 
+  it("arquivar tira do quadro sem apagar o histórico, restaurar devolve à mesma etapa e posição", async () => {
+    const criado = await novo({ priority: "urgente", tagIds: [solar.tags[0]!.id] });
+    await negocios.moveStage(criado.id, { stageId: etapa("Cotações/Proposta") }, pessoas.ana);
+    const antes = await negocios.get(criado.id, pessoas.ana);
+    const posicao = (await prisma.deal.findUniqueOrThrow({ where: { id: criado.id }, select: { position: true } })).position;
+
+    const arquivado = await negocios.archive(criado.id, { version: antes.version }, pessoas.bruno);
+    expect(arquivado.archivedAt).not.toBeNull();
+    expect((await negocios.list({ pipelineId: solar.id, status: "open" }, pessoas.ana)).deals.map((d) => d.id)).not.toContain(criado.id);
+    expect((await negocios.list({ pipelineId: solar.id, status: "open", archived: "only" }, pessoas.ana)).deals.map((d) => d.id)).toContain(criado.id);
+    expect((await negocios.list({ pipelineId: solar.id, status: "open", archived: "include" }, pessoas.ana)).deals.map((d) => d.id)).toContain(criado.id);
+    // Arquivado é só leitura até restaurar, e não se arquiva duas vezes.
+    await expect(negocios.moveStage(criado.id, { stageId: etapa("Visita técnica") }, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(negocios.update(criado.id, { title: "Arquivado" }, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(negocios.setPriority(criado.id, { priority: null }, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(negocios.bulk({ dealIds: [criado.id], action: { type: "priority", priority: null } }, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(negocios.archive(criado.id, {}, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(negocios.archive(criado.id, {}, pessoas.forasteiro)).rejects.toBeInstanceOf(NaoEncontrado);
+    await expect(negocios.restore(criado.id, { version: antes.version }, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+
+    const restaurado = await negocios.restore(criado.id, {}, pessoas.ana);
+    expect(restaurado).toMatchObject({ archivedAt: null, stageId: etapa("Cotações/Proposta"), status: "open", priority: "urgente" });
+    expect((await prisma.deal.findUniqueOrThrow({ where: { id: criado.id }, select: { position: true } })).position.equals(posicao)).toBe(true);
+    await expect(negocios.restore(criado.id, {}, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+    expect((await negocios.list({ pipelineId: solar.id, status: "open" }, pessoas.ana)).deals.map((d) => d.id)).toContain(criado.id);
+
+    const historico = await prisma.dealHistory.findMany({ where: { dealId: criado.id, kind: { in: ["archived", "restored"] } }, orderBy: { occurredAt: "asc" } });
+    expect(historico.map((h) => [h.kind, h.actorId])).toEqual([["archived", pessoas.bruno.id], ["restored", pessoas.ana.id]]);
+    expect(await prisma.eventLog.count({ where: { eventName: { in: ["commercial.deal.archived", "commercial.deal.restored"] }, entityId: criado.id } })).toBe(2);
+    // Ganho e perdido também arquivam, sem mudar o desfecho.
+    const ganho = await novo();
+    await negocios.win(ganho.id, ganhar(), pessoas.ana);
+    expect(await negocios.archive(ganho.id, {}, pessoas.ana)).toMatchObject({ status: "won" });
+    expect(await negocios.restore(ganho.id, {}, pessoas.ana)).toMatchObject({ status: "won", archivedAt: null });
+  });
+
+  it("duplicar copia os dados do negócio, sem atividades, documentos nem histórico, e o dono é quem duplica", async () => {
+    const original = await novo({
+      priority: "medio", clientId: clienteId, tagIds: [solar.tags[0]!.id], contact: { name: "Juliana Prado", phone: "92988887777" },
+    });
+    await prisma.activity.create({ data: { dealId: original.id, type: "task", title: `${marca} tarefa`, createdByType: "user", createdById: pessoas.ana.id, creationRequestId: randomUUID(), creationHash: randomBytes(16).toString("hex"),
+      rounds: { create: { number: 1, ownerId: pessoas.ana.id, startsAt: new Date(), dueAt: new Date(Date.now() + 86_400_000), openedAt: new Date(), openedByType: "user", openedById: pessoas.ana.id } } } });
+    const copia = await negocios.duplicate(original.id, pessoas.bruno);
+
+    expect(copia.id).not.toBe(original.id);
+    expect(copia).toMatchObject({
+      status: "open", stageId: original.stageId, pipelineId: original.pipelineId, priority: "medio", value: "620000.00", expectedCloseDate: "2026-12-15",
+      title: `${original.title} (cópia)`, owner: { id: pessoas.bruno.id }, client: original.client, archivedAt: null,
+    });
+    expect(copia.lead).toEqual(original.lead);
+    expect(copia.contact).toMatchObject({ name: "Juliana Prado", phone: "92988887777" });
+    expect(copia.contact?.id).not.toBe(original.contact?.id);
+    expect(copia.tags.map((t) => t.id)).toEqual(original.tags.map((t) => t.id));
+    expect(await prisma.activity.count({ where: { dealId: copia.id } })).toBe(0);
+    const atividades = (await prisma.activity.findMany({ where: { dealId: original.id }, select: { id: true } })).map((a) => a.id);
+    await prisma.activityRound.deleteMany({ where: { activityId: { in: atividades } } });
+    await prisma.activity.deleteMany({ where: { id: { in: atividades } } });
+    expect(await prisma.leadDocument.count({ where: { dealId: copia.id } })).toBe(0);
+    expect((await prisma.dealHistory.findMany({ where: { dealId: copia.id } })).map((h) => h.kind)).toEqual(["created"]);
+    expect(await prisma.eventLog.count({ where: { eventName: "commercial.deal.duplicated", entityId: copia.id } })).toBe(1);
+    await expect(negocios.duplicate(original.id, pessoas.forasteiro)).rejects.toBeInstanceOf(NaoEncontrado);
+    // Arquivado pode ser duplicado; a cópia nasce no quadro.
+    await negocios.archive(original.id, {}, pessoas.ana);
+    expect(await negocios.duplicate(original.id, pessoas.ana)).toMatchObject({ archivedAt: null, status: "open" });
+  });
+
   it(
     "a vendedora cria o lead com cliente e contato; todos com as telas concedidas o veem",
     async () => {

@@ -9,6 +9,7 @@ import {
   listDealsResponseSchema,
   problemasDaConversaoDoLead,
   problemasDoCadastro,
+  type ArchiveDealRequest,
   type BulkDealsRequest,
   type ConvertLeadRequest,
   type ConvertLeadResponse,
@@ -23,6 +24,7 @@ import {
   type ListDealsResponse,
   type LoseDealRequest,
   type MoveDealStageRequest,
+  type RestoreDealRequest,
   type SetDealPriorityRequest,
   type NomeDeEventoAuditavel,
   type TransferDealRequest,
@@ -44,7 +46,7 @@ import { lerPerfilDeProcesso } from "../pipelines/solar-profile.rules";
 import { lerProjetoSolar, prepararProjetoSolar } from "./solar-project.persistence";
 import { PrismaService } from "../prisma/prisma.service";
 import { NegociosRepository } from "./negocios.repository";
-import { foraDe } from "./negocios.rules";
+import { etapaDaCopia, foraDe, NEGOCIO_ARQUIVADO, problemaDaRestauracao, problemaDoArquivamento, tituloDaCopia } from "./negocios.rules";
 import { executarTransicaoNegocio, posicaoNaEtapa, registrarEntradaInicial, validarVersaoTransicao } from "./transicao-negocio.persistence";
 import { exigirAvancoSolar, garantirTarefaDoProcesso, papelNoProcesso, sincronizarResponsavelDasTarefas } from "../processo-solar/processo-solar.persistence";
 
@@ -99,10 +101,18 @@ function paraNegocio(linha: LinhaDeNegocio, acesso: AcessoComercial): DealDetail
     tags: [...linha.tags].sort((a, b) => a.tag.position - b.tag.position).map(({ tag }) => ({ id: tag.id, name: tag.name, color: tag.color })),
     stageEnteredAt: linha.stageEnteredAt.toISOString(),
     closedAt: linha.closedAt?.toISOString() ?? null,
+    archivedAt: linha.archivedAt?.toISOString() ?? null,
     lossReason: linha.lossReasonName,
     revisitOn: linha.revisitOn,
     createdAt: linha.createdAt.toISOString(),
   });
+}
+
+/** Cópia do registro sem as colunas que identificam a linha original. */
+function semIdentidade<T extends object, K extends keyof T>(linha: T, chaves: readonly K[]): Omit<T, K> {
+  const copia = { ...linha };
+  for (const chave of chaves) delete copia[chave];
+  return copia;
 }
 
 const invalido = (mensagem: string, campo: string, problema: string) => new RequisicaoInvalida(mensagem, [{ campo, problema }]);
@@ -173,7 +183,11 @@ export class PrismaNegociosRepository extends NegociosRepository {
   async list(query: ListDealsQuery, principal: AuthPrincipal): Promise<ListDealsResponse> {
     const pipeline = await this.pipelineVisivel(query.pipelineId, principal);
     const linhas = await this.prisma.comContexto((tx) => tx.deal.findMany({
-      where: { pipelineId: query.pipelineId, ...(query.status === "all" ? {} : { status: query.status }) },
+      where: {
+        pipelineId: query.pipelineId,
+        ...(query.status === "all" ? {} : { status: query.status }),
+        ...(query.archived === "include" ? {} : { archivedAt: query.archived === "only" ? { not: null } : null }),
+      },
       orderBy: [{ position: "asc" }, { id: "asc" }],
       take: 2000,
       include: DO_NEGOCIO,
@@ -275,6 +289,7 @@ export class PrismaNegociosRepository extends NegociosRepository {
         throw new EstadoInvalido("Este negócio foi alterado. Recarregue os dados antes de salvar.");
       }
       if (!negocio.profile) throw new NaoEncontrado(NEGOCIO_NAO_ENCONTRADO);
+      if (negocio.archivedAt) throw new EstadoInvalido(NEGOCIO_ARQUIVADO);
       const perfilFinal: PerfilDoLead = { ...negocio.profile, ...input.lead };
       const teraContato = input.contact !== undefined ? input.contact !== null : negocio.leadContactId !== null;
       const problemas = problemasDoCadastro({ ...perfilFinal, temContatos: teraContato });
@@ -458,6 +473,100 @@ export class PrismaNegociosRepository extends NegociosRepository {
     return this.ler(id, principal);
   }
 
+  async archive(id: string, input: ArchiveDealRequest, principal: AuthPrincipal): Promise<Deal> {
+    const { pipeline } = await this.negocioVisivel(id, principal);
+    await this.prisma.comContexto(async (tx) => {
+      await travarPipelines(tx, [pipeline.id]);
+      const atual = await this.negocioParaArquivo(tx, id, pipeline.id, input.version, principal);
+      const problema = problemaDoArquivamento(atual);
+      if (problema) throw new EstadoInvalido(problema);
+      const agora = new Date();
+      await tx.deal.update({ where: { id }, data: { archivedAt: agora, updatedAt: agora } });
+      await tx.dealHistory.create({ data: { dealId: id, kind: "archived", fromStageId: atual.stageId, fromStageName: atual.stage.name, actorId: principal.id, occurredAt: agora } });
+      await this.registrar(tx, "commercial.deal.archived", id, atual.pipeline.companyId, principal, { pipelineId: pipeline.id, stageId: atual.stageId, origin: input.origin ?? "api" });
+    });
+    return this.ler(id, principal);
+  }
+
+  async restore(id: string, input: RestoreDealRequest, principal: AuthPrincipal): Promise<Deal> {
+    const { pipeline } = await this.negocioVisivel(id, principal);
+    await this.prisma.comContexto(async (tx) => {
+      await travarPipelines(tx, [pipeline.id]);
+      const atual = await this.negocioParaArquivo(tx, id, pipeline.id, input.version, principal);
+      const problema = problemaDaRestauracao(atual, atual.pipeline.archivedAt !== null);
+      if (problema) throw new EstadoInvalido(problema);
+      const agora = new Date();
+      await tx.deal.update({ where: { id }, data: { archivedAt: null, updatedAt: agora } });
+      await tx.dealHistory.create({ data: { dealId: id, kind: "restored", toStageId: atual.stageId, toStageName: atual.stage.name, actorId: principal.id, occurredAt: agora } });
+      await this.registrar(tx, "commercial.deal.restored", id, atual.pipeline.companyId, principal, { pipelineId: pipeline.id, stageId: atual.stageId, origin: input.origin ?? "api" });
+    });
+    return this.ler(id, principal);
+  }
+
+  /**
+   * Cria um negócio novo e aberto com os dados do original: lead, contatos, etiquetas,
+   * unidades consumidoras, valor, previsão e campos do pipeline. Atividades, documentos,
+   * propostas, histórico e o andamento do projeto Solar não vão junto. Quem duplica
+   * vira o responsável da cópia.
+   */
+  async duplicate(id: string, principal: AuthPrincipal): Promise<Deal> {
+    const { pipeline } = await this.negocioVisivel(id, principal);
+    const novoId = await this.prisma.comContexto(async (tx) => {
+      await travarPipelines(tx, [pipeline.id]);
+      const atual = await this.pipelineVisivel(pipeline.id, principal, tx);
+      exigeOperacaoComercial(atual.acesso);
+      if (atual.archivedAt) throw new EstadoInvalido("Pipeline arquivado não recebe negócios novos.");
+      await tx.$queryRaw`SELECT id FROM deals WHERE id = ${id}::uuid FOR UPDATE`;
+      const original = await tx.deal.findUnique({
+        where: { id },
+        include: { profile: true, leadContacts: true, tags: true, consumerUnits: true },
+      });
+      if (!original || original.pipelineId !== pipeline.id) throw new NaoEncontrado(NEGOCIO_NAO_ENCONTRADO);
+      if (!original.profile) throw new EstadoInvalido("Este negócio não tem dados de lead para copiar.");
+      await this.garantirResponsavel(tx, principal.id);
+      const etapas = await tx.pipelineStage.findMany({ where: { pipelineId: pipeline.id }, orderBy: { position: "asc" }, select: { id: true, name: true } });
+      const papelOriginal = papelNoProcesso(atual.processProfile, original.stageId)?.role ?? null;
+      const etapaId = etapaDaCopia(etapas, original.stageId, papelOriginal !== null);
+      const etapa = etapas.find((item) => item.id === etapaId);
+      if (!etapa) throw new EstadoInvalido("A etapa do negócio não existe mais. Atualize a tela.");
+      const dealId = randomUUID();
+      const position = await posicaoNaEtapa(tx, etapa.id, undefined, undefined);
+      const perfil = semIdentidade(original.profile, ["dealId", "createdAt", "updatedAt"]);
+      const copia = await registrarEntradaInicial(tx, this.auditoria, principal, new Date(), {
+        id: dealId,
+        pipelineId: atual.id,
+        stageId: etapa.id,
+        position,
+        clientId: original.clientId,
+        ownerId: principal.id,
+        title: tituloDaCopia(original.title),
+        priority: original.priority,
+        value: original.value,
+        expectedCloseDate: original.expectedCloseDate,
+        customFields: original.customFields ?? Prisma.JsonNull,
+        createdById: principal.id,
+        tags: { create: original.tags.map((tag) => ({ tagId: tag.tagId })) },
+        consumerUnits: { create: original.consumerUnits.map((unidade) => ({ consumerUnitId: unidade.consumerUnitId })) },
+        profile: { create: perfil },
+      }, { companyId: atual.companyId, pipelineName: atual.name, stageName: etapa.name });
+      const idsDosContatos = new Map<string, string>();
+      for (const contato of original.leadContacts) {
+        const novo = await tx.leadContact.create({ data: { ...semIdentidade(contato, ["id", "dealId", "createdAt", "updatedAt"]), dealId: copia.id } });
+        idsDosContatos.set(contato.id, novo.id);
+      }
+      const selecionado = original.leadContactId ? idsDosContatos.get(original.leadContactId) : undefined;
+      if (selecionado) await tx.deal.update({ where: { id: copia.id }, data: { leadContactId: selecionado } });
+      const papelDaCopia = papelNoProcesso(atual.processProfile, etapa.id)?.role ?? null;
+      if (papelDaCopia) {
+        await exigirAvancoSolar(tx, copia.id, null, papelDaCopia);
+        await garantirTarefaDoProcesso(tx, principal, new Date(), { id: copia.id, ownerId: principal.id }, papelDaCopia, null);
+      }
+      await this.registrar(tx, "commercial.deal.duplicated", copia.id, atual.companyId, principal, { pipelineId: atual.id, stageId: etapa.id, sourceDealId: id });
+      return copia.id;
+    });
+    return this.ler(novoId, principal);
+  }
+
   async bulk(input: BulkDealsRequest, principal: AuthPrincipal): Promise<ListDealsResponse> {
     const acesso = await this.prisma.comContexto((tx) => lerAcessoComercial(tx, principal.id));
     const negocios = await this.prisma.comContexto((tx) => tx.deal.findMany({ where: { id: { in: input.dealIds } }, select: { id: true, pipelineId: true, stageId: true, status: true, ownerId: true } }));
@@ -476,8 +585,9 @@ export class PrismaNegociosRepository extends NegociosRepository {
       // Valida o lote inteiro depois dos locks, antes da primeira escrita.
       for (const id of [...new Set(input.dealIds)].sort()) await tx.$queryRaw`SELECT id FROM deals WHERE id = ${id}::uuid FOR UPDATE`;
       const acessoAtual = pipelineAtual.acesso;
-      const donos = await tx.deal.findMany({ where: { id: { in: input.dealIds }, pipelineId: pipeline.id }, select: { id: true, ownerId: true, version: true } });
+      const donos = await tx.deal.findMany({ where: { id: { in: input.dealIds }, pipelineId: pipeline.id }, select: { id: true, ownerId: true, version: true, archivedAt: true } });
       if (donos.length !== new Set(input.dealIds).size) throw new NaoEncontrado(NEGOCIO_NAO_ENCONTRADO);
+      if (donos.some((negocio) => negocio.archivedAt)) throw new EstadoInvalido(NEGOCIO_ARQUIVADO);
       exigeOperacaoComercial(acessoAtual);
       if (input.versions) for (const negocio of donos) {
         if (input.versions[negocio.id] === undefined) throw invalido("Informe a versão de todos os negócios selecionados.", "versions", "versão ausente");
@@ -645,12 +755,27 @@ export class PrismaNegociosRepository extends NegociosRepository {
     throw new Error("inalcançável");
   }
 
-  private async negocioAtual(tx: Prisma.TransactionClient, id: string, pipelineId: string, principal: AuthPrincipal) {
+  /** Arquivar e restaurar leem o negócio já travado, em qualquer situação, e conferem pipeline e versão. */
+  private async negocioParaArquivo(tx: Prisma.TransactionClient, id: string, pipelineId: string, versao: number | undefined, principal: AuthPrincipal) {
     await tx.$queryRaw`SELECT id FROM deals WHERE id = ${id}::uuid FOR UPDATE`;
-    const atual = await tx.deal.findUnique({ where: { id }, select: { id: true, pipelineId: true, stageId: true, status: true, ownerId: true, version: true } });
+    const atual = await tx.deal.findUnique({
+      where: { id },
+      select: { id: true, pipelineId: true, stageId: true, version: true, archivedAt: true, stage: { select: { name: true } }, pipeline: { select: { companyId: true, archivedAt: true } } },
+    });
     if (!atual) throw new NaoEncontrado(NEGOCIO_NAO_ENCONTRADO);
     exigeOperacaoComercial(await lerAcessoComercial(tx, principal.id));
     if (atual.pipelineId !== pipelineId) throw new EstadoInvalido("O negócio mudou de pipeline. Atualize a tela.");
+    validarVersaoTransicao(atual.version, versao);
+    return atual;
+  }
+
+  private async negocioAtual(tx: Prisma.TransactionClient, id: string, pipelineId: string, principal: AuthPrincipal) {
+    await tx.$queryRaw`SELECT id FROM deals WHERE id = ${id}::uuid FOR UPDATE`;
+    const atual = await tx.deal.findUnique({ where: { id }, select: { id: true, pipelineId: true, stageId: true, status: true, ownerId: true, version: true, archivedAt: true } });
+    if (!atual) throw new NaoEncontrado(NEGOCIO_NAO_ENCONTRADO);
+    exigeOperacaoComercial(await lerAcessoComercial(tx, principal.id));
+    if (atual.pipelineId !== pipelineId) throw new EstadoInvalido("O negócio mudou de pipeline. Atualize a tela.");
+    if (atual.archivedAt) throw new EstadoInvalido(NEGOCIO_ARQUIVADO);
     if (atual.status !== "open") throw new EstadoInvalido(SO_ABERTO);
     return atual;
   }
@@ -668,6 +793,7 @@ export class PrismaNegociosRepository extends NegociosRepository {
 
   private async negocioAberto(id: string, principal: AuthPrincipal) {
     const { negocio, pipeline } = await this.negocioVisivel(id, principal);
+    if (negocio.archivedAt) throw new EstadoInvalido(NEGOCIO_ARQUIVADO);
     if (negocio.status !== "open") throw new EstadoInvalido(SO_ABERTO);
     return { negocio, pipeline };
   }
@@ -675,7 +801,7 @@ export class PrismaNegociosRepository extends NegociosRepository {
   /** Visível a quem alcança o pipeline, independente do negócio estar aberto, ganho ou perdido. */
   private async negocioVisivel(id: string, principal: AuthPrincipal) {
     return this.prisma.comContexto(async (tx) => {
-    const negocio = await tx.deal.findUnique({ where: { id }, select: { id: true, pipelineId: true, stageId: true, ownerId: true, status: true } });
+    const negocio = await tx.deal.findUnique({ where: { id }, select: { id: true, pipelineId: true, stageId: true, ownerId: true, status: true, archivedAt: true } });
     if (!negocio) throw new NaoEncontrado(NEGOCIO_NAO_ENCONTRADO);
     const pipeline = await this.pipelineVisivel(negocio.pipelineId, principal, tx).catch((erro: unknown) => {
       if (erro instanceof NaoEncontrado) throw new NaoEncontrado(NEGOCIO_NAO_ENCONTRADO);

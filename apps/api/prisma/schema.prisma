@@ -1135,6 +1135,8 @@ enum DealEventKind {
   won
   lost
   transferred
+  archived
+  restored
 
   @@map("deal_event_kind")
 }
@@ -1179,6 +1181,8 @@ model Deal {
   priority          DealPriority?
   stageEnteredAt    DateTime            @default(now()) @map("stage_entered_at") @db.Timestamptz(6)
   closedAt          DateTime?           @map("closed_at") @db.Timestamptz(6)
+  /// Arquivado sai do quadro e das listas, mas guarda etapa, status e histórico; restaurar limpa a marca.
+  archivedAt        DateTime?           @map("archived_at") @db.Timestamptz(6)
   lossReasonId      String?             @map("loss_reason_id") @db.Uuid
   /// Nome do motivo no momento da perda: o motivo pode ser renomeado ou excluído depois.
   lossReasonName    String?             @map("loss_reason_name")
@@ -1200,6 +1204,7 @@ model Deal {
   history           DealHistory[]
 
   @@index([pipelineId, status])
+  @@index([pipelineId, archivedAt])
   @@index([stageId])
   @@index([stageId, position])
   @@index([clientId])

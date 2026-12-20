@@ -3251,8 +3251,40 @@
   },
   {
     "metodo": "POST",
+    "caminho": "/leads/:id/arquivar",
+    "controller": "NegociosController.archive",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.pipelines",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
     "caminho": "/leads/:id/converter",
     "controller": "NegociosController.convert",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.pipelines",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
+    "caminho": "/leads/:id/duplicar",
+    "controller": "NegociosController.duplicate",
     "acesso": "acesso",
     "papeis": [
       "tela:crm.pipelines",
@@ -3327,6 +3359,22 @@
     "metodo": "PATCH",
     "caminho": "/leads/:id/prioridade",
     "controller": "NegociosController.setPriority",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.pipelines",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
+    "caminho": "/leads/:id/restaurar",
+    "controller": "NegociosController.restore",
     "acesso": "acesso",
     "papeis": [
       "tela:crm.pipelines",

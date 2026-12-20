@@ -1,4 +1,5 @@
 import type {
+  ArchiveDealRequest,
   BulkDealsRequest,
   ConvertLeadRequest,
   ConvertLeadResponse,
@@ -15,6 +16,7 @@ import type {
   SetDealPriorityRequest,
   TransferDealRequest,
   UpdateLeadRequest,
+  RestoreDealRequest,
   WinDealRequest,
 } from "@plugga/shared";
 
@@ -33,5 +35,8 @@ export abstract class NegociosRepository {
   abstract win(id: string, input: WinDealRequest, principal: AuthPrincipal): Promise<Deal>;
   abstract lose(id: string, input: LoseDealRequest, principal: AuthPrincipal): Promise<Deal>;
   abstract transfer(id: string, input: TransferDealRequest, principal: AuthPrincipal): Promise<Deal>;
+  abstract archive(id: string, input: ArchiveDealRequest, principal: AuthPrincipal): Promise<Deal>;
+  abstract restore(id: string, input: RestoreDealRequest, principal: AuthPrincipal): Promise<Deal>;
+  abstract duplicate(id: string, principal: AuthPrincipal): Promise<Deal>;
   abstract bulk(input: BulkDealsRequest, principal: AuthPrincipal): Promise<ListDealsResponse>;
 }

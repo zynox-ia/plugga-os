@@ -11,7 +11,7 @@ import { valorNoHistorico } from "../pipelines/custom-fields.persistence";
 import { podeConfigurar } from "../pipelines/pipelines.rules";
 import { travarPipelines } from "../pipelines/travar-pipelines";
 import { exigirAvancoSolar, garantirTarefaDoProcesso, papelNoProcesso, sincronizarResponsavelDasTarefas } from "../processo-solar/processo-solar.persistence";
-import { hojeNoFuso, problemaDaPerda } from "./negocios.rules";
+import { hojeNoFuso, NEGOCIO_ARQUIVADO, problemaDaPerda } from "./negocios.rules";
 
 export type TransitionOrigin = DealTransitionOrigin | "lote" | "transferencia" | "configuracao" | "processo";
 type Base = { dealId: string; pipelineId: string; version: number };
@@ -102,7 +102,7 @@ export async function executarTransicaoNegocio(
   const actorType = principal.kind === "user" ? "user" : "agent";
   await travarPipelines(tx, [command.pipelineId, ...(command.kind === "transfer" ? [command.toPipelineId] : [])]);
   await tx.$queryRaw`SELECT id FROM deals WHERE id = ${command.dealId}::uuid FOR UPDATE`;
-  const atual = await tx.deal.findUnique({ where: { id: command.dealId }, select: { id: true, pipelineId: true, stageId: true, version: true, status: true, ownerId: true, customFields: true } });
+  const atual = await tx.deal.findUnique({ where: { id: command.dealId }, select: { id: true, pipelineId: true, stageId: true, version: true, status: true, ownerId: true, customFields: true, archivedAt: true } });
   if (!atual) throw new NaoEncontrado("Negócio não encontrado.");
   const acesso = await lerAcessoComercial(tx, principal.id);
   exigeOperacaoComercial(acesso);
@@ -112,7 +112,8 @@ export async function executarTransicaoNegocio(
   if (!origem) throw new NaoEncontrado("Pipeline não encontrado.");
   if (command.kind === "reallocate") {
     if (!podeConfigurar(acesso, principal.id, origem)) throw new AcessoNegado("É necessário acesso de gestão do CRM para configurar pipelines.");
-  } else if (atual.status !== "open") throw new EstadoInvalido("Este negócio já foi encerrado.");
+  } else if (atual.archivedAt) throw new EstadoInvalido(NEGOCIO_ARQUIVADO);
+  else if (atual.status !== "open") throw new EstadoInvalido("Este negócio já foi encerrado.");
 
   const destino = command.kind === "transfer" ? await tx.pipeline.findUnique({ where: { id: command.toPipelineId }, include: { stages: true, lossReasons: true } }) : origem;
   if (!destino) throw new NaoEncontrado("Pipeline não encontrado.");

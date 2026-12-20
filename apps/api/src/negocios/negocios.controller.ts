@@ -1,25 +1,31 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import {
+  archiveDealRequestSchema,
   bulkDealsRequestSchema,
   convertLeadRequestSchema,
   createDealRequestSchema,
+  duplicateDealRequestSchema,
   listDealsQuerySchema,
   loseDealRequestSchema,
   moveDealStageRequestSchema,
+  restoreDealRequestSchema,
   setDealPriorityRequestSchema,
   transferDealRequestSchema,
   winDealRequestSchema,
+  type ArchiveDealRequest,
   type BulkDealsRequest,
   type ConvertLeadRequest,
   type ConvertLeadResponse,
   type CreateDealRequest,
+  type DuplicateDealRequest,
   type Deal,
   type DealClientOptionsResponse,
   type ListDealsQuery,
   type ListDealsResponse,
   type LoseDealRequest,
   type MoveDealStageRequest,
+  type RestoreDealRequest,
   type SetDealPriorityRequest,
   type TransferDealRequest,
   type WinDealRequest,
@@ -128,5 +134,29 @@ export class NegociosController {
     @CurrentPrincipal() principal: AuthPrincipal,
   ): Promise<Deal> {
     return this.service.transfer(id, input, principal);
+  }
+
+  /** Tira o negócio do quadro sem apagar nada; ganho e perdido também podem ser arquivados. */
+  @Post(":id/arquivar")
+  @HttpCode(200)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  archive(@Param("id", ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(archiveDealRequestSchema)) input: ArchiveDealRequest, @CurrentPrincipal() principal: AuthPrincipal): Promise<Deal> {
+    return this.service.archive(id, input, principal);
+  }
+
+  /** Devolve o negócio arquivado à mesma etapa e posição. */
+  @Post(":id/restaurar")
+  @HttpCode(200)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  restore(@Param("id", ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(restoreDealRequestSchema)) input: RestoreDealRequest, @CurrentPrincipal() principal: AuthPrincipal): Promise<Deal> {
+    return this.service.restore(id, input, principal);
+  }
+
+  /** Cria um negócio novo e aberto com os dados deste, sem atividades, documentos nem histórico. */
+  @Post(":id/duplicar")
+  @HttpCode(201)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  duplicate(@Param("id", ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(duplicateDealRequestSchema)) _input: DuplicateDealRequest, @CurrentPrincipal() principal: AuthPrincipal): Promise<Deal> {
+    return this.service.duplicate(id, principal);
   }
 }

@@ -1,7 +1,7 @@
 import { createDealRequestSchema, loseDealRequestSchema } from "@plugga/shared";
 import { describe, expect, it } from "vitest";
 
-import { foraDe, hojeNoFuso, problemaDaPerda } from "./negocios.rules";
+import { etapaDaCopia, foraDe, hojeNoFuso, problemaDaPerda, problemaDaRestauracao, problemaDoArquivamento, tituloDaCopia } from "./negocios.rules";
 
 const ID = "00000000-0000-4000-8000-000000000001";
 
@@ -60,5 +60,31 @@ describe("contrato de criação do negócio", () => {
 
   it("aponta ids fora do permitido", () => {
     expect(foraDe(["a", "b"], ["a"])).toEqual(["b"]);
+  });
+});
+
+describe("arquivar, restaurar e duplicar negócio", () => {
+  it("arquiva qualquer situação, mas não duas vezes", () => {
+    expect(problemaDoArquivamento({ archivedAt: null })).toBeNull();
+    expect(problemaDoArquivamento({ archivedAt: new Date() })).toMatch(/já está arquivado/);
+  });
+
+  it("restaura só arquivado e só em pipeline ativo", () => {
+    expect(problemaDaRestauracao({ archivedAt: new Date() }, false)).toBeNull();
+    expect(problemaDaRestauracao({ archivedAt: null }, false)).toMatch(/não está arquivado/);
+    expect(problemaDaRestauracao({ archivedAt: new Date() }, true)).toMatch(/Reative o pipeline/);
+  });
+
+  it("título da cópia respeita o limite de 120 caracteres", () => {
+    expect(tituloDaCopia("Usina 75 kWp")).toBe("Usina 75 kWp (cópia)");
+    const longo = tituloDaCopia("x".repeat(120));
+    expect(longo).toHaveLength(120);
+    expect(longo.endsWith(" (cópia)")).toBe(true);
+  });
+
+  it("copia na mesma etapa; no Solar entra pela primeira", () => {
+    const etapas = [{ id: "a" }, { id: "b" }];
+    expect(etapaDaCopia(etapas, "b", false)).toBe("b");
+    expect(etapaDaCopia(etapas, "b", true)).toBe("a");
   });
 });
