@@ -76,8 +76,7 @@ test.describe("Clientes — cadastro único (PLU-268)", () => {
     await ficha.getByRole("button", { name: "Novo contato" }).click();
     const novo = page.getByRole("dialog", { name: "Adicionar contato" });
     await novo.getByLabel("Nome completo").fill("Juliana Prado");
-    await novo.getByRole("combobox", { name: "Setor" }).click();
-    await page.getByRole("option", { name: "Decisor", exact: true }).click();
+    await novo.getByLabel("Setor").fill("Decisor");
     await novo.getByRole("button", { name: "Adicionar contato" }).click();
     const juliana = ficha.getByRole("listitem", { name: "Contato Juliana Prado" });
     await expect(juliana.getByText("Principal", { exact: true })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
@@ -87,8 +86,13 @@ test.describe("Clientes — cadastro único (PLU-268)", () => {
     await page.getByRole("dialog", { name: "Adicionar contato" }).getByRole("button", { name: "Adicionar contato" }).click();
     const rodrigo = ficha.getByRole("listitem", { name: "Contato Rodrigo Lima" });
     await expect(rodrigo).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
+    // O Figma troca o contato principal pelo interruptor do modal Editar contato (não há "Tornar principal" no menu).
     await rodrigo.getByRole("button", { name: "Ações do contato Rodrigo Lima" }).click();
-    await page.getByRole("menuitem", { name: "Tornar principal" }).click();
+    await expect(page.getByRole("menuitem", { name: "Tornar principal" })).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "Editar contato" }).click();
+    const principal = page.getByRole("dialog", { name: "Editar contato" });
+    await principal.getByText("Contato principal", { exact: true }).click();
+    await principal.getByRole("button", { name: "Salvar alterações" }).click();
     await expect(rodrigo.getByText("Principal", { exact: true })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
     await expect(juliana.getByText("Principal", { exact: true })).toHaveCount(0);
 
@@ -192,5 +196,51 @@ test.describe("Clientes — cadastro único (PLU-268)", () => {
     await ficha.getByRole("button", { name: "Mais ações do cliente" }).click();
     await page.getByRole("menuitem", { name: "Reativar cliente" }).click();
     await expect(ficha.getByText("Ativo", { exact: true })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
+  });
+
+  test("registra anotação na Visão geral e a mostra com o histórico no Perfil", async ({ page }) => {
+    const ficha = await cadastrar(page, { nome: `Cliente E2E Anotação ${Date.now()}`, telefone: "(92) 99999-0003" });
+
+    const campo = ficha.getByRole("textbox", { name: "Adicionar anotação" });
+    await campo.fill("Prefere contato pelo WhatsApp");
+    await ficha.getByRole("button", { name: "Adicionar", exact: true }).click();
+    await expect(ficha.getByText("Prefere contato pelo WhatsApp", { exact: true })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
+    await expect(campo).toHaveValue("");
+
+    // A anotação é registro próprio: sobrevive a reabrir a ficha.
+    await page.reload();
+    await expect(page.getByRole("dialog", { name: /^Ficha de / }).getByText("Prefere contato pelo WhatsApp", { exact: true })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
+
+    await page.getByRole("dialog", { name: /^Ficha de / }).getByRole("tab", { name: "Perfil" }).click();
+    await expect(page.getByRole("heading", { name: "Histórico do cliente" })).toBeVisible();
+  });
+
+  test("exporta os dados do cliente em Excel (.xlsx) com as três abas do Figma", async ({ page }) => {
+    const ficha = await cadastrar(page, { nome: `Cliente E2E Exportar ${Date.now()}`, telefone: "(92) 99999-0004" });
+
+    await ficha.getByRole("button", { name: "Mais ações do cliente" }).click();
+    await page.getByRole("menuitem", { name: "Exportar dados" }).click();
+    const popup = page.getByRole("dialog", { name: "Exportar dados do cliente" });
+    await expect(popup.getByRole("combobox", { name: "Formato" })).toContainText("Excel (.xlsx)");
+    await expect(popup.getByRole("button", { name: "Exportar", exact: true })).toBeEnabled({ timeout: 30_000 });
+    const [arquivo] = await Promise.all([page.waitForEvent("download"), popup.getByRole("button", { name: "Exportar", exact: true }).click()]);
+    expect(arquivo.suggestedFilename()).toMatch(/^cliente-.+\.xlsx$/);
+    const caminho = await arquivo.path();
+    const { readFile } = await import("node:fs/promises");
+    const bytes = await readFile(caminho);
+    expect(bytes.subarray(0, 2).toString("latin1")).toBe("PK");
+    const texto = bytes.toString("utf8");
+    for (const aba of ["Dados cadastrais", "Projetos e propostas", "Contratos e financeiro"]) expect(texto).toContain(`<sheet name="${aba}"`);
+  });
+
+  test("o Editar perfil mostra só os campos do Figma", async ({ page }) => {
+    const ficha = await cadastrar(page, { nome: `Cliente E2E Perfil ${Date.now()}`, telefone: "(92) 99999-0005" });
+
+    await ficha.getByRole("button", { name: "Editar", exact: true }).click();
+    const formulario = ficha.getByRole("form", { name: "Editar perfil" });
+    for (const rotulo of ["Razão social", "CNPJ", "Telefone", "E-mail", "CEP", "Rua e número", "Complemento", "Bairro", "Cidade"]) await expect(formulario.getByLabel(rotulo, { exact: true })).toBeVisible();
+    await expect(formulario.getByRole("combobox", { name: "Tipo de pessoa" })).toBeVisible();
+    await expect(formulario.getByRole("combobox", { name: "Estado" })).toBeVisible();
+    for (const fora of ["Nome do cliente", "Observações", "Origem"]) await expect(formulario.getByLabel(fora)).toHaveCount(0);
   });
 });
