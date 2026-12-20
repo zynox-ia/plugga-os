@@ -1,18 +1,893 @@
-.campos { display: flex; flex-direction: column; gap: var(--space-md); min-width: 0; margin: 0; padding: 0; border: 0; }
-.grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md); }
-.ajuda { margin: 0; color: var(--ui-muted); font-size: 12px; line-height: 1.5; }
-.barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-md); }
-.barra h3 { margin: 0; font-size: 16px; font-weight: 500; }
-.acoes { display: flex; flex-wrap: wrap; gap: 8px; }
-.lista { display: grid; gap: var(--space-md); margin: 0; padding: 0; list-style: none; }
-.atividade { display: grid; gap: 12px; padding: var(--space-md); border: 1px solid var(--ui-divider); border-radius: var(--radius-md); background: var(--ui-surface); }
-.atividade h4 { margin: 0; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
-.atividade:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
-.atividade p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
-.meta { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--ui-muted); font-size: 12px; line-height: 1.5; }
-.atrasada { color: var(--ui-danger); }
-.bloco { display: grid; gap: var(--space-md); }
-.bloco h4 { margin: 0; font-size: 14px; font-weight: 500; }
-.historico { display: grid; gap: var(--space-md); padding-left: 20px; }
-.historico li { padding-left: 4px; }
-@media (max-width: 600px) { .grade { grid-template-columns: minmax(0, 1fr); } }
+/* ==========================================================================
+   CRM / 03C · Tarefas · modais da aba (arquivo Plugga OS — Design)
+   Nova tarefa: desktop 209:53634 · mobile 209:53863 · Prazo aberto 212:56405 / 212:57803
+   Tipo aberto 321:296276 / 321:296540 · Sem prazo 212:60044 / 212:60317.
+   Editar, Concluir e Histórico (sem frame próprio) usam o mesmo modal.
+   Syne em tudo: 600 em título, rótulos e botões, 400 em texto e valores.
+   ========================================================================== */
+
+.dialogo:global(.modal) {
+  --font-general-sans: var(--font-base);
+  --font-articulat: var(--font-base);
+  --font-roobert: var(--font-base);
+  /* O <dialog> modal do navegador limita a largura a 100% - 6px - 2em; no mobile isso tirava 6 px dos 358 do Figma. */
+  width: min(512px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 0;
+  border-radius: 28px;
+  color: #003333;
+  background: #ffffff;
+  box-shadow: 0 24px 64px rgba(0, 20, 20, 0.22);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+  overflow: hidden;
+}
+
+.dialogo:global(.modal)::backdrop {
+  background: rgba(0, 20, 20, 0.32);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.dialogo > :global(.modal-conteudo) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: hidden;
+}
+
+:where(.dialogo) :where(h2, h3, p, label, legend, strong, span, button, input, textarea, li, time) {
+  font-family: var(--font-base), sans-serif;
+  letter-spacing: normal;
+}
+
+.dialogo h2,
+.dialogo p { margin: 0; }
+
+.formulario {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Alça da folha: só no mobile. */
+.formulario::before { display: none; }
+
+/* ---------- Cabeçalho ---------- */
+
+.cabecalho {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 16px;
+  padding: 22px 24px 18px;
+}
+
+.icone {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  color: #005151;
+  background: #e0f6f1;
+}
+
+.titulos {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.titulos h2 {
+  overflow: hidden;
+  color: #003333;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 30px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.titulos p {
+  color: #596e6e;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.fechar {
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  align-self: flex-start;
+  width: 40px;
+  height: 40px;
+  margin-top: 5px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 12px;
+  color: #003333;
+  background: rgba(255, 255, 255, 0.62);
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.fechar:hover { background: #eff9f9; }
+
+.fechar:focus-visible,
+.cancelar:focus-visible,
+.salvar:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+/* ---------- Corpo ---------- */
+
+.corpo {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 24px 24px;
+  border: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.corpo::-webkit-scrollbar { display: none; }
+
+.par {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.parPrazo { grid-template-columns: minmax(0, 1fr) 200px; }
+
+.alerta {
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #b42318;
+  background: #fdecea;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.6px;
+}
+
+.somenteLeitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.checagem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #003333;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.checagem input {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #007c5f;
+}
+
+.checagem input:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+.secao {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid #cadcdb;
+  border-radius: 16px;
+}
+
+.secao h3 {
+  margin: 0;
+  color: #003333;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* Grupo de campos da tarefa (Nova, Editar e Próxima tarefa). */
+.campos {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* ---------- Campos que abrem (Plugga/Campo com seta) ---------- */
+
+.gatilho {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 46px;
+  padding: 0 16px;
+  border: 1px solid #afc2c2;
+  border-radius: 12px;
+  color: #003333;
+  background: #ffffff;
+  font: 400 14px/20px var(--font-base), sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.gatilho:hover:not(:disabled) { border-color: #8ca6a6; }
+
+.gatilho[data-state="open"],
+.gatilho:focus-visible {
+  outline: 0;
+  border-color: #00af88;
+  box-shadow: 0 0 0 3px rgba(0, 175, 136, 0.14);
+}
+
+.gatilho[aria-invalid="true"] { border-color: #b42318; }
+.gatilho:disabled { background: #f6fbfb; cursor: not-allowed; }
+
+.gatilhoPessoa { padding: 0 16px 0 8px; }
+
+.iconeDoCampo,
+.seta {
+  display: grid;
+  flex: 0 0 20px;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: #596e6e;
+}
+
+.valor {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: #003333;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vazio {
+  flex: 1 1 0;
+  padding-left: 8px;
+  color: #8ca6a6;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+.pessoa {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.avatarDaCaixa {
+  display: grid;
+  flex: 0 0 36px;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  color: #003333;
+  background: #eff9f9;
+}
+
+.pessoaTexto {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.pessoaNome {
+  overflow: hidden;
+  color: #003333;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 16.8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pessoaEmail {
+  overflow: hidden;
+  color: #596e6e;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Lista que abre sob o campo (Figma 321:297746) ---------- */
+
+.lista {
+  z-index: 100;
+  box-sizing: border-box;
+  width: var(--radix-select-trigger-width);
+  max-height: min(320px, var(--radix-select-content-available-height));
+  overflow: hidden;
+  border: 1px solid #cadcdb;
+  border-radius: 14px;
+  color: #003333;
+  background: #ffffff;
+  box-shadow: 0 12px 24px rgba(0, 20, 20, 0.14);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+}
+
+.listaPessoas { min-width: 250px; }
+
+.listaItens {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+}
+
+.listaVazia {
+  padding: 10px;
+  color: #596e6e;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.6px;
+}
+
+.opcao {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 37px;
+  padding: 10px;
+  border-radius: 10px;
+  color: #003333;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 16.8px;
+  outline: 0;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 140ms ease;
+}
+
+.opcaoPessoa { padding: 6px 10px; }
+
+.opcao[data-highlighted] { background: rgba(0, 175, 136, 0.08); }
+.opcao[data-state="checked"] { background: #eff9f9; font-weight: 600; }
+.opcao[data-state="checked"][data-highlighted] { background: rgba(0, 175, 136, 0.08); }
+.opcaoPessoa[data-state="checked"] { font-weight: 400; }
+
+.opcaoIcone {
+  display: grid;
+  flex: 0 0 16px;
+  place-items: center;
+  color: #596e6e;
+}
+
+.opcao[data-state="checked"] .opcaoIcone { color: #007c5f; }
+
+.opcaoMarca {
+  display: grid;
+  flex: 0 0 16px;
+  place-items: center;
+  margin-left: auto;
+  color: #007c5f;
+}
+
+/* ---------- Prazo: data, calendário e horário (Figma 213:62911) ---------- */
+
+.caixaPrazo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 46px;
+  padding: 0 12px 0 16px;
+  border: 1px solid #afc2c2;
+  border-radius: 12px;
+  background: #ffffff;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.caixaPrazo:hover:not([data-desabilitado]) { border-color: #8ca6a6; }
+
+.caixaPrazo:focus-within {
+  border-color: #00af88;
+  box-shadow: 0 0 0 3px rgba(0, 175, 136, 0.14);
+}
+
+.caixaPrazo[data-invalido="true"] { border-color: #b42318; }
+.caixaPrazo[data-desabilitado] { background: #f6fbfb; cursor: not-allowed; }
+
+.iconeDoPrazo {
+  display: grid;
+  flex: 0 0 20px;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: #596e6e;
+  background: transparent;
+  cursor: pointer;
+}
+
+.iconeDoPrazo:disabled { cursor: not-allowed; }
+
+.iconeDoPrazo:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+.entradaDoDia,
+.entradaDaHora {
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: #003333;
+  background: transparent;
+  font: 400 14px/20px var(--font-base), sans-serif;
+  font-synthesis: none;
+}
+
+.entradaDoDia { flex: 1 1 0; }
+.entradaDaHora { flex: 0 0 40px; width: 40px; text-align: right; }
+
+.entradaDoDia::placeholder,
+.entradaDaHora::placeholder { color: #8ca6a6; opacity: 1; }
+
+.divisorDoPrazo {
+  flex: 0 0 1px;
+  width: 1px;
+  height: 16px;
+  margin: 0 -6px;
+  background: #cadcdb;
+}
+
+.painelDoPrazo {
+  z-index: 100;
+  box-sizing: border-box;
+  width: 256px;
+  overflow: hidden;
+  border: 1px solid #cadcdb;
+  border-radius: 16px;
+  color: #003333;
+  background: #ffffff;
+  box-shadow: 0 12px 24px rgba(0, 20, 20, 0.14);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+}
+
+.painelDoPrazo:focus { outline: 0; }
+
+.calendarioRaiz {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px 10px;
+}
+
+.calendarioMeses {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.calendarioMes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.calendarioTopo {
+  display: flex;
+  align-items: center;
+  height: 28px;
+}
+
+.calendarioRotulo {
+  color: #003333;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 16.8px;
+}
+
+.calendarioNavegacao {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  gap: 4px;
+}
+
+.calendarioSeta {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: #003333;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.calendarioSeta:hover { background: #eff9f9; }
+
+.calendarioSeta:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 1px;
+}
+
+.calendarioGrade {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: auto;
+  min-width: 0;
+  border-collapse: separate;
+}
+
+.calendarioGrade > thead,
+.calendarioGrade > tbody { display: block; }
+
+.calendarioSemana,
+.calendarioLinha {
+  display: grid;
+  grid-template-columns: repeat(7, 30px);
+  gap: 3px;
+}
+
+.calendarioSemanas {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.calendarioGrade .calendarioDiaDaSemana {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  color: #8c96a6;
+  background: transparent;
+  font-family: var(--font-base), sans-serif;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 13.2px;
+  letter-spacing: normal;
+  text-align: center;
+  text-transform: none;
+}
+
+/* O globals.css estiliza table, th, td e tbody tr:hover: aqui a grade do calendário é só da tarefa. */
+.calendarioGrade .calendarioDia,
+.calendarioGrade .calendarioLinha:hover .calendarioDia {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.calendarioBotao {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: #003333;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.4px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.calendarioBotao:hover { background: #eff9f9; }
+
+.calendarioBotao:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 1px;
+}
+
+.calendarioHoje .calendarioBotao::after {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #007c5f;
+}
+
+.calendarioEscolhido .calendarioBotao,
+.calendarioEscolhido .calendarioBotao:hover {
+  color: #ffffff;
+  background: #003333;
+}
+
+.calendarioEscolhido.calendarioHoje .calendarioBotao::after { background: #ffffff; }
+
+.calendarioFora { visibility: hidden; }
+
+.atalhosDoPrazo {
+  display: flex;
+  gap: 6px;
+  padding: 8px 14px 10px;
+  border-top: 1px solid #cadcdb;
+}
+
+.atalho {
+  flex: 1 1 0;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: #003333;
+  background: #eff9f9;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 15px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.atalho:hover { background: #d9f2e8; }
+
+.atalho:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 1px;
+}
+
+/* ---------- Rodapé ---------- */
+
+.rodape {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px 20px;
+}
+
+.cancelar {
+  height: 36px;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  color: #007c5f;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.cancelar:hover:not(:disabled) { background: #eff9f9; }
+.cancelar:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.salvar {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  color: #ffffff;
+  background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%);
+  box-shadow: 0 4px 12px rgba(0, 20, 20, 0.1);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: box-shadow 200ms ease;
+}
+
+/* Hover escurece o próprio degradê. */
+.salvar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #003333 0%, #00af88 100%);
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+.salvar:hover:not(:disabled)::before { opacity: 1; }
+.salvar:hover:not(:disabled) { box-shadow: 0 6px 16px rgba(0, 20, 20, 0.16); }
+.salvar:disabled { opacity: 0.5; cursor: not-allowed; }
+.salvar[aria-busy="true"] { cursor: progress; }
+
+/* ---------- Histórico ---------- */
+
+.historico {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entrada {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid #cadcdb;
+  border-radius: 12px;
+}
+
+.entrada strong {
+  color: #003333;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.entrada p,
+.entrada span {
+  color: #596e6e;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.5px;
+  overflow-wrap: anywhere;
+}
+
+.entrada .resultado {
+  margin-top: 4px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  color: #007c5f;
+  background: #edfaf5;
+}
+
+.estadoDoHistorico {
+  color: #596e6e;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.7px;
+}
+
+.secundario {
+  align-self: flex-start;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid #cadcdb;
+  border-radius: 10px;
+  color: #003333;
+  background: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.secundario:hover { background: #eff9f9; }
+
+.secundario:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+/* ---------- Mobile (209:53863): folha com alça, campos empilhados ---------- */
+
+@media (max-width: 640px) {
+  .dialogo:global(.modal) {
+    width: calc(100vw - 32px);
+    border-radius: 24px;
+  }
+
+  .dialogo:global(.modal)::backdrop { background: rgba(0, 20, 20, 0.36); }
+
+  .formulario::before {
+    content: "";
+    display: block;
+    flex: 0 0 4px;
+    width: 40px;
+    margin: 10px auto 4px;
+    border-radius: 2px;
+    background: #cadcdb;
+  }
+
+  .cabecalho {
+    gap: 12px;
+    padding: 8px 16px 14px;
+  }
+
+  .titulos h2 {
+    font-size: 22px;
+  }
+
+  .titulos p { font-size: 12px; }
+
+  .fechar { margin-top: 0; }
+
+  .corpo {
+    gap: 12px;
+    padding: 4px 16px 16px;
+  }
+
+  .campos { gap: 12px; }
+
+  .par,
+  .parPrazo {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .rodape {
+    justify-content: space-between;
+    padding: 12px 16px 16px;
+  }
+}
+
+/* O Figma não mostra a alça de redimensionar na caixa de notas. */
+.dialogo .corpo textarea { resize: none; }
