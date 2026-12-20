@@ -98,7 +98,7 @@ function GanhoGenerico({ pipeline, negocio, origem = "quadro", aoConcluir, aoFec
  * Perdido exige motivo; se o motivo pede, a data para voltar a falar com o cliente.
  * Pop-up de confirmação (Figma 245:101153 desktop, 245:101233 mobile): ícone de perigo, motivo, observação.
  */
-export function PerdaDoNegocio({ pipeline, negocio, origem = "quadro", aoConcluir, aoFechar }: Props) {
+export function PerdaDoNegocio({ pipeline, negocio, origem = "quadro", aoConcluir, aoFechar, sobreFicha = false }: Props & { /** Aberto por cima da ficha do lead (Figma 03A): fundo mais escuro. Também vale quando a origem é "ficha". */ sobreFicha?: boolean }) {
   const [motivoId, setMotivoId] = useState<string | null>(null);
   const [revisita, setRevisita] = useState("");
   const [nota, setNota] = useState("");
@@ -132,6 +132,7 @@ export function PerdaDoNegocio({ pipeline, negocio, origem = "quadro", aoConclui
       acaoDesabilitada={enviando || semMotivos}
       aoConfirmar={() => void confirmar()}
       aoVoltar={aoFechar}
+      sobreFicha={sobreFicha || origem === "ficha"}
     >
       {semMotivos ? (
         <ErroSolar>Este pipeline ainda não tem motivos de perda. Peça ao gestor para cadastrá-los em Configurar pipelines.</ErroSolar>

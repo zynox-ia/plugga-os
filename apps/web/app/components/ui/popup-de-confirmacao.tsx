@@ -29,6 +29,7 @@ export function PopupDeConfirmacao({
   aoConfirmar,
   aoVoltar,
   acaoDesabilitada = false,
+  sobreFicha = false,
   children,
 }: {
   titulo: string;
@@ -45,13 +46,15 @@ export function PopupDeConfirmacao({
   aoConfirmar: () => void;
   aoVoltar: () => void;
   acaoDesabilitada?: boolean;
+  /** Aberto por cima de outro modal (a ficha do lead): fundo mais escuro, como no Figma 03A. */
+  sobreFicha?: boolean;
   /** Campo extra entre o item e as ações (ex.: o destino dos negócios ao excluir uma etapa). */
   children?: ReactNode;
 }) {
   const Icone = icone ?? ICONE_DO_TOM[tom];
   const IconeDaAcao = iconeDaAcao ?? Icone;
   return (
-    <Modal rotulo={titulo} largura="estreita" className={estilos.popup} saidaAnimada={false} aoFechar={aoVoltar}>
+    <Modal rotulo={titulo} largura="estreita" className={`${estilos.popup}${sobreFicha ? ` ${estilos.sobreFicha}` : ""}`} saidaAnimada={false} aoFechar={aoVoltar}>
       <div className={estilos.corpo} data-tom={tom}>
         <span className={estilos.icone} aria-hidden="true"><Icone size={26} strokeWidth={1.3} absoluteStrokeWidth /></span>
         <button type="button" className={estilos.fechar} aria-label="Fechar" onClick={aoVoltar}>

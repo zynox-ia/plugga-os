@@ -23,6 +23,11 @@
   backdrop-filter: none;
 }
 
+/* Aberto por cima de outro modal (a ficha do lead): "Fundo do pop-up" do Figma 03A, #001414 a 45%. */
+.popup:global(.modal).sobreFicha::backdrop {
+  background: rgba(0, 20, 20, 0.45);
+}
+
 .popup > :global(.modal-conteudo) {
   max-height: none;
   overflow: visible;
