@@ -48,7 +48,7 @@ export function EnvioDocumentosModal({ leadId, arquivos, aoFechar, aoEnviar, aoR
   return <Modal rotulo="Enviar documentos" aoFechar={() => { if (!emEnvio.current) aoFechar(); }} saidaAnimada={false} className={estilos.dialogo}>
     <header className={estilos.cabecalho}>
       <span className={estilos.icone} aria-hidden="true"><Upload size={22} {...ICONE} /></span>
-      <div className={estilos.titulo}><h2>Enviar documentos</h2><p>Confira os arquivos antes de adicionar ao lead.</p></div>
+      <div className={estilos.titulo}><h2>Enviar documentos</h2><p>Confira os arquivos do lead.</p></div>
       <FecharModal>{(fechar) => <button type="button" className={estilos.fechar} aria-label="Fechar" disabled={enviando} onClick={fechar}><X size={18} {...ICONE} /></button>}</FecharModal>
     </header>
     <div className={estilos.corpo}>

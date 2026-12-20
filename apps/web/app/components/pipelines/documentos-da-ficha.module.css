@@ -295,7 +295,7 @@
   .menuAncora { display: block; }
   .nome { white-space: normal; overflow: visible; }
   .linha { align-items: flex-start; }
-  .vazio { min-height: 360px; }
-  .vazioTexto h3 { font-size: 16px; line-height: 19.2px; }
-  .vazioTexto p { font-size: 13px; line-height: 15.6px; }
+  .vazio { min-height: 506px; }
+  .vazioTexto h3 { font-size: 18px; line-height: 21.6px; }
+  .vazioTexto p { font-size: 14px; line-height: 16.8px; }
 }

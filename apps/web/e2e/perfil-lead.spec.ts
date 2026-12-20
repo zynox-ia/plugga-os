@@ -39,7 +39,7 @@ test("perfil aplica máscaras ao digitar, valida e persiste a qualificação sem
   await expect(modal.getByLabel(/CPF|CNPJ|Razão social|Instagram|Origem do lead/i)).toHaveCount(0);
   await modal.getByLabel("Empresa", { exact: true }).fill("Empresa comercial de teste");
   await modal.getByLabel("Cargo / função do contato", { exact: true }).fill("Gerente comercial");
-  const celular = modal.getByLabel("Celular / WhatsApp", { exact: true });
+  const celular = modal.getByLabel(/^Celular \/ WhatsApp/);
   await celular.pressSequentially("11988887777");
   await expect(celular).toHaveValue("(11) 98888-7777");
   const fixo = modal.getByLabel("Telefone fixo", { exact: true });

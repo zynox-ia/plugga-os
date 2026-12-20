@@ -53,7 +53,7 @@ function EdicaoDocumentoModal({ documento, edicao, aoAlterar, ocupado, erro, aoS
   return <Modal rotulo="Editar documento" aoFechar={() => { if (!ocupado) aoFechar(); }} saidaAnimada={false} className={modal.dialogo}>
     <header className={modal.cabecalho}>
       <span className={modal.icone} aria-hidden="true"><Pencil size={22} {...ICONE} /></span>
-      <div className={modal.titulo}><h2>Editar documento</h2><p>Ajuste o nome e a categoria deste arquivo.</p></div>
+      <div className={modal.titulo}><h2>Editar documento</h2><p>Edite o nome e a categoria.</p></div>
       <FecharModal>{(fechar) => <button type="button" className={modal.fechar} aria-label="Fechar" disabled={ocupado} onClick={fechar}><X size={18} {...ICONE} /></button>}</FecharModal>
     </header>
     <form className={modal.corpo} onSubmit={(evento) => { evento.preventDefault(); aoSalvar(); }}>
@@ -181,7 +181,7 @@ export function DocumentosDoLead({ id, ativo, aoRascunho, aoOcupar, aoAtualizar 
     {erro ? <div role="alert" className={estilos.erro}>{erro} <button type="button" className={estilos.botaoSecundario} disabled={ocupado || carregando} onClick={() => void carregar()}>Atualizar documentos</button></div> : null}
     {vazio ? <div className={estilos.vazio} data-dropzone="documentos">
       <span className={estilos.vazioIcone} aria-hidden="true"><FolderOpen size={20} {...ICONE} /></span>
-      <div className={estilos.vazioTexto}><h3>Nenhum documento enviado</h3><p>{arrastando ? "Solte os arquivos aqui." : "Envie arquivos relacionados a este lead."}</p></div>
+      <div className={estilos.vazioTexto}><h3>Nenhum documento enviado</h3><p>{arrastando ? "Solte os arquivos aqui." : "Envie aqui os arquivos relacionados a este lead."}</p></div>
       <button type="button" className={estilos.botaoPrimario} disabled={ocupado} onClick={abrirSelecao}><Upload size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Enviar documentos</button>
     </div> : carregado ? <>
       <header className={estilos.cabecalho}>
