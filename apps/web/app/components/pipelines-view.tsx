@@ -16,6 +16,8 @@ import { ConfiguracaoDePipelines } from "./pipelines/configuracao-de-pipelines";
 import { FiltrosDoFunilModal } from "./pipelines/filtros-do-pipeline";
 import { moverCartao } from "./pipelines/arrasto-kanban";
 import { GanhoDoNegocio, PerdaDoNegocio } from "./pipelines/encerrar-negocio";
+import { RetornarEtapaSolar } from "./pipelines/retornar-etapa-solar";
+import { ehRetornoSolar } from "../lib/processo-solar";
 import { Icone } from "./pipelines/icones";
 import { EscolhaDeClienteNaConversao, SucessoDaConversao } from "./pipelines/modal-conversao-lead";
 import { EditarLeadModal, NovoNegocio } from "./pipelines/novo-negocio";
@@ -94,6 +96,7 @@ export function PipelinesView({
   const [criando, setCriando] = useState<{ etapaId?: string } | null>(null);
   const [editandoLead, setEditandoLead] = useState<Deal | null>(null);
   const [encerrando, setEncerrando] = useState<Encerramento | null>(null);
+  const [retornando, setRetornando] = useState<{ negocio: Deal; etapaId: string; origem: DealTransitionOrigin } | null>(null);
   const [convertendo, setConvertendo] = useState<Conversao | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
@@ -193,6 +196,8 @@ export function PipelinesView({
     },
     async moverEtapa(negocio, etapaId, antesDeId, origem = "quadro", aoRecusar) {
       if (movimentoPendente.current) return null;
+      // Processo Solar: voltar de etapa pede confirmação (Retornar etapa, Figma 245:119415); o arrasto volta sozinho.
+      if (selecionado && ehRetornoSolar(selecionado, negocio, etapaId)) { setRetornando({ negocio, etapaId, origem }); return null; }
       const mudouEtapa = negocio.stageId !== etapaId;
       if (!mudouEtapa && antesDeId === undefined) return negocio;
       movimentoPendente.current = true;
@@ -421,6 +426,9 @@ export function PipelinesView({
         />
       ) : null}
 
+      {retornando && selecionado ? (
+        <RetornarEtapaSolar pipeline={selecionado} negocio={retornando.negocio} etapaDestinoId={retornando.etapaId} origem={retornando.origem} aoConcluir={(negocio) => { setRetornando(null); confirmado([negocio]); }} aoFechar={() => setRetornando(null)} />
+      ) : null}
       {encerrando?.tipo === "ganho" && selecionado ? (
         <GanhoDoNegocio pipeline={selecionado} negocio={encerrando.negocio} origem={encerrando.origem} aoConcluir={concluir} aoFechar={() => setEncerrando(null)} />
       ) : null}
