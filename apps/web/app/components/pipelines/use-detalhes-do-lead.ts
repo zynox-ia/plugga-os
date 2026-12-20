@@ -61,6 +61,13 @@ export function useDetalhesDoLead(id: string, pipelineId: string, aoAtualizar: (
     setSucesso(false);
   }
 
+  /** Marca um campo como inválido antes de enviar (ex.: obrigatório só na edição do Perfil). */
+  function invalidarCampo(campo: string, mensagem: string) {
+    setSucesso(false);
+    setErrosCampos({ [campo]: mensagem });
+    setErro("Confira os campos destacados nas abas Perfil e Oportunidade.");
+  }
+
   async function salvar(rascunhoAtual = rascunho) {
     if (!original || !rascunhoAtual || !negocio || salvando || conflito || rascunhosIguais(original, rascunhoAtual)) return false;
     setErro(null);
@@ -95,5 +102,5 @@ export function useDetalhesDoLead(id: string, pipelineId: string, aoAtualizar: (
     return true;
   }
 
-  return { negocio, rascunho, setRascunho, carregando, carregar, salvando, salvar, limparValidacao, erro, errosCampos, conflito, sucesso, alterado, revisao };
+  return { negocio, rascunho, setRascunho, carregando, carregar, salvando, salvar, invalidarCampo, limparValidacao, erro, errosCampos, conflito, sucesso, alterado, revisao };
 }

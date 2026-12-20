@@ -1,7 +1,7 @@
 "use client";
 
 import type { Deal, DealTransitionOrigin, Pipeline, PipelinePerson } from "@plugga/shared";
-import { BriefcaseBusiness, ClipboardList, FolderKanban, FolderOpen, History, LayoutDashboard, ListTodo, Save, UserRound } from "lucide-react";
+import { ClipboardList, FolderOpen, History, Kanban, LayoutDashboard, ListTodo, Save, UserRound } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { tarefasHabilitadas } from "../../lib/tarefas-habilitadas";
 import { proximaAtividade } from "../../lib/proxima-atividade";
@@ -33,8 +33,8 @@ function secoesDoLead(pipeline: Pipeline) {
     { id: "tarefas", titulo: "Tarefas", descricao: "Atividades e acompanhamento do lead", icone: ListTodo },
     { id: "proposta", titulo: "Propostas", descricao: "Propostas comerciais", icone: ClipboardList },
     solar
-      ? { id: "projetos", titulo: "Projetos", descricao: "Projetos Solar deste lead", icone: FolderKanban }
-      : { id: "oportunidade", titulo: "Oportunidade", descricao: "Estrutura do negócio e valores", icone: BriefcaseBusiness },
+      ? { id: "projetos", titulo: "Projetos", descricao: "Projetos Solar deste lead", icone: Kanban }
+      : { id: "oportunidade", titulo: "Projetos", descricao: "Estrutura do negócio e valores", icone: Kanban },
     { id: "historico", titulo: "Histórico", descricao: "Linha do tempo e autoria das alterações", icone: History },
     { id: "documentos", titulo: "Documentos", descricao: "Arquivos e documentos categorizados", icone: FolderOpen },
   ] as const).filter((secao) => secao.id !== "tarefas" || TAREFAS_HABILITADAS);
@@ -139,6 +139,7 @@ export function DetalhesDoLeadModal({ negocioId, revisaoExterna = 0, pipeline, r
     inicioEdicao.current = null; setPerfilEditando(false);
   }
   async function salvarAlteracoes() {
+    if (perfilEditando && rascunho && !rascunho.lead.phone?.trim()) { detalhe.invalidarCampo("lead.phone", "Informe o celular / WhatsApp."); return; }
     if (await detalhe.salvar()) { setPerfilEditando(false); inicioEdicao.current = null; }
   }
   function executar(acao: (negocio: Deal, origem?: DealTransitionOrigin) => void) {
@@ -158,14 +159,6 @@ export function DetalhesDoLeadModal({ negocioId, revisaoExterna = 0, pipeline, r
     setAcaoPendente(false);
     if (atualizado) await detalhe.carregar();
     else setErroAcao(motivo);
-  }
-  async function prioridade(valor: Deal["priority"]) {
-    if (!negocio || ocupado || alterado) return;
-    setAcaoPendente(true); setErroAcao(null);
-    const atualizado = await acoes.definirPrioridade(negocio, valor);
-    setAcaoPendente(false);
-    if (atualizado) await detalhe.carregar();
-    else setErroAcao("Não foi possível alterar a prioridade. Tente novamente.");
   }
   function navegar(evento: KeyboardEvent<HTMLDivElement>) {
     const indiceFocado = botoes.current.findIndex((botao) => botao === evento.target);
@@ -192,13 +185,10 @@ export function DetalhesDoLeadModal({ negocioId, revisaoExterna = 0, pipeline, r
     mover: () => executar(acoes.escolherEtapa ?? acoes.transferir),
     duplicar: acoes.duplicar ? () => executar(acoes.duplicar!) : undefined,
     arquivar: acoes.arquivar ? () => executar(acoes.arquivar!) : undefined,
-    converter: acoes.converter ? () => executar(acoes.converter!) : undefined,
-    convertendo: Boolean(acoes.convertendoId),
-    prioridade: (valor) => void prioridade(valor),
   };
 
   return <Modal rotulo="Detalhes do lead" aoFechar={() => pedirSaida()} saidaAnimada={podeSairDireto} largura="larga" className={casca.dialogo}>
-    <CabecalhoDoLead negocio={negocio} pipeline={pipeline} naVisaoGeral={secao === "resumo"} noPerfil={secao === "lead"} editandoPerfil={perfilEditando} ocupado={ocupado} alterado={alterado}
+    <CabecalhoDoLead negocio={negocio} pipeline={pipeline} naVisaoGeral={secao === "resumo"} noPerfil={secao === "lead"} editandoPerfil={perfilEditando} ocupado={ocupado}
       bloqueioDeFechar={detalhe.salvando || docsOcupados || propostasOcupadas || projetosOcupados || acaoPendente} podeAtribuir={podeAtribuir} acoes={acoesDoCabecalho} />
     <div className={`${casca.abas} plg-parte`} role="tablist" aria-label="Seções do lead" aria-orientation="horizontal" onKeyDown={navegar}>
       <div className={casca.seletorDeAbas} role="presentation">
@@ -207,10 +197,10 @@ export function DetalhesDoLeadModal({ negocioId, revisaoExterna = 0, pipeline, r
     </div>
     <section ref={painel} id={`${id}-painel`} role="tabpanel" aria-labelledby={`${id}-${secao}`} className={`${casca.corpo} plg-parte`}>
       <div className={casca.avisos}>
-        {detalhe.carregando ? <p role="status" className={casca.aviso}>Carregando dados do lead…</p> : null}
+        {detalhe.carregando ? <p role="status" className="sr-only">Carregando dados do lead…</p> : null}
         {detalhe.erro ? <div className={casca.aviso} data-tom="erro" role="alert">{detalhe.erro}{!negocio ? <Button size="sm" variant="secondary" onClick={() => void detalhe.carregar()}>Tentar novamente</Button> : null}{detalhe.conflito ? <><p>Seu rascunho foi preservado. Recarregar substituirá os textos pelos dados atuais.</p><Button size="sm" variant="secondary" onClick={() => pedirSaida(recarregar, true)}>Recarregar dados atuais</Button></> : null}</div> : null}
         {erroAcao ? <p role="alert" className={casca.aviso} data-tom="erro">{erroAcao}</p> : null}
-        {detalhe.sucesso && !detalhe.alterado ? <p role="status" className={casca.aviso} data-tom="sucesso">Alterações salvas.</p> : null}
+        {detalhe.sucesso && !detalhe.alterado ? <p role="status" className="sr-only">Alterações salvas.</p> : null}
       </div>
       {negocio && rascunho ? <>
         {secao === "resumo" ? (

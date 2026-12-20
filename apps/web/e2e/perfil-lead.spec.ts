@@ -21,7 +21,7 @@ test.beforeAll(async ({ request, baseURL }) => {
   negocio = await criar(request, baseURL!, "/api/leads", {
     pipelineId: pipeline.id, stageId: pipeline.stages[0]!.id, ownerId: pessoas.people[0]!.id,
     title: "Qualificação comercial de demonstração", value: null, tagIds: [],
-    lead: { personType: "pj", name: "Perfil comercial de teste", email: "perfil@empresa.example" },
+    lead: { personType: "pj", name: "Perfil comercial de teste", email: "perfil@empresa.example", mainInterest: "Comércio · redução de custos com energia" },
   });
 });
 test.afterAll(async ({ request, baseURL }) => { if (pipeline) await criar(request, baseURL!, `/api/pipelines/${pipeline.id}/arquivar`, {}); });
@@ -32,7 +32,7 @@ test("perfil aplica máscaras ao digitar, valida e persiste a qualificação sem
   await page.getByRole("button", { name: `Ver lead ${negocio.lead.name}`, exact: true }).click();
   const modal = page.getByRole("dialog", { name: "Detalhes do lead", exact: true });
   const abas = modal.getByRole("tablist", { name: "Seções do lead" });
-  await expect(abas.getByRole("tab")).toHaveText(["Visão geral", "Perfil", "Tarefas", "Propostas", "Oportunidade", "Histórico", "Documentos"]);
+  await expect(abas.getByRole("tab")).toHaveText(["Visão geral", "Perfil", "Tarefas", "Propostas", "Projetos", "Histórico", "Documentos"]);
   await abas.getByRole("tab", { name: "Perfil", exact: true }).click();
   const editar = modal.getByRole("button", { name: "Editar perfil", exact: true });
   await editar.click();
@@ -59,7 +59,7 @@ test("perfil aplica máscaras ao digitar, valida e persiste a qualificação sem
   await modal.getByLabel("Cidade", { exact: true }).fill("São Paulo");
   await modal.getByRole("combobox", { name: "Estado / UF", exact: true }).click();
   await page.getByRole("option", { name: "SP", exact: true }).click();
-  await modal.getByLabel("Segmento / interesse principal", { exact: true }).fill("Comércio · redução de custos com energia");
+  await expect(modal.getByRole("combobox", { name: "Segmento / interesse principal", exact: true })).toContainText("Comércio · redução de custos com energia");
   await modal.getByLabel("Observações importantes", { exact: true }).fill("Preferência por contato no período da tarde.");
   const email = modal.getByLabel("E-mail", { exact: true });
   await email.fill("email-invalido");

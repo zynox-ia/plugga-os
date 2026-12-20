@@ -50,7 +50,7 @@ test("histórico agrupa atividades, pagina sem duplicar e mantém o topo fixo em
   await expect(modal.getByRole("heading", { name: "Resumo do negócio", exact: true })).toBeVisible();
   const topo = [modal.locator("header").first(), modal.getByRole("tablist")];
   const posicoes = await Promise.all(topo.map((elemento) => elemento.boundingBox()));
-  for (const nome of ["Histórico", "Propostas", "Documentos", "Perfil", "Oportunidade", "Visão geral"]) {
+  for (const nome of ["Histórico", "Propostas", "Documentos", "Perfil", "Projetos", "Visão geral"]) {
     await modal.getByRole("tab", { name: nome, exact: true }).click();
     expect(await Promise.all(topo.map((elemento) => elemento.boundingBox()))).toEqual(posicoes);
   }

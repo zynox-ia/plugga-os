@@ -9,6 +9,7 @@ import { WhatsAppIcon } from "../ui/whatsapp-icon";
 import { AreaDeTexto, CampoDaFicha, CaixaDeTexto, SeletorDaFicha, useIdsDosCampos } from "./campos-da-ficha";
 import type { PropsEdicaoLead } from "./ficha-do-lead";
 import estilos from "./ficha-perfil.module.css";
+import { opcoesDeSegmento, SEGMENTO_NAO_INFORMADO } from "./segmentos-do-lead";
 
 /** Glifo do WhatsApp no tamanho do ícone do campo (Figma usa o logotipo no Celular / WhatsApp). */
 const IconeWhatsApp = (({ size = 20 }: { size?: number }) => <span style={{ display: "inline-grid", placeItems: "center", width: size, height: size }}><WhatsAppIcon /></span>) as unknown as LucideIcon;
@@ -54,7 +55,7 @@ export function PerfilDoLead({ rascunho, aoAlterar, erros, editando }: PropsEdic
     const ehTelefone = chave === "phone" || fixo;
     const valor = perfil[chave] ?? "";
     const exibido = ehTelefone ? mascaraTelefone(valor, fixo) : chave === "postalCode" ? mascaraCep(valor) : valor;
-    return <CampoDaFicha id={id(chave)} rotulo={rotulo} obrigatorio={chave === "name"} erro={erro(chave)}>
+    return <CampoDaFicha id={id(chave)} rotulo={rotulo} obrigatorio={chave === "name" || chave === "phone"} erro={erro(chave)}>
       <CaixaDeTexto id={id(chave)} icone={icone} invalido={!!erro(chave)} value={exibido}
         onChange={(evento) => {
           const digitado = evento.target.value;
@@ -103,7 +104,10 @@ export function PerfilDoLead({ rascunho, aoAlterar, erros, editando }: PropsEdic
     </section>
     <section className={`${estilos.secao} ${estilos.secaoEdicao}`} aria-label="Qualificação comercial"><h4><Target size={16} {...ICONE} />Qualificação comercial</h4>
       <div className={`${estilos.campos} ${estilos.camposQualificacao}`}>
-        {texto("mainInterest", "Segmento / interesse principal", Target, { maxLength: 150, placeholder: "Ex.: comércio · redução de custos com energia" })}
+        <CampoDaFicha id={id("segmento")} rotulo="Segmento / interesse principal" erro={erro("mainInterest")}>
+          <SeletorDaFicha id={id("segmento")} valor={perfil.mainInterest || SEGMENTO_NAO_INFORMADO} aoMudar={(valor) => alterar("mainInterest", valor === SEGMENTO_NAO_INFORMADO ? "" : valor)} icone={Target} iconeFixo invalido={!!erro("mainInterest")}
+            opcoes={opcoesDeSegmento(perfil.mainInterest)} />
+        </CampoDaFicha>
         <CampoDaFicha id={id("notes")} rotulo="Observações importantes" erro={erro("notes")}>
           <AreaDeTexto id={id("notes")} invalido={!!erro("notes")} value={perfil.notes ?? ""} rows={3} maxLength={2000} onChange={(evento) => alterar("notes", evento.target.value)} />
         </CampoDaFicha>

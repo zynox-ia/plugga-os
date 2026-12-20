@@ -1,7 +1,7 @@
 "use client";
 
 import { leadDocumentSchema, listLeadDocumentsResponseSchema, type LeadDocument, type LeadDocumentCategory } from "@plugga/shared";
-import { Archive, Check, Download, Ellipsis, Eye, FileImage, FileText, FolderOpen, Pencil, Save, Trash2, Upload, X } from "lucide-react";
+import { Archive, Download, Ellipsis, Eye, FileImage, FileText, FolderOpen, Pencil, Save, Trash2, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { enviar } from "../../lib/clientes";
@@ -195,7 +195,7 @@ export function DocumentosDoLead({ id, ativo, aoRascunho, aoOcupar, aoAtualizar 
         <div className={estilos.areaTexto}><strong>{arrastando ? "Solte os arquivos aqui" : "Arraste seus documentos para cá"}</strong><span>PDF, imagens, DOCX e XLSX · até 25 MB por arquivo</span></div>
         <button type="button" className={estilos.botaoSecundario} disabled={ocupado || !!edicao} onClick={abrirSelecao}><FolderOpen size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Selecionar arquivos</button>
       </div>
-      {sucesso ? <p role="status" className={estilos.sucesso}><Check size={15} {...ICONE} />{sucesso}</p> : null}
+      {sucesso ? <p role="status" className="sr-only">{sucesso}</p> : null}
       <div className={estilos.lista}>
         {!visiveis.length ? <p className={estilos.semResultado}>Nenhum documento nesta categoria.</p> : null}
         {visiveis.map((documento) => <article className={estilos.linha} key={documento.id} aria-label={`Documento ${documento.originalName}`}>
