@@ -12,10 +12,13 @@ describe("perda do negócio", () => {
     expect(problemaDaPerda(null, null, hoje)?.campo).toBe("lossReasonId");
   });
 
-  it("motivo que pede revisita exige a data, que não pode estar no passado", () => {
-    expect(problemaDaPerda({ asksRevisitDate: true }, null, hoje)?.campo).toBe("revisitOn");
+  it("a data de revisita é opcional, mesmo no motivo que a sugere, mas não pode estar no passado", () => {
+    expect(problemaDaPerda({ asksRevisitDate: true }, null, hoje)).toBeNull();
+    expect(problemaDaPerda({ asksRevisitDate: true }, undefined, hoje)).toBeNull();
+    expect(problemaDaPerda({ asksRevisitDate: true }, "2026-10-18", hoje)?.campo).toBe("revisitOn");
     expect(problemaDaPerda({ asksRevisitDate: true }, "2026-10-18", hoje)?.problema).toMatch(/passado/);
     expect(problemaDaPerda({ asksRevisitDate: true }, "2027-01-10", hoje)).toBeNull();
+    expect(problemaDaPerda({ asksRevisitDate: false }, "2026-10-18", hoje)?.campo).toBe("revisitOn");
   });
 
   it("motivo comum perde sem data", () => {

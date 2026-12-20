@@ -764,12 +764,12 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
   );
 
   it(
-    "perder exige motivo e, se o motivo pede, a data de revisita; encerrado não muda de etapa",
+    "perder exige motivo; a data de revisita é opcional em qualquer motivo; encerrado não muda de etapa",
     async () => {
       const negocio = await novo();
       const prazo = solar.lossReasons.find((m) => m.name === "Prazo inadequado")!;
       expect(loseDealRequestSchema.safeParse({}).success).toBe(false);
-      await expect(negocios.lose(negocio.id, loseDealRequestSchema.parse({ lossReasonId: prazo.id }), pessoas.ana)).rejects.toBeInstanceOf(RequisicaoInvalida);
+      await expect(negocios.lose(negocio.id, loseDealRequestSchema.parse({ lossReasonId: prazo.id, revisitOn: "2000-01-10" }), pessoas.ana)).rejects.toBeInstanceOf(RequisicaoInvalida);
 
       const perdido = await negocios.lose(negocio.id, loseDealRequestSchema.parse({ lossReasonId: prazo.id, revisitOn: "2099-01-10" }), pessoas.ana);
       expect(perdido).toMatchObject({ status: "lost", lossReason: "Prazo inadequado", revisitOn: "2099-01-10" });
@@ -780,6 +780,19 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
       expect(abertos.deals.some((d) => d.id === negocio.id)).toBe(false);
       expect(perdidos.deals.some((d) => d.id === negocio.id)).toBe(true);
       expect(hojeNoFuso()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    },
+    PRAZO_MS,
+  );
+
+  it(
+    "perder sem a data de revisita vale em todo motivo, inclusive no que a sugere",
+    async () => {
+      const prazo = solar.lossReasons.find((m) => m.asksRevisitDate)!;
+      const comum = solar.lossReasons.find((m) => !m.asksRevisitDate)!;
+      for (const motivo of [prazo, comum]) {
+        const perdido = await negocios.lose((await novo()).id, loseDealRequestSchema.parse({ lossReasonId: motivo.id }), pessoas.ana);
+        expect(perdido).toMatchObject({ status: "lost", lossReason: motivo.name, revisitOn: null });
+      }
     },
     PRAZO_MS,
   );

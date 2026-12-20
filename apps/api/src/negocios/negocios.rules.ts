@@ -7,8 +7,8 @@ export function hojeNoFuso(agora: Date = new Date()): string {
 }
 
 /**
- * Perder exige motivo do pipeline; se o motivo pede, exige a data de revisita,
- * que não pode estar no passado. Devolve o problema, ou null.
+ * Perder exige motivo do pipeline. A data de revisita nunca é obrigatória, em
+ * nenhum motivo; quando vem, não pode estar no passado. Devolve o problema, ou null.
  */
 export function problemaDaPerda(
   motivo: { asksRevisitDate: boolean } | null,
@@ -16,7 +16,6 @@ export function problemaDaPerda(
   hoje: string,
 ): { campo: string; problema: string } | null {
   if (!motivo) return { campo: "lossReasonId", problema: "escolha um motivo de perda deste pipeline" };
-  if (motivo.asksRevisitDate && !revisitOn) return { campo: "revisitOn", problema: "este motivo pede a data para revisitar" };
   if (revisitOn && revisitOn < hoje) return { campo: "revisitOn", problema: "a data de revisita não pode estar no passado" };
   return null;
 }
