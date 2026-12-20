@@ -17,7 +17,7 @@ export const SeloDaProposta = ({ estado }: { estado: EstadoDaProposta }) =>
 /**
  * Os cards das Propostas (Figma 06B · Cards, 245:75690 e mobile 245:76359): código e versão com o selo de estado, o projeto com a
  * data da última atualização, o valor em destaque e, no rodapé, o responsável e as ações (ver, editar e excluir). Editar abre uma
- * nova versão. O card inteiro também abre a ficha.
+ * nova versão.
  */
 export function CardsDasPropostas({ propostas, resumos, destaque, aoAbrir, aoEditar, aoExcluir }: {
   propostas: readonly Proposta[]; resumos: ReadonlyMap<string, ResumoDaLinha>; destaque: string | null;
@@ -27,8 +27,7 @@ export function CardsDasPropostas({ propostas, resumos, destaque, aoAbrir, aoEdi
     {propostas.map((p, indice) => {
       const { valor } = resumos.get(p.id)!;
       return <article key={p.id} data-proposta={p.id} data-selected={destaque === p.id || undefined} aria-label={`${p.projeto}, ${p.lead.nome}: ${formatarReais(valor)}`}
-        className={styles.card} style={{ "--i": indice } as CSSProperties}
-        onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a")) aoAbrir(p.id); }}>
+        className={styles.card} style={{ "--i": indice } as CSSProperties}>
         <div className={styles.topo}>
           <span className={styles.codigo}>{p.codigo} · v{p.vigente}</span>
           <SeloDaProposta estado={p.estado} />
@@ -36,7 +35,7 @@ export function CardsDasPropostas({ propostas, resumos, destaque, aoAbrir, aoEdi
         <div className={styles.nome}>
           <span className={styles.avatar} aria-hidden="true"><ClipboardList size={18} strokeWidth={1.3} absoluteStrokeWidth /></span>
           <div className={styles.nomeTexto}>
-            <h3><button type="button" className={styles.titulo} title={p.projeto} onClick={() => aoAbrir(p.id)}>{p.projeto}</button></h3>
+            <h3 className={styles.titulo} title={p.projeto}>{p.projeto}</h3>
             <p>Atualizada em {diaCurto(atualizadaEm(p))}</p>
           </div>
         </div>

@@ -141,26 +141,6 @@
 .seta { color: #003333; transition: transform 160ms ease; }
 .gatilho[aria-expanded="true"] .seta { transform: rotate(180deg); }
 
-/* O gatilho do modal de filtros não está no Figma (aprovado pelo coordenador): botão de ícone 40×40 no estilo vidro ao lado do Empresa. */
-.botaoDeFiltros {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  border-radius: 12px;
-  color: #596e6e;
-  background: rgba(255, 255, 255, 0.62);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
-}
-.botaoDeFiltros:hover { background: rgba(255, 255, 255, 0.92); border-color: #ffffff; }
-.botaoDeFiltros[data-ativo] { color: #007c5f; }
-.botaoDeFiltros:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
-
 /* O menu de estado só existe no mobile (Figma 337:359682); no desktop vale o segmento. */
 .estadoMobile { display: none; }
 .gatilhoDoEstado { gap: 6px; padding: 0 10px 0 12px; border-color: #cadcdb; background: rgba(255, 255, 255, 0.88); font-size: 13px; font-weight: 600; line-height: 15.6px; }
@@ -172,7 +152,8 @@
 
 /* ---------------------------------------------------------------- cards */
 
-.grade { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-content: start; }
+/* O Figma define o card com 352 px de largura e 12 de espaço: três por linha nos 1088 px da página, alinhados à esquerda. */
+.grade { display: grid; grid-template-columns: repeat(auto-fill, 352px); justify-content: start; gap: 12px; align-content: start; max-width: 1080px; }
 
 .card {
   display: flex;
@@ -185,7 +166,6 @@
   background: rgba(255, 255, 255, 0.62);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
-  cursor: pointer;
   transition: background-color 160ms ease, box-shadow 160ms ease, border-color 600ms ease;
 }
 .card:hover { background: rgba(255, 255, 255, 0.82); box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06); }
@@ -219,26 +199,17 @@
 .nomeTexto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .nomeTexto h3 { min-width: 0; }
 .nomeTexto p { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; text-overflow: ellipsis; white-space: nowrap; }
-.titulo {
+.pagina h3.titulo {
   display: block;
   max-width: 100%;
-  margin: 0;
-  padding: 0;
   overflow: hidden;
-  border: 0;
   color: #003333;
-  background: none;
   font-size: 15px;
   font-weight: 600;
   line-height: 18px;
-  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
-  transition: color 140ms ease;
 }
-.titulo:hover { color: #007c5f; }
-.titulo:focus-visible { outline: 2px solid #007c5f; outline-offset: 3px; border-radius: 4px; }
 
 .valor { color: #007c5f; font-size: 26px; font-weight: 600; line-height: 31.2px; font-variant-numeric: tabular-nums; }
 
@@ -319,7 +290,6 @@
 /* ---------------------------------------------------------------- responsivo */
 
 @media (max-width: 1100px) {
-  .grade { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .navegacao { flex-wrap: wrap; }
 }
 
@@ -339,7 +309,7 @@
   .empresa .gatilho { width: 100%; }
   .empresa .gatilhoComplemento[data-todas] { display: none; }
   .gatilho .seta { margin-left: auto; }
-  .grade { grid-template-columns: minmax(0, 1fr); }
+  .grade { grid-template-columns: minmax(0, 1fr); max-width: none; }
   .card { gap: 12px; padding: 18px; }
   .nome { height: 36px; }
   .avatar { width: 36px; height: 36px; }

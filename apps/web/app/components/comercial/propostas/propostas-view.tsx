@@ -22,7 +22,6 @@ import type { CotacaoDeFornecedor, EntradasDaProposta } from "../../../lib/propo
 import { PopupDeConfirmacao } from "../../ui/popup-de-confirmacao";
 import { CardsDasPropostas, type ResumoDaLinha } from "./cards-das-propostas";
 import { FichaDaProposta } from "./ficha-da-proposta";
-import { ModalDeFiltrosDasPropostas } from "./filtros-das-propostas";
 import { MenuSuspenso } from "./menu-suspenso";
 import { NovaProposta, type Editor } from "./nova-proposta";
 import type { ItemDeEstoqueDaProposta } from "./tipos-do-assistente";
@@ -69,7 +68,6 @@ export function PropostasView({ hoje, exemplos }: {
   const [aberta, setAberta] = useState<string | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [excluindo, setExcluindo] = useState<Proposta | null>(null);
-  const [filtrando, setFiltrando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [destaque, setDestaque] = useState<string | null>(null);
   const celular = useCelular();
@@ -80,7 +78,6 @@ export function PropostasView({ hoje, exemplos }: {
   // A etapa de cada lead acompanha o estado da proposta dele: criar, enviar ou aceitar mexe no pipeline.
   const leads = useMemo(() => exemplos.leads.map((l) => ({ ...l, etapa: propostas.find((p) => p.lead.id === l.id)?.lead.etapa ?? l.etapa })), [exemplos.leads, propostas]);
   const resumos = useMemo(() => new Map<string, ResumoDaLinha>(propostas.map((p) => [p.id, resumoDaProposta(p)])), [propostas]);
-  const responsaveis = useMemo(() => [...new Set(propostas.map((p) => p.responsavel))].sort((a, b) => a.localeCompare(b, "pt-BR")), [propostas]);
   const filtradas = useMemo(() => filtrarPropostas(propostas, filtros, hoje), [propostas, filtros, hoje]);
   // As contagens do segmento ignoram o próprio estado, para "Todas 24 · Enviadas 8 · Aceitas 5" valer para os outros filtros.
   const semEstado = useMemo(() => { const resto = { ...filtros }; delete resto.estado; return filtrarPropostas(propostas, resto, hoje); }, [propostas, filtros, hoje]);
@@ -122,12 +119,10 @@ export function PropostasView({ hoje, exemplos }: {
     if (!excluindo) return;
     setPropostas((atuais) => atuais.filter((p) => p.id !== excluindo.id));
     if (aberta === excluindo.id) setAberta(null);
-    setAviso(`Proposta ${excluindo.codigo} excluída.`);
     setExcluindo(null);
   }
 
   const empresaAtual = EMPRESAS.find((e) => e.value === (filtros.empresa ?? ""))!;
-  const outrosFiltros = Boolean(filtros.responsavel || filtros.periodo || (filtros.estado && filtros.estado !== "enviada" && filtros.estado !== "aceita"));
   const total = String(filtradas.length).padStart(2, "0");
   const nEnviadas = filtradas.filter((p) => p.estado === "enviada").length;
   const nAceitas = filtradas.filter((p) => p.estado === "aceita").length;
@@ -172,8 +167,6 @@ export function PropostasView({ hoje, exemplos }: {
             <span className={styles.gatilhoComplemento} data-todas={!filtros.empresa || undefined}>· {empresaAtual.label}</span>
             <ChevronDown className={styles.seta} size={16} {...ICONE} aria-hidden="true" />
           </button>} />
-        {/* O gatilho do modal de filtros (08L) não está no Figma: botão de ícone 40×40 no estilo vidro, aprovado pelo coordenador. */}
-        <button type="button" className={styles.botaoDeFiltros} data-ativo={outrosFiltros || undefined} aria-label="Filtros de propostas" title="Filtros" onClick={() => setFiltrando(true)}><SlidersHorizontal size={18} {...ICONE} aria-hidden="true" /></button>
       </div>
     </div>
 
@@ -212,7 +205,5 @@ export function PropostasView({ hoje, exemplos }: {
     {excluindo ? <PopupDeConfirmacao titulo={`Excluir ${excluindo.codigo}?`} mensagem="A proposta e suas versões serão removidas. Essa ação não pode ser desfeita."
       item={`${excluindo.projeto} · ${excluindo.codigo} · v${excluindo.vigente}`} detalheDoItem={`${formatarReais(resumos.get(excluindo.id)!.valor, true)} · ${ROTULO_DO_ESTADO[excluindo.estado]}`}
       rotuloDaAcao="Excluir" rotuloDoVoltar="Cancelar" aoConfirmar={excluir} aoVoltar={() => setExcluindo(null)} /> : null}
-    {filtrando ? <ModalDeFiltrosDasPropostas filtros={filtros} responsaveis={responsaveis} aoFechar={() => setFiltrando(false)}
-      aoAplicar={(novos) => { setPagina(1); setFiltros(novos); setFiltrando(false); }} /> : null}
   </div>;
 }
