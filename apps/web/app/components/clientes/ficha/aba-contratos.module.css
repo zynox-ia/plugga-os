@@ -146,6 +146,8 @@
 .botaoDeIcone:disabled { opacity: 0.45; cursor: not-allowed; }
 .botaoDeIcone:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
 
+.rotuloCurto { display: none; }
+
 .divisor { flex: 0 0 1px; height: 1px; margin: 0; border: 0; background: #e3eceb; }
 
 .dados { display: flex; gap: 16px; margin: 0; }
@@ -223,17 +225,30 @@
 .tentar:hover { background: #eff9f9; }
 .tentar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
 
-.raiz p.avisoDoPopup {
-  margin: 0;
-  padding: 10px 12px;
+.acaoDoDocumento { display: flex; justify-content: flex-end; margin-top: auto; }
+
+.botaoDoDocumento {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid #cadcdb;
   border-radius: 10px;
-  color: #596e6e;
-  background: #eff9f9;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 15.6px;
-  text-align: center;
+  color: #007c5f;
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 14.4px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease;
 }
+
+.botaoDoDocumento:hover:not(:disabled) { background: #eff9f9; }
+.botaoDoDocumento:disabled { opacity: 0.5; cursor: not-allowed; }
+.botaoDoDocumento:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
 
 /* ---------- Mobile (Figma 230:75218) ---------- */
 
@@ -252,5 +267,9 @@
   .dado dt { font-size: 11px; line-height: 13.2px; }
   .dado dd { font-size: 13px; line-height: 15.6px; }
 
+  .rotuloLongo { display: none; }
+  .rotuloCurto { display: inline; }
   .proximaTopo { flex-wrap: wrap; }
+  .acaoDoDocumento { justify-content: stretch; }
+  .botaoDoDocumento { flex: 1 1 auto; }
 }

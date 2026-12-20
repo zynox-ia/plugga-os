@@ -1,7 +1,7 @@
 "use client";
 
 import type { ContractSummary } from "@plugga/shared";
-import { CalendarClock, Download, FileText, Plus, Trash2 } from "lucide-react";
+import { CalendarClock, Download, FileText, MailCheck, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { PopupPadrao } from "../base/popup-padrao";
@@ -96,8 +96,8 @@ export function AbaContratos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
             <hr className={estilos.divisor} />
             <dl className={estilos.dados}>
               <div className={estilos.dado}><dt>Assinado em</dt><dd>{dataDoContrato(selecionado.signedAt) ?? "—"}</dd></div>
-              <div className={estilos.dado}><dt>Início da vigência</dt><dd>{dataDoContrato(selecionado.startsAt) ?? "—"}</dd></div>
-              <div className={estilos.dado}><dt>Fim da vigência</dt><dd>{dataDoContrato(selecionado.endsAt) ?? "—"}</dd></div>
+              <div className={estilos.dado}><dt><span className={estilos.rotuloLongo}>Início da vigência</span><span className={estilos.rotuloCurto}>Início</span></dt><dd>{dataDoContrato(selecionado.startsAt) ?? "—"}</dd></div>
+              <div className={estilos.dado}><dt><span className={estilos.rotuloLongo}>Fim da vigência</span><span className={estilos.rotuloCurto}>Fim</span></dt><dd>{dataDoContrato(selecionado.endsAt) ?? "—"}</dd></div>
             </dl>
             {selecionado.nextActionAt || selecionado.nextActionNote ? (
               <div className={estilos.proxima}>
@@ -106,6 +106,15 @@ export function AbaContratos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
                   {selecionado.nextActionAt ? <span className={estilos.proximaData}>Prevista para {dataDoContrato(selecionado.nextActionAt)}</span> : null}
                 </div>
                 {selecionado.nextActionNote ? <p className={estilos.proximaNota}>{selecionado.nextActionNote}</p> : null}
+              </div>
+            ) : null}
+            {selecionado.status === "aguardando_assinatura" ? (
+              <div className={estilos.acaoDoDocumento}>
+                <button type="button" className={estilos.botaoDoDocumento} disabled title="O reenvio de lembrete não está disponível."><MailCheck size={14} {...ICONE} />Reenviar lembrete</button>
+              </div>
+            ) : selecionado.status === "ativo" || selecionado.status === "vencendo" || selecionado.status === "encerrado" ? (
+              <div className={estilos.acaoDoDocumento}>
+                <button type="button" className={estilos.botaoDoDocumento} disabled title="Este contrato não tem PDF anexado."><Download size={14} {...ICONE} />Baixar PDF</button>
               </div>
             ) : null}
           </section>
@@ -123,9 +132,7 @@ export function AbaContratos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
           aoConfirmar={() => undefined}
           acaoDesabilitada
           aoVoltar={() => setExcluindo(null)}
-        >
-          <p className={estilos.avisoDoPopup} role="status">A exclusão de contratos ainda não está disponível na API.</p>
-        </PopupPadrao>
+        />
       ) : null}
     </div>
   );

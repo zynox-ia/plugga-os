@@ -71,10 +71,11 @@ test.describe("Ficha do cliente — aba Contratos", () => {
 
     // Sem PDF na API, o download fica desabilitado; excluir abre o pop-up, mas a ação segue desabilitada.
     await expect(detalhe.getByRole("button", { name: "Baixar PDF" })).toBeDisabled();
+    // Rascunho não tem documento a baixar nem lembrete a reenviar: o botão do rodapé do detalhe não aparece.
+    await expect(detalhe.getByRole("button", { name: "Reenviar lembrete" })).toHaveCount(0);
     await detalhe.getByRole("button", { name: "Excluir contrato" }).click();
     const popup = page.getByRole("dialog", { name: "Excluir contrato?" });
     await expect(popup.getByRole("button", { name: "Excluir" })).toBeDisabled();
-    await expect(popup.getByText("A exclusão de contratos ainda não está disponível na API.")).toBeVisible();
     await popup.getByRole("button", { name: "Cancelar" }).click();
     await expect(popup).toBeHidden();
     await expect(detalhe).toBeVisible();

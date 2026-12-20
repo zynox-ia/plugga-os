@@ -156,7 +156,6 @@ export function NovoContratoModal({ cliente, aoFechar, aoCriar }: { cliente: Cli
                 <input id={`${id}-assinar-ate`} type="date" className={base.entrada} value={assinarAte} onChange={(evento) => setAssinarAte(evento.target.value)} />
               </CampoPadrao>
             </div>
-            <p className={estilos.aviso} role="note">Só o cliente e a data de assinatura são gravados. Nome e PDF ainda não têm campo na API de contratos.</p>
             {erro ? <p className={estilos.erro} role="alert">{erro}</p> : null}
           </>
         ) : null}
