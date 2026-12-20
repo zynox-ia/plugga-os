@@ -104,6 +104,9 @@ export const catalogoEventos = {
   "commercial.deal.transferred": evento("Negócio movido para outro pipeline", "empresa"),
   // Sem PII: não grava nome, documento nem contato do cliente, só o vínculo.
   "commercial.deal.client_converted": evento("Lead convertido em cliente", "empresa"),
+  "commercial.deal.archived": evento("Negócio arquivado", "empresa"),
+  "commercial.deal.restored": evento("Negócio restaurado do arquivo", "empresa"),
+  "commercial.deal.duplicated": evento("Negócio duplicado", "empresa"),
   // Sem PII: não grava nome de arquivo nem categoria, só que algo mudou.
   "commercial.deal.document_added": evento("Documento do lead enviado", "empresa"),
   "commercial.deal.document_archived": evento("Documento do lead arquivado", "empresa"),
