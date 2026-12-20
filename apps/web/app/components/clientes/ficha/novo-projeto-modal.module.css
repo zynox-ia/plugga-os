@@ -140,10 +140,6 @@
 .rodape { display: flex; flex: 1 1 auto; align-items: center; justify-content: flex-end; gap: 10px; margin-top: -4px; }
 .rodapeEntre { justify-content: space-between; }
 
-.girando { animation: girar 800ms linear infinite; }
-@keyframes girar { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .girando { animation: none; } }
-
 @media (max-width: 640px) {
   .linha { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .conteudo { gap: 12px; }

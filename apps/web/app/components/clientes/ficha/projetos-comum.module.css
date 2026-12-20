@@ -49,7 +49,10 @@
 
 .tituloTexto { color: #003333; font-size: 14px; font-weight: 600; line-height: 16.8px; }
 
+.valor { display: flex; align-items: flex-end; gap: 6px; }
 .numero { color: #003333; font-size: 32px; font-weight: 600; line-height: 38.4px; white-space: nowrap; }
+
+.unidade { color: #596e6e; font-size: 14px; font-weight: 400; line-height: 16.8px; white-space: nowrap; }
 
 .dados { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
 
@@ -119,6 +122,14 @@
   color: #007c5f;
   background: #e0f6f1;
 }
+
+/* Anel de progresso 56×56 (Figma "Anel · 60%"). */
+.anel { position: relative; display: grid; flex: 0 0 56px; place-items: center; width: 56px; height: 56px; }
+.anel svg { position: absolute; inset: 0; }
+.anel > span { position: relative; color: #003333; font-size: 13px; font-weight: 600; line-height: 15.6px; }
+
+.legendaMes { display: inline-flex; align-items: center; gap: 6px; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.legendaMes::before { width: 8px; height: 8px; border-radius: 50%; background: #00af88; content: ""; }
 
 .cartaoTexto { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .cartaoNome { overflow: hidden; color: #003333; font-size: 15px; font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
@@ -209,5 +220,6 @@
   .resumo { flex-direction: column; gap: 16px; }
   .resumoTexto { flex-basis: auto; width: auto; }
   .numero { font-size: 28px; line-height: 33.6px; }
+  .legendaMes { display: none; }
   .lista { grid-template-columns: 1fr; }
 }

@@ -1,0 +1,55 @@
+/* Gráfico · Geração mensal (Figma 330:328298 desktop 694×168; 330:328443 mobile 286×150). */
+
+.grafico { position: relative; height: 168px; font-family: var(--font-base), sans-serif; }
+
+.linha { position: absolute; right: 0; left: 34px; height: 1px; background: #cadcdb; }
+.linha[data-linha="topo"] { top: 34px; }
+.linha[data-linha="meio"] { top: 90px; }
+.linha[data-linha="base"] { top: 146px; }
+
+.escala { position: absolute; left: 0; color: #8ea3a3; font-size: 11px; font-weight: 400; line-height: 13.2px; }
+.escala[data-escala="topo"] { top: 27px; }
+.escala[data-escala="meio"] { top: 83px; }
+.escala[data-escala="base"] { top: 139px; }
+
+.colunas { position: absolute; top: 34px; right: 0; bottom: 22px; left: 34px; display: flex; gap: 14px; }
+
+.coluna { position: relative; display: flex; flex: 1 1 0; align-items: flex-end; min-width: 0; }
+
+.barra { width: 100%; border-radius: 9px 9px 0 0; background: linear-gradient(180deg, #bfe9dd 0%, #e6f6f0 100%); }
+.barra[data-atual="true"] { background: linear-gradient(180deg, #00c896 0%, #007c5f 100%); }
+
+.mes { position: absolute; top: calc(100% + 8px); right: 0; left: 0; color: #8ea3a3; font-size: 11px; font-weight: 400; line-height: 13.2px; text-align: center; white-space: nowrap; }
+.mes[data-atual="true"] { color: #003333; font-weight: 600; }
+.mesCurto { display: none; }
+
+.tooltip {
+  position: absolute;
+  top: -9px;
+  z-index: 1;
+  padding: 6px 10px;
+  border-radius: 10px;
+  color: #ffffff;
+  background: #003333;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 14.4px;
+  white-space: nowrap;
+}
+
+.tooltip[data-lado="direita"] { right: 0; }
+.tooltip[data-lado="esquerda"] { left: 0; }
+
+@media (max-width: 640px) {
+  .grafico { height: 150px; }
+  .linha { left: 0; }
+  .linha[data-linha="topo"] { top: 34px; }
+  .linha[data-linha="meio"] { top: 81px; }
+  .linha[data-linha="base"] { top: 128px; }
+  .escala { display: none; }
+  .colunas { left: 0; bottom: 22px; gap: 4px; }
+  .mes { font-size: 10px; line-height: 12px; }
+  .mesLongo { display: none; }
+  .mesCurto { display: inline; }
+  .tooltip { top: -13px; }
+}

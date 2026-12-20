@@ -1,7 +1,7 @@
 "use client";
 
 import { LEAD_DOCUMENT_MAX_BYTES, type DealDetail, type LeadSolarInstallationType, type LeadSolarRoofType } from "@plugga/shared";
-import { Activity, ArrowRight, Banknote, Building2, CircleAlert, FileText, Hash, House, LayoutGrid, LoaderCircle, Plus, SolarPanel, Trash2, Upload, X, Zap } from "lucide-react";
+import { Activity, ArrowRight, Banknote, Building2, CircleAlert, FileText, Hash, House, LayoutGrid, Plus, SolarPanel, Trash2, Upload, X, Zap } from "lucide-react";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { enviar } from "../../../lib/clientes";
@@ -20,14 +20,10 @@ import type { NegocioDoCliente } from "./projetos-dados";
 
 type Conta = { id: string; nome: string; tamanho: string; documentoId?: string; estado: "enviando" | "pronta" | "erro"; erro?: string };
 
-const SEM_TELHADO = "a-definir";
 const CAMPOS_DA_ETAPA_1 = ["installationType", "roofType", "averageConsumptionKwh", "availableAreaM2", "estimatedPowerKwp", "estimatedInvestment"];
 
 const OPCOES_INSTALACAO = (Object.keys(ROTULO_INSTALACAO_SOLAR) as LeadSolarInstallationType[]).map((valor) => ({ value: valor, label: ROTULO_INSTALACAO_SOLAR[valor] }));
-const OPCOES_TELHADO = [
-  ...(Object.keys(ROTULO_TELHADO_SOLAR) as LeadSolarRoofType[]).map((valor) => ({ value: valor, label: ROTULO_TELHADO_SOLAR[valor] })),
-  { value: SEM_TELHADO, label: "A definir" },
-];
+const OPCOES_TELHADO = (Object.keys(ROTULO_TELHADO_SOLAR) as LeadSolarRoofType[]).map((valor) => ({ value: valor, label: ROTULO_TELHADO_SOLAR[valor] }));
 
 /** `312000` ou `312.000,5` → `R$ 312.000,50`; texto que não é número fica como está. */
 function formatarInvestimento(texto: string): string {
@@ -41,7 +37,8 @@ export function NovoProjetoModal({ negocios, aoFechar, aoCriado }: { negocios: N
   const [etapa, setEtapa] = useState<1 | 2>(1);
   const [rascunho, setRascunho] = useState<RascunhoProjetoSolar>(rascunhoProjetoSolarVazio);
   const [investimento, setInvestimento] = useState("");
-  const [negocioId, setNegocioId] = useState(negocios[0]?.id ?? "");
+  // O projeto nasce no negócio em aberto mais recente do cliente (a lista vem do mais novo para o mais antigo).
+  const negocioId = negocios[0]?.id ?? "";
   const [erros, setErros] = useState<Record<string, string>>({});
   const [contas, setContas] = useState<Conta[]>([]);
   const [salvando, setSalvando] = useState(false);
@@ -97,7 +94,7 @@ export function NovoProjetoModal({ negocios, aoFechar, aoCriado }: { negocios: N
       if (Object.keys(encontrados).some((campo) => CAMPOS_DA_ETAPA_1.includes(campo))) setEtapa(1);
       return;
     }
-    if (!negocioId) { setErroGeral("Escolha o negócio do projeto."); return; }
+    if (!negocioId) { setErroGeral("Este cliente não tem negócio em aberto do processo Solar."); return; }
     setSalvando(true);
     setErroGeral(null);
     try {
@@ -111,7 +108,6 @@ export function NovoProjetoModal({ negocios, aoFechar, aoCriado }: { negocios: N
     }
   }
 
-  const negocioEscolhido = negocios.find((negocio) => negocio.id === negocioId);
   const rodape = etapa === 1
     ? <div className={estilos.rodape}>
         <button type="button" className={estilosDoModal.texto} onClick={aoFechar}>Cancelar</button>
@@ -120,8 +116,7 @@ export function NovoProjetoModal({ negocios, aoFechar, aoCriado }: { negocios: N
     : <div className={`${estilos.rodape} ${estilos.rodapeEntre}`}>
         <button type="button" className={estilosDoModal.texto} onClick={() => setEtapa(1)} disabled={salvando}>Voltar</button>
         <button type="submit" className={estilosDoModal.primario} disabled={salvando || enviandoConta}>
-          {salvando ? <LoaderCircle size={16} strokeWidth={1.4} absoluteStrokeWidth className={estilos.girando} aria-hidden="true" /> : <Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />}
-          {salvando ? "Criando…" : "Criar projeto"}
+          <Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Criar projeto
         </button>
       </div>;
 
@@ -145,10 +140,9 @@ export function NovoProjetoModal({ negocios, aoFechar, aoCriado }: { negocios: N
     <div className={estilos.conteudo} data-etapa={etapa}>
       {erroGeral ? <p className={`${estilosDoModal.aviso} ${estilosDoModal.avisoErro}`} role="alert"><CircleAlert size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />{erroGeral}</p> : null}
       {etapa === 1 ? <>
-        {negocios.length > 1 ? <CampoDeSelecao id="projeto-negocio" rotulo="Negócio" opcoes={negocios.map((negocio) => ({ value: negocio.id, label: negocio.titulo }))} valor={negocioId} aoMudar={setNegocioId} desabilitado={contas.length > 0} /> : null}
         <div className={estilos.linha}>
           <CampoDeSelecao id="projeto-instalacao" rotulo="Tipo de instalação" icone={House} opcoes={OPCOES_INSTALACAO} valor={rascunho.installationType} aoMudar={(valor) => mudar("installationType", valor as LeadSolarInstallationType)} placeholder="Selecionar" erro={erros.installationType} />
-          <CampoDeSelecao id="projeto-telhado" rotulo="Tipo de telhado" icone={Building2} opcoes={OPCOES_TELHADO} valor={rascunho.roofType || SEM_TELHADO} aoMudar={(valor) => mudar("roofType", valor === SEM_TELHADO ? "" : valor as LeadSolarRoofType)} erro={erros.roofType} />
+          <CampoDeSelecao id="projeto-telhado" rotulo="Tipo de telhado" icone={Building2} opcoes={OPCOES_TELHADO} valor={rascunho.roofType} aoMudar={(valor) => mudar("roofType", valor as LeadSolarRoofType)} placeholder="Selecionar" erro={erros.roofType} />
         </div>
         <div className={estilos.linha}>
           <CampoDeTexto id="projeto-consumo" rotulo="Consumo médio (kWh)" icone={Activity} inputMode="decimal" autoComplete="off" value={rascunho.averageConsumptionKwh} onChange={(e) => mudar("averageConsumptionKwh", e.target.value)} erro={erros.averageConsumptionKwh} />
@@ -186,7 +180,7 @@ export function NovoProjetoModal({ negocios, aoFechar, aoCriado }: { negocios: N
             <button type="button" className={estilos.iconeBotao} aria-label={`Remover ${conta.nome}`} onClick={() => removerConta(conta)}><X size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button>
           </div>)}
           <input ref={seletor} type="file" hidden multiple accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => void anexar(e)} />
-          <button type="button" className={estilos.anexar} disabled={!negocioId} title={negocioEscolhido ? undefined : "Escolha o negócio do projeto"} onClick={() => seletor.current?.click()}>
+          <button type="button" className={estilos.anexar} disabled={!negocioId} onClick={() => seletor.current?.click()}>
             <span className={estilos.anexarTitulo}><Upload size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />Anexar contas de energia</span>
             <span className={estilos.anexarAjuda}>PDF, JPG ou PNG · até {Math.round(LEAD_DOCUMENT_MAX_BYTES / 1024 / 1024)} MB</span>
           </button>

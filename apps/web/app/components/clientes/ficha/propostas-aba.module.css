@@ -8,6 +8,7 @@
 .legenda { display: flex; align-items: center; gap: 14px; }
 .legendaItem { display: inline-flex; align-items: center; gap: 6px; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
 .legendaItem::before { width: 8px; height: 8px; border-radius: 50%; background: #00af88; content: ""; }
+.legendaItem[data-tom="aviso"]::before { background: #f5a524; }
 .legendaItem[data-tom="neutro"]::before { background: #afc2c2; }
 
 .barras.barras { display: flex; flex-direction: column; gap: 18px; margin: 0; padding: 18px 0 0; list-style: none; }
@@ -27,6 +28,7 @@
   background: linear-gradient(90deg, #007c5f 0%, #00c896 100%);
 }
 
+.barraPreenchida[data-tom="aviso"] { background: linear-gradient(90deg, #f5a524 0%, #ffd08a 100%); }
 .barraPreenchida[data-tom="neutro"] { background: linear-gradient(90deg, #afc2c2 0%, #dce7e7 100%); }
 
 .barraValor { flex: 0 0 auto; color: #003333; font-size: 12px; font-weight: 600; line-height: 14.4px; white-space: nowrap; }

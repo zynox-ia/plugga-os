@@ -3,9 +3,10 @@
 import type { LeadProposal } from "@plugga/shared";
 import { Banknote, Calendar, ClipboardList, Clock, Eye, FileText, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { formatarBRL, formatarData } from "../../../lib/format";
+import { formatarBRL } from "../../../lib/format";
 import { codigoProposta, dataDaProposta } from "../../../lib/propostas-lead";
 import estilos from "./projetos-comum.module.css";
 import { hrefDoNegocio, useDadosComerciais, type PropostaDoCliente } from "./projetos-dados";
@@ -16,9 +17,13 @@ import type { PropsDaAba } from "./tipos";
 const ICONE = { size: 14, strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
 const ICONE_ACAO = { size: 16, strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
 
-const SITUACAO: Record<LeadProposal["status"], { texto: string; tom: "verde" | "neutro" }> = {
-  generated: { texto: "Gerada", tom: "verde" },
-  draft: { texto: "Rascunho", tom: "neutro" },
+/**
+ * Situações do Figma: Aceita, Aguardando aceite e Substituída. A API só conhece rascunho e gerada, e ninguém registra o aceite:
+ * a proposta gerada aparece como "Aguardando aceite" (nenhuma foi aceita ou substituída até onde o sistema sabe) e o rascunho fica sem situação ("—").
+ */
+const SITUACAO: Record<LeadProposal["status"], { texto: string; tom: "verde" | "aviso" | "neutro" }> = {
+  generated: { texto: "Aguardando aceite", tom: "aviso" },
+  draft: { texto: "—", tom: "neutro" },
 };
 
 const valor = (proposta: LeadProposal): number => Number(proposta.content.amount || 0);
@@ -56,13 +61,11 @@ function CartaoDaProposta({ item, aoExcluir }: { item: PropostaDoCliente; aoExcl
     <hr className={estilos.divisor} />
     <div className={estilosAba.rodape}>
       <div className={estilos.informacoes}>
-        <div className={estilos.info}><Calendar {...ICONE} /><span>Criada em {formatarData(proposta.createdAt)}</span></div>
+        <div className={estilos.info}><Calendar {...ICONE} /><span>Enviada em —</span></div>
         <div className={estilos.info}><Clock {...ICONE} /><span>Válida até {dataDaProposta(proposta.content.validUntil)}</span></div>
       </div>
       <div className={estilosAba.acoes}>
-        {temPdf
-          ? <a className={estilosAba.acao} href={linkDoPdf(item)} target="_blank" rel="noopener noreferrer" aria-label={`Ver ${codigo}`} title="Ver proposta (PDF)"><Eye {...ICONE_ACAO} /></a>
-          : <span className={estilosAba.acao} role="img" aria-disabled="true" aria-label={`Ver ${codigo} (o PDF ainda não foi gerado)`} title="O PDF ainda não foi gerado"><Eye {...ICONE_ACAO} /></span>}
+        <a className={estilosAba.acao} href={temPdf ? linkDoPdf(item) : hrefDoNegocio(negocio)} {...(temPdf ? { target: "_blank", rel: "noopener noreferrer" } : {})} aria-label={`Ver ${codigo}`} title={temPdf ? "Ver proposta (PDF)" : "Abrir no negócio"}><Eye {...ICONE_ACAO} /></a>
         <Link className={estilosAba.acao} href={hrefDoNegocio(negocio)} aria-label={`Editar ${codigo} no negócio ${negocio.titulo}`} title="Editar no negócio"><Pencil {...ICONE_ACAO} /></Link>
         <button type="button" className={`${estilosAba.acao} ${estilosAba.acaoPerigo}`} aria-label={`Excluir ${codigo}`} title="Excluir" onClick={aoExcluir}><Trash2 {...ICONE_ACAO} /></button>
       </div>
@@ -72,7 +75,6 @@ function CartaoDaProposta({ item, aoExcluir }: { item: PropostaDoCliente; aoExcl
 
 function ResumoDeValor({ propostas }: { propostas: PropostaDoCliente[] }) {
   const total = propostas.reduce((soma, { proposta }) => soma + valor(proposta), 0);
-  const geradas = propostas.filter(({ proposta }) => proposta.status === "generated").length;
   const maior = Math.max(...propostas.map(({ proposta }) => valor(proposta)), 0);
   const barras = propostas.slice(0, 6);
   return <section className={estilos.resumo} aria-label="Valor proposto">
@@ -83,15 +85,17 @@ function ResumoDeValor({ propostas }: { propostas: PropostaDoCliente[] }) {
       </div>
       <span className={estilos.numero}>{valorCompacto(total)}</span>
       <div className={estilos.dados}>
-        <div className={estilos.info}><ClipboardList {...ICONE} /><span>{propostas.length} {propostas.length === 1 ? "proposta" : "propostas"} · {geradas} {geradas === 1 ? "gerada" : "geradas"}</span></div>
+        <div className={estilos.info}><ClipboardList {...ICONE} /><span>{propostas.length} {propostas.length === 1 ? "proposta" : "propostas"} · — aceita</span></div>
+        <span className={estilos.selo}><span>Taxa de aceite —</span></span>
       </div>
     </div>
     <div className={estilos.grafico}>
       <div className={estilos.graficoCabecalho}>
         <h3 className={estilos.graficoTitulo}>Valor por proposta</h3>
         <div className={estilosAba.legenda}>
-          <span className={estilosAba.legendaItem}>Gerada</span>
-          <span className={estilosAba.legendaItem} data-tom="neutro">Rascunho</span>
+          <span className={estilosAba.legendaItem}>Aceita</span>
+          <span className={estilosAba.legendaItem} data-tom="aviso">Aguardando</span>
+          <span className={estilosAba.legendaItem} data-tom="neutro">Substituída</span>
         </div>
       </div>
       <ul className={estilosAba.barras} aria-label="Valor de cada proposta">
@@ -100,7 +104,7 @@ function ResumoDeValor({ propostas }: { propostas: PropostaDoCliente[] }) {
           return <li key={proposta.id} className={estilosAba.barra}>
             <span className={estilosAba.barraCodigo}>{codigoProposta(proposta)}</span>
             <span className={estilosAba.barraTrilho}>
-              <span className={estilosAba.barraPreenchida} data-tom={proposta.status === "draft" ? "neutro" : undefined} style={{ "--parte": maior > 0 ? numero / maior : 0 } as React.CSSProperties} />
+              <span className={estilosAba.barraPreenchida} data-tom={SITUACAO[proposta.status].tom} style={{ "--parte": maior > 0 ? numero / maior : 0 } as React.CSSProperties} />
               <span className={estilosAba.barraValor}>{valorEmMil(numero)}</span>
             </span>
           </li>;
@@ -114,11 +118,20 @@ export function AbaPropostas({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
   const { dados, recarregar } = useDadosComerciais(cliente.id);
   const [excluindo, setExcluindo] = useState<PropostaDoCliente | null>(null);
 
-  // A proposta nasce dentro de um negócio e a API não cria proposta por cliente: o botão aparece, desabilitado.
+  const router = useRouter();
+  const negocioAberto = dados.estado === "pronto" ? dados.negocios.find((negocio) => negocio.status === "open") : undefined;
+
+  // A proposta nasce dentro de um negócio: o botão leva ao negócio em aberto mais recente, onde ela é criada.
   useEffect(() => {
-    definirAcaoDoCabecalho({ rotulo: "Nova proposta", icone: Plus, aoClicar: () => undefined, desabilitado: true, motivo: "A proposta é criada dentro de um negócio, no Pipelines." });
+    definirAcaoDoCabecalho({
+      rotulo: "Nova proposta",
+      icone: Plus,
+      aoClicar: () => { if (negocioAberto) router.push(hrefDoNegocio(negocioAberto)); },
+      desabilitado: !negocioAberto,
+      motivo: dados.estado === "pronto" && !negocioAberto ? "A proposta é criada dentro de um negócio em aberto. Este cliente não tem um." : undefined,
+    });
     return () => definirAcaoDoCabecalho(null);
-  }, [definirAcaoDoCabecalho]);
+  }, [dados.estado, definirAcaoDoCabecalho, negocioAberto, router]);
 
   if (dados.estado === "carregando") {
     return <div className={estilos.aba} role="status" aria-label="Carregando propostas">
@@ -149,8 +162,6 @@ export function AbaPropostas({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
       codigo={codigoProposta(excluindo.proposta)}
       descricao={excluindo.proposta.content.title}
       detalhe={`${excluindo.proposta.content.amount ? formatarBRL(excluindo.proposta.content.amount) : "Valor a definir"} · ${SITUACAO[excluindo.proposta.status].texto}`}
-      semExclusao
-      aoExcluir={() => setExcluindo(null)}
       aoFechar={() => setExcluindo(null)} /> : null}
   </div>;
 }
