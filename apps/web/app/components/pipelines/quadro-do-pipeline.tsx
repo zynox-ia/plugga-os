@@ -17,7 +17,8 @@ export type AcoesDoNegocio = {
   /** `aoRecusar` recebe o motivo da recusa do servidor (ex.: pendências do processo Solar) quando o aviso do quadro não está visível. */
   moverEtapa: (negocio: Deal, etapaId: string, antesDeId?: string | null, origem?: DealTransitionOrigin, aoRecusar?: (mensagem: string) => void) => Promise<Deal | null>;
   abrirDetalhes: (negocio: Deal) => void;
-  editarLead?: (negocio: Deal) => void;
+  /** `sobreFicha`: abre o modal por cima da ficha do lead (que continua aberta e recarrega ao salvar). */
+  editarLead?: (negocio: Deal, opcoes?: { sobreFicha?: boolean }) => void;
   atualizar: (negocio: Deal) => void;
   ganhar: (negocio: Deal, origem?: DealTransitionOrigin) => void;
   perder: (negocio: Deal, origem?: DealTransitionOrigin) => void;
@@ -26,6 +27,13 @@ export type AcoesDoNegocio = {
   emLote: (ids: string[], acao: BulkDealsAction) => Promise<boolean>;
   converter?: (negocio: Deal, origem?: DealTransitionOrigin) => void;
   convertendoId?: string | null;
+  /** Itens do menu ⋯ que só aparecem quando a tela liga o modal correspondente. */
+  /** Abre o pop-up "Mover negócio" (escolha da etapa); sem ele o menu lista as etapas. */
+  escolherEtapa?: (negocio: Deal) => void;
+  registrarContato?: (negocio: Deal) => void;
+  reabrir?: (negocio: Deal) => void;
+  duplicar?: (negocio: Deal) => void;
+  arquivar?: (negocio: Deal) => void;
 };
 
 /** Barra de rolagem minimalista (suave, quase invisível, sem setas e com largura compacta). */

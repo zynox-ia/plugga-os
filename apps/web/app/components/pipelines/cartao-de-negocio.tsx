@@ -1,7 +1,7 @@
 "use client";
 
 import type { Deal, Pipeline } from "@plugga/shared";
-import { ArrowRight, Calendar, Check, CircleCheck, CircleX, Clock, Ellipsis, Eye, Kanban, Pencil, User, UserCheck } from "lucide-react";
+import { Archive, ArrowRight, Calendar, Check, CircleCheck, CircleX, Clock, Copy, Ellipsis, Eye, Kanban, MessageSquarePlus, Pencil, RotateCcw, User, UserCheck } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 
@@ -140,6 +140,11 @@ export function MenuDoNegocio({
                       <Pencil {...ICONE} /> Editar lead
                     </button>
                   ) : null}
+                  {acoes.registrarContato ? (
+                    <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.registrarContato?.(negocio))}>
+                      <MessageSquarePlus {...ICONE} /> Registrar contato
+                    </button>
+                  ) : null}
                   {negocio.status === "open" ? <span className={menuEstilos.divisor} role="separator" /> : null}
                 </>
               ) : null}
@@ -172,15 +177,23 @@ export function MenuDoNegocio({
               ) : null}
               {negocio.status === "open" ? (
                 <>
-                  <span className={menuEstilos.titulo}>Mover para etapa</span>
-                  {pipeline.stages
-                    .filter((e) => e.id !== negocio.stageId)
-                    .map((e) => (
-                      <button key={e.id} type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => void acoes.moverEtapa(negocio, e.id))}>
-                        <Kanban {...ICONE} style={{ color: e.color }} />
-                        {e.name}
-                      </button>
-                    ))}
+                  {acoes.escolherEtapa ? (
+                    <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.escolherEtapa?.(negocio))}>
+                      <Kanban {...ICONE} /> Mover para etapa
+                    </button>
+                  ) : (
+                    <>
+                      <span className={menuEstilos.titulo}>Mover para etapa</span>
+                      {pipeline.stages
+                        .filter((e) => e.id !== negocio.stageId)
+                        .map((e) => (
+                          <button key={e.id} type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => void acoes.moverEtapa(negocio, e.id))}>
+                            <Kanban {...ICONE} style={{ color: e.color }} />
+                            {e.name}
+                          </button>
+                        ))}
+                    </>
+                  )}
                   <span className={menuEstilos.divisor} role="separator" />
                   <button type="button" role="menuitem" className={`${menuEstilos.item} ${menuEstilos.itemSucesso}`} onClick={escolher(() => acoes.ganhar(negocio))}>
                     <CircleCheck {...ICONE} /> {pipeline.wonLabel}
@@ -197,6 +210,24 @@ export function MenuDoNegocio({
                     </button>
                   ) : null}
                 </>
+              ) : null}
+              {(aoVerLead || negocio.status === "open") && (acoes.reabrir || acoes.duplicar || acoes.arquivar) ? (
+                (negocio.status !== "open" && acoes.reabrir) || acoes.duplicar || acoes.arquivar ? <span className={menuEstilos.divisor} role="separator" /> : null
+              ) : null}
+              {negocio.status !== "open" && acoes.reabrir ? (
+                <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.reabrir?.(negocio))}>
+                  <RotateCcw {...ICONE} /> Reabrir negócio
+                </button>
+              ) : null}
+              {acoes.duplicar ? (
+                <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.duplicar?.(negocio))}>
+                  <Copy {...ICONE} /> Duplicar negócio
+                </button>
+              ) : null}
+              {acoes.arquivar ? (
+                <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.arquivar?.(negocio))}>
+                  <Archive {...ICONE} /> Arquivar negócio
+                </button>
               ) : null}
             </div>,
             document.body,
