@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Archive, Banknote, Building, ClipboardList, Ellipsis, FileText, FolderOpen, Kanban, LayoutDashboard, MapPin, Pencil, SolarPanel, ToggleRight, User, UserRound, Users, X, type LucideIcon } from "lucide-react";
+import { Archive, Banknote, Building, ClipboardList, Download, Ellipsis, FileText, FolderOpen, Kanban, LayoutDashboard, MapPin, Pencil, SolarPanel, ToggleRight, User, UserRound, Users, X, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
@@ -11,6 +11,7 @@ import { documentoFormatado, enviar, hrefDaFicha, ROTULO_MOTIVO, ROTULO_TIPO } f
 import { COMPONENTE_DA_ABA } from "./clientes/ficha/abas";
 import estilos from "./clientes/ficha/casca-da-ficha.module.css";
 import { ABAS_DA_FICHA, type AcaoDoCabecalho, type IdDaAba } from "./clientes/ficha/tipos";
+import { ExportarClientePopup } from "./clientes/ficha/exportar-cliente-popup";
 import { InativarClientePopup } from "./clientes/ficha/inativar-cliente-popup";
 import { FecharModal, Modal } from "./modal";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/shadcn/popover";
@@ -50,6 +51,7 @@ export function FichaCliente({
   const [ocupado, setOcupado] = useState(false);
   const [menuAberto, setMenuAberto] = useState(false);
   const [inativando, setInativando] = useState(false);
+  const [exportando, setExportando] = useState(false);
   const [acao, setAcao] = useState<AcaoDoCabecalho | null>(null);
   const [dialogo, setDialogo] = useState<HTMLElement | null>(null);
   const botoes = useRef<(HTMLButtonElement | null)[]>([]);
@@ -143,6 +145,7 @@ export function FichaCliente({
               <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(() => setAba("perfil"))}><Pencil size={16} {...ICONE} />Editar cliente</button>
               <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(() => setAba("projetos"))}><SolarPanel size={16} {...ICONE} />Novo projeto</button>
               <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(() => setAba("propostas"))}><ClipboardList size={16} {...ICONE} />Nova proposta</button>
+              <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(() => setExportando(true))}><Download size={16} {...ICONE} />Exportar dados</button>
               <span className={estilos.menuDivisor} role="separator" />
               {cliente.active
                 ? <button type="button" role="menuitem" className={`${estilos.menuItem} ${estilos.menuPerigo}`} onClick={escolher(() => setInativando(true))}><Archive size={16} {...ICONE} />Inativar cliente</button>
@@ -186,6 +189,7 @@ export function FichaCliente({
         <Conteudo key={aba} cliente={cliente} responsaveis={responsaveis} aoAtualizar={atualizar} aoIrParaAba={setAba} definirAcaoDoCabecalho={setAcao} />
       </section>
 
+      {exportando ? <ExportarClientePopup cliente={cliente} aoVoltar={() => setExportando(false)} /> : null}
       {inativando ? <InativarClientePopup nome={cliente.name} ocupado={ocupado} aoConfirmar={(motivo) => void mudarSituacao(motivo)} aoVoltar={() => setInativando(false)} /> : null}
     </Modal>
   );
