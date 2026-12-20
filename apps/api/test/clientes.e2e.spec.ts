@@ -4,6 +4,7 @@ import type {
   ClientContactInput,
   ClientDealsResponse,
   ClientDetail,
+  ClientDocumentsResponse,
   ClientHistoryResponse,
   ClientDuplicateCandidatesResponse,
   ClientNote,
@@ -100,6 +101,12 @@ class InMemoryClientesRepository extends ClientesRepository {
     exigeAcessoATela(principal, "crm.clientes");
     if (!this.clients.some((c) => c.id === id)) throw new NaoEncontrado("Cliente não encontrado.");
     return { deals: [] };
+  }
+
+  async documents(clientId: string, principal: AuthPrincipal): Promise<ClientDocumentsResponse> {
+    exigeAcessoATela(principal, "crm.clientes");
+    if (!this.clients.some((c) => c.id === clientId)) throw new NaoEncontrado("Cliente não encontrado.");
+    return { documents: [] };
   }
 
   async history(clientId: string, principal: AuthPrincipal): Promise<ClientHistoryResponse> {
@@ -372,6 +379,10 @@ describe("clientes API (e2e)", () => {
     await comercial(request(app.getHttpServer()).get("/clientes/00000000-0000-4000-8000-0000000009ff/historico")).expect(404);
     await comercial(request(app.getHttpServer()).get("/clientes/nao-e-uuid/historico")).expect(400);
     await request(app.getHttpServer()).get(`/clientes/${CLIENT_A.id}/historico`).set("x-dev-principal", DONO.id).set("x-dev-departamentos", "suprimentos:membro").expect(403);
+    await comercial(request(app.getHttpServer()).get(`/clientes/${CLIENT_A.id}/documentos`)).expect(200).expect((res) => expect(res.body).toEqual({ documents: [] }));
+    await comercial(request(app.getHttpServer()).get("/clientes/00000000-0000-4000-8000-0000000009ff/documentos")).expect(404);
+    await comercial(request(app.getHttpServer()).get("/clientes/nao-e-uuid/documentos")).expect(400);
+    await request(app.getHttpServer()).get(`/clientes/${CLIENT_A.id}/documentos`).set("x-dev-principal", DONO.id).set("x-dev-departamentos", "suprimentos:membro").expect(403);
     await comercial(request(app.getHttpServer()).post("/clientes/nao-e-uuid/anotacoes")).send({ body: "x" }).expect(400);
     await request(app.getHttpServer()).get(rota).set("x-dev-principal", DONO.id).set("x-dev-departamentos", "crm:membro").expect(200);
     await request(app.getHttpServer()).get(rota).set("x-dev-principal", DONO.id).set("x-dev-departamentos", "suprimentos:membro").expect(403);

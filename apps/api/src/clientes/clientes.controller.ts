@@ -15,6 +15,7 @@ import {
   type ClientContactInput,
   type ClientDealsResponse,
   type ClientDetail,
+  type ClientDocumentsResponse,
   type ClientHistoryResponse,
   type ClientNote,
   type ClientDuplicateCandidatesResponse,
@@ -92,6 +93,12 @@ export class ClientesController {
   @Get(":id/historico")
   history(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<ClientHistoryResponse> {
     return this.service.history(id, principal);
+  }
+
+  /** Documentos não arquivados de todos os negócios do cliente (aba Documentos da ficha). */
+  @Get(":id/documentos")
+  documents(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<ClientDocumentsResponse> {
+    return this.service.documents(id, principal);
   }
 
   /** Anotações do cliente (item 55): só leitura e criação, com autor e data. As 200 mais recentes. */

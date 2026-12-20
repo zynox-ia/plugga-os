@@ -2,6 +2,7 @@ import type {
   ClientContactInput,
   ClientDealsResponse,
   ClientDetail,
+  ClientDocumentsResponse,
   ClientHistoryResponse,
   ClientDuplicateCandidatesResponse,
   ClientNote,
@@ -27,6 +28,7 @@ export abstract class ClientesRepository {
   abstract selecaoNegocio(query: ClientSelectionQuery, principal: AuthPrincipal): Promise<ClientSelectionResponse>;
   abstract get(id: string, principal: AuthPrincipal): Promise<ClientDetail>;
   abstract deals(id: string, principal: AuthPrincipal): Promise<ClientDealsResponse>;
+  abstract documents(clientId: string, principal: AuthPrincipal): Promise<ClientDocumentsResponse>;
   abstract history(clientId: string, principal: AuthPrincipal): Promise<ClientHistoryResponse>;
   abstract listNotes(clientId: string, principal: AuthPrincipal): Promise<ListClientNotesResponse>;
   abstract addNote(clientId: string, input: CreateClientNoteRequest, principal: AuthPrincipal): Promise<ClientNote>;

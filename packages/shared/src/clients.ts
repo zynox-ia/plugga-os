@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { cnpjValido, cpfValido, somenteDigitos } from "./documento.js";
+import { leadDocumentSchema } from "./lead-documents.js";
 import { isoDate, uuid } from "./primitivas.js";
 
 /**
@@ -354,3 +355,19 @@ export type ClientHistoryEvent = z.infer<typeof clientHistoryEventSchema>;
 /** Do mais recente ao mais antigo, até 100 eventos. */
 export const clientHistoryResponseSchema = z.object({ events: z.array(clientHistoryEventSchema) });
 export type ClientHistoryResponse = z.infer<typeof clientHistoryResponseSchema>;
+
+// ---------------------------------------------------------------- documentos
+
+/**
+ * Documentos do cliente (aba Documentos da ficha): os não arquivados de todos os negócios do cliente, num só
+ * pedido. Baixar, ver e arquivar seguem em /leads/:dealId/documentos/:id; anexar também exige um negócio.
+ * Quem não opera o comercial (tela Pipelines) recebe a lista vazia: os arquivos moram nos negócios.
+ */
+export const clientDocumentSchema = leadDocumentSchema.extend({
+  negocio: z.object({ id: uuid, title: z.string() }),
+});
+export type ClientDocument = z.infer<typeof clientDocumentSchema>;
+
+/** Do mais recente ao mais antigo, até 500. */
+export const clientDocumentsResponseSchema = z.object({ documents: z.array(clientDocumentSchema) });
+export type ClientDocumentsResponse = z.infer<typeof clientDocumentsResponseSchema>;

@@ -6,7 +6,7 @@ import { clientContactInputSchema, createClientRequestSchema, updateClientReques
 
 import { AuditAppender } from "../src/audit/audit-appender.js";
 import { PrismaClientesRepository } from "../src/clientes/prisma-clientes.repository.js";
-import { AcessoNegado, Conflito, RequisicaoInvalida } from "../src/common/errors/dominio.js";
+import { AcessoNegado, Conflito, NaoEncontrado, RequisicaoInvalida } from "../src/common/errors/dominio.js";
 import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
 
@@ -69,6 +69,9 @@ describe.skipIf(!HABILITADO)("clientes: cadastro único no Postgres", () => {
 
   afterAll(async () => {
     // O event_log é só de inserção: o rastro fica, apontando para ids únicos.
+    await prisma.leadDocument.deleteMany({ where: { deal: { title: { startsWith: marca } } } });
+    await prisma.deal.deleteMany({ where: { title: { startsWith: marca } } });
+    await prisma.pipeline.deleteMany({ where: { name: { startsWith: marca } } });
     await prisma.client.deleteMany({ where: { name: { startsWith: marca } } });
     await prisma.user.deleteMany({ where: { email: { startsWith: marca } } });
     await prisma.$disconnect();
@@ -238,4 +241,43 @@ describe.skipIf(!HABILITADO)("clientes: cadastro único no Postgres", () => {
     expect((await repositorio.get(alheio.id, principal)).name).toBe(`${marca} Editado pelo membro`);
     expect(await prisma.eventLog.count({ where: { entityId: alheio.id } })).toBe(eventosAntes);
   }, PRAZO_MS);
+
+  it(
+    "documentos do cliente: reúne os prontos e não arquivados de todos os negócios dele, e só para quem opera o comercial",
+    async () => {
+      const { client: cliente } = await criar({ personType: "pj", name: `${marca} Docs`, phone: telefoneAleatorio() });
+      const { client: outroCliente } = await criar({ personType: "pj", name: `${marca} Docs de outro`, phone: telefoneAleatorio() });
+      const pipeline = await prisma.pipeline.create({
+        data: { companyId: "plugga", name: `${marca} docs`, color: "#0077FF", valueLabel: "Valor", wonLabel: "Ganho", lostLabel: "Perdido", stages: { create: { name: "Etapa", color: "#0077FF", position: 0 } } },
+        include: { stages: true },
+      });
+      const negocio = (clientId: string, title: string) => prisma.deal.create({ data: { pipelineId: pipeline.id, stageId: pipeline.stages[0]!.id, clientId, ownerId: principal.id, title: `${marca} ${title}`, position: 0 } });
+      const [a, b, deOutro] = [await negocio(cliente.id, "Projeto A"), await negocio(cliente.id, "Projeto B"), await negocio(outroCliente.id, "Projeto C")];
+      const documento = (dealId: string, nome: string, extra: Record<string, unknown> = {}) => prisma.leadDocument.create({
+        data: {
+          dealId, category: "procuracao_contrato", originalName: nome, safeName: nome, detectedMime: "application/pdf", sizeBytes: 10, storageBucket: "teste",
+          storageKey: `${marca}/${randomUUID()}`, sha256: randomUUID().replace(/-/g, "").repeat(2), uploadState: "ready", uploadedById: principal.id, ...extra,
+        },
+      });
+      const maisAntigo = await documento(a.id, "a.pdf", { createdAt: new Date("2026-01-01T10:00:00Z") });
+      const maisNovo = await documento(b.id, "b.pdf", { createdAt: new Date("2026-02-01T10:00:00Z") });
+      await documento(a.id, "arquivado.pdf", { archivedAt: new Date(), archivedById: principal.id });
+      await documento(a.id, "pendente.pdf", { uploadState: "pending" });
+      await documento(deOutro.id, "de-outro.pdf");
+
+      const lista = await repositorio.documents(cliente.id, principal);
+      expect(lista.documents.map((d) => d.id)).toEqual([maisNovo.id, maisAntigo.id]);
+      expect(lista.documents[0]).toMatchObject({ dealId: b.id, originalName: "b.pdf", canPreview: true, archivedAt: null, negocio: { id: b.id, title: `${marca} Projeto B` } });
+      expect(lista.documents[0]!.uploadedBy?.id).toBe(principal.id);
+      expect((await repositorio.documents(outroCliente.id, principal)).documents).toHaveLength(1);
+
+      const soClientes = await prisma.user.create({ data: { email: `${marca}-so-clientes@teste.local`, name: `${marca} Só clientes`, departamentos: { create: { departamento: "crm", nivel: "membro", telas: ["crm.clientes"] } } } });
+      const principalSoClientes: AuthPrincipal = { id: soClientes.id, kind: "user", acesso: { plataforma: null, departamentos: [{ departamento: "crm", nivel: "membro", telas: ["crm.clientes"] }] } };
+      expect((await repositorio.documents(cliente.id, principalSoClientes)).documents).toEqual([]);
+      await expect(repositorio.documents("00000000-0000-4000-8000-0000000009ff", principal)).rejects.toBeInstanceOf(NaoEncontrado);
+      await expect(repositorio.documents(cliente.id, { id: semPapelId, kind: "user", acesso: { plataforma: null, departamentos: [] } })).rejects.toBeInstanceOf(AcessoNegado);
+
+    },
+    PRAZO_MS,
+  );
 });

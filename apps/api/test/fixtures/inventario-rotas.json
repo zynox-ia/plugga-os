@@ -543,6 +543,20 @@
   },
   {
     "metodo": "GET",
+    "caminho": "/clientes/:id/documentos",
+    "controller": "ClientesController.documents",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.clientes",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
     "caminho": "/clientes/:id/historico",
     "controller": "ClientesController.history",
     "acesso": "acesso",

@@ -3,7 +3,9 @@ import { Prisma, type ActorType } from "@prisma/client";
 import {
   clientDealsResponseSchema,
   clientDetailSchema,
+  clientDocumentsResponseSchema,
   clientHistoryResponseSchema,
+  leadDocumentPreviewableMimes,
   clientNoteSchema,
   clientDuplicateCandidatesResponseSchema,
   clientOwnersResponseSchema,
@@ -16,6 +18,7 @@ import {
   type ClientContactInput,
   type ClientDealsResponse,
   type ClientDetail,
+  type ClientDocumentsResponse,
   type ClientHistoryResponse,
   type ClientDuplicateCandidate,
   type ClientDuplicateCandidatesResponse,
@@ -41,6 +44,7 @@ import { AuditAppender } from "../audit/audit-appender";
 import { Conflito, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { exigeAcessoATela, exigeAtribuicaoPermitida, gerenciaRegistros } from "../core/auth/escopo-registros";
+import { lerAcessoComercial } from "../pipelines/acesso-comercial";
 import { lerPerfilDeProcesso } from "../pipelines/solar-profile.rules";
 import { PrismaService } from "../prisma/prisma.service";
 import { ClientesRepository } from "./clientes.repository";
@@ -172,6 +176,37 @@ export class PrismaClientesRepository extends ClientesRepository {
         stageId: negocio.stageId, stageName: negocio.stage.name,
         solar: lerPerfilDeProcesso(negocio.pipeline.processProfile)?.key === "solar_commercial",
         createdAt: negocio.createdAt.toISOString(),
+      })),
+    });
+  }
+
+  async documents(clientId: string, principal: AuthPrincipal): Promise<ClientDocumentsResponse> {
+    exigeAcessoATela(principal, "crm.clientes");
+    const lidos = await this.prisma.comContexto(async (tx) => {
+      const cliente = await tx.client.findUnique({ where: { id: clientId }, select: { id: true } });
+      if (!cliente) return null;
+      // Os arquivos moram nos negócios e só abrem por /leads/:dealId/documentos: sem operar o comercial, a lista é vazia.
+      if (!(await lerAcessoComercial(tx, principal.id)).podeOperar) return [];
+      return tx.leadDocument.findMany({
+        where: { uploadState: "ready", archivedAt: null, deal: { clientId } },
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+        take: 500,
+        select: {
+          id: true, dealId: true, category: true, originalName: true, sizeBytes: true, detectedMime: true,
+          createdAt: true, updatedAt: true, archivedAt: true,
+          uploadedBy: { select: { id: true, name: true } }, archivedBy: { select: { id: true, name: true } },
+          deal: { select: { id: true, title: true } },
+        },
+      });
+    });
+    if (!lidos) throw new NaoEncontrado("Cliente não encontrado.");
+    return clientDocumentsResponseSchema.parse({
+      documents: lidos.map((d) => ({
+        id: d.id, dealId: d.dealId, category: d.category, originalName: d.originalName, sizeBytes: d.sizeBytes, detectedMime: d.detectedMime,
+        canPreview: (leadDocumentPreviewableMimes as readonly string[]).includes(d.detectedMime),
+        uploadedBy: d.uploadedBy, createdAt: d.createdAt.toISOString(), updatedAt: d.updatedAt.toISOString(),
+        archivedAt: null, archivedBy: null,
+        negocio: { id: d.deal.id, title: d.deal.title },
       })),
     });
   }
