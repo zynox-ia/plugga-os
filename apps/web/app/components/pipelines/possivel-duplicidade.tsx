@@ -43,7 +43,7 @@ export function PossivelDuplicidade({ coincidencia, valor, negocios, aoAbrirExis
 }) {
   const primeiro = negocios[0];
   return (
-    <ModalSolar titulo="Possível duplicidade" tom="aviso" icone={CircleAlert} aoFechar={aoFechar} rotuloSecundario="Voltar" secundario="branco"
+    <ModalSolar titulo="Possível duplicidade" tom="aviso" mensagemFolgada icone={CircleAlert} aoFechar={aoFechar} rotuloSecundario="Voltar" secundario="branco"
       descricao={`Já existe um lead com o ${coincidencia} ${valor}. Confira antes de prosseguir.`}
       rotuloDaAcao="Abrir existente" iconeDaAcao={ArrowUpRight} acaoDesabilitada={!primeiro || !aoAbrirExistente}
       aoConfirmar={() => { if (primeiro) aoAbrirExistente?.(primeiro); }}>
