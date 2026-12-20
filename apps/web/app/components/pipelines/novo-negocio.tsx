@@ -8,11 +8,13 @@ import {
   type Pipeline,
   type PipelinePerson,
 } from "@plugga/shared";
+import * as SelectPrimitive from "@radix-ui/react-select";
 import {
   Building2,
-  Contact,
+  ChevronDown,
+  Check,
   FileText,
-  GitBranch,
+  IdCard,
   Kanban,
   Mail,
   Pencil,
@@ -22,19 +24,124 @@ import {
   User,
   UserPlus,
   Users,
+  Workflow,
+  X,
+  type LucideIcon,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { enviar, type ErroDoFormulario } from "../../lib/clientes";
 import { EMPRESAS_POR_ID } from "../../lib/organizacao";
-import { Alert, Dialog } from "../ui";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-} from "../ui/shadcn/select";
+import { FecharModal, Modal } from "../modal";
 import styles from "./modal-lead-figma.module.css";
+
+/** Ícone do Figma: traço 1.3 de largura fixa, 20 px nos campos. */
+function Icone({ icone: Glifo, tamanho = 20 }: { icone: LucideIcon; tamanho?: number }) {
+  return <Glifo size={tamanho} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />;
+}
+
+function Campo({
+  id,
+  rotulo,
+  obrigatorio = false,
+  compacto = false,
+  erro,
+  children,
+}: {
+  id?: string;
+  rotulo: string;
+  obrigatorio?: boolean;
+  /** Rótulo com a entrelinha de 16.8 px do Figma (o do responsável). */
+  compacto?: boolean;
+  erro?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.campo}>
+      <label id={id ? `${id}-rotulo` : undefined} htmlFor={id} className={`${styles.rotulo}${compacto ? ` ${styles.rotuloCompacto}` : ""}`}>
+        {rotulo}
+        {obrigatorio ? <span className={styles.somenteLeitor}> (obrigatório)</span> : null}
+      </label>
+      {children}
+      {erro ? <p className={styles.erro} role="alert">{erro}</p> : null}
+    </div>
+  );
+}
+
+function CaixaDeTexto({
+  id,
+  icone,
+  invalido,
+  ...entrada
+}: { id: string; icone: LucideIcon; invalido?: boolean } & React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <div className={styles.caixa} data-invalido={invalido ? "true" : undefined}>
+      <span className={styles.iconeDaCaixa}><Icone icone={icone} /></span>
+      <input id={id} className={styles.entrada} aria-invalid={invalido ? true : undefined} {...entrada} />
+    </div>
+  );
+}
+
+/** Seletor de uma opção só (Radix Select): gatilho no padrão do campo e lista dentro do `<dialog>`. */
+function Seletor({
+  id,
+  valor,
+  aoMudar,
+  icone,
+  texto,
+  opcoes,
+  recipiente,
+  invalido,
+}: {
+  id: string;
+  valor: string;
+  aoMudar: (valor: string) => void;
+  icone: LucideIcon;
+  texto: string;
+  opcoes: { valor: string; rotulo: string; icone: LucideIcon }[];
+  recipiente: HTMLElement | null;
+  invalido?: boolean;
+}) {
+  return (
+    <SelectPrimitive.Root value={valor} onValueChange={aoMudar}>
+      <SelectPrimitive.Trigger
+        id={id}
+        aria-labelledby={`${id}-rotulo`}
+        aria-invalid={invalido ? true : undefined}
+        className={styles.gatilho}
+      >
+        <span className={styles.iconeDaCaixa}><Icone icone={icone} /></span>
+        <span className={styles.valor}>{texto}</span>
+        <span className={styles.seta}><Icone icone={ChevronDown} /></span>
+      </SelectPrimitive.Trigger>
+      <SelectPrimitive.Portal container={recipiente}>
+        <SelectPrimitive.Content className={styles.menu} position="popper" align="start" sideOffset={6} collisionPadding={12}>
+          <SelectPrimitive.Viewport className={styles.menuLista}>
+            {opcoes.map((opcao) => (
+              <SelectPrimitive.Item key={opcao.valor} value={opcao.valor} textValue={opcao.rotulo} className={styles.opcao}>
+                <span className={styles.opcaoIcone}><Icone icone={opcao.icone} tamanho={18} /></span>
+                <SelectPrimitive.ItemText className={styles.opcaoTexto}>{opcao.rotulo}</SelectPrimitive.ItemText>
+                <SelectPrimitive.ItemIndicator className={styles.opcaoMarca}><Icone icone={Check} tamanho={16} /></SelectPrimitive.ItemIndicator>
+              </SelectPrimitive.Item>
+            ))}
+          </SelectPrimitive.Viewport>
+        </SelectPrimitive.Content>
+      </SelectPrimitive.Portal>
+    </SelectPrimitive.Root>
+  );
+}
+
+function PessoaDoSeletor({ nome, email }: { nome: string; email: string }) {
+  return (
+    <span className={styles.pessoa}>
+      <span className={styles.avatar}><Icone icone={User} tamanho={18} /></span>
+      <span className={styles.pessoaTexto}>
+        <span className={`ui-member-name ${styles.pessoaNome}`}>{nome}</span>
+        <span className={styles.pessoaEmail}>{email}</span>
+      </span>
+    </span>
+  );
+}
 
 function mascaraTelefone(valor: string): string {
   const d = valor.replace(/\D/g, "").slice(0, 11);
@@ -239,339 +346,238 @@ function FormularioLeadModal({
   }
 
   const e = erro?.porCampo ?? {};
+  const erroNome = e.nomeLead ?? e["lead.name"] ?? e.title;
+  const erroTelefone = e.telefoneLead ?? e["lead.phone"];
+  const erroEmail = e.emailLead ?? e["lead.email"];
+  const erroDocumento = e.documentoLead ?? e["lead.document"];
+  const mensagensDeCampo = [erroNome, erroTelefone, erroEmail, erroDocumento, e.ownerId, e.pipelineId, e.stageId].filter(Boolean);
   const responsavelAtual = equipe.find((m) => m.userId === responsavelEfetivo);
   const emailDoResponsavel = (m: (typeof equipe)[number]) => m.email || "Equipe comercial";
+  const empresaDoPipeline = EMPRESAS_POR_ID[pipeline.companyId]?.nome ?? pipeline.companyId;
+  const rotuloDoPipeline = (p: Pipeline) => `${p.name} · ${EMPRESAS_POR_ID[p.companyId]?.nome ?? p.companyId}`;
+  const titulo = isEditar ? "Editar lead" : "Novo lead";
+  const rotuloDoSalvar = enviando
+    ? isEditar ? "Salvando…" : "Cadastrando…"
+    : isEditar ? "Salvar alterações" : "Cadastrar lead";
+  const IconeDoTitulo = isEditar ? Pencil : UserPlus;
+  const IconeDoSalvar = isEditar ? Save : Plus;
 
   return (
-    <Dialog
-      className={styles.dialog}
-      title={isEditar ? "Editar lead" : "Novo lead"}
-      accessibleLabel={isEditar ? "Editar lead" : "Novo lead"}
-      description={
-        isEditar
-          ? "Atualize os dados do contato e do negócio."
-          : "Cadastre o contato e escolha onde ele entra no funil"
-      }
-      icon={isEditar ? <Pencil size={18} strokeWidth={1.8} /> : <UserPlus size={18} strokeWidth={1.8} />}
-      onClose={aoFechar}
-      size="media"
-      footer={
-        <button
-          type="button"
-          className={styles.submitBtn}
-          disabled={enviando}
-          onClick={() => void salvar()}
-        >
-          {isEditar ? <Save size={15} strokeWidth={1.9} aria-hidden="true" /> : <Plus size={16} strokeWidth={2.2} aria-hidden="true" />}
-          <span>
-            {enviando
-              ? isEditar
-                ? "Salvando…"
-                : "Cadastrando…"
-              : isEditar
-                ? "Salvar alterações"
-                : "Cadastrar lead"}
-          </span>
-        </button>
-      }
-    >
+    <Modal rotulo={titulo} aoFechar={aoFechar} className={`${styles.dialogo} ${isEditar ? styles.editar : styles.criar}`}>
       <div
-        className={styles.form}
+        className={styles.estrutura}
+        data-modo={isEditar ? "editar" : "criar"}
         ref={(node) => {
-          if (node && containerModal !== node) setContainerModal(node);
+          const dialogo = node?.closest("dialog") ?? null;
+          if (dialogo && containerModal !== dialogo) setContainerModal(dialogo);
         }}
       >
-        {erro ? (
-          <Alert
-            tone="danger"
-            title={
-              Object.values(erro.porCampo).filter(Boolean).join(" · ") ||
-              erro.mensagem ||
-              (isEditar ? "Não foi possível atualizar o lead." : "Não foi possível cadastrar o lead.")
-            }
-          />
-        ) : null}
-
-        <div className={styles.grid2}>
-          <div className={styles.field}>
-            <label id="lead-pipeline-label" htmlFor="lead-pipeline" className={styles.label}>Pipeline</label>
-            <Select value={pipelineId} onValueChange={trocarPipeline}>
-              <SelectTrigger
-                id="lead-pipeline"
-                aria-labelledby="lead-pipeline-label"
-                className={`${styles.selectTrigger}${e.pipelineId ? ` ${styles.inputWrapError}` : ""}`}
-              >
-                <span className={styles.selectTriggerInner}>
-                  <span className={styles.inputIcon} aria-hidden="true"><Kanban size={16} strokeWidth={1.7} /></span>
-                  <span className={styles.selectValueText}>
-                    {pipeline.name} · {EMPRESAS_POR_ID[pipeline.companyId]?.nome ?? pipeline.companyId}
-                  </span>
-                </span>
-              </SelectTrigger>
-              <SelectContent
-                container={containerModal}
-                className={styles.ownerPopover}
-                style={{ width: "var(--radix-select-trigger-width)", maxHeight: "260px" }}
-              >
-                {pipelines.map((p) => {
-                  const label = `${p.name} · ${EMPRESAS_POR_ID[p.companyId]?.nome ?? p.companyId}`;
-                  return (
-                    <SelectItem key={p.id} value={p.id} textValue={label} className={styles.selectOption}>
-                      <span className={styles.optionRow}>
-                        <span className={styles.optionIcon} aria-hidden="true"><Kanban size={15} strokeWidth={1.7} /></span>
-                        <span>{label}</span>
-                      </span>
-                    </SelectItem>
-                  );
-                })}
-              </SelectContent>
-            </Select>
-            {e.pipelineId ? <p className={styles.fieldError} role="alert">{e.pipelineId}</p> : null}
+        <header className={styles.cabecalho}>
+          <span className={styles.icone} aria-hidden="true"><IconeDoTitulo size={isEditar ? 22 : 18} strokeWidth={1.3} absoluteStrokeWidth /></span>
+          <div className={styles.titulos}>
+            <h2>{titulo}</h2>
+            <p>
+              <span className={styles.textoLongo}>
+                {isEditar ? "Atualize os dados do contato e do negócio." : "Cadastre o contato e escolha onde ele entra no funil"}
+              </span>
+              <span className={styles.textoCurto}>
+                {isEditar ? "Dados do contato e do negócio." : "Contato e etapa de entrada no funil"}
+              </span>
+            </p>
           </div>
+          <FecharModal>
+            {(fechar) => (
+              <button type="button" className={styles.fechar} aria-label="Fechar" onClick={fechar}>
+                <X size={isEditar ? 18 : 16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+              </button>
+            )}
+          </FecharModal>
+        </header>
 
-          <div className={styles.field}>
-            <label id="lead-etapa-label" htmlFor="lead-etapa" className={styles.label}>
-              {isEditar ? "Etapa atual" : "Etapa inicial"}
-            </label>
-            <Select value={etapaId} onValueChange={setEtapaId}>
-              <SelectTrigger
-                id="lead-etapa"
-                aria-labelledby="lead-etapa-label"
-                className={`${styles.selectTrigger}${e.stageId ? ` ${styles.inputWrapError}` : ""}`}
-              >
-                <span className={styles.selectTriggerInner}>
-                  <span className={styles.inputIcon} aria-hidden="true"><GitBranch size={16} strokeWidth={1.7} /></span>
-                  <span className={styles.selectValueText}>
-                    {pipeline.stages.find((s) => s.id === etapaId)?.name ?? "Selecione a etapa"}
-                  </span>
-                </span>
-              </SelectTrigger>
-              <SelectContent
-                container={containerModal}
-                className={styles.ownerPopover}
-                style={{ width: "var(--radix-select-trigger-width)", maxHeight: "260px" }}
-              >
-                {pipeline.stages.map((s) => (
-                  <SelectItem key={s.id} value={s.id} textValue={s.name} className={styles.selectOption}>
-                    <span className={styles.optionRow}>
-                      <span className={styles.optionIcon} aria-hidden="true"><GitBranch size={15} strokeWidth={1.7} /></span>
-                      <span>{s.name}</span>
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {e.stageId ? <p className={styles.fieldError} role="alert">{e.stageId}</p> : null}
-          </div>
-        </div>
-
-        {!isEditar ? (
-          <div className={styles.notice}>
-            <Building2 size={15} strokeWidth={1.7} aria-hidden="true" />
-            <span>
-              A empresa vem do pipeline: este lead pertence à{" "}
-              <strong className={styles.noticeStrong}>
-                {EMPRESAS_POR_ID[pipeline.companyId]?.nome ?? pipeline.companyId}
-              </strong>.
-            </span>
-          </div>
-        ) : null}
-
-        <div className={styles.divider} role="separator" />
-
-        <div className={styles.field}>
-          <label htmlFor="lead-nome" className={styles.label}>Nome do lead / Razão Social</label>
-          <div className={`${styles.inputWrap}${(e.nomeLead ?? e["lead.name"] ?? e.title) ? ` ${styles.inputWrapError}` : ""}`}>
-            <span className={styles.inputIcon} aria-hidden="true"><Contact size={16} strokeWidth={1.7} /></span>
-            <input
-              id="lead-nome"
-              type="text"
-              className={styles.input}
-              value={nomeLead}
-              placeholder="Ex.: Condomínio Solar Ponta Negra"
-              onChange={(ev) => setNomeLead(ev.target.value)}
-            />
-          </div>
-          {(e.nomeLead ?? e["lead.name"] ?? e.title) ? (
-            <p className={styles.fieldError} role="alert">{e.nomeLead ?? e["lead.name"] ?? e.title}</p>
+        <div className={styles.corpo}>
+          {erro && mensagensDeCampo.length === 0 ? (
+            <p className={styles.alerta} role="alert">
+              {erro.mensagem || (isEditar ? "Não foi possível atualizar o lead." : "Não foi possível cadastrar o lead.")}
+            </p>
           ) : null}
-        </div>
 
-        <div className={styles.grid2}>
-          <div className={styles.field}>
-            <label htmlFor="lead-telefone" className={styles.label}>Telefone / WhatsApp</label>
-            <div className={`${styles.inputWrap}${(e.telefoneLead ?? e["lead.phone"]) ? ` ${styles.inputWrapError}` : ""}`}>
-              <span className={styles.inputIcon} aria-hidden="true"><Smartphone size={16} strokeWidth={1.7} /></span>
-              <input
-                id="lead-telefone"
-                type="tel"
-                inputMode="tel"
-                maxLength={15}
-                className={styles.input}
-                value={telefoneLead}
-                placeholder="(92) 98765-4321"
-                onChange={(ev) => setTelefoneLead(mascaraTelefone(ev.target.value))}
-              />
+          <div className={styles.secao}>
+            <div className={styles.par} data-par="funil">
+              <Campo id="lead-pipeline" rotulo="Pipeline" erro={e.pipelineId}>
+                <Seletor
+                  id="lead-pipeline"
+                  valor={pipelineId}
+                  aoMudar={trocarPipeline}
+                  icone={Kanban}
+                  texto={rotuloDoPipeline(pipeline)}
+                  opcoes={pipelines.map((p) => ({ valor: p.id, rotulo: rotuloDoPipeline(p), icone: Kanban }))}
+                  recipiente={containerModal}
+                  invalido={Boolean(e.pipelineId)}
+                />
+              </Campo>
+              <Campo id="lead-etapa" rotulo={isEditar ? "Etapa atual" : "Etapa inicial"} erro={e.stageId}>
+                <Seletor
+                  id="lead-etapa"
+                  valor={etapaId}
+                  aoMudar={setEtapaId}
+                  icone={Workflow}
+                  texto={pipeline.stages.find((s) => s.id === etapaId)?.name ?? "Selecione a etapa"}
+                  opcoes={pipeline.stages.map((s) => ({ valor: s.id, rotulo: s.name, icone: Workflow }))}
+                  recipiente={containerModal}
+                  invalido={Boolean(e.stageId)}
+                />
+              </Campo>
             </div>
-            {(e.telefoneLead ?? e["lead.phone"]) ? (
-              <p className={styles.fieldError} role="alert">{e.telefoneLead ?? e["lead.phone"]}</p>
-            ) : null}
-          </div>
 
-          <div className={styles.field}>
-            <label htmlFor="lead-email" className={styles.label}>E-mail</label>
-            <div className={`${styles.inputWrap}${(e.emailLead ?? e["lead.email"]) ? ` ${styles.inputWrapError}` : ""}`}>
-              <span className={styles.inputIcon} aria-hidden="true"><Mail size={16} strokeWidth={1.7} /></span>
-              <input
-                id="lead-email"
-                type="email"
-                className={styles.input}
-                value={emailLead}
-                placeholder="contato@solarpn.com.br"
-                onChange={(ev) => setEmailLead(ev.target.value)}
-              />
-            </div>
-            {(e.emailLead ?? e["lead.email"]) ? (
-              <p className={styles.fieldError} role="alert">{e.emailLead ?? e["lead.email"]}</p>
-            ) : null}
-          </div>
-        </div>
-
-        <div className={styles.grid2}>
-          <div className={styles.field}>
-            <label id="lead-tipo-pessoa-label" htmlFor="lead-tipo-pessoa" className={styles.label}>Tipo de pessoa</label>
-            <Select
-              value={tipoPessoa}
-              onValueChange={(val) => {
-                const novoTipo = val as "pf" | "pj";
-                setTipoPessoa(novoTipo);
-                setDocumentoLead((atual) => mascaraDocumento(atual, novoTipo));
-              }}
-            >
-              <SelectTrigger
-                id="lead-tipo-pessoa"
-                aria-labelledby="lead-tipo-pessoa-label"
-                className={styles.selectTrigger}
-              >
-                <span className={styles.selectTriggerInner}>
-                  <span className={styles.inputIcon} aria-hidden="true"><Users size={16} strokeWidth={1.7} /></span>
-                  <span className={styles.selectValueText}>
-                    {tipoPessoa === "pj" ? "Pessoa Jurídica (PJ)" : "Pessoa Física (PF)"}
-                  </span>
+            {!isEditar ? (
+              <p className={styles.aviso}>
+                <Icone icone={Building2} tamanho={16} />
+                <span>
+                  A empresa vem do pipeline: este lead pertence à <strong>{empresaDoPipeline}</strong>.
                 </span>
-              </SelectTrigger>
-              <SelectContent
-                container={containerModal}
-                className={styles.ownerPopover}
-                style={{ width: "var(--radix-select-trigger-width)" }}
-              >
-                <SelectItem value="pj" textValue="Pessoa Jurídica (PJ)" className={styles.selectOption}>
-                  <span className={styles.optionRow}>
-                    <span className={styles.optionIcon} aria-hidden="true"><Building2 size={15} strokeWidth={1.7} /></span>
-                    <span>Pessoa Jurídica (PJ)</span>
-                  </span>
-                </SelectItem>
-                <SelectItem value="pf" textValue="Pessoa Física (PF)" className={styles.selectOption}>
-                  <span className={styles.optionRow}>
-                    <span className={styles.optionIcon} aria-hidden="true"><User size={15} strokeWidth={1.7} /></span>
-                    <span>Pessoa Física (PF)</span>
-                  </span>
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className={styles.field}>
-            <label htmlFor="lead-documento" className={styles.label}>
-              {tipoPessoa === "pf" ? "CPF" : "CNPJ"}
-            </label>
-            <div className={`${styles.inputWrap}${(e.documentoLead ?? e["lead.document"]) ? ` ${styles.inputWrapError}` : ""}`}>
-              <span className={styles.inputIcon} aria-hidden="true"><FileText size={16} strokeWidth={1.7} /></span>
-              <input
-                id="lead-documento"
-                type="text"
-                inputMode="numeric"
-                maxLength={tipoPessoa === "pf" ? 14 : 18}
-                className={styles.input}
-                value={documentoLead}
-                placeholder={tipoPessoa === "pf" ? "000.000.000-00" : "12.345.678/0001-90"}
-                onChange={(ev) => setDocumentoLead(mascaraDocumento(ev.target.value, tipoPessoa))}
-              />
-            </div>
-            {(e.documentoLead ?? e["lead.document"]) ? (
-              <p className={styles.fieldError} role="alert">{e.documentoLead ?? e["lead.document"]}</p>
+              </p>
             ) : null}
           </div>
+
+          <div className={styles.divisor} role="separator" />
+
+          <div className={styles.secao}>
+            <Campo id="lead-nome" rotulo="Nome do lead / Razão Social" obrigatorio erro={erroNome}>
+              <CaixaDeTexto
+                id="lead-nome"
+                icone={IdCard}
+                type="text"
+                aria-required="true"
+                invalido={Boolean(erroNome)}
+                value={nomeLead}
+                placeholder="Ex.: Condomínio Solar Ponta Negra"
+                onChange={(ev) => setNomeLead(ev.target.value)}
+              />
+            </Campo>
+
+            <div className={styles.par}>
+              <Campo id="lead-telefone" rotulo="Telefone / WhatsApp" erro={erroTelefone}>
+                <CaixaDeTexto
+                  id="lead-telefone"
+                  icone={Smartphone}
+                  type="tel"
+                  inputMode="tel"
+                  maxLength={15}
+                  invalido={Boolean(erroTelefone)}
+                  value={telefoneLead}
+                  placeholder="(92) 98765-4321"
+                  onChange={(ev) => setTelefoneLead(mascaraTelefone(ev.target.value))}
+                />
+              </Campo>
+              <Campo id="lead-email" rotulo="E-mail" erro={erroEmail}>
+                <CaixaDeTexto
+                  id="lead-email"
+                  icone={Mail}
+                  type="email"
+                  invalido={Boolean(erroEmail)}
+                  value={emailLead}
+                  placeholder="contato@solarpn.com.br"
+                  onChange={(ev) => setEmailLead(ev.target.value)}
+                />
+              </Campo>
+            </div>
+
+            <div className={styles.par}>
+              <Campo id="lead-tipo-pessoa" rotulo="Tipo de pessoa">
+                <Seletor
+                  id="lead-tipo-pessoa"
+                  valor={tipoPessoa}
+                  aoMudar={(val) => {
+                    const novoTipo = val as "pf" | "pj";
+                    setTipoPessoa(novoTipo);
+                    setDocumentoLead((atual) => mascaraDocumento(atual, novoTipo));
+                  }}
+                  icone={Users}
+                  texto={tipoPessoa === "pj" ? "Pessoa Jurídica (PJ)" : "Pessoa Física (PF)"}
+                  opcoes={[
+                    { valor: "pj", rotulo: "Pessoa Jurídica (PJ)", icone: Building2 },
+                    { valor: "pf", rotulo: "Pessoa Física (PF)", icone: User },
+                  ]}
+                  recipiente={containerModal}
+                />
+              </Campo>
+              <Campo id="lead-documento" rotulo={tipoPessoa === "pf" ? "CPF" : "CNPJ"} erro={erroDocumento}>
+                <CaixaDeTexto
+                  id="lead-documento"
+                  icone={FileText}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={tipoPessoa === "pf" ? 14 : 18}
+                  invalido={Boolean(erroDocumento)}
+                  value={documentoLead}
+                  placeholder={tipoPessoa === "pf" ? "000.000.000-00" : "12.345.678/0001-90"}
+                  onChange={(ev) => setDocumentoLead(mascaraDocumento(ev.target.value, tipoPessoa))}
+                />
+              </Campo>
+            </div>
+
+            <Campo id="lead-responsavel" rotulo="Responsável da equipe" compacto erro={e.ownerId}>
+              <SelectPrimitive.Root
+                value={responsavelEfetivo}
+                disabled={!podeAtribuir}
+                onValueChange={(val) => {
+                  setResponsavelId(val);
+                  setErro((atual) => (atual ? { ...atual, porCampo: { ...atual.porCampo, ownerId: "" } } : null));
+                }}
+              >
+                <SelectPrimitive.Trigger
+                  ref={responsavelTriggerRef}
+                  id="lead-responsavel"
+                  className={`${styles.gatilho} ${styles.gatilhoPessoa}`}
+                  aria-labelledby="lead-responsavel-rotulo"
+                  aria-invalid={e.ownerId ? true : undefined}
+                >
+                  {responsavelAtual ? (
+                    <PessoaDoSeletor nome={responsavelAtual.name} email={emailDoResponsavel(responsavelAtual)} />
+                  ) : (
+                    <span className={styles.vazio}>Selecione um responsável</span>
+                  )}
+                  <span className={styles.seta}><Icone icone={ChevronDown} /></span>
+                </SelectPrimitive.Trigger>
+                <SelectPrimitive.Portal container={containerModal}>
+                  <SelectPrimitive.Content className={styles.menu} position="popper" align="start" sideOffset={6} collisionPadding={12}>
+                    <SelectPrimitive.Viewport className={styles.menuLista}>
+                      {equipe.length === 0 ? (
+                        <p className={styles.menuVazio}>Nenhuma pessoa ativa com acesso ao CRM</p>
+                      ) : (
+                        equipe.map((m) => (
+                          <SelectPrimitive.Item
+                            key={m.userId}
+                            value={m.userId}
+                            textValue={m.name}
+                            className={`${styles.opcao} ${styles.opcaoPessoa}`}
+                          >
+                            <SelectPrimitive.ItemText>
+                              <PessoaDoSeletor nome={m.name} email={emailDoResponsavel(m)} />
+                            </SelectPrimitive.ItemText>
+                            <SelectPrimitive.ItemIndicator className={styles.opcaoMarca}><Icone icone={Check} tamanho={16} /></SelectPrimitive.ItemIndicator>
+                          </SelectPrimitive.Item>
+                        ))
+                      )}
+                    </SelectPrimitive.Viewport>
+                  </SelectPrimitive.Content>
+                </SelectPrimitive.Portal>
+              </SelectPrimitive.Root>
+            </Campo>
+          </div>
         </div>
 
-        <div className={styles.field}>
-          <label id="negocio-responsavel-label" htmlFor="lead-responsavel" className={styles.label}>
-            Responsável da equipe
-          </label>
-          <Select
-            value={responsavelEfetivo}
-            disabled={!podeAtribuir}
-            onValueChange={(val) => {
-              setResponsavelId(val);
-              setErro((atual) => (atual ? { ...atual, porCampo: { ...atual.porCampo, ownerId: "" } } : null));
-            }}
-          >
-            <SelectTrigger
-              ref={responsavelTriggerRef}
-              id="lead-responsavel"
-              className={styles.ownerTrigger}
-              aria-labelledby="negocio-responsavel-label"
-              aria-invalid={Boolean(e.ownerId)}
-            >
-              {responsavelAtual ? (
-                <div className={styles.ownerProfile}>
-                  <span className={styles.ownerAvatar} aria-hidden="true">
-                    <User size={15} strokeWidth={1.8} />
-                  </span>
-                  <div className={styles.ownerText}>
-                    <span className={styles.ownerName}>{responsavelAtual.name}</span>
-                    <span className={styles.ownerEmail}>{emailDoResponsavel(responsavelAtual)}</span>
-                  </div>
-                </div>
-              ) : (
-                <span style={{ color: "#596e6e", fontSize: "13px" }}>Selecione um responsável</span>
-              )}
-            </SelectTrigger>
-            <SelectContent
-              container={containerModal}
-              className={styles.ownerPopover}
-              style={{ width: "var(--radix-select-trigger-width)", maxHeight: "260px" }}
-            >
-              {equipe.length === 0 ? (
-                <div style={{ padding: "12px", textAlign: "center", color: "#596e6e", fontSize: "12px" }}>
-                  Nenhuma pessoa ativa com acesso ao CRM
-                </div>
-              ) : (
-                equipe.map((m) => (
-                  <SelectItem
-                    key={m.userId}
-                    value={m.userId}
-                    textValue={m.name}
-                    style={{ minHeight: "46px", padding: "6px 12px" }}
-                  >
-                    <div className={styles.ownerProfile}>
-                      <span className={styles.ownerAvatar} aria-hidden="true">
-                        <User size={15} strokeWidth={1.8} />
-                      </span>
-                      <div className={styles.ownerText}>
-                        <span className={styles.ownerName}>{m.name}</span>
-                        <span className={styles.ownerEmail}>{emailDoResponsavel(m)}</span>
-                      </div>
-                    </div>
-                  </SelectItem>
-                ))
-              )}
-            </SelectContent>
-          </Select>
-          {e.ownerId ? <p className={styles.fieldError} role="alert">{e.ownerId}</p> : null}
-        </div>
+        <footer className={styles.rodape}>
+          <FecharModal>
+            {(fechar) => <button type="button" className={styles.cancelar} onClick={fechar}>Cancelar</button>}
+          </FecharModal>
+          <button type="button" className={styles.salvar} disabled={enviando} aria-busy={enviando || undefined} onClick={() => void salvar()}>
+            <IconeDoSalvar size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
+            <span>{rotuloDoSalvar}</span>
+          </button>
+        </footer>
       </div>
-    </Dialog>
+    </Modal>
   );
 }
 

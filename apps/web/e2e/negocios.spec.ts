@@ -75,13 +75,13 @@ test.describe("Negócios no quadro do pipeline (PLU-271)", () => {
     expect(viewportOriginal).not.toBeNull();
     // Mantém a barra lateral visível para o recorte do quadro ocorrer dentro da janela.
     await page.setViewportSize({ width: 840, height: viewportOriginal!.height });
-    const quadroColunas = page.getByRole("region", { name: `Negócios do pipeline ${pipeline}` }).locator(".quadro-colunas");
+    const quadroColunas = page.getByRole("region", { name: `Negócios do pipeline ${pipeline}` }).locator("[data-quadro-colunas]");
     const botaoAcoes = card.getByRole("button", { name: `Ações de ${titulo}` });
     await botaoAcoes.click();
     const menuAcoes = page.getByRole("menu", { name: `Ações de ${titulo}` });
     await expect(menuAcoes).toBeVisible();
     const distanciaParaRecortar = await botaoAcoes.evaluate((botao) => {
-      const quadro = botao.closest(".quadro-colunas");
+      const quadro = botao.closest("[data-quadro-colunas]");
       if (!quadro) throw new Error("O botão de ações precisa estar dentro do quadro Kanban.");
       return botao.getBoundingClientRect().right - quadro.getBoundingClientRect().left + 1;
     });
@@ -90,7 +90,7 @@ test.describe("Negócios no quadro do pipeline (PLU-271)", () => {
     }, distanciaParaRecortar);
     await expect.poll(() => botaoAcoes.evaluate((botao) => {
       const botaoRect = botao.getBoundingClientRect();
-      const quadroRect = botao.closest(".quadro-colunas")!.getBoundingClientRect();
+      const quadroRect = botao.closest("[data-quadro-colunas]")!.getBoundingClientRect();
       const aindaNaJanela = botaoRect.right > 0 && botaoRect.left < window.innerWidth;
       const recortadoPeloQuadro = botaoRect.right <= quadroRect.left || botaoRect.left >= quadroRect.right;
       return aindaNaJanela && recortadoPeloQuadro;
