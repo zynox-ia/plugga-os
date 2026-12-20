@@ -263,8 +263,9 @@
 /* ---------- Mobile (230:70677 · 330:323157) ---------- */
 
 @media (max-width: 768px) {
-  .aba { gap: 14px; }
-  .dadosEEndereco { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  /* Perfil mobile (230:70801): 24 px entre os blocos, também entre Dados cadastrais e Endereço. */
+  .aba { gap: 24px; }
+  .dadosEEndereco { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .campos { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .campo dd { white-space: normal; overflow-wrap: anywhere; }
   .cabecalhoDaSecao { margin-top: 6px; }
