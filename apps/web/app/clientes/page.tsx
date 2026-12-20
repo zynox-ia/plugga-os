@@ -11,9 +11,11 @@ export default async function ClientesPage({
   await exigirPagina("/clientes");
   const { q, active, cliente } = await searchParams;
   const filtros = { q: q || undefined, active: active === "true" || active === "false" ? active : undefined };
+  // A situação filtra na tela, sobre a lista da busca: assim "42 ativos · 6 inativos" vale para todos os clientes encontrados.
+  const busca = { q: filtros.q };
 
   const [lista, responsaveis, ficha] = await Promise.all([
-    fetchClients(filtros),
+    fetchClients(busca),
     fetchClientOwners(),
     cliente ? fetchClient(cliente) : Promise.resolve(null),
   ]);

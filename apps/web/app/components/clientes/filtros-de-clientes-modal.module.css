@@ -1,0 +1,6 @@
+/* Linhas de dois campos do modal de filtros (Figma 328:314627: 225 px cada, gap 14). */
+.linha { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+
+@media (max-width: 640px) {
+  .linha { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}

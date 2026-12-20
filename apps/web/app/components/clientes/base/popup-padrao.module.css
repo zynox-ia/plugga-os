@@ -1,0 +1,125 @@
+/* Pop-up de confirmação do cliente (Figma 343:270594 e "Pop-up · Cadastro encontrado" 328:314585). */
+
+.popup:global(.modal) {
+  --font-general-sans: var(--font-base);
+  --font-articulat: var(--font-base);
+  --font-roobert: var(--font-base);
+  width: min(440px, calc(100vw - 48px));
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  color: #003333;
+  background: #ffffff;
+  box-shadow: 0 32px 40px rgba(0, 20, 20, 0.3);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+  overflow: visible;
+}
+
+.popup:global(.modal)::backdrop {
+  background: rgba(0, 51, 51, 0.32);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.popup > :global(.modal-conteudo) { max-height: none; overflow: visible; }
+.popup :where(h2, p, strong, span, button, label) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
+
+.corpo { position: relative; display: flex; flex-direction: column; gap: 20px; padding: 48px 24px 24px; }
+
+.icone {
+  position: absolute;
+  top: -30px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border: 4px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 10px 24px rgba(0, 20, 20, 0.18);
+  transform: translateX(-50%);
+}
+
+.corpo[data-tom="perigo"] .icone { color: #b42318; background: #fdecec; }
+.corpo[data-tom="sucesso"] .icone { color: #00af88; background: #e0f6f1; }
+.corpo[data-tom="aviso"] .icone { color: #b26b00; background: #fff5e5; }
+
+.fechar {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 10px;
+  color: #003333;
+  background: rgba(255, 255, 255, 0.62);
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.fechar:hover { background: #eff9f9; }
+
+.mensagem { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.mensagem h2 { margin: 0; color: #003333; font-size: 20px; font-weight: 600; line-height: 24px; }
+.mensagem p { margin: 0; color: #596e6e; font-size: 14px; font-weight: 400; line-height: 19.6px; text-wrap: balance; }
+
+.registros { display: flex; flex-direction: column; border: 1px solid #cadcdb; border-radius: 16px; background: #f7fbfb; }
+
+.registro { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 12px 14px; }
+.registro + .registro { border-top: 1px solid #e3eceb; }
+.registroTexto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.registroTexto strong { overflow: hidden; color: #003333; font-size: 14px; font-weight: 600; line-height: 16.8px; text-overflow: ellipsis; white-space: nowrap; }
+.registroTexto span { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; text-overflow: ellipsis; white-space: nowrap; }
+
+.selo { flex: 0 0 auto; padding: 1px 6px; border-radius: 6px; color: #03654d; background: #edfaf5; font-size: 10px; font-weight: 600; line-height: 16px; }
+.selo[data-tom="inativo"] { color: #465a5a; background: #dfefef; }
+
+.acoes { display: flex; gap: 10px; }
+
+.voltar,
+.acao {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 12px;
+  font: 600 14px/20px var(--font-base), sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+/* Perigo: Voltar rosado. Os demais tons: Voltar branco com borda. Só o Voltar muda no hover; a ação fica fixa. */
+.voltar { border: 1px solid #cadcdb; color: #003333; background: #ffffff; }
+.voltar:hover { background: #eff9f9; }
+.corpo[data-tom="perigo"] .voltar,
+.corpo[data-voltar="perigo"] .voltar { border-color: #f6c9c4; color: #b42318; background: #fdecea; }
+.corpo[data-tom="perigo"] .voltar:hover,
+.corpo[data-voltar="perigo"] .voltar:hover { background: #fbdcd8; }
+
+.acao { border: 0; color: #ffffff; }
+.corpo[data-tom="perigo"] .acao { background: linear-gradient(90deg, #ad0003 0%, #880002 100%); box-shadow: 0 4px 6px rgba(180, 35, 24, 0.18); }
+.corpo[data-tom="sucesso"] .acao,
+.corpo[data-tom="aviso"] .acao { background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%); box-shadow: 0 4px 12px rgba(0, 20, 20, 0.1); }
+.acao:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.fechar:focus-visible,
+.voltar:focus-visible,
+.acao:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+@media (max-width: 768px) {
+  .popup:global(.modal) { width: min(342px, calc(100vw - 48px)); }
+  .acoes { flex-direction: column-reverse; }
+  .voltar,
+  .acao { flex: 0 0 40px; width: 100%; }
+}

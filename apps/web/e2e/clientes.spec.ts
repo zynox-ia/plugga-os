@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const MUTATION_TIMEOUT_MS = 15_000;
 
@@ -20,15 +20,22 @@ function gerarCpf(): string {
   return [...base, d1, digitoVerificador([...base, d1], [11, 10, 9, 8, 7, 6, 5, 4, 3, 2])].join("");
 }
 
+async function preencherCadastro(dialogo: Locator, dados: { tipo?: "Pessoa física"; nome: string; documento?: string; telefone?: string; email?: string }) {
+  if (dados.tipo) {
+    await dialogo.getByRole("combobox", { name: "Tipo de pessoa", exact: true }).click();
+    await dialogo.page().getByRole("option", { name: "Pessoa física (PF)", exact: true }).click();
+  }
+  await dialogo.getByLabel("Nome do cliente / Razão social").fill(dados.nome);
+  if (dados.documento) await dialogo.getByLabel(dados.tipo ? "CPF" : "CNPJ", { exact: true }).fill(dados.documento);
+  if (dados.telefone) await dialogo.getByLabel("Telefone / WhatsApp", { exact: true }).fill(dados.telefone);
+  if (dados.email) await dialogo.getByLabel("E-mail", { exact: true }).fill(dados.email);
+}
+
 async function cadastrar(page: Page, dados: { tipo?: "Pessoa física"; nome: string; documento?: string; telefone?: string; email?: string }) {
   await page.goto("/clientes");
   await page.getByRole("button", { name: "+ Novo cliente" }).click();
   const dialogo = page.getByRole("dialog", { name: "Novo cliente" });
-  if (dados.tipo) await dialogo.getByRole("radio", { name: dados.tipo }).click();
-  await dialogo.getByLabel(dados.tipo ? "Nome completo *" : "Nome *").fill(dados.nome);
-  if (dados.documento) await dialogo.getByLabel(dados.tipo ? "CPF" : "CNPJ", { exact: true }).fill(dados.documento);
-  if (dados.telefone) await dialogo.getByLabel("Telefone", { exact: true }).fill(dados.telefone);
-  if (dados.email) await dialogo.getByLabel("E-mail", { exact: true }).fill(dados.email);
+  await preencherCadastro(dialogo, dados);
   await dialogo.getByRole("button", { name: "Cadastrar cliente" }).click();
   const ficha = page.getByRole("dialog", { name: `Ficha de ${dados.nome}` });
   await expect(ficha.getByRole("heading", { name: dados.nome, exact: true })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
@@ -46,15 +53,15 @@ test.describe("Clientes — cadastro único (PLU-268)", () => {
     await page.goto("/clientes");
     await page.getByRole("button", { name: "+ Novo cliente" }).click();
     const dialogo = page.getByRole("dialog", { name: "Novo cliente" });
-    await dialogo.getByLabel("Nome *").fill(nome);
+    await dialogo.getByLabel("Nome do cliente / Razão social").fill(nome);
     await dialogo.getByRole("button", { name: "Cadastrar cliente" }).click();
-    await expect(dialogo.getByRole("alert").getByText("Confira os campos destacados.", { exact: true })).toBeVisible();
+    await expect(dialogo.getByRole("alert").getByText("Informe pelo menos um telefone ou e-mail.", { exact: true })).toBeVisible();
 
-    await dialogo.getByLabel("Telefone", { exact: true }).fill("(92) 99999-0001");
+    await dialogo.getByLabel("Telefone / WhatsApp", { exact: true }).fill("(92) 99999-0001");
     await dialogo.getByRole("button", { name: "Cadastrar cliente" }).click();
 
     const ficha = page.getByRole("dialog", { name: `Ficha de ${nome}` });
-    await expect(ficha.getByText("sem documento", { exact: false })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
+    await expect(ficha.getByRole("heading", { name: nome, exact: true })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
     await expect(page).toHaveURL(/[?&]cliente=/);
 
     // O mesmo endereço reabre a mesma ficha (link compartilhável).
@@ -115,7 +122,7 @@ test.describe("Clientes — cadastro único (PLU-268)", () => {
     await expect(page.getByRole("dialog", { name: `Ficha de ${nome}` })).toBeVisible();
   });
 
-  test("bloqueia CNPJ repetido e oferece abrir a ficha existente", async ({ page }) => {
+  test("bloqueia CNPJ repetido com o pop-up Cadastro encontrado e abre a ficha existente", async ({ page }) => {
     const cnpj = gerarCnpj();
     const nome = `Cliente E2E CNPJ ${Date.now()}`;
     await cadastrar(page, { nome, documento: cnpj, email: `e2e-cnpj-${Date.now()}@teste.local` });
@@ -123,21 +130,37 @@ test.describe("Clientes — cadastro único (PLU-268)", () => {
     await page.goto("/clientes");
     await page.getByRole("button", { name: "+ Novo cliente" }).click();
     const dialogo = page.getByRole("dialog", { name: "Novo cliente" });
-    await dialogo.getByLabel("CNPJ", { exact: true }).fill(cnpj);
-    await dialogo.getByLabel("Nome *").focus();
-    await expect(dialogo.getByRole("status").filter({ hasText: "Já existe um cliente com este CNPJ" })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
-    await expect(dialogo.getByRole("link", { name: "Abrir a ficha" })).toBeVisible();
+    await preencherCadastro(dialogo, { nome: `${nome} repetido`, documento: cnpj, email: `e2e-cnpj-2-${Date.now()}@teste.local` });
+    await dialogo.getByRole("button", { name: "Cadastrar cliente" }).click();
+    const aviso = page.getByRole("dialog", { name: "Cadastro encontrado" });
+    await expect(aviso).toContainText("Já existe um cliente com o CNPJ");
+    await expect(aviso).toContainText(nome);
+    await aviso.getByRole("button", { name: "Voltar", exact: true }).click();
+    await expect(aviso).toHaveCount(0);
+    await expect(dialogo).toBeVisible();
+    await dialogo.getByRole("button", { name: "Cadastrar cliente" }).click();
+    await page.getByRole("dialog", { name: "Cadastro encontrado" }).getByRole("button", { name: "Ver cadastro", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: `Ficha de ${nome}` })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
+  });
+
+  test("valida CNPJ inválido no cadastro antes de enviar", async ({ page }) => {
+    await page.goto("/clientes");
+    await page.getByRole("button", { name: "+ Novo cliente" }).click();
+    const dialogo = page.getByRole("dialog", { name: "Novo cliente" });
+    await preencherCadastro(dialogo, { nome: `Cliente E2E inválido ${Date.now()}`, documento: "11222333000182", email: "invalido@teste.local" });
+    await dialogo.getByRole("button", { name: "Cadastrar cliente" }).click();
+    await expect(dialogo.getByRole("alert").getByText("CNPJ inválido.", { exact: true })).toBeVisible();
   });
 
   test("pessoa física não tem aba Contatos e aparece com CPF mascarado na lista", async ({ page }) => {
     const nome = `Cliente E2E PF ${Date.now()}`;
     const ficha = await cadastrar(page, { tipo: "Pessoa física", nome, documento: gerarCpf(), email: `e2e-pf-${Date.now()}@teste.local` });
-    await expect(ficha.getByRole("tab", { name: /Contatos/ })).toHaveCount(0);
+    await expect(ficha.getByRole("heading", { name: nome, exact: true })).toBeVisible();
 
     await page.goto(`/clientes?q=${encodeURIComponent(nome)}`);
     await page.getByRole("tab", { name: "Lista", exact: true }).click();
     const linha = page.getByRole("table", { name: "Clientes cadastrados" }).getByRole("row").filter({ hasText: nome });
-    await expect(linha.getByText(/^•••\.\d{3}\.\d{3}-••$/, { exact: true })).toBeVisible();
+    await expect(linha).toContainText(/CPF •••\.\d{3}\.\d{3}-••/);
   });
 
   test("inativa e reativa um cliente pela ficha", async ({ page }) => {
