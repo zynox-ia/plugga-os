@@ -80,6 +80,8 @@ test.describe("Negócios no quadro do pipeline (PLU-271)", () => {
     // Estreitar o quadro força o recorte sem mudar a regra testada (o menu fecha quando o botão sai do quadro).
     await quadroColunas.evaluate((quadro) => {
       quadro.style.maxWidth = "240px";
+      // Sem o encaixe por coluna, o scroll para exatamente onde o botão fica recortado, ainda dentro da janela.
+      quadro.style.scrollSnapType = "none";
     });
     const botaoAcoes = card.getByRole("button", { name: `Ações de ${titulo}` });
     await botaoAcoes.click();
@@ -105,6 +107,7 @@ test.describe("Negócios no quadro do pipeline (PLU-271)", () => {
     await quadroColunas.evaluate((quadro) => {
       quadro.scrollLeft = 0;
       quadro.style.maxWidth = "";
+      quadro.style.scrollSnapType = "";
     });
     await page.setViewportSize(viewportOriginal!);
     await expect(botaoAcoes).toBeVisible();

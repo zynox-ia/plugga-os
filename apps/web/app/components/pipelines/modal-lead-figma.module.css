@@ -24,12 +24,17 @@
   overflow: hidden;
 }
 
+/* Aberto por cima da ficha do lead (Figma 03A, 319:286171): o fundo do pop-up é #001414 a 45 %. */
+.sobreFicha:global(.modal)::backdrop { background: rgba(0, 20, 20, 0.45); }
+
 .criar:global(.modal) { width: min(608px, calc(100vw - 32px)); }
 .editar:global(.modal) { width: min(560px, calc(100vw - 32px)); }
 
+/* Fundo do modal (Figma 201:43931): #001414 a 32 % com desfoque de fundo. */
 .dialogo:global(.modal)::backdrop {
   background: rgba(0, 20, 20, 0.32);
-  backdrop-filter: none;
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
 }
 
 .dialogo > :global(.modal-conteudo) {
@@ -413,8 +418,10 @@
 .menu {
   z-index: 100;
   box-sizing: border-box;
-  width: var(--radix-select-trigger-width);
-  max-width: calc(100vw - 24px);
+  /* Pelo menos a largura do campo; cresce até 340 px para o nome da etapa não quebrar em duas linhas. */
+  width: max-content;
+  min-width: var(--radix-select-trigger-width);
+  max-width: min(340px, calc(100vw - 24px));
   max-height: min(280px, var(--radix-select-content-available-height));
   overflow: hidden;
   border: 1px solid #cadcdb;

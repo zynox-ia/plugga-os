@@ -180,6 +180,8 @@ type LeadFormBaseProps = {
   responsaveis: PipelinePerson[];
   aoSalvar: (negocio: Deal) => void;
   aoFechar: () => void;
+  /** Aberto por cima de outro modal (a ficha do lead): fundo mais escuro, como no Figma 03A. */
+  sobreFicha?: boolean;
 };
 
 function FormularioLeadModal({
@@ -193,6 +195,7 @@ function FormularioLeadModal({
   responsaveis,
   aoSalvar,
   aoFechar,
+  sobreFicha = false,
 }: LeadFormBaseProps) {
   const isEditar = modo === "editar" && Boolean(negocioInicial);
   const [pipelineId, setPipelineId] = useState(negocioInicial?.pipelineId ?? pipelineInicial.id);
@@ -363,7 +366,7 @@ function FormularioLeadModal({
   const IconeDoSalvar = isEditar ? Save : Plus;
 
   return (
-    <Modal rotulo={titulo} aoFechar={aoFechar} className={`${styles.dialogo} ${isEditar ? styles.editar : styles.criar}`}>
+    <Modal rotulo={titulo} aoFechar={aoFechar} className={`${styles.dialogo} ${isEditar ? styles.editar : styles.criar}${sobreFicha ? ` ${styles.sobreFicha}` : ""}`}>
       <div
         className={styles.estrutura}
         data-modo={isEditar ? "editar" : "criar"}
@@ -630,6 +633,7 @@ export function EditarLeadModal({
   responsaveis,
   aoAtualizar,
   aoFechar,
+  sobreFicha = false,
 }: {
   negocio: Deal;
   pipelines: Pipeline[];
@@ -639,6 +643,7 @@ export function EditarLeadModal({
   responsaveis: PipelinePerson[];
   aoAtualizar: (negocio: Deal) => void;
   aoFechar: () => void;
+  sobreFicha?: boolean;
 }) {
   return (
     <FormularioLeadModal
@@ -652,6 +657,7 @@ export function EditarLeadModal({
       responsaveis={responsaveis}
       aoSalvar={aoAtualizar}
       aoFechar={aoFechar}
+      sobreFicha={sobreFicha}
     />
   );
 }
