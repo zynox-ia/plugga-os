@@ -1,16 +1,17 @@
 "use client";
 
 import type { Activity, DealDetail, LeadProposal, LeadProposalContent, LeadProposalTemplate } from "@plugga/shared";
-import { Calendar, CheckCircle2, ClipboardList, Download, Eye, FileText, Pencil, Plus, ShieldCheck } from "lucide-react";
+import { Calendar, ClipboardList, Download, Eye, FileText, Pencil, Plus, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { carregarModelos, carregarPropostas, caminhoPropostas, codigoProposta, FalhaProposta, gerarProposta, salvarProposta } from "../../lib/propostas-lead";
+import { carregarModelos, carregarPropostas, caminhoPropostas, FalhaProposta, gerarProposta, salvarProposta } from "../../lib/propostas-lead";
 import { formatarData, formatarDiaMes } from "../../lib/format";
 import { PopupDeConfirmacao } from "../ui/popup-de-confirmacao";
 import { EditorPropostaModal, ModelosDePropostaModal, VisualizacaoPropostaModal } from "./proposta-dialogos";
 import { CotacoesPropostaModal } from "./cotacoes-proposta-modal";
 import { CriarVisitaSolarModal } from "./criar-visita-solar-modal";
 import { RevisaoPropostaModal } from "./revisao-proposta-modal";
+import { codigoDaProposta } from "./propostas-projetos-contrato";
 import styles from "./propostas-do-lead.module.css";
 
 const FORMATO_MOEDA = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 0 });
@@ -134,9 +135,9 @@ export function PropostasDoLead({ negocio, ativo, naPropostaSolar, visitaCancela
   return <div className={styles.propostas}>
     {carregado && propostas.length ? <div className={styles.cabecalho}><div className={styles.cabecalhoTexto}><h3>Propostas comerciais</h3><p>{resumo}</p></div>{botaoGerar}</div> : null}
     {erroLista ? <div role="alert" className={`${styles.aviso} ${styles.avisoErro}`}><p>{erroLista}</p><button type="button" className={styles.botaoSecundario} onClick={() => { setCarregado(false); setTentativa((valor) => valor + 1); }}>Tentar novamente</button></div> : null}
-    {sucesso ? <p role="status" className={styles.sucesso}><CheckCircle2 size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />{sucesso}</p> : null}
+    {sucesso ? <p role="status" className={styles.soLeitor}>{sucesso}</p> : null}
     {visitaCancelada && carregado ? <div className={styles.aviso} role="status"><p>A OS anterior foi cancelada. Solicite uma nova visita para este atendimento.</p>{propostas.find((proposta) => proposta.id === visitaCancelada.proposalId) ? <button type="button" className={styles.botaoSecundario} onClick={() => { const proposta = propostas.find((item) => item.id === visitaCancelada.proposalId); if (proposta) setVisita({ proposta, etapa: "resumo" }); }}><Calendar size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Solicitar nova visita</button> : null}</div> : null}
-    {!carregado && !erroLista ? <div className={styles.carregando} role="status" aria-label="Carregando propostas" /> : null}
+    {!carregado && !erroLista ? <p className={styles.soLeitor} role="status">Carregando propostas</p> : null}
     {carregado && !propostas.length ? <div className={styles.vazio}>
       <span className={styles.vazioIcone} aria-hidden="true"><FileText size={20} strokeWidth={1.3} absoluteStrokeWidth /></span>
       <div className={styles.vazioTexto}><h4>Nenhuma proposta criada</h4><p>Gere a primeira proposta comercial deste lead.</p></div>
@@ -147,7 +148,7 @@ export function PropostasDoLead({ negocio, ativo, naPropostaSolar, visitaCancela
       <div role="list" aria-label="Propostas comerciais" className={styles.lista}>{propostas.map((proposta) => {
         const titulo = proposta.content.title;
         const gerada = proposta.status === "generated";
-        const observacao = proposta.preservedByVisit ? "Histórico da visita" : proposta.visitReview ? "Revisão após visita" : "";
+        const codigo = codigoDaProposta(negocio.number, proposta, propostas);
         return <article key={proposta.id} role="listitem" aria-label={titulo} className={`${styles.linha} ${naPropostaSolar ? styles.linhaSolar : ""}`}>
           <div className={styles.identidade}>
             <span className={styles.iconeProposta} aria-hidden="true"><ClipboardList size={18} strokeWidth={1.3} absoluteStrokeWidth /></span>
@@ -158,7 +159,7 @@ export function PropostasDoLead({ negocio, ativo, naPropostaSolar, visitaCancela
           </div>
           <div className={styles.rodape}>
             <div className={styles.rodapeSituacao}>
-              <span className={styles.codigo}>{codigoProposta(proposta)} · {proposta.version ? `v${proposta.version}` : "Nova"}{observacao ? <small>{observacao}</small> : null}</span>
+              <span className={styles.codigo}>{codigo} · {proposta.version ? `v${proposta.version}` : "Nova"}</span>
               <span className={styles.situacao}><span className={`${styles.selo} ${gerada ? styles.seloGerada : ""}`}>{gerada ? "Gerada" : "Rascunho"}</span></span>
             </div>
             <div className={styles.rodapeAcoes}>

@@ -54,10 +54,19 @@ test("aba Projetos cria card no modal sem virar card do Kanban, valida UC repeti
   await ficha.getByRole("tab", { name: "Projetos", exact: true }).click();
   await ficha.getByRole("button", { name: "Novo projeto", exact: true }).click();
   const modal = page.getByRole("dialog", { name: "Novo projeto", exact: true });
+  // Etapa 1 · Dados do projeto (Figma 03E): instalação, telhado, consumo, área, potência e investimento.
   await modal.locator("#projeto-instalacao").click();
   await page.getByRole("option", { name: "Rural", exact: true }).click();
   await modal.getByLabel(/Consumo médio \(kWh\)/).fill("1.840,5");
-  await modal.getByLabel(/Unidade consumidora \(UC\)/).fill("999945789");
+  await modal.locator("#projeto-telhado").click();
+  await page.getByRole("option", { name: "Metálico", exact: true }).click();
+  await modal.getByLabel(/Área disponível \(m²\)/).fill("190");
+  await modal.getByLabel(/Potência estimada \(kWp\)/).fill("15,2");
+  await modal.getByLabel(/Investimento estimado \(R\$\)/).fill("117500,00");
+  await modal.getByRole("button", { name: "Continuar", exact: true }).click();
+
+  // Etapa 2 · Unidades e contas.
+  await modal.getByLabel(/UC principal/).fill("999945789");
 
   // UC beneficiária repetindo a UC principal: a mesma validação do servidor (ucsDistintas, packages/shared/src/solar.ts)
   // que antes rejeitava "UC repetida nesta ficha" na ficha única agora rejeita por projeto, com "UC repetida neste projeto".
@@ -66,7 +75,7 @@ test("aba Projetos cria card no modal sem virar card do Kanban, valida UC repeti
   await modal.getByRole("button", { name: "Criar projeto", exact: true }).click();
   await expect(modal.getByRole("alert").filter({ hasText: "UC repetida neste projeto" })).toBeVisible();
   await modal.getByLabel("UC beneficiária 1", { exact: true }).fill("999945790");
-  await modal.getByLabel("Consumo médio da beneficiária 1 (kWh/mês)", { exact: true }).fill("500");
+  // O Figma (315:254181) desenha a UC beneficiária só com o código; o consumo dela depende de a API torná-lo opcional.
 
   // Conta de energia anexada pelo próprio formulário (não há mais seleção de documento já existente,
   // como na ficha única do HEAD): o upload acontece aqui e o id entra em energyBillDocumentIds.
@@ -77,11 +86,6 @@ test("aba Projetos cria card no modal sem virar card do Kanban, valida UC repeti
   const linhaContaPrincipal = modal.getByRole("button", { name: "Remover conta-principal-sintetica.png", exact: true }).locator("xpath=..");
   await expect(linhaContaPrincipal).toContainText("Anexada");
 
-  await modal.locator("#projeto-telhado").click();
-  await page.getByRole("option", { name: "Metálico", exact: true }).click();
-  await modal.getByLabel(/Área disponível \(m²\)/).fill("190");
-  await modal.getByLabel(/Potência estimada \(kWp\)/).fill("15,2");
-  await modal.getByLabel(/Investimento estimado \(R\$\)/).fill("117500,00");
   const criacao = page.waitForResponse((resposta) => resposta.request().method() === "POST" && resposta.url().endsWith(`/api/leads/${negocio.id}/projetos-solares`));
   await modal.getByRole("button", { name: "Criar projeto", exact: true }).click();
   expect((await criacao).status()).toBe(201);
@@ -105,7 +109,9 @@ test("aba Projetos cria card no modal sem virar card do Kanban, valida UC repeti
   await ficha.getByRole("button", { name: "Fechar", exact: true }).click();
   await page.reload();
   await page.getByRole("button", { name: "Ver lead Lead Solar sintético", exact: true }).click();
-  await ficha.getByRole("tab", { name: "Projetos", exact: true }).click();
+  // Depois do reload a ficha pode receber o clique antes de hidratar: repete até a aba ficar selecionada.
+  const abaProjetos = ficha.getByRole("tab", { name: "Projetos", exact: true });
+  await expect(async () => { await abaProjetos.click(); await expect(abaProjetos).toHaveAttribute("aria-selected", "true", { timeout: 1500 }); }).toPass();
   await ficha.getByRole("button", { name: "Visualizar Rural · UC 999945789", exact: true }).click();
   const detalhesProjeto = page.getByRole("dialog", { name: "Detalhes do projeto", exact: true });
   await expect(detalhesProjeto.getByText("999945789", { exact: true })).toBeVisible();
@@ -119,7 +125,8 @@ test("aba Projetos cria card no modal sem virar card do Kanban, valida UC repeti
   await page.screenshot({ path: testInfo.outputPath("projetos-solar-mobile.png") });
   await detalhesProjeto.getByRole("button", { name: "Editar projeto", exact: true }).click();
   const edicao = page.getByRole("dialog", { name: "Editar projeto", exact: true });
-  await edicao.getByLabel(/Unidade consumidora \(UC\)/).scrollIntoViewIfNeeded();
+  await edicao.getByRole("tab", { name: /Unidades e contas/ }).click();
+  await edicao.getByLabel(/UC principal/).scrollIntoViewIfNeeded();
   expect(await edicao.evaluate((dialogo) => dialogo.scrollWidth <= dialogo.clientWidth + 1)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("projeto-edicao-mobile.png") });
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -130,7 +137,9 @@ test("aba Projetos cria card no modal sem virar card do Kanban, valida UC repeti
   // indisponível; uma referência já salva não trava o salvamento de outra alteração no projeto.
   const arquivada = await request.post(`/api/leads/${negocio.id}/documentos/${contaId}/arquivar`, { headers });
   expect(arquivada.ok()).toBe(true);
+  await edicao.getByRole("tab", { name: /Dados do projeto/ }).click();
   await edicao.getByLabel(/Potência estimada \(kWp\)/).fill("16");
+  await edicao.getByRole("tab", { name: /Unidades e contas/ }).click();
   const preservada = page.waitForResponse((resposta) => resposta.request().method() === "PATCH" && resposta.url().endsWith(`/api/leads/${negocio.id}/projetos-solares/${projeto.id}`));
   await edicao.getByRole("button", { name: "Salvar alterações", exact: true }).click();
   expect((await preservada).status()).toBe(200);
@@ -142,14 +151,16 @@ test("aba Projetos cria card no modal sem virar card do Kanban, valida UC repeti
   // Reabrindo para editar, a referência preservada aparece com o aviso (não fica silenciosa).
   await ficha.getByRole("button", { name: "Visualizar Rural · UC 999945789", exact: true }).click();
   await detalhesProjeto.getByRole("button", { name: "Editar projeto", exact: true }).click();
+  await edicao.getByRole("tab", { name: /Unidades e contas/ }).click();
   await expect(edicao.getByText("Conta indisponível (reclassificada ou arquivada)", { exact: false })).toBeVisible();
 
   // Falha ao consultar os documentos (rede/HTTP/resposta inválida) nunca é tratada como
   // "disponível": a conta arquivada não pode aparecer como "Anexada" sem aviso.
-  await edicao.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await edicao.getByRole("button", { name: "Fechar diálogo", exact: true }).click();
   await page.route(`**/api/leads/${negocio.id}/documentos`, (rota) => rota.fulfill({ status: 500, contentType: "application/json", body: "{}" }));
   await ficha.getByRole("button", { name: "Visualizar Rural · UC 999945789", exact: true }).click();
   await detalhesProjeto.getByRole("button", { name: "Editar projeto", exact: true }).click();
+  await edicao.getByRole("tab", { name: /Unidades e contas/ }).click();
   await expect(edicao.getByText("Não foi possível verificar a disponibilidade das contas.", { exact: true })).toBeVisible();
   await expect(edicao.getByText("Conta indisponível", { exact: false })).toHaveCount(0);
   await page.unroute(`**/api/leads/${negocio.id}/documentos`);
@@ -177,7 +188,7 @@ test("aba Projetos cria card no modal sem virar card do Kanban, valida UC repeti
   // destacados." sempre que a resposta vem com porCampo preenchido — é o comportamento já existente
   // para qualquer RequisicaoInvalida com porCampo, não algo novo desta correção.
   await expect(edicao.getByText("Confira os campos destacados.", { exact: true })).toBeVisible();
-  await expect(edicao.getByLabel(/Unidade consumidora \(UC\)/)).toHaveValue("999945789");
+  await expect(edicao.getByLabel(/UC principal/)).toHaveValue("999945789");
 
   // Restaurando a categoria, o mesmo salvamento passa a aceitar a conta nova.
   const restaurada = await request.patch(`/api/leads/${negocio.id}/documentos/${contaNova.id}`, { headers, data: { category: "conta_de_energia" } });
@@ -194,6 +205,10 @@ test("aba Projetos cria card no modal sem virar card do Kanban, valida UC repeti
   await page.getByRole("button", { name: "Configurar pipelines", exact: true }).click();
   const config = page.getByRole("dialog", { name: "Configurar pipelines", exact: true });
   await config.getByRole("tab", { name: "Campos", exact: true }).click();
-  await expect(config.getByRole("button", { name: "Excluir campo Tipo de instalação", exact: true })).toBeDisabled();
+  // As ações do campo moraram num menu "…" (02D): o item Excluir continua desabilitado para o campo ligado ao processo.
+  await config.getByRole("button", { name: "Ações do campo Tipo de instalação", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Excluir campo Tipo de instalação", exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await config.getByRole("button", { name: "Editar campo Tipo de instalação", exact: true }).click();
   await expect(config.getByRole("button", { name: "Remover opção Residencial", exact: true })).toBeDisabled();
 });

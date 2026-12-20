@@ -1,21 +1,39 @@
 "use client";
 
 import type { LeadSolarProject } from "@plugga/shared";
-import { CheckCircle2, Eye, FolderKanban, Pencil, Plus, Sun } from "lucide-react";
+import { Activity, CircleAlert, Eye, House, Kanban, LayoutDashboard, Pencil, Plus, SolarPanel, Zap, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { formatarBRL, formatarData, formatarNumero } from "../../lib/format";
+import { formatarData, formatarNumero } from "../../lib/format";
 import {
   listarProjetosSolaresDoLead,
   salvarProjetoSolarDoLead,
   ROTULO_TELHADO_SOLAR,
-  tituloDoProjetoSolar,
-  type RascunhoProjetoSolar,
+    type RascunhoProjetoSolar,
 } from "../../lib/projetos-solares-lead";
-import { Button } from "../ui/button";
+import { nomeDoProjeto } from "./propostas-projetos-contrato";
 import { NovoProjetoSolarModal } from "./novo-projeto-solar-modal";
 import { QualificacaoSolarModal } from "./qualificacao-solar-modal";
 import { VisualizarProjetoSolarModal } from "./visualizar-projeto-solar-modal";
 import styles from "./projetos-do-lead.module.css";
+
+const FORMATO_MOEDA = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 0 });
+const FORMATO_MOEDA_CENTAVOS = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+/** R$ 312.000 (sem centavos quando o valor é inteiro, como no Figma). */
+function moeda(valor: string | number) {
+  const numero = Number(valor);
+  if (!Number.isFinite(numero)) return "—";
+  return (Number.isInteger(numero) ? FORMATO_MOEDA : FORMATO_MOEDA_CENTAVOS).format(numero).replace(/\u00a0/g, " ");
+}
+/** R$ 312 mil, R$ 1,2 mi: o total dos indicadores. */
+function valorCompacto(valor: number) {
+  if (valor >= 1_000_000) return `R$ ${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 }).format(valor / 1_000_000)} mi`;
+  if (valor >= 1_000) return `R$ ${new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 }).format(valor / 1_000)} mil`;
+  return moeda(valor);
+}
+
+function Dado({ icone: Icone, rotulo, valor }: { icone: LucideIcon; rotulo: string; valor: string }) {
+  return <div className={styles.dado}><Icone size={14} aria-hidden="true" /><div className={styles.dadoTexto}><span>{rotulo}</span><strong>{valor}</strong></div></div>;
+}
 
 type Props = {
   negocioId: string;
@@ -93,41 +111,70 @@ export function ProjetosDoLead({ negocioId, versao, naQualificacao, aoSalvarProj
     setErroModal(null);
   }
 
+  const potenciaTotal = projetos.reduce((soma, projeto) => soma + Number(projeto.estimatedPowerKwp ?? 0), 0);
+  const consumoTotal = projetos.reduce((soma, projeto) => soma + Number(projeto.averageConsumptionKwh), 0);
+  const beneficiariasTotal = projetos.reduce((soma, projeto) => soma + projeto.beneficiaryUcs.length, 0);
+  const investimentoTotal = projetos.reduce((soma, projeto) => soma + Number(projeto.estimatedInvestment ?? 0), 0);
+  const botaoNovo = <button type="button" className={styles.botaoPrimario} disabled={!carregado || ocupado} onClick={() => { setErroModal(null); setModal({ tipo: "novo" }); }}><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Novo projeto</button>;
   return <div className={styles.projetos}>
-    <div className={styles.toolbar}>
-      <div>
-        <h3>Projetos Solar {carregado ? <span>{String(projetos.length).padStart(2, "0")}</span> : null}</h3>
-        <p>Projetos deste lead ficam só nesta ficha — não viram card no Kanban.</p>
-      </div>
-      <Button size="sm" icon={<Plus />} disabled={!carregado || ocupado} onClick={() => { setErroModal(null); setModal({ tipo: "novo" }); }}>Novo projeto</Button>
-    </div>
-    {erroLista ? <div role="alert" className="aviso aviso--erro"><p>{erroLista}</p><Button variant="secondary" size="sm" onClick={() => { setCarregado(false); setTentativa((valor) => valor + 1); }}>Tentar novamente</Button></div> : null}
-    {sucesso ? <p role="status" className={styles.sucesso}><CheckCircle2 size={15} aria-hidden="true" />{sucesso}</p> : null}
-    {!carregado && !erroLista ? <div className={styles.skeleton} role="status" aria-label="Carregando projetos" /> : null}
-    {carregado && !projetos.length ? <div className={styles.vazio}><FolderKanban size={28} aria-hidden="true" /><h4>Nenhum projeto ainda</h4><p>Crie o primeiro projeto Solar com tipo de instalação, consumo, UC e conta de energia.</p></div> : null}
-    {projetos.length ? <div className={styles.lista} role="list" aria-label="Projetos Solar do lead">
-      {projetos.map((projeto) => <article key={projeto.id} className={styles.card} role="listitem" aria-label={tituloDoProjetoSolar(projeto)}>
-        <div className={styles.icone} aria-hidden="true"><Sun size={20} /></div>
-        <div className={styles.identidade}>
-          <h4 className={styles.titulo}>{tituloDoProjetoSolar(projeto)}</h4>
-          <div className={styles.meta}>
-            <span>Consumo <strong>{formatarNumero(projeto.averageConsumptionKwh)} kWh</strong></span>
-            <span>Telhado <strong>{projeto.roofType ? ROTULO_TELHADO_SOLAR[projeto.roofType] : "A definir"}</strong></span>
-            <span>Área <strong>{projeto.availableAreaM2 ? `${formatarNumero(projeto.availableAreaM2)} m²` : "A definir"}</strong></span>
-            <span>Potência <strong>{projeto.estimatedPowerKwp ? `${formatarNumero(projeto.estimatedPowerKwp)} kWp` : "A definir"}</strong></span>
-            {projeto.beneficiaryUcs.length ? <span>{projeto.beneficiaryUcs.length} UC{projeto.beneficiaryUcs.length === 1 ? "" : "s"} beneficiária{projeto.beneficiaryUcs.length === 1 ? "" : "s"}</span> : null}
-            {projeto.energyBillDocumentIds.length ? <span>{projeto.energyBillDocumentIds.length} conta{projeto.energyBillDocumentIds.length === 1 ? "" : "s"} anexada{projeto.energyBillDocumentIds.length === 1 ? "" : "s"}</span> : <span className={styles.pendente}>Sem conta de energia</span>}
-          </div>
-        </div>
-        <div className={styles.lado}>
-          <div className={styles.investimento}>{projeto.estimatedInvestment ? formatarBRL(projeto.estimatedInvestment) : <span className={styles.semValor}>Investimento a definir</span>}<small>Criado em {formatarData(projeto.createdAt)}</small></div>
-          <div className={styles.acoes}>
-            <Button variant="secondary" size="sm" icon={<Eye />} iconOnly aria-label={`Visualizar ${tituloDoProjetoSolar(projeto)}`} disabled={ocupado} onClick={() => { setErroModal(null); setModal({ tipo: "ver", projeto }); }} />
-            <Button variant="secondary" size="sm" icon={<Pencil />} iconOnly aria-label={`Editar ${tituloDoProjetoSolar(projeto)}`} disabled={ocupado} onClick={() => { setErroModal(null); setModal({ tipo: "editar", projeto }); }} />
-          </div>
-        </div>
-      </article>)}
+    {carregado && projetos.length ? <div className={styles.cabecalho}>
+      <div className={styles.cabecalhoTexto}><h3>Projetos Solar</h3><p>{projetos.length} {projetos.length === 1 ? "projeto" : "projetos"} · ficam só nesta ficha, fora do Kanban.</p></div>
+      {botaoNovo}
     </div> : null}
+    {erroLista ? <div role="alert" className={styles.aviso}><p>{erroLista}</p><button type="button" className={styles.botaoSecundario} onClick={() => { setCarregado(false); setTentativa((valor) => valor + 1); }}>Tentar novamente</button></div> : null}
+    {sucesso ? <p role="status" className={styles.soLeitor}>{sucesso}</p> : null}
+    {!carregado && !erroLista ? <p className={styles.soLeitor} role="status">Carregando projetos</p> : null}
+    {carregado && !projetos.length ? <div className={styles.vazio}>
+      <span className={styles.vazioIcone} aria-hidden="true"><Kanban size={20} strokeWidth={1.3} absoluteStrokeWidth /></span>
+      <div className={styles.vazioTexto}><h4>Nenhum projeto cadastrado</h4><p>Crie um projeto para registrar os dados técnicos deste lead.</p></div>
+      {botaoNovo}
+    </div> : null}
+    {projetos.length ? <>
+      <dl className={styles.indicadores} aria-label="Totais dos projetos">
+        <div className={styles.indicador}><dt>Potência estimada</dt><dd>{potenciaTotal ? `${formatarNumero(potenciaTotal)} kWp` : "A definir"}</dd></div>
+        <div className={styles.indicador}><dt>Consumo médio</dt><dd>{consumoTotal ? `${formatarNumero(consumoTotal)} kWh/mês` : "A definir"}</dd></div>
+        <div className={styles.indicador}><dt>UCs beneficiárias</dt><dd>{beneficiariasTotal}</dd></div>
+        <div className={styles.indicador}><dt>Investimento estimado</dt><dd>{investimentoTotal ? valorCompacto(investimentoTotal) : "A definir"}</dd></div>
+      </dl>
+      <div className={styles.lista} role="list" aria-label="Projetos Solar do lead">
+        {projetos.map((projeto) => {
+          const titulo = nomeDoProjeto(projeto);
+          const contas = projeto.energyBillDocumentIds.length;
+          const beneficiarias = projeto.beneficiaryUcs.length;
+          return <article key={projeto.id} className={styles.cartao} role="listitem" aria-label={titulo}>
+            <div className={styles.topo}>
+              <span className={styles.iconeProjeto} aria-hidden="true"><SolarPanel size={26} strokeWidth={1.3} absoluteStrokeWidth /></span>
+              <div className={styles.identidade}>
+                <h4 className={styles.titulo} title={titulo}>{titulo}</h4>
+                <span className={styles.criado}>Criado em {formatarData(projeto.createdAt)}</span>
+              </div>
+              <div className={styles.dados}>
+                <Dado icone={Activity} rotulo="Consumo" valor={`${formatarNumero(projeto.averageConsumptionKwh)} kWh`} />
+                <span className={styles.divisoria} aria-hidden="true" />
+                <Dado icone={House} rotulo="Telhado" valor={projeto.roofType ? ROTULO_TELHADO_SOLAR[projeto.roofType] : "A definir"} />
+                <span className={styles.divisoria} aria-hidden="true" />
+                <Dado icone={LayoutDashboard} rotulo="Área" valor={projeto.availableAreaM2 ? `${formatarNumero(projeto.availableAreaM2)} m²` : "A definir"} />
+                <span className={styles.divisoria} aria-hidden="true" />
+                <Dado icone={Zap} rotulo="Potência" valor={projeto.estimatedPowerKwp ? `${formatarNumero(projeto.estimatedPowerKwp)} kWp` : "A definir"} />
+              </div>
+            </div>
+            <div className={styles.rodape}>
+              <div className={styles.resumo}>
+                {projeto.estimatedInvestment ? <span className={styles.valor}>{moeda(projeto.estimatedInvestment)}</span> : <span className={`${styles.valor} ${styles.semValor}`}>Investimento a definir</span>}
+                <div className={styles.unidades}>
+                  {beneficiarias ? <span>{beneficiarias} {beneficiarias === 1 ? "UC beneficiária" : "UCs beneficiárias"}</span> : null}
+                  {contas ? <span>{contas} {contas === 1 ? "conta anexada" : "contas anexadas"}</span> : <span className={styles.pendencia}><CircleAlert size={12} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />Sem conta de energia</span>}
+                </div>
+              </div>
+              <div className={styles.acoes}>
+                <button type="button" className={styles.botaoIcone} aria-label={`Visualizar ${titulo}`} disabled={ocupado} onClick={() => { setErroModal(null); setModal({ tipo: "ver", projeto }); }}><Eye size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button>
+                <button type="button" className={styles.botaoIcone} aria-label={`Editar ${titulo}`} disabled={ocupado} onClick={() => { setErroModal(null); setModal({ tipo: "editar", projeto }); }}><Pencil size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button>
+              </div>
+            </div>
+          </article>;
+        })}
+      </div>
+    </> : null}
     {modal?.tipo === "novo" && naQualificacao ? <QualificacaoSolarModal negocioId={negocioId} salvando={ocupado} erro={erroModal} aoSalvar={salvar} aoAlterarRascunho={setRascunhoModal} aoFechar={fecharModal} /> : modal?.tipo === "novo" || modal?.tipo === "editar" ? <NovoProjetoSolarModal
       key={modal.tipo === "editar" ? modal.projeto.id : "novo"}
       negocioId={negocioId}
