@@ -19,8 +19,12 @@ describe("contagens da listagem de pipelines", () => {
       { pipeline_id: "p1", stage_id: "s1", count: 3 },
       { pipeline_id: "p1", stage_id: "s2", count: 2 },
       { pipeline_id: "p2", stage_id: "s3", count: 4 },
+      { pipeline_id: null, stage_id: null, tag_id: "t1", count: 6 },
     ]);
     const counts = await contarNegociosDosPipelines(prisma, ["p1", "p2", "empty"]);
+    // O uso das etiquetas vem na mesma consulta e não entra na contagem de negócios.
+    expect(counts.tags.get("t1")).toBe(6);
+    expect(counts.pipelines.has("null")).toBe(false);
     expect(counts.pipelines.get("p1")).toBe(5);
     expect(counts.pipelines.get("p2")).toBe(4);
     expect(counts.pipelines.get("empty") ?? 0).toBe(0);
