@@ -37,17 +37,23 @@ export function AreaDeTexto({ id, invalido, ...entrada }: { id: string; invalido
 export type OpcaoDoSeletor = { valor: string; rotulo: string; icone: LucideIcon };
 
 /** Seletor de uma opção só (Radix Select): gatilho no padrão do campo e lista dentro do `<dialog>`. */
-export function SeletorDaFicha({ id, valor, aoMudar, icone, opcoes, invalido, desabilitado }: {
+export function SeletorDaFicha({ id, valor, aoMudar, icone, opcoes, invalido, desabilitado, rotuloAcessivel, compacto, iconeFixo }: {
   id: string; valor: string; aoMudar: (valor: string) => void; icone: LucideIcon; opcoes: OpcaoDoSeletor[]; invalido?: boolean; desabilitado?: boolean;
+  /** Nome acessível quando não há rótulo visível ligado ao campo. */
+  rotuloAcessivel?: string;
+  /** Gatilho de 37 px dos filtros (Figma "Filtro de categoria"). */
+  compacto?: boolean;
+  /** Mantém o ícone do campo em vez de trocar pelo da opção escolhida. */
+  iconeFixo?: boolean;
 }) {
   const [recipiente, setRecipiente] = useState<HTMLElement | null>(null);
   const atual = opcoes.find((opcao) => opcao.valor === valor);
   return <SelectPrimitive.Root value={valor} onValueChange={aoMudar} disabled={desabilitado}
     onOpenChange={(aberto) => { if (aberto) setRecipiente(document.getElementById(id)?.closest("dialog") ?? null); }}>
-    <SelectPrimitive.Trigger id={id} aria-labelledby={`${id}-rotulo`} aria-invalid={invalido ? true : undefined} className={estilos.gatilho}>
-      <span className={estilos.icone}><IconeDoCampo icone={atual?.icone ?? icone} /></span>
+    <SelectPrimitive.Trigger id={id} aria-label={rotuloAcessivel} aria-labelledby={rotuloAcessivel ? undefined : `${id}-rotulo`} aria-invalid={invalido ? true : undefined} className={`${estilos.gatilho}${compacto ? ` ${estilos.gatilhoCompacto}` : ""}`}>
+      <span className={estilos.icone}><IconeDoCampo icone={iconeFixo ? icone : atual?.icone ?? icone} tamanho={compacto ? 16 : 20} /></span>
       <span className={estilos.valor}>{atual?.rotulo ?? ""}</span>
-      <span className={estilos.seta}><IconeDoCampo icone={ChevronDown} /></span>
+      <span className={estilos.seta}><IconeDoCampo icone={ChevronDown} tamanho={compacto ? 16 : 20} /></span>
     </SelectPrimitive.Trigger>
     <SelectPrimitive.Portal container={recipiente}>
       <SelectPrimitive.Content className={estilos.menu} position="popper" align="start" sideOffset={6} collisionPadding={12}>

@@ -12,6 +12,7 @@
   --font-roobert: var(--font-base);
   --topo: max(20px, calc((100dvh - 720px) / 2));
   width: min(1040px, calc(100vw - 40px));
+  max-width: none; /* o <dialog> nativo limita a 100% - 6px - 2em */
   max-height: calc(100dvh - var(--topo) - 20px);
   /* A ficha cresce conforme a aba. O topo fica fixo (como se tivesse a altura da aba mais alta, 720 px no Figma) para o cabeçalho e as abas não pularem ao trocar de aba. */
   margin: var(--topo) auto auto;
@@ -476,6 +477,15 @@
   .aba svg { width: 15px; height: 15px; flex-basis: 15px; }
 
   .corpo { padding: 16px 16px 18px; }
+}
+
+@media (max-width: 400px) {
+  .seletorDeAbas { gap: 2px; }
+  .aba { padding-inline: 6px; }
+  .aba[aria-selected="true"] { padding-inline: 10px; }
+}
+
+@media (max-width: 768px) {
   .rodapeSalvar { padding: 12px 16px 16px; }
   .editar { width: 40px; height: 40px; padding: 0; border-color: rgba(255, 255, 255, 0.9); background: rgba(255, 255, 255, 0.62); }
   .editar:hover:not(:disabled) { border-color: #d9f2e8; background: #eff9f9; }

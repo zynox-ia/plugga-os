@@ -1,18 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Check, FileText, Plus, Upload, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Check, FileImage, FileText, FolderOpen, Upload, X } from "lucide-react";
 import { type LeadDocument, type LeadDocumentCategory } from "@plugga/shared";
 import { enviarDocumentoDoLead, FORMATOS_DOCUMENTO, tamanhoDocumento, validarArquivoDocumento } from "../../lib/documentos-lead";
-import { Button } from "../ui/button";
-import { Dialog } from "../ui/dialog";
-import { Select, SelectContent, SelectTrigger, SelectValue } from "../ui/shadcn/select";
-import { OpcoesCategoriasDocumentos } from "./opcoes-categorias-documentos";
-import styles from "./documentos-do-lead.module.css";
+import { FecharModal, Modal } from "../modal";
+import { CampoDaFicha, SeletorDaFicha } from "./campos-da-ficha";
+import { OPCOES_CATEGORIAS_DOCUMENTOS } from "./opcoes-categorias-documentos";
+import estilos from "./modal-da-ficha.module.css";
 
 type Item = { id: string; arquivo: File; estado: "pronto" | "enviando" | "enviado" | "erro"; erro?: string };
 const item = (arquivo: File): Item => ({ id: crypto.randomUUID(), arquivo, estado: validarArquivoDocumento(arquivo) ? "erro" : "pronto", erro: validarArquivoDocumento(arquivo) ?? undefined });
+const ICONE = { strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
 
+/** Modal · Enviar documentos (Figma 03G 234:134354). */
 export function EnvioDocumentosModal({ leadId, arquivos, aoFechar, aoEnviar, aoRascunho, aoOcupar }: {
   leadId: string; arquivos: File[]; aoFechar: () => void; aoEnviar: (documento: LeadDocument) => void;
   aoRascunho: (valor: boolean) => void; aoOcupar: (valor: boolean) => void;
@@ -20,9 +21,9 @@ export function EnvioDocumentosModal({ leadId, arquivos, aoFechar, aoEnviar, aoR
   const [fila, setFila] = useState<Item[]>(() => arquivos.map(item));
   const [categoria, setCategoria] = useState<LeadDocumentCategory>("outros");
   const [enviando, setEnviando] = useState(false);
-  const [container, setContainer] = useState<HTMLElement | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const emEnvio = useRef(false);
+  const id = useId();
   useEffect(() => { aoRascunho(fila.some((arquivo) => arquivo.estado !== "enviado")); }, [fila, aoRascunho]);
   useEffect(() => { aoOcupar(enviando); }, [enviando, aoOcupar]);
   useEffect(() => () => { aoRascunho(false); aoOcupar(false); }, [aoRascunho, aoOcupar]);
@@ -44,17 +45,27 @@ export function EnvioDocumentosModal({ leadId, arquivos, aoFechar, aoEnviar, aoR
     emEnvio.current = false; setEnviando(false);
     if (!falhou && !fila.some((arquivo) => validarArquivoDocumento(arquivo.arquivo))) aoFechar();
   }
-  return <div className={styles.escopoEnvio}><Dialog title="Enviar documentos" description="Confira os arquivos antes de adicionar ao lead." icon={<Upload />} onClose={() => { if (!emEnvio.current) aoFechar(); }}
-    footer={<Button icon={<Upload />} loading={enviando} disabled={!pendentes.length} onClick={() => void enviar()}>Enviar {pendentes.length === 1 ? "documento" : `${pendentes.length} documentos`}</Button>}>
-    <div className="ui-dialog-form">
-      <div className="ui-field" ref={(elemento) => { if (elemento && elemento !== container) setContainer(elemento); }}>
-        <label id="categoria-envio-label" htmlFor="categoria-envio">Categoria dos documentos</label>
-        <Select value={categoria} onValueChange={(valor) => setCategoria(valor as LeadDocumentCategory)} disabled={enviando}><SelectTrigger id="categoria-envio" aria-labelledby="categoria-envio-label"><SelectValue /></SelectTrigger><SelectContent container={container} className={styles.menuCategorias}><OpcoesCategoriasDocumentos /></SelectContent></Select>
-      </div>
-      <div className={styles.fila}>{fila.map((arquivo) => <div key={arquivo.id} className={styles.itemFila}><span className={styles.iconeArquivo}><FileText size={21} aria-hidden="true" /></span><div><strong>{arquivo.arquivo.name}</strong><small>{tamanhoDocumento(arquivo.arquivo.size)} · {arquivo.estado === "enviando" ? "Enviando…" : arquivo.estado === "enviado" ? "Enviado" : "Pronto para enviar"}</small>{arquivo.erro ? <p role="alert" className="ui-field-error">{arquivo.erro}</p> : null}</div>{arquivo.estado === "enviado" ? <Check size={17} aria-label="Enviado" /> : <Button variant="secondary" size="sm" icon={<X />} iconOnly aria-label={`Remover ${arquivo.arquivo.name}`} disabled={enviando} onClick={() => setFila((atuais) => atuais.filter((atual) => atual.id !== arquivo.id))} />}</div>)}</div>
+  return <Modal rotulo="Enviar documentos" aoFechar={() => { if (!emEnvio.current) aoFechar(); }} saidaAnimada={false} className={estilos.dialogo}>
+    <header className={estilos.cabecalho}>
+      <span className={estilos.icone} aria-hidden="true"><Upload size={22} {...ICONE} /></span>
+      <div className={estilos.titulo}><h2>Enviar documentos</h2><p>Confira os arquivos antes de adicionar ao lead.</p></div>
+      <FecharModal>{(fechar) => <button type="button" className={estilos.fechar} aria-label="Fechar" disabled={enviando} onClick={fechar}><X size={18} {...ICONE} /></button>}</FecharModal>
+    </header>
+    <div className={estilos.corpo}>
+      <CampoDaFicha id={`${id}-categoria`} rotulo="Categoria dos documentos">
+        <SeletorDaFicha id={`${id}-categoria`} valor={categoria} aoMudar={(valor) => setCategoria(valor as LeadDocumentCategory)} icone={FolderOpen} iconeFixo desabilitado={enviando} opcoes={OPCOES_CATEGORIAS_DOCUMENTOS} />
+      </CampoDaFicha>
+      <div className={estilos.fila}>{fila.map((arquivo) => <div key={arquivo.id} className={estilos.item}>
+        <span className={estilos.itemIcone}>{arquivo.arquivo.type.startsWith("image/") ? <FileImage size={18} {...ICONE} /> : <FileText size={18} {...ICONE} />}</span>
+        <div className={estilos.itemTexto}><strong>{arquivo.arquivo.name}</strong><small>{tamanhoDocumento(arquivo.arquivo.size)} · {arquivo.estado === "enviando" ? "Enviando…" : arquivo.estado === "enviado" ? "Enviado" : "Pronto para enviar"}</small>{arquivo.erro ? <small role="alert" className={estilos.itemErro}>{arquivo.erro}</small> : null}</div>
+        {arquivo.estado === "enviado" ? <span className={estilos.itemFeito}><Check size={18} {...ICONE} aria-label="Enviado" /></span> : <button type="button" className={estilos.fechar} style={{ marginTop: 0 }} aria-label={`Remover ${arquivo.arquivo.name}`} disabled={enviando} onClick={() => setFila((atuais) => atuais.filter((atual) => atual.id !== arquivo.id))}><X size={18} {...ICONE} /></button>}
+      </div>)}</div>
       <input ref={input} hidden type="file" multiple accept={FORMATOS_DOCUMENTO} onChange={(evento) => { const selecionados = Array.from(evento.target.files ?? []); setFila((atuais) => [...atuais, ...selecionados.map(item)]); evento.target.value = ""; }} />
-      <button type="button" className={styles.adicionar} disabled={enviando} onClick={() => input.current?.click()}><Plus size={16} aria-hidden="true" />Adicionar mais arquivos</button>
-      <p className={styles.ajuda}>PDF, JPG, PNG, DOCX e XLSX. Até 25 MB por arquivo.</p>
+      <button type="button" className={estilos.adicionar} disabled={enviando} onClick={() => input.current?.click()}><Upload size={16} {...ICONE} />Arraste ou adicione mais arquivos<span>PDF, JPG ou PNG · até 25 MB</span></button>
     </div>
-  </Dialog></div>;
+    <footer className={estilos.rodape}>
+      <FecharModal>{(fechar) => <button type="button" className={estilos.cancelar} disabled={enviando} onClick={fechar}>Cancelar</button>}</FecharModal>
+      <button type="button" className={estilos.primario} disabled={!pendentes.length || enviando} aria-busy={enviando || undefined} onClick={() => void enviar()}><Upload size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{enviando ? "Enviando…" : `Enviar ${pendentes.length === 1 ? "documento" : `${pendentes.length} documentos`}`}</button>
+    </footer>
+  </Modal>;
 }

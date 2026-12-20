@@ -135,6 +135,11 @@ textarea.entrada {
   line-height: 18px;
 }
 
+/* Filtro compacto (Figma 234:122040): 37 px, borda #CADCDB, 13/19. */
+.gatilhoCompacto { gap: 8px; height: 37px; padding: 8px 12px; border-color: #cadcdb; }
+.gatilhoCompacto .icone, .gatilhoCompacto .seta { flex-basis: 16px; width: 16px; height: 16px; }
+.gatilhoCompacto .valor { font-size: 13px; line-height: 19px; }
+
 /* ---------- Lista dos campos que abrem (dentro do <dialog>) ---------- */
 
 .menu {

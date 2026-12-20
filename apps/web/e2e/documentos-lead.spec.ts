@@ -57,8 +57,7 @@ test("envia e visualiza arquivos reais, persiste e arquiva com confirmação e n
   const lead = page.getByRole("dialog", { name: "Detalhes do lead", exact: true });
   await lead.getByRole("tab", { name: "Documentos", exact: true }).click();
   const painel = lead.getByRole("tabpanel");
-  await expect(painel.getByRole("heading", { name: /Documentos do lead/ })).toBeVisible();
-  await expect(painel.getByText("Nenhum documento nesta categoria.")).toBeVisible();
+  await expect(painel.getByRole("heading", { name: "Nenhum documento enviado", exact: true })).toBeVisible();
   const chooser = page.waitForEvent("filechooser");
   await painel.getByRole("button", { name: "Enviar documentos", exact: true }).click();
   await (await chooser).setFiles([
@@ -86,6 +85,7 @@ test("envia e visualiza arquivos reais, persiste e arquiva com confirmação e n
   page.off("response", observar);
   await expect(painel.getByText("proposta-sintetica.pdf", { exact: true })).toBeVisible();
   await expect(painel.getByText("imagem-sintetica.png", { exact: true })).toBeVisible();
+  await expect(painel.getByRole("heading", { name: "Documentos do lead", exact: true })).toBeVisible();
 
   await painel.getByRole("combobox", { name: "Filtrar documentos" }).click();
   await page.getByRole("option", { name: "Outros", exact: true }).click();
