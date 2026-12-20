@@ -1,7 +1,7 @@
 "use client";
 
 import type { Activity } from "@plugga/shared";
-import { ArrowRight, Briefcase, Check, Clock, FileText, User } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Bell, Briefcase, Check, Clock, FileText, MapPin, User } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -12,14 +12,14 @@ import {
 import estilos from "./modal-de-atividade.module.css";
 import { BotaoFechar } from "./modal-de-formulario";
 import { Modal } from "../modal";
-import { podeConcluir, podeReagendar } from "./menu-da-atividade";
+import { podeCancelar, podeConcluir, podeReagendar } from "./menu-da-atividade";
 import { ICONE_DO_TIPO, SeloDeEstado } from "./pecas";
 
-/** 10D · Detalhes da atividade: o que a API tem (negócio, responsável, observações e histórico). Local, lembrete e cancelar ficam de fora. */
-export function DetalhesDaAtividadeModal({ atividade, agora, nomeDoAlvo, hrefDoNegocio, nomeDaPessoa, carregarHistorico, aoEditar, aoReagendar, aoConcluir, aoCancelar, aoFechar }: {
+/** 10D · Detalhes da atividade: negócio, responsável, local (com "Ver no mapa"), observações e histórico. Lembrete aparece com "—": a API não o guarda. */
+export function DetalhesDaAtividadeModal({ atividade, agora, nomeDoAlvo, hrefDoNegocio, nomeDaPessoa, carregarHistorico, aoReagendar, aoConcluir, aoCancelar, aoFechar }: {
   atividade: Activity; agora: Date; nomeDoAlvo: string; hrefDoNegocio: string | null; nomeDaPessoa: (id: string | null) => string;
   carregarHistorico: (id: string, sinal: AbortSignal) => Promise<Parameters<typeof eventosDoHistorico>[0] | null>;
-  aoEditar: () => void; aoReagendar: () => void; aoConcluir: () => void; aoCancelar: () => void; aoFechar: () => void;
+  aoReagendar: () => void; aoConcluir: () => void; aoCancelar: () => void; aoFechar: () => void;
 }) {
   const [entradas, setEntradas] = useState<Parameters<typeof eventosDoHistorico>[0] | null>(null);
   const carregar = useRef(carregarHistorico);
@@ -35,6 +35,7 @@ export function DetalhesDaAtividadeModal({ atividade, agora, nomeDoAlvo, hrefDoN
   const inicio = atividade.currentRound.startsAt;
   const fim = atividade.currentRound.dueAt;
   const Icone = ICONE_DO_TIPO[atividade.type];
+  const local = atividade.location?.trim() || null;
   return (
     <Modal rotulo={atividade.title} aoFechar={aoFechar} className={`${estilos.dialogo} ${estilos.larga}`}>
       <header className={estilos.hero}>
@@ -73,14 +74,28 @@ export function DetalhesDaAtividadeModal({ atividade, agora, nomeDoAlvo, hrefDoN
             <span>{nomeDaPessoa(atividade.currentRound.ownerId)}</span>
           </span>
         </div>
+        <div className={estilos.linhaDeDado}>
+          <MapPin size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+          <span className={estilos.rotuloDoDado}>Local</span>
+          <span className={estilos.valorDoDado}><span>{local ?? "—"}</span>
+            {local ? (
+              <a className={estilos.localDoDetalhe} href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(local)}`} target="_blank" rel="noopener noreferrer">Ver no mapa<ArrowUpRight size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></a>
+            ) : (
+              <button type="button" className={estilos.localDoDetalhe} disabled>Ver no mapa<ArrowUpRight size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button>
+            )}
+          </span>
+        </div>
+        <div className={estilos.linhaDeDado}>
+          <Bell size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+          <span className={estilos.rotuloDoDado}>Lembrete</span>
+          <span className={estilos.valorDoDado}><span>—</span></span>
+        </div>
       </div>
 
-      {atividade.notes.trim() ? (
-        <section className={estilos.observacoes} aria-label="Observações">
-          <h3 className={estilos.observacoesTitulo}><FileText size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />Observações</h3>
-          <p>{atividade.notes}</p>
-        </section>
-      ) : null}
+      <section className={estilos.observacoes} aria-label="Observações">
+        <h3 className={estilos.observacoesTitulo}><FileText size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />Observações</h3>
+        <p>{atividade.notes.trim() || "—"}</p>
+      </section>
 
       {eventos && eventos.length > 0 ? (
         <section className={estilos.historico} aria-label="Histórico">
@@ -94,9 +109,8 @@ export function DetalhesDaAtividadeModal({ atividade, agora, nomeDoAlvo, hrefDoN
       ) : null}
 
       <footer className={estilos.rodapeDeDetalhes}>
-        {podeConcluir(atividade) ? <button type="button" className={estilos.perigoTexto} onClick={aoCancelar}>Cancelar atividade</button> : null}
+        {podeCancelar(atividade) ? <button type="button" className={estilos.perigoTexto} onClick={aoCancelar}>Cancelar atividade</button> : null}
         <div className={estilos.acoesDireita}>
-          {podeConcluir(atividade) ? <button type="button" className={estilos.textoDoRodape} onClick={aoEditar}>Editar</button> : null}
           {podeReagendar(atividade) ? <button type="button" className={estilos.textoDoRodape} onClick={aoReagendar}>Reagendar</button> : null}
           {podeConcluir(atividade) ? <button type="button" className={estilos.primario} onClick={aoConcluir}><Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Concluir</button> : null}
         </div>

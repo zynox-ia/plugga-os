@@ -253,16 +253,21 @@
 
 /* Interruptor sem endpoint (10E, 10F): desenhado como no Figma, desabilitado */
 .interruptor { display: flex; align-items: center; gap: 10px; padding: 13px 15px; border: 1px solid #cadcdb; border-radius: 14px; background: #f7fbfb; }
-.interruptor button { position: relative; flex: 0 0 32px; width: 32px; height: 18px; padding: 0; border: 0; border-radius: 20px; background: #afc2c2; }
-.interruptor button::after { content: ""; position: absolute; top: 3px; left: 4px; width: 12px; height: 12px; border-radius: 50%; background: #ffffff; }
-.interruptor button:disabled { cursor: not-allowed; opacity: 0.6; }
+.interruptor button { position: relative; flex: 0 0 32px; width: 32px; height: 18px; padding: 0; border: 0; border-radius: 20px; background: #afc2c2; cursor: pointer; transition: background-color 160ms ease; }
+.interruptor button[data-ligado] { background: #00af88; }
+.interruptor button::after { content: ""; position: absolute; top: 3px; left: 4px; width: 12px; height: 12px; border-radius: 50%; background: #ffffff; transition: transform 160ms ease; }
+.interruptor button[data-ligado]::after { transform: translateX(14px); }
 .interruptor div { display: flex; flex-direction: column; gap: 2px; }
 .interruptor strong { color: #003333; font-size: 14px; font-weight: 600; line-height: 21px; }
 .interruptor span { color: #596e6e; font-size: 12px; line-height: 18px; }
-.interruptor[data-desabilitado] strong, .interruptor[data-desabilitado] span { opacity: 0.7; }
 
 /* 10I · Negócios parados */
 .parados { display: flex; flex-direction: column; gap: 12px; max-height: 220px; padding: 12px 14px; overflow: auto; border: 1px solid #cadcdb; border-radius: 16px; background: #f7fbfb; }
 .parado { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .parado strong { overflow: hidden; color: #003333; font-size: 14px; font-weight: 600; line-height: 16.8px; text-overflow: ellipsis; white-space: nowrap; }
 .parado span { color: #596e6e; font-size: 12px; line-height: 14.4px; }
+
+.erroDoPopup { margin: 0; color: #b42318; font-size: 13px; line-height: 15.6px; text-align: center; }
+.localDoDetalhe { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 0; border: 0; color: #007c5f; background: transparent; font-size: 12px; font-weight: 600; line-height: 14.4px; cursor: pointer; text-decoration: none; }
+.localDoDetalhe:disabled { cursor: default; opacity: 0.45; }
+.semDadosNoPopup { margin: 0; color: #3f5555; font-size: 13px; line-height: 15.6px; text-align: center; }

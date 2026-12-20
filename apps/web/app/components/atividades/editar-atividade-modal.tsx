@@ -9,7 +9,7 @@ import type { ErroDoFormulario } from "../../lib/clientes";
 import { TIPOS_DA_AGENDA } from "./agenda-de-atividades";
 import { CampoDeEscolha, CampoDePrazo, CampoDeTexto } from "./campos-de-atividade";
 import estilos from "./modal-de-atividade.module.css";
-import { InterruptorDesabilitado } from "./interruptor-desabilitado";
+import { Interruptor } from "./interruptor";
 import { ModalDeFormulario } from "./modal-de-formulario";
 import { ICONE_DO_TIPO } from "./pecas";
 import { opcoesDePessoas, type DadosParaAtualizar } from "./reagendar-atividade-modal";
@@ -62,7 +62,7 @@ export function EditarAtividadeModal({ atividade, nomeDoAlvo, pessoas, nomeDe, s
         <CampoDePrazo rotulo="Prazo" data={data} hora={hora} aoMudar={(d, h) => { setData(d); setHora(h); }} desabilitado={doProcesso} erro={erros.prazo} />
         <CampoDeEscolha rotulo="Responsável" icone={User} valor={responsavel} opcoes={opcoesDePessoas(pessoas, atividade.currentRound.ownerId, nomeDe)} aoEscolher={setResponsavel} desabilitado={doProcesso} />
       </div>
-      <InterruptorDesabilitado titulo="Avisar o responsável" descricao="Envia um lembrete 1 hora antes." />
+      <Interruptor titulo="Avisar o responsável" descricao="Envia um lembrete 1 hora antes." />
     </ModalDeFormulario>
   );
 }

@@ -8,7 +8,7 @@ import { horarioDeManaus, instanteEmManaus } from "../../lib/agendamento-ativida
 import type { ErroDoFormulario } from "../../lib/clientes";
 import { CampoDeData, CampoDeEscolha, CampoDeHorario, CampoDeTexto } from "./campos-de-atividade";
 import estilos from "./modal-de-atividade.module.css";
-import { InterruptorDesabilitado } from "./interruptor-desabilitado";
+import { Interruptor } from "./interruptor";
 import { ModalDeFormulario } from "./modal-de-formulario";
 
 export type DadosParaAtualizar = Omit<UpdateActivityRequest, "version">;
@@ -28,6 +28,9 @@ export function ReagendarAtividadeModal({ atividade, pessoas, nomeDe, salvando, 
   const [data, setData] = useState(inicio.slice(0, 10));
   const [hora, setHora] = useState(inicio.slice(11, 16));
   const [responsavel, setResponsavel] = useState(atividade.currentRound.ownerId);
+  const [local, setLocal] = useState(atividade.location ?? "");
+  // A API ainda não guarda o motivo do reagendamento: fica só na tela e não vai no envio.
+  const [motivo, setMotivo] = useState("");
   const [erros, setErros] = useState<{ data?: string; hora?: string }>({});
   const visita = atividade.type === "visit";
 
@@ -39,6 +42,8 @@ export function ReagendarAtividadeModal({ atividade, pessoas, nomeDe, salvando, 
     const duracao = new Date(atividade.currentRound.dueAt).getTime() - new Date(atividade.currentRound.startsAt).getTime();
     const dados: DadosParaAtualizar = { startsAt: novoInicio, dueAt: new Date(new Date(novoInicio).getTime() + Math.max(0, duracao)).toISOString() };
     if (responsavel !== atividade.currentRound.ownerId) dados.ownerId = responsavel;
+    const novoLocal = local.trim() || null;
+    if (novoLocal !== (atividade.location?.trim() || null)) dados.location = novoLocal;
     if (await aoSalvar(dados)) aoFechar();
   }
 
@@ -53,13 +58,13 @@ export function ReagendarAtividadeModal({ atividade, pessoas, nomeDe, salvando, 
       <CampoDeData rotulo="Nova data" valor={data} aoMudar={setData} erro={erros.data} />
       <div className={estilos.linhaDeCampos}>
         <CampoDeHorario rotulo="Horário" valor={hora} aoMudar={setHora} erro={erros.hora} />
-        <CampoDeTexto rotulo="Local" icone={MapPin} valor="" desabilitado />
+        <CampoDeTexto rotulo="Local" icone={MapPin} valor={local} aoMudar={setLocal} maximo={200} />
       </div>
       <div className={estilos.linhaDeCampos}>
         <CampoDeEscolha rotulo="Responsável" icone={User} valor={responsavel} opcoes={opcoesDePessoas(pessoas, atividade.currentRound.ownerId, nomeDe)} aoEscolher={setResponsavel} />
-        <CampoDeTexto rotulo="Motivo" icone={MessageCircle} valor="" desabilitado />
+        <CampoDeTexto rotulo="Motivo" icone={MessageCircle} valor={motivo} aoMudar={setMotivo} />
       </div>
-      <InterruptorDesabilitado titulo="Avisar o cliente" descricao="Envia o novo horário por WhatsApp." />
+      <Interruptor titulo="Avisar o cliente" descricao="Envia o novo horário por WhatsApp." />
     </ModalDeFormulario>
   );
 }

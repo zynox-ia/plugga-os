@@ -1,11 +1,11 @@
 "use client";
 
 import type { Activity, PipelinePerson } from "@plugga/shared";
-import { CalendarClock, CircleCheck, Clock, List, Plus, Search, SlidersHorizontal, TriangleAlert } from "lucide-react";
+import { CalendarClock, CircleCheck, Clock, List, ListChecks, Mail, Plus, Search, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import {
-  agruparPorMes, contarPorEstado, negociosParados, estadoDaAtividade, FILTROS_INICIAIS, filtrarAtividades, ordenarAgenda, ordenarPorPrazo, paginar, rotuloDosMeses,
+  agruparPorMes, contarPorEstado, estaEncerrada, FILTROS_INICIAIS, filtrarAtividades, ordenarAgenda, ordenarPorPrazo, paginar, rotuloDosMeses,
   type FiltrosDaAgenda, type SegmentoDaAgenda, type VisaoDaAgenda,
 } from "./agenda-de-atividades";
 import estilos from "./atividades.module.css";
@@ -21,6 +21,7 @@ import { ReagendarAtividadeModal } from "./reagendar-atividade-modal";
 import { ListaDeAtividades, PaginacaoDaAgenda, type ContextoDaLista } from "./lista-de-atividades";
 import { SeletorDeResponsavel, type OpcaoDeResponsavel } from "./seletor-de-responsavel";
 import { useAgendaDeAtividades } from "./use-agenda-de-atividades";
+import { useNegociosParados } from "./use-negocios-parados";
 
 export type NegocioDaAgenda = { id: string; titulo: string; pipelineId: string; etapa: string; responsavel: string; criadoEm: string; aberto: boolean };
 
@@ -38,15 +39,17 @@ function useTelaPequena(): boolean {
   );
 }
 
-const SEGMENTOS_DA_AGENDA: { valor: SegmentoDaAgenda; rotulo: string; icone: typeof List }[] = [
-  { valor: "todas", rotulo: "Todas", icone: List },
-  { valor: "pendentes", rotulo: "Pendentes", icone: Clock },
-  { valor: "atrasadas", rotulo: "Atrasadas", icone: CircleCheck },
+type Segmento = { valor: SegmentoDaAgenda; rotulo: string; desktop: typeof List; mobile: typeof List };
+/** O Figma desenha ícones diferentes no desktop e no mobile (ex.: Pendentes é envelope no desktop e relógio no mobile). */
+const SEGMENTOS_DA_AGENDA: Segmento[] = [
+  { valor: "todas", rotulo: "Todas", desktop: ListChecks, mobile: List },
+  { valor: "pendentes", rotulo: "Pendentes", desktop: Mail, mobile: Clock },
+  { valor: "atrasadas", rotulo: "Atrasadas", desktop: CircleCheck, mobile: CircleCheck },
 ];
-const SEGMENTOS_DO_CALENDARIO: { valor: SegmentoDaAgenda; rotulo: string; icone: typeof List }[] = [
-  { valor: "proximas", rotulo: "Próximas", icone: CircleCheck },
-  { valor: "pendentes", rotulo: "Pendentes", icone: Clock },
-  { valor: "atrasadas", rotulo: "Atrasadas", icone: CircleCheck },
+const SEGMENTOS_DO_CALENDARIO: Segmento[] = [
+  { valor: "proximas", rotulo: "Próximas", desktop: CircleCheck, mobile: CircleCheck },
+  { valor: "pendentes", rotulo: "Pendentes", desktop: Mail, mobile: Clock },
+  { valor: "atrasadas", rotulo: "Atrasadas", desktop: CircleCheck, mobile: CircleCheck },
 ];
 
 /**
@@ -55,19 +58,22 @@ const SEGMENTOS_DO_CALENDARIO: { valor: SegmentoDaAgenda; rotulo: string; icone:
  * dos negócios, clientes e pessoas lidos no servidor. Busca, filtros e páginas
  * rodam no cliente sobre a lista inteira carregada.
  */
-export function AtividadesView({ negocios, clientes, pessoas, visaoInicial }: {
+export function AtividadesView({ negocios, clientes, pessoas, visaoInicial, abrirInicial = null }: {
   negocios: Record<string, NegocioDaAgenda>;
   clientes: Record<string, string>;
   pessoas: PipelinePerson[];
   visaoInicial: VisaoDaAgenda;
+  /** Os modais 10C e 10I não têm ponto de entrada no Figma: abrem por ?filtros=1 e ?parados=1 até o desenho definir. */
+  abrirInicial?: "filtros" | "parados" | null;
 }) {
   const controle = useAgendaDeAtividades();
   const [filtros, setFiltros] = useState<FiltrosDaAgenda>({ ...FILTROS_INICIAIS, segmento: visaoInicial === "calendario" ? "proximas" : "todas" });
   const [pagina, setPagina] = useState(1);
   const [agora, setAgora] = useState(() => new Date());
   const [dialogo, setDialogo] = useState<{ tipo: TipoDeDialogo; id: string } | null>(null);
-  const [filtrando, setFiltrando] = useState(false);
-  const [vendoParados, setVendoParados] = useState(false);
+  const [filtrando, setFiltrando] = useState(abrirInicial === "filtros");
+  const [indisponivel, setIndisponivel] = useState<string | null>(null);
+  const [vendoParados, setVendoParados] = useState(abrirInicial === "parados");
   const pequena = useTelaPequena();
   const calendario = visaoInicial === "calendario";
 
@@ -82,17 +88,14 @@ export function AtividadesView({ negocios, clientes, pessoas, visaoInicial }: {
   ), [negocios, clientes]);
 
   const contextoDoFiltro = useMemo(() => ({ agora, nomeDoAlvo }), [agora, nomeDoAlvo]);
-  const doEscopo = useMemo(() => (calendario ? controle.atividades.filter((atividade) => estadoDaAtividade(atividade, agora) !== "concluida") : controle.atividades), [calendario, controle.atividades, agora]);
+  const doEscopo = useMemo(() => (calendario ? controle.atividades.filter((atividade) => !estaEncerrada(atividade)) : controle.atividades), [calendario, controle.atividades]);
   const visiveis = useMemo(() => {
     const filtradas = filtrarAtividades(controle.atividades, filtros, contextoDoFiltro);
-    return calendario ? ordenarPorPrazo(filtradas) : ordenarAgenda(filtradas, agora);
-  }, [controle.atividades, filtros, contextoDoFiltro, calendario, agora]);
+    return calendario ? ordenarPorPrazo(filtradas) : ordenarAgenda(filtradas);
+  }, [controle.atividades, filtros, contextoDoFiltro, calendario]);
 
   const contagem = contarPorEstado(visiveis, agora);
-  const parados = useMemo(() => negociosParados(
-    Object.values(negocios).filter((negocio) => negocio.aberto).map((negocio) => ({ id: negocio.id, titulo: negocio.titulo, etapa: negocio.etapa, responsavel: negocio.responsavel, criadoEm: negocio.criadoEm })),
-    controle.atividades, agora,
-  ), [negocios, controle.atividades, agora]);
+  const parados = useNegociosParados(vendoParados, controle.escopo, nomeDaPessoa);
   const porPagina = pequena ? POR_PAGINA_NO_MOBILE : POR_PAGINA_NO_DESKTOP;
   const fatia = paginar(visiveis, pagina, porPagina);
   const opcoesDeResponsavel: OpcaoDeResponsavel[] = useMemo(() => {
@@ -138,7 +141,7 @@ export function AtividadesView({ negocios, clientes, pessoas, visaoInicial }: {
             <Search size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
             <input type="search" aria-label="Buscar atividade ou negócio" placeholder={pequena ? "Buscar atividade…" : "Buscar atividade ou negócio…"} value={filtros.busca} onChange={(evento) => alterarFiltros({ busca: evento.target.value })} />
           </label>
-          <button type="button" className={estilos.novaTarefa} disabled><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Nova tarefa</button>
+          <button type="button" className={estilos.novaTarefa} onClick={() => setIndisponivel("Não foi possível abrir a nova tarefa: o formulário ainda não está disponível.")}><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Nova tarefa</button>
         </div>
       </header>
 
@@ -149,25 +152,20 @@ export function AtividadesView({ negocios, clientes, pessoas, visaoInicial }: {
         </div>
         <div className={estilos.direita}>
           <div className={estilos.segmentos} role="group" aria-label="Situação das atividades">
-            {segmentos.map(({ valor, rotulo, icone: Icone }) => (
+            {segmentos.map(({ valor, rotulo, desktop: IconeDoDesktop, mobile: IconeDoMobile }) => (
               <button key={valor} type="button" className={estilos.segmento} aria-pressed={filtros.segmento === valor} onClick={() => alterarFiltros({ segmento: valor })}>
-                <Icone size={15} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />{rotulo}
+                <IconeDoDesktop className={estilos.soDesktop} size={15} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+                <IconeDoMobile className={estilos.soMobile} size={15} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />{rotulo}
               </button>
             ))}
           </div>
-          <div className={estilos.filtrosEResponsavel}>
-            {parados.length ? (
-              <button type="button" className={estilos.botaoDeFiltros} aria-label={`${parados.length} ${parados.length === 1 ? "negócio parado" : "negócios parados"}`} onClick={() => setVendoParados(true)}>
-                <Clock size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
-              </button>
-            ) : null}
-          <button type="button" className={estilos.botaoDeFiltros} aria-label="Filtros de atividades" onClick={() => setFiltrando(true)}>
-            <SlidersHorizontal size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
-          </button>
           <SeletorDeResponsavel opcoes={opcoesDeResponsavel} total={doEscopo.length} valor={filtros.responsavelId} aoEscolher={(responsavelId) => alterarFiltros({ responsavelId })} />
-          </div>
         </div>
       </div>
+
+      {indisponivel ? (
+        <div className={estilos.avisoCondicional} role="alert"><span>{indisponivel}</span><button type="button" onClick={() => setIndisponivel(null)}>Fechar</button></div>
+      ) : null}
 
       {controle.carregando ? (
         <div className={estilos.aviso} role="status"><CalendarClock size={26} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /><h2>Carregando atividades…</h2></div>
@@ -197,12 +195,13 @@ export function AtividadesView({ negocios, clientes, pessoas, visaoInicial }: {
       {filtrando ? <FiltrosDeAtividadesModal filtros={filtros} responsaveis={opcoesDeResponsavel} aoAplicar={alterarFiltros} aoFechar={() => setFiltrando(false)} /> : null}
       {aberta && dialogo?.tipo === "detalhes" ? (
         <DetalhesDaAtividadeModal atividade={aberta} agora={agora} nomeDoAlvo={nomeDoAlvo(aberta)} hrefDoNegocio={hrefDoNegocio(aberta)} nomeDaPessoa={nomeOpcional}
-          carregarHistorico={controle.historico} aoEditar={() => abrir("editar", aberta)} aoReagendar={() => abrir("reagendar", aberta)} aoConcluir={() => abrir("concluir", aberta)} aoCancelar={() => abrir("cancelar", aberta)} aoFechar={fecharDialogo} />
+          carregarHistorico={controle.historico} aoReagendar={() => abrir("reagendar", aberta)} aoConcluir={() => abrir("concluir", aberta)} aoCancelar={() => abrir("cancelar", aberta)} aoFechar={fecharDialogo} />
       ) : null}
       {aberta && dialogo?.tipo === "cancelar" ? (
-        <CancelarAtividadePopup atividade={aberta} nomeDoAlvo={nomeDoAlvo(aberta)} nomeDoResponsavel={nomeDaPessoa(aberta.currentRound.ownerId)} agora={agora} aoVoltar={fecharDialogo} />
+        <CancelarAtividadePopup atividade={aberta} nomeDoAlvo={nomeDoAlvo(aberta)} nomeDoResponsavel={nomeDaPessoa(aberta.currentRound.ownerId)} agora={agora} salvando={controle.salvando} erro={controle.erro}
+          aoCancelar={async (motivo) => (await controle.cancelar(aberta, motivo)) !== null} aoVoltar={fecharDialogo} />
       ) : null}
-      {vendoParados ? <NegociosParadosPopup negocios={parados} aoVoltar={() => setVendoParados(false)} /> : null}
+      {vendoParados ? <NegociosParadosPopup negocios={parados.negocios} carregando={parados.carregando} erroDeCarga={parados.erro} aoVoltar={() => setVendoParados(false)} /> : null}
       {aberta && dialogo?.tipo === "editar" ? (
         <EditarAtividadeModal atividade={aberta} nomeDoAlvo={nomeDoAlvo(aberta)} pessoas={pessoasDoModal} nomeDe={nomeDaPessoa} salvando={controle.salvando} erro={controle.erro}
           aoSalvar={async (dados) => (await controle.atualizar(aberta, dados)) !== null} aoFechar={fecharDialogo} />

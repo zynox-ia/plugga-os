@@ -5,6 +5,7 @@ import { CalendarDays, CircleCheck, Ellipsis, Eye, Pencil } from "lucide-react";
 import { useState } from "react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/shadcn/popover";
+import { estaEncerrada } from "./agenda-de-atividades";
 import estilos from "./atividades.module.css";
 
 export type AcoesDaAtividade = {
@@ -15,8 +16,10 @@ export type AcoesDaAtividade = {
 };
 
 /** Se a atividade ainda aceita reagendar e concluir (aberta; a do processo tem o prazo fixado por ele). */
-export function podeReagendar(atividade: Activity): boolean { return atividade.currentRound.status !== "done" && atividade.origin !== "process"; }
-export function podeConcluir(atividade: Activity): boolean { return atividade.currentRound.status !== "done"; }
+export function podeReagendar(atividade: Activity): boolean { return !estaEncerrada(atividade) && atividade.origin !== "process"; }
+/** A tarefa que nasce de um processo não se cancela (a API recusa). */
+export function podeCancelar(atividade: Activity): boolean { return !estaEncerrada(atividade) && atividade.origin !== "process"; }
+export function podeConcluir(atividade: Activity): boolean { return !estaEncerrada(atividade); }
 
 /** Plugga/Menu de ações (Figma 343:276920) da atividade: "…" que abre Ver detalhes, Reagendar e Concluir. */
 export function MenuDaAtividade({ atividade, acoes, classe }: { atividade: Activity; acoes: AcoesDaAtividade; classe?: string }) {

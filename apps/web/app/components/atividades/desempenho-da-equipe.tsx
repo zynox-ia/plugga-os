@@ -13,7 +13,7 @@ const CIRCUNFERENCIA = 2 * Math.PI * RAIO;
 /**
  * Desempenho da equipe (Figma 341:139271), calculado sobre as atividades já carregadas:
  * por responsável (30 dias), entregas no prazo das concluídas e concluídas por semana.
- * "Canceladas" do Figma não existe (a API não cancela atividade) e fica fora do gráfico.
+ * As entregas contam concluídas no prazo, concluídas depois do prazo e canceladas.
  */
 export function DesempenhoDaEquipe({ atividades, agora, nomeDaPessoa }: { atividades: readonly Activity[]; agora: Date; nomeDaPessoa: (id: string) => string }) {
   const [responsavelId, setResponsavelId] = useState("todos");
@@ -27,8 +27,10 @@ export function DesempenhoDaEquipe({ atividades, agora, nomeDaPessoa }: { ativid
   const linhas = useMemo(() => atividadesPorResponsavel(doFiltro, agora).slice(0, 6), [doFiltro, agora]);
   const maior = Math.max(1, ...linhas.map((linha) => linha.total));
   const entregas = entregasNoPrazo(doFiltro);
-  const percentualNoPrazo = entregas.total ? Math.round((entregas.noPrazo / entregas.total) * 100) : 0;
-  const percentualAtrasadas = entregas.total ? 100 - percentualNoPrazo : 0;
+  const parte = (quantidade: number) => (entregas.total ? (quantidade / entregas.total) * 100 : 0);
+  const percentualNoPrazo = Math.round(parte(entregas.noPrazo));
+  const percentualCanceladas = Math.round(parte(entregas.canceladas));
+  const percentualAtrasadas = entregas.total ? Math.max(0, 100 - percentualNoPrazo - percentualCanceladas) : 0;
   const semanas = concluidasPorSemana(doFiltro, agora);
   const maiorSemana = Math.max(1, ...semanas);
   const escopo = responsavelId === "todos" ? "Time inteiro" : nomeDaPessoa(responsavelId);
@@ -75,12 +77,14 @@ export function DesempenhoDaEquipe({ atividades, agora, nomeDaPessoa }: { ativid
                 <circle cx="67.5" cy="67.5" r={RAIO} fill="none" stroke="#e3eceb" strokeWidth="22" />
                 {entregas.total ? <circle cx="67.5" cy="67.5" r={RAIO} fill="none" stroke="#00af88" strokeWidth="22" strokeDasharray={`${arco(percentualNoPrazo)} ${CIRCUNFERENCIA}`} /> : null}
                 {percentualAtrasadas ? <circle cx="67.5" cy="67.5" r={RAIO} fill="none" stroke="#e5484d" strokeWidth="22" strokeDasharray={`${arco(percentualAtrasadas)} ${CIRCUNFERENCIA}`} strokeDashoffset={-arco(percentualNoPrazo)} /> : null}
+                {percentualCanceladas ? <circle cx="67.5" cy="67.5" r={RAIO} fill="none" stroke="#afc2c2" strokeWidth="22" strokeDasharray={`${arco(percentualCanceladas)} ${CIRCUNFERENCIA}`} strokeDashoffset={-arco(percentualNoPrazo + percentualAtrasadas)} /> : null}
               </svg>
               <div className={estilos.donutCentro}><strong>{entregas.total ? `${percentualNoPrazo}%` : "—"}</strong><span>no prazo</span></div>
             </div>
             <div className={estilos.legendaDonut}>
               <div><i style={{ background: "#00af88" }} />No prazo<strong>{entregas.total ? `${percentualNoPrazo}%` : "—"}</strong></div>
               <div><i style={{ background: "#e5484d" }} />Atrasadas<strong>{entregas.total ? `${percentualAtrasadas}%` : "—"}</strong></div>
+              <div><i style={{ background: "#afc2c2" }} />Canceladas<strong>{entregas.total ? `${percentualCanceladas}%` : "—"}</strong></div>
             </div>
           </div>
         </article>

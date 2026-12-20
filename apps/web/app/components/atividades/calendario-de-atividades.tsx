@@ -1,7 +1,7 @@
 "use client";
 
 import type { Activity } from "@plugga/shared";
-import { CircleAlert, Clock, User } from "lucide-react";
+import { CircleAlert, Clock, MapPin, User } from "lucide-react";
 
 import { agruparPorMes, chaveDoDia, diaDaSemanaCurto, diaDoMes, estadoDaAtividade, horaDoInstante } from "./agenda-de-atividades";
 import estilos from "./atividades.module.css";
@@ -30,10 +30,16 @@ export function CalendarioDeAtividades({ atividades, contexto }: { atividades: r
                   <strong>{diaDoMes(inicio)}</strong>
                 </div>
                 <span className={estilos.cartaoDivisor} aria-hidden="true" />
-                <div className={estilos.cartaoHorario}>
-                  <Clock size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
-                  <span>{horaDoInstante(inicio)} – {horaDoInstante(atividade.currentRound.dueAt)}</span>
-                  {estado === "atrasada" ? <CircleAlert size={14} strokeWidth={1.3} absoluteStrokeWidth aria-label="Atrasada" role="img" /> : null}
+                <div className={estilos.cartaoHorarioELocal}>
+                  <div className={estilos.cartaoHorario}>
+                    <Clock size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+                    <span>{horaDoInstante(inicio)} – {horaDoInstante(atividade.currentRound.dueAt)}</span>
+                    {estado === "atrasada" ? <CircleAlert size={14} strokeWidth={1.3} absoluteStrokeWidth aria-label="Atrasada" role="img" /> : null}
+                  </div>
+                  <div className={estilos.cartaoLocal}>
+                    <MapPin size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+                    <span>{atividade.location?.trim() || "—"}</span>
+                  </div>
                 </div>
                 <div className={estilos.cartaoTitulo}>
                   <button type="button" onClick={() => contexto.acoes.aoVer(atividade)}>{atividade.title}</button>

@@ -8,20 +8,26 @@ import type { Activity, ActivityType } from "@plugga/shared";
 
 export const FUSO_DA_AGENDA = "America/Manaus";
 
-export type EstadoDaAtividade = "pendente" | "atrasada" | "concluida";
+export type EstadoDaAtividade = "pendente" | "atrasada" | "concluida" | "cancelada";
+export type TipoDoFiltro = ActivityType | "email" | "whatsapp" | "todos";
 export type SegmentoDaAgenda = "todas" | "proximas" | "pendentes" | "atrasadas";
 export type PeriodoDaAgenda = "todos" | "hoje" | "7dias" | "30dias";
 export type VisaoDaAgenda = "agenda" | "calendario";
 
-export const TIPOS_DA_AGENDA: Record<ActivityType, string> = { task: "Tarefa", call: "Ligação", meeting: "Reunião", visit: "Visita" };
-export const ROTULO_DO_ESTADO: Record<EstadoDaAtividade, string> = { pendente: "Pendente", atrasada: "Atrasada", concluida: "Concluída" };
+export const TIPOS_DA_AGENDA: Record<ActivityType, string> = { task: "Tarefa interna", call: "Ligação", meeting: "Reunião", visit: "Visita" };
+/** Tipos do Figma (10A/10C). E-mail e WhatsApp ainda não existem na API: aparecem nos filtros e não casam com nenhuma atividade. */
+export const TIPOS_DO_FIGMA: { valor: Exclude<TipoDoFiltro, "todos">; rotulo: string }[] = [
+  { valor: "visit", rotulo: "Visita" }, { valor: "call", rotulo: "Ligação" }, { valor: "meeting", rotulo: "Reunião" },
+  { valor: "email", rotulo: "E-mail" }, { valor: "whatsapp", rotulo: "WhatsApp" }, { valor: "task", rotulo: "Tarefa interna" },
+];
+export const ROTULO_DO_ESTADO: Record<EstadoDaAtividade, string> = { pendente: "Pendente", atrasada: "Atrasada", concluida: "Concluída", cancelada: "Cancelada" };
 export const ROTULO_DO_PERIODO: Record<PeriodoDaAgenda, string> = { todos: "Todo o período", hoje: "Hoje", "7dias": "Próximos 7 dias", "30dias": "Últimos 30 dias" };
 
 export type FiltrosDaAgenda = {
   busca: string;
   segmento: SegmentoDaAgenda;
   responsavelId: string;
-  tipo: ActivityType | "todos";
+  tipo: TipoDoFiltro;
   periodo: PeriodoDaAgenda;
   estado: EstadoDaAtividade | "todos";
 };
@@ -30,6 +36,7 @@ export const FILTROS_INICIAIS: FiltrosDaAgenda = { busca: "", segmento: "todas",
 
 export function estadoDaAtividade(atividade: Activity, agora: Date): EstadoDaAtividade {
   if (atividade.currentRound.status === "done") return "concluida";
+  if (atividade.currentRound.status === "cancelled") return "cancelada";
   return new Date(atividade.currentRound.dueAt).getTime() < agora.getTime() ? "atrasada" : "pendente";
 }
 
@@ -129,7 +136,7 @@ export function filtrarAtividades(atividades: readonly Activity[], filtros: Filt
   const termo = normalizarTexto(filtros.busca);
   return atividades.filter((atividade) => {
     const estado = estadoDaAtividade(atividade, contexto.agora);
-    if (filtros.segmento === "proximas" && estado === "concluida") return false;
+    if (filtros.segmento === "proximas" && (estado === "concluida" || estado === "cancelada")) return false;
     if (filtros.segmento === "pendentes" && estado !== "pendente") return false;
     if (filtros.segmento === "atrasadas" && estado !== "atrasada") return false;
     if (filtros.estado !== "todos" && estado !== filtros.estado) return false;
@@ -146,11 +153,14 @@ export function ordenarPorPrazo(atividades: readonly Activity[]): Activity[] {
   return [...atividades].sort((a, b) => a.currentRound.startsAt.localeCompare(b.currentRound.startsAt) || a.title.localeCompare(b.title, "pt-BR") || a.id.localeCompare(b.id));
 }
 
-/** Agenda: as abertas primeiro, da mais próxima para a mais distante; as concluídas depois, da mais recente para a mais antiga. */
-export function ordenarAgenda(atividades: readonly Activity[], agora: Date): Activity[] {
-  const abertas = ordenarPorPrazo(atividades.filter((atividade) => estadoDaAtividade(atividade, agora) !== "concluida"));
-  const concluidas = ordenarPorPrazo(atividades.filter((atividade) => estadoDaAtividade(atividade, agora) === "concluida")).reverse();
-  return [...abertas, ...concluidas];
+/** Se a atividade já foi encerrada (concluída ou cancelada). */
+export const estaEncerrada = (atividade: Activity): boolean => atividade.currentRound.status === "done" || atividade.currentRound.status === "cancelled";
+
+/** Agenda: as abertas primeiro, da mais próxima para a mais distante; as encerradas (concluídas e canceladas) depois, da mais recente para a mais antiga. */
+export function ordenarAgenda(atividades: readonly Activity[]): Activity[] {
+  const abertas = ordenarPorPrazo(atividades.filter((atividade) => !estaEncerrada(atividade)));
+  const encerradas = ordenarPorPrazo(atividades.filter(estaEncerrada)).reverse();
+  return [...abertas, ...encerradas];
 }
 
 export function contarPorEstado(atividades: readonly Activity[], agora: Date): { total: number; pendentes: number; atrasadas: number } {
@@ -201,7 +211,7 @@ export type EventoDoHistorico = { id: string; cor: "verde" | "ambar"; texto: str
  * registro com o anterior), concluída e reaberta. `nomeDe` resolve o autor.
  */
 export function eventosDoHistorico(
-  entradas: readonly { id: string; kind: "created" | "updated" | "completed" | "reopened"; occurredAt: string; actor: { type: "user" | "agent" | "system"; id: string | null }; snapshot: Activity }[],
+  entradas: readonly { id: string; kind: "created" | "updated" | "completed" | "reopened" | "cancelled"; occurredAt: string; actor: { type: "user" | "agent" | "system"; id: string | null }; snapshot: Activity }[],
   nomeDe: (id: string | null) => string,
 ): EventoDoHistorico[] {
   const ordenadas = [...entradas].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
@@ -211,6 +221,7 @@ export function eventosDoHistorico(
     const autor = entrada.actor.type === "user" ? nomeDe(entrada.actor.id) : entrada.actor.type === "system" ? "o sistema" : "um agente";
     if (entrada.kind === "created") eventos.push({ id: entrada.id, cor: "verde", texto: `Criada por ${autor}`, quando: entrada.occurredAt });
     else if (entrada.kind === "completed") eventos.push({ id: entrada.id, cor: "verde", texto: `Concluída por ${autor}`, quando: entrada.occurredAt });
+    else if (entrada.kind === "cancelled") eventos.push({ id: entrada.id, cor: "ambar", texto: `Cancelada por ${autor}`, quando: entrada.occurredAt });
     else if (entrada.kind === "reopened") eventos.push({ id: entrada.id, cor: "ambar", texto: `Reaberta por ${autor}`, quando: entrada.occurredAt });
     else if (anterior && anterior.currentRound.startsAt !== entrada.snapshot.currentRound.startsAt) {
       eventos.push({ id: entrada.id, cor: "ambar", texto: `Reagendada de ${diaMesDoInstante(anterior.currentRound.startsAt).replace(/^0/, "")} para ${diaMesDoInstante(entrada.snapshot.currentRound.startsAt).replace(/^0/, "")}`, quando: entrada.occurredAt });
@@ -233,6 +244,7 @@ export function atividadesPorResponsavel(atividades: readonly Activity[], agora:
     const id = atividade.currentRound.ownerId;
     const linha = linhas.get(id) ?? { responsavelId: id, concluidas: 0, pendentes: 0, atrasadas: 0, total: 0 };
     const estado = estadoDaAtividade(atividade, agora);
+    if (estado === "cancelada") continue;
     if (estado === "concluida") linha.concluidas += 1; else if (estado === "atrasada") linha.atrasadas += 1; else linha.pendentes += 1;
     linha.total += 1;
     linhas.set(id, linha);
@@ -240,15 +252,16 @@ export function atividadesPorResponsavel(atividades: readonly Activity[], agora:
   return [...linhas.values()].sort((a, b) => b.total - a.total || a.responsavelId.localeCompare(b.responsavelId));
 }
 
-/** Das concluídas, quantas saíram até o prazo e quantas depois. */
-export function entregasNoPrazo(atividades: readonly Activity[]): { noPrazo: number; atrasadas: number; total: number } {
-  let noPrazo = 0; let atrasadas = 0;
+/** Das atividades encerradas: concluídas até o prazo, concluídas depois dele e canceladas. `total` soma as três. */
+export function entregasNoPrazo(atividades: readonly Activity[]): { noPrazo: number; atrasadas: number; canceladas: number; total: number } {
+  let noPrazo = 0; let atrasadas = 0; let canceladas = 0;
   for (const atividade of atividades) {
     const rodada = atividade.currentRound;
+    if (rodada.status === "cancelled") { canceladas += 1; continue; }
     if (rodada.status !== "done" || !rodada.completedAt) continue;
     if (new Date(rodada.completedAt).getTime() <= new Date(rodada.dueAt).getTime()) noPrazo += 1; else atrasadas += 1;
   }
-  return { noPrazo, atrasadas, total: noPrazo + atrasadas };
+  return { noPrazo, atrasadas, canceladas, total: noPrazo + atrasadas + canceladas };
 }
 
 /** Concluídas em cada uma das últimas `semanas` janelas de 7 dias; a última termina agora (S1 é a mais antiga). */
@@ -267,26 +280,5 @@ export function concluidasPorSemana(atividades: readonly Activity[], agora: Date
 
 // ---------- Negócios parados (10I) ----------
 
-export type NegocioParadoEntrada = { id: string; titulo: string; etapa: string; responsavel: string; criadoEm: string };
-export type NegocioParado = NegocioParadoEntrada & { dias: number };
-
-/**
- * Negócio aberto sem atividade há mais de 7 dias: nenhuma atividade aberta ainda por vir e a última
- * atividade (a conclusão ou, se aberta, o prazo; senão a criação do negócio) é mais antiga que 7 dias.
- */
-export function negociosParados(negocios: readonly NegocioParadoEntrada[], atividades: readonly Activity[], agora: Date, dias = 7): NegocioParado[] {
-  const porNegocio = new Map<string, Activity[]>();
-  for (const atividade of atividades) {
-    if (atividade.target.kind !== "deal") continue;
-    porNegocio.set(atividade.target.dealId, [...(porNegocio.get(atividade.target.dealId) ?? []), atividade]);
-  }
-  const resultado: NegocioParado[] = [];
-  for (const negocio of negocios) {
-    const deles = porNegocio.get(negocio.id) ?? [];
-    if (deles.some((atividade) => estadoDaAtividade(atividade, agora) === "pendente")) continue;
-    const ultima = Math.max(new Date(negocio.criadoEm).getTime(), ...deles.map((atividade) => new Date(atividade.currentRound.completedAt ?? atividade.currentRound.dueAt).getTime()));
-    const parado = Math.floor((agora.getTime() - ultima) / 86_400_000);
-    if (parado > dias) resultado.push({ ...negocio, dias: parado });
-  }
-  return resultado.sort((a, b) => b.dias - a.dias || a.titulo.localeCompare(b.titulo, "pt-BR"));
-}
+/** Negócio parado como o pop-up mostra: título, etapa, responsável e dias sem movimento (a API decide quem está parado). */
+export type NegocioParado = { id: string; titulo: string; etapa: string; responsavel: string; dias: number };

@@ -3,9 +3,9 @@ import { EstadoDaApi } from "../../components/estado-da-api";
 import { fetchClients, fetchDeals, fetchPipelinesAtivos } from "../../lib/api";
 import { exigirPagina } from "../../lib/exigir-pagina";
 
-export default async function AtividadesPage({ searchParams }: { searchParams: Promise<{ visao?: string }> }) {
+export default async function AtividadesPage({ searchParams }: { searchParams: Promise<{ visao?: string; filtros?: string; parados?: string }> }) {
   await exigirPagina("/comercial/atividades");
-  const { visao } = await searchParams;
+  const { visao, filtros, parados } = await searchParams;
   const resultado = await fetchPipelinesAtivos();
   if (!resultado.ok) return <EstadoDaApi erro={resultado.erro} eyebrow="Atividades" />;
 
@@ -35,6 +35,7 @@ export default async function AtividadesPage({ searchParams }: { searchParams: P
       clientes={nomesDeClientes}
       pessoas={resultado.dados.responsaveis}
       visaoInicial={visao === "calendario" ? "calendario" : "agenda"}
+      abrirInicial={filtros === "1" ? "filtros" : parados === "1" ? "parados" : null}
     />
   );
 }

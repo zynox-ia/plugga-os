@@ -138,7 +138,7 @@ test("calendário agrupa por mês e no celular a lista usa o menu de ações", a
   await expect(page.getByRole("dialog", { name: TITULO_ATRASADA })).toBeVisible();
 });
 
-test("desempenho da equipe, cancelar sem endpoint e Nova tarefa desabilitados", async ({ page }) => {
+test("desempenho da equipe e Nova tarefa desabilitada", async ({ page }) => {
   await buscar(page, TITULO_ATRASADA);
   await expect(page.getByRole("button", { name: "Nova tarefa" })).toBeDisabled();
   const desempenho = page.getByRole("region", { name: "Desempenho da equipe" });
@@ -147,11 +147,36 @@ test("desempenho da equipe, cancelar sem endpoint e Nova tarefa desabilitados", 
   await expect(desempenho.getByRole("article", { name: "Concluídas por semana" })).toContainText("Time inteiro · 6 semanas");
   await desempenho.getByRole("button", { name: "Filtrar o desempenho por responsável" }).click();
   await page.getByRole("option", { name: /Todos os responsáveis/ }).click();
+});
 
-  await page.getByRole("row").filter({ hasText: TITULO_ATRASADA }).getByRole("button", { name: `Ver detalhes de ${TITULO_ATRASADA}` }).click();
-  await page.getByRole("dialog", { name: TITULO_ATRASADA }).getByRole("button", { name: "Cancelar atividade" }).click();
+test("cancelar atividade pelo 10H: mostra o Local, mantém na agenda como Cancelada e conta no desempenho", async ({ page, request, baseURL }) => {
+  const titulo = `Cancelar E2E ${marca}`;
+  const local = `Rua do Teste ${marca}, 10`;
+  const inicio = Date.now() + 2 * 86_400_000;
+  await criar<Activity>(request, baseURL!, "/api/atividades", {
+    requestId: crypto.randomUUID(), target: { kind: "deal", dealId: negocio.id }, type: "visit", title: titulo, notes: "", priority: "normal", ownerId: responsavelId, location: local,
+    startsAt: new Date(inicio).toISOString(), dueAt: new Date(inicio + 3_600_000).toISOString(),
+  });
+  await buscar(page, titulo);
+  const linha = page.getByRole("row").filter({ hasText: titulo });
+  await linha.getByRole("button", { name: `Ver detalhes de ${titulo}` }).click();
+  const detalhes = page.getByRole("dialog", { name: titulo });
+  await expect(detalhes).toContainText(local);
+  await expect(detalhes.getByRole("link", { name: /Ver no mapa/ })).toHaveAttribute("href", /google\.com\/maps\/search/);
+  await detalhes.getByRole("button", { name: "Cancelar atividade" }).click();
   const popup = page.getByRole("dialog", { name: "Cancelar esta atividade?" });
-  await expect(popup.getByRole("button", { name: "Cancelar atividade" })).toBeDisabled();
   await popup.getByRole("button", { name: "Voltar" }).click();
   await expect(popup).toHaveCount(0);
+
+  await linha.getByRole("button", { name: `Ver detalhes de ${titulo}` }).click();
+  await page.getByRole("dialog", { name: titulo }).getByRole("button", { name: "Cancelar atividade" }).click();
+  await page.getByRole("dialog", { name: "Cancelar esta atividade?" }).getByRole("button", { name: "Cancelar atividade" }).click();
+  await expect(page.getByRole("dialog", { name: "Cancelar esta atividade?" })).toHaveCount(0);
+  await expect(linha).toContainText("Cancelada");
+  await expect(linha.getByRole("button", { name: `Concluir ${titulo}` })).toBeDisabled();
+
+  // Persistiu na API: recarrega e a atividade continua cancelada.
+  await buscar(page, titulo);
+  await expect(page.getByRole("row").filter({ hasText: titulo })).toContainText("Cancelada");
+  await expect(page.getByRole("region", { name: "Desempenho da equipe" }).getByRole("article", { name: "Entregas no prazo" })).toContainText("Canceladas");
 });

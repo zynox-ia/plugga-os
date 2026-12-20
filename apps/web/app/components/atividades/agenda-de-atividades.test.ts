@@ -2,22 +2,22 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Activity } from "@plugga/shared";
 import {
-  atividadesPorResponsavel, concluidasPorSemana, entregasNoPrazo, negociosParados,
+  atividadesPorResponsavel, concluidasPorSemana, entregasNoPrazo,
   FILTROS_INICIAIS, agruparPorMes, atrasoPorExtenso, contarPorEstado, duracaoPorExtenso, estadoDaAtividade, eventosDoHistorico,
   filtrarAtividades, inicioRelativo, ordenarAgenda, ordenarPorPrazo, paginar, prazoCurto, rotuloDosMeses,
 } from "./agenda-de-atividades.ts";
 
 const AGORA = new Date("2026-12-18T13:00:00.000Z"); // 09:00 em Manaus (UTC-4)
 
-function atividade(id: string, over: { titulo?: string; tipo?: Activity["type"]; inicio: string; fim?: string; status?: "todo" | "doing" | "done"; dono?: string }): Activity {
+function atividade(id: string, over: { titulo?: string; tipo?: Activity["type"]; inicio: string; fim?: string; status?: "todo" | "doing" | "done" | "cancelled"; dono?: string }): Activity {
   const inicio = new Date(over.inicio).toISOString();
   const fim = new Date(over.fim ?? over.inicio).toISOString();
   return {
-    id, version: 1, target: { kind: "deal", dealId: "d1" }, type: over.tipo ?? "task", title: over.titulo ?? id, notes: "", priority: "normal",
+    id, version: 1, target: { kind: "deal", dealId: "d1" }, type: over.tipo ?? "task", title: over.titulo ?? id, notes: "", location: null, priority: "normal",
     origin: "manual", ruleKey: null, createdAt: inicio, createdBy: { type: "user", id: null },
     currentRound: {
       id: `${id}-r`, number: 1, status: over.status ?? "todo", ownerId: over.dono ?? "p1", startsAt: inicio, dueAt: fim, openedAt: inicio, openedBy: { type: "user", id: null },
-      endedAt: null, endReason: null, completedAt: null, completedBy: null, outcome: null, nextActivityId: null,
+      endedAt: null, endReason: null, cancelReason: null, completedAt: null, completedBy: null, outcome: null, nextActivityId: null,
     },
   } as Activity;
 }
@@ -79,7 +79,7 @@ test("ordena por prazo e agrupa por mês", () => {
 });
 
 test("agenda: abertas por prazo, concluídas no fim", () => {
-  assert.deepEqual(ordenarAgenda(LISTA, AGORA).map((a) => a.id), ["ligar", "visita", "proposta", "janeiro", "feita"]);
+  assert.deepEqual(ordenarAgenda(LISTA).map((a) => a.id), ["ligar", "visita", "proposta", "janeiro", "feita"]);
 });
 
 test("paginação", () => {
@@ -114,20 +114,27 @@ test("desempenho: por responsável, entregas no prazo e concluídas por semana",
     atividade("c", { inicio: "2026-12-16T14:00:00Z", dono: "ana" }),
     atividade("d", { inicio: "2026-12-19T14:00:00Z", dono: "bruno" }),
     atividade("velha", { inicio: "2026-10-01T14:00:00Z", dono: "bruno" }),
+    atividade("cancelada", { inicio: "2026-12-15T14:00:00Z", status: "cancelled", dono: "ana" }),
   ];
   assert.deepEqual(atividadesPorResponsavel(lista, AGORA), [
     { responsavelId: "ana", concluidas: 2, pendentes: 0, atrasadas: 1, total: 3 },
     { responsavelId: "bruno", concluidas: 0, pendentes: 1, atrasadas: 0, total: 1 },
   ]);
-  assert.deepEqual(entregasNoPrazo(lista), { noPrazo: 1, atrasadas: 1, total: 2 });
+  assert.deepEqual(entregasNoPrazo(lista), { noPrazo: 1, atrasadas: 1, canceladas: 1, total: 3 });
   assert.deepEqual(concluidasPorSemana(lista, AGORA), [0, 0, 0, 0, 0, 2]);
 });
 
-test("negócios parados: sem atividade por vir e última há mais de 7 dias", () => {
-  const entrada = (id: string, criadoEm: string) => ({ id, titulo: id, etapa: "Entrada", responsavel: "Ana", criadoEm });
-  const com = (dealId: string, inicio: string, status: "todo" | "done" = "todo") => ({ ...atividade(`x-${dealId}`, { inicio, status }), target: { kind: "deal" as const, dealId } });
-  const parados = negociosParados(
-    [entrada("novo", "2026-12-16T00:00:00Z"), entrada("sem", "2026-12-01T00:00:00Z"), entrada("agendado", "2026-11-01T00:00:00Z"), entrada("antiga", "2026-11-01T00:00:00Z")],
-    [com("agendado", "2026-12-20T14:00:00Z"), com("antiga", "2026-12-05T14:00:00Z", "done")], AGORA);
-  assert.deepEqual(parados.map((n) => [n.id, n.dias]), [["sem", 17], ["antiga", 12]]);
+test("atividade cancelada: estado, ordem na agenda, segmento Próximas e histórico", () => {
+  const cancelada = atividade("x", { inicio: "2026-12-20T14:00:00Z", status: "cancelled" });
+  const aberta = atividade("y", { inicio: "2026-12-19T14:00:00Z" });
+  assert.equal(estadoDaAtividade(cancelada, AGORA), "cancelada");
+  assert.deepEqual(ordenarAgenda([cancelada, aberta]).map((a) => a.id), ["y", "x"]);
+  const contexto = { agora: AGORA, nomeDoAlvo: () => "" };
+  assert.deepEqual(filtrarAtividades([cancelada, aberta], { ...FILTROS_INICIAIS, segmento: "proximas" }, contexto).map((a) => a.id), ["y"]);
+  assert.deepEqual(filtrarAtividades([cancelada, aberta], { ...FILTROS_INICIAIS, estado: "cancelada" }, contexto).map((a) => a.id), ["x"]);
+  const eventos = eventosDoHistorico([
+    { id: "1", kind: "created", occurredAt: "2026-12-15T12:00:00Z", actor: { type: "user", id: "ana" }, snapshot: aberta },
+    { id: "2", kind: "cancelled", occurredAt: "2026-12-16T12:00:00Z", actor: { type: "user", id: "ana" }, snapshot: cancelada },
+  ], () => "Ana Souza");
+  assert.deepEqual(eventos.map((e) => e.texto), ["Criada por Ana Souza", "Cancelada por Ana Souza"]);
 });

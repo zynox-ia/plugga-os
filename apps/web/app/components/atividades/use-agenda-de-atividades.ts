@@ -9,12 +9,14 @@ import { enviar, lerErro, type ErroDoFormulario } from "../../lib/clientes";
 
 export type EscopoDaAgenda = "team" | "mine";
 
-async function carregarTodas(escopo: EscopoDaAgenda, sinal: AbortSignal): Promise<{ ok: true; atividades: Activity[] } | { ok: false; status: number; erro: ErroDoFormulario }> {
+type Balde = "all" | "cancelled";
+
+async function carregarTodas(escopo: EscopoDaAgenda, balde: Balde, sinal: AbortSignal): Promise<{ ok: true; atividades: Activity[] } | { ok: false; status: number; erro: ErroDoFormulario }> {
   const registros = new Map<string, Activity>();
   const cursores = new Set<string>();
   let cursor: string | null = null;
   do {
-    const consulta = new URLSearchParams({ scope: escopo, bucket: "all", limit: "100" });
+    const consulta = new URLSearchParams({ scope: escopo, bucket: balde, limit: "100" });
     if (cursor) consulta.set("cursor", cursor);
     const resposta = await fetch(`/api/atividades?${consulta}`, { cache: "no-store", signal: sinal });
     const dados: unknown = await resposta.json().catch(() => null);
@@ -49,12 +51,16 @@ export function useAgendaDeAtividades() {
     setCarregando(true); setErroDeCarga(null);
     (async () => {
       try {
-        let resultado = await carregarTodas("team", controle.signal);
+        let resultado = await carregarTodas("team", "all", controle.signal);
         let usado: EscopoDaAgenda = "team";
-        if (!resultado.ok && resultado.status === 403) { resultado = await carregarTodas("mine", controle.signal); usado = "mine"; }
+        if (!resultado.ok && resultado.status === 403) { resultado = await carregarTodas("mine", "all", controle.signal); usado = "mine"; }
         if (controle.signal.aborted) return;
-        if (resultado.ok) { setAtividades(resultado.atividades); setEscopo(usado); }
-        else setErroDeCarga(resultado.erro.mensagem);
+        if (!resultado.ok) { setErroDeCarga(resultado.erro.mensagem); return; }
+        // As canceladas vêm num balde à parte; se só elas falharem, a agenda abre sem elas.
+        const canceladas = await carregarTodas(usado, "cancelled", controle.signal);
+        if (controle.signal.aborted) return;
+        setAtividades(canceladas.ok ? [...resultado.atividades, ...canceladas.atividades] : resultado.atividades);
+        setEscopo(usado);
       } catch (falha) {
         if (!controle.signal.aborted) setErroDeCarga(falha instanceof Error && !(falha instanceof TypeError) ? falha.message : "Sem conexão para carregar as atividades.");
       } finally {
@@ -95,6 +101,14 @@ export function useAgendaDeAtividades() {
       });
       if (resultado) aplicar([resultado.activity, ...(resultado.nextActivity ? [resultado.nextActivity] : [])]);
       return resultado;
+    },
+    /** Cancela a atividade; a API devolve a atividade já cancelada, que continua na agenda com o selo Cancelada. */
+    async cancelar(atividade: Activity, motivo: string) {
+      const cancelada = await executar<Activity>(`/api/atividades/${atividade.id}/cancelamento`, "POST", {
+        version: atividade.version, roundId: atividade.currentRound.id, reason: motivo,
+      });
+      if (cancelada) aplicar([cancelada]);
+      return cancelada;
     },
     async historico(atividadeId: string, sinal?: AbortSignal): Promise<ActivityHistoryEntry[] | null> {
       try {
