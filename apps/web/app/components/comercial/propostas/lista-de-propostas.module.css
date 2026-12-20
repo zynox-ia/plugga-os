@@ -314,5 +314,6 @@
   .nome { height: 36px; }
   .avatar { width: 36px; height: 36px; }
   .valor { font-size: 24px; line-height: 28.8px; }
-  .vazio { min-height: 320px; }
+  .vazio { min-height: 351px; }
+  .vazioDescricao { max-width: 177px; margin-inline: auto; }
 }
