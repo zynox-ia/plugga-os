@@ -155,7 +155,7 @@ export function ContratosView({ items }: { items: ContractSummary[] }) {
             <input
               type="search"
               aria-label="Buscar contrato ou cliente"
-              placeholder="Buscar contrato ou cliente…"
+              placeholder={telaPequena ? "Buscar contrato…" : "Buscar contrato ou cliente…"}
               maxLength={150}
               value={busca}
               onChange={(evento) => { setBusca(evento.target.value); setPagina(1); }}
