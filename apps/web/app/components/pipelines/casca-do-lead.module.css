@@ -273,6 +273,9 @@
 .menuItem:focus-visible { outline: 0; background: #eff9f9; }
 .menuItem:disabled { opacity: 0.45; cursor: not-allowed; }
 
+.menuPerigo, .menuPerigo svg { color: #b42318; }
+.menuPerigo:hover:not(:disabled), .menuPerigo:focus-visible { background: #fdecea; }
+
 .menuDivisor { display: block; height: 1px; margin: 1px 0; background: #e3eceb; }
 
 .menuTitulo {

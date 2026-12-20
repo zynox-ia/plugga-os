@@ -1,7 +1,7 @@
 "use client";
 
 import type { Deal, DealDetail, Pipeline } from "@plugga/shared";
-import { ArrowRight, Building2, Ellipsis, MapPin, Pencil, Plus, Trophy, UserRound, X } from "lucide-react";
+import { Archive, ArrowRight, Building2, Ellipsis, MapPin, Pencil, Plus, Trophy, UserRound, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { ROTULO_ORIGEM } from "../../lib/clientes";
 import { negocioConvertido } from "../../lib/negocios";
@@ -19,6 +19,8 @@ export type AcoesDoCabecalho = {
   perder: () => void;
   mover: () => void;
   converter?: () => void;
+  duplicar?: () => void;
+  arquivar?: () => void;
   convertendo: boolean;
   prioridade: (valor: Deal["priority"]) => void;
 };
@@ -77,7 +79,10 @@ export function CabecalhoDoLead({ negocio, pipeline, naVisaoGeral, noPerfil, edi
           {acoes.editarLead ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(acoes.editarLead)}><Pencil size={16} {...ICONE} />Editar lead</button> : null}
           {aberto ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(acoes.mover)}><ArrowRight size={16} {...ICONE} />Mover negócio</button> : null}
           {aberto && podeAtribuir && acoes.editarLead ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(acoes.editarLead)}><UserRound size={16} {...ICONE} />Alterar responsável</button> : null}
-          {aberto && !negocioConvertido(negocio) && acoes.converter ? <button type="button" role="menuitem" className={estilos.menuItem} disabled={acoes.convertendo} onClick={escolher(acoes.converter)}><Plus size={16} {...ICONE} />Converter em cliente</button> : null}
+          {aberto && !negocioConvertido(negocio) && acoes.converter ? <button type="button" role="menuitem" className={estilos.menuItem} disabled={acoes.convertendo} onClick={escolher(acoes.converter)}><UserRound size={16} {...ICONE} />Converter em cliente</button> : null}
+          <button type="button" role="menuitem" className={estilos.menuItem} disabled={!acoes.duplicar} onClick={acoes.duplicar ? escolher(acoes.duplicar) : undefined}><Plus size={16} {...ICONE} />Duplicar negócio</button>
+          <span className={estilos.menuDivisor} role="separator" />
+          <button type="button" role="menuitem" className={`${estilos.menuItem} ${estilos.menuPerigo}`} disabled={!acoes.arquivar} onClick={acoes.arquivar ? escolher(acoes.arquivar) : undefined}><Archive size={16} {...ICONE} />Arquivar negócio</button>
           <span className={estilos.menuDivisor} role="separator" />
           <span className={estilos.menuTitulo}>Prioridade</span>
           {PRIORIDADES.map((opcao) => <button key={opcao.rotulo} type="button" role="menuitemradio" aria-checked={negocio.priority === opcao.valor} className={estilos.menuItem} disabled={alterado} onClick={escolher(() => acoes.prioridade(opcao.valor))}><span className={estilos.pontoPrioridade} data-p={opcao.valor ?? "nenhuma"} aria-hidden="true" />{opcao.rotulo}</button>)}

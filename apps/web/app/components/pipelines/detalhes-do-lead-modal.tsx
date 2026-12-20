@@ -40,9 +40,9 @@ function secoesDoLead(pipeline: Pipeline) {
   ] as const).filter((secao) => secao.id !== "tarefas" || TAREFAS_HABILITADAS);
 }
 type Secao = ReturnType<typeof secoesDoLead>[number]["id"];
-type Props = { negocioId: string; pipeline: Pipeline; responsaveis: PipelinePerson[]; podeAtribuir: boolean; acoes: AcoesDoNegocio; aoFechar: () => void };
+type Props = { negocioId: string; /** Muda quando algo fora da ficha alterou o lead (ex.: Editar lead sobre a ficha): a ficha recarrega. */ revisaoExterna?: number; pipeline: Pipeline; responsaveis: PipelinePerson[]; podeAtribuir: boolean; acoes: AcoesDoNegocio; aoFechar: () => void };
 
-export function DetalhesDoLeadModal({ negocioId, pipeline, responsaveis, podeAtribuir, acoes, aoFechar }: Props) {
+export function DetalhesDoLeadModal({ negocioId, revisaoExterna = 0, pipeline, responsaveis, podeAtribuir, acoes, aoFechar }: Props) {
   const detalhe = useDetalhesDoLead(negocioId, pipeline.id, acoes.atualizar);
   const atividades = useAtividadesDoNegocio(negocioId, () => { void detalhe.carregar(); });
   const { negocio, rascunho } = detalhe;
@@ -74,6 +74,12 @@ export function DetalhesDoLeadModal({ negocioId, pipeline, responsaveis, podeAtr
   const processo = useProcessoSolar(negocioId, pipeline, detalhe.revisao);
 
   useEffect(() => { painel.current?.scrollTo({ top: 0 }); }, [secao]);
+  const primeiraRevisaoExterna = useRef(true);
+  useEffect(() => {
+    if (primeiraRevisaoExterna.current) { primeiraRevisaoExterna.current = false; return; }
+    setPerfilEditando(false); inicioEdicao.current = null;
+    void detalhe.carregar();
+  }, [revisaoExterna]);
   // Cada recarga do lead pode trazer tarefa nova do processo (entrada em etapa).
   const recarregarAtividades = atividades.recarregar;
   const primeiraRevisao = useRef(true);
@@ -139,6 +145,11 @@ export function DetalhesDoLeadModal({ negocioId, pipeline, responsaveis, podeAtr
     if (!negocio) return;
     pedirSaida(() => { aoFechar(); acao(negocio, "ficha"); });
   }
+  /** Editar lead abre por cima da ficha (Figma 03A 319:286171); a ficha recarrega ao salvar. */
+  function editarLeadSobreAFicha() {
+    if (!negocio || ocupado || alterado) return;
+    acoes.editarLead?.(negocio, { sobreFicha: true });
+  }
   async function mudarEtapa(etapaId: string) {
     if (!negocio || ocupado || alterado || negocio.status !== "open") return;
     setAcaoPendente(true); setErroAcao(null);
@@ -173,11 +184,14 @@ export function DetalhesDoLeadModal({ negocioId, pipeline, responsaveis, podeAtr
   }
 
   const acoesDoCabecalho: AcoesDoCabecalho = {
-    editar: () => { if (secao === "lead") editarPerfil(); else if (acoes.editarLead) executar((n) => acoes.editarLead?.(n)); else editarPerfil(); },
-    editarLead: acoes.editarLead ? () => executar((n) => acoes.editarLead?.(n)) : undefined,
-    ganhar: () => executar(acoes.ganhar),
-    perder: () => executar(acoes.perder),
-    mover: () => executar(acoes.transferir),
+    editar: () => { if (secao === "lead") editarPerfil(); else if (acoes.editarLead) editarLeadSobreAFicha(); else editarPerfil(); },
+    editarLead: acoes.editarLead ? editarLeadSobreAFicha : undefined,
+    // Ganho e perda abrem por cima da ficha (Figma 03A); ela recarrega quando o pop-up conclui.
+    ganhar: () => { if (negocio && !ocupado && !alterado) acoes.ganhar(negocio, "ficha"); },
+    perder: () => { if (negocio && !ocupado && !alterado) acoes.perder(negocio, "ficha"); },
+    mover: () => executar(acoes.escolherEtapa ?? acoes.transferir),
+    duplicar: acoes.duplicar ? () => executar(acoes.duplicar!) : undefined,
+    arquivar: acoes.arquivar ? () => executar(acoes.arquivar!) : undefined,
     converter: acoes.converter ? () => executar(acoes.converter!) : undefined,
     convertendo: Boolean(acoes.convertendoId),
     prioridade: (valor) => void prioridade(valor),
@@ -203,7 +217,7 @@ export function DetalhesDoLeadModal({ negocioId, pipeline, responsaveis, podeAtr
           <ResumoDoLead negocio={negocio} pipeline={pipeline} pendencias={processo.situacao?.pendencies}
             atividades={atividades} proxima={proxima} responsaveis={equipe} bloqueado={ocupado || alterado || detalhe.conflito}
             aoMover={(etapaId) => void mudarEtapa(etapaId)}
-            aoGanhar={() => executar(acoes.ganhar)} aoAdicionarAnotacao={adicionarAnotacao} />
+            aoGanhar={() => { if (negocio && !ocupado && !alterado) acoes.ganhar(negocio, "ficha"); }} aoAdicionarAnotacao={adicionarAnotacao} aoAtualizar={() => void detalhe.carregar()} />
         ) : null}
         {secao === "lead" || secao === "oportunidade" ? <fieldset className={styles.formularioSemBorda} disabled={ocupado}>
           {secao === "lead" ? <PerfilDoLead rascunho={rascunho} aoAlterar={detalhe.setRascunho} erros={detalhe.errosCampos} editando={perfilEditando} /> : <OportunidadeDoLead negocioId={negocio.id} aoVerDocumentos={() => setSecao("documentos")} podeAtribuir={podeAtribuir} rascunho={rascunho} aoAlterar={detalhe.setRascunho} erros={detalhe.errosCampos} pipeline={pipeline} responsaveis={equipe} />}

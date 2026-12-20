@@ -1,7 +1,7 @@
 "use client";
 
 import { leadDocumentSchema, listLeadDocumentsResponseSchema, type LeadDocument, type LeadDocumentCategory } from "@plugga/shared";
-import { Archive, Check, Download, Ellipsis, Eye, FileImage, FileText, FolderOpen, Pencil, Trash2, Upload, X } from "lucide-react";
+import { Archive, Check, Download, Ellipsis, Eye, FileImage, FileText, FolderOpen, Pencil, Save, Trash2, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { enviar } from "../../lib/clientes";
@@ -72,7 +72,7 @@ function EdicaoDocumentoModal({ documento, edicao, aoAlterar, ocupado, erro, aoS
     </form>
     <footer className={modal.rodape}>
       <FecharModal>{(fechar) => <button type="button" className={modal.cancelar} disabled={ocupado} onClick={fechar}>Cancelar</button>}</FecharModal>
-      <button type="button" className={modal.primario} disabled={ocupado || !edicao.nome.trim()} aria-busy={ocupado || undefined} onClick={aoSalvar}><Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{ocupado ? "Salvando…" : "Salvar documento"}</button>
+      <button type="button" className={modal.primario} disabled={ocupado || !edicao.nome.trim()} aria-busy={ocupado || undefined} onClick={aoSalvar}><Save size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{ocupado ? "Salvando…" : "Salvar documento"}</button>
     </footer>
   </Modal>;
 }
