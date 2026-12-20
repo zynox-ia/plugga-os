@@ -51,14 +51,15 @@
   /* No celular cada item vira um cartão: nome e lixeira em cima; origem, quantidade, "× unitário" e total embaixo (Figma 324:301767). */
   .tabela { display: flex; flex-direction: column; gap: 10px; overflow: visible; border: 0; border-radius: 0; }
   .titulosDaTabela { display: none; }
-  .linha { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "nome nome nome remover" "origem qtd unit total"; gap: 10px 8px; min-height: 0; padding: 14px; border: 1px solid #cadcdb; border-radius: 14px; background: #ffffff; }
+  .linha { grid-template-columns: minmax(0, 1fr) auto auto auto; grid-template-areas: "nome nome nome remover" "origem qtd unit total"; gap: 10px 8px; min-height: 0; padding: 14px; border: 1px solid #cadcdb; border-radius: 14px; background: #ffffff; }
   .linha:last-child { border-bottom: 1px solid #cadcdb; }
   .linha > :nth-child(1) { grid-area: nome; }
   .linha > :nth-child(2) { grid-area: origem; }
   .linha > :nth-child(3) { grid-area: qtd; justify-self: end; }
-  .linha > :nth-child(4) { grid-area: unit; justify-self: end; font-size: 12px; color: #596e6e; }
+  .linha > :nth-child(2) { min-width: 0; }
+  .linha > :nth-child(4) { grid-area: unit; justify-self: end; font-size: 12px; color: #596e6e; white-space: nowrap; }
   .linha > :nth-child(4)::before { content: "× "; }
-  .linha > :nth-child(5) { grid-area: total; justify-self: end; }
+  .linha > :nth-child(5) { grid-area: total; justify-self: end; white-space: nowrap; }
   .linha > :nth-child(6) { grid-area: remover; }
   .vazio { color: #8ca6a6; }
   .resumo { flex-direction: column; align-items: flex-start; }
