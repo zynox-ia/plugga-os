@@ -536,6 +536,7 @@ model Company {
   movimentosDoExtrato MovimentoDoExtrato[]
   omiePausas OmiePausa[]
   pipelines Pipeline[]
+  contratos Contract[]
   ordensDeServico OrdemDeServico[]
   usinas Usina[]
   protocolos Protocolo[]
@@ -1315,6 +1316,8 @@ model Contract {
   /// Encerramento: quando e por quê. Só contrato encerrado tem os dois.
   closedAt       DateTime?      @map("closed_at") @db.Timestamptz(6)
   closeReason    String?        @map("close_reason")
+  /// Empresa do contrato (plugga/waze); opcional e sem preenchimento retroativo.
+  companyId      String?        @map("company_id")
   nextActionAt   DateTime?      @map("next_action_at") @db.Timestamptz(6)
   nextActionNote String?        @map("next_action_note")
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -1322,9 +1325,11 @@ model Contract {
   client         Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
   opportunity    Opportunity?   @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
   owner          User?          @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  company        Company?       @relation(fields: [companyId], references: [id], onDelete: Restrict)
 
   @@index([status])
   @@index([clientId])
+  @@index([companyId])
   @@map("contracts")
 }
 

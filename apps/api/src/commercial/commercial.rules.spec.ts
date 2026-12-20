@@ -9,6 +9,7 @@ import {
   assertContractTransitionAllowed,
   assertOpportunityHasOwnerAndNextAction,
   assertOpportunityOpen,
+  contratoDentroDoPeriodo,
 } from "./commercial.rules";
 
 describe("assertOpportunityOpen", () => {
@@ -138,4 +139,21 @@ describe("assertContractHasOwnerAndNextAction", () => {
       expect(() => assertContractHasOwnerAndNextAction(status, "owner-1", new Date())).not.toThrow();
     },
   );
+});
+
+describe("contratoDentroDoPeriodo", () => {
+  const assinado = { signedAt: "2026-12-10T12:00:00.000Z", createdAt: "2026-01-05T12:00:00.000Z" };
+  const rascunho = { signedAt: null, createdAt: "2026-12-18T12:00:00.000Z" };
+
+  it("usa a assinatura como referência; sem assinatura, a criação", () => {
+    expect(contratoDentroDoPeriodo(assinado, "2026-12-01T00:00:00.000Z")).toBe(true);
+    expect(contratoDentroDoPeriodo(assinado, "2026-12-11T00:00:00.000Z")).toBe(false);
+    expect(contratoDentroDoPeriodo(rascunho, "2026-12-11T00:00:00.000Z")).toBe(true);
+    expect(contratoDentroDoPeriodo(rascunho, undefined, "2026-12-17T00:00:00.000Z")).toBe(false);
+  });
+
+  it("limites são inclusivos e a ausência deles não restringe", () => {
+    expect(contratoDentroDoPeriodo(assinado, "2026-12-10T12:00:00.000Z", "2026-12-10T12:00:00.000Z")).toBe(true);
+    expect(contratoDentroDoPeriodo(assinado)).toBe(true);
+  });
 });

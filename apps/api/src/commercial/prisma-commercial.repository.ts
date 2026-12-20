@@ -62,6 +62,12 @@ function opportunityInclude(principal: AuthPrincipal) {
   };
 }
 
+/** Mesma regra de `contratoDentroDoPeriodo`: assinatura; sem assinatura, criação. */
+function periodoDoContrato(from?: string, to?: string): Prisma.ContractWhereInput[] {
+  const faixa = { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) };
+  return [{ signedAt: faixa }, { signedAt: null, createdAt: faixa }];
+}
+
 function contractInclude(principal: AuthPrincipal) {
   return {
     owner: { select: { id: true, name: true } },
@@ -98,6 +104,7 @@ type ContractRow = {
   opportunityId: string | null;
   opportunity: { id: string } | null;
   ownerId: string | null;
+  companyId: string | null;
   owner: { id: string; name: string } | null;
   startsAt: Date | null;
   endsAt: Date | null;
@@ -401,7 +408,9 @@ export class PrismaCommercialRepository extends CommercialRepository {
       where: {
         status: query.status,
         clientId: query.clientId,
+        companyId: query.companyId,
         ...(query.ownerId ? { AND: { ownerId: query.ownerId } } : {}),
+        ...(query.from || query.to ? { OR: periodoDoContrato(query.from, query.to) } : {}),
       },
       include: contractInclude(principal),
       orderBy: [{ nextActionAt: { sort: "asc", nulls: "last" } }, { updatedAt: "desc" }],
@@ -453,6 +462,7 @@ export class PrismaCommercialRepository extends CommercialRepository {
           clientId,
           opportunityId,
           ownerId,
+          companyId: input.companyId,
           startsAt: input.startsAt ? new Date(input.startsAt) : undefined,
           endsAt: input.endsAt ? new Date(input.endsAt) : undefined,
           nextActionAt: input.nextActionAt ? new Date(input.nextActionAt) : undefined,
@@ -695,6 +705,7 @@ export class PrismaCommercialRepository extends CommercialRepository {
       opportunityId: row.opportunity?.id ?? null,
       ownerId: row.ownerId,
       ownerName: row.owner?.name ?? null,
+      companyId: row.companyId,
       startsAt: row.startsAt?.toISOString() ?? null,
       endsAt: row.endsAt?.toISOString() ?? null,
       signedAt: row.signedAt?.toISOString() ?? null,

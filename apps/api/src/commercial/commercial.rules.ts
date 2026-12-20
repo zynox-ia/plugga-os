@@ -110,3 +110,17 @@ export function assertContractHasOwnerAndNextAction(
     throw new RequisicaoInvalida("contrato em andamento não pode ficar sem responsável e sem próxima ação");
   }
 }
+
+/**
+ * Data de referência do contrato para o filtro de período: a assinatura; enquanto não assinado,
+ * a criação. O repositório Prisma e o dublê dos testes usam esta mesma regra.
+ */
+export function referenciaDoContrato(contrato: { signedAt: string | Date | null; createdAt: string | Date }): number {
+  return new Date(contrato.signedAt ?? contrato.createdAt).getTime();
+}
+
+/** Período inclusivo; limite ausente não restringe. */
+export function contratoDentroDoPeriodo(contrato: { signedAt: string | Date | null; createdAt: string | Date }, from?: string, to?: string): boolean {
+  const referencia = referenciaDoContrato(contrato);
+  return (!from || referencia >= new Date(from).getTime()) && (!to || referencia <= new Date(to).getTime());
+}

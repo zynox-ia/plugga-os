@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { companyKeySchema } from "./organization.js";
 import { decimalString, isoDate, uuid } from "./primitivas.js";
 
 export const opportunityStageSchema = z.enum(["leads", "qualificacao", "proposta", "decisao"]);
@@ -186,6 +187,8 @@ export const contractSummarySchema = z.object({
   /** Preenchidos só no contrato encerrado: quando e por quê. */
   closedAt: isoDate.nullable(),
   closeReason: z.string().nullable(),
+  /** Plugga ou Waze; nulo nos contratos anteriores ao campo. */
+  companyId: companyKeySchema.nullable(),
   nextActionAt: isoDate.nullable(),
   nextActionNote: z.string().nullable(),
   createdAt: isoDate,
@@ -204,8 +207,13 @@ export const contractListQuerySchema = z
     status: contractStatusSchema.optional(),
     clientId: uuid.optional(),
     ownerId: uuid.optional(),
+    companyId: companyKeySchema.optional(),
+    /** Período sobre a data de referência do contrato: a assinatura, ou a criação enquanto não assinado. */
+    from: isoDate.optional(),
+    to: isoDate.optional(),
   })
-  .strict();
+  .strict()
+  .refine((value) => !value.from || !value.to || value.from <= value.to, { message: "o início do período não pode ser depois do fim", path: ["to"] });
 export type ContractListQuery = z.infer<typeof contractListQuerySchema>;
 
 /** A contract is born from a won opportunity or opened directly on an existing client — never both, never neither. */
@@ -214,6 +222,7 @@ export const createContractRequestSchema = z
     opportunityId: uuid.optional(),
     clientId: uuid.optional(),
     ownerId: uuid.optional(),
+    companyId: companyKeySchema.optional(),
     startsAt: isoDate.optional(),
     endsAt: isoDate.optional(),
     nextActionAt: isoDate.optional(),

@@ -43,6 +43,18 @@ describe("Comercial: conteudo da tela autorizada", () => {
     }
   });
 
+  it("filtra contratos por empresa e período sobre assinatura (ou criação, se não assinado)", async () => {
+    const { prisma, repository } = contexto();
+    await repository.listContracts({ companyId: "waze", from: "2026-12-01T00:00:00.000Z", to: "2026-12-31T23:59:59.000Z" }, membro);
+    const faixa = { gte: new Date("2026-12-01T00:00:00.000Z"), lte: new Date("2026-12-31T23:59:59.000Z") };
+    expect(prisma.contract.findMany.mock.calls[0]?.[0].where).toMatchObject({
+      companyId: "waze",
+      OR: [{ signedAt: faixa }, { signedAt: null, createdAt: faixa }],
+    });
+    await repository.listContracts({}, membro);
+    expect(prisma.contract.findMany.mock.calls[1]?.[0].where).not.toHaveProperty("OR");
+  });
+
   it("Membros do CRM ou Financeiro leem os contratos da tela sem filtro individual", async () => {
     const { prisma, repository } = contexto();
     for (const departamento of ["crm", "financeiro"] as const) {
@@ -140,7 +152,7 @@ describe("Comercial: conteudo da tela autorizada", () => {
   it("encerra contrato vigente direto, gravando quando, por quê e na auditoria", async () => {
     const { prisma, repository } = contextoComHistorico();
     const contrato = await prisma.contract.findUnique({ where: { id: registroId } });
-    prisma.contract.findUnique.mockResolvedValue({ ...contrato, status: "ativo", signedAt: new Date(proximaAcao), closedAt: null, closeReason: null });
+    prisma.contract.findUnique.mockResolvedValue({ ...contrato, status: "ativo", signedAt: new Date(proximaAcao), closedAt: null, closeReason: null, companyId: null });
     await repository.updateContractStatus(registroId, { status: "encerrado", closeReason: " Fim da vigência " }, soContratos);
     const chamada = prisma.contract.updateMany.mock.calls[0]?.[0];
     expect(chamada.where).toEqual({ id: registroId, status: "ativo" });
@@ -216,7 +228,7 @@ function contextoComHistorico() {
   const contrato = {
     id: registroId, status: "rascunho", ownerId: outroId, owner: oportunidade.owner,
     clientId: clienteId, client: { id: clienteId, name: "Cliente sintético" }, opportunityId: null, opportunity: null,
-    startsAt: null, endsAt: null, signedAt: null, closedAt: null, closeReason: null, nextActionAt: new Date(proximaAcao), nextActionNote: null,
+    startsAt: null, endsAt: null, signedAt: null, closedAt: null, closeReason: null, companyId: null, nextActionAt: new Date(proximaAcao), nextActionNote: null,
     createdAt: agora, updatedAt: agora,
   };
   prisma.opportunity.findUnique.mockResolvedValue(oportunidade);

@@ -31,6 +31,7 @@ import {
   assertContractTransitionAllowed,
   assertOpportunityHasOwnerAndNextAction,
   assertOpportunityOpen,
+  contratoDentroDoPeriodo,
 } from "../src/commercial/commercial.rules";
 import { exigeAcessoATela, exigeAtribuicaoPermitida } from "../src/core/auth/escopo-registros";
 import { AuthContext, type AuthPrincipal } from "../src/core/auth/auth.types";
@@ -106,6 +107,7 @@ class InMemoryCommercialRepository extends CommercialRepository {
       signedAt: null,
       closedAt: null,
       closeReason: null,
+      companyId: null,
       nextActionAt: null,
       nextActionNote: null,
       createdAt: "2026-08-01T12:00:00.000Z",
@@ -248,7 +250,9 @@ class InMemoryCommercialRepository extends CommercialRepository {
         (item) =>
           (!query.status || item.status === query.status) &&
           (!query.clientId || item.clientId === query.clientId) &&
-          (!query.ownerId || item.ownerId === query.ownerId),
+          (!query.ownerId || item.ownerId === query.ownerId) &&
+          (!query.companyId || item.companyId === query.companyId) &&
+          contratoDentroDoPeriodo(item, query.from, query.to),
       ),
     };
   }
@@ -282,6 +286,7 @@ class InMemoryCommercialRepository extends CommercialRepository {
       clientId,
       opportunityId,
       ownerId: input.ownerId ?? principal.id,
+      companyId: input.companyId ?? null,
       nextActionAt: input.nextActionAt ?? null,
       nextActionNote: input.nextActionNote ?? null,
     });
@@ -543,6 +548,25 @@ describe("commercial API (e2e)", () => {
     const response = await asComercial().post("/commercial/contracts").send({ clientId: CLIENT_ID }).expect(201);
     expect(response.body.status).toBe("rascunho");
     expect(repository.events.some((event) => event.eventName === "commercial.contract_created")).toBe(true);
+  });
+
+  it("cria o contrato com a empresa e recusa empresa desconhecida", async () => {
+    const response = await asComercial().post("/commercial/contracts").send({ clientId: CLIENT_ID, companyId: "waze" }).expect(201);
+    expect(response.body.companyId).toBe("waze");
+    await asComercial().post("/commercial/contracts").send({ clientId: CLIENT_ID, companyId: "outra" }).expect(400);
+  });
+
+  it("filtra a lista de contratos por empresa e período", async () => {
+    repository.seedContract({ id: "00000000-0000-4000-8000-000000000520", companyId: "plugga", signedAt: "2026-12-10T12:00:00.000Z" });
+    repository.seedContract({ id: "00000000-0000-4000-8000-000000000521", companyId: "waze", createdAt: "2026-11-02T12:00:00.000Z" });
+    repository.seedContract({ id: "00000000-0000-4000-8000-000000000522", companyId: null, createdAt: "2026-12-12T12:00:00.000Z" });
+    const ids = async (consulta: string) => (await asComercial().get(`/commercial/contracts?${consulta}`).expect(200)).body.items.map((item: { id: string }) => item.id.slice(-3));
+    const waze = await ids("companyId=waze");
+    expect(waze).toContain("521"); expect(waze).not.toEqual(expect.arrayContaining(["520"])); expect(waze).not.toContain("522");
+    expect(await ids("companyId=plugga&from=2026-12-01T00:00:00.000Z")).toEqual(["520"]);
+    expect(await ids("from=2026-12-01T00:00:00.000Z&to=2026-12-31T00:00:00.000Z")).toEqual(expect.arrayContaining(["520", "522"]));
+    expect(await ids("from=2026-12-01T00:00:00.000Z&to=2026-12-31T00:00:00.000Z")).not.toContain("521");
+    await asComercial().get("/commercial/contracts?from=2026-12-31T00:00:00.000Z&to=2026-12-01T00:00:00.000Z").expect(400);
   });
 
   it("exclui contrato em rascunho e audita", async () => {
