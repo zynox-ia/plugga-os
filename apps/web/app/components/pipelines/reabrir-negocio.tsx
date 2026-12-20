@@ -4,18 +4,20 @@ import type { Deal, Pipeline, PipelinePerson } from "@plugga/shared";
 import { History, Kanban, MessageSquare, User } from "lucide-react";
 import { useState } from "react";
 
-import { enviar } from "../../lib/clientes";
+import { reabrirNegocio } from "../../lib/negocios-arquivo";
 import { CampoSolar, SelecaoSolar } from "./campos-solar";
 import { ErroSolar, GradeSolar, LinhaSolar, ListaSolar, ModalSolar } from "./modal-solar";
 
 /**
  * Reabrir negócio perdido (Figma 245:101280 desktop, 245:101367 mobile): etapa e responsável de volta ao quadro
- * e o motivo. Chama `POST /api/leads/:id/reabertura` (rota a ser criada pela API de negócios).
+ * e o motivo. Chama `POST /api/leads/:id/reabertura`; só a gestão troca o responsável (`podeAtribuir`).
  */
-export function ReabrirNegocio({ negocio, pipeline, responsaveis, aoConcluir, aoFechar }: {
+export function ReabrirNegocio({ negocio, pipeline, responsaveis, podeAtribuir = true, aoConcluir, aoFechar }: {
   negocio: Deal;
   pipeline: Pipeline;
   responsaveis: PipelinePerson[];
+  /** Só quem gere o CRM muda o responsável; para os demais o campo fica travado e o pedido não o envia. */
+  podeAtribuir?: boolean;
   aoConcluir: (negocio: Deal) => void;
   aoFechar: () => void;
 }) {
@@ -27,10 +29,10 @@ export function ReabrirNegocio({ negocio, pipeline, responsaveis, aoConcluir, ao
   const [erro, setErro] = useState<string | null>(null);
 
   async function reabrir() {
-    if (enviando || !etapaId || !responsavelId) return;
+    if (enviando || !etapaId || (podeAtribuir && !responsavelId)) return;
     setEnviando(true);
     setErro(null);
-    const resposta = await enviar<Deal>(`/api/leads/${negocio.id}/reabertura`, "POST", { stageId: etapaId, ownerId: responsavelId, note: motivo.trim(), version: negocio.version });
+    const resposta = await reabrirNegocio(negocio.id, { stageId: etapaId, ...(podeAtribuir ? { ownerId: responsavelId } : {}), note: motivo.trim(), version: negocio.version });
     setEnviando(false);
     if (resposta.ok) aoConcluir(resposta.dados);
     else setErro(resposta.erro.mensagem);
@@ -38,14 +40,14 @@ export function ReabrirNegocio({ negocio, pipeline, responsaveis, aoConcluir, ao
 
   return (
     <ModalSolar titulo="Reabrir negócio" descricao={<>O negócio volta ao quadro na etapa<br />e com o responsável escolhidos.</>} icone={History}
-      aoFechar={aoFechar} rotuloDaAcao={enviando ? "Reabrindo…" : "Reabrir"} iconeDaAcao={History} aoConfirmar={() => void reabrir()} acaoDesabilitada={!etapaId || !responsavelId} ocupado={enviando}>
+      aoFechar={aoFechar} rotuloDaAcao={enviando ? "Reabrindo…" : "Reabrir"} iconeDaAcao={History} aoConfirmar={() => void reabrir()} acaoDesabilitada={!etapaId || (podeAtribuir && !responsavelId)} ocupado={enviando}>
       <ListaSolar rotulo="Negócio perdido">
         <LinhaSolar titulo={negocio.title} detalhe={negocio.lossReason ? `Motivo da perda: ${negocio.lossReason}` : undefined} selo={{ texto: pipeline.lostLabel, tom: "vermelho" }} />
       </ListaSolar>
       <GradeSolar>
         <SelecaoSolar rotulo="Etapa" icone={Kanban} valor={etapaId || undefined} aoAlterar={setEtapaId} opcoes={etapas.map((etapa) => ({ value: etapa.id, label: etapa.name }))} desabilitado={enviando} />
         <SelecaoSolar rotulo="Responsável" icone={User} valor={responsavelId || undefined} aoAlterar={setResponsavelId} placeholder="Escolha o responsável"
-          opcoes={responsaveis.map((pessoa) => ({ value: pessoa.id, label: pessoa.name }))} desabilitado={enviando} />
+          opcoes={responsaveis.map((pessoa) => ({ value: pessoa.id, label: pessoa.name }))} desabilitado={enviando || !podeAtribuir} />
       </GradeSolar>
       <CampoSolar rotulo="Motivo" icone={MessageSquare} valor={motivo} aoAlterar={setMotivo} maxLength={500} desabilitado={enviando} />
       {erro ? <ErroSolar>{erro}</ErroSolar> : null}
