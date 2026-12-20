@@ -24,12 +24,12 @@ const CAMPOS: Record<string, { rotulo: string; feminino?: boolean; plural?: bool
 };
 const ICONES: Record<DealHistoryEntry["kind"], LucideIcon> = {
   created: UserRoundPlus, stage_changed: Workflow, priority_changed: Flag, document_added: Paperclip, document_archived: Archive,
-  client_converted: UserRoundPlus, won: CircleCheck, lost: CircleX, transferred: ArrowRight, field_changed: Pencil, archived: Archive, restored: RotateCcw,
+  client_converted: UserRoundPlus, won: CircleCheck, lost: CircleX, transferred: ArrowRight, field_changed: Pencil, archived: Archive, restored: RotateCcw, reopened: RotateCcw,
 };
 const TITULOS: Record<Exclude<DealHistoryEntry["kind"], "field_changed">, string> = {
   created: "Lead cadastrado", stage_changed: "Etapa alterada", priority_changed: "Prioridade alterada", document_added: "Documento adicionado", document_archived: "Documento arquivado",
   client_converted: "Lead convertido em cliente", won: "Negócio ganho", lost: "Negócio perdido", transferred: "Pipeline alterado",
-  archived: "Negócio arquivado", restored: "Negócio restaurado",
+  archived: "Negócio arquivado", restored: "Negócio restaurado", reopened: "Negócio reaberto",
 };
 const PRIORIDADES = { urgente: "Urgente", medio: "Médio", normal: "Normal" };
 
@@ -62,6 +62,7 @@ function EventoDoHistorico({ entrada }: { entrada: DealHistoryEntry }) {
   const prioridade = entrada.kind === "priority_changed" ? (entrada.toPriority ? PRIORIDADES[entrada.toPriority] : "Sem prioridade") : null;
   let detalhe: React.ReactNode = null;
   if (anotacao) detalhe = <div className={`${estilos.detalhe} ${estilos.anotacao}`}>{valor(entrada.after)}</div>;
+  else if (entrada.kind === "reopened" && typeof entrada.after === "string" && entrada.after) detalhe = <div className={`${estilos.detalhe} ${estilos.anotacao}`}>{entrada.after}</div>;
   else if (entrada.kind === "field_changed") detalhe = <div className={estilos.detalhe}><span className={estilos.antes}>{valorDoCampo(entrada.before)}</span><ArrowRight size={14} {...ICONE} className={estilos.seta} /><span className={estilos.depois}>{valorDoCampo(entrada.after)}</span></div>;
   else if (entrada.fromStageName || entrada.toStageName) detalhe = <div className={estilos.detalhe}><span className={estilos.etapa}>{entrada.fromStageName ?? "Sem etapa"}</span><ArrowRight size={14} {...ICONE} className={estilos.seta} /><span className={estilos.etapa}>{entrada.toStageName ?? "Sem etapa"}</span></div>;
   else if (entrada.fromPipelineName || entrada.toPipelineName) detalhe = <div className={estilos.detalhe}><span className={estilos.etapa}>{entrada.fromPipelineName ?? "Sem pipeline"}</span><ArrowRight size={14} {...ICONE} className={estilos.seta} /><span className={estilos.etapa}>{entrada.toPipelineName ?? "Sem pipeline"}</span></div>;
