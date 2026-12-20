@@ -416,7 +416,6 @@ export function PipelinesView({
           usuarioId={usuario?.id ?? null}
           podeAtribuir={podeAtribuir}
           responsaveis={responsaveis}
-          negociosExistentes={negocios}
           aoAbrirExistente={(existente) => { setCriando(null); abrirDetalhes(existente.id); }}
           aoCriar={(negocio) => {
             setCriando(null);
