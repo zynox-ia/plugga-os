@@ -1,5 +1,5 @@
 import {
-  solarProcessActivationSchema, solarProcessStateSchema, SOLAR_STAGE_ROLE_LABELS,
+  solarProcessActivationSchema, solarProcessStateSchema, solarStageRoles, SOLAR_STAGE_ROLE_LABELS,
   type ActivateSolarProcessRequest, type Pipeline, type SolarProcessActivation, type SolarProcessState, type SolarStageRole,
 } from "@plugga/shared";
 
@@ -16,6 +16,21 @@ export function papelDaEtapaSolar(pipeline: Pick<Pipeline, "processProfile">, st
   const stages = pipeline.processProfile?.activation?.stages;
   if (!stages) return null;
   return (Object.keys(stages) as SolarStageRole[]).find((role) => stages[role] === stageId.toLowerCase()) ?? null;
+}
+
+/** Etapas do pipeline cujo papel no processo Solar vem antes do papel da etapa atual (destinos válidos de um retorno). */
+export function etapasDeRetornoSolar(pipeline: Pick<Pipeline, "processProfile" | "stages">, stageId: string): { id: string; name: string }[] {
+  const atual = papelDaEtapaSolar(pipeline, stageId);
+  if (!atual) return [];
+  const ordem = solarStageRoles.indexOf(atual);
+  return pipeline.stages
+    .filter((etapa) => { const papel = papelDaEtapaSolar(pipeline, etapa.id); return papel !== null && solarStageRoles.indexOf(papel) < ordem; })
+    .map((etapa) => ({ id: etapa.id, name: etapa.name }));
+}
+
+/** Mover para uma etapa anterior do processo Solar: pede confirmação (Retornar etapa) em vez de mover direto. */
+export function ehRetornoSolar(pipeline: Pick<Pipeline, "processProfile" | "stages">, negocio: { status: string; stageId: string }, etapaDestinoId: string): boolean {
+  return negocio.status === "open" && etapasDeRetornoSolar(pipeline, negocio.stageId).some((etapa) => etapa.id === etapaDestinoId);
 }
 
 export async function lerSituacaoSolar(negocioId: string, signal?: AbortSignal): Promise<SolarProcessState> {
