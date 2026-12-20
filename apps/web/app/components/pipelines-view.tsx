@@ -20,6 +20,9 @@ import { RetornarEtapaSolar } from "./pipelines/retornar-etapa-solar";
 import { ehRetornoSolar } from "../lib/processo-solar";
 import { Icone } from "./pipelines/icones";
 import { EscolhaDeClienteNaConversao, SucessoDaConversao } from "./pipelines/modal-conversao-lead";
+import { AlterarResponsavelEmLote } from "./pipelines/alterar-responsavel-em-lote";
+import { ArquivarNegocios } from "./pipelines/arquivar-negocios";
+import { DuplicarNegocio } from "./pipelines/duplicar-negocio";
 import { MoverEtapaDoNegocio } from "./pipelines/mover-etapa";
 import { EditarLeadModal, NovoNegocio } from "./pipelines/novo-negocio";
 import { ReabrirNegocio } from "./pipelines/reabrir-negocio";
@@ -101,7 +104,7 @@ export function PipelinesView({
   const [revisaoDaFicha, setRevisaoDaFicha] = useState(0);
   const [encerrando, setEncerrando] = useState<Encerramento | null>(null);
   const [retornando, setRetornando] = useState<{ negocio: Deal; etapaId: string; origem: DealTransitionOrigin } | null>(null);
-  const [acaoDoMenu, setAcaoDoMenu] = useState<{ tipo: "mover" | "contato" | "reabrir"; negocio: Deal } | null>(null);
+  const [acaoDoMenu, setAcaoDoMenu] = useState<{ tipo: "mover" | "contato" | "reabrir" | "arquivar" | "duplicar" | "responsavel"; negocio: Deal } | null>(null);
   const [convertendo, setConvertendo] = useState<Conversao | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
@@ -234,6 +237,9 @@ export function PipelinesView({
     escolherEtapa: (negocio) => setAcaoDoMenu({ tipo: "mover", negocio }),
     registrarContato: (negocio) => setAcaoDoMenu({ tipo: "contato", negocio }),
     reabrir: (negocio) => setAcaoDoMenu({ tipo: "reabrir", negocio }),
+    arquivar: (negocio) => setAcaoDoMenu({ tipo: "arquivar", negocio }),
+    duplicar: (negocio) => setAcaoDoMenu({ tipo: "duplicar", negocio }),
+    alterarResponsavel: (negocio) => setAcaoDoMenu({ tipo: "responsavel", negocio }),
     async emLote(ids: string[], action: BulkDealsAction) {
       const versions: Record<string, number> = {};
       for (const id of ids) {
@@ -348,6 +354,7 @@ export function PipelinesView({
               usuarioId={usuario?.id ?? null}
               acoes={acoes}
               colunasRef={colunasRef}
+              pipelines={ativos}
               filtrosDoFunil={filtrosDoFunil}
             />
           )}
@@ -451,7 +458,27 @@ export function PipelinesView({
         <RegistrarContatoDoNegocio negocio={acaoDoMenu.negocio} pipeline={selecionado} aoConcluir={concluir} aoFechar={() => setAcaoDoMenu(null)} />
       ) : null}
       {acaoDoMenu?.tipo === "reabrir" && selecionado ? (
-        <ReabrirNegocio negocio={acaoDoMenu.negocio} pipeline={selecionado} responsaveis={responsaveis} aoConcluir={concluir} aoFechar={() => setAcaoDoMenu(null)} />
+        <ReabrirNegocio negocio={acaoDoMenu.negocio} pipeline={selecionado} responsaveis={responsaveis} podeAtribuir={podeAtribuir} aoConcluir={concluir} aoFechar={() => setAcaoDoMenu(null)} />
+      ) : null}
+
+      {acaoDoMenu?.tipo === "arquivar" && selecionado ? (
+        <ArquivarNegocios negocios={[acaoDoMenu.negocio]} pipeline={selecionado} aoConcluir={(arquivados) => { setAcaoDoMenu(null); confirmado(arquivados); }} aoFechar={() => setAcaoDoMenu(null)} />
+      ) : null}
+      {acaoDoMenu?.tipo === "duplicar" && selecionado ? (
+        <DuplicarNegocio negocio={acaoDoMenu.negocio} pipeline={selecionado} pipelines={ativos} responsaveis={responsaveis} aoConcluir={(novo) => { setAcaoDoMenu(null); if (novo.pipelineId === selecionado.id) confirmado([novo]); else router.push(hrefDaVisao(novo.pipelineId, visao)); }} aoFechar={() => setAcaoDoMenu(null)} />
+      ) : null}
+      {acaoDoMenu?.tipo === "responsavel" ? (
+        <AlterarResponsavelEmLote
+          negocios={[acaoDoMenu.negocio]}
+          responsaveis={responsaveis}
+          responsavelInicial={acaoDoMenu.negocio.owner.id}
+          aoConfirmar={async (responsavelId) => {
+            const ok = await acoes.emLote([acaoDoMenu.negocio.id], { type: "owner", ownerId: responsavelId });
+            if (ok) setAcaoDoMenu(null);
+            return ok;
+          }}
+          aoVoltar={() => setAcaoDoMenu(null)}
+        />
       ) : null}
 
       {retornando && selecionado ? (
