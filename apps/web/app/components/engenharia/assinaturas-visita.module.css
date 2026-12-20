@@ -1,11 +1,2 @@
-.conteudo, .captura { display: grid; gap: 20px; }
-.assinatura { display: grid; grid-template-columns: 16px minmax(0, max-content); width: 100%; font-family: inherit; }
-.assinatura strong { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.assinatura span { grid-column: 1 / -1; }
-.assinatura:disabled { opacity: .6; cursor: not-allowed; }
+.captura { display: grid; gap: 20px; }
 .canvas { width: 100%; height: 120px; border: 1px solid var(--ui-divider); border-radius: 12px; background: white; touch-action: none; }
-@media (max-width: 600px) {
-  .dialogo:global(.ui-dialog) { width: min(342px, calc(100vw - 48px)); }
-  .dialogo :global(.ui-dialog-footer) { display: flex; flex-direction: column-reverse; align-items: stretch; }
-  .dialogo :global(.ui-dialog-footer) > button, .dialogo :global(.ui-dialog-actions) { width: 100%; }
-}

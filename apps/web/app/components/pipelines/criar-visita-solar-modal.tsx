@@ -1,18 +1,19 @@
 "use client";
 
-import { criarVisitaSolarSchema, type CriarVisitaSolar, type LeadSolarProject } from "@plugga/shared";
+import { criarVisitaSolarSchema, SOLAR_PROCESS_TASKS, type CriarVisitaSolar, type LeadSolarProject } from "@plugga/shared";
 import { ClipboardList, Clock, MapPin, Plus, UserRound } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { listarProjetosSolaresDoLead, tituloDoProjetoSolar } from "../../lib/projetos-solares-lead";
 import { carregarTecnicosVisita, FalhaVisita, solicitarVisitaSolar } from "../../lib/visita-solar";
-import { Button, DatePicker, Dialog, SelectField, TextField } from "../ui";
-import modalStyles from "./atendimento-inicial.module.css";
-import styles from "./criar-visita-solar.module.css";
+import { CampoSolar, DataSolar, SelecaoSolar } from "./campos-solar";
+import { DescartarSolar } from "./descartar-solar";
+import { AvisoSolar, ErroSolar, FormularioSolar, GradeSolar, ModalSolar } from "./modal-solar";
 
 type Tecnico = { id: string; nome: string };
 type Props = { negocioId: string; propostaId: string; versao: number; contatoInicial: string; projetoFixo?: string; aoFechar: () => void; aoCriar: (codigo: string) => void };
 
+/** Criar OS de visita — Figma 245:117213 (desktop) / 245:117303 (mobile). */
 export function CriarVisitaSolarModal({ negocioId, propostaId, versao, contatoInicial, projetoFixo, aoFechar, aoCriar }: Props) {
   const chave = `visita-solar:${negocioId}:${propostaId}`;
   const [tecnicos, setTecnicos] = useState<Tecnico[]>([]);
@@ -28,8 +29,8 @@ export function CriarVisitaSolarModal({ negocioId, propostaId, versao, contatoIn
   const [local, setLocal] = useState("");
   const [pendente, setPendente] = useState<CriarVisitaSolar | null>(null);
   const [confirmarSaida, setConfirmarSaida] = useState(false);
-  const formulario = useRef<HTMLFormElement>(null);
   const emEnvio = useRef(false);
+  const formulario = useId();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -71,21 +72,21 @@ export function CriarVisitaSolarModal({ negocioId, propostaId, versao, contatoIn
   }
   const bloqueado = ocupado || carregando || !!pendente;
   return typeof document === "undefined" ? null : createPortal(<>
-    <Dialog title="Criar OS de visita" description="A técnica acompanha a visita em até 4 dias úteis, até 18h." icon={<ClipboardList />} size="estreita" className={`${modalStyles.dialogo} ${styles.dialogo}`} saidaAnimada={false} onClose={fechar}
-      footer={<Button icon={<Plus />} disabled={ocupado || carregando} onClick={() => formulario.current?.requestSubmit()}>{ocupado ? "Criando…" : pendente ? "Confirmar solicitação" : "Criar OS"}</Button>}>
-      <form ref={formulario} className={styles.formulario} onSubmit={(evento) => { evento.preventDefault(); void enviar(); }}>
-        {erro ? <p role="alert" className="aviso aviso--erro">{erro}</p> : null}
-        {pendente ? <p role="status">Uma solicitação anterior aguarda confirmação. Confira novamente antes de criar outra visita.</p> : null}
-        {projetos.length > 1 && !projetoFixo ? <SelectField label="Projeto" value={pendente?.projectId ?? projectId} disabled={bloqueado} onChange={setProjectId} options={projetos.map((p) => ({ value: p.id, label: tituloDoProjetoSolar(p) }))} /> : null}
-        <div className={styles.grade}>
-          <SelectField label="Técnica responsável" value={pendente?.tecnicoId ?? (tecnicoId || undefined)} disabled={bloqueado} placeholder="Selecione" placeholderIcon={<UserRound />} onChange={setTecnicoId} options={tecnicos.map((p) => ({ value: p.id, label: p.nome, icon: <UserRound /> }))} />
-          <TextField label="Contato" leadingIcon={<UserRound size={20} />} value={pendente?.contato ?? contato} disabled={bloqueado} maxLength={200} onChange={(evento) => setContato(evento.target.value)} />
-          <div className={styles.data}><DatePicker label="Data" value={pendente?.data ?? data} disabled={bloqueado} onChange={setData} /></div>
-          <TextField label="Horário" type="time" leadingIcon={<Clock size={20} />} value={pendente?.horario ?? horario} disabled={bloqueado} onChange={(evento) => setHorario(evento.target.value)} />
-        </div>
-        <TextField label="Local" leadingIcon={<MapPin size={20} />} value={pendente?.local ?? local} disabled={bloqueado} maxLength={300} onChange={(evento) => setLocal(evento.target.value)} />
-      </form>
-    </Dialog>
-    {confirmarSaida ? <Dialog title="Descartar solicitação?" description="Os dados preenchidos não serão salvos." variant="danger" cancelText="Continuar editando" onClose={() => setConfirmarSaida(false)} footer={<Button variant="danger" onClick={aoFechar}>Descartar e fechar</Button>}><p>Deseja sair sem criar a OS?</p></Dialog> : null}
+    <ModalSolar titulo="Criar OS de visita" descricao={`A técnica acompanha a visita\nem até ${SOLAR_PROCESS_TASKS.visita.businessDays} dias úteis, até 18h.`} icone={ClipboardList} aoFechar={fechar}
+      formulario={formulario} rotuloDaAcao={ocupado ? "Criando…" : pendente ? "Confirmar solicitação" : "Criar OS"} iconeDaAcao={Plus} acaoDesabilitada={carregando} ocupado={ocupado}>
+      <FormularioSolar id={formulario} aoEnviar={() => void enviar()}>
+        {erro ? <ErroSolar>{erro}</ErroSolar> : null}
+        {pendente ? <AvisoSolar>Uma solicitação anterior aguarda confirmação. Confira novamente antes de criar outra visita.</AvisoSolar> : null}
+        {projetos.length > 1 && !projetoFixo ? <SelecaoSolar rotulo="Projeto" valor={pendente?.projectId ?? projectId} aoAlterar={setProjectId} desabilitado={bloqueado} opcoes={projetos.map((p) => ({ value: p.id, label: tituloDoProjetoSolar(p) }))} /> : null}
+        <GradeSolar mobile="par-final">
+          <SelecaoSolar rotulo="Técnica responsável" icone={UserRound} valor={pendente?.tecnicoId ?? tecnicoId} aoAlterar={setTecnicoId} desabilitado={bloqueado} placeholder="Selecione" opcoes={tecnicos.map((p) => ({ value: p.id, label: p.nome }))} />
+          <CampoSolar rotulo="Contato" icone={UserRound} valor={pendente?.contato ?? contato} aoAlterar={setContato} desabilitado={bloqueado} maxLength={200} />
+          <DataSolar rotulo="Data" valor={pendente?.data ?? data} aoAlterar={setData} desabilitado={bloqueado} />
+          <CampoSolar rotulo="Horário" tipo="time" icone={Clock} valor={pendente?.horario ?? horario} aoAlterar={setHorario} desabilitado={bloqueado} />
+        </GradeSolar>
+        <CampoSolar rotulo="Local" icone={MapPin} valor={pendente?.local ?? local} aoAlterar={setLocal} desabilitado={bloqueado} maxLength={300} />
+      </FormularioSolar>
+    </ModalSolar>
+    {confirmarSaida ? <DescartarSolar titulo="Descartar solicitação?" mensagem="Os dados preenchidos não serão salvos." aoDescartar={aoFechar} aoVoltar={() => setConfirmarSaida(false)} /> : null}
   </>, document.body);
 }

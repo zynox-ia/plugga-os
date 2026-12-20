@@ -1,16 +1,19 @@
 "use client";
 
-import { Activity, Check, Hash, House, LayoutDashboard, Plus, SolarPanel, Upload, X, Zap } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Activity, Check, Hash, House, LayoutDashboard, Plus, SolarPanel, Upload, Zap } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { enviarDocumentoDoLead } from "../../lib/documentos-lead";
+import { formatarNumero } from "../../lib/format";
 import { rascunhoProjetoSolarVazio, ROTULO_INSTALACAO_SOLAR, ROTULO_TELHADO_SOLAR, validarRascunhoProjetoSolar, type RascunhoProjetoSolar } from "../../lib/projetos-solares-lead";
 import { validarQualificacaoSolar } from "../../lib/qualificacao-solar";
-import { Button, Dialog, SelectField, TextField } from "../ui";
-import modalStyles from "./atendimento-inicial.module.css";
-import styles from "./qualificacao-solar.module.css";
+import { CampoSolar, SelecaoSolar } from "./campos-solar";
+import { DescartarSolar } from "./descartar-solar";
 import { BeneficiariaSolarModal } from "./beneficiaria-solar-modal";
+import { AnexoSolar, ErroSolar, FormularioSolar, LinhaSolar, ListaSolar, ModalSolar } from "./modal-solar";
+import styles from "./qualificacao-solar.module.css";
 
+/** Qualificação solar — Figma 245:116768 (desktop) / 245:116872 (mobile). */
 export function QualificacaoSolarModal({ negocioId, salvando, erro, aoSalvar, aoAlterarRascunho, aoFechar }: {
   negocioId: string; salvando: boolean; erro: string | null;
   aoSalvar: (dados: RascunhoProjetoSolar) => Promise<boolean>; aoAlterarRascunho: (alterado: boolean) => void; aoFechar: () => void;
@@ -22,8 +25,8 @@ export function QualificacaoSolarModal({ negocioId, salvando, erro, aoSalvar, ao
   const [erros, setErros] = useState<Record<string, string>>({});
   const [confirmarSaida, setConfirmarSaida] = useState(false);
   const [adicionando, setAdicionando] = useState(false);
-  const formulario = useRef<HTMLFormElement>(null);
   const envioPendente = useRef(false);
+  const formulario = useId();
   const alterado = Object.values(dados).some((valor) => Array.isArray(valor) ? valor.length > 0 : valor !== "");
   useEffect(() => { aoAlterarRascunho(alterado || enviando); }, [alterado, enviando, aoAlterarRascunho]);
   useEffect(() => () => aoAlterarRascunho(false), [aoAlterarRascunho]);
@@ -38,34 +41,47 @@ export function QualificacaoSolarModal({ negocioId, salvando, erro, aoSalvar, ao
     } catch (falha) { setErroUpload(falha instanceof Error ? falha.message : "Não foi possível anexar a conta."); }
     finally { envioPendente.current = false; setEnviando(false); }
   }
-  const modal = <><Dialog title="Qualificação solar" description="Confirme os dados obrigatórios (*) para seguir com a proposta." icon={<Zap />} size="estreita" className={`${modalStyles.dialogo} ${styles.dialogo}`} saidaAnimada={false} onClose={pedirSaida}
-    footer={<Button variant="primary" icon={<Check />} disabled={salvando || enviando} onClick={() => formulario.current?.requestSubmit()}>{salvando ? "Salvando…" : "Confirmar dados"}</Button>}>
-    <form ref={formulario} className={styles.formulario} onSubmit={async (evento) => {
-      evento.preventDefault(); if (salvando || enviando) return;
-      const validacao = validarQualificacaoSolar(dados); setErros(validacao);
-      if (!Object.keys(validacao).length && await aoSalvar(dados)) aoFechar();
-    }}>
-      {erro || erroUpload ? <p role="alert" className="aviso aviso--erro">{erroUpload ?? erro}</p> : null}
-      <div className={styles.grade}>
-        <SelectField label="Tipo de instalação *" required value={dados.installationType || undefined} error={erros.installationType} disabled={salvando || enviando} placeholder="Selecione" placeholderIcon={<SolarPanel />} onChange={(valor) => alterar("installationType", valor as RascunhoProjetoSolar["installationType"])} options={Object.entries(ROTULO_INSTALACAO_SOLAR).map(([value, label]) => ({ value, label, icon: <SolarPanel /> }))} />
-        <TextField label="UC principal *" leadingIcon={<Hash size={20} />} required value={dados.consumerUnit} error={erros.consumerUnit} disabled={salvando || enviando} onChange={(evento) => alterar("consumerUnit", evento.target.value)} />
-        <TextField label="Consumo da UC *" leadingIcon={<Activity size={20} />} required suffix="kWh/mês" value={dados.averageConsumptionKwh} error={erros.averageConsumptionKwh} disabled={salvando || enviando} onChange={(evento) => alterar("averageConsumptionKwh", evento.target.value)} />
-        <TextField label="Potência" leadingIcon={<Zap size={20} />} suffix="kWp" value={dados.estimatedPowerKwp} error={erros.estimatedPowerKwp} disabled={salvando || enviando} onChange={(evento) => alterar("estimatedPowerKwp", evento.target.value)} />
-        <SelectField label="Telhado" value={dados.roofType || undefined} error={erros.roofType} disabled={salvando || enviando} placeholder="Opcional" placeholderIcon={<House />} onChange={(valor) => alterar("roofType", valor as RascunhoProjetoSolar["roofType"])} options={Object.entries(ROTULO_TELHADO_SOLAR).map(([value, label]) => ({ value, label, icon: <House /> }))} />
-        <TextField label="Área útil" leadingIcon={<LayoutDashboard size={20} />} suffix="m²" value={dados.availableAreaM2} error={erros.availableAreaM2} disabled={salvando || enviando} onChange={(evento) => alterar("availableAreaM2", evento.target.value)} />
-      </div>
-      <label className={modalStyles.upload}><Upload size={16} aria-hidden="true" /><strong>{enviando ? "Enviando conta…" : "Anexar conta de energia *"}</strong><span>{nomeConta || "Fatura em PDF, JPG ou PNG · até 25 MB"}</span><input type="file" accept=".pdf,.jpg,.jpeg,.png" disabled={salvando || enviando} onChange={(evento) => { const arquivo = evento.target.files?.[0]; evento.target.value = ""; if (arquivo) void anexar(arquivo); }} /></label>
-      {erros.energyBillDocumentIds ? <p role="alert" className="ui-field-error">{erros.energyBillDocumentIds}</p> : null}
-      <div className={styles.beneficiarias}>
-        {dados.beneficiaryUcs.map((uc, indice) => <div key={uc.id} className={`${modalStyles.tarefa} ${styles.beneficiaria}`}><div><strong>UC beneficiária {uc.code}</strong><span>{uc.averageConsumptionKwh} kWh/mês</span></div><span className={styles.vinculada}>Vinculada</span><button type="button" className={styles.remover} onClick={() => alterar("beneficiaryUcs", dados.beneficiaryUcs.filter((item) => item.id !== uc.id))} aria-label={`Remover beneficiária ${indice + 1}`}><X size={16} /></button></div>)}
-        <Button variant="secondary" size="sm" icon={<Plus />} disabled={salvando || enviando || dados.beneficiaryUcs.length >= 50} onClick={() => setAdicionando(true)}>Adicionar beneficiária</Button>
-      </div>
-    </form>
-  </Dialog>{adicionando ? <BeneficiariaSolarModal negocioId={negocioId} aoFechar={() => setAdicionando(false)} aoAdicionar={(uc) => {
-    const proximas = [...dados.beneficiaryUcs, uc];
-    const problema = validarRascunhoProjetoSolar({ ...dados, beneficiaryUcs: proximas }).beneficiaryUcs;
-    if (problema) return problema;
-    alterar("beneficiaryUcs", proximas); return null;
-  }} /> : null}{confirmarSaida ? <Dialog title="Descartar qualificação?" description="Os dados não serão salvos. A conta já enviada continuará nos documentos do lead." variant="danger" onClose={() => setConfirmarSaida(false)} cancelText="Continuar editando" cancelAutoFocus footer={<Button variant="danger" onClick={aoFechar}>Descartar e fechar</Button>}><p>Deseja sair sem confirmar os dados?</p></Dialog> : null}</>;
+  async function confirmar() {
+    if (salvando || enviando) return;
+    const validacao = validarQualificacaoSolar(dados); setErros(validacao);
+    if (!Object.keys(validacao).length && await aoSalvar(dados)) aoFechar();
+  }
+  const ocupado = salvando || enviando;
+  const detalheDaConta = nomeConta || `${dados.consumerUnit.trim() ? `UC ${dados.consumerUnit.trim()} · fatura` : "Fatura"} em PDF, JPG ou PNG`;
+  const modal = <>
+    <ModalSolar titulo="Qualificação solar" descricao="Confirme os dados obrigatórios (*)\npara seguir com a proposta." icone={Zap} aoFechar={pedirSaida}
+      formulario={formulario} rotuloDaAcao={salvando ? "Salvando…" : "Confirmar dados"} iconeDaAcao={Check} acaoDesabilitada={enviando} ocupado={salvando}>
+      <FormularioSolar id={formulario} aoEnviar={() => void confirmar()}>
+        {erro || erroUpload ? <ErroSolar>{erroUpload ?? erro}</ErroSolar> : null}
+        <div className={styles.campos}>
+          <div className={styles.tipo}><SelecaoSolar rotulo="Tipo de instalação *" icone={SolarPanel} valor={dados.installationType} aoAlterar={(valor) => alterar("installationType", valor as RascunhoProjetoSolar["installationType"])} erro={erros.installationType} desabilitado={ocupado} placeholder="Selecione"
+            opcoes={Object.entries(ROTULO_INSTALACAO_SOLAR).map(([value, label]) => ({ value, label }))} /></div>
+          <div className={styles.uc}><CampoSolar rotulo="UC principal *" icone={Hash} valor={dados.consumerUnit} aoAlterar={(valor) => alterar("consumerUnit", valor)} erro={erros.consumerUnit} desabilitado={ocupado} /></div>
+          <div className={styles.consumo}><CampoSolar rotulo="Consumo da UC *" icone={Activity} sufixo="kWh/mês" inputMode="decimal" valor={dados.averageConsumptionKwh} aoAlterar={(valor) => alterar("averageConsumptionKwh", valor)} erro={erros.averageConsumptionKwh} desabilitado={ocupado} /></div>
+          <div className={styles.potencia}><CampoSolar rotulo="Potência" icone={Zap} sufixo="kWp" inputMode="decimal" valor={dados.estimatedPowerKwp} aoAlterar={(valor) => alterar("estimatedPowerKwp", valor)} erro={erros.estimatedPowerKwp} desabilitado={ocupado} /></div>
+          <div className={styles.telhado}><SelecaoSolar rotulo="Telhado" icone={House} valor={dados.roofType} aoAlterar={(valor) => alterar("roofType", valor as RascunhoProjetoSolar["roofType"])} erro={erros.roofType} desabilitado={ocupado} placeholder="Opcional"
+            opcoes={Object.entries(ROTULO_TELHADO_SOLAR).map(([value, label]) => ({ value, label }))} /></div>
+          <div className={styles.area}><CampoSolar rotulo="Área útil" icone={LayoutDashboard} sufixo="m²" inputMode="decimal" valor={dados.availableAreaM2} aoAlterar={(valor) => alterar("availableAreaM2", valor)} erro={erros.availableAreaM2} desabilitado={ocupado} /></div>
+        </div>
+        <AnexoSolar titulo={enviando ? "Enviando conta…" : "Anexar conta de energia *"} detalhe={detalheDaConta} icone={Upload} aceita=".pdf,.jpg,.jpeg,.png" desabilitado={ocupado}
+          aoEscolher={([arquivo]) => { if (arquivo) void anexar(arquivo); }} />
+        {erros.energyBillDocumentIds ? <ErroSolar>{erros.energyBillDocumentIds}</ErroSolar> : null}
+        {dados.beneficiaryUcs.length ? <ListaSolar rotulo="UCs beneficiárias">
+          {dados.beneficiaryUcs.map((uc, indice) => <LinhaSolar key={uc.id} titulo={`UC beneficiária ${uc.code}`} detalhe={`${formatarNumero(uc.averageConsumptionKwh)} kWh/mês`} selo={{ texto: "Vinculada" }}
+            aoRemover={() => alterar("beneficiaryUcs", dados.beneficiaryUcs.filter((item) => item.id !== uc.id))} rotuloDoRemover={`Remover beneficiária ${indice + 1}`} />)}
+        </ListaSolar> : null}
+        <button type="button" className={styles.novaBeneficiaria} disabled={ocupado || dados.beneficiaryUcs.length >= 50} onClick={() => setAdicionando(true)}>
+          <Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Adicionar beneficiária
+        </button>
+      </FormularioSolar>
+    </ModalSolar>
+    {adicionando ? <BeneficiariaSolarModal negocioId={negocioId} aoFechar={() => setAdicionando(false)} aoAdicionar={(uc) => {
+      const proximas = [...dados.beneficiaryUcs, uc];
+      const problema = validarRascunhoProjetoSolar({ ...dados, beneficiaryUcs: proximas }).beneficiaryUcs;
+      if (problema) return problema;
+      alterar("beneficiaryUcs", proximas); return null;
+    }} /> : null}
+    {confirmarSaida ? <DescartarSolar titulo="Descartar qualificação?" mensagem="Os dados não serão salvos. A conta já enviada continuará nos documentos do lead." aoDescartar={aoFechar} aoVoltar={() => setConfirmarSaida(false)} /> : null}
+  </>;
   return typeof document === "undefined" ? null : createPortal(modal, document.body);
 }

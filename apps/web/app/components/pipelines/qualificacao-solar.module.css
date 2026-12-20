@@ -1,19 +1,37 @@
-.formulario { display: grid; gap: 20px; }
-.grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
-.gradeBeneficiaria { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.beneficiarias { display: grid; gap: 8px; }
-.beneficiaria { position: relative; }
-.vinculada { padding: 2px 6px; border-radius: 6px; background: #edfaf5; color: #007c5f; font-size: 10px; font-weight: 600; }
-.remover { position: absolute; right: 8px; top: 8px; opacity: 0; border: 0; border-radius: 6px; color: #596e6e; background: white; cursor: pointer; }
-.beneficiaria:hover .remover, .remover:focus-visible { opacity: 1; }
-@media (hover: none) { .remover { position: static; opacity: 1; } }
-.dialogo :global(.ui-dialog-actions) > button { background: linear-gradient(90deg, #0b4040, #00cc9c) !important; }
-@media (max-width: 600px) {
-  .dialogo:global(.ui-dialog) { width: min(342px, calc(100vw - 48px)); }
-  .gradeBeneficiaria { grid-template-columns: minmax(0, 1fr); }
-  .grade > :nth-child(1), .grade > :nth-child(3), .grade > :nth-child(5), .grade > :nth-child(6) { grid-column: span 2; }
-  .grade > :nth-child(2) { grid-row: 2; grid-column: 1; }
-  .grade > :nth-child(4) { grid-row: 2; grid-column: 2; }
-  .dialogo :global(.ui-dialog-footer) { display: flex; flex-direction: column-reverse; align-items: stretch; }
-  .dialogo :global(.ui-dialog-footer) > button, .dialogo :global(.ui-dialog-actions) { width: 100%; }
+/* Qualificação solar — Figma 245:116768 (desktop) / 245:116872 (mobile). Desktop: pares (tipo|UC, consumo|potência, telhado|área). Mobile: tipo, UC|potência, consumo, telhado, área. */
+
+.campos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 12px;
+}
+
+.novaBeneficiaria {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  color: #007c5f;
+  background: transparent;
+  font: 600 14px/20px var(--font-base), sans-serif;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.novaBeneficiaria:hover:not(:disabled) { background: rgba(0, 175, 136, 0.08); }
+.novaBeneficiaria:disabled { opacity: 0.5; cursor: not-allowed; }
+.novaBeneficiaria:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+@media (max-width: 768px) {
+  .campos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
+  .tipo, .consumo, .telhado, .area { grid-column: 1 / -1; }
+  .uc { grid-column: 1; grid-row: 2; }
+  .potencia { grid-column: 2; grid-row: 2; }
+  .consumo { grid-row: 3; }
+  .telhado { grid-row: 4; }
+  .area { grid-row: 5; }
 }

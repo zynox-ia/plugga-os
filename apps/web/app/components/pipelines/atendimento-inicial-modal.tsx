@@ -1,15 +1,18 @@
 "use client";
 
-import type { Activity, CompleteActivityRequest } from "@plugga/shared";
+import { SOLAR_PROCESS_TASKS, type Activity, type CompleteActivityRequest } from "@plugga/shared";
 import { Check, Phone, Target, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { prepararConclusaoDoContato } from "../../lib/atendimento-inicial";
 import type { ErroDoFormulario } from "../../lib/clientes";
 import { enviarDocumentoDoLead, FORMATOS_DOCUMENTO } from "../../lib/documentos-lead";
-import { formatarDataHoraCurta } from "../../lib/format";
-import { Button, Dialog, SelectField } from "../ui";
-import styles from "./atendimento-inicial.module.css";
+import { SelecaoSolar } from "./campos-solar";
+import { DescartarSolar } from "./descartar-solar";
+import { AnexoSolar, ErroSolar, ListaSolar, LinhaSolar, ModalSolar } from "./modal-solar";
 
+const RESULTADOS = ["Cliente interessado", "Sem interesse", "Não atendido", "Retornar depois"].map((value) => ({ value, label: value }));
+
+/** Atendimento inicial — Figma 245:116635 (desktop) / 245:116718 (mobile). */
 export function AtendimentoInicialModal({ atividade, negocioId, nomeLead, salvando, erro, aoConcluir, aoAlterarRascunho, aoFechar }: {
   atividade: Activity; negocioId: string; nomeLead: string; salvando: boolean; erro: ErroDoFormulario | null;
   aoConcluir: (dados: Omit<CompleteActivityRequest, "version" | "roundId">) => Promise<boolean>;
@@ -21,7 +24,6 @@ export function AtendimentoInicialModal({ atividade, negocioId, nomeLead, salvan
   const [erroLocal, setErroLocal] = useState<string | null>(null);
   const [confirmarSaida, setConfirmarSaida] = useState(false);
   const envioPendente = useRef(false);
-  const formulario = useRef<HTMLFormElement>(null);
   useEffect(() => { aoAlterarRascunho(!!resultado || !!evidencia || enviando); }, [resultado, evidencia, enviando, aoAlterarRascunho]);
   useEffect(() => () => aoAlterarRascunho(false), [aoAlterarRascunho]);
 
@@ -41,27 +43,27 @@ export function AtendimentoInicialModal({ atividade, negocioId, nomeLead, salvan
     else aoFechar();
   }
 
-  return <><Dialog title="Atendimento inicial" description={`Registre o resultado do primeiro contato com ${nomeLead}.`} icon={<Phone />} size="estreita" className={styles.dialogo} saidaAnimada={false}
-    onClose={pedirSaida}
-    footer={<Button variant="primary" icon={<Check />} disabled={salvando || enviando} onClick={() => formulario.current?.requestSubmit()}>{salvando ? "Concluindo…" : "Concluir contato"}</Button>}>
-    <form ref={formulario} className={styles.formulario} onSubmit={async (evento) => {
-      evento.preventDefault(); setErroLocal(null);
-      try {
-        const dados = prepararConclusaoDoContato(resultado, evidencia ? [evidencia.id] : [], enviando);
-        if (await aoConcluir(dados)) aoFechar();
-      } catch (falha) { setErroLocal(falha instanceof Error ? falha.message : "Confira os dados informados."); }
-    }}>
-      <div className={styles.tarefa}><div><strong>Primeiro contato</strong><span>Prazo: {formatarDataHoraCurta(atividade.currentRound.dueAt)} (Manaus)</span></div><span className={styles.selo}>{atividade.currentRound.status === "doing" ? "Em andamento" : "Em aberto"}</span></div>
-      {erroLocal || erro ? <p className="aviso aviso--erro" role="alert">{erroLocal ?? erro?.mensagem}</p> : null}
-      <SelectField label="Resultado" required placeholder="Selecione o resultado" value={resultado || undefined} disabled={salvando || enviando} onChange={setResultado} options={[
-        { value: "Cliente interessado", label: "Cliente interessado", icon: <Target /> },
-        { value: "Sem interesse", label: "Sem interesse", icon: <Target /> },
-        { value: "Não atendido", label: "Não atendido", icon: <Target /> },
-        { value: "Retornar depois", label: "Retornar depois", icon: <Target /> },
-      ]} />
-      <label className={styles.upload}><Upload size={16} aria-hidden="true" /><strong>{enviando ? "Enviando evidência…" : evidencia ? "Substituir evidência" : "Anexar evidência"}</strong><span>{evidencia?.nome ?? "Registro do primeiro contato"}</span><input type="file" accept={FORMATOS_DOCUMENTO} disabled={salvando || enviando} onChange={(evento) => { const arquivo = evento.target.files?.[0]; evento.target.value = ""; if (arquivo) void anexar(arquivo); }} /></label>
-      {evidencia ? <button type="button" className={styles.remover} disabled={salvando || enviando} onClick={() => setEvidencia(null)}>Desvincular evidência</button> : null}
-    </form>
-  </Dialog>{confirmarSaida ? <Dialog title="Descartar atendimento?" description="O resultado não será salvo. A evidência já enviada continuará nos documentos do lead." variant="danger" onClose={() => setConfirmarSaida(false)} cancelText="Continuar editando" cancelAutoFocus
-    footer={<Button variant="danger" onClick={aoFechar}>Descartar e fechar</Button>}><p>Deseja sair sem concluir o contato?</p></Dialog> : null}</>;
+  async function concluir() {
+    setErroLocal(null);
+    try {
+      const dados = prepararConclusaoDoContato(resultado, evidencia ? [evidencia.id] : [], enviando);
+      if (await aoConcluir(dados)) aoFechar();
+    } catch (falha) { setErroLocal(falha instanceof Error ? falha.message : "Confira os dados informados."); }
+  }
+
+  const mensagemDeErro = erroLocal ?? erro?.mensagem;
+  return <>
+    <ModalSolar titulo="Atendimento inicial" descricao={`Registre o resultado do primeiro\ncontato com ${nomeLead}.`} icone={Phone}
+      aoFechar={pedirSaida} rotuloDaAcao={salvando ? "Concluindo…" : "Concluir contato"} iconeDaAcao={Check} aoConfirmar={() => void concluir()} acaoDesabilitada={enviando} ocupado={salvando}>
+      <ListaSolar>
+        <LinhaSolar titulo="Primeiro contato" detalhe={`Prazo: ${SOLAR_PROCESS_TASKS.atendimento.businessDays} dias úteis, até 18h`}
+          selo={{ texto: atividade.currentRound.status === "doing" ? "Em andamento" : "Em aberto", tom: "ambar" }} />
+      </ListaSolar>
+      {mensagemDeErro ? <ErroSolar>{mensagemDeErro}</ErroSolar> : null}
+      <SelecaoSolar rotulo="Resultado" icone={Target} valor={resultado} aoAlterar={setResultado} opcoes={RESULTADOS} placeholder="Selecione o resultado" desabilitado={salvando || enviando} />
+      <AnexoSolar titulo={enviando ? "Enviando evidência…" : evidencia ? "Substituir evidência" : "Anexar evidência"} detalhe={evidencia?.nome ?? "Registro do primeiro contato"}
+        icone={Upload} aceita={FORMATOS_DOCUMENTO} desabilitado={salvando || enviando} aoEscolher={([arquivo]) => { if (arquivo) void anexar(arquivo); }} />
+    </ModalSolar>
+    {confirmarSaida ? <DescartarSolar titulo="Descartar atendimento?" mensagem="O resultado não será salvo. A evidência já enviada continuará nos documentos do lead." aoDescartar={aoFechar} aoVoltar={() => setConfirmarSaida(false)} /> : null}
+  </>;
 }

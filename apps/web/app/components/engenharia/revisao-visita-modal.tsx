@@ -1,13 +1,13 @@
 "use client";
 
 import { ArrowUpRight, CircleAlert, MessageSquare, SlidersHorizontal } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button, Dialog, SelectField, TextField } from "../ui";
-import modal from "../pipelines/atendimento-inicial.module.css";
-import lista from "../pipelines/cotacoes-proposta.module.css";
-import styles from "./assinaturas-visita.module.css";
+import { CampoSolar, SelecaoSolar } from "../pipelines/campos-solar";
+import { DescartarSolar } from "../pipelines/descartar-solar";
+import { ErroSolar, FormularioSolar, LinhaSolar, ListaSolar, ModalSolar } from "../pipelines/modal-solar";
 
+/** Revisão após visita (lado da Engenharia) — Figma 245:117660 (desktop) / 245:117747 (mobile). */
 export function RevisaoVisitaModal({ codigo, ocupado, erro, aoFechar, aoConcluir }: {
   codigo: string; ocupado: boolean; erro: string | null; aoFechar: () => void;
   aoConcluir: (alteracao: string, justificativa: string) => void;
@@ -17,19 +17,27 @@ export function RevisaoVisitaModal({ codigo, ocupado, erro, aoFechar, aoConcluir
   const [justificativa, setJustificativa] = useState("");
   const [validacao, setValidacao] = useState("");
   const [confirmar, setConfirmar] = useState(false);
+  const formulario = useId();
   const alteracao = tipo === "outra" ? outra : tipo;
   function fechar() { if (ocupado) return; if (tipo || outra || justificativa) setConfirmar(true); else aoFechar(); }
-  return typeof document === "undefined" ? null : createPortal(<><Dialog title="Revisão após visita" description="A vistoria alterou o escopo. Volte à proposta para revisar a versão vigente." icon={<CircleAlert />} size="estreita" className={`${modal.dialogo} ${styles.dialogo} ${lista.revisao}`} saidaAnimada={false} onClose={fechar}
-    footer={<Button icon={<ArrowUpRight />} disabled={ocupado} onClick={() => {
-      if (!alteracao.trim() || !justificativa.trim()) { setValidacao("Informe a alteração e a justificativa."); return; }
-      aoConcluir(alteracao.trim(), justificativa.trim());
-    }}>{ocupado ? "Concluindo…" : "Revisar proposta"}</Button>}>
-    <div className={styles.conteudo}>
-      {erro || validacao ? <p role="alert" className="aviso aviso--erro">{erro || validacao}</p> : null}
-      <SelectField label="Alteração" value={tipo || undefined} disabled={ocupado} placeholder="Selecione" placeholderIcon={<SlidersHorizontal />} onChange={setTipo} options={[{ value: "Kit e preço", label: "Kit e preço", icon: <SlidersHorizontal /> }, { value: "outra", label: "Outra alteração", icon: <SlidersHorizontal /> }]} />
-      {tipo === "outra" ? <TextField label="Qual alteração?" maxLength={200} value={outra} disabled={ocupado} onChange={(evento) => setOutra(evento.target.value)} /> : null}
-      <TextField label="Justificativa" leadingIcon={<MessageSquare size={20} />} maxLength={2000} value={justificativa} disabled={ocupado} onChange={(evento) => setJustificativa(evento.target.value)} placeholder="Descreva o motivo" />
-      <div className={lista.lista}><div className={lista.linha}><div><strong>Proposta da {codigo}</strong><span>Manter no histórico</span></div><span className={lista.selo}>Revisar</span></div></div>
-    </div>
-  </Dialog>{confirmar ? <Dialog title="Descartar alteração?" description="A alteração e a justificativa ainda não foram salvas." variant="danger" cancelText="Continuar editando" onClose={() => setConfirmar(false)} footer={<Button variant="danger" onClick={aoFechar}>Descartar</Button>}><p>Deseja voltar sem salvar?</p></Dialog> : null}</>, document.body);
+  function concluir() {
+    if (!alteracao.trim() || !justificativa.trim()) { setValidacao("Informe a alteração e a justificativa."); return; }
+    aoConcluir(alteracao.trim(), justificativa.trim());
+  }
+  return typeof document === "undefined" ? null : createPortal(<>
+    <ModalSolar titulo="Revisão após visita" descricao={"A vistoria alterou o escopo. Volte à\nproposta para revisar a versão vigente."} icone={CircleAlert} tom="aviso" aoFechar={fechar}
+      formulario={formulario} rotuloDaAcao={ocupado ? "Concluindo…" : "Revisar proposta"} iconeDaAcao={ArrowUpRight} ocupado={ocupado}>
+      <FormularioSolar id={formulario} aoEnviar={concluir}>
+        {erro || validacao ? <ErroSolar>{erro || validacao}</ErroSolar> : null}
+        <SelecaoSolar rotulo="Alteração" icone={SlidersHorizontal} valor={tipo} aoAlterar={setTipo} desabilitado={ocupado} placeholder="Selecione"
+          opcoes={[{ value: "Kit e preço", label: "Kit e preço" }, { value: "outra", label: "Outra alteração" }]} />
+        {tipo === "outra" ? <CampoSolar rotulo="Qual alteração?" valor={outra} aoAlterar={setOutra} maxLength={200} desabilitado={ocupado} /> : null}
+        <CampoSolar rotulo="Justificativa" icone={MessageSquare} valor={justificativa} aoAlterar={setJustificativa} maxLength={2000} desabilitado={ocupado} placeholder="Descreva o motivo" />
+        <ListaSolar>
+          <LinhaSolar titulo={`Proposta da ${codigo}`} detalhe="Manter no histórico" selo={{ texto: "Revisar", tom: "ambar" }} />
+        </ListaSolar>
+      </FormularioSolar>
+    </ModalSolar>
+    {confirmar ? <DescartarSolar titulo="Descartar alteração?" mensagem="A alteração e a justificativa ainda não foram salvas." aoDescartar={aoFechar} aoVoltar={() => setConfirmar(false)} /> : null}
+  </>, document.body);
 }

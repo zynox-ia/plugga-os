@@ -40,7 +40,7 @@ test("conclui atendimento solar com evidência e avança o negócio", async ({ p
     await modal.getByRole("button", { name: "Cancelar", exact: true }).click();
     const descarte = page.getByRole("dialog", { name: "Descartar atendimento?" });
     await expect(descarte).toBeVisible();
-    await descarte.getByRole("button", { name: "Continuar editando" }).click();
+    await descarte.getByRole("button", { name: "Voltar" }).click();
     await expect(modal.getByLabel(/Resultado/)).toContainText("Cliente interessado");
     await page.screenshot({ path: testInfo.outputPath("atendimento-inicial-desktop.png") });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -87,7 +87,7 @@ test("conclui atendimento solar com evidência e avança o negócio", async ({ p
     await expect(qualificacaoModal.getByRole("alert")).toContainText("Anexe a conta de energia");
     await qualificacaoModal.locator('input[type="file"]').setInputFiles({ name: "conta-sintetica.png", mimeType: "image/png", buffer: Buffer.concat([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a3sAAAAASUVORK5CYII=", "base64"), Buffer.from([1])]) });
     await expect(qualificacaoModal.getByText("conta-sintetica.png")).toBeVisible();
-    await qualificacaoModal.locator(".ui-dialog-body").evaluate((elemento) => { elemento.scrollTop = 0; });
+    await qualificacaoModal.getByLabel(/Tipo de instalação/).scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("qualificacao-mobile.png") });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: testInfo.outputPath("qualificacao-desktop.png") });

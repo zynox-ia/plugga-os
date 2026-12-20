@@ -4,12 +4,14 @@ import { ASSINATURA_MAX_BYTES, type OrdemDeServico, type TipoAssinaturaVisitaSol
 import { Check, Pencil, Target } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { Button, Dialog, SelectField, TextField } from "../ui";
-import modal from "../pipelines/atendimento-inicial.module.css";
-import lista from "../pipelines/cotacoes-proposta.module.css";
+import { Button, Dialog, TextField } from "../ui";
+import { SelecaoSolar } from "../pipelines/campos-solar";
+import { AcaoTracejadaSolar, ErroSolar, LinhaSolar, ListaSolar, ModalSolar } from "../pipelines/modal-solar";
 import styles from "./assinaturas-visita.module.css";
 
 export type ResultadoVisita = "escopo_confirmado" | "escopo_alterado";
+
+/** Assinaturas da vistoria — Figma 245:117521 (desktop) / 245:117607 (mobile). */
 export function AssinaturasVisitaModal({ ordem, ocupado, erro, aoFechar, aoAssinar, aoConcluir }: {
   ordem: OrdemDeServico; ocupado: boolean; aoFechar: () => void;
   erro: string | null;
@@ -20,21 +22,22 @@ export function AssinaturasVisitaModal({ ordem, ocupado, erro, aoFechar, aoAssin
   const [assinando, setAssinando] = useState<TipoAssinaturaVisitaSolar | null>(null);
   const assinaturas = ordem.assinaturasVisita;
   return typeof document === "undefined" ? null : createPortal(<>
-    <Dialog title="Assinaturas da vistoria" description={`${ordem.codigo} · Visita técnica. As assinaturas são opcionais para concluir.`} icon={<Pencil />} size="estreita" className={`${modal.dialogo} ${styles.dialogo}`} saidaAnimada={false} onClose={aoFechar}
-      footer={<Button icon={<Check />} disabled={ocupado} onClick={() => aoConcluir(resultado)}>Concluir OS</Button>}>
-      <div className={styles.conteudo}>
-        {erro ? <p role="alert" className="aviso aviso--erro">{erro}</p> : null}
-        <SelectField label="Resultado" value={resultado} onChange={(valor) => setResultado(valor as ResultadoVisita)} placeholderIcon={<Target />} options={[{ value: "escopo_confirmado", label: "Escopo confirmado", icon: <Target /> }, { value: "escopo_alterado", label: "Escopo alterado", icon: <Target /> }]} disabled={ocupado} />
-        <div className={lista.lista}><div className={lista.linha}><div><strong>Checklist e fotos</strong><span>{ordem.checklistVisita ? "4 verificações" : "Checklist pendente"} e {ordem.fotos.length} foto(s)</span></div><span className={lista.selo}>{ordem.checklistVisita ? "Completo" : "Pendente"}</span></div></div>
-        {(["tecnico", "representante"] as const).map((papel) => {
-          const pessoa = papel === "tecnico" ? ordem.tecnico?.nome ?? "responsável pela visita" : ordem.contatoVisita || "representante do lead";
-          const existente = assinaturas?.[papel];
-          return <button key={papel} type="button" className={`${modal.upload} ${styles.assinatura}`} disabled={ocupado} onClick={() => setAssinando(papel)}>
-            <Pencil size={16} aria-hidden="true" /><strong>{existente ? "Assinatura registrada" : `Assinatura de ${pessoa}`}</strong><span>{papel === "tecnico" ? "Responsável pela visita" : "Representante do lead"}{existente ? " · toque para substituir" : " · opcional"}</span>
-          </button>;
-        })}
-      </div>
-    </Dialog>
+    <ModalSolar titulo="Assinaturas da vistoria" descricao={`${ordem.codigo} · Visita técnica.\nAs assinaturas são opcionais para concluir.`} icone={Pencil} aoFechar={aoFechar}
+      rotuloDaAcao="Concluir OS" iconeDaAcao={Check} aoConfirmar={() => aoConcluir(resultado)} ocupado={ocupado}>
+      {erro ? <ErroSolar>{erro}</ErroSolar> : null}
+      <SelecaoSolar rotulo="Resultado" icone={Target} valor={resultado} aoAlterar={(valor) => setResultado(valor as ResultadoVisita)} desabilitado={ocupado}
+        opcoes={[{ value: "escopo_confirmado", label: "Escopo confirmado" }, { value: "escopo_alterado", label: "Escopo alterado" }]} />
+      <ListaSolar>
+        <LinhaSolar titulo="Checklist e fotos" detalhe={`${ordem.checklistVisita ? "4 verificações" : "Checklist pendente"} e ${ordem.fotos.length} foto(s)`} selo={{ texto: ordem.checklistVisita ? "Completo" : "Pendente", tom: ordem.checklistVisita ? "verde" : "ambar" }} />
+      </ListaSolar>
+      {(["tecnico", "representante"] as const).map((papel) => {
+        const pessoa = papel === "tecnico" ? ordem.tecnico?.nome ?? "responsável pela visita" : ordem.contatoVisita || "representante do lead";
+        const existente = assinaturas?.[papel];
+        return <AcaoTracejadaSolar key={papel} icone={Pencil} desabilitado={ocupado} aoClicar={() => setAssinando(papel)}
+          titulo={existente ? "Assinatura registrada" : `Assinatura de ${pessoa}`}
+          detalhe={`${papel === "tecnico" ? "Responsável pela visita" : "Representante do lead"}${existente ? " · toque para substituir" : " · opcional"}`} />;
+      })}
+    </ModalSolar>
     {assinando ? <CapturarAssinatura papel={assinando} ocupado={ocupado} aoFechar={() => setAssinando(null)} aoSalvar={async (imagem) => { const salva = await aoAssinar(assinando, imagem); if (salva) setAssinando(null); return salva; }} /> : null}
   </>, document.body);
 }

@@ -1,0 +1,148 @@
+/* Campos dos pop-ups Solar — Plugga/Campo 46:309 (rótulo 14/20 600; caixa 46 px, borda 1 #AFC2C2, raio 12, padding 12 16, gap 12). */
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  font-family: var(--font-base), sans-serif;
+}
+
+.rotulo {
+  color: #003333;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.caixa {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  padding: 12px 16px;
+  border: 1px solid #afc2c2;
+  border-radius: 12px;
+  color: #003333;
+  background: #ffffff;
+  font: 400 14px/20px var(--font-base), sans-serif;
+  text-align: left;
+  cursor: text;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+button.caixa { cursor: pointer; outline: 0; }
+
+.caixa:hover:not([data-desabilitado]) { border-color: #8ca6a6; }
+
+div.caixa:focus-within,
+button.caixa:focus-visible,
+.caixa[data-state="open"] {
+  border-color: #00af88;
+  box-shadow: 0 0 0 3px rgba(0, 175, 136, 0.14);
+}
+
+.caixa[data-invalido="true"] { border-color: #b42318; }
+div.caixa[data-invalido="true"]:focus-within,
+button.caixa[data-invalido="true"]:focus-visible { box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.12); }
+.caixa[data-desabilitado],
+.caixa:disabled { cursor: not-allowed; background: #f7fbfb; }
+.caixa[data-desabilitado] .entrada { cursor: not-allowed; }
+
+.icone { flex: none; color: #596e6e; }
+
+.entrada {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: #003333;
+  background: transparent;
+  font: 400 14px/20px var(--font-base), sans-serif;
+}
+
+/* O sufixo ("kWh/mês") fica colado ao valor, como no Figma. */
+.entrada[data-com-sufixo="true"] {
+  flex: 0 1 auto;
+  field-sizing: content;
+  min-width: 1ch;
+  max-width: 100%;
+}
+
+.entrada::placeholder { color: #8ca6a6; opacity: 1; }
+.entrada:disabled { color: #596e6e; }
+.entrada::-webkit-calendar-picker-indicator { display: none; }
+
+.sufixo { flex: none; color: #003333; font-size: 14px; line-height: 20px; margin-left: -8px; }
+
+.erro { margin: 0; color: #b42318; font-size: 12px; font-weight: 400; line-height: 18px; }
+
+/* ---------- Seleção ---------- */
+
+.valorDaSelecao {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.placeholder { color: #8ca6a6; }
+
+.gatilhoDaData {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: #596e6e;
+  background: transparent;
+  cursor: pointer;
+}
+
+.gatilhoDaData:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* Menu: Plugga/Menu de ações (343:276920) — pad 8, raio 14, borda #CADCDB; itens 13/15,6 pad 8 10 raio 10. */
+.menu {
+  z-index: 60;
+  width: var(--radix-select-trigger-width);
+  max-height: min(280px, var(--radix-select-content-available-height));
+  overflow: hidden;
+  border: 1px solid #cadcdb;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 12px 24px rgba(0, 20, 20, 0.14);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+}
+
+.menuViewport { display: flex; flex-direction: column; gap: 2px; padding: 8px; }
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  color: #003333;
+  font: 400 13px/15.6px var(--font-base), sans-serif;
+  outline: 0;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 140ms ease;
+}
+
+.item[data-highlighted] { background: rgba(0, 175, 136, 0.08); }
+.item[data-state="checked"] { color: #007c5f; background: rgba(0, 175, 136, 0.08); }
+.item[data-disabled] { opacity: 0.45; cursor: not-allowed; }
+.itemMarca { display: inline-flex; flex: none; color: #007c5f; }
+.menuVazio { margin: 0; padding: 8px 10px; color: #596e6e; font-size: 13px; line-height: 15.6px; }
