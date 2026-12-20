@@ -5,13 +5,11 @@ import { HardHat, Kanban, List, Settings, Tag, Workflow, Zap, type LucideIcon } 
 import { useId, useState, type ReactNode } from "react";
 
 import { EMPRESAS_POR_ID } from "../../lib/organizacao";
-import { CORES, fundoDaCor, NOME_DA_COR, novaChave, type Rascunho } from "../../lib/pipelines";
-import { Button } from "../ui/button";
-import { IconPlus } from "../ui/icons";
+import { CORES, fundoDaCor, NOME_DA_COR, type Rascunho } from "../../lib/pipelines";
 import estilos from "./configurar-pipelines.module.css";
 import { EtapasDoPipeline } from "./etapas-do-pipeline";
 import { EtiquetasDoPipeline } from "./etiquetas-do-pipeline";
-import { SecaoCamposDoPipeline } from "./secao-campos-do-pipeline";
+import { CamposPropriosDoPipeline } from "./campos-proprios-do-pipeline";
 import { SecaoProcessoSolar } from "./secao-processo-solar";
 
 type Aba = "geral" | "etapas" | "etiquetas" | "campos" | "processo";
@@ -86,16 +84,12 @@ export function EditorDePipeline({
             />
           ) : aba === "etapas" ? (
             <EtapasDoPipeline rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} negociosPorEtapa={negociosPorEtapa} />
+          ) : aba === "campos" ? (
+            <CamposPropriosDoPipeline rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} />
           ) : aba === "etiquetas" ? (
             <EtiquetasDoPipeline rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} usoDasEtiquetas={usoDasEtiquetas} />
           ) : (
-            <ConteudoAnterior
-              aba={aba}
-              rascunho={rascunho}
-              aoAlterar={aoAlterar}
-              erros={erros}
-              processoSolar={processoSolar}
-            />
+            <AbaProcesso rascunho={rascunho} processoSolar={processoSolar} />
           )}
         </section>
       </div>
@@ -227,30 +221,10 @@ function Campo({
   );
 }
 
-/** Conteúdo das abas ainda não portadas do Figma (02B–02D e Processo). */
-function ConteudoAnterior({
-  aba,
-  rascunho,
-  aoAlterar,
-  erros,
-  processoSolar,
-}: PropsDaSecao & {
-  aba: "campos" | "processo";
+/** Aba Processo (só pipelines com o processo Solar): fora do Figma 02, segue no desenho próprio. */
+function AbaProcesso({ rascunho, processoSolar }: {
+  rascunho: Rascunho;
   processoSolar?: { alteracoesPendentes: boolean; aoAtivado: () => Promise<void> };
 }) {
-  return (
-    <div className={`ui-dialog--config-pipelines ${estilos.conteudoAnterior}`}>
-      {aba === "campos" ? <div className="config-resumo-secao">
-        <div><strong>{`${rascunho.fields.length} campos próprios`}</strong>
-          <p>Aparecem na ficha do negócio nesta ordem</p></div>
-        <Button variant="primary" size="sm" icon={<IconPlus />} disabled={rascunho.fields.length >= 40} onClick={() => {
-          aoAlterar({ fields: [...rascunho.fields, { chave: novaChave(), name: "", type: "text", options: [], showOnCard: false, showInList: false }] });
-        }}>
-          Adicionar campo
-        </Button>
-      </div> : null}
-      {aba === "campos" ? <SecaoCamposDoPipeline rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} /> : null}
-      {aba === "processo" && processoSolar ? <SecaoProcessoSolar rascunho={rascunho} alteracoesPendentes={processoSolar.alteracoesPendentes} aoAtivado={processoSolar.aoAtivado} /> : null}
-    </div>
-  );
+  return processoSolar ? <SecaoProcessoSolar rascunho={rascunho} alteracoesPendentes={processoSolar.alteracoesPendentes} aoAtivado={processoSolar.aoAtivado} /> : null;
 }

@@ -1,0 +1,570 @@
+/* ==========================================================================
+   CRM / 02D · Configurar pipelines · Campos
+   Desktop 271:378528 · Mobile 271:378555 (arquivo Plugga OS — Design)
+   Syne em tudo, exceto o total de campos: Zalando Sans Expanded 18 / 500.
+   (No Figma o título "Adicionar rápido" está marcado como Inter; o resto do
+   CRM é Syne, então segue Syne.)
+   ========================================================================== */
+
+.secao {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.somenteLeitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Resumo (271:378529): 64 px, pad 12 16 ---------- */
+
+.resumo {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 64px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: #eff9f9;
+}
+
+.resumoTexto {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.resumoTexto strong {
+  color: #003333;
+  font-family: var(--font-display), sans-serif;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 21.8px;
+  white-space: nowrap;
+}
+
+.resumoTexto span {
+  overflow: hidden;
+  color: #596e6e;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adicionar {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 20px;
+  border: 1px solid #cadcdb;
+  border-radius: 12px;
+  color: #003333;
+  background: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.adicionar:hover:not(:disabled) { background: #eff9f9; }
+.adicionar:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.erro {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: #b42318;
+  font-size: 13px;
+  line-height: 15.7px;
+}
+
+.erro svg { flex: 0 0 16px; }
+
+/* ---------- Campos do pipeline (271:378534): borda, raio 18, pad 4 16 ---------- */
+
+.lista {
+  padding: 4px 16px;
+  border: 1px solid #cadcdb;
+  border-radius: 18px;
+  background: #ffffff;
+}
+
+/* Divisória por dentro da linha, como o traço do Figma (não soma altura). */
+.campo + .campo { box-shadow: inset 0 1px 0 #cadcdb; }
+.campo[data-arrastando] { opacity: 0.45; }
+.campo[data-alvo] { background: #eff9f9; }
+
+.linha {
+  display: grid;
+  grid-template-columns: 16px 38px minmax(0, 1fr) auto 26px;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 52px;
+}
+
+.alca {
+  display: grid;
+  place-items: center;
+  color: #596e6e;
+  cursor: grab;
+}
+
+.alca:active { cursor: grabbing; }
+
+.tipoIcone {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  color: #007c5f;
+  background: #e3f5ef;
+}
+
+.identidade {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.identidade strong,
+.identidade span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.identidade strong {
+  color: #003333;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 16.9px;
+}
+
+.identidade span {
+  color: #596e6e;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.5px;
+}
+
+.identidade:hover strong { color: #007c5f; }
+
+.identidade:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+/* Onde aparece (271:378535 · Quadro/Lista): 30 px, raio 8, pad 0 12 0 10; ligado = #E3F5EF + borda #00AF88. */
+.visibilidade {
+  display: flex;
+  gap: 6px;
+  width: 178px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px 0 10px;
+  border: 1px solid #cadcdb;
+  border-radius: 8px;
+  color: #596e6e;
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.chip svg { flex: 0 0 14px; }
+.chip:hover { border-color: #00af88; }
+
+.chip[aria-pressed="true"] {
+  border-color: #00af88;
+  color: #003333;
+  background: #e3f5ef;
+  font-weight: 600;
+}
+
+.chip:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+.maisAcoes {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 8px;
+  color: #003333;
+  background: rgba(255, 255, 255, 0.62);
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.maisAcoes:hover,
+.maisAcoes[data-state="open"] { background: #eff9f9; }
+
+.maisAcoes:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+/* ---------- Edição aberta (sem desenho no Figma: Plugga/Campo 46:309) ---------- */
+
+.edicao {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 2px 0 14px 66px;
+  padding: 14px;
+  border-radius: 14px;
+  background: #f7fbfb;
+}
+
+.edicaoGrade {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.campoDs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.campoDs label {
+  color: #003333;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.caixa {
+  width: 100%;
+  height: 46px;
+  padding: 0 16px;
+  border: 1px solid #afc2c2;
+  border-radius: 12px;
+  outline: 0;
+  color: #003333;
+  background: #ffffff;
+  font: 400 14px/20px var(--font-base), sans-serif;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.caixa::placeholder { color: #8ca6a6; opacity: 1; }
+.caixa:hover:not(:disabled) { border-color: #8ca6a6; }
+
+.caixa:focus {
+  border-color: #00af88;
+  box-shadow: 0 0 0 3px rgba(0, 175, 136, 0.14);
+}
+
+.caixa:disabled { color: #596e6e; background: #f3f6f6; cursor: not-allowed; }
+
+.selecao {
+  padding-right: 40px;
+  background: #ffffff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23596E6E' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center;
+  appearance: none;
+  cursor: pointer;
+}
+
+.selecao:disabled { background-color: #f3f6f6; }
+
+.aviso {
+  color: #596e6e;
+  font-size: 12px;
+  line-height: 14.5px;
+}
+
+.opcoes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.opcao {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  align-items: end;
+  gap: 8px;
+}
+
+.removerOpcao {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  color: #596e6e;
+  background: transparent;
+  cursor: pointer;
+}
+
+.removerOpcao:hover:not(:disabled) { color: #b42318; background: #fdecea; }
+.removerOpcao:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.removerOpcao:focus-visible,
+.adicionarOpcao:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+.adicionarOpcao {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px 0 10px;
+  border: 1px solid #afc2c2;
+  border-radius: 8px;
+  color: #003333;
+  background: #ffffff;
+  font-size: 13px;
+  line-height: 15.7px;
+  cursor: pointer;
+}
+
+.adicionarOpcao svg { color: #007c5f; }
+.adicionarOpcao:hover:not(:disabled) { background: #eff9f9; }
+.adicionarOpcao:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ---------- Adicionar rápido (271:378538) ---------- */
+
+.rapido {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid #afc2c2;
+  border-radius: 16px;
+}
+
+.rapidoTopo {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin: 0;
+}
+
+.rapidoTopo strong {
+  color: #003333;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.7px;
+}
+
+.rapidoTopo span {
+  color: #596e6e;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.5px;
+}
+
+.rapidoTipos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tipoRapido {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px 0 10px;
+  border: 1px solid #afc2c2;
+  border-radius: 8px;
+  color: #003333;
+  background: #ffffff;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.7px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.tipoRapido:hover:not(:disabled) { background: #eff9f9; }
+.tipoRapido:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.tipoRapido:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+.tipoRapidoIcone { display: grid; place-items: center; color: #007c5f; }
+
+/* ---------- Menu de ações (Plugga/Menu de ações 343:276920) ---------- */
+
+.menu {
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 220px;
+  padding: 8px;
+  border: 1px solid #cadcdb;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 12px 24px rgba(0, 20, 20, 0.14);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+}
+
+.menuDivisor {
+  height: 1px;
+  margin: 2px 0;
+  background: #e3eceb;
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  color: #003333;
+  background: transparent;
+  font: 400 13px/15.6px var(--font-base), sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.menuItem svg { flex: 0 0 18px; color: #596e6e; }
+.menuItem:hover:not(:disabled) { background: rgba(0, 175, 136, 0.08); }
+.menuItem:disabled { opacity: 0.45; cursor: not-allowed; }
+.menuItem:focus-visible { outline: 0; background: rgba(0, 175, 136, 0.08); }
+
+.menuPerigo,
+.menuPerigo svg { color: #b42318; }
+.menuPerigo:hover:not(:disabled) { background: #fdecea; }
+
+/* ---------- Mobile (271:378555) ---------- */
+
+@media (max-width: 768px) {
+  .secao { gap: 12px; }
+
+  .resumo {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .adicionar { width: 100%; }
+
+  .lista { padding: 2px 12px; }
+
+  .linha {
+    grid-template-columns: 16px 38px minmax(0, 1fr) 26px;
+    grid-template-areas:
+      "alca icone nome mais"
+      "alca icone onde mais";
+    column-gap: 10px;
+    row-gap: 6px;
+    min-height: 66px;
+    padding: 10px 0;
+  }
+
+  .alca { grid-area: alca; }
+  .tipoIcone { grid-area: icone; }
+  .identidade { grid-area: nome; }
+  .identidade span { display: none; }
+  .visibilidade { grid-area: onde; gap: 4px; width: auto; }
+  .maisAcoes { grid-area: mais; }
+
+  .chip {
+    height: 22px;
+    gap: 4px;
+    padding: 0 6px;
+    border-radius: 6px;
+    font-size: 11px;
+    line-height: 13.3px;
+  }
+
+  .chip svg { width: 12px; height: 12px; flex-basis: 12px; }
+
+  .edicao { margin: 0 0 12px; padding: 12px; }
+  .edicaoGrade { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+
+  .rapido {
+    gap: 12px;
+    padding: 14px;
+    border-color: #cadcdb;
+    background: #eff9f9;
+  }
+
+  .rapidoTopo strong { font-size: 14px; font-weight: 600; line-height: 16.9px; }
+  .rapidoTopo span { display: none; }
+
+  .rapidoTipos {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .tipoRapido {
+    grid-column: span 3;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    height: 82px;
+    min-width: 0;
+    padding: 8px 4px;
+    border-color: #cadcdb;
+    border-radius: 12px;
+    font-size: 12px;
+    line-height: 14.5px;
+  }
+
+  .tipoRapido:nth-child(n + 5) { grid-column: span 4; }
+
+  .tipoRapidoIcone {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: rgba(0, 175, 136, 0.16);
+  }
+
+  .tipoRapidoIcone svg { width: 18px; height: 18px; }
+}

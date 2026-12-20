@@ -8,12 +8,9 @@ import { enviar, type ErroDoFormulario } from "../../lib/clientes";
 import { EMPRESAS_POR_ID } from "../../lib/organizacao";
 import { conferirCamposAntesDeSalvar, fundoDaCor, mesclarPipelineAtual, mesmoConteudo, paraCriacao, paraEdicao, rascunhoDe, rascunhoNovo, type Rascunho } from "../../lib/pipelines";
 import { Modal } from "../modal";
-import { Button } from "../ui/button";
 import { PopupDeConfirmacao } from "../ui/popup-de-confirmacao";
 import { EditorDePipeline } from "./editor-de-pipeline";
-import estilosCampos from "./campos-do-pipeline.module.css";
 import estilos from "./configurar-pipelines.module.css";
-import "./configuracao-visual.css";
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
@@ -360,17 +357,17 @@ export function ConfiguracaoDePipelines({
       />
     ) : null}
     {confirmandoRemocoes ? (
-      <Modal rotulo="Excluir campos preenchidos?" aoFechar={() => setConfirmandoRemocoes(null)}>
-        <div className={estilosCampos.confirmacao}>
-          <h2>Excluir campos preenchidos?</h2>
-          <p>Confira as contagens atuais. Ao salvar, os valores destes campos serão removidos. O histórico anterior será preservado.</p>
-          <ul>{confirmandoRemocoes.map((campo) => <li key={campo.id}>“{campo.name}”: {plural(campo.valueCount, "negócio", "negócios")}</li>)}</ul>
-          <div className={estilosCampos.acoes}>
-            <Button variant="secondary" autoFocus onClick={() => setConfirmandoRemocoes(null)}>Continuar editando</Button>
-            <Button variant="danger" onClick={() => { void salvar(confirmandoRemocoes.map((campo) => campo.id)); }}>Excluir campos e salvar</Button>
-          </div>
-        </div>
-      </Modal>
+      <PopupDeConfirmacao
+        titulo="Excluir campos preenchidos?"
+        mensagem="Confira as contagens atuais. Ao salvar, os valores destes campos saem dos negócios; o histórico anterior é preservado."
+        item={confirmandoRemocoes.map((campo) => `“${campo.name}”`).join(", ")}
+        detalheDoItem={confirmandoRemocoes.map((campo) => `${campo.name}: ${plural(campo.valueCount, "negócio", "negócios")}`).join(" · ")}
+        tom="perigo"
+        rotuloDoVoltar="Continuar editando"
+        rotuloDaAcao="Excluir campos e salvar"
+        aoConfirmar={() => { void salvar(confirmandoRemocoes.map((campo) => campo.id)); }}
+        aoVoltar={() => setConfirmandoRemocoes(null)}
+      />
     ) : null}
   </>);
 }

@@ -517,8 +517,10 @@
   mask-image: none;
 }
 
-/* Aba Etapas (271:378036): 18 px de respiro em cima, como no Figma. */
-.rolagem[data-aba="etapas"] { padding-top: 18px; }
+/* Etapas, Etiquetas e Campos (271:378036, 271:378278, 271:378528): 18 px de respiro em cima, como no Figma. */
+.rolagem[data-aba="etapas"],
+.rolagem[data-aba="etiquetas"],
+.rolagem[data-aba="campos"] { padding-top: 18px; }
 
 .geral {
   display: grid;
@@ -762,9 +764,6 @@
   outline: 2px solid #007c5f;
   outline-offset: 2px;
 }
-
-/* Abas ainda não portadas: mantêm o conteúdo anterior. */
-.conteudoAnterior { display: block; }
 
 /* ---------- Rodapé (271:377792) ---------- */
 

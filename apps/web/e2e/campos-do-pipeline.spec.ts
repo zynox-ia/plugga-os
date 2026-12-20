@@ -76,6 +76,8 @@ test("campos próprios persistem por tipo, aparecem no quadro e exigem confirma�
     const segundoCampo = config.getByRole("region", { name: "Campo 2: Preço", exact: true });
     await campoInicial.locator('[title="Arraste para reordenar"]').dragTo(segundoCampo);
     await expect(config.getByRole("region", { name: "Campo 2: Consumo", exact: true })).toBeVisible();
+    // Figma 02D: subir, descer e excluir ficam no menu "Mais ações" do campo.
+    await config.getByRole("button", { name: "Ações do campo Consumo", exact: true }).click();
     await config.getByRole("button", { name: "Subir campo Consumo", exact: true }).click();
     await expect(config.getByRole("region", { name: "Campo 1: Consumo", exact: true })).toBeVisible();
     await page.setViewportSize({ width: 320, height: 844 });
@@ -93,11 +95,13 @@ test("campos próprios persistem por tipo, aparecem no quadro e exigem confirma�
     await expect(consumo.getByLabel("Nome do campo", { exact: false })).toHaveValue("Consumo");
     await editarConsumo.click();
     await expect(consumo.getByLabel("Nome do campo", { exact: false })).toHaveCount(0);
+    await config.getByRole("button", { name: "Ações do campo Consumo", exact: true }).click();
     await config.getByRole("button", { name: "Excluir campo Consumo", exact: true }).click();
     const confirmacao = page.getByRole("dialog", { name: "Excluir campo preenchido?", exact: true });
     await expect(confirmacao).toContainText("1 negócio");
     await confirmacao.getByRole("button", { name: "Cancelar", exact: true }).click();
     await expect(consumo).toBeVisible();
+    await config.getByRole("button", { name: "Ações do campo Consumo", exact: true }).click();
     await config.getByRole("button", { name: "Excluir campo Consumo", exact: true }).click();
     await confirmacao.getByRole("button", { name: "Excluir campo e valores", exact: true }).click();
     const gravacao = page.waitForResponse((resposta) => resposta.request().method() === "PUT" && resposta.url().endsWith(`/api/pipelines/${pipeline.id}`));
