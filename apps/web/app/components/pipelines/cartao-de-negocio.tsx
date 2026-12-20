@@ -140,7 +140,7 @@ export function MenuDoNegocio({
                       <Pencil {...ICONE} /> Editar lead
                     </button>
                   ) : null}
-                  {acoes.registrarContato ? (
+                  {acoes.registrarContato && negocio.status === "open" ? (
                     <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.registrarContato?.(negocio))}>
                       <MessageSquarePlus {...ICONE} /> Registrar contato
                     </button>
@@ -179,7 +179,7 @@ export function MenuDoNegocio({
                 <>
                   {acoes.escolherEtapa ? (
                     <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.escolherEtapa?.(negocio))}>
-                      <Kanban {...ICONE} /> Mover para etapa
+                      <Kanban {...ICONE} /> Mover negócio
                     </button>
                   ) : (
                     <>
@@ -212,9 +212,9 @@ export function MenuDoNegocio({
                 </>
               ) : null}
               {(aoVerLead || negocio.status === "open") && (acoes.reabrir || acoes.duplicar || acoes.arquivar) ? (
-                (negocio.status !== "open" && acoes.reabrir) || acoes.duplicar || acoes.arquivar ? <span className={menuEstilos.divisor} role="separator" /> : null
+                (negocio.status === "lost" && acoes.reabrir) || acoes.duplicar || acoes.arquivar ? <span className={menuEstilos.divisor} role="separator" /> : null
               ) : null}
-              {negocio.status !== "open" && acoes.reabrir ? (
+              {negocio.status === "lost" && acoes.reabrir ? (
                 <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.reabrir?.(negocio))}>
                   <RotateCcw {...ICONE} /> Reabrir negócio
                 </button>

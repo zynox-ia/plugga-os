@@ -73,9 +73,8 @@ test("cartão compacto preserva identificação e detalhes sem o bloco de invest
   const confirmarGanho = page.getByRole("dialog", { name: `Marcar como ${pipeline.wonLabel}`, exact: true });
   await expect(confirmarGanho.getByLabel("Deseja converter este lead em cliente?")).toBeChecked();
   await confirmarGanho.getByRole("button", { name: "Cancelar", exact: true }).click();
-  await expect(detalhes).toHaveCount(0);
-  await cartao.getByRole("button", { name: `Ver lead ${negocio.lead.name}`, exact: true }).focus();
-  await page.keyboard.press("Enter");
+  // Figma 03A: o pop-up abre por cima da ficha, que continua aberta ao cancelar.
+  await expect(confirmarGanho).toHaveCount(0);
   await expect(detalhes).toBeVisible();
   await cabecalho.getByRole("button", { name: "Mais ações do lead" }).click();
   await expect(cabecalho.getByRole("menuitem", { name: "Editar lead", exact: true })).toBeVisible();
@@ -102,7 +101,7 @@ test("cartão compacto preserva identificação e detalhes sem o bloco de invest
   await detalhes.getByRole("button", { name: "Editar perfil", exact: true }).click();
   await expect(detalhes.getByLabel(/^Nome \/ nome fantasia/)).toHaveValue(negocio.lead.name);
   await expect(detalhes.getByLabel("E-mail", { exact: true })).toHaveValue(negocio.lead.email!);
-  await expect(detalhes.getByLabel(/CPF|CNPJ|Documento/, { exact: true })).toHaveCount(0);
+  await expect(detalhes.getByRole("textbox", { name: /CPF|CNPJ|Documento/ })).toHaveCount(0);
   await abas.getByRole("tab", { name: "Oportunidade", exact: true }).click();
   await expect(detalhes.getByLabel(/^Investimento estimado/)).toHaveValue("65.000,00");
   await expect(detalhes.getByLabel("Previsão de fechamento", { exact: true })).toHaveValue("2099-12-31");

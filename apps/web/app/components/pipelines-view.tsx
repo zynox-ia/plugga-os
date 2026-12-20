@@ -20,7 +20,10 @@ import { RetornarEtapaSolar } from "./pipelines/retornar-etapa-solar";
 import { ehRetornoSolar } from "../lib/processo-solar";
 import { Icone } from "./pipelines/icones";
 import { EscolhaDeClienteNaConversao, SucessoDaConversao } from "./pipelines/modal-conversao-lead";
+import { MoverEtapaDoNegocio } from "./pipelines/mover-etapa";
 import { EditarLeadModal, NovoNegocio } from "./pipelines/novo-negocio";
+import { ReabrirNegocio } from "./pipelines/reabrir-negocio";
+import { RegistrarContatoDoNegocio } from "./pipelines/registrar-contato";
 import { NavegacaoPipelines } from "./pipelines/navegacao-pipelines";
 import { BarraRolagemMinimalista, QuadroDoPipeline, type AcoesDoNegocio } from "./pipelines/quadro-do-pipeline";
 import { TransferirNegocio } from "./pipelines/transferir-negocio";
@@ -94,9 +97,11 @@ export function PipelinesView({
   const [carregandoConfiguracao, setCarregandoConfiguracao] = useState(false);
   const [negocios, setNegocios] = useState(doServidor);
   const [criando, setCriando] = useState<{ etapaId?: string } | null>(null);
-  const [editandoLead, setEditandoLead] = useState<Deal | null>(null);
+  const [editandoLead, setEditandoLead] = useState<{ negocio: Deal; sobreFicha: boolean } | null>(null);
+  const [revisaoDaFicha, setRevisaoDaFicha] = useState(0);
   const [encerrando, setEncerrando] = useState<Encerramento | null>(null);
   const [retornando, setRetornando] = useState<{ negocio: Deal; etapaId: string; origem: DealTransitionOrigin } | null>(null);
+  const [acaoDoMenu, setAcaoDoMenu] = useState<{ tipo: "mover" | "contato" | "reabrir"; negocio: Deal } | null>(null);
   const [convertendo, setConvertendo] = useState<Conversao | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
@@ -178,7 +183,7 @@ export function PipelinesView({
 
   const acoes: AcoesDoNegocio = {
     abrirDetalhes: (negocio) => abrirDetalhes(negocio.id),
-    editarLead: (negocio) => setEditandoLead(negocio),
+    editarLead: (negocio, opcoes) => setEditandoLead({ negocio, sobreFicha: !!opcoes?.sobreFicha }),
     atualizar: (negocio) => aplicar([negocio]),
     async definirPrioridade(negocio, prioridade) {
       if (prioridadesPendentes.current.has(negocio.id)) return null;
@@ -226,6 +231,9 @@ export function PipelinesView({
     converter: (negocio, origem = "quadro") => { void converter(negocio, undefined, origem); },
     convertendoId: convertendo?.tipo === "enviando" || (convertendo?.tipo === "escolha" && convertendo.enviando) ? convertendo.negocio.id : null,
     novoNaEtapa: (etapaId) => setCriando({ etapaId }),
+    escolherEtapa: (negocio) => setAcaoDoMenu({ tipo: "mover", negocio }),
+    registrarContato: (negocio) => setAcaoDoMenu({ tipo: "contato", negocio }),
+    reabrir: (negocio) => setAcaoDoMenu({ tipo: "reabrir", negocio }),
     async emLote(ids: string[], action: BulkDealsAction) {
       const versions: Record<string, number> = {};
       for (const id of ids) {
@@ -244,6 +252,7 @@ export function PipelinesView({
 
   const concluir = (negocio: Deal) => {
     setEncerrando(null);
+    setRevisaoDaFicha((valor) => valor + 1);
     confirmado([negocio]);
   };
 
@@ -400,6 +409,8 @@ export function PipelinesView({
           usuarioId={usuario?.id ?? null}
           podeAtribuir={podeAtribuir}
           responsaveis={responsaveis}
+          negociosExistentes={negocios}
+          aoAbrirExistente={(existente) => { setCriando(null); abrirDetalhes(existente.id); }}
           aoCriar={(negocio) => {
             setCriando(null);
             if (negocio.pipelineId === selecionado.id) confirmado([negocio]);
@@ -411,19 +422,36 @@ export function PipelinesView({
 
       {editandoLead && selecionado ? (
         <EditarLeadModal
-          negocio={editandoLead}
+          negocio={editandoLead.negocio}
+          sobreFicha={editandoLead.sobreFicha}
           pipelines={ativos}
           pipelineInicial={selecionado}
           usuarioId={usuario?.id ?? null}
           podeAtribuir={podeAtribuir}
           responsaveis={responsaveis}
           aoAtualizar={(negocio) => {
+            if (editandoLead.sobreFicha) setRevisaoDaFicha((valor) => valor + 1);
             setEditandoLead(null);
             if (negocio.pipelineId === selecionado.id) confirmado([negocio]);
             else router.push(hrefDaVisao(negocio.pipelineId, visao));
           }}
           aoFechar={() => setEditandoLead(null)}
         />
+      ) : null}
+
+      {acaoDoMenu?.tipo === "mover" && selecionado ? (
+        <MoverEtapaDoNegocio
+          negocio={acaoDoMenu.negocio}
+          pipeline={selecionado}
+          aoMover={(etapaId, aoRecusar) => acoes.moverEtapa(acaoDoMenu.negocio, etapaId, undefined, "quadro", aoRecusar)}
+          aoFechar={() => setAcaoDoMenu(null)}
+        />
+      ) : null}
+      {acaoDoMenu?.tipo === "contato" && selecionado ? (
+        <RegistrarContatoDoNegocio negocio={acaoDoMenu.negocio} pipeline={selecionado} aoConcluir={concluir} aoFechar={() => setAcaoDoMenu(null)} />
+      ) : null}
+      {acaoDoMenu?.tipo === "reabrir" && selecionado ? (
+        <ReabrirNegocio negocio={acaoDoMenu.negocio} pipeline={selecionado} responsaveis={responsaveis} aoConcluir={concluir} aoFechar={() => setAcaoDoMenu(null)} />
       ) : null}
 
       {retornando && selecionado ? (
@@ -450,7 +478,7 @@ export function PipelinesView({
           aoFechar={() => { if (!conversaoPendente.current) fecharConversao(); }}
         />
       ) : null}
-      {leadSelecionadoId && selecionado ? <DetalhesDoLeadModal podeAtribuir={podeAtribuir} key={leadSelecionadoId} negocioId={leadSelecionadoId} pipeline={selecionado} responsaveis={responsaveis} acoes={acoes} aoFechar={() => abrirDetalhes(null)} /> : null}
+      {leadSelecionadoId && selecionado ? <DetalhesDoLeadModal podeAtribuir={podeAtribuir} key={leadSelecionadoId} revisaoExterna={revisaoDaFicha} negocioId={leadSelecionadoId} pipeline={selecionado} responsaveis={responsaveis} acoes={acoes} aoFechar={() => abrirDetalhes(null)} /> : null}
     </div>
   );
 }

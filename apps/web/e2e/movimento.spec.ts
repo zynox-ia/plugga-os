@@ -28,6 +28,8 @@ const vigiar = (page: Page) => page.evaluate(() => {
   (window as unknown as { entradas: string[] }).entradas = registro;
   new MutationObserver((mudancas) => {
     for (const m of mudancas) {
+      // O pop-up aberto pelo menu (ex.: "Mover negócio") tem entrada própria; o vigia é do quadro.
+      if ((m.target as HTMLElement).closest("dialog")) continue;
       const estilo = (m.target as HTMLElement).getAttribute("style") ?? "";
       if (/opacity: 0|translate\(|translate3d|scale\(/.test(estilo)) registro.push(estilo);
     }
@@ -77,7 +79,10 @@ test("o quadro entra uma vez e não volta a animar ao filtrar nem ao mover um ca
   // O servidor recusa: o cartão vai para a Etapa 2 e volta, sem persistir.
   await page.route("**/api/leads/*/etapa", (rota) => rota.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ message: "Recusado no teste" }) }));
   await corpo.locator("[data-cartao-id]").first().getByRole("button", { name: /^Ações de/ }).click();
-  await page.getByRole("menuitem", { name: "Etapa 2" }).click();
+  await page.getByRole("menuitem", { name: "Mover negócio" }).click();
+  // O pop-up "Mover negócio" já sugere a etapa seguinte (Etapa 2) e mostra a recusa do servidor.
+  const mover = page.getByRole("dialog", { name: "Mover negócio" });
+  await mover.getByRole("button", { name: "Confirmar mudança" }).click();
   // O Next tem o próprio anunciador de rota com role=alert; o filtro pega o aviso da tela.
   await expect(page.getByRole("alert").filter({ hasText: "Recusado no teste" })).toBeVisible();
   await expect(corpo.getByRole("article")).toHaveCount(12);

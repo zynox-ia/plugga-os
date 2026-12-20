@@ -118,7 +118,11 @@ test.describe("Negócios no quadro do pipeline (PLU-271)", () => {
       && response.request().method() === "POST"
       && response.status() === 200,
     );
-    await page.getByRole("menuitem", { name: "Proposta" }).click();
+    await page.getByRole("menuitem", { name: "Mover negócio" }).click();
+    // O pop-up sugere a etapa seguinte (Proposta); o destino é conferido antes de confirmar.
+    const mover = page.getByRole("dialog", { name: "Mover negócio" });
+    await expect(mover.getByRole("combobox", { name: "Destino" })).toContainText("Proposta");
+    await mover.getByRole("button", { name: "Confirmar mudança" }).click();
     await moverParaProposta;
     await expect(page.getByRole("region", { name: "Negócios em Proposta", exact: true }).getByRole("article", { name: `Lead ${titulo}`, exact: true })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
     await page.reload();
