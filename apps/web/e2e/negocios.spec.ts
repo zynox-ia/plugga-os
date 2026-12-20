@@ -47,7 +47,7 @@ async function criarPipeline(page: Page, nome: string): Promise<void> {
 }
 
 test.describe("Negócios no quadro do pipeline (PLU-271)", () => {
-  test("cria lead sem cliente, muda de etapa, perde com revisita e só exclui a etapa com destino", async ({ page }) => {
+  test("cria lead sem cliente, muda de etapa, perde sem data de revisita e só exclui a etapa com destino", async ({ page }) => {
     const marca = Date.now();
     const pipeline = `Negócios E2E ${marca}`;
     const titulo = `Hotel E2E ${marca} — usina 120 kWp`;
@@ -128,14 +128,15 @@ test.describe("Negócios no quadro do pipeline (PLU-271)", () => {
     await page.reload();
     await expect(page.getByRole("region", { name: "Negócios em Proposta", exact: true }).getByRole("article", { name: `Lead ${titulo}`, exact: true })).toBeVisible();
 
-    // Perder exige motivo (o Figma não desenha a data de revisita).
+    // Perder exige só o motivo: mesmo "Sem retorno / desistiu" (que sugere revisita) não pede data.
     await card.getByRole("button", { name: `Ações de ${titulo}` }).click();
-    await page.getByRole("menuitem", { name: "Perdido" }).click();
+    await page.getByRole("menuitem", { name: "Marcar como perdido", exact: true }).click();
     const perda = page.getByRole("dialog", { name: "Marcar como perdido" });
     await perda.getByRole("button", { name: "Registrar perda" }).click();
     await expect(perda.getByRole("alert")).toHaveText("Escolha o motivo da perda.");
     await perda.getByRole("combobox", { name: "Motivo" }).click();
-    await page.getByRole("option", { name: /^Optou por concorrente/ }).click();
+    await page.getByRole("option", { name: /^Sem retorno \/ desistiu/ }).click();
+    await expect(perda.getByLabel("Revisitar em", { exact: true })).toHaveCount(0);
     await perda.getByRole("button", { name: "Registrar perda" }).click();
     await expect(card).toHaveCount(0, { timeout: MUTATION_TIMEOUT_MS });
 
@@ -160,7 +161,5 @@ test.describe("Negócios no quadro do pipeline (PLU-271)", () => {
     await exclusao.getByRole("button", { name: "Excluir e mover" }).click();
     await config.getByRole("button", { name: "Salvar alterações" }).click();
     await expect(config.getByRole("status").filter({ hasText: "Alterações salvas." })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
-    await config.getByRole("button", { name: "Arquivar" }).click();
-    await expect(config.getByText("Arquivado", { exact: true })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
   });
 });

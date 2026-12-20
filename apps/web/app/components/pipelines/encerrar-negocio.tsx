@@ -4,14 +4,14 @@ import type { Deal, DealTransitionOrigin, Pipeline } from "@plugga/shared";
 import { useState, type ReactNode } from "react";
 
 import { enviar, type ErroDoFormulario } from "../../lib/clientes";
-import { hojeNoFuso, negocioConvertido, valorCurto } from "../../lib/negocios";
+import { negocioConvertido, valorCurto } from "../../lib/negocios";
 import { processoSolarAtivo } from "../../lib/processo-solar";
 import { CircleX, Flag, MessageSquare, X } from "lucide-react";
 
 import { Modal } from "../modal";
 import { Checkbox } from "../ui";
 import { PopupDeConfirmacao } from "../ui/popup-de-confirmacao";
-import { CampoSolar, DataSolar, SelecaoSolar } from "./campos-solar";
+import { CampoSolar, SelecaoSolar } from "./campos-solar";
 import { GanhoSolar } from "./ganho-solar";
 import { Icone } from "./icones";
 import { ErroSolar } from "./modal-solar";
@@ -95,25 +95,22 @@ function GanhoGenerico({ pipeline, negocio, origem = "quadro", aoConcluir, aoFec
 }
 
 /**
- * Perdido exige motivo. Se o motivo pede, a data para revisitar (o Figma não a desenha; sai quando a API aceitar a perda sem ela).
+ * Perdido exige só o motivo (a data de revisita não existe mais: a API aceita a perda sem ela).
  * Pop-up de confirmação (Figma 245:101153 desktop, 245:101233 mobile): ícone de perigo, motivo, observação.
  */
 export function PerdaDoNegocio({ pipeline, negocio, origem = "quadro", aoConcluir, aoFechar, sobreFicha = false }: Props & { /** Aberto por cima da ficha do lead (Figma 03A): fundo mais escuro. Também vale quando a origem é "ficha". */ sobreFicha?: boolean }) {
   const [motivoId, setMotivoId] = useState<string | null>(null);
-  const [revisita, setRevisita] = useState("");
   const [nota, setNota] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<ErroDoFormulario | null>(null);
   const motivo = pipeline.lossReasons.find((m) => m.id === motivoId) ?? null;
-  const hoje = hojeNoFuso();
 
   async function confirmar() {
     if (enviando) return;
     if (!motivo) return setErro({ mensagem: "Escolha o motivo da perda.", porCampo: { lossReasonId: "obrigatório" } });
-    if (motivo.asksRevisitDate && !revisita) return setErro({ mensagem: "Este motivo pede a data para revisitar.", porCampo: { revisitOn: "obrigatório" } });
     setEnviando(true);
     setErro(null);
-    const resposta = await enviar<Deal>(`/api/leads/${negocio.id}/perda`, "POST", { lossReasonId: motivo.id, revisitOn: revisita, note: nota, version: negocio.version, origin: origem });
+    const resposta = await enviar<Deal>(`/api/leads/${negocio.id}/perda`, "POST", { lossReasonId: motivo.id, note: nota, version: negocio.version, origin: origem });
     setEnviando(false);
     if (resposta.ok) aoConcluir(resposta.dados);
     else setErro(resposta.erro);
@@ -140,9 +137,6 @@ export function PerdaDoNegocio({ pipeline, negocio, origem = "quadro", aoConclui
         <SelecaoSolar rotulo="Motivo" icone={Flag} valor={motivoId ?? undefined} aoAlterar={setMotivoId} placeholder="Escolha o motivo"
           opcoes={pipeline.lossReasons.map((m) => ({ value: m.id, label: m.name }))} erro={erro?.porCampo.lossReasonId ? "Escolha o motivo da perda." : undefined} />
       )}
-      {motivo?.asksRevisitDate ? (
-        <DataSolar rotulo="Revisitar em" valor={revisita} aoAlterar={setRevisita} min={hoje} erro={erro?.porCampo.revisitOn ? "Informe a data para revisitar." : undefined} />
-      ) : null}
       <CampoSolar rotulo="Observação" icone={MessageSquare} valor={nota} aoAlterar={setNota} maxLength={500} />
       {erro && !erro.porCampo.lossReasonId ? <ErroSolar>{erro.mensagem}</ErroSolar> : null}
     </PopupDeConfirmacao>

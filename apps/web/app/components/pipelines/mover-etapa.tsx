@@ -13,7 +13,7 @@ const dataCurta = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "sho
 /** Tarefas reais do negócio: a última concluída e as próximas pendentes (até três linhas). */
 function tarefasParaMostrar(atividades: Activity[]) {
   const concluidas = atividades.filter((a) => a.currentRound.status === "done").sort((a, b) => (b.currentRound.completedAt ?? "").localeCompare(a.currentRound.completedAt ?? ""));
-  const pendentes = atividades.filter((a) => a.currentRound.status !== "done").sort((a, b) => a.currentRound.dueAt.localeCompare(b.currentRound.dueAt));
+  const pendentes = atividades.filter((a) => a.currentRound.status !== "done").sort((a, b) => (a.currentRound.dueAt ?? "9").localeCompare(b.currentRound.dueAt ?? "9"));
   return [...concluidas.slice(0, 1), ...pendentes].slice(0, 3);
 }
 
@@ -67,7 +67,7 @@ export function MoverEtapaDoNegocio({ negocio, pipeline, aoMover, aoFechar }: {
         <ListaSolar rotulo="Tarefas do negócio">
           {tarefas.map((atividade) => atividade.currentRound.status === "done"
             ? <LinhaSolar key={atividade.id} titulo={atividade.title} detalhe={atividade.currentRound.outcome?.summary} selo={{ texto: "Concluído", tom: "verde" }} />
-            : <LinhaSolar key={atividade.id} titulo={atividade.title} detalhe={`Prazo: ${dataCurta.format(new Date(atividade.currentRound.dueAt)).replace(/\s+de\s+/i, " ").replace(/\.$/, "")}`} selo={atividade.currentRound.status === "doing" ? { texto: "Em andamento", tom: "ambar" } : undefined} />)}
+            : <LinhaSolar key={atividade.id} titulo={atividade.title} detalhe={atividade.currentRound.dueAt ? `Prazo: ${dataCurta.format(new Date(atividade.currentRound.dueAt)).replace(/\s+de\s+/i, " ").replace(/\.$/, "")}` : undefined} selo={atividade.currentRound.status === "doing" ? { texto: "Em andamento", tom: "ambar" } : undefined} />)}
         </ListaSolar>
       ) : null}
       {erro ? <ErroSolar>{erro}</ErroSolar> : null}
