@@ -1,7 +1,7 @@
-import { createDealRequestSchema, loseDealRequestSchema } from "@plugga/shared";
+import { createDealRequestSchema, loseDealRequestSchema, reopenDealRequestSchema } from "@plugga/shared";
 import { describe, expect, it } from "vitest";
 
-import { etapaDaCopia, foraDe, hojeNoFuso, problemaDaPerda, problemaDaRestauracao, problemaDoArquivamento, tituloDaCopia } from "./negocios.rules";
+import { etapaDaCopia, foraDe, hojeNoFuso, problemaDaPerda, problemaDaReabertura, problemaDaRestauracao, problemaDoArquivamento, tituloDaCopia } from "./negocios.rules";
 
 const ID = "00000000-0000-4000-8000-000000000001";
 
@@ -89,5 +89,24 @@ describe("arquivar, restaurar e duplicar negócio", () => {
     const etapas = [{ id: "a" }, { id: "b" }];
     expect(etapaDaCopia(etapas, "b", false)).toBe("b");
     expect(etapaDaCopia(etapas, "b", true)).toBe("a");
+  });
+});
+
+describe("reabertura do negócio", () => {
+  it("reabre ganho e perdido; aberto, arquivado e pipeline arquivado não", () => {
+    expect(problemaDaReabertura({ archivedAt: null, status: "won" }, false)).toBeNull();
+    expect(problemaDaReabertura({ archivedAt: null, status: "lost" }, false)).toBeNull();
+    expect(problemaDaReabertura({ archivedAt: null, status: "open" }, false)).toMatch(/já está aberto/);
+    expect(problemaDaReabertura({ archivedAt: new Date(), status: "lost" }, false)).toMatch(/arquivado/);
+    expect(problemaDaReabertura({ archivedAt: null, status: "lost" }, true)).toMatch(/pipeline/);
+  });
+
+  it("o contrato aceita corpo vazio, etapa, responsável e motivo opcional", () => {
+    expect(reopenDealRequestSchema.safeParse({}).success).toBe(true);
+    expect(reopenDealRequestSchema.parse({ stageId: ID, ownerId: ID, note: "  Cliente voltou  ", version: 3 })).toMatchObject({ note: "Cliente voltou", version: 3 });
+    expect(reopenDealRequestSchema.parse({ note: "" }).note).toBeNull();
+    expect(reopenDealRequestSchema.safeParse({ note: "x".repeat(501) }).success).toBe(false);
+    expect(reopenDealRequestSchema.safeParse({ stageId: "nao-e-uuid" }).success).toBe(false);
+    expect(reopenDealRequestSchema.safeParse({ status: "open" }).success).toBe(false);
   });
 });

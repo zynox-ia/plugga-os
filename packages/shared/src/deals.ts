@@ -178,6 +178,16 @@ export const archiveDealRequestSchema = z.object({ ...transitionContext }).stric
 export type ArchiveDealRequest = z.infer<typeof archiveDealRequestSchema>;
 export const restoreDealRequestSchema = archiveDealRequestSchema;
 export type RestoreDealRequest = ArchiveDealRequest;
+/**
+ * Reabrir devolve um negócio ganho ou perdido ao quadro. Sem `stageId` volta à etapa em que foi
+ * encerrado (a última etapa aberta) e sem `ownerId` mantém o responsável. `note` é o motivo, opcional.
+ * A perda é desfeita: motivo, nota e data de revisita saem do negócio (ficam só no histórico).
+ */
+export const reopenDealRequestSchema = z
+  .object({ stageId: uuid.optional(), ownerId: uuid.optional(), note: z.preprocess(vazioViraNulo, z.string().trim().max(500).nullable()).optional(), ...transitionContext })
+  .strict();
+export type ReopenDealRequest = z.infer<typeof reopenDealRequestSchema>;
+
 /** Duplicar copia os dados do negócio (sem atividades, documentos nem histórico). Corpo vazio. */
 export const duplicateDealRequestSchema = z.object({}).strict();
 export type DuplicateDealRequest = z.infer<typeof duplicateDealRequestSchema>;
@@ -273,7 +283,7 @@ export const dealHistoryValueSchema = z.union([
 export type DealHistoryValue = z.infer<typeof dealHistoryValueSchema>;
 export const dealHistoryEntrySchema = z.object({
   id: uuid,
-  kind: z.enum(["created", "stage_changed", "priority_changed", "document_added", "document_archived", "client_converted", "won", "lost", "transferred", "field_changed", "archived", "restored"]),
+  kind: z.enum(["created", "stage_changed", "priority_changed", "document_added", "document_archived", "client_converted", "won", "lost", "transferred", "field_changed", "archived", "restored", "reopened"]),
   occurredAt: isoDate,
   actor: historyReferenceSchema.nullable(),
   field: z.string().nullable(),

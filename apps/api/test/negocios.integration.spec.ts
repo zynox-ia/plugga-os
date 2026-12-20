@@ -490,6 +490,44 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
     await expect(negocios.bulk({ dealIds: [soGrupo.id], action: { type: "untag", tagId: "00000000-0000-4000-8000-000000000001" } }, pessoas.ana)).rejects.toBeInstanceOf(RequisicaoInvalida);
   });
 
+  it("reabrir devolve ganho e perdido ao quadro: etapa e responsável mantidos ou escolhidos, perda desfeita, histórico com o motivo", async () => {
+    const perdido = await novo();
+    await negocios.moveStage(perdido.id, { stageId: etapa("Cotações/Proposta") }, pessoas.ana);
+    const prazo = solar.lossReasons.find((m) => m.asksRevisitDate)!;
+    await negocios.lose(perdido.id, { lossReasonId: prazo.id, note: "Sem verba", revisitOn: "2099-01-10" }, pessoas.ana);
+    await expect(negocios.reopen(perdido.id, { version: 1 }, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+
+    const reaberto = await negocios.reopen(perdido.id, { note: "Cliente voltou a falar" }, pessoas.ana);
+    expect(reaberto).toMatchObject({ status: "open", closedAt: null, lossReason: null, revisitOn: null, owner: { id: pessoas.ana.id } });
+    expect(reaberto.stageId).toBe(etapa("Cotações/Proposta"));
+    expect(await prisma.deal.findUniqueOrThrow({ where: { id: perdido.id }, select: { lossNote: true, lossReasonId: true } })).toEqual({ lossNote: null, lossReasonId: null });
+    expect((await negocios.list({ pipelineId: solar.id, status: "open" }, pessoas.ana)).deals.map((d) => d.id)).toContain(perdido.id);
+    const evento = await prisma.dealHistory.findFirstOrThrow({ where: { dealId: perdido.id, kind: "reopened" } });
+    expect(evento).toMatchObject({ beforeValue: "lost", afterValue: "Cliente voltou a falar", actorId: pessoas.ana.id, toStageName: "Cotações/Proposta" });
+    await expect(negocios.reopen(perdido.id, {}, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+
+    const ganho = await novo();
+    await negocios.win(ganho.id, ganhar(), pessoas.ana);
+    const versaoGanho = (await negocios.get(ganho.id, pessoas.ana)).version;
+    await expect(negocios.reopen(ganho.id, { version: versaoGanho + 5 }, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+    const outro = await negocios.reopen(ganho.id, { stageId: etapa("Visita técnica"), ownerId: pessoas.bruno.id, version: versaoGanho }, pessoas.gestor);
+    expect(outro).toMatchObject({ status: "open", stageId: etapa("Visita técnica"), owner: { id: pessoas.bruno.id } });
+    expect(await prisma.dealHistory.count({ where: { dealId: ganho.id, kind: "field_changed", field: "ownerId" } })).toBe(1);
+    expect(await prisma.dealHistory.findFirstOrThrow({ where: { dealId: ganho.id, kind: "reopened" } })).toMatchObject({ beforeValue: "won", afterValue: null });
+
+    const perdidoSemAcesso = async () => {
+      const outroNegocio = await novo();
+      await negocios.lose(outroNegocio.id, { lossReasonId: solar.lossReasons[0]!.id }, pessoas.ana);
+      return outroNegocio.id;
+    };
+    const arquivado = await novo();
+    await negocios.lose(arquivado.id, { lossReasonId: solar.lossReasons[0]!.id }, pessoas.ana);
+    await negocios.archive(arquivado.id, {}, pessoas.ana);
+    await expect(negocios.reopen(arquivado.id, {}, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(negocios.reopen(await perdidoSemAcesso(), { ownerId: pessoas.bruno.id }, pessoas.ana)).rejects.toBeInstanceOf(AcessoNegado);
+    await expect(negocios.reopen(ganho.id, { stageId: "00000000-0000-4000-8000-000000000001" }, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+  }, PRAZO_MS);
+
   it("arquivar tira do quadro sem apagar o histórico, restaurar devolve à mesma etapa e posição", async () => {
     const criado = await novo({ priority: "urgente", tagIds: [solar.tags[0]!.id] });
     await negocios.moveStage(criado.id, { stageId: etapa("Cotações/Proposta") }, pessoas.ana);

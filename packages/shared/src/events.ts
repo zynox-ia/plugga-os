@@ -107,6 +107,7 @@ export const catalogoEventos = {
   "commercial.deal.archived": evento("Negócio arquivado", "empresa"),
   "commercial.deal.restored": evento("Negócio restaurado do arquivo", "empresa"),
   "commercial.deal.duplicated": evento("Negócio duplicado", "empresa"),
+  "commercial.deal.reopened": evento("Negócio ganho ou perdido reaberto", "empresa"),
   // Sem PII: não grava nome de arquivo nem categoria, só que algo mudou.
   "commercial.deal.document_added": evento("Documento do lead enviado", "empresa"),
   "commercial.deal.document_archived": evento("Documento do lead arquivado", "empresa"),

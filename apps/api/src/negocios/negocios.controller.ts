@@ -9,6 +9,7 @@ import {
   listDealsQuerySchema,
   loseDealRequestSchema,
   moveDealStageRequestSchema,
+  reopenDealRequestSchema,
   restoreDealRequestSchema,
   setDealPriorityRequestSchema,
   transferDealRequestSchema,
@@ -25,6 +26,7 @@ import {
   type ListDealsResponse,
   type LoseDealRequest,
   type MoveDealStageRequest,
+  type ReopenDealRequest,
   type RestoreDealRequest,
   type SetDealPriorityRequest,
   type TransferDealRequest,
@@ -150,6 +152,14 @@ export class NegociosController {
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
   restore(@Param("id", ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(restoreDealRequestSchema)) input: RestoreDealRequest, @CurrentPrincipal() principal: AuthPrincipal): Promise<Deal> {
     return this.service.restore(id, input, principal);
+  }
+
+  /** Devolve ao quadro um negócio ganho ou perdido, na etapa em que foi encerrado ou na escolhida. */
+  @Post(":id/reabertura")
+  @HttpCode(200)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  reopen(@Param("id", ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(reopenDealRequestSchema)) input: ReopenDealRequest, @CurrentPrincipal() principal: AuthPrincipal): Promise<Deal> {
+    return this.service.reopen(id, input, principal);
   }
 
   /** Cria um negócio novo e aberto com os dados deste, sem atividades, documentos nem histórico. */

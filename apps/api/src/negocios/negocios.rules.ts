@@ -37,6 +37,14 @@ export function problemaDaRestauracao(negocio: { archivedAt: Date | null }, pipe
   return null;
 }
 
+/** Reabrir vale para ganho ou perdido fora do arquivo, num pipeline que ainda recebe negócios. */
+export function problemaDaReabertura(negocio: { archivedAt: Date | null; status: string }, pipelineArquivado: boolean): string | null {
+  if (negocio.archivedAt) return NEGOCIO_ARQUIVADO;
+  if (negocio.status === "open") return "Este negócio já está aberto.";
+  if (pipelineArquivado) return "Reative o pipeline antes de reabrir este negócio.";
+  return null;
+}
+
 const SUFIXO_DA_COPIA = " (cópia)";
 const LIMITE_DO_TITULO = 120;
 

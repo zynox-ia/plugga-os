@@ -24,6 +24,7 @@ import {
   type ListDealsResponse,
   type LoseDealRequest,
   type MoveDealStageRequest,
+  type ReopenDealRequest,
   type RestoreDealRequest,
   type SetDealPriorityRequest,
   type NomeDeEventoAuditavel,
@@ -46,7 +47,7 @@ import { lerPerfilDeProcesso } from "../pipelines/solar-profile.rules";
 import { lerProjetoSolar, prepararProjetoSolar } from "./solar-project.persistence";
 import { PrismaService } from "../prisma/prisma.service";
 import { NegociosRepository } from "./negocios.repository";
-import { etapaDaCopia, foraDe, NEGOCIO_ARQUIVADO, problemaDaRestauracao, problemaDoArquivamento, tituloDaCopia } from "./negocios.rules";
+import { etapaDaCopia, foraDe, NEGOCIO_ARQUIVADO, problemaDaReabertura, problemaDaRestauracao, problemaDoArquivamento, tituloDaCopia } from "./negocios.rules";
 import { executarTransicaoNegocio, posicaoNaEtapa, registrarEntradaInicial, validarVersaoTransicao } from "./transicao-negocio.persistence";
 import { exigirAvancoSolar, garantirTarefaDoProcesso, papelNoProcesso, sincronizarResponsavelDasTarefas } from "../processo-solar/processo-solar.persistence";
 
@@ -504,6 +505,57 @@ export class PrismaNegociosRepository extends NegociosRepository {
   }
 
   /**
+   * Devolve ao quadro um negócio ganho ou perdido. Volta à etapa em que foi encerrado (a última
+   * etapa aberta) ou à escolhida, e mantém o responsável ou assume o escolhido. A perda é desfeita
+   * (motivo, nota e revisita saem do negócio); o histórico guarda o resultado anterior e o motivo
+   * da reabertura. Quem pode operar o CRM pode reabrir.
+   */
+  async reopen(id: string, input: ReopenDealRequest, principal: AuthPrincipal): Promise<Deal> {
+    const { pipeline } = await this.negocioVisivel(id, principal);
+    await this.prisma.comContexto(async (tx) => {
+      await travarPipelines(tx, [pipeline.id]);
+      const atual = await this.negocioParaArquivo(tx, id, pipeline.id, input.version, principal);
+      const problema = problemaDaReabertura(atual, atual.pipeline.archivedAt !== null);
+      if (problema) throw new EstadoInvalido(problema);
+      const alvo = await this.pipelineVisivel(pipeline.id, principal, tx);
+      const etapa = alvo.stages.find((item) => item.id === (input.stageId ?? atual.stageId));
+      if (!etapa) throw invalido("Escolha uma etapa deste pipeline.", "stageId", "etapa de outro pipeline");
+      const donoId = input.ownerId ?? atual.ownerId;
+      const mudouDono = donoId !== atual.ownerId;
+      if (mudouDono) {
+        exigeAtribuicaoComercial(alvo.acesso, principal.id, donoId);
+        await this.garantirResponsavel(tx, donoId);
+      }
+      const mudouEtapa = etapa.id !== atual.stageId;
+      const papel = papelNoProcesso(alvo.processProfile, etapa.id)?.role ?? null;
+      if (papel && mudouEtapa) await exigirAvancoSolar(tx, id, null, papel);
+      const agora = new Date();
+      await tx.deal.update({
+        where: { id },
+        data: {
+          status: "open", closedAt: null, lossReasonId: null, lossReasonName: null, lossNote: null, revisitOn: null,
+          stageId: etapa.id, stageEnteredAt: agora, updatedAt: agora, ownerId: donoId,
+          ...(mudouEtapa ? { position: await posicaoNaEtapa(tx, etapa.id, id, undefined) } : {}),
+        },
+      });
+      if (mudouDono) {
+        const pessoas = await tx.user.findMany({ where: { id: { in: [atual.ownerId, donoId] } }, select: { id: true, name: true } });
+        const referencia = (pessoaId: string) => pessoas.find((pessoa) => pessoa.id === pessoaId) ?? null;
+        await sincronizarResponsavelDasTarefas(tx, principal, agora, id, donoId);
+        await tx.dealHistory.create({ data: { dealId: id, kind: "field_changed", field: "ownerId", beforeValue: referencia(atual.ownerId) ?? Prisma.JsonNull, afterValue: referencia(donoId) ?? Prisma.JsonNull, actorId: principal.id, occurredAt: agora } });
+      }
+      // before = resultado anterior (ganho ou perdido); after = motivo da reabertura, se informado.
+      const historico = await tx.dealHistory.create({ data: {
+        dealId: id, kind: "reopened", beforeValue: atual.status, afterValue: input.note ?? Prisma.JsonNull,
+        fromStageId: atual.stageId, fromStageName: atual.stage.name, toStageId: etapa.id, toStageName: etapa.name, actorId: principal.id, occurredAt: agora,
+      } });
+      if (papel) await garantirTarefaDoProcesso(tx, principal, agora, { id, ownerId: donoId }, papel, historico.id);
+      await this.registrar(tx, "commercial.deal.reopened", id, atual.pipeline.companyId, principal, { pipelineId: pipeline.id, stageId: etapa.id, previousStatus: atual.status, origin: input.origin ?? "api" });
+    });
+    return this.ler(id, principal);
+  }
+
+  /**
    * Cria um negócio novo e aberto com os dados do original: lead, contatos, etiquetas,
    * unidades consumidoras, valor, previsão e campos do pipeline. Atividades, documentos,
    * propostas, histórico e o andamento do projeto Solar não vão junto. Quem duplica
@@ -773,7 +825,7 @@ export class PrismaNegociosRepository extends NegociosRepository {
     await tx.$queryRaw`SELECT id FROM deals WHERE id = ${id}::uuid FOR UPDATE`;
     const atual = await tx.deal.findUnique({
       where: { id },
-      select: { id: true, pipelineId: true, stageId: true, version: true, archivedAt: true, stage: { select: { name: true } }, pipeline: { select: { companyId: true, archivedAt: true } } },
+      select: { id: true, pipelineId: true, stageId: true, version: true, status: true, ownerId: true, archivedAt: true, stage: { select: { name: true } }, pipeline: { select: { companyId: true, archivedAt: true } } },
     });
     if (!atual) throw new NaoEncontrado(NEGOCIO_NAO_ENCONTRADO);
     exigeOperacaoComercial(await lerAcessoComercial(tx, principal.id));

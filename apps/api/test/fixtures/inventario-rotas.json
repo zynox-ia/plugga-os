@@ -3402,6 +3402,22 @@
   },
   {
     "metodo": "POST",
+    "caminho": "/leads/:id/reabertura",
+    "controller": "NegociosController.reopen",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.pipelines",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
     "caminho": "/leads/:id/restaurar",
     "controller": "NegociosController.restore",
     "acesso": "acesso",

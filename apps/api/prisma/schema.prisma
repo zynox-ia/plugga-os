@@ -1138,6 +1138,7 @@ enum DealEventKind {
   transferred
   archived
   restored
+  reopened
 
   @@map("deal_event_kind")
 }
