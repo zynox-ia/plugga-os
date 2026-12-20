@@ -118,7 +118,7 @@ export function TarefasDoLead({ negocioId, nomeLead, controle, responsaveis, res
   </div>;
 }
 
-const ICONE_DO_TIPO: Record<string, LucideIcon> = { task: ListTodo, call: Phone, meeting: Users, visit: MapPin, whatsapp: IconeWhatsapp, email: Mail };
+const ICONE_DO_TIPO: Record<string, LucideIcon> = { task: ListTodo, internal_task: ListTodo, call: Phone, meeting: Users, visit: MapPin, whatsapp: IconeWhatsapp, email: Mail };
 
 /** Cartão de atividade (Figma 208:53291): tipo e rodada, concluir e menu, título, nota ou resultado, responsável e prazo. */
 function CartaoAtividade({ atividade, bloqueado, descricaoId, responsavel, aoIniciarArrasto, aoTerminarArrasto, aoMoverTeclado, aoAlternarAndamento, aoEditar, aoConcluir, aoHistorico }: {

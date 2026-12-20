@@ -3,6 +3,7 @@
 import type { Activity, CompleteActivityRequest, PipelinePerson } from "@plugga/shared";
 import { Check, CircleCheck } from "lucide-react";
 import { useEffect, useId, useState } from "react";
+import type { DadosAgendamento } from "../../lib/agendamento-atividade";
 import type { ErroDoFormulario } from "../../lib/clientes";
 import { agendamentoInicial, agendamentoParaEnvio, CamposAgendamento, validarAgendamento } from "./agendamento-atividade-form";
 import { AreaDeTexto, CampoDaFicha } from "./campos-da-ficha";
@@ -11,7 +12,7 @@ import estilos from "./atividades-do-negocio.module.css";
 
 export function ConcluirAtividadeModal({ atividade, pessoas, salvando, erro, aoConcluir, aoAlterarRascunho, aoFechar }: {
   atividade: Activity; pessoas: PipelinePerson[]; salvando: boolean; erro: ErroDoFormulario | null;
-  aoConcluir: (dados: Omit<CompleteActivityRequest, "version" | "roundId">) => Promise<boolean>; aoFechar: () => void;
+  aoConcluir: (dados: Omit<CompleteActivityRequest, "version" | "roundId" | "nextAction"> & { nextAction?: DadosAgendamento }) => Promise<boolean>; aoFechar: () => void;
   aoAlterarRascunho: (alterado: boolean) => void;
 }) {
   const prefixo = useId();

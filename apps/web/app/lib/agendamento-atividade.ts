@@ -2,7 +2,11 @@ import type { Activity, ActivityRound, CreateActivityRequest, UpdateActivityRequ
 import { parseDate } from "../components/ui/date-value.ts";
 import { FUSO_HORARIO } from "./format.ts";
 
-export type DadosAgendamento = Omit<CreateActivityRequest, "requestId" | "target">;
+type DadosComuns = Omit<CreateActivityRequest, "requestId" | "target" | "dueAt">;
+/** Valores do formulário: `dueAt` vazio é "sem prazo". */
+export type DadosDoFormulario = DadosComuns & { dueAt: string };
+/** O que vai à API: sem prazo, `dueAt` é omitido na criação e vira `null` no PATCH. */
+export type DadosAgendamento = DadosComuns & { dueAt?: string | null };
 
 /** O agendamento é digitado no fuso da operação, independentemente do navegador. */
 export function instanteEmManaus(valor: string): string | null {
@@ -41,9 +45,10 @@ export function alteracoesDoAgendamento(atividade: Pick<Activity, "title" | "not
   }
   if (atividade.origin !== "process") {
     if (dados.ownerId !== atividade.currentRound.ownerId) patch.ownerId = dados.ownerId;
-    for (const campo of ["startsAt", "dueAt"] as const) {
-      if (horarioDeManaus(dados[campo]) !== horarioDeManaus(atividade.currentRound[campo])) patch[campo] = dados[campo];
-    }
+    if (horarioDeManaus(dados.startsAt) !== horarioDeManaus(atividade.currentRound.startsAt)) patch.startsAt = dados.startsAt;
+    const antes = atividade.currentRound.dueAt ? horarioDeManaus(atividade.currentRound.dueAt) : null;
+    const depois = dados.dueAt ? horarioDeManaus(dados.dueAt) : null;
+    if (antes !== depois) patch.dueAt = dados.dueAt || null;
   }
   return patch;
 }

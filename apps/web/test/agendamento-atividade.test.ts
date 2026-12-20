@@ -31,3 +31,14 @@ test("editar notas de atividade do processo omite agenda protegida e não altera
   assert.deepEqual(alteracoesDoAgendamento({ ...original, origin: "manual" }, dados), { notes: "Conta conferida." });
   assert.deepEqual(alteracoesDoAgendamento({ ...original, origin: "manual" }, { ...dados, dueAt: "2026-11-09T22:30:00.000Z" }), { notes: "Conta conferida.", dueAt: "2026-11-09T22:30:00.000Z" });
 });
+
+test("remover o prazo de uma tarefa manual manda dueAt null; criar um prazo onde não havia manda a data", () => {
+  const manual = { title: "Ligar", notes: "", priority: "normal" as const, origin: "manual" as const,
+    currentRound: { ownerId: "pessoa", startsAt: "2026-11-09T14:00:00.000Z", dueAt: "2026-11-09T22:00:00.000Z" as string | null } };
+  const dados = { type: "call" as const, title: "Ligar", notes: "", priority: "normal" as const, ownerId: "pessoa", startsAt: "2026-11-09T14:00:00.000Z" };
+  assert.deepEqual(alteracoesDoAgendamento(manual, { ...dados, dueAt: null }), { dueAt: null });
+  assert.deepEqual(alteracoesDoAgendamento(manual, dados), { dueAt: null });
+  const semPrazo = { ...manual, currentRound: { ...manual.currentRound, dueAt: null } };
+  assert.deepEqual(alteracoesDoAgendamento(semPrazo, dados), {});
+  assert.deepEqual(alteracoesDoAgendamento(semPrazo, { ...dados, dueAt: "2026-11-10T22:00:00.000Z" }), { dueAt: "2026-11-10T22:00:00.000Z" });
+});

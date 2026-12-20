@@ -1,5 +1,6 @@
 "use client";
 
+import type { DadosAgendamento } from "../../lib/agendamento-atividade";
 import { listActivitiesResponseSchema, type Activity, type CompleteActivityRequest, type CompleteActivityResponse, type CreateActivityRequest, type UpdateActivityRequest } from "@plugga/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { enviar, lerErro, type ErroDoFormulario } from "../../lib/clientes";
@@ -65,7 +66,7 @@ export function useAtividadesDoNegocio(negocioId: string, aoConcluirDoProcesso?:
     atividades, carregando, salvando, erro,
     recarregar: () => { if (!pendente.current) setRevisao((valor) => valor + 1); },
     limparErro: () => setErro(null),
-    async criar(dados: CreateActivityRequest) {
+    async criar(dados: Omit<CreateActivityRequest, keyof DadosAgendamento> & DadosAgendamento) {
       const atividade = await executar<Activity>("/api/atividades", "POST", dados);
       if (atividade) aplicar([atividade]);
       return atividade;
@@ -75,7 +76,7 @@ export function useAtividadesDoNegocio(negocioId: string, aoConcluirDoProcesso?:
       if (atualizada) aplicar([atualizada]);
       return atualizada;
     },
-    async concluir(atividade: Activity, dados: Omit<CompleteActivityRequest, "version" | "roundId">) {
+    async concluir(atividade: Activity, dados: Omit<CompleteActivityRequest, "version" | "roundId" | "nextAction"> & { nextAction?: DadosAgendamento }) {
       const resultado = await executar<CompleteActivityResponse>(`/api/atividades/${atividade.id}/conclusao`, "POST", { ...dados, version: atividade.version, roundId: atividade.currentRound.id });
       if (resultado) aplicar([resultado.activity, ...(resultado.nextActivity ? [resultado.nextActivity] : [])]);
       if (resultado && atividade.origin === "process") aoConcluirDoProcesso?.();
