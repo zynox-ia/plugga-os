@@ -202,7 +202,7 @@ export function PipelinesView({
     async moverEtapa(negocio, etapaId, antesDeId, origem = "quadro", aoRecusar) {
       if (movimentoPendente.current) return null;
       // Processo Solar: voltar de etapa pede confirmação (Retornar etapa, Figma 245:119415); o arrasto volta sozinho.
-      if (selecionado && ehRetornoSolar(selecionado, negocio, etapaId)) { setRetornando({ negocio, etapaId, origem }); return null; }
+      if (selecionado && ehRetornoSolar(selecionado, negocio, etapaId)) { setRetornando({ negocio, etapaId, origem }); return negocio; }
       const mudouEtapa = negocio.stageId !== etapaId;
       if (!mudouEtapa && antesDeId === undefined) return negocio;
       movimentoPendente.current = true;
@@ -455,7 +455,7 @@ export function PipelinesView({
       ) : null}
 
       {retornando && selecionado ? (
-        <RetornarEtapaSolar pipeline={selecionado} negocio={retornando.negocio} etapaDestinoId={retornando.etapaId} origem={retornando.origem} aoConcluir={(negocio) => { setRetornando(null); confirmado([negocio]); }} aoFechar={() => setRetornando(null)} />
+        <RetornarEtapaSolar pipeline={selecionado} negocio={retornando.negocio} etapaDestinoId={retornando.etapaId} origem={retornando.origem} aoConcluir={(negocio) => { setRetornando(null); confirmado([negocio]); setRevisaoDaFicha((valor) => valor + 1); }} aoFechar={() => setRetornando(null)} />
       ) : null}
       {encerrando?.tipo === "ganho" && selecionado ? (
         <GanhoDoNegocio pipeline={selecionado} negocio={encerrando.negocio} origem={encerrando.origem} aoConcluir={concluir} aoFechar={() => setEncerrando(null)} />
