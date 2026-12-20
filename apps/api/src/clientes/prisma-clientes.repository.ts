@@ -109,7 +109,7 @@ export class PrismaClientesRepository extends ClientesRepository {
       take: 100,
       include: {
         owner: { select: { id: true, name: true } },
-        contacts: { select: { name: true, isPrimary: true, createdAt: true } },
+        contacts: { select: { name: true, role: true, isPrimary: true, createdAt: true } },
       },
     }));
     return listClientsResponseSchema.parse({ items: linhas.map(paraItemDeLista) });

@@ -73,8 +73,9 @@ export function paraItemDeLista(
   linha: Pick<
     LinhaDeCliente,
     "id" | "personType" | "name" | "legalName" | "document" | "phone" | "email" | "city" | "state" | "owner" | "active" | "updatedAt"
-  > & { contacts: Array<Pick<LinhaDeContato, "name" | "isPrimary" | "createdAt">> },
+  > & { contacts: Array<Pick<LinhaDeContato, "name" | "role" | "isPrimary" | "createdAt">> },
 ): ClientListItem {
+  const principal = ordenarContatos(linha.contacts)[0];
   return {
     id: linha.id,
     personType: linha.personType,
@@ -86,7 +87,8 @@ export function paraItemDeLista(
     city: linha.city,
     state: linha.state,
     owner: linha.owner,
-    primaryContactName: ordenarContatos(linha.contacts)[0]?.name ?? null,
+    primaryContactName: principal?.name ?? null,
+    primaryContactRole: principal?.role ?? null,
     active: linha.active,
     updatedAt: linha.updatedAt.toISOString(),
   };

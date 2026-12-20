@@ -71,6 +71,14 @@ describe("paraItemDeLista (LGPD)", () => {
     expect(paraItemDeLista(linha({ contacts: [contato("Rodrigo", false, "2026-10-01")] })).primaryContactName).toBe("Rodrigo");
     expect(paraItemDeLista(linha()).primaryContactName).toBeNull();
   });
+
+  it("traz o papel do contato principal, ou nulo sem contato ou sem papel", () => {
+    const financeiro = { ...contato("Juliana", true, "2026-10-02"), role: "financeiro" as const };
+    const outro = { ...contato("Rodrigo", false, "2026-10-01"), role: "tecnico" as const };
+    expect(paraItemDeLista(linha({ contacts: [outro, financeiro] })).primaryContactRole).toBe("financeiro");
+    expect(paraItemDeLista(linha({ contacts: [contato("Rodrigo", true, "2026-10-01")] })).primaryContactRole).toBeNull();
+    expect(paraItemDeLista(linha()).primaryContactRole).toBeNull();
+  });
 });
 
 describe("paraDetalhe", () => {

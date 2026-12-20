@@ -236,6 +236,8 @@ export const clientListItemSchema = z.object({
   state: z.string().nullable(),
   owner: clientOwnerSchema.nullable(),
   primaryContactName: z.string().nullable(),
+  /** Papel do contato principal (ex.: financeiro); nulo sem contato ou com contato sem papel. */
+  primaryContactRole: clientContactRoleSchema.nullable(),
   active: z.boolean(),
   updatedAt: isoDate,
 });
