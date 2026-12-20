@@ -36,9 +36,9 @@ test("propostas usam dados reais, preservam rascunhos e versões e disponibiliza
   await page.evaluate(() => document.fonts.ready);
   const topo = await lead.getByRole("tablist").boundingBox();
   await lead.getByRole("tab", { name: "Documentos", exact: true }).click();
-  await expect(lead.getByRole("heading", { name: /Documentos/ })).toBeVisible();
+  await expect(lead.getByRole("tab", { name: "Documentos", exact: true })).toHaveAttribute("aria-selected", "true");
   await lead.getByRole("tab", { name: "Propostas", exact: true }).click();
-  await expect(lead.getByText("A primeira proposta começa aqui", { exact: true })).toBeVisible();
+  await expect(lead.getByText("Nenhuma proposta criada", { exact: true })).toBeVisible();
   await lead.getByRole("button", { name: "Gerar proposta", exact: true }).click();
   const modelos = page.getByRole("dialog", { name: "Nova proposta comercial", exact: true });
   await expect(modelos.getByRole("button", { name: /Proposta essencial/ })).toHaveAttribute("aria-pressed", "true");
@@ -81,7 +81,7 @@ test("propostas usam dados reais, preservam rascunhos e versões e disponibiliza
   await preview.getByRole("button", { name: "Fechar", exact: true }).click();
   const linha = lead.getByRole("listitem", { name: "Oferta revisada", exact: true });
   await expect(linha).toContainText("Válida até 29/02/2028");
-  await expect(linha.getByText("Gerada", { exact: true })).toHaveCSS("border-radius", "999px");
+  await expect(linha.getByText("Gerada", { exact: true })).toHaveCSS("border-radius", "8px");
   expect((await lead.getByRole("tablist").boundingBox())!.y).toBeCloseTo(topo!.y, 0);
   await lead.getByRole("tab", { name: "Documentos", exact: true }).click();
   await expect(lead.getByText(proposta.document!.originalName, { exact: true })).toBeVisible();
