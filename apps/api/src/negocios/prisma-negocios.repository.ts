@@ -618,6 +618,19 @@ export class PrismaNegociosRepository extends NegociosRepository {
           await tx.dealHistory.create({ data: { dealId: atual.id, kind: "field_changed", field: "tagIds", beforeValue: antes, afterValue: depois, actorId: principal.id } });
           await this.registrar(tx, "commercial.deal.updated", atual.id, pipelineAtual.companyId, principal, { campos: ["tagIds"] });
         }
+      } else if (action.type === "untag") {
+        const tag = await tx.pipelineTag.findFirst({ where: { id: action.tagId, pipelineId: pipeline.id }, select: { id: true } });
+        if (!tag) throw invalido("Use só etiquetas deste pipeline.", "tagId", "etiqueta de outro pipeline");
+        const atuais = await tx.deal.findMany({ where: { id: { in: input.dealIds }, pipelineId: pipeline.id }, include: { tags: { include: { tag: { select: { id: true, name: true } } } } } });
+        if (atuais.length !== new Set(input.dealIds).size) throw new EstadoInvalido("Um negócio mudou de pipeline. Atualize a tela.");
+        for (const atual of atuais.filter((n) => n.tags.some((t) => t.tagId === action.tagId))) {
+          const antes = atual.tags.map((t) => t.tag).sort((a, b) => a.id.localeCompare(b.id));
+          const depois = antes.filter((t) => t.id !== action.tagId);
+          await tx.dealTag.deleteMany({ where: { dealId: atual.id, tagId: action.tagId } });
+          await tx.deal.update({ where: { id: atual.id }, data: { updatedAt: new Date() } });
+          await tx.dealHistory.create({ data: { dealId: atual.id, kind: "field_changed", field: "tagIds", beforeValue: antes, afterValue: depois, actorId: principal.id } });
+          await this.registrar(tx, "commercial.deal.updated", atual.id, pipelineAtual.companyId, principal, { campos: ["tagIds"] });
+        }
       } else if (action.type === "priority") {
         for (const id of [...new Set(input.dealIds)].sort()) {
           const [atual] = await tx.$queryRaw<Array<{ priority: SetDealPriorityRequest["priority"]; status: string }>>`SELECT priority, status FROM deals WHERE id = ${id}::uuid FOR UPDATE`;

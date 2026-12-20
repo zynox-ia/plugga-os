@@ -462,6 +462,34 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
     expect((await negocios.get(perdido.id, pessoas.gestor)).version).toBeGreaterThan(antesPerda.version);
   });
 
+  it("remover etiqueta em lote tira só de quem a tem, registra no histórico e não mexe nos que não a têm", async () => {
+    const [grupoA, indicacao] = solar.tags;
+    const comAmbas = await novo({ tagIds: [grupoA!.id, indicacao!.id] });
+    const soGrupo = await novo({ tagIds: [grupoA!.id] });
+    const semNenhuma = await novo();
+    const antesSem = await negocios.get(semNenhuma.id, pessoas.ana);
+    const historicoAntes = await prisma.dealHistory.count({ where: { dealId: semNenhuma.id } });
+
+    const resposta = await negocios.bulk({ dealIds: [comAmbas.id, soGrupo.id, semNenhuma.id], action: { type: "untag", tagId: grupoA!.id } }, pessoas.ana);
+    const etiquetas = (id: string) => resposta.deals.find((d) => d.id === id)!.tags.map((t) => t.id);
+    expect(etiquetas(comAmbas.id)).toEqual([indicacao!.id]);
+    expect(etiquetas(soGrupo.id)).toEqual([]);
+    expect(etiquetas(semNenhuma.id)).toEqual([]);
+    expect((await negocios.get(semNenhuma.id, pessoas.ana)).version).toBe(antesSem.version);
+    expect(await prisma.dealHistory.count({ where: { dealId: semNenhuma.id } })).toBe(historicoAntes);
+    const evento = await prisma.dealHistory.findFirstOrThrow({ where: { dealId: soGrupo.id, field: "tagIds" }, orderBy: { occurredAt: "desc" } });
+    expect(evento).toMatchObject({ kind: "field_changed", actorId: pessoas.ana.id, afterValue: [] });
+
+    // Repetir não muda nada: o lote não grava histórico à toa.
+    const total = await prisma.dealHistory.count({ where: { dealId: soGrupo.id } });
+    await negocios.bulk({ dealIds: [soGrupo.id], action: { type: "untag", tagId: grupoA!.id } }, pessoas.ana);
+    expect(await prisma.dealHistory.count({ where: { dealId: soGrupo.id } })).toBe(total);
+
+    await negocios.archive(comAmbas.id, {}, pessoas.ana);
+    await expect(negocios.bulk({ dealIds: [comAmbas.id], action: { type: "untag", tagId: indicacao!.id } }, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(negocios.bulk({ dealIds: [soGrupo.id], action: { type: "untag", tagId: "00000000-0000-4000-8000-000000000001" } }, pessoas.ana)).rejects.toBeInstanceOf(RequisicaoInvalida);
+  });
+
   it("arquivar tira do quadro sem apagar o histórico, restaurar devolve à mesma etapa e posição", async () => {
     const criado = await novo({ priority: "urgente", tagIds: [solar.tags[0]!.id] });
     await negocios.moveStage(criado.id, { stageId: etapa("Cotações/Proposta") }, pessoas.ana);

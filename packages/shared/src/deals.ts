@@ -202,6 +202,8 @@ export type TransferDealRequest = z.infer<typeof transferDealRequestSchema>;
 export const bulkDealsActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("owner"), ownerId: uuid }).strict(),
   z.object({ type: z.literal("tag"), tagId: uuid }).strict(),
+  /** Tira a etiqueta dos negócios que a têm; quem não a tem fica como está. */
+  z.object({ type: z.literal("untag"), tagId: uuid }).strict(),
   z.object({ type: z.literal("stage"), stageId: uuid }).strict(),
   z.object({ type: z.literal("priority"), priority: dealPrioritySchema.nullable() }).strict(),
 ]);
