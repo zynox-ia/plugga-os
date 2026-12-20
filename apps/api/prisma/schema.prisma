@@ -258,6 +258,7 @@ enum ContestationStatus {
 }
 
 model User {
+  anotacoesDeClientes            ClientNote[]                @relation("ClientNoteAuthor")
   lancamentosNfRegistrada        Lancamento[]                @relation("LancamentoNfRegistradaPor")
   lancamentosBoletoRegistrado    Lancamento[]                @relation("LancamentoBoletoRegistradoPor")
   lancamentosEnviados            Lancamento[]                @relation("LancamentoEnviadoPor")
@@ -953,6 +954,7 @@ model Client {
   updatedAt         DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
   owner             User?                   @relation("ClientOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   contacts          ClientContact[]
+  anotacoes         ClientNote[]
   opportunities     Opportunity[]
   contracts         Contract[]
   consumerUnits     ConsumerUnit[]
@@ -996,6 +998,23 @@ model ClientContact {
 
   @@index([clientId])
   @@map("client_contacts")
+}
+
+/// Anotação do cliente (PLU-268, item 55): registro próprio com autor e data, que só se cria e se lê.
+/// O campo `notes` do cliente continua existindo como observação geral; as anotações não o substituem
+/// nem o sobrescrevem. Sem edição nem exclusão: o histórico de quem escreveu o quê não muda.
+model ClientNote {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientId  String   @map("client_id") @db.Uuid
+  /// Nulo só se o usuário for removido depois; o nome do autor sai do usuário.
+  authorId  String?  @map("author_id") @db.Uuid
+  body      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  author    User?    @relation("ClientNoteAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([clientId, createdAt(sort: Desc)])
+  @@map("client_notes")
 }
 
 enum PipelineMemberRole {

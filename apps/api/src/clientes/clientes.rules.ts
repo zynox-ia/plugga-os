@@ -6,6 +6,7 @@ import {
   type ClientContactRole,
   type ClientDetail,
   type ClientListItem,
+  type ClientNote,
   type ClientOrigin,
   type ClientPersonType,
   type ClientSelectionResponse,
@@ -139,6 +140,12 @@ export function paraDetalhe(linha: LinhaDeCliente): ClientDetail {
     createdAt: linha.createdAt.toISOString(),
     updatedAt: linha.updatedAt.toISOString(),
   };
+}
+
+export type LinhaDeAnotacao = { id: string; body: string; createdAt: Date; author: { id: string; name: string } | null };
+
+export function paraAnotacao(linha: LinhaDeAnotacao): ClientNote {
+  return { id: linha.id, body: linha.body, author: linha.author, createdAt: linha.createdAt.toISOString() };
 }
 
 /** Na edição, `undefined` mantém o valor atual e `null` apaga: as regras olham o resultado final. */

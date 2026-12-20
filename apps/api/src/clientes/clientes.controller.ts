@@ -5,6 +5,7 @@ import {
   clientSelectionQuerySchema,
   type ClientSelectionQuery,
   type ClientSelectionResponse,
+  createClientNoteRequestSchema,
   createClientRequestSchema,
   duplicateCandidatesQuerySchema,
   inactivateClientRequestSchema,
@@ -14,12 +15,15 @@ import {
   type ClientContactInput,
   type ClientDealsResponse,
   type ClientDetail,
+  type ClientNote,
   type ClientDuplicateCandidatesResponse,
   type ClientOwnersResponse,
+  type CreateClientNoteRequest,
   type CreateClientRequest,
   type CreateClientResponse,
   type DuplicateCandidatesQuery,
   type InactivateClientRequest,
+  type ListClientNotesResponse,
   type ListClientsQuery,
   type ListClientsResponse,
   type UpdateClientContactRequest,
@@ -81,6 +85,21 @@ export class ClientesController {
   @Get(":id/negocios")
   deals(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<ClientDealsResponse> {
     return this.service.deals(id, principal);
+  }
+
+  /** Anotações do cliente (item 55): só leitura e criação, com autor e data. As 200 mais recentes. */
+  @Get(":id/anotacoes")
+  notes(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<ListClientNotesResponse> {
+    return this.service.listNotes(id, principal);
+  }
+
+  @Post(":id/anotacoes")
+  @HttpCode(201)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  @Departamento("crm")
+  @Tela("crm.clientes")
+  addNote(@Param("id", ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(createClientNoteRequestSchema)) input: CreateClientNoteRequest, @CurrentPrincipal() principal: AuthPrincipal): Promise<ClientNote> {
+    return this.service.addNote(id, input, principal);
   }
 
   @Post()

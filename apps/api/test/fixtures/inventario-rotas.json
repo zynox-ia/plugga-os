@@ -447,6 +447,36 @@
     ]
   },
   {
+    "metodo": "GET",
+    "caminho": "/clientes/:id/anotacoes",
+    "controller": "ClientesController.notes",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.clientes",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
+    "caminho": "/clientes/:id/anotacoes",
+    "controller": "ClientesController.addNote",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.clientes",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
     "metodo": "POST",
     "caminho": "/clientes/:id/contatos",
     "controller": "ClientesController.addContact",

@@ -4,14 +4,17 @@ import type {
   ClientDealsResponse,
   ClientDetail,
   ClientDuplicateCandidatesResponse,
+  ClientNote,
   ClientOwnersResponse,
   ClientSelectionQuery,
   ClientSelectionResponse,
+  CreateClientNoteRequest,
   CreateClientRequest,
   CreateClientResponse,
   DuplicateCandidatesQuery,
   InactivateClientRequest,
   ListClientsQuery,
+  ListClientNotesResponse,
   ListClientsResponse,
   UpdateClientContactRequest,
   UpdateClientRequest,
@@ -28,6 +31,8 @@ export class ClientesService {
   selecaoNegocio(query: ClientSelectionQuery, principal: AuthPrincipal): Promise<ClientSelectionResponse> { return this.repository.selecaoNegocio(query, principal); }
   get(id: string, principal: AuthPrincipal): Promise<ClientDetail> { return this.repository.get(id, principal); }
   deals(id: string, principal: AuthPrincipal): Promise<ClientDealsResponse> { return this.repository.deals(id, principal); }
+  listNotes(clientId: string, principal: AuthPrincipal): Promise<ListClientNotesResponse> { return this.repository.listNotes(clientId, principal); }
+  addNote(clientId: string, input: CreateClientNoteRequest, principal: AuthPrincipal): Promise<ClientNote> { return this.repository.addNote(clientId, input, principal); }
   create(input: CreateClientRequest, principal: AuthPrincipal): Promise<CreateClientResponse> { return this.repository.create(input, principal); }
   update(id: string, input: UpdateClientRequest, principal: AuthPrincipal): Promise<ClientDetail> { return this.repository.update(id, input, principal); }
   activate(id: string, principal: AuthPrincipal): Promise<ClientDetail> { return this.repository.activate(id, principal); }

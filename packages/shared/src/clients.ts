@@ -298,3 +298,27 @@ export type CreateClientResponse = z.infer<typeof createClientResponseSchema>;
 
 export const clientOwnersResponseSchema = z.object({ items: z.array(clientOwnerSchema) });
 export type ClientOwnersResponse = z.infer<typeof clientOwnersResponseSchema>;
+
+// ---------------------------------------------------------------- anotações
+
+/**
+ * Anotação do cliente: registro próprio com autor e data (item 55). Só se cria e se lê. O campo
+ * `notes` do cadastro continua sendo a observação geral e não é tocado por estas rotas.
+ */
+export const clientNoteBodySchema = z.string().trim().min(1, "escreva a anotação").max(2000);
+
+export const createClientNoteRequestSchema = z.object({ body: clientNoteBodySchema }).strict();
+export type CreateClientNoteRequest = z.infer<typeof createClientNoteRequestSchema>;
+
+export const clientNoteSchema = z.object({
+  id: uuid,
+  body: z.string(),
+  /** Nulo só se a pessoa que escreveu foi removida depois. */
+  author: clientOwnerSchema.nullable(),
+  createdAt: isoDate,
+});
+export type ClientNote = z.infer<typeof clientNoteSchema>;
+
+/** As 200 mais recentes, da mais nova para a mais antiga. */
+export const listClientNotesResponseSchema = z.object({ items: z.array(clientNoteSchema) });
+export type ListClientNotesResponse = z.infer<typeof listClientNotesResponseSchema>;

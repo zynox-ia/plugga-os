@@ -1,7 +1,7 @@
 import { createClientRequestSchema, updateClientRequestSchema } from "@plugga/shared";
 import { describe, expect, it } from "vitest";
 
-import { camposInformados, paraDetalhe, paraItemDeLista, problemasDaEdicao, type LinhaDeCliente } from "./clientes.rules";
+import { camposInformados, paraAnotacao, paraDetalhe, paraItemDeLista, problemasDaEdicao, type LinhaDeCliente } from "./clientes.rules";
 
 // Documentos da faixa sintética do projeto (scripts/dados-sinteticos.mjs), com dígito verificador válido.
 const CPF = "99999900100";
@@ -165,5 +165,13 @@ describe("contrato de criação", () => {
 
   it("na edição, string vazia apaga o campo", () => {
     expect(updateClientRequestSchema.parse({ legalName: "" }).legalName).toBeNull();
+  });
+});
+
+describe("paraAnotacao", () => {
+  it("devolve texto, autor e data em ISO; autor removido vira nulo", () => {
+    const base = { id: "00000000-0000-4000-8000-000000000301", body: "Pediu proposta nova.", createdAt: new Date("2026-12-20T15:00:00.000Z") };
+    expect(paraAnotacao({ ...base, author: DONO })).toEqual({ ...base, createdAt: "2026-12-20T15:00:00.000Z", author: DONO });
+    expect(paraAnotacao({ ...base, author: null }).author).toBeNull();
   });
 });

@@ -112,6 +112,8 @@ export const catalogoEventos = {
   "clientes.contact.added": evento("Contato do cliente adicionado", "plataforma"),
   "clientes.contact.updated": evento("Contato do cliente alterado", "plataforma"),
   "clientes.contact.removed": evento("Contato do cliente removido", "plataforma"),
+  // Sem o texto da anotação: o registro leva só o id da anotação e o do cliente.
+  "clientes.note.added": evento("Anotação do cliente adicionada", "plataforma"),
   "compras.pedido.created": evento("Pedido numerado", "empresa"),
   // Pedido de compra (PLU-327). Sem PII: payload só com ids, etapas e nomes de campos.
   "compras.pedido.updated": evento("Dados do pedido de compra alterados", "empresa"),

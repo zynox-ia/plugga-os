@@ -3,10 +3,12 @@ import { Prisma, type ActorType } from "@prisma/client";
 import {
   clientDealsResponseSchema,
   clientDetailSchema,
+  clientNoteSchema,
   clientDuplicateCandidatesResponseSchema,
   clientOwnersResponseSchema,
   clientSelectionResponseSchema,
   createClientResponseSchema,
+  listClientNotesResponseSchema,
   listClientsResponseSchema,
   somenteDigitos,
   telefoneNacional,
@@ -15,14 +17,17 @@ import {
   type ClientDetail,
   type ClientDuplicateCandidate,
   type ClientDuplicateCandidatesResponse,
+  type ClientNote,
   type ClientOwnersResponse,
   type ClientPersonType,
   type ClientSelectionQuery,
   type ClientSelectionResponse,
+  type CreateClientNoteRequest,
   type CreateClientRequest,
   type CreateClientResponse,
   type DuplicateCandidatesQuery,
   type InactivateClientRequest,
+  type ListClientNotesResponse,
   type ListClientsQuery,
   type ListClientsResponse,
   type NomeDeEventoAuditavel,
@@ -37,7 +42,7 @@ import { exigeAcessoATela, exigeAtribuicaoPermitida, gerenciaRegistros } from ".
 import { lerPerfilDeProcesso } from "../pipelines/solar-profile.rules";
 import { PrismaService } from "../prisma/prisma.service";
 import { ClientesRepository } from "./clientes.repository";
-import { camposInformados, paraDetalhe, paraItemDeLista, paraSelecaoDeNegocio, problemasDaEdicao } from "./clientes.rules";
+import { camposInformados, paraAnotacao, paraDetalhe, paraItemDeLista, paraSelecaoDeNegocio, problemasDaEdicao } from "./clientes.rules";
 
 /** Digits-only comparison: formatting (spaces, dashes, DDI) must not hide a match. */
 export function onlyDigits(value: string): string {
@@ -59,6 +64,11 @@ const COM_DONO_E_CONTATOS = {
   owner: { select: { id: true, name: true } },
   contacts: true,
 } satisfies Prisma.ClientInclude;
+
+const ANOTACAO_COM_AUTOR = {
+  id: true, body: true, createdAt: true,
+  author: { select: { id: true, name: true } },
+} satisfies Prisma.ClientNoteSelect;
 
 /** Responsável ativo com acesso a Clientes, ou acesso de plataforma. */
 const PODE_SER_RESPONSAVEL: Prisma.UserWhereInput = {
@@ -161,6 +171,36 @@ export class PrismaClientesRepository extends ClientesRepository {
         createdAt: negocio.createdAt.toISOString(),
       })),
     });
+  }
+
+  async listNotes(clientId: string, principal: AuthPrincipal): Promise<ListClientNotesResponse> {
+    exigeAcessoATela(principal, "crm.clientes");
+    const { cliente, anotacoes } = await this.prisma.comContexto(async (tx) => ({
+      cliente: await tx.client.findUnique({ where: { id: clientId }, select: { id: true } }),
+      anotacoes: await tx.clientNote.findMany({
+        where: { clientId },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: 200,
+        select: ANOTACAO_COM_AUTOR,
+      }),
+    }));
+    if (!cliente) throw new NaoEncontrado("Cliente não encontrado.");
+    return listClientNotesResponseSchema.parse({ items: anotacoes.map(paraAnotacao) });
+  }
+
+  async addNote(clientId: string, input: CreateClientNoteRequest, principal: AuthPrincipal): Promise<ClientNote> {
+    exigeAcessoATela(principal, "crm.clientes");
+    if (principal.kind !== "user") throw new RequisicaoInvalida("Só uma pessoa escreve anotação do cliente.");
+    await this.garantirClienteDaEscrita(clientId);
+    const criada = await this.prisma.comContexto(async (tx) => {
+      const anotacao = await tx.clientNote.create({
+        data: { clientId, authorId: principal.id, body: input.body },
+        select: ANOTACAO_COM_AUTOR,
+      });
+      await this.registrar(tx, "clientes.note.added", "client_note", anotacao.id, principal, { clientId });
+      return anotacao;
+    });
+    return clientNoteSchema.parse(paraAnotacao(criada));
   }
 
   async create(input: CreateClientRequest, principal: AuthPrincipal): Promise<CreateClientResponse> {
