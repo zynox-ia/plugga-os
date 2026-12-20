@@ -2,8 +2,7 @@
 
 /* A barra gruda rente ao topo da área de conteúdo: nada passa nítido por cima dela. */
 :global(.main-content):has(.pagina):has(.sentinela) { padding-top: 0; }
-/* (a especificidade a mais vence o respiro de 12–14 px que a tela de Clientes e a de Pipelines põem no .main-content) */
-.pagina { padding-top: 14px; }
+/* O shell já põe o topo do conteúdo em y=108, como o Figma: a página não soma respiro. */
 /* Sem rolagem interna: a lista e os cards crescem com a página, que rola no .main-content.
    (As classes de módulo da tela de Clientes e da lista de negócios são alcançadas pelo nome.
    Conferido no CSS de produção do Next (next build, 23/11/2026): o nome local sobrevive, como
