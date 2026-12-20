@@ -13,7 +13,8 @@ import { IconeDoCampo } from "./campos-da-ficha";
 import { atalhosDoPrazo, horarioValido, mascaraDoHorario } from "./tarefas-formato";
 import estilos from "./atividades-do-negocio.module.css";
 
-export type OpcaoDaTarefa = { valor: string; rotulo: string; icone: LucideIcon };
+/** `desabilitada`: aparece como no Figma, mas não pode ser escolhida (sem suporte na API). */
+export type OpcaoDaTarefa = { valor: string; rotulo: string; icone: LucideIcon; desabilitada?: boolean };
 
 /** Lista que abre sob o campo (Figma 321:297746): ícone, nome e marca na opção escolhida. Dentro do `<dialog>`. */
 export function SeletorDaTarefa({ id, valor, aoMudar, icone, opcoes, desabilitado, invalido }: {
@@ -31,7 +32,7 @@ export function SeletorDaTarefa({ id, valor, aoMudar, icone, opcoes, desabilitad
     <SelectPrimitive.Portal container={recipiente}>
       <SelectPrimitive.Content className={estilos.lista} position="popper" align="start" sideOffset={8} collisionPadding={12}>
         <SelectPrimitive.Viewport className={estilos.listaItens}>
-          {opcoes.map((opcao) => <SelectPrimitive.Item key={opcao.valor} value={opcao.valor} textValue={opcao.rotulo} className={estilos.opcao}>
+          {opcoes.map((opcao) => <SelectPrimitive.Item key={opcao.valor} value={opcao.valor} textValue={opcao.rotulo} disabled={opcao.desabilitada} className={estilos.opcao}>
             <span className={estilos.opcaoIcone}><IconeDoCampo icone={opcao.icone} tamanho={16} /></span>
             <SelectPrimitive.ItemText>{opcao.rotulo}</SelectPrimitive.ItemText>
             <SelectPrimitive.ItemIndicator className={estilos.opcaoMarca}><IconeDoCampo icone={Check} tamanho={16} /></SelectPrimitive.ItemIndicator>

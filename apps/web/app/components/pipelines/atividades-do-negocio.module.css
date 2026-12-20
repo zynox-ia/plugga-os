@@ -398,6 +398,8 @@
 
 .opcaoPessoa { padding: 6px 10px; }
 
+.opcao[data-disabled] { opacity: 0.45; cursor: not-allowed; }
+
 .opcao[data-highlighted] { background: rgba(0, 175, 136, 0.08); }
 .opcao[data-state="checked"] { background: #eff9f9; font-weight: 600; }
 .opcao[data-state="checked"][data-highlighted] { background: rgba(0, 175, 136, 0.08); }
@@ -891,3 +893,6 @@
 
 /* O Figma não mostra a alça de redimensionar na caixa de notas. */
 .dialogo .corpo textarea { resize: none; }
+
+/* Seta do campo aberto aponta para cima (Figma 321:296276). */
+.gatilho[data-state="open"] .seta svg { transform: rotate(180deg); }

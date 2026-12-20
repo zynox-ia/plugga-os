@@ -1,23 +1,26 @@
 "use client";
 
 import type { Activity, PipelinePerson } from "@plugga/shared";
-import { CalendarDays, Flag, ListTodo, MapPin, Phone, Plus, Save, Users } from "lucide-react";
+import { CalendarDays, Flag, ListTodo, MapPin, Mail, Phone, Plus, Save, Users } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { horarioDeManaus, instanteEmManaus, validarHorarioDaAtividade, type DadosAgendamento } from "../../lib/agendamento-atividade";
 import type { ErroDoFormulario } from "../../lib/clientes";
 import { SeletorDePessoa, SeletorDaTarefa, PrazoDaTarefa, type OpcaoDaTarefa } from "./campos-da-atividade";
 import { AreaDeTexto, CaixaDeTexto, CampoDaFicha } from "./campos-da-ficha";
+import { IconeWhatsapp } from "./icone-whatsapp";
 import { ModalDaAtividade, RodapeDaAtividade } from "./modal-da-atividade";
 import estilos from "./atividades-do-negocio.module.css";
 
 /** Nome do tipo nos cartões. */
 export const TIPOS_ATIVIDADE = { task: "Tarefa", call: "Ligação", meeting: "Reunião", visit: "Visita" } as const;
 
-/** Tipos que a API aceita, na ordem do Figma 321:297746 (WhatsApp e e-mail não existem na API). */
+/** Tipos do Figma 321:297746. WhatsApp e e-mail aparecem desabilitados: a API só tem visita, ligação, reunião e tarefa. */
 const OPCOES_DE_TIPO: OpcaoDaTarefa[] = [
   { valor: "visit", rotulo: "Visita", icone: MapPin },
   { valor: "call", rotulo: "Ligação", icone: Phone },
   { valor: "meeting", rotulo: "Reunião", icone: Users },
+  { valor: "whatsapp", rotulo: "WhatsApp", icone: IconeWhatsapp, desabilitada: true },
+  { valor: "email", rotulo: "E-mail", icone: Mail, desabilitada: true },
   { valor: "task", rotulo: "Tarefa interna", icone: ListTodo },
 ];
 
