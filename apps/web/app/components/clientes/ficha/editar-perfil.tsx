@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { cnpjValido, cpfValido, problemasDoCadastro, somenteDigitos, type ClientDetail, type ClientDuplicateCandidate, type ClientPersonType } from "@plugga/shared";
-import { Building, Calendar, FileText, IdCard, Mail, MapPin, Phone, Save, User, Users } from "lucide-react";
+import { Building, IdCard, Mail, MapPin, Phone, Save, User, Users } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { documentoFormatado, enviar, hrefDaFicha, ROTULO_MOTIVO, ROTULO_TIPO, telefoneFormatado, UFS, type ErroDoFormulario } from "../../../lib/clientes";
@@ -22,7 +22,7 @@ const mascaraCep = (valor: string) => {
 /**
  * Editar perfil (Figma CRM / 05B · Perfil · Editar perfil, 330:322145 desktop · 330:323157 mobile): a própria aba Perfil
  * vira formulário. Mantém as regras do cadastro: máscaras, PF × PJ, CPF/CNPJ válidos, CEP automático e aviso de duplicidade.
- * O Figma não traz "Nome do cliente" (só Razão social); ele continua aqui porque é o título da ficha e da lista.
+ * Só os campos do Figma: o nome do cliente PJ não tem campo (o Figma edita a Razão social); a pessoa física usa "Nome completo".
  */
 export function EditarPerfil({ cliente, aoCancelar, aoSalvar }: { cliente: ClientDetail; aoCancelar: () => void; aoSalvar: (cliente: ClientDetail) => void }) {
   const [tipo, setTipo] = useState<ClientPersonType>(cliente.personType);
@@ -33,10 +33,6 @@ export function EditarPerfil({ cliente, aoCancelar, aoSalvar }: { cliente: Clien
   const [email, setEmail] = useState(cliente.email ?? "");
   const endereco = useEnderecoDoCliente(cliente);
   const { cep, logradouro, complemento, bairro, cidade, uf } = endereco;
-  const [rg, setRg] = useState(cliente.rg ?? "");
-  const [rgIssuer, setRgIssuer] = useState(cliente.rgIssuer ?? "");
-  const [nacionalidade, setNacionalidade] = useState(cliente.nationality ?? "");
-  const [nascimento, setNascimento] = useState(cliente.birthDate ?? "");
   const [erro, setErro] = useState<ErroDoFormulario | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [documentoRepetido, setDocumentoRepetido] = useState<ClientDuplicateCandidate | null>(null);
@@ -73,7 +69,7 @@ export function EditarPerfil({ cliente, aoCancelar, aoSalvar }: { cliente: Clien
 
     const corpo: Record<string, unknown> = {
       personType: tipo,
-      name: nome.trim(),
+      ...(ehPj && cliente.personType === "pj" ? {} : { name: nome.trim() }),
       legalName: ehPj ? razaoSocial.trim() || null : null,
       document: digitos || null,
       phone: somenteDigitos(telefone) || null,
@@ -84,10 +80,8 @@ export function EditarPerfil({ cliente, aoCancelar, aoSalvar }: { cliente: Clien
       district: bairro.trim() || null,
       city: cidade.trim() || null,
       state: uf || null,
-      rg: ehPj ? null : rg.trim() || null,
-      rgIssuer: ehPj ? null : rgIssuer.trim() || null,
-      nationality: ehPj ? null : nacionalidade.trim() || null,
-      birthDate: ehPj ? null : nascimento || null,
+      // Os dados civis de pessoa física não têm campo no Figma: só se limpam ao virar PJ.
+      ...(ehPj && cliente.personType === "pf" ? { rg: null, rgIssuer: null, nationality: null, birthDate: null } : {}),
     };
 
     setEnviando(true);
@@ -117,9 +111,6 @@ export function EditarPerfil({ cliente, aoCancelar, aoSalvar }: { cliente: Clien
       <section className={estilos.secao} aria-labelledby="perfil-dados-titulo">
         <h3 id="perfil-dados-titulo" className={estilos.titulo}>Dados cadastrais</h3>
         {ehPj ? <>
-          <div className={`${estilos.linha} ${estilos.linhaDeUm}`}>
-            <CampoDeTexto id="perfil-nome" rotulo="Nome do cliente" icone={Building} value={nome} maxLength={150} autoComplete="off" required erro={erroDo("name")} onChange={(evento) => setNome(evento.target.value)} onBlur={() => void conferirContato()} />
-          </div>
           <div className={`${estilos.linha} ${estilos.linhaNomeEDocumento}`}>
             <CampoDeTexto id="perfil-razao-social" rotulo="Razão social" icone={Building} value={razaoSocial} maxLength={200} autoComplete="off" erro={erroDo("legalName")} onChange={(evento) => setRazaoSocial(evento.target.value)} />
             {campoDocumento}
@@ -147,18 +138,6 @@ export function EditarPerfil({ cliente, aoCancelar, aoSalvar }: { cliente: Clien
           <ul>{avisos.map((candidato) => <li key={candidato.id}><Link href={hrefDaFicha(candidato.id)}>{candidato.name}</Link> · mesmo {candidato.matchedOn.map((motivo) => ROTULO_MOTIVO[motivo]).join(", ")}</li>)}</ul>
         </div> : null}
       </section>
-
-      {ehPj ? null : (
-        <section className={estilos.secao} aria-labelledby="perfil-contrato-titulo">
-          <h3 id="perfil-contrato-titulo" className={estilos.titulo}>Dados para contrato</h3>
-          <div className={`${estilos.linha} ${estilos.linhaDeQuatro}`}>
-            <CampoDeTexto id="perfil-rg" rotulo="RG" icone={FileText} value={rg} maxLength={30} autoComplete="off" erro={erroDo("rg")} placeholder="Número do documento" onChange={(evento) => setRg(evento.target.value)} />
-            <CampoDeTexto id="perfil-rg-orgao" rotulo="Órgão expedidor / UF" icone={FileText} value={rgIssuer} maxLength={30} autoComplete="off" erro={erroDo("rgIssuer")} placeholder="Ex.: SSP/AM" onChange={(evento) => setRgIssuer(evento.target.value)} />
-            <CampoDeTexto id="perfil-nacionalidade" rotulo="Nacionalidade" icone={User} value={nacionalidade} maxLength={60} autoComplete="off" erro={erroDo("nationality")} placeholder="Ex.: Brasileira" onChange={(evento) => setNacionalidade(evento.target.value)} />
-            <CampoDeTexto id="perfil-nascimento" rotulo="Data de nascimento" icone={Calendar} type="date" value={nascimento} max={new Date().toISOString().slice(0, 10)} erro={erroDo("birthDate")} onChange={(evento) => setNascimento(evento.target.value)} />
-          </div>
-        </section>
-      )}
 
       <section className={estilos.secao} aria-labelledby="perfil-endereco-titulo">
         <h3 id="perfil-endereco-titulo" className={estilos.titulo}>Endereço</h3>

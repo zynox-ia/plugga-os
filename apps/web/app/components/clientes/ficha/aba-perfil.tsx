@@ -1,15 +1,15 @@
 "use client";
 
-import type { ClientContact, ClientDetail } from "@plugga/shared";
-import { ArrowUpRight, Building, Ellipsis, Mail, MapPin, Pencil, Phone, Plus, Star, Trash2, User, Users } from "lucide-react";
+import { ArrowUpRight, Building, Ellipsis, Mail, Pencil, Phone, Plus, Trash2, User, Users } from "lucide-react";
 import { useCallback, useState } from "react";
 
-import { documentoFormatado, enderecoEmUmaLinha, enviar, ROTULO_ORIGEM, ROTULO_PAPEL, telefoneFormatado } from "../../../lib/clientes";
-import { formatarData } from "../../../lib/format";
+import { formatarCep, type ClientContact, type ClientDetail } from "@plugga/shared";
+import { documentoFormatado, ROTULO_PAPEL, telefoneFormatado } from "../../../lib/clientes";
 import { MenuDeAcoes } from "../base/menu-de-acoes";
 import { ContatoModal } from "./contato-modal";
 import { EditarPerfil } from "./editar-perfil";
 import { HistoricoDoCliente } from "./historico-do-cliente";
+import { PerfilMapa } from "./perfil-mapa";
 import estilos from "./perfil.module.css";
 import { RemoverContatoPopup } from "./remover-contato-popup";
 import type { PropsDaAba } from "./tipos";
@@ -17,7 +17,14 @@ import type { PropsDaAba } from "./tipos";
 const ICONE = { strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
 
 function Campo({ rotulo, valor }: { rotulo: string; valor: string | null }) {
-  return <div className={estilos.campo}><dt>{rotulo}</dt><dd title={valor ?? undefined} data-vazio={valor ? undefined : "true"}>{valor ?? "Não informado"}</dd></div>;
+  return <div className={estilos.campo}><dt>{rotulo}</dt><dd title={valor ?? undefined} data-vazio={valor ? undefined : "true"}>{valor ?? "—"}</dd></div>;
+}
+
+/** Duas linhas como no Figma: "Rua, número · Bairro" e "Cidade/UF · CEP 00000-000". */
+function linhasDoEndereco(cliente: ClientDetail): string[] {
+  const primeira = [cliente.street, cliente.district].filter(Boolean).join(" · ");
+  const segunda = [[cliente.city, cliente.state].filter(Boolean).join("/"), cliente.postalCode ? `CEP ${formatarCep(cliente.postalCode)}` : null].filter(Boolean).join(" · ");
+  return [primeira, segunda].filter(Boolean);
 }
 
 function linkDoMapa(cliente: ClientDetail): string | null {
@@ -26,7 +33,7 @@ function linkDoMapa(cliente: ClientDetail): string | null {
 }
 
 /** CRM / 05B · Perfil (Figma 230:70350 · mobile 230:70677) e Editar perfil (330:322145). */
-export function AbaPerfil({ cliente, responsaveis, aoAtualizar, editando = false, definirEditando }: PropsDaAba) {
+export function AbaPerfil({ cliente, aoAtualizar, editando = false, definirEditando }: PropsDaAba) {
   const [dialogo, setDialogo] = useState<HTMLElement | null>(null);
   const guardarDialogo = useCallback((elemento: HTMLElement | null) => setDialogo(elemento?.closest("dialog") ?? null), []);
   const [contatoEmEdicao, setContatoEmEdicao] = useState<ClientContact | "novo" | null>(null);
@@ -38,22 +45,13 @@ export function AbaPerfil({ cliente, responsaveis, aoAtualizar, editando = false
   }
 
   const ehPj = cliente.personType === "pj";
-  const endereco = enderecoEmUmaLinha(cliente);
+  const endereco = linhasDoEndereco(cliente);
   const mapa = linkDoMapa(cliente);
   const documento = documentoFormatado(cliente.personType, cliente.document);
 
-  async function tornarPrincipal(contato: ClientContact) {
-    setErro(null);
-    const resposta = await enviar<ClientDetail>(`/api/clientes/${cliente.id}/contatos/${contato.id}`, "PATCH", { isPrimary: true });
-    if (resposta.ok) aoAtualizar(resposta.dados);
-    else setErro(resposta.erro.mensagem);
-  }
-
   const campos = ehPj
     ? [{ rotulo: "Razão social", valor: cliente.legalName }, { rotulo: "CNPJ", valor: documento }, { rotulo: "Telefone", valor: telefoneFormatado(cliente.phone) }, { rotulo: "E-mail", valor: cliente.email }]
-    : [{ rotulo: "CPF", valor: documento }, { rotulo: "Telefone", valor: telefoneFormatado(cliente.phone) }, { rotulo: "E-mail", valor: cliente.email },
-      { rotulo: "Origem", valor: cliente.origin ? ROTULO_ORIGEM[cliente.origin] : null }, { rotulo: "RG", valor: [cliente.rg, cliente.rgIssuer].filter(Boolean).join(" · ") || null },
-      { rotulo: "Nacionalidade", valor: cliente.nationality }, { rotulo: "Nascimento", valor: cliente.birthDate ? formatarData(cliente.birthDate) : null }, { rotulo: "Cadastrado em", valor: formatarData(cliente.createdAt) }];
+    : [{ rotulo: "Nome completo", valor: cliente.name }, { rotulo: "CPF", valor: documento }, { rotulo: "Telefone", valor: telefoneFormatado(cliente.phone) }, { rotulo: "E-mail", valor: cliente.email }];
 
   return (
     <div className={estilos.aba} ref={guardarDialogo}>
@@ -63,10 +61,15 @@ export function AbaPerfil({ cliente, responsaveis, aoAtualizar, editando = false
           <div className={estilos.tituloDoCartao}><span aria-hidden="true">{ehPj ? <Building size={16} {...ICONE} /> : <User size={16} {...ICONE} />}</span><h3 id="perfil-dados" className={estilos.titulo}>Dados cadastrais</h3></div>
           <dl className={estilos.campos}>{campos.map((campo) => <Campo key={campo.rotulo} {...campo} />)}</dl>
         </section>
-        <section className={estilos.cartao} aria-labelledby="perfil-endereco">
-          <div className={estilos.tituloDoCartao}><span aria-hidden="true"><MapPin size={16} {...ICONE} /></span><h3 id="perfil-endereco" className={estilos.titulo}>Endereço</h3></div>
-          <p className={estilos.endereco} data-vazio={endereco ? undefined : "true"}>{endereco ?? "Endereço não informado"}</p>
-          {mapa ? <a className={estilos.mapa} href={mapa} target="_blank" rel="noopener noreferrer">Abrir no mapa<ArrowUpRight size={13} {...ICONE} /></a> : null}
+        <section className={`${estilos.cartao} ${estilos.cartaoDoEndereco}`} aria-label="Endereço">
+          <div className={estilos.mapaArea}>
+            <PerfilMapa />
+            {mapa ? <a className={estilos.mapa} href={mapa} target="_blank" rel="noopener noreferrer">Abrir no mapa<ArrowUpRight size={13} {...ICONE} /></a>
+              : <span className={estilos.mapa} aria-disabled="true">Abrir no mapa<ArrowUpRight size={13} {...ICONE} /></span>}
+          </div>
+          <p className={estilos.endereco} data-vazio={endereco.length > 0 ? undefined : "true"}>
+            {endereco.length > 0 ? endereco.map((linha) => <span key={linha}>{linha}</span>) : "—"}
+          </p>
         </section>
       </div>
 
@@ -95,7 +98,6 @@ export function AbaPerfil({ cliente, responsaveis, aoAtualizar, editando = false
                       gatilho={<button type="button" className={estilos.menuDoContato} aria-label={`Ações do contato ${contato.name}`}><Ellipsis size={18} {...ICONE} /></button>}
                       itens={[
                         { rotulo: "Editar contato", icone: Pencil, aoEscolher: () => setContatoEmEdicao(contato) },
-                        ...(contato.isPrimary ? [] : [{ rotulo: "Tornar principal", icone: Star, aoEscolher: () => void tornarPrincipal(contato) }]),
                         { rotulo: "Remover contato", icone: Trash2, perigo: true, divisorAntes: true, aoEscolher: () => setContatoARemover(contato) },
                       ]} />
                     {contato.phone || contato.email ? <hr className={estilos.divisor} /> : null}
@@ -109,7 +111,7 @@ export function AbaPerfil({ cliente, responsaveis, aoAtualizar, editando = false
         </section>
       ) : null}
 
-      <HistoricoDoCliente cliente={cliente} responsaveis={responsaveis} />
+      <HistoricoDoCliente clienteId={cliente.id} />
 
       {contatoEmEdicao ? <ContatoModal clienteId={cliente.id} contato={contatoEmEdicao === "novo" ? null : contatoEmEdicao} aoFechar={() => setContatoEmEdicao(null)} aoSalvar={(novo) => { setContatoEmEdicao(null); setErro(null); aoAtualizar(novo); }} /> : null}
       {contatoARemover ? <RemoverContatoPopup clienteId={cliente.id} contato={contatoARemover} aoVoltar={() => setContatoARemover(null)} aoRemover={(novo) => { setContatoARemover(null); setErro(null); aoAtualizar(novo); }} /> : null}

@@ -8,7 +8,7 @@
 
 /* ---------- Indicadores (225:68232) ---------- */
 
-.indicadores { display: grid; grid-template-columns: repeat(var(--colunas, 4), minmax(0, 1fr)); gap: 12px; }
+.indicadores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 
 .indicador {
   position: relative;
@@ -94,6 +94,12 @@ button.indicador:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px
 }
 
 .selo[data-tom="neutro"] { color: #465a5a; background: #dfefef; }
+.selo[data-tom="perigo"] { color: #b42318; background: #fdecea; }
+
+/* Barra de projetos (225:68237): verde = em execução, âmbar = em proposta. */
+.barra { display: flex; flex: 0 0 104px; gap: 2px; width: 104px; height: 6px; }
+.barra i { flex-basis: 0; min-width: 6px; border-radius: 3px; background: #00af88; }
+.barra i[data-tom="ambar"] { background: #f5b547; }
 
 /* ---------- Colunas (225:68070) ---------- */
 
@@ -265,6 +271,7 @@ button.indicador:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px
   .aba .valor { font-family: var(--font-base), sans-serif; font-size: 17px; font-weight: 600; line-height: 20.4px; }
   .visual { min-height: 12px; font-size: 10px; line-height: 12px; }
   .indicador:has(.selo) { gap: 4px; }
+  .barra { flex-basis: 72px; width: 72px; }
   .selo { height: 18px; padding: 3px 6px; font-size: 10px; line-height: 12px; }
   .selo svg { width: 11px; height: 11px; }
   .longo { display: none; }

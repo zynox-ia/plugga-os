@@ -1,35 +1,33 @@
 "use client";
 
 import type { ClientContact, ClientContactRole, ClientDetail } from "@plugga/shared";
-import { Briefcase, Building, IdCard, Mail, Pencil, Save, Smartphone, User, UserPlus } from "lucide-react";
+import { Briefcase, Building, Mail, Pencil, Save, Smartphone, User, UserPlus } from "lucide-react";
 import { useState } from "react";
 
 import { enviar, PAPEIS, ROTULO_PAPEL, telefoneFormatado, type ErroDoFormulario } from "../../../lib/clientes";
-import { CampoDeSelecao, CampoDeTexto, ModalPadrao, estilosDoModal as m } from "../base/modal-padrao";
-import { mascaraDocumento, mascaraTelefone } from "../base/mascaras";
+import { CampoDeTexto, ModalPadrao, estilosDoModal as m } from "../base/modal-padrao";
+import { mascaraTelefone } from "../base/mascaras";
 import estilos from "./perfil.module.css";
 
-/** O Radix Select não aceita valor vazio: "nenhum" vale "sem papel". */
-const SEM_PAPEL = "nenhum";
+const semAcento = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+
+/** O texto do Setor vira o papel da API só quando é um dos papéis (Financeiro, Decisor…); a API ainda não guarda setor livre. */
+const papelDoSetor = (texto: string): ClientContactRole | null => PAPEIS.find((papel) => semAcento(ROTULO_PAPEL[papel]) === semAcento(texto)) ?? null;
 
 /**
- * Modais "Adicionar contato" (Figma 330:323937 desktop · 330:324781 mobile) e "Editar contato" (330:325285 · 330:326128).
- * "Setor" do Figma é o papel do contato na API (Decisor, Representante legal, Técnico, Financeiro, Outro).
+ * Modais "Adicionar contato" (Figma 330:323937 desktop · 330:324781 mobile) e "Editar contato" (330:325285 · 330:326128):
+ * só os campos do Figma — nome, cargo/função, setor, celular/WhatsApp, e-mail e "Contato principal".
  */
 export function ContatoModal({ clienteId, contato, aoSalvar, aoFechar }: { clienteId: string; contato: ClientContact | null; aoSalvar: (cliente: ClientDetail) => void; aoFechar: () => void }) {
   const editando = contato !== null;
   const [nome, setNome] = useState(contato?.name ?? "");
   const [cargo, setCargo] = useState(contato?.jobTitle ?? "");
-  const [papel, setPapel] = useState<string>(contato?.role ?? SEM_PAPEL);
+  const [setor, setSetor] = useState(contato?.role ? ROTULO_PAPEL[contato.role] : "");
   const [telefone, setTelefone] = useState(telefoneFormatado(contato?.phone ?? null) ?? "");
-  const [whatsapp, setWhatsapp] = useState(contato?.phoneIsWhatsapp ?? false);
   const [email, setEmail] = useState(contato?.email ?? "");
-  const [cpf, setCpf] = useState(contato?.cpf ? mascaraDocumento(contato.cpf, "pf") : "");
-  const [rg, setRg] = useState(contato?.rg ?? "");
   const [principal, setPrincipal] = useState(contato?.isPrimary ?? false);
   const [erro, setErro] = useState<ErroDoFormulario | null>(null);
   const [enviando, setEnviando] = useState(false);
-  const representante = papel === "representante_legal";
   const erroDo = (campo: string) => erro?.porCampo[campo] ?? null;
 
   async function salvar(evento: { preventDefault: () => void }) {
@@ -38,13 +36,12 @@ export function ContatoModal({ clienteId, contato, aoSalvar, aoFechar }: { clien
     const corpo = {
       name: nome.trim(),
       jobTitle: cargo.trim(),
-      role: papel === SEM_PAPEL ? "" : papel,
+      // Setor em branco limpa o papel; texto que não é um papel conhecido não altera o que já está salvo.
+      ...(setor.trim() === "" ? { role: "" } : papelDoSetor(setor) ? { role: papelDoSetor(setor) } : {}),
       phone: telefone.trim(),
-      phoneIsWhatsapp: telefone.trim() ? whatsapp : false,
+      // O Figma não tem controle de WhatsApp: o marcador só cai quando o número é apagado.
+      ...(telefone.trim() ? {} : { phoneIsWhatsapp: false }),
       email: email.trim(),
-      // CPF e RG só valem para o representante legal; em outro papel, são apagados.
-      cpf: representante ? cpf.trim() : null,
-      rg: representante ? rg.trim() : null,
       ...(principal && !contato?.isPrimary ? { isPrimary: true } : {}),
     };
     setEnviando(true);
@@ -71,23 +68,13 @@ export function ContatoModal({ clienteId, contato, aoSalvar, aoFechar }: { clien
       <CampoDeTexto id="contato-nome" rotulo="Nome completo" icone={User} value={nome} maxLength={150} autoComplete="off" required erro={erroDo("name")} placeholder="Ex.: Maria Souza" onChange={(evento) => setNome(evento.target.value)} />
       <div className={estilos.contatoLinha}>
         <CampoDeTexto id="contato-cargo" rotulo="Cargo / função" icone={Briefcase} value={cargo} maxLength={100} autoComplete="off" erro={erroDo("jobTitle")} placeholder="Ex.: Gerente financeiro" onChange={(evento) => setCargo(evento.target.value)} />
-        <CampoDeSelecao id="contato-setor" rotulo="Setor" icone={Building} valor={papel} aoMudar={setPapel} placeholder="Ex.: Financeiro"
-          opcoes={[{ value: SEM_PAPEL, label: "Não informado" }, ...PAPEIS.map((p: ClientContactRole) => ({ value: p, label: ROTULO_PAPEL[p] }))]} />
+        <CampoDeTexto id="contato-setor" rotulo="Setor" icone={Building} value={setor} maxLength={100} autoComplete="off" erro={erroDo("role")} placeholder="Ex.: Financeiro" onChange={(evento) => setSetor(evento.target.value)} />
       </div>
       <div className={estilos.contatoLinha}>
         <CampoDeTexto id="contato-telefone" rotulo="Celular / WhatsApp" icone={Smartphone} type="tel" inputMode="tel" value={telefone} maxLength={16} autoComplete="off" erro={erroDo("phone")}
           placeholder="(00) 00000-0000" onChange={(evento) => setTelefone(mascaraTelefone(evento.target.value))} />
         <CampoDeTexto id="contato-email" rotulo="E-mail" icone={Mail} type="email" value={email} maxLength={254} autoComplete="off" erro={erroDo("email")} placeholder="nome@empresa.com.br" onChange={(evento) => setEmail(evento.target.value)} />
       </div>
-      {telefone.trim() ? <label className={estilos.interruptorCompacto}>
-        <input type="checkbox" role="switch" checked={whatsapp} onChange={(evento) => setWhatsapp(evento.target.checked)} />
-        <span className={estilos.trilho} aria-hidden="true" />
-        <span>Este número também é WhatsApp</span>
-      </label> : null}
-      {representante ? <div className={estilos.contatoLinha}>
-        <CampoDeTexto id="contato-cpf" rotulo="CPF do representante" icone={IdCard} inputMode="numeric" value={cpf} maxLength={14} autoComplete="off" erro={erroDo("cpf")} placeholder="000.000.000-00" onChange={(evento) => setCpf(mascaraDocumento(evento.target.value, "pf"))} />
-        <CampoDeTexto id="contato-rg" rotulo="RG do representante" icone={IdCard} value={rg} maxLength={30} autoComplete="off" erro={erroDo("rg")} placeholder="Número do RG" onChange={(evento) => setRg(evento.target.value)} />
-      </div> : null}
       <label className={estilos.interruptor}>
         <input type="checkbox" role="switch" checked={principal} disabled={contato?.isPrimary} onChange={(evento) => setPrincipal(evento.target.checked)} />
         <span className={estilos.trilho} aria-hidden="true" />

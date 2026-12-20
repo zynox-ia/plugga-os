@@ -1,79 +1,43 @@
 "use client";
 
-import type { Activity, ClientDetail, ClientOwner, ListActivitiesResponse } from "@plugga/shared";
-import { ChevronDown, ClipboardList, FileText, User, type LucideIcon } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import type { ClientHistoryEvent, ClientHistoryResponse } from "@plugga/shared";
+import { ChevronDown, ClipboardList, FileText, type LucideIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import { enviar } from "../../../lib/clientes";
-import { useContratosDoCliente } from "./contratos-dados";
 import estilos from "./perfil.module.css";
-import { useDadosComerciais } from "./projetos-dados";
 
 const LIMITE_INICIAL = 3;
 const formatoDoEvento = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "America/Manaus" });
 
-type Evento = { id: string; titulo: string; quando: Date; autor: string | null; icone: LucideIcon };
-
-const dataValida = (valor: string | null | undefined): Date | null => {
-  if (!valor) return null;
-  const data = new Date(valor);
-  return Number.isNaN(data.getTime()) ? null : data;
-};
+const ICONE_DO_EVENTO: Record<ClientHistoryEvent["source"], LucideIcon> = { contrato: FileText, proposta: ClipboardList, atividade: ClipboardList };
 
 /** `10/12/2026 às 15:42` */
-const quandoDoEvento = (data: Date) => formatoDoEvento.format(data).replace(", ", " às ");
+function quandoDoEvento(iso: string): string {
+  const data = new Date(iso);
+  return Number.isNaN(data.getTime()) ? "—" : formatoDoEvento.format(data).replace(", ", " às ");
+}
 
-/**
- * Histórico do cliente (Figma 330:321385): só eventos que existem nos registros reais do cliente — cadastro,
- * contratos (criação e assinatura), propostas (criação e geração) e atividades concluídas. Nada é inventado.
- */
-export function HistoricoDoCliente({ cliente, responsaveis }: { cliente: ClientDetail; responsaveis: ClientOwner[] }) {
-  const { dados } = useDadosComerciais(cliente.id);
-  const { estado: contratos } = useContratosDoCliente(cliente.id);
-  const [concluidas, setConcluidas] = useState<Activity[] | null>(null);
-  const [expandido, setExpandido] = useState(false);
-
+/** Linha do tempo do cliente (`GET /api/clientes/:id/historico`): contratos, propostas e atividades, do mais recente ao mais antigo. */
+export function useHistoricoDoCliente(clienteId: string) {
+  const [estado, setEstado] = useState<{ situacao: "carregando" } | { situacao: "erro" } | { situacao: "pronto"; eventos: ClientHistoryEvent[] }>({ situacao: "carregando" });
   useEffect(() => {
     const controle = new AbortController();
     void (async () => {
-      const resposta = await enviar<ListActivitiesResponse>(`/api/atividades?scope=target&clientId=${encodeURIComponent(cliente.id)}&bucket=completed&limit=20`, "GET", undefined, controle.signal);
-      if (!controle.signal.aborted) setConcluidas(resposta.ok ? resposta.dados.activities : []);
+      const resposta = await enviar<ClientHistoryResponse>(`/api/clientes/${encodeURIComponent(clienteId)}/historico`, "GET", undefined, controle.signal);
+      if (controle.signal.aborted) return;
+      setEstado(resposta.ok ? { situacao: "pronto", eventos: resposta.dados.events } : { situacao: "erro" });
     })();
     return () => controle.abort();
-  }, [cliente.id]);
+  }, [clienteId]);
+  return estado;
+}
 
-  const carregando = dados.estado === "carregando" || contratos.situacao === "carregando" || concluidas === null;
-
-  const eventos = useMemo(() => {
-    const lista: Evento[] = [];
-    const nome = (id: string | null | undefined) => (id ? responsaveis.find((responsavel) => responsavel.id === id)?.name ?? null : null);
-    const cadastro = dataValida(cliente.createdAt);
-    if (cadastro) lista.push({ id: "cadastro", titulo: "Cliente cadastrado", quando: cadastro, autor: null, icone: User });
-    if (contratos.situacao === "pronto") {
-      for (const contrato of contratos.contratos) {
-        const criado = dataValida(contrato.createdAt);
-        if (criado) lista.push({ id: `contrato-criado-${contrato.id}`, titulo: "Contrato criado", quando: criado, autor: contrato.ownerName, icone: FileText });
-        const assinado = dataValida(contrato.signedAt);
-        if (assinado) lista.push({ id: `contrato-assinado-${contrato.id}`, titulo: "Contrato assinado", quando: assinado, autor: contrato.ownerName, icone: FileText });
-      }
-    }
-    if (dados.estado === "pronto") {
-      for (const { proposta } of dados.propostas) {
-        const criada = dataValida(proposta.createdAt);
-        if (criada) lista.push({ id: `proposta-criada-${proposta.id}`, titulo: `Proposta nº ${proposta.number} criada`, quando: criada, autor: null, icone: ClipboardList });
-        if (proposta.status === "generated") {
-          const gerada = dataValida(proposta.updatedAt);
-          if (gerada && criada && gerada.getTime() !== criada.getTime()) lista.push({ id: `proposta-gerada-${proposta.id}`, titulo: `Proposta nº ${proposta.number} gerada`, quando: gerada, autor: null, icone: ClipboardList });
-        }
-      }
-    }
-    for (const atividade of concluidas ?? []) {
-      const feita = dataValida(atividade.currentRound.completedAt);
-      if (feita) lista.push({ id: `atividade-${atividade.id}`, titulo: `Atividade concluída: ${atividade.title}`, quando: feita, autor: nome(atividade.currentRound.ownerId), icone: ClipboardList });
-    }
-    return lista.sort((a, b) => b.quando.getTime() - a.quando.getTime());
-  }, [cliente.createdAt, contratos, dados, concluidas, responsaveis]);
-
+/** Histórico do cliente (Figma 330:321385): 3 eventos em linha e "Ver mais N eventos". */
+export function HistoricoDoCliente({ clienteId }: { clienteId: string }) {
+  const historico = useHistoricoDoCliente(clienteId);
+  const [expandido, setExpandido] = useState(false);
+  const eventos = historico.situacao === "pronto" ? historico.eventos : [];
   const visiveis = expandido ? eventos : eventos.slice(0, LIMITE_INICIAL);
   const restantes = eventos.length - LIMITE_INICIAL;
 
@@ -81,13 +45,20 @@ export function HistoricoDoCliente({ cliente, responsaveis }: { cliente: ClientD
     <section className={estilos.historico} aria-labelledby="perfil-historico">
       <h3 id="perfil-historico" className={estilos.titulo}>Histórico do cliente</h3>
       <div className={estilos.historicoCaixa}>
-        {eventos.length === 0 ? <p className={estilos.semEventos} role={carregando ? "status" : undefined}>{carregando ? "Carregando histórico…" : "Ainda não há eventos registrados para este cliente."}</p> : (
+        {eventos.length === 0 ? (
+          <p className={estilos.semEventos} role={historico.situacao === "carregando" ? "status" : historico.situacao === "erro" ? "alert" : undefined}>
+            {historico.situacao === "carregando" ? "Carregando histórico…" : historico.situacao === "erro" ? "Não foi possível carregar o histórico." : "Ainda não há eventos registrados para este cliente."}
+          </p>
+        ) : (
           <ol className={estilos.eventos}>
-            {visiveis.map((evento) => <li key={evento.id} className={estilos.evento}>
-              <span className={estilos.marcador} aria-hidden="true"><span className={estilos.eventoIcone}><evento.icone size={16} strokeWidth={1.3} absoluteStrokeWidth /></span><span className={estilos.eventoLinha} /></span>
-              <strong className={estilos.eventoTitulo}>{evento.titulo}</strong>
-              <span className={estilos.eventoQuando}>{evento.autor ? `${evento.autor} · ` : ""}{quandoDoEvento(evento.quando)}</span>
-            </li>)}
+            {visiveis.map((evento) => {
+              const Icone = ICONE_DO_EVENTO[evento.source];
+              return <li key={evento.id} className={estilos.evento}>
+                <span className={estilos.marcador} aria-hidden="true"><span className={estilos.eventoIcone}><Icone size={16} strokeWidth={1.3} absoluteStrokeWidth /></span><span className={estilos.eventoLinha} /></span>
+                <strong className={estilos.eventoTitulo}>{evento.title}</strong>
+                <span className={estilos.eventoQuando}>{evento.author ? `${evento.author.name} · ` : ""}{quandoDoEvento(evento.occurredAt)}</span>
+              </li>;
+            })}
           </ol>
         )}
         {restantes > 0 ? <>

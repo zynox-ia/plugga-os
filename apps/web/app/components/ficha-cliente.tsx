@@ -96,7 +96,7 @@ export function FichaCliente({
   const ehPj = cliente.personType === "pj";
   const documento = documentoFormatado(cliente.personType, cliente.document);
   const local = [cliente.city, cliente.state].filter(Boolean).join(" / ");
-  const identificacao = documento ? `${ehPj ? "CNPJ" : "CPF"} ${documento}` : ROTULO_TIPO[cliente.personType];
+  const identificacao = `${ehPj ? "CNPJ" : "CPF"} ${documento ?? "—"}`;
   const Conteudo = COMPONENTE_DA_ABA[aba];
   function editarPerfil() { setAba("perfil"); setEditando(true); }
   function trocarAba(nova: IdDaAba) { setAba(nova); setEditando(false); }
