@@ -8,7 +8,7 @@ async function iniciarArrasto(cartao: Locator) {
     const r = el.getBoundingClientRect();
     el.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: new DataTransfer(), clientX: r.x + 8, clientY: r.y + 8 }));
   });
-  await expect(cartao).toHaveClass(/cartao-negocio--arrastando/);
+  await expect(cartao).toHaveAttribute("data-arrastando", "true");
 }
 async function arrastarPara(page: Page, x: number, y: number) {
   await page.evaluate(({ x, y }) => {

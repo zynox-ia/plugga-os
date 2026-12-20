@@ -1,18 +1,22 @@
 "use client";
 
 import type { Deal, Pipeline } from "@plugga/shared";
-import { ArrowRight, CalendarDays, Check, Clock, Eye, Kanban, MoreHorizontal, Pencil, User, UserCheck, X } from "lucide-react";
+import { ArrowRight, Calendar, Check, CircleCheck, CircleX, Clock, Ellipsis, Eye, Kanban, Pencil, User, UserCheck } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 
 import { diasNaEtapa, estaParado, negocioConvertido, valorCurto } from "../../lib/negocios";
+import { TONS_DE_ETIQUETA, tomDaEtiqueta } from "../../lib/pipelines";
 import { formatarCampoDoPipeline } from "../../lib/campos-do-pipeline";
 import { formatarDataHora, FUSO_HORARIO } from "../../lib/format";
-import { Avatar } from "./icones";
 
 import type { AcoesDoNegocio } from "./quadro-do-pipeline";
 import { SeletorBadgePrioridade } from "./seletor-badge-prioridade";
 import styles from "./cartao-de-negocio.module.css";
+import menuEstilos from "./menu-de-acoes.module.css";
+
+/** Todos os ícones do menu: 18 px, traço 1.3 (Plugga/Menu de ações). */
+const ICONE = { size: 18, strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
 
 const formatoChegada = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", timeZone: FUSO_HORARIO });
 const STATUS_DO_LEAD = { open: "Em aberto", won: "Contrato assinado", lost: "Perdido" } as const;
@@ -23,13 +27,17 @@ export function MenuDoNegocio({
   acoes,
   aoVerLead,
   menuClassName = "",
+  gatilhoClassName = "",
   mostrarPrioridade = false,
 }: {
   negocio: Deal;
   pipeline: Pipeline;
   acoes: AcoesDoNegocio;
   aoVerLead?: () => void;
+  /** Classe extra do menu aberto (a aparência do menu vem do módulo menu-de-acoes). */
   menuClassName?: string;
+  /** Classe extra do botão ⋯ (cada tela dimensiona o gatilho). */
+  gatilhoClassName?: string;
   mostrarPrioridade?: boolean;
 }) {
   const [aberto, setAberto] = useState(false);
@@ -101,7 +109,7 @@ export function MenuDoNegocio({
       <button
         ref={botao}
         type="button"
-        className="botao-icone cartao-negocio-menu-btn"
+        className={`botao-icone cartao-negocio-menu-btn ${gatilhoClassName}`}
         aria-label={`Ações de ${negocio.lead.name}`}
         aria-haspopup="menu"
         aria-expanded={aberto}
@@ -111,34 +119,34 @@ export function MenuDoNegocio({
           setAberto((a) => !a);
         }}
       >
-        <MoreHorizontal size={16} aria-hidden="true" />
+        <Ellipsis size={16} aria-hidden="true" />
       </button>
       {aberto
         ? createPortal(
             <div
               ref={menu}
-              className={`menu-negocio-lista ${menuClassName}`}
+              className={`menu-negocio-lista ${menuEstilos.lista} ${menuClassName}`}
               role="menu"
               aria-label={`Ações de ${negocio.lead.name}`}
               style={posicao ? { top: posicao.top, left: posicao.left, "--plg-origem": posicao.origem } as CSSProperties : { visibility: "hidden" }}
             >
               {aoVerLead ? (
                 <>
-                  <button type="button" role="menuitem" onClick={escolher(aoVerLead)}>
-                    <Eye size={15} strokeWidth={1.7} aria-hidden="true" /> Ver detalhes do lead
+                  <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(aoVerLead)}>
+                    <Eye {...ICONE} /> Ver detalhes do lead
                   </button>
                   {acoes.editarLead ? (
-                    <button type="button" role="menuitem" onClick={escolher(() => acoes.editarLead?.(negocio))}>
-                      <Pencil size={15} strokeWidth={1.7} aria-hidden="true" /> Editar lead
+                    <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.editarLead?.(negocio))}>
+                      <Pencil {...ICONE} /> Editar lead
                     </button>
                   ) : null}
-                  {negocio.status === "open" ? <span className="menu-negocio-divisor" role="separator" /> : null}
+                  {negocio.status === "open" ? <span className={menuEstilos.divisor} role="separator" /> : null}
                 </>
               ) : null}
 
               {mostrarPrioridade ? (
                 <>
-                  <span className="menu-negocio-titulo">Prioridade</span>
+                  <span className={menuEstilos.titulo}>Prioridade</span>
                   {(
                     [
                       { valor: null, rotulo: "Sem prioridade" },
@@ -151,40 +159,41 @@ export function MenuDoNegocio({
                       key={opcao.rotulo}
                       type="button"
                       role="menuitemradio"
+                      className={menuEstilos.item}
                       aria-checked={negocio.priority === opcao.valor}
                       onClick={escolher(() => void acoes.definirPrioridade(negocio, opcao.valor))}
                     >
-                      {negocio.priority === opcao.valor ? <Check size={15} strokeWidth={1.7} aria-hidden="true" /> : <span style={{ width: 15, height: 15, display: "inline-block", flexShrink: 0 }} aria-hidden="true" />}
+                      {negocio.priority === opcao.valor ? <Check {...ICONE} /> : <span className={menuEstilos.espaco} aria-hidden="true" />}
                       {opcao.rotulo}
                     </button>
                   ))}
-                  <span className="menu-negocio-divisor" role="separator" />
+                  <span className={menuEstilos.divisor} role="separator" />
                 </>
               ) : null}
               {negocio.status === "open" ? (
                 <>
-                  <span className="menu-negocio-titulo">Mover para etapa</span>
+                  <span className={menuEstilos.titulo}>Mover para etapa</span>
                   {pipeline.stages
                     .filter((e) => e.id !== negocio.stageId)
                     .map((e) => (
-                      <button key={e.id} type="button" role="menuitem" onClick={escolher(() => void acoes.moverEtapa(negocio, e.id))}>
-                        <Kanban size={15} strokeWidth={1.7} style={{ color: e.color }} aria-hidden="true" />
+                      <button key={e.id} type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => void acoes.moverEtapa(negocio, e.id))}>
+                        <Kanban {...ICONE} style={{ color: e.color }} />
                         {e.name}
                       </button>
                     ))}
-                  <span className="menu-negocio-divisor" role="separator" />
-                  <button type="button" role="menuitem" className="menu-negocio--ganho" onClick={escolher(() => acoes.ganhar(negocio))}>
-                    <Check size={15} strokeWidth={1.7} aria-hidden="true" /> {pipeline.wonLabel}
+                  <span className={menuEstilos.divisor} role="separator" />
+                  <button type="button" role="menuitem" className={`${menuEstilos.item} ${menuEstilos.itemSucesso}`} onClick={escolher(() => acoes.ganhar(negocio))}>
+                    <CircleCheck {...ICONE} /> {pipeline.wonLabel}
                   </button>
-                  <button type="button" role="menuitem" className="menu-negocio--perdido" onClick={escolher(() => acoes.perder(negocio))}>
-                    <X size={15} strokeWidth={1.7} aria-hidden="true" /> {pipeline.lostLabel}
+                  <button type="button" role="menuitem" className={`${menuEstilos.item} ${menuEstilos.itemPerigo}`} onClick={escolher(() => acoes.perder(negocio))}>
+                    <CircleX {...ICONE} /> {pipeline.lostLabel}
                   </button>
-                  <button type="button" role="menuitem" onClick={escolher(() => acoes.transferir(negocio))}>
-                    <ArrowRight size={15} strokeWidth={1.7} aria-hidden="true" /> Mover para outro pipeline
+                  <button type="button" role="menuitem" className={menuEstilos.item} onClick={escolher(() => acoes.transferir(negocio))}>
+                    <ArrowRight {...ICONE} /> Mover para outro pipeline
                   </button>
                   {!negocioConvertido(negocio) && acoes.converter ? (
-                    <button type="button" role="menuitem" disabled={Boolean(acoes.convertendoId)} onClick={escolher(() => acoes.converter?.(negocio))}>
-                      <UserCheck size={15} strokeWidth={1.7} aria-hidden="true" /> {acoes.convertendoId === negocio.id ? "Convertendo…" : "Converter em cliente"}
+                    <button type="button" role="menuitem" className={menuEstilos.item} disabled={Boolean(acoes.convertendoId)} onClick={escolher(() => acoes.converter?.(negocio))}>
+                      <UserCheck {...ICONE} /> {acoes.convertendoId === negocio.id ? "Convertendo…" : "Converter em cliente"}
                     </button>
                   ) : null}
                 </>
@@ -227,7 +236,9 @@ export function CartaoDeNegocio({
   return (
     <>
       <article
-        className={`cartao-negocio ${styles.cartao}${arrastando ? " cartao-negocio--arrastando" : ""}${parado ? " cartao-negocio--parado" : ""}`}
+        className={styles.cartao}
+        data-arrastando={arrastando ? "true" : undefined}
+        data-parado={parado ? "true" : undefined}
         aria-label={`Lead ${negocio.lead.name}`}
         draggable
         onDragStart={(evento) => {
@@ -247,46 +258,48 @@ export function CartaoDeNegocio({
       >
         <header className={styles.cabecalho}>
           <span className={styles.codigo} title={`Identificador abreviado. ID completo: ${negocio.id}`}>
-            <span>PLU-{String(negocio.number).padStart(4, "0")}</span>
+            PLU-{String(negocio.number).padStart(4, "0")}
           </span>
           <div className={styles.acoesCabecalho}>
             <SeletorBadgePrioridade nome={negocio.lead.name} value={negocio.priority ?? ""} onChange={(prioridade) => void acoes.definirPrioridade(negocio, prioridade || null)} />
-            <MenuDoNegocio negocio={negocio} pipeline={pipeline} acoes={acoes} aoVerLead={() => acoes.abrirDetalhes(negocio)} menuClassName={styles.menuVidro} />
+            <MenuDoNegocio negocio={negocio} pipeline={pipeline} acoes={acoes} aoVerLead={() => acoes.abrirDetalhes(negocio)} gatilhoClassName={styles.menuBtn} />
           </div>
         </header>
-        <div className={styles.topo}>
-          <div className={styles.identidade}>
-            <h4 className={styles.titulo}>
-              <button type="button" aria-label={`Ver lead ${negocio.lead.name}`} onClick={() => acoes.abrirDetalhes(negocio)}>
-                {negocio.lead.name}
-              </button>
-            </h4>
-            <p className={styles.cliente} title={negocio.title}>
-              <User size={12} aria-hidden="true" />
-              <span>{negocio.title}</span>
-            </p>
-          </div>
+
+        <div className={styles.identidade}>
+          <h4 className={styles.nome}>
+            <button type="button" aria-label={`Ver lead ${negocio.lead.name}`} onClick={() => acoes.abrirDetalhes(negocio)}>
+              {negocio.lead.name}
+            </button>
+          </h4>
+          <p className={styles.negocio} title={negocio.title}>
+            <User size={12} strokeWidth={1.2} absoluteStrokeWidth aria-hidden="true" />
+            <span>{negocio.title}</span>
+          </p>
         </div>
 
         <div className={styles.metadados}>
           <span className={styles.chegada} title={`Chegada em ${formatarDataHora(negocio.createdAt)}`}>
-            <CalendarDays size={13} aria-hidden="true" />
+            <Calendar size={13} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
             <time dateTime={negocio.createdAt}>{formatoChegada.format(new Date(negocio.createdAt))}</time>
           </span>
           {negocio.status === "open" && negocio.value !== null && Number(negocio.value) > 0 ? (
-            <span className={styles.valorCartao}>{valorCurto(Number(negocio.value))}</span>
+            <span className={styles.valor}>{valorCurto(Number(negocio.value))}</span>
           ) : (
-            <span className={styles.status} data-status={negocio.status}>{STATUS_DO_LEAD[negocio.status]}</span>
+            <span className={`${styles.selo} ${styles.seloStatus}`} data-status={negocio.status}>{STATUS_DO_LEAD[negocio.status]}</span>
           )}
         </div>
 
         {negocio.tags.length > 0 ? (
           <div className={styles.etiquetas}>
-            {negocio.tags.map((tag) => (
-              <span key={tag.id} className={styles.etiqueta} style={{ "--cor-etiqueta": tag.color } as CSSProperties}>
-                {tag.name}
-              </span>
-            ))}
+            {negocio.tags.map((tag) => {
+              const tom = TONS_DE_ETIQUETA[tomDaEtiqueta(tag.color)];
+              return (
+                <span key={tag.id} className={styles.etiqueta} style={{ background: tom.fundo, color: tom.texto }}>
+                  {tag.name}
+                </span>
+              );
+            })}
           </div>
         ) : null}
 
@@ -303,11 +316,13 @@ export function CartaoDeNegocio({
 
         <footer className={styles.rodape}>
           <div className={styles.responsavel} title={`Responsável: ${negocio.owner.name}`}>
-            <Avatar id={negocio.owner.id} nome={negocio.owner.name} tamanho="pequeno" />
+            <span className={styles.avatar} aria-hidden="true">
+              <User size={12} strokeWidth={1.2} absoluteStrokeWidth />
+            </span>
             <span>{negocio.owner.name}</span>
           </div>
           <span className={`${styles.dias}${parado ? ` ${styles.parado}` : ""}`} title={parado ? "Parado além do prazo configurado nesta etapa" : "Tempo nesta etapa"}>
-            <Clock size={12} aria-hidden="true" />
+            <Clock size={12} strokeWidth={1.2} absoluteStrokeWidth aria-hidden="true" />
             {parado ? `Parado há ${dias}d` : `${dias}d na etapa`}
           </span>
         </footer>

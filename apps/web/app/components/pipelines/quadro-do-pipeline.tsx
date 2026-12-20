@@ -9,6 +9,7 @@ import { ListaDeNegocios } from "./lista-de-negocios";
 import { campoCorrespondeAoFiltro } from "../../lib/campos-do-pipeline";
 import { TextField } from "../ui/fields";
 import campoStyles from "./campos-do-pipeline.module.css";
+import estilos from "./quadro-kanban.module.css";
 
 export type AcoesDoNegocio = {
   definirPrioridade: (negocio: Deal, prioridade: DealPriority | null) => Promise<Deal | null>;
@@ -40,8 +41,9 @@ export function BarraRolagemMinimalista({ containerRef, className = "" }: { cont
     const atualizar = () => {
       const { scrollLeft, scrollWidth, clientWidth } = el;
       const larguraTrilho = trilhoRef.current?.clientWidth ?? 180;
+      // Sem transbordo não há o que rolar: a barra some (o trilho é remontado quando volta a transbordar).
       if (scrollWidth <= clientWidth + 2) {
-        setPosicao({ thumbWidth: larguraTrilho, thumbLeft: 0, visivel: true });
+        setPosicao((p) => (p.visivel ? { ...p, visivel: false } : p));
         return;
       }
       const proporcaoVisivel = Math.min(1, clientWidth / scrollWidth);
@@ -180,14 +182,18 @@ export function QuadroDoPipeline({
     [negocios, busca, visao, hoje, pipeline, responsaveis, campoFiltrado, filtroAtual.valor],
   );
 
-  return (
-    <div className="quadro-pipeline" style={{ "--cor": pipeline.color } as CSSProperties}>
-      {visao === "kanban" && camposFiltraveis.length ? <details className={campoStyles.filtros}><summary>Filtrar por dados de {pipeline.name}</summary><div className={campoStyles.grade}>
-        <div className="ui-field"><label htmlFor="filtro-campo-pipeline">Campo</label><select id="filtro-campo-pipeline" className="ui-input" value={filtroAtual.campoId} onChange={(e) => setFiltroCampo({ pipelineId: pipeline.id, campoId: e.target.value, valor: "" })}><option value="">Todos os campos</option>{camposFiltraveis.map((campo) => <option key={campo.id} value={campo.id}>{campo.name}</option>)}</select></div>
-        <TextField label="Valor do filtro" value={filtroAtual.valor} disabled={!campoFiltrado} placeholder={campoFiltrado?.type === "boolean" ? "Sim ou Não" : "Digite o valor exibido"} onChange={(e) => setFiltroCampo({ ...filtroAtual, valor: e.target.value })} />
-      </div></details> : null}
-      <section className="painel-quadro" aria-label={`Negócios do pipeline ${pipeline.name}`}>
-        {visao === "kanban" ? (
+  const filtroDeCampo = visao === "kanban" && camposFiltraveis.length ? (
+    <details className={campoStyles.filtros}><summary>Filtrar por dados de {pipeline.name}</summary><div className={campoStyles.grade}>
+      <div className="ui-field"><label htmlFor="filtro-campo-pipeline">Campo</label><select id="filtro-campo-pipeline" className="ui-input" value={filtroAtual.campoId} onChange={(e) => setFiltroCampo({ pipelineId: pipeline.id, campoId: e.target.value, valor: "" })}><option value="">Todos os campos</option>{camposFiltraveis.map((campo) => <option key={campo.id} value={campo.id}>{campo.name}</option>)}</select></div>
+      <TextField label="Valor do filtro" value={filtroAtual.valor} disabled={!campoFiltrado} placeholder={campoFiltrado?.type === "boolean" ? "Sim ou Não" : "Digite o valor exibido"} onChange={(e) => setFiltroCampo({ ...filtroAtual, valor: e.target.value })} />
+    </div></details>
+  ) : null;
+
+  if (visao === "kanban") {
+    return (
+      <div className={estilos.quadro} style={{ "--cor": pipeline.color, gap: filtroDeCampo ? 16 : undefined } as CSSProperties}>
+        {filtroDeCampo}
+        <section className={estilos.area} data-painel-quadro="" aria-label={`Negócios do pipeline ${pipeline.name}`}>
           <KanbanDoPipeline
             responsaveis={responsaveis}
             pipeline={pipeline}
@@ -195,7 +201,14 @@ export function QuadroDoPipeline({
             acoes={acoes}
             colunasRef={colunasRef}
           />
-        ) : null}
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className="quadro-pipeline" style={{ "--cor": pipeline.color } as CSSProperties}>
+      <section className="painel-quadro" aria-label={`Negócios do pipeline ${pipeline.name}`}>
         {visao === "lista" ? <ListaDeNegocios responsaveis={responsaveis} pipeline={pipeline} negocios={visiveis} acoes={acoes} /> : null}
       </section>
     </div>

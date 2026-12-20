@@ -1,15 +1,16 @@
 "use client";
 
 import { alcancaTela, type BulkDealsAction, type ClientDuplicateCandidate, type ConvertLeadResponse, type PipelinePerson, type CompanyKey, type Deal, type DealTransitionOrigin, type ListDealsResponse, type ListPipelinesResponse, type Pipeline } from "@plugga/shared";
+import { Plus, Search } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { enviar } from "../lib/clientes";
 import { converterLead } from "../lib/conversao-lead";
 import { hrefDaVisao, negocioConvertido, podeAtribuirLead, type Visao } from "../lib/negocios";
 import { COREOGRAFIA, useEntrada } from "../lib/movimento";
 import { useSessionUser } from "../lib/use-session-user";
-import { Alert, Button, Dialog, IconPlus, IconSearch, IconSettings } from "./ui";
+import { Alert, Button, Dialog, IconPlus, IconSettings } from "./ui";
 import { ConfiguracaoDePipelines } from "./pipelines/configuracao-de-pipelines";
 import { moverCartao } from "./pipelines/arrasto-kanban";
 import { GanhoDoNegocio, PerdaDoNegocio } from "./pipelines/encerrar-negocio";
@@ -21,7 +22,7 @@ import { BarraRolagemMinimalista, QuadroDoPipeline, type AcoesDoNegocio } from "
 import { TransferirNegocio } from "./pipelines/transferir-negocio";
 import { DetalhesDoLeadModal } from "./pipelines/detalhes-do-lead-modal";
 import { PrevisaoDoPipeline } from "./pipelines/previsao-do-pipeline";
-import estilos from "./pipelines/tela-pipelines.module.css";
+import estilos from "./pipelines/pagina-pipelines.module.css";
 
 type Encerramento = { tipo: "ganho" | "perda" | "transferencia"; negocio: Deal; origem?: DealTransitionOrigin };
 type Conversao =
@@ -29,6 +30,20 @@ type Conversao =
   | { tipo: "erro"; negocio: Deal; origem: DealTransitionOrigin; mensagem: string }
   | { tipo: "escolha"; negocio: Deal; origem: DealTransitionOrigin; candidatos: ClientDuplicateCandidate[]; enviando: boolean; erro: string | null }
   | { tipo: "sucesso"; resultado: ConvertLeadResponse };
+
+/** No celular a busca tem o texto curto do Figma (191:26766); no desktop, o completo. */
+const CELULAR = "(max-width: 640px)";
+function useCelular() {
+  return useSyncExternalStore(
+    (aviso) => {
+      const consulta = window.matchMedia(CELULAR);
+      consulta.addEventListener("change", aviso);
+      return () => consulta.removeEventListener("change", aviso);
+    },
+    () => window.matchMedia(CELULAR).matches,
+    () => false,
+  );
+}
 
 /**
  * Pipelines de venda: seletor de múltiplos funis e visões Kanban e Lista.
@@ -67,6 +82,7 @@ export function PipelinesView({
   const { usuario } = useSessionUser();
   const podeVerClientes = alcancaTela(usuario?.acesso, "crm.clientes");
   const podeAtribuir = podeAtribuirLead(usuario?.acesso);
+  const celular = useCelular();
   const [busca, setBusca] = useState("");
   const [configurando, setConfigurando] = useState<{ tipo: "editar" | "novo"; dados: ListPipelinesResponse } | null>(null);
   const [carregandoConfiguracao, setCarregandoConfiguracao] = useState(false);
@@ -229,24 +245,24 @@ export function PipelinesView({
         </div>
         {selecionado ? (
           <div className={estilos.acoes}>
-            <div className={`${estilos.buscaBox} equipe-busca plg-item`}>
-              <IconSearch className={`${estilos.buscaIcon} equipe-busca-icon`} />
+            <label className={`${estilos.busca} plg-item`}>
+              <Search size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
               <input
                 type="search"
-                className={`${estilos.buscaInput} equipe-busca-input`}
-                placeholder="Buscar negócio, cliente ou contato…"
+                className={estilos.buscaCampo}
+                placeholder={celular ? "Buscar negócio…" : "Buscar negócio, cliente ou contato…"}
                 aria-label="Buscar negócios"
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
               />
-            </div>
+            </label>
             <button
               type="button"
-              className={`${estilos.novoLeadBtn} plg-item`}
+              className={`${estilos.novoLead} plg-item`}
               aria-label="Novo lead"
               onClick={() => setCriando({})}
             >
-              <IconPlus />
+              <Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
               <span>Novo lead</span>
             </button>
           </div>

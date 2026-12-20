@@ -64,7 +64,7 @@ test("o quadro entra uma vez e não volta a animar ao filtrar nem ao mover um ca
   const corpo = page.getByRole("region", { name: "Negócios em Etapa 1", exact: true });
   await expect(corpo.getByRole("article")).toHaveCount(12);
   // A entrada termina, limpa os estilos e marca o bloco como pronto.
-  await expect(page.locator(".quadro-area-colunas[data-plg-pronto]")).toHaveCount(1);
+  await expect(page.locator("[data-quadro-area][data-plg-pronto]")).toHaveCount(1);
   await expect.poll(() => emEntrada(page)).toBe(0);
   await expect(page.locator("[data-plg-aguarda]")).toHaveCount(0);
 

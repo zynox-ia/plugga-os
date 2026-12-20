@@ -38,7 +38,7 @@ const vigiar = (page: Page) => page.evaluate(() => {
     for (const m of mudancas) {
       const el = m.target as Tocado;
       if (!el._gsap || el.closest("dialog") || !/opacity: 0|translate\(|translate3d|scale\(/.test(el.getAttribute("style") ?? "")) continue;
-      registro.push({ noPainel: !!el.closest(".plg-painel, .lista-negocios, .quadro-area-colunas") });
+      registro.push({ noPainel: !!el.closest(".plg-painel, .lista-negocios, .quadro-area-colunas, [data-quadro-area]") });
     }
   }).observe(document.body, { attributes: true, attributeFilter: ["style"], subtree: true });
 });
