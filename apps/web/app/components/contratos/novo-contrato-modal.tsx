@@ -199,6 +199,7 @@ export function NovoContratoModal({
       const resCriar = await createContract({
         clientId: cliente.id,
         ownerId: responsavelId || undefined,
+        companyId: empresa,
         startsAt: inicioVigencia ? new Date(inicioVigencia).toISOString() : undefined,
         endsAt: fimVigencia ? new Date(fimVigencia).toISOString() : undefined,
         nextActionNote: destino === "aguardando_assinatura" ? "Aguardando assinatura digital das partes" : "Elaboração de minuta",

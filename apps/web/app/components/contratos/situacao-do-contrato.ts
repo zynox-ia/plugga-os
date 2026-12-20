@@ -76,7 +76,6 @@ export type ContratoDaLista = ContractSummary & {
   code?: string | null;
   value?: string | null;
   valuePeriod?: string | null;
-  companyId?: "plugga" | "waze" | null;
 };
 
 export function valorDoContrato(contrato: ContratoDaLista): string {

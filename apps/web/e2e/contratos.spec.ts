@@ -11,13 +11,13 @@ let contador = 0;
 const novoNome = () => `Contrato E2E ${sufixo}-${++contador} (sintético)`;
 const AGORA = "2026-12-30T12:00:00.000Z";
 
-async function criarContrato(request: APIRequestContext, origin: string, ate: "rascunho" | "vencendo", nomeDoCliente: string) {
+async function criarContrato(request: APIRequestContext, origin: string, ate: "rascunho" | "vencendo", nomeDoCliente: string, companyId?: "plugga" | "waze") {
   const H = { origin };
   const eu = (await (await request.get("/api/auth/me")).json()) as { id: string };
   const cliente = await request.post("/api/clientes", { headers: H, data: { personType: "pj", name: nomeDoCliente, email: `contrato-${sufixo.toLowerCase()}-${contador}@teste.local` } });
   expect(cliente.ok(), await cliente.text()).toBeTruthy();
   const { client } = (await cliente.json()) as CreateClientResponse;
-  const criado = await request.post("/api/commercial/contracts", { headers: H, data: { clientId: client.id, ownerId: eu.id, startsAt: "2026-01-10T12:00:00.000Z", endsAt: "2027-01-10T12:00:00.000Z", nextActionAt: AGORA, nextActionNote: "E2E renovação" } });
+  const criado = await request.post("/api/commercial/contracts", { headers: H, data: { clientId: client.id, ownerId: eu.id, companyId, startsAt: "2026-01-10T12:00:00.000Z", endsAt: "2027-01-10T12:00:00.000Z", nextActionAt: AGORA, nextActionNote: "E2E renovação" } });
   expect(criado.ok(), await criado.text()).toBeTruthy();
   const { id } = (await criado.json()) as { id: string };
   if (ate === "vencendo") {
@@ -75,6 +75,27 @@ test("o pill Empresa abre o modal de filtros, que aplica o estado e limpa", asyn
 
   await page.getByRole("button", { name: /^Filtros de contratos/ }).click();
   await page.getByRole("dialog", { name: "Filtros de contratos" }).getByRole("button", { name: "Limpar filtros" }).click();
+  await expect(page.getByRole("row").filter({ hasText: nomeDoCliente })).toHaveCount(1);
+});
+
+test("o filtro Empresa do modal separa Plugga e Waze Energia", async ({ page, request, baseURL }) => {
+  const nomeDoCliente = novoNome();
+  await criarContrato(request, baseURL!, "rascunho", nomeDoCliente, "waze");
+  await page.goto("/comercial/contratos");
+  await page.getByLabel("Buscar contrato, cliente ou código").fill(nomeDoCliente);
+  await expect(page.getByRole("row").filter({ hasText: nomeDoCliente })).toHaveCount(1);
+
+  async function filtrarPorEmpresa(opcao: string) {
+    await page.getByRole("button", { name: /^Filtros de contratos/ }).click();
+    const dialogo = page.getByRole("dialog", { name: "Filtros de contratos" });
+    await dialogo.getByRole("button", { name: /^Empresa/ }).click();
+    await dialogo.getByRole("option", { name: opcao, exact: true }).click();
+    await dialogo.getByRole("button", { name: "Aplicar filtros" }).click();
+    await expect(dialogo).toBeHidden();
+  }
+  await filtrarPorEmpresa("Plugga");
+  await expect(page.getByRole("row").filter({ hasText: nomeDoCliente })).toHaveCount(0);
+  await filtrarPorEmpresa("Waze Energia");
   await expect(page.getByRole("row").filter({ hasText: nomeDoCliente })).toHaveCount(1);
 });
 
