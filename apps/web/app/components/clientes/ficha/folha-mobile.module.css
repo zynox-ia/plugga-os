@@ -1,0 +1,15 @@
+/*
+ * Folha no celular das telas 05F/05G: a alça, os paddings e o rodapé já vêm de `base/modal-padrao`.
+ * Aqui só o que o Figma desenha diferente do cabeçalho "grande" padrão: título 18/21.6, subtítulo 12/14.4,
+ * ícone de 18 e fechar de 32 (Figma 336:345925, 337:348545, 337:351452).
+ */
+@media (max-width: 640px) {
+  .folha:global(.modal) h2 { font-size: 18px; line-height: 21.6px; }
+  .folha:global(.modal) h2 + p { font-size: 12px; line-height: 14.4px; }
+  .folha:global(.modal) > :global(.modal-conteudo) > div > div:nth-child(2) > span:first-child svg { width: 18px; height: 18px; }
+  .folha:global(.modal) > :global(.modal-conteudo) > div > div:nth-child(2) > button { flex-basis: 32px; width: 32px; height: 32px; border-radius: 10px; }
+  .folha:global(.modal) > :global(.modal-conteudo) > div > div:nth-child(2) > button svg { width: 16px; height: 16px; }
+  /* O corpo do Figma começa 18 px abaixo do cabeçalho e termina 20 px acima do rodapé. */
+  .folha:global(.modal) > :global(.modal-conteudo) > div > div:nth-child(3) { padding: 18px 16px 20px; }
+  .folha:global(.modal) > :global(.modal-conteudo) > div > div:nth-child(4) { flex-wrap: wrap; }
+}
