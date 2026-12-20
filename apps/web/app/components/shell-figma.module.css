@@ -582,7 +582,8 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  /* Figma Principal (271:377626): barra superior 68 + 24 de respiro; o conteúdo começa em y=108 e tem 1088 px. */
+  gap: 24px;
   overflow: hidden;
   padding: 0;
   margin: 0;
@@ -592,8 +593,8 @@
 .shell .topbar {
   position: relative;
   z-index: 15;
-  height: 60px;
-  min-height: 60px;
+  height: 68px;
+  min-height: 68px;
   width: 100%;
   padding: 0;
   margin: 0;
@@ -775,7 +776,7 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 0 2px 24px 0;
+  padding: 0 0 24px;
   margin: 0;
 }
 
@@ -1178,6 +1179,11 @@
   .shell .shellBody {
     padding: 12px 16px 0;
     gap: 0;
+  }
+
+  /* Mobile (Figma 271:377802): a barra mobile fica a 16 px do conteúdo. */
+  .shell .shellMain {
+    gap: 16px;
   }
 
   .mobileBackdropOpen {
