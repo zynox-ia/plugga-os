@@ -92,7 +92,7 @@ test("encerrar só vale no passo seguinte da sequência e o pop-up confirma", as
   await expect(linha.getByRole("button", { name: /^Encerrar contrato de/ })).toBeDisabled();
 });
 
-test("excluir abre o pop-up do Figma, mas a exclusão segue desabilitada (a API não tem endpoint)", async ({ page, request, baseURL }) => {
+test("excluir só vale para rascunho: confirma e o contrato sai da lista", async ({ page, request, baseURL }) => {
   const nomeDoCliente = novoNome();
   await criarContrato(request, baseURL!, "rascunho", nomeDoCliente);
   await page.goto("/comercial/contratos");
@@ -104,7 +104,20 @@ test("excluir abre o pop-up do Figma, mas a exclusão segue desabilitada (a API 
   await linha.getByRole("button", { name: /^Excluir contrato de/ }).click();
   const popup = page.getByRole("dialog", { name: "Excluir contrato?" });
   await expect(popup.getByText(nomeDoCliente)).toBeVisible();
-  await expect(popup.getByRole("button", { name: "Excluir" })).toBeDisabled();
   await popup.getByRole("button", { name: "Cancelar" }).click();
   await expect(popup).toBeHidden();
+  await expect(linha).toHaveCount(1);
+
+  await linha.getByRole("button", { name: /^Excluir contrato de/ }).click();
+  await page.getByRole("dialog", { name: "Excluir contrato?" }).getByRole("button", { name: "Excluir" }).click();
+  await expect(linha).toHaveCount(0, { timeout: 15_000 });
+});
+
+test("contrato vigente não pode ser excluído (só rascunho)", async ({ page, request, baseURL }) => {
+  const nomeDoCliente = novoNome();
+  await criarContrato(request, baseURL!, "vencendo", nomeDoCliente);
+  await page.goto("/comercial/contratos");
+  await page.getByLabel("Buscar contrato ou cliente").fill(nomeDoCliente);
+  const linha = page.getByRole("row").filter({ hasText: nomeDoCliente });
+  await expect(linha.getByRole("button", { name: /^Excluir contrato de/ })).toBeDisabled();
 });

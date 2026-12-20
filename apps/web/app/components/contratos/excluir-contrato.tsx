@@ -2,15 +2,35 @@
 
 import type { ContractSummary } from "@plugga/shared";
 import { Trash2 } from "lucide-react";
+import { useState } from "react";
 
+import { deleteContract } from "../../lib/commercial-client";
 import { PopupDeConfirmacao } from "../ui/popup-de-confirmacao";
 import { SITUACOES, vigenciaDoContrato } from "./situacao-do-contrato";
+import estilos from "./encerrar-contrato.module.css";
 
-/**
- * CRM / 09H · Excluir contrato (Figma 340:375887 desktop · 340:376671 mobile).
- * A API ainda não tem exclusão de contrato: o pop-up abre, mas "Excluir" fica desabilitado.
- */
-export function ExcluirContrato({ contrato, aoVoltar }: { contrato: ContractSummary; aoVoltar: () => void }) {
+/** CRM / 09H · Excluir contrato (Figma 340:375887 desktop · 340:376671 mobile). Só contrato em rascunho. */
+export function ExcluirContrato({ contrato, aoVoltar, aoExcluir }: {
+  contrato: ContractSummary;
+  aoVoltar: () => void;
+  aoExcluir: () => void;
+}) {
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  async function excluir() {
+    if (enviando) return;
+    setEnviando(true);
+    setErro(null);
+    const resultado = await deleteContract(contrato.id);
+    if (!resultado.ok) {
+      setEnviando(false);
+      setErro(resultado.message);
+      return;
+    }
+    aoExcluir();
+  }
+
   return (
     <PopupDeConfirmacao
       tom="perigo"
@@ -21,9 +41,11 @@ export function ExcluirContrato({ contrato, aoVoltar }: { contrato: ContractSumm
       detalheDoItem={`${vigenciaDoContrato(contrato)} · ${SITUACOES[contrato.status].rotulo}`}
       rotuloDaAcao="Excluir"
       rotuloDoVoltar="Cancelar"
-      aoConfirmar={aoVoltar}
+      aoConfirmar={excluir}
       aoVoltar={aoVoltar}
-      acaoDesabilitada
-    />
+      acaoDesabilitada={enviando}
+    >
+      {erro ? <p className={estilos.erro} role="alert">{erro}</p> : null}
+    </PopupDeConfirmacao>
   );
 }

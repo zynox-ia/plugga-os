@@ -251,7 +251,7 @@ export function ContratosView({ items }: { items: ContractSummary[] }) {
               <button type="button" className={`${estilos.botaoIcone} ${estilos.somenteDesktop}`} aria-label={`Encerrar contrato de ${contrato.clientName}`} title="Encerrar contrato" disabled={!podeEncerrar(contrato.status)} onClick={() => setEncerrando(contrato)}>
                 <CircleCheck {...ICONE} />
               </button>
-              <button type="button" className={`${estilos.botaoIcone} ${estilos.botaoPerigo} ${estilos.somenteDesktop}`} aria-label={`Excluir contrato de ${contrato.clientName}`} title="Excluir contrato" onClick={() => setExcluindo(contrato)}>
+              <button type="button" className={`${estilos.botaoIcone} ${estilos.botaoPerigo} ${estilos.somenteDesktop}`} aria-label={`Excluir contrato de ${contrato.clientName}`} title="Excluir contrato" disabled={contrato.status !== "rascunho"} onClick={() => setExcluindo(contrato)}>
                 <Trash2 {...ICONE} />
               </button>
               <button type="button" className={`${estilos.botaoIcone} ${estilos.somenteMobile}`} data-menu-contrato="" aria-haspopup="menu" aria-label={`Mais ações do contrato de ${contrato.clientName}`} aria-expanded={menu?.contrato.id === contrato.id} onClick={(evento) => (menu?.contrato.id === contrato.id ? setMenu(null) : abrirMenu(contrato, evento.currentTarget))}>
@@ -299,7 +299,7 @@ export function ContratosView({ items }: { items: ContractSummary[] }) {
             Baixar contrato
           </button>
           <span className={estilos.menuDivisor} role="separator" />
-          <button type="button" role="menuitem" className={`${estilos.menuItem} ${estilos.menuPerigo}`} onClick={() => { setExcluindo(menu.contrato); setMenu(null); }}>
+          <button type="button" role="menuitem" className={`${estilos.menuItem} ${estilos.menuPerigo}`} disabled={menu.contrato.status !== "rascunho"} onClick={() => { setExcluindo(menu.contrato); setMenu(null); }}>
             <Trash2 size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
             Excluir contrato
           </button>
@@ -315,7 +315,7 @@ export function ContratosView({ items }: { items: ContractSummary[] }) {
         />
       ) : null}
 
-      {excluindo ? <ExcluirContrato contrato={excluindo} aoVoltar={() => setExcluindo(null)} /> : null}
+      {excluindo ? <ExcluirContrato contrato={excluindo} aoVoltar={() => setExcluindo(null)} aoExcluir={() => { setExcluindo(null); router.refresh(); }} /> : null}
 
       {encerrando ? (
         <EncerrarContrato
