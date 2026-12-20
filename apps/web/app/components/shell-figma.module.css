@@ -776,7 +776,8 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 0 0 24px;
+  /* O conteúdo termina em y=828, como o Principal do Figma (16 + 812). */
+  padding: 0 0 14px;
   margin: 0;
 }
 
