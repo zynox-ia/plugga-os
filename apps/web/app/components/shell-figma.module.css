@@ -676,6 +676,12 @@
   white-space: nowrap;
 }
 
+/* O nível do meio da trilha de três níveis ("Financeiro / Visão geral / Tarefas"): como o primeiro, em cinza e peso normal. */
+.shell .contextPaiDaPagina {
+  color: var(--shell-muted);
+  font-weight: 400;
+}
+
 .shell .searchTrigger {
   width: 380px;
   max-width: 100%;

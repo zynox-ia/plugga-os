@@ -1,0 +1,200 @@
+/* Tarefas · Dia (Figma 01E, desktop 395:344187 e celular 395:345228). Construído do zero; Syne em tudo, Zalando nos números de destaque. */
+
+.dia { display: flex; flex-direction: column; gap: 16px; min-width: 0; color: #003333; }
+.dia :where(h2, p, ul, li, strong, small, span, b, button, a, time, em) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
+.dia :where(h2, p, ul) { margin: 0; padding: 0; }
+.dia :where(ul) { list-style: none; }
+.dia :where(a) { color: inherit; text-decoration: none; }
+
+.agoraGrade { display: grid; grid-template-columns: minmax(0, 732fr) minmax(0, 340fr); gap: 16px; min-height: 268px; }
+
+/* ---------- Próxima tarefa ---------- */
+
+.proxima {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-width: 0;
+  padding: 26px;
+  overflow: hidden;
+  border-radius: 20px;
+  color: #ffffff;
+  background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%);
+  box-shadow: 0 8px 24px rgba(0, 20, 20, 0.12);
+}
+.proxima::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(60% 90% at 78% 10%, rgba(255, 255, 255, 0.16), transparent 70%), radial-gradient(50% 70% at 10% 110%, rgba(0, 229, 176, 0.25), transparent 70%); }
+.proximaTexto { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; min-width: 0; }
+.proximaEtiqueta { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 9px; border-radius: 9px; background: rgba(255, 255, 255, 0.16); font-size: 12px; font-weight: 600; line-height: 16.2px; }
+.proximaNome { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.proximaNome h2 { color: #ffffff; font-size: 27px; font-weight: 600; line-height: 31px; }
+.proximaNome p { color: rgba(255, 255, 255, 0.82); font-size: 13px; font-weight: 400; line-height: 17.6px; }
+.proximaItens { display: flex; flex-wrap: wrap; gap: 8px; }
+.proximaItens button { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 8px 13px 8px 10px; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 11px; color: #ffffff; background: rgba(255, 255, 255, 0.1); font-size: 13px; font-weight: 600; line-height: 17.6px; cursor: pointer; transition: background-color 140ms ease; }
+.proximaItens button[data-feito="true"] { border-color: transparent; background: rgba(255, 255, 255, 0.22); font-weight: 400; }
+.proximaItens button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.18); }
+.proximaItens button:disabled { cursor: default; }
+.proximaItens button:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+.proximaAcoes { display: flex; align-items: center; gap: 10px; }
+.concluirTarefa { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px 0 16px; border: 0; border-radius: 12px; color: #003333; background: #ffffff; font-size: 14px; font-weight: 600; line-height: 18.9px; cursor: pointer; transition: background-color 140ms ease; }
+.concluirTarefa:hover { background: #eff9f9; }
+.detalhes { height: 40px; padding: 0 12px; border: 0; border-radius: 10px; color: #ffffff; background: transparent; font-size: 14px; font-weight: 600; line-height: 18.9px; cursor: pointer; transition: background-color 140ms ease; }
+.detalhes:hover { background: rgba(255, 255, 255, 0.14); }
+.concluirTarefa:focus-visible, .detalhes:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+
+.contagem { position: relative; display: grid; flex: 0 0 150px; place-items: center; align-content: center; gap: 3px; width: 150px; height: 150px; }
+.contagem svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.contagem strong { position: relative; margin-top: 18px; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 28px; font-weight: 500; line-height: 33px; }
+.contagem span { position: relative; font-size: 12px; font-weight: 600; line-height: 16.2px; }
+
+.semProxima { justify-content: flex-start; color: #003333; background: linear-gradient(90deg, #d9f2e8 0%, #edfaf5 100%); box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06); }
+.semProxima::before { display: none; }
+.semProximaIcone { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; color: #007c5f; background: #ffffff; }
+.semProxima h2 { font-size: 22px; font-weight: 600; line-height: 26px; }
+.semProxima p { margin-top: 4px; color: #596e6e; font-size: 14px; line-height: 18.9px; }
+
+/* ---------- Equipe hoje ---------- */
+
+.equipe { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 20px; border: 1px solid #ffffff; border-radius: 18px; background: rgba(255, 255, 255, 0.72); box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.equipe header { display: flex; align-items: center; justify-content: space-between; min-height: 22px; }
+.equipe h2 { font-size: 16px; font-weight: 600; line-height: 21.6px; }
+.equipe header b { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 18px; font-weight: 500; line-height: 21.2px; }
+.quadradinhos { display: flex; flex-wrap: wrap; gap: 5px; }
+.quadradinhos i { flex: 0 0 23px; width: 23px; height: 26px; border-radius: 5px; background: #ddf0ef; }
+.quadradinhos i[data-feito="true"] { background: #00af88; }
+.equipe ul { display: flex; flex-direction: column; }
+.equipe li { display: flex; align-items: center; gap: 10px; min-height: 49px; border-top: 1px solid #e3eeee; font-size: 13px; line-height: 17.6px; }
+.equipe li:first-child { border-top: 0; }
+.equipe li > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.equipe li small { flex: 0 0 38px; color: #596e6e; font-size: 12px; line-height: 16.2px; text-align: right; }
+
+/* ---------- Atrasadas ---------- */
+
+.atrasadas { display: flex; align-items: center; gap: 14px; padding: 10px 10px 10px 18px; border-radius: 16px; background: #fdecea; }
+.atrasadasTitulo { display: inline-flex; flex: none; align-items: center; gap: 8px; color: #b42318; font-size: 14px; font-weight: 600; line-height: 18.9px; }
+.atrasadas ul { display: flex; flex: 1 1 auto; gap: 14px; min-width: 0; }
+.atrasadas li { display: flex; flex: 1 1 0; align-items: center; gap: 12px; min-width: 0; min-height: 53px; padding: 9px 12px; border-radius: 11px; background: #ffffff; }
+.concluirBolinha { flex: 0 0 18px; width: 18px; height: 18px; padding: 0; border: 1.3px solid #8ea3a3; border-radius: 50%; background: #ffffff; cursor: pointer; transition: border-color 140ms ease, background-color 140ms ease; }
+.concluirBolinha:hover:not(:disabled) { border-color: #007c5f; background: #edfaf5; }
+.concluirBolinha:disabled { cursor: default; opacity: 0.6; }
+.concluirBolinha:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.atrasadaTexto { display: flex; flex: 1 1 auto; flex-direction: column; gap: 1px; min-width: 0; padding: 0; border: 0; color: #003333; background: transparent; text-align: left; cursor: pointer; }
+.atrasadaTexto strong, .atrasadaTexto small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atrasadaTexto strong { font-size: 13px; font-weight: 600; line-height: 17.6px; }
+.atrasadaTexto small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.atrasadaTexto:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; border-radius: 4px; }
+.atrasadas em { flex: none; color: #b42318; font-size: 12px; font-style: normal; font-weight: 600; line-height: 16.2px; }
+.verMais { flex: none; padding: 0 8px; border: 0; color: #b42318; background: transparent; font-size: 12px; font-weight: 600; line-height: 16.2px; text-decoration: underline; cursor: pointer; }
+
+/* ---------- Linha do dia ---------- */
+
+.linhaDoDia { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 18px 20px 20px; border: 1px solid #ffffff; border-radius: 18px; background: rgba(255, 255, 255, 0.72); box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.linhaDoDia > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 58px; }
+.linhaDoDia h2 { font-size: 18px; font-weight: 600; line-height: 24.3px; }
+.linhaDoDia header p { margin-top: 2px; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 17.6px; }
+.semana { display: flex; align-items: center; gap: 10px; }
+.semana > button { display: grid; place-items: center; width: 24px; height: 40px; padding: 0; border: 0; border-radius: 8px; color: #596e6e; background: transparent; cursor: pointer; transition: color 140ms ease, background-color 140ms ease; }
+.semana > button:hover { color: #003333; background: rgba(255, 255, 255, 0.8); }
+.semana > button:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.semana > div { display: flex; gap: 8px; }
+.diaDaSemana { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 58px; height: 58px; padding: 7px 0; border: 1px solid #cadcdb; border-radius: 12px; color: #596e6e; background: rgba(255, 255, 255, 0.7); cursor: pointer; transition: border-color 140ms ease, background-color 140ms ease; }
+.diaDaSemana small { font-size: 11px; font-weight: 400; line-height: 14.9px; }
+.diaDaSemana strong { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 18px; font-weight: 500; line-height: 21.2px; color: #003333; }
+.diaDaSemana > span { display: flex; gap: 2px; height: 4px; }
+.diaDaSemana > span i { width: 4px; height: 4px; border-radius: 50%; background: #00af88; }
+.diaDaSemana:hover { border-color: #afc2c2; background: #ffffff; }
+.diaDaSemana[aria-selected="true"] { border-color: #003333; color: #ffffff; background: #003333; }
+.diaDaSemana[aria-selected="true"] strong { color: #ffffff; }
+.diaDaSemana:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.vazio { display: grid; place-items: center; min-height: 160px; color: #596e6e; }
+.vazio strong { font-size: 14px; font-weight: 600; }
+.erro { margin: 0; padding: 8px 12px; border-radius: 10px; color: #b42318; background: #fdecea; font-size: 13px; line-height: 17.6px; }
+
+.linha { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.eixo { display: flex; align-items: flex-end; height: 30px; }
+.eixoNomes { flex: 0 0 132px; }
+.eixoTrilho { position: relative; flex: 1 1 auto; height: 30px; }
+.marca { position: absolute; bottom: 6px; transform: translateX(-50%); }
+.marca small { color: #596e6e; font-size: 11px; font-weight: 400; line-height: 14.9px; white-space: nowrap; }
+.marca:last-of-type { transform: translateX(-100%); }
+/* A faixa do "já passou" e a linha do agora cobrem só a área dos cartões (do eixo para baixo), à direita da coluna dos nomes. */
+.sobreposicao { position: absolute; top: 0; right: 0; bottom: 0; left: 132px; z-index: 0; overflow: hidden; pointer-events: none; }
+.jaPassou { position: absolute; top: 30px; bottom: 0; left: 0; background: rgba(0, 51, 51, 0.04); }
+.agora { position: absolute; top: 10px; bottom: 0; width: 2px; background: #007c5f; transform: translateX(-1px); }
+.agora b { position: absolute; top: 0; left: 50%; padding: 2px 7px; border-radius: 6px; color: #ffffff; background: #003333; font-size: 11px; font-weight: 600; line-height: 14.9px; transform: translateX(-50%); white-space: nowrap; }
+
+.pessoaLinha { position: relative; display: flex; border-top: 1px solid #cadcdb; }
+.pessoaLinha:first-of-type { border-top: 0; }
+.pessoa { display: flex; flex: 0 0 132px; align-items: flex-start; gap: 9px; box-sizing: border-box; width: 132px; min-width: 0; padding: 16px 8px 0 0; }
+.pessoa > span:last-child { display: flex; flex: 1 1 auto; flex-direction: column; gap: 1px; min-width: 0; }
+.pessoa strong { overflow: hidden; font-size: 13px; font-weight: 600; line-height: 17.6px; text-overflow: ellipsis; white-space: nowrap; }
+.pessoa small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.faixas { position: relative; flex: 1 1 auto; min-width: 0; }
+.grade { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(202, 220, 219, 0.7); }
+.posicao { position: absolute; z-index: 1; }
+.miniBarra { display: block; flex: 0 0 76px; width: 76px; }
+
+.cartaoDaLinha { display: flex; flex-direction: column; gap: 7px; box-sizing: border-box; width: 143px; min-height: 84px; padding: 9px 10px 10px; border: 1px solid #cadcdb; border-radius: 12px; background: #ffffff; box-shadow: 0 4px 12px rgba(0, 20, 20, 0.05); }
+.cartaoProximo { border: 1.5px solid #00af88; padding: 8.5px 9.5px 9.5px; }
+.cartaoFeito { border-color: #bfe6d8; background: #e3f5ef; box-shadow: none; }
+.cartaoPrazo { display: flex; align-items: center; justify-content: space-between; height: 15px; }
+.cartaoPrazo b { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 12px; font-weight: 500; line-height: 14.2px; }
+.cartaoFeito .cartaoPrazo b, .cartaoFeito .cartaoPrazo svg { color: #007c5f; }
+.bolinhaDoCartao { width: 15px; height: 15px; padding: 0; border: 1.3px solid #8ea3a3; border-radius: 50%; background: #ffffff; cursor: pointer; transition: border-color 140ms ease; }
+.bolinhaDoCartao:hover:not(:disabled) { border-color: #007c5f; }
+.bolinhaDoCartao:disabled { cursor: default; opacity: 0.6; }
+.bolinhaDoCartao:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.cartaoTitulo { display: -webkit-box; overflow: hidden; padding: 0; border: 0; color: #003333; background: transparent; font-size: 12px; font-weight: 600; line-height: 14.6px; text-align: left; cursor: pointer; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.cartaoFeito .cartaoTitulo { color: #596e6e; }
+.cartaoTitulo:hover { text-decoration: underline; text-underline-offset: 2px; }
+.cartaoTitulo:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; border-radius: 3px; }
+
+.soCelular { display: none; }
+
+/* ---------- Celular ---------- */
+
+@media (max-width: 960px) {
+  .agoraGrade { display: contents; }
+  .proxima { order: 1; flex-direction: column-reverse; align-items: stretch; gap: 16px; padding: 24px 20px 20px; }
+  .atrasadas { order: 2; flex-direction: column; align-items: stretch; gap: 12px; padding: 14px 12px 12px; }
+  .atrasadas ul { flex-direction: column; gap: 8px; }
+  .linhaDoDia { order: 3; padding: 16px; }
+  .equipe { order: 4; }
+  .contagem { position: absolute; top: 18px; right: 18px; flex-basis: 110px; width: 110px; height: 110px; }
+  .contagem strong { margin-top: 12px; font-size: 22px; line-height: 26px; }
+  .contagem span { font-size: 10px; line-height: 13px; }
+  .proximaNome h2 { padding-right: 100px; font-size: 22px; line-height: 26px; }
+  .proximaTexto { padding-top: 0; }
+  .proximaItens { flex-direction: column; align-items: stretch; width: 100%; }
+  .proximaAcoes { width: 100%; }
+  .concluirTarefa { flex: 1 1 auto; justify-content: center; }
+  .linhaDoDia > header { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .semana { width: 100%; gap: 4px; }
+  .semana > div { flex: 1 1 auto; gap: 6px; }
+  .diaDaSemana { flex: 1 1 0; width: auto; }
+  .soDesktop { display: none; }
+  .soCelular { display: block; }
+}
+
+.listaDoCelular { display: flex; flex-direction: column; gap: 10px; }
+.itemDoCelular { display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: center; gap: 8px; }
+.itemDoCelular time { color: #596e6e; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 12px; font-weight: 500; line-height: 14.2px; }
+.cartaoCelular { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid #cadcdb; border-radius: 14px; background: #ffffff; }
+.cartaoCelular > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cartaoCelular .cartaoTitulo { font-size: 14px; line-height: 17px; -webkit-line-clamp: 3; line-clamp: 3; }
+.cartaoCelular small { color: #596e6e; font-size: 12px; line-height: 16.2px; }
+.cartaoCelular.cartaoFeito { border-color: #bfe6d8; background: #e3f5ef; }
+.cartaoCelular.cartaoProximo { border: 1.5px solid #00af88; }
+.bolinhaGrande { flex: 0 0 22px; width: 22px; height: 22px; padding: 0; border: 1.3px solid #8ea3a3; border-radius: 50%; background: #ffffff; cursor: pointer; }
+.bolinhaGrande:disabled { cursor: default; opacity: 0.6; }
+.agoraNoCelular { display: flex; align-items: center; gap: 8px; }
+.agoraNoCelular b { padding: 2px 7px; border-radius: 6px; color: #ffffff; background: #003333; font-size: 11px; font-weight: 600; line-height: 14.9px; }
+.agoraNoCelular i { flex: 1 1 auto; height: 2px; background: #007c5f; }
+.vinculoCelular { display: inline-flex; align-items: center; justify-content: space-between; min-height: 32px; padding: 8px 10px; border-radius: 10px; color: #003333; background: #eff9f9; font-size: 12px; font-weight: 600; line-height: 16.2px; }
+.verMaisDoDia { align-self: center; padding: 4px 8px; border: 0; color: #596e6e; background: transparent; font-size: 12px; text-decoration: underline; cursor: pointer; }
+
+@media (prefers-reduced-motion: reduce) {
+  .diaDaSemana, .concluirTarefa, .detalhes, .proximaItens button, .concluirBolinha, .bolinhaDoCartao { transition: none; }
+}

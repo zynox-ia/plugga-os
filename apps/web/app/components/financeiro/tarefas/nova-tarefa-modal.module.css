@@ -1,0 +1,191 @@
+/* ==========================================================================
+   Financeiro · Tarefas · Nova tarefa (Figma 01H, desktop 395:329439, celular 395:331548).
+   A casca, os campos, os botões e os menus são os do modal padrão do CRM (`modal-padrao.module.css`); aqui ficam as peças da
+   tarefa: tipo, faixa "Quando", interruptores, checklist com alça e os dias da semana.
+   ========================================================================== */
+
+.conteudo { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+.rotulo { color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; }
+.rotuloDoCampo { color: #003333; font-size: 14px; font-weight: 600; line-height: 20px; }
+.grupo { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.dupla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+
+/* ---------- Tipo: Uma vez / Recorrente (273×63, raio 14) ---------- */
+
+.tipos { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+.tipo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid #cadcdb;
+  border-radius: 14px;
+  color: #003333;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.tipo:hover:not(:disabled) { border-color: #afc2c2; }
+.tipo[aria-checked="true"] { border-color: #00af88; background: rgba(0, 175, 136, 0.08); }
+.tipo:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.tipo:disabled { cursor: not-allowed; opacity: 0.6; }
+
+.tipoIcone { display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: #003333; background: #eff9f9; transition: background-color 140ms ease; }
+.tipo[aria-checked="true"] .tipoIcone { background: #d9f2e8; }
+
+.tipoTexto { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.tipoTexto strong { overflow: hidden; color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; text-overflow: ellipsis; white-space: nowrap; }
+.tipoTexto small { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; text-overflow: ellipsis; white-space: nowrap; }
+
+.radio { display: grid; flex: 0 0 18px; place-items: center; width: 18px; height: 18px; border: 1px solid #cadcdb; border-radius: 50%; background: #ffffff; transition: background-color 140ms ease, border-color 140ms ease; }
+.radio i { display: none; width: 7px; height: 7px; border-radius: 50%; background: #ffffff; }
+.tipo[aria-checked="true"] .radio { border-color: #007c5f; background: #007c5f; }
+.tipo[aria-checked="true"] .radio i { display: block; }
+
+/* ---------- Quando (faixa clara, padding 12/16, raio 16) ---------- */
+
+.quando { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; border-radius: 16px; background: #eff9f9; }
+.camposDoQuando { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.camposDoQuando[data-colunas="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.previa { margin: 0; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+
+.dias { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.dia {
+  min-width: 56px;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid #afc2c2;
+  border-radius: 12px;
+  color: #003333;
+  background: #ffffff;
+  font: 400 14px/20px var(--font-base), sans-serif;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.dia:hover:not(:disabled) { border-color: #7f9b9a; }
+.dia[aria-pressed="true"] { border-color: #00af88; background: rgba(0, 175, 136, 0.08); }
+.dia:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.dia:disabled { cursor: not-allowed; opacity: 0.6; }
+
+/* ---------- Para concluir, pedir (46×273, interruptor 32×18) ---------- */
+
+.interruptor {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 46px;
+  min-width: 0;
+  padding: 0 14px;
+  border: 1px solid #afc2c2;
+  border-radius: 12px;
+  color: #003333;
+  background: #ffffff;
+  font: 400 14px/18.9px var(--font-base), sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease;
+}
+
+.interruptor:hover:not(:disabled) { border-color: #7f9b9a; }
+.interruptor[data-erro="true"] { border-color: #b42318; }
+.interruptor:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.interruptor:disabled { cursor: not-allowed; opacity: 0.6; }
+
+.trilho { display: flex; flex: 0 0 32px; align-items: center; width: 32px; height: 18px; padding: 2px; border-radius: 9px; background: #cadcdb; transition: background-color 160ms ease; }
+.trilho i { width: 14px; height: 14px; border-radius: 50%; background: #ffffff; transition: transform 160ms ease; }
+.interruptor[aria-checked="true"] .trilho { background: #00af88; }
+.interruptor[aria-checked="true"] .trilho i { transform: translateX(14px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .trilho,
+  .trilho i { transition: none; }
+}
+
+/* ---------- Checklist (caixa de 1 px #afc2c2, linhas de 41 px) ---------- */
+
+.checklist { overflow: hidden; border: 1px solid #afc2c2; border-radius: 12px; background: #ffffff; }
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  background: #ffffff;
+  transition: background-color 140ms ease;
+}
+
+.item + .item,
+.item + .adicionar { border-top: 1px solid #cadcdb; }
+.item[data-arrastando="true"] { opacity: 0.5; }
+.item[data-sobre="true"] { background: rgba(0, 175, 136, 0.08); }
+
+.alca,
+.tirar {
+  display: grid;
+  flex: 0 0 16px;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+.alca { color: #8ea3a3; cursor: grab; }
+.alca:hover:not(:disabled) { color: #596e6e; }
+.tirar { color: #596e6e; }
+.tirar:hover:not(:disabled) { color: #003333; }
+.alca:focus-visible,
+.tirar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.alca:disabled,
+.tirar:disabled { cursor: not-allowed; opacity: 0.6; }
+
+.textoDoItem { flex: 1 1 auto; min-width: 0; color: #003333; font-size: 14px; font-weight: 400; line-height: 18.9px; overflow-wrap: anywhere; }
+
+.itemNovo { color: #007c5f; }
+.entradaDoItem { flex: 1 1 auto; min-width: 0; padding: 0; border: 0; outline: 0; color: #003333; background: transparent; font: 400 14px/18.9px var(--font-base), sans-serif; }
+.entradaDoItem::placeholder { color: #596e6e; opacity: 1; }
+
+.adicionar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 14px;
+  border: 0;
+  color: #007c5f;
+  background: transparent;
+  font: 600 14px/18.9px var(--font-base), sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.adicionar:first-child { border-top: 0; }
+.adicionar:hover:not(:disabled) { background: #f7fbfb; }
+.adicionar:focus-visible { outline: 2px solid #007c5f; outline-offset: -2px; }
+.adicionar:disabled { cursor: not-allowed; opacity: 0.6; }
+
+/* ---------- Celular (Figma 358 de largura, recuo 16) ---------- */
+
+@media (max-width: 640px) {
+  .conteudo { gap: 16px; margin-top: -4px; }
+  .tipos { grid-template-columns: 1fr; gap: 10px; }
+  .quando { gap: 10px; padding: 16px; }
+  .camposDoQuando,
+  .camposDoQuando[data-colunas="2"] { grid-template-columns: 1fr; gap: 16px; }
+  .dupla { grid-template-columns: 1fr; gap: 16px; }
+  .grupo .dupla { gap: 10px; }
+  .principal { flex: 1 1 auto; }
+}

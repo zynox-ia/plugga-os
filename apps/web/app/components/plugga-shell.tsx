@@ -148,6 +148,7 @@ export function PluggaShell({
   topbarActions,
   sidebarFooter,
   pageTitle,
+  pageChild,
   navegando = false,
 }: {
   children: ReactNode;
@@ -161,6 +162,8 @@ export function PluggaShell({
   sidebarFooter?: ReactNode;
   /** Título da rota atual. */
   pageTitle: string;
+  /** Um terceiro nível da trilha do topo, para a página que mora dentro de outra (Tarefas dentro da Visão geral). */
+  pageChild?: string;
   /**
    * Troca de tela em andamento. Desenha uma barra fina no topo, que só aparece
    * se a troca passar de ~150 ms: a tela rápida não pisca, a lenta não parece
@@ -448,7 +451,11 @@ export function PluggaShell({
             <span className={`${styles.contextDivider} context-divider`} aria-hidden="true">
               /
             </span>
-            <span className={`${styles.contextPage} context-page`}>{pageTitle === "Configurações" ? <SecaoNaTrilha /> : pageTitle}</span>
+            {pageChild ? <>
+              <span className={`${styles.contextPage} ${styles.contextPaiDaPagina} context-page`}>{pageTitle}</span>
+              <span className={`${styles.contextDivider} context-divider`} aria-hidden="true">/</span>
+              <span className={`${styles.contextPage} context-page`}>{pageChild}</span>
+            </> : <span className={`${styles.contextPage} context-page`}>{pageTitle === "Configurações" ? <SecaoNaTrilha /> : pageTitle}</span>}
           </div>
 
           <button

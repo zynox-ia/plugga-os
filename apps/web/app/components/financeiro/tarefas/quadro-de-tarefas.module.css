@@ -1,0 +1,98 @@
+/* Quadro de Tarefas (Figma 01F/01G, desktop 395:345820 e celular 395:346832). Construído do zero; Syne em tudo, Zalando nos números. */
+
+.quadro { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.quadro :where(h2, p, ul, li, strong, small, span, b, button, label, input) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
+.quadro :where(h2, p, ul) { margin: 0; padding: 0; }
+.quadro :where(ul) { list-style: none; }
+
+.abas { display: none; }
+.colunas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: start; }
+
+.coluna { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px; border: 1px solid #ffffff; border-radius: 18px; background: rgba(255, 255, 255, 0.42); }
+.colunaTopo { display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 2px; }
+.colunaTopo > div { display: flex; align-items: center; gap: 8px; }
+.colunaTopo h2 { flex: 1 1 auto; color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; }
+.colunaTopo b { color: #596e6e; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 16px; font-weight: 500; line-height: 18.9px; }
+.colunaTopo i { display: block; height: 3px; border-radius: 2px; }
+.vazio { padding: 16px 8px; color: #596e6e; font-size: 13px; line-height: 17.6px; text-align: center; }
+
+.cartao {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #e3eeee;
+  border-radius: 16px;
+  color: #003333;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.cartaoAtrasado { border-color: #f5c6c1; }
+.cartaoConcluido .titulo { color: #596e6e; }
+.cartaoSelecionado { border: 1.5px solid #00af88; background: #e3f5ef; padding: 13.5px; }
+
+.topo { display: flex; align-items: center; gap: 10px; min-height: 34px; }
+.icone { display: grid; flex: 0 0 34px; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: #007c5f; background: #d9f2e8; }
+.iconeAtrasado { color: #b42318; background: #fdecea; }
+.categoria { display: flex; flex: 1 1 auto; flex-direction: column; gap: 1px; min-width: 0; }
+.categoria strong, .categoria small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 16.2px; }
+.categoria strong { font-weight: 600; }
+.categoria small { color: #596e6e; font-weight: 400; }
+.prazo { flex: none; padding: 4px 8px; border-radius: 8px; color: #003333; background: #eff9f9; font-size: 12px; font-weight: 600; line-height: 16.2px; white-space: nowrap; }
+.prazoAtrasado { color: #b42318; background: #fdecea; }
+.prazoConcluido { color: #007c5f; background: #edfaf5; }
+
+.marcar { position: relative; display: grid; flex: 0 0 15px; place-items: center; width: 15px; height: 15px; margin: 0 4px 0 2px; cursor: pointer; }
+.marcar input { position: absolute; inset: -6px; margin: 0; opacity: 0; cursor: pointer; }
+.marcar span { display: grid; place-items: center; width: 15px; height: 15px; border: 1.3px solid #8ea3a3; border-radius: 4px; color: transparent; background: #ffffff; transition: background-color 140ms ease, border-color 140ms ease; }
+.marcar input:checked + span { border-color: #00af88; color: #ffffff; background: #00af88; }
+.marcar input:focus-visible + span { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.titulo { padding: 0; border: 0; color: inherit; background: transparent; font-size: 15px; font-weight: 600; line-height: 18.3px; text-align: left; cursor: pointer; }
+.titulo:hover { text-decoration: underline; text-underline-offset: 3px; }
+.titulo:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; border-radius: 4px; }
+
+.vinculo { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 8px 10px; border-radius: 10px; color: #003333; background: #eff9f9; font-size: 12px; font-weight: 600; line-height: 16.2px; text-decoration: none; transition: background-color 140ms ease; }
+.vinculo > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vinculo svg { flex: none; color: #007c5f; }
+a.vinculo:hover { background: #e1f3f2; }
+a.vinculo:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.checklist { display: flex; flex-direction: column; gap: 9px; }
+.checklist ul { display: flex; flex-direction: column; gap: 9px; }
+.checklist li button { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 0; border: 0; color: #003333; background: transparent; font-size: 12px; font-weight: 400; line-height: 16.2px; text-align: left; cursor: pointer; }
+.checklist li button svg { flex: none; margin-top: 1px; color: #007c5f; }
+.checklist li button .bolinha { flex: 0 0 14px; width: 14px; height: 14px; margin-top: 1px; border: 1.3px solid #8ea3a3; border-radius: 50%; background: #ffffff; box-sizing: border-box; }
+.checklist li button:hover .bolinha { border-color: #007c5f; }
+.checklist li button.itemFeito { color: #596e6e; }
+.checklist li button:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; border-radius: 4px; }
+
+.rodape { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
+.pessoa { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; font-weight: 400; line-height: 17.6px; }
+.pessoa > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mais { display: inline-flex; flex: none; align-items: center; gap: 12px; }
+.contagem { display: inline-flex; align-items: center; gap: 5px; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; white-space: nowrap; }
+.reticencias { display: grid; place-items: center; width: 24px; height: 24px; margin: -4px -4px -4px 0; padding: 0; border: 0; border-radius: 8px; color: #596e6e; background: transparent; cursor: pointer; transition: background-color 140ms ease; }
+.reticencias:hover { background: #eff9f9; }
+.reticencias:focus-visible { outline: 2px solid #007c5f; outline-offset: 1px; }
+
+@media (max-width: 960px) {
+  .abas { display: flex; gap: 0; padding: 4px; border: 1px solid #cadcdb; border-radius: 12px; background: #ffffff; }
+  .aba { display: inline-flex; flex: 1 1 0; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; color: #596e6e; background: transparent; font-size: 14px; font-weight: 400; line-height: 20px; white-space: nowrap; cursor: pointer; transition: background-color 140ms ease; }
+  .aba[aria-selected="true"] { flex: 2.2 1 0; border-color: #cadcdb; color: #003333; background: #ffffff; box-shadow: 0 1px 2px rgba(0, 20, 20, 0.06); }
+  .aba:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+  .colunas { display: block; }
+  .coluna { display: none; }
+  .colunaAberta { display: flex; }
+}
+
+@media (min-width: 961px) and (max-width: 1240px) {
+  .colunas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cartao, .vinculo, .marcar span, .reticencias { transition: none; }
+}

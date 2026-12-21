@@ -2,6 +2,7 @@ import {
   EVIDENCIA_DE_TAREFA_MAX_BYTES,
   tiposDeEvidenciaDeTarefa,
   type CriarTarefa,
+  type ListarTarefasResposta,
   type DepartamentoComTarefas,
   type OcorrenciaDeTarefa,
   type Tarefa,
@@ -14,7 +15,10 @@ const base = (departamento: DepartamentoComTarefas) => `/api/tarefas/${departame
 
 export const criarTarefa = (departamento: DepartamentoComTarefas, corpo: CriarTarefa) => enviar<Tarefa>(base(departamento), "POST", corpo);
 export const lerTarefa = (departamento: DepartamentoComTarefas, tarefaId: string) => enviar<Tarefa>(`${base(departamento)}/${tarefaId}`, "GET");
-export const encerrarTarefa = (departamento: DepartamentoComTarefas, tarefaId: string, motivo: string) => enviar<Tarefa>(`${base(departamento)}/${tarefaId}/encerrar`, "POST", { motivo });
+/** Encerrar: o motivo é opcional (o Financeiro não pede; a Engenharia segue pedindo). */
+export const encerrarTarefa = (departamento: DepartamentoComTarefas, tarefaId: string, motivo?: string) => enviar<Tarefa>(`${base(departamento)}/${tarefaId}/encerrar`, "POST", motivo ? { motivo } : {});
+/** Os itens marcados do checklist (pelo índice), sem concluir; vazio desmarca tudo. */
+export const salvarChecklist = (departamento: DepartamentoComTarefas, ocorrenciaId: string, feitos: number[]) => enviar<OcorrenciaDeTarefa>(`${base(departamento)}/ocorrencias/${ocorrenciaId}/checklist`, "POST", { feitos });
 
 /** Concluir: multipart com o resultado, o checklist ("0,2") e o arquivo `evidencia`. */
 export async function concluirOcorrencia(departamento: DepartamentoComTarefas, ocorrenciaId: string, dados: { resultado: string; checklist: number[]; evidencia: File | null }): Promise<RespostaDeEnvio<OcorrenciaDeTarefa>> {
@@ -37,3 +41,11 @@ export function problemaDaEvidencia(arquivo: File): string | null {
   if (arquivo.size > EVIDENCIA_DE_TAREFA_MAX_BYTES) return "o arquivo passa de 25 MB.";
   return null;
 }
+
+/** Trocar o responsável da tarefa de cada ocorrência, em lote (a valer da atual em diante; as concluídas não mudam). */
+export const trocarResponsavel = (departamento: DepartamentoComTarefas, ocorrenciaIds: string[], responsavelId: string) =>
+  enviar<{ tarefasAlteradas: number }>(`${base(departamento)}/responsavel`, "POST", { ocorrenciaIds, responsavelId });
+
+/** A lista de uma semana (o dia pedido e os da semana dele), para as setas da faixa de dias. */
+export const lerSemanaDeTarefas = (departamento: DepartamentoComTarefas, dia: string) =>
+  enviar<ListarTarefasResposta>(`${base(departamento)}?${new URLSearchParams({ semana: dia })}`, "GET");

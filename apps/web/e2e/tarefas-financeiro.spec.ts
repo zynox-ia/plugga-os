@@ -4,58 +4,131 @@ import { marcaDaExecucao } from "./support/execucao";
 import { bloquearTerceiros } from "./support/sem-terceiros";
 
 /**
- * Tarefas do Financeiro (PLU-340, as antigas "Rotinas do dia"), no componente
- * compartilhado com a Engenharia: a tela pelo menu, Nova tarefa, concluir com
- * resultado e evidência, o Kanban e a engrenagem das Configurações do Financeiro.
+ * Tarefas do Financeiro, dentro da Visão geral (Figma 01E a 01L): chega pelo botão da Visão geral (o menu marca a Visão geral), Dia e Kanban,
+ * o checklist salvo sem concluir (Em andamento), concluir, encerrar sem motivo, o chip ao vivo do atalho e a troca de responsável em lote.
  * O que o spec cria leva a marca da execução e sai no teardown.
  */
-
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.237" }, contextOptions: { reducedMotion: "reduce" } });
-const DEPOIS_DA_ACAO = { timeout: 15_000 };
-const EVIDENCIA = { name: "comprovante-e2e.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqGeoBwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") };
-const literal = (texto: string) => texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+test.describe.configure({ timeout: 120_000 });
+const DEPOIS = { timeout: 20_000 };
 
-async function escolher(page: Page, dialogo: ReturnType<Page["getByRole"]>, campo: RegExp, opcao: string | RegExp) {
-  await dialogo.getByRole("combobox", { name: campo }).click();
-  await page.getByRole("option", { name: opcao }).first().click();
+type Pessoa = { id: string; nome: string };
+type Ocorrencia = { id: string; titulo: string; responsavel: Pessoa };
+
+async function criarTarefa(page: Page, baseURL: string, corpo: Record<string, unknown>): Promise<void> {
+  const r = await page.request.post("/api/tarefas/financeiro", { data: corpo, headers: { origin: new URL(baseURL).origin } });
+  expect(r.status(), await r.text()).toBe(201);
 }
+const pessoasDoFinanceiro = async (page: Page) => ((await (await page.request.get("/api/tarefas/financeiro/opcoes")).json()) as { pessoas: Pessoa[] }).pessoas;
+const hojeDaTela = async (page: Page) => ((await (await page.request.get("/api/tarefas/financeiro?periodo=hoje")).json()) as { hoje: string }).hoje;
+async function ocorrenciaDe(page: Page, titulo: string): Promise<Ocorrencia> {
+  const lista = (await (await page.request.get("/api/tarefas/financeiro?periodo=hoje")).json()) as { itens: Ocorrencia[] };
+  const achada = lista.itens.find((o) => o.titulo === titulo);
+  expect(achada, `a ocorrência "${titulo}" de hoje`).toBeTruthy();
+  return achada!;
+}
+const novoTitulo = (nome: string) => `E2E ${nome} ${marcaDaExecucao()} ${Date.now().toString(36).toUpperCase()} (sintético)`;
+const coluna = (page: Page, nome: string) => page.getByRole("region", { name: nome, exact: true });
 
-test("o Financeiro cria e conclui uma tarefa com evidência, e a vê no Kanban", async ({ page }) => {
-  test.slow();
+test("Tarefas abre pelo botão da Visão geral, com o menu marcado na Visão geral e a trilha de três níveis", async ({ page }) => {
   await bloquearTerceiros(page);
-  const titulo = `Conferir as tarifas ${marcaDaExecucao()} ${Date.now().toString(36).toUpperCase()} (sintético)`;
-
-  // Pela Visão geral: Tarefas saiu do menu e abre pelo botão do cabeçalho.
   await page.goto("/financeiro/visao-geral");
   await page.getByRole("main").getByRole("link", { name: "Tarefas" }).first().click();
-  await expect(page).toHaveURL(/\/financeiro\/tarefas/, DEPOIS_DA_ACAO);
+  await expect(page).toHaveURL(/\/financeiro\/tarefas/, DEPOIS);
   await expect(page.getByRole("heading", { name: "Tarefas", level: 1 })).toBeVisible();
-  await expect(page.getByText(/o Financeiro precisa fazer/)).toBeVisible();
-
-  await page.getByRole("button", { name: "Nova tarefa" }).first().click();
-  const nova = page.getByRole("dialog", { name: "Nova tarefa" });
-  await nova.getByLabel(/^Nome da tarefa/).fill(titulo);
-  await escolher(page, nova, /^Empresa/, "Plugga");
-  await escolher(page, nova, /^Responsável/, /./);
-  await escolher(page, nova, /^Horário-limite/, "20:00");
-  await nova.getByRole("textbox", { name: "Novo item do checklist" }).fill("Baixar o extrato (sintético)");
-  await nova.getByRole("textbox", { name: "Novo item do checklist" }).press("Enter");
-  await nova.getByRole("button", { name: "Criar tarefa" }).click();
-  await expect(page.locator(".aviso--sucesso")).toContainText(`Tarefa criada: ${titulo}`, DEPOIS_DA_ACAO);
-
-  const linha = page.getByRole("row", { name: new RegExp(literal(titulo)) });
-  await linha.getByRole("button", { name: `Concluir ${titulo}` }).click();
-  const concluir = page.getByRole("dialog", { name: "Concluir tarefa" });
-  await concluir.getByRole("checkbox", { name: "Baixar o extrato (sintético)" }).check();
-  await concluir.getByLabel(/^Resultado/).fill("Tarifas lançadas (sintético)");
-  await concluir.locator("input[type=file]").setInputFiles(EVIDENCIA);
-  await concluir.getByRole("button", { name: "Concluir", exact: true }).click();
-  await expect(page.locator(".aviso--sucesso")).toContainText(`Tarefa concluída: ${titulo}.`, DEPOIS_DA_ACAO);
-
+  await expect(page.getByText("O que o Financeiro precisa fazer.")).toBeVisible();
+  await expect(page.locator(".topbar-context")).toContainText("Visão geral");
+  await expect(page.locator(".topbar-context")).toContainText("Tarefas");
+  await expect(page.getByRole("navigation").getByRole("button", { name: "Tarefas" })).toHaveCount(0);
+  // Dia e Kanban.
+  await expect(page.getByRole("region", { name: "Equipe hoje" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Linha do dia" })).toBeVisible();
   await page.getByRole("tab", { name: "Kanban" }).click();
-  await expect(page.getByRole("region", { name: "Tarefas concluídas" }).getByRole("article", { name: titulo })).toBeVisible(DEPOIS_DA_ACAO);
+  for (const nome of ["Atrasadas", "A fazer", "Em andamento", "Concluídas"]) await expect(coluna(page, nome)).toBeVisible();
+  await page.getByRole("link", { name: "Visão geral" }).first().click();
+  await expect(page).toHaveURL(/\/financeiro\/visao-geral/, DEPOIS);
+});
 
-  // A engrenagem do cabeçalho abre as Configurações do Financeiro, como em Lançamentos.
-  await page.getByRole("button", { name: "Configurações do Financeiro" }).click();
-  await expect(page.getByRole("dialog", { name: "Configurações do Financeiro" })).toBeVisible();
+test("o checklist salvo põe a tarefa em Em andamento e desmarcar tudo a devolve a A fazer; concluir leva a Concluídas", async ({ page, baseURL }) => {
+  await bloquearTerceiros(page);
+  const titulo = novoTitulo("Checklist");
+  const [responsavel] = await pessoasDoFinanceiro(page);
+  await criarTarefa(page, baseURL!, { tipo: "unica", data: await hojeDaTela(page), titulo, horarioLimite: "23:59", empresa: "plugga", responsavelId: responsavel!.id, exigeEvidencia: false, exigeResultado: true, instrucoes: ["Baixar o extrato", "Conferir os valores"] });
+  const o = await ocorrenciaDe(page, titulo);
+
+  await page.goto("/financeiro/tarefas?visao=kanban");
+  await expect(coluna(page, "A fazer").getByRole("article", { name: titulo })).toBeVisible(DEPOIS);
+  // Marca o primeiro item pela API (o mesmo que a tela faz): a tarefa passa a Em andamento.
+  const marcar = await page.request.post(`/api/tarefas/financeiro/ocorrencias/${o.id}/checklist`, { data: { feitos: [0] }, headers: { origin: new URL(baseURL!).origin } });
+  expect(marcar.status(), await marcar.text()).toBe(200);
+  await page.reload();
+  const andamento = coluna(page, "Em andamento").getByRole("article", { name: titulo });
+  await expect(andamento).toBeVisible(DEPOIS);
+  // Desmarca pela tela: volta para A fazer.
+  await andamento.getByRole("button", { name: "Baixar o extrato" }).click();
+  await expect(coluna(page, "A fazer").getByRole("article", { name: titulo })).toBeVisible(DEPOIS);
+
+  // Concluir pelo menu do card, com o resultado que a tarefa pede.
+  await coluna(page, "A fazer").getByRole("article", { name: titulo }).getByRole("button", { name: `Ações de ${titulo}` }).click();
+  await page.getByRole("menuitem", { name: "Concluir tarefa" }).click();
+  const janela = page.getByRole("dialog", { name: "Concluir tarefa" });
+  await janela.getByRole("checkbox", { name: "Baixar o extrato" }).check({ force: true });
+  await janela.getByRole("checkbox", { name: "Conferir os valores" }).check({ force: true });
+  await janela.getByLabel(/^Resultado/).fill("Conferido (sintético)");
+  await janela.getByRole("button", { name: /Concluir tarefa/ }).last().click();
+  await expect(page.getByRole("status").filter({ hasText: "Tarefa concluída" })).toBeVisible(DEPOIS);
+  await expect(coluna(page, "Concluídas").getByRole("article", { name: titulo })).toBeVisible(DEPOIS);
+});
+
+test("encerrar não pede motivo: o pop-up confirma e a tarefa sai da lista", async ({ page, baseURL }) => {
+  await bloquearTerceiros(page);
+  const titulo = novoTitulo("Encerrar");
+  const [responsavel] = await pessoasDoFinanceiro(page);
+  await criarTarefa(page, baseURL!, { tipo: "unica", data: await hojeDaTela(page), titulo, horarioLimite: "23:59", empresa: "plugga", responsavelId: responsavel!.id, exigeEvidencia: false, exigeResultado: true, instrucoes: [] });
+  await page.goto("/financeiro/tarefas?visao=kanban");
+  await coluna(page, "A fazer").getByRole("button", { name: titulo, exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Encerrar", exact: true }).click();
+  const popup = page.getByRole("dialog", { name: "Encerrar esta tarefa?" }).or(page.getByRole("alertdialog", { name: "Encerrar esta tarefa?" }));
+  await expect(popup).toBeVisible();
+  await expect(popup.getByLabel(/motivo/i)).toHaveCount(0);
+  await popup.getByRole("button", { name: "Encerrar tarefa" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Tarefa encerrada" })).toBeVisible(DEPOIS);
+  await expect(page.getByRole("article", { name: titulo })).toHaveCount(0, DEPOIS);
+});
+
+test("o chip do card mostra, ao vivo, o que o atalho abre; sem atalho, sem chip", async ({ page, baseURL }) => {
+  await bloquearTerceiros(page);
+  const comAtalho = novoTitulo("Com atalho");
+  const semAtalho = novoTitulo("Sem atalho");
+  const [responsavel] = await pessoasDoFinanceiro(page);
+  const hoje = await hojeDaTela(page);
+  const base = { tipo: "unica", data: hoje, horarioLimite: "23:59", empresa: "ambas", responsavelId: responsavel!.id, exigeEvidencia: false, exigeResultado: true, instrucoes: [] };
+  await criarTarefa(page, baseURL!, { ...base, titulo: comAtalho, atalho: "lancamentos" });
+  await criarTarefa(page, baseURL!, { ...base, titulo: semAtalho });
+  await page.goto("/financeiro/tarefas?visao=kanban");
+  const cartao = page.getByRole("article", { name: comAtalho });
+  await expect(cartao.getByRole("link", { name: /em aberto|Nada em aberto|Abrir os lançamentos/ })).toBeVisible(DEPOIS);
+  await expect(cartao.getByRole("link")).toHaveAttribute("href", /\/financeiro\/lancamentos/);
+  await expect(page.getByRole("article", { name: semAtalho }).getByRole("link")).toHaveCount(0);
+});
+
+test("a seleção do quadro troca o responsável das tarefas escolhidas", async ({ page, baseURL }) => {
+  await bloquearTerceiros(page);
+  const pessoas = await pessoasDoFinanceiro(page);
+  test.skip(pessoas.length < 2, "precisa de duas pessoas do Financeiro no banco local");
+  const [de, para] = pessoas as [Pessoa, Pessoa];
+  const hoje = await hojeDaTela(page);
+  const titulos = [novoTitulo("Lote A"), novoTitulo("Lote B")];
+  for (const titulo of titulos) await criarTarefa(page, baseURL!, { tipo: "unica", data: hoje, titulo, horarioLimite: "23:59", empresa: "plugga", responsavelId: de.id, exigeEvidencia: false, exigeResultado: true, instrucoes: [] });
+
+  await page.goto("/financeiro/tarefas?visao=kanban");
+  await page.getByRole("button", { name: "Selecionar tarefas" }).click();
+  for (const titulo of titulos) await page.getByRole("checkbox", { name: `Selecionar ${titulo}` }).check();
+  const barra = page.getByRole("region", { name: "Ações da seleção" });
+  await expect(barra.getByText("2 selecionadas")).toBeVisible();
+  await barra.getByRole("combobox", { name: "Novo responsável" }).click();
+  await page.getByRole("option", { name: para.nome }).click();
+  await barra.getByRole("button", { name: "Aplicar" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /passaram para/ })).toBeVisible(DEPOIS);
+  for (const titulo of titulos) expect((await ocorrenciaDe(page, titulo)).responsavel.id).toBe(para.id);
 });

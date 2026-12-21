@@ -16,7 +16,7 @@ after(() => {
   else ambiente.NODE_ENV = nodeEnvAnterior;
 });
 const { CONFIGURACOES, DEPARTAMENTOS, configuracoesParaAcesso, telasDoDepartamento } = await import("../app/lib/organizacao.ts");
-const { navGroupsForAccess, navIdForPathname, tituloForNavId } = await import("../app/lib/navigation.ts");
+const { navGroupsForAccess, navIdForPathname, paginaDaRota, tituloForNavId } = await import("../app/lib/navigation.ts");
 
 function rotulos(acesso?: Acesso) {
   return navGroupsForAccess(acesso ?? null)
@@ -185,6 +185,9 @@ describe("barra lateral pelo acesso", () => {
     // Tarefas fora do menu continua com título e rota resolvidos.
     assert.equal(tituloForNavId("/financeiro/tarefas"), "Tarefas");
     assert.equal(navIdForPathname("/financeiro/tarefas"), "/financeiro/tarefas");
+    // Mas o menu marca a Visão geral e a trilha ganha o terceiro nível.
+    assert.deepEqual(paginaDaRota("/financeiro/tarefas"), { navId: "/financeiro/visao-geral", pageTitle: "Visão geral", pageChild: "Tarefas" });
+    assert.deepEqual(paginaDaRota("/financeiro/visao-geral"), { navId: "/financeiro/visao-geral", pageTitle: "Visão geral" });
     // O Centro de custo é uma tela real do Financeiro: o item acompanha o portão do Financeiro (centro-de-custo.test.ts).
     assert.equal(item("Centro de custo").id, "financeiro.centro-de-custo");
     assert.equal(item("Centro de custo").rota, "/financeiro/centro-de-custo");

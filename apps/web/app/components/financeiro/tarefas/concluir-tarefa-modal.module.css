@@ -1,0 +1,104 @@
+/* ==========================================================================
+   Financeiro · Tarefas · Concluir tarefa (Figma 01J desktop 395:330370, celular 395:332405).
+   Os campos, o aviso e os botões são do modal padrão; aqui ficam o checklist com caixas, a área de soltar e o rótulo de grupo.
+   ========================================================================== */
+
+.rotulo { color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; }
+
+/* ---------- Checklist (Figma "Itens": caixa de 1 px #afc2c2, linhas de 45 px) ---------- */
+
+.grupo { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+.itens { overflow: hidden; border: 1px solid #afc2c2; border-radius: 12px; background: #ffffff; }
+
+.item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 14px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.item + .item { border-top: 1px solid #cadcdb; }
+.item:hover { background: #f7fbfb; }
+.item input { position: absolute; opacity: 0; pointer-events: none; }
+
+.marca {
+  display: grid;
+  flex: 0 0 14px;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  border: 1px solid #afc2c2;
+  border-radius: 4px;
+  color: transparent;
+  background: #ffffff;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.item input:checked + .marca { border-color: #00af88; color: #ffffff; background: #00af88; }
+.item input:focus-visible + .marca { outline: 2px solid #007c5f; outline-offset: 2px; }
+.item input:disabled ~ .texto { color: #596e6e; }
+.texto { min-width: 0; color: #003333; font-size: 14px; font-weight: 400; line-height: 18.9px; overflow-wrap: anywhere; }
+
+/* ---------- Evidência (Figma "Área de soltar" 512×60) ---------- */
+
+.evidencia { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+.area {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 60px;
+  padding-right: 8px;
+  border: 1px dashed #afc2c2;
+  border-radius: 12px;
+  background: #eff9f9;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.area:hover { border-color: #7f9b9a; }
+.area[data-sobre="true"] { border-color: #00af88; background: rgba(0, 175, 136, 0.08); }
+.area[data-erro="true"] { border-color: #b42318; }
+
+.areaBotao {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 12px;
+  align-self: stretch;
+  min-width: 0;
+  padding: 0 6px 0 12px;
+  border: 0;
+  border-radius: 12px;
+  color: #003333;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.areaBotao:disabled { cursor: not-allowed; opacity: 0.6; }
+.areaBotao:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.areaIcone { display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: #007c5f; background: #d9f2e8; }
+.areaTexto { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.areaTexto strong { overflow: hidden; font-size: 14px; font-weight: 600; line-height: 18.9px; text-overflow: ellipsis; white-space: nowrap; }
+.areaTexto small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.etiqueta { flex: 0 0 auto; color: #007c5f; font-size: 12px; font-weight: 600; line-height: 16.2px; }
+
+.areaTirar { display: grid; flex: 0 0 32px; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 10px; color: #596e6e; background: transparent; cursor: pointer; transition: background-color 140ms ease; }
+.areaTirar:hover:not(:disabled) { background: #ffffff; }
+.areaTirar:focus-visible { outline: 2px solid #007c5f; outline-offset: 1px; }
+
+.soCelular { display: none; }
+
+/* ---------- Celular: o botão principal ocupa o resto do rodapé (Figma 234×40) ---------- */
+
+@media (max-width: 640px) {
+  .principal { flex: 1 1 auto; }
+  .soDesktop { display: none; }
+  .soCelular { display: inline; }
+}

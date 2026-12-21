@@ -7,7 +7,7 @@ import { NotificationsMenu } from "./notifications-menu";
 import { PluggaShell } from "./plugga-shell";
 import { SidebarUser } from "./sidebar-user";
 import { UserMenu } from "./user-menu";
-import { navGroupsForAccess, navIdForPathname, tituloForNavId } from "../lib/navigation";
+import { navGroupsForAccess, paginaDaRota } from "../lib/navigation";
 import { SessionUserProvider, useSessionUser } from "../lib/use-session-user";
 
 /**
@@ -40,13 +40,14 @@ function ShellContent({ children }: { children: ReactNode }) {
   // "em andamento" para a barra de progresso do shell.
   const [navegando, iniciarNavegacao] = useTransition();
   const acesso = usuario?.acesso ?? null;
-  const navId = navIdForPathname(pathname);
+  const { navId, pageTitle, pageChild } = paginaDaRota(pathname);
 
   return (
     <PluggaShell
       navigation={usuario ? navGroupsForAccess(acesso) : []}
       activeId={navId}
-      pageTitle={tituloForNavId(navId)}
+      pageTitle={pageTitle}
+      {...(pageChild ? { pageChild } : {})}
       topbarActions={
         <>
           <NotificationsMenu />

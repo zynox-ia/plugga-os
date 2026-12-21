@@ -1,0 +1,119 @@
+/* ==========================================================================
+   Financeiro · Tarefas · Detalhes da tarefa (Figma 01I desktop 395:329965, celular 395:332037) e o pop-up Encerrar (01L).
+   Faixa, lista de dados e selo vêm de `janela-de-tarefa.module.css`; aqui ficam o checklist, o carregando e o rodapé.
+   ========================================================================== */
+
+/* ---------- Checklist (pontos 5×5, itens a 8 px) ---------- */
+
+.itens { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.item { display: flex; align-items: flex-start; gap: 8px; color: #003333; font-size: 14px; font-weight: 400; line-height: 18.9px; }
+.item > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.ponto { flex: 0 0 5px; width: 5px; height: 5px; margin-top: 7px; border-radius: 50%; background: #8ea3a3; }
+.feito { flex: 0 0 14px; margin-top: 3px; color: #007c5f; }
+
+/* ---------- Carregando a definição (o lado direito da faixa) ---------- */
+
+.carregando { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+
+.esqueleto {
+  display: block;
+  width: 112px;
+  height: 14px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #dff0ef 0%, #f3fbfa 50%, #dff0ef 100%);
+  background-size: 200% 100%;
+  animation: brilho 1.2s ease-in-out infinite;
+}
+
+.esqueletoCurto { width: 64px; height: 12px; }
+
+@keyframes brilho {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .esqueleto { animation: none; }
+}
+
+/* ---------- Rodapé: atalho, Encerrar e Concluir ---------- */
+
+.rodape { display: flex; flex: 1 1 auto; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.acoes { display: flex; align-items: center; gap: 10px; }
+.vazio { flex: 1 1 auto; }
+
+/* Desktop: botão de texto verde (Figma "Abrir a conciliação" 177×36, ícone de 20). */
+.atalho {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 8px;
+  border-radius: 10px;
+  color: #007c5f;
+  font: 600 14px/20px var(--font-base), sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 140ms ease;
+}
+
+.atalho:hover { background: rgba(0, 175, 136, 0.08); }
+.atalho:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.setaDoCelular { display: none; }
+
+/* Encerrar: texto vermelho de perigo (Figma 395:330029, 78×36). */
+.encerrar {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  color: #b42318;
+  background: transparent;
+  font: 600 14px/20px var(--font-base), sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.encerrar:hover { background: rgba(180, 35, 24, 0.08); }
+.encerrar:focus-visible { outline: 2px solid #b42318; outline-offset: 2px; }
+
+.fechar { margin-left: auto; }
+
+/* O erro ao encerrar, no pop-up (entre a mensagem e os botões). */
+.falha { margin: 0; color: #b42318; font-size: 13px; font-weight: 400; line-height: 15.6px; text-align: center; }
+
+/* ---------- Celular: Concluir em cima; o atalho vira botão e o Encerrar fica ao lado (Figma 395:332094) ---------- */
+
+@media (max-width: 640px) {
+  .rodape {
+    display: grid;
+    grid-template-areas: "concluir concluir" "atalho encerrar";
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+
+  .semConcluir { grid-template-areas: "atalho encerrar"; }
+  .vazio { grid-area: atalho; }
+  .acoes { display: contents; }
+  .concluir { grid-area: concluir; width: 100%; }
+  .encerrar { grid-area: encerrar; }
+
+  .atalho {
+    grid-area: atalho;
+    justify-content: center;
+    height: 40px;
+    padding: 0 20px;
+    border: 1px solid #cadcdb;
+    border-radius: 12px;
+    color: #003333;
+    background: #ffffff;
+    transition: background-color 160ms ease;
+  }
+
+  .atalho:hover { background: #eff9f9; }
+  .setaDoDesktop { display: none; }
+  .setaDoCelular { display: inline-block; }
+}

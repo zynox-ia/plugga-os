@@ -100,6 +100,18 @@ export function navIdForPathname(pathname: string): string {
   );
 }
 
+/**
+ * Páginas que moram dentro de outra no menu: Tarefas do Financeiro fica "dentro" da Visão geral (Figma 395:344187). O menu marca
+ * a página mãe e a trilha do topo ganha um terceiro nível ("Financeiro / Visão geral / Tarefas").
+ */
+export function paginaDaRota(pathname: string): { navId: string; pageTitle: string; pageChild?: string } {
+  if (pathname === "/financeiro/tarefas" || pathname.startsWith("/financeiro/tarefas/")) {
+    return { navId: "/financeiro/visao-geral", pageTitle: tituloForNavId("/financeiro/visao-geral"), pageChild: tituloForNavId("/financeiro/tarefas") };
+  }
+  const navId = navIdForPathname(pathname);
+  return { navId, pageTitle: tituloForNavId(navId) };
+}
+
 /** Título do topo e do cabeçalho da página para a rota atual. */
 export function tituloForNavId(navId: string): string {
   const todos = [
