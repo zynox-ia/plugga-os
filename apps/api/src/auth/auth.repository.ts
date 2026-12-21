@@ -15,6 +15,12 @@ export interface AuthUserRecord {
   /** Preferências do perfil que a sessão leva à tela. */
   fusoHorario?: string | null;
   fotoEm?: Date | null;
+  /** O que a Equipe mostra de cada pessoa. */
+  ultimoAcessoEm?: Date | null;
+  navegador?: string | null;
+  duasEtapas?: boolean;
+  convite?: { enviadoEm: Date; expiraEm: Date } | null;
+  inativo?: { desde: Date; por: string | null } | null;
 }
 
 /** A lista da equipe lê exatamente o mesmo registro; o nome existe pela leitura. */
@@ -152,6 +158,11 @@ export abstract class AuthRepository {
   ): Promise<void>;
   /** Desativa e grava `auth.user.deactivated` na mesma transação; mesma regra do último admin. */
   abstract deactivateUser(userId: string, actorId: string): Promise<AuthUserRecord | null>;
+  /** De volta à ativa com o acesso gravado; quem nunca definiu senha volta como convidado. Nulo se não estava inativa. */
+  abstract reactivateUser(userId: string, actorId: string): Promise<AuthUserRecord | null>;
+  /** Encerra o convite pendente. Nulo se a pessoa já aceitou (ou não existe). */
+  abstract cancelInvite(userId: string, actorId: string): Promise<AuthUserRecord | null>;
+  abstract renameUser(userId: string, name: string, actorId: string): Promise<AuthUserRecord | null>;
   /** Remoção lógica preserva autoria e vínculos; status removed nunca autentica. */
   abstract removeUser(userId: string, actorId: string): Promise<AuthUserRecord | null>;
   /**

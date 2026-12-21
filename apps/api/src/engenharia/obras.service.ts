@@ -31,7 +31,7 @@ import { ArmazenamentoDeDocumentos } from "../lead-documentos/armazenamento-de-d
 import { detectarTipo } from "../lead-documentos/deteccao-de-tipo";
 import { nomeSeguro } from "../lead-documentos/lead-documentos.rules";
 import { RELOGIO_DA_ENGENHARIA, type Relogio } from "./engenharia.service";
-import { conferirPeriodo, ehArquivoDoMsProject, gerenteDasObras, marcoAtrasado, operaObras, proximoMarco, situacaoDaObra } from "./obras.rules";
+import { conferirPeriodo, ehArquivoDoMsProject, gerenteDasObras, marcoAtrasado, operaObras, proximoMarco, veObras, situacaoDaObra } from "./obras.rules";
 import { PrismaEngenhariaRepository } from "./prisma-engenharia.repository";
 import { PrismaObrasRepository, type ArquivoDaObra, type LinhaDaObra, type LinhaDoDocumento, type Nomes } from "./prisma-obras.repository";
 
@@ -86,7 +86,7 @@ export class ObrasService {
     const hoje = diaEmManaus(this.agora());
     const r = await this.repositorio.ficha(id);
     const proximo = proximoMarco(r.linha.marcos.map((m) => ({ ...m, feito: m.feitoEm !== null })));
-    const acoes: Obra["acoesPermitidas"] = ["editar", "anexar"];
+    const acoes: Obra["acoesPermitidas"] = operaObras(principal.acesso) ? ["editar", "anexar"] : [];
     if (proximo) acoes.push("marcar_marco", "reprogramar_marco");
     if (gerenteDasObras(principal.acesso)) acoes.push("editar_orcamento");
     return obraSchema.parse({
@@ -213,7 +213,7 @@ export class ObrasService {
 
   private exigir(principal: AuthPrincipal): void {
     if (principal.kind !== "user" && principal.acesso.plataforma === null) throw new AcessoNegado("Obras são da equipe da Engenharia.");
-    if (!operaObras(principal.acesso)) throw new AcessoNegado("Obras são de quem tem a tela de Obras.");
+    if (!veObras(principal.acesso)) throw new AcessoNegado("Obras são de quem tem a tela de Obras.");
   }
 
   private async descartar(chave: string): Promise<void> {

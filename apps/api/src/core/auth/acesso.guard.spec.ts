@@ -4,7 +4,7 @@ import type { Acesso } from "@plugga/shared";
 import { describe, expect, it } from "vitest";
 
 import { acessoDeclarado } from "./access.decorators";
-import { Departamento, Plataforma, Tela } from "./acesso.decorator";
+import { Acao, Departamento, Plataforma, Recurso, Tela } from "./acesso.decorator";
 import type { AuthPrincipal } from "./auth.types";
 import { AcessoGuard } from "./acesso.guard";
 
@@ -148,5 +148,59 @@ describe("acessoDeclarado com o modelo de 4 papéis", () => {
       papeis: ["departamento:suprimentos:gerente"],
     });
     expect(declarado(Controlador, "verLogs")).toEqual({ acesso: "acesso", papeis: ["plataforma:desenvolvedor"] });
+  });
+});
+
+describe("ação por recurso", () => {
+  class Contratos {
+    @Departamento("crm")
+    @Tela("crm.contratos")
+    contratos(): void {}
+
+    @Departamento("crm")
+    @Tela("crm.pipelines")
+    @Recurso("crm.configuracao")
+    pipelines(): void {}
+
+    @Departamento("crm")
+    @Tela("crm.pipelines")
+    @Acao("excluir")
+    arquivar(): void {}
+
+    @Departamento("crm")
+    semTela(): void {}
+  }
+  const crm = (nivel: "leitura" | "membro" | "gerente", permissoes?: Record<string, ("criar" | "editar" | "excluir")[]>): Acesso => ({
+    plataforma: null, departamentos: [{ departamento: "crm", nivel, ...(permissoes ? { permissoes } : {}) }],
+  });
+  const chama = (acesso: Acesso, handler: keyof Contratos, method: string, path = "/x"): boolean => {
+    const ctx = {
+      getHandler: () => Contratos.prototype[handler], getClass: () => Contratos,
+      switchToHttp: () => ({ getRequest: () => ({ method, route: { path }, authPrincipal: { id: "u", kind: "user", acesso } }) }),
+    } as unknown as ExecutionContext;
+    try { return guard.canActivate(ctx); } catch { return false; }
+  };
+
+  it("leitura só lê; membro cria e edita; excluir é do gerente", () => {
+    const linha = (acesso: Acesso) => [chama(acesso, "contratos", "GET"), chama(acesso, "contratos", "POST"), chama(acesso, "contratos", "PATCH", "/x/:id"), chama(acesso, "contratos", "DELETE", "/x/:id")];
+    expect(linha(crm("leitura"))).toEqual([true, false, false, false]);
+    expect(linha(crm("membro"))).toEqual([true, true, true, false]);
+    expect(linha(crm("gerente"))).toEqual([true, true, true, true]);
+    expect(linha(ADMIN)).toEqual([true, true, true, true]);
+  });
+
+  it("a personalização vale por cima do nível, nos dois sentidos", () => {
+    expect(chama(crm("membro", { "crm.contratos": ["criar", "excluir"] }), "contratos", "DELETE")).toBe(true);
+    expect(chama(crm("membro", { "crm.contratos": ["criar", "excluir"] }), "contratos", "PATCH")).toBe(false);
+    expect(chama(crm("leitura", { "crm.contratos": ["criar"] }), "contratos", "POST")).toBe(true);
+    expect(chama(crm("gerente", { "crm.configuracao": [] }), "pipelines", "POST")).toBe(false);
+  });
+
+  it("recurso e ação declarados mandam no método, e POST num registro existente é editar", () => {
+    expect(chama(crm("membro"), "pipelines", "POST")).toBe(false);
+    expect(chama(crm("membro"), "arquivar", "POST", "/x/:id/arquivar")).toBe(false);
+    expect(chama(crm("membro", { "crm.contratos": ["criar"] }), "contratos", "POST", "/x/:id/status")).toBe(false);
+    expect(chama(crm("leitura"), "semTela", "POST")).toBe(false);
+    expect(chama(crm("membro"), "semTela", "POST")).toBe(true);
   });
 });

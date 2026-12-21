@@ -173,4 +173,30 @@ describe.skipIf(!HABILITADO)("último administrador sob concorrência", () => {
     },
     PRAZO_MS,
   );
+
+  it("inativar, reativar e cancelar convite, com o que a Equipe mostra de cada pessoa", async () => {
+    await prepararDoisAdmins();
+    const criar = async (status: string) => (await prisma.user.create({ data: { email: `${randomUUID()}@teste.local`, name: "Pessoa", status } })).id;
+    const pessoa = await criar("active");
+    await prisma.userCredential.create({ data: { userId: pessoa, passwordHash: "x" } });
+    await repositorio.replaceAcesso(pessoa, { plataforma: null, departamentos: [{ departamento: "crm", nivel: "leitura", telas: ["crm.contratos"], permissoes: { "crm.contratos": ["criar"] } }] }, ator);
+
+    // O último acesso acompanha a sessão e continua depois que ela acaba.
+    const agora = new Date("2026-12-21T12:00:00Z");
+    await repositorio.createSession({ userId: pessoa, tokenHash: randomUUID(), expiresAt: agora, absoluteExpiresAt: agora, userAgent: "navegador" });
+    const inativa = await repositorio.deactivateUser(pessoa, ator);
+    expect(inativa).toMatchObject({ status: "disabled", navegador: "navegador", inativo: { por: "ator" }, duasEtapas: false });
+    expect(inativa?.ultimoAcessoEm).toBeInstanceOf(Date);
+    expect(await prisma.session.count({ where: { userId: pessoa } })).toBe(0);
+
+    const volta = await repositorio.reactivateUser(pessoa, ator);
+    expect(volta).toMatchObject({ status: "active", inativo: null, acesso: { departamentos: [{ nivel: "leitura", permissoes: { "crm.contratos": ["criar"] } }] } });
+    expect(await repositorio.reactivateUser(pessoa, ator)).toBeNull();
+
+    // Quem nunca definiu senha volta como convite, e o convite só se cancela enquanto pendente.
+    const convidada = await criar("disabled");
+    expect((await repositorio.reactivateUser(convidada, ator))?.status).toBe("invited");
+    expect(await repositorio.cancelInvite(pessoa, ator)).toBeNull();
+    expect((await repositorio.cancelInvite(convidada, ator))?.status).toBe("removed");
+  });
 });

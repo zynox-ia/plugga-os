@@ -132,7 +132,8 @@ describe("rota fechada por padrão (e2e)", () => {
         // de desenvolvimento equivalente, para a chamada passar do guard.
         const departamentos = rota.papeis
           .filter((p) => p.startsWith("departamento:"))
-          .map((p) => p.slice("departamento:".length));
+          // Gerente passa em toda ação: aqui o que se confere é o id.
+          .map((p) => p.slice("departamento:".length).replace(/:membro$/, ":gerente"));
         const plataforma = rota.papeis.find((p) => p.startsWith("plataforma:"))?.slice("plataforma:".length);
         const metodo = rota.metodo.toLowerCase() as "get";
         const alvo = request(app.getHttpServer());

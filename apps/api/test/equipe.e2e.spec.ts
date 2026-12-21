@@ -131,7 +131,7 @@ describe("equipe e acessos no modelo de 4 papéis (e2e, armazenamento em memóri
         papel: "desenvolvedor",
         telasConcediveis: Object.values(telasPorDepartamento).flat(),
         podeConvidar: true,
-        papeisConcediveis: ["desenvolvedor", "admin", "gerente", "membro"],
+        papeisConcediveis: ["desenvolvedor", "admin", "gerente", "membro", "leitura"],
         departamentos: ["crm", "energia-opm", "produto-tecnologia", "financeiro", "suprimentos", "engenharia-obras"],
       });
       expect(membroDe(lista, "admin").podeEditar).toBe(true);
@@ -153,7 +153,7 @@ describe("equipe e acessos no modelo de 4 papéis (e2e, armazenamento em memóri
       const agente = await como("admin");
       const lista = (await agente.get("/equipe").expect(200)).body as ListaDaEquipe;
       expect(nomes(lista)).toEqual(["admin", "comprador", "duplo", "gerente", "vendedor"]);
-      expect(lista.escopo.papeisConcediveis).toEqual(["admin", "gerente", "membro"]);
+      expect(lista.escopo.papeisConcediveis).toEqual(["admin", "gerente", "membro", "leitura"]);
 
       await agente
         .post("/equipe/convites")
@@ -194,7 +194,7 @@ describe("equipe e acessos no modelo de 4 papéis (e2e, armazenamento em memóri
         papel: "gerente",
         telasConcediveis: [...telasPorDepartamento.suprimentos],
         podeConvidar: true,
-        papeisConcediveis: ["membro"],
+        papeisConcediveis: ["membro", "leitura"],
         departamentos: ["suprimentos"],
       });
       // Quem também está em outro departamento aparece, mas não é editável.
@@ -228,6 +228,47 @@ describe("equipe e acessos no modelo de 4 papéis (e2e, armazenamento em memóri
       await agente.put(`/equipe/${pessoas.duplo!.id}/acesso`).send({ acesso: MEMBRO_SUPRIMENTOS }).expect(403);
       await agente.put(`/equipe/${pessoas.vendedor!.id}/acesso`).send({ acesso: MEMBRO_SUPRIMENTOS }).expect(404);
       await agente.post(`/equipe/${pessoas.comprador!.id}/desativar`).send({}).expect(403);
+    });
+  });
+
+  describe("a pessoa ao longo do tempo", () => {
+    it("muda nome e acesso juntos, e avisa por e-mail só quando o acesso muda", async () => {
+      const agente = await como("admin");
+      const id = pessoas.vendedor!.id;
+      await agente.patch(`/equipe/${id}`).send({ name: "Vendedor Novo" }).expect(200);
+      expect(email.sent).toHaveLength(0);
+      const acesso: Acesso = { plataforma: null, departamentos: [{ departamento: "crm", nivel: "leitura" }] };
+      const resposta = await agente.patch(`/equipe/${id}`).send({ name: "Vendedor Novo", acesso }).expect(200);
+      expect(resposta.body.name).toBe("Vendedor Novo");
+      expect(resposta.body.acesso.departamentos[0].nivel).toBe("leitura");
+      expect(email.sent.map((e) => [e.to, e.template])).toEqual([["vendedor@plugga.local", "access"]]);
+    });
+
+    it("reativa com o acesso anterior ou com outro, e só quem pode desativar reativa", async () => {
+      const admin = await como("admin");
+      const id = pessoas.comprador!.id;
+      await admin.post(`/equipe/${id}/reativar`).send({}).expect(403);
+      await admin.post(`/equipe/${id}/desativar`).send({}).expect(200);
+      await (await como("gerente")).post(`/equipe/${id}/reativar`).send({}).expect(403);
+      const voltou = await admin.post(`/equipe/${id}/reativar`).send({ acesso: MEMBRO_CRM }).expect(200);
+      expect(voltou.body).toMatchObject({ status: "active", acesso: MEMBRO_CRM });
+      await como("comprador");
+    });
+
+    it("cancela o convite pendente uma vez só, e nunca uma conta ativa", async () => {
+      const agente = await como("admin");
+      const convite = await agente.post("/equipe/convites").send({ email: "novo@plugga.local", name: "Novo", acesso: MEMBRO_CRM }).expect(201);
+      await agente.post(`/equipe/${convite.body.id}/cancelar-convite`).send({}).expect(200);
+      await agente.post(`/equipe/${convite.body.id}/cancelar-convite`).send({}).expect(404);
+      await agente.post(`/equipe/${pessoas.vendedor!.id}/cancelar-convite`).send({}).expect(409);
+    });
+
+    it("gerente não concede ação que ele mesmo não tem", async () => {
+      pessoas.gerente!.acesso = { plataforma: null, departamentos: [{ departamento: "suprimentos", nivel: "gerente", permissoes: { "suprimentos.compras": ["criar"] } }] };
+      const agente = await como("gerente");
+      const com = (permissoes: Record<string, ("criar" | "editar")[]>): Acesso => ({ plataforma: null, departamentos: [{ departamento: "suprimentos", nivel: "membro", permissoes }] });
+      await agente.post("/equipe/convites").send({ email: "a@plugga.local", name: "A", acesso: MEMBRO_SUPRIMENTOS }).expect(403);
+      await agente.post("/equipe/convites").send({ email: "a@plugga.local", name: "A", acesso: com({ "suprimentos.compras": ["criar"] }) }).expect(201);
     });
   });
 

@@ -8,12 +8,14 @@ import type { CompanyKey, Pipeline, UpdatePipelineRequest } from "@plugga/shared
  * - qualquer pessoa ativa com acesso a CRM/Pipelines vê todos os funis;
  *   permissões de configuração vêm exclusivamente de Equipe e Acessos.
  */
-export type AcessoComercial = { admin: boolean; gestorEm: readonly CompanyKey[]; podeOperar: boolean; podeVerClientes?: boolean };
+export type AcessoComercial = { admin: boolean; gestorEm: readonly CompanyKey[]; podeOperar: boolean; podeVerClientes?: boolean;
+  /** Falso tira a configuração de quem gere o CRM mas teve "Configurar pipelines" desligado em Equipe. */
+  configura?: boolean };
 
 type PipelineDaEmpresa = { companyId: string };
 
 export const podeCriarEm = (acesso: AcessoComercial, empresa: string): boolean =>
-  acesso.podeOperar && (acesso.admin || (acesso.gestorEm as readonly string[]).includes(empresa));
+  acesso.podeOperar && acesso.configura !== false && (acesso.admin || (acesso.gestorEm as readonly string[]).includes(empresa));
 
 export const podeVer = (acesso: AcessoComercial): boolean => acesso.podeOperar;
 

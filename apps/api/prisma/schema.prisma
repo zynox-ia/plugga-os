@@ -306,6 +306,12 @@ model User {
   fusoHorario                    String?                     @map("fuso_horario")
   fotoEm                         DateTime?                   @map("foto_em") @db.Timestamptz(6)
   foto                           FotoDoUsuario?
+  /// Último uso do sistema; fica quando a sessão é apagada.
+  ultimoAcessoEm                 DateTime?                   @map("ultimo_acesso_em") @db.Timestamptz(6)
+  ultimoNavegador                String?                     @map("ultimo_navegador")
+  inativadoEm                    DateTime?                   @map("inativado_em") @db.Timestamptz(6)
+  /// Nome de quem inativou, como era na hora.
+  inativadoPor                   String?                     @map("inativado_por")
   politicasDeDuasEtapas          PoliticaDeDuasEtapas[]
   createdAt                      DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                      DateTime                    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -601,6 +607,7 @@ model UserPlatformRole {
 }
 
 enum NivelDeDepartamento {
+  leitura
   membro
   gerente
 
@@ -615,6 +622,8 @@ model UserDepartamento {
   departamento  String
   nivel         NivelDeDepartamento
   telas         String[]            @default([])
+  /// Só os recursos que fogem do padrão do nível: {"crm.contratos": ["criar"]}.
+  permissoes    Json                @default("{}")
   user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   agentIdentity AgentIdentity?
 

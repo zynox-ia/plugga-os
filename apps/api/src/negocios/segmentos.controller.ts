@@ -3,7 +3,7 @@ import { ThrottlerGuard } from "@nestjs/throttler";
 import { createLeadSegmentRequestSchema, type CreateLeadSegmentRequest, type LeadSegment, type ListLeadSegmentsResponse } from "@plugga/shared";
 
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
-import { Departamento, Tela } from "../core/auth/acesso.decorator";
+import { Departamento, Recurso, Tela } from "../core/auth/acesso.decorator";
 import { AcessoGuard } from "../core/auth/acesso.guard";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
@@ -29,6 +29,7 @@ export class SegmentosController {
 
   /** Só a gestão do CRM. Nome repetido (sem diferenciar maiúsculas) responde 409. */
   @Post()
+  @Recurso("crm.configuracao")
   @HttpCode(201)
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
   create(@Body(new ZodValidationPipe(createLeadSegmentRequestSchema)) input: CreateLeadSegmentRequest, @CurrentPrincipal() principal: AuthPrincipal): Promise<LeadSegment> {

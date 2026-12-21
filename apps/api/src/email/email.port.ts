@@ -1,13 +1,14 @@
-export type EmailTemplate = "invite" | "reset";
+export type EmailTemplate = "invite" | "reset" | "access";
 
 export interface TransactionalEmail {
   to: string;
   template: EmailTemplate;
   variables: {
     name?: string;
-    /** Single-use link carrying the opaque token. Never logged. */
+    /** Single-use link carrying the opaque token (invite/reset) or the app's address. Never logged. */
     link: string;
-    expiresInMinutes: number;
+    /** Only for the links that expire. */
+    expiresInMinutes?: number;
   };
 }
 

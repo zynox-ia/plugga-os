@@ -23,6 +23,7 @@
       "tela:engenharia-obras.visitas",
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "criar engenharia-obras.os engenharia-obras.instalacoes engenharia-obras.manutencao engenharia-obras.visitas",
     "guards": [
       "SessionAuthGuard",
       "AcaoDeAgenteGuard",
@@ -56,6 +57,7 @@
       "tela:crm.clientes",
       "departamento:crm:membro"
     ],
+    "acao": "criar crm.pipelines crm.clientes",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -88,6 +90,7 @@
       "tela:crm.clientes",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines crm.clientes",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -105,6 +108,7 @@
       "tela:crm.clientes",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines crm.clientes",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -122,6 +126,7 @@
       "tela:crm.clientes",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines crm.clientes",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -154,6 +159,7 @@
       "tela:crm.clientes",
       "departamento:crm:membro"
     ],
+    "acao": "criar crm.pipelines crm.clientes",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -520,6 +526,7 @@
       "tela:crm.clientes",
       "departamento:crm:membro"
     ],
+    "acao": "criar crm.clientes",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -550,6 +557,7 @@
       "tela:crm.clientes",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.clientes",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -566,6 +574,7 @@
       "tela:crm.clientes",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.clientes",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -596,6 +605,7 @@
       "tela:crm.clientes",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.clientes",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -612,6 +622,7 @@
       "tela:crm.clientes",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.clientes",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -628,6 +639,7 @@
       "tela:crm.clientes",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.clientes",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -644,6 +656,7 @@
       "tela:crm.clientes",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.clientes",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -688,6 +701,7 @@
       "tela:crm.clientes",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.clientes",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -779,6 +793,7 @@
       "tela:crm.contratos",
       "departamento:crm:membro"
     ],
+    "acao": "criar crm.contratos",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -795,6 +810,7 @@
       "tela:crm.contratos",
       "departamento:crm:membro"
     ],
+    "acao": "excluir crm.contratos",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -830,6 +846,7 @@
       "tela:crm.contratos",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.contratos",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -865,6 +882,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "criar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -900,6 +918,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -916,6 +935,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -932,6 +952,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -948,6 +969,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -964,6 +986,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1088,6 +1111,7 @@
       "tela:engenharia-obras.visitas",
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "editar engenharia-obras.os engenharia-obras.instalacoes engenharia-obras.manutencao engenharia-obras.visitas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1116,6 +1140,7 @@
     "papeis": [
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "editar engenharia-obras.usinas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1159,6 +1184,7 @@
       "tela:engenharia-obras.obras",
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "criar engenharia-obras.obras",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1189,6 +1215,7 @@
       "tela:engenharia-obras.obras",
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "editar engenharia-obras.obras",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1205,6 +1232,7 @@
       "tela:engenharia-obras.obras",
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "editar engenharia-obras.obras",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1235,6 +1263,7 @@
       "tela:engenharia-obras.obras",
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "editar engenharia-obras.obras",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1251,6 +1280,7 @@
       "tela:engenharia-obras.obras",
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "editar engenharia-obras.obras",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1315,6 +1345,7 @@
       "tela:engenharia-obras.visitas",
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "criar engenharia-obras.os engenharia-obras.instalacoes engenharia-obras.manutencao engenharia-obras.visitas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1351,6 +1382,7 @@
       "tela:engenharia-obras.visitas",
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "editar engenharia-obras.os engenharia-obras.instalacoes engenharia-obras.manutencao engenharia-obras.visitas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1370,6 +1402,7 @@
       "tela:engenharia-obras.visitas",
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "editar engenharia-obras.os engenharia-obras.instalacoes engenharia-obras.manutencao engenharia-obras.visitas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1406,6 +1439,7 @@
       "tela:engenharia-obras.visitas",
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "editar engenharia-obras.os engenharia-obras.instalacoes engenharia-obras.manutencao engenharia-obras.visitas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1425,6 +1459,7 @@
       "tela:engenharia-obras.visitas",
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "editar engenharia-obras.os engenharia-obras.instalacoes engenharia-obras.manutencao engenharia-obras.visitas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1444,6 +1479,7 @@
       "tela:engenharia-obras.visitas",
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "editar engenharia-obras.os engenharia-obras.instalacoes engenharia-obras.manutencao engenharia-obras.visitas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1463,6 +1499,7 @@
       "tela:engenharia-obras.visitas",
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "editar engenharia-obras.os engenharia-obras.instalacoes engenharia-obras.manutencao engenharia-obras.visitas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1482,6 +1519,7 @@
       "tela:engenharia-obras.visitas",
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "editar engenharia-obras.os engenharia-obras.instalacoes engenharia-obras.manutencao engenharia-obras.visitas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1501,6 +1539,7 @@
       "tela:engenharia-obras.visitas",
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "editar engenharia-obras.os engenharia-obras.instalacoes engenharia-obras.manutencao engenharia-obras.visitas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1537,6 +1576,7 @@
       "tela:engenharia-obras.visitas",
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "editar engenharia-obras.os engenharia-obras.instalacoes engenharia-obras.manutencao engenharia-obras.visitas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1616,6 +1656,7 @@
     "papeis": [
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "criar engenharia-obras.usinas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1631,6 +1672,7 @@
     "papeis": [
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "editar engenharia-obras.usinas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1659,6 +1701,7 @@
     "papeis": [
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "criar engenharia-obras.usinas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1687,6 +1730,7 @@
     "papeis": [
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "editar engenharia-obras.usinas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1715,6 +1759,7 @@
     "papeis": [
       "departamento:engenharia-obras:membro"
     ],
+    "acao": "criar engenharia-obras.usinas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1746,6 +1791,18 @@
     ]
   },
   {
+    "metodo": "PATCH",
+    "caminho": "/equipe/:id",
+    "controller": "EquipeController.editar",
+    "acesso": "authenticated",
+    "papeis": [],
+    "guards": [
+      "OriginCheckGuard",
+      "SessionAuthGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
     "metodo": "PUT",
     "caminho": "/equipe/:id/acesso",
     "controller": "EquipeController.editarAcesso",
@@ -1759,8 +1816,32 @@
   },
   {
     "metodo": "POST",
+    "caminho": "/equipe/:id/cancelar-convite",
+    "controller": "EquipeController.cancelarConvite",
+    "acesso": "authenticated",
+    "papeis": [],
+    "guards": [
+      "OriginCheckGuard",
+      "SessionAuthGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
     "caminho": "/equipe/:id/desativar",
     "controller": "EquipeController.desativar",
+    "acesso": "authenticated",
+    "papeis": [],
+    "guards": [
+      "OriginCheckGuard",
+      "SessionAuthGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
+    "caminho": "/equipe/:id/reativar",
+    "controller": "EquipeController.reativar",
     "acesso": "authenticated",
     "papeis": [],
     "guards": [
@@ -1853,6 +1934,7 @@
       "tela:financeiro.fiscal",
       "departamento:financeiro:gerente"
     ],
+    "acao": "criar financeiro.pagar financeiro.receber financeiro.conciliacao financeiro.fiscal",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1872,6 +1954,7 @@
       "tela:financeiro.fiscal",
       "departamento:financeiro:gerente"
     ],
+    "acao": "editar financeiro.pagar financeiro.receber financeiro.conciliacao financeiro.fiscal",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -1945,6 +2028,7 @@
       "tela:financeiro.receber",
       "departamento:financeiro:membro"
     ],
+    "acao": "criar financeiro.pagar financeiro.receber",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2005,6 +2089,7 @@
       "tela:financeiro.conciliacao",
       "departamento:financeiro:membro"
     ],
+    "acao": "criar financeiro.conciliacao",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2021,6 +2106,7 @@
       "tela:financeiro.conciliacao",
       "departamento:financeiro:membro"
     ],
+    "acao": "criar financeiro.conciliacao",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2037,6 +2123,7 @@
       "tela:financeiro.conciliacao",
       "departamento:financeiro:membro"
     ],
+    "acao": "criar financeiro.conciliacao",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2053,6 +2140,7 @@
       "tela:financeiro.conciliacao",
       "departamento:financeiro:membro"
     ],
+    "acao": "criar financeiro.conciliacao",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2069,6 +2157,7 @@
       "tela:financeiro.conciliacao",
       "departamento:financeiro:membro"
     ],
+    "acao": "criar financeiro.conciliacao",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2113,6 +2202,7 @@
       "tela:financeiro.conciliacao",
       "departamento:financeiro:membro"
     ],
+    "acao": "criar financeiro.conciliacao",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2129,6 +2219,7 @@
       "tela:financeiro.conciliacao",
       "departamento:financeiro:membro"
     ],
+    "acao": "criar financeiro.conciliacao",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2145,6 +2236,7 @@
       "tela:financeiro.conciliacao",
       "departamento:financeiro:membro"
     ],
+    "acao": "criar financeiro.conciliacao",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2164,6 +2256,7 @@
       "tela:financeiro.fiscal",
       "departamento:financeiro:gerente"
     ],
+    "acao": "criar financeiro.pagar financeiro.receber financeiro.conciliacao financeiro.fiscal",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2183,6 +2276,7 @@
       "tela:financeiro.fiscal",
       "departamento:financeiro:gerente"
     ],
+    "acao": "editar financeiro.pagar financeiro.receber financeiro.conciliacao financeiro.fiscal",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2199,6 +2293,7 @@
       "tela:financeiro.conciliacao",
       "departamento:financeiro:membro"
     ],
+    "acao": "editar financeiro.conciliacao",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2231,6 +2326,7 @@
       "tela:financeiro.receber",
       "departamento:financeiro:membro"
     ],
+    "acao": "criar financeiro.pagar financeiro.receber",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2263,6 +2359,7 @@
       "tela:financeiro.receber",
       "departamento:financeiro:membro"
     ],
+    "acao": "editar financeiro.pagar financeiro.receber",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2280,6 +2377,7 @@
       "tela:financeiro.receber",
       "departamento:financeiro:membro"
     ],
+    "acao": "editar financeiro.pagar financeiro.receber",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2297,6 +2395,7 @@
       "tela:financeiro.receber",
       "departamento:financeiro:membro"
     ],
+    "acao": "editar financeiro.pagar financeiro.receber",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2376,6 +2475,7 @@
       "tela:financeiro.pagar",
       "departamento:financeiro:membro"
     ],
+    "acao": "criar financeiro.fiscal financeiro.receber financeiro.pagar",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2410,6 +2510,7 @@
       "tela:financeiro.pagar",
       "departamento:financeiro:membro"
     ],
+    "acao": "editar financeiro.fiscal financeiro.receber financeiro.pagar",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2444,6 +2545,7 @@
       "tela:financeiro.pagar",
       "departamento:financeiro:membro"
     ],
+    "acao": "editar financeiro.fiscal financeiro.receber financeiro.pagar",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2462,6 +2564,7 @@
       "tela:financeiro.pagar",
       "departamento:financeiro:membro"
     ],
+    "acao": "editar financeiro.fiscal financeiro.receber financeiro.pagar",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2480,6 +2583,7 @@
       "tela:financeiro.pagar",
       "departamento:financeiro:membro"
     ],
+    "acao": "editar financeiro.fiscal financeiro.receber financeiro.pagar",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2599,6 +2703,7 @@
       "tela:financeiro.relatorios",
       "departamento:financeiro:membro"
     ],
+    "acao": "criar financeiro.relatorios",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2615,6 +2720,7 @@
       "tela:financeiro.relatorios",
       "departamento:financeiro:membro"
     ],
+    "acao": "editar financeiro.relatorios",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2645,6 +2751,7 @@
       "tela:financeiro.relatorios",
       "departamento:financeiro:membro"
     ],
+    "acao": "editar financeiro.relatorios",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -2677,6 +2784,7 @@
       "tela:financeiro.conciliacao",
       "departamento:financeiro:gerente"
     ],
+    "acao": "criar financeiro.pagar financeiro.receber financeiro.conciliacao",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3072,6 +3180,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "criar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3102,6 +3211,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3118,6 +3228,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3134,6 +3245,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3206,6 +3318,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3222,6 +3335,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3252,6 +3366,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "criar crm.propostas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3268,6 +3383,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.propostas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3299,6 +3415,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.propostas",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3344,6 +3461,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3382,6 +3500,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "excluir crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3398,6 +3517,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3414,6 +3534,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "criar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3430,6 +3551,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3446,6 +3568,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3472,6 +3595,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3488,6 +3612,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3504,6 +3629,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3520,6 +3646,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3536,6 +3663,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3580,6 +3708,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.pipelines",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3610,6 +3739,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "criar crm.configuracao",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3700,6 +3830,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "criar crm.configuracao",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3716,6 +3847,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.configuracao",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3732,6 +3864,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "excluir crm.configuracao",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3748,6 +3881,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.configuracao",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3764,6 +3898,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.configuracao",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3794,6 +3929,7 @@
       "tela:crm.pipelines",
       "departamento:crm:membro"
     ],
+    "acao": "editar crm.configuracao",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3852,6 +3988,7 @@
       "departamento:engenharia-obras:membro",
       "departamento:energia-opm:membro"
     ],
+    "acao": "criar engenharia-obras.protocolos energia-opm.protocolos",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3882,6 +4019,7 @@
       "departamento:engenharia-obras:membro",
       "departamento:energia-opm:membro"
     ],
+    "acao": "editar engenharia-obras.protocolos energia-opm.protocolos",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3898,6 +4036,7 @@
       "departamento:engenharia-obras:membro",
       "departamento:energia-opm:membro"
     ],
+    "acao": "editar engenharia-obras.protocolos energia-opm.protocolos",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3942,6 +4081,7 @@
       "departamento:engenharia-obras:membro",
       "departamento:energia-opm:membro"
     ],
+    "acao": "criar engenharia-obras.protocolos energia-opm.protocolos",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -3958,6 +4098,7 @@
       "departamento:engenharia-obras:membro",
       "departamento:energia-opm:membro"
     ],
+    "acao": "editar engenharia-obras.protocolos energia-opm.protocolos",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -4050,6 +4191,7 @@
       "departamento:suprimentos:membro",
       "departamento:financeiro:membro"
     ],
+    "acao": "criar suprimentos.compras financeiro.pagar financeiro.receber financeiro.conciliacao financeiro.fiscal",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -4090,6 +4232,7 @@
       "departamento:suprimentos:membro",
       "departamento:financeiro:membro"
     ],
+    "acao": "editar suprimentos.compras financeiro.pagar financeiro.receber financeiro.conciliacao financeiro.fiscal",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -4111,6 +4254,7 @@
       "departamento:suprimentos:membro",
       "departamento:financeiro:membro"
     ],
+    "acao": "editar suprimentos.compras financeiro.pagar financeiro.receber financeiro.conciliacao financeiro.fiscal",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -4170,6 +4314,7 @@
       "departamento:suprimentos:membro",
       "departamento:financeiro:membro"
     ],
+    "acao": "editar suprimentos.compras financeiro.pagar financeiro.receber financeiro.conciliacao financeiro.fiscal",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -4191,6 +4336,7 @@
       "departamento:suprimentos:membro",
       "departamento:financeiro:membro"
     ],
+    "acao": "editar suprimentos.compras financeiro.pagar financeiro.receber financeiro.conciliacao financeiro.fiscal",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -4231,6 +4377,7 @@
       "departamento:suprimentos:membro",
       "departamento:financeiro:membro"
     ],
+    "acao": "editar suprimentos.compras financeiro.pagar financeiro.receber financeiro.conciliacao financeiro.fiscal",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -4294,6 +4441,7 @@
       "tela:suprimentos.estoque",
       "departamento:suprimentos:membro"
     ],
+    "acao": "criar suprimentos.estoque",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -4324,6 +4472,7 @@
       "tela:suprimentos.estoque",
       "departamento:suprimentos:membro"
     ],
+    "acao": "editar suprimentos.estoque",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -4340,6 +4489,7 @@
       "tela:suprimentos.estoque",
       "departamento:suprimentos:membro"
     ],
+    "acao": "editar suprimentos.estoque",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -4356,6 +4506,7 @@
       "tela:suprimentos.estoque",
       "departamento:suprimentos:membro"
     ],
+    "acao": "editar suprimentos.estoque",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -4386,6 +4537,7 @@
       "tela:suprimentos.estoque",
       "departamento:suprimentos:membro"
     ],
+    "acao": "editar suprimentos.estoque",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -4416,6 +4568,7 @@
       "tela:suprimentos.estoque",
       "departamento:suprimentos:membro"
     ],
+    "acao": "criar suprimentos.estoque",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -4460,6 +4613,7 @@
       "tela:suprimentos.fornecedores",
       "departamento:suprimentos:membro"
     ],
+    "acao": "criar suprimentos.fornecedores",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -4490,6 +4644,7 @@
       "tela:suprimentos.fornecedores",
       "departamento:suprimentos:membro"
     ],
+    "acao": "editar suprimentos.fornecedores",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -4525,6 +4680,7 @@
       "departamento:suprimentos:membro",
       "departamento:financeiro:membro"
     ],
+    "acao": "editar suprimentos.fornecedores financeiro.pagar financeiro.receber financeiro.conciliacao financeiro.fiscal",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -4555,6 +4711,7 @@
       "tela:suprimentos.fornecedores",
       "departamento:suprimentos:membro"
     ],
+    "acao": "editar suprimentos.fornecedores",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -4571,6 +4728,7 @@
       "tela:suprimentos.fornecedores",
       "departamento:suprimentos:membro"
     ],
+    "acao": "editar suprimentos.fornecedores",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
@@ -4604,6 +4762,7 @@
       "departamento:engenharia-obras:membro",
       "departamento:energia-opm:membro"
     ],
+    "acao": "editar",
     "guards": [
       "DepartamentoDaRotaGuard",
       "SessionAuthGuard",
@@ -4638,6 +4797,7 @@
       "departamento:engenharia-obras:membro",
       "departamento:energia-opm:membro"
     ],
+    "acao": "editar",
     "guards": [
       "DepartamentoDaRotaGuard",
       "SessionAuthGuard",
@@ -4656,6 +4816,7 @@
       "departamento:engenharia-obras:membro",
       "departamento:energia-opm:membro"
     ],
+    "acao": "editar",
     "guards": [
       "DepartamentoDaRotaGuard",
       "SessionAuthGuard",

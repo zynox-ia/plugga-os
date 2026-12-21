@@ -10,6 +10,7 @@ import {
   type DadosDaNfe,
   type FormatoDoArquivoDaNota,
   type TipoDeLancamento,
+  podeNoRecurso,
 } from "@plugga/shared";
 
 import { papelNoFinanceiro } from "./financeiro.rules";
@@ -42,9 +43,9 @@ export function papelNasNotas(acesso: Acesso | undefined): PapelNasNotas {
   return {
     entradas: fiscal || receber,
     saidas: fiscal || pagar,
-    registraEntradas: fiscal || receber,
-    registraSaidas: fiscal,
-    gerencia: fiscal && papelNoFinanceiro(acesso).gerente,
+    registraEntradas: podeNoRecurso(acesso, "financeiro.fiscal", "criar") || podeNoRecurso(acesso, "financeiro.receber", "editar"),
+    registraSaidas: podeNoRecurso(acesso, "financeiro.fiscal", "criar"),
+    gerencia: podeNoRecurso(acesso, "financeiro.fiscal", "editar") && papelNoFinanceiro(acesso).gerente,
   };
 }
 

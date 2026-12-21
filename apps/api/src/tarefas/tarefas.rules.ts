@@ -1,4 +1,5 @@
 import {
+  alcancaDepartamento,
   caiNoDia,
   semanaDe,
   somarDias,
@@ -25,6 +26,11 @@ export function noDepartamento(acesso: Acesso | undefined, departamento: Departa
   if (!acesso) return false;
   if (acesso.plataforma !== null) return true;
   return acesso.departamentos.some((d) => d.departamento === departamento && (d.telas === undefined || d.telas.length > 0));
+}
+
+/** Quem cria, conclui e encerra: membro ou gerente dele. A leitura só acompanha. */
+export function mexeNoDepartamento(acesso: Acesso | undefined, departamento: DepartamentoComTarefas): boolean {
+  return noDepartamento(acesso, departamento) && acesso !== undefined && alcancaDepartamento(acesso, departamento, "membro");
 }
 
 export function gerenteDoDepartamento(acesso: Acesso | undefined, departamento: DepartamentoComTarefas): boolean {
@@ -105,7 +111,7 @@ export type ContextoDaAcao = {
  * tarefa é criada pela tela.
  */
 export function acoesPermitidas(c: ContextoDaAcao): AcaoDaTarefa[] {
-  if (!noDepartamento(c.acesso, c.departamento)) return [];
+  if (!mexeNoDepartamento(c.acesso, c.departamento)) return [];
   const acoes: AcaoDaTarefa[] = [];
   const o = c.ocorrencia;
   if (o && !o.concluida && !o.cancelada && c.tarefa.automacao === null && o.dia <= c.hoje) acoes.push("concluir");

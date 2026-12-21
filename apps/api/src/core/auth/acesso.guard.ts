@@ -2,7 +2,7 @@ import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable }
 import { Reflector } from "@nestjs/core";
 
 import { acessoDeclarado } from "./access.decorators";
-import { atendeExigencia, exigenciaDeAcesso } from "./acesso.decorator";
+import { acaoDoMetodo, atendeExigencia, exigenciaDeAcesso } from "./acesso.decorator";
 import { type AuthenticatedRequest } from "./auth.types";
 
 /**
@@ -22,7 +22,9 @@ export class AcessoGuard implements CanActivate {
 
     if (exigencia.departamento || exigencia.plataforma || exigencia.telas) {
       const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-      if (!atendeExigencia(request.authPrincipal?.acesso, exigencia)) {
+      const caminho = (request as { route?: { path?: string } }).route?.path ?? "";
+      const acao = exigencia.acao ?? acaoDoMetodo(request.method ?? "GET", caminho);
+      if (!atendeExigencia(request.authPrincipal?.acesso, { ...exigencia, acao })) {
         throw new ForbiddenException("principal does not have the required access");
       }
       return true;

@@ -32,6 +32,7 @@ import {
   type UsinaResumo,
   codigoDaOrdemDeServico,
   criarOrdemDeServicoSchema,
+  mexeNoRecurso,
 } from "@plugga/shared";
 
 import { AcessoNegado, ArquivoRecusado, LimiteExcedido, RequisicaoInvalida, TipoNaoPermitido } from "../common/errors/dominio";
@@ -342,7 +343,7 @@ export class UsinasService {
   }
 
   private exigirOperacao(principal: AuthPrincipal): void {
-    if (!operaUsinas(principal.acesso)) throw new AcessoNegado("Cadastrar e conferir usinas é de quem tem a tela de Usinas.");
+    if (!mexeNoRecurso(principal.acesso, "engenharia-obras.usinas")) throw new AcessoNegado("Cadastrar e conferir usinas é de quem tem a tela de Usinas.");
   }
 
   private exigirGerente(principal: AuthPrincipal): void {

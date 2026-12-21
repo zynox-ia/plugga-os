@@ -4,6 +4,9 @@ import {
   alcancaDepartamento,
   alcancaPlataforma,
   alcancaTela,
+  podeNoRecurso,
+  type AcaoDeRecurso,
+  type Recurso as RecursoId,
   type Tela as TelaId,
   type Acesso,
   type Departamento as DepartamentoId,
@@ -22,13 +25,21 @@ export const TELA_METADATA = "plugga:tela";
 /** Ao menos uma tela, além das exigências de departamento/plataforma. */
 export const Tela = (...telas: TelaId[]): MethodDecorator & ClassDecorator => SetMetadata(TELA_METADATA, telas);
 
+export const RECURSO_METADATA = "plugga:recurso";
+/** O que a escrita mexe, quando não é o próprio conjunto de telas da rota (que só diz quem vê). */
+export const Recurso = (...recursos: RecursoId[]): MethodDecorator & ClassDecorator => SetMetadata(RECURSO_METADATA, recursos);
+export const ACAO_METADATA = "plugga:acao";
+/** A ação da rota quando o método HTTP e o caminho não a contam ("ver" para um POST que só lê). */
+export const Acao = (acao: AcaoDeRecurso | "ver"): MethodDecorator => SetMetadata(ACAO_METADATA, acao);
+
 export interface ExigenciaDeDepartamento {
   departamentos: DepartamentoId[];
   nivel: NivelDeDepartamento;
 }
 
 /**
- * Membro (ou gerente, com `nivel: "gerente"`) de ao menos um dos departamentos.
+ * Alguém (ou o gerente, com `nivel: "gerente"`) de ao menos um dos departamentos.
+ * O nível `membro` abre a leitura para quem só vê; a escrita passa pela ação.
  * Admin e desenvolvedor passam em qualquer um.
  */
 export const Departamento = (
@@ -48,6 +59,18 @@ export interface ExigenciaDeAcesso {
   telas?: TelaId[];
   departamento?: ExigenciaDeDepartamento;
   plataforma?: PapelDePlataforma;
+  recursos?: RecursoId[];
+  acao?: AcaoDeRecurso | "ver";
+}
+
+/**
+ * Ler é "ver", apagar é "excluir", e um POST que nasce na coleção é "criar". POST num registro que
+ * já existe (`/leads/:id/ganho`) e PUT/PATCH são "editar".
+ */
+export function acaoDoMetodo(metodo: string, caminho: string): AcaoDeRecurso | "ver" {
+  if (metodo === "GET" || metodo === "HEAD" || metodo === "OPTIONS") return "ver";
+  if (metodo === "DELETE") return "excluir";
+  return metodo === "POST" && !caminho.includes(":") ? "criar" : "editar";
 }
 
 /** O que a rota exige no modelo novo, olhando o método e depois a classe. */
@@ -66,6 +89,8 @@ export function exigenciaDeAcesso(
     telas: reflector.getAllAndOverride<TelaId[] | undefined>(TELA_METADATA, alvos),
     ...(departamento && departamento.departamentos.length > 0 ? { departamento } : {}),
     ...(plataforma ? { plataforma } : {}),
+    recursos: reflector.getAllAndOverride<RecursoId[] | undefined>(RECURSO_METADATA, alvos),
+    acao: reflector.get<AcaoDeRecurso | "ver" | undefined>(ACAO_METADATA, handler),
   };
 }
 
@@ -85,10 +110,18 @@ export function atendeExigencia(acesso: Acesso | undefined, exigencia: Exigencia
   if (
     exigencia.departamento &&
     !exigencia.departamento.departamentos.some((departamento) =>
-      alcancaDepartamento(acesso, departamento, exigencia.departamento?.nivel),
+      alcancaDepartamento(acesso, departamento, exigencia.departamento?.nivel === "gerente" ? "gerente" : "leitura"),
     )
   ) {
     return false;
   }
-  return true;
+  return podeAgir(acesso, exigencia);
+}
+
+/** A escrita: em ao menos um dos recursos da rota ou, sem recurso declarado, como membro do departamento. */
+function podeAgir(acesso: Acesso, { acao = "ver", recursos, telas, departamento }: ExigenciaDeAcesso): boolean {
+  if (acao === "ver") return true;
+  const alvos = recursos ?? telas;
+  if (alvos) return alvos.some((recurso) => podeNoRecurso(acesso, recurso, acao));
+  return !departamento || departamento.departamentos.some((item) => alcancaDepartamento(acesso, item, "membro"));
 }

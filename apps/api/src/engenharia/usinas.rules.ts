@@ -1,7 +1,7 @@
-import { alcancaTela, pareceCredencial, type Acesso, type CardDePlataforma, type SituacaoDoMonitoramento, type TipoDeOrdemDeServico } from "@plugga/shared";
+import { podeNoRecurso, pareceCredencial, type Acesso, type CardDePlataforma, type SituacaoDoMonitoramento, type TipoDeOrdemDeServico } from "@plugga/shared";
 
 import { RequisicaoInvalida } from "../common/errors/dominio";
-import { operaOrdens } from "./engenharia.rules";
+import { TELAS_DAS_ORDENS } from "./engenharia.rules";
 
 /** Regras das Usinas e do monitoramento do dia (PLU-347), puras. */
 
@@ -13,7 +13,7 @@ export function daEngenharia(acesso: Acesso | undefined): boolean {
 }
 
 /** Cadastra usinas e confere as plataformas: a tela de Usinas. */
-export const operaUsinas = (acesso: Acesso | undefined): boolean => alcancaTela(acesso, "engenharia-obras.usinas");
+export const operaUsinas = (acesso: Acesso | undefined): boolean => podeNoRecurso(acesso, "engenharia-obras.usinas", "editar");
 
 /** Cadastra e muda plataformas: o gerente da Engenharia com a tela de Usinas (o mesmo `tem_tela(usinas, gerente)` do RLS). */
 export function gerenteDasUsinas(acesso: Acesso | undefined): boolean {
@@ -25,7 +25,7 @@ export function gerenteDasUsinas(acesso: Acesso | undefined): boolean {
 }
 
 /** Abrir a O.S. da anomalia: as telas de O.S. (o RLS das O.S. exige). */
-export const podeAbrirOs = (acesso: Acesso | undefined): boolean => operaOrdens(acesso);
+export const podeAbrirOs = (acesso: Acesso | undefined): boolean => TELAS_DAS_ORDENS.some((tela) => podeNoRecurso(acesso, tela, "criar"));
 
 /** A observação de acesso diz onde está o acesso; texto com cara de credencial é recusado. */
 export function conferirObservacaoDeAcesso(observacao: string | null | undefined): void {

@@ -37,7 +37,7 @@ import type { AuthPrincipal } from "../core/auth/auth.types";
 import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
-import { Departamento, Tela } from "../core/auth/acesso.decorator";
+import { Acao, Departamento, Tela } from "../core/auth/acesso.decorator";
 import { AcessoGuard } from "../core/auth/acesso.guard";
 import { ClientesService } from "./clientes.service";
 
@@ -176,6 +176,7 @@ export class ClientesController {
   }
 
   @Delete(":id/contatos/:contatoId")
+  @Acao("editar")
   @HttpCode(200)
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
   @Departamento("crm")

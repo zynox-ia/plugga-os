@@ -3,6 +3,7 @@ import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from "@nestjs/common/
 import type { DiscoveryService, Reflector } from "@nestjs/core";
 
 import { acessoDeclarado, type AcessoDeclarado } from "./access.decorators";
+import { acaoDoMetodo, exigenciaDeAcesso } from "./acesso.decorator";
 
 export interface RotaDoInventario {
   metodo: string;
@@ -10,6 +11,8 @@ export interface RotaDoInventario {
   controller: string;
   acesso: AcessoDeclarado;
   papeis: string[];
+  /** O que a rota faz e em qual recurso: "excluir crm.contratos". Só nas rotas por tela ou departamento. */
+  acao?: string;
   guards: string[];
 }
 
@@ -51,12 +54,17 @@ export function listarRotas(descoberta: DiscoveryService, reflector: Reflector):
       const caminhoTexto = Array.isArray(caminhoDoMetodo) ? (caminhoDoMetodo[0] ?? "") : caminhoDoMetodo;
 
       const { acesso, papeis } = acessoDeclarado(reflector, handler as (...args: never[]) => unknown, classe);
+      const verbo = RequestMethod[metodo] ?? String(metodo);
+      const caminho = juntaCaminho(prefixoTexto, caminhoTexto);
+      const exigencia = exigenciaDeAcesso(reflector, handler as (...args: never[]) => unknown, classe);
+      const acao = exigencia.telas || exigencia.departamento ? exigencia.acao ?? acaoDoMetodo(verbo, caminho) : "ver";
       rotas.push({
-        metodo: RequestMethod[metodo] ?? String(metodo),
-        caminho: juntaCaminho(prefixoTexto, caminhoTexto),
+        metodo: verbo,
+        caminho,
         controller: `${classe.name}.${nome}`,
         acesso,
         papeis,
+        ...(acao === "ver" ? {} : { acao: [acao, ...(exigencia.recursos ?? exigencia.telas ?? [])].join(" ") }),
         guards: [...nomesDosGuards(classe), ...nomesDosGuards(handler as object)],
       });
     }

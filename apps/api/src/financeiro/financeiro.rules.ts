@@ -2,6 +2,7 @@ import {
   acoesDoLancamento,
   alcancaDepartamento,
   alcancaTela,
+  podeNoRecurso,
   colunaDaEtapa,
   etapasLiquidadas,
   type Acesso,
@@ -33,6 +34,8 @@ export type PapelNoFinanceiro = {
   entradas: boolean;
   /** Gerente do Financeiro, Admin ou Desenvolvedor: aprova. */
   gerente: boolean;
+  /** Os tipos que a pessoa vê e não mexe. */
+  soLe?: readonly TipoDeLancamento[];
 };
 
 /**
@@ -45,7 +48,10 @@ export const pagoSemAprovacao = (l: { tipo: TipoDeLancamento; origem: string }):
 
 export function papelNoFinanceiro(acesso: Acesso | undefined): PapelNoFinanceiro {
   if (!acesso) return { saidas: false, entradas: false, gerente: false };
+  const soLe = ([["saida", "financeiro.pagar"], ["entrada", "financeiro.receber"]] as const)
+    .filter(([, tela]) => alcancaTela(acesso, tela) && !podeNoRecurso(acesso, tela, "editar")).map(([tipo]) => tipo);
   return {
+    ...(soLe.length > 0 ? { soLe } : {}),
     saidas: alcancaTela(acesso, "financeiro.pagar"),
     entradas: alcancaTela(acesso, "financeiro.receber"),
     gerente: acesso.plataforma !== null || alcancaDepartamento(acesso, "financeiro", "gerente"),
@@ -54,6 +60,10 @@ export function papelNoFinanceiro(acesso: Acesso | undefined): PapelNoFinanceiro
 
 export const alcancaTipo = (papel: PapelNoFinanceiro, tipo: TipoDeLancamento): boolean =>
   tipo === "saida" ? papel.saidas : papel.entradas;
+
+/** Além de ver, mexe: quem só lê o tipo não executa, edita nem classifica. */
+export const operaTipo = (papel: PapelNoFinanceiro, tipo: TipoDeLancamento): boolean =>
+  alcancaTipo(papel, tipo) && !papel.soLe?.includes(tipo);
 
 /** Os tipos que a pessoa vê nos Lançamentos, já cruzados com o filtro Tipo. */
 export function tiposVisiveis(papel: PapelNoFinanceiro, filtro: "todos" | TipoDeLancamento): TipoDeLancamento[] {
@@ -250,7 +260,7 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
  * (pagar e receber são de qualquer membro).
  */
 export function podeExecutar(papel: PapelNoFinanceiro, l: Pick<EstadoDoLancamento, "tipo" | "etapa">, acao: NomeDaAcaoDoLancamento): boolean {
-  if (!alcancaTipo(papel, l.tipo)) return false;
+  if (!operaTipo(papel, l.tipo)) return false;
   switch (acao) {
     case "aprovar":
       return papel.gerente;
@@ -321,7 +331,7 @@ export function pendenciasDoLancamento(
 }
 
 /** Editar vale antes de liquidar e fora do cancelado, para quem alcança o tipo. */
-export const podeEditar = (l: EstadoDoLancamento, papel: PapelNoFinanceiro): boolean => alcancaTipo(papel, l.tipo) && emAberto(l);
+export const podeEditar = (l: EstadoDoLancamento, papel: PapelNoFinanceiro): boolean => operaTipo(papel, l.tipo) && emAberto(l);
 
 /**
  * O que a aprovação da Gerente cobre (F2): para quem e de onde sai o dinheiro, e
@@ -337,7 +347,7 @@ export type ProblemaDaEdicao = { codigo: "CONFLITO_ESTADO" | "REQUISICAO_INVALID
  * na conta da compra ele vem do pedido e na transferência entre contas não existe.
  */
 export const podeEditarProjeto = (l: EstadoDoLancamento & { origem: OrigemDoLancamento }, papel: PapelNoFinanceiro): boolean =>
-  alcancaTipo(papel, l.tipo) && l.canceladoEm === null && l.origem !== "pedido_de_compra" && l.origem !== "transferencia";
+  operaTipo(papel, l.tipo) && l.canceladoEm === null && l.origem !== "pedido_de_compra" && l.origem !== "transferencia";
 
 /** Por que a edição não pode, ou nulo. `campos` são os nomes dos campos enviados. */
 export function problemaDaEdicao(

@@ -3,7 +3,7 @@ import { ThrottlerGuard } from "@nestjs/throttler";
 import { activateSolarProcessRequestSchema, criarVisitaSolarSchema, type ActivateSolarProcessRequest, type CriarVisitaSolar } from "@plugga/shared";
 
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
-import { Departamento, Tela } from "../core/auth/acesso.decorator";
+import { Departamento, Recurso, Tela } from "../core/auth/acesso.decorator";
 import { AcessoGuard } from "../core/auth/acesso.guard";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
@@ -36,6 +36,7 @@ export class ProcessoSolarController {
   }
 
   @Post("pipelines/:pipelineId/processo-solar/ativacao")
+  @Recurso("crm.configuracao")
   @HttpCode(200)
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
   ativar(

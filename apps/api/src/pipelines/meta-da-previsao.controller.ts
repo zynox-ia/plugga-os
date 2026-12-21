@@ -10,7 +10,7 @@ import {
 } from "@plugga/shared";
 
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
-import { Departamento, Tela } from "../core/auth/acesso.decorator";
+import { Departamento, Recurso, Tela } from "../core/auth/acesso.decorator";
 import { AcessoGuard } from "../core/auth/acesso.guard";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
@@ -23,6 +23,7 @@ import { MetaDaPrevisaoService } from "./meta-da-previsao.service";
 @UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento("crm")
 @Tela("crm.pipelines")
+@Recurso("crm.configuracao")
 export class MetaDaPrevisaoController {
   constructor(@Inject(MetaDaPrevisaoService) private readonly service: MetaDaPrevisaoService) {}
 

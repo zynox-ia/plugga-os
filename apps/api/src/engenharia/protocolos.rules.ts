@@ -1,5 +1,6 @@
 import {
   alcancaTela,
+  podeNoRecurso,
   departamentosDosProtocolos,
   protocoloEncerrado,
   somarDias,
@@ -21,6 +22,10 @@ export function departamentosDosProtocolosDe(acesso: Acesso | undefined): Depart
 }
 
 export const alcancaProtocolos = (acesso: Acesso | undefined, departamento: DepartamentoDoProtocolo): boolean => alcancaTela(acesso, telaDosProtocolos(departamento));
+
+/** Abre, edita e verifica protocolos do departamento. */
+export const mexeNosProtocolos = (acesso: Acesso | undefined, departamento: DepartamentoDoProtocolo, acao: "criar" | "editar" = "editar"): boolean =>
+  podeNoRecurso(acesso, telaDosProtocolos(departamento), acao);
 
 /** O catálogo de distribuidoras muda com o gerente que tem uma das telas de protocolos (`tem_tela(..., true)` do RLS). */
 export function gerenteDosProtocolos(acesso: Acesso | undefined): boolean {

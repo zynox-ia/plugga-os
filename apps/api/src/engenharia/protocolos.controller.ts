@@ -24,7 +24,7 @@ import {
 } from "@plugga/shared";
 
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
-import { Departamento } from "../core/auth/acesso.decorator";
+import { Departamento, Recurso } from "../core/auth/acesso.decorator";
 import { AcessoGuard } from "../core/auth/acesso.guard";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
@@ -43,6 +43,7 @@ const DISTRIBUIDORA = new ZodValidationPipe(idDeDistribuidoraSchema);
 @Controller("protocolos")
 @UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento(["engenharia-obras", "energia-opm"])
+@Recurso("engenharia-obras.protocolos", "energia-opm.protocolos")
 export class ProtocolosController {
   constructor(@Inject(ProtocolosService) private readonly protocolos: ProtocolosService) {}
 

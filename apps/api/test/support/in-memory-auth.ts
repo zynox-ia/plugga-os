@@ -359,6 +359,24 @@ export class InMemoryAuthRepository extends AuthRepository {
     return this.toRecord(user);
   }
 
+  async reactivateUser(userId: string): Promise<AuthUserRecord | null> {
+    const user = this.store.users.get(userId);
+    if (user?.status !== "disabled") return null;
+    user.status = this.store.credentials.has(userId) ? "active" : "invited";
+    return user;
+  }
+
+  async cancelInvite(userId: string): Promise<AuthUserRecord | null> {
+    return this.store.users.get(userId)?.status === "invited" ? this.removeUser(userId) : null;
+  }
+
+  async renameUser(userId: string, name: string): Promise<AuthUserRecord | null> {
+    const user = this.store.users.get(userId);
+    if (!user) return null;
+    user.name = name;
+    return user;
+  }
+
   async removeUser(userId: string): Promise<AuthUserRecord | null> {
     const user = this.store.users.get(userId);
     if (!user) return null;

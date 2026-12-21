@@ -12,7 +12,7 @@ import {
 import { ThrottlerGuard } from "@nestjs/throttler";
 
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
-import { Departamento, Tela } from "../core/auth/acesso.decorator";
+import { Acao, Departamento, Tela } from "../core/auth/acesso.decorator";
 import { AcessoGuard } from "../core/auth/acesso.guard";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
@@ -61,6 +61,7 @@ export class RelatoriosSalvosController {
   }
 
   @Delete(":id")
+  @Acao("editar")
   @HttpCode(204)
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
   apagar(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<void> {

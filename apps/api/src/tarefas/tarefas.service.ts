@@ -29,7 +29,7 @@ import { detectarTipo } from "../lead-documentos/deteccao-de-tipo";
 import { nomeSeguro } from "../lead-documentos/lead-documentos.rules";
 import { PrismaTarefasRepository, type ArquivoGuardado } from "./prisma-tarefas.repository";
 import { paraOcorrencia, paraTarefa } from "./tarefas.mapeamento";
-import { acoesPermitidas, conferirConclusao, noDepartamento, noPeriodo } from "./tarefas.rules";
+import { acoesPermitidas, conferirConclusao, mexeNoDepartamento, noDepartamento, noPeriodo } from "./tarefas.rules";
 
 export const RELOGIO_DAS_TAREFAS = Symbol("RELOGIO_DAS_TAREFAS");
 export type Relogio = () => Date;
@@ -74,7 +74,7 @@ export class TarefasService {
 
   async opcoes(departamento: DepartamentoComTarefas, principal: AuthPrincipal): Promise<OpcoesDeTarefasResposta> {
     this.exigir(departamento, principal);
-    return opcoesDeTarefasRespostaSchema.parse({ ...(await this.repositorio.opcoes(departamento)), podeCriar: true });
+    return opcoesDeTarefasRespostaSchema.parse({ ...(await this.repositorio.opcoes(departamento)), podeCriar: mexeNoDepartamento(principal.acesso, departamento) });
   }
 
   async obter(departamento: DepartamentoComTarefas, id: string, principal: AuthPrincipal): Promise<Tarefa> {
@@ -84,12 +84,12 @@ export class TarefasService {
   }
 
   async criar(departamento: DepartamentoComTarefas, input: CriarTarefa, principal: AuthPrincipal): Promise<Tarefa> {
-    this.exigir(departamento, principal);
+    this.exigirOperacao(departamento, principal);
     return this.obter(departamento, await this.repositorio.criar(departamento, input, principal, this.agora()), principal);
   }
 
   async encerrar(departamento: DepartamentoComTarefas, id: string, motivo: string, principal: AuthPrincipal): Promise<Tarefa> {
-    this.exigir(departamento, principal);
+    this.exigirOperacao(departamento, principal);
     const { linha } = await this.repositorio.tarefa(departamento, id);
     const acoes = acoesPermitidas({
       departamento,
@@ -105,7 +105,7 @@ export class TarefasService {
   }
 
   async concluir(departamento: DepartamentoComTarefas, id: string, dados: ConcluirOcorrencia, arquivo: ArquivoRecebido | undefined, principal: AuthPrincipal): Promise<OcorrenciaDeTarefa> {
-    this.exigir(departamento, principal);
+    this.exigirOperacao(departamento, principal);
     const agora = this.agora();
     const { linha } = await this.repositorio.ocorrencia(departamento, id);
     // Confere antes de subir o arquivo; o repositório confere de novo com a ocorrência travada.
@@ -155,6 +155,11 @@ export class TarefasService {
   /** Acesso ao departamento. */
   private exigir(departamento: DepartamentoComTarefas, principal: AuthPrincipal): void {
     if (!noDepartamento(principal.acesso, departamento)) throw new AcessoNegado("Você não tem acesso às tarefas deste departamento.");
+  }
+
+  private exigirOperacao(departamento: DepartamentoComTarefas, principal: AuthPrincipal): void {
+    this.exigir(departamento, principal);
+    if (!mexeNoDepartamento(principal.acesso, departamento)) throw new AcessoNegado("Seu acesso a este departamento é só de leitura.");
   }
 
   /** Print, foto ou PDF, conferido pelo conteúdo. */

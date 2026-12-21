@@ -23,13 +23,23 @@ const SENDER_LABEL = "plugga-os";
 export function renderTemplate(email: TransactionalEmail): RenderedEmail {
   const greetingName = email.variables.name?.trim() || "olá";
   const link = email.variables.link;
-  const expiry = formatExpiry(email.variables.expiresInMinutes);
+  if (email.template === "access") return renderAccess(greetingName, link);
+  const expiry = formatExpiry(email.variables.expiresInMinutes ?? 0);
 
   if (email.template === "invite") {
     return renderInvite(greetingName, link, expiry);
   }
 
   return renderReset(greetingName, link, expiry);
+}
+
+/** Aviso de que a gestão mudou o acesso da pessoa. O que mudou fica no sistema, não no e-mail. */
+function renderAccess(name: string, link: string): RenderedEmail {
+  const subject = `Seu acesso ao ${SENDER_LABEL} mudou`;
+  const intro = "A gestão da equipe atualizou o que você pode ver e fazer no plugga-os. O novo acesso já está valendo.";
+  const cta = "Abrir o plugga-os";
+  const validity = "Se algo que você precisa deixou de aparecer, fale com a gestão da sua equipe.";
+  return { subject, html: layout({ heading: subject, name, intro, cta, link, validity }), text: plain({ name, intro, cta, link, validity }) };
 }
 
 function renderInvite(name: string, link: string, expiry: string): RenderedEmail {

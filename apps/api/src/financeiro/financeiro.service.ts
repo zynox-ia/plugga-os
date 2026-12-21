@@ -34,6 +34,7 @@ import {
   type SugestaoDeCobrancaQuery,
   type SugestaoDeCobrancaResposta,
   type TipoDeAnexo,
+  podeNoRecurso,
 } from "@plugga/shared";
 import type { Writable } from "node:stream";
 
@@ -94,8 +95,7 @@ export class FinanceiroService {
   }
 
   async criarContaAPagar(input: CriarContaAPagar, principal: AuthPrincipal): Promise<Lancamento> {
-    const papel = this.papel(principal);
-    if (!papel.saidas) throw new AcessoNegado("Conta a pagar é de quem tem a tela Contas a pagar.");
+    if (!podeNoRecurso(principal.acesso, "financeiro.pagar", "criar")) throw new AcessoNegado("Conta a pagar é de quem tem a tela Contas a pagar.");
     const id = await this.repositorio.criarContaAPagar(input, principal);
     return this.obter(id, principal);
   }
@@ -185,7 +185,7 @@ export class FinanceiroService {
 
   /** Cobrança manual (A7): só quem tem Contas a receber. */
   async criarCobranca(input: CriarCobranca, principal: AuthPrincipal): Promise<Lancamento> {
-    if (!this.papel(principal).entradas) throw new AcessoNegado("Cobrança é de quem tem a tela Contas a receber.");
+    if (!podeNoRecurso(principal.acesso, "financeiro.receber", "criar")) throw new AcessoNegado("Cobrança é de quem tem a tela Contas a receber.");
     const id = await this.repositorio.criarCobranca(input, principal);
     return this.obter(id, principal);
   }

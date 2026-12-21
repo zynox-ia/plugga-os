@@ -40,7 +40,7 @@ import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
-import { Departamento, Tela } from "../core/auth/acesso.decorator";
+import { Acao, Departamento, Tela } from "../core/auth/acesso.decorator";
 import { AcessoGuard } from "../core/auth/acesso.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
 import { NegociosService } from "./negocios.service";
@@ -83,6 +83,7 @@ export class NegociosController {
   }
 
   @Post("lote")
+  @Acao("editar")
   @HttpCode(200)
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
   bulk(@Body(new ZodValidationPipe(bulkDealsRequestSchema)) input: BulkDealsRequest, @CurrentPrincipal() principal: AuthPrincipal): Promise<ListDealsResponse> {
@@ -149,6 +150,7 @@ export class NegociosController {
 
   /** Tira o negócio do quadro sem apagar nada; ganho e perdido também podem ser arquivados. */
   @Post(":id/arquivar")
+  @Acao("excluir")
   @HttpCode(200)
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
   archive(@Param("id", ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(archiveDealRequestSchema)) input: ArchiveDealRequest, @CurrentPrincipal() principal: AuthPrincipal): Promise<Deal> {
@@ -173,6 +175,7 @@ export class NegociosController {
 
   /** Cria um negócio novo e aberto com os dados deste, sem atividades, documentos nem histórico. */
   @Post(":id/duplicar")
+  @Acao("criar")
   @HttpCode(201)
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
   duplicate(@Param("id", ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(duplicateDealRequestSchema)) _input: DuplicateDealRequest, @CurrentPrincipal() principal: AuthPrincipal): Promise<Deal> {
