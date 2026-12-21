@@ -2,22 +2,7 @@
 
 import { type BulkDealsAction, type Deal, type Pipeline, type PipelinePerson } from "@plugga/shared";
 import * as Select from "@radix-ui/react-select";
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  Eye,
-  Filter,
-  SolarPanel,
-  SquareCheck,
-  User,
-  X,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleX, Download, Eye, Filter, List, SolarPanel, SquareCheck, Trophy, User, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 
 import { formatarBRL } from "../../lib/format";
@@ -44,7 +29,7 @@ const COLUNAS: { campo: CampoOrdenacaoLista; rotulo: string }[] = [
   { campo: "contato", rotulo: "Na etapa há" },
 ];
 
-const SITUACOES = [["open", "Em aberto"], ["won", "Ganhos"], ["lost", "Perdidos"], ["all", "Todos"]] as const;
+const SITUACOES = [["open", "Em aberto", CircleDot], ["won", "Ganhos", Trophy], ["lost", "Perdidos", CircleX], ["all", "Todos", List]] as const;
 
 const ITENS_POR_PAGINA = 6;
 
@@ -320,8 +305,8 @@ export function ListaDeNegocios({
             </div>
           </div>
           <div className={styles.segmentado} role="group" aria-label="Situação">
-            {SITUACOES.map(([valor, rotulo]) => (
-              <button key={valor} type="button" aria-pressed={situacao === valor} onClick={() => { setSituacao(valor); setPagina(1); }}>{rotulo}</button>
+            {SITUACOES.map(([valor, rotulo, Icone]) => (
+              <button key={valor} type="button" aria-pressed={situacao === valor} onClick={() => { setSituacao(valor); setPagina(1); }}><Icone size={15} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />{rotulo}</button>
             ))}
           </div>
           {/* No celular o cabeçalho da tabela some (cartões): o "selecionar todos" vem para cima dos cartões. */}

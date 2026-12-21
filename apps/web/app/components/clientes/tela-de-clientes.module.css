@@ -255,6 +255,7 @@
 }
 
 .segmento .opcaoDeVisao { flex: 0 0 auto; min-width: 73px; }
+.segmento svg { flex: none; }
 
 .botaoDeIcone {
   display: grid;
