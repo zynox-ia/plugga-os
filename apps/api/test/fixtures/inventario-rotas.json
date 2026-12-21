@@ -3493,6 +3493,36 @@
     ]
   },
   {
+    "metodo": "GET",
+    "caminho": "/leads/segmentos",
+    "controller": "SegmentosController.list",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.pipelines",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
+    "caminho": "/leads/segmentos",
+    "controller": "SegmentosController.create",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.pipelines",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
     "metodo": "DELETE",
     "caminho": "/llm/chave",
     "controller": "ChaveController.apagar",

@@ -21,10 +21,11 @@ import {
 import { AuditAppender } from "../src/audit/audit-appender.js";
 import { ClientesService } from "../src/clientes/clientes.service.js";
 import { PrismaClientesRepository } from "../src/clientes/prisma-clientes.repository.js";
-import { AcessoNegado, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../src/common/errors/dominio.js";
+import { AcessoNegado, Conflito, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../src/common/errors/dominio.js";
 import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
 import { hojeNoFuso } from "../src/negocios/negocios.rules.js";
 import { PrismaNegociosRepository } from "../src/negocios/prisma-negocios.repository.js";
+import { PrismaSegmentosRepository } from "../src/negocios/prisma-segmentos.repository.js";
 import { PrismaPipelinesRepository } from "../src/pipelines/prisma-pipelines.repository.js";
 import { contextoBanco } from "../src/prisma/contexto-banco.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
@@ -507,6 +508,34 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
     await negocios.win(negocio.id, ganhar(), pessoas.ana);
     expect(await aberto()).toBeCloseTo(base, 2);
     expect((await pipelines.list(pessoas.ana)).pipelines.find((p) => p.id === mercadoLivre.id)!.openValue).toMatch(/^\d+\.\d{2}$/);
+  }, PRAZO_MS);
+
+  it("catálogo de segmentos: começa sem lista padrão, a gestão cadastra, quem usa o CRM lê e o lead grava o nome como texto", async () => {
+    const segmentos = new PrismaSegmentosRepository(prisma, auditoria);
+    const nome = `${marca} Agronegócio`;
+    const outro = `${marca} Áudio`;
+    try {
+      const antes = await segmentos.list(pessoas.ana);
+      expect(antes.canConfigure).toBe(false);
+      expect(antes.segments.map((s) => s.name)).not.toContain(nome);
+      expect((await segmentos.list(pessoas.gestor)).canConfigure).toBe(true);
+
+      await expect(segmentos.create({ name: nome }, pessoas.ana)).rejects.toBeInstanceOf(AcessoNegado);
+      const criado = await segmentos.create({ name: nome }, pessoas.gestor);
+      await segmentos.create({ name: outro }, pessoas.gestor);
+      await expect(segmentos.create({ name: nome.toUpperCase() }, pessoas.gestor)).rejects.toBeInstanceOf(Conflito);
+      await expect(segmentos.list(pessoas.forasteiro)).rejects.toBeInstanceOf(AcessoNegado);
+
+      const nomes = (await segmentos.list(pessoas.ana)).segments.map((s) => s.name).filter((n) => n.startsWith(marca));
+      expect(nomes).toEqual([nome, outro]);
+      expect(await prisma.eventLog.count({ where: { entityId: criado.id, eventName: "commercial.lead_segment.created" } })).toBe(1);
+      expect(await prisma.leadSegment.findUniqueOrThrow({ where: { id: criado.id } })).toMatchObject({ createdById: pessoas.gestor.id });
+
+      const negocio = await novo({ lead: { personType: "pf", name: `${marca} Segmentado`, phone: "92999990000", mainInterest: criado.name } });
+      expect((await negocios.get(negocio.id, pessoas.ana)).lead.mainInterest).toBe(nome);
+    } finally {
+      await prisma.leadSegment.deleteMany({ where: { name: { startsWith: marca } } });
+    }
   }, PRAZO_MS);
 
   it("possível duplicidade acha negócio pelo mesmo e-mail, telefone ou documento, no lead e nos contatos, sem arquivados", async () => {

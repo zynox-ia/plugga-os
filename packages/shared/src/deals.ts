@@ -373,6 +373,18 @@ export type DuplicateLeadMatch = z.infer<typeof duplicateLeadMatchSchema>;
 export const duplicateLeadResponseSchema = z.object({ matches: z.array(duplicateLeadMatchSchema) });
 export type DuplicateLeadResponse = z.infer<typeof duplicateLeadResponseSchema>;
 
+/**
+ * Catálogo de segmentos do lead. A equipe cadastra (não há lista padrão) e o lead grava o NOME escolhido em
+ * `mainInterest`, como texto: segmento que sair do catálogo continua no lead. `canConfigure` diz se quem
+ * pediu pode cadastrar (gestão do CRM).
+ */
+export const leadSegmentSchema = z.object({ id: uuid, name: z.string() });
+export type LeadSegment = z.infer<typeof leadSegmentSchema>;
+export const listLeadSegmentsResponseSchema = z.object({ segments: z.array(leadSegmentSchema), canConfigure: z.boolean() });
+export type ListLeadSegmentsResponse = z.infer<typeof listLeadSegmentsResponseSchema>;
+export const createLeadSegmentRequestSchema = z.object({ name: z.string().trim().min(1, "informe o nome do segmento").max(150) }).strict();
+export type CreateLeadSegmentRequest = z.infer<typeof createLeadSegmentRequestSchema>;
+
 export const listDealsResponseSchema = z.object({ deals: z.array(dealSchema) });
 export type ListDealsResponse = z.infer<typeof listDealsResponseSchema>;
 

@@ -392,6 +392,7 @@ model User {
   protocolosCriados              Protocolo[]                 @relation("ProtocoloCriadoPor")
   verificacoesDeProtocolo        VerificacaoDeProtocolo[]    @relation("VerificacaoDeProtocoloPor")
   metasDaPrevisaoDefinidas       ForecastGoal[]              @relation("ForecastGoalUpdatedBy")
+  segmentosDeLeadCriados         LeadSegment[]               @relation("LeadSegmentCreatedBy")
 
   @@map("users")
 }
@@ -2664,6 +2665,20 @@ model LeadProfile {
   deal              Deal             @relation(fields: [dealId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@map("lead_profiles")
+}
+
+/// Catálogo de segmentos do lead ("Segmento / interesse principal"). A equipe cadastra; não há lista padrão.
+/// O lead guarda o nome do segmento como texto (`lead_profiles.main_interest`), sem vínculo com a linha.
+/// O nome é único sem diferenciar maiúsculas (índice criado na migração).
+model LeadSegment {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdBy   User?    @relation("LeadSegmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([createdById])
+  @@map("lead_segments")
 }
 
 model LeadContact {
