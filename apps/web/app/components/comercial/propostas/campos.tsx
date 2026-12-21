@@ -17,7 +17,7 @@ export function CampoDeSelecao({ rotulo, icone, valor, opcoes, aoMudar, erro, de
   const atual = opcoes.find((o) => o.value === valor);
   return <div className={`${styles.campo} ${className}`} data-variante={variante}>
     <label id={id} className={styles.rotulo}>{rotulo}</label>
-    <MenuSuspenso rotulo={rotulo} opcoes={opcoes} valor={valor} aoEscolher={aoMudar} noDialogo classeDoPainel={styles.painel}
+    <MenuSuspenso rotulo={rotulo} opcoes={opcoes.map((o) => ({ ...o, icone: o.icone ?? icone }))} valor={valor} aoEscolher={aoMudar} noDialogo classeDoPainel={styles.painel}
       gatilho={(props, aberto) => <button {...props} disabled={desabilitado} aria-labelledby={`${id}-valor ${id}`} aria-invalid={erro ? true : undefined} className={styles.caixa} data-aberto={aberto || undefined}>
         {icone ? <span className={styles.icone} aria-hidden="true">{icone}</span> : null}
         <span id={`${id}-valor`} className={styles.valor} data-vazio={atual ? undefined : true}>{atual?.label ?? marcador ?? "Selecione"}</span>

@@ -155,7 +155,9 @@
 .opcao:hover,
 .opcao:focus-visible { outline: 0; background: rgba(0, 175, 136, 0.08); }
 .opcao[aria-selected="true"] { background: rgba(0, 175, 136, 0.1); }
-.opcao svg { flex: none; color: #007c5f; }
+.opcao > svg { flex: none; color: #007c5f; }
+.opcaoIcone { display: inline-flex; flex: none; color: #596e6e; }
+.opcaoTexto { flex: 1; min-width: 0; }
 
 .rodape {
   display: flex;

@@ -17,7 +17,7 @@ function Campo({ rotulo, icone, valor, opcoes, aoMudar }: { rotulo: string; icon
   const atual = opcoes.find((o) => o.value === valor) ?? opcoes[0]!;
   return <div className={styles.campo}>
     <label id={id} className={styles.rotulo}>{rotulo}</label>
-    <MenuSuspenso rotulo={rotulo} opcoes={opcoes} valor={valor} aoEscolher={aoMudar} classeDoPainel={styles.painel}
+    <MenuSuspenso rotulo={rotulo} opcoes={opcoes.map((o) => ({ ...o, icone: o.icone ?? icone }))} valor={valor} aoEscolher={aoMudar} classeDoPainel={styles.painel}
       gatilho={(props, aberto) => <button {...props} aria-labelledby={`${id}-valor ${id}`} className={styles.caixa} data-aberto={aberto || undefined}>
         <span className={styles.caixaIcone} aria-hidden="true">{icone}</span>
         <span id={`${id}-valor`} className={styles.valor}>{atual.label}</span>

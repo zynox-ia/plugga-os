@@ -117,7 +117,9 @@
 .item { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 36px; padding: 8px 10px; border: 0; border-radius: 10px; color: #003333; background: transparent; font: 400 13px/15.6px var(--font-base), sans-serif; text-align: left; cursor: pointer; transition: background-color 140ms ease; }
 .item:hover, .item:focus-visible { outline: 0; background: rgba(0, 175, 136, 0.08); }
 .item[aria-selected="true"] { background: #e0f6f1; }
-.item svg { color: #00af88; }
+.item > svg { flex: none; color: #00af88; }
+.itemIcone { display: inline-flex; flex: none; color: #596e6e; }
+.itemTexto { flex: 1; min-width: 0; text-align: left; }
 
 /* Botões do rodapé (Plugga/Botão 46:478) */
 .textoDoRodape, .perigoTexto {

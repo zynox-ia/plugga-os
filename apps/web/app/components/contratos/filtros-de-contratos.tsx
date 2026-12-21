@@ -56,7 +56,8 @@ function Campo({ rotulo, icone: Icone, opcoes, valor, vazio, aoMudar }: {
           {todas.map((opcao) => (
             <button key={opcao.valor || "todos"} type="button" role="option" aria-selected={opcao.valor === valor} className={estilos.opcao}
               onClick={() => { aoMudar(opcao.valor); setAberto(false); }}>
-              <span>{opcao.rotulo}</span>
+              <span className={estilos.opcaoIcone}><Icone size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></span>
+              <span className={estilos.opcaoTexto}>{opcao.rotulo}</span>
               {opcao.valor === valor ? <Check size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /> : null}
             </button>
           ))}

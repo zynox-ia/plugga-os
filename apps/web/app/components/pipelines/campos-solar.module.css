@@ -128,7 +128,6 @@ button.caixa[data-invalido="true"]:focus-visible { box-shadow: 0 0 0 3px rgba(18
 .item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
   min-height: 34px;
   padding: 8px 10px;
@@ -144,5 +143,6 @@ button.caixa[data-invalido="true"]:focus-visible { box-shadow: 0 0 0 3px rgba(18
 .item[data-highlighted] { background: rgba(0, 175, 136, 0.08); }
 .item[data-state="checked"] { color: #007c5f; background: rgba(0, 175, 136, 0.08); }
 .item[data-disabled] { opacity: 0.45; cursor: not-allowed; }
-.itemMarca { display: inline-flex; flex: none; color: #007c5f; }
+.itemIcone { display: inline-flex; flex: none; color: #596e6e; }
+.itemMarca { display: inline-flex; flex: none; margin-left: auto; color: #007c5f; }
 .menuVazio { margin: 0; padding: 8px 10px; color: #596e6e; font-size: 13px; line-height: 15.6px; }

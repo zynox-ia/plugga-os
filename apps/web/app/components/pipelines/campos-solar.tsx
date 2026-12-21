@@ -40,7 +40,7 @@ export function CampoSolar({ rotulo, icone: Icone, valor, aoAlterar, sufixo, tip
   );
 }
 
-export type OpcaoSolar = { value: string; label: string; disabled?: boolean };
+export type OpcaoSolar = { value: string; label: string; disabled?: boolean; icone?: LucideIcon };
 
 /** Seleção com o menu no padrão do Menu de ações (343:276920). O menu sobe dentro do <dialog>. */
 export function SelecaoSolar({ rotulo, icone: Icone, valor, aoAlterar, opcoes, placeholder = "Selecione", erro, desabilitado = false, fixo = false }: {
@@ -65,8 +65,9 @@ export function SelecaoSolar({ rotulo, icone: Icone, valor, aoAlterar, opcoes, p
         <SelectPrimitive.Portal container={container}>
           <SelectPrimitive.Content className={estilos.menu} position="popper" align="start" sideOffset={6} collisionPadding={8} aria-labelledby={`${id}-rotulo`}>
             <SelectPrimitive.Viewport className={estilos.menuViewport}>
-              {opcoes.map((opcao) => (
+              {opcoes.map(({ icone: IconeDaOpcao = Icone, ...opcao }) => (
                 <SelectPrimitive.Item key={opcao.value} value={opcao.value} disabled={opcao.disabled} className={estilos.item}>
+                  {IconeDaOpcao ? <span className={estilos.itemIcone}><IconeDaOpcao size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></span> : null}
                   <SelectPrimitive.ItemText>{opcao.label}</SelectPrimitive.ItemText>
                   <SelectPrimitive.ItemIndicator className={estilos.itemMarca}><Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /></SelectPrimitive.ItemIndicator>
                 </SelectPrimitive.Item>

@@ -2,8 +2,8 @@
 
 import * as SelectPrimitive from "@radix-ui/react-select";
 import type { Deal, Pipeline, PipelinePerson } from "@plugga/shared";
-import { Check, ChevronDown, Globe, Kanban, SlidersHorizontal, Tag, Users, X } from "lucide-react";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronDown, Globe, Kanban, SlidersHorizontal, Tag, User, Users, X, type LucideIcon } from "lucide-react";
+import { useId, useRef, useState } from "react";
 
 import { ROTULO_ORIGEM } from "../../lib/clientes";
 import { FILTROS_DO_FUNIL_INICIAIS, origensDosNegocios, type FiltrosDoFunil } from "../../lib/filtros-do-funil";
@@ -16,11 +16,12 @@ const TODOS = "__todos__";
 
 const ICONE = { size: 20, strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
 
-type Opcao = { valor: string; rotulo: string };
+type Opcao = { valor: string; rotulo: string; icone?: LucideIcon };
 
-function CampoSelecao({ rotulo, icone, valor, opcoes, vazio, aoMudar }: {
+function CampoSelecao({ rotulo, icone: Icone, valor, opcoes, vazio, aoMudar }: {
   rotulo: string;
-  icone: ReactNode;
+  /** O ícone do campo; no menu aberto, vale para a opção que não tem o próprio. */
+  icone: LucideIcon;
   valor: string;
   opcoes: Opcao[];
   /** Texto de "sem filtro" (ex.: "Todos os responsáveis"). */
@@ -39,15 +40,16 @@ function CampoSelecao({ rotulo, icone, valor, opcoes, vazio, aoMudar }: {
         onOpenChange={(aberto) => { if (aberto) setConteiner(gatilho.current?.closest("dialog") ?? null); }}
       >
         <SelectPrimitive.Trigger ref={gatilho} id={id} className={estilos.caixa} aria-labelledby={`${id}-rotulo`}>
-          {icone}
+          <Icone {...ICONE} />
           <span className={estilos.valor}><SelectPrimitive.Value /></span>
           <SelectPrimitive.Icon asChild><ChevronDown {...ICONE} className={estilos.seta} /></SelectPrimitive.Icon>
         </SelectPrimitive.Trigger>
         <SelectPrimitive.Portal container={conteiner}>
           <SelectPrimitive.Content className={estilos.lista} position="popper" align="start" sideOffset={6} collisionPadding={8}>
             <SelectPrimitive.Viewport>
-              {[{ valor: TODOS, rotulo: vazio }, ...opcoes].map((opcao) => (
+              {([{ valor: TODOS, rotulo: vazio }, ...opcoes] as Opcao[]).map(({ icone: IconeDaOpcao = Icone, ...opcao }) => (
                 <SelectPrimitive.Item key={opcao.valor} value={opcao.valor} className={estilos.item}>
+                  <span className={estilos.itemIcone}><IconeDaOpcao size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></span>
                   <SelectPrimitive.ItemText>{opcao.rotulo}</SelectPrimitive.ItemText>
                   <SelectPrimitive.ItemIndicator className={estilos.marca}><Check size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></SelectPrimitive.ItemIndicator>
                 </SelectPrimitive.Item>
@@ -90,8 +92,8 @@ export function FiltrosDoFunilModal({ pipeline, negocios, responsaveis, usuarioI
   const mudar = <K extends keyof FiltrosDoFunil>(campo: K) => (valor: FiltrosDoFunil[K]) => setRascunho((atual) => ({ ...atual, [campo]: valor }));
 
   const pessoas: Opcao[] = [
-    ...(usuarioId && responsaveis.some((pessoa) => pessoa.id === usuarioId) ? [{ valor: usuarioId, rotulo: "Só os meus" }] : []),
-    ...responsaveis.filter((pessoa) => pessoa.id !== usuarioId).map((pessoa) => ({ valor: pessoa.id, rotulo: pessoa.name })),
+    ...(usuarioId && responsaveis.some((pessoa) => pessoa.id === usuarioId) ? [{ valor: usuarioId, rotulo: "Só os meus", icone: User }] : []),
+    ...responsaveis.filter((pessoa) => pessoa.id !== usuarioId).map((pessoa) => ({ valor: pessoa.id, rotulo: pessoa.name, icone: User })),
   ];
   const origens = origensDosNegocios(negocios);
   if (rascunho.origem && !origens.includes(rascunho.origem)) origens.push(rascunho.origem);
@@ -117,12 +119,12 @@ export function FiltrosDoFunilModal({ pipeline, negocios, responsaveis, usuarioI
 
         <div className={estilos.corpo}>
           <div className={estilos.par}>
-            <CampoSelecao rotulo="Responsável" icone={<Users {...ICONE} />} valor={rascunho.responsavel} opcoes={pessoas} vazio="Todos" aoMudar={mudar("responsavel")} />
-            <CampoSelecao rotulo="Origem" icone={<Globe {...ICONE} />} valor={rascunho.origem} opcoes={origens.map((origem) => ({ valor: origem, rotulo: ROTULO_ORIGEM[origem as keyof typeof ROTULO_ORIGEM] ?? origem })).sort((a, b) => a.rotulo.localeCompare(b.rotulo, "pt-BR"))} vazio="Todas" aoMudar={mudar("origem")} />
+            <CampoSelecao rotulo="Responsável" icone={Users} valor={rascunho.responsavel} opcoes={pessoas} vazio="Todos" aoMudar={mudar("responsavel")} />
+            <CampoSelecao rotulo="Origem" icone={Globe} valor={rascunho.origem} opcoes={origens.map((origem) => ({ valor: origem, rotulo: ROTULO_ORIGEM[origem as keyof typeof ROTULO_ORIGEM] ?? origem })).sort((a, b) => a.rotulo.localeCompare(b.rotulo, "pt-BR"))} vazio="Todas" aoMudar={mudar("origem")} />
           </div>
           <div className={estilos.par}>
-            <CampoSelecao rotulo="Etapa" icone={<Kanban {...ICONE} />} valor={rascunho.etapa} opcoes={pipeline.stages.map((etapa) => ({ valor: etapa.id, rotulo: etapa.name }))} vazio="Todas" aoMudar={mudar("etapa")} />
-            <CampoSelecao rotulo="Etiqueta" icone={<Tag {...ICONE} />} valor={rascunho.etiqueta} opcoes={pipeline.tags.map((etiqueta) => ({ valor: etiqueta.id, rotulo: etiqueta.name }))} vazio="Todas" aoMudar={mudar("etiqueta")} />
+            <CampoSelecao rotulo="Etapa" icone={Kanban} valor={rascunho.etapa} opcoes={pipeline.stages.map((etapa) => ({ valor: etapa.id, rotulo: etapa.name }))} vazio="Todas" aoMudar={mudar("etapa")} />
+            <CampoSelecao rotulo="Etiqueta" icone={Tag} valor={rascunho.etiqueta} opcoes={pipeline.tags.map((etiqueta) => ({ valor: etiqueta.id, rotulo: etiqueta.name }))} vazio="Todas" aoMudar={mudar("etiqueta")} />
           </div>
           <div className={estilos.par} key={limpezas}>
             <CampoData rotulo="Desde" valor={rascunho.desde} max={rascunho.ate || undefined} aoMudar={mudar("desde")} />

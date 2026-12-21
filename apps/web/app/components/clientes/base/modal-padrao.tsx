@@ -183,8 +183,9 @@ export function CampoDeSelecao({
           <ChevronDown size={20} strokeWidth={1.3} absoluteStrokeWidth className={estilos.seta} aria-hidden="true" />
         </Trigger>
         <SelectContent className={estilos.menu} container={dialogo ?? undefined} align="start" aria-label={rotulo}>
-          {opcoes.map((opcao) => (
-            <SelectItem key={opcao.value} value={opcao.value} textValue={opcao.label} className={estilos.opcao}>
+          {opcoes.map(({ icone: IconeDaOpcao = pessoa ? User : Icone, ...opcao }) => (
+            <SelectItem key={opcao.value} value={opcao.value} textValue={opcao.label} className={estilos.opcao}
+              icone={IconeDaOpcao ? <span className={estilos.opcaoIcone}><IconeDaOpcao size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></span> : null}>
               {pessoa ? <span className={estilos.opcaoPessoa}><strong>{opcao.label}</strong>{opcao.detalhe ? <small>{opcao.detalhe}</small> : null}</span> : opcao.label}
             </SelectItem>
           ))}

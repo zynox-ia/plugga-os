@@ -177,7 +177,6 @@
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
   min-height: 34px;
   padding: 8px 10px;
@@ -191,7 +190,8 @@
 }
 
 .item[data-highlighted] { background: rgba(0, 175, 136, 0.08); }
-.marca { display: inline-flex; color: #007c5f; }
+.itemIcone { display: inline-flex; flex: none; color: #596e6e; }
+.marca { display: inline-flex; flex: none; margin-left: auto; color: #007c5f; }
 
 /* ---------- Rodapé (317:256812) ---------- */
 

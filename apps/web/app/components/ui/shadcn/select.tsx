@@ -2,7 +2,7 @@
 
 // shadcn/ui, new-york-v4 (MIT). Estilos adaptados aos tokens e ao CSS da Plugga.
 // https://ui.shadcn.com/r/styles/new-york-v4/select.json
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 
@@ -27,8 +27,10 @@ export function SelectContent({ className = "", children, position = "popper", a
   </SelectPrimitive.Portal>;
 }
 
-export function SelectItem({ className = "", children, ...props }: ComponentProps<typeof SelectPrimitive.Item>) {
+/** `icone` fica fora do texto do item: assim ele não vai junto para o valor do campo fechado. */
+export function SelectItem({ className = "", children, icone, ...props }: ComponentProps<typeof SelectPrimitive.Item> & { icone?: ReactNode }) {
   return <SelectPrimitive.Item data-slot="select-item" className={`ui-select-item ${className}`} {...props}>
+    {icone}
     <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
     <span className="ui-select-indicator"><SelectPrimitive.ItemIndicator><CheckIcon size={16} aria-hidden="true" /></SelectPrimitive.ItemIndicator></span>
   </SelectPrimitive.Item>;

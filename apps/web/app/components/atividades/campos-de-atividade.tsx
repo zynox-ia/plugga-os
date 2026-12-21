@@ -33,7 +33,7 @@ export function CampoDeTexto({ rotulo, icone: Icone, valor, aoMudar, maximo, err
   );
 }
 
-export type OpcaoDoCampo = { valor: string; rotulo: string };
+export type OpcaoDoCampo = { valor: string; rotulo: string; icone?: LucideIcon };
 
 /** Campo que abre uma lista (Plugga/Campo com seta). A lista abre dentro do <dialog> para ficar na frente do modal. */
 export function CampoDeEscolha({ rotulo, icone: Icone, valor, opcoes, aoEscolher, desabilitado = false, erro }: {
@@ -57,9 +57,10 @@ export function CampoDeEscolha({ rotulo, icone: Icone, valor, opcoes, aoEscolher
         {aberto ? (
           <PopoverContent container={recipiente} align="start" sideOffset={6} className={estilos.lista} aria-label={rotulo} onOpenAutoFocus={(evento) => evento.preventDefault()}>
             <div role="listbox" aria-label={rotulo}>
-              {opcoes.map((opcao) => (
+              {opcoes.map(({ icone: IconeDaOpcao = Icone, ...opcao }) => (
                 <button key={opcao.valor} type="button" role="option" aria-selected={opcao.valor === valor} className={estilos.item} onClick={() => { aoEscolher(opcao.valor); setAberto(false); }}>
-                  <span>{opcao.rotulo}</span>
+                  <span className={estilos.itemIcone}><IconeDaOpcao size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></span>
+                  <span className={estilos.itemTexto}>{opcao.rotulo}</span>
                   {opcao.valor === valor ? <Check size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /> : null}
                 </button>
               ))}
