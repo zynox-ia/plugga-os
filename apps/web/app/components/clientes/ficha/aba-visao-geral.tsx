@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 
 import { documentoFormatado, enviar, telefoneFormatado } from "../../../lib/clientes";
 import { formatarBRL, formatarData, formatarNumero } from "../../../lib/format";
+import { formatadorNoFuso } from "../../../lib/fuso";
 import { ROTULO_INSTALACAO_SOLAR } from "../../../lib/projetos-solares-lead";
 import estilos from "./visao-geral.module.css";
 import { useCobrancasDoCliente } from "./cobrancas-do-cliente";
@@ -24,8 +25,8 @@ const LIMITE_DE_NOTAS = 2000;
 const LIMITE_DE_ANOTACOES = 3;
 const VAZIO = "—";
 
-const formatoDeAtividade = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Manaus" });
-const formatoDeAtividadeComAno = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "America/Manaus" });
+const formatoDeAtividade = formatadorNoFuso("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const formatoDeAtividadeComAno = formatadorNoFuso("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** `quando` é nulo na atividade sem prazo (mostra "—"); `ordem` é a data usada para ordenar (prazo ou, sem prazo, a criação). */
 type ItemDaLinha = { id: string; titulo: string; autor: string | null; quando: Date | null; ordem: Date };

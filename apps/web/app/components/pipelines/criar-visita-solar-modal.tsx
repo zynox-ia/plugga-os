@@ -4,6 +4,7 @@ import { criarVisitaSolarSchema, SOLAR_PROCESS_TASKS, type CriarVisitaSolar, typ
 import { ClipboardList, Clock, MapPin, Plus, UserRound } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { paraOFusoDaOperacao, paraOFusoDaPessoa } from "../../lib/fuso";
 import { listarProjetosSolaresDoLead, tituloDoProjetoSolar } from "../../lib/projetos-solares-lead";
 import { carregarTecnicosVisita, FalhaVisita, solicitarVisitaSolar } from "../../lib/visita-solar";
 import { CampoSolar, DataSolar, SelecaoSolar } from "./campos-solar";
@@ -54,9 +55,11 @@ export function CriarVisitaSolarModal({ negocioId, propostaId, versao, contatoIn
     if (!pendente && (tecnicoId || data || horario || local || contato !== contatoInicial)) setConfirmarSaida(true);
     else aoFechar();
   }
+  // O pedido pendente já está em Manaus; o que a pessoa digita está no relógio dela.
+  const agenda = pendente ? paraOFusoDaPessoa({ data: pendente.data, horario: pendente.horario }) : { data, horario };
   async function enviar() {
     if (emEnvio.current) return;
-    const entrada = pendente ?? { requestId: crypto.randomUUID(), version: versao, proposalId: propostaId, projectId, tecnicoId, data, horario, local, contato };
+    const entrada = pendente ?? { requestId: crypto.randomUUID(), version: versao, proposalId: propostaId, projectId, tecnicoId, ...paraOFusoDaOperacao({ data, horario }), local, contato };
     const validado = criarVisitaSolarSchema.safeParse(entrada);
     if (!validado.success) { setErro("Preencha a técnica, o projeto, a data, o horário e o local da visita."); return; }
     emEnvio.current = true; setOcupado(true); setErro(null);
@@ -81,8 +84,8 @@ export function CriarVisitaSolarModal({ negocioId, propostaId, versao, contatoIn
         <GradeSolar mobile="par-final">
           <SelecaoSolar rotulo="Técnica responsável" icone={UserRound} valor={pendente?.tecnicoId ?? tecnicoId} aoAlterar={setTecnicoId} desabilitado={bloqueado} placeholder="Selecione" opcoes={tecnicos.map((p) => ({ value: p.id, label: p.nome }))} />
           <CampoSolar rotulo="Contato" icone={UserRound} valor={pendente?.contato ?? contato} aoAlterar={setContato} desabilitado={bloqueado} maxLength={200} />
-          <DataSolar rotulo="Data" valor={pendente?.data ?? data} aoAlterar={setData} desabilitado={bloqueado} />
-          <CampoSolar rotulo="Horário" tipo="time" icone={Clock} valor={pendente?.horario ?? horario} aoAlterar={setHorario} desabilitado={bloqueado} />
+          <DataSolar rotulo="Data" valor={agenda.data} aoAlterar={setData} desabilitado={bloqueado} />
+          <CampoSolar rotulo="Horário" tipo="time" icone={Clock} valor={agenda.horario} aoAlterar={setHorario} desabilitado={bloqueado} />
         </GradeSolar>
         <CampoSolar rotulo="Local" icone={MapPin} valor={pendente?.local ?? local} aoAlterar={setLocal} desabilitado={bloqueado} maxLength={300} />
       </FormularioSolar>

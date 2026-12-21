@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 
 import { enviar } from "../../lib/clientes";
 import { hojeEmManaus } from "../../lib/compras";
+import { paraOFusoDaOperacao } from "../../lib/fuso";
 import { agoraEmManaus, problemasDoAdiamento, problemasDoAgendamento, quandoNaFicha, ROTULO_DO_TIPO } from "../../lib/ordens-de-servico";
 import fichaCompras from "../compras/ficha-do-pedido.module.css";
 import { FecharModal, Modal } from "../modal";
@@ -114,10 +115,11 @@ export function FichaDaOrdem({ ordem: inicial, opcoes, podeAbrirCompras, podeCad
 
   function agendar() {
     if (dataInvalidaEm(document.getElementById(`${id}-painel`))) return;
-    const problemas = problemasDoAgendamento(agendamento, hoje, agoraEmManaus());
+    const { data, horario } = paraOFusoDaOperacao(agendamento);
+    const problemas = problemasDoAgendamento({ ...agendamento, data, horario }, hoje, agoraEmManaus());
     setErrosDoAgendamento(problemas);
     if (Object.values(problemas).some(Boolean)) return;
-    void agir({ acao: "agendar", tecnicoId: agendamento.tecnicoId, apoioId: agendamento.apoioId || null, data: agendamento.data, horario: agendamento.horario });
+    void agir({ acao: "agendar", tecnicoId: agendamento.tecnicoId, apoioId: agendamento.apoioId || null, data, horario });
   }
 
   function registrarLaudo() {

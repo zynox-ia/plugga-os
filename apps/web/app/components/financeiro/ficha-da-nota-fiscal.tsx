@@ -5,6 +5,7 @@ import { Ban, Download, FileCode2, FileText, History, Link2, Paperclip } from "l
 import { useEffect, useState } from "react";
 
 import { tamanhoDoArquivo, valorEmReais } from "../../lib/compras";
+import { formatadorNoFuso } from "../../lib/fuso";
 import { avisoDoValor, ROTULO_DA_EMPRESA_NA_NOTA, ROTULO_DO_MODELO, ROTULO_DO_TIPO_DA_NOTA, type NotaFiscal } from "../../lib/notas-fiscais";
 import { enderecoDoArquivoDaNota, obterNota } from "../../lib/notas-fiscais-api";
 import { EmpresaComPonto } from "../suprimentos/empresa";
@@ -28,7 +29,7 @@ const valorDoHistorico = (campo: string, texto: string | null): string => {
   return texto;
 };
 const quandoEPorQuem = (item: ItemDoHistoricoDaNota) => {
-  const dia = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Manaus", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(item.em));
+  const dia = formatadorNoFuso("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(item.em));
   return `${dia.replace(",", " às")} · ${item.por?.nome ?? "alguém da equipe"}`;
 };
 

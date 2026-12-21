@@ -17,6 +17,7 @@ import {
   IconShield,
   IconUser,
 } from "../components/ui";
+import { formatarDataHoraCurta } from "../lib/format";
 import { DEPARTAMENTOS, ROTULO_DO_PAPEL, telasDoDepartamento } from "../lib/organizacao";
 import { MfaRemoverDeMembro } from "./mfa-remover-de-membro";
 import {
@@ -25,7 +26,6 @@ import {
   PAPEL_DESCRICAO,
   STATUS_LABEL,
   STATUS_TOM,
-  formatarDataHora,
 } from "./equipe-rotulos";
 
 export function DetalhesDoMembro({
@@ -98,7 +98,7 @@ export function DetalhesDoMembro({
               </div>
               <div className="ui-view-field">
                 <span className="ui-view-label">Data de Cadastro</span>
-                <span className="ui-view-value">{formatarDataHora(membro.createdAt)}</span>
+                <span className="ui-view-value">{formatarDataHoraCurta(membro.createdAt)}</span>
               </div>
             </div>
           </section>

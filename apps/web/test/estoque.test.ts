@@ -9,7 +9,6 @@ import {
   entradaDoRecebimento,
   entradaInicial,
   itensComVinculo,
-  horaEmManaus,
   hrefDeEstoque,
   lerFiltrosDeEstoque,
   nivelDoItem,
@@ -23,6 +22,7 @@ import {
   temFiltro,
   tomDoDisponivel,
 } from "../app/lib/estoque.ts";
+import { horaDaPessoa } from "../app/lib/fuso.ts";
 import { podeAbrirPagina } from "../app/lib/acesso-paginas.ts";
 import { acessoDoEstoque, partesDaOrigem } from "../app/lib/estoque-acesso.ts";
 import { navGroupsForAccess, navIdForPathname, tituloForNavId } from "../app/lib/navigation.ts";
@@ -145,8 +145,8 @@ describe("Estoque: datas", () => {
     assert.equal(rotuloDoDia("2026-11-21", "2026-11-23"), "21 de novembro · sábado");
   });
   it("hora em Manaus", () => {
-    assert.equal(horaEmManaus("2026-11-23T17:35:00.000Z"), "13:35");
-    assert.equal(horaEmManaus("2026-11-24T02:10:00.000Z"), "22:10");
+    assert.equal(horaDaPessoa("2026-11-23T17:35:00.000Z"), "13:35");
+    assert.equal(horaDaPessoa("2026-11-24T02:10:00.000Z"), "22:10");
   });
 });
 

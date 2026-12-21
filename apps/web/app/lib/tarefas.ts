@@ -11,7 +11,8 @@ import {
   type RegraDeRecorrencia,
 } from "@plugga/shared";
 
-import { diasEntre, horarioEmManaus } from "./ordens-de-servico.ts";
+import { horaDaPessoa, paraOFusoDaPessoa } from "./fuso.ts";
+import { diasEntre } from "./ordens-de-servico.ts";
 
 /**
  * Tarefas dos departamentos (PLU-349 na Engenharia, PLU-340 no Financeiro e,
@@ -114,23 +115,24 @@ export type TomDoPrazoDaTarefa = "perigo" | null;
 /** O prazo em duas linhas, como no protótipo: o dia e "até 18:00", "atrasada há 3 dias" ou "feita às 09:40". */
 export function prazoDaOcorrencia(o: Pick<OcorrenciaDeTarefa, "dia" | "prazoEm" | "situacao" | "conclusao">, hoje: string): { dia: string; detalhe: string; tom: TomDoPrazoDaTarefa } {
   if (o.situacao === "concluida") {
-    return { dia: diaCurtoDaTarefa(o.dia, hoje), detalhe: o.conclusao ? `feita às ${horarioEmManaus(o.conclusao.em)}` : "concluída", tom: null };
+    return { dia: diaCurtoDaTarefa(o.dia, hoje), detalhe: o.conclusao ? `feita às ${horaDaPessoa(o.conclusao.em)}` : "concluída", tom: null };
   }
   if (o.situacao === "atrasada") {
     const dias = diasEntre(o.dia, hoje);
-    return { dia: diaCurtoDaTarefa(o.dia, hoje), detalhe: dias <= 0 ? `atrasada desde ${horarioEmManaus(o.prazoEm)}` : `atrasada há ${dias} ${dias === 1 ? "dia" : "dias"}`, tom: "perigo" };
+    return { dia: diaCurtoDaTarefa(o.dia, hoje), detalhe: dias <= 0 ? `atrasada desde ${horaDaPessoa(o.prazoEm)}` : `atrasada há ${dias} ${dias === 1 ? "dia" : "dias"}`, tom: "perigo" };
   }
-  return { dia: diaCurtoDaTarefa(o.dia, hoje), detalhe: `até ${horarioEmManaus(o.prazoEm)}`, tom: null };
+  return { dia: diaCurtoDaTarefa(o.dia, hoje), detalhe: `até ${horaDaPessoa(o.prazoEm)}`, tom: null };
 }
 
 /** A segunda linha da tarefa: o que foi feito, na concluída; a recorrência, na pendente. */
-export function linhaDaOcorrencia(o: Pick<OcorrenciaDeTarefa, "situacao" | "conclusao" | "recorrenciaTexto" | "automacao">): string {
+export function linhaDaOcorrencia(o: Pick<OcorrenciaDeTarefa, "situacao" | "conclusao" | "recorrenciaTexto" | "automacao" | "dia">): string {
   if (o.situacao === "concluida" && o.conclusao) {
-    if (o.conclusao.automatica) return `Concluída sozinha às ${horarioEmManaus(o.conclusao.em)}`;
-    const partes = [`Feita às ${horarioEmManaus(o.conclusao.em)}`, o.conclusao.evidencias[0]?.nome, o.conclusao.resultado].filter(Boolean);
+    if (o.conclusao.automatica) return `Concluída sozinha às ${horaDaPessoa(o.conclusao.em)}`;
+    const partes = [`Feita às ${horaDaPessoa(o.conclusao.em)}`, o.conclusao.evidencias[0]?.nome, o.conclusao.resultado].filter(Boolean);
     return partes.join(" · ");
   }
-  return o.automacao ? `${o.recorrenciaTexto} · conclui sozinha` : o.recorrenciaTexto;
+  const texto = recorrenciaNoFusoDaPessoa(o.recorrenciaTexto, o.dia);
+  return o.automacao ? `${texto} · conclui sozinha` : texto;
 }
 
 /** Não concluídas primeiro, as atrasadas na frente, depois pelo prazo e pelo responsável. */
@@ -149,7 +151,13 @@ export const ROTULO_DA_RECORRENCIA: Record<(typeof recorrenciasDaTela)[number], 
   mensal_primeiro_dia_util: "1º dia útil do mês",
 };
 
-/** Horários-limite do menu: de 30 em 30 minutos, das 07:00 às 20:00. */
+/** O horário-limite guardado em Manaus, no relógio da pessoa. */
+export const horarioLimiteDaPessoa = (horario: string, dia: string): string => paraOFusoDaPessoa({ data: dia, horario }).horario;
+
+/** "Todo dia útil, até 18:00" com o horário no relógio da pessoa (a API escreve em Manaus). */
+export const recorrenciaNoFusoDaPessoa = (texto: string, dia: string): string => texto.replace(/até (\d{2}:\d{2})/, (_, horario: string) => `até ${horarioLimiteDaPessoa(horario, dia)}`);
+
+/** Horários-limite do menu (valores em Manaus): de 30 em 30 minutos, das 07:00 às 20:00. */
 export const HORARIOS_LIMITE: readonly string[] = Array.from({ length: 27 }, (_, i) => {
   const minutos = 7 * 60 + i * 30;
   return `${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`;

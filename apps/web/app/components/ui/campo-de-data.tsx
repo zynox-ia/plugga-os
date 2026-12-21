@@ -6,7 +6,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { DayPicker } from "react-day-picker";
 import { ptBR } from "react-day-picker/locale";
 
-import { horarioDeManaus } from "../../lib/agendamento-atividade";
+import { FUSO_DA_OPERACAO, relogioNoFuso } from "../../lib/fuso";
 import { dateInputError, dateValue, displayDate, maskDateInput, parseDate, parseDateInput, valorDigitado } from "./date-value";
 import estilos from "./campo-de-data.module.css";
 
@@ -14,7 +14,7 @@ const LETRAS_DA_SEMANA = ["D", "S", "T", "Q", "Q", "S", "S"];
 const maiuscula = (texto: string) => texto.charAt(0).toLocaleUpperCase("pt-BR") + texto.slice(1);
 
 /** O dia de hoje em Manaus, em aaaa-mm-dd. */
-export const hojeEmManaus = () => horarioDeManaus(new Date().toISOString()).slice(0, 10);
+export const hojeEmManaus = () => relogioNoFuso(new Date(), FUSO_DA_OPERACAO).slice(0, 10);
 
 /** Calendário da Plugga (Figma 275:399854). Valor em aaaa-mm-dd; dias fora de `min`/`max` não abrem. */
 export function CalendarioPlugga({ valor, aoEscolher, min, max, comFoco = true }: { valor?: string; aoEscolher: (valor: string) => void; min?: string; max?: string; comFoco?: boolean }) {

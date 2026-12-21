@@ -5,10 +5,11 @@ import { ChevronDown, ClipboardList, FileText, type LucideIcon } from "lucide-re
 import { useEffect, useState } from "react";
 
 import { enviar } from "../../../lib/clientes";
+import { formatadorNoFuso } from "../../../lib/fuso";
 import estilos from "./perfil.module.css";
 
 const LIMITE_INICIAL = 3;
-const formatoDoEvento = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "America/Manaus" });
+const formatoDoEvento = formatadorNoFuso("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 const ICONE_DO_EVENTO: Record<ClientHistoryEvent["source"], LucideIcon> = { contrato: FileText, proposta: ClipboardList, atividade: ClipboardList };
 

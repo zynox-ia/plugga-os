@@ -4,7 +4,7 @@ import type { Activity, PipelinePerson, UpdateActivityRequest } from "@plugga/sh
 import { CalendarDays, MapPin, MessageCircle, User } from "lucide-react";
 import { useState } from "react";
 
-import { horarioDeManaus, instanteEmManaus } from "../../lib/agendamento-atividade";
+import { horarioDaPessoa, instanteDaPessoa } from "../../lib/agendamento-atividade";
 import type { ErroDoFormulario } from "../../lib/clientes";
 import { CampoDeData, CampoDeEscolha, CampoDeHorario, CampoDeTexto } from "./campos-de-atividade";
 import estilos from "./modal-de-atividade.module.css";
@@ -24,7 +24,7 @@ export function ReagendarAtividadeModal({ atividade, pessoas, nomeDe, salvando, 
   atividade: Activity; pessoas: readonly PipelinePerson[]; nomeDe: (id: string) => string; salvando: boolean; erro: ErroDoFormulario | null;
   aoSalvar: (dados: DadosParaAtualizar) => Promise<boolean>; aoFechar: () => void;
 }) {
-  const inicio = horarioDeManaus(atividade.currentRound.startsAt);
+  const inicio = horarioDaPessoa(atividade.currentRound.startsAt);
   const [data, setData] = useState(inicio.slice(0, 10));
   const [hora, setHora] = useState(inicio.slice(11, 16));
   const [responsavel, setResponsavel] = useState(atividade.currentRound.ownerId);
@@ -35,7 +35,7 @@ export function ReagendarAtividadeModal({ atividade, pessoas, nomeDe, salvando, 
   const visita = atividade.type === "visit";
 
   async function salvar() {
-    const novoInicio = data && hora ? instanteEmManaus(`${data}T${hora}`) : null;
+    const novoInicio = data && hora ? instanteDaPessoa(`${data}T${hora}`) : null;
     const validacao = { ...(data ? {} : { data: "Escolha a nova data." }), ...(novoInicio ? {} : hora ? {} : { hora: "Informe o horário." }) };
     setErros(validacao);
     if (!novoInicio || Object.keys(validacao).length) return;

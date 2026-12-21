@@ -4,6 +4,7 @@ import { podeAbrirPagina } from "./acesso-paginas.ts";
 import type { ResultadoApi } from "./api-core.ts";
 import { textoDaLinha } from "./cobertura-do-estoque.ts";
 import { AVISO_DA_ACAO, diaCurto, hojeEmManaus, valorEmReais } from "./compras.ts";
+import { diaDaPessoa } from "./fuso.ts";
 import { ehUuid } from "./estoque.ts";
 import { hrefDosLancamentos } from "./financeiro.ts";
 
@@ -36,12 +37,6 @@ const diaParaData = (dia: string) => { const [a, m, d] = dia.split("-").map(Numb
 
 /** Dia de Manaus de uma data e hora da API. */
 export const diaDoIso = (iso: string): string => hojeEmManaus(new Date(iso));
-
-/** "14:05" no relógio de Manaus. */
-export function horaEmManaus(iso: string): string {
-  const d = new Date(new Date(iso).getTime() - 4 * 60 * 60 * 1000);
-  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
-}
 
 /** Dias úteis (seg. a sex.) depois de `de` até `ate`, inclusive; negativo quando `ate` vem antes. */
 export function diasUteisEntre(de: string, ate: string): number {
@@ -127,7 +122,7 @@ export function atividadesDoPedido(p: PedidoDeCompra): AtividadeDoPedido[] {
 /** Atividades agrupadas pelo dia de Manaus, com "Hoje" no dia atual. */
 export function atividadesPorDia(lista: AtividadeDoPedido[], hoje: string): { dia: string; rotulo: string; itens: AtividadeDoPedido[] }[] {
   const grupos = new Map<string, AtividadeDoPedido[]>();
-  for (const a of lista) { const dia = diaDoIso(a.em); grupos.set(dia, [...(grupos.get(dia) ?? []), a]); }
+  for (const a of lista) { const dia = diaDaPessoa(a.em); grupos.set(dia, [...(grupos.get(dia) ?? []), a]); }
   return [...grupos].map(([dia, itens]) => ({ dia, rotulo: dia === hoje ? "Hoje" : `${diaCurto(dia)} ${dia.slice(0, 4)}`, itens }));
 }
 

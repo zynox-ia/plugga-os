@@ -8,6 +8,7 @@ import {
   corpoDaNovaTarefa,
   diaCurtoDaTarefa,
   HORARIOS_LIMITE,
+  horarioLimiteDaPessoa,
   previaDoRascunho,
   rascunhoVazio,
   recorrenciasDaTela,
@@ -91,7 +92,7 @@ export function NovaTarefa({ departamento, opcoes, exemplo, empresaInicial, hoje
           <CampoDeMenu label="Tipo" required icon={<Layers />} value={r.tipo} onChange={(v) => mudar({ tipo: v as RascunhoDeTarefa["tipo"] })}
             options={[{ value: "unica", label: "Única: acontece uma vez", icon: <CalendarDays /> }, { value: "recorrente", label: "Recorrente: se repete", icon: <Repeat /> }]} />
           <CampoDeMenu label="Horário-limite" required icon={<Clock />} value={r.horarioLimite} onChange={(v) => mudar({ horarioLimite: v })}
-            options={HORARIOS_LIMITE.map((h) => ({ value: h, label: h, icon: <Clock /> }))} />
+            options={HORARIOS_LIMITE.map((h) => ({ value: h, label: horarioLimiteDaPessoa(h, hoje), icon: <Clock /> }))} />
           {r.tipo === "unica"
             ? <div className={styles.largo}><DatePicker label="Data" required min={hoje} value={r.data} onChange={(v) => mudar({ data: v })} error={erros.data} /></div>
             : <>
@@ -112,7 +113,7 @@ export function NovaTarefa({ departamento, opcoes, exemplo, empresaInicial, hoje
         <div className={styles.previaDoForm} aria-live="polite">
           <span><CalendarDays size={14} aria-hidden="true" />{r.tipo === "recorrente" ? "Próximas ocorrências" : "Acontece uma vez"}</span>
           <div className={styles.previa}>{previa.length
-            ? previa.map((d) => <span key={d} className={d === hoje ? styles.ocorrenciaHoje : undefined}>{diaCurtoDaTarefa(d, hoje)} · {r.horarioLimite}</span>)
+            ? previa.map((d) => <span key={d} className={d === hoje ? styles.ocorrenciaHoje : undefined}>{diaCurtoDaTarefa(d, hoje)} · {horarioLimiteDaPessoa(r.horarioLimite, d)}</span>)
             : <span className={styles.muted}>{r.tipo === "recorrente" ? "Complete a recorrência para ver as datas." : "Escolha a data, de hoje em diante."}</span>}</div>
         </div>
         <p className={styles.muted}>Feriado conta como dia útil.</p>

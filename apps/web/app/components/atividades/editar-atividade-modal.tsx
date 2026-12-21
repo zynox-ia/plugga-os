@@ -4,7 +4,7 @@ import type { Activity, PipelinePerson } from "@plugga/shared";
 import { Briefcase, FileText, Pencil, User } from "lucide-react";
 import { useState } from "react";
 
-import { horarioDeManaus, instanteEmManaus } from "../../lib/agendamento-atividade";
+import { horarioDaPessoa, instanteDaPessoa } from "../../lib/agendamento-atividade";
 import type { ErroDoFormulario } from "../../lib/clientes";
 import { TIPOS_DA_AGENDA } from "./agenda-de-atividades";
 import { CampoDeEscolha, CampoDePrazo, CampoDeTexto } from "./campos-de-atividade";
@@ -19,7 +19,7 @@ export function EditarAtividadeModal({ atividade, nomeDoAlvo, pessoas, nomeDe, s
   atividade: Activity; nomeDoAlvo: string; pessoas: readonly PipelinePerson[]; nomeDe: (id: string) => string; salvando: boolean; erro: ErroDoFormulario | null;
   aoSalvar: (dados: DadosParaAtualizar) => Promise<boolean>; aoFechar: () => void;
 }) {
-  const inicio = horarioDeManaus(atividade.currentRound.startsAt);
+  const inicio = horarioDaPessoa(atividade.currentRound.startsAt);
   const [titulo, setTitulo] = useState(atividade.title);
   const [data, setData] = useState(inicio.slice(0, 10));
   const [hora, setHora] = useState(inicio.slice(11, 16));
@@ -28,7 +28,7 @@ export function EditarAtividadeModal({ atividade, nomeDoAlvo, pessoas, nomeDe, s
   const doProcesso = atividade.origin === "process";
 
   async function salvar() {
-    const novoInicio = data && hora ? instanteEmManaus(`${data}T${hora}`) : null;
+    const novoInicio = data && hora ? instanteDaPessoa(`${data}T${hora}`) : null;
     const validacao = { ...(titulo.trim() ? {} : { titulo: "Informe o título." }), ...(doProcesso || novoInicio ? {} : { prazo: "Informe data e horário válidos." }) };
     setErros(validacao);
     if (Object.keys(validacao).length) return;

@@ -49,171 +49,10 @@
   line-height: 1.35;
 }
 
-.corpo {
-  display: grid;
-  flex: 1;
-  align-content: start;
-  gap: 18px;
-  min-width: 0;
-  padding: 22px 24px 24px;
-}
-
 /* Foco visível nos campos dos cartões (o campo em si zera o contorno). */
-.corpo :global(.ui-input-wrap):focus-within,
 .formulario :global(.ui-input-wrap):focus-within {
   outline: 2px solid var(--ui-primary);
   outline-offset: 2px;
-}
-
-/* ---------- Perfil ---------- */
-
-.perfil {
-  display: grid;
-  gap: 16px;
-  padding-bottom: 24px;
-}
-
-.credencial {
-  overflow: hidden;
-}
-
-.capa {
-  position: relative;
-  height: 116px;
-  background: radial-gradient(120% 160% at 100% 0%, rgba(51, 181, 255, 0.55) 0%, rgba(51, 181, 255, 0) 55%),
-    linear-gradient(120deg, var(--color-navy-900) 0%, var(--color-navy-850) 45%, var(--color-blue-600) 100%);
-}
-
-.capa::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  opacity: 0.5;
-  background: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.07) 0 1px, transparent 1px 22px);
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 70%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 70%);
-}
-
-.arcos {
-  position: absolute;
-  right: -40px;
-  top: -60px;
-  width: 300px;
-  height: 300px;
-  opacity: 0.55;
-}
-
-.corpoCredencial {
-  display: flex;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: 6px 22px;
-  padding: 0 28px 24px;
-}
-
-.avatarBloco {
-  position: relative;
-  flex: 0 0 auto;
-  margin-top: -48px;
-}
-
-.avatar {
-  display: grid;
-  place-items: center;
-  width: 96px;
-  height: 96px;
-  border-radius: 50%;
-  color: #fff;
-  background: linear-gradient(135deg, var(--color-navy-850) 0%, var(--color-blue-600) 100%);
-  box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.92), 0 12px 26px -8px rgba(0, 102, 204, 0.55);
-}
-
-.avatar svg {
-  width: 40px;
-  height: 40px;
-}
-
-.avatarFoto {
-  position: absolute;
-  right: -2px;
-  bottom: 2px;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 2px solid #fff;
-  border-radius: 50%;
-  color: var(--ui-muted);
-  background: #edf1f5;
-  cursor: not-allowed;
-}
-
-.avatarFoto svg {
-  width: 14px;
-  height: 14px;
-}
-
-.identidade {
-  flex: 1 1 280px;
-  min-width: 0;
-  padding-top: 14px;
-}
-
-.nome {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  margin: 0;
-  color: var(--ui-text);
-  font-size: 22px;
-  font-weight: 500;
-  line-height: 1.25;
-  letter-spacing: -0.015em;
-  overflow-wrap: anywhere;
-}
-
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.meta li {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 4px 12px 4px 10px;
-  border: 1px solid var(--ui-divider);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.65);
-  color: var(--ui-text);
-  font-size: 12.5px;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
-
-.meta svg {
-  flex-shrink: 0;
-  width: 14px;
-  height: 14px;
-  color: var(--ui-primary);
-}
-
-/* Nome, e-mail, celular e o botão de salvar na mesma linha; o botão tem a altura dos campos (40px). */
-.camposComAcao {
-  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
-  align-items: end;
-  gap: 18px 20px;
-}
-
-.acaoDaFicha {
-  display: flex;
-  align-items: flex-end;
 }
 
 /* 42px = altura do campo (40px + a borda de 1px de cada lado). */
@@ -791,15 +630,6 @@
   }
 }
 
-@media (max-width: 1100px) {
-  .camposComAcao {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .acaoDaFicha > button {
-    width: 100%;
-  }
-}
-
 @container (max-width: 400px) {
   .duplaDeSenhas {
     grid-template-columns: minmax(0, 1fr);
@@ -821,38 +651,13 @@
 }
 
 @media (max-width: 767px) {
-  .capa {
-    height: 92px;
-  }
-  .corpoCredencial {
-    gap: 4px 16px;
-    padding: 0 18px 20px;
-  }
-  .avatarBloco {
-    margin-top: -40px;
-  }
-  .avatar {
-    width: 80px;
-    height: 80px;
-  }
-  .avatar svg {
-    width: 34px;
-    height: 34px;
-  }
-  .nome {
-    font-size: 19px;
-  }
   .cabecalho {
     padding: 16px 18px 14px;
   }
-  .corpo,
-  .corpoDoMfa,
+    .corpoDoMfa,
   .formulario {
     padding: 18px;
     gap: 16px;
-  }
-  .camposComAcao {
-    grid-template-columns: minmax(0, 1fr);
   }
   /* No celular os campos sobem para 44px (+ borda). */
   .botaoDoCartao {

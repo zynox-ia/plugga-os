@@ -15,7 +15,7 @@ import {
 } from "@plugga/shared";
 
 import { decimalDigitado } from "./compras.ts";
-import { diaDoIso } from "./ficha-do-pedido.ts";
+import { diaDaPessoa } from "./fuso.ts";
 
 export const ROTULO_DA_FORMA: Record<FormaDoLancamento, string> = {
   pix: "PIX",
@@ -186,7 +186,7 @@ export function eventosPorDia<T extends { em: string }>(eventos: readonly T[], h
   const diaDeOntem = ontem.toISOString().slice(0, 10);
   const grupos = new Map<string, T[]>();
   for (const evento of eventos) {
-    const dia = diaDoIso(evento.em);
+    const dia = diaDaPessoa(evento.em);
     grupos.set(dia, [...(grupos.get(dia) ?? []), evento]);
   }
   return [...grupos.entries()].map(([dia, itens]) => ({ dia, rotulo: dia === hoje ? "Hoje" : dia === diaDeOntem ? "Ontem" : diaLegivelDoIso(dia), itens }));

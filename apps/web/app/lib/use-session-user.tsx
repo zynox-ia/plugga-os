@@ -1,11 +1,19 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { SessionUser } from "@plugga/shared";
+
+import { definirFuso, fusoDetectado } from "./fuso";
 
 export type { SessionUser };
 
-export type SessaoAtual = { usuario: SessionUser | null; carregando: boolean };
+export type SessaoAtual = {
+  usuario: SessionUser | null;
+  carregando: boolean;
+  /** Lê a sessão de novo, depois de a pessoa mudar o próprio perfil. */
+  recarregar: () => void;
+};
 
 const SessaoContext = createContext<SessaoAtual | null>(null);
 
@@ -17,6 +25,8 @@ const SessaoContext = createContext<SessaoAtual | null>(null);
 function useBuscaSessao(enabled: boolean): SessaoAtual {
   const [usuario, setUsuario] = useState<SessionUser | null>(null);
   const [carregando, setCarregando] = useState(enabled);
+  const [leitura, setLeitura] = useState(0);
+  const recarregar = useCallback(() => setLeitura((n) => n + 1), []);
 
   useEffect(() => {
     if (!enabled) return;
@@ -37,9 +47,9 @@ function useBuscaSessao(enabled: boolean): SessaoAtual {
     return () => {
       ativo = false;
     };
-  }, [enabled]);
+  }, [enabled, leitura]);
 
-  return { usuario, carregando };
+  return { usuario, carregando, recarregar };
 }
 
 /**
@@ -50,6 +60,14 @@ function useBuscaSessao(enabled: boolean): SessaoAtual {
  */
 export function SessionUserProvider({ children }: { children: ReactNode }) {
   const sessao = useBuscaSessao(true);
+  const router = useRouter();
+  const { usuario } = sessao;
+  const preferido = usuario ? usuario.fusoHorario ?? null : undefined;
+  // O fuso do perfil vale; sem escolha, o do navegador. Só redesenha a tela quando ele muda de verdade.
+  useEffect(() => {
+    if (preferido === undefined) return;
+    if (definirFuso(preferido ?? fusoDetectado())) router.refresh();
+  }, [preferido, router]);
   return <SessaoContext.Provider value={sessao}>{children}</SessaoContext.Provider>;
 }
 

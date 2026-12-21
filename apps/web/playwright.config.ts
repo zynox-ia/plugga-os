@@ -25,6 +25,8 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3000",
+    // Sem fuso escolhido no perfil, a tela segue o navegador: fixo aqui para a suíte dar o mesmo resultado em qualquer máquina.
+    timezoneId: "America/Manaus",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },

@@ -39,22 +39,6 @@ export const PAPEL_DESCRICAO: Record<PapelDaEquipe, string> = {
   membro: "Acesso operacional restrito aos departamentos e telas específicas liberadas para a função.",
 };
 
-export function formatarDataHora(iso: string): string {
-  try {
-    const data = new Date(iso);
-    if (isNaN(data.getTime())) return iso;
-    return data.toLocaleDateString("pt-BR", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return iso;
-  }
-}
-
 export function departamentoLabel(departamento: DepartamentoId): string {
   return DEPARTAMENTOS.find((entrada) => entrada.id === departamento)?.label ?? departamento;
 }

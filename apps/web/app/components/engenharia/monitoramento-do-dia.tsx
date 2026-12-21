@@ -5,9 +5,10 @@ import { Activity, Check, CircleAlert, Clock, Eye, Monitor, Paperclip, TriangleA
 import Link from "next/link";
 import { useState, type CSSProperties, type FormEvent } from "react";
 
+import { horaDaPessoa } from "../../lib/fuso";
 import { lerErro } from "../../lib/clientes";
 import { diaPorExtenso } from "../../lib/engenharia";
-import { horarioEmManaus, hrefDasOrdens } from "../../lib/ordens-de-servico";
+import { hrefDasOrdens } from "../../lib/ordens-de-servico";
 import {
   contagemDeUsinas,
   kwpLegivel,
@@ -78,7 +79,7 @@ export function MonitoramentoDoDiaView({ dia, aoConferir }: { dia: Monitoramento
             return <li key={x.usinaId}><Icone size={14} aria-hidden="true" /><span><strong>{x.usina}</strong><small>{ROTULO_DA_SITUACAO_DO_MONITORAMENTO[x.situacao]}{x.ordem ? <> · <Link href={hrefDasOrdens({ visao: "cards" }, x.ordem.id)}>{x.ordem.codigo}</Link></> : null}</small></span></li>;
           })}</ul> : <p className={styles.usinasDoCard} title={c.usinas.map((u) => u.cliente).join(", ")}>{conf ? `${contagemDeUsinas(conf.normais)} ${conf.normais === 1 ? "normal" : "normais"}` : c.usinas.map((u) => u.cliente).join(", ")}</p>}
           <footer className={styles.cardRodape}>
-            <span className={styles.duasLinhas}><span>{conf ? horarioEmManaus(conf.conferida.em) : "Pendente"}</span><small>{conf ? "conferida" : "conferir hoje"}</small></span>
+            <span className={styles.duasLinhas}><span>{conf ? horaDaPessoa(conf.conferida.em) : "Pendente"}</span><small>{conf ? "conferida" : "conferir hoje"}</small></span>
             <span className={styles.espaco} />
             {conf ? <>
               <a href={urlDaApi(conf.print.url)} target="_blank" rel="noopener noreferrer" className={styles.anexo} aria-label={`Print da conferência de ${c.plataforma.nome}`} title="Ver o print"><Paperclip size={14} aria-hidden="true" /></a>

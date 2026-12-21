@@ -27,11 +27,11 @@ import {
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
+import { horaDaPessoa } from "../../lib/fuso";
 import { enviar } from "../../lib/clientes";
 import { dataEmManaus, diaLegivel, hojeEmManaus, numeroDoPedido, ROTULO_DA_EMPRESA, ROTA_COMPRAS, valorEmReais } from "../../lib/compras";
 import { competenciaLegivel, prazoDoLancamento } from "../../lib/financeiro";
 import { acaoPrincipal, eventosPorDia, resumoDaTrilhaDoLancamento, ROTULO_DA_FORMA, ROTULO_DO_ANEXO, trilhaDoLancamento } from "../../lib/ficha-do-lancamento";
-import { horaEmManaus } from "../../lib/ficha-do-pedido";
 import estilosFicha from "../compras/ficha-do-pedido.module.css";
 import { FecharModal, Modal } from "../modal";
 import detalhes from "../pipelines/detalhes-do-lead-modal.module.css";
@@ -341,7 +341,7 @@ function BotaoPrincipal({ acao, rotulo, formId, ocupado, aoAgir, aoAbrir }: {
 function LinhaDoTempoDoLancamento({ l, hoje }: { l: Lancamento; hoje: string }) {
   const dias = eventosPorDia(l.linhaDoTempo, hoje);
   return <div className={estilosFicha.secao}>
-    <div className={estilosFicha.barra}><div><h3>Linha do tempo</h3><p>Quem fez o quê, com data e hora de Manaus.</p></div></div>
+    <div className={estilosFicha.barra}><div><h3>Linha do tempo</h3><p>Quem fez o quê, com data e hora.</p></div></div>
     <section className={`${historico.historico} ${styles.linhaDoTempo}`} aria-label="Linha do tempo do lançamento">
       {dias.map((grupo) => <section key={grupo.dia} className={historico.historicoDia} aria-label={grupo.rotulo}>
         <h3 className={historico.historicoData}>{grupo.rotulo}</h3>
@@ -351,7 +351,7 @@ function LinhaDoTempoDoLancamento({ l, hoje }: { l: Lancamento; hoje: string }) 
             const quem = evento.por?.nome ?? null;
             return <li key={`${evento.em}-${evento.tipo}-${i}`} className={historico.historicoEvento}>
               <span className={historico.historicoIcone} aria-hidden="true"><Icone size={16} /></span>
-              <time className={historico.historicoHora} dateTime={evento.em}>{horaEmManaus(evento.em)}</time>
+              <time className={historico.historicoHora} dateTime={evento.em}>{horaDaPessoa(evento.em)}</time>
               <div className={historico.historicoConteudo}>
                 <div className={historico.historicoLinha}>
                   <span className={historico.historicoAvatar} aria-hidden="true">{quem ? iniciais(quem) : <UserRound size={13} />}</span>

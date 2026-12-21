@@ -5,8 +5,9 @@ import { ArrowRight, History, Package } from "lucide-react";
 import Link from "next/link";
 import { Fragment, type CSSProperties } from "react";
 
+import { horaDaPessoa } from "../../lib/fuso";
 import { numeroDoPedido, valorEmReais } from "../../lib/compras";
-import { deltaDaMovimentacao, diaPorExtenso, horaEmManaus, primeiroNome, qtd, qtdComSinal, rotuloDoDia } from "../../lib/estoque";
+import { deltaDaMovimentacao, diaPorExtenso, primeiroNome, qtd, qtdComSinal, rotuloDoDia } from "../../lib/estoque";
 import { hrefDoPedido, partesDaOrigem, type AcessoDoEstoque, type ParteDaOrigem } from "../../lib/estoque-acesso";
 import { EmpresaComPonto } from "../suprimentos/empresa";
 import { Button, Dialog } from "../ui";
@@ -29,7 +30,7 @@ export function MovimentacoesDoEstoque({ dias, hoje, acesso, aoAbrir }: { dias: 
         <ul>{g.movimentacoes.map((m) => {
           const Icone = ICONE_DO_TIPO[m.tipo];
           const tipo = rotulosDoTipoDeMovimentacao[m.tipo];
-          const hora = horaEmManaus(m.registradaEm);
+          const hora = horaDaPessoa(m.registradaEm);
           return <li key={m.id} className={`${styles.movLinha} ${styles.entra}`} style={{ "--i": indice++ } as CSSProperties}>
             <button type="button" className={styles.movAlvo} onClick={() => aoAbrir(m)}
               aria-label={`${tipo} de ${m.item.nome}, ${qtdComSinal(m)}, ${diaPorExtenso(m.data)}. Ver detalhes`} />
@@ -57,7 +58,7 @@ export function DetalheDaMovimentacao({ m, acesso, aoFechar, aoVerItem }: { m: M
   const rotuloDoTexto = m.tipo === "entrada" ? "Origem" : m.tipo === "ajuste" ? "Motivo" : "Destino";
   const texto = m.tipo === "ajuste" ? m.observacao ?? m.origemOuDestino : <Vinculos partes={partesDaOrigem(m, acesso)} />;
   const pedidoHref = m.pedido ? hrefDoPedido(m.pedido.id, acesso) : null;
-  return <Dialog title={`${tipo} · ${m.item.nome}`} description={`${diaPorExtenso(m.data)} às ${horaEmManaus(m.registradaEm)}${m.registradaPor ? ` · ${m.registradaPor.nome}` : ""}`}
+  return <Dialog title={`${tipo} · ${m.item.nome}`} description={`${diaPorExtenso(m.data)} às ${horaDaPessoa(m.registradaEm)}${m.registradaPor ? ` · ${m.registradaPor.nome}` : ""}`}
     icon={<Icone size={20} />} onClose={aoFechar} cancelText="Fechar"
     footer={<Button icon={<Package size={16} />} onClick={() => aoVerItem(m.item.id)}>Ver item</Button>}>
     <div className={`ui-dialog-form ${styles.movDetalhe}`}>

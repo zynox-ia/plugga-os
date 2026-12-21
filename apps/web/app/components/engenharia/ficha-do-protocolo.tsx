@@ -4,9 +4,9 @@ import { agenciaVirtualUrlSchema, protocoloEncerrado, type OpcoesDosProtocolosRe
 import { CalendarClock, Check, CheckCircle2, CircleAlert, ExternalLink, FileCheck, History, LayoutGrid, Pencil, Plus, TriangleAlert, UserRound, X, type LucideIcon } from "lucide-react";
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 
+import { horaDaPessoa } from "../../lib/fuso";
 import { enviar } from "../../lib/clientes";
 import { dataEmManaus, diaLegivel, ROTULO_DA_EMPRESA } from "../../lib/compras";
-import { horaEmManaus } from "../../lib/ficha-do-pedido";
 import { eventosPorDia } from "../../lib/ordens-de-servico";
 import {
   corpoDaVerificacao,
@@ -242,7 +242,7 @@ export function FichaDoProtocolo({ protocolo: inicial, opcoes, hoje, aoFechar, a
                     const detalhe = e.h ? [e.h.acaoPendente ? `Pendência: ${e.h.acaoPendente}` : null, e.h.nota, e.h.proximaVerificacao ? `Próxima verificação: ${diaLegivel(e.h.proximaVerificacao)}` : null].filter(Boolean).join(" · ") : null;
                     return <li key={e.id} className={historico.historicoEvento}>
                       <span className={historico.historicoIcone} aria-hidden="true"><Icone size={16} /></span>
-                      <time className={historico.historicoHora} dateTime={e.em}>{horaEmManaus(e.em)}</time>
+                      <time className={historico.historicoHora} dateTime={e.em}>{horaDaPessoa(e.em)}</time>
                       <div className={historico.historicoConteudo}>
                         <div className={historico.historicoLinha}>
                           <span className={historico.historicoAvatar} aria-hidden="true">{e.por ? iniciais(e.por.nome) : <UserRound size={13} />}</span>

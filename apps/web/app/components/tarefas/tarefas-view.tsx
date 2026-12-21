@@ -8,6 +8,7 @@ import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNo
 import {
   hrefDeTarefas,
   ordenarOcorrencias,
+  recorrenciaNoFusoDaPessoa,
   ROTULO_DO_PERIODO_DE_TAREFAS,
   temFiltroNasTarefas,
   textoDoProgresso,
@@ -138,7 +139,7 @@ export function TarefasView({ config, filtros, resposta, opcoes, acoesDoCabecalh
     {config.nota ? <p className={styles.nota}><Info size={14} aria-hidden="true" /><span>{config.nota}</span></p> : null}
 
     {criando && opcoes ? <NovaTarefa departamento={config.departamento} opcoes={opcoes} exemplo={config.exemplo} empresaInicial={filtros.empresa} hoje={hoje} aoCancelar={() => setCriando(false)}
-      aoCriar={(t) => { setCriando(false); setAviso(`Tarefa criada: ${t.titulo} (${t.recorrenciaTexto}).`); router.refresh(); }} /> : null}
+      aoCriar={(t) => { setCriando(false); setAviso(`Tarefa criada: ${t.titulo} (${recorrenciaNoFusoDaPessoa(t.recorrenciaTexto, hoje)}).`); router.refresh(); }} /> : null}
     {concluindo ? <ConcluirTarefa departamento={config.departamento} ocorrencia={concluindo} aoCancelar={() => setConcluindo(null)}
       aoConcluir={(o) => { setConcluindo(null); setAviso(`Tarefa concluída: ${o.titulo}.`); router.refresh(); }} /> : null}
     {aberta ? <DetalheDaTarefa key={aberta.id} departamento={config.departamento} ocorrencia={aberta} hoje={hoje} aoFechar={() => setAberta(null)}

@@ -5,8 +5,9 @@ import { Activity, ArrowRight, FileCheck, LayoutGrid, Monitor, Pencil, Plus, Sun
 import Link from "next/link";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 
+import { horaDaPessoa } from "../../lib/fuso";
 import { dataEmManaus, diaLegivel, ROTULO_DA_EMPRESA } from "../../lib/compras";
-import { horarioEmManaus, hrefDasOrdens, ROTULO_DA_SITUACAO, ROTULO_DO_TIPO } from "../../lib/ordens-de-servico";
+import { hrefDasOrdens, ROTULO_DA_SITUACAO, ROTULO_DO_TIPO } from "../../lib/ordens-de-servico";
 import { hrefDosProtocolos, prazoDoProtocolo, ROTULO_DA_SITUACAO_DO_PROTOCOLO, ROTULO_DO_TIPO_DE_PROTOCOLO, textoDaVerificacao } from "../../lib/protocolos";
 import { kwpLegivel, ROTULO_DA_SITUACAO_DO_MONITORAMENTO, rotuloDaUc } from "../../lib/usinas";
 import fichaCompras from "../compras/ficha-do-pedido.module.css";
@@ -111,7 +112,7 @@ export function FichaDaUsina({ usina: inicial, plataformas, hoje, prazoSugerido,
               : <ul className={styles.historico}>{u.monitoramento.map((m) => <li key={m.dia} data-situacao={m.situacao}>
                 <span className={styles.diaDoHistorico}>{diaLegivel(m.dia)}</span>
                 <span className={styles.situacaoFeita} data-situacao={m.situacao}>{ROTULO_DA_SITUACAO_DO_MONITORAMENTO[m.situacao]}</span>
-                <span className={styles.textoDoHistorico}>{m.nota ?? ""}{m.ordem ? <> · <Link href={hrefDasOrdens({ visao: "cards" }, m.ordem.id)}>{m.ordem.codigo}</Link></> : null}<small>{horarioEmManaus(m.conferido.em)}{m.conferido.por ? ` · ${m.conferido.por.nome}` : ""}</small></span>
+                <span className={styles.textoDoHistorico}>{m.nota ?? ""}{m.ordem ? <> · <Link href={hrefDasOrdens({ visao: "cards" }, m.ordem.id)}>{m.ordem.codigo}</Link></> : null}<small>{horaDaPessoa(m.conferido.em)}{m.conferido.por ? ` · ${m.conferido.por.nome}` : ""}</small></span>
               </li>)}</ul>}
           </div> : null}
           {aba === "os" ? <div className={fichaCompras.secao}>

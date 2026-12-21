@@ -5,7 +5,8 @@ import { BriefcaseBusiness, ClipboardList, Check, Mail, Phone, Plus, Sparkles, T
 import { useEffect, useId, useState } from "react";
 import { cargaParaRender, iniciarCarga, type Carga } from "../../lib/carga-por-chave";
 import { ROTULO_ORIGEM, telefoneFormatado } from "../../lib/clientes";
-import { FUSO_HORARIO, formatarBRL, formatarData, formatarDiaMes, formatarNumero } from "../../lib/format";
+import { formatarBRL, formatarData, formatarNumero } from "../../lib/format";
+import { formatadorNoFuso } from "../../lib/fuso";
 import { diasNaEtapa, estaParado } from "../../lib/negocios";
 import { listarProjetosSolaresDoLead, ROTULO_INSTALACAO_SOLAR } from "../../lib/projetos-solares-lead";
 import { displayDate } from "../ui/date-value";
@@ -13,14 +14,15 @@ import { AcoesDoProcessoSolar } from "./acoes-do-processo-solar";
 import type { ControleAtividadesDoNegocio } from "./use-atividades-do-negocio";
 import visao from "./visao-geral-do-lead.module.css";
 
-const formatoHora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: FUSO_HORARIO });
+const formatoDia = formatadorNoFuso("pt-BR", { day: "2-digit", month: "2-digit" });
+const formatoHora = formatadorNoFuso("pt-BR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 /** `12/12 às 14:30` (fuso de Manaus). */
 function diaEHora(valor: string | null | undefined): string {
   if (!valor) return "—";
   const data = new Date(valor);
   if (Number.isNaN(data.getTime())) return "—";
-  return `${formatarDiaMes(data)} às ${formatoHora.format(data)}`;
+  return `${formatoDia.format(data)} às ${formatoHora.format(data)}`;
 }
 
 /** Lê uma lista do negócio só quando `habilitado`; falha vira "erro" e o campo mostra que não foi possível consultar. */

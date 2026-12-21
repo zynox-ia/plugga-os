@@ -6,11 +6,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
+import { horaDaPessoa } from "../../lib/fuso";
 import { hrefDaConciliacao, periodoDoMes, ROTA_CONCILIACAO } from "../../lib/conciliacao";
 import { contasDaTela, saldoDaConta } from "../../lib/configuracoes-do-financeiro";
 import { ROTULO_DA_EMPRESA, valorCurto, valorEmReais } from "../../lib/compras";
 import { FILTRO_DO_CARD, hrefDaVisaoGeralDoFinanceiro, hrefDosLancamentos, competenciaLegivel } from "../../lib/financeiro";
-import { horarioEmManaus } from "../../lib/ordens-de-servico";
 import { hrefDeTarefas } from "../../lib/tarefas";
 import estilosClientes from "../clientes/tela-clientes.module.css";
 import estilosPipelines from "../pipelines/tela-pipelines.module.css";
@@ -287,7 +287,7 @@ export function VisaoGeralDoFinanceiroView({ hoje, empresa, resumo, alcance, ger
             <Link href={hrefTarefas} className={`${styles.linha} ${styles.linhaSimples}`}>
               <span className={styles.marca} aria-hidden="true"><Clock size={15} /></span>
               <span className={styles.texto}><strong>{tarefa.titulo}</strong></span>
-              <span className={styles.lado}><small>{primeiroNome(tarefa.responsavel.nome)} · {horarioEmManaus(tarefa.prazoEm)}</small></span>
+              <span className={styles.lado}><small>{primeiroNome(tarefa.responsavel.nome)} · {horaDaPessoa(tarefa.prazoEm)}</small></span>
             </Link>
           </li>)}</ul> : null}
         </Bloco>

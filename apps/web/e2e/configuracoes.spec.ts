@@ -226,42 +226,117 @@ test("Integrações: cartões do Figma, aviso no que ainda não conecta e nada d
   expect(await page.locator("main img").evaluateAll((imagens) => imagens.every((img) => (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
 });
 
-test("Perfil agrupa os dados em um cartão responsivo e preserva a consulta da conta", async ({ page, request }) => {
-  const response = await request.get("/api/auth/me");
-  expect(response.status()).toBe(200);
-  const user = await response.json();
-  const name = "Alexandre de Oliveira Albuquerque da Silva e Souza";
-  const email = `alexandre.${"a".repeat(40)}@departamento.example.test`;
-  await page.route("**/api/auth/me", (route) => route.fulfill({ json: { ...user, name, email } }));
-  for (const viewport of [{ width: 1366, height: 960 }, { width: 320, height: 844 }]) {
-    await page.setViewportSize(viewport);
-    await page.goto("/configuracoes?aba=perfil");
-    const identity = page.getByRole("region", { name: "Identificação e contato", exact: true });
-    const profile = page.getByRole("region", { name: "Informações pessoais", exact: true });
-    const nameField = profile.getByLabel("Nome Completo", { exact: true });
-    const emailField = profile.getByLabel("E-mail", { exact: true });
-    const phoneField = profile.getByLabel("Celular / WhatsApp", { exact: true });
-    await expect(nameField).toHaveValue(name);
-    await expect(emailField).toHaveValue(email);
-    await expect(nameField).toHaveAttribute("readonly", "");
-    await expect(emailField).toHaveAttribute("readonly", "");
-    await expect(phoneField).toBeDisabled();
-    await expect(profile.getByRole("button", { name: "Salvar perfil", exact: true })).toBeDisabled();
-    await expect(identity.getByText(name, { exact: true })).toBeVisible();
-    await expect(profile.getByRole("alert")).toHaveCount(0);
-    await expect(profile.locator('input[type="file"]')).toHaveCount(0);
-    const emailBox = await emailField.boundingBox();
-    const phoneBox = await phoneField.boundingBox();
-    if (viewport.width > 767) {
-      expect(Math.abs(emailBox!.y - phoneBox!.y)).toBeLessThan(2);
-      expect(phoneBox!.x).toBeGreaterThanOrEqual(emailBox!.x + emailBox!.width);
-    } else {
-      expect(phoneBox!.y).toBeGreaterThan(emailBox!.y);
+type PerfilDeTeste = { name: string; email: string; celular: string | null; cargo: string | null; fusoHorario: string | null; fotoEm: string | null };
+
+/** O perfil em memória: o teste não muda a conta local de quem está rodando a suíte. */
+async function perfilSimulado(page: Page, inicial: Partial<PerfilDeTeste> = {}) {
+  const perfil: PerfilDeTeste = { name: "Ana Lima", email: "ana@example.com", celular: null, cargo: "Comercial", fusoHorario: null, fotoEm: null, ...inicial };
+  const pedidos: { metodo: string; caminho: string; corpo?: unknown }[] = [];
+  const base = await (await page.request.get("/api/auth/me")).json();
+  await page.route("**/api/auth/me", (rota) => rota.fulfill({ json: { ...base, name: perfil.name, email: perfil.email, fusoHorario: perfil.fusoHorario, fotoEm: perfil.fotoEm } }));
+  await page.route("**/api/auth/perfil", (rota) => {
+    if (rota.request().method() === "PUT") {
+      const corpo = rota.request().postDataJSON() as Partial<PerfilDeTeste>;
+      pedidos.push({ metodo: "PUT", caminho: "perfil", corpo });
+      Object.assign(perfil, corpo);
     }
-    expect(await profile.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-    await page.getByRole("tabpanel").focus();
-    await page.keyboard.press("Tab");
-    await expect(nameField).toBeFocused();
-    expect(await nameField.evaluate((node) => getComputedStyle(node.parentElement!).outlineStyle)).toBe("solid");
+    return rota.fulfill({ json: perfil });
+  });
+  const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await page.route("**/api/auth/perfil/foto*", (rota) => {
+    const metodo = rota.request().method();
+    if (metodo === "GET") return rota.fulfill({ contentType: "image/png", body: pixel });
+    pedidos.push({ metodo, caminho: "foto" });
+    perfil.fotoEm = metodo === "PUT" ? "2026-12-21T12:00:00.000Z" : null;
+    return rota.fulfill({ json: perfil });
+  });
+  return { perfil, pedidos, pixel };
+}
+
+test("Perfil: Adicionar leva ao campo, valida o celular, salva e volta à consulta com o e-mail bloqueado", async ({ page }) => {
+  const { pedidos } = await perfilSimulado(page);
+  await page.goto("/configuracoes?aba=perfil");
+  const completo = page.getByRole("region", { name: "Perfil completo", exact: true });
+  const dados = page.getByRole("region", { name: "Informações pessoais", exact: true });
+  await expect(completo.getByText("75%")).toBeVisible();
+  await dados.getByRole("button", { name: "Adicionar celular e whatsapp" }).click();
+  const celular = dados.getByLabel("Celular e WhatsApp");
+  await expect(celular).toBeFocused();
+  await expect(dados.getByLabel("E-mail")).toBeDisabled();
+  await celular.fill("9298");
+  await page.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(page.getByText("Informe o DDD e o número.")).toBeVisible();
+  expect(pedidos).toHaveLength(0);
+  await celular.fill("92981234567");
+  await expect(celular).toHaveValue("(92) 98123-4567");
+  await page.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(dados.getByText("(92) 98123-4567")).toBeVisible();
+  await expect(completo.getByText("100%")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Editar perfil" })).toBeFocused();
+  expect(pedidos).toEqual([{ metodo: "PUT", caminho: "perfil", corpo: { name: "Ana Lima", celular: "92981234567", cargo: "Comercial", fusoHorario: null } }]);
+});
+
+test("Perfil: Cancelar descarta tudo; a foto só é enviada ao salvar e aparece no menu lateral", async ({ page }) => {
+  const { pedidos, pixel } = await perfilSimulado(page);
+  await page.goto("/configuracoes?aba=perfil");
+  const identificacao = page.getByRole("region", { name: "Identificação e contato", exact: true });
+  const escolher = () => identificacao.locator('input[type="file"]').setInputFiles({ name: "ana.png", mimeType: "image/png", buffer: pixel });
+  await page.getByRole("button", { name: "Editar perfil" }).click();
+  await page.getByLabel("Nome completo").fill("Outro nome");
+  await escolher();
+  await expect(page.getByRole("button", { name: "Remover a foto" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await expect(identificacao.getByRole("heading", { name: "Ana Lima" })).toBeVisible();
+  await expect(identificacao.locator("img")).toHaveCount(0);
+  expect(pedidos).toHaveLength(0);
+
+  await page.getByRole("button", { name: "Editar perfil" }).click();
+  await identificacao.locator('input[type="file"]').setInputFiles({ name: "nota.txt", mimeType: "text/plain", buffer: Buffer.from("texto") });
+  await expect(page.getByRole("alert").filter({ hasText: "Não foi possível abrir essa imagem" })).toBeVisible();
+  await escolher();
+  await page.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(identificacao.getByRole("img", { name: "Foto de Ana Lima" })).toBeVisible();
+  await expect(page.locator(".sidebar-user img")).toBeVisible();
+  expect(pedidos.map((p) => `${p.metodo} ${p.caminho}`)).toEqual(["PUT perfil", "PUT foto"]);
+});
+
+test("Perfil: o fuso começa no do navegador e o escolhido passa a valer nos horários", async ({ page, context }) => {
+  const { pedidos } = await perfilSimulado(page);
+  await page.goto("/configuracoes?aba=perfil");
+  const fuso = page.getByRole("region", { name: "Fuso horário", exact: true });
+  await expect(fuso.getByText("(GMT-04:00) Manaus")).toBeVisible();
+  await expect(fuso.getByText("Detectado pelo navegador")).toBeVisible();
+  await page.getByRole("button", { name: "Editar perfil" }).click();
+  await fuso.getByRole("combobox").click();
+  await page.getByRole("option", { name: "(GMT-03:00) Brasília", exact: true }).click();
+  await page.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(fuso.getByText("Escolhido por você")).toBeVisible();
+  expect(pedidos[0]?.corpo).toMatchObject({ fusoHorario: "America/Sao_Paulo" });
+  await expect.poll(async () => decodeURIComponent((await context.cookies()).find((c) => c.name === "plugga_fuso")?.value ?? "")).toBe("America/Sao_Paulo");
+});
+
+test("Perfil no Figma: duas colunas no computador; no celular, consulta sem os campos e edição sem o cartão de progresso", async ({ page }) => {
+  await perfilSimulado(page, { name: "Alexandre de Oliveira Albuquerque da Silva e Souza", email: `alexandre.${"a".repeat(40)}@departamento.example.test` });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/configuracoes?aba=perfil");
+  const regiao = (name: string) => page.getByRole("region", { name, exact: true });
+  await expect(regiao("Empresa")).toBeVisible();
+  const [dados, completo] = [await regiao("Informações pessoais").boundingBox(), await regiao("Perfil completo").boundingBox()];
+  expect(Math.round(dados!.width)).toBe(720);
+  expect([Math.round(completo!.width), Math.round(completo!.height)]).toEqual([352, 329]);
+  expect(await page.locator('form[aria-label="Perfil"] *').evaluateAll((nos) => nos.filter((no) => [...no.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()))
+    .filter((no) => !/syne|zalando/i.test(getComputedStyle(no).fontFamily.split(",")[0]!)).map((no) => no.textContent))).toEqual([]);
+
+  for (const largura of [390, 320]) {
+    await page.setViewportSize({ width: largura, height: 844 });
+    await expect(regiao("Perfil completo")).toBeVisible();
+    await expect(regiao("Informações pessoais")).toBeHidden();
+    await expect(regiao("Empresa")).toBeHidden();
+    await page.getByRole("button", { name: "Editar perfil" }).click();
+    await expect(regiao("Informações pessoais")).toBeVisible();
+    await expect(regiao("Perfil completo")).toBeHidden();
+    await expect(regiao("Fuso horário").getByRole("combobox")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.getByRole("button", { name: "Cancelar" }).click();
   }
 });

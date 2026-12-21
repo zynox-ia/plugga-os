@@ -22,13 +22,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 
+import { diaDaPessoa, horaDaPessoa } from "../../lib/fuso";
 import { enviar, lerErro } from "../../lib/clientes";
 import { hojeEmManaus, ROTULO_DA_EMPRESA, valorEmReais } from "../../lib/compras";
 import { correcaoDoPar, escopoDoSaldo, hrefDaConciliacao, motivoSemCriacao, opcoesDeCriacao, periodoAceito, problemaDoMotivo, semParDoResumo, type AcessoAosLancamentos, type FiltrosDaConciliacao } from "../../lib/conciliacao";
 import { contasDaTela, detalheDaConta } from "../../lib/configuracoes-do-financeiro";
 import { hrefDosLancamentos } from "../../lib/financeiro";
 import { corpoDaCorrecao, valorEmDigitacao } from "../../lib/ficha-do-lancamento";
-import { horarioEmManaus } from "../../lib/ordens-de-servico";
 import { validarCorpo, type EsquemaDeCorpo } from "../../lib/requisicao";
 import estilosClientes from "../clientes/tela-clientes.module.css";
 import estilosPipelines from "../pipelines/tela-pipelines.module.css";
@@ -95,8 +95,8 @@ function notaDoPar(diaDoExtrato: string, diaDoLancamento: string): string {
 function quandoFoiLido(extratos: ExtratoImportado[], hoje: string): string {
   const recente = [...extratos].sort((a, b) => b.importadoEm.localeCompare(a.importadoEm))[0];
   if (!recente) return "Nenhum extrato neste período";
-  const dia = hojeEmManaus(new Date(recente.importadoEm));
-  const hora = horarioEmManaus(recente.importadoEm);
+  const dia = diaDaPessoa(recente.importadoEm);
+  const hora = horaDaPessoa(recente.importadoEm);
   return dia === hoje ? `Extrato lido hoje, ${hora}` : `Extrato lido em ${diaBarra(dia)}, ${hora}`;
 }
 

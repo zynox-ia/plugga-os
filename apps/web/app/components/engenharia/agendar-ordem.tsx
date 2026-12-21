@@ -5,6 +5,7 @@ import { CalendarCheck, Clock, UserRound, Users } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { diaLegivel } from "../../lib/compras";
+import { paraOFusoDaOperacao } from "../../lib/fuso";
 import { agoraEmManaus, HORARIOS_DE_AGENDAMENTO, problemasDoAgendamento, ROTULO_DO_TIPO } from "../../lib/ordens-de-servico";
 import { CampoDeMenu } from "../suprimentos/menu-com-busca";
 import { Alert, Button, DatePicker, Dialog } from "../ui";
@@ -32,11 +33,12 @@ export function AgendarOrdem({ ordem, opcoes, hoje, aoCancelar, aoAgendar }: {
 
   async function agendar(evento: FormEvent) {
     evento.preventDefault();
-    const problemas = problemasDoAgendamento({ tecnicoId, data, horario }, hoje, agoraEmManaus());
+    const emManaus = paraOFusoDaOperacao({ data, horario });
+    const problemas = problemasDoAgendamento({ tecnicoId, ...emManaus }, hoje, agoraEmManaus());
     setErros(problemas);
     if (Object.values(problemas).some(Boolean)) return;
     setEnviando(true); setFalha(null);
-    const r = await agirNaOrdem(ordem.id, { acao: "agendar", tecnicoId, apoioId: apoioId || null, data, horario });
+    const r = await agirNaOrdem(ordem.id, { acao: "agendar", tecnicoId, apoioId: apoioId || null, ...emManaus });
     setEnviando(false);
     if (r.ok) { aoAgendar(r.dados.codigo); return; }
     setFalha(Object.values(r.erro.porCampo)[0] ? `${r.erro.mensagem} ${Object.values(r.erro.porCampo).join(" ")}` : r.erro.mensagem);

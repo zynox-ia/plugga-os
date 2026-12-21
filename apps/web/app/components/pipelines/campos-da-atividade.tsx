@@ -4,7 +4,8 @@ import type { PipelinePerson } from "@plugga/shared";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { Check, ChevronDown, User, type LucideIcon } from "lucide-react";
 import { useState } from "react";
-import { CampoDeData, hojeEmManaus } from "../ui/campo-de-data";
+import { diaDaPessoa } from "../../lib/fuso";
+import { CampoDeData } from "../ui/campo-de-data";
 import { IconeDoCampo } from "./campos-da-ficha";
 import { atalhosDoPrazo } from "./tarefas-formato";
 import estilos from "./atividades-do-negocio.module.css";
@@ -87,5 +88,5 @@ export function PrazoDaTarefa({ id, valor, aoMudar, desabilitado, invalido }: {
   const dia = valor === DIA_INVALIDO ? "" : valor.slice(0, 10);
   return <CampoDeData id={id} rotulo="Prazo" rotuloDoBotao="Abrir calendário do prazo" rotuloDoPainel="Calendário do prazo" valor={dia}
     aoMudar={(novo, valido) => aoMudar(valido ? novo : DIA_INVALIDO)} desabilitado={desabilitado} invalido={invalido} mostrarErro={false}
-    atalhos={atalhosDoPrazo(hojeEmManaus())} alinhamento="end" />;
+    atalhos={atalhosDoPrazo(diaDaPessoa(new Date().toISOString()))} alinhamento="end" />;
 }

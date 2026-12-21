@@ -1,14 +1,13 @@
 /**
  * Formatador único de moeda, número e datas (US12, T129).
  *
- * Havia cerca de doze cópias de `toLocaleDateString("pt-BR")` espalhadas pelas
- * views. As que não fixavam fuso formatavam no fuso de quem renderizava: o
- * servidor (UTC) e o navegador (qualquer um) discordavam, e um evento às 22h30
- * em Manaus aparecia no dia seguinte. Aqui o fuso é fixo (`America/Manaus`,
- * UTC-4, sem horário de verão), então servidor e navegador sempre concordam.
+ * Só data (`formatarData`, `formatarDiaMes`) sai no dia da operação, Manaus: vencimento e contrato têm
+ * o mesmo dia para todo mundo. Data com hora sai no relógio de quem está usando (`fuso.ts`). Nos dois
+ * casos o fuso é explícito, então servidor e navegador sempre concordam.
  */
+import { formatadorNoFuso, FUSO_DA_OPERACAO } from "./fuso.ts";
 
-export const FUSO_HORARIO = "America/Manaus";
+export const FUSO_HORARIO = FUSO_DA_OPERACAO;
 const LOCALE = "pt-BR";
 const VAZIO = "—";
 
@@ -27,7 +26,7 @@ const formatoData = new Intl.DateTimeFormat(LOCALE, {
   year: "numeric",
   timeZone: FUSO_HORARIO,
 });
-const formatoDataHora = new Intl.DateTimeFormat(LOCALE, {
+const formatoDataHora = formatadorNoFuso(LOCALE, {
   day: "2-digit",
   month: "2-digit",
   year: "numeric",
@@ -35,13 +34,11 @@ const formatoDataHora = new Intl.DateTimeFormat(LOCALE, {
   minute: "2-digit",
   second: "2-digit",
   hourCycle: "h23",
-  timeZone: FUSO_HORARIO,
 });
-const formatoDataHoraCurta = new Intl.DateTimeFormat(LOCALE, {
+const formatoDataHoraCurta = formatadorNoFuso(LOCALE, {
   dateStyle: "short",
   timeStyle: "short",
   hourCycle: "h23",
-  timeZone: FUSO_HORARIO,
 });
 const formatoBRL = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "BRL" });
 const formatoNumero = new Intl.NumberFormat(LOCALE);

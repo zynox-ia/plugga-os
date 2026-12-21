@@ -1,11 +1,11 @@
 import type { ActivityStatus } from "@plugga/shared";
-import { FUSO_HORARIO } from "../../lib/format.ts";
+import { formatadorNoFuso } from "../../lib/fuso.ts";
 
-const partesDoPrazo = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: FUSO_HORARIO, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+const partesDoPrazo = formatadorNoFuso("pt-BR", {
+  day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
 
-/** `18/12 às 14:00`, no fuso de Manaus (Figma 03C). */
+/** `18/12 às 14:00`, no fuso da pessoa (Figma 03C). */
 export function prazoDaTarefa(instante: string): string {
   const data = new Date(instante);
   if (Number.isNaN(data.getTime())) return "—";

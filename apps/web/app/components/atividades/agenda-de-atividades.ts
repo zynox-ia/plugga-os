@@ -1,12 +1,12 @@
 import type { Activity, ActivityType } from "@plugga/shared";
 
+import { formatadorNoFuso, instanteNoFuso } from "../../lib/fuso.ts";
+
 /**
  * Regras puras da tela Atividades (Figma 10A–10J): estado exibido, rótulos,
- * formatação no fuso de Manaus, filtros no cliente e agrupamento por mês.
+ * formatação no fuso da pessoa, filtros no cliente e agrupamento por mês.
  * Nada aqui inventa dado: tudo vem do que a API de atividades já devolve.
  */
-
-export const FUSO_DA_AGENDA = "America/Manaus";
 
 export type EstadoDaAtividade = "pendente" | "atrasada" | "concluida" | "cancelada";
 export type TipoDoFiltro = ActivityType | "todos";
@@ -55,12 +55,12 @@ const DIAS_LONGOS = ["Domingo", "Segunda-feira", "Terça-feira", "Quarta-feira",
 
 export type PartesDoInstante = { ano: number; mes: number; dia: number; hora: number; minuto: number; semana: number };
 
-const formatadorDePartes = new Intl.DateTimeFormat("en-US", {
-  timeZone: FUSO_DA_AGENDA, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", weekday: "short", hourCycle: "h23",
+const formatadorDePartes = formatadorNoFuso("en-US", {
+  year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", weekday: "short", hourCycle: "h23",
 });
 const SEMANA: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
-/** Ano, mês (1–12), dia, hora, minuto e dia da semana (0 = domingo) do instante, no fuso de Manaus. */
+/** Ano, mês (1–12), dia, hora, minuto e dia da semana (0 = domingo) do instante, no fuso da pessoa. */
 export function partesDoInstante(instante: string | Date): PartesDoInstante {
   const data = typeof instante === "string" ? new Date(instante) : instante;
   const partes = formatadorDePartes.formatToParts(data);
@@ -84,7 +84,7 @@ export const mesAbreviadoMaiusculo = (instante: string | Date): string => MESES_
 export const tituloDoMes = (instante: string | Date): string => { const p = partesDoInstante(instante); return `${capitalizar(MESES_LONGOS[p.mes - 1]!)} de ${p.ano}`; };
 const capitalizar = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
-/** Chave AAAA-MM-DD do dia, no fuso de Manaus. */
+/** Chave AAAA-MM-DD do dia, no fuso da pessoa. */
 export function chaveDoDia(instante: string | Date): string {
   const p = partesDoInstante(instante);
   return `${p.ano}-${dois(p.mes)}-${dois(p.dia)}`;
@@ -288,11 +288,10 @@ export function concluidasPorSemana(atividades: readonly Activity[], agora: Date
 /** Negócio parado como o pop-up mostra: título, etapa, responsável e dias sem movimento (a API decide quem está parado). */
 export type NegocioParado = { id: string; titulo: string; etapa: string; responsavel: string; dias: number };
 
-/** Dia e horário das atividades criadas pelo 10I, que não tem campo de data: o próximo dia útil, das 9h às 18h de Manaus. */
+/** Dia e horário das atividades criadas pelo 10I, que não tem campo de data: o próximo dia útil, das 9h às 18h de quem cria. */
 export function proximoDiaUtil(agora: Date): { startsAt: string; dueAt: string } {
   let dia = new Date(agora.getTime() + 86_400_000);
   while (partesDoInstante(dia).semana === 0 || partesDoInstante(dia).semana === 6) dia = new Date(dia.getTime() + 86_400_000);
-  // Manaus é UTC-4 o ano todo (sem horário de verão).
-  const instante = (hora: string) => new Date(`${chaveDoDia(dia)}T${hora}:00-04:00`).toISOString();
+  const instante = (hora: string) => instanteNoFuso(`${chaveDoDia(dia)}T${hora}`).toISOString();
   return { startsAt: instante("09:00"), dueAt: instante("18:00") };
 }

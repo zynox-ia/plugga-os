@@ -1,18 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { alteracoesDoAgendamento, horarioDeManaus, instanteEmManaus, validarHorarioDaAtividade } from "../app/lib/agendamento-atividade.ts";
+import { alteracoesDoAgendamento, horarioDaPessoa, instanteDaPessoa, validarHorarioDaAtividade } from "../app/lib/agendamento-atividade.ts";
 
 test("agenda em Manaus preserva o horário mesmo na virada UTC", () => {
-  assert.equal(instanteEmManaus("2026-11-09T23:30"), "2026-11-10T03:30:00.000Z");
-  assert.equal(horarioDeManaus("2026-11-10T03:30:00.000Z"), "2026-11-09T23:30");
-  assert.equal(horarioDeManaus("2026-11-10T00:15:00+02:00"), "2026-11-09T18:15");
+  assert.equal(instanteDaPessoa("2026-11-09T23:30"), "2026-11-10T03:30:00.000Z");
+  assert.equal(horarioDaPessoa("2026-11-10T03:30:00.000Z"), "2026-11-09T23:30");
+  assert.equal(horarioDaPessoa("2026-11-10T00:15:00+02:00"), "2026-11-09T18:15");
 });
 
 test("recusa dias impossíveis e horário incompleto, sem normalizar silenciosamente", () => {
   for (const valor of ["2026-02-29T10:00", "2028-04-31T10:00", "2026-11-09T24:00", "2026-11-09T10:60", "2026-11-09", "", "2026-11-09T10:00Z"]) {
-    assert.equal(instanteEmManaus(valor), null, valor);
+    assert.equal(instanteDaPessoa(valor), null, valor);
   }
-  assert.equal(instanteEmManaus("2028-02-29T00:00"), "2028-02-29T04:00:00.000Z");
+  assert.equal(instanteDaPessoa("2028-02-29T00:00"), "2028-02-29T04:00:00.000Z");
 });
 
 test("prazo opcional usa o agendamento e prazo anterior é recusado", () => {

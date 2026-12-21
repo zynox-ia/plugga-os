@@ -4,6 +4,7 @@ import { fechadaPeloPortaoDasPropostas, podeAbrirPagina } from "./app/lib/acesso
 
 import { buildContentSecurityPolicy } from "./app/lib/content-security-policy";
 import { apiBaseUrl } from "./app/lib/env-runtime";
+import { COOKIE_DO_FUSO, fusoValido, VALIDADE_DO_COOKIE_DO_FUSO } from "./app/lib/fuso";
 import { shouldBypassSessionCheck } from "./app/lib/public-paths";
 import { CABECALHO_DO_CAMINHO, decidirPagina, lerSessaoDaApi, PRAZO_DA_SESSAO_MS, ROTA_DE_API_INDISPONIVEL } from "./app/lib/sessao-do-middleware";
 
@@ -35,7 +36,11 @@ function gerarNonce(): string {
  * segunda cópia, o servidor não veria o nonce e os scripts do próprio Next.js
  * quebrariam sob o CSP que acabamos de mandar ao navegador.
  */
-function proximaComCsp(request: NextRequest): NextResponse {
+function proximaComCsp(request: NextRequest, usuario?: SessionUser): NextResponse {
+  // O fuso escolhido no perfil vale já neste desenho do servidor (o cookie da requisição) e nos próximos (o da resposta).
+  const escolhido = usuario && fusoValido(usuario.fusoHorario) ? usuario.fusoHorario : null;
+  const trocarFuso = escolhido !== null && request.cookies.get(COOKIE_DO_FUSO)?.value !== escolhido;
+  if (trocarFuso) request.cookies.set(COOKIE_DO_FUSO, escolhido);
   const nonce = gerarNonce();
   const csp = buildContentSecurityPolicy(nonce, process.env.NODE_ENV === "production");
 
@@ -46,6 +51,7 @@ function proximaComCsp(request: NextRequest): NextResponse {
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
+  if (trocarFuso) response.cookies.set(COOKIE_DO_FUSO, escolhido, { path: "/", maxAge: VALIDADE_DO_COOKIE_DO_FUSO, sameSite: "lax", secure: request.nextUrl.protocol === "https:" });
   return response;
 }
 
@@ -179,7 +185,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     case "indisponivel":
       return avisoDeIndisponivelComCsp(request);
     default:
-      return proximaComCsp(request);
+      return proximaComCsp(request, leitura.tipo === "autenticado" ? leitura.usuario : undefined);
   }
 }
 

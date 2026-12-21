@@ -256,12 +256,6 @@ export function diaPorExtenso(dia: string): string {
   return `${d.getUTCDate()} de ${MESES_LONGOS[d.getUTCMonth()]} de ${d.getUTCFullYear()}`;
 }
 
-/** Hora de Manaus (UTC−4) de um ISO: "13:35". */
-export function horaEmManaus(iso: string): string {
-  const d = new Date(new Date(iso).getTime() - 4 * 60 * 60 * 1000);
-  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
-}
-
 /** Primeiro nome, para a coluna "Quem". */
 export const primeiroNome = (nome: string | undefined | null): string => nome?.trim().split(/\s+/)[0] ?? "—";
 

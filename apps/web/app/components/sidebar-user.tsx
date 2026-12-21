@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { User } from "lucide-react";
 
+import { fotoDoPerfil } from "../lib/perfil";
 import { useSessionUser } from "../lib/use-session-user";
 import styles from "./shell-figma.module.css";
 
@@ -28,7 +29,7 @@ export function SidebarUser() {
         aria-hidden="true"
         suppressHydrationWarning
       >
-        <User size={18} strokeWidth={1.8} />
+        {exibeUsuario?.fotoEm ? <img src={fotoDoPerfil(exibeUsuario.fotoEm)} alt="" /> : <User size={18} strokeWidth={1.8} />}
       </span>
       <span className={`${styles.sidebarUserInfo} sidebar-user-info`} suppressHydrationWarning>
         <strong className={styles.sidebarUserName} suppressHydrationWarning>

@@ -12,7 +12,6 @@ import {
   diaDaAgenda,
   filtrosAtivosNasOrdens,
   hrefDasOrdens,
-  horarioEmManaus,
   lerFiltrosDasOrdens,
   temFiltroNasOrdens,
   textoDaUsina,
@@ -27,6 +26,7 @@ import {
   quandoNaFicha,
   urlDoArquivoDaOrdem,
 } from "../app/lib/ordens-de-servico.ts";
+import { horaDaPessoa } from "../app/lib/fuso.ts";
 
 const TECNICO = "3f1c1d2e-8a4b-4c5d-9e6f-0a1b2c3d4e5f";
 
@@ -83,9 +83,9 @@ test("dia da agenda: Hoje, Amanhã, dia da semana na semana e dia curto fora del
 });
 
 test("horário e atraso no relógio de Manaus", () => {
-  assert.equal(horarioEmManaus("2026-11-23T12:00:00.000Z"), "08:00");
+  assert.equal(horaDaPessoa("2026-11-23T12:00:00.000Z"), "08:00");
   // 02:30 UTC do dia 24 ainda é 22:30 do dia 23 em Manaus.
-  assert.equal(horarioEmManaus("2026-11-24T02:30:00.000Z"), "22:30");
+  assert.equal(horaDaPessoa("2026-11-24T02:30:00.000Z"), "22:30");
   assert.equal(textoDoAtraso("2026-11-21", "2026-11-23"), "atrasada há 2 dias");
   assert.equal(textoDoAtraso("2026-11-22", "2026-11-23"), "atrasada há 1 dia");
   assert.equal(textoDoAtraso("2026-11-23", "2026-11-23"), "atrasada");

@@ -3,7 +3,7 @@
 import type { Activity, PipelinePerson } from "@plugga/shared";
 import { CalendarDays, Flag, ListTodo, MapPin, Mail, Phone, Plus, Save, Users } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { horarioDeManaus, instanteEmManaus, validarHorarioDaAtividade, type DadosAgendamento, type DadosDoFormulario } from "../../lib/agendamento-atividade";
+import { horarioDaPessoa, instanteDaPessoa, validarHorarioDaAtividade, type DadosAgendamento, type DadosDoFormulario } from "../../lib/agendamento-atividade";
 import type { ErroDoFormulario } from "../../lib/clientes";
 import { DIA_INVALIDO, SeletorDePessoa, SeletorDaTarefa, PrazoDaTarefa, type OpcaoDaTarefa } from "./campos-da-atividade";
 import { AreaDeTexto, CaixaDeTexto, CampoDaFicha } from "./campos-da-ficha";
@@ -36,11 +36,11 @@ export function agendamentoInicial(ownerId: string, atividade?: Activity): Dados
   if (atividade) {
     return {
       type: atividade.type, title: atividade.title, notes: atividade.notes, priority: atividade.priority,
-      ownerId: atividade.currentRound.ownerId, startsAt: horarioDeManaus(atividade.currentRound.startsAt),
-      dueAt: atividade.currentRound.dueAt ? horarioDeManaus(atividade.currentRound.dueAt) : "",
+      ownerId: atividade.currentRound.ownerId, startsAt: horarioDaPessoa(atividade.currentRound.startsAt),
+      dueAt: atividade.currentRound.dueAt ? horarioDaPessoa(atividade.currentRound.dueAt) : "",
     };
   }
-  return { type: "internal_task", title: "", notes: "", priority: "normal", ownerId, startsAt: horarioDeManaus(new Date().toISOString()), dueAt: "" };
+  return { type: "internal_task", title: "", notes: "", priority: "normal", ownerId, startsAt: horarioDaPessoa(new Date().toISOString()), dueAt: "" };
 }
 
 export function validarAgendamento(dados: DadosDoFormulario, pessoas: PipelinePerson[]): Record<string, string> {
@@ -54,8 +54,8 @@ export function validarAgendamento(dados: DadosDoFormulario, pessoas: PipelinePe
 
 export function agendamentoParaEnvio({ dueAt, ...dados }: DadosDoFormulario): DadosAgendamento {
   return {
-    ...dados, type: TIPO_NA_API[dados.type] ?? dados.type, title: dados.title.trim(), notes: dados.notes.trim(), startsAt: instanteEmManaus(dados.startsAt)!,
-    ...(dueAt ? { dueAt: instanteEmManaus(dueAt)! } : {}),
+    ...dados, type: TIPO_NA_API[dados.type] ?? dados.type, title: dados.title.trim(), notes: dados.notes.trim(), startsAt: instanteDaPessoa(dados.startsAt)!,
+    ...(dueAt ? { dueAt: instanteDaPessoa(dueAt)! } : {}),
   };
 }
 
