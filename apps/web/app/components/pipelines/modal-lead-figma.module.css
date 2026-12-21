@@ -647,3 +647,18 @@
     min-width: 0;
   }
 }
+
+/* Prioridade: Plugga/Selo pequeno (Figma 191:25868), o mesmo do cartão. */
+.selo {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 18px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font: 600 10px/16px var(--font-base), sans-serif;
+  vertical-align: middle;
+}
+.selo[data-prioridade="urgente"] { background: #fdecea; color: #b42318; }
+.selo[data-prioridade="medio"] { background: #edfaf5; color: #03654d; }
+.selo[data-prioridade="normal"] { background: #dfefef; color: #465a5a; }

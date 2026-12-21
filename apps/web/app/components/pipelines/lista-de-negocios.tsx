@@ -8,7 +8,7 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type M
 import { formatarBRL } from "../../lib/format";
 import { COREOGRAFIA, useEntrada } from "../../lib/movimento";
 import { diasNaEtapa, podeAtribuirLead } from "../../lib/negocios";
-import { ehRetorno, processoSolarAtivo } from "../../lib/processo-solar";
+import { ehRetorno } from "../../lib/processo-solar";
 import { csvNegocios, filtrarNegociosLista, ordenarNegociosLista, valorPonderadoDoNegocio, type CampoOrdenacaoLista, type SituacaoLista } from "../../lib/negocios/lista-de-negocios";
 import { useSessionUser } from "../../lib/use-session-user";
 import { AlterarResponsavelEmLote } from "./alterar-responsavel-em-lote";
@@ -540,7 +540,6 @@ export function ListaDeNegocios({
         <RetornarEtapaModal
           etapas={pipeline.stages.filter((etapa) => etapa.id === lote.valor).map((etapa) => ({ id: etapa.id, name: etapa.name }))}
           etapaDestinoId={lote.valor}
-          solar={processoSolarAtivo(pipeline)}
           aoConfirmar={async (etapaId, motivo) => {
             const ok = await acoes.emLote(marcados, { type: "stage", stageId: etapaId, note: motivo });
             if (!ok) return "Não foi possível retornar a etapa. Tente de novo.";

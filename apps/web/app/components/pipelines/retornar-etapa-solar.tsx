@@ -5,18 +5,18 @@ import { ArrowLeft, Check, Kanban, MessageSquare } from "lucide-react";
 import { useState } from "react";
 
 import { enviar } from "../../lib/clientes";
-import { etapasAnteriores, processoSolarAtivo } from "../../lib/processo-solar";
+import { etapasAnteriores } from "../../lib/processo-solar";
 import { CampoSolar, SelecaoSolar } from "./campos-solar";
 import { ErroSolar, ModalSolar } from "./modal-solar";
 
 /**
  * Retornar etapa — Figma 245:119415 (desktop) / 245:119495 (mobile).
- * Voltar de etapa exige o motivo (a API recusa o retorno sem `note`), em qualquer pipeline. O Figma só desenha o texto do
- * processo Solar ("A tarefa original será retomada…"); nos demais pipelines o pop-up é o mesmo, sem a descrição.
+ * Voltar de etapa exige o motivo (a API recusa o retorno sem `note`), em qualquer pipeline. O desenho do processo Solar
+ * vale para todos os pipelines (decisão de produto).
  * `aoConfirmar` devolve a mensagem de erro, ou null quando o retorno foi feito.
  */
-export function RetornarEtapaModal({ etapas, etapaDestinoId, solar, aoConfirmar, aoFechar }: {
-  etapas: { id: string; name: string }[]; etapaDestinoId?: string; solar: boolean;
+export function RetornarEtapaModal({ etapas, etapaDestinoId, aoConfirmar, aoFechar }: {
+  etapas: { id: string; name: string }[]; etapaDestinoId?: string;
   aoConfirmar: (etapaId: string, motivo: string) => Promise<string | null>; aoFechar: () => void;
 }) {
   const [destino, setDestino] = useState(etapas.some((etapa) => etapa.id === etapaDestinoId) ? etapaDestinoId! : "");
@@ -33,7 +33,7 @@ export function RetornarEtapaModal({ etapas, etapaDestinoId, solar, aoConfirmar,
   }
 
   return (
-    <ModalSolar titulo="Retornar etapa" descricao={solar ? "A tarefa original será retomada\ncom seu histórico e evidências." : undefined} icone={ArrowLeft} tom="aviso" aoFechar={() => { if (!enviando) aoFechar(); }}
+    <ModalSolar titulo="Retornar etapa" descricao={"A tarefa original será retomada\ncom seu histórico e evidências."} icone={ArrowLeft} tom="aviso" aoFechar={() => { if (!enviando) aoFechar(); }}
       rotuloDaAcao={enviando ? "Retornando…" : "Confirmar retorno"} iconeDaAcao={Check} aoConfirmar={() => void confirmar()} acaoDesabilitada={!destino || !motivo.trim()} ocupado={enviando}>
       {erro ? <ErroSolar>{erro}</ErroSolar> : null}
       <SelecaoSolar rotulo="Retornar para" icone={Kanban} valor={destino} aoAlterar={setDestino} desabilitado={enviando} opcoes={etapas.map((etapa) => ({ value: etapa.id, label: etapa.name }))} />
@@ -48,7 +48,7 @@ export function RetornarEtapaSolar({ pipeline, negocio, etapaDestinoId, origem =
   aoConcluir: (negocio: Deal) => void; aoFechar: () => void;
 }) {
   return (
-    <RetornarEtapaModal etapas={etapasAnteriores(pipeline, negocio.stageId)} etapaDestinoId={etapaDestinoId} solar={processoSolarAtivo(pipeline)} aoFechar={aoFechar}
+    <RetornarEtapaModal etapas={etapasAnteriores(pipeline, negocio.stageId)} etapaDestinoId={etapaDestinoId} aoFechar={aoFechar}
       aoConfirmar={async (stageId, note) => {
         const resposta = await enviar<Deal>(`/api/leads/${negocio.id}/etapa`, "POST", { stageId, version: negocio.version, origin: origem, note });
         if (resposta.ok) { aoConcluir(resposta.dados); return null; }

@@ -119,7 +119,7 @@ export function FiltrosDoFunilModal({ pipeline, negocios, responsaveis, usuarioI
 
         <div className={estilos.corpo}>
           <div className={estilos.par}>
-            <CampoSelecao rotulo="Responsável" icone={Users} valor={rascunho.responsavel} opcoes={pessoas} vazio="Todos" aoMudar={mudar("responsavel")} />
+            <CampoSelecao rotulo="Responsável" icone={Users} valor={rascunho.responsavel} opcoes={pessoas} vazio="Minha equipe" aoMudar={mudar("responsavel")} />
             <CampoSelecao rotulo="Origem" icone={Globe} valor={rascunho.origem} opcoes={origens.map((origem) => ({ valor: origem, rotulo: ROTULO_ORIGEM[origem as keyof typeof ROTULO_ORIGEM] ?? origem })).sort((a, b) => a.rotulo.localeCompare(b.rotulo, "pt-BR"))} vazio="Todas" aoMudar={mudar("origem")} />
           </div>
           <div className={estilos.par}>

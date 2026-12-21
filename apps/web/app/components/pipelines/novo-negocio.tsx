@@ -5,6 +5,7 @@ import {
   cpfValido,
   somenteDigitos,
   type Deal,
+  type DealPriority,
   type DuplicateLeadMatch,
   type Pipeline,
   type PipelinePerson,
@@ -15,6 +16,7 @@ import {
   ChevronDown,
   Check,
   FileText,
+  Flag,
   IdCard,
   Kanban,
   Mail,
@@ -35,7 +37,9 @@ import { enviar, type ErroDoFormulario } from "../../lib/clientes";
 import { EMPRESAS_POR_ID } from "../../lib/organizacao";
 import { FecharModal, Modal } from "../modal";
 import { buscarPossiveisDuplicidades } from "../../lib/duplicidade-de-lead";
+import { ehRetorno, etapasAnteriores } from "../../lib/processo-solar";
 import { PossivelDuplicidade, type CoincidenciaDeLead } from "./possivel-duplicidade";
+import { RetornarEtapaModal } from "./retornar-etapa-solar";
 import styles from "./modal-lead-figma.module.css";
 
 /** Ícone do Figma: traço 1.3 de largura fixa, 20 px nos campos. */
@@ -100,8 +104,8 @@ function Seletor({
   valor: string;
   aoMudar: (valor: string) => void;
   icone: LucideIcon;
-  texto: string;
-  opcoes: { valor: string; rotulo: string; icone: LucideIcon }[];
+  texto: ReactNode;
+  opcoes: { valor: string; rotulo: string; icone: LucideIcon; conteudo?: ReactNode }[];
   recipiente: HTMLElement | null;
   invalido?: boolean;
 }) {
@@ -123,7 +127,7 @@ function Seletor({
             {opcoes.map((opcao) => (
               <SelectPrimitive.Item key={opcao.valor} value={opcao.valor} textValue={opcao.rotulo} className={styles.opcao}>
                 <span className={styles.opcaoIcone}><Icone icone={opcao.icone} tamanho={18} /></span>
-                <SelectPrimitive.ItemText className={styles.opcaoTexto}>{opcao.rotulo}</SelectPrimitive.ItemText>
+                <SelectPrimitive.ItemText className={styles.opcaoTexto}>{opcao.conteudo ?? opcao.rotulo}</SelectPrimitive.ItemText>
                 <SelectPrimitive.ItemIndicator className={styles.opcaoMarca}><Icone icone={Check} tamanho={16} /></SelectPrimitive.ItemIndicator>
               </SelectPrimitive.Item>
             ))}
@@ -144,6 +148,17 @@ function PessoaDoSeletor({ nome, email }: { nome: string; email: string }) {
       </span>
     </span>
   );
+}
+
+const PRIORIDADES: { valor: DealPriority; rotulo: string }[] = [
+  { valor: "urgente", rotulo: "Urgente" },
+  { valor: "medio", rotulo: "Médio" },
+  { valor: "normal", rotulo: "Normal" },
+];
+
+/** Selo de prioridade do cartão (Plugga/Selo pequeno, Figma 191:25868). */
+function SeloDePrioridade({ valor }: { valor: DealPriority }) {
+  return <span className={styles.selo} data-prioridade={valor}>{PRIORIDADES.find((p) => p.valor === valor)?.rotulo}</span>;
 }
 
 function mascaraTelefone(valor: string): string {
@@ -231,6 +246,9 @@ function FormularioLeadModal({
   );
   const [responsavelId, setResponsavelId] = useState(responsavelPadrao());
   const responsavelEfetivo = podeAtribuir ? responsavelId : (negocioInicial?.owner.id ?? usuarioId ?? "");
+  // O Radix não aceita item de valor vazio: "sem" representa negócio sem prioridade.
+  const [prioridade, setPrioridade] = useState<DealPriority | "sem">(negocioInicial?.priority ?? "sem");
+  const [pedindoMotivo, setPedindoMotivo] = useState(false);
 
   const responsavelTriggerRef = useRef<HTMLButtonElement>(null);
   const [containerModal, setContainerModal] = useState<HTMLElement | null>(null);
@@ -246,7 +264,7 @@ function FormularioLeadModal({
     setEtapaId(proximo.stages[0]?.id ?? "");
   }
 
-  async function salvar() {
+  async function salvar(motivoDoRetorno?: string, etapaEscolhida = etapaId): Promise<string | null> {
     const porCampo: Record<string, string> = {};
 
     if (!nomeLead.trim()) porCampo.nomeLead = "Informe o nome do lead.";
@@ -266,7 +284,15 @@ function FormularioLeadModal({
     if (!responsavelEfetivo) porCampo.ownerId = "Escolha o responsável.";
 
     if (Object.keys(porCampo).length > 0) {
-      return setErro({ mensagem: "Confira os campos destacados.", porCampo });
+      setErro({ mensagem: "Confira os campos destacados.", porCampo });
+      return null;
+    }
+
+    // Voltar de etapa no mesmo pipeline pede o motivo antes de gravar qualquer coisa: a API recusa o retorno sem ele.
+    if (negocioInicial && pipelineId === negocioInicial.pipelineId && ehRetorno(pipeline, negocioInicial, etapaId) && !motivoDoRetorno) {
+      setErro(null);
+      setPedindoMotivo(true);
+      return null;
     }
 
     setEnviando(true);
@@ -281,7 +307,7 @@ function FormularioLeadModal({
         const valor = coincidencia === "email" ? emailLimpo : coincidencia === "phone" ? telefoneLead : documentoLead;
         setEnviando(false);
         setDuplicidade({ coincidencia, valor, negocios: achados });
-        return;
+        return null;
       }
     }
 
@@ -301,7 +327,8 @@ function FormularioLeadModal({
       });
       if (!resposta.ok) {
         setEnviando(false);
-        return setErro(resposta.erro);
+        setErro(resposta.erro);
+        return resposta.erro.mensagem;
       }
       atualizado = resposta.dados;
 
@@ -314,25 +341,39 @@ function FormularioLeadModal({
         });
         if (!respTransf.ok) {
           setEnviando(false);
-          return setErro(respTransf.erro);
+          setErro(respTransf.erro);
+          return respTransf.erro.mensagem;
         }
         atualizado = respTransf.dados;
-      } else if (etapaId !== atualizado.stageId) {
+      } else if (etapaEscolhida !== atualizado.stageId) {
         const respEtapa = await enviar<Deal>(`/api/leads/${atualizado.id}/etapa`, "POST", {
-          stageId: etapaId,
+          stageId: etapaEscolhida,
           version: atualizado.version,
           origin: "quadro",
+          ...(motivoDoRetorno ? { note: motivoDoRetorno } : {}),
         });
         if (!respEtapa.ok) {
           setEnviando(false);
-          return setErro(respEtapa.erro);
+          setErro(respEtapa.erro);
+          return respEtapa.erro.mensagem;
         }
         atualizado = respEtapa.dados;
       }
 
+      const novaPrioridade = prioridade === "sem" ? null : prioridade;
+      if (novaPrioridade !== (negocioInicial.priority ?? null)) {
+        const respPrioridade = await enviar<Deal>(`/api/leads/${atualizado.id}/prioridade`, "PATCH", { priority: novaPrioridade });
+        if (!respPrioridade.ok) {
+          setEnviando(false);
+          setErro(respPrioridade.erro);
+          return respPrioridade.erro.mensagem;
+        }
+        atualizado = respPrioridade.dados;
+      }
+
       setEnviando(false);
       aoSalvar(atualizado);
-      return;
+      return null;
     }
 
     const respostaNegocio = await enviar<Deal>("/api/leads", "POST", {
@@ -367,6 +408,7 @@ function FormularioLeadModal({
     } else {
       setErro(respostaNegocio.erro);
     }
+    return null;
   }
 
   const e = erro?.porCampo ?? {};
@@ -589,6 +631,23 @@ function FormularioLeadModal({
                 </SelectPrimitive.Portal>
               </SelectPrimitive.Root>
             </Campo>
+
+            {isEditar ? (
+              <Campo id="lead-prioridade" rotulo="Prioridade">
+                <Seletor
+                  id="lead-prioridade"
+                  valor={prioridade}
+                  aoMudar={(valor) => setPrioridade(valor as DealPriority | "sem")}
+                  icone={Flag}
+                  texto={prioridade === "sem" ? "Sem prioridade" : <SeloDePrioridade valor={prioridade} />}
+                  opcoes={[
+                    { valor: "sem", rotulo: "Sem prioridade", icone: Flag },
+                    ...PRIORIDADES.map((p) => ({ valor: p.valor, rotulo: p.rotulo, icone: Flag, conteudo: <SeloDePrioridade valor={p.valor} /> })),
+                  ]}
+                  recipiente={containerModal}
+                />
+              </Campo>
+            ) : null}
           </div>
         </div>
 
@@ -603,6 +662,15 @@ function FormularioLeadModal({
         </footer>
       </div>
     </Modal>
+    {pedindoMotivo && negocioInicial ? (
+      <RetornarEtapaModal etapas={etapasAnteriores(pipeline, negocioInicial.stageId)} etapaDestinoId={etapaId}
+        aoFechar={() => setPedindoMotivo(false)}
+        aoConfirmar={async (destino, motivo) => {
+          // O destino pode mudar no pop-up; o salvamento usa o que foi escolhido nele.
+          setEtapaId(destino);
+          return salvar(motivo, destino);
+        }} />
+    ) : null}
     {duplicidade ? (
       <PossivelDuplicidade coincidencia={duplicidade.coincidencia} valor={duplicidade.valor} negocios={duplicidade.negocios}
         aoAbrirExistente={aoAbrirExistente ? (negocio) => { setDuplicidade(null); aoFechar(); aoAbrirExistente(negocio); } : undefined}
