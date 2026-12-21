@@ -12,11 +12,12 @@ import estilos from "./modal-de-atividade.module.css";
  */
 export function NegociosParadosPopup({ negocios, carregando, erroDeCarga, aoVoltar }: { negocios: readonly NegocioParado[]; carregando: boolean; erroDeCarga: string | null; aoVoltar: () => void }) {
   const [indisponivel, setIndisponivel] = useState(false);
+  const vazio = !carregando && !erroDeCarga && negocios.length === 0;
   return (
-    <PopupDeConfirmacao tom="aviso" icone={Clock} titulo={carregando || erroDeCarga ? "Negócios parados" : `${negocios.length} ${negocios.length === 1 ? "negócio parado" : "negócios parados"}`}
-      mensagem={<>Sem atividade há mais de 7 dias.<br />Agende um próximo passo para cada um.</>}
-      rotuloDaAcao="Criar atividades" iconeDaAcao={Plus} aoConfirmar={() => setIndisponivel(true)} aoVoltar={aoVoltar}>
-      {carregando ? <p className={estilos.semDadosNoPopup} role="status">Carregando negócios parados…</p> : erroDeCarga ? <p className={estilos.erroDoPopup} role="alert">{erroDeCarga}</p> : (
+    <PopupDeConfirmacao tom="aviso" icone={Clock} titulo={vazio ? "Nenhum negócio parado" : carregando || erroDeCarga ? "Negócios parados" : `${negocios.length} ${negocios.length === 1 ? "negócio parado" : "negócios parados"}`}
+      mensagem={vazio ? "Nenhum negócio aberto está há mais de 7 dias sem atividade." : <>Sem atividade há mais de 7 dias.<br />Agende um próximo passo para cada um.</>}
+      rotuloDaAcao="Criar atividades" iconeDaAcao={Plus} aoConfirmar={() => setIndisponivel(true)} aoVoltar={aoVoltar} acaoDesabilitada={carregando || !!erroDeCarga || vazio}>
+      {carregando ? <p className={estilos.semDadosNoPopup} role="status">Carregando negócios parados…</p> : erroDeCarga ? <p className={estilos.erroDoPopup} role="alert">{erroDeCarga}</p> : vazio ? null : (
       <ul className={estilos.parados} aria-label="Negócios parados" style={{ margin: 0, padding: "12px 14px", listStyle: "none" }}>
         {negocios.map((negocio) => (
           <li key={negocio.id} className={estilos.parado}>

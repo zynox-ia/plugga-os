@@ -1262,6 +1262,9 @@ tbody tr:last-child td { border-bottom: 0; }
 /* Clientes: cadastro único, ficha em modal e contatos (PLU-268) */
 .modal { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; color: var(--ink); background: #F7F9FC; border: 0; border-radius: 20px; box-shadow: 0 30px 80px -20px rgba(15, 41, 74, 0.45); overflow: hidden; }
 .modal--larga { width: min(1080px, calc(100vw - 32px)); }
+/* Modal aberto pelo mouse: o botão que recebe o foco inicial não mostra o anel até a pessoa usar o teclado. */
+.modal[data-sem-anel] :is(button, a):focus-visible { outline: none !important; }
+
 .modal::backdrop { background: rgba(15, 41, 74, 0.45); backdrop-filter: blur(2px); }
 .modal-conteudo { max-height: calc(100dvh - 48px); overflow-y: auto; }
 .modal-topo { position: sticky; top: 0; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 22px 14px; background: #fff; border-bottom: 1px solid var(--line); }
