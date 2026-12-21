@@ -447,3 +447,80 @@ export function fimDoMesEmManaus(agora: Date): string {
 
 /** Primeiro dia do mês de `agora` em Manaus, "aaaa-mm-dd". */
 export const inicioDoMesEmManaus = (agora: Date): string => `${diaEmManaus(agora).slice(0, 7)}-01`;
+
+// ---------------------------------------------------------------- caixa dia a dia (Visão geral)
+
+/** Um dia somado: o valor em aberto que vence nele (`dia` "aaaa-mm-dd"), por tipo. */
+export type VencimentoSomado = { tipo: TipoDeLancamento; dia: string; valor: string };
+
+const emCentavos = (valor: string): number => {
+  const negativo = valor.trim().startsWith("-");
+  const [inteiro = "0", fracao = "0"] = valor.trim().replace("-", "").split(".");
+  const total = Number(inteiro) * 100 + Number(fracao.padEnd(2, "0").slice(0, 2));
+  return negativo ? -total : total;
+};
+const deCentavos = (total: number): string => `${total < 0 ? "-" : ""}${Math.trunc(Math.abs(total) / 100)}.${String(Math.abs(total) % 100).padStart(2, "0")}`;
+
+/** Os dias de `de` a `ate`, inclusive, "aaaa-mm-dd". */
+export function diasEntre(de: string, ate: string): string[] {
+  const [ano, mes, d] = de.split("-").map(Number) as [number, number, number];
+  const dias: string[] = [];
+  for (let n = 0; ; n += 1) {
+    const data = new Date(Date.UTC(ano, mes - 1, d + n)).toISOString().slice(0, 10);
+    if (data > ate) return dias;
+    dias.push(data);
+  }
+}
+
+/**
+ * Monta o "Caixa dia a dia": um ponto para os vencidos (antes de `hoje`), um para `hoje` e um por dia até `ate`.
+ * O saldo de cada ponto é `saldoHoje` mais as entradas menos as saídas até ele (os vencidos entram no primeiro);
+ * só existe para quem alcança os dois tipos, e o último ponto fecha igual ao saldo projetado do resumo.
+ */
+export function montarCaixaDiaADia(
+  somas: readonly VencimentoSomado[],
+  { hoje, ate, saldoHoje, saidas, entradas }: { hoje: string; ate: string; saldoHoje: string | null; saidas: boolean; entradas: boolean },
+): { dias: { dia: string | null; entradas: string | null; saidas: string | null; saldo: string | null }[] } {
+  const pontos: (string | null)[] = [null, ...diasEntre(hoje, ate)];
+  const total = (tipo: TipoDeLancamento, ponto: string | null) =>
+    somas.filter((s) => s.tipo === tipo && (ponto === null ? s.dia < hoje : s.dia === ponto)).reduce((t, s) => t + emCentavos(s.valor), 0);
+  let saldo = saldoHoje === null ? 0 : emCentavos(saldoHoje);
+  return {
+    dias: pontos.map((ponto) => {
+      const entrou = entradas ? total("entrada", ponto) : 0;
+      const saiu = saidas ? total("saida", ponto) : 0;
+      saldo += entrou - saiu;
+      return {
+        dia: ponto,
+        entradas: entradas ? deCentavos(entrou) : null,
+        saidas: saidas ? deCentavos(saiu) : null,
+        saldo: entradas && saidas ? deCentavos(saldo) : null,
+      };
+    }),
+  };
+}
+
+// ---------------------------------------------------------------- lançamento que nasce já pago (Novo lançamento)
+
+export type PlanoDaCriacao = { jaLiquidado: boolean } | { codigo: "ACESSO_NEGADO" | "REQUISICAO_INVALIDA"; mensagem: string; campo?: string };
+
+/**
+ * O "Pago" do Novo lançamento (decisão do André, 21/12/2026): na despesa, cria e já registra o pagamento de hoje, com o comprovante
+ * no mesmo envio e só para quem aprova e paga (a Gerente do Financeiro); na receita, é o recebimento total de hoje, com a mesma
+ * permissão do registro de recebimento e a conta onde entrou. "Pendente" não pede nada. Vale na API, não só na tela.
+ */
+export function planejarCriacao(
+  tipo: TipoDeLancamento,
+  papel: PapelNoFinanceiro,
+  c: { status?: "pendente" | "pago" | undefined; temComprovante: boolean; contaCorrenteId?: string | null | undefined },
+): PlanoDaCriacao {
+  if (c.status !== "pago") return { jaLiquidado: false };
+  if (tipo === "saida") {
+    if (!papel.saidas || !papel.gerente) return { codigo: "ACESSO_NEGADO", mensagem: "Só a Gerente do Financeiro cria a despesa já paga: ela aprova e paga." };
+    if (!c.temComprovante) return { codigo: "REQUISICAO_INVALIDA", mensagem: "Anexe o comprovante: sem ele a despesa não nasce paga.", campo: "arquivo" };
+    return { jaLiquidado: true };
+  }
+  if (!podeExecutar(papel, { tipo: "entrada", etapa: "enviada" }, "registrar_recebimento")) return { codigo: "ACESSO_NEGADO", mensagem: "Registrar o recebimento é de quem tem a tela Contas a receber." };
+  if (!c.contaCorrenteId) return { codigo: "REQUISICAO_INVALIDA", mensagem: "Escolha o banco onde o dinheiro entrou.", campo: "contaCorrenteId" };
+  return { jaLiquidado: true };
+}

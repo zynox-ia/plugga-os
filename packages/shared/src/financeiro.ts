@@ -240,6 +240,8 @@ export const opcoesDoFinanceiroSchema = z.object({
   formasDePagamento: z.array(formaDoLancamentoSchema),
   /** Os projetos ativos das duas empresas, para o campo Projeto (PLU-362). Opcional até a web ler. */
   projetos: z.array(z.object({ id: uuid, nome: z.string(), empresa: companyKeySchema })).optional(),
+  /** As pessoas ativas do Financeiro, para o campo Responsável. Opcional até a web ler. */
+  responsaveis: z.array(z.object({ id: uuid, nome: z.string() })).optional(),
 });
 export type OpcoesDoFinanceiro = z.infer<typeof opcoesDoFinanceiroSchema>;
 
@@ -253,6 +255,24 @@ const valorPositivo = decimalString
 const textoObrigatorio = (max: number) => z.string().trim().min(1).max(max);
 const textoOpcional = (max: number) =>
   z.string().trim().max(max).transform((v) => (v === "" ? null : v)).nullable().optional();
+
+/** Como um lançamento novo nasce na janela "Novo lançamento": pendente (padrão) ou já pago. O atraso é calculado pelo vencimento. */
+export const statusDeCriacao = z.enum(["pendente", "pago"]);
+export type StatusDeCriacao = z.infer<typeof statusDeCriacao>;
+
+/** O corpo do envio com arquivo (multipart) leva o JSON em texto no campo `dados`; sem arquivo, é o JSON de sempre. */
+function comDadosEmTexto<T extends z.ZodType>(schema: T) {
+  return z.preprocess((corpo) => {
+    if (corpo && typeof corpo === "object" && "dados" in corpo && typeof (corpo as { dados: unknown }).dados === "string") {
+      try {
+        return JSON.parse((corpo as { dados: string }).dados) as unknown;
+      } catch {
+        return null;
+      }
+    }
+    return corpo;
+  }, schema);
+}
 
 /** Competência "aaaa-mm" da cobrança. */
 export const competencia = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "competência deve ser aaaa-mm");
@@ -275,9 +295,19 @@ export const criarContaAPagarSchema = z
     observacao: textoOpcional(2000),
     /** O projeto (centro de custo) a que a conta pertence; ativo e da mesma empresa (PLU-362). */
     projetoId: uuid.nullable().optional(),
+    /** Quem responde pelo lançamento; sem ele, vale quem cria. Outra pessoa tem de ser do Financeiro. */
+    responsavelId: uuid.optional(),
+    /**
+     * Como o lançamento nasce. `pago` cria e já registra o pagamento de hoje, com o comprovante no mesmo envio (sem ele, recusa);
+     * só a Gerente do Financeiro. "Em atraso" não se escolhe: é o vencimento que passou sem pagamento.
+     */
+    status: statusDeCriacao.optional(),
   })
   .strict();
 export type CriarContaAPagar = z.infer<typeof criarContaAPagarSchema>;
+
+/** `POST financeiro/lancamentos`: o JSON, ou, no multipart com o comprovante (campo `arquivo`), o JSON em texto no campo `dados`. */
+export const criarContaAPagarCorpoSchema = comDadosEmTexto(criarContaAPagarSchema);
 
 /** Editar antes de pagar. A empresa não muda; `valor` muda pela ação `corrigir_valor`, com motivo. */
 export const editarLancamentoSchema = z
@@ -461,6 +491,8 @@ export const lancamentoResumoSchema = z.object({
   contaCorrente: z.object({ id: uuid, nome: z.string() }).nullable(),
   /** O projeto (centro de custo) do lançamento, quando houver (PLU-362). Opcional até a web ler. */
   projeto: z.object({ id: uuid, nome: z.string() }).nullable().optional(),
+  /** Quem responde pelo lançamento; os anteriores ao campo vêm nulos. Opcional até a web ler. */
+  responsavel: z.object({ id: uuid, nome: z.string() }).nullable().optional(),
   descricao: z.string(),
   valor: z.string(),
   vencimento: diaDoCalendario,
@@ -642,7 +674,15 @@ export const resumoDosLancamentosSchema = z.object({
    */
   saldoProjetado: z.object({ valor: z.string(), saldoNasContas: z.string().nullable(), contasSemSaldoInicial: z.number().int().nonnegative().optional() }).nullable(),
   /** Vencidos de qualquer data, só do que a pessoa alcança; a parte que ela não alcança vem nula. */
-  vencidos: z.object({ valor: z.string(), aReceber: z.string().nullable(), aPagar: z.string().nullable() }),
+  vencidos: z.object({
+    valor: z.string(),
+    aReceber: z.string().nullable(),
+    aPagar: z.string().nullable(),
+    /** Quantas cobranças e contas estão vencidas, e o dia do vencimento mais antigo (Visão geral). Opcionais até a web ler. */
+    quantidadeAReceber: z.number().int().nonnegative().nullable().optional(),
+    quantidadeAPagar: z.number().int().nonnegative().nullable().optional(),
+    maisAntigo: diaDoCalendario.nullable().optional(),
+  }),
 });
 export type ResumoDosLancamentos = z.infer<typeof resumoDosLancamentosSchema>;
 
@@ -696,6 +736,31 @@ export const resumoDosLancamentosRespostaSchema = z.object({
 });
 export type ResumoDosLancamentosResposta = z.infer<typeof resumoDosLancamentosRespostaSchema>;
 
+// ---------------------------------------------------------------- caixa dia a dia (Visão geral)
+
+/** `GET financeiro/caixa-dia-a-dia`: só a empresa recorta, como o resumo. */
+export const caixaDiaADiaQuerySchema = resumoDosLancamentosQuerySchema;
+export type CaixaDiaADiaQuery = ResumoDosLancamentosQuery;
+
+/**
+ * O gráfico "Caixa dia a dia": o que vence em aberto, dia a dia, de hoje até o fim do mês corrente em Manaus, mais o balde
+ * dos vencidos (`dia` nulo, tudo o que venceu antes de hoje). O saldo de cada ponto é o saldo nas contas de hoje mais as
+ * entradas menos as saídas até aquele ponto, os vencidos já dentro do primeiro; o último ponto fecha igual ao saldo
+ * projetado do resumo. O que a pessoa não alcança vem nulo; sem acesso aos dois tipos não há saldo.
+ */
+export const caixaDiaADiaSchema = z.object({
+  hoje: diaDoCalendario,
+  ate: diaDoCalendario,
+  dias: z.array(z.object({
+    dia: diaDoCalendario.nullable(),
+    entradas: z.string().nullable(),
+    saidas: z.string().nullable(),
+    saldo: z.string().nullable(),
+  })),
+  alcance: z.object({ saidas: z.boolean(), entradas: z.boolean() }),
+});
+export type CaixaDiaADia = z.infer<typeof caixaDiaADiaSchema>;
+
 // ---------------------------------------------------------------- cobrança manual (PLU-337, A7)
 
 /**
@@ -718,9 +783,16 @@ export const criarCobrancaSchema = z
     observacao: textoOpcional(2000),
     /** O projeto (centro de custo) a que a cobrança pertence; ativo e da mesma empresa (PLU-362). */
     projetoId: uuid.nullable().optional(),
+    /** Quem responde pelo lançamento; sem ele, vale quem cria. Outra pessoa tem de ser do Financeiro. */
+    responsavelId: uuid.optional(),
+    /** `pago` cria a cobrança já recebida por inteiro hoje (exige a conta onde entrou); o comprovante é opcional. */
+    status: statusDeCriacao.optional(),
   })
   .strict();
 export type CriarCobranca = z.infer<typeof criarCobrancaSchema>;
+
+/** `POST financeiro/cobrancas`: o JSON, ou, no multipart com o comprovante, o JSON em texto no campo `dados`. */
+export const criarCobrancaCorpoSchema = comDadosEmTexto(criarCobrancaSchema);
 
 /** `GET financeiro/clientes?busca=` (2+ letras): só id, nome e as UCs. */
 export const buscarClientesDoFinanceiroQuerySchema = z.object({ busca: z.string().trim().min(2).max(120) }).strict();

@@ -8,6 +8,7 @@ import {
   colunasDoQuadroFinanceiro,
   criarNotaSchema,
   type AcaoDoLancamento,
+  type CaixaDiaADia,
   type ColunaDoQuadroFinanceiro,
   type CompanyKey,
   type CriarCobranca,
@@ -41,6 +42,7 @@ import {
   emCobranca,
   etapasEmAberto,
   fimDoMesEmManaus,
+  montarCaixaDiaADia,
   inicioDoMesEmManaus,
   numeroDaBusca,
   outraPernaDaTransferencia,
@@ -87,6 +89,7 @@ const INCLUDE_DO_LANCAMENTO = {
   obra: { select: { id: true, nome: true } },
   pedidoDeCompra: { select: { id: true, numero: true } },
   criadoPor: PESSOA,
+  responsavel: PESSOA,
   aprovadoPor: PESSOA,
   pagamentoRegistradoPor: PESSOA,
   recebimentoRegistradoPor: PESSOA,
@@ -127,6 +130,11 @@ const DIA_MS = 86_400_000;
 
 /** O arquivo de um anexo no armazenamento. */
 export type ArquivoDoLancamento = { chave: string; nome: string; tamanho: number; tipo: string };
+/**
+ * Como o lançamento novo nasce: o id (o do arquivo, que já está guardado com ele no caminho), o comprovante, se veio, e se já nasce
+ * liquidado ("Pago" do Novo lançamento: a despesa paga com a aprovação da Gerente, a receita recebida por inteiro hoje).
+ */
+export type NascimentoDoLancamento = { id: string; comprovante: ArquivoDoLancamento | null; jaLiquidado: boolean; agora: Date };
 const ZERO = new Prisma.Decimal(0);
 const pessoa = (u: { id: string; name: string } | null) => (u ? { id: u.id, nome: u.name } : null);
 const dia = (data: Date) => diaEmManaus(data);
@@ -268,13 +276,15 @@ export class PrismaFinanceiroRepository {
   /** `papel`: o saldo calculado da conta só para quem alcança os dois tipos (senão, pelo RLS, ele seria parcial). */
   async opcoes(papel: PapelNoFinanceiro): Promise<OpcoesDoFinanceiro> {
     const veSaldo = papel.saidas && papel.entradas;
-    const [categorias, contas, fornecedores, saldos, projetos] = await this.prisma.comContexto((tx) => Promise.all([
+    const [categorias, contas, fornecedores, saldos, projetos, responsaveis] = await this.prisma.comContexto((tx) => Promise.all([
       tx.categoriaFinanceira.findMany({ orderBy: [{ companyId: "asc" }, { codigo: "asc" }] }),
       tx.contaCorrente.findMany({ orderBy: [{ companyId: "asc" }, { nome: "asc" }] }),
       tx.fornecedor.findMany({ where: { ativo: true }, select: { id: true, nome: true }, orderBy: { nome: "asc" } }),
       veSaldo ? this.saldosDasContas(tx) : Promise.resolve([]),
       // Os projetos ativos das duas empresas, para o campo Projeto (PLU-362).
       tx.obra.findMany({ where: { ativa: true }, select: { id: true, nome: true, companyId: true }, orderBy: [{ companyId: "asc" }, { nome: "asc" }] }),
+      // As pessoas ativas do Financeiro, para o campo Responsável.
+      tx.$queryRaw<{ id: string; name: string }[]>`SELECT id, name FROM plugga_security.pessoas_de_tarefas('financeiro', NULL::uuid[])`,
     ]));
     const saldoDa = new Map(saldos.map((c) => [c.id, c]));
     return {
@@ -287,20 +297,36 @@ export class PrismaFinanceiroRepository {
       fornecedores,
       formasDePagamento: [...formasDoLancamento],
       projetos: projetos.map((p) => ({ id: p.id, nome: p.nome, empresa: p.companyId as CompanyKey })),
+      responsaveis: responsaveis.map((r) => ({ id: r.id, nome: r.name })),
     };
   }
 
   // ------------------------------------------------------------ escrita
 
-  async criarContaAPagar(input: CriarContaAPagar, principal: AuthPrincipal): Promise<string> {
+  /**
+   * O responsável do lançamento novo: sem escolha, quem cria; outra pessoa tem de ser ativa e do Financeiro
+   * (a mesma lista que o campo oferece). Quem cria sempre vale, mesmo sendo Admin, que não está na lista do departamento.
+   */
+  private async garantirResponsavel(tx: Prisma.TransactionClient, escolhido: string | undefined, principal: AuthPrincipal): Promise<string> {
+    if (!escolhido || escolhido === principal.id) return principal.id;
+    const [achado] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM plugga_security.pessoas_de_tarefas('financeiro', NULL::uuid[]) WHERE id = ${escolhido}::uuid`;
+    if (!achado) throw new RequisicaoInvalida("Responsável precisa ser uma pessoa ativa do Financeiro.", [{ campo: "responsavelId", problema: "Escolha uma pessoa do Financeiro." }]);
+    return escolhido;
+  }
+
+  async criarContaAPagar(input: CriarContaAPagar, principal: AuthPrincipal, nascimento?: NascimentoDoLancamento): Promise<string> {
     return this.prisma.comContexto(async (tx) => {
+      const agora = nascimento?.agora ?? new Date();
+      const jaPaga = nascimento?.jaLiquidado === true;
       await this.garantirFornecedor(tx, input.fornecedorId);
       // Sem categoria (CC14), a conta nasce para ser classificada depois.
       if (input.categoriaId) await this.garantirCategoria(tx, input.categoriaId, input.empresa, "saida");
       await this.garantirConta(tx, input.contaCorrenteId, input.empresa);
       if (input.projetoId) await this.garantirProjeto(tx, input.projetoId, input.empresa);
+      const responsavelId = await this.garantirResponsavel(tx, input.responsavelId, principal);
       const criado = await tx.lancamento.create({
         data: {
+          ...(nascimento ? { id: nascimento.id } : {}),
           tipo: "saida",
           companyId: input.empresa,
           fornecedorId: input.fornecedorId,
@@ -312,14 +338,25 @@ export class PrismaFinanceiroRepository {
           forma: input.forma,
           observacao: input.observacao ?? null,
           obraId: input.projetoId ?? null,
-          etapa: "aberta",
+          // Já paga: a Gerente aprova e paga na própria criação (um INSERT só); sem isso, nasce aberta e espera a aprovação.
+          ...(jaPaga
+            ? { etapa: "paga", aprovadoEm: agora, aprovadoPorId: principal.id, pagoEm: inicioDoDiaEmManaus(diaEmManaus(agora)), pagamentoRegistradoEm: agora, pagamentoRegistradoPorId: principal.id }
+            : { etapa: "aberta" }),
           origem: "avulsa",
           criadoPorId: principal.id,
+          responsavelId,
         },
         select: { id: true, companyId: true },
       });
-      await this.registrar(tx, "financeiro.lancamento.created", criado.id, criado.companyId, principal, { tipo: "saida", origem: "avulsa" });
+      await this.gravarComprovanteDaCriacao(tx, criado.id, criado.companyId, nascimento?.comprovante ?? null, principal, agora);
+      await this.registrar(tx, "financeiro.lancamento.created", criado.id, criado.companyId, principal, { tipo: "saida", origem: "avulsa", ...(jaPaga ? { jaPago: true } : {}) });
       await this.reflexos.aoMudar(tx, { lancamentoId: criado.id, empresa: criado.companyId, tipo: "saida", etapaAntes: "aberta", mudanca: "criado", porId: principal.id });
+      if (jaPaga) {
+        await this.registrar(tx, "financeiro.lancamento.aprovado", criado.id, criado.companyId, principal, { naCriacao: true });
+        await this.registrar(tx, "financeiro.lancamento.pago", criado.id, criado.companyId, principal, { forma: input.forma, jaPago: true });
+        await this.reflexos.aoMudar(tx, { lancamentoId: criado.id, empresa: criado.companyId, tipo: "saida", etapaAntes: "aberta", mudanca: "aprovado", porId: principal.id });
+        await this.reflexos.aoMudar(tx, { lancamentoId: criado.id, empresa: criado.companyId, tipo: "saida", etapaAntes: "aprovada", mudanca: "pago", porId: principal.id });
+      }
       return criado.id;
     });
   }
@@ -549,9 +586,21 @@ export class PrismaFinanceiroRepository {
    * existente). O cliente tem de estar ativo, a categoria ser de receita da empresa e
    * as UCs serem do cliente.
    */
-  async criarCobranca(input: CriarCobranca, principal: AuthPrincipal): Promise<string> {
+  /** O comprovante enviado junto com a criação: o anexo e a linha do tempo, na mesma transação do lançamento. */
+  private async gravarComprovanteDaCriacao(tx: Prisma.TransactionClient, id: string, empresa: string, comprovante: ArquivoDoLancamento | null, principal: AuthPrincipal, agora: Date): Promise<void> {
+    if (!comprovante) return;
+    await tx.anexoDeLancamento.create({
+      data: { lancamentoId: id, tipo: "comprovante", arquivoChave: comprovante.chave, arquivoNome: comprovante.nome, arquivoTamanho: comprovante.tamanho, arquivoTipo: comprovante.tipo, enviadoPorId: principal.id, enviadoEm: agora },
+    });
+    await tx.historicoDeLancamento.create({ data: { lancamentoId: id, tipo: "anexo_enviado", porId: principal.id, dados: { anexo: "comprovante" }, em: agora } });
+    await this.registrar(tx, "financeiro.anexo.enviado", id, empresa, principal, { tipo: "comprovante" });
+  }
+
+  async criarCobranca(input: CriarCobranca, principal: AuthPrincipal, nascimento?: NascimentoDoLancamento): Promise<string> {
     try {
       return await this.prisma.comContexto(async (tx) => {
+        const agora = nascimento?.agora ?? new Date();
+        const jaRecebida = nascimento?.jaLiquidado === true;
         // As checagens do cliente e das UCs ficam na mesma transação da criação.
         const [cliente] = await tx.$queryRaw<{ ativo: boolean }[]>`SELECT plugga_security.cliente_ativo_para_financeiro(${input.clientId}::uuid) AS ativo`;
         if (!cliente?.ativo) throw new RequisicaoInvalida("Cliente não encontrado ou inativo.", [{ campo: "clientId", problema: "Escolha um cliente ativo do cadastro." }]);
@@ -564,8 +613,10 @@ export class PrismaFinanceiroRepository {
         await this.garantirCategoria(tx, input.categoriaId, input.empresa, "entrada");
         if (input.contaCorrenteId) await this.garantirConta(tx, input.contaCorrenteId, input.empresa);
         if (input.projetoId) await this.garantirProjeto(tx, input.projetoId, input.empresa);
+        const responsavelId = await this.garantirResponsavel(tx, input.responsavelId, principal);
         const criado = await tx.lancamento.create({
           data: {
+            ...(nascimento ? { id: nascimento.id } : {}),
             tipo: "entrada",
             companyId: input.empresa,
             clientId: input.clientId,
@@ -577,15 +628,24 @@ export class PrismaFinanceiroRepository {
             competencia: input.competencia,
             observacao: input.observacao ?? null,
             obraId: input.projetoId ?? null,
-            etapa: "gerada",
+            // Já recebida: o valor cheio, hoje, na conta escolhida (um INSERT só); sem isso, nasce gerada.
+            ...(jaRecebida
+              ? { etapa: "recebida", recebidoEm: inicioDoDiaEmManaus(diaEmManaus(agora)), valorRecebido: new Prisma.Decimal(input.valor), recebimentoRegistradoEm: agora, recebimentoRegistradoPorId: principal.id }
+              : { etapa: "gerada" }),
             origem: "cobranca_manual",
             criadoPorId: principal.id,
+            responsavelId,
           },
           select: { id: true, companyId: true },
         });
         if (input.ucIds.length > 0) await tx.ucDeLancamento.createMany({ data: input.ucIds.map((consumerUnitId) => ({ lancamentoId: criado.id, consumerUnitId })) });
-        await this.registrar(tx, "financeiro.lancamento.created", criado.id, criado.companyId, principal, { tipo: "entrada", origem: "cobranca_manual", ucs: input.ucIds.length });
+        await this.gravarComprovanteDaCriacao(tx, criado.id, criado.companyId, nascimento?.comprovante ?? null, principal, agora);
+        await this.registrar(tx, "financeiro.lancamento.created", criado.id, criado.companyId, principal, { tipo: "entrada", origem: "cobranca_manual", ucs: input.ucIds.length, ...(jaRecebida ? { jaPago: true } : {}) });
         await this.reflexos.aoMudar(tx, { lancamentoId: criado.id, empresa: criado.companyId, tipo: "entrada", etapaAntes: "gerada", mudanca: "criado", porId: principal.id });
+        if (jaRecebida) {
+          await this.registrar(tx, "financeiro.lancamento.recebido", criado.id, criado.companyId, principal, { jaPago: true });
+          await this.reflexos.aoMudar(tx, { lancamentoId: criado.id, empresa: criado.companyId, tipo: "entrada", etapaAntes: "gerada", mudanca: "recebido", porId: principal.id });
+        }
         return criado.id;
       });
     } catch (erro) {
@@ -813,7 +873,7 @@ export class PrismaFinanceiroRepository {
     const tipos = tiposVisiveis(papel, "todos");
     const [ateOFim, vencidos, paraAprovar, saldos] = await this.prisma.comContexto((tx) => Promise.all([
       tx.lancamento.groupBy({ by: ["tipo"], where: { ...base, tipo: { in: tipos }, vencimento: { lte: ate } }, _sum: { valor: true }, _count: { _all: true } }),
-      tx.lancamento.groupBy({ by: ["tipo"], where: { ...base, tipo: { in: tipos }, vencimento: { lt: hoje } }, _sum: { valor: true } }),
+      tx.lancamento.groupBy({ by: ["tipo"], where: { ...base, tipo: { in: tipos }, vencimento: { lt: hoje } }, _sum: { valor: true }, _count: { _all: true }, _min: { vencimento: true } }),
       papel.saidas ? tx.lancamento.count({ where: { ...base, tipo: "saida", etapa: "aberta", vencimento: { lte: ate } } }) : Promise.resolve(0),
       this.saldosDasContas(tx, empresa),
     ]));
@@ -828,6 +888,7 @@ export class PrismaFinanceiroRepository {
     const contasSemSaldoInicial = saldos.length - comSaldo.length;
     const vencidoReceber = papel.entradas ? soma(vencidos, "entrada") : null;
     const vencidoPagar = papel.saidas ? soma(vencidos, "saida") : null;
+    const maisAntigo = vencidos.map((g) => g._min.vencimento).filter((d): d is Date => d !== null).sort((a, b) => a.getTime() - b.getTime())[0];
     return {
       ate: ateDia,
       aReceber: papel.entradas ? { valor: aReceber.toFixed(2), quantidade: quantidade("entrada") } : null,
@@ -839,8 +900,30 @@ export class PrismaFinanceiroRepository {
         valor: (vencidoReceber ?? ZERO).add(vencidoPagar ?? ZERO).toFixed(2),
         aReceber: vencidoReceber?.toFixed(2) ?? null,
         aPagar: vencidoPagar?.toFixed(2) ?? null,
+        quantidadeAReceber: papel.entradas ? (vencidos.find((g) => g.tipo === "entrada")?._count._all ?? 0) : null,
+        quantidadeAPagar: papel.saidas ? (vencidos.find((g) => g.tipo === "saida")?._count._all ?? 0) : null,
+        maisAntigo: maisAntigo ? dia(maisAntigo) : null,
       },
     };
+  }
+
+  /** O "Caixa dia a dia" da Visão geral: o que vence em aberto, dia a dia, até o fim do mês (ver `montarCaixaDiaADia`). */
+  async caixaDiaADia(papel: PapelNoFinanceiro, empresa: CompanyKey | undefined, agora: Date): Promise<CaixaDiaADia> {
+    const hoje = dia(agora);
+    const ate = fimDoMesEmManaus(agora);
+    const base: Prisma.LancamentoWhereInput = { canceladoEm: null, etapa: { in: etapasEmAberto }, origem: { not: "transferencia" }, ...(empresa ? { companyId: empresa } : {}) };
+    const tipos = tiposVisiveis(papel, "todos");
+    const veSaldo = papel.saidas && papel.entradas;
+    const [grupos, saldos] = await this.prisma.comContexto((tx) => Promise.all([
+      tipos.length > 0
+        ? tx.lancamento.groupBy({ by: ["tipo", "vencimento"], where: { ...base, tipo: { in: tipos }, vencimento: { lte: inicioDoDiaEmManaus(ate) } }, _sum: { valor: true } })
+        : Promise.resolve([]),
+      veSaldo ? this.saldosDasContas(tx, empresa) : Promise.resolve([]),
+    ]));
+    const comSaldo = saldos.filter((c) => c.saldo !== null);
+    const saldoHoje = comSaldo.length > 0 ? comSaldo.reduce((t, c) => t.add(c.saldo!), ZERO).toFixed(2) : null;
+    const somas = grupos.map((g) => ({ tipo: g.tipo, dia: dia(g.vencimento), valor: (g._sum.valor ?? ZERO).toFixed(2) }));
+    return { hoje, ate, ...montarCaixaDiaADia(somas, { hoje, ate, saldoHoje, saidas: papel.saidas, entradas: papel.entradas }), alcance: { saidas: papel.saidas, entradas: papel.entradas } };
   }
 
   private async buscarClientes(busca: string): Promise<string[]> {
@@ -893,6 +976,7 @@ export class PrismaFinanceiroRepository {
       categoria: l.categoria,
       contaCorrente: l.contaCorrente,
       projeto: l.obra,
+      responsavel: pessoa(l.responsavel),
       descricao: l.descricao,
       valor: l.valor.toFixed(2),
       vencimento: dia(l.vencimento),

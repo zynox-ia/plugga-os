@@ -7,6 +7,7 @@ import {
   listarLancamentosRespostaSchema,
   opcoesDoFinanceiroSchema,
   quadroFinanceiroSchema,
+  caixaDiaADiaSchema,
   resumoDosLancamentosRespostaSchema,
   type AcaoDoLancamento,
   type CobrancasDoCliente,
@@ -19,6 +20,8 @@ import {
   type OpcoesDoFinanceiro,
   type QuadroFinanceiro,
   type QuadroFinanceiroQuery,
+  type CaixaDiaADia,
+  type CaixaDiaADiaQuery,
   type ResumoDosLancamentosQuery,
   type ResumoDosLancamentosResposta,
 } from "@plugga/shared";
@@ -43,11 +46,11 @@ import { ArmazenamentoDeDocumentos } from "../lead-documentos/armazenamento-de-d
 import { detectarTipo } from "../lead-documentos/deteccao-de-tipo";
 import { nomeSeguro } from "../lead-documentos/lead-documentos.rules";
 import type { AuthPrincipal } from "../core/auth/auth.types";
-import { papelNoFinanceiro, resumirCobrancasDoCliente, tiposVisiveis, type PapelNoFinanceiro } from "./financeiro.rules";
+import { papelNoFinanceiro, planejarCriacao, resumirCobrancasDoCliente, tiposVisiveis, type PapelNoFinanceiro } from "./financeiro.rules";
 import { LIMITE_DO_ZIP_BYTES, escreverZip } from "./zip-armazenado";
 import { NotasFiscaisService } from "./notas-fiscais.service";
 import { RELOGIO_DO_FINANCEIRO, type Relogio } from "./relogio-do-financeiro";
-import { PrismaFinanceiroRepository, type ArquivoDoLancamento } from "./prisma-financeiro.repository";
+import { PrismaFinanceiroRepository, type ArquivoDoLancamento, type NascimentoDoLancamento } from "./prisma-financeiro.repository";
 
 export type ArquivoRecebido = { buffer: Buffer; nomeOriginal: string };
 export type ArquivoParaBaixar = { arquivo: ArquivoDoLancamento; stream: NodeJS.ReadableStream; encerrar: () => void };
@@ -85,6 +88,11 @@ export class FinanceiroService {
     });
   }
 
+  /** O gráfico "Caixa dia a dia" da Visão geral: só o que a pessoa alcança (o papel recorta na consulta e na montagem). */
+  async caixaDiaADia(query: CaixaDiaADiaQuery, principal: AuthPrincipal): Promise<CaixaDiaADia> {
+    return caixaDiaADiaSchema.parse(await this.repositorio.caixaDiaADia(this.papel(principal), query.empresa, this.agora()));
+  }
+
   async obter(id: string, principal: AuthPrincipal): Promise<Lancamento> {
     const papel = this.papel(principal);
     return lancamentoSchema.parse(await this.repositorio.obter(id, papel, this.agora()));
@@ -94,10 +102,62 @@ export class FinanceiroService {
     return opcoesDoFinanceiroSchema.parse(await this.repositorio.opcoes(this.papel(principal)));
   }
 
-  async criarContaAPagar(input: CriarContaAPagar, principal: AuthPrincipal): Promise<Lancamento> {
+  async criarContaAPagar(input: CriarContaAPagar, principal: AuthPrincipal, arquivo?: ArquivoRecebido): Promise<Lancamento> {
     if (!podeNoRecurso(principal.acesso, "financeiro.pagar", "criar")) throw new AcessoNegado("Conta a pagar é de quem tem a tela Contas a pagar.");
-    const id = await this.repositorio.criarContaAPagar(input, principal);
+    const id = randomUUID();
+    const nascimento = await this.prepararNascimento("saida", input, principal, arquivo, id);
+    try {
+      await this.repositorio.criarContaAPagar(input, principal, nascimento.opcoes);
+    } catch (erro) {
+      await this.descartar(nascimento.comprovante);
+      throw erro;
+    }
     return this.obter(id, principal);
+  }
+
+  /**
+   * O que o lançamento novo leva além dos campos: o comprovante (conferido e guardado antes da transação, e descartado se ela falhar)
+   * e se ele já nasce liquidado. A regra do "Pago" é `planejarCriacao`: recusa antes de guardar qualquer arquivo.
+   */
+  private async prepararNascimento(
+    tipo: "saida" | "entrada",
+    input: { status?: "pendente" | "pago" | undefined; contaCorrenteId?: string | null | undefined },
+    principal: AuthPrincipal,
+    arquivo: ArquivoRecebido | undefined,
+    id: string,
+  ): Promise<{ comprovante: ArquivoDoLancamento | null; opcoes: NascimentoDoLancamento }> {
+    const plano = planejarCriacao(tipo, this.papel(principal), { status: input.status, temComprovante: Boolean(arquivo), contaCorrenteId: input.contaCorrenteId });
+    if ("codigo" in plano) {
+      const detalhes = plano.campo ? [{ campo: plano.campo, problema: plano.mensagem }] : undefined;
+      if (plano.codigo === "ACESSO_NEGADO") throw new AcessoNegado(plano.mensagem);
+      throw new RequisicaoInvalida(plano.mensagem, detalhes);
+    }
+    let comprovante: ArquivoDoLancamento | null = null;
+    if (arquivo) {
+      const { nome, tipo: mime } = this.conferirArquivoDoAnexo(arquivo);
+      comprovante = { chave: `financeiro/lancamentos/${id}/comprovante/${randomUUID()}-${nomeSeguro(nome)}`, nome, tamanho: arquivo.buffer.length, tipo: mime };
+      await this.armazenamento.enviar(comprovante.chave, arquivo.buffer, comprovante.tipo);
+    }
+    return { comprovante, opcoes: { id, comprovante, jaLiquidado: plano.jaLiquidado, agora: this.agora() } };
+  }
+
+  private async descartar(arquivo: ArquivoDoLancamento | null): Promise<void> {
+    if (!arquivo) return;
+    try {
+      await this.armazenamento.excluir(arquivo.chave);
+    } catch {
+      this.logger.warn("anexo do lançamento não pôde ser removido do armazenamento");
+    }
+  }
+
+  /** PDF, JPEG ou PNG de até 25 MiB, conferido pelo conteúdo e nunca pela extensão. */
+  private conferirArquivoDoAnexo(arquivo: ArquivoRecebido): { nome: string; tipo: ArquivoDoLancamento["tipo"] } {
+    if (arquivo.buffer.length === 0) throw new TipoNaoPermitido("O arquivo está vazio.");
+    if (arquivo.buffer.length > ANEXO_DO_LANCAMENTO_MAX_BYTES) throw new LimiteExcedido("O arquivo é maior que o limite de 25 MiB.", "ARQUIVO_GRANDE_DEMAIS");
+    const deteccao = detectarTipo(arquivo.buffer);
+    if (deteccao.status === "arquivo_recusado") throw new ArquivoRecusado("O arquivo está corrompido ou truncado.");
+    if (deteccao.status !== "aceito" || !TIPOS_ACEITOS.includes(deteccao.tipo)) throw new TipoNaoPermitido("Envie um PDF, JPEG ou PNG.");
+    return { nome: arquivo.nomeOriginal.trim().slice(0, 200) || "arquivo", tipo: deteccao.tipo };
   }
 
   async editar(id: string, input: EditarLancamento, principal: AuthPrincipal): Promise<Lancamento> {
@@ -153,16 +213,11 @@ export class FinanceiroService {
     // A NF é o arquivo da nota (PLU-361): vai com o registro da NF ou pela tela de Notas fiscais. O anexo antigo segue lido, mas não recebe NF nova.
     if (tipo === "nf") throw new RequisicaoInvalida("A NF é o arquivo da nota fiscal: envie-a junto com o registro da NF, ou pela tela de Notas fiscais.", [{ campo: "tipo", problema: "A NF não é mais anexada ao lançamento." }]);
     if (!arquivo) throw new RequisicaoInvalida("Envie o arquivo.", [{ campo: "arquivo", problema: "Anexe um PDF ou uma imagem." }]);
-    if (arquivo.buffer.length === 0) throw new TipoNaoPermitido("O arquivo está vazio.");
-    if (arquivo.buffer.length > ANEXO_DO_LANCAMENTO_MAX_BYTES) throw new LimiteExcedido("O arquivo é maior que o limite de 25 MiB.", "ARQUIVO_GRANDE_DEMAIS");
-    const deteccao = detectarTipo(arquivo.buffer);
-    if (deteccao.status === "arquivo_recusado") throw new ArquivoRecusado("O arquivo está corrompido ou truncado.");
-    if (deteccao.status !== "aceito" || !TIPOS_ACEITOS.includes(deteccao.tipo)) throw new TipoNaoPermitido("Envie um PDF, JPEG ou PNG.");
+    const { nome, tipo: mime } = this.conferirArquivoDoAnexo(arquivo);
     // Antes de subir o arquivo: o lançamento existe para a pessoa e não está cancelado.
     const antes = await this.repositorio.obter(id, papel, this.agora());
     if (antes.cancelado) throw new EstadoInvalido("O lançamento está cancelado.");
-    const nome = arquivo.nomeOriginal.trim().slice(0, 200) || "arquivo";
-    const guardado: ArquivoDoLancamento = { chave: `financeiro/lancamentos/${id}/${tipo}/${randomUUID()}-${nomeSeguro(nome)}`, nome, tamanho: arquivo.buffer.length, tipo: deteccao.tipo };
+    const guardado: ArquivoDoLancamento = { chave: `financeiro/lancamentos/${id}/${tipo}/${randomUUID()}-${nomeSeguro(nome)}`, nome, tamanho: arquivo.buffer.length, tipo: mime };
     await this.armazenamento.enviar(guardado.chave, arquivo.buffer, guardado.tipo);
     try {
       await this.repositorio.registrarAnexo(id, tipo, guardado, principal, papel, this.agora());
@@ -184,9 +239,16 @@ export class FinanceiroService {
   }
 
   /** Cobrança manual (A7): só quem tem Contas a receber. */
-  async criarCobranca(input: CriarCobranca, principal: AuthPrincipal): Promise<Lancamento> {
+  async criarCobranca(input: CriarCobranca, principal: AuthPrincipal, arquivo?: ArquivoRecebido): Promise<Lancamento> {
     if (!podeNoRecurso(principal.acesso, "financeiro.receber", "criar")) throw new AcessoNegado("Cobrança é de quem tem a tela Contas a receber.");
-    const id = await this.repositorio.criarCobranca(input, principal);
+    const id = randomUUID();
+    const nascimento = await this.prepararNascimento("entrada", input, principal, arquivo, id);
+    try {
+      await this.repositorio.criarCobranca(input, principal, nascimento.opcoes);
+    } catch (erro) {
+      await this.descartar(nascimento.comprovante);
+      throw erro;
+    }
     return this.obter(id, principal);
   }
 

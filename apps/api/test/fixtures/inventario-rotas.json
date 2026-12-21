@@ -1933,6 +1933,21 @@
     ]
   },
   {
+    "metodo": "GET",
+    "caminho": "/financeiro/caixa-dia-a-dia",
+    "controller": "FinanceiroController.caixaDiaADia",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.pagar",
+      "tela:financeiro.receber",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
     "metodo": "POST",
     "caminho": "/financeiro/categorias",
     "controller": "CadastrosDoFinanceiroController.criarCategoria",

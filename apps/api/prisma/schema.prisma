@@ -284,6 +284,7 @@ model User {
   movimentosConciliados          MovimentoDoExtrato[]        @relation("MovimentoConciliadoPor")
   lancamentosCriados             Lancamento[]                @relation("LancamentoCriadoPor")
   lancamentosAprovados           Lancamento[]                @relation("LancamentoAprovadoPor")
+  lancamentosSobResponsabilidade Lancamento[]                @relation("LancamentoResponsavel")
   lancamentosPagos               Lancamento[]                @relation("LancamentoPagamentoRegistradoPor")
   lancamentosRecebidos           Lancamento[]                @relation("LancamentoRecebimentoRegistradoPor")
   lancamentosConciliados         Lancamento[]                @relation("LancamentoConciliadoPor")
@@ -3225,6 +3226,8 @@ model Lancamento {
   criadoPorId                String?                  @map("criado_por_id") @db.Uuid
   aprovadoEm                 DateTime?                @map("aprovado_em") @db.Timestamptz(6)
   aprovadoPorId              String?                  @map("aprovado_por_id") @db.Uuid
+  /// Quem responde pelo lançamento (escolhido no "Novo lançamento"; quem cria vem como padrão). Opcional: os antigos ficam sem.
+  responsavelId              String?                  @map("responsavel_id") @db.Uuid
   /// Dia do pagamento (início do dia de Manaus).
   pagoEm                     DateTime?                @map("pago_em") @db.Timestamptz(6)
   pagamentoRegistradoEm      DateTime?                @map("pagamento_registrado_em") @db.Timestamptz(6)
@@ -3265,6 +3268,7 @@ model Lancamento {
   obra                     Obra?               @relation(fields: [obraId], references: [id], onDelete: Restrict)
   criadoPor                User?               @relation("LancamentoCriadoPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
   aprovadoPor              User?               @relation("LancamentoAprovadoPor", fields: [aprovadoPorId], references: [id], onDelete: SetNull)
+  responsavel              User?               @relation("LancamentoResponsavel", fields: [responsavelId], references: [id], onDelete: SetNull)
   pagamentoRegistradoPor   User?               @relation("LancamentoPagamentoRegistradoPor", fields: [pagamentoRegistradoPorId], references: [id], onDelete: SetNull)
   recebimentoRegistradoPor User?               @relation("LancamentoRecebimentoRegistradoPor", fields: [recebimentoRegistradoPorId], references: [id], onDelete: SetNull)
   conciliadoPor            User?               @relation("LancamentoConciliadoPor", fields: [conciliadoPorId], references: [id], onDelete: SetNull)
@@ -3296,6 +3300,7 @@ model Lancamento {
   @@index([tipo, etapa])
   @@index([fornecedorId])
   @@index([clientId])
+  @@index([responsavelId])
   @@map("lancamentos")
 }
 

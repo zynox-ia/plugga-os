@@ -6,8 +6,11 @@ import {
   acaoDoLancamentoCorpoSchema,
   ARQUIVO_DA_NOTA_MAX_BYTES,
   baixarComprovantesQuerySchema,
+  caixaDiaADiaQuerySchema,
+  type CaixaDiaADia,
+  type CaixaDiaADiaQuery,
   buscarClientesDoFinanceiroQuerySchema,
-  criarCobrancaSchema,
+  criarCobrancaCorpoSchema,
   sugestaoDeCobrancaQuerySchema,
   type BaixarComprovantesQuery,
   type BuscarClientesDoFinanceiroQuery,
@@ -18,7 +21,7 @@ import {
   type SugestaoDeCobrancaResposta,
   enviarAnexoSchema,
   type EnviarAnexo,
-  criarContaAPagarSchema,
+  criarContaAPagarCorpoSchema,
   editarLancamentoSchema,
   listarLancamentosQuerySchema,
   quadroFinanceiroQuerySchema,
@@ -88,6 +91,15 @@ export class FinanceiroController {
     return this.financeiro.resumo(query, principal);
   }
 
+  /** O gráfico da Visão geral: o que vence em aberto, dia a dia, até o fim do mês. */
+  @Get("caixa-dia-a-dia")
+  caixaDiaADia(
+    @Query(new ZodValidationPipe(caixaDiaADiaQuerySchema)) query: CaixaDiaADiaQuery,
+    @CurrentPrincipal() principal: AuthPrincipal,
+  ): Promise<CaixaDiaADia> {
+    return this.financeiro.caixaDiaADia(query, principal);
+  }
+
   @Get("lancamentos/:id")
   obter(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<Lancamento> {
     return this.financeiro.obter(id, principal);
@@ -96,11 +108,13 @@ export class FinanceiroController {
   @Post("lancamentos")
   @HttpCode(201)
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  @UseInterceptors(COM_ARQUIVO)
   criar(
-    @Body(new ZodValidationPipe(criarContaAPagarSchema)) input: CriarContaAPagar,
+    @Body(new ZodValidationPipe(criarContaAPagarCorpoSchema)) input: CriarContaAPagar,
+    @UploadedFile() arquivo: Express.Multer.File | undefined,
     @CurrentPrincipal() principal: AuthPrincipal,
   ): Promise<Lancamento> {
-    return this.financeiro.criarContaAPagar(input, principal);
+    return this.financeiro.criarContaAPagar(input, principal, arquivo && { buffer: arquivo.buffer, nomeOriginal: arquivo.originalname });
   }
 
   @Patch("lancamentos/:id")
@@ -155,8 +169,13 @@ export class FinanceiroController {
   @Post("cobrancas")
   @HttpCode(201)
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
-  criarCobranca(@Body(new ZodValidationPipe(criarCobrancaSchema)) input: CriarCobranca, @CurrentPrincipal() principal: AuthPrincipal): Promise<Lancamento> {
-    return this.financeiro.criarCobranca(input, principal);
+  @UseInterceptors(COM_ARQUIVO)
+  criarCobranca(
+    @Body(new ZodValidationPipe(criarCobrancaCorpoSchema)) input: CriarCobranca,
+    @UploadedFile() arquivo: Express.Multer.File | undefined,
+    @CurrentPrincipal() principal: AuthPrincipal,
+  ): Promise<Lancamento> {
+    return this.financeiro.criarCobranca(input, principal, arquivo && { buffer: arquivo.buffer, nomeOriginal: arquivo.originalname });
   }
 
   /** F4: o valor da competência anterior, para a tela sugerir. Antes de `:id` não há conflito: é outro prefixo. */
