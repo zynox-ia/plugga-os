@@ -196,8 +196,7 @@ test("conclui atendimento solar com evidência e avança o negócio", async ({ p
       await page.goto(`/comercial/pipelines?pipeline=${pipeline.id}&lead=${negocio.id}`);
       const fichaRevisao = page.getByRole("dialog", { name: "Detalhes do lead" });
       await fichaRevisao.getByRole("tab", { name: "Propostas", exact: true }).click();
-      const propostaRevisada = fichaRevisao.getByRole("listitem").filter({ hasText: "Revisão após visita" });
-      await propostaRevisada.getByRole("button", { name: /^Revisar / }).click();
+      await fichaRevisao.getByRole("tabpanel").getByRole("button", { name: /^Revisar / }).click();
       const revisarComercial = page.getByRole("dialog", { name: "Revisão após visita" });
       await expect(revisarComercial.getByLabel("Alteração")).toContainText("Kit e preço");
       await expect(revisarComercial.getByLabel("Justificativa")).toHaveValue("Readequação da cobertura");
