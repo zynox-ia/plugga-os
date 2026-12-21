@@ -1,7 +1,7 @@
 "use client";
 
 import type { CompanyKey } from "@plugga/shared";
-import { HardHat, Kanban, List, Settings, Tag, Workflow, Zap, type LucideIcon } from "lucide-react";
+import { HardHat, Kanban, List, Settings, Tag, Zap, type LucideIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
 import { EMPRESAS_POR_ID } from "../../lib/organizacao";
@@ -10,23 +10,20 @@ import estilos from "./configurar-pipelines.module.css";
 import { EtapasDoPipeline } from "./etapas-do-pipeline";
 import { EtiquetasDoPipeline } from "./etiquetas-do-pipeline";
 import { CamposPropriosDoPipeline } from "./campos-proprios-do-pipeline";
-import { SecaoProcessoSolar } from "./secao-processo-solar";
 
-type Aba = "geral" | "etapas" | "etiquetas" | "campos" | "processo";
+type Aba = "geral" | "etapas" | "etiquetas" | "campos";
 const ABAS: { id: Aba; rotulo: string; icone: LucideIcon; campos: string[] }[] = [
   { id: "geral", rotulo: "Geral", icone: Settings, campos: ["companyId", "name", "description", "valueLabel", "color"] },
   { id: "etapas", rotulo: "Etapas", icone: Kanban, campos: ["stages", "wonLabel", "lostLabel"] },
   { id: "etiquetas", rotulo: "Etiquetas", icone: Tag, campos: ["tags"] },
   { id: "campos", rotulo: "Campos", icone: List, campos: ["fields"] },
-  { id: "processo", rotulo: "Processo", icone: Workflow, campos: [] },
 ];
 
 export type PropsDaSecao = { rascunho: Rascunho; aoAlterar: (parcial: Partial<Rascunho>) => void; erros: Record<string, string> };
 
 /**
- * Abas e conteúdo do pipeline em edição (Figma 02A · Geral, 271:377623).
- * A aba Geral segue o Figma; Etapas, Etiquetas e Campos ainda usam o conteúdo
- * anterior até as telas 02B–02D serem portadas.
+ * Abas e conteúdo do pipeline em edição (Figma 02A–02D). As abas são as do Figma; Automações
+ * (02E/02F) fica fora até o escopo da PLU-367.
  */
 export function EditorDePipeline({
   rascunho,
@@ -35,25 +32,21 @@ export function EditorDePipeline({
   negociosPorEtapa,
   usoDasEtiquetas,
   erros,
-  processoSolar,
   aoPedirTrocaDeEmpresa,
 }: PropsDaSecao & {
   /** Pipeline com negócios: a troca de empresa passa pela confirmação da migração (pop-up). */
   aoPedirTrocaDeEmpresa: (empresa: CompanyKey) => void;
-  /** Pipeline gravado e associado ao processo Solar: mostra a aba Processo. */
-  processoSolar?: { alteracoesPendentes: boolean; aoAtivado: () => Promise<void> };
   empresasPermitidas: CompanyKey[];
   negociosPorEtapa: Record<string, number>;
   usoDasEtiquetas: Record<string, number>;
 }) {
   const [aba, setAba] = useState<Aba>("geral");
-  const abas = ABAS.filter((a) => a.id !== "processo" || (processoSolar && rascunho.id && rascunho.processProfile));
 
   return (
     <>
       <div className={estilos.abas}>
         <div className={estilos.trilhoAbas} role="tablist" aria-label="Seções do pipeline">
-          {abas.map(({ id, rotulo, icone: Icone, campos }) => (
+          {ABAS.map(({ id, rotulo, icone: Icone, campos }) => (
             <button
               key={id}
               type="button"
@@ -86,10 +79,8 @@ export function EditorDePipeline({
             <EtapasDoPipeline rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} negociosPorEtapa={negociosPorEtapa} />
           ) : aba === "campos" ? (
             <CamposPropriosDoPipeline rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} />
-          ) : aba === "etiquetas" ? (
-            <EtiquetasDoPipeline rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} usoDasEtiquetas={usoDasEtiquetas} />
           ) : (
-            <AbaProcesso rascunho={rascunho} processoSolar={processoSolar} />
+            <EtiquetasDoPipeline rascunho={rascunho} aoAlterar={aoAlterar} erros={erros} usoDasEtiquetas={usoDasEtiquetas} />
           )}
         </section>
       </div>
@@ -219,12 +210,4 @@ function Campo({
       {erro ? <p id={idErro} className={estilos.erro}>{erro}</p> : null}
     </div>
   );
-}
-
-/** Aba Processo (só pipelines com o processo Solar): fora do Figma 02, segue no desenho próprio. */
-function AbaProcesso({ rascunho, processoSolar }: {
-  rascunho: Rascunho;
-  processoSolar?: { alteracoesPendentes: boolean; aoAtivado: () => Promise<void> };
-}) {
-  return processoSolar ? <SecaoProcessoSolar rascunho={rascunho} alteracoesPendentes={processoSolar.alteracoesPendentes} aoAtivado={processoSolar.aoAtivado} /> : null;
 }

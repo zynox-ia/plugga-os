@@ -819,32 +819,6 @@
 .avisoSucesso { color: #007c5f; }
 .avisoErro svg, .avisoSucesso svg { flex: 0 0 16px; }
 
-.arquivar {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 8px;
-  margin-left: -8px;
-  border: 0;
-  border-radius: 8px;
-  color: #596e6e;
-  background: transparent;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 15.7px;
-  cursor: pointer;
-  transition: color 140ms ease;
-}
-
-.arquivar:hover:not(:disabled) { color: #003333; }
-.arquivar:disabled { opacity: 0.5; cursor: not-allowed; }
-
-.arquivar:focus-visible {
-  outline: 2px solid #007c5f;
-  outline-offset: 2px;
-}
-
 .seloArquivado {
   padding: 1px 6px;
   border-radius: 6px;
@@ -1072,17 +1046,6 @@
   }
 
   .rodapeEsquerda { gap: 6px; }
-
-  .arquivar { margin-left: 0; padding: 0 9px; }
-
-  .arquivarRotulo {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
 
   .pendente {
     gap: 6px;

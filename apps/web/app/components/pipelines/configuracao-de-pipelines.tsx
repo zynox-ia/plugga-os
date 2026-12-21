@@ -136,18 +136,6 @@ export function ConfiguracaoDePipelines({
     setSalvo(true);
   }
 
-  async function mudarSituacao(acao: "arquivar" | "reativar") {
-    if (!rascunho?.id || !(await podeSair())) return;
-    setEnviando(true);
-    setErro(null);
-    setSalvo(false);
-    const resposta = await enviar<Pipeline>(`/api/pipelines/${rascunho.id}/${acao}`, "POST");
-    setEnviando(false);
-    if (!resposta.ok) return setErro(resposta.erro);
-    gravado(resposta.dados);
-  }
-
-
   const iconeDaCor = (cor: string): CSSProperties => {
     // Figma 02A (271:377681): o ícone leva a cor a 22% com borda a 45%; o degradê aparece inteiro.
     if (cor.toUpperCase() === "#00CC9C") return { background: fundoDaCor(cor), borderColor: "#0b7a5773" };
@@ -282,13 +270,6 @@ export function ConfiguracaoDePipelines({
               negociosPorEtapa={Object.fromEntries((atual?.stages ?? []).map((e) => [e.id, e.dealCount]))}
               usoDasEtiquetas={Object.fromEntries((atual?.tags ?? []).map((t) => [t.id, t.dealCount ?? 0]))}
               erros={erro?.porCampo ?? {}}
-              processoSolar={rascunho.id ? { alteracoesPendentes: sujo, aoAtivado: async () => {
-                const resposta = await enviar<ListPipelinesResponse>(`/api/pipelines?pipelineId=${encodeURIComponent(rascunho.id!)}`, "GET");
-                const atualizado = resposta.ok ? resposta.dados.pipelines.find((pipeline) => pipeline.id === rascunho.id) : null;
-                if (!atualizado) throw new Error("Processo ativado. Reabra a configuração para ver as etapas atualizadas.");
-                gravado(atualizado);
-                setSalvo(true);
-              } } : undefined}
             />
           </div>
         ) : (
@@ -301,12 +282,6 @@ export function ConfiguracaoDePipelines({
         {rascunho ? (
           <footer className={estilos.rodape}>
             <div className={estilos.rodapeEsquerda}>
-              {atual ? (
-                <button type="button" className={estilos.arquivar} disabled={enviando} onClick={() => mudarSituacao(atual.archivedAt ? "reativar" : "arquivar")}>
-                  <Archive size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
-                  <span className={estilos.arquivarRotulo}>{atual.archivedAt ? "Reativar" : "Arquivar"}</span>
-                </button>
-              ) : null}
               {atual?.archivedAt ? <span className={estilos.seloArquivado}>Arquivado</span> : null}
               {erro ? (
                 <p className={estilos.avisoErro} role="alert"><CircleAlert size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /> {erro.mensagem}</p>
