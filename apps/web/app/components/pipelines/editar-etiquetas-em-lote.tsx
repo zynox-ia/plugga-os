@@ -5,16 +5,11 @@ import { Check, Tag } from "lucide-react";
 import { useState } from "react";
 
 import { PopupDeConfirmacao } from "../ui/popup-de-confirmacao";
+import { ErroDoPopup } from "./campos-do-popup-em-lote";
 import estilos from "./acoes-em-lote.module.css";
 
 type Modo = "adicionar" | "manter" | "remover";
 
-/**
- * A API de lote só sabe ADICIONAR uma etiqueta (`{ type: "tag", tagId }`). O modo "Remover" aparece
- * como no Figma, mas enquanto não existir endpoint o "Aplicar etiquetas" fica desabilitado
- * se houver alguma etiqueta marcada para remover.
- */
-const REMOVER_NA_API = false;
 /** Ordem do clique no selo: Manter → Adicionar → Remover → Manter. */
 const MODOS: Modo[] = ["manter", "adicionar", "remover"];
 const ROTULO_DO_MODO: Record<Modo, string> = { adicionar: "Adicionar", manter: "Manter", remover: "Remover" };
@@ -33,7 +28,7 @@ function explicacao(modo: Modo, total: number): string {
 
 /**
  * Pop-up "Editar etiquetas em lote" da lista de negócios (Figma 245:101572 desktop e 245:101660 mobile).
- * Cada etiqueta do pipeline tem um modo; hoje só "Adicionar" e "Manter" chegam à API.
+ * Cada etiqueta do pipeline tem um modo: Adicionar (`tag`), Manter (nada) ou Remover (`untag`, só dos negócios que a têm).
  */
 export function EditarEtiquetasEmLote({
   negocios,
@@ -43,17 +38,18 @@ export function EditarEtiquetasEmLote({
 }: {
   negocios: Deal[];
   etiquetas: Pipeline["tags"];
-  /** Recebe os ids das etiquetas a adicionar e devolve `true` quando a API aceitou tudo. */
-  aoAplicar: (adicionar: string[]) => Promise<boolean>;
+  /** Recebe os ids das etiquetas a adicionar e a remover e devolve `true` quando a API aceitou tudo. */
+  aoAplicar: (adicionar: string[], remover: string[]) => Promise<boolean>;
   aoVoltar: () => void;
 }) {
   const [modos, setModos] = useState<Record<string, Modo>>({});
   const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
   const total = negocios.length;
   const modoDe = (id: string): Modo => modos[id] ?? "manter";
   const aAdicionar = etiquetas.filter((etiqueta) => modoDe(etiqueta.id) === "adicionar").map((etiqueta) => etiqueta.id);
-  const aRemover = etiquetas.filter((etiqueta) => modoDe(etiqueta.id) === "remover");
-  const semComoAplicar = aAdicionar.length + aRemover.length === 0 || (aRemover.length > 0 && !REMOVER_NA_API);
+  const aRemover = etiquetas.filter((etiqueta) => modoDe(etiqueta.id) === "remover").map((etiqueta) => etiqueta.id);
+  const semComoAplicar = aAdicionar.length + aRemover.length === 0;
 
   const alternar = (id: string) =>
     setModos((atual) => {
@@ -63,8 +59,9 @@ export function EditarEtiquetasEmLote({
 
   async function aplicar() {
     if (semComoAplicar || enviando) return;
+    setErro(null);
     setEnviando(true);
-    const ok = await aoAplicar(aAdicionar);
+    const ok = await aoAplicar(aAdicionar, aRemover);
     setEnviando(false);
     if (ok) aoVoltar();
   }
@@ -104,6 +101,7 @@ export function EditarEtiquetasEmLote({
           );
         })}
       </div>
+      <ErroDoPopup mensagem={erro} />
     </PopupDeConfirmacao>
   );
 }

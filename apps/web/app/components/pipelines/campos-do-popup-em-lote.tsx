@@ -54,12 +54,13 @@ export function CampoSeletorDoPopup({
 }
 
 /** Plugga/Campo de texto com ícone à esquerda. */
-export function CampoTextoDoPopup({ rotulo, icone: Icone, valor, aoMudar, limite }: {
+export function CampoTextoDoPopup({ rotulo, icone: Icone, valor, aoMudar, limite, desabilitado = false }: {
   rotulo: string;
   icone: LucideIcon;
   valor: string;
   aoMudar: (valor: string) => void;
   limite?: number;
+  desabilitado?: boolean;
 }) {
   const id = useId();
   return (
@@ -67,7 +68,7 @@ export function CampoTextoDoPopup({ rotulo, icone: Icone, valor, aoMudar, limite
       <label className={estilos.rotulo} htmlFor={id}>{rotulo}</label>
       <div className={`${estilos.caixa} ${estilos.caixaDeTexto}`}>
         <Icone size={20} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
-        <input id={id} className={estilos.entrada} value={valor} maxLength={limite} onChange={(evento) => aoMudar(evento.target.value)} />
+        <input id={id} className={estilos.entrada} value={valor} maxLength={limite} disabled={desabilitado} onChange={(evento) => aoMudar(evento.target.value)} />
       </div>
     </div>
   );
@@ -89,4 +90,9 @@ export function LinhaDoPopup({ titulo, apoio, selo }: { titulo: string; apoio: s
       {selo ? <span className={estilos.seloFixo} data-tom={selo.tom}>{selo.rotulo}</span> : null}
     </div>
   );
+}
+
+/** Erro condicional do pop-up: só existe depois de uma tentativa recusada. */
+export function ErroDoPopup({ mensagem }: { mensagem: string | null }) {
+  return mensagem ? <p className={estilos.erro} role="alert">{mensagem}</p> : null;
 }

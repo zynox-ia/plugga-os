@@ -2,22 +2,20 @@
 
 import type { Deal, Pipeline } from "@plugga/shared";
 import { Archive } from "lucide-react";
+import { useState } from "react";
 
+import { arquivarNegocio } from "../../lib/negocios-arquivo";
 import { PopupDeConfirmacao } from "../ui/popup-de-confirmacao";
-import { LinhaDoPopup, ListaDoPopup } from "./campos-do-popup-em-lote";
-
-/**
- * A API ainda não arquiva negócio (o Deal não tem campo "arquivado" nem há endpoint).
- * Enquanto for `false` o pop-up abre com os dados reais e o botão fica desabilitado.
- */
-const ARQUIVAR_DISPONIVEL = false;
+import { ErroDoPopup, LinhaDoPopup, ListaDoPopup } from "./campos-do-popup-em-lote";
 
 /**
  * Pop-up "Arquivar negócios" (Figma 245:101715 desktop e 245:101800 mobile).
  * Vale para um ou vários negócios: a lista, o menu da linha e a barra de lote passam os seus.
+ * Arquiva um a um (POST /leads/:id/arquivar); `aoConcluir` recebe os negócios já arquivados.
  */
 export function ArquivarNegocios({
   negocios,
+  aoConcluir,
   aoFechar,
 }: {
   negocios: Deal[];
@@ -25,7 +23,34 @@ export function ArquivarNegocios({
   aoConcluir: (negocios: Deal[]) => void;
   aoFechar: () => void;
 }) {
-  const total = negocios.length;
+  const [pendentes, setPendentes] = useState(negocios);
+  const [erro, setErro] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const total = pendentes.length;
+
+  async function confirmar() {
+    if (enviando || total === 0) return;
+    setEnviando(true);
+    setErro(null);
+    const feitos: Deal[] = [];
+    let falha: string | null = null;
+    for (const negocio of pendentes) {
+      const resposta = await arquivarNegocio(negocio.id, negocio.version === undefined ? {} : { version: negocio.version });
+      if (!resposta.ok) {
+        falha = resposta.erro.mensagem;
+        break;
+      }
+      feitos.push(resposta.dados);
+    }
+    setEnviando(false);
+    if (feitos.length > 0) aoConcluir(feitos);
+    if (falha === null) return aoFechar();
+    // Os já arquivados saem da lista do pop-up; o que falhou continua para nova tentativa.
+    const arquivados = new Set(feitos.map((negocio) => negocio.id));
+    setPendentes((atuais) => atuais.filter((negocio) => !arquivados.has(negocio.id)));
+    setErro(falha);
+  }
+
   return (
     <PopupDeConfirmacao
       titulo={total === 1 ? "Arquivar 1 negócio?" : `Arquivar ${total} negócios?`}
@@ -35,15 +60,14 @@ export function ArquivarNegocios({
       rotuloDaAcao="Arquivar"
       rotuloDoVoltar="Cancelar"
       iconeDaAcao={Archive}
-      acaoDesabilitada={!ARQUIVAR_DISPONIVEL}
-      aoConfirmar={() => {
-        // Quando houver endpoint: enviar o arquivamento e chamar `aoConcluir(negocios)`.
-      }}
+      acaoDesabilitada={enviando || total === 0}
+      aoConfirmar={() => void confirmar()}
       aoVoltar={aoFechar}
     >
       <ListaDoPopup rotulo="Negócios a arquivar">
-        {negocios.map((negocio) => <LinhaDoPopup key={negocio.id} titulo={negocio.title} apoio={negocio.owner.name} />)}
+        {pendentes.map((negocio) => <LinhaDoPopup key={negocio.id} titulo={negocio.title} apoio={negocio.owner.name} />)}
       </ListaDoPopup>
+      <ErroDoPopup mensagem={erro} />
     </PopupDeConfirmacao>
   );
 }

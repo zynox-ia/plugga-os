@@ -216,3 +216,6 @@
 @media (max-width: 768px) {
   .camposEmLinha { grid-template-columns: 1fr; gap: 20px; }
 }
+
+/* Erro condicional do pop-up (só aparece depois de uma tentativa que o servidor recusou). */
+.erro { margin: 0; color: #b42318; font-family: var(--font-base), sans-serif; font-size: 12px; font-weight: 400; line-height: 18px; text-align: center; }
