@@ -34,7 +34,7 @@ export function ReabrirNegocio({ negocio, pipeline, responsaveis, podeAtribuir =
     setErro(null);
     const resposta = await reabrirNegocio(negocio.id, { stageId: etapaId, ...(podeAtribuir ? { ownerId: responsavelId } : {}), note: motivo.trim(), version: negocio.version });
     setEnviando(false);
-    if (resposta.ok) aoConcluir(resposta.dados);
+    if (resposta.ok) { aoConcluir(resposta.dados); aoFechar(); }
     else setErro(resposta.erro.mensagem);
   }
 
