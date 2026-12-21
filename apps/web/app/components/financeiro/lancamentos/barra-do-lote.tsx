@@ -46,18 +46,18 @@ export function BarraDoLote({ selecionadas, gerente, pessoas, aplicando, aoLimpa
     <div className={estilos.escolhas}>
       <Select value={acao} onValueChange={(v) => setAcao(v as AcaoDoLote)}>
         <Gatilho rotulo="Ação em lote"><SelectValue placeholder="Escolher ação" /></Gatilho>
-        <SelectContent align="start" className={m.menu}>
+        <SelectContent align="start" className={`${m.menu} ${estilos.menu}`}>
           {acoes.map((a) => { const Icone = ICONE_DA_ACAO[a.acao]; return <SelectItem key={a.acao} value={a.acao} disabled={!a.habilitada} title={a.motivo} className={m.opcao}
             icone={<span className={m.opcaoIcone}><Icone size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></span>}>{a.rotulo}</SelectItem>; })}
         </SelectContent>
       </Select>
       {acao === "pagar" ? <Select value={destino} onValueChange={setDestino}>
         <Gatilho rotulo="Dia do pagamento" ponto><SelectValue /></Gatilho>
-        <SelectContent align="start" className={m.menu}>{DESTINOS_DO_PAGAMENTO.map((d) => <SelectItem key={d.valor} value={d.valor} className={m.opcao}>{d.rotulo}</SelectItem>)}</SelectContent>
+        <SelectContent align="start" className={`${m.menu} ${estilos.menu}`}>{DESTINOS_DO_PAGAMENTO.map((d) => <SelectItem key={d.valor} value={d.valor} className={m.opcao}>{d.rotulo}</SelectItem>)}</SelectContent>
       </Select> : null}
       {acao === "responsavel" ? <Select value={destino} onValueChange={setDestino}>
         <Gatilho rotulo="Novo responsável" icone={<User size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />}><SelectValue placeholder="Escolher pessoa" /></Gatilho>
-        <SelectContent align="start" className={m.menu}>{pessoas.map((p) => <SelectItem key={p.id} value={p.id} className={m.opcao}>{p.nome}</SelectItem>)}</SelectContent>
+        <SelectContent align="start" className={`${m.menu} ${estilos.menu}`}>{pessoas.map((p) => <SelectItem key={p.id} value={p.id} className={m.opcao}>{p.nome}</SelectItem>)}</SelectContent>
       </Select> : null}
       <button type="button" className={estilos.aplicar} disabled={!pode} onClick={() => acao && aoAplicar(acao, precisaDeDestino ? destino : "")}>
         <Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{aplicando ? "Aplicando…" : "Aplicar"}
