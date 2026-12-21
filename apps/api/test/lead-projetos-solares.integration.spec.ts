@@ -177,7 +177,7 @@ describe.skipIf(process.env.RUN_NEGOCIOS_INTEGRATION_TESTS !== "true")("projetos
     expect(trocas.map((t) => t.afterValue)).toEqual(["Usina do galpão", null]);
   });
 
-  it("valida consumo e propriedade da fatura da beneficiária", async () => {
+  it("aceita beneficiária só com o código e confere a propriedade da fatura", async () => {
     const documento = async (dealId: string) => db.leadDocument.create({ data: {
       dealId, category: "conta_de_energia", originalName: "fatura.pdf", safeName: "fatura.pdf",
       detectedMime: "application/pdf", sizeBytes: 10, storageBucket: "plugga-arquivos",
@@ -189,9 +189,12 @@ describe.skipIf(process.env.RUN_NEGOCIOS_INTEGRATION_TESTS !== "true")("projetos
     const base = { installationType: "residential", averageConsumptionKwh: "500", consumerUnit: "UC-PRINCIPAL", version };
     const id = randomUUID();
     const salvar = (uc: object) => as(member, () => repo.create(dealSolarId, createLeadSolarProjectRequestSchema.parse({ ...base, beneficiaryUcs: [uc] }), member));
-    await expect(salvar({ id, code: "UC-BENEFICIARIA" })).rejects.toBeInstanceOf(RequisicaoInvalida);
     await expect(salvar({ id, code: "UC-BENEFICIARIA", averageConsumptionKwh: "100", energyBillDocumentId: alheia.id })).rejects.toBeInstanceOf(RequisicaoInvalida);
     const criado = await salvar({ id, code: "UC-BENEFICIARIA", averageConsumptionKwh: "100", holder: "Pessoa sintética", energyBillDocumentId: propria.id });
     expect(criado.project.beneficiaryUcs[0]).toMatchObject({ id, code: "UC-BENEFICIARIA", averageConsumptionKwh: "100", holder: "Pessoa sintética", energyBillDocumentId: propria.id });
+    // Só o código, como o desenho da ficha pede.
+    const atual = (await db.deal.findUniqueOrThrow({ where: { id: dealSolarId } })).version;
+    const soCodigo = await as(member, () => repo.create(dealSolarId, createLeadSolarProjectRequestSchema.parse({ ...base, version: atual, beneficiaryUcs: [{ id: randomUUID(), code: "UC-SO-CODIGO" }] }), member));
+    expect(soCodigo.project.beneficiaryUcs[0]).toMatchObject({ code: "UC-SO-CODIGO" });
   });
 });
