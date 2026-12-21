@@ -31,7 +31,7 @@ async function abrirContratosDeUmClienteNovo(page: Page, nome: string) {
 }
 
 test.describe("Ficha do cliente — aba Contratos", () => {
-  test("estado vazio, novo contrato nos 3 passos do Figma, lista com dado real e exclusão de rascunho", async ({ page }) => {
+  test("estado vazio, novo contrato nos 3 passos sem resultado inventado, lista com dado real e exclusão de rascunho", async ({ page }) => {
     test.setTimeout(90_000); // o dev em modo watch fica lento com outros agentes editando
     const nome = `Cliente E2E Contratos ${Date.now()}`;
     const ficha = await abrirContratosDeUmClienteNovo(page, nome);
@@ -45,33 +45,26 @@ test.describe("Ficha do cliente — aba Contratos", () => {
     await expect(modal.getByRole("heading", { name: "Novo contrato" })).toBeVisible();
     await expect(modal.getByText("Arraste o contrato em PDF aqui")).toBeVisible();
     await expect(modal.getByText("A IA lê o PDF e preenche os dados do contrato")).toBeVisible();
+    // Aberto pela ficha, o cliente já está fixo: não há campo de cliente.
+    await expect(modal.getByRole("combobox", { name: "Cliente" })).toHaveCount(0);
     await modal.getByLabel("Nome do contrato").fill("Contrato E2E · 20 kWp");
 
-    // Arquivo que não é PDF é recusado; PDF pequeno entra.
-    await modal.getByLabel("Arquivo do contrato em PDF").setInputFiles({ name: "planilha.xlsx", mimeType: "application/vnd.ms-excel", buffer: Buffer.from("x") });
-    await expect(modal.getByRole("alert").getByText("Escolha um arquivo em PDF.")).toBeVisible();
-    await modal.getByLabel("Arquivo do contrato em PDF").setInputFiles({ name: "contrato-e2e.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 e2e") });
-    await expect(modal.getByText("contrato-e2e.pdf")).toBeVisible();
+    // A área do PDF existe, mas ao usar diz que ainda não está disponível e não guarda arquivo.
+    await modal.getByRole("button", { name: /Arraste o contrato em PDF aqui/ }).click();
+    await expect(modal.getByRole("status").filter({ hasText: "ainda não estão disponíveis" })).toContainText("criado sem arquivo");
+    await expect(modal.locator('input[type="file"]')).toHaveCount(0);
 
-    // Passo 2: "Lendo o contrato…", progresso e "Dados encontrados". Só contam os dados que existem de verdade
-    // (contratante e CNPJ do cadastro + o nome digitado): 3 de 6, 50%. O próximo dado fica "lendo" e o resto aguardando.
+    // Passo 2: nada é lido e a tela diz isso, sem progresso nem "dados encontrados".
     await modal.getByRole("button", { name: "Analisar com IA" }).click();
-    await expect(modal.getByRole("heading", { name: "Lendo o contrato…" })).toBeVisible();
-    await expect(modal.getByText("Identificando partes, valores e prazos.")).toBeVisible();
-    await expect(modal.getByRole("progressbar", { name: "Leitura do contrato" })).toHaveAttribute("aria-valuenow", "50");
-    await expect(modal.getByText("50%", { exact: true })).toBeVisible();
-    await expect(modal.getByText("3 de 6")).toBeVisible();
-    const dados = modal.getByRole("list", { name: "Dados encontrados" });
-    await expect(dados.getByText(nome)).toBeVisible();
-    await expect(dados.getByRole("img", { name: "Encontrado" })).toHaveCount(3);
-    await expect(dados.getByRole("img", { name: "Lendo" })).toHaveCount(1);
-    await expect(dados.getByRole("img", { name: "Aguardando" })).toHaveCount(2);
+    await expect(modal.getByRole("heading", { name: "Análise com IA ainda não disponível" })).toBeVisible();
+    await expect(modal.getByRole("progressbar")).toHaveCount(0);
+    await expect(modal.getByText("Dados encontrados")).toHaveCount(0);
 
-    // Passo 3: banner, marcas "✦ IA", "Confira" em Assinar até; contratante e CNPJ vêm do cliente (somente leitura).
+    // Passo 3: preenchimento à mão, sem marcas de IA; contratante e CNPJ vêm do cliente (somente leitura).
     await modal.getByRole("button", { name: "Revisar dados" }).click();
-    await expect(modal.getByText("Análise concluída")).toBeVisible();
-    await expect(modal.getByText("✦ IA")).toHaveCount(5);
-    await expect(modal.getByText("Confira", { exact: true })).toBeVisible();
+    await expect(modal.getByText("Os dados abaixo não vieram do PDF.", { exact: false })).toBeVisible();
+    await expect(modal.getByText("✦ IA")).toHaveCount(0);
+    await expect(modal.getByText("Análise concluída")).toHaveCount(0);
     await expect(modal.getByLabel("Nome do contrato")).toHaveValue("Contrato E2E · 20 kWp");
     await expect(modal.getByLabel("Contratante")).toHaveValue(nome);
     await expect(modal.getByLabel("Contratante")).toHaveJSProperty("readOnly", true);
@@ -80,8 +73,7 @@ test.describe("Ficha do cliente — aba Contratos", () => {
     await modal.getByLabel("Valor (R$)").fill("5290000");
     await expect(modal.getByLabel("Valor (R$)")).toHaveValue("R$ 52.900,00");
     await modal.getByRole("button", { name: "Voltar" }).click();
-    await expect(modal.getByRole("heading", { name: "Lendo o contrato…" })).toBeVisible();
-    await expect(modal.getByText("4 de 6")).toBeVisible();
+    await expect(modal.getByRole("heading", { name: "Análise com IA ainda não disponível" })).toBeVisible();
     await modal.getByRole("button", { name: "Revisar dados" }).click();
     await modal.getByLabel("Assinar até").fill("15/01/2027");
     await modal.getByRole("button", { name: "Criar contrato" }).click();
@@ -96,14 +88,14 @@ test.describe("Ficha do cliente — aba Contratos", () => {
 
     // Excluir rascunho: o pop-up do Figma chama o DELETE da API e o contrato some da lista.
     await detalhe.getByRole("button", { name: "Excluir contrato" }).click();
-    const popup = page.getByRole("dialog", { name: "Excluir contrato?" });
+    const popup = page.getByRole("dialog", { name: /^Excluir / });
     await expect(popup.getByText("O envio pelo Autentic será cancelado.")).toBeVisible();
     await popup.getByRole("button", { name: "Cancelar" }).click();
     await expect(popup).toBeHidden();
     await expect(detalhe).toBeVisible();
     await detalhe.getByRole("button", { name: "Excluir contrato" }).click();
-    await page.getByRole("dialog", { name: "Excluir contrato?" }).getByRole("button", { name: "Excluir", exact: true }).click();
-    await expect(page.getByRole("dialog", { name: "Excluir contrato?" })).toBeHidden({ timeout: MUTATION_TIMEOUT_MS });
+    await page.getByRole("dialog", { name: /^Excluir / }).getByRole("button", { name: "Excluir", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: /^Excluir / })).toBeHidden({ timeout: MUTATION_TIMEOUT_MS });
     await expect(ficha.getByRole("heading", { name: "Nenhum contrato ainda" })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
   });
 

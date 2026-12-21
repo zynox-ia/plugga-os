@@ -13,7 +13,7 @@ import { EMPRESAS_POR_ID } from "../lib/organizacao";
 import { EncerrarContrato } from "./contratos/encerrar-contrato";
 import { ExcluirContrato } from "./contratos/excluir-contrato";
 import { FiltrosDeContratos, SEM_FILTROS, type FiltrosAplicados } from "./contratos/filtros-de-contratos";
-import { NovoContratoModal } from "./contratos/novo-contrato-modal";
+import { NovoContratoModal } from "./clientes/ficha/novo-contrato-modal";
 import {
   chaveDoSelo, contarSegmentos, dataCurta, noSegmento, normalizar, SITUACOES, valorDoContrato,
   type SegmentoDeContratos,

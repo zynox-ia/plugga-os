@@ -111,20 +111,17 @@ test("o modal Novo contrato envia título e valor; a lista mostra código e valo
     if (!(await modal.isVisible())) await page.getByRole("button", { name: "Novo contrato" }).click();
     await expect(modal).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
-  await modal.getByPlaceholder("Buscar por nome, CNPJ/CPF ou contato").fill(nomeDoCliente);
+  // Pela lista, o modal pede o cliente e não avança sem ele.
+  await modal.getByRole("button", { name: "Analisar com IA" }).click();
+  await expect(modal.getByText("Escolha o cliente.")).toBeVisible();
+  await modal.getByRole("combobox", { name: "Cliente" }).fill(nomeDoCliente);
   await modal.getByRole("option").getByRole("button", { name: new RegExp(sufixo) }).click();
-  await modal.getByLabel("Título / Objeto do contrato *").fill(titulo);
-  await modal.getByLabel("Valor total do contrato").fill("18640000");
-  await modal.getByRole("combobox", { name: /Responsável da equipe/ }).click();
-  await page.getByRole("option").first().click();
-  await modal.locator('input[type="file"]').setInputFiles({ name: "minuta-e2e.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 sintetico") });
-  await modal.getByRole("button", { name: "Enviar para assinatura" }).click();
-  // A API recusa ir de rascunho direto para assinatura: o modal avisa e não fecha como sucesso.
-  await expect(modal.getByText("não foi enviado para assinatura")).toBeVisible({ timeout: 20_000 });
-  await modal.getByRole("button", { name: "Enviar para assinatura" }).click();
-  await expect(modal.getByText("não foi enviado para assinatura")).toBeVisible({ timeout: 20_000 });
-  await page.keyboard.press("Escape");
-  await expect(modal).toBeHidden();
+  await modal.getByLabel("Nome do contrato").fill(titulo);
+  await modal.getByRole("button", { name: "Analisar com IA" }).click();
+  await modal.getByRole("button", { name: "Revisar dados" }).click();
+  await modal.getByLabel("Valor (R$)").fill("18640000");
+  await modal.getByRole("button", { name: "Criar contrato" }).click();
+  await expect(modal).toBeHidden({ timeout: 20_000 });
 
   await page.getByLabel("Buscar contrato, cliente ou código").fill(nomeDoCliente);
   const linha = page.getByRole("row").filter({ hasText: nomeDoCliente });
