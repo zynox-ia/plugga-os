@@ -60,7 +60,7 @@ describe("sitemap da barra lateral", () => {
     const itens = Object.fromEntries(
       navGroupsForAccess().map((grupo) => [grupo.label, grupo.items.map((item) => item.label)]),
     );
-    assert.deepEqual(itens["CRM"], ["Pipelines", "Clientes", "Propostas", "Contratos"]);
+    assert.deepEqual(itens["CRM"], ["Pipelines", "Clientes", "Propostas", "Contratos", "Atividades"]);
     assert.deepEqual(itens["Suprimentos"], ["Compras", "Fornecedores", "Estoque"]);
     // Menu do Financeiro aprovado em 23/11/2026 (PLU-336), com Notas fiscais, Centro de custo e Relatórios (PLU-360).
     assert.deepEqual(itens["Financeiro"], [
@@ -81,14 +81,14 @@ describe("sitemap da barra lateral", () => {
     assert.deepEqual(visaoGeral?.items.map((item) => item.label), ["Dashboard"]);
   });
 
-  it("Ferramentas fecha a barra com Agentes IA e Configurações; Atividades e Documentos ficam fora, mas a rota resolve", () => {
+  it("Ferramentas fecha a barra com Agentes IA e Configurações; Documentos fica fora, mas a rota resolve", () => {
     const grupos = navGroupsForAccess();
     const ferramentas = grupos.at(-1);
     assert.equal(ferramentas?.id, "ferramentas");
     assert.deepEqual(ferramentas?.items.map((item) => item.label), ["Agentes IA", "Configurações"]);
     assert.equal(ferramentas?.items.at(-1)?.id, "/configuracoes");
     const rotulosDoMenu = grupos.filter((grupo) => grupo.label !== "Financeiro").flatMap((grupo) => grupo.items).map((item) => item.label);
-    for (const fora of ["Atividades", "Documentos", "Relatórios", "Central de Pendências"]) {
+    for (const fora of ["Documentos", "Relatórios", "Central de Pendências"]) {
       assert.ok(!rotulosDoMenu.includes(fora), `${fora} não deve estar no menu`);
     }
     // Relatórios existe só como item do Financeiro (PLU-360), não como item geral.
@@ -97,6 +97,14 @@ describe("sitemap da barra lateral", () => {
     assert.equal(navIdForPathname("/documentos"), "/documentos");
     assert.equal(tituloForNavId("/agentes-ia"), "Agentes IA");
     assert.equal(tituloForNavId("/comercial/atividades"), "Atividades");
+  });
+
+  it("Atividades aparece no CRM para quem abre Pipelines, e só o CRM abre a primeira tela no clique", () => {
+    const crm = (telas: Tela[]) => navGroupsForAccess({ plataforma: null, departamentos: [{ departamento: "crm", nivel: "membro", telas }] })
+      .find((grupo) => grupo.label === "CRM")!.items.map((item) => item.label);
+    assert.deepEqual(crm(["crm.pipelines"]), ["Pipelines", "Atividades"]);
+    assert.deepEqual(crm(["crm.clientes"]), ["Clientes"]);
+    assert.deepEqual(navGroupsForAccess().filter((grupo) => grupo.abrePrimeiraTela).map((grupo) => grupo.id), ["crm"]);
   });
 
   it("Compras só tem item em Suprimentos", () => {

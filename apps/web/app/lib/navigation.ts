@@ -15,8 +15,7 @@ import {
 /**
  * Deriva a navegação de `organizacao.ts`: uma lista de departamentos e processos.
  * Processos sem tela permanecem visíveis e desabilitados. Ferramentas
- * (com Configurações no fim) fecha a barra; Atividades não tem item, mas a rota
- * segue resolvendo título e destaque.
+ * (com Configurações no fim) fecha a barra.
  *
  * O id do item é a própria rota quando ela existe; para o que não tem tela, um
  * id sintético mantém a chave única sem inventar uma rota que daria 404.
@@ -58,6 +57,7 @@ export function navGroupsForAccess(acesso: Acesso | null = null): ShellNavGroup[
       label: departamento.label,
       icon: departamento.icon,
       collapsible: true,
+      abrePrimeiraTela: departamento.id === "crm",
       section: indice === 0 ? "Departamentos" : undefined,
       items: departamento.processos.map((processo) => navItem(processo, departamento.id)),
     })),

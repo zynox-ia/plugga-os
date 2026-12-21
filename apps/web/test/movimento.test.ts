@@ -109,7 +109,7 @@ describe("constantes do movimento (GSAP)", () => {
     assert.equal(ladoDaEntrada("/configuracoes", "/clientes"), -1);
     assert.equal(ladoDaEntrada("/agentes-ia", "/configuracoes"), 1);
     assert.equal(ladoDaEntrada("/clientes", "/"), -1);
-    for (const foraDoMenu of ["/comercial/atividades", "/documentos", "/jobs", "/design-system", "/login"]) {
+    for (const foraDoMenu of ["/documentos", "/jobs", "/design-system", "/login"]) {
       assert.equal(ladoDaEntrada("/", foraDoMenu), 0, foraDoMenu);
       assert.equal(ladoDaEntrada(foraDoMenu, "/configuracoes"), 0, foraDoMenu);
     }

@@ -63,6 +63,8 @@ export type ShellNavGroup = {
   items: ShellNavItem[];
   /** Departamento: vira linha clicável que abre/fecha os processos abaixo. */
   collapsible?: boolean;
+  /** Clicar no departamento abre a primeira tela dele (o CRM abre Pipelines), além de mostrar os processos. */
+  abrePrimeiraTela?: boolean;
   icon?: IconName;
   /** Cabeçalho da seção desenhado acima do grupo. */
   section?: string;
@@ -228,7 +230,10 @@ export function PluggaShell({
       if (primeiraOpcao && !primeiraOpcao.disabled) selectView(primeiraOpcao.id);
       return;
     }
-    const atualmenteAberto = isOpen(group);
+    const primeiraTela = group.abrePrimeiraTela ? group.items.find((item) => !item.disabled)?.id : undefined;
+    const irParaPrimeira = primeiraTela !== undefined && primeiraTela !== activeView;
+    // Indo para a primeira tela, o grupo fica aberto; o menu do celular também, para escolher outro processo.
+    const atualmenteAberto = !irParaPrimeira && isOpen(group);
     grupoAberto.current = atualmenteAberto ? null : id;
     setOpenGroups((prev) => {
       if (atualmenteAberto) return { ...prev, [id]: false };
@@ -236,6 +241,10 @@ export function PluggaShell({
       for (const outro of navGroups) fechados[outro.id] = false;
       return { ...fechados, [id]: true };
     });
+    if (irParaPrimeira) {
+      setActiveView(primeiraTela);
+      onNavigate?.(primeiraTela);
+    }
   };
 
   useEffect(() => {

@@ -105,6 +105,8 @@ export const DEPARTAMENTOS: Departamento[] = [
       { id: "crm.clientes", label: "Clientes", rota: "/clientes", status: "pronto" },
       { id: "crm.propostas", label: "Propostas", ...itemDasPropostas() },
       { id: "crm.contratos", label: "Contratos", rota: "/comercial/contratos", status: "parcial" },
+      // Voltou ao menu em 20/12/2026 (André); abre com o mesmo acesso de Pipelines.
+      { label: "Atividades", rota: "/comercial/atividades", status: "parcial", telas: ["crm.pipelines"] },
     ],
   },
   {
@@ -254,11 +256,9 @@ export const FERRAMENTAS: Processo[] = [
 
 /**
  * Telas que existem mas não têm item no menu. Ficam aqui só para o título do
- * topo e o destaque de rota as resolverem: Atividades saiu do CRM no sitemap
- * aprovado em 25/10/2026, e `/comercial/atividades` continua acessível por URL.
+ * topo e o destaque de rota as resolverem.
  */
 export const ROTAS_FORA_DO_MENU: Processo[] = [
-  { label: "Atividades", rota: "/comercial/atividades", status: "parcial" },
   { label: "Documentos", rota: "/documentos", status: "parcial" },
 ];
 
