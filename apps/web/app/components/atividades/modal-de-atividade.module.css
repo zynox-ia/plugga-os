@@ -233,7 +233,8 @@
   .linhaDeCampos { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .rodape { padding: 14px 16px 20px; }
   .hero { padding: 22px 20px 20px; }
-  .hero::before { background-position: -10px -630px; background-size: 390px 874px; opacity: 0.32; }
+  /* "Fundo · Formas" do 10D mobile (342:141874): o fundo claro de 390×874 em -16/-610, a 50% (a opacidade vem da regra base). */
+  .hero::before { background-image: url("/brand/fundo-claro-mobile.jpg"); background-position: -16px -610px; background-size: 390px 874px; }
   .rotuloDoDado { flex-basis: 82px; width: 82px; min-width: 0; }
   .heroTopo { min-height: 32px; }
   .heroTopo .fechar { flex-basis: 32px; width: 32px; height: 32px; }
