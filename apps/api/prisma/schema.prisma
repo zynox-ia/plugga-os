@@ -2486,13 +2486,13 @@ model Activity {
   type               String
   title              String
   notes              String           @default("")
+  /// Onde a atividade acontece (reunião, visita); opcional.
+  location           String?
   priority           String           @default("normal")
   origin             String           @default("manual")
   ruleKey            String?          @map("rule_key")
   createdByType      String           @map("created_by_type")
   createdById        String           @map("created_by_id") @db.Uuid
-  /// Onde a atividade acontece (reunião, visita); opcional.
-  location           String?
   creationRequestId  String           @map("creation_request_id") @db.Uuid
   creationHash       String           @map("creation_hash") @db.Char(64)
   createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -2529,13 +2529,13 @@ model ActivityRound {
   completedByType    String?                 @map("completed_by_type")
   completedById      String?                 @map("completed_by_id") @db.Uuid
   outcomeSummary     String?                 @map("outcome_summary")
+  /// Motivo do cancelamento; só a rodada cancelada tem.
+  cancelReason       String?                 @map("cancel_reason")
   nextActivityId     String?                 @map("next_activity_id") @db.Uuid
   activity           Activity                @relation("ActivityRounds", fields: [activityId], references: [id], onDelete: Restrict)
   owner              User                    @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   nextActivity       Activity?               @relation("ActivityNext", fields: [nextActivityId], references: [id], onDelete: Restrict)
   evidence           ActivityRoundEvidence[]
-  /// Motivo do cancelamento; só a rodada cancelada tem.
-  cancelReason       String?                 @map("cancel_reason")
 
   @@unique([activityId, number])
   @@unique([activityId, sourceTransitionId])
