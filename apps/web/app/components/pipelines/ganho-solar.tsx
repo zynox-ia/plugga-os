@@ -9,6 +9,7 @@ import { buscarClientesParaNegocio, enviar } from "../../lib/clientes";
 import { converterLead } from "../../lib/conversao-lead";
 import { formatarBRL, formatarNumero } from "../../lib/format";
 import { negocioConvertido } from "../../lib/negocios";
+import { processoSolarAtivo } from "../../lib/processo-solar";
 import { listarProjetosSolaresDoLead } from "../../lib/projetos-solares-lead";
 import { carregarPropostas } from "../../lib/propostas-lead";
 import { useSessionUser } from "../../lib/use-session-user";
@@ -20,13 +21,16 @@ type Props = { pipeline: Pipeline; negocio: Deal; origem?: DealTransitionOrigin;
 type Etapa = "resumo" | "converter" | "vincular" | "sucesso";
 type Candidato = ClientSelectionResponse["items"][number];
 
-/** Marcar como ganho no processo Solar — Figma 245:118853, 245:119010, 245:119157 e 245:119290 (desktop; mobile nos frames irmãos). */
+/**
+ * Marcar como ganho, em qualquer pipeline — Figma 245:118853, 245:119010, 245:119157 e 245:119290 (desktop; mobile nos
+ * frames irmãos). O que é só do processo Solar (potência em kWp) aparece só nele; fora dele, registrar o cliente é opcional.
+ */
 export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, aoFechar }: Props) {
   const { usuario } = useSessionUser();
   const podeVerClientes = alcancaTela(usuario?.acesso, "crm.clientes");
   const jaConvertido = negocioConvertido(negocio);
   const [etapa, setEtapa] = useState<Etapa>("resumo");
-  const [escolha, setEscolha] = useState<"criar" | "vincular">("criar");
+  const [escolha, setEscolha] = useState<"criar" | "vincular" | "nenhum">("criar");
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [resultado, setResultado] = useState<{ lead: Deal; client: { id: string; name: string } | null } | null>(null);
@@ -36,10 +40,12 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
   const [potencia, setPotencia] = useState<string | null>(null);
   const [proposta, setProposta] = useState<string | null>(null);
   const rotuloGanho = pipeline.wonLabel.toLowerCase();
+  const solar = processoSolarAtivo(pipeline);
+  const semCliente = !jaConvertido && escolha === "nenhum";
 
   useEffect(() => {
     const controle = new AbortController();
-    listarProjetosSolaresDoLead(negocio.id, controle.signal).then((projetos) => {
+    if (solar) listarProjetosSolaresDoLead(negocio.id, controle.signal).then((projetos) => {
       const kwp = projetos.map((projeto) => Number(projeto.estimatedPowerKwp)).filter((valor) => Number.isFinite(valor) && valor > 0);
       if (!controle.signal.aborted && kwp.length) setPotencia(`${formatarNumero(kwp.reduce((soma, valor) => soma + valor, 0))} kWp`);
     }).catch(() => undefined);
@@ -48,7 +54,7 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
       if (!controle.signal.aborted && vigente) setProposta(`Proposta ${vigente.code}${vigente.version ? ` · v${vigente.version}` : ""}`);
     }).catch(() => undefined);
     return () => controle.abort();
-  }, [negocio.id]);
+  }, [negocio.id, solar]);
 
   useEffect(() => {
     const busca = termo.trim();
@@ -90,7 +96,7 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
   if (etapa === "sucesso" && resultado) {
     const clienteDoGanho = resultado.client ?? resultado.lead.client;
     return (
-      <ModalSolar titulo="Negócio ganho" descricao={`${negocio.lead.name} agora é cliente.\nTudo está disponível na ficha.`} icone={Trophy} aoFechar={terminar}
+      <ModalSolar titulo="Negócio ganho" descricao={clienteDoGanho ? `${negocio.lead.name} agora é cliente.\nTudo está disponível na ficha.` : "O ganho foi registrado."} icone={Trophy} aoFechar={terminar}
         secundario="branco" rotuloSecundario="Fechar" aoSecundario={terminar} semAcaoPrincipal={!clienteDoGanho || !podeVerClientes}
         rotuloDaAcao="Abrir cliente" iconeDaAcao={ArrowUpRight} linkDaAcao={clienteDoGanho ? `/clientes?cliente=${clienteDoGanho.id}` : undefined} aoConfirmar={terminar}>
         <ConfeteSolar />
@@ -130,12 +136,12 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
   }
 
   const continuar = () => {
-    if (jaConvertido) { void ganharSemConverter(); return; }
+    if (jaConvertido || semCliente) { void ganharSemConverter(); return; }
     setErro(null); setEtapa(escolha === "criar" ? "converter" : "vincular");
   };
   return (
     <ModalSolar titulo={`Marcar como ${rotuloGanho}`} descricao={"Confira o negócio e escolha como\nregistrar o cliente."} icone={Trophy} aoFechar={aoFechar}
-      rotuloDaAcao={jaConvertido ? (enviando ? "Confirmando…" : `Confirmar ${rotuloGanho}`) : "Continuar"} iconeDaAcao={jaConvertido ? Check : ArrowRight} aoConfirmar={continuar} ocupado={enviando}>
+      rotuloDaAcao={jaConvertido || semCliente ? (enviando ? "Confirmando…" : `Confirmar ${rotuloGanho}`) : "Continuar"} iconeDaAcao={jaConvertido || semCliente ? Check : ArrowRight} aoConfirmar={continuar} ocupado={enviando}>
       {erro ? <ErroSolar>{erro}</ErroSolar> : null}
       {cartao}
       <ListaSolar rotulo="Registro do ganho">
@@ -144,6 +150,7 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
           : <div role="radiogroup" aria-label="Como registrar o cliente" className={estilos.opcoes}>
             <LinhaSolar titulo="Criar cliente" detalhe="Usar os dados do lead" marcada={escolha === "criar"} aoEscolher={() => setEscolha("criar")} selo={escolha === "criar" ? { texto: "Selecionado" } : { texto: "Escolher", tom: "neutro" }} />
             {podeVerClientes ? <LinhaSolar titulo="Vincular cliente" detalhe="Buscar na base existente" marcada={escolha === "vincular"} aoEscolher={() => setEscolha("vincular")} selo={escolha === "vincular" ? { texto: "Selecionado" } : { texto: "Escolher", tom: "neutro" }} /> : null}
+            {solar ? null : <LinhaSolar titulo="Não criar cliente" detalhe="Registrar só o ganho" marcada={semCliente} aoEscolher={() => setEscolha("nenhum")} selo={semCliente ? { texto: "Selecionado" } : { texto: "Escolher", tom: "neutro" }} />}
           </div>}
       </ListaSolar>
     </ModalSolar>

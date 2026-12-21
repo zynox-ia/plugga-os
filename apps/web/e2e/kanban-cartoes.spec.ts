@@ -70,8 +70,10 @@ test("cartão compacto preserva identificação e detalhes sem o bloco de invest
   await expect(cabecalho.getByRole("button", { name: pipeline.lostLabel, exact: true })).toBeVisible();
   const encerramento = cabecalho;
   await encerramento.getByRole("button", { name: pipeline.wonLabel, exact: true }).click();
-  const confirmarGanho = page.getByRole("dialog", { name: `Marcar como ${pipeline.wonLabel}`, exact: true });
-  await expect(confirmarGanho.getByLabel("Deseja converter este lead em cliente?")).toBeChecked();
+  const confirmarGanho = page.getByRole("dialog", { name: `Marcar como ${pipeline.wonLabel.toLowerCase()}`, exact: true });
+  // Figma 245:118853: criar cliente vem escolhido; fora do Solar dá para registrar só o ganho.
+  await expect(confirmarGanho.getByRole("radio", { name: /^Criar cliente/ })).toBeChecked();
+  await expect(confirmarGanho.getByRole("radio", { name: /^Não criar cliente/ })).not.toBeChecked();
   await confirmarGanho.getByRole("button", { name: "Cancelar", exact: true }).click();
   // Figma 03A: o pop-up abre por cima da ficha, que continua aberta ao cancelar.
   await expect(confirmarGanho).toHaveCount(0);

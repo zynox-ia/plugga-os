@@ -1,98 +1,19 @@
 "use client";
 
 import type { Deal, DealTransitionOrigin, Pipeline } from "@plugga/shared";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { enviar, type ErroDoFormulario } from "../../lib/clientes";
-import { negocioConvertido, valorCurto } from "../../lib/negocios";
-import { processoSolarAtivo } from "../../lib/processo-solar";
 import { CircleX, Flag, MessageSquare, X } from "lucide-react";
 
-import { Modal } from "../modal";
-import { Checkbox } from "../ui";
 import { PopupDeConfirmacao } from "../ui/popup-de-confirmacao";
 import { CampoSolar, SelecaoSolar } from "./campos-solar";
-import { GanhoSolar } from "./ganho-solar";
-import { Icone } from "./icones";
 import { ErroSolar } from "./modal-solar";
 
 type Props = { pipeline: Pipeline; negocio: Deal; origem?: DealTransitionOrigin; aoConcluir: (negocio: Deal) => void; aoFechar: () => void };
 
-function Topo({ titulo, aoFechar, children }: { titulo: string; aoFechar: () => void; children?: ReactNode }) {
-  return (
-    <div className="modal-topo">
-      <div>
-        <h2>{titulo}</h2>
-        {children}
-      </div>
-      <button className="botao-fechar config-botao-fechar" type="button" aria-label="Fechar" onClick={aoFechar}>
-        <Icone nome="x" />
-      </button>
-    </div>
-  );
-}
-
-function Resumo({ negocio }: { negocio: Deal }) {
-  return (
-    <p className="resumo-encerramento">
-      <b>{negocio.title}</b> · {negocio.lead.name}
-      {negocio.value ? ` · ${valorCurto(Number(negocio.value))}` : ""}
-    </p>
-  );
-}
-
-/** Ganho encerra o negócio na etapa em que ele está; não tem volta pela tela. */
-export function GanhoDoNegocio(props: Props) {
-  // Com o processo Solar ativo, o ganho segue o fluxo do Figma (245:118853): criar ou vincular o cliente.
-  return processoSolarAtivo(props.pipeline) ? <GanhoSolar {...props} /> : <GanhoGenerico {...props} />;
-}
-
-function GanhoGenerico({ pipeline, negocio, origem = "quadro", aoConcluir, aoFechar }: Props) {
-  const [enviando, setEnviando] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
-  const [converterEmCliente, setConverterEmCliente] = useState(!negocioConvertido(negocio));
-
-  async function confirmar() {
-    setEnviando(true);
-    const resposta = await enviar<Deal>(`/api/leads/${negocio.id}/ganho`, "POST", { convertToClient: converterEmCliente, version: negocio.version, origin: origem });
-    setEnviando(false);
-    if (resposta.ok) aoConcluir(resposta.dados);
-    else setErro(resposta.erro.mensagem);
-  }
-
-  return (
-    <Modal rotulo={`Marcar como ${pipeline.wonLabel}`} largura="estreita" aoFechar={aoFechar}>
-      <Topo titulo={`Marcar como ${pipeline.wonLabel}`} aoFechar={aoFechar} />
-      <div className="modal-corpo">
-        <div className="desfecho-confirmacao desfecho-confirmacao--ganho">
-          <Icone nome="trofeu" tamanho={22} />
-          <Resumo negocio={negocio} />
-        </div>
-        <p className="dica">O negócio sai do quadro e fica na Lista, com a situação {pipeline.wonLabel}.</p>
-        {!negocioConvertido(negocio) ? (
-          <Checkbox
-            label="Deseja converter este lead em cliente?"
-            checked={converterEmCliente}
-            onChange={(evento) => setConverterEmCliente(evento.target.checked)}
-          />
-        ) : null}
-        {erro ? (
-          <p className="aviso aviso--erro" role="alert">
-            {erro}
-          </p>
-        ) : null}
-      </div>
-      <div className="modal-rodape">
-        <button className="button button--secondary" type="button" onClick={aoFechar}>
-          Cancelar
-        </button>
-        <button className="button button--ganho" type="button" disabled={enviando} onClick={confirmar}>
-          <Icone nome="check" /> {enviando ? "Salvando…" : `Confirmar ${pipeline.wonLabel}`}
-        </button>
-      </div>
-    </Modal>
-  );
-}
+/** Ganho: o mesmo pop-up do Figma (245:118853) em qualquer pipeline. */
+export { GanhoSolar as GanhoDoNegocio } from "./ganho-solar";
 
 /**
  * Perdido exige só o motivo (a data de revisita não existe mais: a API aceita a perda sem ela).
