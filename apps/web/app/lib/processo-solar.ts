@@ -19,14 +19,14 @@ export function papelDaEtapaSolar(pipeline: Pick<Pipeline, "processProfile">, st
 }
 
 /** Etapas anteriores à atual (position menor): os destinos válidos de um retorno, que a API só aceita com motivo. */
-export function etapasAnteriores(pipeline: Pick<Pipeline, "stages">, stageId: string): { id: string; name: string }[] {
+export function etapasAnteriores(pipeline: { stages: { id: string; name: string; position: number }[] }, stageId: string): { id: string; name: string }[] {
   const atual = pipeline.stages.find((etapa) => etapa.id === stageId);
   if (!atual) return [];
   return pipeline.stages.filter((etapa) => etapa.position < atual.position).sort((a, b) => a.position - b.position).map((etapa) => ({ id: etapa.id, name: etapa.name }));
 }
 
 /** Mover um negócio aberto para uma etapa anterior pede o motivo (Retornar etapa) em vez de mover direto. */
-export function ehRetorno(pipeline: Pick<Pipeline, "stages">, negocio: { status: string; stageId: string }, etapaDestinoId: string): boolean {
+export function ehRetorno(pipeline: { stages: { id: string; name: string; position: number }[] }, negocio: { status: string; stageId: string }, etapaDestinoId: string): boolean {
   return negocio.status === "open" && etapasAnteriores(pipeline, negocio.stageId).some((etapa) => etapa.id === etapaDestinoId);
 }
 

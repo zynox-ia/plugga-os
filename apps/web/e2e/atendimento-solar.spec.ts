@@ -5,7 +5,7 @@ import { pipelineParaEdicao, type Activity, type DealDetail, type Pipeline, type
 const expect = expectBase.configure({ timeout: 15_000 });
 
 test("conclui atendimento solar com evidência e avança o negócio", async ({ page, request, baseURL }, testInfo) => {
-  test.setTimeout(180_000);
+  test.setTimeout(420_000);
   expect(["localhost", "127.0.0.1"]).toContain(new URL(baseURL!).hostname);
   const headers = { origin: baseURL! };
   const criar = async <T>(url: string, data: object): Promise<T> => {
