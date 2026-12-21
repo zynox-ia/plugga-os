@@ -4914,6 +4914,25 @@
     ]
   },
   {
+    "metodo": "POST",
+    "caminho": "/tarefas/:departamento/ocorrencias/:id/desfazer",
+    "controller": "TarefasController.desfazer",
+    "acesso": "acesso",
+    "papeis": [
+      "departamento:financeiro:membro",
+      "departamento:engenharia-obras:membro",
+      "departamento:energia-opm:membro"
+    ],
+    "acao": "editar",
+    "guards": [
+      "DepartamentoDaRotaGuard",
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
     "metodo": "GET",
     "caminho": "/tarefas/:departamento/ocorrencias/:id/evidencias/:evidenciaId",
     "controller": "TarefasController.evidencia",

@@ -186,7 +186,7 @@ export class PrismaTarefasRepository {
   async concluir(
     departamento: DepartamentoComTarefas,
     id: string,
-    dados: { resultado: string | null; checklist: number[] | undefined; evidencia: ArquivoGuardado | null },
+    dados: { resultado: string | null; checklist: number[] | undefined; manterChecklist?: boolean; evidencia: ArquivoGuardado | null },
     principal: AuthPrincipal,
     agora: Date,
     conferir: (linha: LinhaDaOcorrencia) => void,
@@ -202,10 +202,22 @@ export class PrismaTarefasRepository {
       }
       await tx.ocorrenciaDeTarefa.update({
         where: { id },
-        data: { concluidaEm: agora, concluidaPorId: principal.id, resultado: dados.resultado, checklist: marcasDoChecklist(linha.tarefa.instrucoes.length, dados.checklist) },
+        data: { concluidaEm: agora, concluidaPorId: principal.id, resultado: dados.resultado, checklist: dados.manterChecklist ? linha.checklist : marcasDoChecklist(linha.tarefa.instrucoes.length, dados.checklist) },
       });
       await this.registrar(tx, "tarefas.ocorrencia.concluida", "ocorrencia_de_tarefa", id, linha.tarefa.empresa, principal, {
         departamento, tarefaId: linha.tarefaId, comEvidencia: dados.evidencia !== null, automatica: false,
+      });
+    });
+  }
+
+  /** Reabre a ocorrência concluída (o trigger do banco só deixa esta transição; quem pode é conferido com a linha travada). */
+  async desfazerConclusao(departamento: DepartamentoComTarefas, id: string, principal: AuthPrincipal, conferir: (linha: LinhaDaOcorrencia) => void): Promise<void> {
+    await this.prisma.comContexto(async (tx) => {
+      const linha = await this.travarOcorrencia(tx, departamento, id);
+      conferir(linha);
+      await tx.ocorrenciaDeTarefa.update({ where: { id }, data: { concluidaEm: null, concluidaPorId: null } });
+      await this.registrar(tx, "tarefas.ocorrencia.conclusao_desfeita", "ocorrencia_de_tarefa", id, linha.tarefa.empresa, principal, {
+        departamento, tarefaId: linha.tarefaId, concluidaPorId: linha.concluidaPorId,
       });
     });
   }
@@ -330,7 +342,7 @@ export class PrismaTarefasRepository {
 
   private registrar(
     tx: Prisma.TransactionClient,
-    eventName: "tarefas.tarefa.created" | "tarefas.tarefa.encerrada" | "tarefas.tarefa.responsavel_alterado" | "tarefas.ocorrencia.concluida" | "tarefas.ocorrencia.checklist_salvo",
+    eventName: "tarefas.tarefa.created" | "tarefas.tarefa.encerrada" | "tarefas.tarefa.responsavel_alterado" | "tarefas.ocorrencia.concluida" | "tarefas.ocorrencia.checklist_salvo" | "tarefas.ocorrencia.conclusao_desfeita",
     entityType: string,
     entityId: string,
     empresa: string,

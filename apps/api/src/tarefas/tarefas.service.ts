@@ -35,7 +35,7 @@ import { detectarTipo } from "../lead-documentos/deteccao-de-tipo";
 import { nomeSeguro } from "../lead-documentos/lead-documentos.rules";
 import { PrismaTarefasRepository, type ArquivoGuardado } from "./prisma-tarefas.repository";
 import { paraOcorrencia, paraTarefa } from "./tarefas.mapeamento";
-import { acoesPermitidas, conferirConclusao, mexeNoDepartamento, noDepartamento, noPeriodo, vinculoDoAtalho } from "./tarefas.rules";
+import { acoesPermitidas, conferirConclusao, exigenciasDaConclusao, gerenteDoDepartamento, mexeNoDepartamento, problemaDoDesfazer, noDepartamento, noPeriodo, vinculoDoAtalho } from "./tarefas.rules";
 
 export const RELOGIO_DAS_TAREFAS = Symbol("RELOGIO_DAS_TAREFAS");
 export type Relogio = () => Date;
@@ -138,19 +138,41 @@ export class TarefasService {
       if (atual.concluidaEm) throw new EstadoInvalido("A tarefa já foi concluída.");
       if (atual.tarefa.automacao) throw new EstadoInvalido("Esta tarefa se conclui sozinha quando o trabalho é feito na tela dela.");
       if (!acoes.includes("concluir")) throw new EstadoInvalido("Esta tarefa ainda não pode ser concluída.");
-      conferirConclusao(
-        { evidencia: atual.tarefa.exigeEvidencia, resultado: atual.tarefa.exigeResultado, instrucoes: atual.tarefa.instrucoes.length },
-        { resultado: dados.resultado ?? null, temEvidencia: arquivo !== undefined, checklist: dados.checklist },
-      );
+      conferirConclusao(exigenciasDaConclusao(departamento, { exigeEvidencia: atual.tarefa.exigeEvidencia, exigeResultado: atual.tarefa.exigeResultado, instrucoes: atual.tarefa.instrucoes.length }),
+        { resultado: dados.resultado ?? null, temEvidencia: arquivo !== undefined, checklist: dados.checklist });
     };
     conferir(linha);
-    const evidencia = arquivo ? await this.guardar(departamento, linha.tarefaId, id, arquivo) : null;
+    // No Financeiro a conclusão é um clique: não grava resultado nem evidência e vale o checklist como está salvo.
+    const umClique = departamento === "financeiro";
+    const evidencia = arquivo && !umClique ? await this.guardar(departamento, linha.tarefaId, id, arquivo) : null;
     try {
-      await this.repositorio.concluir(departamento, id, { resultado: dados.resultado ?? null, checklist: dados.checklist, evidencia }, principal, agora, conferir);
+      await this.repositorio.concluir(departamento, id, { resultado: umClique ? null : dados.resultado ?? null, checklist: umClique ? undefined : dados.checklist, manterChecklist: umClique, evidencia }, principal, agora, conferir);
     } catch (erro) {
       if (evidencia) await this.descartar(evidencia.chave);
       throw erro;
     }
+    const atual = await this.repositorio.ocorrencia(departamento, id);
+    return ocorrenciaDeTarefaSchema.parse(paraOcorrencia(atual.linha, atual.pessoas, principal.acesso, principal.id, agora));
+  }
+
+  /** Reabre a ocorrência concluída (o "Desfazer" do aviso de conclusão): só no Financeiro, quem concluiu ou o gerente, até 2 minutos. */
+  async desfazerConclusao(departamento: DepartamentoComTarefas, id: string, principal: AuthPrincipal): Promise<OcorrenciaDeTarefa> {
+    this.exigirOperacao(departamento, principal);
+    const agora = this.agora();
+    const conferir = (atual: Awaited<ReturnType<PrismaTarefasRepository["ocorrencia"]>>["linha"]) => {
+      const problema = problemaDoDesfazer({
+        departamento,
+        gerente: gerenteDoDepartamento(principal.acesso, departamento),
+        principalId: principal.id,
+        agora,
+        ocorrencia: { concluidaEm: atual.concluidaEm, concluidaPorId: atual.concluidaPorId, canceladaEm: atual.canceladaEm, automatica: atual.automatica },
+      });
+      if (problema?.tipo === "acesso") throw new AcessoNegado(problema.mensagem);
+      if (problema) throw new EstadoInvalido(problema.mensagem);
+    };
+    const { linha } = await this.repositorio.ocorrencia(departamento, id);
+    conferir(linha);
+    await this.repositorio.desfazerConclusao(departamento, id, principal, conferir);
     const atual = await this.repositorio.ocorrencia(departamento, id);
     return ocorrenciaDeTarefaSchema.parse(paraOcorrencia(atual.linha, atual.pessoas, principal.acesso, principal.id, agora));
   }

@@ -3,6 +3,7 @@ import { ThrottlerGuard } from "@nestjs/throttler";
 import {
   EVIDENCIA_DE_TAREFA_MAX_BYTES,
   concluirOcorrenciaSchema,
+  criarTarefaDoFinanceiroSchema,
   criarTarefaSchema,
   departamentoComTarefasSchema,
   encerrarTarefaDoFinanceiroSchema,
@@ -39,6 +40,8 @@ import { TarefasService, type ArquivoParaBaixar } from "./tarefas.service";
 
 const COM_EVIDENCIA = UmArquivo("evidencia", EVIDENCIA_DE_TAREFA_MAX_BYTES * 2);
 const DEPARTAMENTO = new ZodValidationPipe(departamentoComTarefasSchema);
+const CRIAR_COM_EXIGENCIA = new ZodValidationPipe<CriarTarefa>(criarTarefaSchema);
+const CRIAR_DO_FINANCEIRO = new ZodValidationPipe(criarTarefaDoFinanceiroSchema);
 const ENCERRAR_COM_MOTIVO = new ZodValidationPipe<EncerrarTarefa>(encerrarTarefaSchema);
 const ENCERRAR_DO_FINANCEIRO = new ZodValidationPipe(encerrarTarefaDoFinanceiroSchema);
 
@@ -72,9 +75,11 @@ export class TarefasController {
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
   criar(
     @Param("departamento", DEPARTAMENTO) departamento: DepartamentoComTarefas,
-    @Body(new ZodValidationPipe(criarTarefaSchema)) input: CriarTarefa,
+    @Body() corpo: unknown,
     @CurrentPrincipal() principal: AuthPrincipal,
   ): Promise<Tarefa> {
+    // No Financeiro a tarefa não pede resultado nem evidência; a Engenharia e a Energia seguem pedindo ao menos um.
+    const input: CriarTarefa = (departamento === "financeiro" ? CRIAR_DO_FINANCEIRO : CRIAR_COM_EXIGENCIA).transform(corpo);
     return this.tarefas.criar(departamento, input, principal);
   }
 
@@ -90,6 +95,18 @@ export class TarefasController {
     @CurrentPrincipal() principal: AuthPrincipal,
   ): Promise<OcorrenciaDeTarefa> {
     return this.tarefas.concluir(departamento, id, dados, evidencia && { buffer: evidencia.buffer, nomeOriginal: evidencia.originalname }, principal);
+  }
+
+  /** Desfaz a conclusão logo depois de concluir (o "Desfazer" do aviso): só no Financeiro, até 2 minutos. */
+  @Post("ocorrencias/:id/desfazer")
+  @HttpCode(200)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  desfazer(
+    @Param("departamento", DEPARTAMENTO) departamento: DepartamentoComTarefas,
+    @Param("id", ParseUUIDPipe) id: string,
+    @CurrentPrincipal() principal: AuthPrincipal,
+  ): Promise<OcorrenciaDeTarefa> {
+    return this.tarefas.desfazerConclusao(departamento, id, principal);
   }
 
   /** Troca o responsável da tarefa de cada ocorrência (a valer da atual em diante), em lote. */

@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   caiNoDia,
   concluirOcorrenciaSchema,
+  criarTarefaDoFinanceiroSchema,
   criarTarefaSchema,
   ehDiaUtilDaTarefa,
   listarTarefasQuerySchema,
@@ -48,6 +49,17 @@ describe("criarTarefaSchema", () => {
     assert.equal(criarTarefaSchema.safeParse({ ...base, tipo: "recorrente", regra: { recorrencia: "dia_util" }, inicio: "2026-11-30" }).success, true);
     assert.equal(criarTarefaSchema.safeParse({ ...base, tipo: "recorrente", inicio: "2026-11-30" }).success, false);
     assert.equal(criarTarefaSchema.safeParse({ ...base, tipo: "unica", regra: { recorrencia: "dia_util" }, data: "2026-11-30" }).success, false);
+  });
+
+  it("no Financeiro a tarefa não pede resultado nem evidência; nos outros departamentos o schema segue pedindo", () => {
+    const sem = { titulo: "Conferir o caixa", empresa: "waze", responsavelId: RESP, horarioLimite: "12:00", tipo: "unica", data: "2026-11-30" };
+    const doFinanceiro = criarTarefaDoFinanceiroSchema.safeParse(sem);
+    assert.equal(doFinanceiro.success, true);
+    assert.equal(doFinanceiro.success && doFinanceiro.data.exigeEvidencia, false);
+    assert.equal(doFinanceiro.success && doFinanceiro.data.exigeResultado, false);
+    assert.equal(criarTarefaDoFinanceiroSchema.safeParse({ ...sem, substitutoId: RESP }).success, false);
+    assert.equal(criarTarefaSchema.safeParse(sem).success, false);
+    assert.equal(criarTarefaSchema.safeParse({ ...sem, exigeEvidencia: false, exigeResultado: false }).success, false);
   });
 
   it("exige evidência ou resultado, substituto diferente e regra válida", () => {

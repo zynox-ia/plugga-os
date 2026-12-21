@@ -152,6 +152,20 @@ export const criarTarefaSchema = z
   .superRefine(conferirBase);
 export type CriarTarefa = z.infer<typeof criarTarefaSchema>;
 
+/**
+ * Nova tarefa do Financeiro: concluir é sempre um clique (decisão do André, 21/12/2026), então ela não pede resultado nem evidência.
+ * Os campos podem vir (compatibilidade), mas valem `false` quando faltam, e nenhum é obrigatório.
+ */
+const baseDoFinanceiro = { ...baseDaTarefa, exigeEvidencia: z.boolean().default(false), exigeResultado: z.boolean().default(false) };
+export const criarTarefaDoFinanceiroSchema = z
+  .discriminatedUnion("tipo", [
+    z.object({ tipo: z.literal("unica"), ...baseDoFinanceiro, data: diaDoCalendario }).strict(),
+    z.object({ tipo: z.literal("recorrente"), ...baseDoFinanceiro, regra: regraDeRecorrenciaSchema, inicio: diaDoCalendario }).strict(),
+  ])
+  .superRefine((t, ctx) => {
+    if (t.substitutoId && t.substitutoId === t.responsavelId) ctx.addIssue({ code: "custom", path: ["substitutoId"], message: "o substituto precisa ser outra pessoa" });
+  });
+
 /** Quantas semanas à frente a lista de tarefas gera sob demanda (a atual não conta). */
 export const SEMANAS_A_FRENTE_DAS_TAREFAS = 4;
 

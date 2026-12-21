@@ -216,6 +216,7 @@ export const catalogoEventos = {
   "tarefas.tarefa.created": evento("Tarefa do departamento criada", "empresa"),
   "tarefas.tarefa.encerrada": evento("Tarefa do departamento encerrada", "empresa"),
   "tarefas.ocorrencia.concluida": evento("Tarefa do dia concluída", "empresa"),
+  "tarefas.ocorrencia.conclusao_desfeita": evento("Conclusão da tarefa do dia desfeita", "empresa"),
   "tarefas.tarefa.responsavel_alterado": evento("Responsável da tarefa do departamento trocado", "empresa"),
   "tarefas.ocorrencia.checklist_salvo": evento("Checklist da tarefa do dia atualizado", "empresa"),
   "organizacao.empresa.cnpj_definido": evento("CNPJ da empresa no Plugga OS definido", "empresa"),

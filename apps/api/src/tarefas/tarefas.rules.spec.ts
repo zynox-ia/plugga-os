@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { RequisicaoInvalida } from "../common/errors/dominio";
-import { acoesPermitidas, colunaDaSituacao, conferirConclusao, diasParaGerar, marcasDoChecklist, noDepartamento, noPeriodo, prazoDaOcorrencia, situacaoDaOcorrencia } from "./tarefas.rules";
+import { acoesPermitidas, colunaDaSituacao, conferirConclusao, diasParaGerar, exigenciasDaConclusao, JANELA_PARA_DESFAZER_MS, problemaDoDesfazer, marcasDoChecklist, noDepartamento, noPeriodo, prazoDaOcorrencia, situacaoDaOcorrencia } from "./tarefas.rules";
 
 // Segunda, 23/11/2026, 10:00 em Manaus.
 const AGORA = new Date("2026-11-23T14:00:00Z");
@@ -84,5 +84,31 @@ describe("tarefas: quem pode o quê", () => {
     expect(() => conferirConclusao({ evidencia: false, resultado: true, instrucoes: 2 }, { resultado: "ok", temEvidencia: false, checklist: [2] })).toThrow(RequisicaoInvalida);
     expect(() => conferirConclusao({ evidencia: true, resultado: true, instrucoes: 2 }, { resultado: "ok", temEvidencia: true, checklist: [0, 1] })).not.toThrow();
     expect(marcasDoChecklist(3, [0, 2])).toEqual([true, false, true]);
+  });
+
+  it("no Financeiro concluir não pede resultado nem evidência, nem nas tarefas antigas; os outros departamentos seguem como estavam", () => {
+    const antiga = { exigeEvidencia: true, exigeResultado: true, instrucoes: 2 };
+    expect(exigenciasDaConclusao("financeiro", antiga)).toEqual({ evidencia: false, resultado: false, instrucoes: 2 });
+    expect(() => conferirConclusao(exigenciasDaConclusao("financeiro", antiga), { resultado: null, temEvidencia: false, checklist: undefined })).not.toThrow();
+    expect(exigenciasDaConclusao("engenharia-obras", antiga)).toEqual({ evidencia: true, resultado: true, instrucoes: 2 });
+    expect(exigenciasDaConclusao("energia-opm", { exigeEvidencia: false, exigeResultado: true, instrucoes: 0 })).toEqual({ evidencia: false, resultado: true, instrucoes: 0 });
+    expect(() => conferirConclusao(exigenciasDaConclusao("engenharia-obras", antiga), { resultado: null, temEvidencia: false, checklist: undefined })).toThrow(RequisicaoInvalida);
+  });
+
+  it("desfazer a conclusão: só no Financeiro, só concluída por pessoa, só quem concluiu ou o gerente, só até 2 minutos", () => {
+    const concluidaEm = new Date("2026-12-21T15:00:00Z");
+    const base = {
+      departamento: "financeiro", gerente: false, principalId: "ana", agora: new Date(concluidaEm.getTime() + 30_000),
+      ocorrencia: { concluidaEm, concluidaPorId: "ana", canceladaEm: null as Date | null, automatica: false },
+    };
+    expect(problemaDoDesfazer(base)).toBeNull();
+    expect(problemaDoDesfazer({ ...base, agora: new Date(concluidaEm.getTime() + JANELA_PARA_DESFAZER_MS) })).toBeNull();
+    expect(problemaDoDesfazer({ ...base, agora: new Date(concluidaEm.getTime() + JANELA_PARA_DESFAZER_MS + 1) })).toMatchObject({ tipo: "estado" });
+    expect(problemaDoDesfazer({ ...base, departamento: "engenharia-obras" })).toMatchObject({ tipo: "estado" });
+    expect(problemaDoDesfazer({ ...base, principalId: "bia" })).toMatchObject({ tipo: "acesso" });
+    expect(problemaDoDesfazer({ ...base, principalId: "bia", gerente: true })).toBeNull();
+    expect(problemaDoDesfazer({ ...base, ocorrencia: { ...base.ocorrencia, concluidaEm: null, concluidaPorId: null } })).toMatchObject({ tipo: "estado" });
+    expect(problemaDoDesfazer({ ...base, ocorrencia: { ...base.ocorrencia, automatica: true } })).toMatchObject({ tipo: "estado" });
+    expect(problemaDoDesfazer({ ...base, ocorrencia: { ...base.ocorrencia, canceladaEm: concluidaEm } })).toMatchObject({ tipo: "estado" });
   });
 });

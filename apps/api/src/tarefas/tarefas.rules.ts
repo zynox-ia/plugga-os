@@ -132,6 +132,41 @@ export function conferirConclusao(
   }
 }
 
+/**
+ * O que a conclusão pede. No Financeiro concluir é sempre um clique (decisão do André, 21/12/2026): nem resultado nem evidência, mesmo nas
+ * tarefas antigas configuradas para pedir; a Engenharia e a Energia seguem como estavam.
+ */
+export function exigenciasDaConclusao(
+  departamento: string,
+  tarefa: { exigeEvidencia: boolean; exigeResultado: boolean; instrucoes: number },
+): { evidencia: boolean; resultado: boolean; instrucoes: number } {
+  if (departamento === "financeiro") return { evidencia: false, resultado: false, instrucoes: tarefa.instrucoes };
+  return { evidencia: tarefa.exigeEvidencia, resultado: tarefa.exigeResultado, instrucoes: tarefa.instrucoes };
+}
+
+/** Por quanto tempo depois de concluir a tarefa ainda pode ser reaberta com "Desfazer". */
+export const JANELA_PARA_DESFAZER_MS = 2 * 60 * 1000;
+
+/**
+ * Por que a conclusão NÃO pode ser desfeita agora (nulo = pode): só no Financeiro, só tarefa concluída por uma pessoa (não a automática),
+ * só quem concluiu ou o gerente do departamento, e só até 2 minutos depois de concluir.
+ */
+export function problemaDoDesfazer(c: {
+  departamento: string;
+  gerente: boolean;
+  principalId: string;
+  agora: Date;
+  ocorrencia: { concluidaEm: Date | null; concluidaPorId: string | null; canceladaEm: Date | null; automatica: boolean };
+}): { tipo: "estado" | "acesso"; mensagem: string } | null {
+  const o = c.ocorrencia;
+  if (c.departamento !== "financeiro") return { tipo: "estado", mensagem: "Desfazer a conclusão só existe no Financeiro." };
+  if (o.canceladaEm || !o.concluidaEm) return { tipo: "estado", mensagem: "A tarefa não está concluída." };
+  if (o.automatica) return { tipo: "estado", mensagem: "A tarefa foi concluída sozinha e não se desfaz." };
+  if (!c.gerente && o.concluidaPorId !== c.principalId) return { tipo: "acesso", mensagem: "Desfazer é de quem concluiu a tarefa ou do gerente." };
+  if (c.agora.getTime() - o.concluidaEm.getTime() > JANELA_PARA_DESFAZER_MS) return { tipo: "estado", mensagem: "O tempo para desfazer acabou." };
+  return null;
+}
+
 /** Marca por instrução, na ordem. */
 export const marcasDoChecklist = (instrucoes: number, marcados: number[] | undefined): boolean[] =>
   Array.from({ length: instrucoes }, (_, i) => (marcados ?? []).includes(i));
