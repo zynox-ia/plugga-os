@@ -7,7 +7,9 @@ import { MfaCrypto, totp } from "../src/auth/mfa-crypto";
 import { MfaService } from "../src/auth/mfa.service";
 import { PrismaMfaRepository } from "../src/auth/prisma-mfa.repository";
 import { PrismaAuthRepository } from "../src/auth/prisma-auth.repository";
+import { PrismaSegurancaRepository } from "../src/auth/seguranca.repository";
 import { PrismaPerfilRepository } from "../src/auth/prisma-perfil.repository";
+import { PrismaSessionLookupRepository } from "../src/core/auth/prisma-session-lookup.repository";
 import { NullSessionCache } from "../src/core/auth/null-session-cache";
 import { hashToken } from "../src/core/auth/token.util";
 import type { PrismaAuthService } from "../src/prisma/prisma-auth.service";
@@ -91,6 +93,22 @@ describe.skipIf(!ENABLED)("MFA em PostgreSQL com login auth restrito e concorrê
     await expect(root.user.update({ where: { id: user.id }, data: { fusoHorario: "Marte/Base" } })).rejects.toThrow();
     const eventos = await root.eventLog.findMany({ where: { entityId: user.id, eventName: "auth.profile.updated" }, orderBy: { occurredAt: "asc" } });
     expect(eventos.map((e) => e.payload)).toEqual([{ campos: ["name", "celular", "cargo", "fusoHorario"] }, { campos: ["foto"] }, { campos: ["foto"] }]);
+  });
+  it("política obrigatória deixa a sessão sem fator pendente e libera quem já ativou", async () => {
+    const seguranca = new PrismaSegurancaRepository(auth as PrismaAuthService, new AuditAppender());
+    const sessoes = new PrismaSessionLookupRepository(auth as PrismaAuthService, new ConfigService(), new NullSessionCache());
+    const sem = await human("admin"), com = await enroll("admin"), foraDoGrupo = await human();
+    const antes = await seguranca.politica();
+    try {
+      await seguranca.gravarPolitica(com.user.id, { administradores: true, comercial: false });
+      expect(await seguranca.politica()).toEqual({ administradores: true, comercial: false });
+      expect((await sessoes.resolvePrincipal(sem.hash, { now: new Date() }))?.duasEtapasPendentes).toBe(true);
+      expect((await sessoes.resolvePrincipal(com.hash, { now: new Date() }))?.duasEtapasPendentes).toBeUndefined();
+      expect((await sessoes.resolvePrincipal(foraDoGrupo.hash, { now: new Date() }))?.duasEtapasPendentes).toBeUndefined();
+      expect([await seguranca.temSegundoFator(com.user.id), await seguranca.temSegundoFator(sem.user.id)]).toEqual([true, false]);
+      for (const client of [runtime, jobs]) await expect(client.politicaDeDuasEtapas.findMany()).rejects.toThrow();
+    } finally { await seguranca.gravarPolitica(com.user.id, antes); }
+    expect((await sessoes.resolvePrincipal(sem.hash, { now: new Date() }))?.duasEtapasPendentes).toBeUndefined();
   });
   it("backup concorrente consome uma vez, cria uma só sessão e audita login após MFA", async () => {
     const { user, codes } = await enroll();

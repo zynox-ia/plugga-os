@@ -147,6 +147,8 @@ export const sessionUserSchema = z
     fusoHorario: z.string().nullable().optional(),
     /** Versão da foto do perfil; nulo ou ausente é sem foto. */
     fotoEm: z.iso.datetime().nullable().optional(),
+    /** A política da equipe exige duas etapas e a pessoa ainda não ativou: só a tela de Segurança abre. */
+    duasEtapasPendentes: z.literal(true).optional(),
   })
   .strict();
 

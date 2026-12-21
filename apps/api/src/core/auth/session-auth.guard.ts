@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
+import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 
 import { AuthContext, type AuthenticatedRequest } from "./auth.types";
 
@@ -12,6 +12,11 @@ export class SessionAuthGuard implements CanActivate {
 
     if (!principal) {
       throw new UnauthorizedException("authentication required");
+    }
+
+    // A trava da política vale na API, não só na tela: sem o segundo fator, a pessoa só chega à própria conta.
+    if (principal.duasEtapasPendentes && !/^\/auth\//.test(request.originalUrl ?? "")) {
+      throw new ForbiddenException("A política da equipe exige duas etapas. Ative em Configurações, Segurança.");
     }
 
     request.authPrincipal = principal;

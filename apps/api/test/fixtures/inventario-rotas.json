@@ -440,6 +440,28 @@
   },
   {
     "metodo": "GET",
+    "caminho": "/auth/seguranca",
+    "controller": "SegurancaController.ler",
+    "acesso": "authenticated",
+    "papeis": [],
+    "guards": [
+      "SessionAuthGuard"
+    ]
+  },
+  {
+    "metodo": "PUT",
+    "caminho": "/auth/seguranca/politica",
+    "controller": "SegurancaController.gravarPolitica",
+    "acesso": "authenticated",
+    "papeis": [],
+    "guards": [
+      "SessionAuthGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
     "caminho": "/cadastro/cep/:cep",
     "controller": "CadastroController.cep",
     "acesso": "authenticated",

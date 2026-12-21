@@ -32,7 +32,7 @@ function setup() {
     invalidate: vi.fn(async () => { state.entry = null; }),
     invalidateAllForUser: vi.fn(async () => { state.entry = null; }),
   };
-  const prisma = { session: {
+  const prisma = { politicaDeDuasEtapas: { count: vi.fn(async () => 0) }, session: {
     findUnique: vi.fn(async () => state.session && structuredClone(state.session)),
     delete: vi.fn(async () => { state.session = null; }),
     updateMany: vi.fn(async (input: { data: { lastUsedAt: Date; expiresAt: Date } }) => {

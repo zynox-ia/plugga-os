@@ -78,6 +78,7 @@ export const catalogoEventos = {
   "auth.mfa.removed": evento("Segundo fator removido por desenvolvedor", "plataforma"),
   "auth.mfa.emergency_removed": evento("Segundo fator removido por procedimento emergencial", "plataforma"),
   "auth.mfa.recovery_codes_rotated": evento("Códigos de recuperação substituídos", "plataforma"),
+  "auth.mfa.policy_changed": evento("Política de duas etapas da equipe alterada", "plataforma"),
   "auth.mfa.verified": evento("Segundo fator confirmado", "plataforma"),
   "energy_efficiency.study.approved": evento("Estudo de eficiência energética aprovado", "empresa"),
   "energy_efficiency.study.sent": evento("Estudo enviado ao cliente", "empresa"),

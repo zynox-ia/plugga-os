@@ -114,7 +114,7 @@ export class AuthService {
     if (!user || user.tipo === "agente_ia" || user.status !== "active") {
       throw new UnauthorizedException("session user no longer exists");
     }
-    return toSessionUser(user);
+    return { ...toSessionUser(user), ...(principal.duasEtapasPendentes ? { duasEtapasPendentes: true as const } : {}) };
   }
 
   async logout(rawToken: string | undefined, principal: AuthPrincipal): Promise<AuthAcknowledgement> {

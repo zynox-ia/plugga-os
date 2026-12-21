@@ -306,6 +306,7 @@ model User {
   fusoHorario                    String?                     @map("fuso_horario")
   fotoEm                         DateTime?                   @map("foto_em") @db.Timestamptz(6)
   foto                           FotoDoUsuario?
+  politicasDeDuasEtapas          PoliticaDeDuasEtapas[]
   createdAt                      DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                      DateTime                    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   platformRoles                  UserPlatformRole[]
@@ -499,6 +500,17 @@ model UserMfa {
 }
 
 /// Hash of an opaque pre-session capability; never authorizes normal API reads.
+/// Política de duas etapas por grupo da equipe. Sem linha, o grupo é opcional.
+model PoliticaDeDuasEtapas {
+  grupo         String   @id
+  obrigatoria   Boolean
+  atualizadaPor String?  @map("atualizada_por") @db.Uuid
+  atualizadaEm  DateTime @default(now()) @map("atualizada_em") @db.Timestamptz(6)
+  autor         User?    @relation(fields: [atualizadaPor], references: [id], onDelete: SetNull)
+
+  @@map("politica_de_duas_etapas")
+}
+
 model MfaChallenge {
   tokenHash  String   @id @map("token_hash")
   userId     String   @map("user_id") @db.Uuid

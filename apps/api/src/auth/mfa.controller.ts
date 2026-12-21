@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Header, HttpCode, Inject, Param, ParseUUIDPipe, Post, Req, Res, UnauthorizedException, UseGuards } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ThrottlerGuard } from "@nestjs/throttler";
-import { REMEMBERED_SESSION_TTL_SECONDS, mfaCodeRequestSchema, mfaRemoveRequestSchema, type MfaCodeRequest, type MfaRemoveRequest } from "@plugga/shared";
+import { REMEMBERED_SESSION_TTL_SECONDS, mfaCodeRequestSchema, desativarDuasEtapasSchema, mfaRemoveRequestSchema, type DesativarDuasEtapas, type MfaCodeRequest, type MfaRemoveRequest } from "@plugga/shared";
 import type { CookieOptions, Request, Response } from "express";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { Authenticated, Public } from "../core/auth/access.decorators";
@@ -11,11 +11,12 @@ import { OriginCheckGuard } from "../core/auth/origin-check.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
 import { hashToken, SESSION_COOKIE_NAME } from "../core/auth/token.util";
 import { MFA_PENDING_COOKIE, MfaService } from "./mfa.service";
+import { SegurancaService } from "./seguranca.service";
 
 @Controller("auth/mfa")
 @UseGuards(OriginCheckGuard, ThrottlerGuard)
 export class MfaController {
-  constructor(@Inject(MfaService) private readonly service: MfaService, @Inject(ConfigService) private readonly config: ConfigService) {}
+  constructor(@Inject(MfaService) private readonly service: MfaService, @Inject(ConfigService) private readonly config: ConfigService, @Inject(SegurancaService) private readonly seguranca: SegurancaService) {}
 
   @Public() @Get("challenge") @Header("Cache-Control", "no-store")
   challenge(@Req() req: Request) { return this.service.challenge(req.signedCookies?.[MFA_PENDING_COOKIE]); }
@@ -50,7 +51,11 @@ export class MfaController {
   recoveryCodes(@CurrentPrincipal() principal: AuthPrincipal, @Req() req: Request) { return this.service.recoveryCodes(principal.id, this.session(principal, req)); }
 
   @Authenticated() @Post("disable") @HttpCode(200) @UseGuards(SessionAuthGuard) @Header("Cache-Control", "no-store")
-  disable(@CurrentPrincipal() principal: AuthPrincipal, @Req() req: Request) { return this.service.disable(principal.id, this.session(principal, req)); }
+  async disable(@CurrentPrincipal() principal: AuthPrincipal, @Req() req: Request, @Body(new ZodValidationPipe(desativarDuasEtapasSchema)) body: DesativarDuasEtapas) {
+    const sessao = this.session(principal, req);
+    await this.seguranca.conferirDesativacao(principal, body.currentPassword, req.ip);
+    return this.service.disable(principal.id, sessao);
+  }
 
   @Authenticated() @Post("users/:id/remove") @HttpCode(200) @UseGuards(SessionAuthGuard) @Header("Cache-Control", "no-store")
   remove(@CurrentPrincipal() principal: AuthPrincipal, @Req() req: Request, @Param("id", new ParseUUIDPipe()) id: string, @Body(new ZodValidationPipe(mfaRemoveRequestSchema)) body: MfaRemoveRequest) { return this.service.remove(principal.id, this.session(principal, req), id, body.reason); }

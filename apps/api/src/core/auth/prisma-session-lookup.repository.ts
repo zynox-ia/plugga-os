@@ -1,6 +1,8 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
+import { gruposDaPolitica } from "@plugga/shared";
+
 import { PrismaAuthService } from "../../prisma/prisma-auth.service";
 import type { AuthPrincipal } from "./auth.types";
 import { SessionCache, type ResolvedSessionUser } from "./session-cache";
@@ -37,6 +39,7 @@ export class PrismaSessionLookupRepository extends SessionLookupRepository {
             platformRoles: { include: { role: true } },
             departamentos: true,
             agentIdentity: { select: { userId: true } },
+            mfa: { select: { encryptedSecret: true } },
           },
         },
       },
@@ -84,7 +87,14 @@ export class PrismaSessionLookupRepository extends SessionLookupRepository {
     }
 
     this.logResolution("db_valid", start);
-    return this.toPrincipal(resolvedUser);
+    const pendente = !session.user.mfa?.encryptedSecret && (await this.politicaExige(resolvedUser));
+    return { ...this.toPrincipal(resolvedUser), ...(pendente ? { duasEtapasPendentes: true as const } : {}) };
+  }
+
+  /** Só pergunta ao banco por quem está num grupo da política e ainda não tem o segundo fator. */
+  private async politicaExige(user: ResolvedSessionUser): Promise<boolean> {
+    const grupos = gruposDaPolitica(user.acesso);
+    return grupos.length > 0 && (await this.prisma.politicaDeDuasEtapas.count({ where: { grupo: { in: grupos }, obrigatoria: true } })) > 0;
   }
 
   private toPrincipal(user: ResolvedSessionUser): AuthPrincipal {
