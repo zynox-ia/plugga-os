@@ -33,12 +33,17 @@ export const updateActivityRequestSchema = z.object({
   .refine((value) => !value.startsAt || !value.dueAt || ordered({ startsAt: value.startsAt, dueAt: value.dueAt }), orderError);
 export type UpdateActivityRequest = z.infer<typeof updateActivityRequestSchema>;
 export const activityOutcomeSchema = z.object({
-  summary: z.string().trim().min(1, "registre o resultado da atividade").max(2000),
+  /** Opcional (10G): em branco vira "", e a atividade concluída fica sem relato. */
+  summary: z.string().trim().max(2000).default(""),
   documentIds: z.array(uuid).max(50).default([]).refine((ids) => new Set(ids).size === ids.length, "documento repetido"),
 }).strict();
-/** Cancelar encerra a rodada vigente sem resultado; o motivo é obrigatório e fica no histórico. */
+/** Cancelar encerra a rodada vigente sem resultado; o motivo é opcional (10H) e, quando vem, fica no histórico. */
 export const cancelActivityRequestSchema = z.object({
-  version: z.number().int().positive(), roundId: uuid, reason: z.string().trim().min(3, "informe o motivo do cancelamento").max(500),
+  version: z.number().int().positive(), roundId: uuid,
+  reason: z.string().trim().max(500)
+    .refine((value) => value.length === 0 || value.length >= 3, "o motivo do cancelamento tem ao menos 3 caracteres")
+    .transform((value) => value || undefined)
+    .optional(),
 }).strict();
 export type CancelActivityRequest = z.infer<typeof cancelActivityRequestSchema>;
 export const completeActivityRequestSchema = z.object({

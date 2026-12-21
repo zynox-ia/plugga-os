@@ -112,7 +112,6 @@ export class PrismaAtividadesRepository extends AtividadesRepository {
       const row = await this.lock(tx, id, current); const round = row.rounds[0]!;
       exigeRodadaAberta(row.version, input.version, round.endedAt);
       if (round.id !== input.roundId) throw new EstadoInvalido("A rodada da atividade mudou. Recarregue.");
-      if (!input.outcome.summary.trim()) throw new RequisicaoInvalida("Registre o resultado da atividade.");
       await this.validateEvidence(tx, row, input.outcome.documentIds);
       const now = new Date();
       const nextActivity = input.nextAction ? await this.createWithin(tx, {
@@ -123,7 +122,7 @@ export class PrismaAtividadesRepository extends AtividadesRepository {
       if (input.outcome.documentIds.length) await tx.activityRoundEvidence.createMany({ data: input.outcome.documentIds.map((leadDocumentId) => ({ roundId: round.id, leadDocumentId })) });
       await tx.activityRound.update({ where: { id: round.id }, data: {
         status: "done", endedAt: now, endReason: "completed", completedAt: now,
-        completedByType: actor(current).type, completedById: current.id, outcomeSummary: input.outcome.summary.trim(), nextActivityId: nextActivity?.id ?? null,
+        completedByType: actor(current).type, completedById: current.id, outcomeSummary: input.outcome.summary.trim() || null, nextActivityId: nextActivity?.id ?? null,
       } });
       const activity = await this.record(tx, id, "completed", current, now);
       // Tarefa do processo Solar: a conclusão do Atendimento avança o card na mesma transação.
@@ -141,7 +140,7 @@ export class PrismaAtividadesRepository extends AtividadesRepository {
       exigeAtividadeCancelavel(row.origin);
       const now = new Date();
       await this.cas(tx, id, input.version, {});
-      await tx.activityRound.update({ where: { id: round.id }, data: { status: "cancelled", endedAt: now, endReason: "cancelled", cancelReason: input.reason.trim() } });
+      await tx.activityRound.update({ where: { id: round.id }, data: { status: "cancelled", endedAt: now, endReason: "cancelled", cancelReason: input.reason?.trim() || null } });
       return this.record(tx, id, "cancelled", current, now);
     });
   }

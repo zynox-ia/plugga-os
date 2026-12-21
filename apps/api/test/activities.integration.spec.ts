@@ -135,7 +135,7 @@ describe.skipIf(process.env.RUN_ACTIVITIES_INTEGRATION_TESTS !== "true")("ativid
   it("cancelar exige motivo, encerra a rodada sem resultado, vai ao histórico e não admite nova ação", async () => {
     const a = await as(member, () => repo.create({ ...input(), location: "  Sala de reunião  " }, member));
     expect(a.location).toBe("Sala de reunião");
-    expect(() => cancelActivityRequestSchema.parse({ version: a.version, roundId: a.currentRound.id, reason: "  " })).toThrow();
+    expect(() => cancelActivityRequestSchema.parse({ version: a.version, roundId: a.currentRound.id, reason: "ok" })).toThrow();
     const cancel = cancelActivityRequestSchema.parse({ version: a.version, roundId: a.currentRound.id, reason: "Cliente desmarcou" });
     const cancelled = await as(member, () => repo.cancel(a.id, cancel, member));
     expect(cancelled.currentRound).toMatchObject({ status: "cancelled", endReason: "cancelled", cancelReason: "Cliente desmarcou", completedAt: null, outcome: null });
@@ -167,6 +167,17 @@ describe.skipIf(process.env.RUN_ACTIVITIES_INTEGRATION_TESTS !== "true")("ativid
     expect(lista.deals.find((d) => d.dealId === parado.id)).toMatchObject({ daysIdle: 20, ownerId: member.id, pipelineId });
     await expect(as(member, () => repo.stalledDeals(listStalledDealsQuerySchema.parse({ scope: "team" }), member))).rejects.toBeInstanceOf(AcessoNegado);
     await expect(as(outsider, () => repo.stalledDeals(listStalledDealsQuerySchema.parse({}), outsider))).rejects.toBeInstanceOf(NaoEncontrado);
+  });
+
+  it("conclui sem resultado e cancela sem motivo, guardando NULL", async () => {
+    const paraConcluir = await create();
+    const concluida = await as(member, () => repo.complete(paraConcluir.id, completeActivityRequestSchema.parse({ version: paraConcluir.version, roundId: paraConcluir.currentRound.id, outcome: {} }), member));
+    expect(concluida.activity.currentRound).toMatchObject({ status: "done", outcome: { summary: "", documentIds: [] } });
+    const paraCancelar = await create();
+    const cancelada = await as(member, () => repo.cancel(paraCancelar.id, cancelActivityRequestSchema.parse({ version: paraCancelar.version, roundId: paraCancelar.currentRound.id, reason: " " }), member));
+    expect(cancelada.currentRound).toMatchObject({ status: "cancelled", cancelReason: null, outcome: null });
+    const rodadas = await db.activityRound.findMany({ where: { activityId: { in: [paraConcluir.id, paraCancelar.id] } } });
+    expect(rodadas.every((r) => r.outcomeSummary === null && r.cancelReason === null)).toBe(true);
   });
 
   it("tipos novos e atividade sem prazo: nunca atrasada, aceita prazo depois e não esconde negócio parado", async () => {
