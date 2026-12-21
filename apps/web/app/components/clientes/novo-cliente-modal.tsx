@@ -1,6 +1,6 @@
 "use client";
 
-import { cnpjValido, cpfValido, problemasDoCadastro, somenteDigitos, type ClientDuplicateCandidate, type ClientOwner, type ClientPersonType, type CreateClientResponse } from "@plugga/shared";
+import { cnpjValido, cpfValido, problemasDoCadastro, somenteDigitos, type ClientDuplicateCandidate, type ClientOwnerOption, type ClientPersonType, type CreateClientResponse } from "@plugga/shared";
 import { Building, FileText, IdCard, Mail, Plus, Smartphone, User, UserPlus, Users, ArrowUpRight } from "lucide-react";
 import { useState } from "react";
 
@@ -10,14 +10,13 @@ import { mascaraDocumento, mascaraTelefone } from "./base/mascaras";
 import { PopupPadrao } from "./base/popup-padrao";
 import styles from "./novo-cliente-modal.module.css";
 
-const EU = "eu";
 
 /**
  * Figma "Modal · Novo cliente" (328:315506): só os dados básicos; endereço, contato principal e
  * observações são completados na ficha. Documento repetido abre o pop-up "Cadastro encontrado".
  */
 export function NovoClienteModal({ responsaveis, aoCriar, aoVerCadastro, aoCancelar }: {
-  responsaveis: ClientOwner[];
+  responsaveis: ClientOwnerOption[];
   aoCriar: (resposta: CreateClientResponse) => void;
   aoVerCadastro: (id: string) => void;
   aoCancelar: () => void;
@@ -27,7 +26,7 @@ export function NovoClienteModal({ responsaveis, aoCriar, aoVerCadastro, aoCance
   const [telefone, setTelefone] = useState("");
   const [email, setEmail] = useState("");
   const [documento, setDocumento] = useState("");
-  const [responsavel, setResponsavel] = useState(EU);
+  const [responsavel, setResponsavel] = useState(() => responsaveis.find((pessoa) => pessoa.isCurrentUser)?.id ?? "");
   const [erro, setErro] = useState<ErroDoFormulario | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [repetido, setRepetido] = useState<{ candidato: ClientDuplicateCandidate; documento: string } | null>(null);
@@ -55,7 +54,8 @@ export function NovoClienteModal({ responsaveis, aoCriar, aoVerCadastro, aoCance
       document: digitos || null,
       phone: somenteDigitos(telefone) || null,
       email: email.trim() || null,
-      ...(responsavel !== EU ? { ownerId: responsavel } : {}),
+      // Sem escolha (lista indisponível), a API deixa com quem cadastra.
+      ...(responsavel ? { ownerId: responsavel } : {}),
     });
     if (resposta.ok) { setEnviando(false); return aoCriar(resposta.dados); }
     if (resposta.erro.codigo === "CONFLITO_UNICIDADE" && digitos) {
@@ -90,7 +90,7 @@ export function NovoClienteModal({ responsaveis, aoCriar, aoVerCadastro, aoCance
           placeholder={ehPj ? "00.000.000/0000-00" : "000.000.000-00"} onChange={(evento) => setDocumento(mascaraDocumento(evento.target.value, tipo))} />
       </div>
       <CampoDeSelecao id="novo-cliente-responsavel" rotulo="Responsável da equipe" icone={Users} pessoa valor={responsavel} aoMudar={setResponsavel}
-        opcoes={[{ value: EU, label: "Você" }, ...responsaveis.map((pessoa) => ({ value: pessoa.id, label: pessoa.name }))]} />
+        opcoes={responsaveis.map((pessoa) => ({ value: pessoa.id, label: pessoa.name }))} placeholder="Quem está cadastrando" />
       <p className={m.aviso}><Building size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />Endereço, contato principal e observações ficam na ficha do cliente.</p>
     </ModalPadrao>
 

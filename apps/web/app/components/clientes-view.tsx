@@ -4,7 +4,7 @@ import { LayoutGrid, List, Plus, Search, ChevronDown } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
-import { textoDoCsv, type ClientDetail, type ClientDuplicateCandidate, type ClientListItem, type ClientOwner } from "@plugga/shared";
+import { textoDoCsv, type ClientDetail, type ClientDuplicateCandidate, type ClientListItem, type ClientOwnerOption } from "@plugga/shared";
 
 import { enviar, hrefDaFicha } from "../lib/clientes";
 import { COREOGRAFIA, entradaPadrao, useEntrada } from "../lib/movimento";
@@ -56,7 +56,7 @@ export function ClientesView({
 }: {
   itens: ClientListItem[];
   filtros: Filtros;
-  responsaveis: ClientOwner[];
+  responsaveis: ClientOwnerOption[];
   ficha: ClientDetail | null;
   fichaNaoEncontrada: boolean;
 }) {

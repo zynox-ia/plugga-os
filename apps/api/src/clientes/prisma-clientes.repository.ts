@@ -400,10 +400,10 @@ export class PrismaClientesRepository extends ClientesRepository {
     exigeAcessoATela(principal, "crm.clientes");
     const usuarios = await this.prisma.comContexto((tx) => tx.user.findMany({
       where: { ...PODE_SER_RESPONSAVEL, ...(!gerenciaRegistros(principal, "crm", ["crm.clientes"]) ? { id: principal.id } : {}) },
-      select: { id: true, name: true },
+      select: { id: true, name: true }, // o papel de execução do banco não lê o e-mail das pessoas (20261106060000)
       orderBy: { name: "asc" },
     }));
-    return clientOwnersResponseSchema.parse({ items: usuarios });
+    return clientOwnersResponseSchema.parse({ items: usuarios.map((usuario) => ({ ...usuario, isCurrentUser: usuario.id === principal.id })) });
   }
 
   async addContact(clientId: string, input: ClientContactInput, principal: AuthPrincipal): Promise<ClientDetail> {

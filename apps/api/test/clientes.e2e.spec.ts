@@ -167,7 +167,8 @@ class InMemoryClientesRepository extends ClientesRepository {
   }
 
   async owners(principal: AuthPrincipal): Promise<ClientOwnersResponse> {
-    return { items: [DONO].filter((owner) => gerenciaRegistros(principal, "crm") || owner.id === principal.id) };
+    return { items: [DONO].filter((owner) => gerenciaRegistros(principal, "crm") || owner.id === principal.id)
+      .map((owner) => ({ ...owner, isCurrentUser: owner.id === principal.id })) };
   }
 
   async addContact(clientId: string, input: ClientContactInput, principal: AuthPrincipal): Promise<ClientDetail> {
@@ -293,7 +294,7 @@ describe("clientes API (e2e)", () => {
   it("lists possible owners without being captured by the :id route", async () => {
     await comercial(request(app.getHttpServer()).get("/clientes/responsaveis"))
       .expect(200)
-      .expect((res) => expect(res.body.items).toEqual([DONO]));
+      .expect((res) => expect(res.body.items).toEqual([{ ...DONO, isCurrentUser: true }]));
   });
 
   it("creates a prospect without document when a phone is given", async () => {

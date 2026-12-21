@@ -297,7 +297,10 @@ export const createClientResponseSchema = z.object({
 });
 export type CreateClientResponse = z.infer<typeof createClientResponseSchema>;
 
-export const clientOwnersResponseSchema = z.object({ items: z.array(clientOwnerSchema) });
+/** Opção do campo "Responsável da equipe": `isCurrentUser` marca quem está logado, que já vem escolhido no cadastro. */
+export const clientOwnerOptionSchema = clientOwnerSchema.extend({ isCurrentUser: z.boolean() });
+export type ClientOwnerOption = z.infer<typeof clientOwnerOptionSchema>;
+export const clientOwnersResponseSchema = z.object({ items: z.array(clientOwnerOptionSchema) });
 export type ClientOwnersResponse = z.infer<typeof clientOwnersResponseSchema>;
 
 // ---------------------------------------------------------------- anotações
