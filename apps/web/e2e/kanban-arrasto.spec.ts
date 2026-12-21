@@ -147,3 +147,51 @@ test("persiste a posição indicada e restaura a ordem quando o servidor recusa"
   await page.reload();
   await expect(destino.getByRole("article", { name: nome!, exact: true })).toBeVisible();
 });
+
+test("arrastar para uma etapa anterior abre Retornar etapa: cancelar devolve o cartão, confirmar exige motivo e grava no histórico", async ({ page, request, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const nome = `Lead retorno ${Date.now()}`;
+  const lead = await criar<Deal>(request, baseURL!, "/api/leads", {
+    pipelineId: pipeline.id, stageId: pipeline.stages[1]!.id, ownerId: negocios[0]!.owner.id,
+    title: nome, value: "1000", tagIds: [],
+    lead: { personType: "pj", name: nome, email: `retorno-${Date.now()}@teste.local` },
+  });
+  await page.goto(`/comercial/pipelines?pipeline=${pipeline.id}`);
+  const etapa1 = page.getByRole("region", { name: "Negócios em Etapa 1", exact: true });
+  const etapa2 = page.getByRole("region", { name: "Negócios em Etapa 2", exact: true });
+  const cartao = etapa2.getByRole("article", { name: `Lead ${nome}`, exact: true });
+  await expect(cartao).toBeVisible();
+  const alvo = (await etapa1.boundingBox())!;
+  const pedidos: string[] = [];
+  page.on("request", (r) => { if (r.method() === "POST" && r.url().includes(`/api/leads/${lead.id}/etapa`)) pedidos.push(r.postData() ?? ""); });
+
+  // Cancelar: o pop-up abre, nada é enviado e o cartão continua na etapa de origem.
+  await iniciarArrasto(cartao);
+  await arrastarPara(page, alvo.x + alvo.width / 2, alvo.y + 80);
+  await etapa1.dispatchEvent("drop");
+  const retorno = page.getByRole("dialog", { name: "Retornar etapa", exact: true });
+  await expect(retorno).toBeVisible();
+  await expect(etapa2.getByRole("article", { name: `Lead ${nome}`, exact: true })).toBeVisible();
+  await retorno.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(retorno).toHaveCount(0);
+  await expect(etapa2.getByRole("article", { name: `Lead ${nome}`, exact: true })).toBeVisible();
+  expect(pedidos).toEqual([]);
+
+  // Confirmar: sem motivo o botão fica desabilitado; com motivo o negócio volta e o motivo segue para a API.
+  await iniciarArrasto(cartao);
+  await arrastarPara(page, alvo.x + alvo.width / 2, alvo.y + 80);
+  await etapa1.dispatchEvent("drop");
+  await expect(retorno).toBeVisible();
+  const confirmar = retorno.getByRole("button", { name: "Confirmar retorno", exact: true });
+  await expect(confirmar).toBeDisabled();
+  await retorno.getByRole("textbox", { name: "Motivo" }).fill("Cliente pediu nova visita");
+  await expect(confirmar).toBeEnabled();
+  const resposta = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes(`/api/leads/${lead.id}/etapa`));
+  await confirmar.click();
+  const enviada = await resposta;
+  expect(enviada.ok()).toBe(true);
+  expect(enviada.request().postDataJSON()).toMatchObject({ stageId: pipeline.stages[0]!.id, note: "Cliente pediu nova visita" });
+  await expect(etapa1.getByRole("article", { name: `Lead ${nome}`, exact: true })).toBeVisible();
+  await page.reload();
+  await expect(etapa1.getByRole("article", { name: `Lead ${nome}`, exact: true })).toBeVisible();
+});
