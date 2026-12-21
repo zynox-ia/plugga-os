@@ -1,5 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+// Telefone único por execução (a API aponta cadastros com o mesmo telefone).
+const telefoneUnico = () => `(92) 9${String(Math.floor(Math.random() * 1e4)).padStart(4, "0")}-${String(Date.now()).slice(-4)}`;
+
 const MUTATION_TIMEOUT_MS = 15_000;
 
 // Documentos da faixa sintética do projeto (scripts/dados-sinteticos.mjs: CNPJ 99999…, CPF 999999…),
@@ -57,7 +60,7 @@ test.describe("Clientes — cadastro único (PLU-268)", () => {
     await dialogo.getByRole("button", { name: "Cadastrar cliente" }).click();
     await expect(dialogo.getByRole("alert").getByText("Informe pelo menos um telefone ou e-mail.", { exact: true })).toBeVisible();
 
-    await dialogo.getByLabel("Telefone / WhatsApp", { exact: true }).fill("(92) 99999-0001");
+    await dialogo.getByLabel("Telefone / WhatsApp", { exact: true }).fill(telefoneUnico());
     await dialogo.getByRole("button", { name: "Cadastrar cliente" }).click();
 
     const ficha = page.getByRole("dialog", { name: `Ficha de ${nome}` });
@@ -186,7 +189,7 @@ test.describe("Clientes — cadastro único (PLU-268)", () => {
   });
 
   test("inativa e reativa um cliente pela ficha", async ({ page }) => {
-    const ficha = await cadastrar(page, { nome: `Cliente E2E Status ${Date.now()}`, telefone: "(92) 99999-0002" });
+    const ficha = await cadastrar(page, { nome: `Cliente E2E Status ${Date.now()}`, telefone: telefoneUnico() });
 
     await ficha.getByRole("button", { name: "Mais ações do cliente" }).click();
     await page.getByRole("menuitem", { name: "Inativar cliente" }).click();
@@ -199,7 +202,7 @@ test.describe("Clientes — cadastro único (PLU-268)", () => {
   });
 
   test("registra anotação na Visão geral e a mostra com o histórico no Perfil", async ({ page }) => {
-    const ficha = await cadastrar(page, { nome: `Cliente E2E Anotação ${Date.now()}`, telefone: "(92) 99999-0003" });
+    const ficha = await cadastrar(page, { nome: `Cliente E2E Anotação ${Date.now()}`, telefone: telefoneUnico() });
 
     const campo = ficha.getByRole("textbox", { name: "Adicionar anotação" });
     await campo.fill("Prefere contato pelo WhatsApp");
@@ -216,7 +219,7 @@ test.describe("Clientes — cadastro único (PLU-268)", () => {
   });
 
   test("exporta os dados do cliente em Excel (.xlsx) com as três abas do Figma", async ({ page }) => {
-    const ficha = await cadastrar(page, { nome: `Cliente E2E Exportar ${Date.now()}`, telefone: "(92) 99999-0004" });
+    const ficha = await cadastrar(page, { nome: `Cliente E2E Exportar ${Date.now()}`, telefone: telefoneUnico() });
 
     await ficha.getByRole("button", { name: "Mais ações do cliente" }).click();
     await page.getByRole("menuitem", { name: "Exportar dados" }).click();
@@ -234,7 +237,7 @@ test.describe("Clientes — cadastro único (PLU-268)", () => {
   });
 
   test("o Editar perfil mostra só os campos do Figma", async ({ page }) => {
-    const ficha = await cadastrar(page, { nome: `Cliente E2E Perfil ${Date.now()}`, telefone: "(92) 99999-0005" });
+    const ficha = await cadastrar(page, { nome: `Cliente E2E Perfil ${Date.now()}`, telefone: telefoneUnico() });
 
     await ficha.getByRole("button", { name: "Editar", exact: true }).click();
     const formulario = ficha.getByRole("form", { name: "Editar perfil" });

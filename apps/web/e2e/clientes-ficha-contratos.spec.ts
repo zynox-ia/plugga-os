@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
+// Telefone único por execução (a API aponta cadastros com o mesmo telefone).
+const telefoneUnico = () => `(92) 9${String(Math.floor(Math.random() * 1e4)).padStart(4, "0")}-${String(Date.now()).slice(-4)}`;
+
 const MUTATION_TIMEOUT_MS = 15_000;
 
 const algarismo = () => Math.floor(Math.random() * 10);
@@ -19,7 +22,7 @@ async function abrirContratosDeUmClienteNovo(page: Page, nome: string) {
   const cadastro = page.getByRole("dialog", { name: "Novo cliente" });
   await cadastro.getByLabel("Nome do cliente / Razão social").fill(nome);
   await cadastro.getByLabel("CNPJ", { exact: true }).fill(gerarCnpj());
-  await cadastro.getByLabel("Telefone / WhatsApp", { exact: true }).fill("(92) 99999-0002");
+  await cadastro.getByLabel("Telefone / WhatsApp", { exact: true }).fill(telefoneUnico());
   await cadastro.getByRole("button", { name: "Cadastrar cliente" }).click();
   const ficha = page.getByRole("dialog", { name: `Ficha de ${nome}` });
   await expect(ficha.getByRole("heading", { name: nome, exact: true })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });

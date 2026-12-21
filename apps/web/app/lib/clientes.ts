@@ -11,6 +11,7 @@ import {
   type ClientContactRole,
   type ClientDetail,
   type ClientDuplicateCandidate,
+  type ClientRegistrationType,
   type ClientOrigin,
   type ClientPersonType,
   type ClientSelectionResponse,
@@ -53,6 +54,15 @@ export const ROTULO_MOTIVO: Record<ClientDuplicateCandidate["matchedOn"][number]
 };
 
 export const ROTULO_TIPO: Record<ClientPersonType, string> = { pj: "Pessoa jurídica", pf: "Pessoa física" };
+
+/** Classe do cadastro de pessoa física (Figma 225:65389). */
+export const ROTULO_TIPO_DE_CADASTRO: Record<ClientRegistrationType, string> = {
+  residencial: "Residencial",
+  comercial: "Comercial",
+  rural: "Rural",
+  industrial: "Industrial",
+  poder_publico: "Poder público",
+};
 
 export function documentoFormatado(tipo: ClientPersonType, documento: string | null): string | null {
   if (!documento) return null;

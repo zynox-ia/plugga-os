@@ -5,6 +5,7 @@ import { Building, FileText, IdCard, Mail, Plus, Smartphone, User, UserPlus, Use
 import { useState } from "react";
 
 import { enviar, ROTULO_TIPO, type ErroDoFormulario } from "../../lib/clientes";
+import { localDoCliente } from "./dados-do-cliente";
 import { CampoDeSelecao, CampoDeTexto, ModalPadrao, estilosDoModal as m } from "./base/modal-padrao";
 import { mascaraDocumento, mascaraTelefone } from "./base/mascaras";
 import { PopupPadrao } from "./base/popup-padrao";
@@ -96,7 +97,7 @@ export function NovoClienteModal({ responsaveis, aoCriar, aoVerCadastro, aoCance
 
     {repetido ? <PopupPadrao tom="aviso" titulo="Cadastro encontrado"
       mensagem={<>Já existe um cliente com o {ehPj ? "CNPJ" : "CPF"} <span style={{ whiteSpace: "nowrap" }}>{repetido.documento}</span>. Confira antes de criar outro registro.</>}
-      registros={[{ titulo: repetido.candidato.name, detalhe: ROTULO_TIPO[repetido.candidato.personType] }]}
+      registros={[{ titulo: repetido.candidato.name, detalhe: `${ROTULO_TIPO[repetido.candidato.personType]} · ${localDoCliente(repetido.candidato) ?? "—"}`, selo: repetido.candidato.active ? { texto: "Ativo", tom: "ativo" } : { texto: "Inativo", tom: "inativo" } }]}
       rotuloDaAcao="Ver cadastro" iconeDaAcao={ArrowUpRight} aoConfirmar={() => aoVerCadastro(repetido.candidato.id)} aoVoltar={() => setRepetido(null)} /> : null}
   </>;
 }

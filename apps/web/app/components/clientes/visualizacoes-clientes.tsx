@@ -3,6 +3,7 @@
 import type { ClientListItem } from "@plugga/shared";
 import { Eye, Mail, Users } from "lucide-react";
 
+import { ROTULO_TIPO_DE_CADASTRO } from "../../lib/clientes";
 import { AvatarDoCliente, ResponsavelDoCliente, ROTULO_TIPO_DE_CLIENTE, localDoCliente, SeloDeSituacao } from "./dados-do-cliente";
 import { contatoPrincipalDoCliente, ordenarClientes, type OrdemDaLista } from "./lista-clientes";
 import { PaginacaoDeClientes } from "./paginacao-clientes";
@@ -51,19 +52,18 @@ export function CardsDeClientes({
               <AvatarDoCliente tipo={item.personType} grande />
               <div className={styles.cardTitulo}>
                 <h3><button type="button" className={styles.cardNome} title={item.name} onClick={() => aoAbrir(item.id)}>{item.name}</button></h3>
-                <span className={styles.detalhe}>{[ROTULO_TIPO_DE_CLIENTE[item.personType], local].filter(Boolean).join(" · ")}</span>
+                <span className={styles.detalhe}>{`${ROTULO_TIPO_DE_CLIENTE[item.personType]} · ${local ?? "—"}`}</span>
               </div>
               <SeloDeSituacao ativo={item.active} />
             </header>
             <dl className={styles.cardDados}>
-              <div className={styles.cardDado}><dt className={styles.cardRotulo}>Telefone de contato</dt><dd className={styles.cardValor} title={item.phoneDisplay ?? undefined}>{item.phoneDisplay ?? "Não informado"}</dd></div>
+              <div className={styles.cardDado}><dt className={styles.cardRotulo}>Telefone de contato</dt><dd className={styles.cardValor} title={item.phoneDisplay ?? undefined}>{item.phoneDisplay ?? "—"}</dd></div>
               <div className={styles.cardDado}>
                 <dt className={styles.cardRotulo}>{item.personType === "pj" ? "Contato principal" : "Tipo de cadastro"}</dt>
-                {/* Tipo de cadastro (Residencial/Comercial…) ainda não existe na API: mostra "—" até o campo chegar. */}
-                <dd className={styles.cardValor} title={item.personType === "pj" ? contato.nome : undefined}>{item.personType === "pj" ? contato.nome : "—"}</dd>
+                <dd className={styles.cardValor} title={item.personType === "pj" ? contato.nome : undefined}>{item.personType === "pj" ? contato.nome : item.registrationType ? ROTULO_TIPO_DE_CADASTRO[item.registrationType] : "—"}</dd>
               </div>
             </dl>
-            <div className={styles.cardEmail} title={item.email ?? undefined}><Mail size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /><span>{item.email ?? "E-mail não informado"}</span></div>
+            <div className={styles.cardEmail} title={item.email ?? undefined}><Mail size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /><span>{item.email ?? "—"}</span></div>
             <footer className={styles.cardRodape}>
               <ResponsavelDoCliente cliente={item} />
               <button type="button" className={styles.botaoSecundario} aria-label={`Ver ficha de ${item.name}`} onClick={() => aoAbrir(item.id)}><Eye size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Ver ficha</button>

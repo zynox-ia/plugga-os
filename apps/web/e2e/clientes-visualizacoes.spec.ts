@@ -6,17 +6,20 @@ test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.243" } });
 
 // Com fullyParallel o worker roda o beforeAll de novo quando volta a este arquivo, sem reavaliar o
 // módulo: prefixo e ids são de cada rodada, senão a busca soma os clientes da rodada anterior.
+// Telefones únicos por execução; o sufixo identifica os desta rodada.
+let sufixoDoTelefone = "";
 let prefixo = "";
 const ids: string[] = [];
 
 test.beforeAll(async ({ request, baseURL }) => {
   expect(["localhost", "127.0.0.1"]).toContain(new URL(baseURL!).hostname);
+  sufixoDoTelefone = String(Date.now()).slice(-7);
   prefixo = `Carteira E2E ${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   ids.length = 0;
   for (let i = 0; i < 8; i++) {
     const resposta = await request.post("/api/clientes", { headers: { origin: baseURL! }, data: {
       personType: i < 2 ? "pf" : "pj", name: `${prefixo} ${i + 1}`,
-      email: `carteira-${Date.now()}-${i}@teste.local`, phone: `1199999000${i}`, city: "Cidade Sintética", state: "SP",
+      email: `carteira-${Date.now()}-${i}@teste.local`, phone: `119${sufixoDoTelefone}${i}`, city: "Cidade Sintética", state: "SP",
     } });
     expect(resposta.ok(), await resposta.text()).toBe(true);
     ids.push((await resposta.json() as CreateClientResponse).client.id);
@@ -63,7 +66,7 @@ test("cards mostram avatar de ícone, tipo e cidade; o modal de filtros acompanh
   await expect(cards.getByRole("article")).toHaveCount(2);
   const pessoaFisica = cards.getByRole("article").first();
   await expect(pessoaFisica.locator("dl dt")).toHaveText(["Telefone de contato", "Tipo de cadastro"]);
-  await expect(pessoaFisica.locator("dl dd").first()).toHaveText(/\(11\).*000[01]$/);
+  await expect(pessoaFisica.locator("dl dd").first()).toHaveText(new RegExp(`\\(11\\).*${sufixoDoTelefone.slice(-3)}[01]$`));
   await expect(page.getByRole("button", { name: /^Filtros de clientes/ })).toContainText("Pessoa física");
   await abrirLista(page);
   await expect(linhasDaTabela(page)).toHaveCount(2);

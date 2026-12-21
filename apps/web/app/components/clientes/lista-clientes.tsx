@@ -25,7 +25,7 @@ export function contatoPrincipalDoCliente(cliente: ClientListItem): { nome: stri
   const local = localDoCliente(cliente);
   if (cliente.personType === "pf") return { nome: cliente.name, detalhe: ["Titular", local].filter(Boolean).join(" · ") };
   const papel = cliente.primaryContactRole ? ROTULO_PAPEL[cliente.primaryContactRole] : null;
-  return { nome: cliente.primaryContactName ?? "Não informado", detalhe: [papel, local].filter(Boolean).join(" · ") || null };
+  return { nome: cliente.primaryContactName ?? "—", detalhe: [papel, local].filter(Boolean).join(" · ") || null };
 }
 
 export function ordenarClientes(itens: readonly ClientListItem[], ordem: OrdemDaLista): ClientListItem[] {

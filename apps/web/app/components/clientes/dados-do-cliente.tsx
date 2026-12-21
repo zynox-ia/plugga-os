@@ -32,6 +32,6 @@ export function localDoCliente(cliente: Pick<ClientListItem, "city" | "state">):
 
 /** "CNPJ 12.345.678/0001-90 · (92) 3233-4410" (o documento já vem formatado e o telefone mascarado). */
 export function documentoETelefone(cliente: Pick<ClientListItem, "personType" | "documentDisplay" | "phoneDisplay">): string {
-  const documento = cliente.documentDisplay ? `${cliente.personType === "pj" ? "CNPJ" : "CPF"} ${cliente.documentDisplay}` : null;
-  return [documento, cliente.phoneDisplay].filter(Boolean).join(" · ") || "Sem documento ou telefone";
+  const rotulo = cliente.personType === "pj" ? "CNPJ" : "CPF";
+  return `${rotulo} ${cliente.documentDisplay ?? "—"} · ${cliente.phoneDisplay ?? "—"}`;
 }

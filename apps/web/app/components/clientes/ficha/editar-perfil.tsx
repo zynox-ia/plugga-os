@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { cnpjValido, cpfValido, problemasDoCadastro, somenteDigitos, type ClientDetail, type ClientDuplicateCandidate, type ClientPersonType } from "@plugga/shared";
-import { Building, IdCard, Mail, MapPin, Phone, Save, User, Users } from "lucide-react";
+import { Building, House, IdCard, Mail, MapPin, Phone, Save, User, Users } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
-import { documentoFormatado, enviar, hrefDaFicha, ROTULO_MOTIVO, ROTULO_TIPO, telefoneFormatado, UFS, type ErroDoFormulario } from "../../../lib/clientes";
+import { documentoFormatado, enviar, hrefDaFicha, ROTULO_MOTIVO, ROTULO_TIPO, ROTULO_TIPO_DE_CADASTRO, telefoneFormatado, UFS, type ErroDoFormulario } from "../../../lib/clientes";
 import { useEnderecoDoCliente } from "../../cliente-form-endereco";
 import { CampoDeSelecao, CampoDeTexto, estilosDoModal as m } from "../base/modal-padrao";
 import { mascaraDocumento, mascaraTelefone } from "../base/mascaras";
@@ -13,6 +13,7 @@ import estilos from "./perfil.module.css";
 
 /** O Radix Select não aceita valor vazio. */
 const SEM_UF = "sem-uf";
+const SEM_TIPO_DE_CADASTRO = "sem-tipo";
 
 const mascaraCep = (valor: string) => {
   const d = valor.replace(/\D/g, "").slice(0, 8);
@@ -26,6 +27,7 @@ const mascaraCep = (valor: string) => {
  */
 export function EditarPerfil({ cliente, aoCancelar, aoSalvar }: { cliente: ClientDetail; aoCancelar: () => void; aoSalvar: (cliente: ClientDetail) => void }) {
   const [tipo, setTipo] = useState<ClientPersonType>(cliente.personType);
+  const [tipoDeCadastro, setTipoDeCadastro] = useState<string>(cliente.registrationType ?? SEM_TIPO_DE_CADASTRO);
   const [nome, setNome] = useState(cliente.name);
   const [razaoSocial, setRazaoSocial] = useState(cliente.legalName ?? "");
   const [documento, setDocumento] = useState(documentoFormatado(cliente.personType, cliente.document) ?? "");
@@ -74,6 +76,7 @@ export function EditarPerfil({ cliente, aoCancelar, aoSalvar }: { cliente: Clien
       document: digitos || null,
       phone: somenteDigitos(telefone) || null,
       email: email.trim() || null,
+      ...(ehPj ? {} : { registrationType: tipoDeCadastro === SEM_TIPO_DE_CADASTRO ? null : tipoDeCadastro }),
       postalCode: somenteDigitos(cep) || null,
       street: logradouro.trim() || null,
       addressComplement: complemento.trim() || null,
@@ -125,9 +128,11 @@ export function EditarPerfil({ cliente, aoCancelar, aoSalvar }: { cliente: Clien
           <span>Já existe um cliente com este {ehPj ? "CNPJ" : "CPF"}: {documentoRepetido.name}.</span>
           <span><Link href={hrefDaFicha(documentoRepetido.id)}>Abrir a ficha</Link> em vez de duplicar o cadastro.</span>
         </p> : null}
-        <div className={`${estilos.linha} ${estilos.linhaDeTres}`}>
+        <div className={`${estilos.linha} ${ehPj ? estilos.linhaDeTres : estilos.linhaDeQuatro}`}>
           <CampoDeSelecao id="perfil-tipo" rotulo="Tipo de pessoa" icone={Users} valor={tipo} aoMudar={trocarTipo}
             opcoes={[{ value: "pj", label: `${ROTULO_TIPO.pj} (PJ)`, icone: Building }, { value: "pf", label: `${ROTULO_TIPO.pf} (PF)`, icone: User }]} />
+          {ehPj ? null : <CampoDeSelecao id="perfil-tipo-de-cadastro" rotulo="Tipo de cadastro" icone={House} valor={tipoDeCadastro} aoMudar={setTipoDeCadastro}
+            opcoes={[{ value: SEM_TIPO_DE_CADASTRO, label: "—" }, ...Object.entries(ROTULO_TIPO_DE_CADASTRO).map(([value, label]) => ({ value, label }))]} />}
           <CampoDeTexto id="perfil-telefone" rotulo="Telefone" icone={Phone} type="tel" inputMode="tel" value={telefone} maxLength={16} autoComplete="off" erro={erroDo("phone")}
             placeholder="(92) 90000-0000" onChange={(evento) => setTelefone(mascaraTelefone(evento.target.value))} onBlur={() => void conferirContato()} />
           <CampoDeTexto id="perfil-email" rotulo="E-mail" icone={Mail} type="email" value={email} maxLength={254} autoComplete="off" erro={erroDo("email")}

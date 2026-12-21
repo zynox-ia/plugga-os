@@ -42,7 +42,9 @@
   padding-bottom: 4px;
 }
 
-.pagina :where(h1, h2, h3, p, dl, dd, dt, ul) { margin: 0; padding: 0; }
+.pagina :where(h1, h2, h3, p, dl, dd, dt, ul) { margin: 0; }
+/* Especificidade zero: o padding dos modais da página (ex.: a nota do Novo cliente) não pode ser zerado daqui. */
+:where(.pagina) :where(h1, h2, h3, p, dl, dd, dt, ul) { padding: 0; }
 .pagina :where(h1, h2, h3, h4, p, label, strong, span, button, input, td, th, dt, dd, small) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
 .pagina :where(button) { font-synthesis: none; }
 
@@ -764,6 +766,13 @@
 
 .painel { display: contents; }
 .painel[hidden] { display: none; }
+
+/* O cartão da lista termina em y=828, como no Figma 224:64146 (o shell já dá os 4 px). */
+@media (min-width: 821px) {
+  :global(.main-content):has(> .pagina) { padding-bottom: 14px; }
+  /* Cards começam em y=310 (Figma 225:66257). */
+  .painelDeCards { gap: 20px; }
+}
 
 /* ---------- Mobile ---------- */
 
