@@ -263,6 +263,21 @@ describe.skipIf(process.env.RUN_ACTIVITIES_INTEGRATION_TESTS !== "true")("ativid
     await expect(as(member, () => repo.create({ ...input(), ownerId: manager.id }, member))).rejects.toBeInstanceOf(AcessoNegado);
   });
 
+  it("RLS: cada tela enxerga só as atividades do seu alvo, e sem tela nada de atividade, pipeline ou etapa", async () => {
+    const deNegocio = await create();
+    const deCliente = await as(clientOnly, () => repo.create({ ...input({ kind: "client", clientId }), ownerId: clientOnly.id }, clientOnly));
+    const enxerga = (quem: AuthPrincipal) => as(quem, () => runtime.comContexto(async (tx) => ({
+      atividades: (await tx.activity.findMany({ where: { id: { in: [deNegocio.id, deCliente.id] } }, select: { id: true } })).map((a) => a.id).sort(),
+      rodadas: await tx.activityRound.count({ where: { activityId: { in: [deNegocio.id, deCliente.id] } } }),
+      pipelines: await tx.pipeline.count({ where: { id: pipelineId } }),
+      etapas: await tx.pipelineStage.count({ where: { pipelineId } }),
+    })));
+    expect(await enxerga(member)).toEqual({ atividades: [deNegocio.id], rodadas: 1, pipelines: 1, etapas: 1 });
+    expect(await enxerga(clientOnly)).toEqual({ atividades: [deCliente.id], rodadas: 1, pipelines: 0, etapas: 0 });
+    expect(await enxerga(manager)).toEqual({ atividades: [deNegocio.id, deCliente.id].sort(), rodadas: 2, pipelines: 1, etapas: 1 });
+    expect(await enxerga(outsider)).toEqual({ atividades: [], rodadas: 0, pipelines: 0, etapas: 0 });
+  });
+
   it("paginação do alvo é estável e acesso revogado não usa principal antigo", async () => {
     await create(); await create();
     const first = await as(member, () => repo.list(listActivitiesQuerySchema.parse({ scope: "target", dealId, limit: 1 }), member));
