@@ -4,6 +4,7 @@ import { formatarTelefone, papelDoAcesso, type Perfil } from "@plugga/shared";
 import { BriefcaseBusiness, Building, Check, CircleCheck, Clock, Globe, LoaderCircle, Mail, Pencil, Smartphone, Upload, User, X, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
 
+import { PainelDeEntrada } from "../components/entrada";
 import { mascaraTelefone } from "../components/clientes/base/mascaras";
 import { CampoDeSelecao } from "../components/clientes/base/modal-padrao";
 import { fusoDetectado, rotuloDoFuso } from "../lib/fuso";
@@ -148,7 +149,9 @@ export function PerfilView({ campoInicial = null }: { /** Abre já editando, com
     onDrop: (evento: DragEvent) => { evento.preventDefault(); setArrastando(false); void escolherFoto(evento.dataTransfer.files[0]); },
   };
 
+  // Os dados chegam depois que a aba abriu: a entrada dos cartões é a deles, quando aparecem.
   return (
+    <PainelDeEntrada>
     <form className={`${pecas.grade} ${estilos.tela}`} data-editando={editando || undefined} noValidate onSubmit={salvar} aria-label="Perfil" aria-busy={salvando}>
       <div className={pecas.coluna}>
         <section className={`${pecas.cartao} ${estilos.identificacao} plg-cartao`} aria-label="Identificação e contato">
@@ -275,6 +278,7 @@ export function PerfilView({ campoInicial = null }: { /** Abre já editando, com
         </SecaoDeConfiguracao>
       </div>
     </form>
+    </PainelDeEntrada>
   );
 }
 

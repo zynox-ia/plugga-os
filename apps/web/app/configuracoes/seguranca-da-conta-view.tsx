@@ -1,5 +1,6 @@
 "use client";
 
+import { PainelDeEntrada } from "../components/entrada";
 import type { MfaRecoveryCodes, MfaSetup, MfaStatus, SegurancaDaConta } from "@plugga/shared";
 import { Info, KeyRound, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -180,7 +181,8 @@ export function SegurancaDaContaView() {
       </div>
 
       <div className={pecas.coluna}>
-        {conta ? <AcessoDaEquipe politica={conta.politica} {...(conta.podeEditarPolitica && !pendente ? { aoVerRegras: () => abrir({ tipo: "politica" }) } : {})} /> : null}
+        {/* Chega depois dos outros cartões: entra quando aparece. */}
+        {conta ? <PainelDeEntrada><AcessoDaEquipe politica={conta.politica} {...(conta.podeEditarPolitica && !pendente ? { aoVerRegras: () => abrir({ tipo: "politica" }) } : {})} /></PainelDeEntrada> : null}
         {cartaoDosCodigos ? (
           <Cartao icone={KeyRound} titulo="Códigos de recuperação" descricao={<>Uso único para recuperar o acesso{ativada && painel.tipo === "inicio" ? <span className={estilos.seloAbaixo}><Selo tom="ativo">{status.recoveryCodesRemaining} disponíveis</Selo></span> : null}</>}>
             {ativada && painel.tipo === "inicio"

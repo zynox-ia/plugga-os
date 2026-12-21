@@ -4,6 +4,7 @@ import { formatarTelefone, type CategoriaDeNotificacao, type EscolhaDeNotificaca
 import { Bell, CircleAlert, CircleCheck, Clock, HardHat, History, Info, ListChecks, Mail, Package, PlugZap, Save, X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
+import { PainelDeEntrada } from "../components/entrada";
 import { WhatsAppIcon } from "../components/ui/whatsapp-icon";
 import { gravarPreferencias, lerPreferencias, mudou, resumoDasMudancas, type CanalEscolhido } from "../lib/notificacoes";
 import { Notificacao, type DadosDaNotificacao } from "./notificacao";
@@ -75,7 +76,9 @@ export function NotificacoesView({ aoAdicionarCelular }: { aoAdicionarCelular: (
     }
   }
 
+  // Os dados chegam depois que a aba abriu: a entrada dos cartões é a deles, quando aparecem.
   return (
+    <PainelDeEntrada>
     <div className={estilos.pagina}>
       <Cartao icone={Bell} titulo="Canais" descricao="Onde você recebe os avisos da Plugga">
         <ul className={estilos.canais}>
@@ -129,6 +132,7 @@ export function NotificacoesView({ aoAdicionarCelular }: { aoAdicionarCelular: (
       </Cartao>
       <Notificacao dados={notificacao} aoFechar={fecharNotificacao} />
     </div>
+    </PainelDeEntrada>
   );
 }
 
