@@ -191,7 +191,13 @@
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.9);
   border-radius: 18px;
-  background: #ffffff;
+  /* O mesmo vidro da tabela "Todos os negócios" do Pipelines. A tabela fica acima da paginação: o menu da última linha passa por cima dela. */
+  position: relative;
+  z-index: 1;
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06);
 }
 
 .cabecalhoDaTabela,
@@ -208,7 +214,7 @@
 
 .linha { min-height: 58px; padding-block: 12px; border-top: 1px solid var(--divider); transition: background-color 160ms ease; }
 .cabecalhoDaTabela + .linha { border-top: 0; }
-.linha:hover { background: rgba(239, 249, 249, 0.5); }
+.linha:hover { background: rgba(0, 175, 136, 0.06); }
 
 .celulaAtividade { display: flex; align-items: center; gap: 12px; min-width: 0; }
 
@@ -312,7 +318,9 @@
   height: 48px;
   padding: 12px 16px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
 }
 
 .paginacaoTexto { color: var(--muted); font-size: 12px; font-weight: 400; line-height: 18px; }
@@ -570,7 +578,7 @@
   .segmento:hover { background: rgba(239, 249, 249, 0.8); }
 
   .filtrosEResponsavel { gap: 12px; }
-  .seletor { position: relative; flex: 1; justify-content: center; width: 100%; }
+  .seletor { position: relative; flex: 1 0 auto; justify-content: center; width: 100%; min-height: 40px; }
   .seletor .seletorPonto { position: absolute; left: 15px; }
   .seletor svg { position: absolute; right: 12px; }
   .seletorComplemento { display: none; }
