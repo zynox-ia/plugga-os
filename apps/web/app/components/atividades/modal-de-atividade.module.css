@@ -21,7 +21,7 @@
   overflow: hidden;
 }
 
-.dialogo:global(.modal)::backdrop { background: rgba(0, 51, 51, 0.32); backdrop-filter: none; }
+.dialogo:global(.modal)::backdrop { background: rgba(0, 51, 51, 0.32); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .dialogo > :global(.modal-conteudo) { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); padding: 0; overflow: auto; }
 .dialogo :where(h2, h3, p, label, strong, span, button, input, textarea, li) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
 .dialogo h2, .dialogo h3, .dialogo p { margin: 0; }
@@ -163,7 +163,9 @@
 .primario:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* 10D · Detalhes da atividade */
-.hero { position: relative; display: flex; flex-direction: column; gap: 16px; padding: 26px 28px 20px; background: linear-gradient(180deg, #e9f8f3 0%, #eef9f6 100%); }
+.hero { position: relative; display: flex; flex-direction: column; gap: 16px; padding: 26px 28px 20px; overflow: hidden; isolation: isolate; background: #e9f8f3; }
+/* "Fundo · Formas" (342:141764): o fundo de ondas da Plugga em 1440×900, em -440/-600 e a 50%. A imagem tem 932 px de altura, 16 a mais em cima. */
+.hero::before { content: ""; position: absolute; z-index: -1; inset: 0; background: #eff9f9 url("/brand/shell-fundo-claro.png") -440px -616px / 1440px 932px no-repeat; opacity: 0.5; pointer-events: none; }
 .heroTopo { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 .heroTopo .tipo { color: #03654d; font-size: 12px; font-weight: 600; line-height: 14.4px; }
 .heroTopo .fechar { margin: 0 0 0 auto; }
@@ -227,7 +229,17 @@
   .corpo { padding: 4px 20px 20px; }
   .linhaDeCampos { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .rodape { padding: 14px 20px 20px; }
-  .hero { padding: 20px 16px 16px; }
+  .hero { padding: 22px 20px 20px; }
+  .hero::before { background-position: -10px -630px; background-size: 390px 874px; opacity: 0.32; }
+  .rotuloDoDado { flex-basis: 82px; width: 82px; min-width: 0; }
+  .heroTopo { min-height: 32px; }
+  .heroTopo .fechar { flex-basis: 32px; width: 32px; height: 32px; }
+  .heroTexto h2 { font-size: 20px; line-height: 24px; }
+  .quandoTexto strong { font-size: 13px; line-height: 15.6px; }
+  .quandoDuracao { font-size: 11px; line-height: 13.2px; }
+  /* 10D no mobile (340:388036): cartão centralizado, sem a alça da folha. */
+  .larga:global(.modal) { inset: 0; width: calc(100vw - 32px); height: fit-content; margin: auto; border-radius: 28px; }
+  .larga > :global(.modal-conteudo)::before { content: none; }
   .linhas, .historico { padding-inline: 20px; }
   .observacoes { margin-inline: 20px; }
   .rodapeDeDetalhes { flex-wrap: wrap; padding: 18px 20px 22px; }
