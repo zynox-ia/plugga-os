@@ -995,6 +995,7 @@
 
   .selo { display: none; }
   .heroMetaMobile { display: inline; white-space: pre; }
+  .heroValor { display: none; }
 
   .editor {
     display: flex;

@@ -185,7 +185,7 @@ test("trocar a empresa de um pipeline com negócios pede confirmação e migra o
   try {
     const pessoas: PipelinePeopleResponse = await (await request.get("/api/pipelines/pessoas?companyId=plugga")).json();
     const lead = await request.post("/api/leads", { headers, data: {
-      pipelineId: pipeline.id, stageId: pipeline.stages[0]!.id, ownerId: pessoas.people[0]!.id, title: "Negócio sintético da troca",
+      pipelineId: pipeline.id, stageId: pipeline.stages[0]!.id, ownerId: pessoas.people[0]!.id, title: "Negócio sintético da troca", value: "726000.00",
       lead: { personType: "pj", name: "Lead sintético da troca", email: `troca-${crypto.randomUUID()}@teste.local` },
     } });
     expect(lead.ok(), await lead.text()).toBe(true);
@@ -195,6 +195,8 @@ test("trocar a empresa de um pipeline com negócios pede confirmação e migra o
     await page.getByRole("button", { name: "Configurar pipelines", exact: true }).click();
     const modal = page.getByRole("dialog", { name: "Configurar pipelines" });
     await expect(modal.getByLabel("Nome do pipeline", { exact: false })).toHaveValue(pipeline.name);
+    // Figma 02A: o cabeçalho soma o valor dos negócios abertos.
+    await expect(modal.getByText("1 negócio · R$ 726 mil em aberto")).toBeVisible();
     const popup = page.getByRole("dialog", { name: "Trocar a empresa do pipeline?" });
 
     // Voltar não troca nada.

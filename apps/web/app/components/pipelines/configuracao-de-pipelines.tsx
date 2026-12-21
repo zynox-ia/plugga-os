@@ -5,6 +5,7 @@ import { Archive, ArrowRightLeft, Check, ChevronDown, CircleAlert, Cog, Layers, 
 import { useEffect, useState, type CSSProperties } from "react";
 
 import { enviar, type ErroDoFormulario } from "../../lib/clientes";
+import { valorCurto } from "../../lib/negocios";
 import { EMPRESAS_POR_ID } from "../../lib/organizacao";
 import { conferirCamposAntesDeSalvar, fundoDaCor, mesclarPipelineAtual, mesmoConteudo, paraCriacao, paraEdicao, rascunhoDe, rascunhoNovo, type Rascunho } from "../../lib/pipelines";
 import { Modal } from "../modal";
@@ -180,6 +181,8 @@ export function ConfiguracaoDePipelines({
   };
   const nomeDaEmpresa = rascunho ? EMPRESAS_POR_ID[rascunho.companyId].nome : "";
   const negocios = plural(atual?.dealCount ?? 0, "negócio", "negócios");
+  // Figma 02A (271:377742): "24 negócios · R$ 726 mil em aberto".
+  const valorEmAberto = atual?.openValue === undefined ? null : `${valorCurto(Number(atual.openValue))} em aberto`;
 
   return (<>
     <Modal rotulo="Configurar pipelines" largura="larga" className={estilos.dialogo} saidaAnimada={false} aoFechar={() => { void fechar(); }}>
@@ -249,7 +252,7 @@ export function ConfiguracaoDePipelines({
                 <div className={estilos.heroMeta}>
                   <span className={estilos.selo}>{nomeDaEmpresa}</span>
                   <span className={estilos.heroMetaMobile}>{nomeDaEmpresa} · </span>
-                  <span>{negocios}</span>
+                  <span>{negocios}{valorEmAberto ? <span className={estilos.heroValor}> · {valorEmAberto}</span> : null}</span>
                 </div>
               ) : <div className={estilos.heroMeta}><span>Configurar pipelines</span></div>}
             </div>
