@@ -56,3 +56,11 @@ it("falha de rede orienta conferir a lista antes de repetir o envio", async () =
   globalThis.fetch = async () => { throw new TypeError("Failed to fetch"); };
   await assert.rejects(enviarDocumentoDoLead(dealId, arquivo(), "proposta"), /confira a lista/i);
 });
+
+it("envio tem prazo: se o servidor não responder, a tela recebe erro em vez de ficar em Enviando", async () => {
+  globalThis.fetch = async (_url, init) => {
+    assert.ok(init?.signal instanceof AbortSignal);
+    throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+  };
+  await assert.rejects(enviarDocumentoDoLead(dealId, arquivo(), "proposta"), /demorou.*confira a lista/i);
+});

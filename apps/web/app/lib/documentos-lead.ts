@@ -7,13 +7,19 @@ export function validarArquivoDocumento(arquivo: Pick<File, "size">): string | n
   return null;
 }
 
+/** Folga para 25 MB em conexão lenta; sem prazo, um servidor travado deixaria a tela em "Enviando…" para sempre. */
+const PRAZO_DO_ENVIO_MS = 120_000;
+
 export async function enviarDocumentoDoLead(id: string, arquivo: File, categoria: LeadDocumentCategory): Promise<LeadDocument> {
   const erro = validarArquivoDocumento(arquivo);
   if (erro) throw new Error(erro);
   const body = new FormData(); body.append("arquivo", arquivo); body.append("category", categoria);
   let resposta: Response;
-  try { resposta = await fetch(`/api/leads/${id}/documentos`, { method: "POST", body }); }
-  catch { throw new Error("Sem conexão. O arquivo foi preservado; confira a lista antes de tentar novamente."); }
+  try { resposta = await fetch(`/api/leads/${id}/documentos`, { method: "POST", body, signal: AbortSignal.timeout(PRAZO_DO_ENVIO_MS) }); }
+  catch (falha) {
+    if ((falha as Error).name === "TimeoutError") throw new Error("O envio demorou demais. O arquivo foi preservado; confira a lista antes de tentar novamente.");
+    throw new Error("Sem conexão. O arquivo foi preservado; confira a lista antes de tentar novamente.");
+  }
   let dados: unknown;
   try { dados = await resposta.json(); }
   catch { throw new Error("Não foi possível confirmar o envio. Atualize a lista antes de tentar novamente."); }
