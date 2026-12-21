@@ -25,6 +25,8 @@
 }
 
 .dialogo > :global(.modal-conteudo) { max-height: none; padding: 0; overflow: visible; }
+/* 09C desktop: o Figma põe o modal 45 px acima do centro (y=226 em 900 de altura). */
+@media (min-width: 821px) and (min-height: 600px) { .dialogo:global(.modal) { bottom: 90px; } }
 .dialogo :where(h2, p, span, button, div) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
 .dialogo h2, .dialogo p { margin: 0; }
 
