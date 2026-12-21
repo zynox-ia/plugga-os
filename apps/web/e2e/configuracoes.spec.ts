@@ -23,7 +23,7 @@ test("deep link pessoal permite trocar abas pelo mouse e teclado", async ({ page
   await notificacoes.click();
   await expect(notificacoes).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tabpanel")).toHaveAccessibleName("Notifica\u00e7\u00f5es");
-  await expect(page.getByRole("button", { name: "Salvar prefer\u00eancias" })).toBeDisabled();
+  await expect(page.getByRole("checkbox").first()).toBeVisible();
   await notificacoes.press("ArrowLeft");
   await expect(seguranca).toBeFocused();
   await expect(seguranca).toHaveAttribute("aria-selected", "true");

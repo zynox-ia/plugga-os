@@ -75,8 +75,8 @@ test.describe("com movimento", () => {
     expect(registro.filter((e) => !e.noPainel)).toEqual([]);
     // Filtrar a equipe não re-anima nada.
     await vigiar(page);
-    await page.getByRole("searchbox", { name: "Filtrar pessoas da equipe" }).fill("zz");
-    await page.getByRole("searchbox", { name: "Filtrar pessoas da equipe" }).fill("");
+    await page.getByRole("radio", { name: "Inativos", exact: true }).check();
+    await page.getByRole("radio", { name: "Todos", exact: true }).check();
     expect(await entradas(page)).toEqual([]);
   });
 
