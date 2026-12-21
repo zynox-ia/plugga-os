@@ -70,15 +70,7 @@ export function normalizar(texto: string): string {
   return texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
-/** Campos que o Figma mostra e a API ainda não entrega (pedidos ao agente de API); sem dado, a tela mostra "—". */
-export type ContratoDaLista = ContractSummary & {
-  title?: string | null;
-  code?: string | null;
-  value?: string | null;
-  valuePeriod?: string | null;
-};
-
-export function valorDoContrato(contrato: ContratoDaLista): string {
+export function valorDoContrato(contrato: ContractSummary): string {
   if (!contrato.value) return "—";
   const numero = Number(contrato.value);
   if (Number.isNaN(numero)) return "—";
@@ -86,18 +78,12 @@ export function valorDoContrato(contrato: ContratoDaLista): string {
   return contrato.valuePeriod === "anual" ? `${base}/ano` : contrato.valuePeriod === "mensal" ? `${base}/mês` : base;
 }
 
-/** Linha de destaque dos pop-ups 09H/09I: `CT-0021 · Manutenção preventiva` (sem título/código na API, cai no cliente). */
-export function itemDoContrato(contrato: ContratoDaLista): string {
-  const partes = [contrato.code, contrato.title].filter(Boolean);
-  return partes.length ? partes.join(" · ") : contrato.clientName;
+/** Linha de destaque dos pop-ups 09H/09I: `CT-0021 · Manutenção preventiva` (sem título, o cliente). */
+export function itemDoContrato(contrato: ContractSummary): string {
+  return `${contrato.code} · ${contrato.title ?? contrato.clientName}`;
 }
 
 /** Linha de apoio: `R$ 4.800/ano · Vigente`. */
-export function detalheDoContrato(contrato: ContratoDaLista): string {
+export function detalheDoContrato(contrato: ContractSummary): string {
   return `${valorDoContrato(contrato)} · ${SITUACOES[contrato.status].rotulo}`;
-}
-
-/** Título dos pop-ups: `Encerrar CT-0021?`; sem código, `Encerrar contrato?`. */
-export function tituloDoPopup(acao: "Encerrar" | "Excluir", contrato: ContratoDaLista): string {
-  return `${acao} ${contrato.code ?? "contrato"}?`;
 }

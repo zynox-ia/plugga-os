@@ -1,5 +1,6 @@
 "use client";
 
+import type { ContractSummary } from "@plugga/shared";
 import {
   Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Download, Ellipsis, Eye, FileText, List, MailCheck,
   Plus, Search, Trash2, } from "lucide-react";
@@ -15,7 +16,7 @@ import { FiltrosDeContratos, SEM_FILTROS, type FiltrosAplicados } from "./contra
 import { NovoContratoModal } from "./contratos/novo-contrato-modal";
 import {
   chaveDoSelo, contarSegmentos, dataCurta, noSegmento, normalizar, SITUACOES, valorDoContrato,
-  type ContratoDaLista, type SegmentoDeContratos,
+  type SegmentoDeContratos,
 } from "./contratos/situacao-do-contrato";
 import estilos from "./contratos/contratos.module.css";
 
@@ -42,7 +43,7 @@ function useTelaPequena(): boolean {
   return pequena;
 }
 
-function Selo({ status }: { status: ContratoDaLista["status"] }) {
+function Selo({ status }: { status: ContractSummary["status"] }) {
   const situacao = SITUACOES[status];
   const complemento = situacao.rotuloCompleto.slice(situacao.rotulo.length);
   return (
@@ -53,9 +54,9 @@ function Selo({ status }: { status: ContratoDaLista["status"] }) {
   );
 }
 
-type MenuAberto = { contrato: ContratoDaLista; x: number; y: number };
+type MenuAberto = { contrato: ContractSummary; x: number; y: number };
 
-export function ContratosView({ items }: { items: ContratoDaLista[] }) {
+export function ContratosView({ items }: { items: ContractSummary[] }) {
   const router = useRouter();
   const telaPequena = useTelaPequena();
   const porPagina = telaPequena ? POR_PAGINA_MOBILE : POR_PAGINA_DESKTOP;
@@ -65,8 +66,9 @@ export function ContratosView({ items }: { items: ContratoDaLista[] }) {
   const [filtros, setFiltros] = useState<FiltrosAplicados>(SEM_FILTROS);
   const [filtrando, setFiltrando] = useState(false);
   const [pagina, setPagina] = useState(1);
-  const [encerrando, setEncerrando] = useState<ContratoDaLista | null>(null);
-  const [excluindo, setExcluindo] = useState<ContratoDaLista | null>(null);
+  const [encerrando, setEncerrando] = useState<ContractSummary | null>(null);
+  const [semDocumento, setSemDocumento] = useState(false);
+  const [excluindo, setExcluindo] = useState<ContractSummary | null>(null);
   const [menu, setMenu] = useState<MenuAberto | null>(null);
   const [seletorAberto, setSeletorAberto] = useState(false);
   const seletorRef = useRef<HTMLDivElement>(null);
@@ -87,7 +89,7 @@ export function ContratosView({ items }: { items: ContratoDaLista[] }) {
       && (!filtros.selo || chaveDoSelo(contrato.status) === filtros.selo)
       && (!filtros.companyId || contrato.companyId === filtros.companyId)
       && (limite === null || new Date(contrato.signedAt ?? contrato.createdAt).getTime() >= limite)
-      && (!termo || normalizar(`${contrato.title ?? ""} ${contrato.code ?? ""} ${contrato.clientName}`).includes(termo)));
+      && (!termo || normalizar(`${contrato.title ?? ""} ${contrato.code} ${contrato.clientName}`).includes(termo)));
   }, [items, busca, segmento, filtros]);
 
   const totalPaginas = Math.max(1, Math.ceil(visiveis.length / porPagina));
@@ -130,7 +132,7 @@ export function ContratosView({ items }: { items: ContratoDaLista[] }) {
     };
   }, [seletorAberto]);
 
-  function abrirMenu(contrato: ContratoDaLista, botao: HTMLElement) {
+  function abrirMenu(contrato: ContractSummary, botao: HTMLElement) {
     const caixa = botao.getBoundingClientRect();
     const x = Math.max(8, Math.min(caixa.right - 220, window.innerWidth - 228));
     const y = caixa.bottom + 6 + 160 > window.innerHeight ? Math.max(8, caixa.top - 6 - 160) : caixa.bottom + 6;
@@ -223,6 +225,13 @@ export function ContratosView({ items }: { items: ContratoDaLista[] }) {
         </div>
       </div>
 
+      {semDocumento ? (
+        <div className={estilos.avisoCondicional} role="alert">
+          <span>O documento do contrato ainda não está disponível para baixar.</span>
+          <button type="button" onClick={() => setSemDocumento(false)}>Fechar</button>
+        </div>
+      ) : null}
+
       <section className={`${estilos.tabela} plg-cartao`} role="table" aria-label="Contratos">
         <div className={estilos.colunas} role="row">
           <span role="columnheader">Contrato</span>
@@ -239,7 +248,7 @@ export function ContratosView({ items }: { items: ContratoDaLista[] }) {
               <div className={estilos.textos}>
                 <Link href={`/comercial/contratos/${contrato.id}`} className={estilos.nome}>{contrato.title || "—"}</Link>
                 <span className={estilos.detalhe}>
-                  {contrato.code || "—"}<span className={estilos.somenteMobile}> · {contrato.clientName}</span>
+                  {contrato.code}<span className={estilos.somenteMobile}> · {contrato.clientName}</span>
                 </span>
                 <span className={`${estilos.valorMobile} ${estilos.somenteMobile}`}>{valorDoContrato(contrato)}</span>
               </div>
@@ -252,7 +261,7 @@ export function ContratosView({ items }: { items: ContratoDaLista[] }) {
               <Link href={`/comercial/contratos/${contrato.id}`} className={`${estilos.botaoIcone} ${estilos.somenteDesktop}`} aria-label={`Ver contrato de ${contrato.clientName}`} title="Ver contrato">
                 <Eye {...ICONE} />
               </Link>
-              <button type="button" className={`${estilos.botaoIcone} ${estilos.somenteDesktop}`} aria-label={`Baixar contrato de ${contrato.clientName}`} title="Baixar contrato">
+              <button type="button" className={`${estilos.botaoIcone} ${estilos.somenteDesktop}`} aria-label={`Baixar contrato de ${contrato.clientName}`} title="Baixar contrato" onClick={() => setSemDocumento(true)}>
                 <Download {...ICONE} />
               </button>
               <button type="button" className={`${estilos.botaoIcone} ${estilos.botaoPerigo} ${estilos.somenteDesktop}`} aria-label={`Excluir contrato de ${contrato.clientName}`} title="Excluir contrato" onClick={() => setExcluindo(contrato)}>
@@ -298,7 +307,7 @@ export function ContratosView({ items }: { items: ContratoDaLista[] }) {
             <CircleCheck size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
             Encerrar contrato
           </button>
-          <button type="button" role="menuitem" className={estilos.menuItem} onClick={() => setMenu(null)}>
+          <button type="button" role="menuitem" className={estilos.menuItem} onClick={() => { setSemDocumento(true); setMenu(null); }}>
             <Download size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
             Baixar contrato
           </button>

@@ -99,6 +99,47 @@ test("o filtro Empresa do modal separa Plugga e Waze Energia", async ({ page, re
   await expect(page.getByRole("row").filter({ hasText: nomeDoCliente })).toHaveCount(1);
 });
 
+test("o modal Novo contrato envia título e valor; a lista mostra código e valor e busca pelo código", async ({ page, request, baseURL }) => {
+  const nomeDoCliente = novoNome();
+  const titulo = `Usina E2E ${sufixo}-${contador}`;
+  const cliente = await request.post("/api/clientes", { headers: { origin: baseURL! }, data: { personType: "pj", name: nomeDoCliente, email: `modal-${sufixo.toLowerCase()}-${contador}@teste.local` } });
+  expect(cliente.ok(), await cliente.text()).toBeTruthy();
+  await page.goto("/comercial/contratos");
+
+  const modal = page.getByRole("dialog", { name: "Novo contrato" });
+  await expect(async () => {
+    if (!(await modal.isVisible())) await page.getByRole("button", { name: "Novo contrato" }).click();
+    await expect(modal).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  await modal.getByPlaceholder("Buscar por nome, CNPJ/CPF ou contato").fill(nomeDoCliente);
+  await modal.getByRole("option").getByRole("button", { name: new RegExp(sufixo) }).click();
+  await modal.getByLabel("Título / Objeto do contrato *").fill(titulo);
+  await modal.getByLabel("Valor total do contrato").fill("18640000");
+  await modal.getByRole("combobox", { name: /Responsável da equipe/ }).click();
+  await page.getByRole("option").first().click();
+  await modal.locator('input[type="file"]').setInputFiles({ name: "minuta-e2e.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 sintetico") });
+  await modal.getByRole("button", { name: "Enviar para assinatura" }).click();
+  await expect(modal).toBeHidden({ timeout: 20_000 });
+
+  await page.getByLabel("Buscar contrato, cliente ou código").fill(nomeDoCliente);
+  const linha = page.getByRole("row").filter({ hasText: nomeDoCliente });
+  await expect(linha).toHaveCount(1);
+  await expect(linha.getByRole("link", { name: titulo })).toBeVisible();
+  await expect(linha.getByText("R$ 186.400", { exact: true }).filter({ visible: true })).toHaveCount(1);
+
+  const codigo = (await linha.textContent())!.match(/CT-\d{4,}/)![0];
+  await page.getByLabel("Buscar contrato, cliente ou código").fill(codigo);
+  await expect(linha).toHaveCount(1);
+
+  await linha.getByRole("button", { name: /^Excluir contrato de/ }).click();
+  const popup = page.getByRole("dialog", { name: `Excluir ${codigo}?` });
+  await expect(popup.getByText(`${codigo} · ${titulo}`)).toBeVisible();
+  await popup.getByRole("button", { name: "Cancelar" }).click();
+
+  await linha.getByRole("button", { name: /^Baixar contrato de/ }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "ainda não está disponível" })).toBeVisible();
+});
+
 test.describe("encerrar (menu \"…\" do mobile; o desktop do Figma só tem olho, download e lixeira)", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
@@ -133,7 +174,6 @@ test("excluir só vale para rascunho: confirma e o contrato sai da lista", async
   await page.getByLabel("Buscar contrato, cliente ou código").fill(nomeDoCliente);
   const linha = page.getByRole("row").filter({ hasText: nomeDoCliente });
   await expect(linha).toHaveCount(1);
-  await expect(linha.getByRole("button", { name: /^Baixar contrato de/ })).toBeEnabled();
 
   await linha.getByRole("button", { name: /^Excluir contrato de/ }).click();
   const popup = page.getByRole("dialog", { name: /^Excluir / });

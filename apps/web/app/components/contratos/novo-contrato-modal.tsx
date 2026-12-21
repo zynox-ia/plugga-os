@@ -200,6 +200,9 @@ export function NovoContratoModal({
         clientId: cliente.id,
         ownerId: responsavelId || undefined,
         companyId: empresa,
+        title: titulo.trim().slice(0, 200),
+        // A máscara mostra "186.400,00"; a API recebe "186400.00".
+        value: valorContrato ? (Number(valorContrato.replace(/\D/g, "")) / 100).toFixed(2) : undefined,
         startsAt: inicioVigencia ? new Date(inicioVigencia).toISOString() : undefined,
         endsAt: fimVigencia ? new Date(fimVigencia).toISOString() : undefined,
         nextActionNote: destino === "aguardando_assinatura" ? "Aguardando assinatura digital das partes" : "Elaboração de minuta",

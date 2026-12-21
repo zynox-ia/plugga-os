@@ -1,16 +1,17 @@
 "use client";
 
+import type { ContractSummary } from "@plugga/shared";
 import { CircleCheck } from "lucide-react";
 import { useState } from "react";
 
 import { updateContractStatus } from "../../lib/commercial-client";
 import { PopupDeConfirmacao } from "../ui/popup-de-confirmacao";
-import { detalheDoContrato, itemDoContrato, tituloDoPopup, type ContratoDaLista } from "./situacao-do-contrato";
+import { detalheDoContrato, itemDoContrato } from "./situacao-do-contrato";
 import estilos from "./encerrar-contrato.module.css";
 
 /** CRM / 09I · Encerrar contrato (Figma 340:377054 desktop · 340:377856 mobile). O desenho não tem campo de motivo. */
 export function EncerrarContrato({ contrato, aoVoltar, aoEncerrar }: {
-  contrato: ContratoDaLista;
+  contrato: ContractSummary;
   aoVoltar: () => void;
   aoEncerrar: () => void;
 }) {
@@ -34,7 +35,7 @@ export function EncerrarContrato({ contrato, aoVoltar, aoEncerrar }: {
     <PopupDeConfirmacao
       tom="aviso"
       icone={CircleCheck}
-      titulo={tituloDoPopup("Encerrar", contrato)}
+      titulo={`Encerrar ${contrato.code}?`}
       mensagem={<>O contrato deixa de ser vigente e<br />fica no histórico do cliente.</>}
       item={itemDoContrato(contrato)}
       detalheDoItem={detalheDoContrato(contrato)}
