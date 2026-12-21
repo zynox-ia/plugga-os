@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { EstadoInvalido, RequisicaoInvalida } from "../common/errors/dominio";
 
 export function exigeRodadaAberta(version: number, expectedVersion: number, endedAt: Date | null): void {
@@ -46,4 +47,10 @@ export function janelaManaus(now: Date): { today: Date; tomorrow: Date; afterNex
   const civil = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Manaus", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
   const today = new Date(`${civil}T00:00:00-04:00`);
   return { today, tomorrow: new Date(today.getTime() + 86_400_000), afterNext7: new Date(today.getTime() + 8 * 86_400_000) };
+}
+
+/** Chave de criação de cada item do lote: a mesma a cada repetição do mesmo pedido, para não duplicar. */
+export function idDoItemDoLote(requestId: string, dealId: string): string {
+  const hex = createHash("sha256").update(`${requestId}:${dealId}`).digest("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }

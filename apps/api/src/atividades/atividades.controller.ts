@@ -1,8 +1,8 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import {
-  cancelActivityRequestSchema, completeActivityRequestSchema, createActivityRequestSchema, listActivitiesQuerySchema, listActivityHistoryQuerySchema, listStalledDealsQuerySchema, updateActivityRequestSchema,
-  type CancelActivityRequest, type CompleteActivityRequest, type CreateActivityRequest, type ListActivitiesQuery, type ListActivityHistoryQuery, type ListStalledDealsQuery, type UpdateActivityRequest,
+  cancelActivityRequestSchema, completeActivityRequestSchema, createActivitiesBatchRequestSchema, createActivityRequestSchema, listActivitiesQuerySchema, listActivityHistoryQuerySchema, listStalledDealsQuerySchema, updateActivityRequestSchema,
+  type CancelActivityRequest, type CompleteActivityRequest, type CreateActivitiesBatchRequest, type CreateActivityRequest, type ListActivitiesQuery, type ListActivityHistoryQuery, type ListStalledDealsQuery, type UpdateActivityRequest,
 } from "@plugga/shared";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { Departamento, Tela } from "../core/auth/acesso.decorator";
@@ -25,6 +25,13 @@ export class AtividadesController {
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
   create(@Body(new ZodValidationPipe(createActivityRequestSchema)) input: CreateActivityRequest, @CurrentPrincipal() principal: AuthPrincipal) {
     return this.service.create(input, principal);
+  }
+
+  @Post("lote")
+  @HttpCode(201)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  createBatch(@Body(new ZodValidationPipe(createActivitiesBatchRequestSchema)) input: CreateActivitiesBatchRequest, @CurrentPrincipal() principal: AuthPrincipal) {
+    return this.service.createBatch(input, principal);
   }
 
   @Get()

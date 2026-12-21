@@ -145,6 +145,23 @@
     ]
   },
   {
+    "metodo": "POST",
+    "caminho": "/atividades/lote",
+    "controller": "AtividadesController.createBatch",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.pipelines",
+      "tela:crm.clientes",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
     "metodo": "GET",
     "caminho": "/atividades/negocios-parados",
     "controller": "AtividadesController.stalledDeals",

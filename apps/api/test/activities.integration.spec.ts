@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  cancelActivityRequestSchema, completeActivityRequestSchema, createActivityRequestSchema, listActivitiesQuerySchema, listStalledDealsQuerySchema,
+  cancelActivityRequestSchema, completeActivityRequestSchema, createActivitiesBatchRequestSchema, createActivityRequestSchema, listActivitiesQuerySchema, listStalledDealsQuerySchema,
   type Activity, type ActivityTarget,
 } from "@plugga/shared";
 import { PrismaAtividadesRepository } from "../src/atividades/prisma-atividades.repository";
@@ -180,6 +180,19 @@ describe.skipIf(process.env.RUN_ACTIVITIES_INTEGRATION_TESTS !== "true")("ativid
     expect(cancelada.currentRound).toMatchObject({ status: "cancelled", cancelReason: null, outcome: null });
     const rodadas = await db.activityRound.findMany({ where: { activityId: { in: [paraConcluir.id, paraCancelar.id] } } });
     expect(rodadas.every((r) => r.outcomeSummary === null && r.cancelReason === null)).toBe(true);
+  });
+
+  it("cria em lote uma atividade por negócio, para o dono, sem duplicar na repetição e tudo ou nada", async () => {
+    const pedido = createActivitiesBatchRequestSchema.parse({ requestId: randomUUID(), dealIds: [dealId, otherDealId], title: `${prefix} lote`, startsAt: "2026-12-21T13:00:00Z" });
+    const primeira = await as(member, () => repo.createBatch(pedido, member));
+    expect(primeira.activities.map((a) => a.target)).toEqual(expect.arrayContaining([{ kind: "deal", dealId }, { kind: "deal", dealId: otherDealId }]));
+    expect(primeira.activities.every((a) => a.type === "task" && a.currentRound.ownerId === member.id && a.currentRound.dueAt === null)).toBe(true);
+    const repetida = await as(member, () => repo.createBatch(pedido, member));
+    expect(repetida.activities.map((a) => a.id)).toEqual(primeira.activities.map((a) => a.id));
+    const antes = await db.activity.count({ where: { title: `${prefix} lote` } });
+    await expect(as(member, () => repo.createBatch({ ...pedido, requestId: randomUUID(), dealIds: [dealId, randomUUID()] }, member))).rejects.toBeInstanceOf(NaoEncontrado);
+    expect(await db.activity.count({ where: { title: `${prefix} lote` } })).toBe(antes);
+    await expect(as(outsider, () => repo.createBatch({ ...pedido, requestId: randomUUID() }, outsider))).rejects.toBeInstanceOf(NaoEncontrado);
   });
 
   it("tipos novos e atividade sem prazo: nunca atrasada, aceita prazo depois e não esconde negócio parado", async () => {

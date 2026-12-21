@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EstadoInvalido, RequisicaoInvalida } from "../common/errors/dominio";
-import { diasParado, exigeAtividadeCancelavel, exigeRodadaAberta, janelaManaus, limiarDeNegocioParado, normalizarLocal, validarAgenda } from "./atividades.rules";
+import { diasParado, exigeAtividadeCancelavel, exigeRodadaAberta, idDoItemDoLote, janelaManaus, limiarDeNegocioParado, normalizarLocal, validarAgenda } from "./atividades.rules";
 
 describe("atividades: estado, CAS e agenda", () => {
   it("recusa versão antiga e rodada encerrada antes de alterar dados", () => {
@@ -50,5 +50,12 @@ describe("atividades: estado, CAS e agenda", () => {
     expect(limiar.toISOString()).toBe("2026-12-12T12:00:00.000Z");
     expect(diasParado(limiar, [], agora).dias).toBe(8);
     expect(diasParado(new Date(limiar.getTime() + 1), [], agora).dias).toBe(7);
+  });
+  it("chave do item do lote é um UUID estável e distinto por pedido e negócio", () => {
+    const a = idDoItemDoLote("pedido-1", "negocio-1");
+    expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(idDoItemDoLote("pedido-1", "negocio-1")).toBe(a);
+    expect(idDoItemDoLote("pedido-1", "negocio-2")).not.toBe(a);
+    expect(idDoItemDoLote("pedido-2", "negocio-1")).not.toBe(a);
   });
 });

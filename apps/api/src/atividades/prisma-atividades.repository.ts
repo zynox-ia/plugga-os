@@ -2,9 +2,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import {
-  activityHistoryResponseSchema, alcancaTela, completeActivityResponseSchema, listActivitiesResponseSchema, listStalledDealsResponseSchema,
+  activityHistoryResponseSchema, alcancaTela, completeActivityResponseSchema, createActivitiesBatchResponseSchema, listActivitiesResponseSchema, listStalledDealsResponseSchema,
   type Activity, type ActivityTarget, type CompleteActivityRequest, type CancelActivityRequest, type CompleteActivityResponse,
-  type CreateActivityRequest, type ListActivitiesQuery, type ListActivityHistoryQuery, type ListStalledDealsQuery, type UpdateActivityRequest,
+  type CreateActivitiesBatchRequest, type CreateActivityRequest, type ListActivitiesQuery, type ListActivityHistoryQuery, type ListStalledDealsQuery, type UpdateActivityRequest,
 } from "@plugga/shared";
 import { AcessoNegado, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
 import type { AuthPrincipal } from "../core/auth/auth.types";
@@ -15,7 +15,7 @@ import { AuditAppender } from "../audit/audit-appender";
 import { aoConcluirTarefaDoProcesso } from "../processo-solar/automacoes-solar";
 import { travarPipelines } from "../pipelines/travar-pipelines";
 import { AtividadesRepository } from "./atividades.repository";
-import { diasParado, exigeAtividadeCancelavel, exigeRodadaAberta, janelaManaus, limiarDeNegocioParado, normalizarLocal, validarAgenda } from "./atividades.rules";
+import { diasParado, exigeAtividadeCancelavel, exigeRodadaAberta, idDoItemDoLote, janelaManaus, limiarDeNegocioParado, normalizarLocal, validarAgenda } from "./atividades.rules";
 import { actor, INCLUDE_ATIVIDADE, registrarMudancaDeAtividade, target, view, type Row } from "./atividades.persistence";
 
 const notFound = () => new NaoEncontrado("Atividade não encontrada.");
@@ -33,6 +33,25 @@ export class PrismaAtividadesRepository extends AtividadesRepository {
       const current = await this.principal(tx, principal);
       return this.createWithin(tx, input, current, new Date());
     });
+  }
+
+  async createBatch(input: CreateActivitiesBatchRequest, principal: AuthPrincipal) {
+    // Até 200 criações numa transação só: o prazo padrão de 5 s não basta.
+    return this.prisma.comContexto(async (tx) => {
+      const current = await this.principal(tx, principal);
+      const { requestId, dealIds, ownerId, ...content } = input;
+      // Ordem fixa nos bloqueios dos negócios: dois lotes simultâneos não se travam.
+      const ids = [...dealIds].sort();
+      const donos = new Map((await tx.deal.findMany({ where: { id: { in: ids } }, select: { id: true, ownerId: true } })).map((deal) => [deal.id, deal.ownerId]));
+      const now = new Date();
+      const activities: Activity[] = [];
+      for (const dealId of ids) {
+        const dono = donos.get(dealId);
+        if (!dono) throw new NaoEncontrado("Negócio não encontrado.");
+        activities.push(await this.createWithin(tx, { ...content, requestId: idDoItemDoLote(requestId, dealId), target: { kind: "deal", dealId }, ownerId: ownerId ?? dono }, current, now));
+      }
+      return createActivitiesBatchResponseSchema.parse({ activities });
+    }, { timeout: 30_000 });
   }
 
   async get(id: string, principal: AuthPrincipal): Promise<Activity> {

@@ -92,6 +92,19 @@ export const stalledDealSchema = z.object({
 export type StalledDeal = z.infer<typeof stalledDealSchema>;
 export const listStalledDealsResponseSchema = z.object({ deals: z.array(stalledDealSchema) });
 export type ListStalledDealsResponse = z.infer<typeof listStalledDealsResponseSchema>;
+/**
+ * "Criar atividades" (10I): uma atividade por negócio, tudo ou nada. Sem `ownerId`, cada uma fica com o
+ * responsável do próprio negócio. Repetir o mesmo `requestId` devolve as já criadas.
+ */
+export const createActivitiesBatchRequestSchema = z.object({
+  requestId: uuid,
+  dealIds: z.array(uuid).min(1, "escolha ao menos um negócio").max(200).refine((ids) => new Set(ids).size === ids.length, "negócio repetido"),
+  type: activityTypeSchema.default("task"), title: title.default("Próximo passo"), notes: notes.default(""), priority: activityPrioritySchema.default("normal"),
+  ownerId: uuid.optional(), startsAt: instant, dueAt: schedule.dueAt,
+}).strict().refine(ordered, orderError);
+export type CreateActivitiesBatchRequest = z.infer<typeof createActivitiesBatchRequestSchema>;
+export const createActivitiesBatchResponseSchema = z.object({ activities: z.array(activitySchema) });
+export type CreateActivitiesBatchResponse = z.infer<typeof createActivitiesBatchResponseSchema>;
 export const completeActivityResponseSchema = z.object({ activity: activitySchema, nextActivity: activitySchema.nullable() });
 export type CompleteActivityResponse = z.infer<typeof completeActivityResponseSchema>;
 export const activityHistoryResponseSchema = z.object({ entries: z.array(activityHistoryEntrySchema), nextCursor: uuid.nullable() });
