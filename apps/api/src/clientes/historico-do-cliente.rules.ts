@@ -21,7 +21,7 @@ export type ContratoDoHistorico = {
 
 export type PropostaDoHistorico = {
   id: string;
-  number: number;
+  code: string;
   dealId: string;
   createdAt: Date;
   /** Cada versão gerada vira um evento ("gerada"). */
@@ -59,13 +59,13 @@ export function montarHistoricoDoCliente(fontes: FontesDoHistorico, limite = LIM
 
   for (const proposta of fontes.propostas) {
     const base = { source: "proposta" as const, entityId: proposta.id, dealId: proposta.dealId, author: null };
-    evento({ ...base, id: `proposta:${proposta.id}:criada`, kind: "proposta_criada", title: `Proposta nº ${proposta.number} criada`, occurredAt: proposta.createdAt });
+    evento({ ...base, id: `proposta:${proposta.id}:criada`, kind: "proposta_criada", title: `Proposta ${proposta.code} criada`, occurredAt: proposta.createdAt });
     for (const versao of proposta.versions) {
       evento({
         ...base,
         id: `proposta:${proposta.id}:versao:${versao.version}`,
         kind: "proposta_gerada",
-        title: versao.version <= 1 ? `Proposta nº ${proposta.number} gerada` : `Proposta nº ${proposta.number} gerada (versão ${versao.version})`,
+        title: versao.version <= 1 ? `Proposta ${proposta.code} gerada` : `Proposta ${proposta.code} gerada (versão ${versao.version})`,
         occurredAt: versao.createdAt,
       });
     }

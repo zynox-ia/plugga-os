@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { formatarBRL } from "../../../lib/format";
-import { codigoProposta, dataDaProposta } from "../../../lib/propostas-lead";
+import { dataDaProposta } from "../../../lib/propostas-lead";
 import estilos from "./projetos-comum.module.css";
 import { hrefDoNegocio, useDadosComerciais, type PropostaDoCliente } from "./projetos-dados";
 import estilosAba from "./propostas-aba.module.css";
@@ -45,7 +45,7 @@ function linkDoPdf(item: PropostaDoCliente) {
 
 function CartaoDaProposta({ item, aoExcluir }: { item: PropostaDoCliente; aoExcluir: () => void }) {
   const { proposta, negocio } = item;
-  const codigo = codigoProposta(proposta);
+  const codigo = proposta.code;
   const situacao = SITUACAO[proposta.status];
   const temPdf = proposta.status === "generated" && !!proposta.document;
   return <li className={estilos.cartao} aria-label={`${codigo} · ${proposta.content.title}`}>
@@ -102,7 +102,7 @@ function ResumoDeValor({ propostas }: { propostas: PropostaDoCliente[] }) {
         {barras.map(({ proposta }) => {
           const numero = valor(proposta);
           return <li key={proposta.id} className={estilosAba.barra}>
-            <span className={estilosAba.barraCodigo}>{codigoProposta(proposta)}</span>
+            <span className={estilosAba.barraCodigo}>{proposta.code}</span>
             <span className={estilosAba.barraTrilho}>
               <span className={estilosAba.barraPreenchida} data-tom={SITUACAO[proposta.status].tom} style={{ "--parte": maior > 0 ? numero / maior : 0 } as React.CSSProperties} />
               <span className={estilosAba.barraValor}>{valorEmMil(numero)}</span>
@@ -157,7 +157,7 @@ export function AbaPropostas({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
       </div> : <ul className={estilos.lista}>{propostas.map((item) => <CartaoDaProposta key={item.proposta.id} item={item} aoExcluir={() => setExcluindo(item)} />)}</ul>}
     </section>
     {excluindo ? <ExcluirPropostaPopup
-      codigo={codigoProposta(excluindo.proposta)}
+      codigo={excluindo.proposta.code}
       descricao={excluindo.proposta.content.title}
       detalhe={`${excluindo.proposta.content.amount ? formatarBRL(excluindo.proposta.content.amount) : "—"} · ${SITUACAO[excluindo.proposta.status].texto}`}
       aoFechar={() => setExcluindo(null)} /> : null}

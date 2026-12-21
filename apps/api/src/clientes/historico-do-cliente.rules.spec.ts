@@ -26,9 +26,9 @@ describe("montarHistoricoDoCliente", () => {
   it("proposta vira criada e uma geração por versão, ligada ao negócio e sem autor", () => {
     const eventos = montarHistoricoDoCliente({
       ...vazio,
-      propostas: [{ id: id(2), number: 7, dealId: id(9), createdAt: d("2026-10-02T09:00:00"), versions: [{ version: 1, createdAt: d("2026-10-02T09:30:00") }, { version: 2, createdAt: d("2026-10-03T09:30:00") }] }],
+      propostas: [{ id: id(2), code: "PROP-0007-01", dealId: id(9), createdAt: d("2026-10-02T09:00:00"), versions: [{ version: 1, createdAt: d("2026-10-02T09:30:00") }, { version: 2, createdAt: d("2026-10-03T09:30:00") }] }],
     });
-    expect(eventos.map((e) => e.title)).toEqual(["Proposta nº 7 gerada (versão 2)", "Proposta nº 7 gerada", "Proposta nº 7 criada"]);
+    expect(eventos.map((e) => e.title)).toEqual(["Proposta PROP-0007-01 gerada (versão 2)", "Proposta PROP-0007-01 gerada", "Proposta PROP-0007-01 criada"]);
     expect(eventos.every((e) => e.dealId === id(9) && e.author === null && e.source === "proposta")).toBe(true);
   });
 

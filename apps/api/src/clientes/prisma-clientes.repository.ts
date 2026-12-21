@@ -251,7 +251,7 @@ export class PrismaClientesRepository extends ClientesRepository {
         }),
         tx.leadProposal.findMany({
           where: { deal: { clientId } }, orderBy: { createdAt: "desc" }, take: 100,
-          select: { id: true, number: true, dealId: true, createdAt: true, versions: { select: { version: true, createdAt: true } } },
+          select: { id: true, code: true, dealId: true, createdAt: true, versions: { select: { version: true, createdAt: true } } },
         }),
         tx.activity.findMany({
           where: doCliente, orderBy: { createdAt: "desc" }, take: 100,
@@ -274,7 +274,7 @@ export class PrismaClientesRepository extends ClientesRepository {
     return clientHistoryResponseSchema.parse({
       events: montarHistoricoDoCliente({
         contratos: fontes.contratos.map((c) => ({ id: c.id, createdAt: c.createdAt, signedAt: c.signedAt, closedAt: c.closedAt, owner: c.owner })),
-        propostas: fontes.propostas.map((p) => ({ id: p.id, number: p.number, dealId: p.dealId, createdAt: p.createdAt, versions: p.versions })),
+        propostas: fontes.propostas.map((p) => ({ id: p.id, code: p.code, dealId: p.dealId, createdAt: p.createdAt, versions: p.versions })),
         atividades: fontes.atividades.map((a) => ({
           id: a.id, title: a.title, dealId: a.dealId, createdAt: a.createdAt, creator: autor(a.createdByType, a.createdById),
           completions: a.rounds.flatMap((r) => (r.completedAt ? [{ roundId: r.id, completedAt: r.completedAt, completedBy: autor(r.completedByType, r.completedById) }] : [])),

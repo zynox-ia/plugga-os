@@ -5,7 +5,6 @@ import { ArrowRight, Banknote, Building, Calendar, Check, ClipboardList, Clock, 
 import { useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 
 import { createContract } from "../../../lib/commercial-client";
-import { codigoProposta } from "../../../lib/propostas-lead";
 import { FecharModal, Modal } from "../../modal";
 import { estilosDoModal as base, CampoDeSelecao, CampoPadrao } from "../base/modal-padrao";
 import { CampoDeData } from "../../ui/campo-de-data";
@@ -101,7 +100,7 @@ export function NovoContratoModal({ cliente, aoFechar, aoCriar }: { cliente: Cli
 
   const opcoesDeProposta = useMemo(
     () => (dadosComerciais.dados.estado === "pronto"
-      ? dadosComerciais.dados.propostas.map(({ proposta: item }) => ({ value: item.id, label: `${codigoProposta(item)} · ${item.content.title}`, icone: ClipboardList }))
+      ? dadosComerciais.dados.propostas.map(({ proposta: item }) => ({ value: item.id, label: `${item.code} · ${item.content.title}`, icone: ClipboardList }))
       : []),
     [dadosComerciais.dados],
   );

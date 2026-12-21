@@ -75,7 +75,7 @@ export function ExportarClientePopup({ cliente, aoVoltar }: { cliente: ClientDet
       [],
       ["Propostas"],
       ["Número", "Modelo", "Situação", "Negócio", "Criada em"],
-      ...propostas.map(({ proposta, negocio }) => [String(proposta.number), proposta.templateName, proposta.status === "generated" ? "Gerada" : "Rascunho", negocio.titulo, formatarData(proposta.createdAt)]),
+      ...propostas.map(({ proposta, negocio }) => [proposta.code, proposta.templateName, proposta.status === "generated" ? "Gerada" : "Rascunho", negocio.titulo, formatarData(proposta.createdAt)]),
     ];
     const financeiro: string[][] = [
       ["Contratos"],
