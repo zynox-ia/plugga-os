@@ -198,8 +198,8 @@ describe.skipIf(!enabled)("processo Solar: ativação, tarefas do POP e avanços
     expect(atendimento?.createdById).toBe(member.id);
     const round = atendimento!.rounds[0]!;
     expect(round.ownerId).toBe(member.id);
-    expect(round.dueAt.toISOString()).toBe(calcularPrazoManaus(round.startsAt, 2).toISOString());
-    expect(manausHora(round.dueAt)).toBe("18:00");
+    expect(round.dueAt!.toISOString()).toBe(calcularPrazoManaus(round.startsAt, 2).toISOString());
+    expect(manausHora(round.dueAt!)).toBe("18:00");
     // Sem telefone/e-mail nem Cliente: conclusão recusada e tarefa aberta.
     await expect(concluir(lead.id, "atendimento")).rejects.toThrow(/continua aberta/);
     expect((await tarefa(lead.id, "atendimento"))!.rounds.every((item) => item.endedAt === null)).toBe(true);
@@ -226,7 +226,7 @@ describe.skipIf(!enabled)("processo Solar: ativação, tarefas do POP e avanços
     expect(deal.stageId).toBe(p.stages[2]!.id);
     const proposta = (await tarefa(lead.id, "proposta"))!;
     expect(proposta.rounds).toHaveLength(1);
-    expect(proposta.rounds[0]!.dueAt.toISOString()).toBe(calcularPrazoManaus(proposta.rounds[0]!.startsAt, 3).toISOString());
+    expect(proposta.rounds[0]!.dueAt!.toISOString()).toBe(calcularPrazoManaus(proposta.rounds[0]!.startsAt, 3).toISOString());
     // Salvar de novo, já em Proposta, não move nem duplica a tarefa.
     const editado = await as(member, async () => projetos.update(lead.id, salvo.project.id, { ...projeto([bill.id]), roofType: "laje", version: (await deals.get(lead.id, member)).version }, member));
     expect(editado.advancedToProposal).toBe(false);
@@ -257,7 +257,7 @@ describe.skipIf(!enabled)("processo Solar: ativação, tarefas do POP e avanços
     const solicitacao = await dadosDaVisita(lead.id, projetoSalvo.project.id);
     await as(member, () => visitas.criar(lead.id, solicitacao, member));
     const visita = (await tarefa(lead.id, "visita"))!;
-    expect(visita.rounds[0]!.dueAt.toISOString()).toBe(calcularPrazoManaus(visita.rounds[0]!.startsAt, 4).toISOString());
+    expect(visita.rounds[0]!.dueAt!.toISOString()).toBe(calcularPrazoManaus(visita.rounds[0]!.startsAt, 4).toISOString());
     await expect(mover(lead.id, p.stages[2]!.id)).rejects.toThrow("resultado da vistoria");
     await moverPeloProcesso(lead.id, p.stages[2]!.id);
     const proposta = (await tarefa(lead.id, "proposta"))!;
@@ -266,7 +266,7 @@ describe.skipIf(!enabled)("processo Solar: ativação, tarefas do POP e avanços
     expect(proposta.rounds[0]!.status).toBe("done");
     expect(proposta.rounds[0]!.outcomeSummary).toBe("Contato realizado, conta solicitada.");
     expect(proposta.rounds[1]!.endedAt).toBeNull();
-    expect(proposta.rounds[1]!.dueAt.toISOString()).toBe(calcularPrazoManaus(proposta.rounds[1]!.startsAt, 3).toISOString());
+    expect(proposta.rounds[1]!.dueAt!.toISOString()).toBe(calcularPrazoManaus(proposta.rounds[1]!.startsAt, 3).toISOString());
     const changes = await db.activityChange.findMany({ where: { activityId: proposta.id }, orderBy: { version: "asc" } });
     expect(changes.map((change) => change.kind)).toEqual(["created", "completed", "reopened"]);
     // Ida e volta de novo com a rodada aberta não abre uma terceira.
