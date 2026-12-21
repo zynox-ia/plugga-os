@@ -11,7 +11,6 @@ import { EditorPropostaModal, ModelosDePropostaModal, VisualizacaoPropostaModal 
 import { CotacoesPropostaModal } from "./cotacoes-proposta-modal";
 import { CriarVisitaSolarModal } from "./criar-visita-solar-modal";
 import { RevisaoPropostaModal } from "./revisao-proposta-modal";
-import { codigoDaProposta } from "./propostas-projetos-contrato";
 import styles from "./propostas-do-lead.module.css";
 
 const FORMATO_MOEDA = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 0 });
@@ -148,7 +147,6 @@ export function PropostasDoLead({ negocio, ativo, naPropostaSolar, visitaCancela
       <div role="list" aria-label="Propostas comerciais" className={styles.lista}>{propostas.map((proposta) => {
         const titulo = proposta.content.title;
         const gerada = proposta.status === "generated";
-        const codigo = codigoDaProposta(negocio.number, proposta, propostas);
         return <article key={proposta.id} role="listitem" aria-label={titulo} className={`${styles.linha} ${naPropostaSolar ? styles.linhaSolar : ""}`}>
           <div className={styles.identidade}>
             <span className={styles.iconeProposta} aria-hidden="true"><ClipboardList size={18} strokeWidth={1.3} absoluteStrokeWidth /></span>
@@ -159,7 +157,7 @@ export function PropostasDoLead({ negocio, ativo, naPropostaSolar, visitaCancela
           </div>
           <div className={styles.rodape}>
             <div className={styles.rodapeSituacao}>
-              <span className={styles.codigo}>{codigo} · {proposta.version ? `v${proposta.version}` : "Nova"}</span>
+              <span className={styles.codigo}>{proposta.code} · {proposta.version ? `v${proposta.version}` : "Nova"}</span>
               <span className={styles.situacao}><span className={`${styles.selo} ${gerada ? styles.seloGerada : ""}`}>{gerada ? "Gerada" : "Rascunho"}</span></span>
             </div>
             <div className={styles.rodapeAcoes}>

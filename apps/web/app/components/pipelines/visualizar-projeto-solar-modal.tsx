@@ -4,7 +4,8 @@ import type { LeadSolarProject } from "@plugga/shared";
 import { Pencil, SolarPanel, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import { formatarBRL, formatarNumero } from "../../lib/format";
-import { ROTULO_INSTALACAO_SOLAR, ROTULO_TELHADO_SOLAR, tituloDoProjetoSolar } from "../../lib/projetos-solares-lead";
+import { ROTULO_INSTALACAO_SOLAR, ROTULO_TELHADO_SOLAR } from "../../lib/projetos-solares-lead";
+import { nomeDoProjeto } from "./propostas-projetos-contrato";
 import { FecharModal, Modal } from "../modal";
 import styles from "./novo-projeto-solar-modal.module.css";
 
@@ -24,7 +25,7 @@ export function VisualizarProjetoSolarModal({
         <span className={styles.icone} aria-hidden="true"><SolarPanel size={22} strokeWidth={1.3} absoluteStrokeWidth /></span>
         <div className={styles.titulos}>
           <h2>Detalhes do projeto</h2>
-          <p>{tituloDoProjetoSolar(projeto)}</p>
+          <p>{nomeDoProjeto(projeto)}</p>
         </div>
         <FecharModal>{(fechar) => <button type="button" className={styles.fechar} aria-label="Fechar diálogo" onClick={fechar}><X size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button>}</FecharModal>
       </header>

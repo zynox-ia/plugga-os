@@ -75,7 +75,7 @@ test("aba Projetos cria card no modal sem virar card do Kanban, valida UC repeti
   await modal.getByRole("button", { name: "Criar projeto", exact: true }).click();
   await expect(modal.getByRole("alert").filter({ hasText: "UC repetida neste projeto" })).toBeVisible();
   await modal.getByLabel("UC beneficiária 1", { exact: true }).fill("999945790");
-  // O Figma (315:254181) desenha a UC beneficiária só com o código; o consumo dela depende de a API torná-lo opcional.
+  // UC beneficiária só com o código, como o Figma desenha (315:254181).
 
   // Conta de energia anexada pelo próprio formulário (não há mais seleção de documento já existente,
   // como na ficha única do HEAD): o upload acontece aqui e o id entra em energyBillDocumentIds.

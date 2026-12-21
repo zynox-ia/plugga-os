@@ -113,6 +113,7 @@ test("propostas usam dados reais, preservam rascunhos e versões e disponibiliza
   await expect(lead).toBeVisible();
   await lead.getByRole("tab", { name: "Propostas", exact: true }).click();
   await expect(lead.getByRole("listitem", { name: "Oferta versão dois", exact: true })).toBeVisible();
+  await expect(lead.getByRole("listitem", { name: "Oferta versão dois", exact: true })).toContainText(`${proposta.code} · v2`);
   await page.screenshot({ path: testInfo.outputPath("propostas-desktop.png") });
   await page.setViewportSize({ width: 375, height: 900 });
   expect(await lead.getByRole("tabpanel").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
