@@ -65,11 +65,13 @@ function CampoMarcado({ marca, alerta = false, className = "", children }: { mar
 }
 
 /** Só quando o modal abre pela lista de Contratos: busca o cliente e carrega o cadastro dele. */
-function EscolhaDoCliente({ id, cliente, erro, aoEscolher }: {
+function EscolhaDoCliente({ id, cliente, erro, aoEscolher, aoCarregar }: {
   id: string;
   cliente: ClientDetail | null;
   erro: string | null;
   aoEscolher: (cliente: ClientDetail | null) => void;
+  /** Enquanto o cadastro do cliente escolhido carrega, o modal não avança. */
+  aoCarregar: (carregando: boolean) => void;
 }) {
   const { usuario } = useSessionUser();
   const [termo, setTermo] = useState("");
@@ -90,7 +92,9 @@ function EscolhaDoCliente({ id, cliente, erro, aoEscolher }: {
     setTermo(nome);
     setResultados(null);
     setFalha(null);
+    aoCarregar(true);
     const resposta = await enviar<ClientDetail>(`/api/clientes/${encodeURIComponent(clienteId)}`, "GET");
+    aoCarregar(false);
     if (resposta.ok) aoEscolher(resposta.dados);
     else setFalha(resposta.erro.mensagem);
   }
@@ -145,6 +149,7 @@ export function NovoContratoModal({ cliente: clienteFixo, aoFechar, aoCriar }: {
   const id = useId();
   const [passo, setPasso] = useState(0);
   const [clienteEscolhido, setClienteEscolhido] = useState<ClientDetail | null>(null);
+  const [carregandoCliente, setCarregandoCliente] = useState(false);
   const [erroDoCliente, setErroDoCliente] = useState<string | null>(null);
   const [nome, setNome] = useState("");
   const entradaDeArquivo = useRef<HTMLInputElement>(null);
@@ -154,6 +159,8 @@ export function NovoContratoModal({ cliente: clienteFixo, aoFechar, aoCriar }: {
   const [proposta, setProposta] = useState({ id: "", rotulo: "" });
   const [valor, setValor] = useState("");
   const [assinarAte, setAssinarAte] = useState("");
+  const [dataValida, setDataValida] = useState(true);
+  const [erroDaData, setErroDaData] = useState<string | null>(null);
   const [criando, setCriando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -197,6 +204,8 @@ export function NovoContratoModal({ cliente: clienteFixo, aoFechar, aoCriar }: {
 
   async function criar() {
     if (criando || !cliente) return;
+    // Data digitada pela metade ou inexistente chega vazia: sem este aviso, o contrato nasceria sem o prazo.
+    if (!dataValida) { setErroDaData("Informe uma data válida no formato dd/mm/aaaa."); document.getElementById(`${id}-assinar-ate`)?.focus(); return; }
     setCriando(true);
     setErro(null);
     const resposta = await createContract(pedidoDoNovoContrato({ clienteId: cliente.id, nome, valor, assinarAte }));
@@ -233,7 +242,7 @@ export function NovoContratoModal({ cliente: clienteFixo, aoFechar, aoCriar }: {
           <>
             {clienteFixo ? null : (
               <EscolhaDoCliente id={`${id}-cliente`} cliente={clienteEscolhido} erro={erroDoCliente}
-                aoEscolher={(escolhido) => { setClienteEscolhido(escolhido); setErroDoCliente(null); }} />
+                aoEscolher={(escolhido) => { setClienteEscolhido(escolhido); setErroDoCliente(null); }} aoCarregar={setCarregandoCliente} />
             )}
             <CampoPadrao id={`${id}-nome`} rotulo="Nome do contrato" icone={FileText}>
               <input id={`${id}-nome`} className={`${base.entrada} ${estilos.entrada}`} value={nome} maxLength={200} placeholder="Ex.: Ampliação · 20 kWp" autoComplete="off" onChange={(evento) => setNome(evento.target.value)} />
@@ -317,8 +326,8 @@ export function NovoContratoModal({ cliente: clienteFixo, aoFechar, aoCriar }: {
                 </CampoPadrao>
               </CampoMarcado>
               <CampoMarcado marca="confira" alerta className={estilos.assinarDoCampo}>
-                <CampoPadrao id={`${id}-assinar-ate`} rotulo="Assinar até" icone={Calendar}>
-                  <CampoDeData id={`${id}-assinar-ate`} rotulo="Assinar até" valor={assinarAte} aoMudar={setAssinarAte} semCaixa classeDaEntrada={base.entrada} mostrarErro={false} />
+                <CampoPadrao id={`${id}-assinar-ate`} rotulo="Assinar até" icone={Calendar} erro={erroDaData}>
+                  <CampoDeData id={`${id}-assinar-ate`} rotulo="Assinar até" valor={assinarAte} aoMudar={(data, valida) => { setAssinarAte(data); setDataValida(valida); setErroDaData(null); }} semCaixa classeDaEntrada={base.entrada} mostrarErro={false} />
                 </CampoPadrao>
               </CampoMarcado>
               <CampoMarcado marca="ia" className={estilos.propostaDoCampo}>
@@ -334,14 +343,14 @@ export function NovoContratoModal({ cliente: clienteFixo, aoFechar, aoCriar }: {
         {passo === 0 ? (
           <FecharModal>{(fechar) => <button type="button" className={base.texto} onClick={fechar}>Cancelar</button>}</FecharModal>
         ) : (
-          <button type="button" className={base.texto} disabled={criando} onClick={() => setPasso(passo - 1)}>Voltar</button>
+          <button type="button" className={base.texto} disabled={criando} onClick={() => { setPasso(passo - 1); setDataValida(true); setErroDaData(null); }}>Voltar</button>
         )}
         {ultimo ? (
           <button type="button" className={`${base.primario} ${estilos.principal}`} disabled={criando} onClick={() => void criar()}>
             <Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{criando ? "Criando…" : "Criar contrato"}
           </button>
         ) : (
-          <button type="button" className={`${base.primario} ${estilos.principal}`} onClick={avancar}>
+          <button type="button" className={`${base.primario} ${estilos.principal}`} disabled={carregandoCliente} onClick={avancar}>
             {passo === 0
               ? <><Sparkles size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Analisar com IA</>
               : <><ArrowRight size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Revisar dados</>}

@@ -357,7 +357,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 220px 150px 120px 84px;
   align-items: center;
-  min-height: 69px;
+  min-height: 68.5px;
   padding: 12px 20px 12px 24px;
   border-bottom: 1px solid var(--c-divisor);
   transition: background-color 140ms ease;

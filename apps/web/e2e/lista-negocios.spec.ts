@@ -127,6 +127,20 @@ test("lista e Kanban rolam por dentro sem deslocar controles ou rodapé do agent
         await expect(page.locator(".lista-paginacao-info")).toHaveText("Mostrando 7–12 de 23");
         continue;
       }
+      if (visao === "kanban" && viewport.width < 768) {
+        // No celular o quadro tem 680 px (Figma 01A mobile, 191:26695) e a página rola; a coluna segue rolando por dentro.
+        await expect(page.getByRole("button", { name: "Agent", exact: true })).toBeInViewport();
+        await expect.poll(async () => (await page.locator("[data-quadro-colunas]").boundingBox())!.height).toBe(680);
+        const coluna = page.getByRole("region", { name: "Negócios em Entrada", exact: true });
+        const topo = page.locator("[data-coluna-topo]").first();
+        await topo.scrollIntoViewIfNeeded();
+        const antes = (await topo.boundingBox())!.y;
+        expect(await coluna.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+        await coluna.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+        await expect.poll(() => coluna.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+        expect((await topo.boundingBox())!.y).toBeCloseTo(antes, 0);
+        continue;
+      }
       await expect.poll(() => page.locator("main").evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
       const agente = (await page.getByRole("button", { name: "Agent", exact: true }).boundingBox())!;
       const painel = (await page.locator(".painel-quadro, [data-painel-quadro]").boundingBox())!;

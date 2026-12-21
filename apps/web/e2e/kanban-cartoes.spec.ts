@@ -78,6 +78,9 @@ test("cartão compacto preserva identificação e detalhes sem o bloco de invest
   // Figma 03A: o pop-up abre por cima da ficha, que continua aberta ao cancelar.
   await expect(confirmarGanho).toHaveCount(0);
   await expect(detalhes).toBeVisible();
+  // O pop-up de ganho lê as propostas para mostrar a vigente (Figma 245:118853); projeto Solar, nunca, e nada mais daqui em diante.
+  expect(chamadasSolar.filter((url) => url.includes("projetos-solares"))).toEqual([]);
+  chamadasSolar.length = 0;
   await cabecalho.getByRole("button", { name: "Mais ações do lead" }).click();
   await expect(cabecalho.getByRole("menuitem", { name: "Editar lead", exact: true })).toBeVisible();
   await expect(cabecalho.getByRole("menuitem", { name: "Mover negócio", exact: true })).toBeVisible();
