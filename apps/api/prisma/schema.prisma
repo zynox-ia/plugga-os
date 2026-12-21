@@ -99,6 +99,16 @@ enum SettlementStatus {
   @@map("settlement_status")
 }
 
+enum ClientRegistrationType {
+  residencial
+  comercial
+  rural
+  industrial
+  poder_publico
+
+  @@map("client_registration_type")
+}
+
 enum ClientSegment {
   prospect
   opm
@@ -953,6 +963,8 @@ model Client {
   nationality       String?
   /// AAAA-MM-DD: data de calendário, sem hora nem fuso (regra: DateTime só timestamptz).
   birthDate         String?                 @map("birth_date")
+  /// "Tipo de cadastro", só de pessoa física.
+  registrationType  ClientRegistrationType? @map("registration_type")
   createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
   owner             User?                   @relation("ClientOwner", fields: [ownerId], references: [id], onDelete: SetNull)

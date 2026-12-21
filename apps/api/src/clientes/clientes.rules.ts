@@ -9,6 +9,7 @@ import {
   type ClientNote,
   type ClientOrigin,
   type ClientPersonType,
+  type ClientRegistrationType,
   type ClientSelectionResponse,
   type ProblemaDeCadastro,
   type UpdateClientRequest,
@@ -52,6 +53,7 @@ export type LinhaDeCliente = {
   nationality: string | null;
   /** AAAA-MM-DD. */
   birthDate: string | null;
+  registrationType: ClientRegistrationType | null;
   active: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -73,7 +75,7 @@ function documentoNaLista(personType: ClientPersonType, document: string | null)
 export function paraItemDeLista(
   linha: Pick<
     LinhaDeCliente,
-    "id" | "personType" | "name" | "legalName" | "document" | "phone" | "email" | "city" | "state" | "owner" | "active" | "updatedAt"
+    "id" | "personType" | "name" | "legalName" | "document" | "phone" | "email" | "city" | "state" | "owner" | "active" | "updatedAt" | "registrationType"
   > & { contacts: Array<Pick<LinhaDeContato, "name" | "role" | "isPrimary" | "createdAt">> },
 ): ClientListItem {
   const principal = ordenarContatos(linha.contacts)[0];
@@ -90,6 +92,7 @@ export function paraItemDeLista(
     owner: linha.owner,
     primaryContactName: principal?.name ?? null,
     primaryContactRole: principal?.role ?? null,
+    registrationType: linha.registrationType,
     active: linha.active,
     updatedAt: linha.updatedAt.toISOString(),
   };
@@ -131,6 +134,7 @@ export function paraDetalhe(linha: LinhaDeCliente): ClientDetail {
     rgIssuer: linha.rgIssuer,
     nationality: linha.nationality,
     birthDate: linha.birthDate,
+    registrationType: linha.registrationType,
     active: linha.active,
     contacts: ordenarContatos(linha.contacts).map((contato) => ({
       ...contato,
@@ -161,6 +165,8 @@ export function problemasDaEdicao(atual: LinhaDeCliente, edicao: UpdateClientReq
     rgIssuer: final("rgIssuer") as string | null,
     nationality: final("nationality") as string | null,
     birthDate: final("birthDate") as string | null,
+    // Virar pessoa jurídica apaga o tipo de cadastro; só mandar um tipo junto é erro.
+    registrationType: edicao.registrationType !== undefined ? edicao.registrationType : (edicao.personType ?? atual.personType) === "pj" ? null : atual.registrationType,
     temContatos,
   });
 }

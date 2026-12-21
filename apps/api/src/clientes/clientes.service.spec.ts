@@ -28,6 +28,7 @@ const CLIENTE: ClientDetail = {
   rgIssuer: null,
   nationality: null,
   birthDate: null,
+  registrationType: null,
   active: true,
   contacts: [],
   createdAt: "2026-10-19T00:00:00.000Z",

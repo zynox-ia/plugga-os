@@ -30,6 +30,11 @@ export const clientOrigins = [
 export const clientOriginSchema = z.enum(clientOrigins);
 export type ClientOrigin = z.infer<typeof clientOriginSchema>;
 
+/** "Tipo de cadastro" do cliente pessoa física; pessoa jurídica fica sem (null). */
+export const clientRegistrationTypes = ["residencial", "comercial", "rural", "industrial", "poder_publico"] as const;
+export const clientRegistrationTypeSchema = z.enum(clientRegistrationTypes);
+export type ClientRegistrationType = z.infer<typeof clientRegistrationTypeSchema>;
+
 export const clientContactRoles = ["decisor", "representante_legal", "tecnico", "financeiro", "outro"] as const;
 export const clientContactRoleSchema = z.enum(clientContactRoles);
 export type ClientContactRole = z.infer<typeof clientContactRoleSchema>;
@@ -57,6 +62,7 @@ const cpfOpcional = digitosOpcionais(cpfValido, "CPF inválido");
 export const cepOpcional = digitosOpcionais((d) => d.length === 8, "CEP deve ter 8 dígitos");
 export const ufOpcional = z.preprocess(vazioViraNulo, ufSchema.nullable()).optional();
 export const origemOpcional = z.preprocess(vazioViraNulo, clientOriginSchema.nullable()).optional();
+export const tipoDeCadastroOpcional = z.preprocess(vazioViraNulo, clientRegistrationTypeSchema.nullable()).optional();
 const papelOpcional = z.preprocess(vazioViraNulo, clientContactRoleSchema.nullable()).optional();
 const dataDeNascimentoOpcional = z
   .preprocess(
@@ -129,6 +135,7 @@ const camposDoCliente = {
   rgIssuer: textoOpcional(30),
   nationality: textoOpcional(60),
   birthDate: dataDeNascimentoOpcional,
+  registrationType: tipoDeCadastroOpcional,
 };
 
 /** O que as regras de cadastro precisam enxergar, já com os valores finais (criação ou edição mesclada). */
@@ -141,6 +148,7 @@ export type ClienteParaValidar = {
   rgIssuer?: string | null;
   nationality?: string | null;
   birthDate?: string | null;
+  registrationType?: ClientRegistrationType | null;
   temContatos?: boolean;
 };
 
@@ -161,6 +169,9 @@ export function problemasDoCadastro(cliente: ClienteParaValidar): ProblemaDeCada
   }
   if (cliente.personType === "pj" && (cliente.rg || cliente.rgIssuer || cliente.nationality || cliente.birthDate)) {
     problemas.push({ campo: "rg", problema: "Dados para contrato (RG, nacionalidade, nascimento) são só de pessoa física." });
+  }
+  if (cliente.personType === "pj" && cliente.registrationType) {
+    problemas.push({ campo: "registrationType", problema: "Tipo de cadastro é só de pessoa física." });
   }
   if (cliente.personType === "pf" && cliente.temContatos) {
     problemas.push({ campo: "personType", problema: "Contatos são só de pessoa jurídica. Remova os contatos antes de mudar para pessoa física." });
@@ -217,6 +228,7 @@ export const clientDetailSchema = z.object({
   rgIssuer: z.string().nullable(),
   nationality: z.string().nullable(),
   birthDate: z.string().nullable(),
+  registrationType: clientRegistrationTypeSchema.nullable(),
   active: z.boolean(),
   contacts: z.array(clientContactSchema),
   createdAt: isoDate,
@@ -239,6 +251,8 @@ export const clientListItemSchema = z.object({
   primaryContactName: z.string().nullable(),
   /** Papel do contato principal (ex.: financeiro); nulo sem contato ou com contato sem papel. */
   primaryContactRole: clientContactRoleSchema.nullable(),
+  /** "Tipo de cadastro" (pessoa física); nulo em pessoa jurídica ou não informado. */
+  registrationType: clientRegistrationTypeSchema.nullable(),
   active: z.boolean(),
   updatedAt: isoDate,
 });

@@ -56,6 +56,7 @@ function cliente(dados: Partial<ClientDetail> & Pick<ClientDetail, "id" | "name"
     rgIssuer: null,
     nationality: null,
     birthDate: null,
+    registrationType: null,
     active: true,
     contacts: [],
     createdAt: "2026-10-01T00:00:00.000Z",
@@ -362,6 +363,15 @@ describe("clientes API (e2e)", () => {
       .expect(200);
 
     await comercial(request(app.getHttpServer()).delete(`/clientes/${CLIENT_A.id}/contatos/${CONTATO_ID}`)).expect(200);
+  });
+
+  it("tipo de cadastro: aceito no cadastro e na edição de pessoa física, recusado em pessoa jurídica ou fora da lista", async () => {
+    const base = { name: "Marta Souza", phone: "92911112222" };
+    await comercial(request(app.getHttpServer()).post("/clientes")).send({ ...base, personType: "pf", registrationType: "residencial" }).expect(201);
+    await comercial(request(app.getHttpServer()).post("/clientes")).send({ ...base, personType: "pj", registrationType: "comercial" }).expect(400);
+    await comercial(request(app.getHttpServer()).post("/clientes")).send({ ...base, personType: "pf", registrationType: "outro" }).expect(400);
+    await comercial(request(app.getHttpServer()).patch(`/clientes/${CLIENT_A.id}`)).send({ registrationType: "poder_publico" }).expect(200);
+    await comercial(request(app.getHttpServer()).patch(`/clientes/${CLIENT_A.id}`)).send({ registrationType: "x" }).expect(400);
   });
 
   it("anotações do cliente: cria com autor e data, lista a mais nova primeiro e valida o texto", async () => {

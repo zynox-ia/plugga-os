@@ -29,6 +29,7 @@ function linha(sobrescrever: Partial<LinhaDeCliente> = {}): LinhaDeCliente {
     rgIssuer: null,
     nationality: null,
     birthDate: null,
+    registrationType: null,
     active: true,
     createdAt: new Date("2026-10-19T10:00:00.000Z"),
     updatedAt: new Date("2026-10-19T11:00:00.000Z"),
@@ -51,6 +52,32 @@ const contato = (nome: string, isPrimary: boolean, createdAt: string) => ({
   rg: null,
   createdAt: new Date(createdAt),
   updatedAt: new Date(createdAt),
+});
+
+describe("Tipo de cadastro", () => {
+  const pf = { personType: "pf", name: "Marta Souza", phone: "92999990000" } as const;
+
+  it("aceita os cinco tipos na pessoa física e branco vira nulo", () => {
+    for (const registrationType of ["residencial", "comercial", "rural", "industrial", "poder_publico"]) {
+      expect(createClientRequestSchema.parse({ ...pf, registrationType }).registrationType).toBe(registrationType);
+    }
+    expect(createClientRequestSchema.parse({ ...pf, registrationType: "" }).registrationType).toBeNull();
+    expect(createClientRequestSchema.safeParse({ ...pf, registrationType: "outro" }).success).toBe(false);
+  });
+
+  it("pessoa jurídica não tem tipo de cadastro", () => {
+    expect(createClientRequestSchema.safeParse({ ...pf, personType: "pj", registrationType: "comercial" }).success).toBe(false);
+    const atual = linha({ personType: "pf", document: CPF, registrationType: "residencial" });
+    // Mudar para PJ apaga o tipo sozinho; mandar um tipo junto é recusado.
+    expect(problemasDaEdicao(atual, updateClientRequestSchema.parse({ personType: "pj", document: CNPJ }), false)).toEqual([]);
+    expect(problemasDaEdicao(linha(), updateClientRequestSchema.parse({ registrationType: "rural" }), false).map((p) => p.campo)).toEqual(["registrationType"]);
+  });
+
+  it("aparece na lista e na ficha", () => {
+    const cliente = linha({ personType: "pf", document: CPF, registrationType: "rural" });
+    expect(paraItemDeLista(cliente).registrationType).toBe("rural");
+    expect(paraDetalhe(cliente).registrationType).toBe("rural");
+  });
 });
 
 describe("paraItemDeLista (LGPD)", () => {

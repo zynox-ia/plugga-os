@@ -368,7 +368,8 @@ export class PrismaClientesRepository extends ClientesRepository {
       this.prisma.comContexto(async (tx) => {
         const cliente = await tx.client.update({
           where: { id },
-          data: input,
+          // Pessoa jurídica não tem "Tipo de cadastro": quem muda de PF para PJ perde o que havia.
+          data: tipoFinal === "pj" ? { ...input, registrationType: null } : input,
           include: COM_DONO_E_CONTATOS,
         });
         await this.registrar(tx, "clientes.client_updated", "client", id, principal, { campos: camposInformados(input) });

@@ -243,6 +243,21 @@ describe.skipIf(!HABILITADO)("clientes: cadastro único no Postgres", () => {
   }, PRAZO_MS);
 
   it(
+    "tipo de cadastro: grava no cadastro e na edição da pessoa física e some quando vira pessoa jurídica",
+    async () => {
+      const { client } = await criar({ personType: "pf", name: `${marca} Tipo`, phone: telefoneAleatorio(), registrationType: "residencial" });
+      expect(client.registrationType).toBe("residencial");
+      expect((await editar(client.id, { registrationType: "rural" })).registrationType).toBe("rural");
+      expect((await repositorio.list({ q: `${marca} Tipo` }, principal)).items[0]?.registrationType).toBe("rural");
+      expect((await editar(client.id, { personType: "pj" })).registrationType).toBeNull();
+      await expect(editar(client.id, { registrationType: "comercial" })).rejects.toBeInstanceOf(RequisicaoInvalida);
+      // O banco também recusa, para quem escrever por fora do repositório.
+      await expect(prisma.client.update({ where: { id: client.id }, data: { registrationType: "comercial" } })).rejects.toThrow();
+    },
+    PRAZO_MS,
+  );
+
+  it(
     "documentos do cliente: reúne os prontos e não arquivados de todos os negócios dele, e só para quem opera o comercial",
     async () => {
       const { client: cliente } = await criar({ personType: "pj", name: `${marca} Docs`, phone: telefoneAleatorio() });
