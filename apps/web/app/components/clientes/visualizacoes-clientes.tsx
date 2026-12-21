@@ -66,7 +66,7 @@ export function CardsDeClientes({
             <div className={styles.cardEmail} title={item.email ?? undefined}><Mail size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /><span>{item.email ?? "—"}</span></div>
             <footer className={styles.cardRodape}>
               <ResponsavelDoCliente cliente={item} />
-              <button type="button" className={styles.botaoSecundario} aria-label={`Ver ficha de ${item.name}`} onClick={() => aoAbrir(item.id)}><Eye size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Ver ficha</button>
+              <button type="button" className={`${styles.botaoSecundario} ${styles.botaoVerFicha}`} aria-label={`Ver ficha de ${item.name}`} onClick={() => aoAbrir(item.id)}><Eye size={13} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Ver ficha</button>
             </footer>
           </article>;
         })}

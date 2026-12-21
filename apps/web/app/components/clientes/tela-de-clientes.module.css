@@ -638,6 +638,8 @@
 
 .botaoSecundario:hover { background: #eff9f9; }
 .botaoSecundario:focus-visible { outline: 2px solid var(--c-primaria); outline-offset: 2px; }
+/* "Ver ficha" do cartão: 20% menor que o botão secundário, para não pesar no rodapé. */
+.botaoSecundario.botaoVerFicha { gap: 6px; height: 32px; padding: 0 16px; border-radius: 10px; font-size: 12px; line-height: 16px; }
 
 /* ---------- Ações em lote (Figma 327:314187) ---------- */
 
