@@ -63,7 +63,7 @@
 
 .corpo[data-tom="perigo"] .icone { color: #b42318; background: #fdecec; }
 .corpo[data-tom="sucesso"] .icone { color: #00af88; background: #e0f6f1; }
-.corpo[data-tom="aviso"] .icone { color: #c77700; background: #fff5e5; }
+.corpo[data-tom="aviso"] .icone { color: #b26b00; background: #fff5e5; }
 
 .fechar {
   position: absolute;
