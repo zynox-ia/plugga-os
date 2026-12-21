@@ -18,17 +18,21 @@ const ASSINADOS: readonly ContractStatus[] = ["ativo", "vencendo", "encerrado"];
 /** Texto de um dado que ainda não existe na API (nunca inventado). */
 export const SEM_DADO = "—";
 
-/**
- * Campos que o Figma mostra e a API de contratos (`ContractSummary`) ainda não devolve.
- * Quando a API ganhar cada um, basta lê-lo aqui: a tela já o exibe (hoje todos chegam `null` e saem como "—").
- */
-export type CamposPendentesDaApi = {
+/** Campos da API com o nome e o tipo que a tela usa. */
+type CamposDoContrato = {
   /** "CT-0018" */
   codigo: string | null;
   /** "Usina solar · 75 kWp" */
   titulo: string | null;
-  /** Valor total em reais. */
+  /** Valor em reais (o período fica em `valuePeriod`). */
   valor: number | null;
+};
+
+/**
+ * Campos que o Figma mostra e a API de contratos (`ContractSummary`) ainda não devolve.
+ * Quando a API ganhar cada um, basta lê-lo aqui: a tela já o exibe (hoje chegam `null` e saem como "—").
+ */
+export type CamposPendentesDaApi = {
   /** "PROP-034" */
   proposta: string | null;
   /** "PRJ-0042" */
@@ -41,15 +45,15 @@ export type CamposPendentesDaApi = {
   etapas: { enviado: string | null; cliente: string | null; plugga: string | null };
 };
 
-export type ContratoDaTela = ContractSummary & CamposPendentesDaApi;
+export type ContratoDaTela = ContractSummary & CamposDoContrato & CamposPendentesDaApi;
 
 export function paraTela(contrato: ContractSummary): ContratoDaTela {
   const extra = contrato as ContractSummary & Partial<CamposPendentesDaApi>;
   return {
     ...contrato,
-    codigo: extra.codigo ?? null,
-    titulo: extra.titulo ?? null,
-    valor: extra.valor ?? null,
+    codigo: contrato.code || null,
+    titulo: contrato.title,
+    valor: contrato.value === null ? null : Number(contrato.value),
     proposta: extra.proposta ?? null,
     projeto: extra.projeto ?? null,
     enviadoEm: extra.enviadoEm ?? null,
@@ -76,15 +80,26 @@ export function valorEmReais(valor: number | null): string {
   return valor === null ? SEM_DADO : formatoDeMoeda.format(valor).replace(/\s/g, " ");
 }
 
+/** `R$ 4.800,00/ano`; pagamento único sai só com o valor. */
+export function valorDoContrato(contrato: Pick<ContratoDaTela, "valor" | "valuePeriod">): string {
+  const base = valorEmReais(contrato.valor);
+  if (contrato.valor === null) return base;
+  return contrato.valuePeriod === "anual" ? `${base}/ano` : contrato.valuePeriod === "mensal" ? `${base}/mês` : base;
+}
+
+/** Soma dos valores; `null` sem contratos ou quando algum não tem valor (soma parcial enganaria). */
+export function somaDosContratos(contratos: readonly ContratoDaTela[]): number | null {
+  if (contratos.length === 0 || contratos.some((contrato) => contrato.valor === null)) return null;
+  return contratos.reduce((total, contrato) => total + (contrato.valor ?? 0), 0);
+}
+
 export const estaAssinado = (status: ContractStatus): boolean => ASSINADOS.includes(status);
 
 /** "3 contratos · 2 vigentes · R$ 191.200,00" (o total só aparece quando todos os contratos têm valor). */
 export function resumoDosContratos(contratos: readonly ContratoDaTela[]): string {
   const total = contratos.length;
   const vigentes = contratos.filter((contrato) => EM_VIGOR.includes(contrato.status)).length;
-  const somaConhecida = contratos.length > 0 && contratos.every((contrato) => contrato.valor !== null);
-  const soma = somaConhecida ? contratos.reduce((acumulado, contrato) => acumulado + (contrato.valor ?? 0), 0) : null;
-  return `${total} ${total === 1 ? "contrato" : "contratos"} · ${vigentes} ${vigentes === 1 ? "vigente" : "vigentes"} · ${valorEmReais(soma)}`;
+  return `${total} ${total === 1 ? "contrato" : "contratos"} · ${vigentes} ${vigentes === 1 ? "vigente" : "vigentes"} · ${valorEmReais(somaDosContratos(contratos))}`;
 }
 
 /** Última linha do card: "Assinado em …" nos contratos assinados, "Enviado em …" nos demais. */

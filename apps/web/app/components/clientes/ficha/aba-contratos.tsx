@@ -9,7 +9,7 @@ import { PopupPadrao } from "../base/popup-padrao";
 import estilos from "./aba-contratos.module.css";
 import { useContratosDoCliente } from "./contratos-dados";
 import {
-  dataOuTraco, estaAssinado, etapasDaAssinatura, linhaDeSituacao, paraTela, resumoDosContratos, SEM_DADO, SITUACAO_DO_CONTRATO, valorEmReais,
+  dataOuTraco, estaAssinado, etapasDaAssinatura, linhaDeSituacao, paraTela, resumoDosContratos, SEM_DADO, SITUACAO_DO_CONTRATO, valorDoContrato,
   type ContratoDaTela,
 } from "./contratos-situacao";
 import { NovoContratoModal } from "./novo-contrato-modal";
@@ -112,7 +112,7 @@ export function AbaContratos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
                       <Selo status={contrato.status} />
                     </span>
                     <span className={estilos.cartaoTitulo}>{tituloDoContrato(contrato)}</span>
-                    <span className={estilos.cartaoValor}>{valorEmReais(contrato.valor)}</span>
+                    <span className={estilos.cartaoValor}>{valorDoContrato(contrato)}</span>
                     <span className={estilos.cartaoRodape}>{linhaDeSituacao(contrato)}</span>
                   </button>
                 </li>
@@ -141,7 +141,7 @@ export function AbaContratos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
             <div className={estilos.valores}>
               <div className={estilos.valor}>
                 <span>Valor do contrato</span>
-                <strong>{valorEmReais(selecionado.valor)}</strong>
+                <strong>{valorDoContrato(selecionado)}</strong>
               </div>
               <hr className={estilos.divisorDeValores} />
               <dl className={estilos.dados}>
@@ -174,7 +174,7 @@ export function AbaContratos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
         <PopupPadrao
           titulo={`Excluir ${excluindo.codigo ?? "contrato"}?`}
           mensagem={<>O contrato sai da ficha do cliente.<br />O envio pelo Autentic será cancelado.</>}
-          registros={[{ titulo: `${codigoDoContrato(excluindo)} · ${tituloDoContrato(excluindo)}`, detalhe: `${valorEmReais(excluindo.valor)} · ${SITUACAO_DO_CONTRATO[excluindo.status].rotulo}` }]}
+          registros={[{ titulo: `${codigoDoContrato(excluindo)} · ${tituloDoContrato(excluindo)}`, detalhe: `${valorDoContrato(excluindo)} · ${SITUACAO_DO_CONTRATO[excluindo.status].rotulo}` }]}
           rotuloDoVoltar="Cancelar"
           rotuloDaAcao="Excluir"
           aoConfirmar={() => void excluirContrato(excluindo)}

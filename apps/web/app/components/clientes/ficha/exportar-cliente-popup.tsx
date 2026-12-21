@@ -12,7 +12,7 @@ import { planilhaXlsx, type AbaDaPlanilha } from "../base/planilha-xlsx";
 import { PopupPadrao, type RegistroDoPopup } from "../base/popup-padrao";
 import { useCobrancasDoCliente } from "./cobrancas-do-cliente";
 import { useContratosDoCliente } from "./contratos-dados";
-import { SITUACAO_DO_CONTRATO, vigenciaDoContrato } from "./contratos-situacao";
+import { paraTela, SITUACAO_DO_CONTRATO, valorDoContrato, vigenciaDoContrato } from "./contratos-situacao";
 import { useDadosComerciais } from "./projetos-dados";
 
 /** Formato do Figma (330:319621). */
@@ -79,8 +79,8 @@ export function ExportarClientePopup({ cliente, aoVoltar }: { cliente: ClientDet
     ];
     const financeiro: string[][] = [
       ["Contratos"],
-      ["Situação", "Vigência", "Assinado em"],
-      ...listaDeContratos.map((contrato) => [SITUACAO_DO_CONTRATO[contrato.status].rotulo, vigenciaDoContrato(contrato), contrato.signedAt ? formatarData(contrato.signedAt) : ""]),
+      ["Código", "Título", "Valor", "Situação", "Vigência", "Assinado em"],
+      ...listaDeContratos.map((contrato) => [contrato.code, contrato.title ?? "", contrato.value === null ? "" : valorDoContrato(paraTela(contrato)), SITUACAO_DO_CONTRATO[contrato.status].rotulo, vigenciaDoContrato(contrato), contrato.signedAt ? formatarData(contrato.signedAt) : ""]),
       [],
       ["Cobranças em aberto"],
       ["Situação", "Quantidade", "Valor"],

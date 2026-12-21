@@ -10,7 +10,7 @@ import { ROTULO_INSTALACAO_SOLAR } from "../../../lib/projetos-solares-lead";
 import estilos from "./visao-geral.module.css";
 import { useCobrancasDoCliente } from "./cobrancas-do-cliente";
 import { useContratosDoCliente } from "./contratos-dados";
-import { dataDoContrato } from "./contratos-situacao";
+import { dataDoContrato, paraTela, somaDosContratos, valorEmReais } from "./contratos-situacao";
 import { useHistoricoDoCliente } from "./historico-do-cliente";
 import { useDadosComerciais, type ProjetoDoCliente } from "./projetos-dados";
 import type { PropsDaAba } from "./tipos";
@@ -206,8 +206,7 @@ export function AbaVisaoGeral({ cliente, responsaveis, aoIrParaAba }: PropsDaAba
           </div>
         </Indicador>
         <Indicador icone={FileText} rotulo="Contratos vigentes" rotuloCurto="Contratos" destino="contratos" aoAbrir={() => aoIrParaAba("contratos")}>
-          {/* O contrato ainda não tem valor na API: o R$ do Figma fica "—". */}
-          <p className={estilos.valor}>{VAZIO}</p>
+          <p className={estilos.valor}>{valorEmReais(somaDosContratos(vigentes.map(paraTela)))}</p>
           <div className={estilos.visual}>
             {dataDaAssinatura ? <span className={estilos.selo}><CircleCheck size={12} {...ICONE} />Assinado <span className={estilos.longo}>em </span>{dataDaAssinatura}</span> : null}
           </div>
