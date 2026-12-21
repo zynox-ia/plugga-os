@@ -48,6 +48,7 @@ import {
   type FiltrosDasOrdens,
   type VisaoDasOrdens,
 } from "../../lib/ordens-de-servico";
+import { useFichaDoEndereco } from "../../lib/use-ficha-do-endereco";
 import { BarraFixa, CampoDaFolha, classeDaPaginaComBarra } from "../barra-fixa";
 import estilosClientes from "../clientes/tela-clientes.module.css";
 import { BarraRolagemMinimalista } from "../pipelines/quadro-do-pipeline";
@@ -90,7 +91,7 @@ const ICONE_DO_FILTRO: Record<FiltroDeSituacaoDaTela, LucideIcon> = {
  * pedido ao termo assinado, em cards, lista ou quadro. Filtros, visão e ficha
  * vão no endereço. Esta é a única barra presa da Engenharia.
  */
-export function OrdensDeServicoView({ filtros, lista, quadro, opcoes, hoje, ficha, falhaDaFicha, podeAbrirCompras, podeCadastrarUsina }: {
+export function OrdensDeServicoView({ filtros, lista, quadro, opcoes, hoje, ficha: fichaDoServidor, falhaDaFicha, podeAbrirCompras, podeCadastrarUsina }: {
   filtros: FiltrosDasOrdens;
   /** A lista traz também as contagens dos metric cards e do filtro (no quadro, sem o filtro de situação). */
   lista: ListarOrdensDeServicoResposta;
@@ -121,7 +122,7 @@ export function OrdensDeServicoView({ filtros, lista, quadro, opcoes, hoje, fich
   const ir = (parcial: Partial<FiltrosDasOrdens>, ordem: string | null = null) => router.push(hrefDasOrdens({ ...filtros, ...parcial }, ordem), { scroll: false });
   const hrefDaFicha = (id: string) => hrefDasOrdens(filtros, id);
   const abrir = (id: string) => router.push(hrefDaFicha(id), { scroll: false });
-  const fecharFicha = () => router.push(hrefDasOrdens(filtros), { scroll: false });
+  const [ficha, fecharFicha] = useFichaDoEndereco("os", fichaDoServidor, hrefDasOrdens(filtros));
   const limpar = () => { setBusca(""); router.push(hrefDasOrdens({ visao: filtros.visao }), { scroll: false }); };
 
   function buscar(evento: FormEvent) { evento.preventDefault(); ir({ busca: busca.trim() || undefined }); }

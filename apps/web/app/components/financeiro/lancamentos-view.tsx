@@ -48,6 +48,7 @@ import {
   type IconeDaSituacao,
   type VisaoDosLancamentos,
 } from "../../lib/financeiro";
+import { useFichaDoEndereco } from "../../lib/use-ficha-do-endereco";
 import { BarraFixa, CampoDaFolha, classeDaPaginaComBarra } from "../barra-fixa";
 import estilosClientes from "../clientes/tela-clientes.module.css";
 import { BarraRolagemMinimalista } from "../pipelines/quadro-do-pipeline";
@@ -84,7 +85,7 @@ const diaEMes = (dia: string) => dia.slice(5, 10).split("-").reverse().join("/")
  * só. Metric cards de caixa, filtros de Situação, Empresa e Vencimento, e as
  * visões Cards (padrão), Lista e Quadro. Filtros, visão e ficha vão no endereço.
  */
-export function LancamentosView({ filtros, lista, quadro, resumo, alcance, ficha, falhaDaFicha, opcoes, gerente }: {
+export function LancamentosView({ filtros, lista, quadro, resumo, alcance, ficha: fichaDoServidor, falhaDaFicha, opcoes, gerente }: {
   filtros: FiltrosDosLancamentos;
   /** Na visão Cards ou Lista. */
   lista: ListarLancamentosResposta | null;
@@ -133,7 +134,7 @@ export function LancamentosView({ filtros, lista, quadro, resumo, alcance, ficha
     abasRef.current?.querySelector<HTMLButtonElement>(`#lancamentos-visao-${visao}`)?.focus();
   }
 
-  const fecharFicha = () => router.push(hrefDosLancamentos(filtros), { scroll: false });
+  const [ficha, fecharFicha] = useFichaDoEndereco("lancamento", fichaDoServidor, hrefDosLancamentos(filtros));
   const ate = diaEMes(resumo.ate);
   // Clicar num card liga o filtro dele (situação e vencimento); clicar de novo desliga.
   // No Quadro, que não tem situação, os cards não são clicáveis.

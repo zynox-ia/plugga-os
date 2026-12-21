@@ -296,3 +296,29 @@ test("painel e paginação cabem na tela com o rodapé padrão do Agent", async 
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Agent", exact: true })).toBeVisible();
 });
+
+test("fechar a ficha vale na hora, mesmo com o servidor lento: não reabre, atualizar não a traz de volta e Voltar traz", async ({ page }) => {
+  // Aqui a animação de saída conta: o modal reaparecia quando a lista demorava mais que ela.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(`/clientes?q=${encodeURIComponent(prefixo)}`);
+  await abrirLista(page);
+  await linhasDaTabela(page).first().getByRole("button", { name: /^Ver ficha de/ }).click();
+  const ficha = page.getByRole("dialog", { name: /^Ficha de/ });
+  await expect(ficha).toBeVisible();
+  await expect(page).toHaveURL(/cliente=/);
+  await page.route(/\/clientes\?.*_rsc=/, async (rota) => { await new Promise((ok) => setTimeout(ok, 4_000)); await rota.continue().catch(() => undefined); });
+  await page.getByRole("button", { name: "Fechar ficha", exact: true }).click();
+  await expect(ficha).toHaveCount(0, { timeout: 1_500 });
+  expect(page.url()).not.toContain("cliente=");
+  // Passa do ponto em que o modal voltava (0,5 s depois da saída).
+  await page.waitForTimeout(1_200);
+  await expect(ficha).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.goBack();
+  await expect(ficha).toBeVisible();
+  await page.getByRole("button", { name: "Fechar ficha", exact: true }).click();
+  await expect(ficha).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Clientes", exact: true })).toBeVisible();
+  await expect(ficha).toHaveCount(0);
+});

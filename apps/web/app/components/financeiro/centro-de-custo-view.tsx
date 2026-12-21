@@ -35,6 +35,7 @@ import { FiltroComBusca } from "../suprimentos/menu-com-busca";
 import { Button, IconPlus, IconSearch } from "../ui";
 import { BarraDoOrcamento, iconeDoProjeto, NotaEmLinhas, Orcamento, SeloDaSituacao } from "./centro-de-custo-partes";
 import styles from "./centro-de-custo.module.css";
+import { useFichaDoEndereco } from "../../lib/use-ficha-do-endereco";
 import { FichaDoProjeto } from "./ficha-do-projeto";
 import estilosCards from "./lancamentos.module.css";
 import { NovaDespesa } from "./nova-despesa";
@@ -55,7 +56,7 @@ type AcoesDoProjeto = { hrefDaFicha: (id: string) => string; aoAbrir: (id: strin
  * busca). Visões Cards (padrão), Lista e Por cliente; filtros, visão e a ficha aberta (`?projeto=`) vão no
  * endereço. A ficha lê as linhas do projeto quando abre.
  */
-export function CentroDeCustoView({ filtros, projetos, total, totais, clientes, projetoAberto, acoes }: {
+export function CentroDeCustoView({ filtros, projetos, total, totais, clientes, projetoAberto: projetoDoServidor, acoes }: {
   filtros: FiltrosDosProjetos;
   projetos: readonly Projeto[];
   /** Quantos projetos há no filtro, que pode passar do que a lista traz. */
@@ -74,6 +75,7 @@ export function CentroDeCustoView({ filtros, projetos, total, totais, clientes, 
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 8000); return () => clearTimeout(t); }, [aviso]);
   const hrefDaFicha = (id: string) => hrefDosProjetos(filtros, id);
   const abrir = (id: string) => router.push(hrefDaFicha(id), { scroll: false });
+  const [projetoAberto, fecharFicha] = useFichaDoEndereco("projeto", projetoDoServidor, hrefDosProjetos(filtros));
   const aberto = projetoAberto ? projetos.find((p) => p.id === projetoAberto) ?? null : null;
   const [busca, setBusca] = useState(filtros.busca ?? "");
   useEffect(() => setBusca(filtros.busca ?? ""), [filtros.busca]);
@@ -181,7 +183,7 @@ export function CentroDeCustoView({ filtros, projetos, total, totais, clientes, 
 
     <section id="centro-conteudo" className={`${estilosClientes.conteudo} ${styles.conteudo}`} role="tabpanel" aria-labelledby={`centro-visao-${filtros.visao}`}>{conteudo}</section>
 
-    {projetoAberto ? <FichaDoProjeto key={projetoAberto} id={projetoAberto} doResumo={aberto} acoes={acoes} aoFechar={() => router.push(hrefDosProjetos(filtros), { scroll: false })} /> : null}
+    {projetoAberto ? <FichaDoProjeto key={projetoAberto} id={projetoAberto} doResumo={aberto} acoes={acoes} aoFechar={fecharFicha} /> : null}
     {criandoDespesa && acoes.saida ? <NovaDespesa projetos={projetos} aoFechar={() => setCriandoDespesa(false)}
       aoCriar={(l) => { setCriandoDespesa(false); setAviso(`Saída ${l.codigo} criada em Lançamentos, vinculada a ${l.projeto?.nome ?? "o projeto"}.`); router.refresh(); }} /> : null}
     {criandoPara && acoes.entrada ? <NovaEntradaDoProjeto projeto={criandoPara} aoFechar={() => setCriandoPara(null)}

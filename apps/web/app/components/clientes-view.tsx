@@ -8,6 +8,7 @@ import { textoDoCsv, type ClientDetail, type ClientDuplicateCandidate, type Clie
 
 import { enviar, hrefDaFicha } from "../lib/clientes";
 import { COREOGRAFIA, entradaPadrao, useEntrada } from "../lib/movimento";
+import { useFichaDoEndereco } from "../lib/use-ficha-do-endereco";
 import { FichaCliente } from "./ficha-cliente";
 import { InativarClientePopup } from "./clientes/ficha/inativar-cliente-popup";
 import { Mascara, PainelDeEntrada } from "./entrada";
@@ -51,7 +52,7 @@ export function ClientesView({
   itens,
   filtros,
   responsaveis,
-  ficha,
+  ficha: fichaDoServidor,
   fichaNaoEncontrada,
 }: {
   itens: ClientListItem[];
@@ -123,9 +124,10 @@ export function ClientesView({
     router.push(hrefDaFicha(id, filtros), { scroll: false });
   }
 
+  const [ficha, fechar] = useFichaDoEndereco("cliente", fichaDoServidor, hrefDaFicha(null, filtros));
   function fecharFicha() {
     setAvisos([]);
-    router.push(hrefDaFicha(null, filtros), { scroll: false });
+    fechar();
   }
 
   async function alterarSituacao(cliente: ClientListItem, ativar: boolean, motivo?: string): Promise<boolean> {
