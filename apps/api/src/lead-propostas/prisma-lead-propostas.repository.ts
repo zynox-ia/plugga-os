@@ -15,7 +15,7 @@ import { podeVer } from "../pipelines/pipelines.rules";
 import { PrismaService } from "../prisma/prisma.service";
 import { type GeracaoDeProposta, LeadPropostasRepository } from "./lead-propostas.repository";
 
-const INCLUDE = {
+export const INCLUDE_DA_PROPOSTA = {
   template: true,
   _count: { select: { ordensDeVisita: { where: { resultadoVisita: "escopo_alterado" } } } },
   revisaoVisita: { select: { id: true, numero: true, alteracaoVisita: true, justificativaVisita: true, proposal: { select: { number: true, version: true } } } },
@@ -23,12 +23,12 @@ const INCLUDE = {
     uploadedBy: { select: { id: true, name: true } }, archivedBy: { select: { id: true, name: true } },
   } } } },
 } satisfies Prisma.LeadProposalInclude;
-type Linha = Prisma.LeadProposalGetPayload<{ include: typeof INCLUDE }>;
+type Linha = Prisma.LeadProposalGetPayload<{ include: typeof INCLUDE_DA_PROPOSTA }>;
 type Banco = Prisma.TransactionClient;
 const CONFLITO = "Esta proposta mudou ou está sendo gerada. Atualize a tela e tente novamente.";
 const PRAZO_GERACAO_MS = 15 * 60 * 1000;
 
-function paraProposta(row: Linha): LeadProposal {
+export function paraProposta(row: Linha): LeadProposal {
   const latest = row.versions[0];
   const doc = latest?.document;
   // A configuração pode mudar; uma versão gerada continua descrevendo seu snapshot.
@@ -52,7 +52,7 @@ export class PrismaLeadPropostasRepository extends LeadPropostasRepository {
 
   async list(dealId: string, principal: AuthPrincipal) {
     await this.prisma.comContexto((tx) => this.visible(tx, dealId, principal));
-    const rows = await this.prisma.comContexto((tx) => tx.leadProposal.findMany({ where: { dealId }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], include: INCLUDE }));
+    const rows = await this.prisma.comContexto((tx) => tx.leadProposal.findMany({ where: { dealId }, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], include: INCLUDE_DA_PROPOSTA }));
     return { proposals: rows.map((row) => paraProposta(row)) };
   }
 
@@ -88,7 +88,7 @@ export class PrismaLeadPropostasRepository extends LeadPropostasRepository {
     return this.prisma.comContexto(async (tx) => {
       await this.visible(tx, dealId, principal, true);
       await this.template(tx, input.templateId);
-      return paraProposta(await tx.leadProposal.create({ data: { dealId, templateId: input.templateId, content: input.content }, include: INCLUDE }));
+      return paraProposta(await tx.leadProposal.create({ data: { dealId, templateId: input.templateId, content: input.content }, include: INCLUDE_DA_PROPOSTA }));
     });
   }
 
@@ -158,7 +158,7 @@ export class PrismaLeadPropostasRepository extends LeadPropostasRepository {
   }
 
   private async row(tx: Banco, dealId: string, id: string) {
-    const row = await tx.leadProposal.findFirst({ where: { id, dealId }, include: INCLUDE });
+    const row = await tx.leadProposal.findFirst({ where: { id, dealId }, include: INCLUDE_DA_PROPOSTA });
     if (!row) throw new NaoEncontrado("Proposta não encontrada.");
     return row;
   }

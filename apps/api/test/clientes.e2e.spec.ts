@@ -100,7 +100,7 @@ class InMemoryClientesRepository extends ClientesRepository {
   async deals(id: string, principal: AuthPrincipal): Promise<ClientDealsResponse> {
     exigeAcessoATela(principal, "crm.clientes");
     if (!this.clients.some((c) => c.id === id)) throw new NaoEncontrado("Cliente não encontrado.");
-    return { deals: [] };
+    return { deals: [], projects: [], proposals: [], failures: 0 };
   }
 
   async documents(clientId: string, principal: AuthPrincipal): Promise<ClientDocumentsResponse> {
@@ -227,7 +227,7 @@ describe("clientes API (e2e)", () => {
       expect(resposta.body.items.map((item: { id: string }) => item.id)).toContain(CLIENT_ALHEIO.id);
     }
     await comercial(request(app.getHttpServer()).get(`/clientes/${CLIENT_ALHEIO.id}`)).expect(200);
-    await comercial(request(app.getHttpServer()).get(`/clientes/${CLIENT_ALHEIO.id}/negocios`)).expect(200).expect((res) => expect(res.body).toEqual({ deals: [] }));
+    await comercial(request(app.getHttpServer()).get(`/clientes/${CLIENT_ALHEIO.id}/negocios`)).expect(200).expect((res) => expect(res.body).toEqual({ deals: [], projects: [], proposals: [], failures: 0 }));
     await comercial(request(app.getHttpServer()).get("/clientes/00000000-0000-4000-8000-0000000009ff/negocios")).expect(404);
     await comercial(request(app.getHttpServer()).get("/clientes/nao-e-uuid/negocios")).expect(400);
     await comercial(request(app.getHttpServer()).patch(`/clientes/${CLIENT_ALHEIO.id}`)).send({ name: "Atualizado" }).expect(200);

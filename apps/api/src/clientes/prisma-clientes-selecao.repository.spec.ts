@@ -66,16 +66,18 @@ describe("Negócios do cliente", () => {
   const linha = (numero: number, perfil: unknown) => ({
     id: `00000000-0000-4000-8000-00000000020${numero}`, number: numero, title: `Negócio ${numero}`, status: "open", createdAt: new Date("2026-01-02T03:04:05Z"),
     pipelineId: "00000000-0000-4000-8000-000000000301", stageId: "00000000-0000-4000-8000-000000000401",
-    stage: { name: "Entrada" }, pipeline: { name: "Vendas", processProfile: perfil },
+    stage: { name: "Entrada" }, pipeline: { name: "Vendas", processProfile: perfil }, solarProjects: [] as unknown,
   });
 
-  function preparar(clienteExiste = true, negocios: ReturnType<typeof linha>[] = []) {
+  function preparar(clienteExiste = true, negocios: ReturnType<typeof linha>[] = [], telas = ["crm.clientes", "crm.pipelines"]) {
     const dealFindMany = vi.fn(async () => negocios);
     const clientFindUnique = vi.fn(async () => (clienteExiste ? { id: clienteId } : null));
-    const banco = { client: { findUnique: clientFindUnique }, deal: { findMany: dealFindMany } };
+    const propostaFindMany = vi.fn(async () => []);
+    const pessoa = { status: "active", platformRoles: [], departamentos: [{ departamento: "crm", nivel: "membro", telas }] };
+    const banco = { client: { findUnique: clientFindUnique }, deal: { findMany: dealFindMany }, leadProposal: { findMany: propostaFindMany }, user: { findUnique: vi.fn(async () => pessoa) } };
     const prisma = { comContexto: <T>(fn: (tx: typeof banco) => Promise<T>) => fn(banco) };
     const service = new ClientesService(new PrismaClientesRepository(prisma as unknown as PrismaService, new AuditAppender()));
-    return { controller: new ClientesController(service), dealFindMany, clientFindUnique };
+    return { controller: new ClientesController(service), dealFindMany, clientFindUnique, propostaFindMany };
   }
 
   const membroClientes: AuthPrincipal = { ...gerentePipelines, acesso: { plataforma: null, departamentos: [{ departamento: "crm", nivel: "membro", telas: ["crm.clientes"] }] } };
@@ -91,6 +93,31 @@ describe("Negócios do cliente", () => {
     expect(dealFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { clientId: clienteId }, orderBy: { number: "desc" } }));
     expect(resposta.deals.map((negocio: { number: number; solar: boolean }) => [negocio.number, negocio.solar])).toEqual([[2, true], [1, false]]);
     expect(Object.keys(resposta.deals[0]!).sort()).toEqual(["createdAt", "id", "number", "pipelineId", "pipelineName", "solar", "stageId", "stageName", "status", "title"]);
+  });
+
+  it("traz projetos e propostas de todos os negócios com uma leitura de cada; registro inválido conta como falha", async () => {
+    const campo = (n: number) => `00000000-0000-4000-8000-0000000005${String(n).padStart(2, "0")}`;
+    const solar = { key: "solar_commercial", version: 1, bindings: {
+      installationType: { fieldId: campo(1), options: { residential: campo(6), commercial: campo(7), rural: campo(8) } },
+      averageConsumptionKwh: { fieldId: campo(2) }, roofType: { fieldId: campo(3) }, availableAreaM2: { fieldId: campo(4) }, estimatedPowerKwp: { fieldId: campo(5) },
+    } };
+    const projeto = (n: number, criado: string) => ({ id: campo(n), installationType: "commercial", averageConsumptionKwh: "800", consumerUnit: String(n), beneficiaryUcs: [], energyBillDocumentIds: [],
+      roofType: null, availableAreaM2: null, estimatedPowerKwp: null, estimatedInvestment: null, createdAt: criado, updatedAt: criado });
+    const linhas = [
+      { ...linha(3, solar), solarProjects: [projeto(31, "2026-01-01T00:00:00.000Z"), projeto(32, "2026-03-01T00:00:00.000Z")] },
+      { ...linha(2, solar), solarProjects: [{ id: "quebrado" }] },
+      { ...linha(1, null), solarProjects: [projeto(33, "2026-02-01T00:00:00.000Z")] },
+    ];
+    const { controller, propostaFindMany } = preparar(true, linhas);
+    const resposta = await controller.deals(clienteId, membroClientes);
+    expect(resposta.projects.map((item) => [item.dealId, item.project.consumerUnit])).toEqual([[linhas[0]!.id, "32"], [linhas[0]!.id, "31"]]);
+    expect(resposta.failures).toBe(1);
+    expect(propostaFindMany).toHaveBeenCalledOnce();
+    expect(propostaFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { dealId: { in: linhas.map((item) => item.id) } } }));
+
+    const semPipelines = preparar(true, linhas, ["crm.clientes"]);
+    expect(await semPipelines.controller.deals(clienteId, membroClientes)).toMatchObject({ projects: [], proposals: [], failures: 3 });
+    expect(semPipelines.propostaFindMany).not.toHaveBeenCalled();
   });
 
   it("cliente inexistente não existe e quem não tem a tela Clientes é recusado antes de consultar", async () => {

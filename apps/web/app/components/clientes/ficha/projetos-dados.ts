@@ -1,11 +1,9 @@
 "use client";
 
-import type { ClientDealsResponse, Deal, LeadProposal, LeadSolarProject } from "@plugga/shared";
+import { clientDealsResponseSchema, type ClientDealsResponse, type Deal, type LeadProposal, type LeadSolarProject } from "@plugga/shared";
 import { useCallback, useEffect, useState } from "react";
 
 import { enviar } from "../../../lib/clientes";
-import { carregarPropostas } from "../../../lib/propostas-lead";
-import { listarProjetosSolaresDoLead } from "../../../lib/projetos-solares-lead";
 
 /** Negócio do cliente (o lead que já virou, ou foi vinculado ao, cliente) com o que as abas Projetos e Propostas precisam. */
 export type NegocioDoCliente = {
@@ -32,10 +30,15 @@ export type DadosComerciais =
 export const hrefDoNegocio = (negocio: Pick<NegocioDoCliente, "pipelineId" | "id">) =>
   `/comercial/pipelines?pipeline=${negocio.pipelineId}&lead=${negocio.id}`;
 
-async function carregarNegociosDoCliente(clienteId: string, signal: AbortSignal): Promise<NegocioDoCliente[]> {
-  const resposta = await enviar<ClientDealsResponse>(`/api/clientes/${clienteId}/negocios`, "GET", undefined, signal);
-  if (!resposta.ok) throw new Error("Não foi possível carregar os negócios do cliente.");
-  return resposta.dados.deals
+async function carregarDadosDoCliente(clienteId: string, signal: AbortSignal): Promise<ClientDealsResponse> {
+  const resposta = await enviar<unknown>(`/api/clientes/${clienteId}/negocios`, "GET", undefined, signal);
+  const lido = resposta.ok ? clientDealsResponseSchema.safeParse(resposta.dados) : null;
+  if (!lido?.success) throw new Error("Não foi possível carregar os negócios do cliente.");
+  return lido.data;
+}
+
+function negociosDaResposta(deals: ClientDealsResponse["deals"]): NegocioDoCliente[] {
+  return deals
     .map<NegocioDoCliente>((negocio) => ({
       id: negocio.id,
       numero: negocio.number,
@@ -49,10 +52,7 @@ async function carregarNegociosDoCliente(clienteId: string, signal: AbortSignal)
     .sort((a, b) => b.numero - a.numero);
 }
 
-/**
- * Projetos e propostas do cliente: os negócios dele vêm de `/clientes/:id/negocios` e, de cada um, os projetos
- * (`/leads/:id/projetos-solares`, só pipelines Solar) e as propostas (`/leads/:id/propostas`).
- */
+/** Negócios, projetos e propostas do cliente, numa chamada só (`/clientes/:id/negocios`), já do mais recente ao mais antigo. */
 export function useDadosComerciais(clienteId: string) {
   const [dados, setDados] = useState<DadosComerciais>({ estado: "carregando" });
   const [tentativa, setTentativa] = useState(0);
@@ -62,25 +62,16 @@ export function useDadosComerciais(clienteId: string) {
     const controle = new AbortController();
     void (async () => {
       try {
-        const negocios = await carregarNegociosDoCliente(clienteId, controle.signal);
-        let falhas = 0;
-        const porNegocio = await Promise.all(negocios.map(async (negocio) => {
-          const [projetos, propostas] = await Promise.all([
-            (negocio.solar ? listarProjetosSolaresDoLead(negocio.id, controle.signal) : Promise.resolve([] as LeadSolarProject[])).catch((erro: unknown) => { if (controle.signal.aborted) throw erro; falhas += 1; return [] as LeadSolarProject[]; }),
-            carregarPropostas(negocio.id, controle.signal).catch((erro: unknown) => { if (controle.signal.aborted) throw erro; falhas += 1; return [] as LeadProposal[]; }),
-          ]);
-          return {
-            projetos: projetos.map<ProjetoDoCliente>((projeto) => ({ projeto, negocio })),
-            propostas: propostas.map<PropostaDoCliente>((proposta) => ({ proposta, negocio })),
-          };
-        }));
+        const { deals, projects, proposals, failures } = await carregarDadosDoCliente(clienteId, controle.signal);
         if (controle.signal.aborted) return;
+        const negocios = negociosDaResposta(deals);
+        const porId = new Map(negocios.map((negocio) => [negocio.id, negocio]));
         setDados({
           estado: "pronto",
           negocios,
-          projetos: porNegocio.flatMap((item) => item.projetos).sort((a, b) => b.projeto.createdAt.localeCompare(a.projeto.createdAt)),
-          propostas: porNegocio.flatMap((item) => item.propostas).sort((a, b) => b.proposta.createdAt.localeCompare(a.proposta.createdAt)),
-          falhas,
+          projetos: projects.flatMap(({ dealId, project }) => { const negocio = porId.get(dealId); return negocio ? [{ projeto: project, negocio }] : []; }),
+          propostas: proposals.flatMap((proposta) => { const negocio = porId.get(proposta.dealId); return negocio ? [{ proposta, negocio }] : []; }),
+          falhas: failures,
         });
       } catch (erro) {
         if (controle.signal.aborted) return;

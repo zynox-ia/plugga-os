@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { dealSolarProjectSchema } from "./solar.js";
+import { leadProposalSchema } from "./lead-proposals.js";
+import { dealSolarProjectSchema, leadSolarProjectSchema } from "./solar.js";
 import { customFieldValuesSchema } from "./custom-fields.js";
 
 import {
@@ -327,7 +328,16 @@ export const clientDealSchema = z.object({
   createdAt: isoDate,
 });
 export type ClientDeal = z.infer<typeof clientDealSchema>;
-export const clientDealsResponseSchema = z.object({ deals: z.array(clientDealSchema) });
+/**
+ * Tudo que as abas Projetos e Propostas da ficha do cliente mostram, numa resposta só. `failures` conta os negócios cujos
+ * projetos ou propostas não puderam ser lidos (sem acesso a Pipelines, são todos).
+ */
+export const clientDealsResponseSchema = z.object({
+  deals: z.array(clientDealSchema),
+  projects: z.array(z.object({ dealId: uuid, project: leadSolarProjectSchema })),
+  proposals: z.array(leadProposalSchema),
+  failures: z.number().int().nonnegative(),
+});
 export type ClientDealsResponse = z.infer<typeof clientDealsResponseSchema>;
 
 /**

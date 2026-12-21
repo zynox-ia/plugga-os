@@ -6,6 +6,7 @@ import {
   clientDocumentsResponseSchema,
   clientHistoryResponseSchema,
   leadDocumentPreviewableMimes,
+  leadSolarProjectSchema,
   clientNoteSchema,
   clientDuplicateCandidatesResponseSchema,
   clientOwnersResponseSchema,
@@ -40,10 +41,13 @@ import {
   type UpdateClientRequest,
 } from "@plugga/shared";
 
+import { z } from "zod";
+
 import { AuditAppender } from "../audit/audit-appender";
 import { Conflito, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { exigeAcessoATela, exigeAtribuicaoPermitida, gerenciaRegistros } from "../core/auth/escopo-registros";
+import { INCLUDE_DA_PROPOSTA, paraProposta } from "../lead-propostas/prisma-lead-propostas.repository";
 import { lerAcessoComercial } from "../pipelines/acesso-comercial";
 import { lerPerfilDeProcesso } from "../pipelines/solar-profile.rules";
 import { PrismaService } from "../prisma/prisma.service";
@@ -155,26 +159,48 @@ export class PrismaClientesRepository extends ClientesRepository {
 
   async deals(id: string, principal: AuthPrincipal): Promise<ClientDealsResponse> {
     exigeAcessoATela(principal, "crm.clientes");
-    const { cliente, negocios } = await this.prisma.comContexto(async (tx) => ({
-      cliente: await tx.client.findUnique({ where: { id }, select: { id: true } }),
-      negocios: await tx.deal.findMany({
+    const lidos = await this.prisma.comContexto(async (tx) => {
+      const cliente = await tx.client.findUnique({ where: { id }, select: { id: true } });
+      if (!cliente) return null;
+      const negocios = await tx.deal.findMany({
         where: { clientId: id },
         orderBy: { number: "desc" },
         take: 500,
         select: {
           id: true, number: true, title: true, status: true, createdAt: true, pipelineId: true, stageId: true,
           stage: { select: { name: true } },
-          pipeline: { select: { name: true, processProfile: true } },
+          pipeline: { select: { name: true, processProfile: true } }, solarProjects: true,
         },
-      }),
-    }));
-    if (!cliente) throw new NaoEncontrado("Cliente não encontrado.");
+      });
+      // Projetos e propostas pertencem aos leads: seguem o acesso a Pipelines, como em /leads/:dealId.
+      const { podeOperar } = await lerAcessoComercial(tx, principal.id);
+      const propostas = podeOperar && negocios.length
+        ? await tx.leadProposal.findMany({ where: { dealId: { in: negocios.map((negocio) => negocio.id) } }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], include: INCLUDE_DA_PROPOSTA })
+        : [];
+      return { negocios, propostas, podeOperar };
+    });
+    if (!lidos) throw new NaoEncontrado("Cliente não encontrado.");
+    const { negocios, propostas, podeOperar } = lidos;
+    const ehSolar = (negocio: (typeof negocios)[number]) => lerPerfilDeProcesso(negocio.pipeline.processProfile)?.key === "solar_commercial";
+    // Um registro antigo fora do contrato não derruba a ficha: conta como falha daquele negócio.
+    const falhas = new Set<string>(podeOperar ? [] : negocios.map((negocio) => negocio.id));
+    const projects = !podeOperar ? [] : negocios.filter(ehSolar).flatMap((negocio) => {
+      const lido = z.array(leadSolarProjectSchema).safeParse(negocio.solarProjects ?? []);
+      if (!lido.success) falhas.add(negocio.id);
+      return (lido.data ?? []).map((project) => ({ dealId: negocio.id, project }));
+    });
+    const proposals = propostas.flatMap((linha) => {
+      try { return [paraProposta(linha)]; } catch { falhas.add(linha.dealId); return []; }
+    });
     return clientDealsResponseSchema.parse({
+      projects: projects.sort((a, b) => b.project.createdAt.localeCompare(a.project.createdAt)),
+      proposals,
+      failures: falhas.size,
       deals: negocios.map((negocio) => ({
         id: negocio.id, number: negocio.number, title: negocio.title, status: negocio.status,
         pipelineId: negocio.pipelineId, pipelineName: negocio.pipeline.name,
         stageId: negocio.stageId, stageName: negocio.stage.name,
-        solar: lerPerfilDeProcesso(negocio.pipeline.processProfile)?.key === "solar_commercial",
+        solar: ehSolar(negocio),
         createdAt: negocio.createdAt.toISOString(),
       })),
     });
