@@ -82,12 +82,9 @@ export function assertContractCanBeDeleted(status: ContractStatus): void {
   }
 }
 
-/** Encerrar exige o motivo, que fica no contrato e na auditoria; nas demais mudanças ele não existe. */
+/** O motivo do encerramento é opcional e, quando vem, fica no contrato e na auditoria; nas demais mudanças ele não existe. */
 export function assertContractCloseReason(target: ContractStatus, reason: string | null | undefined): void {
   const informado = typeof reason === "string" && reason.trim().length > 0;
-  if (target === "encerrado" && !informado) {
-    throw new RequisicaoInvalida("informe o motivo do encerramento do contrato");
-  }
   if (target !== "encerrado" && informado) {
     throw new RequisicaoInvalida("o motivo só vale ao encerrar o contrato");
   }

@@ -680,13 +680,16 @@ describe("commercial API (e2e)", () => {
     });
   });
 
-  it("recusa encerrar sem o motivo", async () => {
-    const id = "00000000-0000-4000-8000-000000000523";
+  it("encerra sem motivo (ausente ou em branco) e recusa motivo curto demais", async () => {
+    for (const [sufixo, corpo] of [["523", { status: "encerrado" }], ["527", { status: "encerrado", closeReason: "  " }]] as const) {
+      const id = `00000000-0000-4000-8000-000000000${sufixo}`;
+      repository.seedContract({ id, status: "ativo", ownerId: OWNER_ID, nextActionAt: "2026-12-30T12:00:00.000Z" });
+      const response = await asComercial().post(`/commercial/contracts/${id}/status`).send(corpo).expect(200);
+      expect(response.body).toMatchObject({ status: "encerrado", closeReason: null, closedAt: expect.any(String) });
+    }
+    const id = "00000000-0000-4000-8000-000000000528";
     repository.seedContract({ id, status: "ativo", ownerId: OWNER_ID, nextActionAt: "2026-12-30T12:00:00.000Z" });
-
-    await asComercial().post(`/commercial/contracts/${id}/status`).send({ status: "encerrado" }).expect(400);
-    await asComercial().post(`/commercial/contracts/${id}/status`).send({ status: "encerrado", closeReason: "  " }).expect(400);
-    await asComercial().get(`/commercial/contracts/${id}`).expect(200).expect((res) => expect(res.body.status).toBe("ativo"));
+    await asComercial().post(`/commercial/contracts/${id}/status`).send({ status: "encerrado", closeReason: "ok" }).expect(400);
   });
 
   it("recusa motivo em mudança que não é o encerramento", async () => {

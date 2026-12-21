@@ -86,10 +86,10 @@ describe("assertContractTransitionAllowed", () => {
 });
 
 describe("assertContractCloseReason", () => {
-  it("exige o motivo ao encerrar", () => {
-    expect(() => assertContractCloseReason("encerrado", undefined)).toThrow(RequisicaoInvalida);
-    expect(() => assertContractCloseReason("encerrado", null)).toThrow(RequisicaoInvalida);
-    expect(() => assertContractCloseReason("encerrado", "   ")).toThrow(RequisicaoInvalida);
+  it("encerrar aceita o motivo e também a falta dele", () => {
+    expect(() => assertContractCloseReason("encerrado", undefined)).not.toThrow();
+    expect(() => assertContractCloseReason("encerrado", null)).not.toThrow();
+    expect(() => assertContractCloseReason("encerrado", "   ")).not.toThrow();
     expect(() => assertContractCloseReason("encerrado", "Fim da vigência sem renovação")).not.toThrow();
   });
 
