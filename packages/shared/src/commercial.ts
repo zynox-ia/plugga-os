@@ -219,6 +219,8 @@ export const contractListQuerySchema = z
     /** Período sobre a data de referência do contrato: a assinatura, ou a criação enquanto não assinado. */
     from: isoDate.optional(),
     to: isoDate.optional(),
+    /** Busca por título, código ou nome do cliente, sem diferenciar acento nem caixa. */
+    q: z.string().trim().max(100).optional(),
   })
   .strict()
   .refine((value) => !value.from || !value.to || value.from <= value.to, { message: "o início do período não pode ser depois do fim", path: ["to"] });

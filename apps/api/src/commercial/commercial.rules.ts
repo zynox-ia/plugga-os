@@ -121,3 +121,11 @@ export function contratoDentroDoPeriodo(contrato: { signedAt: string | Date | nu
   const referencia = referenciaDoContrato(contrato);
   return (!from || referencia >= new Date(from).getTime()) && (!to || referencia <= new Date(to).getTime());
 }
+
+const semAcento = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Busca da lista de contratos: título, código ou cliente, sem acento nem caixa. Termo vazio casa tudo. */
+export function contratoCombinaComBusca(contrato: { title: string | null; code: string; clientName: string }, termo: string): boolean {
+  const procurado = semAcento(termo.trim());
+  return !procurado || semAcento(`${contrato.title ?? ""}\n${contrato.code}\n${contrato.clientName}`).includes(procurado);
+}

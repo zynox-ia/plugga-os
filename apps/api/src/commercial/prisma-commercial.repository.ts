@@ -35,6 +35,7 @@ import {
   assertContractCanActivate,
   assertContractCanBeDeleted,
   assertContractCloseReason,
+  contratoCombinaComBusca,
   assertContractHasOwnerAndNextAction,
   assertContractTransitionAllowed,
   assertOpportunityHasOwnerAndNextAction,
@@ -408,14 +409,16 @@ export class PrismaCommercialRepository extends CommercialRepository {
 
   async listContracts(query: ContractListQuery, principal: AuthPrincipal): Promise<ContractList> {
     exigeAcessoATela(principal, ...TELAS_CONTRATOS);
+    const filtros: Prisma.ContractWhereInput = {
+      status: query.status,
+      clientId: query.clientId,
+      companyId: query.companyId,
+      ...(query.ownerId ? { AND: { ownerId: query.ownerId } } : {}),
+      ...(query.from || query.to ? { OR: periodoDoContrato(query.from, query.to) } : {}),
+    };
+    const encontrados = query.q ? await this.idsDaBusca(filtros, query.q) : null;
     const rows = await this.prisma.comContexto((tx) => tx.contract.findMany({
-      where: {
-        status: query.status,
-        clientId: query.clientId,
-        companyId: query.companyId,
-        ...(query.ownerId ? { AND: { ownerId: query.ownerId } } : {}),
-        ...(query.from || query.to ? { OR: periodoDoContrato(query.from, query.to) } : {}),
-      },
+      where: encontrados ? { ...filtros, id: { in: encontrados } } : filtros,
       include: contractInclude(principal),
       orderBy: [{ nextActionAt: { sort: "asc", nulls: "last" } }, { updatedAt: "desc" }],
       // 🔒 SEGURANÇA [VULN-2]
@@ -632,6 +635,21 @@ export class PrismaCommercialRepository extends CommercialRepository {
       occurredAt: now,
     });
     return client.id;
+  }
+
+  /**
+   * O nome do cliente só chega pela função de segurança (a tela de contratos não lê o cadastro),
+   * então a busca casa em memória sobre os candidatos e devolve os ids, antes do limite da listagem.
+   */
+  private async idsDaBusca(filtros: Prisma.ContractWhereInput, termo: string): Promise<string[]> {
+    const candidatos = await this.prisma.comContexto((tx) => tx.contract.findMany({ where: filtros, select: { id: true, title: true, code: true } }));
+    if (candidatos.length === 0) return [];
+    const clientes = await this.prisma.comContexto((tx) => tx.$queryRaw<{ contract_id: string; name: string }[]>`
+      SELECT contract_id, name FROM plugga_security.clientes_dos_contratos(${candidatos.map((c) => c.id)}::uuid[])`);
+    const nomes = new Map(clientes.map((cliente) => [cliente.contract_id, cliente.name]));
+    return candidatos
+      .filter((c) => contratoCombinaComBusca({ title: c.title, code: c.code, clientName: nomes.get(c.id) ?? "" }, termo))
+      .map((c) => c.id);
   }
 
   private async comClientesDosContratos(rows: Omit<ContractRow, "client">[]): Promise<ContractRow[]> {

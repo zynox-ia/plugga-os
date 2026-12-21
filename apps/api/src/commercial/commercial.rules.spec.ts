@@ -9,6 +9,7 @@ import {
   assertContractTransitionAllowed,
   assertOpportunityHasOwnerAndNextAction,
   assertOpportunityOpen,
+  contratoCombinaComBusca,
   contratoDentroDoPeriodo,
 } from "./commercial.rules";
 
@@ -155,5 +156,21 @@ describe("contratoDentroDoPeriodo", () => {
   it("limites são inclusivos e a ausência deles não restringe", () => {
     expect(contratoDentroDoPeriodo(assinado, "2026-12-10T12:00:00.000Z", "2026-12-10T12:00:00.000Z")).toBe(true);
     expect(contratoDentroDoPeriodo(assinado)).toBe(true);
+  });
+});
+
+describe("contratoCombinaComBusca", () => {
+  const contrato = { title: "Usina Solar · 75 kWp", code: "CT-0018", clientName: "Frigorífico São João" };
+
+  it("casa título, código e cliente sem diferenciar acento nem caixa", () => {
+    for (const termo of ["usina solar", "ct-0018", "0018", "frigorifico", "SÃO JOAO"]) {
+      expect(contratoCombinaComBusca(contrato, termo)).toBe(true);
+    }
+    expect(contratoCombinaComBusca(contrato, "shopping")).toBe(false);
+  });
+
+  it("termo vazio não restringe, e contrato sem título ainda é achado pelo código", () => {
+    expect(contratoCombinaComBusca(contrato, "  ")).toBe(true);
+    expect(contratoCombinaComBusca({ ...contrato, title: null }, "ct-0018")).toBe(true);
   });
 });

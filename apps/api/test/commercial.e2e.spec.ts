@@ -31,6 +31,7 @@ import {
   assertContractTransitionAllowed,
   assertOpportunityHasOwnerAndNextAction,
   assertOpportunityOpen,
+  contratoCombinaComBusca,
   contratoDentroDoPeriodo,
 } from "../src/commercial/commercial.rules";
 import { exigeAcessoATela, exigeAtribuicaoPermitida } from "../src/core/auth/escopo-registros";
@@ -256,7 +257,8 @@ class InMemoryCommercialRepository extends CommercialRepository {
           (!query.clientId || item.clientId === query.clientId) &&
           (!query.ownerId || item.ownerId === query.ownerId) &&
           (!query.companyId || item.companyId === query.companyId) &&
-          contratoDentroDoPeriodo(item, query.from, query.to),
+          contratoDentroDoPeriodo(item, query.from, query.to) &&
+          contratoCombinaComBusca(item, query.q ?? ""),
       ),
     };
   }
@@ -570,6 +572,15 @@ describe("commercial API (e2e)", () => {
     await asComercial().post("/commercial/contracts").send({ clientId: CLIENT_ID, value: "12,5" }).expect(400);
     await asComercial().post("/commercial/contracts").send({ clientId: CLIENT_ID, valuePeriod: "semanal" }).expect(400);
     await asComercial().post("/commercial/contracts").send({ clientId: CLIENT_ID, code: "CT-9999" }).expect(400);
+  });
+
+  it("busca contratos por título, código e cliente", async () => {
+    repository.seedContract({ id: "00000000-0000-4000-8000-000000000530", title: "Manutenção preventiva", code: "CT-0530", clientName: "Padaria Açaí" });
+    const ids = async (q: string) => (await asComercial().get(`/commercial/contracts?q=${encodeURIComponent(q)}`).expect(200)).body.items.map((item: { id: string }) => item.id.slice(-3));
+    expect(await ids("manutencao")).toEqual(["530"]);
+    expect(await ids("ct-0530")).toEqual(["530"]);
+    expect(await ids("padaria acai")).toEqual(["530"]);
+    expect(await ids("nada-com-este-nome")).toEqual([]);
   });
 
   it("filtra a lista de contratos por empresa e período", async () => {
