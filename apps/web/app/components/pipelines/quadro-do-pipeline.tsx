@@ -34,6 +34,7 @@ export type AcoesDoNegocio = {
   reabrir?: (negocio: Deal) => void;
   duplicar?: (negocio: Deal) => void;
   arquivar?: (negocio: Deal) => void;
+  alterarResponsavel?: (negocio: Deal) => void;
 };
 
 /** Barra de rolagem minimalista (suave, quase invisível, sem setas e com largura compacta). */
@@ -169,11 +170,14 @@ export function QuadroDoPipeline({
   acoes,
   colunasRef,
   filtrosDoFunil = FILTROS_DO_FUNIL_INICIAIS,
+  pipelines,
 }: {
   pipeline: Pipeline;
   responsaveis: PipelinePerson[];
   negocios: Deal[];
   busca: string;
+  /** Pipelines ativos, para os pop-ups da lista que escolhem o destino. */
+  pipelines?: Pipeline[];
   /** Filtros do modal "Filtros do funil", aplicados por cima da busca. */
   filtrosDoFunil?: FiltrosDoFunil;
   visao: Visao;
@@ -221,7 +225,7 @@ export function QuadroDoPipeline({
   return (
     <div className="quadro-pipeline" style={{ "--cor": pipeline.color } as CSSProperties}>
       <section className="painel-quadro" aria-label={`Negócios do pipeline ${pipeline.name}`}>
-        {visao === "lista" ? <ListaDeNegocios responsaveis={responsaveis} pipeline={pipeline} negocios={visiveis} acoes={acoes} /> : null}
+        {visao === "lista" ? <ListaDeNegocios responsaveis={responsaveis} pipeline={pipeline} pipelines={pipelines} negocios={visiveis} acoes={acoes} /> : null}
       </section>
     </div>
   );
