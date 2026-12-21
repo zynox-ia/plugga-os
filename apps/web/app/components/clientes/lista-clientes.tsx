@@ -102,8 +102,8 @@ export function ListaDeClientes({
         <table className={styles.tabela} role="table" aria-label="Clientes cadastrados" data-selecionando={selecionando}>
           <caption>Clientes cadastrados</caption>
           <thead role="rowgroup"><tr role="row">
-            {selecionando ? <th scope="col" role="columnheader" data-coluna="marcar"><input type="checkbox" className={styles.caixa} aria-label="Selecionar todos os clientes visíveis" checked={todos}
-              ref={(campo) => { if (campo) campo.indeterminate = alguns && !todos; }} onChange={alternarTodos} /></th> : null}
+            {selecionando ? <th scope="col" role="columnheader" data-coluna="marcar"><label className={styles.selecionarTodos}><input type="checkbox" className={styles.caixa} aria-label="Selecionar todos os clientes visíveis" checked={todos}
+              ref={(campo) => { if (campo) campo.indeterminate = alguns && !todos; }} onChange={alternarTodos} /><span className={styles.soNoCelular} aria-hidden="true">Selecionar todos</span></label></th> : null}
             {COLUNAS.map((coluna) => {
               const ativa = ordem.campo === coluna.campo;
               const Seta = ativa ? ordem.direcao === "desc" ? ArrowDown : ArrowUp : ArrowUpDown;

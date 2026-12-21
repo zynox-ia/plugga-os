@@ -26,6 +26,6 @@ export function BarraEmLote({ quantidade, ocupado, aoAplicar, aoExportar, aoLimp
     </Popover>
     <button type="button" className={styles.botaoPrimario} disabled={ocupado} onClick={() => aoAplicar(acao)}><Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Aplicar</button>
     <button type="button" className={styles.botaoSecundario} onClick={aoExportar}><Download size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Exportar</button>
-    <button type="button" className={`${styles.loteTexto} ${styles.loteTextoLimpar}`} onClick={aoLimpar}><X size={20} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Limpar seleção</button>
+    <button type="button" className={`${styles.loteTexto} ${styles.loteTextoLimpar}`} aria-label="Limpar seleção" onClick={aoLimpar}><X size={20} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /><span>Limpar<span className={styles.soNoDesktop}> seleção</span></span></button>
   </div>;
 }

@@ -426,9 +426,8 @@
   padding: 10px 10px 10px 18px;
   border: 1px solid rgba(255, 255, 255, 0.9);
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.72);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  /* Opaco: dentro do cartão de vidro o desfoque não alcança as linhas, e o texto delas apareceria por trás. */
+  background: #fafdfd;
   box-shadow: 0 12px 32px rgba(0, 20, 20, 0.14), 0 2px 6px rgba(0, 20, 20, 0.06);
   color: #003333;
   white-space: nowrap;
