@@ -539,7 +539,7 @@ export class PrismaClientesRepository extends ClientesRepository {
     const linhas = await this.prisma.comContexto((tx) => tx.client.findMany({
       where: { OR: ou, ...(entrada.excludeId ? { id: { not: entrada.excludeId } } : {}) },
       take: 50,
-      select: { id: true, name: true, personType: true, document: true, phone: true, email: true, contacts: { select: { phone: true, email: true } } },
+      select: { id: true, name: true, personType: true, document: true, phone: true, email: true, city: true, state: true, active: true, contacts: { select: { phone: true, email: true } } },
     }));
 
     const candidatos: ClientDuplicateCandidate[] = [];
@@ -554,7 +554,7 @@ export class PrismaClientesRepository extends ClientesRepository {
         const nomeDaLinha = normalizeName(linha.name);
         if (nomeDaLinha === nome || nomeDaLinha.includes(nome) || nome.includes(nomeDaLinha)) motivos.push("name");
       }
-      if (motivos.length > 0) candidatos.push({ id: linha.id, name: linha.name, personType: linha.personType, matchedOn: motivos });
+      if (motivos.length > 0) candidatos.push({ id: linha.id, name: linha.name, personType: linha.personType, matchedOn: motivos, city: linha.city, state: linha.state, active: linha.active });
     }
     return candidatos.sort((a, b) => Number(b.matchedOn.includes("document")) - Number(a.matchedOn.includes("document")));
   }

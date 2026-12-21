@@ -141,7 +141,7 @@ class InMemoryClientesRepository extends ClientesRepository {
     exigeAtribuicaoPermitida(principal, input.ownerId ?? principal.id, "crm");
     if (input.document && this.clients.some((c) => c.document === input.document)) throw new Conflito("Já existe um cliente com este CNPJ.");
     const novo = cliente({ id: "00000000-0000-4000-8000-000000000199", name: input.name, document: input.document ?? null, phone: input.phone ?? null });
-    const duplicateCandidates = input.phone === CLIENT_A.phone ? [{ id: CLIENT_A.id, name: CLIENT_A.name, personType: "pj" as const, matchedOn: ["phone" as const] }] : [];
+    const duplicateCandidates = input.phone === CLIENT_A.phone ? [{ id: CLIENT_A.id, name: CLIENT_A.name, personType: "pj" as const, matchedOn: ["phone" as const], city: CLIENT_A.city, state: CLIENT_A.state, active: CLIENT_A.active }] : [];
     return { client: novo, duplicateCandidates };
   }
 
@@ -162,7 +162,7 @@ class InMemoryClientesRepository extends ClientesRepository {
   async duplicateCandidates(query: DuplicateCandidatesQuery, principal: AuthPrincipal): Promise<ClientDuplicateCandidatesResponse> {
     exigeAcessoATela(principal, "crm.clientes");
     const candidates = query.document && query.document.replace(/\D/g, "") === CNPJ
-      ? [{ id: CLIENT_A.id, name: CLIENT_A.name, personType: "pj" as const, matchedOn: ["document" as const] }]
+      ? [{ id: CLIENT_A.id, name: CLIENT_A.name, personType: "pj" as const, matchedOn: ["document" as const], city: CLIENT_A.city, state: CLIENT_A.state, active: CLIENT_A.active }]
       : [];
     return { candidates };
   }

@@ -84,7 +84,7 @@ describe("ClientesService", () => {
       create: async () => ({
         client: CLIENTE,
         duplicateCandidates: [
-          { id: "00000000-0000-4000-8000-000000000003", name: "Hotel Rio Negro Ltda", personType: "pj", matchedOn: ["phone", "name"] },
+          { id: "00000000-0000-4000-8000-000000000003", name: "Hotel Rio Negro Ltda", personType: "pj", matchedOn: ["phone", "name"], city: null, state: null, active: true },
         ],
       }),
     });

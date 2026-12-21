@@ -286,6 +286,10 @@ export const clientDuplicateCandidateSchema = z.object({
   name: z.string(),
   personType: clientPersonTypeSchema,
   matchedOn: z.array(duplicateMatchReasonSchema).min(1),
+  /** Para a pessoa decidir se é o mesmo cliente: onde fica e se o cadastro está ativo. */
+  city: z.string().nullable(),
+  state: z.string().nullable(),
+  active: z.boolean(),
 });
 export type ClientDuplicateCandidate = z.infer<typeof clientDuplicateCandidateSchema>;
 

@@ -243,6 +243,18 @@ describe.skipIf(!HABILITADO)("clientes: cadastro único no Postgres", () => {
   }, PRAZO_MS);
 
   it(
+    "candidato duplicado traz cidade, UF e situação do cadastro",
+    async () => {
+      const phone = telefoneAleatorio();
+      const { client } = await criar({ personType: "pj", name: `${marca} Gêmeo`, phone, city: "Parintins", state: "AM" });
+      await repositorio.inactivate(client.id, {}, principal);
+      const { candidates } = await repositorio.duplicateCandidates({ phone }, principal);
+      expect(candidates.find((c) => c.id === client.id)).toMatchObject({ city: "Parintins", state: "AM", active: false, matchedOn: ["phone"] });
+    },
+    PRAZO_MS,
+  );
+
+  it(
     "tipo de cadastro: grava no cadastro e na edição da pessoa física e some quando vira pessoa jurídica",
     async () => {
       const { client } = await criar({ personType: "pf", name: `${marca} Tipo`, phone: telefoneAleatorio(), registrationType: "residencial" });
