@@ -22,8 +22,10 @@
 }
 
 .modal:global(.modal)::backdrop {
-  background: rgba(0, 20, 20, 0.32);
-  backdrop-filter: none;
+  /* Figma 245:118853: o mesmo véu dos pop-ups de confirmação. */
+  background: rgba(0, 51, 51, 0.32);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 
 .modal > :global(.modal-conteudo) {
@@ -504,7 +506,6 @@ button.anexo { width: 100%; font-family: inherit; color: inherit; }
 
 @media (max-width: 768px) {
   .modal:global(.modal) { width: min(342px, calc(100vw - 48px)); }
-  .modal:global(.modal)::backdrop { background: rgba(0, 20, 20, 0.36); }
   .corpo { max-height: calc(100dvh - 120px); }
   .acoes { flex-direction: column-reverse; }
   .secundario,
