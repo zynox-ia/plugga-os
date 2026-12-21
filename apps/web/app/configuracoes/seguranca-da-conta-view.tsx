@@ -9,13 +9,13 @@ import { lerSeguranca } from "../lib/seguranca";
 import { useSessionUser } from "../lib/use-session-user";
 import { Aviso, Cartao, IconeDoBotao, Selo } from "./pecas";
 import pecas from "./pecas.module.css";
-import { ConfirmarComCodigo, ConfirmarCodigo, GuardarCodigos, PassosDaAtivacao, RenovarCodigos, VincularConta, type Confirmacao } from "./seguranca-duas-etapas";
+import { ConfirmarComCodigo, ConfirmarCodigo, ConfirmarSenha, GuardarCodigos, PassosDaAtivacao, RenovarCodigos, VincularConta, type Confirmacao } from "./seguranca-duas-etapas";
 import estilos from "./seguranca.module.css";
 import { AcessoDaEquipe, PoliticaDaEquipe } from "./seguranca-politica";
 import { SenhaDeAcesso } from "./seguranca-senha";
 
 type Painel =
-  | { tipo: "inicio" | "politica" | "renovar" | "trocar" | "desativar" }
+  | { tipo: "inicio" | "politica" | "renovar" | "trocar" | "desativar" | "senha" }
   | { tipo: "etapas"; setup: MfaSetup; passo: 1 | 2 }
   | { tipo: "codigos"; codigos: string[]; origem: "ativacao" | "renovacao" };
 
@@ -67,7 +67,15 @@ export function SegurancaDaContaView() {
     }
   }
 
-  const configurar = async () => { abrir({ tipo: "etapas", setup: await mfaRequest<MfaSetup>("setup", {}), passo: 1 }); };
+  /** Com login de mais de cinco minutos a API pede outra prova: quem tem senha confirma aqui mesmo; quem só usa o Google entra de novo. */
+  async function configurar(senha = "") {
+    try {
+      abrir({ tipo: "etapas", setup: await mfaRequest<MfaSetup>("setup", senha ? { currentPassword: senha } : {}), passo: 1 });
+    } catch (falha) {
+      if (senha || conta?.senhaAlteradaEm === null || !(falha instanceof MfaError) || falha.message !== ENTRAR_DE_NOVO) throw falha;
+      abrir({ tipo: "senha" });
+    }
+  }
 
   const ativar = (codigo: string) => executar("", async () => {
     const { recoveryCodes } = await mfaRequest<MfaRecoveryCodes>("enable", { code: codigo });
@@ -105,7 +113,7 @@ export function SegurancaDaContaView() {
   const ativada = status?.enabled === true;
   const pendente = usuario.duasEtapasPendentes === true && !ativada;
   const alerta = erro ? <Aviso tom="erro" titulo={erro} /> : null;
-  const cartaoDosCodigos = painel.tipo === "inicio" || (painel.tipo === "etapas" && !ativada) || (painel.tipo === "codigos" && painel.origem === "ativacao");
+  const cartaoDosCodigos = painel.tipo === "inicio" || painel.tipo === "senha" || (painel.tipo === "etapas" && !ativada) || (painel.tipo === "codigos" && painel.origem === "ativacao");
 
   return (
     <div className={pecas.grade}>
@@ -128,7 +136,7 @@ export function SegurancaDaContaView() {
                       {conta?.exigida ? null : <button type="button" className={`${pecas.botao} ${pecas.secundario}`} onClick={() => abrir({ tipo: "desativar" })}>Desativar</button>}
                     </>
                   ) : (
-                    <button type="button" className={`${pecas.botao} ${pecas.secundario}`} disabled={ocupado} onClick={() => { setAviso(null); void executar("", configurar); }}>
+                    <button type="button" className={`${pecas.botao} ${pecas.secundario}`} disabled={ocupado} onClick={() => { setAviso(null); void executar("", () => configurar()); }}>
                       <IconeDoBotao icone={ShieldCheck} ocupado={ocupado} /><span>Ativar<span className={pecas.soMobile}> duas etapas</span></span>
                     </button>
                   )}
@@ -139,7 +147,7 @@ export function SegurancaDaContaView() {
           <Cartao icone={ShieldCheck} titulo="Duas etapas" descricao={painel.passo === 1 ? "Vincule um aplicativo autenticador à sua conta" : "Confirme o código do aplicativo"} className={estilos.emEtapas} lado={<Selo tom="atencao">Configurando</Selo>}>
             <PassosDaAtivacao atual={painel.passo} />
             {painel.passo === 1
-              ? <VincularConta setup={painel.setup} ocupado={ocupado} erro={alerta} aoCancelar={() => abrir(INICIO)} aoContinuar={() => abrir({ ...painel, passo: 2 })} aoRenovar={() => void executar("", configurar)} />
+              ? <VincularConta setup={painel.setup} ocupado={ocupado} erro={alerta} aoCancelar={() => abrir(INICIO)} aoContinuar={() => abrir({ ...painel, passo: 2 })} aoRenovar={() => void executar("", () => configurar())} />
               : <ConfirmarCodigo ocupado={ocupado} erro={erro} aoVoltar={() => abrir({ ...painel, passo: 1 })} aoVerificar={ativar} />}
           </Cartao>
         ) : painel.tipo === "codigos" ? (
@@ -155,6 +163,10 @@ export function SegurancaDaContaView() {
                 aviso={<Aviso tom="ativo" titulo="Novos códigos gerados">Os anteriores não funcionam mais. Guarde estes em local seguro: eles não aparecem de novo.</Aviso>} />
             </Cartao>
           )
+        ) : painel.tipo === "senha" ? (
+          <Cartao icone={ShieldCheck} titulo="Duas etapas" descricao="Confirme que é você para ativar" className={estilos.emEtapas} lado={<Selo>Desativada</Selo>}>
+            <ConfirmarSenha ocupado={ocupado} erro={alerta} aoCancelar={() => abrir(INICIO)} aoContinuar={(senha) => executar("", () => configurar(senha))} />
+          </Cartao>
         ) : painel.tipo === "renovar" ? (
           <Cartao icone={KeyRound} titulo="Códigos de recuperação" descricao="Uso único para recuperar o acesso" className={estilos.emEtapas} lado={<Selo tom="ativo">{status?.recoveryCodesRemaining ?? 0} disponíveis</Selo>}>
             <RenovarCodigos confirmado={status?.recentlyVerified === true} ocupado={ocupado} erro={alerta} aoCancelar={() => abrir(INICIO)} aoGerar={renovar} />

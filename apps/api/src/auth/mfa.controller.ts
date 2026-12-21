@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Header, HttpCode, Inject, Param, ParseUUIDPipe, Post, Req, Res, UnauthorizedException, UseGuards } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ThrottlerGuard } from "@nestjs/throttler";
-import { REMEMBERED_SESSION_TTL_SECONDS, mfaCodeRequestSchema, desativarDuasEtapasSchema, mfaRemoveRequestSchema, type DesativarDuasEtapas, type MfaCodeRequest, type MfaRemoveRequest } from "@plugga/shared";
+import { REMEMBERED_SESSION_TTL_SECONDS, mfaCodeRequestSchema, desativarDuasEtapasSchema, iniciarDuasEtapasSchema, mfaRemoveRequestSchema, type DesativarDuasEtapas, type IniciarDuasEtapas, type MfaCodeRequest, type MfaRemoveRequest } from "@plugga/shared";
 import type { CookieOptions, Request, Response } from "express";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { Authenticated, Public } from "../core/auth/access.decorators";
@@ -39,7 +39,11 @@ export class MfaController {
   status(@CurrentPrincipal() principal: AuthPrincipal, @Req() req: Request) { return this.service.status(principal.id, this.session(principal, req)); }
 
   @Authenticated() @Post("setup") @HttpCode(200) @UseGuards(SessionAuthGuard) @Header("Cache-Control", "no-store")
-  setup(@CurrentPrincipal() principal: AuthPrincipal, @Req() req: Request) { return this.service.setup(principal.id, this.session(principal, req)); }
+  async setup(@CurrentPrincipal() principal: AuthPrincipal, @Req() req: Request, @Body(new ZodValidationPipe(iniciarDuasEtapasSchema)) body: IniciarDuasEtapas) {
+    const sessao = this.session(principal, req);
+    if (body.currentPassword) await this.seguranca.confirmarSenha(principal, body.currentPassword, req.ip);
+    return this.service.setup(principal.id, sessao, Boolean(body.currentPassword));
+  }
 
   @Authenticated() @Post("enable") @HttpCode(200) @UseGuards(SessionAuthGuard) @Header("Cache-Control", "no-store")
   enable(@CurrentPrincipal() principal: AuthPrincipal, @Req() req: Request, @Body(new ZodValidationPipe(mfaCodeRequestSchema)) body: MfaCodeRequest) { return this.service.enable(principal.id, this.session(principal, req), body.code); }

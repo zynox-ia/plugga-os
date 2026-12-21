@@ -162,6 +162,23 @@ export function RenovarCodigos({ confirmado, ocupado, erro, aoCancelar, aoGerar 
   );
 }
 
+/** Antes do QR code, quando o login já tem mais de cinco minutos. */
+export function ConfirmarSenha({ ocupado, erro, aoCancelar, aoContinuar }: { ocupado: boolean; erro: ReactNode; aoCancelar: () => void; aoContinuar: (senha: string) => Promise<void> }) {
+  const [senha, setSenha] = useState("");
+  return (
+    <form className={estilos.caixa} style={{ gap: 16 }} noValidate onSubmit={(evento) => { evento.preventDefault(); if (senha && !ocupado) void aoContinuar(senha); }}>
+      {erro}
+      <div className={estilos.renovar}>
+        <CampoDeSenha rotulo="Confirme sua senha" icone={Lock} value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="current-password" autoFocus disabled={ocupado} />
+        <div>
+          <button type="button" className={`${pecas.botao} ${pecas.secundario}`} disabled={ocupado} onClick={aoCancelar}>Cancelar</button>
+          <button type="submit" className={`${pecas.botao} ${pecas.primario}`} disabled={ocupado || !senha}><IconeDoBotao icone={ArrowRight} ocupado={ocupado} />Continuar</button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
 export type Confirmacao = "trocar" | "desativar";
 
 const TEXTO: Record<Confirmacao, { titulo: string; descricao: string; botao: string }> = {

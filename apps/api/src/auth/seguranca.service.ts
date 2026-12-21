@@ -46,6 +46,18 @@ export class SegurancaService {
     if ((await this.ler(principal)).exigida) throw new ConflictException("A política da equipe exige as duas etapas na sua conta.");
     const hash = await this.usuarios.findPasswordHash(principal.id);
     if (!hash) return;
+    await this.exigirSenha(principal, hash, senha, ip);
+  }
+
+  /** Senha conferida agora vale como login recente para ligar as duas etapas. Conta só do Google não tem essa saída. */
+  async confirmarSenha(principal: AuthPrincipal, senha: string, ip: string | undefined): Promise<void> {
+    const hash = await this.usuarios.findPasswordHash(principal.id);
+    if (!hash) throw new BadRequestException("Esta conta entra pelo Google e não tem senha.");
+    await this.exigirSenha(principal, hash, senha, ip);
+  }
+
+  /** Erro conta no mesmo limite do login, para a tela não virar via de tentativa. */
+  private async exigirSenha(principal: AuthPrincipal, hash: string, senha: string | undefined, ip: string | undefined): Promise<void> {
     if (senha && (await this.senhas.verify(hash, senha))) return;
     if (senha) {
       const pessoa = await this.usuarios.findUserById(principal.id);

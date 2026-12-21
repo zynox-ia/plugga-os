@@ -37,6 +37,10 @@ export const segurancaDaContaSchema = z
 
 export type SegurancaDaConta = z.infer<typeof segurancaDaContaSchema>;
 
+/** Ligar as duas etapas pede uma prova recente: login de até cinco minutos ou, passado isso, a senha. */
+export const iniciarDuasEtapasSchema = z.object({ currentPassword: z.string().min(1).max(200).optional() }).strict();
+export type IniciarDuasEtapas = z.infer<typeof iniciarDuasEtapasSchema>;
+
 /** Desativar pede a senha de quem tem senha; quem entra só pelo Google confirma pelo código. */
 export const desativarDuasEtapasSchema = z.object({ currentPassword: z.string().min(1).max(200).optional() }).strict();
 export type DesativarDuasEtapas = z.infer<typeof desativarDuasEtapasSchema>;

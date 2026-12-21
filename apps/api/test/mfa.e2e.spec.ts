@@ -77,6 +77,10 @@ describe("MFA API: senha, Google, cookie pendente e gerenciamento", () => {
     const session = [...h.store.sessions.values()].find((s) => s.userId === user.id)!;
     session.createdAt = new Date(Date.now() - 301_000);
     await post("setup", full).expect(403).expect((res) => expect(res.body.message).toContain("Entre novamente"));
+    // A senha conferida na hora vale como login recente, e a ativação termina na mesma sessão.
+    await post("setup", full, { currentPassword: "senha errada" }).expect(400);
+    const inicio = await post("setup", full, { currentPassword: PASSWORD }).expect(200);
+    await post("enable", full, { code: totp(inicio.body.secret, Date.now()) }).expect(200);
     await request(app.getHttpServer()).get("/auth/me").set("Cookie", full).expect(200);
   });
 });

@@ -87,11 +87,12 @@ export class MfaService {
     });
   }
 
-  setup(userId: string, sessionHash: string) {
+  /** `senhaConfirmada`: quem chama acabou de conferir a senha, o que vale como login recente. Trocar o fator continua pedindo o fator. */
+  setup(userId: string, sessionHash: string, senhaConfirmada = false) {
     return this.repository.withUsersLocked([userId], async (tx) => {
       const user = await this.human(tx, userId), session = await this.session(tx, userId, sessionHash), factor = await tx.factor(userId);
       if (factor.encryptedSecret) this.requireRecent(session, factor);
-      else this.requireFreshPrimary(session);
+      else if (!senhaConfirmada) this.requireFreshPrimary(session);
       const secret = encodeBase32(randomBytes(20));
       factor.pendingSecret = this.crypto.encrypt(secret, userId);
       factor.pendingExpiresAt = new Date(Date.now() + MFA_WINDOW_MS);
@@ -107,8 +108,8 @@ export class MfaService {
       await this.human(tx, userId);
       const session = await this.session(tx, userId, sessionHash), factor = await tx.factor(userId);
       const rotating = !!factor.encryptedSecret;
+      // Na primeira ativação a prova recente já foi exigida no setup: o segredo pendente é desta sessão e vence em cinco minutos.
       if (rotating) this.requireRecent(session, factor);
-      else this.requireFreshPrimary(session);
       if (!factor.pendingSecret || factor.pendingSessionHash !== sessionHash || !factor.pendingExpiresAt || factor.pendingExpiresAt.getTime() <= Date.now() || this.blocked(factor)) return null;
       const secret = this.crypto.decrypt(factor.pendingSecret, userId);
       const step = verifyTotp(secret, code, Date.now(), -1);

@@ -152,8 +152,31 @@ test("falha de status nunca é tratada como proteção desativada", async ({ pag
   await expect(botao(page, "Ativar")).toBeVisible();
 });
 
-test("primeira ativação com sessão antiga pede novo login e preserva o destino de segurança", async ({ page }) => {
+test("login de mais de cinco minutos: confirma a senha ali mesmo e segue para o QR code", async ({ page }) => {
   await conta(page);
+  const pedidos: unknown[] = [];
+  await page.route("**/api/auth/mfa/setup", (route) => {
+    const corpo = route.request().postDataJSON() as { currentPassword?: string };
+    pedidos.push(corpo);
+    if (!corpo.currentPassword) return route.fulfill({ status: 403, json: { message: "Entre novamente para configurar a autenticação em duas etapas." } });
+    return corpo.currentPassword === "certa" ? route.fulfill({ json: setup() }) : route.fulfill({ status: 400, json: { message: "A senha atual não confere." } });
+  });
+  await page.goto("/configuracoes?aba=seguranca");
+  await botao(page, "Ativar").click();
+  const senha = page.getByLabel("Confirme sua senha", { exact: true });
+  await expect(senha).toBeFocused();
+  await expect(page.getByText("Entre novamente")).toHaveCount(0);
+  await senha.fill("errada");
+  await botao(page, "Continuar").click();
+  await expect(page.getByRole("alert").filter({ hasText: "A senha atual não confere." })).toBeVisible();
+  await senha.fill("certa");
+  await senha.press("Enter");
+  await expect(page.getByRole("img", { name: /QR code/ })).toBeVisible();
+  expect(pedidos).toEqual([{}, { currentPassword: "errada" }, { currentPassword: "certa" }]);
+});
+
+test("conta só do Google, sem senha: pede novo login e preserva o destino de segurança", async ({ page }) => {
+  await conta(page, { seguranca: { senhaAlteradaEm: null } });
   await page.route("**/api/auth/mfa/setup", (route) => route.fulfill({ status: 403, json: { message: "Entre novamente para configurar a autenticação em duas etapas." } }));
   let logout = false;
   await page.route("**/api/auth/logout", async (route) => { logout = true; await route.fulfill({ json: { ok: true }, headers: { "set-cookie": "plugga_session=; Path=/; Max-Age=0" } }); });
