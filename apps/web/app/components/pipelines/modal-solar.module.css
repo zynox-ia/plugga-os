@@ -403,6 +403,8 @@ button.anexo { width: 100%; font-family: inherit; color: inherit; }
   flex: none;
   margin: 0;
   color: #b42318;
+  text-align: center;
+  text-wrap: balance;
   font-size: 13px;
   font-weight: 400;
   line-height: 18px;
@@ -412,6 +414,8 @@ button.anexo { width: 100%; font-family: inherit; color: inherit; }
   flex: none;
   margin: 0;
   color: #596e6e;
+  text-align: center;
+  text-wrap: balance;
   font-size: 13px;
   font-weight: 400;
   line-height: 18px;

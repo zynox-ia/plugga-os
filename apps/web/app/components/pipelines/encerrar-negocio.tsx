@@ -132,7 +132,7 @@ export function PerdaDoNegocio({ pipeline, negocio, origem = "quadro", aoConclui
       sobreFicha={sobreFicha || origem === "ficha"}
     >
       {semMotivos ? (
-        <ErroSolar>Este pipeline ainda não tem motivos de perda. Peça ao gestor para cadastrá-los em Configurar pipelines.</ErroSolar>
+        <ErroSolar>Este pipeline ainda não tem motivos de perda cadastrados.</ErroSolar>
       ) : (
         <SelecaoSolar rotulo="Motivo" icone={Flag} valor={motivoId ?? undefined} aoAlterar={setMotivoId} placeholder="Escolha o motivo"
           opcoes={pipeline.lossReasons.map((m) => ({ value: m.id, label: m.name }))} erro={erro?.porCampo.lossReasonId ? "Escolha o motivo da perda." : undefined} />
