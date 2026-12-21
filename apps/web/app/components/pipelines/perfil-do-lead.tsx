@@ -9,7 +9,7 @@ import { WhatsAppIcon } from "../ui/whatsapp-icon";
 import { AreaDeTexto, CampoDaFicha, CaixaDeTexto, SeletorDaFicha, useIdsDosCampos } from "./campos-da-ficha";
 import type { PropsEdicaoLead } from "./ficha-do-lead";
 import estilos from "./ficha-perfil.module.css";
-import { opcoesDeSegmento, SEGMENTO_NAO_INFORMADO } from "./segmentos-do-lead";
+import { opcoesDeSegmento, SEGMENTO_NAO_INFORMADO, useSegmentosDoLead } from "./segmentos-do-lead";
 
 /** Glifo do WhatsApp no tamanho do ícone do campo (Figma usa o logotipo no Celular / WhatsApp). */
 const IconeWhatsApp = (({ size = 20 }: { size?: number }) => <span style={{ display: "inline-grid", placeItems: "center", width: size, height: size }}><WhatsAppIcon /></span>) as unknown as LucideIcon;
@@ -41,6 +41,7 @@ function MapaDoPerfil({ endereco }: { endereco: Pick<LeadProfile, "postalCode" |
 export function PerfilDoLead({ rascunho, aoAlterar, erros, editando }: PropsEdicaoLead & { editando: boolean }) {
   const perfil = rascunho.lead;
   const id = useIdsDosCampos();
+  const segmentos = useSegmentosDoLead(editando);
   function alterar(campo: keyof LeadProfile, valor: string) {
     aoAlterar((atual) => atual && { ...atual, lead: { ...atual.lead, [campo]: valor } });
   }
@@ -106,7 +107,7 @@ export function PerfilDoLead({ rascunho, aoAlterar, erros, editando }: PropsEdic
       <div className={`${estilos.campos} ${estilos.camposQualificacao}`}>
         <CampoDaFicha id={id("segmento")} rotulo="Segmento / interesse principal" erro={erro("mainInterest")}>
           <SeletorDaFicha id={id("segmento")} valor={perfil.mainInterest || SEGMENTO_NAO_INFORMADO} aoMudar={(valor) => alterar("mainInterest", valor === SEGMENTO_NAO_INFORMADO ? "" : valor)} icone={Target} iconeFixo invalido={!!erro("mainInterest")}
-            opcoes={opcoesDeSegmento(perfil.mainInterest)} />
+            opcoes={opcoesDeSegmento(segmentos, perfil.mainInterest)} />
         </CampoDaFicha>
         <CampoDaFicha id={id("notes")} rotulo="Observações importantes" erro={erro("notes")}>
           <AreaDeTexto id={id("notes")} invalido={!!erro("notes")} value={perfil.notes ?? ""} rows={3} maxLength={2000} onChange={(evento) => alterar("notes", evento.target.value)} />
