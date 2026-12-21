@@ -87,6 +87,36 @@ test("inativar confirma antes; reativar mantém o acesso anterior", async ({ pag
   await expect(page.getByText("Pessoa reativada", { exact: true })).toBeVisible();
 });
 
+test("remover usa o pop-up do sistema, mostra a recusa e só some da lista quando a API confirma", async ({ page }) => {
+  let removida = false;
+  let tentativas = 0;
+  await page.route("**/api/equipe/*/remover", async (route) => {
+    tentativas += 1;
+    removida = tentativas > 1;
+    await route.fulfill({ status: removida ? 200 : 403, json: {} });
+  });
+  await abrirEquipeSimulada(page, () => (removida ? [] : [pessoa()]));
+  const pedir = async () => {
+    await page.getByRole("button", { name: "Mais ações de Bruno Costa" }).click();
+    await page.getByRole("menuitem", { name: "Remover da equipe" }).click();
+  };
+  await pedir();
+  const popup = page.getByRole("dialog", { name: "Remover Bruno Costa?", exact: true });
+  await expect(popup.getByText("bruno@plugga.test")).toBeVisible();
+  const [caixa, voltar, remover] = await Promise.all([popup, popup.getByRole("button", { name: "Voltar" }), popup.getByRole("button", { name: "Remover" })].map(async (alvo) => (await alvo.boundingBox())!));
+  // Margens iguais dos dois lados: os botões não passam da borda.
+  expect(Math.round(voltar!.x - caixa!.x)).toBe(Math.round(caixa!.x + caixa!.width - remover!.x - remover!.width));
+  await popup.getByRole("button", { name: "Voltar" }).click();
+  await expect(popup).toHaveCount(0);
+  expect(tentativas).toBe(0);
+  await pedir();
+  await popup.getByRole("button", { name: "Remover" }).click();
+  await expect(popup.getByRole("alert")).toBeVisible();
+  await popup.getByRole("button", { name: "Remover" }).click();
+  await expect(page.getByText("Pessoa removida", { exact: true })).toBeVisible();
+  await expect(page.getByText("bruno@plugga.test")).toHaveCount(0);
+});
+
 test("quem não gere ninguém vê o porquê, não a lista", async ({ page }) => {
   const me = await (await page.request.get("/api/auth/me")).json() as SessionUser;
   await page.route("**/api/auth/me", (route) => route.fulfill({ json: { ...me, acesso: { plataforma: null, departamentos: [{ departamento: "crm", nivel: "membro", telas: ["crm.pipelines"] }] } } }));

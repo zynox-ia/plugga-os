@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { conviteDaEquipeSchema, departamentos, papelDoAcesso, type Acesso, type EscopoDaEquipe, type MembroDaEquipe, type MfaStatus, type PapelDaEquipe } from "@plugga/shared";
 
 import { CampoDeSelecao, CampoDeTexto, estilosDoModal, ModalPadrao } from "../components/clientes/base/modal-padrao";
+import { PopupPadrao } from "../components/clientes/base/popup-padrao";
 import { FecharModal, Modal } from "../components/modal";
 import { areasDoAcesso, entradaDa, inativoDesde, mesEAno, mudarNivel, mudarPapel, nivelDaArea, nomeDaArea, personalizada, quando, resumoDoAcesso, rotuloDoNivel } from "../lib/equipe";
 import { MfaError, mfaRequest } from "../lib/mfa-client";
@@ -334,7 +335,33 @@ export function EditarPessoa({ membro, escopo, aoFechar, aoAjustarAcesso, aoConc
   );
 }
 
-/** Pop-up vermelho de confirmação (Figma 265:343120). */
+/** Remover da equipe: o pop-up de confirmação do sistema (Figma 343:270594), como em "Remover contato" do CRM. */
+export function RemoverPessoa({ membro, aoVoltar, aoRemover }: { membro: MembroDaEquipe; aoVoltar: () => void; aoRemover: () => void }) {
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  async function remover() {
+    setOcupado(true);
+    setErro(null);
+    try {
+      await pedirEquipe(`/${membro.id}/remover`, "POST");
+      aoRemover();
+    } catch (falha) {
+      setErro(textoDoErro(falha));
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <PopupPadrao titulo={`Remover ${membro.name}?`} mensagem={<>A pessoa perde o acesso na hora.<br />O histórico continua salvo.</>}
+      registros={[{ titulo: membro.name, detalhe: membro.tipo === "agente_ia" ? "Agente de IA" : membro.email }]}
+      rotuloDaAcao="Remover" acaoDesabilitada={ocupado} aoConfirmar={() => void remover()} aoVoltar={() => { if (!ocupado) aoVoltar(); }}>
+      <Erro>{erro}</Erro>
+    </PopupPadrao>
+  );
+}
+
+/** "Cancelar convite?" no celular (Figma 265:343120); no computador a confirmação é a faixa na linha. */
 export function PopupDePerigo({ titulo, texto, voltar, acao, icone, aoVoltar, aoConfirmar }: { titulo: string; texto: string; voltar: string; acao: string; icone: LucideIcon; aoVoltar: () => void; aoConfirmar: () => Promise<void> }) {
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);

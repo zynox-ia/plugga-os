@@ -8,7 +8,7 @@ import { MenuDeAcoes, type ItemDoMenu } from "../components/clientes/base/menu-d
 import { areasDoAcesso, contarPapel, filtrarEquipe, haQuanto, PAPEIS, pessoas, quando, resumoDaEquipe, validadeDoConvite, type FiltroDaEquipe } from "../lib/equipe";
 import { ROTULO_DO_PAPEL } from "../lib/organizacao";
 import { AcessoDaPessoa } from "./equipe-acesso";
-import { ConvidarPessoa, EditarPessoa, FichaDaPessoa, PopupDePerigo } from "./equipe-modais";
+import { ConvidarPessoa, EditarPessoa, FichaDaPessoa, PopupDePerigo, RemoverPessoa } from "./equipe-modais";
 import { FotoDaPessoa, pedirEquipe, SeloDaPessoa, textoDoErro, traco, useCelular, type Rascunho } from "./equipe-partes";
 import estilos from "./equipe.module.css";
 import { Notificacao, type DadosDaNotificacao } from "./notificacao";
@@ -199,8 +199,7 @@ export function EquipeView({ inicial, aoCarregar }: { inicial: ListaDaEquipe | n
         <EditarPessoa membro={membro} escopo={escopo} aoFechar={fechar} aoAjustarAcesso={(nome, acesso) => abrirAcesso(membro, { nome, acesso })} aoConcluir={(aviso) => { fechar(); void avisar(aviso); }} />
       ) : null}
       {janela?.tipo === "remover" && membro ? (
-        <PopupDePerigo titulo={`Remover ${membro.name}?`} texto="A pessoa sai da lista e perde o acesso na hora. O histórico continua salvo. Para voltar, precisa de um convite novo." voltar="Manter na equipe" acao="Remover da equipe" icone={Trash2} aoVoltar={fechar}
-          aoConfirmar={async () => { await pedirEquipe(`/${membro.id}/remover`, "POST"); fechar(); void avisar({ titulo: "Pessoa removida", texto: `${membro.name} não tem mais acesso.` }); }} />
+        <RemoverPessoa membro={membro} aoVoltar={fechar} aoRemover={() => { fechar(); void avisar({ titulo: "Pessoa removida", texto: `${membro.name} não tem mais acesso.` }); }} />
       ) : null}
       {celular && cancelando ? (() => {
         const alvo = membros.find((item) => item.id === cancelando);

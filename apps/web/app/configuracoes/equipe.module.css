@@ -213,7 +213,7 @@
 .popupCorpo > span { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; color: #b42318; background: #fdecea; }
 .popupCorpo h2 { margin-top: 4px; color: var(--c-tinta); font-size: 18px; font-weight: 600; line-height: 21.6px; overflow-wrap: anywhere; }
 .popupCorpo > h2 + p { color: var(--c-suave); font-size: 12px; font-weight: 400; line-height: 14.4px; overflow-wrap: anywhere; }
-.popupCorpo > div:last-child { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.popupCorpo > div:last-child { display: grid; gap: 10px; margin-top: 8px; }
 
 /* ---------- Sem permissão ---------- */
 .semPermissao.semPermissao { align-items: center; gap: 12px; padding: 72px 20px; text-align: center; }
@@ -302,5 +302,4 @@
   .confirmacao:not([data-alta]) > div:last-child { flex: 1 1 100%; flex-direction: column; gap: 10px; }
   .confirmacao[data-alta] > div:last-child, .confirmacao[data-alta] > div:last-child > div:last-child { flex-direction: column; flex-wrap: nowrap; align-items: stretch; margin: 0; }
   .confirmacao[data-alta] > div:last-child > :not(:last-child) { flex: none; }
-  .popupCorpo > div:last-child { grid-template-columns: minmax(0, 1fr); }
 }
