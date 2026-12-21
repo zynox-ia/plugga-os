@@ -9,10 +9,10 @@ import { caminhoPropostas, codigoProposta } from "../../lib/propostas-lead";
 import { mascaraTelefone } from "../../lib/perfil-lead";
 import { FecharModal, Modal } from "../modal";
 import { CURRENCY_INPUT_PATTERN, displayCurrency, parseCurrencyInput } from "../ui/currency-value";
-import { dateInputError, dateValue, displayDate, maskDateInput, parseDate, parseDateInput, valorDigitado } from "../ui/date-value";
+import { dateInputError, dateValue, displayDate, maskDateInput, parseDateInput, valorDigitado } from "../ui/date-value";
 import { PdfPreview } from "../ui/pdf-preview";
-import { Calendar } from "../ui/shadcn/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/shadcn/popover";
+import { CalendarioPlugga, PainelDoCalendario } from "../ui/campo-de-data";
+import { Popover, PopoverTrigger } from "../ui/shadcn/popover";
 import { AreaDeTexto, CaixaDeTexto, CampoDaFicha, IconeDoCampo, useIdsDosCampos } from "./campos-da-ficha";
 import campos from "./campos-da-ficha.module.css";
 import styles from "./proposta-dialogos.module.css";
@@ -117,10 +117,9 @@ function CampoData({ id, rotulo, valor, aoMudar }: { id: string; rotulo: string;
         }} />
       <Popover open={aberto} onOpenChange={(proximo) => { if (proximo) setRecipiente(entrada.current?.closest("dialog") ?? null); setAberto(proximo); }}>
         <PopoverTrigger asChild><button type="button" className={styles.calendarioAbrir} aria-label={`Abrir calendário de ${rotulo}`}><CalendarDays size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button></PopoverTrigger>
-        <PopoverContent container={recipiente} aria-label={`Calendário de ${rotulo}`} className="ui-date-popover" align="end" sideOffset={8} onOpenAutoFocus={(evento) => evento.preventDefault()}>
-          <Calendar mode="single" required selected={problema ? undefined : analisada} defaultMonth={analisada ?? parseDate(valor) ?? new Date()}
-            onSelect={(data) => { if (!data) return; const proximo = dateValue(data); mudar(proximo); setRascunho(displayDate(proximo)); setTocado(false); setAberto(false); }} autoFocus />
-        </PopoverContent>
+        <PainelDoCalendario rotulo={`Calendário de ${rotulo}`} recipiente={recipiente} align="end">
+          <CalendarioPlugga valor={problema || !analisada ? undefined : dateValue(analisada)} aoEscolher={(proximo) => { mudar(proximo); setRascunho(displayDate(proximo)); setTocado(false); setAberto(false); }} />
+        </PainelDoCalendario>
       </Popover>
     </div>
     {tocado && problema ? <p className={campos.erro}>{problema}</p> : null}

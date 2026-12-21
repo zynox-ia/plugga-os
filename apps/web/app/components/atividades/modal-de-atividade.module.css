@@ -99,7 +99,7 @@
 .erro { color: #b42318; font-size: 12px; line-height: 14.4px; }
 .aviso { padding: 10px 14px; border-radius: 12px; color: #b42318; background: #fdecea; font-size: 13px; line-height: 15.6px; }
 
-.lista, .calendario {
+.lista {
   --font-general-sans: var(--font-base);
   z-index: 70;
   padding: 8px;
@@ -259,7 +259,7 @@
 .resultado[aria-invalid="true"] { border-color: #b42318; }
 
 /* Prazo: data e hora no mesmo campo (10E) */
-.prazoHorario { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #e3eceb; color: #596e6e; font-size: 13px; line-height: 15.6px; }
+.prazoHorario { display: flex; align-items: center; gap: 10px; padding: 10px 14px 12px; border-top: 1px solid #cadcdb; color: #596e6e; font-size: 13px; line-height: 15.6px; }
 .prazoHorario input { flex: 1; height: 36px; padding: 0 10px; border: 1px solid #afc2c2; border-radius: 10px; color: #003333; background: #ffffff; font: 400 13px/15.6px var(--font-base), sans-serif; }
 .prazoHorario input:focus { outline: 0; border-color: #00af88; }
 

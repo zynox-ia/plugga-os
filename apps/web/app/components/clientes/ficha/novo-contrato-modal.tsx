@@ -8,6 +8,7 @@ import { createContract } from "../../../lib/commercial-client";
 import { codigoProposta } from "../../../lib/propostas-lead";
 import { FecharModal, Modal } from "../../modal";
 import { estilosDoModal as base, CampoDeSelecao, CampoPadrao } from "../base/modal-padrao";
+import { CampoDeData } from "../../ui/campo-de-data";
 import { mascaraDocumento } from "../base/mascaras";
 import estilos from "./novo-contrato-modal.module.css";
 import { useDadosComerciais } from "./projetos-dados";
@@ -251,7 +252,7 @@ export function NovoContratoModal({ cliente, aoFechar, aoCriar }: { cliente: Cli
               </CampoMarcado>
               <CampoMarcado marca="confira" alerta className={estilos.assinarDoCampo}>
                 <CampoPadrao id={`${id}-assinar-ate`} rotulo="Assinar até" icone={Calendar}>
-                  <input id={`${id}-assinar-ate`} type="date" className={base.entrada} value={assinarAte} onChange={(evento) => setAssinarAte(evento.target.value)} />
+                  <CampoDeData id={`${id}-assinar-ate`} rotulo="Assinar até" valor={assinarAte} aoMudar={setAssinarAte} semCaixa classeDaEntrada={base.entrada} mostrarErro={false} />
                 </CampoPadrao>
               </CampoMarcado>
               <CampoMarcado marca="ia" className={estilos.propostaDoCampo}>

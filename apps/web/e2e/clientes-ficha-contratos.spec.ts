@@ -80,7 +80,7 @@ test.describe("Ficha do cliente — aba Contratos", () => {
     await expect(modal.getByRole("heading", { name: "Lendo o contrato…" })).toBeVisible();
     await expect(modal.getByText("4 de 6")).toBeVisible();
     await modal.getByRole("button", { name: "Revisar dados" }).click();
-    await modal.getByLabel("Assinar até").fill("2027-01-15");
+    await modal.getByLabel("Assinar até").fill("15/01/2027");
     await modal.getByRole("button", { name: "Criar contrato" }).click();
 
     // Volta para a lista com o contrato real: situação "Rascunho"; o que a API ainda não devolve sai como "—".

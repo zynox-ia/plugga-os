@@ -73,7 +73,7 @@ test("o modal Filtros do funil filtra o quadro por etapa e origem, e limpar devo
 
   // Período pela data de chegada: um intervalo no futuro não deixa ninguém.
   await abrir.click();
-  await modal.getByLabel("Desde", { exact: true }).fill("2099-01-01");
+  await modal.getByLabel("Desde", { exact: true }).fill("01/01/2099");
   await modal.getByRole("button", { name: "Aplicar filtros", exact: true }).click();
   await expect(cartao(naEntrada)).toHaveCount(0);
 

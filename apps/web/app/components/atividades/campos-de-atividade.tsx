@@ -3,8 +3,8 @@
 import { Check, ChevronDown, Clock, Calendar as IconeDeCalendario, type LucideIcon } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
 
-import { dateValue, parseDate } from "../ui/date-value";
-import { Calendar } from "../ui/shadcn/calendar";
+import { CalendarioPlugga, PainelDoCalendario } from "../ui/campo-de-data";
+import { parseDate } from "../ui/date-value";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/shadcn/popover";
 import estilos from "./modal-de-atividade.module.css";
 
@@ -95,9 +95,9 @@ export function CampoDeData({ rotulo, valor, aoMudar, desabilitado = false, erro
           </button>
         </PopoverTrigger>
         {aberto ? (
-          <PopoverContent container={recipiente} align="start" sideOffset={8} className={`ui-date-popover ${estilos.calendario}`} aria-label={`Calendário de ${rotulo}`} onOpenAutoFocus={(evento) => evento.preventDefault()}>
-            <Calendar mode="single" required selected={selecionada} defaultMonth={selecionada} onSelect={(data) => { if (data) { aoMudar(dateValue(data)); setAberto(false); } }} autoFocus />
-          </PopoverContent>
+          <PainelDoCalendario rotulo={`Calendário de ${rotulo}`} recipiente={recipiente}>
+            <CalendarioPlugga valor={valor} aoEscolher={(dia) => { aoMudar(dia); setAberto(false); }} />
+          </PainelDoCalendario>
         ) : null}
       </Popover>
     </Campo>
@@ -136,10 +136,10 @@ export function CampoDePrazo({ rotulo, data, hora, aoMudar, desabilitado = false
           </button>
         </PopoverTrigger>
         {aberto ? (
-          <PopoverContent container={recipiente} align="start" sideOffset={8} className={`ui-date-popover ${estilos.calendario}`} aria-label={`Calendário de ${rotulo}`} onOpenAutoFocus={(evento) => evento.preventDefault()}>
-            <Calendar mode="single" required selected={selecionada} defaultMonth={selecionada} onSelect={(dia) => { if (dia) aoMudar(dateValue(dia), hora); }} autoFocus />
+          <PainelDoCalendario rotulo={`Calendário de ${rotulo}`} recipiente={recipiente}>
+            <CalendarioPlugga valor={data} aoEscolher={(dia) => aoMudar(dia, hora)} />
             <label className={estilos.prazoHorario}>Horário<input type="time" value={hora} onChange={(evento) => aoMudar(data, evento.target.value)} /></label>
-          </PopoverContent>
+          </PainelDoCalendario>
         ) : null}
       </Popover>
     </Campo>

@@ -320,4 +320,3 @@
 }
 
 /* O seletor de data nativo cobre a caixa inteira (invisível): clicar em qualquer ponto abre o calendário; o ícone à esquerda é o do Figma. */
-.grade input[type="date"]::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }

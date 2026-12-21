@@ -1,6 +1,7 @@
 "use client";
 
 import type { Pipeline, PipelinePerson } from "@plugga/shared";
+import { CampoDeData } from "../ui/campo-de-data";
 import { CampoDoLead, type PropsEdicaoLead } from "./ficha-do-lead";
 import styles from "./detalhes-do-lead-modal.module.css";
 import { CamposPropriosDoNegocio } from "./campos-proprios-do-negocio";
@@ -15,7 +16,7 @@ export function OportunidadeDoLead({ negocioId, aoVerDocumentos, rascunho, aoAlt
         <div className={styles.painelCardHeader}><h4>Dados do negócio</h4></div>
         <CampoDoLead rotulo="Título da oportunidade" erro={erros.title}><input className="ui-input" value={rascunho.title} maxLength={120} aria-invalid={!!erros.title} onChange={(e) => alterar("title", e.target.value)} /></CampoDoLead>
         <CampoDoLead rotulo={pipeline.valueLabel || "Investimento estimado"} erro={erros.value}><input className="ui-input" inputMode="decimal" value={rascunho.value} placeholder="0,00" aria-invalid={!!erros.value} onChange={(e) => alterar("value", e.target.value)} /><small className={styles.cockpitCardSub}>Valor em reais. Exemplo: 1.234,56.</small></CampoDoLead>
-        <CampoDoLead rotulo="Previsão de fechamento" erro={erros.expectedCloseDate}><input className="ui-input" type="date" value={rascunho.expectedCloseDate} aria-invalid={!!erros.expectedCloseDate} onChange={(e) => alterar("expectedCloseDate", e.target.value)} /></CampoDoLead>
+        <CampoDoLead rotulo="Previsão de fechamento" erro={erros.expectedCloseDate}><CampoDeData rotulo="Previsão de fechamento" valor={rascunho.expectedCloseDate} aoMudar={(novo) => alterar("expectedCloseDate", novo)} invalido={!!erros.expectedCloseDate} semCaixa classeDaEntrada="ui-input" /></CampoDoLead>
       </div>
       <div className={styles.painelCard}>
         <div className={styles.painelCardHeader}><h4>Responsável e etiquetas</h4></div>

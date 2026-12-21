@@ -1,14 +1,10 @@
 "use client";
 
 import type { PipelinePerson } from "@plugga/shared";
-import * as PopoverPrimitive from "@radix-ui/react-popover";
 import * as SelectPrimitive from "@radix-ui/react-select";
-import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, User, type LucideIcon } from "lucide-react";
-import { useRef, useState, type KeyboardEvent } from "react";
-import { DayPicker } from "react-day-picker";
-import { ptBR } from "react-day-picker/locale";
-import { horarioDeManaus } from "../../lib/agendamento-atividade";
-import { dateInputError, dateValue, displayDate, maskDateInput, parseDate, parseDateInput } from "../ui/date-value";
+import { Check, ChevronDown, User, type LucideIcon } from "lucide-react";
+import { useState } from "react";
+import { CampoDeData, hojeEmManaus } from "../ui/campo-de-data";
 import { IconeDoCampo } from "./campos-da-ficha";
 import { atalhosDoPrazo } from "./tarefas-formato";
 import estilos from "./atividades-do-negocio.module.css";
@@ -78,9 +74,6 @@ export function SeletorDePessoa({ id, valor, aoMudar, pessoas, desabilitado, inv
   </SelectPrimitive.Root>;
 }
 
-const LETRAS_DA_SEMANA = ["D", "S", "T", "Q", "Q", "S", "S"];
-const maiuscula = (texto: string) => texto.charAt(0).toLocaleUpperCase("pt-BR") + texto.slice(1);
-
 /** Valor de `aoMudar` do prazo quando o texto digitado não é uma data. */
 export const DIA_INVALIDO = "invalido";
 
@@ -91,72 +84,8 @@ export const DIA_INVALIDO = "invalido";
 export function PrazoDaTarefa({ id, valor, aoMudar, desabilitado, invalido }: {
   id: string; valor: string; aoMudar: (valor: string) => void; desabilitado?: boolean; invalido?: boolean;
 }) {
-  const [dia, setDia] = useState(() => displayDate(valor.slice(0, 10)));
-  const [aberto, setAberto] = useState(false);
-  const [mes, setMes] = useState<Date>();
-  const [recipiente, setRecipiente] = useState<HTMLElement | null>(null);
-  const caixa = useRef<HTMLDivElement>(null);
-  const entradaDia = useRef<HTMLInputElement>(null);
-  const focarCalendario = useRef(false);
-  const hoje = horarioDeManaus(new Date().toISOString()).slice(0, 10);
-  const escolhida = parseDateInput(dia);
-  const diaValido = !!escolhida && !dateInputError(dia, {});
-
-  function emitir(texto: string) {
-    const data = parseDateInput(texto);
-    aoMudar(!texto ? "" : data && !dateInputError(texto, {}) ? dateValue(data) : DIA_INVALIDO);
-  }
-  function mudarDia(texto: string) { setDia(texto); emitir(texto); }
-  function escolher(iso: string) {
-    const texto = displayDate(iso);
-    setDia(texto); emitir(texto); setAberto(false);
-    entradaDia.current?.focus();
-  }
-  function abrir(comFoco: boolean) {
-    if (desabilitado) return;
-    if (!aberto) {
-      setMes(escolhida ?? parseDate(hoje));
-      setRecipiente(caixa.current?.closest("dialog") ?? null);
-      focarCalendario.current = comFoco;
-    }
-    setAberto(true);
-  }
-  function aoTeclarNoDia(evento: KeyboardEvent<HTMLInputElement>) {
-    if (evento.key === "ArrowDown") { evento.preventDefault(); abrir(true); }
-  }
-
-  return <PopoverPrimitive.Root open={aberto && !desabilitado} onOpenChange={setAberto}>
-    <PopoverPrimitive.Anchor asChild>
-      <div ref={caixa} className={estilos.caixaPrazo} data-invalido={invalido ? "true" : undefined} data-desabilitado={desabilitado ? "true" : undefined}>
-        <button type="button" className={estilos.iconeDoPrazo} disabled={desabilitado} aria-label="Abrir calendário do prazo" aria-expanded={aberto}
-          onClick={() => (aberto ? setAberto(false) : abrir(true))}><IconeDoCampo icone={Calendar} /></button>
-        <input ref={entradaDia} id={id} className={estilos.entradaDoDia} type="text" inputMode="numeric" autoComplete="off" placeholder="dd/mm/aaaa" maxLength={10}
-          value={dia} disabled={desabilitado} aria-invalid={invalido ? true : undefined} onChange={(evento) => mudarDia(maskDateInput(evento.target.value))}
-          onClick={() => abrir(false)} onKeyDown={aoTeclarNoDia} />
-      </div>
-    </PopoverPrimitive.Anchor>
-    <PopoverPrimitive.Portal container={recipiente}>
-    <PopoverPrimitive.Content align="end" sideOffset={8} collisionPadding={8} aria-label="Calendário do prazo" className={estilos.painelDoPrazo}
-      onOpenAutoFocus={(evento) => { if (!focarCalendario.current) evento.preventDefault(); }}
-      onInteractOutside={(evento) => { if (caixa.current?.contains(evento.target as Node)) evento.preventDefault(); }}>
-      <DayPicker mode="single" required selected={diaValido ? escolhida : undefined} onSelect={(data) => { if (data) escolher(dateValue(data)); }}
-        month={mes} onMonthChange={setMes} today={parseDate(hoje)} locale={ptBR} showOutsideDays={false} autoFocus
-        className={estilos.calendario}
-        classNames={{
-          root: estilos.calendarioRaiz, months: estilos.calendarioMeses, month: estilos.calendarioMes, month_caption: estilos.calendarioTopo,
-          caption_label: estilos.calendarioRotulo, nav: estilos.calendarioNavegacao, button_previous: estilos.calendarioSeta, button_next: estilos.calendarioSeta,
-          month_grid: estilos.calendarioGrade, weekdays: estilos.calendarioSemana, weekday: estilos.calendarioDiaDaSemana, weeks: estilos.calendarioSemanas,
-          week: estilos.calendarioLinha, day: estilos.calendarioDia, day_button: estilos.calendarioBotao, selected: estilos.calendarioEscolhido,
-          today: estilos.calendarioHoje, outside: estilos.calendarioFora, hidden: estilos.calendarioFora,
-        }}
-        formatters={{ formatCaption: (data) => maiuscula(data.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })), formatWeekdayName: (data) => LETRAS_DA_SEMANA[data.getDay()]! }}
-        labels={{ labelPrevious: () => "Mês anterior", labelNext: () => "Próximo mês",
-          labelDayButton: (data) => data.toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" }) }}
-        components={{ Chevron: ({ orientation }) => orientation === "left" ? <ChevronLeft size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /> : <ChevronRight size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /> }} />
-      <div className={estilos.atalhosDoPrazo}>
-        {atalhosDoPrazo(hoje).map((atalho) => <button key={atalho.rotulo} type="button" className={estilos.atalho} onClick={() => escolher(atalho.valor)}>{atalho.rotulo}</button>)}
-      </div>
-    </PopoverPrimitive.Content>
-    </PopoverPrimitive.Portal>
-  </PopoverPrimitive.Root>;
+  const dia = valor === DIA_INVALIDO ? "" : valor.slice(0, 10);
+  return <CampoDeData id={id} rotulo="Prazo" rotuloDoBotao="Abrir calendário do prazo" rotuloDoPainel="Calendário do prazo" valor={dia}
+    aoMudar={(novo, valido) => aoMudar(valido ? novo : DIA_INVALIDO)} desabilitado={desabilitado} invalido={invalido} mostrarErro={false}
+    atalhos={atalhosDoPrazo(hojeEmManaus())} alinhamento="end" />;
 }

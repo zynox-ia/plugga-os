@@ -2,12 +2,13 @@
 
 import * as SelectPrimitive from "@radix-ui/react-select";
 import type { Deal, Pipeline, PipelinePerson } from "@plugga/shared";
-import { Calendar, Check, ChevronDown, Globe, Kanban, SlidersHorizontal, Tag, Users, X } from "lucide-react";
+import { Check, ChevronDown, Globe, Kanban, SlidersHorizontal, Tag, Users, X } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
 
 import { ROTULO_ORIGEM } from "../../lib/clientes";
 import { FILTROS_DO_FUNIL_INICIAIS, origensDosNegocios, type FiltrosDoFunil } from "../../lib/filtros-do-funil";
 import { FecharModal, Modal } from "../modal";
+import { CampoDeData } from "../ui/campo-de-data";
 import estilos from "./filtros-do-pipeline.module.css";
 
 /** Valor reservado para "sem filtro": o Select do Radix não aceita item com texto vazio. */
@@ -64,10 +65,7 @@ function CampoData({ rotulo, valor, min, max, aoMudar }: { rotulo: string; valor
   return (
     <div className={estilos.campo}>
       <label htmlFor={id} className={estilos.rotulo}>{rotulo}</label>
-      <div className={`${estilos.caixa} ${estilos.caixaData}`}>
-        <Calendar {...ICONE} />
-        <input id={id} type="date" className={estilos.data} value={valor} min={min} max={max} onChange={(evento) => aoMudar(evento.target.value)} />
-      </div>
+      <CampoDeData id={id} rotulo={rotulo} valor={valor} min={min} max={max} aoMudar={aoMudar} />
     </div>
   );
 }
@@ -87,6 +85,8 @@ export function FiltrosDoFunilModal({ pipeline, negocios, responsaveis, usuarioI
   aoFechar: () => void;
 }) {
   const [rascunho, setRascunho] = useState(filtros);
+  // Muda ao limpar: zera também o texto incompleto que ficou num campo de data.
+  const [limpezas, setLimpezas] = useState(0);
   const mudar = <K extends keyof FiltrosDoFunil>(campo: K) => (valor: FiltrosDoFunil[K]) => setRascunho((atual) => ({ ...atual, [campo]: valor }));
 
   const pessoas: Opcao[] = [
@@ -124,14 +124,14 @@ export function FiltrosDoFunilModal({ pipeline, negocios, responsaveis, usuarioI
             <CampoSelecao rotulo="Etapa" icone={<Kanban {...ICONE} />} valor={rascunho.etapa} opcoes={pipeline.stages.map((etapa) => ({ valor: etapa.id, rotulo: etapa.name }))} vazio="Todas" aoMudar={mudar("etapa")} />
             <CampoSelecao rotulo="Etiqueta" icone={<Tag {...ICONE} />} valor={rascunho.etiqueta} opcoes={pipeline.tags.map((etiqueta) => ({ valor: etiqueta.id, rotulo: etiqueta.name }))} vazio="Todas" aoMudar={mudar("etiqueta")} />
           </div>
-          <div className={estilos.par}>
+          <div className={estilos.par} key={limpezas}>
             <CampoData rotulo="Desde" valor={rascunho.desde} max={rascunho.ate || undefined} aoMudar={mudar("desde")} />
             <CampoData rotulo="Até" valor={rascunho.ate} min={rascunho.desde || undefined} aoMudar={mudar("ate")} />
           </div>
         </div>
 
         <footer className={estilos.rodape}>
-          <button type="button" className={estilos.limpar} onClick={() => setRascunho(FILTROS_DO_FUNIL_INICIAIS)}>Limpar filtros</button>
+          <button type="button" className={estilos.limpar} onClick={() => { setRascunho(FILTROS_DO_FUNIL_INICIAIS); setLimpezas((atual) => atual + 1); }}>Limpar filtros</button>
           <FecharModal>
             {(fechar) => (
               <button type="button" className={estilos.aplicar} onClick={() => { aoAplicar(rascunho); fechar(); }}>

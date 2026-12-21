@@ -1,12 +1,10 @@
 "use client";
 
 import * as SelectPrimitive from "@radix-ui/react-select";
-import { Calendar as IconeCalendario, Check, ChevronDown, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, type LucideIcon } from "lucide-react";
 import { useId, useRef, useState, type HTMLInputTypeAttribute } from "react";
 
-import { dateInputError, dateValue, displayDate, maskDateInput, parseDate, parseDateInput, valorDigitado } from "../ui/date-value";
-import { Calendar } from "../ui/shadcn/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/shadcn/popover";
+import { CampoDeData } from "../ui/campo-de-data";
 import estilos from "./campos-solar.module.css";
 
 /** Plugga/Campo (46:309): rótulo 14/20 600, caixa de 46 px, borda 1 #AFC2C2, raio 12, padding 12 16, ícone de 20 px. */
@@ -87,51 +85,9 @@ export function DataSolar({ rotulo, valor, aoAlterar, min, max, erro, desabilita
   rotulo: string; valor: string; aoAlterar: (valor: string) => void; min?: string; max?: string; erro?: string; desabilitado?: boolean;
 }) {
   const id = useId();
-  const gatilho = useRef<HTMLButtonElement>(null);
-  const [rascunho, setRascunho] = useState(() => displayDate(valor));
-  const [tocado, setTocado] = useState(false);
-  const [aberto, setAberto] = useState(false);
-  const [mes, setMes] = useState<Date>();
-  const [container, setContainer] = useState<HTMLElement | null>(null);
-  const emitido = useRef<string | undefined>(undefined);
-  if (valor !== emitido.current && displayDate(valor) !== rascunho) { emitido.current = valor; setRascunho(displayDate(valor)); }
-  const problema = dateInputError(rascunho, { min, max });
-  const mensagem = erro ?? (tocado ? problema : undefined);
-  const data = parseDateInput(rascunho);
-  const escolher = (nova?: Date) => {
-    const texto = nova ? dateValue(nova) : "";
-    emitido.current = texto; setRascunho(displayDate(texto)); setTocado(false); setAberto(false); aoAlterar(texto);
-  };
-  const minData = min ? parseDate(min) : undefined;
-  const maxData = max ? parseDate(max) : undefined;
   return (
-    <Estrutura id={id} rotulo={rotulo} erro={mensagem}>
-      <Popover open={aberto && !desabilitado} onOpenChange={(proximo) => {
-        if (proximo) { setMes(data ?? new Date()); setContainer(gatilho.current?.closest("dialog") ?? null); }
-        setAberto(proximo);
-      }}>
-        <div className={estilos.caixa} data-invalido={mensagem ? "true" : undefined} data-desabilitado={desabilitado || undefined}>
-          <PopoverTrigger asChild>
-            <button ref={gatilho} type="button" className={estilos.gatilhoDaData} disabled={desabilitado} aria-label={`Abrir calendário de ${rotulo}`}>
-              <IconeCalendario size={20} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
-            </button>
-          </PopoverTrigger>
-          <input id={id} className={estilos.entrada} type="text" inputMode="numeric" autoComplete="off" placeholder="dd/mm/aaaa" maxLength={10}
-            value={rascunho} disabled={desabilitado} aria-invalid={mensagem ? true : undefined} aria-describedby={mensagem ? `${id}-erro` : undefined}
-            onBlur={() => setTocado(true)}
-            onChange={(evento) => {
-              const proximo = maskDateInput(evento.target.value);
-              setRascunho(proximo); setTocado(false);
-              const { valor: novo } = valorDigitado(proximo, { min, max });
-              emitido.current = novo; aoAlterar(novo);
-            }} />
-        </div>
-        <PopoverContent container={container} aria-label={`Calendário de ${rotulo}`} className="ui-date-popover" align="start" sideOffset={8} onOpenAutoFocus={(evento) => evento.preventDefault()}>
-          <Calendar mode="single" required selected={problema ? undefined : data} onSelect={escolher} month={mes} onMonthChange={setMes}
-            startMonth={minData} endMonth={maxData} disabled={[...(minData ? [{ before: minData }] : []), ...(maxData ? [{ after: maxData }] : [])]} autoFocus />
-          <div className="ui-calendar-footer"><button type="button" onClick={() => escolher(new Date())}>Hoje</button><button type="button" onClick={() => escolher()}>Limpar</button></div>
-        </PopoverContent>
-      </Popover>
+    <Estrutura id={id} rotulo={rotulo} erro={erro}>
+      <CampoDeData id={id} rotulo={rotulo} valor={valor} aoMudar={aoAlterar} min={min} max={max} desabilitado={desabilitado} invalido={!!erro} mostrarErro={!erro} />
     </Estrutura>
   );
 }

@@ -104,7 +104,7 @@ test("cartão compacto preserva identificação e detalhes sem o bloco de invest
   await expect(detalhes.getByRole("textbox", { name: /CPF|CNPJ|Documento/ })).toHaveCount(0);
   await abas.getByRole("tab", { name: "Projetos", exact: true }).click();
   await expect(detalhes.getByLabel(/^Investimento estimado/)).toHaveValue("65.000,00");
-  await expect(detalhes.getByLabel("Previsão de fechamento", { exact: true })).toHaveValue("2099-12-31");
+  await expect(detalhes.getByLabel("Previsão de fechamento", { exact: true })).toHaveValue("31/12/2099");
   await abas.getByRole("tab", { name: "Documentos", exact: true }).click();
   await expect(abas.getByRole("tab", { name: "Documentos", exact: true })).toHaveAttribute("aria-selected", "true");
   const documentos = detalhes.getByRole("tabpanel");
