@@ -490,6 +490,25 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
     await expect(negocios.bulk({ dealIds: [soGrupo.id], action: { type: "untag", tagId: "00000000-0000-4000-8000-000000000001" } }, pessoas.ana)).rejects.toBeInstanceOf(RequisicaoInvalida);
   });
 
+  it("valor em aberto do pipeline soma só negócios abertos e fora do arquivo, na listagem e na leitura", async () => {
+    const aberto = async () => {
+      const lista = (await pipelines.list(pessoas.ana)).pipelines.find((p) => p.id === solar.id)!;
+      const soma = await prisma.deal.aggregate({ where: { pipelineId: solar.id, status: "open", archivedAt: null }, _sum: { value: true } });
+      expect(lista.openValue).toBe((soma._sum.value ?? 0).toString() === "0" ? "0.00" : soma._sum.value!.toFixed(2));
+      expect((await pipelines.list(pessoas.ana, { pipelineId: solar.id })).pipelines[0]!.openValue).toBe(lista.openValue);
+      return Number(lista.openValue);
+    };
+    const base = await aberto();
+    const negocio = await novo({ value: "1234.50" });
+    const semValor = await novo({ value: null });
+    expect(await aberto()).toBeCloseTo(base + 1234.5, 2);
+    await negocios.archive(semValor.id, {}, pessoas.ana);
+    expect(await aberto()).toBeCloseTo(base + 1234.5, 2);
+    await negocios.win(negocio.id, ganhar(), pessoas.ana);
+    expect(await aberto()).toBeCloseTo(base, 2);
+    expect((await pipelines.list(pessoas.ana)).pipelines.find((p) => p.id === mercadoLivre.id)!.openValue).toMatch(/^\d+\.\d{2}$/);
+  }, PRAZO_MS);
+
   it("possível duplicidade acha negócio pelo mesmo e-mail, telefone ou documento, no lead e nos contatos, sem arquivados", async () => {
     const e = `${marca.toLowerCase()}.dup@exemplo.com`.replace(/[^a-z0-9.@]/g, "");
     const documento = "52998224725";

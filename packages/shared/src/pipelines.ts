@@ -3,7 +3,7 @@ import { pipelineFieldsInputSchema, pipelineFieldSchema } from "./custom-fields.
 import { pipelineProcessProfileSchema } from "./solar.js";
 
 import { companyKeySchema } from "./organization.js";
-import { isoDate, uuid } from "./primitivas.js";
+import { decimalString, isoDate, uuid } from "./primitivas.js";
 
 /** Sem filtro, mantém o catálogo completo; a tela de vendas pede apenas funis ativos. */
 export const listPipelinesQuerySchema = z.object({
@@ -164,6 +164,11 @@ export const pipelineSchema = z.object({
   members: z.array(z.object({ userId: uuid, name: z.string(), email: z.string().email().optional(), role: pipelineMemberRoleSchema })),
   /** Negócios do pipeline, de qualquer situação: com algum, a empresa não muda. */
   dealCount: z.number().int(),
+  /**
+   * Soma dos valores dos negócios abertos e fora do arquivo ("R$ 726 mil em aberto" no cabeçalho), "0.00" sem
+   * nenhum. Vem na listagem e na leitura de um pipeline; ausente nas respostas de criar e editar.
+   */
+  openValue: decimalString.optional(),
   /** Se quem pediu pode alterar a configuração deste pipeline. */
   canConfigure: z.boolean(),
 });

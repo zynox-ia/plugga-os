@@ -65,7 +65,7 @@ const NOME_REPETIDO = "Já existe um pipeline com este nome nesta empresa.";
 const VERSAO_DESATUALIZADA = "Outra pessoa alterou este pipeline enquanto você editava. Reabra para ver a versão atual.";
 const PIPELINES_POR_LOTE = 25;
 
-function paraPipeline(linha: LinhaDePipeline, canConfigure: boolean, counts: ContagensDeCampos = {}, usoDasEtiquetas?: ReadonlyMap<string, number>): Pipeline {
+function paraPipeline(linha: LinhaDePipeline, canConfigure: boolean, counts: ContagensDeCampos = {}, usoDasEtiquetas?: ReadonlyMap<string, number>, valorEmAberto?: string): Pipeline {
   return pipelineSchema.parse({
     processProfile: lerPerfilDeProcesso(linha.processProfile),
     fields: lerCampos(linha.fields).map((field) => ({ ...field, valueCount: counts[field.id]?.count ?? 0 })),
@@ -93,6 +93,7 @@ function paraPipeline(linha: LinhaDePipeline, canConfigure: boolean, counts: Con
     lossReasons: linha.lossReasons.map(({ id, name, asksRevisitDate }) => ({ id, name, asksRevisitDate })),
     members: linha.members.map((m) => ({ userId: m.userId, name: m.user.name, role: m.role })),
     dealCount: linha._count.deals,
+    ...(valorEmAberto !== undefined ? { openValue: valorEmAberto } : {}),
     canConfigure,
   });
 }
@@ -133,7 +134,7 @@ export class PrismaPipelinesRepository extends PipelinesRepository {
           ...pipeline,
           _count: { deals: totals.pipelines.get(pipeline.id) ?? 0 },
           stages: pipeline.stages.map((stage) => ({ ...stage, _count: { deals: totals.stages.get(stage.id) ?? 0 } })),
-        }, podeConfigurar(acesso, principal.id, pipeline), counts, totals.tags));
+        }, podeConfigurar(acesso, principal.id, pipeline), counts, totals.tags, totals.valorEmAberto.get(pipeline.id) ?? "0.00"));
       });
       for (const pipeline of pipelines) porId.set(pipeline.id, pipeline);
     }
@@ -314,19 +315,19 @@ export class PrismaPipelinesRepository extends PipelinesRepository {
 
   /** Quem não alcança o pipeline recebe "não encontrado": a existência não vaza. */
   private async lerVisivel(id: string, pessoaId: string, acesso: AcessoComercial): Promise<Pipeline> {
-    const { linha, counts, usoDasEtiquetas } = await this.prisma.comContexto(async (tx) => {
+    const { linha, counts, usoDasEtiquetas, valorEmAberto } = await this.prisma.comContexto(async (tx) => {
       const definition = await tx.pipeline.findUnique({ where: { id }, include: PARA_LISTAGEM });
-      if (!definition) return { linha: null, counts: {}, usoDasEtiquetas: undefined };
+      if (!definition) return { linha: null, counts: {}, usoDasEtiquetas: undefined, valorEmAberto: undefined };
       const totals = await contarNegociosDosPipelines(tx, [id]);
       const linha = {
         ...definition, _count: { deals: totals.pipelines.get(id) ?? 0 },
         stages: definition.stages.map((stage) => ({ ...stage, _count: { deals: totals.stages.get(stage.id) ?? 0 } })),
       };
       const counts = await contarValores(tx, lerCampos(linha.fields));
-      return { linha, counts, usoDasEtiquetas: totals.tags };
+      return { linha, counts, usoDasEtiquetas: totals.tags, valorEmAberto: totals.valorEmAberto.get(id) ?? "0.00" };
     });
     if (!linha || !podeVer(acesso)) throw new NaoEncontrado(NAO_ENCONTRADO);
-    return paraPipeline(linha, podeConfigurar(acesso, pessoaId, linha), counts, usoDasEtiquetas);
+    return paraPipeline(linha, podeConfigurar(acesso, pessoaId, linha), counts, usoDasEtiquetas, valorEmAberto);
   }
 
   private async lerParaQuemPediu(id: string, pessoaId: string, acesso: AcessoComercial): Promise<Pipeline> {
