@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, PlugZap } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { AutorizacaoDoGoogleCalendar, EstadoDoGoogleCalendar } from "@plugga/shared";
 
@@ -14,7 +14,7 @@ import styles from "./integracoes.module.css";
 type Vista = "gerenciar" | "desconectar";
 
 const ORIGEM_DO_CONSENTIMENTO = "https://accounts.google.com";
-const DESCRICAO = "A agenda do Google da sua conta. Cada pessoa conecta a sua, e só você a alcança.";
+const DESCRICAO = "Visitas, reuniões e prazos das tarefas na sua agenda";
 
 /**
  * Google Calendar: a agenda do Google da PRÓPRIA pessoa. Qualquer papel conecta a
@@ -103,24 +103,16 @@ export function IntegracaoGoogleCalendar() {
     ? { tom: "neutral", texto: "Consultando" }
     : estado.conectado
       ? { tom: "success", texto: "Conectado" }
-      : estado.disponivel
-        ? { tom: "neutral", texto: "Não conectado" }
-        : { tom: "neutral", texto: "Indisponível" };
+      : { tom: "neutral", texto: "Não conectado" };
 
-  const resumo = !estado
-    ? "Consultando o estado…"
-    : estado.conectado
-      ? `Conta ${estado.email ?? "conectada"}`
-      : estado.disponivel
-        ? "Nenhuma agenda conectada"
-        : "A plataforma ainda não habilitou";
+  const conta = !estado ? "—" : estado.conectado ? estado.email ?? "Conectada" : "Nenhuma";
 
   const mensagem = retorno ? MENSAGEM_DO_RESULTADO[retorno] : null;
 
   let janela: JanelaDaIntegracao | null = null;
   if (aberta && vista === "gerenciar") {
     janela = {
-      titulo: "Google Calendar",
+      titulo: "Google Agenda",
       descricao: DESCRICAO,
       aoFechar: fechar,
       conteudo: (
@@ -151,7 +143,7 @@ export function IntegracaoGoogleCalendar() {
     };
   } else if (aberta && vista === "desconectar") {
     janela = {
-      titulo: "Desconectar o Google Calendar?",
+      titulo: "Desconectar o Google Agenda?",
       descricao: "O Plugga OS deixa de acessar a sua agenda e revoga a autorização no Google. Os eventos que já estão na sua agenda não são apagados.",
       perigo: true,
       textoFechar: "Cancelar",
@@ -163,18 +155,19 @@ export function IntegracaoGoogleCalendar() {
 
   return (
     <CartaoDeIntegracao
-      nome="Google Calendar"
+      nome="Google Agenda"
+      logo="google-agenda"
       Icone={CalendarDays}
       descricao={DESCRICAO}
       selo={selo}
-      resumo={resumo}
+      dados={[["Sincroniza", "Visitas e prazos de tarefas"], ["Conta", conta]]}
       alerta={!aberta ? (erro ?? falhaAoLer) : null}
       acao={
         estado?.conectado
           ? { rotulo: "Gerenciar", aoClicar: () => { setErro(null); setVista("gerenciar"); setAberta(true); } }
           : estado && !estado.disponivel
-            ? { rotulo: "Indisponível", desabilitada: true, aoClicar: () => undefined }
-            : { rotulo: "Conectar", destaque: true, carregando: ocupado, desabilitada: !estado, aoClicar: () => void conectar() }
+            ? { rotulo: "Conectar", icone: PlugZap, aoClicar: () => setErro("A conexão com o Google Agenda ainda não está disponível.") }
+            : { rotulo: "Conectar", icone: PlugZap, carregando: ocupado, desabilitada: !estado, aoClicar: () => void conectar() }
       }
       janela={janela}
     />

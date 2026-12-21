@@ -1,17 +1,32 @@
 "use client";
 
+import type { LucideIcon } from "lucide-react";
+import Image from "next/image";
 import type { ComponentType, ReactNode } from "react";
 
-import { Alert, Badge, Button, Dialog, type Tone } from "../components/ui";
+import { Alert, Dialog, type Tone } from "../components/ui";
 import styles from "./integracoes.module.css";
 
 export type SeloDaIntegracao = { tom: Tone; texto: string };
 
 export type IconeDaIntegracao = ComponentType<{ size?: number; "aria-hidden"?: boolean }>;
 
+/** Marcas exportadas do Figma (268:352450), em `public/brand/integracoes`. */
+const LOGOS = { "google-agenda": 25, telegram: 22, whatsapp: 20, gmail: 20, "google-drive": 20, meta: 20 } as const;
+export type Logo = keyof typeof LOGOS;
+
+export function LogoDaIntegracao({ logo, Icone }: { logo?: Logo; Icone?: IconeDaIntegracao }) {
+  return (
+    <span className={styles.logo} aria-hidden="true">
+      {logo ? <Image src={`/brand/integracoes/${logo}.svg`} alt="" width={LOGOS[logo]} height={LOGOS[logo]} unoptimized /> : Icone ? <Icone size={20} /> : null}
+    </span>
+  );
+}
+
 /** O que o botão do cartão faz: sempre a ação mais provável do estado atual, direto. */
 export type AcaoDoCartao = {
   rotulo: string;
+  icone?: LucideIcon;
   /** Verdadeiro para a ação principal (conectar, ligar); falso para gerenciar o que já existe. */
   destaque?: boolean;
   carregando?: boolean;
@@ -34,76 +49,44 @@ export type JanelaDaIntegracao = {
 };
 
 /**
- * O cartão de toda integração: sempre o mesmo desenho e a mesma altura. Diz o que ela
- * é, em que estado está e uma linha de resumo, e tem UM botão que faz direto a ação do
- * momento: "Conectar" abre o formulário de conexão (sem tela no meio); "Gerenciar"
- * abre os dados com as ações no rodapé. Quando a ação não precisa de tela (ligar uma
- * consulta, ir ao Google), o botão a executa e o resultado aparece na própria linha do
- * cartão, em `alerta`.
- *
- * O modal leva o ícone grande ao lado do título, como os demais modais do sistema, e tem
- * SEMPRE a mesma largura (estreita): conteúdo que passa da altura rola por dentro, com o
- * cabeçalho e o rodapé fixos.
+ * O cartão de toda integração (Figma 268:353177): marca, selo do estado, o que ela é, um quadro com os dados do momento e
+ * UM botão com a ação mais provável: "Conectar" abre a conexão; "Gerenciar" abre os dados com as ações no rodapé. Quando a
+ * ação não precisa de tela, o resultado aparece na própria linha do cartão, em `alerta`.
  */
-export function CartaoDeIntegracao({
-  nome,
-  Icone,
-  descricao,
-  selo,
-  resumo,
-  alerta,
-  acao,
-  janela,
-}: {
+export function CartaoDeIntegracao({ nome, logo, Icone, descricao, selo, resumo, dados, alerta, acao, janela }: {
   nome: string;
-  Icone: IconeDaIntegracao;
+  /** Marca colorida da ferramenta; sem ela, vale o `Icone`. */
+  logo?: Logo;
+  Icone?: IconeDaIntegracao;
   descricao: string;
   selo: SeloDaIntegracao;
-  /** Uma linha curta com o essencial do estado. */
-  resumo: string;
-  /** Falha de uma ação sem modal: substitui o resumo, em destaque. */
+  /** Uma linha curta com o essencial do estado; vira a linha "Situação" quando não há `dados`. */
+  resumo?: string;
+  dados?: readonly (readonly [string, string])[];
+  /** Falha ou aviso de uma ação sem modal: aparece abaixo dos dados. */
   alerta?: string | null;
   acao: AcaoDoCartao;
   janela?: JanelaDaIntegracao | null;
 }) {
+  const IconeDaAcao = acao.icone;
   return (
-    <article className={`${styles.cartao} plg-cartao`} aria-label={nome}>
+    <article className={styles.cartao} aria-label={nome}>
       <div className={styles.topo}>
-        <span className={styles.marca} aria-hidden="true"><Icone size={20} /></span>
-        <div className={styles.titulo}>
-          <h3>{nome}</h3>
-          <p>{descricao}</p>
-        </div>
-        <Badge tone={selo.tom}>{selo.texto}</Badge>
+        <LogoDaIntegracao logo={logo} Icone={Icone} />
+        <span className={styles.selo} data-tom={selo.tom}><i aria-hidden="true" />{selo.texto}</span>
       </div>
-
-      <p className={alerta ? `${styles.resumo} ${styles.resumoErro}` : styles.resumo} role={alerta ? "alert" : undefined}>
-        {alerta ?? resumo}
-      </p>
-
-      <div className={styles.acoes}>
-        <Button
-          variant={acao.destaque ? "primary" : "secondary"}
-          size="sm"
-          onClick={acao.aoClicar}
-          loading={acao.carregando}
-          disabled={acao.desabilitada}
-        >
-          {acao.rotulo}
-        </Button>
-      </div>
+      <div className={styles.titulo}><h3>{nome}</h3><p>{descricao}</p></div>
+      <dl className={styles.dados}>
+        {(dados ?? [["Situação", resumo ?? "—"] as const]).map(([rotulo, valor]) => <div key={rotulo}><dt>{rotulo}</dt><dd title={valor}>{valor}</dd></div>)}
+      </dl>
+      {alerta ? <p className={styles.aviso} role="alert">{alerta}</p> : null}
+      <button type="button" className={styles.botao} disabled={acao.desabilitada || acao.carregando} aria-busy={acao.carregando || undefined} onClick={acao.aoClicar}>
+        {IconeDaAcao ? <IconeDaAcao size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /> : null}{acao.rotulo}
+      </button>
 
       {janela ? (
-        <Dialog
-          title={janela.titulo}
-          description={janela.descricao}
-          icon={<Icone size={20} aria-hidden />}
-          variant={janela.perigo ? "danger" : "default"}
-          size="estreita"
-          cancelText={janela.textoFechar ?? "Fechar"}
-          onClose={janela.aoFechar}
-          footer={janela.rodape}
-        >
+        <Dialog title={janela.titulo} description={janela.descricao} icon={Icone ? <Icone size={20} aria-hidden /> : undefined} variant={janela.perigo ? "danger" : "default"} size="estreita"
+          cancelText={janela.textoFechar ?? "Fechar"} onClose={janela.aoFechar} footer={janela.rodape}>
           {janela.conteudo}
         </Dialog>
       ) : null}

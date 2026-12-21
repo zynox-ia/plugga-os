@@ -277,15 +277,14 @@ const DEGRAUS: readonly PapelDaEquipe[] = ["membro", "gerente", "admin", "desenv
  * Configurações: o que se ajusta uma vez, não o que se usa todo dia. Entra
  * como **um** item no rodapé da barra, abrindo uma página com as seções
  * abaixo. `minimo` é o menor papel que enxerga a seção: o gerente vê Equipe
- * (só do próprio departamento), o admin vê o que faz a plataforma funcionar e
- * o desenvolvedor vê também as telas técnicas. A entrada em si aparece sempre:
+ * (só do próprio departamento). A entrada em si aparece sempre:
  * esconder o menu inteiro faz quem não tem acesso procurar onde não existe.
  */
 export type SecaoConfiguracao = Omit<Processo, "id"> & {
   descricao: string;
   minimo: PapelDaEquipe;
   /** Marca a seção que tem tela própria dentro de Configurações. */
-  id?: "perfil" | "seguranca" | "notificacoes" | "equipe" | "integracoes" | "desenvolvedor";
+  id: "perfil" | "seguranca" | "notificacoes" | "equipe" | "integracoes";
 };
 
 export const CONFIGURACOES: SecaoConfiguracao[] = [
@@ -312,7 +311,7 @@ export const CONFIGURACOES: SecaoConfiguracao[] = [
   },
   {
     id: "equipe",
-    label: "Equipe e Acessos",
+    label: "Equipe",
     descricao:
       "Quem entra e o que alcança: membro ou gerente por departamento, admin ou desenvolvedor na plataforma.",
     status: "pronto",
@@ -326,13 +325,6 @@ export const CONFIGURACOES: SecaoConfiguracao[] = [
     status: "pronto",
     minimo: "membro",
   },
-  {
-    id: "desenvolvedor",
-    label: "Desenvolvedor",
-    descricao: "Integra\u00e7\u00f5es da plataforma e execu\u00e7\u00f5es dos jobs.",
-    status: "pronto",
-    minimo: "desenvolvedor",
-  },
 ];
 
 /**
@@ -343,7 +335,6 @@ export function configuracoesParaAcesso(acesso: Acesso): SecaoConfiguracao[] {
   const degrau = DEGRAUS.indexOf(papelDoAcesso(acesso));
   return CONFIGURACOES.filter((secao) =>
     degrau >= DEGRAUS.indexOf(secao.minimo)
-    && (secao.id !== "desenvolvedor" || acesso.plataforma === "desenvolvedor")
     && (!secao.rota || podeAbrirPagina(acesso, secao.rota)),
   );
 }

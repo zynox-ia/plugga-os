@@ -1,4 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+/** No computador as seções são abas; no celular (até 820 px), um seletor. */
+async function secaoAberta(page: Page, largura: number, secao: string) {
+  if (largura > 820) await expect(page.getByRole("tab", { name: secao, exact: true })).toHaveAttribute("aria-selected", "true");
+  else await expect(page.getByRole("button", { name: `Seção: ${secao}` })).toBeVisible();
+}
 
 test("deep link pessoal permite trocar abas pelo mouse e teclado", async ({ page }) => {
   await page.route("**/api/auth/mfa/status", (route) => route.fulfill({ json: { enabled: false, recentlyVerified: false, recoveryCodesRemaining: 0 } }));
@@ -117,14 +123,14 @@ test("Perfil não consulta MFA e links antigos não exibem os campos de sistema"
   for (const viewport of [{ width: 1366, height: 960 }, { width: 320, height: 844 }]) {
     await page.setViewportSize(viewport);
     await page.goto("/configuracoes?aba=perfil");
-    await expect(page.getByRole("tab", { name: "Perfil", exact: true })).toHaveAttribute("aria-selected", "true");
+    await secaoAberta(page, viewport.width, "Perfil");
     await expect(page.getByRole("region", { name: "Identificação e contato", exact: true })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Configurações do Sistema", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Abrir menu da conta" }).click();
     await expect(page.getByRole("menuitem", { name: "Configurações do sistema", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await page.goto("/configuracoes?aba=sistema");
-    await expect(page.getByRole("tab", { name: "Perfil", exact: true })).toHaveAttribute("aria-selected", "true");
+    await secaoAberta(page, viewport.width, "Perfil");
     await expect(page.getByRole("region", { name: "Parâmetros da organização", exact: true })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Políticas do CRM", exact: true })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "Armazenamento e arquivos", exact: true })).toHaveCount(0);
@@ -185,22 +191,39 @@ test("Segurança alinha senha e 2FA na mesma linha e empilha os cartões no celu
   }
 });
 
-test("cada seção de Configurações apresenta título H1 e subtítulo H2 no topo", async ({ page }) => {
+test("Configurações tem título fixo e as seções em abas no computador e em seletor no celular", async ({ page }) => {
   await page.route("**/api/auth/mfa/status", (route) => route.fulfill({ json: { enabled: false, recentlyVerified: false, recoveryCodesRemaining: 0 } }));
+  const secoes = ["Perfil", "Segurança", "Notificações", "Equipe", "Integrações"];
   for (const viewport of [{ width: 1366, height: 960 }, { width: 320, height: 844 }]) {
     await page.setViewportSize(viewport);
     await page.goto("/configuracoes?aba=perfil");
-    await expect(page.getByRole("tab", { name: "Perfil", exact: true })).toHaveAttribute("aria-selected", "true");
-    const sections = await page.getByRole("tab").allTextContents();
-    for (const section of sections) {
-      await page.getByRole("tab", { name: section, exact: true }).click();
-      const title = page.getByRole("heading", { level: 1 });
-      await expect(title).toHaveText(section);
-      const header = page.locator("header").filter({ has: title });
-      await expect(header.getByRole("heading", { level: 2 })).not.toBeEmpty();
-      expect(await header.evaluate((node) => node.scrollWidth <= node.clientWidth), `${section} em ${viewport.width}px`).toBe(true);
+    await secaoAberta(page, viewport.width, "Perfil");
+    for (const [indice, secao] of secoes.entries()) {
+      if (viewport.width > 820) await page.getByRole("tab", { name: secao, exact: true }).click();
+      else {
+        await page.getByRole("button", { name: /^Seção:/ }).click();
+        await page.getByRole("dialog", { name: "Escolher seção" }).getByRole("button", { name: secao, exact: true }).click();
+        await expect(page.getByRole("button", { name: /^Seção:/ })).toContainText(`Seção · ${indice + 1} de 5`);
+      }
+      await secaoAberta(page, viewport.width, secao);
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Configurações");
+      await expect(page).toHaveURL(/aba=/);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${secao} em ${viewport.width}px`).toBe(true);
     }
   }
+});
+
+test("Integrações: cartões do Figma, aviso no que ainda não conecta e nada da plataforma para o admin", async ({ page }) => {
+  await page.goto("/configuracoes?aba=desenvolvedor");
+  await expect(page.getByRole("tab", { name: "Integrações", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Desenvolvedor", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Integrações", exact: true }).getByRole("article")).toHaveCount(2);
+  const mais = page.getByRole("region", { name: "Mais integrações", exact: true });
+  await expect(mais.getByRole("listitem")).toHaveCount(4);
+  await mais.getByRole("button", { name: "Conectar Gmail" }).click();
+  await expect(mais.getByRole("alert")).toHaveText("A conexão com Gmail ainda não está disponível.");
+  await expect(page.getByRole("region", { name: "Integrações da plataforma" })).toHaveCount(0);
+  expect(await page.locator("main img").evaluateAll((imagens) => imagens.every((img) => (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
 });
 
 test("Perfil agrupa os dados em um cartão responsivo e preserva a consulta da conta", async ({ page, request }) => {

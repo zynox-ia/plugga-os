@@ -23,7 +23,7 @@ test("persiste telas e confirma desativação e remoção pela interface existen
   const membro = async () => (await membros()).find((item) => item.email === email);
   const abrir = async () => {
     await page.goto("/configuracoes");
-    await page.getByRole("tab", { name: "Equipe e Acessos" }).click();
+    await page.getByRole("tab", { name: "Equipe" }).click();
     await page.getByRole("searchbox", { name: "Filtrar pessoas da equipe" }).fill(email);
   };
   const menu = async (acao: string) => {

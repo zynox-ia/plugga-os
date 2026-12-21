@@ -25,6 +25,7 @@ import {
 import { AssistenteIA } from "./assistente-ia";
 import { GlobalSearchModal } from "./global-search-modal";
 import styles from "./shell-figma.module.css";
+import { SecaoNaTrilha } from "./trilha-de-configuracoes";
 
 /** Rola só a lista (não o shell) até `elemento` ficar inteiro nela, com uma folga. */
 function mostrarNaLista(lista: HTMLElement, elemento: Element) {
@@ -443,11 +444,11 @@ export function PluggaShell({
 
           <div className={`${styles.topbarContext} topbar-context`}>
             <Home className={styles.contextHomeIcon} size={18} strokeWidth={1.7} aria-hidden="true" />
-            <span className={`${styles.contextKicker} context-kicker`}>{activeDepartmentLabel}</span>
+            <span className={`${styles.contextKicker} context-kicker`}>{pageTitle === "Configurações" ? pageTitle : activeDepartmentLabel}</span>
             <span className={`${styles.contextDivider} context-divider`} aria-hidden="true">
               /
             </span>
-            <span className={`${styles.contextPage} context-page`}>{pageTitle}</span>
+            <span className={`${styles.contextPage} context-page`}>{pageTitle === "Configurações" ? <SecaoNaTrilha /> : pageTitle}</span>
           </div>
 
           <button

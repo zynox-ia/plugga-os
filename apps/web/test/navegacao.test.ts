@@ -24,18 +24,19 @@ function rotulos(acesso?: Acesso) {
     .map((grupo) => grupo.label);
 }
 
-it("seção técnica continua exclusiva do Desenvolvedor mesmo com mínimo cadastrado como Admin", () => {
+it("seção com rota técnica continua exclusiva do Desenvolvedor mesmo com mínimo cadastrado como Admin", () => {
   const quantidade = CONFIGURACOES.length;
-  CONFIGURACOES.push({ id: "desenvolvedor", label: "Desenvolvedor", descricao: "Técnico", status: "pronto", minimo: "admin" });
-  CONFIGURACOES.push({ label: "Jobs", descricao: "Técnico", rota: "/jobs", status: "pronto", minimo: "admin" });
+  CONFIGURACOES.push({ id: "integracoes", label: "Jobs", descricao: "Técnico", rota: "/jobs", status: "pronto", minimo: "admin" });
   try {
-    const admin = configuracoesParaAcesso({ plataforma: "admin", departamentos: [] });
-    assert.ok(!admin.some((secao) => secao.id === "desenvolvedor" || secao.rota === "/jobs"));
-    const dev = configuracoesParaAcesso({ plataforma: "desenvolvedor", departamentos: [] });
-    assert.ok(dev.some((secao) => secao.id === "desenvolvedor"));
+    assert.ok(!configuracoesParaAcesso({ plataforma: "admin", departamentos: [] }).some((secao) => secao.rota === "/jobs"));
+    assert.ok(configuracoesParaAcesso({ plataforma: "desenvolvedor", departamentos: [] }).some((secao) => secao.rota === "/jobs"));
   } finally {
     CONFIGURACOES.splice(quantidade);
   }
+});
+
+it("a aba Desenvolvedor saiu de Configurações (21/12/2026): as cinco seções são as do Figma", () => {
+  assert.deepEqual(CONFIGURACOES.map((secao) => secao.id), ["perfil", "seguranca", "notificacoes", "equipe", "integracoes"]);
 });
 
 describe("sitemap da barra lateral", () => {
@@ -278,7 +279,7 @@ describe("Configurações pelo papel", () => {
       "Perfil",
       "Segurança",
       "Notificações",
-      "Equipe e Acessos",
+      "Equipe",
       "Integrações",
     ]);
   });
@@ -289,7 +290,7 @@ describe("Configurações pelo papel", () => {
       "Perfil",
       "Segurança",
       "Notificações",
-      "Equipe e Acessos",
+      "Equipe",
       "Integrações",
     ]);
   });
@@ -299,9 +300,8 @@ describe("Configurações pelo papel", () => {
       "Perfil",
       "Segurança",
       "Notificações",
-      "Equipe e Acessos",
+      "Equipe",
       "Integrações",
-      "Desenvolvedor",
     ]);
   });
 

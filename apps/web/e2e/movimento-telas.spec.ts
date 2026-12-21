@@ -14,7 +14,7 @@ const TELAS = [
   "/clientes", "/comercial/contratos", "/comercial/oportunidades", "/comercial/atividades", "/crm",
   "/documentos", "/agentes-ia", "/administracao", "/estrutura", "/jobs",
   "/configuracoes", "/configuracoes?aba=seguranca", "/configuracoes?aba=notificacoes",
-  "/configuracoes?aba=equipe", "/configuracoes?aba=integracoes", "/configuracoes?aba=desenvolvedor",
+  "/configuracoes?aba=equipe", "/configuracoes?aba=integracoes",
 ];
 
 type Tocado = HTMLElement & { _gsap?: unknown };
@@ -65,7 +65,7 @@ test.describe("com movimento", () => {
     await page.goto("/configuracoes?aba=perfil");
     await entradaTerminada(page);
     await vigiar(page);
-    for (const aba of ["Segurança", "Notificações", "Equipe e Acessos"]) {
+    for (const aba of ["Segurança", "Notificações", "Equipe"]) {
       await page.getByRole("tab", { name: aba, exact: true }).click();
       await expect(page.getByRole("tab", { name: aba, exact: true })).toHaveAttribute("aria-selected", "true");
       await entradaTerminada(page);

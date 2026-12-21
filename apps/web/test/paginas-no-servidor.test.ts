@@ -52,10 +52,9 @@ test("cockpit global não é enviado no HTML de membros e gerentes de departamen
   assert.ok(pagina.indexOf("if (usuario.acesso.plataforma === null)") < pagina.indexOf("await fetchHealth()"));
 });
 
-test("Configura\u00e7\u00f5es autoriza integra\u00e7\u00f5es e jobs antes de consultar e preserva erros", () => {
+test("Configurações autoriza a equipe antes de consultar e não carrega integrações nem jobs no servidor", () => {
   const pagina = readFileSync(join(app, "configuracoes/page.tsx"), "utf8");
-  assert.doesNotMatch(pagina, /fetchIntegrations|fetchEmailStatus/);
-  assert.match(pagina, /veJobs \? fetchJobs\(\) : null/);
-  assert.match(pagina, /erroJobs=/);
+  assert.doesNotMatch(pagina, /fetchIntegrations|fetchEmailStatus|fetchJobs/);
+  assert.match(pagina, /veEquipe \? await fetchEquipe\(\) : null/);
   assert.doesNotMatch(pagina, /FALLBACK_|estado === "erro" \? .*dados/);
 });

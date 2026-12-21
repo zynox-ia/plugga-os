@@ -209,7 +209,7 @@ export function IntegracaoTelegram() {
 
   return (
     <CartaoDeIntegracao
-      nome="Telegram"
+      nome="Bot do Telegram"
       Icone={Send}
       descricao={DESCRICAO}
       selo={selo}

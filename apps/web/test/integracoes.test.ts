@@ -42,13 +42,13 @@ test("a integração com o OMIE foi extinta (24/11/2026): não está no catálog
   assert.deepEqual(integracoesParaAcesso(gerenteDoFinanceiro).map((i) => i.id), ["google-calendar"]);
 });
 
-test("cada escopo tem o seu lugar: pessoais na aba Integrações, de plataforma na tela do Desenvolvedor", () => {
+test("cada escopo tem o seu lugar: as pessoais para todos e as da plataforma num grupo só do desenvolvedor", () => {
   assert.deepEqual(integracoesParaAcesso(membro, "integracoes").map((i) => i.id), ["google-calendar"]);
   assert.deepEqual(integracoesParaAcesso(desenvolvedor, "integracoes").map((i) => i.id), ["google-calendar"]);
-  const dePlataforma = integracoesParaAcesso(desenvolvedor, "desenvolvedor");
+  const dePlataforma = integracoesParaAcesso(desenvolvedor, "plataforma");
   assert.ok(dePlataforma.length > 0);
   assert.ok(dePlataforma.every((i) => i.escopo === "plataforma"));
   assert.ok(!dePlataforma.some((i) => i.id === "google-calendar"));
   // Quem não é desenvolvedor não recebe nenhuma de plataforma, qualquer que seja o lugar pedido.
-  for (const acesso of [membro, gerente, admin, gerenteDoFinanceiro]) assert.deepEqual(integracoesParaAcesso(acesso, "desenvolvedor"), []);
+  for (const acesso of [membro, gerente, admin, gerenteDoFinanceiro]) assert.deepEqual(integracoesParaAcesso(acesso, "plataforma"), []);
 });

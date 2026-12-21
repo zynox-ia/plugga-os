@@ -20,7 +20,7 @@ const adminEmail = process.env.SEED_ADMIN_EMAIL ?? "admin@plugga.local";
 
 async function abrirEquipe(page: import("@playwright/test").Page) {
   await page.goto("/configuracoes");
-  await page.getByRole("tab", { name: "Equipe e Acessos" }).click();
+  await page.getByRole("tab", { name: "Equipe" }).click();
 }
 
 test.describe("Configurações → Equipe e Acessos", () => {
@@ -51,8 +51,8 @@ test.describe("Configurações → Equipe e Acessos", () => {
   test("lista a equipe e mostra o próprio admin com acesso de plataforma", async ({ page }) => {
     await abrirEquipe(page);
 
-    const navegacao = page.locator(".config-nav");
-    const titulo = page.getByRole("heading", { name: "Equipe e Acessos", level: 1, exact: true });
+    const navegacao = page.getByRole("tablist", { name: "Seções de configuração" });
+    const titulo = page.getByRole("heading", { name: "Configurações", level: 1, exact: true });
     await expect(titulo).toBeVisible();
     await expect(page.getByRole("columnheader", { name: "Papel" })).toBeVisible();
     await expect(page.getByRole("columnheader", { name: "Departamentos" })).toBeVisible();
@@ -61,7 +61,9 @@ test.describe("Configurações → Equipe e Acessos", () => {
     const headingBox = await titulo.boundingBox();
     expect(navBox).not.toBeNull();
     expect(headingBox).not.toBeNull();
-    expect(navBox!.y).toBeLessThan(headingBox!.y);
+    // Figma 268:352456: título à esquerda e abas à direita, na mesma faixa.
+    expect(navBox!.x).toBeGreaterThan(headingBox!.x + headingBox!.width);
+    expect(Math.abs(navBox!.y + navBox!.height / 2 - (headingBox!.y + headingBox!.height / 2))).toBeLessThan(30);
     const linha = page.locator("tbody tr", { hasText: adminEmail });
     await expect(linha).toBeVisible();
     await expect(linha).toContainText("Admin");
