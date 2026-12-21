@@ -7,6 +7,7 @@
 .visao {
   display: flex;
   flex-direction: column;
+  min-height: 100%; /* a altura da ficha é fixa: as colunas ocupam o que sobra */
   gap: 20px;
   color: #003333;
   font-family: var(--font-base), sans-serif;
@@ -180,6 +181,7 @@
 
 .colunas {
   display: grid;
+  flex: 1 0 auto;
   grid-template-columns: minmax(0, 1fr) 360px;
   gap: 20px;
 }

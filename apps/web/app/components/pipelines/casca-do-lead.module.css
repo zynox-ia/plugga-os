@@ -10,12 +10,12 @@
   --font-general-sans: var(--font-base);
   --font-articulat: var(--font-base);
   --font-roobert: var(--font-base);
-  --topo: max(20px, calc((100dvh - 720px) / 2));
   width: min(1040px, calc(100vw - 40px));
   max-width: none; /* o <dialog> nativo limita a 100% - 6px - 2em */
-  max-height: calc(100dvh - var(--topo) - 20px);
-  /* A ficha cresce conforme a aba. O topo fica fixo (como se tivesse a altura da aba mais alta, 720 px no Figma) para o cabeçalho e as abas não pularem ao trocar de aba. */
-  margin: var(--topo) auto auto;
+  /* Altura fixa em todas as abas: a da Visão geral no Figma (207:48034, 643 px). O que passar rola no corpo. Em janela baixa, encolhe. */
+  height: min(643px, calc(100dvh - 40px));
+  max-height: none;
+  margin: auto;
   padding: 0;
   border: 0;
   border-radius: 28px;
@@ -36,7 +36,8 @@
 .dialogo > :global(.modal-conteudo) {
   display: flex;
   flex-direction: column;
-  max-height: inherit;
+  height: 100%;
+  max-height: none;
   padding: 0;
   overflow: hidden;
 }
@@ -406,14 +407,9 @@
 @media (max-width: 768px) {
   .dialogo:global(.modal) {
     width: calc(100vw - 32px);
-    --topo: 56px;
-    max-height: calc(100dvh - 72px);
+    height: calc(100dvh - 72px);
     margin: 56px auto auto;
     border-radius: 24px;
-  }
-
-  .dialogo > :global(.modal-conteudo) {
-    max-height: calc(100dvh - 72px);
   }
 
   .dialogo > :global(.modal-conteudo)::before {

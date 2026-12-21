@@ -407,7 +407,7 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  min-height: min(545px, calc(100dvh - 240px));
+  min-height: min(458px, calc(100dvh - 225px));
   padding: 28px 22px;
   border: 1px solid #c9dbdb;
   border-radius: 16px;
