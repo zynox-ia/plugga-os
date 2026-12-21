@@ -38,6 +38,7 @@
 .linhaDigitavel button:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
 .linhaDigitavel strong { overflow-wrap: anywhere; color: #003333; font-size: 13px; font-weight: 600; line-height: 15.6px; }
 
+.erro { margin: 0; color: #b42318; font-size: 13px; font-weight: 400; line-height: 15.6px; }
 .historico { display: flex; flex-direction: column; gap: 10px; }
 .historico h3 { margin: 0; color: #003333; font-size: 13px; font-weight: 600; line-height: 15.6px; }
 .historico ul { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }

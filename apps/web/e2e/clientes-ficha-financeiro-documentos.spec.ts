@@ -131,8 +131,28 @@ test("Financeiro: resumo e cobranças do cliente, detalhes e pop-up de exclusão
   await expect(detalhes.getByRole("button", { name: "Marcar como paga" })).toBeVisible();
   await expect(detalhes.getByRole("heading", { name: "Histórico" })).toBeVisible();
   await expect(detalhes.getByText("Cobrança gerada")).toBeVisible();
+  // Recém-gerada ainda não aceita recebimento: a tela diz por quê, sem abrir o formulário.
+  await detalhes.getByRole("button", { name: "Marcar como paga" }).click();
+  await expect(detalhes.getByRole("alert")).toContainText("precisa estar com o boleto gerado ou enviada");
   await detalhes.getByRole("button", { name: "Fechar" }).click();
   await expect(detalhes).toBeHidden();
+
+  // "Nova cobrança" é o formulário do Financeiro, já com o cliente da ficha.
+  await ficha.getByRole("button", { name: "Nova cobrança" }).click();
+  const nova = page.getByRole("dialog", { name: "Nova cobrança" });
+  await expect(nova.getByRole("button", { name: `Trocar o cliente ${nomeDoCliente}` })).toBeVisible({ timeout: 30_000 });
+  await nova.getByRole("button", { name: "Fechar diálogo" }).click();
+  await expect(nova).toBeHidden();
+
+  // Excluir é cancelar o lançamento, com o motivo que a API exige.
+  await vencida.getByRole("button", { name: /^Excluir / }).click();
+  await popup.getByRole("button", { name: "Excluir" }).click();
+  const cancelamento = page.getByRole("dialog", { name: /^Cancelar CR-/ });
+  await cancelamento.getByRole("textbox", { name: /Motivo/ }).fill("Cobrança sintética do E2E");
+  await cancelamento.getByRole("button", { name: "Cancelar lançamento" }).click();
+  await expect(cancelamento).toBeHidden({ timeout: 30_000 });
+  await expect(vencida).toHaveCount(0);
+  await expect(legenda.getByRole("listitem").filter({ hasText: "Vencido" })).toContainText("R$ 0,00");
 });
 
 test("Documentos: lista, filtro, visualização, anexo de arquivos novos e exclusão", async ({ page }) => {

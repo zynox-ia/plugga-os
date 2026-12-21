@@ -4,6 +4,7 @@ import { Banknote, Calendar, Download, Eye, FileText, Plus, Trash2 } from "lucid
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { valorEmReais } from "../../../lib/compras";
+import { AcoesDoFinanceiro, type JanelaDoFinanceiro } from "./financeiro-acoes";
 import { ExcluirCobrancaPopup } from "./financeiro-excluir-popup";
 import { DetalhesDaCobrancaModal } from "./financeiro-detalhes-modal";
 import { SeloDaSituacao } from "./financeiro-selo";
@@ -32,12 +33,15 @@ export function AbaFinanceiro({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
   const [tentativa, setTentativa] = useState(0);
   const [aberta, setAberta] = useState<string | null>(null);
   const [excluindo, setExcluindo] = useState<Cobranca | null>(null);
+  const [janela, setJanela] = useState<JanelaDoFinanceiro | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const semAcesso = resultado?.tipo === "sem_acesso";
 
   useEffect(() => {
-    // O formulário de nova cobrança no CRM ainda não existe na API de cliente: o botão é o do Figma, sem ação por enquanto.
-    definirAcaoDoCabecalho({ rotulo: "Nova cobrança", icone: Plus, aoClicar: () => undefined });
+    if (semAcesso) return;
+    definirAcaoDoCabecalho({ rotulo: "Nova cobrança", icone: Plus, aoClicar: () => { setAviso(null); setJanela({ tipo: "nova" }); } });
     return () => definirAcaoDoCabecalho(null);
-  }, [definirAcaoDoCabecalho]);
+  }, [definirAcaoDoCabecalho, semAcesso]);
 
   useEffect(() => {
     const controle = new AbortController();
@@ -52,6 +56,11 @@ export function AbaFinanceiro({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
   const total = resumo.recebido + (resumo.emAberto ?? 0) + (resumo.vencido ?? 0);
   const selecionada = cobrancas.find((c) => c.resumo.id === aberta) ?? null;
   const fecharDetalhes = useCallback(() => setAberta(null), []);
+  const fecharJanela = useCallback(() => setJanela(null), []);
+  const recarregar = useCallback((abrir?: string) => { setJanela(null); setAviso(null); setAberta(abrir ?? null); setTentativa((n) => n + 1); }, []);
+  const falhar = useCallback((mensagem: string) => { setJanela(null); setAviso(mensagem); }, []);
+  const avisoNaTela = aviso ? <p className={estilos.aviso} role="alert">{aviso}</p> : null;
+  const dialogos = janela ? <AcoesDoFinanceiro janela={janela} cliente={cliente} aoFechar={fecharJanela} aoMudar={recarregar} aoFalhar={falhar} /> : null;
 
   if (!resultado) return <div className={estilos.aba} role="status" aria-label="Carregando cobranças"><div className={estilos.esqueleto} /><div className={estilos.esqueleto} data-alto /></div>;
   if (resultado.tipo === "sem_acesso") return <Vazio titulo="Financeiro indisponível" texto="Seu perfil não tem acesso às cobranças do Financeiro." />;
@@ -60,7 +69,7 @@ export function AbaFinanceiro({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
       <button type="button" className={estilos.tentar} onClick={() => setTentativa((n) => n + 1)}>Tentar de novo</button>
     </Vazio>;
   }
-  if (cobrancas.length === 0) return <Vazio titulo="Nenhuma cobrança" texto="As cobranças deste cliente aparecem aqui." />;
+  if (cobrancas.length === 0) return <Vazio titulo="Nenhuma cobrança" texto="As cobranças deste cliente aparecem aqui.">{avisoNaTela}{dialogos}</Vazio>;
 
   // "A faturar" não tem dado na API: a faixa fica como no Figma, com "—".
   const faixas: { chave: string; rotulo: string; valor: number | null }[] = [
@@ -72,6 +81,7 @@ export function AbaFinanceiro({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
 
   return (
     <div className={estilos.aba}>
+      {avisoNaTela}
       <section className={estilos.recebido} aria-label="Resumo financeiro">
         <div className={estilos.resumo}>
           <div className={estilos.tituloDoResumo}>
@@ -136,7 +146,7 @@ export function AbaFinanceiro({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
                   <button type="button" className={estilos.acao} aria-label={`Ver detalhes de ${c.descricao}`} onClick={() => setAberta(c.id)}><Eye size={16} {...ICONE} /></button>
                   {arquivo
                     ? <a className={estilos.acao} href={enderecoDoAnexo(arquivo)} download={arquivo.nome} aria-label={`Baixar ${arquivo.nome} de ${c.descricao}`}><Download size={16} {...ICONE} /></a>
-                    : <button type="button" className={estilos.acao} aria-label={`Baixar arquivo de ${c.descricao}`}><Download size={16} {...ICONE} /></button>}
+                    : <button type="button" className={estilos.acao} aria-label={`Baixar arquivo de ${c.descricao}`} aria-disabled="true" title="Nenhum arquivo anexado"><Download size={16} {...ICONE} /></button>}
                   <button type="button" className={`${estilos.acao} ${estilos.excluir}`} aria-label={`Excluir ${c.descricao}`} onClick={() => setExcluindo(cobranca)}><Trash2 size={16} {...ICONE} /></button>
                 </div>
               </li>;
@@ -145,8 +155,12 @@ export function AbaFinanceiro({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
         </div>
       </section>
 
-      {selecionada ? <DetalhesDaCobrancaModal cobranca={selecionada} aoExcluir={() => { setExcluindo(selecionada); setAberta(null); }} aoFechar={fecharDetalhes} /> : null}
-      {excluindo ? <ExcluirCobrancaPopup cobranca={excluindo} aoVoltar={() => setExcluindo(null)} aoConfirmar={() => setExcluindo(null)} /> : null}
+      {selecionada ? <DetalhesDaCobrancaModal cobranca={selecionada}
+        aoReceber={(lancamento) => { setAberta(null); setAviso(null); setJanela({ tipo: "receber", lancamento }); }}
+        aoExcluir={() => { setExcluindo(selecionada); setAberta(null); }} aoFechar={fecharDetalhes} /> : null}
+      {excluindo ? <ExcluirCobrancaPopup cobranca={excluindo} aoVoltar={() => setExcluindo(null)}
+        aoCancelarCobranca={(lancamento) => { setExcluindo(null); setAviso(null); setJanela({ tipo: "cancelar", lancamento }); }} /> : null}
+      {dialogos}
     </div>
   );
 }

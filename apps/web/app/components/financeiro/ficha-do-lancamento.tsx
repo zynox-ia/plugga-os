@@ -368,7 +368,7 @@ function LinhaDoTempoDoLancamento({ l, hoje }: { l: Lancamento; hoje: string }) 
 }
 
 /** Cancelar (ou recusar a conta aberta) pede o motivo, que fica na linha do tempo. */
-function MotivoDoCancelamento({ codigo, aoVoltar, aoConfirmar }: { codigo: string; aoVoltar: () => void; aoConfirmar: (motivo: string) => Promise<boolean> }) {
+export function MotivoDoCancelamento({ codigo, aoVoltar, aoConfirmar }: { codigo: string; aoVoltar: () => void; aoConfirmar: (motivo: string) => Promise<boolean> }) {
   const [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);

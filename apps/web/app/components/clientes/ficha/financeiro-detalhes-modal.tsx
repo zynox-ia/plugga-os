@@ -1,6 +1,8 @@
 "use client";
 
+import type { Lancamento } from "@plugga/shared";
 import { Banknote, CircleCheck, Download, FileText, Trash2 } from "lucide-react";
+import { useState } from "react";
 
 import { valorEmReais } from "../../../lib/compras";
 import { ModalPadrao, estilosDoModal } from "../base/modal-padrao";
@@ -20,13 +22,20 @@ import estilos from "./financeiro-detalhes.module.css";
 import folha from "./folha-mobile.module.css";
 
 /** Modal "Detalhes da cobrança" (Figma 336:345179 desktop, 336:345925 mobile). */
-export function DetalhesDaCobrancaModal({ cobranca, aoExcluir, aoFechar }: {
+export function DetalhesDaCobrancaModal({ cobranca, aoReceber, aoExcluir, aoFechar }: {
   cobranca: Cobranca;
+  aoReceber: (lancamento: Lancamento) => void;
   aoExcluir: () => void;
   aoFechar: () => void;
 }) {
   const { resumo: c, detalhe } = cobranca;
   const situacao = situacaoDaCobranca(c);
+  const [erro, setErro] = useState<string | null>(null);
+  const forma = c.forma ?? detalhe?.forma;
+  function marcarComoPaga() {
+    if (detalhe?.acoesPermitidas.includes("registrar_recebimento")) aoReceber(detalhe);
+    else setErro("Para registrar o recebimento, a cobrança precisa estar com o boleto gerado ou enviada no Financeiro.");
+  }
   const prazo = textoDoPrazo(c);
   const arquivo = arquivoParaBaixar(detalhe);
   // O histórico da API vem do mais recente ao mais antigo; a tela conta do primeiro ao último.
@@ -47,10 +56,9 @@ export function DetalhesDaCobrancaModal({ cobranca, aoExcluir, aoFechar }: {
         </button>
           {arquivo
             ? <a className={`${estilosDoModal.secundario} ${estilos.secundario}`} href={enderecoDoAnexo(arquivo)} download={arquivo.nome}><Download size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Baixar {ROTULO_DO_ANEXO[arquivo.tipo] ?? "arquivo"}</a>
-            : <button type="button" className={`${estilosDoModal.secundario} ${estilos.secundario}`}><Download size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Baixar boleto</button>}
-          {/* O recebimento pede conta corrente e data, que o Figma não desenha: sem ação por enquanto. */}
+            : <button type="button" className={`${estilosDoModal.secundario} ${estilos.secundario}`} aria-disabled="true" title="Nenhum arquivo anexado"><Download size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Baixar boleto</button>}
           {situacao !== "paga"
-            ? <button type="button" className={`${estilosDoModal.primario} ${estilos.primario}`}><CircleCheck size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Marcar como paga</button>
+            ? <button type="button" className={`${estilosDoModal.primario} ${estilos.primario}`} onClick={marcarComoPaga}><CircleCheck size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Marcar como paga</button>
             : null}
       </>}
     >
@@ -68,7 +76,7 @@ export function DetalhesDaCobrancaModal({ cobranca, aoExcluir, aoFechar }: {
 
         <dl className={estilos.dados}>
           <div><dt>Vencimento</dt><dd>{diaLegivel(c.vencimento)}</dd></div>
-          <div><dt>Forma de pagamento</dt><dd>{detalhe?.forma ? ROTULO_DA_FORMA[detalhe.forma] : "—"}</dd></div>
+          <div><dt>Forma de pagamento</dt><dd>{forma ? ROTULO_DA_FORMA[forma] : "—"}</dd></div>
           <div><dt>Contrato</dt><dd>—</dd></div>
           <div><dt>Parcela</dt><dd>—</dd></div>
         </dl>
@@ -76,10 +84,12 @@ export function DetalhesDaCobrancaModal({ cobranca, aoExcluir, aoFechar }: {
         <section className={estilos.linhaDigitavel} aria-label="Linha digitável do boleto">
           <div>
             <span>Linha digitável do boleto</span>
-            <button type="button"><FileText size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />Copiar</button>
+            <button type="button" aria-disabled="true" title="Sem linha digitável"><FileText size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />Copiar</button>
           </div>
           <strong>—</strong>
         </section>
+
+        {erro ? <p className={estilos.erro} role="alert">{erro}</p> : null}
 
         {historico.length ? <section className={estilos.historico} aria-labelledby="historico-da-cobranca">
           <h3 id="historico-da-cobranca">Histórico</h3>

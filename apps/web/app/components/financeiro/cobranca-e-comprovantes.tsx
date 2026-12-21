@@ -25,12 +25,14 @@ type Cliente = ClientesDoFinanceiroResposta["itens"][number];
  * as UCs dentro (F3) e o valor digitado com a sugestão do último mês (F4). A
  * repetida é recusada com o código da existente, que a tela oferece abrir.
  */
-export function NovaCobranca({ opcoes, aoCancelar, aoSalvar, aoAbrirExistente }: {
+export function NovaCobranca({ opcoes, aoCancelar, aoSalvar, aoAbrirExistente, clienteInicial = null }: {
   opcoes: OpcoesDoFinanceiro; aoCancelar: () => void; aoSalvar: (l: Lancamento) => void; aoAbrirExistente: (id: string) => void;
+  /** Cliente já escolhido ao abrir (ficha do CRM); pode ser trocado no campo. */
+  clienteInicial?: Cliente | null;
 }) {
   const hoje = hojeEmManaus();
-  const [campos, setCampos] = useState<CamposDaCobranca>(() => cobrancaVazia(hoje));
-  const [cliente, setCliente] = useState<Cliente | null>(null);
+  const [campos, setCampos] = useState<CamposDaCobranca>(() => ({ ...cobrancaVazia(hoje), ...(clienteInicial ? { clientId: clienteInicial.id, ucIds: clienteInicial.ucs.map((u) => u.id) } : {}) }));
+  const [cliente, setCliente] = useState<Cliente | null>(clienteInicial);
   const [busca, setBusca] = useState("");
   const [achados, setAchados] = useState<Cliente[] | null>(null);
   const [sugestao, setSugestao] = useState<SugestaoDeCobrancaResposta | null>(null);

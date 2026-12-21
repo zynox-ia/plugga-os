@@ -171,6 +171,9 @@
 .excluir:hover:not(:disabled) { color: #b42318; background: #fdecea; }
 
 /* ---------- Carregando, vazio e erro ---------- */
+.aviso,
+.erroDoPopup { margin: 0; color: #b42318; font-size: 13px; font-weight: 400; line-height: 15.6px; }
+.erroDoPopup { text-align: center; }
 
 .esqueleto { height: 152px; border-radius: 16px; background: linear-gradient(90deg, #e9f0f0 0%, #f7fbfb 50%, #e9f0f0 100%); background-size: 200% 100%; animation: brilho 1.4s ease-in-out infinite; }
 .esqueleto[data-alto] { height: 263px; }
