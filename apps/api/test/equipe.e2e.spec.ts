@@ -15,6 +15,7 @@ import { SessionCache } from "../src/core/auth/session-cache";
 import { SessionLookupRepository } from "../src/core/auth/session-lookup.repository";
 import { EmailPort } from "../src/email/email.port";
 import { AuthRepository } from "../src/auth/auth.repository";
+import { PerfilRepository } from "../src/auth/perfil.repository";
 import { ClientesService } from "../src/clientes/clientes.service";
 import {
   CapturingEmailPort,
@@ -62,6 +63,8 @@ describe("equipe e acessos no modelo de 4 papéis (e2e, armazenamento em memóri
     .useValue(new InMemoryMfaRepository(store))
     .overrideProvider(AuthRepository)
       .useValue(new InMemoryAuthRepository(store))
+      .overrideProvider(PerfilRepository)
+      .useValue({ lerFoto: async (id: string) => (id === pessoas.vendedor?.id ? null : { tipo: "image/png", bytes: Buffer.from("foto") }) })
       .overrideProvider(SessionLookupRepository)
       .useValue(new InMemorySessionLookup(store))
       .overrideProvider(EmailPort)
@@ -261,6 +264,19 @@ describe("equipe e acessos no modelo de 4 papéis (e2e, armazenamento em memóri
       await agente.post(`/equipe/${convite.body.id}/cancelar-convite`).send({}).expect(200);
       await agente.post(`/equipe/${convite.body.id}/cancelar-convite`).send({}).expect(404);
       await agente.post(`/equipe/${pessoas.vendedor!.id}/cancelar-convite`).send({}).expect(409);
+    });
+
+    it("a foto segue a lista: quem a pessoa não vê, ou não tem foto, responde 404", async () => {
+      const gerente = await como("gerente");
+      const foto = await gerente.get(`/equipe/${pessoas.comprador!.id}/foto`).expect(200);
+      expect(foto.headers["content-type"]).toContain("image/png");
+      expect(foto.headers["cache-control"]).toContain("private");
+      await gerente.get(`/equipe/${pessoas.vendedor!.id}/foto`).expect(404);
+      await gerente.get(`/equipe/${pessoas.desenvolvedor!.id}/foto`).expect(404);
+      const admin = await como("admin");
+      await admin.get(`/equipe/${pessoas.vendedor!.id}/foto`).expect(404);
+      await (await como("vendedor")).get(`/equipe/${pessoas.comprador!.id}/foto`).expect(404);
+      await request(app.getHttpServer()).get(`/equipe/${pessoas.comprador!.id}/foto`).expect(401);
     });
 
     it("gerente não concede ação que ele mesmo não tem", async () => {

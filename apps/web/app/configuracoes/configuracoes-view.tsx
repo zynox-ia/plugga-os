@@ -10,6 +10,7 @@ import { ShellCard } from "../components/plugga-shell";
 import { configuracoesParaAcesso, type SecaoConfiguracao } from "../lib/organizacao";
 import { useSessionUser } from "../lib/use-session-user";
 import estilos from "./casca.module.css";
+import { EquipeSemPermissao } from "./equipe-sem-permissao";
 import { EquipeView } from "./equipe-view";
 import { IntegracoesView } from "./integracoes-view";
 import { NotificacoesView } from "./notificacoes-view";
@@ -66,6 +67,8 @@ export function ConfiguracoesView({ abaInicial, equipeInicial }: { abaInicial?: 
     );
   }
 
+  // Quem abre o endereço da Equipe sem gerir ninguém vê o porquê, em vez de cair no Perfil sem explicação.
+  const semEquipe = (ativa ?? pedida) === "equipe" && secao.id !== "equipe";
   const IconeDaSecao = ICONE_DA_SECAO[secao.id];
   return (
     <EntradaDeTela className={`config-layout ${estilos.pagina}`} coreografia="tela" alvos={ALVOS_DA_TELA}>
@@ -78,10 +81,10 @@ export function ConfiguracoesView({ abaInicial, equipeInicial }: { abaInicial?: 
         <nav className={estilos.abas} data-abas="" aria-label="Seções de configuração" role="tablist">
           {visiveis.map((item, indice) => {
             const Icone = ICONE_DA_SECAO[item.id];
-            const selecionado = item === secao;
+            const selecionado = item === secao && !semEquipe;
             return (
               <button key={item.id} type="button" role="tab" id={`config-aba-${item.id}`} aria-controls={`config-painel-${item.id}`} aria-selected={selecionado}
-                tabIndex={selecionado ? 0 : -1} className={estilos.aba} onClick={() => trocarAba(indice)}
+                tabIndex={item === secao ? 0 : -1} className={estilos.aba} onClick={() => trocarAba(indice)}
                 onKeyDown={(evento) => {
                   const proximo = evento.key === "ArrowRight" ? (indice + 1) % visiveis.length
                     : evento.key === "ArrowLeft" ? (indice - 1 + visiveis.length) % visiveis.length
@@ -121,9 +124,10 @@ export function ConfiguracoesView({ abaInicial, equipeInicial }: { abaInicial?: 
         </Popover.Root>
       </header>
 
-      <div className={secao.id === "equipe" ? "equipe-layout" : estilos.painel} role="tabpanel" id={`config-painel-${secao.id}`} aria-label={secao.label} tabIndex={0}>
-        <PainelDeEntrada key={secao.id}>
-          {secao.id === "perfil" ? <PerfilView />
+      <div className={estilos.painel} role="tabpanel" id={`config-painel-${secao.id}`} aria-label={semEquipe ? "Equipe" : secao.label} tabIndex={0}>
+        <PainelDeEntrada key={semEquipe ? "sem-equipe" : secao.id}>
+          {semEquipe ? <EquipeSemPermissao aoVoltar={() => trocarAba(0)} />
+            : secao.id === "perfil" ? <PerfilView />
             : secao.id === "seguranca" ? <SegurancaDaContaView />
             : secao.id === "notificacoes" ? <NotificacoesView />
             : secao.id === "equipe" ? <EquipeView inicial={equipe} aoCarregar={setEquipe} />

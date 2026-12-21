@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Header, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Query, StreamableFile, UseGuards } from "@nestjs/common";
 import { SkipThrottle, ThrottlerGuard } from "@nestjs/throttler";
 import {
   consultaDaEquipeSchema,
@@ -16,6 +16,7 @@ import {
   type ReativacaoDeMembro,
 } from "@plugga/shared";
 
+import { NaoEncontrado } from "../common/errors/dominio";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { Authenticated } from "../core/auth/access.decorators";
 import type { AuthPrincipal } from "../core/auth/auth.types";
@@ -23,6 +24,7 @@ import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
 import { EquipeService } from "./equipe.service";
+import { PerfilRepository } from "./perfil.repository";
 
 /**
  * Equipe e acessos no modelo de 4 papéis.
@@ -34,7 +36,10 @@ import { EquipeService } from "./equipe.service";
 @Authenticated()
 @Controller("equipe")
 export class EquipeController {
-  constructor(@Inject(EquipeService) private readonly service: EquipeService) {}
+  constructor(
+    @Inject(EquipeService) private readonly service: EquipeService,
+    @Inject(PerfilRepository) private readonly perfis: PerfilRepository,
+  ) {}
 
   // Leitura refeita a cada filtro da tela: fica fora do throttle, que é das mutações.
   @Get()
@@ -45,6 +50,18 @@ export class EquipeController {
     @CurrentPrincipal() principal: AuthPrincipal,
   ): Promise<ListaDaEquipe> {
     return this.service.listar(principal, consulta);
+  }
+
+  @Get(":id/foto")
+  @SkipThrottle()
+  @UseGuards(SessionAuthGuard)
+  @Header("Cache-Control", "private, max-age=86400")
+  @Header("X-Content-Type-Options", "nosniff")
+  async foto(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<StreamableFile> {
+    await this.service.conferirVisivel(principal, id);
+    const foto = await this.perfis.lerFoto(id);
+    if (!foto) throw new NaoEncontrado("Sem foto no perfil.");
+    return new StreamableFile(foto.bytes, { type: foto.tipo, disposition: "inline" });
   }
 
   @Post("convites")

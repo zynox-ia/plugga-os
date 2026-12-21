@@ -1839,6 +1839,16 @@
     ]
   },
   {
+    "metodo": "GET",
+    "caminho": "/equipe/:id/foto",
+    "controller": "EquipeController.foto",
+    "acesso": "authenticated",
+    "papeis": [],
+    "guards": [
+      "SessionAuthGuard"
+    ]
+  },
+  {
     "metodo": "POST",
     "caminho": "/equipe/:id/reativar",
     "controller": "EquipeController.reativar",

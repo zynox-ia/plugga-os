@@ -265,13 +265,14 @@ export const ROTAS_FORA_DO_MENU: Processo[] = [
 /** Como cada papel aparece na tela. */
 export const ROTULO_DO_PAPEL: Record<PapelDaEquipe, string> = {
   desenvolvedor: "Desenvolvedor",
-  admin: "Admin",
-  gerente: "Gerente",
-  membro: "Membro",
+  admin: "Administrador",
+  gerente: "Gestor",
+  membro: "Colaborador",
+  leitura: "Leitura",
 };
 
 /** Degraus da escada, do menor para o maior. */
-const DEGRAUS: readonly PapelDaEquipe[] = ["membro", "gerente", "admin", "desenvolvedor"];
+const DEGRAUS: readonly PapelDaEquipe[] = ["leitura", "membro", "gerente", "admin", "desenvolvedor"];
 
 /**
  * Configurações: o que se ajusta uma vez, não o que se usa todo dia. Entra

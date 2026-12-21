@@ -1,503 +1,266 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  papelDoAcesso,
-  type Acesso,
-  type ListaDaEquipe,
-  type MembroDaEquipe,
-} from "@plugga/shared";
+import { Archive, ArrowLeft, CircleAlert, CircleCheck, Ellipsis, Eye, Mail, Pencil, Search, Send, ShieldCheck, Trash2, UserPlus, UserRoundCheck, Users, X, type LucideIcon } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { papelDoAcesso, type ListaDaEquipe, type MembroDaEquipe } from "@plugga/shared";
 
-import { ShellCard, ShellTable } from "../components/plugga-shell";
-import { PaginacaoDaLista } from "../components/pipelines/paginacao-da-lista";
-import {
-  Badge,
-  Button,
-  Dialog,
-  DropdownMenu,
-  Heading,
-  IconCopy,
-  IconEdit,
-  IconEye,
-  IconReset,
-  IconSave,
-  IconSend,
-  IconSearch,
-  IconTrash,
-  IconUser,
-  IconUserPlus,
-  TextField,
-} from "../components/ui";
+import { MenuDeAcoes, type ItemDoMenu } from "../components/clientes/base/menu-de-acoes";
+import { areasDoAcesso, contarPapel, filtrarEquipe, haQuanto, PAPEIS, pessoas, quando, resumoDaEquipe, validadeDoConvite, type FiltroDaEquipe } from "../lib/equipe";
 import { ROTULO_DO_PAPEL } from "../lib/organizacao";
-import { DetalhesDoMembro } from "./equipe-detalhes-do-membro";
-import { EditorDeAcesso } from "./equipe-editor-de-acesso";
-import { AvatarMembro, DepartamentosDaEquipe, PapelBadge } from "./equipe-partes";
-import { STATUS_LABEL, STATUS_TOM } from "./equipe-rotulos";
+import { AcessoDaPessoa } from "./equipe-acesso";
+import { ConvidarPessoa, EditarPessoa, FichaDaPessoa, PopupDePerigo } from "./equipe-modais";
+import { FotoDaPessoa, pedirEquipe, SeloDaPessoa, textoDoErro, traco, useCelular, type Rascunho } from "./equipe-partes";
+import estilos from "./equipe.module.css";
+import { Notificacao, type DadosDaNotificacao } from "./notificacao";
+import { Aviso, Cartao, IconeDoBotao } from "./pecas";
+import pecas from "./pecas.module.css";
+
+type Janela =
+  | { tipo: "convidar" }
+  | { tipo: "ficha"; id: string }
+  | { tipo: "editar"; id: string }
+  | { tipo: "remover"; id: string };
+
+const FILTROS: readonly { valor: FiltroDaEquipe; rotulo: string; icone: LucideIcon }[] = [
+  { valor: "todos", rotulo: "Todos", icone: Users },
+  { valor: "ativos", rotulo: "Ativos", icone: CircleCheck },
+  { valor: "convites", rotulo: "Convites", icone: Mail },
+  { valor: "inativos", rotulo: "Inativos", icone: Archive },
+];
+const VAZIO: Record<FiltroDaEquipe, string> = {
+  todos: "Ninguém na equipe ainda.",
+  ativos: "Nenhuma pessoa ativa.",
+  convites: "Nenhum convite pendente.",
+  inativos: "Nenhuma pessoa inativa.",
+};
+/** A busca só aparece quando a lista deixa de caber num olhar. */
+const PESSOAS_PARA_BUSCAR = 9;
 
 /**
- * Equipe e acessos, no modelo de 4 papéis: membro ou gerente por departamento,
- * admin ou desenvolvedor na plataforma.
- *
- * O que aparece aqui é o que o servidor disse que a pessoa pode fazer
- * (`escopo`, `podeEditar`, `podeDesativar`, `podeReenviarConvite`). A tela não
- * recalcula a escada: se recalculasse, um dia mostraria um botão que a API
- * recusa — ou esconderia um que ela aceitaria.
+ * Configurações → Equipe (Figma 04A e 04B). O que cada pessoa pode aqui vem do servidor (`escopo`, `podeEditar`…):
+ * a tela não recalcula a escada, para não mostrar um botão que a API recusa.
  */
-
-const ITENS_POR_PAGINA = 7;
-
-const ACESSO_VAZIO: Acesso = { plataforma: null, departamentos: [] };
-
-type Formulario =
-  | { modo: "convite"; nome: string; email: string; acesso: Acesso }
-  | { modo: "edicao"; membro: MembroDaEquipe; acesso: Acesso };
-
-async function mensagemDeErro(resposta: Response): Promise<string> {
-  try {
-    const corpo = (await resposta.json()) as {
-      mensagem?: string;
-      message?: string;
-      detalhes?: Array<{ campo: string; problema: string }>;
-    };
-    if (corpo.detalhes?.length) {
-      return corpo.detalhes.map((detalhe) => `${detalhe.campo}: ${detalhe.problema}`).join("; ");
-    }
-    return corpo.mensagem ?? corpo.message ?? `Falha (${resposta.status}).`;
-  } catch {
-    return `Falha (${resposta.status}).`;
-  }
-}
-
-export function EquipeView({
-  inicial,
-  aoCarregar,
-}: {
-  inicial: ListaDaEquipe | null;
-  aoCarregar?: (lista: ListaDaEquipe) => void;
-}) {
-  const [dados, setDados] = useState<ListaDaEquipe | null>(inicial);
-  const [carregando, setCarregando] = useState(inicial === null);
+export function EquipeView({ inicial, aoCarregar }: { inicial: ListaDaEquipe | null; aoCarregar?: (lista: ListaDaEquipe) => void }) {
+  const [dados, setDados] = useState(inicial);
   const [erro, setErro] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
-  const [salvando, setSalvando] = useState(false);
-  const [erroModal, setErroModal] = useState<string | null>(null);
-  const [formulario, setFormulario] = useState<Formulario | null>(null);
-  const [membroVisualizado, setMembroVisualizado] = useState<MembroDaEquipe | null>(null);
-  const [membroParaConfirmar, setMembroParaConfirmar] = useState<{
-    membro: MembroDaEquipe;
-    tipo: "desativar" | "remover";
-  } | null>(null);
+  const [filtro, setFiltro] = useState<FiltroDaEquipe>("todos");
   const [busca, setBusca] = useState("");
-  const [pagina, setPagina] = useState(1);
+  const [janela, setJanela] = useState<Janela | null>(null);
+  const [rascunho, setRascunho] = useState<Rascunho | null>(null);
+  const [cancelando, setCancelando] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const [notificacao, setNotificacao] = useState<DadosDaNotificacao | null>(null);
+  const celular = useCelular();
+  const fecharNotificacao = useCallback(() => setNotificacao(null), []);
 
   const carregar = useCallback(async () => {
-    setCarregando(true);
-
     try {
-      const resposta = await fetch("/api/equipe", { cache: "no-store" });
-      if (!resposta.ok) {
-        setErro(await mensagemDeErro(resposta));
-        setDados(null);
-        return;
-      }
-      setErro(null);
-      const lista = (await resposta.json()) as ListaDaEquipe;
+      const lista = await pedirEquipe<ListaDaEquipe>("", "GET");
       setDados(lista);
+      setErro(null);
       aoCarregar?.(lista);
-    } catch {
-      setErro("Não foi possível falar com o servidor.");
-      setDados(null);
-    } finally {
-      setCarregando(false);
+    } catch (falha) {
+      setErro(textoDoErro(falha));
     }
   }, [aoCarregar]);
 
-  // A página já entrega a lista; só busca aqui quando ela não veio (sem acesso
-  // ou API indisponível), para a tela mostrar o erro com a mensagem da API.
+  // A página já entrega a lista; só busca aqui quando ela não veio.
+  useEffect(() => { if (inicial === null) void carregar(); }, [carregar, inicial]);
+
+  // Trocar de página dentro da aba volta para o começo dela.
+  const topo = useRef<HTMLDivElement>(null);
+  const editandoAcesso = rascunho !== null;
+  const paginaDeAntes = useRef(editandoAcesso);
   useEffect(() => {
-    if (inicial === null) void carregar();
-  }, [carregar, inicial]);
-
-  useEffect(() => {
-    setPagina(1);
-  }, [busca]);
-
-  const membrosFiltrados = useMemo(() => {
-    if (!dados) return [];
-    const termo = busca.trim().toLowerCase();
-    if (!termo) return dados.membros;
-    return dados.membros.filter(
-      (m) =>
-        m.name.toLowerCase().includes(termo) ||
-        m.email.toLowerCase().includes(termo)
-    );
-  }, [dados, busca]);
-
-  const totalMembros = membrosFiltrados.length;
-  const totalPaginas = Math.max(1, Math.ceil(totalMembros / ITENS_POR_PAGINA));
-  const paginaAtual = Math.min(pagina, totalPaginas);
-  const inicioIndice = (paginaAtual - 1) * ITENS_POR_PAGINA;
-  const fimIndice = Math.min(inicioIndice + ITENS_POR_PAGINA, totalMembros);
-  const membrosPaginados = useMemo(() => {
-    return membrosFiltrados.slice(inicioIndice, fimIndice);
-  }, [membrosFiltrados, inicioIndice, fimIndice]);
-
-  async function enviar(): Promise<void> {
-    if (!formulario) return;
-    setSalvando(true);
-    setErro(null);
-    setErroModal(null);
-    setAviso(null);
-
-    const requisicao =
-      formulario.modo === "convite"
-        ? fetch("/api/equipe/convites", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ email: formulario.email, name: formulario.nome, acesso: formulario.acesso }),
-          })
-        : fetch(`/api/equipe/${formulario.membro.id}/acesso`, {
-            method: "PUT",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ acesso: formulario.acesso }),
-          });
-
-    try {
-      const resposta = await requisicao;
-      if (!resposta.ok) {
-        setErroModal(await mensagemDeErro(resposta));
-        if (formulario.modo === "convite") await carregar();
-        return;
-      }
-      setAviso(formulario.modo === "convite" ? "Convite enviado." : "Acesso atualizado.");
-      setFormulario(null);
-      await carregar();
-    } catch {
-      setErroModal("Não foi possível falar com o servidor.");
-    } finally {
-      setSalvando(false);
-    }
-  }
-
-  async function acaoNoMembro(membro: MembroDaEquipe, acao: "desativar" | "remover" | "reenviar-convite"): Promise<boolean> {
-    setSalvando(true);
-    setErro(null);
-    setAviso(null);
-    try {
-      const resposta = await fetch(`/api/equipe/${membro.id}/${acao}`, { method: "POST" });
-      if (!resposta.ok) {
-        setErro(await mensagemDeErro(resposta));
-        return false;
-      }
-      setAviso(acao === "desativar" ? `${membro.name} foi desativado.` : acao === "remover" ? "Membro removido." : membro.status === "invited" ? "Convite reenviado." : "Link de acesso enviado.");
-      setMembroVisualizado(null);
-      await carregar();
-      return true;
-    } catch {
-      setErro("Não foi possível falar com o servidor.");
-      return false;
-    } finally {
-      setSalvando(false);
-    }
-  }
-
-  async function copiarEmail(membro: MembroDaEquipe): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(membro.email);
-      setAviso(`E-mail de ${membro.name} copiado.`);
-    } catch {
-      setErro("Falha ao copiar o e-mail.");
-    }
-  }
-
-  async function confirmarAcao(): Promise<void> {
-    if (!membroParaConfirmar) return;
-    const { membro, tipo } = membroParaConfirmar;
-    if (await acaoNoMembro(membro, tipo)) setMembroParaConfirmar(null);
-  }
-
-  if (carregando && !dados) {
-    return (
-      <ShellCard className="panel-card">
-        <p className="card-note">Carregando equipe…</p>
-      </ShellCard>
-    );
-  }
+    if (paginaDeAntes.current === editandoAcesso) return;
+    paginaDeAntes.current = editandoAcesso;
+    topo.current?.scrollIntoView({ block: "start" });
+  }, [editandoAcesso]);
 
   if (!dados) {
+    return erro
+      ? <div className={estilos.pagina}><Aviso tom="erro" titulo="A equipe não carregou">{erro}</Aviso><button type="button" className={`${pecas.botao} ${pecas.secundario}`} onClick={() => void carregar()}>Tentar de novo</button></div>
+      : <p className={pecas.estado}>Carregando equipe…</p>;
+  }
+
+  const { membros, escopo } = dados;
+  const membro = janela && "id" in janela ? membros.find((item) => item.id === janela.id) : undefined;
+  const fechar = () => setJanela(null);
+  const avisar = async (aviso: DadosDaNotificacao) => { setNotificacao(aviso); await carregar(); };
+
+  async function reenviar(alvo: MembroDaEquipe) {
+    setOcupado(alvo.id);
+    try {
+      await pedirEquipe(`/${alvo.id}/reenviar-convite`, "POST");
+      await avisar(alvo.status === "invited"
+        ? { titulo: "Convite enviado", texto: `${alvo.email} recebe o link por e-mail.` }
+        : { titulo: "Link enviado", texto: `${alvo.email} recebe um link para criar outra senha.` });
+    } catch (falha) {
+      await avisar({ tom: "erro", titulo: "O e-mail não saiu", texto: textoDoErro(falha) });
+    } finally {
+      setOcupado(null);
+    }
+  }
+
+  async function cancelarConvite(alvo: MembroDaEquipe) {
+    setOcupado(alvo.id);
+    try {
+      await pedirEquipe(`/${alvo.id}/cancelar-convite`, "POST");
+      setCancelando(null);
+      await avisar({ titulo: "Convite cancelado", texto: `O link de ${alvo.email} não funciona mais.` });
+    } catch (falha) {
+      setCancelando(null);
+      await avisar({ tom: "erro", titulo: "O convite não foi cancelado", texto: textoDoErro(falha) });
+    } finally {
+      setOcupado(null);
+    }
+  }
+
+  if (rascunho) {
     return (
-      <ShellCard className="panel-card">
-        <div className="card-heading">
-          <div>
-            <span className="eyebrow">Equipe</span>
-            <h2>Sem acesso a esta área</h2>
-          </div>
-        </div>
-        <p className="card-note">{erro ?? "Gerir equipe é do gerente de um departamento, do admin ou do desenvolvedor."}</p>
-      </ShellCard>
+      <div ref={topo} className={estilos.pagina}>
+        <AcessoDaPessoa rascunho={rascunho} aoMudar={setRascunho}
+          aoVoltar={() => { setRascunho(null); setJanela({ tipo: rascunho.membro.status === "invited" ? "editar" : "ficha", id: rascunho.membro.id }); }}
+          aoConcluir={(aviso) => { setRascunho(null); void avisar(aviso); }} />
+      </div>
     );
   }
 
-  const escopo = dados.escopo;
+  const abrirAcesso = (alvo: MembroDaEquipe, extra: Partial<Rascunho> = {}) => {
+    setJanela(null);
+    setRascunho({ membro: alvo, nome: alvo.name, acesso: alvo.acesso, reativar: false, ...extra });
+  };
+
+  const itensDe = (alvo: MembroDaEquipe): ItemDoMenu[] => alvo.status === "invited" ? [
+    { rotulo: "Reenviar convite", icone: Mail, aoEscolher: () => void reenviar(alvo), desabilitado: !alvo.podeReenviarConvite },
+    { rotulo: "Editar papel e áreas", icone: Pencil, aoEscolher: () => setJanela({ tipo: "editar", id: alvo.id }), desabilitado: !alvo.podeEditar },
+    { rotulo: "Cancelar convite", icone: X, perigo: true, divisorAntes: true, aoEscolher: () => setCancelando(alvo.id), desabilitado: !alvo.podeCancelarConvite },
+  ] : [
+    { rotulo: "Ver detalhes", icone: Eye, aoEscolher: () => setJanela({ tipo: "ficha", id: alvo.id }) },
+    ...(alvo.podeEditar && alvo.status === "active" ? [{ rotulo: "Editar membro", icone: Pencil, aoEscolher: () => setJanela({ tipo: "editar", id: alvo.id }) }] : []),
+    ...(alvo.podeReenviarConvite ? [{ rotulo: "Enviar link de nova senha", icone: Send, aoEscolher: () => void reenviar(alvo) }] : []),
+    ...(alvo.podeReativar ? [{ rotulo: "Reativar membro", icone: UserRoundCheck, aoEscolher: () => setJanela({ tipo: "ficha", id: alvo.id }) }] : []),
+    ...(alvo.podeRemover ? [{ rotulo: "Remover da equipe", icone: Trash2, perigo: true, divisorAntes: true, aoEscolher: () => setJanela({ tipo: "remover", id: alvo.id }) }] : []),
+  ];
+
+  const visiveis = filtrarEquipe(membros, filtro, busca);
   return (
-    <div className="stack equipe-layout">
-      <ShellCard className="table-card equipe-card">
-        <div className="card-heading">
-          <div>
-            <span className="eyebrow">Configurações</span>
-            <h2>Equipe e Acessos</h2>
-          </div>
-          <div className="equipe-heading-actions">
-            <div className="equipe-busca">
-              <IconSearch className="equipe-busca-icon" />
-              <input
-                type="search"
-                className="equipe-busca-input"
-                placeholder="Filtrar por nome ou e-mail…"
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-                aria-label="Filtrar pessoas da equipe"
-              />
-            </div>
-            {escopo.podeConvidar ? (
-              <Button
-                variant="primary"
-                icon={<IconUserPlus />}
-                disabled={salvando}
-                onClick={() => { setErroModal(null); setFormulario({ modo: "convite", nome: "", email: "", acesso: ACESSO_VAZIO }); }}
-              >Novo Membro</Button>
-            ) : null}
-          </div>
-        </div>
-
-        {erro ? <p className="card-note auth-error">{erro}</p> : null}
-        {aviso ? <p className="card-note auth-success">{aviso}</p> : null}
-
-        <div className="equipe-rolagem" role="region" aria-label="Tabela da equipe" tabIndex={0}>
-        <ShellTable caption="Pessoas com acesso ao sistema">
-          <thead>
-            <tr>
-              <th>Pessoa</th>
-              <th>Papel</th>
-              <th>Departamentos</th>
-              <th>Situação</th>
-              <th>Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {membrosFiltrados.length === 0 ? (
-              <tr>
-                <td colSpan={5}>
-                  {busca.trim()
-                    ? `Nenhuma pessoa encontrada para "${busca}".`
-                    : "Nenhuma pessoa com acesso ao sistema."}
-                </td>
-              </tr>
-            ) : null}
-            {membrosPaginados.map((membro) => (
-              <tr key={membro.id}>
-                <td>
-                  <div className="equipe-membro">
-                    <AvatarMembro membro={membro} />
-                    <div className="equipe-membro-info">
-                      <strong className="equipe-membro-nome">{membro.name}</strong>
-                      <span className="equipe-membro-email">{membro.email}</span>
-                    </div>
-                  </div>
-                </td>
-                <td>
-                  <PapelBadge acesso={membro.acesso} />
-                </td>
-                <td>
-                  <DepartamentosDaEquipe acesso={membro.acesso} />
-                </td>
-                <td>
-                  <Badge tone={STATUS_TOM[membro.status]}>{STATUS_LABEL[membro.status]}</Badge>
-                </td>
-                <td>
-                  <div className="row-actions">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon={<IconEye />}
-                      iconOnly
-                      aria-label={`Ver detalhes de ${membro.name}`}
-                      onClick={() => setMembroVisualizado(membro)}
-                    />
-                    <DropdownMenu
-                      label={`Mais ações para ${membro.name}`}
-                      variant="icon"
-                      disabled={salvando}
-                      items={[
-                        {
-                          id: "alterar-acesso",
-                          label: "Mudar acesso",
-                          icon: <IconEdit />,
-                          disabled: !membro.podeEditar,
-                          onSelect: () => {
-                            setErroModal(null);
-                            setFormulario({ modo: "edicao", membro, acesso: membro.acesso });
-                          },
-                        },
-                        {
-                          id: "copiar-email",
-                          label: "Copiar e-mail",
-                          icon: <IconCopy />,
-                          onSelect: () => void copiarEmail(membro),
-                        },
-                        {
-                          id: "enviar-link",
-                          label: "Enviar link de acesso",
-                          icon: <IconReset />,
-                          disabled: !membro.podeReenviarConvite,
-                          onSelect: () => void acaoNoMembro(membro, "reenviar-convite"),
-                        },
-                        {
-                          id: "desativar",
-                          label: "Desativar acesso",
-                          icon: <IconTrash />,
-                          danger: true,
-                          disabled: !membro.podeDesativar,
-                          onSelect: () => { setErro(null); setMembroParaConfirmar({ membro, tipo: "desativar" }); },
-                        },
-                        {
-                          id: "remover",
-                          label: "Remover membro",
-                          icon: <IconTrash />,
-                          danger: true,
-                          disabled: !membro.podeRemover,
-                          onSelect: () => { setErro(null); setMembroParaConfirmar({ membro, tipo: "remover" }); },
-                        },
-                      ]}
-                    />
-                  </div>
-                </td>
-              </tr>
+    <div ref={topo} className={estilos.pagina}>
+      <Cartao icone={Users} titulo="Equipe" descricao={resumoDaEquipe(membros)} className={estilos.equipe} lado={(
+        <div className={estilos.controles}>
+          <div className={estilos.filtros} role="radiogroup" aria-label="Mostrar">
+            {FILTROS.map(({ valor, rotulo, icone: Icone }) => (
+              <label key={valor}>
+                <input type="radio" name="filtro-da-equipe" checked={filtro === valor} onChange={() => { setFiltro(valor); setCancelando(null); }} />
+                <Icone {...traco} size={15} /><span>{rotulo}</span>
+              </label>
             ))}
-          </tbody>
-        </ShellTable>
+          </div>
+          {escopo.podeConvidar ? <button type="button" className={`${pecas.botao} ${pecas.primario}`} onClick={() => setJanela({ tipo: "convidar" })}><IconeDoBotao icone={UserPlus} />Convidar pessoa</button> : null}
         </div>
-
-        {totalMembros > 0 ? (
-          <PaginacaoDaLista pagina={paginaAtual} totalItens={totalMembros} itensPorPagina={ITENS_POR_PAGINA} aoMudarPagina={setPagina} entidade="membros" />
+      )}>
+        {membros.length >= PESSOAS_PARA_BUSCAR ? (
+          <label className={estilos.busca}><Search {...traco} size={16} /><input type="search" value={busca} onChange={(evento) => setBusca(evento.target.value)} placeholder="Buscar por nome ou e-mail" aria-label="Buscar na equipe" /></label>
         ) : null}
-      </ShellCard>
-
-      {formulario ? (
-        <Dialog
-          title={formulario.modo === "convite" ? "Novo Membro" : "Editar Acesso"}
-          description={
-            formulario.modo === "convite"
-              ? "Cadastre uma nova pessoa e defina os acessos da conta."
-              : formulario.membro.email
-          }
-          icon={formulario.modo === "convite" ? <IconUserPlus /> : <IconEdit />}
-          onClose={() => {
-            setFormulario(null);
-            setErroModal(null);
-          }}
-          size="media"
-          footer={
-            <Button variant="primary" icon={formulario.modo === "convite" ? <IconSend /> : <IconSave />} loading={salvando} onClick={() => void enviar()}>
-              {formulario.modo === "convite" ? "Enviar convite" : "Salvar acesso"}
-            </Button>
-          }
-        >
-          <div className="ui-dialog-form">
-            {erroModal ? <p className="card-note auth-error">{erroModal}</p> : null}
-            {formulario.modo === "convite" ? (
-              <section className="ui-dialog-section">
-                <div className="ui-dialog-section-header">
-                  <Heading as="h3" icon={<IconUser />}>Dados da Pessoa</Heading>
-                  <p className="ui-dialog-section-desc">
-                    Identificação e e-mail corporativo para envio do convite de acesso.
-                  </p>
-                </div>
-                <div className="ui-dialog-grid">
-                  <TextField
-                    label="Nome completo"
-                    value={formulario.nome}
-                    required
-                    placeholder="Ex.: Ana Silva"
-                    onChange={(evento) => setFormulario({ ...formulario, nome: evento.target.value })}
-                  />
-                  <TextField
-                    label="E-mail corporativo"
-                    type="email"
-                    value={formulario.email}
-                    required
-                    placeholder="nome@empresa.com.br"
-                    onChange={(evento) => setFormulario({ ...formulario, email: evento.target.value })}
-                  />
-                </div>
-              </section>
-            ) : null}
-            <EditorDeAcesso
-              escopo={escopo}
-              valor={formulario.acesso}
-              onChange={(acesso) => setFormulario({ ...formulario, acesso })}
-            />
+        <div className={estilos.tabela} role="table" aria-label="Pessoas da equipe">
+          <div className={estilos.titulos} role="row">
+            {["Pessoa", "Papel", "Áreas", "Status", "Último acesso"].map((titulo) => <span key={titulo} role="columnheader">{titulo}</span>)}
+            <span role="columnheader"><span className={pecas.soLeitor}>Ações</span></span>
           </div>
-        </Dialog>
+          {visiveis.length === 0 ? <p className={estilos.vazio}>{busca.trim() ? "Ninguém com esse nome ou e-mail." : VAZIO[filtro]}</p> : null}
+          {visiveis.map((alvo) => (
+            <Linha key={alvo.id} membro={alvo} itens={itensDe(alvo)} ocupado={ocupado === alvo.id}
+              faixa={celular ? null : cancelando === alvo.id ? "cancelar" : filtro === "convites" && (alvo.podeReenviarConvite || alvo.podeCancelarConvite) ? "convite" : null}
+              aoAbrir={() => setJanela({ tipo: alvo.status === "invited" && alvo.podeEditar ? "editar" : "ficha", id: alvo.id })}
+              aoReenviar={() => void reenviar(alvo)} aoPedirCancelamento={() => setCancelando(alvo.id)} aoManter={() => setCancelando(null)} aoCancelar={() => void cancelarConvite(alvo)} />
+          ))}
+        </div>
+      </Cartao>
+
+      {filtro === "todos" ? (
+        <Cartao icone={ShieldCheck} titulo="Papéis" descricao="O que cada papel pode fazer nas áreas liberadas">
+          <ul className={estilos.papeis}>
+            {PAPEIS.map(({ papel, descricao }) => (
+              <li key={papel}><strong>{ROTULO_DO_PAPEL[papel]}</strong><p>{descricao}</p><span className={estilos.etiqueta}>{pessoas(contarPapel(membros, papel))}</span></li>
+            ))}
+          </ul>
+        </Cartao>
       ) : null}
 
-      {membroVisualizado ? (
-        <DetalhesDoMembro
-          membro={membroVisualizado}
-          onClose={() => setMembroVisualizado(null)}
-          onEditar={(membro) => {
-            setMembroVisualizado(null);
-            setErroModal(null);
-            setFormulario({ modo: "edicao", membro, acesso: membro.acesso });
-          }}
-          onCopiarEmail={copiarEmail}
-        />
+      {janela?.tipo === "convidar" ? (
+        <ConvidarPessoa escopo={escopo} aoFechar={fechar} aoConvidar={(email) => { fechar(); setFiltro("convites"); setBusca(""); void avisar({ titulo: "Convite enviado", texto: `${email} recebe o link por e-mail.` }); }}
+          aoFalharNoEnvio={(texto) => { fechar(); setFiltro("convites"); void avisar({ tom: "erro", titulo: "O e-mail não saiu", texto }); }} />
       ) : null}
+      {janela?.tipo === "ficha" && membro ? (
+        <FichaDaPessoa membro={membro} aoFechar={fechar} aoEditar={() => setJanela({ tipo: "editar", id: membro.id })} aoAjustarAcesso={(reativar) => abrirAcesso(membro, { reativar })}
+          aoConcluir={(aviso) => { fechar(); void avisar(aviso); }} aoAtualizar={(aviso) => void avisar(aviso)} />
+      ) : null}
+      {janela?.tipo === "editar" && membro ? (
+        <EditarPessoa membro={membro} escopo={escopo} aoFechar={fechar} aoAjustarAcesso={(nome, acesso) => abrirAcesso(membro, { nome, acesso })} aoConcluir={(aviso) => { fechar(); void avisar(aviso); }} />
+      ) : null}
+      {janela?.tipo === "remover" && membro ? (
+        <PopupDePerigo titulo={`Remover ${membro.name}?`} texto="A pessoa sai da lista e perde o acesso na hora. O histórico continua salvo. Para voltar, precisa de um convite novo." voltar="Manter na equipe" acao="Remover da equipe" icone={Trash2} aoVoltar={fechar}
+          aoConfirmar={async () => { await pedirEquipe(`/${membro.id}/remover`, "POST"); fechar(); void avisar({ titulo: "Pessoa removida", texto: `${membro.name} não tem mais acesso.` }); }} />
+      ) : null}
+      {celular && cancelando ? (() => {
+        const alvo = membros.find((item) => item.id === cancelando);
+        return alvo ? <PopupDePerigo titulo="Cancelar convite?" texto={`O link enviado para ${alvo.email} deixa de funcionar. Você pode convidar de novo depois.`} voltar="Manter convite" acao="Cancelar convite" icone={X} aoVoltar={() => setCancelando(null)} aoConfirmar={() => cancelarConvite(alvo)} /> : null;
+      })() : null}
+      <Notificacao dados={notificacao} aoFechar={fecharNotificacao} />
+    </div>
+  );
+}
 
-      {membroParaConfirmar ? (
-        <Dialog
-          title={membroParaConfirmar.tipo === "desativar" ? "Desativar Acesso" : "Remover Membro"}
-          description={membroParaConfirmar.membro.email}
-          icon={<IconTrash />}
-          variant="danger"
-          size="estreita"
-          cancelAutoFocus
-          onClose={() => setMembroParaConfirmar(null)}
-          footer={
-            <Button
-              variant="danger"
-              icon={<IconTrash />}
-              loading={salvando}
-              onClick={() => void confirmarAcao()}
-            >
-              {membroParaConfirmar.tipo === "desativar" ? "Desativar Acesso" : "Remover Membro"}
-            </Button>
-          }
-        >
-          <div className="ui-confirm-box">
-            {erro ? <p className="card-note auth-error">{erro}</p> : null}
-            <p className="ui-confirm-message">
-              Tem certeza de que deseja {membroParaConfirmar.tipo === "desativar" ? "desativar o acesso de" : "remover"} <strong>{membroParaConfirmar.membro.name}</strong>?
-            </p>
-            <div className="ui-confirm-alert">
-              A pessoa perderá o acesso ao sistema imediatamente e todas as sessões abertas serão encerradas no mesmo instante.
-            </div>
-            <div className="ui-confirm-details">
-              <div className="ui-confirm-row">
-                <span className="ui-confirm-label">Pessoa:</span>
-                <span className="ui-confirm-value">{membroParaConfirmar.membro.name}</span>
-              </div>
-              <div className="ui-confirm-row">
-                <span className="ui-confirm-label">E-mail:</span>
-                <span className="ui-confirm-value">{membroParaConfirmar.membro.email}</span>
-              </div>
-              <div className="ui-confirm-row">
-                <span className="ui-confirm-label">Papel atual:</span>
-                <span className="ui-confirm-value">{ROTULO_DO_PAPEL[papelDoAcesso(membroParaConfirmar.membro.acesso)]}</span>
-              </div>
-            </div>
+function Linha({ membro, itens, faixa, ocupado, aoAbrir, aoReenviar, aoPedirCancelamento, aoManter, aoCancelar }: {
+  membro: MembroDaEquipe;
+  itens: ItemDoMenu[];
+  faixa: "convite" | "cancelar" | null;
+  ocupado: boolean;
+  aoAbrir: () => void;
+  aoReenviar: () => void;
+  aoPedirCancelamento: () => void;
+  aoManter: () => void;
+  aoCancelar: () => void;
+}) {
+  const convite = membro.status === "invited";
+  const papel = ROTULO_DO_PAPEL[papelDoAcesso(membro.acesso)];
+  const areas = areasDoAcesso(membro.acesso);
+  return (
+    <div className={estilos.membro} role="rowgroup">
+      <div className={estilos.linha} role="row" data-convite={convite || undefined}>
+        <div className={estilos.pessoa} role="cell">
+          <FotoDaPessoa membro={membro} tamanho="linha" />
+          <div className={estilos.nome}>
+            {/* O nome abre a pessoa; a área de clique cobre a linha inteira. */}
+            <button type="button" className={estilos.abrir} aria-label={`${convite ? "Editar convite de" : "Ver detalhes de"} ${convite ? membro.email : membro.name}`} onClick={aoAbrir}>{convite ? membro.email : membro.name}</button>
+            <span suppressHydrationWarning>{convite ? membro.convite ? `Convite enviado ${haQuanto(membro.convite.enviadoEm)}` : "Convite sem link válido" : membro.tipo === "agente_ia" ? "Agente de IA" : membro.email}</span>
           </div>
-        </Dialog>
+        </div>
+        <span className={estilos.papel} role="cell">{papel}</span>
+        <span className={estilos.areas} role="cell" data-papel={papel}>{areas}</span>
+        <span className={estilos.situacao} role="cell"><SeloDaPessoa status={membro.status} /></span>
+        <span className={estilos.acesso} role="cell" suppressHydrationWarning>{membro.ultimoAcessoEm ? quando(membro.ultimoAcessoEm) : "—"}</span>
+        <span className={estilos.acoes} role="cell">
+          <MenuDeAcoes rotulo={`Ações de ${membro.name}`} itens={itens} gatilho={<button type="button" className={estilos.mais} aria-label={`Mais ações de ${convite ? membro.email : membro.name}`} disabled={ocupado}><Ellipsis {...traco} size={14} /></button>} />
+        </span>
+      </div>
+      {faixa === "convite" ? (
+        <div className={estilos.faixa}>
+          <span suppressHydrationWarning>{validadeDoConvite(membro.convite)}</span>
+          <div>
+            {membro.podeReenviarConvite ? <button type="button" className={estilos.texto} disabled={ocupado} onClick={aoReenviar}><Mail {...traco} size={20} />Reenviar convite</button> : null}
+            {membro.podeCancelarConvite ? <button type="button" className={estilos.texto} disabled={ocupado} onClick={aoPedirCancelamento}><X {...traco} size={20} />Cancelar convite</button> : null}
+          </div>
+        </div>
+      ) : faixa === "cancelar" ? (
+        <div className={estilos.faixa} data-tom="erro" role="alert">
+          <CircleAlert {...traco} size={18} />
+          <span><strong>Cancelar o convite de {membro.email}?</strong>O link enviado deixa de funcionar. Você pode convidar de novo depois.</span>
+          <div>
+            <button type="button" className={`${pecas.botao} ${pecas.secundario}`} disabled={ocupado} onClick={aoManter}><IconeDoBotao icone={ArrowLeft} />Manter convite</button>
+            <button type="button" className={`${pecas.botao} ${pecas.perigo}`} disabled={ocupado} onClick={aoCancelar}><IconeDoBotao icone={X} ocupado={ocupado} />Cancelar convite</button>
+          </div>
+        </div>
       ) : null}
     </div>
   );

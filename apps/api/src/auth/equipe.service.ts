@@ -102,6 +102,12 @@ export class EquipeService {
     return this.paraMembro(await this.ator(principal), registro);
   }
 
+  /** A foto segue a lista: quem a pessoa não vê responde como inexistente. */
+  async conferirVisivel(principal: AuthPrincipal, userId: string): Promise<void> {
+    const alvo = await this.repository.findUserById(userId);
+    if (!alvo || !this.enxerga(await this.ator(principal), alvo)) throw new NaoEncontrado("Pessoa não encontrada.");
+  }
+
   async convidar(principal: AuthPrincipal, convite: ConviteDaEquipe): Promise<MembroDaEquipe> {
     const ator = await this.ator(principal);
     this.exigeGestao(ator);
@@ -404,7 +410,7 @@ export class EquipeService {
       tipo: registro.tipo ?? "pessoa",
       acesso: registro.acesso,
       createdAt: registro.createdAt.toISOString(),
-      temFoto: Boolean(registro.fotoEm),
+      fotoEm: registro.fotoEm?.toISOString() ?? null,
       ultimoAcessoEm: registro.ultimoAcessoEm?.toISOString() ?? null,
       dispositivo: descreverNavegador(registro.navegador),
       duasEtapas: registro.duasEtapas ?? false,

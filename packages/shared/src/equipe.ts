@@ -51,7 +51,8 @@ export const membroDaEquipeSchema = z
     tipo: z.enum(["pessoa", "agente_ia"]).optional(),
     acesso: acessoSchema,
     createdAt: z.string().datetime(),
-    temFoto: z.boolean(),
+    /** Quando a foto mudou (versão do endereço); nulo sem foto. */
+    fotoEm: z.string().datetime().nullable(),
     /** Última vez que a pessoa usou o sistema, mesmo que a sessão já tenha acabado. */
     ultimoAcessoEm: z.string().datetime().nullable(),
     /** Navegador e sistema do último acesso, já em texto ("Chrome · Windows"). */
