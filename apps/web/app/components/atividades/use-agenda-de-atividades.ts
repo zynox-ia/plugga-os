@@ -2,7 +2,7 @@
 
 import {
   activityHistoryResponseSchema, listActivitiesResponseSchema,
-  type Activity, type ActivityHistoryEntry, type CompleteActivityResponse, type UpdateActivityRequest,
+  type Activity, type ActivityHistoryEntry, type CompleteActivityResponse, type CreateActivitiesBatchRequest, type CreateActivitiesBatchResponse, type UpdateActivityRequest,
 } from "@plugga/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { enviar, lerErro, type ErroDoFormulario } from "../../lib/clientes";
@@ -98,20 +98,27 @@ export function useAgendaDeAtividades() {
       if (atualizada) aplicar([atualizada]);
       return atualizada;
     },
-    async concluir(atividade: Activity, resumo: string) {
+    async concluir(atividade: Activity) {
       const resultado = await executar<CompleteActivityResponse>(`/api/atividades/${atividade.id}/conclusao`, "POST", {
-        version: atividade.version, roundId: atividade.currentRound.id, outcome: { summary: resumo, documentIds: [] },
+        version: atividade.version, roundId: atividade.currentRound.id, outcome: {},
       });
       if (resultado) aplicar([resultado.activity, ...(resultado.nextActivity ? [resultado.nextActivity] : [])]);
       return resultado;
     },
     /** Cancela a atividade; a API devolve a atividade já cancelada, que continua na agenda com o selo Cancelada. */
-    async cancelar(atividade: Activity, motivo: string) {
+    async cancelar(atividade: Activity) {
       const cancelada = await executar<Activity>(`/api/atividades/${atividade.id}/cancelamento`, "POST", {
-        version: atividade.version, roundId: atividade.currentRound.id, reason: motivo,
+        version: atividade.version, roundId: atividade.currentRound.id,
       });
       if (cancelada) aplicar([cancelada]);
       return cancelada;
+    },
+    /** "Criar atividades" (10I): uma por negócio, tudo ou nada. O mesmo `requestId` repetido devolve as mesmas. */
+    async criarEmLote(dados: CreateActivitiesBatchRequest) {
+      const criadas = await executar<CreateActivitiesBatchResponse>("/api/atividades/lote", "POST", dados);
+      // Recarrega em vez de só acrescentar: uma carga ainda em andamento não pode sobrescrever as criadas.
+      if (criadas) setRevisao((valor) => valor + 1);
+      return criadas;
     },
     async historico(atividadeId: string, sinal?: AbortSignal): Promise<ActivityHistoryEntry[] | null> {
       try {

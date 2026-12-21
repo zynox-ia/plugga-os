@@ -184,3 +184,20 @@ test("cancelar atividade pelo 10H: mostra o Local, mantém na agenda como Cancel
   await expect(page.getByRole("row").filter({ hasText: titulo })).toContainText("Cancelada");
   await expect(page.getByRole("region", { name: "Desempenho da equipe" }).getByRole("article", { name: "Entregas no prazo" })).toContainText("Canceladas");
 });
+
+test("Negócios parados: Criar atividades cria uma atividade por negócio", async ({ page }) => {
+  // Um negócio só fica parado depois de 7 dias: simula apenas a lista; o lote vai à API de verdade.
+  await page.route("**/api/atividades/negocios-parados*", (rota) => rota.fulfill({
+    json: { deals: [{ dealId: negocio.id, title: NEGOCIO, stageName: "Entrada", pipelineId: pipeline.id, pipelineName: pipeline.name, ownerId: responsavelId, ownerName: null, lastActivityAt: new Date(Date.now() - 12 * 86_400_000).toISOString(), daysIdle: 12 }] },
+  }));
+  await page.goto("/comercial/atividades?parados=1");
+  const popup = page.getByRole("dialog", { name: "1 negócio parado" });
+  await expect(popup).toContainText("Parado há 12 dias");
+  const lote = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/atividades/lote"));
+  await popup.getByRole("button", { name: "Criar atividades" }).click();
+  expect((await lote).status()).toBe(201);
+  await expect(popup).toHaveCount(0);
+  await aguardarCarga(page);
+  await page.getByRole("searchbox", { name: "Buscar atividade ou negócio" }).fill(NEGOCIO);
+  await expect(page.getByRole("row").filter({ hasText: "Próximo passo" })).toHaveCount(1, { timeout: 30_000 });
+});

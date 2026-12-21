@@ -287,3 +287,12 @@ export function concluidasPorSemana(atividades: readonly Activity[], agora: Date
 
 /** Negócio parado como o pop-up mostra: título, etapa, responsável e dias sem movimento (a API decide quem está parado). */
 export type NegocioParado = { id: string; titulo: string; etapa: string; responsavel: string; dias: number };
+
+/** Dia e horário das atividades criadas pelo 10I, que não tem campo de data: o próximo dia útil, das 9h às 18h de Manaus. */
+export function proximoDiaUtil(agora: Date): { startsAt: string; dueAt: string } {
+  let dia = new Date(agora.getTime() + 86_400_000);
+  while (partesDoInstante(dia).semana === 0 || partesDoInstante(dia).semana === 6) dia = new Date(dia.getTime() + 86_400_000);
+  // Manaus é UTC-4 o ano todo (sem horário de verão).
+  const instante = (hora: string) => new Date(`${chaveDoDia(dia)}T${hora}:00-04:00`).toISOString();
+  return { startsAt: instante("09:00"), dueAt: instante("18:00") };
+}

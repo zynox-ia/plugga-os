@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Activity } from "@plugga/shared";
 import {
-  atividadesPorResponsavel, concluidasPorSemana, entregasNoPrazo, TIPOS_DO_FIGMA,
+  atividadesPorResponsavel, concluidasPorSemana, entregasNoPrazo, proximoDiaUtil, TIPOS_DO_FIGMA,
   FILTROS_INICIAIS, agruparPorMes, atrasoPorExtenso, contarPorEstado, duracaoPorExtenso, estadoDaAtividade, eventosDoHistorico,
   filtrarAtividades, inicioRelativo, ordenarAgenda, ordenarPorPrazo, paginar, prazoCurto, rotuloDosMeses,
 } from "./agenda-de-atividades.ts";
@@ -148,4 +148,10 @@ test("sem prazo: nunca atrasada; tipos novos têm rótulo e filtro", () => {
   assert.deepEqual(filtrarAtividades([semPrazo], { ...FILTROS_INICIAIS, tipo: "email" }, contexto), []);
   assert.deepEqual(filtrarAtividades([atividade("t", { inicio: "2026-12-20T14:00:00Z", tipo: "task" })], { ...FILTROS_INICIAIS, tipo: "internal_task" }, contexto).map((a) => a.id), ["t"]);
   assert.deepEqual(TIPOS_DO_FIGMA.map((t) => t.rotulo), ["Visita", "Ligação", "Reunião", "E-mail", "WhatsApp", "Tarefa interna"]);
+});
+
+test("10I agenda no próximo dia útil, das 9h às 18h de Manaus", () => {
+  // 18/12/2026 é sexta: o próximo dia útil é segunda, 21/12.
+  assert.deepEqual(proximoDiaUtil(AGORA), { startsAt: "2026-12-21T13:00:00.000Z", dueAt: "2026-12-21T22:00:00.000Z" });
+  assert.equal(proximoDiaUtil(new Date("2026-12-22T13:00:00Z")).startsAt, "2026-12-23T13:00:00.000Z");
 });

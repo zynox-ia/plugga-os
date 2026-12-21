@@ -199,9 +199,10 @@ export function AtividadesView({ negocios, clientes, pessoas, visaoInicial, abri
       ) : null}
       {aberta && dialogo?.tipo === "cancelar" ? (
         <CancelarAtividadePopup atividade={aberta} nomeDoAlvo={nomeDoAlvo(aberta)} nomeDoResponsavel={nomeDaPessoa(aberta.currentRound.ownerId)} agora={agora} salvando={controle.salvando} erro={controle.erro}
-          aoCancelar={async (motivo) => (await controle.cancelar(aberta, motivo)) !== null} aoVoltar={fecharDialogo} />
+          aoCancelar={async () => (await controle.cancelar(aberta)) !== null} aoVoltar={fecharDialogo} />
       ) : null}
-      {vendoParados ? <NegociosParadosPopup negocios={parados.negocios} carregando={parados.carregando} erroDeCarga={parados.erro} aoVoltar={() => setVendoParados(false)} /> : null}
+      {vendoParados ? <NegociosParadosPopup negocios={parados.negocios} carregando={parados.carregando} erroDeCarga={parados.erro} salvando={controle.salvando} erro={controle.erro}
+        aoCriar={async (dados) => (await controle.criarEmLote(dados)) !== null} aoVoltar={() => { controle.limparErro(); setVendoParados(false); }} /> : null}
       {aberta && dialogo?.tipo === "editar" ? (
         <EditarAtividadeModal atividade={aberta} nomeDoAlvo={nomeDoAlvo(aberta)} pessoas={pessoasDoModal} nomeDe={nomeDaPessoa} salvando={controle.salvando} erro={controle.erro}
           aoSalvar={async (dados) => (await controle.atualizar(aberta, dados)) !== null} aoFechar={fecharDialogo} />
@@ -212,7 +213,7 @@ export function AtividadesView({ negocios, clientes, pessoas, visaoInicial, abri
       ) : null}
       {aberta && dialogo?.tipo === "concluir" ? (
         <ConcluirAtividadePopup atividade={aberta} nomeDoAlvo={nomeDoAlvo(aberta)} nomeDoResponsavel={nomeDaPessoa(aberta.currentRound.ownerId)} salvando={controle.salvando} erro={controle.erro}
-          aoConcluir={async (resultado) => (await controle.concluir(aberta, resultado)) !== null} aoVoltar={fecharDialogo} />
+          aoConcluir={async () => (await controle.concluir(aberta)) !== null} aoVoltar={fecharDialogo} />
       ) : null}
     </div>
   );
