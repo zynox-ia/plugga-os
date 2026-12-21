@@ -50,6 +50,29 @@
 .busca input { text-overflow: ellipsis; flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; color: #003333; background: transparent; box-shadow: none; font-size: 14px; font-weight: 400; line-height: 20px; }
 .busca input::placeholder { color: #596e6e; opacity: 1; }
 
+.filtrar {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 12px;
+  color: #003333;
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+.filtrar:hover { background: rgba(255, 255, 255, 0.86); }
+.filtrar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+/* Com filtros aplicados pelo modal, um ponto de destaque no canto do botão. */
+.filtrar[data-ativo]::after { content: ""; position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border: 2px solid #ffffff; border-radius: 999px; background: #00af88; }
+
 .novo {
   display: inline-flex;
   align-items: center;

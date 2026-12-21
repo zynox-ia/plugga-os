@@ -110,5 +110,7 @@
   .cabecalho { padding-top: 14px; }
   .titulos h2 { font-size: 22px; line-height: 26.4px; }
   .campos { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  /* A folha fica na base da tela: o menu abre para cima, senão as opções saem do viewport. */
+  .campo .painel { top: auto; bottom: calc(100% + 6px); }
   .rodape { padding-bottom: 28px; }
 }

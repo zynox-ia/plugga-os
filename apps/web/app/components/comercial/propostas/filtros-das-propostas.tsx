@@ -28,7 +28,7 @@ function Campo({ rotulo, icone, valor, opcoes, aoMudar }: { rotulo: string; icon
 
 /**
  * Filtros de propostas (Figma 08L, desktop 337:353201 e mobile 337:354111, que no celular é uma folha na base da tela): responsável,
- * empresa, período e estado. FORA DA TELA por ora: o Figma não desenha nenhum gatilho que abra este modal (o botão de ícone que existia foi tirado por não estar no desenho); religar quando o André definir onde ele abre. Os valores só valem ao "Aplicar filtros"; "Limpar filtros" volta os quatro campos a "todos".
+ * empresa, período e estado. Abre pelo botão de ícone ao lado da busca (exceção ao Figma, que não desenha o gatilho). Os valores só valem ao "Aplicar filtros"; "Limpar filtros" volta os quatro campos a "todos".
  */
 export function ModalDeFiltrosDasPropostas({ filtros, responsaveis, aoAplicar, aoFechar }: {
   filtros: FiltrosDasPropostas; responsaveis: readonly string[]; aoAplicar: (novos: FiltrosDasPropostas) => void; aoFechar: () => void;
