@@ -24,6 +24,8 @@ const emNumero = (valor: string | null) => valor ? Number(valor) : 0;
 export function filtrarNegociosLista(negocios: readonly Deal[], filtros: FiltrosLista, pipeline: Pipeline, agora = new Date()): Deal[] {
   const busca = normalizar(filtros.busca.trim());
   return negocios.filter((negocio) => {
+    // Arquivado sai da lista (a API também os esconde por padrão).
+    if (negocio.archivedAt) return false;
     if (filtros.situacao !== "all" && negocio.status !== filtros.situacao) return false;
     if (filtros.responsavel && negocio.owner.id !== filtros.responsavel) return false;
     if (filtros.emRisco && !estaParado(negocio, pipeline, agora)) return false;

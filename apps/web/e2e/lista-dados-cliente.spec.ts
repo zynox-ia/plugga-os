@@ -43,20 +43,11 @@ test("lista exibe dados do lead sem buscar a ficha de cada cliente", async ({ pa
     await expect(titulo).toHaveAttribute("title", negocio.title);
     const acoes = linha.getByRole("button", { name: `Ações de ${negocio.lead.name}`, exact: true });
     const menu = page.getByRole("menu", { name: `Ações de ${negocio.lead.name}`, exact: true });
+    // Plugga/Menu de ações (Figma 343:276920): sem grupo de prioridade; a prioridade segue pela API e pelo detalhe.
     await acoes.click();
-    const respostaPrioridade = page.waitForResponse((resposta) => resposta.url().includes(`/api/leads/${negocio.id}/prioridade`) && resposta.request().method() === "PATCH");
-    await menu.getByRole("menuitemradio", { name: "Urgente" }).click();
-    expect((await respostaPrioridade).ok()).toBe(true);
-    await acoes.click();
-    await expect(menu.getByRole("menuitemradio", { name: "Urgente" })).toHaveAttribute("aria-checked", "true");
-    await page.reload();
-    await acoes.click();
-    await expect(menu.getByRole("menuitemradio", { name: "Urgente" })).toHaveAttribute("aria-checked", "true");
-    await page.route(`**/api/leads/${negocio.id}/prioridade`, (rota) => rota.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Falha ao salvar prioridade" }) }));
-    await menu.getByRole("menuitemradio", { name: "Normal" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "Falha ao salvar prioridade" })).toBeVisible();
-    await acoes.click();
-    await expect(menu.getByRole("menuitemradio", { name: "Urgente" })).toHaveAttribute("aria-checked", "true");
+    await expect(menu.getByRole("menuitem", { name: "Ver detalhes", exact: true })).toBeVisible();
+    await expect(menu.getByRole("menuitemradio")).toHaveCount(0);
+    await page.keyboard.press("Escape");
     expect(consultas).toEqual([]);
   } finally {
     const resposta = await request.post(`/api/pipelines/${pipeline.id}/arquivar`, { headers });

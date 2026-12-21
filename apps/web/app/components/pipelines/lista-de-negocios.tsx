@@ -23,7 +23,8 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type M
 import { formatarBRL } from "../../lib/format";
 import { COREOGRAFIA, useEntrada } from "../../lib/movimento";
 import { diasNaEtapa, podeAtribuirLead } from "../../lib/negocios";
-import { camposPersonalizadosNaLista, csvNegocios, filtrarNegociosLista, ordenarNegociosLista, valorPonderadoDoNegocio, type CampoOrdenacaoLista, type SituacaoLista } from "../../lib/negocios/lista-de-negocios";
+import { ehRetorno, processoSolarAtivo } from "../../lib/processo-solar";
+import { csvNegocios, filtrarNegociosLista, ordenarNegociosLista, valorPonderadoDoNegocio, type CampoOrdenacaoLista, type SituacaoLista } from "../../lib/negocios/lista-de-negocios";
 import { useSessionUser } from "../../lib/use-session-user";
 import { AlterarResponsavelEmLote } from "./alterar-responsavel-em-lote";
 import { ArquivarNegocios } from "./arquivar-negocios";
@@ -31,6 +32,7 @@ import { MenuDoNegocio } from "./cartao-de-negocio";
 import { DuplicarNegocio } from "./duplicar-negocio";
 import { EditarEtiquetasEmLote } from "./editar-etiquetas-em-lote";
 import { RestaurarNegocio } from "./restaurar-negocio";
+import { RetornarEtapaModal } from "./retornar-etapa-solar";
 import type { AcoesDoNegocio } from "./quadro-do-pipeline";
 import styles from "./lista-de-negocios.module.css";
 
@@ -46,21 +48,21 @@ const SITUACOES = [["open", "Em aberto"], ["won", "Ganhos"], ["lost", "Perdidos"
 
 const ITENS_POR_PAGINA = 6;
 
-type Lote = { tipo: "owner" | "tag" | "stage" | "priority" | "archive" | "duplicate" | "restore"; valor: string };
+type Lote = { tipo: "stage" | "owner" | "tag" | "archive" | "restore" | "duplicate"; valor: string };
 
 /** Ações da barra que abrem um pop-up próprio e não pedem destino na barra. */
 const ABRE_POPUP: Lote["tipo"][] = ["owner", "tag", "archive", "duplicate", "restore"];
 /** Duplicar e Restaurar valem para um negócio por vez. */
 const UM_POR_VEZ: Lote["tipo"][] = ["duplicate", "restore"];
 
+/** Rótulos da barra de lote: o primeiro é o do desenho (01C); os demais seguem os títulos dos pop-ups do Figma. */
 const ROTULO_DA_ACAO: Record<Lote["tipo"], string> = {
-  owner: "Trocar responsável",
-  tag: "Editar etiquetas",
   stage: "Mover de etapa",
-  priority: "Definir prioridade",
-  archive: "Arquivar",
-  duplicate: "Duplicar",
-  restore: "Restaurar",
+  owner: "Alterar responsável",
+  tag: "Editar etiquetas",
+  archive: "Arquivar negócios",
+  restore: "Restaurar negócio",
+  duplicate: "Duplicar negócio",
 };
 
 const formatoInteiro = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 0, maximumFractionDigits: 0 });
@@ -176,10 +178,11 @@ export function ListaDeNegocios({
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
   const [selecionando, setSelecionando] = useState(false);
   const botaoSelecao = useRef<HTMLSpanElement>(null);
-  const [lote, setLote] = useState<Lote>({ tipo: podeAtribuir ? "owner" : "stage", valor: "" });
+  const [lote, setLote] = useState<Lote>({ tipo: "stage", valor: "" });
   const [aplicando, setAplicando] = useState(false);
   const [pagina, setPagina] = useState(1);
   const [alterandoResponsavel, setAlterandoResponsavel] = useState(false);
+  const [pedindoMotivo, setPedindoMotivo] = useState(false);
   const [editandoEtiquetas, setEditandoEtiquetas] = useState(false);
   const [popupDoLote, setPopupDoLote] = useState<"archive" | "duplicate" | "restore" | null>(null);
   const raiz = useRef<HTMLDivElement>(null);
@@ -236,16 +239,9 @@ export function ListaDeNegocios({
     });
   };
 
-  const opcoesDoLote =
-    lote.tipo === "owner"
-      ? responsaveis.map((m) => ({ id: m.id, nome: m.name }))
-      : lote.tipo === "tag"
-        ? pipeline.tags.map((t) => ({ id: t.id, nome: t.name }))
-        : lote.tipo === "stage"
-          ? pipeline.stages.map((e) => ({ id: e.id, nome: e.name }))
-          : [{ id: "urgente", nome: "Urgente" }, { id: "medio", nome: "Médio" }, { id: "normal", nome: "Normal" }, { id: "sem-prioridade", nome: "Sem prioridade" }];
+  const opcoesDoLote = pipeline.stages.map((e) => ({ id: e.id, nome: e.name }));
 
-  const tiposDeAcao = (["owner", "tag", "stage", "priority", "archive", "duplicate", "restore"] as const)
+  const tiposDeAcao = (["stage", "owner", "tag", "archive", "restore", "duplicate"] as const)
     .filter((tipo) => (tipo === "owner" ? podeAtribuir : tipo === "tag" ? pipeline.tags.length > 0 : true))
     .map((tipo) => ({ id: tipo, nome: ROTULO_DA_ACAO[tipo] }));
 
@@ -266,10 +262,12 @@ export function ListaDeNegocios({
       return;
     }
     if (!lote.valor || marcados.length === 0) return;
-    const acao: BulkDealsAction =
-      lote.tipo === "stage"
-        ? { type: "stage", stageId: lote.valor }
-        : { type: "priority", priority: lote.valor === "sem-prioridade" ? null : lote.valor as "urgente" | "medio" | "normal" };
+    // Voltar de etapa exige o motivo (a API recusa sem `note`): pede uma vez para o conjunto todo.
+    if (negocios.some((n) => marcados.includes(n.id) && ehRetorno(pipeline, n, lote.valor))) {
+      setPedindoMotivo(true);
+      return;
+    }
+    const acao: BulkDealsAction = { type: "stage", stageId: lote.valor };
     setAplicando(true);
     const ok = await acoes.emLote(marcados, acao);
     setAplicando(false);
@@ -278,6 +276,8 @@ export function ListaDeNegocios({
       setLote((atual) => ({ ...atual, valor: "" }));
     }
   }
+
+  const tirarDaSelecao = (ids: string[]) => setSelecionados((atual) => new Set([...atual].filter((id) => !ids.includes(id))));
 
   const limparSelecao = () => {
     setSelecionados(new Set());
@@ -402,9 +402,6 @@ export function ListaDeNegocios({
                   {linhasPaginadas.map((n) => {
                     const etapa = pipeline.stages.find((e) => e.id === n.stageId);
                     const dias = diasNaEtapa(n);
-                    const camposLista = camposPersonalizadosNaLista(n, pipeline, responsaveis);
-                    const camposListaVisiveis = camposLista.slice(0, 3);
-                    const camposListaRestantes = Math.max(0, camposLista.length - camposListaVisiveis.length);
                     const estaMarcado = selecionados.has(n.id);
 
                     return (
@@ -426,17 +423,6 @@ export function ListaDeNegocios({
                             <div className={styles.textoNegocio}>
                               <button type="button" className={`lead-nome ${styles.titulo}`} title={n.title} onClick={() => acoes.abrirDetalhes(n)}>{n.title}</button>
                               <span className={styles.codigo} title={`PLU-${String(n.number).padStart(4, "0")} · ${n.lead.mainInterest || n.lead.companyName || n.lead.name}`}>PLU-{String(n.number).padStart(4, "0")} · {n.lead.mainInterest || n.lead.companyName || n.lead.name}</span>
-                              {camposLista.length > 0 ? (
-                                <span className={styles.camposLista} title={camposLista.join(" · ")}>
-                                  {camposListaVisiveis.map((campo, indice) => (
-                                    <span className={styles.campoLista} key={`${n.id}-campo-${indice}`}>
-                                      {indice > 0 ? <span className={styles.separadorCampoLista} aria-hidden="true">·</span> : null}
-                                      <span className={styles.valorCampoLista}>{campo}</span>
-                                    </span>
-                                  ))}
-                                  {camposListaRestantes > 0 ? <span className={styles.contadorCamposLista}>+{camposListaRestantes}</span> : null}
-                                </span>
-                              ) : null}
                             </div>
                           </div>
                         </td>
@@ -470,7 +456,7 @@ export function ListaDeNegocios({
                             >
                               <Eye size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
                             </button>
-                            <MenuDoNegocio negocio={n} pipeline={pipeline} acoes={acoes} aoVerLead={() => acoes.abrirDetalhes(n)} mostrarPrioridade />
+                            <MenuDoNegocio negocio={n} pipeline={pipeline} acoes={acoes} aoVerLead={() => acoes.abrirDetalhes(n)} />
                           </div>
                         </td>
                       </tr>
@@ -503,7 +489,7 @@ export function ListaDeNegocios({
           </div>
           <div className={styles.barraDestino}>
             {ABRE_POPUP.includes(lote.tipo) ? null : (
-              <SeletorDoLote rotulo="Destino da ação" valor={lote.valor} aoMudar={(valor) => setLote((atual) => ({ ...atual, valor }))} opcoes={opcoesDoLote} placeholder="Escolha…" comPonto={lote.tipo === "stage"} />
+              <SeletorDoLote rotulo="Destino da ação" valor={lote.valor} aoMudar={(valor) => setLote((atual) => ({ ...atual, valor }))} opcoes={opcoesDoLote} placeholder="Escolha…" comPonto />
             )}
             <button
               type="button"
@@ -539,7 +525,7 @@ export function ListaDeNegocios({
         <ArquivarNegocios
           negocios={negocios.filter((n) => marcados.includes(n.id))}
           pipeline={pipeline}
-          aoConcluir={() => { setSelecionados(new Set()); setPopupDoLote(null); }}
+          aoConcluir={(arquivados) => { arquivados.forEach((n) => acoes.atualizar(n)); tirarDaSelecao(arquivados.map((n) => n.id)); }}
           aoFechar={() => setPopupDoLote(null)}
         />
       ) : null}
@@ -550,7 +536,7 @@ export function ListaDeNegocios({
           pipeline={pipeline}
           pipelines={pipelines ?? [pipeline]}
           responsaveis={responsaveis}
-          aoConcluir={() => { setSelecionados(new Set()); setPopupDoLote(null); }}
+          aoConcluir={(novo) => { acoes.atualizar(novo); setSelecionados(new Set()); }}
           aoFechar={() => setPopupDoLote(null)}
         />
       ) : null}
@@ -560,8 +546,25 @@ export function ListaDeNegocios({
           negocio={negocios.find((n) => n.id === marcados[0])!}
           pipeline={pipeline}
           pipelines={pipelines ?? [pipeline]}
-          aoConcluir={() => { setSelecionados(new Set()); setPopupDoLote(null); }}
+          aoConcluir={(restaurado) => { acoes.atualizar(restaurado); tirarDaSelecao([restaurado.id]); }}
           aoFechar={() => setPopupDoLote(null)}
+        />
+      ) : null}
+
+      {pedindoMotivo && marcados.length > 0 ? (
+        <RetornarEtapaModal
+          etapas={pipeline.stages.filter((etapa) => etapa.id === lote.valor).map((etapa) => ({ id: etapa.id, name: etapa.name }))}
+          etapaDestinoId={lote.valor}
+          solar={processoSolarAtivo(pipeline)}
+          aoConfirmar={async (etapaId, motivo) => {
+            const ok = await acoes.emLote(marcados, { type: "stage", stageId: etapaId, note: motivo });
+            if (!ok) return "Não foi possível retornar a etapa. Tente de novo.";
+            setSelecionados(new Set());
+            setLote((atual) => ({ ...atual, valor: "" }));
+            setPedindoMotivo(false);
+            return null;
+          }}
+          aoFechar={() => setPedindoMotivo(false)}
         />
       ) : null}
 
@@ -569,10 +572,13 @@ export function ListaDeNegocios({
         <EditarEtiquetasEmLote
           negocios={negocios.filter((n) => marcados.includes(n.id))}
           etiquetas={pipeline.tags}
-          aoAplicar={async (etiquetaIds) => {
-            // A API de lote adiciona uma etiqueta por chamada.
-            for (const tagId of etiquetaIds) {
+          aoAplicar={async (adicionar, remover) => {
+            // A API de lote trata uma etiqueta por chamada: `tag` adiciona e `untag` tira só de quem a tem.
+            for (const tagId of adicionar) {
               if (!(await acoes.emLote(marcados, { type: "tag", tagId }))) return false;
+            }
+            for (const tagId of remover) {
+              if (!(await acoes.emLote(marcados, { type: "untag", tagId }))) return false;
             }
             setSelecionados(new Set());
             return true;
