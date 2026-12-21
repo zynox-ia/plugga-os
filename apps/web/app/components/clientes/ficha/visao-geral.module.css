@@ -103,7 +103,7 @@ button.indicador:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px
 
 /* ---------- Colunas (225:68070) ---------- */
 
-.colunas { display: flex; align-items: flex-start; gap: 20px; min-width: 0; }
+.colunas { display: flex; flex: 1 0 auto; align-items: stretch; gap: 20px; min-width: 0; }
 .cliente { display: flex; flex: 1 1 0; flex-direction: column; gap: 12px; min-width: 0; }
 
 .rotuloDaSecao { margin: 0; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.5px; }

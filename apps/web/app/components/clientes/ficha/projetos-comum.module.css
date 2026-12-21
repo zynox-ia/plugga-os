@@ -171,6 +171,8 @@
   text-align: center;
 }
 
+.secao:has(> .vazio) { flex: 1 0 auto; }
+.secao > .vazio { flex: 1 0 auto; justify-content: center; }
 .vazio strong { margin-top: 6px; color: #003333; font-size: 15px; font-weight: 600; line-height: 18px; }
 .vazio span { max-width: 380px; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
 

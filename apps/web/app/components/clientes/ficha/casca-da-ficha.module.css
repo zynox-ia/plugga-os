@@ -11,7 +11,9 @@
   --font-roobert: var(--font-base);
   width: min(1040px, calc(100vw - 40px));
   max-width: none; /* o dialog tem max-width próprio no navegador */
-  max-height: calc(100dvh - 40px);
+  /* Altura fixa em todas as abas, a mesma dos Detalhes do lead (643 px). O que passar rola no corpo; em janela baixa, encolhe. */
+  height: min(643px, calc(100dvh - 40px));
+  max-height: none;
   padding: 0;
   border: 0;
   border-radius: 28px;
@@ -33,7 +35,8 @@
 .dialogo > :global(.modal-conteudo) {
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - 40px);
+  height: 100%;
+  max-height: none;
   padding: 0;
   overflow: hidden;
 }
@@ -321,6 +324,9 @@
   overflow-y: auto;
 }
 
+/* A aba ocupa a altura fixa inteira: estados vazios e colunas esticam em vez de deixar um branco embaixo. */
+.avisos + div { flex: 1 0 auto; }
+
 .corpo:focus { outline: 0; }
 
 .avisos { display: grid; gap: 8px; }
@@ -349,12 +355,10 @@
 @media (max-width: 768px) {
   .dialogo:global(.modal) {
     width: calc(100vw - 32px);
-    max-height: calc(100dvh - 72px);
+    height: calc(100dvh - 72px);
     margin: 56px auto auto;
     border-radius: 24px;
   }
-
-  .dialogo > :global(.modal-conteudo) { max-height: calc(100dvh - 72px); }
 
   /* Alça (225:67470): 40×4, #CADCDB, 10 px do topo */
   .dialogo > :global(.modal-conteudo)::before {
@@ -423,7 +427,7 @@
     flex: 0 1 auto;
     gap: 6px;
     height: auto;
-    flex: 0 0 32px;
+    flex: 0 1 32px; /* encolhe quando o nome da aba ativa é longo ("Documentos") */
     padding: 6px 0;
     border: 0;
     border-radius: 8px;
