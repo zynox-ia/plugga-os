@@ -47,7 +47,7 @@ describe("montarHistoricoDoCliente", () => {
     const mesmaHora = d("2026-10-10T12:00:00");
     const fontes: FontesDoHistorico = {
       contratos: [{ id: id(1), createdAt: mesmaHora, signedAt: null, closedAt: null, owner: null }],
-      propostas: [{ id: id(2), number: 1, dealId: id(9), createdAt: mesmaHora, versions: [] }],
+      propostas: [{ id: id(2), code: "PROP-0009-01", dealId: id(9), createdAt: mesmaHora, versions: [] }],
       atividades: [{ id: id(3), title: "Visita", dealId: null, createdAt: d("2026-10-11T12:00:00"), creator: null, completions: [] }],
     };
     const primeira = montarHistoricoDoCliente(fontes).map((e) => e.id);
