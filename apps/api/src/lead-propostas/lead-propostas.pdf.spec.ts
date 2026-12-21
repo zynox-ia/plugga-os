@@ -8,7 +8,7 @@ const content = {
   title: "Proposta comercial · Energia São João", recipient: "João da Conceição", company: "Energia e ação", email: "", phone: "", city: "Manaus / AM",
   owner: "André", jobTitle: "Direção", amount: "18500.00", validUntil: "2026-11-20", introduction: "Solução com redução e eficiência.", scope: "Escopo técnico.", payment: "Pagamento à vista.", notes: "<script>alert('teste')</script> & (texto) \\ seguro",
 };
-const proposal: LeadProposal = { id: "id", dealId: "deal", number: 1, templateId: "template", templateName: "Proposta essencial", templateStyle: "essencial", status: "draft", version: 0, revision: 1, content, document: null, createdAt: "2026-11-04T00:00:00Z", updatedAt: "2026-11-04T00:00:00Z" };
+const proposal: LeadProposal = { id: "id", dealId: "deal", number: 1, code: "PROP-0001-01", templateId: "template", templateName: "Proposta essencial", templateStyle: "essencial", status: "draft", version: 0, revision: 1, content, document: null, createdAt: "2026-11-04T00:00:00Z", updatedAt: "2026-11-04T00:00:00Z" };
 
 async function readPdf(buffer: Buffer) {
   const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");

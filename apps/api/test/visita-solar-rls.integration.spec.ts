@@ -196,11 +196,23 @@ describe.skipIf(process.env.RUN_ENGENHARIA_INTEGRATION_TESTS !== "true")("visita
     await expect(como(tecnico, (tx) => tx.$queryRaw`SELECT * FROM plugga_security.concluir_visita_solar(${criada.id}::uuid, 'escopo_alterado', 'Kit', 'Mudança', ${new Date("2099-01-20T00:00:00Z")})`)).rejects.toThrow();
   });
 
+  it("duas propostas criadas ao mesmo tempo no mesmo negócio não repetem o código", async () => {
+    const criar = () => root.leadProposal.create({ data: { dealId: outroDealId, templateId, content: {} } });
+    const criadas = await Promise.all([criar(), criar(), criar()]);
+    expect(new Set(criadas.map((item) => item.code)).size).toBe(3);
+    expect(criadas.map((item) => item.code.slice(-2)).sort()).toEqual(["01", "02", "03"]);
+    await root.leadProposal.deleteMany({ where: { id: { in: criadas.map((item) => item.id) } } });
+  });
+
   it("escopo alterado preserva proposta e cria revisão em rascunho", async () => {
     const { criada, deal, proposta, principalCrm } = await visitaPronta();
     await como(tecnico, (tx) => tx.$queryRaw`SELECT * FROM plugga_security.concluir_visita_solar(${criada.id}::uuid, 'escopo_alterado', 'Kit e preço', 'Readequação da cobertura', ${new Date("2099-01-20T00:00:00Z")})`);
     const revisao = await root.leadProposal.findUniqueOrThrow({ where: { revisaoVisitaId: criada.id } });
     expect(revisao).toMatchObject({ dealId: deal.id, status: "draft", content: proposta.content });
+    // A revisão nasce na função SQL e mesmo assim ganha o próximo código do negócio.
+    const numeroDoNegocio = String((await root.deal.findUniqueOrThrow({ where: { id: deal.id } })).number).padStart(4, "0");
+    const codigos = (await root.leadProposal.findMany({ where: { dealId: deal.id }, orderBy: { number: "asc" }, select: { code: true } })).map((item) => item.code);
+    expect(codigos).toEqual([`PROP-${numeroDoNegocio}-01`, `PROP-${numeroDoNegocio}-02`]);
     expect((await root.deal.findUniqueOrThrow({ where: { id: deal.id } })).stageId).not.toBe(documentosStageId);
     await expect(root.leadProposal.update({ where: { id: proposta.id }, data: { content: { title: "alterada" } } })).rejects.toThrow();
     const atividade = await root.activity.findFirstOrThrow({ where: { dealId: deal.id, ruleKey: "solar:proposta" }, include: { rounds: true, changes: true } });

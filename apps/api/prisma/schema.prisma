@@ -2602,6 +2602,8 @@ model LeadProposalTemplate {
 model LeadProposal {
   id                  String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   number              Int                   @unique @default(autoincrement())
+  /// PROP-{negócio}-{ordem no negócio}; o banco preenche na inserção (gatilho numerar_proposta).
+  code                String                @unique @default("")
   dealId              String                @map("deal_id") @db.Uuid
   templateId          String                @map("template_id") @db.Uuid
   content             Json                  @db.JsonB

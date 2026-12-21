@@ -12,7 +12,7 @@ const principal: AuthPrincipal = { id: "user", kind: "user", acesso: { plataform
 const content = { title: "Proposta", recipient: "João", company: "", email: "", phone: "", city: "", owner: "", jobTitle: "", amount: "100.00", validUntil: "2026-11-20", introduction: "", scope: "", payment: "", notes: "" };
 const row = {
   id: "bead0000-0000-4000-8000-000000000003", dealId: "bead0000-0000-4000-8000-000000000004", templateId: "bead0000-0000-4000-8000-000000000001",
-  number: 1, status: "draft", version: 0, revision: 1, content, generationToken: null, generationStartedAt: null,
+  number: 1, code: "PROP-0001-01", status: "draft", version: 0, revision: 1, content, generationToken: null, generationStartedAt: null,
   createdAt: new Date(), updatedAt: new Date(), versions: [],
   template: { id: "bead0000-0000-4000-8000-000000000001", name: "Essencial", style: "essencial", description: "Modelo", position: 0, defaults: { introduction: "Introdução padrão", scope: "Escopo padrão", payment: "Condições" } },
 };

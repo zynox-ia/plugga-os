@@ -41,6 +41,8 @@ export const leadProposalSchema = z.object({
   id: uuid,
   dealId: uuid,
   number: z.number().int().positive(),
+  /** Código por negócio, "PROP-0148-03": número do negócio e a ordem da proposta dentro dele. Não muda. */
+  code: z.string(),
   templateId: uuid,
   templateName: z.string(),
   templateStyle: leadProposalTemplateStyleSchema,

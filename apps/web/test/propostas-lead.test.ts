@@ -6,7 +6,7 @@ const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
 const id = "00000000-0000-4000-8000-000000001001";
 const content = { title: "Proposta comercial", recipient: "Empresa de teste", company: "", email: "", phone: "", city: "", owner: "", jobTitle: "", amount: "1500.00", validUntil: "2028-02-29", introduction: "", scope: "", payment: "", notes: "" };
-const proposal = { id: "00000000-0000-4000-8000-000000001002", dealId: id, templateId: "00000000-0000-4000-8000-000000001003", templateName: "Essencial", templateStyle: "essencial", number: 1, status: "draft", version: 0, revision: 1, content, document: null, createdAt: "2026-11-03T12:00:00Z", updatedAt: "2026-11-03T12:00:00Z" };
+const proposal = { id: "00000000-0000-4000-8000-000000001002", dealId: id, templateId: "00000000-0000-4000-8000-000000001003", templateName: "Essencial", templateStyle: "essencial", number: 1, code: "PROP-0001-01", status: "draft", version: 0, revision: 1, content, document: null, createdAt: "2026-11-03T12:00:00Z", updatedAt: "2026-11-03T12:00:00Z" };
 
 it("preserva datas civis, inclusive dia bissexto, sem conversão de fuso", () => {
   assert.equal(dataDaProposta("2028-02-29"), "29/02/2028");

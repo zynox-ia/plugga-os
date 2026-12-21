@@ -13,7 +13,7 @@ import { LeadPropostasService } from "./lead-propostas.service";
 
 const principal: AuthPrincipal = { id: "user", kind: "user", acesso: { plataforma: "admin", departamentos: [] } };
 const proposal: LeadProposal = {
-  id: "proposal", dealId: "deal", number: 1, templateId: "template", templateName: "Essencial", templateStyle: "essencial",
+  id: "proposal", dealId: "deal", number: 1, code: "PROP-0001-01", templateId: "template", templateName: "Essencial", templateStyle: "essencial",
   status: "draft", version: 0, revision: 1, document: null, createdAt: "2026-11-04T00:00:00Z", updatedAt: "2026-11-04T00:00:00Z",
   content: { title: "Proposta", recipient: "João", company: "", email: "", phone: "", city: "", owner: "", jobTitle: "", amount: "100.00", validUntil: "2026-11-20", introduction: "", scope: "", payment: "", notes: "" },
 };
