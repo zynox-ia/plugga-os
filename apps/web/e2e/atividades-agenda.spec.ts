@@ -4,7 +4,8 @@ import type { Activity, Deal, Pipeline, PipelinePeopleResponse } from "@plugga/s
 // IP sintético próprio: as mutações deste spec têm o seu balde no limite da API.
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.251" } });
 
-const marca = Date.now();
+// Os workers rodam em paralelo: só o relógio repetiria o nome do pipeline.
+const marca = `${Date.now()}-${Math.floor(Math.random() * 10_000)}`;
 const TITULO_ATRASADA = `Ligar E2E ${marca}`;
 const TITULO_FUTURA = `Visita E2E ${marca}`;
 const NEGOCIO = `Negócio agenda E2E ${marca}`;
@@ -96,7 +97,7 @@ test("filtros do modal restringem por tipo", async ({ page }) => {
   await expect(page.getByRole("row").filter({ hasText: TITULO_ATRASADA })).toHaveCount(0);
 });
 
-test("reagenda a atividade e conclui exigindo o resultado", async ({ page }) => {
+test("reagenda a atividade e conclui pelo pop-up do desenho", async ({ page }) => {
   await buscar(page, TITULO_FUTURA);
   const linha = page.getByRole("row").filter({ hasText: TITULO_FUTURA });
   await linha.getByRole("button", { name: `Reagendar ${TITULO_FUTURA}` }).click();
@@ -111,9 +112,8 @@ test("reagenda a atividade e conclui exigindo o resultado", async ({ page }) => 
 
   await linha.getByRole("button", { name: `Concluir ${TITULO_FUTURA}` }).click();
   const popup = page.getByRole("dialog", { name: "Concluir esta atividade?" });
-  await popup.getByRole("button", { name: "Concluir", exact: true }).click();
-  await expect(popup.getByRole("alert")).toContainText("Registre o resultado");
-  await popup.getByLabel("Resultado").fill("Visita feita com o cliente.");
+  // O 10G não tem campo: a tela manda o resultado padrão que a API exige.
+  await expect(popup.getByRole("textbox")).toHaveCount(0);
   const conclusao = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/conclusao"));
   await popup.getByRole("button", { name: "Concluir", exact: true }).click();
   expect((await conclusao).status()).toBe(200);
@@ -140,9 +140,11 @@ test("calendário agrupa por mês e no celular a lista usa o menu de ações", a
   await expect(page.getByRole("dialog", { name: TITULO_ATRASADA })).toBeVisible();
 });
 
-test("desempenho da equipe e Nova tarefa desabilitada", async ({ page }) => {
+test("desempenho da equipe e Nova tarefa sem formulário", async ({ page }) => {
   await buscar(page, TITULO_ATRASADA);
-  await expect(page.getByRole("button", { name: "Nova tarefa" })).toBeDisabled();
+  // O Figma desenha o botão, mas não o formulário: o clique avisa em vez de abrir nada.
+  await page.getByRole("button", { name: "Nova tarefa" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "o formulário ainda não está disponível" })).toBeVisible();
   const desempenho = page.getByRole("region", { name: "Desempenho da equipe" });
   await expect(desempenho.getByRole("article", { name: "Atividades por responsável" })).toBeVisible();
   await expect(desempenho.getByRole("article", { name: "Entregas no prazo" })).toBeVisible();

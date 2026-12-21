@@ -146,5 +146,6 @@ test("sem prazo: nunca atrasada; tipos novos têm rótulo e filtro", () => {
   const contexto = { agora: AGORA, nomeDoAlvo: () => "" };
   assert.deepEqual(filtrarAtividades([semPrazo], { ...FILTROS_INICIAIS, tipo: "whatsapp" }, contexto).map((a) => a.id), ["s"]);
   assert.deepEqual(filtrarAtividades([semPrazo], { ...FILTROS_INICIAIS, tipo: "email" }, contexto), []);
+  assert.deepEqual(filtrarAtividades([atividade("t", { inicio: "2026-12-20T14:00:00Z", tipo: "task" })], { ...FILTROS_INICIAIS, tipo: "internal_task" }, contexto).map((a) => a.id), ["t"]);
   assert.deepEqual(TIPOS_DO_FIGMA.map((t) => t.rotulo), ["Visita", "Ligação", "Reunião", "E-mail", "WhatsApp", "Tarefa interna"]);
 });

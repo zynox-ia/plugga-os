@@ -59,7 +59,10 @@ export function useAgendaDeAtividades() {
         // As canceladas vêm num balde à parte; se só elas falharem, a agenda abre sem elas.
         const canceladas = await carregarTodas(usado, "cancelled", controle.signal);
         if (controle.signal.aborted) return;
-        setAtividades(canceladas.ok ? [...resultado.atividades, ...canceladas.atividades] : resultado.atividades);
+        // "all" pode já trazer as canceladas: junta por id para nenhuma aparecer duas vezes.
+        const porId = new Map(resultado.atividades.map((atividade) => [atividade.id, atividade]));
+        if (canceladas.ok) for (const atividade of canceladas.atividades) porId.set(atividade.id, atividade);
+        setAtividades([...porId.values()]);
         setEscopo(usado);
       } catch (falha) {
         if (!controle.signal.aborted) setErroDeCarga(falha instanceof Error && !(falha instanceof TypeError) ? falha.message : "Sem conexão para carregar as atividades.");

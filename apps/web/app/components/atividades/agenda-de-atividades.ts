@@ -15,7 +15,7 @@ export type PeriodoDaAgenda = "todos" | "hoje" | "7dias" | "30dias";
 export type VisaoDaAgenda = "agenda" | "calendario";
 
 export const TIPOS_DA_AGENDA: Record<ActivityType, string> = {
-  task: "Tarefa", call: "Ligação", meeting: "Reunião", visit: "Visita", email: "E-mail", whatsapp: "WhatsApp", internal_task: "Tarefa interna",
+  task: "Tarefa interna", call: "Ligação", meeting: "Reunião", visit: "Visita", email: "E-mail", whatsapp: "WhatsApp", internal_task: "Tarefa interna",
 };
 /** Tipos do Figma (10A/10C), na ordem do desenho. */
 export const TIPOS_DO_FIGMA: { valor: Exclude<TipoDoFiltro, "todos">; rotulo: string }[] = [
@@ -145,7 +145,8 @@ export function filtrarAtividades(atividades: readonly Activity[], filtros: Filt
     if (filtros.segmento === "atrasadas" && estado !== "atrasada") return false;
     if (filtros.estado !== "todos" && estado !== filtros.estado) return false;
     if (filtros.responsavelId !== "todos" && atividade.currentRound.ownerId !== filtros.responsavelId) return false;
-    if (filtros.tipo !== "todos" && atividade.type !== filtros.tipo) return false;
+    // As tarefas antigas (`task`) são o mesmo "Tarefa interna" do desenho.
+    if (filtros.tipo !== "todos" && atividade.type !== filtros.tipo && !(filtros.tipo === "internal_task" && atividade.type === "task")) return false;
     if (!dentroDoPeriodo(atividade.currentRound.startsAt, filtros.periodo, contexto.agora)) return false;
     if (termo && !normalizarTexto(`${atividade.title} ${contexto.nomeDoAlvo(atividade)}`).includes(termo)) return false;
     return true;
