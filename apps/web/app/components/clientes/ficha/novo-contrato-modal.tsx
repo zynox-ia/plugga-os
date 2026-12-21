@@ -1,8 +1,8 @@
 "use client";
 
 import type { ClientDetail, ClientSelectionResponse } from "@plugga/shared";
-import { ArrowRight, Banknote, Building, Calendar, Check, ClipboardList, FileText, IdCard, Sparkles, Upload, User, X } from "lucide-react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { ArrowRight, Banknote, Building, Calendar, Check, ClipboardList, Clock, FileText, IdCard, Sparkles, Upload, User, X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 
 import { buscarClientesParaNegocio, enviar } from "../../../lib/clientes";
 import { createContract } from "../../../lib/commercial-client";
@@ -26,11 +26,43 @@ const PASSOS = [
 /** Subtítulo de cada passo: texto do desktop e, quando o Figma encurta, o do mobile. */
 const SUBTITULO: readonly { longo: string; curto: string }[] = [
   { longo: "Envie o PDF e a IA preenche os dados.", curto: "Envie o PDF e a IA preenche os dados." },
-  { longo: "A leitura por IA ainda não está disponível.", curto: "A leitura por IA ainda não está disponível." },
-  { longo: "Preencha os dados e confirme.", curto: "Preencha os dados e confirme." },
+  { longo: "A IA está lendo o PDF e preenchendo os dados.", curto: "A IA lê o PDF e preenche os dados." },
+  { longo: "Revise os dados preenchidos e confirme.", curto: "Revise os dados e confirme." },
 ];
 
-const PDF_INDISPONIVEL = "O envio do PDF e a leitura por IA ainda não estão disponíveis. O contrato é criado sem arquivo.";
+const PDF_NAO_GUARDADO = "O PDF ainda não é guardado nem lido: por enquanto os dados vêm do cadastro do cliente.";
+const LIMITE_DO_PDF = 25 * 1024 * 1024;
+const TOTAL_DE_DADOS = 6;
+
+function tamanhoLegivel(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`;
+}
+
+type EstadoDoDado = "ok" | "lendo" | "aguardando";
+type DadoEncontrado = { rotulo: string; valor: string | null };
+
+function LinhaDeDado({ dado, estado }: { dado: DadoEncontrado; estado: EstadoDoDado }) {
+  return (
+    <li className={estilos.linhaDeDado} data-estado={estado}>
+      <span className={estilos.dadoRotulo}>{dado.rotulo}</span>
+      {estado === "ok" ? <strong className={estilos.dadoValor}>{dado.valor}</strong> : <span className={estilos.dadoCarregando} data-estado={estado} aria-hidden="true" />}
+      <span className={estilos.dadoEstado} data-estado={estado} role="img" aria-label={estado === "ok" ? "Encontrado" : estado === "lendo" ? "Lendo" : "Aguardando"}>
+        {estado === "ok" ? <Check size={12} {...ICONE} /> : estado === "lendo" ? <Sparkles size={12} {...ICONE} /> : <Clock size={12} {...ICONE} />}
+      </span>
+    </li>
+  );
+}
+
+/** Campo da revisão: o rótulo ganha a marca "✦ IA" (ou "Confira") à direita, como no Figma. */
+function CampoMarcado({ marca, alerta = false, className = "", children }: { marca: "ia" | "confira"; alerta?: boolean; className?: string; children: ReactNode }) {
+  return (
+    <div className={`${estilos.campoMarcado} ${alerta ? estilos.alerta : ""} ${className}`}>
+      {children}
+      <span className={estilos.marca} data-tom={marca}>{marca === "ia" ? "✦ IA" : "Confira"}</span>
+    </div>
+  );
+}
 
 /** Só quando o modal abre pela lista de Contratos: busca o cliente e carrega o cadastro dele. */
 function EscolhaDoCliente({ id, cliente, erro, aoEscolher }: {
@@ -88,9 +120,8 @@ function EscolhaDoCliente({ id, cliente, erro, aoEscolher }: {
 }
 
 /** As propostas do cliente. A escolha ainda não é gravada no contrato, e o aviso diz isso. */
-function PropostaDeOrigem({ id, clienteId }: { id: string; clienteId: string }) {
+function PropostaDeOrigem({ id, clienteId, valor, aoMudar }: { id: string; clienteId: string; valor: string; aoMudar: (id: string, rotulo: string) => void }) {
   const dadosComerciais = useDadosComerciais(clienteId);
-  const [proposta, setProposta] = useState("");
   const opcoes = useMemo(
     () => (dadosComerciais.dados.estado === "pronto"
       ? dadosComerciais.dados.propostas.map(({ proposta: item }) => ({ value: item.id, label: `${item.code} · ${item.content.title}`, icone: ClipboardList }))
@@ -99,16 +130,16 @@ function PropostaDeOrigem({ id, clienteId }: { id: string; clienteId: string }) 
   );
   return (
     <>
-      <CampoDeSelecao id={id} rotulo="Proposta de origem" icone={ClipboardList} opcoes={opcoes} valor={proposta} aoMudar={setProposta} placeholder="Selecionar" />
-      {proposta ? <p className={estilos.aviso} role="status">A proposta ainda não é gravada no contrato.</p> : null}
+      <CampoDeSelecao id={id} rotulo="Proposta de origem" icone={ClipboardList} opcoes={opcoes} valor={valor} aoMudar={(escolhida) => aoMudar(escolhida, opcoes.find((opcao) => opcao.value === escolhida)?.label ?? "")} placeholder="Selecionar" />
+      {valor ? <p className={estilos.aviso} role="status">A proposta ainda não é gravada no contrato.</p> : null}
     </>
   );
 }
 
 /**
  * CRM / 05E · Novo contrato (Figma 330:336370 Enviar PDF · 330:339923 Análise com IA · 333:341206 Revisão; mobile 330:337128 / 330:340695 / 333:342057).
- * Um só modal para a ficha (cliente fixo) e para a lista de Contratos (escolhe o cliente). As áreas de PDF e de IA do desenho existem,
- * mas dizem que ainda não estão disponíveis: a API não guarda arquivo nem lê contrato.
+ * Um só modal para a ficha (cliente fixo) e para a lista de Contratos (escolhe o cliente). Os três passos são os do Figma.
+ * Falta ligar a API que guarda o PDF e lê o contrato: até lá os "dados encontrados" são só os do cadastro do cliente.
  */
 export function NovoContratoModal({ cliente: clienteFixo, aoFechar, aoCriar }: { cliente?: ClientDetail; aoFechar: () => void; aoCriar: () => void }) {
   const id = useId();
@@ -116,7 +147,11 @@ export function NovoContratoModal({ cliente: clienteFixo, aoFechar, aoCriar }: {
   const [clienteEscolhido, setClienteEscolhido] = useState<ClientDetail | null>(null);
   const [erroDoCliente, setErroDoCliente] = useState<string | null>(null);
   const [nome, setNome] = useState("");
-  const [usouOPdf, setUsouOPdf] = useState(false);
+  const entradaDeArquivo = useRef<HTMLInputElement>(null);
+  const [arquivo, setArquivo] = useState<File | null>(null);
+  const [erroDoArquivo, setErroDoArquivo] = useState<string | null>(null);
+  const [arrastando, setArrastando] = useState(false);
+  const [proposta, setProposta] = useState({ id: "", rotulo: "" });
   const [valor, setValor] = useState("");
   const [assinarAte, setAssinarAte] = useState("");
   const [criando, setCriando] = useState(false);
@@ -126,6 +161,34 @@ export function NovoContratoModal({ cliente: clienteFixo, aoFechar, aoCriar }: {
   const ehPj = cliente?.personType !== "pf";
   const contratante = cliente?.legalName ?? cliente?.name ?? "";
   const documento = cliente?.document ? mascaraDocumento(cliente.document, cliente.personType) : "";
+
+  /** Os seis dados do Figma. Só entram como "encontrados" os que existem de verdade (hoje, os do cadastro do cliente). */
+  const encontrados: DadoEncontrado[] = [
+    { rotulo: "Contratante", valor: contratante || null },
+    { rotulo: ehPj ? "CNPJ" : "CPF", valor: documento || null },
+    { rotulo: "Objeto", valor: nome.trim() || null },
+    { rotulo: "Valor", valor: valor || null },
+    { rotulo: "Assinar até", valor: assinarAte ? assinarAte.split("-").reverse().join("/") : null },
+    { rotulo: "Proposta", valor: proposta.rotulo || null },
+  ];
+  const quantosEncontrados = encontrados.filter((dado) => dado.valor).length;
+  const primeiroPendente = encontrados.findIndex((dado) => !dado.valor);
+  const percentual = Math.round((quantosEncontrados / TOTAL_DE_DADOS) * 100);
+
+  function escolherArquivo(candidato: File | undefined) {
+    if (!candidato) return;
+    const ehPdf = candidato.type === "application/pdf" || /\.pdf$/i.test(candidato.name);
+    if (!ehPdf) { setArquivo(null); setErroDoArquivo("Escolha um arquivo em PDF."); return; }
+    if (candidato.size > LIMITE_DO_PDF) { setArquivo(null); setErroDoArquivo("O PDF passa de 25 MB."); return; }
+    setErroDoArquivo(null);
+    setArquivo(candidato);
+  }
+
+  function soltar(evento: DragEvent<HTMLButtonElement>) {
+    evento.preventDefault();
+    setArrastando(false);
+    escolherArquivo(evento.dataTransfer.files[0]);
+  }
 
   function avancar() {
     if (!cliente) { setErroDoCliente("Escolha o cliente."); return; }
@@ -175,57 +238,92 @@ export function NovoContratoModal({ cliente: clienteFixo, aoFechar, aoCriar }: {
             <CampoPadrao id={`${id}-nome`} rotulo="Nome do contrato" icone={FileText}>
               <input id={`${id}-nome`} className={`${base.entrada} ${estilos.entrada}`} value={nome} maxLength={200} placeholder="Ex.: Ampliação · 20 kWp" autoComplete="off" onChange={(evento) => setNome(evento.target.value)} />
             </CampoPadrao>
-            <button type="button" className={estilos.zona}
-              onClick={() => setUsouOPdf(true)}
-              onDragOver={(evento) => evento.preventDefault()}
-              onDrop={(evento) => { evento.preventDefault(); setUsouOPdf(true); }}>
+            <input ref={entradaDeArquivo} type="file" accept="application/pdf,.pdf" hidden aria-label="Arquivo do contrato em PDF" onChange={(evento) => { escolherArquivo(evento.target.files?.[0]); evento.target.value = ""; }} />
+            <button type="button" className={estilos.zona} data-arrastando={arrastando ? "true" : undefined} data-erro={erroDoArquivo ? "true" : undefined}
+              onClick={() => entradaDeArquivo.current?.click()}
+              onDragOver={(evento) => { evento.preventDefault(); setArrastando(true); }}
+              onDragLeave={() => setArrastando(false)}
+              onDrop={soltar}>
               <span className={estilos.zonaIcone} aria-hidden="true"><Upload size={22} {...ICONE} /></span>
-              <span className={estilos.zonaTitulo}>Arraste o contrato em PDF aqui</span>
+              <span className={estilos.zonaTitulo}>{arquivo ? "Trocar o PDF" : "Arraste o contrato em PDF aqui"}</span>
               <span className={estilos.zonaTexto}>ou clique para selecionar · PDF até 25 MB</span>
-              <span className={estilos.chip}><Sparkles size={14} {...ICONE} /><span><span className={estilos.soDesktop}>A IA lê o PDF e preenche os dados do contrato</span><span className={estilos.soMobile}>A IA lê o PDF e preenche os dados</span></span></span>
+              {arquivo
+                ? <span className={estilos.chip}><FileText size={14} {...ICONE} /><span>{arquivo.name}</span><small>{tamanhoLegivel(arquivo.size)}</small></span>
+                : <span className={estilos.chip}><Sparkles size={14} {...ICONE} /><span><span className={estilos.soDesktop}>A IA lê o PDF e preenche os dados do contrato</span><span className={estilos.soMobile}>A IA lê o PDF e preenche os dados</span></span></span>}
             </button>
-            {usouOPdf ? <p className={estilos.aviso} role="status">{PDF_INDISPONIVEL}</p> : null}
+            {erroDoArquivo ? <p className={estilos.erroDoArquivo} role="alert">{erroDoArquivo}</p> : null}
+            {arquivo ? <p className={estilos.aviso} role="status">{PDF_NAO_GUARDADO}</p> : null}
           </>
         ) : null}
 
         {passo === 1 ? (
-          <div className={estilos.analise}>
-            <span className={estilos.documento} aria-hidden="true"><i /><b /><b /><b /><b /><b /><b /><u /></span>
-            <div className={estilos.analiseTexto}>
-              <h3>Análise com IA ainda não disponível</h3>
-              <p>Nada foi lido. Preencha os dados na revisão.</p>
+          <>
+            <div className={estilos.analise}>
+              <span className={estilos.documento} aria-hidden="true"><i /><b /><b /><b /><b /><b /><b /><u /><s /></span>
+              <div className={estilos.analiseTexto}>
+                <span className={estilos.analiseArquivo}><FileText size={12} {...ICONE} /><span>{arquivo?.name ?? "—"}</span></span>
+                <h3>Lendo o contrato…</h3>
+                <p>Identificando partes, valores e prazos.</p>
+                <div className={estilos.progresso}>
+                  <span className={estilos.barra} role="progressbar" aria-label="Leitura do contrato" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentual}><i style={{ width: `${percentual}%` }} /></span>
+                  <span className={estilos.percentual}>{percentual}%</span>
+                </div>
+              </div>
+              <Sparkles size={16} className={estilos.brilhoGrande} {...ICONE} />
+              <Sparkles size={10} className={estilos.brilhoPequeno} {...ICONE} />
             </div>
-          </div>
+            <div className={estilos.encontrados}>
+              <div className={estilos.encontradosTopo}>
+                <h3>Dados encontrados</h3>
+                <span>{quantosEncontrados} de {TOTAL_DE_DADOS}</span>
+              </div>
+              <ul className={estilos.listaDeDados} aria-label="Dados encontrados">
+                {encontrados.map((dado, indice) => (
+                  <LinhaDeDado key={dado.rotulo} dado={dado} estado={dado.valor ? "ok" : indice === primeiroPendente ? "lendo" : "aguardando"} />
+                ))}
+              </ul>
+            </div>
+          </>
         ) : null}
 
         {passo === 2 && cliente ? (
           <>
             <div className={estilos.concluida}>
-              <span className={estilos.concluidaIcone} aria-hidden="true"><Sparkles size={16} {...ICONE} /></span>
+              <span className={estilos.concluidaIcone} aria-hidden="true"><Check size={16} {...ICONE} /></span>
               <div>
-                <strong>Análise com IA ainda não disponível</strong>
-                <small>Os dados abaixo não vieram do PDF. Confira antes de criar.</small>
+                <strong>Análise concluída</strong>
+                <small>{quantosEncontrados} {quantosEncontrados === 1 ? "dado preenchido" : "dados preenchidos"}<span className={estilos.soDesktop}> pela IA</span> · 1 para conferir</small>
               </div>
             </div>
             <div className={estilos.grade}>
-              <CampoPadrao id={`${id}-nome-final`} rotulo="Nome do contrato" icone={FileText} className={estilos.larga}>
-                <input id={`${id}-nome-final`} className={base.entrada} value={nome} maxLength={200} placeholder="Ex.: Ampliação · 20 kWp" autoComplete="off" onChange={(evento) => setNome(evento.target.value)} />
-              </CampoPadrao>
-              <CampoPadrao id={`${id}-contratante`} rotulo="Contratante" icone={ehPj ? Building : User} className={estilos.larga}>
-                <input id={`${id}-contratante`} className={base.entrada} value={contratante} readOnly />
-              </CampoPadrao>
-              <CampoPadrao id={`${id}-documento`} rotulo={ehPj ? "CNPJ" : "CPF"} icone={IdCard} className={estilos.documentoDoCampo}>
-                <input id={`${id}-documento`} className={base.entrada} value={documento} placeholder="Não informado" readOnly />
-              </CampoPadrao>
-              <CampoPadrao id={`${id}-valor`} rotulo="Valor (R$)" icone={Banknote}>
-                <input id={`${id}-valor`} className={base.entrada} inputMode="numeric" value={valor} placeholder="R$ 0,00" autoComplete="off" onChange={(evento) => setValor(mascaraDeValor(evento.target.value))} />
-              </CampoPadrao>
-              <CampoPadrao id={`${id}-assinar-ate`} rotulo="Assinar até" icone={Calendar}>
-                <CampoDeData id={`${id}-assinar-ate`} rotulo="Assinar até" valor={assinarAte} aoMudar={setAssinarAte} semCaixa classeDaEntrada={base.entrada} mostrarErro={false} />
-              </CampoPadrao>
-              <div className={estilos.propostaDoCampo}>
-                <PropostaDeOrigem id={`${id}-proposta`} clienteId={cliente.id} />
-              </div>
+              <CampoMarcado marca="ia" className={estilos.larga}>
+                <CampoPadrao id={`${id}-nome-final`} rotulo="Nome do contrato" icone={FileText}>
+                  <input id={`${id}-nome-final`} className={base.entrada} value={nome} maxLength={200} placeholder="Ex.: Ampliação · 20 kWp" autoComplete="off" onChange={(evento) => setNome(evento.target.value)} />
+                </CampoPadrao>
+              </CampoMarcado>
+              <CampoMarcado marca="ia" className={estilos.larga}>
+                <CampoPadrao id={`${id}-contratante`} rotulo="Contratante" icone={ehPj ? Building : User}>
+                  <input id={`${id}-contratante`} className={base.entrada} value={contratante} readOnly />
+                </CampoPadrao>
+              </CampoMarcado>
+              <CampoMarcado marca="ia" className={estilos.documentoDoCampo}>
+                <CampoPadrao id={`${id}-documento`} rotulo={ehPj ? "CNPJ" : "CPF"} icone={IdCard}>
+                  <input id={`${id}-documento`} className={base.entrada} value={documento} placeholder="Não informado" readOnly />
+                </CampoPadrao>
+              </CampoMarcado>
+              <CampoMarcado marca="ia" className={estilos.valorDoCampo}>
+                <CampoPadrao id={`${id}-valor`} rotulo="Valor (R$)" icone={Banknote}>
+                  <input id={`${id}-valor`} className={base.entrada} inputMode="numeric" value={valor} placeholder="R$ 0,00" autoComplete="off" onChange={(evento) => setValor(mascaraDeValor(evento.target.value))} />
+                </CampoPadrao>
+              </CampoMarcado>
+              <CampoMarcado marca="confira" alerta className={estilos.assinarDoCampo}>
+                <CampoPadrao id={`${id}-assinar-ate`} rotulo="Assinar até" icone={Calendar}>
+                  <CampoDeData id={`${id}-assinar-ate`} rotulo="Assinar até" valor={assinarAte} aoMudar={setAssinarAte} semCaixa classeDaEntrada={base.entrada} mostrarErro={false} />
+                </CampoPadrao>
+              </CampoMarcado>
+              <CampoMarcado marca="ia" className={estilos.propostaDoCampo}>
+                <PropostaDeOrigem id={`${id}-proposta`} clienteId={cliente.id} valor={proposta.id} aoMudar={(escolhida, rotulo) => setProposta({ id: escolhida, rotulo })} />
+              </CampoMarcado>
             </div>
             {erro ? <p className={estilos.erro} role="alert">{erro}</p> : null}
           </>

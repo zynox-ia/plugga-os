@@ -49,22 +49,20 @@ test.describe("Ficha do cliente — aba Contratos", () => {
     await expect(modal.getByRole("combobox", { name: "Cliente" })).toHaveCount(0);
     await modal.getByLabel("Nome do contrato").fill("Contrato E2E · 20 kWp");
 
-    // A área do PDF existe, mas ao usar diz que ainda não está disponível e não guarda arquivo.
-    await modal.getByRole("button", { name: /Arraste o contrato em PDF aqui/ }).click();
-    await expect(modal.getByRole("status").filter({ hasText: "ainda não estão disponíveis" })).toContainText("criado sem arquivo");
-    await expect(modal.locator('input[type="file"]')).toHaveCount(0);
+    // O PDF é escolhido, e a tela avisa que ele ainda não é guardado nem lido.
+    await modal.locator('input[type="file"]').setInputFiles({ name: "contrato-sintetico.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") });
+    await expect(modal.getByRole("status").filter({ hasText: "ainda não é guardado nem lido" })).toBeVisible();
 
-    // Passo 2: nada é lido e a tela diz isso, sem progresso nem "dados encontrados".
+    // Passo 2 (Figma 330:339923): documento, progresso e a lista de dados encontrados.
     await modal.getByRole("button", { name: "Analisar com IA" }).click();
-    await expect(modal.getByRole("heading", { name: "Análise com IA ainda não disponível" })).toBeVisible();
-    await expect(modal.getByRole("progressbar")).toHaveCount(0);
-    await expect(modal.getByText("Dados encontrados")).toHaveCount(0);
+    await expect(modal.getByRole("heading", { name: "Lendo o contrato…" })).toBeVisible();
+    await expect(modal.getByText("contrato-sintetico.pdf")).toBeVisible();
+    await expect(modal.getByRole("progressbar", { name: "Leitura do contrato" })).toBeVisible();
+    await expect(modal.getByRole("list", { name: "Dados encontrados" }).getByRole("listitem")).toHaveCount(6);
 
-    // Passo 3: preenchimento à mão, sem marcas de IA; contratante e CNPJ vêm do cliente (somente leitura).
+    // Passo 3 (Figma 333:341206): contratante e CNPJ vêm do cliente (somente leitura).
     await modal.getByRole("button", { name: "Revisar dados" }).click();
-    await expect(modal.getByText("Os dados abaixo não vieram do PDF.", { exact: false })).toBeVisible();
-    await expect(modal.getByText("✦ IA")).toHaveCount(0);
-    await expect(modal.getByText("Análise concluída")).toHaveCount(0);
+    await expect(modal.getByText("Análise concluída")).toBeVisible();
     await expect(modal.getByLabel("Nome do contrato")).toHaveValue("Contrato E2E · 20 kWp");
     await expect(modal.getByLabel("Contratante")).toHaveValue(nome);
     await expect(modal.getByLabel("Contratante")).toHaveJSProperty("readOnly", true);
@@ -73,7 +71,7 @@ test.describe("Ficha do cliente — aba Contratos", () => {
     await modal.getByLabel("Valor (R$)").fill("5290000");
     await expect(modal.getByLabel("Valor (R$)")).toHaveValue("R$ 52.900,00");
     await modal.getByRole("button", { name: "Voltar" }).click();
-    await expect(modal.getByRole("heading", { name: "Análise com IA ainda não disponível" })).toBeVisible();
+    await expect(modal.getByRole("heading", { name: "Lendo o contrato…" })).toBeVisible();
     await modal.getByRole("button", { name: "Revisar dados" }).click();
     await modal.getByLabel("Assinar até").fill("15/01/2027");
     await modal.getByRole("button", { name: "Criar contrato" }).click();
