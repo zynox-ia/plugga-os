@@ -2,12 +2,14 @@
 
 import * as Popover from "@radix-ui/react-popover";
 import { Bell, ChevronDown, PlugZap, ShieldCheck, User, Users, type LucideIcon } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { ListaDaEquipe } from "@plugga/shared";
 
 import { EntradaDeTela, Mascara, PainelDeEntrada } from "../components/entrada";
 import { ShellCard } from "../components/plugga-shell";
 import { configuracoesParaAcesso, type SecaoConfiguracao } from "../lib/organizacao";
+import type { CampoDoPerfil } from "../lib/perfil";
 import { useSessionUser } from "../lib/use-session-user";
 import estilos from "./casca.module.css";
 import { EquipeSemPermissao } from "./equipe-sem-permissao";
@@ -37,10 +39,13 @@ const ABA_ANTIGA: Record<string, SecaoConfiguracao["id"]> = { desenvolvedor: "in
 export function ConfiguracoesView({ abaInicial, equipeInicial }: { abaInicial?: string | null; equipeInicial: ListaDaEquipe | null }) {
   const { usuario, carregando } = useSessionUser();
   const visiveis = useMemo(() => usuario ? configuracoesParaAcesso(usuario.acesso) : [], [usuario]);
-  const pedida = abaInicial ? ABA_ANTIGA[abaInicial] ?? abaInicial : null;
+  // O endereço manda: um link para outra aba (o do sino) vale mesmo com a tela já aberta.
+  const doEndereco = useSearchParams().get("aba") ?? abaInicial;
+  const pedida = doEndereco ? ABA_ANTIGA[doEndereco] ?? doEndereco : null;
   const [ativa, setAtiva] = useState<string | undefined>();
   const [equipe, setEquipe] = useState(equipeInicial);
   const [menuAberto, setMenuAberto] = useState(false);
+  const [campoDoPerfil, setCampoDoPerfil] = useState<CampoDoPerfil | null>(null);
 
   useEffect(() => { if (pedida && visiveis.length > 0) setAtiva(pedida); }, [pedida, visiveis]);
 
@@ -51,6 +56,7 @@ export function ConfiguracoesView({ abaInicial, equipeInicial }: { abaInicial?: 
   function trocarAba(indice: number) {
     const item = visiveis[indice];
     if (!item) return;
+    setCampoDoPerfil(null);
     setAtiva(item.id);
     const url = new URL(window.location.href);
     url.searchParams.set("aba", item.id);
@@ -127,9 +133,9 @@ export function ConfiguracoesView({ abaInicial, equipeInicial }: { abaInicial?: 
       <div className={estilos.painel} role="tabpanel" id={`config-painel-${secao.id}`} aria-label={semEquipe ? "Equipe" : secao.label} tabIndex={0}>
         <PainelDeEntrada key={semEquipe ? "sem-equipe" : secao.id}>
           {semEquipe ? <EquipeSemPermissao aoVoltar={() => trocarAba(0)} />
-            : secao.id === "perfil" ? <PerfilView />
+            : secao.id === "perfil" ? <PerfilView campoInicial={campoDoPerfil} />
             : secao.id === "seguranca" ? <SegurancaDaContaView />
-            : secao.id === "notificacoes" ? <NotificacoesView />
+            : secao.id === "notificacoes" ? <NotificacoesView aoAdicionarCelular={() => { trocarAba(visiveis.findIndex((item) => item.id === "perfil")); setCampoDoPerfil("celular"); }} />
             : secao.id === "equipe" ? <EquipeView inicial={equipe} aoCarregar={setEquipe} />
             : <IntegracoesView acesso={usuario.acesso} />}
         </PainelDeEntrada>

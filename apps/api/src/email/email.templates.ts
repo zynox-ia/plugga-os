@@ -1,4 +1,4 @@
-import type { TransactionalEmail } from "./email.port";
+import type { EmailNotice, TransactionalEmail } from "./email.port";
 
 /**
  * Server-side rendered content for a transactional email. Templates live in the
@@ -24,6 +24,7 @@ export function renderTemplate(email: TransactionalEmail): RenderedEmail {
   const greetingName = email.variables.name?.trim() || "olá";
   const link = email.variables.link;
   if (email.template === "access") return renderAccess(greetingName, link);
+  if (email.template === "notices") return renderNotices(greetingName, link, email.variables.notices ?? []);
   const expiry = formatExpiry(email.variables.expiresInMinutes ?? 0);
 
   if (email.template === "invite") {
@@ -40,6 +41,24 @@ function renderAccess(name: string, link: string): RenderedEmail {
   const cta = "Abrir o plugga-os";
   const validity = "Se algo que você precisa deixou de aparecer, fale com a gestão da sua equipe.";
   return { subject, html: layout({ heading: subject, name, intro, cta, link, validity }), text: plain({ name, intro, cta, link, validity }) };
+}
+
+/** Avisos do sistema reunidos num e-mail só. `link` é o endereço das preferências. */
+function renderNotices(name: string, link: string, notices: readonly EmailNotice[]): RenderedEmail {
+  const [first] = notices;
+  const subject = notices.length === 1 && first ? first.title : `${notices.length} avisos no ${SENDER_LABEL}`;
+  const intro = notices.length === 1 ? "Há um aviso para você no plugga-os." : `Há ${notices.length} avisos para você no plugga-os.`;
+  const cta = "Escolher o que recebo";
+  const validity = "Você recebe este e-mail porque escolheu ser avisado por e-mail. Mude quando quiser em Configurações, na aba Notificações.";
+  const rows = notices.map((notice) => `
+            <tr><td style="border-top:1px solid #e4e7eb;padding:12px 0;font-size:14px;line-height:1.5;">
+              <a href="${escapeAttribute(notice.link)}" style="color:#2f6f4f;font-weight:bold;text-decoration:none;">${escapeHtml(notice.title)}</a><br />${escapeHtml(notice.detail)}
+            </td></tr>`).join("");
+  return {
+    subject,
+    html: layout({ heading: subject, name, intro, cta, link, validity, rows }),
+    text: [SENDER_LABEL, "", `Olá, ${name}!`, "", intro, "", ...notices.flatMap((notice) => [notice.title, notice.detail, notice.link, ""]), `${cta}: ${link}`, "", validity].join("\n"),
+  };
 }
 
 function renderInvite(name: string, link: string, expiry: string): RenderedEmail {
@@ -77,6 +96,8 @@ interface Content {
   cta: string;
   link: string;
   validity: string;
+  /** Linhas prontas (já escapadas) entre a abertura e o botão. */
+  rows?: string;
 }
 
 function layout(content: Content): string {
@@ -102,7 +123,7 @@ function layout(content: Content): string {
           <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;padding:32px;">
             <tr><td style="font-size:18px;font-weight:bold;padding-bottom:16px;">${SENDER_LABEL}</td></tr>
             <tr><td style="font-size:16px;padding-bottom:12px;">Olá, ${name}!</td></tr>
-            <tr><td style="font-size:14px;line-height:1.5;padding-bottom:20px;">${intro}</td></tr>
+            <tr><td style="font-size:14px;line-height:1.5;padding-bottom:20px;">${intro}</td></tr>${content.rows ?? ""}
             <tr>
               <td style="padding-bottom:20px;">
                 <a href="${href}" style="display:inline-block;background:#2f6f4f;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px;font-size:14px;">${cta}</a>

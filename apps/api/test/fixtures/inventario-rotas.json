@@ -3819,6 +3819,50 @@
   },
   {
     "metodo": "GET",
+    "caminho": "/notificacoes",
+    "controller": "NotificacoesController.caixa",
+    "acesso": "authenticated",
+    "papeis": [],
+    "guards": [
+      "SessionAuthGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
+    "caminho": "/notificacoes/lidas",
+    "controller": "NotificacoesController.marcarLidas",
+    "acesso": "authenticated",
+    "papeis": [],
+    "guards": [
+      "SessionAuthGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
+    "caminho": "/notificacoes/preferencias",
+    "controller": "NotificacoesController.preferencias",
+    "acesso": "authenticated",
+    "papeis": [],
+    "guards": [
+      "SessionAuthGuard"
+    ]
+  },
+  {
+    "metodo": "PUT",
+    "caminho": "/notificacoes/preferencias",
+    "controller": "NotificacoesController.gravar",
+    "acesso": "authenticated",
+    "papeis": [],
+    "guards": [
+      "SessionAuthGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
     "caminho": "/pipelines",
     "controller": "PipelinesController.list",
     "acesso": "acesso",

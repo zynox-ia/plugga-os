@@ -19,6 +19,7 @@ import { EstoqueModule } from "./estoque/estoque.module";
 import { FinanceiroModule } from "./financeiro/financeiro.module";
 import { FornecedoresModule } from "./fornecedores/fornecedores.module";
 import { CadastroModule } from "./cadastro/cadastro.module";
+import { NotificacoesModule } from "./notificacoes/notificacoes.module";
 import { TarefasModule } from "./tarefas/tarefas.module";
 import { TelegramModule } from "./telegram/telegram.module";
 import { AutentiqueModule } from "./autentique/autentique.module";
@@ -66,6 +67,7 @@ const monorepoRootEnvPath = path.resolve(__dirname, "../../../.env");
     FinanceiroModule,
     EngenhariaModule,
     TarefasModule,
+    NotificacoesModule,
     CommercialModule,
     PipelinesModule,
     NegociosModule,

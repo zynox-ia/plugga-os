@@ -32,8 +32,10 @@ type FotoNova = { blob: Blob; endereco: string } | null | undefined;
 
 const icone = (Icone: LucideIcon, tamanho: number) => <Icone size={tamanho} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />;
 
+const rascunhoDe = (perfil: Perfil): RascunhoDoPerfil => ({ name: perfil.name, celular: perfil.celular ? formatarTelefone(perfil.celular) : "", cargo: perfil.cargo ?? "", fusoHorario: perfil.fusoHorario });
+
 /** Perfil (Figma 01A: 251:297443 e 253:299249 desktop, 251:297493 e 253:299363 mobile). O e-mail é o login e não se troca aqui. */
-export function PerfilView() {
+export function PerfilView({ campoInicial = null }: { /** Abre já editando, com o foco neste campo. */ campoInicial?: CampoDoPerfil | null }) {
   const { usuario, recarregar } = useSessionUser();
   const [perfil, setPerfil] = useState<Perfil | null>(null);
   const [falhaAoLer, setFalhaAoLer] = useState<string | null>(null);
@@ -53,11 +55,16 @@ export function PerfilView() {
   useEffect(() => {
     let ativo = true;
     lerPerfil().then(
-      (dados) => { if (ativo) { setPerfil(dados); setFalhaAoLer(null); } },
+      (dados) => {
+        if (!ativo) return;
+        setPerfil(dados);
+        setFalhaAoLer(null);
+        if (campoInicial) { focoInicial.current = campoInicial; setRascunho(rascunhoDe(dados)); }
+      },
       (falha: Error) => { if (ativo) setFalhaAoLer(falha.message); },
     );
     return () => { ativo = false; };
-  }, [leitura]);
+  }, [leitura, campoInicial]);
 
   const enderecoLocal = foto?.endereco;
   useEffect(() => () => { if (enderecoLocal) URL.revokeObjectURL(enderecoLocal); }, [enderecoLocal]);
@@ -88,7 +95,7 @@ export function PerfilView() {
     setErro(null);
     setSalvo(false);
     setTentou(false);
-    setRascunho({ name: atual.name, celular: atual.celular ? formatarTelefone(atual.celular) : "", cargo: atual.cargo ?? "", fusoHorario: atual.fusoHorario });
+    setRascunho(rascunhoDe(atual));
   }
 
   function sair() {

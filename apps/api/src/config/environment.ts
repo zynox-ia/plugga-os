@@ -53,6 +53,8 @@ export const environmentSchema = z
     // Whether this process runs the BullMQ queue + worker. Off by default so the
     // API and unit tests boot without Redis; enabled locally/on the worker host.
     JOBS_ENABLED: environmentBoolean.default(false),
+    /** De quantos em quantos segundos o motor de avisos procura o que avisar; 0 desliga. */
+    AVISOS_INTERVALO_SEGUNDOS: z.coerce.number().int().min(0).max(3_600).default(60),
     JOBS_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(1),
     DEV_AUTH_ENABLED: environmentBoolean.default(false),
     // Rota sem @Public/@Authenticated/@Roles: `warn` só registra em log (padrão,

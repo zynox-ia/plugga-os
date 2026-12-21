@@ -13,6 +13,10 @@ import { maskEmail } from "../common/mascara-email";
 export class NoopEmailAdapter extends EmailPort {
   private readonly logger = new Logger(NoopEmailAdapter.name);
 
+  override async ativo(): Promise<boolean> {
+    return false;
+  }
+
   async sendTransactional(email: TransactionalEmail): Promise<void> {
     this.logger.log(
       `email suppressed (noop provider): template=${email.template} to=${maskEmail(

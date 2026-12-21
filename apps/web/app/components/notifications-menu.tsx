@@ -1,29 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bell } from "lucide-react";
+import { Bell, Settings } from "lucide-react";
+import Link from "next/link";
 
+import { tempoCurto } from "../lib/notificacoes";
 import styles from "./shell-figma.module.css";
-
-type NotificationEntry = {
-  title: string;
-  detail: string;
-  time: string;
-  unread: boolean;
-};
-
-const INITIAL_NOTIFICATIONS: NotificationEntry[] = [
-  { title: "Aprovação pendente", detail: "2 fechamentos aguardam revisão", time: "agora", unread: true },
-  { title: "Integração concluída", detail: "Sincronização Bitrix finalizada", time: "18 min", unread: true },
-  { title: "Job executado", detail: "Reativação de clientes atualizada", time: "1 h", unread: false },
-];
+import { useCaixaDeNotificacoes } from "./use-caixa-de-notificacoes";
 
 export function NotificationsMenu() {
   const [open, setOpen] = useState(false);
-  const [items, setItems] = useState<NotificationEntry[]>(INITIAL_NOTIFICATIONS);
+  const { caixa, falhou, atualizar, ler } = useCaixaDeNotificacoes();
   const container = useRef<HTMLDivElement>(null);
 
-  const unreadCount = items.filter((item) => item.unread).length;
+  const items = caixa?.itens ?? [];
+  const unreadCount = caixa?.naoLidas ?? 0;
 
   useEffect(() => {
     if (!open) return;
@@ -43,8 +34,9 @@ export function NotificationsMenu() {
     };
   }, [open]);
 
-  function markAllRead() {
-    setItems([]);
+  function alternar() {
+    if (!open) atualizar();
+    setOpen(!open);
   }
 
   return (
@@ -52,10 +44,10 @@ export function NotificationsMenu() {
       <button
         className={styles.topbarIconBtn}
         type="button"
-        onClick={() => setOpen((current) => !current)}
+        onClick={alternar}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label="Abrir notificações"
+        aria-label={unreadCount > 0 ? `Abrir notificações, ${unreadCount} ${unreadCount === 1 ? "não lida" : "não lidas"}` : "Abrir notificações"}
         title="Notificações"
       >
         <Bell size={18} strokeWidth={1.7} aria-hidden="true" />
@@ -72,18 +64,18 @@ export function NotificationsMenu() {
             <div>
               <strong className={styles.notifTitle}>Notificações</strong>
               <span className={styles.notifSub}>
-                {items.length === 0
-                  ? "Tudo em dia"
+                {!caixa
+                  ? falhou ? "Sem resposta do sistema" : "Carregando…"
                   : unreadCount > 0
                     ? `${unreadCount} ${unreadCount === 1 ? "nova atualização" : "novas atualizações"}`
-                    : "Todas lidas"}
+                    : items.length === 0 ? "Tudo em dia" : "Todas lidas"}
               </span>
             </div>
-            {items.length > 0 ? (
+            {unreadCount > 0 ? (
               <button
                 type="button"
                 className={styles.notifMarkAllBtn}
-                onClick={markAllRead}
+                onClick={() => ler()}
               >
                 Marcar todas como lidas
               </button>
@@ -93,37 +85,38 @@ export function NotificationsMenu() {
           {items.length > 0 ? (
             <div className={styles.notifList}>
               {items.map((notification) => (
-                <button
+                <Link
                   className={styles.notifItem}
-                  type="button"
                   role="menuitem"
-                  key={notification.title}
-                  onClick={() =>
-                    setItems((prev) =>
-                      prev.map((entry) =>
-                        entry.title === notification.title ? { ...entry, unread: false } : entry,
-                      ),
-                    )
-                  }
+                  key={notification.id}
+                  href={notification.link}
+                  onClick={() => {
+                    if (!notification.lida) ler([notification.id]);
+                    setOpen(false);
+                  }}
                 >
                   <span
-                    className={`${styles.notifItemDot}${notification.unread ? ` ${styles.notifItemDotUnread}` : ""}`}
+                    className={`${styles.notifItemDot}${notification.lida ? "" : ` ${styles.notifItemDotUnread}`}`}
                     aria-hidden="true"
                   />
                   <span className={styles.notifItemBody}>
-                    <strong className={styles.notifItemTitle}>{notification.title}</strong>
-                    <small className={styles.notifItemDetail}>{notification.detail}</small>
+                    <strong className={styles.notifItemTitle}>{notification.titulo}{notification.lida ? null : <span className={styles.notifSoLeitor}>, não lida</span>}</strong>
+                    <small className={styles.notifItemDetail} title={notification.texto}>{notification.texto}</small>
                   </span>
-                  <time className={styles.notifItemTime}>{notification.time}</time>
-                </button>
+                  <time className={styles.notifItemTime} dateTime={notification.em}>{tempoCurto(notification.em)}</time>
+                </Link>
               ))}
             </div>
           ) : (
             <div className={styles.notifEmpty}>
               <Bell size={20} strokeWidth={1.6} aria-hidden="true" />
-              <span>Nenhuma notificação por aqui.</span>
+              <span>{!caixa && falhou ? "Não foi possível carregar as notificações." : "Nenhuma notificação por aqui."}</span>
             </div>
           )}
+          <Link className={styles.notifPreferencias} href="/configuracoes?aba=notificacoes" onClick={() => setOpen(false)}>
+            <Settings size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+            Escolher o que recebo
+          </Link>
         </div>
       ) : null}
     </div>

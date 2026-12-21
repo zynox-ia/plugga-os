@@ -1,4 +1,11 @@
-export type EmailTemplate = "invite" | "reset" | "access";
+export type EmailTemplate = "invite" | "reset" | "access" | "notices";
+
+/** Um aviso dentro do e-mail de notificações. */
+export interface EmailNotice {
+  title: string;
+  detail: string;
+  link: string;
+}
 
 export interface TransactionalEmail {
   to: string;
@@ -9,6 +16,8 @@ export interface TransactionalEmail {
     link: string;
     /** Only for the links that expire. */
     expiresInMinutes?: number;
+    /** Only for `notices`: what happened, one line each. */
+    notices?: readonly EmailNotice[];
   };
 }
 
@@ -19,4 +28,9 @@ export interface TransactionalEmail {
  */
 export abstract class EmailPort {
   abstract sendTransactional(email: TransactionalEmail): Promise<void>;
+
+  /** Whether an email sent now would really leave (false for the noop adapter). */
+  async ativo(): Promise<boolean> {
+    return true;
+  }
 }
