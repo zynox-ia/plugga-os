@@ -53,6 +53,11 @@
 
 .acoes { display: flex; flex: none; gap: 8px; }
 .botao { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 20px; border-radius: 12px; font: 600 14px/20px var(--font-base), sans-serif; white-space: nowrap; cursor: pointer; transition: background-color 160ms ease; }
+/* No computador, Cancelar e Salvar são só ícone (o nome fica no title e no aria-label): sobra espaço para o nome da pessoa. */
+.acoes .botao { width: 40px; padding: 0; }
+.girando { animation: girar 900ms linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .girando { animation: none; } }
 .primario { border: 0; color: #ffffff; background: var(--degrade); box-shadow: 0 4px 12px rgba(0, 20, 20, 0.1); }
 .primario:hover:not(:disabled) { background: #03654d; }
 .secundario { border: 1px solid var(--c-linha); color: var(--c-tinta); background: #ffffff; }
@@ -146,7 +151,7 @@
   .contato { flex-wrap: wrap; }
   .chipFuncao { max-width: 100%; }
   .email { max-width: calc(100% - 20px); margin-right: 8px; }
-  .acoes .botao { flex: 1 1 0; }
+  .acoes .botao { flex: 1 1 0; width: auto; padding: 0 20px; }
   .erroGeral { flex: none; }
   .informacoes { gap: 14px; padding: 16px; }
   .campos { grid-template-columns: minmax(0, 1fr); gap: 14px; }

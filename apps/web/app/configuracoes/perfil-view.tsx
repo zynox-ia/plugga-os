@@ -1,7 +1,7 @@
 "use client";
 
 import { formatarTelefone, papelDoAcesso, type Perfil } from "@plugga/shared";
-import { BriefcaseBusiness, Building, Check, CircleCheck, Clock, Globe, Mail, Pencil, Smartphone, Upload, User, X, type LucideIcon } from "lucide-react";
+import { BriefcaseBusiness, Building, Check, CircleCheck, Clock, Globe, LoaderCircle, Mail, Pencil, Smartphone, Upload, User, X, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
 
 import { mascaraTelefone } from "../components/clientes/base/mascaras";
@@ -180,10 +180,12 @@ export function PerfilView() {
           </div>
           {editando ? (
             <div className={estilos.acoes}>
-              <button type="button" className={`${estilos.botao} ${estilos.secundario}`} disabled={salvando} onClick={sair}>Cancelar</button>
-              <button type="submit" className={`${estilos.botao} ${estilos.primario}`} disabled={salvando}>
-                <Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
-                {salvando ? "Salvando…" : <><span className={estilos.soDesktop}>Salvar alterações</span><span className={estilos.soMobile}>Salvar</span></>}
+              <button type="button" className={`${estilos.botao} ${estilos.secundario}`} aria-label="Cancelar" title="Cancelar" disabled={salvando} onClick={sair}>
+                <X size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /><span className={estilos.soMobile}>Cancelar</span>
+              </button>
+              <button type="submit" className={`${estilos.botao} ${estilos.primario}`} aria-label="Salvar alterações" title="Salvar alterações" disabled={salvando}>
+                {salvando ? <LoaderCircle className={estilos.girando} size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /> : <Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />}
+                <span className={estilos.soMobile}>{salvando ? "Salvando…" : "Salvar"}</span>
               </button>
             </div>
           ) : (
