@@ -10,7 +10,7 @@ import { converterLead } from "../../lib/conversao-lead";
 import { formatarBRL, formatarNumero } from "../../lib/format";
 import { negocioConvertido } from "../../lib/negocios";
 import { listarProjetosSolaresDoLead } from "../../lib/projetos-solares-lead";
-import { carregarPropostas, codigoProposta } from "../../lib/propostas-lead";
+import { carregarPropostas } from "../../lib/propostas-lead";
 import { useSessionUser } from "../../lib/use-session-user";
 import { CampoSolar } from "./campos-solar";
 import { CartaoDeValorSolar, ConfeteSolar, ErroSolar, LinhaSolar, ListaSolar, ModalSolar } from "./modal-solar";
@@ -45,7 +45,7 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
     }).catch(() => undefined);
     carregarPropostas(negocio.id, controle.signal).then((lista) => {
       const vigente = lista.filter((item) => item.status === "generated").sort((a, b) => b.number - a.number || (b.version ?? 0) - (a.version ?? 0))[0];
-      if (!controle.signal.aborted && vigente) setProposta(`Proposta ${codigoProposta(vigente)}${vigente.version ? ` · v${vigente.version}` : ""}`);
+      if (!controle.signal.aborted && vigente) setProposta(`Proposta ${vigente.code}${vigente.version ? ` · v${vigente.version}` : ""}`);
     }).catch(() => undefined);
     return () => controle.abort();
   }, [negocio.id]);

@@ -5,7 +5,6 @@ import { ArrowUpRight, FolderOpen, Upload } from "lucide-react";
 import { useState } from "react";
 
 import { enviarDocumentoDoLead, FORMATOS_DOCUMENTO } from "../../lib/documentos-lead";
-import { codigoProposta } from "../../lib/propostas-lead";
 import { AnexoSolar, ErroSolar, LinhaSolar, ListaSolar, ModalSolar } from "./modal-solar";
 
 const arquivos = (n: number) => `${n} ${n === 1 ? "arquivo" : "arquivos"}`;
@@ -46,7 +45,7 @@ export function DossieSolar({ negocioId, nomeTitular, documentos, projetos, prop
       <ListaSolar>
         <LinhaSolar titulo="Contas de energia" detalhe={ucs || undefined} selo={{ texto: arquivos(contas.length), tom: contas.length ? "verde" : "ambar" }} />
         <LinhaSolar titulo="Documentação do titular" detalhe={nomeTitular} selo={{ texto: arquivos(titular.length), tom: titular.length ? "verde" : "ambar" }} />
-        {proposta ? <LinhaSolar titulo="Proposta comercial" detalhe={`${codigoProposta(proposta)}${proposta.version ? ` · v${proposta.version}` : ""}`} selo={{ texto: "Vigente" }} /> : null}
+        {proposta ? <LinhaSolar titulo="Proposta comercial" detalhe={`${proposta.code}${proposta.version ? ` · v${proposta.version}` : ""}`} selo={{ texto: "Vigente" }} /> : null}
       </ListaSolar>
       <AnexoSolar titulo={enviando ? "Enviando…" : "Adicionar ao dossiê"} detalhe="Documento complementar" icone={Upload} aceita={FORMATOS_DOCUMENTO} desabilitado={enviando}
         aoEscolher={([arquivo]) => { if (arquivo) void anexar(arquivo); }} />

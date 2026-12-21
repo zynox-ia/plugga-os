@@ -17,7 +17,7 @@ const proposal: LeadProposal = {
   status: "draft", version: 0, revision: 1, document: null, createdAt: "2026-11-04T00:00:00Z", updatedAt: "2026-11-04T00:00:00Z",
   content: { title: "Proposta", recipient: "João", company: "", email: "", phone: "", city: "", owner: "", jobTitle: "", amount: "100.00", validUntil: "2026-11-20", introduction: "", scope: "", payment: "", notes: "" },
 };
-const document: LeadDocument = { id: "doc", dealId: "deal", category: "proposta", originalName: "PC-0001-v1.pdf", detectedMime: "application/pdf", sizeBytes: 100, canPreview: true, uploadedBy: null, archivedBy: null, archivedAt: null, createdAt: proposal.createdAt, updatedAt: proposal.updatedAt };
+const document: LeadDocument = { id: "doc", dealId: "deal", category: "proposta", originalName: "PROP-0001-01-v1.pdf", detectedMime: "application/pdf", sizeBytes: 100, canPreview: true, uploadedBy: null, archivedBy: null, archivedAt: null, createdAt: proposal.createdAt, updatedAt: proposal.updatedAt };
 
 function setup() {
   const repo = {
@@ -36,7 +36,7 @@ describe("Propostas: geração e leitura", () => {
     const { service, docsRepo, repo } = setup();
     const result = await service.generate("deal", "proposal", { revision: 1 }, principal);
     expect(result.proposal).toMatchObject({ status: "generated", version: 1, revision: 2, document });
-    expect(docsRepo.upload).toHaveBeenCalledWith("deal", "proposta", { originalName: "PC-0001-v1.pdf", buffer: expect.any(Buffer) }, principal);
+    expect(docsRepo.upload).toHaveBeenCalledWith("deal", "proposta", { originalName: "PROP-0001-01-v1.pdf", buffer: expect.any(Buffer) }, principal);
     expect(repo.completeGeneration).toHaveBeenCalledWith("deal", { proposal, token: "token" }, document, principal);
     expect(repo.releaseGeneration).not.toHaveBeenCalled();
   });
@@ -89,7 +89,7 @@ describe("Propostas: geração e leitura", () => {
   it("preview de rascunho é marcado e revalida acesso após renderizar", async () => {
     const { service, repo, render } = setup();
     const result = await service.file("deal", "proposal", principal, "inline");
-    expect(result.name).toBe("PC-0001-rascunho.pdf");
+    expect(result.name).toBe("PROP-0001-01-rascunho.pdf");
     expect(render).toHaveBeenCalledWith(proposal, true);
     expect(repo.get).toHaveBeenCalledTimes(2);
   });

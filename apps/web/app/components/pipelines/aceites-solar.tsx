@@ -5,7 +5,6 @@ import { Check, CircleCheck, Hash, Upload } from "lucide-react";
 import { useState } from "react";
 
 import { hojeNoFuso } from "../../lib/negocios";
-import { codigoProposta } from "../../lib/propostas-lead";
 import { CampoSolar, DataSolar } from "./campos-solar";
 import { AnexoSolar, GradeSolar, LinhaSolar, ListaSolar, ModalSolar } from "./modal-solar";
 
@@ -20,7 +19,7 @@ export function AceitesSolar({ proposta, cliente, responsavel, aoFechar }: { pro
   const valor = Number(proposta.content.amount);
   const total = Number.isFinite(valor) && valor > 0 ? `R$ ${valor.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}` : null;
   const versao = String(proposta.version).padStart(2, "0");
-  const codigo = codigoProposta(proposta);
+  const codigo = proposta.code;
   return (
     <ModalSolar titulo="Aceites da proposta" descricao={`Registre o aceite da versão ${versao}\nda proposta ${codigo}.`} icone={CircleCheck} aoFechar={aoFechar}
       rotuloDaAcao="Registrar aceite" iconeDaAcao={Check} acaoDesabilitada>

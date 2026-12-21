@@ -4,7 +4,6 @@ import type { LeadProposal, SolarPendency } from "@plugga/shared";
 import { ArrowUpRight, Check, Lock, Package, Upload } from "lucide-react";
 import { useState } from "react";
 
-import { codigoProposta } from "../../lib/propostas-lead";
 import { AnexoSolar, LinhaSolar, ListaSolar, ModalSolar } from "./modal-solar";
 
 const NUMEROS = ["", "uma", "duas", "três", "quatro", "cinco"];
@@ -33,7 +32,7 @@ export function CompraBloqueadaSolar({ pendencias, aoVerPendencias, aoFechar }: 
  */
 export function EncaminharParaComprasSolar({ kwp, proposta, aoFechar }: { kwp: string | null; proposta: LeadProposal | null; aoFechar: () => void }) {
   const [comprovante, setComprovante] = useState<string | null>(null);
-  const codigoDaProposta = proposta ? `${codigoProposta(proposta)}${proposta.version ? ` · v${proposta.version}` : ""}` : null;
+  const codigoDaProposta = proposta ? `${proposta.code}${proposta.version ? ` · v${proposta.version}` : ""}` : null;
   return (
     <ModalSolar titulo="Encaminhar para Compras" descricao={"Tudo conferido. Registre o envio\ndo pedido para Compras."} icone={Package} aoFechar={aoFechar}
       rotuloDaAcao="Registrar envio" iconeDaAcao={Check} acaoDesabilitada>

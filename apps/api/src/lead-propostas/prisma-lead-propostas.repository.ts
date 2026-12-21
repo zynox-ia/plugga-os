@@ -18,7 +18,7 @@ import { type GeracaoDeProposta, LeadPropostasRepository } from "./lead-proposta
 export const INCLUDE_DA_PROPOSTA = {
   template: true,
   _count: { select: { ordensDeVisita: { where: { resultadoVisita: "escopo_alterado" } } } },
-  revisaoVisita: { select: { id: true, numero: true, alteracaoVisita: true, justificativaVisita: true, proposal: { select: { number: true, version: true } } } },
+  revisaoVisita: { select: { id: true, numero: true, alteracaoVisita: true, justificativaVisita: true, proposal: { select: { number: true, code: true, version: true } } } },
   versions: { orderBy: { version: "desc" }, take: 1, include: { document: { include: {
     uploadedBy: { select: { id: true, name: true } }, archivedBy: { select: { id: true, name: true } },
   } } } },
@@ -37,7 +37,7 @@ export function paraProposta(row: Linha): LeadProposal {
     ...row, templateName: template.name, templateStyle: template.style,
     preservedByVisit: (row._count?.ordensDeVisita ?? 0) > 0,
     visitReview: row.revisaoVisita?.alteracaoVisita && row.revisaoVisita.justificativaVisita && row.revisaoVisita.proposal
-      ? { orderId: row.revisaoVisita.id, orderNumber: row.revisaoVisita.numero, previousProposalNumber: row.revisaoVisita.proposal.number, previousProposalVersion: row.revisaoVisita.proposal.version, change: row.revisaoVisita.alteracaoVisita, reason: row.revisaoVisita.justificativaVisita } : null,
+      ? { orderId: row.revisaoVisita.id, orderNumber: row.revisaoVisita.numero, previousProposalNumber: row.revisaoVisita.proposal.number, previousProposalCode: row.revisaoVisita.proposal.code, previousProposalVersion: row.revisaoVisita.proposal.version, change: row.revisaoVisita.alteracaoVisita, reason: row.revisaoVisita.justificativaVisita } : null,
     document: doc ? leadDocumentSchema.parse({
       ...doc, uploadedBy: doc.uploadedBy, archivedBy: doc.archivedBy,
       canPreview: true, createdAt: doc.createdAt.toISOString(), updatedAt: doc.updatedAt.toISOString(), archivedAt: doc.archivedAt?.toISOString() ?? null,

@@ -16,7 +16,7 @@ export function RevisaoPropostaModal({ proposta, aoFechar, aoRevisar }: { propos
       <SelecaoSolar rotulo="Alteração" icone={SlidersHorizontal} valor={revisao.change} aoAlterar={() => undefined} fixo opcoes={[{ value: revisao.change, label: revisao.change }]} />
       <CampoSolar rotulo="Justificativa" icone={MessageSquare} valor={revisao.reason} somenteLeitura />
       <ListaSolar>
-        <LinhaSolar titulo={`Proposta PR-${String(revisao.previousProposalNumber).padStart(4, "0")}${revisao.previousProposalVersion ? ` · v${revisao.previousProposalVersion}` : ""}`} detalhe="Manter no histórico" selo={{ texto: "Revisar", tom: "ambar" }} />
+        <LinhaSolar titulo={`Proposta ${revisao.previousProposalCode}${revisao.previousProposalVersion ? ` · v${revisao.previousProposalVersion}` : ""}`} detalhe="Manter no histórico" selo={{ texto: "Revisar", tom: "ambar" }} />
       </ListaSolar>
     </ModalSolar>, document.body);
 }
