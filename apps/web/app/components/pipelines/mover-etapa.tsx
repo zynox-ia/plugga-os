@@ -10,11 +10,11 @@ import { ErroSolar, GradeSolar, LinhaSolar, ListaSolar, ModalSolar } from "./mod
 
 const dataCurta = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short", timeZone: "America/Manaus" });
 
-/** Tarefas reais do negócio: a última concluída e as próximas pendentes (até três linhas). */
+/** Tarefas reais do negócio, como no Figma: a última concluída e a próxima pendente (duas linhas). */
 function tarefasParaMostrar(atividades: Activity[]) {
   const concluidas = atividades.filter((a) => a.currentRound.status === "done").sort((a, b) => (b.currentRound.completedAt ?? "").localeCompare(a.currentRound.completedAt ?? ""));
   const pendentes = atividades.filter((a) => a.currentRound.status !== "done").sort((a, b) => (a.currentRound.dueAt ?? "9").localeCompare(b.currentRound.dueAt ?? "9"));
-  return [...concluidas.slice(0, 1), ...pendentes].slice(0, 3);
+  return [...concluidas.slice(0, 1), ...pendentes.slice(0, 1)];
 }
 
 /**
