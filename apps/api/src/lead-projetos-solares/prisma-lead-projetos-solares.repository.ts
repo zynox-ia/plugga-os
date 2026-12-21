@@ -31,7 +31,7 @@ const podeVer = (acesso: { podeOperar: boolean }) => acesso.podeOperar;
 const INSTALACAO = { residential: "Residencial", commercial: "Comercial", rural: "Rural" } as const;
 /** Atributos registrados no histórico do negócio, na ordem da ficha. */
 const ATRIBUTOS = [
-  "installationType", "averageConsumptionKwh", "consumerUnit", "beneficiaryUcs", "energyBillDocumentIds",
+  "name", "installationType", "averageConsumptionKwh", "consumerUnit", "beneficiaryUcs", "energyBillDocumentIds",
   "roofType", "availableAreaM2", "estimatedPowerKwp", "estimatedInvestment",
 ] as const;
 
@@ -67,7 +67,7 @@ export class PrismaLeadProjetosSolaresRepository extends LeadProjetosSolaresRepo
       const indice = projects.findIndex((item) => item.id === projectId.toLowerCase());
       if (indice < 0) throw new NaoEncontrado("Projeto não encontrado.");
       const atual = projects[indice]!;
-      const project = leadSolarProjectSchema.parse({ ...payload, id: atual.id, createdAt: atual.createdAt, updatedAt: new Date().toISOString() });
+      const project = leadSolarProjectSchema.parse({ ...payload, name: payload.name !== undefined ? payload.name : atual.name, id: atual.id, createdAt: atual.createdAt, updatedAt: new Date().toISOString() });
       const atualizados = [...projects];
       atualizados[indice] = project;
       return { project, projects: atualizados, before: atual };

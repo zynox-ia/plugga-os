@@ -164,6 +164,19 @@ describe.skipIf(process.env.RUN_NEGOCIOS_INTEGRATION_TESTS !== "true")("projetos
     }), member))).rejects.toBeInstanceOf(RequisicaoInvalida);
   });
 
+  it("o projeto tem nome: mantém na edição que não o manda, apaga com vazio e registra a troca no histórico", async () => {
+    const versao = async () => (await db.deal.findUniqueOrThrow({ where: { id: dealSolarId } })).version;
+    const base = { installationType: "residential", averageConsumptionKwh: "500", consumerUnit: "UC-COM-NOME" };
+    const criado = await as(member, async () => repo.create(dealSolarId, createLeadSolarProjectRequestSchema.parse({ ...base, name: "  Usina no telhado · Blocos A e B  ", version: await versao() }), member)).then((r) => r.project);
+    expect(criado.name).toBe("Usina no telhado · Blocos A e B");
+    const editar = async (dados: object) => as(member, async () => repo.update(dealSolarId, criado.id, updateLeadSolarProjectRequestSchema.parse({ ...base, ...dados, version: await versao() }), member)).then((r) => r.project);
+    expect((await editar({ estimatedPowerKwp: "12" })).name).toBe("Usina no telhado · Blocos A e B");
+    expect((await editar({ name: "Usina do galpão" })).name).toBe("Usina do galpão");
+    expect((await editar({ name: "" })).name).toBeNull();
+    const trocas = await db.dealHistory.findMany({ where: { dealId: dealSolarId, field: `solar:projeto:${criado.id}:name` }, orderBy: { occurredAt: "asc" } });
+    expect(trocas.map((t) => t.afterValue)).toEqual(["Usina do galpão", null]);
+  });
+
   it("valida consumo e propriedade da fatura da beneficiária", async () => {
     const documento = async (dealId: string) => db.leadDocument.create({ data: {
       dealId, category: "conta_de_energia", originalName: "fatura.pdf", safeName: "fatura.pdf",

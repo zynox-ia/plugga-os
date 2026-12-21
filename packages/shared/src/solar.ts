@@ -118,6 +118,8 @@ function ucsDistintas(project: { consumerUnit: string; beneficiaryUcs: { id: str
  */
 export const leadSolarProjectSchema = z.object({
   id: id,
+  /** Nome dado pela equipe ("Usina no telhado · Blocos A e B"); nulo ou ausente nos projetos sem nome. */
+  name: z.string().nullable().optional(),
   installationType: leadSolarInstallationTypeSchema,
   averageConsumptionKwh: positiveDecimal,
   consumerUnit: consumerUnitCode,
@@ -132,7 +134,11 @@ export const leadSolarProjectSchema = z.object({
 }).strict().superRefine(ucsDistintas);
 export type LeadSolarProject = z.infer<typeof leadSolarProjectSchema>;
 
+const nomeDoProjetoSolar = z.preprocess((value) => typeof value === "string" && value.trim() === "" ? null : value, z.string().trim().max(120).nullable());
+
 const projectFields = {
+  /** Ausente na edição mantém o nome atual; vazio ou nulo apaga. */
+  name: nomeDoProjetoSolar.optional(),
   installationType: leadSolarInstallationTypeSchema,
   averageConsumptionKwh: positiveDecimal,
   consumerUnit: consumerUnitCode,
