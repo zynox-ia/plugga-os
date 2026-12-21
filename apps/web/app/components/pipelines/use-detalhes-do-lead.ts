@@ -65,7 +65,7 @@ export function useDetalhesDoLead(id: string, pipelineId: string, aoAtualizar: (
   function invalidarCampo(campo: string, mensagem: string) {
     setSucesso(false);
     setErrosCampos({ [campo]: mensagem });
-    setErro("Confira os campos destacados nas abas Perfil e Oportunidade.");
+    setErro("Confira os campos destacados nas abas Perfil e Projetos.");
   }
 
   async function salvar(rascunhoAtual = rascunho) {
@@ -79,7 +79,7 @@ export function useDetalhesDoLead(id: string, pipelineId: string, aoAtualizar: (
     const validacao = updateLeadRequestSchema.safeParse(corpo);
     if (!validacao.success) {
       setErrosCampos(Object.fromEntries(validacao.error.issues.map((item) => [item.path.join("."), item.message])));
-      setErro("Confira os campos destacados nas abas Perfil e Oportunidade.");
+      setErro("Confira os campos destacados nas abas Perfil e Projetos.");
       return false;
     }
     setSalvando(true);

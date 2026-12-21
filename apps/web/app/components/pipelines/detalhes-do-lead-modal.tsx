@@ -11,7 +11,7 @@ import { Button } from "../ui/button";
 import { DocumentosDoLead } from "./documentos-do-lead";
 import { PerfilDoLead } from "./perfil-do-lead";
 import { HistoricoDoLead } from "./historico-do-lead";
-import { OportunidadeDoLead } from "./oportunidade-do-lead";
+import { CamposPropriosDoNegocio } from "./campos-proprios-do-negocio";
 import { ProjetosDoLead } from "./projetos-do-lead";
 import { useProcessoSolar } from "./use-processo-solar";
 import { PropostasDoLead } from "./propostas-do-lead";
@@ -25,16 +25,13 @@ import casca from "./casca-do-lead.module.css";
 import styles from "./detalhes-do-lead-modal.module.css";
 
 const TAREFAS_HABILITADAS = tarefasHabilitadas(process.env.NODE_ENV);
-function secoesDoLead(pipeline: Pipeline) {
-  const solar = pipeline.processProfile?.key === "solar_commercial";
+function secoesDoLead() {
   return ([
     { id: "resumo", titulo: "Visão geral", descricao: "Indicadores comerciais e próximas ações", icone: LayoutDashboard },
     { id: "lead", titulo: "Perfil", descricao: "Identificação, contato e qualificação comercial", icone: UserRound },
     { id: "tarefas", titulo: "Tarefas", descricao: "Atividades e acompanhamento do lead", icone: ListTodo },
     { id: "proposta", titulo: "Propostas", descricao: "Propostas comerciais", icone: ClipboardList },
-    solar
-      ? { id: "projetos", titulo: "Projetos", descricao: "Projetos Solar deste lead", icone: Kanban }
-      : { id: "oportunidade", titulo: "Projetos", descricao: "Estrutura do negócio e valores", icone: Kanban },
+    { id: "projetos", titulo: "Projetos", descricao: "Projetos deste lead", icone: Kanban },
     { id: "historico", titulo: "Histórico", descricao: "Linha do tempo e autoria das alterações", icone: History },
     { id: "documentos", titulo: "Documentos", descricao: "Arquivos e documentos categorizados", icone: FolderOpen },
   ] as const).filter((secao) => secao.id !== "tarefas" || TAREFAS_HABILITADAS);
@@ -46,7 +43,7 @@ export function DetalhesDoLeadModal({ negocioId, revisaoExterna = 0, pipeline, r
   const detalhe = useDetalhesDoLead(negocioId, pipeline.id, acoes.atualizar);
   const atividades = useAtividadesDoNegocio(negocioId, () => { void detalhe.carregar(); });
   const { negocio, rascunho } = detalhe;
-  const secoes = useMemo(() => secoesDoLead(pipeline), [pipeline]);
+  const secoes = useMemo(secoesDoLead, []);
   const [secao, setSecao] = useState<Secao>("resumo");
   const [perfilEditando, setPerfilEditando] = useState(false);
   const inicioEdicao = useRef<Pick<RascunhoLead, "lead" | "ownerId"> | null>(null);
@@ -209,13 +206,16 @@ export function DetalhesDoLeadModal({ negocioId, revisaoExterna = 0, pipeline, r
             aoMover={(etapaId) => void mudarEtapa(etapaId)}
             aoGanhar={() => { if (negocio && !ocupado && !alterado) acoes.ganhar(negocio, "ficha"); }} aoAdicionarAnotacao={adicionarAnotacao} aoAtualizar={() => void detalhe.carregar()} />
         ) : null}
-        {secao === "lead" || secao === "oportunidade" ? <fieldset className={styles.formularioSemBorda} disabled={ocupado}>
-          {secao === "lead" ? <PerfilDoLead rascunho={rascunho} aoAlterar={detalhe.setRascunho} erros={detalhe.errosCampos} editando={perfilEditando} /> : <OportunidadeDoLead negocioId={negocio.id} aoVerDocumentos={() => setSecao("documentos")} podeAtribuir={podeAtribuir} rascunho={rascunho} aoAlterar={detalhe.setRascunho} erros={detalhe.errosCampos} pipeline={pipeline} responsaveis={equipe} />}
+        {secao === "lead" ? <fieldset className={styles.formularioSemBorda} disabled={ocupado}>
+          <PerfilDoLead rascunho={rascunho} aoAlterar={detalhe.setRascunho} erros={detalhe.errosCampos} editando={perfilEditando} />
         </fieldset> : null}
         <div hidden={secao !== "historico"}><HistoricoDoLead id={negocio.id} ativo={secao === "historico"} revisao={detalhe.revisao + historicoRevisao} /></div>
         {TAREFAS_HABILITADAS && secao === "tarefas" ? <TarefasDoLead negocioId={negocio.id} nomeLead={negocio.lead.name} controle={atividades} responsaveis={equipe} responsavelInicial={negocio.owner.id} aoAlterarRascunho={setAtividadeAlterada} /> : null}
         <div hidden={secao !== "proposta"}><PropostasDoLead key={propostasChave} negocio={negocio} ativo={secao === "proposta"} naPropostaSolar={negocio.status === "open" && (processo.situacao?.role === "proposta" && !processo.situacao.pendencies.some((item) => item.code === "proposta.revisao") || processo.situacao?.role === "visita" && !!processo.situacao.cancelledVisit)} visitaCancelada={processo.situacao?.role === "visita" ? processo.situacao.cancelledVisit : null} atividadeProposta={atividades.atividades.find((atividade) => atividade.ruleKey === "solar:proposta")} aoVisitaCriada={() => { void detalhe.carregar(); }} aoRascunho={setPropostasAlteradas} aoOcupar={setPropostasOcupadas} aoGerar={() => { setHistoricoRevisao((valor) => valor + 1); setDocsDesatualizados(true); void detalhe.carregar(); }} /></div>
-        <div hidden={secao !== "projetos"}><ProjetosDoLead negocioId={negocio.id} versao={negocio.version} naQualificacao={processo.situacao?.role === "qualificacao" && negocio.status === "open"} aoSalvarProjeto={() => { void detalhe.carregar(); }} ativo={secao === "projetos"} aoRascunho={setProjetosAlterados} aoOcupar={setProjetosOcupados} aoAtualizar={() => { setHistoricoRevisao((valor) => valor + 1); setDocsDesatualizados(true); }} /></div>
+        <div hidden={secao !== "projetos"}><ProjetosDoLead semProcessoSolar={pipeline.processProfile?.key !== "solar_commercial"} negocioId={negocio.id} versao={negocio.version} naQualificacao={processo.situacao?.role === "qualificacao" && negocio.status === "open"} aoSalvarProjeto={() => { void detalhe.carregar(); }} ativo={secao === "projetos"} aoRascunho={setProjetosAlterados} aoOcupar={setProjetosOcupados} aoAtualizar={() => { setHistoricoRevisao((valor) => valor + 1); setDocsDesatualizados(true); }} />
+          {/* Sem frame no Figma: campos próprios do pipeline só se editam aqui (o Editar lead não os tem). */}
+          {pipeline.processProfile?.key !== "solar_commercial" && pipeline.fields?.length ? <fieldset className={styles.formularioSemBorda} disabled={ocupado}><CamposPropriosDoNegocio pipeline={pipeline} responsaveis={equipe} rascunho={rascunho} aoAlterar={detalhe.setRascunho} erros={detalhe.errosCampos} /></fieldset> : null}
+        </div>
         <div hidden={secao !== "documentos"}><DocumentosDoLead key={docsChave} id={negocio.id} ativo={secao === "documentos"} aoRascunho={setDocsAlterados} aoOcupar={setDocsOcupados} aoAtualizar={() => setHistoricoRevisao((valor) => valor + 1)} /></div>
       </> : null}
     </section>
