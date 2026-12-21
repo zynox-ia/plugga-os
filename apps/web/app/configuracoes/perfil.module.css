@@ -41,12 +41,12 @@
 .removerFoto:hover { background: #fbd9d5; }
 
 .dados { display: flex; flex: 1 1 0; flex-direction: column; gap: 8px; min-width: 0; }
-/* Nome comprido ocupa até duas linhas antes de cortar. */
-.nome { display: -webkit-box; margin: 0; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--c-tinta); font-family: var(--font-display), var(--font-base), sans-serif; font-size: 26px; font-weight: 500; letter-spacing: normal; line-height: 31.6px; }
+/* Nome comprido fica sempre em uma linha, com reticências; o nome inteiro está no title. */
+.nome { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-tinta); font-family: var(--font-display), var(--font-base), sans-serif; font-size: 26px; font-weight: 500; letter-spacing: normal; line-height: 31.6px; }
 .contato { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--c-suave); }
 .contato > svg { flex: none; }
 .email { min-width: 0; margin-right: 10px; overflow: hidden; font-size: 13px; font-weight: 400; line-height: 15.6px; text-overflow: ellipsis; white-space: nowrap; }
-.chipFuncao { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 6px; min-width: 64px; max-width: 220px; padding: 4px 10px 4px 9px; border-radius: 999px; color: var(--c-primaria); background: #e3f5ef; font-size: 12px; font-weight: 600; line-height: 14.4px; }
+.chipFuncao { display: inline-flex; flex: none; align-items: center; gap: 6px; box-sizing: border-box; max-width: min(220px, 60%); padding: 4px 10px 4px 9px; border-radius: 999px; color: var(--c-primaria); background: #e3f5ef; font-size: 12px; font-weight: 600; line-height: 14.4px; }
 .chipFuncao i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--c-destaque); }
 .chipFuncao span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .legendaFoto { margin: 0; white-space: nowrap; color: var(--c-suave); font-size: 12px; font-weight: 400; line-height: 14.4px; }
@@ -144,6 +144,7 @@
   .nome { font-size: 22px; line-height: 26.7px; }
   /* A função que não cabe ao lado do e-mail desce para a linha de baixo, em vez de cortar. */
   .contato { flex-wrap: wrap; }
+  .chipFuncao { max-width: 100%; }
   .email { max-width: calc(100% - 20px); margin-right: 8px; }
   .acoes .botao { flex: 1 1 0; }
   .erroGeral { flex: none; }

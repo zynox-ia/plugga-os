@@ -323,6 +323,13 @@ test("Perfil no Figma: duas colunas no computador; no celular, consulta sem os c
   await expect(regiao("Empresa")).toBeVisible();
   const [dados, completo] = [await regiao("Informações pessoais").boundingBox(), await regiao("Perfil completo").boundingBox()];
   expect(Math.round(dados!.width)).toBe(720);
+  // Nome comprido: uma linha com reticências, na consulta e na edição.
+  const nome = regiao("Identificação e contato").getByRole("heading");
+  const emUmaLinha = () => nome.evaluate((no) => no.getBoundingClientRect().height < 33 && no.scrollWidth > no.clientWidth && getComputedStyle(no).textOverflow === "ellipsis");
+  expect(await emUmaLinha()).toBe(true);
+  await page.getByRole("button", { name: "Editar perfil" }).click();
+  expect(await emUmaLinha()).toBe(true);
+  await page.getByRole("button", { name: "Cancelar" }).click();
   expect([Math.round(completo!.width), Math.round(completo!.height)]).toEqual([352, 329]);
   expect(await page.locator('form[aria-label="Perfil"] *').evaluateAll((nos) => nos.filter((no) => [...no.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()))
     .filter((no) => !/syne|zalando/i.test(getComputedStyle(no).fontFamily.split(",")[0]!)).map((no) => no.textContent))).toEqual([]);
