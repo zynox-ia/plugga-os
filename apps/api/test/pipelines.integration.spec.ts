@@ -7,6 +7,7 @@ import { createPipelineRequestSchema, pipelineParaEdicao, updatePipelineRequestS
 import { AuditAppender } from "../src/audit/audit-appender.js";
 import { AcessoNegado, Conflito, EstadoInvalido, NaoEncontrado } from "../src/common/errors/dominio.js";
 import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
+import { PrismaMetaDaPrevisaoRepository } from "../src/pipelines/prisma-meta-da-previsao.repository.js";
 import { PrismaPipelinesRepository } from "../src/pipelines/prisma-pipelines.repository.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
 
@@ -23,6 +24,7 @@ const PRAZO_MS = 60_000;
 describe.skipIf(!HABILITADO)("pipelines: configuração no Postgres", () => {
   const prisma = new PrismaService();
   const repositorio = new PrismaPipelinesRepository(prisma, new AuditAppender());
+  const metas = new PrismaMetaDaPrevisaoRepository(prisma, new AuditAppender());
   const marca = `pip-${randomUUID().slice(0, 8)}`;
   const pessoas: Record<"gestorWaze" | "vendedora" | "forasteiro" | "vendedorPlugga" | "semCrm", AuthPrincipal> = {} as never;
 
@@ -235,6 +237,46 @@ describe.skipIf(!HABILITADO)("pipelines: configuração no Postgres", () => {
       expect(reativado.archivedAt).toBeNull();
       const eventos = await prisma.eventLog.findMany({ where: { entityId: solar.id }, orderBy: { occurredAt: "asc" } });
       expect(eventos.map((e) => e.eventName)).toEqual(["commercial.pipeline.created", "commercial.pipeline.archived", "commercial.pipeline.restored"]);
+    },
+    PRAZO_MS,
+  );
+
+  it(
+    "meta da previsão: quem alcança o CRM lê, só a gestão define, vazio remove e a mudança vai para a auditoria",
+    async () => {
+      const lista = async (pessoa: AuthPrincipal) => (await metas.list(pessoa)).goals;
+      const waze = async (pessoa: AuthPrincipal) => (await lista(pessoa)).find((meta) => meta.companyId === "waze")!;
+      const original = await prisma.forecastGoal.findUnique({ where: { companyId: "waze" } });
+      const eventos = () => prisma.eventLog.count({ where: { entityId: "waze", eventName: "commercial.forecast_goal.updated" } });
+      try {
+        await metas.set("waze", { quarterlyGoal: null }, pessoas.gestorWaze);
+        expect((await lista(pessoas.vendedora)).map((meta) => meta.companyId).sort()).toEqual(["plugga", "waze"]);
+        expect(await waze(pessoas.vendedora)).toMatchObject({ quarterlyGoal: null, updatedAt: null, updatedBy: null, canConfigure: false });
+        expect((await waze(pessoas.gestorWaze)).canConfigure).toBe(true);
+
+        const antes = await eventos();
+        const definida = await metas.set("waze", { quarterlyGoal: "4400000" }, pessoas.gestorWaze);
+        expect(definida).toMatchObject({ companyId: "waze", quarterlyGoal: "4400000.00", updatedBy: { id: pessoas.gestorWaze.id }, canConfigure: true });
+        expect(await waze(pessoas.vendedora)).toMatchObject({ quarterlyGoal: "4400000.00", canConfigure: false });
+        expect(await eventos()).toBe(antes + 1);
+
+        // Repetir o mesmo valor não grava nem audita de novo.
+        await metas.set("waze", { quarterlyGoal: "4400000.00" }, pessoas.gestorWaze);
+        expect(await eventos()).toBe(antes + 1);
+        expect((await metas.set("waze", { quarterlyGoal: "5000000.50" }, pessoas.gestorWaze)).quarterlyGoal).toBe("5000000.50");
+        expect(await eventos()).toBe(antes + 2);
+
+        await expect(metas.set("waze", { quarterlyGoal: "1" }, pessoas.vendedora)).rejects.toBeInstanceOf(AcessoNegado);
+        await expect(metas.set("waze", { quarterlyGoal: "1" }, pessoas.semCrm)).rejects.toBeInstanceOf(NaoEncontrado);
+        await expect(metas.list(pessoas.semCrm)).rejects.toBeInstanceOf(AcessoNegado);
+        expect((await waze(pessoas.gestorWaze)).quarterlyGoal).toBe("5000000.50");
+
+        expect((await metas.set("waze", { quarterlyGoal: null }, pessoas.gestorWaze)).quarterlyGoal).toBeNull();
+        expect(await eventos()).toBe(antes + 3);
+      } finally {
+        await prisma.forecastGoal.deleteMany({ where: { companyId: "waze" } });
+        if (original) await prisma.forecastGoal.create({ data: original });
+      }
     },
     PRAZO_MS,
   );

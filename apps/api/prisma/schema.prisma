@@ -381,6 +381,7 @@ model User {
   conferenciasDePlataforma       ConferenciaDePlataforma[]   @relation("ConferenciaConferidaPor")
   protocolosCriados              Protocolo[]                 @relation("ProtocoloCriadoPor")
   verificacoesDeProtocolo        VerificacaoDeProtocolo[]    @relation("VerificacaoDeProtocoloPor")
+  metasDaPrevisaoDefinidas       ForecastGoal[]              @relation("ForecastGoalUpdatedBy")
 
   @@map("users")
 }
@@ -536,6 +537,7 @@ model Company {
   movimentosDoExtrato MovimentoDoExtrato[]
   omiePausas OmiePausa[]
   pipelines Pipeline[]
+  forecastGoal ForecastGoal?
   contratos Contract[]
   ordensDeServico OrdemDeServico[]
   usinas Usina[]
@@ -1100,6 +1102,20 @@ model PipelineLossReason {
 
   @@index([pipelineId, position])
   @@map("pipeline_loss_reasons")
+}
+
+/// Meta de vendas do trimestre da empresa, que a Previsão do CRM compara com o realizado e o projetado.
+/// Uma linha por empresa; sem linha, a empresa ainda não definiu meta (não há valor padrão no código).
+model ForecastGoal {
+  companyId     String   @id @map("company_id")
+  quarterlyGoal Decimal  @map("quarterly_goal") @db.Decimal(14, 2)
+  updatedAt     DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedById   String?  @map("updated_by_id") @db.Uuid
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  updatedBy     User?    @relation("ForecastGoalUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([updatedById])
+  @@map("forecast_goals")
 }
 
 /// Quem trabalha no pipeline (`vendedor`) e quem o configura (`gestor`). O gestor

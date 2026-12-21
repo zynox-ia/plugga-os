@@ -95,6 +95,7 @@ export const catalogoEventos = {
   "commercial.pipeline.updated": evento("Configuração do pipeline alterada", "empresa"),
   "commercial.pipeline.archived": evento("Pipeline arquivado", "empresa"),
   "commercial.pipeline.restored": evento("Pipeline reativado", "empresa"),
+  "commercial.forecast_goal.updated": evento("Meta da previsão do CRM definida ou removida", "empresa"),
   "commercial.pipeline.solar_activated": evento("Processo Solar ativado no pipeline", "empresa"),
   "commercial.deal.created": evento("Negócio criado", "empresa"),
   "commercial.deal.updated": evento("Dados do lead editados", "empresa"),

@@ -3648,6 +3648,36 @@
   },
   {
     "metodo": "GET",
+    "caminho": "/pipelines/meta-da-previsao",
+    "controller": "MetaDaPrevisaoController.list",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.pipelines",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "PUT",
+    "caminho": "/pipelines/meta-da-previsao/:companyId",
+    "controller": "MetaDaPrevisaoController.set",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:crm.pipelines",
+      "departamento:crm:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
     "caminho": "/pipelines/pessoas",
     "controller": "PipelinesController.people",
     "acesso": "acesso",

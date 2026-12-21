@@ -174,6 +174,36 @@ export const pipelineSchema = z.object({
 });
 export type Pipeline = z.infer<typeof pipelineSchema>;
 
+/**
+ * Meta de vendas do trimestre de cada empresa (Previsão do CRM). Sem meta definida, `quarterlyGoal` é nulo:
+ * não há valor padrão, e a tela deve mostrar o convite para definir (se `canConfigure`) em vez de inventar um.
+ */
+export const forecastGoalSchema = z.object({
+  companyId: companyKeySchema,
+  quarterlyGoal: decimalString.nullable(),
+  updatedAt: isoDate.nullable(),
+  updatedBy: z.object({ id: uuid, name: z.string() }).nullable(),
+  /** Se quem pediu pode definir a meta desta empresa (gestão do CRM da empresa ou admin). */
+  canConfigure: z.boolean(),
+});
+export type ForecastGoal = z.infer<typeof forecastGoalSchema>;
+export const listForecastGoalsResponseSchema = z.object({ goals: z.array(forecastGoalSchema) });
+export type ListForecastGoalsResponse = z.infer<typeof listForecastGoalsResponseSchema>;
+
+/** `quarterlyGoal` nulo ou vazio remove a meta da empresa; senão precisa ser maior que zero e caber em 12 dígitos. */
+export const setForecastGoalRequestSchema = z
+  .object({
+    quarterlyGoal: z.preprocess(
+      (valor) => (typeof valor === "string" && valor.trim() === "" ? null : valor),
+      decimalString
+        .refine((valor) => Number(valor) > 0, "a meta precisa ser maior que zero")
+        .refine((valor) => Number(valor) < 1_000_000_000_000, "valor excede o limite de 12 dígitos inteiros")
+        .nullable(),
+    ),
+  })
+  .strict();
+export type SetForecastGoalRequest = z.infer<typeof setForecastGoalRequestSchema>;
+
 /** O pipeline lido, no formato que a edição devolve (sem o que só a API decide). */
 export function pipelineParaEdicao(pipeline: Pipeline): UpdatePipelineRequest {
   return {
