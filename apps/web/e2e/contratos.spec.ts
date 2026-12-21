@@ -119,12 +119,18 @@ test("o modal Novo contrato envia título e valor; a lista mostra código e valo
   await page.getByRole("option").first().click();
   await modal.locator('input[type="file"]').setInputFiles({ name: "minuta-e2e.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 sintetico") });
   await modal.getByRole("button", { name: "Enviar para assinatura" }).click();
-  await expect(modal).toBeHidden({ timeout: 20_000 });
+  // A API recusa ir de rascunho direto para assinatura: o modal avisa e não fecha como sucesso.
+  await expect(modal.getByText("não foi enviado para assinatura")).toBeVisible({ timeout: 20_000 });
+  await modal.getByRole("button", { name: "Enviar para assinatura" }).click();
+  await expect(modal.getByText("não foi enviado para assinatura")).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("Escape");
+  await expect(modal).toBeHidden();
 
   await page.getByLabel("Buscar contrato, cliente ou código").fill(nomeDoCliente);
   const linha = page.getByRole("row").filter({ hasText: nomeDoCliente });
   await expect(linha).toHaveCount(1);
   await expect(linha.getByRole("link", { name: titulo })).toBeVisible();
+  await expect(linha.getByText("Em revisão")).toBeVisible();
   await expect(linha.getByText("R$ 186.400", { exact: true }).filter({ visible: true })).toHaveCount(1);
 
   const codigo = (await linha.textContent())!.match(/CT-\d{4,}/)![0];

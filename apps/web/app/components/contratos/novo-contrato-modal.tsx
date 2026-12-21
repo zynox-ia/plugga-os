@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 
 import { createContract, updateContractStatus } from "../../lib/commercial-client";
+import { criarEEnviarContrato } from "./envio-do-contrato";
 import { BuscaDeCliente, type ClienteEscolhido } from "../pipelines/busca-de-cliente";
 import { dataInvalidaEm } from "../ui/date-picker";
 import {
@@ -87,8 +88,10 @@ export function NovoContratoModal({
   const [nomeSignatarioCliente, setNomeSignatarioCliente] = useState("");
 
   // Controle de submissão e erros
-  const [pendenteAcao, setPendenteAcao] = useState<"rascunho" | "aguardando_assinatura" | null>(null);
+  const [pendenteAcao, setPendenteAcao] = useState<"aguardando_assinatura" | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  // Criado, mas com o envio recusado: fechar atualiza a lista e repetir não cria outro.
+  const [idNaoEnviado, setIdNaoEnviado] = useState<string | null>(null);
 
   const responsavelTriggerRef = useRef<HTMLButtonElement>(null);
   const vigenciaRef = useRef<HTMLDivElement>(null);
@@ -171,7 +174,7 @@ export function NovoContratoModal({
     }, 1400);
   }
 
-  async function submeter(destino: "rascunho" | "aguardando_assinatura") {
+  async function submeter() {
     // Data da vigência digitada sem valer não vai como "sem data": o campo mostra o erro.
     if (dataInvalidaEm(vigenciaRef.current)) return;
     if (!cliente) {
@@ -186,52 +189,48 @@ export function NovoContratoModal({
       setErro("Selecione o responsável pelo contrato.");
       return;
     }
-    if (destino === "aguardando_assinatura" && !arquivoMinuta) {
+    if (!arquivoMinuta) {
       setErro("Anexe a minuta do contrato antes de enviar para assinatura.");
       return;
     }
 
-    setPendenteAcao(destino);
+    setPendenteAcao("aguardando_assinatura");
     setErro(null);
 
     try {
-      // 1. Criação do contrato via client
-      const resCriar = await createContract({
-        clientId: cliente.id,
-        ownerId: responsavelId || undefined,
-        companyId: empresa,
-        title: titulo.trim().slice(0, 200),
-        // A máscara mostra "186.400,00"; a API recebe "186400.00".
-        value: valorContrato ? (Number(valorContrato.replace(/\D/g, "")) / 100).toFixed(2) : undefined,
-        startsAt: inicioVigencia ? new Date(inicioVigencia).toISOString() : undefined,
-        endsAt: fimVigencia ? new Date(fimVigencia).toISOString() : undefined,
-        nextActionNote: destino === "aguardando_assinatura" ? "Aguardando assinatura digital das partes" : "Elaboração de minuta",
-      });
-
-      if (!resCriar.ok) {
-        setErro(resCriar.message || "Não foi possível criar o contrato.");
-        setPendenteAcao(null);
-        return;
-      }
-
-      const contratoCriado = resCriar.data as { id: string };
-
-      // 2. Se a ação escolhida foi enviar para assinatura, atualiza o status
-      if (destino === "aguardando_assinatura") {
-        await updateContractStatus(contratoCriado.id, {
+      const resultado = await criarEEnviarContrato({
+        idJaCriado: idNaoEnviado,
+        criar: () => createContract({
+          clientId: cliente.id,
+          ownerId: responsavelId || undefined,
+          companyId: empresa,
+          title: titulo.trim().slice(0, 200),
+          // A máscara mostra "186.400,00"; a API recebe "186400.00".
+          value: valorContrato ? (Number(valorContrato.replace(/\D/g, "")) / 100).toFixed(2) : undefined,
+          startsAt: inicioVigencia ? new Date(inicioVigencia).toISOString() : undefined,
+          endsAt: fimVigencia ? new Date(fimVigencia).toISOString() : undefined,
+          nextActionNote: "Aguardando assinatura digital das partes",
+        }),
+        enviar: (id) => updateContractStatus(id, {
           status: "aguardando_assinatura",
           ownerId: responsavelId,
           startsAt: inicioVigencia ? new Date(inicioVigencia).toISOString() : undefined,
           endsAt: fimVigencia ? new Date(fimVigencia).toISOString() : undefined,
           nextActionNote: "Aguardando assinatura digital do cliente",
-        });
+        }),
+      });
+
+      if (resultado.tipo !== "concluido") {
+        if (resultado.tipo === "nao-enviado") setIdNaoEnviado(resultado.id);
+        setErro(resultado.mensagem);
+        return;
       }
 
       aoCriar?.({
-        id: contratoCriado.id,
+        id: resultado.id,
         clientId: cliente.id,
         clientName: cliente.name,
-        status: destino,
+        status: "aguardando_assinatura",
       });
 
       aoFechar();
@@ -244,13 +243,21 @@ export function NovoContratoModal({
 
   const responsavelAtual = equipe.find((m) => m.id === responsavelId);
 
+  function fechar() {
+    if (idNaoEnviado && cliente && aoCriar) {
+      aoCriar({ id: idNaoEnviado, clientId: cliente.id, clientName: cliente.name, status: "rascunho" });
+    } else {
+      aoFechar();
+    }
+  }
+
   return (
     <Dialog
       title="Novo Contrato"
       accessibleLabel="Novo contrato"
       description="Cadastre a minuta contratual e envie para assinatura digital."
       icon={<IconFileText />}
-      onClose={aoFechar}
+      onClose={fechar}
       size="media"
       footer={
         <Button
@@ -258,7 +265,7 @@ export function NovoContratoModal({
           icon={<IconSend />}
           loading={pendenteAcao === "aguardando_assinatura"}
           disabled={Boolean(pendenteAcao)}
-          onClick={() => void submeter("aguardando_assinatura")}
+          onClick={() => void submeter()}
         >
           Enviar para assinatura
         </Button>
