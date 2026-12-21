@@ -158,6 +158,13 @@ export function tituloDoVencimento(l: Pick<LancamentoResumo, "descricao" | "favo
 
 // ---------------------------------------------------------------- Tarefas de hoje
 
+/** O maior prazo (o da última pendente), por instante e não pela ordem da lista; nulo sem pendência. */
+export function prazoDaUltimaPendente(prazos: readonly string[]): string | null {
+  let maior: string | null = null;
+  for (const p of prazos) if (maior === null || Date.parse(p) > Date.parse(maior)) maior = p;
+  return maior;
+}
+
 /** "9 até as 18:00": quantas faltam e o horário da última. Sem pendência, "Tudo concluído". */
 export function textoDoRestanteDasTarefas(restantes: number, ultimoHorario: string | null): string {
   if (restantes === 0) return "Tudo concluído";

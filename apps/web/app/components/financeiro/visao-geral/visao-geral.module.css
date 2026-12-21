@@ -218,7 +218,7 @@
 
 /* ---------- Vencimentos e tarefas ---------- */
 
-.baixo { display: grid; grid-template-columns: minmax(0, 720fr) minmax(0, 352fr); gap: 16px; align-items: start; }
+.baixo { display: grid; grid-template-columns: minmax(0, 720fr) minmax(0, 352fr); gap: 16px; align-items: stretch; }
 .baixo > :only-child { grid-column: 1 / -1; }
 
 .vencimentos { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid #ffffff; border-radius: 18px; background: #ffffff; box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06); }
@@ -274,7 +274,7 @@
 .listaDeTarefas span { overflow: hidden; flex: 1 1 auto; font-size: 14px; font-weight: 400; line-height: 18.9px; text-overflow: ellipsis; white-space: nowrap; }
 .listaDeTarefas .feita span { color: #596e6e; }
 .listaDeTarefas time { flex: none; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
-.novaTarefa { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 40px; margin-top: 0; padding: 0 20px; border: 1px solid #cadcdb; border-radius: 12px; color: #003333; background: #ffffff; font-size: 14px; font-weight: 600; line-height: 20px; cursor: pointer; transition: background-color 160ms ease; }
+.novaTarefa { margin-top: auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 40px; padding: 0 20px; border: 1px solid #cadcdb; border-radius: 12px; color: #003333; background: #ffffff; font-size: 14px; font-weight: 600; line-height: 20px; cursor: pointer; transition: background-color 160ms ease; }
 .novaTarefa:hover { background: #eff9f9; }
 
 /* ---------- Intermediário e celular ---------- */

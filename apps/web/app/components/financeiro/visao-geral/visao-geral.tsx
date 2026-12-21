@@ -18,6 +18,7 @@ import {
   nomeDaContaSemEmpresa,
   partesDasContas,
   porcentagem,
+  prazoDaUltimaPendente,
   prazoPorExtenso,
   textoDoRestanteDasTarefas,
   tituloDoVencimento,
@@ -290,11 +291,12 @@ function Rosca({ percentual }: { percentual: number }) {
 }
 
 function CartaoDeTarefas({ tarefas, hrefTarefas, podeCriar, aoCriar }: { tarefas: ListarTarefasResposta | null; hrefTarefas: string; podeCriar: boolean; aoCriar: () => void }) {
-  const itens: OcorrenciaDeTarefa[] = tarefas ? [...tarefas.itens].sort((a, b) => a.prazoEm.localeCompare(b.prazoEm)) : [];
+  const itens: OcorrenciaDeTarefa[] = tarefas ? [...tarefas.itens].sort((a, b) => Date.parse(a.prazoEm) - Date.parse(b.prazoEm)) : [];
   const total = tarefas?.progresso.total ?? 0;
   const feitas = tarefas?.progresso.concluidas ?? 0;
   const pendentes = itens.filter((t) => t.situacao !== "concluida");
-  const ultimo = pendentes.length ? horaDaPessoa(pendentes[pendentes.length - 1]!.prazoEm) : null;
+  const prazoDaUltima = prazoDaUltimaPendente(pendentes.map((t) => t.prazoEm));
+  const ultimo = prazoDaUltima ? horaDaPessoa(prazoDaUltima) : null;
   return <section className={`${styles.cartao} ${styles.tarefas}`} aria-label="Tarefas de hoje">
     <header className={styles.cartaoTopo}><h2>Tarefas de hoje</h2><Link href={hrefTarefas} className={styles.verTodos}>Ver todas</Link></header>
     {tarefas === null ? <Vazio icone={<ListChecks size={20} strokeWidth={1.3} absoluteStrokeWidth />} titulo="Não foi possível ler as tarefas." />

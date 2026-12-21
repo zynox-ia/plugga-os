@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { diaCurto, diaPorExtenso, MEDIDAS_DESKTOP, nomeDaContaSemEmpresa, partesDasContas, pontosDoGrafico, porcentagem, prazoPorExtenso, textoDoRestanteDasTarefas, valorCompacto } from "../app/lib/visao-geral-do-financeiro.ts";
+import { diaCurto, diaPorExtenso, MEDIDAS_DESKTOP, nomeDaContaSemEmpresa, partesDasContas, pontosDoGrafico, porcentagem, prazoDaUltimaPendente, prazoPorExtenso, textoDoRestanteDasTarefas, valorCompacto } from "../app/lib/visao-geral-do-financeiro.ts";
 
 describe("textos da Visão geral", () => {
   it("valor curto: mil com uma casa, milhão com duas", () => {
@@ -26,6 +26,13 @@ describe("textos da Visão geral", () => {
     assert.equal(textoDoRestanteDasTarefas(0, null), "Tudo concluído");
     assert.equal(porcentagem(2, 11), 18);
     assert.equal(porcentagem(0, 0), 0);
+  });
+
+  it("o horário do 'até as' é o da última pendente (o maior), mesmo fora de ordem e em dias diferentes", () => {
+    assert.equal(prazoDaUltimaPendente(["2026-12-21T22:00:00.000Z", "2026-12-21T16:00:00.000Z", "2026-12-21T17:00:00.000Z"]), "2026-12-21T22:00:00.000Z");
+    // 18:00 de hoje em Manaus (22:00Z) é depois de 13:00 de ontem (17:00Z), seja qual for a ordem em que vieram.
+    assert.equal(prazoDaUltimaPendente(["2026-12-20T17:00:00.000Z", "2026-12-21T22:00:00.000Z"]), "2026-12-21T22:00:00.000Z");
+    assert.equal(prazoDaUltimaPendente([]), null);
   });
 
   it("conta sem a empresa repetida no nome", () => {
