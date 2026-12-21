@@ -53,7 +53,7 @@ export type JanelaDaIntegracao = {
  * UM botão com a ação mais provável: "Conectar" abre a conexão; "Gerenciar" abre os dados com as ações no rodapé. Quando a
  * ação não precisa de tela, o resultado aparece na própria linha do cartão, em `alerta`.
  */
-export function CartaoDeIntegracao({ nome, logo, Icone, descricao, selo, resumo, dados, alerta, acao, janela }: {
+export function CartaoDeIntegracao({ nome, logo, Icone, descricao, selo, resumo, dados, alerta, acao, secundaria, janela }: {
   nome: string;
   /** Marca colorida da ferramenta; sem ela, vale o `Icone`. */
   logo?: Logo;
@@ -66,6 +66,8 @@ export function CartaoDeIntegracao({ nome, logo, Icone, descricao, selo, resumo,
   /** Falha ou aviso de uma ação sem modal: aparece abaixo dos dados. */
   alerta?: string | null;
   acao: AcaoDoCartao;
+  /** Ação de texto ao lado da principal (Figma 268:355163: Configurar e Desconectar); com ela, a principal deixa de ocupar a largura toda. */
+  secundaria?: AcaoDoCartao;
   janela?: JanelaDaIntegracao | null;
 }) {
   const IconeDaAcao = acao.icone;
@@ -80,9 +82,16 @@ export function CartaoDeIntegracao({ nome, logo, Icone, descricao, selo, resumo,
         {(dados ?? [["Situação", resumo ?? "—"] as const]).map(([rotulo, valor]) => <div key={rotulo}><dt>{rotulo}</dt><dd title={valor}>{valor}</dd></div>)}
       </dl>
       {alerta ? <p className={styles.aviso} role="alert">{alerta}</p> : null}
-      <button type="button" className={styles.botao} disabled={acao.desabilitada || acao.carregando} aria-busy={acao.carregando || undefined} onClick={acao.aoClicar}>
-        {IconeDaAcao ? <IconeDaAcao size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /> : null}{acao.rotulo}
-      </button>
+      <div className={styles.acoesDoCartao} data-par={secundaria ? "" : undefined}>
+        <button type="button" className={styles.botao} disabled={acao.desabilitada || acao.carregando} aria-busy={acao.carregando || undefined} onClick={acao.aoClicar}>
+          {IconeDaAcao ? <IconeDaAcao size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /> : null}{acao.rotulo}
+        </button>
+        {secundaria ? (
+          <button type="button" className={styles.botaoDeTexto} disabled={secundaria.desabilitada} onClick={secundaria.aoClicar}>
+            {secundaria.icone ? <secundaria.icone size={20} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /> : null}{secundaria.rotulo}
+          </button>
+        ) : null}
+      </div>
 
       {janela ? (
         <Dialog title={janela.titulo} description={janela.descricao} icon={Icone ? <Icone size={20} aria-hidden /> : undefined} variant={janela.perigo ? "danger" : "default"} size="estreita"

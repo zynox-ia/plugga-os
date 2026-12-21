@@ -151,7 +151,7 @@ test("Configurações tem título fixo e as seções em abas no computador e em 
   }
 });
 
-test("Integrações: cartões do Figma, aviso no que ainda não conecta e nada da plataforma para o admin", async ({ page }) => {
+test("Integrações: cartões do Figma, modal com aviso no que ainda não conecta e nada da plataforma para o admin", async ({ page }) => {
   await page.goto("/configuracoes?aba=desenvolvedor");
   await expect(page.getByRole("tab", { name: "Integrações", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tab", { name: "Desenvolvedor", exact: true })).toHaveCount(0);
@@ -159,7 +159,13 @@ test("Integrações: cartões do Figma, aviso no que ainda não conecta e nada d
   const mais = page.getByRole("region", { name: "Mais integrações", exact: true });
   await expect(mais.getByRole("listitem")).toHaveCount(4);
   await mais.getByRole("button", { name: "Conectar Gmail" }).click();
-  await expect(mais.getByRole("alert")).toHaveText("A conexão com Gmail ainda não está disponível.");
+  const gmail = page.getByRole("dialog", { name: "Conectar Gmail" });
+  await expect(gmail.getByText("Enviar propostas pelo seu e-mail")).toBeVisible();
+  await expect(gmail.getByRole("alert")).toHaveCount(0);
+  await gmail.getByRole("button", { name: "Continuar com Google" }).click();
+  await expect(gmail.getByRole("alert")).toHaveText("A conexão com Gmail ainda não está disponível.");
+  await gmail.getByRole("button", { name: "Cancelar" }).click();
+  await expect(gmail).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Integrações da plataforma" })).toHaveCount(0);
   expect(await page.locator("main img").evaluateAll((imagens) => imagens.every((img) => (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
 });

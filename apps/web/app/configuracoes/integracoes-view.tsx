@@ -11,6 +11,7 @@ import { IntegracaoAutentique } from "./integracao-autentique";
 import { IntegracaoBrevo } from "./integracao-brevo";
 import { IntegracaoCadastro } from "./integracao-cadastro";
 import { CartaoDeIntegracao, LogoDaIntegracao } from "./integracao-cartao";
+import { ConectarEmBreve, type EmBreve } from "./integracao-em-breve";
 import { IntegracaoGoogleCalendar } from "./integracao-google-calendar";
 import { IntegracaoGoogleOAuth } from "./integracao-google-oauth";
 import { IntegracaoOpenRouter } from "./integracao-openrouter";
@@ -18,7 +19,7 @@ import { IntegracaoTelegram } from "./integracao-telegram";
 import estilos from "./integracoes.module.css";
 import { SecaoDeConfiguracao } from "./secao";
 
-/** Desenhadas no Figma (268:362072) e ainda sem conexão por trás: ao conectar, a tela avisa. */
+/** Desenhadas no Figma (268:362072) e ainda sem conexão por trás: o modal do Figma abre e a ação final avisa. */
 const MAIS_INTEGRACOES = [
   { nome: "WhatsApp Business", descricao: ["Avisos e conversas com", "clientes pelo WhatsApp"], logo: "whatsapp" },
   { nome: "Gmail", descricao: ["Enviar propostas e", "registrar e-mails no CRM"], logo: "gmail" },
@@ -32,8 +33,7 @@ const MAIS_INTEGRACOES = [
  */
 export function IntegracoesView({ acesso }: { acesso: Acesso }) {
   const daPlataforma = integracoesParaAcesso(acesso, "plataforma");
-  const [indisponivel, setIndisponivel] = useState<string | null>(null);
-  const aviso = (nome: string) => indisponivel === nome ? `A conexão com ${nome} ainda não está disponível.` : null;
+  const [aberta, setAberta] = useState<EmBreve | null>(null);
 
   return (
     <div className={casca.secoes}>
@@ -41,7 +41,7 @@ export function IntegracoesView({ acesso }: { acesso: Acesso }) {
         <div className={estilos.catalogo}>
           <IntegracaoGoogleCalendar />
           <CartaoDeIntegracao nome="Telegram" logo="telegram" descricao="Avisos da Plugga direto no seu Telegram" selo={{ tom: "neutral", texto: "Não conectado" }}
-            dados={[["Envia", "Aprovações e atrasos"], ["Conta", "Nenhuma"]]} alerta={aviso("Telegram")} acao={{ rotulo: "Conectar", icone: PlugZap, aoClicar: () => setIndisponivel("Telegram") }} />
+            dados={[["Envia", "Aprovações e atrasos"], ["Conta", "Nenhuma"]]} acao={{ rotulo: "Conectar", icone: PlugZap, aoClicar: () => setAberta("Telegram") }} />
         </div>
       </SecaoDeConfiguracao>
 
@@ -51,15 +51,16 @@ export function IntegracoesView({ acesso }: { acesso: Acesso }) {
             <li key={item.nome} className={estilos.sugestao}>
               <LogoDaIntegracao logo={item.logo} />
               <div className={estilos.sugestaoTexto}><h3>{item.nome}</h3><p>{item.descricao[0]}<br />{item.descricao[1]}</p></div>
-              <button type="button" className={estilos.sugestaoAcao} aria-label={`Conectar ${item.nome}`} onClick={() => setIndisponivel(item.nome)}>
+              <button type="button" className={estilos.sugestaoAcao} aria-label={`Conectar ${item.nome}`} onClick={() => setAberta(item.nome)}>
                 <PlugZap className={estilos.soDesktop} size={20} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /><span className={estilos.soDesktop}>Conectar</span>
                 <Plus className={estilos.soMobile} size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
               </button>
             </li>
           ))}
         </ul>
-        {MAIS_INTEGRACOES.some((item) => item.nome === indisponivel) ? <p className={estilos.aviso} role="alert">{aviso(indisponivel!)}</p> : null}
       </SecaoDeConfiguracao>
+
+      {aberta ? <ConectarEmBreve qual={aberta} aoFechar={() => setAberta(null)} /> : null}
 
       {daPlataforma.length > 0 ? (
         <SecaoDeConfiguracao icone={Server} titulo="Integrações da plataforma" descricao="Chaves e serviços do sistema, visíveis só para desenvolvedor">
