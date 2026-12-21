@@ -508,6 +508,8 @@ export class PrismaAuthRepository extends AuthRepository {
       createdAt: user.createdAt,
       acesso: mapAcesso(user),
       tipo: user.agentIdentity ? "agente_ia" : "pessoa",
+      fusoHorario: user.fusoHorario,
+      fotoEm: user.fotoEm,
     };
   }
 }

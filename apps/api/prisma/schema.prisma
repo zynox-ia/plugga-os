@@ -299,6 +299,13 @@ model User {
   email                          String                      @unique
   name                           String
   status                         String                      @default("active")
+  /// Perfil da própria pessoa: só o pool de autenticação lê e grava (o da aplicação tem só id, nome e situação).
+  celular                        String?
+  cargo                          String?
+  /// Fuso IANA escolhido; nulo segue o navegador.
+  fusoHorario                    String?                     @map("fuso_horario")
+  fotoEm                         DateTime?                   @map("foto_em") @db.Timestamptz(6)
+  foto                           FotoDoUsuario?
   createdAt                      DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                      DateTime                    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   platformRoles                  UserPlatformRole[]
@@ -398,6 +405,16 @@ model User {
 }
 
 /// Password credential, 1:1 with a user. Argon2id hash only; never logged.
+/// Foto do perfil, reduzida no navegador (até 512 KB). Fora de `users` para nenhuma leitura de pessoa arrastar os bytes.
+model FotoDoUsuario {
+  userId String @id @map("user_id") @db.Uuid
+  tipo   String
+  bytes  Bytes
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_photos")
+}
+
 model UserCredential {
   userId       String   @id @map("user_id") @db.Uuid
   passwordHash String   @map("password_hash")

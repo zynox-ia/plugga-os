@@ -10,6 +10,7 @@ export * from "./documento.js";
 export * from "./email-status.js";
 export * from "./google-calendar.js";
 export * from "./equipe.js";
+export * from "./perfil.js";
 export * from "./erro.js";
 export * from "./events.js";
 export * from "./identificador.js";

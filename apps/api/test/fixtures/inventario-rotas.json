@@ -361,6 +361,62 @@
     ]
   },
   {
+    "metodo": "GET",
+    "caminho": "/auth/perfil",
+    "controller": "PerfilController.ler",
+    "acesso": "authenticated",
+    "papeis": [],
+    "guards": [
+      "SessionAuthGuard"
+    ]
+  },
+  {
+    "metodo": "PUT",
+    "caminho": "/auth/perfil",
+    "controller": "PerfilController.gravar",
+    "acesso": "authenticated",
+    "papeis": [],
+    "guards": [
+      "SessionAuthGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "DELETE",
+    "caminho": "/auth/perfil/foto",
+    "controller": "PerfilController.removerFoto",
+    "acesso": "authenticated",
+    "papeis": [],
+    "guards": [
+      "SessionAuthGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
+    "caminho": "/auth/perfil/foto",
+    "controller": "PerfilController.foto",
+    "acesso": "authenticated",
+    "papeis": [],
+    "guards": [
+      "SessionAuthGuard"
+    ]
+  },
+  {
+    "metodo": "PUT",
+    "caminho": "/auth/perfil/foto",
+    "controller": "PerfilController.gravarFoto",
+    "acesso": "authenticated",
+    "papeis": [],
+    "guards": [
+      "SessionAuthGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
     "metodo": "POST",
     "caminho": "/auth/reset/confirm",
     "controller": "AuthController.confirmReset",

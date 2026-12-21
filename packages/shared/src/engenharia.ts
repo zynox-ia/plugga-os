@@ -397,6 +397,8 @@ export const eventoDaOrdemSchema = z.object({
   por: pessoa.nullable(),
   /** Texto pronto da linha do tempo ("Agendada para 25/11 às 09:00 com Igor"). */
   descricao: z.string(),
+  /** O instante que a descrição cita, para a tela mostrar o horário no fuso de quem lê (o texto vem em Manaus). */
+  agendadaPara: isoDate.nullable().optional(),
   /** Motivo do adiamento ou do cancelamento, observação. */
   detalhe: z.string().nullable(),
 });

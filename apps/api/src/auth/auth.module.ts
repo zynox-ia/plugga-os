@@ -34,6 +34,10 @@ import { MfaService } from "./mfa.service";
 import { MfaRepository } from "./mfa.repository";
 import { PrismaMfaRepository } from "./prisma-mfa.repository";
 import { MfaController } from "./mfa.controller";
+import { PerfilController } from "./perfil.controller";
+import { PerfilRepository } from "./perfil.repository";
+import { PerfilService } from "./perfil.service";
+import { PrismaPerfilRepository } from "./prisma-perfil.repository";
 
 @Module({
   imports: [
@@ -57,11 +61,13 @@ import { MfaController } from "./mfa.controller";
       }),
     }),
   ],
-  controllers: [AuthController, MfaController, EquipeController, AgentesEquipeController],
+  controllers: [AuthController, MfaController, PerfilController, EquipeController, AgentesEquipeController],
   providers: [
     AuthService,
     MfaService,
     { provide: MfaRepository, useClass: PrismaMfaRepository },
+    PerfilService,
+    { provide: PerfilRepository, useClass: PrismaPerfilRepository },
     AuthTokenIssuer,
     GoogleAuthService,
     EquipeService,

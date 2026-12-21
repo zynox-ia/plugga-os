@@ -180,6 +180,7 @@ export function paraFicha(
     em: h.em.toISOString(),
     por: pessoa(h.porId, pessoas),
     descricao: descricaoDoEvento(h.tipo, (h.dados ?? {}) as Dados, pessoas),
+    ...(((h.dados ?? {}) as Dados).agendadaPara ? { agendadaPara: ((h.dados ?? {}) as Dados).agendadaPara } : {}),
     detalhe: h.detalhe,
   }));
   return {

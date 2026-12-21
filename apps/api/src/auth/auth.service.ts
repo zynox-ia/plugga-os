@@ -41,6 +41,8 @@ export function toSessionUser(user: ResolvedSessionUser): SessionUser {
     name: user.name,
     status: user.status,
     acesso: user.acesso,
+    ...(user.fusoHorario ? { fusoHorario: user.fusoHorario } : {}),
+    ...(user.fotoEm ? { fotoEm: new Date(user.fotoEm).toISOString() } : {}),
   });
 }
 

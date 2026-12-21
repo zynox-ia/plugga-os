@@ -224,6 +224,7 @@ export const catalogoEventos = {
   // Quem viu os dados de pagamento completos e por quê; nunca o valor.
   "suprimentos.fornecedor.dados_de_pagamento_revelados": evento("Dados de pagamento do fornecedor revelados", "plataforma"),
   "pluggamob.settlement.approved": evento("Fechamento Pluggamob aprovado", "empresa"),
+  "auth.profile.updated": evento("Perfil alterado pela própria pessoa", "plataforma"),
   "auth.access.changed": evento("Acesso de usuário alterado", "plataforma"),
   "auth.user.deactivated": evento("Usuário desativado", "plataforma"),
   "auth.user.removed": evento("Membro removido da equipe", "plataforma"),

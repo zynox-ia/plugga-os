@@ -12,6 +12,9 @@ export interface AuthUserRecord {
   tipo?: "pessoa" | "agente_ia";
   /** Papel de plataforma + departamentos (`user_departamentos`), como gravado. */
   acesso: Acesso;
+  /** Preferências do perfil que a sessão leva à tela. */
+  fusoHorario?: string | null;
+  fotoEm?: Date | null;
 }
 
 /** A lista da equipe lê exatamente o mesmo registro; o nome existe pela leitura. */
