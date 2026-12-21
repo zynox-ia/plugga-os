@@ -17,8 +17,8 @@ test("agrupa pelo dia em Manaus, respeitando a virada de dia em UTC", () => {
     entrada("hoje", "2026-11-02T04:00:00Z"),
   ], new Date("2026-11-02T12:00:00Z"));
   assert.deepEqual(grupos.map((grupo) => [grupo.rotulo, grupo.entradas.map((item) => item.id)]), [
-    ["Hoje, 2 de novembro", ["hoje"]],
-    ["Ontem, 1 de novembro", ["anterior"]],
+    ["Hoje · 2 de novembro", ["hoje"]],
+    ["Ontem · 1 de novembro", ["anterior"]],
   ]);
 });
 
@@ -32,7 +32,7 @@ test("ordena os grupos e eventos pelos mais recentes sem alterar a lista recebid
 
 test("ontem atravessa a virada do ano no fuso do produto", () => {
   const grupos = agruparHistoricoPorDia([entrada("dezembro", "2025-12-31T20:00:00Z")], new Date("2026-01-01T06:00:00Z"));
-  assert.equal(grupos[0]!.rotulo, "Ontem, 31 de dezembro");
+  assert.equal(grupos[0]!.rotulo, "Ontem · 31 de dezembro");
 });
 
 test("horário usa Manaus e relógio de 24 horas", () => {
