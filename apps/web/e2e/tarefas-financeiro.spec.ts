@@ -25,9 +25,9 @@ test("o Financeiro cria e conclui uma tarefa com evidência, e a vê no Kanban",
   await bloquearTerceiros(page);
   const titulo = `Conferir as tarifas ${marcaDaExecucao()} ${Date.now().toString(36).toUpperCase()} (sintético)`;
 
-  // Pelo menu: "Tarefas" substituiu "Rotinas do dia".
-  await page.goto("/financeiro/lancamentos");
-  await page.getByRole("navigation").getByRole("button", { name: "Tarefas" }).click();
+  // Pela Visão geral: Tarefas saiu do menu e abre pelo botão do cabeçalho.
+  await page.goto("/financeiro/visao-geral");
+  await page.getByRole("main").getByRole("link", { name: "Tarefas" }).first().click();
   await expect(page).toHaveURL(/\/financeiro\/tarefas/, DEPOIS_DA_ACAO);
   await expect(page.getByRole("heading", { name: "Tarefas", level: 1 })).toBeVisible();
   await expect(page.getByText(/o Financeiro precisa fazer/)).toBeVisible();

@@ -67,7 +67,6 @@ describe("sitemap da barra lateral", () => {
     assert.deepEqual(itens["Financeiro"], [
       "Visão geral",
       "Lançamentos",
-      "Tarefas",
       "Conciliação",
       "Notas fiscais",
       "Centro de custo",
@@ -168,21 +167,24 @@ describe("barra lateral pelo acesso", () => {
   it("o menu do Financeiro segue as telas: Lançamentos com pagar ou receber, Conciliação com a dela (PLU-336)", () => {
     const itens = (...telas: Tela[]) => navGroupsForAccess({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas }] })
       .find((grupo) => grupo.label === "Financeiro")?.items.map((item) => item.label);
-    // Centro de custo (protótipo, PLU-362) tem tela própria: só ela mostra o item (Tarefas abre com qualquer uma).
-    assert.deepEqual(itens("financeiro.pagar"), ["Visão geral", "Lançamentos", "Tarefas"]);
-    assert.deepEqual(itens("financeiro.receber"), ["Visão geral", "Lançamentos", "Tarefas"]);
-    assert.deepEqual(itens("financeiro.conciliacao"), ["Tarefas", "Conciliação"]);
-    assert.deepEqual(itens("financeiro.fiscal"), ["Tarefas", "Notas fiscais"]);
-    assert.deepEqual(itens("financeiro.relatorios"), ["Tarefas", "Relatórios"]);
-    assert.deepEqual(itens("financeiro.centro-de-custo"), ["Tarefas", "Centro de custo"]);
+    // A Visão geral abre com qualquer tela do Financeiro e Tarefas saiu do menu (Figma 01A); Centro de custo tem tela própria.
+    assert.deepEqual(itens("financeiro.pagar"), ["Visão geral", "Lançamentos"]);
+    assert.deepEqual(itens("financeiro.receber"), ["Visão geral", "Lançamentos"]);
+    assert.deepEqual(itens("financeiro.conciliacao"), ["Visão geral", "Conciliação"]);
+    assert.deepEqual(itens("financeiro.fiscal"), ["Visão geral", "Notas fiscais"]);
+    assert.deepEqual(itens("financeiro.relatorios"), ["Visão geral", "Relatórios"]);
+    assert.deepEqual(itens("financeiro.centro-de-custo"), ["Visão geral", "Centro de custo"]);
   });
 
   it("menu do Financeiro na ordem aprovada; Notas fiscais, Centro de custo e Relatórios com tela (PLU-360, PLU-361, PLU-362)", () => {
     const financeiro = DEPARTAMENTOS.find((departamento) => departamento.id === "financeiro")!;
     assert.deepEqual(financeiro.processos.map((processo) => processo.label), [
-      "Visão geral", "Lançamentos", "Tarefas", "Conciliação", "Notas fiscais", "Centro de custo", "Relatórios",
+      "Visão geral", "Lançamentos", "Conciliação", "Notas fiscais", "Centro de custo", "Relatórios",
     ]);
     const item = (label: string) => financeiro.processos.find((processo) => processo.label === label)!;
+    // Tarefas fora do menu continua com título e rota resolvidos.
+    assert.equal(tituloForNavId("/financeiro/tarefas"), "Tarefas");
+    assert.equal(navIdForPathname("/financeiro/tarefas"), "/financeiro/tarefas");
     // O Centro de custo é uma tela real do Financeiro: o item acompanha o portão do Financeiro (centro-de-custo.test.ts).
     assert.equal(item("Centro de custo").id, "financeiro.centro-de-custo");
     assert.equal(item("Centro de custo").rota, "/financeiro/centro-de-custo");

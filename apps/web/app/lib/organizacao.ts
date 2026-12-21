@@ -153,10 +153,9 @@ export const DEPARTAMENTOS: Departamento[] = [
     // Tarefas abre com qualquer tela do Financeiro; Notas fiscais é a tela
     // Fiscal; Centro de custo e Relatórios têm tela própria (PLU-362, PLU-360).
     processos: [
-      { label: "Visão geral", telas: TELAS_DOS_LANCAMENTOS, rota: "/financeiro/visao-geral", status: "parcial" as const },
+      { label: "Visão geral", telas: telasPorDepartamento.financeiro, rota: "/financeiro/visao-geral", status: "parcial" as const },
       { label: "Lançamentos", telas: TELAS_DOS_LANCAMENTOS, rota: "/financeiro/lancamentos", status: "parcial" as const },
-      // As antigas "Rotinas do dia": a tela compartilhada de Tarefas (PLU-340).
-      { label: "Tarefas", telas: telasPorDepartamento.financeiro, rota: "/financeiro/tarefas", status: "parcial" as const },
+      // Tarefas saiu do menu (decisão do André, 21/12/2026): abre pelo botão "Tarefas" da Visão geral.
       // A API da conciliação já existe (PLU-339); a tela lê o extrato e os pares.
       { id: "financeiro.conciliacao", label: "Conciliação", rota: "/financeiro/conciliacao", status: "parcial" as const },
       // Notas fiscais (PLU-361): a tela Fiscal.
@@ -260,6 +259,8 @@ export const FERRAMENTAS: Processo[] = [
  */
 export const ROTAS_FORA_DO_MENU: Processo[] = [
   { label: "Documentos", rota: "/documentos", status: "parcial" },
+  // Tarefas do Financeiro saiu do menu (21/12/2026): abre pelo botão da Visão geral, que fica marcada no menu.
+  { label: "Tarefas", rota: "/financeiro/tarefas", status: "parcial" },
 ];
 
 /** Como cada papel aparece na tela. */

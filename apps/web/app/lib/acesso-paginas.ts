@@ -30,8 +30,8 @@ const paginas: ReadonlyArray<readonly [string, Tela | readonly Tela[]]> = [
   ["/suprimentos/compras", "suprimentos.compras"],
   ["/suprimentos/estoque", "suprimentos.estoque"],
   ["/financeiro/lancamentos", TELAS_DOS_LANCAMENTOS],
-  // A Visão geral junta os mesmos tipos dos Lançamentos (PLU-336).
-  ["/financeiro/visao-geral", TELAS_DOS_LANCAMENTOS],
+  // A Visão geral abre para qualquer pessoa do Financeiro; cada cartão só mostra o que ela alcança (PLU-336, Figma 01A).
+  ["/financeiro/visao-geral", telasPorDepartamento.financeiro],
   ["/financeiro/conciliacao", "financeiro.conciliacao"],
   // Notas fiscais (PLU-361) é a tela Fiscal; Relatórios tem a tela dele (PLU-360).
   ["/financeiro/notas-fiscais", "financeiro.fiscal"],
