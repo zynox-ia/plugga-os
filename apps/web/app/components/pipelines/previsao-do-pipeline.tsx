@@ -1,12 +1,13 @@
 "use client";
 
-import type { Deal, Pipeline } from "@plugga/shared";
+import type { Deal, ForecastGoal, Pipeline } from "@plugga/shared";
 import { Check } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { listarMetasDaPrevisao, metaTrimestralDaEmpresa } from "../../lib/meta-da-previsao";
 import { aplicarFiltros, FILTROS_INICIAIS, hojeNoFuso, valorCurto } from "../../lib/negocios";
 import { ShellCard } from "../plugga-shell";
-import { calcularPrevisao, calcularProjecaoSelecionada, idsSelecionadosDaPipeline, META_TRIMESTRAL_EXEMPLO, valorDoNegocioNoCenario, type CenárioPrevisao, type PontoPrevisao, type SelecaoDaPrevisao } from "../../lib/previsao";
+import { calcularPrevisao, calcularProjecaoSelecionada, idsSelecionadosDaPipeline, valorDoNegocioNoCenario, type CenárioPrevisao, type PontoPrevisao, type SelecaoDaPrevisao } from "../../lib/previsao";
 import styles from "./previsao-do-pipeline.module.css";
 import { entradaDePainel, useEntrada } from "../../lib/movimento";
 
@@ -54,7 +55,8 @@ function diasEntre(inicio: string, fim: string) {
 type PropsDoGrafico = {
   periodo: { inicio: string; fim: string };
   serie: PontoPrevisao[];
-  meta: number;
+  /** Meta do trimestre da empresa; nula enquanto a gestão não a definiu (a linha do ritmo some). */
+  meta: number | null;
   realizadoHoje: number;
   selecionado: number;
   comprometido: number;
@@ -87,7 +89,7 @@ function GraficoPrevisao({ periodo, serie, meta, realizadoHoje, selecionado, com
   const hojeIso = hojeNoFuso();
   const duracao = Math.max(1, diasEntre(periodo.inicio, periodo.fim));
   const xDaData = (data: string) => margem.esquerda + Math.min(1, Math.max(0, diasEntre(periodo.inicio, data) / duracao)) * plotLargura;
-  const maximo = topoDoEixo(Math.max(selecionado, melhor, meta, realizadoHoje));
+  const maximo = topoDoEixo(Math.max(selecionado, melhor, meta ?? 0, realizadoHoje));
   const yDoValor = (valor: number) => baseY - (Math.min(valor, maximo) / maximo) * plotAltura;
 
   const realizados = serie.filter((item) => item.data <= hojeIso);
@@ -122,7 +124,7 @@ function GraficoPrevisao({ periodo, serie, meta, realizadoHoje, selecionado, com
         })}
         <path d={faixa} className={styles.faixaProjecao} />
         {areaRealizado ? <path d={areaRealizado} fill="url(#previsao-area-ganho)" /> : null}
-        <line x1={margem.esquerda} y1={baseY} x2={direitaX} y2={yDoValor(meta)} className={styles.linhaMeta} />
+        {meta !== null ? <line x1={margem.esquerda} y1={baseY} x2={direitaX} y2={yDoValor(meta)} className={styles.linhaMeta} /> : null}
         <line x1={hojeX} x2={hojeX} y1={margem.topo} y2={baseY} className={styles.marcadorHoje} />
         <text x={hojeX + (hojeX > direitaX - 44 ? -6 : 6)} textAnchor={hojeX > direitaX - 44 ? "end" : "start"} y={margem.topo + (mobile ? 8 : 9)} dominantBaseline="central" className={styles.rotuloHoje}>Hoje</text>
         {caminhoRealizado ? <path d={caminhoRealizado} className={styles.linhaRealizada} /> : null}
@@ -153,7 +155,15 @@ const ALVOS_DA_PREVISAO = {
 
 export function PrevisaoDoPipeline({ pipeline, negocios, busca }: { pipeline: Pipeline; negocios: Deal[]; busca: string }) {
   const hoje = hojeNoFuso();
-  const dados = useMemo(() => calcularPrevisao(negocios, pipeline, hoje), [negocios, pipeline, hoje]);
+  const [metas, setMetas] = useState<ForecastGoal[]>([]);
+  useEffect(() => {
+    let ativo = true;
+    void listarMetasDaPrevisao().then((resposta) => { if (ativo && resposta.ok) setMetas(resposta.dados.goals); });
+    return () => { ativo = false; };
+  }, []);
+  // Sem meta definida para a empresa do pipeline, nada que dependa dela aparece (e nenhum valor é inventado).
+  const meta = metaTrimestralDaEmpresa(metas, pipeline.companyId);
+  const dados = useMemo(() => calcularPrevisao(negocios, pipeline, hoje, meta ?? 0), [negocios, pipeline, hoje, meta]);
   const filtrados = useMemo(() => aplicarFiltros(negocios, { ...FILTROS_INICIAIS, busca, status: "open" }, hoje, pipeline), [negocios, busca, hoje, pipeline]);
   const negociosDoTrimestre = dados.negociosAbertos.filter((deal) => filtrados.some((item) => item.id === deal.id));
   const [cenario, setCenario] = useState<CenárioPrevisao>("provavel");
@@ -164,8 +174,7 @@ export function PrevisaoDoPipeline({ pipeline, negocios, busca }: { pipeline: Pi
   // negócios em cascata e barras crescem. Trocar cenário ou marcar negócio não re-anima.
   const raiz = useRef<HTMLElement>(null);
   useEntrada(raiz, (passos) => entradaDePainel(passos, ALVOS_DA_PREVISAO));
-  const projecaoSelecionada = calcularProjecaoSelecionada(dados.negociosAbertos, idsIncluidos, cenario, pipeline.stages);
-  const meta = META_TRIMESTRAL_EXEMPLO;
+  const projecaoSelecionada = calcularProjecaoSelecionada(dados.negociosAbertos, idsIncluidos, cenario, pipeline.stages, meta ?? 0);
   const cenarios = CENARIOS.map((item) => ({ ...item, ...dados.cenarios[item.id] }));
 
   const tomDaBarra: Record<CenárioPrevisao, string | undefined> = { comprometido: styles.barraEscura, provavel: styles.barraEscura, melhor: styles.barraClara };
@@ -193,10 +202,10 @@ export function PrevisaoDoPipeline({ pipeline, negocios, busca }: { pipeline: Pi
               <span className={styles.cenarioTopo}><span className={styles.cenarioRotulo}>{item.nome}</span><i className={styles.opcao} aria-hidden="true" /></span>
               <span className={styles.cenarioLinha}>
                 <b className={styles.cenarioValor}>{moeda(item.valor)}</b>
-                <small className={styles.cenarioPercentual}>{Math.round(item.percentualMeta)}% da meta</small>
+                {meta !== null ? <small className={styles.cenarioPercentual}>{Math.round(item.percentualMeta)}% da meta</small> : null}
               </span>
-              <small className={styles.cenarioNota}>{item.legenda}<span className={styles.cenarioNotaMeta}> · {Math.round(item.percentualMeta)}% da meta</span></small>
-              <span className={styles.barraMargem} aria-hidden="true"><span className={`${styles.barra} ${tomDaBarra[item.id]}`}><span className="plg-barra" style={{ inlineSize: `${Math.min(100, Math.max(0, item.percentualMeta))}%` }} /></span></span>
+              <small className={styles.cenarioNota}>{item.legenda}{meta !== null ? <span className={styles.cenarioNotaMeta}> · {Math.round(item.percentualMeta)}% da meta</span> : null}</small>
+              {meta !== null ? <span className={styles.barraMargem} aria-hidden="true"><span className={`${styles.barra} ${tomDaBarra[item.id]}`}><span className="plg-barra" style={{ inlineSize: `${Math.min(100, Math.max(0, item.percentualMeta))}%` }} /></span></span> : null}
             </button>
           </ShellCard>
         ))}
@@ -212,7 +221,7 @@ export function PrevisaoDoPipeline({ pipeline, negocios, busca }: { pipeline: Pi
             <div className={styles.legenda} aria-label="Séries do gráfico">
               <span><i className={styles.chaveGanho} />Ganho</span>
               <span><i className={styles.chaveProjecao} />Projeção</span>
-              <span><i className={styles.chaveMeta} />Ritmo da meta</span>
+              {meta !== null ? <span><i className={styles.chaveMeta} />Ritmo da meta</span> : null}
             </div>
           </header>
           <GraficoPrevisao
@@ -235,7 +244,7 @@ export function PrevisaoDoPipeline({ pipeline, negocios, busca }: { pipeline: Pi
           </header>
           <p className={styles.minhaProjecao}>
             <b>{moeda(totalSelecionado)}</b>
-            <small>{Math.round((totalSelecionado / meta) * 100)}% de {moeda(meta)} · {quantidadeIncluida} {quantidadeIncluida === 1 ? "negócio" : "negócios"}</small>
+            <small>{meta !== null ? `${Math.round((totalSelecionado / meta) * 100)}% de ${moeda(meta)} · ` : ""}{quantidadeIncluida} {quantidadeIncluida === 1 ? "negócio" : "negócios"}</small>
           </p>
           {negociosDoTrimestre.length ? (
             <ul className={styles.negocios}>
