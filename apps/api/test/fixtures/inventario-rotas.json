@@ -2444,6 +2444,24 @@
     ]
   },
   {
+    "metodo": "POST",
+    "caminho": "/financeiro/lancamentos/lote",
+    "controller": "FinanceiroController.executarEmLote",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.pagar",
+      "tela:financeiro.receber",
+      "departamento:financeiro:membro"
+    ],
+    "acao": "criar financeiro.pagar financeiro.receber",
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
     "metodo": "GET",
     "caminho": "/financeiro/lancamentos/quadro",
     "controller": "FinanceiroController.quadro",

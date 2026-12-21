@@ -7,14 +7,17 @@ import {
   listarLancamentosRespostaSchema,
   opcoesDoFinanceiroSchema,
   quadroFinanceiroSchema,
+  resultadoDoLoteSchema,
   caixaDiaADiaSchema,
   resumoDosLancamentosRespostaSchema,
   type AcaoDoLancamento,
+  type AcaoEmLote,
   type CobrancasDoCliente,
   type CriarContaAPagar,
   type EditarLancamento,
   type Lancamento,
   type RespostaDaAcao,
+  type ResultadoDoLote,
   type ListarLancamentosQuery,
   type ListarLancamentosResposta,
   type OpcoesDoFinanceiro,
@@ -31,6 +34,7 @@ import {
   LIMITE_DE_COMPROVANTES_NO_ZIP,
   clientesDoFinanceiroRespostaSchema,
   sugestaoDeCobrancaRespostaSchema,
+  type BaixarComprovantesDosIdsQuery,
   type BaixarComprovantesQuery,
   type ClientesDoFinanceiroResposta,
   type CriarCobranca,
@@ -203,6 +207,11 @@ export class FinanceiroService {
   }
 
 
+  /** A mesma ação em vários lançamentos da lista: cada um à parte, e o que falha não desfaz o que passou (ver o repositório). */
+  async executarEmLote(lote: AcaoEmLote, principal: AuthPrincipal): Promise<ResultadoDoLote> {
+    return resultadoDoLoteSchema.parse(await this.repositorio.executarLote(lote, principal, this.papel(principal), this.agora()));
+  }
+
   /**
    * Anexo do lançamento (PLU-337): PDF, JPEG ou PNG conferido pelo conteúdo, nunca
    * pela extensão; guardado em `financeiro/lancamentos/<id>/`. Se a gravação falhar,
@@ -282,6 +291,27 @@ export class FinanceiroService {
     if (itens.reduce((n, i) => n + i.tamanho, 0) > LIMITE_DO_ZIP_BYTES - 1_000_000) {
       throw new RequisicaoInvalida("Os comprovantes do período passam de 4 GiB. Escolha um período menor.", [{ campo: "ate", problema: "Período grande demais." }]);
     }
+    return this.zipDe(itens);
+  }
+
+  /**
+   * "Baixar comprovantes" do lote: os comprovantes atuais dos lançamentos escolhidos na lista. Valem as mesmas regras de alcance e de limite
+   * do .zip do período. Lançamento sem comprovante, inexistente ou de tipo que a pessoa não alcança fica de fora; se nenhum sobrar, 400.
+   */
+  async prepararZipDosComprovantesDosIds(query: BaixarComprovantesDosIdsQuery, principal: AuthPrincipal): Promise<{ arquivos: number; escrever: (destino: Writable) => Promise<void> }> {
+    const tipos = tiposVisiveis(this.papel(principal), "todos");
+    if (tipos.length === 0) throw new AcessoNegado("Você não alcança os lançamentos pedidos.");
+    const { total, itens } = await this.repositorio.comprovantesDosIds([...new Set(query.ids)], tipos, LIMITE_DE_COMPROVANTES_NO_ZIP);
+    if (total > LIMITE_DE_COMPROVANTES_NO_ZIP) throw new RequisicaoInvalida(`São ${total} comprovantes; o limite é ${LIMITE_DE_COMPROVANTES_NO_ZIP}. Escolha menos lançamentos.`, [{ campo: "ids", problema: "Lançamentos demais." }]);
+    if (itens.length === 0) throw new RequisicaoInvalida("Nenhum dos lançamentos escolhidos tem comprovante.", [{ campo: "ids", problema: "Sem comprovante." }]);
+    if (itens.reduce((n, i) => n + i.tamanho, 0) > LIMITE_DO_ZIP_BYTES - 1_000_000) {
+      throw new RequisicaoInvalida("Os comprovantes escolhidos passam de 4 GiB. Escolha menos lançamentos.", [{ campo: "ids", problema: "Lançamentos demais." }]);
+    }
+    return this.zipDe(itens);
+  }
+
+  /** Quem escreve o .zip no destino: cada comprovante é lido do armazenamento só na hora de entrar no arquivo. */
+  private zipDe(itens: { chave: string; nomePadronizado: string; data: Date }[]): { arquivos: number; escrever: (destino: Writable) => Promise<void> } {
     return {
       arquivos: itens.length,
       escrever: async (destino) => {

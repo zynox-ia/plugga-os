@@ -1,19 +1,21 @@
 import { randomUUID } from "node:crypto";
 
-import { Inject, Injectable, Optional } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import {
   LIMITE_DA_LISTA_DE_LANCAMENTOS,
   LIMITE_DE_CARDS_POR_COLUNA,
-  colunasDoQuadroFinanceiro,
+  colunasDoQuadroDeLancamentos,
   criarNotaSchema,
   type AcaoDoLancamento,
+  type AcaoEmLote,
   type CaixaDiaADia,
-  type ColunaDoQuadroFinanceiro,
+  type ColunaDoQuadroDeLancamentos,
   type CompanyKey,
   type CriarCobranca,
   type CriarContaAPagar,
   type EditarLancamento,
+  type FormaDoLancamento,
   type Lancamento,
   type LancamentoResumo,
   type ListarLancamentosQuery,
@@ -22,6 +24,7 @@ import {
   type OpcoesDoFinanceiro,
   type QuadroFinanceiro,
   type QuadroFinanceiroQuery,
+  type ResultadoDoLote,
   type ResumoDosLancamentos,
   type TipoDeAnexo,
   type TipoDeLancamento,
@@ -29,7 +32,7 @@ import {
 } from "@plugga/shared";
 
 import { AuditAppender } from "../audit/audit-appender";
-import { AcessoNegado, Conflito, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
+import { AcessoNegado, Conflito, ErroDeDominio, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
 import { diaEmManaus, inicioDoDiaEmManaus, inicioDoDiaSeguinteEmManaus } from "../compras/dias-uteis";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
@@ -44,7 +47,10 @@ import {
   fimDoMesEmManaus,
   montarCaixaDiaADia,
   inicioDoMesEmManaus,
+  motivosDeRecusaDistintos,
   numeroDaBusca,
+  operaTipo,
+  ordenarLancamentos,
   outraPernaDaTransferencia,
   codigoDaTransferencia,
   ehTransferencia,
@@ -59,9 +65,11 @@ import {
   tiposVisiveis,
   pendenciasDoLancamento,
   type AnexosAtuais,
+  type LinhaParaOrdenar,
   type PapelNoFinanceiro,
   type Plano,
 } from "./financeiro.rules";
+import { ONDE_EM_ABERTO, ondeDaColunaDoQuadro, ondeDoStatus } from "./status-dos-lancamentos";
 import { paraCategoria, paraConta } from "./prisma-cadastros-do-financeiro.repository";
 import { papelNasNotas } from "./notas-fiscais.rules";
 import { PrismaNotasFiscaisRepository, type ArquivoGuardadoDaNota } from "./prisma-notas-fiscais.repository";
@@ -95,6 +103,8 @@ const INCLUDE_DO_LANCAMENTO = {
   recebimentoRegistradoPor: PESSOA,
   conciliadoPor: PESSOA,
   canceladoPor: PESSOA,
+  // O comprovante atual (nome e tamanho), para a lista e o "Pagar em lote": uma consulta para todas as linhas, sem N+1. O detalhe traz todos os anexos no lugar.
+  anexos: { where: { tipo: "comprovante", substituidoEm: null }, select: { tipo: true, substituidoEm: true, enviadoEm: true, arquivoNome: true, arquivoTamanho: true }, orderBy: { enviadoEm: "desc" } },
   // A contagem dos anexos atuais, para o card.
   _count: { select: { anexos: { where: { substituidoEm: null } }, ucs: true } },
   // A perna de uma transferência entre contas (C6): as duas contas e as duas pernas.
@@ -127,6 +137,19 @@ async function anexosAtuais(tx: Prisma.TransactionClient, lancamentoId: string):
 }
 
 const DIA_MS = 86_400_000;
+/** O que o .zip de comprovantes lê de cada anexo atual: o arquivo e o que nomeia o item. */
+const SELECT_DO_COMPROVANTE_NO_ZIP = {
+  arquivoChave: true, arquivoNome: true, arquivoTamanho: true, arquivoTipo: true, enviadoEm: true,
+  lancamento: { select: { tipo: true, numero: true, origem: true, valor: true, valorRecebido: true, liquidadoEm: true, clientId: true, fornecedor: { select: { nome: true } } } },
+} satisfies Prisma.AnexoDeLancamentoSelect;
+/** O código que a linha do lote mostra quando o lançamento não existe ou não é da pessoa (nada que revele qual dos dois). */
+const CODIGO_DO_LANCAMENTO_NAO_ENCONTRADO = "—";
+
+/** O comprovante atual (o mais recente que não foi substituído) entre os anexos lidos, no formato do resumo. */
+function comprovanteAtual(anexos: readonly { tipo: string; substituidoEm: Date | null; enviadoEm: Date; arquivoNome: string; arquivoTamanho: number }[]): { nome: string; tamanho: number } | null {
+  const atual = anexos.filter((a) => a.tipo === "comprovante" && a.substituidoEm === null).sort((a, b) => b.enviadoEm.getTime() - a.enviadoEm.getTime())[0];
+  return atual ? { nome: atual.arquivoNome, tamanho: atual.arquivoTamanho } : null;
+}
 
 /** O arquivo de um anexo no armazenamento. */
 export type ArquivoDoLancamento = { chave: string; nome: string; tamanho: number; tipo: string };
@@ -157,6 +180,8 @@ const ORDEM_CANCELADOS: Prisma.LancamentoOrderByWithRelationInput[] = [{ cancela
  */
 @Injectable()
 export class PrismaFinanceiroRepository {
+  private readonly logger = new Logger(PrismaFinanceiroRepository.name);
+
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(AuditAppender) private readonly auditoria: AuditAppender,
@@ -172,50 +197,126 @@ export class PrismaFinanceiroRepository {
     const tipos = tiposVisiveis(papel, query.tipo);
     const alcance = { saidas: papel.saidas, entradas: papel.entradas };
     const resumo = await this.resumo(papel, query.empresa, agora);
-    if (tipos.length === 0) return { itens: [], total: 0, resumo, alcance };
+    const tamanho = query.tamanho;
+    if (tipos.length === 0) return { itens: [], total: 0, pagina: query.pagina, tamanho: tamanho ?? 1, paginas: 1, totais: { entradas: "0.00", saidas: "0.00" }, resumo, alcance };
 
     const where = await this.filtro(query, tipos, agora);
-    const condicao = condicaoDaSituacao(query.situacao);
-    const { linhas, total } = await this.prisma.comContexto(async (tx) => {
-      const total = await tx.lancamento.count({ where });
-      if (condicao.cancelado) {
-        return { total, linhas: await tx.lancamento.findMany({ where, include: INCLUDE_DO_LANCAMENTO, orderBy: ORDEM_CANCELADOS, take: LIMITE_DA_LISTA_DE_LANCAMENTOS }) };
-      }
-      // Dois recortes na ordem da tela; o segundo só completa o teto.
-      const abertos = await tx.lancamento.findMany({
-        where: { AND: [where, { etapa: { in: etapasEmAberto } }] },
-        include: INCLUDE_DO_LANCAMENTO,
-        orderBy: ORDEM_EM_ABERTO,
-        take: LIMITE_DA_LISTA_DE_LANCAMENTOS,
-      });
-      const resto = LIMITE_DA_LISTA_DE_LANCAMENTOS - abertos.length;
-      const liquidados = resto > 0
-        ? await tx.lancamento.findMany({ where: { AND: [where, { etapa: { notIn: etapasEmAberto } }] }, include: INCLUDE_DO_LANCAMENTO, orderBy: ORDEM_LIQUIDADOS, take: resto })
-        : [];
-      return { total, linhas: [...abertos, ...liquidados] };
-    });
+    const soCancelados = condicaoDaSituacao(query.situacao).cancelado || query.status === "cancelados";
+    // Sem `tamanho` a lista vem inteira até o teto, como sempre veio (a `pagina` só vale paginando).
+    const pagina = tamanho ? query.pagina : 1;
+    const deslocamento = tamanho ? (pagina - 1) * tamanho : 0;
+    const limite = tamanho ?? LIMITE_DA_LISTA_DE_LANCAMENTOS;
+    const { linhas, total, somas } = query.ordem
+      ? await this.lerOrdenado(where, query.ordem, query.direcao, deslocamento, limite, agora)
+      : await this.lerNaOrdemDaTela(where, soCancelados, deslocamento, limite);
     const [clientes, pedidos] = await Promise.all([this.nomesDeClientes(linhas.map((l) => l.clientId)), this.pedidosDasContas(linhas)]);
-    return { itens: linhas.map((l) => this.paraResumo(l, clientes, agora, pedidos)), total, resumo, alcance };
+    const itens = linhas.map((l) => this.paraResumo(l, clientes, agora, pedidos));
+    const somaDo = (tipo: TipoDeLancamento) => (somas.find((s) => s.tipo === tipo)?._sum.valor ?? ZERO).toFixed(2);
+    return {
+      itens,
+      total,
+      pagina,
+      tamanho: tamanho ?? Math.max(1, itens.length),
+      paginas: tamanho ? Math.max(1, Math.ceil(total / tamanho)) : 1,
+      totais: { entradas: somaDo("entrada"), saidas: somaDo("saida") },
+      resumo,
+      alcance,
+    };
+  }
+
+  /**
+   * A ordem de sempre da tela, sem cabeçalho clicado: em aberto por vencimento, depois o liquidado do mais recente (ou só o cancelado,
+   * do mais recente). São recortes em sequência; `deslocamento` e `limite` fatiam o conjunto como se fosse uma lista só, e a soma do
+   * filtro inteiro (`somas`) não depende da página.
+   */
+  private async lerNaOrdemDaTela(where: Prisma.LancamentoWhereInput, soCancelados: boolean, deslocamento: number, limite: number) {
+    const recortes: { where: Prisma.LancamentoWhereInput; orderBy: Prisma.LancamentoOrderByWithRelationInput[] }[] = soCancelados
+      ? [{ where, orderBy: ORDEM_CANCELADOS }]
+      : [
+          { where: { AND: [where, { etapa: { in: etapasEmAberto } }] }, orderBy: ORDEM_EM_ABERTO },
+          { where: { AND: [where, { etapa: { notIn: etapasEmAberto } }] }, orderBy: ORDEM_LIQUIDADOS },
+        ];
+    return this.prisma.comContexto(async (tx) => {
+      const [contagens, somas] = await Promise.all([
+        Promise.all(recortes.map((r) => tx.lancamento.count({ where: r.where }))),
+        tx.lancamento.groupBy({ by: ["tipo"], where, _sum: { valor: true } }),
+      ]);
+      let pular = deslocamento;
+      let faltam = limite;
+      const linhas: LinhaDoLancamento[] = [];
+      for (const [i, recorte] of recortes.entries()) {
+        const quantos = contagens[i] ?? 0;
+        if (faltam <= 0) break;
+        if (pular >= quantos) {
+          pular -= quantos;
+          continue;
+        }
+        const lidas = await tx.lancamento.findMany({ where: recorte.where, include: INCLUDE_DO_LANCAMENTO, orderBy: recorte.orderBy, skip: pular, take: faltam });
+        linhas.push(...lidas);
+        faltam -= lidas.length;
+        pular = 0;
+      }
+      return { linhas, total: contagens.reduce((n, c) => n + c, 0), somas };
+    });
+  }
+
+  /**
+   * Com um cabeçalho clicado: o filtro inteiro entra na ordenação em memória (id, estado e o que a coluna compara; leve, sem anexos nem
+   * histórico), e só a página pedida volta com o resumo completo. O favorecido, o status e o nome do responsável não existem como coluna
+   * (o cliente vem pela função do CRM e o status é calculado), por isso a ordem não é do banco.
+   */
+  private async lerOrdenado(where: Prisma.LancamentoWhereInput, ordem: NonNullable<ListarLancamentosQuery["ordem"]>, direcao: "asc" | "desc", deslocamento: number, limite: number, agora: Date) {
+    const [leves, somas] = await this.prisma.comContexto((tx) => Promise.all([
+      tx.lancamento.findMany({
+        where,
+        select: {
+          id: true, tipo: true, etapa: true, canceladoEm: true, vencimento: true, createdAt: true, valor: true, clientId: true, descricao: true,
+          fornecedor: { select: { nome: true } },
+          responsavel: { select: { name: true } },
+          transferencia: { select: { contaOrigem: { select: { nome: true } }, contaDestino: { select: { nome: true } } } },
+        },
+      }),
+      tx.lancamento.groupBy({ by: ["tipo"], where, _sum: { valor: true } }),
+    ]));
+    const clientes = ordem === "lancamento" ? await this.nomesDeClientes(leves.map((l) => l.clientId)) : new Map<string, string>();
+    const paraOrdenar: LinhaParaOrdenar[] = leves.map((l) => ({
+      id: l.id,
+      tipo: l.tipo,
+      etapa: l.etapa,
+      canceladoEm: l.canceladoEm,
+      vencimento: l.vencimento,
+      createdAt: l.createdAt,
+      valor: l.valor.toFixed(2),
+      // O texto que a linha mostra em cima (a tela de Lançamentos): a despesa, a descrição; a receita, o cliente; na perna da transferência, a outra conta.
+      favorecido: l.transferencia
+        ? (l.tipo === "saida" ? l.transferencia.contaDestino : l.transferencia.contaOrigem).nome
+        : l.tipo === "saida" ? l.descricao || l.fornecedor?.nome || "Fornecedor" : (l.clientId && clientes.get(l.clientId)) || "Cliente",
+      responsavel: l.responsavel?.name ?? null,
+    }));
+    const idsDaPagina = ordenarLancamentos(paraOrdenar, ordem, direcao, agora).slice(deslocamento, deslocamento + limite);
+    const lidas = idsDaPagina.length === 0 ? [] : await this.prisma.comContexto((tx) => tx.lancamento.findMany({ where: { id: { in: idsDaPagina } }, include: INCLUDE_DO_LANCAMENTO }));
+    const posicao = new Map(idsDaPagina.map((id, i) => [id, i]));
+    return { linhas: lidas.sort((a, b) => (posicao.get(a.id) ?? 0) - (posicao.get(b.id) ?? 0)), total: leves.length, somas };
   }
 
   async quadro(query: QuadroFinanceiroQuery, papel: PapelNoFinanceiro, agora: Date): Promise<QuadroFinanceiro> {
     const tipos = tiposVisiveis(papel, query.tipo);
     const alcance = { saidas: papel.saidas, entradas: papel.entradas };
-    const vazio = (id: ColunaDoQuadroFinanceiro) => ({ id, quantidade: 0, totalEntradas: "0.00", totalSaidas: "0.00", itens: [] });
-    if (tipos.length === 0) return { colunas: colunasDoQuadroFinanceiro.map(vazio), alcance };
+    const vazio = (id: ColunaDoQuadroDeLancamentos) => ({ id, quantidade: 0, totalEntradas: "0.00", totalSaidas: "0.00", itens: [] });
+    if (tipos.length === 0) return { colunas: colunasDoQuadroDeLancamentos.map(vazio), alcance };
 
     const base = await this.filtro(query, tipos, agora);
     const inicioDoMes = inicioDoDiaEmManaus(inicioDoMesEmManaus(agora));
-    const porColuna: Record<ColunaDoQuadroFinanceiro, { where: Prisma.LancamentoWhereInput; orderBy: Prisma.LancamentoOrderByWithRelationInput[] }> = {
-      preparo: { where: { etapa: { in: ["aberta", "gerada", "nf_emitida", "boleto_gerado"] } }, orderBy: ORDEM_EM_ABERTO },
-      aberto: { where: { etapa: { in: ["aprovada", "enviada"] } }, orderBy: ORDEM_EM_ABERTO },
-      liquidado: { where: { etapa: { in: ["paga", "recebida"] } }, orderBy: ORDEM_LIQUIDADOS },
-      conciliado: { where: { etapa: "conciliada", conciliadoEm: { gte: inicioDoMes } }, orderBy: [{ conciliadoEm: "desc" }] },
+    const ordemDaColuna: Record<ColunaDoQuadroDeLancamentos, Prisma.LancamentoOrderByWithRelationInput[]> = {
+      para_aprovar: ORDEM_EM_ABERTO,
+      em_aberto: ORDEM_EM_ABERTO,
+      pago: ORDEM_LIQUIDADOS,
+      conciliado: [{ conciliadoEm: "desc" }],
     };
-    const colunas = await this.prisma.comContexto((tx) => Promise.all(colunasDoQuadroFinanceiro.map(async (id) => {
-      const where: Prisma.LancamentoWhereInput = { AND: [base, porColuna[id].where] };
+    const colunas = await this.prisma.comContexto((tx) => Promise.all(colunasDoQuadroDeLancamentos.map(async (id) => {
+      const where: Prisma.LancamentoWhereInput = { AND: [base, ondeDaColunaDoQuadro(id, inicioDoMes)] };
       const [linhas, somas] = await Promise.all([
-        tx.lancamento.findMany({ where, include: INCLUDE_DO_LANCAMENTO, orderBy: porColuna[id].orderBy, take: LIMITE_DE_CARDS_POR_COLUNA }),
+        tx.lancamento.findMany({ where, include: INCLUDE_DO_LANCAMENTO, orderBy: ordemDaColuna[id], take: LIMITE_DE_CARDS_POR_COLUNA }),
         tx.lancamento.groupBy({ by: ["tipo"], where, _sum: { valor: true }, _count: { _all: true } }),
       ]);
       const somaDo = (tipo: TipoDeLancamento) => somas.find((s) => s.tipo === tipo);
@@ -276,7 +377,7 @@ export class PrismaFinanceiroRepository {
   /** `papel`: o saldo calculado da conta só para quem alcança os dois tipos (senão, pelo RLS, ele seria parcial). */
   async opcoes(papel: PapelNoFinanceiro): Promise<OpcoesDoFinanceiro> {
     const veSaldo = papel.saidas && papel.entradas;
-    const [categorias, contas, fornecedores, saldos, projetos, responsaveis] = await this.prisma.comContexto((tx) => Promise.all([
+    const [categorias, contas, fornecedores, saldos, projetos, responsaveis, motivos] = await this.prisma.comContexto((tx) => Promise.all([
       tx.categoriaFinanceira.findMany({ orderBy: [{ companyId: "asc" }, { codigo: "asc" }] }),
       tx.contaCorrente.findMany({ orderBy: [{ companyId: "asc" }, { nome: "asc" }] }),
       tx.fornecedor.findMany({ where: { ativo: true }, select: { id: true, nome: true }, orderBy: { nome: "asc" } }),
@@ -285,6 +386,17 @@ export class PrismaFinanceiroRepository {
       tx.obra.findMany({ where: { ativa: true }, select: { id: true, nome: true, companyId: true }, orderBy: [{ companyId: "asc" }, { nome: "asc" }] }),
       // As pessoas ativas do Financeiro, para o campo Responsável.
       tx.$queryRaw<{ id: string; name: string }[]>`SELECT id, name FROM plugga_security.pessoas_de_tarefas('financeiro', NULL::uuid[])`,
+      // Os motivos já usados ao recusar uma despesa, do uso mais recente ao mais antigo: o texto exato mais recente de cada um (a regra
+      // pura tira a repetição por maiúscula, acento e espaço). Quem não alcança as saídas não as lê, e a lista vem vazia.
+      papel.saidas
+        ? tx.lancamento.groupBy({
+          by: ["cancelamentoMotivo"],
+          where: { tipo: "saida", canceladoEm: { not: null }, cancelamentoMotivo: { not: null } },
+          _max: { canceladoEm: true },
+          orderBy: { _max: { canceladoEm: "desc" } },
+          take: 300,
+        })
+        : Promise.resolve([]),
     ]));
     const saldoDa = new Map(saldos.map((c) => [c.id, c]));
     return {
@@ -298,6 +410,7 @@ export class PrismaFinanceiroRepository {
       formasDePagamento: [...formasDoLancamento],
       projetos: projetos.map((p) => ({ id: p.id, nome: p.nome, empresa: p.companyId as CompanyKey })),
       responsaveis: responsaveis.map((r) => ({ id: r.id, nome: r.name })),
+      motivosDeRecusa: motivosDeRecusaDistintos(motivos.map((m) => m.cancelamentoMotivo)),
     };
   }
 
@@ -374,6 +487,7 @@ export class PrismaFinanceiroRepository {
         forma: atual.forma,
         observacao: atual.observacao,
         projetoId: atual.obraId,
+        responsavelId: atual.responsavelId,
       };
       const campos = (Object.keys(input) as (keyof EditarLancamento)[])
         .filter((campo) => input[campo] !== undefined && input[campo] !== valorAtual[campo])
@@ -388,6 +502,8 @@ export class PrismaFinanceiroRepository {
       if (input.categoriaId && campos.includes("categoriaId")) await this.garantirCategoria(tx, input.categoriaId, atual.companyId, atual.tipo);
       if (input.contaCorrenteId && campos.includes("contaCorrenteId")) await this.garantirConta(tx, input.contaCorrenteId, atual.companyId);
       if (input.projetoId && campos.includes("projetoId")) await this.garantirProjeto(tx, input.projetoId, atual.companyId);
+      // A pessoa precisa ser do Financeiro, como na criação; `null` tira o responsável.
+      if (input.responsavelId && campos.includes("responsavelId")) await this.garantirResponsavel(tx, input.responsavelId, principal);
       // Os nomes ficam no registro: a linha do tempo segue certa se o projeto for renomeado depois.
       const nomesDosProjetos = campos.includes("projetoId") ? await this.nomesDosProjetos(tx, [atual.obraId, input.projetoId ?? null]) : null;
       await tx.lancamento.update({
@@ -401,6 +517,7 @@ export class PrismaFinanceiroRepository {
           ...(campos.includes("forma") ? { forma: input.forma } : {}),
           ...(campos.includes("observacao") ? { observacao: input.observacao } : {}),
           ...(campos.includes("projetoId") ? { obraId: input.projetoId ?? null } : {}),
+          ...(campos.includes("responsavelId") ? { responsavelId: input.responsavelId ?? null } : {}),
         },
       });
       // A troca de projeto tem item próprio na linha do tempo (B3); os outros campos seguem no "editado".
@@ -538,6 +655,66 @@ export class PrismaFinanceiroRepository {
       await this.reflexos.aoMudar(tx, { lancamentoId: id, empresa: atual.companyId, tipo: atual.tipo, etapaAntes: atual.etapa, mudanca: MUDANCA_DO_PLANO[plano.tipo], porId: principal.id });
       return { notaFiscalCriada: notaCriada ? { id: notaCriada } : null };
     });
+  }
+
+  /**
+   * A mesma ação em vários lançamentos (Figma 02P e 02Q). Cada um é conferido e gravado à parte, pelo MESMO caminho da ação individual
+   * (`executarAcao` e `editar`: uma transação por lançamento, com as mesmas regras, permissões, histórico e evento), e o que falha não
+   * desfaz o que passou. Id que não existe ou que a pessoa não alcança volta como "não encontrado", igual nos dois casos.
+   */
+  async executarLote(lote: AcaoEmLote, principal: AuthPrincipal, papel: PapelNoFinanceiro, agora: Date): Promise<ResultadoDoLote> {
+    const ids = [...new Set(lote.ids)];
+    const alcancados = tiposVisiveis(papel, "todos");
+    const lidos = await this.prisma.comContexto((tx) => tx.lancamento.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, tipo: true, numero: true, origem: true, etapa: true, canceladoEm: true, forma: true, contaCorrenteId: true },
+    }));
+    const porId = new Map(lidos.filter((l) => alcancados.includes(l.tipo)).map((l) => [l.id, l]));
+    const resultados: ResultadoDoLote["resultados"] = [];
+    for (const id of ids) {
+      const linha = porId.get(id);
+      if (!linha) {
+        resultados.push({ id, codigo: CODIGO_DO_LANCAMENTO_NAO_ENCONTRADO, ok: false, erro: "Lançamento não encontrado." });
+        continue;
+      }
+      const codigo = codigoDoLancamento(linha.tipo, linha.numero, linha.origem);
+      try {
+        await this.umDoLote(lote, linha, principal, papel, agora);
+        resultados.push({ id, codigo, ok: true });
+      } catch (erro) {
+        if (!(erro instanceof ErroDeDominio)) this.logger.error(`ação em lote "${lote.acao}" falhou num lançamento: ${erro instanceof Error ? erro.message : String(erro)}`);
+        resultados.push({ id, codigo, ok: false, erro: erro instanceof ErroDeDominio ? erro.mensagemParaUsuario : "Não foi possível concluir este lançamento. Tente de novo." });
+      }
+    }
+    const passaram = resultados.filter((r) => r.ok).length;
+    return { resultados, passaram, falharam: resultados.length - passaram };
+  }
+
+  private async umDoLote(
+    lote: AcaoEmLote,
+    linha: { id: string; tipo: TipoDeLancamento; etapa: string; canceladoEm: Date | null; forma: FormaDoLancamento | null; contaCorrenteId: string | null },
+    principal: AuthPrincipal,
+    papel: PapelNoFinanceiro,
+    agora: Date,
+  ): Promise<void> {
+    if (!operaTipo(papel, linha.tipo)) throw new AcessoNegado("Você só consulta este tipo de lançamento.");
+    switch (lote.acao) {
+      case "aprovar":
+        if (!papel.gerente) throw new AcessoNegado("Só a Gerente aprova.");
+        await this.executarAcao(linha.id, { acao: "aprovar" }, principal, papel, agora);
+        return;
+      case "registrar_pagamento": {
+        // A forma e a conta são as do próprio lançamento. Só cobra quando o resto já deixaria pagar: nas outras situações a ação individual
+        // diz o motivo certo (já paga, não aprovada, cancelada…), e os valores abaixo não chegam a ser usados.
+        const pagavel = linha.tipo === "saida" && linha.etapa === "aprovada" && linha.canceladoEm === null;
+        if (pagavel && (!linha.forma || !linha.contaCorrenteId)) throw new EstadoInvalido("Complete a forma e a conta do pagamento no lançamento.");
+        await this.executarAcao(linha.id, { acao: "registrar_pagamento", forma: linha.forma ?? "pix", contaCorrenteId: linha.contaCorrenteId ?? randomUUID(), pagoEm: lote.pagoEm }, principal, papel, agora);
+        return;
+      }
+      case "mudar_responsavel":
+        await this.editar(linha.id, { responsavelId: lote.responsavelId }, principal, papel);
+        return;
+    }
   }
 
   /**
@@ -719,28 +896,38 @@ export class PrismaFinanceiroRepository {
     };
     const [total, anexos] = await this.prisma.comContexto((tx) => Promise.all([
       tx.anexoDeLancamento.count({ where }),
-      tx.anexoDeLancamento.findMany({
-        where,
-        take: limite + 1,
-        orderBy: [{ lancamento: { liquidadoEm: "asc" } }, { enviadoEm: "asc" }],
-        select: {
-          arquivoChave: true, arquivoNome: true, arquivoTamanho: true, arquivoTipo: true, enviadoEm: true,
-          lancamento: { select: { tipo: true, numero: true, origem: true, valor: true, valorRecebido: true, liquidadoEm: true, clientId: true, fornecedor: { select: { nome: true } } } },
-        },
-      }),
+      tx.anexoDeLancamento.findMany({ where, take: limite + 1, orderBy: [{ lancamento: { liquidadoEm: "asc" } }, { enviadoEm: "asc" }], select: SELECT_DO_COMPROVANTE_NO_ZIP }),
     ]));
-    const clientes = await this.nomesDeClientes(anexos.map((a) => a.lancamento.clientId));
-    return {
-      total,
-      itens: anexos.slice(0, limite).map((a) => {
-        const l = a.lancamento;
-        const favorecido = l.tipo === "saida" ? l.fornecedor?.nome ?? "Fornecedor" : (l.clientId && clientes.get(l.clientId)) || "Cliente";
-        return {
-          chave: a.arquivoChave, nome: a.arquivoNome, tamanho: a.arquivoTamanho, tipo: a.arquivoTipo, data: a.enviadoEm,
-          nomePadronizado: nomePadronizadoDoComprovante({ dia: l.liquidadoEm ?? a.enviadoEm, codigo: codigoDoLancamento(l.tipo, l.numero, l.origem), favorecido, valor: (l.valorRecebido ?? l.valor).toFixed(2), mime: a.arquivoTipo }),
-        };
-      }),
+    return { total, itens: await this.paraItensDoZip(anexos.slice(0, limite)) };
+  }
+
+  /**
+   * Os comprovantes ATUAIS dos lançamentos escolhidos na lista (o "Baixar comprovantes" do lote), dos tipos que a pessoa alcança e fora os
+   * cancelados. Quem não tem comprovante, não existe ou não é alcançado fica de fora, sem aviso de qual.
+   */
+  async comprovantesDosIds(ids: string[], tipos: TipoDeLancamento[], limite: number): Promise<{ total: number; itens: (ArquivoDoLancamento & { nomePadronizado: string; data: Date })[] }> {
+    const where: Prisma.AnexoDeLancamentoWhereInput = {
+      tipo: "comprovante",
+      substituidoEm: null,
+      lancamento: { id: { in: ids }, tipo: { in: tipos }, canceladoEm: null },
     };
+    const [total, anexos] = await this.prisma.comContexto((tx) => Promise.all([
+      tx.anexoDeLancamento.count({ where }),
+      tx.anexoDeLancamento.findMany({ where, take: limite + 1, orderBy: [{ lancamento: { liquidadoEm: "asc" } }, { enviadoEm: "asc" }], select: SELECT_DO_COMPROVANTE_NO_ZIP }),
+    ]));
+    return { total, itens: await this.paraItensDoZip(anexos.slice(0, limite)) };
+  }
+
+  private async paraItensDoZip(anexos: Prisma.AnexoDeLancamentoGetPayload<{ select: typeof SELECT_DO_COMPROVANTE_NO_ZIP }>[]): Promise<(ArquivoDoLancamento & { nomePadronizado: string; data: Date })[]> {
+    const clientes = await this.nomesDeClientes(anexos.map((a) => a.lancamento.clientId));
+    return anexos.map((a) => {
+      const l = a.lancamento;
+      const favorecido = l.tipo === "saida" ? l.fornecedor?.nome ?? "Fornecedor" : (l.clientId && clientes.get(l.clientId)) || "Cliente";
+      return {
+        chave: a.arquivoChave, nome: a.arquivoNome, tamanho: a.arquivoTamanho, tipo: a.arquivoTipo, data: a.enviadoEm,
+        nomePadronizado: nomePadronizadoDoComprovante({ dia: l.liquidadoEm ?? a.enviadoEm, codigo: codigoDoLancamento(l.tipo, l.numero, l.origem), favorecido, valor: (l.valorRecebido ?? l.valor).toFixed(2), mime: a.arquivoTipo }),
+      };
+    });
   }
 
   /** As UCs dos clientes, pela função (o Financeiro não lê o CRM). */
@@ -762,7 +949,7 @@ export class PrismaFinanceiroRepository {
       where: { id },
       select: {
         tipo: true, etapa: true, canceladoEm: true, vencimento: true, companyId: true, origem: true, pedidoDeCompraId: true, clientId: true, valor: true, obraId: true,
-        fornecedorId: true, categoriaId: true, contaCorrenteId: true, descricao: true, forma: true, observacao: true,
+        fornecedorId: true, categoriaId: true, contaCorrenteId: true, descricao: true, forma: true, observacao: true, responsavelId: true,
       },
     });
     if (!linha || !tiposVisiveis(papel, "todos").includes(linha.tipo)) throw new NaoEncontrado("Lançamento não encontrado.");
@@ -817,7 +1004,18 @@ export class PrismaFinanceiroRepository {
     if ("clientId" in query && query.clientId) condicoes.push({ tipo: "entrada", clientId: query.clientId });
 
     const situacao = condicaoDaSituacao("situacao" in query ? query.situacao : undefined);
-    condicoes.push({ canceladoEm: situacao.cancelado ? { not: null } : null });
+    // O Status da tela (abas e filtro avançado) é outra via para o mesmo recorte; os dois juntos o contrato já recusa.
+    const status = "status" in query ? query.status : undefined;
+    condicoes.push({ canceladoEm: situacao.cancelado || status === "cancelados" ? { not: null } : null });
+    if (status) condicoes.push(ondeDoStatus(status, hoje));
+    // Filtros avançados (Figma 02O), comuns à lista e ao quadro.
+    if (query.categoriaId) condicoes.push({ categoriaId: query.categoriaId });
+    if (query.projetoId) condicoes.push({ obraId: query.projetoId });
+    if (query.contaCorrenteId) condicoes.push({ contaCorrenteId: query.contaCorrenteId });
+    if (query.responsavelId) condicoes.push({ responsavelId: query.responsavelId });
+    // As duas pontas valem inclusive: do início do dia de `venceDe` até o fim do dia de `venceAte`, em Manaus.
+    if (query.venceDe) condicoes.push({ vencimento: { gte: inicioDoDiaEmManaus(query.venceDe) } });
+    if (query.venceAte) condicoes.push({ vencimento: { lt: inicioDoDiaSeguinteEmManaus(query.venceAte) } });
     if (situacao.tipos) condicoes.push({ tipo: { in: situacao.tipos } });
     if (situacao.etapas) condicoes.push({ etapa: { in: situacao.etapas } });
     if (situacao.emAberto || situacao.vencido) condicoes.push({ etapa: { in: etapasEmAberto } });
@@ -869,7 +1067,7 @@ export class PrismaFinanceiroRepository {
     const ate = inicioDoDiaEmManaus(ateDia);
     const hoje = inicioDoDiaEmManaus(dia(agora));
     // A transferência entre contas não é receita nem despesa: fora dos cards (as pernas já nascem liquidadas).
-    const base: Prisma.LancamentoWhereInput = { canceladoEm: null, etapa: { in: etapasEmAberto }, origem: { not: "transferencia" }, ...(empresa ? { companyId: empresa } : {}) };
+    const base: Prisma.LancamentoWhereInput = { ...ONDE_EM_ABERTO, ...(empresa ? { companyId: empresa } : {}) };
     const tipos = tiposVisiveis(papel, "todos");
     const [ateOFim, vencidos, paraAprovar, saldos] = await this.prisma.comContexto((tx) => Promise.all([
       tx.lancamento.groupBy({ by: ["tipo"], where: { ...base, tipo: { in: tipos }, vencimento: { lte: ate } }, _sum: { valor: true }, _count: { _all: true } }),
@@ -911,7 +1109,7 @@ export class PrismaFinanceiroRepository {
   async caixaDiaADia(papel: PapelNoFinanceiro, empresa: CompanyKey | undefined, agora: Date): Promise<CaixaDiaADia> {
     const hoje = dia(agora);
     const ate = fimDoMesEmManaus(agora);
-    const base: Prisma.LancamentoWhereInput = { canceladoEm: null, etapa: { in: etapasEmAberto }, origem: { not: "transferencia" }, ...(empresa ? { companyId: empresa } : {}) };
+    const base: Prisma.LancamentoWhereInput = { ...ONDE_EM_ABERTO, ...(empresa ? { companyId: empresa } : {}) };
     const tipos = tiposVisiveis(papel, "todos");
     const veSaldo = papel.saidas && papel.entradas;
     const [grupos, saldos] = await this.prisma.comContexto((tx) => Promise.all([
@@ -985,6 +1183,7 @@ export class PrismaFinanceiroRepository {
       quantidadeDeUcs: l._count.ucs,
       liquidadoEm: l.liquidadoEm ? dia(l.liquidadoEm) : null,
       anexos: l._count.anexos,
+      comprovante: comprovanteAtual(l.anexos),
       origem: { tipo: l.origem, pedidoDeCompra: (l.pedidoDeCompraId && pedidos.get(l.pedidoDeCompraId)) || l.pedidoDeCompra },
       pagoSemAprovacao: pagoSemAprovacao(l),
       ...(t ? { transferencia: { id: t.id, codigo: codigoDaTransferencia(t.numero), sentido: l.tipo } } : {}),

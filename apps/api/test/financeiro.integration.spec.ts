@@ -437,13 +437,18 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     await novaConta();
     await novaCobranca("2027-02");
     const quadro = await repositorio.quadro(quadroFinanceiroQuerySchema.parse({ busca: marca }), papel, AGORA);
-    expect(quadro.colunas.map((c) => c.id)).toEqual(["preparo", "aberto", "liquidado", "conciliado"]);
+    expect(quadro.colunas.map((c) => c.id)).toEqual(["para_aprovar", "em_aberto", "pago", "conciliado"]);
     const todos = quadro.colunas.flatMap((c) => c.itens);
     expect(todos.some((i) => i.cancelado)).toBe(false);
-    for (const coluna of quadro.colunas) expect(coluna.itens.every((i) => i.coluna === coluna.id)).toBe(true);
-    const preparo = quadro.colunas[0]!;
-    expect(Number(preparo.totalSaidas)).toBeGreaterThan(0);
-    expect(Number(preparo.totalEntradas)).toBeGreaterThan(0);
+    // A despesa aberta espera a Gerente; a cobrança gerada está em aberto. O quadro novo não muda a `coluna` do resumo (as outras telas a usam).
+    const paraAprovar = quadro.colunas[0]!;
+    const emAberto = quadro.colunas[1]!;
+    expect(paraAprovar.itens.every((i) => i.tipo === "saida" && i.etapa === "aberta")).toBe(true);
+    expect(emAberto.itens.some((i) => i.tipo === "entrada" && i.etapa === "gerada")).toBe(true);
+    expect(Number(paraAprovar.totalSaidas)).toBeGreaterThan(0);
+    expect(Number(paraAprovar.totalEntradas)).toBe(0);
+    expect(Number(emAberto.totalEntradas)).toBeGreaterThan(0);
+    expect(todos.every((i) => ["preparo", "aberto", "liquidado", "conciliado"].includes(i.coluna))).toBe(true);
   }, PRAZO_MS);
 
   describe("projeto do lançamento (Centro de custo, PLU-362 F1)", () => {

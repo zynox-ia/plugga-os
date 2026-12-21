@@ -20,11 +20,13 @@ const servico = {
   criarContaAPagar: vi.fn().mockResolvedValue({ id: ID }),
   editar: vi.fn().mockResolvedValue({ id: ID }),
   executarAcao: vi.fn().mockResolvedValue({ id: ID }),
+  executarEmLote: vi.fn().mockResolvedValue({ resultados: [], passaram: 0, falharam: 0 }),
   enviarAnexo: vi.fn().mockResolvedValue({ id: ID }),
   criarCobranca: vi.fn().mockResolvedValue({ id: ID }),
   buscarClientes: vi.fn().mockResolvedValue({ itens: [] }),
   sugestaoDeCobranca: vi.fn().mockResolvedValue({ valor: null, competencia: null, codigo: null }),
   prepararZipDeComprovantes: vi.fn().mockResolvedValue({ arquivos: 0, escrever: async (d: NodeJS.WritableStream) => { d.write(Buffer.from([0x50, 0x4b, 0x05, 0x06])); } }),
+  prepararZipDosComprovantesDosIds: vi.fn().mockResolvedValue({ arquivos: 0, escrever: async (d: NodeJS.WritableStream) => { d.write(Buffer.from([0x50, 0x4b, 0x05, 0x06])); } }),
   baixarAnexo: vi.fn(),
   cobrancasDoCliente: vi.fn().mockResolvedValue({ emAberto: { valor: "0.00", quantidade: 0 }, vencidas: { valor: "0.00", quantidade: 0 } }),
 };
@@ -84,9 +86,52 @@ describe("financeiro API (e2e)", () => {
     await financeiro(http().get("/financeiro/lancamentos?situacao=pagar-vencido&empresa=waze&vencimento=7&busca=CP-0412")).expect(200);
     expect(servico.listar.mock.calls[0]?.[0]).toMatchObject({ tipo: "todos", situacao: "pagar-vencido", empresa: "waze", vencimento: "7" });
     await financeiro(http().get("/financeiro/lancamentos?situacao=pagas")).expect(400);
-    await financeiro(http().get("/financeiro/lancamentos?pagina=2")).expect(400);
     // O quadro não aceita situação: as colunas já são a situação.
     await financeiro(http().get("/financeiro/lancamentos/quadro?situacao=pagar")).expect(400);
+  });
+
+  it("lista: status, filtros avançados, ordenação e paginação chegam ao serviço já validados e com os padrões", async () => {
+    servico.listar.mockClear();
+    await financeiro(http().get(`/financeiro/lancamentos?status=aberto&categoriaId=${ID}&projetoId=${ID}&contaCorrenteId=${ID}&responsavelId=${ID}&venceDe=2026-11-01&venceAte=2026-11-30&ordem=valor&direcao=desc&pagina=2&tamanho=10`)).expect(200);
+    expect(servico.listar.mock.calls[0]?.[0]).toMatchObject({
+      status: "aberto", categoriaId: ID, projetoId: ID, contaCorrenteId: ID, responsavelId: ID, venceDe: "2026-11-01", venceAte: "2026-11-30", ordem: "valor", direcao: "desc", pagina: 2, tamanho: 10,
+    });
+    // Sem nada disso, vale o de sempre: sem ordem, sem tamanho (a lista inteira até o teto), direção crescente, primeira página.
+    await financeiro(http().get("/financeiro/lancamentos")).expect(200);
+    const padrao = servico.listar.mock.calls[1]?.[0];
+    expect(padrao).toMatchObject({ direcao: "asc", pagina: 1 });
+    expect(padrao).not.toHaveProperty("ordem");
+    expect(padrao).not.toHaveProperty("tamanho");
+    for (const status of ["aberto", "para_aprovar", "atraso", "pagos", "cancelados", "todos"]) await financeiro(http().get(`/financeiro/lancamentos?status=${status}`)).expect(200);
+  });
+
+  it("lista: status e situação juntos, status ou ordem desconhecidos, página e tamanho fora do limite, id e período inválidos são 400", async () => {
+    servico.listar.mockClear();
+    for (const consulta of [
+      "status=aberto&situacao=pagar",
+      "status=abertos",
+      "ordem=cliente",
+      "direcao=cima",
+      "pagina=0",
+      "tamanho=0",
+      "tamanho=51",
+      "pagina=abc",
+      "categoriaId=nao-e-uuid",
+      "responsavelId=1",
+      "venceDe=2026-02-31",
+      "venceDe=2026-12-01&venceAte=2026-11-01",
+      "status=cancelados&venceDe=2026-11-01",
+    ]) await financeiro(http().get(`/financeiro/lancamentos?${consulta}`)).expect(400);
+    expect(servico.listar).not.toHaveBeenCalled();
+  });
+
+  it("quadro: aceita os filtros avançados, mas não o status nem a situação", async () => {
+    servico.quadro.mockClear();
+    await financeiro(http().get(`/financeiro/lancamentos/quadro?categoriaId=${ID}&projetoId=${ID}&contaCorrenteId=${ID}&responsavelId=${ID}&venceDe=2026-11-01&venceAte=2026-11-30&empresa=plugga`)).expect(200);
+    expect(servico.quadro.mock.calls[0]?.[0]).toMatchObject({ categoriaId: ID, venceDe: "2026-11-01", empresa: "plugga" });
+    await financeiro(http().get("/financeiro/lancamentos/quadro?status=aberto")).expect(400);
+    await financeiro(http().get("/financeiro/lancamentos/quadro?ordem=valor")).expect(400);
+    await financeiro(http().get("/financeiro/lancamentos/quadro?tamanho=10")).expect(400);
   });
 
   it("nova conta a pagar: valida antes do serviço", async () => {
@@ -103,12 +148,48 @@ describe("financeiro API (e2e)", () => {
     expect(servico.criarContaAPagar.mock.calls[1]?.[0]).not.toHaveProperty("categoriaId");
   });
 
-  it("ações: cancelar exige motivo; ação desconhecida é 400", async () => {
+  it("ações: o motivo do cancelamento é opcional no contrato (a despesa o exige na regra); motivo vazio e ação desconhecida são 400", async () => {
     servico.executarAcao.mockClear();
-    await financeiro(http().post(`/financeiro/lancamentos/${ID}/acoes`)).send({ acao: "cancelar" }).expect(400);
+    await financeiro(http().post(`/financeiro/lancamentos/${ID}/acoes`)).send({ acao: "cancelar", motivo: "" }).expect(400);
     await financeiro(http().post(`/financeiro/lancamentos/${ID}/acoes`)).send({ acao: "excluir" }).expect(400);
     expect(servico.executarAcao).not.toHaveBeenCalled();
+    await financeiro(http().post(`/financeiro/lancamentos/${ID}/acoes`)).send({ acao: "cancelar" }).expect(200);
+    await financeiro(http().post(`/financeiro/lancamentos/${ID}/acoes`)).send({ acao: "cancelar", motivo: "Fatura duplicada" }).expect(200);
+    expect(servico.executarAcao.mock.calls.map((c) => c[1])).toEqual([{ acao: "cancelar" }, { acao: "cancelar", motivo: "Fatura duplicada" }]);
     await financeiro(http().post(`/financeiro/lancamentos/${ID}/acoes`)).send({ acao: "aprovar" }).expect(200);
+  });
+
+  it("lote: valida o corpo antes do serviço e entrega a ação com os ids", async () => {
+    servico.executarEmLote.mockClear();
+    const outro = "00000000-0000-4000-8000-000000000902";
+    for (const corpo of [
+      {},
+      { acao: "aprovar" },
+      { acao: "aprovar", ids: [] },
+      { acao: "aprovar", ids: ["nao-e-uuid"] },
+      { acao: "aprovar", ids: Array.from({ length: 101 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`) },
+      { acao: "excluir", ids: [ID] },
+      { acao: "registrar_pagamento", ids: [ID] },
+      { acao: "registrar_pagamento", ids: [ID], pagoEm: "2026-02-31" },
+      { acao: "mudar_responsavel", ids: [ID] },
+      { acao: "mudar_responsavel", ids: [ID], responsavelId: null },
+      { acao: "aprovar", ids: [ID], pagoEm: "2026-11-23" },
+    ]) await financeiro(http().post("/financeiro/lancamentos/lote")).send(corpo).expect(400);
+    expect(servico.executarEmLote).not.toHaveBeenCalled();
+    await financeiro(http().post("/financeiro/lancamentos/lote")).send({ acao: "aprovar", ids: [ID, outro] }).expect(200);
+    await financeiro(http().post("/financeiro/lancamentos/lote")).send({ acao: "registrar_pagamento", ids: [ID], pagoEm: "2026-11-23" }).expect(200);
+    await financeiro(http().post("/financeiro/lancamentos/lote")).send({ acao: "mudar_responsavel", ids: [ID], responsavelId: outro }).expect(200);
+    expect(servico.executarEmLote.mock.calls.map((c) => c[0])).toEqual([
+      { acao: "aprovar", ids: [ID, outro] },
+      { acao: "registrar_pagamento", ids: [ID], pagoEm: "2026-11-23" },
+      { acao: "mudar_responsavel", ids: [ID], responsavelId: outro },
+    ]);
+  });
+
+  it("lote: sem sessão é 401, e fora do Financeiro é 403; a rota não confunde `lote` com um id", async () => {
+    await http().post("/financeiro/lancamentos/lote").send({ acao: "aprovar", ids: [ID] }).expect(401);
+    for (const d of ["suprimentos:gerente", "crm:membro"]) await como(d)(http().post("/financeiro/lancamentos/lote")).send({ acao: "aprovar", ids: [ID] }).expect(403);
+    await financeiro(http().get("/financeiro/lancamentos/lote")).expect(400);
   });
 
   it("a integração com o OMIE foi extinta (24/11/2026): as rotas dela não existem mais", async () => {
@@ -159,10 +240,15 @@ describe("financeiro API (e2e)", () => {
     expect(Object.values(cadastros).every((f) => f.mock.calls.length === 0)).toBe(true);
   });
 
-  it("editar não muda empresa nem valor", async () => {
+  it("editar não muda empresa nem valor; o responsável é um id, ou nulo para tirar", async () => {
     await financeiro(http().patch(`/financeiro/lancamentos/${ID}`)).send({ empresa: "waze" }).expect(400);
     await financeiro(http().patch(`/financeiro/lancamentos/${ID}`)).send({ valor: "1.00" }).expect(400);
     await financeiro(http().patch(`/financeiro/lancamentos/${ID}`)).send({ descricao: "Nova" }).expect(200);
+    servico.editar.mockClear();
+    await financeiro(http().patch(`/financeiro/lancamentos/${ID}`)).send({ responsavelId: "nao-e-uuid" }).expect(400);
+    await financeiro(http().patch(`/financeiro/lancamentos/${ID}`)).send({ responsavelId: ID }).expect(200);
+    await financeiro(http().patch(`/financeiro/lancamentos/${ID}`)).send({ responsavelId: null }).expect(200);
+    expect(servico.editar.mock.calls.map((c) => c[1])).toEqual([{ responsavelId: ID }, { responsavelId: null }]);
   });
 
   it("não há rota de exclusão", async () => {
@@ -213,5 +299,21 @@ describe("financeiro API (e2e)", () => {
     const resposta = await financeiro(http().get("/financeiro/comprovantes.zip?de=2026-11-01&ate=2026-11-30&empresa=plugga")).expect(200);
     expect(resposta.headers["content-type"]).toBe("application/zip");
     expect(resposta.headers["content-disposition"]).toContain("attachment");
+  });
+
+  it("o .zip por ids: lista de ids válidos, sem misturar com o período, e sai como anexo", async () => {
+    servico.prepararZipDosComprovantesDosIds.mockClear();
+    servico.prepararZipDeComprovantes.mockClear();
+    const outro = "00000000-0000-4000-8000-000000000902";
+    for (const consulta of ["ids=", "ids=nao-e-uuid", `ids=${ID},nao-e-uuid`, `ids=${ID}&de=2026-11-01&ate=2026-11-30`, `ids=${Array.from({ length: 101 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`).join(",")}`]) {
+      await financeiro(http().get(`/financeiro/comprovantes.zip?${consulta}`)).expect(400);
+    }
+    expect(servico.prepararZipDosComprovantesDosIds).not.toHaveBeenCalled();
+    const resposta = await financeiro(http().get(`/financeiro/comprovantes.zip?ids=${ID},${outro}`)).expect(200);
+    expect(resposta.headers["content-type"]).toBe("application/zip");
+    expect(resposta.headers["content-disposition"]).toContain("attachment");
+    expect(servico.prepararZipDosComprovantesDosIds.mock.calls[0]?.[0]).toEqual({ ids: [ID, outro] });
+    expect(servico.prepararZipDeComprovantes).not.toHaveBeenCalled();
+    await como("crm:membro")(http().get(`/financeiro/comprovantes.zip?ids=${ID}`)).expect(403);
   });
 });

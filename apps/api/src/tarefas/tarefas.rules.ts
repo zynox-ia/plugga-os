@@ -185,8 +185,8 @@ const empresaCabe = (tarefa: string, linha: string) => tarefa === "ambas" || tar
 const emReais = (centavos: number) => `${Math.trunc(centavos / 100)}.${String(centavos % 100).padStart(2, "0")}`;
 
 /**
- * O número do chip do card, do que o atalho da tarefa abre: lançamentos em aberto (a lista de Lançamentos não aplica filtro; o que
- * está em aberto vem primeiro) ou linhas do extrato ainda sem conferir. Respeita a empresa da tarefa ("ambas" soma as duas) e o que a
+ * O número do chip do card, do que o atalho da tarefa abre: lançamentos em aberto (o mesmo recorte do `status=aberto` da lista de
+ * Lançamentos, `ONDE_EM_ABERTO`: o chip e o total da lista são o mesmo número) ou linhas do extrato ainda sem conferir. Respeita a empresa da tarefa ("ambas" soma as duas) e o que a
  * pessoa alcança; sem acesso, sem atalho ou atalho sem contagem possível, nulo (a tela mostra só o texto do atalho).
  */
 export function vinculoDoAtalho(

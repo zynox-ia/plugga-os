@@ -8,10 +8,12 @@ import {
   type Acesso,
   type AcaoDoLancamento,
   type CobrancasDoCliente,
+  type ColunaDoQuadroDeLancamentos,
   type ColunaDoQuadroFinanceiro,
   type EtapaDeLancamento,
   type FormaDoLancamento,
   type NomeDaAcaoDoLancamento,
+  type OrdemDaListaDeLancamentos,
   type OrigemDoLancamento,
   type SituacaoDoFiltroFinanceiro,
   type TipoDeLancamento,
@@ -176,6 +178,9 @@ export const SEM_ANEXOS: AnexosAtuais = { comprovante: false, boleto: false, bol
 
 export type Recusa = { codigo: "CONFLITO_ESTADO" | "REQUISICAO_INVALIDA"; mensagem: string; campo?: string };
 
+/** O que se grava quando a receita é cancelada sem motivo (a despesa sempre leva o motivo da recusa). */
+export const MOTIVO_DA_RECEITA_CANCELADA_SEM_MOTIVO = "Cancelada sem motivo informado.";
+
 /** O que a ação "registrar NF" diz da nota (PLU-361); o que falta (emissão, valor, modelo) a ficha completa com o lançamento. */
 export type NfDaAcao = {
   numero: string;
@@ -213,9 +218,13 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
       if (l.tipo !== "saida") return conflito("Só conta a pagar é aprovada.");
       if (l.etapa !== "aberta") return conflito("A conta já foi aprovada.");
       return { tipo: "aprovar", etapa: "aprovada" };
-    case "cancelar":
+    case "cancelar": {
       if (estaLiquidado(l.etapa)) return conflito(l.tipo === "saida" ? "Conta já paga não se cancela." : "Cobrança já recebida não se cancela.");
-      return { tipo: "cancelar", motivo: acao.motivo };
+      // O motivo é da recusa da despesa (obrigatório); cancelar a receita não pede, e o banco acopla cancelamento e motivo.
+      const motivo = acao.motivo?.trim();
+      if (l.tipo === "saida" && !motivo) return { codigo: "REQUISICAO_INVALIDA", mensagem: "Informe o motivo.", campo: "motivo" };
+      return { tipo: "cancelar", motivo: motivo || MOTIVO_DA_RECEITA_CANCELADA_SEM_MOTIVO };
+    }
     case "corrigir_valor":
       // O liquidado e ainda não conciliado se corrige (o "Valor diferente" da Conciliação: juros,
       // multa ou desconto). Depois de conciliado, o par com o extrato vem antes: desfaz primeiro.
@@ -523,4 +532,100 @@ export function planejarCriacao(
   if (!podeExecutar(papel, { tipo: "entrada", etapa: "enviada" }, "registrar_recebimento")) return { codigo: "ACESSO_NEGADO", mensagem: "Registrar o recebimento é de quem tem a tela Contas a receber." };
   if (!c.contaCorrenteId) return { codigo: "REQUISICAO_INVALIDA", mensagem: "Escolha o banco onde o dinheiro entrou.", campo: "contaCorrenteId" };
   return { jaLiquidado: true };
+}
+
+// ---------------------------------------------------------------- lista: coluna do quadro, ordem por status e motivos de recusa
+
+/**
+ * A coluna do Quadro de Lançamentos (Figma 02C) em que o lançamento cai: a despesa na etapa aberta espera a Gerente; o que está em aberto
+ * é a despesa aprovada e a receita de qualquer etapa antes do recebimento; pago é o pago ou recebido ainda não conciliado. O cancelado e a
+ * transferência entre contas não entram no quadro. O mesmo recorte, em SQL, é `ondeDaColunaDoQuadro` (prisma-financeiro.repository).
+ */
+export function colunaDoQuadroDeLancamentos(l: { tipo: TipoDeLancamento; etapa: EtapaDeLancamento }): ColunaDoQuadroDeLancamentos {
+  if (l.etapa === "conciliada") return "conciliado";
+  if (l.etapa === "paga" || l.etapa === "recebida") return "pago";
+  if (l.tipo === "saida") return l.etapa === "aberta" ? "para_aprovar" : "em_aberto";
+  return "em_aberto";
+}
+
+/**
+ * O Status que a lista mostra na linha, na ordem em que a coluna ordena (crescente): em atraso, para aprovar, pendente (o resto do
+ * aberto), pago ou recebido, conciliado e cancelado. O cancelado vem por último qualquer que seja a etapa em que parou.
+ */
+export type StatusDaLinha = "atraso" | "para_aprovar" | "pendente" | "pago" | "conciliado" | "cancelado";
+export const statusDaLinhaEmOrdem: readonly StatusDaLinha[] = ["atraso", "para_aprovar", "pendente", "pago", "conciliado", "cancelado"];
+
+export function statusDaLinha(l: EstadoDoLancamento, agora: Date): StatusDaLinha {
+  if (l.canceladoEm !== null) return "cancelado";
+  if (l.etapa === "conciliada") return "conciliado";
+  if (estaLiquidado(l.etapa)) return "pago";
+  if (diasParaVencer(l.vencimento, agora) < 0) return "atraso";
+  return l.tipo === "saida" && l.etapa === "aberta" ? "para_aprovar" : "pendente";
+}
+
+/** O que a ordenação em memória precisa de cada lançamento do filtro (o `valor` com 2 casas, como a API o devolve). */
+export type LinhaParaOrdenar = EstadoDoLancamento & { id: string; createdAt: Date; valor: string; favorecido: string; responsavel: string | null };
+
+const comparaNomes = new Intl.Collator("pt-BR", { sensitivity: "base", numeric: true }).compare;
+const comparaNumeros = (a: number, b: number) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * Os ids na ordem pedida pelo cabeçalho da coluna. `lancamento` ordena pelo texto que a linha mostra em cima (a descrição da despesa, o cliente da receita ou a outra conta da
+ * transferência); `valor`, pelo valor do lançamento (sempre positivo: a lista é que mostra o sinal); `status`, pela ordem de
+ * `statusDaLinhaEmOrdem`; `responsavel`, pelo nome, e quem não tem responsável fica sempre no fim. O desempate é estável e não depende
+ * da direção: vencimento, criação e id.
+ */
+export function ordenarLancamentos(linhas: readonly LinhaParaOrdenar[], ordem: OrdemDaListaDeLancamentos, direcao: "asc" | "desc", agora: Date): string[] {
+  const sentido = direcao === "desc" ? -1 : 1;
+  const comparar = (a: LinhaParaOrdenar, b: LinhaParaOrdenar): number => {
+    let principal = 0;
+    switch (ordem) {
+      case "lancamento":
+        principal = sentido * comparaNomes(a.favorecido, b.favorecido);
+        break;
+      case "vencimento":
+        principal = sentido * comparaNumeros(a.vencimento.getTime(), b.vencimento.getTime());
+        break;
+      case "valor":
+        principal = sentido * comparaNumeros(emCentavos(a.valor), emCentavos(b.valor));
+        break;
+      case "status":
+        principal = sentido * comparaNumeros(statusDaLinhaEmOrdem.indexOf(statusDaLinha(a, agora)), statusDaLinhaEmOrdem.indexOf(statusDaLinha(b, agora)));
+        break;
+      case "responsavel":
+        if (a.responsavel === null || b.responsavel === null) principal = a.responsavel === b.responsavel ? 0 : a.responsavel === null ? 1 : -1;
+        else principal = sentido * comparaNomes(a.responsavel, b.responsavel);
+        break;
+    }
+    return principal
+      || comparaNumeros(a.vencimento.getTime(), b.vencimento.getTime())
+      || comparaNumeros(a.createdAt.getTime(), b.createdAt.getTime())
+      || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  };
+  return [...linhas].sort(comparar).map((l) => l.id);
+}
+
+/** O motivo sem diferença de maiúscula, acento ou espaço sobrando: a chave para não repetir "Fatura duplicada" e "fatura  duplicada ". */
+export const chaveDoMotivo = (motivo: string): string =>
+  motivo.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+export const LIMITE_DE_MOTIVOS_DE_RECUSA = 30;
+
+/**
+ * Os motivos de recusa para a lista da janela "Recusar despesa": recebe os textos do mais recente ao mais antigo e devolve até 30, sem
+ * repetição (a grafia que vale é a do uso mais recente) e sem o texto padrão da receita cancelada sem motivo.
+ */
+export function motivosDeRecusaDistintos(textos: readonly (string | null)[], limite: number = LIMITE_DE_MOTIVOS_DE_RECUSA): string[] {
+  const vistos = new Set<string>([chaveDoMotivo(MOTIVO_DA_RECEITA_CANCELADA_SEM_MOTIVO)]);
+  const motivos: string[] = [];
+  for (const texto of textos) {
+    const limpo = texto?.replace(/\s+/g, " ").trim();
+    if (!limpo) continue;
+    const chave = chaveDoMotivo(limpo);
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    motivos.push(limpo);
+    if (motivos.length >= limite) break;
+  }
+  return motivos;
 }

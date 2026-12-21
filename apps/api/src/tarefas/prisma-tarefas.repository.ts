@@ -17,7 +17,7 @@ import { diaEmManaus, inicioDoDiaEmManaus } from "../compras/dias-uteis";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
 import { gerarOcorrencias } from "./geracao-de-ocorrencias";
-import { etapasEmAberto } from "../financeiro/financeiro.rules";
+import { ONDE_EM_ABERTO } from "../financeiro/status-dos-lancamentos";
 import { marcasDoChecklist, problemaDaTrocaDeResponsavel, SEM_AGREGADOS, type AgregadosDosAtalhos } from "./tarefas.rules";
 
 export type ArquivoGuardado = { chave: string; nome: string; tamanho: number; tipo: string };
@@ -231,7 +231,7 @@ export class PrismaTarefasRepository {
     return this.prisma.comContexto(async (tx) => {
       const [lancamentos, extrato] = await Promise.all([
         atalhos.has("lancamentos")
-          ? tx.lancamento.groupBy({ by: ["companyId", "tipo"], where: { canceladoEm: null, etapa: { in: etapasEmAberto }, origem: { not: "transferencia" } }, _sum: { valor: true }, _count: { _all: true } })
+          ? tx.lancamento.groupBy({ by: ["companyId", "tipo"], where: ONDE_EM_ABERTO, _sum: { valor: true }, _count: { _all: true } })
           : Promise.resolve([]),
         atalhos.has("conciliacao") ? tx.movimentoDoExtrato.groupBy({ by: ["companyId"], where: { estado: "pendente", lancamentoId: null }, _count: { _all: true } }) : Promise.resolve([]),
       ]);

@@ -242,6 +242,11 @@ export const opcoesDoFinanceiroSchema = z.object({
   projetos: z.array(z.object({ id: uuid, nome: z.string(), empresa: companyKeySchema })).optional(),
   /** As pessoas ativas do Financeiro, para o campo Responsável. Opcional até a web ler. */
   responsaveis: z.array(z.object({ id: uuid, nome: z.string() })).optional(),
+  /**
+   * Os motivos já usados ao recusar uma despesa (do mais recente ao mais antigo, até 30, sem repetir), para a lista do "Recusar despesa".
+   * Nada vem de fábrica: a equipe cria o motivo digitando e ele passa a existir quando uma recusa o usa. Opcional até a web ler.
+   */
+  motivosDeRecusa: z.array(z.string()).optional(),
 });
 export type OpcoesDoFinanceiro = z.infer<typeof opcoesDoFinanceiroSchema>;
 
@@ -321,6 +326,8 @@ export const editarLancamentoSchema = z
     observacao: textoOpcional(2000),
     /** Vincula ao projeto; `null` tira o vínculo. Vale em qualquer etapa menos cancelado, e nunca na conta da compra (PLU-362). */
     projetoId: uuid.nullable().optional(),
+    /** Quem responde pelo lançamento; `null` tira o responsável. */
+    responsavelId: uuid.nullable().optional(),
   })
   .strict();
 export type EditarLancamento = z.infer<typeof editarLancamentoSchema>;
@@ -341,7 +348,8 @@ const motivo = textoObrigatorio(500);
  */
 export const acaoDoLancamentoSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("aprovar") }).strict(),
-  z.object({ acao: z.literal("cancelar"), motivo }).strict(),
+  // O motivo é da recusa da despesa (obrigatório na saída); cancelar a receita não pede motivo (a API guarda um texto padrão).
+  z.object({ acao: z.literal("cancelar"), motivo: motivo.optional() }).strict(),
   z.object({ acao: z.literal("corrigir_valor"), valor: valorPositivo, motivo }).strict(),
   // A NF da cobrança é uma nota do cadastro de Notas fiscais (PLU-361): nasce viva e vinculada a este lançamento. Sem emissão,
   // valor e modelo informados, valem hoje (em Manaus), o valor da cobrança e NFS-e (a nota de serviço da Plugga).
@@ -505,6 +513,8 @@ export const lancamentoResumoSchema = z.object({
   /** Dia do pagamento ou do recebimento; nulo antes de liquidar. */
   liquidadoEm: diaDoCalendario.nullable(),
   anexos: z.number().int().nonnegative(),
+  /** O comprovante atual (pagamento ou recebimento), quando houver: o "Pagar em lote" mostra o nome de cada conta. Opcional até a web ler. */
+  comprovante: z.object({ nome: z.string(), tamanho: z.number().int().nonnegative() }).nullable().optional(),
   origem: z.object({
     tipo: origemDoLancamentoSchema,
     pedidoDeCompra: z.object({
@@ -638,6 +648,38 @@ const filtrosDosLancamentos = {
 };
 
 /**
+ * O Status da tela de Lançamentos (abas e filtro avançado): `aberto` é tudo o que ainda não foi pago nem recebido (inclui as contas para
+ * aprovar e as vencidas), `para_aprovar` só as despesas esperando a Gerente, `atraso` o aberto que já venceu, `pagos` o liquidado (pago,
+ * recebido ou conciliado), `cancelados` os cancelados e `todos` tudo menos os cancelados. Transferências entre contas ficam de fora de
+ * todos; só `situacao=transferencias` as lista. O número do chip das Tarefas (`em aberto`) e o total de `status=aberto` são o mesmo.
+ */
+export const statusDosLancamentos = ["aberto", "para_aprovar", "atraso", "pagos", "cancelados", "todos"] as const;
+export const statusDosLancamentosSchema = z.enum(statusDosLancamentos);
+export type StatusDosLancamentos = z.infer<typeof statusDosLancamentosSchema>;
+
+/** Por onde a lista ordena (clique no cabeçalho da coluna). Sem `ordem`, vale a ordem de sempre (em aberto por vencimento, depois o liquidado). */
+export const ordensDaListaDeLancamentos = ["lancamento", "vencimento", "status", "responsavel", "valor"] as const;
+export const ordemDaListaDeLancamentosSchema = z.enum(ordensDaListaDeLancamentos);
+export type OrdemDaListaDeLancamentos = z.infer<typeof ordemDaListaDeLancamentosSchema>;
+
+/** Linhas por página da lista, quando a tela pagina. */
+export const TAMANHO_PADRAO_DA_PAGINA_DE_LANCAMENTOS = 10;
+export const TAMANHO_MAXIMO_DA_PAGINA_DE_LANCAMENTOS = 50;
+
+/** Os filtros avançados (Figma 02O), comuns à lista e ao quadro. */
+const filtrosAvancadosDosLancamentos = {
+  categoriaId: uuid.optional(),
+  /** O centro de custo (projeto). */
+  projetoId: uuid.optional(),
+  /** O banco (conta corrente). */
+  contaCorrenteId: uuid.optional(),
+  responsavelId: uuid.optional(),
+  /** Vence de … até …, só do que tem vencimento; as duas pontas valem inclusive. */
+  venceDe: diaDoCalendario.optional(),
+  venceAte: diaDoCalendario.optional(),
+};
+
+/**
  * Sem situação, vale tudo, inclusive o liquidado; os cancelados só aparecem em
  * `situacao=cancelado`. Ordem: em aberto por vencimento crescente, depois os
  * liquidados do mais recente para o mais antigo, depois os cancelados.
@@ -645,13 +687,23 @@ const filtrosDosLancamentos = {
 export const listarLancamentosQuerySchema = z
   .object({
     ...filtrosDosLancamentos,
+    ...filtrosAvancadosDosLancamentos,
     situacao: situacaoDoFiltroFinanceiroSchema.optional(),
+    /** O Status da tela (abas e filtro avançado). Não vale junto com `situacao`. */
+    status: statusDosLancamentosSchema.optional(),
     /** Só as entradas (cobranças) deste cliente; a ficha do cliente lê por aqui. */
     clientId: uuid.optional(),
+    ordem: ordemDaListaDeLancamentosSchema.optional(),
+    direcao: z.enum(["asc", "desc"]).default("asc"),
+    /** Paginação: sem `tamanho`, a lista vem inteira até o teto de LIMITE_DA_LISTA_DE_LANCAMENTOS itens (como sempre veio). */
+    pagina: z.coerce.number().int().min(1).max(10_000).default(1),
+    tamanho: z.coerce.number().int().min(1).max(TAMANHO_MAXIMO_DA_PAGINA_DE_LANCAMENTOS).optional(),
   })
   .strict()
   // O vencimento só vale para o que está em aberto: com os cancelados, a lista seria sempre vazia.
-  .refine((q) => !(q.situacao === "cancelado" && q.vencimento), { path: ["vencimento"], message: "o vencimento não se aplica aos cancelados" });
+  .refine((q) => !((q.situacao === "cancelado" || q.status === "cancelados") && (q.vencimento || q.venceDe || q.venceAte)), { path: ["vencimento"], message: "o vencimento não se aplica aos cancelados" })
+  .refine((q) => !(q.situacao && q.status), { path: ["status"], message: "use a situação ou o status, não os dois" })
+  .refine((q) => !(q.venceDe && q.venceAte && q.venceDe > q.venceAte), { path: ["venceAte"], message: "o fim do período vem depois do início" });
 export type ListarLancamentosQuery = z.infer<typeof listarLancamentosQuerySchema>;
 
 /**
@@ -690,6 +742,12 @@ export const listarLancamentosRespostaSchema = z.object({
   itens: z.array(lancamentoResumoSchema),
   /** Total do filtro, que pode passar do teto de itens. */
   total: z.number().int().nonnegative(),
+  /** A página devolvida, o tamanho dela e quantas há (sem `tamanho` na consulta: 1, o total de itens e 1). Opcionais até a web ler. */
+  pagina: z.number().int().positive().optional(),
+  tamanho: z.number().int().positive().optional(),
+  paginas: z.number().int().positive().optional(),
+  /** A soma do filtro inteiro (não só da página): o que entra e o que sai. Opcional até a web ler. */
+  totais: z.object({ entradas: z.string(), saidas: z.string() }).optional(),
   resumo: resumoDosLancamentosSchema,
   /** Que tipos a pessoa alcança, para a tela esconder o filtro e os grupos que não valem. */
   alcance: z.object({ saidas: z.boolean(), entradas: z.boolean() }),
@@ -698,19 +756,27 @@ export type ListarLancamentosResposta = z.infer<typeof listarLancamentosResposta
 
 // ---------------------------------------------------------------- quadro
 
+/**
+ * As quatro colunas do Quadro de Lançamentos (Figma 02C): as despesas esperando a Gerente, o que está em aberto (despesas aprovadas e
+ * todas as receitas antes do recebimento), o que foi pago ou recebido e ainda não foi conciliado, e o conciliado do mês.
+ */
+export const colunasDoQuadroDeLancamentos = ["para_aprovar", "em_aberto", "pago", "conciliado"] as const;
+export const colunaDoQuadroDeLancamentosSchema = z.enum(colunasDoQuadroDeLancamentos);
+export type ColunaDoQuadroDeLancamentos = z.infer<typeof colunaDoQuadroDeLancamentosSchema>;
+
 /** Situação não se aplica ao quadro: as colunas já são a situação. */
-export const quadroFinanceiroQuerySchema = z.object(filtrosDosLancamentos).strict();
+export const quadroFinanceiroQuerySchema = z.object({ ...filtrosDosLancamentos, ...filtrosAvancadosDosLancamentos }).strict();
 export type QuadroFinanceiroQuery = z.infer<typeof quadroFinanceiroQuerySchema>;
 
 /**
- * As quatro colunas, na ordem de `colunasDoQuadroFinanceiro`. Cancelados ficam
+ * As quatro colunas, na ordem de `colunasDoQuadroDeLancamentos`. Cancelados ficam
  * fora. `conciliado` traz só os conciliados no mês corrente de Manaus. Os totais
  * somam o conjunto inteiro da coluna, mesmo quando os itens passam do teto.
  */
 export const quadroFinanceiroSchema = z.object({
   colunas: z.array(
     z.object({
-      id: colunaDoQuadroFinanceiroSchema,
+      id: colunaDoQuadroDeLancamentosSchema,
       quantidade: z.number().int().nonnegative(),
       totalEntradas: z.string(),
       totalSaidas: z.string(),
@@ -836,6 +902,39 @@ export type SugestaoDeCobrancaResposta = z.infer<typeof sugestaoDeCobrancaRespos
  * alcança. Até 500 arquivos; acima disso, 422 pedindo período menor.
  */
 export const LIMITE_DE_COMPROVANTES_NO_ZIP = 500;
+
+/** `GET financeiro/comprovantes.zip?ids=a,b,c`: os comprovantes atuais dos lançamentos escolhidos na lista (o "Baixar comprovantes" do lote). */
+export const baixarComprovantesDosIdsQuerySchema = z
+  .object({ ids: z.preprocess((v) => (typeof v === "string" ? v.split(",").map((x) => x.trim()).filter(Boolean) : v), z.array(uuid).min(1).max(100)) })
+  .strict();
+export type BaixarComprovantesDosIdsQuery = z.infer<typeof baixarComprovantesDosIdsQuerySchema>;
+
+// ---------------------------------------------------------------- ações em lote (Figma 02P e 02Q)
+
+/**
+ * `POST financeiro/lancamentos/lote`: a mesma ação em vários lançamentos da lista. Cada um é conferido e gravado à parte (o que falha não
+ * desfaz o que passou) e a resposta diz, um a um, o que aconteceu. As regras são as da ação feita num só lançamento:
+ * - `aprovar`: despesas para aprovar, só a Gerente;
+ * - `registrar_pagamento`: despesas aprovadas; o dia não é futuro; usa a forma e a conta corrente do próprio lançamento (sem elas, a
+ *   linha falha pedindo para completar) e o comprovante atual já anexado (sem ele, a linha falha);
+ * - `mudar_responsavel`: quem pode editar o lançamento; a pessoa é do Financeiro.
+ */
+export const acaoEmLoteSchema = z.discriminatedUnion("acao", [
+  z.object({ acao: z.literal("aprovar"), ids: z.array(uuid).min(1).max(100) }).strict(),
+  z.object({ acao: z.literal("registrar_pagamento"), ids: z.array(uuid).min(1).max(100), pagoEm: diaDoCalendario }).strict(),
+  z.object({ acao: z.literal("mudar_responsavel"), ids: z.array(uuid).min(1).max(100), responsavelId: uuid }).strict(),
+]);
+export type AcaoEmLote = z.infer<typeof acaoEmLoteSchema>;
+
+export const resultadoDoLoteSchema = z.object({
+  resultados: z.array(z.discriminatedUnion("ok", [
+    z.object({ id: uuid, codigo: z.string(), ok: z.literal(true) }),
+    z.object({ id: uuid, codigo: z.string(), ok: z.literal(false), erro: z.string() }),
+  ])),
+  passaram: z.number().int().nonnegative(),
+  falharam: z.number().int().nonnegative(),
+});
+export type ResultadoDoLote = z.infer<typeof resultadoDoLoteSchema>;
 export const baixarComprovantesQuerySchema = z
   .object({
     empresa: companyKeySchema.optional(),
