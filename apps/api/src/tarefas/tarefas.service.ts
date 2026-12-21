@@ -2,12 +2,17 @@ import { randomUUID } from "node:crypto";
 
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
+  alcancaTela,
   EVIDENCIA_DE_TAREFA_MAX_BYTES,
+  SEMANAS_A_FRENTE_DAS_TAREFAS,
+  checklistCabe,
   colunasDoKanbanDeTarefas,
   listarTarefasRespostaSchema,
   ocorrenciaDeTarefaSchema,
   opcoesDeTarefasRespostaSchema,
   periodosDeTarefas,
+  semanaDe,
+  semanaPermitida,
   tarefaSchema,
   tiposDeEvidenciaDeTarefa,
   type AutomacaoDeTarefa,
@@ -19,9 +24,10 @@ import {
   type OcorrenciaDeTarefa,
   type OpcoesDeTarefasResposta,
   type Tarefa,
+  type TrocarResponsavelResposta,
 } from "@plugga/shared";
 
-import { AcessoNegado, ArquivoRecusado, EstadoInvalido, LimiteExcedido, TipoNaoPermitido } from "../common/errors/dominio";
+import { AcessoNegado, ArquivoRecusado, EstadoInvalido, LimiteExcedido, RequisicaoInvalida, TipoNaoPermitido } from "../common/errors/dominio";
 import { diaEmManaus } from "../compras/dias-uteis";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { ArmazenamentoDeDocumentos } from "../lead-documentos/armazenamento-de-documentos";
@@ -29,7 +35,7 @@ import { detectarTipo } from "../lead-documentos/deteccao-de-tipo";
 import { nomeSeguro } from "../lead-documentos/lead-documentos.rules";
 import { PrismaTarefasRepository, type ArquivoGuardado } from "./prisma-tarefas.repository";
 import { paraOcorrencia, paraTarefa } from "./tarefas.mapeamento";
-import { acoesPermitidas, conferirConclusao, mexeNoDepartamento, noDepartamento, noPeriodo } from "./tarefas.rules";
+import { acoesPermitidas, conferirConclusao, mexeNoDepartamento, noDepartamento, noPeriodo, vinculoDoAtalho } from "./tarefas.rules";
 
 export const RELOGIO_DAS_TAREFAS = Symbol("RELOGIO_DAS_TAREFAS");
 export type Relogio = () => Date;
@@ -56,10 +62,19 @@ export class TarefasService {
     this.exigir(departamento, principal);
     const agora = this.agora();
     const hoje = diaEmManaus(agora);
+    // A semana longe demais é recusada antes de gerar qualquer ocorrência.
+    if (query.semana && !semanaPermitida(query.semana, hoje)) {
+      throw new RequisicaoInvalida("Essa semana está longe demais.", [{ campo: "semana", problema: `Só dá para ver até ${SEMANAS_A_FRENTE_DAS_TAREFAS} semanas à frente.` }]);
+    }
     const { linhas, pessoas } = await this.repositorio.lista(departamento, query, agora);
-    const todas = linhas.map((l) => paraOcorrencia(l, pessoas, principal.acesso, principal.id, agora));
+    // O chip do card: uma consulta agregada por tipo de atalho para a lista inteira, só para o que está aberto.
+    const comAtalho = new Set(linhas.filter((l) => l.concluidaEm === null && l.tarefa.atalho).map((l) => l.tarefa.atalho!));
+    const agregados = await this.repositorio.agregadosDosAtalhos(comAtalho);
+    const alcance = { saidas: alcancaTela(principal.acesso, "financeiro.pagar"), entradas: alcancaTela(principal.acesso, "financeiro.receber"), conciliacao: alcancaTela(principal.acesso, "financeiro.conciliacao") };
+    const todas = linhas.map((l) => paraOcorrencia(l, pessoas, principal.acesso, principal.id, agora, l.tarefa.atalho ? vinculoDoAtalho(l.tarefa.atalho, l.tarefa.empresa, agregados, alcance) : null));
     const no = (periodo: (typeof periodosDeTarefas)[number]) => todas.filter((o) => noPeriodo(periodo, o.dia, o.situacao, hoje));
-    const itens = no(query.periodo);
+    const daSemana = query.semana ? semanaDe(query.semana) : null;
+    const itens = daSemana ? todas.filter((o) => o.dia >= daSemana.inicio && o.dia <= daSemana.fim) : no(query.periodo);
     const porColuna = Object.fromEntries(colunasDoKanbanDeTarefas.map((c) => [c, itens.filter((o) => o.coluna === c).length])) as Record<(typeof colunasDoKanbanDeTarefas)[number], number>;
     return listarTarefasRespostaSchema.parse({
       hoje,
@@ -88,8 +103,10 @@ export class TarefasService {
     return this.obter(departamento, await this.repositorio.criar(departamento, input, principal, this.agora()), principal);
   }
 
-  async encerrar(departamento: DepartamentoComTarefas, id: string, motivo: string, principal: AuthPrincipal): Promise<Tarefa> {
+  async encerrar(departamento: DepartamentoComTarefas, id: string, motivo: string | undefined, principal: AuthPrincipal): Promise<Tarefa> {
     this.exigirOperacao(departamento, principal);
+    // O Financeiro encerra sem motivo (decisão do André, 21/12/2026); a Engenharia e a Energia seguem pedindo.
+    if (departamento !== "financeiro" && !motivo) throw new RequisicaoInvalida("Informe o motivo.", [{ campo: "motivo", problema: "informe o motivo" }]);
     const { linha } = await this.repositorio.tarefa(departamento, id);
     const acoes = acoesPermitidas({
       departamento,
@@ -134,6 +151,36 @@ export class TarefasService {
       if (evidencia) await this.descartar(evidencia.chave);
       throw erro;
     }
+    const atual = await this.repositorio.ocorrencia(departamento, id);
+    return ocorrenciaDeTarefaSchema.parse(paraOcorrencia(atual.linha, atual.pessoas, principal.acesso, principal.id, agora));
+  }
+
+  /** Troca o responsável da tarefa de cada ocorrência (decisão do André, 21/12/2026): de quem pode criar tarefas, e a pessoa é do departamento. */
+  async trocarResponsavel(departamento: DepartamentoComTarefas, ocorrenciaIds: string[], responsavelId: string, principal: AuthPrincipal): Promise<TrocarResponsavelResposta> {
+    this.exigirOperacao(departamento, principal);
+    return { tarefasAlteradas: await this.repositorio.trocarResponsavel(departamento, ocorrenciaIds, responsavelId, principal) };
+  }
+
+  /** Salva os itens marcados sem concluir: a ocorrência vira "Em andamento" com algum item marcado, e volta a "A fazer" sem nenhum. */
+  async salvarChecklist(departamento: DepartamentoComTarefas, id: string, feitos: number[], principal: AuthPrincipal): Promise<OcorrenciaDeTarefa> {
+    this.exigirOperacao(departamento, principal);
+    const agora = this.agora();
+    const conferir = (atual: Awaited<ReturnType<PrismaTarefasRepository["ocorrencia"]>>["linha"]) => {
+      const acoes = acoesPermitidas({
+        departamento,
+        acesso: principal.acesso,
+        principalId: principal.id,
+        hoje: diaEmManaus(agora),
+        tarefa: { origem: atual.tarefa.origem, criadoPorId: atual.tarefa.criadoPorId, encerrada: atual.tarefa.encerradaEm !== null, automacao: atual.tarefa.automacao },
+        ocorrencia: { dia: diaEmManaus(atual.dia), concluida: atual.concluidaEm !== null, cancelada: atual.canceladaEm !== null },
+      });
+      if (atual.concluidaEm) throw new EstadoInvalido("A tarefa já foi concluída.");
+      if (!acoes.includes("concluir")) throw new EstadoInvalido("Esta tarefa ainda não aceita marcas no checklist.");
+      if (!checklistCabe(feitos, atual.tarefa.instrucoes.length)) throw new RequisicaoInvalida("O checklist não confere com as instruções da tarefa.", [{ campo: "feitos", problema: "Marque só os itens da tarefa." }]);
+    };
+    const { linha } = await this.repositorio.ocorrencia(departamento, id);
+    conferir(linha);
+    await this.repositorio.salvarChecklist(departamento, id, feitos, principal, conferir);
     const atual = await this.repositorio.ocorrencia(departamento, id);
     return ocorrenciaDeTarefaSchema.parse(paraOcorrencia(atual.linha, atual.pessoas, principal.acesso, principal.id, agora));
   }

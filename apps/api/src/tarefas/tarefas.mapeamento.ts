@@ -38,7 +38,7 @@ function comum(t: LinhaDaTarefa, nomes: Nomes) {
   };
 }
 
-export function paraOcorrencia(o: LinhaDaOcorrencia, nomes: Nomes, acesso: Acesso | undefined, principalId: string, agora: Date): OcorrenciaDeTarefa {
+export function paraOcorrencia(o: LinhaDaOcorrencia, nomes: Nomes, acesso: Acesso | undefined, principalId: string, agora: Date, vinculo: OcorrenciaDeTarefa["vinculo"] = null): OcorrenciaDeTarefa {
   const dia = diaEmManaus(o.dia);
   const situacao = situacaoDaOcorrencia({ dia, prazoEm: o.prazoEm, concluidaEm: o.concluidaEm }, agora);
   const t = o.tarefa;
@@ -46,6 +46,8 @@ export function paraOcorrencia(o: LinhaDaOcorrencia, nomes: Nomes, acesso: Acess
     id: o.id,
     tarefaId: o.tarefaId,
     ...comum(t, nomes),
+    // A concluída guarda quem a fez: trocar o responsável da tarefa não muda o que já foi feito.
+    ...(o.concluidaPorId ? { responsavel: pessoa(o.concluidaPorId, nomes)! } : {}),
     dia,
     prazoEm: o.prazoEm.toISOString(),
     situacao,
@@ -66,6 +68,8 @@ export function paraOcorrencia(o: LinhaDaOcorrencia, nomes: Nomes, acesso: Acess
           automatica: o.automatica,
         }
       : null,
+    vinculo: o.concluidaEm ? null : vinculo,
+    checklistFeito: o.checklist.flatMap((feito, i) => (feito ? [i] : [])),
     acoesPermitidas: acoesPermitidas({
       departamento: t.departamento as DepartamentoComTarefas,
       acesso,
@@ -90,6 +94,6 @@ export function paraTarefa(t: LinhaDaTarefa, nomes: Nomes, agora: Date): Tarefa 
     horarioLimite: t.horarioLimite,
     proximas,
     criada: registro(t.criadoPorId, t.createdAt, nomes),
-    encerrada: t.encerradaEm && t.encerramentoMotivo ? { ...registro(t.encerradaPorId, t.encerradaEm, nomes), motivo: t.encerramentoMotivo } : null,
+    encerrada: t.encerradaEm ? { ...registro(t.encerradaPorId, t.encerradaEm, nomes), motivo: t.encerramentoMotivo } : null,
   };
 }

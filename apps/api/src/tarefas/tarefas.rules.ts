@@ -135,3 +135,51 @@ export function conferirConclusao(
 /** Marca por instrução, na ordem. */
 export const marcasDoChecklist = (instrucoes: number, marcados: number[] | undefined): boolean[] =>
   Array.from({ length: instrucoes }, (_, i) => (marcados ?? []).includes(i));
+
+// ---------------------------------------------------------------- vínculo do atalho (chip do card) e troca de responsável
+
+/** O que as consultas agregadas devolvem: uma linha por empresa (e tipo, nos lançamentos). */
+export type AgregadosDosAtalhos = {
+  lancamentos: { empresa: string; tipo: "entrada" | "saida"; quantidade: number; centavos: number }[];
+  conciliacao: { empresa: string; quantidade: number }[];
+};
+export type AlcanceDosAtalhos = { saidas: boolean; entradas: boolean; conciliacao: boolean };
+export const SEM_AGREGADOS: AgregadosDosAtalhos = { lancamentos: [], conciliacao: [] };
+
+const empresaCabe = (tarefa: string, linha: string) => tarefa === "ambas" || tarefa === linha;
+const emReais = (centavos: number) => `${Math.trunc(centavos / 100)}.${String(centavos % 100).padStart(2, "0")}`;
+
+/**
+ * O número do chip do card, do que o atalho da tarefa abre: lançamentos em aberto (a lista de Lançamentos não aplica filtro; o que
+ * está em aberto vem primeiro) ou linhas do extrato ainda sem conferir. Respeita a empresa da tarefa ("ambas" soma as duas) e o que a
+ * pessoa alcança; sem acesso, sem atalho ou atalho sem contagem possível, nulo (a tela mostra só o texto do atalho).
+ */
+export function vinculoDoAtalho(
+  atalho: string | null,
+  empresa: string,
+  agregados: AgregadosDosAtalhos,
+  alcance: AlcanceDosAtalhos,
+): { quantidade: number | null; valor: string | null } | null {
+  if (atalho === "lancamentos") {
+    if (!alcance.saidas && !alcance.entradas) return null;
+    const linhas = agregados.lancamentos.filter((l) => empresaCabe(empresa, l.empresa) && (l.tipo === "saida" ? alcance.saidas : alcance.entradas));
+    return { quantidade: linhas.reduce((t, l) => t + l.quantidade, 0), valor: emReais(linhas.reduce((t, l) => t + l.centavos, 0)) };
+  }
+  if (atalho === "conciliacao") {
+    if (!alcance.conciliacao) return null;
+    return { quantidade: agregados.conciliacao.filter((l) => empresaCabe(empresa, l.empresa)).reduce((t, l) => t + l.quantidade, 0), valor: null };
+  }
+  return null;
+}
+
+/**
+ * Trocar o responsável da tarefa (em lote): a tarefa encerrada não troca, a pessoa não pode ser a substituta da própria tarefa, e quem
+ * já é o responsável fica como está. Devolve o que impede, ou nulo.
+ */
+export function problemaDaTrocaDeResponsavel(novo: string, tarefas: readonly { titulo: string; substitutoId: string | null; encerrada: boolean }[]): string | null {
+  const encerrada = tarefas.find((t) => t.encerrada);
+  if (encerrada) return `A tarefa "${encerrada.titulo}" já foi encerrada.`;
+  const substituta = tarefas.find((t) => t.substitutoId === novo);
+  if (substituta) return `Essa pessoa já é a substituta de "${substituta.titulo}": escolha outra ou mude o substituto antes.`;
+  return null;
+}
