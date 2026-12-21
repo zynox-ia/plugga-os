@@ -1347,6 +1347,12 @@ model Contract {
   closeReason    String?        @map("close_reason")
   /// Empresa do contrato (plugga/waze); opcional e sem preenchimento retroativo.
   companyId      String?        @map("company_id")
+  title          String?
+  /// Sequencial e único (CT-0001), gerado pelo banco na criação.
+  code           String         @unique @default(dbgenerated("next_contract_code()"))
+  value          Decimal?       @db.Decimal(14, 2)
+  /// unico | mensal | anual
+  valuePeriod    String?        @map("value_period")
   nextActionAt   DateTime?      @map("next_action_at") @db.Timestamptz(6)
   nextActionNote String?        @map("next_action_note")
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)

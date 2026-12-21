@@ -108,6 +108,10 @@ class InMemoryCommercialRepository extends CommercialRepository {
       closedAt: null,
       closeReason: null,
       companyId: null,
+      title: null,
+      code: `CT-${String(this.contracts.size + 1).padStart(4, "0")}`,
+      value: null,
+      valuePeriod: null,
       nextActionAt: null,
       nextActionNote: null,
       createdAt: "2026-08-01T12:00:00.000Z",
@@ -287,6 +291,9 @@ class InMemoryCommercialRepository extends CommercialRepository {
       opportunityId,
       ownerId: input.ownerId ?? principal.id,
       companyId: input.companyId ?? null,
+      title: input.title ?? null,
+      value: input.value ?? null,
+      valuePeriod: input.valuePeriod ?? null,
       nextActionAt: input.nextActionAt ?? null,
       nextActionNote: input.nextActionNote ?? null,
     });
@@ -554,6 +561,15 @@ describe("commercial API (e2e)", () => {
     const response = await asComercial().post("/commercial/contracts").send({ clientId: CLIENT_ID, companyId: "waze" }).expect(201);
     expect(response.body.companyId).toBe("waze");
     await asComercial().post("/commercial/contracts").send({ clientId: CLIENT_ID, companyId: "outra" }).expect(400);
+  });
+
+  it("grava título, valor e periodicidade na criação e devolve o código sequencial", async () => {
+    const response = await asComercial().post("/commercial/contracts")
+      .send({ clientId: CLIENT_ID, title: "  Usina solar · 75 kWp  ", value: "186400.00", valuePeriod: "unico" }).expect(201);
+    expect(response.body).toMatchObject({ title: "Usina solar · 75 kWp", value: "186400.00", valuePeriod: "unico", code: expect.stringMatching(/^CT-\d{4,}$/) });
+    await asComercial().post("/commercial/contracts").send({ clientId: CLIENT_ID, value: "12,5" }).expect(400);
+    await asComercial().post("/commercial/contracts").send({ clientId: CLIENT_ID, valuePeriod: "semanal" }).expect(400);
+    await asComercial().post("/commercial/contracts").send({ clientId: CLIENT_ID, code: "CT-9999" }).expect(400);
   });
 
   it("filtra a lista de contratos por empresa e período", async () => {

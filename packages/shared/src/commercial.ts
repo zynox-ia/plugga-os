@@ -173,6 +173,9 @@ export type RevisitOpportunityRequest = z.infer<typeof revisitOpportunityRequest
 
 // --- Contracts ---------------------------------------------------------
 
+export const contractValuePeriodSchema = z.enum(["unico", "mensal", "anual"]);
+export type ContractValuePeriod = z.infer<typeof contractValuePeriodSchema>;
+
 export const contractSummarySchema = z.object({
   id: uuid,
   status: contractStatusSchema,
@@ -189,6 +192,11 @@ export const contractSummarySchema = z.object({
   closeReason: z.string().nullable(),
   /** Plugga ou Waze; nulo nos contratos anteriores ao campo. */
   companyId: companyKeySchema.nullable(),
+  title: z.string().nullable(),
+  /** Sequencial único gerado pela API (CT-0001). */
+  code: z.string(),
+  value: decimalString.nullable(),
+  valuePeriod: contractValuePeriodSchema.nullable(),
   nextActionAt: isoDate.nullable(),
   nextActionNote: z.string().nullable(),
   createdAt: isoDate,
@@ -223,6 +231,9 @@ export const createContractRequestSchema = z
     clientId: uuid.optional(),
     ownerId: uuid.optional(),
     companyId: companyKeySchema.optional(),
+    title: z.string().trim().min(1, "o título não pode ficar em branco").max(200).optional(),
+    value: decimalString.optional(),
+    valuePeriod: contractValuePeriodSchema.optional(),
     startsAt: isoDate.optional(),
     endsAt: isoDate.optional(),
     nextActionAt: isoDate.optional(),

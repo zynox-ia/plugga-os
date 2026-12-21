@@ -105,6 +105,10 @@ type ContractRow = {
   opportunity: { id: string } | null;
   ownerId: string | null;
   companyId: string | null;
+  title: string | null;
+  code: string;
+  value: { toFixed: (digits: number) => string } | null;
+  valuePeriod: string | null;
   owner: { id: string; name: string } | null;
   startsAt: Date | null;
   endsAt: Date | null;
@@ -463,6 +467,9 @@ export class PrismaCommercialRepository extends CommercialRepository {
           opportunityId,
           ownerId,
           companyId: input.companyId,
+          title: input.title,
+          value: input.value,
+          valuePeriod: input.valuePeriod,
           startsAt: input.startsAt ? new Date(input.startsAt) : undefined,
           endsAt: input.endsAt ? new Date(input.endsAt) : undefined,
           nextActionAt: input.nextActionAt ? new Date(input.nextActionAt) : undefined,
@@ -706,6 +713,10 @@ export class PrismaCommercialRepository extends CommercialRepository {
       ownerId: row.ownerId,
       ownerName: row.owner?.name ?? null,
       companyId: row.companyId,
+      title: row.title,
+      code: row.code,
+      value: row.value?.toFixed(2) ?? null,
+      valuePeriod: row.valuePeriod,
       startsAt: row.startsAt?.toISOString() ?? null,
       endsAt: row.endsAt?.toISOString() ?? null,
       signedAt: row.signedAt?.toISOString() ?? null,
