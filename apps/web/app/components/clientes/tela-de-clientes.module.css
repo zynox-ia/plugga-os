@@ -285,7 +285,11 @@
   min-height: 0;
   border: 1px solid var(--c-borda-vidro);
   border-radius: 18px;
-  background: #ffffff;
+  /* O mesmo vidro da tabela "Todos os negócios" do Pipelines. */
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06);
   overflow: clip;
 }
 
@@ -357,7 +361,7 @@
   cursor: pointer;
 }
 
-.tabela tbody tr:hover { background: rgba(239, 249, 249, 0.6); }
+.tabela tbody tr:hover { background: rgba(0, 175, 136, 0.06); }
 .tabela tbody tr:hover td { background: transparent; }
 .tabela tbody tr[data-marcada="true"] { background: rgba(0, 175, 136, 0.08); }
 .tabela td { display: flex; align-items: center; justify-content: center; min-width: 0; padding: 0; }
