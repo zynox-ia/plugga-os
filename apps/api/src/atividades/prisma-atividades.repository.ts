@@ -164,7 +164,7 @@ export class PrismaAtividadesRepository extends AtividadesRepository {
           FROM public.activities a JOIN public.activity_rounds r ON r.activity_id = a.id AND r.number = a.current_round_number
           WHERE a.deal_id = d.id AND r.status <> 'cancelled'
         ) m ON true
-        WHERE d.status = 'open'
+        WHERE d.status = 'open' AND d.archived_at IS NULL
           ${query.scope === "mine" ? Prisma.sql`AND d.owner_id = ${current.id}::uuid` : Prisma.empty}
           AND NOT EXISTS (
             SELECT 1 FROM public.activities a2 JOIN public.activity_rounds r2 ON r2.activity_id = a2.id AND r2.number = a2.current_round_number

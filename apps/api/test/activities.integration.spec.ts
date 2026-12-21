@@ -154,6 +154,8 @@ describe.skipIf(process.env.RUN_ACTIVITIES_INTEGRATION_TESTS !== "true")("ativid
     const old = new Date(Date.now() - 20 * 86_400_000);
     const deal = (title: string, createdAt: Date, status: "open" | "lost" = "open") => db.deal.create({ data: { title: `${prefix} ${title}`, pipelineId, stageId: stage, ownerId: member.id, createdAt, status } });
     const parado = await deal("parado", old); const recente = await deal("recente", new Date()); const perdido = await deal("perdido", old, "lost");
+    const arquivado = await deal("arquivado", old);
+    await db.deal.update({ where: { id: arquivado.id }, data: { archivedAt: new Date() } });
     const agendado = await deal("agendado", old);
     await as(member, () => repo.create({ ...input({ kind: "deal", dealId: agendado.id }), startsAt: new Date(Date.now() + 86_400_000).toISOString(), dueAt: new Date(Date.now() + 2 * 86_400_000).toISOString() }, member));
     const feito = await deal("feito-recente", old);
@@ -161,7 +163,7 @@ describe.skipIf(process.env.RUN_ACTIVITIES_INTEGRATION_TESTS !== "true")("ativid
     await as(member, () => repo.complete(a.id, done(a), member));
     const lista = await as(member, () => repo.stalledDeals(listStalledDealsQuerySchema.parse({ limit: 200 }), member));
     const ids = lista.deals.map((d) => d.dealId);
-    expect(ids).toContain(parado.id);
+    expect(ids).toContain(parado.id); expect(ids).not.toContain(arquivado.id);
     expect(ids).not.toEqual(expect.arrayContaining([recente.id])); expect(ids).not.toContain(perdido.id);
     expect(ids).not.toContain(agendado.id); expect(ids).not.toContain(feito.id);
     expect(lista.deals.find((d) => d.dealId === parado.id)).toMatchObject({ daysIdle: 20, ownerId: member.id, pipelineId });
