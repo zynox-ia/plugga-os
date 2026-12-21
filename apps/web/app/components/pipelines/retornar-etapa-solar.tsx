@@ -1,7 +1,7 @@
 "use client";
 
 import type { Deal, DealTransitionOrigin, Pipeline } from "@plugga/shared";
-import { ArrowLeft, Check, Columns3, MessageSquare } from "lucide-react";
+import { ArrowLeft, Check, Kanban, MessageSquare } from "lucide-react";
 import { useState } from "react";
 
 import { enviar } from "../../lib/clientes";
@@ -36,7 +36,7 @@ export function RetornarEtapaModal({ etapas, etapaDestinoId, solar, aoConfirmar,
     <ModalSolar titulo="Retornar etapa" descricao={solar ? "A tarefa original será retomada\ncom seu histórico e evidências." : undefined} icone={ArrowLeft} tom="aviso" aoFechar={() => { if (!enviando) aoFechar(); }}
       rotuloDaAcao={enviando ? "Retornando…" : "Confirmar retorno"} iconeDaAcao={Check} aoConfirmar={() => void confirmar()} acaoDesabilitada={!destino || !motivo.trim()} ocupado={enviando}>
       {erro ? <ErroSolar>{erro}</ErroSolar> : null}
-      <SelecaoSolar rotulo="Retornar para" icone={Columns3} valor={destino} aoAlterar={setDestino} desabilitado={enviando} opcoes={etapas.map((etapa) => ({ value: etapa.id, label: etapa.name }))} />
+      <SelecaoSolar rotulo="Retornar para" icone={Kanban} valor={destino} aoAlterar={setDestino} desabilitado={enviando} opcoes={etapas.map((etapa) => ({ value: etapa.id, label: etapa.name }))} />
       <CampoSolar rotulo="Motivo" icone={MessageSquare} valor={motivo} aoAlterar={setMotivo} maxLength={2000} desabilitado={enviando} />
     </ModalSolar>
   );

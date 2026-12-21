@@ -235,6 +235,6 @@ export function FormularioSolar({ id, aoEnviar, children }: { id: string; aoEnvi
 }
 
 /** Grade de dois campos lado a lado (gap 12). No mobile empilha; "par-final" mantém lado a lado do 3º campo em diante (Data|Horário). */
-export function GradeSolar({ children, mobile = "empilhado" }: { children: ReactNode; mobile?: "empilhado" | "par-final" }) {
+export function GradeSolar({ children, mobile = "empilhado" }: { children: ReactNode; mobile?: "empilhado" | "par-final" | "par" }) {
   return <div className={estilos.grade} data-mobile={mobile}>{children}</div>;
 }

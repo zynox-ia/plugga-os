@@ -22,7 +22,7 @@ export function AssinaturasVisitaModal({ ordem, ocupado, erro, aoFechar, aoAssin
   const [assinando, setAssinando] = useState<TipoAssinaturaVisitaSolar | null>(null);
   const assinaturas = ordem.assinaturasVisita;
   return typeof document === "undefined" ? null : createPortal(<>
-    <ModalSolar titulo="Assinaturas da vistoria" descricao={`${ordem.codigo} · Visita técnica.\nAs assinaturas são opcionais para concluir.`} icone={Pencil} aoFechar={aoFechar}
+    <ModalSolar titulo="Assinaturas da vistoria" descricao={`${ordem.codigo} · Visita técnica.\nColete as duas assinaturas para concluir.`} icone={Pencil} aoFechar={aoFechar}
       rotuloDaAcao="Concluir OS" iconeDaAcao={Check} aoConfirmar={() => aoConcluir(resultado)} ocupado={ocupado}>
       {erro ? <ErroSolar>{erro}</ErroSolar> : null}
       <SelecaoSolar rotulo="Resultado" icone={Target} valor={resultado} aoAlterar={(valor) => setResultado(valor as ResultadoVisita)} desabilitado={ocupado}
@@ -35,7 +35,7 @@ export function AssinaturasVisitaModal({ ordem, ocupado, erro, aoFechar, aoAssin
         const existente = assinaturas?.[papel];
         return <AcaoTracejadaSolar key={papel} icone={Pencil} desabilitado={ocupado} aoClicar={() => setAssinando(papel)}
           titulo={existente ? "Assinatura registrada" : `Assinatura de ${pessoa}`}
-          detalhe={`${papel === "tecnico" ? "Responsável pela visita" : "Representante do lead"}${existente ? " · toque para substituir" : " · opcional"}`} />;
+          detalhe={`${papel === "tecnico" ? "Responsável pela visita" : "Representante do lead"}${existente ? " · toque para substituir" : ""}`} />;
       })}
     </ModalSolar>
     {assinando ? <CapturarAssinatura papel={assinando} ocupado={ocupado} aoFechar={() => setAssinando(null)} aoSalvar={async (imagem) => { const salva = await aoAssinar(assinando, imagem); if (salva) setAssinando(null); return salva; }} /> : null}

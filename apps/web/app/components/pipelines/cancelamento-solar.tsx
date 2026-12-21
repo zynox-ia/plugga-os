@@ -21,7 +21,7 @@ export function CancelamentoAposAceiteSolar({ aoFechar }: { aoFechar: () => void
   return (
     <ModalSolar titulo="Cancelamento após aceite" descricao={"O negócio continuará ganho. Registre\na comunicação recebida após o aceite."} icone={CircleAlert} tom="aviso" aoFechar={aoFechar}
       rotuloDaAcao="Registrar ocorrência" iconeDaAcao={Check} acaoDesabilitada>
-      <GradeSolar>
+      <GradeSolar mobile="par">
         <DataSolar rotulo="Data" valor={data} aoAlterar={setData} />
         <SelecaoSolar rotulo="Canal" icone={Mail} valor={canal} aoAlterar={setCanal} opcoes={CANAIS} />
       </GradeSolar>
