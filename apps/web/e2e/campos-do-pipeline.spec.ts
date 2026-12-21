@@ -39,7 +39,7 @@ test("campos próprios persistem por tipo, aparecem no quadro e exigem confirma�
     await page.goto(`/comercial/pipelines?pipeline=${pipeline.id}`);
     await page.getByRole("button", { name: `Ver lead ${negocio.lead.name}`, exact: true }).click();
     const ficha = page.getByRole("dialog", { name: "Detalhes do lead", exact: true });
-    await ficha.getByRole("tab", { name: "Oportunidade", exact: true }).click();
+    await ficha.getByRole("tab", { name: "Projetos", exact: true }).click();
     await ficha.getByLabel("Consumo", { exact: true }).fill("0");
     await ficha.getByLabel("Preço", { exact: true }).fill("1234,50");
     await ficha.getByLabel("Data de referência", { exact: true }).fill("2026-11-09");
@@ -57,10 +57,8 @@ test("campos próprios persistem por tipo, aparecem no quadro e exigem confirma�
     await expect(cartao).toContainText("09/11/2026");
     await page.getByRole("link", { name: "Todos os negócios", exact: true }).click();
     await page.waitForURL(/visao=lista/);
-    // Na lista, os campos marcados "na lista" aparecem na própria linha, como "Nome: valor".
-    const camposNaLinha = page.getByRole("row").filter({ hasText: negocio.title }).locator('[title*="Consumo: "]');
-    await expect(camposNaLinha).toHaveAttribute("title", /Consumo: 0/);
-    await expect(camposNaLinha).toHaveAttribute("title", /Autorizado: Não/);
+    // O Figma 01B não desenha campos próprios na linha da lista: a linha não os mostra.
+    await expect(page.getByRole("row").filter({ hasText: negocio.title }).locator('[title*="Consumo: "]')).toHaveCount(0);
     // O filtro por dados do pipeline fica no quadro.
     await page.getByRole("link", { name: "Quadro", exact: true }).click();
     await page.locator("summary").filter({ hasText: "Filtrar por dados" }).click();
