@@ -14,7 +14,7 @@ test("deep link pessoal permite trocar abas pelo mouse e teclado", async ({ page
   const notificacoes = page.getByRole("tab", { name: "Notifica\u00e7\u00f5es", exact: true });
   await expect(seguranca).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tabpanel")).toHaveAccessibleName("Segurança");
-  await expect(page.getByRole("region", { name: "Autenticação em duas etapas", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Duas etapas", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Identificação e contato", exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Senha atual", { exact: true })).toBeEnabled();
   await expect(page.getByLabel("Senha atual", { exact: true })).toHaveValue("");
@@ -32,7 +32,7 @@ test("deep link pessoal permite trocar abas pelo mouse e teclado", async ({ page
   await expect(perfil).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("region", { name: "Identificação e contato", exact: true })).toBeVisible();
   await expect(page.getByLabel("Senha atual", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Autenticação em duas etapas", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Duas etapas", exact: true })).toHaveCount(0);
   await perfil.press("ArrowRight");
   await expect(seguranca).toBeFocused();
   await seguranca.press("ArrowRight");
@@ -54,7 +54,7 @@ test("troca de senha: valida na tela, mostra a recusa do servidor e confirma o s
   const atual = page.getByLabel("Senha atual", { exact: true });
   const nova = page.getByLabel("Nova senha", { exact: true });
   const confirmacao = page.getByLabel("Confirmar nova senha", { exact: true });
-  const enviar = page.getByRole("button", { name: "Atualizar senha" });
+  const enviar = page.getByRole("button", { name: "Alterar senha", exact: true });
 
   await enviar.click();
   await expect(page.getByText("Informe a senha atual.")).toBeVisible();
@@ -77,7 +77,7 @@ test("troca de senha: valida na tela, mostra a recusa do servidor e confirma o s
 
   resposta = { status: 200, json: { ok: true } };
   await enviar.click();
-  await expect(page.getByText("Senha atualizada.")).toBeVisible();
+  await expect(page.getByText("Senha alterada", { exact: true })).toBeVisible();
   await expect(atual).toHaveValue("");
   await expect(nova).toHaveValue("");
 });
@@ -139,56 +139,26 @@ test("Perfil não consulta MFA e links antigos não exibem os campos de sistema"
   expect(mfaRequests).toBe(0);
 });
 
-test("Segurança alinha senha e 2FA na mesma linha e empilha os cartões no celular", async ({ page }) => {
+test("Segurança no Figma: duas colunas no computador e uma no celular, sem rolagem lateral e com texto em Syne ou Zalando", async ({ page }) => {
   await page.route("**/api/auth/mfa/status", (route) => route.fulfill({ json: { enabled: false, recentlyVerified: false, recoveryCodesRemaining: 0 } }));
-  await page.route("**/api/auth/mfa/setup", (route) => route.fulfill({ json: {
-    secret: "JBSWY3DPEHPK3PXP", otpauthUri: "otpauth://totp/Plugga:preview?secret=JBSWY3DPEHPK3PXP&issuer=Plugga",
-    expiresAt: new Date(Date.now() + 300_000).toISOString(),
-  } }));
-  for (const viewport of [{ width: 1366, height: 960 }, { width: 320, height: 844 }]) {
-    await page.setViewportSize(viewport);
-    await page.goto("/configuracoes?aba=seguranca");
-    const password = page.getByRole("region", { name: "Segurança e senha", exact: true });
-    const mfa = page.getByRole("region", { name: "Autenticação em duas etapas", exact: true });
-    await expect(password).toBeVisible();
-    await expect(mfa).toBeVisible();
-    const titleBox = await mfa.getByRole("heading", { name: "Autenticação em duas etapas", exact: true }).boundingBox();
-    const badge = mfa.getByText("Desativada", { exact: true });
-    await expect(badge).toBeVisible();
-    const badgeBox = await badge.boundingBox();
-    expect(badgeBox!.x).toBeGreaterThanOrEqual(titleBox!.x + titleBox!.width);
-    expect(Math.abs((badgeBox!.y + badgeBox!.height / 2) - (titleBox!.y + titleBox!.height / 2))).toBeLessThan(2);
-    await expect(password.getByText("Alteração de senha em preparação", { exact: true })).toHaveCount(0);
-    await expect(password.getByText("A troca de senha nesta tela ainda não está disponível.", { exact: true })).toHaveCount(0);
-    await expect(page.getByRole("region", { name: "Dados da sessão atual", exact: true })).toHaveCount(0);
-    const left = await mfa.boundingBox();
-    const right = await password.boundingBox();
-    if (viewport.width > 960) {
-      // Cartões lado a lado: mesmo topo e mesma altura (equilíbrio).
-      expect(Math.abs(left!.y - right!.y)).toBeLessThan(2);
-      expect(Math.abs(left!.height - right!.height)).toBeLessThan(2);
-      expect(right!.x).toBeGreaterThanOrEqual(left!.x + left!.width);
-    } else {
-      expect(right!.y).toBeGreaterThanOrEqual(left!.y + left!.height);
-    }
-    const ativar = mfa.getByRole("button", { name: "Ativar autenticação em duas etapas", exact: true });
-    const alturaAntes = (await mfa.boundingBox())!.height;
-    if (viewport.width > 960) {
-      // "Ativar" e "Atualizar senha" ficam alinhados na base dos cartões.
-      const baseAtivar = (await ativar.boundingBox())!;
-      const baseSenha = (await password.getByRole("button", { name: "Atualizar senha", exact: true }).boundingBox())!;
-      expect(Math.abs(baseAtivar.y + baseAtivar.height - (baseSenha.y + baseSenha.height))).toBeLessThan(2);
-    }
-    await ativar.click();
-    await expect(mfa.getByRole("img", { name: /QR code/ })).toBeVisible();
-    if (viewport.width > 960) {
-      // Configurar o autenticador não aumenta o cartão: o layout fica dentro do mesmo espaço.
-      expect(Math.abs((await mfa.boundingBox())!.height - alturaAntes)).toBeLessThan(2);
-      expect(Math.abs((await password.boundingBox())!.height - alturaAntes)).toBeLessThan(2);
-    }
-    await expect(mfa.getByLabel("Código do aplicativo")).toBeVisible();
-    expect(await mfa.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-  }
+  const cartao = (name: string) => page.getByRole("region", { name, exact: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/configuracoes?aba=seguranca");
+  await expect(cartao("Acesso da equipe")).toBeVisible();
+  const [senha, etapas, equipe, codigos] = await Promise.all(["Senha de acesso", "Duas etapas", "Acesso da equipe", "Códigos de recuperação"].map(async (n) => (await cartao(n).boundingBox())!));
+  expect([senha!.width, etapas!.width, equipe!.width].map(Math.round)).toEqual([720, 720, 352]);
+  expect(Math.abs(etapas!.height - 82)).toBeLessThanOrEqual(1);
+  expect(Math.abs(equipe!.height - 230)).toBeLessThanOrEqual(1);
+  expect(Math.abs(senha!.y - equipe!.y)).toBeLessThan(1);
+  expect(codigos!.x).toBe(equipe!.x);
+  await page.getByLabel("Nova senha", { exact: true }).fill("Frase nova bem comprida 7");
+  await expect(cartao("Senha de acesso").getByText("Senha muito forte")).toBeVisible();
+  expect(await page.getByRole("tabpanel").locator("*").evaluateAll((nos) => nos.filter((no) => [...no.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()))
+    .filter((no) => !/syne|zalando/i.test(getComputedStyle(no).fontFamily.split(",")[0]!)).map((no) => no.textContent))).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 844 });
+  await expect(page.getByRole("button", { name: "Ativar duas etapas" })).toBeVisible();
+  expect((await cartao("Acesso da equipe").boundingBox())!.y).toBeGreaterThan((await cartao("Duas etapas").boundingBox())!.y);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
 test("Configurações tem título fixo e as seções em abas no computador e em seletor no celular", async ({ page }) => {

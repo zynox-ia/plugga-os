@@ -177,6 +177,11 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   switch (decisao.acao) {
     case "inicio":
       return redirectComCsp(request, redirectTo(request, "/"));
+    case "duasEtapas": {
+      const seguranca = redirectTo(request, "/configuracoes");
+      seguranca.searchParams.set("aba", "seguranca");
+      return redirectComCsp(request, seguranca);
+    }
     case "login": {
       const loginUrl = redirectTo(request, "/login");
       if (decisao.redirectTo) loginUrl.searchParams.set("redirectTo", decisao.redirectTo);

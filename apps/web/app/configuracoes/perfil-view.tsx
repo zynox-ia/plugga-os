@@ -23,6 +23,7 @@ import {
   type RascunhoDoPerfil,
 } from "../lib/perfil";
 import { useSessionUser } from "../lib/use-session-user";
+import pecas from "./pecas.module.css";
 import estilos from "./perfil.module.css";
 import { SecaoDeConfiguracao } from "./secao";
 
@@ -67,9 +68,9 @@ export function PerfilView() {
   if (!usuario) return null;
   if (!perfil) {
     return (
-      <section className={estilos.cartao} aria-label="Perfil">
-        <p className={estilos.estado} role={falhaAoLer ? "alert" : "status"}>{falhaAoLer ?? "Carregando perfil…"}</p>
-        {falhaAoLer ? <div><button type="button" className={`${estilos.botao} ${estilos.secundario}`} onClick={() => setLeitura((n) => n + 1)}>Tentar de novo</button></div> : null}
+      <section className={pecas.cartao} aria-label="Perfil">
+        <p className={pecas.estado} role={falhaAoLer ? "alert" : "status"}>{falhaAoLer ?? "Carregando perfil…"}</p>
+        {falhaAoLer ? <div><button type="button" className={`${pecas.botao} ${pecas.secundario}`} onClick={() => setLeitura((n) => n + 1)}>Tentar de novo</button></div> : null}
       </section>
     );
   }
@@ -141,14 +142,14 @@ export function PerfilView() {
   };
 
   return (
-    <form className={estilos.grade} data-editando={editando || undefined} noValidate onSubmit={salvar} aria-label="Perfil" aria-busy={salvando}>
-      <div className={estilos.coluna}>
-        <section className={`${estilos.cartao} ${estilos.identificacao} plg-cartao`} aria-label="Identificação e contato">
-          <p className={estilos.soLeitor} role="status">{salvo ? "Perfil atualizado." : ""}</p>
+    <form className={`${pecas.grade} ${estilos.tela}`} data-editando={editando || undefined} noValidate onSubmit={salvar} aria-label="Perfil" aria-busy={salvando}>
+      <div className={pecas.coluna}>
+        <section className={`${pecas.cartao} ${estilos.identificacao} plg-cartao`} aria-label="Identificação e contato">
+          <p className={pecas.soLeitor} role="status">{salvo ? "Perfil atualizado." : ""}</p>
           <div className={estilos.pessoa}>
             {editando ? (
               <div className={estilos.fotoEditavel}>
-                <input ref={arquivo} type="file" accept="image/jpeg,image/png,image/webp" className={estilos.soLeitor} tabIndex={-1} aria-label="Arquivo da foto"
+                <input ref={arquivo} type="file" accept="image/jpeg,image/png,image/webp" className={pecas.soLeitor} tabIndex={-1} aria-label="Arquivo da foto"
                   onChange={(evento) => { void escolherFoto(evento.target.files?.[0]); evento.target.value = ""; }} />
                 <button type="button" className={`${estilos.foto} ${fotoAtual ? estilos.comImagem : estilos.soltar}`} data-arrastando={arrastando || undefined} disabled={salvando}
                   aria-label={fotoAtual ? "Trocar a foto" : "Enviar uma foto"} onClick={() => arquivo.current?.click()} {...soltar}>
@@ -172,31 +173,31 @@ export function PerfilView() {
               </div>
               {editando ? (
                 <p className={estilos.legendaFoto}>
-                  <span className={estilos.soDesktop}>{fotoAtual ? "Arraste outra foto para substituir" : "Arraste uma foto para o quadro ou clique para enviar"}</span>
-                  <span className={estilos.soMobile}>{fotoAtual ? "Toque na foto para trocar" : "Toque no quadro para enviar uma foto"}</span>
+                  <span className={pecas.soDesktop}>{fotoAtual ? "Arraste outra foto para substituir" : "Arraste uma foto para o quadro ou clique para enviar"}</span>
+                  <span className={pecas.soMobile}>{fotoAtual ? "Toque na foto para trocar" : "Toque no quadro para enviar uma foto"}</span>
                 </p>
               ) : null}
             </div>
           </div>
           {editando ? (
             <div className={estilos.acoes}>
-              <button type="button" className={`${estilos.botao} ${estilos.secundario}`} aria-label="Cancelar" title="Cancelar" disabled={salvando} onClick={sair}>
-                <X size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /><span className={estilos.soMobile}>Cancelar</span>
+              <button type="button" className={`${pecas.botao} ${pecas.secundario}`} aria-label="Cancelar" title="Cancelar" disabled={salvando} onClick={sair}>
+                <X size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /><span className={pecas.soMobile}>Cancelar</span>
               </button>
-              <button type="submit" className={`${estilos.botao} ${estilos.primario}`} aria-label="Salvar alterações" title="Salvar alterações" disabled={salvando}>
-                {salvando ? <LoaderCircle className={estilos.girando} size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /> : <Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />}
-                <span className={estilos.soMobile}>{salvando ? "Salvando…" : "Salvar"}</span>
+              <button type="submit" className={`${pecas.botao} ${pecas.primario}`} aria-label="Salvar alterações" title="Salvar alterações" disabled={salvando}>
+                {salvando ? <LoaderCircle className={pecas.girando} size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /> : <Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />}
+                <span className={pecas.soMobile}>{salvando ? "Salvando…" : "Salvar"}</span>
               </button>
             </div>
           ) : (
-            <button ref={botaoEditar} type="button" className={`${estilos.botao} ${estilos.primario}`} onClick={() => editar(perfil)}>
+            <button ref={botaoEditar} type="button" className={`${pecas.botao} ${pecas.primario}`} onClick={() => editar(perfil)}>
               <Pencil size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Editar perfil
             </button>
           )}
           {erro ? <p className={estilos.erroGeral} role="alert">{erro}</p> : null}
         </section>
 
-        <section className={`${estilos.cartao} ${estilos.informacoes} plg-cartao`} aria-label="Informações pessoais">
+        <section className={`${pecas.cartao} ${estilos.informacoes} plg-cartao`} aria-label="Informações pessoais">
           <div className={estilos.titulo}><h2>Informações pessoais</h2><p>{editando ? "Edite os dados e salve para aplicar" : "Usadas para identificar você na Plugga"}</p></div>
           <div className={estilos.campos}>
             {rascunho ? (
@@ -225,7 +226,7 @@ export function PerfilView() {
           </div>
         </section>
 
-        <section className={`${estilos.cartao} ${estilos.empresa} plg-cartao`} aria-label="Empresa">
+        <section className={`${pecas.cartao} ${estilos.empresa} plg-cartao`} aria-label="Empresa">
           <div className={estilos.titulo}><h2>Empresa</h2></div>
           <div className={estilos.linhaEmpresa}>
             {icone(Building, 20)}
@@ -235,7 +236,7 @@ export function PerfilView() {
         </section>
       </div>
 
-      <div className={estilos.coluna}>
+      <div className={pecas.coluna}>
         <section className={`${estilos.completo} plg-cartao`} aria-label="Perfil completo">
           <div className={estilos.completoTopo}><h2>Perfil completo</h2><span>{feitos} de {itens.length}</span></div>
           <p className={estilos.total}><strong>{Math.round((feitos / itens.length) * 100)}%</strong><span>das informações preenchidas</span></p>
@@ -247,7 +248,7 @@ export function PerfilView() {
             {itens.map((item) => (
               <li key={item.rotulo} data-feito={item.feito || undefined}>
                 {item.feito ? icone(CircleCheck, 16) : <i className={estilos.pendente} aria-hidden="true" />}
-                <span>{item.rotulo}<span className={estilos.soLeitor}>{item.feito ? ": preenchido" : ": pendente"}</span></span>
+                <span>{item.rotulo}<span className={pecas.soLeitor}>{item.feito ? ": preenchido" : ": pendente"}</span></span>
                 {!item.feito && item.campo ? <button type="button" aria-label={`Adicionar ${item.rotulo.toLowerCase()} ao perfil`} onClick={() => editar(perfil, item.campo)}>Adicionar</button> : null}
               </li>
             ))}
@@ -273,7 +274,7 @@ export function PerfilView() {
 function Dado({ rotulo, icone: Icone, valor, vazio, aoAdicionar }: { rotulo: string; icone: LucideIcon; valor: string | null; vazio?: string; aoAdicionar?: () => void }) {
   return (
     <div className={estilos.dado}>
-      <span className={estilos.rotulo}>{icone(Icone, 14)}{rotulo}</span>
+      <span className={pecas.rotulo}>{icone(Icone, 14)}{rotulo}</span>
       {valor
         ? <strong title={valor}>{valor}</strong>
         : <span className={estilos.vazio}><span>{vazio}</span><button type="button" aria-label={`Adicionar ${rotulo.toLowerCase()}`} onClick={aoAdicionar}>Adicionar</button></span>}
@@ -285,10 +286,10 @@ type PropsDaEntrada = { id: string; className: string; "aria-invalid"?: true; "a
 
 function Entrada({ id, rotulo, icone: Icone, erro, children }: { id: string; rotulo: string; icone: LucideIcon; erro?: string; children: (props: PropsDaEntrada) => ReactNode }) {
   return (
-    <div className={estilos.campo}>
-      <label className={estilos.rotulo} htmlFor={id}>{icone(Icone, 14)}{rotulo}</label>
-      {children({ id, className: estilos.entrada!, ...(erro ? { "aria-invalid": true, "aria-describedby": `${id}-erro` } : {}) })}
-      {erro ? <span id={`${id}-erro`} className={estilos.erro} role="alert">{erro}</span> : null}
+    <div className={pecas.campo}>
+      <label className={pecas.rotulo} htmlFor={id}>{icone(Icone, 14)}{rotulo}</label>
+      {children({ id, className: pecas.entrada!, ...(erro ? { "aria-invalid": true, "aria-describedby": `${id}-erro` } : {}) })}
+      {erro ? <span id={`${id}-erro`} className={pecas.erro} role="alert">{erro}</span> : null}
     </div>
   );
 }
