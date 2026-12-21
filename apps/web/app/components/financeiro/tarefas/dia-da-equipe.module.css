@@ -52,14 +52,14 @@
 .semProxima { justify-content: flex-start; color: #003333; background: linear-gradient(90deg, #d9f2e8 0%, #edfaf5 100%); box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06); }
 .semProxima::before { display: none; }
 .semProximaIcone { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; color: #007c5f; background: #ffffff; }
-.semProxima h2 { font-size: 22px; font-weight: 600; line-height: 26px; }
+.semProxima h2 { color: #003333; font-size: 22px; font-weight: 600; line-height: 26px; }
 .semProxima p { margin-top: 4px; color: #596e6e; font-size: 14px; line-height: 18.9px; }
 
 /* ---------- Equipe hoje ---------- */
 
 .equipe { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 20px; border: 1px solid #ffffff; border-radius: 18px; background: rgba(255, 255, 255, 0.72); box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .equipe header { display: flex; align-items: center; justify-content: space-between; min-height: 22px; }
-.equipe h2 { font-size: 16px; font-weight: 600; line-height: 21.6px; }
+.equipe h2 { color: #003333; font-size: 16px; font-weight: 600; line-height: 21.6px; }
 .equipe header b { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 18px; font-weight: 500; line-height: 21.2px; }
 .quadradinhos { display: flex; flex-wrap: nowrap; gap: 5px; height: 26px; }
 .quadradinhos i { flex: 1 1 0; min-width: 0; max-width: 23px; height: 26px; border-radius: 5px; background: #ddf0ef; }
@@ -98,7 +98,7 @@
 
 .linhaDoDia { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 18px 20px 20px; border: 1px solid #ffffff; border-radius: 18px; background: rgba(255, 255, 255, 0.72); box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .linhaDoDia > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 58px; }
-.linhaDoDia h2 { font-size: 18px; font-weight: 600; line-height: 24.3px; }
+.linhaDoDia h2 { color: #003333; font-size: 18px; font-weight: 600; line-height: 24.3px; }
 .linhaDoDia header p { margin-top: 2px; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 17.6px; }
 .semana { display: flex; align-items: center; gap: 10px; }
 .semana > button { display: grid; place-items: center; width: 24px; height: 40px; padding: 0; border: 0; border-radius: 8px; color: #596e6e; background: transparent; cursor: pointer; transition: color 140ms ease, background-color 140ms ease; }

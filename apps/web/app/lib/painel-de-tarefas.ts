@@ -1,5 +1,5 @@
 import { colunaDoQuadroDeTarefas, diaDaSemanaDe, somarDias, type ColunaDoQuadroDeTarefas, type OcorrenciaDeTarefa } from "@plugga/shared";
-
+import { hrefDoAtalhoDeLancamentos } from "./lancamentos-tela.ts";
 import { diaPorExtenso, prazoPorExtenso } from "./visao-geral-do-financeiro.ts";
 
 /**
@@ -148,3 +148,15 @@ export function textoDoVinculo(
 
 /** "há 4 dias" para o selo da atrasada. */
 export const seloDaAtrasada = (dia: string, hoje: string): string => prazoPorExtenso(dia, hoje);
+
+// ---------------------------------------------------------------- atalho do card
+
+/**
+ * O atalho do card: o link e o rótulo. O de Lançamentos abre o mesmo recorte que o chip conta (o que está em aberto da empresa da tarefa; as
+ * duas empresas, sem filtro), para o número do chip e o total da lista serem o mesmo.
+ */
+export function atalhoDaTarefa<T extends { href: string; rotulo: string }>(o: Pick<OcorrenciaDeTarefa, "atalho" | "empresa">, atalhos: Readonly<Record<string, T>>): T | null {
+  const base = o.atalho ? atalhos[o.atalho] ?? null : null;
+  if (!base) return null;
+  return o.atalho === "lancamentos" ? { ...base, href: hrefDoAtalhoDeLancamentos(o.empresa) } : base;
+}

@@ -137,19 +137,21 @@ test("Financeiro: resumo e cobranças do cliente, detalhes e pop-up de exclusão
   await detalhes.getByRole("button", { name: "Fechar" }).click();
   await expect(detalhes).toBeHidden();
 
-  // "Nova cobrança" é o formulário do Financeiro, já com o cliente da ficha.
+  // "Nova cobrança" abre a janela Novo lançamento já em Receita, com o cliente da ficha.
   await ficha.getByRole("button", { name: "Nova cobrança" }).click();
-  const nova = page.getByRole("dialog", { name: "Nova cobrança" });
-  await expect(nova.getByRole("button", { name: `Trocar o cliente ${nomeDoCliente}` })).toBeVisible({ timeout: 30_000 });
-  await nova.getByRole("button", { name: "Fechar diálogo" }).click();
+  const nova = page.getByRole("dialog", { name: "Novo lançamento" });
+  await expect(nova.getByRole("radio", { name: /Receita/ })).toBeChecked({ timeout: 30_000 });
+  await expect(nova.getByRole("combobox", { name: /^Cliente/ })).toHaveValue(nomeDoCliente);
+  await nova.getByRole("button", { name: "Fechar" }).click();
   await expect(nova).toBeHidden();
 
   // Excluir é cancelar o lançamento, com o motivo que a API exige.
   await vencida.getByRole("button", { name: /^Excluir / }).click();
   await popup.getByRole("button", { name: "Excluir" }).click();
-  const cancelamento = page.getByRole("dialog", { name: /^Cancelar CR-/ });
-  await cancelamento.getByRole("textbox", { name: /Motivo/ }).fill("Cobrança sintética do E2E");
-  await cancelamento.getByRole("button", { name: "Cancelar lançamento" }).click();
+  // Cancelar a receita não pede motivo: só confirma.
+  const cancelamento = page.getByRole("dialog", { name: "Cancelar esta receita?" });
+  await expect(cancelamento.getByRole("textbox")).toHaveCount(0);
+  await cancelamento.getByRole("button", { name: "Cancelar receita" }).click();
   await expect(cancelamento).toBeHidden({ timeout: 30_000 });
   await expect(vencida).toHaveCount(0);
   await expect(legenda.getByRole("listitem").filter({ hasText: "Vencido" })).toContainText("R$ 0,00");

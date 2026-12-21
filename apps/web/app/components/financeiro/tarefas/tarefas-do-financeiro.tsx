@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { createPortal } from "react-dom";
 
 import { valorEmReais } from "../../../lib/compras";
-import { alternarItemDoChecklist, alternarNaSelecao, rotuloDaSelecao } from "../../../lib/painel-de-tarefas";
+import { alternarItemDoChecklist, atalhoDaTarefa, alternarNaSelecao, rotuloDaSelecao } from "../../../lib/painel-de-tarefas";
 import { concluirEmUmClique, desfazerConclusao, lerSemanaDeTarefas, salvarChecklist, trocarResponsavel } from "../../tarefas/envios";
 import { Select, SelectContent, SelectItem, SelectValue } from "../../ui/shadcn/select";
 import { ConfiguracoesDoFinanceiro } from "../configuracoes-do-financeiro";
@@ -169,7 +169,7 @@ export function TarefasDoFinanceiro({ hoje, agoraInicial, visaoInicial, hrefDaVi
     depoisDeMudar(`Conclusão desfeita: ${concluida.titulo}.`);
   }
   const aberto = aberta && aberta.tipo !== "nova" ? achar(aberta.id) : null;
-  const hrefDoAtalho = (o: OcorrenciaDeTarefa) => (o.atalho ? atalhos[o.atalho] ?? null : null);
+  const hrefDoAtalho = (o: OcorrenciaDeTarefa) => atalhoDaTarefa(o, atalhos);
 
   return <div className={styles.pagina}>
     <header className={styles.cabecalho}>

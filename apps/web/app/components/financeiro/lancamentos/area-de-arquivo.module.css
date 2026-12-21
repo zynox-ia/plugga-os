@@ -1,0 +1,92 @@
+/* ==========================================================================
+   Financeiro · Lançamentos — a área de arrastar ou clicar para escolher o arquivo
+   (compacta: Figma "Área de soltar" 378:315944 e 378:319880; grande: "Boleto · Área de soltar" 343:277610).
+   Syne 600 no título, 400 no apoio. Foco visível só no teclado.
+   ========================================================================== */
+
+.raiz { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+.area {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border: 1px dashed #afc2c2;
+  border-radius: 12px;
+  background: #eff9f9;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.area:hover { border-color: #7f9b9a; }
+.area[data-sobre="true"] { border-color: #00af88; background: rgba(0, 175, 136, 0.08); }
+.area[data-erro="true"] { border-color: #b42318; }
+
+.botao {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 14px 12px 12px;
+  border: 0;
+  border-radius: 12px;
+  color: #003333;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.botao:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.botao:disabled { cursor: not-allowed; opacity: 0.6; }
+
+.icone { display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: #007c5f; background: #d9f2e8; }
+
+.texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.texto strong { overflow: hidden; font-size: 14px; font-weight: 600; line-height: 18.9px; text-overflow: ellipsis; white-space: nowrap; }
+.texto small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+
+/* Com o arquivo escolhido, o nome não passa por baixo do botão de tirar. */
+.area:has(.tirar) .botao { padding-right: 44px; }
+
+.tirar {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  color: #596e6e;
+  background: transparent;
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: background-color 140ms ease;
+}
+
+.tirar:hover { background: #ffffff; }
+.tirar:focus-visible { outline: 2px solid #007c5f; outline-offset: 1px; }
+
+.soCelular { display: none; }
+
+/* ---------- Grande: o boleto (Figma 343:277610, 560×161, raio 18, recuo 28) ---------- */
+
+.grande { border-color: #cadcdb; border-radius: 18px; background: rgba(255, 255, 255, 0.7); }
+.grande:hover { border-color: #afc2c2; }
+.grande[data-sobre="true"] { border-color: #00af88; background: rgba(0, 175, 136, 0.08); }
+.grande[data-erro="true"] { border-color: #b42318; }
+.grande .botao { flex-direction: column; justify-content: center; gap: 10px; padding: 28px; border-radius: 18px; text-align: center; }
+.grande .icone { flex-basis: 52px; width: 52px; height: 52px; border-radius: 16px; color: #007c5f; background: #e0f6f1; }
+.grande .texto { align-items: center; max-width: 100%; gap: 10px; }
+.grande .texto strong { max-width: 100%; line-height: 16.8px; }
+.grande .texto small { line-height: 14.4px; }
+.grande:has(.tirar) .botao { padding-right: 28px; }
+.grande .tirar { top: 8px; right: 8px; transform: none; }
+
+@media (max-width: 640px) {
+  .soDesktop { display: none; }
+  .soCelular { display: inline; }
+  .area:not(.grande) .texto strong { font-size: 13px; line-height: 17.6px; }
+}

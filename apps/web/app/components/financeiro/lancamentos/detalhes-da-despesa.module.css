@@ -1,0 +1,88 @@
+/* ==========================================================================
+   Financeiro · Lançamentos · Detalhes da despesa (Figma 02D, desktop 378:304007 e celular 378:304703).
+   A casca, a faixa do valor, a lista de dados e o selo vêm de `janela-de-tarefa`; aqui ficam o rodapé (clipe e ações) e as peças das linhas.
+   Syne: 600 em valores e botões, 400 em observação e apoio.
+   ========================================================================== */
+
+/* ---------- Linhas de dados ---------- */
+
+.vazio { color: #596e6e; font-weight: 400; }
+
+/* Pagamento: a forma, o logotipo do banco (20 px) e o nome do banco, a 8 px (Figma 378:312308). */
+.pagamento { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.banco { min-width: 0; overflow-wrap: anywhere; }
+
+/* O motivo da recusa (despesa cancelada): o texto e, embaixo, quem e quando. */
+.motivo { display: flex; flex-direction: column; gap: 2px; }
+.motivo small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+
+/* No celular o apoio da faixa vem depois de um ponto: "Vence em 7 dias · 28 dez 2026". */
+.pontoDoCelular { display: none; }
+
+/* ---------- Rodapé ---------- */
+
+.rodape { display: flex; flex: 1 1 auto; align-items: center; gap: 10px; min-width: 0; }
+
+/* O clipe começa na margem do rodapé (Figma 378:312423: ícone em x=0, contagem a 6 px, 40×40). */
+.clipe {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 12px;
+  color: #003333;
+  background: transparent;
+  font: 600 14px/18.9px var(--font-base), sans-serif;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.clipe:hover { background: rgba(0, 175, 136, 0.08); }
+.clipe:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.acoes { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+
+/* Recusar: botão de texto vermelho (Figma 378:305456, 76×36). */
+.recusar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  color: #b42318;
+  background: transparent;
+  font: 600 14px/20px var(--font-base), sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.recusar:hover { background: rgba(180, 35, 24, 0.08); }
+.recusar:focus-visible { outline: 2px solid #b42318; outline-offset: 2px; }
+.recusarIcone { display: none; }
+
+.rodape > .fechar { margin-left: auto; }
+
+/* ---------- Celular: o botão principal em cima e, embaixo, clipe, Editar e Recusar (Figma 378:305049) ---------- */
+
+@media (max-width: 640px) {
+  .pontoDoCelular { display: inline; }
+  /* No celular o logotipo basta (Figma 378:312342): o nome do banco segue para quem usa leitor de tela. */
+  .banco[data-com-logo] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .rodape { flex-wrap: wrap; }
+  .acoes { display: contents; }
+  .principal { order: -1; flex: 0 0 100%; width: 100%; }
+  .clipe { order: 0; margin-left: 0; padding: 0 6px 0 0; }
+  .secundario { order: 1; flex: 1 1 0; min-width: 0; }
+  .recusar { order: 2; width: 40px; height: 40px; padding: 0; border: 1px solid #fecdca; border-radius: 12px; background: #fdecea; }
+  .recusar:hover { background: #fbdcd8; }
+  .recusarTexto { display: none; }
+  .recusarIcone { display: block; }
+  .fechar { flex: 1 1 0; }
+}

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { horaDaPessoa } from "../../../lib/fuso";
-import { colunasDoQuadro, seloDaAtrasada, textoDoVinculo } from "../../../lib/painel-de-tarefas";
+import { atalhoDaTarefa, colunasDoQuadro, seloDaAtrasada, textoDoVinculo } from "../../../lib/painel-de-tarefas";
 import { MenuDeAcoes } from "../../clientes/base/menu-de-acoes";
 import { AvatarDePessoa, BarraDoChecklist, iconeDaCategoria, ROTULO_DA_EMPRESA_DO_CARD } from "./pecas-de-tarefas";
 import styles from "./quadro-de-tarefas.module.css";
@@ -38,7 +38,7 @@ function CartaoDeTarefa({ o, hoje, atalhos, reais, selecionando, selecionada, ao
   const concluida = o.situacao === "concluida";
   const emAndamento = !concluida && !atrasada && o.checklistFeito.length > 0;
   const Icone = iconeDaCategoria(o.categoria);
-  const atalho = o.atalho ? atalhos[o.atalho] ?? null : null;
+  const atalho = atalhoDaTarefa(o, atalhos);
   const textoDoChip = concluida && o.conclusao?.resultado ? o.conclusao.resultado : textoDoVinculo(o, atalho?.rotulo ?? null, reais);
   const total = o.instrucoes.length;
   const feitos = concluida ? o.conclusao?.checklist.filter((c) => c.feito).length ?? 0 : o.checklistFeito.length;

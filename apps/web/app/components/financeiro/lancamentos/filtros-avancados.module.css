@@ -1,0 +1,7 @@
+/* Filtros avançados (Figma 02O): grade de dois campos por linha; o rodapé tem "Limpar filtros" e o botão primário. */
+.grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 12px; }
+.limpar { padding: 0 4px; border: 0; color: #007c5f; background: transparent; font-family: var(--font-base), sans-serif; font-size: 14px; font-weight: 600; line-height: 20px; cursor: pointer; transition: color 140ms ease; }
+.limpar:hover { color: #003333; }
+.limpar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; border-radius: 4px; }
+.nota { margin: 12px 0 0; color: #596e6e; font-size: 13px; line-height: 17.6px; }
+@media (max-width: 960px) { .grade { grid-template-columns: 1fr; } }

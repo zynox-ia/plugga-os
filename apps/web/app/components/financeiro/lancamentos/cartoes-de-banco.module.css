@@ -1,0 +1,46 @@
+/* ==========================================================================
+   Financeiro · Lançamentos — "Banco" em cartões (Figma 02N: "Contas" 406:440283 no desktop e 406:440338 no celular).
+   Cartão 134×54 no desktop (quatro por linha) e dois por linha no celular; o escolhido leva a borda e o fundo verdes.
+   ========================================================================== */
+
+.campo { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+.contas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+
+.cartao {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  height: 54px;
+  padding: 0 10px;
+  border: 1px solid #cadcdb;
+  border-radius: 12px;
+  color: #003333;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.cartao:hover:not(:disabled) { border-color: #afc2c2; background: #fbfefe; }
+.cartao[aria-checked="true"],
+.cartao[data-marcado="true"] { border-color: #00af88; background: #e3f5ef; }
+.cartao[aria-checked="true"] .texto strong,
+.cartao[data-marcado="true"] .texto strong { color: #007c5f; }
+.cartao:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.cartao:disabled { cursor: not-allowed; opacity: 0.6; }
+.contas[data-erro="true"] .cartao:not([aria-checked="true"]):not([data-marcado="true"]) { border-color: #b42318; }
+
+.texto { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.texto strong { overflow: hidden; color: #003333; font-size: 13px; font-weight: 600; line-height: 17.6px; text-overflow: ellipsis; white-space: nowrap; }
+.texto small { overflow: hidden; color: #596e6e; font-size: 11px; font-weight: 400; line-height: 14.9px; text-overflow: ellipsis; white-space: nowrap; }
+
+.neutro { display: grid; flex: 0 0 28px; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: #007c5f; background: #d9f2e8; }
+.seta { flex: 0 0 14px; color: #596e6e; }
+
+.vazio { margin: 0; padding: 10px 12px; border-radius: 10px; color: #596e6e; background: #eff9f9; font-size: 13px; font-weight: 400; line-height: 15.6px; }
+
+@media (max-width: 640px) {
+  .contas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

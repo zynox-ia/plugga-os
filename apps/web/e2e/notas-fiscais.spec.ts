@@ -319,23 +319,23 @@ test("registra uma nota de saída de um fornecedor, no lado das Saídas", async 
   await expect(page.getByRole("tab", { name: /^Saídas/ })).toHaveAttribute("aria-selected", "true");
 });
 
-test("Registrar NF pela ficha da cobrança cria a nota, vincula e avança a etapa", async ({ page }) => {
+test("Registrar nota pela janela da cobrança cria a nota, vincula e avança a etapa", async ({ page }) => {
   await bloquearTerceiros(page);
   await page.goto(`/financeiro/lancamentos?lancamento=${dados.cobranca.id}`);
   const ficha = page.locator("dialog[open]").first();
-  await expect(ficha.getByText("Gerada").first()).toBeVisible(DEPOIS_DA_ACAO);
-  await ficha.getByRole("button", { name: /Registrar NF/ }).first().click();
+  await expect(ficha.getByText("Pendente").first()).toBeVisible(DEPOIS_DA_ACAO);
+  await ficha.getByRole("button", { name: "Registrar nota" }).first().click();
 
-  const dialogo = page.getByRole("dialog", { name: `Registrar a NF de ${dados.cobranca.codigo}` });
-  await dialogo.getByLabel(/^Número da NF/).fill(dados.numeroCobranca);
+  const dialogo = page.getByRole("dialog", { name: "Registrar nota" });
+  await dialogo.getByLabel(/^Número da nota/).fill(dados.numeroCobranca);
   await dialogo.locator("input[type=file]").setInputFiles(PDF);
   const resposta = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === `/api/financeiro/lancamentos/${dados.cobranca.id}/acoes`, DEPOIS_DA_ACAO);
-  await dialogo.getByRole("button", { name: "Registrar NF" }).click();
+  await dialogo.getByRole("button", { name: "Registrar nota" }).click();
   await registrarNotaDaCobranca(await resposta);
 
-  // A etapa avança e a ficha passa a mostrar a nota.
-  await expect(ficha.getByText("NF emitida").first()).toBeVisible(DEPOIS_DA_ACAO);
-  await expect(ficha.getByText(`NF nº ${dados.numeroCobranca}`)).toBeVisible();
+  // A etapa avança e a janela passa a mostrar a nota; o botão principal vira o boleto.
+  await expect(ficha.getByText(`Nº ${dados.numeroCobranca}`)).toBeVisible(DEPOIS_DA_ACAO);
+  await expect(ficha.getByRole("button", { name: "Anexar boleto" })).toBeVisible();
 
   // A nota está no cadastro de Notas fiscais, vinculada à cobrança, com o arquivo.
   await page.goto("/financeiro/notas-fiscais");

@@ -1,0 +1,33 @@
+/* ==========================================================================
+   Financeiro · Lançamentos — a faixa do lançamento nas janelas de formulário da receita
+   (Figma "Conta" 378:315481 no desktop e 378:316113 no celular). Syne 600 no cliente, 400 no apoio; Zalando só no valor.
+   ========================================================================== */
+
+.faixa {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  background: #eff9f9;
+}
+
+.texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.texto strong { overflow: hidden; color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; text-overflow: ellipsis; white-space: nowrap; }
+.texto span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+
+.valor {
+  flex: 0 0 auto;
+  margin: 0;
+  color: #003333;
+  font-family: var(--font-display), var(--font-base), sans-serif;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 30.7px;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .faixa { flex-direction: column; align-items: stretch; gap: 10px; }
+}

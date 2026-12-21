@@ -93,16 +93,19 @@ test("despesa Pendente nasce aberta; Pago pede o comprovante e já nasce paga", 
   await expect(page.getByRole("status").filter({ hasText: /CP-\d+ criado e pago\./ })).toBeVisible({ timeout: 30_000 });
 });
 
-test("receita Paga pede o banco e nasce recebida por inteiro", async ({ page }) => {
+test("receita Paga pede o banco e nasce recebida por inteiro", async ({ page, baseURL }) => {
   await bloquearTerceiros(page);
   const marca = `${marcaDaExecucao()} ${Date.now().toString(36)}`;
+  // Um cliente só desta execução: as competências dele estão sempre livres (as do cliente do seed se esgotam com as execuções).
+  const nomeDoCliente = `Cliente E2E recebida ${marca} (sintético)`;
+  const cliente = await page.request.post("/api/clientes", { headers: { origin: new URL(baseURL!).origin }, data: { personType: "pj", name: nomeDoCliente, email: `recebida-${Date.now().toString(36)}@teste.local` } });
+  expect(cliente.status(), await cliente.text()).toBe(201);
   const janela = await abrirNovoLancamento(page);
   await janela.getByRole("radio", { name: /Receita/ }).click();
   await janela.getByLabel("Valor").fill("264000");
   await janela.getByRole("textbox", { name: /Vencimento/ }).fill(diaFuturo(15));
   await escolher(page, janela, /^Empresa/, "Waze Energia");
-  // O cliente do seed (apps/api/prisma/seed.ts) existe também na CI; a limpeza dos e2e não apaga clientes.
-  await janela.getByLabel(/^Cliente/).fill("Cliente com UC");
+  await janela.getByLabel(/^Cliente/).fill(nomeDoCliente.slice(0, 40));
   await page.getByLabel("Clientes encontrados").getByRole("button").first().click();
   await escolher(page, janela, /^Categoria/);
   await janela.getByLabel("Descrição").fill(`Gestão ${marca} (sintético)`);

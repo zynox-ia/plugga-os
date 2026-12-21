@@ -7,9 +7,10 @@ import { estilosDoModal as m } from "../../clientes/base/modal-padrao";
 import { FecharModal, Modal } from "../../modal";
 import estilos from "./janela-de-tarefa.module.css";
 
-export type SeloDaJanela = { rotulo: string; tom: "pendente" | "atrasada" | "concluida" };
+/** `andamento` (já enviada, aguardando) e `cancelada` são dos Lançamentos; as Tarefas usam os três primeiros. */
+export type SeloDaJanela = { rotulo: string; tom: "pendente" | "atrasada" | "concluida" | "andamento" | "cancelada" | "aprovar" };
 
-const CLASSE_DO_SELO = { pendente: estilos.seloPendente, atrasada: estilos.seloAtrasada, concluida: estilos.seloConcluida } as const;
+const CLASSE_DO_SELO = { pendente: estilos.seloPendente, atrasada: estilos.seloAtrasada, concluida: estilos.seloConcluida, andamento: estilos.seloAndamento, cancelada: estilos.seloCancelada, aprovar: estilos.seloAprovar } as const;
 
 function Selo({ selo, lugar }: { selo: SeloDaJanela; lugar: "cabecalho" | "corpo" }) {
   return <span className={`${estilos.selo} ${CLASSE_DO_SELO[selo.tom]} ${lugar === "cabecalho" ? estilos.seloNoCabecalho : estilos.seloNoCorpo}`}><i aria-hidden="true" />{selo.rotulo}</span>;
@@ -21,13 +22,18 @@ function Selo({ selo, lugar }: { selo: SeloDaJanela; lugar: "cabecalho" | "corpo
  * no celular e os recuos de corpo e rodapé do desenho, que são menores que os do padrão.
  * `variante="formulario"` é o recuo da janela com campos (Figma 01J).
  */
-export function JanelaDeTarefa({ titulo, subtitulo, icone: Icone, largura, selo, variante = "leitura", saidaAnimada = true, aoFechar, onSubmit, corpo, rodape }: {
+export function JanelaDeTarefa({ titulo, subtitulo, subtituloNoCelular, icone: Icone, iconeEmPerigo = false, largura, selo, variante = "leitura", saidaAnimada = true, aoFechar, onSubmit, corpo, rodape }: {
   titulo: string;
   subtitulo: string;
+  /** Quando o celular mostra outro subtítulo (mais curto) que o desktop (Figma 02I). */
+  subtituloNoCelular?: string;
   icone: LucideIcon;
+  /** Ícone vermelho (a despesa, saída de dinheiro: Figma 02D); por padrão, verde. */
+  iconeEmPerigo?: boolean;
   largura: number;
   selo?: SeloDaJanela;
-  variante?: "leitura" | "formulario";
+  /** `detalhes` é a janela de detalhes dos Lançamentos (Figma 02D e 02I): corpo a 14 px e rodapé de 16 px de recuo. */
+  variante?: "leitura" | "formulario" | "detalhes";
   saidaAnimada?: boolean;
   aoFechar: () => void;
   /** Com `onSubmit`, corpo e rodapé ficam dentro de um `<form>`. */
@@ -43,25 +49,27 @@ export function JanelaDeTarefa({ titulo, subtitulo, icone: Icone, largura, selo,
     dialogo?.style.setProperty("--largura-modal-mobile", "358px");
   }, [largura]);
   const formulario = variante === "formulario";
+  const detalhes = variante === "detalhes";
   const conteudo = (
     <>
       <div className={m.alca} aria-hidden="true" />
       <div className={m.cabecalho}>
-        <span className={m.icone} aria-hidden="true"><Icone size={18} strokeWidth={1.3} absoluteStrokeWidth /></span>
+        <span className={`${m.icone} ${iconeEmPerigo ? estilos.iconePerigo : ""}`} aria-hidden="true"><Icone size={18} strokeWidth={1.3} absoluteStrokeWidth /></span>
         <div className={m.titulos}>
           <h2 className={`${m.titulo} ${estilos.titulo}`}>{titulo}</h2>
-          <p className={m.subtitulo}>{subtitulo}</p>
+          <p className={`${m.subtitulo} ${subtituloNoCelular ? estilos.subtituloDoDesktop : ""}`}>{subtitulo}</p>
+          {subtituloNoCelular ? <p className={`${m.subtitulo} ${estilos.subtituloDoCelular}`}>{subtituloNoCelular}</p> : null}
         </div>
         {selo ? <Selo selo={selo} lugar="cabecalho" /> : null}
         <FecharModal>{(fechar) => <button type="button" className={m.fechar} aria-label="Fechar" onClick={fechar}>
           <X size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
         </button>}</FecharModal>
       </div>
-      <div className={`${estilos.corpo} ${formulario ? estilos.corpoFormulario : ""}`}>
+      <div className={`${estilos.corpo} ${formulario ? estilos.corpoFormulario : ""} ${detalhes ? estilos.corpoDetalhes : ""}`}>
         {selo ? <Selo selo={selo} lugar="corpo" /> : null}
         {corpo}
       </div>
-      <div className={`${estilos.rodape} ${formulario ? estilos.rodapeFormulario : ""}`}>{rodape}</div>
+      <div className={`${estilos.rodape} ${formulario ? estilos.rodapeFormulario : ""} ${detalhes ? estilos.rodapeDetalhes : ""}`}>{rodape}</div>
     </>
   );
   return (

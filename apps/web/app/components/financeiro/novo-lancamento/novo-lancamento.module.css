@@ -66,6 +66,10 @@
 }
 .valor input::placeholder { color: #8ca6a6; opacity: 1; }
 
+/* Na edição não há Status: valor e vencimento ocupam a faixa. O valor travado fica em cinza. */
+.bandaDaEdicao { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.valor input:disabled { color: #596e6e; cursor: not-allowed; }
+
 .status { padding: 0 16px 0 12px; }
 .status > :first-child { margin-right: auto; }
 
@@ -180,3 +184,7 @@
   .soDesktop { display: none; }
   .soMobile { display: inline; }
 }
+
+/* Edição: o que não muda (empresa, cliente, campos travados pela aprovação) fica em cinza claro, sem parecer editável. */
+.dados button:disabled { background: #f7fbfb; cursor: not-allowed; }
+.dados div:has(> input:disabled) { background: #f7fbfb; cursor: not-allowed; }

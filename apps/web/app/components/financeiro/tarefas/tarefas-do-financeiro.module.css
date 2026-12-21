@@ -19,7 +19,7 @@
 
 .cabecalho { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; }
 .titulos { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.titulos h1 { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 28px; font-weight: 500; line-height: 33px; }
+.titulos h1 { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 28px; font-weight: 500; line-height: 33px; }
 .titulos p { color: #596e6e; font-size: 14px; font-weight: 400; line-height: 18.9px; }
 .acoes { display: flex; flex: none; align-items: center; gap: 12px; }
 

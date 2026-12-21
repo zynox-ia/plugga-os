@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   alternarItemDoChecklist,
   alternarNaSelecao,
+  atalhoDaTarefa,
   colunasDoQuadro,
   contagemRegressiva,
   ESCALA_DO_DIA,
@@ -120,5 +121,16 @@ describe("a tela de Tarefas do Financeiro", () => {
     assert.equal(textoDoVinculo({ atalho: "lancamentos", situacao: "no_prazo", vinculo: null }, "Abrir os lançamentos", reais), "Abrir os lançamentos");
     assert.equal(textoDoVinculo({ atalho: "lancamentos", situacao: "concluida", vinculo: { quantidade: 3, valor: "1.00" } }, "Abrir os lançamentos", reais), "Abrir os lançamentos");
     assert.equal(textoDoVinculo({ atalho: null, situacao: "no_prazo", vinculo: null }, null, reais), null);
+  });
+});
+
+describe("atalho do card", () => {
+  const atalhos = { lancamentos: { href: "/financeiro/lancamentos", rotulo: "Abrir os lançamentos" }, conciliacao: { href: "/financeiro/conciliacao", rotulo: "Abrir a conciliação" } };
+  it("o de Lançamentos abre o que está em aberto da empresa da tarefa; as duas empresas, sem filtro", () => {
+    assert.equal(atalhoDaTarefa({ atalho: "lancamentos", empresa: "waze" }, atalhos)?.href, "/financeiro/lancamentos?empresa=waze");
+    assert.equal(atalhoDaTarefa({ atalho: "lancamentos", empresa: "ambas" }, atalhos)?.href, "/financeiro/lancamentos");
+    assert.equal(atalhoDaTarefa({ atalho: "conciliacao", empresa: "waze" }, atalhos)?.href, "/financeiro/conciliacao");
+    assert.equal(atalhoDaTarefa({ atalho: null, empresa: "waze" }, atalhos), null);
+    assert.equal(atalhoDaTarefa({ atalho: "lancamentos", empresa: "waze" }, {}), null);
   });
 });

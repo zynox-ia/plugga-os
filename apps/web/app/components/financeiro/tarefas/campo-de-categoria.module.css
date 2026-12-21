@@ -7,3 +7,5 @@
 .lista li[data-destaque="true"] { background: rgba(0, 175, 136, 0.08); }
 .lista li[aria-selected="true"] { background: #eff9f9; }
 .lista li[aria-selected="true"] svg:last-child { color: #007c5f; }
+.seta { flex: 0 0 20px; color: #596e6e; pointer-events: none; }
+.vazio { margin: 0; padding: 8px 10px; color: #596e6e; font-size: 13px; line-height: 15.6px; }

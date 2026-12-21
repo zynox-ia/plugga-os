@@ -11,6 +11,7 @@ import {
   contagemRegressiva,
   ESCALA_DO_DIA,
   agruparNaLinha,
+  atalhoDaTarefa,
   equipeDeHoje,
   faixaDaSemana,
   fracaoQuePassou,
@@ -74,7 +75,7 @@ function ProximaTarefa({ o, agora, aoConcluir, aoAbrir, aoMarcarItem, atalhos, r
   const fracao = fracaoQuePassou(o.prazoEm, agora, inicio);
   const raio = 70;
   const c = 2 * Math.PI * raio;
-  const atalho = o.atalho ? atalhos[o.atalho] ?? null : null;
+  const atalho = atalhoDaTarefa(o, atalhos);
   const chip = textoDoVinculo(o, atalho?.rotulo ?? null, reais);
   const podeConcluir = o.acoesPermitidas.includes("concluir");
   const subtitulo = [o.responsavel.nome, ROTULO_DA_EMPRESA_DO_CARD[o.empresa], chip].filter(Boolean).join(" · ");
@@ -275,7 +276,7 @@ function ListaDoCelular({ itens, hoje, dia, agora, atalhos, reais, proximaId, ao
               : <button type="button" className={styles.bolinhaGrande} aria-label={`Concluir ${l.o.titulo}`} disabled={!l.o.acoesPermitidas.includes("concluir")} onClick={() => aoConcluir(l.o)} />}</div>
           <small>{primeiroNome(l.o.responsavel.nome)}{l.o.categoria ? ` · ${l.o.categoria}` : ""}</small>
           <BarraDoChecklist total={l.o.instrucoes.length} feitos={l.o.situacao === "concluida" ? l.o.conclusao?.checklist.filter((c) => c.feito).length ?? 0 : l.o.checklistFeito.length} fina />
-          {(() => { const a = l.o.atalho ? atalhos[l.o.atalho] : null; const t = textoDoVinculo(l.o, a?.rotulo ?? null, reais); return t && a && l.o.situacao !== "concluida" ? <Link href={a.href} className={styles.vinculoCelular}>{t}<ArrowUpRight size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></Link> : null; })()}
+          {(() => { const a = atalhoDaTarefa(l.o, atalhos); const t = textoDoVinculo(l.o, a?.rotulo ?? null, reais); return t && a && l.o.situacao !== "concluida" ? <Link href={a.href} className={styles.vinculoCelular}>{t}<ArrowUpRight size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></Link> : null; })()}
         </div>
       </div>)}
     {ordenados.length > 6 && !todos ? <button type="button" className={styles.verMaisDoDia} onClick={() => setTodos(true)}>Ver mais {ordenados.length - 6}</button> : null}

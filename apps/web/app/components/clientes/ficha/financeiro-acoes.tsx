@@ -1,14 +1,14 @@
 "use client";
 
-import type { AcaoDoLancamento, ClientesDoFinanceiroResposta, Lancamento, OpcoesDoFinanceiro, TipoDeAnexo } from "@plugga/shared";
+import type { ClientesDoFinanceiroResposta, Lancamento, OpcoesDoFinanceiro } from "@plugga/shared";
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { enviar } from "../../../lib/clientes";
-import { hojeEmManaus } from "../../../lib/compras";
-import { RegistrarRecebimento } from "../../financeiro/acoes-do-lancamento";
-import { enviarAnexo } from "../../financeiro/anexos-do-lancamento";
-import { NovaCobranca } from "../../financeiro/cobranca-e-comprovantes";
-import { MotivoDoCancelamento } from "../../financeiro/ficha-do-lancamento";
+import { executarAcao } from "../../financeiro/lancamentos/acoes-da-receita";
+import { RegistrarRecebimento } from "../../financeiro/lancamentos/registrar-recebimento";
+import { NovoLancamento } from "../../financeiro/novo-lancamento/novo-lancamento";
+import { PopupPadrao } from "../base/popup-padrao";
 
 /** Diálogo do Financeiro aberto a partir da ficha do cliente (as regras e permissões são as da API). */
 export type JanelaDoFinanceiro =
@@ -56,30 +56,29 @@ export function AcoesDoFinanceiro({ janela, cliente, aoFechar, aoMudar, aoFalhar
     return () => controle.abort();
   }, [janela.tipo, cliente.id, cliente.name]);
 
-  async function agir(lancamento: Lancamento, acao: AcaoDoLancamento): Promise<boolean> {
-    const r = await enviar<Lancamento>(`/api/financeiro/lancamentos/${lancamento.id}/acoes`, "POST", acao);
-    if (!r.ok) {
-      aoFalhar(Object.values(r.erro.porCampo)[0] ?? r.erro.mensagem);
-      return false;
-    }
+  const [cancelando, setCancelando] = useState(false);
+
+  // Cancelar a receita não pede motivo (a API guarda um texto padrão).
+  async function cancelar(lancamento: Lancamento) {
+    setCancelando(true);
+    const r = await executarAcao(lancamento.id, { acao: "cancelar" });
+    setCancelando(false);
+    if (!r.ok) { aoFalhar(Object.values(r.erro.porCampo)[0] ?? r.erro.mensagem); return; }
     aoMudar();
-    return true;
   }
 
   if (janela.tipo === "cancelar") {
     const { lancamento } = janela;
-    return <MotivoDoCancelamento codigo={lancamento.codigo} aoVoltar={aoFechar} aoConfirmar={(motivo) => agir(lancamento, { acao: "cancelar", motivo })} />;
+    return <PopupPadrao titulo="Cancelar esta receita?" mensagem={`${lancamento.codigo} sai da lista de cobranças deste cliente. O que já foi feito fica guardado.`} tom="perigo" icone={X} rotuloDoVoltar="Voltar"
+      rotuloDaAcao={cancelando ? "Cancelando…" : "Cancelar receita"} iconeDaAcao={X} acaoDesabilitada={cancelando} aoVoltar={() => { if (!cancelando) aoFechar(); }} aoConfirmar={() => void cancelar(lancamento)} />;
   }
   if (!opcoes) return null;
   if (janela.tipo === "nova") {
     if (clienteDaCobranca === undefined) return null;
-    return <NovaCobranca opcoes={opcoes} clienteInicial={clienteDaCobranca} aoCancelar={aoFechar} aoSalvar={() => aoMudar()} aoAbrirExistente={(id) => aoMudar(id)} />;
+    // A janela Novo lançamento já em Receita, com o cliente da ficha (e as UCs dele).
+    return <NovoLancamento opcoes={opcoes} usuario={{ id: "", nome: "" }} permissao={{ gerente: false, recebe: true }} podeDespesa={false} podeReceita clienteInicial={clienteDaCobranca}
+      aoCancelar={aoFechar} aoCriar={() => aoMudar()} aoAbrirExistente={(id) => aoMudar(id)} />;
   }
   const { lancamento } = janela;
-  return <RegistrarRecebimento l={lancamento} opcoes={opcoes} hoje={hojeEmManaus()} aoVoltar={aoFechar}
-    aoAgir={(acao) => agir(lancamento, acao)}
-    aoAnexar={async (tipo: TipoDeAnexo, arquivo: File) => {
-      const r = await enviarAnexo(lancamento.id, tipo, arquivo);
-      return r.ok ? null : (Object.values(r.erro.porCampo)[0] ?? r.erro.mensagem);
-    }} />;
+  return <RegistrarRecebimento lancamento={lancamento} opcoes={opcoes} aoVoltar={aoFechar} aoConcluir={() => aoMudar()} aoConflito={() => aoMudar()} />;
 }

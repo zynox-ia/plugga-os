@@ -1,0 +1,99 @@
+/* ==========================================================================
+   Financeiro · Lançamentos · Detalhes da receita (Figma 02I desktop 378:314468 e celular 378:315085; 02M com tudo feito 378:318367 e 378:319005).
+   A casca (cabeçalho, selo, faixa do valor e lista de dados) é `JanelaDeTarefa` na variante "detalhes"; aqui ficam as marcas das etapas
+   (círculo vazio ou marcado), o rodapé (clipe, Cancelar receita, Editar e a próxima etapa) e o aviso de falha do pop-up.
+   Syne 600 nos dados e botões, 400 no que ainda está pendente.
+   ========================================================================== */
+
+/* ---------- Linhas das etapas: o dado à esquerda, a marca à direita (valor 398 + 10 + marca 18) ---------- */
+
+.valorComMarca { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.pendente { color: #596e6e; }
+.comLogo { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.comLogo > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.aFazer { flex: 0 0 18px; width: 18px; height: 18px; border: 1.5px solid #afc2c2; border-radius: 50%; box-sizing: border-box; }
+.feita { flex: 0 0 18px; color: #007c5f; }
+
+/* A faixa do celular escreve "Vence em 20 dias · 10 jan 2027"; no desktop a data fica embaixo, sem o ponto. */
+.ponto { display: none; }
+
+/* ---------- Rodapé ---------- */
+
+.rodape { display: flex; flex: 1 1 auto; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
+
+/* Clipe com a contagem (Figma 42×40: ícone de 18, vão de 6, número em 14/600). */
+.anexos {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  margin: 0 auto 0 -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 12px;
+  color: #003333;
+  background: transparent;
+  font: 600 14px/18.9px var(--font-base), sans-serif;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.anexos:hover { background: rgba(0, 175, 136, 0.08); }
+.anexos:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* Desktop: botão de texto vermelho (Figma "Cancelar receita" 135×36). */
+.cancelar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  color: #b42318;
+  background: transparent;
+  font: 600 14px/20px var(--font-base), sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.cancelar:hover { background: rgba(180, 35, 24, 0.08); }
+.cancelar:focus-visible { outline: 2px solid #b42318; outline-offset: 2px; }
+.cancelarIcone { display: none; }
+
+/* O erro ao cancelar, no pop-up (entre a mensagem e os botões). */
+.falha { margin: 0; color: #b42318; font-size: 13px; font-weight: 400; line-height: 15.6px; text-align: center; }
+
+/* ---------- Celular: a próxima etapa em cima; embaixo o clipe, Editar e Cancelar (Figma 378:315128 e 378:319048) ---------- */
+
+@media (max-width: 640px) {
+  .rodape { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
+  .rodape[data-com-editar="true"] { grid-template-columns: auto minmax(0, 1fr) 40px; }
+
+  .principal { grid-column: 1 / -1; order: -1; width: 100%; }
+  .anexos { order: 1; margin: 0; padding: 0 6px 0 0; }
+  .editar { order: 2; width: 100%; }
+  .cancelar { order: 3; }
+
+  /* Sem Editar, "Cancelar receita" ocupa o resto da linha, rosado, com o texto. */
+  .cancelar {
+    width: 100%;
+    height: 40px;
+    padding: 0 20px;
+    border: 1px solid #fecdca;
+    border-radius: 12px;
+    background: #fdecea;
+    transition: background-color 160ms ease, border-color 160ms ease;
+  }
+
+  .cancelar:hover { border-color: #f9b8b3; background: #fbe0dd; }
+
+  /* Com Editar, vira o quadrado de 40 com o X. O texto continua para quem usa leitor de tela. */
+  .rodape[data-com-editar="true"] .cancelar { padding: 0; }
+  .rodape[data-com-editar="true"] .cancelarIcone { display: block; }
+  .rodape[data-com-editar="true"] .cancelarTexto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .ponto { display: inline; }
+}

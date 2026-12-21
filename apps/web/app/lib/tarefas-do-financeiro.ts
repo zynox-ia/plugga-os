@@ -102,7 +102,7 @@ export type OpcaoDeCategoria = { tipo: "sem" } & { categoria: "" } | { tipo: "ex
  * A lista do campo de categoria: "Sem categoria" (quando nada foi digitado), as já usadas que combinam com o que foi digitado (sem
  * diferença de maiúscula ou acento) e, se o nome digitado ainda não existe, "Criar categoria 'X'" no fim.
  */
-export function categoriasParaEscolher(existentes: readonly string[], digitado: string): OpcaoDeCategoria[] {
+export function categoriasParaEscolher(existentes: readonly string[], digitado: string, { comSem = true }: { /** Falso quando o campo é obrigatório (o motivo da recusa): não há "sem". */ comSem?: boolean } = {}): OpcaoDeCategoria[] {
   const limpo = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
   const alvo = limpo(digitado);
   const nome = digitado.trim().replace(/\s+/g, " ");
@@ -110,7 +110,7 @@ export function categoriasParaEscolher(existentes: readonly string[], digitado: 
   const combinam = unicas.filter((c) => !alvo || limpo(c).includes(alvo)).map((categoria): OpcaoDeCategoria => ({ tipo: "existente", categoria }));
   const jaExiste = unicas.some((c) => limpo(c) === alvo);
   return [
-    ...(alvo ? [] : [{ tipo: "sem", categoria: "" } as OpcaoDeCategoria]),
+    ...(alvo || !comSem ? [] : [{ tipo: "sem", categoria: "" } as OpcaoDeCategoria]),
     ...combinam,
     ...(alvo && !jaExiste ? [{ tipo: "criar", categoria: nome } as OpcaoDeCategoria] : []),
   ];
