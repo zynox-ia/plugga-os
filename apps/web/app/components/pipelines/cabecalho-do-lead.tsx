@@ -24,13 +24,14 @@ export type AcoesDoCabecalho = {
  * Cabeçalho da ficha (Figma 207:48035). Na Visão geral os controles são Perdido · Ganho · Mais ações · Fechar;
  * nas demais abas, Editar · Mais ações · Fechar. O menu Mais ações é o 319:285915.
  */
-export function CabecalhoDoLead({ negocio, pipeline, naVisaoGeral, noPerfil, editandoPerfil, ocupado, bloqueioDeFechar, podeAtribuir, acoes }: {
+export function CabecalhoDoLead({ negocio, pipeline, naVisaoGeral, noPerfil, editandoPerfil, ocupado, carregando, bloqueioDeFechar, podeAtribuir, acoes }: {
   negocio: DealDetail | null;
   pipeline: Pipeline;
   naVisaoGeral: boolean;
   noPerfil: boolean;
   editandoPerfil: boolean;
   ocupado: boolean;
+  carregando: boolean;
   bloqueioDeFechar: boolean;
   podeAtribuir: boolean;
   acoes: AcoesDoCabecalho;
@@ -46,7 +47,7 @@ export function CabecalhoDoLead({ negocio, pipeline, naVisaoGeral, noPerfil, edi
     <header className={estilos.cabecalho}>
       <div className={estilos.iconeLead} aria-hidden="true">{negocio?.lead.personType === "pf" ? <UserRound size={22} {...ICONE} /> : <Building2 size={22} {...ICONE} />}</div>
       <div className={estilos.titulo}>
-        <h2>{negocio?.lead.name ?? "Carregando lead…"}</h2>
+        <h2>{negocio?.lead.name ?? (carregando ? "Carregando lead…" : "Lead")}</h2>
         {negocio ? <div className={estilos.metadados}>
           <span className={estilos.origem}>{origemFormatada}</span><span className={estilos.separador} aria-hidden="true">·</span>
           <span><MapPin size={14} {...ICONE} />{[negocio.lead.city, negocio.lead.state].filter(Boolean).join(" / ") || "Localidade não informada"}</span>

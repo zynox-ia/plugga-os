@@ -88,7 +88,7 @@ export function AssistenteIA() {
           aria-expanded={aberto}
           aria-haspopup="dialog"
         >
-          <MousePointer2 size={14} aria-hidden="true" />
+          <MousePointer2 size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
           <span>Agent</span>
         </button>
       </div>

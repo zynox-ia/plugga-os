@@ -154,6 +154,12 @@ export function PipelinesView({
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
   }
 
+  function abrirNoPipelineDoLead(pipelineId: string): boolean {
+    if (!leadSelecionadoId || !ativos.some((p) => p.id === pipelineId)) return false;
+    router.replace(`${hrefDaVisao(pipelineId, visao)}&lead=${encodeURIComponent(leadSelecionadoId)}`);
+    return true;
+  }
+
   function fecharConversao() {
     const id = convertendo?.tipo === "sucesso" ? convertendo.resultado.lead.id : convertendo?.negocio.id;
     setConvertendo(null);
@@ -504,7 +510,7 @@ export function PipelinesView({
           aoFechar={() => { if (!conversaoPendente.current) fecharConversao(); }}
         />
       ) : null}
-      {leadSelecionadoId && selecionado ? <DetalhesDoLeadModal podeAtribuir={podeAtribuir} key={leadSelecionadoId} revisaoExterna={revisaoDaFicha} negocioId={leadSelecionadoId} pipeline={selecionado} responsaveis={responsaveis} acoes={acoes} aoFechar={() => abrirDetalhes(null)} /> : null}
+      {leadSelecionadoId && selecionado ? <DetalhesDoLeadModal podeAtribuir={podeAtribuir} key={leadSelecionadoId} revisaoExterna={revisaoDaFicha} negocioId={leadSelecionadoId} pipeline={selecionado} responsaveis={responsaveis} acoes={acoes} aoAcharOutroPipeline={abrirNoPipelineDoLead} aoFechar={() => abrirDetalhes(null)} /> : null}
     </div>
   );
 }

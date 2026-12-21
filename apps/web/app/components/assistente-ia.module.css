@@ -30,8 +30,8 @@
 }
 
 .statusDot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 999px;
   background: #00af88;
   box-shadow: 0 0 0 3px rgba(0, 175, 136, 0.22);
@@ -55,15 +55,15 @@
 .botao {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 8px;
+  gap: 7px;
+  height: 34px;
+  padding: 0 10px;
   color: #596e6e;
   background: transparent;
   border: none;
   border-radius: 8px;
   cursor: pointer;
-  font: 500 12px/1 var(--font-base), var(--font-general-sans), sans-serif;
+  font: 400 12px/18px var(--font-base), var(--font-general-sans), sans-serif;
   transition: background 0.15s ease, color 0.15s ease;
 }
 
@@ -239,6 +239,20 @@
 .enviar:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+/* Rodapé do Figma (191:25799): 48 px de altura em y=836, com 16 px dos lados e embaixo, sem fundo. A margem de cima
+   negativa ocupa a folga abaixo do conteúdo (que termina em 828), então a altura das telas não muda. */
+@media (min-width: 821px) {
+  .barra {
+    height: 48px;
+    margin: -20px 16px 16px;
+    padding: 0 0 0 8px;
+    border-top-color: #cadcdb;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 @media (max-width: 600px) {

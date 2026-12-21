@@ -10,11 +10,11 @@ import { ErroSolar, GradeSolar, LinhaSolar, ListaSolar, ModalSolar } from "./mod
 
 const dataCurta = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short", timeZone: "America/Manaus" });
 
-/** Tarefas reais do negócio, como no Figma: a última concluída e a próxima pendente (duas linhas). */
+/** Tarefas reais do negócio, como no Figma: a última concluída e a próxima pendente. */
 function tarefasParaMostrar(atividades: Activity[]) {
   const concluidas = atividades.filter((a) => a.currentRound.status === "done").sort((a, b) => (b.currentRound.completedAt ?? "").localeCompare(a.currentRound.completedAt ?? ""));
   const pendentes = atividades.filter((a) => a.currentRound.status !== "done").sort((a, b) => (a.currentRound.dueAt ?? "9").localeCompare(b.currentRound.dueAt ?? "9"));
-  return [...concluidas.slice(0, 1), ...pendentes.slice(0, 1)];
+  return { concluida: concluidas[0] ?? null, proxima: pendentes[0] ?? null };
 }
 
 /**
@@ -44,7 +44,7 @@ export function MoverEtapaDoNegocio({ negocio, pipeline, aoMover, aoFechar }: {
     return () => controle.abort();
   }, [negocio.id]);
 
-  const tarefas = tarefasParaMostrar(atividades);
+  const { concluida, proxima: proximaTarefa } = tarefasParaMostrar(atividades);
 
   async function confirmar() {
     if (!destinoId || enviando) return;
@@ -63,13 +63,10 @@ export function MoverEtapaDoNegocio({ negocio, pipeline, aoMover, aoFechar }: {
         <SelecaoSolar rotulo="Destino" icone={Kanban} valor={destinoId || undefined} aoAlterar={setDestinoId} placeholder="Escolha a etapa"
           opcoes={destinos.map((etapa) => ({ value: etapa.id, label: etapa.name }))} />
       </GradeSolar>
-      {tarefas.length > 0 ? (
-        <ListaSolar rotulo="Tarefas do negócio">
-          {tarefas.map((atividade) => atividade.currentRound.status === "done"
-            ? <LinhaSolar key={atividade.id} titulo={atividade.title} detalhe={atividade.currentRound.outcome?.summary} selo={{ texto: "Concluído", tom: "verde" }} />
-            : <LinhaSolar key={atividade.id} titulo={atividade.title} detalhe={atividade.currentRound.dueAt ? `Prazo: ${dataCurta.format(new Date(atividade.currentRound.dueAt)).replace(/\s+de\s+/i, " ").replace(/\.$/, "")}` : undefined} selo={atividade.currentRound.status === "doing" ? { texto: "Em andamento", tom: "ambar" } : undefined} />)}
-        </ListaSolar>
-      ) : null}
+      <ListaSolar rotulo="Tarefas do negócio">
+        {concluida ? <LinhaSolar titulo={concluida.title} detalhe={concluida.currentRound.outcome?.summary || "—"} selo={{ texto: "Concluído", tom: "verde" }} /> : <LinhaSolar titulo="Primeiro contato" detalhe="—" />}
+        <LinhaSolar titulo="Próxima tarefa" detalhe={proximaTarefa ? [proximaTarefa.title, proximaTarefa.currentRound.dueAt ? `Prazo: ${dataCurta.format(new Date(proximaTarefa.currentRound.dueAt)).replace(/\s+de\s+/i, " ").replace(/\.$/, "")}` : null].filter(Boolean).join(" · ") : "—"} />
+      </ListaSolar>
       {erro ? <ErroSolar>{erro}</ErroSolar> : null}
     </ModalSolar>
   );

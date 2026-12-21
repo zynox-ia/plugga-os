@@ -5,7 +5,6 @@ import {
   cpfValido,
   somenteDigitos,
   type Deal,
-  type DealPriority,
   type DuplicateLeadMatch,
   type Pipeline,
   type PipelinePerson,
@@ -16,7 +15,6 @@ import {
   ChevronDown,
   Check,
   FileText,
-  Flag,
   IdCard,
   Kanban,
   Mail,
@@ -150,17 +148,6 @@ function PessoaDoSeletor({ nome, email }: { nome: string; email: string }) {
   );
 }
 
-const PRIORIDADES: { valor: DealPriority; rotulo: string }[] = [
-  { valor: "urgente", rotulo: "Urgente" },
-  { valor: "medio", rotulo: "Médio" },
-  { valor: "normal", rotulo: "Normal" },
-];
-
-/** Selo de prioridade do cartão (Plugga/Selo pequeno, Figma 191:25868). */
-function SeloDePrioridade({ valor }: { valor: DealPriority }) {
-  return <span className={styles.selo} data-prioridade={valor}>{PRIORIDADES.find((p) => p.valor === valor)?.rotulo}</span>;
-}
-
 function mascaraTelefone(valor: string): string {
   const d = valor.replace(/\D/g, "").slice(0, 11);
   if (!d) return "";
@@ -246,8 +233,6 @@ function FormularioLeadModal({
   );
   const [responsavelId, setResponsavelId] = useState(responsavelPadrao());
   const responsavelEfetivo = podeAtribuir ? responsavelId : (negocioInicial?.owner.id ?? usuarioId ?? "");
-  // O Radix não aceita item de valor vazio: "sem" representa negócio sem prioridade.
-  const [prioridade, setPrioridade] = useState<DealPriority | "sem">(negocioInicial?.priority ?? "sem");
   const [pedindoMotivo, setPedindoMotivo] = useState(false);
 
   const responsavelTriggerRef = useRef<HTMLButtonElement>(null);
@@ -358,17 +343,6 @@ function FormularioLeadModal({
           return respEtapa.erro.mensagem;
         }
         atualizado = respEtapa.dados;
-      }
-
-      const novaPrioridade = prioridade === "sem" ? null : prioridade;
-      if (novaPrioridade !== (negocioInicial.priority ?? null)) {
-        const respPrioridade = await enviar<Deal>(`/api/leads/${atualizado.id}/prioridade`, "PATCH", { priority: novaPrioridade });
-        if (!respPrioridade.ok) {
-          setEnviando(false);
-          setErro(respPrioridade.erro);
-          return respPrioridade.erro.mensagem;
-        }
-        atualizado = respPrioridade.dados;
       }
 
       setEnviando(false);
@@ -632,22 +606,6 @@ function FormularioLeadModal({
               </SelectPrimitive.Root>
             </Campo>
 
-            {isEditar ? (
-              <Campo id="lead-prioridade" rotulo="Prioridade">
-                <Seletor
-                  id="lead-prioridade"
-                  valor={prioridade}
-                  aoMudar={(valor) => setPrioridade(valor as DealPriority | "sem")}
-                  icone={Flag}
-                  texto={prioridade === "sem" ? "Sem prioridade" : <SeloDePrioridade valor={prioridade} />}
-                  opcoes={[
-                    { valor: "sem", rotulo: "Sem prioridade", icone: Flag },
-                    ...PRIORIDADES.map((p) => ({ valor: p.valor, rotulo: p.rotulo, icone: Flag, conteudo: <SeloDePrioridade valor={p.valor} /> })),
-                  ]}
-                  recipiente={containerModal}
-                />
-              </Campo>
-            ) : null}
           </div>
         </div>
 

@@ -55,7 +55,7 @@ function diasEntre(inicio: string, fim: string) {
 type PropsDoGrafico = {
   periodo: { inicio: string; fim: string };
   serie: PontoPrevisao[];
-  /** Meta do trimestre da empresa; nula enquanto a gestão não a definiu (a linha do ritmo some). */
+  /** Meta do trimestre da empresa; nula enquanto a gestão não a definiu (sem ela não há linha do ritmo no gráfico). */
   meta: number | null;
   realizadoHoje: number;
   selecionado: number;
@@ -161,8 +161,9 @@ export function PrevisaoDoPipeline({ pipeline, negocios, busca }: { pipeline: Pi
     void listarMetasDaPrevisao().then((resposta) => { if (ativo && resposta.ok) setMetas(resposta.dados.goals); });
     return () => { ativo = false; };
   }, []);
-  // Sem meta definida para a empresa do pipeline, nada que dependa dela aparece (e nenhum valor é inventado).
+  // Sem meta definida para a empresa do pipeline, o desenho fica e o que depende dela sai como "—" (nenhum valor é inventado).
   const meta = metaTrimestralDaEmpresa(metas, pipeline.companyId);
+  const percentualDaMeta = (valor: number) => (meta === null ? "—" : `${Math.round(valor)}%`);
   const dados = useMemo(() => calcularPrevisao(negocios, pipeline, hoje, meta ?? 0), [negocios, pipeline, hoje, meta]);
   const filtrados = useMemo(() => aplicarFiltros(negocios, { ...FILTROS_INICIAIS, busca, status: "open" }, hoje, pipeline), [negocios, busca, hoje, pipeline]);
   const negociosDoTrimestre = dados.negociosAbertos.filter((deal) => filtrados.some((item) => item.id === deal.id));
@@ -202,10 +203,10 @@ export function PrevisaoDoPipeline({ pipeline, negocios, busca }: { pipeline: Pi
               <span className={styles.cenarioTopo}><span className={styles.cenarioRotulo}>{item.nome}</span><i className={styles.opcao} aria-hidden="true" /></span>
               <span className={styles.cenarioLinha}>
                 <b className={styles.cenarioValor}>{moeda(item.valor)}</b>
-                {meta !== null ? <small className={styles.cenarioPercentual}>{Math.round(item.percentualMeta)}% da meta</small> : null}
+                <small className={styles.cenarioPercentual}>{percentualDaMeta(item.percentualMeta)} da meta</small>
               </span>
-              <small className={styles.cenarioNota}>{item.legenda}{meta !== null ? <span className={styles.cenarioNotaMeta}> · {Math.round(item.percentualMeta)}% da meta</span> : null}</small>
-              {meta !== null ? <span className={styles.barraMargem} aria-hidden="true"><span className={`${styles.barra} ${tomDaBarra[item.id]}`}><span className="plg-barra" style={{ inlineSize: `${Math.min(100, Math.max(0, item.percentualMeta))}%` }} /></span></span> : null}
+              <small className={styles.cenarioNota}>{item.legenda}<span className={styles.cenarioNotaMeta}> · {percentualDaMeta(item.percentualMeta)} da meta</span></small>
+              <span className={styles.barraMargem} aria-hidden="true"><span className={`${styles.barra} ${tomDaBarra[item.id]}`}><span className="plg-barra" style={{ inlineSize: `${Math.min(100, Math.max(0, item.percentualMeta))}%` }} /></span></span>
             </button>
           </ShellCard>
         ))}
@@ -221,7 +222,7 @@ export function PrevisaoDoPipeline({ pipeline, negocios, busca }: { pipeline: Pi
             <div className={styles.legenda} aria-label="Séries do gráfico">
               <span><i className={styles.chaveGanho} />Ganho</span>
               <span><i className={styles.chaveProjecao} />Projeção</span>
-              {meta !== null ? <span><i className={styles.chaveMeta} />Ritmo da meta</span> : null}
+              <span><i className={styles.chaveMeta} />Ritmo da meta</span>
             </div>
           </header>
           <GraficoPrevisao
@@ -244,7 +245,7 @@ export function PrevisaoDoPipeline({ pipeline, negocios, busca }: { pipeline: Pi
           </header>
           <p className={styles.minhaProjecao}>
             <b>{moeda(totalSelecionado)}</b>
-            <small>{meta !== null ? `${Math.round((totalSelecionado / meta) * 100)}% de ${moeda(meta)} · ` : ""}{quantidadeIncluida} {quantidadeIncluida === 1 ? "negócio" : "negócios"}</small>
+            <small>{meta !== null ? `${Math.round((totalSelecionado / meta) * 100)}% de ${moeda(meta)}` : "— da meta"} · {quantidadeIncluida} {quantidadeIncluida === 1 ? "negócio" : "negócios"}</small>
           </p>
           {negociosDoTrimestre.length ? (
             <ul className={styles.negocios}>

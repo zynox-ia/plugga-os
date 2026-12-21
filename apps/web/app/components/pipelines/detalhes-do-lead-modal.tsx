@@ -37,10 +37,10 @@ function secoesDoLead() {
   ] as const).filter((secao) => secao.id !== "tarefas" || TAREFAS_HABILITADAS);
 }
 type Secao = ReturnType<typeof secoesDoLead>[number]["id"];
-type Props = { negocioId: string; /** Muda quando algo fora da ficha alterou o lead (ex.: Editar lead sobre a ficha): a ficha recarrega. */ revisaoExterna?: number; pipeline: Pipeline; responsaveis: PipelinePerson[]; podeAtribuir: boolean; acoes: AcoesDoNegocio; aoFechar: () => void };
+type Props = { negocioId: string; /** Muda quando algo fora da ficha alterou o lead (ex.: Editar lead sobre a ficha): a ficha recarrega. */ revisaoExterna?: number; pipeline: Pipeline; responsaveis: PipelinePerson[]; podeAtribuir: boolean; acoes: AcoesDoNegocio; /** O lead é de outro pipeline: abre lá e devolve `true`, ou `false` se ele não estiver disponível. */ aoAcharOutroPipeline?: (pipelineId: string) => boolean; aoFechar: () => void };
 
-export function DetalhesDoLeadModal({ negocioId, revisaoExterna = 0, pipeline, responsaveis, podeAtribuir, acoes, aoFechar }: Props) {
-  const detalhe = useDetalhesDoLead(negocioId, pipeline.id, acoes.atualizar);
+export function DetalhesDoLeadModal({ negocioId, revisaoExterna = 0, pipeline, responsaveis, podeAtribuir, acoes, aoAcharOutroPipeline, aoFechar }: Props) {
+  const detalhe = useDetalhesDoLead(negocioId, pipeline.id, acoes.atualizar, aoAcharOutroPipeline);
   const atividades = useAtividadesDoNegocio(negocioId, () => { void detalhe.carregar(); });
   const { negocio, rascunho } = detalhe;
   const secoes = useMemo(secoesDoLead, []);
@@ -185,7 +185,7 @@ export function DetalhesDoLeadModal({ negocioId, revisaoExterna = 0, pipeline, r
   };
 
   return <Modal rotulo="Detalhes do lead" aoFechar={() => pedirSaida()} saidaAnimada={podeSairDireto} largura="larga" className={casca.dialogo}>
-    <CabecalhoDoLead negocio={negocio} pipeline={pipeline} naVisaoGeral={secao === "resumo"} noPerfil={secao === "lead"} editandoPerfil={perfilEditando} ocupado={ocupado}
+    <CabecalhoDoLead negocio={negocio} pipeline={pipeline} naVisaoGeral={secao === "resumo"} noPerfil={secao === "lead"} editandoPerfil={perfilEditando} ocupado={ocupado} carregando={detalhe.carregando}
       bloqueioDeFechar={detalhe.salvando || docsOcupados || propostasOcupadas || projetosOcupados || acaoPendente} podeAtribuir={podeAtribuir} acoes={acoesDoCabecalho} />
     <div className={`${casca.abas} plg-parte`} role="tablist" aria-label="Seções do lead" aria-orientation="horizontal" onKeyDown={navegar}>
       <div className={casca.seletorDeAbas} role="presentation">
