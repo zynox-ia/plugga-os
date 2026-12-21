@@ -59,7 +59,8 @@ test.describe("Negócios no quadro do pipeline (PLU-271)", () => {
     const novo = page.getByRole("dialog", { name: "Novo lead", exact: true });
     await expect(novo.getByRole("combobox", { name: /^Etapa inicial/ })).toContainText("Qualificação");
     await novo.getByLabel(/^Nome do lead \/ Razão Social( \*| \(obrigatório\))$/).fill(titulo);
-    await novo.getByLabel("Telefone / WhatsApp", { exact: true }).fill("(92) 99999-0003");
+    // Telefone próprio da execução: um repetido abre o aviso de Possível duplicidade antes de cadastrar.
+    await novo.getByLabel("Telefone / WhatsApp", { exact: true }).fill(`(92) 9${String(marca).slice(-8, -4)}-${String(marca).slice(-4)}`);
     const cadastro = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/leads" && response.request().method() === "POST");
     await novo.getByRole("button", { name: "Cadastrar lead" }).click();
     const respostaCadastro = await cadastro;

@@ -1,6 +1,9 @@
 /* Pop-up de confirmação do cliente (Figma 343:270594 e "Pop-up · Cadastro encontrado" 328:314585). */
 
 .popup:global(.modal) {
+  /* O Figma centraliza o pop-up contando os 30 px do ícone que sai no topo: o corpo desce 15 px. */
+  inset: 30px 0 0;
+  margin: auto;
   --font-general-sans: var(--font-base);
   --font-articulat: var(--font-base);
   --font-roobert: var(--font-base);
