@@ -1,5 +1,6 @@
 "use client";
 
+import * as PopoverPrimitive from "@radix-ui/react-popover";
 import type { OcorrenciaDeTarefa } from "@plugga/shared";
 import { ArrowUpRight, Check, CheckCircle2, ChevronLeft, ChevronRight, Circle, CircleAlert, Clock } from "lucide-react";
 import Link from "next/link";
@@ -8,12 +9,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { horaDaPessoa, relogioNoFuso } from "../../../lib/fuso";
 import {
   contagemRegressiva,
-  eixoDoDia,
+  ESCALA_DO_DIA,
+  agruparNaLinha,
   equipeDeHoje,
   faixaDaSemana,
   fracaoQuePassou,
   horaEmDecimal,
-  posicionarNaLinha,
   proximaTarefa,
   resumoDoDia,
   seloDaAtrasada,
@@ -108,20 +109,24 @@ function SemProxima() {
   </section>;
 }
 
+/** O card da equipe tem a altura do Figma: até 24 tarefas viram quadradinhos numa linha só; acima disso, uma barra segmentada fina. */
+const LIMITE_DE_QUADRADINHOS = 24;
+const PESSOAS_NO_CARTAO = 3;
+
 function EquipeHoje({ itensDeHoje, hoje, pessoas }: { itensDeHoje: readonly OcorrenciaDeTarefa[]; hoje: string; pessoas: readonly Pessoa[] }) {
   const doDia = itensDeHoje.filter((o) => o.dia === hoje);
   const feitas = doDia.filter((o) => o.situacao === "concluida").length;
   const equipe = equipeDeHoje(itensDeHoje, hoje, pessoas);
   return <section className={styles.equipe} aria-label="Equipe hoje">
     <header><h2>Equipe hoje</h2><b>{feitas} de {doDia.length}</b></header>
-    <div className={styles.quadradinhos} role="img" aria-label={`${feitas} de ${doDia.length} tarefas de hoje concluídas`}>
+    <div className={styles.quadradinhos} data-fino={doDia.length > LIMITE_DE_QUADRADINHOS ? "true" : undefined} role="img" aria-label={`${feitas} de ${doDia.length} tarefas de hoje concluídas`}>
       {doDia.map((_, i) => <i key={i} data-feito={i < feitas ? "true" : undefined} />)}
     </div>
-    <ul>{equipe.map((p) => <li key={p.id}>
+    <ul data-mais={equipe.length > PESSOAS_NO_CARTAO ? "true" : undefined}>{equipe.slice(0, PESSOAS_NO_CARTAO).map((p) => <li key={p.id}>
       <AvatarDePessoa tamanho={28} /><span>{p.nome}</span>
       <span className={styles.miniBarra}><BarraDoChecklist total={Math.min(p.total, 4)} feitos={Math.min(p.total, 4) === p.total ? p.feitas : Math.round((p.feitas / p.total) * Math.min(p.total, 4))} fina /></span>
       <small>{p.feitas} de {p.total}</small>
-    </li>)}</ul>
+    </li>)}{equipe.length > PESSOAS_NO_CARTAO ? <li className={styles.maisPessoas}>+{equipe.length - PESSOAS_NO_CARTAO} {equipe.length - PESSOAS_NO_CARTAO === 1 ? "pessoa" : "pessoas"}</li> : null}</ul>
   </section>;
 }
 
@@ -154,6 +159,37 @@ function CartaoNaLinha({ o, proxima, aoAbrir, aoConcluir }: { o: OcorrenciaDeTar
   </div>;
 }
 
+/** Várias tarefas no mesmo horário viram um cartão só: a hora da primeira, "+N" no canto e, no clique, a lista com cada uma. */
+function GrupoDeCartoes({ itens, proximaId, aoAbrir }: { itens: readonly OcorrenciaDeTarefa[]; proximaId: string | null; aoAbrir: (o: OcorrenciaDeTarefa) => void }) {
+  const [aberto, setAberto] = useState(false);
+  const primeira = itens[0]!;
+  const feitas = itens.filter((o) => o.situacao === "concluida").length;
+  const todasFeitas = feitas === itens.length;
+  const comProxima = itens.some((o) => o.id === proximaId);
+  return <PopoverPrimitive.Root open={aberto} onOpenChange={setAberto}>
+    <PopoverPrimitive.Trigger asChild>
+      <button type="button" className={`${styles.cartaoDaLinha} ${styles.cartaoGrupo} ${todasFeitas ? styles.cartaoFeito : ""} ${comProxima ? styles.cartaoProximo : ""}`}
+        aria-label={`${itens.length} tarefas a partir das ${textoDaHora(primeira)}. Abrir a lista`}>
+        <span className={styles.cartaoPrazo}><b>{textoDaHora(primeira)}</b><em className={styles.maisTarefas}>+{itens.length - 1}</em></span>
+        <span className={styles.cartaoTitulo}>{primeira.titulo}</span>
+        <BarraDoChecklist total={itens.length} feitos={feitas} fina />
+      </button>
+    </PopoverPrimitive.Trigger>
+    <PopoverPrimitive.Portal>
+      <PopoverPrimitive.Content className={styles.listaDoGrupo} side="bottom" align="start" sideOffset={6} collisionPadding={12}>
+        <p>{itens.length} tarefas · {feitas} {feitas === 1 ? "concluída" : "concluídas"}</p>
+        <ul>{itens.map((o) => <li key={o.id}>
+          <button type="button" onClick={() => { setAberto(false); aoAbrir(o); }}>
+            <time>{textoDaHora(o)}</time>
+            <span>{o.titulo}</span>
+            {o.situacao === "concluida" ? <CheckCircle2 size={15} strokeWidth={1.5} absoluteStrokeWidth aria-label="Concluída" /> : null}
+          </button>
+        </li>)}</ul>
+      </PopoverPrimitive.Content>
+    </PopoverPrimitive.Portal>
+  </PopoverPrimitive.Root>;
+}
+
 function LinhaDoTempo({ itens, pessoas, hoje, dia, agora, proximaId, aoAbrir, aoConcluir }: { itens: readonly OcorrenciaDeTarefa[]; pessoas: readonly Pessoa[]; hoje: string; dia: string; agora: Date; proximaId: string | null; aoAbrir: (o: OcorrenciaDeTarefa) => void; aoConcluir: (o: OcorrenciaDeTarefa) => void }) {
   const trilho = useRef<HTMLDivElement>(null);
   const [largura, setLargura] = useState(916);
@@ -166,42 +202,56 @@ function LinhaDoTempo({ itens, pessoas, hoje, dia, agora, proximaId, aoAbrir, ao
     o.observe(el);
     return () => o.disconnect();
   }, []);
-  const eixo = eixoDoDia(itens.map(horaDoCartao));
-  const horas = eixo.fim - eixo.inicio;
-  const doDia = dia === hoje;
+  const { inicio, fim, marcas } = ESCALA_DO_DIA;
+  const horas = fim - inicio;
+  const porHora = largura / horas;
+  // O cartão tem a largura de uma coluna de 2 h (um pouco menos, para dois cartões vizinhos não se tocarem).
+  const larguraDoCartao = Math.max(104, Math.round(porHora * 1.9));
   const horaAgora = horaEmDecimal(relogioNoFuso(agora).slice(11, 16));
+  const diaPassado = dia < hoje;
+  const doDia = dia === hoje;
+  const x = (hora: number) => `${((hora - inicio) / horas) * 100}%`;
+  const linhaDoAgora = doDia && horaAgora >= inicio && horaAgora <= fim;
+  const passado = diaPassado || (doDia && horaAgora > inicio) ? (diaPassado || horaAgora >= fim ? "100%" : x(horaAgora)) : null;
   const nomes = new Map(pessoas.map((p) => [p.id, p.nome]));
   const ids = [...pessoas.map((p) => p.id), ...itens.map((o) => o.responsavel.id)].filter((id, i, todos) => todos.indexOf(id) === i && itens.some((o) => o.responsavel.id === id));
-  const x = (hora: number) => `${((hora - eixo.inicio) / horas) * 100}%`;
+  // A hora do selo do agora cobre a marca que cair perto dele.
+  const marcaEscondida = (h: number) => linhaDoAgora && Math.abs(h - horaAgora) * porHora < 30;
   return <div className={styles.linha} role="group" aria-label="Tarefas por pessoa e horário">
     <div className={styles.eixo}>
       <div className={styles.eixoNomes} aria-hidden="true" />
       <div ref={trilho} className={styles.eixoTrilho}>
-        {eixo.marcas.map((h) => <span key={h} className={styles.marca} style={{ left: x(h) }}><small>{String(h).padStart(2, "0")}:00</small></span>)}
+        {marcas.map((h) => marcaEscondida(h) ? null : <span key={h} className={styles.marca} data-borda={h === inicio ? "inicio" : h === fim ? "fim" : undefined} style={{ left: x(h) }}><small>{String(h).padStart(2, "0")}:00</small></span>)}
+        {linhaDoAgora ? <span className={styles.agoraSelo} style={{ left: x(horaAgora) }}><b>{relogioNoFuso(agora).slice(11, 16)}</b></span> : null}
       </div>
     </div>
-    {doDia && horaAgora > eixo.inicio && horaAgora < eixo.fim ? <div className={styles.sobreposicao} aria-hidden="true">
-      <span className={styles.jaPassou} style={{ width: x(horaAgora) }} />
-      <span className={styles.agora} style={{ left: x(horaAgora) }}><b>{relogioNoFuso(agora).slice(11, 16)}</b></span>
-    </div> : null}
-    {ids.map((id) => {
-      const deles = itens.filter((o) => o.responsavel.id === id);
-      const posicoes = posicionarNaLinha(deles.map((o) => ({ id: o.id, hora: horaDoCartao(o) })), { largura, eixo, larguraDoCartao: 143, folga: 8 });
-      const faixas = Math.max(1, ...posicoes.map((p) => p.faixa + 1));
-      const feitas = deles.filter((o) => o.situacao === "concluida").length;
-      return <div key={id} className={styles.pessoaLinha} style={{ minHeight: faixas * 92 + 14 }}>
-        <div className={styles.pessoa}><AvatarDePessoa tamanho={30} /><span><strong>{nomes.get(id) ?? deles[0]!.responsavel.nome}</strong><small>{feitas} de {deles.length}</small></span></div>
-        <div className={styles.faixas}>
-          {eixo.marcas.map((h) => <i key={h} className={styles.grade} style={{ left: x(h) }} aria-hidden="true" />)}
-          {deles.map((o) => {
-            const p = posicoes.find((q) => q.id === o.id)!;
-            return <div key={o.id} className={styles.posicao} style={{ left: p.esquerda, top: p.faixa * 92 + 7 }}>
-              <CartaoNaLinha o={o} proxima={o.id === proximaId} aoAbrir={() => aoAbrir(o)} aoConcluir={() => aoConcluir(o)} />
-            </div>;
-          })}
-        </div>
-      </div>;
-    })}
+    <div className={styles.rolagem} tabIndex={0} role="region" aria-label="Linhas das pessoas">
+      <div className={styles.corpo}>
+        {passado || linhaDoAgora ? <div className={styles.sobreposicao} aria-hidden="true">
+          {passado ? <span className={styles.jaPassou} style={{ width: passado }} /> : null}
+          {linhaDoAgora ? <span className={styles.agora} style={{ left: x(horaAgora) }} /> : null}
+        </div> : null}
+        {ids.map((id) => {
+          const deles = itens.filter((o) => o.responsavel.id === id);
+          const grupos = agruparNaLinha(deles.map((o) => ({ id: o.id, hora: horaDoCartao(o) })), { largura, larguraDoCartao, folga: 4 });
+          const feitas = deles.filter((o) => o.situacao === "concluida").length;
+          return <div key={id} className={styles.pessoaLinha}>
+            <div className={styles.pessoa}><AvatarDePessoa tamanho={30} /><span><strong>{nomes.get(id) ?? deles[0]!.responsavel.nome}</strong><small>{feitas} de {deles.length}</small></span></div>
+            <div className={styles.faixas}>
+              {marcas.slice(1, -1).map((h) => <i key={h} className={styles.grade} style={{ left: x(h) }} aria-hidden="true" />)}
+              {grupos.map((g) => {
+                const dosCartoes = g.ids.map((gid) => deles.find((o) => o.id === gid)!);
+                return <div key={g.ids[0]} className={styles.posicao} style={{ left: g.esquerda, ["--largura-do-cartao" as string]: `${larguraDoCartao}px` }}>
+                  {dosCartoes.length === 1
+                    ? <CartaoNaLinha o={dosCartoes[0]!} proxima={dosCartoes[0]!.id === proximaId} aoAbrir={() => aoAbrir(dosCartoes[0]!)} aoConcluir={() => aoConcluir(dosCartoes[0]!)} />
+                    : <GrupoDeCartoes itens={dosCartoes} proximaId={proximaId} aoAbrir={aoAbrir} />}
+                </div>;
+              })}
+            </div>
+          </div>;
+        })}
+      </div>
+    </div>
   </div>;
 }
 

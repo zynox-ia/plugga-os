@@ -78,11 +78,6 @@ export const SELO_DA_SITUACAO: Record<SituacaoDaOcorrencia, { rotulo: string; to
   concluida: { rotulo: "Concluída", tom: "concluida" },
 };
 
-/** "Resultado e evidência", "Resultado", "Evidência": o que a tarefa pede para ser concluída. */
-export function paraConcluir(o: Pick<OcorrenciaDeTarefa, "exigeResultado" | "exigeEvidencia">): string {
-  return maiuscula(listaEmPortugues([o.exigeResultado ? "resultado" : null, o.exigeEvidencia ? "evidência" : null].filter((x): x is string => x !== null))) || "—";
-}
-
 /** Quem concluiu, para o lado direito da faixa da concluída: "Por Ana Lima" ou "Concluída sozinha". */
 export function quemConcluiu(c: NonNullable<OcorrenciaDeTarefa["conclusao"]>): string | null {
   if (c.automatica) return "Concluída sozinha";
@@ -100,3 +95,23 @@ export const MENSAGEM_DE_ENCERRAR = {
   recorrente: "Ela para de se repetir. O que já foi feito fica guardado.",
   unica: "Ela sai da lista. O que já foi feito fica guardado.",
 } as const;
+
+export type OpcaoDeCategoria = { tipo: "sem" } & { categoria: "" } | { tipo: "existente"; categoria: string } | { tipo: "criar"; categoria: string };
+
+/**
+ * A lista do campo de categoria: "Sem categoria" (quando nada foi digitado), as já usadas que combinam com o que foi digitado (sem
+ * diferença de maiúscula ou acento) e, se o nome digitado ainda não existe, "Criar categoria 'X'" no fim.
+ */
+export function categoriasParaEscolher(existentes: readonly string[], digitado: string): OpcaoDeCategoria[] {
+  const limpo = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
+  const alvo = limpo(digitado);
+  const nome = digitado.trim().replace(/\s+/g, " ");
+  const unicas = existentes.filter((c, i) => c.trim() && existentes.findIndex((x) => limpo(x) === limpo(c)) === i);
+  const combinam = unicas.filter((c) => !alvo || limpo(c).includes(alvo)).map((categoria): OpcaoDeCategoria => ({ tipo: "existente", categoria }));
+  const jaExiste = unicas.some((c) => limpo(c) === alvo);
+  return [
+    ...(alvo ? [] : [{ tipo: "sem", categoria: "" } as OpcaoDeCategoria]),
+    ...combinam,
+    ...(alvo && !jaExiste ? [{ tipo: "criar", categoria: nome } as OpcaoDeCategoria] : []),
+  ];
+}

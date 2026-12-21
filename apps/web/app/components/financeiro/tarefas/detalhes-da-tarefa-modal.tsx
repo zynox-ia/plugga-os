@@ -1,7 +1,7 @@
 "use client";
 
 import type { OcorrenciaDeTarefa, Tarefa } from "@plugga/shared";
-import { ArrowUpRight, Check, CircleCheck, ListTodo, User, Users, X } from "lucide-react";
+import { ArrowUpRight, Check, ListTodo, User, Users, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -10,7 +10,6 @@ import {
   dataCurta,
   destaqueDoPrazo,
   MENSAGEM_DE_ENCERRAR,
-  paraConcluir,
   proximaDaTarefa,
   resumoDaTarefa,
   SELO_DA_SITUACAO,
@@ -80,7 +79,6 @@ export function DetalhesDaTarefaModal({ ocorrencia: o, hoje, hrefDoAtalho, aoFec
         <ListaDeDados>
           <LinhaDeDados icone={User} rotulo="Responsável">{o.responsavel.nome}</LinhaDeDados>
           {o.substituto ? <LinhaDeDados icone={Users} rotulo="Substituto">{o.substituto.nome}</LinhaDeDados> : null}
-          <LinhaDeDados icone={CircleCheck} rotulo="Para concluir">{paraConcluir(o)}</LinhaDeDados>
           {o.instrucoes.length ? <LinhaDeDados icone={ListTodo} rotulo="Checklist">
             <ul className={estilos.itens}>{o.instrucoes.map((item, i) => {
               const feito = o.checklistFeito.includes(i);

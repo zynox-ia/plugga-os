@@ -35,6 +35,20 @@ export async function concluirOcorrencia(departamento: DepartamentoComTarefas, o
   }
 }
 
+/** Concluir com um clique (Financeiro): sem resultado, sem evidência; vale o checklist como está salvo. */
+export async function concluirEmUmClique(departamento: DepartamentoComTarefas, ocorrenciaId: string): Promise<RespostaDeEnvio<OcorrenciaDeTarefa>> {
+  try {
+    const resposta = await fetch(`${base(departamento)}/ocorrencias/${ocorrenciaId}/concluir`, { method: "POST", body: new FormData() });
+    const corpo = await resposta.json().catch(() => null);
+    return resposta.ok ? { ok: true, dados: corpo as OcorrenciaDeTarefa } : { ok: false, erro: lerErro(corpo, "Não foi possível concluir a tarefa. Tente de novo.") };
+  } catch {
+    return { ok: false, erro: { mensagem: "Sem conexão com o servidor. Tente de novo.", porCampo: {} } };
+  }
+}
+
+/** O "Desfazer" do aviso de conclusão: reabre a tarefa (só no Financeiro, por até 2 minutos). */
+export const desfazerConclusao = (departamento: DepartamentoComTarefas, ocorrenciaId: string) => enviar<OcorrenciaDeTarefa>(`${base(departamento)}/ocorrencias/${ocorrenciaId}/desfazer`, "POST", {});
+
 /** Confere a evidência antes do envio; a API confere de novo pelo conteúdo. */
 export function problemaDaEvidencia(arquivo: File): string | null {
   if (!(tiposDeEvidenciaDeTarefa as readonly string[]).includes(arquivo.type)) return "envie PDF, JPG ou PNG.";

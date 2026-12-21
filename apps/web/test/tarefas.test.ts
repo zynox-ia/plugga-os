@@ -102,6 +102,12 @@ test("Nova tarefa: confere e monta o corpo da única e da recorrente", () => {
   assert.equal(corpoDaNovaTarefa({ ...rascunhoVazio(HOJE), titulo: "x", empresa: "waze", responsavelId: PESSOA, substitutoId: PESSOA }, HOJE).problemas.substitutoId, "o substituto precisa ser outra pessoa.");
 
   const unica = corpoDaNovaTarefa({ ...rascunhoVazio(HOJE), titulo: " Enviar relatório ", empresa: "ambas", responsavelId: PESSOA, substitutoId: OUTRA, instrucoes: ["Exportar", " "], horarioLimite: "17:00", data: "2026-11-27" }, HOJE);
+  // No Financeiro a tarefa não pede resultado nem evidência: sem os interruptores, o rascunho vale e o corpo leva os dois falsos.
+  const doFinanceiro = corpoDaNovaTarefa({ ...rascunhoVazio(HOJE), titulo: "Conferir o caixa", empresa: "plugga", responsavelId: PESSOA, exigeEvidencia: false, exigeResultado: false }, HOJE, { semExigencias: true });
+  assert.deepEqual(doFinanceiro.problemas, {});
+  assert.equal(doFinanceiro.corpo?.exigeEvidencia, false);
+  assert.equal(doFinanceiro.corpo?.exigeResultado, false);
+  assert.deepEqual(corpoDaNovaTarefa({ ...rascunhoVazio(HOJE), titulo: "x", empresa: "plugga", responsavelId: PESSOA, exigeEvidencia: false, exigeResultado: false }, HOJE).problemas, { exigeEvidencia: "marque ao menos um: evidência ou resultado." });
   assert.deepEqual(unica.corpo, { tipo: "unica", titulo: "Enviar relatório", empresa: "ambas", responsavelId: PESSOA, substitutoId: OUTRA, categoria: null, horarioLimite: "17:00", exigeEvidencia: true, exigeResultado: true, instrucoes: ["Exportar"], data: "2026-11-27" });
 
   const semDia = corpoDaNovaTarefa({ ...rascunhoVazio(HOJE), titulo: "x", empresa: "waze", responsavelId: PESSOA, tipo: "recorrente", recorrencia: "dias_da_semana" }, HOJE);

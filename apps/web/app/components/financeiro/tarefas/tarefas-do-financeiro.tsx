@@ -2,17 +2,17 @@
 
 import type { OcorrenciaDeTarefa, OpcoesDeTarefasResposta, OpcoesDoFinanceiro } from "@plugga/shared";
 import { Trigger as TriggerDoSelect } from "@radix-ui/react-select";
-import { ArrowLeft, Check, ChevronDown, Clock, Columns3, Plus, SlidersHorizontal, SquareCheckBig, User, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, CircleCheck, Clock, Columns3, Plus, SlidersHorizontal, SquareCheckBig, Undo2, User, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { valorEmReais } from "../../../lib/compras";
 import { alternarItemDoChecklist, alternarNaSelecao, rotuloDaSelecao } from "../../../lib/painel-de-tarefas";
-import { lerSemanaDeTarefas, salvarChecklist, trocarResponsavel } from "../../tarefas/envios";
+import { concluirEmUmClique, desfazerConclusao, lerSemanaDeTarefas, salvarChecklist, trocarResponsavel } from "../../tarefas/envios";
 import { Select, SelectContent, SelectItem, SelectValue } from "../../ui/shadcn/select";
 import { ConfiguracoesDoFinanceiro } from "../configuracoes-do-financeiro";
-import { ConcluirTarefaModal } from "./concluir-tarefa-modal";
 import { DetalhesDaTarefaModal } from "./detalhes-da-tarefa-modal";
 import { DiaDaEquipe } from "./dia-da-equipe";
 import { NovaTarefaModal } from "./nova-tarefa-modal";
@@ -22,7 +22,7 @@ import { TarefaConcluidaModal } from "./tarefa-concluida-modal";
 import styles from "./tarefas-do-financeiro.module.css";
 
 type Visao = "dia" | "kanban";
-type Aberta = { tipo: "detalhes" | "concluir" | "concluida"; id: string } | { tipo: "nova" } | null;
+type Aberta = { tipo: "detalhes" | "concluida"; id: string } | { tipo: "nova" } | null;
 
 type Props = {
   hoje: string;
@@ -36,6 +36,8 @@ type Props = {
   atalhos: AtalhosDaTarefa;
 };
 
+/** Quanto tempo o aviso "Tarefa concluída" espera um Desfazer. */
+const TEMPO_DO_DESFAZER_MS = 7000;
 const reais = (valor: string) => valorEmReais(valor, true) ?? valor;
 const primeiroNome = (nome: string) => nome.trim().split(/\s+/)[0] ?? nome;
 
@@ -50,6 +52,9 @@ export function TarefasDoFinanceiro({ hoje, agoraInicial, visaoInicial, hrefDaVi
   const [aberta, setAberta] = useState<Aberta>(null);
   const [configurando, setConfigurando] = useState(false);
   const [aviso, setAviso] = useState<{ texto: string; erro: boolean } | null>(null);
+  /** O aviso "Tarefa concluída" com o Desfazer: fica uns segundos na tela depois de concluir. */
+  const [concluida, setConcluida] = useState<{ id: string; titulo: string; desfazendo: boolean } | null>(null);
+  const [concluindo, setConcluindo] = useState<readonly string[]>([]);
   const [diaDaFaixa, setDiaDaFaixa] = useState(hoje);
   const [semanaPedida, setSemanaPedida] = useState(0);
   const [outraSemana, setOutraSemana] = useState<{ deslocamento: number; itens: readonly OcorrenciaDeTarefa[] } | null>(null);
@@ -62,6 +67,7 @@ export function TarefasDoFinanceiro({ hoje, agoraInicial, visaoInicial, hrefDaVi
   const [aplicando, setAplicando] = useState(false);
 
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 6000); return () => clearTimeout(t); }, [aviso]);
+  useEffect(() => { if (!concluida || concluida.desfazendo) return; const t = setTimeout(() => setConcluida(null), TEMPO_DO_DESFAZER_MS); return () => clearTimeout(t); }, [concluida]);
   // O servidor mandou dados novos: as marcas otimistas já valem de verdade.
   useEffect(() => { setMarcasLocais({}); }, [itensDeHoje, itensDaSemana]);
 
@@ -141,7 +147,27 @@ export function TarefasDoFinanceiro({ hoje, agoraInicial, visaoInicial, hrefDaVi
   }
 
   const abrir = (o: OcorrenciaDeTarefa) => setAberta({ tipo: o.situacao === "concluida" ? "concluida" : "detalhes", id: o.id });
-  const concluir = (o: OcorrenciaDeTarefa) => setAberta({ tipo: "concluir", id: o.id });
+  /** Concluir é sempre um clique: conclui na hora, sem janela, e avisa com o Desfazer. */
+  async function concluir(o: OcorrenciaDeTarefa) {
+    if (concluindo.includes(o.id)) return;
+    setConcluindo((c) => [...c, o.id]);
+    setAviso(null);
+    const r = await concluirEmUmClique("financeiro", o.id);
+    setConcluindo((c) => c.filter((id) => id !== o.id));
+    if (!r.ok) { setAviso({ texto: r.erro.mensagem, erro: true }); return; }
+    setConcluida({ id: o.id, titulo: o.titulo, desfazendo: false });
+    router.refresh();
+    void recarregarSemanaAberta();
+  }
+
+  async function desfazer() {
+    if (!concluida || concluida.desfazendo) return;
+    setConcluida({ ...concluida, desfazendo: true });
+    const r = await desfazerConclusao("financeiro", concluida.id);
+    setConcluida(null);
+    if (!r.ok) { setAviso({ texto: r.erro.mensagem, erro: true }); return; }
+    depoisDeMudar(`Conclusão desfeita: ${concluida.titulo}.`);
+  }
   const aberto = aberta && aberta.tipo !== "nova" ? achar(aberta.id) : null;
   const hrefDoAtalho = (o: OcorrenciaDeTarefa) => (o.atalho ? atalhos[o.atalho] ?? null : null);
 
@@ -173,10 +199,10 @@ export function TarefasDoFinanceiro({ hoje, agoraInicial, visaoInicial, hrefDaVi
 
     {visao === "dia"
       ? <DiaDaEquipe hoje={hoje} agoraInicial={agoraInicial} itensDeHoje={filtrar(itensDeHoje)} itensDaSemana={filtrar(daSemana)} diaDaFaixa={diaDaFaixa} aoEscolherDia={setDiaDaFaixa} aoMudarSemana={(s) => void mudarSemana(s)}
-          carregandoSemana={carregandoSemana} erroDaSemana={erroDaSemana} pessoas={pessoas} atalhos={atalhos} reais={reais} aoAbrir={abrir} aoConcluir={concluir}
+          carregandoSemana={carregandoSemana} erroDaSemana={erroDaSemana} pessoas={pessoas} atalhos={atalhos} reais={reais} aoAbrir={abrir} aoConcluir={(o) => void concluir(o)}
           aoMarcarItem={(o, i) => void marcarItem(o, i)} verAtrasadasNoQuadro={() => mudarVisao("kanban")} />
       : <QuadroDeTarefas itens={filtrar(itensDeHoje)} hoje={hoje} atalhos={atalhos} reais={reais} selecionando={selecionando} selecionadas={selecionadas}
-          aoAlternarSelecao={(id) => setSelecionadas((s) => alternarNaSelecao(s, id))} aoAbrir={abrir} aoConcluir={concluir} aoMarcarItem={(o, i) => void marcarItem(o, i)} />}
+          aoAlternarSelecao={(id) => setSelecionadas((s) => alternarNaSelecao(s, id))} aoAbrir={abrir} aoConcluir={(o) => void concluir(o)} aoMarcarItem={(o, i) => void marcarItem(o, i)} />}
 
     {selecionando ? <div className={styles.barraDaSelecao} role="region" aria-label="Ações da seleção">
       <span className={styles.contaDaSelecao}><SquareCheckBig size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />{rotuloDaSelecao(selecionadas.length)}</span>
@@ -195,10 +221,15 @@ export function TarefasDoFinanceiro({ hoje, agoraInicial, visaoInicial, hrefDaVi
     </div> : null}
 
     {aberta?.tipo === "nova" && opcoes ? <NovaTarefaModal opcoes={opcoes} hoje={hoje} aoCancelar={() => setAberta(null)} aoCriar={(t) => { setAberta(null); depoisDeMudar(`Tarefa criada: ${t.titulo}.`); }} /> : null}
-    {aberta?.tipo === "detalhes" && aberto ? <DetalhesDaTarefaModal ocorrencia={aberto} hoje={hoje} hrefDoAtalho={hrefDoAtalho(aberto)} aoFechar={() => setAberta(null)} aoConcluir={() => setAberta({ tipo: "concluir", id: aberto.id })}
+    {aberta?.tipo === "detalhes" && aberto ? <DetalhesDaTarefaModal ocorrencia={aberto} hoje={hoje} hrefDoAtalho={hrefDoAtalho(aberto)} aoFechar={() => setAberta(null)} aoConcluir={() => { setAberta(null); void concluir(aberto); }}
       aoEncerrada={() => { setAberta(null); depoisDeMudar("Tarefa encerrada."); }} /> : null}
-    {aberta?.tipo === "concluir" && aberto ? <ConcluirTarefaModal ocorrencia={aberto} aoCancelar={() => setAberta(null)} aoConcluida={(o) => { setAberta(null); depoisDeMudar(`Tarefa concluída: ${o.titulo}.`); }} /> : null}
     {aberta?.tipo === "concluida" && aberto ? <TarefaConcluidaModal ocorrencia={aberto} aoFechar={() => setAberta(null)} /> : null}
+    {/* Fora da página (no body): o aviso fica acima da barra do assistente e de qualquer camada da tela. */}
+    {concluida && typeof document !== "undefined" ? createPortal(<div className={styles.toast} role="status" aria-live="polite">
+      <CircleCheck size={18} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
+      <span><strong>Tarefa concluída</strong><small>{concluida.titulo}</small></span>
+      <button type="button" className={styles.toastDesfazer} disabled={concluida.desfazendo} onClick={() => void desfazer()}><Undo2 size={15} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{concluida.desfazendo ? "Desfazendo…" : "Desfazer"}</button>
+    </div>, document.body) : null}
     {configurando && opcoesDoFinanceiro ? <ConfiguracoesDoFinanceiro opcoes={opcoesDoFinanceiro} aoFechar={() => setConfigurando(false)} /> : null}
   </div>;
 }

@@ -74,41 +74,6 @@
 .dia:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
 .dia:disabled { cursor: not-allowed; opacity: 0.6; }
 
-/* ---------- Para concluir, pedir (46×273, interruptor 32×18) ---------- */
-
-.interruptor {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  height: 46px;
-  min-width: 0;
-  padding: 0 14px;
-  border: 1px solid #afc2c2;
-  border-radius: 12px;
-  color: #003333;
-  background: #ffffff;
-  font: 400 14px/18.9px var(--font-base), sans-serif;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 140ms ease;
-}
-
-.interruptor:hover:not(:disabled) { border-color: #7f9b9a; }
-.interruptor[data-erro="true"] { border-color: #b42318; }
-.interruptor:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
-.interruptor:disabled { cursor: not-allowed; opacity: 0.6; }
-
-.trilho { display: flex; flex: 0 0 32px; align-items: center; width: 32px; height: 18px; padding: 2px; border-radius: 9px; background: #cadcdb; transition: background-color 160ms ease; }
-.trilho i { width: 14px; height: 14px; border-radius: 50%; background: #ffffff; transition: transform 160ms ease; }
-.interruptor[aria-checked="true"] .trilho { background: #00af88; }
-.interruptor[aria-checked="true"] .trilho i { transform: translateX(14px); }
-
-@media (prefers-reduced-motion: reduce) {
-  .trilho,
-  .trilho i { transition: none; }
-}
-
 /* ---------- Checklist (caixa de 1 px #afc2c2, linhas de 41 px) ---------- */
 
 .checklist { overflow: hidden; border: 1px solid #afc2c2; border-radius: 12px; background: #ffffff; }

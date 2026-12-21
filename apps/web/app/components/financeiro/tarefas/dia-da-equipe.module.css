@@ -61,13 +61,19 @@
 .equipe header { display: flex; align-items: center; justify-content: space-between; min-height: 22px; }
 .equipe h2 { font-size: 16px; font-weight: 600; line-height: 21.6px; }
 .equipe header b { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 18px; font-weight: 500; line-height: 21.2px; }
-.quadradinhos { display: flex; flex-wrap: wrap; gap: 5px; }
-.quadradinhos i { flex: 0 0 23px; width: 23px; height: 26px; border-radius: 5px; background: #ddf0ef; }
+.quadradinhos { display: flex; flex-wrap: nowrap; gap: 5px; height: 26px; }
+.quadradinhos i { flex: 1 1 0; min-width: 0; max-width: 23px; height: 26px; border-radius: 5px; background: #ddf0ef; }
+.quadradinhos[data-fino="true"] { gap: 2px; height: 10px; align-self: center; width: 100%; margin: 8px 0; }
+.quadradinhos[data-fino="true"] i { max-width: none; height: 10px; border-radius: 2px; }
 .quadradinhos i[data-feito="true"] { background: #00af88; }
 .equipe ul { display: flex; flex-direction: column; }
 .equipe li { display: flex; align-items: center; gap: 10px; min-height: 49px; border-top: 1px solid #e3eeee; font-size: 13px; line-height: 17.6px; }
 .equipe li:first-child { border-top: 0; }
+.equipe ul[data-mais="true"] li { min-height: 40px; }
+.equipe li.maisPessoas { display: block; min-height: 27px; padding-top: 6px; color: #596e6e; font-size: 12px; line-height: 16.2px; }
 .equipe li > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.equipe li > :first-child { flex: 0 0 28px; }
+.equipe li.maisPessoas { flex: none; }
 .equipe li small { flex: 0 0 38px; color: #596e6e; font-size: 12px; line-height: 16.2px; text-align: right; }
 
 /* ---------- Atrasadas ---------- */
@@ -113,30 +119,52 @@
 .erro { margin: 0; padding: 8px 12px; border-radius: 10px; color: #b42318; background: #fdecea; font-size: 13px; line-height: 17.6px; }
 
 .linha { position: relative; display: flex; flex-direction: column; min-width: 0; }
-.eixo { display: flex; align-items: flex-end; height: 30px; }
+.eixo { display: flex; align-items: flex-end; flex: none; height: 30px; }
 .eixoNomes { flex: 0 0 132px; }
 .eixoTrilho { position: relative; flex: 1 1 auto; height: 30px; }
 .marca { position: absolute; bottom: 6px; transform: translateX(-50%); }
+.marca[data-borda="inicio"] { transform: none; }
+.marca[data-borda="fim"] { transform: translateX(-100%); }
 .marca small { color: #596e6e; font-size: 11px; font-weight: 400; line-height: 14.9px; white-space: nowrap; }
-.marca:last-of-type { transform: translateX(-100%); }
-/* A faixa do "já passou" e a linha do agora cobrem só a área dos cartões (do eixo para baixo), à direita da coluna dos nomes. */
-.sobreposicao { position: absolute; top: 0; right: 0; bottom: 0; left: 132px; z-index: 0; overflow: hidden; pointer-events: none; }
-.jaPassou { position: absolute; top: 30px; bottom: 0; left: 0; background: rgba(0, 51, 51, 0.04); }
-.agora { position: absolute; top: 10px; bottom: 0; width: 2px; background: #007c5f; transform: translateX(-1px); }
-.agora b { position: absolute; top: 0; left: 50%; padding: 2px 7px; border-radius: 6px; color: #ffffff; background: #003333; font-size: 11px; font-weight: 600; line-height: 14.9px; transform: translateX(-50%); white-space: nowrap; }
+/* O selo do agora fica no cabeçalho, que não rola; a linha vertical desce dele pelo corpo. */
+.agoraSelo { position: absolute; top: 2px; z-index: 3; transform: translateX(-50%); }
+.agoraSelo b { display: block; padding: 3px 8px; border-radius: 7px; color: #ffffff; background: #003333; font-size: 11px; font-weight: 600; line-height: 14.9px; white-space: nowrap; }
+.agoraSelo::after { content: ""; position: absolute; top: 21px; left: 50%; width: 2px; height: 8px; background: #007c5f; transform: translateX(-1px); }
+/* Até 4 pessoas e meia à vista; com mais, o corpo rola e o cabeçalho com as horas fica. */
+.rolagem { max-height: 480px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #b7cccb transparent; }
+.rolagem:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; border-radius: 8px; }
+.corpo { position: relative; }
+/* A área do que já passou (cinza claro, cantos de dentro arredondados) e a linha do agora cobrem todas as linhas, à direita dos nomes. */
+.sobreposicao { position: absolute; top: 0; right: 0; bottom: 0; left: 132px; z-index: 0; pointer-events: none; }
+.jaPassou { position: absolute; top: 0; bottom: 0; left: 0; max-width: 100%; border-radius: 14px 0 0 14px; background: rgba(0, 51, 51, 0.045); }
+.agora { position: absolute; top: 0; bottom: 0; width: 2px; background: #007c5f; transform: translateX(-1px); z-index: 2; }
 
-.pessoaLinha { position: relative; display: flex; border-top: 1px solid #cadcdb; }
-.pessoaLinha:first-of-type { border-top: 0; }
-.pessoa { display: flex; flex: 0 0 132px; align-items: flex-start; gap: 9px; box-sizing: border-box; width: 132px; min-width: 0; padding: 16px 8px 0 0; }
+.pessoaLinha { position: relative; display: flex; box-sizing: border-box; height: 106px; }
+.pessoaLinha + .pessoaLinha { border-top: 1px solid #cadcdb; }
+.pessoa { display: flex; flex: 0 0 132px; align-items: center; gap: 9px; box-sizing: border-box; width: 132px; min-width: 0; padding: 0 8px 0 0; }
 .pessoa > span:last-child { display: flex; flex: 1 1 auto; flex-direction: column; gap: 1px; min-width: 0; }
 .pessoa strong { overflow: hidden; font-size: 13px; font-weight: 600; line-height: 17.6px; text-overflow: ellipsis; white-space: nowrap; }
 .pessoa small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
 .faixas { position: relative; flex: 1 1 auto; min-width: 0; }
 .grade { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(202, 220, 219, 0.7); }
-.posicao { position: absolute; z-index: 1; }
+.posicao { position: absolute; top: 10px; z-index: 1; }
 .miniBarra { display: block; flex: 0 0 76px; width: 76px; }
 
-.cartaoDaLinha { display: flex; flex-direction: column; gap: 7px; box-sizing: border-box; width: 143px; min-height: 84px; padding: 9px 10px 10px; border: 1px solid #cadcdb; border-radius: 12px; background: #ffffff; box-shadow: 0 4px 12px rgba(0, 20, 20, 0.05); }
+.cartaoDaLinha { display: flex; flex-direction: column; gap: 7px; box-sizing: border-box; width: var(--largura-do-cartao, 124px); height: 85px; padding: 9px 10px 10px; border: 1px solid #cadcdb; border-radius: 12px; background: #ffffff; box-shadow: 0 4px 12px rgba(0, 20, 20, 0.05); text-align: left; }
+.cartaoGrupo { font: inherit; color: inherit; cursor: pointer; transition: border-color 140ms ease; }
+.cartaoGrupo:hover { border-color: #8ea3a3; }
+.cartaoGrupo:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.cartaoGrupo .cartaoTitulo { cursor: pointer; }
+.maisTarefas { padding: 1px 6px; border-radius: 6px; color: #003333; background: #e3eeee; font-size: 11px; font-style: normal; font-weight: 600; line-height: 14.9px; }
+.listaDoGrupo { z-index: 60; box-sizing: border-box; width: 260px; max-height: 320px; padding: 8px; overflow-y: auto; border: 1px solid #cadcdb; border-radius: 14px; color: #003333; background: #ffffff; box-shadow: 0 12px 32px rgba(0, 20, 20, 0.16); }
+.listaDoGrupo p { margin: 0; padding: 4px 8px 8px; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.listaDoGrupo ul { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.listaDoGrupo li button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: 9px; color: #003333; background: transparent; font-size: 13px; font-weight: 600; line-height: 17.6px; text-align: left; cursor: pointer; transition: background-color 140ms ease; }
+.listaDoGrupo li button:hover { background: #eff9f9; }
+.listaDoGrupo li button:focus-visible { outline: 2px solid #007c5f; outline-offset: -2px; }
+.listaDoGrupo li time { flex: none; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 12px; font-weight: 500; line-height: 14.2px; }
+.listaDoGrupo li span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.listaDoGrupo li svg { flex: none; color: #007c5f; }
 .cartaoProximo { border: 1.5px solid #00af88; padding: 8.5px 9.5px 9.5px; }
 .cartaoFeito { border-color: #bfe6d8; background: #e3f5ef; box-shadow: none; }
 .cartaoPrazo { display: flex; align-items: center; justify-content: space-between; height: 15px; }
@@ -182,6 +210,7 @@
 .itemDoCelular { display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: center; gap: 8px; }
 .itemDoCelular time { color: #596e6e; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 12px; font-weight: 500; line-height: 14.2px; }
 .cartaoCelular { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid #cadcdb; border-radius: 14px; background: #ffffff; }
+.cartaoCelular > div > svg { flex: none; }
 .cartaoCelular > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .cartaoCelular .cartaoTitulo { font-size: 14px; line-height: 17px; -webkit-line-clamp: 3; line-clamp: 3; }
 .cartaoCelular small { color: #596e6e; font-size: 12px; line-height: 16.2px; }

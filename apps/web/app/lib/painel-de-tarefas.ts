@@ -79,43 +79,32 @@ export function faixaDaSemana(dia: string, itens: readonly Pick<OcorrenciaDeTare
 
 // ---------------------------------------------------------------- linha do tempo
 
-export type EixoDoDia = { inicio: number; fim: number; marcas: number[] };
-
-/** As horas do eixo: de 06:00 a 18:00 por padrão, esticadas para caber a tarefa mais cedo ou mais tarde; marcas de 2 em 2 horas, nas horas pares. */
-export function eixoDoDia(horas: readonly number[]): EixoDoDia {
-  const menor = horas.length ? Math.min(...horas) : 6;
-  const maior = horas.length ? Math.max(...horas) : 18;
-  const inicio = Math.min(6, Math.floor(menor / 2) * 2);
-  const fim = Math.max(18, Math.ceil(maior / 2) * 2);
-  const marcas: number[] = [];
-  for (let h = inicio + 2; h <= fim; h += 2) marcas.push(h);
-  return { inicio, fim, marcas };
-}
+/** A escala fixa da linha do tempo: do começo ao fim do expediente, com marcas de 2 em 2 horas. Tarefa fora dela fica encostada na borda. */
+export const ESCALA_DO_DIA = { inicio: 6, fim: 20, marcas: [6, 8, 10, 12, 14, 16, 18, 20] as readonly number[] } as const;
 
 /** "14:30" → 14,5. */
 export const horaEmDecimal = (relogio: string): number => Number(relogio.slice(0, 2)) + Number(relogio.slice(3, 5)) / 60;
 
-export type CartaoNaLinha = { id: string; esquerda: number; faixa: number };
+export type GrupoNaLinha = { ids: string[]; esquerda: number; hora: number };
 
 /**
- * Onde cada cartão fica na linha da pessoa: o lado direito do cartão acaba na hora dele (o prazo, ou a conclusão), preso às bordas, e o
- * que se sobrepõe desce para a faixa de baixo, para nenhum cartão cobrir outro.
+ * Os cartões da linha de uma pessoa: cada tarefa começa na hora dela (presa às bordas da escala fixa) e a linha nunca cresce na vertical.
+ * As que se sobrepõem (ou ficam coladas, a menos de `folga`) viram um grupo só, que mostra a hora da primeira.
  */
-export function posicionarNaLinha(
+export function agruparNaLinha(
   cartoes: readonly { id: string; hora: number }[],
-  { largura, eixo, larguraDoCartao, folga }: { largura: number; eixo: EixoDoDia; larguraDoCartao: number; folga: number },
-): CartaoNaLinha[] {
-  const horasNoEixo = eixo.fim - eixo.inicio;
-  const colocados = [...cartoes]
-    .sort((a, b) => a.hora - b.hora)
-    .map((c) => ({ id: c.id, esquerda: Math.min(Math.max(((c.hora - eixo.inicio) / horasNoEixo) * largura - larguraDoCartao, 0), Math.max(0, largura - larguraDoCartao)) }));
-  const fimDaFaixa: number[] = [];
-  return colocados.map((c) => {
-    let faixa = fimDaFaixa.findIndex((fim) => c.esquerda >= fim + folga);
-    if (faixa === -1) faixa = fimDaFaixa.length;
-    fimDaFaixa[faixa] = c.esquerda + larguraDoCartao;
-    return { id: c.id, esquerda: c.esquerda, faixa };
-  });
+  { largura, larguraDoCartao, folga }: { largura: number; larguraDoCartao: number; folga: number },
+): GrupoNaLinha[] {
+  const horasNaEscala = ESCALA_DO_DIA.fim - ESCALA_DO_DIA.inicio;
+  const maximo = Math.max(0, largura - larguraDoCartao);
+  const grupos: GrupoNaLinha[] = [];
+  for (const c of [...cartoes].sort((x, y) => x.hora - y.hora || x.id.localeCompare(y.id))) {
+    const esquerda = Math.min(Math.max(((c.hora - ESCALA_DO_DIA.inicio) / horasNaEscala) * largura, 0), maximo);
+    const ultimo = grupos[grupos.length - 1];
+    if (ultimo && esquerda < ultimo.esquerda + larguraDoCartao + folga) ultimo.ids.push(c.id);
+    else grupos.push({ ids: [c.id], esquerda, hora: c.hora });
+  }
+  return grupos;
 }
 
 // ---------------------------------------------------------------- quadro e seleção

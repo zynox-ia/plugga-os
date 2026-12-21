@@ -6,8 +6,8 @@ import {
   destaqueDoPrazo,
   listaEmPortugues,
   mensagemDeErro,
-  paraConcluir,
   proximaDaTarefa,
+  categoriasParaEscolher,
   quemConcluiu,
   resumoDaTarefa,
   SELO_DA_SITUACAO,
@@ -82,13 +82,6 @@ describe("tarefas do Financeiro: textos dos detalhes e da concluída", () => {
     assert.equal(SELO_DA_SITUACAO.concluida.tom, "concluida");
   });
 
-  it("para concluir: resultado, evidência ou os dois", () => {
-    assert.equal(paraConcluir({ exigeResultado: true, exigeEvidencia: true }), "Resultado e evidência");
-    assert.equal(paraConcluir({ exigeResultado: true, exigeEvidencia: false }), "Resultado");
-    assert.equal(paraConcluir({ exigeResultado: false, exigeEvidencia: true }), "Evidência");
-    assert.equal(paraConcluir({ exigeResultado: false, exigeEvidencia: false }), "—");
-  });
-
   it("quem concluiu: a pessoa, o sistema ou ninguém", () => {
     const base = { em: "2026-12-21T20:42:00.000Z", resultado: null, evidencias: [], checklist: [] };
     assert.equal(quemConcluiu({ ...base, por: { id: "x", nome: "Fulana" }, automatica: false }), "Por Fulana");
@@ -103,5 +96,21 @@ describe("tarefas do Financeiro: textos dos detalhes e da concluída", () => {
     assert.equal(listaEmPortugues(["a", "b", "c"]), "a, b e c");
     assert.equal(mensagemDeErro("dê um nome à tarefa."), "Dê um nome à tarefa.");
     assert.equal(mensagemDeErro(undefined), undefined);
+  });
+});
+
+describe("campo de categoria", () => {
+  const usadas = ["Fiscal", "Cobrança", "Bancos"];
+  it("sem nada digitado: Sem categoria e todas as já usadas", () => {
+    assert.deepEqual(categoriasParaEscolher(usadas, ""), [{ tipo: "sem", categoria: "" }, ...usadas.map((categoria) => ({ tipo: "existente", categoria }))]);
+  });
+  it("digitando: só as que combinam (sem diferença de maiúscula ou acento) e, se o nome é novo, Criar categoria", () => {
+    assert.deepEqual(categoriasParaEscolher(usadas, "cobranca"), [{ tipo: "existente", categoria: "Cobrança" }]);
+    assert.deepEqual(categoriasParaEscolher(usadas, "Folha  de pagamento "), [{ tipo: "criar", categoria: "Folha de pagamento" }]);
+    assert.deepEqual(categoriasParaEscolher(usadas, "ban"), [{ tipo: "existente", categoria: "Bancos" }, { tipo: "criar", categoria: "ban" }]);
+  });
+  it("sem nenhuma categoria usada, o primeiro nome digitado já pode ser criado", () => {
+    assert.deepEqual(categoriasParaEscolher([], ""), [{ tipo: "sem", categoria: "" }]);
+    assert.deepEqual(categoriasParaEscolher([], "Fiscal"), [{ tipo: "criar", categoria: "Fiscal" }]);
   });
 });

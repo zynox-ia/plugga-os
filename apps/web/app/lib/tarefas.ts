@@ -209,13 +209,13 @@ export function previaDoRascunho(r: RascunhoDeTarefa, hoje: string): string[] {
 export type ProblemasDoRascunho = Partial<Record<"titulo" | "empresa" | "responsavelId" | "substitutoId" | "data" | "inicio" | "dias" | "diaDoMes" | "exigeEvidencia", string>>;
 
 /** Confere o rascunho e monta o corpo de `POST /tarefas/:departamento`; a API confere de novo. */
-export function corpoDaNovaTarefa(r: RascunhoDeTarefa, hoje: string): { problemas: ProblemasDoRascunho; corpo: CriarTarefa | null } {
+export function corpoDaNovaTarefa(r: RascunhoDeTarefa, hoje: string, { semExigencias = false }: { semExigencias?: boolean } = {}): { problemas: ProblemasDoRascunho; corpo: CriarTarefa | null } {
   const problemas: ProblemasDoRascunho = {};
   if (!r.titulo.trim()) problemas.titulo = "dê um nome à tarefa.";
   if (!r.empresa) problemas.empresa = "escolha a empresa.";
   if (!r.responsavelId) problemas.responsavelId = "escolha o responsável.";
   if (r.substitutoId && r.substitutoId === r.responsavelId) problemas.substitutoId = "o substituto precisa ser outra pessoa.";
-  if (!r.exigeEvidencia && !r.exigeResultado) problemas.exigeEvidencia = "marque ao menos um: evidência ou resultado.";
+  if (!semExigencias && !r.exigeEvidencia && !r.exigeResultado) problemas.exigeEvidencia = "marque ao menos um: evidência ou resultado.";
   if (r.tipo === "unica") {
     if (!r.data) problemas.data = "informe a data (dd/mm/aaaa).";
     else if (r.data < hoje) problemas.data = "a data não pode estar no passado.";
@@ -233,8 +233,9 @@ export function corpoDaNovaTarefa(r: RascunhoDeTarefa, hoje: string): { problema
     substitutoId: r.substitutoId || null,
     categoria: r.categoria.trim() || null,
     horarioLimite: r.horarioLimite,
-    exigeEvidencia: r.exigeEvidencia,
-    exigeResultado: r.exigeResultado,
+    // No Financeiro concluir é sempre um clique: a tarefa não pede resultado nem evidência.
+    exigeEvidencia: semExigencias ? false : r.exigeEvidencia,
+    exigeResultado: semExigencias ? false : r.exigeResultado,
     instrucoes: r.instrucoes.map((i) => i.trim()).filter(Boolean),
   };
   const corpo: CriarTarefa = r.tipo === "unica" ? { tipo: "unica", ...base, data: r.data } : { tipo: "recorrente", ...base, regra: regraDoRascunho(r)!, inicio: r.inicio };

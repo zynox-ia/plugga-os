@@ -1,7 +1,7 @@
 "use client";
 
 import type { EmpresaDaTarefa, OpcoesDeTarefasResposta, Tarefa } from "@plugga/shared";
-import { Building2, Calendar, Clock, FileText, GripVertical, History, ListTodo, Plus, Tag, User, Users, X } from "lucide-react";
+import { Building2, Calendar, Clock, FileText, GripVertical, History, ListTodo, Plus, User, Users, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 
 import {
@@ -18,6 +18,7 @@ import { mensagemDeErro, RECORRENCIA_NO_CAMPO, textoDaPrevia } from "../../../li
 import { CampoDeSelecao, CampoDeTexto, estilosDoModal as m, ModalPadrao } from "../../clientes/base/modal-padrao";
 import { criarTarefa } from "../../tarefas/envios";
 import { CampoDeData } from "../../ui/campo-de-data";
+import { CampoDeCategoria } from "./campo-de-categoria";
 import estilos from "./nova-tarefa-modal.module.css";
 
 const SEM = "sem";
@@ -26,14 +27,6 @@ const DIAS_UTEIS = [[1, "seg"], [2, "ter"], [3, "qua"], [4, "qui"], [5, "sex"]] 
 const MAX_ITENS = 20;
 
 type ItemDoChecklist = { chave: number; texto: string };
-
-/** Uma opção da pergunta "Para concluir, pedir": a caixa inteira liga e desliga. */
-function Interruptor({ rotulo, ligado, aoMudar, erro, desabilitado }: { rotulo: string; ligado: boolean; aoMudar: (ligado: boolean) => void; erro: boolean; desabilitado: boolean }) {
-  return <button type="button" role="switch" aria-checked={ligado} className={estilos.interruptor} data-erro={erro ? "true" : undefined} disabled={desabilitado} onClick={() => aoMudar(!ligado)}>
-    <span>{rotulo}</span>
-    <span className={estilos.trilho} aria-hidden="true"><i /></span>
-  </button>;
-}
 
 /** O checklist da tarefa: itens que viram as caixas do Concluir. Arrastar (ou ↑ ↓ na alça) muda a ordem; Enter adiciona. */
 function ChecklistDaTarefa({ id, aoMudar, desabilitado }: { id: string; aoMudar: (itens: string[]) => void; desabilitado: boolean }) {
@@ -129,8 +122,7 @@ export function NovaTarefaModal({ opcoes, hoje, aoCancelar, aoCriar }: {
   const [enviando, setEnviando] = useState(false);
   const mudar = (parcial: Partial<RascunhoDeTarefa>) => {
     setR((x) => ({ ...x, ...parcial }));
-    // O erro "marque ao menos um" é dos dois interruptores: mexer em qualquer um o tira.
-    setErros((e) => { const resto = { ...e }; for (const k of Object.keys(parcial)) delete resto[(k === "exigeResultado" ? "exigeEvidencia" : k) as keyof ProblemasDoRascunho]; return resto; });
+    setErros((e) => { const resto = { ...e }; for (const k of Object.keys(parcial)) delete resto[k as keyof ProblemasDoRascunho]; return resto; });
   };
   const e = (campo: keyof ProblemasDoRascunho) => mensagemDeErro(erros[campo]);
 
@@ -139,7 +131,6 @@ export function NovaTarefaModal({ opcoes, hoje, aoCancelar, aoCriar }: {
   const pessoas = opcoes.pessoas.map((p) => ({ value: p.id, label: p.nome, icone: User }));
   const substitutos = [{ value: SEM, label: "Sem substituto", icone: Users }, ...opcoes.pessoas.filter((p) => p.id !== r.responsavelId).map((p) => ({ value: p.id, label: p.nome, icone: Users }))];
   const empresas = (["plugga", "waze", "ambas"] as const).map((v) => ({ value: v, label: ROTULO_DA_EMPRESA_DA_TAREFA[v], icone: Building2 }));
-  const categorias = [{ value: SEM, label: "Sem categoria", icone: Tag }, ...opcoes.categorias.map((c) => ({ value: c, label: c, icone: Tag }))];
   const horarios = HORARIOS_LIMITE.map((h) => ({ value: h, label: horarioLimiteDaPessoa(h, hoje), icone: Clock }));
   const repeticoes = recorrenciasDaTela.map((v) => ({ value: v, label: RECORRENCIA_NO_CAMPO[v], icone: History }));
   const campoDeData = recorrente ? "inicio" : "data";
@@ -148,7 +139,7 @@ export function NovaTarefaModal({ opcoes, hoje, aoCancelar, aoCriar }: {
   async function criar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     if (enviando) return;
-    const { problemas, corpo } = corpoDaNovaTarefa(r, hoje);
+    const { problemas, corpo } = corpoDaNovaTarefa(r, hoje, { semExigencias: true });
     setErros(problemas); setFalha(null);
     if (!corpo) { setFalha("Confira os campos destacados."); return; }
     setEnviando(true);
@@ -220,17 +211,7 @@ export function NovaTarefaModal({ opcoes, hoje, aoCancelar, aoCriar }: {
       <div className={estilos.dupla}>
         <CampoDeSelecao id={`${id}-empresa`} rotulo="Empresa" icone={Building2} opcoes={empresas} valor={r.empresa} placeholder="Selecione a empresa" desabilitado={enviando} erro={e("empresa") ?? null}
           aoMudar={(v) => mudar({ empresa: v as EmpresaDaTarefa })} />
-        <CampoDeSelecao id={`${id}-categoria`} rotulo="Categoria" icone={Tag} opcoes={categorias} valor={r.categoria || SEM} desabilitado={enviando || opcoes.categorias.length === 0}
-          aoMudar={(v) => mudar({ categoria: v === SEM ? "" : v })} />
-      </div>
-
-      <div role="group" aria-labelledby={`${id}-pedir`} className={estilos.grupo}>
-        <span id={`${id}-pedir`} className={estilos.rotulo}>Para concluir, pedir</span>
-        <div className={estilos.dupla}>
-          <Interruptor rotulo="Resultado" ligado={r.exigeResultado} erro={Boolean(erros.exigeEvidencia)} desabilitado={enviando} aoMudar={(ligado) => mudar({ exigeResultado: ligado })} />
-          <Interruptor rotulo="Evidência" ligado={r.exigeEvidencia} erro={Boolean(erros.exigeEvidencia)} desabilitado={enviando} aoMudar={(ligado) => mudar({ exigeEvidencia: ligado })} />
-        </div>
-        {e("exigeEvidencia") ? <span className={m.erro} role="alert">{e("exigeEvidencia")}</span> : null}
+        <CampoDeCategoria id={`${id}-categoria`} valor={r.categoria} existentes={opcoes.categorias} desabilitado={enviando} aoMudar={(categoria) => mudar({ categoria })} />
       </div>
 
       <ChecklistDaTarefa id={id} desabilitado={enviando} aoMudar={(instrucoes) => mudar({ instrucoes })} />

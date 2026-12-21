@@ -68,15 +68,24 @@ test("o checklist salvo põe a tarefa em Em andamento e desmarcar tudo a devolve
   await andamento.getByRole("button", { name: "Baixar o extrato" }).click();
   await expect(coluna(page, "A fazer").getByRole("article", { name: titulo })).toBeVisible(DEPOIS);
 
-  // Concluir pelo menu do card, com o resultado que a tarefa pede.
+  // Concluir é um clique: pelo menu do card, sem janela, sem resultado nem evidência (a tarefa foi criada pedindo os dois, como as antigas).
   await coluna(page, "A fazer").getByRole("article", { name: titulo }).getByRole("button", { name: `Ações de ${titulo}` }).click();
   await page.getByRole("menuitem", { name: "Concluir tarefa" }).click();
-  const janela = page.getByRole("dialog", { name: "Concluir tarefa" });
-  await janela.getByRole("checkbox", { name: "Baixar o extrato" }).check({ force: true });
-  await janela.getByRole("checkbox", { name: "Conferir os valores" }).check({ force: true });
-  await janela.getByLabel(/^Resultado/).fill("Conferido (sintético)");
-  await janela.getByRole("button", { name: /Concluir tarefa/ }).last().click();
-  await expect(page.getByRole("status").filter({ hasText: "Tarefa concluída" })).toBeVisible(DEPOIS);
+  await expect(page.getByRole("dialog", { name: "Concluir tarefa" })).toHaveCount(0);
+  const aviso = page.getByRole("status").filter({ hasText: "Tarefa concluída" });
+  await expect(aviso).toBeVisible(DEPOIS);
+  await expect(coluna(page, "Concluídas").getByRole("article", { name: titulo })).toBeVisible(DEPOIS);
+  const concluida = await ocorrenciaDe(page, titulo) as Ocorrencia & { conclusao: { resultado: string | null; evidencias: unknown[] } };
+  expect(concluida.conclusao).toMatchObject({ resultado: null, evidencias: [] });
+
+  // Clique por engano: o Desfazer devolve a tarefa ao A fazer.
+  await aviso.getByRole("button", { name: "Desfazer" }).click();
+  await expect(coluna(page, "A fazer").getByRole("article", { name: titulo })).toBeVisible(DEPOIS);
+  await expect(coluna(page, "Concluídas").getByRole("article", { name: titulo })).toHaveCount(0, DEPOIS);
+
+  // Concluir de novo, agora pelos Detalhes: um clique no botão Concluir e a janela fecha.
+  await coluna(page, "A fazer").getByRole("button", { name: titulo, exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Concluir", exact: true }).click();
   await expect(coluna(page, "Concluídas").getByRole("article", { name: titulo })).toBeVisible(DEPOIS);
 });
 
@@ -131,4 +140,35 @@ test("a seleção do quadro troca o responsável das tarefas escolhidas", async 
   await barra.getByRole("button", { name: "Aplicar" }).click();
   await expect(page.getByRole("status").filter({ hasText: /passaram para/ })).toBeVisible(DEPOIS);
   for (const titulo of titulos) expect((await ocorrenciaDe(page, titulo)).responsavel.id).toBe(para.id);
+});
+
+test("Nova tarefa não pede resultado nem evidência, e a categoria nasce no próprio campo", async ({ page }) => {
+  await bloquearTerceiros(page);
+  const titulo = novoTitulo("Nova pela janela");
+  const categoria = `E2E Categoria ${Date.now().toString(36).toUpperCase()}`;
+  await page.goto("/financeiro/tarefas");
+  await page.getByRole("button", { name: "Nova tarefa" }).click();
+  const janela = page.getByRole("dialog", { name: "Nova tarefa" });
+  await expect(janela).toBeVisible();
+  await expect(janela.getByText("Para concluir, pedir")).toHaveCount(0);
+  await expect(janela.getByRole("switch")).toHaveCount(0);
+  await janela.getByLabel("Nome da tarefa").fill(titulo);
+  await janela.getByRole("combobox", { name: "Responsável" }).click();
+  await page.getByRole("option").first().click();
+  await janela.getByRole("combobox", { name: "Empresa" }).click();
+  await page.getByRole("option", { name: "Plugga", exact: true }).click();
+  // A categoria nova: digita o nome e escolhe "Criar categoria".
+  const campo = janela.getByRole("combobox", { name: "Categoria" });
+  await campo.fill(categoria);
+  await page.getByRole("option", { name: `Criar categoria “${categoria}”` }).click();
+  await expect(campo).toHaveValue(categoria);
+  await janela.getByRole("button", { name: "Criar tarefa" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Tarefa criada" })).toBeVisible(DEPOIS);
+  const o = (await ocorrenciaDe(page, titulo)) as Ocorrencia & { categoria: string | null; exigeResultado: boolean; exigeEvidencia: boolean };
+  expect(o).toMatchObject({ categoria, exigeResultado: false, exigeEvidencia: false });
+  // A categoria nova passa a ser oferecida como já usada.
+  await page.reload();
+  await page.getByRole("button", { name: "Nova tarefa" }).click();
+  await page.getByRole("dialog", { name: "Nova tarefa" }).getByRole("combobox", { name: "Categoria" }).click();
+  await expect(page.getByRole("option", { name: categoria, exact: true })).toBeVisible();
 });

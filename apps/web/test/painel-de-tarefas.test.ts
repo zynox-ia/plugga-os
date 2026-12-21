@@ -6,11 +6,11 @@ import {
   alternarNaSelecao,
   colunasDoQuadro,
   contagemRegressiva,
-  eixoDoDia,
+  ESCALA_DO_DIA,
+  agruparNaLinha,
   equipeDeHoje,
   faixaDaSemana,
   fracaoQuePassou,
-  posicionarNaLinha,
   proximaTarefa,
   resumoDoDia,
   rotuloDaSelecao,
@@ -62,20 +62,35 @@ describe("a tela de Tarefas do Financeiro", () => {
     assert.deepEqual(faixa.map((d) => d.pontos), [4, 1, 0, 0, 0, 1]);
   });
 
-  it("o eixo é 06 a 18 e estica para caber o que passa dele", () => {
-    assert.deepEqual(eixoDoDia([8, 14, 18]), { inicio: 6, fim: 18, marcas: [8, 10, 12, 14, 16, 18] });
-    assert.deepEqual(eixoDoDia([5.5, 19.2]), { inicio: 4, fim: 20, marcas: [6, 8, 10, 12, 14, 16, 18, 20] });
+  it("a escala é fixa, das 06:00 às 20:00, de 2 em 2 horas", () => {
+    assert.deepEqual([ESCALA_DO_DIA.inicio, ESCALA_DO_DIA.fim], [6, 20]);
+    assert.deepEqual([...ESCALA_DO_DIA.marcas], [6, 8, 10, 12, 14, 16, 18, 20]);
   });
 
-  it("na linha, o cartão acaba na hora dele; o que se sobrepõe desce de faixa", () => {
-    const eixo = eixoDoDia([]);
-    const r = posicionarNaLinha([{ id: "a", hora: 14 }, { id: "b", hora: 14 }, { id: "c", hora: 18 }], { largura: 912, eixo, larguraDoCartao: 143, folga: 8 });
-    assert.equal(r.find((x) => x.id === "a")!.faixa, 0);
-    assert.equal(r.find((x) => x.id === "b")!.faixa, 1);
-    assert.equal(r.find((x) => x.id === "c")!.faixa, 0);
-    assert.equal(r.find((x) => x.id === "a")!.esquerda, (8 / 12) * 912 - 143);
-    // O cartão das 06:00 não sai pela esquerda.
-    assert.equal(posicionarNaLinha([{ id: "z", hora: 6 }], { largura: 912, eixo, larguraDoCartao: 143, folga: 8 })[0]!.esquerda, 0);
+  it("na linha, cada cartão começa na hora dele e o que se sobrepõe vira um grupo só, com a hora do primeiro", () => {
+    const opcoes = { largura: 912, larguraDoCartao: 124, folga: 4 };
+    const g = agruparNaLinha([{ id: "c", hora: 18 }, { id: "a", hora: 14 }, { id: "b", hora: 14.5 }, { id: "d", hora: 16 }], opcoes);
+    assert.deepEqual(g.map((x) => x.ids), [["a", "b"], ["d"], ["c"]]);
+    assert.equal(g[0]!.hora, 14);
+    assert.equal(g[0]!.esquerda, (8 / 14) * 912);
+    // Cartões a 2 h um do outro cabem lado a lado, sem se juntar.
+    assert.equal(agruparNaLinha([{ id: "a", hora: 14 }, { id: "b", hora: 16 }, { id: "c", hora: 18 }], opcoes).length, 3);
+  });
+
+  it("fora da escala o cartão fica encostado na borda; 20:00 e 23:59 caem juntos na borda direita", () => {
+    const opcoes = { largura: 912, larguraDoCartao: 124, folga: 4 };
+    assert.equal(agruparNaLinha([{ id: "z", hora: 0.98 }], opcoes)[0]!.esquerda, 0);
+    const g = agruparNaLinha([{ id: "a", hora: 20 }, { id: "b", hora: 23.98 }], opcoes);
+    assert.equal(g.length, 1);
+    assert.equal(g[0]!.esquerda, 912 - 124);
+    assert.deepEqual(g[0]!.ids, ["a", "b"]);
+  });
+
+  it("muitas tarefas no mesmo horário continuam um grupo só (a linha não cresce)", () => {
+    const muitas = Array.from({ length: 9 }, (_, i) => ({ id: "t" + i, hora: 0.98 }));
+    const g = agruparNaLinha(muitas, { largura: 912, larguraDoCartao: 124, folga: 4 });
+    assert.equal(g.length, 1);
+    assert.equal(g[0]!.ids.length, 9);
   });
 
   it("quatro colunas: atrasadas, a fazer, em andamento e concluídas, cada uma na sua ordem", () => {
