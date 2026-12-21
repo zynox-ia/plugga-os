@@ -27,8 +27,10 @@
 
 /* ---------- Botões ---------- */
 .botao { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 20px; border-radius: 12px; font: 600 14px/20px var(--font-base), sans-serif; white-space: nowrap; cursor: pointer; transition: background-color 160ms ease; }
-.primario { border: 0; color: #ffffff; background: var(--degrade); box-shadow: 0 4px 12px rgba(0, 20, 20, 0.1); }
-.primario:hover:not(:disabled) { background: #03654d; }
+.primario { position: relative; isolation: isolate; border: 0; color: #ffffff; background: var(--degrade); box-shadow: 0 4px 12px rgba(0, 20, 20, 0.1); }
+/* O mesmo hover do "Novo lead" do CRM: escurece o próprio degradê. A camada de baixo troca de opacidade, porque degradê não anima. */
+.primario::before { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(90deg, #003333 0%, #00af88 100%); opacity: 0; transition: opacity 160ms ease; content: ""; }
+.primario:hover:not(:disabled)::before { opacity: 1; }
 .secundario { border: 1px solid var(--c-linha); color: var(--c-tinta); background: #ffffff; }
 .secundario:hover:not(:disabled) { background: #eff9f9; }
 .perigo { border: 0; color: #ffffff; background: linear-gradient(90deg, #ad0003 0%, #880002 100%); box-shadow: 0 4px 12px rgba(180, 35, 24, 0.18); }
