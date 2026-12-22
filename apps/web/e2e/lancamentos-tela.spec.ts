@@ -104,7 +104,7 @@ test("selecionar e mudar o responsável de várias despesas de uma vez", async (
   await barra.getByRole("combobox", { name: "Ação em lote" }).click();
   await page.getByRole("option", { name: "Mudar responsável" }).click();
   await barra.getByRole("combobox", { name: "Novo responsável" }).click();
-  await page.getByRole("option", { name: pessoa.nome }).click();
+  await page.getByRole("option", { name: pessoa.nome, exact: true }).click();
   await barra.getByRole("button", { name: "Aplicar" }).click();
   await expect(page.getByRole("status").filter({ hasText: /2 lançamentos passaram para/ })).toBeVisible();
   for (const l of [a, b]) {

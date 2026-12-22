@@ -4,8 +4,8 @@ import type { Activity, Deal, Pipeline, PipelinePeopleResponse } from "@plugga/s
 // IP sintético próprio: as mutações deste spec têm o seu balde no limite da API.
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.251" } });
 
-// Os workers rodam em paralelo: só o relógio repetiria o nome do pipeline.
-const marca = `${Date.now()}-${Math.floor(Math.random() * 10_000)}`;
+// Os workers rodam em paralelo e cada um prepara os dados: a marca não pode coincidir entre eles.
+const marca = crypto.randomUUID().slice(0, 13);
 const TITULO_ATRASADA = `Ligar E2E ${marca}`;
 const TITULO_FUTURA = `Visita E2E ${marca}`;
 const NEGOCIO = `Negócio agenda E2E ${marca}`;

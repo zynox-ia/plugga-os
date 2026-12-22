@@ -15,7 +15,8 @@ const expect = expectPadrao.configure({ timeout: 15_000 });
 test.describe.configure({ timeout: 120_000 });
 
 const origem = (baseURL: string) => ({ origin: new URL(baseURL).origin });
-const diaEm = (dias: number) => new Date(Date.now() + dias * 86_400_000).toISOString().slice(0, 10);
+// O dia de Manaus, como a API confere: à noite, o dia UTC já é o seguinte.
+const diaEm = (dias: number) => new Date(Date.now() + dias * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Manaus" });
 
 /** PDF mínimo, com cabeçalho e fim: a API confere o tipo pelo conteúdo. */
 const PDF_SINTETICO = Buffer.from(["%PDF-1.4", "% comprovante sintetico", "1 0 obj << >> endobj", "trailer << >>", "%%EOF", ""].join("\n"));

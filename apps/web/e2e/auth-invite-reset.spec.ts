@@ -20,7 +20,7 @@ test.describe("Auth — invite accept and password reset", () => {
 
   test("an invalid invite token shows a generic error, not a crash", async ({ page }) => {
     await page.goto("/auth/accept-invite?token=not-a-real-token-at-all-0000000000");
-    await page.getByLabel("Nova senha").fill("a-perfectly-fine-password-1");
+    await page.getByLabel("Nova senha", { exact: true }).fill("a-perfectly-fine-password-1");
     await page.getByLabel("Confirmar senha").fill("a-perfectly-fine-password-1");
     await page.getByRole("button", { name: "Definir senha e continuar" }).click();
 
@@ -43,7 +43,7 @@ test.describe("Auth — invite accept and password reset", () => {
 
   test("an invalid reset token shows a generic error", async ({ page }) => {
     await page.goto("/auth/reset?token=not-a-real-reset-token-000000000000");
-    await page.getByLabel("Nova senha").fill("a-perfectly-fine-password-1");
+    await page.getByLabel("Nova senha", { exact: true }).fill("a-perfectly-fine-password-1");
     await page.getByLabel("Confirmar senha").fill("a-perfectly-fine-password-1");
     await page.getByRole("button", { name: "Redefinir senha" }).click();
 

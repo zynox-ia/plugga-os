@@ -31,6 +31,8 @@
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 260px;
+  /* A linha tem a altura do quadro: sem isso a coluna cresce com os cartões na build de produção e a rolagem interna some. */
+  grid-template-rows: minmax(0, 1fr);
   gap: 16px;
   width: 100%;
   min-width: 0;
