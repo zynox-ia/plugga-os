@@ -24,7 +24,8 @@ test.beforeAll(async ({ request, baseURL }) => {
   const pessoas: PipelinePeopleResponse = await (await request.get("/api/pipelines/pessoas?companyId=plugga")).json();
   responsavelId = pessoas.people[0]!.id;
   pipeline = await criar(request, baseURL!, "/api/pipelines", {
-    companyId: "plugga", name: `Agenda de atividades E2E ${marca}`, description: null,
+    // O nome nasce aqui: o mesmo worker pode rodar este beforeAll mais de uma vez com o módulo já carregado.
+    companyId: "plugga", name: `Agenda de atividades E2E ${crypto.randomUUID().slice(0, 13)}`, description: null,
     valueLabel: "Investimento", color: "#0077FF", wonLabel: "Ganho", lostLabel: "Perdido",
     stages: [{ name: "Entrada", color: "#0077FF", staleAfterDays: null, asksClientConversion: false }], tags: [], lossReasons: [], members: [],
   });

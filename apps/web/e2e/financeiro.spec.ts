@@ -83,7 +83,11 @@ test("cobrança repetida: uma por cliente e competência, e a repetida oferece a
     await nova.getByLabel("Valor").fill("264000");
     await nova.getByRole("textbox", { name: /Vencimento/ }).fill(new Date(Date.now() + 15 * 86_400_000).toLocaleDateString("pt-BR", { timeZone: "America/Manaus" }));
     await escolher(page, nova, /^Empresa/, "Waze Energia");
-    await nova.getByLabel(/^Cliente/).fill(nomeDoCliente.slice(0, 40));
+    // O seletor devolve o foco à Empresa depois de fechar; digitar antes disso perde o foco do Cliente e a lista não abre.
+    await expect(nova.getByRole("combobox", { name: /^Empresa/ })).toBeFocused();
+    const campoDoCliente = nova.getByLabel(/^Cliente/);
+    await campoDoCliente.fill(nomeDoCliente.slice(0, 40));
+    await campoDoCliente.click();
     await page.getByLabel("Clientes encontrados").getByRole("button").first().click();
     await escolher(page, nova, /^Categoria/);
     await nova.getByLabel("Descrição").fill(descricao);
