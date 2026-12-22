@@ -323,3 +323,24 @@ test("não existe botão de ajustes ao lado do filtro de empresa, em nenhuma vis
     }
   }
 });
+
+test("quem só tem a tela Centro de custo não vê Ver detalhes, Baixar comprovante nem Ver nota fiscal (a API responderia 403)", async ({ page }) => {
+  // A página é do admin; só o que o navegador lê em /me muda, e é dele que o menu tira o acesso.
+  await page.route("**/api/auth/me", async (rota) => {
+    const resposta = await rota.fetch();
+    const eu = (await resposta.json()) as Record<string, unknown>;
+    await rota.fulfill({ response: resposta, json: { ...eu, acesso: { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "gerente", telas: ["financeiro.centro-de-custo"] }] } } });
+  });
+  for (const aba of ["entradas", "saidas"]) {
+    const janela = await abrirAba(page, aba);
+    // As linhas estão lá (o teste não pode passar numa aba vazia).
+    await expectar(janela.getByText(/^[1-9]\d* (entradas?|saídas?)$/)).toBeVisible();
+    await expectar(janela.getByRole("button", { name: /^Ver detalhes/ })).toHaveCount(0);
+    for (const botao of await janela.getByRole("button", { name: /^Ações de/ }).all()) {
+      await botao.click();
+      await expect(page.getByRole("menuitem", { name: /Ver detalhes|Baixar comprovante|Ver nota fiscal/ })).toHaveCount(0);
+      await page.keyboard.press("Escape");
+    }
+  }
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});

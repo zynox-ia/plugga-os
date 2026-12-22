@@ -22,7 +22,8 @@ export type LinhaDeConta = {
   valor: string;
   situacao: SituacaoDaLinha;
   itens: ItemDoMenu[];
-  aoVer: () => void;
+  /** Nulo sem acesso ao lançamento (a API recusaria). */
+  aoVer?: (() => void) | undefined;
 };
 
 export type AvisoDaAba = { texto: string; tom: "ok" | "erro" };

@@ -153,12 +153,12 @@ export function DetalhesDoProjetoJanela({ projetoId, abaInicial = "visao-geral",
   // ---------------------------------------------------------------- linhas das abas
   const linhasDeEntradas: LinhaDeConta[] = useMemo(() => (p ? entradasDaLista(p.entradas).map((e: EntradaDoProjeto) => ({
     id: e.id, titulo: e.descricao, apoio: e.codigo, apoioNoCelular: diaLegivel(e.vencimento), vencimento: e.vencimento, valor: e.valor,
-    situacao: situacaoDaConta("entrada", e, hoje), itens: itensDaEntrada(e, pode, efeitos), aoVer: acaoDeVerEntrada(e, efeitos),
+    situacao: situacaoDaConta("entrada", e, hoje), itens: itensDaEntrada(e, pode, efeitos), aoVer: pode.receber ? acaoDeVerEntrada(e, efeitos) : undefined,
   })) : []), [p, hoje, pode, efeitos]);
 
   const linhasDeSaidas: LinhaDeConta[] = useMemo(() => (p ? saidasDaLista(p.saidas).map((s) => ({
     id: s.id, titulo: s.descricao, apoio: categoriaDaSaida(s), apoioNoCelular: `${categoriaDaSaida(s)} · ${diaEMes(s.vencimento)}`, vencimento: s.vencimento, valor: s.valor,
-    situacao: situacaoDaConta("saida", s, hoje), itens: itensDaSaida(s, pode, efeitos), aoVer: acaoDeVerSaida(s, efeitos),
+    situacao: situacaoDaConta("saida", s, hoje), itens: itensDaSaida(s, pode, efeitos), aoVer: pode.pagar ? acaoDeVerSaida(s, efeitos) : undefined,
   })) : []), [p, hoje, pode, efeitos]);
 
   const linhasDeMaterial: LinhaDeMaterial[] = useMemo(() => (p ? p.material.map((m) => ({ material: m, itens: itensDoMaterial(m, pode, efeitos), aoVer: acaoDeVerMaterial(m, pode, efeitos) })) : []), [p, pode, efeitos]);

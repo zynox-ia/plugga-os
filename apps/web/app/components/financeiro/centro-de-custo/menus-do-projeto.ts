@@ -26,6 +26,8 @@ export type JanelaAberta =
 export type PermissoesDoProjeto = {
   receber: boolean;
   pagar: boolean;
+  /** Lê as notas recebidas (tela Fiscal ou Contas a pagar); a nota da entrada é lida pelo lançamento, que só Contas a receber abre. */
+  notaDeSaida: boolean;
   estoque: boolean;
   compras: boolean;
   criaPedido: boolean;
@@ -39,6 +41,7 @@ export function permissoesDoProjeto(acesso: Acesso | undefined, ativo: boolean):
   return {
     receber,
     pagar,
+    notaDeSaida: pagar || alcancaTela(acesso, "financeiro.fiscal"),
     estoque: acesso ? podeAbrirPagina(acesso, "/suprimentos/estoque") : false,
     compras: acesso ? podeVerCompras(acesso) : false,
     criaPedido: acesso ? podeCriarPedido(acesso) : false,
@@ -63,11 +66,13 @@ export function acaoDeVerEntrada(e: EntradaDoProjeto, fx: EfeitosDoMenu): () => 
 
 /** Entradas (Figma 06K): pendente → Ver detalhes, Registrar recebimento, Editar, Anexar arquivo e Cancelar entrada; recebida → Ver detalhes, Baixar comprovante e Ver nota fiscal. */
 export function itensDaEntrada(e: EntradaDoProjeto, pode: PermissoesDoProjeto, fx: EfeitosDoMenu): ItemDoMenu[] {
+  // Sem Contas a receber a API recusa o lançamento, o comprovante e a nota: o menu não os oferece.
+  if (!pode.receber) return [];
   const ver = item("Ver detalhes", Eye, acaoDeVerEntrada(e, fx));
   if (e.situacao === "recebida") {
     return [ver, item("Baixar comprovante", Download, () => fx.baixarComprovante(e.id)), item("Ver nota fiscal", FileText, () => fx.abrir({ tipo: "nota", id: e.id, lado: "entrada", notaDaConta: null }))];
   }
-  if (e.situacao !== "a_receber" || !pode.receber) return [ver];
+  if (e.situacao !== "a_receber") return [ver];
   return [
     ver,
     item("Registrar recebimento", Banknote, () => fx.abrir({ tipo: "receber", entrada: e })),
@@ -83,11 +88,12 @@ export function acaoDeVerSaida(s: SaidaDoProjeto, fx: EfeitosDoMenu): () => void
 
 /** Saídas (Figma 06K): pendente → Ver detalhes, Registrar pagamento, Editar, Anexar arquivo e Cancelar despesa; paga → Ver detalhes, Baixar comprovante e Ver nota fiscal. */
 export function itensDaSaida(s: SaidaDoProjeto, pode: PermissoesDoProjeto, fx: EfeitosDoMenu): ItemDoMenu[] {
+  // Sem Contas a pagar a API recusa o lançamento e o comprovante; a nota recebida também abre para a tela Fiscal.
+  const daNota = pode.notaDeSaida ? [item("Ver nota fiscal", FileText, () => fx.abrir({ tipo: "nota", id: s.id, lado: "saida", notaDaConta: s.notaId }))] : [];
+  if (!pode.pagar) return s.situacao === "paga" ? daNota : [];
   const ver = item("Ver detalhes", Eye, acaoDeVerSaida(s, fx));
-  if (s.situacao === "paga") {
-    return [ver, item("Baixar comprovante", Download, () => fx.baixarComprovante(s.id)), item("Ver nota fiscal", FileText, () => fx.abrir({ tipo: "nota", id: s.id, lado: "saida", notaDaConta: s.notaId }))];
-  }
-  if (s.situacao !== "a_pagar" || !pode.pagar) return [ver];
+  if (s.situacao === "paga") return [ver, item("Baixar comprovante", Download, () => fx.baixarComprovante(s.id)), ...daNota];
+  if (s.situacao !== "a_pagar") return [ver];
   return [
     ver,
     item("Registrar pagamento", Banknote, () => fx.abrir({ tipo: "lancamento", id: s.id, modo: "pagamento" })),

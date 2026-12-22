@@ -46,9 +46,9 @@ export function BotaoDeSelecionar({ ativo, aoAlternar }: { ativo: boolean; aoAlt
 }
 
 /** Os dois ícones da coluna Ações: o olho (primeira ação do menu) e as reticências com o menu "…". No celular só o menu. */
-export function AcoesDaLinha({ nome, rotuloDoVer, aoVer, itens, container }: { nome: string; rotuloDoVer: string; aoVer: () => void; itens: ItemDoMenu[]; container: HTMLElement | null }) {
+export function AcoesDaLinha({ nome, rotuloDoVer, aoVer, itens, container }: { nome: string; rotuloDoVer: string; aoVer?: (() => void) | undefined; itens: ItemDoMenu[]; container: HTMLElement | null }) {
   return <span className={estilos.acoes}>
-    <button type="button" className={`${estilos.iconeDeAcao} ${estilos.soDesktop}`} aria-label={`${rotuloDoVer}: ${nome}`} title={rotuloDoVer} onClick={aoVer}><Eye size={16} {...ICONE} /></button>
+    {aoVer ? <button type="button" className={`${estilos.iconeDeAcao} ${estilos.soDesktop}`} aria-label={`${rotuloDoVer}: ${nome}`} title={rotuloDoVer} onClick={aoVer}><Eye size={16} {...ICONE} /></button> : null}
     {itens.length ? <MenuDeAcoes rotulo={`Ações de ${nome}`} itens={itens} container={container}
       gatilho={<button type="button" className={estilos.iconeDeAcao} aria-label={`Mais ações: ${nome}`} aria-haspopup="menu"><Ellipsis size={16} {...ICONE} /></button>} /> : null}
   </span>;
