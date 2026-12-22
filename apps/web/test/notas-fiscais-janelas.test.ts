@@ -39,7 +39,7 @@ const nota = (parcial: Partial<NotaFiscal> = {}): NotaFiscal => ({
 });
 
 const lancamento = (parcial: Partial<LancamentoDasOpcoes> = {}): LancamentoDasOpcoes => ({
-  id: "l-1", codigo: "CR-0022", empresa: "plugga", contraparteId: "c-1", descricao: "Serviço de exemplo", valor: "750.00", vencimento: "2027-01-05", etapa: "gerada", notaNumero: null, ...parcial,
+  id: "l-1", codigo: "CR-0022", empresa: "plugga", contraparteId: "c-1", descricao: "Serviço de exemplo", valor: "750.00", vencimento: "2027-01-05", etapa: "gerada", notaNumero: null, liquidadoEm: null, ...parcial,
 });
 
 describe("textos da nota nas janelas (PLU-361, Figma 05E)", () => {
@@ -145,6 +145,7 @@ describe("vincular lançamento (PLU-361, Figma 05F)", () => {
     assert.equal(apoioDoLancamento(lancamento({ vencimento: "2026-12-21" }), "2026-12-21"), "CR-0022 · vence em 21 dez");
     assert.equal(apoioDoLancamento(lancamento({ vencimento: "2026-12-16" }), "2026-12-21"), "CR-0022 · venceu em 16 dez");
     assert.equal(apoioDoLancamento(lancamento({ vencimento: "2026-12-16", etapa: "recebida" }), "2026-12-21"), "CR-0022 · recebido · venceu em 16 dez");
+    assert.equal(apoioDoLancamento(lancamento({ vencimento: "2027-01-05", etapa: "recebida", liquidadoEm: "2026-12-16" }), "2026-12-21"), "CR-0022 · recebido em 16 dez");
   });
 
   it("o motivo automático da correção diz o código do lançamento", () => {

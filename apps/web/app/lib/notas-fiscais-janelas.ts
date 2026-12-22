@@ -106,9 +106,10 @@ export function filtrarLancamentos<T extends Pick<LancamentoDasOpcoes, "codigo" 
   return lancamentos.filter((l) => semAcento(l.codigo).includes(termo) || semAcento(l.descricao).includes(termo));
 }
 
-/** "CR-0023 · vence em 5 jan": o código e o prazo; a opção já recebida diz que foi recebida e quando venceu. */
-export function apoioDoLancamento(l: Pick<LancamentoDasOpcoes, "codigo" | "vencimento" | "etapa">, hoje: string): string {
+/** "CR-0023 · vence em 5 jan": o código e o prazo; a opção já recebida diz quando foi recebida (ou, sem a data, que venceu em tal dia). */
+export function apoioDoLancamento(l: Pick<LancamentoDasOpcoes, "codigo" | "vencimento" | "etapa"> & { liquidadoEm?: string | null }, hoje: string): string {
   const dia = diaCurto(l.vencimento);
+  if (l.liquidadoEm) return `${l.codigo} · ${l.etapa === "paga" ? "pago" : "recebido"} em ${diaCurto(l.liquidadoEm)}`;
   if (ETAPAS_JA_RECEBIDAS.includes(l.etapa)) return `${l.codigo} · recebido · venceu em ${dia}`;
   return `${l.codigo} · ${l.vencimento < hoje ? "venceu" : "vence"} em ${dia}`;
 }

@@ -281,7 +281,7 @@ export function NotasFiscaisTela({ hoje, filtros, lista, erro, tela, tamanho }: 
             <span className={estilos.ladoTexto}><span className={estilos.ladoNome}>{ROTULO_DO_LADO[lado].nome}</span><span className={estilos.ladoPara}>{ROTULO_DO_LADO[lado].para}</span></span>
             <span className={estilos.radio} aria-hidden="true" />
           </span>
-          <span className={estilos.ladoTotal}><strong>{r ? valorEmReais(r.total) : "—"}</strong><small>{r ? resumoDoLado(r) : "Sem leitura"}</small></span>
+          <span className={estilos.ladoTotal} data-apertado={r !== null && r !== undefined && (valorEmReais(r.total) ?? "").length + resumoDoLado(r).length > 57 ? "true" : undefined}><strong>{r ? valorEmReais(r.total) : "—"}</strong><small>{r ? resumoDoLado(r) : "Sem leitura"}</small></span>
         </button>;
       })}
     </div>

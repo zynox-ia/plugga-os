@@ -514,7 +514,7 @@ test("Vincular lançamento: a janela oferece o lançamento do cliente sem nota e
   await bloquearTerceiros(page);
   const origin = new URL(baseURL!).origin;
   const numero = novoNumero();
-  const id = await criarNota(request, origin, { numero, valor: "1500.00", contraparteId: dados.clienteId, lancamentoId: null });
+  const id = await criarNota(request, origin, { numero, valor: "1500.00", contraparteId: dados.clienteId });
   expect(id).toBeTruthy();
   // Um lançamento do mesmo cliente, sem nota: a cobrança do mês retrasado.
   const opcoes = (await (await request.get("/api/financeiro/opcoes")).json()) as OpcoesDoFinanceiro;
