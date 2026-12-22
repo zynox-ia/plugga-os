@@ -118,6 +118,12 @@
 .botaoDoPar[data-variante="erro"]:hover:not(:disabled) { background: #fdecea; }
 .botaoDoPar[data-variante="texto"] { color: #007c5f; }
 .botaoDoPar[data-ativo="true"] { border-color: transparent; color: #ffffff; background: linear-gradient(90deg, #003333 0%, #00af88 100%); }
+.apoioDoCartao { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; min-width: 0; }
+.apoioDoCartao > small { min-width: 0; }
+.trocar { flex: none; padding: 0 2px; border: 0; color: #007c5f; background: transparent; font: inherit; font-size: 12px; font-weight: 600; line-height: 16px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.trocar:disabled { opacity: 0.6; cursor: not-allowed; }
+.trocar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.cartao[data-vazio="true"] .trocar { margin-left: auto; }
 .textoDoCentro { max-width: 148px; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; text-align: center; }
 
 /* A animação do Conciliar (04G2 a 04G4): o botão escurece, os cartões se aproximam e se encaixam no check. */

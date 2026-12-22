@@ -16,10 +16,11 @@ import {
   type OpcoesDoFinanceiro,
   type PainelDaConciliacao,
 } from "@plugga/shared";
-import { Calendar, Check, ChevronDown, Clock, ListChecks, Pencil, Plus, Search, Sparkles, Upload, FileText, ArrowUpDown, SquareCheckBig } from "lucide-react";
+import { Calendar, Check, ChevronDown, Clock, ListChecks, Pencil, Plus, Search, Sparkles, Upload, FileText, ArrowUpDown, SquareCheckBig, Circle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
+import { MenuDeAcoes } from "../../clientes/base/menu-de-acoes";
 import { lerErro } from "../../../lib/clientes";
 import { hojeEmManaus } from "../../../lib/compras";
 import { contasDaTela } from "../../../lib/configuracoes-do-financeiro";
@@ -34,6 +35,9 @@ import {
   rotuloDoLote,
   textoDaDiferenca,
   valorEmReaisDaConciliacao,
+  diaDaConciliacao,
+  valorDoLancamentoNaConciliacao,
+  escolhasDasLinhas, rotuloDosPossiveis,
 } from "../../../lib/conciliacao-tela";
 import { atalhosDeMes, escolhaDoPeriodo } from "../../../lib/periodo-por-atalho";
 import { rotuloDoIntervalo } from "../../../lib/periodo-livre";
@@ -97,7 +101,7 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
   const [criarId, setCriarId] = useState<string | null>(null);
   const [desfazerId, setDesfazerId] = useState<string | null>(null);
   const [verConciliados, setVerConciliados] = useState(filtros.aba === "conciliados");
-  const [escolhidos, setEscolhidos] = useState<Record<string, number>>({});
+  const [escolhidos, setEscolhidos] = useState<Record<string, string>>({});
   const [animando, setAnimando] = useState<{ id: string; fase: FaseDaAnimacao } | null>(null);
   const [sucesso, setSucesso] = useState<{ favorecido: string; conta: string | null; valor: string; conciliados: number } | null>(null);
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 7000); return () => clearTimeout(t); }, [aviso]);
@@ -173,7 +177,8 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
     }
     const r = await chamada;
     setOcupado(false);
-    if (!r.ok) { setAnimando(null); setErro(r.message); return; }
+    // O par pode ter mudado por outra pessoa: o erro fica na tela e a lista é lida de novo.
+    if (!r.ok) { setAnimando(null); setErro(r.message); router.refresh(); return; }
     setSucesso({ favorecido: par.lancamento.favorecido, conta: nomeDaConta(par.movimento.contaCorrenteId), valor: par.lancamento.valor, conciliados: painel.resumo.conciliados + 1 });
     setAnimando(null);
     router.refresh();
@@ -186,6 +191,9 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
     alvo?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
   }
 
+  const candidatosDe = (m: { candidatos?: string[] | undefined }) => (m.candidatos ?? []).flatMap((id) => { const l = porId.get(id); return l ? [l] : []; });
+  // Sobre todas as linhas do painel (não só as que a busca mostra): a escolha e a disputa não dependem do filtro.
+  const escolhas = escolhasDasLinhas(painel.semLancamento.map((m) => ({ id: m.id, candidatos: candidatosDe(m).map((l) => l.id) })), escolhidos);
   const faseDe = (movimentoId: string) => (animando?.id === movimentoId ? animando.fase : null);
   const centroDeConciliar = (par: { movimento: MovimentoDoExtrato; lancamento: LancamentoNaConciliacao }) =>
     <BotaoDoPar rotulo="Conciliar" icone={Check} desabilitado={ocupado} ativo={faseDe(par.movimento.id) === "clique"} aoClicar={() => void conciliar(par)} />;
@@ -259,12 +267,23 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
     {painel.semLancamento.length > 0 ? <SecaoDaConciliacao icone={FileText} nome="Sem lançamento" total={semLancamento.length} sub="Está no banco e falta no Plugga OS." pares={semLancamento.length}
       acao={tarifas.length > 0 ? <button type="button" className={estilos.secundario} disabled={ocupado} onClick={() => { setErroDaJanela(null); setLoteTarifas(true); }}><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{rotuloDasTarifas(tarifas.length)}</button> : undefined}>
       {semLancamento.map((m) => {
-        const candidatos = (m.candidatos ?? []).flatMap((id) => { const l = porId.get(id); return l ? [l] : []; });
-        const indice = (escolhidos[m.id] ?? 0) % Math.max(candidatos.length, 1);
-        const lancamento = candidatos[indice];
-        if (lancamento) {
-          return <ParDaConciliacao key={m.id} fase={faseDe(m.id)} extrato={<CartaoDoExtrato movimento={m} />} lancamento={<CartaoDoLancamento lancamento={lancamento} />}
-            centro={<>{centroDeConciliar({ movimento: m, lancamento })}{candidatos.length > 1 ? <button type="button" className={estilos.trocar} onClick={() => setEscolhidos((a) => ({ ...a, [m.id]: indice + 1 }))}>Trocar lançamento ({indice + 1}/{candidatos.length})</button> : null}</>} />;
+        const candidatos = candidatosDe(m);
+        const escolha = escolhas.get(m.id);
+        const lancamento = escolha?.escolhido ? porId.get(escolha.escolhido) : undefined;
+        if (escolha && candidatos.length > 0) {
+          // Com mais de um candidato (ou um que outra linha também aceita), a pessoa escolhe pelo menu; nada é gravado até Conciliar.
+          const menu = escolha.precisaEscolher ? <MenuDeAcoes rotulo={`Lançamentos possíveis para ${m.descricao}`} alinhar="end"
+            gatilho={<button type="button" className={estilos.trocar} disabled={ocupado || !!animando}>{lancamento ? "Trocar" : "Escolher"}</button>}
+            itens={candidatos.map((c) => ({
+              rotulo: `${c.favorecido} · ${c.codigo} · ${diaDaConciliacao(c.liquidadoEm)} · ${valorDoLancamentoNaConciliacao(c).texto}${escolha.emOutraLinha.has(c.id) ? " (em outra linha)" : ""}`,
+              icone: c.id === escolha.escolhido ? Check : Circle,
+              desabilitado: escolha.emOutraLinha.has(c.id),
+              aoEscolher: () => setEscolhidos((a) => ({ ...a, [m.id]: c.id })),
+            }))} /> : null;
+          return <ParDaConciliacao key={m.id} fase={faseDe(m.id)} {...(lancamento ? {} : { faltaDoLado: "lancamento" as const })} extrato={<CartaoDoExtrato movimento={m} />}
+            lancamento={lancamento ? <CartaoDoLancamento lancamento={lancamento} acao={menu} />
+              : <CartaoQueFalta texto={rotuloDosPossiveis(candidatos.length)} acao={menu} />}
+            centro={lancamento ? centroDeConciliar({ movimento: m, lancamento }) : <BotaoDoPar rotulo="Conciliar" icone={Check} desabilitado aoClicar={() => {}} />} />;
         }
         const criar = m.pareceTarifa ? () => { setErroDaJanela(null); setTarifaId(m.id); } : podeCriar(m) ? () => { setErro(null); setErroDaJanela(null); setCriarId(m.id); } : null;
         return <ParDaConciliacao key={m.id} faltaDoLado="lancamento" extrato={<CartaoDoExtrato movimento={m} />}

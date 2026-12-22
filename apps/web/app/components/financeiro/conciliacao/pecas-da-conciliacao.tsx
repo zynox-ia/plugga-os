@@ -26,21 +26,22 @@ export function CartaoDoExtrato({ movimento }: { movimento: Pick<MovimentoDoExtr
 }
 
 /** O lado do Plugga OS: o favorecido, o código e o dia, mais um complemento opcional (quem conciliou, a diferença). */
-export function CartaoDoLancamento({ lancamento, complemento, tom = "ok" }: { lancamento: Pick<LancamentoNaConciliacao, "tipo" | "codigo" | "favorecido" | "valor" | "liquidadoEm">; complemento?: ReactNode; tom?: TomDoPar }) {
+export function CartaoDoLancamento({ lancamento, complemento, tom = "ok", acao }: { lancamento: Pick<LancamentoNaConciliacao, "tipo" | "codigo" | "favorecido" | "valor" | "liquidadoEm">; complemento?: ReactNode; tom?: TomDoPar; acao?: ReactNode }) {
   const v = valorDoLancamentoNaConciliacao(lancamento);
   return <div className={estilos.cartao} data-lado="lancamento">
     <Icone credito={lancamento.tipo === "entrada"} />
     <span className={estilos.textoDoCartao}><strong title={lancamento.favorecido}>{lancamento.favorecido}</strong>
-      <small data-tom={tom === "erro" ? "erro" : undefined}>{lancamento.codigo} · {diaDaConciliacao(lancamento.liquidadoEm)}{complemento ? <> · {complemento}</> : null}</small></span>
+      <span className={estilos.apoioDoCartao}><small data-tom={tom === "erro" ? "erro" : undefined}>{lancamento.codigo} · {diaDaConciliacao(lancamento.liquidadoEm)}{complemento ? <> · {complemento}</> : null}</small>{acao}</span></span>
     <span className={estilos.valor} data-credito={v.credito ? "true" : undefined}>{v.texto}</span>
   </div>;
 }
 
 /** O lado que falta (tracejado): "Parece tarifa bancária", "Nenhum lançamento com esse valor", "Ainda não apareceu no extrato". */
-export function CartaoQueFalta({ texto, icone: Icone = FileText }: { texto: string; icone?: LucideIcon }) {
+export function CartaoQueFalta({ texto, icone: Icone = FileText, acao }: { texto: string; icone?: LucideIcon; acao?: ReactNode }) {
   return <div className={estilos.cartao} data-vazio="true">
     <span className={estilos.iconeDoCartao}><Icone size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></span>
     <span className={estilos.textoSoUmaLinha}>{texto}</span>
+    {acao}
   </div>;
 }
 export const CartaoDoRelogio = ({ texto }: { texto: string }) => <CartaoQueFalta texto={texto} icone={Clock} />;

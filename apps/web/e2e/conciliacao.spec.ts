@@ -57,14 +57,14 @@ async function escolher(page: Page, dialogo: ReturnType<Page["getByRole"]>, camp
 }
 
 /** A conta paga no dia, pela API (pelos proxies da web): o lado do Plugga OS do par. */
-async function contaPaga(page: Page, baseURL: string, descricao: string, contaCorrenteId: string, dia: string) {
+async function contaPaga(page: Page, baseURL: string, descricao: string, contaCorrenteId: string, dia: string, valor = "450.00") {
   const headers = { origin: new URL(baseURL).origin };
   const fornecedor = await page.request.post("/api/suprimentos/fornecedores", { data: { nome: `Fornecedor ${descricao}`, categoria: "servico" }, headers });
   expect(fornecedor.status(), await fornecedor.text()).toBe(201);
   const { id: fornecedorId } = (await fornecedor.json()) as { id: string };
 
   const criada = await page.request.post("/api/financeiro/lancamentos", {
-    data: { empresa: "plugga", fornecedorId, contaCorrenteId, descricao, valor: "450.00", vencimento: dia, forma: "pix" }, headers,
+    data: { empresa: "plugga", fornecedorId, contaCorrenteId, descricao, valor, vencimento: dia, forma: "pix" }, headers,
   });
   expect(criada.status(), await criada.text()).toBe(201);
   const { id, codigo } = (await criada.json()) as { id: string; codigo: string };
@@ -199,6 +199,115 @@ test("da linha sem par: criar tarifa e criar despesa pelo Novo lançamento, os d
     await page.getByRole("dialog", { name: "Desfazer conciliação?" }).getByRole("button", { name: "Desfazer" }).click();
     await expect(conciliados.getByRole("listitem").filter({ hasText: `${palavra} ${sinal}` })).toHaveCount(0);
   }
+});
+
+test("duas linhas e dois lançamentos iguais: a pessoa escolhe, o mesmo lançamento não fica em dois pares, o lote não toca neles e grava o escolhido", async ({ page, baseURL }) => {
+  await bloquearTerceiros(page);
+  const marca = `${marcaDaExecucao()} ${Date.now().toString(36)}`;
+  const sinal = marca.replace(/[^A-Za-z0-9 ]/g, "");
+  const dia = diaEmManaus(35);
+  const contaId = await contaExclusiva(page, baseURL!, `Conta ${marca} (sintética)`, "5000.00", diaEmManaus(36));
+  const codigoA = await contaPaga(page, baseURL!, `Gêmea A ${marca} (sintético)`, contaId, dia);
+  const codigoB = await contaPaga(page, baseURL!, `Gêmea B ${marca} (sintético)`, contaId, dia);
+  const codigoSozinho = await contaPaga(page, baseURL!, `Sozinha ${marca} (sintético)`, contaId, dia, "100.00");
+
+  await page.goto(`/financeiro/conciliacao?conta=${contaId}&de=${dia}&ate=${dia}`);
+  await page.getByRole("button", { name: "Importar extrato" }).first().click();
+  const importar = page.getByRole("dialog", { name: "Importar extrato" });
+  await importar.locator('input[type="file"]').setInputFiles({ name: "extrato-sintetico.ofx", mimeType: "application/x-ofx",
+    buffer: ofxDeLinhas([[dia, "-450.00", `PIX UM ${sinal}`], [dia, "-450.00", `PIX DOIS ${sinal}`], [dia, "-100.00", `PIX SOZINHO ${sinal}`]], `E2E-${Date.now().toString(36)}`) });
+  await importar.getByRole("button", { name: "Importar" }).last().click();
+  await expect(page.getByRole("status").filter({ hasText: "3 movimentos novos" })).toBeVisible();
+
+  const semPar = secao(page, "Sem lançamento");
+  const um = semPar.getByRole("listitem").filter({ hasText: `PIX UM ${sinal}` });
+  const dois = semPar.getByRole("listitem").filter({ hasText: `PIX DOIS ${sinal}` });
+  for (const linha of [um, dois]) {
+    await expect(linha.getByText("2 lançamentos possíveis")).toBeVisible();
+    await expect(linha.getByRole("button", { name: "Conciliar", exact: true })).toBeDisabled();
+  }
+
+  // O menu diz código, data e valor; escolhe-se o B na primeira linha, e ele fica desligado na segunda.
+  await um.getByRole("button", { name: "Escolher" }).click();
+  await expect(page.getByRole("menuitem", { name: new RegExp(codigoA) })).toBeVisible();
+  await page.getByRole("menuitem", { name: new RegExp(`${codigoB}.*450,00`) }).click();
+  await expect(um.getByText(codigoB)).toBeVisible();
+  await dois.getByRole("button", { name: "Escolher" }).click();
+  await expect(page.getByRole("menuitem", { name: new RegExp(`${codigoB}.*em outra linha`) })).toBeDisabled();
+  await page.keyboard.press("Escape");
+
+  // Trocar na primeira: A no lugar de B (e o B volta a ficar livre).
+  await um.getByRole("button", { name: "Trocar" }).click();
+  await page.getByRole("menuitem", { name: new RegExp(codigoA) }).click();
+  await expect(um.getByText(codigoA)).toBeVisible();
+
+  // O lote leva só o sugerido sem ambiguidade; as gêmeas seguem sem par.
+  await secao(page, "Sugeridos").getByRole("button", { name: /^Conciliar/ }).first().click();
+  await expect(secao(page, "Sugeridos")).toHaveCount(0);
+  await expect(semPar.getByRole("listitem")).toHaveCount(2);
+
+  // Conciliar grava o escolhido.
+  await um.getByRole("button", { name: "Conciliar", exact: true }).click();
+  await page.getByRole("dialog", { name: "Conciliado!" }).getByRole("button", { name: "Fechar", exact: true }).last().click();
+  const conciliados = secao(page, "Conciliados");
+  await conciliados.getByRole("button", { name: /^Ver os/ }).click();
+  const gravada = conciliados.getByRole("listitem").filter({ hasText: `PIX UM ${sinal}` });
+  await expect(gravada.getByText(codigoA)).toBeVisible();
+  await expect(conciliados.getByRole("listitem").filter({ hasText: `PIX SOZINHO ${sinal}` }).getByText(codigoSozinho)).toBeVisible();
+
+  // Desfaz os dois: a limpeza dos e2e não apaga lançamento conciliado.
+  for (const linha of [`PIX UM ${sinal}`, `PIX SOZINHO ${sinal}`]) {
+    await conciliados.getByRole("listitem").filter({ hasText: linha }).getByRole("button", { name: "Desfazer" }).click();
+    await page.getByRole("dialog", { name: "Desfazer conciliação?" }).getByRole("button", { name: "Desfazer" }).click();
+    await expect(conciliados.getByRole("listitem").filter({ hasText: linha })).toHaveCount(0);
+  }
+});
+
+test("outra pessoa concilia o candidato antes: conciliar o mesmo lançamento diz o que aconteceu e a lista é lida de novo", async ({ page, baseURL }) => {
+  await bloquearTerceiros(page);
+  const marca = `${marcaDaExecucao()} ${Date.now().toString(36)}`;
+  const sinal = marca.replace(/[^A-Za-z0-9 ]/g, "");
+  const dia = diaEmManaus(37);
+  const contaId = await contaExclusiva(page, baseURL!, `Conta ${marca} (sintética)`, "5000.00", diaEmManaus(38));
+  await contaPaga(page, baseURL!, `Disputa A ${marca} (sintético)`, contaId, dia);
+  const codigoB = await contaPaga(page, baseURL!, `Disputa B ${marca} (sintético)`, contaId, dia);
+  const endereco = `/financeiro/conciliacao?conta=${contaId}&de=${dia}&ate=${dia}`;
+
+  await page.goto(endereco);
+  await page.getByRole("button", { name: "Importar extrato" }).first().click();
+  const importar = page.getByRole("dialog", { name: "Importar extrato" });
+  await importar.locator('input[type="file"]').setInputFiles({ name: "extrato-sintetico.ofx", mimeType: "application/x-ofx",
+    buffer: ofxDeLinhas([[dia, "-450.00", `PIX UM ${sinal}`], [dia, "-450.00", `PIX DOIS ${sinal}`]], `E2E-${Date.now().toString(36)}`) });
+  await importar.getByRole("button", { name: "Importar" }).last().click();
+  await expect(page.getByRole("status").filter({ hasText: "2 movimentos novos" })).toBeVisible();
+
+  const linhaDe = (p: Page, nome: string) => secao(p, "Sem lançamento").getByRole("listitem").filter({ hasText: `PIX ${nome} ${sinal}` });
+  const escolherB = async (p: Page, nome: string) => {
+    await linhaDe(p, nome).getByRole("button", { name: "Escolher" }).click();
+    await p.getByRole("menuitem", { name: new RegExp(codigoB) }).click();
+  };
+  await escolherB(page, "DOIS");
+
+  // A outra pessoa (outra aba) concilia o B primeiro, na outra linha.
+  const outra = await page.context().newPage();
+  await bloquearTerceiros(outra);
+  await outra.goto(endereco);
+  await escolherB(outra, "UM");
+  await linhaDe(outra, "UM").getByRole("button", { name: "Conciliar", exact: true }).click();
+  await expect(outra.getByRole("dialog", { name: "Conciliado!" })).toBeVisible();
+
+  await linhaDe(page, "DOIS").getByRole("button", { name: "Conciliar", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Este lançamento já foi conciliado" })).toBeVisible();
+  await expect(page.getByText(codigoB, { exact: false }).filter({ visible: true })).toHaveCount(0);
+
+  // Desfaz: a limpeza dos e2e não apaga lançamento conciliado.
+  await outra.reload();
+  const conciliados = secao(outra, "Conciliados");
+  await conciliados.getByRole("button", { name: /^Ver os/ }).click();
+  await conciliados.getByRole("button", { name: "Desfazer" }).first().click();
+  await outra.getByRole("dialog", { name: "Desfazer conciliação?" }).getByRole("button", { name: "Desfazer" }).click();
+  await expect(conciliados.getByRole("button", { name: "Desfazer" })).toHaveCount(0);
+  await outra.close();
 });
 
 test("a 390 px, a Conciliação não rola na horizontal", async ({ page }) => {

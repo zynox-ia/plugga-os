@@ -12,7 +12,7 @@ import {
   textoDaDiferenca,
   textoDoSucesso,
   valorDoExtrato,
-  valorDoLancamentoNaConciliacao,
+  valorDoLancamentoNaConciliacao, escolhasDasLinhas, rotuloDosPossiveis,
 } from "../app/lib/conciliacao-tela.ts";
 
 describe("textos da Conciliação", () => {
@@ -63,5 +63,38 @@ describe("busca da Conciliação", () => {
     assert.equal(casaComABusca("1.980,00", ["Pix"], ["1980.00"]), true);
     assert.equal(casaComABusca("489,90", ["Boleto"], ["-489.90"]), true);
     assert.equal(casaComABusca("777", ["Boleto"], ["-489.90"]), false);
+  });
+});
+
+describe("linha com mais de um lançamento possível", () => {
+  const escolhas = (linhas: { id: string; candidatos: string[] }[], escolhidos: Record<string, string> = {}) => escolhasDasLinhas(linhas, escolhidos);
+
+  it("com um candidato só, e só dela, a linha o mostra sem pedir escolha", () => {
+    const e = escolhas([{ id: "m1", candidatos: ["a"] }]).get("m1")!;
+    assert.deepEqual([e.precisaEscolher, e.escolhido], [false, "a"]);
+  });
+
+  it("com dois candidatos, não mostra nenhum até a pessoa escolher", () => {
+    assert.deepEqual(escolhas([{ id: "m1", candidatos: ["a", "b"] }]).get("m1")!.escolhido, null);
+    assert.equal(escolhas([{ id: "m1", candidatos: ["a", "b"] }], { m1: "b" }).get("m1")!.escolhido, "b");
+  });
+
+  it("o candidato que serve a duas linhas também pede escolha, e um lançamento não fica em duas", () => {
+    const linhas = [{ id: "m1", candidatos: ["a"] }, { id: "m2", candidatos: ["a"] }];
+    assert.equal(escolhas(linhas).get("m1")!.escolhido, null);
+    const depois = escolhas(linhas, { m1: "a", m2: "a" });
+    assert.equal(depois.get("m1")!.escolhido, "a");
+    assert.equal(depois.get("m2")!.escolhido, null);
+    assert.deepEqual([...depois.get("m2")!.emOutraLinha], ["a"]);
+    assert.deepEqual([...depois.get("m1")!.emOutraLinha], []);
+  });
+
+  it("escolha de um candidato que sumiu (conciliado por outra pessoa) deixa de valer", () => {
+    assert.equal(escolhas([{ id: "m1", candidatos: ["b", "c"] }], { m1: "a" }).get("m1")!.escolhido, null);
+  });
+
+  it("o rótulo conta os possíveis", () => {
+    assert.equal(rotuloDosPossiveis(1), "1 lançamento possível");
+    assert.equal(rotuloDosPossiveis(3), "3 lançamentos possíveis");
   });
 });

@@ -90,3 +90,40 @@ export const textoDoSucesso = (favorecido: string, conta: string | null): string
 
 /** "19 de 30 conciliados" no pop-up de sucesso. */
 export const progressoDoSucesso = (conciliados: number, total: number): string => `${conciliados} de ${total} conciliados`;
+
+// ---------------------------------------------------------------- linha com mais de um lançamento possível
+
+export type LinhaComCandidatos = { id: string; candidatos: readonly string[] };
+export type EscolhaDaLinha = {
+  /** A pessoa precisa escolher: há mais de um candidato, ou o candidato também serve a outra linha. */
+  precisaEscolher: boolean;
+  /** O lançamento da linha: o único, ou o que a pessoa escolheu; nulo enquanto não escolhe. */
+  escolhido: string | null;
+  /** Os candidatos que outra linha já escolheu (aparecem desligados no menu). */
+  emOutraLinha: ReadonlySet<string>;
+};
+
+/**
+ * Qual lançamento cada linha sem par mostra. Com um candidato só, e só dela, ele aparece direto. Ambígua, a linha não mostra nenhum
+ * até a pessoa escolher; um lançamento escolhido numa linha não pode ser escolhido em outra.
+ */
+export function escolhasDasLinhas(linhas: readonly LinhaComCandidatos[], escolhidos: Readonly<Record<string, string>>): Map<string, EscolhaDaLinha> {
+  const usos = new Map<string, number>();
+  for (const l of linhas) for (const c of l.candidatos) usos.set(c, (usos.get(c) ?? 0) + 1);
+  const ambigua = (l: LinhaComCandidatos) => l.candidatos.length > 1 || l.candidatos.some((c) => (usos.get(c) ?? 0) > 1);
+  const daLinha = new Map<string, string>();
+  const tomados = new Set<string>();
+  for (const l of linhas) {
+    const e = escolhidos[l.id];
+    if (ambigua(l) && e !== undefined && l.candidatos.includes(e) && !tomados.has(e)) { daLinha.set(l.id, e); tomados.add(e); }
+  }
+  return new Map(linhas.map((l) => {
+    const precisaEscolher = ambigua(l);
+    const escolhido = precisaEscolher ? daLinha.get(l.id) ?? null : l.candidatos[0] ?? null;
+    const emOutraLinha = new Set(l.candidatos.filter((c) => tomados.has(c) && daLinha.get(l.id) !== c));
+    return [l.id, { precisaEscolher, escolhido, emOutraLinha }];
+  }));
+}
+
+/** "2 lançamentos possíveis". */
+export const rotuloDosPossiveis = (n: number): string => (n === 1 ? "1 lançamento possível" : `${n} lançamentos possíveis`);
