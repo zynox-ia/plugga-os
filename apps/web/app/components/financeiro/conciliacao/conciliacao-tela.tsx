@@ -272,10 +272,14 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
         const lancamento = escolha?.escolhido ? porId.get(escolha.escolhido) : undefined;
         if (escolha && candidatos.length > 0) {
           // Com mais de um candidato (ou um que outra linha também aceita), a pessoa escolhe pelo menu; nada é gravado até Conciliar.
-          const menu = escolha.precisaEscolher ? <MenuDeAcoes rotulo={`Lançamentos possíveis para ${m.descricao}`} alinhar="end"
+          const menu = escolha.precisaEscolher ? <MenuDeAcoes rotulo={`Lançamentos possíveis para ${m.descricao}`} alinhar="end" ancora="[data-cartao]"
             gatilho={<button type="button" className={estilos.trocar} disabled={ocupado || !!animando}>{lancamento ? "Trocar" : "Escolher"}</button>}
             itens={candidatos.map((c) => ({
-              rotulo: `${c.favorecido} · ${c.codigo} · ${diaDaConciliacao(c.liquidadoEm)} · ${valorDoLancamentoNaConciliacao(c).texto}${escolha.emOutraLinha.has(c.id) ? " (em outra linha)" : ""}`,
+              chave: c.id,
+              rotulo: c.favorecido,
+              // "Em outra linha" vem primeiro: no celular o fim da linha é o que as reticências cortam.
+              detalhe: `${escolha.emOutraLinha.has(c.id) ? "Em outra linha · " : ""}${c.codigo} · ${diaDaConciliacao(c.liquidadoEm)}`,
+              valor: valorDoLancamentoNaConciliacao(c).texto,
               icone: c.id === escolha.escolhido ? Check : Circle,
               desabilitado: escolha.emOutraLinha.has(c.id),
               aoEscolher: () => setEscolhidos((a) => ({ ...a, [m.id]: c.id })),

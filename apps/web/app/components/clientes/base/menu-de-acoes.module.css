@@ -36,6 +36,11 @@
 .item:hover:not(:disabled) { background: rgba(0, 175, 136, 0.08); }
 .item:disabled { opacity: 0.45; cursor: not-allowed; }
 .item:focus-visible { outline: 0; background: rgba(0, 175, 136, 0.08); }
+.menu.naAncora { width: var(--radix-popover-trigger-width); }
+.textos { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.textos > span, .textos > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.textos > small { color: #596e6e; font-size: 12px; line-height: 15px; }
+.valor { flex: none; font-family: var(--font-display), var(--font-base), sans-serif; font-weight: 500; white-space: nowrap; }
 .divisor { height: 1px; margin: 2px 0; background: #e3eceb; }
 .perigo, .perigo svg { color: #b42318; }
 .perigo:hover:not(:disabled) { background: #fdecea; }

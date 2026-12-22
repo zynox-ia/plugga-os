@@ -28,7 +28,7 @@ export function CartaoDoExtrato({ movimento }: { movimento: Pick<MovimentoDoExtr
 /** O lado do Plugga OS: o favorecido, o código e o dia, mais um complemento opcional (quem conciliou, a diferença). */
 export function CartaoDoLancamento({ lancamento, complemento, tom = "ok", acao }: { lancamento: Pick<LancamentoNaConciliacao, "tipo" | "codigo" | "favorecido" | "valor" | "liquidadoEm">; complemento?: ReactNode; tom?: TomDoPar; acao?: ReactNode }) {
   const v = valorDoLancamentoNaConciliacao(lancamento);
-  return <div className={estilos.cartao} data-lado="lancamento">
+  return <div className={estilos.cartao} data-lado="lancamento" data-cartao>
     <Icone credito={lancamento.tipo === "entrada"} />
     <span className={estilos.textoDoCartao}><strong title={lancamento.favorecido}>{lancamento.favorecido}</strong>
       <span className={estilos.apoioDoCartao}><small data-tom={tom === "erro" ? "erro" : undefined}>{lancamento.codigo} · {diaDaConciliacao(lancamento.liquidadoEm)}{complemento ? <> · {complemento}</> : null}</small>{acao}</span></span>
@@ -38,7 +38,7 @@ export function CartaoDoLancamento({ lancamento, complemento, tom = "ok", acao }
 
 /** O lado que falta (tracejado): "Parece tarifa bancária", "Nenhum lançamento com esse valor", "Ainda não apareceu no extrato". */
 export function CartaoQueFalta({ texto, icone: Icone = FileText, acao }: { texto: string; icone?: LucideIcon; acao?: ReactNode }) {
-  return <div className={estilos.cartao} data-vazio="true">
+  return <div className={estilos.cartao} data-vazio="true" data-cartao>
     <span className={estilos.iconeDoCartao}><Icone size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></span>
     <span className={estilos.textoSoUmaLinha}>{texto}</span>
     {acao}

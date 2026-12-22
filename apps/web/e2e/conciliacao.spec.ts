@@ -233,7 +233,7 @@ test("duas linhas e dois lançamentos iguais: a pessoa escolhe, o mesmo lançame
   await page.getByRole("menuitem", { name: new RegExp(`${codigoB}.*450,00`) }).click();
   await expect(um.getByText(codigoB)).toBeVisible();
   await dois.getByRole("button", { name: "Escolher" }).click();
-  await expect(page.getByRole("menuitem", { name: new RegExp(`${codigoB}.*em outra linha`) })).toBeDisabled();
+  await expect(page.getByRole("menuitem", { name: new RegExp(`Em outra linha.*${codigoB}`) })).toBeDisabled();
   await page.keyboard.press("Escape");
 
   // Trocar na primeira: A no lugar de B (e o B volta a ficar livre).
