@@ -117,6 +117,8 @@ type LinhaDoLancamento = {
   fornecedor_id: string | null;
   cancelado: boolean;
   nota_numero: string | null;
+  categoria: string | null;
+  liquidado_em: Date | null;
 };
 
 type LinhaDeCliente = { id: string; name: string; city: string | null; state: string | null; active: boolean };
@@ -254,7 +256,7 @@ export class PrismaNotasFiscaisRepository {
         contrapartes = fornecedores.map((f) => ({ id: f.id, nome: f.nome, papel: "fornecedor", cidade: f.cidade, uf: f.uf }));
       }
       const lancamentos = await tx.$queryRaw<LinhaDoLancamento[]>`
-        SELECT id, tipo, numero, company_id, descricao, valor, vencimento, etapa, client_id, fornecedor_id, cancelado, nota_numero
+        SELECT id, tipo, numero, company_id, descricao, valor, vencimento, etapa, client_id, fornecedor_id, cancelado, nota_numero, categoria, liquidado_em
         FROM plugga_security.lancamentos_para_notas(NULL::uuid[], NULL, ${query.tipo}::public.financeiro_tipo_lancamento, ${query.empresa ?? null}, ${query.contraparteId ?? null}::uuid)`;
       // O cliente ou fornecedor dos lançamentos oferecidos vem à parte (`referenciadas`): a tela mostra o nome de quem a pessoa escolhe
       // ao partir do lançamento, sem misturar com o resultado da busca (que só tem o que casa com ela).
@@ -280,6 +282,7 @@ export class PrismaNotasFiscaisRepository {
         lancamentos: lancamentos.map((l) => ({
           id: l.id, codigo: codigoDoLancamento(l.tipo, l.numero), empresa: l.company_id, contraparteId: l.client_id ?? l.fornecedor_id,
           descricao: l.descricao, valor: dinheiro(l.valor), vencimento: diaEmManaus(l.vencimento), etapa: l.etapa, notaNumero: l.nota_numero,
+          liquidadoEm: l.liquidado_em ? diaEmManaus(l.liquidado_em) : null,
         })),
       };
     });
@@ -599,7 +602,7 @@ export class PrismaNotasFiscaisRepository {
 
   private async lancamento(tx: Prisma.TransactionClient, id: string): Promise<LinhaDoLancamento | null> {
     const [l] = await tx.$queryRaw<LinhaDoLancamento[]>`
-      SELECT id, tipo, numero, company_id, descricao, valor, vencimento, etapa, client_id, fornecedor_id, cancelado, nota_numero
+      SELECT id, tipo, numero, company_id, descricao, valor, vencimento, etapa, client_id, fornecedor_id, cancelado, nota_numero, categoria, liquidado_em
       FROM plugga_security.lancamentos_para_notas(${[id]}::uuid[], NULL, NULL, NULL, NULL)`;
     return l ?? null;
   }
@@ -699,19 +702,6 @@ export class PrismaNotasFiscaisRepository {
     return linhas.map((h) => ({ id: h.id, tipo: h.tipo, em: h.em.toISOString(), por: pessoa(h.por_id, h.por_nome), texto: h.texto, avisos: h.dados.avisos ?? [], campos: h.dados.campos ?? {} }));
   }
 
-  /**
-   * O nome da categoria de cada lançamento (a ficha da nota mostra). A função do banco que dá ao Fiscal o mínimo do lançamento
-   * (`lancamentos_para_notas`) não devolve a categoria: aqui ela vem da leitura do lançamento sob o RLS (Contas a pagar e Contas a receber
-   * leem o do seu lado), e quem só tem a tela Fiscal fica sem ela (nulo) até a função passar a devolvê-la.
-   */
-  private async categoriasDosLancamentos(tx: Prisma.TransactionClient, ids: string[]): Promise<Map<string, string>> {
-    if (ids.length === 0) return new Map();
-    const linhas = await tx.$queryRaw<{ id: string; categoria: string }[]>`
-      SELECT l.id, c.nome AS categoria FROM public.lancamentos l JOIN public.categorias_financeiras c ON c.id = l.categoria_id
-      WHERE l.id = ANY(${ids}::uuid[])`;
-    return new Map(linhas.map((l) => [l.id, l.categoria]));
-  }
-
   /** As notas no formato do contrato: os clientes e os lançamentos vêm das funções do banco (o Fiscal não os lê direto). */
   private async montar(tx: Prisma.TransactionClient, linhas: LinhaDaNota[], papel: PapelNasNotas): Promise<NotaFiscal[]> {
     if (linhas.length === 0) return [];
@@ -722,10 +712,9 @@ export class PrismaNotasFiscaisRepository {
       : [];
     const lancamentos = lancamentosIds.length
       ? await tx.$queryRaw<LinhaDoLancamento[]>`
-          SELECT id, tipo, numero, company_id, descricao, valor, vencimento, etapa, client_id, fornecedor_id, cancelado, nota_numero
+          SELECT id, tipo, numero, company_id, descricao, valor, vencimento, etapa, client_id, fornecedor_id, cancelado, nota_numero, categoria, liquidado_em
           FROM plugga_security.lancamentos_para_notas(${lancamentosIds}::uuid[], NULL, NULL, NULL, NULL)`
       : [];
-    const categoriaPorLancamento = await this.categoriasDosLancamentos(tx, lancamentosIds);
     const clientePorId = new Map(clientes.map((c) => [c.id, c]));
     const lancamentoPorId = new Map(lancamentos.map((l) => [l.id, l]));
     return linhas.map((l): NotaFiscal => {
@@ -740,7 +729,7 @@ export class PrismaNotasFiscaisRepository {
       return {
         id: l.id, tipo: l.tipo, empresa: l.company_id, modelo: l.modelo, numero: l.numero, serie: l.serie, chaveDeAcesso: l.chave_acesso,
         emitidaEm: diaEmManaus(l.emitida_em), valor: l.valor, contraparte,
-        lancamento: lanc ? { id: lanc.id, codigo: codigoDoLancamento(lanc.tipo, lanc.numero), descricao: lanc.descricao, valor: dinheiro(lanc.valor), vencimento: diaEmManaus(lanc.vencimento), etapa: lanc.etapa, cancelado: lanc.cancelado, categoria: categoriaPorLancamento.get(lanc.id) ?? null } : null,
+        lancamento: lanc ? { id: lanc.id, codigo: codigoDoLancamento(lanc.tipo, lanc.numero), descricao: lanc.descricao, valor: dinheiro(lanc.valor), vencimento: diaEmManaus(lanc.vencimento), etapa: lanc.etapa, cancelado: lanc.cancelado, categoria: lanc.categoria } : null,
         arquivo,
         estado: viva ? "viva" : "cancelada",
         registrada: { em: l.registrada_em.toISOString(), por: pessoa(l.registrada_por_id, l.registrada_por_nome) },

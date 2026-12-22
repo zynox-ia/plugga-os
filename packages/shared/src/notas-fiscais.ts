@@ -254,6 +254,8 @@ export const opcoesDasNotasSchema = z.object({
     vencimento: diaDoCalendario,
     etapa: etapaDeLancamentoSchema,
     notaNumero: z.string().nullable(),
+    /** O dia em que foi pago ou recebido (a janela Vincular diz "recebido em 16 dez"); nulo se ainda não foi. */
+    liquidadoEm: diaDoCalendario.nullable(),
   })),
 });
 export type OpcoesDasNotas = z.infer<typeof opcoesDasNotasSchema>;

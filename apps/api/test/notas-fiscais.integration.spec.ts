@@ -1191,19 +1191,30 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     }
   });
 
-  it("o lançamento da nota traz o nome da categoria para quem lê o lançamento; sem categoria, nulo", async () => {
+  it("o lançamento da nota traz o nome da categoria, inclusive para quem só tem a tela Fiscal; sem categoria, nulo", async () => {
     const cobranca = await lancamento("entrada");
     const id = await registrar(entrada({ lancamentoId: cobranca.id, emitidaEm: "2025-06-10" }));
     const categoria = `${marca} 9.07.`;
     const daFicha = await ver(id, "receber");
     expect(daFicha.lancamento?.categoria?.startsWith(categoria)).toBe(true);
     expect((await listar({ lado: "entrada", de: "2025-06-10", ate: "2025-06-10" }, "receber")).itens.find((n) => n.id === id)?.lancamento?.categoria?.startsWith(categoria)).toBe(true);
-    // Hoje a função do banco que dá ao Fiscal o mínimo do lançamento não devolve a categoria, e a tela Fiscal sozinha não lê o lançamento.
-    expect((await ver(id, "fiscal-g")).lancamento).toMatchObject({ codigo: `CR-${String(cobranca.numero).padStart(4, "0")}`, categoria: null });
+    // Quem só tem a tela Fiscal recebe a categoria pela função do banco (SECURITY DEFINER), com as mesmas regras de acesso de antes.
+    const doFiscal = (await ver(id, "fiscal-g")).lancamento;
+    expect(doFiscal).toMatchObject({ codigo: `CR-${String(cobranca.numero).padStart(4, "0")}` });
+    expect(doFiscal?.categoria?.startsWith(categoria)).toBe(true);
     const sem = await lancamento("saida");
     await root.lancamento.update({ where: { id: sem.id }, data: { categoriaId: null } });
     const idSaida = await registrar(saida({ lancamentoId: sem.id, emitidaEm: "2025-06-10" }));
     expect((await ver(idSaida, "pagar")).lancamento?.categoria).toBeNull();
+  });
+
+  it("as opções dos lançamentos trazem o dia de recebimento (nulo se ainda não recebeu), também para a tela Fiscal", async () => {
+    const aberta = await lancamento("entrada");
+    const recebida = await lancamento("entrada");
+    await root.lancamento.update({ where: { id: recebida.id }, data: { recebidoEm: new Date("2025-06-16T15:00:00Z"), recebimentoRegistradoEm: new Date("2025-06-16T15:00:00Z"), valorRecebido: 2640 } });
+    const opcoes = await como("fiscal-g", () => repositorio.opcoes(opcoesDasNotasQuerySchema.parse({ tipo: "entrada", empresa: "plugga" }), quem("fiscal-g").papel));
+    expect(opcoes.lancamentos.find((l) => l.id === aberta.id)?.liquidadoEm).toBeNull();
+    expect(opcoes.lancamentos.find((l) => l.id === recebida.id)?.liquidadoEm).toBe("2025-06-16");
   });
 
   it("as opções trazem os motivos de cancelamento já usados: do mais recente ao mais antigo, sem repetição e sem o texto padrão da exclusão", async () => {

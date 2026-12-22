@@ -386,7 +386,7 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
     const por = (titulo: string) => f.compras.find((c) => c.titulo === `${marca} ${titulo}`)!;
     expect(por("pedido com conta")).toMatchObject({
       codigo: codigos.pedido, valor: "150.00", fornecedor: `${marca} Fornecedor`, etapa: "pagamento",
-      custo: { tipo: "conta", codigo: expect.stringMatching(/^CP-\d{4}$/) },
+      custo: { tipo: "conta", codigo: expect.stringMatching(/^CP-\d{4,}$/) },
     });
     expect(por("pedido do estoque")).toMatchObject({ valor: "80.00", custo: { tipo: "estoque" }, fornecedor: null });
     expect(por("pedido sem conta")).toMatchObject({ valor: "60.00", custo: { tipo: "ainda_sem_conta" } });
