@@ -2729,6 +2729,20 @@
   },
   {
     "metodo": "GET",
+    "caminho": "/financeiro/relatorios/completo",
+    "controller": "RelatoriosCompletoController.completo",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.relatorios",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
     "caminho": "/financeiro/relatorios/exportar",
     "controller": "RelatoriosExportacaoController.exportar",
     "acesso": "acesso",
@@ -2773,6 +2787,20 @@
     "metodo": "GET",
     "caminho": "/financeiro/relatorios/resultado/lancamentos",
     "controller": "RelatoriosController.lancamentosDaLinha",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.relatorios",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
+    "caminho": "/financeiro/relatorios/resultado/serie",
+    "controller": "RelatoriosController.serie",
     "acesso": "acesso",
     "papeis": [
       "tela:financeiro.relatorios",
@@ -2860,6 +2888,20 @@
       "AcessoGuard",
       "OriginCheckGuard",
       "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
+    "caminho": "/financeiro/relatorios/salvos/:id/completo",
+    "controller": "RelatoriosCompletoController.doSalvo",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.relatorios",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard"
     ]
   },
   {

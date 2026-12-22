@@ -210,13 +210,15 @@ export class PrismaEstoqueRepository {
   async registrarMovimentacao(input: RegistrarMovimentacao, principal: AuthPrincipal, agora: Date): Promise<string> {
     const diaDoMovimento = input.data ?? diaEmManaus(agora);
     if (!diaValido(diaDoMovimento, agora)) throw new RequisicaoInvalida("A data da movimentação não pode ser futura.", [{ campo: "data", problema: "Use hoje ou um dia anterior." }]);
-    const movimento = input.tipo === "entrada"
-      ? { tipo: "entrada" as const, quantidade: D(input.quantidade), custoUnitario: D(input.custoUnitario) }
+    // A devolução de um projeto volta pelo custo médio do item (resolvido dentro da transação, com o item travado).
+    const devolucaoDoProjeto = input.tipo === "entrada" && input.origem.tipo === "devolucao" && input.origem.obraId ? input.origem.obraId : null;
+    let movimento = input.tipo === "entrada"
+      ? { tipo: "entrada" as const, quantidade: D(input.quantidade), custoUnitario: D(input.custoUnitario ?? 0) }
       : input.tipo === "saida"
         ? { tipo: "saida" as const, quantidade: D(input.quantidade) }
         : { tipo: "ajuste" as const, ...(input.saldoContado !== undefined ? { saldoContado: D(input.saldoContado) } : { quantidade: D(input.quantidade!) }) };
     const vinculo = input.tipo === "entrada"
-      ? { origem: input.origem.tipo, pedidoId: input.origem.pedidoId ?? null }
+      ? { origem: input.origem.tipo, pedidoId: input.origem.pedidoId ?? null, obraId: input.origem.obraId ?? null }
       : input.tipo === "saida"
         ? { destino: input.destino.tipo, obraId: input.destino.obraId ?? null, clientId: input.destino.clientId ?? null, area: input.destino.area ?? null }
         : {};
@@ -226,8 +228,12 @@ export class PrismaEstoqueRepository {
         if (!item) throw new NaoEncontrado("Item de estoque não encontrado.");
         if ("obraId" in vinculo && vinculo.obraId) {
           const obra = await tx.obra.findUnique({ where: { id: vinculo.obraId }, select: { companyId: true, ativa: true } });
-          if (!obra || !obra.ativa) throw new RequisicaoInvalida("Obra não encontrada ou inativa.", [{ campo: "obraId", problema: "Escolha uma obra ativa." }]);
+          // O material volta de um projeto que já pode ter sido encerrado; para a saída o projeto tem de estar ativo.
+          if (!obra || (!obra.ativa && !devolucaoDoProjeto)) throw new RequisicaoInvalida("Obra não encontrada ou inativa.", [{ campo: "obraId", problema: "Escolha uma obra ativa." }]);
           if (obra.companyId !== item.companyId) throw new RequisicaoInvalida("A obra é de outra empresa.", [{ campo: "obraId", problema: "Escolha uma obra da empresa do item." }]);
+        }
+        if (devolucaoDoProjeto && input.tipo === "entrada") {
+          movimento = { tipo: "entrada", quantidade: D(input.quantidade), custoUnitario: await this.custoDaDevolucao(tx, input.itemId, devolucaoDoProjeto, D(input.quantidade), input.custoUnitario) };
         }
         if ("pedidoId" in vinculo && vinculo.pedidoId) {
           const pedido = await tx.pedidoDeCompra.findUnique({ where: { id: vinculo.pedidoId }, select: { companyId: true } });
@@ -244,6 +250,32 @@ export class PrismaEstoqueRepository {
       }
       throw erro;
     }
+  }
+
+  /**
+   * A devolução de um projeto: confere que o projeto ainda usa o que se devolve e devolve o custo da entrada. Roda com o item travado
+   * (`FOR UPDATE`), então duas devoluções do mesmo item e projeto não passam juntas do que o projeto usou.
+   *
+   * - O que o projeto usa do item = o que saiu do estoque para ele − o que já voltou por devolução ligada a ele. Devolver mais que isso
+   *   (ou um item que o projeto nunca usou) é um 409 com o campo `quantidade`.
+   * - A devolução volta pelo custo médio do item; o custo informado só vale se o item nunca teve custo (sem nenhum, 400 no campo `custoUnitario`).
+   */
+  private async custoDaDevolucao(tx: Prisma.TransactionClient, itemId: string, obraId: string, quantidade: Prisma.Decimal, custoInformado: string | undefined): Promise<Prisma.Decimal> {
+    await tx.$queryRaw`SELECT id FROM public.itens_de_estoque WHERE id = ${itemId}::uuid FOR UPDATE`;
+    const item = await tx.itemDeEstoque.findUniqueOrThrow({ where: { id: itemId }, select: { custoMedio: true, unidade: true } });
+    const [linha] = await tx.$queryRaw<{ usado: Prisma.Decimal }[]>`
+      SELECT coalesce(sum(CASE WHEN tipo = 'saida' THEN quantidade ELSE -quantidade END), 0) AS usado
+        FROM public.movimentacoes_de_estoque
+       WHERE item_id = ${itemId}::uuid AND obra_id = ${obraId}::uuid AND (tipo = 'saida' OR (tipo = 'entrada' AND origem = 'devolucao'))`;
+    const usado = D(linha?.usado ?? 0);
+    if (usado.lte(0)) throw new EstadoInvalido("O projeto não tem este item para devolver: nada saiu do estoque para ele, ou já foi tudo devolvido.", [{ campo: "quantidade", problema: "O projeto não tem este item para devolver." }]);
+    if (quantidade.gt(usado)) {
+      const mensagem = `A devolução passa do que o projeto usou (${usado.toFixed(3).replace(/\.?0+$/, "")} ${item.unidade}).`;
+      throw new EstadoInvalido(mensagem, [{ campo: "quantidade", problema: mensagem }]);
+    }
+    const custo = item.custoMedio ?? (custoInformado === undefined ? null : D(custoInformado));
+    if (!custo || custo.lte(0)) throw new RequisicaoInvalida("Este item nunca teve custo: informe o custo unitário da devolução.", [{ campo: "custoUnitario", problema: "Informe o custo unitário." }]);
+    return custo;
   }
 
   async listarMovimentacoes(query: ListarMovimentacoesQuery, agora: Date): Promise<ListarMovimentacoesResposta> {

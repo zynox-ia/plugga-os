@@ -56,7 +56,28 @@ describe("Relatórios: a exportação por definição leva o nome do relatório 
     await controller.exportar({ formato: "csv", nome: "Fechamento", definicao } as never, undefined, res as never);
     // O hoje da ficha (o que o resultado devolveu) segue até o serviço; sem ele, o serviço usa o do relógio.
     await controller.exportar({ formato: "csv", nome: "Fechamento", definicao } as never, "2026-11-30", res as never);
-    expect(chamadas).toEqual([[definicao, "csv", "Fechamento", undefined], [definicao, "csv", "Fechamento", "2026-11-30"]]);
+    expect(chamadas).toEqual([
+      [definicao, "csv", "Fechamento", undefined, { pagina: undefined }],
+      [definicao, "csv", "Fechamento", "2026-11-30", { pagina: undefined }],
+    ]);
     expect(cabecalhos["Cache-Control"]).toBe("no-store");
+  });
+
+  it("o formato da página (só no PDF) segue até o serviço, no relatório salvo e no avulso", async () => {
+    const chamadas: { metodo: string; args: unknown[] }[] = [];
+    const arquivo = { nome: "relatorio_x.pdf", tipo: "application/pdf", conteudo: Buffer.from("a") };
+    const servico = {
+      exportar: async (...args: unknown[]) => { chamadas.push({ metodo: "exportar", args }); return arquivo; },
+      exportarSalvo: async (...args: unknown[]) => { chamadas.push({ metodo: "exportarSalvo", args }); return arquivo; },
+    };
+    const res = { status: () => res, setHeader: () => undefined, end: () => undefined };
+    const controller = new RelatoriosExportacaoController(servico as never);
+    const definicao = { modelo: "categorias", filtros: {}, periodo: { atalho: "mes" } };
+    await controller.exportarSalvo("id", { formato: "pdf", pagina: "a4" }, res as never);
+    await controller.exportar({ formato: "pdf", pagina: "apresentacao", definicao } as never, undefined, res as never);
+    expect(chamadas).toEqual([
+      { metodo: "exportarSalvo", args: ["id", "pdf", "a4"] },
+      { metodo: "exportar", args: [definicao, "pdf", undefined, undefined, { pagina: "apresentacao" }] },
+    ]);
   });
 });

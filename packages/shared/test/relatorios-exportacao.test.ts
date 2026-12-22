@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { exportarRelatorioQuerySchema, exportarRelatorioSalvoQuerySchema, LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO } from "../dist/relatorios-exportacao.js";
+import { exportarRelatorioQuerySchema, exportarRelatorioSalvoQuerySchema, formatoDaPaginaSchema, LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO } from "../dist/relatorios-exportacao.js";
 
 describe("consultas da exportação dos relatórios (PLU-360)", () => {
   it("o relatório salvo só aceita o formato", () => {
@@ -36,5 +36,19 @@ describe("consultas da exportação dos relatórios (PLU-360)", () => {
 
   it("o teto é de 20.000 lançamentos", () => {
     assert.equal(LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO, 20_000);
+  });
+});
+
+describe("formato da página do PDF (Entrega 7)", () => {
+  it("o PDF tem dois formatos de página: Apresentação (padrão da API) e A4 em pé; só valem no pedido de exportação (Entrega 7)", () => {
+    assert.deepEqual(exportarRelatorioSalvoQuerySchema.parse({ formato: "pdf", pagina: "a4" }), { formato: "pdf", pagina: "a4" });
+    assert.deepEqual(exportarRelatorioSalvoQuerySchema.parse({ formato: "pdf" }), { formato: "pdf" });
+    assert.equal(exportarRelatorioSalvoQuerySchema.safeParse({ formato: "pdf", pagina: "carta" }).success, false);
+    const lida = exportarRelatorioQuerySchema.parse({ formato: "pdf", pagina: "apresentacao", modelo: "categorias", atalho: "mes" });
+    assert.equal(lida.pagina, "apresentacao");
+    assert.equal(lida.definicao.modelo, "categorias");
+    assert.equal(exportarRelatorioQuerySchema.parse({ formato: "pdf", modelo: "categorias", atalho: "mes" }).pagina, undefined);
+    assert.equal(exportarRelatorioQuerySchema.safeParse({ formato: "pdf", pagina: "paisagem", modelo: "categorias", atalho: "mes" }).success, false);
+    assert.equal(formatoDaPaginaSchema.safeParse("a4").success, true);
   });
 });

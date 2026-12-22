@@ -114,7 +114,7 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     // A sequência é global da saída: outra suíte no mesmo banco pode criar uma no meio.
     expect(Number(b.codigo.slice(3))).toBeGreaterThan(Number(a.codigo.slice(3)));
     expect(a.codigo).toMatch(/^CP-\d{4,}$/);
-    expect(a.acoesPermitidas).toEqual(["aprovar", "cancelar", "corrigir_valor"]);
+    expect(a.acoesPermitidas).toEqual(["aprovar", "cancelar", "recusar", "corrigir_valor"]);
     const evento = await prisma.eventLog.findFirstOrThrow({ where: { entityId: a.id, eventName: "financeiro.lancamento.created" } });
     expect(evento.payload).toEqual({ tipo: "saida", origem: "avulsa" });
   }, PRAZO_MS);
@@ -185,6 +185,25 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     expect(JSON.stringify(evento.payload)).not.toContain("duplicada");
     await expect(agir(id, { acao: "cancelar", motivo: "de novo" })).rejects.toBeInstanceOf(EstadoInvalido);
     await expect(repositorio.editar(id, { descricao: `${marca} nova` }, principal, papel)).rejects.toBeInstanceOf(EstadoInvalido);
+  }, PRAZO_MS);
+
+  it("recusar a despesa cancela com o motivo digitado, e sem motivo é 400; a receita não se recusa; cancelar sem motivo guarda o texto padrão", async () => {
+    const id = await novaConta();
+    expect(() => acaoDoLancamentoSchema.parse({ acao: "recusar" })).toThrow();
+    expect((await repositorio.obter(id, papel, AGORA)).cancelado).toBe(false);
+    await agir(id, { acao: "recusar", motivo: "Fatura duplicada" });
+    const detalhe = await repositorio.obter(id, papel, AGORA);
+    expect(detalhe).toMatchObject({ cancelado: true, etapa: "aberta", acoesPermitidas: [], podeEditar: false });
+    expect(detalhe.marcos.cancelado?.motivo).toBe("Fatura duplicada");
+    // A recusa segue as regras do cancelamento: de novo, não.
+    await expect(agir(id, { acao: "recusar", motivo: "de novo" })).rejects.toBeInstanceOf(EstadoInvalido);
+    // O motivo recusado entra nas opções da janela, como o do cancelamento.
+    expect((await comoAdmin(() => repositorio.opcoes(papel))).motivosDeRecusa).toContain("Fatura duplicada");
+    // Cancelar a despesa sem motivo (Centro de custo) segue valendo e grava o texto padrão, que as opções não oferecem.
+    const outra = await novaConta();
+    await agir(outra, { acao: "cancelar" });
+    expect((await repositorio.obter(outra, papel, AGORA)).marcos.cancelado?.motivo).toBe("Cancelada sem motivo informado.");
+    expect((await comoAdmin(() => repositorio.opcoes(papel))).motivosDeRecusa).not.toContain("Cancelada sem motivo informado.");
   }, PRAZO_MS);
 
   it("membro não aprova nem troca o fornecedor da conta aprovada (403, não 409)", async () => {

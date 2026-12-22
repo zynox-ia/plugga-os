@@ -143,6 +143,7 @@ export class CentroDeCustoService {
         valor: l.valor.toFixed(2),
         origem: origemDaSaida(l.pedidoNumero),
         observacao: l.observacao,
+        notaId: l.notaId,
       }));
 
     const material = ficha.material.map<MaterialDoProjeto>((m) => ({
@@ -157,6 +158,7 @@ export class CentroDeCustoService {
       registradaPor: m.registradaPorId ? (responsaveis.get(m.registradaPorId) ?? null) : null,
       itemId: m.itemId,
       ...saldoDoMaterial(m),
+      custoMedioDoItem: m.custoMedioDoItem ? decimalCurto(m.custoMedioDoItem) : null,
     }));
 
     const compras = ficha.compras.map<CompraDoProjeto>((c) => ({

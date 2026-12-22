@@ -40,7 +40,7 @@ describe("PDF do Centro de custo", () => {
   it("muitas linhas: o cabeçalho se repete em cada página e o total vem no fim", async () => {
     const saidas = Array.from({ length: 80 }, (_, i) => ({
       id: ID, codigo: `CP-${String(i + 1).padStart(4, "0")}`, descricao: `Compra ${i + 1}`, favorecido: "Fornecedor", grupo: "material" as const, categoria: null, vencimento: "2037-03-20", pagaEm: null,
-      situacao: "a_pagar" as const, valor: "10.00", origem: { tipo: "avulsa" as const }, observacao: null,
+      situacao: "a_pagar" as const, valor: "10.00", origem: { tipo: "avulsa" as const }, observacao: null, notaId: null,
     }));
     const paginas = await paginasDoPdf(await pdf.render(tabelaDasSaidas({ nome: "Usina", empresa: "Plugga", cliente: null }, saidas), geradoEm));
     expect(paginas.length).toBeGreaterThan(1);

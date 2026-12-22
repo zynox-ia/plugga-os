@@ -44,6 +44,8 @@ export * from "./notas-fiscais-xml.js";
 export * from "./relatorios-do-financeiro.js";
 export * from "./csv.js";
 export * from "./relatorios-exportacao.js";
+export * from "./relatorios-graficos.js";
+export * from "./relatorios-completo.js";
 export * from "./engenharia.js";
 export * from "./tarefas.js";
 export * from "./usinas.js";

@@ -498,7 +498,99 @@ export const ladoDoResumoSchema = z.object({
 });
 export type LadoDoResumo = z.infer<typeof ladoDoResumoSchema>;
 
-/** O que o card e a linha da lista mostram: o período resolvido, os totais de cada lado, o saldo e a maior categoria. */
+// ---------------------------------------------------------------- série por semana (07E)
+
+/** A janela da série: a semana (padrão) ou o mês (período longo ou base Competência, que só tem o mês). */
+export const janelasDaSerie = ["semana", "mes"] as const;
+export const janelaDaSerieSchema = z.enum(janelasDaSerie);
+export type JanelaDaSerie = z.infer<typeof janelaDaSerieSchema>;
+/** Acima de tantas semanas no período a série passa a ser mensal (um trimestre cabe em semanas; um ano, em meses). */
+export const LIMITE_DE_SEMANAS_DA_SERIE = 14;
+
+/**
+ * Uma janela da série. As semanas são as ISO (começam na segunda) cortadas pelo período: dezembro de 2026 dá 1 a 6, 7 a 13,
+ * 14 a 20, 21 a 27 e 28 a 31. `inicio` e `fim` são os dias já cortados; `rotulo` é o texto do eixo ("1 a 6", "30/11 a 6/12",
+ * "dez" ou "dez/26"). Janela sem movimento vem com zero (`0.00`), e o lado que o relatório não lê, nulo.
+ */
+export const pontoDaSerieSchema = z.object({
+  chave: z.string(),
+  rotulo: z.string(),
+  inicio: diaDoCalendario,
+  fim: diaDoCalendario,
+  entradas: decimalString.nullable(),
+  saidas: decimalString.nullable(),
+});
+export type PontoDaSerie = z.infer<typeof pontoDaSerieSchema>;
+
+/**
+ * `GET /financeiro/relatorios/resultado/serie`: a definição do relatório (a query do `/resultado`) e o `hoje` opcional; a série
+ * de entradas e saídas por semana (ou por mês), do primeiro ao último dia do período, na mesma base, nos mesmos filtros e nos
+ * mesmos lados do resultado. Sem agrupamento: é sempre por janela.
+ */
+export const serieDoRelatorioSchema = z.object({
+  hoje: diaDoCalendario,
+  periodo: diasDoPeriodoSchema,
+  janela: janelaDaSerieSchema,
+  pontos: z.array(pontoDaSerieSchema),
+});
+export type SerieDoRelatorio = z.infer<typeof serieDoRelatorioSchema>;
+
+// ---------------------------------------------------------------- miniatura do card (07A)
+
+/**
+ * Uma fatia da miniatura: o grupo (ou a categoria, ver `unidadeDasPartes` em `relatorios-graficos`) com o total e o percentual
+ * sobre o total do lado. `outros` é a última fatia, a soma do que ficou fora das maiores. Os nomes vêm do cadastro, nunca do código.
+ */
+export const parteDaMiniaturaSchema = z.object({ nome: z.string(), total: decimalString, percentual, outros: z.boolean() });
+export type ParteDaMiniatura = z.infer<typeof parteDaMiniaturaSchema>;
+
+/** O total do lado e as maiores fatias (até 4 mais "Outros"), do maior para o menor. */
+export const ladoDaMiniaturaSchema = z.object({ total: decimalString, partes: z.array(parteDaMiniaturaSchema) });
+export type LadoDaMiniatura = z.infer<typeof ladoDaMiniaturaSchema>;
+
+/** Uma janela do fluxo ou do comparativo; o lado que o relatório não lê vem nulo. */
+export const pontoDaMiniaturaSchema = z.object({ inicio: diaDoCalendario, entradas: decimalString.nullable(), saidas: decimalString.nullable() });
+export type PontoDaMiniatura = z.infer<typeof pontoDaMiniaturaSchema>;
+
+/** Quantos pontos a miniatura de série leva (os mais recentes). */
+export const LIMITE_DE_PONTOS_DA_MINIATURA = 40;
+/** Quantas fatias maiores a miniatura leva antes de agrupar o resto em "Outros". */
+export const LIMITE_DE_PARTES_DA_MINIATURA = 4;
+/** Quantos projetos a miniatura do modelo Por projeto leva. */
+export const LIMITE_DE_PROJETOS_DA_MINIATURA = 4;
+
+/**
+ * O que o card de cada modelo desenha (07A), calculado pela API a partir dos mesmos dados do resultado (a mesma consulta do
+ * resumo, sem número inventado). União discriminada por `modelo`; sem dados no período a miniatura vem vazia (totais `0.00`,
+ * listas vazias) e o card mostra o estado vazio:
+ *  - `categorias`: barras Entradas/Saídas com o total e as fatias de cada lado;
+ *  - `impostos`, `fornecedor`, `cliente`: o `lado` que o modelo usa (impostos e fornecedor: saídas; cliente: entradas) com as fatias,
+ *    para o anel de modalidades e as barras por fornecedor ou cliente (nulo se os filtros excluem o lado);
+ *  - `projeto`: os maiores projetos com entradas e saídas (só no agrupamento por projeto; senão vazio);
+ *  - `fluxo`: colunas por janela, entradas e saídas (só no agrupamento por período; senão vazio), com a `janela`;
+ *  - `abertas`: as quatro faixas de atraso, a receber e a pagar (só no agrupamento por atraso; senão vazio);
+ *  - `comparativo`: série por janela com entradas, saídas e resultado (só no agrupamento por período; senão vazio).
+ */
+export const miniaturaDoRelatorioSchema = z.discriminatedUnion("modelo", [
+  z.object({ modelo: z.literal("categorias"), entradas: ladoDaMiniaturaSchema.nullable(), saidas: ladoDaMiniaturaSchema.nullable() }),
+  z.object({ modelo: z.literal("impostos"), lado: ladoDaMiniaturaSchema.nullable() }),
+  z.object({ modelo: z.literal("fornecedor"), lado: ladoDaMiniaturaSchema.nullable() }),
+  z.object({ modelo: z.literal("cliente"), lado: ladoDaMiniaturaSchema.nullable() }),
+  z.object({ modelo: z.literal("projeto"), projetos: z.array(z.object({ nome: z.string(), entradas: decimalString.nullable(), saidas: decimalString.nullable() })) }),
+  z.object({ modelo: z.literal("fluxo"), janela: janelaDoRelatorioSchema.nullable(), pontos: z.array(pontoDaMiniaturaSchema) }),
+  z.object({
+    modelo: z.literal("abertas"),
+    faixas: z.array(z.object({ faixa: faixaDeAtrasoSchema, aReceber: decimalString.nullable(), aPagar: decimalString.nullable() })),
+  }),
+  z.object({
+    modelo: z.literal("comparativo"),
+    janela: janelaDoRelatorioSchema.nullable(),
+    pontos: z.array(pontoDaMiniaturaSchema.extend({ resultado: decimalComSinal.nullable() })),
+  }),
+]);
+export type MiniaturaDoRelatorio = z.infer<typeof miniaturaDoRelatorioSchema>;
+
+/** O que o card e a linha da lista mostram: o período resolvido, os totais de cada lado, o saldo, a maior categoria e a miniatura do modelo. */
 export const resumoDoRelatorioSchema = z.object({
   periodo: diasDoPeriodoSchema,
   base: baseDoRelatorioSchema,
@@ -507,6 +599,8 @@ export const resumoDoRelatorioSchema = z.object({
   saidas: ladoDoResumoSchema.nullable(),
   /** Nulo quando o relatório é de um lado só. */
   saldo: decimalComSinal.nullable(),
+  /** O gráfico do card (07A), do modelo do relatório. */
+  miniatura: miniaturaDoRelatorioSchema,
 });
 export type ResumoDoRelatorio = z.infer<typeof resumoDoRelatorioSchema>;
 
@@ -621,19 +715,24 @@ export type ResultadoDoRelatorioQuery = DefinicaoDoRelatorio;
 /**
  * `GET /financeiro/relatorios/resultado/lancamentos`: a definição do relatório, o lado e as chaves (opacas) do grupo e
  * da linha que o resultado devolveu. O servidor refaz a chave no banco, sem interpretá-la.
+ *
+ * Sem `chaveDaLinha`, vêm os lançamentos do GRUPO inteiro (todas as linhas dele), do mais recente para o mais antigo
+ * (a abertura do grupo nas abas Entradas e Saídas, 07E e 07F); com ela, os da linha, do mais antigo para o mais novo, como
+ * sempre. `limite` (1 a 500, padrão 500) corta a lista; `total` e `soma` seguem sendo de todos.
  */
 export const lancamentosDaLinhaQuerySchema = z.preprocess(
   (bruto) => {
-    const definicao = definicaoDaQuery(bruto, ["lado", "chaveDoGrupo", "chaveDaLinha"]);
+    const definicao = definicaoDaQuery(bruto, ["lado", "chaveDoGrupo", "chaveDaLinha", "limite"]);
     if (typeof bruto !== "object" || bruto === null || Array.isArray(bruto)) return definicao;
-    const { lado, chaveDoGrupo, chaveDaLinha } = bruto as Record<string, unknown>;
-    return { definicao, lado, chaveDoGrupo, chaveDaLinha };
+    const { lado, chaveDoGrupo, chaveDaLinha, limite } = bruto as Record<string, unknown>;
+    return { definicao, lado, chaveDoGrupo, ...(chaveDaLinha === undefined ? {} : { chaveDaLinha }), ...(limite === undefined ? {} : { limite }) };
   },
   z.object({
     definicao: definicaoDoRelatorioSchema,
     lado: tipoDeLancamentoSchema,
     chaveDoGrupo: z.string().min(1).max(300),
-    chaveDaLinha: z.string().min(1).max(300),
+    chaveDaLinha: z.string().min(1).max(300).optional(),
+    limite: z.coerce.number().int().min(1).max(LIMITE_DOS_LANCAMENTOS_DO_RELATORIO).optional(),
   }).strict(),
 );
 export type LancamentosDaLinhaQuery = z.infer<typeof lancamentosDaLinhaQuerySchema>;

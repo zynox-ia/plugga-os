@@ -144,6 +144,15 @@ export function empresasPorExtenso(empresas: readonly CompanyKey[]): string {
   return lista.map((e) => NOME_DA_EMPRESA[e] ?? e).join(" e ");
 }
 
+/** Os nomes curtos das empresas no relatório completo (capa e PDF, como no Figma): "Plugga e Waze". */
+export const NOME_CURTO_DA_EMPRESA: Readonly<Record<CompanyKey, string>> = { plugga: "Plugga", waze: "Waze" };
+
+/** As empresas do relatório pelo nome curto; vazio ou as duas = "Plugga e Waze". */
+export function empresasCurtas(empresas: readonly CompanyKey[]): string {
+  const lista = empresas.length === 0 ? [...companyKeys] : [...empresas];
+  return lista.map((e) => NOME_CURTO_DA_EMPRESA[e] ?? e).join(" e ");
+}
+
 /** O rótulo da base na capa. */
 export const baseNaCapa = (base: BaseDoRelatorio): string => rotulosDasBasesDoRelatorio[base];
 

@@ -218,11 +218,15 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
       if (l.tipo !== "saida") return conflito("Só conta a pagar é aprovada.");
       if (l.etapa !== "aberta") return conflito("A conta já foi aprovada.");
       return { tipo: "aprovar", etapa: "aprovada" };
-    case "cancelar": {
+    case "cancelar":
+    case "recusar": {
+      // Recusar é da despesa: faz o mesmo que cancelá-la, mas o motivo é obrigatório (travado aqui e no contrato; a janela "Recusar despesa" o pede).
+      if (acao.acao === "recusar" && l.tipo !== "saida") return conflito("Só conta a pagar se recusa.");
       if (estaLiquidado(l.etapa)) return conflito(l.tipo === "saida" ? "Conta já paga não se cancela." : "Cobrança já recebida não se cancela.");
-      // O motivo é opcional nos dois tipos: o banco acopla cancelamento e motivo, e sem ele vale o texto padrão. A janela "Recusar despesa"
-      // (Lançamentos) exige o motivo na tela; cancelar a receita e a despesa pelo Centro de custo não pergunta.
       const motivo = acao.motivo?.trim();
+      if (acao.acao === "recusar" && !motivo) return { codigo: "REQUISICAO_INVALIDA", mensagem: "Informe o motivo da recusa.", campo: "motivo" };
+      // No cancelar o motivo é opcional nos dois tipos: o banco acopla cancelamento e motivo, e sem ele vale o texto padrão (cancelar a
+      // receita e a despesa pelo Centro de custo não pergunta).
       return { tipo: "cancelar", motivo: motivo || MOTIVO_DA_RECEITA_CANCELADA_SEM_MOTIVO };
     }
     case "corrigir_valor":
@@ -274,6 +278,7 @@ export function podeExecutar(papel: PapelNoFinanceiro, l: Pick<EstadoDoLancament
     case "aprovar":
       return papel.gerente;
     case "cancelar":
+    case "recusar":
       return l.tipo === "saida" && l.etapa !== "aberta" ? papel.gerente : true;
     case "corrigir_valor":
       return (l.tipo === "saida" && l.etapa !== "aberta") || estaLiquidado(l.etapa) ? papel.gerente : true;
@@ -287,7 +292,8 @@ function exemploDe(acao: NomeDaAcaoDoLancamento, agora: Date): AcaoDoLancamento 
   const ontem = diaEmManaus(new Date(agora.getTime() - 86_400_000));
   const id = "00000000-0000-0000-0000-000000000000";
   switch (acao) {
-    case "cancelar": return { acao, motivo: "x" };
+    case "cancelar":
+    case "recusar": return { acao, motivo: "x" };
     case "corrigir_valor": return { acao, valor: "1.00", motivo: "x" };
     case "registrar_nf": return { acao, numero: "1" };
     case "registrar_envio": return { acao, canal: "x" };

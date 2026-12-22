@@ -63,16 +63,23 @@ export type LancamentoDoProjeto = {
   fornecedorId: string | null;
   categoria: { id: string; codigo: string; nome: string; natureza: NaturezaDeCategoria } | null;
   pedidoNumero: number | null;
+  /** A nota fiscal viva ligada ao lançamento. */
+  notaId: string | null;
 };
 
+/**
+ * O material de um item no projeto, líquido: o que saiu do estoque para ele menos o que voltou por devolução (uma linha por item; o item
+ * totalmente devolvido não vem). `id` é o da saída mais recente; `data` e `registradaPorId`, os dessa saída.
+ */
 export type MaterialDoProjetoLinha = {
   id: string;
   itemCodigo: string;
   itemNome: string;
   unidade: string;
   quantidade: Prisma.Decimal;
+  /** O custo médio do que saiu para o projeto (ponderado pelas quantidades das saídas). */
   custoMedioNoMomento: Prisma.Decimal | null;
-  /** Quantidade × custo, ao centavo, calculado no banco. */
+  /** O valor líquido, ao centavo, calculado no banco. */
   valor: Prisma.Decimal;
   data: Date;
   registradaPorId: string | null;
@@ -82,6 +89,8 @@ export type MaterialDoProjetoLinha = {
   emEstoque: Prisma.Decimal;
   reservado: Prisma.Decimal;
   estoqueMinimo: Prisma.Decimal;
+  /** O custo médio do item agora; nulo se nunca teve custo. */
+  custoMedioDoItem: Prisma.Decimal | null;
 };
 
 /** Um lançamento aberto (a receber ou a pagar) de um projeto do cliente, para os "Próximos vencimentos". */
@@ -218,23 +227,24 @@ export class PrismaCentroDeCustoRepository {
         {
           id: string; tipo: "entrada" | "saida"; numero: number; descricao: string; vencimento: Date; pagoEm: Date | null; recebidoEm: Date | null; canceladoEm: Date | null;
           valor: Prisma.Decimal; valorRecebido: Prisma.Decimal | null; observacao: string | null; fornecedorId: string | null;
-          categoriaId: string | null; categoriaCodigo: string | null; categoriaNome: string | null; categoriaNatureza: NaturezaDeCategoria | null; pedidoNumero: number | null;
+          categoriaId: string | null; categoriaCodigo: string | null; categoriaNome: string | null; categoriaNatureza: NaturezaDeCategoria | null; pedidoNumero: number | null; notaId: string | null;
         }[]
       >`
         SELECT id, tipo, numero, descricao, vencimento, pago_em AS "pagoEm", recebido_em AS "recebidoEm", cancelado_em AS "canceladoEm", valor,
                valor_recebido AS "valorRecebido", observacao, fornecedor_id AS "fornecedorId", categoria_id AS "categoriaId", categoria_codigo AS "categoriaCodigo",
-               categoria_nome AS "categoriaNome", categoria_natureza AS "categoriaNatureza", pedido_numero AS "pedidoNumero"
+               categoria_nome AS "categoriaNome", categoria_natureza AS "categoriaNatureza", pedido_numero AS "pedidoNumero", nota_id AS "notaId"
           FROM plugga_security.centro_de_custo_lancamentos(${id}::uuid)
          ORDER BY vencimento DESC, numero DESC, id`;
 
       const material = await tx.$queryRaw<
         {
           id: string; itemCodigo: string; itemNome: string; unidade: string; quantidade: Prisma.Decimal; custoMedioNoMomento: Prisma.Decimal | null; valor: Prisma.Decimal; data: Date; registradaPorId: string | null;
-          itemId: string; categoria: string | null; emEstoque: Prisma.Decimal; reservado: Prisma.Decimal; estoqueMinimo: Prisma.Decimal;
+          itemId: string; categoria: string | null; emEstoque: Prisma.Decimal; reservado: Prisma.Decimal; estoqueMinimo: Prisma.Decimal; custoMedioDoItem: Prisma.Decimal | null;
         }[]
       >`
         SELECT id, item_codigo AS "itemCodigo", item_nome AS "itemNome", unidade, quantidade, custo_medio_no_momento AS "custoMedioNoMomento", valor, data,
-               registrada_por_id AS "registradaPorId", item_id AS "itemId", categoria, em_estoque AS "emEstoque", reservado, estoque_minimo AS "estoqueMinimo"
+               registrada_por_id AS "registradaPorId", item_id AS "itemId", categoria, em_estoque AS "emEstoque", reservado, estoque_minimo AS "estoqueMinimo",
+               custo_medio_do_item AS "custoMedioDoItem"
           FROM plugga_security.centro_de_custo_material(${id}::uuid)
          ORDER BY data DESC, registrada_em DESC, id`;
 
@@ -281,6 +291,7 @@ export class PrismaCentroDeCustoRepository {
           fornecedorId: l.fornecedorId,
           categoria: l.categoriaId && l.categoriaCodigo && l.categoriaNome && l.categoriaNatureza ? { id: l.categoriaId, codigo: l.categoriaCodigo, nome: l.categoriaNome, natureza: l.categoriaNatureza } : null,
           pedidoNumero: l.pedidoNumero,
+          notaId: l.notaId,
         })),
         material: material.map<MaterialDoProjetoLinha>((m) => ({
           ...m,
@@ -290,6 +301,7 @@ export class PrismaCentroDeCustoRepository {
           emEstoque: decimalOuZero(m.emEstoque),
           reservado: decimalOuZero(m.reservado),
           estoqueMinimo: decimalOuZero(m.estoqueMinimo),
+          custoMedioDoItem: decimal(m.custoMedioDoItem),
         })),
         compras: compras.map<CompraDoProjetoLinha>((c) => ({
           id: c.id,

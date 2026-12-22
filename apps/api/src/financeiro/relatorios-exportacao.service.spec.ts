@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { NaoProcessavel } from "../common/errors/dominio";
 import type { PrismaRelatoriosExportacaoRepository } from "./prisma-relatorios-exportacao.repository";
+import { completoDeExemplo } from "./arquivos-de-teste";
+import type { RelatoriosCompletoService } from "./relatorios-completo.service";
 import { RelatorioPdf } from "./relatorios-exportacao.pdf";
 import type { LancamentoDoBanco } from "./relatorios-exportacao.rules";
 import { RelatoriosExportacaoService } from "./relatorios-exportacao.service";
@@ -22,9 +24,13 @@ const lancamento = (numero: number, total: number): LancamentoDoBanco => ({
 function montar(lidos: { linhas: LancamentoDoBanco[]; total: number }, limite?: number) {
   const repositorio = { lancamentos: vi.fn().mockResolvedValue(lidos) };
   const motor = { hoje: () => "2033-03-25", hojeDaLeitura: vi.fn((_periodo: unknown, informado?: string) => informado ?? "2033-03-25"), resultado: vi.fn() };
-  const salvos = { obter: vi.fn().mockResolvedValue({ nome: "Março 2033", ...definicao() }) };
-  const servico = new RelatoriosExportacaoService(motor as unknown as RelatoriosService, salvos as unknown as RelatoriosSalvosService, repositorio as unknown as PrismaRelatoriosExportacaoRepository, new RelatorioPdf(), () => AGORA, limite);
-  return { servico, repositorio, motor, salvos };
+  const salvos = { obter: vi.fn().mockResolvedValue({ nome: "Março 2033", autor: { id: "u", nome: "Ana" }, ...definicao() }) };
+  const completo = { completo: vi.fn().mockResolvedValue(completoDeExemplo({ lancamentos: 3 })) };
+  const servico = new RelatoriosExportacaoService(
+    motor as unknown as RelatoriosService, salvos as unknown as RelatoriosSalvosService, repositorio as unknown as PrismaRelatoriosExportacaoRepository, new RelatorioPdf(),
+    completo as unknown as RelatoriosCompletoService, () => AGORA, limite,
+  );
+  return { servico, repositorio, motor, salvos, completo };
 }
 
 describe("exportação dos relatórios", () => {
@@ -72,17 +78,33 @@ describe("exportação dos relatórios", () => {
     expect(repositorio.lancamentos).not.toHaveBeenCalled();
   });
 
-  it("o PDF é o resumo: usa o resultado do motor e não lê os lançamentos linha a linha", async () => {
-    const { servico, repositorio, motor } = montar({ linhas: [], total: 0 });
-    motor.resultado.mockResolvedValue({
-      hoje: "2033-03-25", modelo: "categorias", periodo: { de: "2033-03-01", ate: "2033-03-31" }, base: "realizado", tipo: null, agrupamento: "categorias", janela: null, saidasPeloVencimento: false,
-      entradas: { total: "10.00", quantidade: 1, realizado: "10.00", emAberto: "0.00", grupos: [] }, saidas: null, saldo: null, plano: { entradas: null, saidas: null },
-    });
+  it("o PDF é o relatório completo desenhado: pede as páginas ao serviço do completo e não lê os lançamentos por conta própria", async () => {
+    const { servico, repositorio, completo } = montar({ linhas: [], total: 0 });
     const arquivo = await servico.exportar(definicao(), "pdf", "Resumo");
     expect(arquivo.nome).toBe("relatorio_resumo_2033-03-01_a_2033-03-31.pdf");
     expect(arquivo.tipo).toBe("application/pdf");
     expect(arquivo.conteudo.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(completo.completo).toHaveBeenCalledWith(definicao(), { pagina: undefined, nome: "Resumo", autor: null, hoje: undefined });
     expect(repositorio.lancamentos).not.toHaveBeenCalled();
+  });
+
+  it("o formato da página e o autor do relatório salvo vão para o completo; Apresentação deita a página e A4 a põe em pé", async () => {
+    const { servico, completo } = montar({ linhas: [], total: 0 });
+    for (const pagina of ["apresentacao", "a4"] as const) {
+      completo.completo.mockResolvedValue(completoDeExemplo({ pagina, lancamentos: 3 }));
+      const arquivo = await servico.exportarSalvo("id-do-relatorio", "pdf", pagina);
+      expect(completo.completo).toHaveBeenLastCalledWith(expect.objectContaining({ modelo: "categorias" }), { pagina, nome: "Março 2033", autor: "Ana", hoje: undefined });
+      const medidas = /\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(arquivo.conteudo.toString("latin1"));
+      const [largura, altura] = [Number(medidas?.[1]), Number(medidas?.[2])];
+      expect(largura > altura, pagina).toBe(pagina === "apresentacao");
+    }
+  });
+
+  it("o formato da página não muda o CSV", async () => {
+    const { servico, completo } = montar({ linhas: [lancamento(1, 1)], total: 1 });
+    const arquivo = await servico.exportarSalvo("id", "csv", "a4");
+    expect(arquivo.nome.endsWith(".csv")).toBe(true);
+    expect(completo.completo).not.toHaveBeenCalled();
   });
 
   it("o hoje da ficha vai para o CSV e para o PDF: o arquivo é do dia em que a ficha leu, e não do dia da exportação", async () => {
@@ -91,12 +113,8 @@ describe("exportação dos relatórios", () => {
     expect(csv.motor.hojeDaLeitura).toHaveBeenCalledWith(expect.anything(), "2033-03-24");
     expect(csv.repositorio.lancamentos).toHaveBeenCalledWith(expect.objectContaining({ hoje: "2033-03-24" }), expect.anything());
     const pdf = montar({ linhas: [], total: 0 });
-    pdf.motor.resultado.mockResolvedValue({
-      hoje: "2033-03-24", modelo: "abertas", periodo: { de: "2033-03-01", ate: "2033-03-31" }, base: "vencimento", tipo: null, agrupamento: "atraso", janela: null, saidasPeloVencimento: false,
-      entradas: null, saidas: null, saldo: null, plano: { entradas: null, saidas: null },
-    });
     await pdf.servico.exportar(definicao("abertas"), "pdf", "Em aberto", "2033-03-24");
-    expect(pdf.motor.resultado).toHaveBeenCalledWith(expect.anything(), "2033-03-24");
+    expect(pdf.completo.completo).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ hoje: "2033-03-24" }));
   });
 
   it("sem nome, o arquivo leva o do modelo", async () => {

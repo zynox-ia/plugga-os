@@ -230,6 +230,8 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
       const obras = (await tx.obra.findMany({ where: { nome: { startsWith: marca } }, select: { id: true } })).map((o) => o.id);
       const pedidos = (await tx.pedidoDeCompra.findMany({ where: { titulo: { startsWith: marca } }, select: { id: true } })).map((p) => p.id);
       const itens = (await tx.itemDeEstoque.findMany({ where: { nome: { startsWith: marca } }, select: { id: true } })).map((i) => i.id);
+      await tx.historicoDeNotaFiscal.deleteMany({ where: { notaFiscal: { numero: { startsWith: "98" } , fornecedor: { nome: { startsWith: marca } } } } });
+      await tx.notaFiscal.deleteMany({ where: { numero: { startsWith: "98" }, fornecedor: { nome: { startsWith: marca } } } });
       await tx.historicoDeLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: marca } } } });
       await tx.lancamento.deleteMany({ where: { descricao: { startsWith: marca } } });
       await tx.movimentacaoDeEstoque.deleteMany({ where: { itemId: { in: itens } } });
@@ -513,6 +515,76 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
       const linhas = await como(quem, () => restrito.comContexto((tx) => tx.$queryRaw<{ id: string }[]>`SELECT id FROM plugga_security.centro_de_custo_material(${ids.p1}::uuid)`));
       expect(linhas, quem).toEqual([]);
     }
+  }, PRAZO_MS);
+
+  it("o material é líquido: uma linha por item, com o que saiu menos o que voltou por devolução, e o resumo, a lista e as contagens o acompanham", async () => {
+    const x = (await prisma.itemDeEstoque.create({ data: { companyId: "plugga", codigo: `${codigos.item}X`, nome: `${marca} Cabo X`, categoria: "outros", unidade: "m", custoMedio: "15" } })).id;
+    const y = (await prisma.itemDeEstoque.create({ data: { companyId: "plugga", codigo: `${codigos.item}Y`, nome: `${marca} Peça Y`, categoria: "outros", unidade: "un" } })).id;
+    const p6 = await obra("Líquido", { clientId: ids.clienteAlfa, tipo: "projeto", orcamento: "1000.00" });
+    await saidaPaga("paga do líquido", "100.00", p6);
+    // O cabo X sai em dois dias (10 m a 12,50 e 5 m a 20,00) e volta 6 m; a peça Y sai e volta inteira.
+    await saidaDoEstoque(x, p6, "10", "12.5000", "2037-03-15");
+    await saidaDoEstoque(x, p6, "5", "20.0000", "2037-03-20");
+    await saidaDoEstoque(y, p6, "2", "10.0000", "2037-03-18");
+    const devolucao = (itemId: string, quantidade: string, data: string) =>
+      prisma.movimentacaoDeEstoque.create({
+        data: { itemId, tipo: "entrada", origem: "devolucao", data: diaDeManaus(data), quantidade, custoUnitario: "15.0000", obraId: p6, saldoDepois: "100", registradaPorId: pessoas.admin, registradaEm: AGORA },
+      });
+
+    // Antes da devolução: uma linha por item (as duas saídas do cabo viram uma), o custo é o médio do que saiu.
+    let f = (await ficha(p6)).projeto;
+    expect(f.material.map((m) => [m.item, m.quantidade, m.custoUnitario, m.valor, m.data]).sort()).toEqual([
+      [`${codigos.item}X`, "15", "15", "225.00", "2037-03-20"],
+      [`${codigos.item}Y`, "2", "10", "20.00", "2037-03-18"],
+    ]);
+    expect(f.resumo.material).toBe("245.00");
+
+    await devolucao(x, "6", "2037-03-25");
+    await devolucao(y, "2", "2037-03-26");
+    f = (await ficha(p6)).projeto;
+    // O cabo fica com 9 dos 15, ao custo pelo qual foi cobrado (225,00 × 9 ÷ 15 = 135,00); a peça Y devolvida inteira some.
+    expect(f.material).toHaveLength(1);
+    expect(f.material[0]).toMatchObject({ item: `${codigos.item}X`, itemId: x, quantidade: "9", custoUnitario: "15", valor: "135.00", data: "2037-03-20", custoMedioDoItem: "15" });
+    expect(f.contagens.material).toBe(1);
+    // Gasto = pago (100,00) + material (135,00); resultado, comprometido e o orçamento consumido saem do líquido.
+    expect(f.resumo).toMatchObject({ pago: "100.00", material: "135.00", gasto: "235.00", resultado: "-235.00", comprometido: "235.00", orcamentoConsumido: { percentual: 24, estourou: false } });
+    // A lista diz o mesmo da ficha, e quem tem a tela vê o mesmo que o administrador.
+    const naLista = item(await lista(), p6);
+    expect(naLista.resumo).toEqual(f.resumo);
+    expect(naLista.contagens.material).toBe(1);
+    expect(await como("admin", () => servicoDoAdmin.obter(p6))).toEqual(await ficha(p6));
+    // A devolução de um projeto não abate o outro: o P1 segue com os seus dois itens.
+    expect((await ficha(ids.p1)).projeto.material).toHaveLength(2);
+  }, PRAZO_MS);
+
+  it("a função do material líquido é interna: o login da aplicação não a executa", async () => {
+    await expect(restrito.comContexto((tx) => tx.$queryRaw`SELECT * FROM plugga_security.material_liquido_dos_projetos(ARRAY[${ids.p1}::uuid])`)).rejects.toThrow(/permission denied/i);
+  }, PRAZO_MS);
+
+  it("a saída traz o id da nota fiscal viva da conta; sem nota, com a nota cancelada ou de outra conta, vem nulo", async () => {
+    const p7 = await obra("Com nota", { clientId: ids.clienteAlfa, tipo: "projeto" });
+    const comNota = await saidaPaga("com nota", "60.00", p7);
+    const semNota = await saidaPaga("sem nota", "61.00", p7);
+    const notaCancelada = await saidaPaga("nota cancelada", "62.00", p7);
+    const nota = (lancamentoId: string | null, numero: string, extra: Partial<Prisma.NotaFiscalUncheckedCreateInput> = {}) =>
+      prisma.notaFiscal.create({
+        data: { tipo: "saida", companyId: "plugga", modelo: "nfe", numero, emitidaEm: AGORA, valor: "60.00", fornecedorId: ids.fornecedor, lancamentoId, registradaPorId: pessoas.admin, ...extra },
+        select: { id: true },
+      });
+    const viva = await nota(comNota.id, `98${Math.floor(Math.random() * 900_000) + 100_000}`);
+    const cancelada = await nota(notaCancelada.id, `98${Math.floor(Math.random() * 900_000) + 100_000}`);
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+      await tx.$executeRaw`UPDATE public.notas_fiscais SET estado = 'cancelada', lancamento_id = NULL, cancelada_em = now(), cancelada_por_id = ${pessoas.admin}::uuid, cancelamento_motivo = 'teste' WHERE id = ${cancelada.id}::uuid`;
+    });
+    const saidas = (await ficha(p7)).projeto.saidas;
+    const por = (descricao: string) => saidas.find((x) => x.descricao === `${marca} ${descricao}`)!;
+    expect(por("com nota").notaId).toBe(viva.id);
+    expect(por("sem nota").notaId).toBeNull();
+    expect(por("nota cancelada").notaId).toBeNull();
+    // Quem só tem a tela Centro de custo (sem Fiscal) lê o id pela função segura; o administrador vê o mesmo.
+    expect(await ficha(p7)).toEqual(await como("admin", () => servicoDoAdmin.obter(p7)));
+    expect(semNota.id).toBeTruthy();
   }, PRAZO_MS);
 
   it("os próximos vencimentos do cliente: só o aberto dos projetos ativos dele, do mais antigo ao mais distante, até 4", async () => {

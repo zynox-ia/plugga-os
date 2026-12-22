@@ -1,4 +1,4 @@
-import type { Acesso } from "@plugga/shared";
+import { acaoDoLancamentoSchema, type Acesso, type AcaoDoLancamento } from "@plugga/shared";
 import { describe, expect, it } from "vitest";
 
 import { inicioDoDiaEmManaus } from "../compras/dias-uteis";
@@ -10,6 +10,7 @@ import {
   diasParaVencer,
   emCobranca,
   fimDoMesEmManaus,
+  MOTIVO_DA_RECEITA_CANCELADA_SEM_MOTIVO,
   numeroDaBusca,
   papelNoFinanceiro,
   SEM_ANEXOS,
@@ -136,17 +137,38 @@ describe("ações", () => {
     expect(podeExecutar(MEMBRO_RECEBER, entrada({ etapa: "enviada" }), "cancelar")).toBe(true);
   });
 
+  it("recusar: é do cancelamento da despesa, mas o motivo é obrigatório (e só da conta a pagar)", () => {
+    // Faz o que o cancelar faz, com o motivo digitado (sem espaços nas pontas).
+    expect(planejarAcao(saida(), { acao: "recusar", motivo: "  Duplicada " }, SEM_ANEXOS, AGORA)).toEqual({ tipo: "cancelar", motivo: "Duplicada" });
+    // A mesma trava de etapa e de acesso do cancelar: paga e cancelada não; a aprovada só a gerente.
+    expect(planejarAcao(saida({ etapa: "paga" }), { acao: "recusar", motivo: "x" }, SEM_ANEXOS, AGORA)).toMatchObject({ codigo: "CONFLITO_ESTADO" });
+    expect(planejarAcao(saida({ canceladoEm: AGORA }), { acao: "recusar", motivo: "x" }, SEM_ANEXOS, AGORA)).toMatchObject({ codigo: "CONFLITO_ESTADO" });
+    expect(podeExecutar(MEMBRO_PAGAR, saida(), "recusar")).toBe(true);
+    expect(podeExecutar(MEMBRO_PAGAR, saida({ etapa: "aprovada" }), "recusar")).toBe(false);
+    expect(podeExecutar(GERENTE, saida({ etapa: "aprovada" }), "recusar")).toBe(true);
+    // Receita não se recusa.
+    expect(planejarAcao(entrada({ etapa: "gerada" }), { acao: "recusar", motivo: "x" }, SEM_ANEXOS, AGORA)).toMatchObject({ codigo: "CONFLITO_ESTADO", mensagem: "Só conta a pagar se recusa." });
+    expect(podeExecutar(MEMBRO_RECEBER, saida(), "recusar")).toBe(false);
+    // O motivo não pode faltar: o contrato o exige e as regras também (nunca grava o texto padrão).
+    expect(acaoDoLancamentoSchema.safeParse({ acao: "recusar" }).success).toBe(false);
+    expect(acaoDoLancamentoSchema.safeParse({ acao: "recusar", motivo: "   " }).success).toBe(false);
+    expect(acaoDoLancamentoSchema.safeParse({ acao: "recusar", motivo: "Duplicada" }).success).toBe(true);
+    expect(planejarAcao(saida(), { acao: "recusar" } as unknown as AcaoDoLancamento, SEM_ANEXOS, AGORA)).toMatchObject({ codigo: "REQUISICAO_INVALIDA", campo: "motivo" });
+    // O cancelar segue sem motivo, com o texto padrão.
+    expect(planejarAcao(saida(), { acao: "cancelar" }, SEM_ANEXOS, AGORA)).toEqual({ tipo: "cancelar", motivo: MOTIVO_DA_RECEITA_CANCELADA_SEM_MOTIVO });
+  });
+
   it("fora do tipo, nenhuma ação", () => {
     expect(podeExecutar(MEMBRO_RECEBER, saida(), "cancelar")).toBe(false);
     expect(acoesPermitidas(saida(), MEMBRO_RECEBER, SEM_ANEXOS, AGORA)).toEqual([]);
   });
 
   it("acoesPermitidas segue etapa e papel", () => {
-    expect(acoesPermitidas(saida(), GERENTE, SEM_ANEXOS, AGORA)).toEqual(["aprovar", "cancelar", "corrigir_valor"]);
-    expect(acoesPermitidas(saida(), MEMBRO_PAGAR, SEM_ANEXOS, AGORA)).toEqual(["cancelar", "corrigir_valor"]);
+    expect(acoesPermitidas(saida(), GERENTE, SEM_ANEXOS, AGORA)).toEqual(["aprovar", "cancelar", "recusar", "corrigir_valor"]);
+    expect(acoesPermitidas(saida(), MEMBRO_PAGAR, SEM_ANEXOS, AGORA)).toEqual(["cancelar", "recusar", "corrigir_valor"]);
     // O pagamento aparece mesmo antes do comprovante: a tela o habilita depois do anexo.
     expect(acoesPermitidas(saida({ etapa: "aprovada" }), MEMBRO_PAGAR, SEM_ANEXOS, AGORA)).toEqual(["registrar_pagamento"]);
-    expect(acoesPermitidas(saida({ etapa: "aprovada" }), GERENTE, SEM_ANEXOS, AGORA)).toEqual(["cancelar", "corrigir_valor", "registrar_pagamento"]);
+    expect(acoesPermitidas(saida({ etapa: "aprovada" }), GERENTE, SEM_ANEXOS, AGORA)).toEqual(["cancelar", "recusar", "corrigir_valor", "registrar_pagamento"]);
     // O liquidado e não conciliado: só a gerência corrige o valor (o "Valor diferente" da Conciliação).
     expect(acoesPermitidas(saida({ etapa: "paga" }), GERENTE, SEM_ANEXOS, AGORA)).toEqual(["corrigir_valor"]);
     expect(acoesPermitidas(saida({ etapa: "paga" }), MEMBRO_PAGAR, SEM_ANEXOS, AGORA)).toEqual([]);

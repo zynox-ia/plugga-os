@@ -20,7 +20,8 @@ import { decimalString, uuid } from "./primitivas.js";
  * Regras (as D1 a D8 do plano):
  * - cancelado nunca entra em nenhuma soma;
  * - recebido = o valor recebido; a pagar inclui a conta aberta, ainda não aprovada;
- * - material = quantidade × custo médio do dia da saída (sem custo, 0); a devolução não abate;
+ * - material = o que saiu do estoque para o projeto, por item, menos o que voltou por devolução ao estoque (a entrada de origem
+ *   devolução ligada ao projeto): quantidade líquida × custo médio do que saiu (sem custo, 0); o item totalmente devolvido some;
  * - o pedido de compra não soma de novo: o custo dele já está na conta a pagar ou na saída do estoque;
  * - quem tem a tela vê entradas e saídas do projeto, mesmo sem Contas a pagar/receber (B1):
  *   não há lado sem acesso.
@@ -239,12 +240,17 @@ export const saidaDoProjetoSchema = z.object({
   valor: decimalString,
   origem: origemDaSaidaDoProjetoSchema,
   observacao: z.string().nullable(),
+  /** A nota fiscal viva ligada à conta (para "Ver nota fiscal"); nulo quando a conta não tem nota. */
+  notaId: uuid.nullable(),
 });
 export type SaidaDoProjeto = z.infer<typeof saidaDoProjetoSchema>;
 
-/** Uma saída do estoque para o projeto, pelo custo médio do dia (D5). */
+/**
+ * O material de um item no projeto (D5): uma linha por item, com o que saiu do estoque para o projeto menos o que voltou por devolução. A
+ * quantidade e o valor são os líquidos; o item totalmente devolvido não aparece.
+ */
 export const materialDoProjetoSchema = z.object({
-  /** O id da movimentação de estoque. */
+  /** O id da movimentação de saída mais recente do item para o projeto (identifica a linha). */
   id: uuid,
   /** O código do item (EST-0001). */
   item: z.string(),
@@ -252,12 +258,13 @@ export const materialDoProjetoSchema = z.object({
   /** Até 3 casas. */
   quantidade: z.string().regex(/^\d+(\.\d{1,3})?$/, "quantidade deve ser um decimal com até 3 casas"),
   unidade: z.string(),
-  /** O custo médio do item no dia da saída, até 4 casas; 0 quando o item não tinha custo. */
+  /** O custo médio do que saiu do estoque para o projeto, até 4 casas (o valor líquido ÷ a quantidade líquida); 0 quando o item não tinha custo. */
   custoUnitario: z.string().regex(/^\d+(\.\d{1,4})?$/, "custo deve ser um decimal com até 4 casas"),
-  /** Quantidade × custo unitário, arredondado ao centavo: é o que soma no resumo. */
+  /** O custo líquido do item no projeto, ao centavo: é o que soma no resumo. */
   valor: decimalString,
+  /** O dia da saída mais recente. */
   data: diaDoCalendario,
-  /** Quem registrou a saída no Estoque. */
+  /** Quem registrou a saída mais recente no Estoque. */
   registradaPor: z.string().nullable(),
   /** O item do Estoque (para devolver, pedir compra e abrir o estoque). */
   itemId: uuid,
@@ -269,6 +276,8 @@ export const materialDoProjetoSchema = z.object({
   minimo: z.string().regex(/^\d+(\.\d{1,3})?$/).nullable(),
   /** "Normal", "Abaixo do mínimo" (saldo abaixo do mínimo) ou "Zerado" (saldo 0). */
   situacaoDoEstoque: z.enum(["normal", "abaixo_do_minimo", "zerado"]),
+  /** O custo médio do item agora (até 4 casas); nulo se o item nunca teve custo. A devolução volta por ele; sem custo, a janela o pede. */
+  custoMedioDoItem: z.string().regex(/^\d+(\.\d{1,4})?$/).nullable(),
 });
 export type MaterialDoProjeto = z.infer<typeof materialDoProjetoSchema>;
 

@@ -44,7 +44,7 @@ const entrada = (sobre: Partial<EntradaDoProjeto> = {}): EntradaDoProjeto => ({
 });
 const saida = (sobre: Partial<SaidaDoProjeto> = {}): SaidaDoProjeto => ({
   id: ID, codigo: "CP-0001", descricao: "Cabos", favorecido: "Fornecedor X", grupo: "material", categoria: { id: ID, codigo: "2.01.05", nome: "Cabos" },
-  vencimento: "2037-03-20", pagaEm: null, situacao: "a_pagar", valor: "80.00", origem: { tipo: "avulsa" }, observacao: "=cmd", ...sobre,
+  vencimento: "2037-03-20", pagaEm: null, situacao: "a_pagar", valor: "80.00", origem: { tipo: "avulsa" }, observacao: "=cmd", notaId: null, ...sobre,
 });
 const dados = { nome: "Usina", empresa: "Plugga", cliente: "Cliente" };
 

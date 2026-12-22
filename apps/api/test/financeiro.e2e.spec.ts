@@ -159,6 +159,16 @@ describe("financeiro API (e2e)", () => {
     await financeiro(http().post(`/financeiro/lancamentos/${ID}/acoes`)).send({ acao: "aprovar" }).expect(200);
   });
 
+  it("ações: recusar exige o motivo (400 sem ele, vazio ou em branco) e chega ao serviço com o motivo digitado", async () => {
+    servico.executarAcao.mockClear();
+    for (const corpo of [{ acao: "recusar" }, { acao: "recusar", motivo: "" }, { acao: "recusar", motivo: "   " }]) {
+      await financeiro(http().post(`/financeiro/lancamentos/${ID}/acoes`)).send(corpo).expect(400);
+    }
+    expect(servico.executarAcao).not.toHaveBeenCalled();
+    await financeiro(http().post(`/financeiro/lancamentos/${ID}/acoes`)).send({ acao: "recusar", motivo: " Fatura duplicada " }).expect(200);
+    expect(servico.executarAcao.mock.calls.map((c) => c[1])).toEqual([{ acao: "recusar", motivo: "Fatura duplicada" }]);
+  });
+
   it("lote: valida o corpo antes do serviço e entrega a ação com os ids", async () => {
     servico.executarEmLote.mockClear();
     const outro = "00000000-0000-4000-8000-000000000902";

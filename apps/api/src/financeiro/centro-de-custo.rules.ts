@@ -23,7 +23,8 @@ import { situacaoDoSaldo } from "../estoque/estoque.rules";
  * decimal, não em centavos.
  *
  * - Cancelado nunca entra em nenhuma soma.
- * - Material = quantidade × custo médio do dia da saída (sem custo, 0), arredondado ao centavo por saída.
+ * - Material = o que saiu do estoque para o projeto, por item, menos o que voltou por devolução (a entrada de origem devolução ligada ao
+ *   projeto): quantidade líquida × custo médio do que saiu (sem custo, 0), ao centavo. O banco faz a conta (`material_liquido_dos_projetos`).
  * - O pedido de compra não soma de novo: o custo dele já está na conta a pagar ou na saída do estoque.
  */
 
@@ -71,7 +72,7 @@ export const codigoDoPedido = (numero: number): string => `PC-${String(numero).p
 
 // ---------------------------------------------------------------- material (D5)
 
-/** A saída do estoque pelo custo médio do dia; sem custo conta 0. Arredonda ao centavo (meio para cima), por saída. */
+/** Uma saída do estoque pelo custo médio do dia; sem custo conta 0. Arredonda ao centavo (meio para cima), por saída. O líquido da devolução é do banco. */
 export function valorDoMaterial(quantidade: Prisma.Decimal, custoMedioNoMomento: Prisma.Decimal | null): Prisma.Decimal {
   return quantidade.mul(custoMedioNoMomento ?? ZERO).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 }

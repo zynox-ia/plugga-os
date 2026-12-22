@@ -6,18 +6,24 @@ import { NaoProcessavel } from "../common/errors/dominio";
 import {
   compararCodigos,
   conferirOsTetosDeJanelas,
+  janelaDaSerie,
   janelasDoPeriodo,
   montarLado,
   montarLancamentosDaLinha,
+  montarLancamentosDoGrupo,
   montarListaDeOpcoes,
   montarOpcoes,
   montarPlanoDoLado,
   montarResultado,
+  montarSerie,
   nomeDaJanela,
+  parametrosDaSerie,
   parametrosDoRelatorio,
   percentualDe,
   resumoDoResultado,
+  rotuloDaSemana,
   type CategoriaDoCadastro,
+  type LancamentoDoMotor,
   type LinhaDoMotor,
 } from "./relatorios.rules";
 
@@ -352,5 +358,110 @@ describe("lançamentos da linha e opções", () => {
     expect([opcoes.fornecedores, opcoes.clientes]).toEqual([{ itens: [{ id: "f", nome: "F" }], total: 3 }, { itens: [], total: 0 }]);
     expect([opcoes.projetos.itens, opcoes.contas.itens]).toEqual([[{ id: "p", nome: "P", empresa: "waze" }], [{ id: "c", nome: "C", empresa: "plugga" }]]);
     expect(montarListaDeOpcoes([])).toEqual({ itens: [], total: 0 });
+  });
+});
+
+describe("a miniatura no resumo do card (Entrega 7)", () => {
+  const resultadoDe = (modelo: DefinicaoDoRelatorio["modelo"], linhas: LinhaDoMotor[], filtros: DefinicaoDoRelatorio["filtros"] = {}) =>
+    montarResultado(parametrosDoRelatorio(definicao({ modelo, filtros, periodo: { de: "2026-11-01", ate: "2026-11-30" } }), HOJE), linhas, []);
+
+  it("o resumo leva a miniatura do modelo, calculada do mesmo resultado, e passa pelo contrato do resumo", () => {
+    const resumo = resumoDoResultado(resultadoDe("categorias", [
+      linha({ lado: "entrada", catCodigo: "1.01.01", catNome: "Venda", catGrupoNome: "Receitas", total: d("300.00"), realizado: d("300.00") }),
+      iss({ total: d("100.00") }),
+    ]));
+    expect(resumoDoRelatorioSchema.safeParse(resumo).success).toBe(true);
+    expect(resumo.miniatura).toEqual({
+      modelo: "categorias",
+      entradas: { total: "300.00", partes: [{ nome: "Receitas", total: "300.00", percentual: "100.0", outros: false }] },
+      saidas: { total: "100.00", partes: [{ nome: "Impostos", total: "100.00", percentual: "100.0", outros: false }] },
+    });
+    // O resumo continua trazendo o mesmo de antes, ao lado da miniatura.
+    expect(resumo.saldo).toBe("200.00");
+    expect(resumo.entradas?.maiorCategoria).toEqual({ nome: "Venda", total: "300.00", percentual: "100.0" });
+  });
+
+  it("o anel de Impostos é por categoria, e o modelo sem movimento tem miniatura vazia, não erro", () => {
+    const impostos = resumoDoResultado(resultadoDe("impostos", [iss({ total: d("60.00") }), linha({ catCodigo: "2.04.02", catNome: "ICMS", catGrupoNome: "Impostos", catNatureza: "imposto", total: d("40.00"), realizado: d("40.00") })]));
+    expect(impostos.miniatura).toMatchObject({ modelo: "impostos", lado: { total: "100.00", partes: [{ nome: "ISS", percentual: "60.0" }, { nome: "ICMS", percentual: "40.0" }] } });
+    expect(resumoDoResultado(resultadoDe("fornecedor", [])).miniatura).toEqual({ modelo: "fornecedor", lado: { total: "0.00", partes: [] } });
+    expect(resumoDoResultado(resultadoDe("abertas", [])).miniatura).toEqual({ modelo: "abertas", faixas: [] });
+  });
+});
+
+describe("a série por semana da aba Entradas (Entrega 7)", () => {
+  const parametros = (periodo: { de: string; ate: string }, filtros: DefinicaoDoRelatorio["filtros"] = {}) =>
+    parametrosDoRelatorio(definicao({ modelo: "categorias", filtros: { base: "vencimento", ...filtros }, periodo }), HOJE);
+  const soma = (lado: "entrada" | "saida", dimChave: string, total: string) => linha({ lado, dimChave, total: d(total) });
+
+  it("dezembro de 2026 dá as cinco semanas ISO cortadas pelo período (1 a 6, 7 a 13, 14 a 20, 21 a 27, 28 a 31), as vazias com zero", () => {
+    const { parametros: p, janela } = parametrosDaSerie(parametros({ de: "2026-12-01", ate: "2026-12-31" }));
+    expect(janela).toBe("semana");
+    expect([p.agrupamento, p.janela]).toEqual(["periodo", "semana"]);
+    const serie = montarSerie(p, janela, [soma("entrada", "2026-11-30", "52000.00"), soma("entrada", "2026-12-07", "68000.00"), soma("entrada", "2026-12-28", "137000.50"), soma("saida", "2026-12-07", "10.25")]);
+    expect(serie.pontos.map((x) => [x.rotulo, x.inicio, x.fim])).toEqual([
+      ["1 a 6", "2026-12-01", "2026-12-06"], ["7 a 13", "2026-12-07", "2026-12-13"], ["14 a 20", "2026-12-14", "2026-12-20"], ["21 a 27", "2026-12-21", "2026-12-27"], ["28 a 31", "2026-12-28", "2026-12-31"],
+    ]);
+    expect(serie.pontos.map((x) => x.entradas)).toEqual(["52000.00", "68000.00", "0.00", "0.00", "137000.50"]);
+    expect(serie.pontos.map((x) => x.saidas)).toEqual(["0.00", "10.25", "0.00", "0.00", "0.00"]);
+    expect(serie.janela).toBe("semana");
+    expect(serie.hoje).toBe(HOJE);
+  });
+
+  it("a semana que atravessa o mês leva o mês no rótulo, e o primeiro e o último dia são cortados", () => {
+    const { parametros: p, janela } = parametrosDaSerie(parametros({ de: "2026-11-15", ate: "2026-12-10" }));
+    expect(montarSerie(p, janela, []).pontos.map((x) => x.rotulo)).toEqual(["15", "16 a 22", "23 a 29", "30/11 a 6/12", "7 a 10"]);
+    expect(rotuloDaSemana("2026-12-28", "2027-01-03")).toBe("28/12 a 3/1");
+    expect(rotuloDaSemana("2026-12-05", "2026-12-05")).toBe("5");
+  });
+
+  it("período longo (mais de 14 semanas) e a base Competência trocam as semanas pelos meses; o ano que muda aparece no rótulo", () => {
+    expect(janelaDaSerie("vencimento", { de: "2026-01-01", ate: "2026-03-31" })).toBe("semana");
+    expect(janelaDaSerie("vencimento", { de: "2026-01-01", ate: "2026-12-31" })).toBe("mes");
+    expect(janelaDaSerie("competencia", { de: "2026-12-01", ate: "2026-12-31" })).toBe("mes");
+    const ano = parametrosDaSerie(parametros({ de: "2026-01-01", ate: "2026-12-31" }));
+    const pontosDoAno = montarSerie(ano.parametros, ano.janela, [soma("saida", "2026-03-01", "9.00")]).pontos;
+    expect(pontosDoAno.map((x) => x.rotulo)).toEqual(["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]);
+    expect(pontosDoAno[2]).toMatchObject({ chave: "2026-03-01", inicio: "2026-03-01", fim: "2026-03-31", saidas: "9.00" });
+    const virada = parametrosDaSerie(parametros({ de: "2026-09-10", ate: "2027-02-10" }));
+    const pontosDaVirada = montarSerie(virada.parametros, virada.janela, []).pontos;
+    expect(pontosDaVirada.map((x) => x.rotulo)).toEqual(["set/26", "out/26", "nov/26", "dez/26", "jan/27", "fev/27"]);
+    expect([pontosDaVirada[0]?.inicio, pontosDaVirada[0]?.fim, pontosDaVirada[5]?.inicio, pontosDaVirada[5]?.fim]).toEqual(["2026-09-10", "2026-09-30", "2027-02-01", "2027-02-10"]);
+  });
+
+  it("na Competência só entram os meses cujo primeiro dia cai no período, e o período sem mês inteiro não tem janelas", () => {
+    const { parametros: p, janela } = parametrosDaSerie(parametros({ de: "2026-11-15", ate: "2027-01-20" }, { base: "competencia" }));
+    expect(montarSerie(p, janela, []).pontos.map((x) => x.rotulo)).toEqual(["dez/26", "jan/27"]);
+    const vazio = parametrosDaSerie(parametros({ de: "2026-12-02", ate: "2026-12-20" }, { base: "competencia" }));
+    expect(montarSerie(vazio.parametros, vazio.janela, []).pontos).toEqual([]);
+  });
+
+  it("o lado que o relatório não lê vem nulo na série, e os dois lados somam as linhas da mesma janela", () => {
+    const so = parametrosDaSerie(parametros({ de: "2026-12-01", ate: "2026-12-06" }, { tipo: "saida" }));
+    expect(montarSerie(so.parametros, so.janela, [soma("saida", "2026-11-30", "5.00"), soma("saida", "2026-11-30", "7.50")]).pontos).toEqual([
+      { chave: "2026-11-30", rotulo: "1 a 6", inicio: "2026-12-01", fim: "2026-12-06", entradas: null, saidas: "12.50" },
+    ]);
+  });
+
+  it("o teto de janelas vale para a série: cem anos por mês dá 422", () => {
+    expect(() => parametrosDaSerie(parametros({ de: "2000-01-01", ate: "2100-12-31" }))).toThrow(NaoProcessavel);
+  });
+});
+
+describe("os lançamentos do grupo inteiro (Entrega 7)", () => {
+  const lancamento = (id: string, dia: string, numero: number, total: number, soma: string): LancamentoDoMotor => ({
+    id, tipo: "saida", numero, empresa: "plugga", descricao: id, favorecido: null, situacao: "aberta", dia, vencimento: dia, liquidadoEm: null, valor: d("10.00"), total, soma: d(soma),
+  });
+
+  it("reúne as linhas do grupo do mais recente ao mais antigo, corta no limite e soma o total e a soma de todas", () => {
+    const grupo = montarLancamentosDoGrupo([
+      [lancamento("a1", "2026-12-01", 1, 2, "30.00"), lancamento("a2", "2026-12-20", 2, 2, "30.00")],
+      [lancamento("b1", "2026-12-20", 7, 1, "5.50")],
+      [],
+    ], 2);
+    expect(grupo.itens.map((i) => i.descricao)).toEqual(["b1", "a2"]);
+    expect(grupo.total).toBe(3);
+    expect(grupo.soma).toBe("35.50");
+    expect(montarLancamentosDoGrupo([], 5)).toEqual({ itens: [], total: 0, soma: "0.00" });
   });
 });

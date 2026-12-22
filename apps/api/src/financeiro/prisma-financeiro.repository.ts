@@ -557,7 +557,7 @@ export class PrismaFinanceiroRepository {
       const atual = await this.travar(tx, id, papel);
       if (ehTransferencia(atual)) throw new EstadoInvalido("A perna de uma transferência entre contas não muda: conta, valor e dia são os da transferência.");
       // A conta de um pedido de compra se cancela pelo pedido, em Compras, para os dois não divergirem (W3c).
-      if (acao.acao === "cancelar" && atual.origem === "pedido_de_compra" && atual.pedidoDeCompraId) {
+      if ((acao.acao === "cancelar" || acao.acao === "recusar") && atual.origem === "pedido_de_compra" && atual.pedidoDeCompraId) {
         const pedido = (await this.pedidosDasContas([atual])).get(atual.pedidoDeCompraId);
         const qual = pedido ? `do pedido PC-${String(pedido.numero).padStart(4, "0")}` : "de um pedido de compra";
         throw new EstadoInvalido(`Esta conta é ${qual}: cancele o pedido em Compras, e a conta é cancelada junto.`);

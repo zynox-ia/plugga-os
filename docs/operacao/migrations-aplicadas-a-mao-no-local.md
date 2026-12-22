@@ -18,6 +18,7 @@ Migrations registradas assim (banco local 55432 e de testes 55433):
 |---|---|
 | `20261221220000_lancamentos_para_notas_com_categoria` | `plugga_security.lancamentos_para_notas` devolve também `categoria` e `liquidado_em` |
 | `20261221230000_centro_de_custo_material_com_o_item` | `plugga_security.centro_de_custo_material` devolve também o item, a categoria e o saldo do estoque |
+| `20261222000000_devolucao_de_estoque_com_projeto` | o material do projeto passa a ser líquido (uma linha por item, abatida pela devolução ao estoque ligada ao projeto): nova função interna `material_liquido_dos_projetos`, `centro_de_custo_lista` (conta do material) e `centro_de_custo_material` (item, custo médio do item); `centro_de_custo_lancamentos` devolve também o id da nota fiscal viva |
 
 **Produção/CI:** não há nada a fazer à mão. O `prisma migrate deploy` aplica essas migrations normalmente, em ordem, porque a produção não as tem
 registradas; as duas são transacionais (`BEGIN`/`COMMIT`) e usam `DROP FUNCTION` seguido de `CREATE FUNCTION` sem `CASCADE`.

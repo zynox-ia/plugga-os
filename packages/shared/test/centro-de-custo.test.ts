@@ -63,8 +63,9 @@ const saida = {
   valor: "8000.00",
   origem: { tipo: "pedido_de_compra", codigo: "PC-0007" },
   observacao: null,
+  notaId: null,
 };
-const material = { id: ID, item: "EST-0003", nome: "Cabo 6 mm", quantidade: "120.500", unidade: "m", custoUnitario: "3.4567", valor: "416.50", data: "2026-10-05", registradaPor: "Ana Paula", itemId: ID, categoria: "Material elétrico", disponivel: "1250.000", minimo: "20", situacaoDoEstoque: "normal" as const };
+const material = { id: ID, item: "EST-0003", nome: "Cabo 6 mm", quantidade: "120.500", unidade: "m", custoUnitario: "3.4567", valor: "416.50", data: "2026-10-05", registradaPor: "Ana Paula", itemId: ID, categoria: "Material elétrico", disponivel: "1250.000", minimo: "20", situacaoDoEstoque: "normal" as const, custoMedioDoItem: "3.5" };
 const compra = { id: ID, codigo: "PC-0007", titulo: "Módulos fotovoltaicos", fornecedor: "Solar Distribuidora", etapa: "pagamento", valor: "8000.00", custo: { tipo: "conta", codigo: "CP-0001" } };
 
 describe("lista do Centro de custo (PLU-362)", () => {
@@ -163,6 +164,10 @@ describe("detalhe do projeto (PLU-362)", () => {
     for (const grupo of gruposDaSaida) assert.equal(saidaDoProjetoSchema.safeParse({ ...saida, grupo }).success, true, grupo);
     assert.equal(saidaDoProjetoSchema.safeParse({ ...saida, grupo: "a_classificar", categoria: null, origem: { tipo: "avulsa" } }).success, true);
     assert.equal(saidaDoProjetoSchema.safeParse({ ...saida, grupo: "outras", categoria: { id: OUTRO, codigo: "3.09", nome: "Diversos" } }).success, true);
+    // A nota fiscal viva da conta: o id, ou nulo sem nota (o campo é obrigatório).
+    assert.equal(saidaDoProjetoSchema.safeParse({ ...saida, notaId: ID }).success, true);
+    assert.equal(saidaDoProjetoSchema.safeParse({ ...saida, notaId: "nota" }).success, false);
+    assert.equal(saidaDoProjetoSchema.safeParse({ ...saida, notaId: undefined }).success, false);
     assert.equal(saidaDoProjetoSchema.safeParse({ ...saida, grupo: "frete" }).success, false);
     assert.equal(saidaDoProjetoSchema.safeParse({ ...saida, grupo: "" }).success, false);
     assert.equal(saidaDoProjetoSchema.safeParse({ ...saida, situacao: "recebida" }).success, false);
@@ -202,6 +207,9 @@ describe("detalhe do projeto (PLU-362)", () => {
     assert.equal(materialDoProjetoSchema.safeParse({ ...material, custoUnitario: "3.45678" }).success, false);
     assert.equal(materialDoProjetoSchema.safeParse({ ...material, valor: "416.505" }).success, false);
     assert.equal(materialDoProjetoSchema.safeParse({ ...material, quantidade: 120 }).success, false);
+    // O custo médio do item agora: até 4 casas, ou nulo se o item nunca teve custo.
+    assert.equal(materialDoProjetoSchema.safeParse({ ...material, custoMedioDoItem: null }).success, true);
+    assert.equal(materialDoProjetoSchema.safeParse({ ...material, custoMedioDoItem: "3.45678" }).success, false);
   });
 
   it("a compra: uma das 7 etapas e o custo em conta, estoque ou ainda sem conta", () => {

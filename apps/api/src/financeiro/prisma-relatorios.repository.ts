@@ -189,6 +189,23 @@ export class PrismaRelatoriosRepository {
     return this.prisma.comContexto((tx) => lancamentosDoMotor(tx, p, chaveDoGrupo, chaveDaLinha));
   }
 
+  /** Só os agregados do relatório (sem o plano): a série por janela e a parte vencida do relatório completo. */
+  somas(p: ParametrosDoMotor): Promise<LinhaDoMotor[]> {
+    return this.prisma.comContexto((tx) => somasDoMotor(tx, p));
+  }
+
+  /**
+   * Os lançamentos de várias linhas de um mesmo grupo, numa transação só (um retrato): a abertura do grupo nas abas Entradas
+   * e Saídas. Cada linha vem da mesma função de leitura da lista da linha (até 500).
+   */
+  lancamentosDasLinhas(p: ParametrosDoMotor, chaveDoGrupo: string, chavesDasLinhas: readonly string[]): Promise<LancamentoDoMotor[][]> {
+    return this.prisma.comContexto(async (tx) => {
+      const listas: LancamentoDoMotor[][] = [];
+      for (const chave of chavesDasLinhas) listas.push(await lancamentosDoMotor(tx, p, chaveDoGrupo, chave));
+      return listas;
+    });
+  }
+
   /** Os itens dos ids pedidos, nas quatro listas, sem o plano: o modal de edição os conhece pelo nome e pela empresa. */
   opcoesDosIds(ids: readonly string[]): Promise<{ fornecedores: OpcaoDoMotor[]; clientes: OpcaoDoMotor[]; projetos: OpcaoDoMotor[]; contas: OpcaoDoMotor[] }> {
     return this.prisma.comContexto(async (tx) => ({

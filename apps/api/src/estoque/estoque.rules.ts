@@ -180,6 +180,8 @@ export function origemOuDestino(m: VinculoParaTexto): string {
   if (m.tipo === "reserva" || m.tipo === "liberacao") return pedido ? `${m.tipo === "reserva" ? "Reserva" : "Liberação"} · ${pedido}` : "Reserva";
   if (m.tipo === "entrada") {
     const rotulo = { compra: "Compra", devolucao: "Devolução", saldo_inicial: "Saldo inicial", outra: "Outra entrada" }[m.origem ?? "outra"] ?? "Entrada";
+    // A devolução de um projeto diz de qual voltou.
+    if (m.origem === "devolucao" && m.obra) return `${rotulo} · ${m.obra.nome}`;
     return pedido ? `${rotulo} · ${pedido}` : rotulo;
   }
   const destino =

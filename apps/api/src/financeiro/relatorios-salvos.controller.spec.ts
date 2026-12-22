@@ -1,4 +1,5 @@
 import { ForbiddenException, type ExecutionContext } from "@nestjs/common";
+import { RouteParamtypes } from "@nestjs/common/enums/route-paramtypes.enum";
 import { Reflector } from "@nestjs/core";
 import type { Acesso } from "@plugga/shared";
 import { describe, expect, it } from "vitest";
@@ -44,5 +45,27 @@ describe("Relatórios salvos: o acesso à rota (PLU-360)", () => {
       expect(passa(metodo, { plataforma: null, departamentos: [{ departamento: "crm", nivel: "gerente" }] }), metodo).toBe(false);
       expect(passa(metodo, { plataforma: null, departamentos: [] }), metodo).toBe(false);
     }
+  });
+});
+
+describe("Relatórios salvos: excluir e duplicar não pedem motivo (Entrega 7)", () => {
+  it("DELETE só leva o id: sem corpo, sem motivo, resposta 204; quem apaga (autor ou gerência) é decidido pelo banco", async () => {
+    // O manipulador só recebe o id e quem apaga; não há parâmetro de corpo (`@Body`) nem de consulta.
+    const argumentos = Reflect.getMetadata("__routeArguments__", RelatoriosSalvosController, "apagar") as Record<string, unknown>;
+    const tipos = Object.keys(argumentos).map((chave) => Number(chave.split(":")[0]));
+    expect(tipos).not.toContain(RouteParamtypes.BODY);
+    expect(tipos).not.toContain(RouteParamtypes.QUERY);
+    expect(Reflect.getMetadata("__httpCode__", RelatoriosSalvosController.prototype.apagar)).toBe(204);
+    const chamadas: unknown[][] = [];
+    const controller = new RelatoriosSalvosController({ apagar: async (...args: unknown[]) => { chamadas.push(args); } } as never);
+    await expect(controller.apagar("id-do-relatorio", { id: "u" } as never)).resolves.toBeUndefined();
+    expect(chamadas).toEqual([["id-do-relatorio", { id: "u" }]]);
+  });
+
+  it("duplicar é criar com os mesmos dados: o contrato de criação aceita a definição do relatório salvo com outro nome", async () => {
+    const { criarRelatorioSchema } = await import("@plugga/shared");
+    const original = { nome: "Resultado de dezembro", modelo: "categorias", filtros: { base: "vencimento" }, periodo: { atalho: "mes" } };
+    const copia = criarRelatorioSchema.parse({ ...original, nome: "Cópia de Resultado de dezembro" });
+    expect(copia).toEqual({ especie: "relatorio", nome: "Cópia de Resultado de dezembro", modelo: "categorias", filtros: { base: "vencimento" }, periodo: { atalho: "mes" } });
   });
 });

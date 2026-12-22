@@ -1,9 +1,11 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
+  LIMITE_DOS_LANCAMENTOS_DO_RELATORIO,
   lancamentosDaLinhaSchema,
   opcoesDosRelatoriosSchema,
   resultadoDoRelatorioSchema,
   resumoDoRelatorioSchema,
+  serieDoRelatorioSchema,
   type DefinicaoDoRelatorio,
   type LancamentosDaLinha,
   type LancamentosDaLinhaQuery,
@@ -12,6 +14,7 @@ import {
   type PeriodoDoRelatorio,
   type ResultadoDoRelatorio,
   type ResumoDoRelatorio,
+  type SerieDoRelatorio,
 } from "@plugga/shared";
 
 import { NaoProcessavel } from "../common/errors/dominio";
@@ -22,8 +25,11 @@ import { RELOGIO_DO_FINANCEIRO, type Relogio } from "./relogio-do-financeiro";
 import type { ErroDoResumo } from "./relatorios-salvos.rules";
 import {
   montarLancamentosDaLinha,
+  montarLancamentosDoGrupo,
   montarOpcoes,
   montarResultado,
+  montarSerie,
+  parametrosDaSerie,
   parametrosDoRelatorio,
   resumoDoResultado,
   type ParametrosDoMotor,
@@ -77,8 +83,27 @@ export class RelatoriosService {
     const parametros = this.parametrosDaLeitura(query.definicao, hoje);
     // O lado pedido precisa ser um lado que o relatório lê; senão a linha não existe (lista vazia, sem consultar).
     if (!parametros.lados.includes(query.lado)) return lancamentosDaLinhaSchema.parse({ itens: [], total: 0, soma: "0.00" });
-    const linhas = await this.repositorio.lancamentos({ ...parametros, lados: [query.lado] }, query.chaveDoGrupo, query.chaveDaLinha);
-    return lancamentosDaLinhaSchema.parse(montarLancamentosDaLinha(linhas));
+    const doLado = { ...parametros, lados: [query.lado] };
+    if (query.chaveDaLinha !== undefined) {
+      const linhas = await this.repositorio.lancamentos(doLado, query.chaveDoGrupo, query.chaveDaLinha);
+      return lancamentosDaLinhaSchema.parse(montarLancamentosDaLinha(linhas));
+    }
+    // Sem a linha: o grupo inteiro. As linhas dele vêm do resultado do lado (as mesmas chaves que o resultado devolve).
+    const resultado = montarResultado(doLado, await this.repositorio.somas(doLado), []);
+    const grupo = (query.lado === "entrada" ? resultado.entradas : resultado.saidas)?.grupos.find((g) => g.chave === query.chaveDoGrupo);
+    if (!grupo) return lancamentosDaLinhaSchema.parse({ itens: [], total: 0, soma: "0.00" });
+    const listas = await this.repositorio.lancamentosDasLinhas(doLado, query.chaveDoGrupo, grupo.linhas.map((l) => l.chave));
+    return lancamentosDaLinhaSchema.parse(montarLancamentosDoGrupo(listas, query.limite ?? LIMITE_DOS_LANCAMENTOS_DO_RELATORIO));
+  }
+
+  /**
+   * A série por semana (ou por mês) do relatório, para o gráfico da aba Entradas: a mesma definição, base, filtros e lados do
+   * resultado, agrupada por janela. Uma consulta agregada só.
+   */
+  async serie(definicao: DefinicaoDoRelatorio, hoje?: string): Promise<SerieDoRelatorio> {
+    const { parametros, janela } = parametrosDaSerie(this.parametrosDaLeitura(definicao, hoje));
+    const linhas = parametros.vazio || parametros.lados.length === 0 ? [] : await this.repositorio.somas(parametros);
+    return serieDoRelatorioSchema.parse(montarSerie(parametros, janela, linhas));
   }
 
   async opcoes(query: OpcoesDosRelatoriosQuery): Promise<OpcoesDosRelatorios> {

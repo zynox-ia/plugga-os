@@ -49,6 +49,14 @@ describe("contrato do Financeiro", () => {
     assert.equal(editarLancamentoSchema.safeParse({ valor: "1.00" }).success, false);
   });
 
+  it("recusar exige o motivo; cancelar o aceita sem ele", () => {
+    assert.equal(acaoDoLancamentoSchema.safeParse({ acao: "recusar" }).success, false);
+    assert.equal(acaoDoLancamentoSchema.safeParse({ acao: "recusar", motivo: "  " }).success, false);
+    assert.deepEqual(acaoDoLancamentoSchema.parse({ acao: "recusar", motivo: " Duplicada " }), { acao: "recusar", motivo: "Duplicada" });
+    assert.equal(acaoDoLancamentoSchema.safeParse({ acao: "cancelar" }).success, true);
+    assert.equal(acaoDoLancamentoSchema.safeParse({ acao: "recusar", motivo: "x", extra: 1 }).success, false);
+  });
+
   it("cancelar e corrigir valor exigem motivo", () => {
     assert.equal(acaoDoLancamentoSchema.safeParse({ acao: "cancelar", motivo: " " }).success, false);
     assert.equal(acaoDoLancamentoSchema.safeParse({ acao: "corrigir_valor", valor: "10.00" }).success, false);

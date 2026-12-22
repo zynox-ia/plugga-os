@@ -624,6 +624,114 @@ describe.skipIf(!HABILITADO)("motor dos relatórios no Postgres", () => {
     expect(await servico.resumir([], "2033-03-25")).toEqual([]);
   }, PRAZO_MS);
 
+  // ------------------------------------------------------------------------------------------ série, grupo inteiro e miniatura (Entrega 7)
+
+  /** A semana ISO (a segunda-feira) de um dia, para somar os lançamentos por semana sem passar pelo código de produção. */
+  const segundaDe = (dia: string) => {
+    const instante = new Date(`${dia}T00:00:00Z`);
+    return new Date(instante.getTime() - ((instante.getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
+  };
+
+  it("os lançamentos do grupo inteiro são os das linhas dele juntas, do mais recente ao mais antigo, com o limite; o total e a soma são os do grupo", async () => {
+    const def = definicao("categorias", { ...daMarca(), base: "vencimento" });
+    const r = await resultado(def);
+    for (const [qual, nomeDoGrupo] of [["saidas", `${marca} Custos`], ["entradas", `${marca} Receitas`]] as const) {
+      const grupo = lado(r, qual).grupos.find((g) => g.nome === nomeDoGrupo)!;
+      const lado1 = qual === "saidas" ? "saida" : "entrada";
+      const inteiro = lancamentosDaLinhaSchema.parse(await como("admin", () => servico.lancamentosDaLinha({ definicao: def, lado: lado1, chaveDoGrupo: grupo.chave })));
+      expect([inteiro.total, inteiro.soma, inteiro.itens.length], qual).toEqual([grupo.quantidade, grupo.total, grupo.quantidade]);
+      const dias = inteiro.itens.map((i) => i.dia);
+      expect(dias, qual).toEqual([...dias].sort().reverse());
+      // É a união das listas das linhas, uma a uma.
+      const porLinha = await Promise.all(grupo.linhas.map((l) => dosLancamentos(def, lado1, grupo.chave, l.chave)));
+      expect(new Set(inteiro.itens.map((i) => i.id)), qual).toEqual(new Set(porLinha.flatMap((l) => l.itens.map((i) => i.id))));
+      // O limite corta do mais recente: os dois primeiros do grupo inteiro.
+      const dois = await como("admin", () => servico.lancamentosDaLinha({ definicao: def, lado: lado1, chaveDoGrupo: grupo.chave, limite: 2 }));
+      expect(dois.itens.map((i) => i.id), qual).toEqual(inteiro.itens.slice(0, 2).map((i) => i.id));
+      expect([dois.total, dois.soma], qual).toEqual([inteiro.total, inteiro.soma]);
+    }
+    // O grupo sem categoria e o grupo que não existe.
+    const sem = await como("admin", () => servico.lancamentosDaLinha({ definicao: definicao("categorias", daMarca()), lado: "saida", chaveDoGrupo: "sem" }));
+    expect([sem.total, sem.soma]).toEqual([1, "7.30"]);
+    expect(await como("admin", () => servico.lancamentosDaLinha({ definicao: def, lado: "saida", chaveDoGrupo: "nao-existe" }))).toEqual({ itens: [], total: 0, soma: "0.00" });
+    // Sem a tela Relatórios, nada (as funções conferem a tela).
+    expect(await como("pagar", () => servico.lancamentosDaLinha({ definicao: def, lado: "saida", chaveDoGrupo: lado(r, "saidas").grupos[0]!.chave }))).toEqual({ itens: [], total: 0, soma: "0.00" });
+  }, PRAZO_MS);
+
+  it("a série por semana soma o que o resultado soma, semana a semana, e bate com os lançamentos agrupados em JavaScript; as semanas são as ISO cortadas pelo mês", async () => {
+    for (const base of ["vencimento", "realizado"] as const) {
+      const def = definicao("categorias", { ...daMarca(), base });
+      const r = await resultado(def);
+      const serie = await como("relatorios", () => servico.serie(def));
+      expect(serie.janela, base).toBe("semana");
+      expect(serie.pontos.map((p) => p.rotulo), base).toEqual(["1 a 6", "7 a 13", "14 a 20", "21 a 27", "28 a 31"]);
+      expect(serie.pontos.map((p) => p.inicio), base).toEqual(["2033-03-01", "2033-03-07", "2033-03-14", "2033-03-21", "2033-03-28"]);
+      const somar = (valores: (string | null)[]) => valores.reduce((t, v) => t.add(new Prisma.Decimal(v ?? 0)), new Prisma.Decimal(0)).toFixed(2);
+      expect(somar(serie.pontos.map((p) => p.entradas)), base).toBe(lado(r, "entradas").total);
+      expect(somar(serie.pontos.map((p) => p.saidas)), base).toBe(lado(r, "saidas").total);
+      // A conferência independente: todos os lançamentos dos grupos, somados por semana ISO.
+      const porSemana = new Map<string, Prisma.Decimal>();
+      for (const [qual, lado1] of [["entradas", "entrada"], ["saidas", "saida"]] as const) {
+        for (const grupo of lado(r, qual).grupos) {
+          const itens = (await como("admin", () => servico.lancamentosDaLinha({ definicao: def, lado: lado1, chaveDoGrupo: grupo.chave }))).itens;
+          for (const item of itens) porSemana.set(`${lado1}|${segundaDe(item.dia)}`, (porSemana.get(`${lado1}|${segundaDe(item.dia)}`) ?? new Prisma.Decimal(0)).add(item.valor));
+        }
+      }
+      for (const ponto of serie.pontos) {
+        expect(ponto.entradas, `${base} ${ponto.rotulo} entradas`).toBe((porSemana.get(`entrada|${ponto.chave}`) ?? new Prisma.Decimal(0)).toFixed(2));
+        expect(ponto.saidas, `${base} ${ponto.rotulo} saídas`).toBe((porSemana.get(`saida|${ponto.chave}`) ?? new Prisma.Decimal(0)).toFixed(2));
+      }
+    }
+  }, PRAZO_MS);
+
+  it("a série acompanha os lados do relatório (o filtro de cliente deixa só as entradas), a Competência vai por mês e o ano inteiro também", async () => {
+    const soEntradas = await como("relatorios", () => servico.serie(definicao("categorias", { ...daMarca(), cliente: [ids.c1, ids.c2], base: "vencimento" })));
+    expect(soEntradas.pontos.every((p) => p.entradas !== null && p.saidas === null)).toBe(true);
+    const competencia = await como("relatorios", () => servico.serie(definicao("categorias", { ...daMarca(), base: "competencia" })));
+    expect(competencia).toMatchObject({ janela: "mes", pontos: [{ rotulo: "mar", inicio: "2033-03-01", fim: "2033-03-31", entradas: "650.50" }] });
+    const ano = await como("relatorios", () => servico.serie(definicao("categorias", { ...daMarca(), base: "vencimento" }, ANO)));
+    expect(ano.janela).toBe("mes");
+    expect(ano.pontos).toHaveLength(12);
+    expect(ano.pontos[2]).toMatchObject({ rotulo: "mar", chave: "2033-03-01" });
+    // Sem a tela Relatórios, a série vem zerada (a função de leitura confere a tela).
+    const semTela = await como("pagar", () => servico.serie(definicao("categorias", { ...daMarca(), base: "vencimento" })));
+    expect(semTela.pontos.every((p) => p.entradas === "0.00" && p.saidas === "0.00")).toBe(true);
+  }, PRAZO_MS);
+
+  it("a miniatura do resumo sai do mesmo resultado: os totais batem, o fluxo bate com a série e cada modelo tem a forma do seu card", async () => {
+    const definicoes = [
+      definicao("categorias", { ...daMarca(), base: "vencimento" }),
+      definicao("impostos", daMarca()),
+      definicao("fornecedor", { ...daMarca(), base: "vencimento" }),
+      definicao("fluxo", { ...daMarca(), janela: "semana" }),
+      definicao("comparativo", { ...daMarca(), base: "vencimento" }),
+    ];
+    const resumos = (await como("relatorios", () => servico.resumir(definicoes, "2033-03-25"))) as readonly ResumoDoRelatorio[];
+    const [categorias, impostos, fornecedor, fluxo, comparativo] = resumos;
+    const aberto = await resultado(definicoes[0]!);
+    expect(categorias!.miniatura).toMatchObject({ modelo: "categorias", entradas: { total: lado(aberto, "entradas").total }, saidas: { total: lado(aberto, "saidas").total } });
+    const partes = categorias!.miniatura.modelo === "categorias" ? categorias!.miniatura.saidas!.partes : [];
+    expect(partes.map((p) => p.nome)).toContain(`${marca} Custos`);
+    expect(partes.reduce((t, p) => t.add(p.total), new Prisma.Decimal(0)).toFixed(2)).toBe(lado(aberto, "saidas").total);
+    expect(impostos!.miniatura).toMatchObject({ modelo: "impostos", lado: { partes: expect.arrayContaining([expect.objectContaining({ nome: `${marca} ISS` })]) } });
+    expect(fornecedor!.miniatura).toMatchObject({ modelo: "fornecedor", lado: { partes: expect.arrayContaining([expect.objectContaining({ nome: `${marca} Fornecedor Alfa Ação` })]) } });
+    // O fluxo semanal: cada ponto da miniatura é a janela da série do mesmo relatório.
+    const serie = await como("relatorios", () => servico.serie(definicoes[3]!));
+    expect(fluxo!.miniatura.modelo === "fluxo" && fluxo!.miniatura.janela).toBe("semana");
+    const pontos = fluxo!.miniatura.modelo === "fluxo" ? fluxo!.miniatura.pontos : [];
+    expect(pontos.length).toBeGreaterThan(0);
+    for (const ponto of pontos) {
+      const daSerie = serie.pontos.find((p) => p.chave === ponto.inicio);
+      expect([ponto.entradas, ponto.saidas], ponto.inicio).toEqual([daSerie?.entradas, daSerie?.saidas]);
+    }
+    expect(comparativo!.miniatura.modelo === "comparativo" && comparativo!.miniatura.pontos.map((p) => p.resultado)).toEqual(
+      comparativo!.miniatura.modelo === "comparativo" ? comparativo!.miniatura.pontos.map((p) => new Prisma.Decimal(p.entradas!).sub(p.saidas!).toFixed(2)) : [],
+    );
+    // Sem a tela, a miniatura vem vazia (zerada), como o resumo.
+    const semTela = ((await como("pagar", () => servico.resumir([definicoes[0]!], "2033-03-25"))) as readonly ResumoDoRelatorio[])[0]!;
+    expect(semTela.miniatura).toEqual({ modelo: "categorias", entradas: { total: "0.00", partes: [] }, saidas: { total: "0.00", partes: [] } });
+  }, PRAZO_MS);
+
   // ------------------------------------------------------------------------------------------ acesso
 
   it("a tela Relatórios vê os dois lados, com ou sem Contas a pagar; as funções não devolvem nada sem a tela, nem sem sessão", async () => {

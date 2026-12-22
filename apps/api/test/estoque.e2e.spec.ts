@@ -58,6 +58,18 @@ describe("estoque API (e2e)", () => {
     await suprimentos(request(app.getHttpServer()).post("/suprimentos/estoque/movimentacoes")).send({ tipo: "ajuste", itemId: ID, saldoContado: "3", observacao: "Contagem" }).expect(201);
   });
 
+  it("a devolução de um projeto entra sem custo (volta pelo custo médio do item); sem o projeto, o custo é obrigatório; projeto só vale na devolução", async () => {
+    servico.registrarMovimentacao.mockClear();
+    const entrada = { tipo: "entrada", itemId: ID, quantidade: "2" };
+    const post = (corpo: unknown) => suprimentos(request(app.getHttpServer()).post("/suprimentos/estoque/movimentacoes")).send(corpo as object);
+    await post({ ...entrada, origem: { tipo: "devolucao", obraId: ID } }).expect(201);
+    expect(servico.registrarMovimentacao).toHaveBeenCalledTimes(1);
+    await post({ ...entrada, origem: { tipo: "devolucao" } }).expect(400);
+    await post({ ...entrada, custoUnitario: "3.00", origem: { tipo: "outra", obraId: ID } }).expect(400);
+    await post({ ...entrada, origem: { tipo: "compra" } }).expect(400);
+    expect(servico.registrarMovimentacao).toHaveBeenCalledTimes(1);
+  });
+
   it("pedidos para a entrada por compra: rota do Estoque, com o id validado", async () => {
     await suprimentos(request(app.getHttpServer()).get(`/suprimentos/estoque/itens/${ID}/pedidos-para-entrada`)).expect(200);
     expect(servico.pedidosParaEntrada).toHaveBeenCalledWith(ID);
