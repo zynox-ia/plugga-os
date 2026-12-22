@@ -105,7 +105,7 @@ export function TabelaDeLancamentos({ itens, total, pagina, paginas, tamanho, fi
           <span className={estilos.icone} data-tipo={l.tipo}><SetaDoTipo tipo={l.tipo} tamanho={16} /></span>
           <span className={estilos.textos}>
             <button type="button" className={estilos.titulo} title={titulo} onClick={() => (selecionando ? aoAlternar(l.id) : aoAbrir(l.id))}>{titulo}</button>
-            <span className={estilos.apoio} title={`${l.codigo}${apoio ? ` · ${apoio}` : ""}`}>{l.codigo}{apoio ? ` · ${apoio}` : ""}<span className={estilos.empresaNoApoio}> · {ROTULO_CURTO_DA_EMPRESA[l.empresa]}</span></span>
+            <span className={estilos.apoio} data-codigo={l.codigo} title={`${l.codigo}${apoio ? ` · ${apoio}` : ""}`}>{l.codigo}{apoio ? ` · ${apoio}` : ""}<span className={estilos.empresaNoApoio}> · {ROTULO_CURTO_DA_EMPRESA[l.empresa]}</span></span>
           </span>
         </div>
         <div role="cell" className={estilos.colEmpresa}><EmpresaDaLinha empresa={l.empresa} /></div>

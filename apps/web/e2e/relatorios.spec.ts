@@ -170,7 +170,7 @@ test("o total é o mesmo no card, no resumo da API e no detalhe, em todos os mod
     for (const { modelo, grafico } of modelos) {
       const c = card(page, modelo);
       await expectar(c).toBeVisible();
-      expect(centavosDoTexto(await c.locator('[class*="__valor"] > strong').innerText()), `card ${modelo}`).toBe(principalDoResumo(modelo));
+      expect(centavosDoTexto(await c.locator("[data-valor] > strong").innerText()), `card ${modelo}`).toBe(principalDoResumo(modelo));
       if (grafico !== "barras") continue;
       const r = resumoDe(modelo);
       const daBarra = (await c.locator('[data-grafico="barras"] strong').allInnerTexts()).map(centavosDoTexto);
@@ -183,7 +183,7 @@ test("o total é o mesmo no card, no resumo da API e no detalhe, em todos os mod
   for (const { modelo } of MODELOS) {
     const r = resumoDe(modelo);
     await page.goto(`/financeiro/relatorios?relatorio=${ids[modelo]}`);
-    const faixa = page.getByRole("dialog").locator('section[class*="__resultado"]').first();
+    const faixa = page.getByRole("dialog").locator("section[data-resultado]").first();
     await expectar(faixa).toBeVisible();
     const principal = centavosDoTexto((await faixa.locator("strong").first().getAttribute("title"))!);
     const doisLados = Boolean(r.entradas && r.saidas);

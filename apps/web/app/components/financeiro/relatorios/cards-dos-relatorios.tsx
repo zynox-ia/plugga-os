@@ -43,7 +43,7 @@ export function CardsDosRelatorios({ cards, total, pagina, paginas, tamanho, sel
                 <span className={estilos.modelo}><IconeDoTipoDeRelatorio modelo={c.modelo} size={14} /><span>{c.modeloNome}</span></span>
               </div>
               <div className={estilos.resultado}>
-                <div className={estilos.valor}>
+                <div className={estilos.valor} data-valor>
                   <span>{c.rotuloDoTotal}</span>
                   <strong data-tom={c.tom === "negativo" ? "negativo" : c.total === null ? "neutro" : undefined} data-tamanho={tamanhoDoValor(textoDoTotal(c.total), [13, 15])}>{textoDoTotal(c.total)}</strong>
                 </div>

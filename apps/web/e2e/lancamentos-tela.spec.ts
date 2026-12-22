@@ -77,7 +77,7 @@ test("os filtros avançados ligam no endereço e a lista só traz o que combina"
   await expect(page).toHaveURL(/tipo=saida/);
   await expect(page.getByRole("button", { name: /Filtros avançados, 1 ligados/ })).toBeVisible();
   // Só despesas: todos os códigos são CP-.
-  const codigos = await page.getByRole("row").locator("[class*=apoio]").allTextContents();
+  const codigos = await page.getByRole("row").locator("[data-codigo]").allTextContents();
   expect(codigos.length).toBeGreaterThan(0);
   for (const c of codigos) expect(c).toMatch(/^CP-/);
   // Limpar filtros volta ao padrão.

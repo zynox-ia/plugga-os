@@ -35,7 +35,7 @@ export function AbaVisaoGeral({ aberto }: { aberto: RelatorioAberto }) {
   const rotulo = doisLados ? (abertas ? "Saldo das contas" : "Resultado do período") : entradas ? "Entradas do período" : "Saídas do período";
 
   return <div className={estilos.aba}>
-    <section className={estilos.resultado} aria-label={rotulo}>
+    <section className={estilos.resultado} aria-label={rotulo} data-resultado>
       <div className={estilos.principal}>
         <span>{rotulo}</span>
         <strong data-negativo={principal < 0 ? "true" : undefined} title={reaisComCentavos(principal)}>{reaisInteiros(principal)}</strong>
