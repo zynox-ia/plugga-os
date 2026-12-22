@@ -410,6 +410,15 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     await expect(registrar(entrada({ lancamentoId: l.id }))).rejects.toThrow("cancelado");
   });
 
+  // Solta, `tem_tela` roda de novo para cada lançamento: 3,6 mil passavam de 14 s, e o limite da transação é de 5 s.
+  it("a função dos lançamentos avalia a permissão uma vez por consulta, não por linha", async () => {
+    const [funcao] = await root.$queryRaw<{ prosrc: string }[]>`
+      SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'plugga_security' AND p.proname = 'lancamentos_para_notas'`;
+    expect(funcao!.prosrc.match(/tem_tela\(/g)).toHaveLength(2);
+    expect(funcao!.prosrc.match(/\(SELECT plugga_security\.tem_tela\(/g)).toHaveLength(2);
+  });
+
   it("as opções oferecem o cliente por busca, o fornecedor, e os lançamentos com o número da nota que já os acompanha", async () => {
     const cobranca = await lancamento("entrada");
     const id = await registrar(entrada({ lancamentoId: cobranca.id, numero: numero() }));
