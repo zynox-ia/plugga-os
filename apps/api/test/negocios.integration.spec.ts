@@ -540,7 +540,7 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
 
   it("possível duplicidade acha negócio pelo mesmo e-mail, telefone ou documento, no lead e nos contatos, sem arquivados", async () => {
     const e = `${marca.toLowerCase()}.dup@exemplo.com`.replace(/[^a-z0-9.@]/g, "");
-    const documento = "52998224725";
+    const documento = "99999900291";
     const original = await novo({ lead: { personType: "pf", name: `${marca} Dup`, phone: "92988887777", email: e, document: documento } });
     const pelaContato = await novo({ lead: { personType: "pj", name: `${marca} Contato`, phone: "92911112222" }, contact: { name: "Contato Dup", phone: "92955554444", email: `${marca.toLowerCase()}.contato@exemplo.com`.replace(/[^a-z0-9.@]/g, "") } });
     const achados = async (consulta: Record<string, string>) => (await negocios.duplicates(consulta, pessoas.ana)).matches;
@@ -550,7 +550,7 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
     expect(porEmail[0]).toMatchObject({ number: original.number, title: original.title, leadName: `${marca} Dup`, status: "open", matchedOn: ["email"], owner: { id: pessoas.ana.id }, pipeline: { id: solar.id }, stage: { name: "Qualificação" } });
     expect(porEmail[0]!.updatedAt).toEqual(expect.any(String));
 
-    const combinado = await achados({ phone: "(92) 98888-7777", document: "529.982.247-25", email: "outro@exemplo.com" });
+    const combinado = await achados({ phone: "(92) 98888-7777", document: "999.999.002-91", email: "outro@exemplo.com" });
     expect(combinado).toHaveLength(1);
     expect(combinado[0]!.matchedOn).toEqual(["phone", "document"]);
     expect((await achados({ phone: "+55 92 98888-7777" })).map((m) => m.id)).toEqual([original.id]);

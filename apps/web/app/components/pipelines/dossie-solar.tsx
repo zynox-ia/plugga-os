@@ -10,7 +10,7 @@ import { AnexoSolar, ErroSolar, LinhaSolar, ListaSolar, ModalSolar } from "./mod
 const arquivos = (n: number) => `${n} ${n === 1 ? "arquivo" : "arquivos"}`;
 const ativos = (docs: LeadDocument[], categoria: LeadDocument["category"]) => docs.filter((doc) => doc.category === categoria && !doc.archivedAt);
 
-/** UCs do projeto (principal e beneficiárias), sem repetir: "UC 80415 e UC 80416". */
+/** UCs do projeto (principal e beneficiárias), sem repetir: "UC 9999415 e UC 9999416". */
 export function ucsDosProjetos(projetos: LeadSolarProject[]): string {
   const codigos = [...new Set(projetos.flatMap((projeto) => [projeto.consumerUnit, ...projeto.beneficiaryUcs.map((uc) => uc.code)]).map((codigo) => codigo.trim()).filter(Boolean))].map((codigo) => `UC ${codigo}`);
   return codigos.length > 1 ? `${codigos.slice(0, -1).join(", ")} e ${codigos[codigos.length - 1]}` : codigos[0] ?? "";

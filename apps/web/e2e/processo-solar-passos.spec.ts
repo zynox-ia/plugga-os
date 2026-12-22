@@ -48,7 +48,7 @@ test("passos do processo Solar: dossiê, kit, aceites, compras, retorno, ganho e
   expect(conta.ok(), await conta.text()).toBe(true);
   const contaId = (await conta.json()).id;
   const versaoQualificacao = ((await (await request.get(`/api/leads/${negocio.id}`)).json()) as DealDetail).version;
-  const projeto = await enviar<{ project: { id: string } }>(`/api/leads/${negocio.id}/projetos-solares`, { installationType: "commercial", consumerUnit: "80415", averageConsumptionKwh: "3800", estimatedPowerKwp: "42.9", energyBillDocumentIds: [contaId], beneficiaryUcs: [{ id: crypto.randomUUID(), code: "80416", averageConsumptionKwh: "1400" }], version: versaoQualificacao });
+  const projeto = await enviar<{ project: { id: string } }>(`/api/leads/${negocio.id}/projetos-solares`, { installationType: "commercial", consumerUnit: "9999415", averageConsumptionKwh: "3800", estimatedPowerKwp: "42.9", energyBillDocumentIds: [contaId], beneficiaryUcs: [{ id: crypto.randomUUID(), code: "9999416", averageConsumptionKwh: "1400" }], version: versaoQualificacao });
   const modelos = (await (await request.get(`/api/leads/${negocio.id}/propostas/modelos`)).json()).templates;
   const criada = await enviar<{ proposal: { id: string; revision: number } }>(`/api/leads/${negocio.id}/propostas`, { templateId: modelos[0].id, content: { ...modelos[0].defaults, amount: "186400" } });
   await enviar(`/api/leads/${negocio.id}/propostas/${criada.proposal.id}/gerar`, { revision: criada.proposal.revision });
@@ -72,7 +72,7 @@ test("passos do processo Solar: dossiê, kit, aceites, compras, retorno, ganho e
   await ficha.getByRole("button", { name: "Dossiê do negócio" }).click();
   const dossie = page.getByRole("dialog", { name: "Dossiê do negócio" });
   await expect(dossie.getByText("Contas de energia", { exact: true })).toBeVisible();
-  await expect(dossie.getByText("UC 80415 e UC 80416")).toBeVisible();
+  await expect(dossie.getByText("UC 9999415 e UC 9999416")).toBeVisible();
   await expect(dossie.getByText("1 arquivo", { exact: true })).toBeVisible();
   await expect(dossie.getByText("Documentação do titular", { exact: true })).toBeVisible();
   await expect(dossie.getByText("Conferida", { exact: true })).toHaveCount(0);

@@ -13,7 +13,7 @@ import type { PropsDoPasso } from "./tipos-do-assistente";
 
 const kwhPorMes = (c: ContaDeEnergia) => Math.round(consumoDosMeses(consumoDaConta(c)).media);
 
-/** O rótulo da conta na lista: "UC 80415 · Principal" (o nome só com números vira "UC 80415"). */
+/** O rótulo da conta na lista: "UC 9999415 · Principal" (o nome só com números vira "UC 9999415"). */
 function rotuloDaConta(c: ContaDeEnergia, indice: number) {
   const nome = /^\d+$/.test(c.nome) ? `UC ${c.nome}` : c.nome || `Conta ${indice + 1}`;
   return `${nome} · ${(c.vinculo ?? (indice === 0 ? "principal" : "beneficiaria")) === "principal" ? "Principal" : "Beneficiária"}`;

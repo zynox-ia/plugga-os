@@ -133,8 +133,8 @@ describe("retorno de etapa", () => {
 
 describe("possível duplicidade", () => {
   it("tira máscara e maiúsculas e ignora o que está incompleto", () => {
-    expect(criteriosDeDuplicidade({ email: "  Maria@Exemplo.COM ", phone: "(92) 99999-0000", document: "123.456.789-09" })).toEqual({
-      email: "maria@exemplo.com", telefones: ["92999990000", "5592999990000"], documento: "12345678909",
+    expect(criteriosDeDuplicidade({ email: "  Maria@Exemplo.COM ", phone: "(92) 99999-0000", document: "999.999.001-00" })).toEqual({
+      email: "maria@exemplo.com", telefones: ["92999990000", "5592999990000"], documento: "99999900100",
     });
     expect(criteriosDeDuplicidade({ email: "maria@", phone: "9299", document: "123.456" })).toEqual({ email: null, telefones: [], documento: null });
     expect(criteriosDeDuplicidade({})).toEqual({ email: null, telefones: [], documento: null });
@@ -143,6 +143,6 @@ describe("possível duplicidade", () => {
   it("o telefone casa com e sem o 55 do Brasil, e o CNPJ vale como documento", () => {
     expect(criteriosDeDuplicidade({ phone: "+55 92 99999-0000" }).telefones.sort()).toEqual(["5592999990000", "92999990000"]);
     expect(criteriosDeDuplicidade({ phone: "9232220000" }).telefones.sort()).toEqual(["559232220000", "9232220000"]);
-    expect(criteriosDeDuplicidade({ document: "12.345.678/0001-95" }).documento).toBe("12345678000195");
+    expect(criteriosDeDuplicidade({ document: "99.999.001/0001-59" }).documento).toBe("99999001000159");
   });
 });
