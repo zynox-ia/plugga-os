@@ -93,7 +93,8 @@
   .resultado { flex-direction: column; align-items: flex-start; gap: 14px; padding: 16px 18px; }
   .principal span { font-size: 14px; }
   .principal strong { font-size: 34px; }
-  .numeros { justify-content: space-between; gap: 10px; width: 100%; }
+  /* Com valores na casa do milhão os três não cabem lado a lado: a Margem desce em vez de encostar. */
+  .numeros { flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; width: 100%; }
   .numeros > div { min-width: 0; }
   .numeros dd { font-size: 15px; }
 

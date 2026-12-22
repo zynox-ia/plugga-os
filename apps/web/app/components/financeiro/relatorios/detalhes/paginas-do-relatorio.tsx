@@ -113,7 +113,7 @@ function Resumo({ pagina, contexto }: { pagina: PaginaDoResumo; contexto: Contex
   const partes = pagina.partes;
   const totalDasPartes = partes.reduce((s, p) => s + c(p.total), 0);
   return <article className={estilos.folha} data-formato={contexto.formato} aria-label="Resumo">
-    <Cabecalho titulo="Resumo do mês" apoio={`${periodoPorExtenso(pagina.periodo.de, pagina.periodo.ate)}, ${TEXTO_DA_BASE[pagina.base].replace("Pelo ", "pelo ").replace("Pela ", "pela ")}`} />
+    <Cabecalho titulo="Resumo do período" apoio={`${periodoPorExtenso(pagina.periodo.de, pagina.periodo.ate)}, ${TEXTO_DA_BASE[pagina.base].replace("Pelo ", "pelo ").replace("Pela ", "pela ")}`} />
     <section className={`${estilos.faixa} ${estilos.faixaDoResumo}`}>
       <div className={estilos.faixaPrincipal}><span>{rotulo}</span><strong data-negativo={principal < 0 ? "true" : undefined}>{reaisInteiros(principal)}</strong></div>
       {frase ? <p className={estilos.frase}>{frase}</p> : null}

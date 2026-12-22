@@ -27,11 +27,11 @@
 .faixa strong { display: block; font-family: var(--font-display), var(--font-base), sans-serif; font-weight: 500; white-space: nowrap; }
 .faixa strong[data-negativo="true"] { color: #b42318; }
 
-.faixaDoResumo { display: flex; align-items: center; gap: 44px; }
+.faixaDoResumo { display: flex; align-items: center; gap: 24px; }
 .faixaPrincipal strong { margin-top: 2px; font-size: 46px; line-height: 52px; }
-.frase { flex: 1 1 auto; max-width: 250px; color: #003333; font-size: 13px; line-height: 18px; }
+.frase { flex: 1 1 0; min-width: 136px; max-width: 250px; color: #003333; font-size: 13px; line-height: 18px; }
 .faixaNumero { margin-left: auto; }
-.faixaNumero + .faixaNumero { margin-left: 24px; }
+.faixaNumero + .faixaNumero { margin-left: 8px; }
 .faixaNumero strong { margin-top: 2px; font-size: 26px; line-height: 32px; }
 
 .soNoA4 { display: none; }
