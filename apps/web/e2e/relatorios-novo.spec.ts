@@ -110,9 +110,9 @@ test("usa o modelo: gera um relatório com o nome, o período e a empresa escolh
   await page.getByRole("option", { name: "Plugga", exact: true }).click();
   await dialogo.getByRole("button", { name: "Gerar relatório" }).click();
 
-  const aviso = page.getByRole("status").filter({ hasText: `Relatório “${nomeDoRelatorio()}” gerado.` });
-  await expectar(aviso).toBeVisible();
-  await expectar(aviso.getByRole("link", { name: "Ver em Relatórios" })).toHaveAttribute("href", "/financeiro/relatorios");
+  // Abre os detalhes do relatório gerado, na lista.
+  await expectar(page).toHaveURL(/\/financeiro\/relatorios\?relatorio=[0-9a-f-]{36}$/);
+  await expectar(page.getByRole("dialog", { name: nomeDoRelatorio() })).toBeVisible();
 
   const relatorio = (await salvos(request, "relatorio")).find((item) => item.nome === nomeDoRelatorio());
   expect(relatorio?.especie).toBe("relatorio");
@@ -169,7 +169,7 @@ test("o tipo do Financeiro abre o Novo relatório no passo 2; Voltar leva ao pas
   await dialogo.getByRole("textbox", { name: "Nome do relatório" }).fill(nomeDoComparativo());
   await dialogo.getByRole("switch", { name: "Salvar também como modelo da equipe" }).click();
   await dialogo.getByRole("button", { name: "Gerar relatório" }).click();
-  await expectar(page.getByRole("status").filter({ hasText: `Relatório “${nomeDoComparativo()}” gerado e salvo também como modelo da equipe.` })).toBeVisible();
+  await expectar(page.getByRole("dialog", { name: nomeDoComparativo() })).toBeVisible();
 
   const relatorio = (await salvos(request, "relatorio")).find((item) => item.nome === nomeDoComparativo());
   const modelo = (await salvos(request, "modelo")).find((item) => item.nome === nomeDoComparativo());

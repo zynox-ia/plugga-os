@@ -33,10 +33,9 @@
 .primario:hover::before { opacity: 1; }
 .secundario { border: 1px solid #ffffff; color: #003333; background: #ffffff; transition: border-color 140ms ease, background-color 140ms ease; }
 .secundario:hover { border-color: #cadcdb; background: #eff9f9; }
-.primario:focus-visible, .secundario:focus-visible, .usar:focus-visible, .mais:focus-visible, .pronto:focus-visible, .aviso a:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.primario:focus-visible, .secundario:focus-visible, .usar:focus-visible, .mais:focus-visible, .pronto:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
 
 .aviso { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 14px; border-radius: 12px; color: #03654d; background: #edfaf5; font-size: 13px; font-weight: 400; line-height: 15.6px; }
-.aviso a { color: #007c5f; font-weight: 600; text-decoration: underline; }
 
 /* ---------- Seções ---------- */
 

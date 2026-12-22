@@ -21,7 +21,6 @@ const ROTA_DOS_RELATORIOS = "/financeiro/relatorios";
 const ICONE_DA_ETIQUETA: Record<EtiquetaDoModelo["tipo"], LucideIcon> = { periodo: Calendar, empresa: Building2, filtro: FolderOpen };
 const stroke = { strokeWidth: 1.3, absoluteStrokeWidth: true } as const;
 
-type Aviso = { texto: string; verRelatorios: boolean };
 
 /**
  * Modelos (Figma 07L): "Da equipe" (os modelos salvos, cada um com o desenho do tipo, o período, a empresa, o autor, "Usar modelo" e o
@@ -36,14 +35,14 @@ export function GaleriaDeModelos({ modelos, usuarioId, gerencia }: { modelos: re
   const [criando, setCriando] = useState(false);
   const [editando, setEditando] = useState<RelatorioSalvo | null>(null);
   const [excluindo, setExcluindo] = useState<RelatorioSalvo | null>(null);
-  const [aviso, setAviso] = useState<Aviso | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 10_000); return () => clearTimeout(t); }, [aviso]);
 
   const podeMexer = (modelo: RelatorioSalvo) => podeMexerNoRelatorio(modelo, { usuarioId, gerencia });
   /** Mexeu nos modelos: a lista é lida de novo e o aviso aparece. */
-  const mexeu = (texto: string) => { setAviso({ texto, verRelatorios: false }); router.refresh(); };
-  /** Gerou um relatório: o aviso leva à lista de relatórios. */
-  const gerou = (texto: string) => setAviso({ texto, verRelatorios: true });
+  const mexeu = (texto: string) => { setAviso(texto); router.refresh(); };
+  /** Gerou um relatório: abre os detalhes dele, na lista de relatórios. */
+  const gerou = (_texto: string, id?: string) => router.push(id ? `${ROTA_DOS_RELATORIOS}?relatorio=${encodeURIComponent(id)}` : ROTA_DOS_RELATORIOS);
 
   const menuDe = (modelo: RelatorioSalvo): ItemDoMenu[] => [
     { rotulo: "Usar modelo", icone: ArrowRight, aoEscolher: () => setUsando(modelo) },
@@ -65,8 +64,7 @@ export function GaleriaDeModelos({ modelos, usuarioId, gerencia }: { modelos: re
       </div>
     </header>
 
-    {aviso ? <div className={estilos.aviso} role="status"><span>{aviso.texto}</span>
-      {aviso.verRelatorios ? <Link href={ROTA_DOS_RELATORIOS}>Ver em Relatórios</Link> : null}</div> : null}
+    {aviso ? <div className={estilos.aviso} role="status"><span>{aviso}</span></div> : null}
 
     <section aria-labelledby="modelos-da-equipe" className={estilos.secao}>
       <div className={estilos.tituloDaSecao}>
