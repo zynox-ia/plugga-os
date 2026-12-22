@@ -70,6 +70,9 @@ export function casaComABusca(busca: string, textos: readonly (string | null | u
 /** Quantos pares o celular mostra antes do "Ver mais". */
 export const PARES_NO_CELULAR = 2;
 
+/** Quantos pares o desktop mostra por seção antes do "Ver mais" (a página não vira uma lista sem fim). */
+export const PARES_NO_DESKTOP = 5;
+
 /** Os textos de cada ação do centro. */
 export function rotuloDaCriacao(movimento: Pick<MovimentoDoExtrato, "valor" | "pareceTarifa">): string {
   if (movimento.pareceTarifa) return "Criar tarifa";

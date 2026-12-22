@@ -4,7 +4,7 @@ import type { LancamentoNaConciliacao, MovimentoDoExtrato } from "@plugga/shared
 import { ArrowDown, ArrowUp, Check, Clock, FileText, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { PARES_NO_CELULAR, valorDoExtrato, valorDoLancamentoNaConciliacao, diaDaConciliacao } from "../../../lib/conciliacao-tela";
+import { PARES_NO_CELULAR, PARES_NO_DESKTOP, valorDoExtrato, valorDoLancamentoNaConciliacao, diaDaConciliacao } from "../../../lib/conciliacao-tela";
 import estilos from "./conciliacao-tela.module.css";
 
 export type FaseDaAnimacao = "clique" | "aproxima" | "encaixa";
@@ -85,7 +85,7 @@ export function BotaoDoPar({ rotulo, icone: Icone, aoClicar, desabilitado, varia
 /** Texto no lugar do botão, quando a pessoa não pode agir (e o porquê). */
 export const TextoDoCentro = ({ children }: { children: ReactNode }) => <span className={estilos.textoDoCentro}>{children}</span>;
 
-/** Uma seção da tela: ícone, nome, contagem, o que significa, uma ação à direita e os pares. Em celular mostra poucos e "Ver mais N". */
+/** Uma seção da tela: ícone, nome, contagem, o que significa, uma ação à direita e os pares. Mostra os 5 primeiros (2 no celular) e "Ver mais N" para o resto. */
 export function SecaoDaConciliacao({ icone: Icone, tom = "ok", nome, total, sub, acao, children, pares }: {
   icone: LucideIcon;
   tom?: "ok" | "erro";
@@ -94,11 +94,12 @@ export function SecaoDaConciliacao({ icone: Icone, tom = "ok", nome, total, sub,
   sub: string;
   acao?: ReactNode;
   children: ReactNode;
-  /** Quantos pares a seção mostra (o celular esconde os que passam de dois atrás do "Ver mais N"). */
+  /** Quantos pares a seção tem (o que passa de 5, ou de 2 no celular, fica atrás do "Ver mais N"). */
   pares: number;
 }) {
   const [aberta, setAberta] = useState(false);
-  const escondidos = Math.max(0, pares - PARES_NO_CELULAR);
+  const escondidosNoDesktop = Math.max(0, pares - PARES_NO_DESKTOP);
+  const escondidosNoCelular = Math.max(0, pares - PARES_NO_CELULAR);
   return <section className={estilos.secao} aria-label={nome}>
     <header className={estilos.cabecalhoDaSecao}>
       <div className={estilos.tituloDaSecao}>
@@ -108,6 +109,7 @@ export function SecaoDaConciliacao({ icone: Icone, tom = "ok", nome, total, sub,
       {acao}
     </header>
     <ul className={estilos.pares} data-aberta={aberta ? "true" : undefined}>{children}</ul>
-    {escondidos > 0 && !aberta ? <button type="button" className={estilos.verMais} onClick={() => setAberta(true)}>Ver mais {escondidos}</button> : null}
+    {!aberta && escondidosNoDesktop > 0 ? <button type="button" className={`${estilos.verMais} ${estilos.verMaisNoDesktop}`} onClick={() => setAberta(true)}>Ver mais {escondidosNoDesktop}</button> : null}
+    {!aberta && escondidosNoCelular > 0 ? <button type="button" className={`${estilos.verMais} ${estilos.verMaisNoCelular}`} onClick={() => setAberta(true)}>Ver mais {escondidosNoCelular}</button> : null}
   </section>;
 }

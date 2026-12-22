@@ -79,7 +79,9 @@
 .iconeDaSecao { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: #007c5f; background: #d9f2e8; }
 .iconeDaSecao[data-tom="erro"] { color: #b42318; background: #fdecea; }
 .pares { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.pares:not([data-aberta="true"]) > .par:nth-child(n + 6) { display: none; }
 .verMais { display: none; align-self: center; padding: 4px 8px; border: 0; color: #596e6e; background: transparent; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.verMaisNoDesktop { display: block; }
 .vazioDaSecao { margin: 0; padding: 20px 8px; color: #596e6e; font-size: 14px; line-height: 18.9px; text-align: center; }
 
 /* ---------- Pares ---------- */
@@ -185,7 +187,8 @@
   .par[data-fase] .centro { height: 40px; }
   .par[data-fase] { transition: none; }
   .pares:not([data-aberta="true"]) > .par:nth-child(n + 3) { display: none; }
-  .verMais { display: block; }
+  .verMaisNoDesktop { display: none; }
+  .verMaisNoCelular { display: block; }
   .cartao > .valor { font-size: 14px; }
 }
 
