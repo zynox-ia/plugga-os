@@ -157,6 +157,8 @@ test("Nova tarefa não pede resultado nem evidência, e a categoria nasce no pr�
   await page.getByRole("option").first().click();
   await janela.getByRole("combobox", { name: "Empresa" }).click();
   await page.getByRole("option", { name: "Plugga", exact: true }).click();
+  // Ao fechar, o seletor da Empresa devolve o foco a si: só depois disso a Categoria recebe o texto.
+  await expect(janela.getByRole("combobox", { name: "Empresa" })).toBeFocused();
   // A categoria nova: digita o nome e escolhe "Criar categoria".
   const campo = janela.getByRole("combobox", { name: "Categoria" });
   await campo.fill(categoria);

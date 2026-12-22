@@ -143,6 +143,9 @@ test("cada modelo desenha o gráfico dele no card, com dados reais, e não o est
   await expectar(page.getByRole("status").filter({ hasText: "Mostrando 7–8 de 8" })).toBeVisible();
 });
 
+/** A classe de um CSS module: "…__nome" no servidor de desenvolvimento e "…_nome__hash" no build de produção. */
+const daClasse = (nome: string, antes = "", depois = "") => `${antes}[class*="__${nome}"]${depois}, ${antes}[class*="_${nome}__"]${depois}`;
+
 test("o total é o mesmo no card, no resumo da API e no detalhe, em todos os modelos", async ({ page, request }) => {
   test.setTimeout(180_000);
   const lista = listarRelatoriosSalvosRespostaSchema.parse(await (await request.get("/api/financeiro/relatorios/salvos?especie=relatorio")).json());
@@ -170,7 +173,7 @@ test("o total é o mesmo no card, no resumo da API e no detalhe, em todos os mod
     for (const { modelo, grafico } of modelos) {
       const c = card(page, modelo);
       await expectar(c).toBeVisible();
-      expect(centavosDoTexto(await c.locator('[class*="__valor"] > strong').innerText()), `card ${modelo}`).toBe(principalDoResumo(modelo));
+      expect(centavosDoTexto(await c.locator(daClasse("valor", "", " > strong")).innerText()), `card ${modelo}`).toBe(principalDoResumo(modelo));
       if (grafico !== "barras") continue;
       const r = resumoDe(modelo);
       const daBarra = (await c.locator('[data-grafico="barras"] strong').allInnerTexts()).map(centavosDoTexto);
@@ -183,7 +186,7 @@ test("o total é o mesmo no card, no resumo da API e no detalhe, em todos os mod
   for (const { modelo } of MODELOS) {
     const r = resumoDe(modelo);
     await page.goto(`/financeiro/relatorios?relatorio=${ids[modelo]}`);
-    const faixa = page.getByRole("dialog").locator('section[class*="__resultado"]').first();
+    const faixa = page.getByRole("dialog").locator(daClasse("resultado", "section")).first();
     await expectar(faixa).toBeVisible();
     const principal = centavosDoTexto((await faixa.locator("strong").first().getAttribute("title"))!);
     const doisLados = Boolean(r.entradas && r.saidas);
