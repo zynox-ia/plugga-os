@@ -184,9 +184,12 @@ export function CampoDeSelecao({
         </Trigger>
         <SelectContent className={estilos.menu} container={dialogo ?? undefined} align="start" aria-label={rotulo}
           onCloseAutoFocus={(evento) => {
-            // Ao fechar, o foco volta ao campo — menos quando a pessoa já passou para outro: devolver ali tiraria o foco de quem está digitando.
+            // Ao fechar, o foco volta ao campo — menos quando a pessoa já passou para outro: devolver ali tiraria o foco de quem está
+            // digitando. Foco no que CONTÉM o campo (o corpo, o <dialog>, um bloco da janela: onde ele cai quando a opção some) é
+            // foco perdido, e volta ao campo.
             const ativo = document.activeElement;
-            if (ativo && ativo !== document.body && ativo.id !== id && !(evento.currentTarget as HTMLElement | null)?.contains(ativo)) evento.preventDefault();
+            const campo = document.getElementById(id);
+            if (ativo && campo && !ativo.contains(campo) && !(evento.currentTarget as HTMLElement | null)?.contains(ativo)) evento.preventDefault();
           }}>
           {opcoes.map(({ icone: IconeDaOpcao = pessoa ? User : Icone, ...opcao }) => (
             <SelectItem key={opcao.value} value={opcao.value} textValue={opcao.label} className={estilos.opcao}
