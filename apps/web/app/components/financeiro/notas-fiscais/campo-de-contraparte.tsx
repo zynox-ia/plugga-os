@@ -68,7 +68,8 @@ export function CampoDeContraparte({ id, papel, valor, nomeDoValor, opcoes, busc
       <PopoverPrimitive.Anchor asChild>
         <div>
           <CampoPadrao id={id} rotulo={rotulo} icone={Icone} erro={erro}>
-            <input id={id} className={m.entrada} role="combobox" aria-expanded={aberto} aria-controls={listaId} aria-autocomplete="list" autoComplete="off" maxLength={100}
+            <input id={id} className={m.entrada} role="combobox" aria-expanded={aberto} aria-controls={listaId} aria-autocomplete="list" autoComplete="off"
+              aria-activedescendant={aberto && !buscando && opcoes.length ? `${listaId}-${Math.min(destaque, opcoes.length - 1)}` : undefined} maxLength={100}
               disabled={desabilitado} placeholder={papel === "cliente" ? "Buscar cliente" : "Buscar fornecedor"} value={aberto ? texto : nomeDoValor}
               onClick={() => { if (!aberto) abrir(); }}
               onChange={(e) => { setTexto(e.target.value); setAberto(true); setDestaque(0); aoBuscar(e.target.value); }}
@@ -82,7 +83,7 @@ export function CampoDeContraparte({ id, papel, valor, nomeDoValor, opcoes, busc
           onInteractOutside={(e) => { if ((e.target as HTMLElement | null)?.id === id) e.preventDefault(); }}>
           {aviso ? <p className={estilos.vazio} role="status">{aviso}</p> : null}
           <ul id={listaId} role="listbox" aria-label={`${rotulo}s`} hidden={buscando || opcoes.length === 0}>
-            {opcoes.map((o, i) => <li key={o.id} role="option" aria-selected={o.id === valor} data-destaque={i === destaque ? "true" : undefined}
+            {opcoes.map((o, i) => <li key={o.id} id={`${listaId}-${i}`} role="option" aria-selected={o.id === valor} data-destaque={i === destaque ? "true" : undefined}
               onMouseEnter={() => setDestaque(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => escolher(o)}>
               <Icone size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
               <span><strong>{o.nome}</strong>{o.detalhe ? <small>{o.detalhe}</small> : null}</span>

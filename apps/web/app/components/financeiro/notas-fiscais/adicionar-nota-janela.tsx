@@ -181,8 +181,10 @@ export function AdicionarNotaJanela({ ladoInicial = "entrada", empresaInicial, n
     // Escolher o lançamento completa o cliente (ou fornecedor) e o valor, se ainda vazios.
     mudar({ lancamento: idDoLancamento, ...(l?.contraparteId && !campos.contraparteId && conhecidas.has(l.contraparteId) ? { contraparteId: l.contraparteId } : {}), ...(l && !campos.valor ? { valor: l.valor } : {}) });
   }
+  const ultimaBusca = useRef("");
   /** A busca do cliente ou fornecedor é no servidor; espera a pessoa parar de digitar e descarta a resposta de uma busca que já passou. */
   function buscarContraparte(texto: string) {
+    ultimaBusca.current = texto;
     if (espera.current) clearTimeout(espera.current);
     const busca = ++buscas.current;
     // O cadastro de clientes só é buscado com 2 letras ou mais: antes disso não há o que esperar do servidor.
@@ -307,7 +309,7 @@ export function AdicionarNotaJanela({ ladoInicial = "entrada", empresaInicial, n
       {tentou && quantosErros ? <div className={`${m.aviso} ${m.avisoErro}`} role="alert"><span>{quantosErros === 1 ? "Confira o campo destacado." : `Confira os ${quantosErros} campos destacados.`}</span></div> : null}
       {recusa ? <div className={`${m.aviso} ${m.avisoErro}`} role="alert"><span>{recusa}</span></div> : null}
       {opcoesComFalha ? <div className={m.aviso} role="status"><Info size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /><span>Não foi possível carregar os lançamentos e os clientes.</span></div> : null}
-      {buscaComFalha ? <div className={m.aviso} role="status"><Info size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /><span>Não foi possível buscar {entrada ? "o cliente" : "o fornecedor"}. Tente de novo.</span></div> : null}
+      {buscaComFalha ? <div className={m.aviso} role="status"><Info size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /><span>Não foi possível buscar {entrada ? "o cliente" : "o fornecedor"}.</span><button type="button" className={m.texto} onClick={() => buscarContraparte(ultimaBusca.current)}>Tentar de novo</button></div> : null}
 
       {original ? null : <div className={estilos.tipos} role="radiogroup" aria-label="Tipo da nota">
         {TIPOS.map(({ valor, titulo, apoio, Icone }) => <button key={valor} type="button" role="radio" aria-checked={campos.tipo === valor} className={estilos.tipo} onClick={() => trocarTipo(valor)}>

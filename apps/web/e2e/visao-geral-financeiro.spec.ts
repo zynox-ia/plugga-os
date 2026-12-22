@@ -105,12 +105,8 @@ test("receita Paga pede o banco e nasce recebida por inteiro", async ({ page, ba
   await janela.getByLabel("Valor").fill("264000");
   await janela.getByRole("textbox", { name: /Vencimento/ }).fill(diaFuturo(15));
   await escolher(page, janela, /^Empresa/, "Waze Energia");
-  // O seletor devolve o foco à Empresa depois de fechar; digitar antes disso perde o foco do Cliente e a lista não abre.
-  await expect(janela.getByRole("combobox", { name: /^Empresa/ })).toBeFocused();
-  const campoDoCliente = janela.getByLabel(/^Cliente/);
-  await campoDoCliente.fill(nomeDoCliente.slice(0, 40));
-  await campoDoCliente.click();
-  await page.getByLabel("Clientes encontrados").getByRole("button").first().click();
+  await janela.getByLabel(/^Cliente/).fill(nomeDoCliente.slice(0, 40));
+  await page.getByLabel("Clientes encontrados").getByRole("option").first().click();
   await escolher(page, janela, /^Categoria/);
   await janela.getByLabel("Descrição").fill(`Gestão ${marca} (sintético)`);
   await janela.getByRole("combobox", { name: "Status" }).click();

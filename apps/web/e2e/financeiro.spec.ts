@@ -83,12 +83,8 @@ test("cobrança repetida: uma por cliente e competência, e a repetida oferece a
     await nova.getByLabel("Valor").fill("264000");
     await nova.getByRole("textbox", { name: /Vencimento/ }).fill(new Date(Date.now() + 15 * 86_400_000).toLocaleDateString("pt-BR", { timeZone: "America/Manaus" }));
     await escolher(page, nova, /^Empresa/, "Waze Energia");
-    // O seletor devolve o foco à Empresa depois de fechar; digitar antes disso perde o foco do Cliente e a lista não abre.
-    await expect(nova.getByRole("combobox", { name: /^Empresa/ })).toBeFocused();
-    const campoDoCliente = nova.getByLabel(/^Cliente/);
-    await campoDoCliente.fill(nomeDoCliente.slice(0, 40));
-    await campoDoCliente.click();
-    await page.getByLabel("Clientes encontrados").getByRole("button").first().click();
+    await nova.getByLabel(/^Cliente/).fill(nomeDoCliente.slice(0, 40));
+    await page.getByLabel("Clientes encontrados").getByRole("option").first().click();
     await escolher(page, nova, /^Categoria/);
     await nova.getByLabel("Descrição").fill(descricao);
     await nova.getByRole("combobox", { name: /^Competência/ }).click();
@@ -125,4 +121,46 @@ test("a 390 px, Baixar comprovantes continua no cabeçalho da lista", async ({ p
   await page.goto("/financeiro/lancamentos");
   await page.getByRole("button", { name: "Baixar comprovantes do período (.zip)" }).click();
   await expect(page.getByRole("dialog", { name: "Baixar comprovantes" })).toBeVisible();
+});
+
+test("Novo lançamento: escolher a Empresa e digitar o Cliente logo em seguida funciona, e a lista se escolhe só pelo teclado; a busca que falha oferece tentar de novo", async ({ page, baseURL }) => {
+  await bloquearTerceiros(page);
+  const sufixo = `${marcaDaExecucao()} ${Date.now().toString(36)}`;
+  const nomeDoCliente = `Cliente E2E teclado ${sufixo} (sintético)`;
+  const cliente = await page.request.post("/api/clientes", { headers: origem(baseURL!), data: { personType: "pj", name: nomeDoCliente, email: `teclado-${Date.now().toString(36)}@teste.local` } });
+  expect(cliente.status(), await cliente.text()).toBe(201);
+  await page.goto("/financeiro/lancamentos");
+  await page.getByRole("button", { name: "Novo lançamento" }).first().click();
+  const nova = page.getByRole("dialog", { name: "Novo lançamento" });
+  await nova.getByRole("radio", { name: /Receita/ }).click();
+
+  // A primeira busca falha de propósito: a lista diz, e Enter tenta de novo.
+  let falhar = true;
+  await page.route("**/api/financeiro/clientes?*", async (rota) => {
+    if (!falhar) return rota.continue();
+    await rota.fulfill({ status: 500, json: { message: "falha sintética" } });
+  });
+
+  await escolher(page, nova, /^Empresa/, "Waze Energia");
+  // Sem esperar o foco voltar à Empresa: digitando na hora, o foco fica no Cliente.
+  const campo = nova.getByRole("combobox", { name: /^Cliente/ });
+  await campo.focus();
+  await campo.pressSequentially(nomeDoCliente.slice(0, 40), { delay: 5 });
+  await expect(campo).toBeFocused();
+  const painel = page.getByLabel("Clientes encontrados");
+  await expect(painel.getByRole("alert")).toContainText("Não foi possível buscar os clientes.");
+  falhar = false;
+  await page.keyboard.press("Enter");
+  await expect(painel.getByRole("option").first()).toBeVisible();
+
+  // Esc fecha a lista sem fechar a janela; digitar de novo a reabre; setas e Enter escolhem.
+  await page.keyboard.press("Escape");
+  await expect(painel).toHaveCount(0);
+  await expect(nova).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await expect(painel.getByRole("option").first()).toBeVisible();
+  await expect(campo).toHaveAttribute("aria-activedescendant", /.+/);
+  await page.keyboard.press("Enter");
+  await expect(campo).toHaveValue(nomeDoCliente);
+  await expect(painel).toHaveCount(0);
 });

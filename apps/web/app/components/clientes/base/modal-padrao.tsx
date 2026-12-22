@@ -182,7 +182,12 @@ export function CampoDeSelecao({
           </span>
           <ChevronDown size={20} strokeWidth={1.3} absoluteStrokeWidth className={estilos.seta} aria-hidden="true" />
         </Trigger>
-        <SelectContent className={estilos.menu} container={dialogo ?? undefined} align="start" aria-label={rotulo}>
+        <SelectContent className={estilos.menu} container={dialogo ?? undefined} align="start" aria-label={rotulo}
+          onCloseAutoFocus={(evento) => {
+            // Ao fechar, o foco volta ao campo — menos quando a pessoa já passou para outro: devolver ali tiraria o foco de quem está digitando.
+            const ativo = document.activeElement;
+            if (ativo && ativo !== document.body && ativo.id !== id && !(evento.currentTarget as HTMLElement | null)?.contains(ativo)) evento.preventDefault();
+          }}>
           {opcoes.map(({ icone: IconeDaOpcao = pessoa ? User : Icone, ...opcao }) => (
             <SelectItem key={opcao.value} value={opcao.value} textValue={opcao.label} className={estilos.opcao}
               icone={IconeDaOpcao ? <span className={estilos.opcaoIcone}><IconeDaOpcao size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></span> : null}>

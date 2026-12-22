@@ -3,7 +3,7 @@
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import type { ClientesDoFinanceiroResposta } from "@plugga/shared";
 import { IdCard, Upload, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type DragEvent } from "react";
+import { useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 
 import { enviar } from "../../../lib/clientes";
 import { estilosDoModal as m } from "../../clientes/base/modal-padrao";
@@ -29,30 +29,63 @@ export function useDialogo() {
   return [dialogo, (elemento: HTMLElement | null) => setDialogo(elemento?.closest("dialog") ?? null)] as const;
 }
 
-/** Cliente: busca no cadastro do CRM (2+ letras); escolhido, o nome fica no campo e digitar de novo troca. */
+/**
+ * Cliente: busca no cadastro do CRM (2+ letras); escolhido, o nome fica no campo e digitar de novo troca. Pelo teclado: setas percorrem a
+ * lista, Enter escolhe e Esc a fecha (sem fechar a janela); o foco não sai do campo. Se a busca falha, a lista diz e oferece tentar de novo.
+ */
 export function CampoDeCliente({ id, cliente, aoEscolher, erro }: { id: string; cliente: Cliente | null; aoEscolher: (c: Cliente | null) => void; erro?: string | undefined }) {
   const [busca, setBusca] = useState("");
   const [achados, setAchados] = useState<Cliente[] | null>(null);
+  const [falhou, setFalhou] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
+  const [destaque, setDestaque] = useState(0);
   const [aberto, setAberto] = useState(false);
   const [dialogo, ref] = useDialogo();
+  const listaId = useId();
   useEffect(() => {
+    setFalhou(false);
     if (cliente || busca.trim().length < 2) { setAchados(null); return; }
     const controle = new AbortController();
     const espera = setTimeout(async () => {
       const r = await enviar<ClientesDoFinanceiroResposta>(`/api/financeiro/clientes?${new URLSearchParams({ busca: busca.trim() })}`, "GET", undefined, controle.signal);
+      if (controle.signal.aborted) return;
+      setDestaque(0);
       if (r.ok) setAchados(r.dados.itens);
+      else { setAchados(null); setFalhou(true); }
     }, 250);
     return () => { clearTimeout(espera); controle.abort(); };
-  }, [busca, cliente]);
-  const mostra = aberto && !cliente && achados !== null;
+  }, [busca, cliente, tentativa]);
+  const mostra = aberto && !cliente && (achados !== null || falhou);
+  const opcoes = mostra && achados ? achados : [];
+  const ativa = opcoes.length ? Math.min(destaque, opcoes.length - 1) : -1;
+  const escolher = (c: Cliente) => { aoEscolher(c); setBusca(""); setAberto(false); };
+  const tentarDeNovo = () => { setFalhou(false); setTentativa((n) => n + 1); };
+
+  function teclado(evento: KeyboardEvent<HTMLInputElement>) {
+    if (evento.key === "ArrowDown" || evento.key === "ArrowUp") {
+      evento.preventDefault();
+      setAberto(true);
+      if (opcoes.length) setDestaque((ativa + (evento.key === "ArrowDown" ? 1 : opcoes.length - 1)) % opcoes.length);
+    } else if (evento.key === "Enter" && mostra) {
+      evento.preventDefault();
+      if (falhou) tentarDeNovo();
+      else if (opcoes[ativa]) escolher(opcoes[ativa]);
+    } else if (evento.key === "Escape" && mostra) {
+      evento.preventDefault();
+      evento.stopPropagation();
+      setAberto(false);
+    }
+  }
+
   return <div ref={ref} className={m.campo}>
     <label htmlFor={id}>Cliente</label>
     <PopoverPrimitive.Root open={mostra}>
       <PopoverPrimitive.Anchor asChild>
         <div className={m.caixa} data-erro={erro ? "true" : undefined}>
           <span className={m.caixaIcone} aria-hidden="true"><IdCard size={20} strokeWidth={1.3} absoluteStrokeWidth /></span>
-          <input id={id} className={m.entrada} type="text" autoComplete="off" role="combobox" aria-expanded={mostra} aria-autocomplete="list" placeholder="Buscar cliente"
-            value={cliente ? cliente.nome : busca} aria-invalid={erro ? true : undefined}
+          <input id={id} className={m.entrada} type="text" autoComplete="off" role="combobox" aria-expanded={mostra} aria-autocomplete="list" aria-controls={mostra ? listaId : undefined}
+            aria-activedescendant={ativa >= 0 ? `${listaId}-${ativa}` : undefined} placeholder="Buscar cliente"
+            value={cliente ? cliente.nome : busca} aria-invalid={erro ? true : undefined} onKeyDown={teclado}
             onFocus={() => setAberto(true)} onBlur={() => setAberto(false)}
             onChange={(e) => { if (cliente) aoEscolher(null); setBusca(e.target.value); setAberto(true); }} />
           {cliente ? <button type="button" className={styles.limpar} aria-label="Trocar o cliente" onClick={() => { aoEscolher(null); setBusca(""); }}><X size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button> : null}
@@ -60,10 +93,13 @@ export function CampoDeCliente({ id, cliente, aoEscolher, erro }: { id: string; 
       </PopoverPrimitive.Anchor>
       <PopoverPrimitive.Portal container={dialogo}>
         <PopoverPrimitive.Content className={styles.painel} align="start" sideOffset={6} collisionPadding={8} onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()} aria-label="Clientes encontrados">
-          {achados?.length ? <ul>{achados.map((c) => <li key={c.id}>
-            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { aoEscolher(c); setBusca(""); setAberto(false); }}>
+          {falhou ? <div className={styles.falhaDoPainel} role="alert">
+            <span>Não foi possível buscar os clientes.</span>
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={tentarDeNovo}>Tentar de novo</button>
+          </div> : opcoes.length ? <ul id={listaId} role="listbox" aria-label="Clientes">{opcoes.map((c, i) => <li key={c.id} id={`${listaId}-${i}`} role="option" aria-selected={i === ativa}
+            onMouseEnter={() => setDestaque(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => escolher(c)}>
               <strong>{c.nome}</strong>{c.ucs.length ? <small>{c.ucs.length === 1 ? "1 UC" : `${c.ucs.length} UCs`}</small> : null}
-            </button></li>)}</ul> : <p className={styles.vazioDoPainel}>Nenhum cliente com esse nome.</p>}
+            </li>)}</ul> : <p className={styles.vazioDoPainel}>Nenhum cliente com esse nome.</p>}
         </PopoverPrimitive.Content>
       </PopoverPrimitive.Portal>
     </PopoverPrimitive.Root>

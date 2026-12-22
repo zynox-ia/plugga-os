@@ -56,6 +56,7 @@ export function CampoDeCategoria({ id, valor, existentes, aoMudar, desabilitado,
         <div>
           <CampoPadrao id={id} rotulo={rotulo} icone={Icone} erro={erro}>
             <input id={id} className={m.entrada} role="combobox" aria-expanded={aberto} aria-controls={listaId} aria-autocomplete="list" autoComplete="off" maxLength={maximo}
+              aria-activedescendant={aberto && opcoes.length ? `${listaId}-${Math.min(destaque, opcoes.length - 1)}` : undefined}
               disabled={desabilitado} placeholder={placeholder ?? (semOpcao ? rotuloDoSem : "Selecione ou digite")} value={aberto ? busca : valor}
               onFocus={() => { setAberto(true); setBusca(""); setDestaque(0); }}
               onChange={(e) => { setBusca(e.target.value); setAberto(true); setDestaque(0); }}
@@ -69,7 +70,7 @@ export function CampoDeCategoria({ id, valor, existentes, aoMudar, desabilitado,
           onInteractOutside={(e) => { if ((e.target as HTMLElement | null)?.id === id) e.preventDefault(); }}>
           {opcoes.length === 0 ? <p className={estilos.vazio}>{textoVazio}</p> : null}
           <ul id={listaId} role="listbox" aria-label={rotuloDaLista} hidden={opcoes.length === 0}>
-            {opcoes.map((o, i) => <li key={o.tipo === "criar" ? `criar:${o.categoria}` : o.tipo === "sem" ? "sem" : o.categoria} role="option" aria-selected={o.tipo === "existente" && o.categoria === valor || o.tipo === "sem" && valor === ""}
+            {opcoes.map((o, i) => <li key={o.tipo === "criar" ? `criar:${o.categoria}` : o.tipo === "sem" ? "sem" : o.categoria} id={`${listaId}-${i}`} role="option" aria-selected={o.tipo === "existente" && o.categoria === valor || o.tipo === "sem" && valor === ""}
               data-destaque={i === destaque ? "true" : undefined} onMouseEnter={() => setDestaque(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => escolher(o.tipo === "sem" ? "" : o.categoria)}>
               {o.tipo === "criar" ? <Plus size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /> : <Icone size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />}
               <span>{o.tipo === "criar" ? <>{rotuloDoCriar} “{o.categoria}”</> : o.tipo === "sem" ? rotuloDoSem : o.categoria}</span>
