@@ -12,6 +12,7 @@ import {
   ladoDaFaixa,
   mensagemDaFalha,
   podeEditarAReceita,
+  podeReceberAntesDoEnvio,
   proximaEtapaDaReceita,
   seloDaReceita,
   subtitulosDaReceita,
@@ -71,6 +72,7 @@ export function DetalhesDaReceita({ lancamento: inicial, opcoes, gerente, aoFech
   const lado = ladoDaFaixa(l);
   const podeCancelar = !l.cancelado && l.acoesPermitidas.includes("cancelar");
   const podeEditar = podeEditarAReceita(l) && opcoes !== null;
+  const podeReceberAntes = podeReceberAntesDoEnvio(l);
   const contas = opcoes?.contasCorrentes;
   const contaDoBoleto = l.contaCorrente ? (contas?.find((c) => c.id === l.contaCorrente!.id) ?? { banco: null, nome: l.contaCorrente.nome }) : null;
   const banco = bancoDoBoleto(l, contas);
@@ -140,6 +142,9 @@ export function DetalhesDaReceita({ lancamento: inicial, opcoes, gerente, aoFech
         </button> : null}
         {podeEditar ? <button type="button" className={`${m.secundario} ${estilos.editar}`} onClick={() => setAberta("editar")}>
           <Pencil size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Editar
+        </button> : null}
+        {podeReceberAntes ? <button type="button" className={`${m.secundario} ${estilos.editar}`} onClick={() => setAberta("recebimento")}>
+          <ArrowDown size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Registrar recebimento
         </button> : null}
         {proxima && ProximoIcone ? <button type="button" className={`${m.primario} ${estilos.principal}`} onClick={() => setAberta(proxima.janela)}>
           <ProximoIcone size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{proxima.rotulo}

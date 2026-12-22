@@ -60,6 +60,10 @@ export function proximaEtapaDaReceita(l: Pick<Lancamento, "etapa" | "cancelado" 
   return proxima && l.acoesPermitidas.includes(proxima.acao) ? proxima : null;
 }
 
+/** O cliente pode pagar antes do envio: na etapa Boleto a API aceita o recebimento, e o botão secundário abre a mesma janela do 02N. */
+export const podeReceberAntesDoEnvio = (l: Pick<Lancamento, "etapa" | "cancelado" | "acoesPermitidas">): boolean =>
+  !l.cancelado && l.etapa === "boleto_gerado" && l.acoesPermitidas.includes("registrar_recebimento");
+
 /** Editar some depois do envio (Figma 02M): a cobrança enviada já está com o cliente. */
 export const podeEditarAReceita = (l: Pick<Lancamento, "podeEditar" | "etapa" | "cancelado">): boolean =>
   l.podeEditar && !l.cancelado && l.etapa !== "enviada";

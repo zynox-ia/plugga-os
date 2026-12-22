@@ -89,6 +89,9 @@ export function corpoDaEdicaoDoLancamento(l: Lancamento, depois: CamposDoNovoLan
     if (depois.responsavelId !== antes.responsavelId) corpo.responsavelId = depois.responsavelId || null;
   }
 
+  // Na edição parcial (a despesa paga) o centro de custo segue livre: a regra B3 deixa mudar em qualquer etapa menos cancelado.
+  if (permissoes.somenteValor && permissoes.projetoMuda && depois.projetoId !== antes.projetoId) corpo.projetoId = depois.projetoId || null;
+
   // O valor: só muda pela correção, com o motivo.
   let correcao: CorpoDaEdicao["correcao"] = null;
   const novo = decimalDigitado(depois.valor);

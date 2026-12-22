@@ -21,79 +21,10 @@
 
 /* ---------- Banco ---------- */
 
-.contas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.outro { min-width: 0; }
-
-.cartao {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  height: 54px;
-  padding: 0 10px;
-  border: 1px solid #cadcdb;
-  border-radius: 12px;
-  color: #003333;
-  background: #ffffff;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
-}
-
-.cartao:hover:not(:disabled) { border-color: #afc2c2; }
-.cartao[aria-checked="true"] { border-color: #00af88; background: #e3f5ef; }
-.cartao:disabled { opacity: 0.6; cursor: not-allowed; }
-.cartao:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
-
-.cartaoTexto { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
-.cartaoTexto strong { overflow: hidden; color: #003333; font-size: 13px; font-weight: 600; line-height: 17.6px; text-overflow: ellipsis; white-space: nowrap; }
-.cartao[aria-checked="true"] .cartaoTexto strong { color: #007c5f; }
-.cartaoTexto small { overflow: hidden; color: #596e6e; font-size: 11px; font-weight: 400; line-height: 14.9px; text-overflow: ellipsis; white-space: nowrap; }
-.seta { flex: 0 0 14px; color: #596e6e; }
-
 .semContas { margin: 0; padding: 12px 14px; border-radius: 12px; color: #596e6e; background: #eff9f9; font-size: 13px; line-height: 15.6px; }
-
-.painel {
-  z-index: 60;
-  box-sizing: border-box;
-  min-width: 240px;
-  max-height: 260px;
-  padding: 6px;
-  border: 1px solid #cadcdb;
-  border-radius: 14px;
-  overflow-y: auto;
-  background: #ffffff;
-  box-shadow: 0 12px 24px rgba(0, 20, 20, 0.14);
-}
-
-.painel ul { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.painel li > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 10px; color: #003333; background: transparent; text-align: left; cursor: pointer; }
-.painel li > button:hover,
-.painel li > button:focus-visible { outline: 0; background: rgba(0, 175, 136, 0.08); }
-
-/* ---------- Comprovante (área de soltar) ---------- */
 
 .comprovante { display: flex; flex-direction: column; gap: 8px; }
 
-.area { display: flex; align-items: center; gap: 4px; min-height: 63px; padding-right: 8px; border: 1px dashed #afc2c2; border-radius: 12px; background: #eff9f9; transition: border-color 140ms ease, background-color 140ms ease; }
-.area:hover { border-color: #7f9b9a; }
-.area[data-sobre="true"] { border-color: #00af88; background: rgba(0, 175, 136, 0.08); }
-.area[data-erro="true"] { border-color: #b42318; }
-
-.areaBotao { display: flex; flex: 1 1 auto; align-items: center; gap: 12px; min-width: 0; padding: 12px 6px 12px 12px; border: 0; border-radius: 12px; color: #003333; background: transparent; text-align: left; cursor: pointer; }
-.areaBotao:disabled { cursor: not-allowed; }
-.areaBotao:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
-.areaIcone { display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: #007c5f; background: #d9f2e8; }
-.areaTexto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.areaTexto strong { overflow: hidden; font-size: 14px; font-weight: 600; line-height: 18.9px; text-overflow: ellipsis; white-space: nowrap; }
-.areaTexto small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
-.areaTirar { display: grid; flex: 0 0 32px; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 10px; color: #596e6e; background: transparent; cursor: pointer; transition: background-color 140ms ease; }
-.areaTirar:hover { background: #ffffff; }
-.areaTirar:focus-visible { outline: 2px solid #007c5f; outline-offset: 1px; }
-
-/* O porquê do botão desligado, em palavras. */
 .ajuda { display: flex; align-items: center; gap: 6px; margin: -4px 0 0; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
 .ajuda svg { flex: 0 0 14px; }
 

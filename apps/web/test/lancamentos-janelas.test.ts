@@ -10,7 +10,6 @@ import {
   arquivosAtuais,
   bancoDoLancamento,
   botoesDaDespesa,
-  cartoesDeBanco,
   contasParaPagar,
   dataPorExtensoCurta,
   faixaDoVencimento,
@@ -118,9 +117,10 @@ describe("janela da despesa: quais botões aparecem", () => {
     assert.deepEqual(membro, { recusar: null, editar: true, aprovar: false, pagar: true, corrigirValor: false });
   });
 
-  it("paga: sem Editar; a Gerente corrige o valor, quem não é Gerente só lê", () => {
+  it("paga: o Editar parcial (Valor e Centro de custo) para quem corrige o valor ou muda o centro de custo; quem não pode nenhum dos dois só lê", () => {
+    assert.equal(botoesDaDespesa(despesa({ etapa: "paga", podeEditar: false, acoesPermitidas: [], podeEditarProjeto: true } as never), true).corrigirValor, true);
     assert.deepEqual(botoesDaDespesa(despesa({ etapa: "paga", podeEditar: false, acoesPermitidas: ["corrigir_valor"] }), true), { recusar: null, editar: false, aprovar: false, pagar: false, corrigirValor: true });
-    assert.deepEqual(botoesDaDespesa(despesa({ etapa: "paga", podeEditar: false, acoesPermitidas: [] }), true), { recusar: null, editar: false, aprovar: false, pagar: false, corrigirValor: false });
+    assert.deepEqual(botoesDaDespesa(despesa({ etapa: "paga", podeEditar: false, acoesPermitidas: [], podeEditarProjeto: false }), true), { recusar: null, editar: false, aprovar: false, pagar: false, corrigirValor: false });
   });
 
   it("cancelada: só leitura", () => {
@@ -197,18 +197,6 @@ describe("registrar pagamento", () => {
     assert.deepEqual(contasParaPagar(null, { empresa: "waze", contaCorrente: null }), []);
     assert.deepEqual(formasParaPagar({ formasDePagamento: ["pix"] }), ["pix"]);
     assert.equal(formasParaPagar(null).length, 5);
-  });
-
-  it("até quatro contas aparecem todas; com mais, três e o \"Outro\", sem esconder a escolhida", () => {
-    const quatro = [1, 2, 3, 4].map((n) => conta(n));
-    assert.equal(cartoesDeBanco(quatro, "").outras.length, 0);
-    const seis = [1, 2, 3, 4, 5, 6].map((n) => conta(n));
-    const r = cartoesDeBanco(seis, "");
-    assert.deepEqual(r.visiveis.map((c) => c.nome), ["Conta 1", "Conta 2", "Conta 3"]);
-    assert.deepEqual(r.outras.map((c) => c.nome), ["Conta 4", "Conta 5", "Conta 6"]);
-    const escondida = cartoesDeBanco(seis, u(105));
-    assert.deepEqual(escondida.visiveis.map((c) => c.nome), ["Conta 1", "Conta 2", "Conta 5"]);
-    assert.ok(!escondida.outras.some((c) => c.nome === "Conta 5"));
   });
 });
 

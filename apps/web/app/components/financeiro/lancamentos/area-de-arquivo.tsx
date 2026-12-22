@@ -12,8 +12,10 @@ import estilos from "./area-de-arquivo.module.css";
  * `compacta` é a faixa de uma linha com o ícone ao lado (nota, comprovante); `grande` é a área centralizada (boleto).
  * Escolhido o arquivo, a área mostra o nome e o tamanho, e deixa trocar (clicando) ou tirar. A conferência de tipo e tamanho é de quem usa.
  */
-export function AreaDeArquivo({ arquivo, aoEscolher, titulo, tituloNoCelular, apoio, aceita, rotulo, variante = "compacta", erro, desabilitado = false }: {
+export function AreaDeArquivo({ arquivo, atual, aoEscolher, titulo, tituloNoCelular, apoio, aceita, rotulo, variante = "compacta", erro, desabilitado = false }: {
   arquivo: File | null;
+  /** Um arquivo que já está anexado (o comprovante do pagamento): sem arquivo novo, a área mostra o nome e o apoio dele e deixa trocar. */
+  atual?: { titulo: string; apoio: string } | undefined;
   aoEscolher: (arquivo: File | null) => void;
   /** "Arraste a nota ou clique para escolher". */
   titulo: string;
@@ -51,10 +53,10 @@ export function AreaDeArquivo({ arquivo, aoEscolher, titulo, tituloNoCelular, ap
             : <Upload size={variante === "grande" ? 24 : 18} strokeWidth={variante === "grande" ? 1.3 : 1.5} absoluteStrokeWidth />}
         </span>
         <span className={estilos.texto}>
-          <strong>{arquivo ? arquivo.name : tituloNoCelular
+          <strong>{arquivo ? arquivo.name : atual ? atual.titulo : tituloNoCelular
             ? <><span className={estilos.soDesktop}>{titulo}</span><span className={estilos.soCelular}>{tituloNoCelular}</span></>
             : titulo}</strong>
-          <small>{arquivo ? `${tamanhoDoArquivo(arquivo.size)} · clique para trocar o arquivo` : apoio}</small>
+          <small>{arquivo ? `${tamanhoDoArquivo(arquivo.size)} · clique para trocar o arquivo` : atual ? atual.apoio : apoio}</small>
         </span>
       </button>
       {arquivo ? <button type="button" className={estilos.tirar} disabled={desabilitado} aria-label="Tirar o arquivo" onClick={() => aoEscolher(null)}><X size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button> : null}

@@ -121,7 +121,7 @@ export function DetalhesDaDespesa({ lancamento: inicial, opcoes, gerente, aoFech
             <span className={estilos.recusarTexto}>{botoes.recusar.rotulo}</span><X className={estilos.recusarIcone} size={18} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
           </button> : null}
           {botoes.corrigirValor ? <button type="button" className={`${m.secundario} ${estilos.secundario}`} onClick={() => { setErro(null); setJanela("corrigir"); }}>
-            <Pencil size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Corrigir valor
+            <Pencil size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Editar
           </button> : null}
           {botoes.editar ? <button type="button" className={`${m.secundario} ${estilos.secundario}`} onClick={() => { setErro(null); setJanela("editar"); }}>
             <Pencil size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Editar

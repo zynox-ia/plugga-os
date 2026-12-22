@@ -191,7 +191,7 @@ test("Registrar pagamento exige o comprovante; se o segundo passo falha, o arqui
   await registrar.click();
   await expect(pagamento.getByRole("alert").filter({ hasText: /Envie PDF, JPG ou PNG/ })).toBeVisible();
   expect((await lerLancamento(page, l.id)).comprovanteAtual).toBeNull();
-  await pagamento.getByRole("button", { name: "Tirar o comprovante escolhido" }).click();
+  await pagamento.getByRole("button", { name: "Tirar o arquivo" }).click();
   await expect(registrar).toBeDisabled();
 
   // A ação falha (simulada): o comprovante foi anexado e a mensagem diz que o pagamento não foi registrado.
@@ -291,7 +291,7 @@ test("Corrigir valor na aberta: o Motivo da correção aparece quando o valor mu
   expect(gravada.linhaDoTempo.some((e) => e.tipo === "valor_corrigido" && e.texto === "Juros do atraso (sintético)")).toBe(true);
 });
 
-test("Corrigir valor na paga: o botão abre a janela travada em Valor e Motivo; os outros campos ficam só para leitura", async ({ page, baseURL }) => {
+test("Editar na paga: a janela libera Valor (com o motivo) e Centro de custo; os outros campos ficam só para leitura", async ({ page, baseURL }) => {
   await bloquearTerceiros(page);
   const criada = await criarDespesa(page, baseURL!, "Corrigir paga");
   await acao(page, baseURL!, criada.id, { acao: "aprovar" });
@@ -300,11 +300,12 @@ test("Corrigir valor na paga: o botão abre a janela travada em Valor e Motivo; 
   await acao(page, baseURL!, criada.id, { acao: "registrar_pagamento", forma: "pix", contaCorrenteId: aprovada.contaCorrente!.id, pagoEm: hojeEm(0) });
   const janela = await abrir(page, criada);
   await expect(selo(janela, "Paga")).toBeVisible();
-  await expect(janela.getByRole("button", { name: "Editar", exact: true })).toHaveCount(0);
-  await janela.getByRole("button", { name: "Corrigir valor" }).click();
-  const corrigir = page.getByRole("dialog", { name: "Corrigir valor" });
+  await janela.getByRole("button", { name: "Editar", exact: true }).click();
+  const corrigir = page.getByRole("dialog", { name: "Editar lançamento" });
   await expect(corrigir.getByLabel("Descrição")).toBeDisabled();
   await expect(corrigir.getByLabel("Observação")).toBeDisabled();
+  // O centro de custo segue livre na paga (regra B3): só os outros campos travam.
+  await expect(corrigir.getByRole("combobox", { name: /Centro de custo/ })).toBeEnabled();
   const valor = corrigir.getByLabel("Valor", { exact: true });
   await expect(valor).toBeEnabled();
   await valor.fill("");

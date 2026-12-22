@@ -10,6 +10,7 @@ import {
   itensDoEnvio,
   ladoDaFaixa,
   podeEditarAReceita,
+  podeReceberAntesDoEnvio,
   proximaEtapaDaReceita,
   quandoDoEnvio,
   semOCampo,
@@ -161,5 +162,13 @@ describe("banco e recebimento", () => {
 
   it("limpa só o erro do campo mexido", () => {
     assert.deepEqual(semOCampo({ valor: "a", numero: "b" }, "valor"), { numero: "b" });
+  });
+  it("o cliente pode pagar antes do envio: na etapa Boleto há o recebimento antecipado, só se a API permitir", () => {
+    const base = { etapa: "boleto_gerado", cancelado: false, acoesPermitidas: ["registrar_envio", "registrar_recebimento"] } as never;
+    assert.equal(podeReceberAntesDoEnvio(base), true);
+    assert.equal(podeReceberAntesDoEnvio({ ...(base as object), acoesPermitidas: ["registrar_envio"] } as never), false);
+    assert.equal(podeReceberAntesDoEnvio({ ...(base as object), etapa: "enviada" } as never), false);
+    assert.equal(podeReceberAntesDoEnvio({ ...(base as object), etapa: "nf_emitida" } as never), false);
+    assert.equal(podeReceberAntesDoEnvio({ ...(base as object), cancelado: true } as never), false);
   });
 });

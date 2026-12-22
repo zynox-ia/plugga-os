@@ -95,7 +95,7 @@ export type BotoesDaDespesa = {
 };
 
 /** Os botões do rodapé, pelo que a API permite a esta pessoa agora. `temOpcoes` falso (leitura falhou) desliga o Editar e o Corrigir valor (as duas janelas precisam dos cadastros). */
-export function botoesDaDespesa(l: Pick<Lancamento, "etapa" | "cancelado" | "acoesPermitidas" | "podeEditar">, temOpcoes: boolean): BotoesDaDespesa {
+export function botoesDaDespesa(l: Pick<Lancamento, "etapa" | "cancelado" | "acoesPermitidas" | "podeEditar"> & { podeEditarProjeto?: boolean | undefined }, temOpcoes: boolean): BotoesDaDespesa {
   const nenhum: BotoesDaDespesa = { recusar: null, editar: false, aprovar: false, pagar: false, corrigirValor: false };
   if (l.cancelado) return nenhum;
   const pode = (a: Lancamento["acoesPermitidas"][number]) => l.acoesPermitidas.includes(a);
@@ -105,7 +105,8 @@ export function botoesDaDespesa(l: Pick<Lancamento, "etapa" | "cancelado" | "aco
     editar,
     aprovar: pode("aprovar"),
     pagar: pode("registrar_pagamento"),
-    corrigirValor: pode("corrigir_valor") && !l.podeEditar && temOpcoes,
+    // Na despesa paga (a que a edição completa não alcança) o botão é o Editar parcial: Valor, com o motivo da correção, e o Centro de custo (regra B3).
+    corrigirValor: !l.podeEditar && temOpcoes && (pode("corrigir_valor") || l.podeEditarProjeto === true),
   };
 }
 
@@ -137,19 +138,6 @@ export function contasParaPagar(opcoes: Pick<OpcoesDoFinanceiro, "contasCorrente
   return opcoes.contasCorrentes.filter((c) => c.empresa === l.empresa && (c.ativa || c.id === atual)).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 }
 
-const CARTOES_VISIVEIS = 3;
-
-/**
- * Os cartões do campo Banco: até três contas e o "Outro · ver contas" com as demais (o Figma 02G). Com quatro contas ou menos, todas
- * aparecem e não há "Outro". A conta escolhida nunca fica escondida: se estiver entre as demais, ocupa o último cartão.
- */
-export function cartoesDeBanco(contas: readonly ContaCorrente[], escolhidaId: string): { visiveis: ContaCorrente[]; outras: ContaCorrente[] } {
-  if (contas.length <= CARTOES_VISIVEIS + 1) return { visiveis: [...contas], outras: [] };
-  const visiveis = contas.slice(0, CARTOES_VISIVEIS);
-  const escolhida = contas.find((c) => c.id === escolhidaId);
-  if (escolhida && !visiveis.some((c) => c.id === escolhida.id)) visiveis[CARTOES_VISIVEIS - 1] = escolhida;
-  return { visiveis, outras: contas.filter((c) => !visiveis.some((v) => v.id === c.id)) };
-}
 
 export type SituacaoDoPagamento = {
   /** O corpo da ação, quando tudo está certo. */

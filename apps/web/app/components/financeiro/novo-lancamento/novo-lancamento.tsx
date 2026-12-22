@@ -212,7 +212,7 @@ export function NovoLancamento({ opcoes, usuario, permissao = { gerente: false, 
   const perm = base && edicao ? permissoesDaEdicao(base, edicao.gerente, edicao.somenteValor) : null;
   const soValor = perm?.somenteValor ?? false;
   // Campos só para leitura na edição: tudo na correção do valor; o que a aprovação da Gerente trava; o centro de custo que não muda.
-  const travado = { geral: soValor, aprovacao: soValor || (perm?.camposTravados ?? false), fornecedor: soValor || (perm?.camposTravados ?? false) || (perm?.fornecedorFixo ?? false), centro: soValor || (perm ? !perm.projetoMuda : false) };
+  const travado = { geral: soValor, aprovacao: soValor || (perm?.camposTravados ?? false), fornecedor: soValor || (perm?.camposTravados ?? false) || (perm?.fornecedorFixo ?? false), centro: perm ? !perm.projetoMuda : false };
   const valorTravado = perm ? !perm.podeCorrigirValor : false;
   const pedeMotivo = Boolean(base && perm?.podeCorrigirValor && valorMudou(base, campos.valor));
 
@@ -315,7 +315,7 @@ export function NovoLancamento({ opcoes, usuario, permissao = { gerente: false, 
 
   const e = (campo: string) => erros[campo] ?? null;
   const subtitulo = base ? (soValor ? `${base.codigo} · Corrigir o valor` : `${base.codigo} · ${despesa ? "Despesa" : "Receita"} da ${ROTULO_DA_EMPRESA[base.empresa]}`) : SUBTITULO_DO_TIPO[campos.tipo];
-  const tituloDaJanela = edicao ? (soValor ? "Corrigir valor" : "Editar lançamento") : "Novo lançamento";
+  const tituloDaJanela = edicao ? "Editar lançamento" : "Novo lançamento";
   return <ModalPadrao titulo={tituloDaJanela} subtitulo={subtitulo} icone={edicao ? Pencil : Banknote} larguraDoModal={608} larguraNoMobile={358} aoFechar={aoCancelar}
     saidaAnimada={false} onSubmit={salvar} rotuloDoFechar="Fechar"
     rodape={<>

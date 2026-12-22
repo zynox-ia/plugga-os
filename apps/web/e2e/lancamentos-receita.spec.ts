@@ -29,7 +29,7 @@ const sufixo = Date.now().toString(36).toUpperCase();
 const nomeDoCliente = () => `Cliente ${marcaDaExecucao()} Receita ${sufixo} (sintético)`;
 /** O dia de hoje em Manaus (UTC−4), como a tela o calcula. */
 const hoje = new Date(Date.now() - 4 * 3_600_000).toISOString().slice(0, 10);
-const vencimento = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
+const vencimento = new Date(Date.now() - 4 * 3_600_000 + 20 * 86_400_000).toISOString().slice(0, 10);
 
 /** Números de 8 algarismos, únicos na execução (a API só aceita algarismos, até 9, e não repete nota na empresa). */
 let proximo = Number(Date.now().toString().slice(-7)) * 10;
@@ -162,6 +162,8 @@ test("a receita passa por nota, boleto, envio e recebimento, e cada janela diz o
   await expect(linha(janela, "Boleto")).toContainText(dados.banco);
   await expect(janela.getByRole("button", { name: "Anexos: 2" })).toBeVisible();
 
+  // O cliente pode pagar antes do envio: na etapa Boleto há o recebimento antecipado, ao lado do Registrar envio (que segue o botão principal).
+  await expect(janela.getByRole("button", { name: "Registrar recebimento", exact: true })).toBeVisible();
   // Registrar envio (02L): a nota e o boleto, o canal e o aviso de que o envio é feito fora do sistema; "Outro" pede o texto.
   await janela.getByRole("button", { name: "Registrar envio", exact: true }).click();
   const envio = dialogo(page, "Registrar envio");
