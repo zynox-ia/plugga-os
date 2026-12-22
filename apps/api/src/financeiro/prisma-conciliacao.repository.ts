@@ -335,9 +335,12 @@ export class PrismaConciliacaoRepository {
         throw new EstadoInvalido(`O valor é diferente do da linha do extrato (${valorEmReais(daLinha.toFixed(2))}): use o valor da linha, ou crie sem conciliar.`, [{ campo: "valor", problema: "Diferente do da linha." }]);
       }
       const dia = movimento.dia;
+      // Os campos da janela Novo lançamento: o responsável (padrão, quem cria), o centro de custo da empresa da conta e a observação.
+      if (input.projetoId) await this.garantirProjeto(tx, input.projetoId, movimento.companyId);
+      const responsavelId = await this.garantirResponsavel(tx, input.responsavelId ?? undefined, principal);
       const comum = {
         companyId: movimento.companyId, contaCorrenteId: movimento.contaCorrenteId, descricao: input.descricao, valor, vencimento: dia,
-        origem: "conciliacao" as const, criadoPorId: principal.id,
+        origem: "conciliacao" as const, criadoPorId: principal.id, responsavelId, obraId: input.projetoId ?? null, observacao: input.observacao ?? null,
       };
       let criado: { id: string; numero: number };
       if (input.tipo === "saida") {
@@ -585,6 +588,26 @@ export class PrismaConciliacaoRepository {
       : c.tipo !== tipo ? (tipo === "despesa" ? "A despesa usa categoria de despesa." : "A receita usa categoria de receita.")
       : !c.ativa ? "A categoria está inativa." : null;
     if (problema) throw new RequisicaoInvalida(problema, [{ campo: "categoriaId", problema }]);
+  }
+
+  /**
+   * O responsável do lançamento criado da linha: sem escolha, quem cria; outra pessoa tem de ser ativa e do Financeiro
+   * (a lista que o campo oferece). Quem cria sempre vale, mesmo sendo Admin, que não está na lista do departamento.
+   */
+  private async garantirResponsavel(tx: Prisma.TransactionClient, escolhido: string | undefined, principal: AuthPrincipal): Promise<string> {
+    if (!escolhido || escolhido === principal.id) return principal.id;
+    const [achado] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM plugga_security.pessoas_de_tarefas('financeiro', NULL::uuid[]) WHERE id = ${escolhido}::uuid`;
+    if (!achado) throw new RequisicaoInvalida("Responsável precisa ser uma pessoa ativa do Financeiro.", [{ campo: "responsavelId", problema: "Escolha uma pessoa do Financeiro." }]);
+    return escolhido;
+  }
+
+  /** O centro de custo do lançamento: existe, está ativo e é da empresa da conta da linha (a regra da criação normal). */
+  private async garantirProjeto(tx: Prisma.TransactionClient, id: string, empresa: string): Promise<void> {
+    const p = await tx.obra.findUnique({ where: { id }, select: { companyId: true, ativa: true } });
+    const problema = !p ? "Escolha um projeto da empresa."
+      : p.companyId !== empresa ? "O projeto é de outra empresa."
+      : !p.ativa ? "O projeto está inativo." : null;
+    if (problema) throw new RequisicaoInvalida(problema, [{ campo: "projetoId", problema }]);
   }
 
   private async cobrancaDaCompetencia(tx: Prisma.TransactionClient, empresa: string, clienteId: string, competencia: string): Promise<{ id: string; codigo: string } | null> {

@@ -121,7 +121,7 @@ describe("conciliação: importar o extrato e listar os movimentos (e2e)", () =>
     const L = "00000000-0000-4000-8000-000000000d01";
     await financeiro(http().post("/financeiro/conciliacao/conciliar")).send({ movimentoId: M }).expect(400);
     await financeiro(http().post("/financeiro/conciliacao/marcar")).send({ movimentoId: M, lancamentoId: L, marcado: true }).expect(400);
-    await financeiro(http().post("/financeiro/conciliacao/desfazer")).send({ movimentoId: M, motivo: "" }).expect(400);
+    await financeiro(http().post("/financeiro/conciliacao/desfazer")).send({ movimentoId: M, motivo: "x".repeat(501) }).expect(400);
     expect([repositorio.conciliar, repositorio.marcar, repositorio.desfazer].every((f) => f.mock.calls.length === 0)).toBe(true);
 
     await financeiro(http().post("/financeiro/conciliacao/conciliar")).send({ movimentoId: M, lancamentoId: L }).expect(200);
@@ -130,7 +130,7 @@ describe("conciliação: importar o extrato e listar os movimentos (e2e)", () =>
     expect(repositorio.marcar.mock.calls[0]).toEqual([{ lancamentoId: L }, true]);
   });
 
-  it("C3: desfazer é só da gerência do Financeiro (e da plataforma), com motivo", async () => {
+  it("C3: desfazer é só da gerência do Financeiro (e da plataforma); o motivo é opcional e, sem ele, vale o texto padrão", async () => {
     repositorio.desfazer.mockClear();
     const M = "00000000-0000-4000-8000-000000000c01";
     await financeiro(http().post("/financeiro/conciliacao/desfazer")).send({ movimentoId: M, motivo: "Pareado errado" }).expect(403);
@@ -138,5 +138,10 @@ describe("conciliação: importar o extrato e listar os movimentos (e2e)", () =>
     await como("financeiro:gerente")(http().post("/financeiro/conciliacao/desfazer")).send({ movimentoId: M, motivo: "Pareado errado" }).expect(200);
     await http().post("/financeiro/conciliacao/desfazer").set("x-dev-principal", "00000000-0000-4000-8000-000000000002").set("x-dev-plataforma", "admin").send({ movimentoId: M, motivo: "Pareado errado" }).expect(200);
     expect(repositorio.desfazer.mock.calls.map((c) => c[1])).toEqual(["Pareado errado", "Pareado errado"]);
+    // Sem motivo (ausente ou só espaços): a gerência desfaz e o histórico guarda o texto padrão.
+    repositorio.desfazer.mockClear();
+    await como("financeiro:gerente")(http().post("/financeiro/conciliacao/desfazer")).send({ movimentoId: M }).expect(200);
+    await como("financeiro:gerente")(http().post("/financeiro/conciliacao/desfazer")).send({ movimentoId: M, motivo: "   " }).expect(200);
+    expect(repositorio.desfazer.mock.calls.map((c) => c[1])).toEqual(["Desfeita sem motivo informado.", "Desfeita sem motivo informado."]);
   });
 });

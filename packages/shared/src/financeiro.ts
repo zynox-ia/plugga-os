@@ -1077,8 +1077,8 @@ export type PainelDaConciliacao = z.infer<typeof painelDaConciliacaoSchema>;
 export const conciliarSchema = z.object({ movimentoId: uuid, lancamentoId: uuid }).strict();
 export type Conciliar = z.infer<typeof conciliarSchema>;
 
-/** `POST financeiro/conciliacao/desfazer`: só a gerência, com motivo. */
-export const desfazerConciliacaoSchema = z.object({ movimentoId: uuid, motivo: z.string().trim().min(3, "Informe o motivo.").max(500) }).strict();
+/** `POST financeiro/conciliacao/desfazer`: só a gerência. O motivo é opcional (decisão do André, 21/12/2026: desfazer sem motivo); sem ele a API guarda um texto padrão. */
+export const desfazerConciliacaoSchema = z.object({ movimentoId: uuid, motivo: z.string().trim().max(500).optional() }).strict();
 export type DesfazerConciliacao = z.infer<typeof desfazerConciliacaoSchema>;
 
 /** `POST financeiro/conciliacao/marcar`: "Marcar pendente" e "Retomar", da linha do extrato ou do lançamento. */
@@ -1142,6 +1142,10 @@ const doExtrato = {
   valor: valorPositivo.optional(),
   /** Padrão true: concilia com a linha. Falso: nasce pago (ou recebido) e a linha fica sem par. */
   conciliar: z.boolean().default(true),
+  /** Quem responde pelo lançamento (padrão: quem criou), o centro de custo e a observação: os campos da janela Novo lançamento (Figma 04D). */
+  responsavelId: uuid.nullable().optional(),
+  projetoId: uuid.nullable().optional(),
+  observacao: textoOpcional(2000),
 };
 
 /**

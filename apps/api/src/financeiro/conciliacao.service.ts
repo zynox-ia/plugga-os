@@ -37,6 +37,9 @@ import type { ArquivoRecebido } from "./financeiro.service";
 import { RELOGIO_DO_FINANCEIRO } from "./financeiro.service";
 import { PrismaConciliacaoRepository } from "./prisma-conciliacao.repository";
 
+/** O motivo do histórico quando o "Desfazer" da Conciliação vem sem motivo. */
+const MOTIVO_PADRAO_DO_DESFAZER = "Desfeita sem motivo informado.";
+
 /**
  * A conciliação (PLU-339), fatia C1: o extrato bancário entra por arquivo OFX e vira os
  * movimentos da conta. O original vai ao armazenamento, numa chave isolada por empresa, e
@@ -109,10 +112,10 @@ export class ConciliacaoService {
     return { conciliados: await this.repositorio.conciliarSugeridos(escopo, principal, this.agora()) };
   }
 
-  /** Desfazer é só da gerência do Financeiro (decisão conservadora, levada ao André), sempre com motivo. */
-  async desfazer(movimentoId: string, motivo: string, principal: AuthPrincipal): Promise<void> {
+  /** Desfazer é só da gerência do Financeiro (decisão conservadora, levada ao André). O motivo é opcional; sem ele o histórico guarda este texto. */
+  async desfazer(movimentoId: string, motivo: string | undefined, principal: AuthPrincipal): Promise<void> {
     if (!papelNoFinanceiro(principal.acesso).gerente) throw new AcessoNegado("Só a gerência do Financeiro desfaz uma conciliação.");
-    await this.repositorio.desfazer(movimentoId, motivo, principal, this.agora());
+    await this.repositorio.desfazer(movimentoId, motivo?.trim() || MOTIVO_PADRAO_DO_DESFAZER, principal, this.agora());
   }
 
   // C5: o que nasce na Conciliação, a partir de uma linha do extrato sem par.

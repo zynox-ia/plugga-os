@@ -90,6 +90,7 @@ describe.skipIf(!HABILITADO)("conciliação: extrato bancário no Postgres", () 
       // As tarifas do lote têm a descrição padrão: saem pela conta.
       await tx.lancamento.deleteMany({ where: { OR: [{ descricao: { startsWith: marca } }, { contaCorrenteId: { in: [conta.id, ids.outraConta] } }] } });
       await tx.transferencia.deleteMany({ where: { OR: [{ contaOrigemId: { in: [conta.id, ids.outraConta] } }, { contaDestinoId: { in: [conta.id, ids.outraConta] } }] } });
+      await tx.obra.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.categoriaFinanceira.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.fornecedor.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.client.deleteMany({ where: { name: { startsWith: marca } } });
@@ -376,6 +377,49 @@ describe.skipIf(!HABILITADO)("conciliação: extrato bancário no Postgres", () 
         extras: { existente: { id: receita.lancamento.id, codigo: receita.lancamento.codigo } },
       });
     expect((await linhaDe("c5c2")).estado).toBe("pendente");
+  }, PRAZO_MS);
+
+  it("C5 (Figma 04D): a criação guiada leva responsável, centro de custo e observação; sem escolha, o responsável é quem cria", async () => {
+    const servico = new ConciliacaoService(repositorio, {} as never, () => AGORA);
+    const gerente = { ...principal, acesso: { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "gerente", telas: ["financeiro.conciliacao"] }] } } as AuthPrincipal;
+    const colega = await prisma.user.findFirstOrThrow({ where: { email: `${marca}-pagar@teste.local` }, select: { id: true } });
+    const fora = await prisma.user.create({ data: { email: `${marca}-fora@teste.local`, name: `${marca} fora` } });
+    const projeto = (companyId: string, nome: string, ativa = true) => prisma.obra.create({ data: { companyId, nome: `${marca} ${nome}`, ativa } }).then((o) => o.id);
+    const [doDeposito, deOutraEmpresa, inativo] = [await projeto("waze", "Projeto da empresa"), await projeto("plugga", "Projeto de outra empresa"), await projeto("waze", "Projeto inativo", false)];
+    await repositorio.importar(conta, arquivo("c5b"), lido([
+      mov("c5x1", "2027-02-01", "-11.00", `${marca} DEBITO 1`, "DEBIT"),
+      mov("c5x2", "2027-02-02", "-12.00", `${marca} DEBITO 2`, "DEBIT"),
+      mov("c5x3", "2027-02-03", "-13.00", `${marca} DEBITO 3`, "DEBIT"),
+      mov("c5x4", "2027-03-04", "40.00", `${marca} CREDITO 1`, "CREDIT"),
+    ]), principal, AGORA);
+    const [x1, x2, x3, x4] = [await linhaDe("c5x1"), await linhaDe("c5x2"), await linhaDe("c5x3"), await linhaDe("c5x4")];
+    const saida = (movimentoId: string, extra: Record<string, unknown> = {}) => ({ tipo: "saida" as const, movimentoId, fornecedorId: ids.fornecedor, descricao: `${marca} da janela`, conciliar: true, ...extra });
+
+    // Recusas: responsável de fora do Financeiro, projeto de outra empresa e projeto inativo. Nada nasce, e a linha segue sem par.
+    const antes = await prisma.lancamento.count({ where: { descricao: { startsWith: marca } } });
+    await expect(naSessao(() => servico.criarLancamento(saida(x1.id, { responsavelId: fora.id }), gerente))).rejects.toMatchObject({ constructor: RequisicaoInvalida, message: "Responsável precisa ser uma pessoa ativa do Financeiro." });
+    await expect(naSessao(() => servico.criarLancamento(saida(x1.id, { projetoId: deOutraEmpresa }), gerente))).rejects.toMatchObject({ constructor: RequisicaoInvalida, message: "O projeto é de outra empresa." });
+    await expect(naSessao(() => servico.criarLancamento(saida(x1.id, { projetoId: inativo }), gerente))).rejects.toMatchObject({ constructor: RequisicaoInvalida, message: "O projeto está inativo." });
+    await expect(naSessao(() => servico.criarLancamento(saida(x1.id, { projetoId: randomUUID() }), gerente))).rejects.toMatchObject({ message: "Escolha um projeto da empresa." });
+    expect(await prisma.lancamento.count({ where: { descricao: { startsWith: marca } } })).toBe(antes);
+    expect((await linhaDe("c5x1")).estado).toBe("pendente");
+
+    // Com tudo: outra pessoa do Financeiro, o centro de custo da empresa e a observação.
+    const completa = await naSessao(() => servico.criarLancamento(saida(x1.id, { responsavelId: colega.id, projetoId: doDeposito, observacao: "Abastecimento da semana" }), gerente));
+    expect(completa.conciliado).toBe(true);
+    expect(await prisma.lancamento.findUniqueOrThrow({ where: { id: completa.lancamento.id } })).toMatchObject({
+      etapa: "conciliada", origem: "conciliacao", responsavelId: colega.id, obraId: doDeposito, observacao: "Abastecimento da semana", criadoPorId: principal.id,
+    });
+
+    // Sem nada disso (e com responsável nulo, que o cliente manda quando o campo está vazio): quem cria responde, sem centro de custo nem observação.
+    const simples = await naSessao(() => servico.criarLancamento(saida(x2.id, { responsavelId: null, projetoId: null }), gerente));
+    expect(await prisma.lancamento.findUniqueOrThrow({ where: { id: simples.lancamento.id } })).toMatchObject({ responsavelId: principal.id, obraId: null, observacao: null });
+
+    // Quem cria como responsável explícito vale, e a receita também leva o centro de custo e a observação.
+    const propria = await naSessao(() => servico.criarLancamento(saida(x3.id, { responsavelId: principal.id }), gerente));
+    expect((await prisma.lancamento.findUniqueOrThrow({ where: { id: propria.lancamento.id } })).responsavelId).toBe(principal.id);
+    const receita = await naSessao(() => servico.criarLancamento({ tipo: "entrada", movimentoId: x4.id, clienteId: ids.cliente, categoriaId: ids.receita, descricao: `${marca} receita da janela`, conciliar: true, responsavelId: colega.id, projetoId: doDeposito, observacao: "Sinal do projeto" }, principal));
+    expect(await prisma.lancamento.findUniqueOrThrow({ where: { id: receita.lancamento.id } })).toMatchObject({ tipo: "entrada", etapa: "conciliada", responsavelId: colega.id, obraId: doDeposito, observacao: "Sinal do projeto" });
   }, PRAZO_MS);
 
   it("C5: a linha que já gerou um lançamento não gera outro, conciliado ou não; o banco segura a repetição", async () => {
