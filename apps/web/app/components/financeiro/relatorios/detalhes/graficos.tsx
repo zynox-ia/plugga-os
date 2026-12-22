@@ -64,9 +64,10 @@ function acomodarRotulos(blocos: readonly BlocoDoFluxo[], apoio: (b: BlocoDoFlux
 const apoioDoNo = (b: BlocoDoFluxo): string => {
   const { no } = b;
   const valor = reaisInteiros(no.valor);
-  if (no.tom === "sobra") return `${valor} · ${percentualTexto(no.valor, no.base)} das entradas`;
+  // Como no 07D: inteiro à esquerda (52%), uma casa à direita (31,8%).
+  if (no.tom === "sobra") return `${valor} · ${percentualTexto(no.valor, no.base, 1)} das entradas`;
   if (no.tom === "falta") return `${valor} · ${percentualTexto(no.valor, no.base)} das saídas`;
-  return `${valor} · ${percentualTexto(no.valor, no.base)}`;
+  return `${valor} · ${percentualTexto(no.valor, no.base, no.tom === "saida" ? 1 : 0)}`;
 };
 
 /**

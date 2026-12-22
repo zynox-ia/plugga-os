@@ -126,27 +126,29 @@ export type NoDoFluxo = {
   rotulo: string;
   valor: number;
   tom: TomDoNo;
-  /** O total que o percentual do nó divide: o do próprio lado, e as entradas para a sobra. */
+  /** O total que o percentual do nó divide: o que passa pelo meio (as entradas; se as saídas passam delas, as saídas), o mesmo do PDF. */
   base: number;
 };
 export type FluxoDoDinheiro = { origens: NoDoFluxo[]; destinos: NoDoFluxo[]; entradas: number; saidas: number; total: number };
 
 /**
- * "De onde veio → Para onde foi" (07D): o fluxo que a API calcula (as mesmas fatias do PDF), com o percentual de cada nó sobre o
- * próprio lado: as entradas e as saídas dividem pelo total delas, a Sobra pelas entradas e a Falta pelas saídas.
+ * "De onde veio → Para onde foi" (07D): o fluxo que a API calcula (as mesmas fatias do PDF). Todo percentual é sobre o que passa
+ * pelo meio: as entradas, e as saídas mais a Sobra fecham 100% delas (Figma: Materiais 131.318 de 412.600 = 31,8%). Se as saídas
+ * passam das entradas, a base é o total das saídas, para nenhum passar de 100%.
  */
 export function fluxoDoContrato(fluxo: FluxoDoRelatorio | null): FluxoDoDinheiro | null {
   if (!fluxo) return null;
   const entradas = Number(centavosDoDecimal(fluxo.entradas));
   const saidas = Number(centavosDoDecimal(fluxo.saidas));
+  const total = Number(centavosDoDecimal(fluxo.base));
   const no = (p: FluxoDoRelatorio["origens"][number], lado: "origem" | "destino"): NoDoFluxo => ({
     chave: p.chave, rotulo: p.nome, valor: Number(centavosDoDecimal(p.total)),
     tom: p.especie === "sobra" ? "sobra" : p.especie === "falta" ? "falta" : lado === "origem" ? "entrada" : "saida",
-    base: lado === "origem" ? (p.especie === "falta" ? saidas : entradas) : (p.especie === "sobra" ? entradas : saidas),
+    base: total,
   });
   return {
     origens: fluxo.origens.map((p) => no(p, "origem")), destinos: fluxo.destinos.map((p) => no(p, "destino")),
-    entradas, saidas, total: Number(centavosDoDecimal(fluxo.base)),
+    entradas, saidas, total,
   };
 }
 
