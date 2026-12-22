@@ -53,7 +53,7 @@ export function CabecalhoDoLead({ negocio, pipeline, naVisaoGeral, noPerfil, edi
           <span><MapPin size={14} {...ICONE} />{[negocio.lead.city, negocio.lead.state].filter(Boolean).join(" / ") || "Localidade não informada"}</span>
           <span className={estilos.separador} aria-hidden="true">·</span>
           <span className={estilos.responsavel}><span className={estilos.avatarMini} aria-hidden="true"><UserRound size={12} {...ICONE} /></span><span>{negocio.owner.name}</span></span>
-        </div> : null}
+        </div> : <div className={estilos.metadados} aria-hidden="true" />}
       </div>
       <div className={estilos.controles}
         onBlur={(evento) => { if (!evento.currentTarget.contains(evento.relatedTarget)) setMenuAberto(false); }}
