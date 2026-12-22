@@ -49,11 +49,20 @@ export type ExtratoLido = {
   movimentos: MovimentoLido[];
 };
 
-/** O texto do arquivo: CHARSET 1252 (ou ASCII) é latin1; o resto, UTF-8. */
+/**
+ * O texto do arquivo. O cabeçalho (CHARSET 1252, ISO-8859-1, ENCODING USASCII) diz latin1, mas arquivos
+ * de exportadores que declaram 1252 e gravam UTF-8 existem: se os bytes formam UTF-8 válido, é UTF-8
+ * (texto em latin1 com acento quase nunca é UTF-8 válido). Senão vale o cabeçalho; sem declaração, UTF-8.
+ */
 function decodificar(arquivo: Buffer): string {
   const inicio = arquivo.subarray(0, 2048).toString("latin1");
-  const latin1 = /CHARSET:\s*(1252|ISO-8859-1)/i.test(inicio) || /ENCODING:\s*USASCII/i.test(inicio) || /encoding="(windows-1252|ISO-8859-1)"/i.test(inicio);
-  const texto = arquivo.toString(latin1 ? "latin1" : "utf8");
+  const declaraLatin1 = /CHARSET:\s*(1252|ISO-8859-1)/i.test(inicio) || /ENCODING:\s*USASCII/i.test(inicio) || /encoding="(windows-1252|ISO-8859-1)"/i.test(inicio);
+  let texto: string;
+  try {
+    texto = new TextDecoder("utf-8", { fatal: true }).decode(arquivo);
+  } catch {
+    texto = arquivo.toString(declaraLatin1 ? "latin1" : "utf8");
+  }
   // Sem a marca de ordem de bytes (BOM) do início, se houver.
   return texto.charCodeAt(0) === 0xfeff ? texto.slice(1) : texto;
 }

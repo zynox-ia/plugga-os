@@ -83,6 +83,14 @@ describe("leitura do extrato OFX (PLU-339, C1)", () => {
     expect(lerOfx(latin1(comAcento)).movimentos[0]?.descricao).toBe("PIX ENVIADO PREFEITURA DE MANAUS - SÃO JOSÉ");
   });
 
+  it("a mesma descrição com acento sai igual em latin1 (CHARSET 1252) e em UTF-8, com o cabeçalho de qualquer um dos dois", () => {
+    const comAcento = SGML.replace("PIX ENVIADO PREFEITURA MUNICIPAL", "Tarifa · pacote mensal — SÃO JOSÉ");
+    const esperado = "Tarifa · pacote mensal — SÃO JOSÉ";
+    expect(lerOfx(latin1(comAcento.replace("—", "-"))).movimentos[0]?.descricao).toBe(esperado.replace("—", "-"));
+    expect(lerOfx(Buffer.from(comAcento, "utf8")).movimentos[0]?.descricao).toBe(esperado);
+    expect(lerOfx(Buffer.from(comAcento.replace("CHARSET:1252", "CHARSET:NONE"), "utf8")).movimentos[0]?.descricao).toBe(esperado);
+  });
+
   it("OFX 2.x (XML): mesmo resultado, com as tags fechadas e o saldo negativo", () => {
     const extrato = lerOfx(Buffer.from(XML, "utf8"));
     expect(extrato.conta).toEqual({ banco: "999", agencia: "9999", conta: "999999" });
