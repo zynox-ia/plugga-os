@@ -1,9 +1,9 @@
-﻿import { ChartNoAxesColumn } from "lucide-react";
+import { ChartNoAxesColumn } from "lucide-react";
 import { useId } from "react";
 
 import {
   alturasDasSemanas, arcoDoAnel, caminhoSuave, indicesDosRotulos, larguraDosLados, percentuaisDoAnel, pontosDaLinha, preenchimentoDasFaixas, ROTULO_DA_FAIXA, rotuloDoPonto, segmentosDoAnel,
-  totalDasPartes, valorCompacto, type Miniatura, type ParteDaMiniatura,
+  valorCompacto, type Miniatura, type ParteDaMiniatura,
 } from "../../../lib/relatorios-miniaturas";
 import { valorDoCentro } from "../../../lib/relatorios-tela";
 import estilos from "./miniaturas.module.css";
@@ -13,9 +13,9 @@ const CORES_DAS_SAIDAS = ["#3f7f7f", "#6faead", "#91cac9", "#c3e2e1"] as const;
 const CORES_DO_ANEL = ["#007c5f", "#00af88", "#91cac9", "#b4e4d2"] as const;
 const CORES_DO_RANKING = ["#007c5f", "#00af88", "#91cac9"] as const;
 
-function LadoDasBarras({ rotulo, partes, largura, cores }: { rotulo: string; partes: readonly ParteDaMiniatura[]; largura: number; cores: readonly string[] }) {
+function LadoDasBarras({ rotulo, total, partes, largura, cores }: { rotulo: string; total: number; partes: readonly ParteDaMiniatura[]; largura: number; cores: readonly string[] }) {
   return <div className={estilos.lado}>
-    <div className={estilos.ladoTitulo}><span>{rotulo}</span><strong>{valorDoCentro(totalDasPartes(partes))}</strong></div>
+    <div className={estilos.ladoTitulo}><span>{rotulo}</span><strong>{valorDoCentro(total)}</strong></div>
     <div className={estilos.barras} style={{ width: `${Math.max(2, largura * 100)}%` }}>
       {partes.filter((p) => p.valor > 0).map((p, i) => <i key={`${p.nome}-${i}`} title={`${p.nome}: ${valorDoCentro(p.valor)}`} style={{ flex: `${p.valor} 1 0`, background: cores[i % cores.length] ?? cores[0]! }} />)}
     </div>
@@ -25,8 +25,8 @@ function LadoDasBarras({ rotulo, partes, largura, cores }: { rotulo: string; par
 function Barras({ m }: { m: Extract<Miniatura, { tipo: "barras" }> }) {
   const larguras = larguraDosLados(m.entradas, m.saidas);
   return <div className={estilos.quadro} data-grafico="barras" role="img" aria-label={resumoDeAcessibilidade(m)}>
-    {m.entradas?.length ? <LadoDasBarras rotulo="Entradas" partes={m.entradas} largura={larguras.entradas} cores={CORES_DAS_ENTRADAS} /> : null}
-    {m.saidas?.length ? <LadoDasBarras rotulo="SaÃ­das" partes={m.saidas} largura={larguras.saidas} cores={CORES_DAS_SAIDAS} /> : null}
+    {m.entradas?.length ? <LadoDasBarras rotulo="Entradas" total={m.totalDasEntradas} partes={m.entradas} largura={larguras.entradas} cores={CORES_DAS_ENTRADAS} /> : null}
+    {m.saidas?.length ? <LadoDasBarras rotulo="Saídas" total={m.totalDasSaidas} partes={m.saidas} largura={larguras.saidas} cores={CORES_DAS_SAIDAS} /> : null}
   </div>;
 }
 
@@ -112,23 +112,23 @@ function Meses({ m }: { m: Extract<Miniatura, { tipo: "meses" }> }) {
 }
 
 function Vazia() {
-  return <div className={estilos.vazia} role="status" data-grafico="vazia"><ChartNoAxesColumn size={20} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /><span>Sem movimento no perÃ­odo</span></div>;
+  return <div className={estilos.vazia} role="status" data-grafico="vazia"><ChartNoAxesColumn size={20} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /><span>Sem movimento no período</span></div>;
 }
 
-/** O texto que um leitor de tela ouve no lugar do grÃ¡fico. */
+/** O texto que um leitor de tela ouve no lugar do gráfico. */
 function resumoDeAcessibilidade(m: Miniatura): string {
   switch (m.tipo) {
-    case "barras": return `Entradas ${m.entradas ? valorDoCentro(totalDasPartes(m.entradas)) : "â€”"} e saÃ­das ${m.saidas ? valorDoCentro(totalDasPartes(m.saidas)) : "â€”"}, por parte.`;
-    case "anel": return `DivisÃ£o por modalidade: ${m.partes.map((p, i) => `${p.nome} ${percentuaisDoAnel(m.partes)[i]}%`).join(", ")}.`;
+    case "barras": return `Entradas ${m.entradas ? valorDoCentro(m.totalDasEntradas) : "—"} e saídas ${m.saidas ? valorDoCentro(m.totalDasSaidas) : "—"}, por parte.`;
+    case "anel": return `Divisão por modalidade: ${m.partes.map((p, i) => `${p.nome} ${percentuaisDoAnel(m.partes)[i]}%`).join(", ")}.`;
     case "ranking": return `Maiores: ${m.itens.map((i) => `${i.nome} ${Math.round(i.parte * 100)}%`).join(", ")}.`;
-    case "semanas": return `Entradas e saÃ­das das Ãºltimas ${m.semanas.length} semanas.`;
+    case "semanas": return `Entradas e saídas das últimas ${m.semanas.length} semanas.`;
     case "faixas": return `Contas em aberto por faixa: ${m.faixas.map((f) => `${ROTULO_DA_FAIXA[f.faixa]} ${valorCompacto(f.aReceber + f.aPagar)}`).join(", ")}.`;
-    case "meses": return `Entradas e saÃ­das em ${m.pontos.length} ${m.pontos.length === 1 ? "janela" : "janelas"}, comparadas.`;
-    case "vazia": return "Sem movimento no perÃ­odo.";
+    case "meses": return `Entradas e saídas em ${m.pontos.length} ${m.pontos.length === 1 ? "janela" : "janelas"}, comparadas.`;
+    case "vazia": return "Sem movimento no período.";
   }
 }
 
-/** O grÃ¡fico da capa do card (Figma 07A), pela forma que a API mandou. Sem dados, o estado vazio. */
+/** O gráfico da capa do card (Figma 07A), pela forma que a API mandou. Sem dados, o estado vazio. */
 export function MiniaturaDoCard({ miniatura }: { miniatura: Miniatura }) {
   switch (miniatura.tipo) {
     case "barras": return <Barras m={miniatura} />;

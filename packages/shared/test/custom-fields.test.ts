@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createPipelineRequestSchema, pipelineParaEdicao, updatePipelineRequestSchema } from "../dist/pipelines.js";
 import { updateLeadRequestSchema } from "../dist/deals.js";

@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { PipelineField } from "@plugga/shared";
 import { configurarCampos, validarValores, valoresDoPipeline } from "./custom-fields.rules";
 const id = "00000000-0000-4000-8000-000000000001";

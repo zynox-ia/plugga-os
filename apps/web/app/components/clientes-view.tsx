@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { LayoutGrid, List, Plus, Search, ChevronDown } from "lucide-react";
 import { useRouter } from "next/navigation";

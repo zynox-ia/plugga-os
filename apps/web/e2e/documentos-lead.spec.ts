@@ -1,4 +1,4 @@
-﻿import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
 import type { Deal, LeadDocument, Pipeline, PipelinePeopleResponse } from "@plugga/shared";
 
 let pipeline: Pipeline;

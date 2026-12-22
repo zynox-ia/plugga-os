@@ -1,4 +1,4 @@
-﻿import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { provisionarBaldes } from "./provisionar-storage.mjs";
 
 describe("provisionamento de armazenamento", () => {

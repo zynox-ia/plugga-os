@@ -1,4 +1,4 @@
-﻿import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import type { Activity, ActivityHistoryResponse, CompleteActivityResponse, Deal, ListActivitiesResponse, Pipeline, PipelinePeopleResponse } from "@plugga/shared";
 
 test.setTimeout(90_000);

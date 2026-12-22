@@ -1,4 +1,4 @@
-﻿/* Os Cards de RelatÃ³rios (Figma 07A): capa de 140 px com o "Fundo Â· Formas" a 50% e a miniatura do modelo, nome, resultado, perÃ­odo e rodapÃ© com o autor. */
+/* Os Cards de Relatórios (Figma 07A): capa de 140 px com o "Fundo · Formas" a 50% e a miniatura do modelo, nome, resultado, período e rodapé com o autor. */
 
 .conjunto { display: flex; flex-direction: column; gap: 16px; }
 .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
@@ -10,7 +10,7 @@
 .card[data-selecionado="true"] { border-color: #00af88; background: #eaf7f2; }
 .card:has(.titulo:focus-visible) { border-color: #007c5f; outline: 2px solid #007c5f; outline-offset: 2px; }
 
-/* "Fundo Â· Formas" a 50% sobre o verde claro; cada card tem o seu recorte. */
+/* "Fundo · Formas" a 50% sobre o verde claro; cada card tem o seu recorte. */
 .capa { position: relative; isolation: isolate; display: flex; flex: none; align-items: center; box-sizing: border-box; height: 140px; padding: 0 18px; overflow: hidden; background: #edfaf5; }
 .capa::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #eff9f9 url("/brand/shell-fundo-claro.png") var(--forma, -440px -600px) / 1440px 964px no-repeat; opacity: 0.5; pointer-events: none; }
 .capa > :not(.marca) { flex: 1 1 auto; min-width: 0; }
