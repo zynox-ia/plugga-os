@@ -1,0 +1,43 @@
+/* A faixa do topo do Centro de custo (Figma 06A a 06D): o resultado dos projetos com as barras Recebido e Gasto, e o anel do orçamento consumido. */
+
+.faixa { display: flex; align-items: stretch; gap: 16px; }
+.resultado, .orcamento { display: flex; align-items: center; box-sizing: border-box; min-width: 0; padding: 22px; border: 1px solid #ffffff; border-radius: 18px; background: rgba(255, 255, 255, 0.62); box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.resultado { flex: 1 1 0; gap: 32px; }
+.orcamento { flex: none; gap: 18px; width: 372px; }
+
+.total { display: flex; flex-direction: column; gap: 4px; white-space: nowrap; }
+.total span, .total small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 1.35; }
+.total strong { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 32px; font-weight: 500; line-height: 1.18; }
+.total strong[data-tom="negativo"] { color: #b42318; }
+
+.balanca { display: flex; flex: 1 1 0; flex-direction: column; gap: 12px; min-width: 0; }
+.linha { display: flex; flex-direction: column; gap: 6px; }
+.nome { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.nome span { display: inline-flex; align-items: center; gap: 6px; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 1.35; }
+.nome b { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 14px; font-weight: 500; line-height: 1.18; white-space: nowrap; }
+.trilho { display: block; height: 10px; overflow: hidden; border-radius: 5px; background: #ddf0ef; }
+.trilho > span { display: block; height: 10px; border-radius: 5px; background: #007c5f; }
+.trilho > span[data-lado="gasto"] { background: #91cac9; }
+
+.anel { position: relative; flex: none; width: 92px; height: 92px; }
+.anel svg { display: block; width: 92px; height: 92px; }
+.anel circle { fill: none; stroke-width: 10; }
+.livre { stroke: #ddf0ef; }
+.aPagar { stroke: #b4e4d2; }
+.jaSaiu { stroke: #007c5f; }
+.anel b { position: absolute; inset: 0; display: grid; place-items: center; color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 18px; font-weight: 500; line-height: 1.18; }
+
+.texto { display: flex; flex: 1 1 0; flex-direction: column; gap: 3px; min-width: 0; }
+.texto strong { color: #003333; font-size: 14px; font-weight: 600; line-height: 1.35; white-space: nowrap; }
+.texto span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 1.35; }
+.alerta, .dentro { display: inline-flex; align-items: center; gap: 5px; padding-top: 6px; font-size: 12px; font-style: normal; line-height: 1.35; }
+.alerta { color: #b42318; font-weight: 600; }
+.alerta svg { flex: none; }
+.dentro { color: #596e6e; font-weight: 400; }
+
+@media (max-width: 960px) {
+  .faixa { flex-direction: column; }
+  .resultado { flex-direction: column; align-items: stretch; gap: 18px; padding: 17px; }
+  .orcamento { width: auto; padding: 17px; }
+  .balanca { flex: none; }
+}

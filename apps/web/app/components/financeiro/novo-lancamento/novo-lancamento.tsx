@@ -86,6 +86,8 @@ type PropriedadesDoNovoLancamento = {
   aoAbrirExistente?: (id: string) => void;
   /** Receita já com o cliente escolhido (a ficha do cliente no CRM): abre em Receita, com as UCs dele marcadas. Só na criação. */
   clienteInicial?: Cliente | null;
+  /** O centro de custo (e a empresa dele) já escolhidos: o "Novo lançamento" da janela do projeto. Só na criação. */
+  projetoInicial?: { id: string; empresa: CompanyKey } | null;
   /**
    * Edição (a janela "Editar lançamento"): a mesma janela, já preenchida com o lançamento. Não muda o tipo, a empresa, o cliente nem a
    * competência; o valor só muda pela correção, com motivo. `somenteValor` é o "Corrigir valor" da despesa paga.
@@ -114,10 +116,10 @@ export function NovoLancamento({ doExtrato, ...resto }: PropriedadesDoNovoLancam
   return <NovoLancamentoComum {...resto} />;
 }
 
-function NovoLancamentoComum({ opcoes, usuario, permissao = { gerente: false, recebe: false }, podeDespesa = true, podeReceita = true, aoCancelar, aoCriar, aoAbrirExistente, edicao, clienteInicial }: Omit<PropriedadesDoNovoLancamento, "doExtrato">) {
+function NovoLancamentoComum({ opcoes, usuario, permissao = { gerente: false, recebe: false }, podeDespesa = true, podeReceita = true, aoCancelar, aoCriar, aoAbrirExistente, edicao, clienteInicial, projetoInicial }: Omit<PropriedadesDoNovoLancamento, "doExtrato">) {
   const hoje = hojeEmManaus();
   const id = useId();
-  const [campos, setCampos] = useState<CamposDoNovoLancamento>(() => (edicao ? camposParaEdicao(edicao.lancamento) : { ...novoLancamentoVazio(hoje, usuario.id), tipo: podeDespesa && !clienteInicial ? "saida" : "entrada", ...(clienteInicial ? { clientId: clienteInicial.id, ucIds: clienteInicial.ucs.map((u) => u.id) } : {}) }));
+  const [campos, setCampos] = useState<CamposDoNovoLancamento>(() => (edicao ? camposParaEdicao(edicao.lancamento) : { ...novoLancamentoVazio(hoje, usuario.id), tipo: podeDespesa && !clienteInicial ? "saida" : "entrada", ...(clienteInicial ? { clientId: clienteInicial.id, ucIds: clienteInicial.ucs.map((u) => u.id) } : {}), ...(projetoInicial ? { empresa: projetoInicial.empresa, projetoId: projetoInicial.id } : {}) }));
   // Na edição, o lançamento como está no servidor agora (muda quando uma parte do salvamento já gravou).
   const [base, setBase] = useState<Lancamento | null>(edicao?.lancamento ?? null);
   const [motivoDaCorrecao, setMotivoDaCorrecao] = useState("");

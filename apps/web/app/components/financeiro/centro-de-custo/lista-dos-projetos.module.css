@@ -1,0 +1,66 @@
+/* A Lista do Centro de custo (Figma 06B e 06D): cabeçalho que ordena, linhas de 68 px com os riscos do resultado, seleção com caixa e, no celular, linhas em duas camadas. */
+
+.tabela { display: flex; flex-direction: column; }
+.cabecalho, .linha { display: grid; grid-template-columns: minmax(0, 1fr) 124px minmax(0, 516px) 104px; align-items: center; column-gap: 12px; box-sizing: border-box; padding: 0 20px 0 24px; }
+.tabela[data-selecionando="true"] :is(.cabecalho, .linha) { grid-template-columns: 14px minmax(0, 1fr) 124px minmax(0, 516px) 104px; }
+.cabecalho { height: 37px; border-top: 1px solid #cadcdb; }
+.rotuloDaColuna, .ordenar { color: #596e6e; font-size: 12px; font-weight: 600; line-height: 1.35; }
+.ordenar { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; white-space: nowrap; cursor: pointer; }
+.ordenar:hover { color: #003333; }
+.ordenar[data-ativa="true"] { color: #003333; }
+.ordenar[data-ativa="true"] > svg { color: #007c5f; }
+.ordenar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.colSituacao, .colAcoes { display: flex; align-items: center; justify-content: center; }
+
+.cabecalhoDoResultado, .celulaDoResultado { display: grid; grid-template-columns: minmax(0, 1fr) 152px; align-items: center; column-gap: 28px; min-width: 0; padding-left: 16px; }
+.cabecalhoDosValores { display: flex; align-items: center; justify-content: space-between; max-width: 320px; }
+.cabecalhoDoSelo { display: flex; justify-content: center; }
+
+.linha { min-height: 68px; padding-block: 12px; border-top: 1px solid #cadcdb; cursor: pointer; transition: background-color 140ms ease; animation: linha-entra 220ms ease both; animation-delay: calc(var(--i, 0) * 18ms); }
+.linha:hover { background: rgba(255, 255, 255, 0.55); }
+.linha[data-selecionado="true"] { background: rgba(0, 175, 136, 0.16); }
+@keyframes linha-entra { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* Na linha marcada o selo do resultado clareia, para destacar do verde da seleção. */
+.linha[data-selecionado="true"] .selo > :first-child:not([data-tom="negativo"]) { background: #ffffff; }
+.tabela > nav { border-top: 1px solid #cadcdb; }
+
+.celulaDeSelecao { display: flex; align-items: center; }
+.celulaDoProjeto { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.icone { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: #007c5f; background: #d9f2e8; }
+.textos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.titulo { overflow: hidden; max-width: 100%; padding: 0; border: 0; color: #003333; background: transparent; font-size: 14px; font-weight: 600; line-height: 1.35; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.titulo:hover { text-decoration: underline; text-underline-offset: 2px; }
+.titulo:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.barra { display: flex; flex-direction: column; gap: 7px; max-width: 320px; min-width: 0; }
+.valores { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; line-height: 1.35; white-space: nowrap; }
+.valores svg { display: none; flex: none; }
+.gasto, .recebido { display: inline-flex; align-items: center; gap: 4px; }
+.gasto { color: #596e6e; }
+.recebido { color: #003333; }
+.semMovimento { color: #596e6e; font-weight: 400; }
+.selo { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+
+.acimaNoDesktop { display: flex; }
+.acimaNoCelular, .selecionarTodos { display: none; }
+
+@media (max-width: 960px) {
+  .cabecalho, .colSituacao, .colAcoes, .acimaNoDesktop { display: none; }
+  .selecionarTodos { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid #cadcdb; color: #003333; font-size: 13px; font-weight: 600; line-height: 18px; }
+  .acimaNoCelular { display: inline-flex; margin-top: 2px; }
+  .linha, .tabela[data-selecionando="true"] .linha { grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-areas: "icone texto selo" ". barra barra"; align-items: start; row-gap: 10px; column-gap: 12px; padding: 15px 16px 14px; }
+  .tabela[data-selecionando="true"] .linha { grid-template-columns: 14px 34px minmax(0, 1fr) auto; grid-template-areas: "sel icone texto selo" ". . barra barra"; }
+  .celulaDeSelecao { grid-area: sel; align-self: start; padding-top: 10px; }
+  .celulaDoProjeto, .celulaDoResultado { display: contents; }
+  .icone { grid-area: icone; }
+  .textos { grid-area: texto; }
+  .titulo { white-space: normal; }
+  .selo { grid-area: selo; align-items: flex-end; }
+  .selo > :first-child { width: auto; gap: 8px; padding: 6px 12px 6px 10px; }
+  .barra { grid-area: barra; max-width: none; }
+  .valores svg { display: inline-block; }
+  .tabela > nav { padding: 14px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .linha { animation: none; transition: none; }
+}

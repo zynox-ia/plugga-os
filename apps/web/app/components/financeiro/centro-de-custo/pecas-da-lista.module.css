@@ -1,0 +1,97 @@
+/* ==========================================================================
+   Financeiro · Centro de custo — as peças das listas dos Detalhes do projeto (Figma 06F a 06I): cartão com título, cabeçalho da tabela,
+   linha com ícone de 34 px, selo de estado, caixa de marcar e as ações da linha (olho e "…"). Syne 600 em nomes e cabeçalhos, 400 em apoio;
+   Zalando só nos valores (nas abas). Cada aba põe as colunas da própria tabela.
+   ========================================================================== */
+
+.cartao { display: flex; flex-direction: column; overflow: clip; border: 1px solid #cadcdb; border-radius: 18px; background: #ffffff; }
+
+.titulo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px 12px 18px; }
+.titulo h3 { margin: 0; color: #003333; font-size: 15px; font-weight: 600; line-height: 20.25px; }
+
+/* ---------- Cabeçalho da tabela e linha (o grid de cada aba vem do CSS dela) ---------- */
+
+.cabecalho { display: grid; align-items: center; column-gap: 14px; padding: 9px 18px; border-top: 1px solid #cadcdb; color: #596e6e; background: #eff9f9; font-size: 12px; font-weight: 600; line-height: 16.2px; }
+.cabecalho > * { min-width: 0; }
+
+.linha { display: grid; align-items: center; column-gap: 14px; padding: 11px 18px; border-top: 1px solid #cadcdb; color: #003333; transition: background-color 140ms ease; }
+.linha > * { min-width: 0; }
+.linha[data-marcada="true"] { background: #e0f6f1; }
+.linha[data-destaque="true"] { animation: destaque-da-linha 2.4s ease-out; }
+@keyframes destaque-da-linha { 0%, 55% { background: #e0f6f1; } 100% { background: transparent; } }
+
+.centro { text-align: center; }
+.direita { text-align: right; }
+
+/* A primeira célula: caixa de marcar (na seleção), ícone e texto. */
+.primeira { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.primeira .texto { flex: 1 1 auto; }
+
+.icone { display: grid; flex: 0 0 34px; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: #007c5f; background: #d9f2e8; }
+.icone[data-tom="saida"] { color: #b42318; background: #fdecea; }
+
+.texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.texto strong { overflow: hidden; color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; text-overflow: ellipsis; white-space: nowrap; }
+.texto small { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; text-overflow: ellipsis; white-space: nowrap; }
+
+.data { color: #003333; font-size: 13px; font-weight: 400; line-height: 17.55px; }
+.valor { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 14px; font-weight: 500; line-height: 16.5px; white-space: nowrap; }
+.celula { display: flex; align-items: center; justify-content: center; min-width: 0; }
+
+/* ---------- Selo de estado (Plugga/Selo de estado) ---------- */
+
+.selo { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px; color: #03654d; background: #edfaf5; font-size: 12px; font-weight: 400; line-height: 14.4px; white-space: nowrap; }
+.selo i { flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: #00af88; }
+.selo[data-tom="pendente"], .selo[data-tom="alerta"] { color: #8a5200; background: #fff5e5; }
+.selo[data-tom="pendente"] i, .selo[data-tom="alerta"] i { background: #f5a524; }
+.selo[data-tom="atrasada"], .selo[data-tom="perigo"] { color: #b42318; background: #fdecea; }
+.selo[data-tom="atrasada"] i, .selo[data-tom="perigo"] i { background: #e5484d; }
+
+/* ---------- Caixa de marcar ---------- */
+
+.caixa { position: relative; display: inline-grid; flex: 0 0 18px; place-items: center; width: 18px; height: 18px; cursor: pointer; }
+.caixa input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.caixaDesenho { display: grid; place-items: center; width: 16px; height: 16px; border: 1.5px solid #afc2c2; border-radius: 5px; color: #ffffff; background: #ffffff; transition: background-color 140ms ease, border-color 140ms ease; }
+.caixaDesenho[data-marcada="true"] { border-color: #00af88; background: #00af88; }
+.caixa:hover .caixaDesenho:not([data-marcada="true"]) { border-color: #596e6e; }
+.caixa input:focus-visible + .caixaDesenho { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* ---------- Botão de selecionar vários (40 × 40, vidro) ---------- */
+
+.selecionar { display: grid; flex: 0 0 40px; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 12px; color: #003333; background: rgba(255, 255, 255, 0.62); box-shadow: inset 0 0 0 1px #e3eeee; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
+.selecionar:hover { background: #eff9f9; }
+.selecionar[aria-pressed="true"] { color: #007c5f; background: #d9f2e8; box-shadow: none; }
+.selecionar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* ---------- Ações da linha ---------- */
+
+.acoes { display: inline-flex; align-items: center; justify-content: center; gap: 12px; }
+.iconeDeAcao { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; color: #596e6e; background: transparent; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
+.iconeDeAcao:hover, .iconeDeAcao[aria-expanded="true"] { color: #003333; background: rgba(0, 175, 136, 0.1); }
+.iconeDeAcao:focus-visible { outline: 2px solid #007c5f; outline-offset: 1px; }
+
+/* ---------- Lista vazia ---------- */
+
+.vazio { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 32px 24px; border-top: 1px solid #cadcdb; text-align: center; }
+.vazio strong { color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; }
+.vazio p { max-width: 420px; margin: 0; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 17.55px; }
+
+.soCelular { display: none; }
+
+/* ---------- Celular (as linhas viram cartões de duas linhas; a data entra no apoio) ---------- */
+
+@media (max-width: 768px) {
+  .soDesktop { display: none !important; }
+  .soCelular { display: inline; }
+  .titulo { padding: 12px 14px 12px 16px; }
+  .linha { padding: 12px 16px; }
+  .cabecalho { padding: 12px 16px; background: transparent; border-top: 1px solid #cadcdb; color: #003333; }
+  .texto strong { overflow: visible; overflow-wrap: anywhere; white-space: normal; }
+  .texto small { white-space: normal; }
+  .valor { font-size: 16px; line-height: 18.9px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .linha, .caixaDesenho, .selecionar, .iconeDeAcao { transition: none; }
+  .linha[data-destaque="true"] { animation: none; background: #e0f6f1; }
+}

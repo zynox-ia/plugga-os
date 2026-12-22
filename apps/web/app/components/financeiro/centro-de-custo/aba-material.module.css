@@ -1,0 +1,57 @@
+/* ==========================================================================
+   Financeiro · Centro de custo — aba Material (Figma 06H: desktop 386:376860, celular 386:377417).
+   Cartão com o meio círculo (300) e a legenda em duas colunas; abaixo a tabela "Itens retirados". Syne 600 em nomes e dados, 400 em apoio;
+   Zalando nos valores.
+   ========================================================================== */
+
+.aba { display: flex; flex-direction: column; gap: 16px; }
+
+/* ---------- Cartão do material (392:53009: recuo 32/22, vão 48) ---------- */
+
+.resumo { display: flex; align-items: center; gap: 48px; box-sizing: border-box; padding: 22px 32px; border: 1px solid #cadcdb; border-radius: 18px; background: #ffffff; }
+
+.itens { display: grid; flex: 1 1 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 32px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.itens li { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.cor { flex: 0 0 6px; width: 6px; height: 44px; border-radius: 3px; }
+.textoDoItem { display: flex; flex: 1 1 0; flex-direction: column; gap: 3px; min-width: 0; white-space: nowrap; }
+.rotuloDoItem { overflow: hidden; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 17.55px; text-overflow: ellipsis; }
+.valorDoItem { display: flex; align-items: baseline; gap: 8px; }
+.valorDoItem strong { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 18px; font-weight: 500; line-height: 21.2px; }
+.valorDoItem small { color: #596e6e; font-size: 13px; font-weight: 400; line-height: 17.55px; }
+
+/* ---------- Ver no estoque ---------- */
+
+.abrir { display: inline-flex; align-items: center; gap: 6px; padding: 6px 4px; border-radius: 8px; color: #007c5f; font-size: 13px; font-weight: 600; line-height: 17.55px; text-decoration: none; white-space: nowrap; transition: background-color 140ms ease; }
+.abrir:hover { background: rgba(0, 175, 136, 0.08); }
+.abrir:focus-visible { outline: 2px solid #007c5f; outline-offset: 1px; }
+
+/* ---------- Tabela (394:300385) ---------- */
+
+.cabecalho, .linha { grid-template-columns: minmax(0, 1fr) 100px 100px 90px 140px 96px 104px; }
+
+.nomeDaLinha { min-width: 0; }
+.dado { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; white-space: nowrap; }
+.dado b { color: #003333; font-size: 13px; font-weight: 600; line-height: 17.55px; }
+.dado small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.disponivel { color: #003333; font-size: 13px; font-weight: 600; line-height: 17.55px; text-align: center; white-space: nowrap; }
+
+@media (max-width: 768px) {
+  .resumo { flex-direction: column; align-items: stretch; gap: 20px; padding: 20px 16px 8px; }
+  .itens { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .itens li { gap: 12px; padding: 11px 0; border-top: 1px solid #cadcdb; }
+  .itens li:first-child { border-top: 0; }
+  .cor { flex-basis: 8px; width: 8px; height: 8px; border-radius: 2px; }
+  .textoDoItem { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
+  .rotuloDoItem { color: #003333; font-size: 14px; line-height: 18.9px; }
+  .valorDoItem { flex-direction: row-reverse; align-items: center; gap: 12px; }
+  .valorDoItem strong { font-size: 16px; line-height: 18.9px; }
+
+  .aba .cabecalho { display: none; }
+  .linha { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "nome valor menu" "disp situacao situacao"; row-gap: 8px; align-items: start; }
+  .nomeDaLinha { grid-area: nome; }
+  .usado, .retirado { display: none; }
+  .valorDaLinha { grid-area: valor; align-self: start; text-align: right; }
+  .acoes { grid-area: menu; align-self: start; margin-right: -6px; }
+  .disponivel { grid-area: disp; align-self: center; padding-left: 46px; color: #596e6e; font-weight: 400; text-align: left; }
+  .situacao { grid-area: situacao; justify-content: flex-end; }
+}

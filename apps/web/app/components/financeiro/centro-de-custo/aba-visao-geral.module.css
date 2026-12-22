@@ -1,0 +1,92 @@
+/* ==========================================================================
+   Financeiro · Centro de custo — Detalhes do projeto, aba Visão geral (Figma 06E: desktop 386:373716, celular 386:374268).
+   Resultado (600) e orçamento (376) lado a lado, depois A receber e A pagar em duas colunas. Syne 600 em rótulos de valor, 400 em apoio;
+   Zalando Sans Expanded só nos números em destaque.
+   ========================================================================== */
+
+.aba { display: flex; flex-direction: column; gap: 16px; }
+
+.resumo { display: flex; gap: 16px; align-items: stretch; }
+
+/* ---------- Resultado (386:374194: 600 × 167, recuo 20, vão 16, raio 18) ---------- */
+
+.resultado { display: flex; flex: 1 1 0; flex-direction: column; justify-content: center; gap: 16px; min-width: 0; box-sizing: border-box; padding: 20px; border: 1px solid #cadcdb; border-radius: 18px; background: #ffffff; }
+
+.topo { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; white-space: nowrap; }
+.hoje { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.hoje span { color: #596e6e; font-size: 13px; font-weight: 400; line-height: 17.55px; }
+.hoje strong { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 32px; font-weight: 500; line-height: 37.8px; }
+.hoje strong[data-negativo="true"] { color: #b42318; }
+
+.previsto { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; margin-left: auto; padding-bottom: 4px; }
+.previsto span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.previsto strong { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 15px; font-weight: 500; line-height: 17.7px; }
+
+.balanca { display: flex; flex-direction: column; gap: 8px; }
+.valores { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; font-size: 13px; line-height: 17.55px; white-space: nowrap; }
+.valores > span > span { color: #596e6e; font-weight: 400; }
+.valores b { color: #003333; font-weight: 600; }
+
+/* ---------- Orçamento (386:374213: 376 × 167, recuo 20, vão 18) ---------- */
+
+.orcamento { display: flex; flex: 0 0 376px; align-items: center; gap: 18px; box-sizing: border-box; padding: 20px; border: 1px solid #cadcdb; border-radius: 18px; background: #ffffff; }
+.semOrcamento { align-items: center; }
+
+.anel { position: relative; flex: 0 0 112px; width: 112px; height: 112px; }
+.anel svg { display: block; width: 112px; height: 112px; transform: rotate(-90deg); }
+.anel circle { fill: none; stroke-width: 14; }
+.trilho { stroke: #ddf0ef; }
+.fatiaAPagar { stroke: #b4e4d2; }
+.fatiaSaiu { stroke: #00af88; }
+.orcamento[data-estourou="true"] .fatiaAPagar { stroke: #f6c9c4; }
+.orcamento[data-estourou="true"] .fatiaSaiu { stroke: #b42318; }
+.anel strong { position: absolute; inset: 0; display: grid; place-items: center; color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 21px; font-weight: 500; line-height: 24.8px; }
+
+.texto { display: flex; flex: 1 1 0; flex-direction: column; gap: 7px; min-width: 0; }
+.texto > strong { color: #003333; font-size: 13px; font-weight: 600; line-height: 17.55px; }
+.texto p { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0; white-space: nowrap; }
+.texto p span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.texto p b { color: #003333; font-size: 13px; font-weight: 600; line-height: 17.55px; }
+.texto .acima span, .texto .acima b { color: #b42318; }
+
+/* ---------- A receber e A pagar (386:374230 / 386:374245: 488 cada, vão 16) ---------- */
+
+.abertas { display: flex; gap: 16px; align-items: flex-start; }
+
+.lista { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; overflow: clip; border: 1px solid #cadcdb; border-radius: 18px; background: #ffffff; }
+.lista ul { margin: 0; padding: 0; list-style: none; }
+
+.tituloDaLista { display: flex; align-items: center; gap: 10px; padding: 14px 16px; }
+.tituloDaLista h3 { flex: 1 1 auto; margin: 0; color: #003333; font-size: 15px; font-weight: 600; line-height: 20.25px; }
+.tituloDaLista strong { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 16px; font-weight: 500; line-height: 18.9px; white-space: nowrap; }
+
+.marca { display: grid; flex: 0 0 30px; place-items: center; width: 30px; height: 30px; border-radius: 10px; color: #007c5f; background: #d9f2e8; }
+.marca[data-lado="saida"] { color: #b42318; background: #fdecea; }
+
+.lista li { display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-top: 1px solid #cadcdb; }
+.nome { display: flex; flex: 1 1 0; flex-direction: column; gap: 2px; min-width: 0; }
+.nome strong { overflow: hidden; color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; text-overflow: ellipsis; white-space: nowrap; }
+.nome small { display: inline-flex; align-items: center; gap: 5px; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.nome small[data-atrasada="true"] { color: #b42318; }
+.lista li b { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 14px; font-weight: 500; line-height: 16.5px; white-space: nowrap; }
+
+.nada { margin: 0; padding: 14px 16px 18px; border-top: 1px solid #cadcdb; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 17.55px; }
+
+.verTodas { width: 100%; padding: 11px 16px; border: 0; border-top: 1px solid #cadcdb; color: #007c5f; background: transparent; font: 600 13px/17.55px var(--font-base), sans-serif; text-align: left; cursor: pointer; transition: background-color 140ms ease; }
+.verTodas:hover { background: #eff9f9; }
+.verTodas:focus-visible { outline: 2px solid #007c5f; outline-offset: -2px; }
+
+/* ---------- Celular (06E-m: uma coluna; o anel e o texto lado a lado; Previsto no fim ao lado do resultado) ---------- */
+
+@media (max-width: 768px) {
+  .resumo, .abertas { flex-direction: column; }
+  .orcamento { flex: none; padding: 18px 16px; }
+  .anel, .anel svg { flex-basis: 112px; }
+  .topo { align-items: flex-start; }
+  .previsto { align-items: flex-end; padding-bottom: 0; }
+  .hoje strong { font-size: 32px; }
+  .valores { font-size: 12px; }
+  .lista { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) { .verTodas { transition: none; } }

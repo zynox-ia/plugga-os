@@ -1,0 +1,67 @@
+/* ==========================================================================
+   Financeiro · Centro de custo — aba Compras (Figma 06I: desktop 386:377851, celular 386:378448).
+   Faixa com o total e as 7 etapas ligadas por uma linha de 2 px (quadrados de 52, 36 no celular); lista de pedidos com a barra de 7 traços.
+   Syne 600 em nomes e na etapa com pedidos, 400 no resto; Zalando só no total e nos valores.
+   ========================================================================== */
+
+.aba { display: flex; flex-direction: column; gap: 16px; }
+
+/* ---------- Faixa (392:54526: 992 × 142, recuo 20, vão 36) ---------- */
+
+.faixa { display: flex; align-items: center; gap: 36px; box-sizing: border-box; padding: 20px; border: 1px solid #cadcdb; border-radius: 18px; background: #ffffff; }
+
+.total { display: flex; flex: 0 0 240px; flex-direction: column; gap: 3px; min-width: 0; white-space: nowrap; }
+.total span { color: #596e6e; font-size: 13px; font-weight: 400; line-height: 17.55px; }
+.total strong { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 28px; font-weight: 500; line-height: 33px; }
+.total small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+
+/* As etapas: quadrado de 52 com a legenda embaixo (62 e 80 do topo); o vão entre eles é a ligação, que estica. */
+.etapas { display: flex; flex: 1 1 0; align-items: flex-start; box-sizing: border-box; height: 102px; min-width: 0; margin: 0; padding: 0 22px; list-style: none; }
+.etapa { position: relative; flex: 0 0 52px; width: 52px; height: 52px; }
+.ligacao { flex: 1 1 0; align-self: flex-start; height: 2px; margin-top: 25px; background: #cadcdb; }
+
+.quadrado { display: grid; place-items: center; width: 52px; height: 52px; box-sizing: border-box; border: 1px solid transparent; border-radius: 14px; color: #596e6e; background: #eff9f9; }
+.etapa[data-com-pedidos="true"] .quadrado { border-color: #00af88; color: #007c5f; background: #ffffff; }
+.etapa[data-concluida="true"] .quadrado { border-color: #00af88; color: #ffffff; background: #00af88; }
+
+.legenda { position: absolute; top: 62px; left: 50%; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 97px; transform: translateX(-50%); text-align: center; }
+.legenda b { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.legenda small { color: #003333; font-size: 13px; font-weight: 400; line-height: 17.55px; white-space: nowrap; }
+.etapa[data-com-pedidos="true"] .legenda b { color: #003333; font-weight: 600; }
+
+/* ---------- Lista de pedidos (386:378348) ---------- */
+
+.cabecalho, .linha { grid-template-columns: minmax(0, 1fr) 170px 120px 104px; }
+
+.etapaDoPedido { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.etapaDoPedido b { color: #003333; font-size: 13px; font-weight: 600; line-height: 17.55px; white-space: nowrap; }
+
+.tracos, .barraDoCelular { display: flex; gap: 3px; width: 170px; }
+.tracos i, .barraDoCelular i { flex: 1 1 0; height: 4px; border-radius: 2px; background: #ddf0ef; }
+.tracos i[data-cheio="true"], .barraDoCelular i[data-cheio="true"] { background: #00af88; }
+.barraDoCelular { display: none; }
+
+@media (max-width: 768px) {
+  .faixa { flex-direction: column; align-items: stretch; gap: 16px; padding: 16px; }
+  .total { flex: none; }
+  .total strong { font-size: 32px; line-height: 37.8px; }
+
+  .etapas { height: auto; padding: 0 0 40px; }
+  .etapa { flex-basis: 36px; width: 36px; height: 36px; }
+  .quadrado { width: 36px; height: 36px; border-radius: 10px; }
+  .quadrado svg { width: 16px; height: 16px; }
+  .ligacao { margin-top: 17px; }
+  .legenda { top: 44px; width: 96px; }
+  .legenda b, .legenda small { font-size: 12px; line-height: 16.2px; }
+  .etapa:not([data-com-pedidos="true"]) .legenda { display: none; }
+  .etapa:first-child .legenda { left: 0; align-items: flex-start; transform: none; text-align: left; }
+  .etapa:last-child .legenda { right: 0; left: auto; align-items: flex-end; transform: none; text-align: right; }
+
+  .aba .cabecalho { display: none; }
+  .linha { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "nome valor menu" "barra barra barra"; row-gap: 8px; align-items: start; }
+  .nome { grid-area: nome; }
+  .etapaDoPedido { display: none; }
+  .valor { grid-area: valor; align-self: start; text-align: right; }
+  .acoes { grid-area: menu; align-self: start; margin-right: -6px; }
+  .barraDoCelular { grid-area: barra; display: flex; width: 150px; padding-left: 0; margin-left: 46px; }
+}

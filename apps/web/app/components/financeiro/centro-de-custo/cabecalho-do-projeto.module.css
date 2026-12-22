@@ -1,0 +1,59 @@
+/* ==========================================================================
+   Financeiro · Centro de custo — topo dos Detalhes do projeto (Figma 06E "Cabeçalho" 386:374025: 1040 × 106; celular em 386:374268).
+   Degradê da direita (#0b4040 → #00cc9c) com linhas onduladas a 16%, ícone do projeto, nome em Zalando 24, dados (tipo, empresa, responsável,
+   desde, situação), "Novo lançamento" em branco, o menu "…" e o fechar. No celular o nome desce, o "+" vira só ícone e o desde some.
+   ========================================================================== */
+
+.cabecalho { position: relative; flex: 0 0 auto; isolation: isolate; overflow: hidden; padding: 24px 24px 24px 28px; color: #ffffff; background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%); }
+
+.cabecalho::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1040' height='240' viewBox='0 0 1040 240' fill='none'%3E%3Cg stroke='%23fff' stroke-opacity='.16' stroke-width='1'%3E%3Cpath d='M-80 210 C 140 60, 330 300, 560 150 S 900 -20, 1160 70'/%3E%3Cpath d='M-80 215 C 140 65, 330 305, 560 155 S 900 -15, 1160 75'/%3E%3Cpath d='M-80 220 C 140 70, 330 310, 560 160 S 900 -10, 1160 80'/%3E%3Cpath d='M-80 225 C 140 75, 330 315, 560 165 S 900 -5, 1160 85'/%3E%3Cpath d='M-80 230 C 140 80, 330 320, 560 170 S 900 0, 1160 90'/%3E%3Cpath d='M-80 235 C 140 85, 330 325, 560 175 S 900 5, 1160 95'/%3E%3Cpath d='M-80 240 C 140 90, 330 330, 560 180 S 900 10, 1160 100'/%3E%3Cpath d='M-80 245 C 140 95, 330 335, 560 185 S 900 15, 1160 105'/%3E%3Cpath d='M-80 250 C 140 100, 330 340, 560 190 S 900 20, 1160 110'/%3E%3Cpath d='M-80 255 C 140 105, 330 345, 560 195 S 900 25, 1160 115'/%3E%3Cpath d='M-80 260 C 140 110, 330 350, 560 200 S 900 30, 1160 120'/%3E%3Cpath d='M-80 265 C 140 115, 330 355, 560 205 S 900 35, 1160 125'/%3E%3Cpath d='M-80 270 C 140 120, 330 360, 560 210 S 900 40, 1160 130'/%3E%3Cpath d='M-80 275 C 140 125, 330 365, 560 215 S 900 45, 1160 135'/%3E%3Cpath d='M-60 -10 C 120 130, 300 -40, 470 90'/%3E%3Cpath d='M-60 -5 C 120 135, 300 -35, 470 95'/%3E%3Cpath d='M-60 0 C 120 140, 300 -30, 470 100'/%3E%3Cpath d='M-60 5 C 120 145, 300 -25, 470 105'/%3E%3Cpath d='M-60 10 C 120 150, 300 -20, 470 110'/%3E%3Cpath d='M-60 15 C 120 155, 300 -15, 470 115'/%3E%3Cpath d='M-60 20 C 120 160, 300 -10, 470 120'/%3E%3Cpath d='M-60 25 C 120 165, 300 -5, 470 125'/%3E%3Cpath d='M-60 30 C 120 170, 300 0, 470 130'/%3E%3Cpath d='M-60 35 C 120 175, 300 5, 470 135'/%3E%3Cpath d='M-60 40 C 120 180, 300 10, 470 140'/%3E%3Cpath d='M-60 45 C 120 185, 300 15, 470 145'/%3E%3C/g%3E%3Ccircle cx='860' cy='170' r='240' stroke='%23fff' stroke-opacity='.08' stroke-width='36'/%3E%3C/svg%3E") center / cover no-repeat; pointer-events: none; }
+
+.linha { display: grid; align-items: center; grid-template-columns: 48px minmax(0, 1fr) auto; grid-template-areas: "icone nome acoes"; column-gap: 14px; }
+
+.icone { grid-area: icone; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: rgba(255, 255, 255, 0.16); }
+
+.nome { grid-area: nome; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.nome h2 { margin: 0; overflow: hidden; color: #ffffff; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 24px; font-weight: 500; line-height: 28.3px; text-overflow: ellipsis; white-space: nowrap; }
+
+.dados { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-width: 0; font-size: 13px; font-weight: 400; line-height: 17.55px; }
+.dados > span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; white-space: nowrap; }
+.dados svg { flex: 0 0 14px; }
+.tipoDoCelular { display: none !important; }
+
+.situacao { gap: 6px !important; padding: 4px 9px; border-radius: 8px; background: rgba(255, 255, 255, 0.18); font-size: 12px; line-height: 16.2px; }
+.situacao i { flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: #ffffff; }
+
+.acoes { grid-area: acoes; display: flex; align-items: center; gap: 20px; }
+
+.novo { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px 0 16px; border: 0; border-radius: 12px; color: #003333; background: #ffffff; font: 600 14px/18.9px var(--font-base), sans-serif; white-space: nowrap; cursor: pointer; transition: background-color 140ms ease; }
+.novo:hover { background: #eff9f9; }
+
+.icones { display: flex; align-items: center; gap: 10px; }
+.iconeDoBotao { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 12px; color: #ffffff; background: transparent; cursor: pointer; transition: background-color 140ms ease; }
+.iconeDoBotao:hover, .iconeDoBotao[aria-expanded="true"] { background: rgba(255, 255, 255, 0.16); }
+
+.novo:focus-visible, .iconeDoBotao:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+
+/* ---------- Carregando e erro (o mesmo topo, sem os dados) ---------- */
+
+.semDados .linha { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nome acoes"; }
+.semDados .nome h2 { font-size: 22px; }
+
+/* ---------- Celular (06E-m: ícone e controles em cima, tipo, nome e dados embaixo; só o + sem rótulo) ---------- */
+
+@media (max-width: 768px) {
+  .cabecalho { padding: 16px 16px 18px; }
+  .linha { grid-template-columns: 48px minmax(0, 1fr); grid-template-areas: "icone acoes" "nome nome"; row-gap: 12px; }
+  .acoes { justify-self: end; gap: 4px; }
+  .novo { width: 36px; height: 36px; padding: 0; justify-content: center; color: #ffffff; background: transparent; }
+  .novo:hover { background: rgba(255, 255, 255, 0.16); }
+  .rotuloDoNovo { display: none; }
+  .nome { gap: 2px; }
+  .nome h2 { white-space: normal; }
+  .tipoDoCelular { display: inline-flex !important; order: -1; margin-bottom: 2px; font-size: 13px; opacity: 0.88; }
+  .tipoDeDesktop, .desde { display: none !important; }
+  .dados { gap: 6px 10px; margin-top: 6px; font-size: 13px; }
+  .semDados .linha { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nome acoes"; }
+}
+
+@media (prefers-reduced-motion: reduce) { .novo, .iconeDoBotao { transition: none; } }
