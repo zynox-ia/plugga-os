@@ -96,7 +96,7 @@ test("fatias: as maiores e 'Outros', na unidade do modelo", () => {
   assert.deepEqual(partesDoContrato(impostos, { modelo: "impostos", agrupamento: "categorias" }, 4).map((p) => p.rotulo), ["ISS", "ICMS"]);
 });
 
-test("fluxo: nós do contrato, percentual do próprio lado, sobra e falta", () => {
+test("fluxo: nós do contrato, todo percentual sobre o que passa pelo meio, sobra e falta", () => {
   const entradas = ladoContrato([grupoContrato("Projetos", 214_552), grupoContrato("Gestão", 107_276), grupoContrato("Eletro", 57_764), grupoContrato("Manutenção", 33_008)]);
   const saidas = ladoContrato([grupoContrato("Materiais", 131_318), grupoContrato("Equipe", 80_582), grupoContrato("Admin", 50_736), grupoContrato("Impostos", 35_814)]);
   const fluxo = fluxoDoContrato(fluxoDoResultado(resultadoContrato("categorias", entradas, saidas)))!;
@@ -105,15 +105,19 @@ test("fluxo: nós do contrato, percentual do próprio lado, sobra e falta", () =
   const sobra = fluxo.destinos[4]!;
   assert.equal(sobra.tom, "sobra");
   assert.equal(sobra.valor, 11_415_000);
-  assert.equal(sobra.base, fluxo.entradas, "a sobra divide pelas entradas");
-  assert.equal(fluxo.destinos[0]!.base, fluxo.saidas, "a saída divide pelas saídas");
+  assert.deepEqual([...new Set([...fluxo.origens, ...fluxo.destinos].map((n) => n.base))], [fluxo.entradas], "todos dividem pelas entradas");
+  // Os números do Figma 07D: Materiais é 31,8% das entradas e a Sobra, 27,7%.
+  assert.equal(percentualTexto(fluxo.destinos[0]!.valor, fluxo.destinos[0]!.base, 1), "31,8%");
+  assert.equal(percentualTexto(sobra.valor, sobra.base, 1), "27,7%");
   assert.equal(fluxo.total, fluxo.entradas);
   assert.equal(fluxo.destinos.reduce((s, d) => s + d.valor, 0), fluxo.total, "o lado direito fecha com o que passa pelo meio");
 
   const deficit = fluxoDoContrato(fluxoDoResultado(resultadoContrato("categorias", ladoContrato([grupoContrato("A", 10)]), ladoContrato([grupoContrato("B", 25)]))))!;
   assert.equal(deficit.origens.at(-1)!.tom, "falta");
   assert.equal(deficit.origens.at(-1)!.valor, 1500);
-  assert.equal(deficit.origens.at(-1)!.base, deficit.saidas);
+  // Saiu mais do que entrou: a base é o total das saídas, e nada passa de 100%.
+  assert.deepEqual([...new Set([...deficit.origens, ...deficit.destinos].map((n) => n.base))], [deficit.saidas]);
+  assert.ok([...deficit.origens, ...deficit.destinos].every((n) => n.valor <= n.base));
   assert.equal(deficit.destinos.some((d) => d.tom === "sobra"), false);
   assert.equal(deficit.total, 2500);
 
