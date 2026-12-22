@@ -1,0 +1,73 @@
+/* ==========================================================================
+   Financeiro · Notas fiscais — Adicionar nota e Editar nota (Figma 05D: modal 380:358622 no desktop, folha no celular 380:358656).
+   O cabeçalho, o rodapé, os campos e os botões são do modal padrão (`modal-padrao.module.css`); aqui ficam o ritmo do corpo (14 px entre os
+   blocos), o tipo da nota em dois cartões, as duplas de campos e o aviso do XML. Syne 600 em títulos e rótulos, 400 em texto.
+   ========================================================================== */
+
+.conteudo { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+/* Dois campos lado a lado no desktop (273 px e 14 de vão); um por linha no celular. */
+.duplas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.duplas > * { min-width: 0; }
+
+/* ---------- Tipo da nota (Figma "Tipo da nota" 380:359167: dois cartões de 273×62) ---------- */
+
+.tipos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+
+.tipo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  height: 62px;
+  padding: 0 14px 0 15px;
+  border: 1px solid #cadcdb;
+  border-radius: 14px;
+  color: #003333;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.tipo:hover { border-color: #afc2c2; }
+.tipo[aria-checked="true"],
+.tipo[aria-checked="true"]:hover { border-color: #00af88; background: #edfaf5; }
+.tipo:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.tipoIcone { display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: #003333; background: #eff9f9; }
+.tipo[aria-checked="true"] .tipoIcone { color: #003333; background: #c9ebe0; }
+
+.tipoTexto { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.tipoTexto strong { color: #003333; font-size: 14px; font-weight: 600; line-height: 16.9px; }
+.tipoTexto small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.5px; }
+
+.radio { display: grid; flex: 0 0 18px; place-items: center; width: 18px; height: 18px; border: 1px solid #cadcdb; border-radius: 50%; }
+.radio i { display: none; width: 7px; height: 7px; border-radius: 50%; background: #ffffff; }
+.tipo[aria-checked="true"] .radio { border-color: #007c5f; background: #007c5f; }
+.tipo[aria-checked="true"] .radio i { display: block; }
+
+/* Na edição, o que não muda (a empresa) fica em cinza claro, sem parecer editável. */
+.duplas button:disabled { background: #f7fbfb; cursor: not-allowed; }
+
+/* ---------- Aviso do XML e dica do valor ---------- */
+
+.lidoDoXml { display: flex; align-items: center; gap: 6px; margin: -4px 0 0; color: #007c5f; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.lidoDoXml svg { flex: none; }
+
+.valor { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dica { margin: 0; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+
+/* O botão "Adicionar nota" vira "Adicionar" no celular (Figma 380:358656). */
+.soCelular { display: none; }
+
+@media (max-width: 640px) {
+  .conteudo { gap: 14px; }
+  .duplas,
+  .tipos { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .tipos { gap: 10px; }
+  .soDesktop { display: none; }
+  .soCelular { display: inline; }
+}
+
+@media (prefers-reduced-motion: reduce) { .tipo { transition: none; } }

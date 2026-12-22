@@ -1,0 +1,66 @@
+/* Os Cards das Notas fiscais (Figma 05B): cada nota é um papel de 252 px de altura, com picote tracejado e meia-lua nas laterais, código de barras ao lado do valor. */
+
+.conjunto { display: flex; flex-direction: column; gap: 16px; }
+.grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+
+/* O contorno acompanha o recorte do papel (rebordo e meias-luas): é um filtro no invólucro, porque a máscara corta a borda comum. */
+.carta {
+  --contorno: #ffffff;
+  --picote: 138px;
+  position: relative;
+  filter: drop-shadow(1px 0 0 var(--contorno)) drop-shadow(-1px 0 0 var(--contorno)) drop-shadow(0 1px 0 var(--contorno)) drop-shadow(0 -1px 0 var(--contorno)) drop-shadow(0 8px 16px rgba(0, 20, 20, 0.06));
+  transition: filter 160ms ease;
+  animation: carta-entra 240ms ease both;
+  animation-delay: calc(var(--i, 0) * 28ms);
+}
+.carta:hover { --contorno: #cadcdb; }
+.carta[data-selecionada="true"] { --contorno: #00af88; }
+@keyframes carta-entra { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.papel {
+  position: relative;
+  box-sizing: border-box;
+  height: 252px;
+  border-radius: 16px;
+  background: #ffffff;
+  cursor: pointer;
+  -webkit-mask: radial-gradient(circle 8px at 0 var(--picote), transparent 7.5px, #000 8px) left / 51% 100% no-repeat, radial-gradient(circle 8px at 100% var(--picote), transparent 7.5px, #000 8px) right / 51% 100% no-repeat;
+  mask: radial-gradient(circle 8px at 0 var(--picote), transparent 7.5px, #000 8px) left / 51% 100% no-repeat, radial-gradient(circle 8px at 100% var(--picote), transparent 7.5px, #000 8px) right / 51% 100% no-repeat;
+  transition: background-color 160ms ease;
+}
+.carta[data-selecionada="true"] .papel { background: #eaf7f2; }
+.carta:has(.abrir:focus-visible) { --contorno: #007c5f; }
+
+.numero { position: absolute; top: 18px; right: 20px; left: 20px; display: flex; align-items: center; gap: 12px; height: 40px; }
+.icone { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: #007c5f; background: #d9f2e8; }
+.carta[data-lado="saida"] .icone { color: #003333; background: #ddf0ef; }
+.numeroTexto { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.modelo { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; }
+.numeroGrande { overflow: hidden; color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 18px; font-weight: 500; line-height: 21px; text-overflow: ellipsis; white-space: nowrap; }
+.empresa { display: inline-flex; flex: none; align-items: center; gap: 6px; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; white-space: nowrap; }
+.empresa i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #00af88; }
+.empresa[data-empresa="waze"] i { background: #91cac9; }
+
+.cliente { position: absolute; top: 82px; right: 20px; left: 20px; display: flex; flex-direction: column; gap: 2px; }
+.abrir { overflow: hidden; width: 100%; padding: 0; border: 0; color: #003333; background: transparent; font-size: 16px; font-weight: 600; line-height: 22px; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.abrir:focus-visible { outline: none; }
+.emitidaEm { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; }
+
+.picote { position: absolute; top: var(--picote); right: 20px; left: 20px; height: 0; border-top: 1px dashed #b7d3d1; }
+
+.valor { position: absolute; top: 154px; right: 20px; left: 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 26px; }
+.valor strong { overflow: hidden; color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 22px; font-weight: 500; line-height: 26px; text-overflow: ellipsis; white-space: nowrap; }
+.carta[data-lado="entrada"] .valor strong { color: #007c5f; }
+
+.rodape { position: absolute; right: 20px; bottom: 16px; left: 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px; }
+
+.carta[data-cancelada="true"] :is(.icone, .numeroTexto, .empresa, .cliente, .valor, .rodape > :first-child) { opacity: 0.6; }
+
+.menu { display: grid; flex: none; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 4px; color: #596e6e; background: transparent; cursor: pointer; transition: color 140ms ease; }
+.menu:hover { color: #003333; }
+.menu:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .carta { animation: none; transition: none; }
+  .papel, .menu { transition: none; }
+}

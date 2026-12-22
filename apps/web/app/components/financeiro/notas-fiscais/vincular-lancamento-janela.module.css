@@ -1,0 +1,88 @@
+/* ==========================================================================
+   Financeiro · Notas fiscais — Vincular lançamento (Figma 05F: desktop 380:361111, celular 380:361765).
+   O cabeçalho, o rodapé, a caixa de busca e os botões são do modal padrão; aqui ficam a faixa da nota e a lista de lançamentos em cartões de escolha
+   única (borda verde e fundo claro no marcado, "mesmo valor" em verde). Syne 600 em títulos, 400 em apoio; Zalando só nos valores.
+   ========================================================================== */
+
+.conteudo { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+/* ---------- A nota (Figma "Nota" 560×69, recuo 16, raio 16) ---------- */
+
+.faixa { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 16px; border-radius: 16px; background: #eff9f9; }
+.faixaIcone { display: grid; flex: 0 0 34px; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: #007c5f; background: #d9f2e8; }
+.faixaTexto { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.faixaTexto strong { overflow: hidden; color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; text-overflow: ellipsis; white-space: nowrap; }
+.faixaTexto span { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; text-overflow: ellipsis; white-space: nowrap; }
+
+.faixaValor {
+  flex: 0 0 auto;
+  margin: 0;
+  color: #003333;
+  font-family: var(--font-display), var(--font-base), sans-serif;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 30.7px;
+  white-space: nowrap;
+}
+
+/* ---------- Lista (Figma 560×62 por opção, vão de 10, raio 14) ---------- */
+
+.lista { display: flex; flex-direction: column; gap: 10px; max-height: min(320px, 42dvh); margin: -3px; padding: 3px; overflow-y: auto; }
+
+.opcao {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 12px;
+  min-width: 0;
+  min-height: 62px;
+  padding: 12px 14px;
+  border: 1px solid #cadcdb;
+  border-radius: 14px;
+  color: #003333;
+  background: #ffffff;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.opcao:hover { border-color: #afc2c2; }
+.opcao[data-marcado="true"],
+.opcao[data-marcado="true"]:hover { border-color: #00af88; background: #edfaf5; }
+.opcao:has(input:focus-visible) { outline: 2px solid #007c5f; outline-offset: 2px; }
+.opcao:has(input:disabled) { cursor: not-allowed; opacity: 0.6; }
+
+.opcaoIcone { display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: #003333; background: #eff9f9; }
+.opcao[data-marcado="true"] .opcaoIcone { background: #c9ebe0; }
+
+.opcaoTexto { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.opcaoTexto strong { overflow: hidden; font-size: 14px; font-weight: 600; line-height: 18.9px; text-overflow: ellipsis; white-space: nowrap; }
+.opcaoTexto small { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; text-overflow: ellipsis; white-space: nowrap; }
+
+.opcaoValor { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-end; gap: 2px; }
+.opcaoValor b { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 15px; font-weight: 500; line-height: 18px; white-space: nowrap; }
+.opcaoValor small { color: #007c5f; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.opcao[data-marcado="true"] .opcaoValor b { color: #007c5f; }
+
+.radio { display: grid; flex: 0 0 18px; place-items: center; width: 18px; height: 18px; border: 1px solid #cadcdb; border-radius: 50%; }
+.radio i { display: none; width: 7px; height: 7px; border-radius: 50%; background: #ffffff; }
+.opcao[data-marcado="true"] .radio { border-color: #007c5f; background: #007c5f; }
+.opcao[data-marcado="true"] .radio i { display: block; }
+
+.estado { margin: 0; padding: 18px 12px; border-radius: 14px; color: #596e6e; background: #eff9f9; font-size: 13px; font-weight: 400; line-height: 17.6px; text-align: center; }
+
+/* ---------- Celular (Figma 380:361765: folha de 358; a nota e as opções ficam em uma linha, o texto quebra) ---------- */
+
+.soCelular { display: none; }
+
+@media (max-width: 640px) {
+  .soDesktop { display: none; }
+  .soCelular { display: inline; }
+  .faixa { gap: 10px; padding: 14px; }
+  .faixaValor { font-size: 22px; line-height: 26px; }
+  .opcao { align-items: center; gap: 10px; padding: 12px; }
+  .opcaoTexto strong,
+  .opcaoTexto small { overflow: visible; text-overflow: clip; white-space: normal; }
+  .opcaoValor b { font-size: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .opcao { transition: none; } }
