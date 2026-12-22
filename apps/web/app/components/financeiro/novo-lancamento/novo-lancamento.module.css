@@ -183,6 +183,11 @@
   .dados { grid-template-columns: 1fr; gap: 14px; }
   .soDesktop { display: none; }
   .soMobile { display: inline; }
+  /* A área de soltar do celular (Figma 04D 380:350789 e 01D 378:284111): 66 px, com 14 px de respiro e o título de 13 px. */
+  .area { min-height: 66px; }
+  .areaBotao { padding-left: 14px; }
+  .areaIcone { margin: 14px 0; }
+  .areaTexto strong { font-size: 13px; line-height: 17.6px; }
 }
 
 /* Edição: o que não muda (empresa, cliente, campos travados pela aprovação) fica em cinza claro, sem parecer editável. */

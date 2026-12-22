@@ -310,3 +310,9 @@ export function consultaDaConciliacao(f: FiltrosDaConciliacao): Record<string, s
     ...(f.conta ? { contaCorrenteId: f.conta } : {}),
   };
 }
+
+/** As contas ativas da mesma empresa da linha, menos a dela: o outro lado de uma transferência. */
+export function outrasContasDaLinha<C extends Pick<ContaCorrente, "id" | "ativa" | "empresa">>(opcoes: { contasCorrentes: C[] }, movimento: Pick<MovimentoDoExtrato, "contaCorrenteId">): C[] {
+  const daLinha = opcoes.contasCorrentes.find((c) => c.id === movimento.contaCorrenteId);
+  return daLinha ? opcoes.contasCorrentes.filter((c) => c.ativa && c.empresa === daLinha.empresa && c.id !== daLinha.id) : [];
+}

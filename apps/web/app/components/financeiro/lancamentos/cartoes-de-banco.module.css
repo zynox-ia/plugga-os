@@ -41,6 +41,37 @@
 
 .vazio { margin: 0; padding: 10px 12px; border-radius: 10px; color: #596e6e; background: #eff9f9; font-size: 13px; font-weight: 400; line-height: 15.6px; }
 
+/* ---------- Grade: a conta do extrato (Figma 04B "Contas" 380:350082 no desktop e 380:350166 no celular) ----------
+   Cartão 275×60, duas colunas e 10 de vão; logotipo de 34, rádio de 18 à direita. O escolhido leva a borda verde e 8% de verde por baixo.
+   No celular: 159×60, recuo de 10, logotipo de 28, vão de 8 e só a empresa sob o nome. */
+
+.rotuloDaGrade { color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; }
+
+.contasGrade { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+
+.cartaoDaGrade { gap: 12px; height: 60px; padding: 12px 14px; border-radius: 14px; }
+.cartaoDaGrade:hover:not(:disabled) { border-color: #afc2c2; background: #fbfefe; }
+.cartaoDaGrade[aria-checked="true"],
+.cartaoDaGrade[aria-checked="true"]:hover:not(:disabled) { border-color: #00af88; background: rgba(0, 175, 136, 0.08); }
+.cartaoDaGrade .texto { gap: 2px; }
+.cartaoDaGrade .texto strong,
+.cartaoDaGrade[aria-checked="true"] .texto strong { color: #003333; font-size: 14px; line-height: 16.9px; }
+.cartaoDaGrade .texto small { font-size: 12px; line-height: 14.5px; }
+
+.contasGrade .logoNoCelular { display: none; }
+
+.radio { display: grid; flex: 0 0 18px; place-items: center; width: 18px; height: 18px; border: 1px solid #cadcdb; border-radius: 50%; background: transparent; transition: background-color 140ms ease, border-color 140ms ease; }
+.cartaoDaGrade[aria-checked="true"] .radio { border-color: #007c5f; background: #007c5f; }
+.cartaoDaGrade[aria-checked="true"] .radio::after { width: 7px; height: 7px; border-radius: 50%; background: #ffffff; content: ""; }
+
+.soCelular { display: none; }
+
 @media (max-width: 640px) {
   .contas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .contasGrade { gap: 8px; }
+  .cartaoDaGrade { gap: 8px; padding: 12px 10px; }
+  .contasGrade .logoNoDesktop { display: none; }
+  .contasGrade .logoNoCelular { display: block; }
+  .soDesktop { display: none; }
+  .soCelular { display: inline; }
 }

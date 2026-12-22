@@ -15,28 +15,49 @@ import estilos from "./cartoes-de-banco.module.css";
  * "Banco" como cartões (Figma 02N, e 02G na despesa): cada conta corrente da empresa com o logotipo, o nome e a empresa. Até três contas
  * viram cartões e as demais ficam atrás de "Outro · ver contas" (com quatro contas ou menos, todas são cartões). Escolher é obrigatório:
  * sem `selecionada`, nenhum cartão aparece marcado.
+ *
+ * `variante="grade"` é a escolha da conta do extrato (Figma 04B): duas colunas, todas as contas como cartões (sem "Outro"), o rádio à direita
+ * e o detalhe de cada conta ("Plugga · lido hoje") vindo de `detalhes`; no celular, `detalhesNoCelular` (só a empresa).
  */
-export function CartoesDeBanco({ contas, empresa, selecionada, aoEscolher, rotulo = "Banco", erro, desabilitado = false }: {
+export function CartoesDeBanco({ contas, empresa = "", selecionada, aoEscolher, rotulo = "Banco", erro, desabilitado = false, variante = "linha", detalhes, detalhesNoCelular }: {
   contas: readonly ContaDoCartao[];
   /** O que vai sob o nome da conta: "Plugga" ou "Waze". */
-  empresa: string;
+  empresa?: string;
   selecionada: string;
   aoEscolher: (id: string) => void;
   rotulo?: string;
   erro?: string | undefined;
   desabilitado?: boolean;
+  variante?: "linha" | "grade";
+  /** Só na grade: o texto sob o nome de cada conta (id da conta → texto); sem ele, a `empresa`. */
+  detalhes?: Readonly<Record<string, string>>;
+  /** Só na grade: o mesmo no celular, quando é mais curto. */
+  detalhesNoCelular?: Readonly<Record<string, string>>;
 }) {
-  const { cartoes, outras } = cartoesDeBanco(contas, selecionada || null);
+  const grade = variante === "grade";
+  const { cartoes, outras } = grade ? { cartoes: [...contas], outras: [] } : cartoesDeBanco(contas, selecionada || null);
   const outraEscolhida = outras.find((c) => c.id === selecionada) ?? null;
   // O menu do "Outro" abre dentro do <dialog>: o elemento só existe depois da montagem.
   const [dialogo, setDialogo] = useState<HTMLElement | null>(null);
   const id = useId();
   return <div ref={(el) => setDialogo(el?.closest("dialog") ?? null)} className={estilos.campo}>
-    <span className={m.rotulo} id={`${id}-rotulo`}>{rotulo}</span>
+    <span className={grade ? estilos.rotuloDaGrade : m.rotulo} id={`${id}-rotulo`}>{rotulo}</span>
     {contas.length === 0
       ? <p className={estilos.vazio}>Nenhuma conta corrente ativa nesta empresa. Cadastre uma em Configurações do Financeiro.</p>
-      : <div className={estilos.contas} role="radiogroup" aria-labelledby={`${id}-rotulo`} data-erro={erro ? "true" : undefined}>
-        {cartoes.map((c) => <button key={c.id} type="button" role="radio" aria-checked={selecionada === c.id} className={estilos.cartao} disabled={desabilitado} onClick={() => aoEscolher(c.id)}>
+      : <div className={`${estilos.contas} ${grade ? estilos.contasGrade : ""}`} role="radiogroup" aria-labelledby={`${id}-rotulo`} data-erro={erro ? "true" : undefined}>
+        {grade ? cartoes.map((c) => {
+          const detalhe = detalhes?.[c.id] ?? empresa;
+          const detalheNoCelular = detalhesNoCelular?.[c.id] ?? detalhe;
+          return <button key={c.id} type="button" role="radio" aria-checked={selecionada === c.id} className={`${estilos.cartao} ${estilos.cartaoDaGrade}`} disabled={desabilitado} onClick={() => aoEscolher(c.id)}>
+            <LogoDaConta conta={c} tamanho={34} className={estilos.logoNoDesktop} />
+            <LogoDaConta conta={c} tamanho={28} className={estilos.logoNoCelular} />
+            <span className={estilos.texto}>
+              <strong>{c.nome}</strong>
+              <small>{detalheNoCelular === detalhe ? detalhe : <><span className={estilos.soDesktop}>{detalhe}</span><span className={estilos.soCelular}>{detalheNoCelular}</span></>}</small>
+            </span>
+            <span className={estilos.radio} aria-hidden="true" />
+          </button>;
+        }) : cartoes.map((c) => <button key={c.id} type="button" role="radio" aria-checked={selecionada === c.id} className={estilos.cartao} disabled={desabilitado} onClick={() => aoEscolher(c.id)}>
           <LogoDaConta conta={c} tamanho={28} />
           <span className={estilos.texto}><strong>{c.nome}</strong><small>{empresa}</small></span>
         </button>)}

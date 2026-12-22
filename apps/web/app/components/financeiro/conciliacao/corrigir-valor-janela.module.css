@@ -1,0 +1,201 @@
+/* ==========================================================================
+   Financeiro · Conciliação — Corrigir valor (Figma 04E: modal 380:340429 no desktop, folha 380:340604 no celular).
+   Topo em degradê claro (o "Fundo · Formas" da Plugga a 50% sobre #E9F8F3) com o selo "Valor diferente", o título e os dois valores ligados
+   pela diferença; embaixo, "Por que o valor mudou?" em opções de escolha única, e o rodapé. Syne 600 em títulos, rótulos e botões, 400 em
+   texto; Zalando só nos valores dos dois cartões.
+   ========================================================================== */
+
+/* O modal padrão já dá o raio, a sombra e a largura; o topo recorta o fundo nos cantos de cima. */
+.janela { overflow: hidden; }
+
+/* ---------- Topo (Figma "Topo" 380:351075: 608×302, recuo 26/28/32/28, vão 18) ---------- */
+
+.topo {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 18px;
+  padding: 26px 28px 32px;
+  overflow: hidden;
+  isolation: isolate;
+  background: #e9f8f3;
+}
+
+/* "Fundo · Formas" (380:351076): 1488×957 em -440/-600 do topo, a 50%. */
+.topo::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: #eff9f9 url("/brand/shell-fundo-claro.png") -440px -600px / 1488px 957px no-repeat;
+  opacity: 0.5;
+  pointer-events: none;
+  content: "";
+}
+
+.linha { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 40px; }
+
+/* Selo "Valor diferente" (Figma 343:270599): 110×22, raio 8, ponto de 6. */
+.selo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: #b42318;
+  background: #fdecea;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.4px;
+  white-space: nowrap;
+}
+
+.selo i { flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: #e5484d; }
+
+.fechar {
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 12px;
+  color: #003333;
+  background: rgba(255, 255, 255, 0.62);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.fechar:hover { border-color: #cadcdb; background: #eff9f9; }
+.fechar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.titulo { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.icone { display: grid; flex: 0 0 52px; place-items: center; width: 52px; height: 52px; border-radius: 16px; color: #007c5f; background: #ffffff; }
+.titulos { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.titulos h2 { margin: 0; color: #003333; font-size: 24px; font-weight: 600; line-height: 28.8px; }
+.titulos p { margin: 0; overflow-wrap: anywhere; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 15.6px; }
+
+/* ---------- Valores ligados (Figma 380:351215: cartões de 214 e 215, a diferença de 123 no meio) ---------- */
+
+.valores { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; min-width: 0; }
+
+.cartao {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #ffffff;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 6px 16px rgba(0, 51, 51, 0.08);
+}
+
+/* O do banco é o que vale: borda verde de 1,5, como no Figma (215×116 contra 214×115 do Plugga OS). O navegador arredonda borda de 1,5 para 1 em tela
+   comum, então o meio ponto vai no recuo e num anel por dentro: o cartão tem o mesmo tamanho em qualquer densidade de tela. */
+.cartaoDoBanco { padding: 18.5px; border: 1px solid #00af88; box-shadow: inset 0 0 0 0.5px #00af88, 0 6px 16px rgba(0, 51, 51, 0.08); }
+
+.origem { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.origemIcone { display: grid; flex: 0 0 32px; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: #007c5f; background: #d9f2e8; }
+.origemTexto { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.origemTexto strong { color: #003333; font-size: 13px; font-weight: 600; line-height: 17.6px; white-space: nowrap; }
+.origemTexto span { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; text-overflow: ellipsis; white-space: nowrap; }
+
+.valor {
+  margin: 0;
+  color: #596e6e;
+  font-family: var(--font-display), var(--font-base), sans-serif;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 26px;
+  white-space: nowrap;
+}
+
+.valorDoBanco { color: #007c5f; }
+
+/* A diferença: uma linha de 16, o selo e outra de 16 (Figma 380:351225: 123×34). */
+.diferenca { position: relative; display: flex; align-items: center; justify-content: center; width: 123px; }
+.diferenca::before,
+.diferenca::after { flex: 0 0 16px; width: 16px; height: 2px; background: #00af88; content: ""; }
+
+.selaDaDiferenca {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: #ffffff;
+  background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 17.6px;
+  white-space: nowrap;
+}
+
+/* ---------- Corpo (Figma 380:340437: recuo 24/28/8/28, vão 12) ---------- */
+
+.corpo { display: flex; flex: 1 1 auto; flex-direction: column; gap: 12px; min-height: 0; padding: 24px 28px 8px; overflow-y: auto; }
+.corpo > * { flex-shrink: 0; }
+
+.pergunta { margin: 0; color: #003333; font-size: 16px; font-weight: 600; line-height: 21.6px; }
+
+.motivos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+
+.motivo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 8px;
+  border: 1px solid #cadcdb;
+  border-radius: 12px;
+  color: #003333;
+  background: #ffffff;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 18.9px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.motivo svg { flex: 0 0 16px; color: #596e6e; }
+.motivo:hover { border-color: #afc2c2; background: #fbfefe; }
+.motivo[data-marcado="true"],
+.motivo[data-marcado="true"]:hover { border-color: #00af88; color: #007c5f; background: #edfaf5; }
+.motivo[data-marcado="true"] svg { color: #007c5f; }
+.motivo:has(input:focus-visible) { outline: 2px solid #007c5f; outline-offset: 2px; }
+.motivo:has(input:disabled) { cursor: not-allowed; opacity: 0.6; }
+
+/* ---------- Rodapé (Figma 380:340459: recuo 16/28/20/28, vão 10) ---------- */
+
+.rodape { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; gap: 10px; padding: 16px 28px 20px; }
+
+/* ---------- Celular (Figma 380:340604: folha de 358) ---------- */
+
+@media (max-width: 640px) {
+  .topo { gap: 16px; padding: 22px 20px 24px; }
+  .topo::before { background: #eff9f9 url("/brand/fundo-claro-mobile.jpg") -16px -610px / 390px 996px no-repeat; }
+  .linha { height: 32px; }
+  .fechar { flex-basis: 32px; width: 32px; height: 32px; border-radius: 10px; }
+  .titulos h2 { font-size: 20px; line-height: 24px; }
+
+  .valores { grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
+  .cartao { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; padding: 14px; }
+  .cartaoDoBanco { padding: 14.5px; }
+  .valor { font-size: 18px; line-height: 21.2px; }
+
+  .diferenca { flex-direction: column; justify-self: center; width: auto; }
+  .diferenca::before,
+  .diferenca::after { flex-basis: 14px; width: 2px; height: 14px; }
+
+  .corpo { padding: 20px 20px 8px; }
+  .motivos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rodape { padding: 12px 20px 16px; }
+  .rodape > :last-child { flex: 1 1 auto; }
+}
+
+@media (prefers-reduced-motion: reduce) { .fechar, .motivo { transition: none; } }

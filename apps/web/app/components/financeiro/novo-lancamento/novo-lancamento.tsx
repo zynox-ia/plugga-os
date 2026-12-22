@@ -2,9 +2,9 @@
 
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { Trigger } from "@radix-ui/react-select";
-import { formasDoLancamento, type ClientesDoFinanceiroResposta, type CompanyKey, type Lancamento, type OpcoesDoFinanceiro } from "@plugga/shared";
-import { ArrowDown, ArrowUp, Banknote, Briefcase, Building2, Calendar, Check, ChevronDown, Pencil, CreditCard, FileText, FolderOpen, IdCard, MessageSquare, Plus, Tag, Upload, User, X, Zap } from "lucide-react";
-import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from "react";
+import { formasDoLancamento, type CompanyKey, type Lancamento, type OpcoesDoFinanceiro } from "@plugga/shared";
+import { ArrowDown, ArrowUp, Banknote, Briefcase, Building2, Calendar, Check, ChevronDown, Pencil, CreditCard, FileText, FolderOpen, IdCard, MessageSquare, Plus, Tag, User, Zap } from "lucide-react";
+import { useId, useState, type FormEvent } from "react";
 
 import { cobrancaExistente, competenciasParaEscolher, categoriasDaEntrada, descricaoSugerida } from "../../../lib/cobranca-manual";
 import { enviar, lerErro } from "../../../lib/clientes";
@@ -31,63 +31,14 @@ import { CampoDeData } from "../../ui/campo-de-data";
 import { maskCurrencyTyping } from "../../ui/currency-value";
 import { Select, SelectContent, SelectItem } from "../../ui/shadcn/select";
 import styles from "./novo-lancamento.module.css";
+import { NovoLancamentoDoExtrato, type DadosDoExtrato } from "./novo-lancamento-do-extrato";
+import { AreaDoComprovante, CampoDeCliente, SeloDeStatus, useDialogo, type Cliente } from "./pecas-do-novo-lancamento";
 
-type Cliente = ClientesDoFinanceiroResposta["itens"][number];
 const SEM_CENTRO = "sem-centro";
-
-const SELO: Record<StatusDoNovoLancamento, string> = { pendente: styles.seloPendente!, pago: styles.seloPago! };
 
 function Selo({ status }: { status: StatusDoNovoLancamento }) {
   const rotulo = STATUS_DO_NOVO_LANCAMENTO.find((s) => s.value === status)!.label;
-  return <span className={`${styles.selo} ${SELO[status]}`}><i aria-hidden="true" />{rotulo}</span>;
-}
-
-/** O container dos menus: eles abrem dentro do `<dialog>`, senão ficam atrás dele. */
-function useDialogo() {
-  const [dialogo, setDialogo] = useState<HTMLElement | null>(null);
-  return [dialogo, (elemento: HTMLElement | null) => setDialogo(elemento?.closest("dialog") ?? null)] as const;
-}
-
-/** Cliente: busca no cadastro do CRM (2+ letras); escolhido, o nome fica no campo e digitar de novo troca. */
-function CampoDeCliente({ id, cliente, aoEscolher, erro }: { id: string; cliente: Cliente | null; aoEscolher: (c: Cliente | null) => void; erro?: string | undefined }) {
-  const [busca, setBusca] = useState("");
-  const [achados, setAchados] = useState<Cliente[] | null>(null);
-  const [aberto, setAberto] = useState(false);
-  const [dialogo, ref] = useDialogo();
-  useEffect(() => {
-    if (cliente || busca.trim().length < 2) { setAchados(null); return; }
-    const controle = new AbortController();
-    const espera = setTimeout(async () => {
-      const r = await enviar<ClientesDoFinanceiroResposta>(`/api/financeiro/clientes?${new URLSearchParams({ busca: busca.trim() })}`, "GET", undefined, controle.signal);
-      if (r.ok) setAchados(r.dados.itens);
-    }, 250);
-    return () => { clearTimeout(espera); controle.abort(); };
-  }, [busca, cliente]);
-  const mostra = aberto && !cliente && achados !== null;
-  return <div ref={ref} className={m.campo}>
-    <label htmlFor={id}>Cliente</label>
-    <PopoverPrimitive.Root open={mostra}>
-      <PopoverPrimitive.Anchor asChild>
-        <div className={m.caixa} data-erro={erro ? "true" : undefined}>
-          <span className={m.caixaIcone} aria-hidden="true"><IdCard size={20} strokeWidth={1.3} absoluteStrokeWidth /></span>
-          <input id={id} className={m.entrada} type="text" autoComplete="off" role="combobox" aria-expanded={mostra} aria-autocomplete="list" placeholder="Buscar cliente"
-            value={cliente ? cliente.nome : busca} aria-invalid={erro ? true : undefined}
-            onFocus={() => setAberto(true)} onBlur={() => setAberto(false)}
-            onChange={(e) => { if (cliente) aoEscolher(null); setBusca(e.target.value); setAberto(true); }} />
-          {cliente ? <button type="button" className={styles.limpar} aria-label="Trocar o cliente" onClick={() => { aoEscolher(null); setBusca(""); }}><X size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button> : null}
-        </div>
-      </PopoverPrimitive.Anchor>
-      <PopoverPrimitive.Portal container={dialogo}>
-        <PopoverPrimitive.Content className={styles.painel} align="start" sideOffset={6} collisionPadding={8} onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()} aria-label="Clientes encontrados">
-          {achados?.length ? <ul>{achados.map((c) => <li key={c.id}>
-            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { aoEscolher(c); setBusca(""); setAberto(false); }}>
-              <strong>{c.nome}</strong>{c.ucs.length ? <small>{c.ucs.length === 1 ? "1 UC" : `${c.ucs.length} UCs`}</small> : null}
-            </button></li>)}</ul> : <p className={styles.vazioDoPainel}>Nenhum cliente com esse nome.</p>}
-        </PopoverPrimitive.Content>
-      </PopoverPrimitive.Portal>
-    </PopoverPrimitive.Root>
-    {erro ? <span className={m.erro} role="alert">{erro}</span> : null}
-  </div>;
+  return <SeloDeStatus rotulo={rotulo} tom={status} />;
 }
 
 /** Unidades consumidoras do cliente: várias, com a contagem no campo. */
@@ -121,35 +72,7 @@ function CampoDeUcs({ id, cliente, escolhidas, aoMudar }: { id: string; cliente:
   </div>;
 }
 
-/** A área de soltar o comprovante (PDF, JPG ou PNG até 25 MB); escolhido, mostra o nome e deixa tirar. */
-function AreaDoComprovante({ arquivo, aoEscolher, erro, obrigatorio }: { arquivo: File | null; aoEscolher: (f: File | null) => void; erro?: string | undefined; obrigatorio: boolean }) {
-  const entrada = useRef<HTMLInputElement>(null);
-  const [sobre, setSobre] = useState(false);
-  const idDoErro = useId();
-  const soltar = (e: DragEvent) => { e.preventDefault(); setSobre(false); const f = e.dataTransfer.files[0]; if (f) aoEscolher(f); };
-  return <div className={styles.comprovante}>
-    <input ref={entrada} type="file" hidden accept="application/pdf,image/jpeg,image/png" aria-label={obrigatorio ? "Comprovante (obrigatório)" : "Comprovante"} onChange={(e) => { const f = e.target.files?.[0]; if (f) aoEscolher(f); e.target.value = ""; }} />
-    <div className={styles.area} data-sobre={sobre ? "true" : undefined} data-erro={erro ? "true" : undefined}
-      onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }} onDragEnter={(e) => { e.preventDefault(); setSobre(true); }}
-      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSobre(false); }} onDrop={soltar}>
-      <button type="button" className={styles.areaBotao} onClick={() => entrada.current?.click()} aria-describedby={erro ? idDoErro : undefined}>
-        <span className={styles.areaIcone} aria-hidden="true"><Upload size={18} strokeWidth={1.5} absoluteStrokeWidth /></span>
-        <span className={styles.areaTexto}>
-          <strong><span className={styles.soDesktop}>{arquivo ? arquivo.name : "Arraste o comprovante ou clique para escolher"}</span><span className={styles.soMobile}>{arquivo ? arquivo.name : "Arraste ou escolha o comprovante"}</span></strong>
-          <small>{arquivo ? "Clique para trocar o arquivo" : "PDF, JPG ou PNG até 25 MB"}</small>
-        </span>
-      </button>
-      {arquivo ? <button type="button" className={styles.areaTirar} aria-label="Tirar o comprovante" onClick={() => aoEscolher(null)}><X size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button> : null}
-    </div>
-    {erro ? <span id={idDoErro} className={m.erro} role="alert">{erro}</span> : null}
-  </div>;
-}
-
-/**
- * Novo lançamento (Figma 01B a 01D): despesa ou receita na mesma janela. Cria pela API de cada tipo (conta a pagar ou
- * cobrança), com o responsável, e envia o comprovante, se houver, como anexo do lançamento criado.
- */
-export function NovoLancamento({ opcoes, usuario, permissao = { gerente: false, recebe: false }, podeDespesa = true, podeReceita = true, aoCancelar, aoCriar, aoAbrirExistente, edicao, clienteInicial }: {
+type PropriedadesDoNovoLancamento = {
   opcoes: OpcoesDoFinanceiro;
   usuario: { id: string; nome: string };
   /** O que a pessoa pode no "Pago"; a API confere de novo. Só na criação. */
@@ -174,7 +97,24 @@ export function NovoLancamento({ opcoes, usuario, permissao = { gerente: false, 
     aoSalvo: (lancamento: Lancamento) => void;
     aoGravouParte?: ((lancamento: Lancamento) => void) | undefined;
   };
-}) {
+  /**
+   * Novo lançamento pela linha do extrato (Figma 04D, na Conciliação): a mesma janela, já preenchida com os dados do banco (valor, dia,
+   * status, empresa e banco), travados com cadeado. Cria e concilia com a linha. Tem a sua própria criação: `aoCriar` não é usado.
+   */
+  doExtrato?: DadosDoExtrato;
+};
+
+/**
+ * Novo lançamento (Figma 01B a 01D): despesa ou receita na mesma janela. Cria pela API de cada tipo (conta a pagar ou
+ * cobrança), com o responsável, e envia o comprovante, se houver, como anexo do lançamento criado. Com `doExtrato`, é a
+ * variante da linha do extrato (`novo-lancamento-do-extrato.tsx`); sem ele, nada muda.
+ */
+export function NovoLancamento({ doExtrato, ...resto }: PropriedadesDoNovoLancamento) {
+  if (doExtrato) return <NovoLancamentoDoExtrato opcoes={resto.opcoes} usuario={resto.usuario} aoCancelar={resto.aoCancelar} {...(resto.aoAbrirExistente ? { aoAbrirExistente: resto.aoAbrirExistente } : {})} doExtrato={doExtrato} />;
+  return <NovoLancamentoComum {...resto} />;
+}
+
+function NovoLancamentoComum({ opcoes, usuario, permissao = { gerente: false, recebe: false }, podeDespesa = true, podeReceita = true, aoCancelar, aoCriar, aoAbrirExistente, edicao, clienteInicial }: Omit<PropriedadesDoNovoLancamento, "doExtrato">) {
   const hoje = hojeEmManaus();
   const id = useId();
   const [campos, setCampos] = useState<CamposDoNovoLancamento>(() => (edicao ? camposParaEdicao(edicao.lancamento) : { ...novoLancamentoVazio(hoje, usuario.id), tipo: podeDespesa && !clienteInicial ? "saida" : "entrada", ...(clienteInicial ? { clientId: clienteInicial.id, ucIds: clienteInicial.ucs.map((u) => u.id) } : {}) }));
@@ -317,7 +257,7 @@ export function NovoLancamento({ opcoes, usuario, permissao = { gerente: false, 
   const subtitulo = base ? (soValor ? `${base.codigo} · Corrigir o valor` : `${base.codigo} · ${despesa ? "Despesa" : "Receita"} da ${ROTULO_DA_EMPRESA[base.empresa]}`) : SUBTITULO_DO_TIPO[campos.tipo];
   const tituloDaJanela = edicao ? "Editar lançamento" : "Novo lançamento";
   return <ModalPadrao titulo={tituloDaJanela} subtitulo={subtitulo} icone={edicao ? Pencil : Banknote} larguraDoModal={608} larguraNoMobile={358} aoFechar={aoCancelar}
-    saidaAnimada={false} onSubmit={salvar} rotuloDoFechar="Fechar"
+    saidaAnimada={false} onSubmit={salvar} rotuloDoFechar="Fechar" rodapeCheioNoMobile={!edicao}
     rodape={<>
       <button type="button" className={m.texto} onClick={aoCancelar}>Cancelar</button>
       {edicao

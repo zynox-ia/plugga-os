@@ -16,7 +16,7 @@ export type RegistroDoPopup = { titulo: string; detalhe?: string; selo?: { texto
  * lista de registros com selo (Cadastro encontrado), Voltar neutro fora do tom perigo e ação opcional
  * (sem ação, só o Voltar). `children` entra entre os registros e as ações (campo, aviso).
  */
-export function PopupPadrao({ titulo, mensagem, tom = "perigo", icone, registros, rotuloDoVoltar = "Voltar", rotuloDaAcao, iconeDaAcao, aoConfirmar, aoVoltar, acaoDesabilitada = false, voltarEmPerigo = false, children }: {
+export function PopupPadrao({ titulo, mensagem, tom = "perigo", icone, registros, rotuloDoVoltar = "Voltar", rotuloDaAcao, iconeDaAcao, aoConfirmar, aoVoltar, acaoDesabilitada = false, voltarEmPerigo = false, mensagemCompacta = false, children }: {
   titulo: string;
   mensagem: ReactNode;
   tom?: Tom;
@@ -30,12 +30,14 @@ export function PopupPadrao({ titulo, mensagem, tom = "perigo", icone, registros
   acaoDesabilitada?: boolean;
   /** Voltar rosado (vermelho) mesmo fora do tom perigo, como em "Inativar cliente" (Figma 330:319156). */
   voltarEmPerigo?: boolean;
+  /** Título e texto a 8 px um do outro, como no "Pop-up de confirmação" (Figma 343:270594, 04F); por padrão, 12, como em "Cadastro encontrado" (328:314585). */
+  mensagemCompacta?: boolean;
   children?: ReactNode;
 }) {
   const Icone = icone ?? ICONE_DO_TOM[tom];
   const IconeDaAcao = iconeDaAcao ?? Icone;
   return <Modal rotulo={titulo} largura="estreita" className={estilos.popup} saidaAnimada={false} aoFechar={aoVoltar}>
-    <div className={estilos.corpo} data-tom={tom} data-voltar={voltarEmPerigo ? "perigo" : undefined}>
+    <div className={estilos.corpo} data-tom={tom} data-voltar={voltarEmPerigo ? "perigo" : undefined} data-mensagem={mensagemCompacta ? "compacta" : undefined}>
       <span className={estilos.icone} aria-hidden="true"><Icone size={26} strokeWidth={1.3} absoluteStrokeWidth /></span>
       <button type="button" className={estilos.fechar} aria-label="Fechar" onClick={aoVoltar}><X size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button>
       <div className={estilos.mensagem}><h2>{titulo}</h2><p>{mensagem}</p></div>
