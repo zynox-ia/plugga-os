@@ -204,6 +204,21 @@ test("layout, criação, edição e teclado persistem e ficam isolados por lead"
   await expect(revisada).toHaveAttribute("data-atividade-id", atividade.id);
 });
 
+test("o cabeçalho da ficha não muda de altura quando os dados do lead chegam", async ({ page }) => {
+  let liberar = () => {};
+  const liberado = new Promise<void>((resolver) => { liberar = resolver; });
+  await page.route(`**/api/leads/${negocios[0]!.id}`, async (rota) => { await liberado; await rota.continue(); });
+  await page.goto(`/comercial/pipelines?pipeline=${pipeline.id}&lead=${negocios[0]!.id}`);
+  const lead = page.getByRole("dialog", { name: "Detalhes do lead", exact: true });
+  await expect(lead.getByRole("heading", { name: "Carregando lead…", exact: true })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const altura = () => lead.locator("header").first().evaluate((cabecalho) => (cabecalho as HTMLElement).offsetHeight);
+  const carregando = await altura();
+  liberar();
+  await expect(lead.getByRole("heading", { name: negocios[0]!.lead.name, exact: true })).toBeVisible();
+  expect(await altura()).toBe(carregando);
+});
+
 test("conflito preserva o rascunho e não acrescenta histórico de uma edição recusada", async ({ page, request, baseURL }) => {
   const atividade = await criarAtividade(request, baseURL!, "Conferir dados DEV");
   const lead = await abrir(page, negocios[0]!);
