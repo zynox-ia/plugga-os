@@ -1,5 +1,6 @@
 import {
   formasDoLancamento,
+  type AcaoDoLancamento,
   type AnexoDoLancamento,
   type ContaCorrente,
   type EtapaDeLancamento,
@@ -101,7 +102,8 @@ export function botoesDaDespesa(l: Pick<Lancamento, "etapa" | "cancelado" | "aco
   const pode = (a: Lancamento["acoesPermitidas"][number]) => l.acoesPermitidas.includes(a);
   const editar = l.podeEditar && temOpcoes;
   return {
-    recusar: pode("cancelar") ? { rotulo: l.etapa === "aberta" ? "Recusar" : "Cancelar despesa" } : null,
+    // Na ainda não aprovada o botão é a recusa (ação própria, com motivo); na aprovada, o cancelamento.
+    recusar: pode(l.etapa === "aberta" ? "recusar" : "cancelar") ? { rotulo: l.etapa === "aberta" ? "Recusar" : "Cancelar despesa" } : null,
     editar,
     aprovar: pode("aprovar"),
     pagar: pode("registrar_pagamento"),
@@ -115,6 +117,14 @@ export function textosDaRecusa(etapa: EtapaDeLancamento): { titulo: string; acao
   return etapa === "aberta"
     ? { titulo: "Recusar esta despesa?", acao: "Recusar", acaoEmCurso: "Recusando…" }
     : { titulo: "Cancelar esta despesa?", acao: "Cancelar despesa", acaoEmCurso: "Cancelando…" };
+}
+
+/**
+ * A ação que o pop-up de recusa envia: na despesa ainda não aprovada, `recusar` (o servidor exige o motivo); na já aprovada, o `cancelar` com o motivo
+ * digitado, como sempre foi.
+ */
+export function acaoDaRecusa(etapa: EtapaDeLancamento, motivo: string): Extract<AcaoDoLancamento, { acao: "recusar" | "cancelar" }> {
+  return { acao: etapa === "aberta" ? "recusar" : "cancelar", motivo };
 }
 
 /** O motivo escrito no campo: sem espaços repetidos nem nas pontas; até 500 caracteres (o limite da API). */

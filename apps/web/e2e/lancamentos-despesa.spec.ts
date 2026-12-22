@@ -150,7 +150,10 @@ test("Recusar pede o motivo (lista com Criar motivo): sem motivo não grava; com
   await campo.fill(motivo);
   await page.getByRole("option", { name: /Criar motivo/ }).click();
   await expect(campo).toHaveValue(motivo);
+  // A janela envia a ação própria `recusar`, com o motivo (o servidor a trava; `cancelar` fica sem motivo).
+  const envio = page.waitForRequest((r) => r.method() === "POST" && /\/lancamentos\/[^/]+\/acoes$/.test(r.url()));
   await popup.getByRole("button", { name: "Recusar", exact: true }).click();
+  expect((await envio).postDataJSON()).toEqual({ acao: "recusar", motivo });
   await expect(popup).toHaveCount(0, DEPOIS);
   await expect(selo(janela, "Cancelada")).toBeVisible(DEPOIS);
   await expect(janela.getByText(motivo)).toBeVisible();
@@ -168,6 +171,27 @@ test("Recusar pede o motivo (lista com Criar motivo): sem motivo não grava; com
   await popup.getByRole("button", { name: "Recusar", exact: true }).click();
   await expect(selo(janela2, "Cancelada")).toBeVisible(DEPOIS);
   expect((await lerLancamento(page, outra.id)).marcos.cancelado?.motivo).toBe(motivo);
+});
+
+test("Recusar é uma ação do servidor que exige o motivo (400 sem ele); cancelar a despesa segue valendo sem motivo, com o texto padrão", async ({ page, baseURL }) => {
+  await bloquearTerceiros(page);
+  const l = await criarDespesa(page, baseURL!, "Recusar travado");
+  const enviar = (id: string, corpo: Record<string, unknown>) => page.request.post(`/api/financeiro/lancamentos/${id}/acoes`, { headers: origem(baseURL!), data: corpo });
+  for (const corpo of [{ acao: "recusar" }, { acao: "recusar", motivo: "" }, { acao: "recusar", motivo: "   " }]) {
+    expect((await enviar(l.id, corpo)).status(), JSON.stringify(corpo)).toBe(400);
+  }
+  expect((await lerLancamento(page, l.id)).cancelado).toBe(false);
+  // O que a pessoa pode fazer agora inclui recusar (o botão da janela depende dele).
+  expect(((await lerLancamento(page, l.id)) as unknown as { acoesPermitidas: string[] }).acoesPermitidas).toContain("recusar");
+  const recusada = await acao(page, baseURL!, l.id, { acao: "recusar", motivo: "E2E motivo travado (sintético)" });
+  expect(recusada.cancelado).toBe(true);
+  expect(recusada.marcos.cancelado?.motivo).toBe("E2E motivo travado (sintético)");
+  // Cancelar sem motivo continua aceito (é o que o Centro de custo faz) e grava o texto padrão.
+  const outra = await criarDespesa(page, baseURL!, "Cancelar sem motivo");
+  const cancelada = await acao(page, baseURL!, outra.id, { acao: "cancelar" });
+  expect(cancelada.marcos.cancelado?.motivo).toBe("Cancelada sem motivo informado.");
+  // Só a despesa se recusa: o texto padrão não vai para a lista de motivos.
+  expect((await opcoesDoFinanceiro(page)).motivosDeRecusa).not.toContain("Cancelada sem motivo informado.");
 });
 
 test("Registrar pagamento exige o comprovante; se o segundo passo falha, o arquivo já está anexado e a janela diz isso", async ({ page, baseURL }) => {

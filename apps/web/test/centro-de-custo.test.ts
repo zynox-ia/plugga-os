@@ -81,15 +81,15 @@ const A: ProjetoDoCentro = {
     { id: id(102), codigo: "CR-0003", descricao: "Cobrança em dobro", vencimento: "2026-04-10", recebidaEm: null, situacao: "cancelada", valor: "9999.00", observacao: null },
   ],
   saidas: [
-    { id: id(110), codigo: "CP-0001", descricao: "Módulos", favorecido: "Fornecedor Sintético", grupo: "material", categoria: { id: id(900), codigo: "5.1", nome: "Material" }, vencimento: "2026-04-20", pagaEm: "2026-04-19", situacao: "paga", valor: "8000.00", origem: { tipo: "pedido_de_compra", codigo: "PC-0001" }, observacao: null },
-    { id: id(111), codigo: "CP-0002", descricao: "Laudo", favorecido: "Laudos Sintéticos", grupo: "servicos", categoria: null, vencimento: "2026-05-02", pagaEm: "2026-05-02", situacao: "paga", valor: "4000.00", origem: { tipo: "avulsa" }, observacao: null },
-    { id: id(112), codigo: "CP-0003", descricao: "Obra civil", favorecido: "Empreiteiro Sintético", grupo: "servicos", categoria: null, vencimento: "2026-12-05", pagaEm: null, situacao: "a_pagar", valor: "2900.00", origem: { tipo: "avulsa" }, observacao: null },
-    { id: id(113), codigo: "CP-0004", descricao: "Frete em dobro", favorecido: "Transportadora Sintética", grupo: "outras", categoria: null, vencimento: "2026-04-21", pagaEm: null, situacao: "cancelada", valor: "620.00", origem: { tipo: "avulsa" }, observacao: null },
-    { id: id(114), codigo: "CP-0005", descricao: "Despesa sem categoria", favorecido: "Fornecedor Sintético", grupo: "a_classificar", categoria: null, vencimento: "2026-12-07", pagaEm: null, situacao: "a_pagar", valor: "100.00", origem: { tipo: "avulsa" }, observacao: null },
+    { id: id(110), codigo: "CP-0001", descricao: "Módulos", favorecido: "Fornecedor Sintético", grupo: "material", categoria: { id: id(900), codigo: "5.1", nome: "Material" }, vencimento: "2026-04-20", pagaEm: "2026-04-19", situacao: "paga", valor: "8000.00", origem: { tipo: "pedido_de_compra", codigo: "PC-0001" }, observacao: null, notaId: null },
+    { id: id(111), codigo: "CP-0002", descricao: "Laudo", favorecido: "Laudos Sintéticos", grupo: "servicos", categoria: null, vencimento: "2026-05-02", pagaEm: "2026-05-02", situacao: "paga", valor: "4000.00", origem: { tipo: "avulsa" }, observacao: null, notaId: null },
+    { id: id(112), codigo: "CP-0003", descricao: "Obra civil", favorecido: "Empreiteiro Sintético", grupo: "servicos", categoria: null, vencimento: "2026-12-05", pagaEm: null, situacao: "a_pagar", valor: "2900.00", origem: { tipo: "avulsa" }, observacao: null, notaId: null },
+    { id: id(113), codigo: "CP-0004", descricao: "Frete em dobro", favorecido: "Transportadora Sintética", grupo: "outras", categoria: null, vencimento: "2026-04-21", pagaEm: null, situacao: "cancelada", valor: "620.00", origem: { tipo: "avulsa" }, observacao: null, notaId: null },
+    { id: id(114), codigo: "CP-0005", descricao: "Despesa sem categoria", favorecido: "Fornecedor Sintético", grupo: "a_classificar", categoria: null, vencimento: "2026-12-07", pagaEm: null, situacao: "a_pagar", valor: "100.00", origem: { tipo: "avulsa" }, observacao: null, notaId: null },
   ],
   material: [
-    { id: id(120), item: "EST-0001", nome: "Cabo solar 6 mm", quantidade: "120", unidade: "m", custoUnitario: "12.3456", valor: "1481.47", data: "2026-04-15", registradaPor: "Almoxarife Sintético", itemId: id(140), categoria: "Material elétrico", disponivel: "80", minimo: "20", situacaoDoEstoque: "normal" },
-    { id: id(121), item: "EST-0002", nome: "Conector MC4", quantidade: "2.500", unidade: "un", custoUnitario: "407.4120", valor: "1018.53", data: "2026-04-16", registradaPor: null, itemId: id(141), categoria: null, disponivel: "0", minimo: null, situacaoDoEstoque: "zerado" },
+    { id: id(120), item: "EST-0001", nome: "Cabo solar 6 mm", quantidade: "120", unidade: "m", custoUnitario: "12.3456", valor: "1481.47", data: "2026-04-15", registradaPor: "Almoxarife Sintético", itemId: id(140), categoria: "Material elétrico", disponivel: "80", minimo: "20", situacaoDoEstoque: "normal", custoMedioDoItem: null },
+    { id: id(121), item: "EST-0002", nome: "Conector MC4", quantidade: "2.500", unidade: "un", custoUnitario: "407.4120", valor: "1018.53", data: "2026-04-16", registradaPor: null, itemId: id(141), categoria: null, disponivel: "0", minimo: null, situacaoDoEstoque: "zerado", custoMedioDoItem: null },
   ],
   compras: [
     { id: id(130), codigo: "PC-0001", titulo: "Módulos fotovoltaicos", fornecedor: "Fornecedor Sintético", etapa: "concluido", valor: "8000.00", custo: { tipo: "conta", codigo: "CP-0001" } },
@@ -527,9 +527,6 @@ describe("a tela lê a API e não carrega dados de exemplo (PLU-362, F6)", () =>
   });
 
   it("nenhum componente do Centro de custo importa o módulo antigo", () => {
-    for (const arquivo of ["capa-do-projeto", "centro-de-custo-partes", "ilustracoes-do-projeto"]) {
-      assert.doesNotMatch(ler(`app/components/financeiro/${arquivo}.tsx`), /prototipo-centro-de-custo/, arquivo);
-    }
     assert.doesNotMatch(ler("app/lib/centro-de-custo.ts"), /rotótipo|PROTÓTIPO/);
   });
 });

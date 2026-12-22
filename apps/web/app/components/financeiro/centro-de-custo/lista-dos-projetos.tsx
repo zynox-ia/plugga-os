@@ -76,19 +76,22 @@ export function ListaDosProjetos({ projetos, total, pagina, paginas, tamanho, fi
         </div>
         <div role="cell" className={estilos.colSituacao}><SeloDaSituacao situacao={p.situacao} /></div>
         <div role="cell" className={estilos.celulaDoResultado}>
-          <div className={estilos.barra}>
-            {parado
-              ? <span className={estilos.valores}><span className={estilos.semMovimento}>Sem movimento</span></span>
-              : <span className={estilos.valores}>
-                <span className={estilos.gasto}><ArrowUp size={14} {...ICONE} />{valorDoCentro(r.gasto)}</span>
-                <span className={estilos.recebido}><ArrowDown size={14} {...ICONE} />{valorDoCentro(r.recebido)}</span>
-              </span>}
-            <RiscosDoResultado resumo={r} />
-          </div>
-          <div className={estilos.selo}>
-            <SeloDoResultado centavos={r.resultado} semMovimento={parado} />
-            {acima ? <span className={estilos.acimaNoDesktop}><AvisoAcimaDoOrcamento /></span> : null}
-          </div>
+          {/* Sem movimento a linha fica limpa: um traço discreto e o texto, sem riscos apagados nem selo de resultado. */}
+          {parado
+            ? <div className={estilos.barra}><span className={estilos.vazioDoMovimento}><span className={estilos.traco} aria-hidden="true" />Sem movimento</span></div>
+            : <>
+              <div className={estilos.barra}>
+                <span className={estilos.valores}>
+                  <span className={estilos.gasto}><ArrowUp size={14} {...ICONE} />{valorDoCentro(r.gasto)}</span>
+                  <span className={estilos.recebido}><ArrowDown size={14} {...ICONE} />{valorDoCentro(r.recebido)}</span>
+                </span>
+                <RiscosDoResultado resumo={r} />
+              </div>
+              <div className={estilos.selo}>
+                <SeloDoResultado centavos={r.resultado} semMovimento={false} />
+                {acima ? <span className={estilos.acimaNoDesktop}><AvisoAcimaDoOrcamento /></span> : null}
+              </div>
+            </>}
         </div>
         <div role="cell" className={estilos.colAcoes}><AcoesDoProjeto projeto={p} acoes={acoes} /></div>
       </div>;

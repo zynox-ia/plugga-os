@@ -76,7 +76,7 @@ const UNIDADE_POR_EXTENSO: Readonly<Record<string, string>> = {
   l: "litro",
 };
 
-/** "R$ 7,50 por metro": o custo de cada unidade no dia da saída (até 4 casas, sem arredondar o que a API guardou). */
+/** "R$ 7,50 por metro": o custo médio de cada unidade do que saiu para o projeto (até 4 casas, sem arredondar o que a API guardou). */
 export function custoPorUnidade(material: Pick<MaterialDoProjeto, "custoUnitario" | "unidade">): string {
   const custo = Number(material.custoUnitario);
   if (!(custo > 0)) return "Sem custo registrado";
@@ -87,19 +87,19 @@ export function custoPorUnidade(material: Pick<MaterialDoProjeto, "custoUnitario
 /** "EST-0021 · Cabo solar 6 mm²": o subtítulo das janelas do material. */
 export const subtituloDoMaterial = (material: Pick<MaterialDoProjeto, "item" | "nome">): string => `${material.item} · ${material.nome}`;
 
-/** A quantidade devolvida digitada: maior que zero, até 3 casas e não passa do que saiu para o projeto. */
+/** A quantidade devolvida digitada: maior que zero, até 3 casas e não passa do que o projeto usa (o que saiu para ele menos o que já voltou). */
 export function quantidadeDaDevolucao(texto: string, material: Pick<MaterialDoProjeto, "quantidade" | "unidade">): { quantidade: string | null; erro: string | null } {
   if (!texto.trim()) return { quantidade: null, erro: "informe a quantidade devolvida." };
   const quantidade = quantidadeDigitada(texto);
   if (!quantidade) return { quantidade: null, erro: "informe a quantidade, como 50 ou 12,5." };
-  if (Number(quantidade) > Number(material.quantidade)) return { quantidade: null, erro: `não passa de ${qtd(material.quantidade, material.unidade)}, o que saiu para o projeto.` };
+  if (Number(quantidade) > Number(material.quantidade)) return { quantidade: null, erro: `não passa de ${qtd(material.quantidade, material.unidade)}, o que o projeto usa.` };
   return { quantidade, erro: null };
 }
 
 const arredonda = (n: number): number => Math.round(n * 1000) / 1000;
 
 /**
- * "Fica no projeto" e "Fica no estoque" depois da devolução, calculados ao digitar: o que saiu para o projeto menos o devolvido, e o disponível do
+ * "Fica no projeto" e "Fica no estoque" depois da devolução, calculados ao digitar: o que o projeto usa menos o devolvido, e o disponível do
  * estoque mais o devolvido. Com o campo vazio mostra como está hoje; com uma quantidade que não vale, travessão.
  */
 export function depoisDaDevolucao(material: Pick<MaterialDoProjeto, "quantidade" | "disponivel" | "unidade">, textoDaQuantidade: string): { noProjeto: string; noEstoque: string } {
@@ -113,15 +113,20 @@ export function depoisDaDevolucao(material: Pick<MaterialDoProjeto, "quantidade"
   };
 }
 
-/** O custo da entrada de devolução: o do dia da saída, com 2 casas (é o que a API aceita); nulo quando o material saiu sem custo. */
-export function custoDaDevolucao(material: Pick<MaterialDoProjeto, "custoUnitario">): string | null {
-  const custo = Number(material.custoUnitario).toFixed(2);
-  return Number(custo) > 0 ? custo : null;
+/**
+ * A devolução volta pelo custo médio do item, que a API usa sozinha: a janela só pede o custo quando o item nunca teve um (sem custo médio, a
+ * API não tem de onde tirar).
+ */
+export function pedeOCustoDaDevolucao(material: Pick<MaterialDoProjeto, "custoMedioDoItem">): boolean {
+  return !(Number(material.custoMedioDoItem) > 0);
 }
 
-/** A entrada de origem "devolução" que a API registra no estoque (`POST /suprimentos/estoque/movimentacoes`). */
+/**
+ * A entrada de origem "devolução" ligada ao projeto, que a API registra no estoque (`POST /suprimentos/estoque/movimentacoes`) e que abate o
+ * material do projeto. O custo só vai quando o item nunca teve custo médio (`pedeOCustoDaDevolucao`).
+ */
 export function corpoDaDevolucao(
-  c: { material: Pick<MaterialDoProjeto, "itemId" | "quantidade" | "unidade" | "custoUnitario">; quantidade: string; data: string; observacao: string },
+  c: { material: Pick<MaterialDoProjeto, "itemId" | "quantidade" | "unidade" | "custoMedioDoItem">; projetoId: string; quantidade: string; data: string; observacao: string; custo?: string },
   hoje: string,
 ): Validado<Extract<RegistrarMovimentacao, { tipo: "entrada" }>> {
   const porCampo: Record<string, string> = {};
@@ -131,12 +136,13 @@ export function corpoDaDevolucao(
   else if (c.data > hoje) porCampo.data = "o dia não pode ser futuro.";
   const observacao = c.observacao.trim();
   if (observacao.length > 1000) porCampo.observacao = "use até 1.000 caracteres.";
-  const custo = custoDaDevolucao(c.material);
-  if (!custo) porCampo.geral = "Este material saiu do estoque sem custo registrado, e o estoque não aceita entrada sem custo.";
-  if (Object.keys(porCampo).length || !quantidade || !custo) return { porCampo };
+  const pedeCusto = pedeOCustoDaDevolucao(c.material);
+  const custo = pedeCusto ? decimalDigitado(c.custo ?? "") : null;
+  if (pedeCusto && (!custo || Number(custo) <= 0)) porCampo.custoUnitario = "informe o custo unitário: este item nunca teve custo no estoque.";
+  if (Object.keys(porCampo).length || !quantidade) return { porCampo };
   return {
     porCampo,
-    corpo: { tipo: "entrada", itemId: c.material.itemId, data: c.data, quantidade, custoUnitario: custo, origem: { tipo: "devolucao" }, ...(observacao ? { observacao } : {}) },
+    corpo: { tipo: "entrada", itemId: c.material.itemId, data: c.data, quantidade, ...(custo ? { custoUnitario: custo } : {}), origem: { tipo: "devolucao", obraId: c.projetoId }, ...(observacao ? { observacao } : {}) },
   };
 }
 

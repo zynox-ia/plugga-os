@@ -9,6 +9,7 @@ import {
   anexoNovo,
   arquivosAtuais,
   bancoDoLancamento,
+  acaoDaRecusa,
   botoesDaDespesa,
   contasParaPagar,
   dataPorExtensoCurta,
@@ -42,7 +43,7 @@ function despesa(extra: Partial<Lancamento> = {}): Lancamento {
     liquidadoEm: null, anexos: 0, comprovante: null, origem: { tipo: "avulsa", pedidoDeCompra: null }, createdAt: "2026-12-20T10:00:00.000Z", forma: "boleto",
     observacao: null,
     marcos: { criado: { por: null, em: "2026-12-20T10:00:00.000Z" }, aprovado: null, pago: null, recebido: null, conciliado: null, cancelado: null },
-    acoesPermitidas: ["aprovar", "cancelar", "corrigir_valor"], podeEditar: true, podeEditarProjeto: true, updatedAt: "2026-12-20T10:00:00.000Z",
+    acoesPermitidas: ["aprovar", "cancelar", "recusar", "corrigir_valor"], podeEditar: true, podeEditarProjeto: true, updatedAt: "2026-12-20T10:00:00.000Z",
     arquivos: [], comprovanteAtual: null, linhaDoTempo: [], nf: null, envio: null, cobrancas: [], ucs: [], pendencias: [],
     ...extra,
   } as Lancamento;
@@ -103,14 +104,14 @@ describe("janela da despesa: quais botões aparecem", () => {
   });
 
   it("para aprovar, quem não é Gerente não vê Aprovar", () => {
-    const b = botoesDaDespesa(despesa({ acoesPermitidas: ["cancelar", "corrigir_valor"] }), true);
+    const b = botoesDaDespesa(despesa({ acoesPermitidas: ["cancelar", "recusar", "corrigir_valor"] }), true);
     assert.equal(b.aprovar, false);
     assert.equal(b.recusar?.rotulo, "Recusar");
     assert.equal(b.editar, true);
   });
 
   it("aprovada: Registrar pagamento e Editar; a Gerente também cancela", () => {
-    const gerente = botoesDaDespesa(despesa({ etapa: "aprovada", acoesPermitidas: ["cancelar", "corrigir_valor", "registrar_pagamento"] }), true);
+    const gerente = botoesDaDespesa(despesa({ etapa: "aprovada", acoesPermitidas: ["cancelar", "recusar", "corrigir_valor", "registrar_pagamento"] }), true);
     assert.equal(gerente.pagar, true);
     assert.deepEqual(gerente.recusar, { rotulo: "Cancelar despesa" });
     const membro = botoesDaDespesa(despesa({ etapa: "aprovada", acoesPermitidas: ["registrar_pagamento"] }), true);
@@ -138,6 +139,15 @@ describe("recusar despesa", () => {
   it("os textos mudam na despesa já aprovada", () => {
     assert.equal(textosDaRecusa("aberta").titulo, "Recusar esta despesa?");
     assert.equal(textosDaRecusa("aprovada").titulo, "Cancelar esta despesa?");
+  });
+
+  it("a recusa da despesa por aprovar envia `recusar`, com o motivo; na já aprovada segue o cancelar com o motivo", () => {
+    assert.deepEqual(acaoDaRecusa("aberta", "Valor acima do orçado"), { acao: "recusar", motivo: "Valor acima do orçado" });
+    assert.deepEqual(acaoDaRecusa("aprovada", "Duplicada"), { acao: "cancelar", motivo: "Duplicada" });
+    // O botão Recusar só vale com a ação `recusar` na despesa por aprovar (o `cancelar` sozinho não basta), e Cancelar despesa com o `cancelar` na aprovada.
+    assert.equal(botoesDaDespesa(despesa({ acoesPermitidas: ["aprovar", "cancelar"] }), true).recusar, null);
+    assert.deepEqual(botoesDaDespesa(despesa({ etapa: "aprovada", acoesPermitidas: ["cancelar", "recusar"] }), true).recusar, { rotulo: "Cancelar despesa" });
+    assert.equal(botoesDaDespesa(despesa({ etapa: "aprovada", acoesPermitidas: ["recusar"] }), true).recusar, null);
   });
 
   it("o motivo é obrigatório, sem espaços repetidos e de até 500 caracteres", () => {

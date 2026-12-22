@@ -16,7 +16,7 @@ import {
   corpoDaDevolucao,
   corpoDoPedido,
   CORPO_DO_CANCELAMENTO,
-  custoDaDevolucao,
+  pedeOCustoDaDevolucao,
   custoPorUnidade,
   depoisDaDevolucao,
   diasDoPrazoDigitados,
@@ -43,13 +43,14 @@ const ITEM = "44444444-4444-4444-8444-444444444444";
 const PESSOA = "55555555-5555-4555-8555-555555555555";
 const HOJE = "2026-12-21";
 
-const material = (extra: Partial<MaterialDoProjeto> = {}): Pick<MaterialDoProjeto, "itemId" | "item" | "nome" | "quantidade" | "unidade" | "custoUnitario" | "disponivel" | "minimo"> => ({
+const material = (extra: Partial<MaterialDoProjeto> = {}): Pick<MaterialDoProjeto, "itemId" | "item" | "nome" | "quantidade" | "unidade" | "custoUnitario" | "custoMedioDoItem" | "disponivel" | "minimo"> => ({
   itemId: ITEM,
   item: "E2E-0021",
   nome: "E2E Cabo",
   quantidade: "800",
   unidade: "m",
   custoUnitario: "7.5000",
+  custoMedioDoItem: "8.2",
   disponivel: "1250",
   minimo: "20",
   ...extra,
@@ -77,7 +78,7 @@ describe("Devolver ao estoque (06M)", () => {
     assert.match(quantidadeDaDevolucao("abc", m).erro ?? "", /informe a quantidade, como/);
     assert.match(quantidadeDaDevolucao("0", m).erro ?? "", /informe a quantidade, como/);
     assert.match(quantidadeDaDevolucao("1,2345", m).erro ?? "", /informe a quantidade, como/);
-    assert.equal(quantidadeDaDevolucao("800,1", m).erro, "não passa de 800 m, o que saiu para o projeto.");
+    assert.equal(quantidadeDaDevolucao("800,1", m).erro, "não passa de 800 m, o que o projeto usa.");
     assert.deepEqual(quantidadeDaDevolucao("800", m), { quantidade: "800", erro: null });
     assert.deepEqual(quantidadeDaDevolucao("12,5", m), { quantidade: "12.5", erro: null });
     assert.deepEqual(quantidadeDaDevolucao("50", m), { quantidade: "50", erro: null });
@@ -98,31 +99,43 @@ describe("Devolver ao estoque (06M)", () => {
     assert.deepEqual(depoisDaDevolucao(material({ quantidade: "0.3", disponivel: "0.1" }), "0,2"), { noProjeto: "0,1 m", noEstoque: "0,3 m" });
   });
 
-  it("devolve o custo do dia da saída com 2 casas e recusa o material sem custo", () => {
-    assert.equal(custoDaDevolucao(material()), "7.50");
-    assert.equal(custoDaDevolucao(material({ custoUnitario: "7.5432" })), "7.54");
-    assert.equal(custoDaDevolucao(material({ custoUnitario: "0.0000" })), null);
-    assert.equal(custoDaDevolucao(material({ custoUnitario: "0.0040" })), null);
+  it("só pede o custo da devolução quando o item nunca teve custo médio", () => {
+    assert.equal(pedeOCustoDaDevolucao(material()), false);
+    assert.equal(pedeOCustoDaDevolucao(material({ custoMedioDoItem: null })), true);
+    assert.equal(pedeOCustoDaDevolucao(material({ custoMedioDoItem: "0" })), true);
   });
 
-  it("monta a entrada de origem devolução, sem observação quando vazia", () => {
-    const { corpo, porCampo } = corpoDaDevolucao({ material: material(), quantidade: "50", data: "2026-12-20", observacao: "  " }, HOJE);
+  it("monta a entrada de origem devolução ligada ao projeto, sem custo (a API usa o custo médio do item) e sem observação quando vazia", () => {
+    const { corpo, porCampo } = corpoDaDevolucao({ material: material(), projetoId: OBRA, quantidade: "50", data: "2026-12-20", observacao: "  " }, HOJE);
     assert.deepEqual(porCampo, {});
-    assert.deepEqual(corpo, { tipo: "entrada", itemId: ITEM, data: "2026-12-20", quantidade: "50", custoUnitario: "7.50", origem: { tipo: "devolucao" } });
-    const com = corpoDaDevolucao({ material: material(), quantidade: "12,5", data: HOJE, observacao: " Sobra da instalação " }, HOJE);
+    assert.deepEqual(corpo, { tipo: "entrada", itemId: ITEM, data: "2026-12-20", quantidade: "50", origem: { tipo: "devolucao", obraId: OBRA } });
+    const com = corpoDaDevolucao({ material: material(), projetoId: OBRA, quantidade: "12,5", data: HOJE, observacao: " Sobra da instalação " }, HOJE);
     assert.equal(com.corpo?.observacao, "Sobra da instalação");
     assert.equal(com.corpo?.quantidade, "12.5");
+    // O custo digitado não vai quando o item tem custo médio.
+    assert.equal(corpoDaDevolucao({ material: material(), projetoId: OBRA, quantidade: "1", data: HOJE, observacao: "", custo: "99,00" }, HOJE).corpo?.custoUnitario, undefined);
+  });
+
+  it("item sem custo médio: a janela pede o custo e o corpo o leva; sem ele, o campo é apontado", () => {
+    const semCusto = material({ custoMedioDoItem: null });
+    const sem = corpoDaDevolucao({ material: semCusto, projetoId: OBRA, quantidade: "5", data: HOJE, observacao: "" }, HOJE);
+    assert.equal(sem.corpo, undefined);
+    assert.match(sem.porCampo.custoUnitario ?? "", /nunca teve custo/);
+    assert.equal(corpoDaDevolucao({ material: semCusto, projetoId: OBRA, quantidade: "5", data: HOJE, observacao: "", custo: "0,00" }, HOJE).porCampo.custoUnitario !== undefined, true);
+    const com = corpoDaDevolucao({ material: semCusto, projetoId: OBRA, quantidade: "5", data: HOJE, observacao: "", custo: "1.234,50" }, HOJE);
+    assert.deepEqual(com.porCampo, {});
+    assert.deepEqual(com.corpo, { tipo: "entrada", itemId: ITEM, data: HOJE, quantidade: "5", custoUnitario: "1234.50", origem: { tipo: "devolucao", obraId: OBRA } });
   });
 
   it("aponta cada campo que não vale", () => {
     const m = material();
-    assert.match(corpoDaDevolucao({ material: m, quantidade: "", data: HOJE, observacao: "" }, HOJE).porCampo.quantidade ?? "", /informe a quantidade devolvida/);
-    assert.equal(corpoDaDevolucao({ material: m, quantidade: "5", data: "", observacao: "" }, HOJE).porCampo.data, "informe o dia da devolução (dd/mm/aaaa).");
-    assert.equal(corpoDaDevolucao({ material: m, quantidade: "5", data: "2026-12-22", observacao: "" }, HOJE).porCampo.data, "o dia não pode ser futuro.");
-    assert.equal(corpoDaDevolucao({ material: m, quantidade: "5", data: HOJE, observacao: "x".repeat(1001) }, HOJE).porCampo.observacao, "use até 1.000 caracteres.");
-    const semCusto = corpoDaDevolucao({ material: material({ custoUnitario: "0.0000" }), quantidade: "5", data: HOJE, observacao: "" }, HOJE);
-    assert.equal(semCusto.corpo, undefined);
-    assert.match(semCusto.porCampo.geral ?? "", /sem custo registrado/);
+    const c = { projetoId: OBRA, observacao: "" };
+    assert.match(corpoDaDevolucao({ material: m, ...c, quantidade: "", data: HOJE }, HOJE).porCampo.quantidade ?? "", /informe a quantidade devolvida/);
+    assert.equal(corpoDaDevolucao({ material: m, ...c, quantidade: "5", data: "" }, HOJE).porCampo.data, "informe o dia da devolução (dd/mm/aaaa).");
+    assert.equal(corpoDaDevolucao({ material: m, ...c, quantidade: "5", data: "2026-12-22" }, HOJE).porCampo.data, "o dia não pode ser futuro.");
+    assert.equal(corpoDaDevolucao({ material: m, projetoId: OBRA, quantidade: "5", data: HOJE, observacao: "x".repeat(1001) }, HOJE).porCampo.observacao, "use até 1.000 caracteres.");
+    // Acima do que o projeto usa (800 m): a conferência é da janela e da API.
+    assert.equal(corpoDaDevolucao({ material: m, ...c, quantidade: "800,5", data: HOJE }, HOJE).porCampo.quantidade, "não passa de 800 m, o que o projeto usa.");
   });
 
   it("escreve o subtítulo e o aviso", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { alcancaDepartamento, type CompanyKey, type Lancamento, type ListaDasNotas, type OpcoesDeCompraResposta, type PedidoDeCompra } from "@plugga/shared";
+import { alcancaDepartamento, type CompanyKey, type Lancamento, type OpcoesDeCompraResposta, type PedidoDeCompra } from "@plugga/shared";
 import { useEffect, useRef, useState } from "react";
 
 import { enviar } from "../../../lib/clientes";
@@ -18,14 +18,12 @@ import { useOpcoesDoFinanceiro } from "../use-opcoes-do-financeiro";
 import type { AvisoDaAba } from "./aba-de-contas";
 import { nomeDoArquivoBaixado } from "./detalhes-do-projeto";
 
-const PAGINA_DAS_NOTAS = 500;
-const PAGINAS_PROCURADAS = 4;
-
 /**
- * Acha a nota fiscal de um lançamento. A cobrança (entrada) traz o `notaId` na ficha; a conta a pagar (saída) não, então a nota é procurada
- * entre as notas recebidas da empresa pelo vínculo com o lançamento. Devolve o id da nota, ou o motivo de não haver.
+ * Acha a nota fiscal de um lançamento. A conta a pagar (saída) traz o `notaId` da nota viva na ficha do projeto (nulo sem nota); a cobrança
+ * (entrada) traz o `notaId` na ficha do lançamento, que também diz se a nota é de antes do cadastro de Notas fiscais. Devolve o id da nota,
+ * ou o motivo de não haver.
  */
-export async function acharNotaDoLancamento(lancamentoId: string, lado: "entrada" | "saida", empresa: CompanyKey): Promise<{ ok: true; notaId: string } | { ok: false; mensagem: string }> {
+export async function acharNotaDoLancamento(lancamentoId: string, lado: "entrada" | "saida", notaDaConta: string | null): Promise<{ ok: true; notaId: string } | { ok: false; mensagem: string }> {
   if (lado === "entrada") {
     const r = await lerLancamento(lancamentoId);
     if (!r.ok) return { ok: false, mensagem: r.erro.mensagem };
@@ -33,15 +31,7 @@ export async function acharNotaDoLancamento(lancamentoId: string, lado: "entrada
     if (nf?.notaId) return { ok: true, notaId: nf.notaId };
     return { ok: false, mensagem: nf?.legado ? "A nota desta cobrança é de antes do cadastro de Notas fiscais e não tem registro para abrir." : "Esta cobrança ainda não tem nota fiscal." };
   }
-  for (let pagina = 0; pagina < PAGINAS_PROCURADAS; pagina++) {
-    const consulta = new URLSearchParams({ lado: "saida", empresa, limite: String(PAGINA_DAS_NOTAS), deslocamento: String(pagina * PAGINA_DAS_NOTAS) });
-    const r = await enviar<ListaDasNotas>(`/api/financeiro/notas-fiscais?${consulta.toString()}`, "GET");
-    if (!r.ok) return { ok: false, mensagem: r.erro.mensagem };
-    const nota = r.dados.itens.find((n) => n.lancamento?.id === lancamentoId && n.estado !== "cancelada");
-    if (nota) return { ok: true, notaId: nota.id };
-    if ((pagina + 1) * PAGINA_DAS_NOTAS >= r.dados.total) break;
-  }
-  return { ok: false, mensagem: "Esta conta ainda não tem nota fiscal vinculada." };
+  return notaDaConta ? { ok: true, notaId: notaDaConta } : { ok: false, mensagem: "Esta conta ainda não tem nota fiscal vinculada." };
 }
 
 /** Baixa o comprovante atual do lançamento (`GET /financeiro/lancamentos/:id/anexos/:anexoId`). Devolve o problema em texto, ou nulo. */
@@ -66,10 +56,11 @@ type SubJanelaDaNota = null | { tipo: "editar" | "cancelar" | "vincular"; nota: 
  * "Ver nota fiscal": acha a nota da conta e abre a mesma janela de Detalhes da nota do módulo Notas fiscais, com Editar, Cancelar e Vincular
  * levando às janelas de lá. Depois de gravar, avisa e fecha tudo.
  */
-export function JanelaDaNotaDaConta({ lancamentoId, lado, empresa, aoFechar, aoConcluido, aoAvisar }: {
+export function JanelaDaNotaDaConta({ lancamentoId, lado, notaDaConta, aoFechar, aoConcluido, aoAvisar }: {
   lancamentoId: string;
   lado: "entrada" | "saida";
-  empresa: CompanyKey;
+  /** O id da nota viva da conta a pagar, que a ficha do projeto traz (nulo sem nota); a cobrança o lê da ficha do lançamento. */
+  notaDaConta: string | null;
   aoFechar: () => void;
   aoConcluido: (mensagem: string) => void;
   aoAvisar: (aviso: AvisoDaAba) => void;
@@ -80,7 +71,7 @@ export function JanelaDaNotaDaConta({ lancamentoId, lado, empresa, aoFechar, aoC
 
   useEffect(() => {
     let vivo = true;
-    void acharNotaDoLancamento(lancamentoId, lado, empresa).then((r) => {
+    void acharNotaDoLancamento(lancamentoId, lado, notaDaConta).then((r) => {
       if (!vivo || fechou.current) return;
       if (r.ok) { setNotaId(r.notaId); return; }
       fechou.current = true;

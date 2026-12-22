@@ -38,12 +38,12 @@ const entrada = (n: number, valor: string, situacao: EntradaDoProjeto["situacao"
 
 const saida = (n: number, valor: string, situacao: SaidaDoProjeto["situacao"], vencimento: string, grupo: SaidaDoProjeto["grupo"] = "material"): SaidaDoProjeto => ({
   id: id(n), codigo: `CP-${String(n).padStart(4, "0")}`, descricao: `Conta ${n}`, favorecido: "Fornecedor", grupo, categoria: grupo === "a_classificar" ? null : { id: id(900 + n), codigo: "1.1", nome: "Categoria" },
-  vencimento, pagaEm: situacao === "paga" ? vencimento : null, situacao, valor, origem: { tipo: "avulsa" }, observacao: null,
+  vencimento, pagaEm: situacao === "paga" ? vencimento : null, situacao, valor, origem: { tipo: "avulsa" }, observacao: null, notaId: null,
 });
 
 const material = (n: number, itemId: number, nome: string, valor: string): MaterialDoProjeto => ({
   id: id(n), item: `EST-${itemId}`, nome, quantidade: "10", unidade: "un", custoUnitario: "1", valor, data: "2026-11-14", registradaPor: null, itemId: id(500 + itemId),
-  categoria: null, disponivel: "5", minimo: null, situacaoDoEstoque: "normal",
+  categoria: null, disponivel: "5", minimo: null, situacaoDoEstoque: "normal", custoMedioDoItem: "1",
 });
 
 const compra = (n: number, etapa: CompraDoProjeto["etapa"], valor: string | null): CompraDoProjeto => ({ id: id(n), codigo: `PC-${n}`, titulo: `Pedido ${n}`, fornecedor: null, etapa, valor, custo: { tipo: "ainda_sem_conta" } });

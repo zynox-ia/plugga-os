@@ -6,23 +6,25 @@ import { useId, useState, type FormEvent } from "react";
 
 import { enviar } from "../../../../lib/clientes";
 import { hojeEmManaus } from "../../../../lib/compras";
-import { avisoDaDevolucao, comInicialMaiuscula, corpoDaDevolucao, custoPorUnidade, depoisDaDevolucao, errosDaApi, subtituloDoMaterial } from "../../../../lib/centro-de-custo-janelas";
+import { avisoDaDevolucao, comInicialMaiuscula, corpoDaDevolucao, custoPorUnidade, depoisDaDevolucao, errosDaApi, pedeOCustoDaDevolucao, subtituloDoMaterial } from "../../../../lib/centro-de-custo-janelas";
 import { qtd } from "../../../../lib/estoque";
 import { semOCampo } from "../../../../lib/lancamentos-receita";
 import { CampoDeTexto, estilosDoModal as m, ModalPadrao } from "../../../clientes/base/modal-padrao";
 import { CampoDeData } from "../../../ui/campo-de-data";
 import estilos from "./janelas.module.css";
-import { CampoComUnidade, ResumoDaJanela } from "./pecas-das-janelas";
+import { CampoComUnidade, CampoDeDinheiro, ResumoDaJanela } from "./pecas-das-janelas";
 
 /**
- * Devolver ao estoque (Figma 06M, desktop 395:53919 e celular 395:54510): o que saiu do estoque para o projeto, a quantidade devolvida (não passa do
- * que saiu), o dia (não futuro) e a observação. "Fica no projeto" e "Fica no estoque" se calculam ao digitar. Grava uma entrada de origem
- * "devolução" no estoque, com o custo do dia da saída. Em sucesso chama `aoConcluido` com o aviso e fecha.
+ * Devolver ao estoque (Figma 06M, desktop 395:53919 e celular 395:54510): o que o projeto usa do item (o que saiu do estoque para ele menos o que já
+ * voltou), a quantidade devolvida (não passa disso), o dia (não futuro) e a observação. "Fica no projeto" e "Fica no estoque" se calculam ao digitar.
+ * Grava uma entrada de origem "devolução" ligada ao projeto: o estoque a recebe pelo custo médio do item e o material do projeto é abatido. Só quando
+ * o item nunca teve custo a janela pede o custo unitário (não está no Figma: é a exceção). Em sucesso chama `aoConcluido` com o aviso e fecha.
  *
  * `projetoNome` não aparece na janela (o Figma mostra o item no subtítulo); fica na assinatura combinada com a ficha do projeto.
  */
-export function DevolverAoEstoqueJanela({ material, aoFechar, aoConcluido }: {
+export function DevolverAoEstoqueJanela({ material, projetoId, aoFechar, aoConcluido }: {
   material: MaterialDoProjeto;
+  projetoId: string;
   projetoNome: string;
   aoFechar: () => void;
   aoConcluido: (mensagem: string) => void;
@@ -32,6 +34,8 @@ export function DevolverAoEstoqueJanela({ material, aoFechar, aoConcluido }: {
   const [quantidade, setQuantidade] = useState("");
   const [data, setData] = useState(hoje);
   const [observacao, setObservacao] = useState("");
+  const [custo, setCusto] = useState("");
+  const pedeCusto = pedeOCustoDaDevolucao(material);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [falha, setFalha] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -41,14 +45,14 @@ export function DevolverAoEstoqueJanela({ material, aoFechar, aoConcluido }: {
   async function devolver(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     if (enviando) return;
-    const { corpo, porCampo } = corpoDaDevolucao({ material, quantidade, data, observacao }, hoje);
+    const { corpo, porCampo } = corpoDaDevolucao({ material, projetoId, quantidade, data, observacao, custo }, hoje);
     setErros(porCampo); setFalha(porCampo.geral ?? null);
     if (!corpo) return;
     setEnviando(true);
     const r = await enviar<Movimentacao>("/api/suprimentos/estoque/movimentacoes", "POST", corpo);
     setEnviando(false);
     if (r.ok) { aoConcluido(avisoDaDevolucao(material, corpo.quantidade, material.unidade)); aoFechar(); return; }
-    const { porCampo: dosCampos, geral } = errosDaApi(r.erro, ["quantidade", "data", "observacao"]);
+    const { porCampo: dosCampos, geral } = errosDaApi(r.erro, ["quantidade", "data", "observacao", "custoUnitario"]);
     setErros(dosCampos); setFalha(geral);
   }
 
@@ -76,6 +80,8 @@ export function DevolverAoEstoqueJanela({ material, aoFechar, aoConcluido }: {
           {erros.data ? <span className={m.erro} role="alert">{comInicialMaiuscula(erros.data)}</span> : null}
         </div>
       </div>
+      {pedeCusto ? <CampoDeDinheiro id={`${id}-custo`} rotulo={`Custo por ${material.unidade}`} valor={custo} aoMudar={(v) => { setCusto(v); limpar("custoUnitario"); }}
+        erro={erros.custoUnitario ? comInicialMaiuscula(erros.custoUnitario) : null} desabilitado={enviando} /> : null}
       <CampoDeTexto id={`${id}-observacao`} rotulo="Observação" icone={MessageSquare} value={observacao} maxLength={1000} autoComplete="off" placeholder="Opcional" disabled={enviando}
         erro={erros.observacao ? comInicialMaiuscula(erros.observacao) : null} onChange={(e) => { setObservacao(e.target.value); limpar("observacao"); }} />
       <div className={estilos.depois} aria-live="polite">

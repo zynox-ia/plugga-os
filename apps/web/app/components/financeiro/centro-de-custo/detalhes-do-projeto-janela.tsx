@@ -247,7 +247,7 @@ export function DetalhesDoProjetoJanela({ projetoId, abaInicial = "visao-geral",
       case "lancamento":
         return <JanelaDeLancamentoDoProjeto key={`${janela.id}-${janela.modo}`} id={janela.id} modo={janela.modo} aoFechar={fechouJanela} aoConcluido={concluiu} aoAtualizou={atualizou} aoAvisar={setAviso} />;
       case "nota":
-        return <JanelaDaNotaDaConta key={janela.id} lancamentoId={janela.id} lado={janela.lado} empresa={projeto.empresa} aoFechar={fechouJanela} aoConcluido={concluiu} aoAvisar={setAviso} />;
+        return <JanelaDaNotaDaConta key={janela.id} lancamentoId={janela.id} lado={janela.lado} notaDaConta={janela.notaDaConta} aoFechar={fechouJanela} aoConcluido={concluiu} aoAvisar={setAviso} />;
       case "receber":
         return <RegistrarRecebimentoJanela entrada={janela.entrada} projetoNome={projeto.nome} aoFechar={fechouJanela} aoConcluido={concluiu} />;
       case "cancelar-entrada":
@@ -255,7 +255,7 @@ export function DetalhesDoProjetoJanela({ projetoId, abaInicial = "visao-geral",
       case "cancelar-despesa":
         return <CancelarDespesaPopup saida={janela.saida} aoFechar={fechouJanela} aoConcluido={concluiu} />;
       case "devolver":
-        return <DevolverAoEstoqueJanela material={janela.material} projetoNome={projeto.nome} aoFechar={fechouJanela} aoConcluido={concluiu} />;
+        return <DevolverAoEstoqueJanela material={janela.material} projetoId={projeto.id} projetoNome={projeto.nome} aoFechar={fechouJanela} aoConcluido={concluiu} />;
       case "pedir-compra":
         return <PedirCompraJanela material={janela.material} projeto={{ id: projeto.id, nome: projeto.nome, tipo: projeto.tipo }} aoFechar={fechouJanela} aoConcluido={concluiu} />;
       case "nova-cotacao":

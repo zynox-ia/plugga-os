@@ -12,7 +12,7 @@ import type { ModoDaJanelaDoLancamento } from "./janela-de-lancamento-do-projeto
 export type JanelaAberta =
   | { tipo: "novo-lancamento" }
   | { tipo: "lancamento"; id: string; modo: ModoDaJanelaDoLancamento }
-  | { tipo: "nota"; id: string; lado: "entrada" | "saida" }
+  | { tipo: "nota"; id: string; lado: "entrada" | "saida"; notaDaConta: string | null }
   | { tipo: "receber"; entrada: EntradaDoProjeto }
   | { tipo: "cancelar-entrada"; entrada: EntradaDoProjeto }
   | { tipo: "cancelar-despesa"; saida: SaidaDoProjeto }
@@ -65,7 +65,7 @@ export function acaoDeVerEntrada(e: EntradaDoProjeto, fx: EfeitosDoMenu): () => 
 export function itensDaEntrada(e: EntradaDoProjeto, pode: PermissoesDoProjeto, fx: EfeitosDoMenu): ItemDoMenu[] {
   const ver = item("Ver detalhes", Eye, acaoDeVerEntrada(e, fx));
   if (e.situacao === "recebida") {
-    return [ver, item("Baixar comprovante", Download, () => fx.baixarComprovante(e.id)), item("Ver nota fiscal", FileText, () => fx.abrir({ tipo: "nota", id: e.id, lado: "entrada" }))];
+    return [ver, item("Baixar comprovante", Download, () => fx.baixarComprovante(e.id)), item("Ver nota fiscal", FileText, () => fx.abrir({ tipo: "nota", id: e.id, lado: "entrada", notaDaConta: null }))];
   }
   if (e.situacao !== "a_receber" || !pode.receber) return [ver];
   return [
@@ -85,7 +85,7 @@ export function acaoDeVerSaida(s: SaidaDoProjeto, fx: EfeitosDoMenu): () => void
 export function itensDaSaida(s: SaidaDoProjeto, pode: PermissoesDoProjeto, fx: EfeitosDoMenu): ItemDoMenu[] {
   const ver = item("Ver detalhes", Eye, acaoDeVerSaida(s, fx));
   if (s.situacao === "paga") {
-    return [ver, item("Baixar comprovante", Download, () => fx.baixarComprovante(s.id)), item("Ver nota fiscal", FileText, () => fx.abrir({ tipo: "nota", id: s.id, lado: "saida" }))];
+    return [ver, item("Baixar comprovante", Download, () => fx.baixarComprovante(s.id)), item("Ver nota fiscal", FileText, () => fx.abrir({ tipo: "nota", id: s.id, lado: "saida", notaDaConta: s.notaId }))];
   }
   if (s.situacao !== "a_pagar" || !pode.pagar) return [ver];
   return [

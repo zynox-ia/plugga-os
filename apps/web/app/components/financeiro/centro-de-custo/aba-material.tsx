@@ -14,8 +14,9 @@ import pecas from "./pecas-da-lista.module.css";
 export type LinhaDeMaterial = { material: MaterialDoProjeto; itens: ItemDoMenu[]; aoVer: () => void };
 
 /**
- * Material (Figma 06H): o meio círculo com o custo do estoque por item, a legenda (nome, valor e %) e a tabela "Itens retirados" (quanto foi
- * usado, quando e por quem saiu, o saldo e a situação do estoque agora). "Abrir estoque" leva ao Estoque, em outra aba.
+ * Material (Figma 06H): o meio círculo com o custo do estoque por item, a legenda (nome, valor e %) e a tabela "Itens retirados" (quanto o projeto
+ * usa, quando e por quem saiu por último, o saldo e a situação do estoque agora). Uma linha por item, líquida: o que voltou por devolução ao estoque já
+ * está descontado da quantidade e do valor, e o item devolvido por inteiro não aparece. "Abrir estoque" leva ao Estoque, em outra aba.
  */
 export function AbaMaterial({ material, linhas, container, podeAbrirEstoque }: { material: readonly MaterialDoProjeto[]; linhas: readonly LinhaDeMaterial[]; container: HTMLElement | null; podeAbrirEstoque: boolean }) {
   const { fatias, total, itens } = fatiasDoMaterial(material);
@@ -38,7 +39,7 @@ export function AbaMaterial({ material, linhas, container, podeAbrirEstoque }: {
     <CartaoDaLista titulo="Itens retirados" rotulo="Itens retirados do estoque"
       acao={podeAbrirEstoque ? <a className={estilos.abrir} href={ROTA_ESTOQUE} target="_blank" rel="noreferrer">Abrir estoque<ArrowUpRight size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></a> : undefined}>
       {ordenadas.length === 0
-        ? <ListaVazia titulo="Nenhum material retirado" texto="O que sair do estoque para este projeto aparece aqui, com o custo do dia da saída." />
+        ? <ListaVazia titulo="Nenhum material retirado" texto="O que sair do estoque para este projeto aparece aqui, com o custo do dia da saída. O que voltar ao estoque por devolução é descontado." />
         : <>
           <div className={`${pecas.cabecalho} ${estilos.cabecalho}`}>
             <span>Item</span>

@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { enviar } from "../../../lib/clientes";
 import { dataEmManaus, valorEmReais } from "../../../lib/compras";
 import { ROTULO_DA_FORMA } from "../../../lib/ficha-do-lancamento";
-import { arquivosAtuais, bancoDoLancamento, botoesDaDespesa, faixaDoVencimento, seloDaDespesa, subtitulosDaDespesa, tituloDaDespesa } from "../../../lib/janelas-do-lancamento";
+import { acaoDaRecusa, arquivosAtuais, bancoDoLancamento, botoesDaDespesa, faixaDoVencimento, seloDaDespesa, subtitulosDaDespesa, tituloDaDespesa } from "../../../lib/janelas-do-lancamento";
 import { logoDaConta } from "../../../lib/logo-do-banco";
 import { estilosDoModal as m } from "../../clientes/base/modal-padrao";
 import { FaixaDaJanela, JanelaDeTarefa, LinhaDeDados, ListaDeDados } from "../tarefas/janela-de-tarefa";
@@ -26,6 +26,7 @@ type Janela = null | "anexos" | "aprovar" | "recusar" | "pagamento" | "editar" |
 const AVISO_DA_ACAO: Partial<Record<AcaoDoLancamento["acao"], string>> = {
   aprovar: "Despesa aprovada: a conta está liberada para pagamento.",
   cancelar: "Despesa cancelada.",
+  recusar: "Despesa recusada.",
   corrigir_valor: "Valor corrigido; o motivo ficou na linha do tempo.",
   registrar_pagamento: "Pagamento registrado com o comprovante.",
 };
@@ -138,7 +139,7 @@ export function DetalhesDaDespesa({ lancamento: inicial, opcoes, gerente, aoFech
     {janela === "anexos" ? <AnexosDoLancamentoJanela lancamento={l} titulo={tituloDaDespesa(l)} aoEnviar={anexar} aoFechar={() => setJanela(null)} /> : null}
     {janela === "aprovar" ? <AprovarDespesa lancamento={l} aoAprovar={async () => { const falha = await executar({ acao: "aprovar" }); if (!falha) setJanela(null); return falha; }} aoVoltar={() => setJanela(null)} /> : null}
     {janela === "recusar" ? <RecusarDespesa etapa={l.etapa} motivosJaUsados={opcoes?.motivosDeRecusa ?? []}
-      aoRecusar={async (motivo) => { const falha = await executar({ acao: "cancelar", motivo }); if (!falha) setJanela(null); return falha; }} aoVoltar={() => setJanela(null)} /> : null}
+      aoRecusar={async (motivo) => { const falha = await executar(acaoDaRecusa(l.etapa, motivo)); if (!falha) setJanela(null); return falha; }} aoVoltar={() => setJanela(null)} /> : null}
     {janela === "pagamento" ? <RegistrarPagamento lancamento={l} opcoes={opcoes} aoAnexar={anexar} aoExecutar={executar} aoPago={() => setJanela(null)} aoCancelar={() => setJanela(null)} /> : null}
     {(janela === "editar" || janela === "corrigir") && opcoes ? <EditarLancamento lancamento={l} opcoes={opcoes} gerente={gerente} somenteValor={janela === "corrigir"} aoGravouParte={(novo) => atualizado(novo, null)} aoCancelar={() => setJanela(null)}
       aoSalvo={(novo) => { setJanela(null); atualizado(novo, janela === "corrigir" ? AVISO_DA_ACAO.corrigir_valor ?? null : "Despesa atualizada."); }} /> : null}

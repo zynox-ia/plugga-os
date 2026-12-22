@@ -69,12 +69,15 @@ export function CardsDosProjetos({ projetos, total, pagina, paginas, tamanho, se
               <div className={estilos.resultado}>
                 <div className={estilos.valor}>
                   <span>Resultado</span>
-                  <strong data-tom={parado ? "neutro" : r.resultado < 0 ? "negativo" : undefined}>{parado ? "—" : valorDoCentro(r.resultado)}</strong>
+                  {/* Sem movimento o card fica limpo: um traço discreto e o texto no lugar do valor, e nada de recebido e gasto zerados. */}
+                  {parado
+                    ? <p className={estilos.semMovimento}><span className={estilos.traco} aria-hidden="true" />Sem movimento</p>
+                    : <strong data-tom={r.resultado < 0 ? "negativo" : undefined}>{valorDoCentro(r.resultado)}</strong>}
                 </div>
-                <dl className={estilos.fluxo}>
+                {parado ? null : <dl className={estilos.fluxo}>
                   <div><dt className="sr-only">Recebido</dt><dd><ArrowDown size={12} {...ICONE} />{valorDoCentro(r.recebido)}</dd></div>
                   <div><dt className="sr-only">Gasto</dt><dd><ArrowUp size={12} {...ICONE} />{valorDoCentro(r.gasto)}</dd></div>
-                </dl>
+                </dl>}
               </div>
               <BarraDoOrcamento projeto={p} />
               {acimaDoOrcamento(p) ? <span className="sr-only">Acima do orçamento</span> : null}
