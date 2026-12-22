@@ -25,10 +25,11 @@ const dia = (d: string) => inicioDoDiaEmManaus(d);
 const saida = (o: Partial<EstadoDoLancamento> = {}): EstadoDoLancamento => ({ tipo: "saida", etapa: "aberta", canceladoEm: null, vencimento: dia("2026-11-30"), ...o });
 const entrada = (o: Partial<EstadoDoLancamento> = {}): EstadoDoLancamento => ({ tipo: "entrada", etapa: "gerada", canceladoEm: null, vencimento: dia("2026-11-30"), ...o });
 
-describe("cancelar: o motivo é da despesa", () => {
-  it("a despesa sem motivo (ou só com espaços) não cancela: pede o motivo no campo", () => {
-    expect(planejarAcao(saida(), { acao: "cancelar" }, SEM_ANEXOS, AGORA)).toEqual({ codigo: "REQUISICAO_INVALIDA", mensagem: "Informe o motivo.", campo: "motivo" });
-    expect(planejarAcao(saida({ etapa: "aprovada" }), { acao: "cancelar", motivo: "   " }, SEM_ANEXOS, AGORA)).toMatchObject({ codigo: "REQUISICAO_INVALIDA", campo: "motivo" });
+describe("cancelar: o motivo é opcional", () => {
+  // Antes a despesa exigia o motivo na API; agora quem exige é a janela "Recusar despesa" (tela), e o Centro de custo cancela a despesa sem perguntar.
+  it("a despesa sem motivo (ou só com espaços) cancela com o texto padrão, aberta ou aprovada", () => {
+    expect(planejarAcao(saida(), { acao: "cancelar" }, SEM_ANEXOS, AGORA)).toEqual({ tipo: "cancelar", motivo: "Cancelada sem motivo informado." });
+    expect(planejarAcao(saida({ etapa: "aprovada" }), { acao: "cancelar", motivo: "   " }, SEM_ANEXOS, AGORA)).toEqual({ tipo: "cancelar", motivo: "Cancelada sem motivo informado." });
   });
 
   it("a despesa com motivo guarda o texto sem as pontas", () => {

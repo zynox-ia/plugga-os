@@ -4,8 +4,10 @@ import {
   classeETipoDoProjeto,
   grupoDaSaidaPelaNatureza,
   LIMITE_DA_LISTA_DO_CENTRO_DE_CUSTO,
+  LIMITE_DE_VENCIMENTOS_DO_CLIENTE,
   listarProjetosDoCentroRespostaSchema,
   projetoDoCentroRespostaSchema,
+  vencimentosDoClienteRespostaSchema,
   type CompraDoProjeto,
   type EntradaDoProjeto,
   type ListarProjetosDoCentroQuery,
@@ -14,6 +16,7 @@ import {
   type ProjetoDoCentroResposta,
   type ProjetoDoCentroResumo,
   type SaidaDoProjeto,
+  type VencimentosDoClienteResposta,
 } from "@plugga/shared";
 
 import { NaoEncontrado } from "../common/errors/dominio";
@@ -25,6 +28,7 @@ import {
   decimalCurto,
   origemDaSaida,
   resumoDasSomas,
+  saldoDoMaterial,
   situacaoDaEntrada,
   situacaoDaSaida,
   situacaoDoProjeto,
@@ -58,10 +62,21 @@ export class CentroDeCustoService {
   ) {}
 
   async listar(query: ListarProjetosDoCentroQuery): Promise<ListarProjetosDoCentroResposta> {
+    const { projetos, clientes } = await this.projetosDoFiltro(query);
+    return listarProjetosDoCentroRespostaSchema.parse({
+      hoje: diaEmManaus(this.agora()),
+      itens: projetos.slice(0, LIMITE_DA_LISTA_DO_CENTRO_DE_CUSTO),
+      total: projetos.length,
+      totais: totaisDosProjetos(projetos.map((p) => p.resumo)),
+      clientes: [...clientes].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR") || a.id.localeCompare(b.id)),
+    });
+  }
+
+  /** Todos os projetos do filtro, com o resumo, na ordem da lista e sem o teto: é o que a lista corta e a exportação do resumo escolhe. */
+  async projetosDoFiltro(query: ListarProjetosDoCentroQuery): Promise<{ projetos: ProjetoDoCentroResumo[]; clientes: { id: string; nome: string }[] }> {
     const lista = await this.repositorio.listar({ empresa: query.empresa, clienteId: query.clienteId, termo: termoDaBusca(query.busca) });
     const clientes = porId(lista.clientes);
     const responsaveis = porId(lista.responsaveis);
-
     const projetos = lista.projetos
       .map<ProjetoDoCentroResumo>((p) => ({
         ...cabecalhoDoProjeto(p, clientes, responsaveis),
@@ -70,13 +85,25 @@ export class CentroDeCustoService {
       }))
       .filter((p) => !query.situacao || p.situacao === query.situacao)
       .sort(compararProjetos);
+    return { projetos, clientes: lista.clientes };
+  }
 
-    return listarProjetosDoCentroRespostaSchema.parse({
-      hoje: diaEmManaus(this.agora()),
-      itens: projetos.slice(0, LIMITE_DA_LISTA_DO_CENTRO_DE_CUSTO),
-      total: projetos.length,
-      totais: totaisDosProjetos(projetos.map((p) => p.resumo)),
-      clientes: [...lista.clientes].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR") || a.id.localeCompare(b.id)),
+  /**
+   * Os próximos vencimentos do cliente (a receber e a pagar ainda abertos dos projetos ativos dele), do mais antigo ao mais distante,
+   * até quatro. Inclui o vencido, que é o mais urgente. Sem a tela, ou cliente sem projeto, a lista vem vazia.
+   */
+  async vencimentosDoCliente(clienteId: string): Promise<VencimentosDoClienteResposta> {
+    const linhas = await this.repositorio.vencimentosDoCliente(clienteId, LIMITE_DE_VENCIMENTOS_DO_CLIENTE);
+    return vencimentosDoClienteRespostaSchema.parse({
+      itens: linhas.map((l) => ({
+        projetoId: l.projetoId,
+        projetoNome: l.projetoNome,
+        tipo: l.tipo,
+        id: l.id,
+        descricao: l.descricao,
+        vencimento: diaEmManaus(l.vencimento),
+        valor: l.valor.toFixed(2),
+      })),
     });
   }
 
@@ -128,6 +155,8 @@ export class CentroDeCustoService {
       valor: m.valor.toFixed(2),
       data: diaEmManaus(m.data),
       registradaPor: m.registradaPorId ? (responsaveis.get(m.registradaPorId) ?? null) : null,
+      itemId: m.itemId,
+      ...saldoDoMaterial(m),
     }));
 
     const compras = ficha.compras.map<CompraDoProjeto>((c) => ({

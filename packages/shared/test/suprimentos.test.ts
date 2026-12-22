@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import {
   acaoDoPedidoSchema,
+  MOTIVO_DO_PEDIDO_CANCELADO_SEM_MOTIVO,
   acoesDoPedido,
   criarPedidoDeCompraSchema,
   etapasDeCompraComPrazo,
@@ -103,8 +104,10 @@ describe("registrarCotacaoSchema", () => {
 });
 
 describe("acaoDoPedidoSchema", () => {
-  it("revisar e cancelar exigem motivo", () => {
+  it("revisar exige motivo; cancelar aceita sem motivo (a API grava o texto padrão), mas motivo escrito em branco é recusado", () => {
     assert.equal(acaoDoPedidoSchema.safeParse({ acao: "revisar" }).success, false);
+    assert.equal(acaoDoPedidoSchema.safeParse({ acao: "cancelar" }).success, true);
+    assert.equal(MOTIVO_DO_PEDIDO_CANCELADO_SEM_MOTIVO, "Cancelada sem motivo informado.");
     assert.equal(acaoDoPedidoSchema.safeParse({ acao: "cancelar", motivo: " " }).success, false);
     assert.equal(acaoDoPedidoSchema.safeParse({ acao: "cancelar", motivo: "Cliente desistiu" }).success, true);
   });

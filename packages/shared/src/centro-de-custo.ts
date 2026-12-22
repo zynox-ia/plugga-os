@@ -259,6 +259,16 @@ export const materialDoProjetoSchema = z.object({
   data: diaDoCalendario,
   /** Quem registrou a saída no Estoque. */
   registradaPor: z.string().nullable(),
+  /** O item do Estoque (para devolver, pedir compra e abrir o estoque). */
+  itemId: uuid,
+  /** A categoria do item ("Material elétrico"); nula se não tem. */
+  categoria: z.string().nullable(),
+  /** O saldo do item no estoque agora, até 3 casas (Disponível). */
+  disponivel: z.string().regex(/^-?\d+(\.\d{1,3})?$/),
+  /** O estoque mínimo do item; nulo se não definido. */
+  minimo: z.string().regex(/^\d+(\.\d{1,3})?$/).nullable(),
+  /** "Normal", "Abaixo do mínimo" (saldo abaixo do mínimo) ou "Zerado" (saldo 0). */
+  situacaoDoEstoque: z.enum(["normal", "abaixo_do_minimo", "zerado"]),
 });
 export type MaterialDoProjeto = z.infer<typeof materialDoProjetoSchema>;
 
@@ -306,3 +316,40 @@ export const projetoDoCentroRespostaSchema = z.object({
   projeto: projetoDoCentroSchema,
 });
 export type ProjetoDoCentroResposta = z.infer<typeof projetoDoCentroRespostaSchema>;
+
+// ---------------------------------------------------------------- por cliente, exportação
+
+/** `GET /financeiro/centro-de-custo/clientes/:clienteId/vencimentos`: os próximos vencimentos (a receber e a pagar) dos projetos do cliente, do mais próximo ao mais distante (até 4). */
+export const vencimentoDoClienteSchema = z.object({
+  projetoId: uuid,
+  projetoNome: z.string(),
+  tipo: z.enum(["entrada", "saida"]),
+  /** O id do lançamento. */
+  id: uuid,
+  descricao: z.string(),
+  vencimento: diaDoCalendario,
+  valor: decimalString,
+});
+export type VencimentoDoCliente = z.infer<typeof vencimentoDoClienteSchema>;
+export const vencimentosDoClienteRespostaSchema = z.object({ itens: z.array(vencimentoDoClienteSchema) });
+export type VencimentosDoClienteResposta = z.infer<typeof vencimentosDoClienteRespostaSchema>;
+export const LIMITE_DE_VENCIMENTOS_DO_CLIENTE = 4;
+
+export const formatosDeExportacaoDoCentro = ["pdf", "csv"] as const;
+export const formatoDeExportacaoDoCentroSchema = z.enum(formatosDeExportacaoDoCentro);
+export type FormatoDeExportacaoDoCentro = z.infer<typeof formatoDeExportacaoDoCentroSchema>;
+
+/** `POST /financeiro/centro-de-custo/exportar`: o resumo dos projetos escolhidos (PDF ou CSV), na ordem em que vieram. */
+export const exportarResumoDosProjetosSchema = z.object({
+  ids: z.array(uuid).min(1).max(LIMITE_DA_LISTA_DO_CENTRO_DE_CUSTO),
+  formato: formatoDeExportacaoDoCentroSchema.default("pdf"),
+}).strict();
+export type ExportarResumoDosProjetos = z.infer<typeof exportarResumoDosProjetosSchema>;
+
+/** `POST /financeiro/centro-de-custo/:projetoId/exportar-contas`: as entradas ou as saídas escolhidas do projeto. */
+export const exportarContasDoProjetoSchema = z.object({
+  aba: z.enum(["entradas", "saidas"]),
+  ids: z.array(uuid).min(1).max(500),
+  formato: formatoDeExportacaoDoCentroSchema.default("pdf"),
+}).strict();
+export type ExportarContasDoProjeto = z.infer<typeof exportarContasDoProjetoSchema>;

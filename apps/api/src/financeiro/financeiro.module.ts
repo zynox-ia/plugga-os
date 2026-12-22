@@ -19,6 +19,8 @@ import { RelatoriosController } from "./relatorios.controller";
 import { RelatoriosService } from "./relatorios.service";
 import { CentroDeCustoController } from "./centro-de-custo.controller";
 import { CentroDeCustoService } from "./centro-de-custo.service";
+import { CentroDeCustoPdf } from "./centro-de-custo-exportacao.pdf";
+import { CentroDeCustoExportacaoService } from "./centro-de-custo-exportacao.service";
 import { PrismaCentroDeCustoRepository } from "./prisma-centro-de-custo.repository";
 import { PrismaRelatoriosSalvosRepository } from "./prisma-relatorios-salvos.repository";
 import { RESUMIDOR_DE_RELATORIOS } from "./relatorios-salvos.rules";
@@ -60,6 +62,8 @@ import { PrismaNotasFiscaisRepository } from "./prisma-notas-fiscais.repository"
     // O resumo de cada relatório da lista é do motor (R3a), calculado na sessão de quem lê.
     { provide: RESUMIDOR_DE_RELATORIOS, useExisting: RelatoriosService },
     CentroDeCustoService,
+    CentroDeCustoPdf,
+    CentroDeCustoExportacaoService,
     PrismaCentroDeCustoRepository,
     ReflexosDoLancamento,
     NotasFiscaisService,

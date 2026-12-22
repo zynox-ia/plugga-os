@@ -438,16 +438,16 @@ describe.skipIf(!HABILITADO)("financeiro: a lista de Lançamentos (02A a 02Q) no
   // ------------------------------------------------------------ cancelar
 
   describe("cancelar com e sem motivo", () => {
-    it("a despesa sem motivo não cancela; com motivo, cancela e guarda; o evento não leva o texto", async () => {
+    it("a despesa com motivo cancela e guarda o texto (o evento não o leva); sem motivo, cancela com o texto padrão", async () => {
       const id = await novaConta({ descricao: `${marca} cancelar despesa` });
-      await expect(agir(id, { acao: "cancelar" })).rejects.toMatchObject({ message: "Informe o motivo.", detalhes: [{ campo: "motivo" }] });
-      await expect(agir(id, { acao: "cancelar" })).rejects.toBeInstanceOf(RequisicaoInvalida);
-      expect((await comoAdmin(() => repositorio.obter(id, papel, AGORA))).cancelado).toBe(false);
       await agir(id, { acao: "cancelar", motivo: "Lançada em duplicidade" });
       const ficha = await comoAdmin(() => repositorio.obter(id, papel, AGORA));
       expect(ficha).toMatchObject({ cancelado: true, marcos: { cancelado: { motivo: "Lançada em duplicidade" } } });
       const evento = await prisma.eventLog.findFirstOrThrow({ where: { entityId: id, eventName: "financeiro.lancamento.cancelado" } });
       expect(JSON.stringify(evento.payload)).not.toContain("duplicidade");
+      const sem = await novaConta({ descricao: `${marca} cancelar despesa sem motivo` });
+      await agir(sem, { acao: "cancelar" });
+      expect((await comoAdmin(() => repositorio.obter(sem, papel, AGORA)))).toMatchObject({ cancelado: true, marcos: { cancelado: { motivo: "Cancelada sem motivo informado." } } });
     });
 
     it("a receita sem motivo cancela com o texto padrão; com motivo, guarda o dela", async () => {

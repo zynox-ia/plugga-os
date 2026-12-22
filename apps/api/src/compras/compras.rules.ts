@@ -3,6 +3,7 @@ import {
   alcancaDepartamento,
   alcancaTela,
   mexeNoRecurso,
+  MOTIVO_DO_PEDIDO_CANCELADO_SEM_MOTIVO,
   PRAZO_DA_ETAPA_DE_COMPRA_EM_DIAS_UTEIS,
   type Acesso,
   type AcaoDoPedido,
@@ -187,7 +188,7 @@ export function planejarAcao(pedido: EstadoDoPedido, acao: AcaoDoPedido, agora: 
       return {
         ok: true,
         plano: {
-          alteracoes: { canceladoEm: agora, motivoCancelamento: acao.motivo },
+          alteracoes: { canceladoEm: agora, motivoCancelamento: motivoDoCancelamento(acao) },
           fecharPassagem: fechar,
           abrirPassagem: null,
           evento: "compras.pedido.cancelado",
@@ -305,9 +306,15 @@ export function autoriaDaAcao(acao: AcaoDoPedido, pessoaId: string, agora: Date)
   }
 }
 
+/** O motivo do cancelamento: o que a pessoa escreveu ou, sem motivo (o Centro de custo cancela sem perguntar), o texto padrão. */
+export function motivoDoCancelamento(acao: Extract<AcaoDoPedido, { acao: "cancelar" }>): string {
+  return acao.motivo?.trim() || MOTIVO_DO_PEDIDO_CANCELADO_SEM_MOTIVO;
+}
+
 /** O texto que a ação deixa na passagem que ela fecha: o motivo, ou a observação. */
 export function observacaoDaAcao(acao: AcaoDoPedido): string | null {
-  if (acao.acao === "revisar" || acao.acao === "cancelar") return acao.motivo;
+  if (acao.acao === "cancelar") return motivoDoCancelamento(acao);
+  if (acao.acao === "revisar") return acao.motivo;
   if (acao.acao === "selecionar_cotacao") return null;
   return acao.observacao ?? null;
 }

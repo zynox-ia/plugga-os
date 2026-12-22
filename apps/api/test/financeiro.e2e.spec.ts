@@ -148,7 +148,7 @@ describe("financeiro API (e2e)", () => {
     expect(servico.criarContaAPagar.mock.calls[1]?.[0]).not.toHaveProperty("categoriaId");
   });
 
-  it("ações: o motivo do cancelamento é opcional no contrato (a despesa o exige na regra); motivo vazio e ação desconhecida são 400", async () => {
+  it("ações: o motivo do cancelamento é opcional (receita e despesa; a regra grava o texto padrão); motivo vazio e ação desconhecida são 400", async () => {
     servico.executarAcao.mockClear();
     await financeiro(http().post(`/financeiro/lancamentos/${ID}/acoes`)).send({ acao: "cancelar", motivo: "" }).expect(400);
     await financeiro(http().post(`/financeiro/lancamentos/${ID}/acoes`)).send({ acao: "excluir" }).expect(400);

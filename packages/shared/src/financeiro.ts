@@ -348,7 +348,7 @@ const motivo = textoObrigatorio(500);
  */
 export const acaoDoLancamentoSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("aprovar") }).strict(),
-  // O motivo é da recusa da despesa (obrigatório na saída); cancelar a receita não pede motivo (a API guarda um texto padrão).
+  // O motivo é opcional nos dois tipos (a API guarda um texto padrão): a janela "Recusar despesa" o exige na tela; cancelar a receita, a despesa e o pedido pelo Centro de custo não pergunta.
   z.object({ acao: z.literal("cancelar"), motivo: motivo.optional() }).strict(),
   z.object({ acao: z.literal("corrigir_valor"), valor: valorPositivo, motivo }).strict(),
   // A NF da cobrança é uma nota do cadastro de Notas fiscais (PLU-361): nasce viva e vinculada a este lançamento. Sem emissão,

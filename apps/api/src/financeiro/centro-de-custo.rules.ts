@@ -1,15 +1,20 @@
 import { Prisma } from "@prisma/client";
 import {
   classeETipoDoProjeto,
+  rotulosDaCategoriaDeItemDeEstoque,
+  type CategoriaDeItemDeEstoque,
   type CustoDaCompraDoProjeto,
   type OrigemDaSaidaDoProjeto,
   type ResumoDoProjeto,
   type SituacaoDaEntradaDoProjeto,
   type SituacaoDaSaidaDoProjeto,
   type SituacaoDoProjeto,
+  type SituacaoDoSaldo,
   type TipoDeObra,
   type TotaisDoCentroDeCusto,
 } from "@plugga/shared";
+
+import { situacaoDoSaldo } from "../estoque/estoque.rules";
 
 /**
  * Regras do Centro de custo (PLU-362), puras: situação do projeto, o resumo a partir das somas, os totais da lista,
@@ -74,6 +79,26 @@ export function valorDoMaterial(quantidade: Prisma.Decimal, custoMedioNoMomento:
 /** Sem zeros à direita ("12.500" → "12.5", "3.000" → "3"): a quantidade e o custo vêm com mais casas do que a tela precisa. */
 export function decimalCurto(valor: Prisma.Decimal): string {
   return valor.toFixed().replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+}
+
+/**
+ * O item do estoque que saiu para o projeto, como a aba Material o mostra: a categoria por extenso, o disponível (em estoque menos
+ * reservado), o mínimo (nulo quando o item não tem) e a situação, pela mesma regra do Estoque (zerado sem nada disponível; abaixo do
+ * mínimo quando o disponível é menor que ele).
+ */
+export function saldoDoMaterial(item: { categoria: string | null; emEstoque: Prisma.Decimal; reservado: Prisma.Decimal; estoqueMinimo: Prisma.Decimal }): {
+  categoria: string | null;
+  disponivel: string;
+  minimo: string | null;
+  situacaoDoEstoque: SituacaoDoSaldo;
+} {
+  const disponivel = item.emEstoque.sub(item.reservado);
+  return {
+    categoria: item.categoria === null ? null : (rotulosDaCategoriaDeItemDeEstoque[item.categoria as CategoriaDeItemDeEstoque] ?? null),
+    disponivel: disponivel.toFixed(3),
+    minimo: item.estoqueMinimo.gt(ZERO) ? item.estoqueMinimo.toFixed(3) : null,
+    situacaoDoEstoque: situacaoDoSaldo(disponivel, item.estoqueMinimo),
+  };
 }
 
 // ---------------------------------------------------------------- compras (D6)

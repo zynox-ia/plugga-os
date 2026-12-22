@@ -178,7 +178,7 @@ export const SEM_ANEXOS: AnexosAtuais = { comprovante: false, boleto: false, bol
 
 export type Recusa = { codigo: "CONFLITO_ESTADO" | "REQUISICAO_INVALIDA"; mensagem: string; campo?: string };
 
-/** O que se grava quando a receita é cancelada sem motivo (a despesa sempre leva o motivo da recusa). */
+/** O que se grava quando a receita ou a despesa é cancelada sem motivo (a recusa da despesa, na janela própria, leva o motivo digitado). */
 export const MOTIVO_DA_RECEITA_CANCELADA_SEM_MOTIVO = "Cancelada sem motivo informado.";
 
 /** O que a ação "registrar NF" diz da nota (PLU-361); o que falta (emissão, valor, modelo) a ficha completa com o lançamento. */
@@ -220,9 +220,9 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
       return { tipo: "aprovar", etapa: "aprovada" };
     case "cancelar": {
       if (estaLiquidado(l.etapa)) return conflito(l.tipo === "saida" ? "Conta já paga não se cancela." : "Cobrança já recebida não se cancela.");
-      // O motivo é da recusa da despesa (obrigatório); cancelar a receita não pede, e o banco acopla cancelamento e motivo.
+      // O motivo é opcional nos dois tipos: o banco acopla cancelamento e motivo, e sem ele vale o texto padrão. A janela "Recusar despesa"
+      // (Lançamentos) exige o motivo na tela; cancelar a receita e a despesa pelo Centro de custo não pergunta.
       const motivo = acao.motivo?.trim();
-      if (l.tipo === "saida" && !motivo) return { codigo: "REQUISICAO_INVALIDA", mensagem: "Informe o motivo.", campo: "motivo" };
       return { tipo: "cancelar", motivo: motivo || MOTIVO_DA_RECEITA_CANCELADA_SEM_MOTIVO };
     }
     case "corrigir_valor":

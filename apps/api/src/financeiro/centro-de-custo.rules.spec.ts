@@ -8,6 +8,7 @@ import {
   idsPorNome,
   origemDaSaida,
   resumoDasSomas,
+  saldoDoMaterial,
   semAcento,
   situacaoDaEntrada,
   situacaoDaSaida,
@@ -172,5 +173,30 @@ describe("busca", () => {
   it("ordena os projetos pelo nome em português e pelo id", () => {
     const lista = [{ nome: "Zé", id: "2" }, { nome: "Ângela", id: "3" }, { nome: "Ana", id: "1" }, { nome: "Ana", id: "0" }];
     expect([...lista].sort(compararProjetos).map((p) => p.id)).toEqual(["0", "1", "3", "2"]);
+  });
+});
+
+describe("saldo do material (a aba Material)", () => {
+  it("o disponível é o em estoque menos o reservado, com 3 casas, e a categoria vem por extenso", () => {
+    expect(saldoDoMaterial({ categoria: "material_eletrico", emEstoque: d("12"), reservado: d("2.5"), estoqueMinimo: d("5") })).toEqual({
+      categoria: "Material elétrico", disponivel: "9.500", minimo: "5.000", situacaoDoEstoque: "normal",
+    });
+  });
+
+  it("abaixo do mínimo quando o disponível é menor que ele; no mínimo exato ainda é normal", () => {
+    expect(saldoDoMaterial({ categoria: "ferramenta", emEstoque: d("4"), reservado: d("0"), estoqueMinimo: d("5") }).situacaoDoEstoque).toBe("abaixo_do_minimo");
+    expect(saldoDoMaterial({ categoria: "ferramenta", emEstoque: d("5"), reservado: d("0"), estoqueMinimo: d("5") }).situacaoDoEstoque).toBe("normal");
+    expect(saldoDoMaterial({ categoria: "ferramenta", emEstoque: d("8"), reservado: d("4"), estoqueMinimo: d("5") }).situacaoDoEstoque).toBe("abaixo_do_minimo");
+  });
+
+  it("zerado sem nada disponível (também o reservado que cobre tudo e o saldo negativo)", () => {
+    expect(saldoDoMaterial({ categoria: null, emEstoque: d("0"), reservado: d("0"), estoqueMinimo: d("5") })).toEqual({ categoria: null, disponivel: "0.000", minimo: "5.000", situacaoDoEstoque: "zerado" });
+    expect(saldoDoMaterial({ categoria: null, emEstoque: d("3"), reservado: d("3"), estoqueMinimo: d("0") }).situacaoDoEstoque).toBe("zerado");
+    expect(saldoDoMaterial({ categoria: null, emEstoque: d("1"), reservado: d("3"), estoqueMinimo: d("0") })).toMatchObject({ disponivel: "-2.000", situacaoDoEstoque: "zerado" });
+  });
+
+  it("sem mínimo definido (zero), o mínimo é nulo e o saldo positivo é normal; categoria desconhecida vira nula", () => {
+    expect(saldoDoMaterial({ categoria: "outros", emEstoque: d("1"), reservado: d("0"), estoqueMinimo: d("0") })).toMatchObject({ minimo: null, situacaoDoEstoque: "normal" });
+    expect(saldoDoMaterial({ categoria: "nao_existe", emEstoque: d("1"), reservado: d("0"), estoqueMinimo: d("0") }).categoria).toBeNull();
   });
 });

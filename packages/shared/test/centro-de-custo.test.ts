@@ -64,7 +64,7 @@ const saida = {
   origem: { tipo: "pedido_de_compra", codigo: "PC-0007" },
   observacao: null,
 };
-const material = { id: ID, item: "EST-0003", nome: "Cabo 6 mm", quantidade: "120.500", unidade: "m", custoUnitario: "3.4567", valor: "416.50", data: "2026-10-05", registradaPor: "Ana Paula" };
+const material = { id: ID, item: "EST-0003", nome: "Cabo 6 mm", quantidade: "120.500", unidade: "m", custoUnitario: "3.4567", valor: "416.50", data: "2026-10-05", registradaPor: "Ana Paula", itemId: ID, categoria: "Material elétrico", disponivel: "1250.000", minimo: "20", situacaoDoEstoque: "normal" as const };
 const compra = { id: ID, codigo: "PC-0007", titulo: "Módulos fotovoltaicos", fornecedor: "Solar Distribuidora", etapa: "pagamento", valor: "8000.00", custo: { tipo: "conta", codigo: "CP-0001" } };
 
 describe("lista do Centro de custo (PLU-362)", () => {

@@ -5,6 +5,7 @@ import {
   LIMITE_DA_LISTA_DO_CENTRO_DE_CUSTO,
   listarProjetosDoCentroRespostaSchema,
   projetoDoCentroRespostaSchema,
+  vencimentosDoClienteRespostaSchema,
   type ListarProjetosDoCentroQuery,
   type ListarProjetosDoCentroResposta,
   type ProjetoDoCentroResumo,
@@ -12,6 +13,8 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { NaoEncontrado } from "../src/common/errors/dominio.js";
+import { CentroDeCustoPdf } from "../src/financeiro/centro-de-custo-exportacao.pdf.js";
+import { CentroDeCustoExportacaoService } from "../src/financeiro/centro-de-custo-exportacao.service.js";
 import { CentroDeCustoService } from "../src/financeiro/centro-de-custo.service.js";
 import { PrismaCentroDeCustoRepository } from "../src/financeiro/prisma-centro-de-custo.repository.js";
 import { contextoBanco } from "../src/prisma/contexto-banco.js";
@@ -486,6 +489,109 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
     expect(codigosDe.cr).toEqual(["CR-9999", "CR-10000", "CR-123456"]);
     for (const codigo of [...codigosDe.cr, ...codigosDe.cp, ...codigosDe.pc, ...codigosDe.est]) {
       expect(await achados(codigo), codigo).toEqual([projeto]);
+    }
+  }, PRAZO_MS);
+
+  it("o material traz o item do Estoque: id, categoria por extenso, disponível, mínimo e situação; os campos de antes seguem iguais", async () => {
+    // O item do cabo: 12 em estoque, 2 reservados, mínimo 20 (disponível 10, abaixo do mínimo). A peça: zerada, sem mínimo.
+    await prisma.itemDeEstoque.update({ where: { id: ids.item }, data: { categoria: "material_eletrico", emEstoque: "12", reservado: "2", estoqueMinimo: "20" } });
+    await prisma.itemDeEstoque.update({ where: { id: ids.itemSemCusto }, data: { categoria: "ferramenta", emEstoque: "0", reservado: "0", estoqueMinimo: "0" } });
+    const material = (await ficha(ids.p1)).projeto.material;
+    const cabo = material.find((m) => m.item === codigos.item)!;
+    const peca = material.find((m) => m.item === `${codigos.item}B`)!;
+    expect(cabo).toMatchObject({
+      nome: `${marca} Cabo`, quantidade: "10", unidade: "m", custoUnitario: "12.5", valor: "125.00", data: "2037-03-15",
+      itemId: ids.item, categoria: "Material elétrico", disponivel: "10.000", minimo: "20.000", situacaoDoEstoque: "abaixo_do_minimo",
+    });
+    expect(peca).toMatchObject({ quantidade: "3", custoUnitario: "0", valor: "0.00", itemId: ids.itemSemCusto, categoria: "Ferramenta", disponivel: "0.000", minimo: null, situacaoDoEstoque: "zerado" });
+    // Chega ao mínimo: normal. O saldo vem do item de agora, não do dia da saída.
+    await prisma.itemDeEstoque.update({ where: { id: ids.item }, data: { emEstoque: "22", reservado: "2" } });
+    expect((await ficha(ids.p1)).projeto.material.find((m) => m.item === codigos.item)).toMatchObject({ disponivel: "20.000", situacaoDoEstoque: "normal" });
+    // Quem tem a tela vê o mesmo que o administrador; sem a tela, a função não devolve linha.
+    expect(await ficha(ids.p1)).toEqual(await como("admin", () => servicoDoAdmin.obter(ids.p1)));
+    for (const quem of ["crm", "pagar"] as const) {
+      const linhas = await como(quem, () => restrito.comContexto((tx) => tx.$queryRaw<{ id: string }[]>`SELECT id FROM plugga_security.centro_de_custo_material(${ids.p1}::uuid)`));
+      expect(linhas, quem).toEqual([]);
+    }
+  }, PRAZO_MS);
+
+  it("os próximos vencimentos do cliente: só o aberto dos projetos ativos dele, do mais antigo ao mais distante, até 4", async () => {
+    const cliente = (await prisma.client.create({ data: { name: `${marca} Cliente Gama` } })).id;
+    const g1 = await obra("Gama 1", { clientId: cliente, tipo: "projeto" });
+    const g2 = await obra("Gama 2", { clientId: cliente, tipo: "obra_solar" });
+    const g3 = await obra("Gama inativo", { clientId: cliente, tipo: "projeto" });
+    const venc = (dia: string) => ({ vencimento: diaDeManaus(dia) });
+    // A cobrança é única por empresa, cliente e competência: cada entrada leva a sua.
+    const doGama = (competencia: string) => ({ clientId: cliente, competencia });
+    await entradaAReceber("g1 receber", "100.00", g1, { ...venc("2037-03-10"), ...doGama("2039-01") });
+    await saidaAberta("g1 pagar", "50.00", g1, venc("2037-03-05"));
+    await saidaPaga("g1 paga", "10.00", g1, venc("2037-01-01"));
+    await entradaRecebida("g1 recebida", "20.00", "20.00", g1, { ...venc("2037-01-02"), ...doGama("2039-02") });
+    await entradaAReceber("g1 cancelada", "30.00", g1, { ...venc("2037-01-03"), ...doGama("2039-03"), ...cancelada });
+    await saidaAberta("g2 aprovada", "70.00", g2, { ...venc("2037-04-10"), etapa: "aprovada", aprovadoEm: AGORA });
+    await entradaAReceber("g2 receber", "30.00", g2, { ...venc("2037-05-01"), ...doGama("2039-04") });
+    await saidaAberta("g2 longe", "20.00", g2, venc("2037-06-01"));
+    await saidaAberta("g3 inativo", "9.00", g3, venc("2037-01-05"));
+    await prisma.obra.update({ where: { id: g3 }, data: { ativa: false } });
+    // O projeto de outro cliente e um lançamento sem projeto não entram.
+    await saidaAberta("de outro cliente", "1.00", ids.p2, { ...venc("2037-01-06"), companyId: "waze" });
+    await saidaAberta("sem projeto", "2.00", g1, { ...venc("2037-01-07"), obraId: null });
+
+    const doCliente = (quem: keyof typeof sessoes = "tela", id = cliente) => como(quem, () => servicoDoLogin.vencimentosDoCliente(id));
+    const r = vencimentosDoClienteRespostaSchema.parse(await doCliente());
+    expect(r.itens.map((v) => [v.projetoId, v.projetoNome, v.tipo, v.descricao.replace(`${marca} `, ""), v.vencimento, v.valor])).toEqual([
+      [g1, nomeDoProjeto("Gama 1"), "saida", "g1 pagar", "2037-03-05", "50.00"],
+      [g1, nomeDoProjeto("Gama 1"), "entrada", "g1 receber", "2037-03-10", "100.00"],
+      [g2, nomeDoProjeto("Gama 2"), "saida", "g2 aprovada", "2037-04-10", "70.00"],
+      [g2, nomeDoProjeto("Gama 2"), "entrada", "g2 receber", "2037-05-01", "30.00"],
+    ]);
+    expect(r.itens.every((v) => /^[0-9a-f-]{36}$/.test(v.id))).toBe(true);
+    expect(await como("admin", () => servicoDoAdmin.vencimentosDoCliente(cliente))).toEqual(r);
+    // Sem a tela, ou cliente sem projeto: lista vazia, sem erro.
+    expect((await doCliente("crm")).itens).toEqual([]);
+    expect((await doCliente("pagar")).itens).toEqual([]);
+    expect((await doCliente("tela", randomUUID())).itens).toEqual([]);
+    // Menos de quatro: só os que existem. O item solto do Beta é só do Beta (e o Gama não o enxerga, como visto acima).
+    expect((await doCliente("tela", ids.clienteBeta)).itens.map((v) => [v.projetoId, v.descricao.replace(`${marca} `, ""), v.vencimento])).toEqual([[ids.p2, "de outro cliente", "2037-01-06"]]);
+    const doAlfa = (await doCliente("tela", ids.clienteAlfa)).itens;
+    expect(doAlfa.length).toBeLessThanOrEqual(4);
+    expect(doAlfa.some((v) => [g1, g2, g3, ids.p2].includes(v.projetoId))).toBe(false);
+  }, PRAZO_MS);
+
+  it("a exportação sai só do que a pessoa enxerga: ids que ela não vê são ignorados, e sem nenhum, 404", async () => {
+    const exportacao = new CentroDeCustoExportacaoService(servicoDoLogin, new CentroDeCustoPdf(), () => AGORA);
+    const como_ = <T>(quem: keyof typeof sessoes, fazer: () => Promise<T>) => como(quem, fazer);
+    const linhasDoCsv = (arquivo: { conteudo: Buffer }) => arquivo.conteudo.toString("utf8").slice(1).split("\r\n").filter(Boolean);
+
+    // O resumo: o inativo (P5) e o id solto ficam de fora; a ordem é a pedida.
+    const resumo = await como_("tela", () => exportacao.exportarResumo({ ids: [ids.p4, ids.p5, randomUUID(), ids.p1], formato: "csv" }));
+    expect(resumo.tipo).toBe("text/csv; charset=utf-8");
+    expect(resumo.nome).toBe("centro-de-custo_resumo-dos-projetos_2037-04-02.csv");
+    const linhas = linhasDoCsv(resumo);
+    expect(linhas).toHaveLength(3);
+    expect(linhas[1]).toContain(`${marca} Interno;`);
+    expect(linhas[2]).toContain(`${marca} Usina Alfa;${marca} Cliente Alfa;Plugga;Energia solar;Em andamento;${marca} Responsável;10000,00;900,00;500,00;475,25;350,00;424,75;574,75;8`);
+    const pdf = await como_("tela", () => exportacao.exportarResumo({ ids: [ids.p1, ids.p2], formato: "pdf" }));
+    expect(pdf.conteudo.subarray(0, 5).toString()).toBe("%PDF-");
+    for (const quem of ["crm", "pagar"] as const) {
+      await expect(como_(quem, () => exportacao.exportarResumo({ ids: [ids.p1], formato: "csv" })), quem).rejects.toBeInstanceOf(NaoEncontrado);
+    }
+
+    // As contas: o id de entrada na aba de saídas (e o de outro projeto) não entram.
+    const f = (await ficha(ids.p1)).projeto;
+    const idsDasSaidas = f.saidas.map((s) => s.id);
+    const contas = await como_("tela", () => exportacao.exportarContas(ids.p1, { aba: "saidas", ids: [...idsDasSaidas, f.entradas[0]!.id, randomUUID()], formato: "csv" }));
+    expect(contas.nome).toBe(`centro-de-custo_${marca}-usina-alfa_saidas_2037-04-02.csv`);
+    const saidas = linhasDoCsv(contas);
+    expect(saidas).toHaveLength(1 + idsDasSaidas.length);
+    expect(saidas.join("\n")).toContain(`${codigos.saida};${marca} paga P1;${marca} Fornecedor;Material e equipamentos;`);
+    expect(saidas.join("\n")).toContain(";Cancelada;");
+    const entradas = await como_("tela", () => exportacao.exportarContas(ids.p1, { aba: "entradas", ids: f.entradas.map((e) => e.id), formato: "pdf" }));
+    expect(entradas.conteudo.subarray(0, 5).toString()).toBe("%PDF-");
+    await expect(como_("tela", () => exportacao.exportarContas(ids.p1, { aba: "entradas", ids: idsDasSaidas, formato: "csv" }))).rejects.toBeInstanceOf(NaoEncontrado);
+    await expect(como_("tela", () => exportacao.exportarContas(ids.p3, { aba: "saidas", ids: idsDasSaidas, formato: "csv" }))).rejects.toBeInstanceOf(NaoEncontrado);
+    for (const quem of ["crm", "pagar"] as const) {
+      await expect(como_(quem, () => exportacao.exportarContas(ids.p1, { aba: "saidas", ids: idsDasSaidas, formato: "csv" })), quem).rejects.toBeInstanceOf(NaoEncontrado);
     }
   }, PRAZO_MS);
 

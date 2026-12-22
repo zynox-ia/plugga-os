@@ -2016,6 +2016,48 @@
     ]
   },
   {
+    "metodo": "POST",
+    "caminho": "/financeiro/centro-de-custo/:projetoId/exportar-contas",
+    "controller": "CentroDeCustoController.exportarContas",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.centro-de-custo",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
+    "caminho": "/financeiro/centro-de-custo/clientes/:clienteId/vencimentos",
+    "controller": "CentroDeCustoController.vencimentosDoCliente",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.centro-de-custo",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
+    "caminho": "/financeiro/centro-de-custo/exportar",
+    "controller": "CentroDeCustoController.exportar",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.centro-de-custo",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
     "metodo": "GET",
     "caminho": "/financeiro/clientes",
     "controller": "FinanceiroController.buscarClientes",

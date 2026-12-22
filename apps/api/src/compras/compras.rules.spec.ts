@@ -145,6 +145,11 @@ describe("cancelar", () => {
     },
   );
 
+  it("sem motivo, guarda o texto padrão", () => {
+    expect(aplicar(pedido("cotacoes"), { acao: "cancelar" }).alteracoes).toEqual({ canceladoEm: AGORA, motivoCancelamento: "Cancelada sem motivo informado." });
+    expect(aplicar(pedido("cotacoes"), { acao: "cancelar", motivo: "  Cliente desistiu " }).alteracoes.motivoCancelamento).toBe("Cliente desistiu");
+  });
+
   it("não vale em pedido concluído nem já cancelado", () => {
     expect(recusa(pedido("concluido"), { acao: "cancelar", motivo: "x" }).codigo).toBe("CONFLITO_ESTADO");
     expect(recusa(pedido("cotacoes", { canceladoEm: AGORA }), { acao: "cancelar", motivo: "x" }).codigo).toBe("CONFLITO_ESTADO");
@@ -267,6 +272,7 @@ describe("autoria", () => {
   it("a passagem guarda o motivo da revisão e do cancelamento", () => {
     expect(observacaoDaAcao({ acao: "revisar", motivo: "caro" })).toBe("caro");
     expect(observacaoDaAcao({ acao: "cancelar", motivo: "desistiu" })).toBe("desistiu");
+    expect(observacaoDaAcao({ acao: "cancelar" })).toBe("Cancelada sem motivo informado.");
     expect(observacaoDaAcao({ acao: "aprovar", observacao: "ok" })).toBe("ok");
     expect(observacaoDaAcao({ acao: "selecionar_cotacao", cotacaoId: COTACAO_A })).toBeNull();
   });

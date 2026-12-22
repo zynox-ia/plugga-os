@@ -76,6 +76,23 @@ export type MaterialDoProjetoLinha = {
   valor: Prisma.Decimal;
   data: Date;
   registradaPorId: string | null;
+  /** O item do Estoque, com a categoria (o enum do banco) e o saldo de agora: o que a aba Material precisa para devolver, pedir compra e abrir o item. */
+  itemId: string;
+  categoria: string | null;
+  emEstoque: Prisma.Decimal;
+  reservado: Prisma.Decimal;
+  estoqueMinimo: Prisma.Decimal;
+};
+
+/** Um lançamento aberto (a receber ou a pagar) de um projeto do cliente, para os "Próximos vencimentos". */
+export type VencimentoAbertoDoCliente = {
+  projetoId: string;
+  projetoNome: string;
+  tipo: "entrada" | "saida";
+  id: string;
+  descricao: string;
+  vencimento: Date;
+  valor: Prisma.Decimal;
 };
 
 export type CompraDoProjetoLinha = {
@@ -165,6 +182,24 @@ export class PrismaCentroDeCustoRepository {
     });
   }
 
+  /**
+   * Os lançamentos abertos (entrada não recebida, saída não paga, nenhum cancelado) dos projetos ativos do cliente, do vencimento mais
+   * antigo ao mais distante, até `limite`. Pelas mesmas funções de leitura da lista e da ficha: sem a tela, nenhuma linha volta.
+   */
+  async vencimentosDoCliente(clienteId: string, limite: number): Promise<VencimentoAbertoDoCliente[]> {
+    return this.prisma.comContexto(async (tx) => {
+      const linhas = await tx.$queryRaw<{ projetoId: string; projetoNome: string; tipo: "entrada" | "saida"; id: string; descricao: string; vencimento: Date; valor: Prisma.Decimal }[]>`
+        SELECT o.id AS "projetoId", o.nome AS "projetoNome", l.tipo, l.id, l.descricao, l.vencimento, l.valor
+          FROM plugga_security.centro_de_custo_lista(NULL::text, ${clienteId}::text, NULL::text, ARRAY[]::text[], ARRAY[]::text[]) o
+         CROSS JOIN LATERAL plugga_security.centro_de_custo_lancamentos(o.id) l
+         WHERE l.cancelado_em IS NULL
+           AND ((l.tipo = 'entrada' AND l.recebido_em IS NULL) OR (l.tipo = 'saida' AND l.pago_em IS NULL))
+         ORDER BY l.vencimento, l.numero, l.id
+         LIMIT ${limite}::int`;
+      return linhas.map((l) => ({ ...l, valor: decimalOuZero(l.valor) }));
+    });
+  }
+
   /** O projeto (ativo ou não) com todas as linhas, inclusive as canceladas; nulo se não existe ou a sessão não o lê. */
   async obter(id: string): Promise<FichaDoCentro | null> {
     return this.prisma.comContexto(async (tx) => {
@@ -193,10 +228,13 @@ export class PrismaCentroDeCustoRepository {
          ORDER BY vencimento DESC, numero DESC, id`;
 
       const material = await tx.$queryRaw<
-        { id: string; itemCodigo: string; itemNome: string; unidade: string; quantidade: Prisma.Decimal; custoMedioNoMomento: Prisma.Decimal | null; valor: Prisma.Decimal; data: Date; registradaPorId: string | null }[]
+        {
+          id: string; itemCodigo: string; itemNome: string; unidade: string; quantidade: Prisma.Decimal; custoMedioNoMomento: Prisma.Decimal | null; valor: Prisma.Decimal; data: Date; registradaPorId: string | null;
+          itemId: string; categoria: string | null; emEstoque: Prisma.Decimal; reservado: Prisma.Decimal; estoqueMinimo: Prisma.Decimal;
+        }[]
       >`
         SELECT id, item_codigo AS "itemCodigo", item_nome AS "itemNome", unidade, quantidade, custo_medio_no_momento AS "custoMedioNoMomento", valor, data,
-               registrada_por_id AS "registradaPorId"
+               registrada_por_id AS "registradaPorId", item_id AS "itemId", categoria, em_estoque AS "emEstoque", reservado, estoque_minimo AS "estoqueMinimo"
           FROM plugga_security.centro_de_custo_material(${id}::uuid)
          ORDER BY data DESC, registrada_em DESC, id`;
 
@@ -249,6 +287,9 @@ export class PrismaCentroDeCustoRepository {
           quantidade: decimalOuZero(m.quantidade),
           custoMedioNoMomento: decimal(m.custoMedioNoMomento),
           valor: decimalOuZero(m.valor),
+          emEstoque: decimalOuZero(m.emEstoque),
+          reservado: decimalOuZero(m.reservado),
+          estoqueMinimo: decimalOuZero(m.estoqueMinimo),
         })),
         compras: compras.map<CompraDoProjetoLinha>((c) => ({
           id: c.id,
