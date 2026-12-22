@@ -114,7 +114,10 @@ ok "chave de fora ou ausente falha"
 # SHA-256 / tamanho adulterado: byte trocado no pacote depois do manifesto
 mkdir -p "$TMP/pacote-troca" && cp "$TMP/pacote-ok/ok.tar.age" "$TMP/pacote-ok/ok.manifesto.json" "$TMP/pacote-troca/"
 for f in "$TMP"/pacote-troca/ok.*; do mv "$f" "${f/ok./troca.}"; done
-printf 'Z' | dd of="$TMP/pacote-troca/troca.tar.age" bs=1 seek=40 conv=notrunc 2>/dev/null
+# O byte 40 é da chave efêmera do age, sorteada em base64: uma letra fixa já estaria lá em 1 de cada 64 vezes.
+TROCA=Z
+[ "$(dd if="$TMP/pacote-troca/troca.tar.age" bs=1 skip=40 count=1 2>/dev/null)" != "$TROCA" ] || TROCA=Y
+printf '%s' "$TROCA" | dd of="$TMP/pacote-troca/troca.tar.age" bs=1 seek=40 conv=notrunc 2>/dev/null
 if restaura_pacote troca >/dev/null 2>"$TMP/e4"; then falha "pacote com byte trocado deveria falhar"; fi
 grep -q "SHA-256" "$TMP/e4" || falha "a recusa não citou o SHA-256"
 printf 'x' >>"$TMP/pacote-troca/troca.tar.age"
