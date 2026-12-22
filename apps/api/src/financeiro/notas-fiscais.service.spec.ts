@@ -1,7 +1,9 @@
-import { criarNotaSchema, type CriarNota } from "@plugga/shared";
+import { Readable, Writable } from "node:stream";
+
+import { baixarArquivosDasNotasSchema, criarNotaSchema, excluirNotaSchema, type CriarNota } from "@plugga/shared";
 import { describe, expect, it, vi } from "vitest";
 
-import { AcessoNegado, ArquivoRecusado, Conflito, LimiteExcedido, TipoNaoPermitido } from "../common/errors/dominio";
+import { AcessoNegado, ArquivoRecusado, Conflito, LimiteExcedido, NaoEncontrado, RequisicaoInvalida, TipoNaoPermitido } from "../common/errors/dominio";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import type { ArmazenamentoDeDocumentos } from "../lead-documentos/armazenamento-de-documentos";
 import { NotasFiscaisService } from "./notas-fiscais.service";
@@ -24,10 +26,16 @@ function montar(criar: () => Promise<void> = async () => undefined) {
     obter: vi.fn(async () => ({ historico: [], empresa: "plugga" })),
     corrigir: vi.fn(async () => undefined),
     trocarArquivo: vi.fn(async () => undefined),
+    excluir: vi.fn(async () => undefined),
+    arquivosParaZip: vi.fn(async (): Promise<unknown[]> => []),
     cnpjDaEmpresa: vi.fn(async () => "99999001000159"),
     arquivoEstaNaNota: vi.fn(async () => false),
   };
-  const armazenamento = { enviar: vi.fn(async () => undefined), excluir: vi.fn(async () => undefined) };
+  const armazenamento = {
+    enviar: vi.fn(async () => undefined),
+    excluir: vi.fn(async () => undefined),
+    ler: vi.fn(async (chave: string) => ({ objeto: { corpo: Readable.from([Buffer.from(`conteudo de ${chave}`)]) }, cliente: { destroy: vi.fn() } })),
+  };
   const service = new NotasFiscaisService(repositorio as unknown as PrismaNotasFiscaisRepository, armazenamento as unknown as ArmazenamentoDeDocumentos, () => new Date("2026-11-27T14:00:00Z"));
   // A resposta é validada contra o contrato: aqui o que importa é o que o serviço pediu ao repositório e ao armazenamento.
   const registrar = (d: CriarNota, arquivo?: { buffer: Buffer; nomeOriginal: string }, por = fiscal) => service.registrar(d, arquivo, por).catch((e: unknown) => { if (e instanceof Error && e.name === "ZodError") return null; throw e; });
@@ -180,5 +188,74 @@ describe("registrar a nota com o arquivo (PLU-361)", () => {
     expect(pdfTroca.arquivo).toMatchObject({ tipo: "application/pdf", identidade: null });
     const outro = await corrigirCom('<?xml version="1.0"?><CompNfse><Numero>7</Numero></CompNfse>');
     expect(outro.arquivo).toMatchObject({ tipo: "application/xml", identidade: null });
+  });
+});
+
+describe("excluir a nota sem motivo (Figma 05H)", () => {
+  const ID = "7f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b";
+
+  it("o corpo vazio é aceito e o motivo vira o texto padrão; o motivo digitado vale, sem espaços nas pontas", async () => {
+    const { repositorio, service } = montar();
+    await service.excluir(ID, excluirNotaSchema.parse({}), gerente);
+    await service.excluir(ID, excluirNotaSchema.parse({ motivo: "  Nota de outro cliente. " }), gerente);
+    const motivos = (repositorio.excluir.mock.calls as unknown as unknown[][]).map((c) => c[1]);
+    expect(motivos).toEqual(["Registrada por engano.", "Nota de outro cliente."]);
+  });
+
+  it("o motivo em branco é recusado pelo contrato (some o campo, não vira texto vazio)", () => {
+    expect(excluirNotaSchema.safeParse({ motivo: "   " }).success).toBe(false);
+  });
+});
+
+describe("o .zip dos arquivos das notas escolhidas", () => {
+  const A = "7f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b";
+  const B = "8f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b";
+  const item = (nomeNoZip: string, chave: string, tamanho = 10) => ({ chave, nome: "original.pdf", tamanho, tipo: "application/pdf", nomeNoZip, data: new Date("2026-11-20T04:00:00Z") });
+  const juntar = async (zip: { escrever: (d: Writable) => Promise<void> }) => {
+    const pedacos: Buffer[] = [];
+    await zip.escrever(new Writable({ write(c, _e, cb) { pedacos.push(Buffer.from(c)); cb(); } }));
+    return Buffer.concat(pedacos);
+  };
+
+  it("pede ao repositório os ids sem repetição, o formato e o papel de quem baixa, e monta o .zip com os nomes e o conteúdo de cada arquivo", async () => {
+    const { repositorio, armazenamento, service } = montar();
+    repositorio.arquivosParaZip.mockResolvedValueOnce([item("2026-11-20 · NF nº 1 · Cliente.pdf", "k1"), item("2026-11-21 · NF nº 2 · Cliente.pdf", "k2")]);
+    const zip = await service.prepararZipDosArquivos(baixarArquivosDasNotasSchema.parse({ ids: [A, A, B], formato: "pdf" }), fiscal);
+    const chamada = repositorio.arquivosParaZip.mock.calls[0] as unknown as [string[], string, { entradas: boolean; saidas: boolean }];
+    expect(chamada[0]).toEqual([A, B]);
+    expect(chamada[1]).toBe("pdf");
+    expect(chamada[2]).toMatchObject({ entradas: true, saidas: true });
+    expect(zip.arquivos).toBe(2);
+    // Nada é lido do armazenamento até o .zip ser escrito.
+    expect(armazenamento.ler).not.toHaveBeenCalled();
+    const bytes = await juntar(zip);
+    expect(bytes.subarray(0, 4).toString("hex")).toBe("504b0304");
+    expect(bytes.includes(Buffer.from("2026-11-20 · NF nº 1 · Cliente.pdf"))).toBe(true);
+    expect(bytes.includes(Buffer.from("conteudo de k1"))).toBe(true);
+    expect(bytes.includes(Buffer.from("conteudo de k2"))).toBe(true);
+    expect(armazenamento.ler.mock.calls.map((c) => c[0])).toEqual(["k1", "k2"]);
+  });
+
+  it("o formato padrão é todos", () => {
+    expect(baixarArquivosDasNotasSchema.parse({ ids: [A] }).formato).toBe("todos");
+  });
+
+  it("sem nenhum arquivo que sirva, é 404 com a mensagem do formato pedido, e nada é lido do armazenamento", async () => {
+    const { armazenamento, service } = montar();
+    await expect(service.prepararZipDosArquivos(baixarArquivosDasNotasSchema.parse({ ids: [A] }), fiscal)).rejects.toThrow(new NaoEncontrado("Nenhuma das notas escolhidas tem arquivo para baixar."));
+    await expect(service.prepararZipDosArquivos(baixarArquivosDasNotasSchema.parse({ ids: [A], formato: "xml" }), fiscal)).rejects.toThrow("tem arquivo XML para baixar");
+    await expect(service.prepararZipDosArquivos(baixarArquivosDasNotasSchema.parse({ ids: [A], formato: "pdf" }), fiscal)).rejects.toThrow("tem arquivo PDF para baixar");
+    expect(armazenamento.ler).not.toHaveBeenCalled();
+  });
+
+  it("o corpo passa de 200 ids ou vem sem ids: o contrato recusa", () => {
+    expect(baixarArquivosDasNotasSchema.safeParse({ ids: [] }).success).toBe(false);
+    expect(baixarArquivosDasNotasSchema.safeParse({ ids: Array.from({ length: 201 }, (_, i) => `${String(i).padStart(8, "0")}-3b1d-4f64-9a5e-1c2d3e4f5a6b`) }).success).toBe(false);
+  });
+
+  it("os arquivos que passam de 4 GiB juntos são recusados antes de abrir a resposta", async () => {
+    const { repositorio, service } = montar();
+    repositorio.arquivosParaZip.mockResolvedValueOnce([item("a.pdf", "k1", 0x80000000), item("b.pdf", "k2", 0x80000000)]);
+    await expect(service.prepararZipDosArquivos(baixarArquivosDasNotasSchema.parse({ ids: [A, B] }), fiscal)).rejects.toBeInstanceOf(RequisicaoInvalida);
   });
 });

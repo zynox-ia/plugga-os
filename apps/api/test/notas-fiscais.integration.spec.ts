@@ -1115,4 +1115,149 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     const soSaidas = await comoRuntime("pagar", (tx) => tx.$queryRaw<{ tipo: string }[]>`SELECT DISTINCT tipo FROM plugga_security.lancamentos_para_notas(NULL::uuid[], NULL, NULL, NULL, NULL)`);
     expect(soSaidas.map((l) => l.tipo)).toEqual(["saida"]);
   });
+
+  // ---------------------------------------------------------------- lista da Entrega 5: situação, ordem, página, categoria, motivos e .zip
+
+  const arquivoDe = (nome: string, tipo: "application/pdf" | "application/xml" = "application/pdf"): ArquivoGuardadoDaNota => ({ chave: `financeiro/notas-fiscais/${marca}/${randomUUID()}-${nome}`, nome, tamanho: 500, tipo });
+  const idsDa = async (q: Record<string, unknown>, por = "fiscal-g") => (await listar(q, por)).itens.map((n) => n.id);
+
+  it("a situação filtra a lista e o total: todas traz a viva e a cancelada; sem lançamento e sem arquivo, só a viva; canceladas, só a cancelada", async () => {
+    // Março de 2025 é só deste teste.
+    const janela = { lado: "entrada", de: "2025-03-01", ate: "2025-03-31" };
+    const l = await lancamento("entrada");
+    const l2 = await lancamento("entrada");
+    const completa = await registrar(entrada({ emitidaEm: "2025-03-10", lancamentoId: l.id }), "fiscal-g", arquivoDe("a.pdf"));
+    const semLancamento = await registrar(entrada({ emitidaEm: "2025-03-11" }), "fiscal-g", arquivoDe("b.pdf"));
+    const semArquivo = await registrar(entrada({ emitidaEm: "2025-03-12", lancamentoId: l2.id }));
+    const cancelada = await registrar(entrada({ emitidaEm: "2025-03-13" }));
+    await cancelar(cancelada);
+    await excluir(await registrar(entrada({ emitidaEm: "2025-03-14" })));
+
+    expect((await idsDa(janela)).sort()).toEqual([completa, semLancamento, semArquivo, cancelada].sort());
+    expect((await idsDa({ ...janela, situacao: "todas" })).sort()).toEqual([completa, semLancamento, semArquivo, cancelada].sort());
+    // A cancelada não tem lançamento nem arquivo, mas não é pendência: só a viva entra em "sem lançamento" e "sem arquivo".
+    expect(await idsDa({ ...janela, situacao: "sem_lancamento" })).toEqual([semLancamento]);
+    expect(await idsDa({ ...janela, situacao: "sem_arquivo" })).toEqual([semArquivo]);
+    expect(await idsDa({ ...janela, situacao: "canceladas" })).toEqual([cancelada]);
+    // O total acompanha o filtro, a busca e a página: é o da paginação.
+    expect((await listar({ ...janela })).total).toBe(4);
+    expect((await listar({ ...janela, situacao: "sem_lancamento" })).total).toBe(1);
+    expect((await listar({ ...janela, situacao: "canceladas" })).total).toBe(1);
+    const pagina = await listar({ ...janela, limite: 1, deslocamento: 2 });
+    expect(pagina.itens).toHaveLength(1);
+    expect(pagina.total).toBe(4);
+    const busca = await listar({ ...janela, situacao: "todas", busca: `${marca} Cliente B` });
+    expect(busca).toMatchObject({ itens: [], total: 0 });
+    // O resumo dos cartões não muda com a situação nem com a página.
+    const base = await listar({ ...janela });
+    for (const situacao of ["sem_lancamento", "sem_arquivo", "canceladas"]) expect((await listar({ ...janela, situacao })).resumo).toEqual(base.resumo);
+    // A situação vale para os dois lados e para quem só vê um deles.
+    expect(await idsDa({ ...janela, situacao: "canceladas" }, "receber")).toEqual([cancelada]);
+    await expect(listar({ lado: "saida", situacao: "canceladas" }, "receber")).rejects.toBeInstanceOf(AcessoNegado);
+  });
+
+  it("a ordem da lista: emissão, número (como inteiro) e valor, nos dois sentidos, com desempate estável", async () => {
+    const janela = { lado: "saida", de: "2025-04-01", ate: "2025-04-30" };
+    // O fornecedor B é só deste teste na janela; o número 9 vem antes do 10 e do 100 (inteiro, não texto).
+    const nove = await registrar(saida({ contraparteId: ids.fornecedorB, numero: "9", emitidaEm: "2025-04-05", valor: "300.00", serie: "7" }));
+    const dez = await registrar(saida({ contraparteId: ids.fornecedorB, numero: "10", emitidaEm: "2025-04-20", valor: "100.00", serie: "7" }));
+    const cem = await registrar(saida({ contraparteId: ids.fornecedorB, numero: "100", emitidaEm: "2025-04-12", valor: "200.00", serie: "7" }));
+    const mesmoDia = await registrar(saida({ contraparteId: ids.fornecedorB, numero: "11", emitidaEm: "2025-04-12", valor: "200.00", serie: "7" }));
+    expect(await idsDa(janela)).toEqual([dez, cem, mesmoDia, nove]);
+    expect(await idsDa({ ...janela, ordenar: "emissao", ordem: "desc" })).toEqual([dez, cem, mesmoDia, nove]);
+    expect(await idsDa({ ...janela, ordenar: "emissao", ordem: "asc" })).toEqual([nove, cem, mesmoDia, dez]);
+    expect(await idsDa({ ...janela, ordenar: "numero", ordem: "asc" })).toEqual([nove, dez, mesmoDia, cem]);
+    expect(await idsDa({ ...janela, ordenar: "numero", ordem: "desc" })).toEqual([cem, mesmoDia, dez, nove]);
+    expect(await idsDa({ ...janela, ordenar: "valor", ordem: "desc" })).toEqual([nove, cem, mesmoDia, dez]);
+    expect(await idsDa({ ...janela, ordenar: "valor", ordem: "asc" })).toEqual([dez, cem, mesmoDia, nove]);
+  });
+
+  it("as páginas da lista não repetem nem pulam nota, em qualquer ordem, e o total é o mesmo em todas", async () => {
+    const janela = { lado: "entrada", de: "2025-05-01", ate: "2025-05-31" };
+    // Cinco notas do mesmo dia e do mesmo valor: o desempate decide a ordem, e ela não pode mudar entre uma página e outra.
+    for (let i = 0; i < 5; i++) await registrar(entrada({ emitidaEm: "2025-05-15", valor: "10.00" }));
+    for (const ordenar of ["emissao", "numero", "valor"]) {
+      for (const ordem of ["asc", "desc"]) {
+        const inteira = await idsDa({ ...janela, ordenar, ordem });
+        expect(inteira).toHaveLength(5);
+        const paginas: string[] = [];
+        for (let deslocamento = 0; deslocamento < 6; deslocamento += 2) {
+          const pagina = await listar({ ...janela, ordenar, ordem, limite: 2, deslocamento });
+          expect(pagina.total).toBe(5);
+          paginas.push(...pagina.itens.map((n) => n.id));
+        }
+        expect(paginas).toEqual(inteira);
+      }
+    }
+  });
+
+  it("o lançamento da nota traz o nome da categoria para quem lê o lançamento; sem categoria, nulo", async () => {
+    const cobranca = await lancamento("entrada");
+    const id = await registrar(entrada({ lancamentoId: cobranca.id, emitidaEm: "2025-06-10" }));
+    const categoria = `${marca} 9.07.`;
+    const daFicha = await ver(id, "receber");
+    expect(daFicha.lancamento?.categoria?.startsWith(categoria)).toBe(true);
+    expect((await listar({ lado: "entrada", de: "2025-06-10", ate: "2025-06-10" }, "receber")).itens.find((n) => n.id === id)?.lancamento?.categoria?.startsWith(categoria)).toBe(true);
+    // Hoje a função do banco que dá ao Fiscal o mínimo do lançamento não devolve a categoria, e a tela Fiscal sozinha não lê o lançamento.
+    expect((await ver(id, "fiscal-g")).lancamento).toMatchObject({ codigo: `CR-${String(cobranca.numero).padStart(4, "0")}`, categoria: null });
+    const sem = await lancamento("saida");
+    await root.lancamento.update({ where: { id: sem.id }, data: { categoriaId: null } });
+    const idSaida = await registrar(saida({ lancamentoId: sem.id, emitidaEm: "2025-06-10" }));
+    expect((await ver(idSaida, "pagar")).lancamento?.categoria).toBeNull();
+  });
+
+  it("as opções trazem os motivos de cancelamento já usados: do mais recente ao mais antigo, sem repetição e sem o texto padrão da exclusão", async () => {
+    const cancelarComo = async (id: string, motivo: string, minutos: number, por = "fiscal-g") =>
+      como(por, () => repositorio.cancelar(id, motivo, quem(por).principal, quem(por).papel, new Date(AGORA.getTime() + minutos * 60_000)));
+    const unico = `${marca} motivo`;
+    await cancelarComo(await registrar(entrada({ emitidaEm: "2025-07-01" })), `${unico} um`, 61);
+    await cancelarComo(await registrar(entrada({ emitidaEm: "2025-07-01" })), `${unico} dois`, 62);
+    await cancelarComo(await registrar(entrada({ emitidaEm: "2025-07-01" })), `  ${unico.toUpperCase()}   UM `, 63);
+    await cancelarComo(await registrar(entrada({ emitidaEm: "2025-07-01" })), "Registrada por engano.", 64);
+    await cancelarComo(await registrar(saida({ emitidaEm: "2025-07-01" })), `${unico} só da saída`, 65);
+    const opcoes = (tipo: "entrada" | "saida", por: string) => como(por, () => repositorio.opcoes(opcoesDasNotasQuerySchema.parse({ tipo }), quem(por).papel));
+    const doFiscal = (await opcoes("entrada", "fiscal-g")).motivosDeCancelamento;
+    // O mais recente de cada texto: "um" na grafia do terceiro cancelamento (sem repetir o primeiro) e o texto padrão fora.
+    expect(doFiscal.slice(0, 3)).toEqual([`${unico} só da saída`, `${unico.toUpperCase()} UM`, `${unico} dois`]);
+    expect(doFiscal.map((m) => m.toLowerCase()).filter((m) => m === `${unico} um`)).toHaveLength(1);
+    expect(doFiscal.some((m) => m.toLowerCase().includes("registrada por engano"))).toBe(false);
+    expect(new Set(doFiscal.map((m) => m.toLowerCase())).size).toBe(doFiscal.length);
+    expect(doFiscal.length).toBeLessThanOrEqual(30);
+    // Quem só alcança um lado só recebe os motivos desse lado.
+    const doReceber = (await opcoes("entrada", "receber")).motivosDeCancelamento;
+    expect(doReceber).toContain(`${unico} dois`);
+    expect(doReceber).not.toContain(`${unico} só da saída`);
+    const doPagar = (await opcoes("saida", "pagar")).motivosDeCancelamento;
+    expect(doPagar[0]).toBe(`${unico} só da saída`);
+    expect(doPagar).not.toContain(`${unico} dois`);
+  });
+
+  it("os arquivos para o .zip: só nota com arquivo no formato pedido, viva ou cancelada, nunca a excluída, e só dos lados que a pessoa alcança", async () => {
+    const pdf = await registrar(entrada({ emitidaEm: "2025-08-10", numero: "1287" }), "fiscal-g", arquivoDe("danfe.pdf"));
+    const xml = await registrar(entrada({ emitidaEm: "2025-08-09" }), "fiscal-g", arquivoDe("nota.xml", "application/xml"));
+    const semArquivo = await registrar(entrada({ emitidaEm: "2025-08-08" }));
+    const cancelada = await registrar(entrada({ emitidaEm: "2025-08-07" }), "fiscal-g", arquivoDe("cancelada.pdf"));
+    await cancelar(cancelada);
+    const excluida = await registrar(entrada({ emitidaEm: "2025-08-06" }), "fiscal-g", arquivoDe("excluida.pdf"));
+    await excluir(excluida);
+    const daSaida = await registrar(saida({ emitidaEm: "2025-08-05" }), "fiscal-g", arquivoDe("saida.pdf"));
+    const todas = [pdf, xml, semArquivo, cancelada, excluida, daSaida, randomUUID()];
+    const zip = (formato: "todos" | "pdf" | "xml", por = "fiscal-g", dos = todas) => como(por, () => repositorio.arquivosParaZip(dos, formato, quem(por).papel));
+
+    // Do dia de emissão mais antigo ao mais recente.
+    const todos = await zip("todos");
+    expect(todos.map((a) => a.nome)).toEqual(["saida.pdf", "cancelada.pdf", "nota.xml", "danfe.pdf"]);
+    expect(todos[3]).toMatchObject({ tamanho: 500, tipo: "application/pdf", nomeNoZip: `2025-08-10 · NF nº 1287 · ${marca} Cliente A.pdf` });
+    expect(todos[0]!.nomeNoZip).toBe(`2025-08-05 · NF nº ${(await ver(daSaida)).numero} · ${marca} Fornecedor A.pdf`);
+    expect(todos[2]!.nomeNoZip.endsWith(".xml")).toBe(true);
+    expect((await zip("pdf")).map((a) => a.nome)).toEqual(["saida.pdf", "cancelada.pdf", "danfe.pdf"]);
+    expect((await zip("xml")).map((a) => a.nome)).toEqual(["nota.xml"]);
+    // Quem só alcança as entradas não recebe o arquivo da saída (nem sabe que ela existe); quem só alcança as saídas, o inverso; sem tela, nada.
+    expect((await zip("todos", "receber")).map((a) => a.nome)).toEqual(["cancelada.pdf", "nota.xml", "danfe.pdf"]);
+    expect((await zip("todos", "pagar")).map((a) => a.nome)).toEqual(["saida.pdf"]);
+    expect(await zip("todos", "sem-tela")).toEqual([]);
+    expect(await zip("todos", "fiscal-g", [])).toEqual([]);
+    expect(await zip("pdf", "fiscal-g", [xml, semArquivo, excluida])).toEqual([]);
+  });
+
 });

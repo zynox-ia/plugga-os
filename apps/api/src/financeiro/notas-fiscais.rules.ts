@@ -1,19 +1,22 @@
 import {
   ARQUIVO_DA_NOTA_MAX_BYTES,
   LIMITE_DA_LEITURA_DO_XML,
+  MOTIVO_DA_NOTA_EXCLUIDA_SEM_MOTIVO,
   alcancaTela,
   formatoDoArquivoDaNota,
   INICIO_DO_ARQUIVO_DA_NOTA_BYTES,
   lerXmlDaNota,
   type Acesso,
+  type ColunaDaListaDeNotas,
   type CompanyKey,
   type DadosDaNfe,
   type FormatoDoArquivoDaNota,
+  type SituacaoDaListaDeNotas,
   type TipoDeLancamento,
   podeNoRecurso,
 } from "@plugga/shared";
 
-import { papelNoFinanceiro } from "./financeiro.rules";
+import { chaveDoMotivo, papelNoFinanceiro } from "./financeiro.rules";
 
 /**
  * Regras puras das notas fiscais (PLU-361): quem alcança o quê, a conferência do arquivo, as
@@ -51,6 +54,75 @@ export function papelNasNotas(acesso: Acesso | undefined): PapelNasNotas {
 
 export const veLado = (papel: PapelNasNotas, tipo: TipoDeLancamento): boolean => (tipo === "entrada" ? papel.entradas : papel.saidas);
 export const registraLado = (papel: PapelNasNotas, tipo: TipoDeLancamento): boolean => (tipo === "entrada" ? papel.registraEntradas : papel.registraSaidas);
+
+// ---------------------------------------------------------------- lista
+
+/**
+ * O que cada situação da lista pede da nota (Figma 05A): "todas" traz a viva e a cancelada; "canceladas", só a cancelada; "sem lançamento"
+ * e "sem arquivo", só a viva (a cancelada já perdeu o vínculo, e a falta dele ou do arquivo não é pendência de quem foi cancelada). A
+ * excluída nunca aparece.
+ */
+export type CondicaoDaSituacaoDasNotas = { estados: readonly ("viva" | "cancelada")[]; semLancamento: boolean; semArquivo: boolean };
+
+export function condicaoDaSituacaoDasNotas(situacao: SituacaoDaListaDeNotas): CondicaoDaSituacaoDasNotas {
+  switch (situacao) {
+    case "todas": return { estados: ["viva", "cancelada"], semLancamento: false, semArquivo: false };
+    case "canceladas": return { estados: ["cancelada"], semLancamento: false, semArquivo: false };
+    case "sem_lancamento": return { estados: ["viva"], semLancamento: true, semArquivo: false };
+    case "sem_arquivo": return { estados: ["viva"], semLancamento: false, semArquivo: true };
+  }
+}
+
+/** A coluna do banco (o número como inteiro, para 9 vir antes de 10) e o sentido, na ordem de desempate. */
+export type CriterioDeOrdemDasNotas = { coluna: "emitida_em" | "numero" | "valor"; sentido: "ASC" | "DESC" };
+
+/**
+ * A ordem da lista: a coluna escolhida no sentido pedido e, para duas notas iguais nela, as outras colunas do mais recente ao mais antigo,
+ * de modo que a página seguinte nunca repete nem pula uma nota. O desempate final (o id) fica com quem monta o SQL.
+ */
+export function ordemDasNotas(ordenar: ColunaDaListaDeNotas, ordem: "asc" | "desc"): CriterioDeOrdemDasNotas[] {
+  const coluna = { emissao: "emitida_em", numero: "numero", valor: "valor" }[ordenar] as CriterioDeOrdemDasNotas["coluna"];
+  const sentido = ordem === "asc" ? "ASC" : "DESC";
+  const resto = (["emitida_em", "numero"] as const).filter((c) => c !== coluna);
+  return [{ coluna, sentido }, ...resto.map((c) => ({ coluna: c, sentido: "DESC" as const }))];
+}
+
+/** O motivo da exclusão: opcional na tela (Figma 05H), com o texto padrão quando não vem. */
+export const motivoDaExclusao = (motivo: string | undefined): string => motivo?.trim() || MOTIVO_DA_NOTA_EXCLUIDA_SEM_MOTIVO;
+
+export const LIMITE_DE_MOTIVOS_DE_CANCELAMENTO_DAS_NOTAS = 30;
+
+/**
+ * Os motivos de cancelamento oferecidos na janela "Cancelar nota": recebe os textos do mais recente ao mais antigo e devolve até 30, sem
+ * repetição (a grafia que vale é a do uso mais recente) e sem o texto padrão da exclusão, que não é motivo digitado por ninguém.
+ */
+export function motivosDeCancelamentoDistintos(textos: readonly (string | null)[], limite: number = LIMITE_DE_MOTIVOS_DE_CANCELAMENTO_DAS_NOTAS): string[] {
+  const vistos = new Set<string>([chaveDoMotivo(MOTIVO_DA_NOTA_EXCLUIDA_SEM_MOTIVO)]);
+  const motivos: string[] = [];
+  for (const texto of textos) {
+    const limpo = texto?.replace(/\s+/g, " ").trim();
+    if (!limpo) continue;
+    const chave = chaveDoMotivo(limpo);
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    motivos.push(limpo);
+    if (motivos.length >= limite) break;
+  }
+  return motivos;
+}
+
+// ---------------------------------------------------------------- arquivos em lote
+
+/** Os tipos de arquivo que o formato pedido leva ao .zip: "todos" leva PDF e XML; os outros, só o formato. */
+export const tiposDeArquivoDoZip = (formato: "todos" | "pdf" | "xml"): string[] =>
+  formato === "pdf" ? ["application/pdf"] : formato === "xml" ? ["application/xml"] : ["application/pdf", "application/xml"];
+
+const semCaracteresDeCaminho = (texto: string) => texto.replace(/[\\/:*?"<>|\r\n]+/g, "-").replace(/\s+/g, " ").trim().slice(0, 80);
+
+/** "aaaa-mm-dd · NF nº 1287 · Nome.pdf", o nome do arquivo da nota dentro do .zip (sem barra nem o que o sistema de arquivos não aceita). */
+export function nomeDoArquivoDaNotaNoZip(n: { emitidaEm: string; numero: string; contraparte: string; tipoDoArquivo: string }): string {
+  return `${n.emitidaEm} · NF nº ${n.numero} · ${semCaracteresDeCaminho(n.contraparte) || "Sem nome"}.${n.tipoDoArquivo === "application/pdf" ? "pdf" : "xml"}`;
+}
 
 // ---------------------------------------------------------------- travas
 

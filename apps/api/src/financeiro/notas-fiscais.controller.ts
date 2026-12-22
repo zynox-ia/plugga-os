@@ -3,12 +3,14 @@ import { ThrottlerGuard } from "@nestjs/throttler";
 import type { Response } from "express";
 import {
   ARQUIVO_DA_NOTA_MAX_BYTES,
+  baixarArquivosDasNotasSchema,
   cancelarNotaSchema,
   editarNotaCorpoSchema,
   excluirNotaSchema,
   listarNotasQuerySchema,
   opcoesDasNotasQuerySchema,
   registrarNotaCorpoSchema,
+  type BaixarArquivosDasNotas,
   type CancelarNota,
   type EditarNotaCorpo,
   type ExcluirNota,
@@ -22,7 +24,7 @@ import {
 
 import { UmArquivo } from "../common/upload";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
-import { Departamento, Tela } from "../core/auth/acesso.decorator";
+import { Acao, Departamento, Tela } from "../core/auth/acesso.decorator";
 import { AcessoGuard } from "../core/auth/acesso.guard";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
@@ -43,6 +45,9 @@ const COM_ARQUIVO = UmArquivo("arquivo", ARQUIVO_DA_NOTA_MAX_BYTES + 1);
  * de PDF do navegador abrir o arquivo (conferido no Chromium): nada carrega, só a própria origem pode enquadrá-lo, tudo em sandbox.
  */
 export const CSP_DO_ARQUIVO_DA_NOTA = "default-src 'none'; frame-ancestors 'self'; sandbox";
+
+/** O nome do .zip dos arquivos das notas escolhidas. */
+export const NOME_DO_ZIP_DAS_NOTAS = "notas-fiscais.zip";
 
 /**
  * Notas fiscais do Financeiro (PLU-361). A tela Fiscal vê e registra as duas listas; Contas a receber e
@@ -65,6 +70,31 @@ export class NotasFiscaisController {
   @Get("opcoes")
   opcoes(@Query(new ZodValidationPipe(opcoesDasNotasQuerySchema)) query: OpcoesDasNotasQuery, @CurrentPrincipal() principal: AuthPrincipal): Promise<OpcoesDasNotas> {
     return this.notas.opcoes(query, principal);
+  }
+
+  /** "Baixar arquivos" da seleção: o .zip dos arquivos (PDF, XML ou os dois) das notas escolhidas. É um POST só pelos ids no corpo: lê, como o download individual. */
+  @Post("arquivos")
+  @Acao("ver")
+  @HttpCode(200)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  async baixarArquivos(
+    @Body(new ZodValidationPipe(baixarArquivosDasNotasSchema)) pedido: BaixarArquivosDasNotas,
+    @CurrentPrincipal() principal: AuthPrincipal,
+    @Res() res: Response,
+  ): Promise<void> {
+    const zip = await this.notas.prepararZipDosArquivos(pedido, principal);
+    res.status(200);
+    res.setHeader("Content-Type", "application/zip");
+    res.setHeader("Content-Disposition", cabecalhoDisposicao("attachment", NOME_DO_ZIP_DAS_NOTAS));
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "no-store");
+    try {
+      await zip.escrever(res);
+      res.end();
+    } catch {
+      // O cabeçalho já saiu: corta a resposta para o arquivo chegar incompleto e não parecer válido.
+      res.destroy();
+    }
   }
 
   @Get(":id")

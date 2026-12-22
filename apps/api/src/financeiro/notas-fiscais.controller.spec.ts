@@ -2,7 +2,7 @@ import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 
 import type { AuthPrincipal } from "../core/auth/auth.types";
-import { CSP_DO_ARQUIVO_DA_NOTA, NotasFiscaisController } from "./notas-fiscais.controller";
+import { CSP_DO_ARQUIVO_DA_NOTA, NOME_DO_ZIP_DAS_NOTAS, NotasFiscaisController } from "./notas-fiscais.controller";
 import type { NotasFiscaisService } from "./notas-fiscais.service";
 
 const ID = "7f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b";
@@ -37,5 +37,46 @@ describe("o download do arquivo da nota (PLU-361)", () => {
     expect(h.get("content-security-policy")).toBe(CSP_DO_ARQUIVO_DA_NOTA);
     expect(h.get("x-content-type-options")).toBe("nosniff");
     expect(h.get("content-disposition")).toMatch(/^attachment;/);
+  });
+});
+
+describe("o .zip dos arquivos das notas escolhidas (POST arquivos)", () => {
+  const pedido = { ids: [ID], formato: "todos" as const };
+  const resposta = () => {
+    const cabecalhos = new Map<string, string>();
+    const res = { status: vi.fn(), setHeader: (k: string, v: string) => { cabecalhos.set(k.toLowerCase(), v); }, end: vi.fn(), destroy: vi.fn() };
+    return { res, cabecalhos };
+  };
+
+  it("responde 200 com o .zip como anexo `notas-fiscais.zip`, nosniff e sem cache, e fecha a resposta ao fim", async () => {
+    const { res, cabecalhos } = resposta();
+    const escrever = vi.fn(async () => undefined);
+    const notas = { prepararZipDosArquivos: vi.fn(async () => ({ arquivos: 1, escrever })) };
+    await new NotasFiscaisController(notas as unknown as NotasFiscaisService).baixarArquivos(pedido, principal, res as never);
+    expect(notas.prepararZipDosArquivos).toHaveBeenCalledWith(pedido, principal);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(cabecalhos.get("content-type")).toBe("application/zip");
+    expect(cabecalhos.get("content-disposition")).toContain(NOME_DO_ZIP_DAS_NOTAS);
+    expect(cabecalhos.get("content-disposition")).toMatch(/^attachment;/);
+    expect(cabecalhos.get("x-content-type-options")).toBe("nosniff");
+    expect(cabecalhos.get("cache-control")).toBe("no-store");
+    expect(escrever).toHaveBeenCalledWith(res);
+    expect(res.end).toHaveBeenCalled();
+  });
+
+  it("o erro antes de abrir a resposta (nenhum arquivo) sobe como erro, sem cabeçalho de .zip", async () => {
+    const { res, cabecalhos } = resposta();
+    const notas = { prepararZipDosArquivos: vi.fn(async () => { throw new Error("nada para baixar"); }) };
+    await expect(new NotasFiscaisController(notas as unknown as NotasFiscaisService).baixarArquivos(pedido, principal, res as never)).rejects.toThrow("nada para baixar");
+    expect(res.status).not.toHaveBeenCalled();
+    expect(cabecalhos.size).toBe(0);
+  });
+
+  it("o erro no meio da escrita corta a resposta, para o arquivo chegar incompleto e não parecer válido", async () => {
+    const { res } = resposta();
+    const notas = { prepararZipDosArquivos: vi.fn(async () => ({ arquivos: 1, escrever: async () => { throw new Error("storage fora do ar"); } })) };
+    await new NotasFiscaisController(notas as unknown as NotasFiscaisService).baixarArquivos(pedido, principal, res as never);
+    expect(res.destroy).toHaveBeenCalled();
+    expect(res.end).not.toHaveBeenCalled();
   });
 });

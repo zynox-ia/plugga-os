@@ -2635,6 +2635,24 @@
     ]
   },
   {
+    "metodo": "POST",
+    "caminho": "/financeiro/notas-fiscais/arquivos",
+    "controller": "NotasFiscaisController.baixarArquivos",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.fiscal",
+      "tela:financeiro.receber",
+      "tela:financeiro.pagar",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
     "metodo": "GET",
     "caminho": "/financeiro/notas-fiscais/opcoes",
     "controller": "NotasFiscaisController.opcoes",

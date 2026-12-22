@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import {
   type ArquivoDaNota,
+  type BaixarArquivosDasNotas,
   type CompanyKey,
   type ContraparteDaNota,
   type CriarNota,
@@ -27,13 +28,19 @@ import { codigoDoLancamento } from "./financeiro.rules";
 import {
   chaveDaTravaDaChaveDeAcesso,
   chaveDaTravaDaIdentidade,
+  condicaoDaSituacaoDasNotas,
   cruzarComANota,
   diferencasDosCampos,
   etapaImpedeBaixaDaNota,
   mensagemDoNumeroRepetido,
+  motivosDeCancelamentoDistintos,
+  nomeDoArquivoDaNotaNoZip,
+  ordemDasNotas,
   problemaDaDataDaNota,
   registraLado,
+  tiposDeArquivoDoZip,
   veLado,
+  type CriterioDeOrdemDasNotas,
   type IdentidadeDoXml,
   type IdentidadeFiscal,
   type PapelNasNotas,
@@ -153,10 +160,13 @@ export class PrismaNotasFiscaisRepository {
           : query.lado === "entrada"
             ? Prisma.sql`AND n.client_id IN (SELECT id FROM plugga_security.clientes_para_notas(${busca}, NULL::uuid[], false))`
             : Prisma.sql`AND f.nome ILIKE ${`%${busca.replace(/[\\%_]/g, "\\$&")}%`}`;
-      const base = Prisma.sql`WHERE n.estado <> 'excluida' AND n.tipo = ${query.lado}::public.financeiro_tipo_lancamento ${recorte.empresaEPeriodo} ${filtroDaBusca}`;
+      const situacao = condicaoDaSituacaoDasNotas(query.situacao);
+      const filtroDaSituacao = Prisma.sql`AND n.estado = ANY(${[...situacao.estados]}::public.nota_fiscal_estado[]) ${situacao.semLancamento ? Prisma.sql`AND n.lancamento_id IS NULL` : Prisma.empty} ${situacao.semArquivo ? Prisma.sql`AND n.arquivo_chave IS NULL` : Prisma.empty}`;
+      // A contagem e a página têm os MESMOS filtros (lado, empresa, período, busca e situação): o total é o da paginação.
+      const base = Prisma.sql`WHERE n.estado <> 'excluida' AND n.tipo = ${query.lado}::public.financeiro_tipo_lancamento ${recorte.empresaEPeriodo} ${filtroDaBusca} ${filtroDaSituacao}`;
       const [contagem] = await tx.$queryRaw<{ total: number }[]>`SELECT count(*)::int AS total FROM public.notas_fiscais n LEFT JOIN public.fornecedores f ON f.id = n.fornecedor_id ${base}`;
       const linhas = await tx.$queryRaw<LinhaDaNota[]>`${SELECT_DA_NOTA} ${base}
-        ORDER BY n.emitida_em DESC, n.numero::int DESC, n.id LIMIT ${query.limite} OFFSET ${query.deslocamento}`;
+        ORDER BY ${ordemEmSql(ordemDasNotas(query.ordenar, query.ordem))}, n.id LIMIT ${query.limite} OFFSET ${query.deslocamento}`;
       const itens = await this.montar(tx, linhas, papel);
 
       // O resumo dos dois lados no recorte de empresa e período (sem a busca); a nota cancelada não conta.
@@ -198,6 +208,36 @@ export class PrismaNotasFiscaisRepository {
     });
   }
 
+  /**
+   * Os arquivos das notas escolhidas para o .zip, só dos lados que a pessoa alcança (o RLS confere de novo): nota que não existe, excluída,
+   * de lado que a pessoa não vê, sem arquivo ou de outro formato que o pedido fica de fora, sem aviso de qual. Do dia de emissão mais antigo
+   * ao mais recente, com o nome já pronto para dentro do .zip.
+   */
+  async arquivosParaZip(ids: string[], formato: BaixarArquivosDasNotas["formato"], papel: PapelNasNotas): Promise<(ArquivoGuardadoDaNota & { nomeNoZip: string; data: Date })[]> {
+    const lados = (["entrada", "saida"] as const).filter((t) => veLado(papel, t));
+    if (lados.length === 0 || ids.length === 0) return [];
+    return this.prisma.comContexto(async (tx) => {
+      const linhas = await tx.$queryRaw<{ tipo: TipoDeLancamento; numero: string; emitida_em: Date; client_id: string | null; fornecedor_nome: string | null; arquivo_chave: string; arquivo_nome: string; arquivo_tamanho: number; arquivo_tipo: ArquivoGuardadoDaNota["tipo"] }[]>`
+        SELECT n.tipo, n.numero, n.emitida_em, n.client_id, f.nome AS fornecedor_nome, n.arquivo_chave, n.arquivo_nome, n.arquivo_tamanho, n.arquivo_tipo
+        FROM public.notas_fiscais n LEFT JOIN public.fornecedores f ON f.id = n.fornecedor_id
+        WHERE n.id = ANY(${ids}::uuid[]) AND n.estado <> 'excluida' AND n.tipo = ANY(${lados}::public.financeiro_tipo_lancamento[])
+          AND n.arquivo_chave IS NOT NULL AND n.arquivo_tipo = ANY(${tiposDeArquivoDoZip(formato)}::text[])
+        ORDER BY n.emitida_em, n.numero::int, n.id`;
+      const clientesIds = [...new Set(linhas.map((l) => l.client_id).filter((v): v is string => v !== null))];
+      const clientes = clientesIds.length
+        ? await tx.$queryRaw<LinhaDeCliente[]>`SELECT id, name, city, state, active FROM plugga_security.clientes_para_notas(NULL, ${clientesIds}::uuid[], false)`
+        : [];
+      const nomeDoCliente = new Map(clientes.map((c) => [c.id, c.name]));
+      return linhas.map((l) => ({
+        chave: l.arquivo_chave, nome: l.arquivo_nome, tamanho: l.arquivo_tamanho, tipo: l.arquivo_tipo, data: l.emitida_em,
+        nomeNoZip: nomeDoArquivoDaNotaNoZip({
+          emitidaEm: diaEmManaus(l.emitida_em), numero: l.numero, tipoDoArquivo: l.arquivo_tipo,
+          contraparte: l.tipo === "entrada" ? (l.client_id && nomeDoCliente.get(l.client_id)) || "Cliente" : l.fornecedor_nome ?? "Fornecedor",
+        }),
+      }));
+    });
+  }
+
   async opcoes(query: OpcoesDasNotasQuery, papel: PapelNasNotas): Promise<OpcoesDasNotas> {
     if (!veLado(papel, query.tipo)) throw new AcessoNegado("Você não alcança as notas deste lado.");
     return this.prisma.comContexto(async (tx) => {
@@ -226,7 +266,15 @@ export class PrismaNotasFiscaisRepository {
           : (await tx.$queryRaw<{ id: string; nome: string; cidade: string | null; uf: string | null }[]>`SELECT id, nome, cidade, uf FROM public.fornecedores WHERE id = ANY(${doLancamento}::uuid[])`)
             .map((f) => ({ id: f.id, nome: f.nome, papel: "fornecedor" as const, cidade: f.cidade, uf: f.uf }));
       }
+      // Os motivos já usados ao cancelar uma nota, do uso mais recente ao mais antigo: o texto exato mais recente de cada um (a regra pura
+      // tira a repetição por maiúscula, acento e espaço). Só dos lados que a pessoa alcança (o RLS confere de novo).
+      const lados = (["entrada", "saida"] as const).filter((t) => veLado(papel, t));
+      const motivos = await tx.$queryRaw<{ motivo: string }[]>`
+        SELECT n.cancelamento_motivo AS motivo FROM public.notas_fiscais n
+        WHERE n.estado = 'cancelada' AND n.cancelamento_motivo IS NOT NULL AND n.tipo = ANY(${lados}::public.financeiro_tipo_lancamento[])
+        GROUP BY n.cancelamento_motivo ORDER BY max(n.cancelada_em) DESC LIMIT 300`;
       return {
+        motivosDeCancelamento: motivosDeCancelamentoDistintos(motivos.map((m) => m.motivo)),
         contrapartes,
         referenciadas,
         lancamentos: lancamentos.map((l) => ({
@@ -651,6 +699,19 @@ export class PrismaNotasFiscaisRepository {
     return linhas.map((h) => ({ id: h.id, tipo: h.tipo, em: h.em.toISOString(), por: pessoa(h.por_id, h.por_nome), texto: h.texto, avisos: h.dados.avisos ?? [], campos: h.dados.campos ?? {} }));
   }
 
+  /**
+   * O nome da categoria de cada lançamento (a ficha da nota mostra). A função do banco que dá ao Fiscal o mínimo do lançamento
+   * (`lancamentos_para_notas`) não devolve a categoria: aqui ela vem da leitura do lançamento sob o RLS (Contas a pagar e Contas a receber
+   * leem o do seu lado), e quem só tem a tela Fiscal fica sem ela (nulo) até a função passar a devolvê-la.
+   */
+  private async categoriasDosLancamentos(tx: Prisma.TransactionClient, ids: string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const linhas = await tx.$queryRaw<{ id: string; categoria: string }[]>`
+      SELECT l.id, c.nome AS categoria FROM public.lancamentos l JOIN public.categorias_financeiras c ON c.id = l.categoria_id
+      WHERE l.id = ANY(${ids}::uuid[])`;
+    return new Map(linhas.map((l) => [l.id, l.categoria]));
+  }
+
   /** As notas no formato do contrato: os clientes e os lançamentos vêm das funções do banco (o Fiscal não os lê direto). */
   private async montar(tx: Prisma.TransactionClient, linhas: LinhaDaNota[], papel: PapelNasNotas): Promise<NotaFiscal[]> {
     if (linhas.length === 0) return [];
@@ -664,6 +725,7 @@ export class PrismaNotasFiscaisRepository {
           SELECT id, tipo, numero, company_id, descricao, valor, vencimento, etapa, client_id, fornecedor_id, cancelado, nota_numero
           FROM plugga_security.lancamentos_para_notas(${lancamentosIds}::uuid[], NULL, NULL, NULL, NULL)`
       : [];
+    const categoriaPorLancamento = await this.categoriasDosLancamentos(tx, lancamentosIds);
     const clientePorId = new Map(clientes.map((c) => [c.id, c]));
     const lancamentoPorId = new Map(lancamentos.map((l) => [l.id, l]));
     return linhas.map((l): NotaFiscal => {
@@ -678,7 +740,7 @@ export class PrismaNotasFiscaisRepository {
       return {
         id: l.id, tipo: l.tipo, empresa: l.company_id, modelo: l.modelo, numero: l.numero, serie: l.serie, chaveDeAcesso: l.chave_acesso,
         emitidaEm: diaEmManaus(l.emitida_em), valor: l.valor, contraparte,
-        lancamento: lanc ? { id: lanc.id, codigo: codigoDoLancamento(lanc.tipo, lanc.numero), descricao: lanc.descricao, valor: dinheiro(lanc.valor), vencimento: diaEmManaus(lanc.vencimento), etapa: lanc.etapa, cancelado: lanc.cancelado } : null,
+        lancamento: lanc ? { id: lanc.id, codigo: codigoDoLancamento(lanc.tipo, lanc.numero), descricao: lanc.descricao, valor: dinheiro(lanc.valor), vencimento: diaEmManaus(lanc.vencimento), etapa: lanc.etapa, cancelado: lanc.cancelado, categoria: categoriaPorLancamento.get(lanc.id) ?? null } : null,
         arquivo,
         estado: viva ? "viva" : "cancelada",
         registrada: { em: l.registrada_em.toISOString(), por: pessoa(l.registrada_por_id, l.registrada_por_nome) },
@@ -703,6 +765,10 @@ export class PrismaNotasFiscaisRepository {
 }
 
 const deCliente = (c: LinhaDeCliente): ContraparteDaNota => ({ id: c.id, nome: c.name, papel: "cliente", cidade: c.city, uf: c.state });
+
+/** A ordem da lista em SQL: só colunas conhecidas e o sentido da regra, nunca texto da requisição. */
+const COLUNA_DA_ORDEM: Record<CriterioDeOrdemDasNotas["coluna"], string> = { emitida_em: "n.emitida_em", numero: "n.numero::int", valor: "n.valor" };
+const ordemEmSql = (criterios: CriterioDeOrdemDasNotas[]): Prisma.Sql => Prisma.raw(criterios.map((c) => `${COLUNA_DA_ORDEM[c.coluna]} ${c.sentido}`).join(", "));
 
 /** Empresa e período de emissão (dias inclusivos de Manaus) como condição SQL sobre `n`. */
 function recorteDoPeriodo(query: Pick<ListarNotasQuery, "empresa" | "de" | "ate">): { empresaEPeriodo: Prisma.Sql } {
