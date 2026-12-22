@@ -112,20 +112,18 @@ export function botoesDaDespesa(l: Pick<Lancamento, "etapa" | "cancelado" | "aco
   };
 }
 
-/** Os textos do pop-up de recusa: na despesa ainda não aprovada é "Recusar"; na já aprovada, "Cancelar". */
-export function textosDaRecusa(etapa: EtapaDeLancamento): { titulo: string; acao: string; acaoEmCurso: string } {
-  return etapa === "aberta"
-    ? { titulo: "Recusar esta despesa?", acao: "Recusar", acaoEmCurso: "Recusando…" }
-    : { titulo: "Cancelar esta despesa?", acao: "Cancelar despesa", acaoEmCurso: "Cancelando…" };
-}
-
 /**
- * A ação que o pop-up de recusa envia: na despesa ainda não aprovada, `recusar` (o servidor exige o motivo); na já aprovada, o `cancelar` com o motivo
- * digitado, como sempre foi.
+ * O pop-up do botão vermelho da despesa: na ainda não aprovada é "Recusar", com o motivo obrigatório (02H); na já aprovada é "Cancelar", SEM motivo
+ * (o motivo só existe ao recusar uma despesa e ao cancelar uma nota).
  */
-export function acaoDaRecusa(etapa: EtapaDeLancamento, motivo: string): Extract<AcaoDoLancamento, { acao: "recusar" | "cancelar" }> {
-  return { acao: etapa === "aberta" ? "recusar" : "cancelar", motivo };
-}
+export const pedeMotivoNoBotaoVermelho = (etapa: EtapaDeLancamento): boolean => etapa === "aberta";
+
+export const TEXTOS_DA_RECUSA = { titulo: "Recusar esta despesa?", acao: "Recusar", acaoEmCurso: "Recusando…" } as const;
+export const TEXTOS_DO_CANCELAMENTO = { titulo: "Cancelar esta despesa?", acao: "Cancelar despesa", acaoEmCurso: "Cancelando…" } as const;
+
+/** A recusa leva o motivo (o servidor o exige); o cancelamento não leva nada: a API grava o texto padrão. */
+export const acaoDaRecusa = (motivo: string): Extract<AcaoDoLancamento, { acao: "recusar" }> => ({ acao: "recusar", motivo });
+export const ACAO_DO_CANCELAMENTO: Extract<AcaoDoLancamento, { acao: "cancelar" }> = { acao: "cancelar" };
 
 /** O motivo escrito no campo: sem espaços repetidos nem nas pontas; até 500 caracteres (o limite da API). */
 export function motivoDaRecusa(texto: string): { motivo?: string; erro?: string } {

@@ -24,7 +24,10 @@ import {
   situacaoDoPagamento,
   subtitulosDaDespesa,
   subtituloDosAnexos,
-  textosDaRecusa,
+  ACAO_DO_CANCELAMENTO,
+  pedeMotivoNoBotaoVermelho,
+  TEXTOS_DA_RECUSA,
+  TEXTOS_DO_CANCELAMENTO,
   tituloDaDespesa,
   vencimentoNoApoio,
 } from "../app/lib/janelas-do-lancamento.ts";
@@ -137,13 +140,15 @@ describe("janela da despesa: quais botões aparecem", () => {
 
 describe("recusar despesa", () => {
   it("os textos mudam na despesa já aprovada", () => {
-    assert.equal(textosDaRecusa("aberta").titulo, "Recusar esta despesa?");
-    assert.equal(textosDaRecusa("aprovada").titulo, "Cancelar esta despesa?");
+    assert.equal(TEXTOS_DA_RECUSA.titulo, "Recusar esta despesa?");
+    assert.equal(TEXTOS_DO_CANCELAMENTO.titulo, "Cancelar esta despesa?");
   });
 
-  it("a recusa da despesa por aprovar envia `recusar`, com o motivo; na já aprovada segue o cancelar com o motivo", () => {
-    assert.deepEqual(acaoDaRecusa("aberta", "Valor acima do orçado"), { acao: "recusar", motivo: "Valor acima do orçado" });
-    assert.deepEqual(acaoDaRecusa("aprovada", "Duplicada"), { acao: "cancelar", motivo: "Duplicada" });
+  it("só a despesa por aprovar pede o motivo: recusar leva o motivo; cancelar a aprovada não leva nada", () => {
+    assert.equal(pedeMotivoNoBotaoVermelho("aberta"), true);
+    assert.equal(pedeMotivoNoBotaoVermelho("aprovada"), false);
+    assert.deepEqual(acaoDaRecusa("Valor acima do orçado"), { acao: "recusar", motivo: "Valor acima do orçado" });
+    assert.deepEqual(ACAO_DO_CANCELAMENTO, { acao: "cancelar" });
     // O botão Recusar só vale com a ação `recusar` na despesa por aprovar (o `cancelar` sozinho não basta), e Cancelar despesa com o `cancelar` na aprovada.
     assert.equal(botoesDaDespesa(despesa({ acoesPermitidas: ["aprovar", "cancelar"] }), true).recusar, null);
     assert.deepEqual(botoesDaDespesa(despesa({ etapa: "aprovada", acoesPermitidas: ["cancelar", "recusar"] }), true).recusar, { rotulo: "Cancelar despesa" });

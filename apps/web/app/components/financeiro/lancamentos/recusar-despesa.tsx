@@ -1,10 +1,9 @@
 "use client";
 
-import type { EtapaDeLancamento } from "@plugga/shared";
 import { Flag, X } from "lucide-react";
 import { useState } from "react";
 
-import { motivoDaRecusa, textosDaRecusa } from "../../../lib/janelas-do-lancamento";
+import { motivoDaRecusa, TEXTOS_DA_RECUSA, TEXTOS_DO_CANCELAMENTO } from "../../../lib/janelas-do-lancamento";
 import { PopupPadrao } from "../../clientes/base/popup-padrao";
 import { CampoDeCategoria } from "../tarefas/campo-de-categoria";
 import estilos from "./popups-da-despesa.module.css";
@@ -12,15 +11,14 @@ import estilos from "./popups-da-despesa.module.css";
 /**
  * Recusar despesa (Figma 02H, desktop 378:313574 e celular 378:313941): o pop-up vermelho com o campo Motivo. O motivo é uma lista em que se
  * digita: os já usados vêm das opções (`motivosDeRecusa`, nada fixo no código) e, se o nome não existe, oferece "Criar motivo". Não há
- * observação. Na despesa já aprovada o mesmo pop-up cancela (os textos mudam). `aoRecusar` devolve o problema em texto ou nulo.
+ * observação. `aoRecusar` devolve o problema em texto ou nulo.
  */
-export function RecusarDespesa({ etapa, motivosJaUsados, aoRecusar, aoVoltar }: {
-  etapa: EtapaDeLancamento;
+export function RecusarDespesa({ motivosJaUsados, aoRecusar, aoVoltar }: {
   motivosJaUsados: readonly string[];
   aoRecusar: (motivo: string) => Promise<string | null>;
   aoVoltar: () => void;
 }) {
-  const textos = textosDaRecusa(etapa);
+  const textos = TEXTOS_DA_RECUSA;
   const [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [erroDoMotivo, setErroDoMotivo] = useState<string | null>(null);
@@ -45,6 +43,26 @@ export function RecusarDespesa({ etapa, motivosJaUsados, aoRecusar, aoVoltar }: 
         rotuloDoCriar="Criar motivo" semOpcao={false} placeholder="Selecione ou digite o motivo" rotuloDaLista="Motivos" comSeta maximo={120}
         textoVazio="Nenhum motivo ainda: digite para criar." desabilitado={enviando} erro={erroDoMotivo} />
     </div>
+    {erro ? <p className={estilos.falha} role="alert">{erro}</p> : null}
+  </PopupPadrao>;
+}
+
+/** Cancelar a despesa já aprovada (ainda não paga): o mesmo pop-up vermelho, sem motivo. `aoCancelar` devolve o problema em texto ou nulo. */
+export function CancelarDespesaAprovada({ aoCancelar, aoVoltar }: { aoCancelar: () => Promise<string | null>; aoVoltar: () => void }) {
+  const [erro, setErro] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+
+  async function cancelar() {
+    if (enviando) return;
+    setErro(null); setEnviando(true);
+    const falha = await aoCancelar();
+    setEnviando(false);
+    if (falha) setErro(falha);
+  }
+
+  return <PopupPadrao titulo={TEXTOS_DO_CANCELAMENTO.titulo} mensagem="Ela sai das contas a pagar." tom="perigo" icone={X}
+    rotuloDoVoltar="Voltar" rotuloDaAcao={enviando ? TEXTOS_DO_CANCELAMENTO.acaoEmCurso : TEXTOS_DO_CANCELAMENTO.acao} iconeDaAcao={X} acaoDesabilitada={enviando}
+    aoConfirmar={() => void cancelar()} aoVoltar={() => { if (!enviando) aoVoltar(); }}>
     {erro ? <p className={estilos.falha} role="alert">{erro}</p> : null}
   </PopupPadrao>;
 }

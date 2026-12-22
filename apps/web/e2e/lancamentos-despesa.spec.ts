@@ -131,6 +131,21 @@ test("os Detalhes mostram a despesa como o Figma e a Gerente aprova pelo pop-up 
   expect((await lerLancamento(page, l.id)).etapa).toBe("aprovada");
 });
 
+test("Cancelar despesa já aprovada não pede motivo e grava o texto padrão", async ({ page, baseURL }) => {
+  await bloquearTerceiros(page);
+  const criada = await criarDespesa(page, baseURL!, "Cancelar aprovada");
+  const aprovada = await acao(page, baseURL!, criada.id, { acao: "aprovar" });
+  const janela = await abrir(page, aprovada);
+  await janela.getByRole("button", { name: "Cancelar despesa" }).click();
+  const popup = page.getByRole("dialog", { name: "Cancelar esta despesa?" });
+  await expect(popup.getByRole("combobox")).toHaveCount(0);
+  await popup.getByRole("button", { name: "Cancelar despesa" }).click();
+  await expect(popup).toHaveCount(0, DEPOIS);
+  const gravada = await lerLancamento(page, aprovada.id);
+  expect(gravada.cancelado).toBe(true);
+  expect(gravada.marcos.cancelado?.motivo).toBe("Cancelada sem motivo informado.");
+});
+
 test("Recusar pede o motivo (lista com Criar motivo): sem motivo não grava; com motivo novo, cancela e o motivo vai para a lista", async ({ page, baseURL }) => {
   await bloquearTerceiros(page);
   const motivo = `E2E motivo novo ${Date.now().toString(36)} (sintético)`;
