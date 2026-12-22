@@ -13,6 +13,8 @@ export default defineConfig({
   reporter: "list",
   use: {
     baseURL: "http://localhost:3220",
+    // Como na suíte principal: sem fuso no perfil, a tela usa o do navegador, e o runner da CI está em UTC.
+    timezoneId: "America/Manaus",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
