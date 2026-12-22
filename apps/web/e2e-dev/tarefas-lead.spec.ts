@@ -10,8 +10,9 @@ let responsavel: PipelinePeopleResponse["people"][number];
 
 async function criar<T>(request: APIRequestContext, origin: string, url: string, data: object): Promise<T> {
   const resposta = await request.post(url, { headers: { origin }, data });
-  expect(resposta.ok(), await resposta.text()).toBe(true);
-  return resposta.json();
+  const corpo = await resposta.text();
+  expect(resposta.ok(), corpo).toBe(true);
+  return (corpo ? JSON.parse(corpo) : undefined) as T;
 }
 async function ler<T>(request: APIRequestContext, url: string): Promise<T> {
   const resposta = await request.get(url);
@@ -22,7 +23,7 @@ async function verTarefas(page: Page) {
   const lead = page.getByRole("dialog", { name: "Detalhes do lead", exact: true });
   await expect(lead).toBeVisible();
   await lead.getByRole("tab", { name: "Tarefas", exact: true }).click();
-  await expect(lead.getByRole("button", { name: "Nova atividade", exact: true })).toBeEnabled();
+  await expect(lead.getByRole("button", { name: "Nova tarefa", exact: true })).toBeEnabled();
   return lead;
 }
 async function abrir(page: Page, negocio: Deal) {
@@ -33,7 +34,7 @@ async function criarAtividade(request: APIRequestContext, origin: string, title:
   return criar<Activity>(request, origin, "/api/atividades", {
     requestId: crypto.randomUUID(), target: { kind: "deal", dealId: negocios[0]!.id }, type: "task", title,
     notes: "Registro sintético inicial.", priority: "normal", ownerId: responsavel.id,
-    startsAt: "2028-03-01T14:00:00.000Z", dueAt: "2028-03-01T14:00:00.000Z",
+    startsAt: "2028-03-01T22:00:00.000Z", dueAt: "2028-03-01T22:00:00.000Z",
   });
 }
 
@@ -63,90 +64,105 @@ test.afterAll(async ({ request, baseURL }) => {
   if (pipeline) await criar(request, baseURL!, `/api/pipelines/${pipeline.id}/arquivar`, {});
 });
 
+const patchDa = (id: string) => (resposta: { request(): { method(): string }; url(): string }) => resposta.request().method() === "PATCH" && resposta.url().endsWith(`/api/atividades/${id}`);
+/** Abre o seletor (Radix), devolve os nomes das opções e fecha sem escolher. */
+async function opcoesDo(page: Page, seletor: ReturnType<Page["getByRole"]>) {
+  await seletor.click();
+  const lista = page.getByRole("listbox");
+  await expect(lista).toBeVisible();
+  const nomes = await lista.getByRole("option").allTextContents();
+  await page.keyboard.press("Escape");
+  await expect(lista).toHaveCount(0);
+  return nomes.map((nome) => nome.trim());
+}
+
 test("layout, criação, edição e teclado persistem e ficam isolados por lead", async ({ page, request }) => {
   await page.goto(`/comercial/pipelines?pipeline=${pipeline.id}&lead=${negocios[0]!.id}`);
   const lead = page.getByRole("dialog", { name: "Detalhes do lead", exact: true });
-  // Desde o ddcc6bb o modal abre na Visão geral, e a faixa "Próxima ação" fica nas outras abas.
+  // O modal abre na Visão geral; as abas seguem a ordem do Figma, com Tarefas antes de Propostas.
   await lead.getByRole("tab", { name: "Perfil", exact: true }).click();
-  await expect(lead.getByText("Sem próxima atividade.", { exact: true })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  const topo = [lead.locator("header").first(), lead.locator('[class*="proximaAcaoSuperior"]'), lead.getByRole("tablist")];
+  const topo = [lead.locator("header").first(), lead.getByRole("tablist")];
   for (const elemento of topo) await expect(elemento).toBeVisible();
   const posicoes = await Promise.all(topo.map((elemento) => elemento.boundingBox()));
-  const abas = await lead.getByRole("tab").allTextContents();
+  const abas = await lead.getByRole("tab").evaluateAll((itens) => itens.map((item) => item.getAttribute("aria-label")));
   expect(abas.indexOf("Tarefas")).toBeGreaterThanOrEqual(0);
   expect(abas.indexOf("Tarefas")).toBeLessThan(abas.indexOf("Propostas"));
   await lead.getByRole("tab", { name: "Perfil", exact: true }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(lead.getByRole("tab", { name: "Tarefas", exact: true })).toBeFocused();
   await expect(lead.getByRole("tab", { name: "Tarefas", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(lead.getByRole("button", { name: "Nova atividade", exact: true })).toBeEnabled();
+  await expect(lead.getByRole("button", { name: "Nova tarefa", exact: true })).toBeEnabled();
+  // Trocar de aba não desloca o cabeçalho nem as abas.
   expect(await Promise.all(topo.map((elemento) => elemento.boundingBox()))).toEqual(posicoes);
-  await expect(lead.getByRole("heading", { name: "Próxima ação", exact: true })).toBeVisible();
-  const todo = lead.getByRole("region", { name: "A fazer", exact: true });
-  const doing = lead.getByRole("region", { name: "Em andamento", exact: true });
-  const done = lead.getByRole("region", { name: "Concluído", exact: true });
-  for (const coluna of [todo, doing, done]) {
-    await expect(coluna.locator(".coluna-quantidade")).toHaveText("00");
-    await expect(coluna.getByRole("article")).toHaveCount(0);
-  }
-  await lead.getByRole("button", { name: "Nova atividade", exact: true }).click();
-  const nova = page.getByRole("dialog", { name: "Nova atividade", exact: true });
+  // Sem tarefas, o vazio substitui o quadro.
+  await expect(lead.getByRole("heading", { name: "Nenhuma tarefa cadastrada", exact: true })).toBeVisible();
+  await expect(lead.getByRole("article")).toHaveCount(0);
+  await lead.getByRole("button", { name: "Nova tarefa", exact: true }).click();
+  const nova = page.getByRole("dialog", { name: "Nova tarefa", exact: true });
   await expect(nova).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(nova).toHaveCount(0);
-  const antesDeAbrir = new Date();
-  await lead.getByRole("button", { name: "Nova atividade", exact: true }).click();
+  await lead.getByRole("button", { name: "Nova tarefa", exact: true }).click();
+  await expect(nova).toBeVisible();
   const caixa = await nova.boundingBox();
   expect(caixa).not.toBeNull();
   expect(caixa!.x).toBeGreaterThanOrEqual(0);
   expect(caixa!.x + caixa!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   await expect(nova.getByRole("combobox", { name: "Status", exact: true })).toHaveCount(0);
-  await expect(nova.getByLabel("Título da atividade", { exact: false })).toHaveAttribute("required", "");
-  const hojeManaus = (data: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Manaus", year: "numeric", month: "2-digit", day: "2-digit" }).format(data);
-  const inicioPadrao = await nova.getByLabel("Data e hora de início", { exact: false }).inputValue();
-  expect([hojeManaus(antesDeAbrir), hojeManaus(new Date())]).toContain(inicioPadrao.slice(0, 10));
-  for (const nome of ["Tarefa", "Ligação", "Reunião", "Visita"]) await expect(nova.getByRole("combobox", { name: "Tipo de atividade", exact: true }).getByRole("option", { name: nome, exact: true })).toHaveCount(1);
-  for (const nome of ["Normal", "Médio", "Urgente"]) await expect(nova.getByRole("combobox", { name: "Prioridade", exact: true }).getByRole("option", { name: nome, exact: true })).toHaveCount(1);
-  await nova.getByLabel("Título da atividade", { exact: false }).fill("Preparar proposta DEV");
-  await nova.getByRole("combobox", { name: "Responsável", exact: true }).selectOption(responsavel.id);
-  await nova.getByLabel("Data e hora de início", { exact: false }).fill("2028-02-29T23:30");
-  await nova.getByLabel("Prazo (opcional)", { exact: true }).fill("2028-02-28T10:00");
-  await nova.getByRole("button", { name: "Criar atividade", exact: true }).click();
-  await expect(nova.getByText("Erro: O prazo não pode ser anterior ao início.", { exact: true })).toBeVisible();
-  await expect(todo.getByRole("article")).toHaveCount(0);
+  await expect(nova.getByLabel("Título da tarefa", { exact: false })).toHaveAttribute("required", "");
+  expect(await opcoesDo(page, nova.getByRole("combobox", { name: "Tipo de tarefa", exact: true }))).toEqual(["Visita", "Ligação", "Reunião", "WhatsApp", "E-mail", "Tarefa interna"]);
+  expect(await opcoesDo(page, nova.getByRole("combobox", { name: "Prioridade", exact: true }))).toEqual(["Normal", "Médio", "Urgente"]);
+  await expect(nova).toBeVisible();
+  await nova.getByLabel("Título da tarefa", { exact: false }).fill("Preparar proposta DEV");
+  // Data que não existe: o formulário recusa e nada é gravado.
+  await nova.getByLabel("Prazo", { exact: true }).fill("30/02/2028");
+  await nova.getByRole("button", { name: "Criar tarefa", exact: true }).click();
+  await expect(nova.getByText("Informe um prazo válido.")).toBeVisible();
+  await expect(lead.getByRole("article")).toHaveCount(0);
   expect((await ler<ListActivitiesResponse>(request, `/api/atividades?scope=target&dealId=${negocios[0]!.id}`)).activities).toEqual([]);
-  await nova.getByLabel("Prazo (opcional)", { exact: true }).fill("2028-03-01T10:00");
-  await nova.getByRole("combobox", { name: "Prioridade", exact: true }).selectOption("urgente");
+  await nova.getByLabel("Prazo", { exact: true }).fill("29/02/2028");
+  await nova.getByRole("combobox", { name: "Prioridade", exact: true }).click();
+  await page.getByRole("option", { name: "Urgente", exact: true }).click();
+  await expect(nova.getByRole("combobox", { name: "Prioridade", exact: true })).toContainText("Urgente");
   await nova.getByLabel("Notas", { exact: true }).fill("Conferir os valores com o lead sintético.");
   const cancelar = await nova.getByRole("button", { name: "Cancelar", exact: true }).boundingBox();
-  const criarBotao = await nova.getByRole("button", { name: "Criar atividade", exact: true }).boundingBox();
+  const criarBotao = await nova.getByRole("button", { name: "Criar tarefa", exact: true }).boundingBox();
   expect(cancelar!.x).toBeLessThan(criarBotao!.x);
   const criacao = page.waitForResponse((resposta) => resposta.request().method() === "POST" && resposta.url().endsWith("/api/atividades"));
-  await nova.getByRole("button", { name: "Criar atividade", exact: true }).click();
+  await nova.getByRole("button", { name: "Criar tarefa", exact: true }).click();
   const respostaCriacao = await criacao;
   expect(respostaCriacao.status()).toBe(201);
   const atividade: Activity = await respostaCriacao.json();
   expect(atividade.target).toEqual({ kind: "deal", dealId: negocios[0]!.id });
-  expect(atividade.currentRound).toMatchObject({ status: "todo", startsAt: "2028-03-01T03:30:00.000Z", dueAt: "2028-03-01T14:00:00.000Z" });
+  expect(atividade.priority).toBe("urgente");
+  // O Figma só tem a data: o horário é o padrão interno (18:00 no fuso da pessoa), e o início acompanha o prazo.
+  expect(atividade.currentRound.status).toBe("todo");
+  expect(atividade.currentRound.dueAt).toMatch(/^2028-02-29T2[12]:00:00\.000Z$/);
+  expect(atividade.currentRound.startsAt).toBe(atividade.currentRound.dueAt);
   await expect(nova).toHaveCount(0);
-  const card = lead.getByRole("article", { name: "Atividade Preparar proposta DEV", exact: true });
+  const todo = lead.getByRole("region", { name: "A fazer", exact: true });
+  const doing = lead.getByRole("region", { name: "Em andamento", exact: true });
+  const done = lead.getByRole("region", { name: "Concluído", exact: true });
+  for (const [coluna, quantidade] of [[todo, "01"], [doing, "00"], [done, "00"]] as const) await expect(coluna.locator('[class*="quantidade"]')).toHaveText(quantidade);
+  const card = lead.getByRole("article", { name: "Tarefa Preparar proposta DEV", exact: true });
   await expect(todo.getByRole("article")).toHaveCount(1);
   await expect(card).toHaveAttribute("data-atividade-id", atividade.id);
-  const arrasto = page.waitForResponse((resposta) => resposta.request().method() === "PATCH" && resposta.url().endsWith(`/api/atividades/${atividade.id}`));
+  await expect(card).toContainText("29/02 às 18:00");
+  const arrasto = page.waitForResponse(patchDa(atividade.id));
   await card.dragTo(doing);
   expect((await arrasto).status()).toBe(200);
-  await expect(doing.getByRole("article", { name: "Atividade Preparar proposta DEV", exact: true })).toBeVisible();
+  await expect(doing.getByRole("article", { name: "Tarefa Preparar proposta DEV", exact: true })).toBeVisible();
   await card.focus();
-  const paraFazer = page.waitForResponse((resposta) => resposta.request().method() === "PATCH" && resposta.url().endsWith(`/api/atividades/${atividade.id}`));
+  const paraFazer = page.waitForResponse(patchDa(atividade.id));
   await page.keyboard.press("Alt+ArrowLeft");
   expect((await paraFazer).status()).toBe(200);
-  await expect(todo.getByRole("article", { name: "Atividade Preparar proposta DEV", exact: true })).toBeVisible();
+  await expect(todo.getByRole("article", { name: "Tarefa Preparar proposta DEV", exact: true })).toBeVisible();
   await expect(card).toBeFocused();
-  const emAndamento = page.waitForResponse((resposta) => resposta.request().method() === "PATCH" && resposta.url().endsWith(`/api/atividades/${atividade.id}`));
+  const emAndamento = page.waitForResponse(patchDa(atividade.id));
   await page.keyboard.press("Alt+ArrowRight");
   expect((await emAndamento).status()).toBe(200);
-  await expect(doing.locator(".coluna-quantidade")).toHaveText("01");
+  await expect(doing.locator('[class*="quantidade"]')).toHaveText("01");
   await expect(card).toBeFocused();
   await expect(card.getByText("Conferir os valores com o lead sintético.", { exact: true })).toBeVisible();
   await expect(card.getByRole("button", { name: "Concluir Preparar proposta DEV", exact: true })).toBeVisible();
@@ -155,20 +171,19 @@ test("layout, criação, edição e teclado persistem e ficam isolados por lead"
   await expect(menu.getByRole("menuitem")).toHaveText(["Voltar a fazer", "Editar", "Ver histórico"]);
   await expect(menu.getByRole("menuitem", { name: /Excluir/ })).toHaveCount(0);
   await menu.getByRole("menuitem", { name: "Editar", exact: true }).click();
-  const editar = page.getByRole("dialog", { name: "Editar atividade", exact: true });
-  await expect(editar.getByLabel("Título da atividade", { exact: false })).toHaveValue("Preparar proposta DEV");
-  await expect(editar.getByRole("combobox", { name: "Responsável", exact: true })).toHaveValue(responsavel.id);
-  await expect(editar.getByRole("combobox", { name: "Prioridade", exact: true })).toHaveValue("urgente");
-  await expect(editar.getByLabel("Data e hora de início", { exact: false })).toHaveValue("2028-02-29T23:30");
-  await expect(editar.getByLabel("Prazo (opcional)", { exact: true })).toHaveValue("2028-03-01T10:00");
+  const editar = page.getByRole("dialog", { name: "Editar tarefa", exact: true });
+  await expect(editar.getByLabel("Título da tarefa", { exact: false })).toHaveValue("Preparar proposta DEV");
+  await expect(editar.getByRole("combobox", { name: "Responsável", exact: true })).toContainText(responsavel.name.split(/\s+/)[0]!);
+  await expect(editar.getByRole("combobox", { name: "Prioridade", exact: true })).toContainText("Urgente");
+  await expect(editar.getByLabel("Prazo", { exact: true })).toHaveValue("29/02/2028");
   await expect(editar.getByLabel("Notas", { exact: true })).toHaveValue("Conferir os valores com o lead sintético.");
-  await editar.getByLabel("Título da atividade", { exact: false }).fill("Proposta revisada DEV");
-  const edicao = page.waitForResponse((resposta) => resposta.request().method() === "PATCH" && resposta.url().endsWith(`/api/atividades/${atividade.id}`));
-  await editar.getByRole("button", { name: "Salvar atividade", exact: true }).click();
+  await editar.getByLabel("Título da tarefa", { exact: false }).fill("Proposta revisada DEV");
+  const edicao = page.waitForResponse(patchDa(atividade.id));
+  await editar.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
   expect((await edicao).status()).toBe(200);
   await expect(editar).toHaveCount(0);
-  const revisada = lead.getByRole("article", { name: "Atividade Proposta revisada DEV", exact: true });
-  await expect(doing.getByRole("article", { name: "Atividade Proposta revisada DEV", exact: true })).toBeVisible();
+  const revisada = lead.getByRole("article", { name: "Tarefa Proposta revisada DEV", exact: true });
+  await expect(doing.getByRole("article", { name: "Tarefa Proposta revisada DEV", exact: true })).toBeVisible();
   await lead.getByRole("tab", { name: "Propostas", exact: true }).click();
   await verTarefas(page);
   await expect(revisada).toBeVisible();
@@ -176,11 +191,12 @@ test("layout, criação, edição e teclado persistem e ficam isolados por lead"
   await verTarefas(page);
   await expect(revisada).toHaveAttribute("data-atividade-id", atividade.id);
   expect(await ler<Activity>(request, `/api/atividades/${atividade.id}`)).toMatchObject({ title: "Proposta revisada DEV", priority: "urgente", currentRound: { id: atividade.currentRound.id, status: "doing" } });
+  // Outro lead do mesmo pipeline não vê a tarefa.
   await lead.getByRole("button", { name: "Fechar", exact: true }).click();
   await page.getByRole("button", { name: `Ver lead ${negocios[1]!.lead.name}`, exact: true }).click();
   await verTarefas(page);
   await expect(lead.getByRole("article")).toHaveCount(0);
-  await expect(lead.getByText("Sem próxima atividade.", { exact: true })).toBeVisible();
+  await expect(lead.getByRole("heading", { name: "Nenhuma tarefa cadastrada", exact: true })).toBeVisible();
   expect((await ler<ListActivitiesResponse>(request, `/api/atividades?scope=target&dealId=${negocios[1]!.id}`)).activities).toEqual([]);
   await lead.getByRole("button", { name: "Fechar", exact: true }).click();
   await page.getByRole("button", { name: `Ver lead ${negocios[0]!.lead.name}`, exact: true }).click();
@@ -191,26 +207,26 @@ test("layout, criação, edição e teclado persistem e ficam isolados por lead"
 test("conflito preserva o rascunho e não acrescenta histórico de uma edição recusada", async ({ page, request, baseURL }) => {
   const atividade = await criarAtividade(request, baseURL!, "Conferir dados DEV");
   const lead = await abrir(page, negocios[0]!);
-  let card = lead.getByRole("article", { name: "Atividade Conferir dados DEV", exact: true });
+  let card = lead.getByRole("article", { name: "Tarefa Conferir dados DEV", exact: true });
   await card.getByRole("button", { name: "Ações de Conferir dados DEV", exact: true }).click();
   await page.getByRole("menuitem", { name: "Editar", exact: true }).click();
-  const editar = page.getByRole("dialog", { name: "Editar atividade", exact: true });
-  await editar.getByLabel("Título da atividade", { exact: false }).fill("Meu título ainda em edição");
+  const editar = page.getByRole("dialog", { name: "Editar tarefa", exact: true });
+  await editar.getByLabel("Título da tarefa", { exact: false }).fill("Meu título ainda em edição");
   await editar.getByLabel("Notas", { exact: true }).fill("Rascunho preservado após conflito.");
   const externa = await request.patch(`/api/atividades/${atividade.id}`, { headers: { origin: baseURL! }, data: { version: atividade.version, notes: "Atualização concorrente confirmada." } });
   expect(externa.status()).toBe(200);
   const concorrente: Activity = await externa.json();
-  const conflito = page.waitForResponse((resposta) => resposta.request().method() === "PATCH" && resposta.url().endsWith(`/api/atividades/${atividade.id}`));
-  await editar.getByRole("button", { name: "Salvar atividade", exact: true }).click();
+  const conflito = page.waitForResponse(patchDa(atividade.id));
+  await editar.getByRole("button", { name: "Salvar tarefa", exact: true }).click();
   expect((await conflito).status()).toBe(409);
   await expect(editar.getByRole("alert")).toContainText("recarregue");
-  await expect(editar.getByLabel("Título da atividade", { exact: false })).toHaveValue("Meu título ainda em edição");
+  await expect(editar.getByLabel("Título da tarefa", { exact: false })).toHaveValue("Meu título ainda em edição");
   await expect(editar.getByLabel("Notas", { exact: true })).toHaveValue("Rascunho preservado após conflito.");
   expect(await ler<Activity>(request, `/api/atividades/${atividade.id}`)).toMatchObject({ version: concorrente.version, title: atividade.title, notes: "Atualização concorrente confirmada." });
   await editar.getByRole("button", { name: "Cancelar", exact: true }).click();
   await lead.getByRole("tab", { name: "Perfil", exact: true }).click();
   await lead.getByRole("tab", { name: "Tarefas", exact: true }).click();
-  card = lead.getByRole("article", { name: "Atividade Conferir dados DEV", exact: true });
+  card = lead.getByRole("article", { name: "Tarefa Conferir dados DEV", exact: true });
   await expect(card).toContainText("Atualização concorrente confirmada.");
   const entradas = await ler<ActivityHistoryResponse>(request, `/api/atividades/${atividade.id}/historico`);
   expect(entradas.entries.map((entrada) => entrada.kind)).toEqual(["created", "updated"]);
@@ -219,7 +235,7 @@ test("conflito preserva o rascunho e não acrescenta histórico de uma edição 
   expect(entradas.entries[1]!.snapshot.notes).toBe("Atualização concorrente confirmada.");
   await card.getByRole("button", { name: "Ações de Conferir dados DEV", exact: true }).click();
   await page.getByRole("menuitem", { name: "Ver histórico", exact: true }).click();
-  const historico = page.getByRole("dialog", { name: "Histórico da atividade", exact: true });
+  const historico = page.getByRole("dialog", { name: "Histórico da tarefa", exact: true });
   await expect(historico.getByRole("listitem")).toHaveCount(2);
   await expect(historico.getByText("Criada · rodada 1", { exact: true })).toBeVisible();
   await expect(historico.getByText("Atualizada · rodada 1", { exact: true })).toBeVisible();
@@ -233,17 +249,17 @@ test("conflito preserva o rascunho e não acrescenta histórico de uma edição 
 test("conclusão exige resultado, agenda próxima ação e preserva histórico após recarga", async ({ page, request, baseURL }) => {
   const atividade = await criarAtividade(request, baseURL!, "Conferir fatura DEV");
   const lead = await abrir(page, negocios[0]!);
-  const card = lead.getByRole("article", { name: "Atividade Conferir fatura DEV", exact: true });
+  const card = lead.getByRole("article", { name: "Tarefa Conferir fatura DEV", exact: true });
   await card.focus();
-  const inicio = page.waitForResponse((resposta) => resposta.request().method() === "PATCH" && resposta.url().endsWith(`/api/atividades/${atividade.id}`));
+  const inicio = page.waitForResponse(patchDa(atividade.id));
   await page.keyboard.press("Alt+ArrowRight");
   expect((await inicio).status()).toBe(200);
   await expect(card).toBeFocused();
   await page.keyboard.press("Alt+ArrowRight");
-  const concluir = page.getByRole("dialog", { name: "Concluir atividade", exact: true });
+  const concluir = page.getByRole("dialog", { name: "Concluir tarefa", exact: true });
   await expect(concluir).toBeVisible();
   await expect(concluir.getByLabel("Resultado e evidência", { exact: false })).toHaveAttribute("required", "");
-  await concluir.getByRole("button", { name: "Concluir atividade", exact: true }).click();
+  await concluir.getByRole("button", { name: "Concluir tarefa", exact: true }).click();
   await expect(concluir).toBeVisible();
   await expect(lead.getByRole("region", { name: "Concluído", exact: true }).getByRole("article")).toHaveCount(0);
   expect((await ler<Activity>(request, `/api/atividades/${atividade.id}`)).currentRound).toMatchObject({ status: "doing", outcome: null });
@@ -253,12 +269,12 @@ test("conclusão exige resultado, agenda próxima ação e preserva histórico a
   await card.getByRole("button", { name: "Concluir Conferir fatura DEV", exact: true }).click();
   const resultado = "Conta sintética recebida; consumo e UC conferidos no atendimento.";
   await concluir.getByLabel("Resultado e evidência", { exact: false }).fill(resultado);
-  await concluir.getByLabel("Agendar a próxima atividade", { exact: true }).check();
-  const proxima = concluir.getByRole("region", { name: "Próxima atividade", exact: true });
-  await proxima.getByLabel("Título da atividade", { exact: false }).fill("Confirmar próximos passos DEV");
-  await proxima.getByLabel("Data e hora de início", { exact: false }).fill("2028-03-02T10:00");
+  await concluir.getByLabel("Agendar a próxima tarefa", { exact: true }).check();
+  const proxima = concluir.getByRole("region", { name: "Próxima tarefa", exact: true });
+  await proxima.getByLabel("Título da tarefa", { exact: false }).fill("Confirmar próximos passos DEV");
+  await proxima.getByLabel("Prazo", { exact: true }).fill("02/03/2028");
   const conclusao = page.waitForResponse((resposta) => resposta.request().method() === "POST" && resposta.url().endsWith(`/api/atividades/${atividade.id}/conclusao`));
-  await concluir.getByRole("button", { name: "Concluir atividade", exact: true }).click();
+  await concluir.getByRole("button", { name: "Concluir tarefa", exact: true }).click();
   const resposta = await conclusao;
   expect(resposta.status()).toBe(200);
   const concluida: CompleteActivityResponse = await resposta.json();
@@ -268,9 +284,10 @@ test("conclusão exige resultado, agenda próxima ação e preserva histórico a
   expect(concluida.activity.currentRound.nextActivityId).toBe(concluida.nextActivity!.id);
   expect(concluida.nextActivity!.currentRound.dueAt).toBe(concluida.nextActivity!.currentRound.startsAt);
   await expect(concluir).toHaveCount(0);
-  await expect(lead.getByRole("region", { name: "Concluído", exact: true }).getByRole("article", { name: "Atividade Conferir fatura DEV", exact: true })).toBeVisible();
+  await expect(lead.getByRole("region", { name: "Concluído", exact: true }).getByRole("article", { name: "Tarefa Conferir fatura DEV", exact: true })).toBeVisible();
   await expect(card).toBeFocused();
   await expect(card.getByRole("button", { name: "Concluir Conferir fatura DEV", exact: true })).toHaveCount(0);
+  // Concluída, as setas não a tiram da coluna.
   await page.keyboard.press("Alt+ArrowLeft");
   await expect(card).toBeFocused();
   expect(await ler<Activity>(request, `/api/atividades/${atividade.id}`)).toMatchObject({ version: concluida.activity.version, currentRound: { status: "done", outcome: { summary: resultado } } });
@@ -278,7 +295,7 @@ test("conclusão exige resultado, agenda próxima ação e preserva histórico a
   await card.getByRole("button", { name: "Ações de Conferir fatura DEV", exact: true }).click();
   await expect(page.getByRole("menuitem")).toHaveText(["Ver histórico"]);
   await page.getByRole("menuitem", { name: "Ver histórico", exact: true }).click();
-  const historico = page.getByRole("dialog", { name: "Histórico da atividade", exact: true });
+  const historico = page.getByRole("dialog", { name: "Histórico da tarefa", exact: true });
   await expect(historico.getByText("Concluída · rodada 1", { exact: true })).toBeVisible();
   await expect(historico.getByText(resultado, { exact: true })).toBeVisible();
   const registros = await ler<ActivityHistoryResponse>(request, `/api/atividades/${atividade.id}/historico`);
@@ -289,12 +306,12 @@ test("conclusão exige resultado, agenda próxima ação e preserva histórico a
   await page.reload();
   await verTarefas(page);
   await expect(card).toContainText(resultado);
-  await expect(lead.getByRole("region", { name: "A fazer", exact: true }).getByRole("article", { name: "Atividade Confirmar próximos passos DEV", exact: true })).toBeVisible();
+  await expect(lead.getByRole("region", { name: "A fazer", exact: true }).getByRole("article", { name: "Tarefa Confirmar próximos passos DEV", exact: true })).toBeVisible();
   const persistidas = await ler<ListActivitiesResponse>(request, `/api/atividades?scope=target&dealId=${negocios[0]!.id}`);
   expect(persistidas.activities.map((item) => item.id).sort()).toEqual([atividade.id, concluida.nextActivity!.id].sort());
   await page.setViewportSize({ width: 320, height: 844 });
   expect(await lead.evaluate((dialogo) => dialogo.scrollWidth <= dialogo.clientWidth + 1)).toBe(true);
-  const acao = await lead.getByRole("button", { name: "Nova atividade", exact: true }).boundingBox();
+  const acao = await lead.getByRole("button", { name: "Nova tarefa", exact: true }).boundingBox();
   expect(acao).not.toBeNull();
   expect(acao!.x).toBeGreaterThanOrEqual(0);
   expect(acao!.x + acao!.width).toBeLessThanOrEqual(320);
