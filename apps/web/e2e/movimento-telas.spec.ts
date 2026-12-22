@@ -88,7 +88,9 @@ test.describe("com movimento", () => {
     await busca.fill("nada-com-este-nome");
     await busca.press("Enter");
     await expect(page).toHaveURL(/q=nada-com-este-nome/);
-    await page.getByRole("button", { name: "Limpar", exact: true }).click();
+    // A busca do Figma não tem botão Limpar: apagar e buscar de novo tira o filtro.
+    await busca.fill("");
+    await busca.press("Enter");
     await expect(page).not.toHaveURL(/q=/);
     await page.evaluate(() => (window as unknown as { next: { router: { refresh(): void } } }).next.router.refresh());
     await page.waitForTimeout(800);
@@ -143,12 +145,13 @@ test.describe("sem JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
   test("a tela do servidor aparece sozinha depois do fallback", async ({ page }) => {
-    for (const tela of ["/estrutura", "/jobs", "/comercial/contratos"]) {
+    // /estrutura e /jobs são do desenvolvedor: o admin da suíte volta ao Início, que depende do JS.
+    for (const tela of ["/comercial/contratos", "/clientes", "/comercial/atividades"]) {
       await page.goto(tela);
       const raiz = page.locator("[data-plg-aguarda]");
       await expect(raiz).toHaveCount(1);
       await expect.poll(() => raiz.evaluate((el) => getComputedStyle(el).opacity), { timeout: 4000 }).toBe("1");
-      await expect(page.locator("main h2").first()).toBeVisible();
+      await expect(page.locator("main :is(h1, h2)").first()).toBeVisible();
     }
   });
 });

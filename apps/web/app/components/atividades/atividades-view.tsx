@@ -22,6 +22,7 @@ import { ListaDeAtividades, PaginacaoDaAgenda, type ContextoDaLista } from "./li
 import { SeletorDeResponsavel, type OpcaoDeResponsavel } from "./seletor-de-responsavel";
 import { useAgendaDeAtividades } from "./use-agenda-de-atividades";
 import { useNegociosParados } from "./use-negocios-parados";
+import { EntradaDeTela } from "../entrada";
 
 export type NegocioDaAgenda = { id: string; titulo: string; pipelineId: string; etapa: string; responsavel: string; criadoEm: string; aberto: boolean };
 
@@ -130,7 +131,7 @@ export function AtividadesView({ negocios, clientes, pessoas, visaoInicial, abri
   const soma = calendario ? rotuloDosMeses(agruparPorMes(visiveis)) : `${contagem.pendentes} ${contagem.pendentes === 1 ? "pendente" : "pendentes"} · ${contagem.atrasadas} ${contagem.atrasadas === 1 ? "atrasada" : "atrasadas"}`;
 
   return (
-    <div className={estilos.pagina} data-visao={calendario ? "calendario" : "agenda"}>
+    <EntradaDeTela className={estilos.pagina} coreografia="tela">
       <header className={estilos.cabecalho}>
         <div className={estilos.tituloDoGrupo}>
           <h1 className={estilos.titulo}>Atividades</h1>
@@ -215,6 +216,6 @@ export function AtividadesView({ negocios, clientes, pessoas, visaoInicial, abri
         <ConcluirAtividadePopup atividade={aberta} nomeDoAlvo={nomeDoAlvo(aberta)} nomeDoResponsavel={nomeDaPessoa(aberta.currentRound.ownerId)} salvando={controle.salvando} erro={controle.erro}
           aoConcluir={async () => (await controle.concluir(aberta)) !== null} aoVoltar={fecharDialogo} />
       ) : null}
-    </div>
+    </EntradaDeTela>
   );
 }
