@@ -70,12 +70,16 @@ describe("exportação dos relatórios", () => {
     expect(repositorio.lancamentos).toHaveBeenCalledWith(expect.anything(), LIMITE_DOS_LANCAMENTOS_DA_EXPORTACAO + 1);
   });
 
-  it("o Excel recusa com 422 'indisponível' enquanto a biblioteca não está instalada", async () => {
-    const { servico, repositorio } = montar({ linhas: [], total: 0 });
-    const erro = await servico.exportar(definicao(), "xlsx").catch((e: unknown) => e);
-    expect(erro).toBeInstanceOf(NaoProcessavel);
-    expect((erro as Error).message).toMatch(/Excel está indisponível/);
-    expect(repositorio.lancamentos).not.toHaveBeenCalled();
+  it("o Excel sai com os mesmos lançamentos: um .xlsx (zip) com o nome e o tipo da planilha; o teto vale para ele também", async () => {
+    const { servico } = montar({ linhas: [lancamento(1, 1)], total: 1 });
+    const arquivo = await servico.exportar(definicao(), "xlsx", "Março 2033");
+    expect(arquivo.nome).toBe("relatorio_marco-2033_2033-03-01_a_2033-03-31.xlsx");
+    expect(arquivo.tipo).toBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    expect(arquivo.conteudo.subarray(0, 2).toString()).toBe("PK");
+    expect(arquivo.conteudo.toString("utf8")).toContain("xl/worksheets/sheet1.xml");
+
+    const acima = montar({ linhas: [], total: 6 }, 5);
+    await expect(acima.servico.exportar(definicao(), "xlsx")).rejects.toThrow(/mais de 5 lançamentos/);
   });
 
   it("o PDF é o relatório completo desenhado: pede as páginas ao serviço do completo e não lê os lançamentos por conta própria", async () => {

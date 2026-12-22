@@ -6,6 +6,7 @@ import { PrismaRelatoriosExportacaoRepository } from "./prisma-relatorios-export
 import { RELOGIO_DO_FINANCEIRO, type Relogio } from "./relogio-do-financeiro";
 import { RelatoriosCompletoService } from "./relatorios-completo.service";
 import { RelatorioPdf } from "./relatorios-exportacao.pdf";
+import { xlsxDosLancamentos } from "./relatorios-exportacao.xlsx";
 import {
   csvDosLancamentos,
   montarLancamentosExportados,
@@ -58,12 +59,12 @@ export class RelatoriosExportacaoService {
       const relatorio = await this.completo.completo(definicao, { pagina: pdf.pagina, nome: titulo, autor: pdf.autor ?? null, hoje: hojeDaFicha });
       return arquivo(await this.pdf.render(relatorio));
     }
-    if (formato === "xlsx") throw new NaoProcessavel("O Excel está indisponível por enquanto. Exporte em CSV, que abre no Excel, ou em PDF.");
-
     const { linhas, total } = await this.repositorio.lancamentos(parametros, this.limite + 1);
     if (total > this.limite) {
       throw new NaoProcessavel(`O relatório tem mais de ${this.limite.toLocaleString("pt-BR")} lançamentos. Reduza o período ou use filtros.`);
     }
-    return arquivo(Buffer.from(csvDosLancamentos(montarLancamentosExportados(linhas), parametros.base), "utf8"));
+    const exportados = montarLancamentosExportados(linhas);
+    if (formato === "xlsx") return arquivo(await xlsxDosLancamentos(exportados, parametros.base, this.agora()));
+    return arquivo(Buffer.from(csvDosLancamentos(exportados, parametros.base), "utf8"));
   }
 }

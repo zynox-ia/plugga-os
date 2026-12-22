@@ -314,12 +314,10 @@ export function resumoDaSelecao(escolhidos: readonly string[], nomes: ReadonlyMa
 
 // ---------------------------------------------------------------- exportar e gravar
 
-/** O Excel espera a biblioteca na API (responde 422 "indisponível"): ligar esta constante o mostra na tela, sem mais nada a mudar. */
-export const EXCEL_DISPONIVEL = false;
 export type FormatoDaExportacao = "pdf" | "xlsx" | "csv";
 export const FORMATOS_DA_EXPORTACAO: readonly { id: FormatoDaExportacao; rotulo: string }[] = [
   { id: "pdf", rotulo: "PDF" },
-  ...(EXCEL_DISPONIVEL ? [{ id: "xlsx" as const, rotulo: "Excel" }] : []),
+  { id: "xlsx", rotulo: "Excel" },
   { id: "csv", rotulo: "CSV" },
 ];
 

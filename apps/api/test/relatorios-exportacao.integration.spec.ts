@@ -437,8 +437,9 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
     await baixar(`/financeiro/relatorios/exportar?${consulta("csv", { inexistente: "x" })}`, "relatorios").expect(400);
     await baixar(`/financeiro/relatorios/salvos/${randomUUID()}/exportar?formato=csv`, "relatorios").expect(404);
     await baixar(`/financeiro/relatorios/salvos/não-é-uuid/exportar?formato=csv`, "relatorios").expect(400);
-    const excel = await request(app.getHttpServer()).get(`/financeiro/relatorios/exportar?${consulta("xlsx")}`).set("x-quem", "relatorios").expect(422);
-    expect(JSON.stringify(excel.body)).toContain("Excel");
+    const excel = await baixar(`/financeiro/relatorios/exportar?${consulta("xlsx")}`, "relatorios").expect(200);
+    expect(excel.headers["content-type"]).toContain("spreadsheetml.sheet");
+    expect((excel.body as Buffer).subarray(0, 2).toString()).toBe("PK");
   }, PRAZO_MS);
 
   it("o teto (aqui em 5): com 5 lançamentos exporta, com 6, 422 legível pedindo para reduzir o período; o PDF segue, sem as listas, e avisa", async () => {

@@ -8,7 +8,7 @@ import {
 
 import { TEMPO_MAXIMO_MS } from "../app/lib/api-core.ts";
 import {
-  atalhoDoPeriodo, categoriasComMovimento, comSinal, consultaDaDefinicao, diaDoInstanteEmManaus, diasDoPeriodo, empresaUnica, EXCEL_DISPONIVEL,
+  atalhoDoPeriodo, categoriasComMovimento, comSinal, consultaDaDefinicao, diaDoInstanteEmManaus, diasDoPeriodo, empresaUnica,
   FORMATOS_DA_EXPORTACAO, consultaDaExportacao, definicaoDaFicha, itemDoContrato, ladosDoRelatorio, maiorCategoriaDoLado, mensagemDoErro, nomeDoArquivoBaixado, numerosDoCard, periodoDoItem, periodoLegivel,
   podeMexerNoRelatorio, porcento, reais, resultadoDoContrato, resumoDaSelecao, tipoDoRelatorio,
 } from "../app/lib/relatorios.ts";
@@ -264,9 +264,8 @@ describe("autoria, exportação e erros", () => {
     assert.equal(podeMexerNoRelatorio(relatorio, { usuarioId: OUTRO, gerencia: true }), true);
   });
 
-  it("oferece PDF e CSV; o Excel fica pronto atrás da constante", () => {
-    assert.equal(EXCEL_DISPONIVEL, false);
-    assert.deepEqual(FORMATOS_DA_EXPORTACAO.map(({ id }) => id), ["pdf", "csv"]);
+  it("oferece PDF, Excel e CSV", () => {
+    assert.deepEqual(FORMATOS_DA_EXPORTACAO.map(({ id }) => id), ["pdf", "xlsx", "csv"]);
   });
 
   it("o nome do arquivo vem do Content-Disposition, com o UTF-8 antes do simples", () => {
