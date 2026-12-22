@@ -5,7 +5,6 @@ import {
   faixasDeAtraso,
   LIMITE_DE_PARTES_DA_MINIATURA,
   LIMITE_DE_PONTOS_DA_MINIATURA,
-  LIMITE_DE_PROJETOS_DA_MINIATURA,
   type GrupoDoResultado,
   type LadoDaMiniatura,
   type LadoDoResultado,
@@ -204,18 +203,10 @@ export function miniaturaDoResultado(resultado: ResultadoDoRelatorio): Miniatura
       return { modelo: resultado.modelo, lado: ladoDaMiniatura(resultado.saidas ?? resultado.entradas, unidade) };
     case "cliente":
       return { modelo: "cliente", lado: ladoDaMiniatura(resultado.entradas ?? resultado.saidas, unidade) };
-    case "projeto": {
-      if (resultado.agrupamento !== "projeto") return { modelo: "projeto", projetos: [] };
-      const projetos = gruposDosDoisLados(resultado).map((grupo) => {
-        const entradas = totalDoGrupo(resultado.entradas, grupo.chave);
-        const saidas = totalDoGrupo(resultado.saidas, grupo.chave);
-        return { chave: grupo.chave, nome: grupo.nome, entradas, saidas, centavos: centavosDoDecimal(entradas ?? ZERO) + centavosDoDecimal(saidas ?? ZERO) };
-      });
-      return {
-        modelo: "projeto",
-        projetos: projetos.sort(porTotal).slice(0, LIMITE_DE_PROJETOS_DA_MINIATURA).map(({ nome, entradas, saidas }) => ({ nome, entradas, saidas })),
-      };
-    }
+    case "projeto":
+      // Só no agrupamento por projeto; o total de cada lado é o do relatório (não a soma dos projetos mostrados) e o resto vai em "Outros".
+      if (resultado.agrupamento !== "projeto") return { modelo: "projeto", entradas: null, saidas: null };
+      return { modelo: "projeto", entradas: ladoDaMiniatura(resultado.entradas, "grupo"), saidas: ladoDaMiniatura(resultado.saidas, "grupo") };
     case "fluxo":
     case "comparativo": {
       const janela = resultado.janela;

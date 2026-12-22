@@ -127,7 +127,7 @@ test("miniatura sem dados: totais zerados e listas vazias, e o lado que o relat�
   assert.deepEqual(vazio, { modelo: "categorias", entradas: { total: "0.00", partes: [] }, saidas: null });
   assert.deepEqual(passa(resultado({ modelo: "fluxo", agrupamento: "periodo", janela: "semana", entradas: lado([]), saidas: lado([]) })), { modelo: "fluxo", janela: "semana", pontos: [] });
   assert.deepEqual(passa(resultado({ modelo: "abertas", agrupamento: "atraso", entradas: lado([]), saidas: lado([]) })), { modelo: "abertas", faixas: [] });
-  assert.deepEqual(passa(resultado({ modelo: "projeto", agrupamento: "projeto", entradas: lado([]), saidas: lado([]) })), { modelo: "projeto", projetos: [] });
+  assert.deepEqual(passa(resultado({ modelo: "projeto", agrupamento: "projeto", entradas: lado([]), saidas: lado([]) })), { modelo: "projeto", entradas: { total: "0.00", partes: [] }, saidas: { total: "0.00", partes: [] } });
 });
 
 test("miniatura de Impostos: o anel é por categoria (a modalidade), somando a mesma categoria em todos os grupos", () => {
@@ -189,16 +189,26 @@ test("a miniatura de Contas em aberto traz as quatro faixas em ordem, a receber 
   });
 });
 
-test("a miniatura de Por projeto traz os maiores projetos com entradas e saídas, ordenados pelo volume, e Sem projeto por último", () => {
+test("a miniatura de Por projeto traz o total de cada lado do relatório (não a soma dos projetos mostrados) e os menores em Outros", () => {
   const entradas = lado([grupo("p1", "Projeto 1", "100.00"), grupo("sem", "Sem projeto", "9000.00")]);
   const saidas = lado([grupo("p2", "Projeto 2", "300.00"), grupo("p1", "Projeto 1", "50.00")]);
   const m = passa(resultado({ modelo: "projeto", agrupamento: "projeto", entradas, saidas }));
-  assert.deepEqual(m, {
-    modelo: "projeto",
-    projetos: [
-      { nome: "Projeto 2", entradas: "0.00", saidas: "300.00" }, { nome: "Projeto 1", entradas: "100.00", saidas: "50.00" }, { nome: "Sem projeto", entradas: "9000.00", saidas: "0.00" },
-    ],
-  });
+  assert.equal(m.modelo, "projeto");
+  if (m.modelo !== "projeto") return;
+  assert.equal(m.entradas?.total, entradas.total);
+  assert.equal(m.saidas?.total, saidas.total);
+  assert.equal(m.entradas?.partes.reduce((s, p) => s + Number(p.total), 0), Number(entradas.total));
+  assert.equal(m.saidas?.partes.reduce((s, p) => s + Number(p.total), 0), Number(saidas.total));
+});
+
+test("com mais de 4 projetos o resto vai em Outros e a soma das partes é o total do lado", () => {
+  const grupos = ["a", "b", "c", "d", "e", "f"].map((n, i) => grupo(n, `Projeto ${n}`, `${(6 - i) * 100}.00`));
+  const entradas = lado(grupos);
+  const m = passa(resultado({ modelo: "projeto", agrupamento: "projeto", entradas, saidas: null as never }));
+  if (m.modelo !== "projeto" || !m.entradas) throw new Error("esperava o lado de entradas");
+  assert.equal(m.entradas.partes.length, 5);
+  assert.equal(m.entradas.partes.at(-1)?.outros, true);
+  assert.equal(m.entradas.partes.reduce((s, p) => s + Number(p.total), 0), Number(entradas.total));
 });
 
 test("o resultado de exemplo da fixture passa pelo contrato do resultado", () => {

@@ -45,7 +45,7 @@ describe("PDF do relatório: dois formatos de página (Entrega 7)", () => {
       expect(apresentacao[i]?.texto, `apresentação ${i + 1}`).toContain(titulo);
       expect(a4[i]?.texto, `a4 ${i + 1}`).toContain(titulo);
     });
-  });
+  }, 30_000); // Desenha e relê dois PDFs: passa de 5 s numa máquina ocupada.
 
   it("a capa, o resumo com o fluxo e a numeração das páginas", async () => {
     const paginas = await paginasDoPdf(await renderizar(completoDeExemplo({ pagina: "apresentacao", lancamentos: 5 })));

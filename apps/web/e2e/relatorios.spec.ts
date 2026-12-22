@@ -143,6 +143,57 @@ test("cada modelo desenha o gráfico dele no card, com dados reais, e não o est
   await expectar(page.getByRole("status").filter({ hasText: "Mostrando 7–8 de 8" })).toBeVisible();
 });
 
+test("o total é o mesmo no card, no resumo da API e no detalhe, em todos os modelos", async ({ page, request }) => {
+  test.setTimeout(180_000);
+  const lista = listarRelatoriosSalvosRespostaSchema.parse(await (await request.get("/api/financeiro/relatorios/salvos?especie=relatorio")).json());
+  const resumoDe = (modelo: ModeloDeRelatorio) => lista.itens.find((i) => i.relatorio.id === ids[modelo])!.resumo!;
+  /** "− R$ 1.234,50" em centavos, com o sinal. */
+  const centavosDoTexto = (texto: string) => {
+    const m = /R\$\s*([\d.]+)(?:,(\d{2}))?/.exec(texto);
+    if (!m) throw new Error(`sem valor em reais: ${texto}`);
+    const valor = Number(m[1]!.replaceAll(".", "")) * 100 + Number(m[2] ?? 0);
+    return /^\s*[−-]/.test(texto) ? -valor : valor;
+  };
+  const centavos = (decimal: string) => Math.round(Number(decimal) * 100);
+  const emReaisInteiros = (valor: number) => Math.sign(valor) * Math.round(Math.abs(valor) / 100) * 100;
+  /** O número grande que o card deve escrever, a partir do resumo. */
+  const principalDoResumo = (modelo: ModeloDeRelatorio) => {
+    const r = resumoDe(modelo);
+    if (r.entradas && r.saidas) return modelo === "abertas" ? centavos(r.entradas.total) + centavos(r.saidas.total) : centavos(r.saldo!);
+    return centavos((r.entradas ?? r.saidas)!.total);
+  };
+
+  // O card: o número grande e, nas barras, o total de cada lado são os do resumo (nunca a soma do que o gráfico desenha).
+  await abrir(page, enderecoDaExecucao());
+  for (const [pagina, modelos] of [[1, MODELOS.slice(2)], [2, MODELOS.slice(0, 2)]] as const) {
+    if (pagina === 2) await page.getByRole("button", { name: "Próxima página" }).click();
+    for (const { modelo, grafico } of modelos) {
+      const c = card(page, modelo);
+      await expectar(c).toBeVisible();
+      expect(centavosDoTexto(await c.locator('[class*="__valor"] > strong').innerText()), `card ${modelo}`).toBe(principalDoResumo(modelo));
+      if (grafico !== "barras") continue;
+      const r = resumoDe(modelo);
+      const daBarra = (await c.locator('[data-grafico="barras"] strong').allInnerTexts()).map(centavosDoTexto);
+      const doResumo = [r.entradas, r.saidas].filter((l) => l && Number(l.total) > 0).map((l) => centavos(l!.total));
+      expect(daBarra, `barras ${modelo}`).toEqual(doResumo);
+    }
+  }
+
+  // O detalhe de cada modelo: o número grande e os lados batem com o resumo.
+  for (const { modelo } of MODELOS) {
+    const r = resumoDe(modelo);
+    await page.goto(`/financeiro/relatorios?relatorio=${ids[modelo]}`);
+    const faixa = page.getByRole("dialog").locator('section[class*="__resultado"]').first();
+    await expectar(faixa).toBeVisible();
+    const principal = centavosDoTexto((await faixa.locator("strong").first().getAttribute("title"))!);
+    const doisLados = Boolean(r.entradas && r.saidas);
+    expect(principal, `detalhe ${modelo}`).toBe(doisLados ? centavos(r.saldo!) : centavos((r.entradas ?? r.saidas)!.total));
+    if (!doisLados) continue;
+    const lados = (await faixa.locator("dd").allInnerTexts()).slice(0, 2).map(centavosDoTexto);
+    expect(lados, `detalhe ${modelo}: lados`).toEqual([emReaisInteiros(centavos(r.entradas!.total)), emReaisInteiros(centavos(r.saidas!.total))]);
+  }
+});
+
 test("o card traz o resultado, o período, a empresa e o autor; os números do gráfico são os do servidor", async ({ page, request }) => {
   /** O valor como a tela o escreve: sem centavos quando são zero ("R$ 6.000"), com sinal de menos tipográfico. */
   const reais = (decimal: string) => {

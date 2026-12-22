@@ -556,8 +556,6 @@ export type PontoDaMiniatura = z.infer<typeof pontoDaMiniaturaSchema>;
 export const LIMITE_DE_PONTOS_DA_MINIATURA = 40;
 /** Quantas fatias maiores a miniatura leva antes de agrupar o resto em "Outros". */
 export const LIMITE_DE_PARTES_DA_MINIATURA = 4;
-/** Quantos projetos a miniatura do modelo Por projeto leva. */
-export const LIMITE_DE_PROJETOS_DA_MINIATURA = 4;
 
 /**
  * O que o card de cada modelo desenha (07A), calculado pela API a partir dos mesmos dados do resultado (a mesma consulta do
@@ -566,7 +564,7 @@ export const LIMITE_DE_PROJETOS_DA_MINIATURA = 4;
  *  - `categorias`: barras Entradas/Saídas com o total e as fatias de cada lado;
  *  - `impostos`, `fornecedor`, `cliente`: o `lado` que o modelo usa (impostos e fornecedor: saídas; cliente: entradas) com as fatias,
  *    para o anel de modalidades e as barras por fornecedor ou cliente (nulo se os filtros excluem o lado);
- *  - `projeto`: os maiores projetos com entradas e saídas (só no agrupamento por projeto; senão vazio);
+ *  - `projeto`: como `categorias`, por projeto: o total de cada lado é o do relatório e os projetos menores vão em "Outros" (só no agrupamento por projeto; senão os dois lados nulos);
  *  - `fluxo`: colunas por janela, entradas e saídas (só no agrupamento por período; senão vazio), com a `janela`;
  *  - `abertas`: as quatro faixas de atraso, a receber e a pagar (só no agrupamento por atraso; senão vazio);
  *  - `comparativo`: série por janela com entradas, saídas e resultado (só no agrupamento por período; senão vazio).
@@ -576,7 +574,7 @@ export const miniaturaDoRelatorioSchema = z.discriminatedUnion("modelo", [
   z.object({ modelo: z.literal("impostos"), lado: ladoDaMiniaturaSchema.nullable() }),
   z.object({ modelo: z.literal("fornecedor"), lado: ladoDaMiniaturaSchema.nullable() }),
   z.object({ modelo: z.literal("cliente"), lado: ladoDaMiniaturaSchema.nullable() }),
-  z.object({ modelo: z.literal("projeto"), projetos: z.array(z.object({ nome: z.string(), entradas: decimalString.nullable(), saidas: decimalString.nullable() })) }),
+  z.object({ modelo: z.literal("projeto"), entradas: ladoDaMiniaturaSchema.nullable(), saidas: ladoDaMiniaturaSchema.nullable() }),
   z.object({ modelo: z.literal("fluxo"), janela: janelaDoRelatorioSchema.nullable(), pontos: z.array(pontoDaMiniaturaSchema) }),
   z.object({
     modelo: z.literal("abertas"),

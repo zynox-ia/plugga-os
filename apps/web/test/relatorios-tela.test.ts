@@ -26,7 +26,7 @@ const MINIATURAS: Record<string, MiniaturaDoRelatorio> = {
   impostos: { modelo: "impostos", lado: lado("100.00", [["ISS", "40.00", "40.0"], ["ICMS", "30.00", "30.0"], ["PIS e COFINS", "20.00", "20.0"], ["Outros", "10.00", "10.0"]]) },
   fornecedor: { modelo: "fornecedor", lado: lado("1000.00", [["Aurora Componentes", "440.00", "44.0"], ["Solarvolt", "280.00", "28.0"], ["Elétrica Norte", "110.00", "11.0"], ["Montagens", "70.00", "7.0"], ["Outros", "100.00", "10.0"]]) },
   cliente: { modelo: "cliente", lado: lado("500.00", [["Hotel Brisa", "200.00", "40.0"], ["Armazéns Ipê", "100.00", "20.0"], ["Outros", "200.00", "40.0"]]) },
-  projeto: { modelo: "projeto", projetos: [{ nome: "Usina A", entradas: "300.00", saidas: "200.00" }, { nome: "Usina B", entradas: "100.00", saidas: null }] },
+  projeto: { modelo: "projeto", entradas: { total: "400.00", partes: [{ nome: "Usina A", total: "300.00", percentual: "75.0", outros: false }, { nome: "Usina B", total: "100.00", percentual: "25.0", outros: false }] }, saidas: null },
   fluxo: { modelo: "fluxo", janela: "dia", pontos: Array.from({ length: 31 }, (_, i) => ({ inicio: `2026-12-${String(i + 1).padStart(2, "0")}`, entradas: i % 3 === 0 ? "100.00" : "0.00", saidas: i % 2 === 0 ? "40.00" : null })) },
   abertas: { modelo: "abertas", faixas: [{ faixa: "a_vencer", aReceber: "379.00", aPagar: "0.00" }, { faixa: "ate_30", aReceber: "100.00", aPagar: "36.00" }, { faixa: "de_31_a_60", aReceber: "0.00", aPagar: "0.00" }, { faixa: "mais_de_60", aReceber: null, aPagar: null }] },
   comparativo: { modelo: "comparativo", janela: "mes", pontos: Array.from({ length: 12 }, (_, i) => ({ inicio: `2026-${String(i + 1).padStart(2, "0")}-01`, entradas: `${100 + i * 10}.00`, saidas: `${60 + i * 5}.00`, resultado: `${40 + i * 5}.00` })) },
@@ -63,9 +63,18 @@ describe("miniatura de cada modelo (contrato da API → desenho do card)", () =>
     assert.deepEqual(larguraDosLados(m.entradas, m.saidas), { entradas: 1, saidas: 0.4 });
   });
 
-  it("projeto: as barras vêm dos projetos; o lado sem valor em nenhum projeto é nulo", () => {
-    const m = miniaturaDoContrato({ modelo: "projeto", projetos: [{ nome: "A", entradas: null, saidas: "10.00" }] });
-    assert.deepEqual(m, { tipo: "barras", entradas: null, saidas: [{ nome: "A", valor: 1000 }] });
+  it("projeto: as barras vêm das partes do lado (com Outros); o lado nulo ou sem movimento é nulo", () => {
+    const m = miniaturaDoContrato({ modelo: "projeto", entradas: null, saidas: { total: "10.00", partes: [{ nome: "A", total: "10.00", percentual: "100.0", outros: false }] } });
+    assert.deepEqual(m, { tipo: "barras", entradas: null, saidas: [{ nome: "A", valor: 1000 }], totalDasEntradas: 0, totalDasSaidas: 1000 });
+  });
+
+  it("barras: o total escrito é o do contrato, mesmo que as partes desenhadas somem menos (categorias e projeto)", () => {
+    const lado = { total: "263766.00", partes: [{ nome: "A", total: "122074.00", percentual: "46.3", outros: false }] };
+    for (const modelo of ["categorias", "projeto"] as const) {
+      const m = miniaturaDoContrato({ modelo, entradas: lado, saidas: null });
+      assert.equal(m.tipo, "barras");
+      if (m.tipo === "barras") assert.equal(m.totalDasEntradas, 26_376_600, modelo);
+    }
   });
 
   it("ranking: três maiores com o percentual do contrato; \"Outros\" fica de fora", () => {
@@ -121,7 +130,7 @@ describe("miniatura de cada modelo (contrato da API → desenho do card)", () =>
     const vazios: MiniaturaDoRelatorio[] = [
       { modelo: "categorias", entradas: { total: "0.00", partes: [] }, saidas: { total: "0.00", partes: [] } },
       { modelo: "impostos", lado: null }, { modelo: "fornecedor", lado: { total: "0.00", partes: [] } }, { modelo: "cliente", lado: null },
-      { modelo: "projeto", projetos: [] }, { modelo: "fluxo", janela: null, pontos: [] },
+      { modelo: "projeto", entradas: null, saidas: null }, { modelo: "fluxo", janela: null, pontos: [] },
       { modelo: "abertas", faixas: [] }, { modelo: "comparativo", janela: null, pontos: [] },
     ];
     for (const v of vazios) assert.equal(miniaturaDoContrato(v).tipo, "vazia", v.modelo);

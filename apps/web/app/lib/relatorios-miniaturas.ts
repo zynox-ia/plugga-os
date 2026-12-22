@@ -16,7 +16,8 @@ export type ColunaDaSemana = { inicio: string; entradas: number; saidas: number 
 export type PontoDoMes = { inicio: string; entradas: number; saidas: number };
 
 export type Miniatura =
-  | { tipo: "barras"; entradas: ParteDaMiniatura[] | null; saidas: ParteDaMiniatura[] | null }
+  /** `totalDasEntradas`/`totalDasSaidas`: o total do lado NO RELATÓRIO (o contrato traz), não a soma do que o card desenha. */
+  | { tipo: "barras"; entradas: ParteDaMiniatura[] | null; saidas: ParteDaMiniatura[] | null; totalDasEntradas: number; totalDasSaidas: number }
   | { tipo: "anel"; partes: ParteDaMiniatura[] }
   | { tipo: "ranking"; itens: ItemDoRanking[] }
   | { tipo: "semanas"; semanas: ColunaDaSemana[] }
@@ -60,14 +61,12 @@ export function miniaturaDoContrato(m: MiniaturaDoRelatorio): Miniatura {
     case "categorias": {
       const entradas = ladoComMovimento(m.entradas);
       const saidas = ladoComMovimento(m.saidas);
-      return entradas || saidas ? { tipo: "barras", entradas, saidas } : MINIATURA_VAZIA;
+      return entradas || saidas ? { tipo: "barras", entradas, saidas, totalDasEntradas: c(m.entradas?.total ?? null), totalDasSaidas: c(m.saidas?.total ?? null) } : MINIATURA_VAZIA;
     }
     case "projeto": {
-      const projetos = m.projetos.map((p) => ({ nome: p.nome, entradas: c(p.entradas), saidas: c(p.saidas) }));
-      const entradas = projetos.filter((p) => p.entradas > 0).map((p) => ({ nome: p.nome, valor: p.entradas }));
-      const saidas = projetos.filter((p) => p.saidas > 0).map((p) => ({ nome: p.nome, valor: p.saidas }));
-      return entradas.length || saidas.length
-        ? { tipo: "barras", entradas: entradas.length ? entradas : null, saidas: saidas.length ? saidas : null } : MINIATURA_VAZIA;
+      const entradas = ladoComMovimento(m.entradas);
+      const saidas = ladoComMovimento(m.saidas);
+      return entradas || saidas ? { tipo: "barras", entradas, saidas, totalDasEntradas: c(m.entradas?.total ?? null), totalDasSaidas: c(m.saidas?.total ?? null) } : MINIATURA_VAZIA;
     }
     case "impostos": {
       const partes = m.lado ? partesDoLado(m.lado) : [];
