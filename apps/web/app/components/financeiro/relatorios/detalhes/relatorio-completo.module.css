@@ -1,0 +1,114 @@
+/* ==========================================================================
+   Financeiro · Relatórios — Relatório completo para folhear (Figma 07O: tela cheia, barra de 72, faixa de miniaturas de 208, folha ao centro;
+   celular: folhas empilhadas e "Baixar PDF" fixo embaixo). Syne 600/400; Zalando só no título e nos números das folhas.
+   ========================================================================== */
+
+.tela { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; gap: 16px; padding: 16px; overflow: hidden; color: #003333; background: radial-gradient(circle at 85% 8%, #d9f6ee 0%, rgba(217, 246, 238, 0) 42%), linear-gradient(180deg, #f3fbf9 0%, #e6f5f2 100%); font-family: var(--font-base), sans-serif; font-synthesis: none; }
+.tela :where(h1, p) { margin: 0; }
+
+/* ---------- Barra ---------- */
+
+.barra { display: flex; flex: 0 0 auto; align-items: center; gap: 16px; min-height: 72px; padding: 16px 20px 16px 16px; border: 1px solid rgba(202, 220, 219, 0.7); border-radius: 24px; background: rgba(255, 255, 255, 0.86); box-shadow: 0 4px 16px rgba(0, 51, 51, 0.06); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.voltar { display: grid; flex: 0 0 40px; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid #cadcdb; border-radius: 12px; color: #003333; background: #ffffff; cursor: pointer; transition: background-color 140ms ease; }
+.voltar:hover { background: #eff9f9; }
+.nome { flex: 1 1 auto; min-width: 0; }
+.nome h1 { overflow: hidden; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 18px; font-weight: 500; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
+.nome p { margin-top: 1px; color: #596e6e; font-size: 12px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.formatos { display: inline-flex; flex: 0 0 auto; gap: 4px; padding: 3px; border: 1px solid #cadcdb; border-radius: 12px; background: #eaf6f5; }
+.formato { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border: 0; border-radius: 9px; color: #596e6e; background: transparent; font: 600 13px/18px var(--font-base), sans-serif; white-space: nowrap; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
+.formato:hover:not([data-marcado="true"]) { color: #003333; background: rgba(255, 255, 255, 0.6); }
+.formato[data-marcado="true"] { color: #003333; background: #ffffff; box-shadow: inset 0 0 0 1px #cadcdb; }
+.formato i { display: block; border: 1.5px solid #3f7f7f; border-radius: 2px; background: #b4e4d2; }
+.formato i[data-folha="apresentacao"] { width: 16px; height: 11px; }
+.formato i[data-folha="a4"] { width: 11px; height: 15px; }
+
+.paginacao { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 10px; color: #003333; font-size: 13px; font-weight: 600; line-height: 18px; }
+.paginacao span { min-width: 54px; text-align: center; }
+.paginacao button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; color: #003333; background: transparent; cursor: pointer; }
+.paginacao button:hover:not(:disabled) { background: rgba(0, 175, 136, 0.1); }
+.paginacao button:disabled { color: #9bb0af; cursor: default; }
+
+.apresentar,
+.baixar { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 20px; border-radius: 12px; font: 600 14px/19px var(--font-base), sans-serif; white-space: nowrap; cursor: pointer; transition: background 160ms ease, opacity 160ms ease; }
+.apresentar { border: 1px solid #cadcdb; color: #003333; background: #ffffff; }
+.apresentar:hover:not(:disabled) { background: #eff9f9; }
+.baixar { position: relative; isolation: isolate; border: 0; color: #ffffff; background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%); box-shadow: 0 4px 12px rgba(0, 20, 20, 0.12); }
+.baixar:hover:not(:disabled) { background: linear-gradient(90deg, #003333 0%, #00af88 100%); }
+.apresentar:disabled,
+.baixar:disabled { cursor: not-allowed; opacity: 0.55; }
+
+.voltar:focus-visible,
+.formato:focus-visible,
+.paginacao button:focus-visible,
+.apresentar:focus-visible,
+.baixar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.aviso { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 12px; margin: -4px 8px 0; padding: 9px 14px; border: 1px solid #b4e4d2; border-radius: 12px; color: #03654d; background: #edfaf5; font-size: 13px; line-height: 17px; }
+.aviso[data-tom="erro"] { border-color: #f6c9c4; color: #b42318; background: #fdecea; }
+.aviso button { padding: 4px; border: 0; border-radius: 6px; color: inherit; background: transparent; line-height: 0; cursor: pointer; }
+.aviso button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+
+/* ---------- Corpo: miniaturas e folha grande ---------- */
+
+.corpo { display: flex; flex: 1 1 auto; gap: 24px; min-height: 0; }
+.trilho { display: flex; flex: 0 0 208px; flex-direction: column; gap: 12px; padding: 12px; overflow-y: auto; border: 1px solid rgba(202, 220, 219, 0.7); border-radius: 24px; background: rgba(255, 255, 255, 0.86); }
+.miniatura { display: flex; flex: 0 0 auto; align-items: flex-start; gap: 8px; width: 100%; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 120px; }
+.numero { flex: 0 0 14px; padding-top: 4px; color: #596e6e; font-size: 11px; font-weight: 600; line-height: 14px; text-align: right; }
+.recorte { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; border: 2px solid #cadcdb; border-radius: 10px; background: #ffffff; transition: border-color 140ms ease, box-shadow 140ms ease; }
+.miniatura:hover .recorte { border-color: #91cac9; }
+.miniatura[aria-current="page"] .recorte { border-color: #00af88; box-shadow: 0 0 0 2px rgba(0, 175, 136, 0.22); }
+.miniatura:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; border-radius: 10px; }
+
+.palco { display: flex; flex: 1 1 auto; align-items: center; justify-content: center; min-width: 0; min-height: 0; }
+
+.caber { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-height: 0; }
+.largura { width: 100%; }
+.moldura { flex: 0 0 auto; overflow: hidden; border-radius: 20px; background: #ffffff; box-shadow: 0 16px 40px rgba(0, 51, 51, 0.16); }
+.folhaEscalada { transform-origin: top left; }
+.recorte .moldura { border-radius: 0; box-shadow: none; }
+
+/* ---------- Carregando e erro ---------- */
+
+.espera { display: flex; flex: 1 1 auto; align-items: center; justify-content: center; }
+.espera > div { width: min(72vw, 960px); aspect-ratio: 1123 / 794; max-height: 100%; border-radius: 20px; background: linear-gradient(90deg, #eff9f9 0%, #e0f1f0 50%, #eff9f9 100%); background-size: 200% 100%; animation: brilho 1.4s ease-in-out infinite; }
+@keyframes brilho { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.erro { display: flex; flex: 1 1 auto; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; }
+.erro strong { font-size: 16px; font-weight: 600; line-height: 22px; }
+.erro p { max-width: 420px; color: #596e6e; font-size: 14px; line-height: 19px; }
+.erro button { height: 40px; margin-top: 8px; padding: 0 18px; border: 1px solid #cadcdb; border-radius: 12px; color: #003333; background: #ffffff; font: 600 14px/19px var(--font-base), sans-serif; cursor: pointer; }
+.erro button:hover { background: #eff9f9; }
+.erro button:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* ---------- Apresentar ---------- */
+
+.apresentacao { position: fixed; inset: 0; z-index: 1100; display: flex; flex-direction: column; gap: 12px; padding: 20px 24px 16px; background: #00201f; }
+.palcoDaApresentacao { flex: 1 1 auto; min-height: 0; }
+.palcoDaApresentacao .moldura { border-radius: 8px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45); }
+.sair { position: absolute; top: 16px; right: 20px; z-index: 1; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 10px; color: #ffffff; background: rgba(255, 255, 255, 0.1); font: 600 13px/18px var(--font-base), sans-serif; cursor: pointer; }
+.sair:hover { background: rgba(255, 255, 255, 0.2); }
+.controlesDaApresentacao { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 14px; color: #ffffff; font-size: 13px; font-weight: 600; }
+.controlesDaApresentacao button { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 10px; color: #ffffff; background: transparent; cursor: pointer; }
+.controlesDaApresentacao button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.15); }
+.controlesDaApresentacao button:disabled { opacity: 0.35; cursor: default; }
+.sair:focus-visible,
+.controlesDaApresentacao button:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+
+/* ---------- Celular (Figma 07O-m: folhas empilhadas, "1 de N" na barra, Baixar PDF fixo) ---------- */
+
+.contagemNoCelular { flex: 0 0 auto; padding: 8px 14px; border: 1px solid #cadcdb; border-radius: 12px; background: #ffffff; font-size: 13px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+.formatoNoCelular { display: flex; flex: 0 0 auto; justify-content: center; }
+.empilhadas { display: flex; flex: 1 1 auto; flex-direction: column; gap: 16px; min-height: 0; padding-bottom: 88px; overflow-y: auto; }
+.empilhada { flex: 0 0 auto; }
+.empilhada .moldura { border-radius: 18px; }
+.mais { padding: 4px 0 8px; color: #596e6e; font-size: 14px; line-height: 19px; text-align: center; }
+.baixarFlutuante { position: fixed; right: 16px; bottom: 16px; left: 16px; }
+.baixarFlutuante .baixar { width: 100%; height: 56px; border-radius: 16px; font-size: 16px; box-shadow: 0 10px 24px rgba(0, 51, 51, 0.28); }
+
+@media (max-width: 768px) {
+  .tela { gap: 12px; padding: 12px; }
+  .barra { min-height: 64px; padding: 12px; border-radius: 22px; }
+  .nome h1 { font-size: 17px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .espera > div { animation: none; } .voltar, .formato, .baixar, .apresentar, .recorte { transition: none; } }

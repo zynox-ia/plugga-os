@@ -1,0 +1,49 @@
+/* Passo 2 do Novo relatório e corpo do Novo modelo (Figma 07H, 07M e 07N). A casca, os campos, os menus e os botões são do modal padrão
+   (`modal-padrao.module.css`); aqui ficam o ritmo do corpo, a caixa do período com os chips, as duplas de campos e o interruptor. */
+
+.corpo { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.duplas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.duplas > * { min-width: 0; }
+
+/* ---------- Período (caixa de 16 px, fundo #eff9f9) ---------- */
+
+.periodo { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid transparent; border-radius: 16px; background: #eff9f9; }
+.periodo[data-erro="true"] { border-color: #b42318; }
+.periodoTopo { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.periodoTopo strong { color: #003333; font-size: 14px; font-weight: 600; line-height: 20px; }
+.periodoTexto { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.periodoTexto svg { flex: none; }
+
+.chips { display: flex; gap: 8px; }
+.chip { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 12px; border: 1px solid #cadcdb; border-radius: 10px; color: #003333; background: #ffffff; font: 400 14px/20px var(--font-base), sans-serif; white-space: nowrap; cursor: pointer; transition: border-color 140ms ease, background-color 140ms ease; }
+.chip svg { flex: none; color: #596e6e; }
+.chip:hover:not(:disabled) { border-color: #afc2c2; }
+.chip[aria-checked="true"], .chip[aria-checked="true"]:hover { border-color: #00af88; background: #e3f5ef; }
+.chip[aria-checked="true"] svg { color: #007c5f; }
+.chip:disabled { opacity: 0.5; cursor: not-allowed; }
+.chip:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.datas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+
+/* ---------- Filtros e interruptor ---------- */
+
+.filtros { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rotulo { color: #003333; font-size: 14px; font-weight: 600; line-height: 20px; }
+
+.interruptor { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 0 16px; border: 1px solid #afc2c2; border-radius: 12px; color: #003333; background: #ffffff; font-size: 14px; font-weight: 400; line-height: 20px; }
+.chave { position: relative; flex: none; width: 36px; height: 20px; padding: 0; border: 0; border-radius: 10px; background: #afc2c2; cursor: pointer; transition: background-color 160ms ease; }
+.chave i { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #ffffff; box-shadow: 0 1px 2px rgba(0, 20, 20, 0.2); transition: transform 160ms ease; }
+.chave[aria-checked="true"] { background: #00af88; }
+.chave[aria-checked="true"] i { transform: translateX(16px); }
+.chave:disabled { opacity: 0.5; cursor: not-allowed; }
+.chave:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .duplas, .datas { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .chips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .chip { grid-column: span 2; padding: 0 8px; }
+  .chip:nth-child(-n + 2) { grid-column: span 3; }
+  .periodoTopo { flex-wrap: wrap; row-gap: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .chip, .chave, .chave i { transition: none; } }

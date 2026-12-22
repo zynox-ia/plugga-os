@@ -108,6 +108,10 @@ export function paginaDaRota(pathname: string): { navId: string; pageTitle: stri
   if (pathname === "/financeiro/tarefas" || pathname.startsWith("/financeiro/tarefas/")) {
     return { navId: "/financeiro/visao-geral", pageTitle: tituloForNavId("/financeiro/visao-geral"), pageChild: tituloForNavId("/financeiro/tarefas") };
   }
+  // A galeria de Modelos mora dentro de Relatórios (Figma 07L): o menu marca Relatórios e a trilha ganha "Modelos".
+  if (pathname === "/financeiro/relatorios/modelos" || pathname.startsWith("/financeiro/relatorios/modelos/")) {
+    return { navId: "/financeiro/relatorios", pageTitle: tituloForNavId("/financeiro/relatorios"), pageChild: "Modelos" };
+  }
   const navId = navIdForPathname(pathname);
   return { navId, pageTitle: tituloForNavId(navId) };
 }

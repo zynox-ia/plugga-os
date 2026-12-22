@@ -1,17 +1,19 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import type { Lancamento, OpcoesDoFinanceiro } from "@plugga/shared";
+import { listarRelatoriosSalvosRespostaSchema, type Lancamento, type ModeloDeRelatorio, type OpcoesDoFinanceiro } from "@plugga/shared";
 
 import { marcaDaExecucao } from "./support/execucao";
 import { bloquearTerceiros } from "./support/sem-terceiros";
 
 /**
- * Relatórios do Financeiro (PLU-360, R6), de ponta a ponta: a tela lê a API real, sem dado de exemplo. O spec cria, por API, uma conta a pagar
- * de material, paga hoje (R$ 123,45, com a marca da execução na descrição), e depois, pela tela: cria um relatório a partir de um modelo, abre
- * a ficha (o resultado vem da API), troca de aba, expande a categoria (os lançamentos vêm da API), edita, salva como modelo da equipe e
- * exporta em CSV. O Excel não é oferecido.
+ * Relatórios do Financeiro (Figma 07A a 07C), de ponta a ponta: a página lê a API real, sem dado de exemplo. O spec cria, por API, o que cada modelo
+ * precisa para ter o que desenhar (um cliente, um projeto, uma cobrança em aberto, contas a pagar de material e de imposto pagas hoje e uma em aberto),
+ * cria um relatório de CADA um dos 8 modelos e confere, pela tela, que o card de cada modelo desenha o gráfico próprio (barras, anel, ranking, colunas
+ * semanais, colunas por faixa e linha) e não o estado vazio. Depois confere a Lista (ordem, seleção, exportação em lote em .zip e em arquivo único), a busca e
+ * a empresa no endereço, a paginação, o menu "…" (ver, editar, duplicar, exportar, excluir), o relatório aberto por `?relatorio=<id>`, o estado vazio do
+ * filtro e o celular. O conteúdo das janelas tem o spec delas.
  *
- * Dados sintéticos: a conta e os relatórios levam a marca da execução no nome ou na descrição, e a limpeza (e2e/support/limpeza-e2e.sql)
- * apaga o que tem a marca.
+ * Dados sintéticos: o cliente, o projeto, as contas e os relatórios levam a marca da execução no nome ou na descrição; o `afterAll` apaga os relatórios e
+ * desativa o cliente, e a limpeza geral (e2e/support/limpeza-e2e.sql) apaga o que tem a marca.
  */
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.242" }, contextOptions: { reducedMotion: "reduce" } });
 test.describe.configure({ mode: "serial", timeout: 180_000 });
@@ -19,35 +21,74 @@ test.describe.configure({ mode: "serial", timeout: 180_000 });
 const expectar = expect.configure({ timeout: 20_000 });
 const sufixo = Date.now().toString(36).toUpperCase();
 const marca = () => marcaDaExecucao();
-const nomeDoRelatorio = () => `Fechamento ${marca()} R6 ${sufixo} (sintético)`;
-const nomeEditado = () => `Fechamento editado ${marca()} R6 ${sufixo} (sintético)`;
-const nomeDoModelo = () => `Modelo ${marca()} R6 ${sufixo} (sintético)`;
-const descricao = () => `Material do relatório ${marca()} R6 ${sufixo} (sintético)`;
-const literal = (texto: string) => texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const hoje = new Date(Date.now() - 4 * 3_600_000).toISOString().slice(0, 10);
+const chave = () => `${marca()} B ${sufixo}`;
+const dia = (dias: number) => new Date(Date.now() - 4 * 3_600_000 + dias * 86_400_000).toISOString().slice(0, 10);
+const hoje = dia(0);
 
 const PDF = { name: "comprovante-e2e.pdf", mimeType: "application/pdf", buffer: Buffer.from(["%PDF-1.4", "% comprovante sintetico", "1 0 obj << >> endobj", "trailer << >>", "%%EOF", ""].join("\n")) };
-const dados = { categoria: "", codigo: "" };
+
+/** Um relatório de cada modelo e a forma do gráfico que o card dele desenha. */
+const MODELOS: { modelo: ModeloDeRelatorio; titulo: string; grafico: string; filtros: Record<string, unknown> }[] = [
+  { modelo: "categorias", titulo: "Entradas e saídas por categoria", grafico: "barras", filtros: { base: "vencimento" } },
+  { modelo: "impostos", titulo: "Impostos por modalidade", grafico: "anel", filtros: {} },
+  { modelo: "fornecedor", titulo: "Saídas por fornecedor", grafico: "ranking", filtros: { base: "vencimento" } },
+  { modelo: "cliente", titulo: "Entradas por cliente", grafico: "ranking", filtros: { base: "vencimento" } },
+  { modelo: "projeto", titulo: "Por projeto", grafico: "barras", filtros: { base: "vencimento" } },
+  { modelo: "fluxo", titulo: "Fluxo de caixa realizado", grafico: "semanas", filtros: {} },
+  { modelo: "abertas", titulo: "Contas em aberto e vencidas", grafico: "faixas", filtros: {} },
+  { modelo: "comparativo", titulo: "Comparativo mês a mês", grafico: "meses", filtros: { base: "vencimento" } },
+];
+const nomeDe = (modelo: ModeloDeRelatorio) => `${modelo} ${chave()} (sintético)`;
+const ids: Record<string, string> = {};
+const dados = { clienteId: "" };
 
 async function criarPorApi(request: APIRequestContext, origin: string) {
   const H = { origin };
+  const ok = async (resposta: Awaited<ReturnType<APIRequestContext["post"]>>, esperado: number | number[] = [200, 201]) => {
+    expect([esperado].flat(), await resposta.text()).toContain(resposta.status());
+    return resposta.json() as Promise<Record<string, unknown> & { id: string }>;
+  };
+
+  const cliente = await ok(await request.post("/api/clientes", { headers: H, data: { personType: "pj", name: `Cliente ${chave()} (sintético)`, email: `rel-${sufixo.toLowerCase()}@teste.local` } }));
+  dados.clienteId = (cliente as unknown as { client: { id: string } }).client.id;
+  const opcoesDasObras = (await (await request.get("/api/engenharia/obras/opcoes")).json()) as { responsaveis: { id: string }[] };
+  const obra = await ok(await request.post("/api/engenharia/obras", { headers: H, data: {
+    empresa: "plugga", clienteId: dados.clienteId, nome: `Projeto ${chave()} (sintético)`, tipo: "obra_solar", potenciaKwp: "30", responsavelId: opcoesDasObras.responsaveis[0]?.id ?? null,
+    inicioEm: dia(-30), entregaPrevistaEm: dia(120),
+  } }));
+
   const opcoes = (await (await request.get("/api/financeiro/opcoes")).json()) as OpcoesDoFinanceiro;
-  const material = opcoes.categorias.find((c) => c.empresa === "plugga" && c.tipo === "despesa" && c.natureza === "material" && c.ativa);
+  const categoria = (natureza: string, tipo: "receita" | "despesa") => opcoes.categorias.find((c) => c.empresa === "plugga" && c.tipo === tipo && c.natureza === natureza && c.ativa);
+  const receita = categoria("receita", "receita");
+  const material = categoria("material", "despesa");
+  const imposto = categoria("imposto", "despesa");
   const conta = opcoes.contasCorrentes.find((c) => c.empresa === "plugga" && c.ativa);
   const fornecedor = opcoes.fornecedores[0];
-  expect(material && conta && fornecedor, "categoria de material, conta corrente e fornecedor da Plugga no seed").toBeTruthy();
-  dados.categoria = material!.nome;
+  expect(receita && material && imposto && conta && fornecedor, "categorias de receita, material e imposto, conta corrente e fornecedor da Plugga no seed").toBeTruthy();
 
-  const criada = await request.post("/api/financeiro/lancamentos", { headers: H, data: {
-    empresa: "plugga", fornecedorId: fornecedor!.id, categoriaId: material!.id, contaCorrenteId: conta!.id, descricao: descricao(), valor: "123.45", vencimento: hoje, forma: "pix",
-  } });
-  expect([200, 201], await criada.text()).toContain(criada.status());
-  const conta_ = (await criada.json()) as Lancamento;
-  dados.codigo = conta_.codigo;
-  const acao = async (corpo: object) => expect((await request.post(`/api/financeiro/lancamentos/${conta_.id}/acoes`, { headers: H, data: corpo })).ok()).toBe(true);
-  await acao({ acao: "aprovar" });
-  expect((await request.post(`/api/financeiro/lancamentos/${conta_.id}/anexos`, { headers: H, multipart: { tipo: "comprovante", arquivo: PDF } })).ok()).toBe(true);
-  await acao({ acao: "registrar_pagamento", forma: "pix", contaCorrenteId: conta!.id, pagoEm: hoje });
+  await ok(await request.post("/api/financeiro/cobrancas", { headers: H, data: {
+    empresa: "plugga", clientId: dados.clienteId, competencia: hoje.slice(0, 7), categoriaId: receita!.id, descricao: `Entrada ${chave()} (sintético)`, valor: "12000.00", vencimento: dia(20), ucIds: [], projetoId: obra.id,
+  } }));
+  const conta_ = async (descricao: string, valor: string, categoriaId: string, vencimento: string, pagar: boolean) => {
+    const c = (await ok(await request.post("/api/financeiro/lancamentos", { headers: H, data: {
+      empresa: "plugga", fornecedorId: fornecedor!.id, categoriaId, contaCorrenteId: conta!.id, descricao: `${descricao} ${chave()} (sintético)`, valor, vencimento, forma: "pix", projetoId: obra.id,
+    } }))) as unknown as Lancamento;
+    if (!pagar) return;
+    await ok(await request.post(`/api/financeiro/lancamentos/${c.id}/acoes`, { headers: H, data: { acao: "aprovar" } }));
+    await ok(await request.post(`/api/financeiro/lancamentos/${c.id}/anexos`, { headers: H, multipart: { tipo: "comprovante", arquivo: PDF } }));
+    await ok(await request.post(`/api/financeiro/lancamentos/${c.id}/acoes`, { headers: H, data: { acao: "registrar_pagamento", forma: "pix", contaCorrenteId: conta!.id, pagoEm: hoje } }));
+  };
+  await conta_("Material pago", "8000.00", material!.id, dia(5), true);
+  await conta_("Imposto pago", "1500.00", imposto!.id, dia(5), true);
+  await conta_("Material aberto", "700.00", material!.id, dia(10), false);
+
+  // Um relatório de cada modelo, no período que pega o vencimento e o pagamento de hoje.
+  for (const { modelo, filtros } of MODELOS) {
+    const criado = await ok(await request.post("/api/financeiro/relatorios/salvos", { headers: H, data: {
+      especie: "relatorio", nome: nomeDe(modelo), modelo, filtros: { empresa: ["plugga"], ...filtros }, periodo: { de: dia(-60), ate: dia(60) },
+    } }));
+    ids[modelo] = criado.id;
+  }
 }
 
 test.beforeAll(async ({ request, baseURL }) => {
@@ -55,151 +96,247 @@ test.beforeAll(async ({ request, baseURL }) => {
   await criarPorApi(request, new URL(baseURL!).origin);
 });
 
-async function abrir(page: Page) {
-  await page.setViewportSize({ width: 1440, height: 900 });
+test.afterAll(async ({ request, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  const lista = await request.get("/api/financeiro/relatorios/salvos?especie=relatorio");
+  if (lista.ok()) {
+    for (const { relatorio } of listarRelatoriosSalvosRespostaSchema.parse(await lista.json()).itens) {
+      if (relatorio.nome.includes(sufixo)) await request.delete(`/api/financeiro/relatorios/salvos/${relatorio.id}`, { headers: { origin } });
+    }
+  }
+  if (dados.clienteId) await request.post(`/api/clientes/${dados.clienteId}/inactivate`, { headers: { origin }, data: {} });
+});
+
+const enderecoDaExecucao = (extra = "") => `/financeiro/relatorios?busca=${encodeURIComponent(chave())}${extra}`;
+const card = (page: Page, modelo: ModeloDeRelatorio) => page.getByRole("article", { name: new RegExp(`^${nomeDe(modelo).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, `) });
+const linha = (page: Page, modelo: ModeloDeRelatorio) => page.locator(`[role="row"][data-relatorio="${ids[modelo]}"]`);
+
+async function abrir(page: Page, caminho: string, largura = 1440) {
+  await page.setViewportSize({ width: largura, height: largura < 700 ? 844 : 900 });
   await bloquearTerceiros(page);
-  await page.goto("/financeiro/relatorios");
+  await page.goto(caminho);
   await expectar(page.getByRole("heading", { name: "Relatórios", level: 1 })).toBeVisible();
 }
 
-test("cria um relatório a partir de um modelo, abre a ficha, troca de aba e expande a categoria", async ({ page }) => {
-  await abrir(page);
-  await page.getByRole("button", { name: "Novo relatório" }).click();
-  const dialogo = page.getByRole("dialog", { name: "Novo relatório" });
-  await expectar(dialogo).toBeVisible();
+test("cada modelo desenha o gráfico dele no card, com dados reais, e não o estado vazio", async ({ page }) => {
+  await abrir(page, enderecoDaExecucao());
+  await expectar(page.getByRole("heading", { name: "8 relatórios", level: 2 })).toBeVisible();
+  // Seis cards na primeira página e dois na segunda (do mais recente ao mais antigo: os seis últimos criados e depois os dois primeiros).
+  await expect(page.getByRole("article")).toHaveCount(6);
+  await expectar(page.getByRole("status").filter({ hasText: "Mostrando 1–6 de 8" })).toBeVisible();
+  const verificar = async (modelo: (typeof MODELOS)[number]) => {
+    const c = card(page, modelo.modelo);
+    await expectar(c).toBeVisible();
+    await expectar(c.locator(`[data-grafico="${modelo.grafico}"]`)).toBeVisible();
+    await expect(c.locator('[data-grafico="vazia"]')).toHaveCount(0);
+    await expectar(c).toContainText(modelo.titulo);
+    await expect(c.getByRole("img").first()).toHaveAccessibleName(/\S/);
+  };
+  for (const m of MODELOS.slice(2)) await verificar(m);
+  await page.getByRole("button", { name: "Próxima página" }).click();
+  await expect(page).toHaveURL(/pagina=2/);
+  await expect(page.getByRole("article")).toHaveCount(2);
+  for (const m of MODELOS.slice(0, 2)) await verificar(m);
+  // Recarregar guarda a página no endereço.
+  await page.reload();
+  await expect(page.getByRole("article")).toHaveCount(2);
+  await expectar(page.getByRole("status").filter({ hasText: "Mostrando 7–8 de 8" })).toBeVisible();
+});
 
-  await dialogo.getByRole("combobox", { name: /Começar de um modelo/ }).click();
-  await page.getByRole("option", { name: "Entradas e saídas por categoria" }).click();
-  await expectar(dialogo.getByRole("textbox", { name: /Nome do relatório/ })).toHaveValue("Entradas e saídas por categoria");
-  await dialogo.getByRole("textbox", { name: /Nome do relatório/ }).fill(nomeDoRelatorio());
+test("o card traz o resultado, o período, a empresa e o autor; os números do gráfico são os do servidor", async ({ page, request }) => {
+  /** O valor como a tela o escreve: sem centavos quando são zero ("R$ 6.000"), com sinal de menos tipográfico. */
+  const reais = (decimal: string) => {
+    const texto = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Math.abs(Number(decimal))).replace(/\u00a0/g, " ").replace(/,00$/, "");
+    return Number(decimal) < 0 ? `− ${texto}` : texto;
+  };
+  const lista = listarRelatoriosSalvosRespostaSchema.parse(await (await request.get("/api/financeiro/relatorios/salvos?especie=relatorio")).json());
+  const resumoDe = (modelo: ModeloDeRelatorio) => lista.itens.find((i) => i.relatorio.id === ids[modelo])!.resumo!;
+  const categorias = resumoDe("categorias");
+  // O que a conta deste spec soma (12.000 a receber; 8.000 + 1.500 + 700 a pagar) está dentro do que a API devolve; o card mostra exatamente o que a API devolveu.
+  expect(Number(categorias.entradas!.total)).toBeGreaterThanOrEqual(12_000);
+  expect(Number(categorias.saidas!.total)).toBeGreaterThanOrEqual(10_200);
 
-  // Várias opções: Empresa e Categoria; o resumo do gatilho acompanha as marcas.
-  await dialogo.getByRole("combobox", { name: /^Empresa/ }).click();
+  // Do mais recente ao mais antigo: categorias e impostos são os dois da segunda página; contas em aberto, da primeira.
+  await abrir(page, enderecoDaExecucao("&pagina=2"));
+  const c = card(page, "categorias");
+  await expectar(c).toContainText("Resultado");
+  await expectar(c).toContainText(reais(categorias.saldo!));
+  await expectar(c).toContainText("Plugga");
+  await expectar(c).toContainText("Administração Local");
+  await expectar(c).toContainText("Entradas e saídas por categoria");
+  await expectar(c.locator('[data-grafico="barras"]')).toContainText(reais(categorias.entradas!.total));
+  await expectar(c.locator('[data-grafico="barras"]')).toContainText(reais(categorias.saidas!.total));
+  await expectar(c).toContainText(/\d{1,2}( [a-z]{3})? a \d{1,2} [a-z]{3}/);
+  const impostos = resumoDe("impostos");
+  await expectar(card(page, "impostos")).toContainText(reais(impostos.saidas!.total));
+  await expectar(card(page, "impostos").locator('[data-grafico="anel"]')).toContainText(/\d+%/);
+
+  await page.goto(enderecoDaExecucao());
+  const abertas = resumoDe("abertas");
+  await expectar(card(page, "abertas")).toContainText("A receber e a pagar");
+  await expectar(card(page, "abertas")).toContainText(reais(String(Number(abertas.entradas!.total) + Number(abertas.saidas!.total))));
+  await expectar(card(page, "abertas")).toContainText(/Até \d{1,2} [a-z]{3}/);
+  await expectar(card(page, "abertas").locator('[data-grafico="faixas"]')).toContainText("A vencer");
+});
+
+test("a Lista mostra uma linha por relatório, com os riscos do resumo, e ordena pelo Total", async ({ page }) => {
+  await abrir(page, enderecoDaExecucao("&visao=lista"));
+  const tabela = page.getByRole("table", { name: "Relatórios" });
+  await expectar(tabela).toBeVisible();
+  await expect(tabela.getByRole("row")).toHaveCount(9);
+  await expectar(page.getByRole("status").filter({ hasText: "Mostrando 8 de 8" })).toBeVisible();
+  for (const m of MODELOS) {
+    const l = tabela.getByRole("row", { name: new RegExp(`^${m.modelo} `) });
+    await expect(l).toHaveCount(1);
+    await expect(l.getByRole("img")).toHaveCount(1);
+    await expectar(l).toContainText(m.titulo);
+  }
+  await tabela.getByRole("button", { name: /^Total: ordenar/ }).click();
+  await expect(page).toHaveURL(/ordenar=total&direcao=asc/);
+  const totais = async () => (await tabela.getByRole("row").allTextContents()).slice(1).map((t) => Number((/R\$\s([\d.]+)(?:,(\d{2}))?/.exec(t.split("Plugga")[1] ?? t) ?? [])[1]?.replace(/\./g, "") ?? NaN));
+  const asc = await totais();
+  expect(asc.length).toBe(8);
+  await tabela.getByRole("button", { name: /^Total: ordenar/ }).click();
+  await expect(page).toHaveURL(/direcao=desc/);
+  const desc = await totais();
+  expect(desc[0]).toBeGreaterThanOrEqual(desc.at(-1)!);
+  await tabela.getByRole("button", { name: /^Relatório: ordenar/ }).click();
+  await expect(page).toHaveURL(/ordenar=relatorio/);
+});
+
+test("a busca e a empresa vão no endereço e o filtro sem resultado tem estado vazio com Limpar filtros", async ({ page }) => {
+  await abrir(page, "/financeiro/relatorios");
+  const busca = page.getByRole("searchbox", { name: /Buscar relatório/ }).first();
+  await busca.fill(nomeDe("fluxo"));
+  await expect(page).toHaveURL(/busca=/);
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expectar(page.getByRole("heading", { name: "1 relatório", level: 2 })).toBeVisible();
+
+  await busca.fill(chave());
+  await expect(page.getByRole("heading", { name: "8 relatórios", level: 2 })).toBeVisible();
+  // Os relatórios são só da Plugga: filtrar pela Waze esconde todos; pela Plugga, mostra.
+  await page.getByRole("combobox", { name: "Empresa" }).click();
+  await page.getByRole("option", { name: "Waze", exact: true }).click();
+  await expect(page).toHaveURL(/empresa=waze/);
+  await expectar(page.getByText("Nenhum relatório com esses filtros")).toBeVisible();
+  await page.getByRole("button", { name: "Limpar filtros" }).click();
+  await expect(page).not.toHaveURL(/empresa=|busca=/);
+  await page.getByRole("searchbox", { name: /Buscar relatório/ }).first().fill(chave());
+  await page.getByRole("combobox", { name: "Empresa" }).click();
   await page.getByRole("option", { name: "Plugga", exact: true }).click();
-  await page.keyboard.press("Escape");
-  await expectar(dialogo.getByRole("combobox", { name: /^Empresa/ })).toContainText("Plugga");
-  await dialogo.getByRole("combobox", { name: /^Categoria/ }).click();
-  await page.getByRole("option", { name: dados.categoria, exact: true }).first().click();
-  await page.keyboard.press("Escape");
-  await expectar(dialogo.getByRole("combobox", { name: /^Categoria/ })).toContainText(dados.categoria);
-
-  await dialogo.getByRole("button", { name: "Gerar relatório" }).click();
-
-  // A ficha abre com o resultado da API.
-  const ficha = page.getByRole("dialog", { name: nomeDoRelatorio() });
-  await expectar(ficha).toBeVisible();
-  await expectar(ficha.getByRole("tab", { name: /^Visão geral/ })).toHaveAttribute("aria-selected", "true");
-  await expectar(ficha.getByRole("group", { name: "Resumo do período" })).toContainText("Saídas");
-  await expectar(ficha).toContainText("Por Administração Local");
-
-  // Saídas: a categoria expande e os lançamentos vêm da API, com o sinal e a situação.
-  await ficha.getByRole("tab", { name: /^Saídas/ }).click();
-  await ficha.getByRole("button", { name: new RegExp(`^${literal(dados.categoria)}`) }).click();
-  const lista = ficha.getByRole("list", { name: `Lançamentos de ${dados.categoria}` });
-  await expectar(lista).toContainText(descricao());
-  await expectar(lista).toContainText(dados.codigo);
-  await expectar(lista).toContainText(/− R\$\s123,45/);
-  await expectar(lista).toContainText("Pago em");
-
-  // Por categoria: a árvore do plano com a categoria que tem movimento.
-  await ficha.getByRole("tab", { name: /^Por categoria/ }).click();
-  await expectar(ficha.getByRole("region", { name: "Plano de contas: saídas" })).toContainText(dados.categoria);
-
-  await ficha.getByRole("button", { name: "Fechar" }).click();
-  await expectar(page.getByRole("article", { name: nomeDoRelatorio() })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "8 relatórios", level: 2 })).toBeVisible();
 });
 
-test("edita o relatório e salva também como modelo da equipe", async ({ page }) => {
-  await abrir(page);
-  await page.getByRole("button", { name: `Editar ${nomeDoRelatorio()}` }).click();
-  const dialogo = page.getByRole("dialog", { name: "Editar relatório" });
-  await expectar(dialogo).toBeVisible();
-  await expectar(dialogo.getByRole("textbox", { name: /Nome do relatório/ })).toHaveValue(nomeDoRelatorio());
-  // Os filtros guardados voltam ao modal.
-  await expectar(dialogo.getByRole("combobox", { name: /^Empresa/ })).toContainText("Plugga");
-  await dialogo.getByRole("textbox", { name: /Nome do relatório/ }).fill(nomeEditado());
-  await dialogo.getByRole("checkbox", { name: "Salvar também como modelo" }).check();
-  await dialogo.getByRole("textbox", { name: /Nome do modelo/ }).fill(nomeDoModelo());
-  await dialogo.getByRole("button", { name: "Gerar relatório" }).click();
+test("seleciona na Lista e exporta em lote: vários viram um .zip; um só vira o arquivo dele", async ({ page }) => {
+  await abrir(page, enderecoDaExecucao("&visao=lista"));
+  await page.getByRole("button", { name: "Selecionar relatórios" }).click();
+  await linha(page, "categorias").getByRole("checkbox").check();
+  await linha(page, "fluxo").getByRole("checkbox").check();
+  const barra = page.getByRole("region", { name: "Ações em lote" });
+  await expectar(barra).toContainText("2 selecionados");
+  await barra.getByRole("combobox", { name: "Formato do arquivo" }).click();
+  await page.getByRole("option", { name: "CSV" }).click();
+  const [zip] = await Promise.all([page.waitForEvent("download"), barra.getByRole("button", { name: "Aplicar" }).click()]);
+  expect(zip.suggestedFilename()).toMatch(/\.zip$/);
+  const bytes = (await import("node:fs")).readFileSync(await zip.path());
+  expect(bytes.subarray(0, 4).toString("hex")).toBe("504b0304");
+  expect(bytes.toString("latin1").split("PK\u0003\u0004").length - 1).toBe(2);
+  expect(bytes.toString("utf8")).toContain(".csv");
+  await expectar(page.getByRole("status").filter({ hasText: "2 relatórios exportados em CSV." })).toBeVisible();
 
-  await expectar(page.getByRole("dialog", { name: nomeEditado() })).toBeVisible();
-  await page.getByRole("dialog", { name: nomeEditado() }).getByRole("button", { name: "Fechar" }).click();
-  await expectar(page.getByRole("article", { name: nomeEditado() })).toBeVisible();
-  await expectar(page.getByRole("article", { name: nomeDoRelatorio() })).toHaveCount(0);
+  // Um só relatório: o arquivo dele, sem zip.
+  await linha(page, "fluxo").getByRole("checkbox").uncheck();
+  await expectar(barra).toContainText("1 selecionado");
+  const [csv] = await Promise.all([page.waitForEvent("download"), barra.getByRole("button", { name: "Aplicar" }).click()]);
+  expect(csv.suggestedFilename()).toMatch(/\.csv$/);
 
-  // O modelo da equipe aparece no seletor, no grupo "Modelos da equipe" (e o modelo não vira card).
-  await expectar(page.getByRole("article", { name: nomeDoModelo() })).toHaveCount(0);
+  // Limpar seleção sai do modo de seleção.
+  await barra.getByRole("button", { name: /Limpar/ }).click();
+  await expect(page.getByRole("region", { name: "Ações em lote" })).toHaveCount(0);
+});
+
+test("seleciona nos Cards: a barra do lote conta os marcados e o card marcado fica destacado", async ({ page }) => {
+  await abrir(page, enderecoDaExecucao("&pagina=2"));
+  await page.getByRole("button", { name: "Selecionar relatórios" }).click();
+  await card(page, "categorias").getByRole("checkbox").check();
+  await card(page, "impostos").getByRole("checkbox").check();
+  await expectar(page.getByRole("region", { name: "Ações em lote" })).toContainText("2 selecionados");
+  await expect(card(page, "categorias")).toHaveAttribute("data-selecionado", "true");
+  await page.getByRole("button", { name: "Sair da seleção" }).click();
+  await expect(page.getByRole("region", { name: "Ações em lote" })).toHaveCount(0);
+});
+
+test("o menu \"…\" oferece ver, editar, duplicar, exportar e excluir; duplicar cria a cópia e o relatório abre pelo endereço", async ({ page, request, baseURL }) => {
+  await abrir(page, enderecoDaExecucao());
+  await page.getByRole("button", { name: `Mais ações de ${nomeDe("fluxo")}` }).click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Ver relatório", "Editar", "Duplicar", "Exportar", "Excluir relatório"]);
+  await page.getByRole("menuitem", { name: "Duplicar" }).click();
+  await expectar(page.getByRole("status").filter({ hasText: `Relatório duplicado: ${nomeDe("fluxo")} (cópia).` })).toBeVisible();
+  await expectar(page.getByRole("heading", { name: "9 relatórios", level: 2 })).toBeVisible();
+
+  // A cópia é um relatório salvo de verdade, com a mesma definição.
+  const lista = listarRelatoriosSalvosRespostaSchema.parse(await (await request.get("/api/financeiro/relatorios/salvos?especie=relatorio")).json());
+  const copia = lista.itens.map((i) => i.relatorio).find((r) => r.nome === `${nomeDe("fluxo")} (cópia)`);
+  expect(copia?.modelo).toBe("fluxo");
+  expect(copia?.periodo).toEqual({ de: dia(-60), ate: dia(60) });
+
+  // `?relatorio=<id>` abre o relatório por cima da lista; fechar tira o id do endereço.
+  await page.goto(`${enderecoDaExecucao()}&relatorio=${ids.fluxo}`);
+  await expectar(page.getByRole("dialog", { name: new RegExp(nomeDe("fluxo").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) })).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Fechar" }).first().click();
+  await expect(page).not.toHaveURL(/relatorio=/);
+
+  // O olho abre o mesmo relatório.
+  await page.getByRole("button", { name: `Ver o relatório ${nomeDe("fluxo")}`, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`relatorio=${ids.fluxo}`));
+  await page.keyboard.press("Escape");
+
+  // Excluir a cópia pelo menu.
+  await page.goto(enderecoDaExecucao());
+  await page.getByRole("button", { name: `Mais ações de ${nomeDe("fluxo")} (cópia)` }).click();
+  await page.getByRole("menuitem", { name: "Excluir relatório" }).click();
+  await page.getByRole("dialog", { name: "Excluir este relatório?" }).getByRole("button", { name: "Excluir", exact: true }).click();
+  await expectar(page.getByRole("heading", { name: "8 relatórios", level: 2 })).toBeVisible();
+  const depois = listarRelatoriosSalvosRespostaSchema.parse(await (await request.get("/api/financeiro/relatorios/salvos?especie=relatorio")).json());
+  expect(depois.itens.some((i) => i.relatorio.nome === `${nomeDe("fluxo")} (cópia)`)).toBe(false);
+  void baseURL;
+});
+
+test("Editar abre a janela de edição já preenchida; Modelos leva à galeria; Novo relatório abre a janela", async ({ page }) => {
+  await abrir(page, enderecoDaExecucao("&pagina=2"));
+  await page.getByRole("button", { name: `Mais ações de ${nomeDe("categorias")}` }).click();
+  await page.getByRole("menuitem", { name: "Editar" }).click();
+  const edicao = page.getByRole("dialog", { name: "Editar relatório" });
+  await expectar(edicao).toBeVisible();
+  await expectar(edicao.getByRole("textbox", { name: /Nome do relatório/ })).toHaveValue(nomeDe("categorias"));
+  await edicao.getByRole("button", { name: "Fechar" }).first().click();
+
   await page.getByRole("button", { name: "Novo relatório" }).click();
-  const novo = page.getByRole("dialog", { name: "Novo relatório" });
-  await novo.getByRole("combobox", { name: /Começar de um modelo/ }).click();
-  await expectar(page.getByRole("group", { name: "Modelos da equipe" })).toContainText(nomeDoModelo());
-  await expectar(page.getByText("Meus modelos")).toHaveCount(0);
-  await page.getByRole("option", { name: nomeDoModelo() }).click();
-  await expectar(novo.getByRole("textbox", { name: /Nome do relatório/ })).toHaveValue(nomeDoModelo());
+  await expectar(page.getByRole("dialog", { name: "Novo relatório" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("link", { name: "Modelos" }).click();
+  await expect(page).toHaveURL(/\/financeiro\/relatorios\/modelos/);
 });
 
-test("exporta em CSV com o lançamento; só PDF e CSV são oferecidos", async ({ page }) => {
-  await abrir(page);
-  await page.getByRole("button", { name: nomeEditado(), exact: true }).first().click();
-  const ficha = page.getByRole("dialog", { name: nomeEditado() });
-  await expectar(ficha.getByRole("tab", { name: /^Visão geral/ })).toBeVisible();
-  await ficha.getByRole("button", { name: "Exportar" }).click();
-  const exportar = page.getByRole("dialog", { name: "Exportar relatório" });
-  await expectar(exportar.getByRole("button", { name: "PDF" })).toBeVisible();
-  await expectar(exportar.getByRole("button", { name: "Excel" })).toHaveCount(0);
-
-  const [download] = await Promise.all([page.waitForEvent("download"), exportar.getByRole("button", { name: "CSV" }).click()]);
-  expect(download.suggestedFilename()).toMatch(/\.csv$/);
-  const caminho = await download.path();
-  const texto = (await import("node:fs")).readFileSync(caminho, "utf8");
-  expect(texto).toContain(descricao());
-  expect(texto).toContain("123,45");
-  expect(texto.charCodeAt(0)).toBe(0xfeff);
-});
-
-test("ao editar um relatório com um projeto fora do lote, o Gerar espera a leitura dos ids, mostra o erro com Tentar de novo e só então libera", async ({ page, request, baseURL }) => {
-  // O projeto salvo não está no lote das opções (id sintético): o modal precisa ler o nome e a empresa dele em /opcoes?ids=.
-  const idFora = "0b8d6f3e-5a1c-4e27-9d44-7c2f1a9b6e30";
-  const nome = `Ids fora do lote ${marca()} R6 ${sufixo} (sintético)`;
-  const criado = await request.post("/api/financeiro/relatorios/salvos", { headers: { origin: new URL(baseURL!).origin }, data: {
-    especie: "relatorio", nome, modelo: "categorias", filtros: { empresa: ["plugga"], projeto: [idFora] }, periodo: { atalho: "mes" },
-  } });
-  expect([200, 201], await criado.text()).toContain(criado.status());
-
-  // A primeira resposta de /opcoes?ids= fica retida, depois vira 503; a segunda (Tentar de novo) segue ao servidor.
-  let chamadas = 0;
-  const liberar: { depois?: () => Promise<void> } = {};
-  await page.route((url) => url.pathname === "/api/financeiro/relatorios/opcoes" && url.searchParams.has("ids"), async (rota) => {
-    chamadas += 1;
-    if (chamadas > 1) { await rota.continue(); return; }
-    await new Promise<void>((retomar) => { liberar.depois = async () => retomar(); });
-    await rota.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "indisponível" }) });
-  });
-  await abrir(page);
-  await page.getByRole("button", { name: `Editar ${nome}` }).click();
-  const dialogo = page.getByRole("dialog", { name: "Editar relatório" });
-  const gerar = dialogo.getByRole("button", { name: "Gerar relatório" });
-  // Resposta atrasada: o botão fica bloqueado, e o Enter no formulário não envia.
-  await expectar(dialogo.getByRole("textbox", { name: /Nome do relatório/ })).toHaveValue(nome);
-  await expectar(gerar).toBeDisabled();
-  await dialogo.getByRole("textbox", { name: /Nome do relatório/ }).press("Enter");
-  await expectar(dialogo).toBeVisible();
-  // 503: o aviso aparece, com Tentar de novo, e o botão segue bloqueado.
-  await expect.poll(() => liberar.depois !== undefined).toBe(true);
-  await liberar.depois!();
-  await expectar(dialogo.getByText("Não deu para carregar")).toBeVisible();
-  await expectar(gerar).toBeDisabled();
-  // Tentar de novo: a leitura volta, o aviso some e o botão libera.
-  await dialogo.getByRole("button", { name: "Tentar de novo" }).click();
-  await expectar(dialogo.getByText("Não deu para carregar")).toHaveCount(0);
-  await expectar(gerar).toBeEnabled();
-  expect(chamadas).toBe(2);
-});
-
-test("sem rolagem horizontal no celular", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await bloquearTerceiros(page);
-  await page.goto("/financeiro/relatorios");
-  await expectar(page.getByRole("article", { name: nomeEditado() })).toBeVisible();
+test("no celular: uma coluna, busca que abre, lista em duas camadas e sem rolagem horizontal", async ({ page }) => {
+  await abrir(page, enderecoDaExecucao(), 390);
+  await expectar(card(page, "projeto")).toBeVisible();
+  await expect(page.getByRole("article")).toHaveCount(4);
+  await expectar(page.getByRole("status").filter({ hasText: "Mostrando 1–4 de 8" })).toBeVisible();
+  const caixas = await page.getByRole("article").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
+  expect(new Set(caixas).size).toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+
+  await page.getByRole("button", { name: "Buscar relatórios" }).click();
+  await expectar(page.getByRole("searchbox", { name: /Buscar relatório/ }).last()).toBeFocused();
+
+  await page.goto(enderecoDaExecucao("&visao=lista"));
+  await expectar(page.getByRole("table", { name: "Relatórios" })).toBeVisible();
+  await expectar(page.getByRole("status").filter({ hasText: "Mostrando 1–6 de 8" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await page.getByRole("button", { name: "Selecionar relatórios" }).click();
+  await expectar(page.getByText("Selecionar todos")).toBeVisible();
+  await page.getByRole("checkbox", { name: /Selecionar todos os relatórios da página/ }).first().check();
+  await expectar(page.getByRole("region", { name: "Ações em lote" })).toContainText("6 selecionados");
 });

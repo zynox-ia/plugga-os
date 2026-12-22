@@ -188,6 +188,9 @@ describe("barra lateral pelo acesso", () => {
     // Mas o menu marca a Visão geral e a trilha ganha o terceiro nível.
     assert.deepEqual(paginaDaRota("/financeiro/tarefas"), { navId: "/financeiro/visao-geral", pageTitle: "Visão geral", pageChild: "Tarefas" });
     assert.deepEqual(paginaDaRota("/financeiro/visao-geral"), { navId: "/financeiro/visao-geral", pageTitle: "Visão geral" });
+    // A galeria de Modelos fica dentro de Relatórios: o menu marca Relatórios e a trilha ganha "Modelos".
+    assert.deepEqual(paginaDaRota("/financeiro/relatorios/modelos"), { navId: "/financeiro/relatorios", pageTitle: "Relatórios", pageChild: "Modelos" });
+    assert.deepEqual(paginaDaRota("/financeiro/relatorios"), { navId: "/financeiro/relatorios", pageTitle: "Relatórios" });
     // O Centro de custo é uma tela real do Financeiro: o item acompanha o portão do Financeiro (centro-de-custo.test.ts).
     assert.equal(item("Centro de custo").id, "financeiro.centro-de-custo");
     assert.equal(item("Centro de custo").rota, "/financeiro/centro-de-custo");
