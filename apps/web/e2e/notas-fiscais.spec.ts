@@ -478,6 +478,8 @@ test("Adicionar nota pela janela: o PDF e os campos criam a nota; Editar pede o 
   await janela.locator('input[type="file"]').setInputFiles(PDF);
   await janela.getByRole("combobox", { name: /Empresa/ }).click();
   await page.getByRole("option", { name: /Plugga/ }).first().click();
+  // Ao fechar, o seletor da Empresa devolve o foco a si: só depois disso o Cliente recebe a busca.
+  await expect(janela.getByRole("combobox", { name: /Empresa/ })).toBeFocused();
   const cliente = janela.getByRole("combobox", { name: /Cliente/ });
   await cliente.fill(nomeDoCliente().slice(0, 24));
   await page.getByRole("option", { name: new RegExp(sufixo) }).first().click();

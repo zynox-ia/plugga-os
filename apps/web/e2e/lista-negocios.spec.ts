@@ -339,6 +339,8 @@ test("seleciona apenas a página visível e preserva a seleção explícita de o
   const envio = page.waitForRequest((r) => new URL(r.url()).pathname === "/api/leads/lote");
   await page.getByRole("button", { name: "Aplicar", exact: true }).click();
   expect((await envio).postDataJSON().dealIds.sort()).toEqual(idsVisiveis.sort());
+  // O lote aplicado limpa a seleção: só depois disso uma nova seleção permanece.
+  await expect(todos).not.toBeChecked();
   // "Definir prioridade" não existe no desenho da barra de lote (Figma 01C): a barra só tem as ações dos pop-ups.
   await todos.check();
   await page.getByRole("combobox", { name: "Ação em lote" }).click();
