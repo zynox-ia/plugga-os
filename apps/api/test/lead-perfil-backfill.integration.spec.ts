@@ -45,6 +45,9 @@ describe.skipIf(process.env.RUN_NEGOCIOS_INTEGRATION_TESTS !== "true")("upgrade 
     await administracao.$transaction(async (tx) => {
       await tx.$executeRawUnsafe(`CREATE SCHEMA "${schema}"`);
       await tx.$executeRawUnsafe(`SET LOCAL search_path TO "${schema}"`);
+      // O código do contrato tem como padrão `next_contract_code()`, que a migração cria em public: aqui ela nasce no schema do teste.
+      await tx.$executeRawUnsafe(`CREATE SEQUENCE "${schema}"."contracts_code_seq"`);
+      await tx.$executeRawUnsafe(`CREATE FUNCTION "${schema}"."next_contract_code"() RETURNS text LANGUAGE sql VOLATILE AS $$ SELECT 'CT-' || lpad(nextval('"${schema}"."contracts_code_seq"')::text, 4, '0') $$`);
       await tx.$executeRawUnsafe(`DO $estrutura_backfill$ BEGIN ${estrutura} END $estrutura_backfill$;`);
     }, { timeout: PRAZO_MS });
     schemaCriado = true;
