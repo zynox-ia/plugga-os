@@ -638,7 +638,9 @@
 }
 
 .shell .topbarContext {
-  flex: 1 1 0;
+  /* A trilha cabe inteira ("Visão geral / Dashboard" em 1024): quem encolhe é a busca. */
+  flex: 1 0 auto;
+  max-width: 60%;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -701,7 +703,8 @@
   align-items: center;
   gap: 10px;
   cursor: pointer;
-  flex-shrink: 0;
+  flex-shrink: 1;
+  min-width: 0;
   text-align: left;
   transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }

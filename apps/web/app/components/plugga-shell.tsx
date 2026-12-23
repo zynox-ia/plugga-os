@@ -212,7 +212,8 @@ export function PluggaShell({
 
   const activeDepartmentLabel = useMemo(() => {
     const found = navGroups.find(
-      (group) => group.collapsible && group.items.some((item) => item.id === activeView),
+      // Os departamentos e, como no Figma, o grupo "Visão geral" do Dashboard.
+      (group) => (group.collapsible || group.label === "Visão geral") && group.items.some((item) => item.id === activeView),
     );
     return found?.label ?? "Plugga";
   }, [navGroups, activeView]);
