@@ -184,6 +184,8 @@ export function DetalhesDoLeadModal({ negocioId, revisaoExterna = 0, pipeline, r
     ganhar: () => { if (negocio && !ocupado && !alterado) acoes.ganhar(negocio, "ficha"); },
     perder: () => { if (negocio && !ocupado && !alterado) acoes.perder(negocio, "ficha"); },
     mover: () => executar(acoes.escolherEtapa ?? acoes.transferir),
+    // Reabrir abre por cima da ficha, como Ganho e Perdido: no celular é o único caminho (a lista não tem ⋯).
+    reabrir: acoes.reabrir ? () => { if (negocio && !ocupado && !alterado) acoes.reabrir?.(negocio); } : undefined,
     duplicar: acoes.duplicar ? () => executar(acoes.duplicar!) : undefined,
     arquivar: acoes.arquivar ? () => executar(acoes.arquivar!) : undefined,
   };

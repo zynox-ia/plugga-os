@@ -1,7 +1,7 @@
 "use client";
 
 import type { DealDetail, Pipeline } from "@plugga/shared";
-import { Archive, ArrowRight, Building2, Ellipsis, MapPin, Pencil, Plus, Trophy, UserRound, X } from "lucide-react";
+import { Archive, ArrowRight, Building2, Ellipsis, MapPin, Pencil, Plus, RotateCcw, Trophy, UserRound, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { ROTULO_ORIGEM } from "../../lib/clientes";
 import type { PermissoesNoCrm } from "../../lib/negocios";
@@ -19,6 +19,7 @@ export type AcoesDoCabecalho = {
   mover: () => void;
   duplicar?: () => void;
   arquivar?: () => void;
+  reabrir?: () => void;
 };
 
 /**
@@ -44,6 +45,7 @@ export function CabecalhoDoLead({ negocio, pipeline, naVisaoGeral, noPerfil, edi
   const origemFormatada = origem ? ROTULO_ORIGEM[origem as keyof typeof ROTULO_ORIGEM] ?? origem : "Origem não informada";
   const aberto = negocio?.status === "open";
   const escolher = (acao: () => void) => () => { setMenuAberto(false); acao(); };
+  const reabrir = negocio?.status === "lost" ? acoes.reabrir : undefined;
   const temMenu = pode.editar || !!acoes.duplicar || !!acoes.arquivar;
 
   return (
@@ -77,6 +79,7 @@ export function CabecalhoDoLead({ negocio, pipeline, naVisaoGeral, noPerfil, edi
           {acoes.editarLead ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(acoes.editarLead)}><Pencil size={16} {...ICONE} />Editar lead</button> : null}
           {aberto && pode.editar ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(acoes.mover)}><ArrowRight size={16} {...ICONE} />Mover negócio</button> : null}
           {aberto && podeAtribuir && acoes.editarLead ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(acoes.editarLead)}><UserRound size={16} {...ICONE} />Alterar responsável</button> : null}
+          {reabrir ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(reabrir)}><RotateCcw size={16} {...ICONE} />Reabrir negócio</button> : null}
           {acoes.duplicar ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(acoes.duplicar)}><Plus size={16} {...ICONE} />Duplicar negócio</button> : null}
           {acoes.arquivar ? <>
             <span className={estilos.menuDivisor} role="separator" />

@@ -30,6 +30,11 @@ test("as telas do lead perguntam o nível antes de oferecer escrita", () => {
   }
 });
 
+test("lead perdido reabre pela ficha, que é o caminho do celular", () => {
+  assert.match(fonte("pipelines/cabecalho-do-lead.tsx"), /Reabrir negócio/);
+  assert.match(fonte("pipelines/detalhes-do-lead-modal.tsx"), /acoes\.reabrir/);
+});
+
 test("menu: setas dão a volta, Home e End vão às pontas, outras teclas passam", () => {
   assert.equal(proximoItemDoMenu("ArrowDown", 2, 3), 0);
   assert.equal(proximoItemDoMenu("ArrowUp", 0, 3), 2);
