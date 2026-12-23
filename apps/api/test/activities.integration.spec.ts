@@ -116,12 +116,12 @@ describe.skipIf(process.env.RUN_ACTIVITIES_INTEGRATION_TESTS !== "true")("ativid
       await db.deal.update({ where: { id: dealId }, data: { archivedAt: null } });
     }
     for (const filtro of gerais) expect(await listar(filtro), filtro.bucket).toContain(a.id);
-    // A concluída segue a mesma regra: nas listas gerais ela ficaria sem o nome do lead.
+    // A concluída continua contando: arquivar o lead não apaga o trabalho já feito.
     const concluida = await create();
     await as(member, () => repo.complete(concluida.id, done(concluida), member));
     await db.deal.update({ where: { id: dealId }, data: { archivedAt: new Date() } });
     try {
-      for (const bucket of ["all", "completed"]) expect(await listar({ scope: "mine", bucket }), bucket).not.toContain(concluida.id);
+      for (const bucket of ["all", "completed"]) expect(await listar({ scope: "mine", bucket }), bucket).toContain(concluida.id);
       expect(await listar({ scope: "target", dealId, bucket: "all" })).toContain(concluida.id);
     } finally {
       await db.deal.update({ where: { id: dealId }, data: { archivedAt: null } });

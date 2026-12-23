@@ -4,7 +4,7 @@ import type { Activity } from "@plugga/shared";
 import {
   atividadesPorResponsavel, concluidasPorSemana, entregasNoPrazo, proximoDiaUtil, TIPOS_DO_FIGMA,
   FILTROS_INICIAIS, agruparPorMes, atrasoPorExtenso, contarPorEstado, duracaoPorExtenso, estadoDaAtividade, eventosDoHistorico,
-  filtrarAtividades, inicioRelativo, ordenarAgenda, ordenarPorPrazo, paginar, prazoCurto, rotuloDosMeses, alvoDaOpcao, opcoesDeAlvoDaTarefa,
+  filtrarAtividades, inicioRelativo, ordenarAgenda, ordenarPorPrazo, paginar, prazoCurto, rotuloDosMeses, alvoDaOpcao, opcoesDeAlvoDaTarefa, negocioDaAgenda,
 } from "./agenda-de-atividades.ts";
 
 const AGORA = new Date("2026-12-18T13:00:00.000Z"); // 09:00 em Manaus (UTC-4)
@@ -166,4 +166,12 @@ test("nova tarefa: só oferece o alvo que a pessoa pode criar, com lead aberto e
   assert.deepEqual(alvoDaOpcao("deal:d1"), { kind: "deal", dealId: "d1" });
   assert.deepEqual(alvoDaOpcao("client:c1"), { kind: "client", clientId: "c1" });
   assert.equal(alvoDaOpcao(""), null);
+});
+
+test("lead arquivado entra com o nome, mas não recebe tarefa nova", () => {
+  const negocio = { id: "d1", title: "Alfa", pipelineId: "p", stageId: "s", status: "open" as const, owner: { id: "p1", name: "Ana" }, createdAt: "2026-12-01T12:00:00.000Z" };
+  const etapas = new Map([["s", "Visita"]]);
+  assert.equal(negocioDaAgenda({ ...negocio, archivedAt: null }, etapas).aberto, true);
+  const arquivado = negocioDaAgenda({ ...negocio, archivedAt: "2026-12-10T12:00:00.000Z" }, etapas);
+  assert.deepEqual([arquivado.titulo, arquivado.etapa, arquivado.aberto], ["Alfa", "Visita", false]);
 });

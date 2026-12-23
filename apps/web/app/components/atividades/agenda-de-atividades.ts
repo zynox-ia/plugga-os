@@ -1,4 +1,4 @@
-import type { Activity, ActivityType } from "@plugga/shared";
+import type { Activity, ActivityType, Deal } from "@plugga/shared";
 
 import { formatadorNoFuso, instanteNoFuso } from "../../lib/fuso.ts";
 
@@ -307,6 +307,17 @@ export function opcoesDeAlvoDaTarefa(
   const fichas = pode.client ? Object.entries(clientes).filter(([id]) => !inativos.includes(id))
     .map(([id, nome]) => ({ value: `client:${id}`, label: nome, grupo: "Clientes" })).sort(porNome) : [];
   return [...leads, ...fichas];
+}
+
+/** Nome e dados do negócio para a agenda. O arquivado entra para nomear o que já foi feito nele, sem receber tarefa nova. */
+export function negocioDaAgenda(
+  negocio: Pick<Deal, "id" | "title" | "pipelineId" | "stageId" | "status" | "archivedAt" | "createdAt"> & { owner: { name: string } },
+  etapas: ReadonlyMap<string, string>,
+) {
+  return {
+    id: negocio.id, titulo: negocio.title, pipelineId: negocio.pipelineId, etapa: etapas.get(negocio.stageId) ?? "Etapa",
+    responsavel: negocio.owner.name, criadoEm: negocio.createdAt, aberto: negocio.status === "open" && !negocio.archivedAt,
+  };
 }
 
 export function alvoDaOpcao(valor: string): Activity["target"] | null {

@@ -148,8 +148,9 @@ export const fetchPipelinesAtivos = () =>
   lerApi("/pipelines", listPipelinesResponseSchema, {}, { consulta: { status: "active" } });
 
 /** GET /leads: os negócios de um pipeline, em qualquer situação (o quadro e a lista filtram). */
-export const fetchDeals = (pipelineId: string, status: DealStatus | "all" = "all") =>
-  lerApi("/leads", listDealsResponseSchema, {}, { consulta: { pipelineId, status } });
+/** Sem `archived`, a API esconde os arquivados. */
+export const fetchDeals = (pipelineId: string, status: DealStatus | "all" = "all", archived?: "include") =>
+  lerApi("/leads", listDealsResponseSchema, {}, { consulta: { pipelineId, status, archived } });
 
 export const fetchOpportunities = () => lerApi("/commercial/opportunities", opportunityListSchema);
 
