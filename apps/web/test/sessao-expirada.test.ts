@@ -84,3 +84,33 @@ describe("sessão vencida, com o aviso já dispensado", () => {
     assert.equal(avisos(), 4);
   });
 });
+
+describe("sessão vencida, dispensada com a consulta a caminho", () => {
+  function atrasado() {
+    let responder: () => void = () => {};
+    let avisos = 0;
+    const original = (async (entrada: RequestInfo | URL) => {
+      if (String(entrada).endsWith("/api/auth/me")) await new Promise<void>((r) => { responder = r; });
+      return new Response("{}", { status: 401 });
+    }) as typeof fetch;
+    const vigia = vigiarSessao(original, { origem: ORIGEM, pagina: () => "/pipelines", aoExpirar: () => { avisos += 1; } });
+    return { vigia, responder: async () => { responder(); await assentar(); }, avisos: () => avisos };
+  }
+
+  it("a resposta que chega depois de Voltar não reabre o aviso", async () => {
+    const { vigia, responder, avisos } = atrasado();
+    await vigia.fetch("/api/leads/1", { method: "PATCH" });
+    vigia.dispensar();
+    await responder();
+    assert.equal(avisos(), 0);
+  });
+
+  it("gravar depois de Voltar, ainda na mesma consulta, reabre", async () => {
+    const { vigia, responder, avisos } = atrasado();
+    await vigia.fetch("/api/notificacoes");
+    vigia.dispensar();
+    await vigia.fetch("/api/leads/1", { method: "PATCH" });
+    await responder();
+    assert.equal(avisos(), 1);
+  });
+});

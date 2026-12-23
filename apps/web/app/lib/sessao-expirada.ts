@@ -20,12 +20,15 @@ export function vigiarSessao(
 ): { fetch: typeof fetch; conferir: () => Promise<void>; dispensar: () => void } {
   /** A pessoa fechou o aviso com "Voltar": só uma tentativa de gravar o traz de volta. */
   let dispensado = false;
+  /** Gravação tentada depois do "Voltar": a consulta a caminho avisa mesmo assim. */
+  let tentouGravar = false;
   let consulta: Promise<void> | null = null;
 
   async function consultar() {
     try {
       const sessao = await original("/api/auth/me", { cache: "no-store" });
-      if (sessao.status === 401) aoExpirar();
+      // A pessoa pode ter fechado o aviso enquanto a resposta vinha.
+      if (sessao.status === 401) { if (!dispensado || tentouGravar) aoExpirar(); }
       else if (sessao.ok) dispensado = false;
     } catch {
       // Sem conexão não é sessão vencida: quem pediu já mostra o erro dele.
@@ -35,6 +38,7 @@ export function vigiarSessao(
   /** Quem chama de fora (envio por XHR) está gravando. Recusas simultâneas dividem a mesma consulta. */
   function conferir(gravacao = true): Promise<void> {
     if (paginaPublica(pagina()) || (dispensado && !gravacao)) return Promise.resolve();
+    if (gravacao) tentouGravar = true;
     consulta ??= consultar().finally(() => { consulta = null; });
     return consulta;
   }
@@ -49,5 +53,5 @@ export function vigiarSessao(
     return resposta;
   };
 
-  return { fetch: vigiado, conferir: () => conferir(), dispensar: () => { dispensado = true; } };
+  return { fetch: vigiado, conferir: () => conferir(), dispensar: () => { dispensado = true; tentouGravar = false; } };
 }
