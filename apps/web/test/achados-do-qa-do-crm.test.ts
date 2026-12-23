@@ -44,10 +44,10 @@ test("Campo de várias linhas: o ref é do próprio textarea, e o mouse selecion
 
 test("o dono do documento aparece com o documento, nunca como \"Sem documento\"", () => {
   const dono = candidato(["document"]);
-  assert.equal(detalheDoCandidato({ ...dono, documentDisplay: "11.222.333/0001-81" }), "11.222.333/0001-81");
+  assert.equal(detalheDoCandidato({ ...dono, documentDisplay: "99.999.000/0001-04" }), "99.999.000/0001-04");
   assert.equal(detalheDoCandidato({ ...dono, city: "Manaus" }), "Mesmo documento do lead · Manaus");
   // O que vem da busca continua como era.
-  assert.equal(detalheDoCandidato({ city: "Manaus", primaryContactName: "Ana", documentDisplay: "11.222.333/0001-81" }), "Ana · Manaus");
+  assert.equal(detalheDoCandidato({ city: "Manaus", primaryContactName: "Ana", documentDisplay: "99.999.000/0001-04" }), "Ana · Manaus");
   assert.equal(detalheDoCandidato({ city: null }), "Sem documento");
 });
 

@@ -125,14 +125,14 @@ describe("filtros e ordenação da lista", () => {
   it("busca também por telefone, e-mail, CPF/CNPJ e código do lead", () => {
     const base = negocio({ id: "x" });
     const comContato = [
-      negocio({ id: "1", number: 2872, lead: { ...base.lead, phone: "+55 (71) 98888-7777", email: "Compras@Igarape.com.br", document: "12.345.678/0001-95" } }),
-      negocio({ id: "2", number: 15, contact: { name: "Rita", role: null, phone: "7133334444", email: "rita@hotel.com", cpf: "52998224725" } as Deal["contact"] }),
+      negocio({ id: "1", number: 2872, lead: { ...base.lead, phone: "+55 (71) 98888-7777", email: "Compras@Igarape.com.br", document: "99.999.000/0001-04" } }),
+      negocio({ id: "2", number: 15, contact: { name: "Rita", role: null, phone: "7133334444", email: "rita@hotel.com", cpf: "99999900020" } as Deal["contact"] }),
     ];
     const achados = (busca: string) => aplicarFiltros(comContato, { ...FILTROS_INICIAIS, busca }, "2026-10-19").map((n) => n.id);
-    for (const busca of ["2872", "PLU-2872", "plu-2872", "compras@igarape", "71988887777", "(71) 98888-7777", "+55 71 98888-7777", "12345678000195", "12.345.678/0001-95"]) {
+    for (const busca of ["2872", "PLU-2872", "plu-2872", "compras@igarape", "71988887777", "(71) 98888-7777", "+55 71 98888-7777", "99999000000104", "99.999.000/0001-04"]) {
       assert.deepEqual(achados(busca), ["1"], busca);
     }
-    for (const busca of ["PLU-0015", "rita@hotel.com", "3333-4444", "529.982.247-25", "52998224725"]) {
+    for (const busca of ["PLU-0015", "rita@hotel.com", "3333-4444", "999.999.000-20", "99999900020"]) {
       assert.deepEqual(achados(busca), ["2"], busca);
     }
     assert.deepEqual(achados("99999999"), []);
