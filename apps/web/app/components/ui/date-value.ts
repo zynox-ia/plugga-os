@@ -31,10 +31,12 @@ export function maskDateInput(value: string): string {
  * Valor que o formulário recebe para o texto digitado: a data (aaaa-mm-dd) quando
  * vale, e "" quando o campo está vazio ou o texto não vale (incompleto, inexistente
  * ou fora do min/max). Uma data inválida nunca deixa o formulário com a anterior.
+ * Com `entregaForaDoLimite`, a data que existe mas passa do limite chega assim mesmo (e `valido` falso), para a regra do formulário
+ * dizer o motivo ("não pode ser futuro") em vez de "informe o dia".
  */
-export function valorDigitado(texto: string, limites: { min?: string; max?: string }): { valor: string; valido: boolean } {
+export function valorDigitado(texto: string, limites: { min?: string; max?: string; entregaForaDoLimite?: boolean }): { valor: string; valido: boolean } {
   if (!texto) return { valor: "", valido: true };
-  if (dateInputError(texto, limites)) return { valor: "", valido: false };
+  if (dateInputError(texto, limites)) return { valor: limites.entregaForaDoLimite && !dateInputError(texto, {}) ? dateValue(parseDateInput(texto)!) : "", valido: false };
   return { valor: dateValue(parseDateInput(texto)!), valido: true };
 }
 

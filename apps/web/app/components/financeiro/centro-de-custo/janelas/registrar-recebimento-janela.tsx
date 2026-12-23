@@ -114,7 +114,7 @@ export function RegistrarRecebimentoJanela({ entrada, projetoNome, aoFechar, aoC
           <label htmlFor={`${id}-recebido`}>Recebido em</label>
           <div className={m.caixa} data-erro={erros.recebidoEm ? "true" : undefined}>
             <span className={m.caixaIcone} aria-hidden="true"><Calendar size={20} strokeWidth={1.3} absoluteStrokeWidth /></span>
-            <CampoDeData id={`${id}-recebido`} rotulo="Recebido em" valor={recebidoEm} max={hoje} desabilitado={enviando} aoMudar={(dia) => { setRecebidoEm(dia); limpar("recebidoEm"); }} semCaixa classeDaEntrada={m.entrada} mostrarErro={false} />
+            <CampoDeData id={`${id}-recebido`} rotulo="Recebido em" valor={recebidoEm} max={hoje} entregaForaDoLimite desabilitado={enviando} aoMudar={(dia) => { setRecebidoEm(dia); limpar("recebidoEm"); }} semCaixa classeDaEntrada={m.entrada} mostrarErro={false} />
           </div>
           {erros.recebidoEm ? <span className={m.erro} role="alert">{erros.recebidoEm}</span> : null}
         </div>

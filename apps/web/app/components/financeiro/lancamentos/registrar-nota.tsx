@@ -72,7 +72,7 @@ export function RegistrarNota({ lancamento: l, aoVoltar, aoConcluir, aoConflito 
           <label htmlFor={`${id}-emitida`}>Emitida em</label>
           <div className={m.caixa} data-erro={erros.emitidaEm ? "true" : undefined}>
             <span className={m.caixaIcone} aria-hidden="true"><Calendar size={20} strokeWidth={1.3} absoluteStrokeWidth /></span>
-            <CampoDeData id={`${id}-emitida`} rotulo="Emitida em" valor={emitidaEm} max={hoje} desabilitado={enviando} aoMudar={(dia) => { setEmitidaEm(dia); limpar("emitidaEm"); }} semCaixa classeDaEntrada={m.entrada} mostrarErro={false} />
+            <CampoDeData id={`${id}-emitida`} rotulo="Emitida em" valor={emitidaEm} max={hoje} entregaForaDoLimite desabilitado={enviando} aoMudar={(dia) => { setEmitidaEm(dia); limpar("emitidaEm"); }} semCaixa classeDaEntrada={m.entrada} mostrarErro={false} />
           </div>
           {erros.emitidaEm ? <span className={m.erro} role="alert">{erros.emitidaEm}</span> : null}
         </div>

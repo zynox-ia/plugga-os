@@ -96,7 +96,7 @@ export function RegistrarPagamento({ lancamento: l, opcoes, aoAnexar, aoExecutar
           <label htmlFor={`${id}-data`}>Pago em</label>
           <div className={m.caixa} data-erro={mostra("pagoEm") ? "true" : undefined}>
             <span className={m.caixaIcone} aria-hidden="true"><Calendar size={20} strokeWidth={1.3} absoluteStrokeWidth /></span>
-            <CampoDeData id={`${id}-data`} rotulo="Pago em" valor={pagoEm} max={hoje} aoMudar={(dia) => setPagoEm(dia)} semCaixa classeDaEntrada={m.entrada} mostrarErro={false} desabilitado={enviando} />
+            <CampoDeData id={`${id}-data`} rotulo="Pago em" valor={pagoEm} max={hoje} entregaForaDoLimite aoMudar={(dia) => setPagoEm(dia)} semCaixa classeDaEntrada={m.entrada} mostrarErro={false} desabilitado={enviando} />
           </div>
           {mostra("pagoEm") ? <span className={m.erro} role="alert">{mostra("pagoEm")}</span> : null}
         </div>

@@ -52,3 +52,9 @@ describe("datas civis do seletor", () => {
     assert.deepEqual(valorDigitado("03/12/2026", {}), { valor: "2026-12-03", valido: true });
   });
 });
+
+it("data fora do limite pode chegar ao formulário, para a regra dele dizer o motivo certo", () => {
+  assert.deepEqual(valorDigitado("30/12/2026", { max: "2026-12-23" }), { valor: "", valido: false });
+  assert.deepEqual(valorDigitado("30/12/2026", { max: "2026-12-23", entregaForaDoLimite: true }), { valor: "2026-12-30", valido: false });
+  assert.deepEqual(valorDigitado("31/02/2026", { max: "2026-12-23", entregaForaDoLimite: true }), { valor: "", valido: false });
+});

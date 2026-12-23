@@ -65,7 +65,7 @@ export function AtalhosDoCalendario({ atalhos, aoEscolher }: { atalhos: readonly
  * O valor é aaaa-mm-dd. Texto incompleto ou fora de `min`/`max` chega como "" e `valido` falso.
  * Não use `<input type="date">`: ele abre o calendário do navegador.
  */
-export function CampoDeData({ id, rotulo, valor, aoMudar, min, max, desabilitado = false, invalido = false, mostrarErro = true, atalhos, alinhamento = "start", rotuloDoBotao, rotuloDoPainel, semCaixa = false, classeDaEntrada }: {
+export function CampoDeData({ id, rotulo, valor, aoMudar, min, max, desabilitado = false, invalido = false, mostrarErro = true, atalhos, alinhamento = "start", rotuloDoBotao, rotuloDoPainel, semCaixa = false, classeDaEntrada, entregaForaDoLimite = false }: {
   id?: string;
   /** Nome do campo, para o botão e o painel do calendário. O `<label>` é de quem usa, apontando para `id`. */
   rotulo: string;
@@ -84,6 +84,8 @@ export function CampoDeData({ id, rotulo, valor, aoMudar, min, max, desabilitado
   /** Só a entrada, para dentro de uma caixa que já existe. */
   semCaixa?: boolean;
   classeDaEntrada?: string;
+  /** A data fora de `min`/`max` chega mesmo assim; só para quem confere o limite e diz o motivo. */
+  entregaForaDoLimite?: boolean;
 }) {
   const idProprio = useId();
   const idDoErro = `${idProprio}-erro`;
@@ -104,7 +106,7 @@ export function CampoDeData({ id, rotulo, valor, aoMudar, min, max, desabilitado
   const comErro = invalido || !!mensagem;
 
   function emitir(proximo: string) {
-    const lido = valorDigitado(proximo, { min, max });
+    const lido = valorDigitado(proximo, { min, max, entregaForaDoLimite });
     setTexto(proximo); setTocado(false); setRecebido(lido.valor);
     aoMudar(lido.valor, lido.valido);
   }

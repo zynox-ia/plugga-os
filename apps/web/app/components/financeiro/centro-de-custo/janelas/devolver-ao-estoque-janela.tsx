@@ -75,7 +75,7 @@ export function DevolverAoEstoqueJanela({ material, projetoId, aoFechar, aoConcl
           <label htmlFor={`${id}-data`}>Data</label>
           <div className={m.caixa} data-erro={erros.data ? "true" : undefined}>
             <span className={m.caixaIcone} aria-hidden="true"><Calendar size={20} strokeWidth={1.3} absoluteStrokeWidth /></span>
-            <CampoDeData id={`${id}-data`} rotulo="Data da devolução" valor={data} max={hoje} desabilitado={enviando} aoMudar={(dia) => { setData(dia); limpar("data"); }} semCaixa classeDaEntrada={m.entrada} mostrarErro={false} />
+            <CampoDeData id={`${id}-data`} rotulo="Data da devolução" valor={data} max={hoje} entregaForaDoLimite desabilitado={enviando} aoMudar={(dia) => { setData(dia); limpar("data"); }} semCaixa classeDaEntrada={m.entrada} mostrarErro={false} />
           </div>
           {erros.data ? <span className={m.erro} role="alert">{comInicialMaiuscula(erros.data)}</span> : null}
         </div>
