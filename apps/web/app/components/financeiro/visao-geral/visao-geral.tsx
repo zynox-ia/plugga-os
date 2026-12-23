@@ -14,6 +14,7 @@ import { horaDaPessoa } from "../../../lib/fuso";
 import { hrefDeTarefas } from "../../../lib/tarefas";
 import {
   CORES_DAS_CONTAS,
+  contasDoCartao,
   diaCurto,
   nomeDaContaSemEmpresa,
   partesDasContas,
@@ -211,21 +212,28 @@ function CartaoDeVencidos({ resumo, hoje, href }: { resumo: ResumoDosLancamentos
 function CartaoDeContas({ opcoes, empresa, href }: { opcoes: OpcoesDoFinanceiro | null; empresa: CompanyKey | undefined; href: string }) {
   const contas = opcoes ? contasDaTela(opcoes, empresa ?? null).filter((c) => c.ativa) : [];
   const comSaldo = contas.map((c: ContaCorrente) => ({ c, saldo: saldoDaConta(c).valor })).filter((x): x is { c: ContaCorrente; saldo: string } => x.saldo !== null);
-  const partes = partesDasContas(comSaldo.map((x) => Number(x.saldo)));
+  const [todas, setTodas] = useState(false);
+  const corte = contasDoCartao(comSaldo);
+  const mostradas = todas ? [...corte.mostradas, ...corte.restantes] : corte.mostradas;
+  const restantes = todas ? [] : corte.restantes;
+  // Uma fatia por conta mostrada e uma só, cinza, para as demais.
+  const partes = partesDasContas([...mostradas.map((x) => Number(x.saldo)), ...(restantes.length ? [restantes.reduce((t, x) => t + Number(x.saldo), 0)] : [])]);
   const total = comSaldo.reduce((t, x) => t + Math.round(Number(x.saldo) * 100), 0) / 100;
   const link = { href, rotulo: "Contas" };
   if (opcoes === null) return <Cartao titulo="Saldo nas contas" link={link}><Vazio icone={<Wallet size={20} strokeWidth={1.3} absoluteStrokeWidth />} titulo="Não foi possível ler as contas." /></Cartao>;
   if (comSaldo.length === 0) return <Cartao titulo="Saldo nas contas" link={link}><Vazio icone={<Wallet size={20} strokeWidth={1.3} absoluteStrokeWidth />} titulo={contas.length ? "Sem saldo inicial" : "Nenhuma conta ativa"} texto={contas.length ? "Informe o saldo inicial das contas nas configurações." : undefined} /></Cartao>;
   return <Cartao titulo="Saldo nas contas" link={link}>
     <div className={styles.totalDoCartao}><strong className={styles.numeroMedio}>{reais(total.toFixed(2))}</strong><small>hoje, em {unidade(comSaldo.length, "conta", "contas")}</small></div>
-    <div className={styles.barra} aria-hidden="true">{comSaldo.map((x, i) => partes[i]! > 0 ? <span key={x.c.id} style={{ flexBasis: `${partes[i]}%`, background: CORES_DAS_CONTAS[i % CORES_DAS_CONTAS.length] }} /> : null)}</div>
+    <div className={styles.barra} aria-hidden="true">{mostradas.map((x, i) => partes[i]! > 0 ? <span key={x.c.id} style={{ flexBasis: `${partes[i]}%`, background: CORES_DAS_CONTAS[i % CORES_DAS_CONTAS.length] }} /> : null)}
+      {(partes[mostradas.length] ?? 0) > 0 ? <span style={{ flexBasis: `${partes[mostradas.length]}%`, background: "#cadcdb" }} /> : null}</div>
     <ul className={`${styles.lista} ${styles.listaDeContas}`}>
-      {comSaldo.map((x, i) => <li key={x.c.id}>
+      {mostradas.map((x, i) => <li key={x.c.id}>
         <i style={{ background: CORES_DAS_CONTAS[i % CORES_DAS_CONTAS.length] }} aria-hidden="true" />
         <span className={styles.nomeDaConta}><strong>{nomeDaContaSemEmpresa(x.c.nome, x.c.empresa === "waze" ? "Waze" : "Plugga")}</strong><small>{x.c.empresa === "waze" ? "Waze" : "Plugga"}</small></span>
         <b>{reais(x.saldo)}</b>
       </li>)}
     </ul>
+    {corte.restantes.length ? <button type="button" className={`${styles.verTodos} ${styles.verTodasAsContas}`} aria-expanded={todas} onClick={() => setTodas((v) => !v)}>{todas ? "Ver menos" : "Ver todas"}</button> : null}
   </Cartao>;
 }
 

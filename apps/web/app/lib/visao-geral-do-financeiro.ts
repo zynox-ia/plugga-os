@@ -172,3 +172,9 @@ export function textoDoRestanteDasTarefas(restantes: number, ultimoHorario: stri
 }
 
 export const porcentagem = (feitas: number, total: number): number => (total === 0 ? 0 : Math.round((feitas / total) * 100));
+
+/** "Saldo nas contas" (Figma 01A): os quatro maiores saldos no cartão; as outras ficam atrás de "Ver todas". */
+export function contasDoCartao<T extends { saldo: string }>(contas: readonly T[]): { mostradas: T[]; restantes: T[] } {
+  const ordenadas = [...contas].sort((a, b) => Number(b.saldo) - Number(a.saldo));
+  return { mostradas: ordenadas.slice(0, 4), restantes: ordenadas.slice(4) };
+}

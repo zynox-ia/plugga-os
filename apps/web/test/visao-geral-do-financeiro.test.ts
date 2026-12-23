@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { diaCurto, diaPorExtenso, MEDIDAS_DESKTOP, nomeDaContaSemEmpresa, partesDasContas, pontosDoGrafico, porcentagem, prazoDaUltimaPendente, prazoPorExtenso, textoDoRestanteDasTarefas, valorCompacto } from "../app/lib/visao-geral-do-financeiro.ts";
+import { contasDoCartao, diaCurto, diaPorExtenso, MEDIDAS_DESKTOP, nomeDaContaSemEmpresa, partesDasContas, pontosDoGrafico, porcentagem, prazoDaUltimaPendente, prazoPorExtenso, textoDoRestanteDasTarefas, valorCompacto } from "../app/lib/visao-geral-do-financeiro.ts";
 
 describe("textos da Visão geral", () => {
   it("valor curto: mil com uma casa, milhão com duas", () => {
@@ -88,4 +88,14 @@ describe("gráfico do caixa", () => {
     const sem = pontosDoGrafico({ hoje: caixa.hoje, dias: caixa.dias.map((d) => ({ ...d, entradas: null, saldo: null })) }, { largura: 400, ...MEDIDAS_DESKTOP });
     assert.ok(sem.every((p) => p.saldo === null && p.yDoSaldo === null && p.alturaDeEntradas === 0));
   });
+});
+
+describe("saldo nas contas: quatro e o resto", () => {
+  it("mostra os quatro maiores saldos e diz quantas ficaram de fora", () => {
+    const contas = ["10.00", "-5.00", "300.00", "40.00", "20.00", "1.00"].map((saldo) => ({ saldo }));
+    const r = contasDoCartao(contas);
+    assert.deepEqual(r.mostradas.map((c) => c.saldo), ["300.00", "40.00", "20.00", "10.00"]);
+    assert.equal(r.restantes.length, 2);
+  });
+  it("com até quatro contas não sobra nenhuma", () => assert.equal(contasDoCartao([{ saldo: "1.00" }]).restantes.length, 0));
 });
