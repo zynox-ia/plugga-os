@@ -36,3 +36,8 @@ test("Converter em cliente: razão social quebra linha e ocupa a linha inteira s
   assert.match(fonte("ganho-solar.tsx"), /valor=\{negocio\.lead\.legalName \|\| negocio\.lead\.name\} somenteLeitura quebraLinha/);
   assert.match(fonte("ganho-solar.module.css"), /\.par > :only-child \{ grid-column: 1 \/ -1; \}/);
 });
+
+// Sem o ref, o mousedown da caixa tratava o próprio campo como "fora" e impedia selecionar o texto com o mouse.
+test("Campo de várias linhas: o ref é do próprio textarea, e o mouse seleciona o texto", () => {
+  assert.match(fonte("campos-solar.tsx"), /<textarea ref=\{ligar\} /);
+});

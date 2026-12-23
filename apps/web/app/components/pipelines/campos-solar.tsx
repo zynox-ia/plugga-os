@@ -26,15 +26,16 @@ export function CampoSolar({ rotulo, icone: Icone, valor, aoAlterar, sufixo, tip
   quebraLinha?: boolean;
 }) {
   const id = useId();
-  const entrada = useRef<HTMLInputElement>(null);
+  const entrada = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const ligar = (elemento: HTMLInputElement | HTMLTextAreaElement | null) => { entrada.current = elemento; };
   return (
     <Estrutura id={id} rotulo={rotulo} erro={erro}>
       <div className={estilos.caixa} data-multilinha={quebraLinha || undefined} data-invalido={erro ? "true" : undefined} data-desabilitado={desabilitado || undefined}
         onMouseDown={(evento) => { if (evento.target !== entrada.current && !desabilitado) { evento.preventDefault(); entrada.current?.focus(); } }}>
         {Icone ? <Icone size={20} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" className={estilos.icone} /> : null}
         {quebraLinha && somenteLeitura
-          ? <span className={estilos.multilinha} data-valor={valor}><textarea id={id} className={estilos.entrada} rows={1} value={valor} readOnly /></span>
-          : <input ref={entrada} id={id} className={estilos.entrada} data-com-sufixo={sufixo ? "true" : undefined} type={tipo} value={valor} disabled={desabilitado} readOnly={somenteLeitura}
+          ? <span className={estilos.multilinha} data-valor={valor}><textarea ref={ligar} id={id} className={estilos.entrada} rows={1} value={valor} readOnly /></span>
+          : <input ref={ligar} id={id} className={estilos.entrada} data-com-sufixo={sufixo ? "true" : undefined} type={tipo} value={valor} disabled={desabilitado} readOnly={somenteLeitura}
           maxLength={maxLength} placeholder={placeholder} inputMode={inputMode} autoFocus={autoFocus} autoComplete="off"
           aria-invalid={erro ? true : undefined} aria-describedby={erro ? `${id}-erro` : undefined}
           onChange={(evento) => aoAlterar?.(evento.target.value)} />}
