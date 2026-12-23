@@ -87,7 +87,7 @@ export class TarefasService {
     });
   }
 
-  /** Os números do dia para o Dashboard, com a mesma regra da lista (`periodo=hoje` inclui as atrasadas), sem carregar as linhas. */
+  /** Os números para o Dashboard, sem carregar as linhas: as atrasadas e o progresso das ocorrências de hoje, como em "Equipe hoje". */
   async contarDoDia(departamento: DepartamentoComTarefas, principal: AuthPrincipal): Promise<{ atrasadas: number; concluidasHoje: number; totalDeHoje: number }> {
     this.exigir(departamento, principal);
     return this.repositorio.contarDoDia(departamento, this.agora());

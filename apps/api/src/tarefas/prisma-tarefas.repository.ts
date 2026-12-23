@@ -96,7 +96,7 @@ export class PrismaTarefasRepository {
     });
   }
 
-  /** Atrasadas (sem concluir, passado o horário-limite) e o progresso de hoje, que junta as atrasadas às do dia. */
+  /** Atrasadas (sem concluir, passado o horário-limite) e o progresso de hoje: só as do dia, como em "Equipe hoje" da tela. */
   async contarDoDia(departamento: DepartamentoComTarefas, agora: Date): Promise<{ atrasadas: number; concluidasHoje: number; totalDeHoje: number }> {
     return this.prisma.comContexto(async (tx) => {
       const hoje = diaEmManaus(agora);
@@ -107,7 +107,7 @@ export class PrismaTarefasRepository {
       const [atrasadas, concluidasHoje, totalDeHoje] = await Promise.all([
         tx.ocorrenciaDeTarefa.count({ where: { ...viva, ...atrasada } }),
         tx.ocorrenciaDeTarefa.count({ where: { ...viva, dia, concluidaEm: { not: null } } }),
-        tx.ocorrenciaDeTarefa.count({ where: { ...viva, OR: [{ dia }, atrasada] } }),
+        tx.ocorrenciaDeTarefa.count({ where: { ...viva, dia } }),
       ]);
       return { atrasadas, concluidasHoje, totalDeHoje };
     });

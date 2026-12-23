@@ -353,4 +353,40 @@ describe.skipIf(!HABILITADO)("tarefas: ocorrências no Postgres", { timeout: PRA
     await expect(criar({ titulo: `${marca} de fora`, tipo: "unica", data: "2026-11-26", responsavelId: fin })).rejects.toThrow(RequisicaoInvalida);
     await expect(criar({ titulo: `${marca} passado`, tipo: "unica", data: "2026-11-24" })).rejects.toThrow(RequisicaoInvalida);
   });
+
+  // O Dashboard soma o mesmo "do dia" que a tela mostra em "Equipe hoje: N de M": só as ocorrências de hoje.
+  it("o progresso de hoje não conta as atrasadas, abertas ou concluídas hoje", async () => {
+    const nova = (nome: string) => criar({ titulo: `${marca} dia ${nome}`, tipo: "unica", data: "2026-11-25" });
+    const concluirDe = async (tarefaId: string) => {
+      const [o] = (await lista("eng", { periodo: "todas" })).itens.filter((i) => i.tarefaId === tarefaId);
+      await como("eng", () => servico.concluir("engenharia-obras", o!.id, { resultado: "feito" }, undefined, principal("eng")));
+    };
+    const contar = () => como("eng", () => servico.contarDoDia("engenharia-obras", principal("eng")));
+    const velhaAberta = await nova("velha aberta");
+    const velhaFeita = await nova("velha feita");
+    const hojeAberta = await nova("hoje aberta");
+    const hojeFeita = await nova("hoje feita");
+    const antes = await contar();
+    const ontem = new Date("2026-11-24T04:00:00Z");
+    await semGatilho(async (t) => {
+      for (const { id } of [velhaAberta, velhaFeita]) {
+        await t.tarefa.update({ where: { id }, data: { dia: ontem } });
+        await t.ocorrenciaDeTarefa.updateMany({ where: { tarefaId: id }, data: { dia: ontem, prazoEm: new Date("2026-11-24T16:00:00Z") } });
+      }
+    });
+    await concluirDe(velhaFeita.id);
+    await concluirDe(hojeFeita.id);
+
+    const depois = await contar();
+    const equipeHoje = (await lista("eng")).itens.filter((o) => o.dia === "2026-11-25");
+    expect(equipeHoje.map((o) => o.tarefaId)).toContain(hojeAberta.id);
+    expect(depois).toMatchObject({
+      totalDeHoje: equipeHoje.length,
+      concluidasHoje: equipeHoje.filter((o) => o.situacao === "concluida").length,
+    });
+    // As duas que viraram de ontem saem do total; só a ainda aberta entra nas atrasadas.
+    expect(depois.totalDeHoje).toBe(antes.totalDeHoje - 2);
+    expect(depois.atrasadas).toBe(antes.atrasadas + 1);
+    expect(depois.concluidasHoje).toBe(antes.concluidasHoje + 1);
+  });
 });
