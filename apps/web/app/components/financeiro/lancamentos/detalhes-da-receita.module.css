@@ -20,15 +20,18 @@
 
 /* ---------- Rodapé ---------- */
 
-.rodape { display: flex; flex: 1 1 auto; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
+/* O Figma desenha três botões; com "Registrar recebimento" são quatro, e o que não cabe desce para outra linha, à direita. */
+.rodape { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
 
 /* Clipe com a contagem (Figma 42×40: ícone de 18, vão de 6, número em 14/600). */
+/* O clipe fica na ponta esquerda (Figma x=24). Com duas classes: a página zera a margem dos botões com o mesmo peso de uma. */
+.rodape .anexos { margin: 0 auto 0 -8px; }
+
 .anexos {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 40px;
-  margin: 0 auto 0 -8px;
   padding: 0 8px;
   border: 0;
   border-radius: 12px;
@@ -73,8 +76,11 @@
   .rodape[data-com-editar="true"] { grid-template-columns: auto minmax(0, 1fr) 40px; }
 
   .principal { grid-column: 1 / -1; order: -1; width: 100%; }
-  .anexos { order: 1; margin: 0; padding: 0 6px 0 0; }
+  .anexos { order: 1; padding: 0 6px 0 0; }
+  .rodape .anexos { margin: 0; }
   .editar { order: 2; width: 100%; }
+  /* O recebimento antes do envio tem a sua própria linha, abaixo da próxima etapa. */
+  .rodape .receber { grid-column: 1 / -1; order: 0; }
   .cancelar { order: 3; }
 
   /* Sem Editar, "Cancelar receita" ocupa o resto da linha, rosado, com o texto. */

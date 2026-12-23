@@ -338,3 +338,29 @@ test("no celular (390 px) a janela vira folha: a próxima etapa em cima e o stat
     await contexto.close();
   }
 });
+
+test("com boleto gerado, nenhum botão do rodapé fica cortado em 1440, 1280 e 390", async ({ page, baseURL }) => {
+  await bloquearTerceiros(page);
+  const cobranca = await novaCobranca(page, baseURL!, "Rodapé");
+  const H = { origin: new URL(baseURL!).origin };
+  const acoes = `/api/financeiro/lancamentos/${cobranca.id}`;
+  await registrarNotaDaResposta(await page.request.post(`${acoes}/acoes`, { headers: H, data: { acao: "registrar_nf", numero: novoNumero(), emitidaEm: hoje, valor: "1500.00" } }), cobranca.id);
+  expect((await page.request.post(`${acoes}/anexos`, { headers: H, multipart: { tipo: "boleto", arquivo: arquivo("boleto-e2e.pdf") } })).status()).toBe(201);
+  expect((await page.request.post(`${acoes}/acoes`, { headers: H, data: { acao: "registrar_boleto" } })).status()).toBe(200);
+
+  for (const [width, height] of [[1440, 900], [1280, 800], [390, 844]] as const) {
+    await page.setViewportSize({ width, height });
+    const janela = await abrir(page, cobranca.id);
+    const caixa = (await janela.boundingBox())!;
+    for (const nome of ["Anexos: 1", "Cancelar receita", "Editar", "Registrar recebimento", "Registrar envio"]) {
+      const botao = janela.getByRole("button", { name: nome, exact: true });
+      const b = (await botao.boundingBox())!;
+      expect(b.x, `${nome} em ${width}: esquerda`).toBeGreaterThanOrEqual(caixa.x);
+      expect(b.x + b.width, `${nome} em ${width}: direita`).toBeLessThanOrEqual(caixa.x + caixa.width);
+      expect(await botao.evaluate((el) => el.scrollWidth - el.clientWidth), `${nome} em ${width}: conteúdo`).toBeLessThanOrEqual(0);
+    }
+    // No computador o clipe fica na ponta esquerda do rodapé, alinhado ao conteúdo (Figma 02I: x = 24).
+    if (width > 640) expect(Math.round((await janela.getByRole("button", { name: "Anexos: 1" }).boundingBox())!.x - caixa.x)).toBe(16);
+    if (process.env.CAPTURAS_DIR) await page.screenshot({ path: `${process.env.CAPTURAS_DIR}/receita-rodape-${width}.png` });
+  }
+});

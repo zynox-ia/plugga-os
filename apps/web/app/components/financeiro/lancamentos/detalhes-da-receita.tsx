@@ -143,7 +143,7 @@ export function DetalhesDaReceita({ lancamento: inicial, opcoes, gerente, aoFech
         {podeEditar ? <button type="button" className={`${m.secundario} ${estilos.editar}`} onClick={() => setAberta("editar")}>
           <Pencil size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Editar
         </button> : null}
-        {podeReceberAntes ? <button type="button" className={`${m.secundario} ${estilos.editar}`} onClick={() => setAberta("recebimento")}>
+        {podeReceberAntes ? <button type="button" className={`${m.secundario} ${estilos.editar} ${estilos.receber}`} onClick={() => setAberta("recebimento")}>
           <ArrowDown size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Registrar recebimento
         </button> : null}
         {proxima && ProximoIcone ? <button type="button" className={`${m.primario} ${estilos.principal}`} onClick={() => setAberta(proxima.janela)}>
