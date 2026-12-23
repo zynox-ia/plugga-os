@@ -778,6 +778,8 @@ export class PrismaFinanceiroRepository {
   async registrarAnexo(id: string, tipo: TipoDeAnexo, arquivo: ArquivoDoLancamento, principal: AuthPrincipal, papel: PapelNoFinanceiro, agora: Date, baixa?: Omit<EnviarAnexo, "tipo">): Promise<void> {
     await this.prisma.comContexto(async (tx) => {
       const atual = await this.travar(tx, id, papel);
+      // A rota aceita a ação em pagar ou em receber: a que vale é a do tipo deste lançamento.
+      if (!operaTipo(papel, atual.tipo)) throw new AcessoNegado("Você só consulta este tipo de lançamento.");
       if (atual.canceladoEm) throw new EstadoInvalido("O lançamento está cancelado.");
       // Sob a trava da linha: a aba desatualizada não troca o comprovante de quem já pagou ou recebeu.
       if (baixa?.paraBaixa) {

@@ -236,6 +236,13 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
   const anexar = (id: string, tipo: "comprovante" | "nf" | "boleto" | "documento", baixa?: { paraBaixa: "pagamento" | "recebimento"; saldoEsperado?: string }) =>
     repositorio.registrarAnexo(id, tipo, { chave: `${marca}/${randomUUID()}.pdf`, nome: `${tipo}.pdf`, tamanho: 10, tipo: "application/pdf" }, principal, papel, new Date((relogioDosAnexos += 1_000)), baixa);
 
+  it("anexo é escrita na tela do tipo: quem só consulta Contas a pagar não troca o comprovante, mesmo editando Contas a receber", async () => {
+    const id = await novaConta();
+    const soReceber = papelNoFinanceiro({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", permissoes: { "financeiro.pagar": [] } }] });
+    await expect(repositorio.registrarAnexo(id, "comprovante", { chave: `${marca}/${randomUUID()}.pdf`, nome: "c.pdf", tamanho: 10, tipo: "application/pdf" }, principal, soReceber, AGORA)).rejects.toBeInstanceOf(AcessoNegado);
+    expect(await prisma.anexoDeLancamento.count({ where: { lancamentoId: id } })).toBe(0);
+  }, PRAZO_MS);
+
   it("pagar exige o comprovante já anexado; trocar o comprovante guarda o anterior", async () => {
     const id = await novaConta();
     await agir(id, { acao: "aprovar" });
