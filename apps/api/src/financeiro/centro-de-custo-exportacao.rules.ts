@@ -113,24 +113,42 @@ const contextoDoProjeto = (projeto: ProjetoDaExportacao, quantas: number, lado: 
   [lado, String(quantas)],
 ];
 
+/**
+ * O que a entrada mostra: o valor cobrado, o que já entrou e o que falta (as regras da faixa da ficha). Na recebida o `valor` é o
+ * que entrou; na a receber é o saldo; o desconto e o imposto retido ficam no cobrado. A cancelada só tem o cobrado.
+ */
+function partesDaEntrada(e: EntradaDoProjeto): { cobrado: Prisma.Decimal; recebido: Prisma.Decimal | null; aReceber: Prisma.Decimal | null } {
+  const valor = new Prisma.Decimal(e.valor);
+  if (e.situacao === "cancelada") return { cobrado: valor, recebido: null, aReceber: null };
+  const recebido = e.situacao === "recebida" ? valor : new Prisma.Decimal(e.recebido ?? 0);
+  const aReceber = e.situacao === "recebida" ? ZERO : valor;
+  return { cobrado: recebido.add(aReceber).add(e.abatido ?? 0), recebido, aReceber };
+}
+
 /** As entradas escolhidas. O total do PDF soma só as que não foram canceladas. */
 export function tabelaDasEntradas(projeto: ProjetoDaExportacao, entradas: readonly EntradaDoProjeto[]): TabelaExportada {
-  const total = somar(entradas.filter((e) => e.situacao !== "cancelada").map((e) => e.valor));
+  const linhas = entradas.map((e) => ({ e, ...partesDaEntrada(e) }));
+  const total = (campo: "cobrado" | "recebido" | "aReceber"): string =>
+    reais(linhas.filter((l) => l.e.situacao !== "cancelada").reduce((t, l) => t.add(l[campo] ?? ZERO), ZERO));
+  const noPdf = (v: Prisma.Decimal | null): string => (v ? reais(v) : SEM_DADO);
+  const noCsv = (v: Prisma.Decimal | null): CelulaDoCsv => (v ? numero(v.toFixed(2)) : "");
   return {
     titulo: "Centro de custo · Entradas do projeto",
     contexto: contextoDoProjeto(projeto, entradas.length, "Entradas"),
     colunasDoPdf: [
       { titulo: "CÓDIGO", peso: 1.3 },
-      { titulo: "DESCRIÇÃO", peso: 5 },
-      { titulo: "VENCIMENTO", peso: 1.7 },
-      { titulo: "RECEBIDA EM", peso: 1.7 },
-      { titulo: "SITUAÇÃO", peso: 1.6 },
-      { titulo: "VALOR", peso: 2.2, alinhar: "right" },
+      { titulo: "DESCRIÇÃO", peso: 4 },
+      { titulo: "VENCIMENTO", peso: 1.6 },
+      { titulo: "RECEBIDA EM", peso: 1.6 },
+      { titulo: "SITUAÇÃO", peso: 1.4 },
+      { titulo: "VALOR", peso: 2.1, alinhar: "right" },
+      { titulo: "RECEBIDO", peso: 2.1, alinhar: "right" },
+      { titulo: "A RECEBER", peso: 2.1, alinhar: "right" },
     ],
-    linhasDoPdf: entradas.map((e) => [e.codigo, e.descricao, dataBr(e.vencimento), dataOuTraco(e.recebidaEm), SITUACAO_DA_ENTRADA[e.situacao], reais(e.valor)]),
-    totalDoPdf: ["Total", "", "", "", "", reais(total)],
-    cabecalhoDoCsv: ["Código", "Descrição", "Vencimento", "Recebida em", "Situação", "Valor", "Observação"],
-    linhasDoCsv: entradas.map((e) => [e.codigo, e.descricao, dataBr(e.vencimento), e.recebidaEm ? dataBr(e.recebidaEm) : "", SITUACAO_DA_ENTRADA[e.situacao], numero(e.valor), e.observacao ?? ""]),
+    linhasDoPdf: linhas.map(({ e, cobrado, recebido, aReceber }) => [e.codigo, e.descricao, dataBr(e.vencimento), dataOuTraco(e.recebidaEm), SITUACAO_DA_ENTRADA[e.situacao], reais(cobrado), noPdf(recebido), noPdf(aReceber)]),
+    totalDoPdf: ["Total", "", "", "", "", total("cobrado"), total("recebido"), total("aReceber")],
+    cabecalhoDoCsv: ["Código", "Descrição", "Vencimento", "Recebida em", "Situação", "Valor", "Recebido", "A receber", "Observação"],
+    linhasDoCsv: linhas.map(({ e, cobrado, recebido, aReceber }) => [e.codigo, e.descricao, dataBr(e.vencimento), e.recebidaEm ? dataBr(e.recebidaEm) : "", SITUACAO_DA_ENTRADA[e.situacao], numero(cobrado.toFixed(2)), noCsv(recebido), noCsv(aReceber), e.observacao ?? ""]),
   };
 }
 

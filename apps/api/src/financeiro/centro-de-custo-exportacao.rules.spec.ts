@@ -52,12 +52,25 @@ describe("tabelas das contas do projeto", () => {
   it("entradas: o total do PDF não soma a cancelada, que segue na lista e no CSV", () => {
     const tabela = tabelaDasEntradas(dados, [entrada(), entrada({ codigo: "CR-0002", situacao: "recebida", recebidaEm: "2037-03-22", valor: "120.00" }), entrada({ codigo: "CR-0003", situacao: "cancelada", valor: "999.00" })]);
     expect(tabela.linhasDoPdf).toHaveLength(3);
-    expect(tabela.linhasDoPdf[1]).toEqual(["CR-0002", "Parcela 1", "20/03/2037", "22/03/2037", "Recebida", "R$ 120,00"]);
-    expect(tabela.totalDoPdf?.at(-1)).toBe("R$ 420,00");
+    expect(tabela.linhasDoPdf[1]).toEqual(["CR-0002", "Parcela 1", "20/03/2037", "22/03/2037", "Recebida", "R$ 120,00", "R$ 120,00", "R$ 0,00"]);
+    expect(tabela.linhasDoPdf[2]).toEqual(["CR-0003", "Parcela 1", "20/03/2037", "—", "Cancelada", "R$ 999,00", "—", "—"]);
+    expect(tabela.totalDoPdf).toEqual(["Total", "", "", "", "", "R$ 420,00", "R$ 120,00", "R$ 300,00"]);
     expect(tabela.contexto).toEqual([["Projeto", "Usina"], ["Empresa", "Plugga"], ["Cliente", "Cliente"], ["Entradas", "3"]]);
     const linhas = csvDaTabela(tabela).slice(1).split("\r\n");
-    expect(linhas[0]).toBe("Código;Descrição;Vencimento;Recebida em;Situação;Valor;Observação");
-    expect(linhas[3]).toBe("CR-0003;Parcela 1;20/03/2037;;Cancelada;999,00;");
+    expect(linhas[0]).toBe("Código;Descrição;Vencimento;Recebida em;Situação;Valor;Recebido;A receber;Observação");
+    expect(linhas[3]).toBe("CR-0003;Parcela 1;20/03/2037;;Cancelada;999,00;;;");
+  });
+
+  it("entradas: a recebida em parte mostra o que entrou e o que falta, e o desconto fica no valor cobrado", () => {
+    const tabela = tabelaDasEntradas(dados, [
+      entrada({ valor: "600.00", recebido: "400.00", abatido: "0.00" }),
+      entrada({ codigo: "CR-0002", situacao: "recebida", recebidaEm: "2037-03-22", valor: "950.00", recebido: "950.00", abatido: "50.00" }),
+    ]);
+    expect(tabela.linhasDoPdf.map((l) => l.slice(5))).toEqual([["R$ 1.000,00", "R$ 400,00", "R$ 600,00"], ["R$ 1.000,00", "R$ 950,00", "R$ 0,00"]]);
+    expect(tabela.totalDoPdf?.slice(5)).toEqual(["R$ 2.000,00", "R$ 1.350,00", "R$ 600,00"]);
+    const linhas = csvDaTabela(tabela).slice(1).split("\r\n");
+    expect(linhas[1]).toBe("CR-0001;Parcela 1;20/03/2037;;A receber;1000,00;400,00;600,00;");
+    expect(linhas[2]).toBe("CR-0002;Parcela 1;20/03/2037;22/03/2037;Recebida;1000,00;950,00;0,00;");
   });
 
   it("saídas: grupo, categoria e origem no CSV; texto que parece fórmula é neutralizado", () => {

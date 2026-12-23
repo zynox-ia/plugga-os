@@ -83,16 +83,22 @@ export class CentroDeCustoPdf {
           doc.y = y + 17;
         };
         const linha = (celulas: readonly string[], destaque: boolean) => {
-          if (doc.y + ALTURA_DA_LINHA > fim()) {
+          doc.font(destaque ? "medium" : "regular").fontSize(9);
+          // O texto longo quebra dentro da coluna e a linha cresce com ele: nada é cortado nem fica sobre a linha seguinte.
+          const extra = Math.max(0, ...colunas.map((c, i) => doc.heightOfString(celulas[i] ?? "", { width: c.largura }) - doc.currentLineHeight(true)));
+          const altura = ALTURA_DA_LINHA + extra;
+          if (doc.y + altura > fim()) {
             doc.addPage();
             doc.y = TOPO;
             cabecalho();
           }
           const y = doc.y;
-          if (destaque) doc.rect(MARGEM, y - 3.5, largura, ALTURA_DA_LINHA).fill(FUNDO);
-          colunas.forEach((c, i) => texto(celulas[i] ?? "", c.x, y, c.largura, { fonte: destaque ? "medium" : "regular", alinhar: c.alinhar ?? "left" }));
-          doc.y = y + ALTURA_DA_LINHA;
-          if (!destaque) doc.moveTo(MARGEM, y + ALTURA_DA_LINHA - 4).lineTo(MARGEM + largura, y + ALTURA_DA_LINHA - 4).lineWidth(0.3).strokeColor(DIVISOR).stroke();
+          if (destaque) doc.rect(MARGEM, y - 3.5, largura, altura).fill(FUNDO);
+          colunas.forEach((c, i) => {
+            doc.font(destaque ? "medium" : "regular").fontSize(9).fillColor(TINTA).text(celulas[i] ?? "", c.x, y, { width: c.largura, align: c.alinhar ?? "left" });
+          });
+          doc.y = y + altura;
+          if (!destaque) doc.moveTo(MARGEM, y + altura - 4).lineTo(MARGEM + largura, y + altura - 4).lineWidth(0.3).strokeColor(DIVISOR).stroke();
         };
 
         cabecalho();

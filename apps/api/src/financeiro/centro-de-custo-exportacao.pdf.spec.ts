@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 import { CentroDeCustoPdf } from "./centro-de-custo-exportacao.pdf";
-import { tabelaDasSaidas, tabelaDoResumoDosProjetos } from "./centro-de-custo-exportacao.rules";
+import { tabelaDasEntradas, tabelaDasSaidas, tabelaDoResumoDosProjetos } from "./centro-de-custo-exportacao.rules";
 
 /** O texto de cada página do PDF, como um leitor o extrai. */
 async function paginasDoPdf(buffer: Buffer): Promise<string[]> {
@@ -47,5 +47,19 @@ describe("PDF do Centro de custo", () => {
     for (const pagina of paginas) expect(pagina).toContain("FAVORECIDO");
     expect(paginas.at(-1)).toContain("R$ 800,00");
     expect(paginas.at(-1)).toContain(`Página ${paginas.length} de ${paginas.length}`);
+  });
+
+  it("a descrição longa aparece inteira e a linha cresce: a seguinte não fica por cima", async () => {
+    const descricao = "Parcela 3 de 12 do contrato de gestão de energia da usina fotovoltaica do condomínio Jardim das Palmeiras";
+    const entrada = (codigo: string) => ({ id: ID, codigo, descricao, vencimento: "2037-03-20", recebidaEm: null, situacao: "a_receber" as const, valor: "600.00", recebido: "400.00", observacao: null });
+    const buffer = await pdf.render(tabelaDasEntradas({ nome: "Usina", empresa: "Plugga", cliente: null }, [entrada("CR-0001"), entrada("CR-0002")]), geradoEm);
+    const documento = await getDocument({ data: new Uint8Array(buffer), useSystemFonts: false, isEvalSupported: false }).promise;
+    const itens = (await (await documento.getPage(1)).getTextContent()).items.flatMap((i) => ("str" in i ? [{ texto: i.str, y: i.transform[5] as number }] : []));
+    await documento.destroy();
+    const segunda = itens.find((i) => i.texto === "CR-0002")!.y;
+    const fim = itens.filter((i) => i.texto.includes("Palmeiras")).map((i) => i.y);
+    expect(fim).toHaveLength(2);
+    // No PDF o y cresce para cima: o fim da primeira descrição fica uma linha acima da segunda.
+    expect(Math.max(...fim) - segunda).toBeGreaterThan(9);
   });
 });
