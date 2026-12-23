@@ -326,6 +326,8 @@ export const clientDealSchema = z.object({
   stageName: z.string(),
   solar: z.boolean(),
   createdAt: isoDate,
+  /** O lead está arquivado: a ficha mostra o histórico dele, mas não grava nele. */
+  archived: z.boolean(),
 });
 export type ClientDeal = z.infer<typeof clientDealSchema>;
 /**

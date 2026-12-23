@@ -307,4 +307,23 @@ describe.skipIf(!HABILITADO)("clientes: cadastro único no Postgres", () => {
     },
     PRAZO_MS,
   );
+
+  it(
+    "negócios do cliente: o arquivado vem marcado, para a ficha não gravar nele",
+    async () => {
+      const { client: cliente } = await criar({ personType: "pj", name: `${marca} Arquivo`, phone: telefoneAleatorio() });
+      const pipeline = await prisma.pipeline.create({
+        data: { companyId: "plugga", name: `${marca} arquivo`, color: "#0077FF", valueLabel: "Valor", wonLabel: "Ganho", lostLabel: "Perdido", stages: { create: { name: "Etapa", color: "#0077FF", position: 0 } } },
+        include: { stages: true },
+      });
+      const negocio = (title: string, archivedAt: Date | null) => prisma.deal.create({ data: { pipelineId: pipeline.id, stageId: pipeline.stages[0]!.id, clientId: cliente.id, ownerId: principal.id, title: `${marca} ${title}`, position: 0, archivedAt } });
+      const ativo = await negocio("Ativo", null);
+      const arquivado = await negocio("Arquivado", new Date());
+
+      const { deals } = await repositorio.deals(cliente.id, principal);
+
+      expect(deals.map((d) => [d.id, d.archived])).toEqual([[arquivado.id, true], [ativo.id, false]]);
+    },
+    PRAZO_MS,
+  );
 });

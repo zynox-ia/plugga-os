@@ -16,6 +16,7 @@ export type NegocioDoCliente = {
   status: Deal["status"];
   /** O negócio está num pipeline do processo Solar. */
   solar: boolean;
+  arquivado: boolean;
 };
 
 export type ProjetoDoCliente = { projeto: LeadSolarProject; negocio: NegocioDoCliente };
@@ -48,6 +49,7 @@ function negociosDaResposta(deals: ClientDealsResponse["deals"]): NegocioDoClien
       etapa: negocio.stageName,
       status: negocio.status,
       solar: negocio.solar,
+      arquivado: negocio.archived,
     }))
     .sort((a, b) => b.numero - a.numero);
 }

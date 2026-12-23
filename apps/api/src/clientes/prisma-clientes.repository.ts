@@ -167,7 +167,7 @@ export class PrismaClientesRepository extends ClientesRepository {
         orderBy: { number: "desc" },
         take: 500,
         select: {
-          id: true, number: true, title: true, status: true, createdAt: true, pipelineId: true, stageId: true,
+          id: true, number: true, title: true, status: true, createdAt: true, archivedAt: true, pipelineId: true, stageId: true,
           stage: { select: { name: true } },
           pipeline: { select: { name: true, processProfile: true } }, solarProjects: true,
         },
@@ -202,6 +202,7 @@ export class PrismaClientesRepository extends ClientesRepository {
         stageId: negocio.stageId, stageName: negocio.stage.name,
         solar: ehSolar(negocio),
         createdAt: negocio.createdAt.toISOString(),
+        archived: negocio.archivedAt !== null,
       })),
     });
   }

@@ -13,6 +13,7 @@ import estilos from "./projetos-comum.module.css";
 import { hrefDoNegocio, useDadosComerciais, type ProjetoDoCliente } from "./projetos-dados";
 import type { PropsDaAba } from "./tipos";
 import { permissoesNoCrm } from "../../../lib/negocios";
+import { negociosEmAberto } from "./negocios-da-ficha";
 import { useSessionUser } from "../../../lib/use-session-user";
 
 const ICONE = { size: 14, strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
@@ -90,7 +91,7 @@ export function AbaProjetos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
   const [novoAberto, setNovoAberto] = useState(false);
   const { usuario } = useSessionUser();
   const podeGravar = permissoesNoCrm(usuario?.acesso, "crm.pipelines").editar;
-  const negociosAbertos = dados.estado === "pronto" ? dados.negocios.filter((negocio) => negocio.status === "open") : [];
+  const negociosAbertos = dados.estado === "pronto" ? negociosEmAberto(dados.negocios) : [];
 
   // Sempre habilitado, como no Figma: sem negócio em aberto o modal explica o motivo ao criar.
   useEffect(() => {

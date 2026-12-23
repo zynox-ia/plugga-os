@@ -13,6 +13,7 @@ import { hrefDoNegocio, useDadosComerciais, type PropostaDoCliente } from "./pro
 import estilosAba from "./propostas-aba.module.css";
 import { ExcluirPropostaPopup } from "./propostas-excluir-popup";
 import type { PropsDaAba } from "./tipos";
+import { negociosEmAberto } from "./negocios-da-ficha";
 
 const ICONE = { size: 14, strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
 const ICONE_ACAO = { size: 16, strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
@@ -119,7 +120,7 @@ export function AbaPropostas({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
   const [excluindo, setExcluindo] = useState<PropostaDoCliente | null>(null);
 
   const router = useRouter();
-  const negocioAberto = dados.estado === "pronto" ? dados.negocios.find((negocio) => negocio.status === "open") : undefined;
+  const negocioAberto = dados.estado === "pronto" ? negociosEmAberto(dados.negocios)[0] : undefined;
 
   // A proposta nasce dentro de um negócio: leva ao negócio em aberto mais recente ou, sem ele, ao Pipelines para criar um.
   useEffect(() => {

@@ -86,7 +86,7 @@ export async function carregarNegociosParaEnvio(clienteId: string, signal?: Abor
   const resposta = await enviar<unknown>(`/api/clientes/${clienteId}/negocios`, "GET", undefined, signal);
   const lido = resposta.ok ? clientDealsResponseSchema.safeParse(resposta.dados) : null;
   if (!lido?.success) return null;
-  return [...lido.data.deals].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((d) => ({ id: d.id, titulo: d.title }));
+  return lido.data.deals.filter((d) => !d.archived).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((d) => ({ id: d.id, titulo: d.title }));
 }
 
 /** Arquivar o documento (é o "excluir" da tela: o arquivo sai da lista e fica preservado no servidor). */
