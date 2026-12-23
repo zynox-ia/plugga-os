@@ -108,7 +108,7 @@ test("cartão compacto preserva identificação e detalhes sem o bloco de invest
   await expect(detalhes.getByLabel("E-mail", { exact: true })).toHaveValue(negocio.lead.email!);
   await expect(detalhes.getByRole("textbox", { name: /CPF|CNPJ|Documento/ })).toHaveCount(0);
   await abas.getByRole("tab", { name: "Projetos", exact: true }).click();
-  // Fora do processo Solar a aba é o vazio do Figma (273:393973); valor e previsão estão na Visão geral, conferidos acima.
+  // Sem projeto, a aba é o vazio do Figma (273:393973); valor e previsão estão na Visão geral, conferidos acima.
   await expect(detalhes.getByRole("tabpanel").getByRole("heading", { name: "Nenhum projeto cadastrado", exact: true })).toBeVisible();
   await expect(detalhes.getByLabel(/^Investimento estimado/)).toHaveCount(0);
   await abas.getByRole("tab", { name: "Documentos", exact: true }).click();

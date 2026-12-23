@@ -110,7 +110,7 @@ describe("Negócios do cliente", () => {
     ];
     const { controller, propostaFindMany } = preparar(true, linhas);
     const resposta = await controller.deals(clienteId, membroClientes);
-    expect(resposta.projects.map((item) => [item.dealId, item.project.consumerUnit])).toEqual([[linhas[0]!.id, "32"], [linhas[0]!.id, "31"]]);
+    expect(resposta.projects.map((item) => [item.dealId, item.project.consumerUnit])).toEqual([[linhas[0]!.id, "32"], [linhas[2]!.id, "33"], [linhas[0]!.id, "31"]]);
     expect(resposta.failures).toBe(1);
     expect(propostaFindMany).toHaveBeenCalledOnce();
     expect(propostaFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { dealId: { in: linhas.map((item) => item.id) } } }));

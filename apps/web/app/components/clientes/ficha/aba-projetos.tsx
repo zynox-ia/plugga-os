@@ -88,9 +88,9 @@ function ResumoDeGeracao({ projetos }: { projetos: ProjetoDoCliente[] }) {
 export function AbaProjetos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
   const { dados, recarregar } = useDadosComerciais(cliente.id);
   const [novoAberto, setNovoAberto] = useState(false);
-  const negociosAbertos = dados.estado === "pronto" ? dados.negocios.filter((negocio) => negocio.status === "open" && negocio.solar) : [];
+  const negociosAbertos = dados.estado === "pronto" ? dados.negocios.filter((negocio) => negocio.status === "open") : [];
 
-  // Sempre habilitado, como no Figma: sem negócio Solar em aberto o modal explica o motivo ao criar.
+  // Sempre habilitado, como no Figma: sem negócio em aberto o modal explica o motivo ao criar.
   useEffect(() => {
     definirAcaoDoCabecalho({ rotulo: "Novo projeto", icone: Plus, aoClicar: () => setNovoAberto(true) });
     return () => definirAcaoDoCabecalho(null);
@@ -117,7 +117,7 @@ export function AbaProjetos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
       {dados.projetos.length === 0 ? <div className={estilos.vazio}>
         <FolderKanban size={28} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
         <strong>Nenhum projeto ainda</strong>
-        <span>Os projetos nascem dentro de um negócio do processo Solar.</span>
+        <span>Os projetos nascem dentro de um negócio.</span>
       </div> : <ul className={estilos.lista}>{dados.projetos.map((item) => <CartaoDoProjeto key={item.projeto.id} item={item} />)}</ul>}
     </section>
     {novoAberto ? <NovoProjetoModal negocios={negociosAbertos} aoFechar={() => setNovoAberto(false)} aoCriado={() => { setNovoAberto(false); recarregar(); }} /> : null}

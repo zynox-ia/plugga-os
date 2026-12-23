@@ -94,7 +94,7 @@ export function NovoProjetoModal({ negocios, aoFechar, aoCriado }: { negocios: N
       if (Object.keys(encontrados).some((campo) => CAMPOS_DA_ETAPA_1.includes(campo))) setEtapa(1);
       return;
     }
-    if (!negocioId) { setErroGeral("Este cliente não tem negócio em aberto do processo Solar."); return; }
+    if (!negocioId) { setErroGeral("Este cliente não tem negócio em aberto."); return; }
     setSalvando(true);
     setErroGeral(null);
     try {

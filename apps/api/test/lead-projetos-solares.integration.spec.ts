@@ -108,7 +108,7 @@ describe.skipIf(process.env.RUN_NEGOCIOS_INTEGRATION_TESTS !== "true")("projetos
     await db.$disconnect();
   });
 
-  it("lista vazio, cria projeto e rejeita pipeline sem Solar", async () => {
+  it("lista vazio, cria projeto, em pipeline do processo Solar ou comum", async () => {
     await expect(as(member, () => repo.list(dealSolarId, member))).resolves.toEqual({ projects: [] });
     const versao = (await db.deal.findUniqueOrThrow({ where: { id: dealSolarId } })).version;
     const criado = await as(member, () => repo.create(dealSolarId, createLeadSolarProjectRequestSchema.parse({
@@ -126,7 +126,14 @@ describe.skipIf(process.env.RUN_NEGOCIOS_INTEGRATION_TESTS !== "true")("projetos
     const lista = await as(member, () => repo.list(dealSolarId, member));
     expect(lista.projects).toHaveLength(1);
     expect(lista.projects[0]?.id).toBe(criado.id);
-    await expect(as(member, () => repo.list(dealComumId, member))).rejects.toBeInstanceOf(RequisicaoInvalida);
+    // Pipelines são maleáveis: o projeto cabe no lead de qualquer pipeline, e fora do processo Solar a etapa não anda sozinha.
+    const comum = await db.deal.findUniqueOrThrow({ where: { id: dealComumId } });
+    const noComum = await as(member, () => repo.create(dealComumId, createLeadSolarProjectRequestSchema.parse({
+      installationType: "commercial", averageConsumptionKwh: "900", consumerUnit: "77001", energyBillDocumentIds: [], version: comum.version,
+    }), member));
+    expect(noComum).toMatchObject({ advancedToProposal: false, project: { consumerUnit: "77001" } });
+    expect((await as(member, () => repo.list(dealComumId, member))).projects.map((p) => p.id)).toEqual([noComum.project.id]);
+    expect((await db.deal.findUniqueOrThrow({ where: { id: dealComumId } })).stageId).toBe(comum.stageId);
     await expect(as(member, () => repo.list(randomUUID(), member))).rejects.toBeInstanceOf(NaoEncontrado);
   });
 

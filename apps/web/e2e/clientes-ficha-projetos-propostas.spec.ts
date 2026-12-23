@@ -80,10 +80,10 @@ test.describe("Ficha do cliente — abas Projetos e Propostas (cliente sem negó
     await modal.getByRole("button", { name: "Remover unidade 1" }).click();
     await expect(modal.getByLabel("UC beneficiária 1")).toHaveCount(0);
 
-    // Sem negócio Solar em aberto não há onde gravar o projeto: o modal explica, não finge que criou.
+    // Sem negócio em aberto não há onde gravar o projeto: o modal explica, não finge que criou.
     await modal.getByLabel("UC principal").fill("1234567-8");
     await modal.getByRole("button", { name: "Criar projeto" }).click();
-    await expect(modal.getByRole("alert").getByText("Este cliente não tem negócio em aberto do processo Solar.")).toBeVisible();
+    await expect(modal.getByRole("alert").getByText("Este cliente não tem negócio em aberto.")).toBeVisible();
     await modal.getByRole("button", { name: "Voltar" }).click();
     await expect(modal.getByLabel(/Consumo médio \(kWh\)/)).toHaveValue("8400");
     await modal.getByRole("button", { name: "Cancelar" }).click();

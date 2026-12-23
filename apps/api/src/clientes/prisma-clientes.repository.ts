@@ -184,7 +184,7 @@ export class PrismaClientesRepository extends ClientesRepository {
     const ehSolar = (negocio: (typeof negocios)[number]) => lerPerfilDeProcesso(negocio.pipeline.processProfile)?.key === "solar_commercial";
     // Um registro antigo fora do contrato não derruba a ficha: conta como falha daquele negócio.
     const falhas = new Set<string>(podeOperar ? [] : negocios.map((negocio) => negocio.id));
-    const projects = !podeOperar ? [] : negocios.filter(ehSolar).flatMap((negocio) => {
+    const projects = !podeOperar ? [] : negocios.flatMap((negocio) => {
       const lido = z.array(leadSolarProjectSchema).safeParse(negocio.solarProjects ?? []);
       if (!lido.success) falhas.add(negocio.id);
       return (lido.data ?? []).map((project) => ({ dealId: negocio.id, project }));

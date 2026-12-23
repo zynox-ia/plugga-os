@@ -43,7 +43,6 @@ type Props = {
   /** Projeto salvo mudou o lead (versão ou etapa): o modal recarrega o negócio. */
   aoSalvarProjeto: (avancou: boolean) => void;
   ativo: boolean;
-  semProcessoSolar?: boolean;
   aoRascunho: (valor: boolean) => void;
   aoOcupar: (valor: boolean) => void;
   aoAtualizar?: () => void;
@@ -54,10 +53,9 @@ type Modal =
   | { tipo: "editar"; projeto: LeadSolarProject }
   | { tipo: "ver"; projeto: LeadSolarProject };
 
-export function ProjetosDoLead({ negocioId, versao, naQualificacao, aoSalvarProjeto, ativo, aoRascunho, aoOcupar, aoAtualizar, semProcessoSolar = false }: Props) {
+export function ProjetosDoLead({ negocioId, versao, naQualificacao, aoSalvarProjeto, ativo, aoRascunho, aoOcupar, aoAtualizar }: Props) {
   const [projetos, setProjetos] = useState<LeadSolarProject[]>([]);
-  // A API de projetos só existe em pipeline do processo Solar: nos demais a aba é o vazio do Figma, sem leitura.
-  const [carregado, setCarregado] = useState(semProcessoSolar);
+  const [carregado, setCarregado] = useState(false);
   const [tentativa, setTentativa] = useState(0);
   const [erroLista, setErroLista] = useState<string | null>(null);
   const [erroModal, setErroModal] = useState<string | null>(null);

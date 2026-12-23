@@ -14,7 +14,7 @@ export type NegocioDoCliente = {
   pipelineNome: string;
   etapa: string;
   status: Deal["status"];
-  /** Só pipelines do processo Solar guardam projetos solares (a API recusa os demais). */
+  /** O negócio está num pipeline do processo Solar. */
   solar: boolean;
 };
 

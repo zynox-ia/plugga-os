@@ -90,8 +90,10 @@ export function ResumoDoLead({
   const [anotacao, setAnotacao] = useState("");
   const [erroAnotacao, setErroAnotacao] = useState(false);
   const solar = pipeline.processProfile?.key === "solar_commercial";
-  const projetos = useLista(negocio.id, negocio.version, solar, listarProjetosSolaresDoLead);
+  const projetos = useLista(negocio.id, negocio.version, true, listarProjetosSolaresDoLead);
   const projeto = projetos.dados[0];
+  // Fora do processo Solar o projeto é opcional: sem ele, o indicador mostra o negócio.
+  const mostraSistema = solar || !!projeto;
   const etapas = [...pipeline.stages, { id: "ganho", name: pipeline.wonLabel }];
   const indiceEtapa = etapas.findIndex((etapa) => etapa.id === (negocio.status === "won" ? "ganho" : negocio.stageId));
   const nomeEtapa = etapas[indiceEtapa]?.name;
@@ -174,12 +176,12 @@ export function ResumoDoLead({
                 ? <div className={visao.indicador}><dt>Visita agendada</dt><dd>{diaEHora(visita.currentRound.dueAt)}</dd></div>
                 : <div className={visao.indicador}><dt>Responsável</dt><dd>{negocio.owner.name}</dd></div>}
               <div className={visao.indicador}>
-                <dt>{solar ? "Sistema" : "Negócio"}</dt>
-                {solar && partes.length === 3 ? <>
+                <dt>{mostraSistema ? "Sistema" : "Negócio"}</dt>
+                {mostraSistema && partes.length === 3 ? <>
                   <dd className={visao.soDesktop}>{estadoProjeto}</dd>
                   <dd className={visao.soMobile}>{partes[0]} · {partes[2]}</dd>
                   <small className={visao.soMobile}>{partes[1]}</small>
-                </> : <dd>{solar ? estadoProjeto : negocio.title}</dd>}
+                </> : <dd>{mostraSistema ? estadoProjeto : negocio.title}</dd>}
               </div>
               <div className={visao.indicador}><dt>Origem do lead</dt><dd>{origem ? (ROTULO_ORIGEM[origem as keyof typeof ROTULO_ORIGEM] ?? origem) : "Não informada"}</dd></div>
             </dl>

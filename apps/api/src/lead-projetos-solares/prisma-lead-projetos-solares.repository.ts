@@ -19,7 +19,6 @@ import { EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/err
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
 import { exigeOperacaoComercial, lerAcessoComercial } from "../pipelines/acesso-comercial";
-import { lerPerfilDeProcesso } from "../pipelines/solar-profile.rules";
 import { travarPipelines } from "../pipelines/travar-pipelines";
 import { aoSalvarQualificacao } from "../processo-solar/automacoes-solar";
 import { LeadProjetosSolaresRepository } from "./lead-projetos-solares.repository";
@@ -47,7 +46,6 @@ export class PrismaLeadProjetosSolaresRepository extends LeadProjetosSolaresRepo
   list(dealId: string, principal: AuthPrincipal): Promise<ListLeadSolarProjectsResponse> {
     return this.prisma.comContexto(async (tx) => {
       const deal = await this.visible(tx, dealId, principal);
-      this.exigeSolar(deal.pipeline.processProfile);
       return { projects: this.lerLista(deal.solarProjects) };
     });
   }
@@ -90,7 +88,6 @@ export class PrismaLeadProjetosSolaresRepository extends LeadProjetosSolaresRepo
       if (!previa) throw new NaoEncontrado("Negócio não encontrado.");
       await travarPipelines(tx, [previa.pipelineId]);
       const deal = await this.visible(tx, dealId, principal, true);
-      this.exigeSolar(deal.pipeline.processProfile);
       if (deal.version !== version) throw new EstadoInvalido("Este lead foi alterado. Recarregue os dados antes de salvar o projeto.");
       const { project, projects, before } = alterar(this.lerLista(deal.solarProjects));
       validarBeneficiarias(project.beneficiaryUcs, before?.beneficiaryUcs ?? []);
@@ -138,12 +135,6 @@ export class PrismaLeadProjetosSolaresRepository extends LeadProjetosSolaresRepo
     return value.map((item) => leadSolarProjectSchema.parse(item));
   }
 
-  private exigeSolar(profile: unknown) {
-    if (!lerPerfilDeProcesso(profile)) {
-      throw new RequisicaoInvalida("Projetos Solar só estão disponíveis em pipelines do processo Solar.");
-    }
-  }
-
   /** `ids` é a lista final (duplicidade nunca é aceita); `novos` são só os acrescentados nesta gravação. */
   private async validarContas(tx: Banco, dealId: string, ids: string[], novos: string[]) {
     if (!ids.length) return;
@@ -165,7 +156,7 @@ export class PrismaLeadProjetosSolaresRepository extends LeadProjetosSolaresRepo
   private async visible(tx: Banco, dealId: string, principal: AuthPrincipal, lock = false) {
     if (lock) await tx.$queryRaw`SELECT id FROM deals WHERE id = ${dealId}::uuid FOR UPDATE`;
     const [deal, access] = await Promise.all([
-      tx.deal.findUnique({ where: { id: dealId }, include: { pipeline: { select: { processProfile: true } } } }),
+      tx.deal.findUnique({ where: { id: dealId } }),
       lerAcessoComercial(tx, principal.id),
     ]);
     if (!deal || !podeVer(access)) throw new NaoEncontrado("Negócio não encontrado.");
