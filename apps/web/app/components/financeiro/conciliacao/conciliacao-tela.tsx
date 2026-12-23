@@ -16,7 +16,7 @@ import {
   type OpcoesDoFinanceiro,
   type PainelDaConciliacao,
 } from "@plugga/shared";
-import { Calendar, Check, ChevronDown, Clock, ListChecks, Pencil, Plus, Search, Sparkles, Upload, FileText, ArrowUpDown, SquareCheckBig, Circle } from "lucide-react";
+import { Calendar, Check, ChevronDown, CircleCheck, Clock, List, Pencil, Plus, Search, Sparkles, Upload, FileText, ArrowUpDown, Circle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -94,6 +94,8 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
   const [erroDaJanela, setErroDaJanela] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [busca, setBusca] = useState("");
+  const [celular, setCelular] = useState(false);
+  useEffect(() => { setCelular(window.matchMedia("(max-width: 640px)").matches); }, []);
   const [importando, setImportando] = useState(false);
   const [loteTarifas, setLoteTarifas] = useState(false);
   const [tarifaId, setTarifaId] = useState<string | null>(null);
@@ -204,10 +206,10 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
 
   return <div className={estilos.pagina}>
     <header className={estilos.cabecalho}>
-      <div className={estilos.titulos}><h1>Conciliação</h1><p>Confira o extrato do banco com os lançamentos.</p></div>
+      <div className={estilos.titulos}><h1>Conciliação</h1><p><span className={estilos.soNoDesktop}>Confira o extrato do banco com os lançamentos.</span><span className={estilos.soNoCelular}>Extrato do banco e lançamentos.</span></p></div>
       <div className={estilos.acoes}>
         <label className={estilos.busca}><Search size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
-          <input type="search" value={busca} maxLength={120} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar no extrato…" aria-label="Buscar no extrato e nos lançamentos" /></label>
+          <input type="search" value={busca} maxLength={120} onChange={(e) => setBusca(e.target.value)} placeholder={celular ? "Buscar…" : "Buscar no extrato…"} aria-label="Buscar no extrato e nos lançamentos" /></label>
         <button type="button" className={estilos.primario} onClick={() => setImportando(true)} disabled={!opcoes || contas.length === 0}><Upload size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Importar extrato</button>
       </div>
     </header>
@@ -260,7 +262,7 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
 
     {painel.sugeridos.length > 0 ? <SecaoDaConciliacao icone={Sparkles} nome="Sugeridos" total={sugeridos.length} sub="O valor e a data batem." pares={sugeridos.length}
       acao={<button type="button" className={estilos.primario} disabled={ocupado || !!animando} onClick={() => void agir("/api/financeiro/conciliacao/conciliar-sugeridos", escopoDaConciliacaoSchema, escopo, "").then((d) => { if (d && typeof d === "object" && "conciliados" in d) setAviso(`${String((d as { conciliados: number }).conciliados)} ${(d as { conciliados: number }).conciliados === 1 ? "par conciliado" : "pares conciliados"}.`); })}>
-        <ListChecks size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{rotuloDoLote(sugeridos.length)}</button>}>
+        <Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{rotuloDoLote(sugeridos.length)}</button>}>
       {sugeridos.map((par) => <ParDaConciliacao key={par.movimento.id} sugerido fase={faseDe(par.movimento.id)} extrato={<CartaoDoExtrato movimento={par.movimento} />} lancamento={<CartaoDoLancamento lancamento={par.lancamento} />} centro={centroDeConciliar(par)} />)}
     </SecaoDaConciliacao> : null}
 
@@ -308,11 +310,11 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
         centro={<BotaoDoPar rotulo={l.marcado ? "Retomar" : "Ver depois"} variante="texto" desabilitado={ocupado} aoClicar={() => void agir("/api/financeiro/conciliacao/marcar", marcarNaConciliacaoSchema, { lancamentoId: l.id, marcado: !l.marcado }, l.marcado ? "Lançamento retomado." : "Lançamento marcado para ver depois.")} />} />)}
     </SecaoDaConciliacao> : null}
 
-    {painel.conciliados.length > 0 ? <SecaoDaConciliacao icone={SquareCheckBig} nome="Conciliados" total={conciliados.length} sub="Já conferidos neste período." pares={verConciliados ? conciliados.length : 0}
-      acao={<button type="button" className={estilos.secundario} aria-expanded={verConciliados} onClick={() => setVerConciliados((v) => !v)}><ListChecks size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{verConciliados ? "Ocultar" : `Ver os ${conciliados.length}`}</button>}>
-      {verConciliados ? conciliados.map((par) => <ParDaConciliacao key={par.movimento.id} extrato={<CartaoDoExtrato movimento={par.movimento} />}
+    {painel.conciliados.length > 0 ? <SecaoDaConciliacao icone={CircleCheck} nome="Conciliados" total={conciliados.length} sub="Já conferidos neste período." pares={verConciliados ? conciliados.length : 0} amostra={!verConciliados}
+      acao={<button type="button" className={estilos.secundario} aria-expanded={verConciliados} onClick={() => setVerConciliados((v) => !v)}><List size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{verConciliados ? "Ocultar" : `Ver os ${conciliados.length}`}</button>}>
+      {(verConciliados ? conciliados : conciliados.slice(0, 2)).map((par) => <ParDaConciliacao key={par.movimento.id} extrato={<CartaoDoExtrato movimento={par.movimento} />}
         lancamento={<CartaoDoLancamento lancamento={par.lancamento} complemento={par.conciliadoPor ? `por ${par.conciliadoPor.nome}` : undefined} />}
-        centro={gerente ? <BotaoDoPar rotulo="Desfazer" variante="texto" desabilitado={ocupado} aoClicar={() => { setErroDaJanela(null); setDesfazerId(par.movimento.id); }} /> : <TextoDoCentro>Conciliado</TextoDoCentro>} />) : null}
+        centro={gerente ? <BotaoDoPar rotulo="Desfazer" variante="texto" desabilitado={ocupado} aoClicar={() => { setErroDaJanela(null); setDesfazerId(par.movimento.id); }} /> : <TextoDoCentro>Conciliado</TextoDoCentro>} />)}
     </SecaoDaConciliacao> : null}
 
     {painel.resumo.movimentos === 0 && painel.semExtrato.length === 0 ? <section className={estilos.secao}><p className={estilos.vazioDaSecao}>Nenhum extrato neste período. Importe o extrato do banco para começar.</p></section> : null}

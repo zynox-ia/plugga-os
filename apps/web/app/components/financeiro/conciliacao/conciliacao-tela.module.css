@@ -84,6 +84,7 @@
 .pares:not([data-aberta="true"]) > .par:nth-child(n + 6) { display: none; }
 .verMais { display: none; align-self: center; padding: 4px 8px; border: 0; color: #596e6e; background: transparent; font-size: 12px; text-decoration: underline; cursor: pointer; }
 .verMaisNoDesktop { display: block; }
+.soNoCelular { display: none; }
 .vazioDaSecao { margin: 0; padding: 20px 8px; color: #596e6e; font-size: 14px; line-height: 18.9px; text-align: center; }
 
 /* ---------- Pares ---------- */
@@ -119,7 +120,7 @@
 .botaoDoPar[data-variante="erro"] svg { color: #b42318; }
 .botaoDoPar[data-variante="erro"]:hover:not(:disabled) { background: #fdecea; }
 .botaoDoPar[data-variante="texto"] { color: #007c5f; }
-.botaoDoPar[data-ativo="true"] { border-color: transparent; color: #ffffff; background: linear-gradient(90deg, #003333 0%, #00af88 100%); }
+.botaoDoPar[data-ativo="true"], .botaoDoPar[data-ativo="true"]:disabled { border-color: transparent; color: #ffffff; background: linear-gradient(90deg, #003333 0%, #00af88 100%); opacity: 1; }
 .apoioDoCartao { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; min-width: 0; }
 .apoioDoCartao > small { min-width: 0; }
 .trocar { flex: none; padding: 0 2px; border: 0; color: #007c5f; background: transparent; font: inherit; font-size: 12px; font-weight: 600; line-height: 16px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
@@ -129,10 +130,10 @@
 .textoDoCentro { max-width: 148px; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; text-align: center; }
 
 /* A animação do Conciliar (04G2 a 04G4): o botão escurece, os cartões se aproximam e se encaixam no check. */
-.encaixe { position: absolute; top: 50%; left: 50%; z-index: 2; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #ffffff; background: #003333; opacity: 0; transform: translate(-50%, -50%) scale(0.6); transition: opacity 180ms ease, transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1); pointer-events: none; }
-.par[data-fase="aproxima"], .par[data-fase="encaixa"] { width: 550px; }
-.par[data-fase="aproxima"] { grid-template-columns: minmax(0, 1fr) 62px minmax(0, 1fr); }
-.par[data-fase="encaixa"] { width: 487px; grid-template-columns: minmax(0, 1fr) 0 minmax(0, 1fr); }
+.encaixe { position: absolute; top: 50%; left: 50%; z-index: 2; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: #ffffff; background: linear-gradient(135deg, #003333 0%, #00af88 100%); opacity: 0; transform: translate(-50%, -50%) scale(0.6); transition: opacity 180ms ease, transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1); pointer-events: none; }
+/* Os cartões só andam até o meio: cada um mantém a largura de repouso, para o nome não encolher (Figma 04G4). */
+.par[data-fase="aproxima"] { width: calc(100% - 170px); grid-template-columns: minmax(0, 1fr) 62px minmax(0, 1fr); }
+.par[data-fase="encaixa"] { width: calc(100% - 232px); grid-template-columns: minmax(0, 1fr) 0 minmax(0, 1fr); }
 .par[data-fase="aproxima"] .cartao, .par[data-fase="encaixa"] .cartao { border-color: #00af88; box-shadow: 0 0 0 1px #00af88; }
 .par[data-fase="aproxima"] .centro > *, .par[data-fase="encaixa"] .centro > * { display: none; }
 .par[data-fase="aproxima"] .centro::before, .par[data-fase="aproxima"] .centro::after { width: 19px; }
@@ -150,7 +151,7 @@
 @keyframes selo-entra { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: scale(1); } }
 .sucesso h2 { margin-top: 10px; font-size: 18px; font-weight: 600; line-height: 24.3px; }
 .sucesso > p { margin: 6px 0 0; max-width: 280px; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 17.6px; }
-.cartaoDoValor { display: flex; flex-direction: column; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; margin-top: 16px; padding: 16px 20px; border-radius: 14px; color: #ffffff; background: linear-gradient(135deg, #003333 0%, #00af88 100%); }
+.cartaoDoValor { display: flex; flex-direction: column; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; margin-top: 16px; padding: 16px 20px; border-radius: 14px; color: #ffffff; background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%); }
 .cartaoDoValor small { color: rgba(255, 255, 255, 0.78); font-size: 12px; font-weight: 400; line-height: 16.2px; }
 .cartaoDoValor strong { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 26px; font-weight: 500; line-height: 30.7px; }
 .cartaoDoValor hr { width: 100%; height: 0; margin: 2px 0; border: 0; border-top: 1px solid rgba(255, 255, 255, 0.22); }
@@ -172,8 +173,18 @@
   .busca { flex: 1 1 auto; width: auto; min-width: 0; }
   .contaEPeriodo { flex-direction: column; align-items: stretch; gap: 8px; }
   .seletores { flex-direction: column; align-items: stretch; gap: 8px; }
-  .gatilho { justify-content: space-between; width: 100%; padding: 0 14px; }
-  .lido { text-align: right; }
+  .gatilho { justify-content: flex-start; width: 100%; padding: 0 14px; }
+  .gatilho > svg:last-child { margin-left: auto; }
+  .lido { display: none; }
+  .soNoDesktop { display: none; }
+  .soNoCelular { display: inline; }
+  .textoDoCartao strong { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .pares > .par + .par { padding-top: 12px; border-top: 1px solid #cadcdb; }
+  .pares[data-amostra="true"] > .par:nth-child(n + 2) { display: none; }
+  .par[data-fase="encaixa"] .centro { height: 0; }
+  .par[data-fase="encaixa"] .cartao { background: #eefaf6; }
+  .par[data-fase="encaixa"] .cartao[data-lado="extrato"] { border-radius: 16px 16px 0 0; }
+  .par[data-fase="encaixa"] .cartao[data-lado="lancamento"] { margin-top: -1px; border-radius: 0 0 16px 16px; }
   .progresso { flex-direction: column; align-items: stretch; gap: 16px; padding: 18px 20px; }
   .valores { gap: 0; }
   .valores .valor:first-child { padding-left: 0; border-left: 0; }

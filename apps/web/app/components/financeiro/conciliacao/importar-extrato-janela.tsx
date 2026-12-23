@@ -66,7 +66,8 @@ export function ImportarExtratoJanela({ contas, contaInicial, leituras, hoje, oc
   return <ModalPadrao titulo="Importar extrato" subtitulo="Movimentos repetidos não entram de novo" icone={Upload} larguraDoModal={608} larguraNoMobile={358}
     aoFechar={aoFechar} saidaAnimada={false} onSubmit={importar} rodapeEntre rodapeCheioNoMobile
     rodape={<>
-      {porque ? <span id={idDoMotivo} className={estilos.motivoDoRodape}>{porque}</span> : null}
+      {/* Com a janela em branco o motivo só é lido (Figma 04B não tem frase no rodapé); faltando um dos dois, aparece. */}
+      {porque ? <span id={idDoMotivo} className={!contaId && !arquivo ? "sr-only" : estilos.motivoDoRodape}>{porque}</span> : null}
       <div className={estilos.acoes}>
         <button type="button" className={m.texto} disabled={ocupado} onClick={aoFechar}>Cancelar</button>
         <button type="submit" className={m.primario} disabled={ocupado || porque !== null} aria-describedby={porque ? idDoMotivo : undefined}>
@@ -80,7 +81,7 @@ export function ImportarExtratoJanela({ contas, contaInicial, leituras, hoje, oc
       <CartoesDeBanco variante="grade" rotulo="Conta" contas={contas} selecionada={contaId} aoEscolher={(c) => { esconder(); setContaId(c); }} detalhes={detalhes.completos} detalhesNoCelular={detalhes.doCelular} desabilitado={ocupado} />
       <AreaDeArquivo variante="grande" arquivo={arquivo} aoEscolher={escolher} titulo="Arraste o extrato ou clique para escolher" tituloNoCelular="Arraste ou escolha o extrato" apoio={TEXTO_DO_EXTRATO}
         aceita=".ofx" rotulo="Arquivo OFX do extrato" erro={erroDoArquivo} desabilitado={ocupado} />
-      {porque ? <p className={estilos.motivoNoCelular}>{porque}</p> : null}
+      {porque && (contaId || arquivo) ? <p className={estilos.motivoNoCelular}>{porque}</p> : null}
     </div>
   </ModalPadrao>;
 }

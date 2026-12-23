@@ -31,7 +31,9 @@ export function CartaoDoLancamento({ lancamento, complemento, tom = "ok", acao }
   return <div className={estilos.cartao} data-lado="lancamento" data-cartao>
     <Icone credito={lancamento.tipo === "entrada"} />
     <span className={estilos.textoDoCartao}><strong title={lancamento.favorecido}>{lancamento.favorecido}</strong>
-      <span className={estilos.apoioDoCartao}><small data-tom={tom === "erro" ? "erro" : undefined}>{lancamento.codigo} · {diaDaConciliacao(lancamento.liquidadoEm)}{complemento ? <> · {complemento}</> : null}</small>{acao}</span></span>
+      <span className={estilos.apoioDoCartao}><small data-tom={tom === "erro" ? "erro" : undefined}>
+        {/* No valor diferente sobra só a diferença no celular (senão ela é cortada); o dia também sai no computador (Figma 04A). */}
+        <span className={tom === "erro" ? estilos.soNoDesktop : undefined}>{lancamento.codigo}{tom === "erro" ? "" : ` · ${diaDaConciliacao(lancamento.liquidadoEm)}`}{complemento ? " · " : ""}</span>{complemento}</small>{acao}</span></span>
     <span className={estilos.valor} data-credito={v.credito ? "true" : undefined}>{v.texto}</span>
   </div>;
 }
@@ -87,7 +89,7 @@ export function BotaoDoPar({ rotulo, icone: Icone, aoClicar, desabilitado, varia
 export const TextoDoCentro = ({ children }: { children: ReactNode }) => <span className={estilos.textoDoCentro}>{children}</span>;
 
 /** Uma seção da tela: ícone, nome, contagem, o que significa, uma ação à direita e os pares. Mostra os 5 primeiros (2 no celular) e "Ver mais N" para o resto. */
-export function SecaoDaConciliacao({ icone: Icone, tom = "ok", nome, total, sub, acao, children, pares }: {
+export function SecaoDaConciliacao({ icone: Icone, tom = "ok", nome, total, sub, acao, children, pares, amostra = false }: {
   icone: LucideIcon;
   tom?: "ok" | "erro";
   nome: string;
@@ -97,6 +99,8 @@ export function SecaoDaConciliacao({ icone: Icone, tom = "ok", nome, total, sub,
   children: ReactNode;
   /** Quantos pares a seção tem (o que passa de 5, ou de 2 no celular, fica atrás do "Ver mais N"). */
   pares: number;
+  /** Seção recolhida que mostra uma amostra (2 pares; 1 no celular). */
+  amostra?: boolean;
 }) {
   const [aberta, setAberta] = useState(false);
   const escondidosNoDesktop = Math.max(0, pares - PARES_NO_DESKTOP);
@@ -109,7 +113,7 @@ export function SecaoDaConciliacao({ icone: Icone, tom = "ok", nome, total, sub,
       </div>
       {acao}
     </header>
-    <ul className={estilos.pares} data-aberta={aberta ? "true" : undefined}>{children}</ul>
+    <ul className={estilos.pares} data-aberta={aberta ? "true" : undefined} data-amostra={amostra ? "true" : undefined}>{children}</ul>
     {!aberta && escondidosNoDesktop > 0 ? <button type="button" className={`${estilos.verMais} ${estilos.verMaisNoDesktop}`} onClick={() => setAberta(true)}>Ver mais {escondidosNoDesktop}</button> : null}
     {!aberta && escondidosNoCelular > 0 ? <button type="button" className={`${estilos.verMais} ${estilos.verMaisNoCelular}`} onClick={() => setAberta(true)}>Ver mais {escondidosNoCelular}</button> : null}
   </section>;
