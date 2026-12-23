@@ -98,8 +98,23 @@ const quantosLancamentos = (n: number): string => (n === 1 ? "1 lançamento" : `
 
 // ---------------------------------------------------------------- peças de desenho
 
+/**
+ * O pdfkit não corta sozinho uma linha sem quebra: o que passa da largura invade o vizinho. Nome é cortado com reticências; valor
+ * em reais nunca é cortado, a letra diminui.
+ */
+export function ajustarAoEspaco(medir: (texto: string, tamanho: number) => number, texto: string, largura: number, tamanho: number): { texto: string; tamanho: number } {
+  const ocupa = medir(texto, tamanho);
+  if (ocupa <= largura) return { texto, tamanho };
+  if (/^[+–-]?\s*R\$/.test(texto)) return { texto, tamanho: (tamanho * largura) / ocupa };
+  let corte = texto.length;
+  while (corte > 0 && medir(`${texto.slice(0, corte).trimEnd()}…`, tamanho) > largura) corte -= 1;
+  return { texto: `${texto.slice(0, corte).trimEnd()}…`, tamanho };
+}
+
 function t(c: Ctx, texto: string, x: number, y: number, largura: number, op: Op = {}): void {
-  c.doc.font(op.fonte ?? "regular").fontSize(op.tamanho ?? 9).fillColor(op.cor ?? TINTA).text(texto, x, y, { width: largura, align: op.alinhar ?? "left", lineBreak: false, ellipsis: true });
+  c.doc.font(op.fonte ?? "regular");
+  const cabe = ajustarAoEspaco((s, tamanho) => c.doc.fontSize(tamanho).widthOfString(s), texto, largura, op.tamanho ?? 9);
+  c.doc.fontSize(cabe.tamanho).fillColor(op.cor ?? TINTA).text(cabe.texto, x, y, { width: largura + 1, align: op.alinhar ?? "left", lineBreak: false });
 }
 
 function logo(c: Ctx, x: number, y: number, largura: number, cor: string): void {
@@ -276,9 +291,13 @@ function desenharCapa(c: Ctx, p: PaginaDaCapa): void {
   const larguraDoTitulo = emPe ? W - 2 * M - 12 : W * 0.62;
   const topo = emPe ? H * 0.3 : H * 0.34;
   t(c, p.subtitulo, M + 6, topo, larguraDoTitulo, { tamanho: 12, cor: "#D5F7EC" });
+  // Nome comprido: a letra diminui até caber em três linhas, antes de cortar.
   doc.font("medium").fontSize(tamanho).fillColor(BRANCO);
-  const alturaDoTitulo = Math.min(doc.heightOfString(p.titulo, { width: larguraDoTitulo }), tamanho * 1.2 * 3);
-  doc.text(p.titulo, M + 6, topo + 22, { width: larguraDoTitulo, height: tamanho * 1.2 * 3, ellipsis: true });
+  let doTitulo = tamanho;
+  while (doTitulo > 22 && doc.fontSize(doTitulo).heightOfString(p.titulo, { width: larguraDoTitulo }) > doTitulo * 1.2 * 3) doTitulo -= 2;
+  doc.fontSize(doTitulo);
+  const alturaDoTitulo = Math.min(doc.heightOfString(p.titulo, { width: larguraDoTitulo }), doTitulo * 1.2 * 3);
+  doc.text(p.titulo, M + 6, topo + 22, { width: larguraDoTitulo, height: doTitulo * 1.2 * 3, ellipsis: true });
   const meta = [periodoCurto(p.periodo.de, p.periodo.ate), p.empresas, ...(p.autor ? [p.autor] : []), `Gerado em ${dataEHora(p.geradoEm)}`];
   t(c, meta.join("   ·   "), M + 6, topo + 22 + alturaDoTitulo + 14, W - 2 * M - 12, { tamanho: 9, cor: "#D5F7EC" });
 
@@ -351,7 +370,13 @@ function desenharResumo(c: Ctx, p: PaginaDoResumo, rodape: string, numero: numbe
       });
       if (frase) t(c, frase, M + 18, topo + 60, largura - 36, { tamanho: 8, cor: APAGADO });
     } else {
-      if (frase) t(c, frase, M + 18, topo + 62, 300, { tamanho: 8.5, cor: APAGADO });
+      // A frase fica ao lado do resultado (Figma 07P), em duas linhas.
+      if (frase) {
+        c.doc.font("medium").fontSize(26);
+        const doValor = Math.min(250, c.doc.widthOfString(reais(principal)));
+        const xFrase = M + 18 + doValor + 16;
+        c.doc.font("regular").fontSize(8).fillColor(APAGADO).text(frase, xFrase, topo + 30, { width: Math.max(80, M + largura - 18 - 2 * 150 - 8 - xFrase), height: 36, ellipsis: true });
+      }
       [["Entradas", p.entradas], ["Saídas", p.saidas]].forEach(([rotulo, v], i) => {
         const xk = M + largura - 18 - 2 * 150 + i * 150;
         t(c, rotulo ?? "", xk, topo + 18, 140, { tamanho: 8, cor: APAGADO });
@@ -417,7 +442,8 @@ function desenharLado(c: Ctx, p: PaginaDoLado, rodape: string, numero: number, t
     const xl = xg + 18 + 2 * raio + 24;
     if (maior && !emPe) {
       t(c, pct(maior.percentual), xl, yg + 22, wg - (xl - xg) - 18, { tamanho: 28, fonte: "medium" });
-      t(c, `foi para ${maior.nome.toLowerCase()}, o maior gasto do período.`, xl, yg + 60, wg - (xl - xg) - 18, { tamanho: 8.5, cor: APAGADO });
+      t(c, `foi para ${maior.nome.toLowerCase()},`, xl, yg + 60, wg - (xl - xg) - 18, { tamanho: 8.5, cor: APAGADO });
+      t(c, "o maior gasto do período.", xl, yg + 72, wg - (xl - xg) - 18, { tamanho: 8.5, cor: APAGADO });
     } else if (maior) {
       t(c, pct(maior.percentual), xl, yg + 30, wg - (xl - xg) - 18, { tamanho: 24, fonte: "medium" });
       t(c, `foi para ${maior.nome.toLowerCase()}`, xl, yg + 62, wg - (xl - xg) - 18, { tamanho: 8.5, cor: APAGADO });
@@ -458,8 +484,13 @@ function textoDoVencimento(item: LadoPendente["itens"][number], hoje: string): {
 
 function desenharLadoPendente(c: Ctx, titulo: string, lado: LadoPendente, hoje: string, x: number, y: number, w: number, h: number, cores: readonly string[]): void {
   caixa(c, x, y, w, h, { fundo: BRANCO, borda: DIVISOR });
-  t(c, titulo, x + 18, y + 14, w - 36, { tamanho: 8, cor: APAGADO });
-  t(c, reais(lado.total), x + 18, y + 26, w - 36, { tamanho: 20, fonte: "medium" });
+  // A seta ao lado do título (Figma 07P): para baixo no que entra, para cima no que sai.
+  const paraCima = titulo === "A pagar";
+  c.doc.roundedRect(x + 18, y + 11, 14, 14, 4).fill(paraCima ? "#E4F1F0" : "#DDF3EB");
+  const [de, ate] = paraCima ? [y + 22, y + 14] : [y + 14, y + 22];
+  c.doc.moveTo(x + 25, de).lineTo(x + 25, ate).moveTo(x + 22, ate + (paraCima ? 3 : -3)).lineTo(x + 25, ate).lineTo(x + 28, ate + (paraCima ? 3 : -3)).lineWidth(1).strokeColor(paraCima ? "#3F7F7C" : VERDE).stroke();
+  t(c, titulo, x + 38, y + 14, w - 56, { tamanho: 8, cor: APAGADO });
+  t(c, reais(lado.total), x + 18, y + 30, w - 36, { tamanho: 20, fonte: "medium" });
   barraSegmentada(c, x + 18, y + 56, w - 36, 6, [{ v: valor(lado.aVencer), cor: cores[3] ?? VERDES[3]! }, { v: valor(lado.vencido), cor: VENCIDO }]);
   const meio = (w - 36) / 2;
   pontoELegenda(c, x + 18, y + 70, meio, cores[3] ?? VERDES[3]!, "A vencer", lado.aVencer);

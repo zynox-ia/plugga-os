@@ -3,7 +3,7 @@ import { LINHAS_DOS_LANCAMENTOS_POR_PAGINA, type RelatorioCompleto } from "@plug
 import { describe, expect, it } from "vitest";
 
 import { completoDeExemplo } from "./arquivos-de-teste";
-import { RelatorioPdf } from "./relatorios-exportacao.pdf";
+import { ajustarAoEspaco, RelatorioPdf } from "./relatorios-exportacao.pdf";
 import type { LinhaDoMotor } from "./relatorios.rules";
 
 /** O texto de cada página do PDF, como um leitor o extrai, e o tamanho de cada página. */
@@ -158,4 +158,19 @@ describe("PDF do relatório: dois formatos de página (Entrega 7)", () => {
     expect(paginas[0]?.texto).toMatch(/Relatório com um nome\s+muito/);
     expect(paginas.length).toBeGreaterThan(1);
   });
+});
+
+describe("texto do PDF cabe no espaço dele (07Q: nada sobreposto)", () => {
+  const medir = (texto: string, tamanho: number) => texto.length * tamanho * 0.5;
+  it("nome comprido é cortado com reticências dentro da largura", () => {
+    const r = ajustarAoEspaco(medir, "Receitas de gestão de energia do cliente com nome muito comprido", 80, 8);
+    expect(r.texto.endsWith("…")).toBe(true);
+    expect(medir(r.texto, r.tamanho)).toBeLessThanOrEqual(80);
+  });
+  it("valor em reais nunca é cortado: a letra diminui", () => {
+    const r = ajustarAoEspaco(medir, "– R$ 1.250.469,00", 60, 12);
+    expect(r.texto).toBe("– R$ 1.250.469,00");
+    expect(medir(r.texto, r.tamanho)).toBeLessThanOrEqual(60.01);
+  });
+  it("o que já cabe fica igual", () => expect(ajustarAoEspaco(medir, "Pago", 80, 8)).toEqual({ texto: "Pago", tamanho: 8 }));
 });
