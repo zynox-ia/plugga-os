@@ -4,6 +4,8 @@ import localFont from "next/font/local";
 
 import "./globals.css";
 import "./typography.css";
+// Os seletores (ui/shadcn) são usados sem passar pelo index de ui: a folha vem da raiz para não depender da tela anterior.
+import "./components/ui/ui.css";
 import { AppShell } from "./components/app-shell";
 import { ModalidadeDeEntrada } from "./components/modalidade-de-entrada";
 
