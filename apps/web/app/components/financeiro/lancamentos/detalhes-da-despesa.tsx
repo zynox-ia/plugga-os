@@ -11,6 +11,7 @@ import { acaoDaRecusa, ACAO_DO_CANCELAMENTO, pedeMotivoNoBotaoVermelho, arquivos
 import { logoDaConta } from "../../../lib/logo-do-banco";
 import { estilosDoModal as m } from "../../clientes/base/modal-padrao";
 import { FaixaDaJanela, JanelaDeTarefa, LinhaDeDados, ListaDeDados } from "../tarefas/janela-de-tarefa";
+import type { BaixaDoComprovante } from "../../../lib/anexo-do-lancamento";
 import { enviarAnexo } from "../anexos-do-lancamento";
 import { AnexosDoLancamentoJanela } from "./anexos-do-lancamento-janela";
 import { AprovarDespesa } from "./aprovar-despesa";
@@ -71,9 +72,12 @@ export function DetalhesDaDespesa({ lancamento: inicial, opcoes, gerente, aoFech
   }
 
   /** Anexa e mantém tudo aberto; o lançamento novo vem na resposta. */
-  async function anexar(tipo: TipoDeAnexo, arquivo: File): Promise<string | null> {
-    const r = await enviarAnexo(l.id, tipo, arquivo);
-    if (!r.ok) return Object.values(r.erro.porCampo)[0] ?? r.erro.mensagem;
+  async function anexar(tipo: TipoDeAnexo, arquivo: File, baixa?: BaixaDoComprovante): Promise<string | null> {
+    const r = await enviarAnexo(l.id, tipo, arquivo, baixa);
+    if (!r.ok) {
+      if (r.erro.codigo === "CONFLITO_ESTADO") await recarregar();
+      return Object.values(r.erro.porCampo)[0] ?? r.erro.mensagem;
+    }
     const substituiu = l.arquivos.some((a) => a.tipo === tipo && tipo !== "documento" && !a.substituido);
     atualizado(r.dados, tipo === "comprovante" ? "Comprovante anexado." : substituiu ? "Arquivo substituído: o anterior ficou como versão anterior." : "Arquivo anexado.");
     return null;

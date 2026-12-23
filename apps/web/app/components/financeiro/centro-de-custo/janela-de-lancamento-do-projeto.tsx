@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { tituloDaDespesa } from "../../../lib/janelas-do-lancamento";
 import { useSessionUser } from "../../../lib/use-session-user";
+import type { BaixaDoComprovante } from "../../../lib/anexo-do-lancamento";
 import { executarAcao, enviarAnexo, lerLancamento } from "../lancamentos/acoes-da-receita";
 import { AnexosDoLancamentoJanela } from "../lancamentos/anexos-do-lancamento-janela";
 import { EditarLancamento } from "../lancamentos/editar-lancamento";
@@ -70,8 +71,8 @@ export function JanelaDeLancamentoDoProjeto({ id, modo: modoPedido, aoFechar, ao
   const opcoes = leitura.tipo === "pronto" ? leitura.opcoes : null;
   const gerente = usuario ? usuario.acesso.plataforma !== null || alcancaDepartamento(usuario.acesso, "financeiro", "gerente") : false;
 
-  async function anexar(tipo: TipoDeAnexo, arquivo: File): Promise<string | null> {
-    const r = await enviarAnexo(l!.id, tipo, arquivo);
+  async function anexar(tipo: TipoDeAnexo, arquivo: File, baixa?: BaixaDoComprovante): Promise<string | null> {
+    const r = await enviarAnexo(l!.id, tipo, arquivo, baixa);
     if (!r.ok) return primeiraFalha(r.erro);
     setL(r.dados); aoAtualizou();
     return null;

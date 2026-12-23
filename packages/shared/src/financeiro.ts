@@ -559,8 +559,12 @@ export const anexoDoLancamentoSchema = z.object({
 });
 export type AnexoDoLancamento = z.infer<typeof anexoDoLancamentoSchema>;
 
-/** `POST financeiro/lancamentos/:id/anexos` (multipart: `arquivo` e `tipo`) → Lancamento. */
-export const enviarAnexoSchema = z.object({ tipo: tipoDeAnexoSchema }).strict();
+/**
+ * `POST financeiro/lancamentos/:id/anexos` (multipart: `arquivo` e `tipo`) → Lancamento.
+ * `paraBaixa`: o comprovante sobe para registrar o pagamento ou o recebimento; se a conta já foi liquidada (ou o saldo não é mais o
+ * `saldoEsperado`), 409 e o comprovante dela fica como está. Sem ele é a troca feita pela ficha, que vale em conta liquidada.
+ */
+export const enviarAnexoSchema = z.object({ tipo: tipoDeAnexoSchema, paraBaixa: z.enum(["pagamento", "recebimento"]).optional(), saldoEsperado: decimalString.optional() }).strict();
 export type EnviarAnexo = z.infer<typeof enviarAnexoSchema>;
 
 export const tiposDeEventoDoLancamento = [

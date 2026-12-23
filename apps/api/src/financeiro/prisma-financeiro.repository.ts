@@ -27,6 +27,7 @@ import {
   type ResultadoDoLote,
   type ResumoDosLancamentos,
   type TipoDeAnexo,
+  type EnviarAnexo,
   type TipoDeLancamento,
   formasDoLancamento,
 } from "@plugga/shared";
@@ -41,6 +42,7 @@ import { planejarBaixa, problemaDoSaldoEsperado, resumirBaixas, type BaixaDaCobr
 import { emReais, linhaDoTempo, nomePadronizadoDoComprovante } from "./financeiro.detalhe";
 import {
   acoesPermitidas,
+  problemaDoComprovanteDaBaixa,
   codigoDoLancamento,
   colunaDoLancamento,
   condicaoDaSituacao,
@@ -759,10 +761,19 @@ export class PrismaFinanceiroRepository {
    * Um anexo novo. Um `comprovante`, `nf` ou `boleto` marca o atual do mesmo tipo
    * como substituído (o gatilho do banco só deixa isso); nada se apaga.
    */
-  async registrarAnexo(id: string, tipo: TipoDeAnexo, arquivo: ArquivoDoLancamento, principal: AuthPrincipal, papel: PapelNoFinanceiro, agora: Date): Promise<void> {
+  async registrarAnexo(id: string, tipo: TipoDeAnexo, arquivo: ArquivoDoLancamento, principal: AuthPrincipal, papel: PapelNoFinanceiro, agora: Date, baixa?: Omit<EnviarAnexo, "tipo">): Promise<void> {
     await this.prisma.comContexto(async (tx) => {
       const atual = await this.travar(tx, id, papel);
       if (atual.canceladoEm) throw new EstadoInvalido("O lançamento está cancelado.");
+      // Sob a trava da linha: a aba desatualizada não troca o comprovante de quem já pagou ou recebeu.
+      if (baixa?.paraBaixa) {
+        const problema = problemaDoComprovanteDaBaixa(atual.etapa, baixa.paraBaixa);
+        if (problema) semRecusa(problema);
+        if (baixa.saldoEsperado !== undefined) {
+          const mudou = problemaDoSaldoEsperado(resumirBaixas(atual.valor, await lerBaixas(tx, id)).saldo, baixa.saldoEsperado, false);
+          if (mudou) semRecusa(mudou);
+        }
+      }
       const anterior = tipo === "documento" ? null : await tx.anexoDeLancamento.findFirst({ where: { lancamentoId: id, tipo, substituidoEm: null }, select: { id: true } });
       if (anterior) await tx.anexoDeLancamento.update({ where: { id: anterior.id }, data: { substituidoEm: agora, substituidoPorId: principal.id } });
       await tx.anexoDeLancamento.create({

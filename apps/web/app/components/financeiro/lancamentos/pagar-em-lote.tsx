@@ -54,7 +54,7 @@ export function PagarEmLote({ itens, dia, hoje, aoFechar, aoConcluir, aoAbrirLan
     if (!["application/pdf", "image/jpeg", "image/png"].includes(arquivo.type)) { setErrosDaLinha((e) => ({ ...e, [l.id]: "Envie PDF, JPG ou PNG." })); return; }
     if (arquivo.size > DEZ_MB) { setErrosDaLinha((e) => ({ ...e, [l.id]: "O arquivo passa de 25 MB." })); return; }
     setEnviando(l.id); setErrosDaLinha((e) => { const r = { ...e }; delete r[l.id]; return r; });
-    const r = await enviarAnexo(l.id, "comprovante", arquivo);
+    const r = await enviarAnexo(l.id, "comprovante", arquivo, { paraBaixa: "pagamento" });
     setEnviando(null);
     if (!r.ok) { setErrosDaLinha((e) => ({ ...e, [l.id]: fraseDaRecusa(r.erro) })); return; }
     setComprovantes((c) => ({ ...c, [l.id]: r.dados.comprovanteAtual?.nome ?? arquivo.name }));

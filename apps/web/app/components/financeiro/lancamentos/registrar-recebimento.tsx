@@ -43,8 +43,14 @@ export function RegistrarRecebimento({ lancamento: l, opcoes, aoVoltar, aoConclu
     if (!corpo || problema) return;
     setEnviando(true);
     if (arquivo && !anexou) {
-      const anexado = await enviarAnexo(l.id, "comprovante", arquivo);
-      if (!anexado.ok) { setEnviando(false); setErros({ comprovante: mensagemDaFalha(anexado.erro) }); return; }
+      const anexado = await enviarAnexo(l.id, "comprovante", arquivo, { paraBaixa: "recebimento", saldoEsperado: l.saldoEmAberto });
+      if (!anexado.ok) {
+        setEnviando(false);
+        // A cobrança mudou em outra aba: o aviso é da janela inteira, e os detalhes se recarregam.
+        if (anexado.erro.codigo === "CONFLITO_ESTADO") { setFalha(anexado.erro.mensagem); aoConflito(); }
+        else setErros({ comprovante: mensagemDaFalha(anexado.erro) });
+        return;
+      }
       setAnexou(true);
     }
     const r = await executarAcao(l.id, corpo);

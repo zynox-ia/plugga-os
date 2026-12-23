@@ -75,8 +75,13 @@ export function RegistrarRecebimentoJanela({ entrada, projetoNome, aoFechar, aoC
     if (!corpo || problema) return;
     setEnviando(true);
     if (arquivo && !anexou) {
-      const anexado = await enviarAnexo(entrada.id, "comprovante", arquivo);
-      if (!anexado.ok) { setEnviando(false); setErros({ comprovante: mensagemDaFalha(anexado.erro) }); return; }
+      const anexado = await enviarAnexo(entrada.id, "comprovante", arquivo, { paraBaixa: "recebimento", saldoEsperado: lancamento.saldoEmAberto });
+      if (!anexado.ok) {
+        setEnviando(false);
+        if (anexado.erro.codigo === "CONFLITO_ESTADO") setFalha(anexado.erro.mensagem);
+        else setErros({ comprovante: mensagemDaFalha(anexado.erro) });
+        return;
+      }
       setAnexou(true);
     }
     const r = await enviar<Lancamento>(`/api/financeiro/lancamentos/${entrada.id}/acoes`, "POST", corpo);

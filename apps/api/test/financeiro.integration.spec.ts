@@ -226,8 +226,8 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
   }, PRAZO_MS);
 
   let relogioDosAnexos = AGORA.getTime();
-  const anexar = (id: string, tipo: "comprovante" | "nf" | "boleto" | "documento") =>
-    repositorio.registrarAnexo(id, tipo, { chave: `${marca}/${randomUUID()}.pdf`, nome: `${tipo}.pdf`, tamanho: 10, tipo: "application/pdf" }, principal, papel, new Date((relogioDosAnexos += 1_000)));
+  const anexar = (id: string, tipo: "comprovante" | "nf" | "boleto" | "documento", baixa?: { paraBaixa: "pagamento" | "recebimento"; saldoEsperado?: string }) =>
+    repositorio.registrarAnexo(id, tipo, { chave: `${marca}/${randomUUID()}.pdf`, nome: `${tipo}.pdf`, tamanho: 10, tipo: "application/pdf" }, principal, papel, new Date((relogioDosAnexos += 1_000)), baixa);
 
   it("pagar exige o comprovante já anexado; trocar o comprovante guarda o anterior", async () => {
     const id = await novaConta();
@@ -249,6 +249,32 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     const anexo = await prisma.anexoDeLancamento.findFirstOrThrow({ where: { lancamentoId: id, substituidoEm: null } });
     await expect(prisma.anexoDeLancamento.delete({ where: { id: anexo.id } })).rejects.toThrow();
     await expect(prisma.anexoDeLancamento.update({ where: { id: anexo.id }, data: { arquivoNome: "x.pdf" } })).rejects.toThrow();
+  }, PRAZO_MS);
+
+  it("o comprovante enviado para pagar não troca o de uma conta que outra aba já pagou; a troca pela ficha segue valendo", async () => {
+    const id = await novaConta();
+    await agir(id, { acao: "aprovar" });
+    await anexar(id, "comprovante");
+    await agir(id, { acao: "registrar_pagamento", forma: "pix", contaCorrenteId: ids.contaPlugga, pagoEm: "2026-11-23" });
+    const pago = (await repositorio.obter(id, papel, AGORA)).comprovanteAtual!.id;
+    await expect(anexar(id, "comprovante", { paraBaixa: "pagamento" })).rejects.toMatchObject({ mensagemParaUsuario: "A conta já foi paga. O comprovante não foi enviado." });
+    expect((await repositorio.obter(id, papel, AGORA)).comprovanteAtual!.id).toBe(pago);
+    await anexar(id, "comprovante");
+    expect((await repositorio.obter(id, papel, AGORA)).comprovanteAtual!.id).not.toBe(pago);
+  }, PRAZO_MS);
+
+  it("o comprovante enviado para receber não entra na cobrança já recebida, nem na que teve outra baixa depois de vista", async () => {
+    const id = await novaCobranca("2031-07");
+    await prisma.lancamento.update({ where: { id }, data: { etapa: "enviada" } });
+    const receber = (valor: string, saldoEsperado: string) => agir(id, { acao: "registrar_recebimento", contaCorrenteId: ids.contaPlugga, recebidoEm: "2026-11-23", valor, saldoEsperado, ...(valor === saldoEsperado ? {} : { diferenca: { tipo: "falta_receber" } }) });
+    await anexar(id, "comprovante", { paraBaixa: "recebimento", saldoEsperado: "50.00" });
+    await receber("20.00", "50.00");
+    const daPrimeira = (await repositorio.obter(id, papel, AGORA)).comprovanteAtual!.id;
+    await expect(anexar(id, "comprovante", { paraBaixa: "recebimento", saldoEsperado: "50.00" })).rejects.toMatchObject({ mensagemParaUsuario: expect.stringContaining("O saldo desta cobrança mudou para") });
+    expect((await repositorio.obter(id, papel, AGORA)).comprovanteAtual!.id).toBe(daPrimeira);
+    await receber("30.00", "30.00");
+    await expect(anexar(id, "comprovante", { paraBaixa: "recebimento", saldoEsperado: "30.00" })).rejects.toMatchObject({ mensagemParaUsuario: "A cobrança já foi recebida. O comprovante não foi enviado." });
+    expect((await repositorio.obter(id, papel, AGORA)).comprovanteAtual!.id).toBe(daPrimeira);
   }, PRAZO_MS);
 
   it("corrigir o valor guarda o motivo na linha do tempo; o evento não leva o texto", async () => {

@@ -41,6 +41,7 @@ import {
   type SugestaoDeCobrancaQuery,
   type SugestaoDeCobrancaResposta,
   type TipoDeAnexo,
+  type EnviarAnexo,
   podeNoRecurso,
 } from "@plugga/shared";
 import type { Writable } from "node:stream";
@@ -217,7 +218,7 @@ export class FinanceiroService {
    * pela extensão; guardado em `financeiro/lancamentos/<id>/`. Se a gravação falhar,
    * o arquivo recém-enviado sai do armazenamento; um anexo registrado nunca sai.
    */
-  async enviarAnexo(id: string, tipo: TipoDeAnexo, arquivo: ArquivoRecebido | undefined, principal: AuthPrincipal): Promise<Lancamento> {
+  async enviarAnexo(id: string, tipo: TipoDeAnexo, arquivo: ArquivoRecebido | undefined, principal: AuthPrincipal, baixa?: Omit<EnviarAnexo, "tipo">): Promise<Lancamento> {
     const papel = this.papel(principal);
     // A NF é o arquivo da nota (PLU-361): vai com o registro da NF ou pela tela de Notas fiscais. O anexo antigo segue lido, mas não recebe NF nova.
     if (tipo === "nf") throw new RequisicaoInvalida("A NF é o arquivo da nota fiscal: envie-a junto com o registro da NF, ou pela tela de Notas fiscais.", [{ campo: "tipo", problema: "A NF não é mais anexada ao lançamento." }]);
@@ -229,7 +230,7 @@ export class FinanceiroService {
     const guardado: ArquivoDoLancamento = { chave: `financeiro/lancamentos/${id}/${tipo}/${randomUUID()}-${nomeSeguro(nome)}`, nome, tamanho: arquivo.buffer.length, tipo: mime };
     await this.armazenamento.enviar(guardado.chave, arquivo.buffer, guardado.tipo);
     try {
-      await this.repositorio.registrarAnexo(id, tipo, guardado, principal, papel, this.agora());
+      await this.repositorio.registrarAnexo(id, tipo, guardado, principal, papel, this.agora(), baixa);
     } catch (erro) {
       try {
         await this.armazenamento.excluir(guardado.chave);
