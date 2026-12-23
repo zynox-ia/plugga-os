@@ -104,11 +104,12 @@ describe("saldo inicial digitado", () => {
 
 describe("formulário da conta corrente", () => {
   const HOJE = "2026-12-23";
-  it("a nova conta exige empresa e nome, e o saldo vale a partir de hoje", () => {
+  it("a nova conta exige empresa e nome, e o saldo vale antes dos movimentos de hoje", () => {
     assert.deepEqual(corpoDaConta(camposDaConta(), HOJE), { ok: false, erros: { empresa: "escolha a empresa da conta.", nome: "informe o nome da conta, com ao menos 2 letras." } });
     const campos = { ...camposDaConta(undefined, "waze"), nome: " Itaú PJ ", banco: "Itaú" };
     assert.deepEqual(corpoDaConta(campos, HOJE), { ok: true, corpo: { empresa: "waze", nome: "Itaú PJ", banco: "Itaú" } });
-    assert.deepEqual(corpoDaConta({ ...campos, saldoInicial: "1.500,5" }, HOJE), { ok: true, corpo: { empresa: "waze", nome: "Itaú PJ", banco: "Itaú", saldoInicial: "1500.50", saldoInicialEm: HOJE } });
+    assert.deepEqual(corpoDaConta({ ...campos, saldoInicial: "1.500,5" }, HOJE), { ok: true, corpo: { empresa: "waze", nome: "Itaú PJ", banco: "Itaú", saldoInicial: "1500.50", saldoInicialEm: "2026-12-22" } });
+    assert.deepEqual(corpoDaConta({ ...campos, saldoInicial: "10,00" }, "2027-01-01"), { ok: true, corpo: { empresa: "waze", nome: "Itaú PJ", banco: "Itaú", saldoInicial: "10.00", saldoInicialEm: "2026-12-31" } });
     assert.equal(corpoDaConta({ ...campos, saldoInicial: "abc" }, HOJE).ok, false);
   });
 
@@ -116,7 +117,9 @@ describe("formulário da conta corrente", () => {
     const original = conta(1, { nome: "Itaú PJ", banco: "Itaú", agencia: "0412", numero: "23456-7", saldoInicial: "100.00", saldoInicialEm: "2026-11-01" });
     assert.deepEqual(corpoDaConta(camposDaConta(original), HOJE, original), { ok: true, corpo: {} });
     assert.deepEqual(corpoDaConta({ ...camposDaConta(original), nome: "Itaú", ativa: false }, HOJE, original), { ok: true, corpo: { nome: "Itaú", ativa: false } });
-    assert.deepEqual(corpoDaConta({ ...camposDaConta(original), saldoInicial: "200,00" }, HOJE, original), { ok: true, corpo: { saldoInicial: "200.00", saldoInicialEm: HOJE } });
+    assert.deepEqual(corpoDaConta({ ...camposDaConta(original), saldoInicial: "200,00" }, HOJE, original), { ok: true, corpo: { saldoInicial: "200.00", saldoInicialEm: "2026-11-01" } });
+    const semSaldo = conta(2, { nome: "Caixa", saldoInicial: null, saldoInicialEm: null });
+    assert.deepEqual(corpoDaConta({ ...camposDaConta(semSaldo), saldoInicial: "5,00" }, HOJE, semSaldo), { ok: true, corpo: { saldoInicial: "5.00", saldoInicialEm: "2026-12-22" } });
     assert.deepEqual(corpoDaConta({ ...camposDaConta(original), saldoInicial: "" }, HOJE, original), { ok: true, corpo: { saldoInicial: null, saldoInicialEm: null } });
   });
 });

@@ -107,3 +107,51 @@ for (const tela of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) 
     await expect(principal.getByText(`Importada ${marca}`, { exact: true })).toBeVisible();
   });
 }
+
+const diaEmManaus = (dias: number) => new Date(Date.now() - 4 * 3600e3 + dias * 86400e3).toISOString().slice(0, 10);
+
+test("o pagamento de hoje sai do saldo da conta criada hoje, e editar o saldo mantém o dia gravado", async ({ page, baseURL }) => {
+  await bloquearTerceiros(page);
+  const headers = { origin: new URL(baseURL!).origin };
+  const nome = `Conta do saldo ${marcaDaExecucao()} ${Date.now().toString(36)}`;
+  const contaNaApi = async () => {
+    const r = await page.request.get("/api/financeiro/opcoes");
+    const { contasCorrentes } = (await r.json()) as { contasCorrentes: { id: string; nome: string; saldoInicialEm: string | null; saldoCalculado: string | null }[] };
+    return contasCorrentes.find((c) => c.nome === nome)!;
+  };
+  const principal = await abrirConfiguracoes(page);
+  await principal.getByRole("button", { name: /Nova conta/ }).click();
+  const nova = page.getByRole("dialog", { name: "Nova conta" });
+  await nova.getByRole("radio", { name: /Plugga/ }).click();
+  await nova.getByLabel("Nome da conta").fill(nome);
+  await nova.getByLabel("Saldo inicial").fill("100.000,00");
+  await nova.getByRole("button", { name: "Cadastrar conta" }).click();
+  await expect(nova).toBeHidden();
+
+  const conta = await contaNaApi();
+  expect(conta.saldoInicialEm).toBe(diaEmManaus(-1));
+
+  const fornecedor = await page.request.post("/api/suprimentos/fornecedores", { data: { nome: `Fornecedor ${nome}`, categoria: "servico" }, headers });
+  expect(fornecedor.status(), await fornecedor.text()).toBe(201);
+  const criada = await page.request.post("/api/financeiro/lancamentos", {
+    data: { empresa: "plugga", fornecedorId: ((await fornecedor.json()) as { id: string }).id, contaCorrenteId: conta.id, descricao: `Saldo ${nome}`, valor: "1234.56", vencimento: diaEmManaus(0), forma: "pix" }, headers,
+  });
+  expect(criada.status(), await criada.text()).toBe(201);
+  const acoes = `/api/financeiro/lancamentos/${((await criada.json()) as { id: string }).id}`;
+  expect((await page.request.post(`${acoes}/acoes`, { data: { acao: "aprovar" }, headers })).status()).toBe(200);
+  const pdf = Buffer.from("%PDF-1.4\n% comprovante sintetico\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n");
+  expect((await page.request.post(`${acoes}/anexos`, { multipart: { tipo: "comprovante", arquivo: { name: "comprovante.pdf", mimeType: "application/pdf", buffer: pdf } }, headers })).status()).toBe(201);
+  const paga = await page.request.post(`${acoes}/acoes`, { data: { acao: "registrar_pagamento", forma: "pix", contaCorrenteId: conta.id, pagoEm: diaEmManaus(0) }, headers });
+  expect(paga.status(), await paga.text()).toBe(200);
+  expect((await contaNaApi()).saldoCalculado).toBe("98765.44");
+
+  await page.reload();
+  const outra = await abrirConfiguracoes(page);
+  await outra.getByRole("button", { name: `Editar ${nome}` }).click();
+  const edicao = page.getByRole("dialog", { name: "Editar conta" });
+  await edicao.getByLabel("Saldo inicial").fill("200.000,00");
+  await edicao.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(edicao).toBeHidden();
+  const editada = await contaNaApi();
+  expect([editada.saldoInicialEm, editada.saldoCalculado]).toEqual([diaEmManaus(-1), "198765.44"]);
+});

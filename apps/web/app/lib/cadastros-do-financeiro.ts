@@ -90,6 +90,9 @@ export function saldoParaDigitar(valor: string | null | undefined): string {
   return `${negativo ? "-" : ""}${comMilhar},${fracao.padEnd(2, "0").slice(0, 2)}`;
 }
 
+/** O dia do calendário anterior a `dia` ("2027-01-01" → "2026-12-31"). */
+const vesperaDe = (dia: string): string => new Date(Date.parse(`${dia}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
 const nomeValido = (v: string) => v.trim().length >= 2;
 const opcional = (v: string): string | null => v.trim() || null;
 
@@ -117,8 +120,8 @@ export function camposDaConta(conta?: ContaCorrente, empresa?: CompanyKey | null
 
 /**
  * O corpo do `POST` (nova) ou do `PATCH` (edição, só o que mudou; `{}` quando nada mudou) de `financeiro/contas-correntes`.
- * A tela não pede o dia do saldo: saldo novo ou mudado vale a partir de `hoje` (o dia de Manaus); sem mudança, o dia gravado
- * fica. Agência e número não estão na tela, e o que já está gravado não se apaga.
+ * A tela não pede o dia do saldo: o saldo vale antes dos movimentos de hoje, então o dia gravado é o anterior a `hoje` (o dia de
+ * Manaus). Na edição o dia já gravado fica; só a conta que não tinha saldo ganha a véspera. Agência e número não estão na tela, e o que já está gravado não se apaga.
  */
 export function corpoDaConta(campos: CamposDaConta, hoje: string, original?: ContaCorrente): Corpo<CamposDaConta, CriarContaCorrente | EditarContaCorrente> {
   const erros: ErrosDe<CamposDaConta> = {};
@@ -130,7 +133,7 @@ export function corpoDaConta(campos: CamposDaConta, hoje: string, original?: Con
 
   const dados = { nome: campos.nome.trim(), banco: opcional(campos.banco) };
   if (!original) {
-    return { ok: true, corpo: { empresa: campos.empresa as CompanyKey, ...dados, ...(saldo ? { saldoInicial: saldo, saldoInicialEm: hoje } : {}) } };
+    return { ok: true, corpo: { empresa: campos.empresa as CompanyKey, ...dados, ...(saldo ? { saldoInicial: saldo, saldoInicialEm: vesperaDe(hoje) } : {}) } };
   }
   const corpo: EditarContaCorrente = {};
   if (dados.nome !== original.nome) corpo.nome = dados.nome;
@@ -138,7 +141,7 @@ export function corpoDaConta(campos: CamposDaConta, hoje: string, original?: Con
   if (campos.ativa !== original.ativa) corpo.ativa = campos.ativa;
   if (saldo !== (original.saldoInicial ?? null)) {
     corpo.saldoInicial = saldo!;
-    corpo.saldoInicialEm = saldo === null ? null : hoje;
+    corpo.saldoInicialEm = saldo === null ? null : original.saldoInicialEm ?? vesperaDe(hoje);
   }
   return { ok: true, corpo };
 }
