@@ -683,6 +683,31 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
     expect(await vivas(id)).toEqual([["desconto", "623.00"], ["recebimento", "377.00"]]);
   }, PRAZO_MS);
 
+  it("o desconto no restante segue o último recebimento: a correção herda a posição; estornado ele, passa ao anterior", async () => {
+    const obra = (await root.obra.create({ data: { companyId: "waze", nome: `${marca} Obra da posição`, clientId: ids.cliente }, select: { id: true } })).id;
+    const id = await enviada("1000.00", { obraId: obra });
+    const as = (minuto: number) => new Date(AGORA.getTime() + minuto * 60_000);
+    await agir(id, receber("400.00", { recebidoEm: "2034-03-02", diferenca: FALTA, saldoEsperado: "1000.00" }), "gerente", as(1));
+    await agir(id, receber("100.00", { recebidoEm: "2034-03-04", contaCorrenteId: ids.contaB, diferenca: FALTA, saldoEsperado: "600.00" }), "gerente", as(2));
+    await agir(id, quitar("500.00"), "gerente", as(3));
+    const descontoPorConta = async () => Promise.all([ids.contaA, ids.contaB].map(async (conta) => {
+      const p = parametrosDoRelatorio(definicaoDoRelatorioSchema.parse({ modelo: "categorias", filtros: { projeto: [obra], conta: [conta] }, periodo: { de: "2034-03-01", ate: "2034-03-31" } }) as DefinicaoDoRelatorio, "2034-03-28");
+      const exportado = await como("gerente", () => new PrismaRelatoriosExportacaoRepository(app).lancamentos(p, 100));
+      return exportado.linhas.filter((l) => l.parte === "desconto").reduce((t, l) => t.add(l.valor), new Prisma.Decimal(0)).toFixed(2);
+    }));
+    expect(await descontoPorConta()).toEqual(["0.00", "500.00"]);
+    await agir(id, { acao: "corrigir_valor", baixaId: await baixaDe(id, "400.00"), valor: "300.00", motivo: "x", diferenca: FALTA }, "gerente", as(4));
+    expect((await ver(id)).contaCorrente?.id).toBe(ids.contaB);
+    expect(await descontoPorConta()).toEqual(["0.00", "500.00"]);
+    // Corrigido o de B, ele continua o último: a posição é a dele, não a da correção do de A.
+    await agir(id, { acao: "corrigir_valor", baixaId: await baixaDe(id, "100.00"), valor: "90.00", motivo: "x", diferenca: FALTA }, "gerente", as(5));
+    await agir(id, { acao: "corrigir_valor", baixaId: await baixaDe(id, "300.00"), valor: "310.00", motivo: "x", diferenca: FALTA }, "gerente", as(6));
+    expect((await ver(id)).contaCorrente?.id).toBe(ids.contaB);
+    await agir(id, { acao: "estornar_baixa", baixaId: await baixaDe(id, "90.00"), motivo: "x" }, "gerente", as(7));
+    expect((await ver(id)).contaCorrente?.id).toBe(ids.contaA);
+    expect(await descontoPorConta()).toEqual(["500.00", "0.00"]);
+  }, PRAZO_MS);
+
   // ------------------------------------------------------------ o mesmo total em toda parte
 
   it("Lançamentos, Visão geral, Dashboard, Centro de custo, contas e Relatórios dão o mesmo recebido e o mesmo saldo", async () => {

@@ -19,6 +19,8 @@ export type BaixaDaCobranca = {
   dia: Date;
   contaCorrenteId: string | null;
   recebimentoId: string | null;
+  /** O recebimento que este corrigiu: ele herda a posição do antigo na ordem da cobrança. */
+  corrigeId?: string | null;
   conciliadaEm: Date | null;
   conciliadaPorId: string | null;
   registradaEm: Date;
@@ -166,6 +168,21 @@ export function problemaDaCorrecaoAcimaDoCobrado(restantes: readonly BaixaDaCobr
 export function nomeDosAbatimentos(abatimentos: readonly BaixaDaCobranca[]): string {
   const tipos = new Set(abatimentos.map((b) => b.tipo));
   return [tipos.has("desconto") ? "desconto" : null, tipos.has("imposto_retido") ? "imposto retido" : null].filter(Boolean).join(" e ");
+}
+
+/**
+ * A conta da cobrança é a do último recebimento ativo, pela ordem em que entraram; a correção fica na posição do corrigido. É nela
+ * que os Relatórios contam o desconto ou o imposto retido no restante. `null`: sem recebimento com conta, a da cobrança fica.
+ */
+export function contaDoUltimoRecebimento(baixas: readonly BaixaDaCobranca[]): string | null {
+  const porId = new Map(baixas.map((b) => [b.id, b]));
+  const primeiro = (b: BaixaDaCobranca): BaixaDaCobranca => {
+    const antes = b.corrigeId ? porId.get(b.corrigeId) : undefined;
+    return antes ? primeiro(antes) : b;
+  };
+  const recebimentos = baixas.filter((b) => b.tipo === "recebimento" && b.estornadaEm === null);
+  if (recebimentos.length === 0) return null;
+  return maisRecente(recebimentos, (b) => primeiro(b).registradaEm).contaCorrenteId;
 }
 
 /** O recebimento que a correção troca: o pedido, ou o único ativo. */

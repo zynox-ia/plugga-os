@@ -4,6 +4,7 @@ import type { DiferencaDaCorrecao } from "@plugga/shared";
 import { Conflito, EstadoInvalido, RequisicaoInvalida } from "../common/errors/dominio";
 import { diaEmManaus, inicioDoDiaEmManaus } from "../compras/dias-uteis";
 import {
+  contaDoUltimoRecebimento,
   estadoPelasBaixas,
   etapaAoReabrir,
   planejarBaixa,
@@ -27,7 +28,7 @@ import { estaLiquidado, type Recusa } from "./financeiro.rules";
 type Cliente = Prisma.TransactionClient;
 
 const SELECAO_DA_BAIXA = {
-  id: true, tipo: true, valor: true, dia: true, contaCorrenteId: true, recebimentoId: true, conciliadaEm: true, conciliadaPorId: true, registradaEm: true, registradaPorId: true, estornadaEm: true,
+  id: true, tipo: true, valor: true, dia: true, contaCorrenteId: true, recebimentoId: true, corrigeId: true, conciliadaEm: true, conciliadaPorId: true, registradaEm: true, registradaPorId: true, estornadaEm: true,
 } satisfies Prisma.BaixaDoLancamentoSelect;
 
 export const lerBaixas = (tx: Cliente, lancamentoId: string): Promise<BaixaDaCobranca[]> =>
@@ -43,9 +44,10 @@ export function semRecusa<T extends object>(plano: T | Recusa): T {
 
 /**
  * Reescreve em `lancamentos` o que as baixas dizem: somas, dia da quitação, etapa e conciliação. `legado`: a recebida a menor
- * antes das baixas continua quitada (só ao conciliar e desfazer, que não mudam valor).
+ * antes das baixas continua quitada (só ao conciliar e desfazer, que não mudam valor). `contaDoUltimo`: quando os recebimentos
+ * mudam, a conta da cobrança passa a ser a do último ativo.
  */
-export async function assentarCobranca(tx: Cliente, lancamentoId: string, opcoes: { contaCorrenteId?: string; legado?: boolean } = {}): Promise<EstadoPelasBaixas> {
+export async function assentarCobranca(tx: Cliente, lancamentoId: string, opcoes: { contaDoUltimo?: boolean; legado?: boolean } = {}): Promise<EstadoPelasBaixas> {
   const l = await tx.lancamento.findUniqueOrThrow({ where: { id: lancamentoId }, select: { valor: true, etapa: true, enviadoEm: true, boletoRegistradoEm: true, nfRegistradaEm: true } });
   const baixas = await lerBaixas(tx, lancamentoId);
   let etapaAberta = l.etapa;
@@ -56,11 +58,12 @@ export async function assentarCobranca(tx: Cliente, lancamentoId: string, opcoes
     etapaAberta = etapaAoReabrir({ ...l, temNota: nota?.tem === true });
   }
   const estado = estadoPelasBaixas(l.valor, baixas, etapaAberta, opcoes.legado);
+  const contaCorrenteId = opcoes.contaDoUltimo ? contaDoUltimoRecebimento(baixas) : null;
   await tx.lancamento.update({
     where: { id: lancamentoId },
     data: {
       ...estado,
-      ...(opcoes.contaCorrenteId ? { contaCorrenteId: opcoes.contaCorrenteId } : {}),
+      ...(contaCorrenteId ? { contaCorrenteId } : {}),
       ...(opcoes.legado ? {} : { recebidoAMenorLegado: false }),
     },
   });
@@ -78,13 +81,13 @@ export async function gravarRecebimento(tx: Cliente, plano: PlanoDaBaixa, r: Nov
   });
   if (plano.abatimento) await tx.baixaDoLancamento.create({ data: { ...comum, ...plano.abatimento, recebimentoId: baixaId } });
   if (plano.novoCobrado) await tx.lancamento.update({ where: { id: r.lancamentoId }, data: { valor: plano.novoCobrado } });
-  return { baixaId, estado: await assentarCobranca(tx, r.lancamentoId, r.contaCorrenteId ? { contaCorrenteId: r.contaCorrenteId } : {}) };
+  return { baixaId, estado: await assentarCobranca(tx, r.lancamentoId, { contaDoUltimo: true }) };
 }
 
 /**
  * Quita o que falta sem dinheiro novo: o saldo inteiro vira uma baixa de desconto ou de imposto retido. Ela não se liga a um
- * recebimento (estornar um deles não leva o perdão junto), e a cobrança fica na conta do último recebimento ativo, que é onde
- * os Relatórios a contam.
+ * recebimento (estornar um deles não leva o perdão junto), e os Relatórios a contam na conta da cobrança, a do último
+ * recebimento ativo.
  */
 export async function quitarRestante(
   tx: Cliente,
@@ -93,14 +96,13 @@ export async function quitarRestante(
   porId: string | null,
   agora: Date,
 ): Promise<void> {
-  const { saldo, recebimentos } = resumirBaixas(lancamento.valor, await lerBaixas(tx, lancamento.id));
+  const { saldo } = resumirBaixas(lancamento.valor, await lerBaixas(tx, lancamento.id));
   const mudou = problemaDoSaldoEsperado(saldo, q.saldoEsperado, true);
   if (mudou) semRecusa(mudou);
   await tx.baixaDoLancamento.create({
     data: { lancamentoId: lancamento.id, companyId: lancamento.empresa, ...q.diferenca, valor: saldo, dia: inicioDoDiaEmManaus(diaEmManaus(agora)), registradaEm: agora, registradaPorId: porId },
   });
-  const ultimo = recebimentos.at(-1)?.contaCorrenteId;
-  await assentarCobranca(tx, lancamento.id, ultimo ? { contaCorrenteId: ultimo } : {});
+  await assentarCobranca(tx, lancamento.id, { contaDoUltimo: true });
 }
 
 async function estornar(tx: Cliente, alvos: readonly BaixaDaCobranca[], motivo: string, porId: string | null, agora: Date): Promise<void> {
@@ -116,7 +118,7 @@ async function estornar(tx: Cliente, alvos: readonly BaixaDaCobranca[], motivo: 
 export async function estornarBaixa(tx: Cliente, lancamentoId: string, baixaId: string, motivo: string, porId: string | null, agora: Date): Promise<{ baixa: BaixaDaCobranca; estado: EstadoPelasBaixas }> {
   const alvos = semRecusa(planejarEstorno(await lerBaixas(tx, lancamentoId), baixaId));
   await estornar(tx, alvos, motivo, porId, agora);
-  return { baixa: alvos[0]!, estado: await assentarCobranca(tx, lancamentoId) };
+  return { baixa: alvos[0]!, estado: await assentarCobranca(tx, lancamentoId, { contaDoUltimo: true }) };
 }
 
 /**
