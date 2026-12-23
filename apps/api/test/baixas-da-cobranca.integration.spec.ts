@@ -318,6 +318,59 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
     expect(await ver(igual.lancamento.id)).toMatchObject({ etapa: "conciliada", valorRecebido: "500.00" });
   }, PRAZO_MS);
 
+  const MUDOU = "O recebimento mudou: atualize a página.";
+
+  it("conciliar ou marcar um recebimento que já mudou (corrigido, estornado, de outra cobrança) é 409 e nada muda", async () => {
+    const [corrigida, estornada, outra] = [await enviada("1000.00"), await enviada("1000.00"), await enviada("1000.00")];
+    for (const id of [corrigida, estornada, outra]) await agir(id, receber("1000.00", { recebidoEm: "2034-01-12" }));
+    const recebimentoDe = async (id: string) => (await ver(id)).baixas!.find((b) => b.tipo === "recebimento" && !b.estornada)!.id;
+    const [velho, desfeito, alheio] = [await recebimentoDe(corrigida), await recebimentoDe(estornada), await recebimentoDe(outra)];
+    await agir(corrigida, { acao: "corrigir_valor", valor: "900.00", motivo: "x", diferenca: { tipo: "desconto", motivo: "Acordo" } });
+    await agir(estornada, { acao: "estornar_baixa", baixaId: desfeito, motivo: "x" });
+    const m = await linhaDoExtrato("2034-01-12", "1000.00");
+    for (const [id, baixaId] of [[corrigida, velho], [estornada, desfeito], [corrigida, alheio]] as const) {
+      await expect(conciliar(m, id, baixaId)).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: MUDOU });
+      await expect(como("conciliacao", () => conciliacao.marcar({ lancamentoId: id, baixaId }, true))).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: MUDOU });
+    }
+    expect(await root.movimentoDoExtrato.findUniqueOrThrow({ where: { id: m } })).toMatchObject({ estado: "pendente", lancamentoId: null, baixaId: null });
+    expect([(await ver(corrigida)).etapa, (await ver(estornada)).etapa]).toEqual(["recebida", "enviada"]);
+    // Sem recebimento nenhum e sem pedir um: a recusa continua a de sempre.
+    await expect(conciliar(m, estornada)).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: expect.stringContaining("ainda não foi recebida") });
+  }, PRAZO_MS);
+
+  it("o banco não aceita linha conciliada com cobrança sem um recebimento ativo dela, nem estorno do recebimento ligado", async () => {
+    const id = await enviada("100.00");
+    await agir(id, receber("100.00", { recebidoEm: "2034-01-13" }));
+    const primeira = (await ver(id)).baixas![0]!.id;
+    await agir(id, { acao: "estornar_baixa", baixaId: primeira, motivo: "x" });
+    await agir(id, receber("100.00", { recebidoEm: "2034-01-13", saldoEsperado: "100.00" }));
+    const ativa = (await ver(id)).baixas!.find((b) => !b.estornada)!.id;
+    const m = await linhaDoExtrato("2034-01-13", "100.00");
+    const ligar = (baixaId: string | null) => root.movimentoDoExtrato.update({ where: { id: m }, data: { estado: "conciliado", lancamentoId: id, baixaId, conciliadoEm: AGORA } });
+    for (const baixaId of [null, primeira]) await expect(ligar(baixaId), String(baixaId)).rejects.toThrow(/recebimento ativo/);
+    await ligar(ativa);
+    await expect(root.$transaction(async (tx) => {
+      await tx.baixaDoLancamento.update({ where: { id: ativa }, data: { estornadaEm: AGORA, estornoMotivo: "x" } });
+      await tx.lancamento.update({ where: { id }, data: { etapa: "enviada", recebidoEm: null, recebimentoRegistradoEm: null, valorRecebido: null } });
+    })).rejects.toThrow(/recebimento ativo/);
+  }, PRAZO_MS);
+
+  it("o desconto fica na conta do recebimento dele: corrigir um recebimento antigo não o muda de conta", async () => {
+    const obra = (await root.obra.create({ data: { companyId: "waze", nome: `${marca} Obra das contas`, clientId: ids.cliente }, select: { id: true } })).id;
+    const id = await enviada("1000.00", { obraId: obra });
+    await agir(id, receber("400.00", { recebidoEm: "2034-03-02", diferenca: FALTA, saldoEsperado: "1000.00" }));
+    await agir(id, receber("500.00", { recebidoEm: "2034-03-04", contaCorrenteId: ids.contaB, diferenca: { tipo: "desconto", motivo: "Acordo" }, saldoEsperado: "600.00" }));
+    const descontoPorConta = async (conta: string) => {
+      const p = parametrosDoRelatorio(definicaoDoRelatorioSchema.parse({ modelo: "categorias", filtros: { projeto: [obra], conta: [conta] }, periodo: { de: "2034-03-01", ate: "2034-03-31" } }) as DefinicaoDoRelatorio, "2034-03-28");
+      const exportado = await como("gerente", () => new PrismaRelatoriosExportacaoRepository(app).lancamentos(p, 100));
+      return exportado.linhas.filter((l) => l.parte === "desconto").reduce((t, l) => t.add(l.valor), new Prisma.Decimal(0)).toFixed(2);
+    };
+    expect([await descontoPorConta(ids.contaA), await descontoPorConta(ids.contaB)]).toEqual(["0.00", "100.00"]);
+    const antigo = (await ver(id)).baixas!.find((b) => b.valor === "400.00")!.id;
+    await agir(id, { acao: "corrigir_valor", baixaId: antigo, valor: "450.00", motivo: "x" });
+    expect([await descontoPorConta(ids.contaA), await descontoPorConta(ids.contaB)]).toEqual(["0.00", "100.00"]);
+  }, PRAZO_MS);
+
   // ------------------------------------------------------------ acesso e banco
 
   it("RLS: quem só tem Contas a pagar não vê nem grava baixa; ninguém apaga nem muda valor", async () => {

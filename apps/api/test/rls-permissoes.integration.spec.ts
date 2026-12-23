@@ -1351,6 +1351,12 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
 
   // Por volume, sem medir tempo: conta quantas vezes a permissão é executada ao ler centenas de linhas. Avaliada por
   // consulta são poucas execuções, qualquer que seja o volume; avaliada por linha, seria pelo menos uma por registro.
+  it("a leitura da configuração dos tipos de ordem pergunta o departamento uma vez por consulta", async () => {
+    const [politica] = await root.$queryRaw<{ qual: string }[]>`
+      SELECT qual FROM pg_policies WHERE schemaname = 'public' AND tablename = 'configuracoes_de_tipo_de_ordem' AND policyname = 'rls_ler'`;
+    expect(politica?.qual).toMatch(/^\( SELECT plugga_security\.no_departamento\('engenharia-obras'::text\) AS no_departamento\)$/);
+  });
+
   it("ler centenas de linhas não executa a permissão uma vez por linha", async () => {
     const VOLUME = 200;
     const marcaVolume = `${marca}-volume`;

@@ -31,6 +31,7 @@ import { codigoDaTransferencia, codigoDoLancamento } from "./financeiro.rules";
 import { ReflexosDoLancamento } from "./reflexo-do-lancamento";
 
 const DIA_MS = 86_400_000;
+const RECEBIMENTO_MUDOU = "O recebimento mudou: atualize a página.";
 const SELECAO_DO_LANCAMENTO = {
   id: true, tipo: true, numero: true, companyId: true, contaCorrenteId: true, etapa: true, canceladoEm: true, liquidadoEm: true,
   valor: true, valorRecebido: true, valorAbatido: true, recebidoAMenorLegado: true, descricao: true, clientId: true, conciliacaoMarcada: true, origem: true,
@@ -283,6 +284,9 @@ export class PrismaConciliacaoRepository {
         data: { conciliacaoMarcada: marcado },
       });
       if (recebimentos.count > 0) return;
+      if (alvo.baixaId && !(await tx.baixaDoLancamento.findFirst({ where: { id: alvo.baixaId, lancamentoId: alvo.lancamentoId, tipo: "recebimento", estornadaEm: null }, select: { id: true } }))) {
+        throw new EstadoInvalido(RECEBIMENTO_MUDOU);
+      }
       const feito = await tx.lancamento.updateMany({ where: { id: alvo.lancamentoId, tipo: "saida", etapa: "paga", canceladoEm: null }, data: { conciliacaoMarcada: marcado } });
       if (feito.count === 0) throw new EstadoInvalido("Só se marca o lançamento pago ou recebido que ainda não foi conciliado.");
     });
@@ -760,7 +764,8 @@ export class PrismaConciliacaoRepository {
 
   /**
    * O lado do Plugga OS do par e por que ele não concilia, se não concilia. Na cobrança, o recebimento pedido ou, sem pedido, o
-   * que casa com a linha no dia mais próximo; sem nenhum que case, o primeiro em aberto diz o motivo.
+   * que casa com a linha no dia mais próximo; sem nenhum que case, o primeiro em aberto diz o motivo. A cobrança nunca pareia
+   * sem um recebimento ativo: o pedido que já não existe (estornado, corrigido, de outra cobrança) é recusado.
    */
   private async ladoDoPar(tx: Prisma.TransactionClient, l: LinhaDoLancamento, movimento: LinhaDoMovimento, baixaId: string | undefined): Promise<{ lado: LadoDoPlugga; problema: string | null }> {
     const comProblema = (lado: LadoDoPlugga) => ({ lado, problema: problemaDoPar(paraRegraDoMovimento(movimento), paraRegraDoLado(lado)) });
@@ -768,7 +773,11 @@ export class PrismaConciliacaoRepository {
     const recebimentos = await tx.baixaDoLancamento.findMany({
       where: { lancamentoId: l.id, tipo: "recebimento", estornadaEm: null, ...(baixaId ? { id: baixaId } : {}) }, select: SELECAO_DO_RECEBIMENTO, orderBy: [{ dia: "asc" }, { id: "asc" }],
     });
-    if (recebimentos.length === 0) return comProblema({ l, baixa: null });
+    if (recebimentos.length === 0) {
+      if (baixaId) throw new EstadoInvalido(RECEBIMENTO_MUDOU);
+      const semRecebimento = comProblema({ l, baixa: null });
+      return { ...semRecebimento, problema: semRecebimento.problema ?? RECEBIMENTO_MUDOU };
+    }
     const distancia = (b: LinhaDoRecebimento) => Math.abs(b.dia.getTime() - movimento.dia.getTime());
     const lados = recebimentos.sort((a, b) => distancia(a) - distancia(b)).map((baixa) => comProblema({ l, baixa }));
     return lados.find((x) => x.problema === null) ?? lados.find((x) => !x.lado.baixa?.conciliadaEm) ?? lados[0]!;
