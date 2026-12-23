@@ -5,12 +5,12 @@ import { alcancaTela } from "@plugga/shared";
 import { ArrowRight, Building2, Check, FileText, Mail, Search, Trophy, UserPlus, UserRound, Users, Zap, ArrowUpRight } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { clientesDoMesmoDocumento } from "../../lib/achados-do-pipeline";
+import { bloqueioDoGanho, clientesDoMesmoDocumento } from "../../lib/achados-do-pipeline";
 import { buscarClientesParaNegocio, enviar } from "../../lib/clientes";
 import { converterLead } from "../../lib/conversao-lead";
 import { formatarBRL, formatarNumero } from "../../lib/format";
 import { negocioConvertido } from "../../lib/negocios";
-import { processoSolarAtivo } from "../../lib/processo-solar";
+import { lerSituacaoSolar, processoSolarAtivo } from "../../lib/processo-solar";
 import { listarProjetosSolaresDoLead } from "../../lib/projetos-solares-lead";
 import { carregarPropostas } from "../../lib/propostas-lead";
 import { useSessionUser } from "../../lib/use-session-user";
@@ -42,6 +42,7 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
   const [proposta, setProposta] = useState<string | null>(null);
   // Dono do documento, devolvido quando "Criar cliente" é recusado: já aparece listado em "Vincular".
   const [doDocumento, setDoDocumento] = useState<Candidato[]>([]);
+  const [bloqueio, setBloqueio] = useState<string | null>(null);
   const rotuloGanho = pipeline.wonLabel.toLowerCase();
   const solar = processoSolarAtivo(pipeline);
   const semCliente = !jaConvertido && escolha === "nenhum";
@@ -55,6 +56,16 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
     carregarPropostas(negocio.id, controle.signal).then((lista) => {
       const vigente = lista.filter((item) => item.status === "generated").sort((a, b) => b.number - a.number || (b.version ?? 0) - (a.version ?? 0))[0];
       if (!controle.signal.aborted && vigente) setProposta(`Proposta ${vigente.code}${vigente.version ? ` · v${vigente.version}` : ""}`);
+    }).catch(() => undefined);
+    return () => controle.abort();
+  }, [negocio.id, solar]);
+
+  useEffect(() => {
+    if (!solar) return;
+    const controle = new AbortController();
+    // Sem a resposta, o fluxo segue: a API recusa de qualquer forma.
+    lerSituacaoSolar(negocio.id, controle.signal).then((situacao) => {
+      if (!controle.signal.aborted) setBloqueio(bloqueioDoGanho(situacao.pendencies));
     }).catch(() => undefined);
     return () => controle.abort();
   }, [negocio.id, solar]);
@@ -150,8 +161,8 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
   };
   return (
     <ModalSolar titulo={`Marcar como ${rotuloGanho}`} descricao={"Confira o negócio e escolha como\nregistrar o cliente."} icone={Trophy} aoFechar={aoFechar}
-      rotuloDaAcao={jaConvertido || semCliente ? (enviando ? "Confirmando…" : `Confirmar ${rotuloGanho}`) : "Continuar"} iconeDaAcao={jaConvertido || semCliente ? Check : ArrowRight} aoConfirmar={continuar} ocupado={enviando}>
-      {erro ? <ErroSolar>{erro}</ErroSolar> : null}
+      rotuloDaAcao={jaConvertido || semCliente ? (enviando ? "Confirmando…" : `Confirmar ${rotuloGanho}`) : "Continuar"} iconeDaAcao={jaConvertido || semCliente ? Check : ArrowRight} aoConfirmar={continuar} ocupado={enviando} acaoDesabilitada={!!bloqueio}>
+      {bloqueio || erro ? <ErroSolar>{bloqueio ?? erro}</ErroSolar> : null}
       {cartao}
       <ListaSolar rotulo="Registro do ganho">
         {jaConvertido

@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { clientesDoMesmoDocumento, descricaoDoRetorno } from "../app/lib/achados-do-pipeline.ts";
+import { bloqueioDoGanho, clientesDoMesmoDocumento, descricaoDoRetorno } from "../app/lib/achados-do-pipeline.ts";
 
 const fonte = (caminho: string) => readFileSync(new URL(`../app/components/pipelines/${caminho}`, import.meta.url), "utf8");
-
 
 const candidato = (matchedOn: ("document" | "email")[]) => ({
   id: "00000000-0000-4000-8000-000000001005", name: "Cliente sintético", personType: "pj" as const, matchedOn, city: null, state: null, active: true,
@@ -14,6 +13,12 @@ test("recusa de criação por documento repetido entrega só o dono do documento
   const dono = candidato(["document"]);
   assert.deepEqual(clientesDoMesmoDocumento({ mensagem: "x", porCampo: {}, candidatos: [dono, candidato(["email"])] }), [dono]);
   assert.deepEqual(clientesDoMesmoDocumento({ mensagem: "x", porCampo: {} }), []);
+});
+
+test("Ganho é recusado no início quando as pendências já trazem a vistoria", () => {
+  assert.equal(bloqueioDoGanho([{ code: "visita.vistoria", message: "Conclua a vistoria antes de avançar." }]), "Conclua a vistoria antes de avançar.");
+  assert.equal(bloqueioDoGanho([{ code: "proposta.visita", message: "Solicite uma OS de visita antes de avançar." }]), null);
+  assert.equal(bloqueioDoGanho([]), null);
 });
 
 test("Retornar etapa só promete retomar tarefa em pipeline com processo", () => {
