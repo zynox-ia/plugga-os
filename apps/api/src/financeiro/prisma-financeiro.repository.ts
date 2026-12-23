@@ -38,7 +38,7 @@ import { diaEmManaus, inicioDoDiaEmManaus, inicioDoDiaSeguinteEmManaus } from ".
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
 import { corrigirRecebimento, estornarBaixa, gravarRecebimento, lerBaixas, quitarRestante, semRecusa } from "./baixas-da-cobranca";
-import { nomeDosAbatimentos, planejarBaixa, problemaDoSaldoEsperado, resumirBaixas, type BaixaDaCobranca } from "./baixas.rules";
+import { nomeDosAbatimentos, planejarBaixa, problemaDoSaldoEsperado, problemaDoValorAcimaDoSaldo, resumirBaixas, type BaixaDaCobranca } from "./baixas.rules";
 import { emReais, linhaDoTempo, nomePadronizadoDoComprovante } from "./financeiro.detalhe";
 import {
   acoesPermitidas,
@@ -611,11 +611,12 @@ export class PrismaFinanceiroRepository {
             const de = atual.valor.toFixed(2);
             const para = new Prisma.Decimal(plano.valor);
             // A cobrança recebida em parte não encolhe até o que já entrou: quitar é com o desconto, a retenção ou o estorno.
-            const { saldo, ativas, recebimentos } = resumirBaixas(atual.valor, baixas);
+            const { saldo, recebido, abatido, ativas } = resumirBaixas(atual.valor, baixas);
             const jaBaixado = atual.valor.sub(saldo);
             if (jaBaixado.gt(ZERO) && para.lte(jaBaixado)) {
-              // Sem recebimento ativo, o que abate é só o desconto ou o imposto retido: a cobrança não recebeu nada.
-              const oQue = recebimentos.length > 0 ? `já recebeu ${emReais(jaBaixado.toFixed(2))}` : `já tem ${emReais(jaBaixado.toFixed(2))} de ${nomeDosAbatimentos(ativas)}`;
+              // O que entrou e o que foi perdoado ou retido são ditos à parte: somados, pareceriam dinheiro recebido.
+              const abatimento = `${emReais(abatido.toFixed(2))} de ${nomeDosAbatimentos(ativas.filter((b) => b.tipo !== "recebimento"))}`;
+              const oQue = abatido.isZero() ? `já recebeu ${emReais(recebido.toFixed(2))}` : recebido.isZero() ? `já tem ${abatimento}` : `já recebeu ${emReais(recebido.toFixed(2))} e teve ${abatimento}`;
               const problema = `Esta cobrança ${oQue}: o valor novo tem de ser maior.`;
               throw new RequisicaoInvalida(problema, [{ campo: "valor", problema }]);
             }
@@ -691,9 +692,12 @@ export class PrismaFinanceiroRepository {
           case "registrar_recebimento": {
             await this.garantirConta(tx, plano.contaCorrenteId, atual.companyId);
             const { saldo, ativas } = resumirBaixas(atual.valor, baixas);
+            const valor = new Prisma.Decimal(plano.valor);
             const mudou = problemaDoSaldoEsperado(saldo, plano.saldoEsperado, plano.diferenca !== undefined || ativas.length > 0);
             if (mudou) semRecusa(mudou);
-            const baixa = semRecusa(planejarBaixa(atual.valor, saldo, new Prisma.Decimal(plano.valor), plano.diferenca));
+            const passa = problemaDoValorAcimaDoSaldo(baixas, saldo, valor);
+            if (passa) semRecusa(passa);
+            const baixa = semRecusa(planejarBaixa(atual.valor, saldo, valor, plano.diferenca));
             await gravarRecebimento(tx, baixa, { lancamentoId: id, empresa: atual.companyId, contaCorrenteId: plano.contaCorrenteId, dia: inicioDoDiaEmManaus(plano.recebidoEm), porId: principal.id, agora });
             if (!baixa.quita) mudanca = "recebido_em_parte";
             return evento("financeiro.lancamento.recebido", plano.diferenca ? { diferenca: plano.diferenca.tipo } : {});

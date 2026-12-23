@@ -732,6 +732,29 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
     expect((await ver(id)).etapa).toBe("recebida");
   }, PRAZO_MS);
 
+  it.each([["desconto", "desconto"], ["imposto_retido", "imposto retido"]] as const)("com %s no restante, um recebimento novo acima do saldo é 409 e nada muda; até o saldo entra", async (tipo, nome) => {
+    const id = await parcialDe();
+    await agir(id, quitar("600.00", tipo));
+    await agir(id, { acao: "estornar_baixa", baixaId: await baixaDe(id, "400.00"), motivo: "x" });
+    const mensagem = `de ${nome} no restante: estorne o ${nome} antes de receber a mais.`;
+    for (const extra of [{}, { diferenca: FALTA }]) {
+      await expect(agir(id, receber("500.00", { saldoEsperado: "400.00", ...extra }), "membro")).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: expect.stringContaining(mensagem) });
+    }
+    expect(await vivas(id)).toEqual([[tipo, "600.00"]]);
+    await agir(id, receber("400.00", { saldoEsperado: "400.00" }), "membro");
+    expect(await ver(id)).toMatchObject({ etapa: "recebida", valorRecebido: "400.00", saldoEmAberto: "0.00" });
+  }, PRAZO_MS);
+
+  it("corrigir o cobrado com recebimento e desconto no restante separa o recebido do desconto", async () => {
+    const id = await parcialDe();
+    await agir(id, quitar("600.00"));
+    await agir(id, { acao: "estornar_baixa", baixaId: await baixaDe(id, "400.00"), motivo: "x" });
+    await agir(id, receber("100.00", { diferenca: FALTA, saldoEsperado: "400.00" }));
+    await root.lancamento.update({ where: { id }, data: { etapa: "gerada" } });
+    const recusa = await agir(id, { acao: "corrigir_valor", valor: "700.00", motivo: "x" }).catch((e: Error) => e.message);
+    expect(recusa).toMatch(/^Esta cobrança já recebeu R\$\s100,00 e teve R\$\s600,00 de desconto: o valor novo tem de ser maior\.$/);
+  }, PRAZO_MS);
+
   // ------------------------------------------------------------ o mesmo total em toda parte
 
   it("Lançamentos, Visão geral, Dashboard, Centro de custo, contas e Relatórios dão o mesmo recebido e o mesmo saldo", async () => {

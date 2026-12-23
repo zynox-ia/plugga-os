@@ -152,16 +152,17 @@ export function planejarEstorno(baixas: readonly BaixaDaCobranca[], baixaId: str
 }
 
 /**
- * Com desconto ou imposto retido no restante (baixa sem recebimento), corrigir para mais não passa do cobrado: a diferença já
- * foi perdoada. Sem essa baixa, o valor a mais é juros ou multa, como sempre.
+ * Com desconto ou imposto retido no restante (baixa sem recebimento), nem o recebimento novo nem a correção para mais passam do
+ * saldo: a diferença já foi perdoada. Sem essa baixa, o valor a mais é juros ou multa, como sempre. `antigo`: o valor do
+ * recebimento que está sendo corrigido (diminuí-lo sempre pode).
  */
-export function problemaDaCorrecaoAcimaDoCobrado(restantes: readonly BaixaDaCobranca[], saldo: Prisma.Decimal, antigo: Prisma.Decimal, novo: Prisma.Decimal): Recusa | null {
-  if (novo.lte(antigo) || novo.lte(saldo)) return null;
+export function problemaDoValorAcimaDoSaldo(restantes: readonly BaixaDaCobranca[], saldo: Prisma.Decimal, novo: Prisma.Decimal, antigo?: Prisma.Decimal): Recusa | null {
+  if (novo.lte(saldo) || (antigo && novo.lte(antigo))) return null;
   const avulsos = restantes.filter((b) => b.estornadaEm === null && b.tipo !== "recebimento" && b.recebimentoId === null);
   if (avulsos.length === 0) return null;
   const total = avulsos.reduce((t, b) => t.add(b.valor), ZERO);
   const nome = nomeDosAbatimentos(avulsos);
-  return { codigo: "CONFLITO_ESTADO", mensagem: `Esta cobrança teve ${emTexto(total)} de ${nome} no restante: estorne o ${nome} antes de corrigir para mais.`, campo: "valor" };
+  return { codigo: "CONFLITO_ESTADO", mensagem: `Esta cobrança teve ${emTexto(total)} de ${nome} no restante: estorne o ${nome} antes de ${antigo ? "corrigir para mais" : "receber a mais"}.`, campo: "valor" };
 }
 
 /** "desconto", "imposto retido" ou os dois, conforme o que abateu. */

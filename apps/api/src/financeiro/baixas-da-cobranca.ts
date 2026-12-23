@@ -9,8 +9,8 @@ import {
   etapaAoReabrir,
   planejarBaixa,
   planejarEstorno,
-  problemaDaCorrecaoAcimaDoCobrado,
   problemaDoSaldoEsperado,
+  problemaDoValorAcimaDoSaldo,
   recebimentoACorrigir,
   resumirBaixas,
   type BaixaDaCobranca,
@@ -142,7 +142,7 @@ export async function corrigirRecebimento(
   }
   const restantes = baixas.filter((b) => !alvos.includes(b));
   const { saldo } = resumirBaixas(lancamento.valor, restantes);
-  const passa = problemaDaCorrecaoAcimaDoCobrado(restantes, saldo, antigo.valor, valor);
+  const passa = problemaDoValorAcimaDoSaldo(restantes, saldo, valor, antigo.valor);
   if (passa) semRecusa(passa);
   const plano = semRecusa(planejarBaixa(lancamento.valor, saldo, valor, c.diferenca));
   await estornar(tx, alvos, c.motivo, porId, agora);
