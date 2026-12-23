@@ -151,6 +151,8 @@ describe("grupos, bancos e resumo", () => {
     assert.equal(proximoCodigoDeGrupo(grupos, "despesa"), "2.07");
     assert.equal(proximoCodigoDeGrupo(grupos, "receita"), "1.02");
     assert.equal(proximoCodigoDeGrupo([], "receita"), "1.01");
+    // Com o 99 usado, vale o primeiro livre.
+    assert.equal(proximoCodigoDeGrupo([...grupos, { tipo: "despesa", codigo: "2.99" }], "despesa"), "2.01");
   });
 
   it("reconhece o banco da lista sem acento; o que não está nela é outro banco", () => {

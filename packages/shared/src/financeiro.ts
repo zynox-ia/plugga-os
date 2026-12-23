@@ -158,6 +158,14 @@ export type SalvarGrupos = z.infer<typeof salvarGruposSchema>;
 
 const doisDigitos = (n: number) => String(n).padStart(2, "0");
 
+/** O número seguinte ao maior usado; com o 99 já usado, o primeiro livre. `null` quando os 99 estão tomados. */
+function proximoNumero(usados: readonly number[]): number | null {
+  const maior = Math.max(0, ...usados);
+  if (maior < 99) return maior + 1;
+  const tomados = new Set(usados);
+  return Array.from({ length: 99 }, (_, i) => i + 1).find((n) => !tomados.has(n)) ?? null;
+}
+
 /**
  * O código do grupo novo: segue o primeiro nível que o tipo já usa na empresa (sem nenhum, 1 para receita e 2 para despesa)
  * e toma o número seguinte ao maior dali, em qualquer tipo. `null` quando o nível está cheio.
@@ -166,14 +174,14 @@ export function proximoCodigoDeGrupo(gruposDaEmpresa: readonly { tipo: TipoDeCat
   const usos = new Map<string, number>();
   for (const g of gruposDaEmpresa) if (g.tipo === tipo) usos.set(g.codigo.split(".")[0]!, (usos.get(g.codigo.split(".")[0]!) ?? 0) + 1);
   const nivel = [...usos].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? (tipo === "receita" ? "1" : "2");
-  const maior = Math.max(0, ...gruposDaEmpresa.filter((g) => g.codigo.split(".")[0] === nivel).map((g) => Number(g.codigo.split(".")[1])));
-  return maior >= 99 ? null : `${nivel}.${doisDigitos(maior + 1)}`;
+  const numero = proximoNumero(gruposDaEmpresa.filter((g) => g.codigo.split(".")[0] === nivel).map((g) => Number(g.codigo.split(".")[1])));
+  return numero === null ? null : `${nivel}.${doisDigitos(numero)}`;
 }
 
 /** O código da categoria nova no grupo: o número seguinte ao maior do prefixo na empresa. `null` quando o grupo está cheio. */
 export function proximoCodigoDeCategoria(codigosDaEmpresa: readonly string[], grupoCodigo: string): string | null {
-  const maior = Math.max(0, ...codigosDaEmpresa.filter((c) => c.startsWith(`${grupoCodigo}.`)).map((c) => Number(c.split(".")[2])));
-  return maior >= 99 ? null : `${grupoCodigo}.${doisDigitos(maior + 1)}`;
+  const numero = proximoNumero(codigosDaEmpresa.filter((c) => c.startsWith(`${grupoCodigo}.`)).map((c) => Number(c.split(".")[2])));
+  return numero === null ? null : `${grupoCodigo}.${doisDigitos(numero)}`;
 }
 
 // ---------------------------------------------------------------- importação de categorias (08H, 08I)
