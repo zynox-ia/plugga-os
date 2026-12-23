@@ -65,6 +65,13 @@ button.caixa[data-invalido="true"]:focus-visible { box-shadow: 0 0 0 3px rgba(18
   font: 400 14px/20px var(--font-base), sans-serif;
 }
 
+/* Texto longo só de leitura: a caixa cresce. O ::after repete o valor para dar a altura ao textarea. */
+.caixa[data-multilinha] { height: auto; min-height: 46px; }
+.multilinha { display: grid; flex: 1 1 auto; min-width: 0; }
+.multilinha::after { content: attr(data-valor) " "; visibility: hidden; white-space: pre-wrap; }
+.multilinha::after,
+.multilinha > .entrada { grid-area: 1 / 1; height: auto; overflow: hidden; overflow-wrap: anywhere; resize: none; }
+
 /* O sufixo ("kWh/mês") fica colado ao valor, como no Figma. */
 .entrada[data-com-sufixo="true"] {
   flex: 0 1 auto;

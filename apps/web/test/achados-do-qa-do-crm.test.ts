@@ -26,3 +26,8 @@ test("Visita agendada mostra a data da O.S., não o prazo da tarefa", () => {
   assert.match(resumo, /<dt>Visita agendada<\/dt><dd>\{diaEHora\(visitaMarcadaPara\)\}<\/dd>/);
   assert.doesNotMatch(resumo, /currentRound\.dueAt/);
 });
+
+test("Converter em cliente: razão social quebra linha e ocupa a linha inteira sem Contato", () => {
+  assert.match(fonte("ganho-solar.tsx"), /valor=\{negocio\.lead\.legalName \|\| negocio\.lead\.name\} somenteLeitura quebraLinha/);
+  assert.match(fonte("ganho-solar.module.css"), /\.par > :only-child \{ grid-column: 1 \/ -1; \}/);
+});

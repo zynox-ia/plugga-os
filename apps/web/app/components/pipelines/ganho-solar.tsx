@@ -119,7 +119,7 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
         rotuloDaAcao={enviando ? "Confirmando…" : `Confirmar ${rotuloGanho}`} iconeDaAcao={Check} aoConfirmar={() => void converter(podeVerClientes ? "novo" : undefined)} ocupado={enviando}>
         {erro ? <ErroSolar>{erro}</ErroSolar> : null}
         <div className={estilos.par}>
-          <CampoSolar rotulo={negocio.lead.personType === "pj" ? "Razão social" : "Nome"} icone={Building2} valor={negocio.lead.legalName || negocio.lead.name} somenteLeitura />
+          <CampoSolar rotulo={negocio.lead.personType === "pj" ? "Razão social" : "Nome"} icone={Building2} valor={negocio.lead.legalName || negocio.lead.name} somenteLeitura quebraLinha />
           {negocio.contact?.name ? <CampoSolar rotulo="Contato" icone={UserRound} valor={negocio.contact.name} somenteLeitura /> : null}
         </div>
         {negocio.lead.email ? <CampoSolar rotulo="E-mail" icone={Mail} valor={negocio.lead.email} somenteLeitura /> : null}

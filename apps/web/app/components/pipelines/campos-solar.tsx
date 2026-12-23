@@ -18,22 +18,26 @@ function Estrutura({ id, rotulo, erro, children }: { id: string; rotulo: string;
   );
 }
 
-export function CampoSolar({ rotulo, icone: Icone, valor, aoAlterar, sufixo, tipo = "text", erro, desabilitado = false, somenteLeitura = false, maxLength, placeholder, inputMode, autoFocus }: {
+export function CampoSolar({ rotulo, icone: Icone, valor, aoAlterar, sufixo, tipo = "text", erro, desabilitado = false, somenteLeitura = false, maxLength, placeholder, inputMode, autoFocus, quebraLinha }: {
   rotulo: string; icone?: LucideIcon; valor: string; aoAlterar?: (valor: string) => void; sufixo?: string;
   tipo?: HTMLInputTypeAttribute; erro?: string; desabilitado?: boolean; somenteLeitura?: boolean; maxLength?: number;
   placeholder?: string; inputMode?: "text" | "numeric" | "decimal" | "email" | "search"; autoFocus?: boolean;
+  /** Só leitura com texto longo (razão social): quebra em linhas para ser lido inteiro. */
+  quebraLinha?: boolean;
 }) {
   const id = useId();
   const entrada = useRef<HTMLInputElement>(null);
   return (
     <Estrutura id={id} rotulo={rotulo} erro={erro}>
-      <div className={estilos.caixa} data-invalido={erro ? "true" : undefined} data-desabilitado={desabilitado || undefined}
+      <div className={estilos.caixa} data-multilinha={quebraLinha || undefined} data-invalido={erro ? "true" : undefined} data-desabilitado={desabilitado || undefined}
         onMouseDown={(evento) => { if (evento.target !== entrada.current && !desabilitado) { evento.preventDefault(); entrada.current?.focus(); } }}>
         {Icone ? <Icone size={20} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" className={estilos.icone} /> : null}
-        <input ref={entrada} id={id} className={estilos.entrada} data-com-sufixo={sufixo ? "true" : undefined} type={tipo} value={valor} disabled={desabilitado} readOnly={somenteLeitura}
+        {quebraLinha && somenteLeitura
+          ? <span className={estilos.multilinha} data-valor={valor}><textarea id={id} className={estilos.entrada} rows={1} value={valor} readOnly /></span>
+          : <input ref={entrada} id={id} className={estilos.entrada} data-com-sufixo={sufixo ? "true" : undefined} type={tipo} value={valor} disabled={desabilitado} readOnly={somenteLeitura}
           maxLength={maxLength} placeholder={placeholder} inputMode={inputMode} autoFocus={autoFocus} autoComplete="off"
           aria-invalid={erro ? true : undefined} aria-describedby={erro ? `${id}-erro` : undefined}
-          onChange={(evento) => aoAlterar?.(evento.target.value)} />
+          onChange={(evento) => aoAlterar?.(evento.target.value)} />}
         {sufixo ? <span className={estilos.sufixo} aria-hidden="true">{sufixo}</span> : null}
       </div>
     </Estrutura>

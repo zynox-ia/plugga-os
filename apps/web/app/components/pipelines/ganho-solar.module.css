@@ -6,6 +6,8 @@
   gap: 20px 12px;
 }
 
+.par > :only-child { grid-column: 1 / -1; }
+
 .opcoes { display: contents; }
 /* Sem linha acima delas (fora do Solar), a primeira opção não desenha o divisor por cima da borda da lista. */
 .opcoes:first-child > :first-child { border-top: 0; }
