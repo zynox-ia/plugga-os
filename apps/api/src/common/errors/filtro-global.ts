@@ -190,6 +190,10 @@ export function traduzir(excecao: unknown): Traducao {
   if (excecao instanceof HttpException) {
     return traduzirHttp(excecao);
   }
+  // O Nest só traduz o erro do multer pelo texto, e o texto mudou entre versões (campo de nome errado virava 500).
+  if (excecao instanceof Error && excecao.name === "MulterError") {
+    return { codigo: (excecao as Error & { code?: string }).code === "LIMIT_FILE_SIZE" ? "ARQUIVO_GRANDE_DEMAIS" : "REQUISICAO_INVALIDA" };
+  }
   if (excecao instanceof Prisma.PrismaClientKnownRequestError) {
     return traduzirPrisma(excecao);
   }
