@@ -122,6 +122,14 @@ export type EscolhaDaLinha = {
   emOutraLinha: ReadonlySet<string>;
 };
 
+/** A escolha "Nenhum destes" do menu: a linha fica sem lançamento possível. */
+export const NENHUM_DESTES = "";
+
+/** As linhas como a tela as trata: sem os candidatos onde a pessoa disse "Nenhum destes". */
+export function semOsDispensados<L extends { id: string; candidatos?: readonly string[] | undefined }>(linhas: readonly L[], escolhidos: Readonly<Record<string, string>>): (L & { candidatos: string[] })[] {
+  return linhas.map((l) => ({ ...l, candidatos: escolhidos[l.id] === NENHUM_DESTES ? [] : [...(l.candidatos ?? [])] }));
+}
+
 /**
  * Qual lançamento cada linha sem par mostra. Com um candidato só, e só dela, ele aparece direto. Ambígua, a linha não mostra nenhum
  * até a pessoa escolher; um lançamento escolhido numa linha não pode ser escolhido em outra.

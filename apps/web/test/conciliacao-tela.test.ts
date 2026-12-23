@@ -14,6 +14,8 @@ import {
   textoDoSucesso,
   valorDoExtrato,
   valorDoLancamentoNaConciliacao, escolhasDasLinhas, rotuloDosPossiveis, diferencaDoPar, chaveDoLado, tarifasDoLote,
+  NENHUM_DESTES,
+  semOsDispensados,
 } from "../app/lib/conciliacao-tela.ts";
 
 describe("textos da Conciliação", () => {
@@ -126,4 +128,15 @@ it("a tela usa a chave do recebimento e o lote sem as linhas ligadas", () => {
   assert.match(tela, /mapa\.set\(chaveDoLado\(l\), l\)/);
   assert.match(tela, /tarifasDoLote\(semLancamento, new Set\(ligados\.map/);
   assert.doesNotMatch(tela, /escolhidos\[m\.id\]\)[\s\S]{0,20}l\.id/);
+});
+
+it("Nenhum destes nos candidatos de mesmo valor: a linha volta ao lote e o lançamento fica livre para a outra", () => {
+  const linhas = [
+    { id: "a", pareceTarifa: true, candidatos: ["x", "y"] },
+    { id: "b", pareceTarifa: false, candidatos: ["x"] },
+  ];
+  assert.deepEqual(tarifasDoLote(semOsDispensados(linhas, {}), new Set()).map((l) => l.id), []);
+  const sem = semOsDispensados(linhas, { a: NENHUM_DESTES });
+  assert.deepEqual(tarifasDoLote(sem, new Set()).map((l) => l.id), ["a"]);
+  assert.deepEqual(escolhasDasLinhas(sem, { a: NENHUM_DESTES }).get("b"), { precisaEscolher: false, escolhido: "x", emOutraLinha: new Set() });
 });
