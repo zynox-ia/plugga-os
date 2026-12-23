@@ -37,7 +37,7 @@ export function ordenarClientes(itens: readonly ClientListItem[], ordem: OrdemDa
 }
 
 export function ListaDeClientes({
-  itens, pagina, porPagina, aoMudarPagina, ordem, aoMudarOrdem, aoAbrir, aoMudarSituacao, pendentes, resumo, situacao, aoMudarSituacaoFiltrada,
+  itens, pagina, porPagina, aoMudarPagina, ordem, aoMudarOrdem, aoAbrir, aoMudarSituacao, pendentes, podeEditar, resumo, situacao, aoMudarSituacaoFiltrada,
   selecionando, aoAlternarSelecao, selecionados, aoMudarSelecionados, aoAplicarEmLote, aoExportar, filtrado, aoLimparFiltros,
 }: {
   itens: ClientListItem[];
@@ -48,6 +48,7 @@ export function ListaDeClientes({
   aoMudarOrdem: (ordem: OrdemDaLista) => void;
   aoAbrir: (id: string) => void;
   aoMudarSituacao: (cliente: ClientListItem) => void;
+  podeEditar: boolean;
   pendentes: ReadonlySet<string>;
   resumo: { total: number; ativos: number; inativos: number };
   situacao: SituacaoFiltrada;
@@ -135,7 +136,7 @@ export function ListaDeClientes({
               <td role="cell" data-coluna="situacao"><SeloDeSituacao ativo={item.active} /></td>
               <td role="cell" data-coluna="acoes"><div className={styles.acoesDaLinha}>
                 <button type="button" className={styles.botaoVer} aria-label={`Ver ficha de ${item.name}`} title="Ver ficha" onClick={() => aoAbrir(item.id)}><Eye size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button>
-                <MenuDoCliente cliente={item} salvando={pendentes.has(item.id)} aoAbrir={() => aoAbrir(item.id)} aoMudarSituacao={() => aoMudarSituacao(item)} />
+                <MenuDoCliente podeEditar={podeEditar} cliente={item} salvando={pendentes.has(item.id)} aoAbrir={() => aoAbrir(item.id)} aoMudarSituacao={() => aoMudarSituacao(item)} />
               </div></td>
             </tr>;
           })}</tbody>
@@ -144,7 +145,7 @@ export function ListaDeClientes({
       <PaginacaoDeClientes pagina={paginaAtual} total={itens.length} porPagina={porPagina} aoMudar={aoMudarPagina} />
     </>}
 
-    {marcados.length > 0 ? <BarraEmLote quantidade={marcados.length} ocupado={marcados.some((cliente) => pendentes.has(cliente.id))}
+    {marcados.length > 0 ? <BarraEmLote podeEditar={podeEditar} quantidade={marcados.length} ocupado={marcados.some((cliente) => pendentes.has(cliente.id))}
       aoAplicar={(acao) => aoAplicarEmLote(acao, marcados)} aoExportar={() => aoExportar(marcados)}
       aoLimpar={() => { aoMudarSelecionados(new Set()); raiz.current?.querySelector<HTMLButtonElement>('button[aria-label$="seleção"], button[aria-label="Selecionar clientes"]')?.focus(); }} /> : null}
   </div>;

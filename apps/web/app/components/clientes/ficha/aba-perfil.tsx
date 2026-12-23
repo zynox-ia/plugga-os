@@ -8,6 +8,8 @@ import { documentoFormatado, ROTULO_PAPEL, telefoneFormatado } from "../../../li
 import { MenuDeAcoes } from "../base/menu-de-acoes";
 import { ContatoModal } from "./contato-modal";
 import { EditarPerfil } from "./editar-perfil";
+import { permissoesNoCrm } from "../../../lib/negocios";
+import { useSessionUser } from "../../../lib/use-session-user";
 import { HistoricoDoCliente } from "./historico-do-cliente";
 import { PerfilMapa } from "./perfil-mapa";
 import estilos from "./perfil.module.css";
@@ -39,6 +41,8 @@ export function AbaPerfil({ cliente, aoAtualizar, editando = false, definirEdita
   const [contatoEmEdicao, setContatoEmEdicao] = useState<ClientContact | "novo" | null>(null);
   const [contatoARemover, setContatoARemover] = useState<ClientContact | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const { usuario } = useSessionUser();
+  const pode = permissoesNoCrm(usuario?.acesso, "crm.clientes");
 
   if (editando) {
     return <EditarPerfil cliente={cliente} aoCancelar={() => definirEditando?.(false)} aoSalvar={(novo) => { definirEditando?.(false); aoAtualizar(novo); }} />;
@@ -77,10 +81,10 @@ export function AbaPerfil({ cliente, aoAtualizar, editando = false, definirEdita
         <section className={estilos.contatos} aria-labelledby="perfil-contatos">
           <div className={estilos.cabecalhoDaSecao}>
             <h3 id="perfil-contatos" className={estilos.titulo}>Contatos</h3>
-            <button type="button" className={estilos.novoContato} onClick={() => setContatoEmEdicao("novo")}><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Novo contato</button>
+            {pode.editar ? <button type="button" className={estilos.novoContato} onClick={() => setContatoEmEdicao("novo")}><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Novo contato</button> : null}
           </div>
           {cliente.contacts.length === 0 ? (
-            <div className={estilos.vazio}><Users size={26} {...ICONE} /><strong>Nenhum contato cadastrado</strong><span>Use Novo contato para cadastrar quem fala pelo cliente.</span></div>
+            <div className={estilos.vazio}><Users size={26} {...ICONE} /><strong>Nenhum contato cadastrado</strong>{pode.editar ? <span>Use Novo contato para cadastrar quem fala pelo cliente.</span> : null}</div>
           ) : (
             <ul className={estilos.lista}>
               {cliente.contacts.map((contato) => {
@@ -94,12 +98,12 @@ export function AbaPerfil({ cliente, aoAtualizar, editando = false, definirEdita
                         {funcao ? <span className={estilos.contatoFuncao} title={funcao}>{funcao}</span> : null}
                       </div>
                     </div>
-                    <MenuDeAcoes rotulo={`Ações do contato ${contato.name}`} container={dialogo}
+                    {pode.editar ? <MenuDeAcoes rotulo={`Ações do contato ${contato.name}`} container={dialogo}
                       gatilho={<button type="button" className={estilos.menuDoContato} aria-label={`Ações do contato ${contato.name}`}><Ellipsis size={18} {...ICONE} /></button>}
                       itens={[
                         { rotulo: "Editar contato", icone: Pencil, aoEscolher: () => setContatoEmEdicao(contato) },
                         { rotulo: "Remover contato", icone: Trash2, perigo: true, divisorAntes: true, aoEscolher: () => setContatoARemover(contato) },
-                      ]} />
+                      ]} /> : null}
                     {contato.phone || contato.email ? <hr className={estilos.divisor} /> : null}
                     {contato.phone ? <div className={estilos.contatoDado}><Phone size={16} {...ICONE} /><span>{telefoneFormatado(contato.phone)}{contato.phoneIsWhatsapp ? " · WhatsApp" : ""}</span></div> : null}
                     {contato.email ? <div className={estilos.contatoDado}><Mail size={16} {...ICONE} /><span title={contato.email}>{contato.email}</span></div> : null}

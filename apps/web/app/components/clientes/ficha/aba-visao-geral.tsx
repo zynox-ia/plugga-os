@@ -15,6 +15,8 @@ import { dataDoContrato, paraTela, somaDosContratos, valorEmReais } from "./cont
 import { useHistoricoDoCliente } from "./historico-do-cliente";
 import { useDadosComerciais, type ProjetoDoCliente } from "./projetos-dados";
 import type { PropsDaAba } from "./tipos";
+import { permissoesNoCrm } from "../../../lib/negocios";
+import { useSessionUser } from "../../../lib/use-session-user";
 
 const ICONE = { strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
 const MESES_NA_LINHA = 24;
@@ -124,6 +126,8 @@ export function AbaVisaoGeral({ cliente, responsaveis, aoIrParaAba }: PropsDaAba
   const cobrancas = useCobrancasDoCliente(cliente.id);
   const historico = useHistoricoDoCliente(cliente.id);
   const [anotacoes, setAnotacoes] = useAnotacoesDoCliente(cliente.id);
+  const { usuario } = useSessionUser();
+  const pode = permissoesNoCrm(usuario?.acesso, "crm.clientes");
   const [rascunho, setRascunho] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [erroDaNota, setErroDaNota] = useState<string | null>(null);
@@ -251,13 +255,13 @@ export function AbaVisaoGeral({ cliente, responsaveis, aoIrParaAba }: PropsDaAba
 
         <section className={estilos.lateral} aria-labelledby="visao-geral-atividades">
           <h3 id="visao-geral-atividades" className={estilos.rotuloDaSecao}>Atividades</h3>
-          <form className={estilos.novaAnotacao} onSubmit={adicionarAnotacao} noValidate>
+          {pode.editar ? <form className={estilos.novaAnotacao} onSubmit={adicionarAnotacao} noValidate>
             <input className={estilos.campo} aria-label="Adicionar anotação" placeholder="Adicionar anotação…" value={rascunho} maxLength={LIMITE_DE_NOTAS} disabled={salvando}
               onChange={(evento) => { setRascunho(evento.target.value); setErroDaNota(null); }} />
             <button type="submit" className={estilos.adicionar} disabled={salvando || !rascunho.trim()}>
               <Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Adicionar
             </button>
-          </form>
+          </form> : null}
           {erroDaNota ? <p className={estilos.erro} role="alert">{erroDaNota}</p> : null}
           {bolhas.map((texto, indice) => <p key={indice} className={estilos.anotacao}>{texto}</p>)}
           {carregandoItens && itens.length === 0 ? <p className={estilos.semAtividades} role="status">Carregando atividades…</p>

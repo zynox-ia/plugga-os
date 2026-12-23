@@ -77,3 +77,22 @@ test("a tela nasce com a sessão lida no servidor: quem edita não espera o /me 
 test("Dashboard só oferece Nova proposta a quem cria no CRM", () => {
   assert.match(fonte("dashboard-view.tsx"), /ver\("\/comercial\/pipelines"\) && permissoesNoCrm\(usuario\.acesso\)\.criar/);
 });
+
+test("Clientes: a tela nasce sabendo o nível e só oferece o que a API aceita", () => {
+  const leitura = crm("leitura");
+  for (const recurso of ["crm.clientes", "crm.pipelines", "crm.contratos"] as const) {
+    assert.deepEqual(permissoesNoCrm(leitura, recurso), { criar: false, editar: false, excluir: false }, recurso);
+  }
+  assert.match(readFileSync(new URL("../app/clientes/page.tsx", import.meta.url), "utf8"), /<SessaoDaPagina usuario=\{usuario\}>/);
+  assert.match(fonte("clientes-view.tsx"), /pode\.criar \? <button[^\n]*aria-label="\+ Novo cliente"/);
+  assert.match(fonte("clientes/lista-clientes.tsx"), /podeEditar/);
+  assert.match(fonte("clientes/menu-do-cliente.tsx"), /podeEditar \?/);
+  assert.match(fonte("clientes/barra-em-lote.tsx"), /podeEditar \?/);
+  assert.match(fonte("ficha-cliente.tsx"), /pode\.editar/);
+  assert.match(fonte("ficha-cliente.tsx"), /permissoesNoCrm\(usuario\?\.acesso, "crm\.pipelines"\)/);
+  assert.match(fonte("clientes/ficha/aba-perfil.tsx"), /pode\.editar \? <button[^\n]*Novo contato/);
+  assert.match(fonte("clientes/ficha/aba-visao-geral.tsx"), /pode\.editar \? <form/);
+  assert.match(fonte("clientes/ficha/aba-projetos.tsx"), /permissoesNoCrm\(usuario\?\.acesso, "crm\.pipelines"\)\.editar/);
+  assert.match(fonte("clientes/ficha/aba-documentos.tsx"), /permissoesNoCrm\(usuario\?\.acesso, "crm\.pipelines"\)\.editar/);
+  assert.match(fonte("clientes/ficha/aba-contratos.tsx"), /permissoesNoCrm\(usuario\?\.acesso, "crm\.contratos"\)/);
+});

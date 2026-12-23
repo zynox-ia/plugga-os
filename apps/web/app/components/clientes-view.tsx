@@ -7,6 +7,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import { textoDoCsv, type ClientDetail, type ClientDuplicateCandidate, type ClientListItem, type ClientOwnerOption } from "@plugga/shared";
 
 import { enviar, hrefDaFicha } from "../lib/clientes";
+import { permissoesNoCrm } from "../lib/negocios";
+import { useSessionUser } from "../lib/use-session-user";
 import { COREOGRAFIA, entradaPadrao, useEntrada } from "../lib/movimento";
 import { useFichaDoEndereco } from "../lib/use-ficha-do-endereco";
 import { FichaCliente } from "./ficha-cliente";
@@ -62,6 +64,8 @@ export function ClientesView({
   fichaNaoEncontrada: boolean;
 }) {
   const router = useRouter();
+  const { usuario } = useSessionUser();
+  const pode = permissoesNoCrm(usuario?.acesso, "crm.clientes");
   const [q, setQ] = useState(filtros.q ?? "");
   const [filtro, setFiltro] = useState<FiltrosDeClientes>({ ...SEM_FILTROS, situacao: filtros.active === "true" || filtros.active === "false" ? filtros.active : "todos" });
   const [filtrando, setFiltrando] = useState(false);
@@ -223,7 +227,7 @@ export function ClientesView({
             <button type="submit" aria-label="Buscar clientes"><Search size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button>
             <input id="clientes-busca" aria-label="Buscar cliente" type="search" maxLength={150} value={q} onChange={(evento) => { setQ(evento.target.value); setPagina(1); }} placeholder={telaPequena ? "Buscar cliente…" : "Buscar cliente, documento ou contato…"} />
           </form>
-          <button type="button" className={`${styles.botaoPrimario} plg-item-topo`} onClick={() => setCriando(true)} aria-label="+ Novo cliente"><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Novo cliente</button>
+          {pode.criar ? <button type="button" className={`${styles.botaoPrimario} plg-item-topo`} onClick={() => setCriando(true)} aria-label="+ Novo cliente"><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Novo cliente</button> : null}
         </div>
       </header>
 
@@ -245,7 +249,7 @@ export function ClientesView({
         {visao === aba ? <PainelDeEntrada key={aba} alvos={ALVOS_DA_ABA[aba]}>
           {aba === "cards" ? <CardsDeClientes itens={visiveis} pagina={pagina} porPagina={porPagina} aoMudarPagina={setPagina} ordem={ordem} aoAbrir={abrir} resumo={resumo} situacao={filtro.situacao} aoMudarSituacaoFiltrada={mudarSituacaoFiltrada}
             aoSelecionar={selecionarPelosCards} filtrado={filtrado} aoLimparFiltros={limpar} />
-            : <ListaDeClientes itens={visiveis} pagina={pagina} porPagina={porPagina} aoMudarPagina={setPagina} ordem={ordem} aoMudarOrdem={setOrdem} aoAbrir={abrir} aoMudarSituacao={mudarSituacao} pendentes={pendentes}
+            : <ListaDeClientes itens={visiveis} pagina={pagina} porPagina={porPagina} aoMudarPagina={setPagina} ordem={ordem} aoMudarOrdem={setOrdem} aoAbrir={abrir} aoMudarSituacao={mudarSituacao} pendentes={pendentes} podeEditar={pode.editar}
               resumo={resumo} situacao={filtro.situacao} aoMudarSituacaoFiltrada={mudarSituacaoFiltrada} selecionando={selecionando} aoAlternarSelecao={alternarSelecao} selecionados={selecionados} aoMudarSelecionados={setSelecionados}
               aoAplicarEmLote={aplicarEmLote} aoExportar={exportar} filtrado={filtrado} aoLimparFiltros={limpar} />}
         </PainelDeEntrada> : null}

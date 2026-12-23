@@ -30,7 +30,7 @@ export function podeAtribuirLead(acesso: Acesso | undefined): boolean {
 export type PermissoesNoCrm = { criar: boolean; editar: boolean; excluir: boolean };
 
 /** O que a API aceita desta pessoa no recurso; quem só lê não recebe botão que terminaria em 403. */
-export function permissoesNoCrm(acesso: Acesso | undefined, recurso: "crm.pipelines" | "crm.clientes" | "crm.propostas" = "crm.pipelines"): PermissoesNoCrm {
+export function permissoesNoCrm(acesso: Acesso | undefined, recurso: "crm.pipelines" | "crm.clientes" | "crm.propostas" | "crm.contratos" = "crm.pipelines"): PermissoesNoCrm {
   return { criar: podeNoRecurso(acesso, recurso, "criar"), editar: podeNoRecurso(acesso, recurso, "editar"), excluir: podeNoRecurso(acesso, recurso, "excluir") };
 }
 

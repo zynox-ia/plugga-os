@@ -11,7 +11,7 @@ import estilos from "./documentos-modais.module.css";
 import folha from "./folha-mobile.module.css";
 
 /** Modal "Visualizar documento" (Figma 337:350694 desktop, 337:351452 mobile): prévia real do arquivo e dados do envio. */
-export function VisualizarDocumentoModal({ documento, aoExcluir, aoFechar }: { documento: DocumentoDoCliente; aoExcluir: () => void; aoFechar: () => void }) {
+export function VisualizarDocumentoModal({ documento, aoExcluir, aoFechar }: { documento: DocumentoDoCliente; aoExcluir?: () => void; aoFechar: () => void }) {
   const formato = formatoDoDocumento(documento.detectedMime);
   const enviadoPor = documento.uploadedBy?.name ?? null;
   return (
@@ -25,9 +25,9 @@ export function VisualizarDocumentoModal({ documento, aoExcluir, aoFechar }: { d
       aoFechar={aoFechar}
       className={`${folha.folha} ${estilos.visualizar}`}
       rodape={<>
-        <button type="button" className={estilos.excluir} aria-label={`Excluir ${documento.originalName}`} onClick={aoExcluir}>
+        {aoExcluir ? <button type="button" className={estilos.excluir} aria-label={`Excluir ${documento.originalName}`} onClick={aoExcluir}>
           <Trash2 size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
-        </button>
+        </button> : null}
         <a className={`${estilosDoModal.primario} ${estilos.baixar}`} href={enderecoDoDocumento(documento, "download")} download={documento.originalName}>
           <Download size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{formato === "Arquivo" ? "Baixar arquivo" : `Baixar ${formato}`}
         </a>

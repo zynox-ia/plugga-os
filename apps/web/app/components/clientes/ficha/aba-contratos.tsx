@@ -14,6 +14,8 @@ import {
 } from "./contratos-situacao";
 import { NovoContratoModal } from "./novo-contrato-modal";
 import type { PropsDaAba } from "./tipos";
+import { permissoesNoCrm } from "../../../lib/negocios";
+import { useSessionUser } from "../../../lib/use-session-user";
 
 const ICONE = { strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
 
@@ -55,6 +57,8 @@ export function AbaContratos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
   const [excluindo, setExcluindo] = useState<ContratoDaTela | null>(null);
   const [erroDaExclusao, setErroDaExclusao] = useState<string | null>(null);
   const [apagando, setApagando] = useState(false);
+  const { usuario } = useSessionUser();
+  const pode = permissoesNoCrm(usuario?.acesso, "crm.contratos");
 
   function fecharExclusao() { setExcluindo(null); setErroDaExclusao(null); }
 
@@ -72,9 +76,10 @@ export function AbaContratos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
   }
 
   useEffect(() => {
+    if (!pode.criar) return;
     definirAcaoDoCabecalho({ rotulo: "Novo contrato", icone: Plus, aoClicar: () => setNovoAberto(true) });
     return () => definirAcaoDoCabecalho(null);
-  }, [definirAcaoDoCabecalho]);
+  }, [definirAcaoDoCabecalho, pode.criar]);
 
   const contratos = estado.situacao === "pronto" ? estado.contratos.map(paraTela) : [];
   const selecionado = contratos.find((contrato) => contrato.id === escolhido) ?? contratos[0] ?? null;
@@ -133,7 +138,7 @@ export function AbaContratos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
                 <Selo status={selecionado.status} />
                 <div className={estilos.detalheAcoes}>
                   <button type="button" className={estilos.botaoDeIcone} aria-label="Baixar contrato"><Download size={16} {...ICONE} /></button>
-                  <button type="button" className={estilos.botaoDeIcone} data-perigo="true" aria-label="Excluir contrato" onClick={() => setExcluindo(selecionado)}><Trash2 size={16} {...ICONE} /></button>
+                  {pode.excluir ? <button type="button" className={estilos.botaoDeIcone} data-perigo="true" aria-label="Excluir contrato" onClick={() => setExcluindo(selecionado)}><Trash2 size={16} {...ICONE} /></button> : null}
                 </div>
               </div>
             </div>

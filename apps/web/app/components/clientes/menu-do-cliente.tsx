@@ -8,7 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/shadcn/popover";
 import styles from "./tela-de-clientes.module.css";
 
 /** Plugga/Menu de ações (Figma 343:276920) da linha de cliente: Ver ficha e Inativar/Ativar. */
-export function MenuDoCliente({ cliente, salvando, aoAbrir, aoMudarSituacao }: { cliente: ClientListItem; salvando: boolean; aoAbrir: () => void; aoMudarSituacao: () => void }) {
+export function MenuDoCliente({ cliente, salvando, podeEditar, aoAbrir, aoMudarSituacao }: { cliente: ClientListItem; salvando: boolean; podeEditar: boolean; aoAbrir: () => void; aoMudarSituacao: () => void }) {
   const [aberto, setAberto] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
 
@@ -34,11 +34,13 @@ export function MenuDoCliente({ cliente, salvando, aoAbrir, aoMudarSituacao }: {
         if (evento.key === "Tab") setAberto(false);
       }}>
       <button type="button" role="menuitem" className={styles.menuItem} onClick={() => escolher(aoAbrir)}><Eye size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />Ver ficha</button>
-      <span className={styles.menuDivisor} role="separator" />
-      <button type="button" role="menuitem" disabled={salvando} className={`${styles.menuItem} ${cliente.active ? styles.menuPerigo : ""}`} onClick={() => escolher(aoMudarSituacao)}>
-        {cliente.active ? <UserX size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /> : <UserCheck size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />}
-        {cliente.active ? "Inativar cliente" : "Ativar cliente"}
-      </button>
+      {podeEditar ? <>
+        <span className={styles.menuDivisor} role="separator" />
+        <button type="button" role="menuitem" disabled={salvando} className={`${styles.menuItem} ${cliente.active ? styles.menuPerigo : ""}`} onClick={() => escolher(aoMudarSituacao)}>
+          {cliente.active ? <UserX size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /> : <UserCheck size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />}
+          {cliente.active ? "Inativar cliente" : "Ativar cliente"}
+        </button>
+      </> : null}
     </PopoverContent>
   </Popover>;
 }

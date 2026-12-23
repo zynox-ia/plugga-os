@@ -12,6 +12,8 @@ import { GraficoDeGeracao } from "./projetos-grafico";
 import estilos from "./projetos-comum.module.css";
 import { hrefDoNegocio, useDadosComerciais, type ProjetoDoCliente } from "./projetos-dados";
 import type { PropsDaAba } from "./tipos";
+import { permissoesNoCrm } from "../../../lib/negocios";
+import { useSessionUser } from "../../../lib/use-session-user";
 
 const ICONE = { size: 14, strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
 const RAIO_DO_ANEL = 25.5;
@@ -88,13 +90,16 @@ function ResumoDeGeracao({ projetos }: { projetos: ProjetoDoCliente[] }) {
 export function AbaProjetos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
   const { dados, recarregar } = useDadosComerciais(cliente.id);
   const [novoAberto, setNovoAberto] = useState(false);
+  const { usuario } = useSessionUser();
+  const podeGravar = permissoesNoCrm(usuario?.acesso, "crm.pipelines").editar;
   const negociosAbertos = dados.estado === "pronto" ? dados.negocios.filter((negocio) => negocio.status === "open") : [];
 
   // Sempre habilitado, como no Figma: sem negócio em aberto o modal explica o motivo ao criar.
   useEffect(() => {
+    if (!podeGravar) return;
     definirAcaoDoCabecalho({ rotulo: "Novo projeto", icone: Plus, aoClicar: () => setNovoAberto(true) });
     return () => definirAcaoDoCabecalho(null);
-  }, [definirAcaoDoCabecalho]);
+  }, [definirAcaoDoCabecalho, podeGravar]);
 
   if (dados.estado === "carregando") {
     return <div className={estilos.aba} role="status" aria-label="Carregando projetos">

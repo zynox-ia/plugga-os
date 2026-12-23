@@ -8,6 +8,8 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } f
 import type { ClientDetail, ClientDuplicateCandidate, ClientOwner } from "@plugga/shared";
 
 import { documentoFormatado, enviar, hrefDaFicha, ROTULO_MOTIVO, ROTULO_TIPO } from "../lib/clientes";
+import { permissoesNoCrm } from "../lib/negocios";
+import { useSessionUser } from "../lib/use-session-user";
 import { COMPONENTE_DA_ABA } from "./clientes/ficha/abas";
 import estilos from "./clientes/ficha/casca-da-ficha.module.css";
 import { ABAS_DA_FICHA, type AcaoDoCabecalho, type IdDaAba } from "./clientes/ficha/tipos";
@@ -45,6 +47,10 @@ export function FichaCliente({
 }) {
   const router = useRouter();
   const id = useId();
+  const { usuario } = useSessionUser();
+  const pode = permissoesNoCrm(usuario?.acesso, "crm.clientes");
+  // O projeto do cliente é o do negócio (e a conta vai nos documentos dele): quem grava é o Pipelines.
+  const podeNoNegocio = permissoesNoCrm(usuario?.acesso, "crm.pipelines").editar;
   const [cliente, setCliente] = useState(inicial);
   const [aba, setAba] = useState<IdDaAba>("geral");
   const [erro, setErro] = useState<string | null>(null);
@@ -127,11 +133,11 @@ export function FichaCliente({
             <button type="button" className={`${estilos.botao} ${estilos.botaoPrimario}`} aria-label={acao.rotulo} title={acao.desabilitado ? acao.motivo : undefined} disabled={acao.desabilitado || ocupado} onClick={acao.aoClicar}>
               <acao.icone size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /><span className={estilos.rotuloDoBotao}>{acao.rotulo}</span>
             </button>
-          ) : (
+          ) : pode.editar ? (
             <button type="button" className={estilos.botao} aria-label="Editar" disabled={ocupado} onClick={editarPerfil}>
               <Pencil size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /><span className={estilos.rotuloDoBotao}>Editar</span>
             </button>
-          )}
+          ) : null}
           <Popover open={menuAberto} onOpenChange={setMenuAberto}>
             <PopoverTrigger asChild>
               <button type="button" className={`${estilos.botaoVidro} ${estilos.maisAcoes}`} aria-label="Mais ações do cliente" aria-haspopup="menu" aria-expanded={menuAberto} disabled={ocupado}><Ellipsis size={18} {...ICONE} /></button>
@@ -145,14 +151,16 @@ export function FichaCliente({
                 if (proximo >= 0) { evento.preventDefault(); itens[proximo]?.focus(); }
                 if (evento.key === "Tab") setMenuAberto(false);
               }}>
-              <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(editarPerfil)}><Pencil size={16} {...ICONE} />Editar cliente</button>
-              <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(() => setAba("projetos"))}><SolarPanel size={16} {...ICONE} />Novo projeto</button>
+              {pode.editar ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(editarPerfil)}><Pencil size={16} {...ICONE} />Editar cliente</button> : null}
+              {podeNoNegocio ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(() => setAba("projetos"))}><SolarPanel size={16} {...ICONE} />Novo projeto</button> : null}
               <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(() => setAba("propostas"))}><ClipboardList size={16} {...ICONE} />Nova proposta</button>
               <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(() => setExportando(true))}><Download size={16} {...ICONE} />Exportar dados</button>
-              <span className={estilos.menuDivisor} role="separator" />
-              {cliente.active
-                ? <button type="button" role="menuitem" className={`${estilos.menuItem} ${estilos.menuPerigo}`} onClick={escolher(() => setInativando(true))}><Archive size={16} {...ICONE} />Inativar cliente</button>
-                : <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(() => void mudarSituacao())}><ToggleRight size={16} {...ICONE} />Reativar cliente</button>}
+              {pode.editar ? <>
+                <span className={estilos.menuDivisor} role="separator" />
+                {cliente.active
+                  ? <button type="button" role="menuitem" className={`${estilos.menuItem} ${estilos.menuPerigo}`} onClick={escolher(() => setInativando(true))}><Archive size={16} {...ICONE} />Inativar cliente</button>
+                  : <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(() => void mudarSituacao())}><ToggleRight size={16} {...ICONE} />Reativar cliente</button>}
+              </> : null}
             </PopoverContent>
           </Popover>
           <FecharModal>{(fechar) => <button type="button" className={estilos.botaoVidro} aria-label="Fechar ficha" onClick={fechar}><X size={18} {...ICONE} /></button>}</FecharModal>
