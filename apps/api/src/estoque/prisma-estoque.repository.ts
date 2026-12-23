@@ -339,7 +339,7 @@ export class PrismaEstoqueRepository {
 
   async buscarClientes(busca: string): Promise<{ id: string; nome: string }[]> {
     const linhas = await this.prisma.comContexto((tx) => tx.$queryRaw<{ id: string; name: string }[]>`
-      SELECT id, name FROM plugga_security.clientes_para_compras(${busca}, NULL::uuid[])`);
+      SELECT id, name FROM plugga_security.clientes_para_compras(${busca}, NULL::uuid[]) LIMIT 50`);
     return linhas.map((l) => ({ id: l.id, nome: l.name }));
   }
 

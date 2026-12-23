@@ -201,7 +201,7 @@ export class PrismaEngenhariaRepository {
 
   async buscarClientes(busca: string): Promise<{ id: string; nome: string; ucs: { id: string; codigo: string; distribuidora: string }[] }[]> {
     return this.prisma.comContexto(async (tx) => {
-      const clientes = await tx.$queryRaw<{ id: string; name: string }[]>`SELECT id, name FROM plugga_security.clientes_para_engenharia(${busca}, NULL::uuid[])`;
+      const clientes = await tx.$queryRaw<{ id: string; name: string }[]>`SELECT id, name FROM plugga_security.clientes_para_engenharia(${busca}, NULL::uuid[]) LIMIT 50`;
       const ucs = await this.ucsDosClientes(tx, clientes.map((c) => c.id));
       return clientes.map((c) => ({
         id: c.id,

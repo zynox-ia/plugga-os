@@ -949,6 +949,15 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
       const nomes = await contexto("financeiro", (tx) => tx.$queryRaw<{ id: string }[]>`SELECT id FROM plugga_security.clientes_para_financeiro(NULL, ${[registros.get("a")!, registros.get("b")!, inativo.id]}::uuid[])`);
       expect(nomes.map((n) => n.id).sort()).toEqual([registros.get("a")!, registros.get("b")!].sort());
       expect(await contexto("pagar", (tx) => tx.$queryRaw<{ id: string }[]>`SELECT id FROM plugga_security.clientes_para_financeiro(NULL, ${[registros.get("a")!]}::uuid[])`)).toEqual([]);
+      // Mais de 50 clientes: todos voltam pelo id (senão a linha fica sem nome) e pela busca (senão a lista esconde registros).
+      const muitos = Array.from({ length: 60 }, (_, i) => ({ id: randomUUID(), name: `${marca}-muitos-${i}` }));
+      clientesExtras.push(...muitos.map((c) => c.id));
+      await root.client.createMany({ data: muitos });
+      const [porId, porNome] = await contexto("financeiro", (tx) => Promise.all([
+        tx.$queryRaw<{ id: string }[]>`SELECT id FROM plugga_security.clientes_para_financeiro(NULL, ${muitos.map((c) => c.id)}::uuid[])`,
+        tx.$queryRaw<{ id: string }[]>`SELECT id FROM plugga_security.clientes_para_financeiro(${`${marca}-muitos`}, NULL::uuid[])`,
+      ]));
+      expect([porId.length, porNome.length]).toEqual([60, 60]);
       // O diretório mostra quem criou o lançamento para quem tem Financeiro.
       expect(await contexto("conciliacao", (tx) => tx.user.findUnique({ where: { id: pagador.id }, select: { id: true } }))).toEqual({ id: pagador.id });
       // Fora do Financeiro e de Compras, quem só fez um marco de lançamento não aparece.

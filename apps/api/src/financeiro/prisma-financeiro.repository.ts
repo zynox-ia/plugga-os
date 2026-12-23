@@ -903,7 +903,7 @@ export class PrismaFinanceiroRepository {
   /** Busca de clientes para a cobrança: só id, nome e as UCs. */
   async buscarClientesComUcs(busca: string): Promise<{ id: string; nome: string; ucs: { id: string; codigo: string }[] }[]> {
     const linhas = await this.prisma.comContexto((tx) => tx.$queryRaw<{ id: string; name: string }[]>`
-      SELECT id, name FROM plugga_security.clientes_para_financeiro(${busca}, NULL::uuid[])`);
+      SELECT id, name FROM plugga_security.clientes_para_financeiro(${busca}, NULL::uuid[]) LIMIT 50`);
     const ucs = await this.ucsDosClientes(linhas.map((l) => l.id));
     return linhas.map((l) => ({ id: l.id, nome: l.name, ucs: ucs.get(l.id) ?? [] }));
   }
