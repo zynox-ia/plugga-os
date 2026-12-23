@@ -101,8 +101,8 @@ export function corpoDaEdicaoDoLancamento(l: Lancamento, depois: CamposDoNovoLan
     if (r.porCampo.valor) porCampo.valor = r.porCampo.valor;
     if (r.porCampo.motivo) porCampo.motivoDaCorrecao = r.porCampo.motivo;
     // O saldo que a pessoa vê vai junto: se mudou desde que a janela abriu, a API pede para atualizar. E o recebimento que ela
-    // corrige: com um só ativo é ele; com mais de um, a API responde que é preciso escolher.
-    const ativos = (l.baixas ?? []).filter((b) => b.tipo === "recebimento" && !b.estornada);
+    // corrige: com um só ativo é ele; com mais de um, a API responde que é preciso escolher. Em aberto não vai: o valor da janela é o cobrado.
+    const ativos = (l.etapa === "recebida" ? (l.baixas ?? []) : []).filter((b) => b.tipo === "recebimento" && !b.estornada);
     if (r.corpo) correcao = { acao: "corrigir_valor", valor: r.corpo.valor, motivo: r.corpo.motivo, ...(ativos.length === 1 ? { baixaId: ativos[0]!.id } : {}), ...(l.saldoEmAberto === undefined ? {} : { saldoEsperado: l.saldoEmAberto }) };
   }
   if (Object.keys(porCampo).length) return { corpo: {}, correcao: null, porCampo };

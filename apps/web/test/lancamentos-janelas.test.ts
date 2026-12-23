@@ -391,8 +391,8 @@ describe("correção pela edição: o saldo visto", () => {
 });
 
 describe("correção pela edição: o recebimento corrigido", () => {
-  const corrigir = (baixas: unknown[]) => {
-    const recebida = despesa({ tipo: "entrada", codigo: "CR-0001", etapa: "recebida", podeEditar: false, saldoEmAberto: "0.00", forma: null, favorecido: { tipo: "cliente", id: u(8), nome: "Cliente" }, acoesPermitidas: ["corrigir_valor"], baixas } as never);
+  const corrigir = (baixas: unknown[], etapa = "recebida") => {
+    const recebida = despesa({ tipo: "entrada", codigo: "CR-0001", etapa, podeEditar: false, saldoEmAberto: "0.00", forma: null, favorecido: { tipo: "cliente", id: u(8), nome: "Cliente" }, acoesPermitidas: ["corrigir_valor"], baixas } as never);
     return corpoDaEdicaoDoLancamento(recebida, { ...camposParaEdicao(recebida), valor: "8.000,00" }, permissoesDaEdicao(recebida, true), "Juros do atraso").correcao;
   };
   const baixa = (n: number, tipo = "recebimento", estornada: unknown = null) => ({ id: u(n), tipo, estornada });
@@ -402,5 +402,10 @@ describe("correção pela edição: o recebimento corrigido", () => {
   });
   it("com mais de um, não escolhe por ninguém", () => {
     assert.equal(corrigir([baixa(1), baixa(2)])?.baixaId, undefined);
+  });
+  it("recebida em parte: corrige o cobrado, não o recebimento", () => {
+    const c = corrigir([baixa(1)], "gerada");
+    assert.equal(c?.valor, "8000.00");
+    assert.equal(c?.baixaId, undefined);
   });
 });
