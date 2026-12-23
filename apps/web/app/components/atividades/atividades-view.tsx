@@ -5,7 +5,7 @@ import { CalendarClock, CircleCheck, Clock, List, ListChecks, Mail, Plus, Search
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import {
-  agruparPorMes, contarPorEstado, estaEncerrada, FILTROS_INICIAIS, filtrarAtividades, ordenarAgenda, ordenarPorPrazo, paginar, rotuloDosMeses,
+  agruparPorMes, contarPorEstado, estaEncerrada, FILTROS_INICIAIS, filtrarAtividades, opcoesDeAlvoDaTarefa, ordenarAgenda, ordenarPorPrazo, paginar, rotuloDosMeses,
   type FiltrosDaAgenda, type SegmentoDaAgenda, type VisaoDaAgenda,
 } from "./agenda-de-atividades";
 import estilos from "./atividades.module.css";
@@ -13,6 +13,7 @@ import { CalendarioDeAtividades } from "./calendario-de-atividades";
 import { CancelarAtividadePopup } from "./cancelar-atividade-popup";
 import { DesempenhoDaEquipe } from "./desempenho-da-equipe";
 import { NegociosParadosPopup } from "./negocios-parados-popup";
+import { NovaTarefaDaAgenda } from "./nova-tarefa-da-agenda";
 import { ConcluirAtividadePopup } from "./concluir-atividade-popup";
 import { DetalhesDaAtividadeModal } from "./detalhes-da-atividade-modal";
 import { EditarAtividadeModal } from "./editar-atividade-modal";
@@ -61,9 +62,10 @@ const SEGMENTOS_DO_CALENDARIO: Segmento[] = [
  * dos negócios, clientes e pessoas lidos no servidor. Busca, filtros e páginas
  * rodam no cliente sobre a lista inteira carregada.
  */
-export function AtividadesView({ negocios, clientes, pessoas, visaoInicial, abrirInicial = null }: {
+export function AtividadesView({ negocios, clientes, clientesInativos = [], pessoas, visaoInicial, abrirInicial = null }: {
   negocios: Record<string, NegocioDaAgenda>;
   clientes: Record<string, string>;
+  clientesInativos?: string[];
   pessoas: PipelinePerson[];
   visaoInicial: VisaoDaAgenda;
   /** Os modais 10C e 10I não têm ponto de entrada no Figma: abrem por ?filtros=1 e ?parados=1 até o desenho definir. */
@@ -77,10 +79,11 @@ export function AtividadesView({ negocios, clientes, pessoas, visaoInicial, abri
   const [agora, setAgora] = useState(() => new Date());
   const [dialogo, setDialogo] = useState<{ tipo: TipoDeDialogo; id: string } | null>(null);
   const [filtrando, setFiltrando] = useState(abrirInicial === "filtros");
-  const [indisponivel, setIndisponivel] = useState<string | null>(null);
+  const [criando, setCriando] = useState(false);
   const [vendoParados, setVendoParados] = useState(abrirInicial === "parados");
   const pequena = useTelaPequena();
   const calendario = visaoInicial === "calendario";
+  const podeCriarEm = { deal: permissoesNasAtividades(usuario?.acesso, "deal").criar, client: permissoesNasAtividades(usuario?.acesso, "client").criar };
 
   useEffect(() => { const relogio = setInterval(() => setAgora(new Date()), 60_000); return () => clearInterval(relogio); }, []);
 
@@ -147,7 +150,7 @@ export function AtividadesView({ negocios, clientes, pessoas, visaoInicial, abri
             <Search size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
             <input type="search" aria-label="Buscar atividade ou negócio" placeholder={pequena ? "Buscar atividade…" : "Buscar atividade ou negócio…"} value={filtros.busca} onChange={(evento) => alterarFiltros({ busca: evento.target.value })} />
           </label>
-          <button type="button" className={estilos.novaTarefa} onClick={() => setIndisponivel("Não foi possível abrir a nova tarefa: o formulário ainda não está disponível.")}><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Nova tarefa</button>
+          {podeCriarEm.deal || podeCriarEm.client ? <button type="button" className={estilos.novaTarefa} onClick={() => { controle.limparErro(); setCriando(true); }}><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Nova tarefa</button> : null}
         </div>
       </header>
 
@@ -168,10 +171,6 @@ export function AtividadesView({ negocios, clientes, pessoas, visaoInicial, abri
           <SeletorDeResponsavel opcoes={opcoesDeResponsavel} total={doEscopo.length} valor={filtros.responsavelId} aoEscolher={(responsavelId) => alterarFiltros({ responsavelId })} />
         </div>
       </div>
-
-      {indisponivel ? (
-        <div className={estilos.avisoCondicional} role="alert"><span>{indisponivel}</span><button type="button" onClick={() => setIndisponivel(null)}>Fechar</button></div>
-      ) : null}
 
       {controle.carregando ? (
         <div className={estilos.aviso} role="status"><CalendarClock size={26} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /><h2>Carregando atividades…</h2></div>
@@ -198,6 +197,9 @@ export function AtividadesView({ negocios, clientes, pessoas, visaoInicial, abri
 
       {!calendario && !controle.carregando && !controle.erroDeCarga ? <DesempenhoDaEquipe atividades={doEscopo} agora={agora} nomeDaPessoa={nomeDaPessoa} /> : null}
 
+      {criando ? <NovaTarefaDaAgenda opcoes={opcoesDeAlvoDaTarefa(negocios, clientes, clientesInativos, podeCriarEm)} pessoas={pessoas}
+        ownerId={pessoas.some((pessoa) => pessoa.id === usuario?.id) ? usuario!.id : ""} salvando={controle.salvando} erro={controle.erro}
+        aoCriar={async (dados) => (await controle.criar(dados)) !== null} aoFechar={() => { controle.limparErro(); setCriando(false); }} /> : null}
       {filtrando ? <FiltrosDeAtividadesModal filtros={filtros} responsaveis={opcoesDeResponsavel} aoAplicar={alterarFiltros} aoFechar={() => setFiltrando(false)} /> : null}
       {aberta && dialogo?.tipo === "detalhes" ? (
         <DetalhesDaAtividadeModal atividade={aberta} podeEditar={podeEditar(aberta)} agora={agora} nomeDoAlvo={nomeDoAlvo(aberta)} hrefDoNegocio={hrefDoNegocio(aberta)} nomeDaPessoa={nomeOpcional}

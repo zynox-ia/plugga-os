@@ -141,11 +141,15 @@ test("calendário agrupa por mês e no celular a lista usa o menu de ações", a
   await expect(page.getByRole("dialog", { name: TITULO_ATRASADA })).toBeVisible();
 });
 
-test("desempenho da equipe e Nova tarefa sem formulário", async ({ page }) => {
+test("desempenho da equipe e Nova tarefa", async ({ page }) => {
   await buscar(page, TITULO_ATRASADA);
-  // O Figma desenha o botão, mas não o formulário: o clique avisa em vez de abrir nada.
+  // O formulário é o da ficha do lead, com a escolha do lead ou cliente.
   await page.getByRole("button", { name: "Nova tarefa" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "o formulário ainda não está disponível" })).toBeVisible();
+  const nova = page.getByRole("dialog", { name: "Nova tarefa" });
+  await nova.getByRole("button", { name: "Criar tarefa" }).click();
+  await expect(nova.getByText("Escolha o lead ou o cliente.")).toBeVisible();
+  await nova.getByRole("button", { name: "Fechar" }).click();
+  await expect(nova).toBeHidden();
   const desempenho = page.getByRole("region", { name: "Desempenho da equipe" });
   await expect(desempenho.getByRole("article", { name: "Atividades por responsável" })).toBeVisible();
   await expect(desempenho.getByRole("article", { name: "Entregas no prazo" })).toBeVisible();

@@ -2,7 +2,7 @@
 
 import type { Activity, PipelinePerson } from "@plugga/shared";
 import { CalendarDays, Flag, ListTodo, MapPin, Mail, Phone, Plus, Save, Users } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { horarioDaPessoa, instanteDaPessoa, validarHorarioDaAtividade, type DadosAgendamento, type DadosDoFormulario } from "../../lib/agendamento-atividade";
 import type { ErroDoFormulario } from "../../lib/clientes";
 import { DIA_INVALIDO, SeletorDePessoa, SeletorDaTarefa, PrazoDaTarefa, type OpcaoDaTarefa } from "./campos-da-atividade";
@@ -101,7 +101,9 @@ export function CamposAgendamento({ dados, aoAlterar, pessoas, erros, base, edit
   </fieldset>;
 }
 
-export function AgendamentoAtividadeModal({ atividade, pessoas, ownerId, salvando, erro, aoSalvar, aoAlterarRascunho, aoFechar }: {
+export function AgendamentoAtividadeModal({ atividade, pessoas, ownerId, salvando, erro, aoSalvar, aoAlterarRascunho, aoFechar, antes, validarAntes }: {
+  /** Campo que vem antes dos da tarefa (a agenda escolhe o lead ou cliente) e a sua conferência, junto das outras. */
+  antes?: ReactNode; validarAntes?: () => boolean;
   atividade?: Activity; pessoas: PipelinePerson[]; ownerId: string; salvando: boolean; erro: ErroDoFormulario | null;
   aoSalvar: (dados: DadosAgendamento, requestId: string) => Promise<boolean>; aoFechar: () => void;
   aoAlterarRascunho: (alterado: boolean) => void;
@@ -118,9 +120,11 @@ export function AgendamentoAtividadeModal({ atividade, pessoas, ownerId, salvand
     rodape={<RodapeDaAtividade rotulo={salvando ? "Salvando…" : atividade ? "Salvar tarefa" : "Criar tarefa"} icone={atividade ? Save : Plus} ocupado={salvando} />}
     aoEnviar={async () => {
       const validacao = validarAgendamento(dados, pessoas); setErros(validacao);
-      if (!Object.keys(validacao).length && await aoSalvar(agendamentoParaEnvio(dados), requestId)) aoFechar();
+      const antesOk = validarAntes?.() ?? true;
+      if (antesOk && !Object.keys(validacao).length && await aoSalvar(agendamentoParaEnvio(dados), requestId)) aoFechar();
     }}>
     {erro ? <p className={estilos.alerta} role="alert">{erro.mensagem}{erro.codigo === "CONFLITO_ESTADO" ? " Feche este formulário e recarregue as tarefas para conferir a versão atual." : ""}</p> : null}
+    {antes}
     <CamposAgendamento dados={dados} aoAlterar={setDados} pessoas={pessoas} erros={{ ...erro?.porCampo, ...erros }} editando={!!atividade} base={inicial}
       agendaFixa={atividade?.origin === "process"} bloqueado={salvando} />
   </ModalDaAtividade>;

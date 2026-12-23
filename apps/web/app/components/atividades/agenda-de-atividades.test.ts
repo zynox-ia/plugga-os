@@ -4,7 +4,7 @@ import type { Activity } from "@plugga/shared";
 import {
   atividadesPorResponsavel, concluidasPorSemana, entregasNoPrazo, proximoDiaUtil, TIPOS_DO_FIGMA,
   FILTROS_INICIAIS, agruparPorMes, atrasoPorExtenso, contarPorEstado, duracaoPorExtenso, estadoDaAtividade, eventosDoHistorico,
-  filtrarAtividades, inicioRelativo, ordenarAgenda, ordenarPorPrazo, paginar, prazoCurto, rotuloDosMeses,
+  filtrarAtividades, inicioRelativo, ordenarAgenda, ordenarPorPrazo, paginar, prazoCurto, rotuloDosMeses, alvoDaOpcao, opcoesDeAlvoDaTarefa,
 } from "./agenda-de-atividades.ts";
 
 const AGORA = new Date("2026-12-18T13:00:00.000Z"); // 09:00 em Manaus (UTC-4)
@@ -154,4 +154,16 @@ test("10I agenda no próximo dia útil, das 9h às 18h de Manaus", () => {
   // 18/12/2026 é sexta: o próximo dia útil é segunda, 21/12.
   assert.deepEqual(proximoDiaUtil(AGORA), { startsAt: "2026-12-21T13:00:00.000Z", dueAt: "2026-12-21T22:00:00.000Z" });
   assert.equal(proximoDiaUtil(new Date("2026-12-22T13:00:00Z")).startsAt, "2026-12-23T13:00:00.000Z");
+});
+
+test("nova tarefa: só oferece o alvo que a pessoa pode criar, com lead aberto e cliente ativo", () => {
+  const negocios = { d2: { titulo: "Zeta", etapa: "Contato", aberto: true }, d1: { titulo: "Alfa", etapa: "Visita", aberto: true }, d3: { titulo: "Perdido", etapa: "Visita", aberto: false } };
+  const clientes = { c1: "Mercado Sintético", c2: "Cliente Parado" };
+  const todas = opcoesDeAlvoDaTarefa(negocios, clientes, ["c2"], { deal: true, client: true });
+  assert.deepEqual(todas.map((opcao) => [opcao.grupo, opcao.value, opcao.label]), [["Leads", "deal:d1", "Alfa"], ["Leads", "deal:d2", "Zeta"], ["Clientes", "client:c1", "Mercado Sintético"]]);
+  assert.deepEqual(opcoesDeAlvoDaTarefa(negocios, clientes, [], { deal: false, client: true }).map((opcao) => opcao.value), ["client:c2", "client:c1"]);
+  assert.deepEqual(opcoesDeAlvoDaTarefa(negocios, clientes, [], { deal: false, client: false }), []);
+  assert.deepEqual(alvoDaOpcao("deal:d1"), { kind: "deal", dealId: "d1" });
+  assert.deepEqual(alvoDaOpcao("client:c1"), { kind: "client", clientId: "c1" });
+  assert.equal(alvoDaOpcao(""), null);
 });

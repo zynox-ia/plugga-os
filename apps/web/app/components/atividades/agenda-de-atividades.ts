@@ -295,3 +295,22 @@ export function proximoDiaUtil(agora: Date): { startsAt: string; dueAt: string }
   const instante = (hora: string) => instanteNoFuso(`${chaveDoDia(dia)}T${hora}`).toISOString();
   return { startsAt: instante("09:00"), dueAt: instante("18:00") };
 }
+
+/** "Nova tarefa" da agenda: os leads abertos e os clientes ativos em que a pessoa pode criar atividade. */
+export function opcoesDeAlvoDaTarefa(
+  negocios: Record<string, { titulo: string; etapa: string; aberto: boolean }>, clientes: Record<string, string>, inativos: readonly string[],
+  pode: { deal: boolean; client: boolean },
+): { value: string; label: string; description?: string; grupo: string }[] {
+  const porNome = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label, "pt-BR");
+  const leads = pode.deal ? Object.entries(negocios).filter(([, negocio]) => negocio.aberto)
+    .map(([id, negocio]) => ({ value: `deal:${id}`, label: negocio.titulo, description: negocio.etapa, grupo: "Leads" })).sort(porNome) : [];
+  const fichas = pode.client ? Object.entries(clientes).filter(([id]) => !inativos.includes(id))
+    .map(([id, nome]) => ({ value: `client:${id}`, label: nome, grupo: "Clientes" })).sort(porNome) : [];
+  return [...leads, ...fichas];
+}
+
+export function alvoDaOpcao(valor: string): Activity["target"] | null {
+  const [tipo, id] = valor.split(":");
+  if (!id) return null;
+  return tipo === "deal" ? { kind: "deal", dealId: id } : { kind: "client", clientId: id };
+}

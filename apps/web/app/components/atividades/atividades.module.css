@@ -794,5 +794,3 @@
 .novaTarefa:hover { filter: brightness(0.88); }
 .novaTarefa:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
-.avisoCondicional { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 12px; color: #b42318; background: #fdecea; font-size: 13px; line-height: 15.6px; }
-.avisoCondicional button { padding: 0; border: 0; color: #b42318; background: transparent; font-size: 13px; font-weight: 600; cursor: pointer; }

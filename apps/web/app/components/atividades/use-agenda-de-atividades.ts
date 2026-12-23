@@ -2,9 +2,10 @@
 
 import {
   activityHistoryResponseSchema, listActivitiesResponseSchema,
-  type Activity, type ActivityHistoryEntry, type CompleteActivityResponse, type CreateActivitiesBatchRequest, type CreateActivitiesBatchResponse, type UpdateActivityRequest,
+  type Activity, type ActivityHistoryEntry, type CreateActivityRequest, type CompleteActivityResponse, type CreateActivitiesBatchRequest, type CreateActivitiesBatchResponse, type UpdateActivityRequest,
 } from "@plugga/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { DadosAgendamento } from "../../lib/agendamento-atividade";
 import { enviar, lerErro, type ErroDoFormulario } from "../../lib/clientes";
 
 export type EscopoDaAgenda = "team" | "mine";
@@ -93,6 +94,11 @@ export function useAgendaDeAtividades() {
     atividades, escopo, carregando, erroDeCarga, salvando, erro,
     recarregar: () => { if (!pendente.current) setRevisao((valor) => valor + 1); },
     limparErro: () => setErro(null),
+    async criar(dados: Omit<CreateActivityRequest, keyof DadosAgendamento> & DadosAgendamento) {
+      const criada = await executar<Activity>("/api/atividades", "POST", dados);
+      if (criada) aplicar([criada]);
+      return criada;
+    },
     async atualizar(atividade: Activity, dados: Omit<UpdateActivityRequest, "version">) {
       const atualizada = await executar<Activity>(`/api/atividades/${atividade.id}`, "PATCH", { ...dados, version: atividade.version });
       if (atualizada) aplicar([atualizada]);

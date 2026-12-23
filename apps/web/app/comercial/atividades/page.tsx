@@ -35,6 +35,7 @@ export default async function AtividadesPage({ searchParams }: { searchParams: P
       <AtividadesView
         negocios={negocios}
         clientes={nomesDeClientes}
+        clientesInativos={clientes.ok ? clientes.dados.items.filter((cliente) => !cliente.active).map((cliente) => cliente.id) : []}
         pessoas={resultado.dados.responsaveis}
         visaoInicial={visao === "calendario" ? "calendario" : "agenda"}
         abrirInicial={filtros === "1" ? "filtros" : parados === "1" ? "parados" : null}
