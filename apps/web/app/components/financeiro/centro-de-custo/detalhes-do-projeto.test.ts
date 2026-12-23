@@ -99,6 +99,14 @@ test("a faixa das entradas soma recebido e a receber e ignora a cancelada", () =
   assert.deepEqual(f, { recebido: 19300000, aReceber: 3200000, contrato: 22500000 });
 });
 
+test("a faixa das entradas conta a parcial no recebido e não some com o desconto do contrato", () => {
+  const parcial = { ...entrada(1, "600.00", "a_receber", "2026-12-30"), recebido: "400.00", abatido: "0.00" };
+  assert.deepEqual(faixaDeEntradas([parcial]), { recebido: 40000, aReceber: 60000, contrato: 100000 });
+  // Com desconto ou imposto retido, o recebido é só o dinheiro que entrou.
+  const comDesconto = { ...entrada(2, "950.00", "recebida", "2026-09-30"), recebido: "950.00", abatido: "50.00" };
+  assert.deepEqual(faixaDeEntradas([parcial, comDesconto]), { recebido: 135000, aReceber: 60000, contrato: 200000 });
+});
+
 test("a faixa das saídas soma por grupo, só os grupos com valor, e separa o pago", () => {
   const f = faixaDeSaidas([
     saida(1, "153000.00", "paga", "2026-11-20", "material"),
