@@ -34,7 +34,7 @@ import { enviar, type ErroDoFormulario } from "../../lib/clientes";
 import { EMPRESAS_POR_ID } from "../../lib/organizacao";
 import { FecharModal, Modal } from "../modal";
 import { buscarPossiveisDuplicidades } from "../../lib/duplicidade-de-lead";
-import { ehRetorno, etapasAnteriores } from "../../lib/processo-solar";
+import { ehRetorno, etapasAnteriores, processoSolarAtivo } from "../../lib/processo-solar";
 import { PossivelDuplicidade, type CoincidenciaDeLead } from "./possivel-duplicidade";
 import { RetornarEtapaModal } from "./retornar-etapa-solar";
 import { CaixaDeTexto, Campo, Icone, mascaraDocumento, mascaraTelefone, PessoaDoSeletor, Seletor } from "./campos-do-lead";
@@ -487,7 +487,7 @@ function FormularioLeadModal({
       </div>
     </Modal>
     {pedindoMotivo && negocioInicial ? (
-      <RetornarEtapaModal etapas={etapasAnteriores(pipeline, negocioInicial.stageId)} etapaDestinoId={etapaId}
+      <RetornarEtapaModal etapas={etapasAnteriores(pipeline, negocioInicial.stageId)} etapaDestinoId={etapaId} comProcesso={processoSolarAtivo(pipeline)}
         aoFechar={() => setPedindoMotivo(false)}
         aoConfirmar={async (destino, motivo) => {
           // O destino pode mudar no pop-up; o salvamento usa o que foi escolhido nele.
