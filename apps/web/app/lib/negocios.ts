@@ -36,6 +36,12 @@ export function responsaveisDaAtividade<T extends { id: string }>(acesso: Acesso
   return gestao ? [...pessoas] : pessoas.filter((pessoa) => pessoa.id === usuarioId || pessoa.id === atualId);
 }
 
+/** Quem a API deixa arquivar o documento do lead: quem enviou ou a gestão do CRM, sempre com edição no Pipelines. */
+export function podeArquivarDocumento(acesso: Acesso | undefined, usuarioId: string | undefined, documento: { uploadedBy: { id: string } | null }): boolean {
+  return !!acesso && podeNoRecurso(acesso, "crm.pipelines", "editar")
+    && (documento.uploadedBy?.id === usuarioId || alcancaDepartamento(acesso, "crm", "gerente"));
+}
+
 export type PermissoesNoCrm = { criar: boolean; editar: boolean; excluir: boolean };
 
 /** O que a API aceita desta pessoa no recurso; quem só lê não recebe botão que terminaria em 403. */

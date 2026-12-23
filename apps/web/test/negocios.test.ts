@@ -12,6 +12,7 @@ import {
   hrefDaVisao,
   negocioConvertido,
   ordenar,
+  podeArquivarDocumento,
   podeAtribuirLead,
   responsaveisDaAtividade,
   somaDosValores,
@@ -187,4 +188,15 @@ it("tarefa: membro só oferece a si (e mantém o responsável atual); gestão do
   assert.deepEqual(ids(responsaveisDaAtividade(acesso("gerente", ["crm.pipelines"]), "deal", pessoas, "eu")), ["eu", "outra", "atual"]);
   assert.deepEqual(ids(responsaveisDaAtividade(acesso("gerente", ["crm.pipelines"]), "client", pessoas, "eu")), ["eu"]);
   assert.deepEqual(ids(responsaveisDaAtividade({ plataforma: "admin", departamentos: [] }, "client", pessoas, "eu")), ["eu", "outra", "atual"]);
+});
+
+it("documento: exclui quem enviou, ou a gestão do CRM; sempre com edição no Pipelines", () => {
+  const documento = { uploadedBy: { id: "autor", name: "Autor sintético" } };
+  const acesso = (nivel: "leitura" | "membro" | "gerente") => ({ plataforma: null, departamentos: [{ departamento: "crm" as const, nivel, telas: ["crm.pipelines" as const] }] });
+  assert.equal(podeArquivarDocumento(acesso("membro"), "autor", documento), true);
+  assert.equal(podeArquivarDocumento(acesso("membro"), "outra", documento), false);
+  assert.equal(podeArquivarDocumento(acesso("gerente"), "outra", documento), true);
+  assert.equal(podeArquivarDocumento(acesso("leitura"), "autor", documento), false);
+  assert.equal(podeArquivarDocumento({ plataforma: "admin", departamentos: [] }, "outra", documento), true);
+  assert.equal(podeArquivarDocumento(undefined, undefined, documento), false);
 });

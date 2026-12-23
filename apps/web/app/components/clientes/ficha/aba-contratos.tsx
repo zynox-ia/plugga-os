@@ -11,6 +11,7 @@ import { useContratosDoCliente } from "./contratos-dados";
 import {
   dataOuTraco, estaAssinado, etapasDaAssinatura, linhaDeSituacao, paraTela, resumoDosContratos, SEM_DADO, SITUACAO_DO_CONTRATO, valorDoContrato,
   type ContratoDaTela,
+  podeExcluirContrato,
 } from "./contratos-situacao";
 import { NovoContratoModal } from "./novo-contrato-modal";
 import type { PropsDaAba } from "./tipos";
@@ -137,7 +138,7 @@ export function AbaContratos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
               <div className={estilos.detalheSituacao}>
                 <Selo status={selecionado.status} />
                 <div className={estilos.detalheAcoes}>
-                  {pode.excluir ? <button type="button" className={estilos.botaoDeIcone} data-perigo="true" aria-label="Excluir contrato" onClick={() => setExcluindo(selecionado)}><Trash2 size={16} {...ICONE} /></button> : null}
+                  {podeExcluirContrato(selecionado, pode) ? <button type="button" className={estilos.botaoDeIcone} data-perigo="true" aria-label="Excluir contrato" onClick={() => setExcluindo(selecionado)}><Trash2 size={16} {...ICONE} /></button> : null}
                 </div>
               </div>
             </div>

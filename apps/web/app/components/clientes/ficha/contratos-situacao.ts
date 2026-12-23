@@ -145,3 +145,8 @@ export function vigenciaDoContrato(contrato: Pick<ContractSummary, "startsAt" | 
   if (fim) return `Até ${fim}`;
   return "Vigência a definir";
 }
+
+/** A API só exclui rascunho: o que já foi enviado para assinatura fica. */
+export function podeExcluirContrato(contrato: { status: ContractStatus }, pode: { excluir: boolean }): boolean {
+  return pode.excluir && contrato.status === "rascunho";
+}

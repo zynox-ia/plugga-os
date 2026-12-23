@@ -25,7 +25,7 @@ import { ExcluirDocumentoPopup } from "./documentos-excluir-popup";
 import { VisualizarDocumentoModal } from "./documentos-visualizar-modal";
 import estilos from "./documentos.module.css";
 import type { PropsDaAba } from "./tipos";
-import { permissoesNoCrm } from "../../../lib/negocios";
+import { permissoesNoCrm, podeArquivarDocumento } from "../../../lib/negocios";
 import { useSessionUser } from "../../../lib/use-session-user";
 
 const ICONE = { strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
@@ -58,6 +58,7 @@ export function AbaDocumentos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
   const { usuario } = useSessionUser();
   // O documento do cliente é o do negócio: enviar e arquivar pedem a edição no Pipelines.
   const podeGravar = permissoesNoCrm(usuario?.acesso, "crm.pipelines").editar;
+  const podeExcluir = (documento: DocumentoDoCliente) => podeArquivarDocumento(usuario?.acesso, usuario?.id, documento);
   useEffect(() => {
     const controle = new AbortController();
     setNegocios(null);
@@ -155,7 +156,7 @@ export function AbaDocumentos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
                 <div className={estilos.acoes}>
                   <button type="button" className={estilos.acao} aria-label={`Visualizar ${d.originalName}`} onClick={() => setVisualizando(d.id)}><Eye size={16} {...ICONE} /></button>
                   <a className={estilos.acao} href={enderecoDoDocumento(d, "download")} download={d.originalName} aria-label={`Baixar ${d.originalName}`}><Download size={16} {...ICONE} /></a>
-                  {podeGravar ? <button type="button" className={`${estilos.acao} ${estilos.excluir}`} aria-label={`Excluir ${d.originalName}`} onClick={() => pedirExclusao(d)}><Trash2 size={16} {...ICONE} /></button> : null}
+                  {podeExcluir(d) ? <button type="button" className={`${estilos.acao} ${estilos.excluir}`} aria-label={`Excluir ${d.originalName}`} onClick={() => pedirExclusao(d)}><Trash2 size={16} {...ICONE} /></button> : null}
                 </div>
                 <MenuDeAcoes
                   rotulo={`Ações de ${d.originalName}`}
@@ -164,7 +165,7 @@ export function AbaDocumentos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
                   itens={[
                     { rotulo: "Visualizar", icone: Eye, aoEscolher: () => setVisualizando(d.id) },
                     { rotulo: "Baixar", icone: Download, aoEscolher: () => { const a = document.createElement("a"); a.href = enderecoDoDocumento(d, "download"); a.download = d.originalName; a.click(); } },
-                    ...(podeGravar ? [{ rotulo: "Excluir", icone: Trash2, aoEscolher: () => pedirExclusao(d), perigo: true, divisorAntes: true }] : []),
+                    ...(podeExcluir(d) ? [{ rotulo: "Excluir", icone: Trash2, aoEscolher: () => pedirExclusao(d), perigo: true, divisorAntes: true }] : []),
                   ]}
                 />
               </li>;
@@ -174,7 +175,7 @@ export function AbaDocumentos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
       </>}
 
       {anexando ? <AnexarDocumentoModal negocios={negocios} aoAnexar={aoAnexar} aoFechar={() => setAnexando(false)} /> : null}
-      {aberto ? <VisualizarDocumentoModal documento={aberto} aoExcluir={podeGravar ? () => pedirExclusao(aberto) : undefined} aoFechar={() => setVisualizando(null)} /> : null}
+      {aberto ? <VisualizarDocumentoModal documento={aberto} aoExcluir={podeExcluir(aberto) ? () => pedirExclusao(aberto) : undefined} aoFechar={() => setVisualizando(null)} /> : null}
       {excluindo ? <ExcluirDocumentoPopup documento={excluindo} ocupado={excluindoOcupado} erro={erroDaExclusao} aoVoltar={() => setExcluindo(null)} aoConfirmar={() => void confirmarExclusao()} /> : null}
     </div>
   );

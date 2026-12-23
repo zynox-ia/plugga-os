@@ -14,6 +14,8 @@ import { OPCOES_CATEGORIAS_DOCUMENTOS } from "./opcoes-categorias-documentos";
 import { VisualizacaoDocumentoModal } from "./visualizacao-documento-modal";
 import estilos from "./documentos-da-ficha.module.css";
 import modal from "./modal-da-ficha.module.css";
+import { podeArquivarDocumento } from "../../lib/negocios";
+import { useSessionUser } from "../../lib/use-session-user";
 
 const ICONE = { strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
 type Edicao = { id: string; nome: string; categoria: LeadDocumentCategory };
@@ -113,6 +115,9 @@ export function DocumentosDoLead({ id, ativo, aoRascunho, aoOcupar, aoAtualizar,
   const [arquivos, setArquivos] = useState<File[] | null>(null);
   const [filaSuja, setFilaSuja] = useState(false);
   const [visualizando, setVisualizando] = useState<LeadDocument | null>(null);
+  const { usuario } = useSessionUser();
+  // Editar no Pipelines não basta para arquivar: a API pede quem enviou ou a gestão.
+  const podeExcluir = (documento: LeadDocument) => podeEditar && podeArquivarDocumento(usuario?.acesso, usuario?.id, documento);
   const [excluindo, setExcluindo] = useState<LeadDocument | null>(null);
   const [erroExclusao, setErroExclusao] = useState<string | null>(null);
   const [edicao, setEdicao] = useState<Edicao | null>(null);
@@ -206,9 +211,9 @@ export function DocumentosDoLead({ id, ativo, aoRascunho, aoOcupar, aoAtualizar,
           </div>
           <div className={estilos.acoes}>
             <button type="button" className={estilos.botaoVidro} aria-label={`Visualizar ${documento.originalName}`} disabled={ocupado || !!edicao} onClick={() => setVisualizando(documento)}><Eye size={18} {...ICONE} /></button>
-            {podeEditar ? <button type="button" className={estilos.botaoVidro} aria-label={`Arquivar ${documento.originalName}`} disabled={ocupado || !!edicao} onClick={() => { setErroExclusao(null); setExcluindo(documento); }}><Trash2 size={18} {...ICONE} /></button> : null}
+            {podeExcluir(documento) ? <button type="button" className={estilos.botaoVidro} aria-label={`Arquivar ${documento.originalName}`} disabled={ocupado || !!edicao} onClick={() => { setErroExclusao(null); setExcluindo(documento); }}><Trash2 size={18} {...ICONE} /></button> : null}
             <a className={estilos.botaoVidro} href={`/api/leads/${id}/documentos/${documento.id}/download`} download={documento.originalName} aria-label={`Baixar ${documento.originalName}`}><Download size={18} {...ICONE} /></a>
-            <MenuDoDocumento documento={documento} leadId={id} desabilitado={ocupado || !!edicao} aoVer={() => setVisualizando(documento)} aoEditar={podeEditar ? () => setEdicao({ id: documento.id, nome: documento.originalName, categoria: documento.category }) : undefined} aoArquivar={podeEditar ? () => { setErroExclusao(null); setExcluindo(documento); } : undefined} />
+            <MenuDoDocumento documento={documento} leadId={id} desabilitado={ocupado || !!edicao} aoVer={() => setVisualizando(documento)} aoEditar={podeEditar ? () => setEdicao({ id: documento.id, nome: documento.originalName, categoria: documento.category }) : undefined} aoArquivar={podeExcluir(documento) ? () => { setErroExclusao(null); setExcluindo(documento); } : undefined} />
           </div>
         </article>)}
       </div>
