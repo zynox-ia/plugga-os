@@ -50,15 +50,15 @@
 .seletor button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 6px 12px; border: 1px solid transparent; border-radius: 8px; color: #596e6e; background: transparent; font-size: 14px; font-weight: 400; line-height: 20px; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
 .seletor button:hover { color: #003333; }
 .seletor button[aria-selected="true"] { border-color: #cadcdb; color: #003333; background: #ffffff; box-shadow: 0 1px 2px rgba(0, 20, 20, 0.06); }
-.filtros { display: flex; align-items: center; gap: 12px; }
+.filtros { display: flex; align-items: center; gap: 12px; min-width: 0; }
 
 .gatilho { display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; height: 40px; padding: 0 12px 0 14px; border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 12px; color: #003333; background: rgba(255, 255, 255, 0.62); font-size: 14px; font-weight: 400; line-height: 20px; white-space: nowrap; cursor: pointer; transition: background-color 140ms ease; }
 .gatilho:hover { background: #ffffff; }
 .gatilho strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
 .gatilho small { color: #596e6e; font-size: 14px; font-weight: 400; }
 .gatilho > svg:last-child { margin-left: auto; color: #003333; }
-.empresaDoFiltro { width: 312px; }
-.mesDoFiltro { width: 208px; padding: 0 12px; }
+.empresaDoFiltro { flex: 0 1 312px; min-width: 0; overflow: hidden; }
+.mesDoFiltro { flex: none; width: 208px; padding: 0 12px; }
 .mesDoFiltro strong { flex: 1 1 auto; text-align: left; }
 .ponto { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #00af88; }
 
@@ -123,6 +123,12 @@
 .avisoErro { color: #b42318; background: #fdecea; }
 .avisoAlerta { color: #8a5200; background: #fff5e5; }
 
+/* ---------- Janela estreita no computador ---------- */
+
+@media (min-width: 961px) and (max-width: 1199px) {
+  .empresaDoFiltro small { display: none; }
+}
+
 /* ---------- Celular (Figma 05A, 05B e 05C mobile) ---------- */
 
 @media (max-width: 960px) {
@@ -135,7 +141,7 @@
   .seletor { display: flex; }
   .seletor button { flex: 1 1 0; justify-content: center; }
   .filtros { flex-direction: column; align-items: stretch; gap: 12px; }
-  .empresaDoFiltro, .mesDoFiltro { width: auto; }
+  .empresaDoFiltro, .mesDoFiltro { flex: none; width: auto; }
   .empresaDoFiltro small { display: none; }
   .lados { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .lado { padding: 16px; gap: 14px; }

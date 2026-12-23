@@ -37,6 +37,17 @@
 .valor[data-lado="entrada"] { color: #003333; }
 .acoes { display: flex; align-items: center; justify-content: center; gap: 20px; }
 
+/* ---------- Janela estreita no computador ---------- */
+
+/* As colunas fixas somam mais que o cartão: elas encolhem para a Nota continuar com largura e não entrar por baixo da Empresa. */
+@media (min-width: 961px) and (max-width: 1199px) {
+  .cabecalho, .linha { grid-template-columns: minmax(0, 1fr) 56px 56px 112px 72px 112px 56px; column-gap: 8px; padding: 0 12px 0 16px; }
+  .tabela[data-selecionando="true"] :is(.cabecalho, .linha) { grid-template-columns: 14px minmax(0, 1fr) 56px 56px 112px 72px 112px 56px; }
+  /* O ícone repete o lado já escolhido nos cartões: sai para o nome e o número caberem. */
+  .celulaDaNota .icone { display: none; }
+  .acoes { gap: 8px; }
+}
+
 /* ---------- Celular ---------- */
 
 @media (max-width: 960px) {
