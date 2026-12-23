@@ -135,7 +135,7 @@ export function AbaDoLado({ sentido, aberto, serie }: { sentido: "entrada" | "sa
     setTodos(new Set());
     setCargas(new Map());
     if (primeiro) carregar(primeiro.chave);
-  }, [resultado]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [resultado]);
 
   function alternar(chave: string) {
     const abrindo = !abertos.has(chave);

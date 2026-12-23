@@ -63,7 +63,7 @@ export function QuadroDeLancamentos({ colunas, colunasRef, aoAbrir }: {
     if (perto) setAtiva(perto.id);
   };
   // Abre em "Em aberto" também no celular.
-  useEffect(() => { if (window.matchMedia("(max-width: 960px)").matches) irPara(ativa, "auto"); }, [colunas.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (window.matchMedia("(max-width: 960px)").matches) irPara(ativa, "auto"); }, [colunas.length]);
   return <div className={estilos.quadroComAbas}>
     <BarraRolagemMinimalista containerRef={colunasRef} className={estilos.barraNoCelular} />
     <div className={estilos.abas} role="tablist" aria-label="Colunas do quadro">
