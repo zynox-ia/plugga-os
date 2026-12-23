@@ -232,7 +232,7 @@ test("o recebimento valida o dia e o valor, e o canal de envio é um dos fixos",
   await expect(receb.getByText("Informe o valor, como 1.234,56.")).toBeVisible();
   expect((await ler(page, cobranca.id)).etapa).toBe("enviada");
   // O valor menor que o saldo não quita em silêncio: a API recusa e a janela diz quanto falta.
-  await receb.getByLabel("Valor recebido").fill("1400");
+  await receb.getByLabel("Valor recebido").fill("140000");
   await receb.getByRole("button", { name: "Registrar recebimento", exact: true }).click();
   await expect(receb.getByRole("alert").filter({ hasText: "faltam R$ 100,00" }).first()).toBeVisible(DEPOIS);
   expect(await ler(page, cobranca.id)).toMatchObject({ etapa: "enviada", saldoEmAberto: "1500.00" });
