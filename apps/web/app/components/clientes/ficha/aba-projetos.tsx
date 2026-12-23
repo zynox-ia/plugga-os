@@ -38,7 +38,7 @@ function tituloDoProjeto(projeto: LeadSolarProject): string {
   return `${ROTULO_INSTALACAO_SOLAR[projeto.installationType]}${potencia}`;
 }
 
-/** Cartão "Projeto · …" (Figma 330:328341). Código, fase, situação, andamento e início ainda não existem na API: aparecem como "—". */
+/** Cartão "Projeto · …" (Figma 330:328341). Fase, situação, andamento e início ainda não existem na API: aparecem como "—"; o código fica de fora. */
 function CartaoDoProjeto({ item }: { item: ProjetoDoCliente }) {
   const { projeto, negocio } = item;
   const titulo = tituloDoProjeto(projeto);
@@ -50,7 +50,6 @@ function CartaoDoProjeto({ item }: { item: ProjetoDoCliente }) {
     </div>
     <div className={estilos.cartaoTexto}>
       <h3 className={estilos.cartaoNome}>{titulo}</h3>
-      <p className={estilos.cartaoSub}>PRJ-— · —</p>
     </div>
     <hr className={estilos.divisor} />
     <div className={estilos.informacoes}>
@@ -63,7 +62,7 @@ function CartaoDoProjeto({ item }: { item: ProjetoDoCliente }) {
   </li>;
 }
 
-/** Cartão "Geração estimada" (Figma 330:328274). Geração, kWp instalados e kWp em proposta não vêm da API ainda: "—". */
+/** Cartão "Geração estimada" (Figma 330:328274). A geração ainda não vem da API ("—"); kWp instalados e em proposta ficam de fora até virem. */
 function ResumoDeGeracao({ projetos }: { projetos: ProjetoDoCliente[] }) {
   return <section className={estilos.resumo} aria-label="Geração estimada">
     <div className={estilos.resumoTexto}>
@@ -73,8 +72,7 @@ function ResumoDeGeracao({ projetos }: { projetos: ProjetoDoCliente[] }) {
       </div>
       <div className={estilos.valor}><span className={estilos.numero}>—</span><span className={estilos.unidade}>kWh/mês</span></div>
       <div className={estilos.dados}>
-        <div className={estilos.info}><SolarPanel {...ICONE} /><span>— kWp instalados · {projetos.length} {projetos.length === 1 ? "projeto" : "projetos"}</span></div>
-        <span className={estilos.selo} data-tom="aviso"><span>— kWp em proposta</span></span>
+        <div className={estilos.info}><SolarPanel {...ICONE} /><span>{projetos.length} {projetos.length === 1 ? "projeto" : "projetos"}</span></div>
       </div>
     </div>
     <div className={estilos.grafico}>

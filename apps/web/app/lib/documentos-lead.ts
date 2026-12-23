@@ -33,6 +33,9 @@ export const CATEGORIAS_DOCUMENTOS: Record<LeadDocumentCategory, string> = {
   proposta: "Proposta", conta_de_energia: "Conta de energia", documento_do_cliente: "Documento", procuracao_contrato: "Contrato", outros: "Outros",
 };
 export const FORMATOS_DOCUMENTO = ".pdf,.jpg,.jpeg,.png,.docx,.xlsx";
+/** Como a tela diz o que a API aceita (`leadDocumentAcceptedMimes`). */
+export const FORMATOS_DOCUMENTO_LEGIVEL = "PDF, JPG, PNG, DOCX ou XLSX";
+export const extensaoDeDocumentoAceita = (nome: string): boolean => /\.(pdf|jpe?g|png|docx|xlsx)$/i.test(nome);
 export function tamanhoDocumento(bytes: number): string {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
 }

@@ -9,7 +9,7 @@ import {
 import { EVENTO_DE_401 } from "../../../lib/sessao-expirada.ts";
 
 import { enviar, lerErro } from "../../../lib/clientes.ts";
-import { tamanhoDocumento } from "../../../lib/documentos-lead.ts";
+import { extensaoDeDocumentoAceita, FORMATOS_DOCUMENTO, FORMATOS_DOCUMENTO_LEGIVEL, tamanhoDocumento } from "../../../lib/documentos-lead.ts";
 
 /**
  * Dados da aba Documentos da ficha do cliente. Não existe documento direto no cliente: os arquivos vivem nos
@@ -39,8 +39,7 @@ export const GRUPO_DA_CATEGORIA: Record<LeadDocumentCategory, Exclude<GrupoDeDoc
   outros: "cliente",
 };
 
-export const FORMATOS_ACEITOS = ".pdf,.jpg,.jpeg,.png";
-const EXTENSOES_ACEITAS = /\.(pdf|jpe?g|png)$/i;
+export const FORMATOS_ACEITOS = FORMATOS_DOCUMENTO;
 
 export function formatoDoDocumento(mime: string): string {
   if (mime === "application/pdf") return "PDF";
@@ -59,7 +58,7 @@ export const enderecoDoDocumento = (d: Pick<LeadDocument, "id" | "dealId">, part
 
 /** Motivo de o arquivo não poder ser anexado, ou null. */
 export function problemaDoArquivo(arquivo: Pick<File, "name" | "size">): string | null {
-  if (!EXTENSOES_ACEITAS.test(arquivo.name)) return "Formato não aceito. Use PDF, JPG ou PNG.";
+  if (!extensaoDeDocumentoAceita(arquivo.name)) return `Formato não aceito. Use ${FORMATOS_DOCUMENTO_LEGIVEL}.`;
   if (arquivo.size === 0) return "O arquivo está vazio.";
   if (arquivo.size > LEAD_DOCUMENT_MAX_BYTES) return "O arquivo passa de 25 MB.";
   return null;

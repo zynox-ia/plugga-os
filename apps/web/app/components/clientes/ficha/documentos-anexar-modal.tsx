@@ -121,7 +121,7 @@ export function AnexarDocumentoModal({ negocios, aoAnexar, aoFechar }: { negocio
           onDrop={soltar}>
           <span className={estilos.zonaIcone} aria-hidden="true"><Upload size={20} strokeWidth={1.3} absoluteStrokeWidth /></span>
           <strong>Arraste os arquivos aqui</strong>
-          <span>ou clique para selecionar · PDF, JPG ou PNG até 25 MB</span>
+          <span>ou clique para selecionar · PDF, JPG, PNG, DOCX ou XLSX até 25 MB</span>
         </button>
 
         {itens.length ? <ul className={estilos.arquivos} aria-label="Arquivos escolhidos">

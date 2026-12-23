@@ -190,10 +190,10 @@ test("Documentos: lista, filtro, visualização, anexo de arquivos novos e exclu
   await anexar.getByLabel("Escolher arquivos").setInputFiles([
     { name: "Cartão E2E.png", mimeType: "image/png", buffer: png },
     { name: "Procuração E2E.pdf", mimeType: "application/pdf", buffer: pdf("Procuracao sintetica") },
-    { name: "planilha.xlsx", mimeType: "application/octet-stream", buffer: Buffer.from("x") },
+    { name: "anotacao.txt", mimeType: "text/plain", buffer: Buffer.from("x") },
   ]);
-  await expect(anexar.getByText("Formato não aceito. Use PDF, JPG ou PNG.")).toBeVisible();
-  await anexar.getByRole("button", { name: "Remover planilha.xlsx" }).click();
+  await expect(anexar.getByText("Formato não aceito. Use PDF, JPG, PNG, DOCX ou XLSX.")).toBeVisible();
+  await anexar.getByRole("button", { name: "Remover anotacao.txt" }).click();
   await expect(anexar.getByRole("button", { name: "Anexar 2 documentos" })).toBeEnabled({ timeout: 30_000 });
   await anexar.getByRole("button", { name: "Anexar 2 documentos" }).click();
   await expect(anexar).toBeHidden({ timeout: 30_000 });

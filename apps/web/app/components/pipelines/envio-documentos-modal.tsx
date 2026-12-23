@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, FileImage, FileText, FolderOpen, Upload, X } from "lucide-react";
 import { type LeadDocument, type LeadDocumentCategory } from "@plugga/shared";
-import { enviarDocumentoDoLead, FORMATOS_DOCUMENTO, tamanhoDocumento, validarArquivoDocumento } from "../../lib/documentos-lead";
+import { enviarDocumentoDoLead, FORMATOS_DOCUMENTO, FORMATOS_DOCUMENTO_LEGIVEL, tamanhoDocumento, validarArquivoDocumento } from "../../lib/documentos-lead";
 import { FecharModal, Modal } from "../modal";
 import { CampoDaFicha, SeletorDaFicha } from "./campos-da-ficha";
 import { OPCOES_CATEGORIAS_DOCUMENTOS } from "./opcoes-categorias-documentos";
@@ -61,7 +61,7 @@ export function EnvioDocumentosModal({ leadId, arquivos, aoFechar, aoEnviar, aoR
         {arquivo.estado === "enviado" ? <span className={estilos.itemFeito}><Check size={18} {...ICONE} aria-label="Enviado" /></span> : <button type="button" className={estilos.fechar} style={{ marginTop: 0 }} aria-label={`Remover ${arquivo.arquivo.name}`} disabled={enviando} onClick={() => setFila((atuais) => atuais.filter((atual) => atual.id !== arquivo.id))}><X size={18} {...ICONE} /></button>}
       </div>)}</div>
       <input ref={input} hidden type="file" multiple accept={FORMATOS_DOCUMENTO} onChange={(evento) => { const selecionados = Array.from(evento.target.files ?? []); setFila((atuais) => [...atuais, ...selecionados.map(item)]); evento.target.value = ""; }} />
-      <button type="button" className={estilos.adicionar} disabled={enviando} onClick={() => input.current?.click()}><Upload size={16} {...ICONE} />Arraste ou adicione mais arquivos<span>PDF, JPG ou PNG · até 25 MB</span></button>
+      <button type="button" className={estilos.adicionar} disabled={enviando} onClick={() => input.current?.click()}><Upload size={16} {...ICONE} />Arraste ou adicione mais arquivos<span>{FORMATOS_DOCUMENTO_LEGIVEL} · até 25 MB</span></button>
     </div>
     <footer className={estilos.rodape}>
       <FecharModal>{(fechar) => <button type="button" className={estilos.cancelar} disabled={enviando} onClick={fechar}>Cancelar</button>}</FecharModal>

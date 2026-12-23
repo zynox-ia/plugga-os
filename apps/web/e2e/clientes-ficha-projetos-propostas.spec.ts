@@ -42,8 +42,8 @@ test.describe("Ficha do cliente — abas Projetos e Propostas (cliente sem negó
     const resumo = ficha.getByRole("region", { name: "Geração estimada" });
     await expect(resumo.getByRole("heading", { name: "Geração estimada", exact: true })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
     await expect(resumo.getByText("kWh/mês")).toBeVisible();
-    await expect(resumo.getByText("— kWp instalados · 0 projetos")).toBeVisible();
-    await expect(resumo.getByText("— kWp em proposta")).toBeVisible();
+    await expect(resumo.getByText("0 projetos")).toBeVisible();
+    await expect(resumo.getByText(/kWp/)).toHaveCount(0);
     await expect(resumo.getByRole("heading", { name: /^Geração mensal estimada · \d{4}$/ })).toBeVisible();
     await expect(resumo.getByRole("img", { name: /^Geração mensal estimada\. .* · — kWh$/ })).toBeVisible();
 
