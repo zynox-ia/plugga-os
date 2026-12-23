@@ -50,6 +50,21 @@ describe("o painel da conciliação", () => {
     expect(longe.candidatos.doMovimento.get("m1")).toEqual([]);
   });
 
+  it("com outras linhas pendentes, o de valor diferente não vira par, mas é oferecido para a pessoa ligar", () => {
+    const p = montarPainel(
+      [mov("m1", "2026-11-21", "-101.01"), mov("m2", "2026-11-21", "-30.00"), mov("m3", "2026-11-21", "-40.00"), mov("m4", "2026-11-21", "-5.00", { estado: "marcado" })],
+      [lanc("l1", "saida", "2026-11-21", "100.01"), lanc("l2", "saida", "2026-11-21", "40.00"), lanc("l3", "saida", "2026-11-10", "101.00"), lanc("l4", "entrada", "2026-11-21", "101.01")],
+      PERIODO,
+    );
+    // A regra do par automático não muda: nada de "valor diferente" no ambíguo.
+    expect(p.valorDiferente).toEqual([]);
+    // Mesma conta e sentido, a ±3 dias, sem par; o que já casa pelo valor com outra linha fica de fora.
+    expect(p.candidatos.deOutroValor.get("m1")).toEqual(["l1"]);
+    expect(p.candidatos.deOutroValor.get("m2")).toEqual(["l1"]);
+    // Quem tem candidato de mesmo valor, ou está marcada para depois, não recebe a lista.
+    expect([p.candidatos.deOutroValor.get("m3") ?? [], p.candidatos.deOutroValor.get("m4") ?? []]).toEqual([[], []]);
+  });
+
   it("valor diferente: o único próximo dos dois lados, com a diferença (lançamento menos extrato)", () => {
     const p = montarPainel([mov("m1", "2026-11-21", "-680.00")], [lanc("l1", "saida", "2026-11-21", "700.00")], PERIODO);
     expect(p.valorDiferente.map(([m, l, d]) => [m.id, l.id, d])).toEqual([["m1", "l1", "20.00"]]);

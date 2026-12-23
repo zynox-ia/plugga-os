@@ -185,6 +185,8 @@ describe.skipIf(!HABILITADO)("conciliação: extrato bancário no Postgres", () 
     expect(painel.semExtrato.map((l) => l.id)).toEqual([semExtrato]);
     // Sem candidato de nenhum lado: nem a tarifa nem o pago do dia 25 têm par possível.
     expect(painel.semLancamento.map((m) => m.candidatos)).toEqual([[]]);
+    // Nem de outro valor: a tarifa é do dia 18 e nenhum pago sem par está a ±3 dias.
+    expect(painel.semLancamento.map((m) => m.deOutroValor)).toEqual([[]]);
     expect(painel.semExtrato.map((l) => l.candidatos)).toEqual([[]]);
     expect(painel.sugeridos.find((p) => p.lancamento.id === recebido)?.lancamento).toMatchObject({ favorecido: `${marca} Cliente`, valor: "7200.00", empresa: "waze" });
     expect(painel.resumo).toEqual({ movimentos: 4, conciliados: 0, sugeridos: 2, valorDiferente: 1, semLancamento: 1, semExtrato: 1, faltaConciliar: "9762.08" });
@@ -494,6 +496,11 @@ describe.skipIf(!HABILITADO)("conciliação: extrato bancário no Postgres", () 
     await repositorio.importar(conta, arquivo("c5c"), lido([mov("c5v1", "2027-02-03", "-103.50"), mov("c5v2", "2027-02-04", "480.00")]), principal, AGORA);
     const fevereiro = { contaCorrenteId: conta.id, de: "2027-02-01", ate: "2027-02-28" };
     expect((await naSessao(() => repositorio.painel(fevereiro))).resumo).toMatchObject({ valorDiferente: 2, sugeridos: 0 });
+    // Uma terceira linha de débito torna o par ambíguo: nada é apontado, mas a linha oferece o pago de outro valor para ligar à mão.
+    await repositorio.importar(conta, arquivo("c5d"), lido([mov("c5v3", "2027-02-03", "-101.01")]), principal, AGORA);
+    const ambiguo = await naSessao(() => repositorio.painel(fevereiro));
+    expect(ambiguo.semLancamento.filter((m) => m.valor.startsWith("-")).map((m) => m.deOutroValor)).toEqual([[saida], [saida]]);
+    await prisma.movimentoDoExtrato.deleteMany({ where: { contaCorrenteId: conta.id, identificador: `${marca}-c5v3` } });
 
     // O membro não corrige o liquidado.
     await expect(corrigir(saida, "103.50", membro)).rejects.toBeInstanceOf(AcessoNegado);

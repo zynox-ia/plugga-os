@@ -1250,9 +1250,10 @@ export const painelDaConciliacaoSchema = z.object({
   /**
    * Os pendentes e os marcados. `candidatos`: os ids dos lançamentos possíveis pela mesma regra
    * do sugerido (mesma conta, sentido e valor, a ±3 dias, sem par e não marcados); com 2 ou
-   * mais, a linha é ambígua e a pessoa escolhe o par.
+   * mais, a linha é ambígua e a pessoa escolhe o par. `deOutroValor`: sem nenhum deles, os de
+   * valor diferente que a pessoa pode ligar à mão (e então corrigir o valor).
    */
-  semLancamento: z.array(movimentoDoExtratoSchema.extend({ candidatos: z.array(uuid).optional() })),
+  semLancamento: z.array(movimentoDoExtratoSchema.extend({ candidatos: z.array(uuid).optional(), deOutroValor: z.array(uuid).optional() })),
   /** `candidatos`: os ids das linhas do extrato possíveis, pelo mesmo critério. */
   semExtrato: z.array(lancamentoNaConciliacaoSchema.extend({ candidatos: z.array(uuid).optional() })),
   /**

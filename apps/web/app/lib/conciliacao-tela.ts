@@ -33,6 +33,10 @@ export const valorEmReaisDaConciliacao = (valor: string): string => reais(Math.a
 /** A porcentagem conciliada, inteira. */
 export const porcentagemConciliada = (conciliados: number, total: number): number => (total > 0 ? Math.round((conciliados / total) * 100) : 0);
 
+/** O lançamento menos o extrato, com sinal, como a API manda em `valorDiferente`. */
+export const diferencaDoPar = (valorDaLinha: string, valorDoLancamento: string): string =>
+  ((Math.round(Number(valorDoLancamento) * 100) - Math.round(Math.abs(Number(valorDaLinha)) * 100)) / 100).toFixed(2);
+
 /** "R$ 30,00 a menos" / "a mais": a diferença do par com valor diferente (lançamento menos extrato). */
 export function textoDaDiferenca(diferenca: string): string {
   const n = Number(diferenca);

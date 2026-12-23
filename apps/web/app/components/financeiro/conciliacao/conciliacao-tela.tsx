@@ -18,7 +18,7 @@ import {
   type OpcoesDoFinanceiro,
   type PainelDaConciliacao,
 } from "@plugga/shared";
-import { Calendar, Check, ChevronDown, CircleCheck, Clock, List, Pencil, Plus, Search, Sparkles, Upload, FileText, ArrowUpDown, Circle } from "lucide-react";
+import { Calendar, Check, ChevronDown, CircleCheck, Clock, List, Pencil, Plus, Search, Sparkles, Upload, FileText, ArrowUpDown, Circle, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -36,6 +36,7 @@ import { avisoDoLote,
   rotuloDasTarifas,
   rotuloDoLote,
   textoDaDiferenca,
+  diferencaDoPar,
   valorEmReaisDaConciliacao,
   diaDaConciliacao,
   valorDoLancamentoNaConciliacao,
@@ -168,7 +169,13 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
   const semCriacao = (m: MovimentoDoExtrato) => (opcoes ? motivoSemCriacao(m, acessoDaCriacao, outrasContasDaLinha(opcoes, m).length) : null);
   const emCriacao = painel.semLancamento.find((m) => m.id === criarId);
   const emTarifa = painel.semLancamento.find((m) => m.id === tarifaId);
-  const emCorrecao = painel.valorDiferente.find((p) => p.movimento.id === corrigirId);
+  // O de valor diferente que a pessoa ligou à mão (só a gerência: é quem corrige o valor). A perna de transferência fica de fora.
+  const outrosDe = (m: { deOutroValor?: string[] | undefined }) => (gerente ? (m.deOutroValor ?? []).flatMap((id) => { const l = porId.get(id); return l && !l.transferencia ? [l] : []; }) : []);
+  const ligados = painel.semLancamento.flatMap((m) => {
+    const lancamento = outrosDe(m).find((l) => l.id === escolhidos[m.id]);
+    return lancamento ? [{ movimento: m, lancamento, diferenca: diferencaDoPar(m.valor, lancamento.valor) }] : [];
+  });
+  const emCorrecao = painel.valorDiferente.find((p) => p.movimento.id === corrigirId) ?? ligados.find((p) => p.movimento.id === corrigirId);
   const correcao = emCorrecao ? correcaoDoPar(emCorrecao, gerente) : null;
   const emDesfazer = painel.conciliados.find((p) => p.movimento.id === desfazerId);
   const nomeDaConta = (contaId: string): string | null => { const c = contaPorId.get(contaId); return c ? c.nome.trim() : null; };
@@ -311,9 +318,27 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
               : <CartaoQueFalta texto={rotuloDosPossiveis(candidatos.length)} acao={menu} />}
             centro={lancamento ? centroDeConciliar({ movimento: m, lancamento }) : <BotaoDoPar rotulo="Conciliar" icone={Check} desabilitado aoClicar={() => {}} />} />;
         }
+        const outros = outrosDe(m);
+        const ligado = ligados.find((p) => p.movimento.id === m.id);
+        const menuDeOutros = outros.length > 0 ? <MenuDeAcoes rotulo={`Lançamentos de outro valor para ${m.descricao}`} alinhar="end" ancora="[data-cartao]"
+          gatilho={<button type="button" className={estilos.trocar} disabled={ocupado || !!animando}>{ligado ? "Trocar" : "Escolher"}</button>}
+          itens={[...outros.map((c) => ({
+            chave: c.id,
+            rotulo: c.favorecido,
+            detalhe: `${c.codigo} · ${diaDaConciliacao(c.liquidadoEm)}`,
+            valor: valorDoLancamentoNaConciliacao(c).texto,
+            icone: c.id === ligado?.lancamento.id ? Check : Circle,
+            desabilitado: ligados.some((p) => p.lancamento.id === c.id && p.movimento.id !== m.id),
+            aoEscolher: () => setEscolhidos((a) => ({ ...a, [m.id]: c.id })),
+          })), ...(ligado ? [{ chave: "nenhum", rotulo: "Nenhum destes", icone: X, divisorAntes: true, aoEscolher: () => setEscolhidos((a) => ({ ...a, [m.id]: "" })) }] : [])]} /> : null;
+        if (ligado) {
+          return <ParDaConciliacao key={m.id} tom="erro" extrato={<CartaoDoExtrato movimento={m} />}
+            lancamento={<CartaoDoLancamento lancamento={ligado.lancamento} tom="erro" complemento={textoDaDiferenca(ligado.diferenca)} acao={menuDeOutros} />}
+            centro={<BotaoDoPar rotulo="Corrigir valor" icone={Pencil} variante="erro" desabilitado={ocupado} aoClicar={() => { setErroDaJanela(null); setCorrigirId(m.id); }} />} />;
+        }
         const criar = m.pareceTarifa ? () => { setErroDaJanela(null); setTarifaId(m.id); } : podeCriar(m) ? () => { setErro(null); setErroDaJanela(null); setCriarId(m.id); } : null;
         return <ParDaConciliacao key={m.id} faltaDoLado="lancamento" extrato={<CartaoDoExtrato movimento={m} />}
-          lancamento={<CartaoQueFalta texto={m.pareceTarifa ? "Parece tarifa bancária" : "Nenhum lançamento com esse valor"} />}
+          lancamento={<CartaoQueFalta texto={m.pareceTarifa ? "Parece tarifa bancária" : "Nenhum lançamento com esse valor"} acao={menuDeOutros} />}
           centro={criar ? <BotaoDoPar rotulo={rotuloDaCriacao(m)} icone={Plus} desabilitado={ocupado} aoClicar={criar} /> : <TextoDoCentro>{semCriacao(m) ?? "Sem permissão para criar"}</TextoDoCentro>} />;
       })}
     </SecaoDaConciliacao> : null}

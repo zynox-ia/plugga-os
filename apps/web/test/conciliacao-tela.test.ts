@@ -12,7 +12,7 @@ import {
   textoDaDiferenca,
   textoDoSucesso,
   valorDoExtrato,
-  valorDoLancamentoNaConciliacao, escolhasDasLinhas, rotuloDosPossiveis,
+  valorDoLancamentoNaConciliacao, escolhasDasLinhas, rotuloDosPossiveis, diferencaDoPar,
 } from "../app/lib/conciliacao-tela.ts";
 
 describe("textos da Conciliação", () => {
@@ -99,4 +99,9 @@ describe("linha com mais de um lançamento possível", () => {
     assert.equal(rotuloDosPossiveis(1), "1 lançamento possível");
     assert.equal(rotuloDosPossiveis(3), "3 lançamentos possíveis");
   });
+});
+
+it("a diferença do par ligado à mão é o lançamento menos o extrato, sem o sinal da linha", () => {
+  assert.equal(diferencaDoPar("-101.01", "100.01"), "-1.00");
+  assert.equal(diferencaDoPar("500.00", "500.10"), "0.10");
 });
