@@ -57,3 +57,74 @@ test("quem é só de Compras vê Compras e o aviso de sem acesso no resto", asyn
   await expect(page.getByRole("link", { name: "Ver financeiro" })).toHaveCount(0);
   await contexto.close();
 });
+
+test("o valor grande e o rótulo da projeção seguem o Figma", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const bloco = page.getByRole("region", { name: "Resumo do mês" });
+  await expect(bloco.getByText("Faturamento líquido").locator("+ p")).toHaveCSS("word-spacing", "0px");
+
+  const grafico = bloco.getByRole("img", { name: /Faturamento por mês/ });
+  const rotulo = bloco.getByText("Projeção", { exact: true }).locator("..");
+  const mesAtual = bloco.getByText(/^(Jan|Fev|Mar|Abr|Mai|Jun|Jul|Ago|Set|Out|Nov|Dez)$/).locator("..");
+  for (const width of [1440, 1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    // Depois da animação de entrada, o rótulo fica dentro do gráfico e à esquerda do ponto projetado (x=522 de 640).
+    await expect.poll(async () => {
+      const [g, r] = [(await grafico.boundingBox())!, (await rotulo.boundingBox())!];
+      return { dentro: r.x >= g.x && r.x + r.width <= g.x + g.width, antesDoPonto: r.x + r.width <= g.x + (522 / 640) * g.width };
+    }, { message: `rótulo da projeção em ${width}` }).toEqual({ dentro: true, antesDoPonto: true });
+    // Os dois rótulos (projeção e mês) não se cobrem, mesmo com o gráfico estreito.
+    await expect.poll(async () => {
+      const [p, m] = [(await rotulo.boundingBox())!, (await mesAtual.boundingBox())!];
+      return p.x < m.x + m.width && m.x < p.x + p.width && p.y < m.y + m.height && m.y < p.y + p.height;
+    }, { message: `rótulos sem sobreposição em ${width}` }).toBe(false);
+  }
+});
+
+test("no celular, a Operação traz o total da semana, os balões do dia e o eixo sem distorção", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const { hoje, operacao } = await (await page.request.get(`${API}/dashboard`)).json();
+  const semana: { dia: string; concluidas: number; planejadas: number }[] = operacao.dados.semana;
+  const soma = (campo: "concluidas" | "planejadas") => semana.reduce((t, d) => t + d[campo], 0);
+
+  await page.getByRole("tab", { name: "Operação" }).click();
+  const bloco = page.getByRole("region", { name: "Resumo do mês" });
+  await expect(bloco.getByText(`Na semana: ${soma("concluidas")} de ${soma("planejadas")}`)).toBeVisible();
+
+  const grafico = bloco.getByRole("img", { name: /Ordens concluídas e planejadas na semana/ });
+  await expect.poll(() => grafico.evaluate((svg) => Math.abs((svg as SVGSVGElement).viewBox.baseVal.width - svg.clientWidth))).toBeLessThanOrEqual(1);
+  // No domingo não há dia marcado na semana de segunda a sábado.
+  if (semana.some((d) => d.dia === hoje)) {
+    await expect(bloco.getByText(/^\d+ planejadas?$/)).toBeVisible();
+    await expect(bloco.getByText(/^\d+ concluídas?$/)).toBeVisible();
+  }
+});
+
+test("no celular, o cabeçalho do gráfico da semana não cai sobre o eixo e os balões ficam por cima do desenho", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Operação" }).click();
+  const bloco = page.getByRole("region", { name: "Resumo do mês" });
+  const grafico = bloco.getByRole("img", { name: /Ordens concluídas e planejadas na semana/ });
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect.poll(() => grafico.evaluate((svg) => {
+      const painel = svg.parentElement!.parentElement!;
+      const cabecalho = [...painel.querySelectorAll("span")].filter((s) => /^(Na semana:|Concluídas$|Planejadas$)/.test(s.textContent!.trim()) && s.getBoundingClientRect().width > 0);
+      const cruzam = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const eixo = [svg, ...svg.querySelectorAll("text")];
+      return {
+        cabecalho: cabecalho.length >= 3,
+        sobreOEixo: cabecalho.some((c) => eixo.some((e) => cruzam(c.getBoundingClientRect(), e.getBoundingClientRect()))),
+      };
+    }), { message: `cabeçalho do gráfico em ${width}` }).toEqual({ cabecalho: true, sobreOEixo: false });
+    for (const balao of await bloco.getByText(/^\d+ (planejadas?|concluídas?)$/).all()) {
+      await balao.scrollIntoViewIfNeeded();
+      await expect.poll(() => balao.evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e;
+      }), { message: `balão por cima do desenho em ${width}` }).toBe(true);
+    }
+  }
+});

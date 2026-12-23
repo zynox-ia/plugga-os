@@ -102,17 +102,12 @@ function HeroVisualBox({
             <stop offset="100%" stopColor="#eff9f9" stopOpacity="0.88" />
           </linearGradient>
           {showGrid ? (
-            <pattern id="dashVisualGrid" width="46" height="46" patternUnits="userSpaceOnUse">
-              <path
-                d="M 46 0 L 0 0 0 46"
-                fill="none"
-                stroke="rgba(202, 220, 219, 0.52)"
-                strokeWidth="1"
-              />
+            <pattern id="dashVisualGrid" width="45" height="45" patternUnits="userSpaceOnUse">
+              <rect x="7" y="7" width="37" height="37" rx="7" fill="#ffffff" fillOpacity="0.75" />
             </pattern>
           ) : null}
         </defs>
-        <path d={panelPath} fill="url(#dashVisualBgGrad)" />
+        <path d={panelPath} fill={showGrid ? "#eff9f9" : "url(#dashVisualBgGrad)"} />
         {showGrid ? <path d={panelPath} fill="url(#dashVisualGrid)" /> : null}
       </svg>
       {children}
@@ -145,7 +140,7 @@ function FinancialGrowthChart({ hasNotch, bloco }: { hasNotch: boolean; bloco: D
   return (
     <HeroVisualBox hasNotch={hasNotch} showGrid>
       <div className={styles.chartStage}>
-        <div className={styles.chartTagDashed} style={{ "--tag-x": emPorcento(510, 640), "--tag-y": emPorcento(Math.min(curva.projecao.y + 24, 226), 256) } as React.CSSProperties}>
+        <div className={styles.chartTagDashed} style={{ "--tag-x": emPorcento(510, 640), "--tag-y": emPorcento(Math.min(curva.projecao.y + 8, atual.y - 24), 256) } as React.CSSProperties}>
           <span className={styles.chartTagSolidMuted}>Projeção</span>
           <span className={styles.chartTagDashedValue}>{reais(projecao)}</span>
         </div>
@@ -226,22 +221,34 @@ function CommercialFunnelChart({ hasNotch, bloco }: { hasNotch: boolean; bloco: 
 }
 
 function OperationsLineChart({ hasNotch, bloco, hoje }: { hasNotch: boolean; bloco: Dashboard["operacao"]; hoje: string }) {
+  const area = useRef<HTMLDivElement>(null);
+  const { w: largura, h: altura } = useElementSize(area);
   if (bloco.estado !== "ok") return <AvisoDoGrafico hasNotch={hasNotch} texto={avisoDoBloco(bloco.estado, "à Engenharia")} />;
   const { semana } = bloco.dados;
   const marcas = marcasDaEscala(Math.max(0, ...semana.flatMap((d) => [d.concluidas, d.planejadas])));
-  const y = (valor: number) => Math.round(176 - (valor / marcas[2]) * 138);
-  const x = (i: number) => Math.round(36 + (558 * (i + 0.5)) / semana.length);
+  const y = (valor: number) => Math.round(altura - 10 - (valor / marcas[2]) * (altura - 52));
+  // 36 px de eixo à esquerda e 6 px à direita, os mesmos dos dias embaixo.
+  const x = (i: number) => Math.round(36 + ((largura - 42) * (i + 0.5)) / semana.length);
+  const total = (campo: "concluidas" | "planejadas") => semana.reduce((soma, d) => soma + d[campo], 0);
   const concluidas = caminhoSuave(semana.map((d, i) => ({ x: x(i), y: y(d.concluidas) })));
   const planejadas = caminhoSuave(semana.map((d, i) => ({ x: x(i), y: y(d.planejadas) })));
   const indice = semana.findIndex((d) => d.dia === hoje);
   const deHoje = indice >= 0 ? semana[indice]! : null;
   const descricao = `Ordens concluídas e planejadas na semana: ${semana.map((d) => `${diaDaSemana(d.dia)} ${d.concluidas} de ${d.planejadas}`).join(", ")}.`;
-  const posicao = (topo: number) => ({ left: `calc(${emPorcento(x(indice), 600)} + 8px)`, top: emPorcento(topo, 186) });
+  // Nos últimos dias da semana os balões passam para a esquerda da guia, para não saírem do gráfico.
+  const paraEsquerda = x(indice) > largura - 104;
+  const lado = paraEsquerda ? "esquerda" : undefined;
+  const posicao = (topo: number) => ({ left: x(indice) + (paraEsquerda ? -8 : 8), top: topo });
+  const topoDasPlanejadas = deHoje ? Math.max(0, Math.min(altura - 54, Math.min(y(deHoje.planejadas), y(deHoje.concluidas)) - 30)) : 0;
+  const topoDasConcluidas = deHoje ? Math.min(altura - 24, Math.max(topoDasPlanejadas + 24, Math.max(y(deHoje.concluidas), y(deHoje.planejadas)) + 6)) : 0;
 
   return (
     <HeroVisualBox hasNotch={hasNotch}>
       <div className={styles.opChartWrap}>
         <div className={styles.opLegend}>
+          <span className={styles.opSemana}>
+            Na semana: <strong>{total("concluidas")} de {total("planejadas")}</strong>
+          </span>
           <span className={styles.opLegendItem}>
             <span className={styles.opDotSolid} />
             <span>Concluídas</span>
@@ -252,19 +259,19 @@ function OperationsLineChart({ hasNotch, bloco, hoje }: { hasNotch: boolean; blo
           </span>
         </div>
 
-        <div className={styles.opChartArea}>
+        <div ref={area} className={styles.opChartArea}>
           {deHoje ? (
             <>
-              <span className={styles.opCalloutPlan} style={posicao(Math.max(0, Math.min(y(deHoje.planejadas), y(deHoje.concluidas)) - 30))}>
+              <span className={styles.opCalloutPlan} data-lado={lado} style={posicao(topoDasPlanejadas)}>
                 {contar(deHoje.planejadas, "planejada", "planejadas")}
               </span>
-              <span className={styles.opCalloutDone} style={posicao(Math.min(160, Math.max(y(deHoje.concluidas), y(deHoje.planejadas)) + 6))}>
+              <span className={styles.opCalloutDone} data-lado={lado} style={posicao(topoDasConcluidas)}>
                 {contar(deHoje.concluidas, "concluída", "concluídas")}
               </span>
             </>
           ) : null}
 
-          <svg width="100%" height="100%" viewBox="0 0 600 186" fill="none" preserveAspectRatio="none" role="img" aria-label={descricao}>
+          <svg width="100%" height="100%" viewBox={`0 0 ${largura} ${altura}`} fill="none" role="img" aria-label={descricao}>
             <defs>
               <linearGradient id="dashOpArea" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#00af88" stopOpacity="0.2" />
@@ -274,11 +281,11 @@ function OperationsLineChart({ hasNotch, bloco, hoje }: { hasNotch: boolean; blo
             {marcas.map((marca) => (
               <g key={marca}>
                 <text x="12" y={y(marca) + 4} fill="#596e6e" fontSize="11">{marca}</text>
-                <line x1="36" y1={y(marca)} x2="600" y2={y(marca)} stroke="rgba(0,51,51,0.06)" strokeWidth="1" />
+                <line x1="36" y1={y(marca)} x2={largura} y2={y(marca)} stroke="rgba(0,51,51,0.06)" strokeWidth="1" />
               </g>
             ))}
-            {deHoje ? <line className={styles.animGuideRise} x1={x(indice)} y1="12" x2={x(indice)} y2="182" stroke="#afc2c2" strokeWidth="1.5" /> : null}
-            <path className={styles.animAreaFade} d={`${concluidas} L ${x(semana.length - 1)} 186 L ${x(0)} 186 Z`} fill="url(#dashOpArea)" />
+            {deHoje ? <line className={styles.animGuideRise} x1={x(indice)} y1="13" x2={x(indice)} y2={altura - 4} stroke="#afc2c2" strokeWidth="1.5" /> : null}
+            <path className={styles.animAreaFade} d={`${concluidas} L ${x(semana.length - 1)} ${altura} L ${x(0)} ${altura} Z`} fill="url(#dashOpArea)" />
             <path className={styles.animAreaFade} style={{ animationDelay: "140ms" }} d={planejadas} stroke="#7fb8ae" strokeWidth="2" strokeDasharray="5 5" fill="none" />
             <path className={styles.animLineDraw} pathLength={1} d={concluidas} stroke="#00af88" strokeWidth="2.5" fill="none" />
             {deHoje ? (
