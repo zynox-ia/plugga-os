@@ -9,6 +9,7 @@ import { diasNaEtapa, estaParado, negocioConvertido, valorCurto } from "../../li
 import { TONS_DE_ETIQUETA, tomDaEtiqueta } from "../../lib/pipelines";
 import { formatarCampoDoPipeline } from "../../lib/campos-do-pipeline";
 import { formatarDataHora, FUSO_HORARIO } from "../../lib/format";
+import { proximoItemDoMenu } from "../../lib/navegacao-de-menu";
 
 import type { AcoesDoNegocio } from "./quadro-do-pipeline";
 import { SeletorBadgePrioridade } from "./seletor-badge-prioridade";
@@ -87,8 +88,16 @@ export function MenuDoNegocio({
     };
   }, [aberto]);
 
+  // O foco só entra depois de o menu ganhar posição: escondido ele não é focável.
+  const posicionado = posicao !== null;
+  useEffect(() => {
+    if (aberto && posicionado) menu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
+  }, [aberto, posicionado]);
+
   const escolher = (acao: () => void) => () => {
     setAberto(false);
+    // O pop-up que abre em seguida devolve o foco a quem o tinha: o botão, e não um item que some.
+    botao.current?.focus({ preventScroll: true });
     acao();
   };
 
@@ -98,10 +107,25 @@ export function MenuDoNegocio({
       ref={raiz}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(evento) => {
-        if (evento.key === "Escape" && aberto) {
+        if (!aberto) return;
+        if (evento.key === "Escape") {
           evento.preventDefault();
           evento.stopPropagation();
           setAberto(false);
+          botao.current?.focus({ preventScroll: true });
+          return;
+        }
+        // O menu vive no fim do body: o Tab volta ao botão e segue dali.
+        if (evento.key === "Tab") {
+          botao.current?.focus({ preventScroll: true });
+          setAberto(false);
+          return;
+        }
+        const opcoes = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []);
+        const proximo = proximoItemDoMenu(evento.key, opcoes.indexOf(document.activeElement as HTMLButtonElement), opcoes.length);
+        if (proximo >= 0) {
+          evento.preventDefault();
+          opcoes[proximo]?.focus({ preventScroll: true });
         }
       }}
     >

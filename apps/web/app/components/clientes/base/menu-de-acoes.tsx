@@ -3,6 +3,8 @@
 import type { LucideIcon } from "lucide-react";
 import { useRef, useState, type ReactElement } from "react";
 
+import { proximoItemDoMenu } from "../../../lib/navegacao-de-menu";
+
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "../../ui/shadcn/popover";
 import estilos from "./menu-de-acoes.module.css";
 
@@ -28,7 +30,7 @@ export function MenuDeAcoes({ gatilho, itens, rotulo, alinhar = "end", container
       onKeyDown={(evento) => {
         const opcoes = Array.from(evento.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'));
         const atual = opcoes.indexOf(document.activeElement as HTMLButtonElement);
-        const proximo = evento.key === "ArrowDown" ? (atual + 1) % opcoes.length : evento.key === "ArrowUp" ? (atual + opcoes.length - 1) % opcoes.length : evento.key === "Home" ? 0 : evento.key === "End" ? opcoes.length - 1 : -1;
+        const proximo = proximoItemDoMenu(evento.key, atual, opcoes.length);
         if (proximo >= 0) { evento.preventDefault(); opcoes[proximo]?.focus(); }
         if (evento.key === "Tab") setAberto(false);
       }}>
