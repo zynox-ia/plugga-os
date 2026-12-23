@@ -242,7 +242,7 @@ export class PrismaCadastrosDoFinanceiroRepository {
   async conferirImportacao(empresa: CompanyKey, arquivo: Buffer): Promise<ConferenciaDaImportacao> {
     const linhas = lerPlanilha(arquivo);
     const conferidas = await this.prisma.comContexto((tx) => this.conferir(tx, empresa, linhas));
-    return { linhas: conferidas.map(({ dados: _dados, ...linha }) => linha) };
+    return { linhas: conferidas.map((l) => ({ linha: l.linha, codigo: l.codigo, nome: l.nome, grupo: l.grupo, grupoNovo: l.grupoNovo, situacao: l.situacao, ...(l.problema ? { problema: l.problema } : {}) })) };
   }
 
   /** Grava as linhas novas numa transação só: confere tudo de novo, com o plano da empresa travado. */

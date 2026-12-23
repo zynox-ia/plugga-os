@@ -235,11 +235,11 @@ describe.skipIf(!HABILITADO)("cadastros do Financeiro no Postgres", () => {
   }, PRAZO_MS);
 
   const salvarGrupos = (quem: keyof typeof sessoes, dados: unknown) => como(quem, () => cadastros.salvarGrupos(salvarGruposSchema.parse(dados), pessoas[quem]));
-  const doPlano = (grupos: { tipo: string; nome: string }[]) => grupos.filter((g) => g.nome.startsWith(`${marca} P`));
+  const doPlano = (grupos: { tipo: string; nome: string; codigo: string }[]) => grupos.filter((g) => g.nome.startsWith(`${marca} P`));
 
   it("grupos: criar vazio, renomear com várias categorias, ordenar sem mudar código e excluir só o vazio", async () => {
     const criados = await salvarGrupos("gerente", { empresa: "plugga", tipo: "despesa", grupos: [{ nome: `${marca} P1` }, { nome: `${marca} P2` }], excluir: [] });
-    const [p1, p2] = doPlano(criados) as typeof criados;
+    const [p1, p2] = criados.filter((g) => g.nome.startsWith(`${marca} P`));
     expect(p1!.codigo).not.toBe(p2!.codigo);
     // Duas categorias no grupo: o nome novo vai para as duas, e o código fica.
     for (const item of ["01", "02"]) await como("gerente", () => cadastros.criarCategoria({ ...categoria(`${p1!.codigo}.${item}`), grupoNome: p1!.nome }, pessoas.gerente));
@@ -256,8 +256,8 @@ describe.skipIf(!HABILITADO)("cadastros do Financeiro no Postgres", () => {
   }, PRAZO_MS);
 
   it("grupos: o de outra empresa ou de outro tipo não é alcançado, e o membro não grava (nem pelo banco)", async () => {
-    const [grupo] = doPlano(await salvarGrupos("gerente", { empresa: "waze", tipo: "despesa", grupos: [{ nome: `${marca} P da Waze` }], excluir: [] }));
-    const idDaWaze = (grupo as { id?: string }).id!;
+    const grupo = (await salvarGrupos("gerente", { empresa: "waze", tipo: "despesa", grupos: [{ nome: `${marca} P da Waze` }], excluir: [] })).find((g) => g.nome === `${marca} P da Waze`);
+    const idDaWaze = grupo!.id;
     for (const [empresa, tipo] of [["plugga", "despesa"], ["waze", "receita"]]) {
       await expect(salvarGrupos("gerente", { empresa, tipo, grupos: [{ id: idDaWaze, nome: "Roubado" }], excluir: [] })).rejects.toBeInstanceOf(NaoEncontrado);
       await expect(salvarGrupos("gerente", { empresa, tipo, grupos: [], excluir: [idDaWaze] })).rejects.toBeInstanceOf(NaoEncontrado);
