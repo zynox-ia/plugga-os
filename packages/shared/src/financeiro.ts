@@ -1264,12 +1264,12 @@ export const conciliarSchema = z.object({
 }).strict();
 export type Conciliar = z.infer<typeof conciliarSchema>;
 
-/** Quantos pares da tela o "Conciliar os N" leva para a API dizer quais ficaram de fora (o corpo cabe no limite do servidor). */
+/** Quantos pares da tela o "Conciliar os N" leva por vez (o corpo cabe no limite do servidor). */
 export const LIMITE_DE_PARES_VISTOS = 500;
 
 /**
- * `POST financeiro/conciliacao/conciliar-sugeridos`: o escopo e, em `vistos`, os pares que a tela mostrava como sugeridos. A API
- * recalcula os sugeridos (a lista da tela não vale para conciliar); `vistos` serve só para dizer quais não foram e por quê.
+ * `POST financeiro/conciliacao/conciliar-sugeridos`: o escopo e, em `vistos`, os pares que a tela mostrava como sugeridos (já com a
+ * busca). A API recalcula os sugeridos e concilia só os que também estão em `vistos`, dizendo quais não foram e por quê.
  */
 export const conciliarSugeridosSchema = z.object({ ...camposDoEscopoDaConciliacao, vistos: z.array(conciliarSchema).max(LIMITE_DE_PARES_VISTOS).optional() }).strict()
   .refine(inicioAntesDoFim, FIM_ANTES)

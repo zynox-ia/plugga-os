@@ -195,9 +195,9 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
     router.refresh();
   }
 
-  // ---------- "Conciliar os N": a API diz quais dos pares na tela ficaram de fora
+  // ---------- "Conciliar os N": vão só os pares na tela (a busca vale), e a API diz quais ficaram de fora
   async function conciliarTodos() {
-    const vistos = painel.sugeridos.slice(0, LIMITE_DE_PARES_VISTOS)
+    const vistos = sugeridos.slice(0, LIMITE_DE_PARES_VISTOS)
       .map((p) => ({ movimentoId: p.movimento.id, lancamentoId: p.lancamento.id, ...(p.lancamento.baixaId ? { baixaId: p.lancamento.baixaId } : {}) }));
     const lido = sugeridosConciliadosSchema.safeParse(await agir("/api/financeiro/conciliacao/conciliar-sugeridos", conciliarSugeridosSchema, { ...escopo, vistos }, ""));
     if (!lido.success) return;
@@ -281,7 +281,7 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
 
     {painel.sugeridos.length > 0 ? <SecaoDaConciliacao icone={Sparkles} nome="Sugeridos" total={sugeridos.length} sub="O valor e a data batem." pares={sugeridos.length}
       acao={<button type="button" className={estilos.primario} disabled={ocupado || !!animando} onClick={() => void conciliarTodos()}>
-        <Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{rotuloDoLote(sugeridos.length)}</button>}>
+        <Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{rotuloDoLote(Math.min(sugeridos.length, LIMITE_DE_PARES_VISTOS))}</button>}>
       {sugeridos.map((par) => <ParDaConciliacao key={par.movimento.id} sugerido fase={faseDe(par.movimento.id)} extrato={<CartaoDoExtrato movimento={par.movimento} />} lancamento={<CartaoDoLancamento lancamento={par.lancamento} />} centro={centroDeConciliar(par)} />)}
     </SecaoDaConciliacao> : null}
 

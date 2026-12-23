@@ -238,11 +238,14 @@ export class PrismaConciliacaoRepository {
    * Concilia os sugeridos do escopo, recalculados aqui (a lista da tela não vale); o par que mudou no meio do caminho fica. `vistos`
    * são os que a tela mostrava: dos que não foram, volta o motivo, para a pessoa saber que ficaram de fora.
    */
-  async conciliarSugeridos(escopo: EscopoDaConciliacao, principal: AuthPrincipal, agora: Date, vistos: readonly Conciliar[] = []): Promise<SugeridosConciliados> {
+  async conciliarSugeridos(escopo: EscopoDaConciliacao, principal: AuthPrincipal, agora: Date, vistos?: readonly Conciliar[]): Promise<SugeridosConciliados> {
     return this.prisma.comContexto(async (tx) => {
       const painel = await this.painelNaTx(tx, escopo);
       const feitos = new Set<string>();
+      // Só o que a pessoa viu: o par escondido pela busca, ou que chegou depois, continua sugerido.
+      const naTela = vistos && new Set(vistos.map((v) => `${v.movimentoId}:${v.lancamentoId}`));
       for (const par of painel.sugeridos) {
+        if (naTela && !naTela.has(`${par.movimento.id}:${par.lancamento.id}`)) continue;
         try {
           await this.conciliarNaTx(tx, par.movimento.id, par.lancamento.id, principal, agora, par.lancamento.baixaId ?? undefined);
           feitos.add(par.movimento.id);
@@ -251,7 +254,7 @@ export class PrismaConciliacaoRepository {
         }
       }
       const deFora: SugeridosConciliados["deFora"] = [];
-      for (const visto of vistos) {
+      for (const visto of vistos ?? []) {
         if (feitos.has(visto.movimentoId)) continue;
         deFora.push({ movimentoId: visto.movimentoId, lancamentoId: visto.lancamentoId, motivo: await this.porQueFicouDeFora(tx, visto) });
       }

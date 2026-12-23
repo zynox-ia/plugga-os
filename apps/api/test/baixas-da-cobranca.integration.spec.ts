@@ -299,6 +299,24 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
   }, PRAZO_MS);
 
 
+  it("conciliar os sugeridos só mexe nos pares que a tela mostrava; o que ficou escondido pela busca continua sugerido", async () => {
+    const [visto, escondido] = [await enviada("1310.00"), await enviada("1710.00")];
+    await agir(visto, receber("1310.00", { recebidoEm: "2034-01-29" }));
+    await agir(escondido, receber("1710.00", { recebidoEm: "2034-01-31" }));
+    await linhaDoExtrato("2034-01-29", "1310.00");
+    await linhaDoExtrato("2034-01-31", "1710.00");
+    const semana = { empresa: "waze" as const, de: "2034-01-28", ate: "2034-01-31" };
+    const pares = (await como("conciliacao", () => conciliacao.painel(semana))).sugeridos
+      .map((p) => ({ movimentoId: p.movimento.id, lancamentoId: p.lancamento.id, baixaId: p.lancamento.baixaId! }));
+    expect(pares).toHaveLength(2);
+
+    const resultado = await como("conciliacao", () => conciliacao.conciliarSugeridos(semana, pessoas.conciliacao.principal, AGORA, pares.filter((p) => p.lancamentoId === visto)));
+    expect(resultado).toEqual({ conciliados: 1, deFora: [] });
+    expect((await ver(visto)).etapa).toBe("conciliada");
+    expect((await ver(escondido)).etapa).toBe("recebida");
+    expect((await como("conciliacao", () => conciliacao.painel(semana))).sugeridos.map((p) => p.lancamento.id)).toEqual([escondido]);
+  }, PRAZO_MS);
+
   it("concilia por recebimento: a cobrança só fica conciliada com todos; o conciliado não se estorna, e desfazer mexe só nele", async () => {
     const id = await enviada("1000.00");
     await agir(id, receber("400.00", { recebidoEm: "2034-02-10", diferenca: FALTA, saldoEsperado: "1000.00" }));
