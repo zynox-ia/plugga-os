@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { cnpjValido, cpfValido, somenteDigitos } from "./documento.js";
+import { leadDocumentSchema } from "./lead-documents.js";
 import { isoDate, uuid } from "./primitivas.js";
 
 /**
@@ -29,6 +30,11 @@ export const clientOrigins = [
 export const clientOriginSchema = z.enum(clientOrigins);
 export type ClientOrigin = z.infer<typeof clientOriginSchema>;
 
+/** "Tipo de cadastro" do cliente pessoa física; pessoa jurídica fica sem (null). */
+export const clientRegistrationTypes = ["residencial", "comercial", "rural", "industrial", "poder_publico"] as const;
+export const clientRegistrationTypeSchema = z.enum(clientRegistrationTypes);
+export type ClientRegistrationType = z.infer<typeof clientRegistrationTypeSchema>;
+
 export const clientContactRoles = ["decisor", "representante_legal", "tecnico", "financeiro", "outro"] as const;
 export const clientContactRoleSchema = z.enum(clientContactRoles);
 export type ClientContactRole = z.infer<typeof clientContactRoleSchema>;
@@ -56,6 +62,7 @@ const cpfOpcional = digitosOpcionais(cpfValido, "CPF inválido");
 export const cepOpcional = digitosOpcionais((d) => d.length === 8, "CEP deve ter 8 dígitos");
 export const ufOpcional = z.preprocess(vazioViraNulo, ufSchema.nullable()).optional();
 export const origemOpcional = z.preprocess(vazioViraNulo, clientOriginSchema.nullable()).optional();
+export const tipoDeCadastroOpcional = z.preprocess(vazioViraNulo, clientRegistrationTypeSchema.nullable()).optional();
 const papelOpcional = z.preprocess(vazioViraNulo, clientContactRoleSchema.nullable()).optional();
 const dataDeNascimentoOpcional = z
   .preprocess(
@@ -128,6 +135,7 @@ const camposDoCliente = {
   rgIssuer: textoOpcional(30),
   nationality: textoOpcional(60),
   birthDate: dataDeNascimentoOpcional,
+  registrationType: tipoDeCadastroOpcional,
 };
 
 /** O que as regras de cadastro precisam enxergar, já com os valores finais (criação ou edição mesclada). */
@@ -140,6 +148,7 @@ export type ClienteParaValidar = {
   rgIssuer?: string | null;
   nationality?: string | null;
   birthDate?: string | null;
+  registrationType?: ClientRegistrationType | null;
   temContatos?: boolean;
 };
 
@@ -160,6 +169,9 @@ export function problemasDoCadastro(cliente: ClienteParaValidar): ProblemaDeCada
   }
   if (cliente.personType === "pj" && (cliente.rg || cliente.rgIssuer || cliente.nationality || cliente.birthDate)) {
     problemas.push({ campo: "rg", problema: "Dados para contrato (RG, nacionalidade, nascimento) são só de pessoa física." });
+  }
+  if (cliente.personType === "pj" && cliente.registrationType) {
+    problemas.push({ campo: "registrationType", problema: "Tipo de cadastro é só de pessoa física." });
   }
   if (cliente.personType === "pf" && cliente.temContatos) {
     problemas.push({ campo: "personType", problema: "Contatos são só de pessoa jurídica. Remova os contatos antes de mudar para pessoa física." });
@@ -216,6 +228,7 @@ export const clientDetailSchema = z.object({
   rgIssuer: z.string().nullable(),
   nationality: z.string().nullable(),
   birthDate: z.string().nullable(),
+  registrationType: clientRegistrationTypeSchema.nullable(),
   active: z.boolean(),
   contacts: z.array(clientContactSchema),
   createdAt: isoDate,
@@ -236,6 +249,10 @@ export const clientListItemSchema = z.object({
   state: z.string().nullable(),
   owner: clientOwnerSchema.nullable(),
   primaryContactName: z.string().nullable(),
+  /** Papel do contato principal (ex.: financeiro); nulo sem contato ou com contato sem papel. */
+  primaryContactRole: clientContactRoleSchema.nullable(),
+  /** "Tipo de cadastro" (pessoa física); nulo em pessoa jurídica ou não informado. */
+  registrationType: clientRegistrationTypeSchema.nullable(),
   active: z.boolean(),
   updatedAt: isoDate,
 });
@@ -269,6 +286,10 @@ export const clientDuplicateCandidateSchema = z.object({
   name: z.string(),
   personType: clientPersonTypeSchema,
   matchedOn: z.array(duplicateMatchReasonSchema).min(1),
+  /** Para a pessoa decidir se é o mesmo cliente: onde fica e se o cadastro está ativo. */
+  city: z.string().nullable(),
+  state: z.string().nullable(),
+  active: z.boolean(),
 });
 export type ClientDuplicateCandidate = z.infer<typeof clientDuplicateCandidateSchema>;
 
@@ -294,5 +315,80 @@ export const createClientResponseSchema = z.object({
 });
 export type CreateClientResponse = z.infer<typeof createClientResponseSchema>;
 
-export const clientOwnersResponseSchema = z.object({ items: z.array(clientOwnerSchema) });
+/** Opção do campo "Responsável da equipe": `isCurrentUser` marca quem está logado, que já vem escolhido no cadastro. */
+export const clientOwnerOptionSchema = clientOwnerSchema.extend({ isCurrentUser: z.boolean() });
+export type ClientOwnerOption = z.infer<typeof clientOwnerOptionSchema>;
+export const clientOwnersResponseSchema = z.object({ items: z.array(clientOwnerOptionSchema) });
 export type ClientOwnersResponse = z.infer<typeof clientOwnersResponseSchema>;
+
+// ---------------------------------------------------------------- anotações
+
+/**
+ * Anotação do cliente: registro próprio com autor e data (item 55). Só se cria e se lê. O campo
+ * `notes` do cadastro continua sendo a observação geral e não é tocado por estas rotas.
+ */
+export const clientNoteBodySchema = z.string().trim().min(1, "escreva a anotação").max(2000);
+
+export const createClientNoteRequestSchema = z.object({ body: clientNoteBodySchema }).strict();
+export type CreateClientNoteRequest = z.infer<typeof createClientNoteRequestSchema>;
+
+export const clientNoteSchema = z.object({
+  id: uuid,
+  body: z.string(),
+  /** Nulo só se a pessoa que escreveu foi removida depois. */
+  author: clientOwnerSchema.nullable(),
+  createdAt: isoDate,
+});
+export type ClientNote = z.infer<typeof clientNoteSchema>;
+
+/** As 200 mais recentes, da mais nova para a mais antiga. */
+export const listClientNotesResponseSchema = z.object({ items: z.array(clientNoteSchema) });
+export type ListClientNotesResponse = z.infer<typeof listClientNotesResponseSchema>;
+
+// ---------------------------------------------------------------- histórico
+
+/**
+ * Linha do tempo do cliente (item 54): só leitura, montada de contratos, propostas e atividades que já existem.
+ * Cada fonte aparece conforme o acesso de quem lê: quem não tem a tela daquela fonte não vê os eventos dela.
+ */
+export const clientHistoryEventKinds = [
+  "contrato_criado", "contrato_assinado", "contrato_encerrado", "proposta_criada", "proposta_gerada", "atividade_criada", "atividade_concluida",
+] as const;
+export const clientHistoryEventKindSchema = z.enum(clientHistoryEventKinds);
+export type ClientHistoryEventKind = z.infer<typeof clientHistoryEventKindSchema>;
+
+export const clientHistoryEventSchema = z.object({
+  /** Estável entre leituras: "contrato:<id>:criado". Serve de chave na lista. */
+  id: z.string(),
+  kind: clientHistoryEventKindSchema,
+  source: z.enum(["contrato", "proposta", "atividade"]),
+  title: z.string(),
+  occurredAt: isoDate,
+  /** Quem fez, quando o registro guarda (proposta não guarda). */
+  author: clientOwnerSchema.nullable(),
+  /** Id do contrato, da proposta ou da atividade, para a tela abrir o registro. */
+  entityId: uuid,
+  /** O negócio da proposta ou da atividade; contrato não tem. */
+  dealId: uuid.nullable(),
+});
+export type ClientHistoryEvent = z.infer<typeof clientHistoryEventSchema>;
+
+/** Do mais recente ao mais antigo, até 100 eventos. */
+export const clientHistoryResponseSchema = z.object({ events: z.array(clientHistoryEventSchema) });
+export type ClientHistoryResponse = z.infer<typeof clientHistoryResponseSchema>;
+
+// ---------------------------------------------------------------- documentos
+
+/**
+ * Documentos do cliente (aba Documentos da ficha): os não arquivados de todos os negócios do cliente, num só
+ * pedido. Baixar, ver e arquivar seguem em /leads/:dealId/documentos/:id; anexar também exige um negócio.
+ * Quem não opera o comercial (tela Pipelines) recebe a lista vazia: os arquivos moram nos negócios.
+ */
+export const clientDocumentSchema = leadDocumentSchema.extend({
+  negocio: z.object({ id: uuid, title: z.string() }),
+});
+export type ClientDocument = z.infer<typeof clientDocumentSchema>;
+
+/** Do mais recente ao mais antigo, até 500. */
+export const clientDocumentsResponseSchema = z.object({ documents: z.array(clientDocumentSchema) });
+export type ClientDocumentsResponse = z.infer<typeof clientDocumentsResponseSchema>;

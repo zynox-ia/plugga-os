@@ -9,17 +9,19 @@ import {
 } from "@plugga/shared";
 
 /** Nome de cada cor da paleta, para leitor de tela e para o seletor. */
-export const NOME_DA_COR: Record<(typeof coresDePipeline)[number], string> = {
+export const CORES = [...coresDePipeline.slice(0, 3), "#00CC9C", ...coresDePipeline.slice(3)] as const;
+export const fundoDaCor = (cor: string) => cor.toUpperCase() === "#00CC9C" ? "linear-gradient(135deg, #0b4040, #00cc9c)" : cor;
+export const NOME_DA_COR: Record<(typeof CORES)[number], string> = {
   "#0077FF": "Azul",
   "#00A3FF": "Céu",
   "#7C5CFF": "Violeta",
+  "#00CC9C": "Verde degradê",
   "#0B7A57": "Verde",
   "#18A957": "Verde-claro",
   "#F5A524": "Âmbar",
   "#E5484D": "Vermelho",
   "#94A3B8": "Cinza",
 };
-export const CORES = coresDePipeline;
 
 /** Item de lista ainda sem id ganha uma chave local, só para o React. */
 export type ComChave<T> = T & { chave: string };
@@ -117,6 +119,7 @@ export function paraEdicao(rascunho: Rascunho, updatedAt: string): UpdatePipelin
     updatedAt,
     stageDestinations: rascunho.stageDestinations,
     confirmedFieldRemovals: rascunho.confirmedFieldRemovals ?? [],
+    ...(rascunho.confirmedCompanyChange ? { confirmedCompanyChange: true } : {}),
   };
 }
 
@@ -157,4 +160,22 @@ export function conferirCamposAntesDeSalvar(original: Rascunho, rascunho: Rascun
 
 export function hrefDoPipeline(id: string | null): string {
   return id ? `/comercial/pipelines?pipeline=${encodeURIComponent(id)}` : "/comercial/pipelines";
+}
+
+/**
+ * Tons de etiqueta do design system (Figma Plugga/Etiqueta 191:25822): Verde, Petróleo e Neutro.
+ * A etiqueta guarda uma cor em hexadecimal; cada tom grava a sua, e cores antigas fora dos três
+ * aparecem como Neutro. Fundo e texto vêm do componente, não da cor gravada.
+ */
+export const TONS_DE_ETIQUETA = {
+  verde: { nome: "Verde", cor: "#00AF88", fundo: "rgba(0, 175, 136, 0.16)", texto: "#03654D" },
+  petroleo: { nome: "Petróleo", cor: "#007C5F", fundo: "#EDFAF5", texto: "#03654D" },
+  neutro: { nome: "Neutro", cor: "#94A3B8", fundo: "#DFEFEF", texto: "#465A5A" },
+} as const;
+export type TomDeEtiqueta = keyof typeof TONS_DE_ETIQUETA;
+
+export function tomDaEtiqueta(cor: string): TomDeEtiqueta {
+  const hex = cor.toUpperCase();
+  const tom = (Object.keys(TONS_DE_ETIQUETA) as TomDeEtiqueta[]).find((chave) => TONS_DE_ETIQUETA[chave].cor === hex);
+  return tom ?? "neutro";
 }

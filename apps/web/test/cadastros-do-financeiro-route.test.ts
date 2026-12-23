@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, describe, it } from "node:test";
 
+import { POST as conferirImportacao } from "../app/api/financeiro/categorias/importacao/conferencia/route.ts";
+import { POST as importarCategorias } from "../app/api/financeiro/categorias/importacao/route.ts";
 import { PATCH as editarCategoria } from "../app/api/financeiro/categorias/[id]/route.ts";
 import { POST as criarCategoria } from "../app/api/financeiro/categorias/route.ts";
 import { PATCH as editarConta } from "../app/api/financeiro/contas-correntes/[id]/route.ts";
 import { POST as criarConta } from "../app/api/financeiro/contas-correntes/route.ts";
+import { PUT as salvarGrupos } from "../app/api/financeiro/grupos/route.ts";
 
 /** Os proxies do cadastro do Financeiro (PLU-340): a mesma origem, o id como UUID e a recusa da API intacta. */
 const id = "00000000-0000-4000-8000-000000003401";
@@ -36,6 +39,7 @@ describe("proxies do cadastro do Financeiro", () => {
     { nome: "editar categoria", metodo: "PATCH", destino: `/financeiro/categorias/${id}`, chamar: (r: Request) => editarCategoria(r, params(id)) },
     { nome: "nova conta corrente", metodo: "POST", destino: "/financeiro/contas-correntes", chamar: (r: Request) => criarConta(r) },
     { nome: "editar conta corrente", metodo: "PATCH", destino: `/financeiro/contas-correntes/${id}`, chamar: (r: Request) => editarConta(r, params(id)) },
+    { nome: "salvar grupos", metodo: "PUT", destino: "/financeiro/grupos", chamar: (r: Request) => salvarGrupos(r) },
   ] as const;
 
   for (const caso of casos) {
@@ -66,5 +70,18 @@ describe("proxies do cadastro do Financeiro", () => {
     globalThis.fetch = async () => assert.fail("não deveria chamar a API");
     assert.equal((await editarCategoria(pedido("/api/financeiro/categorias/x", "PATCH", "{}"), params("../opcoes"))).status, 400);
     assert.equal((await editarConta(pedido("/api/financeiro/contas-correntes/x", "PATCH", "{}"), params("%2F"))).status, 400);
+  });
+
+  it("a planilha vai como multipart para a API, e acima de 5 MB para no proxy", async () => {
+    process.env.API_INTERNAL_URL = "http://api.test";
+    const envio = (bytes: number) => new Request("http://localhost:3000/api/financeiro/categorias/importacao", {
+      method: "POST", headers: { origin: "http://localhost:3000", "content-type": "multipart/form-data; boundary=x", "content-length": String(bytes) }, body: "--x--",
+    });
+    const destinos: string[] = [];
+    globalThis.fetch = async (url, init) => { destinos.push(String(url)); await new Response(init?.body as BodyInit).arrayBuffer(); return Response.json({ criadas: 1 }, { status: 201 }); };
+    assert.equal((await importarCategorias(envio(5))).status, 201);
+    assert.equal((await conferirImportacao(envio(5))).status, 201);
+    assert.deepEqual(destinos, ["http://api.test/financeiro/categorias/importacao", "http://api.test/financeiro/categorias/importacao/conferencia"]);
+    assert.equal((await importarCategorias(envio(6 * 1024 * 1024))).status, 413);
   });
 });

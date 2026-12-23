@@ -7,6 +7,7 @@ import { useState } from "react";
 import { updateContractStatus } from "../lib/commercial-client";
 import { ShellCard, StatusPill } from "./plugga-shell";
 import { formatarDataHora } from "../lib/format";
+import { Mascara } from "./entrada";
 
 const STATUS_LABEL: Record<string, string> = {
   rascunho: "Rascunho",
@@ -64,7 +65,7 @@ export function ContratoDetailView({ contract }: { contract: ContractDetail }) {
           <div className="card-heading">
             <div>
               <span className="eyebrow">Comercial · Contrato</span>
-              <h2>{contract.clientName}</h2>
+              <h2><Mascara>{contract.clientName}</Mascara></h2>
             </div>
             <StatusPill variant={STATUS_VARIANT[contract.status] ?? "neutral"}>
               {STATUS_LABEL[contract.status] ?? contract.status}
@@ -99,7 +100,7 @@ export function ContratoDetailView({ contract }: { contract: ContractDetail }) {
           <div className="card-heading">
             <div>
               <span className="eyebrow">Ciclo contratual</span>
-              <h2>Avançar estado</h2>
+              <h2><Mascara>Avançar estado</Mascara></h2>
             </div>
           </div>
           <div style={{ padding: "0 18px 18px", display: "grid", gap: 8 }}>

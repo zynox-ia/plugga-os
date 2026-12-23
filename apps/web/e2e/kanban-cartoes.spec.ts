@@ -41,8 +41,8 @@ test.afterAll(async ({ request, baseURL }) => {
 });
 
 test("cartão compacto preserva identificação e detalhes sem o bloco de investimento e previsão", async ({ page }) => {
-  const chamadasSolar: string[] = [];
-  page.on("request", (requisicao) => { if (/\/api\/leads\/[^/?]+\/(projetos-solares|propostas)(\?|$)/.test(requisicao.url())) chamadasSolar.push(requisicao.url()); });
+  const chamadasDePropostas: string[] = [];
+  page.on("request", (requisicao) => { if (/\/api\/leads\/[^/?]+\/propostas(\?|$)/.test(requisicao.url())) chamadasDePropostas.push(requisicao.url()); });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`/comercial/pipelines?pipeline=${pipeline.id}`);
   const cartao = page.getByRole("article", { name: `Lead ${negocio.lead.name}`, exact: true });
@@ -58,34 +58,37 @@ test("cartão compacto preserva identificação e detalhes sem o bloco de invest
   await expect(cartao.getByText(`PLU-${String(negocio.number).padStart(4, "0")}`, { exact: true })).toBeVisible();
   await expect(cartao.locator("time")).toHaveAttribute("datetime", negocio.createdAt);
   await expect(cartao.locator("time")).toHaveText(new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", timeZone: "America/Manaus" }).format(new Date(negocio.createdAt)));
-  await expect(cartao.getByText("Em aberto", { exact: true })).toBeVisible();
+  // Figma 191:26031: com valor, o cartão mostra o valor curto nos metadados (sem selo de situação).
+  await expect(cartao.getByText("R$ 65 mil", { exact: true })).toBeVisible();
+  await expect(cartao.getByText("Em aberto", { exact: true })).toHaveCount(0);
   await cartao.getByRole("button", { name: `Ver lead ${negocio.lead.name}`, exact: true }).focus();
   await page.keyboard.press("Enter");
   const detalhes = page.getByRole("dialog", { name: "Detalhes do lead", exact: true });
   await expect(detalhes).toBeVisible();
   const cabecalho = detalhes.locator("header").first();
-  // Desde o 1f32452 os botões de encerramento saíram do cabeçalho e ficam no rodapé do resumo do lead.
-  await expect(cabecalho.getByRole("button", { name: pipeline.wonLabel, exact: true })).toHaveCount(0);
-  await expect(cabecalho.getByRole("button", { name: pipeline.lostLabel, exact: true })).toHaveCount(0);
-  const encerramento = detalhes.locator("footer").filter({ has: page.getByRole("button", { name: pipeline.wonLabel, exact: true }) });
-  await expect(encerramento.getByRole("button", { name: pipeline.lostLabel, exact: true })).toBeVisible();
+  // Figma 03A: Perdido e Ganho ficam no cabeçalho da ficha, na aba Visão geral.
+  await expect(cabecalho.getByRole("button", { name: pipeline.lostLabel, exact: true })).toBeVisible();
+  const encerramento = cabecalho;
   await encerramento.getByRole("button", { name: pipeline.wonLabel, exact: true }).click();
-  const confirmarGanho = page.getByRole("dialog", { name: `Marcar como ${pipeline.wonLabel}`, exact: true });
-  await expect(confirmarGanho.getByLabel("Deseja converter este lead em cliente?")).toBeChecked();
+  const confirmarGanho = page.getByRole("dialog", { name: `Marcar como ${pipeline.wonLabel.toLowerCase()}`, exact: true });
+  // Figma 245:118853: criar cliente vem escolhido; fora do Solar dá para registrar só o ganho.
+  await expect(confirmarGanho.getByRole("radio", { name: /^Criar cliente/ })).toBeChecked();
+  await expect(confirmarGanho.getByRole("radio", { name: /^Não criar cliente/ })).not.toBeChecked();
   await confirmarGanho.getByRole("button", { name: "Cancelar", exact: true }).click();
-  await expect(detalhes).toHaveCount(0);
-  await cartao.getByRole("button", { name: `Ver lead ${negocio.lead.name}`, exact: true }).focus();
-  await page.keyboard.press("Enter");
+  // Figma 03A: o pop-up abre por cima da ficha, que continua aberta ao cancelar.
+  await expect(confirmarGanho).toHaveCount(0);
   await expect(detalhes).toBeVisible();
+  // O pop-up de ganho lê as propostas para mostrar a vigente (Figma 245:118853); daqui em diante, mais nenhuma.
+  chamadasDePropostas.length = 0;
   await cabecalho.getByRole("button", { name: "Mais ações do lead" }).click();
-  await expect(cabecalho.getByRole("menuitem", { name: pipeline.lostLabel })).toBeVisible();
-  await expect(cabecalho.getByRole("menuitem", { name: "Mover para outro pipeline" })).toBeVisible();
+  await expect(cabecalho.getByRole("menuitem", { name: "Editar lead", exact: true })).toBeVisible();
+  await expect(cabecalho.getByRole("menuitem", { name: "Mover negócio", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(detalhes.getByRole("link", { name: "Abrir ficha completa" })).toHaveCount(0);
   await expect(detalhes.getByText("Unidades Consumidoras Vinculadas:")).toHaveCount(0);
   await expect(cabecalho.getByRole("heading", { name: negocio.lead.name, exact: true })).toBeVisible();
   await expect(cabecalho.getByText(negocio.owner.name, { exact: true })).toBeVisible();
-  await expect(detalhes.getByRole("heading", { name: "Próximo passo", exact: true })).toBeVisible();
+  await expect(detalhes.getByRole("heading", { name: "Resumo do negócio", exact: true })).toBeVisible();
   const indicadores = detalhes.getByRole("region", { name: "Indicadores do negócio" });
   await expect(indicadores).toContainText("65.000,00");
   const resumo = detalhes.getByRole("region", { name: "Resumo comercial" });
@@ -94,7 +97,7 @@ test("cartão compacto preserva identificação e detalhes sem o bloco de invest
   await expect(detalhes.getByRole("tab", { name: "Propostas", exact: true })).toBeEnabled();
   const abas = detalhes.getByRole("tablist", { name: "Seções do lead" });
   await expect(abas).toHaveAttribute("aria-orientation", "horizontal");
-  await expect(abas.getByRole("tab")).toHaveText(["Visão geral", "Perfil", "Tarefas", "Propostas", "Oportunidade", "Histórico", "Documentos"]);
+  await expect(abas.getByRole("tab")).toHaveText(["Visão geral", "Perfil", "Tarefas", "Propostas", "Projetos", "Histórico", "Documentos"]);
   await abas.getByRole("tab", { name: "Visão geral", exact: true }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(abas.getByRole("tab", { name: "Perfil", exact: true })).toBeFocused();
@@ -102,35 +105,41 @@ test("cartão compacto preserva identificação e detalhes sem o bloco de invest
   await detalhes.getByRole("button", { name: "Editar perfil", exact: true }).click();
   await expect(detalhes.getByLabel(/^Nome \/ nome fantasia/)).toHaveValue(negocio.lead.name);
   await expect(detalhes.getByLabel("E-mail", { exact: true })).toHaveValue(negocio.lead.email!);
-  await expect(detalhes.getByLabel(/CPF|CNPJ|Documento/, { exact: true })).toHaveCount(0);
-  await abas.getByRole("tab", { name: "Oportunidade", exact: true }).click();
-  await expect(detalhes.getByLabel(/^Investimento estimado/)).toHaveValue("65.000,00");
-  await expect(detalhes.getByLabel("Previsão de fechamento", { exact: true })).toHaveValue("2099-12-31");
+  await expect(detalhes.getByRole("textbox", { name: /CPF|CNPJ|Documento/ })).toHaveCount(0);
+  await abas.getByRole("tab", { name: "Projetos", exact: true }).click();
+  // Sem projeto, a aba é o vazio do Figma (273:393973); valor e previsão estão na Visão geral, conferidos acima.
+  await expect(detalhes.getByRole("tabpanel").getByRole("heading", { name: "Nenhum projeto cadastrado", exact: true })).toBeVisible();
+  await expect(detalhes.getByLabel(/^Investimento estimado/)).toHaveCount(0);
   await abas.getByRole("tab", { name: "Documentos", exact: true }).click();
   await expect(abas.getByRole("tab", { name: "Documentos", exact: true })).toHaveAttribute("aria-selected", "true");
   const documentos = detalhes.getByRole("tabpanel");
-  await expect(documentos.getByRole("heading", { name: /^Documentos do lead(?:\s*\d+)?$/ })).toBeVisible();
+  await expect(documentos.getByRole("heading", { name: "Nenhum documento enviado", exact: true })).toBeVisible();
+  await expect(documentos.getByText("Envie aqui os arquivos relacionados a este lead.", { exact: true })).toBeVisible();
   await expect(documentos.getByRole("button", { name: "Enviar documentos", exact: true })).toBeEnabled();
-  await expect(documentos.getByRole("combobox", { name: "Filtrar documentos" })).toBeVisible();
-  await expect(documentos.getByText("Nenhum documento nesta categoria.", { exact: true })).toBeVisible();
+  await expect(documentos.getByRole("combobox", { name: "Filtrar documentos" })).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(detalhes).toBeInViewport();
   await expect(cabecalho.getByRole("heading", { name: negocio.lead.name, exact: true })).toBeVisible();
   await expect(cabecalho.getByRole("button", { name: "Mais ações do lead" })).toBeVisible();
   await abas.getByRole("tab", { name: "Documentos", exact: true }).scrollIntoViewIfNeeded();
   await expect(abas.getByRole("tab", { name: "Documentos", exact: true })).toBeVisible();
-  await expect(documentos.getByRole("heading", { name: /^Documentos do lead(?:\s*\d+)?$/ })).toBeVisible();
+  await expect(documentos.getByRole("heading", { name: "Nenhum documento enviado", exact: true })).toBeVisible();
   await expect(documentos.getByRole("button", { name: "Enviar documentos", exact: true })).toBeVisible();
   await detalhes.getByRole("button", { name: "Fechar", exact: true }).click();
   await expect(detalhes).toHaveCount(0);
-  expect(chamadasSolar, "pipeline não-Solar não deve consultar projetos-solares nem propostas").toEqual([]);
+  expect(chamadasDePropostas, "pipeline sem processo não deve consultar propostas").toEqual([]);
 });
 
 test("prioridade persiste no cadastro do lead", async ({ page }) => {
   await page.goto(`/comercial/pipelines?pipeline=${pipeline.id}`);
   const cartao = page.getByRole("article", { name: `Lead ${negocio.lead.name}`, exact: true });
   const prioridade = cartao.getByRole("button", { name: `Prioridade de ${negocio.lead.name}`, exact: true });
-  await expect(prioridade).toContainText("Prioridade");
+  // Figma 191:25868: cartão sem prioridade não desenha selo, nem ao apontar o cartão.
+  await expect(prioridade).toHaveCount(0);
+  const definida = await page.request.patch(`/api/leads/${negocio.id}/prioridade`, { data: { priority: "normal" }, headers: { origin: new URL(page.url()).origin } });
+  expect(definida.ok()).toBe(true);
+  await page.reload();
+  await expect(prioridade).toContainText("Normal");
   await prioridade.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "Escolher prioridade", exact: true })).toBeVisible();
@@ -148,17 +157,12 @@ test("prioridade persiste no cadastro do lead", async ({ page }) => {
     await expect(prioridade).toBeFocused();
     await expect(prioridade).toContainText(label);
     if (label === "Urgente") {
-      await expect(prioridade.locator("svg")).toHaveCount(1);
-      const vermelho = await prioridade.evaluate((el) => getComputedStyle(el).getPropertyValue("--ui-danger").trim());
-      await expect(prioridade.locator("svg")).toHaveAttribute("fill", "currentColor");
-      expect(await prioridade.locator("svg").evaluate((el, cor) => {
-        const referencia = document.createElement("span");
-        referencia.style.color = cor;
-        document.body.append(referencia);
-        const esperado = getComputedStyle(referencia).color;
-        referencia.remove();
-        return getComputedStyle(el).color === esperado && getComputedStyle(el).fill === esperado && getComputedStyle(el).opacity === "1";
-      }, vermelho)).toBe(true);
+      // Plugga/Selo pequeno (Figma 191:25415): fundo #FDECEA, texto #B42318, 10/16 600, sem ícone.
+      await expect(prioridade.locator("svg")).toHaveCount(0);
+      await expect(prioridade).toHaveCSS("background-color", "rgb(253, 236, 234)");
+      await expect(prioridade).toHaveCSS("color", "rgb(180, 35, 24)");
+      await expect(prioridade).toHaveCSS("font-weight", "600");
+      await expect(prioridade).toHaveCSS("font-size", "10px");
     }
     await expect(page.getByRole("dialog", { name: "Detalhes do lead", exact: true })).toHaveCount(0);
   }
@@ -194,7 +198,7 @@ test("cartão mantém conteúdo e menu contidos nas quatro larguras e preserva a
   await page.mouse.move(origem.x + 8, origem.y + 8);
   await page.mouse.down();
   await page.mouse.move(origem.x + 24, origem.y + 16, { steps: 5 });
-  await expect(cartao).toHaveClass(/cartao-negocio--arrastando/);
+  await expect(cartao).toHaveAttribute("data-arrastando", "true");
   await page.mouse.move(alvo.x + alvo.width / 2, alvo.y + 60, { steps: 10 });
   await page.mouse.move(alvo.x + alvo.width / 2 + 1, alvo.y + 61);
   const persistencia = page.waitForResponse((resposta) => new URL(resposta.url()).pathname === `/api/leads/${negocio.id}/etapa` && resposta.request().method() === "POST");

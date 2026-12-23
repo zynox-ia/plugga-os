@@ -1,23 +1,31 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Query, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Query, Res, UploadedFile, UseGuards, UseInterceptors, type PipeTransform } from "@nestjs/common";
 import type { Response } from "express";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import {
   ANEXO_DO_LANCAMENTO_MAX_BYTES,
   acaoDoLancamentoCorpoSchema,
+  acaoEmLoteSchema,
   ARQUIVO_DA_NOTA_MAX_BYTES,
+  baixarComprovantesDosIdsQuerySchema,
   baixarComprovantesQuerySchema,
+  caixaDiaADiaQuerySchema,
+  type CaixaDiaADia,
+  type CaixaDiaADiaQuery,
   buscarClientesDoFinanceiroQuerySchema,
-  criarCobrancaSchema,
+  criarCobrancaCorpoSchema,
   sugestaoDeCobrancaQuerySchema,
+  type AcaoEmLote,
+  type BaixarComprovantesDosIdsQuery,
   type BaixarComprovantesQuery,
   type BuscarClientesDoFinanceiroQuery,
+  type CobrancasDoCliente,
   type ClientesDoFinanceiroResposta,
   type CriarCobranca,
   type SugestaoDeCobrancaQuery,
   type SugestaoDeCobrancaResposta,
   enviarAnexoSchema,
   type EnviarAnexo,
-  criarContaAPagarSchema,
+  criarContaAPagarCorpoSchema,
   editarLancamentoSchema,
   listarLancamentosQuerySchema,
   quadroFinanceiroQuerySchema,
@@ -27,6 +35,7 @@ import {
   type EditarLancamento,
   type Lancamento,
   type RespostaDaAcao,
+  type ResultadoDoLote,
   type ListarLancamentosQuery,
   type ListarLancamentosResposta,
   type OpcoesDoFinanceiro,
@@ -50,6 +59,13 @@ import { FinanceiroService, type ArquivoParaBaixar } from "./financeiro.service"
 const COM_ARQUIVO = UmArquivo("arquivo", ANEXO_DO_LANCAMENTO_MAX_BYTES * 2);
 /** O arquivo da NF (registrar_nf, multipart): o buffer não passa do maior limite real da nota (25 MB + 1 byte). */
 const COM_ARQUIVO_DA_NF = UmArquivo("arquivo", ARQUIVO_DA_NOTA_MAX_BYTES + 1);
+
+/** O .zip de comprovantes tem duas consultas: `ids` (os escolhidos na lista) ou o período; cada uma valida pelo seu contrato. */
+const PEDIDO_POR_IDS = new ZodValidationPipe(baixarComprovantesDosIdsQuerySchema);
+const PEDIDO_POR_PERIODO = new ZodValidationPipe(baixarComprovantesQuerySchema);
+const CONSULTA_DO_ZIP: PipeTransform<unknown, BaixarComprovantesDosIdsQuery | BaixarComprovantesQuery> = {
+  transform: (valor) => (typeof valor === "object" && valor !== null && "ids" in valor ? PEDIDO_POR_IDS.transform(valor) : PEDIDO_POR_PERIODO.transform(valor)),
+};
 
 /**
  * Financeiro (PLU-336). Os Lançamentos são de quem tem Contas a pagar ou Contas
@@ -87,6 +103,15 @@ export class FinanceiroController {
     return this.financeiro.resumo(query, principal);
   }
 
+  /** O gráfico da Visão geral: o que vence em aberto, dia a dia, até o fim do mês. */
+  @Get("caixa-dia-a-dia")
+  caixaDiaADia(
+    @Query(new ZodValidationPipe(caixaDiaADiaQuerySchema)) query: CaixaDiaADiaQuery,
+    @CurrentPrincipal() principal: AuthPrincipal,
+  ): Promise<CaixaDiaADia> {
+    return this.financeiro.caixaDiaADia(query, principal);
+  }
+
   @Get("lancamentos/:id")
   obter(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<Lancamento> {
     return this.financeiro.obter(id, principal);
@@ -95,11 +120,13 @@ export class FinanceiroController {
   @Post("lancamentos")
   @HttpCode(201)
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  @UseInterceptors(COM_ARQUIVO)
   criar(
-    @Body(new ZodValidationPipe(criarContaAPagarSchema)) input: CriarContaAPagar,
+    @Body(new ZodValidationPipe(criarContaAPagarCorpoSchema)) input: CriarContaAPagar,
+    @UploadedFile() arquivo: Express.Multer.File | undefined,
     @CurrentPrincipal() principal: AuthPrincipal,
   ): Promise<Lancamento> {
-    return this.financeiro.criarContaAPagar(input, principal);
+    return this.financeiro.criarContaAPagar(input, principal, arquivo && { buffer: arquivo.buffer, nomeOriginal: arquivo.originalname });
   }
 
   @Patch("lancamentos/:id")
@@ -111,6 +138,17 @@ export class FinanceiroController {
     @CurrentPrincipal() principal: AuthPrincipal,
   ): Promise<Lancamento> {
     return this.financeiro.editar(id, input, principal);
+  }
+
+  /** A mesma ação em vários lançamentos da lista (aprovar, pagar, mudar o responsável): cada um à parte, e a resposta diz um a um. */
+  @Post("lancamentos/lote")
+  @HttpCode(200)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  executarEmLote(
+    @Body(new ZodValidationPipe(acaoEmLoteSchema)) lote: AcaoEmLote,
+    @CurrentPrincipal() principal: AuthPrincipal,
+  ): Promise<ResultadoDoLote> {
+    return this.financeiro.executarEmLote(lote, principal);
   }
 
   @Post("lancamentos/:id/acoes")
@@ -137,7 +175,7 @@ export class FinanceiroController {
     @UploadedFile() arquivo: Express.Multer.File | undefined,
     @CurrentPrincipal() principal: AuthPrincipal,
   ): Promise<Lancamento> {
-    return this.financeiro.enviarAnexo(id, dados.tipo, arquivo && { buffer: arquivo.buffer, nomeOriginal: arquivo.originalname }, principal);
+    return this.financeiro.enviarAnexo(id, dados.tipo, arquivo && { buffer: arquivo.buffer, nomeOriginal: arquivo.originalname }, principal, dados);
   }
 
   @Get("lancamentos/:id/anexos/:anexoId")
@@ -154,8 +192,13 @@ export class FinanceiroController {
   @Post("cobrancas")
   @HttpCode(201)
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
-  criarCobranca(@Body(new ZodValidationPipe(criarCobrancaSchema)) input: CriarCobranca, @CurrentPrincipal() principal: AuthPrincipal): Promise<Lancamento> {
-    return this.financeiro.criarCobranca(input, principal);
+  @UseInterceptors(COM_ARQUIVO)
+  criarCobranca(
+    @Body(new ZodValidationPipe(criarCobrancaCorpoSchema)) input: CriarCobranca,
+    @UploadedFile() arquivo: Express.Multer.File | undefined,
+    @CurrentPrincipal() principal: AuthPrincipal,
+  ): Promise<Lancamento> {
+    return this.financeiro.criarCobranca(input, principal, arquivo && { buffer: arquivo.buffer, nomeOriginal: arquivo.originalname });
   }
 
   /** F4: o valor da competência anterior, para a tela sugerir. Antes de `:id` não há conflito: é outro prefixo. */
@@ -170,13 +213,21 @@ export class FinanceiroController {
     return this.financeiro.buscarClientes(query.busca, principal);
   }
 
-  /** "Baixar comprovantes": os comprovantes atuais do período, com o nome padronizado. */
+  /** Cobranças do cliente (valor em aberto e vencidas) para a ficha do CRM. Rota mais específica que `clientes`, sem conflito. */
+  @Get("clientes/:id/cobrancas")
+  @Tela("financeiro.receber")
+  cobrancasDoCliente(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<CobrancasDoCliente> {
+    return this.financeiro.cobrancasDoCliente(id, principal);
+  }
+
+  /** "Baixar comprovantes": os comprovantes atuais do período (`de` e `ate`) ou dos lançamentos escolhidos (`ids`), com o nome padronizado. */
   @Get("comprovantes.zip")
-  async baixarComprovantes(@Query(new ZodValidationPipe(baixarComprovantesQuerySchema)) query: BaixarComprovantesQuery, @CurrentPrincipal() principal: AuthPrincipal, @Res() res: Response): Promise<void> {
-    const zip = await this.financeiro.prepararZipDeComprovantes(query, principal);
+  async baixarComprovantes(@Query(CONSULTA_DO_ZIP) query: BaixarComprovantesDosIdsQuery | BaixarComprovantesQuery, @CurrentPrincipal() principal: AuthPrincipal, @Res() res: Response): Promise<void> {
+    const porIds = "ids" in query;
+    const zip = porIds ? await this.financeiro.prepararZipDosComprovantesDosIds(query, principal) : await this.financeiro.prepararZipDeComprovantes(query, principal);
     res.status(200);
     res.setHeader("Content-Type", "application/zip");
-    res.setHeader("Content-Disposition", cabecalhoDisposicao("attachment", `comprovantes ${query.de} a ${query.ate}.zip`));
+    res.setHeader("Content-Disposition", cabecalhoDisposicao("attachment", porIds ? "comprovantes selecionados.zip" : `comprovantes ${query.de} a ${query.ate}.zip`));
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "no-store");
     try {

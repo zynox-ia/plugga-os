@@ -76,6 +76,8 @@ export const leadSolarRoofTypeSchema = z.enum([
 ]);
 export type LeadSolarRoofType = z.infer<typeof leadSolarRoofTypeSchema>;
 
+// O contrato fala decimal com ponto. O que a pessoa digita passa antes, na tela, por `lerNumeroDigitado`:
+// aqui "1.500" continua um e meio, senão o gravado mudaria a cada leitura.
 function normalizarDecimalBr(valor: string) {
   const limpo = valor.trim().replace(/\s/g, "");
   return limpo.includes(",") ? limpo.replace(/\./g, "").replace(",", ".") : limpo;
@@ -91,7 +93,14 @@ const money = z.string().trim().transform(normalizarDecimalBr).pipe(
 
 const consumerUnitCode = z.string().trim().min(1, "informe a UC").max(SOLAR_UC_CODE_MAX_LENGTH);
 const opcional = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((value) => value === "" || value === undefined ? null : value, schema.nullable());
-const beneficiaryUcs = z.array(z.object({ id, code: consumerUnitCode }).strict()).max(50);
+const beneficiaryUcs = z.array(z.object({
+  id,
+  code: consumerUnitCode,
+  // Campos ausentes em projetos gravados antes do cadastro detalhado continuam legíveis.
+  averageConsumptionKwh: positiveDecimal.refine((value) => Number(value) > 0, "Informe consumo maior que zero.").optional(),
+  holder: z.string().trim().max(200).optional(),
+  energyBillDocumentId: id.nullable().optional(),
+}).strict()).max(50);
 /** UC principal e beneficiárias distintas, sem identificador repetido. */
 function ucsDistintas(project: { consumerUnit: string; beneficiaryUcs: { id: string; code: string }[] }, ctx: z.RefinementCtx) {
   const codes = new Set([normalize(project.consumerUnit)]);
@@ -111,6 +120,8 @@ function ucsDistintas(project: { consumerUnit: string; beneficiaryUcs: { id: str
  */
 export const leadSolarProjectSchema = z.object({
   id: id,
+  /** Nome dado pela equipe ("Usina no telhado · Blocos A e B"); nulo ou ausente nos projetos sem nome. */
+  name: z.string().nullable().optional(),
   installationType: leadSolarInstallationTypeSchema,
   averageConsumptionKwh: positiveDecimal,
   consumerUnit: consumerUnitCode,
@@ -125,7 +136,11 @@ export const leadSolarProjectSchema = z.object({
 }).strict().superRefine(ucsDistintas);
 export type LeadSolarProject = z.infer<typeof leadSolarProjectSchema>;
 
+const nomeDoProjetoSolar = z.preprocess((value) => typeof value === "string" && value.trim() === "" ? null : value, z.string().trim().max(120).nullable());
+
 const projectFields = {
+  /** Ausente na edição mantém o nome atual; vazio ou nulo apaga. */
+  name: nomeDoProjetoSolar.optional(),
   installationType: leadSolarInstallationTypeSchema,
   averageConsumptionKwh: positiveDecimal,
   consumerUnit: consumerUnitCode,

@@ -1,0 +1,61 @@
+/* Menu suspenso das Propostas (Figma "Menu · Estado" 337:359930): 173 px, borda 1 #CADCDB, raio 14, pad 6, opções 14/16,8 pad 10 raio 10. */
+
+.raiz {
+  --font-general-sans: var(--font-base);
+  --font-articulat: var(--font-base);
+  --font-roobert: var(--font-base);
+  position: relative;
+  min-width: 0;
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+}
+
+.painel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 100%;
+  padding: 6px;
+  border: 1px solid #cadcdb;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 12px 28px rgba(0, 20, 20, 0.14);
+}
+
+.opcao {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 37px;
+  padding: 10px;
+  border: 0;
+  border-radius: 10px;
+  color: #596e6e;
+  background: transparent;
+  font-family: var(--font-base), sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 16.8px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.opcao:hover { background: #f3f9f8; }
+.opcao:focus-visible { outline: 2px solid #007c5f; outline-offset: -2px; }
+
+/* O Figma marca a escolhida com fundo #EFF9F9, texto 600 #003333 e o check. */
+.opcao[data-marcada] { color: #003333; background: #eff9f9; font-weight: 600; }
+
+.icone { display: grid; flex: 0 0 16px; place-items: center; width: 16px; height: 16px; color: #596e6e; }
+.icone svg { width: 16px; height: 16px; }
+.opcao[data-marcada] .icone { color: #007c5f; }
+.texto { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.contagem { flex: none; color: #8ea3a3; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.marca { display: grid; flex: 0 0 16px; place-items: center; width: 16px; height: 16px; color: #007c5f; }

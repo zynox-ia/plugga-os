@@ -161,6 +161,7 @@ services:
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       JOBS_ENABLED: ${JOBS_ENABLED:-false}
       JOBS_WORKER_CONCURRENCY: ${JOBS_WORKER_CONCURRENCY:-1}
+      AVISOS_INTERVALO_SEGUNDOS: ${AVISOS_INTERVALO_SEGUNDOS:-60}
       # Where the uploaded invoice files are kept. Leaving STORAGE_ENDPOINT empty
       # disables storage without breaking anything: the invoice is still read
       # and the response just carries no file key. The endpoint is fixed, like

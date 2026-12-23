@@ -1,0 +1,30 @@
+/* Ações do processo Solar na Visão geral da ficha: linha de botões secundários (Plugga/Botão secundário 46:478). */
+
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+}
+
+.botao {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid #cadcdb;
+  border-radius: 12px;
+  color: #003333;
+  background: #ffffff;
+  font: 600 14px/20px var(--font-base), sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.botao svg { color: #596e6e; }
+.botao:hover:not(:disabled) { background: #eff9f9; }
+.botao:disabled { opacity: 0.5; cursor: not-allowed; }
+.botao:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }

@@ -9,7 +9,7 @@ import {
 import type { Response } from "express";
 
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
-import { Departamento, Tela } from "../core/auth/acesso.decorator";
+import { Acao, Departamento, Recurso, Tela } from "../core/auth/acesso.decorator";
 import { AcessoGuard } from "../core/auth/acesso.guard";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
@@ -22,6 +22,7 @@ import { LeadPropostasService } from "./lead-propostas.service";
 @UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento("crm")
 @Tela("crm.pipelines")
+@Recurso("crm.propostas")
 export class LeadPropostasController {
   constructor(@Inject(LeadPropostasService) private readonly service: LeadPropostasService) {}
 
@@ -36,6 +37,7 @@ export class LeadPropostasController {
   }
 
   @Post()
+  @Acao("criar")
   @HttpCode(201)
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
   create(

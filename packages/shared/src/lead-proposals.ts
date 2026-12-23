@@ -41,6 +41,8 @@ export const leadProposalSchema = z.object({
   id: uuid,
   dealId: uuid,
   number: z.number().int().positive(),
+  /** Código por negócio, "PROP-0148-03": número do negócio e a ordem da proposta dentro dele. Não muda. */
+  code: z.string(),
   templateId: uuid,
   templateName: z.string(),
   templateStyle: leadProposalTemplateStyleSchema,
@@ -49,6 +51,8 @@ export const leadProposalSchema = z.object({
   revision: z.number().int().positive(),
   content: leadProposalContentSchema,
   document: leadDocumentSchema.nullable(),
+  preservedByVisit: z.boolean().optional(),
+  visitReview: z.object({ orderId: uuid, orderNumber: z.number().int().positive(), previousProposalNumber: z.number().int().positive(), previousProposalCode: z.string(), previousProposalVersion: z.number().int().nonnegative(), change: z.string(), reason: z.string() }).nullable().optional(),
   createdAt: isoDate,
   updatedAt: isoDate,
 });

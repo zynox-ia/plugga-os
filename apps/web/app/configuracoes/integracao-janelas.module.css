@@ -1,0 +1,71 @@
+/* Modais de Integrações (Figma 05B: 268:353738 a 268:372232). O modal em si é o `ModalPadrao`; aqui, o miolo. */
+
+.janela { --c-tinta: #003333; --c-suave: #596e6e; --c-primaria: #007c5f; --c-destaque: #00af88; --c-linha: #cadcdb; --degrade: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%); }
+/* A marca da ferramenta: caixa branca com borda, no lugar do quadrado verde. */
+.janela [aria-hidden="true"]:has(> span > img) { border: 1px solid #dce9e8; border-radius: 13px; background: #ffffff; }
+.janela [aria-hidden="true"] > span:has(> img) { display: contents; }
+
+.permissoes { display: flex; flex-direction: column; gap: 16px; }
+.permissoes h3 { margin: 0; color: var(--c-tinta); font-size: 13px; font-weight: 600; line-height: 15.6px; }
+.permissoes ul { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.permissoes li { display: flex; align-items: center; gap: 10px; color: var(--c-tinta); font-size: 13px; font-weight: 400; line-height: 15.6px; }
+.permissoes li > span { display: grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: var(--c-primaria); background: #e3f5ef; }
+
+.aviso { display: flex; align-items: center; gap: 12px; margin: 0; padding: 12px 16px; border: 1px solid rgba(0, 77, 168, 0.14); border-radius: 12px; color: #03654d; background: #edfaf5; font-size: 14px; font-weight: 400; line-height: 20px; }
+.aviso > svg { flex: none; }
+.aviso[data-tom="atencao"] { border-color: rgba(181, 71, 8, 0.16); color: #b54708; background: #fff4e5; }
+.aviso[data-tom="erro"] { border-color: rgba(180, 35, 24, 0.16); color: #b42318; background: #fdecea; }
+
+.passos { display: flex; flex-direction: column; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.passos > li { display: flex; gap: 12px; min-width: 0; }
+.passos > li > span { display: grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #ffffff; background: #00af88; font-size: 10px; font-weight: 600; line-height: 12px; }
+.passos[data-contorno] > li > span { border: 1px solid #00af88; color: var(--c-primaria); background: #ffffff; }
+.passos > li > div { display: flex; flex: 1 1 0; flex-direction: column; gap: 4px; min-width: 0; padding-top: 4px; }
+.passos strong { color: var(--c-tinta); font-size: 13px; font-weight: 600; line-height: 15.6px; }
+.passos > li > div > div { color: var(--c-suave); font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.passos[data-contorno] strong { font-size: 14px; line-height: 16.8px; }
+/* O traço que liga os passos do WhatsApp (Figma 268:364644). */
+.passos[data-contorno] > li { position: relative; }
+.passos[data-contorno] > li:not(:last-child)::before { position: absolute; top: 24px; bottom: -16px; left: 11.5px; width: 1px; background: #cfe9e1; content: ""; }
+
+/* Código para o bot (Figma 268:357342). */
+.codigo { display: grid; place-items: center; height: 50px; margin-top: 6px; border-radius: 12px; color: var(--c-tinta); background: #e3f5ef; font-size: 16px; font-weight: 600; letter-spacing: 0.04em; line-height: 19.2px; }
+.codigo[data-vazio] { color: var(--c-suave); font-size: 13px; font-weight: 400; letter-spacing: normal; }
+.esperando { display: flex; align-items: center; gap: 8px; color: var(--c-suave); font-size: 12px; line-height: 14.4px; }
+
+/* WhatsApp: o QR à esquerda e os passos à direita (Figma 268:364644). */
+.qr { display: grid; grid-template-columns: 202px minmax(0, 1fr); gap: 20px; align-items: start; }
+.qrCaixa { display: flex; flex-direction: column; align-items: center; gap: 14px; box-sizing: border-box; width: 202px; padding: 16px 16px 12px; border: 1px solid #dce9e8; border-radius: 16px; }
+.qrCaixa > div { display: grid; place-items: center; width: 168px; height: 168px; border-radius: 10px; color: #afc2c2; background: repeating-linear-gradient(45deg, #f4faf9 0 8px, #ffffff 8px 16px); }
+.qrCaixa > span { display: flex; align-items: center; gap: 6px; color: var(--c-suave); font-size: 12px; line-height: 14.4px; }
+.qr > div:last-child { display: flex; flex-direction: column; align-items: flex-start; gap: 22px; }
+
+/* Seleção antes de conectar (Drive e Meta). */
+.campo { display: flex; flex-direction: column; gap: 8px; }
+.campo > label { color: var(--c-tinta); font-size: 13px; font-weight: 600; line-height: 15.6px; }
+.campo > div { display: flex; align-items: center; gap: 10px; box-sizing: border-box; height: 46px; padding: 0 14px; border: 1px solid var(--c-linha); border-radius: 12px; color: var(--c-suave); background: #f4faf9; font-size: 14px; line-height: 16.8px; }
+.campo > div > span { flex: 1 1 auto; }
+
+/* Desconectar (Figma 268:360102). */
+.desconectar:global(.modal) { width: min(460px, calc(100vw - 32px)); max-width: none; padding: 0; border: 0; border-radius: 28px; color: #003333; background: #ffffff; box-shadow: 0 32px 80px rgba(0, 20, 20, 0.3); font-family: var(--font-base), sans-serif; --c-tinta: #003333; --c-linha: #cadcdb; --c-destaque: #00af88; }
+.desconectar:global(.modal)::backdrop { background: rgba(0, 20, 20, 0.32); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.desconectarCorpo { display: flex; flex-direction: column; gap: 14px; padding: 24px 24px 20px; }
+.desconectarCorpo > div:first-child { display: flex; align-items: center; gap: 14px; }
+.desconectarCorpo > div:first-child > span { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 13px; color: #b42318; background: #fdecea; }
+.desconectarCorpo h2 { margin: 0 0 2px; color: #003333; font-family: var(--font-base), sans-serif; font-size: 18px; font-weight: 600; letter-spacing: normal; line-height: 21.6px; }
+.desconectarCorpo p { margin: 0; color: #596e6e; font-size: 12px; line-height: 14.4px; }
+.desconectarCorpo > div:last-child { display: flex; justify-content: flex-end; gap: 12px; padding-top: 6px; }
+
+@media (max-width: 820px) {
+  /* Como as janelas da Equipe: cartão sem a alça, título em até duas linhas e ações empilhadas (Figma 268:354602). */
+  .janela.janela { border-radius: 28px; }
+  .janela [aria-hidden="true"]:empty:first-child { display: none; }
+  .janela h2 { overflow: visible; white-space: normal; }
+  .janela > :global(.modal-conteudo) > div > :last-child:has(> button) { flex-direction: column; align-items: stretch; }
+  .janela > :global(.modal-conteudo) > div > :last-child:has(> button) > button { width: 100%; }
+  .qr > div:last-child > button { width: 100%; }
+  .qr { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .qr > div:last-child { justify-self: stretch; }
+  .desconectarCorpo > div:last-child { flex-direction: column-reverse; }
+  .desconectarCorpo > div:last-child > button { width: 100%; }
+}

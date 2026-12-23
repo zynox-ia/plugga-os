@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException, type INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { Prisma } from "@prisma/client";
-import { definicaoDoRelatorioSchema, type Acesso, type CompanyKey, type DefinicaoDoRelatorio } from "@plugga/shared";
+import { definicaoDoRelatorioSchema, relatorioCompletoSchema, type Acesso, type CompanyKey, type DefinicaoDoRelatorio } from "@plugga/shared";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -14,6 +14,8 @@ import { PrismaRelatoriosExportacaoRepository } from "../src/financeiro/prisma-r
 import { PrismaRelatoriosRepository } from "../src/financeiro/prisma-relatorios.repository.js";
 import { PrismaRelatoriosSalvosRepository } from "../src/financeiro/prisma-relatorios-salvos.repository.js";
 import { AuditAppender } from "../src/audit/audit-appender.js";
+import { RelatoriosCompletoController } from "../src/financeiro/relatorios-completo.controller.js";
+import { RelatoriosCompletoService } from "../src/financeiro/relatorios-completo.service.js";
 import { RelatoriosExportacaoController } from "../src/financeiro/relatorios-exportacao.controller.js";
 import { RelatorioPdf } from "../src/financeiro/relatorios-exportacao.pdf.js";
 import { RelatoriosExportacaoService } from "../src/financeiro/relatorios-exportacao.service.js";
@@ -28,7 +30,7 @@ import { paginasDoPdf } from "./pdf-texto";
 /**
  * A exportação dos Relatórios (PLU-360, R5) contra o Postgres, pela rota HTTP (guards reais de acesso e filtro de
  * erros; só a sessão é de teste): o CSV traz todos os lançamentos do relatório e a soma de cada lado bate com o
- * resultado do motor, em cada base; o PDF traz os totais; a sessão sem a tela recebe 403 na rota e arquivo vazio nas
+ * resultado do motor, em cada base; o PDF é o relatório completo (dois formatos de página) e bate com o CSV; a sessão sem a tela recebe 403 na rota e arquivo vazio nas
  * funções de leitura; acima de 20.000 lançamentos a resposta é 422.
  *
  * Os dados são de março e agosto de 2034, longe das outras suítes, que rodam em paralelo no mesmo banco; a conferência
@@ -76,6 +78,7 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
   let app: INestApplication;
   let servico: RelatoriosExportacaoService;
   let servicoPequeno: RelatoriosExportacaoService;
+  let completoService: RelatoriosCompletoService;
   let motor: RelatoriosService;
   let salvoId = "";
   let appPequeno: INestApplication;
@@ -94,8 +97,11 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
   }
 
   /** A rota de exportação com os guards reais de acesso e o filtro de erros da aplicação; só a sessão é de teste. */
-  const subir = async (servicoDaRota: RelatoriosExportacaoService): Promise<INestApplication> => {
-    const modulo = await Test.createTestingModule({ controllers: [RelatoriosExportacaoController], providers: [{ provide: RelatoriosExportacaoService, useValue: servicoDaRota }] })
+  const subir = async (servicoDaRota: RelatoriosExportacaoService, completoDaRota: RelatoriosCompletoService): Promise<INestApplication> => {
+    const modulo = await Test.createTestingModule({
+      controllers: [RelatoriosExportacaoController, RelatoriosCompletoController],
+      providers: [{ provide: RelatoriosExportacaoService, useValue: servicoDaRota }, { provide: RelatoriosCompletoService, useValue: completoDaRota }],
+    })
       .overrideGuard(SessionAuthGuard).useClass(SessaoDeTeste)
       .compile();
     const aplicacao = modulo.createNestApplication();
@@ -136,7 +142,7 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
       tipo: "entrada", companyId: "plugga", clientId: d.cliente ?? ids.c1, categoriaId: d.categoria, contaCorrenteId: d.conta,
       descricao: `${marca} ${d.nome}`, valor: new Prisma.Decimal(d.valor), vencimento: diaDeManaus(d.venc), competencia: d.competencia, origem: "cobranca_manual",
       ...(d.recebido
-        ? { etapa: "recebida" as const, recebidoEm: diaDeManaus(d.recebido.dia), recebimentoRegistradoEm: AGORA, valorRecebido: new Prisma.Decimal(d.recebido.valor) }
+        ? { etapa: "recebida" as const, recebidoEm: diaDeManaus(d.recebido.dia), recebimentoRegistradoEm: AGORA, valorRecebido: new Prisma.Decimal(d.recebido.valor), recebidoAMenorLegado: Number(d.recebido.valor) < Number(d.valor) }
         : { etapa: "gerada" as const }),
     },
     select: { id: true },
@@ -180,11 +186,14 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
     const repositorio = new PrismaRelatoriosRepository(prisma);
     motor = new RelatoriosService(repositorio, () => AGORA);
     const salvos = new RelatoriosSalvosService(new PrismaRelatoriosSalvosRepository(prisma, new AuditAppender()), motor, () => AGORA);
-    servico = new RelatoriosExportacaoService(motor, salvos, new PrismaRelatoriosExportacaoRepository(prisma), new RelatorioPdf(), () => AGORA);
-    app = await subir(servico);
+    const lancamentosDaExportacao = new PrismaRelatoriosExportacaoRepository(prisma);
+    completoService = new RelatoriosCompletoService(motor, salvos, repositorio, lancamentosDaExportacao, () => AGORA);
+    servico = new RelatoriosExportacaoService(motor, salvos, lancamentosDaExportacao, new RelatorioPdf(), completoService, () => AGORA);
+    app = await subir(servico, completoService);
     // O mesmo serviço com o teto em 5 lançamentos: o 422 sem gravar 20.001 linhas no banco compartilhado.
-    servicoPequeno = new RelatoriosExportacaoService(motor, salvos, new PrismaRelatoriosExportacaoRepository(prisma), new RelatorioPdf(), () => AGORA, 5);
-    appPequeno = await subir(servicoPequeno);
+    const completoPequeno = new RelatoriosCompletoService(motor, salvos, repositorio, lancamentosDaExportacao, () => AGORA, 5);
+    servicoPequeno = new RelatoriosExportacaoService(motor, salvos, lancamentosDaExportacao, new RelatorioPdf(), completoPequeno, () => AGORA, 5);
+    appPequeno = await subir(servicoPequeno, completoPequeno);
 
     salvoId = (await prisma.relatorioDoFinanceiro.create({
       data: { criadoPorId: pessoas.admin, especie: "relatorio", nome: `${marca} Saídas de março — ação`, modelo: "categorias", filtros: { conta: [ids.contaP, ids.contaW] }, de: new Date("2034-03-01T00:00:00Z"), ate: new Date("2034-03-31T00:00:00Z"),
@@ -202,6 +211,7 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
       const contas = [ids.contaP, ids.contaW];
       const lancamentos = { OR: [{ descricao: { startsWith: marca } }, { contaCorrenteId: { in: contas } }] };
       await tx.historicoDeLancamento.deleteMany({ where: { lancamento: lancamentos } });
+      await tx.baixaDoLancamento.deleteMany({ where: { lancamento: lancamentos } });
       await tx.lancamento.deleteMany({ where: lancamentos });
       await tx.relatorioDoFinanceiro.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.obra.deleteMany({ where: { nome: { startsWith: marca } } });
@@ -285,19 +295,103 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
     expect((await paginasDoPdf(pdf.conteudo)).join(" ")).toContain(reais("355.55"));
   }, PRAZO_MS);
 
-  it("o PDF traz os totais e a árvore de grupos e categorias de cada lado, e o nome do arquivo", async () => {
+  it("o PDF (Apresentação por padrão) traz a capa, os totais, os grupos de cada lado, as categorias dos lançamentos e o nome do arquivo", async () => {
     const def = definicao("categorias", { base: "vencimento" });
     const resultado = await como("relatorios", () => motor.resultado(def));
     const arquivo = await como("relatorios", () => servico.exportar(def, "pdf", "Resumo de março"));
     expect(arquivo.nome).toBe("relatorio_resumo-de-marco_2034-03-01_a_2034-03-31.pdf");
-    const texto = (await paginasDoPdf(arquivo.conteudo)).join(" ");
+    const paginas = await paginasDoPdf(arquivo.conteudo);
+    const texto = paginas.join(" ");
+    expect(paginas[0]).toContain("Resumo de março");
+    expect(paginas[0]).toContain("1 a 31 mar 2034");
     expect(texto).toContain(reais(resultado.entradas!.total));
     expect(texto).toContain(reais(resultado.saidas!.total));
     expect(texto).toContain(reais(resultado.saldo!));
-    expect(texto).toContain("01/03/2034 a 31/03/2034");
     expect(texto).toContain(`${marca} Custos`);
     expect(texto).toContain(`${marca} Serviços`);
     expect(texto).toContain("Sem categoria");
+    expect(texto).toContain("De onde veio");
+    expect(texto).toContain("Plugga e Waze");
+  }, PRAZO_MS);
+
+  it("o relatório completo bate com o resultado e com o CSV: totais, o que está vencido e a vencer, os maiores e a lista de lançamentos", async () => {
+    const def = definicao("categorias", { base: "vencimento" });
+    const resultado = await como("relatorios", () => motor.resultado(def));
+    const completo = await como("relatorios", () => completoService.completo(def, { nome: "Conferência", autor: "Quem criou" }));
+    const csv = linhasDoCsv((await como("relatorios", () => servico.exportar(def, "csv"))).conteudo);
+    expect(completo.paginas.map((p) => p.tipo)).toEqual(["capa", "resumo", "entradas", "saidas", "pendencias", "lancamentos"]);
+    const pagina = <T extends string>(tipo: T) => completo.paginas.find((p) => p.tipo === tipo) as Extract<(typeof completo.paginas)[number], { tipo: T }>;
+    // Entradas: 570,50 (320,50 recebido + 250,00 a vencer, nada vencido). Saídas: 462,85 (107,30 pagas, 55,55 a vencer, 300,00 vencidos).
+    expect(pagina("entradas")).toMatchObject({ total: "570.50", realizado: "320.50", aVencer: "250.00", vencido: "0.00", quantidade: 2 });
+    expect(pagina("saidas")).toMatchObject({ total: "462.85", realizado: "107.30", aVencer: "55.55", vencido: "300.00", quantidade: 4 });
+    expect(pagina("entradas").total).toBe(resultado.entradas?.total);
+    expect(pagina("saidas").total).toBe(resultado.saidas?.total);
+    // A lista é a do CSV: a mesma quantidade, e a soma de cada lado.
+    const lancamentos = pagina("lancamentos");
+    expect(lancamentos.total).toBe(csv.length);
+    expect(lancamentos.linhas).toHaveLength(csv.length);
+    const soma = (tipo: "entrada" | "saida") => lancamentos.linhas.filter((l) => l.tipo === tipo).reduce((t, l) => t.add(decimal(l.valor)), new Prisma.Decimal(0)).toFixed(2);
+    expect(soma("entrada")).toBe(somaPorTipo(csv, "Entrada").toFixed(2));
+    expect(soma("saida")).toBe(somaPorTipo(csv, "Saída").toFixed(2));
+    const dias = lancamentos.linhas.map((l) => l.dia);
+    expect(dias).toEqual([...dias].sort().reverse());
+    expect(lancamentos.linhas.every((l) => l.vencimento === l.dia)).toBe(true);
+    // Os maiores e o que falta: do maior para o menor, só o que não foi liquidado, com o vencimento (a base é o Vencimento).
+    expect(pagina("saidas").maiores.map((l) => l.valor)).toEqual(["300.00", "100.00", "55.55", "7.30"]);
+    const pendencias = pagina("pendencias");
+    expect(pendencias.aPagar?.itens.map((i) => [i.valor, i.situacao, i.vencimento])).toEqual([["300.00", "vencida", "2034-03-20"], ["55.55", "aberta", "2034-03-27"]]);
+    expect(pendencias.aReceber).toMatchObject({ total: "250.00", aVencer: "250.00", vencido: "0.00" });
+    expect(pendencias.fechamento).toEqual({ jaRealizado: "213.20", aReceber: "250.00", aPagar: "355.55", previsto: resultado.saldo });
+    expect(pagina("capa")).toMatchObject({ titulo: "Conferência", autor: "Quem criou", empresas: "Plugga e Waze", entradas: "570.50", saidas: "462.85", resultado: resultado.saldo });
+    // A série por semana da aba Entradas: os dois lados de cada semana de março somam o total do relatório.
+    const serie = await como("relatorios", () => motor.serie(def));
+    expect(serie.janela).toBe("semana");
+    expect(serie.pontos.map((p) => p.rotulo)).toEqual(["1 a 5", "6 a 12", "13 a 19", "20 a 26", "27 a 31"]);
+    expect(serie.pontos.reduce((t, p) => t.add(decimal(p.entradas ?? "0")), new Prisma.Decimal(0)).toFixed(2)).toBe("570.50");
+    expect(serie.pontos.reduce((t, p) => t.add(decimal(p.saidas ?? "0")), new Prisma.Decimal(0)).toFixed(2)).toBe("462.85");
+    expect(serie.pontos.map((p) => p.saidas)).toEqual(["0.00", "100.00", "7.30", "300.00", "55.55"]);
+  }, PRAZO_MS);
+
+  it("pela rota: o completo do relatório salvo e o avulso, em JSON, nos dois formatos de página; sem a tela, 403", async () => {
+    const salvo = await request(app.getHttpServer()).get(`/financeiro/relatorios/salvos/${salvoId}/completo?pagina=a4`).set("x-quem", "relatorios").expect(200);
+    const lido = relatorioCompletoSchema.parse(salvo.body);
+    expect(lido.pagina).toBe("a4");
+    expect(lido.nome).toBe(`${marca} Saídas de março — ação`);
+    expect(lido.paginas[0]).toMatchObject({ tipo: "capa", autor: `${marca} admin`, periodo: MARCO });
+    expect(lido.paginas.map((p) => p.tipo)).toContain("lancamentos");
+    const padrao = await request(app.getHttpServer()).get(`/financeiro/relatorios/salvos/${salvoId}/completo`).set("x-quem", "admin").expect(200);
+    expect(relatorioCompletoSchema.parse(padrao.body).pagina).toBe("apresentacao");
+    const avulso = await request(app.getHttpServer()).get(`/financeiro/relatorios/completo?${new URLSearchParams({ modelo: "categorias", ...MARCO, base: "vencimento", conta: `${ids.contaP},${ids.contaW}`, nome: "Avulso", pagina: "apresentacao" })}`).set("x-quem", "relatorios").expect(200);
+    expect(relatorioCompletoSchema.parse(avulso.body)).toMatchObject({ nome: "Avulso", pagina: "apresentacao" });
+    expect(relatorioCompletoSchema.parse(avulso.body).paginas[0]).toMatchObject({ tipo: "capa", autor: null });
+    for (const quem of ["pagar", "semFinanceiro"] as const) {
+      await request(app.getHttpServer()).get(`/financeiro/relatorios/salvos/${salvoId}/completo`).set("x-quem", quem).expect(403);
+      await request(app.getHttpServer()).get("/financeiro/relatorios/completo?modelo=categorias&atalho=mes").set("x-quem", quem).expect(403);
+    }
+    await request(app.getHttpServer()).get(`/financeiro/relatorios/salvos/${salvoId}/completo?pagina=carta`).set("x-quem", "relatorios").expect(400);
+    await request(app.getHttpServer()).get(`/financeiro/relatorios/salvos/${randomUUID()}/completo`).set("x-quem", "relatorios").expect(404);
+  }, PRAZO_MS);
+
+  it("pela rota, o PDF sai deitado (Apresentação, o padrão) ou em pé (A4), com as mesmas páginas; formato de página inválido é 400", async () => {
+    const orientacao = (pdf: Buffer) => {
+      const medidas = /\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(pdf.toString("latin1"));
+      return Number(medidas?.[1]) > Number(medidas?.[2]) ? "deitado" : "em pe";
+    };
+    const padrao = await baixar(`/financeiro/relatorios/salvos/${salvoId}/exportar?formato=pdf`, "relatorios").expect(200);
+    const apresentacao = await baixar(`/financeiro/relatorios/salvos/${salvoId}/exportar?formato=pdf&pagina=apresentacao`, "relatorios").expect(200);
+    const a4 = await baixar(`/financeiro/relatorios/salvos/${salvoId}/exportar?formato=pdf&pagina=a4`, "relatorios").expect(200);
+    expect([orientacao(padrao.body as Buffer), orientacao(apresentacao.body as Buffer), orientacao(a4.body as Buffer)]).toEqual(["deitado", "deitado", "em pe"]);
+    const avulso = await baixar(`/financeiro/relatorios/exportar?${consulta("pdf", { pagina: "a4" })}`, "relatorios").expect(200);
+    expect(orientacao(avulso.body as Buffer)).toBe("em pe");
+    // O mesmo conteúdo nos dois formatos (mudam só as páginas dos lançamentos).
+    const textoA4 = (await paginasDoPdf(a4.body as Buffer)).join(" ");
+    expect(textoA4).toContain(`${marca} Saídas de março — ação`);
+    expect(textoA4).toContain("Resumo do período");
+    await baixar(`/financeiro/relatorios/exportar?${consulta("pdf", { pagina: "carta" })}`, "relatorios").expect(400);
+    // O formato da página não muda o CSV.
+    const csvA4 = await baixar(`/financeiro/relatorios/exportar?${consulta("csv", { pagina: "a4" })}`, "relatorios").expect(200);
+    const csv = await baixar(`/financeiro/relatorios/exportar?${consulta("csv")}`, "relatorios").expect(200);
+    expect(Buffer.compare(csvA4.body as Buffer, csv.body as Buffer)).toBe(0);
   }, PRAZO_MS);
 
   it("modelo de dimensão (saídas por fornecedor): só o lado das saídas, com o favorecido em cada linha", async () => {
@@ -344,11 +438,12 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
     await baixar(`/financeiro/relatorios/exportar?${consulta("csv", { inexistente: "x" })}`, "relatorios").expect(400);
     await baixar(`/financeiro/relatorios/salvos/${randomUUID()}/exportar?formato=csv`, "relatorios").expect(404);
     await baixar(`/financeiro/relatorios/salvos/não-é-uuid/exportar?formato=csv`, "relatorios").expect(400);
-    const excel = await request(app.getHttpServer()).get(`/financeiro/relatorios/exportar?${consulta("xlsx")}`).set("x-quem", "relatorios").expect(422);
-    expect(JSON.stringify(excel.body)).toContain("Excel");
+    const excel = await baixar(`/financeiro/relatorios/exportar?${consulta("xlsx")}`, "relatorios").expect(200);
+    expect(excel.headers["content-type"]).toContain("spreadsheetml.sheet");
+    expect((excel.body as Buffer).subarray(0, 2).toString()).toBe("PK");
   }, PRAZO_MS);
 
-  it("o teto (aqui em 5): com 5 lançamentos exporta, com 6, 422 legível pedindo para reduzir o período; o PDF, que é o resumo, não tem o teto", async () => {
+  it("o teto (aqui em 5): com 5 lançamentos exporta, com 6, 422 legível pedindo para reduzir o período; o PDF segue, sem as listas, e avisa", async () => {
     // Por vencimento, as contas da marca têm 6 lançamentos em março (4 saídas e 2 entradas); em 5, o relatório todo passa do teto.
     const cheio = `/financeiro/relatorios/exportar?${consulta("csv", { base: "vencimento" })}`;
     await baixar(cheio, "relatorios").expect(200);
@@ -357,6 +452,11 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
     // Reduzindo o período (ou filtrando), cabe: só as entradas são 2.
     const so = await baixar(`/financeiro/relatorios/exportar?${consulta("csv", { base: "vencimento", modelo: "cliente" })}`, "relatorios").expect(200);
     expect(linhasDoCsv(so.body as Buffer)).toHaveLength(2);
-    await request(appPequeno.getHttpServer()).get(`/financeiro/relatorios/exportar?${consulta("pdf", { base: "vencimento" })}`).set("x-quem", "relatorios").expect(200);
+    const pdfSemListas = await request(appPequeno.getHttpServer()).get(`/financeiro/relatorios/exportar?${consulta("pdf", { base: "vencimento" })}`).set("x-quem", "relatorios").buffer(true).parse((res, fim) => {
+      const partes: Buffer[] = [];
+      res.on("data", (parte: Buffer) => partes.push(parte));
+      res.on("end", () => fim(null, Buffer.concat(partes)));
+    }).expect(200);
+    expect((await paginasDoPdf(pdfSemListas.body as Buffer)).join(" ")).toContain("O relatório tem mais de 5 lançamentos");
   }, PRAZO_MS);
 });

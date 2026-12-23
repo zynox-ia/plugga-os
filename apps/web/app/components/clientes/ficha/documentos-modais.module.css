@@ -1,0 +1,102 @@
+/* Modais da aba Documentos: Visualizar (Figma 337:350694) e Anexar (337:347806). */
+.visualizar:global(.modal) { font-synthesis: none; }
+
+.visualizacao { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; }
+
+.previa { display: flex; align-items: center; justify-content: center; width: 300px; height: 330px; padding: 18px; border: 1px solid #cadcdb; border-radius: 14px; background: #f7fbfb; }
+.paginaDaPrevia { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-height: 0; }
+.paginaDaPrevia canvas { max-width: 100%; max-height: 100%; border-radius: 6px; background: #ffffff; box-shadow: 0 8px 24px rgba(0, 20, 20, 0.12); }
+.paginaDaPrevia[data-estado="carregando"] canvas { opacity: 0; }
+.imagemDaPrevia { max-width: 100%; max-height: 100%; border-radius: 6px; object-fit: contain; box-shadow: 0 8px 24px rgba(0, 20, 20, 0.12); }
+.semPrevia { display: flex; flex-direction: column; align-items: center; gap: 10px; color: #596e6e; text-align: center; }
+.semPrevia p { margin: 0; max-width: 200px; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+
+.informacoes { display: flex; flex-direction: column; margin: 0; align-self: start; }
+.informacoes > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 39px; padding: 11px 0; border-bottom: 1px solid #e3eceb; }
+.informacoes dt { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.informacoes dd { margin: 0; min-width: 0; overflow: hidden; color: #003333; font-size: 13px; font-weight: 600; line-height: 15.6px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+
+.excluir {
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-right: auto;
+  padding: 0;
+  border: 1px solid #f6c9c4;
+  border-radius: 12px;
+  color: #b42318;
+  background: #fdecea;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.excluir:hover:not(:disabled) { background: #fbdcd8; }
+.excluir:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.baixar { text-decoration: none; }
+
+/* ---------- Anexar documento ---------- */
+
+.anexar { display: flex; flex-direction: column; gap: 14px; padding-top: 12px; }
+
+.zona {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 20px;
+  border: 1px dashed #00af88;
+  border-radius: 16px;
+  color: #003333;
+  background: #eff9f9;
+  font-family: var(--font-base), sans-serif;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.zona:hover, .zona[data-arrastando="true"] { background: #e0f6f1; }
+.zona:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.zona[data-desabilitada="true"] { opacity: 0.5; cursor: not-allowed; }
+
+.zonaIcone { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: #ffffff; background: #007c5f; }
+.zona strong { font-size: 15px; font-weight: 600; line-height: 18px; }
+.zona span:last-child { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+
+.arquivos { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none; }
+
+.arquivo { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px; border: 1px solid #cadcdb; border-radius: 12px; background: #ffffff; }
+.arquivo[data-estado="erro"] { border-color: #f6c9c4; }
+.arquivoIcone { display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: #007c5f; background: #d9f2e8; }
+.arquivoTexto { display: flex; flex: 1 1 auto; flex-direction: column; gap: 4px; min-width: 0; }
+.arquivoTexto strong { overflow: hidden; color: #003333; font-size: 13px; font-weight: 600; line-height: 15.6px; text-overflow: ellipsis; white-space: nowrap; }
+.arquivoTexto span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.arquivo[data-estado="erro"] .arquivoTexto span { color: #b42318; }
+
+.progresso { height: 5px; border-radius: 3px; background: #e3eceb; overflow: hidden; }
+.progresso > i { display: block; height: 100%; border-radius: 3px; background: #00af88; transition: width 160ms ease; }
+
+.estado { display: grid; flex: 0 0 24px; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; color: #596e6e; background: #ffffff; }
+.estado[data-tom="ok"] { color: #007c5f; background: #e0f6f1; }
+button.estado { cursor: pointer; transition: background-color 140ms ease; }
+button.estado:hover { background: #eff9f9; }
+/* Pronto: mostra o visto do Figma; no hover/foco do botão ele vira o "x" de remover. */
+.iconeRemover { display: none; }
+button.estado:hover .iconeOk, button.estado:focus-visible .iconeOk { display: none; }
+button.estado:hover .iconeRemover, button.estado:focus-visible .iconeRemover { display: block; }
+button.estado[data-tom="ok"]:hover { color: #596e6e; background: #eff9f9; }
+button.estado:focus-visible { outline: 2px solid #007c5f; outline-offset: 1px; }
+
+@media (max-width: 640px) {
+  /* O nome do arquivo quebra em duas linhas no celular (Figma 337:351452). */
+  .visualizar:global(.modal) h2 { white-space: normal; overflow-wrap: anywhere; }
+  .visualizacao { grid-template-columns: 1fr; gap: 16px; }
+  .previa { width: 100%; height: 198px; }
+  .excluir { margin-right: 0; }
+  .baixar { flex: 1 1 0; }
+  .zona span:last-child { max-width: 280px; }
+}
+
+.erroDoEnvio { margin: 0; color: #b42318; font-size: 12px; font-weight: 400; line-height: 14.4px; }

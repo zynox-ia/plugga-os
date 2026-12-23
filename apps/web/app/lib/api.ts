@@ -21,6 +21,7 @@ import {
   listarMovimentacoesRespostaSchema,
   opcoesDoFinanceiroSchema,
   quadroFinanceiroSchema,
+  caixaDiaADiaSchema,
   resumoDosLancamentosRespostaSchema,
   listarPedidosDeCompraRespostaSchema,
   opcoesDeCompraRespostaSchema,
@@ -54,6 +55,7 @@ import {
   listPipelinesResponseSchema,
   opportunityDetailSchema,
   opportunityListSchema,
+  dashboardSchema,
 } from "@plugga/shared";
 
 import { lerApi, type ResultadoApi } from "./api-client";
@@ -89,6 +91,9 @@ const healthSchema: EsquemaDeResposta<HealthCheck> = {
 
 /** GET /health (contrato da API). Nunca chamada do navegador. */
 export const fetchHealth = (): Promise<ResultadoApi<HealthCheck>> => lerApi("/health", healthSchema);
+
+/** Os números do Dashboard, já recortados pelo acesso de quem lê. */
+export const fetchDashboard = () => lerApi("/dashboard", dashboardSchema);
 
 export const fetchIntegrations = () => lerApi("/integrations", listIntegrationsResponseSchema);
 
@@ -143,8 +148,9 @@ export const fetchPipelinesAtivos = () =>
   lerApi("/pipelines", listPipelinesResponseSchema, {}, { consulta: { status: "active" } });
 
 /** GET /leads: os negócios de um pipeline, em qualquer situação (o quadro e a lista filtram). */
-export const fetchDeals = (pipelineId: string, status: DealStatus | "all" = "all") =>
-  lerApi("/leads", listDealsResponseSchema, {}, { consulta: { pipelineId, status } });
+/** Sem `archived`, a API esconde os arquivados. */
+export const fetchDeals = (pipelineId: string, status: DealStatus | "all" = "all", archived?: "include") =>
+  lerApi("/leads", listDealsResponseSchema, {}, { consulta: { pipelineId, status, archived } });
 
 export const fetchOpportunities = () => lerApi("/commercial/opportunities", opportunityListSchema);
 
@@ -181,6 +187,10 @@ export const fetchQuadroFinanceiro = (consulta: ConsultaDoFinanceiro) =>
 /** GET /financeiro/lancamentos/resumo: só os metric cards (o Quadro não precisa da lista). */
 export const fetchResumoDosLancamentos = (consulta: ConsultaDoFinanceiro) =>
   lerApi("/financeiro/lancamentos/resumo", resumoDosLancamentosRespostaSchema, {}, { consulta });
+
+/** GET /financeiro/caixa-dia-a-dia: o gráfico da Visão geral, o que vence em aberto até o fim do mês. */
+export const fetchCaixaDiaADia = (consulta: ConsultaDoFinanceiro) =>
+  lerApi("/financeiro/caixa-dia-a-dia", caixaDiaADiaSchema, {}, { consulta });
 
 /** GET /financeiro/lancamentos/:id: a ficha, com os marcos e as ações que a pessoa pode fazer agora. */
 export const fetchLancamento = (id: string) => lerApi("/financeiro/lancamentos/:id", lancamentoSchema, { id });

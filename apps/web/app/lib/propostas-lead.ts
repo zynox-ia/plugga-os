@@ -12,6 +12,7 @@ export class FalhaProposta extends Error {
   }
 }
 export const caminhoPropostas = (id: string) => `/api/leads/${id}/propostas`;
+/** Só o modal Nova proposta e os diálogos da proposta (congelados) ainda usam; as demais telas mostram `proposta.code`. */
 export const codigoProposta = (proposta: Pick<LeadProposal, "number">) => `PC-${String(proposta.number).padStart(4, "0")}`;
 export const dataDaProposta = (data: string) => data.split("-").reverse().join("/");
 

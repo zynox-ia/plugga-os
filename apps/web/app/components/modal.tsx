@@ -4,6 +4,13 @@ import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } fr
 
 import { entrarModal, movimentoReduzido, sairModal } from "../lib/movimento";
 
+/** Última forma de interação na página: decide se o foco inicial do modal mostra o anel. */
+let usandoTeclado = false;
+if (typeof document !== "undefined") {
+  document.addEventListener("keydown", () => { usandoTeclado = true; }, true);
+  document.addEventListener("pointerdown", () => { usandoTeclado = false; }, true);
+}
+
 const FecharDoModal = createContext<() => void>(() => {});
 
 /**
@@ -48,6 +55,8 @@ export function Modal({
   useLayoutEffect(() => {
     const dialogo = ref.current;
     const focoAnterior = document.activeElement;
+    // O foco vai para dentro do modal, mas o anel no botão só aparece para quem está no teclado (globals.css).
+    if (dialogo && !usandoTeclado) dialogo.dataset.semAnel = "";
     if (dialogo && !dialogo.open) dialogo.showModal();
     const desfazerEntrada = dialogo ? entrarModal(dialogo, focoAnterior) : null;
     return () => {
@@ -79,6 +88,7 @@ export function Modal({
         fechar();
       }}
       onKeyDown={(evento) => {
+        delete evento.currentTarget.dataset.semAnel;
         if (evento.key !== "Tab") return;
         const focaveis = Array.from(evento.currentTarget.querySelectorAll<HTMLElement>(
           'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',

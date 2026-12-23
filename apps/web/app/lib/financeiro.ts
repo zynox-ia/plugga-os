@@ -107,8 +107,8 @@ const centavos = (valor: string): number => {
 };
 
 /** Soma dos valores do tipo em centavos inteiros (dinheiro não passa por float), de volta como "1234.56". */
-export function somaDoTipo(itens: readonly Pick<LancamentoResumo, "tipo" | "valor">[], tipo: LancamentoResumo["tipo"]): string {
-  const total = itens.filter((l) => l.tipo === tipo).reduce((s, l) => s + centavos(l.valor), 0);
+export function somaDoTipo(itens: readonly Pick<LancamentoResumo, "tipo" | "valor" | "valorVigente">[], tipo: LancamentoResumo["tipo"]): string {
+  const total = itens.filter((l) => l.tipo === tipo).reduce((s, l) => s + centavos(l.valorVigente ?? l.valor), 0);
   const absoluto = Math.abs(total);
   return `${total < 0 ? "-" : ""}${Math.floor(absoluto / 100)}.${String(absoluto % 100).padStart(2, "0")}`;
 }

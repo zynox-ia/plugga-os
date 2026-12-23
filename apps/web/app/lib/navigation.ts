@@ -15,8 +15,7 @@ import {
 /**
  * Deriva a navegação de `organizacao.ts`: uma lista de departamentos e processos.
  * Processos sem tela permanecem visíveis e desabilitados. Ferramentas
- * (com Configurações no fim) fecha a barra; Atividades não tem item, mas a rota
- * segue resolvendo título e destaque.
+ * (com Configurações no fim) fecha a barra.
  *
  * O id do item é a própria rota quando ela existe; para o que não tem tela, um
  * id sintético mantém a chave única sem inventar uma rota que daria 404.
@@ -58,6 +57,7 @@ export function navGroupsForAccess(acesso: Acesso | null = null): ShellNavGroup[
       label: departamento.label,
       icon: departamento.icon,
       collapsible: true,
+      abrePrimeiraTela: departamento.id === "crm",
       section: indice === 0 ? "Departamentos" : undefined,
       items: departamento.processos.map((processo) => navItem(processo, departamento.id)),
     })),
@@ -98,6 +98,22 @@ export function navIdForPathname(pathname: string): string {
       .filter((rota) => pathname.startsWith(`${rota}/`))
       .sort((a, b) => b.length - a.length)[0] ?? pathname
   );
+}
+
+/**
+ * Páginas que moram dentro de outra no menu: Tarefas do Financeiro fica "dentro" da Visão geral (Figma 395:344187). O menu marca
+ * a página mãe e a trilha do topo ganha um terceiro nível ("Financeiro / Visão geral / Tarefas").
+ */
+export function paginaDaRota(pathname: string): { navId: string; pageTitle: string; pageChild?: string } {
+  if (pathname === "/financeiro/tarefas" || pathname.startsWith("/financeiro/tarefas/")) {
+    return { navId: "/financeiro/visao-geral", pageTitle: tituloForNavId("/financeiro/visao-geral"), pageChild: tituloForNavId("/financeiro/tarefas") };
+  }
+  // A galeria de Modelos mora dentro de Relatórios (Figma 07L): o menu marca Relatórios e a trilha ganha "Modelos".
+  if (pathname === "/financeiro/relatorios/modelos" || pathname.startsWith("/financeiro/relatorios/modelos/")) {
+    return { navId: "/financeiro/relatorios", pageTitle: tituloForNavId("/financeiro/relatorios"), pageChild: "Modelos" };
+  }
+  const navId = navIdForPathname(pathname);
+  return { navId, pageTitle: tituloForNavId(navId) };
 }
 
 /** Título do topo e do cabeçalho da página para a rota atual. */

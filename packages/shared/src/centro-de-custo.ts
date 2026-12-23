@@ -20,7 +20,8 @@ import { decimalString, uuid } from "./primitivas.js";
  * Regras (as D1 a D8 do plano):
  * - cancelado nunca entra em nenhuma soma;
  * - recebido = o valor recebido; a pagar inclui a conta aberta, ainda não aprovada;
- * - material = quantidade × custo médio do dia da saída (sem custo, 0); a devolução não abate;
+ * - material = o que saiu do estoque para o projeto, por item, menos o que voltou por devolução ao estoque (a entrada de origem
+ *   devolução ligada ao projeto): quantidade líquida × custo médio do que saiu (sem custo, 0); o item totalmente devolvido some;
  * - o pedido de compra não soma de novo: o custo dele já está na conta a pagar ou na saída do estoque;
  * - quem tem a tela vê entradas e saídas do projeto, mesmo sem Contas a pagar/receber (B1):
  *   não há lado sem acesso.
@@ -199,7 +200,7 @@ export const situacoesDaSaidaDoProjeto = ["paga", "a_pagar", "cancelada"] as con
 export const situacaoDaSaidaDoProjetoSchema = z.enum(situacoesDaSaidaDoProjeto);
 export type SituacaoDaSaidaDoProjeto = z.infer<typeof situacaoDaSaidaDoProjetoSchema>;
 
-/** Uma cobrança do projeto. Recebida, o valor é o que foi recebido. */
+/** Uma cobrança do projeto. O valor é o que foi recebido, na recebida, e o saldo que falta, na a receber (com o já recebido em `recebido`). */
 export const entradaDoProjetoSchema = z.object({
   /** O id do lançamento. */
   id: uuid,
@@ -210,6 +211,10 @@ export const entradaDoProjetoSchema = z.object({
   recebidaEm: diaDoCalendario.nullable(),
   situacao: situacaoDaEntradaDoProjetoSchema,
   valor: decimalString,
+  /** O que já entrou: na a receber, a soma dos recebimentos parciais. */
+  recebido: decimalString.optional(),
+  /** O cobrado do lançamento (o "Valor" e o contrato). Não se deduz das outras somas: com juros o recebido passa dele. */
+  cobrado: decimalString,
   observacao: z.string().nullable(),
 });
 export type EntradaDoProjeto = z.infer<typeof entradaDoProjetoSchema>;
@@ -239,12 +244,17 @@ export const saidaDoProjetoSchema = z.object({
   valor: decimalString,
   origem: origemDaSaidaDoProjetoSchema,
   observacao: z.string().nullable(),
+  /** A nota fiscal viva ligada à conta (para "Ver nota fiscal"); nulo quando a conta não tem nota. */
+  notaId: uuid.nullable(),
 });
 export type SaidaDoProjeto = z.infer<typeof saidaDoProjetoSchema>;
 
-/** Uma saída do estoque para o projeto, pelo custo médio do dia (D5). */
+/**
+ * O material de um item no projeto (D5): uma linha por item, com o que saiu do estoque para o projeto menos o que voltou por devolução. A
+ * quantidade e o valor são os líquidos; o item totalmente devolvido não aparece.
+ */
 export const materialDoProjetoSchema = z.object({
-  /** O id da movimentação de estoque. */
+  /** O id da movimentação de saída mais recente do item para o projeto (identifica a linha). */
   id: uuid,
   /** O código do item (EST-0001). */
   item: z.string(),
@@ -252,13 +262,26 @@ export const materialDoProjetoSchema = z.object({
   /** Até 3 casas. */
   quantidade: z.string().regex(/^\d+(\.\d{1,3})?$/, "quantidade deve ser um decimal com até 3 casas"),
   unidade: z.string(),
-  /** O custo médio do item no dia da saída, até 4 casas; 0 quando o item não tinha custo. */
+  /** O custo médio do que saiu do estoque para o projeto, até 4 casas (o valor líquido ÷ a quantidade líquida); 0 quando o item não tinha custo. */
   custoUnitario: z.string().regex(/^\d+(\.\d{1,4})?$/, "custo deve ser um decimal com até 4 casas"),
-  /** Quantidade × custo unitário, arredondado ao centavo: é o que soma no resumo. */
+  /** O custo líquido do item no projeto, ao centavo: é o que soma no resumo. */
   valor: decimalString,
+  /** O dia da saída mais recente. */
   data: diaDoCalendario,
-  /** Quem registrou a saída no Estoque. */
+  /** Quem registrou a saída mais recente no Estoque. */
   registradaPor: z.string().nullable(),
+  /** O item do Estoque (para devolver, pedir compra e abrir o estoque). */
+  itemId: uuid,
+  /** A categoria do item ("Material elétrico"); nula se não tem. */
+  categoria: z.string().nullable(),
+  /** O saldo do item no estoque agora, até 3 casas (Disponível). */
+  disponivel: z.string().regex(/^-?\d+(\.\d{1,3})?$/),
+  /** O estoque mínimo do item; nulo se não definido. */
+  minimo: z.string().regex(/^\d+(\.\d{1,3})?$/).nullable(),
+  /** "Normal", "Abaixo do mínimo" (saldo abaixo do mínimo) ou "Zerado" (saldo 0). */
+  situacaoDoEstoque: z.enum(["normal", "abaixo_do_minimo", "zerado"]),
+  /** O custo médio do item agora (até 4 casas); nulo se o item nunca teve custo. A devolução volta por ele; sem custo, a janela o pede. */
+  custoMedioDoItem: z.string().regex(/^\d+(\.\d{1,4})?$/).nullable(),
 });
 export type MaterialDoProjeto = z.infer<typeof materialDoProjetoSchema>;
 
@@ -306,3 +329,40 @@ export const projetoDoCentroRespostaSchema = z.object({
   projeto: projetoDoCentroSchema,
 });
 export type ProjetoDoCentroResposta = z.infer<typeof projetoDoCentroRespostaSchema>;
+
+// ---------------------------------------------------------------- por cliente, exportação
+
+/** `GET /financeiro/centro-de-custo/clientes/:clienteId/vencimentos`: os próximos vencimentos (a receber e a pagar) dos projetos do cliente, do mais próximo ao mais distante (até 4). */
+export const vencimentoDoClienteSchema = z.object({
+  projetoId: uuid,
+  projetoNome: z.string(),
+  tipo: z.enum(["entrada", "saida"]),
+  /** O id do lançamento. */
+  id: uuid,
+  descricao: z.string(),
+  vencimento: diaDoCalendario,
+  valor: decimalString,
+});
+export type VencimentoDoCliente = z.infer<typeof vencimentoDoClienteSchema>;
+export const vencimentosDoClienteRespostaSchema = z.object({ itens: z.array(vencimentoDoClienteSchema) });
+export type VencimentosDoClienteResposta = z.infer<typeof vencimentosDoClienteRespostaSchema>;
+export const LIMITE_DE_VENCIMENTOS_DO_CLIENTE = 4;
+
+export const formatosDeExportacaoDoCentro = ["pdf", "csv"] as const;
+export const formatoDeExportacaoDoCentroSchema = z.enum(formatosDeExportacaoDoCentro);
+export type FormatoDeExportacaoDoCentro = z.infer<typeof formatoDeExportacaoDoCentroSchema>;
+
+/** `POST /financeiro/centro-de-custo/exportar`: o resumo dos projetos escolhidos (PDF ou CSV), na ordem em que vieram. */
+export const exportarResumoDosProjetosSchema = z.object({
+  ids: z.array(uuid).min(1).max(LIMITE_DA_LISTA_DO_CENTRO_DE_CUSTO),
+  formato: formatoDeExportacaoDoCentroSchema.default("pdf"),
+}).strict();
+export type ExportarResumoDosProjetos = z.infer<typeof exportarResumoDosProjetosSchema>;
+
+/** `POST /financeiro/centro-de-custo/:projetoId/exportar-contas`: as entradas ou as saídas escolhidas do projeto. */
+export const exportarContasDoProjetoSchema = z.object({
+  aba: z.enum(["entradas", "saidas"]),
+  ids: z.array(uuid).min(1).max(500),
+  formato: formatoDeExportacaoDoCentroSchema.default("pdf"),
+}).strict();
+export type ExportarContasDoProjeto = z.infer<typeof exportarContasDoProjetoSchema>;

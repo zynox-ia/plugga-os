@@ -108,7 +108,7 @@ describe.skipIf(process.env.RUN_NEGOCIOS_INTEGRATION_TESTS !== "true")("projetos
     await db.$disconnect();
   });
 
-  it("lista vazio, cria projeto e rejeita pipeline sem Solar", async () => {
+  it("lista vazio, cria projeto, em pipeline do processo Solar ou comum", async () => {
     await expect(as(member, () => repo.list(dealSolarId, member))).resolves.toEqual({ projects: [] });
     const versao = (await db.deal.findUniqueOrThrow({ where: { id: dealSolarId } })).version;
     const criado = await as(member, () => repo.create(dealSolarId, createLeadSolarProjectRequestSchema.parse({
@@ -126,7 +126,14 @@ describe.skipIf(process.env.RUN_NEGOCIOS_INTEGRATION_TESTS !== "true")("projetos
     const lista = await as(member, () => repo.list(dealSolarId, member));
     expect(lista.projects).toHaveLength(1);
     expect(lista.projects[0]?.id).toBe(criado.id);
-    await expect(as(member, () => repo.list(dealComumId, member))).rejects.toBeInstanceOf(RequisicaoInvalida);
+    // Pipelines são maleáveis: o projeto cabe no lead de qualquer pipeline, e fora do processo Solar a etapa não anda sozinha.
+    const comum = await db.deal.findUniqueOrThrow({ where: { id: dealComumId } });
+    const noComum = await as(member, () => repo.create(dealComumId, createLeadSolarProjectRequestSchema.parse({
+      installationType: "commercial", averageConsumptionKwh: "900", consumerUnit: "77001", energyBillDocumentIds: [], version: comum.version,
+    }), member));
+    expect(noComum).toMatchObject({ advancedToProposal: false, project: { consumerUnit: "77001" } });
+    expect((await as(member, () => repo.list(dealComumId, member))).projects.map((p) => p.id)).toEqual([noComum.project.id]);
+    expect((await db.deal.findUniqueOrThrow({ where: { id: dealComumId } })).stageId).toBe(comum.stageId);
     await expect(as(member, () => repo.list(randomUUID(), member))).rejects.toBeInstanceOf(NaoEncontrado);
   });
 
@@ -162,5 +169,39 @@ describe.skipIf(process.env.RUN_NEGOCIOS_INTEGRATION_TESTS !== "true")("projetos
       energyBillDocumentIds: [conta.id, randomUUID()], roofType: "laje", availableAreaM2: "", estimatedPowerKwp: "20", estimatedInvestment: "",
       version: versaoAposPreservar,
     }), member))).rejects.toBeInstanceOf(RequisicaoInvalida);
+  });
+
+  it("o projeto tem nome: mantém na edição que não o manda, apaga com vazio e registra a troca no histórico", async () => {
+    const versao = async () => (await db.deal.findUniqueOrThrow({ where: { id: dealSolarId } })).version;
+    const base = { installationType: "residential", averageConsumptionKwh: "500", consumerUnit: "UC-COM-NOME" };
+    const criado = await as(member, async () => repo.create(dealSolarId, createLeadSolarProjectRequestSchema.parse({ ...base, name: "  Usina no telhado · Blocos A e B  ", version: await versao() }), member)).then((r) => r.project);
+    expect(criado.name).toBe("Usina no telhado · Blocos A e B");
+    const editar = async (dados: object) => as(member, async () => repo.update(dealSolarId, criado.id, updateLeadSolarProjectRequestSchema.parse({ ...base, ...dados, version: await versao() }), member)).then((r) => r.project);
+    expect((await editar({ estimatedPowerKwp: "12" })).name).toBe("Usina no telhado · Blocos A e B");
+    expect((await editar({ name: "Usina do galpão" })).name).toBe("Usina do galpão");
+    expect((await editar({ name: "" })).name).toBeNull();
+    const trocas = await db.dealHistory.findMany({ where: { dealId: dealSolarId, field: `solar:projeto:${criado.id}:name` }, orderBy: { occurredAt: "asc" } });
+    expect(trocas.map((t) => t.afterValue)).toEqual(["Usina do galpão", null]);
+  });
+
+  it("aceita beneficiária só com o código e confere a propriedade da fatura", async () => {
+    const documento = async (dealId: string) => db.leadDocument.create({ data: {
+      dealId, category: "conta_de_energia", originalName: "fatura.pdf", safeName: "fatura.pdf",
+      detectedMime: "application/pdf", sizeBytes: 10, storageBucket: "plugga-arquivos",
+      storageKey: `crm/leads/${dealId}/${randomUUID()}-fatura.pdf`, sha256: randomUUID().replace(/-/g, "").padEnd(64, "0"), uploadState: "ready",
+    } });
+    const alheia = await documento(dealComumId);
+    const propria = await documento(dealSolarId);
+    const version = (await db.deal.findUniqueOrThrow({ where: { id: dealSolarId } })).version;
+    const base = { installationType: "residential", averageConsumptionKwh: "500", consumerUnit: "UC-PRINCIPAL", version };
+    const id = randomUUID();
+    const salvar = (uc: object) => as(member, () => repo.create(dealSolarId, createLeadSolarProjectRequestSchema.parse({ ...base, beneficiaryUcs: [uc] }), member));
+    await expect(salvar({ id, code: "UC-BENEFICIARIA", averageConsumptionKwh: "100", energyBillDocumentId: alheia.id })).rejects.toBeInstanceOf(RequisicaoInvalida);
+    const criado = await salvar({ id, code: "UC-BENEFICIARIA", averageConsumptionKwh: "100", holder: "Pessoa sintética", energyBillDocumentId: propria.id });
+    expect(criado.project.beneficiaryUcs[0]).toMatchObject({ id, code: "UC-BENEFICIARIA", averageConsumptionKwh: "100", holder: "Pessoa sintética", energyBillDocumentId: propria.id });
+    // Só o código, como o desenho da ficha pede.
+    const atual = (await db.deal.findUniqueOrThrow({ where: { id: dealSolarId } })).version;
+    const soCodigo = await as(member, () => repo.create(dealSolarId, createLeadSolarProjectRequestSchema.parse({ ...base, version: atual, beneficiaryUcs: [{ id: randomUUID(), code: "UC-SO-CODIGO" }] }), member));
+    expect(soCodigo.project.beneficiaryUcs[0]).toMatchObject({ code: "UC-SO-CODIGO" });
   });
 });

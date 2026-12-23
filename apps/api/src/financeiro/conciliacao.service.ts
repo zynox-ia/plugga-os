@@ -2,6 +2,9 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
+  sugeridosConciliadosSchema,
+  type ConciliarSugeridos,
+  type SugeridosConciliados,
   extratoImportadoSchema,
   lancamentoCriadoNaConciliacaoSchema,
   movimentosDoExtratoRespostaSchema,
@@ -36,6 +39,9 @@ import { papelNoFinanceiro } from "./financeiro.rules";
 import type { ArquivoRecebido } from "./financeiro.service";
 import { RELOGIO_DO_FINANCEIRO } from "./financeiro.service";
 import { PrismaConciliacaoRepository } from "./prisma-conciliacao.repository";
+
+/** O motivo do histórico quando o "Desfazer" da Conciliação vem sem motivo. */
+const MOTIVO_PADRAO_DO_DESFAZER = "Desfeita sem motivo informado.";
 
 /**
  * A conciliação (PLU-339), fatia C1: o extrato bancário entra por arquivo OFX e vira os
@@ -101,18 +107,18 @@ export class ConciliacaoService {
     return painelDaConciliacaoSchema.parse(await this.repositorio.painel(escopo));
   }
 
-  async conciliar(movimentoId: string, lancamentoId: string, principal: AuthPrincipal): Promise<void> {
-    await this.repositorio.conciliar(movimentoId, lancamentoId, principal, this.agora());
+  async conciliar(movimentoId: string, lancamentoId: string, principal: AuthPrincipal, baixaId?: string): Promise<void> {
+    await this.repositorio.conciliar(movimentoId, lancamentoId, principal, this.agora(), baixaId);
   }
 
-  async conciliarSugeridos(escopo: EscopoDaConciliacao, principal: AuthPrincipal): Promise<{ conciliados: number }> {
-    return { conciliados: await this.repositorio.conciliarSugeridos(escopo, principal, this.agora()) };
+  async conciliarSugeridos({ vistos, ...escopo }: ConciliarSugeridos, principal: AuthPrincipal): Promise<SugeridosConciliados> {
+    return sugeridosConciliadosSchema.parse(await this.repositorio.conciliarSugeridos(escopo, principal, this.agora(), vistos));
   }
 
-  /** Desfazer é só da gerência do Financeiro (decisão conservadora, levada ao André), sempre com motivo. */
-  async desfazer(movimentoId: string, motivo: string, principal: AuthPrincipal): Promise<void> {
+  /** Desfazer é só da gerência do Financeiro (decisão conservadora, levada ao André). O motivo é opcional; sem ele o histórico guarda este texto. */
+  async desfazer(movimentoId: string, motivo: string | undefined, principal: AuthPrincipal): Promise<void> {
     if (!papelNoFinanceiro(principal.acesso).gerente) throw new AcessoNegado("Só a gerência do Financeiro desfaz uma conciliação.");
-    await this.repositorio.desfazer(movimentoId, motivo, principal, this.agora());
+    await this.repositorio.desfazer(movimentoId, motivo?.trim() || MOTIVO_PADRAO_DO_DESFAZER, principal, this.agora());
   }
 
   // C5: o que nasce na Conciliação, a partir de uma linha do extrato sem par.
@@ -162,6 +168,6 @@ export class ConciliacaoService {
 
   async marcar(entrada: MarcarNaConciliacao): Promise<void> {
     const { marcado, ...alvo } = entrada;
-    await this.repositorio.marcar(alvo as { movimentoId: string } | { lancamentoId: string }, marcado);
+    await this.repositorio.marcar(alvo as { movimentoId: string } | { lancamentoId: string; baixaId?: string }, marcado);
   }
 }

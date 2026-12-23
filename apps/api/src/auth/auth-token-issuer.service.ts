@@ -38,6 +38,16 @@ export class AuthTokenIssuer {
     return this.issue(user, "reset", RESET_TTL_MINUTES, "reset");
   }
 
+  /** Avisa que o acesso mudou. Não carrega token: só o endereço do sistema. */
+  async sendAccessChanged(user: TokenRecipient): Promise<void> {
+    if (user.tipo === "agente_ia") return;
+    await this.email.sendTransactional({
+      to: user.email,
+      template: "access",
+      variables: { name: user.name, link: this.config.get<string>("AUTH_APP_BASE_URL", "http://localhost:3000") },
+    });
+  }
+
   private async issue(
     user: TokenRecipient,
     type: "invite" | "reset",

@@ -1,6 +1,21 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import {
+  ArrowLeft,
+  CircleAlert,
+  CircleCheck,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  Mail,
+  MailCheck,
+} from "lucide-react";
+
+import { Mascara } from "../entrada";
+import styles from "./acesso.module.css";
 
 const MIN_PASSWORD_LENGTH = 12;
 
@@ -17,9 +32,23 @@ export function ResetRequestForm() {
 
   if (done) {
     return (
-      <p className="auth-reset-status auth-success" role="status">
-        Se este e-mail estiver cadastrado, enviaremos um link para redefinir a senha.
-      </p>
+      <div className={`${styles.formContainer} ${styles.formContainerCentered}`}>
+        <div className={`${styles.iconBadge} auth-brand-header`} aria-hidden="true">
+          <MailCheck size={22} strokeWidth={1.8} />
+        </div>
+        <div className={`${styles.headerGroup} ${styles.headerGroupCentered}`}>
+          <h1 className={`${styles.title} auth-form-title`}>
+            <Mascara>Confira seu e-mail</Mascara>
+          </h1>
+          <p className={`${styles.subtitle} auth-form-subtitle auth-reset-status auth-success`} role="status">
+            Se o e-mail estiver cadastrado, você vai receber um link para criar uma nova senha.
+          </p>
+        </div>
+        <Link href="/login" className={`${styles.primaryButton} auth-pill-submit`}>
+          <ArrowLeft size={16} strokeWidth={2} aria-hidden="true" />
+          <span>Voltar para o login</span>
+        </Link>
+      </div>
     );
   }
 
@@ -46,71 +75,107 @@ export function ResetRequestForm() {
   }
 
   return (
-    <form className="auth-reset-form" onSubmit={handleSubmit}>
-      <div className="auth-pill-field">
-        <label className="auth-pill-label" htmlFor="reset-email-input">E-mail</label>
-        <div className="auth-pill-input-wrapper">
-          <svg className="auth-pill-input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2,2-2z" />
-            <polyline points="22,6 12,13 2,6" />
-          </svg>
-          <input
-            id="reset-email-input"
-            type="email"
-            name="email"
-            className="auth-pill-input auth-pill-input--has-icon"
-            placeholder="seu.email@plugga.com.br"
-            autoComplete="email"
-            required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-        </div>
+    <div className={`${styles.formContainer} ${styles.formContainerCentered}`}>
+      <div className={`${styles.iconBadge} auth-brand-header`} aria-hidden="true">
+        <KeyRound size={22} strokeWidth={1.8} />
+      </div>
+      <div className={`${styles.headerGroup} ${styles.headerGroupCentered}`}>
+        <h1 className={`${styles.title} auth-form-title`}>
+          <Mascara>Esqueci minha senha</Mascara>
+        </h1>
+        <p className={`${styles.subtitle} auth-form-subtitle`}>
+          <Mascara>Receba um link para criar uma nova senha.</Mascara>
+        </p>
       </div>
 
-      {error ? (
-        <p className="auth-error-msg" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <form className={`${styles.form} ${styles.formCompact} auth-form-fields`} onSubmit={handleSubmit}>
+        <div className={`${styles.field} auth-pill-field`}>
+          <label className={`${styles.label} auth-pill-label`} htmlFor="reset-email-input">
+            E-mail
+          </label>
+          <div className={styles.inputBox}>
+            <span className={styles.inputIcon} aria-hidden="true">
+              <Mail size={20} strokeWidth={1.6} />
+            </span>
+            <input
+              id="reset-email-input"
+              type="email"
+              name="email"
+              className={`${styles.input} auth-pill-input`}
+              placeholder="seu.email@plugga.com.br"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </div>
+        </div>
 
-      <button type="submit" className="auth-pill-submit" disabled={pending}>
-        <div className="auth-submit-shimmer" />
-        <span className="auth-submit-text">{pending ? "Enviando…" : "Enviar link de redefinição"}</span>
-        <svg className="auth-submit-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M5 12h14" />
-          <path d="m12 5 7 7-7 7" />
-        </svg>
-      </button>
-    </form>
+        {error ? (
+          <p className={`${styles.alertError} auth-error-msg auth-error`} role="alert">
+            <span className={styles.alertIcon} aria-hidden="true">
+              <CircleAlert size={16} strokeWidth={2} />
+            </span>
+            <span>{error}</span>
+          </p>
+        ) : null}
+
+        <button type="submit" className={`${styles.primaryButton} auth-pill-submit`} disabled={pending}>
+          <Mail size={16} strokeWidth={2} aria-hidden="true" />
+          <span>{pending ? "Enviando…" : "Enviar link de redefinição"}</span>
+        </button>
+
+        <Link href="/login" className={`${styles.backLink} auth-card-footer`}>
+          Voltar para o login
+        </Link>
+      </form>
+    </div>
   );
 }
 
 export function ResetConfirmForm({ token }: { token: string }) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [bannerError, setBannerError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
 
   if (done) {
     return (
-      <p className="auth-reset-status" role="status">
-        Senha redefinida com sucesso. Você já pode entrar.
-      </p>
+      <div className={`${styles.formContainer} ${styles.formContainerCentered}`}>
+        <div className={`${styles.iconBadge} auth-brand-header`} aria-hidden="true">
+          <CircleCheck size={22} strokeWidth={1.8} />
+        </div>
+        <div className={`${styles.headerGroup} ${styles.headerGroupCentered}`}>
+          <h1 className={`${styles.title} auth-form-title`}>
+            <Mascara>Senha redefinida</Mascara>
+          </h1>
+          <p className={`${styles.subtitle} auth-form-subtitle auth-reset-status auth-success`} role="status">
+            Sua nova senha já está valendo. Use-a para entrar na plataforma.
+          </p>
+        </div>
+        <Link href="/login" className={`${styles.primaryButton} auth-pill-submit`}>
+          <ArrowLeft size={16} strokeWidth={2} aria-hidden="true" />
+          <span>Ir para o login</span>
+        </Link>
+      </div>
     );
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
+    setFieldError(null);
+    setBannerError(null);
 
     if (password.length < MIN_PASSWORD_LENGTH) {
-      setError(`A senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`);
+      setBannerError(`A senha deve ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`);
       return;
     }
     if (password !== confirmPassword) {
-      setError("As senhas não coincidem.");
+      setFieldError("As senhas não coincidem.");
       return;
     }
 
@@ -127,66 +192,130 @@ export function ResetConfirmForm({ token }: { token: string }) {
         return;
       }
 
-      setError("Link inválido ou expirado. Peça uma nova redefinição.");
+      setBannerError("Link inválido ou expirado. Peça uma nova redefinição.");
     } catch {
-      setError("Não foi possível conectar ao servidor. Tente novamente.");
+      setBannerError("Não foi possível conectar ao servidor. Tente novamente.");
     } finally {
       setPending(false);
     }
   }
 
+  const isExpiredOrServerError = Boolean(bannerError);
+
   return (
-    <form className="auth-reset-form" onSubmit={handleSubmit}>
-      <div className="auth-pill-field">
-        <label className="auth-pill-label" htmlFor="new-password-input">Nova senha</label>
-        <div className="auth-pill-input-wrapper">
-          <input
-            id="new-password-input"
-            type="password"
-            name="password"
-            className="auth-pill-input"
-            autoComplete="new-password"
-            minLength={MIN_PASSWORD_LENGTH}
-            required
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </div>
+    <div className={`${styles.formContainer} ${styles.formContainerCentered}`}>
+      <div className={`${styles.iconBadge} auth-brand-header`} aria-hidden="true">
+        {isExpiredOrServerError ? (
+          <CircleAlert size={22} strokeWidth={1.8} />
+        ) : (
+          <Lock size={22} strokeWidth={1.8} />
+        )}
       </div>
-
-      <div className="auth-pill-field">
-        <label className="auth-pill-label" htmlFor="confirm-password-input">Confirmar senha</label>
-        <div className="auth-pill-input-wrapper">
-          <input
-            id="confirm-password-input"
-            type="password"
-            name="confirmPassword"
-            className="auth-pill-input"
-            autoComplete="new-password"
-            minLength={MIN_PASSWORD_LENGTH}
-            required
-            value={confirmPassword}
-            onChange={(event) => setConfirmPassword(event.target.value)}
-          />
-        </div>
-      </div>
-
-      <p className="auth-reset-hint">Mínimo de {MIN_PASSWORD_LENGTH} caracteres.</p>
-
-      {error ? (
-        <p className="auth-error-msg auth-error" role="alert">
-          {error}
+      <div className={`${styles.headerGroup} ${styles.headerGroupCentered}`}>
+        <h1 className={`${styles.title} auth-form-title`}>
+          <Mascara>Redefinir senha</Mascara>
+        </h1>
+        <p className={`${styles.subtitle} auth-form-subtitle`}>
+          <Mascara>Escolha uma nova senha para sua conta.</Mascara>
         </p>
-      ) : null}
+      </div>
 
-      <button type="submit" className="auth-pill-submit" disabled={pending}>
-        <div className="auth-submit-shimmer" />
-        <span className="auth-submit-text">{pending ? "Confirmando…" : "Redefinir senha"}</span>
-        <svg className="auth-submit-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M5 12h14" />
-          <path d="m12 5 7 7-7 7" />
-        </svg>
-      </button>
-    </form>
+      <form className={`${styles.form} ${styles.formCompact} auth-form-fields`} onSubmit={handleSubmit}>
+        <div className={styles.fieldsStack}>
+          <div className={`${styles.field} auth-pill-field`}>
+            <label className={`${styles.label} auth-pill-label`} htmlFor="new-password-input">
+              Nova senha
+            </label>
+            <div className={styles.inputBox}>
+              <span className={styles.inputIcon} aria-hidden="true">
+                <Lock size={20} strokeWidth={1.6} />
+              </span>
+              <input
+                id="new-password-input"
+                type={showPassword ? "text" : "password"}
+                name="password"
+                className={`${styles.input} auth-pill-input`}
+                placeholder={`Mínimo de ${MIN_PASSWORD_LENGTH} caracteres`}
+                autoComplete="new-password"
+                minLength={MIN_PASSWORD_LENGTH}
+                required
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  if (fieldError) setFieldError(null);
+                }}
+              />
+              <button
+                type="button"
+                className={styles.eyeButton}
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Ocultar nova senha" : "Exibir nova senha"}
+              >
+                {showPassword ? <Eye size={20} strokeWidth={1.6} /> : <EyeOff size={20} strokeWidth={1.6} />}
+              </button>
+            </div>
+          </div>
+
+          <div className={`${styles.field} auth-pill-field`}>
+            <label className={`${styles.label} auth-pill-label`} htmlFor="confirm-password-input">
+              Confirmar senha
+            </label>
+            <div className={`${styles.inputBox}${fieldError ? ` ${styles.inputBoxError}` : ""}`}>
+              <span className={styles.inputIcon} aria-hidden="true">
+                <Lock size={20} strokeWidth={1.6} />
+              </span>
+              <input
+                id="confirm-password-input"
+                type={showConfirmPassword ? "text" : "password"}
+                name="confirmPassword"
+                className={`${styles.input} auth-pill-input`}
+                placeholder="Repita a nova senha"
+                autoComplete="new-password"
+                minLength={MIN_PASSWORD_LENGTH}
+                required
+                aria-invalid={fieldError ? true : undefined}
+                value={confirmPassword}
+                onChange={(event) => {
+                  setConfirmPassword(event.target.value);
+                  if (fieldError) setFieldError(null);
+                }}
+              />
+              <button
+                type="button"
+                className={styles.eyeButton}
+                onClick={() => setShowConfirmPassword((prev) => !prev)}
+                aria-label={showConfirmPassword ? "Ocultar confirmação de senha" : "Exibir confirmação de senha"}
+              >
+                {showConfirmPassword ? <Eye size={20} strokeWidth={1.6} /> : <EyeOff size={20} strokeWidth={1.6} />}
+              </button>
+            </div>
+            {fieldError ? (
+              <p className={`${styles.fieldInlineError} auth-error`} role="alert">
+                <CircleAlert size={14} strokeWidth={2} aria-hidden="true" />
+                <span>{fieldError}</span>
+              </p>
+            ) : null}
+          </div>
+        </div>
+
+        {bannerError ? (
+          <p className={`${styles.alertError} auth-error-msg auth-error`} role="alert">
+            <span className={styles.alertIcon} aria-hidden="true">
+              <CircleAlert size={16} strokeWidth={2} />
+            </span>
+            <span>{bannerError}</span>
+          </p>
+        ) : null}
+
+        <button type="submit" className={`${styles.primaryButton} auth-pill-submit`} disabled={pending}>
+          <KeyRound size={16} strokeWidth={2} aria-hidden="true" />
+          <span>{pending ? "Confirmando…" : "Redefinir senha"}</span>
+        </button>
+
+        <Link href="/login" className={`${styles.backLink} auth-card-footer`}>
+          Voltar para o login
+        </Link>
+      </form>
+    </div>
   );
 }

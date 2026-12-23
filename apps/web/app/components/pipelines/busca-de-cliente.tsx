@@ -4,6 +4,7 @@ import { alcancaTela, type ClientOwner, type CreateClientResponse, type ClientSe
 import { useEffect, useId, useState } from "react";
 
 import { buscarClientesParaNegocio } from "../../lib/clientes";
+import { permissoesNoCrm } from "../../lib/negocios";
 import { useSessionUser } from "../../lib/use-session-user";
 import { ClienteForm } from "../cliente-form";
 import { Button, IconSearch, IconUser } from "../ui";
@@ -101,10 +102,10 @@ export function BuscaDeCliente({
           ))}
         </ul>
       ) : null}
-      {podeCriarNovo ? (
+      {podeCriarNovo && permissoesNoCrm(usuario?.acesso, "crm.clientes").criar ? (
         <p className="ui-field-hint" style={{ marginTop: 4 }}>
           Não encontrou?{" "}
-          <button type="button" className="link-botao" disabled={!alcancaTela(usuario?.acesso, "crm.clientes")} onClick={() => setCadastrando(true)}>
+          <button type="button" className="link-botao" onClick={() => setCadastrando(true)}>
             + Novo cliente
           </button>{" "}
           sem fechar esta janela.

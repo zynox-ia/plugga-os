@@ -2,16 +2,22 @@ import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import type {
   ClientContactInput,
+  ClientDealsResponse,
   ClientDetail,
+  ClientDocumentsResponse,
+  ClientHistoryResponse,
   ClientDuplicateCandidatesResponse,
+  ClientNote,
   ClientOwnersResponse,
   ClientSelectionQuery,
   ClientSelectionResponse,
+  CreateClientNoteRequest,
   CreateClientRequest,
   CreateClientResponse,
   DuplicateCandidatesQuery,
   InactivateClientRequest,
   UpdateClientContactRequest,
+  ListClientNotesResponse,
   ListClientsQuery,
   ListClientsResponse,
   UpdateClientRequest,
@@ -50,6 +56,7 @@ function cliente(dados: Partial<ClientDetail> & Pick<ClientDetail, "id" | "name"
     rgIssuer: null,
     nationality: null,
     birthDate: null,
+    registrationType: null,
     active: true,
     contacts: [],
     createdAt: "2026-10-01T00:00:00.000Z",
@@ -63,9 +70,12 @@ const CLIENT_B = cliente({ id: "00000000-0000-4000-8000-000000000102", name: "Am
 const CLIENT_ALHEIO = cliente({ id: "00000000-0000-4000-8000-000000000103", name: "Cliente restrito", owner: { id: "00000000-0000-4000-8000-000000000099", name: "Outra pessoa" } });
 const CONTATO_ID = "00000000-0000-4000-8000-000000000201";
 
+const publica = (nota: ClientNote & { clientId: string }): ClientNote => ({ id: nota.id, body: nota.body, author: nota.author, createdAt: nota.createdAt });
+
 /** Repositório em memória: o teste cobre rotas, papéis e validação; as regras de banco têm teste próprio. */
 class InMemoryClientesRepository extends ClientesRepository {
   clients = [CLIENT_A, CLIENT_B, CLIENT_ALHEIO];
+  notas: Array<ClientNote & { clientId: string }> = [];
 
   async selecaoNegocio(query: ClientSelectionQuery, principal: AuthPrincipal): Promise<ClientSelectionResponse> {
     exigeAcessoATela(principal, "crm.clientes");
@@ -88,6 +98,38 @@ class InMemoryClientesRepository extends ClientesRepository {
     };
   }
 
+  async deals(id: string, principal: AuthPrincipal): Promise<ClientDealsResponse> {
+    exigeAcessoATela(principal, "crm.clientes");
+    if (!this.clients.some((c) => c.id === id)) throw new NaoEncontrado("Cliente não encontrado.");
+    return { deals: [], projects: [], proposals: [], failures: 0 };
+  }
+
+  async documents(clientId: string, principal: AuthPrincipal): Promise<ClientDocumentsResponse> {
+    exigeAcessoATela(principal, "crm.clientes");
+    if (!this.clients.some((c) => c.id === clientId)) throw new NaoEncontrado("Cliente não encontrado.");
+    return { documents: [] };
+  }
+
+  async history(clientId: string, principal: AuthPrincipal): Promise<ClientHistoryResponse> {
+    exigeAcessoATela(principal, "crm.clientes");
+    if (!this.clients.some((c) => c.id === clientId)) throw new NaoEncontrado("Cliente não encontrado.");
+    return { events: [] };
+  }
+
+  async listNotes(clientId: string, principal: AuthPrincipal): Promise<ListClientNotesResponse> {
+    exigeAcessoATela(principal, "crm.clientes");
+    if (!this.clients.some((c) => c.id === clientId)) throw new NaoEncontrado("Cliente não encontrado.");
+    return { items: this.notas.filter((n) => n.clientId === clientId).map(publica).reverse() };
+  }
+
+  async addNote(clientId: string, input: CreateClientNoteRequest, principal: AuthPrincipal): Promise<ClientNote> {
+    exigeAcessoATela(principal, "crm.clientes");
+    if (!this.clients.some((c) => c.id === clientId)) throw new NaoEncontrado("Cliente não encontrado.");
+    const nota = { id: `00000000-0000-4000-8000-0000000003${String(this.notas.length).padStart(2, "0")}`, clientId, body: input.body, author: DONO, createdAt: "2026-10-02T00:00:00.000Z" };
+    this.notas.push(nota);
+    return publica(nota);
+  }
+
   async get(id: string, principal: AuthPrincipal): Promise<ClientDetail> {
     const encontrado = this.clients.find((c) => c.id === id);
     if (!encontrado) throw new NaoEncontrado("Cliente não encontrado.");
@@ -99,7 +141,7 @@ class InMemoryClientesRepository extends ClientesRepository {
     exigeAtribuicaoPermitida(principal, input.ownerId ?? principal.id, "crm");
     if (input.document && this.clients.some((c) => c.document === input.document)) throw new Conflito("Já existe um cliente com este CNPJ.");
     const novo = cliente({ id: "00000000-0000-4000-8000-000000000199", name: input.name, document: input.document ?? null, phone: input.phone ?? null });
-    const duplicateCandidates = input.phone === CLIENT_A.phone ? [{ id: CLIENT_A.id, name: CLIENT_A.name, personType: "pj" as const, matchedOn: ["phone" as const] }] : [];
+    const duplicateCandidates = input.phone === CLIENT_A.phone ? [{ id: CLIENT_A.id, name: CLIENT_A.name, personType: "pj" as const, matchedOn: ["phone" as const], city: CLIENT_A.city, state: CLIENT_A.state, active: CLIENT_A.active }] : [];
     return { client: novo, duplicateCandidates };
   }
 
@@ -120,13 +162,14 @@ class InMemoryClientesRepository extends ClientesRepository {
   async duplicateCandidates(query: DuplicateCandidatesQuery, principal: AuthPrincipal): Promise<ClientDuplicateCandidatesResponse> {
     exigeAcessoATela(principal, "crm.clientes");
     const candidates = query.document && query.document.replace(/\D/g, "") === CNPJ
-      ? [{ id: CLIENT_A.id, name: CLIENT_A.name, personType: "pj" as const, matchedOn: ["document" as const] }]
+      ? [{ id: CLIENT_A.id, name: CLIENT_A.name, personType: "pj" as const, matchedOn: ["document" as const], city: CLIENT_A.city, state: CLIENT_A.state, active: CLIENT_A.active }]
       : [];
     return { candidates };
   }
 
   async owners(principal: AuthPrincipal): Promise<ClientOwnersResponse> {
-    return { items: [DONO].filter((owner) => gerenciaRegistros(principal, "crm") || owner.id === principal.id) };
+    return { items: [DONO].filter((owner) => gerenciaRegistros(principal, "crm") || owner.id === principal.id)
+      .map((owner) => ({ ...owner, isCurrentUser: owner.id === principal.id })) };
   }
 
   async addContact(clientId: string, input: ClientContactInput, principal: AuthPrincipal): Promise<ClientDetail> {
@@ -186,6 +229,9 @@ describe("clientes API (e2e)", () => {
       expect(resposta.body.items.map((item: { id: string }) => item.id)).toContain(CLIENT_ALHEIO.id);
     }
     await comercial(request(app.getHttpServer()).get(`/clientes/${CLIENT_ALHEIO.id}`)).expect(200);
+    await comercial(request(app.getHttpServer()).get(`/clientes/${CLIENT_ALHEIO.id}/negocios`)).expect(200).expect((res) => expect(res.body).toEqual({ deals: [], projects: [], proposals: [], failures: 0 }));
+    await comercial(request(app.getHttpServer()).get("/clientes/00000000-0000-4000-8000-0000000009ff/negocios")).expect(404);
+    await comercial(request(app.getHttpServer()).get("/clientes/nao-e-uuid/negocios")).expect(400);
     await comercial(request(app.getHttpServer()).patch(`/clientes/${CLIENT_ALHEIO.id}`)).send({ name: "Atualizado" }).expect(200);
     await comercial(request(app.getHttpServer()).post(`/clientes/${CLIENT_ALHEIO.id}/activate`)).expect(200);
     await comercial(request(app.getHttpServer()).post(`/clientes/${CLIENT_ALHEIO.id}/inactivate`)).send({}).expect(200);
@@ -206,7 +252,7 @@ describe("clientes API (e2e)", () => {
       id: DONO.id, kind: "user", acesso: { plataforma: null, departamentos: [{ departamento: "crm", nivel: "membro", telas: ["crm.pipelines"] }] },
     });
     try {
-      for (const caminho of ["/clientes", "/clientes/selecao-negocio?q=Cliente", "/clientes/duplicates?name=Cliente", "/clientes/responsaveis", `/clientes/${CLIENT_A.id}`]) {
+      for (const caminho of ["/clientes", "/clientes/selecao-negocio?q=Cliente", "/clientes/duplicates?name=Cliente", "/clientes/responsaveis", `/clientes/${CLIENT_A.id}`, `/clientes/${CLIENT_A.id}/negocios`]) {
         await request(app.getHttpServer()).get(caminho).expect(403);
       }
     } finally {
@@ -249,7 +295,7 @@ describe("clientes API (e2e)", () => {
   it("lists possible owners without being captured by the :id route", async () => {
     await comercial(request(app.getHttpServer()).get("/clientes/responsaveis"))
       .expect(200)
-      .expect((res) => expect(res.body.items).toEqual([DONO]));
+      .expect((res) => expect(res.body.items).toEqual([{ ...DONO, isCurrentUser: true }]));
   });
 
   it("creates a prospect without document when a phone is given", async () => {
@@ -317,6 +363,40 @@ describe("clientes API (e2e)", () => {
       .expect(200);
 
     await comercial(request(app.getHttpServer()).delete(`/clientes/${CLIENT_A.id}/contatos/${CONTATO_ID}`)).expect(200);
+  });
+
+  it("tipo de cadastro: aceito no cadastro e na edição de pessoa física, recusado em pessoa jurídica ou fora da lista", async () => {
+    const base = { name: "Marta Souza", phone: "92911112222" };
+    await comercial(request(app.getHttpServer()).post("/clientes")).send({ ...base, personType: "pf", registrationType: "residencial" }).expect(201);
+    await comercial(request(app.getHttpServer()).post("/clientes")).send({ ...base, personType: "pj", registrationType: "comercial" }).expect(400);
+    await comercial(request(app.getHttpServer()).post("/clientes")).send({ ...base, personType: "pf", registrationType: "outro" }).expect(400);
+    await comercial(request(app.getHttpServer()).patch(`/clientes/${CLIENT_A.id}`)).send({ registrationType: "poder_publico" }).expect(200);
+    await comercial(request(app.getHttpServer()).patch(`/clientes/${CLIENT_A.id}`)).send({ registrationType: "x" }).expect(400);
+  });
+
+  it("anotações do cliente: cria com autor e data, lista a mais nova primeiro e valida o texto", async () => {
+    const rota = `/clientes/${CLIENT_A.id}/anotacoes`;
+    await request(app.getHttpServer()).get(rota).expect(401);
+    await comercial(request(app.getHttpServer()).post(rota)).send({ body: "   " }).expect(400);
+    await comercial(request(app.getHttpServer()).post(rota)).send({ body: "x".repeat(2001) }).expect(400);
+    await comercial(request(app.getHttpServer()).post(rota)).send({ body: "Ligou pedindo revisão do contrato.", autor: "outra pessoa" }).expect(400);
+    await comercial(request(app.getHttpServer()).post(rota)).send({ body: "  Ligou pedindo revisão do contrato.  " }).expect(201)
+      .expect((res) => expect(res.body).toMatchObject({ body: "Ligou pedindo revisão do contrato.", author: { id: DONO.id, name: DONO.name } }));
+    await comercial(request(app.getHttpServer()).post(rota)).send({ body: "Segunda anotação." }).expect(201);
+    await comercial(request(app.getHttpServer()).get(rota)).expect(200)
+      .expect((res) => expect(res.body.items.map((n: ClientNote) => n.body)).toEqual(["Segunda anotação.", "Ligou pedindo revisão do contrato."]));
+    await comercial(request(app.getHttpServer()).get("/clientes/00000000-0000-4000-8000-0000000009ff/anotacoes")).expect(404);
+    await comercial(request(app.getHttpServer()).get(`/clientes/${CLIENT_A.id}/historico`)).expect(200).expect((res) => expect(res.body).toEqual({ events: [] }));
+    await comercial(request(app.getHttpServer()).get("/clientes/00000000-0000-4000-8000-0000000009ff/historico")).expect(404);
+    await comercial(request(app.getHttpServer()).get("/clientes/nao-e-uuid/historico")).expect(400);
+    await request(app.getHttpServer()).get(`/clientes/${CLIENT_A.id}/historico`).set("x-dev-principal", DONO.id).set("x-dev-departamentos", "suprimentos:membro").expect(403);
+    await comercial(request(app.getHttpServer()).get(`/clientes/${CLIENT_A.id}/documentos`)).expect(200).expect((res) => expect(res.body).toEqual({ documents: [] }));
+    await comercial(request(app.getHttpServer()).get("/clientes/00000000-0000-4000-8000-0000000009ff/documentos")).expect(404);
+    await comercial(request(app.getHttpServer()).get("/clientes/nao-e-uuid/documentos")).expect(400);
+    await request(app.getHttpServer()).get(`/clientes/${CLIENT_A.id}/documentos`).set("x-dev-principal", DONO.id).set("x-dev-departamentos", "suprimentos:membro").expect(403);
+    await comercial(request(app.getHttpServer()).post("/clientes/nao-e-uuid/anotacoes")).send({ body: "x" }).expect(400);
+    await request(app.getHttpServer()).get(rota).set("x-dev-principal", DONO.id).set("x-dev-departamentos", "crm:membro").expect(200);
+    await request(app.getHttpServer()).get(rota).set("x-dev-principal", DONO.id).set("x-dev-departamentos", "suprimentos:membro").expect(403);
   });
 
   it("rejects an invalid CPF on a contact", async () => {

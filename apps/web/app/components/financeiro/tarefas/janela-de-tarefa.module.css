@@ -1,0 +1,151 @@
+/* ==========================================================================
+   Financeiro · Tarefas — casca das janelas de leitura (Figma 01I 395:329965 / 395:332037, 01K 395:330775 / 395:332773)
+   e do formulário Concluir (01J 395:330370 / 395:332405). O cabeçalho, o ícone, o fechar e os botões são do modal padrão
+   (`modal-padrao.module.css`); aqui ficam o selo, os recuos do corpo e do rodapé, a faixa do prazo e a lista de dados.
+   Syne em tudo (600 em rótulos e valores de destaque, 400 em texto); Zalando só no valor grande da faixa.
+   ========================================================================== */
+
+/* O título que cabe em uma linha no desktop quebra em até duas no celular (Figma 395:332044). */
+.titulo { min-width: 0; }
+
+/* ---------- Selo da situação (Figma "Pendente" 343:270596, "Concluída" 191:25447) ---------- */
+
+.selo {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.4px;
+  white-space: nowrap;
+}
+
+.selo i { flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.seloPendente { color: #8a5200; background: #fff5e5; }
+.seloPendente i { background: #f5a524; }
+.seloAtrasada { color: #b42318; background: #fdecea; }
+.seloConcluida { color: #007c5f; background: rgba(0, 175, 136, 0.12); line-height: 18px; }
+.seloConcluida i { background: #00af88; }
+/* Lançamentos: enviada (aguardando o pagamento) e cancelada. */
+.seloAndamento { color: #005151; background: #e0f6f1; }
+.seloAndamento i { background: #00af88; }
+.seloCancelada { color: #596e6e; background: #eff9f9; }
+.seloCancelada i { background: #8ea3a3; }
+/* Lançamentos: a despesa esperando a aprovação (Figma "Para aprovar" 378:305363). */
+.seloAprovar { color: #003333; background: #ddf0ef; }
+.seloAprovar i { background: #003333; }
+/* O ícone da despesa (Figma 02D): seta vermelha sobre #FDECEA. A classe do modal padrão tem a mesma força; o prefixo `.janela` a vence. */
+.janela .iconePerigo { color: #b42318; background: #fdecea; }
+.seloNoCorpo { display: none; align-self: flex-start; }
+.subtituloDoCelular { display: none; }
+
+/* ---------- Corpo e rodapé (recuos do desenho) ---------- */
+
+.corpo {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 4px 24px 24px;
+  overflow-y: auto;
+}
+
+.corpo > * { flex-shrink: 0; }
+.corpoFormulario { gap: 16px; padding-top: 8px; }
+
+.rodape {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 8px 24px 20px;
+}
+
+.rodapeFormulario { padding-top: 16px; }
+
+/* Detalhes do lançamento (Figma 02D e 02I): corpo sem recuo no topo, 14 px entre os blocos e 12 embaixo; rodapé com 16 em cima. */
+.corpoDetalhes { gap: 14px; padding: 0 24px 12px; }
+.rodapeDetalhes { padding: 16px 24px 20px; }
+
+/* ---------- Faixa do prazo (Figma "Prazo") ---------- */
+
+.faixa {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  background: #eff9f9;
+}
+
+.faixaTexto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.faixaRotulo { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+
+.janela .faixaDestaque {
+  margin: 0;
+  overflow: hidden;
+  color: #003333;
+  font-family: var(--font-display), var(--font-base), sans-serif;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 30.7px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.faixaLado { display: flex; flex: 0 1 auto; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; text-align: right; }
+.faixaLado > strong { max-width: 100%; overflow: hidden; color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; text-overflow: ellipsis; white-space: nowrap; }
+.faixaLado > small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; white-space: nowrap; }
+
+/* ---------- Lista de dados (Figma "Dados") ---------- */
+
+.dados { display: flex; flex-direction: column; margin: 0; }
+
+.linha {
+  display: grid;
+  grid-template-columns: 156px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 10px;
+  padding: 13px 0;
+  border-top: 1px solid #cadcdb;
+}
+
+.linha:first-child { border-top: 0; }
+
+.linhaRotulo { display: flex; align-items: flex-start; gap: 10px; margin: 0; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 17.6px; }
+.linhaRotulo svg { flex: 0 0 16px; }
+.linhaValor { min-width: 0; margin: 0; color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; overflow-wrap: anywhere; }
+.linhaValorNormal { font-weight: 400; }
+
+/* ---------- Mobile (Figma 358 de largura, recuo 16) ---------- */
+
+@media (max-width: 640px) {
+  .janela .titulo {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+  }
+
+  .subtituloDoDesktop { display: none; }
+  .subtituloDoCelular { display: block; }
+  .seloNoCabecalho { display: none; }
+  .seloNoCorpo { display: inline-flex; }
+  .corpo { padding: 0 16px 20px; }
+  .corpoFormulario { padding-top: 6px; }
+  .rodape { padding: 4px 16px 16px; }
+  .rodapeFormulario { padding-top: 12px; }
+  .corpoDetalhes { padding: 0 16px 8px; }
+  .rodapeDetalhes { padding: 12px 16px 16px; }
+
+  .faixa { flex-direction: column; align-items: stretch; gap: 4px; }
+  .faixaLado { flex-direction: row; align-items: center; gap: 6px; text-align: left; }
+  .linha { grid-template-columns: 130px minmax(0, 1fr); }
+}

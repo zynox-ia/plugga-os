@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Param, ParseUUIDPipe, Patch, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, ForbiddenException, Get, Inject, Param, ParseUUIDPipe, Patch, Query, UseGuards } from "@nestjs/common";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import {
   alcancaTela, listDealHistoryQuerySchema, updateLeadRequestSchema,
@@ -8,6 +8,8 @@ import {
 import { NaoEncontrado } from "../common/errors/dominio";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { Authenticated } from "../core/auth/access.decorators";
+import { SEM_PERMISSAO } from "../core/auth/acesso.guard";
+import { atendeExigencia } from "../core/auth/acesso.decorator";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
@@ -45,7 +47,18 @@ export class DetalhesNegocioController {
     @CurrentPrincipal() principal: AuthPrincipal,
   ): Promise<DealDetail> {
     this.garantirTela(principal);
+    this.garantirEdicao(principal);
     return this.service.update(id, input, principal);
+  }
+
+  /** A mesma exigência das demais edições do lead (`NegociosController`), sem trocar o 404 de quem não tem a tela. */
+  private garantirEdicao(principal: AuthPrincipal): void {
+    const pode = atendeExigencia(principal.acesso, {
+      telas: ["crm.pipelines"],
+      departamento: { departamentos: ["crm"], nivel: "membro" },
+      acao: "editar",
+    });
+    if (!pode) throw new ForbiddenException(SEM_PERMISSAO);
   }
 
   private garantirTela(principal: AuthPrincipal): void {

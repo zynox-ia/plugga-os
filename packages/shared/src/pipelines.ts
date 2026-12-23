@@ -3,7 +3,7 @@ import { pipelineFieldsInputSchema, pipelineFieldSchema } from "./custom-fields.
 import { pipelineProcessProfileSchema } from "./solar.js";
 
 import { companyKeySchema } from "./organization.js";
-import { isoDate, uuid } from "./primitivas.js";
+import { decimalString, isoDate, uuid } from "./primitivas.js";
 
 /** Sem filtro, mantém o catálogo completo; a tela de vendas pede apenas funis ativos. */
 export const listPipelinesQuerySchema = z.object({
@@ -122,6 +122,8 @@ export const updatePipelineRequestSchema = z
     ...camposDoPipeline,
     updatedAt: isoDate,
     confirmedFieldRemovals: z.array(uuid).max(40).optional(),
+    /** Confirma que os negócios do pipeline passam para a nova empresa junto com ele. */
+    confirmedCompanyChange: z.boolean().optional(),
     /** Etapa excluída que tem negócios → etapa mantida (com id) que os recebe. */
     stageDestinations: z.record(uuid, uuid).default({}),
   })
@@ -156,15 +158,51 @@ export const pipelineSchema = z.object({
   updatedAt: isoDate,
   updatedBy: z.object({ id: uuid, name: z.string() }).nullable(),
   stages: z.array(pipelineStageSchema),
-  tags: z.array(z.object({ id: uuid, name: z.string(), color: z.string() })),
+  /** dealCount: negócios (de qualquer situação) que levam a etiqueta; vem nas leituras da configuração. */
+  tags: z.array(z.object({ id: uuid, name: z.string(), color: z.string(), dealCount: z.number().int().optional() })),
   lossReasons: z.array(z.object({ id: uuid, name: z.string(), asksRevisitDate: z.boolean() })),
   members: z.array(z.object({ userId: uuid, name: z.string(), email: z.string().email().optional(), role: pipelineMemberRoleSchema })),
   /** Negócios do pipeline, de qualquer situação: com algum, a empresa não muda. */
   dealCount: z.number().int(),
+  /**
+   * Soma dos valores dos negócios abertos e fora do arquivo ("R$ 726 mil em aberto" no cabeçalho), "0.00" sem
+   * nenhum. Vem na listagem e na leitura de um pipeline; ausente nas respostas de criar e editar.
+   */
+  openValue: decimalString.optional(),
   /** Se quem pediu pode alterar a configuração deste pipeline. */
   canConfigure: z.boolean(),
 });
 export type Pipeline = z.infer<typeof pipelineSchema>;
+
+/**
+ * Meta de vendas do trimestre de cada empresa (Previsão do CRM). Sem meta definida, `quarterlyGoal` é nulo:
+ * não há valor padrão, e a tela deve mostrar o convite para definir (se `canConfigure`) em vez de inventar um.
+ */
+export const forecastGoalSchema = z.object({
+  companyId: companyKeySchema,
+  quarterlyGoal: decimalString.nullable(),
+  updatedAt: isoDate.nullable(),
+  updatedBy: z.object({ id: uuid, name: z.string() }).nullable(),
+  /** Se quem pediu pode definir a meta desta empresa (gestão do CRM da empresa ou admin). */
+  canConfigure: z.boolean(),
+});
+export type ForecastGoal = z.infer<typeof forecastGoalSchema>;
+export const listForecastGoalsResponseSchema = z.object({ goals: z.array(forecastGoalSchema) });
+export type ListForecastGoalsResponse = z.infer<typeof listForecastGoalsResponseSchema>;
+
+/** `quarterlyGoal` nulo ou vazio remove a meta da empresa; senão precisa ser maior que zero e caber em 12 dígitos. */
+export const setForecastGoalRequestSchema = z
+  .object({
+    quarterlyGoal: z.preprocess(
+      (valor) => (typeof valor === "string" && valor.trim() === "" ? null : valor),
+      decimalString
+        .refine((valor) => Number(valor) > 0, "a meta precisa ser maior que zero")
+        .refine((valor) => Number(valor) < 1_000_000_000_000, "valor excede o limite de 12 dígitos inteiros")
+        .nullable(),
+    ),
+  })
+  .strict();
+export type SetForecastGoalRequest = z.infer<typeof setForecastGoalRequestSchema>;
 
 /** O pipeline lido, no formato que a edição devolve (sem o que só a API decide). */
 export function pipelineParaEdicao(pipeline: Pipeline): UpdatePipelineRequest {

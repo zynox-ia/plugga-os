@@ -171,6 +171,15 @@ describe.skipIf(!HABILITADO)("compras: pedido de compra no Postgres", () => {
     await expect(repositorio.editar(id, editarPedidoDeCompraSchema.parse({ titulo: `${marca} novo` }), principal, AGORA)).rejects.toBeInstanceOf(EstadoInvalido);
   }, PRAZO_MS);
 
+  it("cancelar sem motivo guarda o texto padrão no pedido e na passagem", async () => {
+    const id = await criar();
+    await acao(id, { acao: "iniciar_analise" });
+    await acao(id, { acao: "cancelar" });
+    expect(await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id }, select: { etapa: true, motivoCancelamento: true } }))
+      .toEqual({ etapa: "analise_estoque", motivoCancelamento: "Cancelada sem motivo informado." });
+    expect((await passagens(id)).find((p) => p.etapa === "analise_estoque")?.observacao).toBe("Cancelada sem motivo informado.");
+  }, PRAZO_MS);
+
   it("cotação só na etapa de cotações e com fornecedor ativo", async () => {
     const id = await criar();
     await expect(cotar(id)).rejects.toBeInstanceOf(EstadoInvalido);

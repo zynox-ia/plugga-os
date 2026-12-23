@@ -203,6 +203,22 @@ banco_ja_migrado_para_rls() {
   [ "$agora" != "0" ]
 }
 
+# A primeira migração que a versão anterior do programa não aceita (MIGRACAO_SEM_VOLTA): dá ao
+# login de autenticação uma tabela que o validador dela não conhece, e ela recusa subir.
+sql_sem_volta_aplicada() {
+  printf "SELECT count(*) FROM _prisma_migrations WHERE migration_name = '%s' AND finished_at IS NOT NULL" "$MIGRACAO_SEM_VOLTA"
+}
+
+# Esta publicação aplicou a MIGRACAO_SEM_VOLTA (ou não deu para saber)? Então religar a
+# imagem anterior deixaria o site fora do ar. Se ela já estava no banco antes, a imagem
+# anterior já convivia com ela e a reversão segue como sempre.
+versao_anterior_nao_sobe() {
+  [ "${SEM_VOLTA_ANTES:-}" != "1" ] || return 1
+  local agora
+  agora=$(psql_como_dono -c "$(sql_sem_volta_aplicada)" 2>/dev/null) || return 0
+  [ "$agora" != "0" ]
+}
+
 # Depois da migração: concede a cada login o grupo do seu pool, pelo script que valida
 # antes de conceder (idempotente: repetir não muda nada).
 configura_papeis_da_aplicacao() {

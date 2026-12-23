@@ -33,7 +33,7 @@ export class LeadPropostasPdf {
           doc.save();
           doc.font("medium").fontSize(22).fillColor(cover ? "white" : BLUE).text("plugga", LEFT, 22, { lineBreak: false });
           doc.font("regular").fontSize(8).fillColor(cover ? "#CBD5E1" : MUTED)
-            .text(`PC-${String(proposal.number).padStart(4, "0")} · ${draft ? "Rascunho" : `Versão ${proposal.version + 1}`}`, LEFT, 32, { width: WIDTH, align: "right", lineBreak: false });
+            .text(`${proposal.code} · ${draft ? "Rascunho" : `Versão ${proposal.version + 1}`}`, LEFT, 32, { width: WIDTH, align: "right", lineBreak: false });
           doc.moveTo(LEFT, 53).lineTo(LEFT + WIDTH, 53).lineWidth(0.6).strokeColor(cover ? "#34516F" : "#E2E8F0").stroke();
           doc.restore();
           doc.x = LEFT; doc.y = y;

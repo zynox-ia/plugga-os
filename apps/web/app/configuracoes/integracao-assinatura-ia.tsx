@@ -8,6 +8,7 @@ import { Alert, Button } from "../components/ui";
 import { detalheDoErro } from "./integracao-api";
 import { AvisosDaIntegracao, CartaoDeIntegracao, type IconeDaIntegracao, type JanelaDaIntegracao, type SeloDaIntegracao } from "./integracao-cartao";
 import styles from "./integracoes.module.css";
+import { soNoPrimeiroClique } from "../lib/equipe";
 
 type Vista = "gerenciar" | "conectar" | "remover";
 
@@ -247,7 +248,7 @@ export function IntegracaoAssinaturaIa({ provedor }: { provedor: ProvedorDeAssin
       perigo: true,
       textoFechar: "Cancelar",
       aoFechar: fechar,
-      rodape: <Button variant="danger" onClick={remover} loading={ocupado === "remocao"}>Remover conta</Button>,
+      rodape: <Button variant="danger" onClick={soNoPrimeiroClique(remover)} loading={ocupado === "remocao"}>Remover conta</Button>,
       conteudo: (
         <>
           {avisos}

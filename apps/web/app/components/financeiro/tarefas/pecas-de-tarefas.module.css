@@ -1,0 +1,7 @@
+.barra { display: flex; gap: 4px; width: 100%; }
+.barra i { flex: 1 1 0; height: 5px; border-radius: 2.5px; background: #ddf0ef; }
+.barra i[data-feito="true"] { background: #00af88; }
+.barraFina { gap: 3px; }
+.barraFina i { height: 4px; border-radius: 2px; }
+
+.avatar { display: inline-grid; flex: none; place-items: center; color: #007c5f; background: #d9f2e8; }

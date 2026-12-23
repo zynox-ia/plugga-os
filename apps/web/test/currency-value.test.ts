@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { currencyFieldText, displayCurrency, maskCurrencyChange, maskCurrencyTyping, signError, MAX_CURRENCY_DIGITS, parseCurrencyInput, parseCurrencyPaste } from "../app/components/ui/currency-value.ts";
+import { currencyFieldText, displayCurrency, maskCurrencyChange, maskCurrencyTyping, signError, MAX_CURRENCY_DIGITS, parseCurrencyInput, parseCurrencyPaste, parsePasteWithCents } from "../app/components/ui/currency-value.ts";
 
 describe("entrada de valores em reais", () => {
   it("interpreta inteiros, centavos e valores colados sem mudar a escala", () => {
@@ -217,5 +217,16 @@ describe("teto de algarismos configurável", () => {
   it("fill e colar respeitam o teto", () => {
     assert.equal(entrada("9999999999999", "", "insertText", "9999999999999", { maxDigits: 14 }), undefined);
     assert.deepEqual(entrada("999999999999", "", "insertText", "999999999999", { maxDigits: 14 }), { text: "999.999.999.999,00", value: "999999999999.00" });
+  });
+});
+
+describe("colar no campo de centavos", () => {
+  it("troca o campo quando o texto diz os centavos; sem eles, deixa a máscara ler os algarismos", () => {
+    assert.equal(parsePasteWithCents("1.234,56")?.text, "1.234,56");
+    assert.equal(parsePasteWithCents(" R$ 1234,5 ")?.text, "1.234,50");
+    assert.equal(parsePasteWithCents("-200,00", true)?.text, "-200,00");
+    assert.equal(parsePasteWithCents("1234"), undefined);
+    assert.equal(parsePasteWithCents("1.234"), undefined);
+    assert.equal(parsePasteWithCents("abc,00"), undefined);
   });
 });

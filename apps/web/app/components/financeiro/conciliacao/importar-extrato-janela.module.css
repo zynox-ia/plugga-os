@@ -1,0 +1,24 @@
+/* ==========================================================================
+   Financeiro · Conciliação — Importar extrato (Figma 04B: modal 380:335633 no desktop, folha 380:335808 no celular).
+   O cabeçalho, o rodapé e os botões são do modal padrão; a grade de contas é de `CartoesDeBanco` (variante "grade") e a área do arquivo é
+   de `AreaDeArquivo` (variante "grande"). Aqui ficam o ritmo do corpo (16 px entre os blocos) e o texto do que falta.
+   ========================================================================== */
+
+.conteudo { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+/* O porquê de o botão não valer: no rodapé, à esquerda, no desktop; sob a área do arquivo no celular (o rodapé do celular não tem vão). */
+.motivoDoRodape { flex: 1 1 auto; min-width: 0; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.motivoNoCelular { display: none; margin: 0; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+
+.acoes { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; margin-left: auto; }
+
+.soCelular { display: none; }
+
+@media (max-width: 640px) {
+  .motivoDoRodape { display: none; }
+  .motivoNoCelular { display: block; }
+  .acoes { flex: 1 1 auto; margin-left: 0; }
+  .acoes > :last-child { flex: 1 1 auto; }
+  .soDesktop { display: none; }
+  .soCelular { display: inline; }
+}

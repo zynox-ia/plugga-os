@@ -7,6 +7,8 @@ import {
   ladosDoRelatorio,
   LIMITE_DE_JANELAS_POR_DIA,
   LIMITE_DE_MESES_DO_COMPARATIVO,
+  LIMITE_DE_SEMANAS_DA_SERIE,
+  miniaturaDoResultado,
   resolverPeriodo,
   rotulosDasFaixasDeAtraso,
   tipoDoRelatorio,
@@ -17,6 +19,7 @@ import {
   type FiltrosDoRelatorio,
   type GrupoDoPlanoDoResultado,
   type GrupoDoResultado,
+  type JanelaDaSerie,
   type JanelaDoRelatorio,
   type LadoDoPlanoDoResultado,
   type LadoDoResultado,
@@ -27,8 +30,10 @@ import {
   type NaturezaDeCategoria,
   type OpcaoDeCategoria,
   type OpcoesDosRelatorios,
+  type PontoDaSerie,
   type ResultadoDoRelatorio,
   type ResumoDoRelatorio,
+  type SerieDoRelatorio,
   type SituacaoDoRelatorio,
   type TipoDeCategoria,
   type TipoDeLancamento,
@@ -210,9 +215,12 @@ export function parametrosDoRelatorio(definicao: DefinicaoDoRelatorio, hojeReal:
 
 // ---------------------------------------------------------------- o que o banco devolve
 
+/** O que o banco soma: as entradas, as saídas e, à parte das entradas, o desconto e o imposto retido das cobranças. */
+export type ParteDoRelatorio = TipoDeLancamento | "desconto" | "imposto_retido";
+
 /** Uma soma do banco: um lado, um grupo da dimensão e uma categoria (de uma empresa). */
 export type LinhaDoMotor = {
-  lado: TipoDeLancamento;
+  lado: ParteDoRelatorio;
   /** O fornecedor, o cliente ou o projeto do agrupamento; nulo = "Sem X", e sempre nulo no agrupamento por grupo do plano. */
   dimId: string | null;
   dimNome: string | null;
@@ -426,8 +434,12 @@ export function montarPlanoDoLado(linhas: readonly LinhaDoMotor[], cadastro: rea
 
 /** O resultado do relatório: cada lado só existe se o modelo o usa (A6: nenhum lado some por falta de acesso). */
 export function montarResultado(parametros: ParametrosDoMotor, linhas: readonly LinhaDoMotor[], cadastro: readonly CategoriaDoCadastro[]): ResultadoDoRelatorio {
-  const doLado = (lado: TipoDeLancamento) => linhas.filter((l) => l.lado === lado);
-  const entradas = parametros.lados.includes("entrada") ? montarLado(doLado("entrada"), parametros.agrupamento, parametros.janela) : null;
+  const doLado = (lado: ParteDoRelatorio) => linhas.filter((l) => l.lado === lado);
+  const somaDa = (parte: ParteDoRelatorio) => doLado(parte).reduce((total, l) => total.add(l.total), ZERO).toFixed(2);
+  // O desconto e o imposto retido têm linha própria: não são dinheiro que entrou nem que falta, então ficam fora dos totais.
+  const entradas = parametros.lados.includes("entrada")
+    ? { ...montarLado(doLado("entrada"), parametros.agrupamento, parametros.janela), desconto: somaDa("desconto"), impostoRetido: somaDa("imposto_retido") }
+    : null;
   const saidas = parametros.lados.includes("saida") ? montarLado(doLado("saida"), parametros.agrupamento, parametros.janela) : null;
   return {
     hoje: parametros.hoje,
@@ -470,10 +482,13 @@ function maiorCategoriaDoLado(lado: LadoDoResultado): { nome: string; total: str
   return maior ? { nome: maior.nome, total: maior.total.toFixed(2), percentual: percentualDe(maior.total, new Prisma.Decimal(lado.total)) } : null;
 }
 
-/** O que o card e a linha da lista mostram: o período resolvido, os totais de cada lado, o saldo e a maior categoria. */
+/** O que o card e a linha da lista mostram: o período resolvido, os totais de cada lado, o saldo, a maior categoria e a miniatura do modelo (do mesmo resultado, sem consulta a mais). */
 export function resumoDoResultado(resultado: ResultadoDoRelatorio): ResumoDoRelatorio {
   const doLado = (lado: LadoDoResultado | null) => (lado ? { total: lado.total, quantidade: lado.quantidade, maiorCategoria: maiorCategoriaDoLado(lado) } : null);
-  return { periodo: resultado.periodo, base: resultado.base, tipo: resultado.tipo, entradas: doLado(resultado.entradas), saidas: doLado(resultado.saidas), saldo: resultado.saldo };
+  return {
+    periodo: resultado.periodo, base: resultado.base, tipo: resultado.tipo, entradas: doLado(resultado.entradas), saidas: doLado(resultado.saidas), saldo: resultado.saldo,
+    miniatura: miniaturaDoResultado(resultado),
+  };
 }
 
 // ---------------------------------------------------------------- lançamentos da linha
@@ -513,6 +528,17 @@ export function montarLancamentosDaLinha(linhas: readonly LancamentoDoMotor[]): 
   return { itens, total: primeira ? primeira.total : 0, soma: (primeira ? primeira.soma : ZERO).toFixed(2) };
 }
 
+/**
+ * Os lançamentos de um grupo inteiro: as listas das linhas dele reunidas, do mais recente para o mais antigo (o dia na base,
+ * depois o número), cortadas em `limite`. `total` e `soma` são os de todas as linhas.
+ */
+export function montarLancamentosDoGrupo(listas: readonly (readonly LancamentoDoMotor[])[], limite: number): LancamentosDaLinha {
+  const ordenadas = listas.flat().sort((a, b) => b.dia.localeCompare(a.dia) || b.numero - a.numero || b.id.localeCompare(a.id));
+  const total = listas.reduce((soma, lista) => soma + (lista[0]?.total ?? 0), 0);
+  const soma = listas.reduce((acumulado, lista) => acumulado.add(lista[0]?.soma ?? ZERO), ZERO);
+  return { itens: montarLancamentosDaLinha(ordenadas.slice(0, limite)).itens, total, soma: soma.toFixed(2) };
+}
+
 // ---------------------------------------------------------------- opções dos filtros
 
 export type OpcaoDoMotor = { id: string; nome: string; empresa: CompanyKey | null; total: number };
@@ -549,4 +575,75 @@ export function montarOpcoes(entrada: {
     projetos: comEmpresa(montarListaDeOpcoes(entrada.projetos)),
     contas: comEmpresa(montarListaDeOpcoes(entrada.contas)),
   };
+}
+
+// ---------------------------------------------------------------- a série por semana (Entradas, 07E)
+
+const MESES_ABREVIADOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"] as const;
+const diaDoInstante = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+
+/** A janela da série: o mês na base Competência (que só tem o mês) e quando o período passa de 14 semanas; senão, a semana. */
+export function janelaDaSerie(base: BaseDoRelatorio, periodo: { de: string; ate: string }): JanelaDaSerie {
+  return base === "competencia" || janelasDoPeriodo(periodo, "semana") > LIMITE_DE_SEMANAS_DA_SERIE ? "mes" : "semana";
+}
+
+/** Os parâmetros da série: os mesmos do relatório (base, filtros, lados), agrupados por janela, e a janela escolhida. */
+export function parametrosDaSerie(p: ParametrosDoMotor): { parametros: ParametrosDoMotor; janela: JanelaDaSerie } {
+  const janela = janelaDaSerie(p.base, p.periodo);
+  conferirOsTetosDeJanelas("fluxo", p.periodo, janela);
+  return { janela, parametros: { ...p, agrupamento: "periodo", janela } };
+}
+
+const numeroDoDia = (dia: string): string => String(Number(dia.slice(8, 10)));
+const numeroDoMes = (dia: string): string => String(Number(dia.slice(5, 7)));
+
+/** "1 a 6" na mesma semana de um mês; "30/11 a 6/12" quando atravessa o mês; só o dia se a janela tem um dia. */
+export function rotuloDaSemana(inicio: string, fim: string): string {
+  if (inicio === fim) return numeroDoDia(inicio);
+  if (inicio.slice(0, 7) === fim.slice(0, 7)) return `${numeroDoDia(inicio)} a ${numeroDoDia(fim)}`;
+  return `${numeroDoDia(inicio)}/${numeroDoMes(inicio)} a ${numeroDoDia(fim)}/${numeroDoMes(fim)}`;
+}
+
+/** As janelas do período, uma a uma e na ordem, cortadas pelo período (a semana ISO começa na segunda). Na Competência, só os meses que entram. */
+function janelasDaSerie(p: ParametrosDoMotor, janela: JanelaDaSerie): { chave: string; inicio: string; fim: string; rotulo: string }[] {
+  if (p.vazio) return [];
+  const { de, ate } = p.periodo;
+  const maisDeUmAno = de.slice(0, 4) !== ate.slice(0, 4);
+  const lista: { chave: string; inicio: string; fim: string; rotulo: string }[] = [];
+  if (janela === "semana") {
+    for (let segunda = segundaDaSemana(de); diaDoInstante(segunda) <= ate; segunda += 7 * DIA_EM_MS) {
+      const inicio = diaDoInstante(segunda) < de ? de : diaDoInstante(segunda);
+      const domingo = diaDoInstante(segunda + 6 * DIA_EM_MS);
+      const fim = domingo > ate ? ate : domingo;
+      lista.push({ chave: diaDoInstante(segunda), inicio, fim, rotulo: rotuloDaSemana(inicio, fim) });
+    }
+    return lista;
+  }
+  const primeiro = p.base === "competencia" ? `${p.mesDe}-01` : `${de.slice(0, 7)}-01`;
+  const ultimo = p.base === "competencia" ? `${p.mesAte}-01` : `${ate.slice(0, 7)}-01`;
+  for (let mes = primeiro.slice(0, 7); mes <= ultimo.slice(0, 7); mes = proximoMes(mes)) {
+    const inicioDoMes = `${mes}-01`;
+    const inicio = inicioDoMes < de ? de : inicioDoMes;
+    const fimDoMes = ultimoDiaDoMes(mes);
+    const fim = fimDoMes > ate ? ate : fimDoMes;
+    const abreviado = MESES_ABREVIADOS[Number(mes.slice(5, 7)) - 1] ?? mes;
+    lista.push({ chave: inicioDoMes, inicio, fim, rotulo: maisDeUmAno ? `${abreviado}/${mes.slice(2, 4)}` : abreviado });
+  }
+  return lista;
+}
+
+/**
+ * A série do relatório: todas as janelas do período (as sem movimento com zero), com o total de cada lado que o relatório lê.
+ * `linhas` são as somas do banco agrupadas por janela (`dimChave` = o primeiro dia da janela).
+ */
+export function montarSerie(parametros: ParametrosDoMotor, janela: JanelaDaSerie, linhas: readonly LinhaDoMotor[]): SerieDoRelatorio {
+  const somas = new Map<string, Prisma.Decimal>();
+  for (const linha of linhas) {
+    if (!linha.dimChave) continue;
+    const chave = `${linha.lado}|${linha.dimChave}`;
+    somas.set(chave, (somas.get(chave) ?? ZERO).add(linha.total));
+  }
+  const doLado = (lado: TipoDeLancamento, chave: string): string | null => (parametros.lados.includes(lado) ? (somas.get(`${lado}|${chave}`) ?? ZERO).toFixed(2) : null);
+  const pontos: PontoDaSerie[] = janelasDaSerie(parametros, janela).map((j) => ({ ...j, entradas: doLado("entrada", j.chave), saidas: doLado("saida", j.chave) }));
+  return { hoje: parametros.hoje, periodo: parametros.periodo, janela, pontos };
 }

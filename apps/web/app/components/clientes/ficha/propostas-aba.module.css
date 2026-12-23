@@ -1,0 +1,70 @@
+/* ==========================================================================
+   CRM · Clientes — aba Propostas (Figma 05D, 230:73404 desktop / 230:73731 mobile).
+   O que é comum às abas (resumo, selo, cartão, estados) está em projetos-comum.
+   ========================================================================== */
+
+/* ---------- Valor por proposta (barras horizontais) ---------- */
+
+.legenda { display: flex; align-items: center; gap: 14px; }
+.legendaItem { display: inline-flex; align-items: center; gap: 6px; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.legendaItem::before { width: 8px; height: 8px; border-radius: 50%; background: #00af88; content: ""; }
+.legendaItem[data-tom="aviso"]::before { background: #f5a524; }
+.legendaItem[data-tom="neutro"]::before { background: #afc2c2; }
+
+.barras.barras { display: flex; flex-direction: column; gap: 18px; margin: 0; padding: 18px 0 0; list-style: none; }
+
+.barra { display: flex; align-items: center; gap: 0; min-width: 0; }
+
+.barraCodigo { flex: 0 0 74px; overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; text-overflow: ellipsis; white-space: nowrap; }
+
+.barraTrilho { display: flex; flex: 1 1 0; align-items: center; gap: 8px; min-width: 0; }
+
+.barraPreenchida {
+  flex: 0 0 auto;
+  width: calc(var(--parte) * 80.9%);
+  min-width: 8px;
+  height: 16px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #007c5f 0%, #00c896 100%);
+}
+
+.barraPreenchida[data-tom="aviso"] { background: linear-gradient(90deg, #f5a524 0%, #ffd08a 100%); }
+.barraPreenchida[data-tom="neutro"] { background: linear-gradient(90deg, #afc2c2 0%, #dce7e7 100%); }
+
+.barraValor { flex: 0 0 auto; color: #003333; font-size: 12px; font-weight: 600; line-height: 14.4px; white-space: nowrap; }
+
+/* ---------- Cartão da proposta ---------- */
+
+.valorDoCartao { color: #003333; font-size: 22px; font-weight: 600; line-height: 26.4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.rodape { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+.acoes { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; }
+
+.acao {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  color: #596e6e;
+  background: transparent;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.acao:hover:not([aria-disabled="true"]) { color: #003333; background: #eff9f9; }
+.acao[aria-disabled="true"] { opacity: 0.4; cursor: not-allowed; }
+.acao:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.acaoPerigo { color: #b42318; }
+.acaoPerigo:hover:not([aria-disabled="true"]) { color: #b42318; background: #fdecea; }
+
+@media (max-width: 640px) {
+  .legenda { display: none; }
+  .barras.barras { gap: 16px; padding-top: 16px; }
+  .barraCodigo { flex-basis: 62px; }
+  .barraPreenchida { width: calc(var(--parte) * 67%); height: 14px; }
+}

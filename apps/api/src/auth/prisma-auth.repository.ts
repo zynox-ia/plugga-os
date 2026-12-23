@@ -30,6 +30,8 @@ const userWithAccess = {
     platformRoles: { include: { role: true } },
     departamentos: true,
     agentIdentity: { select: { userId: true } },
+    mfa: { select: { encryptedSecret: true } },
+    authTokens: { where: { type: "invite", consumedAt: null }, orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true, expiresAt: true } },
   },
 } satisfies Prisma.UserDefaultArgs;
 
@@ -303,7 +305,40 @@ export class PrismaAuthRepository extends AuthRepository {
     return this.encerrarAcesso(userId, actorId, "removed");
   }
 
-  private async encerrarAcesso(userId: string, actorId: string, status: "disabled" | "removed"): Promise<AuthUserRecord | null> {
+  async cancelInvite(userId: string, actorId: string): Promise<AuthUserRecord | null> {
+    return this.encerrarAcesso(userId, actorId, "removed", { soConvite: true });
+  }
+
+  async reactivateUser(userId: string, actorId: string): Promise<AuthUserRecord | null> {
+    if (!UUID.test(userId)) return null;
+    return this.prisma.$transaction(async (tx) => {
+      const comSenha = await tx.user.count({ where: { id: userId, OR: [{ credential: { isNot: null } }, { identities: { some: {} } }, { agentIdentity: { isNot: null } }] } });
+      const { count } = await tx.user.updateMany({
+        where: { id: userId, status: "disabled" },
+        data: { status: comSenha > 0 ? "active" : "invited", inativadoEm: null, inativadoPor: null },
+      });
+      if (count === 0) return null;
+      await this.appender.append(tx, { eventName: "auth.user.reactivated", entityType: "user", entityId: userId, actorType: "user", actorId, payload: {} });
+      return this.toRecord(await tx.user.findUniqueOrThrow({ where: { id: userId }, ...userWithAccess }));
+    });
+  }
+
+  async renameUser(userId: string, name: string, actorId: string): Promise<AuthUserRecord | null> {
+    if (!UUID.test(userId)) return null;
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.user.updateMany({ where: { id: userId, status: { not: "removed" } }, data: { name } });
+      if (count === 0) return null;
+      await this.appender.append(tx, { eventName: "auth.user.updated", entityType: "user", entityId: userId, actorType: "user", actorId, payload: { campos: ["name"] } });
+      return this.toRecord(await tx.user.findUniqueOrThrow({ where: { id: userId }, ...userWithAccess }));
+    });
+  }
+
+  private async encerrarAcesso(
+    userId: string,
+    actorId: string,
+    status: "disabled" | "removed",
+    { soConvite = false } = {},
+  ): Promise<AuthUserRecord | null> {
     if (!UUID.test(userId)) return null;
     const exists = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -314,6 +349,12 @@ export class PrismaAuthRepository extends AuthRepository {
     }
     const user = await this.prisma.$transaction(async (tx) => {
       await this.garantirOutroAdminAtivo(tx, userId);
+      if (soConvite) {
+        // Quem aceitou o convite entre a leitura da tela e este clique fica: já é uma conta.
+        const [linha] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+        if (linha?.status !== "invited") return null;
+      }
+      const autor = status === "disabled" ? await tx.user.findUnique({ where: { id: actorId }, select: { name: true } }) : null;
       // Convite/reset pendentes morrem junto com o acesso: um token emitido
       // antes da desativação não pode continuar sendo uma porta de volta.
       await tx.authToken.updateMany({
@@ -322,12 +363,12 @@ export class PrismaAuthRepository extends AuthRepository {
       });
       const atualizado = await tx.user.update({
         where: { id: userId },
-        data: { status },
+        data: { status, ...(status === "disabled" ? { inativadoEm: new Date(), inativadoPor: autor?.name ?? null } : {}) },
         ...userWithAccess,
       });
       await tx.session.deleteMany({ where: { userId } });
       await this.appender.append(tx, {
-        eventName: status === "removed" ? "auth.user.removed" : "auth.user.deactivated",
+        eventName: soConvite ? "auth.invite.canceled" : status === "removed" ? "auth.user.removed" : "auth.user.deactivated",
         entityType: "user",
         entityId: userId,
         actorType: "user",
@@ -336,7 +377,7 @@ export class PrismaAuthRepository extends AuthRepository {
       });
       return atualizado;
     });
-    return this.toRecord(user);
+    return user && this.toRecord(user);
   }
 
   /**
@@ -492,8 +533,8 @@ export class PrismaAuthRepository extends AuthRepository {
     const anteriores = await tx.userDepartamento.findMany({ where: { userId } });
     await tx.userDepartamento.deleteMany({ where: { userId } });
     await tx.userDepartamento.createMany({
-      data: acesso.departamentos.map(({ departamento, nivel, telas }) => ({
-        userId, departamento, nivel,
+      data: acesso.departamentos.map(({ departamento, nivel, telas, permissoes }) => ({
+        userId, departamento, nivel, permissoes: permissoes ?? {},
         telas: telas ?? anteriores.find((entrada) => entrada.departamento === departamento)?.telas ?? [],
       })),
     });
@@ -508,6 +549,14 @@ export class PrismaAuthRepository extends AuthRepository {
       createdAt: user.createdAt,
       acesso: mapAcesso(user),
       tipo: user.agentIdentity ? "agente_ia" : "pessoa",
+      fusoHorario: user.fusoHorario,
+      fotoEm: user.fotoEm,
+      ultimoAcessoEm: user.ultimoAcessoEm,
+      navegador: user.ultimoNavegador,
+      duasEtapas: Boolean(user.mfa?.encryptedSecret),
+      convite: user.status === "invited" && user.authTokens?.[0]
+        ? { enviadoEm: user.authTokens[0].createdAt, expiraEm: user.authTokens[0].expiresAt } : null,
+      inativo: user.status === "disabled" && user.inativadoEm ? { desde: user.inativadoEm, por: user.inativadoPor } : null,
     };
   }
 }

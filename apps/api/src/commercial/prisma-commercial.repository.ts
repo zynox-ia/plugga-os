@@ -25,7 +25,7 @@ import {
 
 import { AuditAppender } from "../audit/audit-appender";
 import { transicionar } from "../common/concorrencia";
-import { NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
+import { EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { exigeAcessoATela, exigeAtribuicaoPermitida } from "../core/auth/escopo-registros";
 import { pessoaElegivelParaPipelines } from "../pipelines/acesso-comercial";
@@ -33,6 +33,9 @@ import { PrismaService } from "../prisma/prisma.service";
 import { CommercialRepository } from "./commercial.repository";
 import {
   assertContractCanActivate,
+  assertContractCanBeDeleted,
+  assertContractCloseReason,
+  contratoCombinaComBusca,
   assertContractHasOwnerAndNextAction,
   assertContractTransitionAllowed,
   assertOpportunityHasOwnerAndNextAction,
@@ -58,6 +61,12 @@ function opportunityInclude(principal: AuthPrincipal) {
     contacts: { orderBy: { createdAt: "desc" as const } },
     contracts: { where: TELAS_CONTRATOS.some((tela) => alcancaTela(principal.acesso, tela)) ? {} : { id: { in: [] } }, select: { id: true, status: true, createdAt: true } },
   };
+}
+
+/** Mesma regra de `contratoDentroDoPeriodo`: assinatura; sem assinatura, criação. */
+function periodoDoContrato(from?: string, to?: string): Prisma.ContractWhereInput[] {
+  const faixa = { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) };
+  return [{ signedAt: faixa }, { signedAt: null, createdAt: faixa }];
 }
 
 function contractInclude(principal: AuthPrincipal) {
@@ -96,10 +105,17 @@ type ContractRow = {
   opportunityId: string | null;
   opportunity: { id: string } | null;
   ownerId: string | null;
+  companyId: string | null;
+  title: string | null;
+  code: string;
+  value: { toFixed: (digits: number) => string } | null;
+  valuePeriod: string | null;
   owner: { id: string; name: string } | null;
   startsAt: Date | null;
   endsAt: Date | null;
   signedAt: Date | null;
+  closedAt: Date | null;
+  closeReason: string | null;
   nextActionAt: Date | null;
   nextActionNote: string | null;
   createdAt: Date;
@@ -393,12 +409,16 @@ export class PrismaCommercialRepository extends CommercialRepository {
 
   async listContracts(query: ContractListQuery, principal: AuthPrincipal): Promise<ContractList> {
     exigeAcessoATela(principal, ...TELAS_CONTRATOS);
+    const filtros: Prisma.ContractWhereInput = {
+      status: query.status,
+      clientId: query.clientId,
+      companyId: query.companyId,
+      ...(query.ownerId ? { AND: { ownerId: query.ownerId } } : {}),
+      ...(query.from || query.to ? { OR: periodoDoContrato(query.from, query.to) } : {}),
+    };
+    const encontrados = query.q ? await this.idsDaBusca(filtros, query.q) : null;
     const rows = await this.prisma.comContexto((tx) => tx.contract.findMany({
-      where: {
-        status: query.status,
-        clientId: query.clientId,
-        ...(query.ownerId ? { AND: { ownerId: query.ownerId } } : {}),
-      },
+      where: encontrados ? { ...filtros, id: { in: encontrados } } : filtros,
       include: contractInclude(principal),
       orderBy: [{ nextActionAt: { sort: "asc", nulls: "last" } }, { updatedAt: "desc" }],
       // 🔒 SEGURANÇA [VULN-2]
@@ -449,6 +469,10 @@ export class PrismaCommercialRepository extends CommercialRepository {
           clientId,
           opportunityId,
           ownerId,
+          companyId: input.companyId,
+          title: input.title,
+          value: input.value,
+          valuePeriod: input.valuePeriod,
           startsAt: input.startsAt ? new Date(input.startsAt) : undefined,
           endsAt: input.endsAt ? new Date(input.endsAt) : undefined,
           nextActionAt: input.nextActionAt ? new Date(input.nextActionAt) : undefined,
@@ -472,6 +496,29 @@ export class PrismaCommercialRepository extends CommercialRepository {
     return this.contract(created.id, principal);
   }
 
+  async deleteContract(id: string, principal: AuthPrincipal): Promise<void> {
+    exigeAcessoATela(principal, "crm.contratos");
+    const current = await this.prisma.comContexto((tx) => tx.contract.findUnique({ where: { id } }));
+    if (!current) throw new NaoEncontrado("Contrato não encontrado.");
+    assertContractCanBeDeleted(current.status);
+
+    await this.prisma.comContexto(async (tx) => {
+      // O filtro por status impede apagar um contrato que foi enviado entre a leitura e
+      // a exclusão. Nada chama a Autentique: rascunho nunca foi enviado para assinatura.
+      const { count } = await tx.contract.deleteMany({ where: { id, status: "rascunho" } });
+      if (count === 0) throw new EstadoInvalido("O contrato já não está em rascunho e não pode ser excluído.");
+      await this.auditoria.append(tx, {
+        eventName: "commercial.contract.deleted",
+        entityType: "contract",
+        entityId: id,
+        actorType: this.actorType(principal),
+        actorId: principal.id,
+        payload: { clientId: current.clientId, opportunityId: current.opportunityId },
+        occurredAt: new Date(),
+      });
+    });
+  }
+
   async updateContractStatus(
     id: string,
     input: UpdateContractStatusRequest,
@@ -486,6 +533,8 @@ export class PrismaCommercialRepository extends CommercialRepository {
     }
 
     assertContractTransitionAllowed(current.status, input.status);
+    assertContractCloseReason(input.status, input.closeReason);
+    const encerrando = input.status === "encerrado";
 
     const nextOwnerId = input.ownerId ?? current.ownerId;
     const nextActionAt = input.nextActionAt ? new Date(input.nextActionAt) : current.nextActionAt;
@@ -513,6 +562,7 @@ export class PrismaCommercialRepository extends CommercialRepository {
           signedAt,
           startsAt,
           endsAt,
+          ...(encerrando ? { closedAt: new Date(), closeReason: input.closeReason?.trim() } : {}),
         },
         `Não é possível aplicar a transição: o contrato já não está em "${current.status}".`,
       );
@@ -523,7 +573,7 @@ export class PrismaCommercialRepository extends CommercialRepository {
           entityId: id,
           actorType: this.actorType(principal),
           actorId: principal.id,
-          payload: { from: current.status, to: input.status },
+          payload: { from: current.status, to: input.status, ...(encerrando ? { closeReason: input.closeReason?.trim() } : {}) },
           occurredAt: new Date(),
         },
       });
@@ -585,6 +635,21 @@ export class PrismaCommercialRepository extends CommercialRepository {
       occurredAt: now,
     });
     return client.id;
+  }
+
+  /**
+   * O nome do cliente só chega pela função de segurança (a tela de contratos não lê o cadastro),
+   * então a busca casa em memória sobre os candidatos e devolve os ids, antes do limite da listagem.
+   */
+  private async idsDaBusca(filtros: Prisma.ContractWhereInput, termo: string): Promise<string[]> {
+    const candidatos = await this.prisma.comContexto((tx) => tx.contract.findMany({ where: filtros, select: { id: true, title: true, code: true } }));
+    if (candidatos.length === 0) return [];
+    const clientes = await this.prisma.comContexto((tx) => tx.$queryRaw<{ contract_id: string; name: string }[]>`
+      SELECT contract_id, name FROM plugga_security.clientes_dos_contratos(${candidatos.map((c) => c.id)}::uuid[])`);
+    const nomes = new Map(clientes.map((cliente) => [cliente.contract_id, cliente.name]));
+    return candidatos
+      .filter((c) => contratoCombinaComBusca({ title: c.title, code: c.code, clientName: nomes.get(c.id) ?? "" }, termo))
+      .map((c) => c.id);
   }
 
   private async comClientesDosContratos(rows: Omit<ContractRow, "client">[]): Promise<ContractRow[]> {
@@ -665,9 +730,16 @@ export class PrismaCommercialRepository extends CommercialRepository {
       opportunityId: row.opportunity?.id ?? null,
       ownerId: row.ownerId,
       ownerName: row.owner?.name ?? null,
+      companyId: row.companyId,
+      title: row.title,
+      code: row.code,
+      value: row.value?.toFixed(2) ?? null,
+      valuePeriod: row.valuePeriod,
       startsAt: row.startsAt?.toISOString() ?? null,
       endsAt: row.endsAt?.toISOString() ?? null,
       signedAt: row.signedAt?.toISOString() ?? null,
+      closedAt: row.closedAt?.toISOString() ?? null,
+      closeReason: row.closeReason,
       nextActionAt: row.nextActionAt?.toISOString() ?? null,
       nextActionNote: row.nextActionNote,
       createdAt: row.createdAt.toISOString(),

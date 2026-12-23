@@ -1,40 +1,38 @@
 "use client";
 
 import type { CategoriaEditada, CategoriaFinanceira, CompanyKey, ContaCorrente, OpcoesDoFinanceiro } from "@plugga/shared";
-import { ArrowDownLeft, ArrowUpRight, Building2, Landmark, Pencil, Plus, Save, Settings, SlidersHorizontal, Tag } from "lucide-react";
+import { ArrowDown, ArrowUp, Banknote, FolderOpen, Pencil, Plus, Search, Settings, Tag, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 
-import {
-  categoriaDasTarifas, comCategoriaSalva, comContaSalva, escolhasDasTarifas, mudancasDasTarifas, opcoesDasTarifas, podeCadastrarNoFinanceiro, rascunhoSemAsSalvas,
-} from "../../lib/cadastros-do-financeiro";
+import { comCategoriaSalva, comContaSalva, podeCadastrarNoFinanceiro } from "../../lib/cadastros-do-financeiro";
 import { enviar } from "../../lib/clientes";
 import { ROTULO_DA_EMPRESA, valorEmReais } from "../../lib/compras";
-import { categoriasAgrupadas, contagemDasCategorias, contasDaTela, detalheDaConta, saldoDaConta, type AbaDasConfiguracoes } from "../../lib/configuracoes-do-financeiro";
+import { categoriasAgrupadas, contagemDasCategorias, contasDaTela, resumoDasContas, saldoDaConta, type AbaDasConfiguracoes } from "../../lib/configuracoes-do-financeiro";
+import { logoDaConta } from "../../lib/logo-do-banco";
 import { useSessionUser } from "../../lib/use-session-user";
-import estilosClientes from "../clientes/tela-clientes.module.css";
-import estilosLista from "../pipelines/lista-de-negocios.module.css";
-import { EmpresaComPonto } from "../suprimentos/empresa";
-import { CampoDeMenu, FiltroComBusca, type OpcaoDoMenu } from "../suprimentos/menu-com-busca";
-import { Alert, Button, Dialog, IconSearch } from "../ui";
-import { CategoriaForm, ContaCorrenteForm } from "./cadastros-do-financeiro-forms";
-import styles from "./configuracoes.module.css";
-import { ICONE_DA_NATUREZA } from "./partes";
+import { estilosDoModal as m, ModalPadrao } from "../clientes/base/modal-padrao";
+import { CategoriaJanela } from "./configuracoes/categoria-janela";
+import estilos from "./configuracoes/configuracoes.module.css";
+import { ContaJanela } from "./configuracoes/conta-janela";
+import { GruposJanela } from "./configuracoes/grupos-janela";
+import { ImportarJanela } from "./configuracoes/importar-janela";
+import { Icone, PontoDaCor, SeletorDeEmpresa } from "./configuracoes/pecas";
+import { LogoDaConta } from "./lancamentos/logo-do-banco";
 
-const ABAS: { id: AbaDasConfiguracoes; rotulo: string; icone: typeof Landmark }[] = [
-  { id: "contas", rotulo: "Contas correntes", icone: Landmark },
-  { id: "categorias", rotulo: "Categorias", icone: Tag },
-  { id: "preferencias", rotulo: "Preferências", icone: SlidersHorizontal },
-];
+type Cadastros = Pick<OpcoesDoFinanceiro, "contasCorrentes" | "categorias" | "grupos">;
+type Janela = { de: "conta"; conta?: ContaCorrente } | { de: "categoria"; categoria?: CategoriaFinanceira } | { de: "grupos" } | { de: "importar" };
 
-const EMPRESAS: readonly CompanyKey[] = ["plugga", "waze"];
+const ABAS = [
+  { id: "contas", rotulo: "Contas correntes", curto: "Contas", icone: Banknote },
+  { id: "categorias", rotulo: "Categorias", curto: "Categorias", icone: Tag },
+] as const;
 
-type Cadastros = Pick<OpcoesDoFinanceiro, "contasCorrentes" | "categorias">;
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
 /**
- * Configurações do Financeiro (PLU-340, W8), aberto pela engrenagem do cabeçalho:
- * as contas correntes, as categorias e as preferências de cada empresa, as mesmas
- * opções dos menus dos lançamentos. A gerência do Financeiro cadastra e edita (a API
+ * Configurações do Financeiro (Figma 08A a 08J), aberto pela engrenagem: as contas correntes e as categorias de cada empresa,
+ * as mesmas opções dos menus dos lançamentos. A gerência do Financeiro cadastra, edita, organiza os grupos e importa (a API
  * confere de novo); quem não é da gerência vê tudo em leitura, sem botão.
  */
 export function ConfiguracoesDoFinanceiro({ opcoes, aoFechar }: { opcoes: OpcoesDoFinanceiro; aoFechar: () => void }) {
@@ -42,18 +40,18 @@ export function ConfiguracoesDoFinanceiro({ opcoes, aoFechar }: { opcoes: Opcoes
   const { usuario } = useSessionUser();
   const pode = podeCadastrarNoFinanceiro(usuario?.acesso);
   const [aba, setAba] = useState<AbaDasConfiguracoes>("contas");
-  const [empresa, setEmpresa] = useState<"" | CompanyKey>("");
+  const [empresa, setEmpresa] = useState<CompanyKey | "todas">("todas");
   const [busca, setBusca] = useState("");
   const [dados, setDados] = useState<Cadastros>(opcoes);
-  const [aviso, setAviso] = useState<string | null>(null);
-  const abasRef = useRef<HTMLDivElement>(null);
-  const filtroDeEmpresa = empresa || null;
+  const [janela, setJanela] = useState<Janela | null>(null);
+  const [aviso, setAviso] = useState("");
+  const filtro = empresa === "todas" ? null : empresa;
 
   // A tela atrás recarrega as opções depois de salvar: o modal segue com as novas.
   useEffect(() => { setDados(opcoes); }, [opcoes]);
 
   /** Depois de salvar: a lista já mostra o salvo e relê as opções (o saldo calculado vem delas); a tela atrás também relê. */
-  async function salvo(atualizar: (d: Cadastros) => Cadastros, texto: string) {
+  async function salvo(texto: string, atualizar: (d: Cadastros) => Cadastros = (d) => d) {
     setDados(atualizar);
     setAviso(texto);
     const lidas = await enviar<OpcoesDoFinanceiro>("/api/financeiro/opcoes", "GET");
@@ -61,174 +59,132 @@ export function ConfiguracoesDoFinanceiro({ opcoes, aoFechar }: { opcoes: Opcoes
     router.refresh();
   }
 
-  /** O aviso do último salvo é da aba em que se salvou. */
-  function trocarDeAba(id: AbaDasConfiguracoes) { setAba(id); setAviso(null); }
-
-  function navegar(evento: KeyboardEvent) {
+  function navegar(evento: KeyboardEvent<HTMLDivElement>) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(evento.key)) return;
     evento.preventDefault();
-    const i = ABAS.findIndex((a) => a.id === aba);
-    const j = evento.key === "Home" ? 0 : evento.key === "End" ? ABAS.length - 1 : (i + (evento.key === "ArrowRight" ? 1 : ABAS.length - 1)) % ABAS.length;
-    trocarDeAba(ABAS[j]!.id);
-    abasRef.current?.querySelector<HTMLButtonElement>(`#config-fin-${ABAS[j]!.id}`)?.focus();
+    const proxima: AbaDasConfiguracoes = evento.key === "Home" ? "contas" : evento.key === "End" ? "categorias" : aba === "contas" ? "categorias" : "contas";
+    setAba(proxima);
+    evento.currentTarget.querySelector<HTMLButtonElement>(`#config-fin-${proxima}`)?.focus();
   }
 
-  const empresas = [{ value: "", label: "Todas as empresas", icon: <Building2 /> }, ...EMPRESAS.map((e) => ({ value: e, label: ROTULO_DA_EMPRESA[e], icon: <Building2 /> }))];
+  const ativas = contasDaTela(dados, filtro).filter((c) => c.ativa).length;
+  const categorias = dados.categorias.filter((c) => !filtro || c.empresa === filtro).length;
+  const resumoCurto = `${plural(ativas, "conta", "contas")} · ${plural(categorias, "categoria", "categorias")}`;
 
-  return <Dialog title="Configurações do Financeiro" size="larga" className={styles.telaCheia} icon={<Settings size={20} />} onClose={aoFechar} cancelText="Fechar"
-    description="As contas correntes, as categorias e as preferências de cada empresa, as mesmas opções dos menus dos lançamentos.">
-    <div className={styles.corpo}>
-      <div className={styles.barra}>
-        <div ref={abasRef} className={`${estilosClientes.abas} ${styles.abas}`} role="tablist" aria-label="Seções das configurações" onKeyDown={navegar}>
-          {ABAS.map(({ id, rotulo, icone: Icone }) => <button key={id} type="button" id={`config-fin-${id}`} className="ui-tab" role="tab" aria-selected={aba === id}
-            aria-controls="config-fin-painel" tabIndex={aba === id ? 0 : -1} onClick={() => trocarDeAba(id)}><Icone size={15} aria-hidden="true" />{rotulo}</button>)}
+  return <>
+    <ModalPadrao titulo="Configurações do Financeiro" subtitulo={`${plural(ativas, "conta ativa", "contas ativas")} · ${plural(categorias, "categoria", "categorias")}`}
+      noMobile={{ titulo: "Configurações", subtitulo: `Financeiro · ${resumoCurto}` }} icone={Settings} larguraDoModal={880} aoFechar={aoFechar} saidaAnimada={false}
+      className={`${estilos.janela} ${estilos.principal}`}>
+      <div className={estilos.barra}>
+        <div className={estilos.abas} role="tablist" aria-label="Seções das configurações" onKeyDown={navegar}>
+          {ABAS.map((a) => <button key={a.id} type="button" id={`config-fin-${a.id}`} role="tab" aria-selected={aba === a.id} aria-controls="config-fin-painel" aria-label={a.rotulo}
+            tabIndex={aba === a.id ? 0 : -1} onClick={() => { setAba(a.id); setAviso(""); }}>
+            <span className={estilos.soDesktop}><Icone de={a.icone} tamanho={15} />{a.rotulo}</span><span className={estilos.soMobile}>{a.curto}</span>
+          </button>)}
         </div>
-        <div className={styles.filtro}><FiltroComBusca label="Empresa" icon={<Building2 />} semFiltro="" value={empresa} onChange={(v) => setEmpresa(v as typeof empresa)} options={empresas} /></div>
+        <SeletorDeEmpresa todas valor={empresa} aoMudar={setEmpresa} />
       </div>
-      {aviso ? <Alert tone="success" title={aviso} /> : null}
-      <section id="config-fin-painel" role="tabpanel" aria-labelledby={`config-fin-${aba}`} className={styles.painel}>
-        {aba === "contas" ? <ContasCorrentes dados={dados} empresa={filtroDeEmpresa} pode={pode}
-          aoSalvar={(salva, texto) => void salvo((d) => ({ ...d, contasCorrentes: comContaSalva(d.contasCorrentes, salva) }), texto)} />
-          : aba === "categorias" ? <Categorias dados={dados} empresa={filtroDeEmpresa} busca={busca} aoBuscar={setBusca} pode={pode}
-            aoSalvar={(salva, texto) => void salvo((d) => ({ ...d, categorias: comCategoriaSalva(d.categorias, salva) }), texto)} />
-          : <Preferencias dados={dados} empresa={filtroDeEmpresa} pode={pode}
-            aoSalvar={(salvas, texto) => void salvo((d) => ({ ...d, categorias: salvas.reduce(comCategoriaSalva, d.categorias) }), texto)} />}
+      <span className={aviso.includes("tarifas") || aviso.startsWith("Parte") ? m.aviso : "sr-only"} role="status">{aviso}</span>
+      <section id="config-fin-painel" role="tabpanel" aria-labelledby={`config-fin-${aba}`} className={estilos.painel}>
+        {aba === "contas"
+          ? <Contas dados={dados} empresa={filtro} pode={pode} aoAbrir={(conta) => setJanela({ de: "conta", ...(conta ? { conta } : {}) })} />
+          : <Categorias dados={dados} empresa={filtro} pode={pode} busca={busca} aoBuscar={setBusca} aoAbrir={setJanela} />}
       </section>
-    </div>
-  </Dialog>;
+    </ModalPadrao>
+    {janela?.de === "conta" ? <ContaJanela conta={janela.conta} empresa={filtro} aoFechar={() => setJanela(null)}
+      aoSalvar={(salva, texto) => { setJanela(null); void salvo(texto, (d) => ({ ...d, contasCorrentes: comContaSalva(d.contasCorrentes, salva) })); }} /> : null}
+    {janela?.de === "categoria" ? <CategoriaJanela categoria={janela.categoria} categorias={dados.categorias} grupos={dados.grupos ?? []} empresa={filtro} aoFechar={() => setJanela(null)}
+      aoSalvar={(salva: CategoriaEditada, texto) => { setJanela(null); void salvo(texto, (d) => ({ ...d, categorias: comCategoriaSalva(d.categorias, salva) })); }} /> : null}
+    {janela?.de === "grupos" ? <GruposJanela grupos={dados.grupos ?? []} categorias={dados.categorias} empresaInicial={filtro ?? "plugga"} aoFechar={() => setJanela(null)} aoSalvar={(texto) => void salvo(texto)} /> : null}
+    {janela?.de === "importar" ? <ImportarJanela empresaInicial={filtro ?? "plugga"} aoFechar={() => setJanela(null)} aoImportar={(texto) => void salvo(texto)} /> : null}
+  </>;
 }
 
-const SITUACAO = (ativa: boolean) => <span className={`ui-badge ${ativa ? "ui-tone--neutral" : "ui-tone--warning"}`}>{ativa ? "Ativa" : "Inativa"}</span>;
+function Vazio({ icone, titulo, texto }: { icone: typeof Tag; titulo: string; texto: string }) {
+  return <div className={estilos.vazio} role="status"><Icone de={icone} tamanho={24} /><strong>{titulo}</strong><p>{texto}</p></div>;
+}
 
-function ContasCorrentes({ dados, empresa, pode, aoSalvar }: { dados: Cadastros; empresa: CompanyKey | null; pode: boolean; aoSalvar: (c: ContaCorrente, aviso: string) => void }) {
-  const [editando, setEditando] = useState<ContaCorrente | "nova" | null>(null);
+function Contas({ dados, empresa, pode, aoAbrir }: { dados: Cadastros; empresa: CompanyKey | null; pode: boolean; aoAbrir: (conta?: ContaCorrente) => void }) {
   const contas = contasDaTela(dados, empresa);
+  const resumo = resumoDasContas(contas);
   return <>
-    <div className={styles.tabela}>
-      <div className={`${styles.cabecalhoDaTabela} ${styles.cabecalhoComAcao}`}>
-        <div><h3>{contas.length === 1 ? "1 conta corrente" : `${contas.length} contas correntes`}</h3><p>{pode ? "Por empresa" : "Por empresa · só a gerência do Financeiro cadastra e edita"}</p></div>
-        {pode ? <Button size="sm" icon={<Plus size={14} />} onClick={() => setEditando("nova")}>Nova conta corrente</Button> : null}
+    <div className={estilos.resumo}>
+      <div className={estilos.total}>
+        <strong>{plural(resumo.ativas, "conta ativa", "contas ativas")}</strong>
+        {resumo.total ? <small>{valorEmReais(resumo.total)} no total</small> : null}
       </div>
-      {contas.length === 0 ? <p className={styles.vazio} role="status">Nenhuma conta corrente {empresa ? `da ${ROTULO_DA_EMPRESA[empresa]}` : ""} cadastrada ainda.</p>
-        : <div className={styles.rolagem} role="region" aria-label="Contas correntes" tabIndex={0}>
-          <table>
-            <caption className="sr-only">Contas correntes</caption>
-            <thead><tr><th scope="col">Conta corrente</th><th scope="col">Empresa</th><th scope="col">Saldo</th><th scope="col">Situação</th>{pode ? <th scope="col"><span className="sr-only">Editar</span></th> : null}</tr></thead>
-            <tbody>{contas.map((c) => <tr key={c.id}>
-              <td data-l="Conta corrente"><div className={estilosLista.oportunidade}>
-                {/* Ícone neutro: sem logotipo de banco por enquanto (decisão do André). */}
-                <span className={estilosLista.iconeOportunidade} aria-hidden="true"><Landmark size={16} /></span>
-                <div className="celula-lead-bloco"><span className={`lead-nome ${estilosLista.titulo}`}>{c.nome}</span>{detalheDaConta(c) ? <span className={estilosLista.codigo}>{detalheDaConta(c)}</span> : null}</div>
+      <div className={estilos.distribuicao}>
+        {resumo.partes.length > 0 ? <div className={estilos.barraDeSaldo} aria-hidden="true">
+          {resumo.partes.map((p) => <i key={p.id} data-empresa={p.empresa} data-indice={p.indice % 2} style={{ flexGrow: p.peso }} />)}
+        </div> : null}
+        <div className={estilos.legenda}>{resumo.porEmpresa.map((e) => <span key={e.empresa}>{ROTULO_DA_EMPRESA[e.empresa].split(" ")[0]} {valorEmReais(e.total)}</span>)}</div>
+      </div>
+      {pode ? <button type="button" className={`${m.primario} ${estilos.novaConta}`} onClick={() => aoAbrir()}>
+        <Icone de={Plus} traco={1.4} /><span>Nova conta<span className={estilos.soMobile}> corrente</span></span>
+      </button> : null}
+    </div>
+    {contas.length === 0 ? <Vazio icone={Banknote} titulo="Nenhuma conta corrente" texto={empresa ? `A ${ROTULO_DA_EMPRESA[empresa]} ainda não tem conta cadastrada.` : "As contas cadastradas aparecem aqui."} />
+      : <div className={estilos.tabela}>
+        <table className={estilos.contas}>
+          <caption className="sr-only">Contas correntes</caption>
+          <thead><tr><th scope="col">Conta corrente</th><th scope="col">Empresa</th><th scope="col">Saldo</th><th scope="col">Situação</th><th scope="col"><span className="sr-only">Editar</span></th></tr></thead>
+          <tbody>{contas.map((c) => {
+            const saldo = saldoDaConta(c);
+            const detalhe = c.banco ?? (c.saldoInicial ? "" : "Sem saldo inicial");
+            return <tr key={c.id} data-inativa={!c.ativa || undefined}>
+              <td><div className={estilos.nomeDaConta}>
+                {logoDaConta(c) ? <LogoDaConta conta={c} tamanho={34} /> : <span className={estilos.semLogo} aria-hidden="true"><Icone de={Banknote} /></span>}
+                <span className={estilos.texto}><strong>{c.nome}</strong>{detalhe ? <small>{detalhe}</small> : null}</span>
               </div></td>
-              <td data-l="Empresa"><EmpresaComPonto empresa={c.empresa} /></td>
-              <td data-l="Saldo">{((s) => <div className={estilosLista.valor}><strong>{s.valor ? valorEmReais(s.valor) : "—"}</strong><small>{s.nota}</small></div>)(saldoDaConta(c))}</td>
-              <td data-l="Situação">{SITUACAO(c.ativa)}</td>
-              {pode ? <td className={styles.colunaDaAcao}><Button variant="secondary" size="sm" iconOnly icon={<Pencil size={14} />} aria-label={`Editar ${c.nome}`} title="Editar" onClick={() => setEditando(c)} /></td> : null}
-            </tr>)}</tbody>
-          </table>
-        </div>}
-    </div>
-    {editando ? <ContaCorrenteForm conta={editando === "nova" ? undefined : editando} empresa={empresa} aoCancelar={() => setEditando(null)}
-      aoSalvar={(salva, texto) => { setEditando(null); aoSalvar(salva, texto); }} /> : null}
+              <td><span className={estilos.empresa}><PontoDaCor empresa={c.empresa} />{ROTULO_DA_EMPRESA[c.empresa].split(" ")[0]}</span></td>
+              <td className={estilos.saldo} title={saldo.nota}>{saldo.valor ? valorEmReais(saldo.valor) : "—"}</td>
+              <td><span className={estilos.situacao} data-ativa={c.ativa}>{c.ativa ? "Ativa" : "Inativa"}</span></td>
+              <td>{pode ? <button type="button" className={`${estilos.acao} ${estilos.editar}`} aria-label={`Editar ${c.nome}`} title="Editar" onClick={() => aoAbrir(c)}><Icone de={Pencil} /></button> : null}</td>
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>}
   </>;
 }
 
-function Categorias({ dados, empresa, busca, aoBuscar, pode, aoSalvar }: {
-  dados: Cadastros; empresa: CompanyKey | null; busca: string; aoBuscar: (v: string) => void; pode: boolean; aoSalvar: (c: CategoriaEditada, aviso: string) => void;
+function Categorias({ dados, empresa, pode, busca, aoBuscar, aoAbrir }: {
+  dados: Cadastros; empresa: CompanyKey | null; pode: boolean; busca: string; aoBuscar: (v: string) => void; aoAbrir: (j: Janela) => void;
 }) {
-  const [editando, setEditando] = useState<CategoriaFinanceira | "nova" | null>(null);
   const grupos = categoriasAgrupadas(dados, empresa, busca);
-  const colunas = pode ? 5 : 4;
   return <>
-    <div className={styles.buscaCategorias}>
-      <div className="equipe-busca" role="search">
-        <IconSearch className="equipe-busca-icon" />
-        <input className="equipe-busca-input" type="search" maxLength={80} aria-label="Buscar categoria por nome, código ou grupo" placeholder="Buscar por nome, código ou grupo…" value={busca} onChange={(e) => aoBuscar(e.target.value)} />
-      </div>
-      <span className={styles.contagem} role="status">{contagemDasCategorias(grupos)}</span>
-      {pode ? <Button size="sm" icon={<Plus size={14} />} onClick={() => setEditando("nova")}>Nova categoria</Button> : null}
+    <div className={estilos.acoes}>
+      <label className={estilos.busca}><Icone de={Search} />
+        <input type="search" maxLength={80} aria-label="Buscar categoria por nome, código ou grupo" placeholder="Buscar por nome, código ou grupo…" value={busca} onChange={(e) => aoBuscar(e.target.value)} />
+      </label>
+      {pode ? <>
+        <button type="button" className={`${m.secundario} ${estilos.grupo}`} onClick={() => aoAbrir({ de: "grupos" })}><Icone de={FolderOpen} />Grupos</button>
+        <button type="button" className={`${m.secundario} ${estilos.importar}`} onClick={() => aoAbrir({ de: "importar" })}><Icone de={Upload} />Importar</button>
+        <button type="button" className={`${m.primario} ${estilos.nova}`} onClick={() => aoAbrir({ de: "categoria" })}><Icone de={Plus} traco={1.4} />Nova categoria</button>
+      </> : null}
     </div>
-    {pode ? null : <p className={styles.nota}>Só a gerência do Financeiro cadastra e edita as categorias.</p>}
-    <div className={styles.tabela}>
-      {grupos.length === 0 ? <p className={styles.vazio} role="status">{busca ? "Nenhuma categoria com essa busca." : "Nenhuma categoria cadastrada ainda."}</p>
-        : <div className={styles.rolagem} role="region" aria-label="Categorias" tabIndex={0}>
-          <table>
-            <caption className="sr-only">Categorias, por grupo</caption>
-            <thead><tr><th scope="col">Categoria</th><th scope="col">Tipo</th><th scope="col">Empresa</th><th scope="col">Situação</th>{pode ? <th scope="col"><span className="sr-only">Editar</span></th> : null}</tr></thead>
-            {grupos.map((g) => <tbody key={g.chave}>
-              <tr className={styles.linhaDoGrupo}><th scope="rowgroup" colSpan={colunas}><span>{g.codigo}</span>{g.nome}<small>{g.categorias.length === 1 ? "1 categoria" : `${g.categorias.length} categorias`}</small></th></tr>
-              {g.categorias.map((c) => {
-                const Icone = ICONE_DA_NATUREZA[c.natureza];
-                return <tr key={c.id}>
-                  <td data-l="Categoria"><div className={estilosLista.oportunidade}>
-                    <span className={estilosLista.iconeOportunidade} aria-hidden="true"><Icone size={16} /></span>
-                    <div className="celula-lead-bloco"><span className={`lead-nome ${estilosLista.titulo}`}>{c.nome}</span>
-                      <span className={estilosLista.codigo}>{c.codigo}{c.tarifaBancaria ? <span className={styles.marcaDeTarifas}>Tarifas bancárias</span> : null}</span></div>
-                  </div></td>
-                  <td data-l="Tipo"><span className={styles.tipo}>{c.tipo === "receita" ? <ArrowDownLeft size={13} aria-hidden="true" /> : <ArrowUpRight size={13} aria-hidden="true" />}{c.tipo === "receita" ? "Receita" : "Despesa"}</span></td>
-                  <td data-l="Empresa"><EmpresaComPonto empresa={c.empresa} /></td>
-                  <td data-l="Situação">{SITUACAO(c.ativa)}</td>
-                  {pode ? <td className={styles.colunaDaAcao}><Button variant="secondary" size="sm" iconOnly icon={<Pencil size={14} />} aria-label={`Editar ${c.codigo} ${c.nome}`} title="Editar" onClick={() => setEditando(c)} /></td> : null}
-                </tr>;
-              })}
-            </tbody>)}
-          </table>
-        </div>}
-    </div>
-    {editando ? <CategoriaForm categoria={editando === "nova" ? undefined : editando} categorias={dados.categorias} empresa={empresa} aoCancelar={() => setEditando(null)}
-      aoSalvar={(salva, texto) => { setEditando(null); aoSalvar(salva, texto); }} /> : null}
+    <span className={estilos.contagemDaLista} role="status">{contagemDasCategorias(grupos)}</span>
+    {grupos.length === 0 ? <Vazio icone={Tag} titulo={busca ? "Nada com essa busca" : "Nenhuma categoria"} texto={busca ? "Tente outro nome, código ou grupo." : "As categorias cadastradas aparecem aqui."} />
+      : <div className={estilos.tabela}>
+        <table className={estilos.categorias}>
+          <caption className="sr-only">Categorias, por grupo</caption>
+          <thead><tr><th scope="col">Categoria</th><th scope="col">Tipo</th><th scope="col">Empresa</th><th scope="col">Situação</th><th scope="col"><span className="sr-only">Editar</span></th></tr></thead>
+          {grupos.map((g) => <tbody key={g.chave}>
+            <tr className={estilos.faixaDoGrupo}><th scope="rowgroup" colSpan={5}><span><b>{g.codigo}</b><strong>{g.nome}</strong><small>{plural(g.categorias.length, "categoria", "categorias")}</small></span></th></tr>
+            {g.categorias.map((c) => {
+              const tipo = c.tipo === "receita" ? "Receita" : "Despesa";
+              return <tr key={c.id} data-inativa={!c.ativa || undefined}>
+                <td><div className={estilos.nomeDaConta}>
+                  <span className={estilos.seta} data-tipo={c.tipo} aria-hidden="true"><Icone de={c.tipo === "receita" ? ArrowDown : ArrowUp} /></span>
+                  <span className={estilos.texto}><strong>{c.nome}</strong><small>{c.codigo}<span className={estilos.soMobile}> · {tipo}{c.ativa ? "" : " · Inativa"}</span></small></span>
+                </div></td>
+                <td><span className={estilos.tipo} data-tipo={c.tipo}>{tipo}</span></td>
+                <td><span className={estilos.empresa}><PontoDaCor empresa={c.empresa} />{ROTULO_DA_EMPRESA[c.empresa].split(" ")[0]}</span></td>
+                <td><span className={estilos.situacao} data-ativa={c.ativa}>{c.ativa ? "Ativa" : "Inativa"}</span></td>
+                <td>{pode ? <button type="button" className={`${estilos.acao} ${estilos.editar}`} aria-label={`Editar ${c.codigo} ${c.nome}`} title="Editar" onClick={() => aoAbrir({ de: "categoria", categoria: c })}><Icone de={Pencil} /></button> : null}</td>
+              </tr>;
+            })}
+          </tbody>)}
+        </table>
+      </div>}
   </>;
-}
-
-/**
- * Preferências por empresa. Nesta entrega, a categoria das tarifas bancárias (a do "Criar
- * tarifa" da Conciliação). O rascunho guarda só o que ainda não foi confirmado: se uma empresa
- * salva e a outra falha, o erro e a escolha pendente ficam na tela para tentar de novo.
- */
-function Preferencias({ dados, empresa, pode, aoSalvar }: { dados: Cadastros; empresa: CompanyKey | null; pode: boolean; aoSalvar: (salvas: CategoriaEditada[], aviso: string) => void }) {
-  const visiveis = EMPRESAS.filter((e) => !empresa || e === empresa);
-  const [rascunho, setRascunho] = useState<Partial<Record<CompanyKey, string>>>({});
-  const escolhas = escolhasDasTarifas(dados.categorias, rascunho);
-  const [falha, setFalha] = useState<string | null>(null);
-  const [enviando, setEnviando] = useState(false);
-  const mudancas = mudancasDasTarifas(dados.categorias, rascunho);
-
-  async function salvar(evento: FormEvent) {
-    evento.preventDefault();
-    if (mudancas.length === 0) return;
-    setEnviando(true); setFalha(null);
-    const enviado = rascunho;
-    const salvas: CategoriaEditada[] = [];
-    for (const m of mudancas) {
-      const r = await enviar<CategoriaEditada>(`/api/financeiro/categorias/${m.id}`, "PATCH", m.corpo);
-      if (!r.ok) { setFalha(r.erro.mensagem); break; }
-      salvas.push(r.dados);
-    }
-    setEnviando(false);
-    setRascunho((r) => rascunhoSemAsSalvas(r, enviado, salvas));
-    if (salvas.length > 0) aoSalvar(salvas, salvas.length === mudancas.length ? "Preferências salvas." : "Parte das preferências foi salva.");
-  }
-
-  return <form className={styles.preferencias} onSubmit={salvar} noValidate aria-label="Preferências por empresa">
-    {falha ? <Alert tone="danger" title={`Erro: ${falha}`} /> : null}
-    <div className={styles.gradeDePreferencias}>
-      {visiveis.map((e) => {
-        const atual = categoriaDasTarifas(dados.categorias, e);
-        const opcoes: OpcaoDoMenu[] = [
-          { value: "", label: "Nenhuma", description: "O \"Criar tarifa\" pede a categoria" },
-          ...opcoesDasTarifas(dados.categorias, e).map((c) => { const Icone = ICONE_DA_NATUREZA[c.natureza]; return { value: c.id, label: c.nome, description: `${c.codigo} · ${c.grupo.nome}`, icon: <Icone /> }; }),
-        ];
-        return <section key={e} className={styles.cartaoDaEmpresa} aria-labelledby={`pref-${e}`}>
-          <h3 id={`pref-${e}`}><EmpresaComPonto empresa={e} /></h3>
-          {pode ? <CampoDeMenu label="Categoria das tarifas bancárias" options={opcoes} value={escolhas[e]} icon={<Tag />} placeholder="Nenhuma" disabled={enviando}
-            hint={'Usada no "Criar tarifa" da Conciliação. Só despesas ativas.'} onChange={(v) => { setRascunho((x) => ({ ...x, [e]: v })); setFalha(null); }} />
-            : <div className={styles.leitura}><span>Categoria das tarifas bancárias</span><strong>{atual ? `${atual.codigo} · ${atual.nome}` : "Nenhuma"}</strong><small>Usada no &quot;Criar tarifa&quot; da Conciliação.</small></div>}
-        </section>;
-      })}
-    </div>
-    <div className={styles.rodapeDasPreferencias}>
-      {pode ? null : <p>Só a gerência do Financeiro muda as preferências.</p>}
-      {pode ? <Button type="submit" size="sm" icon={<Save size={14} />} disabled={enviando || mudancas.length === 0}>{enviando ? "Salvando…" : "Salvar preferências"}</Button> : null}
-    </div>
-  </form>;
 }

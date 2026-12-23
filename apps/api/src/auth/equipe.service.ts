@@ -1,7 +1,10 @@
-import { ForbiddenException, Inject, Injectable } from "@nestjs/common";
+import { ForbiddenException, Inject, Injectable, Logger } from "@nestjs/common";
 import {
   authAcknowledgementSchema,
+  acoesConcedidas,
   alcancaTela,
+  podeNoRecurso,
+  recursosDoDepartamento,
   telasPorDepartamento,
   departamentos as todosOsDepartamentos,
   eventNames,
@@ -9,12 +12,15 @@ import {
   membroDaEquipeSchema,
   papelDoAcesso,
   type Acesso,
+  type AcessoADepartamento,
   type AuthAcknowledgement,
   type ConsultaDaEquipe,
   type CriacaoDeAgente,
   type ConviteDaEquipe,
   type Departamento,
+  type EdicaoDeMembro,
   type EscopoDaEquipe,
+  type ReativacaoDeMembro,
   type ListaDaEquipe,
   type MembroDaEquipe,
   type PapelDaEquipe,
@@ -27,6 +33,7 @@ import { SessionCache } from "../core/auth/session-cache";
 import { AuthTokenIssuer } from "./auth-token-issuer.service";
 import { AuthRepository, type TeamMemberRecord } from "./auth.repository";
 import { SessionService } from "./session.service";
+import { descreverNavegador } from "./navegador";
 import { exigeCriacaoDeAgente, exigeGestaoDeAgente } from "./gestao-de-agentes";
 
 /** Quem está agindo, relido do banco a cada chamada. */
@@ -39,21 +46,23 @@ interface Ator {
 }
 
 const CONCEDIVEIS: Record<PapelDaEquipe, PapelDaEquipe[]> = {
-  desenvolvedor: ["desenvolvedor", "admin", "gerente", "membro"],
-  admin: ["admin", "gerente", "membro"],
-  gerente: ["membro"],
+  desenvolvedor: ["desenvolvedor", "admin", "gerente", "membro", "leitura"],
+  admin: ["admin", "gerente", "membro", "leitura"],
+  gerente: ["membro", "leitura"],
   membro: [],
+  leitura: [],
 };
 
 /**
- * Equipe e acessos no modelo de 4 papéis. A escada:
+ * Equipe e acessos. A escada:
  *
  * - desenvolvedor vê, convida e edita qualquer pessoa, com qualquer papel;
  * - admin vê e edita todo mundo menos desenvolvedores, e dá admin, gerente e
  *   membro em qualquer departamento;
  * - gerente vê quem está nos departamentos que gere, convida e edita só
- *   membros desses departamentos, e não desativa ninguém;
- * - membro não gere equipe.
+ *   membros e leitores desses departamentos, nunca acima do que ele mesmo
+ *   pode, e não desativa ninguém;
+ * - membro e leitura não gerem equipe.
  *
  * Ninguém edita o próprio acesso: subir de degrau sozinho é escalar privilégio,
  * e descer sozinho pode deixar a plataforma sem admin. O escopo é sempre relido
@@ -61,6 +70,8 @@ const CONCEDIVEIS: Record<PapelDaEquipe, PapelDaEquipe[]> = {
  */
 @Injectable()
 export class EquipeService {
+  private readonly logger = new Logger(EquipeService.name);
+
   constructor(
     @Inject(AuthRepository) private readonly repository: AuthRepository,
     @Inject(AuthTokenIssuer) private readonly tokens: AuthTokenIssuer,
@@ -91,6 +102,12 @@ export class EquipeService {
     return this.paraMembro(await this.ator(principal), registro);
   }
 
+  /** A foto segue a lista: quem a pessoa não vê responde como inexistente. */
+  async conferirVisivel(principal: AuthPrincipal, userId: string): Promise<void> {
+    const alvo = await this.repository.findUserById(userId);
+    if (!alvo || !this.enxerga(await this.ator(principal), alvo)) throw new NaoEncontrado("Pessoa não encontrada.");
+  }
+
   async convidar(principal: AuthPrincipal, convite: ConviteDaEquipe): Promise<MembroDaEquipe> {
     const ator = await this.ator(principal);
     this.exigeGestao(ator);
@@ -107,7 +124,7 @@ export class EquipeService {
       acesso: convite.acesso,
     }, ator.id);
     await this.enviarLink(criado);
-    return this.paraMembro(ator, criado);
+    return this.paraMembro(ator, (await this.repository.findUserById(criado.id)) ?? criado);
   }
 
   async editarAcesso(principal: AuthPrincipal, userId: string, acesso: Acesso): Promise<MembroDaEquipe> {
@@ -130,7 +147,59 @@ export class EquipeService {
     }
     // Sem isto o acesso antigo continuaria valendo pelo TTL do cache de sessão.
     await this.cache.invalidateAllForUser(alvo.id);
+    await this.avisarNovoAcesso(alvo, atualizado);
     return this.paraMembro(ator, atualizado);
+  }
+
+  /** Nome e, quando vier, o acesso. O e-mail é a identidade da pessoa e não muda por aqui. */
+  async editar(principal: AuthPrincipal, userId: string, edicao: EdicaoDeMembro): Promise<MembroDaEquipe> {
+    const ator = await this.ator(principal);
+    this.exigeGestao(ator);
+    const alvo = await this.alvoEditavel(ator, userId);
+    // O acesso vai primeiro: é o que pode ser recusado, e aí o nome também não muda.
+    let membro = edicao.acesso ? await this.editarAcesso(principal, userId, edicao.acesso) : this.paraMembro(ator, alvo);
+    if (edicao.name !== alvo.name) {
+      const renomeado = await this.repository.renameUser(userId, edicao.name, ator.id);
+      if (!renomeado) throw new NaoEncontrado("Pessoa não encontrada.");
+      await this.cache.invalidateAllForUser(userId);
+      membro = this.paraMembro(ator, renomeado);
+    }
+    return membro;
+  }
+
+  /** De volta com o acesso que tinha, ou com o que vier. Quem nunca definiu senha recebe outro convite. */
+  async reativar(principal: AuthPrincipal, userId: string, { acesso }: ReativacaoDeMembro): Promise<MembroDaEquipe> {
+    const ator = await this.ator(principal);
+    this.exigeGestao(ator);
+    const alvo = await this.repository.findUserById(userId);
+    if (!alvo || !this.enxerga(ator, alvo)) throw new NaoEncontrado("Pessoa não encontrada.");
+    if (!this.podeReativar(ator, alvo)) throw new ForbiddenException("only an admin or developer can reactivate someone else");
+    // Com a conta ainda fechada, para o acesso antigo não valer nem por um instante.
+    if (acesso) await this.editarAcesso(principal, userId, acesso);
+    const reativado = await this.repository.reactivateUser(userId, ator.id);
+    if (!reativado) throw new EstadoInvalido("Esta conta já está ativa.");
+    if (reativado.status === "invited") await this.enviarLink(reativado);
+    return this.paraMembro(ator, (await this.repository.findUserById(userId)) ?? reativado);
+  }
+
+  async cancelarConvite(principal: AuthPrincipal, userId: string): Promise<AuthAcknowledgement> {
+    const ator = await this.ator(principal);
+    this.exigeGestao(ator);
+    const alvo = await this.alvoEditavel(ator, userId);
+    if (alvo.status !== "invited" || !(await this.repository.cancelInvite(userId, ator.id))) {
+      throw new EstadoInvalido("Este convite não está mais pendente.");
+    }
+    return authAcknowledgementSchema.parse({ ok: true });
+  }
+
+  /** O acesso já mudou: um e-mail que não sai fica no log e não desfaz nada. */
+  private async avisarNovoAcesso(antes: TeamMemberRecord, depois: TeamMemberRecord): Promise<void> {
+    if (depois.status !== "active" || JSON.stringify(antes.acesso) === JSON.stringify(depois.acesso)) return;
+    try {
+      await this.tokens.sendAccessChanged(depois);
+    } catch {
+      this.logger.warn("o aviso de novo acesso não pôde ser enviado");
+    }
   }
 
   async desativar(principal: AuthPrincipal, userId: string): Promise<AuthAcknowledgement> {
@@ -211,7 +280,7 @@ export class EquipeService {
   }
 
   private exigeGestao(ator: Ator): void {
-    if (ator.papel === "membro") {
+    if (ator.papel === "membro" || ator.papel === "leitura") {
       throw new ForbiddenException("principal does not manage a team");
     }
   }
@@ -253,13 +322,24 @@ export class EquipeService {
           alvo.acesso.plataforma === null &&
           alvo.acesso.departamentos.length > 0 &&
           alvo.acesso.departamentos.every(
-            (entrada) => entrada.nivel === "membro" && ator.gerencia.has(entrada.departamento) &&
-              (entrada.telas ?? telasPorDepartamento[entrada.departamento]).every((tela) => alcancaTela(ator.acesso, tela)),
+            (entrada) => entrada.nivel !== "gerente" && ator.gerencia.has(entrada.departamento) && this.cabeNoAlcance(ator, entrada),
           )
         );
       default:
         return false;
     }
+  }
+
+  /** Nem tela nem ação além das que o próprio ator tem. */
+  private cabeNoAlcance(ator: Ator, entrada: AcessoADepartamento): boolean {
+    return (entrada.telas ?? telasPorDepartamento[entrada.departamento]).every((tela) => alcancaTela(ator.acesso, tela)) &&
+      recursosDoDepartamento(entrada.departamento).every((recurso) =>
+        acoesConcedidas(entrada, recurso).every((acao) => podeNoRecurso(ator.acesso, recurso, acao)));
+  }
+
+  private podeReativar(ator: Ator, alvo: TeamMemberRecord): boolean {
+    return alvo.status === "disabled" && alvo.id !== ator.id &&
+      (ator.papel === "desenvolvedor" || (ator.papel === "admin" && alvo.acesso.plataforma !== "desenvolvedor"));
   }
 
   private podeDesativar(ator: Ator, alvo: TeamMemberRecord): boolean {
@@ -294,13 +374,13 @@ export class EquipeService {
     }
     if (ator.papel === "gerente") {
       const fora = acesso.departamentos.find(
-        (entrada) => entrada.nivel !== "membro" || !ator.gerencia.has(entrada.departamento),
+        (entrada) => entrada.nivel === "gerente" || !ator.gerencia.has(entrada.departamento),
       );
       if (fora) {
         throw new ForbiddenException(`department ${fora.departamento} is outside the manager's scope`);
       }
-      if (acesso.departamentos.some((entrada) => entrada.telas?.some((tela) => !alcancaTela(ator.acesso, tela)))) {
-        throw new ForbiddenException("screen is outside the manager's scope");
+      if (acesso.departamentos.some((entrada) => !this.cabeNoAlcance(ator, entrada))) {
+        throw new ForbiddenException("screen or action is outside the manager's scope");
       }
     }
   }
@@ -309,12 +389,12 @@ export class EquipeService {
     return {
       telasConcediveis: Object.values(telasPorDepartamento).flat().filter((tela) => alcancaTela(ator.acesso, tela)),
       papel: ator.papel,
-      podeConvidar: ator.papel !== "membro",
+      podeConvidar: CONCEDIVEIS[ator.papel].length > 0,
       papeisConcediveis: CONCEDIVEIS[ator.papel],
       departamentos:
         ator.papel === "gerente"
           ? todosOsDepartamentos.filter((departamento) => ator.gerencia.has(departamento))
-          : ator.papel === "membro"
+          : CONCEDIVEIS[ator.papel].length === 0
             ? []
             : [...todosOsDepartamentos],
     };
@@ -330,9 +410,17 @@ export class EquipeService {
       tipo: registro.tipo ?? "pessoa",
       acesso: registro.acesso,
       createdAt: registro.createdAt.toISOString(),
+      fotoEm: registro.fotoEm?.toISOString() ?? null,
+      ultimoAcessoEm: registro.ultimoAcessoEm?.toISOString() ?? null,
+      dispositivo: descreverNavegador(registro.navegador),
+      duasEtapas: registro.duasEtapas ?? false,
+      convite: registro.convite ? { enviadoEm: registro.convite.enviadoEm.toISOString(), expiraEm: registro.convite.expiraEm.toISOString() } : null,
+      inativo: registro.inativo ? { desde: registro.inativo.desde.toISOString(), por: registro.inativo.por } : null,
       podeEditar,
       podeDesativar: this.podeDesativar(ator, registro),
       podeRemover: this.podeRemover(ator, registro),
+      podeReativar: this.podeReativar(ator, registro),
+      podeCancelarConvite: podeEditar && registro.status === "invited",
       podeReenviarConvite: registro.tipo !== "agente_ia" && podeEditar && (registro.status === "invited" || registro.status === "active"),
     });
   }

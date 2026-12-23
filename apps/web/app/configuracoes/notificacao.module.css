@@ -1,0 +1,14 @@
+/* Plugga/Notificação (Figma 262:336876): 332 px, vidro, raio 16, ícone de 32 px. */
+.notificacao { position: fixed; right: 32px; bottom: 80px; z-index: 90; display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 332px; max-width: calc(100vw - 32px); padding: 14px 18px 14px 14px; border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 16px; color: #003333; background: rgba(255, 255, 255, 0.86); box-shadow: 0 12px 32px rgba(0, 20, 20, 0.16); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); font-family: var(--font-base), sans-serif; animation: chegar 220ms ease-out; }
+.icone { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: #ffffff; background: #00af88; }
+.notificacao[data-tom="erro"] .icone { background: #b42318; }
+.notificacao > div { display: flex; flex: 1 1 0; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.notificacao strong { font-size: 14px; font-weight: 600; line-height: 16.8px; }
+.notificacao div > span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.notificacao button { position: relative; display: grid; flex: none; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 4px; color: #8aa0a0; background: none; cursor: pointer; }
+.notificacao button::after { position: absolute; inset: -12px; content: ""; }
+.notificacao button:hover { color: #003333; }
+.notificacao button:focus-visible { outline: 2px solid #00af88; outline-offset: 2px; }
+@keyframes chegar { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .notificacao { animation: none; } }
+@media (max-width: 820px) { .notificacao { right: 16px; bottom: 46px; width: auto; left: 16px; } }

@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 import { AcessoGuard } from "../core/auth/acesso.guard";
 import { RelatoriosController } from "./relatorios.controller";
 
-type Metodo = "resultado" | "lancamentosDaLinha" | "opcoes";
-const METODOS: readonly Metodo[] = ["resultado", "lancamentosDaLinha", "opcoes"];
+type Metodo = "resultado" | "serie" | "lancamentosDaLinha" | "opcoes";
+const METODOS: readonly Metodo[] = ["resultado", "serie", "lancamentosDaLinha", "opcoes"];
 
 const contexto = (metodo: Metodo, acesso: Acesso | undefined): ExecutionContext =>
   ({

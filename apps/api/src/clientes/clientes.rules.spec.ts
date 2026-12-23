@@ -1,7 +1,7 @@
 import { createClientRequestSchema, updateClientRequestSchema } from "@plugga/shared";
 import { describe, expect, it } from "vitest";
 
-import { camposInformados, paraDetalhe, paraItemDeLista, problemasDaEdicao, type LinhaDeCliente } from "./clientes.rules";
+import { camposInformados, paraAnotacao, paraDetalhe, paraItemDeLista, problemasDaEdicao, type LinhaDeCliente } from "./clientes.rules";
 
 // Documentos da faixa sintética do projeto (scripts/dados-sinteticos.mjs), com dígito verificador válido.
 const CPF = "99999900100";
@@ -29,6 +29,7 @@ function linha(sobrescrever: Partial<LinhaDeCliente> = {}): LinhaDeCliente {
     rgIssuer: null,
     nationality: null,
     birthDate: null,
+    registrationType: null,
     active: true,
     createdAt: new Date("2026-10-19T10:00:00.000Z"),
     updatedAt: new Date("2026-10-19T11:00:00.000Z"),
@@ -53,6 +54,32 @@ const contato = (nome: string, isPrimary: boolean, createdAt: string) => ({
   updatedAt: new Date(createdAt),
 });
 
+describe("Tipo de cadastro", () => {
+  const pf = { personType: "pf", name: "Marta Souza", phone: "92999990000" } as const;
+
+  it("aceita os cinco tipos na pessoa física e branco vira nulo", () => {
+    for (const registrationType of ["residencial", "comercial", "rural", "industrial", "poder_publico"]) {
+      expect(createClientRequestSchema.parse({ ...pf, registrationType }).registrationType).toBe(registrationType);
+    }
+    expect(createClientRequestSchema.parse({ ...pf, registrationType: "" }).registrationType).toBeNull();
+    expect(createClientRequestSchema.safeParse({ ...pf, registrationType: "outro" }).success).toBe(false);
+  });
+
+  it("pessoa jurídica não tem tipo de cadastro", () => {
+    expect(createClientRequestSchema.safeParse({ ...pf, personType: "pj", registrationType: "comercial" }).success).toBe(false);
+    const atual = linha({ personType: "pf", document: CPF, registrationType: "residencial" });
+    // Mudar para PJ apaga o tipo sozinho; mandar um tipo junto é recusado.
+    expect(problemasDaEdicao(atual, updateClientRequestSchema.parse({ personType: "pj", document: CNPJ }), false)).toEqual([]);
+    expect(problemasDaEdicao(linha(), updateClientRequestSchema.parse({ registrationType: "rural" }), false).map((p) => p.campo)).toEqual(["registrationType"]);
+  });
+
+  it("aparece na lista e na ficha", () => {
+    const cliente = linha({ personType: "pf", document: CPF, registrationType: "rural" });
+    expect(paraItemDeLista(cliente).registrationType).toBe("rural");
+    expect(paraDetalhe(cliente).registrationType).toBe("rural");
+  });
+});
+
 describe("paraItemDeLista (LGPD)", () => {
   it("mostra o CNPJ formatado, que é público, e mascara o telefone", () => {
     const item = paraItemDeLista(linha());
@@ -70,6 +97,14 @@ describe("paraItemDeLista (LGPD)", () => {
     expect(paraItemDeLista(comPrincipal).primaryContactName).toBe("Juliana");
     expect(paraItemDeLista(linha({ contacts: [contato("Rodrigo", false, "2026-10-01")] })).primaryContactName).toBe("Rodrigo");
     expect(paraItemDeLista(linha()).primaryContactName).toBeNull();
+  });
+
+  it("traz o papel do contato principal, ou nulo sem contato ou sem papel", () => {
+    const financeiro = { ...contato("Juliana", true, "2026-10-02"), role: "financeiro" as const };
+    const outro = { ...contato("Rodrigo", false, "2026-10-01"), role: "tecnico" as const };
+    expect(paraItemDeLista(linha({ contacts: [outro, financeiro] })).primaryContactRole).toBe("financeiro");
+    expect(paraItemDeLista(linha({ contacts: [contato("Rodrigo", true, "2026-10-01")] })).primaryContactRole).toBeNull();
+    expect(paraItemDeLista(linha()).primaryContactRole).toBeNull();
   });
 });
 
@@ -157,5 +192,13 @@ describe("contrato de criação", () => {
 
   it("na edição, string vazia apaga o campo", () => {
     expect(updateClientRequestSchema.parse({ legalName: "" }).legalName).toBeNull();
+  });
+});
+
+describe("paraAnotacao", () => {
+  it("devolve texto, autor e data em ISO; autor removido vira nulo", () => {
+    const base = { id: "00000000-0000-4000-8000-000000000301", body: "Pediu proposta nova.", createdAt: new Date("2026-12-20T15:00:00.000Z") };
+    expect(paraAnotacao({ ...base, author: DONO })).toEqual({ ...base, createdAt: "2026-12-20T15:00:00.000Z", author: DONO });
+    expect(paraAnotacao({ ...base, author: null }).author).toBeNull();
   });
 });

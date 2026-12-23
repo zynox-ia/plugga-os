@@ -76,20 +76,20 @@ const A: ProjetoDoCentro = {
   ...A_RESUMO,
   ativo: true,
   entradas: [
-    { id: id(100), codigo: "CR-0001", descricao: "Entrada sintética", vencimento: "2026-04-10", recebidaEm: "2026-04-09", situacao: "recebida", valor: "25000.00", observacao: null },
-    { id: id(101), codigo: "CR-0002", descricao: "Parcela sintética", vencimento: "2026-12-10", recebidaEm: null, situacao: "a_receber", valor: "5000.00", observacao: "Observação sintética" },
-    { id: id(102), codigo: "CR-0003", descricao: "Cobrança em dobro", vencimento: "2026-04-10", recebidaEm: null, situacao: "cancelada", valor: "9999.00", observacao: null },
+    { id: id(100), codigo: "CR-0001", descricao: "Entrada sintética", vencimento: "2026-04-10", recebidaEm: "2026-04-09", situacao: "recebida", valor: "25000.00", cobrado: "25000.00", observacao: null },
+    { id: id(101), codigo: "CR-0002", descricao: "Parcela sintética", vencimento: "2026-12-10", recebidaEm: null, situacao: "a_receber", valor: "5000.00", cobrado: "5000.00", observacao: "Observação sintética" },
+    { id: id(102), codigo: "CR-0003", descricao: "Cobrança em dobro", vencimento: "2026-04-10", recebidaEm: null, situacao: "cancelada", valor: "9999.00", cobrado: "9999.00", observacao: null },
   ],
   saidas: [
-    { id: id(110), codigo: "CP-0001", descricao: "Módulos", favorecido: "Fornecedor Sintético", grupo: "material", categoria: { id: id(900), codigo: "5.1", nome: "Material" }, vencimento: "2026-04-20", pagaEm: "2026-04-19", situacao: "paga", valor: "8000.00", origem: { tipo: "pedido_de_compra", codigo: "PC-0001" }, observacao: null },
-    { id: id(111), codigo: "CP-0002", descricao: "Laudo", favorecido: "Laudos Sintéticos", grupo: "servicos", categoria: null, vencimento: "2026-05-02", pagaEm: "2026-05-02", situacao: "paga", valor: "4000.00", origem: { tipo: "avulsa" }, observacao: null },
-    { id: id(112), codigo: "CP-0003", descricao: "Obra civil", favorecido: "Empreiteiro Sintético", grupo: "servicos", categoria: null, vencimento: "2026-12-05", pagaEm: null, situacao: "a_pagar", valor: "2900.00", origem: { tipo: "avulsa" }, observacao: null },
-    { id: id(113), codigo: "CP-0004", descricao: "Frete em dobro", favorecido: "Transportadora Sintética", grupo: "outras", categoria: null, vencimento: "2026-04-21", pagaEm: null, situacao: "cancelada", valor: "620.00", origem: { tipo: "avulsa" }, observacao: null },
-    { id: id(114), codigo: "CP-0005", descricao: "Despesa sem categoria", favorecido: "Fornecedor Sintético", grupo: "a_classificar", categoria: null, vencimento: "2026-12-07", pagaEm: null, situacao: "a_pagar", valor: "100.00", origem: { tipo: "avulsa" }, observacao: null },
+    { id: id(110), codigo: "CP-0001", descricao: "Módulos", favorecido: "Fornecedor Sintético", grupo: "material", categoria: { id: id(900), codigo: "5.1", nome: "Material" }, vencimento: "2026-04-20", pagaEm: "2026-04-19", situacao: "paga", valor: "8000.00", origem: { tipo: "pedido_de_compra", codigo: "PC-0001" }, observacao: null, notaId: null },
+    { id: id(111), codigo: "CP-0002", descricao: "Laudo", favorecido: "Laudos Sintéticos", grupo: "servicos", categoria: null, vencimento: "2026-05-02", pagaEm: "2026-05-02", situacao: "paga", valor: "4000.00", origem: { tipo: "avulsa" }, observacao: null, notaId: null },
+    { id: id(112), codigo: "CP-0003", descricao: "Obra civil", favorecido: "Empreiteiro Sintético", grupo: "servicos", categoria: null, vencimento: "2026-12-05", pagaEm: null, situacao: "a_pagar", valor: "2900.00", origem: { tipo: "avulsa" }, observacao: null, notaId: null },
+    { id: id(113), codigo: "CP-0004", descricao: "Frete em dobro", favorecido: "Transportadora Sintética", grupo: "outras", categoria: null, vencimento: "2026-04-21", pagaEm: null, situacao: "cancelada", valor: "620.00", origem: { tipo: "avulsa" }, observacao: null, notaId: null },
+    { id: id(114), codigo: "CP-0005", descricao: "Despesa sem categoria", favorecido: "Fornecedor Sintético", grupo: "a_classificar", categoria: null, vencimento: "2026-12-07", pagaEm: null, situacao: "a_pagar", valor: "100.00", origem: { tipo: "avulsa" }, observacao: null, notaId: null },
   ],
   material: [
-    { id: id(120), item: "EST-0001", nome: "Cabo solar 6 mm", quantidade: "120", unidade: "m", custoUnitario: "12.3456", valor: "1481.47", data: "2026-04-15", registradaPor: "Almoxarife Sintético" },
-    { id: id(121), item: "EST-0002", nome: "Conector MC4", quantidade: "2.500", unidade: "un", custoUnitario: "407.4120", valor: "1018.53", data: "2026-04-16", registradaPor: null },
+    { id: id(120), item: "EST-0001", nome: "Cabo solar 6 mm", quantidade: "120", unidade: "m", custoUnitario: "12.3456", valor: "1481.47", data: "2026-04-15", registradaPor: "Almoxarife Sintético", itemId: id(140), categoria: "Material elétrico", disponivel: "80", minimo: "20", situacaoDoEstoque: "normal", custoMedioDoItem: null },
+    { id: id(121), item: "EST-0002", nome: "Conector MC4", quantidade: "2.500", unidade: "un", custoUnitario: "407.4120", valor: "1018.53", data: "2026-04-16", registradaPor: null, itemId: id(141), categoria: null, disponivel: "0", minimo: null, situacaoDoEstoque: "zerado", custoMedioDoItem: null },
   ],
   compras: [
     { id: id(130), codigo: "PC-0001", titulo: "Módulos fotovoltaicos", fornecedor: "Fornecedor Sintético", etapa: "concluido", valor: "8000.00", custo: { tipo: "conta", codigo: "CP-0001" } },
@@ -449,24 +449,6 @@ describe("identidade da ficha: iniciais, material, compras", () => {
   });
 });
 
-describe("a ficha do projeto não leva a outras telas", () => {
-  const lerFonte = (arquivo: string) => readFileSync(path.join(import.meta.dirname, "..", "app", "components", "financeiro", arquivo), "utf8");
-
-  it("o código do registro de origem e o nome do cliente são texto: sem link nem rota de origem", () => {
-    for (const arquivo of ["registros-do-projeto.tsx", "capa-do-projeto.tsx", "visao-geral-do-projeto.tsx"]) {
-      const fonte = lerFonte(arquivo);
-      assert.equal(/ROTA_DA_ORIGEM|TelasDeOrigem|\babre\b/.test(fonte), false, `${arquivo}: sem rota de origem`);
-      assert.equal(/Cadastro em Projetos/.test(fonte), false, `${arquivo}: sem o link de cadastro`);
-    }
-    assert.equal(/next\/link/.test(lerFonte("registros-do-projeto.tsx")), false, "registros-do-projeto não usa Link");
-    assert.match(lerFonte("capa-do-projeto.tsx"), /<span className=\{styles\.cliente\}>\{nomeDoCliente\(p\)\}<\/span>/);
-    const visao = lerFonte("visao-geral-do-projeto.tsx");
-    assert.equal((visao.match(/<Link\b/g) ?? []).length, 0);
-    assert.equal(/next\/link|\boutros\b|hrefDe\b|AvatarDoCliente/.test(visao), false, "a Visão geral não repete o cliente nem lista outros projetos");
-    assert.match(visao, /aria-label="Dados do projeto"/);
-  });
-});
-
 describe("o que se cria a partir do Centro de custo (PLU-362, 3ª revisão)", () => {
   const CENTRO = "financeiro.centro-de-custo" as const;
   const admin: Acesso = { plataforma: "admin", departamentos: [] };
@@ -506,25 +488,21 @@ describe("o que se cria a partir do Centro de custo (PLU-362, 3ª revisão)", ()
   const ler = (relativo: string) => readFileSync(path.join(WEB, relativo), "utf8").replaceAll(String.fromCharCode(13), "");
 
   it("as duas páginas tiram o alcance da sessão já obtida no servidor e o passam para a tela", () => {
-    for (const pagina of ["app/financeiro/centro-de-custo/page.tsx", "app/financeiro/centro-de-custo/[projeto]/page.tsx"]) {
-      const codigo = ler(pagina);
-      assert.ok(codigo.includes("const sessao = await exigirPagina("), pagina);
-      assert.ok(codigo.includes("acoes={acoesDoCentroDeCusto(sessao.acesso)}"), pagina);
-    }
+    const lista = ler("app/financeiro/centro-de-custo/page.tsx");
+    assert.ok(lista.includes("const sessao = await exigirPagina("));
+    assert.ok(lista.includes("const acoes = acoesDoCentroDeCusto(sessao.acesso);"));
+    assert.ok(lista.includes("acoes={acoes}"));
+    const antiga = ler("app/financeiro/centro-de-custo/[projeto]/page.tsx");
+    assert.ok(antiga.includes("await exigirPagina("), "o endereço antigo do projeto confere a sessão antes de redirecionar");
+    assert.ok(antiga.includes("redirect("));
   });
 
   it("nenhum botão de criar aparece fora da guarda do alcance", () => {
-    const lista = ler("app/components/financeiro/centro-de-custo-view.tsx");
-    assert.ok(lista.includes("{acoes.saida ? <Button icon={<IconPlus />} onClick={() => setCriandoDespesa(true)}>Nova despesa</Button> : null}"));
-    assert.ok(lista.includes("aoCriarEntrada={acoes.entrada ? setCriandoPara : undefined}"));
-    assert.ok(lista.includes("criandoDespesa && acoes.saida ?"));
-    assert.ok(lista.includes("criandoPara && acoes.entrada ?"));
-    for (const arquivo of ["ficha-do-projeto", "pagina-do-projeto"]) {
-      const codigo = ler(`app/components/financeiro/${arquivo}.tsx`);
-      assert.ok(codigo.includes("const podem = acoesDoProjeto(acoes, "), arquivo);
-      assert.ok(codigo.includes('podem.entrada ? <Button icon={<Plus size={16} />} onClick={() => setCriando("entrada")}>Nova entrada</Button> : undefined'), arquivo);
-      assert.ok(codigo.includes('podem.saida ? <Button icon={<Plus size={16} />} onClick={() => setCriando("saida")}>Nova saída</Button> : undefined'), arquivo);
-    }
+    const tela = ler("app/components/financeiro/centro-de-custo/centro-de-custo-tela.tsx");
+    assert.ok(tela.includes("const podeCriar = (acoes.entrada || acoes.saida) && opcoes !== null;"));
+    assert.ok(tela.includes("{podeCriar ? <button"));
+    assert.ok(tela.includes("{criando && opcoes ? <NovoLancamento"));
+    assert.ok(tela.includes("podeDespesa={acoes.saida} podeReceita={acoes.entrada}"));
   });
 });
 
@@ -532,26 +510,23 @@ describe("a tela lê a API e não carrega dados de exemplo (PLU-362, F6)", () =>
   const WEB = path.resolve(import.meta.dirname, "..");
   const ler = (relativo: string) => readFileSync(path.join(WEB, relativo), "utf8").replace(/\r\n/g, "\n");
 
-  for (const pagina of ["app/financeiro/centro-de-custo/page.tsx", "app/financeiro/centro-de-custo/[projeto]/page.tsx"]) {
+  for (const pagina of ["app/financeiro/centro-de-custo/page.tsx"]) {
     it(`${pagina}: guarda da sessão e da tela antes de ler, sem NODE_ENV nem exemplos`, () => {
       const codigo = ler(pagina);
       assert.match(codigo, /await exigirPagina\(/);
-      assert.ok(codigo.indexOf("await exigirPagina(") < codigo.indexOf("await fetch"), "a guarda vem antes da leitura");
+      assert.ok(codigo.indexOf("await exigirPagina(") < codigo.search(/\bfetch[A-Z]\w+\(/), "a guarda vem antes da leitura");
       assert.doesNotMatch(codigo, /NODE_ENV|exemplos/);
       assert.match(codigo, /EstadoDaApi/, "a falha de leitura é um estado de erro");
     });
   }
 
   it("a ficha lê o detalhe pelo proxy da própria origem e confere a resposta no schema do contrato", () => {
-    const ficha = ler("app/components/financeiro/ficha-do-projeto.tsx");
+    const ficha = ler("app/components/financeiro/centro-de-custo/detalhes-do-projeto-janela.tsx");
     assert.match(ficha, /\/api\/financeiro\/centro-de-custo\//);
     assert.match(ficha, /projetoDoCentroRespostaSchema\.safeParse/);
   });
 
   it("nenhum componente do Centro de custo importa o módulo antigo", () => {
-    for (const arquivo of ["centro-de-custo-view", "ficha-do-projeto", "registros-do-projeto", "visao-geral-do-projeto", "capa-do-projeto", "centro-de-custo-partes", "nova-despesa", "nova-entrada-do-projeto", "pagina-do-projeto", "projeto-do-centro-de-custo", "ilustracoes-do-projeto"]) {
-      assert.doesNotMatch(ler(`app/components/financeiro/${arquivo}.tsx`), /prototipo-centro-de-custo/, arquivo);
-    }
     assert.doesNotMatch(ler("app/lib/centro-de-custo.ts"), /rotótipo|PROTÓTIPO/);
   });
 });

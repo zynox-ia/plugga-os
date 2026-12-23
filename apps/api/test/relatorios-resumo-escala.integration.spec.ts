@@ -116,6 +116,7 @@ describe.skipIf(!HABILITADO)("resumo de 200 relatórios sobre um volume real de 
   afterAll(async () => {
     await prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+      await tx.baixaDoLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: marca } } } });
       await tx.lancamento.deleteMany({ where: { descricao: { startsWith: marca } } });
     }, { timeout: PRAZO_MS });
     await prisma.categoriaFinanceira.deleteMany({ where: { nome: { startsWith: marca } } });

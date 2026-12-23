@@ -1,112 +1,153 @@
+"use client";
+
 import type { ClientListItem } from "@plugga/shared";
-import { ArrowDown, ArrowUp, ArrowUpDown, CheckSquare, Eye, Filter, Mail, Phone, X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Eye, Users } from "lucide-react";
+import { useMemo, useRef } from "react";
 
-import { PaginacaoDaLista } from "../pipelines/paginacao-da-lista";
-import estilosLista from "./lista-clientes-base.module.css";
-import { ShellCard, ShellTable } from "../plugga-shell";
-import { Button, Checkbox } from "../ui";
-import { AvatarDoCliente, ResponsavelDoCliente, SituacaoDoCliente, TipoELocalDoCliente } from "./dados-do-cliente";
+import { ROTULO_PAPEL } from "../../lib/clientes";
+import { AvatarDoCliente, documentoETelefone, localDoCliente, ResponsavelDoCliente, SeloDeSituacao } from "./dados-do-cliente";
 import { MenuDoCliente } from "./menu-do-cliente";
-import type { PropsVisualizacaoClientes } from "./visualizacoes-clientes";
-import styles from "./lista-clientes.module.css";
+import { PaginacaoDeClientes } from "./paginacao-clientes";
+import { ResumoDeClientes, type SituacaoFiltrada } from "./resumo-de-clientes";
+import { BarraEmLote, type AcaoEmLote } from "./barra-em-lote";
+import styles from "./tela-de-clientes.module.css";
 
-const ITENS_POR_PAGINA = 7;
+export type OrdemDaLista = { campo: "nome" | "contato" | "responsavel" | "situacao"; direcao: "asc" | "desc" };
+
 const COLUNAS = [
-  { campo: "nome", rotulo: "Cliente" },
-  { campo: null, rotulo: "Contato principal" },
-  { campo: "responsavel", rotulo: "Responsável" },
-  { campo: "situacao", rotulo: "Situação" },
+  { campo: "nome", rotulo: "Cliente", alinhar: "inicio" },
+  { campo: "contato", rotulo: "Contato principal", alinhar: "centro" },
+  { campo: "responsavel", rotulo: "Responsável", alinhar: "centro" },
+  { campo: "situacao", rotulo: "Situação", alinhar: "centro" },
 ] as const;
-type Ordem = { campo: "nome" | "responsavel" | "situacao"; direcao: "asc" | "desc" };
 
-export function ListaDeClientes({ itens, aoAbrir, aoMudarSituacao, pendentes, pagina, aoMudarPagina, filtrado, aoLimparFiltros }: PropsVisualizacaoClientes & { pagina: number; aoMudarPagina: (pagina: number) => void; filtrado: boolean; aoLimparFiltros: () => void }) {
-  const [selecionando, setSelecionando] = useState(false);
-  const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
-  const [ordem, setOrdem] = useState<Ordem>({ campo: "nome", direcao: "asc" });
-  const botaoSelecao = useRef<HTMLSpanElement>(null);
-  const ordenados = useMemo(() => {
-    const valor = (cliente: ClientListItem) => ordem.campo === "nome" ? cliente.name : ordem.campo === "responsavel" ? cliente.owner?.name ?? "" : cliente.active ? "Ativo" : "Inativo";
-    return [...itens].sort((a, b) => valor(a).localeCompare(valor(b), "pt-BR", { numeric: true, sensitivity: "base" }) * (ordem.direcao === "asc" ? 1 : -1));
-  }, [itens, ordem]);
-  const paginaAtual = Math.min(pagina, Math.max(1, Math.ceil(itens.length / ITENS_POR_PAGINA)));
-  const linhas = ordenados.slice((paginaAtual - 1) * ITENS_POR_PAGINA, paginaAtual * ITENS_POR_PAGINA);
+export function contatoPrincipalDoCliente(cliente: ClientListItem): { nome: string; detalhe: string | null } {
+  const local = localDoCliente(cliente);
+  if (cliente.personType === "pf") return { nome: cliente.name, detalhe: ["Titular", local].filter(Boolean).join(" · ") };
+  const papel = cliente.primaryContactRole ? ROTULO_PAPEL[cliente.primaryContactRole] : null;
+  return { nome: cliente.primaryContactName ?? "—", detalhe: [papel, local].filter(Boolean).join(" · ") || null };
+}
+
+export function ordenarClientes(itens: readonly ClientListItem[], ordem: OrdemDaLista): ClientListItem[] {
+  const valor = (cliente: ClientListItem) => ordem.campo === "nome" ? cliente.name
+    : ordem.campo === "contato" ? contatoPrincipalDoCliente(cliente).nome
+    : ordem.campo === "responsavel" ? cliente.owner?.name ?? ""
+    : cliente.active ? "Ativo" : "Inativo";
+  return [...itens].sort((a, b) => valor(a).localeCompare(valor(b), "pt-BR", { numeric: true, sensitivity: "base" }) * (ordem.direcao === "asc" ? 1 : -1));
+}
+
+export function ListaDeClientes({
+  itens, pagina, porPagina, aoMudarPagina, ordem, aoMudarOrdem, aoAbrir, aoMudarSituacao, pendentes, podeEditar, podeCriar, resumo, situacao, aoMudarSituacaoFiltrada,
+  selecionando, aoAlternarSelecao, selecionados, aoMudarSelecionados, aoAplicarEmLote, aoExportar, filtrado, aoLimparFiltros,
+}: {
+  itens: ClientListItem[];
+  pagina: number;
+  porPagina: number;
+  aoMudarPagina: (pagina: number) => void;
+  ordem: OrdemDaLista;
+  aoMudarOrdem: (ordem: OrdemDaLista) => void;
+  aoAbrir: (id: string) => void;
+  aoMudarSituacao: (cliente: ClientListItem) => void;
+  podeEditar: boolean;
+  podeCriar: boolean;
+  pendentes: ReadonlySet<string>;
+  resumo: { total: number; ativos: number; inativos: number };
+  situacao: SituacaoFiltrada;
+  aoMudarSituacaoFiltrada: (situacao: SituacaoFiltrada) => void;
+  selecionando: boolean;
+  aoAlternarSelecao: () => void;
+  selecionados: ReadonlySet<string>;
+  aoMudarSelecionados: (selecionados: ReadonlySet<string>) => void;
+  aoAplicarEmLote: (acao: AcaoEmLote, clientes: ClientListItem[]) => void;
+  aoExportar: (clientes: ClientListItem[]) => void;
+  filtrado: boolean;
+  aoLimparFiltros: () => void;
+}) {
+  const raiz = useRef<HTMLDivElement>(null);
+  const ordenados = useMemo(() => ordenarClientes(itens, ordem), [itens, ordem]);
+  const paginas = Math.max(1, Math.ceil(itens.length / porPagina));
+  const paginaAtual = Math.min(pagina, paginas);
+  const linhas = ordenados.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina);
   const marcados = itens.filter((item) => selecionados.has(item.id));
   const todos = linhas.length > 0 && linhas.every((item) => selecionados.has(item.id));
   const alguns = linhas.some((item) => selecionados.has(item.id));
 
   function alternar(id: string) {
-    setSelecionados((atuais) => {
-      const novos = new Set(atuais);
-      if (novos.has(id)) novos.delete(id); else novos.add(id);
-      return novos;
-    });
+    const novos = new Set(selecionados);
+    if (novos.has(id)) novos.delete(id); else novos.add(id);
+    aoMudarSelecionados(novos);
   }
 
   function alternarTodos() {
-    setSelecionados((atuais) => {
-      const novos = new Set(atuais);
-      for (const item of linhas) { if (todos) novos.delete(item.id); else novos.add(item.id); }
-      return novos;
-    });
+    const novos = new Set(selecionados);
+    for (const item of linhas) { if (todos) novos.delete(item.id); else novos.add(item.id); }
+    aoMudarSelecionados(novos);
   }
 
-  return <div className={`lista-negocios ${estilosLista.lista} ${styles.lista}`}>
-    {marcados.length > 0 ? <div className="barra-lote" role="region" aria-label="Clientes selecionados">
-      <div className="barra-lote-info" role="status"><CheckSquare size={15} aria-hidden="true" /><span>{marcados.length === 1 ? "1 cliente selecionado" : `${marcados.length} clientes selecionados`}</span></div>
-      <div className="barra-lote-controles"><Button variant="secondary" size="sm" icon={<X size={14} />} onClick={() => { setSelecionados(new Set()); botaoSelecao.current?.querySelector("button")?.focus(); }}>Limpar seleção</Button></div>
-    </div> : null}
+  function ordenarPor(campo: OrdemDaLista["campo"]) {
+    aoMudarOrdem({ campo, direcao: ordem.campo === campo && ordem.direcao === "asc" ? "desc" : "asc" });
+    aoMudarPagina(1);
+  }
 
-    <ShellCard className="table-card lista-negocios-card">
-      <div className="card-heading">
-        <div><span className="eyebrow">Visão em lista</span><h2>Clientes</h2></div>
-        {itens.length > 0 ? <div className={estilosLista.controles}><span ref={botaoSelecao} className={estilosLista.selecao}>
-          <Button variant="secondary" size="sm" icon={<CheckSquare size={14} />} aria-pressed={selecionando} onClick={() => { setSelecionando(!selecionando); setSelecionados(new Set()); }}>{selecionando ? "Cancelar seleção" : "Selecionar clientes"}</Button>
-        </span></div> : null}
-      </div>
+  return <div ref={raiz} className={styles.cartaoDaLista} role="region" aria-label="Lista de clientes">
+    <div className={`${styles.resumo} ${styles.cabecalhoDaLista}`}>
+      <ResumoDeClientes {...resumo} situacao={situacao} aoMudarSituacao={aoMudarSituacaoFiltrada} selecionando={selecionando} aoAlternarSelecao={aoAlternarSelecao} />
+    </div>
 
-      {itens.length === 0 ? <div className="lista-negocios-vazia" role="status">
-        <div className="lista-negocios-vazia-icone" aria-hidden="true"><Filter size={22} /></div>
-        <h3 className="lista-negocios-vazia-titulo">{filtrado ? "Nenhum cliente encontrado para a busca." : "Nenhum cliente cadastrado ainda."}</h3>
-        <p className="lista-negocios-vazia-desc">{filtrado ? "Não encontramos clientes com os filtros ou termo de busca atuais." : "Cadastre o primeiro cliente para começar."}</p>
-        {filtrado ? <Button variant="secondary" size="sm" onClick={aoLimparFiltros}>Limpar filtros</Button> : null}
-      </div> : <>
-        <div className={`${estilosLista.rolagemTabela} ${styles.rolagem}`} role="region" aria-label="Lista de clientes" tabIndex={0}>
-          <ShellTable caption="Clientes cadastrados">
-            <thead><tr>
-              {COLUNAS.map((coluna) => <th key={coluna.rotulo} scope="col" aria-sort={coluna.campo && ordem.campo === coluna.campo ? ordem.direcao === "asc" ? "ascending" : "descending" : undefined}>
-                <div className={estilosLista.cabecalhoColuna}>
-                  {coluna.campo === "nome" && selecionando ? <Checkbox className={estilosLista.checkbox} label="Selecionar todos os clientes visíveis" checked={todos} indeterminate={alguns && !todos} onChange={alternarTodos} /> : null}
-                  {coluna.campo ? <button type="button" className="ordenar" onClick={() => { const campo = coluna.campo; if (!campo) return; setOrdem((atual) => ({ campo, direcao: atual.campo === campo && atual.direcao === "asc" ? "desc" : "asc" })); aoMudarPagina(1); }}>
-                    <span>{coluna.rotulo}</span>{ordem.campo === coluna.campo ? ordem.direcao === "desc" ? <ArrowDown size={13} className="ordenar-icone" aria-hidden="true" /> : <ArrowUp size={13} className="ordenar-icone" aria-hidden="true" /> : <ArrowUpDown size={12} className="ordenar-icone ordenar-icone--neutro" aria-hidden="true" />}
-                  </button> : <span>{coluna.rotulo}</span>}
-                </div>
-              </th>)}
-              <th scope="col" className="coluna-centro">Ações</th>
-            </tr></thead>
-            <tbody>{linhas.map((item) => <tr key={item.id} data-selected={selecionados.has(item.id)} className={selecionados.has(item.id) ? "linha-marcada" : undefined}
-              onClick={(evento) => { if (!(evento.target as HTMLElement).closest("input, label, button, select, a, [role='menuitem']")) aoAbrir(item.id); }}>
-              <td><div className={estilosLista.oportunidade}>
-                {selecionando ? <Checkbox className={estilosLista.checkbox} label={`Selecionar ${item.name}`} checked={selecionados.has(item.id)} onChange={() => alternar(item.id)} /> : null}
-                <AvatarDoCliente />
-                <div className="celula-lead-bloco">
-                  <button type="button" className={`lead-nome ${estilosLista.titulo}`} title={item.name} onClick={() => aoAbrir(item.id)}>{item.name}</button>
-                  <div className="lead-subtitulo">
-                    {item.documentDisplay ? <span className="lead-subtitulo-item" title="Documento do cliente">{item.documentDisplay}</span> : null}
-                    {item.phoneDisplay ? <>{item.documentDisplay ? <span className="lead-subtitulo-divisor">•</span> : null}<span className="lead-subtitulo-item"><Phone size={11} aria-hidden="true" /><span>{item.phoneDisplay}</span></span></> : null}
-                    {item.email ? <>{item.documentDisplay || item.phoneDisplay ? <span className="lead-subtitulo-divisor">•</span> : null}<span className={`lead-subtitulo-item ${estilosLista.email}`} title={item.email}><Mail size={11} aria-hidden="true" /><span>{item.email}</span></span></> : null}
-                  </div>
+    {itens.length === 0 ? <div className={styles.vazio} role="status">
+      <span className={styles.vazioIcone} aria-hidden="true"><Users size={22} strokeWidth={1.3} absoluteStrokeWidth /></span>
+      <h3>{filtrado ? "Nenhum cliente encontrado para a busca." : "Nenhum cliente cadastrado ainda."}</h3>
+      <p>{filtrado ? "Não encontramos clientes com os filtros ou o termo de busca atuais." : podeCriar ? "Cadastre o primeiro cliente para começar." : "Os clientes cadastrados aparecem aqui."}</p>
+      {filtrado ? <button type="button" className={styles.botaoSecundario} onClick={aoLimparFiltros}>Limpar filtros</button> : null}
+    </div> : <>
+      <div className={styles.rolagem} role="region" aria-label="Clientes cadastrados" tabIndex={0}>
+        <table className={styles.tabela} role="table" aria-label="Clientes cadastrados" data-selecionando={selecionando}>
+          <caption>Clientes cadastrados</caption>
+          <thead role="rowgroup"><tr role="row">
+            {selecionando ? <th scope="col" role="columnheader" data-coluna="marcar"><label className={styles.selecionarTodos}><input type="checkbox" className={styles.caixa} aria-label="Selecionar todos os clientes visíveis" checked={todos}
+              ref={(campo) => { if (campo) campo.indeterminate = alguns && !todos; }} onChange={alternarTodos} /><span className={styles.soNoCelular} aria-hidden="true">Selecionar todos</span></label></th> : null}
+            {COLUNAS.map((coluna) => {
+              const ativa = ordem.campo === coluna.campo;
+              const Seta = ativa ? ordem.direcao === "desc" ? ArrowDown : ArrowUp : ArrowUpDown;
+              return <th key={coluna.rotulo} scope="col" role="columnheader" data-alinhar={coluna.alinhar} aria-sort={ativa ? ordem.direcao === "asc" ? "ascending" : "descending" : undefined}>
+                <button type="button" className={styles.ordenar} data-ativa={ativa} onClick={() => ordenarPor(coluna.campo)}>
+                  <span>{coluna.rotulo}</span><Seta size={12} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+                </button>
+              </th>;
+            })}
+            <th scope="col" role="columnheader">Ações</th>
+          </tr></thead>
+          <tbody role="rowgroup">{linhas.map((item) => {
+            const contato = contatoPrincipalDoCliente(item);
+            const marcada = selecionados.has(item.id);
+            return <tr key={item.id} role="row" data-marcada={marcada} onClick={(evento) => { if (!(evento.target as HTMLElement).closest("input, label, button, select, a, [role='menuitem']")) aoAbrir(item.id); }}>
+              {selecionando ? <td role="cell" data-coluna="marcar"><input type="checkbox" className={styles.caixa} aria-label={`Selecionar ${item.name}`} checked={marcada} onChange={() => alternar(item.id)} /></td> : null}
+              <td role="cell" data-coluna="cliente" data-alinhar="inicio"><div className={styles.clienteCelula}>
+                <AvatarDoCliente tipo={item.personType} />
+                <div className={styles.clienteTexto}>
+                  <button type="button" className={styles.nomeDoCliente} title={item.name} onClick={() => aoAbrir(item.id)}>{item.name}</button>
+                  <span className={styles.detalhe}>{documentoETelefone(item)}</span>
                 </div>
               </div></td>
-              <td><div className="celula-empresa-centro"><span className="empresa-nome" title={item.primaryContactName ?? undefined}>{item.primaryContactName ?? (item.personType === "pf" ? "Pessoa Física" : "Não informado")}</span><TipoELocalDoCliente cliente={item} /></div></td>
-              <td><div className={estilosLista.etapa}><ResponsavelDoCliente cliente={item} /></div></td>
-              <td><div className={estilosLista.valor}><SituacaoDoCliente ativo={item.active} nome={item.name} salvando={pendentes.has(item.id)} aoAlternar={() => aoMudarSituacao(item)} /></div></td>
-              <td className="coluna-acoes coluna-centro"><div className="lista-negocios-acoes"><button type="button" className="lista-negocios-btn-ver" aria-label={`Ver ficha de ${item.name}`} title="Ver ficha" onClick={() => aoAbrir(item.id)}><Eye size={14} aria-hidden="true" /></button><MenuDoCliente cliente={item} salvando={pendentes.has(item.id)} aoAbrir={() => aoAbrir(item.id)} aoMudarSituacao={() => aoMudarSituacao(item)} /></div></td>
-            </tr>)}</tbody>
-          </ShellTable>
-        </div>
-        <PaginacaoDaLista pagina={paginaAtual} totalItens={itens.length} itensPorPagina={ITENS_POR_PAGINA} aoMudarPagina={aoMudarPagina} entidade="clientes" />
-      </>}
-    </ShellCard>
+              <td role="cell" data-coluna="contato"><div className={styles.contatoCelula}>
+                <span className={styles.contatoNome} title={contato.nome}>{contato.nome}</span>
+                {contato.detalhe ? <span className={styles.detalhe}>{contato.detalhe}</span> : null}
+              </div></td>
+              <td role="cell" data-coluna="responsavel"><ResponsavelDoCliente cliente={item} /></td>
+              <td role="cell" data-coluna="situacao"><SeloDeSituacao ativo={item.active} /></td>
+              <td role="cell" data-coluna="acoes"><div className={styles.acoesDaLinha}>
+                <button type="button" className={styles.botaoVer} aria-label={`Ver ficha de ${item.name}`} title="Ver ficha" onClick={() => aoAbrir(item.id)}><Eye size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button>
+                <MenuDoCliente podeEditar={podeEditar} cliente={item} salvando={pendentes.has(item.id)} aoAbrir={() => aoAbrir(item.id)} aoMudarSituacao={() => aoMudarSituacao(item)} />
+              </div></td>
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>
+      <PaginacaoDeClientes pagina={paginaAtual} total={itens.length} porPagina={porPagina} aoMudar={aoMudarPagina} />
+    </>}
+
+    {marcados.length > 0 ? <BarraEmLote podeEditar={podeEditar} quantidade={marcados.length} ocupado={marcados.some((cliente) => pendentes.has(cliente.id))}
+      aoAplicar={(acao) => aoAplicarEmLote(acao, marcados)} aoExportar={() => aoExportar(marcados)}
+      aoLimpar={() => { aoMudarSelecionados(new Set()); raiz.current?.querySelector<HTMLButtonElement>('button[aria-label$="seleção"], button[aria-label="Selecionar clientes"]')?.focus(); }} /> : null}
   </div>;
 }

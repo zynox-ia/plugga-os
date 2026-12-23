@@ -1,3 +1,4 @@
+import { EntradaDeTela } from "../../../components/entrada";
 import { EstadoDaApi } from "../../../components/estado-da-api";
 import { OportunidadeDetailView } from "../../../components/oportunidade-detail-view";
 import { fetchOpportunity } from "../../../lib/api";
@@ -18,5 +19,5 @@ export default async function OportunidadeDetailPage({ params }: { params: Promi
     );
   }
 
-  return <OportunidadeDetailView opportunity={resultado.dados} />;
+  return <EntradaDeTela><OportunidadeDetailView opportunity={resultado.dados} /></EntradaDeTela>;
 }

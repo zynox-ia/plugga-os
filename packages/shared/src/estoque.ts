@@ -260,12 +260,16 @@ const comum = {
   observacao: textoOpcional(1000),
 };
 
-/** Entrada: `compra` pode ligar a um pedido de compra (`pedidoId`); as outras origens não levam vínculo. */
+/**
+ * Entrada: `compra` pode ligar a um pedido de compra (`pedidoId`); `devolucao` pode ligar ao projeto de onde o material volta (`obraId`, a
+ * obra na tabela `obras`), e então abate o material do projeto no Centro de custo; as outras origens não levam vínculo.
+ */
 const origemDaEntrada = z
-  .object({ tipo: origemDeEntradaSchema.exclude(["saldo_inicial"]), pedidoId: uuid.nullable().optional() })
+  .object({ tipo: origemDeEntradaSchema.exclude(["saldo_inicial"]), pedidoId: uuid.nullable().optional(), obraId: uuid.nullable().optional() })
   .strict()
   .superRefine((v, ctx) => {
     if (v.tipo !== "compra" && v.pedidoId) ctx.addIssue({ code: "custom", path: ["pedidoId"], message: "pedido só vale para origem compra" });
+    if (v.tipo !== "devolucao" && v.obraId) ctx.addIssue({ code: "custom", path: ["obraId"], message: "projeto só vale para origem devolução" });
   });
 
 /** Saída: obra exige `obraId`, cliente exige `clientId`, interno aceita `area` em texto. */
@@ -295,7 +299,13 @@ const destinoDaSaida = z
  * achou; a API calcula a diferença) ou `quantidade` com sinal. Exige o motivo.
  */
 export const registrarMovimentacaoSchema = z.discriminatedUnion("tipo", [
-  z.object({ tipo: z.literal("entrada"), ...comum, quantidade: quantidadeString, custoUnitario: dinheiroPositivo, origem: origemDaEntrada }).strict(),
+  z
+    .object({ tipo: z.literal("entrada"), ...comum, quantidade: quantidadeString, custoUnitario: dinheiroPositivo.optional(), origem: origemDaEntrada })
+    .strict()
+    // O custo é sempre informado, menos na devolução de um projeto: ela volta pelo custo médio do item (a API usa o de agora).
+    .superRefine((v, ctx) => {
+      if (v.custoUnitario === undefined && !(v.origem.tipo === "devolucao" && v.origem.obraId)) ctx.addIssue({ code: "custom", path: ["custoUnitario"], message: "informe o custo unitário" });
+    }),
   z.object({ tipo: z.literal("saida"), ...comum, quantidade: quantidadeString, destino: destinoDaSaida }).strict(),
   z
     .object({

@@ -51,6 +51,17 @@ describe("Clientes: acesso por tela", () => {
     expect(prisma.client.findMany).not.toHaveBeenCalled();
   });
 
+  it("responsáveis marcam quem está logado, sem pedir o e-mail ao banco", async () => {
+    const { prisma, repository } = contexto();
+    const outro = "00000000-0000-4000-8000-0000000000ee";
+    prisma.user.findMany.mockResolvedValueOnce([{ id: outro, name: "Ana" }, { id: gerente.id, name: "Gerente" }] as never);
+    expect((await repository.owners(gerente)).items).toEqual([
+      { id: outro, name: "Ana", isCurrentUser: false },
+      { id: gerente.id, name: "Gerente", isCurrentUser: true },
+    ]);
+    expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ select: { id: true, name: true } }));
+  });
+
   it("limita opções de responsável ao próprio membro", async () => {
     const { prisma, repository } = contexto();
     await repository.owners(membro);

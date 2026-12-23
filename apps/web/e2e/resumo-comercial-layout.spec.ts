@@ -157,18 +157,18 @@ test("visão geral identifica a etapa atual e mantém os campos legíveis com e 
 
   await ficha.getByRole("tab", { name: "Projetos", exact: true }).click();
   await ficha.getByRole("button", { name: "Novo projeto", exact: true }).click();
-  const modal = page.getByRole("dialog", { name: "Novo projeto", exact: true });
-  await modal.locator("#projeto-instalacao").click();
+  const modal = page.getByRole("dialog", { name: "Qualificação solar", exact: true });
+  await modal.getByLabel(/Tipo de instalação/).click();
   await page.getByRole("option", { name: "Residencial", exact: true }).click();
-  await modal.getByLabel(/Consumo médio \(kWh\)/).fill("500");
-  await modal.getByLabel(/Unidade consumidora \(UC\)/).fill("000222-0");
+  await modal.getByLabel(/Consumo da UC/).fill("500");
+  await modal.getByLabel(/UC principal/).fill("000222-0");
   await modal.locator('input[type="file"]').setInputFiles({
     name: "conta-layout-sintetica.png", mimeType: "image/png",
     buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a3sAAAAASUVORK5CYII=", "base64"),
   });
-  await expect(modal.getByRole("button", { name: "Remover conta-layout-sintetica.png", exact: true }).locator("xpath=..")).toContainText("Anexada");
+  await expect(modal.getByText("conta-layout-sintetica.png")).toBeVisible();
   const criacao = page.waitForResponse((resposta) => resposta.request().method() === "POST" && resposta.url().endsWith(`/api/leads/${negocioSolar.id}/projetos-solares`));
-  await modal.getByRole("button", { name: "Criar projeto", exact: true }).click();
+  await modal.getByRole("button", { name: "Confirmar dados", exact: true }).click();
   expect((await criacao).status()).toBe(201);
   await ficha.getByRole("tab", { name: "Visão geral", exact: true }).click();
 

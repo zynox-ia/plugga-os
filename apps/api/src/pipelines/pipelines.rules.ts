@@ -8,12 +8,14 @@ import type { CompanyKey, Pipeline, UpdatePipelineRequest } from "@plugga/shared
  * - qualquer pessoa ativa com acesso a CRM/Pipelines vê todos os funis;
  *   permissões de configuração vêm exclusivamente de Equipe e Acessos.
  */
-export type AcessoComercial = { admin: boolean; gestorEm: readonly CompanyKey[]; podeOperar: boolean; podeVerClientes?: boolean };
+export type AcessoComercial = { admin: boolean; gestorEm: readonly CompanyKey[]; podeOperar: boolean; podeVerClientes?: boolean;
+  /** Falso tira a configuração de quem gere o CRM mas teve "Configurar pipelines" desligado em Equipe. */
+  configura?: boolean };
 
 type PipelineDaEmpresa = { companyId: string };
 
 export const podeCriarEm = (acesso: AcessoComercial, empresa: string): boolean =>
-  acesso.podeOperar && (acesso.admin || (acesso.gestorEm as readonly string[]).includes(empresa));
+  acesso.podeOperar && acesso.configura !== false && (acesso.admin || (acesso.gestorEm as readonly string[]).includes(empresa));
 
 export const podeVer = (acesso: AcessoComercial): boolean => acesso.podeOperar;
 
@@ -85,6 +87,10 @@ export function problemasDosDestinos(
     });
 }
 
-/** Pipeline com negócios não muda de empresa: os negócios mudariam de dono sem ninguém decidir. */
-export const trocaEmpresaComNegocios = (atual: { companyId: string; dealCount: number }, novaEmpresa: string): boolean =>
-  atual.dealCount > 0 && atual.companyId !== novaEmpresa;
+/**
+ * Pipeline com negócios só muda de empresa com a migração confirmada: os negócios
+ * seguem a empresa do pipeline, então trocam de dono junto. Sem a confirmação
+ * explícita de quem configura, a troca é recusada. Devolve true quando deve recusar.
+ */
+export const trocaEmpresaComNegocios = (atual: { companyId: string; dealCount: number }, novaEmpresa: string, migracaoConfirmada = false): boolean =>
+  atual.dealCount > 0 && atual.companyId !== novaEmpresa && !migracaoConfirmada;

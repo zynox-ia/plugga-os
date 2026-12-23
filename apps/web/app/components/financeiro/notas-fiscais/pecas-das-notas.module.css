@@ -1,0 +1,56 @@
+/* Peças que a Lista e os Cards das Notas fiscais repartem (Figma 05A a 05C): caixa de seleção, empresa, selo do arquivo, Vincular, Anexar, selo Cancelada,
+   código de barras e o rodapé com a paginação. Construído do zero a partir do Figma. */
+
+.caixaDeSelecao { position: relative; display: inline-grid; flex: none; width: 14px; height: 14px; cursor: pointer; }
+.caixaDeSelecao input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.caixaDeSelecao span { display: grid; place-items: center; width: 14px; height: 14px; box-sizing: border-box; border: 1px solid #afc2c2; border-radius: 4px; color: transparent; background: #ffffff; transition: background-color 120ms ease, border-color 120ms ease; pointer-events: none; }
+.caixaDeSelecao input:checked + span, .caixaDeSelecao input:indeterminate + span { border-color: #00af88; color: #ffffff; background: #00af88; }
+.caixaDeSelecao input:focus-visible + span { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.empresa { display: inline-flex; align-items: center; gap: 6px; color: #003333; font-size: 13px; font-weight: 400; line-height: 18px; white-space: nowrap; }
+.empresa i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #00af88; }
+.empresa[data-empresa="waze"] i { background: #91cac9; }
+
+.arquivo { display: inline-flex; align-items: center; gap: 5px; box-sizing: border-box; height: 24px; padding: 0 9px 0 7px; border: 0; border-radius: 8px; color: #003333; background: #eff9f9; font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.arquivo svg { flex: none; color: #596e6e; }
+button.arquivo { cursor: pointer; transition: background-color 140ms ease; }
+button.arquivo:hover { background: #e3eeee; }
+.semArquivo { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; }
+
+.acaoVerde { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; border-radius: 4px; color: #007c5f; background: transparent; font-size: 13px; font-weight: 600; line-height: 18px; white-space: nowrap; cursor: pointer; transition: color 140ms ease; }
+.acaoVerde:hover { color: #003333; }
+.acaoVerde svg { flex: none; }
+.acaoVerde:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.acaoVerde:disabled { color: #596e6e; cursor: default; }
+.lancamento { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 13px; line-height: 18px; white-space: nowrap; }
+.lancamento b { color: #003333; font-size: 13px; font-weight: 600; }
+.lancamento span { overflow: hidden; color: #596e6e; font-weight: 400; text-overflow: ellipsis; }
+.semVinculo { color: #596e6e; font-size: 13px; font-weight: 400; line-height: 18px; }
+
+.selo { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; height: 22px; padding: 0 10px; border-radius: 8px; color: #596e6e; background: #eef3f3; font-size: 12px; font-weight: 400; line-height: 14.4px; white-space: nowrap; }
+.selo i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #8ea3a3; }
+
+.codigoDeBarras { flex: none; width: 92px; height: 26px; color: #8fcac7; }
+
+.iconeDeAcao { display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 4px; color: #596e6e; background: transparent; cursor: pointer; transition: color 140ms ease; }
+.iconeDeAcao:hover { color: #003333; }
+.iconeDeAcao:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* ---------- Rodapé com a paginação ---------- */
+
+.rodape { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 24px; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.rodape[data-solto="true"] { box-sizing: border-box; min-height: 54px; padding: 0 21px; border: 1px solid #ffffff; border-radius: 18px; background: rgba(255, 255, 255, 0.62); box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.paginas { display: inline-flex; align-items: center; gap: 6px; }
+.paginas b { color: #003333; font-size: 12px; font-weight: 600; line-height: 14.4px; }
+.paginas button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; color: #003333; background: transparent; cursor: pointer; transition: background-color 140ms ease; }
+.paginas button:hover:not(:disabled) { background: rgba(0, 175, 136, 0.1); }
+.paginas button:disabled { color: #596e6e; cursor: default; opacity: 0.6; }
+.paginas button:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+@media (max-width: 960px) {
+  .rodape { padding: 14px 16px; }
+  .rodape[data-solto="true"] { padding: 0 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .caixaDeSelecao span, button.arquivo, .acaoVerde, .iconeDeAcao, .paginas button { transition: none; }
+}

@@ -77,6 +77,16 @@ describe("contrato de prioridade", () => {
   });
 });
 
+describe("contrato do lote de etiquetas", () => {
+  it("adicionar e remover pedem só o id da etiqueta", () => {
+    const tagId = "550e8400-e29b-41d4-a716-446655440000";
+    expect(bulkDealsActionSchema.safeParse({ type: "tag", tagId }).success).toBe(true);
+    expect(bulkDealsActionSchema.safeParse({ type: "untag", tagId }).success).toBe(true);
+    expect(bulkDealsActionSchema.safeParse({ type: "untag" }).success).toBe(false);
+    expect(bulkDealsActionSchema.safeParse({ type: "untag", tagId, extra: 1 }).success).toBe(false);
+  });
+});
+
 describe("número do negócio", () => {
   it("aceita somente inteiros positivos", () => {
     for (const numero of [1, 42]) expect(dealSchema.shape.number.safeParse(numero).success).toBe(true);

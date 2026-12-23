@@ -1,0 +1,408 @@
+/* ==========================================================================
+   CRM / 02C · Configurar pipelines · Etiquetas
+   Desktop 271:378278 · Mobile 271:378311 (arquivo Plugga OS — Design)
+   Syne em tudo, exceto o total de etiquetas: Zalando Sans Expanded 18 / 500.
+   ========================================================================== */
+
+.secao {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ---------- Resumo das etiquetas (271:378279) ---------- */
+
+.resumo {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 68px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #eff9f9;
+}
+
+.resumoTexto {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.resumoTexto strong {
+  color: #003333;
+  font-family: var(--font-display), sans-serif;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 21.8px;
+  white-space: nowrap;
+}
+
+.resumoTexto span {
+  overflow: hidden;
+  color: #596e6e;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nova {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 20px;
+  border: 1px solid #cadcdb;
+  border-radius: 12px;
+  color: #003333;
+  background: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.nova:hover:not(:disabled) { background: #eff9f9; }
+.nova:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.erro {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: #b42318;
+  font-size: 13px;
+  line-height: 15.7px;
+}
+
+.erro svg { flex: 0 0 16px; }
+
+/* ---------- Cartões (271:378284): 4 colunas, 10 px entre eles ---------- */
+
+.grade {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cartao {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 77px;
+  padding: 12px 12px 12px 14px;
+  border: 1px solid #cadcdb;
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.cartaoTopo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  height: 26px;
+}
+
+/* Plugga/Etiqueta: 22 px, raio 6, 12/18 400; o tom vem do design system. */
+.etiqueta {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: calc(100% - 34px);
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(0, 175, 136, 0.16);
+  color: #03654d;
+}
+
+.etiqueta[data-tom="petroleo"] { background: #edfaf5; color: #03654d; }
+.etiqueta[data-tom="neutro"] { background: #dfefef; color: #465a5a; }
+
+.etiqueta input {
+  box-sizing: border-box;
+  field-sizing: content;
+  min-width: 40px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  outline: 0;
+  color: inherit;
+  background: transparent;
+  font: 400 12px/18px var(--font-base), sans-serif;
+  text-overflow: ellipsis;
+}
+
+.etiqueta input::placeholder { color: inherit; opacity: 0.6; }
+
+.etiqueta:focus-within {
+  box-shadow: 0 0 0 1px #00af88, 0 0 0 4px rgba(0, 175, 136, 0.14);
+}
+
+.maisAcoes {
+  display: grid;
+  flex: 0 0 26px;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 8px;
+  color: #003333;
+  background: rgba(255, 255, 255, 0.62);
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.maisAcoes:hover,
+.maisAcoes[data-state="open"] { background: #eff9f9; }
+
+.maisAcoes:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+.uso {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  color: #596e6e;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uso svg { flex: 0 0 13px; }
+
+/* ---------- Sugestões (271:378293) ---------- */
+
+.sugestoes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid #afc2c2;
+  border-radius: 16px;
+}
+
+.sugestoesTopo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+}
+
+.sugestoesTopo svg { flex: 0 0 16px; color: #007c5f; }
+
+.sugestoesTopo strong {
+  color: #003333;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 15.7px;
+  white-space: nowrap;
+}
+
+.sugestoesTopo span {
+  color: #596e6e;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.5px;
+  white-space: nowrap;
+}
+
+.sugestoesLista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sugestao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px 0 10px;
+  border: 1px solid #afc2c2;
+  border-radius: 8px;
+  color: #003333;
+  background: #ffffff;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.7px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.sugestao:hover:not(:disabled) { background: #eff9f9; }
+.sugestao:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.sugestao:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+.sugestaoMais { flex: 0 0 14px; color: #007c5f; }
+.sugestaoIcone { display: none; }
+
+/* ---------- Menu de ações (Plugga/Menu de ações 343:276920) ---------- */
+
+.menu {
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 220px;
+  padding: 8px;
+  border: 1px solid #cadcdb;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 12px 24px rgba(0, 20, 20, 0.14);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+}
+
+.menuTons {
+  display: flex;
+  gap: 6px;
+  padding: 6px 4px 8px;
+}
+
+.menuTom {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  font: 400 12px/18px var(--font-base), sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menuTom[data-tom="verde"] { background: rgba(0, 175, 136, 0.16); color: #03654d; }
+.menuTom[data-tom="petroleo"] { background: #edfaf5; color: #03654d; }
+.menuTom[data-tom="neutro"] { background: #dfefef; color: #465a5a; }
+
+.menuTom[aria-checked="true"] {
+  outline: 2px solid #003333;
+  outline-offset: 2px;
+}
+
+.menuTom:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+.menuDivisor {
+  height: 1px;
+  margin: 2px 0;
+  background: #e3eceb;
+}
+
+.menuExcluir {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  color: #b42318;
+  background: transparent;
+  font: 400 13px/15.6px var(--font-base), sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.menuExcluir svg { flex: 0 0 18px; color: #b42318; }
+.menuExcluir:hover { background: #fdecea; }
+.menuExcluir:focus-visible { outline: 0; background: #fdecea; }
+
+/* ---------- Mobile (271:378311) ---------- */
+
+@media (max-width: 768px) {
+  .secao { gap: 12px; }
+
+  .resumo {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .nova { width: 100%; }
+
+  .grade {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .cartao {
+    gap: 8px;
+    min-height: 0;
+    padding: 11px 11px 11px 12px;
+  }
+
+  .uso { font-size: 11px; line-height: 13.3px; }
+  .uso svg { display: none; }
+
+  .sugestoes {
+    gap: 12px;
+    padding: 14px;
+    border-color: #cadcdb;
+    background: #eff9f9;
+  }
+
+  .sugestoesTopo strong { font-size: 14px; line-height: 16.9px; }
+  .sugestoesTopo span { display: none; }
+
+  .sugestoesLista {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sugestao {
+    gap: 10px;
+    height: auto;
+    min-height: 54px;
+    padding: 8px 10px;
+    border-color: #cadcdb;
+    border-radius: 12px;
+    white-space: normal;
+    text-align: left;
+  }
+
+  .sugestaoMais { display: none; }
+
+  .sugestaoIcone {
+    display: grid;
+    flex: 0 0 32px;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    color: #007c5f;
+    background: rgba(0, 175, 136, 0.16);
+  }
+}

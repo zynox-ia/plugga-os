@@ -1,20 +1,26 @@
 "use client";
 
 import type { BulkDealsAction, Deal, DealPriority, DealTransitionOrigin, Pipeline, PipelinePerson } from "@plugga/shared";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 
-import { aplicarFiltros, FILTROS_INICIAIS, hojeNoFuso, type Visao } from "../../lib/negocios";
+import { aplicarFiltrosDoFunil, FILTROS_DO_FUNIL_INICIAIS, type FiltrosDoFunil } from "../../lib/filtros-do-funil";
+import { aplicarFiltros, FILTROS_INICIAIS, hojeNoFuso, type PermissoesNoCrm, type Visao } from "../../lib/negocios";
 import { KanbanDoPipeline } from "./kanban-do-pipeline";
 import { ListaDeNegocios } from "./lista-de-negocios";
 import { campoCorrespondeAoFiltro } from "../../lib/campos-do-pipeline";
 import { TextField } from "../ui/fields";
 import campoStyles from "./campos-do-pipeline.module.css";
+import estilos from "./quadro-kanban.module.css";
 
 export type AcoesDoNegocio = {
+  /** O nível da pessoa em Pipelines: as telas escondem o que a API recusaria. */
+  pode: PermissoesNoCrm;
   definirPrioridade: (negocio: Deal, prioridade: DealPriority | null) => Promise<Deal | null>;
   /** `aoRecusar` recebe o motivo da recusa do servidor (ex.: pendências do processo Solar) quando o aviso do quadro não está visível. */
   moverEtapa: (negocio: Deal, etapaId: string, antesDeId?: string | null, origem?: DealTransitionOrigin, aoRecusar?: (mensagem: string) => void) => Promise<Deal | null>;
   abrirDetalhes: (negocio: Deal) => void;
+  /** `sobreFicha`: abre o modal por cima da ficha do lead (que continua aberta e recarrega ao salvar). */
+  editarLead?: (negocio: Deal, opcoes?: { sobreFicha?: boolean }) => void;
   atualizar: (negocio: Deal) => void;
   ganhar: (negocio: Deal, origem?: DealTransitionOrigin) => void;
   perder: (negocio: Deal, origem?: DealTransitionOrigin) => void;
@@ -23,6 +29,14 @@ export type AcoesDoNegocio = {
   emLote: (ids: string[], acao: BulkDealsAction) => Promise<boolean>;
   converter?: (negocio: Deal, origem?: DealTransitionOrigin) => void;
   convertendoId?: string | null;
+  /** Itens do menu ⋯ que só aparecem quando a tela liga o modal correspondente. */
+  /** Abre o pop-up "Mover negócio" (escolha da etapa); sem ele o menu lista as etapas. */
+  escolherEtapa?: (negocio: Deal) => void;
+  registrarContato?: (negocio: Deal) => void;
+  reabrir?: (negocio: Deal) => void;
+  duplicar?: (negocio: Deal) => void;
+  arquivar?: (negocio: Deal) => void;
+  alterarResponsavel?: (negocio: Deal) => void;
 };
 
 /** Barra de rolagem minimalista (suave, quase invisível, sem setas e com largura compacta). */
@@ -38,11 +52,12 @@ export function BarraRolagemMinimalista({ containerRef, className = "" }: { cont
 
     const atualizar = () => {
       const { scrollLeft, scrollWidth, clientWidth } = el;
+      const larguraTrilho = trilhoRef.current?.clientWidth ?? 180;
+      // Sem transbordo não há o que rolar: a barra some (o trilho é remontado quando volta a transbordar).
       if (scrollWidth <= clientWidth + 2) {
-        setPosicao((p) => ({ ...p, visivel: false }));
+        setPosicao((p) => (p.visivel ? { ...p, visivel: false } : p));
         return;
       }
-      const larguraTrilho = trilhoRef.current?.clientWidth ?? 380;
       const proporcaoVisivel = Math.min(1, clientWidth / scrollWidth);
       const thumbWidth = Math.max(48, larguraTrilho * proporcaoVisivel);
       const maxScroll = scrollWidth - clientWidth;
@@ -156,11 +171,17 @@ export function QuadroDoPipeline({
   visao,
   acoes,
   colunasRef,
+  filtrosDoFunil = FILTROS_DO_FUNIL_INICIAIS,
+  pipelines,
 }: {
   pipeline: Pipeline;
   responsaveis: PipelinePerson[];
   negocios: Deal[];
   busca: string;
+  /** Pipelines ativos, para os pop-ups da lista que escolhem o destino. */
+  pipelines?: Pipeline[];
+  /** Filtros do modal "Filtros do funil", aplicados por cima da busca. */
+  filtrosDoFunil?: FiltrosDoFunil;
   visao: Visao;
   usuarioId: string | null;
   acoes: AcoesDoNegocio;
@@ -173,20 +194,26 @@ export function QuadroDoPipeline({
   const campoFiltrado = camposFiltraveis.find((campo) => campo.id === filtroAtual.campoId);
 
   // No Kanban entram os abertos filtrados pela busca; na Lista entram todos filtrados pela busca.
-  const visiveis = useMemo(
-    () => aplicarFiltros(negocios, { ...FILTROS_INICIAIS, busca, status: visao === "kanban" ? "open" : "todos" }, hoje, pipeline, responsaveis)
+  // A mesma busca e os mesmos filtros valem para os arquivados, que a Lista busca à parte.
+  const filtrar = useCallback(
+    (lista: readonly Deal[]) => aplicarFiltrosDoFunil(aplicarFiltros(lista, { ...FILTROS_INICIAIS, busca, status: visao === "kanban" ? "open" : "todos" }, hoje, pipeline, responsaveis), filtrosDoFunil)
       .filter((negocio) => !campoFiltrado || campoCorrespondeAoFiltro(campoFiltrado, negocio.customFields?.[campoFiltrado.id], filtroAtual.valor, responsaveis)),
-    [negocios, busca, visao, hoje, pipeline, responsaveis, campoFiltrado, filtroAtual.valor],
+    [busca, visao, hoje, pipeline, responsaveis, campoFiltrado, filtroAtual.valor, filtrosDoFunil],
   );
+  const visiveis = useMemo(() => filtrar(negocios), [negocios, filtrar]);
 
-  return (
-    <div className="quadro-pipeline" style={{ "--cor": pipeline.color } as CSSProperties}>
-      {visao === "kanban" && camposFiltraveis.length ? <details className={campoStyles.filtros}><summary>Filtrar por dados de {pipeline.name}</summary><div className={campoStyles.grade}>
-        <div className="ui-field"><label htmlFor="filtro-campo-pipeline">Campo</label><select id="filtro-campo-pipeline" className="ui-input" value={filtroAtual.campoId} onChange={(e) => setFiltroCampo({ pipelineId: pipeline.id, campoId: e.target.value, valor: "" })}><option value="">Todos os campos</option>{camposFiltraveis.map((campo) => <option key={campo.id} value={campo.id}>{campo.name}</option>)}</select></div>
-        <TextField label="Valor do filtro" value={filtroAtual.valor} disabled={!campoFiltrado} placeholder={campoFiltrado?.type === "boolean" ? "Sim ou Não" : "Digite o valor exibido"} onChange={(e) => setFiltroCampo({ ...filtroAtual, valor: e.target.value })} />
-      </div></details> : null}
-      <section className="painel-quadro" aria-label={`Negócios do pipeline ${pipeline.name}`}>
-        {visao === "kanban" ? (
+  const filtroDeCampo = visao === "kanban" && camposFiltraveis.length ? (
+    <details className={campoStyles.filtros}><summary>Filtrar por dados de {pipeline.name}</summary><div className={campoStyles.grade}>
+      <div className="ui-field"><label htmlFor="filtro-campo-pipeline">Campo</label><select id="filtro-campo-pipeline" className="ui-input" value={filtroAtual.campoId} onChange={(e) => setFiltroCampo({ pipelineId: pipeline.id, campoId: e.target.value, valor: "" })}><option value="">Todos os campos</option>{camposFiltraveis.map((campo) => <option key={campo.id} value={campo.id}>{campo.name}</option>)}</select></div>
+      <TextField label="Valor do filtro" value={filtroAtual.valor} disabled={!campoFiltrado} placeholder={campoFiltrado?.type === "boolean" ? "Sim ou Não" : "Digite o valor exibido"} onChange={(e) => setFiltroCampo({ ...filtroAtual, valor: e.target.value })} />
+    </div></details>
+  ) : null;
+
+  if (visao === "kanban") {
+    return (
+      <div className={estilos.quadro} style={{ "--cor": pipeline.color, gap: filtroDeCampo ? 16 : undefined } as CSSProperties}>
+        {filtroDeCampo}
+        <section className={estilos.area} data-painel-quadro="" aria-label={`Negócios do pipeline ${pipeline.name}`}>
           <KanbanDoPipeline
             responsaveis={responsaveis}
             pipeline={pipeline}
@@ -194,8 +221,15 @@ export function QuadroDoPipeline({
             acoes={acoes}
             colunasRef={colunasRef}
           />
-        ) : null}
-        {visao === "lista" ? <ListaDeNegocios responsaveis={responsaveis} pipeline={pipeline} negocios={visiveis} acoes={acoes} /> : null}
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className="quadro-pipeline" style={{ "--cor": pipeline.color } as CSSProperties}>
+      <section className="painel-quadro" aria-label={`Negócios do pipeline ${pipeline.name}`}>
+        {visao === "lista" ? <ListaDeNegocios responsaveis={responsaveis} pipeline={pipeline} pipelines={pipelines} negocios={visiveis} todosOsNegocios={negocios} filtrar={filtrar} acoes={acoes} /> : null}
       </section>
     </div>
   );

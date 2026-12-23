@@ -1,0 +1,68 @@
+/* ==========================================================================
+   Financeiro · Tarefas · Tarefa concluída (Figma 01K desktop 395:330775, celular 395:332773).
+   Faixa, lista de dados e selo vêm de `janela-de-tarefa.module.css`; aqui ficam o checklist com ✓ e o clipe das evidências.
+   ========================================================================== */
+
+/* ---------- Checklist (✓ de 14 px, itens a 8 px) ---------- */
+
+.itens { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.item { display: flex; align-items: flex-start; gap: 8px; color: #003333; font-size: 14px; font-weight: 400; line-height: 18.9px; }
+.item > svg { flex: 0 0 14px; margin-top: 3px; color: #007c5f; }
+.item > span { min-width: 0; overflow-wrap: anywhere; }
+
+/* ---------- Rodapé: clipe com a quantidade e Fechar ---------- */
+
+.rodape { display: flex; flex: 1 1 auto; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.anexosGrupo { display: flex; }
+
+.anexos {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  color: #003333;
+  background: transparent;
+  font: 600 14px/18.9px var(--font-base), sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+.anexos:hover { color: #007c5f; }
+.anexos:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* A lista de evidências, quando há mais de uma. */
+.painel {
+  z-index: 60;
+  min-width: 240px;
+  max-width: min(360px, calc(100vw - 48px));
+  padding: 6px;
+  border: 1px solid #cadcdb;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 12px 24px rgba(0, 20, 20, 0.14);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+}
+
+.painel ul { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+
+.painel a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  color: #003333;
+  font: 400 14px/20px var(--font-base), sans-serif;
+  text-decoration: none;
+}
+
+.painel a > svg { flex: 0 0 16px; color: #596e6e; }
+.painel a > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.painel a:hover,
+.painel a:focus-visible { outline: 0; background: rgba(0, 175, 136, 0.08); }

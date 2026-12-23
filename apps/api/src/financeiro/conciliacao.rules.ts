@@ -78,7 +78,15 @@ export type PainelDaConciliacao = {
    * Os pares possíveis de cada linha sem par (mesma conta, sentido e valor, a ±3 dias, sem
    * par e não marcados), dos dois lados: com 2 ou mais, a linha é ambígua e a pessoa escolhe.
    */
-  candidatos: { doMovimento: Map<string, string[]>; doLancamento: Map<string, string[]> };
+  candidatos: {
+    doMovimento: Map<string, string[]>;
+    doLancamento: Map<string, string[]>;
+    /**
+     * Para a pendente sem nenhum candidato de mesmo valor: os de valor diferente (mesma conta e sentido, a ±3 dias, sem par, não
+     * marcados e que nenhuma linha casa pelo valor). A pessoa liga à mão e corrige o valor; nada aqui é par automático.
+     */
+    deOutroValor: Map<string, string[]>;
+  };
 };
 
 /**
@@ -129,6 +137,11 @@ export function montarPainel(
   const lancPossiveis = lancLivres.filter((l) => !usadosL.has(l.id) && !l.marcado);
   const movPossiveis = movLivres.filter((m) => !usadosM.has(m.id) && m.estado === "pendente");
   const possivel = (m: MovimentoParaConciliar, l: LancamentoParaConciliar) => perto(m, l) && igual(m, l);
+  const doMovimento = new Map(semLancamento.map((m) => [m.id, m.estado === "pendente" ? lancPossiveis.filter((l) => possivel(m, l)).map((l) => l.id) : []]));
+  const comPar = new Set([...doMovimento.values()].flat());
+  const deOutroValor = new Map(semLancamento.map((m) => [m.id, m.estado === "pendente" && doMovimento.get(m.id)!.length === 0
+    ? lancPossiveis.filter((l) => perto(m, l) && !igual(m, l) && !comPar.has(l.id)).map((l) => l.id)
+    : []]));
   return {
     sugeridos,
     valorDiferente,
@@ -136,7 +149,8 @@ export function montarPainel(
     semExtrato,
     conciliados,
     candidatos: {
-      doMovimento: new Map(semLancamento.map((m) => [m.id, m.estado === "pendente" ? lancPossiveis.filter((l) => possivel(m, l)).map((l) => l.id) : []])),
+      doMovimento,
+      deOutroValor,
       doLancamento: new Map(semExtrato.map((l) => [l.id, l.marcado ? [] : movPossiveis.filter((m) => possivel(m, l)).map((m) => m.id)])),
     },
   };

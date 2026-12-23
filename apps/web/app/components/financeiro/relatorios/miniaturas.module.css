@@ -1,0 +1,65 @@
+/* As miniaturas dos cards de Relatórios (Figma 07A): o gráfico de cada modelo na capa de 140 px, num quadro de 104 px de altura que ocupa a largura inteira
+   da capa (314 px no desktop). Barras por parte, anel, ranking, colunas semanais, colunas por faixa e linha do comparativo. Construído do zero a partir do Figma. */
+
+.quadro { position: relative; width: 100%; height: 104px; color: #003333; font-size: 12px; font-weight: 400; line-height: 1.35; }
+.quadro strong { font-weight: 600; }
+
+/* ---------- Barras por parte (entradas e saídas) ---------- */
+
+.lado { display: flex; flex-direction: column; gap: 6px; height: 50px; padding-top: 6px; box-sizing: border-box; }
+.ladoTitulo { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; height: 16px; white-space: nowrap; }
+.ladoTitulo span { overflow: hidden; text-overflow: ellipsis; }
+.ladoTitulo strong { flex: none; }
+.barras { display: flex; gap: 3px; height: 14px; }
+.barras i { min-width: 2px; border-radius: 4px; }
+
+/* ---------- Anel (meia-rosca) ---------- */
+
+.anel { display: flex; align-items: flex-start; gap: 20px; }
+.arco { position: relative; flex: none; width: 164px; height: 82px; margin-top: 8px; }
+.arco svg { display: block; }
+.centroDoAnel { position: absolute; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: center; height: 44px; }
+.centroDoAnel strong { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 22px; font-weight: 500; line-height: 1.18; }
+.centroDoAnel span { max-width: 80px; overflow: hidden; color: #596e6e; text-overflow: ellipsis; white-space: nowrap; }
+.legenda { display: flex; flex: 1 1 0; flex-direction: column; gap: 7px; min-width: 0; margin: 0; padding: 6px 0 0; list-style: none; }
+.legenda li { display: flex; align-items: center; gap: 7px; height: 16px; min-width: 0; white-space: nowrap; }
+.legenda i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+.legenda span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.legenda strong { flex: none; }
+
+/* ---------- Ranking (barras por fornecedor ou cliente) ---------- */
+
+.ranking { display: flex; flex-direction: column; padding-top: 2px; box-sizing: border-box; }
+.itemDoRanking { display: flex; flex-direction: column; gap: 4px; margin-bottom: 5px; }
+.trilhoDoRanking { display: block; height: 6px; overflow: hidden; border-radius: 3px; background: #d5ece9; }
+.trilhoDoRanking i { display: block; height: 100%; border-radius: 3px; }
+
+/* ---------- Colunas semanais ---------- */
+
+.semanas { display: flex; }
+.linhaBase { position: absolute; top: 55.5px; right: 0; left: 0; height: 1px; background: #afc2c2; }
+.semana { position: relative; flex: 1 1 0; min-width: 0; }
+.semana i { position: absolute; left: calc(50% - 7px); width: 14px; border-radius: 4px; }
+.entrada { background: #007c5f; }
+.saida { background: #91cac9; }
+
+/* ---------- Colunas por faixa de atraso ---------- */
+
+.faixas { display: flex; }
+.faixa { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; min-width: 0; }
+.faixa strong { height: 16px; white-space: nowrap; }
+.faixa small { margin-top: 8px; height: 15px; color: #596e6e; font-size: 11px; font-weight: 400; line-height: 1.35; white-space: nowrap; }
+.coluna { position: relative; display: flex; flex-direction: column; justify-content: flex-end; width: 26px; height: 58px; margin-top: 4px; overflow: hidden; border-radius: 7px; background: #ddf0ef; }
+.coluna i { display: block; width: 100%; border-radius: 7px; background: #007c5f; }
+.faixa[data-vencida="true"] .coluna i { background: #b42318; }
+.faixa[data-vencida="true"]:not([data-vazia="true"]) strong { color: #b42318; }
+.faixa[data-vazia="true"] strong { color: #596e6e; }
+
+/* ---------- Linha do comparativo ---------- */
+
+.meses svg { display: block; overflow: visible; }
+
+/* ---------- Sem movimento ---------- */
+
+.vazia { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 104px; color: #596e6e; font-size: 12px; line-height: 1.35; }
+.vazia svg { color: #007c5f; }

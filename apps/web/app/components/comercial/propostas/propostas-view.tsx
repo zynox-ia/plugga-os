@@ -1,112 +1,115 @@
 "use client";
 
 import type { CompanyKey } from "@plugga/shared";
-import type { LucideIcon } from "lucide-react";
-import { Building2, Eye, Filter, LayoutGrid, List, ListChecks, Sun } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, CircleCheck, ClipboardList, List, MailCheck, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import {
-  estadosDaProposta,
   filtrarPropostas,
   formatarReais,
   marcarComoEnviada,
   novaVersao,
-  quantasPropostas,
   resumoDaProposta,
-  ROTULO_DA_ETAPA_DO_LEAD,
   ROTULO_DO_ESTADO,
   temFiltroNasPropostas,
   type CidadeDaProposta,
-  type LeadParaProposta,
   type EstadoDaProposta,
   type FiltrosDasPropostas,
+  type LeadParaProposta,
   type Proposta,
 } from "../../../lib/propostas";
 import type { CotacaoDeFornecedor, EntradasDaProposta } from "../../../lib/propostas-solar";
-import estilosClientes from "../../clientes/tela-clientes.module.css";
-import estilosNotas from "../../financeiro/notas-fiscais.module.css";
-import estilosLancamentos from "../../financeiro/lancamentos.module.css";
-import estilosLista from "../../pipelines/lista-de-negocios.module.css";
-import estilosPipelines from "../../pipelines/tela-pipelines.module.css";
-import { ShellCard, ShellTable } from "../../plugga-shell";
-import { EmpresaComPonto, PontoDaEmpresa } from "../../suprimentos/empresa";
-import { FiltroComBusca } from "../../suprimentos/menu-com-busca";
-import { Button, IconPlus, IconSearch } from "../../ui";
+import { PopupDeConfirmacao } from "../../ui/popup-de-confirmacao";
 import { CardsDasPropostas, type ResumoDaLinha } from "./cards-das-propostas";
 import { FichaDaProposta } from "./ficha-da-proposta";
+import { ModalDeFiltrosDasPropostas } from "./filtros-das-propostas";
+import { MenuSuspenso } from "./menu-suspenso";
 import { NovaProposta, type Editor } from "./nova-proposta";
-import { potenciaLegivel, quandoDaAcao, SeloDoEstado } from "./partes";
-import styles from "./propostas.module.css";
+import type { ItemDeEstoqueDaProposta } from "./tipos-do-assistente";
+import styles from "./lista-de-propostas.module.css";
 
-type Visao = "cards" | "lista";
-const VISOES: Record<Visao, { rotulo: string; icone: LucideIcon }> = { cards: { rotulo: "Cards", icone: LayoutGrid }, lista: { rotulo: "Lista", icone: List } };
-const ordemDasVisoes: readonly Visao[] = ["cards", "lista"];
+export type ExemplosDasPropostas = { propostas: Proposta[]; leads: LeadParaProposta[]; cidades: CidadeDaProposta[]; cotacoes: CotacaoDeFornecedor[]; estoque: ItemDeEstoqueDaProposta[] };
 
-export type ExemplosDasPropostas = { propostas: Proposta[]; leads: LeadParaProposta[]; cidades: CidadeDaProposta[]; cotacoes: CotacaoDeFornecedor[] };
+const ICONE = { strokeWidth: 1.3, absoluteStrokeWidth: true } as const;
+type Situacao = "todas" | "enviada" | "aceita";
+const SITUACOES: readonly { id: Situacao; rotulo: string; icone: ReactNode }[] = [
+  { id: "todas", rotulo: "Todas", icone: <List size={15} {...ICONE} aria-hidden="true" /> },
+  { id: "enviada", rotulo: "Enviadas", icone: <MailCheck size={15} {...ICONE} aria-hidden="true" /> },
+  { id: "aceita", rotulo: "Aceitas", icone: <CircleCheck size={15} {...ICONE} aria-hidden="true" /> },
+];
+const EMPRESAS: readonly { value: string; label: string }[] = [{ value: "", label: "Todas as empresas" }, { value: "plugga", label: "Plugga" }, { value: "waze", label: "Waze Energia" }];
+
+/** Quantas propostas cabem numa página: duas fileiras de três no desktop e três no celular (Figma 06B). */
+const POR_PAGINA = { desktop: 6, mobile: 3 } as const;
+function useCelular() {
+  const [celular, setCelular] = useState(false);
+  useEffect(() => {
+    const consulta = window.matchMedia("(max-width: 767px)");
+    const ler = () => setCelular(consulta.matches);
+    ler();
+    consulta.addEventListener("change", ler);
+    return () => consulta.removeEventListener("change", ler);
+  }, []);
+  return celular;
+}
 
 /**
- * Propostas de energia solar (PLU-315), PROTÓTIPO visual com dados de exemplo: a lista em
- * Cards ou Lista, os filtros de empresa e estado, a busca, a ficha com a prévia da proposta e
- * "Nova proposta" em etapas. Tudo em memória: nada vai à API, e recarregar volta aos exemplos.
+ * Propostas de energia solar (PLU-315), PROTÓTIPO com dados de exemplo (Figma 06B · Cards): o cabeçalho com a busca, o resumo, o segmento
+ * Todas/Enviadas/Aceitas, o filtro de empresa, os cards paginados, os estados vazios, a exclusão e os filtros (08L). Tudo em memória:
+ * nada vai à API, e recarregar volta aos exemplos.
  */
-export function PropostasView({ hoje, visaoInicial, exemplos }: {
+export function PropostasView({ hoje, exemplos }: {
   hoje: string;
-  /** A visão do endereço (?visao=lista); os Cards são a padrão. */
-  visaoInicial: Visao;
   /** Os dados de exemplo chegam do servidor por props: o módulo deles nunca entra num bundle de cliente. */
   exemplos: ExemplosDasPropostas;
 }) {
   const [propostas, setPropostas] = useState<Proposta[]>(exemplos.propostas);
   const [filtros, setFiltros] = useState<FiltrosDasPropostas>({});
-  const [visao, setVisao] = useState<Visao>(visaoInicial);
-  const [busca, setBusca] = useState("");
+  const [pagina, setPagina] = useState(1);
   const [aberta, setAberta] = useState<string | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [excluindo, setExcluindo] = useState<Proposta | null>(null);
+  const [filtrando, setFiltrando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [destaque, setDestaque] = useState<string | null>(null);
-  const visoesRef = useRef<HTMLDivElement>(null);
+  const celular = useCelular();
+  const porPagina = celular ? POR_PAGINA.mobile : POR_PAGINA.desktop;
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 6000); return () => clearTimeout(t); }, [aviso]);
   useEffect(() => { if (!destaque) return; const t = setTimeout(() => setDestaque(null), 4000); return () => clearTimeout(t); }, [destaque]);
 
   // A etapa de cada lead acompanha o estado da proposta dele: criar, enviar ou aceitar mexe no pipeline.
   const leads = useMemo(() => exemplos.leads.map((l) => ({ ...l, etapa: propostas.find((p) => p.lead.id === l.id)?.lead.etapa ?? l.etapa })), [exemplos.leads, propostas]);
   const resumos = useMemo(() => new Map<string, ResumoDaLinha>(propostas.map((p) => [p.id, resumoDaProposta(p)])), [propostas]);
-  const filtradas = useMemo(() => filtrarPropostas(propostas, filtros), [propostas, filtros]);
+  const responsaveis = useMemo(() => [...new Set(propostas.map((p) => p.responsavel))].sort((a, b) => a.localeCompare(b, "pt-BR")), [propostas]);
+  const filtradas = useMemo(() => filtrarPropostas(propostas, filtros, hoje), [propostas, filtros, hoje]);
+  // As contagens do segmento ignoram o próprio estado, para "Todas 24 · Enviadas 8 · Aceitas 5" valer para os outros filtros.
+  const semEstado = useMemo(() => { const resto = { ...filtros }; delete resto.estado; return filtrarPropostas(propostas, resto, hoje); }, [propostas, filtros, hoje]);
+  const enviadas = semEstado.filter((p) => p.estado === "enviada").length;
+  const aceitas = semEstado.filter((p) => p.estado === "aceita").length;
+  const contagens: Record<Situacao, number> = { todas: semEstado.length, enviada: enviadas, aceita: aceitas };
   const filtrado = temFiltroNasPropostas(filtros);
   const propostaAberta = aberta ? propostas.find((p) => p.id === aberta) ?? null : null;
-  const abertasNaLista = propostas.filter((p) => p.estado === "enviada" || p.estado === "negociacao");
-  const emNegociacao = abertasNaLista.reduce((s, p) => s + resumos.get(p.id)!.valor, 0);
+  const totalDePaginas = Math.max(1, Math.ceil(filtradas.length / porPagina));
+  const paginaAtual = Math.min(pagina, totalDePaginas);
+  const daPagina = filtradas.slice((paginaAtual - 1) * porPagina, paginaAtual * porPagina);
+  const situacao: Situacao | null = !filtros.estado ? "todas" : filtros.estado === "enviada" || filtros.estado === "aceita" ? filtros.estado : null;
 
-  function escolherVisao(nova: Visao) {
-    setVisao(nova);
-    // A visão vai no endereço (?visao=lista), sem recarregar; os Cards, que são a padrão, não precisam dele.
-    const url = new URL(window.location.href);
-    if (nova === "lista") url.searchParams.set("visao", "lista"); else url.searchParams.delete("visao");
-    window.history.replaceState(null, "", url);
-  }
-  function navegarVisoes(evento: KeyboardEvent) {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(evento.key)) return;
-    evento.preventDefault();
-    const proxima = ordemDasVisoes[evento.key === "Home" ? 0 : evento.key === "End" ? ordemDasVisoes.length - 1 : (ordemDasVisoes.indexOf(visao) + (evento.key === "ArrowRight" ? 1 : ordemDasVisoes.length - 1)) % ordemDasVisoes.length]!;
-    escolherVisao(proxima);
-    visoesRef.current?.querySelector<HTMLButtonElement>(`#propostas-visao-${proxima}`)?.focus();
-  }
-  const mudarFiltros = (parcial: Partial<FiltrosDasPropostas>) => setFiltros((atuais) => {
+  const mudarFiltros = (parcial: Partial<FiltrosDasPropostas>) => { setPagina(1); setFiltros((atuais) => {
     const novos = { ...atuais, ...parcial };
     for (const chave of Object.keys(novos) as (keyof FiltrosDasPropostas)[]) if (!novos[chave]) delete novos[chave];
     return novos;
-  });
-  function buscar(evento: FormEvent) { evento.preventDefault(); mudarFiltros({ busca: busca.trim() || undefined }); }
-  const limpar = () => { setBusca(""); setFiltros({}); };
+  }); };
+  const limpar = () => { setPagina(1); setFiltros({}); };
+  const escolherSituacao = (id: string) => mudarFiltros({ estado: id === "todas" ? undefined : (id as EstadoDaProposta) });
 
   function atualizar(id: string, f: (p: Proposta) => Proposta) { setPropostas((atuais) => atuais.map((p) => (p.id === id ? f(p) : p))); }
   function salvar(proposta: Proposta) {
     setPropostas((atuais) => [proposta, ...atuais]);
-    setEditor(null);
+    // O assistente segue aberto mostrando "Rascunho salvo"; ele mesmo se fecha em "Ver propostas".
     // A proposta nova tem de aparecer: os filtros que a esconderiam saem.
-    if (filtrarPropostas([proposta], filtros).length === 0) limpar();
+    if (filtrarPropostas([proposta], filtros, hoje).length === 0) limpar();
+    setPagina(1);
     setDestaque(proposta.id);
-    setAviso(`Proposta ${proposta.codigo} criada como rascunho.`);
   }
   function salvarVersao(id: string, entradas: EntradasDaProposta, validadeDias: number, nota: string) {
     atualizar(id, (p) => novaVersao(p, { entradas, validadeDias, em: hoje, por: "Você", nota }));
@@ -115,97 +118,100 @@ export function PropostasView({ hoje, visaoInicial, exemplos }: {
     setAviso("Nova versão criada e marcada como vigente.");
   }
   const enviar = (id: string) => { atualizar(id, (p) => marcarComoEnviada(p, { em: hoje, por: "Você" })); setAviso("Proposta marcada como enviada."); };
+  function excluir() {
+    if (!excluindo) return;
+    setPropostas((atuais) => atuais.filter((p) => p.id !== excluindo.id));
+    if (aberta === excluindo.id) setAberta(null);
+    setExcluindo(null);
+  }
 
-  const empresas = [{ value: "", label: "Todas as empresas", icon: <Building2 /> }, { value: "plugga", label: "Plugga", icon: <PontoDaEmpresa empresa="plugga" /> }, { value: "waze", label: "Waze Energia", icon: <PontoDaEmpresa empresa="waze" /> }];
-  const estados = [{ value: "", label: "Todos os estados", icon: <ListChecks /> }, ...estadosDaProposta.map((e) => ({ value: e, label: ROTULO_DO_ESTADO[e], icon: <ListChecks /> }))];
+  const outrosFiltros = Boolean(filtros.responsavel || filtros.periodo || (filtros.estado && filtros.estado !== "enviada" && filtros.estado !== "aceita"));
+  const empresaAtual = EMPRESAS.find((e) => e.value === (filtros.empresa ?? ""))!;
+  const total = String(filtradas.length).padStart(2, "0");
+  const nEnviadas = filtradas.filter((p) => p.estado === "enviada").length;
+  const nAceitas = filtradas.filter((p) => p.estado === "aceita").length;
+  const resumoDoTotal = filtradas.length === 0 && filtrado ? "Sem resultados para os filtros" : `${nEnviadas} ${nEnviadas === 1 ? "enviada" : "enviadas"} · ${nAceitas} ${nAceitas === 1 ? "aceita" : "aceitas"}`;
 
-  const vazio = filtradas.length === 0 ? <div className="lista-negocios-vazia" role="status">
-    <div className="lista-negocios-vazia-icone" aria-hidden="true">{filtrado ? <Filter size={22} /> : <Sun size={22} />}</div>
-    <h3 className="lista-negocios-vazia-titulo">{filtrado ? "Nenhuma proposta com esses filtros" : "Nenhuma proposta ainda"}</h3>
-    <p className="lista-negocios-vazia-desc">{filtrado ? "Experimente outra busca, outra empresa ou outro estado." : "Aqui ficam as propostas de energia solar da Plugga e da Waze Energia. Crie a primeira a partir do consumo do cliente."}</p>
-    {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar filtros</Button> : null}
-  </div> : null;
-
-  return <div className={`${estilosClientes.pagina} ${styles.pagina}`}>
-    <header className={`${estilosPipelines.cabecalho} ${styles.cabecalho}`}>
-      <div className={estilosPipelines.tituloGrupo}>
-        <h1 className={estilosPipelines.titulo}>Propostas</h1>
-        <h2 className={`${estilosPipelines.subtitulo} ${styles.subtitulo}`}>
-          {abertasNaLista.length ? `${quantasPropostas(abertasNaLista.length)} aguardando resposta, somando ${formatarReais(emNegociacao, true)}.` : "Propostas de energia solar das duas empresas."}
-        </h2>
+  return <div className={styles.pagina}>
+    <header className={styles.cabecalho}>
+      <div className={styles.tituloGrupo}>
+        <h1 className={styles.titulo}>Propostas</h1>
+        <h2 className={styles.subtitulo}>Acompanhe cada versão e negociação.</h2>
       </div>
-      <div className={`${estilosPipelines.acoes} ${styles.acoes}`}>
-        <Button className={styles.nova} icon={<IconPlus />} onClick={() => setEditor({ modo: "nova" })}>Nova proposta</Button>
+      <div className={styles.acoesDoCabecalho}>
+        <form className={styles.busca} role="search" aria-label="Buscar propostas" onSubmit={(e) => e.preventDefault()}>
+          <Search size={18} {...ICONE} aria-hidden="true" />
+          <input type="search" maxLength={120} aria-label="Buscar proposta, cliente ou código" placeholder="Buscar proposta, cliente ou código…" value={filtros.busca ?? ""}
+            onChange={(e) => mudarFiltros({ busca: e.target.value || undefined })} />
+        </form>
+        {/* Botão fora do Figma (o desenho só traz o modal 08L), exceção aprovada como no funil: vidro 40 × 40 ao lado da busca. */}
+        <button type="button" className={styles.filtrar} aria-label="Filtros de propostas" aria-haspopup="dialog" data-ativo={outrosFiltros || undefined} onClick={() => setFiltrando(true)}><SlidersHorizontal size={18} {...ICONE} aria-hidden="true" /></button>
+        <button type="button" className={styles.novo} onClick={() => setEditor({ modo: "nova" })}><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Nova proposta</button>
       </div>
     </header>
 
-    <div className={estilosNotas.barra} role="group" aria-label="Visualização, busca e filtros das propostas">
-      <div className={estilosNotas.ladoEsquerdo}>
-        <div ref={visoesRef} className={`${estilosPipelines.visoes} ${estilosClientes.abas} ${estilosLancamentos.abas} ${estilosNotas.abas}`} role="tablist" aria-label="Visualização das propostas" onKeyDown={navegarVisoes}>
-          {ordemDasVisoes.map((id) => {
-            const { rotulo, icone: Icone } = VISOES[id];
-            return <button key={id} type="button" id={`propostas-visao-${id}`} className="ui-tab" role="tab" aria-selected={visao === id} aria-controls="propostas-lista"
-              tabIndex={visao === id ? 0 : -1} onClick={() => escolherVisao(id)}><Icone size={15} aria-hidden="true" />{rotulo}</button>;
-          })}
-        </div>
-        <form className={`equipe-busca ${estilosNotas.busca}`} onSubmit={buscar} role="search" aria-label="Buscar propostas">
-          <button type="submit" className={estilosClientes.botaoBusca} aria-label="Buscar"><IconSearch className="equipe-busca-icon" /></button>
-          <input className="equipe-busca-input" type="search" maxLength={120} aria-label="Buscar por código, lead ou projeto" value={busca}
-            onChange={(e) => { setBusca(e.target.value); if (!e.target.value) mudarFiltros({ busca: undefined }); }} placeholder="Buscar código, lead ou projeto…" />
-        </form>
+    <div className={styles.navegacao}>
+      <div className={styles.resumo}>
+        <span className={styles.total}>{total} {filtradas.length === 1 ? "proposta" : "propostas"}</span>
+        <span className={styles.soma}>{resumoDoTotal}</span>
       </div>
-      <div className={estilosNotas.filtros}>
-        <FiltroComBusca label="Empresa" icon={<Building2 />} semFiltro="" value={filtros.empresa ?? ""} options={empresas} classeDoPainel={estilosNotas.painelDoFiltro}
-          onChange={(v) => mudarFiltros({ empresa: (v || undefined) as CompanyKey | undefined })} />
-        <FiltroComBusca label="Estado" icon={<ListChecks />} semFiltro="" value={filtros.estado ?? ""} options={estados} classeDoPainel={estilosNotas.painelDoFiltro}
-          onChange={(v) => mudarFiltros({ estado: (v || undefined) as EstadoDaProposta | undefined })} />
-        {filtrado ? <Button variant="secondary" size="sm" onClick={limpar}>Limpar</Button> : null}
+      <div className={styles.filtros} role="group" aria-label="Filtros das propostas">
+        <div className={styles.segmento} role="tablist" aria-label="Situação das propostas">
+          {SITUACOES.map((s) => <button key={s.id} type="button" role="tab" className={styles.segmentoOpcao} aria-selected={situacao === s.id} aria-controls="propostas-lista" onClick={() => escolherSituacao(s.id)}>{s.icone}{s.rotulo}</button>)}
+        </div>
+        <MenuSuspenso className={styles.estadoMobile} rotulo="Situação das propostas" valor={situacao} aoEscolher={escolherSituacao}
+          opcoes={SITUACOES.map((s) => ({ value: s.id, label: s.rotulo, icone: s.icone, contagem: contagens[s.id] }))}
+          gatilho={(props) => <button {...props} className={`${styles.gatilho} ${styles.gatilhoDoEstado}`} aria-label={`Situação: ${situacao ? SITUACOES.find((s) => s.id === situacao)!.rotulo : ROTULO_DO_ESTADO[filtros.estado!]}`}>
+            <span className={styles.estadoIcone} aria-hidden="true"><List size={16} {...ICONE} /></span>
+            <span className={styles.gatilhoRotulo}>{situacao ? SITUACOES.find((s) => s.id === situacao)!.rotulo : ROTULO_DO_ESTADO[filtros.estado!]}</span>
+            <ChevronDown className={styles.seta} size={16} {...ICONE} aria-hidden="true" />
+          </button>} />
+        <MenuSuspenso className={styles.empresa} rotulo="Empresa" valor={empresaAtual.value} aoEscolher={(v) => mudarFiltros({ empresa: (v || undefined) as CompanyKey | undefined })} opcoes={EMPRESAS}
+          gatilho={(props) => <button {...props} className={styles.gatilho} aria-label={`Empresa: ${empresaAtual.label}`}>
+            <span className={styles.ponto} aria-hidden="true" />
+            <span className={styles.gatilhoRotulo}>Empresa</span>
+            <span className={styles.gatilhoComplemento} data-todas={!filtros.empresa || undefined}>· {empresaAtual.label}</span>
+            <ChevronDown className={styles.seta} size={16} {...ICONE} aria-hidden="true" />
+          </button>} />
       </div>
     </div>
 
-    {aviso ? <p className="aviso aviso--sucesso" role="status">{aviso}</p> : null}
+    {aviso ? <p className={styles.aviso} role="status">{aviso}</p> : null}
 
-    <section id="propostas-lista" role="tabpanel" aria-labelledby={`propostas-visao-${visao}`} className={styles.conteudo}>
-      {vazio ?? (visao === "cards" ? <CardsDasPropostas propostas={filtradas} resumos={resumos} hoje={hoje} destaque={destaque} aoAbrir={setAberta} /> : <div className={`lista-negocios ${estilosLista.lista} ${styles.lista}`}>
-        <ShellCard className="table-card lista-negocios-card">
-          <div className={`${estilosLista.rolagemTabela} ${styles.rolagem}`} role="region" aria-label={`Propostas: ${quantasPropostas(filtradas.length).toLowerCase()}`}>
-            <ShellTable caption="Propostas de energia solar">
-              <thead><tr>
-                <th scope="col">Projeto</th><th scope="col">Lead ou cliente</th><th scope="col">Potência</th><th scope="col">Valor</th>
-                <th scope="col">Versão</th><th scope="col">Estado</th><th scope="col">Próxima ação</th><th scope="col">Ações</th>
-              </tr></thead>
-              <tbody>{filtradas.map((p, indice) => {
-                const { potenciaKwp, valor } = resumos.get(p.id)!;
-                const acao = quandoDaAcao(p, hoje);
-                return <tr key={p.id} data-proposta={p.id} data-selected={destaque === p.id || undefined} className={estilosLancamentos.entra} style={{ "--i": indice } as CSSProperties}
-                  onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a")) setAberta(p.id); }}>
-                  <td data-l="Projeto"><div className={estilosLista.oportunidade}>
-                    <span className={estilosLista.iconeOportunidade} aria-hidden="true"><Sun size={16} /></span>
-                    <div className="celula-lead-bloco">
-                      <button type="button" className={`lead-nome ${estilosLista.titulo}`} onClick={() => setAberta(p.id)}>{p.projeto}</button>
-                      <span className={estilosLista.codigo}>{p.codigo} · {p.cidade}</span>
-                    </div>
-                  </div></td>
-                  <td data-l="Lead ou cliente"><div className={estilosNotas.quem}><strong title={p.lead.nome}>{p.lead.nome}</strong><EmpresaComPonto empresa={p.empresa} /></div></td>
-                  <td data-l="Potência"><span className={styles.numero}>{potenciaLegivel(potenciaKwp)}</span></td>
-                  <td data-l="Valor"><div className={estilosLista.valor}><strong>{formatarReais(valor, true)}</strong></div></td>
-                  <td data-l="Versão"><span className={styles.versao} title={`${p.versoes.length} ${p.versoes.length === 1 ? "versão" : "versões"}; a vigente é a v${p.vigente}`}>v{p.vigente}</span></td>
-                  <td data-l="Estado"><div className={styles.estadoDaLinha}><SeloDoEstado estado={p.estado} /><small>{ROTULO_DA_ETAPA_DO_LEAD[p.lead.etapa]}</small></div></td>
-                  <td data-l="Próxima ação">{acao
-                    ? <div className={styles.acaoDaLinha}><span title={p.proximaAcao!.descricao}>{p.proximaAcao!.descricao}</span><small className={acao.atrasada ? styles.atrasada : undefined}>{acao.texto}</small></div>
-                    : <span className={estilosNotas.semNada}>Sem próxima ação</span>}</td>
-                  <td><div className={estilosLista.acoesLinha}><Button variant="secondary" size="sm" iconOnly icon={<Eye size={14} />} aria-label={`Abrir a proposta ${p.codigo}`} onClick={() => setAberta(p.id)} /></div></td>
-                </tr>;
-              })}</tbody>
-            </ShellTable>
+    <section id="propostas-lista" role="tabpanel" aria-label="Propostas" style={{ display: "contents" }}>
+      {filtradas.length === 0
+        ? <div className={styles.vazio} role="status">
+          <span className={styles.vazioIcone} aria-hidden="true">{filtrado ? <Search size={26} {...ICONE} /> : <ClipboardList size={26} {...ICONE} />}</span>
+          <div className={styles.vazioTexto}>
+            <h3 className={styles.vazioTitulo}>{filtrado ? "Nenhum resultado" : "Nenhuma proposta"}</h3>
+            <p className={styles.vazioDescricao}>{filtrado ? "Tente outro nome ou remova os filtros." : "Crie a primeira proposta para um negócio."}</p>
           </div>
-        </ShellCard>
-      </div>)}
+          {filtrado
+            ? <button type="button" className={styles.limpar} onClick={limpar}><SlidersHorizontal size={16} {...ICONE} aria-hidden="true" />Limpar filtros</button>
+            : <button type="button" className={styles.novo} onClick={() => setEditor({ modo: "nova" })}><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Nova proposta</button>}
+        </div>
+        : <>
+          <CardsDasPropostas propostas={daPagina} resumos={resumos} destaque={destaque} aoAbrir={setAberta}
+            aoEditar={(id) => setEditor({ modo: "versao", id })} aoExcluir={(id) => setExcluindo(propostas.find((p) => p.id === id) ?? null)} />
+          <nav className={styles.paginacao} aria-label="Paginação das propostas">
+            <span className={styles.paginacaoTexto}>Mostrando {(paginaAtual - 1) * porPagina + 1}–{(paginaAtual - 1) * porPagina + daPagina.length} de {filtradas.length}</span>
+            <span className={styles.paginas}>
+              <button type="button" className={styles.passo} aria-label="Página anterior" disabled={paginaAtual <= 1} onClick={() => setPagina(paginaAtual - 1)}><ChevronLeft size={16} {...ICONE} aria-hidden="true" /></button>
+              <span className={styles.paginaAtual}>{paginaAtual} de {totalDePaginas}</span>
+              <button type="button" className={styles.passo} aria-label="Próxima página" disabled={paginaAtual >= totalDePaginas} onClick={() => setPagina(paginaAtual + 1)}><ChevronRight size={16} {...ICONE} aria-hidden="true" /></button>
+            </span>
+          </nav>
+        </>}
     </section>
 
     {propostaAberta ? <FichaDaProposta proposta={propostaAberta} hoje={hoje} aoFechar={() => setAberta(null)} aoEnviar={() => enviar(propostaAberta.id)}
       aoCriarVersao={() => { setEditor({ modo: "versao", id: propostaAberta.id }); }} /> : null}
-    {editor ? <NovaProposta editor={editor} hoje={hoje} propostas={propostas} leads={leads} cidades={exemplos.cidades} cotacoes={exemplos.cotacoes}
+    {editor ? <NovaProposta editor={editor} hoje={hoje} propostas={propostas} leads={leads} cidades={exemplos.cidades} cotacoes={exemplos.cotacoes} estoque={exemplos.estoque}
       aoCancelar={() => setEditor(null)} aoCriar={salvar} aoCriarVersao={salvarVersao} /> : null}
+    {excluindo ? <PopupDeConfirmacao titulo={`Excluir ${excluindo.codigo}?`} mensagem="A proposta e suas versões serão removidas. Essa ação não pode ser desfeita."
+      item={`${excluindo.projeto} · ${excluindo.codigo} · v${excluindo.vigente}`} detalheDoItem={`${formatarReais(resumos.get(excluindo.id)!.valor, true)} · ${ROTULO_DO_ESTADO[excluindo.estado]}`}
+      rotuloDaAcao="Excluir" rotuloDoVoltar="Cancelar" aoConfirmar={excluir} aoVoltar={() => setExcluindo(null)} /> : null}
+    {filtrando ? <ModalDeFiltrosDasPropostas filtros={filtros} responsaveis={responsaveis} aoFechar={() => setFiltrando(false)}
+      aoAplicar={(novos) => { setPagina(1); setFiltros(novos); setFiltrando(false); }} /> : null}
   </div>;
 }

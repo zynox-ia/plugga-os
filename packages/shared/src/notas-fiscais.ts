@@ -110,10 +110,19 @@ export const cancelarNotaSchema = z.object({ motivo }).strict();
 export type CancelarNota = z.infer<typeof cancelarNotaSchema>;
 
 /** `POST financeiro/notas-fiscais/:id/excluir`: só para a nota registrada por engano; some da lista e fica no histórico. */
-export const excluirNotaSchema = z.object({ motivo }).strict();
+export const MOTIVO_DA_NOTA_EXCLUIDA_SEM_MOTIVO = "Registrada por engano.";
+/** O motivo é opcional na exclusão (Figma 05H não pergunta): sem ele, grava "Registrada por engano.". */
+export const excluirNotaSchema = z.object({ motivo: motivo.optional() }).strict();
 export type ExcluirNota = z.infer<typeof excluirNotaSchema>;
 
 const inteiroDaQuery = (max: number) => z.coerce.number().int().min(0).max(max);
+
+export const situacoesDaListaDeNotas = ["todas", "sem_lancamento", "sem_arquivo", "canceladas"] as const;
+export const situacaoDaListaDeNotasSchema = z.enum(situacoesDaListaDeNotas);
+export type SituacaoDaListaDeNotas = z.infer<typeof situacaoDaListaDeNotasSchema>;
+export const colunasDaListaDeNotas = ["emissao", "numero", "valor"] as const;
+export const colunaDaListaDeNotasSchema = z.enum(colunasDaListaDeNotas);
+export type ColunaDaListaDeNotas = z.infer<typeof colunaDaListaDeNotasSchema>;
 
 /** `GET financeiro/notas-fiscais`: um lado por vez; `de` e `ate` são dias de emissão (inclusive). */
 export const listarNotasQuerySchema = z.object({
@@ -123,6 +132,10 @@ export const listarNotasQuerySchema = z.object({
   ate: diaDoCalendario.optional(),
   /** O número da nota ou o nome do cliente ou fornecedor. */
   busca: z.string().trim().max(100).optional(),
+  /** Todas, só as sem lançamento, só as sem arquivo ou só as canceladas (a viva e a cancelada ficam na lista; "todas" traz as duas). */
+  situacao: situacaoDaListaDeNotasSchema.default("todas"),
+  ordenar: colunaDaListaDeNotasSchema.default("emissao"),
+  ordem: z.enum(["asc", "desc"]).default("desc"),
   limite: inteiroDaQuery(LIMITE_MAXIMO_DA_LISTA_DE_NOTAS).pipe(z.number().min(1)).default(LIMITE_PADRAO_DA_LISTA_DE_NOTAS),
   deslocamento: inteiroDaQuery(1_000_000).default(0),
 }).strict().refine((q) => !q.de || !q.ate || q.de <= q.ate, { message: "O dia inicial não pode ser depois do final.", path: ["de"] });
@@ -161,6 +174,8 @@ export const lancamentoDaNotaSchema = z.object({
   vencimento: diaDoCalendario,
   etapa: etapaDeLancamentoSchema,
   cancelado: z.boolean(),
+  /** O nome da categoria do lançamento (a ficha da nota mostra); nulo se ele não tem. */
+  categoria: z.string().nullable(),
 });
 export type LancamentoDaNota = z.infer<typeof lancamentoDaNotaSchema>;
 
@@ -222,6 +237,8 @@ export const listaDasNotasSchema = z.object({
 export type ListaDasNotas = z.infer<typeof listaDasNotasSchema>;
 
 export const opcoesDasNotasSchema = z.object({
+  /** Os motivos de cancelamento já usados (do mais recente ao mais antigo, sem repetição): nada vem de fábrica, a equipe cria digitando. */
+  motivosDeCancelamento: z.array(z.string()),
   /** O que a busca (ou, nas saídas, a lista dos ativos) oferece para ESCOLHER: só o que casa com ela. */
   contrapartes: z.array(contraparteDaNotaSchema),
   /** O cliente ou fornecedor dos lançamentos oferecidos, só para a tela mostrar o nome ao partir do lançamento; não é resultado de busca. */
@@ -237,9 +254,18 @@ export const opcoesDasNotasSchema = z.object({
     vencimento: diaDoCalendario,
     etapa: etapaDeLancamentoSchema,
     notaNumero: z.string().nullable(),
+    /** O dia em que foi pago ou recebido (a janela Vincular diz "recebido em 16 dez"); nulo se ainda não foi. */
+    liquidadoEm: diaDoCalendario.nullable(),
   })),
 });
 export type OpcoesDasNotas = z.infer<typeof opcoesDasNotasSchema>;
+
+/** `POST financeiro/notas-fiscais/arquivos`: o zip dos arquivos das notas escolhidas (as sem arquivo ficam de fora). */
+export const baixarArquivosDasNotasSchema = z.object({
+  ids: z.array(uuid).min(1).max(200),
+  formato: z.enum(["todos", "pdf", "xml"]).default("todos"),
+}).strict();
+export type BaixarArquivosDasNotas = z.infer<typeof baixarArquivosDasNotasSchema>;
 
 // ---------------------------------------------------------------- arquivo
 

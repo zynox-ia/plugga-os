@@ -3,8 +3,9 @@
 import { rotulosDaEtapaDeCompra, type PedidoDeCompra } from "@plugga/shared";
 import { ArrowRight, Ban, CheckCircle2, Clock, FilePlus2, Paperclip, PlayCircle, Trophy, Truck, Undo2, UserRound, Wallet, Warehouse, type LucideIcon } from "lucide-react";
 
+import { horaDaPessoa } from "../../lib/fuso";
 import { COR_DA_ETAPA, diaCurto } from "../../lib/compras";
-import { atividadesDoPedido, atividadesPorDia, diaDoIso, diasUteisEntre, horaEmManaus, type IconeDaAtividade } from "../../lib/ficha-do-pedido";
+import { atividadesDoPedido, atividadesPorDia, diaDoIso, diasUteisEntre, type IconeDaAtividade } from "../../lib/ficha-do-pedido";
 import historico from "../pipelines/historico-do-lead.module.css";
 import styles from "./ficha-do-pedido.module.css";
 
@@ -51,7 +52,7 @@ export function LinhaDoTempoDoPedido({ pedido, hoje }: { pedido: PedidoDeCompra;
       </table>
     </div>
 
-    <div className={`${styles.barra} ${styles.barraSeparada}`}><div><h3>Atividade</h3><p>Quem fez o quê, com data e hora de Manaus.</p></div></div>
+    <div className={`${styles.barra} ${styles.barraSeparada}`}><div><h3>Atividade</h3><p>Quem fez o quê, com data e hora.</p></div></div>
     <section className={historico.historico} aria-label="Atividade do pedido">
       {dias.map((grupo) => <section key={grupo.dia} className={historico.historicoDia} aria-label={grupo.rotulo}>
         <h3 className={historico.historicoData}>{grupo.rotulo}</h3>
@@ -60,7 +61,7 @@ export function LinhaDoTempoDoPedido({ pedido, hoje }: { pedido: PedidoDeCompra;
             const Icone = ICONE[a.icone];
             return <li key={a.chave} className={historico.historicoEvento}>
               <span className={historico.historicoIcone} aria-hidden="true"><Icone size={16} /></span>
-              <time className={historico.historicoHora} dateTime={a.em}>{horaEmManaus(a.em)}</time>
+              <time className={historico.historicoHora} dateTime={a.em}>{horaDaPessoa(a.em)}</time>
               <div className={historico.historicoConteudo}>
                 <div className={historico.historicoLinha}>
                   <span className={historico.historicoAvatar} aria-hidden="true">{a.quem ? iniciais(a.quem) : <UserRound size={13} />}</span>

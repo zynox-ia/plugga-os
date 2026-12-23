@@ -1,0 +1,226 @@
+/* ==========================================================================
+   CRM · Clientes — abas Projetos (Figma 05C, 230:71905 / 230:72232) e Propostas
+   (05D, 230:73404 / 230:73731). Estilos compartilhados: cartão de resumo, selos,
+   lista de cartões, estados. Syne em tudo; 600 em títulos e valores, 400 em texto.
+   ========================================================================== */
+
+.aba {
+  --font-general-sans: var(--font-base);
+  --font-articulat: var(--font-base);
+  --font-roobert: var(--font-base);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  color: #003333;
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.aba :where(h2, h3, p, span, strong, a, button, small) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
+.aba :where(h2, h3, p) { margin: 0; }
+
+/* ---------- Cartão de resumo (Geração estimada / Valor proposto) ---------- */
+
+.resumo {
+  display: flex;
+  gap: 28px;
+  padding: 20px;
+  border: 1px solid #cadcdb;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 2px 4px rgba(0, 20, 20, 0.06);
+}
+
+.resumoTexto { display: flex; flex: 0 0 230px; flex-direction: column; gap: 12px; width: 230px; min-width: 0; }
+
+.titulo { display: flex; align-items: center; gap: 10px; }
+
+.tituloIcone {
+  display: grid;
+  flex: 0 0 32px;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: #007c5f;
+  background: #e0f6f1;
+}
+
+.tituloTexto { color: #003333; font-size: 14px; font-weight: 600; line-height: 16.8px; }
+
+.valor { display: flex; align-items: flex-end; gap: 6px; }
+.numero { color: #003333; font-size: 32px; font-weight: 600; line-height: 38.4px; white-space: nowrap; }
+
+.unidade { color: #596e6e; font-size: 14px; font-weight: 400; line-height: 16.8px; white-space: nowrap; }
+
+.dados { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+
+.info { display: flex; align-items: center; gap: 8px; min-width: 0; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.info svg { flex: 0 0 14px; }
+.info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Selo (Plugga/Selo 191:25458) ---------- */
+
+.selo {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: #03654d;
+  background: #edfaf5;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.4px;
+}
+
+.selo::before { flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: #00af88; content: ""; }
+.selo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.selo[data-tom="aviso"] { color: #8a5200; background: #fff5e5; }
+.selo[data-tom="aviso"]::before { background: #f5a524; }
+.selo[data-tom="neutro"] { color: #3f5555; background: #eef3f3; }
+.selo[data-tom="neutro"]::before { background: #8ea3a3; }
+
+/* ---------- Gráfico (área à direita do resumo) ---------- */
+
+.grafico { display: flex; flex: 1 1 0; flex-direction: column; gap: 10px; min-width: 0; }
+
+.graficoCabecalho { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.graficoTitulo { color: #003333; font-size: 13px; font-weight: 600; line-height: 15.6px; }
+
+/* ---------- Lista de cartões ---------- */
+
+.secao { display: flex; flex-direction: column; gap: 12px; }
+.secaoTitulo { color: #003333; font-size: 16px; font-weight: 600; line-height: 19.2px; }
+
+.lista.lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+
+.cartao {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #cadcdb;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 2px 4px rgba(0, 20, 20, 0.06);
+}
+
+.cartaoTopo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.cartaoIcone {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: #007c5f;
+  background: #e0f6f1;
+}
+
+/* Anel de progresso 56×56 (Figma "Anel · 60%"). */
+.anel { position: relative; display: grid; flex: 0 0 56px; place-items: center; width: 56px; height: 56px; }
+.anel svg { position: absolute; inset: 0; }
+.anel > span { position: relative; color: #003333; font-size: 13px; font-weight: 600; line-height: 15.6px; }
+
+.legendaMes { display: inline-flex; align-items: center; gap: 6px; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.legendaMes::before { width: 8px; height: 8px; border-radius: 50%; background: #00af88; content: ""; }
+
+.cartaoTexto { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cartaoNome { overflow: hidden; color: #003333; font-size: 15px; font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.cartaoSub { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; text-overflow: ellipsis; white-space: nowrap; }
+
+.divisor { height: 1px; margin: 0; border: 0; background: #e3eceb; }
+
+.informacoes { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+.verMais {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  color: #007c5f;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 15.6px;
+  text-decoration: none;
+  transition: color 140ms ease;
+}
+
+.verMais svg { transition: transform 160ms ease; }
+.verMais:hover { color: #005f48; }
+.verMais:hover svg { transform: translateX(2px); }
+.verMais:focus-visible { border-radius: 6px; outline: 2px solid #007c5f; outline-offset: 3px; }
+
+/* ---------- Estados: vazio, carregando, erro ---------- */
+
+.vazio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 36px 24px;
+  border: 1px dashed #cadcdb;
+  border-radius: 16px;
+  color: #8ea3a3;
+  text-align: center;
+}
+
+.secao:has(> .vazio) { flex: 1 0 auto; }
+.secao > .vazio { flex: 1 0 auto; justify-content: center; }
+.vazio strong { margin-top: 6px; color: #003333; font-size: 15px; font-weight: 600; line-height: 18px; }
+.vazio span { max-width: 380px; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+
+.esqueleto { height: 190px; border-radius: 16px; background: linear-gradient(90deg, #eef3f3 0%, #f7fbfb 50%, #eef3f3 100%); background-size: 200% 100%; animation: brilho 1.4s ease-in-out infinite; }
+.esqueletoResumo { height: 138px; }
+
+@keyframes brilho { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+@media (prefers-reduced-motion: reduce) { .esqueleto { animation: none; } }
+
+.aviso {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  color: #b42318;
+  background: #fdecea;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.6px;
+}
+
+.avisoNeutro { color: #596e6e; background: #eff9f9; }
+
+.avisoAcao {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid #cadcdb;
+  border-radius: 10px;
+  color: #003333;
+  background: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.avisoAcao:hover { background: #eff9f9; }
+.avisoAcao:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* ---------- Mobile (Figma 230:72232 / 230:73731) ---------- */
+
+@media (max-width: 640px) {
+  .resumo { flex-direction: column; gap: 16px; }
+  .resumoTexto { flex-basis: auto; width: auto; }
+  .legendaMes { display: none; }
+  .lista { grid-template-columns: 1fr; }
+}

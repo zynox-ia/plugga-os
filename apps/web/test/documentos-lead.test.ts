@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { LEAD_DOCUMENT_MAX_BYTES } from "@plugga/shared";
-import { enviarDocumentoDoLead, validarArquivoDocumento } from "../app/lib/documentos-lead.ts";
+import { enviarDocumentoDoLead, extensaoDeDocumentoAceita, FORMATOS_DOCUMENTO_LEGIVEL, validarArquivoDocumento } from "../app/lib/documentos-lead.ts";
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -55,4 +55,18 @@ it("não aceita metadados incompletos nem documentos de outro lead como sucesso"
 it("falha de rede orienta conferir a lista antes de repetir o envio", async () => {
   globalThis.fetch = async () => { throw new TypeError("Failed to fetch"); };
   await assert.rejects(enviarDocumentoDoLead(dealId, arquivo(), "proposta"), /confira a lista/i);
+});
+
+it("envio tem prazo: se o servidor não responder, a tela recebe erro em vez de ficar em Enviando", async () => {
+  globalThis.fetch = async (_url, init) => {
+    assert.ok(init?.signal instanceof AbortSignal);
+    throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+  };
+  await assert.rejects(enviarDocumentoDoLead(dealId, arquivo(), "proposta"), /demorou.*confira a lista/i);
+});
+
+it("o texto do envio e o filtro de arquivo cobrem tudo que a API aceita", () => {
+  assert.equal(FORMATOS_DOCUMENTO_LEGIVEL, "PDF, JPG, PNG, DOCX ou XLSX");
+  for (const nome of ["a.pdf", "b.JPG", "c.jpeg", "d.png", "e.docx", "f.xlsx"]) assert.equal(extensaoDeDocumentoAceita(nome), true, nome);
+  for (const nome of ["a.txt", "b.doc", "c.pdf.exe"]) assert.equal(extensaoDeDocumentoAceita(nome), false, nome);
 });

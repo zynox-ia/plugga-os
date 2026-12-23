@@ -1,0 +1,13 @@
+/* Financeiro · Conciliação — Desfazer conciliação (Figma 04F: pop-up 380:342361 no desktop e 380:342400 no celular). Só a falha da API; o resto é do pop-up padrão. */
+
+.erro {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #b42318;
+  background: #fdecea;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.6px;
+  text-align: center;
+}

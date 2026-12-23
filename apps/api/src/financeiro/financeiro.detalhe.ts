@@ -1,4 +1,4 @@
-import type { EventoDoLancamento, TipoDeAnexo } from "@plugga/shared";
+import { rotulosDaBaixa, type EventoDoLancamento, type TipoDeAnexo, type TipoDeBaixa } from "@plugga/shared";
 
 import { diaEmManaus } from "../compras/dias-uteis";
 
@@ -27,6 +27,20 @@ export function nomePadronizadoDoComprovante(d: { dia: Date; codigo: string; fav
 type Pessoa = { id: string; name: string } | null;
 const pessoa = (u: Pessoa) => (u ? { id: u.id, nome: u.name } : null);
 
+export type BaixaDaLinhaDoTempo = {
+  id: string;
+  tipo: TipoDeBaixa;
+  valor: { toFixed(n: number): string };
+  motivo: string | null;
+  recebimentoId: string | null;
+  corrigeId: string | null;
+  registradaEm: Date;
+  registradaPor: Pessoa;
+  estornadaEm: Date | null;
+  estornadaPor: Pessoa;
+  estornoMotivo: string | null;
+};
+
 export type MarcosDoLancamento = {
   tipo: "saida" | "entrada";
   createdAt: Date;
@@ -43,9 +57,7 @@ export type MarcosDoLancamento = {
   enviadoPor: Pessoa;
   pagamentoRegistradoEm: Date | null;
   pagamentoRegistradoPor: Pessoa;
-  recebimentoRegistradoEm: Date | null;
-  recebimentoRegistradoPor: Pessoa;
-  valorRecebido: { toFixed(n: number): string } | null;
+  baixas: BaixaDaLinhaDoTempo[];
   conciliadoEm: Date | null;
   conciliadoPor: Pessoa;
   canceladoEm: Date | null;
@@ -108,7 +120,17 @@ export function linhaDoTempo(l: MarcosDoLancamento, historico: ItemDoHistorico[]
   marco("boleto_registrado", l.boletoRegistradoEm, l.boletoRegistradoPor, "Boleto gerado");
   marco("enviado", l.enviadoEm, l.enviadoPor, `Enviada ao cliente por ${l.envioCanal ?? "contato"}`);
   marco("pago", l.pagamentoRegistradoEm, l.pagamentoRegistradoPor, "Pagamento registrado");
-  marco("recebido", l.recebimentoRegistradoEm, l.recebimentoRegistradoPor, l.valorRecebido ? `Recebido ${emReais(l.valorRecebido.toFixed(2))}` : "Recebido");
+  // A correção de um recebimento já conta "de X para Y" no histórico: o par estornado e refeito não repete.
+  const corrigidas = new Set(l.baixas.map((b) => b.corrigeId));
+  const estornadas = new Set(l.baixas.filter((b) => b.estornadaEm).map((b) => b.id));
+  for (const b of l.baixas) {
+    const valor = emReais(b.valor.toFixed(2));
+    if (b.tipo !== "recebimento") marco(b.tipo, b.registradaEm, b.registradaPor, `${rotulosDaBaixa[b.tipo]} de ${valor}`, b.motivo);
+    else if (!b.corrigeId) marco("recebido", b.registradaEm, b.registradaPor, `Recebido ${valor}`);
+    // A diferença sai junto do recebimento dela: um item só.
+    const junto = b.recebimentoId !== null && estornadas.has(b.recebimentoId);
+    if (!corrigidas.has(b.id) && !junto) marco("baixa_estornada", b.estornadaEm, b.estornadaPor, `${rotulosDaBaixa[b.tipo]} de ${valor} estornado`, b.estornoMotivo);
+  }
   marco("conciliado", l.conciliadoEm, l.conciliadoPor, "Conciliado com o extrato");
   marco("cancelado", l.canceladoEm, l.canceladoPor, "Cancelado", l.cancelamentoMotivo);
   for (const h of historico) {

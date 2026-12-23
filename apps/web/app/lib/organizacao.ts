@@ -105,6 +105,8 @@ export const DEPARTAMENTOS: Departamento[] = [
       { id: "crm.clientes", label: "Clientes", rota: "/clientes", status: "pronto" },
       { id: "crm.propostas", label: "Propostas", ...itemDasPropostas() },
       { id: "crm.contratos", label: "Contratos", rota: "/comercial/contratos", status: "parcial" },
+      // Voltou ao menu em 20/12/2026 (André); abre com o mesmo acesso de Pipelines.
+      { label: "Atividades", rota: "/comercial/atividades", status: "parcial", telas: ["crm.pipelines"] },
     ],
   },
   {
@@ -151,10 +153,9 @@ export const DEPARTAMENTOS: Departamento[] = [
     // Tarefas abre com qualquer tela do Financeiro; Notas fiscais é a tela
     // Fiscal; Centro de custo e Relatórios têm tela própria (PLU-362, PLU-360).
     processos: [
-      { label: "Visão geral", telas: TELAS_DOS_LANCAMENTOS, rota: "/financeiro/visao-geral", status: "parcial" as const },
+      { label: "Visão geral", telas: telasPorDepartamento.financeiro, rota: "/financeiro/visao-geral", status: "parcial" as const },
       { label: "Lançamentos", telas: TELAS_DOS_LANCAMENTOS, rota: "/financeiro/lancamentos", status: "parcial" as const },
-      // As antigas "Rotinas do dia": a tela compartilhada de Tarefas (PLU-340).
-      { label: "Tarefas", telas: telasPorDepartamento.financeiro, rota: "/financeiro/tarefas", status: "parcial" as const },
+      // Tarefas saiu do menu (decisão do André, 21/12/2026): abre pelo botão "Tarefas" da Visão geral.
       // A API da conciliação já existe (PLU-339); a tela lê o extrato e os pares.
       { id: "financeiro.conciliacao", label: "Conciliação", rota: "/financeiro/conciliacao", status: "parcial" as const },
       // Notas fiscais (PLU-361): a tela Fiscal.
@@ -254,38 +255,38 @@ export const FERRAMENTAS: Processo[] = [
 
 /**
  * Telas que existem mas não têm item no menu. Ficam aqui só para o título do
- * topo e o destaque de rota as resolverem: Atividades saiu do CRM no sitemap
- * aprovado em 25/10/2026, e `/comercial/atividades` continua acessível por URL.
+ * topo e o destaque de rota as resolverem.
  */
 export const ROTAS_FORA_DO_MENU: Processo[] = [
-  { label: "Atividades", rota: "/comercial/atividades", status: "parcial" },
   { label: "Documentos", rota: "/documentos", status: "parcial" },
+  // Tarefas do Financeiro saiu do menu (21/12/2026): abre pelo botão da Visão geral, que fica marcada no menu.
+  { label: "Tarefas", rota: "/financeiro/tarefas", status: "parcial" },
 ];
 
 /** Como cada papel aparece na tela. */
 export const ROTULO_DO_PAPEL: Record<PapelDaEquipe, string> = {
   desenvolvedor: "Desenvolvedor",
-  admin: "Admin",
-  gerente: "Gerente",
-  membro: "Membro",
+  admin: "Administrador",
+  gerente: "Gestor",
+  membro: "Colaborador",
+  leitura: "Leitura",
 };
 
 /** Degraus da escada, do menor para o maior. */
-const DEGRAUS: readonly PapelDaEquipe[] = ["membro", "gerente", "admin", "desenvolvedor"];
+const DEGRAUS: readonly PapelDaEquipe[] = ["leitura", "membro", "gerente", "admin", "desenvolvedor"];
 
 /**
  * Configurações: o que se ajusta uma vez, não o que se usa todo dia. Entra
  * como **um** item no rodapé da barra, abrindo uma página com as seções
  * abaixo. `minimo` é o menor papel que enxerga a seção: o gerente vê Equipe
- * (só do próprio departamento), o admin vê o que faz a plataforma funcionar e
- * o desenvolvedor vê também as telas técnicas. A entrada em si aparece sempre:
+ * (só do próprio departamento). A entrada em si aparece sempre:
  * esconder o menu inteiro faz quem não tem acesso procurar onde não existe.
  */
 export type SecaoConfiguracao = Omit<Processo, "id"> & {
   descricao: string;
   minimo: PapelDaEquipe;
   /** Marca a seção que tem tela própria dentro de Configurações. */
-  id?: "perfil" | "seguranca" | "notificacoes" | "equipe" | "integracoes" | "desenvolvedor";
+  id: "perfil" | "seguranca" | "notificacoes" | "equipe" | "integracoes";
 };
 
 export const CONFIGURACOES: SecaoConfiguracao[] = [
@@ -312,7 +313,7 @@ export const CONFIGURACOES: SecaoConfiguracao[] = [
   },
   {
     id: "equipe",
-    label: "Equipe e Acessos",
+    label: "Equipe",
     descricao:
       "Quem entra e o que alcança: membro ou gerente por departamento, admin ou desenvolvedor na plataforma.",
     status: "pronto",
@@ -326,13 +327,6 @@ export const CONFIGURACOES: SecaoConfiguracao[] = [
     status: "pronto",
     minimo: "membro",
   },
-  {
-    id: "desenvolvedor",
-    label: "Desenvolvedor",
-    descricao: "Integra\u00e7\u00f5es da plataforma e execu\u00e7\u00f5es dos jobs.",
-    status: "pronto",
-    minimo: "desenvolvedor",
-  },
 ];
 
 /**
@@ -343,7 +337,6 @@ export function configuracoesParaAcesso(acesso: Acesso): SecaoConfiguracao[] {
   const degrau = DEGRAUS.indexOf(papelDoAcesso(acesso));
   return CONFIGURACOES.filter((secao) =>
     degrau >= DEGRAUS.indexOf(secao.minimo)
-    && (secao.id !== "desenvolvedor" || acesso.plataforma === "desenvolvedor")
     && (!secao.rota || podeAbrirPagina(acesso, secao.rota)),
   );
 }

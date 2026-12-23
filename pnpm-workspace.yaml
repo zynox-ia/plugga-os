@@ -17,7 +17,10 @@ overrides:
   # GHSA-3g3m-2fjr-6pw4 (glob) e GHSA-g3hv-75wg-m249 (minimatch): só as faixas
   # vulneráveis sobem; o minimatch 3 do eslint fica fora da faixa e não muda.
   'glob@>=9.0.0 <=14.0.1': 14.0.3
-  'minimatch@>=7.0.0 <11.0.1': 11.0.3
+  # GHSA-cf2h-pxjq-68xw e os seguintes (minimatch 11 até 11.0.9): a mesma faixa sobe para o 11 corrigido.
+  'minimatch@>=7.0.0 <11.0.21': 11.0.21
+  # GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh e GHSA-w3gc-668g-rf8f (cross-spawn no Windows), corrigidos em 7.1.1.
+  cross-spawn@7: 7.1.2
   lodash: 4.18.1
   js-yaml: 4.3.2
   multer: 2.5.0
@@ -59,3 +62,6 @@ onlyBuiltDependencies:
   - esbuild
   - prisma
   - sharp
+
+minimumReleaseAgeExclude:
+  - minimatch@11.0.21

@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   caiNoDia,
   concluirOcorrenciaSchema,
+  criarTarefaDoFinanceiroSchema,
   criarTarefaSchema,
   ehDiaUtilDaTarefa,
   listarTarefasQuerySchema,
@@ -50,6 +51,17 @@ describe("criarTarefaSchema", () => {
     assert.equal(criarTarefaSchema.safeParse({ ...base, tipo: "unica", regra: { recorrencia: "dia_util" }, data: "2026-11-30" }).success, false);
   });
 
+  it("no Financeiro a tarefa não pede resultado nem evidência; nos outros departamentos o schema segue pedindo", () => {
+    const sem = { titulo: "Conferir o caixa", empresa: "waze", responsavelId: RESP, horarioLimite: "12:00", tipo: "unica", data: "2026-11-30" };
+    const doFinanceiro = criarTarefaDoFinanceiroSchema.safeParse(sem);
+    assert.equal(doFinanceiro.success, true);
+    assert.equal(doFinanceiro.success && doFinanceiro.data.exigeEvidencia, false);
+    assert.equal(doFinanceiro.success && doFinanceiro.data.exigeResultado, false);
+    assert.equal(criarTarefaDoFinanceiroSchema.safeParse({ ...sem, substitutoId: RESP }).success, false);
+    assert.equal(criarTarefaSchema.safeParse(sem).success, false);
+    assert.equal(criarTarefaSchema.safeParse({ ...sem, exigeEvidencia: false, exigeResultado: false }).success, false);
+  });
+
   it("exige evidência ou resultado, substituto diferente e regra válida", () => {
     assert.equal(criarTarefaSchema.safeParse({ ...base, exigeEvidencia: false, tipo: "unica", data: "2026-11-30" }).success, false);
     assert.equal(criarTarefaSchema.safeParse({ ...base, substitutoId: RESP, tipo: "unica", data: "2026-11-30" }).success, false);
@@ -67,5 +79,45 @@ describe("consultas e conclusão", () => {
     assert.deepEqual(concluirOcorrenciaSchema.parse({ checklist: "0, 2" }).checklist, [0, 2]);
     assert.deepEqual(concluirOcorrenciaSchema.parse({ checklist: "" }).checklist, []);
     assert.equal(concluirOcorrenciaSchema.parse({ resultado: "  " }).resultado, null);
+  });
+});
+
+describe("quadro de 4 colunas e semanas (Figma 01F)", async () => {
+  const { colunaDoQuadroDeTarefas, semanaPermitida, checklistCabe, salvarChecklistSchema, listarTarefasQuerySchema: consulta, encerrarTarefaSchema, encerrarTarefaDoFinanceiroSchema } = await import("../dist/tarefas.js");
+
+  it("concluída e atrasada são o que a situação diz; no prazo, Em andamento só com item marcado", () => {
+    assert.equal(colunaDoQuadroDeTarefas({ situacao: "concluida", checklistFeito: [0, 1] }), "concluidas");
+    assert.equal(colunaDoQuadroDeTarefas({ situacao: "atrasada", checklistFeito: [0] }), "atrasadas");
+    assert.equal(colunaDoQuadroDeTarefas({ situacao: "no_prazo", checklistFeito: [] }), "a_fazer");
+    assert.equal(colunaDoQuadroDeTarefas({ situacao: "vence_hoje", checklistFeito: [] }), "a_fazer");
+    assert.equal(colunaDoQuadroDeTarefas({ situacao: "vence_hoje", checklistFeito: [1] }), "em_andamento");
+    // Desmarcar tudo volta para A fazer.
+    assert.equal(colunaDoQuadroDeTarefas({ situacao: "vence_hoje", checklistFeito: [] }), "a_fazer");
+  });
+
+  it("até 4 semanas à frente da atual; o passado vale", () => {
+    const hoje = "2026-12-21"; // segunda
+    assert.equal(semanaPermitida("2026-12-21", hoje), true);
+    assert.equal(semanaPermitida("2027-01-24", hoje), true); // domingo da 4ª semana à frente
+    assert.equal(semanaPermitida("2027-01-25", hoje), false);
+    assert.equal(semanaPermitida("2026-01-05", hoje), true);
+  });
+
+  it("o checklist salvo cabe nas instruções, sem repetir", () => {
+    assert.equal(checklistCabe([0, 2], 3), true);
+    assert.equal(checklistCabe([3], 3), false);
+    assert.equal(salvarChecklistSchema.safeParse({ feitos: [0, 1] }).success, true);
+    assert.equal(salvarChecklistSchema.safeParse({ feitos: [] }).success, true);
+    assert.equal(salvarChecklistSchema.safeParse({ feitos: [1, 1] }).success, false);
+    assert.equal(salvarChecklistSchema.safeParse({ feitos: [-1] }).success, false);
+  });
+
+  it("a lista aceita a semana pedida e o encerramento não pede motivo", () => {
+    assert.equal(consulta.safeParse({ semana: "2026-12-28" }).success, true);
+    assert.equal(consulta.safeParse({ semana: "amanhã" }).success, false);
+    assert.equal(encerrarTarefaDoFinanceiroSchema.safeParse({}).success, true);
+    assert.equal(encerrarTarefaDoFinanceiroSchema.safeParse({ motivo: "x" }).success, true);
+    // A Engenharia e a Energia seguem pedindo o motivo.
+    assert.equal(encerrarTarefaSchema.safeParse({}).success, false);
   });
 });

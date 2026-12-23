@@ -47,7 +47,7 @@ async function criarPipeline(page: Page, nome: string): Promise<void> {
 }
 
 test.describe("Negócios no quadro do pipeline (PLU-271)", () => {
-  test("cria lead sem cliente, muda de etapa, perde com revisita e só exclui a etapa com destino", async ({ page }) => {
+  test("cria lead sem cliente, muda de etapa, perde sem data de revisita e só exclui a etapa com destino", async ({ page }) => {
     const marca = Date.now();
     const pipeline = `Negócios E2E ${marca}`;
     const titulo = `Hotel E2E ${marca} — usina 120 kWp`;
@@ -59,7 +59,8 @@ test.describe("Negócios no quadro do pipeline (PLU-271)", () => {
     const novo = page.getByRole("dialog", { name: "Novo lead", exact: true });
     await expect(novo.getByRole("combobox", { name: /^Etapa inicial/ })).toContainText("Qualificação");
     await novo.getByLabel(/^Nome do lead \/ Razão Social( \*| \(obrigatório\))$/).fill(titulo);
-    await novo.getByLabel("Telefone / WhatsApp", { exact: true }).fill("(92) 99999-0003");
+    // Telefone próprio da execução: um repetido abre o aviso de Possível duplicidade antes de cadastrar.
+    await novo.getByLabel("Telefone / WhatsApp", { exact: true }).fill(`(92) 9${String(marca).slice(-8, -4)}-${String(marca).slice(-4)}`);
     const cadastro = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/leads" && response.request().method() === "POST");
     await novo.getByRole("button", { name: "Cadastrar lead" }).click();
     const respostaCadastro = await cadastro;
@@ -75,13 +76,20 @@ test.describe("Negócios no quadro do pipeline (PLU-271)", () => {
     expect(viewportOriginal).not.toBeNull();
     // Mantém a barra lateral visível para o recorte do quadro ocorrer dentro da janela.
     await page.setViewportSize({ width: 840, height: viewportOriginal!.height });
-    const quadroColunas = page.getByRole("region", { name: `Negócios do pipeline ${pipeline}` }).locator(".quadro-colunas");
+    const quadroColunas = page.getByRole("region", { name: `Negócios do pipeline ${pipeline}` }).locator("[data-quadro-colunas]");
+    // As colunas do quadro têm 260 px fixos (Figma 01A): com o quadro largo o scroll máximo não chega a recortar o botão.
+    // Estreitar o quadro força o recorte sem mudar a regra testada (o menu fecha quando o botão sai do quadro).
+    await quadroColunas.evaluate((quadro) => {
+      quadro.style.maxWidth = "240px";
+      // Sem o encaixe por coluna, o scroll para exatamente onde o botão fica recortado, ainda dentro da janela.
+      quadro.style.scrollSnapType = "none";
+    });
     const botaoAcoes = card.getByRole("button", { name: `Ações de ${titulo}` });
     await botaoAcoes.click();
     const menuAcoes = page.getByRole("menu", { name: `Ações de ${titulo}` });
     await expect(menuAcoes).toBeVisible();
     const distanciaParaRecortar = await botaoAcoes.evaluate((botao) => {
-      const quadro = botao.closest(".quadro-colunas");
+      const quadro = botao.closest("[data-quadro-colunas]");
       if (!quadro) throw new Error("O botão de ações precisa estar dentro do quadro Kanban.");
       return botao.getBoundingClientRect().right - quadro.getBoundingClientRect().left + 1;
     });
@@ -90,7 +98,7 @@ test.describe("Negócios no quadro do pipeline (PLU-271)", () => {
     }, distanciaParaRecortar);
     await expect.poll(() => botaoAcoes.evaluate((botao) => {
       const botaoRect = botao.getBoundingClientRect();
-      const quadroRect = botao.closest(".quadro-colunas")!.getBoundingClientRect();
+      const quadroRect = botao.closest("[data-quadro-colunas]")!.getBoundingClientRect();
       const aindaNaJanela = botaoRect.right > 0 && botaoRect.left < window.innerWidth;
       const recortadoPeloQuadro = botaoRect.right <= quadroRect.left || botaoRect.left >= quadroRect.right;
       return aindaNaJanela && recortadoPeloQuadro;
@@ -99,6 +107,8 @@ test.describe("Negócios no quadro do pipeline (PLU-271)", () => {
     await expect(menuAcoes).toHaveCount(0);
     await quadroColunas.evaluate((quadro) => {
       quadro.scrollLeft = 0;
+      quadro.style.maxWidth = "";
+      quadro.style.scrollSnapType = "";
     });
     await page.setViewportSize(viewportOriginal!);
     await expect(botaoAcoes).toBeVisible();
@@ -109,23 +119,26 @@ test.describe("Negócios no quadro do pipeline (PLU-271)", () => {
       && response.request().method() === "POST"
       && response.status() === 200,
     );
-    await page.getByRole("menuitem", { name: "Proposta" }).click();
+    await page.getByRole("menuitem", { name: "Mover negócio" }).click();
+    // O pop-up sugere a etapa seguinte (Proposta); o destino é conferido antes de confirmar.
+    const mover = page.getByRole("dialog", { name: "Mover negócio" });
+    await expect(mover.getByRole("combobox", { name: "Destino" })).toContainText("Proposta");
+    await mover.getByRole("button", { name: "Confirmar mudança" }).click();
     await moverParaProposta;
     await expect(page.getByRole("region", { name: "Negócios em Proposta", exact: true }).getByRole("article", { name: `Lead ${titulo}`, exact: true })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
     await page.reload();
     await expect(page.getByRole("region", { name: "Negócios em Proposta", exact: true }).getByRole("article", { name: `Lead ${titulo}`, exact: true })).toBeVisible();
 
-    // Perder exige motivo; "Sem retorno / desistiu" exige a data de revisita.
+    // Perder exige só o motivo: mesmo "Sem retorno / desistiu" (que sugere revisita) não pede data.
     await card.getByRole("button", { name: `Ações de ${titulo}` }).click();
-    await page.getByRole("menuitem", { name: "Perdido" }).click();
-    const perda = page.getByRole("dialog", { name: "Marcar como Perdido" });
-    await perda.getByRole("button", { name: "Confirmar Perdido" }).click();
+    await page.getByRole("menuitem", { name: "Marcar como perdido", exact: true }).click();
+    const perda = page.getByRole("dialog", { name: "Marcar como perdido" });
+    await perda.getByRole("button", { name: "Registrar perda" }).click();
     await expect(perda.getByRole("alert")).toHaveText("Escolha o motivo da perda.");
-    await perda.getByRole("radio", { name: /^Sem retorno \/ desistiu/ }).check();
-    await perda.getByRole("button", { name: "Confirmar Perdido" }).click();
-    await expect(perda.getByRole("alert")).toHaveText("Este motivo pede a data para revisitar.");
-    await perda.getByLabel(/^Revisitar em( \*| \(obrigatório\))$/).fill("2099-01-10");
-    await perda.getByRole("button", { name: "Confirmar Perdido" }).click();
+    await perda.getByRole("combobox", { name: "Motivo" }).click();
+    await page.getByRole("option", { name: /^Sem retorno \/ desistiu/ }).click();
+    await expect(perda.getByLabel("Revisitar em", { exact: true })).toHaveCount(0);
+    await perda.getByRole("button", { name: "Registrar perda" }).click();
     await expect(card).toHaveCount(0, { timeout: MUTATION_TIMEOUT_MS });
 
     // Na Lista, com os perdidos, o negócio aparece com a situação.
@@ -141,13 +154,13 @@ test.describe("Negócios no quadro do pipeline (PLU-271)", () => {
     await page.getByRole("button", { name: "Configurar pipelines" }).click();
     const config = page.getByRole("dialog", { name: "Configurar pipelines" });
     await config.getByRole("tab", { name: /Etapas/ }).click();
-    await config.getByRole("button", { name: "Excluir Proposta" }).click();
-    const exclusao = config.getByRole("group", { name: "Excluir Proposta" });
+    // Figma 02B: excluir fica no menu da etapa e o destino é escolhido no pop-up de confirmação.
+    await config.getByRole("button", { name: "Ações de Proposta" }).click();
+    await page.getByRole("button", { name: "Excluir Proposta" }).click();
+    const exclusao = page.getByRole("dialog", { name: "Excluir Proposta" });
     await exclusao.getByLabel("Etapa de destino").selectOption({ label: "Negociação" });
     await exclusao.getByRole("button", { name: "Excluir e mover" }).click();
     await config.getByRole("button", { name: "Salvar alterações" }).click();
     await expect(config.getByRole("status").filter({ hasText: "Alterações salvas." })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
-    await config.getByRole("button", { name: "Arquivar" }).click();
-    await expect(config.getByText("Arquivado", { exact: true })).toBeVisible({ timeout: MUTATION_TIMEOUT_MS });
   });
 });

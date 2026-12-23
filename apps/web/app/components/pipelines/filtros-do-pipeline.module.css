@@ -1,0 +1,278 @@
+/* ==========================================================================
+   CRM / 01 · Pipelines · Filtros do funil
+   Desktop 245:100428 (modal 317:256783, 512 px) · Mobile 245:100518 (folha 317:256916, 358 px)
+   Tipografia Syne: 600 em título, rótulos e botões; 400 em valores. Sem síntese de peso.
+   ========================================================================== */
+
+.dialogo:global(.modal) {
+  --font-general-sans: var(--font-base);
+  --font-articulat: var(--font-base);
+  --font-roobert: var(--font-base);
+  width: min(512px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 0;
+  border-radius: 28px;
+  background: #ffffff;
+  color: #003333;
+  box-shadow: 0 24px 64px rgba(0, 20, 20, 0.22);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+  overflow: hidden;
+}
+
+.dialogo:global(.modal)::backdrop {
+  background: rgba(0, 51, 51, 0.32);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.dialogo > :global(.modal-conteudo) { max-height: calc(100dvh - 32px); overflow-y: auto; }
+.dialogo :where(h2, p, label, span, button, input) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
+.dialogo h2, .dialogo p { margin: 0; }
+
+.folha { display: flex; flex-direction: column; }
+.alca { display: none; }
+
+/* ---------- Cabeçalho (317:256784) ---------- */
+
+.cabecalho {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 22px 24px 18px;
+}
+
+.icone {
+  display: inline-flex;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: #e0f6f1;
+  color: #005151;
+}
+
+.titulo { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
+
+.titulo h2 {
+  color: #003333;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 29px;
+}
+
+.titulo p {
+  overflow: hidden;
+  color: #596e6e;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.7px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fechar {
+  display: inline-flex;
+  flex: 0 0 40px;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.62);
+  color: #003333;
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.fechar:hover { background: #edf6f5; }
+.fechar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* ---------- Corpo (317:256791): pares de campos de 225 px, 14 px entre eles ---------- */
+
+.corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 24px 24px;
+}
+
+.par { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.campo { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+.rotulo {
+  color: #003333;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* Campo 46:309: caixa de 46 px, borda #AFC2C2, canto 12, padding 12 16, ícone 20. */
+.caixa {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 46px;
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid #afc2c2;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #596e6e;
+  font-family: var(--font-base), sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.caixa:hover { border-color: #8ca6a6; }
+.caixa:focus-visible { border-color: #00af88; box-shadow: 0 0 0 3px rgba(0, 175, 136, 0.16); outline: 0; }
+.caixa svg { flex: 0 0 20px; }
+
+.valor {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: #003333;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seta { transition: transform 160ms ease; }
+.caixa[data-state="open"] .seta { transform: rotate(180deg); }
+
+/* Lista de opções: mesmo menu do design system (Plugga/Menu de ações). */
+.lista {
+  z-index: 80;
+  box-sizing: border-box;
+  width: var(--radix-select-trigger-width);
+  min-width: 180px;
+  max-height: min(280px, var(--radix-select-content-available-height));
+  overflow: hidden;
+  padding: 8px;
+  border: 1px solid #cadcdb;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 12px 16px rgba(0, 20, 20, 0.18);
+  color: #003333;
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+}
+
+.lista > div { max-height: inherit; }
+
+.item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.6px;
+  cursor: pointer;
+  outline: 0;
+  user-select: none;
+}
+
+.item[data-highlighted] { background: rgba(0, 175, 136, 0.08); }
+.itemIcone { display: inline-flex; flex: none; color: #596e6e; }
+.marca { display: inline-flex; flex: none; margin-left: auto; color: #007c5f; }
+
+/* ---------- Rodapé (317:256812) ---------- */
+
+.rodape {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 24px 20px;
+}
+
+.limpar {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 36px;
+  margin: 0 0 0 -8px;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #007c5f;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.limpar:hover { background: rgba(0, 124, 95, 0.08); }
+.limpar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.aplicar {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  margin: 0;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%);
+  box-shadow: 0 4px 12px rgba(0, 20, 20, 0.1);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.aplicar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #003333 0%, #00af88 100%);
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.aplicar:hover::before { opacity: 1; }
+.aplicar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* ---------- Celular: folha de 358 px com alça, campos em coluna (317:256916) ---------- */
+
+@media (max-width: 640px) {
+  .dialogo:global(.modal) { width: calc(100vw - 32px); border-radius: 24px; }
+  .alca { display: block; align-self: center; width: 40px; height: 4px; margin: 10px 0 4px; border-radius: 2px; background: #cadcdb; }
+  .cabecalho { gap: 12px; padding: 8px 16px 14px; }
+  .titulo h2 { font-size: 22px; line-height: 29px; }
+  .titulo p { font-size: 12px; }
+  .corpo { gap: 12px; padding: 4px 16px 16px; }
+  .par { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .rodape { padding: 12px 16px 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caixa, .seta, .fechar, .limpar, .aplicar::before { transition: none; }
+}

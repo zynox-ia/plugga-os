@@ -1,55 +1,51 @@
 /*
- * Previsão do funil: geometria da referência (Selvar) com cor e tipografia da Plugga.
- * Tipografia Plugga (Dashboard): General Sans, peso 500; valores 26px; títulos 16px;
- * apoio 11,5–12px em texto atenuado. Cores pelos tokens da Plugga.
+ * Previsão do pipeline · Figma 01D (196:44597 desktop, 197:45500 mobile).
+ * Syne 400 em texto e títulos; Zalando Sans Expanded 500 só nos valores.
+ * Cores da paleta: #003333 texto, #596E6E apoio, #CADCDB/#AFC2C2 linhas, #007C5F/#00AF88 série.
  */
 .pagina {
-  --pv-texto: var(--ui-text, #0f294a);
-  --pv-atenuado: rgba(15, 41, 74, 0.6);
-  --pv-linha: rgba(15, 41, 74, 0.1);
-  --pv-linha-forte: rgba(15, 41, 74, 0.22);
-  --pv-poco: rgba(15, 41, 74, 0.07);
-  --pv-primaria: #0070e0;
-  --pv-ambar: #f59e0b;
-  --pv-ceu: #00a3ff;
-  --pv-ardosia: #8a9bb0;
-  --pv-bom: #059669;
+  --font-general-sans: var(--font-base);
+  --font-articulat: var(--font-base);
+  --font-roobert: var(--font-base);
 
   display: grid;
   gap: 16px;
   min-width: 0;
-  padding: var(--space-md) 0 var(--space-xl);
-  color: var(--pv-texto);
-  font-family: var(--font-general-sans), "General Sans", sans-serif;
-  font-weight: 500;
+  color: #003333;
+  font-family: var(--font-base), sans-serif;
+  font-weight: 400;
+  font-synthesis: none;
 }
 
-/* Superfície: o cartão de vidro da Plugga, com o respiro da referência. */
+/* Superfície: vidro branco da Plugga (72% com borda branca 90%). */
 .cartao:global(.shell-card),
 .cartao:global(.shell-card):hover {
   min-width: 0;
   padding: 20px;
-  /* Vidro mais denso que o padrão: gráfico e listas precisam de leitura limpa. */
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.76) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: none;
 }
 
 /* ---------- Cabeçalho dos cartões ---------- */
 
-.cabecalho { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-.titulo { margin: 0; color: var(--pv-texto); font-size: 16px; font-weight: 500; letter-spacing: -0.01em; line-height: 1.25; }
-.subtitulo { margin: 3px 0 0; color: var(--pv-atenuado); font-size: 12px; font-weight: 400; line-height: 1.45; }
+.cabecalho { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.titulo { margin: 0; color: #003333; font-family: var(--font-base), sans-serif; font-size: 16px; font-weight: 400; letter-spacing: 0; line-height: 19.4px; }
+.subtitulo { margin: 3px 0 0; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.5px; }
 
-/* ---------- Cartões de cenário ---------- */
+/* ---------- Cenários ---------- */
 
 .cenarios { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-/* O hover do cartão não pode reaplicar o respiro: o botão interno já tem o seu. */
 .cenario:global(.shell-card),
 .cenario:global(.shell-card):hover { padding: 0; }
 .cenarioBotao {
   display: grid;
   gap: 6px;
   width: 100%;
-  padding: 16px 18px;
+  padding: 16px 18px 13.5px;
   border: 0;
   border-radius: inherit;
   color: inherit;
@@ -58,124 +54,126 @@
   text-align: left;
   cursor: pointer;
 }
-.cenarioBotao:focus-visible { outline: 2px solid var(--pv-primaria); outline-offset: 2px; }
+.cenarioBotao:focus-visible { outline: 2px solid #00af88; outline-offset: -2px; }
 .cenarioAtivo:global(.shell-card),
-.cenarioAtivo:global(.shell-card):hover { border-color: var(--pv-texto); box-shadow: 0 10px 30px -4px rgba(10, 25, 47, 0.08); }
-.cenarioRotulo { display: flex; align-items: center; justify-content: space-between; color: var(--pv-atenuado); font-size: 12px; font-weight: 500; }
-.cenarioRotulo i { flex: none; width: 18px; height: 18px; border: 1.5px solid var(--pv-linha-forte); border-radius: 50%; }
-.cenarioAtivo .cenarioRotulo i { border: 5px solid var(--pv-texto); }
-.cenarioValor { color: var(--pv-texto); font-size: 26px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cenarioNota { color: var(--pv-atenuado); font-size: 11.5px; font-weight: 400; }
+.cenarioAtivo:global(.shell-card):hover {
+  border-color: transparent;
+  background: linear-gradient(100deg, #0b4040 0%, #00cc9c 100%);
+  background-origin: border-box;
+  box-shadow: 0 12px 28px rgba(0, 51, 51, 0.18);
+}
+.cenarioTopo { display: flex; align-items: center; justify-content: space-between; }
+.cenarioRotulo { color: #596e6e; font-size: 13px; line-height: 15.7px; }
+.cenarioAtivo .cenarioRotulo { color: rgba(255, 255, 255, 0.78); }
+.opcao { position: relative; flex: none; width: 16px; height: 16px; border: 1px solid #cadcdb; border-radius: 50%; box-sizing: border-box; }
+.cenarioAtivo .opcao { border: 0; background: #ffffff; }
+.cenarioAtivo .opcao::after { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: #007c5f; }
+.cenarioLinha { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.cenarioValor { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 24px; font-weight: 500; letter-spacing: 0; line-height: 29px; white-space: nowrap; }
+.cenarioAtivo .cenarioValor { color: #ffffff; }
+.cenarioPercentual { display: none; color: #596e6e; font-size: 12px; line-height: 14.5px; white-space: nowrap; }
+.cenarioAtivo .cenarioPercentual { color: rgba(255, 255, 255, 0.78); }
+.cenarioNota { color: #596e6e; font-size: 12px; line-height: 14.5px; }
+.cenarioAtivo .cenarioNota { color: rgba(255, 255, 255, 0.78); }
 
-/* Barra de progresso (meter da referência). */
-.barra { display: block; height: 6px; overflow: hidden; border-radius: 99px; background: var(--pv-poco); }
-.barra > span { display: block; height: 100%; border-radius: inherit; background: var(--pv-primaria); }
-.barraAmbar > span { background: var(--pv-ambar); }
-.barraPrimaria > span { background: var(--pv-primaria); }
-.barraCeu > span { background: var(--pv-ceu); }
-.barraBoa > span { background: var(--pv-bom); }
+.barraMargem { display: block; padding-top: 6px; }
+.barra { display: block; height: 6px; overflow: hidden; border-radius: 3px; background: rgba(0, 124, 95, 0.12); }
+.barra > span { display: block; height: 100%; border-radius: inherit; }
+.barraEscura > span { background: #007c5f; }
+.barraClara > span { background: #00af88; }
+.cenarioAtivo .barra { background: rgba(0, 124, 95, 0.12); }
+.cenarioAtivo .barra > span { background: #ffffff; }
 
-/* ---------- Grade: gráfico (2/3) + sua projeção (1/3) ---------- */
+/* ---------- Gráfico e projeção ---------- */
 
-.gradePrincipal { display: grid; align-items: stretch; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 16px; }
-.cartaoGrafico .cabecalho { flex-wrap: wrap; }
+.gradePrincipal { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr) 370px; gap: 16px; }
+.cartaoGrafico:global(.shell-card),
+.cartaoProjecao:global(.shell-card) { display: flex; flex-direction: column; gap: 16px; height: 424px; box-sizing: border-box; }
 
-.legenda { display: flex; flex-wrap: wrap; gap: 14px; color: var(--pv-atenuado); font-size: 12px; font-weight: 500; }
+.legenda { display: flex; flex-wrap: wrap; gap: 14px; color: #596e6e; font-size: 12px; line-height: 14.5px; }
 .legenda span { display: inline-flex; align-items: center; gap: 6px; }
-.legenda i { display: inline-block; width: 10px; }
+.legenda i { display: inline-block; width: 12px; height: 3px; border-radius: 1.5px; }
 .chaveGanho,
-.chaveRealizada { height: 3px; border-radius: 2px; background: var(--pv-primaria); }
-.chaveProjecao { height: 0; border-top: 2px dashed var(--pv-ambar); }
-.chaveMeta { height: 0; border-top: 2px dashed var(--pv-ardosia); }
+.chaveRealizada { background: #007c5f; }
+.chaveProjecao { background: #00af88; }
+.chaveMeta { background: #9bb0af; }
 
-.grafico { position: relative; }
-.grafico svg { display: block; width: 100%; height: 290px; overflow: visible; }
-.grade { stroke: var(--pv-linha); stroke-width: 1; }
-.rotuloEixo { fill: var(--pv-atenuado); font-family: var(--font-general-sans), sans-serif; font-size: 11px; font-weight: 400; }
-.rotuloDataOculto { display: none; }
-.faixaProjecao { fill: color-mix(in srgb, var(--pv-ambar) 16%, transparent); }
-.linhaRealizada { fill: none; stroke: var(--pv-primaria); stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
-.linhaMeta { fill: none; stroke: var(--pv-ardosia); stroke-width: 1.5; stroke-dasharray: 4 5; }
-.linhaProjecao { fill: none; stroke: var(--pv-ambar); stroke-width: 2; stroke-dasharray: 6 6; stroke-linecap: round; stroke-linejoin: round; }
-.pontoRealizado { fill: var(--pv-primaria); stroke: #ffffff; stroke-width: 2; }
-.marcadorHoje { stroke: var(--pv-ambar); stroke-width: 1.5; }
-.rotuloHoje { fill: var(--pv-ambar); font-family: var(--font-general-sans), sans-serif; font-size: 11px; font-weight: 500; }
-.linhaHover { stroke: var(--pv-linha-forte); stroke-width: 1; }
-.pontoHover { fill: #ffffff; stroke: var(--pv-primaria); stroke-width: 2.5; }
-
-.tooltip { position: absolute; z-index: 1; display: grid; gap: 4px; min-width: 160px; padding: 10px 12px; border-radius: 12px; background: var(--pv-texto); color: #ffffff; box-shadow: 0 12px 32px -12px rgba(10, 25, 47, 0.45); font-size: 11.5px; font-weight: 400; pointer-events: none; transform: translate(-50%, -100%); }
-.tooltip strong { font-size: 12px; font-weight: 500; }
-.tooltip span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.tooltip i { flex: none; width: 10px; }
-.tooltip .chaveRealizada { background: #ffffff; }
+.grafico { position: relative; height: 290px; margin-top: 40px; }
+.grafico svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.grafico svg:focus-visible { outline: 2px solid #00af88; outline-offset: 4px; border-radius: 6px; }
+.grade { stroke: #cadcdb; stroke-width: 1; stroke-dasharray: 4 4; }
+.eixoBase { stroke: #cadcdb; stroke-width: 1; }
+.rotuloEixo { fill: #596e6e; font-family: var(--font-base), sans-serif; font-size: 11px; font-weight: 400; }
+.faixaProjecao { fill: rgba(0, 175, 136, 0.12); }
+.linhaRealizada { fill: none; stroke: #007c5f; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.linhaMeta { stroke: #9bb0af; stroke-width: 1.5; stroke-dasharray: 0.1 5; stroke-linecap: round; }
+.linhaProjecao { stroke: #00af88; stroke-width: 2.5; stroke-dasharray: 6 5; stroke-linecap: round; }
+.pontoRealizado { fill: #ffffff; stroke: #007c5f; stroke-width: 2; }
+.pontoProjecao { fill: #00af88; }
+.marcadorHoje { stroke: rgba(0, 51, 51, 0.3); stroke-width: 1; stroke-dasharray: 4 4; }
+.rotuloHoje { fill: #003333; font-family: var(--font-base), sans-serif; font-size: 11px; font-weight: 700; }
 
 /* ---------- Sua projeção ---------- */
 
-.cartaoProjecao { display: flex; flex-direction: column; }
-.minhaProjecao { display: grid; margin: 0 0 12px; }
-.minhaProjecao b { color: var(--pv-texto); font-size: 30px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.05; font-variant-numeric: tabular-nums; }
-.minhaProjecao small { margin-top: 4px; color: var(--pv-atenuado); font-size: 12px; font-weight: 400; }
+.minhaProjecao { display: grid; gap: 2px; margin: 0; }
+.minhaProjecao b { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 26px; font-weight: 500; letter-spacing: 0; line-height: 31.5px; }
+.minhaProjecao small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.5px; }
 
-.negocios { display: grid; gap: 2px; max-height: 300px; margin: 0 -8px; padding: 0 8px; overflow: auto; list-style: none; scrollbar-width: thin; scrollbar-color: var(--pv-linha-forte) transparent; }
-.negocio { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-radius: 12px; cursor: pointer; }
-.negocio:hover { background: var(--pv-poco); }
+.negocios {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+.negocios::-webkit-scrollbar { display: none; }
+.negocios > li { border-top: 1px solid #cadcdb; }
+.negocio { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 0; cursor: pointer; }
 .negocio input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
-.caixa { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--pv-linha-forte); border-radius: 7px; color: transparent; background: rgba(255, 255, 255, 0.6); transition: background-color .15s ease, border-color .15s ease; }
-.negocio input:checked + .caixa { border-color: var(--pv-primaria); color: #ffffff; background: var(--pv-primaria); }
-.negocio input:focus-visible + .caixa { outline: 2px solid var(--pv-primaria); outline-offset: 2px; }
-.negocioCorpo { display: grid; flex: 1; min-width: 0; line-height: 1.3; }
-.negocioCorpo b { overflow: hidden; color: var(--pv-texto); font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.negocioCorpo small { color: var(--pv-atenuado); font-size: 11.5px; font-weight: 400; }
-.negocioValor { color: var(--pv-texto); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.negocio input:not(:checked) ~ .negocioCorpo,
-.negocio input:not(:checked) ~ .negocioValor { opacity: 0.45; }
+.caixa { display: grid; flex: none; place-items: center; width: 14px; height: 14px; border: 1px solid #afc2c2; border-radius: 4px; box-sizing: border-box; color: transparent; background: #ffffff; transition: background-color 160ms ease, border-color 160ms ease; }
+.caixa svg { width: 10px; height: 10px; }
+.negocio input:checked + .caixa { border-color: #00af88; color: #ffffff; background: #00af88; }
+.negocio input:focus-visible + .caixa { outline: 2px solid #00af88; outline-offset: 2px; }
+.negocioCorpo { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.negocioCorpo b { overflow: hidden; color: #003333; font-size: 13px; font-weight: 400; line-height: 15.7px; text-overflow: ellipsis; white-space: nowrap; }
+.negocioCorpo small { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.5px; text-overflow: ellipsis; white-space: nowrap; }
+.negocioValor { flex: none; color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 13px; font-weight: 500; letter-spacing: 0; line-height: 15.7px; white-space: nowrap; }
 
-.vazio { margin: 0; color: var(--pv-atenuado); font-size: 12px; font-weight: 400; line-height: 1.5; }
-
-/* ---------- Por vendedor ---------- */
-
-.tabelaRolagem { overflow-x: auto; }
-.tabela { width: 100%; min-width: 680px; border-collapse: separate; border-spacing: 0; font-size: 13px; }
-.tabela th { padding: 0 12px 10px; border-bottom: 1px solid var(--pv-linha); color: var(--pv-atenuado); background: none; font-family: inherit; font-size: 12px; font-weight: 500; letter-spacing: 0; text-align: left; text-transform: none; white-space: nowrap; }
-.tabela td { padding: 12px; border-bottom: 1px solid var(--pv-linha); color: var(--pv-texto); font-weight: 500; vertical-align: middle; font-variant-numeric: tabular-nums; }
-.tabela th:first-child,
-.tabela td:first-child { padding-left: 4px; }
-.tabela tbody tr:last-child td { border-bottom: 0; }
-.tabela .direita { text-align: right; }
-.vendedor { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
-.vendedor b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.avatar { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--cor-avatar, var(--pv-primaria)); background: color-mix(in srgb, var(--cor-avatar, var(--pv-primaria)) 15%, #ffffff); font-size: 10px; font-weight: 500; }
-.atingimento { display: flex; align-items: center; gap: 10px; min-width: 160px; }
-.atingimento .barra { flex: 1; }
-.atingimento > span:last-child { width: 44px; color: var(--pv-texto); text-align: right; }
+.vazio { margin: 0; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.5px; }
 
 /* ---------- Responsivo ---------- */
 
 @media (max-width: 1279px) {
   .gradePrincipal { grid-template-columns: minmax(0, 1fr); }
-  .negocios { max-height: 260px; }
+  .cartaoProjecao:global(.shell-card) { height: auto; }
+  .negocios { flex: none; max-height: 265px; }
 }
 
 @media (max-width: 640px) {
-  .pagina { gap: 12px; padding-top: var(--space-sm); }
-  .cartao:global(.shell-card) { padding: 16px; }
+  .pagina { gap: 12px; }
+  .cartao:global(.shell-card),
+  .cartao:global(.shell-card):hover { padding: 16px; }
+  .cenarios { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .cenario:global(.shell-card),
-  .cenario:global(.shell-card):hover { padding: 0; }
-  .cenarios { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .cenarioBotao { grid-template-columns: 1fr auto; align-items: baseline; padding: 16px; }
-  .cenarioRotulo,
-  .cenarioBotao .barra { grid-column: 1 / -1; }
-  .cenarioValor { font-size: 22px; }
-  .cenarioNota { text-align: right; }
-  .tabelaRolagem { overflow: visible; }
-  .tabela { display: block; min-width: 0; }
-  .tabela thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .tabela tbody { display: grid; }
-  .tabela tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; padding: 14px 0; border-bottom: 1px solid var(--pv-linha); }
-  .tabela tbody tr:last-child { border-bottom: 0; }
-  .tabela td { display: grid; gap: 3px; min-width: 0; padding: 0; border: 0; text-align: left; }
-  .tabela .direita { text-align: left; }
-  .tabela td:first-child { grid-column: 1 / -1; }
-  .tabela td:not(:first-child)::before { content: attr(data-l); color: var(--pv-atenuado); font-size: 11px; font-weight: 400; }
-  .atingimento { min-width: 0; }
+  .cenario:global(.shell-card):hover { padding: 0; border-radius: 16px; }
+  .cenarioBotao { gap: 4px; padding: 14px 16px; }
+  .cenarioValor { font-size: 20px; line-height: 24.2px; }
+  .cenarioPercentual { display: block; }
+  .cenarioNota { display: none; }
+  .cenarioAtivo .cenarioNota { display: block; }
+  .cenarioNotaMeta { display: none; }
+
+  .cartaoGrafico:global(.shell-card),
+  .cartaoProjecao:global(.shell-card) { gap: 14px; height: auto; }
+  .cabecalho { flex-direction: column; gap: 14px; }
+  .titulo { font-size: 15px; line-height: 18.1px; }
+  .subtituloExtra { display: none; }
+  .legenda { gap: 12px; font-size: 11px; line-height: 13.3px; }
+  .grafico { height: 212px; margin-top: 0; }
+  .rotuloEixo { font-size: 10px; }
+  .rotuloHoje { font-size: 10px; }
+  .minhaProjecao b { font-size: 22px; line-height: 26.6px; }
+  .negocios { max-height: 216px; }
 }

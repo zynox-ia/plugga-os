@@ -22,6 +22,7 @@ import {
 import { AuditPort } from "../audit/audit.port";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import type { ResolvedSessionUser } from "../core/auth/session-cache";
+import { SESSAO_EXPIRADA } from "../core/auth/session-auth.guard";
 import { hashToken } from "../core/auth/token.util";
 import { maskEmail } from "../common/mascara-email";
 import { AuthRepository } from "./auth.repository";
@@ -41,6 +42,8 @@ export function toSessionUser(user: ResolvedSessionUser): SessionUser {
     name: user.name,
     status: user.status,
     acesso: user.acesso,
+    ...(user.fusoHorario ? { fusoHorario: user.fusoHorario } : {}),
+    ...(user.fotoEm ? { fotoEm: new Date(user.fotoEm).toISOString() } : {}),
   });
 }
 
@@ -110,9 +113,9 @@ export class AuthService {
     if (principal.kind !== "user") throw new UnauthorizedException("Sessão de pessoa necessária.");
     const user = await this.repository.findUserById(principal.id);
     if (!user || user.tipo === "agente_ia" || user.status !== "active") {
-      throw new UnauthorizedException("session user no longer exists");
+      throw new UnauthorizedException(SESSAO_EXPIRADA);
     }
-    return toSessionUser(user);
+    return { ...toSessionUser(user), ...(principal.duasEtapasPendentes ? { duasEtapasPendentes: true as const } : {}) };
   }
 
   async logout(rawToken: string | undefined, principal: AuthPrincipal): Promise<AuthAcknowledgement> {
@@ -143,7 +146,7 @@ export class AuthService {
     input: ChangePasswordRequest,
     context: { ip?: string | undefined },
   ): Promise<AuthAcknowledgement> {
-    if (!rawToken) throw new UnauthorizedException("invalid session");
+    if (!rawToken) throw new UnauthorizedException(SESSAO_EXPIRADA);
     const passwordHash = await this.repository.findPasswordHash(principal.id);
     if (!passwordHash) {
       throw new ConflictException("Esta conta entra pelo Google e não tem senha para trocar.");

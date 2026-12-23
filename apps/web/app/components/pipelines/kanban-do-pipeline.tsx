@@ -2,17 +2,147 @@
 
 import type { Deal, Pipeline, PipelinePerson } from "@plugga/shared";
 import { Clock, Kanban, Plus } from "lucide-react";
-import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 
-import { calcularLayoutKanban, ESPACO_COLUNAS_KANBAN } from "../../lib/layout-kanban";
 import { COREOGRAFIA, useEntrada } from "../../lib/movimento";
 import { somaDosValores, valorCurto } from "../../lib/negocios";
 import { CartaoDeNegocio } from "./cartao-de-negocio";
 import type { AcoesDoNegocio } from "./quadro-do-pipeline";
 import { useArrastoKanban } from "./use-arrasto-kanban";
-import styles from "./kanban-arrasto.module.css";
+import styles from "./quadro-kanban.module.css";
 
 const comCor = (cor: string) => ({ "--cor": cor }) as CSSProperties;
+
+/** Informa se ainda há cartões abaixo da dobra do corpo da coluna (liga o esmaecido do rodapé). */
+function useRolaMais(corpo: RefObject<HTMLDivElement | null>) {
+  const [rolaMais, setRolaMais] = useState(false);
+  useEffect(() => {
+    const el = corpo.current;
+    if (!el) return;
+    const atualizar = () => setRolaMais(el.scrollHeight - el.scrollTop - el.clientHeight > 2);
+    atualizar();
+    el.addEventListener("scroll", atualizar, { passive: true });
+    const tamanho = new ResizeObserver(atualizar);
+    tamanho.observe(el);
+    const filhos = new MutationObserver(atualizar);
+    filhos.observe(el, { childList: true });
+    return () => {
+      el.removeEventListener("scroll", atualizar);
+      tamanho.disconnect();
+      filhos.disconnect();
+    };
+  }, [corpo]);
+  return rolaMais;
+}
+
+type EtapaDoQuadro = Pipeline["stages"][number];
+
+function ColunaDaEtapa({
+  etapa,
+  daEtapa,
+  pipeline,
+  responsaveis,
+  acoes,
+  arrasto,
+  alvo,
+  comecar,
+  terminar,
+}: {
+  etapa: EtapaDoQuadro;
+  daEtapa: Deal[];
+  pipeline: Pipeline;
+  responsaveis: PipelinePerson[];
+  acoes: AcoesDoNegocio;
+  arrasto: ReturnType<typeof useArrastoKanban>["arrasto"];
+  alvo: ReturnType<typeof useArrastoKanban>["alvo"];
+  comecar: ReturnType<typeof useArrastoKanban>["comecar"];
+  terminar: ReturnType<typeof useArrastoKanban>["terminar"];
+}) {
+  const corpoRef = useRef<HTMLDivElement>(null);
+  const rolaMais = useRolaMais(corpoRef);
+  const alvoDaEtapa = alvo?.etapaId === etapa.id;
+  const espaco = <div className={styles.insercao} data-testid="kanban-insercao" aria-hidden="true" style={{ height: arrasto?.altura }} />;
+
+  return (
+    <section
+      className={styles.coluna}
+      data-rola-mais={rolaMais}
+      data-coluna-etapa=""
+      data-etapa-id={etapa.id}
+      aria-labelledby={`etapa-${etapa.id}`}
+      style={comCor(etapa.color)}
+      onDragOver={(evento) => { if (arrasto) evento.preventDefault(); }}
+      onDrop={(evento) => {
+        if (!arrasto || !alvoDaEtapa) return;
+        evento.preventDefault();
+        void acoes.moverEtapa(arrasto.negocio, etapa.id, alvo.antesDeId);
+        terminar();
+      }}
+    >
+      <header className={styles.topo} data-coluna-topo="">
+        <div className={styles.linha1}>
+          <div className={styles.titulo}>
+            <Kanban size={16} strokeWidth={1.3} absoluteStrokeWidth className={styles.tituloIcone} style={{ color: etapa.color }} aria-hidden="true" />
+            <h3 id={`etapa-${etapa.id}`}>{etapa.name}</h3>
+          </div>
+          <div className={styles.acoesTopo}>
+            <span className={styles.quantidade} data-coluna-quantidade="" aria-label={`${daEtapa.length} negócios`}>
+              {String(daEtapa.length).padStart(2, "0")}
+            </span>
+            {acoes.pode.criar ? (
+              <button
+                type="button"
+                className={styles.novo}
+                aria-label={`Novo lead em ${etapa.name}`}
+                title={`Novo lead em ${etapa.name}`}
+                onClick={() => acoes.novoNaEtapa(etapa.id)}
+              >
+                <Plus size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+        </div>
+        <div className={styles.linha2} data-coluna-meta="">
+          <span className={styles.soma}>{valorCurto(somaDosValores(daEtapa))}</span>
+          {etapa.staleAfterDays !== null ? (
+            <span className={styles.prazo} title={`O negócio aparece como parado depois de ${etapa.staleAfterDays} dias nesta etapa`}>
+              <Clock size={12} strokeWidth={1.2} absoluteStrokeWidth aria-hidden="true" />
+              {etapa.staleAfterDays}d
+            </span>
+          ) : null}
+        </div>
+      </header>
+
+      <div ref={corpoRef} className={styles.corpo} data-corpo-etapa role="region" aria-label={`Negócios em ${etapa.name}`} tabIndex={0}>
+        {daEtapa.length > 0 ? (
+          daEtapa.map((negocio) => (
+            <Fragment key={negocio.id}>
+              {alvoDaEtapa && alvo.antesDeId === negocio.id ? espaco : null}
+              <div
+                data-cartao-id={negocio.id}
+                className={`${styles.cartao} plg-lift${arrasto?.negocio.id === negocio.id ? ` ${styles.origem}` : ""}`}
+                style={arrasto?.negocio.id === negocio.id ? { width: arrasto.largura } : undefined}
+              >
+                <CartaoDeNegocio
+                  pessoas={responsaveis}
+                  negocio={negocio}
+                  pipeline={pipeline}
+                  acoes={acoes}
+                  arrastando={arrasto?.negocio.id === negocio.id}
+                  aoComecarArrasto={(elemento) => comecar(negocio, elemento)}
+                  aoTerminarArrasto={terminar}
+                />
+              </div>
+            </Fragment>
+          ))
+        ) : (
+          !alvoDaEtapa ? <p className={styles.vazia}>{arrasto ? "Solte aqui" : "Sem negócios nesta etapa"}</p> : null
+        )}
+        {alvoDaEtapa && alvo.antesDeId === null ? espaco : null}
+      </div>
+    </section>
+  );
+}
 
 /**
  * Kanban: uma coluna por etapa, com contagem e soma dos valores.
@@ -38,120 +168,36 @@ export function KanbanDoPipeline({
   // Entrada (PLU-325): topo das colunas, cartões em onda diagonal (coluna +
   // posição, com teto) e as contagens saltando no fim. Só na montagem.
   useEntrada(areaRef, (passos) => {
-    passos.itens(".coluna-topo, .coluna-meta", COREOGRAFIA.kanban.colunas);
-    passos.cartoesEmOnda(passos.alvos(".coluna-etapa").flatMap((coluna, indiceDaColuna) =>
+    passos.itens("[data-coluna-topo], [data-coluna-meta]", COREOGRAFIA.kanban.colunas);
+    passos.cartoesEmOnda(passos.alvos("[data-coluna-etapa]").flatMap((coluna, indiceDaColuna) =>
       [...coluna.querySelectorAll<HTMLElement>("[data-cartao-id]")].map((el, posicao) => ({ el, onda: indiceDaColuna + posicao }))), COREOGRAFIA.kanban.cartoes);
-    passos.pilulas(".coluna-quantidade", COREOGRAFIA.kanban.pilulas);
+    passos.pilulas("[data-coluna-quantidade]", COREOGRAFIA.kanban.pilulas);
   });
-  const [layout, setLayout] = useState<ReturnType<typeof calcularLayoutKanban> | null>(null);
-
-  useLayoutEffect(() => {
-    const elemento = areaRef.current;
-    if (!elemento) return;
-    const atualizar = () => setLayout(calcularLayoutKanban(elemento.clientWidth, pipeline.stages.length));
-    atualizar();
-    const observer = new ResizeObserver(atualizar);
-    observer.observe(elemento);
-    return () => observer.disconnect();
-  }, [pipeline.stages.length]);
-
-  const espaco = <div className={styles.insercao} data-testid="kanban-insercao" aria-hidden="true" style={{ height: arrasto?.altura }} />;
 
   return (
-    <div className="quadro-area-colunas" ref={areaRef} data-plg-raiz="">
+    <div className={styles.areaColunas} ref={areaRef} data-quadro-area="" data-plg-raiz="">
       <div
-        className={`quadro-colunas${arrasto ? ` ${styles.rolando}` : ""}`}
+        className={`${styles.colunas}${arrasto ? ` ${styles.rolando}` : ""}`}
         ref={refEfetivo}
+        data-quadro-colunas=""
         tabIndex={0}
         role="region"
         aria-label="Etapas do pipeline"
-        style={{
-          "--espaco-colunas": `${ESPACO_COLUNAS_KANBAN}px`,
-          ...(layout ? {
-            "--largura-coluna": `${layout.larguraColuna}px`,
-            "--largura-quadro": `${layout.larguraQuadro}px`,
-          } : {}),
-        } as CSSProperties}
       >
-        {pipeline.stages.map((etapa) => {
-          const daEtapa = negocios.filter((n) => n.stageId === etapa.id);
-          const alvoDaEtapa = alvo?.etapaId === etapa.id;
-          return (
-            <section
-              key={etapa.id}
-              className="coluna-etapa"
-              data-etapa-id={etapa.id}
-              aria-labelledby={`etapa-${etapa.id}`}
-              style={comCor(etapa.color)}
-              onDragOver={(evento) => { if (arrasto) evento.preventDefault(); }}
-              onDrop={(evento) => {
-                if (!arrasto || !alvoDaEtapa) return;
-                evento.preventDefault();
-                void acoes.moverEtapa(arrasto.negocio, etapa.id, alvo.antesDeId);
-                terminar();
-              }}
-            >
-              <header className="coluna-topo">
-                <div className="coluna-titulo">
-                  <Kanban size={16} className="coluna-titulo-icone" style={{ color: etapa.color }} aria-hidden="true" />
-                  <h3 id={`etapa-${etapa.id}`}>{etapa.name}</h3>
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                  <span className="coluna-quantidade" aria-label={`${daEtapa.length} negócios`}>
-                    {String(daEtapa.length).padStart(2, "0")}
-                  </span>
-                  <button
-                    type="button"
-                    className="coluna-novo"
-                    aria-label={`Novo lead em ${etapa.name}`}
-                    title={`Novo lead em ${etapa.name}`}
-                    onClick={() => acoes.novoNaEtapa(etapa.id)}
-                  >
-                    <Plus size={14} aria-hidden="true" />
-                  </button>
-                </div>
-              </header>
-
-              <div className="coluna-meta">
-                <span className="coluna-soma">{valorCurto(somaDosValores(daEtapa))}</span>
-                {etapa.staleAfterDays !== null ? (
-                  <span className="coluna-parado" title={`O negócio aparece como parado depois de ${etapa.staleAfterDays} dias nesta etapa`}>
-                    <Clock size={11} aria-hidden="true" />
-                    {etapa.staleAfterDays}d
-                  </span>
-                ) : null}
-              </div>
-
-              <div className={`coluna-corpo ${styles.corpo}`} data-corpo-etapa role="region" aria-label={`Negócios em ${etapa.name}`} tabIndex={0}>
-                {daEtapa.length > 0 ? (
-                  daEtapa.map((negocio) => (
-                    <Fragment key={negocio.id}>
-                      {alvoDaEtapa && alvo.antesDeId === negocio.id ? espaco : null}
-                      <div
-                        data-cartao-id={negocio.id}
-                        className={`${styles.cartao} plg-lift${arrasto?.negocio.id === negocio.id ? ` ${styles.origem}` : ""}`}
-                        style={arrasto?.negocio.id === negocio.id ? { width: arrasto.largura } : undefined}
-                      >
-                        <CartaoDeNegocio
-                          pessoas={responsaveis}
-                          negocio={negocio}
-                          pipeline={pipeline}
-                          acoes={acoes}
-                          arrastando={arrasto?.negocio.id === negocio.id}
-                          aoComecarArrasto={(elemento) => comecar(negocio, elemento)}
-                          aoTerminarArrasto={terminar}
-                        />
-                      </div>
-                    </Fragment>
-                  ))
-                ) : (
-                  !alvoDaEtapa ? <p className="coluna-vazia">{arrasto ? "Solte aqui" : "Sem negócios nesta etapa"}</p> : null
-                )}
-                {alvoDaEtapa && alvo.antesDeId === null ? espaco : null}
-              </div>
-            </section>
-          );
-        })}
+        {pipeline.stages.map((etapa) => (
+          <ColunaDaEtapa
+            key={etapa.id}
+            etapa={etapa}
+            daEtapa={negocios.filter((n) => n.stageId === etapa.id)}
+            pipeline={pipeline}
+            responsaveis={responsaveis}
+            acoes={acoes}
+            arrasto={arrasto}
+            alvo={alvo}
+            comecar={comecar}
+            terminar={terminar}
+          />
+        ))}
       </div>
     </div>
   );

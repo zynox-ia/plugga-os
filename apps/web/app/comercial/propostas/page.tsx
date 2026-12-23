@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { PropostasView } from "../../components/comercial/propostas/propostas-view";
+import { fetchItensDeEstoque } from "../../lib/api";
 import { hojeEmManaus } from "../../lib/compras";
 import { exigirPagina } from "../../lib/exigir-pagina";
 
@@ -15,17 +16,18 @@ import { exigirPagina } from "../../lib/exigir-pagina";
  * dos exemplos. A view (cliente) recebe os dados só por props. O teste
  * prototipo-das-propostas.test.ts confere a condição e que nenhum componente cliente importa os exemplos.
  */
-export default async function PropostasPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+export default async function PropostasPage() {
   if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") {
     await exigirPagina("/comercial/propostas");
-    const [{ CIDADES_DE_EXEMPLO, COTACOES_DE_EXEMPLO, leadsDeExemplo, propostasDeExemplo }, { visao }] = await Promise.all([
-      import("../../lib/propostas-exemplo"),
-      searchParams,
-    ]);
+    const { CIDADES_DE_EXEMPLO, COTACOES_DE_EXEMPLO, leadsDeExemplo, propostasDeExemplo } = await import("../../lib/propostas-exemplo");
     const hoje = hojeEmManaus();
     const propostas = propostasDeExemplo(hoje);
-    return <PropostasView hoje={hoje} visaoInicial={visao === "lista" ? "lista" : "cards"}
-      exemplos={{ propostas, leads: leadsDeExemplo(propostas), cidades: [...CIDADES_DE_EXEMPLO], cotacoes: [...COTACOES_DE_EXEMPLO] }} />;
+    // A aba Estoque de "Adicionar material" lista os itens reais do Estoque de Suprimentos (só leitura); sem a API, a aba fica vazia.
+    const estoque = await fetchItensDeEstoque().then((r) => (r.ok ? r.dados.itens.filter((i) => i.ativo).map((i) => ({
+      id: i.id, codigo: i.codigo, nome: i.nome, unidade: i.unidade, disponivel: Number(i.saldo.disponivel), custoCentavos: i.saldo.custoMedio === null ? null : Math.round(Number(i.saldo.custoMedio) * 100),
+    })) : [])).catch(() => []);
+    return <PropostasView hoje={hoje}
+      exemplos={{ propostas, leads: leadsDeExemplo(propostas), cidades: [...CIDADES_DE_EXEMPLO], cotacoes: [...COTACOES_DE_EXEMPLO], estoque }} />;
   }
   notFound();
 }

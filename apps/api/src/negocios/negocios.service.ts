@@ -1,5 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type {
+  ArchiveDealRequest,
+  DuplicateLeadQuery,
+  DuplicateLeadResponse,
   BulkDealsRequest,
   ConvertLeadRequest,
   ConvertLeadResponse,
@@ -16,6 +19,8 @@ import type {
   SetDealPriorityRequest,
   TransferDealRequest,
   UpdateLeadRequest,
+  ReopenDealRequest,
+  RestoreDealRequest,
   WinDealRequest,
 } from "@plugga/shared";
 
@@ -38,5 +43,10 @@ export class NegociosService {
   win(id: string, input: WinDealRequest, principal: AuthPrincipal): Promise<Deal> { return this.repository.win(id, input, principal); }
   lose(id: string, input: LoseDealRequest, principal: AuthPrincipal): Promise<Deal> { return this.repository.lose(id, input, principal); }
   transfer(id: string, input: TransferDealRequest, principal: AuthPrincipal): Promise<Deal> { return this.repository.transfer(id, input, principal); }
+  duplicates(query: DuplicateLeadQuery, principal: AuthPrincipal): Promise<DuplicateLeadResponse> { return this.repository.duplicates(query, principal); }
+  archive(id: string, input: ArchiveDealRequest, principal: AuthPrincipal): Promise<Deal> { return this.repository.archive(id, input, principal); }
+  restore(id: string, input: RestoreDealRequest, principal: AuthPrincipal): Promise<Deal> { return this.repository.restore(id, input, principal); }
+  reopen(id: string, input: ReopenDealRequest, principal: AuthPrincipal): Promise<Deal> { return this.repository.reopen(id, input, principal); }
+  duplicate(id: string, principal: AuthPrincipal): Promise<Deal> { return this.repository.duplicate(id, principal); }
   bulk(input: BulkDealsRequest, principal: AuthPrincipal): Promise<ListDealsResponse> { return this.repository.bulk(input, principal); }
 }

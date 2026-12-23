@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { acessoSchema, departamentoSchema, telaSchema, type Acesso } from "./acesso.js";
+import { acessoSchema, departamentoSchema, telaSchema, type Acesso, type NivelDeDepartamento } from "./acesso.js";
 import { emailSchema, userStatusSchema } from "./auth.js";
 
 /**
@@ -13,17 +13,19 @@ import { emailSchema, userStatusSchema } from "./auth.js";
  * - membro não gere equipe.
  */
 
-/** Os quatro papéis como a tela os mostra: dois de plataforma, dois por departamento. */
-export const papeisDaEquipe = ["desenvolvedor", "admin", "gerente", "membro"] as const;
+/** Os papéis como a tela os mostra: dois de plataforma, três por departamento. */
+export const papeisDaEquipe = ["desenvolvedor", "admin", "gerente", "membro", "leitura"] as const;
 
 export const papelDaEquipeSchema = z.enum(papeisDaEquipe);
 
 export type PapelDaEquipe = (typeof papeisDaEquipe)[number];
 
-/** O degrau mais alto do acesso: plataforma, senão gerente de algum departamento, senão membro. */
+/** O degrau mais alto do acesso: plataforma, senão o maior nível entre os departamentos. */
 export function papelDoAcesso(acesso: Acesso): PapelDaEquipe {
   if (acesso.plataforma !== null) return acesso.plataforma;
-  return acesso.departamentos.some((entrada) => entrada.nivel === "gerente") ? "gerente" : "membro";
+  const tem = (nivel: NivelDeDepartamento) => acesso.departamentos.some((entrada) => entrada.nivel === nivel);
+  if (tem("gerente")) return "gerente";
+  return acesso.departamentos.length > 0 && !tem("membro") ? "leitura" : "membro";
 }
 
 /**
@@ -49,11 +51,24 @@ export const membroDaEquipeSchema = z
     tipo: z.enum(["pessoa", "agente_ia"]).optional(),
     acesso: acessoSchema,
     createdAt: z.string().datetime(),
+    /** Quando a foto mudou (versão do endereço); nulo sem foto. */
+    fotoEm: z.string().datetime().nullable(),
+    /** Última vez que a pessoa usou o sistema, mesmo que a sessão já tenha acabado. */
+    ultimoAcessoEm: z.string().datetime().nullable(),
+    /** Navegador e sistema do último acesso, já em texto ("Chrome · Windows"). */
+    dispositivo: z.string().nullable(),
+    duasEtapas: z.boolean(),
+    /** Convite pendente: quando saiu e até quando o link vale. */
+    convite: z.object({ enviadoEm: z.string().datetime(), expiraEm: z.string().datetime() }).strict().nullable(),
+    /** Conta inativa: desde quando e por quem. */
+    inativo: z.object({ desde: z.string().datetime(), por: z.string().nullable() }).strict().nullable(),
     /** Se quem pediu a lista pode editar o acesso desta pessoa (a API decide). */
     podeEditar: z.boolean(),
     /** Desativar é de admin e desenvolvedor, nunca de gerente, nunca de si mesmo. */
     podeDesativar: z.boolean(),
     podeRemover: z.boolean().optional(),
+    podeReativar: z.boolean(),
+    podeCancelarConvite: z.boolean(),
     /** Reenviar convite: quem pode editar, enquanto o convite estiver pendente. */
     podeReenviarConvite: z.boolean(),
   })
@@ -102,6 +117,16 @@ export const edicaoDeAcessoSchema = z
   })
   .strict();
 
+/** Edição da pessoa pela gestão. O e-mail é a identidade e não muda por aqui. */
+export const edicaoDeMembroSchema = z
+  .object({ name: z.string().trim().min(1).max(150), acesso: acessoConcedidoSchema.optional() })
+  .strict();
+
+/** Reativar com o acesso que a pessoa tinha, ou com outro. */
+export const reativacaoDeMembroSchema = z.object({ acesso: acessoConcedidoSchema.optional() }).strict();
+
+export type EdicaoDeMembro = z.infer<typeof edicaoDeMembroSchema>;
+export type ReativacaoDeMembro = z.infer<typeof reativacaoDeMembroSchema>;
 export type MembroDaEquipe = z.infer<typeof membroDaEquipeSchema>;
 export type EscopoDaEquipe = z.infer<typeof escopoDaEquipeSchema>;
 export type ListaDaEquipe = z.infer<typeof listaDaEquipeSchema>;

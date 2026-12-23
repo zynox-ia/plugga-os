@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { companyKeySchema } from "./organization.js";
 import { decimalString, isoDate, uuid } from "./primitivas.js";
 
 export const opportunityStageSchema = z.enum(["leads", "qualificacao", "proposta", "decisao"]);
@@ -172,6 +173,9 @@ export type RevisitOpportunityRequest = z.infer<typeof revisitOpportunityRequest
 
 // --- Contracts ---------------------------------------------------------
 
+export const contractValuePeriodSchema = z.enum(["unico", "mensal", "anual"]);
+export type ContractValuePeriod = z.infer<typeof contractValuePeriodSchema>;
+
 export const contractSummarySchema = z.object({
   id: uuid,
   status: contractStatusSchema,
@@ -183,6 +187,16 @@ export const contractSummarySchema = z.object({
   startsAt: isoDate.nullable(),
   endsAt: isoDate.nullable(),
   signedAt: isoDate.nullable(),
+  /** Preenchidos só no contrato encerrado: quando e por quê. */
+  closedAt: isoDate.nullable(),
+  closeReason: z.string().nullable(),
+  /** Plugga ou Waze; nulo nos contratos anteriores ao campo. */
+  companyId: companyKeySchema.nullable(),
+  title: z.string().nullable(),
+  /** Sequencial único gerado pela API (CT-0001). */
+  code: z.string(),
+  value: decimalString.nullable(),
+  valuePeriod: contractValuePeriodSchema.nullable(),
   nextActionAt: isoDate.nullable(),
   nextActionNote: z.string().nullable(),
   createdAt: isoDate,
@@ -201,8 +215,15 @@ export const contractListQuerySchema = z
     status: contractStatusSchema.optional(),
     clientId: uuid.optional(),
     ownerId: uuid.optional(),
+    companyId: companyKeySchema.optional(),
+    /** Período sobre a data de referência do contrato: a assinatura, ou a criação enquanto não assinado. */
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    /** Busca por título, código ou nome do cliente, sem diferenciar acento nem caixa. */
+    q: z.string().trim().max(100).optional(),
   })
-  .strict();
+  .strict()
+  .refine((value) => !value.from || !value.to || value.from <= value.to, { message: "o início do período não pode ser depois do fim", path: ["to"] });
 export type ContractListQuery = z.infer<typeof contractListQuerySchema>;
 
 /** A contract is born from a won opportunity or opened directly on an existing client — never both, never neither. */
@@ -211,6 +232,10 @@ export const createContractRequestSchema = z
     opportunityId: uuid.optional(),
     clientId: uuid.optional(),
     ownerId: uuid.optional(),
+    companyId: companyKeySchema.optional(),
+    title: z.string().trim().min(1, "o título não pode ficar em branco").max(200).optional(),
+    value: decimalString.optional(),
+    valuePeriod: contractValuePeriodSchema.optional(),
     startsAt: isoDate.optional(),
     endsAt: isoDate.optional(),
     nextActionAt: isoDate.optional(),
@@ -242,6 +267,16 @@ export const updateContractStatusRequestSchema = z
     signedAt: isoDate.optional(),
     startsAt: isoDate.optional(),
     endsAt: isoDate.optional(),
+    /** Opcional ao encerrar (de ativo ou vencendo), em branco conta como ausente; proibido nas demais mudanças. */
+    closeReason: z.string().trim().max(500)
+      .refine((value) => value.length === 0 || value.length >= 3, "o motivo do encerramento tem ao menos 3 caracteres")
+      .transform((value) => value || undefined)
+      .optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((value, context) => {
+    if (value.status !== "encerrado" && value.closeReason) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ["closeReason"], message: "o motivo só vale ao encerrar o contrato" });
+    }
+  });
 export type UpdateContractStatusRequest = z.infer<typeof updateContractStatusRequestSchema>;

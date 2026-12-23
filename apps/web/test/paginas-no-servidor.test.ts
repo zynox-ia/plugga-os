@@ -46,16 +46,16 @@ test("Configurações só pré-carrega Equipe depois de verificar a seção do u
   assert.match(pagina, /veEquipe \? await fetchEquipe\(\) : null/);
 });
 
-test("cockpit global não é enviado no HTML de membros e gerentes de departamento", () => {
+test("o Dashboard vale para todos e só leva ao HTML o que a API recortou pelo acesso", () => {
   const pagina = readFileSync(join(app, "page.tsx"), "utf8");
-  assert.match(pagina, /if \(usuario\.acesso\.plataforma === null\)\s*\{\s*return <PlaceholderScreen/);
-  assert.ok(pagina.indexOf("if (usuario.acesso.plataforma === null)") < pagina.indexOf("await fetchHealth()"));
+  assert.ok(pagina.indexOf("await exigirPagina") < pagina.indexOf("await fetchDashboard()"));
+  // Nenhuma outra leitura na página: o recorte por área é todo do GET /dashboard.
+  assert.deepEqual(pagina.match(/fetch\w+\(/g), ["fetchDashboard("]);
 });
 
-test("Configura\u00e7\u00f5es autoriza integra\u00e7\u00f5es e jobs antes de consultar e preserva erros", () => {
+test("Configurações autoriza a equipe antes de consultar e não carrega integrações nem jobs no servidor", () => {
   const pagina = readFileSync(join(app, "configuracoes/page.tsx"), "utf8");
-  assert.doesNotMatch(pagina, /fetchIntegrations|fetchEmailStatus/);
-  assert.match(pagina, /veJobs \? fetchJobs\(\) : null/);
-  assert.match(pagina, /erroJobs=/);
+  assert.doesNotMatch(pagina, /fetchIntegrations|fetchEmailStatus|fetchJobs/);
+  assert.match(pagina, /veEquipe \? await fetchEquipe\(\) : null/);
   assert.doesNotMatch(pagina, /FALLBACK_|estado === "erro" \? .*dados/);
 });

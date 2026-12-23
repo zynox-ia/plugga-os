@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type R
 
 import { enviar } from "../../lib/clientes";
 import { hrefDeFornecedores, nomeDoFornecedor, textoDaContagem, type FiltrosDeFornecedores } from "../../lib/fornecedores";
+import { useFichaDoEndereco } from "../../lib/use-ficha-do-endereco";
 import { BarraFixa, CampoDaFolha, classeDaPaginaComBarra } from "../barra-fixa";
 import estilosClientes from "../clientes/tela-clientes.module.css";
 import estilosPipelines from "../pipelines/tela-pipelines.module.css";
@@ -27,7 +28,7 @@ export function FornecedoresView({
   itens,
   contagem,
   filtros,
-  ficha,
+  ficha: fichaDoServidor,
   fichaNaoEncontrada,
   podeAbrirCompras,
 }: {
@@ -74,7 +75,7 @@ export function FornecedoresView({
   }
 
   const abrir = (id: string) => router.push(hrefDeFornecedores(filtros, id), { scroll: false });
-  const fecharFicha = () => router.push(hrefDeFornecedores(filtros), { scroll: false });
+  const [ficha, fecharFicha] = useFichaDoEndereco("fornecedor", fichaDoServidor, hrefDeFornecedores(filtros));
 
   async function mudarSituacao(fornecedor: FornecedorNaLista) {
     if (pendentesRef.current.has(fornecedor.id)) return;

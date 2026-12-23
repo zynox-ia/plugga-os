@@ -56,17 +56,17 @@ export const descricaoSugerida = (categoria: string, competencia: string): strin
 /** Valida e monta o corpo do POST, com os nomes de campo da API. */
 export function corpoDaCobranca(c: CamposDaCobranca): { corpo?: CriarCobranca; porCampo: Record<string, string> } {
   const porCampo: Record<string, string> = {};
-  if (!c.empresa) porCampo.empresa = "escolha a empresa (Plugga ou Waze Energia).";
-  if (!c.clientId) porCampo.clientId = "escolha o cliente.";
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(c.competencia)) porCampo.competencia = "escolha a competência.";
-  if (!c.categoriaId) porCampo.categoriaId = c.empresa ? "escolha a categoria." : "escolha a empresa primeiro.";
-  if (!c.descricao.trim()) porCampo.descricao = "descreva a cobrança.";
-  else if (c.descricao.trim().length > 200) porCampo.descricao = "use até 200 caracteres.";
+  if (!c.empresa) porCampo.empresa = "Escolha a empresa (Plugga ou Waze Energia).";
+  if (!c.clientId) porCampo.clientId = "Escolha o cliente.";
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(c.competencia)) porCampo.competencia = "Escolha a competência.";
+  if (!c.categoriaId) porCampo.categoriaId = c.empresa ? "Escolha a categoria." : "Escolha a empresa primeiro.";
+  if (!c.descricao.trim()) porCampo.descricao = "Descreva a cobrança.";
+  else if (c.descricao.trim().length > 200) porCampo.descricao = "Use até 200 caracteres.";
   const valor = decimalDigitado(c.valor);
-  if (!valor || Number(valor) <= 0) porCampo.valor = "informe o valor, como 1.234,56.";
-  else if (Number(valor) > Number(VALOR_MAXIMO_DO_LANCAMENTO)) porCampo.valor = "o valor passa do máximo permitido.";
-  if (!c.vencimento) porCampo.vencimento = "informe o vencimento (dd/mm/aaaa).";
-  if (c.observacao.trim().length > 2000) porCampo.observacao = "use até 2000 caracteres.";
+  if (!valor || Number(valor) <= 0) porCampo.valor = "Informe o valor, como 1.234,56.";
+  else if (Number(valor) > Number(VALOR_MAXIMO_DO_LANCAMENTO)) porCampo.valor = "O valor passa do máximo permitido.";
+  if (!c.vencimento) porCampo.vencimento = "Informe o vencimento (dd/mm/aaaa).";
+  if (c.observacao.trim().length > 2000) porCampo.observacao = "Use até 2000 caracteres.";
   if (Object.keys(porCampo).length || !c.empresa || !valor) return { porCampo };
   return {
     porCampo,

@@ -30,8 +30,8 @@ const paginas: ReadonlyArray<readonly [string, Tela | readonly Tela[]]> = [
   ["/suprimentos/compras", "suprimentos.compras"],
   ["/suprimentos/estoque", "suprimentos.estoque"],
   ["/financeiro/lancamentos", TELAS_DOS_LANCAMENTOS],
-  // A Visão geral junta os mesmos tipos dos Lançamentos (PLU-336).
-  ["/financeiro/visao-geral", TELAS_DOS_LANCAMENTOS],
+  // A Visão geral abre para qualquer pessoa do Financeiro; cada cartão só mostra o que ela alcança (PLU-336, Figma 01A).
+  ["/financeiro/visao-geral", telasPorDepartamento.financeiro],
   ["/financeiro/conciliacao", "financeiro.conciliacao"],
   // Notas fiscais (PLU-361) é a tela Fiscal; Relatórios tem a tela dele (PLU-360).
   ["/financeiro/notas-fiscais", "financeiro.fiscal"],
@@ -93,7 +93,7 @@ export function fechadaPeloPortaoDasPropostas(pathname: string, ambiente?: Pick<
 export function podeAbrirPagina(acesso: Acesso, pathname: string, ambiente?: AmbienteDosRecursos): boolean {
   if (["/", "/configuracoes", "/agentes-ia", "/auth/google/complete"].includes(pathname)) return true;
   if (fechadaPeloPortaoDasPropostas(pathname, ambiente)) return false;
-  if (pathname === "/administracao") return papelDoAcesso(acesso) !== "membro";
+  if (pathname === "/administracao") return !["membro", "leitura"].includes(papelDoAcesso(acesso));
   if (pathname === "/integracoes") return integracoesParaAcesso(acesso, "integracoes").length > 0;
   if (["/jobs", "/estrutura"].includes(pathname) || pathname === "/design-system" || pathname.startsWith("/design-system/")) {
     return alcancaPlataforma(acesso, "desenvolvedor");

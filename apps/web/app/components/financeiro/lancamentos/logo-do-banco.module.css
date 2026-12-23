@@ -1,0 +1,5 @@
+/* Logotipo do banco (Figma "Plugga/Logo de banco" 378:291816, 28×28, raio 8) e o ícone neutro do "Outro" (Figma 406:440219). */
+
+.logo { display: block; flex: 0 0 auto; object-fit: contain; }
+
+.neutro { display: grid; flex: 0 0 auto; place-items: center; color: #007c5f; background: #d9f2e8; }

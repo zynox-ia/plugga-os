@@ -1,4 +1,4 @@
-import { alcancaDepartamento, alcancaTela, type Acesso, type Deal, type DealStatus, type Pipeline } from "@plugga/shared";
+import { alcancaDepartamento, alcancaTela, podeNoRecurso, somenteDigitos, telefoneNacional, type Acesso, type Deal, type DealStatus, type Pipeline } from "@plugga/shared";
 
 // Extensão explícita: este módulo também roda sob `node --test` (test/negocios.test.ts).
 import { FUSO_HORARIO } from "./format.ts";
@@ -25,6 +25,39 @@ export function negocioConvertido(negocio: Pick<Deal, "client"> & { converted?: 
 
 export function podeAtribuirLead(acesso: Acesso | undefined): boolean {
   return !!acesso && alcancaDepartamento(acesso, "crm", "gerente") && alcancaTela(acesso, "crm.pipelines");
+}
+
+/**
+ * Quem a API aceita como responsável de uma atividade (`exigeAtribuicaoPermitida`): só a gestão do CRM com a tela do
+ * alvo atribui a outra pessoa. Na edição, o responsável atual continua na lista, porque mantê-lo é aceito.
+ */
+export function responsaveisDaAtividade<T extends { id: string }>(acesso: Acesso | undefined, alvo: "deal" | "client", pessoas: readonly T[], usuarioId: string | undefined, atualId?: string): T[] {
+  const gestao = !!acesso && alcancaDepartamento(acesso, "crm", "gerente") && alcancaTela(acesso, alvo === "deal" ? "crm.pipelines" : "crm.clientes");
+  return gestao ? [...pessoas] : pessoas.filter((pessoa) => pessoa.id === usuarioId || pessoa.id === atualId);
+}
+
+/** Quem a API deixa arquivar o documento do lead: quem enviou ou a gestão do CRM, sempre com edição no Pipelines. */
+export function podeArquivarDocumento(acesso: Acesso | undefined, usuarioId: string | undefined, documento: { uploadedBy: { id: string } | null }): boolean {
+  return !!acesso && podeNoRecurso(acesso, "crm.pipelines", "editar")
+    && (documento.uploadedBy?.id === usuarioId || alcancaDepartamento(acesso, "crm", "gerente"));
+}
+
+export type PermissoesNoCrm = { criar: boolean; editar: boolean; excluir: boolean };
+
+/** O que a API aceita desta pessoa no recurso; quem só lê não recebe botão que terminaria em 403. */
+export function permissoesNoCrm(acesso: Acesso | undefined, recurso: "crm.pipelines" | "crm.clientes" | "crm.propostas" | "crm.contratos" = "crm.pipelines"): PermissoesNoCrm {
+  return { criar: podeNoRecurso(acesso, recurso, "criar"), editar: podeNoRecurso(acesso, recurso, "editar"), excluir: podeNoRecurso(acesso, recurso, "excluir") };
+}
+
+/** A ação em atividade é a da tela do alvo: a de lead pede Pipelines, a de cliente pede Clientes. */
+export function permissoesNasAtividades(acesso: Acesso | undefined, alvo: "deal" | "client"): Pick<PermissoesNoCrm, "criar" | "editar"> {
+  const { criar, editar } = permissoesNoCrm(acesso, alvo === "deal" ? "crm.pipelines" : "crm.clientes");
+  return { criar, editar };
+}
+
+/** Cobranças na ficha do cliente: a API exige a ação em Contas a receber. */
+export function acoesDasCobrancas(acesso: Acesso | undefined): { criar: boolean; editar: boolean } {
+  return { criar: podeNoRecurso(acesso, "financeiro.receber", "criar"), editar: podeNoRecurso(acesso, "financeiro.receber", "editar") };
 }
 
 const DIA_MS = 86_400_000;
@@ -72,13 +105,38 @@ const normalizar = (texto: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
+/** Só dígitos e a pontuação das máscaras: é telefone ou documento, não um nome com número. */
+const SO_NUMERO = /^\+?[\d\s().\-/]+$/;
+
+/** O código do lead só se procura quando o termo é um: "plu-15", "plu 0015" ou o número. O prefixo "PLU-" é de todos. */
+const CODIGO_DO_LEAD = /^(?:plu[-\s]*)?(\d+)$/;
+
+/**
+ * Nome, contato e e-mail valem como texto; o código, pelo número; telefone e CPF/CNPJ são
+ * comparados pelos dígitos, com ou sem máscara (a mesma normalização da duplicidade).
+ */
+function negocioContem(negocio: Deal, termo: string): boolean {
+  const { lead, contact } = negocio;
+  const codigo = CODIGO_DO_LEAD.exec(termo);
+  if (codigo && Number(codigo[1]) === negocio.number) return true;
+  const texto = [negocio.title, lead.name, negocio.client?.name, contact?.name, lead.email, contact?.email].filter(Boolean).join(" ");
+  if (normalizar(texto).includes(termo)) return true;
+
+  const digitos = somenteDigitos(termo);
+  if (!SO_NUMERO.test(termo) || digitos.length < 4) return false;
+  // Com "+55" escrito, o país sai mesmo com o número pela metade (sem o "+", 55 é também um DDD).
+  const telefone = telefoneNacional(termo.startsWith("+55") ? digitos.slice(2) : digitos);
+  return (telefone.length >= 4 && [lead.phone, lead.landlinePhone, contact?.phone].some((valor) => valor && telefoneNacional(valor).includes(telefone)))
+    || [lead.document, contact?.cpf].some((valor) => valor && somenteDigitos(valor).includes(digitos));
+}
+
 export function aplicarFiltros(negocios: readonly Deal[], filtros: Filtros, hoje: string, pipeline?: Pick<Pipeline, "fields">, pessoas: readonly { id: string; name: string }[] = []): Deal[] {
   const termo = normalizar(filtros.busca.trim());
   return negocios.filter((n) => {
     if (filtros.status !== "todos" && n.status !== filtros.status) return false;
     if (filtros.responsavel && n.owner.id !== filtros.responsavel) return false;
     if (filtros.etiqueta && !n.tags.some((t) => t.id === filtros.etiqueta)) return false;
-    if (termo && !normalizar(`${n.title} ${n.lead.name} ${n.client?.name ?? ""} ${n.contact?.name ?? ""}`).includes(termo)
+    if (termo && !negocioContem(n, termo)
       && !pipeline?.fields?.some((campo) => campoCorrespondeAoFiltro(campo, n.customFields?.[campo.id], filtros.busca, pessoas))) return false;
     const previsao = n.expectedCloseDate;
     switch (filtros.previsao) {

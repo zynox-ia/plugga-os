@@ -152,6 +152,39 @@ export const criarTarefaSchema = z
   .superRefine(conferirBase);
 export type CriarTarefa = z.infer<typeof criarTarefaSchema>;
 
+/**
+ * Nova tarefa do Financeiro: concluir é sempre um clique (decisão do André, 21/12/2026), então ela não pede resultado nem evidência.
+ * Os campos podem vir (compatibilidade), mas valem `false` quando faltam, e nenhum é obrigatório.
+ */
+const baseDoFinanceiro = { ...baseDaTarefa, exigeEvidencia: z.boolean().default(false), exigeResultado: z.boolean().default(false) };
+export const criarTarefaDoFinanceiroSchema = z
+  .discriminatedUnion("tipo", [
+    z.object({ tipo: z.literal("unica"), ...baseDoFinanceiro, data: diaDoCalendario }).strict(),
+    z.object({ tipo: z.literal("recorrente"), ...baseDoFinanceiro, regra: regraDeRecorrenciaSchema, inicio: diaDoCalendario }).strict(),
+  ])
+  .superRefine((t, ctx) => {
+    if (t.substitutoId && t.substitutoId === t.responsavelId) ctx.addIssue({ code: "custom", path: ["substitutoId"], message: "o substituto precisa ser outra pessoa" });
+  });
+
+/** Quantas semanas à frente a lista de tarefas gera sob demanda (a atual não conta). */
+export const SEMANAS_A_FRENTE_DAS_TAREFAS = 4;
+
+/** Salvar o checklist sem concluir (`POST .../ocorrencias/:id/checklist`): os índices marcados; vazio desmarca tudo. */
+export const salvarChecklistSchema = z
+  .object({ feitos: z.array(z.number().int().min(0).max(19)).max(20) })
+  .strict()
+  .refine((v) => new Set(v.feitos).size === v.feitos.length, { path: ["feitos"], message: "itens repetidos" });
+export type SalvarChecklist = z.infer<typeof salvarChecklistSchema>;
+
+/**
+ * Trocar o responsável (`POST .../responsavel`): troca o da TAREFA de cada ocorrência, a valer da ocorrência atual em diante (as
+ * concluídas não mudam). Quem pode criar tarefas; a pessoa precisa ser do departamento.
+ */
+export const trocarResponsavelSchema = z.object({ ocorrenciaIds: z.array(uuid).min(1).max(100), responsavelId: uuid }).strict();
+export type TrocarResponsavel = z.infer<typeof trocarResponsavelSchema>;
+export const trocarResponsavelRespostaSchema = z.object({ tarefasAlteradas: z.number().int().nonnegative() });
+export type TrocarResponsavelResposta = z.infer<typeof trocarResponsavelRespostaSchema>;
+
 /** Concluir uma ocorrência (`POST .../ocorrencias/:id/concluir`, multipart: estes campos + o arquivo `evidencia`). */
 export const concluirOcorrenciaSchema = z
   .object({
@@ -166,7 +199,9 @@ export type ConcluirOcorrencia = z.infer<typeof concluirOcorrenciaSchema>;
 
 /** Encerrar uma tarefa: a recorrente para de gerar ocorrências; as pendentes de hoje em diante saem da lista. */
 export const encerrarTarefaSchema = z.object({ motivo: texto(1, 500, "informe o motivo") }).strict();
-export type EncerrarTarefa = z.infer<typeof encerrarTarefaSchema>;
+/** No Financeiro o encerramento não pede motivo (decisão do André, 21/12/2026); a Engenharia e a Energia seguem pedindo. */
+export const encerrarTarefaDoFinanceiroSchema = z.object({ motivo: texto(1, 500, "informe o motivo").optional() }).strict();
+export type EncerrarTarefa = z.infer<typeof encerrarTarefaDoFinanceiroSchema>;
 
 export const listarTarefasQuerySchema = z
   .object({
@@ -176,6 +211,12 @@ export const listarTarefasQuerySchema = z
     /** Responsável ou substituto. */
     responsavelId: uuid.optional(),
     categoria: z.string().trim().min(1).max(40).optional(),
+    /**
+     * Um dia da semana que se quer ver (aaaa-mm-dd): lista só aquela semana (segunda a domingo), no lugar do `periodo`. As
+     * semanas à frente são geradas sob demanda, até `SEMANAS_A_FRENTE_DAS_TAREFAS` (sem duplicar: uma ocorrência por tarefa e dia);
+     * para trás, só o que já existe.
+     */
+    semana: diaDoCalendario.optional(),
   })
   .strict();
 export type ListarTarefasQuery = z.infer<typeof listarTarefasQuerySchema>;
@@ -230,6 +271,13 @@ export const ocorrenciaDeTarefaSchema = z.object({
       automatica: z.boolean(),
     })
     .nullable(),
+  /**
+   * O que o atalho da tarefa abre, contado no momento da leitura (nunca guardado): a quantidade e, quando há, o valor. Nulo sem atalho,
+   * sem acesso ao dado, com atalho sem contagem possível e na concluída (não se recalcula o passado). A tela mostra o texto do atalho.
+   */
+  vinculo: z.object({ quantidade: z.number().int().nonnegative().nullable(), valor: z.string().nullable() }).nullable(),
+  /** Os itens do checklist já marcados (pelo índice): na aberta, o progresso salvo sem concluir; na concluída, os da conclusão. */
+  checklistFeito: z.array(z.number().int().nonnegative()),
   /** O que a pessoa pode fazer agora. `concluir` nunca vem numa automática. */
   acoesPermitidas: z.array(z.enum(acoesDaTarefa)),
 });
@@ -276,7 +324,7 @@ export const tarefaSchema = z.object({
   /** As próximas ocorrências, de hoje em diante (até 5). */
   proximas: z.array(diaDoCalendario),
   criada: registro,
-  encerrada: registro.extend({ motivo: z.string() }).nullable(),
+  encerrada: registro.extend({ motivo: z.string().nullable() }).nullable(),
 });
 export type Tarefa = z.infer<typeof tarefaSchema>;
 
@@ -357,4 +405,29 @@ export function semanaDe(dia: string): { inicio: string; fim: string } {
   const recuo = (diaDaSemanaDe(dia) + 6) % 7;
   const inicio = somarDias(dia, -recuo);
   return { inicio, fim: somarDias(inicio, 6) };
+}
+
+// ---------------------------------------------------------------- quadro de 4 colunas (Figma 01F)
+
+export const colunasDoQuadroDeTarefas = ["atrasadas", "a_fazer", "em_andamento", "concluidas"] as const;
+export type ColunaDoQuadroDeTarefas = (typeof colunasDoQuadroDeTarefas)[number];
+
+/**
+ * A coluna da ocorrência no quadro: concluída e atrasada são o que a situação diz; a que está no prazo é "Em andamento" com ao
+ * menos um item do checklist marcado e "A fazer" sem nenhum (desmarcar tudo volta para "A fazer"). Atrasada fica em Atrasadas.
+ */
+export function colunaDoQuadroDeTarefas(o: { situacao: SituacaoDaOcorrencia; checklistFeito: readonly number[] }): ColunaDoQuadroDeTarefas {
+  if (o.situacao === "concluida") return "concluidas";
+  if (o.situacao === "atrasada") return "atrasadas";
+  return o.checklistFeito.length > 0 ? "em_andamento" : "a_fazer";
+}
+
+/** A semana pedida cabe no limite: não passa de `SEMANAS_A_FRENTE_DAS_TAREFAS` semanas depois da atual (o passado vale). */
+export function semanaPermitida(semana: string, hoje: string): boolean {
+  return semanaDe(semana).inicio <= semanaDe(somarDias(semanaDe(hoje).inicio, 7 * SEMANAS_A_FRENTE_DAS_TAREFAS)).inicio;
+}
+
+/** Os índices do checklist que a pessoa marcou cabem nas instruções da tarefa. */
+export function checklistCabe(feitos: readonly number[], instrucoes: number): boolean {
+  return feitos.every((i) => i < instrucoes);
 }

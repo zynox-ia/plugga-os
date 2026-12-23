@@ -1,0 +1,51 @@
+/* CRM / 07B · Contas de energia (245:76943): três números, a lista das unidades e o bloco tracejado de adicionar. */
+
+.passo { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.passo :where(h4, p, strong, span, small, button) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
+.passo :where(h4, p) { margin: 0; }
+
+.titulo { margin-top: -4px; color: #003333; font-size: 17px; font-weight: 700; line-height: 20.4px; }
+
+.lista { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.lista li { border-bottom: 1px solid rgba(202, 220, 219, 0.75); }
+.linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 59px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 8px;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+.linha:hover { background: #f3f9f8; }
+.linha:focus-visible { outline: 2px solid #007c5f; outline-offset: -2px; }
+.linhaTexto { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.linhaTexto strong { overflow: hidden; color: #003333; font-size: 15px; font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.linhaTexto small { overflow: hidden; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 15.6px; text-overflow: ellipsis; white-space: nowrap; }
+.consumo { flex: none; padding: 5px 11px; border-radius: 8px; color: #007c5f; background: #e1f6ef; font-size: 13px; font-weight: 600; line-height: 15.6px; white-space: nowrap; }
+
+.adicionar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 15px 16px;
+  border: 1px dashed #8abeb4;
+  border-radius: 14px;
+  background: #eff9f9;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.adicionar:hover { background: #e6f5f3; border-color: #5fa99b; }
+.adicionar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.adicionar strong { color: #007c5f; font-size: 15px; font-weight: 600; line-height: 18px; }
+.adicionar span { color: #596e6e; font-size: 13px; font-weight: 400; line-height: 15.6px; }
+.erro { color: #b42318; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+

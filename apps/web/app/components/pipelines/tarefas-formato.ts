@@ -1,0 +1,51 @@
+import type { ActivityStatus } from "@plugga/shared";
+import { formatadorNoFuso } from "../../lib/fuso.ts";
+
+const partesDoPrazo = formatadorNoFuso("pt-BR", {
+  day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
+/** `18/12 às 14:00`, no fuso da pessoa (Figma 03C). */
+export function prazoDaTarefa(instante: string): string {
+  const data = new Date(instante);
+  if (Number.isNaN(data.getTime())) return "—";
+  const partes = Object.fromEntries(partesDoPrazo.formatToParts(data).map((parte) => [parte.type, parte.value]));
+  return `${partes.day}/${partes.month} às ${partes.hour}:${partes.minute}`;
+}
+
+export type TomDoPrazo = "atrasado" | "proximo" | "normal" | "concluido";
+
+/** Concluída: verde escuro; vencida: vermelho; a menos de 48 h: verde; o resto: neutro. */
+export function tomDoPrazo(status: ActivityStatus, prazo: string | null, agora: number): TomDoPrazo {
+  if (status === "done") return "concluido";
+  if (!prazo) return "normal";
+  const alvo = new Date(prazo).getTime();
+  if (alvo < agora) return "atrasado";
+  return (alvo - agora) / 36e5 <= 48 ? "proximo" : "normal";
+}
+
+const DIAS_CURTOS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"] as const;
+
+function somarDias(dia: string, dias: number): Date {
+  const [ano, mes, numero] = dia.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(ano, mes - 1, numero + dias));
+}
+
+function comoDia(data: Date): string {
+  return data.toISOString().slice(0, 10);
+}
+
+/**
+ * Atalhos do calendário do prazo: hoje, amanhã e a primeira segunda-feira depois
+ * de amanhã (`Seg, 21` no Figma, com hoje em 14/12, uma segunda).
+ */
+export function atalhosDoPrazo(hoje: string): { rotulo: string; valor: string }[] {
+  const amanha = somarDias(hoje, 1);
+  let segunda = somarDias(hoje, 2);
+  while (segunda.getUTCDay() !== 1) segunda = somarDias(comoDia(segunda), 1);
+  return [
+    { rotulo: "Hoje", valor: hoje },
+    { rotulo: "Amanhã", valor: comoDia(amanha) },
+    { rotulo: `${DIAS_CURTOS[segunda.getUTCDay()]}, ${String(segunda.getUTCDate()).padStart(2, "0")}`, valor: comoDia(segunda) },
+  ];
+}

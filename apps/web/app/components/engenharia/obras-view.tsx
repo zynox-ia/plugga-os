@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { filtrosDeSituacaoDasObras, hrefDasObras, ROTULO_DO_FILTRO_DAS_OBRAS, temFiltroNasObras, type FiltroDeSituacaoDaObra, type FiltrosDasObras } from "../../lib/obras";
+import { useFichaDoEndereco } from "../../lib/use-ficha-do-endereco";
 import estilosClientes from "../clientes/tela-clientes.module.css";
 import estilosPipelines from "../pipelines/tela-pipelines.module.css";
 import { PontoDaEmpresa } from "../suprimentos/empresa";
@@ -24,7 +25,7 @@ const ICONE_DO_FILTRO: Record<FiltroDeSituacaoDaObra, LucideIcon> = { em_andamen
  * Obras (PLU-350): obras grandes com marcos e documentos, em cards, e a ficha em
  * ?obra=. O cronograma detalhado continua no MS Project; aqui ficam os 6 marcos.
  */
-export function ObrasView({ filtros, lista, opcoes, opcoesDaEngenharia, ficha, falhaDaFicha, hoje }: {
+export function ObrasView({ filtros, lista, opcoes, opcoesDaEngenharia, ficha: fichaDoServidor, falhaDaFicha, hoje }: {
   filtros: FiltrosDasObras;
   lista: ListarObrasResposta;
   opcoes: OpcoesDasObrasResposta | null;
@@ -44,7 +45,7 @@ export function ObrasView({ filtros, lista, opcoes, opcoesDaEngenharia, ficha, f
   const ir = (parcial: Partial<FiltrosDasObras>, obra: string | null = null) => router.push(hrefDasObras({ ...filtros, ...parcial }, obra), { scroll: false });
   const hrefDaFicha = (id: string) => hrefDasObras(filtros, id);
   const abrir = (id: string) => router.push(hrefDaFicha(id), { scroll: false });
-  const fechar = () => router.push(hrefDasObras(filtros), { scroll: false });
+  const [ficha, fechar] = useFichaDoEndereco("obra", fichaDoServidor, hrefDasObras(filtros));
   const limpar = () => { setBusca(""); router.push(hrefDasObras({ empresa: filtros.empresa }), { scroll: false }); };
   function buscar(evento: FormEvent) { evento.preventDefault(); ir({ busca: busca.trim() || undefined }); }
 

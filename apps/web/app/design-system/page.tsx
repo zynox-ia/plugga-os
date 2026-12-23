@@ -6,6 +6,14 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { SECTIONS } from "./registry";
 import { IconSearch, IconX, IconArrowRight } from "./icons";
+import { EntradaDeTela } from "../components/entrada";
+
+/**
+ * Entrada (PLU-325) de cada página da biblioteca, a cada troca de item: o
+ * cabeçalho em camadas e as seções subindo. As demonstrações dentro delas não
+ * entram por conta própria, para o exemplo aparecer como é.
+ */
+const ALVOS_DO_DOC = { acoes: ".ds-page-header > *", cartoes: ".ds-section", campos: "", itens: "", pilulas: "" };
 
 const normalize = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").trim();
 
@@ -60,7 +68,7 @@ export default function DesignSystemPage() {
         <Link href="/" className="ds-back-link">Voltar ao sistema <IconArrowRight aria-hidden="true" /></Link>
       </header>
       <main id="ds-main" ref={main} tabIndex={-1} className="ds-content">
-        <div className="ds-content-inner"><ActiveComponent key={activeItem.slug} /></div>
+        <EntradaDeTela key={activeItem.slug} className="ds-content-inner" coreografia="tela" alvos={ALVOS_DO_DOC}><ActiveComponent /></EntradaDeTela>
         <footer className="ds-content-footer">Plugga OS <span>Componentes compartilhados. Experiência consistente.</span></footer>
       </main>
     </div>

@@ -11,7 +11,7 @@ const LANCAMENTO = "7f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b";
 const daApi = (parcial: Partial<NotaDaApi> = {}): NotaDaApi => ({
   id: "8f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b", tipo: "entrada", empresa: "plugga", modelo: "nfse", numero: "1287", serie: null, chaveDeAcesso: null, emitidaEm: "2026-11-25", valor: "12500.00",
   contraparte: { id: CONTRAPARTE, nome: "Condomínio Residencial Alameda", papel: "cliente", cidade: "Manaus", uf: "AM" },
-  lancamento: { id: LANCAMENTO, codigo: "CR-0912", descricao: "Gestão de energia", valor: "12500.00", vencimento: "2026-12-05", etapa: "nf_emitida", cancelado: false },
+  lancamento: { id: LANCAMENTO, codigo: "CR-0912", descricao: "Gestão de energia", valor: "12500.00", vencimento: "2026-12-05", etapa: "nf_emitida", cancelado: false, categoria: "Consultoria" },
   arquivo: { nome: "NF-1287.pdf", formato: "pdf", tamanho: 2048 },
   estado: "viva",
   registrada: { em: "2026-11-26T14:00:00.000Z", por: { id: "9f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b", nome: "Marina Costa" } },

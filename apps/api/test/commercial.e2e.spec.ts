@@ -25,10 +25,14 @@ import { AppModule } from "../src/app.module";
 import { CommercialRepository } from "../src/commercial/commercial.repository";
 import {
   assertContractCanActivate,
+  assertContractCanBeDeleted,
+  assertContractCloseReason,
   assertContractHasOwnerAndNextAction,
   assertContractTransitionAllowed,
   assertOpportunityHasOwnerAndNextAction,
   assertOpportunityOpen,
+  contratoCombinaComBusca,
+  contratoDentroDoPeriodo,
 } from "../src/commercial/commercial.rules";
 import { exigeAcessoATela, exigeAtribuicaoPermitida } from "../src/core/auth/escopo-registros";
 import { AuthContext, type AuthPrincipal } from "../src/core/auth/auth.types";
@@ -102,6 +106,13 @@ class InMemoryCommercialRepository extends CommercialRepository {
       startsAt: null,
       endsAt: null,
       signedAt: null,
+      closedAt: null,
+      closeReason: null,
+      companyId: null,
+      title: null,
+      code: `CT-${String(this.contracts.size + 1).padStart(4, "0")}`,
+      value: null,
+      valuePeriod: null,
       nextActionAt: null,
       nextActionNote: null,
       createdAt: "2026-08-01T12:00:00.000Z",
@@ -244,7 +255,10 @@ class InMemoryCommercialRepository extends CommercialRepository {
         (item) =>
           (!query.status || item.status === query.status) &&
           (!query.clientId || item.clientId === query.clientId) &&
-          (!query.ownerId || item.ownerId === query.ownerId),
+          (!query.ownerId || item.ownerId === query.ownerId) &&
+          (!query.companyId || item.companyId === query.companyId) &&
+          contratoDentroDoPeriodo(item, query.from, query.to) &&
+          contratoCombinaComBusca(item, query.q ?? ""),
       ),
     };
   }
@@ -278,11 +292,23 @@ class InMemoryCommercialRepository extends CommercialRepository {
       clientId,
       opportunityId,
       ownerId: input.ownerId ?? principal.id,
+      companyId: input.companyId ?? null,
+      title: input.title ?? null,
+      value: input.value ?? null,
+      valuePeriod: input.valuePeriod ?? null,
       nextActionAt: input.nextActionAt ?? null,
       nextActionNote: input.nextActionNote ?? null,
     });
     this.record("commercial.contract_created", "contract", id, principal, input);
     return created;
+  }
+
+  async deleteContract(id: string, principal: AuthPrincipal): Promise<void> {
+    exigeAcessoATela(principal, "crm.contratos");
+    const current = await this.contract(id, principal);
+    assertContractCanBeDeleted(current.status as ContractStatus);
+    this.contracts.delete(id);
+    this.record("commercial.contract.deleted", "contract", id, principal, { clientId: current.clientId });
   }
 
   async updateContractStatus(
@@ -292,6 +318,7 @@ class InMemoryCommercialRepository extends CommercialRepository {
   ): Promise<ContractDetail> {
     const current = await this.contract(id, principal);
     assertContractTransitionAllowed(current.status as ContractStatus, input.status);
+    assertContractCloseReason(input.status, input.closeReason);
 
     if (input.ownerId !== undefined && input.ownerId !== current.ownerId) exigeAtribuicaoPermitida(principal, input.ownerId, "crm");
     const nextOwnerId = input.ownerId ?? current.ownerId;
@@ -312,9 +339,14 @@ class InMemoryCommercialRepository extends CommercialRepository {
       signedAt,
       startsAt: input.startsAt ?? current.startsAt,
       endsAt: input.endsAt ?? current.endsAt,
+      ...(input.status === "encerrado" ? { closedAt: new Date().toISOString(), closeReason: input.closeReason?.trim() ?? null } : {}),
     };
     this.contracts.set(id, updated);
-    this.record("commercial.contract_status_updated", "contract", id, principal, { from: current.status, to: input.status });
+    this.record("commercial.contract_status_updated", "contract", id, principal, {
+      from: current.status,
+      to: input.status,
+      ...(input.status === "encerrado" ? { closeReason: input.closeReason?.trim() } : {}),
+    });
     return updated;
   }
 }
@@ -345,6 +377,8 @@ describe("commercial API (e2e)", () => {
         request(app.getHttpServer()).get(path).set("x-dev-principal", OWNER_ID).set("x-dev-departamentos", "crm:gerente"),
       post: (path: string) =>
         request(app.getHttpServer()).post(path).set("x-dev-principal", OWNER_ID).set("x-dev-departamentos", "crm:gerente"),
+      delete: (path: string) =>
+        request(app.getHttpServer()).delete(path).set("x-dev-principal", OWNER_ID).set("x-dev-departamentos", "crm:gerente"),
     };
   }
 
@@ -354,6 +388,8 @@ describe("commercial API (e2e)", () => {
         request(app.getHttpServer()).get(path).set("x-dev-principal", "local-viewer").set("x-dev-departamentos", "financeiro:membro"),
       post: (path: string) =>
         request(app.getHttpServer()).post(path).set("x-dev-principal", "local-viewer").set("x-dev-departamentos", "financeiro:membro"),
+      delete: (path: string) =>
+        request(app.getHttpServer()).delete(path).set("x-dev-principal", "local-viewer").set("x-dev-departamentos", "financeiro:membro"),
     };
   }
 
@@ -523,6 +559,71 @@ describe("commercial API (e2e)", () => {
     expect(repository.events.some((event) => event.eventName === "commercial.contract_created")).toBe(true);
   });
 
+  it("cria o contrato com a empresa e recusa empresa desconhecida", async () => {
+    const response = await asComercial().post("/commercial/contracts").send({ clientId: CLIENT_ID, companyId: "waze" }).expect(201);
+    expect(response.body.companyId).toBe("waze");
+    await asComercial().post("/commercial/contracts").send({ clientId: CLIENT_ID, companyId: "outra" }).expect(400);
+  });
+
+  it("grava título, valor e periodicidade na criação e devolve o código sequencial", async () => {
+    const response = await asComercial().post("/commercial/contracts")
+      .send({ clientId: CLIENT_ID, title: "  Usina solar · 75 kWp  ", value: "186400.00", valuePeriod: "unico" }).expect(201);
+    expect(response.body).toMatchObject({ title: "Usina solar · 75 kWp", value: "186400.00", valuePeriod: "unico", code: expect.stringMatching(/^CT-\d{4,}$/) });
+    await asComercial().post("/commercial/contracts").send({ clientId: CLIENT_ID, value: "12,5" }).expect(400);
+    await asComercial().post("/commercial/contracts").send({ clientId: CLIENT_ID, valuePeriod: "semanal" }).expect(400);
+    await asComercial().post("/commercial/contracts").send({ clientId: CLIENT_ID, code: "CT-9999" }).expect(400);
+  });
+
+  it("busca contratos por título, código e cliente", async () => {
+    repository.seedContract({ id: "00000000-0000-4000-8000-000000000530", title: "Manutenção preventiva", code: "CT-0530", clientName: "Padaria Açaí" });
+    const ids = async (q: string) => (await asComercial().get(`/commercial/contracts?q=${encodeURIComponent(q)}`).expect(200)).body.items.map((item: { id: string }) => item.id.slice(-3));
+    expect(await ids("manutencao")).toEqual(["530"]);
+    expect(await ids("ct-0530")).toEqual(["530"]);
+    expect(await ids("padaria acai")).toEqual(["530"]);
+    expect(await ids("nada-com-este-nome")).toEqual([]);
+  });
+
+  it("filtra a lista de contratos por empresa e período", async () => {
+    repository.seedContract({ id: "00000000-0000-4000-8000-000000000520", companyId: "plugga", signedAt: "2026-12-10T12:00:00.000Z" });
+    repository.seedContract({ id: "00000000-0000-4000-8000-000000000521", companyId: "waze", createdAt: "2026-11-02T12:00:00.000Z" });
+    repository.seedContract({ id: "00000000-0000-4000-8000-000000000522", companyId: null, createdAt: "2026-12-12T12:00:00.000Z" });
+    const ids = async (consulta: string) => (await asComercial().get(`/commercial/contracts?${consulta}`).expect(200)).body.items.map((item: { id: string }) => item.id.slice(-3));
+    const waze = await ids("companyId=waze");
+    expect(waze).toContain("521"); expect(waze).not.toEqual(expect.arrayContaining(["520"])); expect(waze).not.toContain("522");
+    expect(await ids("companyId=plugga&from=2026-12-01T00:00:00.000Z")).toEqual(["520"]);
+    expect(await ids("from=2026-12-01T00:00:00.000Z&to=2026-12-31T00:00:00.000Z")).toEqual(expect.arrayContaining(["520", "522"]));
+    expect(await ids("from=2026-12-01T00:00:00.000Z&to=2026-12-31T00:00:00.000Z")).not.toContain("521");
+    await asComercial().get("/commercial/contracts?from=2026-12-31T00:00:00.000Z&to=2026-12-01T00:00:00.000Z").expect(400);
+  });
+
+  it("exclui contrato em rascunho e audita", async () => {
+    const id = "00000000-0000-4000-8000-000000000510";
+    repository.seedContract({ id, status: "rascunho" });
+
+    await asComercial().delete(`/commercial/contracts/${id}`).expect(204);
+    await asComercial().get(`/commercial/contracts/${id}`).expect(404);
+    expect(repository.events.some((event) => event.eventName === "commercial.contract.deleted" && event.entityId === id)).toBe(true);
+  });
+
+  it("o Financeiro lê contratos, mas não exclui", async () => {
+    const id = "00000000-0000-4000-8000-000000000512";
+    repository.seedContract({ id, status: "rascunho" });
+
+    await asViewer().delete(`/commercial/contracts/${id}`).expect(403);
+    await asComercial().get(`/commercial/contracts/${id}`).expect(200);
+  });
+
+  it.each(["revisao_interna", "aguardando_assinatura", "ativo", "vencendo", "encerrado"] as const)(
+    "recusa excluir contrato %s: só rascunho se exclui",
+    async (status) => {
+      const id = "00000000-0000-4000-8000-000000000511";
+      repository.seedContract({ id, status });
+
+      await asComercial().delete(`/commercial/contracts/${id}`).expect(409);
+      await asComercial().get(`/commercial/contracts/${id}`).expect(200);
+    },
+  );
+
   it("blocks skipping a contract status in the sequence", async () => {
     const id = "00000000-0000-4000-8000-000000000501";
     repository.seedContract({ id, status: "rascunho" });
@@ -576,12 +677,69 @@ describe("commercial API (e2e)", () => {
       .expect(200);
     expect(finalResponse.body.status).toBe("vencendo");
 
-    const closed = await asComercial().post(`/commercial/contracts/${id}/status`).send({ status: "encerrado" }).expect(200);
+    const closed = await asComercial()
+      .post(`/commercial/contracts/${id}/status`)
+      .send({ status: "encerrado", closeReason: "Fim da vigência sem renovação" })
+      .expect(200);
     expect(closed.body.status).toBe("encerrado");
 
     const statusUpdates = repository.events.filter(
       (event) => event.eventName === "commercial.contract_status_updated" && event.entityId === id,
     );
     expect(statusUpdates).toHaveLength(5);
+  });
+
+  it.each(["ativo", "vencendo"] as const)("encerra direto de %s com motivo, gravando quando e por quê", async (status) => {
+    const id = `00000000-0000-4000-8000-00000000052${status === "ativo" ? 1 : 2}`;
+    repository.seedContract({ id, status, ownerId: OWNER_ID, nextActionAt: "2026-12-30T12:00:00.000Z", signedAt: "2026-08-20T12:00:00.000Z" });
+
+    const response = await asComercial()
+      .post(`/commercial/contracts/${id}/status`)
+      .send({ status: "encerrado", closeReason: "  Cliente migrou para outro fornecedor  " })
+      .expect(200);
+
+    expect(response.body).toMatchObject({ status: "encerrado", closeReason: "Cliente migrou para outro fornecedor" });
+    expect(response.body.closedAt).toEqual(expect.any(String));
+    expect(repository.events.find((event) => event.entityId === id)?.payload).toMatchObject({
+      from: status,
+      to: "encerrado",
+      closeReason: "Cliente migrou para outro fornecedor",
+    });
+  });
+
+  it("encerra sem motivo (ausente ou em branco) e recusa motivo curto demais", async () => {
+    for (const [sufixo, corpo] of [["523", { status: "encerrado" }], ["527", { status: "encerrado", closeReason: "  " }]] as const) {
+      const id = `00000000-0000-4000-8000-000000000${sufixo}`;
+      repository.seedContract({ id, status: "ativo", ownerId: OWNER_ID, nextActionAt: "2026-12-30T12:00:00.000Z" });
+      const response = await asComercial().post(`/commercial/contracts/${id}/status`).send(corpo).expect(200);
+      expect(response.body).toMatchObject({ status: "encerrado", closeReason: null, closedAt: expect.any(String) });
+    }
+    const id = "00000000-0000-4000-8000-000000000528";
+    repository.seedContract({ id, status: "ativo", ownerId: OWNER_ID, nextActionAt: "2026-12-30T12:00:00.000Z" });
+    await asComercial().post(`/commercial/contracts/${id}/status`).send({ status: "encerrado", closeReason: "ok" }).expect(400);
+  });
+
+  it("recusa motivo em mudança que não é o encerramento", async () => {
+    const id = "00000000-0000-4000-8000-000000000524";
+    repository.seedContract({ id, status: "ativo", ownerId: OWNER_ID, nextActionAt: "2026-12-30T12:00:00.000Z" });
+
+    await asComercial().post(`/commercial/contracts/${id}/status`).send({ status: "vencendo", closeReason: "Fora de hora" }).expect(400);
+  });
+
+  it.each(["rascunho", "revisao_interna", "aguardando_assinatura"] as const)(
+    "recusa encerrar contrato %s, que ainda não vigorou",
+    async (status) => {
+      const id = "00000000-0000-4000-8000-000000000525";
+      repository.seedContract({ id, status, ownerId: OWNER_ID, nextActionAt: "2026-12-30T12:00:00.000Z" });
+
+      await asComercial().post(`/commercial/contracts/${id}/status`).send({ status: "encerrado", closeReason: "Teste" }).expect(409);
+    },
+  );
+
+  it("contrato encerrado não admite novo encerramento", async () => {
+    const id = "00000000-0000-4000-8000-000000000526";
+    repository.seedContract({ id, status: "encerrado", closedAt: "2026-12-01T12:00:00.000Z", closeReason: "Primeiro motivo" });
+
+    await asComercial().post(`/commercial/contracts/${id}/status`).send({ status: "encerrado", closeReason: "Outro motivo" }).expect(409);
   });
 });

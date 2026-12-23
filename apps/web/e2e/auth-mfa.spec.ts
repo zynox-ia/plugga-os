@@ -8,30 +8,25 @@ async function pending(page: import("@playwright/test").Page) {
   await page.route("**/api/auth/mfa/challenge", (route) => route.fulfill({ json: { pending: true, expiresAt: new Date(Date.now() + 300_000).toISOString() } }));
 }
 
-test("autenticação usa a General Sans do projeto nos avisos, rótulos e campos em desktop e celular", async ({ page }) => {
+test("autenticação usa Syne e Zalando Sans Expanded nos avisos, rótulos e campos em desktop e celular", async ({ page }) => {
   await pending(page);
   for (const viewport of [{ width: 1366, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
     for (const path of ["/auth/mfa", "/login", "/auth/reset?token=synthetic-preview-token"]) {
       await page.goto(path);
       await page.getByRole("heading", { level: 1 }).waitFor();
-      if (path === "/auth/mfa") await page.getByLabel("Código de verificação ou recuperação").waitFor();
-      // fonts.ready pode resolver antes de a fonte começar a carregar (com movimento reduzido a
-      // cena 3D sai e a tela pronta chega antes): pede a fonte do corpo e espera ela, sem corrida.
-      // Só a primeira família: com a lista inteira, uma alternativa que não carrega (terceiros
-      // bloqueados) rejeita o load com NetworkError. O "loaded" abaixo confere a General Sans.
+      if (path === "/auth/mfa") await page.getByLabel("Dígito 1 de 6").waitFor();
       await page.evaluate(async () => {
-        const primeira = getComputedStyle(document.body).fontFamily.split(",")[0]!.trim();
-        await document.fonts.load(`16px ${primeira}`).catch(() => undefined);
         await document.fonts.ready;
       });
       const typography = await page.evaluate(() => {
         const family = (value: string) => value.split(",")[0]!.replace(/["']/g, "").trim();
+        const style = getComputedStyle(document.documentElement);
         const expected = [
-          family(getComputedStyle(document.documentElement).getPropertyValue("--font-general-sans")),
-          family(getComputedStyle(document.body).fontFamily),
+          family(style.getPropertyValue("--font-base")),
+          family(style.getPropertyValue("--font-display")),
         ];
-        const selector = ".auth-form-title, .auth-form-subtitle, .auth-card-footer, .auth-pill-input, .auth-pill-label, .auth-legal-notice, .auth-reset-hint, .auth-reset-status, .ui-field label, .ui-required, .ui-field-hint, .ui-input, .ui-button";
+        const selector = ".auth-form-title, .auth-form-subtitle, .auth-card-footer, .auth-pill-input, .auth-pill-label, .auth-legal-notice";
         return {
           expected,
           loaded: expected.every((name) => [...document.fonts].some((font) => family(font.family) === name && font.status === "loaded")),
@@ -56,7 +51,7 @@ test("nova tentativa de carregar o desafio remove o erro anterior após recupera
   const error = page.getByRole("alert").filter({ hasText: "Tente novamente" });
   await expect(error).toBeVisible();
   await page.getByRole("button", { name: "Tentar novamente", exact: true }).click();
-  await expect(page.getByLabel("Código de verificação ou recuperação")).toBeVisible();
+  await expect(page.getByLabel("Dígito 1 de 6")).toBeVisible();
   await expect(error).toHaveCount(0);
   expect(attempts).toBe(2);
 });
@@ -87,7 +82,8 @@ test("desafio aceita código de recuperação, mostra erro recuperável e só na
     await route.fulfill({ status: attempts === 1 ? 401 : 200, json: attempts === 1 ? {} : { user: { id: "synthetic" } } });
   });
   await page.goto("/auth/mfa?redirectTo=%2Ftermos");
-  await page.getByLabel("Código de verificação ou recuperação").fill("ABCD-EFGH-IJKL");
+  await page.getByRole("button", { name: "Usar código de recuperação" }).click();
+  await page.getByLabel("Código de recuperação").fill("ABCD-EFGH-IJKL");
   await page.getByRole("button", { name: "Confirmar e entrar" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Código inválido ou expirado" })).toBeVisible();
   await expect(page).toHaveURL(/\/auth\/mfa/);
@@ -98,7 +94,7 @@ test("desafio aceita código de recuperação, mostra erro recuperável e só na
 test("pendência expirada orienta novo login e cancelar invalida o acesso pendente", async ({ page }) => {
   await page.route("**/api/auth/mfa/challenge", (route) => route.fulfill({ json: { pending: false, expiresAt: null } }));
   await page.goto("/auth/mfa");
-  await expect(page.getByText("Solicitação encerrada", { exact: true })).toBeVisible();
+  await expect(page.getByText("O prazo para confirmar terminou ou não há um login pendente.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Confirmar e entrar" })).toHaveCount(0);
   await pending(page);
   let cancelled = false;
@@ -113,16 +109,14 @@ test("desafio é utilizável por teclado e cabe em 320px", async ({ page }) => {
   await pending(page);
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/auth/mfa");
-  const input = page.getByLabel("Código de verificação ou recuperação");
+  const input = page.getByLabel("Dígito 1 de 6");
   await input.focus();
   const outline = await input.evaluate((node) => {
-    const style = getComputedStyle(node.parentElement!);
+    const style = getComputedStyle(node);
     return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) };
   });
   expect(outline.style).not.toBe("none");
   expect(outline.width).toBeGreaterThanOrEqual(2);
-  await input.press("Tab");
-  await expect(page.getByRole("button", { name: "Confirmar e entrar" })).toBeFocused();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(overflow).toBe(false);
 });

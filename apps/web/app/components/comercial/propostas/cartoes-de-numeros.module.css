@@ -1,0 +1,16 @@
+/* Cartões de números do assistente: 220×82, raio 14; rótulo Syne 13/15,6 600; valor Zalando Sans Expanded 22/26,7 500. */
+
+.numeros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.numeros li { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; min-width: 0; height: 82px; padding: 0 8px; border-radius: 14px; background: #eff9f9; text-align: center; }
+.numeros span { color: #596e6e; font-family: var(--font-base), sans-serif; font-size: 13px; font-weight: 600; line-height: 15.6px; letter-spacing: normal; }
+.numeros strong { max-width: 100%; overflow: hidden; color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 22px; font-weight: 500; line-height: 26.7px; letter-spacing: normal; text-overflow: ellipsis; white-space: nowrap; }
+.numeros li[data-destaque] { background: #0d4542; }
+.numeros li[data-destaque] span { color: #b7e4db; }
+.numeros li[data-destaque] strong { color: #ffffff; }
+
+@media (max-width: 767px) {
+  .numeros { gap: 6px; }
+  .numeros li { height: 72px; gap: 6px; }
+  .numeros span { font-size: 12px; line-height: 14.4px; }
+  .numeros strong { font-size: 18px; line-height: 22px; }
+}

@@ -1,4 +1,9 @@
-import type { PipelineField } from "@plugga/shared";
+import { decimalParaCampo, lerNumeroDigitado, type PipelineField } from "@plugga/shared";
+
+/** O texto do campo numérico: o que a pessoa digitou enquanto lê o valor guardado; valor trocado por fora refaz o texto. */
+export function textoDoCampoNumerico(digitado: string, valor: string | null): string {
+  return (lerNumeroDigitado(digitado) || null) === valor ? digitado : decimalParaCampo(valor);
+}
 
 const normalizar = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
 

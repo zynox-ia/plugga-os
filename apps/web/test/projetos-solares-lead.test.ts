@@ -83,3 +83,26 @@ test("recusa do servidor chega como erro legível", async () => {
   globalThis.fetch = (async () => new Response(JSON.stringify({ codigo: "REQUISICAO_INVALIDA", mensagem: "Pendências do processo Solar: Anexe a conta de energia ao projeto." }), { status: 400, headers: { "content-type": "application/json" } })) as typeof fetch;
   await assert.rejects(salvarProjetoSolarDoLead(id(9), null, completo, 1), /Anexe a conta de energia/);
 });
+
+test("milhar digitado com ponto não vira decimal (consumo, área, potência e investimento)", () => {
+  const criado = rascunhoParaCriacao({ ...completo, averageConsumptionKwh: "1.500", availableAreaM2: "1.200", estimatedPowerKwp: "1.234,5", estimatedInvestment: "117.500" }, 1);
+  assert.equal(criado.averageConsumptionKwh, "1500");
+  assert.equal(criado.availableAreaM2, "1200");
+  assert.equal(criado.estimatedPowerKwp, "1234.5");
+  assert.equal(criado.estimatedInvestment, "117500");
+  assert.equal(rascunhoParaCriacao({ ...completo, averageConsumptionKwh: "1.5" }, 1).averageConsumptionKwh, "1.5");
+});
+
+test("abrir e salvar sem mexer não muda o número que veio da API", () => {
+  const gravado = {
+    ...rascunhoParaCriacao(completo, 1), averageConsumptionKwh: "1.500", availableAreaM2: "2.125", estimatedPowerKwp: "1500", estimatedInvestment: "117500.00",
+  };
+  const { version, ...dados } = gravado;
+  const rascunho = projetoParaRascunho({ id: id(2), ...dados, createdAt: "2026-11-12T21:00:00.000Z", updatedAt: "2026-11-12T21:00:00.000Z" });
+  assert.equal(rascunho.averageConsumptionKwh, "1,500");
+  const salvo = rascunhoParaCriacao(rascunho, version!);
+  assert.deepEqual(
+    [salvo.averageConsumptionKwh, salvo.availableAreaM2, salvo.estimatedPowerKwp, salvo.estimatedInvestment],
+    ["1.500", "2.125", "1500", "117500.00"],
+  );
+});

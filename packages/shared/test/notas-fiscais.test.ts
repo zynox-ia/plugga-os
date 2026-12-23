@@ -110,9 +110,10 @@ describe("corrigir, cancelar e excluir (PLU-361)", () => {
     const dados = editarNotaSchema.parse({ motivo: "Vínculo errado.", lancamentoId: null, serie: null, chaveDeAcesso: null });
     assert.deepEqual([dados.lancamentoId, dados.serie, dados.chaveDeAcesso], [null, null, null]);
   });
-  it("cancelar e excluir pedem um motivo de até 500 caracteres", () => {
+  it("cancelar pede o motivo e excluir o aceita sem ele; os dois limitam a 500 caracteres", () => {
+    assert.equal(cancelarNotaSchema.safeParse({}).success, false);
+    assert.equal(excluirNotaSchema.safeParse({}).success, true);
     for (const schema of [cancelarNotaSchema, excluirNotaSchema]) {
-      assert.equal(schema.safeParse({}).success, false);
       assert.equal(schema.safeParse({ motivo: "   " }).success, false);
       assert.equal(schema.safeParse({ motivo: "a".repeat(501) }).success, false);
       assert.equal(schema.parse({ motivo: "  Emitida por engano.  " }).motivo, "Emitida por engano.");

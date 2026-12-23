@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { dealSolarProjectSchema } from "./solar.js";
+import { leadProposalSchema } from "./lead-proposals.js";
+import { dealSolarProjectSchema, leadSolarProjectSchema } from "./solar.js";
 import { customFieldValuesSchema } from "./custom-fields.js";
 
 import {
@@ -166,12 +167,36 @@ export type UpdateLeadRequest = z.infer<typeof updateLeadRequestSchema>;
 export const dealTransitionOriginSchema = z.enum(["quadro", "ficha", "api"]);
 export type DealTransitionOrigin = z.infer<typeof dealTransitionOriginSchema>;
 const transitionContext = { version: z.number().int().positive().optional(), origin: dealTransitionOriginSchema.optional() };
-export const moveDealStageRequestSchema = z.object({ stageId: uuid, beforeDealId: uuid.nullable().optional(), ...transitionContext }).strict();
+/**
+ * Motivo de uma volta de etapa. Mover para uma etapa anterior exige o motivo (a API recusa sem ele);
+ * nas demais movimentações é opcional. Fica no histórico do negócio.
+ */
+const motivoDoRetorno = z.preprocess(vazioViraNulo, z.string().trim().max(2000).nullable()).optional();
+export const moveDealStageRequestSchema = z.object({ stageId: uuid, beforeDealId: uuid.nullable().optional(), note: motivoDoRetorno, ...transitionContext }).strict();
 export type MoveDealStageRequest = z.infer<typeof moveDealStageRequestSchema>;
 
 /** Ganhar sempre pode converter o lead em cliente na mesma transação. */
 export const winDealRequestSchema = z.object({ convertToClient: z.boolean().default(false), ...transitionContext }).strict();
 export type WinDealRequest = z.infer<typeof winDealRequestSchema>;
+
+/** Arquivar e restaurar não pedem nada além da versão lida (opcional) e de onde veio o pedido. */
+export const archiveDealRequestSchema = z.object({ ...transitionContext }).strict();
+export type ArchiveDealRequest = z.infer<typeof archiveDealRequestSchema>;
+export const restoreDealRequestSchema = archiveDealRequestSchema;
+export type RestoreDealRequest = ArchiveDealRequest;
+/**
+ * Reabrir devolve um negócio ganho ou perdido ao quadro. Sem `stageId` volta à etapa em que foi
+ * encerrado (a última etapa aberta) e sem `ownerId` mantém o responsável. `note` é o motivo, opcional.
+ * A perda é desfeita: motivo, nota e data de revisita saem do negócio (ficam só no histórico).
+ */
+export const reopenDealRequestSchema = z
+  .object({ stageId: uuid.optional(), ownerId: uuid.optional(), note: z.preprocess(vazioViraNulo, z.string().trim().max(500).nullable()).optional(), ...transitionContext })
+  .strict();
+export type ReopenDealRequest = z.infer<typeof reopenDealRequestSchema>;
+
+/** Duplicar copia os dados do negócio (sem atividades, documentos nem histórico). Corpo vazio. */
+export const duplicateDealRequestSchema = z.object({}).strict();
+export type DuplicateDealRequest = z.infer<typeof duplicateDealRequestSchema>;
 
 /** Perder exige o motivo; a data de revisita é exigida pela API quando o motivo pede. */
 export const loseDealRequestSchema = z
@@ -193,7 +218,9 @@ export type TransferDealRequest = z.infer<typeof transferDealRequestSchema>;
 export const bulkDealsActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("owner"), ownerId: uuid }).strict(),
   z.object({ type: z.literal("tag"), tagId: uuid }).strict(),
-  z.object({ type: z.literal("stage"), stageId: uuid }).strict(),
+  /** Tira a etiqueta dos negócios que a têm; quem não a tem fica como está. */
+  z.object({ type: z.literal("untag"), tagId: uuid }).strict(),
+  z.object({ type: z.literal("stage"), stageId: uuid, note: motivoDoRetorno }).strict(),
   z.object({ type: z.literal("priority"), priority: dealPrioritySchema.nullable() }).strict(),
 ]);
 export type BulkDealsAction = z.infer<typeof bulkDealsActionSchema>;
@@ -209,8 +236,10 @@ export const bulkDealsRequestSchema = z.object({ dealIds: z.array(uuid).min(1).m
 });
 export type BulkDealsRequest = z.infer<typeof bulkDealsRequestSchema>;
 
+/** Arquivados saem do quadro e das listas: `exclude` (padrão, também sem o parâmetro) os esconde, `only` lista só eles, `include` mistura. */
+export const dealArchivedFilters = ["exclude", "only", "include"] as const;
 export const listDealsQuerySchema = z
-  .object({ pipelineId: uuid, status: z.enum(["open", "won", "lost", "all"]).default("open") })
+  .object({ pipelineId: uuid, status: z.enum(["open", "won", "lost", "all"]).default("open"), archived: z.enum(dealArchivedFilters).optional() })
   .strict();
 export type ListDealsQuery = z.infer<typeof listDealsQuerySchema>;
 
@@ -239,6 +268,8 @@ export const dealSchema = z.object({
   /** Quando entrou na etapa atual: base dos "dias na etapa" e do alerta de parado. */
   stageEnteredAt: isoDate,
   closedAt: isoDate.nullable(),
+  /** Quando foi arquivado; nulo se está no quadro. Arquivado não aceita mudanças até ser restaurado. */
+  archivedAt: isoDate.nullable().optional(),
   lossReason: z.string().nullable(),
   revisitOn: z.string().nullable(),
   createdAt: isoDate,
@@ -258,7 +289,7 @@ export const dealHistoryValueSchema = z.union([
 export type DealHistoryValue = z.infer<typeof dealHistoryValueSchema>;
 export const dealHistoryEntrySchema = z.object({
   id: uuid,
-  kind: z.enum(["created", "stage_changed", "priority_changed", "document_added", "document_archived", "client_converted", "won", "lost", "transferred", "field_changed"]),
+  kind: z.enum(["created", "stage_changed", "priority_changed", "document_added", "document_archived", "client_converted", "won", "lost", "transferred", "field_changed", "archived", "restored", "reopened"]),
   occurredAt: isoDate,
   actor: historyReferenceSchema.nullable(),
   field: z.string().nullable(),
@@ -279,6 +310,82 @@ export const listDealHistoryQuerySchema = z.object({
 export type ListDealHistoryQuery = z.infer<typeof listDealHistoryQuerySchema>;
 export const listDealHistoryResponseSchema = z.object({ entries: z.array(dealHistoryEntrySchema), nextCursor: uuid.nullable() });
 export type ListDealHistoryResponse = z.infer<typeof listDealHistoryResponseSchema>;
+
+/**
+ * Negócio de um cliente (aba Projetos/Propostas da ficha): só o que identifica o negócio e o funil,
+ * sem valor, perfil do lead nem contato. `solar` diz se o funil é do processo Solar, o único que guarda projetos solares.
+ */
+export const clientDealSchema = z.object({
+  id: uuid,
+  number: z.number().int().positive(),
+  title: z.string(),
+  status: dealStatusSchema,
+  pipelineId: uuid,
+  pipelineName: z.string(),
+  stageId: uuid,
+  stageName: z.string(),
+  solar: z.boolean(),
+  createdAt: isoDate,
+  /** O lead está arquivado: a ficha mostra o histórico dele, mas não grava nele. */
+  archived: z.boolean(),
+});
+export type ClientDeal = z.infer<typeof clientDealSchema>;
+/**
+ * Tudo que as abas Projetos e Propostas da ficha do cliente mostram, numa resposta só. `failures` conta os negócios cujos
+ * projetos ou propostas não puderam ser lidos (sem acesso a Pipelines, são todos).
+ */
+export const clientDealsResponseSchema = z.object({
+  deals: z.array(clientDealSchema),
+  projects: z.array(z.object({ dealId: uuid, project: leadSolarProjectSchema })),
+  proposals: z.array(leadProposalSchema),
+  failures: z.number().int().nonnegative(),
+});
+export type ClientDealsResponse = z.infer<typeof clientDealsResponseSchema>;
+
+/**
+ * Possível duplicidade ao criar lead: negócios (fora do arquivo) cujo lead ou contatos têm o mesmo
+ * e-mail, telefone ou CPF/CNPJ. Só avisa, nunca bloqueia. Os valores chegam como o usuário digitou:
+ * a API tira máscara e maiúsculas, e ignora o que estiver incompleto. `excludeDealId` tira o próprio
+ * negócio quando a consulta vem da edição.
+ */
+export const duplicateLeadQuerySchema = z
+  .object({
+    email: z.string().trim().max(254).optional(),
+    phone: z.string().trim().max(40).optional(),
+    document: z.string().trim().max(30).optional(),
+    excludeDealId: uuid.optional(),
+  })
+  .strict();
+export type DuplicateLeadQuery = z.infer<typeof duplicateLeadQuerySchema>;
+
+export const duplicateLeadMatchSchema = z.object({
+  id: uuid,
+  number: z.number().int().positive(),
+  title: z.string(),
+  leadName: z.string(),
+  status: dealStatusSchema,
+  pipeline: z.object({ id: uuid, name: z.string() }),
+  stage: z.object({ id: uuid, name: z.string(), color: z.string() }),
+  owner: z.object({ id: uuid, name: z.string() }),
+  /** Base do "Atualizado hoje" do aviso. */
+  updatedAt: isoDate,
+  matchedOn: z.array(z.enum(["email", "phone", "document"])).min(1),
+});
+export type DuplicateLeadMatch = z.infer<typeof duplicateLeadMatchSchema>;
+export const duplicateLeadResponseSchema = z.object({ matches: z.array(duplicateLeadMatchSchema) });
+export type DuplicateLeadResponse = z.infer<typeof duplicateLeadResponseSchema>;
+
+/**
+ * Catálogo de segmentos do lead. A equipe cadastra (não há lista padrão) e o lead grava o NOME escolhido em
+ * `mainInterest`, como texto: segmento que sair do catálogo continua no lead. `canConfigure` diz se quem
+ * pediu pode cadastrar (gestão do CRM).
+ */
+export const leadSegmentSchema = z.object({ id: uuid, name: z.string() });
+export type LeadSegment = z.infer<typeof leadSegmentSchema>;
+export const listLeadSegmentsResponseSchema = z.object({ segments: z.array(leadSegmentSchema), canConfigure: z.boolean() });
+export type ListLeadSegmentsResponse = z.infer<typeof listLeadSegmentsResponseSchema>;
+export const createLeadSegmentRequestSchema = z.object({ name: z.string().trim().min(1, "informe o nome do segmento").max(150) }).strict();
+export type CreateLeadSegmentRequest = z.infer<typeof createLeadSegmentRequestSchema>;
 
 export const listDealsResponseSchema = z.object({ deals: z.array(dealSchema) });
 export type ListDealsResponse = z.infer<typeof listDealsResponseSchema>;

@@ -1,0 +1,33 @@
+/* As abas Entradas e Saídas (Figma 06F/06G/06J: modal 1040, corpo com recuo 24 e vão 16). A tabela: nome, vencimento (110), situação (120), valor (120)
+   e ações (104), com vão de 14; no celular a linha vira nome + valor/situação + menu. */
+
+.aba { display: flex; flex-direction: column; gap: 16px; }
+
+.cabecalho, .linha { grid-template-columns: minmax(0, 1fr) 110px 120px 120px 104px; }
+.primeiraDoCabecalho { display: flex; align-items: center; gap: 12px; }
+.rotuloDaColuna { min-width: 0; }
+
+.reserva { flex: 0 0 72px; }
+
+.linha[data-marcada="true"] .nome { color: #003333; }
+
+@media (max-width: 768px) {
+  .aba .cabecalho { display: none; }
+  .aba .cabecalho[data-selecionando="true"] { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .colunaDeDesktop { display: none; }
+  .linha {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "nome valor menu" "nome situacao menu";
+    row-gap: 6px;
+    align-items: start;
+  }
+  .nome { grid-area: nome; }
+  .situacao { grid-area: situacao; }
+  .valor { grid-area: valor; }
+  .acoes { grid-area: menu; }
+  .vencimento { display: none; }
+  /* O "⋯" fica colado ao valor, na mesma linha (Figma 06F celular). */
+  .valor { align-self: start; text-align: right; }
+  .situacao { align-self: start; justify-content: flex-end; }
+  .acoes { align-self: start; margin: -6px -8px 0 -4px; }
+}

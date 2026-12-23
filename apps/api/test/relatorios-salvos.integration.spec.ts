@@ -41,6 +41,7 @@ const periodoDeTeste = { atalho: "anterior" } as const;
 const resumoVazio = (definicao: DefinicaoDoRelatorio, hoje: string): ResumoDoRelatorio => ({
   periodo: resolverPeriodo(definicao.periodo, hoje), base: "realizado", tipo: null,
   entradas: { total: "0.00", quantidade: 0, maiorCategoria: null }, saidas: { total: "0.00", quantidade: 0, maiorCategoria: null }, saldo: "0.00",
+  miniatura: { modelo: "categorias", entradas: { total: "0.00", partes: [] }, saidas: { total: "0.00", partes: [] } },
 });
 
 describe.skipIf(!HABILITADO)("relatórios salvos do financeiro no Postgres", () => {

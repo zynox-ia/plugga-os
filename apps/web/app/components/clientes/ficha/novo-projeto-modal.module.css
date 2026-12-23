@@ -1,0 +1,148 @@
+/* ==========================================================================
+   Novo projeto (Figma 330:328940 etapa 1, 330:329654 etapa 2; mobile 330:331665 / 330:332291).
+   Cabeçalho, campos e botões vêm de base/modal-padrao; aqui só as etapas, os blocos
+   de UC, as contas de energia e os acertos de espaçamento (corpo 20 24 12, rodapé 12 24 20).
+   ========================================================================== */
+
+.dialogo:global(.modal) {
+  --modal-pad-lateral: 16px;
+  --modal-titulo-mobile: 22px;
+}
+
+@media (min-width: 641px) {
+  .dialogo:global(.modal) { --modal-pad-lateral: 24px; }
+}
+
+/* ---------- Etapas (Figma "Etapas" 40 px, trilho de 2 px) ---------- */
+
+.etapas { display: flex; margin: -4px 0 0; }
+
+.etapa {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  height: 40px;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 2px solid #e3eceb;
+  color: #596e6e;
+  background: transparent;
+  font: 500 13px/15.6px var(--font-base), sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 160ms ease, color 160ms ease;
+}
+
+.etapa span { color: #8ca6a6; font: 600 12px/14.4px var(--font-base), sans-serif; }
+.etapa[data-ativa="true"] { border-bottom-color: #007c5f; color: #003333; font-weight: 600; }
+.etapa[data-ativa="true"] span { color: #007c5f; }
+.etapa[data-feita="true"] { color: #003333; }
+.etapa[data-feita="true"] span { color: #007c5f; }
+.etapa:hover:not([data-ativa="true"]) { color: #003333; }
+.etapa:focus-visible { border-radius: 8px 8px 0 0; outline: 2px solid #007c5f; outline-offset: -2px; }
+
+/* ---------- Conteúdo ---------- */
+
+.conteudo { display: flex; flex-direction: column; gap: 16px; margin: 4px 0 -12px; }
+
+.conteudo[data-etapa="2"] { gap: 12px; }
+
+.linha { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+
+.orientacao { margin: 0; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 15.6px; }
+
+/* Etapa 2: blocos de 16 px de raio no fundo #F7FBFB. */
+.bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid #cadcdb;
+  border-radius: 16px;
+  background: #f7fbfb;
+}
+
+.blocoTitulo { margin: 0; color: #003333; font-size: 14px; font-weight: 600; line-height: 16.8px; }
+.blocoTexto { margin: 0; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+
+.ucLinha { display: flex; align-items: flex-end; gap: 8px; }
+.ucCampo { flex: 1 1 auto; min-width: 0; }
+.ucLinha .iconeBotao { margin-bottom: 3px; }
+
+.iconeBotao {
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 12px;
+  color: #003333;
+  background: rgba(255, 255, 255, 0.62);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.iconeBotao:hover { border-color: #cadcdb; background: #eff9f9; }
+.iconeBotao:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.adicionar { width: 100%; }
+
+/* ---------- Contas de energia ---------- */
+
+.conta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid #cadcdb;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.conta[data-erro="true"] { border-color: #f6c9c4; }
+
+.contaIcone { display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; border-radius: 12px; color: #003333; background: #d9f2e8; }
+
+.contaTexto { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.contaTexto strong { overflow: hidden; color: #003333; font-size: 13px; font-weight: 600; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }
+.contaTexto span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 18px; }
+.conta[data-erro="true"] .contaTexto span { color: #b42318; }
+
+.anexar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  padding: 12px 8px;
+  border: 1px dashed #b9d1cf;
+  border-radius: 12px;
+  background: #eff9f9;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.anexar:hover:not(:disabled) { border-color: #8ec2b8; background: #e3f5ef; }
+.anexar:disabled { opacity: 0.5; cursor: not-allowed; }
+.anexar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.anexarTitulo { display: inline-flex; align-items: center; gap: 8px; color: #007c5f; font-size: 13px; font-weight: 600; line-height: 15.6px; }
+.anexarAjuda { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+
+/* ---------- Rodapé (12 24 20: o rodapé padrão tem 16 no topo) ---------- */
+
+.rodape { display: flex; flex: 1 1 auto; align-items: center; justify-content: flex-end; gap: 10px; margin-top: -4px; }
+.rodapeEntre { justify-content: space-between; }
+
+@media (max-width: 640px) {
+  .linha { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .conteudo { gap: 12px; }
+  .anexar { flex-direction: column; gap: 2px; }
+  .rodape { justify-content: space-between; }
+}

@@ -1,11 +1,12 @@
 "use client";
 
-import { CODIGO_CHECKIN_ANTECIPADO, type AcaoDaOrdemDeServico, type ListarPlataformasResposta, type OpcoesDaEngenhariaResposta, type OrdemDeServico, type PlataformaDeInversor } from "@plugga/shared";
+import { CODIGO_CHECKIN_ANTECIPADO, ordemDeServicoSchema, type AcaoDaOrdemDeServico, type ConcluirVisitaSolar, type ListarPlataformasResposta, type OpcoesDaEngenhariaResposta, type OrdemDeServico, type PlataformaDeInversor } from "@plugga/shared";
 import { Ban, CalendarCheck, Camera, ClipboardPen, History, LayoutGrid, MapPin, Package, Pencil, ShoppingCart, Signature, Sun, Undo2, Wrench, X, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { enviar } from "../../lib/clientes";
 import { hojeEmManaus } from "../../lib/compras";
+import { paraOFusoDaOperacao } from "../../lib/fuso";
 import { agoraEmManaus, problemasDoAdiamento, problemasDoAgendamento, quandoNaFicha, ROTULO_DO_TIPO } from "../../lib/ordens-de-servico";
 import fichaCompras from "../compras/ficha-do-pedido.module.css";
 import { FecharModal, Modal } from "../modal";
@@ -20,12 +21,15 @@ import styles from "./ficha-da-ordem.module.css";
 import { OrdemForm } from "./ordem-form";
 import { UsinaForm } from "./usina-form";
 import { IconeDoTipo } from "./partes";
+import { ChecklistVisitaModal } from "./checklist-visita-modal";
+import { AssinaturasVisitaModal } from "./assinaturas-visita-modal";
+import { RevisaoVisitaModal } from "./revisao-visita-modal";
 import { PedirMaterial } from "./pedir-material";
 import type { TermoNaTelaRef } from "./termo-da-ordem";
 import { VisaoGeralDaOrdem, type Agendamento, type Laudo } from "./visao-geral-da-ordem";
 
 type Aba = "geral" | "equipamento" | "evidencias" | "material" | "tempo";
-type Janela = null | "adiar" | "cancelar" | "editar" | "material" | "usina" | { antecipado: string | null };
+type Janela = null | "adiar" | "cancelar" | "editar" | "material" | "usina" | "checklist" | "assinaturas" | "revisao" | { antecipado: string | null };
 
 const AVISO: Partial<Record<AcaoDaOrdemDeServico["acao"], string>> = {
   agendar: "O.S. agendada.",
@@ -63,6 +67,7 @@ export function FichaDaOrdem({ ordem: inicial, opcoes, podeAbrirCompras, podeCad
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [janela, setJanela] = useState<Janela>(null);
+  const [erroVisita, setErroVisita] = useState<string | null>(null);
   const [agendamento, setAgendamento] = useState<Agendamento>(() => agendamentoDe(inicial));
   const [errosDoAgendamento, setErrosDoAgendamento] = useState<Partial<Record<keyof Agendamento, string>>>({});
   const [laudo, setLaudo] = useState<Laudo>({ encontrado: "", feito: "", recomendacao: "" });
@@ -110,10 +115,11 @@ export function FichaDaOrdem({ ordem: inicial, opcoes, podeAbrirCompras, podeCad
 
   function agendar() {
     if (dataInvalidaEm(document.getElementById(`${id}-painel`))) return;
-    const problemas = problemasDoAgendamento(agendamento, hoje, agoraEmManaus());
+    const { data, horario } = paraOFusoDaOperacao(agendamento);
+    const problemas = problemasDoAgendamento({ ...agendamento, data, horario }, hoje, agoraEmManaus());
     setErrosDoAgendamento(problemas);
     if (Object.values(problemas).some(Boolean)) return;
-    void agir({ acao: "agendar", tecnicoId: agendamento.tecnicoId, apoioId: agendamento.apoioId || null, data: agendamento.data, horario: agendamento.horario });
+    void agir({ acao: "agendar", tecnicoId: agendamento.tecnicoId, apoioId: agendamento.apoioId || null, data, horario });
   }
 
   function registrarLaudo() {
@@ -126,17 +132,30 @@ export function FichaDaOrdem({ ordem: inicial, opcoes, podeAbrirCompras, podeCad
 
   async function enviarFotos(arquivos: File[]) {
     const problemas = arquivos.map(problemaDaFoto).filter(Boolean);
-    if (problemas.length) { setErro(problemas.join(" ")); return; }
+    if (problemas.length) { setErro(problemas.join(" ")); return false; }
     setOcupado(true); setErro(null); setAviso(null);
     let ultima: OrdemDeServico | null = null;
     for (const arquivo of arquivos) {
       const form = new FormData(); form.set("arquivo", arquivo);
       const r = await enviarArquivoDaOrdem(ordem.id, "/fotos", form);
-      if (!r.ok) { setOcupado(false); if (ultima) atualizada(ultima, null); await aposErro(r); return; }
+      if (!r.ok) { setOcupado(false); if (ultima) atualizada(ultima, null); await aposErro(r); return false; }
       ultima = r.dados;
     }
     setOcupado(false);
     if (ultima) atualizada(ultima, arquivos.length === 1 ? "Foto enviada." : `${arquivos.length} fotos enviadas.`);
+    return true;
+  }
+
+  async function concluirVisita(dados: ConcluirVisitaSolar) {
+    if (ocupado) return;
+    setOcupado(true); setErroVisita(null);
+    const resposta = await enviar<unknown>(`/api/engenharia/ordens-de-servico/${ordem.id}/conclusao-visita`, "POST", dados);
+    setOcupado(false);
+    if (!resposta.ok) { setErroVisita(resposta.erro.mensagem); return; }
+    const validada = ordemDeServicoSchema.safeParse(resposta.dados);
+    if (!validada.success) { setErroVisita("Não foi possível confirmar a conclusão. Tente novamente com o mesmo resultado."); return; }
+    atualizada(validada.data, dados.resultado === "escopo_confirmado" ? "Visita concluída: negócio encaminhado para Documentos." : "Visita concluída: proposta anterior preservada e revisão criada em rascunho.");
+    setJanela(null);
   }
 
   /** As plataformas para a Nova usina, lidas só quando a pessoa pede. */
@@ -185,9 +204,11 @@ export function FichaDaOrdem({ ordem: inicial, opcoes, podeAbrirCompras, podeCad
       : ordem.situacao === "agendada" && pode("check_in")
         ? <Button icon={<MapPin size={15} />} disabled={ocupado} onClick={() => void agir({ acao: "check_in" })}>Fazer check-in</Button>
         : ordem.situacao === "em_campo" && pode("registrar_laudo")
-          ? <Button icon={<ClipboardPen size={15} />} disabled={ocupado} onClick={registrarLaudo}>Registrar laudo</Button>
-          : ordem.situacao === "laudo" && pode("colher_termo")
-            ? <Button icon={<Signature size={15} />} disabled={ocupado} onClick={() => { if (aba !== "geral") setAba("geral"); else void concluirComOTermo(); }}>Concluir com o termo</Button> : null;
+          ? <Button icon={<ClipboardPen size={15} />} disabled={ocupado} onClick={ordem.lead ? () => setJanela("checklist") : registrarLaudo}>{ordem.lead ? "Checklist da visita" : "Registrar laudo"}</Button>
+          : ordem.situacao === "laudo" && ordem.lead && ordem.checklistVisita
+            ? <Button icon={<Signature size={15} />} disabled={ocupado} onClick={() => { setErroVisita(null); setJanela("assinaturas"); }}>Assinaturas da vistoria</Button>
+            : ordem.situacao === "laudo" && pode("colher_termo")
+              ? <Button icon={<Signature size={15} />} disabled={ocupado} onClick={() => { if (aba !== "geral") setAba("geral"); else void concluirComOTermo(); }}>Concluir com o termo</Button> : null;
   const encerrada = ordem.situacao === "concluida" || ordem.situacao === "cancelada";
   // A usina nasce do comissionamento concluído (PLU-347): cliente, UC e empresa vêm da O.S.
   const cadastraUsina = podeCadastrarUsina && ordem.situacao === "concluida" && ordem.tipo === "comissionamento" && !ordem.usina && !ordem.usinaDoComissionamento;
@@ -201,7 +222,7 @@ export function FichaDaOrdem({ ordem: inicial, opcoes, podeAbrirCompras, podeCad
     {principal}
   </footer> : null;
 
-  const titulo = `${ROTULO_DO_TIPO[ordem.tipo]} · ${ordem.cliente.nome}`;
+  const titulo = `${ROTULO_DO_TIPO[ordem.tipo]} · ${(ordem.cliente?.nome ?? ordem.lead?.nome ?? "Lead")}`;
   // Os diálogos (adiar, cancelar, check-in, termo…) ficam fora da ficha: a ficha do lead fixa a altura de todo
   // .modal-conteudo dentro dela. O <dialog> nativo empilha na camada superior do mesmo jeito.
   return <><Modal rotulo={`${ordem.codigo}: ${titulo}`} aoFechar={aoFechar} largura="larga" className={detalhes.modal}>
@@ -256,14 +277,34 @@ export function FichaDaOrdem({ ordem: inicial, opcoes, podeAbrirCompras, podeCad
       </div>
     </div>
   </Modal>
+    {janela === "checklist" ? <ChecklistVisitaModal ordem={ordem} ocupado={ocupado} aoFechar={() => setJanela(null)} aoEnviarFotos={enviarFotos} aoSalvar={async (dados) => {
+      setOcupado(true); setErro(null);
+      const resposta = await enviar<unknown>(`/api/engenharia/ordens-de-servico/${ordem.id}/checklist-visita`, "POST", dados);
+      setOcupado(false);
+      if (!resposta.ok) { setErro(resposta.erro.mensagem); return false; }
+      const validada = ordemDeServicoSchema.safeParse(resposta.dados);
+      if (!validada.success) { setErro("Resposta incompleta. Recarregue a ordem para confirmar a vistoria."); return false; }
+      atualizada(validada.data, "Checklist da visita salvo."); return true;
+    }} /> : null}
+    {janela === "assinaturas" ? <AssinaturasVisitaModal ordem={ordem} ocupado={ocupado} erro={erroVisita} aoFechar={() => { if (!ocupado) setJanela(null); }} aoAssinar={async (papel, arquivo) => {
+      setOcupado(true); setErroVisita(null);
+      const form = new FormData(); form.set("assinatura", arquivo, "assinatura.png");
+      const resposta = await enviarArquivoDaOrdem(ordem.id, `/assinaturas-visita/${papel}`, form);
+      setOcupado(false);
+      if (!resposta.ok) { setErroVisita(resposta.erro.mensagem); return false; }
+      const validada = ordemDeServicoSchema.safeParse(resposta.dados);
+      if (!validada.success) { setErroVisita("Não foi possível confirmar a assinatura. Recarregue a OS."); return false; }
+      atualizada(validada.data, null); return true;
+    }} aoConcluir={(resultado) => { setErroVisita(null); if (resultado === "escopo_alterado") setJanela("revisao"); else void concluirVisita({ resultado }); }} /> : null}
+    {janela === "revisao" ? <RevisaoVisitaModal codigo={ordem.codigo} ocupado={ocupado} erro={erroVisita} aoFechar={() => { setErroVisita(null); setJanela("assinaturas"); }} aoConcluir={(alteracao, justificativa) => void concluirVisita({ resultado: "escopo_alterado", alteracao, justificativa })} /> : null}
     {janela === "adiar" ? <AdiarOrdem hoje={hoje} aoCancelar={() => setJanela(null)}
       aoConfirmar={async (motivo, novaData) => { const ok = await agir({ acao: "adiar", motivo, novaData }); if (ok) setJanela(null); return ok; }} /> : null}
     {janela === "cancelar" ? <CancelarOrdem aoCancelar={() => setJanela(null)}
       aoConfirmar={async (motivo) => { const ok = await agir({ acao: "cancelar", motivo }); if (ok) setJanela(null); return ok; }} /> : null}
     {janela && typeof janela === "object" ? <CheckinAntecipado agendadaPara={janela.antecipado} hoje={hoje} ocupado={ocupado} aoCancelar={() => setJanela(null)}
       aoConfirmar={async () => { const ok = await agir({ acao: "check_in", confirmarAntecipado: true }); setJanela(null); return ok; }} /> : null}
-    {janela === "usina" && plataformas ? <UsinaForm plataformas={plataformas} hoje={hoje} aoCancelar={() => setJanela(null)}
-      comissionamento={{ ordemId: ordem.id, empresa: ordem.empresa, cliente: { id: ordem.cliente.id, nome: ordem.cliente.nome, ucs: ordem.uc ? [ordem.uc] : [] }, ucId: ordem.uc?.id ?? null }}
+    {janela === "usina" && plataformas && ordem.cliente ? <UsinaForm plataformas={plataformas} hoje={hoje} aoCancelar={() => setJanela(null)}
+      comissionamento={{ ordemId: ordem.id, empresa: ordem.empresa, cliente: { id: ordem.cliente.id, nome: (ordem.cliente?.nome ?? ordem.lead?.nome ?? "Lead"), ucs: ordem.uc ? [ordem.uc] : [] }, ucId: ordem.uc?.id ?? null }}
       aoSalvar={(u) => {
         // A usina não muda o updatedAt da O.S.: a ficha guarda o vínculo na hora, e o botão some.
         setJanela(null); setOrdem((o) => ({ ...o, usinaDoComissionamento: { id: u.id, nome: u.nome } }));

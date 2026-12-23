@@ -19,11 +19,15 @@ import { RelatoriosController } from "./relatorios.controller";
 import { RelatoriosService } from "./relatorios.service";
 import { CentroDeCustoController } from "./centro-de-custo.controller";
 import { CentroDeCustoService } from "./centro-de-custo.service";
+import { CentroDeCustoPdf } from "./centro-de-custo-exportacao.pdf";
+import { CentroDeCustoExportacaoService } from "./centro-de-custo-exportacao.service";
 import { PrismaCentroDeCustoRepository } from "./prisma-centro-de-custo.repository";
 import { PrismaRelatoriosSalvosRepository } from "./prisma-relatorios-salvos.repository";
 import { RESUMIDOR_DE_RELATORIOS } from "./relatorios-salvos.rules";
 import { RelatoriosSalvosController } from "./relatorios-salvos.controller";
 import { RelatoriosSalvosService } from "./relatorios-salvos.service";
+import { RelatoriosCompletoController } from "./relatorios-completo.controller";
+import { RelatoriosCompletoService } from "./relatorios-completo.service";
 import { RelatoriosExportacaoController } from "./relatorios-exportacao.controller";
 import { RelatorioPdf } from "./relatorios-exportacao.pdf";
 import { RelatoriosExportacaoService } from "./relatorios-exportacao.service";
@@ -41,7 +45,7 @@ import { PrismaNotasFiscaisRepository } from "./prisma-notas-fiscais.repository"
  */
 @Module({
   imports: [AuditModule, CoreModule, PrismaModule],
-  controllers: [FinanceiroController, CadastrosDoFinanceiroController, ConciliacaoController, TransferenciasController, RelatoriosController, RelatoriosSalvosController, RelatoriosExportacaoController, CentroDeCustoController, NotasFiscaisController],
+  controllers: [FinanceiroController, CadastrosDoFinanceiroController, ConciliacaoController, TransferenciasController, RelatoriosController, RelatoriosSalvosController, RelatoriosExportacaoController, RelatoriosCompletoController, CentroDeCustoController, NotasFiscaisController],
   providers: [
     PrismaCadastrosDoFinanceiroRepository,
     PrismaContaDaCompraRepository,
@@ -56,10 +60,13 @@ import { PrismaNotasFiscaisRepository } from "./prisma-notas-fiscais.repository"
     RelatoriosSalvosService,
     PrismaRelatoriosExportacaoRepository,
     RelatorioPdf,
+    RelatoriosCompletoService,
     RelatoriosExportacaoService,
     // O resumo de cada relatório da lista é do motor (R3a), calculado na sessão de quem lê.
     { provide: RESUMIDOR_DE_RELATORIOS, useExisting: RelatoriosService },
     CentroDeCustoService,
+    CentroDeCustoPdf,
+    CentroDeCustoExportacaoService,
     PrismaCentroDeCustoRepository,
     ReflexosDoLancamento,
     NotasFiscaisService,

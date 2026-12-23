@@ -2,6 +2,9 @@ import { Inject, Injectable, Optional } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import type {
   CompanyKey,
+  Conciliar,
+  MotivoDeForaDoLote,
+  SugeridosConciliados,
   CriarLancamentoDoExtrato,
   CriarTarifa,
   EscopoDaConciliacao,
@@ -23,15 +26,18 @@ import { Conflito, ErroDeDominio, EstadoInvalido, NaoEncontrado, RequisicaoInval
 import { diaEmManaus, inicioDoDiaEmManaus } from "../compras/dias-uteis";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
+import { assentarCobranca, gravarRecebimento, semRecusa, lerBaixasDosLancamentos } from "./baixas-da-cobranca";
+import { planejarBaixa, contextoDaCorrecao } from "./baixas.rules";
 import { montarPainel, pareceTarifa, problemaDaLinhaParaCriar, problemaDoPar, valorEmReais, JANELA_DA_SUGESTAO_DIAS, type LancamentoParaConciliar, type MovimentoParaConciliar } from "./conciliacao.rules";
 import { conteudoDoMovimento, type ExtratoLido, type MovimentoLido } from "./extrato-ofx";
-import { codigoDaTransferencia, codigoDoLancamento } from "./financeiro.rules";
+import { codigoDaTransferencia, codigoDoLancamento, estaLiquidado } from "./financeiro.rules";
 import { ReflexosDoLancamento } from "./reflexo-do-lancamento";
 
 const DIA_MS = 86_400_000;
+const RECEBIMENTO_MUDOU = "O recebimento mudou: atualize a página.";
 const SELECAO_DO_LANCAMENTO = {
   id: true, tipo: true, numero: true, companyId: true, contaCorrenteId: true, etapa: true, canceladoEm: true, liquidadoEm: true,
-  valor: true, valorRecebido: true, descricao: true, clientId: true, conciliacaoMarcada: true, origem: true,
+  valor: true, valorRecebido: true, valorAbatido: true, recebidoAMenorLegado: true, descricao: true, clientId: true, conciliacaoMarcada: true, origem: true,
   fornecedor: { select: { nome: true } },
   transferencia: { select: { contaOrigem: { select: { nome: true } }, contaDestino: { select: { nome: true } } } },
 } satisfies Prisma.LancamentoSelect;
@@ -46,11 +52,26 @@ const paraMovimento = (m: LinhaDoMovimento): MovimentoDoExtrato => ({
 const paraRegraDoMovimento = (m: LinhaDoMovimento): MovimentoParaConciliar => ({
   id: m.id, contaCorrenteId: m.contaCorrenteId, dia: diaEmManaus(m.dia), valor: m.valor.toFixed(2), estado: m.estado as MovimentoParaConciliar["estado"], lancamentoId: m.lancamentoId,
 });
-const valorLiquidado = (l: LinhaDoLancamento) => (l.tipo === "entrada" ? (l.valorRecebido ?? l.valor) : l.valor).toFixed(2);
-const paraRegraDoLancamento = (l: LinhaDoLancamento): LancamentoParaConciliar => ({
-  id: l.id, tipo: l.tipo, contaCorrenteId: l.contaCorrenteId, etapa: l.etapa, cancelado: l.canceladoEm !== null,
-  liquidadoEm: l.liquidadoEm ? diaEmManaus(l.liquidadoEm) : null, valorLiquidado: valorLiquidado(l), marcado: l.conciliacaoMarcada,
-});
+/** O recebimento da cobrança que casa com uma linha do extrato. */
+const SELECAO_DO_RECEBIMENTO = { id: true, contaCorrenteId: true, dia: true, valor: true, conciliadaEm: true, conciliacaoMarcada: true } satisfies Prisma.BaixaDoLancamentoSelect;
+type LinhaDoRecebimento = Prisma.BaixaDoLancamentoGetPayload<{ select: typeof SELECAO_DO_RECEBIMENTO }>;
+/** Por recebimento: quanto a cobrança espera dele numa correção e se ela tem abatimento a manter. */
+type CorrecaoDoLado = { esperado: Prisma.Decimal; jurosAcimaDe: Prisma.Decimal; comAbatimento: boolean };
+/** O que a cobrança ainda tem a receber; a quitada (e a recebida a menor de antes das baixas) e a saída não têm saldo. */
+const saldoEmAberto = (l: LinhaDoLancamento): string =>
+  l.tipo === "saida" || estaLiquidado(l.etapa) ? "0.00" : Prisma.Decimal.max(0, l.valor.sub(l.valorRecebido ?? 0).sub(l.valorAbatido)).toFixed(2);
+/** O que se concilia com uma linha do extrato: a saída paga inteira, ou UM recebimento da cobrança. */
+type LadoDoPlugga = { l: LinhaDoLancamento; baixa: LinhaDoRecebimento | null };
+const chaveDoLado = ({ l, baixa }: LadoDoPlugga): string => baixa?.id ?? l.id;
+const paraRegraDoLado = ({ l, baixa }: LadoDoPlugga): LancamentoParaConciliar => baixa
+  ? {
+      id: baixa.id, tipo: l.tipo, contaCorrenteId: baixa.contaCorrenteId, etapa: baixa.conciliadaEm ? "conciliada" : "recebida", cancelado: l.canceladoEm !== null,
+      liquidadoEm: diaEmManaus(baixa.dia), valorLiquidado: baixa.valor.toFixed(2), marcado: baixa.conciliacaoMarcada,
+    }
+  : {
+      id: l.id, tipo: l.tipo, contaCorrenteId: l.contaCorrenteId, etapa: l.etapa, cancelado: l.canceladoEm !== null,
+      liquidadoEm: l.liquidadoEm ? diaEmManaus(l.liquidadoEm) : null, valorLiquidado: l.valor.toFixed(2), marcado: l.conciliacaoMarcada,
+    };
 
 export type ContaDoExtrato = { id: string; companyId: CompanyKey; nome: string; numero: string | null };
 export type ArquivoDoExtrato = { chave: string; nome: string; tamanho: number; sha256: string; origem: "ofx" | "csv" };
@@ -211,25 +232,57 @@ export class PrismaConciliacaoRepository {
   }
 
   /** Concilia o par, com o mesmo valor; senão, 409 com a mensagem pronta. */
-  async conciliar(movimentoId: string, lancamentoId: string, principal: AuthPrincipal, agora: Date): Promise<void> {
-    await this.prisma.comContexto((tx) => this.conciliarNaTx(tx, movimentoId, lancamentoId, principal, agora));
+  async conciliar(movimentoId: string, lancamentoId: string, principal: AuthPrincipal, agora: Date, baixaId?: string): Promise<void> {
+    await this.prisma.comContexto((tx) => this.conciliarNaTx(tx, movimentoId, lancamentoId, principal, agora, baixaId));
   }
 
-  /** Concilia os sugeridos do escopo, recalculados aqui (a lista da tela não vale); o par que mudou no meio do caminho fica. */
-  async conciliarSugeridos(escopo: EscopoDaConciliacao, principal: AuthPrincipal, agora: Date): Promise<number> {
+  /**
+   * Concilia os sugeridos do escopo, recalculados aqui (a lista da tela não vale); o par que mudou no meio do caminho fica. `vistos`
+   * são os que a tela mostrava: dos que não foram, volta o motivo, para a pessoa saber que ficaram de fora.
+   */
+  async conciliarSugeridos(escopo: EscopoDaConciliacao, principal: AuthPrincipal, agora: Date, vistos?: readonly Conciliar[]): Promise<SugeridosConciliados> {
     return this.prisma.comContexto(async (tx) => {
       const painel = await this.painelNaTx(tx, escopo);
-      let conciliados = 0;
+      const feitos = new Set<string>();
+      // Só o que a pessoa viu: o par escondido pela busca, ou que chegou depois, continua sugerido.
+      const naTela = vistos && new Map(vistos.map((v) => [`${v.movimentoId}:${v.lancamentoId}`, v.baixaId]));
       for (const par of painel.sugeridos) {
+        const chave = `${par.movimento.id}:${par.lancamento.id}`;
+        if (naTela && !naTela.has(chave)) continue;
+        // O recebimento também é o que a pessoa viu: outro da mesma cobrança não entra no lugar dele.
+        const baixaVista = naTela?.get(chave);
+        if (baixaVista && baixaVista !== par.lancamento.baixaId) continue;
         try {
-          await this.conciliarNaTx(tx, par.movimento.id, par.lancamento.id, principal, agora);
-          conciliados += 1;
+          await this.conciliarNaTx(tx, par.movimento.id, par.lancamento.id, principal, agora, par.lancamento.baixaId ?? undefined);
+          feitos.add(par.movimento.id);
         } catch (erro) {
           if (!(erro instanceof EstadoInvalido)) throw erro;
         }
       }
-      return conciliados;
+      const deFora: SugeridosConciliados["deFora"] = [];
+      for (const visto of vistos ?? []) {
+        if (feitos.has(visto.movimentoId)) continue;
+        deFora.push({ movimentoId: visto.movimentoId, lancamentoId: visto.lancamentoId, motivo: await this.porQueFicouDeFora(tx, visto) });
+      }
+      return { conciliados: feitos.size, deFora };
     });
+  }
+
+  /** Lê o estado de agora do par que a tela mostrava e que não foi conciliado. */
+  private async porQueFicouDeFora(tx: Prisma.TransactionClient, { movimentoId, lancamentoId, baixaId }: Conciliar): Promise<MotivoDeForaDoLote> {
+    const movimento = await tx.movimentoDoExtrato.findUnique({ where: { id: movimentoId } });
+    const lancamento = await tx.lancamento.findUnique({ where: { id: lancamentoId }, select: SELECAO_DO_LANCAMENTO });
+    if (!movimento || !lancamento) return "lancamento_mudou";
+    if (movimento.estado === "conciliado" || lancamento.etapa === "conciliada") return "ja_conciliado";
+    if (lancamento.canceladoEm || (lancamento.tipo === "saida" && lancamento.etapa !== "paga")) return "lancamento_mudou";
+    try {
+      const { lado, problema } = await this.ladoDoPar(tx, lancamento, movimento, baixaId);
+      if (lado.baixa?.conciliadaEm) return "ja_conciliado";
+      return problema ? "lancamento_mudou" : "deixou_de_ser_sugerido";
+    } catch (erro) {
+      if (erro instanceof EstadoInvalido) return "lancamento_mudou";
+      throw erro;
+    }
   }
 
   /** Desfaz o par (a gerência confere no serviço): o lançamento volta a pago ou recebido, com o motivo na linha do tempo. */
@@ -239,11 +292,16 @@ export class PrismaConciliacaoRepository {
       if (!movimento) throw new NaoEncontrado("Linha do extrato não encontrada.");
       if (!movimento.lancamentoId) throw new EstadoInvalido("Esta linha do extrato não está conciliada.");
       const lancamento = await this.travar(tx, movimento.lancamentoId, movimentoId);
-      const atual = await tx.movimentoDoExtrato.findUniqueOrThrow({ where: { id: movimentoId }, select: { lancamentoId: true } });
+      const atual = await tx.movimentoDoExtrato.findUniqueOrThrow({ where: { id: movimentoId }, select: { lancamentoId: true, baixaId: true } });
       if (atual.lancamentoId !== lancamento.id) throw new EstadoInvalido("A conciliação desta linha mudou: abra a conciliação de novo.");
-      await tx.movimentoDoExtrato.update({ where: { id: movimentoId }, data: { estado: "pendente", lancamentoId: null, conciliadoEm: null, conciliadoPorId: null } });
-      const etapa = lancamento.tipo === "saida" ? "paga" : "recebida";
-      await tx.lancamento.update({ where: { id: lancamento.id }, data: { etapa, conciliadoEm: null, conciliadoPorId: null } });
+      await tx.movimentoDoExtrato.update({ where: { id: movimentoId }, data: { estado: "pendente", lancamentoId: null, baixaId: null, conciliadoEm: null, conciliadoPorId: null } });
+      if (atual.baixaId) {
+        // Só este recebimento volta a sem extrato; a cobrança quitada volta a recebida, e a recebida em parte fica onde está.
+        await tx.baixaDoLancamento.update({ where: { id: atual.baixaId }, data: { conciliadaEm: null, conciliadaPorId: null }, select: { id: true } });
+        await assentarCobranca(tx, lancamento.id, { legado: lancamento.recebidoAMenorLegado });
+      } else {
+        await tx.lancamento.update({ where: { id: lancamento.id }, data: { etapa: "paga", conciliadoEm: null, conciliadoPorId: null } });
+      }
       await tx.historicoDeLancamento.create({ data: { lancamentoId: lancamento.id, tipo: "conciliado", porId: principal.id, dados: { acao: "desfeito" }, texto: motivo, em: agora } });
       await this.registrar(tx, "financeiro.lancamento.conciliacao_desfeita", lancamento.id, lancamento.companyId, principal, agora, { comMotivo: true });
       await this.reflexos.aoMudar(tx, { lancamentoId: lancamento.id, empresa: lancamento.companyId, tipo: lancamento.tipo, etapaAntes: "conciliada", mudanca: "desconciliado", porId: principal.id });
@@ -251,14 +309,22 @@ export class PrismaConciliacaoRepository {
   }
 
   /** "Marcar pendente" e "Retomar": da linha do extrato (pendente ⇄ marcado) ou do lançamento pago sem extrato. */
-  async marcar(alvo: { movimentoId: string } | { lancamentoId: string }, marcado: boolean): Promise<void> {
+  async marcar(alvo: { movimentoId: string } | { lancamentoId: string; baixaId?: string }, marcado: boolean): Promise<void> {
     await this.prisma.comContexto(async (tx) => {
       if ("movimentoId" in alvo) {
         const feito = await tx.movimentoDoExtrato.updateMany({ where: { id: alvo.movimentoId, estado: { in: ["pendente", "marcado"] } }, data: { estado: marcado ? "marcado" : "pendente" } });
         if (feito.count === 0) throw new EstadoInvalido("Esta linha do extrato já está conciliada ou não existe.");
         return;
       }
-      const feito = await tx.lancamento.updateMany({ where: { id: alvo.lancamentoId, etapa: { in: ["paga", "recebida"] }, canceladoEm: null }, data: { conciliacaoMarcada: marcado } });
+      const recebimentos = await tx.baixaDoLancamento.updateMany({
+        where: { lancamentoId: alvo.lancamentoId, tipo: "recebimento", estornadaEm: null, conciliadaEm: null, ...(alvo.baixaId ? { id: alvo.baixaId } : {}) },
+        data: { conciliacaoMarcada: marcado },
+      });
+      if (recebimentos.count > 0) return;
+      if (alvo.baixaId && !(await tx.baixaDoLancamento.findFirst({ where: { id: alvo.baixaId, lancamentoId: alvo.lancamentoId, tipo: "recebimento", estornadaEm: null }, select: { id: true } }))) {
+        throw new EstadoInvalido(RECEBIMENTO_MUDOU);
+      }
+      const feito = await tx.lancamento.updateMany({ where: { id: alvo.lancamentoId, tipo: "saida", etapa: "paga", canceladoEm: null }, data: { conciliacaoMarcada: marcado } });
       if (feito.count === 0) throw new EstadoInvalido("Só se marca o lançamento pago ou recebido que ainda não foi conciliado.");
     });
   }
@@ -310,7 +376,8 @@ export class PrismaConciliacaoRepository {
   /**
    * A criação guiada de uma linha sem par: a despesa (débito; a gerência confere no serviço) ou a
    * receita (crédito), no dia e na conta da linha, já paga ou recebida. Com o valor da linha,
-   * conciliada com ela; com outro valor, só com `conciliar: false`, e a linha fica sem par.
+   * conciliada com ela; com outro valor, só com `conciliar: false`, e a linha fica sem par. A receita cobrada acima da linha
+   * recebeu a menor: pede a `diferenca`, recebe o da linha e pode conciliar.
    */
   async criarLancamento(input: CriarLancamentoDoExtrato, principal: AuthPrincipal, agora: Date): Promise<LancamentoCriadoNaConciliacao> {
     try {
@@ -331,13 +398,21 @@ export class PrismaConciliacaoRepository {
       const movimento = await this.linhaParaCriar(tx, input.movimentoId, input.tipo);
       const daLinha = movimento.valor.abs();
       const valor = input.valor === undefined ? daLinha : new Prisma.Decimal(input.valor);
-      if (input.conciliar && !valor.equals(daLinha)) {
+      const aMenor = input.tipo === "entrada" && valor.gt(daLinha);
+      if (aMenor && !input.diferenca) {
+        const problema = `O valor cobrado é maior que o da linha do extrato (${valorEmReais(daLinha.toFixed(2))}). Informe se o restante continua a receber ou se é desconto ou imposto retido.`;
+        throw new RequisicaoInvalida(problema, [{ campo: "valor", problema }]);
+      }
+      if (input.conciliar && !valor.equals(daLinha) && !aMenor) {
         throw new EstadoInvalido(`O valor é diferente do da linha do extrato (${valorEmReais(daLinha.toFixed(2))}): use o valor da linha, ou crie sem conciliar.`, [{ campo: "valor", problema: "Diferente do da linha." }]);
       }
       const dia = movimento.dia;
+      // Os campos da janela Novo lançamento: o responsável (padrão, quem cria), o centro de custo da empresa da conta e a observação.
+      if (input.projetoId) await this.garantirProjeto(tx, input.projetoId, movimento.companyId);
+      const responsavelId = await this.garantirResponsavel(tx, input.responsavelId ?? undefined, principal);
       const comum = {
         companyId: movimento.companyId, contaCorrenteId: movimento.contaCorrenteId, descricao: input.descricao, valor, vencimento: dia,
-        origem: "conciliacao" as const, criadoPorId: principal.id,
+        origem: "conciliacao" as const, criadoPorId: principal.id, responsavelId, obraId: input.projetoId ?? null, observacao: input.observacao ?? null,
       };
       let criado: { id: string; numero: number };
       if (input.tipo === "saida") {
@@ -359,14 +434,17 @@ export class PrismaConciliacaoRepository {
         // e a linha ter ficado sem par (outro valor ou fora da janela). Quem resolve é a existente.
         const existente = await this.cobrancaDaCompetencia(tx, movimento.companyId, input.clienteId, competencia);
         if (existente) throw jaHaCobranca(existente, competencia);
+        const plano = semRecusa(planejarBaixa(valor, valor, aMenor ? daLinha : valor, input.diferenca));
         criado = await tx.lancamento.create({
           data: {
             ...comum, tipo: "entrada", clientId: input.clienteId, categoriaId: input.categoriaId, competencia,
-            etapa: "recebida", recebidoEm: dia, valorRecebido: valor, recebimentoRegistradoEm: agora, recebimentoRegistradoPorId: principal.id,
+            // Recebida por inteiro nasce quitada, e o banco grava a baixa. Com diferença, nasce em aberto e recebe logo abaixo.
+            ...(aMenor ? { etapa: "gerada" } : { etapa: "recebida", recebidoEm: dia, valorRecebido: valor, recebimentoRegistradoEm: agora, recebimentoRegistradoPorId: principal.id }),
           },
           select: { id: true, numero: true },
         });
-        await this.registrarCriacao(tx, criado.id, movimento.companyId, principal, agora, "entrada", "conciliacao", null);
+        if (aMenor) await gravarRecebimento(tx, plano, { lancamentoId: criado.id, empresa: movimento.companyId, contaCorrenteId: movimento.contaCorrenteId, dia, porId: principal.id, agora });
+        await this.registrarCriacao(tx, criado.id, movimento.companyId, principal, agora, "entrada", "conciliacao", null, input.diferenca?.tipo);
       }
       await this.gravarOrigem(tx, criado.id, movimento.id);
       if (input.conciliar) await this.conciliarNaTx(tx, movimento.id, criado.id, principal, agora);
@@ -558,18 +636,18 @@ export class PrismaConciliacaoRepository {
   /** O evento da criação e o do pagamento (ou recebimento), e os conectores na mesma ordem: criado, depois liquidado. */
   private async registrarCriacao(
     tx: Prisma.TransactionClient, id: string, empresa: string, principal: AuthPrincipal, agora: Date,
-    tipo: "saida" | "entrada", origem: "tarifa_bancaria" | "conciliacao", forma: string | null,
+    tipo: "saida" | "entrada", origem: "tarifa_bancaria" | "conciliacao", forma: string | null, diferenca?: string,
   ): Promise<void> {
     const evento = (eventName: NomeDeEventoDoCatalogo, payload: Record<string, unknown>) => this.auditoria.append(tx, {
       eventName, entityType: "lancamento", entityId: id, companyId: empresa,
       actorType: principal.kind === "user" ? "user" : "agent", actorId: principal.id, payload, occurredAt: agora,
     });
     await evento("financeiro.lancamento.created", { tipo, origem });
-    await evento(tipo === "saida" ? "financeiro.lancamento.pago" : "financeiro.lancamento.recebido", tipo === "saida" ? { forma } : {});
+    await evento(tipo === "saida" ? "financeiro.lancamento.pago" : "financeiro.lancamento.recebido", tipo === "saida" ? { forma } : diferenca ? { diferenca } : {});
     // O título vai aos conectores como qualquer outro: criado e, em seguida, pago ou recebido (a baixa).
     const etapaAntes = tipo === "saida" ? "aberta" : "gerada";
     await this.reflexos.aoMudar(tx, { lancamentoId: id, empresa, tipo, etapaAntes, mudanca: "criado", porId: principal.id });
-    await this.reflexos.aoMudar(tx, { lancamentoId: id, empresa, tipo, etapaAntes, mudanca: tipo === "saida" ? "pago" : "recebido", porId: principal.id });
+    await this.reflexos.aoMudar(tx, { lancamentoId: id, empresa, tipo, etapaAntes, mudanca: tipo === "saida" ? "pago" : diferenca === "falta_receber" ? "recebido_em_parte" : "recebido", porId: principal.id });
   }
 
   private async garantirFornecedor(tx: Prisma.TransactionClient, id: string): Promise<void> {
@@ -585,6 +663,26 @@ export class PrismaConciliacaoRepository {
       : c.tipo !== tipo ? (tipo === "despesa" ? "A despesa usa categoria de despesa." : "A receita usa categoria de receita.")
       : !c.ativa ? "A categoria está inativa." : null;
     if (problema) throw new RequisicaoInvalida(problema, [{ campo: "categoriaId", problema }]);
+  }
+
+  /**
+   * O responsável do lançamento criado da linha: sem escolha, quem cria; outra pessoa tem de ser ativa e do Financeiro
+   * (a lista que o campo oferece). Quem cria sempre vale, mesmo sendo Admin, que não está na lista do departamento.
+   */
+  private async garantirResponsavel(tx: Prisma.TransactionClient, escolhido: string | undefined, principal: AuthPrincipal): Promise<string> {
+    if (!escolhido || escolhido === principal.id) return principal.id;
+    const [achado] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM plugga_security.pessoas_de_tarefas('financeiro', NULL::uuid[]) WHERE id = ${escolhido}::uuid`;
+    if (!achado) throw new RequisicaoInvalida("Responsável precisa ser uma pessoa ativa do Financeiro.", [{ campo: "responsavelId", problema: "Escolha uma pessoa do Financeiro." }]);
+    return escolhido;
+  }
+
+  /** O centro de custo do lançamento: existe, está ativo e é da empresa da conta da linha (a regra da criação normal). */
+  private async garantirProjeto(tx: Prisma.TransactionClient, id: string, empresa: string): Promise<void> {
+    const p = await tx.obra.findUnique({ where: { id }, select: { companyId: true, ativa: true } });
+    const problema = !p ? "Escolha um projeto da empresa."
+      : p.companyId !== empresa ? "O projeto é de outra empresa."
+      : !p.ativa ? "O projeto está inativo." : null;
+    if (problema) throw new RequisicaoInvalida(problema, [{ campo: "projetoId", problema }]);
   }
 
   private async cobrancaDaCompetencia(tx: Prisma.TransactionClient, empresa: string, clienteId: string, competencia: string): Promise<{ id: string; codigo: string } | null> {
@@ -606,24 +704,43 @@ export class PrismaConciliacaoRepository {
       tx.movimentoDoExtrato.findMany({ where: { ...daConta, dia: { gte: de, lte: ate } }, include: { conciliadoPor: { select: { id: true, name: true } } }, orderBy: [{ dia: "desc" }, { identificador: "asc" }] }),
       tx.extratoBancario.findMany({ where: { ...daConta, periodoDe: { lte: ate }, periodoAte: { gte: de } }, orderBy: { importadoEm: "desc" } }),
     ]);
-    // Os pagos e recebidos da janela (o período com a folga da sugestão) e os já conciliados com estas linhas.
+    // As contas pagas e os recebimentos da janela (o período com a folga da sugestão) e os já conciliados com estas linhas. A
+    // cobrança entra uma vez por recebimento, mesmo recebida em parte: cada um tem o seu dia, a sua conta e a sua linha no banco.
     const janelaDe = new Date(de.getTime() - JANELA_DA_SUGESTAO_DIAS * DIA_MS);
     const janelaAte = new Date(ate.getTime() + JANELA_DA_SUGESTAO_DIAS * DIA_MS);
     const conciliadosIds = movimentos.map((m) => m.lancamentoId).filter((id): id is string => id !== null);
-    const lancamentos = await tx.lancamento.findMany({
-      where: {
-        ...daConta,
-        contaCorrenteId: escopo.contaCorrenteId ?? { not: null },
-        canceladoEm: null,
-        OR: [{ etapa: { in: ["paga", "recebida"] }, liquidadoEm: { gte: janelaDe, lte: janelaAte } }, { id: { in: conciliadosIds } }],
-      },
-      select: SELECAO_DO_LANCAMENTO,
-    });
-    const clientes = await this.nomesDeClientes(tx, lancamentos.map((l) => l.clientId));
-    const porId = new Map(lancamentos.map((l) => [l.id, l]));
+    const baixasConciliadas = movimentos.map((m) => m.baixaId).filter((id): id is string => id !== null);
+    const [saidas, recebimentos] = await Promise.all([
+      tx.lancamento.findMany({
+        where: {
+          ...daConta,
+          tipo: "saida",
+          contaCorrenteId: escopo.contaCorrenteId ?? { not: null },
+          canceladoEm: null,
+          OR: [{ etapa: "paga", liquidadoEm: { gte: janelaDe, lte: janelaAte } }, { id: { in: conciliadosIds } }],
+        },
+        select: SELECAO_DO_LANCAMENTO,
+      }),
+      tx.baixaDoLancamento.findMany({
+        where: {
+          ...daConta,
+          tipo: "recebimento",
+          contaCorrenteId: escopo.contaCorrenteId ?? { not: null },
+          estornadaEm: null,
+          OR: [{ conciliadaEm: null, dia: { gte: janelaDe, lte: janelaAte } }, { id: { in: baixasConciliadas } }],
+        },
+        select: { ...SELECAO_DO_RECEBIMENTO, lancamento: { select: SELECAO_DO_LANCAMENTO } },
+      }),
+    ]);
+    const lados: LadoDoPlugga[] = [...saidas.map((l) => ({ l, baixa: null })), ...recebimentos.map(({ lancamento, ...baixa }) => ({ l: lancamento, baixa }))];
+    const clientes = await this.nomesDeClientes(tx, lados.map(({ l }) => l.clientId));
+    const porChave = new Map(lados.map((lado) => [chaveDoLado(lado), lado]));
+    const correcoes = await this.correcoesDe(tx, recebimentos);
+    const corrigidos = new Set((await tx.historicoDeLancamento.findMany({ where: { lancamentoId: { in: conciliadosIds }, tipo: "valor_corrigido" }, select: { lancamentoId: true } })).map((h) => h.lancamentoId));
     const movPorId = new Map(movimentos.map((m) => [m.id, m]));
-    const r = montarPainel(movimentos.map(paraRegraDoMovimento), lancamentos.map(paraRegraDoLancamento), { de: escopo.de, ate: escopo.ate });
-    const lado = (l: LancamentoParaConciliar) => this.paraLancamento(porId.get(l.id)!, clientes);
+    // Nas regras, o lado do Plugga OS é identificado pela chave dele: o recebimento, na entrada; o lançamento, na saída.
+    const r = montarPainel(movimentos.map((m) => ({ ...paraRegraDoMovimento(m), lancamentoId: m.baixaId ?? m.lancamentoId })), lados.map(paraRegraDoLado), { de: escopo.de, ate: escopo.ate });
+    const lado = (l: LancamentoParaConciliar) => this.paraLancamento(porChave.get(l.id)!, clientes, correcoes);
     const linha = (m: MovimentoParaConciliar) => paraMovimento(movPorId.get(m.id)!);
 
     const centavos = (v: string) => BigInt(Math.round(Math.abs(Number(v)) * 100));
@@ -639,15 +756,16 @@ export class PrismaConciliacaoRepository {
       },
       sugeridos: r.sugeridos.map(([m, l]) => ({ movimento: linha(m), lancamento: lado(l) })),
       valorDiferente: r.valorDiferente.map(([m, l, diferenca]) => ({ movimento: linha(m), lancamento: lado(l), diferenca })),
-      semLancamento: r.semLancamento.map((m) => ({ ...linha(m), candidatos: r.candidatos.doMovimento.get(m.id) ?? [] })),
+      semLancamento: r.semLancamento.map((m) => ({ ...linha(m), candidatos: r.candidatos.doMovimento.get(m.id) ?? [], deOutroValor: r.candidatos.deOutroValor.get(m.id) ?? [] })),
       semExtrato: r.semExtrato.map((l) => ({ ...lado(l), candidatos: r.candidatos.doLancamento.get(l.id) ?? [] })),
       // Os candidatos de fora do período (a janela de ±3 dias), que não estão em semExtrato.
-      lancamentosCandidatos: [...new Set([...r.candidatos.doMovimento.values()].flat())]
+      lancamentosCandidatos: [...new Set([...r.candidatos.doMovimento.values(), ...r.candidatos.deOutroValor.values()].flat())]
         .filter((id) => !r.semExtrato.some((l) => l.id === id))
-        .map((id) => this.paraLancamento(porId.get(id)!, clientes)),
+        .map((id) => this.paraLancamento(porChave.get(id)!, clientes, correcoes)),
       conciliados: r.conciliados.map(([m, l]) => {
         const doBanco = movPorId.get(m.id)!;
         return {
+          valorCorrigido: corrigidos.has(porChave.get(l.id)!.l.id),
           movimento: linha(m), lancamento: lado(l), conciliadoEm: (doBanco.conciliadoEm ?? new Date(0)).toISOString(),
           conciliadoPor: doBanco.conciliadoPor ? { id: doBanco.conciliadoPor.id, nome: doBanco.conciliadoPor.name } : null,
         };
@@ -656,22 +774,50 @@ export class PrismaConciliacaoRepository {
     };
   }
 
-  private async conciliarNaTx(tx: Prisma.TransactionClient, movimentoId: string, lancamentoId: string, principal: AuthPrincipal, agora: Date): Promise<void> {
+  private async conciliarNaTx(tx: Prisma.TransactionClient, movimentoId: string, lancamentoId: string, principal: AuthPrincipal, agora: Date, baixaId?: string): Promise<void> {
     const lancamento = await this.travar(tx, lancamentoId, movimentoId);
     const movimento = await tx.movimentoDoExtrato.findUnique({ where: { id: movimentoId }, include: { conciliadoPor: { select: { name: true } } } });
     if (!movimento) throw new NaoEncontrado("Linha do extrato não encontrada.");
     // Quem chegou antes, com o nome, para a pessoa entender o 409.
     if (movimento.estado === "conciliado") throw new EstadoInvalido(`Esta linha já foi conciliada${movimento.conciliadoPor ? ` por ${movimento.conciliadoPor.name}` : ""}.`);
-    if (lancamento.etapa === "conciliada") {
+    const { lado, problema } = await this.ladoDoPar(tx, lancamento, movimento, baixaId);
+    if (lancamento.etapa === "conciliada" || lado.baixa?.conciliadaEm) {
       const por = (await tx.lancamento.findUnique({ where: { id: lancamentoId }, select: { conciliadoPor: { select: { name: true } } } }))?.conciliadoPor?.name;
       throw new EstadoInvalido(`Este lançamento já foi conciliado${por ? ` por ${por}` : ""}.`);
     }
-    const problema = problemaDoPar(paraRegraDoMovimento(movimento), paraRegraDoLancamento(lancamento));
     if (problema) throw new EstadoInvalido(problema);
-    await tx.movimentoDoExtrato.update({ where: { id: movimentoId }, data: { estado: "conciliado", lancamentoId, conciliadoEm: agora, conciliadoPorId: principal.kind === "user" ? principal.id : null } });
-    await tx.lancamento.update({ where: { id: lancamentoId }, data: { etapa: "conciliada", conciliadoEm: agora, conciliadoPorId: principal.kind === "user" ? principal.id : null, conciliacaoMarcada: false } });
+    const porId = principal.kind === "user" ? principal.id : null;
+    await tx.movimentoDoExtrato.update({ where: { id: movimentoId }, data: { estado: "conciliado", lancamentoId, baixaId: lado.baixa?.id ?? null, conciliadoEm: agora, conciliadoPorId: porId } });
+    if (lado.baixa) {
+      // A cobrança só fica conciliada quando quitou e todos os recebimentos dela estão no extrato.
+      await tx.baixaDoLancamento.update({ where: { id: lado.baixa.id }, data: { conciliadaEm: agora, conciliadaPorId: porId, conciliacaoMarcada: false }, select: { id: true } });
+      await assentarCobranca(tx, lancamentoId, { legado: lancamento.recebidoAMenorLegado });
+    } else {
+      await tx.lancamento.update({ where: { id: lancamentoId }, data: { etapa: "conciliada", conciliadoEm: agora, conciliadoPorId: porId, conciliacaoMarcada: false } });
+    }
     await this.registrar(tx, "financeiro.lancamento.conciliado", lancamentoId, lancamento.companyId, principal, agora, { tipo: lancamento.tipo });
     await this.reflexos.aoMudar(tx, { lancamentoId, empresa: lancamento.companyId, tipo: lancamento.tipo, etapaAntes: lancamento.etapa, mudanca: "conciliado", porId: principal.id });
+  }
+
+  /**
+   * O lado do Plugga OS do par e por que ele não concilia, se não concilia. Na cobrança, o recebimento pedido ou, sem pedido, o
+   * que casa com a linha no dia mais próximo; sem nenhum que case, o primeiro em aberto diz o motivo. A cobrança nunca pareia
+   * sem um recebimento ativo: o pedido que já não existe (estornado, corrigido, de outra cobrança) é recusado.
+   */
+  private async ladoDoPar(tx: Prisma.TransactionClient, l: LinhaDoLancamento, movimento: LinhaDoMovimento, baixaId: string | undefined): Promise<{ lado: LadoDoPlugga; problema: string | null }> {
+    const comProblema = (lado: LadoDoPlugga) => ({ lado, problema: problemaDoPar(paraRegraDoMovimento(movimento), paraRegraDoLado(lado)) });
+    if (l.tipo === "saida") return comProblema({ l, baixa: null });
+    const recebimentos = await tx.baixaDoLancamento.findMany({
+      where: { lancamentoId: l.id, tipo: "recebimento", estornadaEm: null, ...(baixaId ? { id: baixaId } : {}) }, select: SELECAO_DO_RECEBIMENTO, orderBy: [{ dia: "asc" }, { id: "asc" }],
+    });
+    if (recebimentos.length === 0) {
+      if (baixaId) throw new EstadoInvalido(RECEBIMENTO_MUDOU);
+      const semRecebimento = comProblema({ l, baixa: null });
+      return { ...semRecebimento, problema: semRecebimento.problema ?? RECEBIMENTO_MUDOU };
+    }
+    const distancia = (b: LinhaDoRecebimento) => Math.abs(b.dia.getTime() - movimento.dia.getTime());
+    const lados = recebimentos.sort((a, b) => distancia(a) - distancia(b)).map((baixa) => comProblema({ l, baixa }));
+    return lados.find((x) => x.problema === null) ?? lados.find((x) => !x.lado.baixa?.conciliadaEm) ?? lados[0]!;
   }
 
   /** Trava o lançamento antes da linha do extrato: a mesma ordem do resto do Financeiro. */
@@ -683,14 +829,26 @@ export class PrismaConciliacaoRepository {
     return lancamento;
   }
 
-  private paraLancamento(l: LinhaDoLancamento, clientes: Map<string, string>): LancamentoNaConciliacao {
+  /** A mesma conta da correção: o que veio com o registro fica; o que uma correção criou, sai. */
+  private async correcoesDe(tx: Prisma.TransactionClient, recebimentos: readonly { id: string; lancamento: { id: string; valor: Prisma.Decimal } }[]): Promise<Map<string, CorrecaoDoLado>> {
+    const doLancamento = await lerBaixasDosLancamentos(tx, [...new Set(recebimentos.map((r) => r.lancamento.id))]);
+    return new Map(recebimentos.map(({ id, lancamento }) => {
+      const baixas = doLancamento.get(lancamento.id)!;
+      const { esperado, jurosAcimaDe, comAbatimento } = contextoDaCorrecao(lancamento.valor, baixas, baixas.find((b) => b.id === id)!);
+      return [id, { esperado, jurosAcimaDe, comAbatimento }];
+    }));
+  }
+
+  private paraLancamento({ l, baixa }: LadoDoPlugga, clientes: Map<string, string>, correcoes: Map<string, CorrecaoDoLado>): LancamentoNaConciliacao {
+    const correcao = baixa ? correcoes.get(baixa.id) : undefined;
     return {
-      id: l.id, tipo: l.tipo, codigo: codigoDoLancamento(l.tipo, l.numero, l.origem), empresa: l.companyId as CompanyKey, contaCorrenteId: l.contaCorrenteId!,
+      id: l.id, baixaId: baixa?.id ?? null, esperado: correcao ? correcao.esperado.toFixed(2) : null, jurosAcimaDe: correcao ? correcao.jurosAcimaDe.toFixed(2) : null, comAbatimento: correcao?.comAbatimento ?? false, saldoEmAberto: saldoEmAberto(l), tipo: l.tipo, codigo: codigoDoLancamento(l.tipo, l.numero, l.origem), empresa: l.companyId as CompanyKey, contaCorrenteId: (baixa?.contaCorrenteId ?? l.contaCorrenteId)!,
       favorecido: l.transferencia
         ? (l.tipo === "saida" ? `Transferência para ${l.transferencia.contaDestino.nome}` : `Transferência de ${l.transferencia.contaOrigem.nome}`)
         : l.tipo === "saida" ? (l.fornecedor?.nome ?? "Fornecedor") : ((l.clientId && clientes.get(l.clientId)) || "Cliente"),
       ...(l.transferencia ? { transferencia: true } : {}),
-      descricao: l.descricao, valor: valorLiquidado(l), liquidadoEm: diaEmManaus(l.liquidadoEm!), marcado: l.conciliacaoMarcada,
+      descricao: l.descricao, valor: (baixa?.valor ?? l.valor).toFixed(2), liquidadoEm: diaEmManaus(baixa?.dia ?? l.liquidadoEm!),
+      marcado: baixa?.conciliacaoMarcada ?? l.conciliacaoMarcada,
     };
   }
 

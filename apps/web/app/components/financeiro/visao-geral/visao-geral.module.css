@@ -1,0 +1,321 @@
+/* ==========================================================================
+   Financeiro · Visão geral (Figma 01A: desktop 231:80936, celular 231:81611).
+   Construída do zero, com as medidas lidas do Figma. Syne em tudo, Zalando Sans Expanded nos números de destaque.
+   ========================================================================== */
+
+.pagina {
+  --font-general-sans: var(--font-base);
+  --font-articulat: var(--font-base);
+  --font-roobert: var(--font-base);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  color: #003333;
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.pagina :where(h1, h2, h3, p, strong, small, span, b, button, a, li, time) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
+.pagina :where(h1, h2, h3, p, ul) { margin: 0; padding: 0; }
+.pagina :where(ul) { list-style: none; }
+.pagina :where(a) { color: inherit; text-decoration: none; }
+
+/* ---------- Cabeçalho ---------- */
+
+.cabecalho { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; }
+.titulos { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.titulos h1 { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 28px; font-weight: 500; line-height: 33px; color: #003333; }
+.titulos p { color: #596e6e; font-size: 14px; font-weight: 400; line-height: 18.9px; }
+.acoes { display: flex; flex: none; align-items: center; gap: 12px; }
+
+.secundario,
+.primario,
+.configurar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  margin: 0;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.secundario { padding: 0 20px; border: 1px solid #cadcdb; color: #003333; background: #ffffff; transition: background-color 160ms ease; }
+.secundario:hover { background: #eff9f9; }
+
+.primario {
+  position: relative;
+  isolation: isolate;
+  padding: 0 20px;
+  border: 0;
+  color: #ffffff;
+  background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%);
+  box-shadow: 0 4px 12px rgba(0, 20, 20, 0.1);
+}
+
+/* O hover escurece o próprio degradê: a camada de baixo troca de opacidade (degradê não anima). */
+.primario::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(90deg, #003333 0%, #00af88 100%); opacity: 0; transition: opacity 160ms ease; }
+.primario:hover::before { opacity: 1; }
+
+.configurar {
+  box-sizing: border-box;
+  width: 40px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  color: #003333;
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  transition: background-color 160ms ease;
+}
+.configurar:hover { background: #ffffff; }
+
+.secundario:focus-visible,
+.primario:focus-visible,
+.configurar:focus-visible,
+.aba:focus-visible,
+.verTodos:focus-visible,
+.novaTarefa:focus-visible,
+.metrica:focus-visible,
+.linhaDeVencimento:focus-visible,
+.listaDeTarefas a:focus-visible,
+.paraAprovar a:focus-visible,
+.coluna:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.secundario:focus:not(:focus-visible),
+.primario:focus:not(:focus-visible),
+.configurar:focus:not(:focus-visible),
+.aba:focus:not(:focus-visible),
+.coluna:focus:not(:focus-visible) { outline: 0; }
+
+.aviso { padding: 10px 14px; border-radius: 12px; color: #03654d; background: #edfaf5; font-size: 13px; line-height: 15.6px; }
+.avisoAlerta { color: #596e6e; background: #eff9f9; }
+
+/* ---------- Cartões ---------- */
+
+.caixa,
+.cartao {
+  border: 1px solid #ffffff;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06);
+}
+
+.cartao { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 20px; }
+.cartaoTopo { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 22px; }
+.cartaoTopo h2,
+.graficoTopo h2,
+.vencimentosTopo h2 { color: #003333; font-size: 16px; font-weight: 600; line-height: 21.6px; }
+.verTodos { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; text-decoration: underline; text-underline-offset: 2px; transition: color 140ms ease; }
+.verTodos:hover { color: #003333; }
+
+.numeroGrande { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 36px; font-weight: 500; line-height: 42.5px; color: #003333; }
+.numeroMedio { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 26px; font-weight: 500; line-height: 30.7px; color: #003333; }
+.vermelho { color: #b42318; }
+.positivo { color: #007c5f; }
+.negativo { color: #b42318; }
+
+/* ---------- Caixa até o fim do mês ---------- */
+
+.caixa { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 32px; padding: 24px; }
+.caixa:has(.saldoProjetado:only-child) { grid-template-columns: minmax(0, 1fr); }
+.saldoProjetado { display: flex; flex-direction: column; justify-content: space-between; gap: 16px; min-height: 320px; min-width: 0; }
+.total { display: flex; flex-direction: column; gap: 4px; }
+.rotulo { color: #596e6e; font-size: 14px; font-weight: 400; line-height: 18.9px; }
+.composicao { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; }
+
+.barra { display: flex; gap: 3px; height: 8px; }
+.barra > span { min-width: 4px; height: 8px; border-radius: 4px; }
+.legenda { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.legenda > span { display: flex; flex-direction: column; gap: 1px; }
+.legenda small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.legenda b { font-size: 14px; font-weight: 600; line-height: 18.9px; }
+.legendaFim { align-items: flex-end; text-align: right; }
+
+.aReceberEAPagar { display: flex; flex-direction: column; gap: 10px; }
+.metrica { display: flex; align-items: center; gap: 12px; padding: 14px 16px 14px 14px; border: 1px solid #cadcdb; border-radius: 14px; background: #ffffff; transition: background-color 160ms ease; }
+.metrica:hover { background: #f5fbfb; }
+.metricaIcone { display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; border-radius: 10px; }
+.receber { color: #007c5f; background: #d9f2e8; }
+.pagar { color: #003333; background: #ddf0ef; }
+.metricaTexto { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.metricaTexto strong { font-size: 14px; font-weight: 600; line-height: 18.9px; }
+.metricaTexto small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.valorDaMetrica { margin-left: auto; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 16px; font-weight: 500; line-height: 18.9px; white-space: nowrap; }
+
+.caixaDiaADia { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.graficoTopo { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 22px; }
+.chaves { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; }
+.chaves li { display: inline-flex; align-items: center; gap: 6px; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.chaves i { width: 8px; height: 8px; border-radius: 50%; }
+.chaves .chaveDaLinha { width: 16px; height: 0; border-radius: 0; border-top: 2px dotted #007c5f; }
+
+/* ---------- Gráfico ---------- */
+
+.grafico { position: relative; width: 100%; min-width: 0; margin-top: 0; }
+.zero { position: absolute; right: 0; left: 0; height: 1px; background: #cadcdb; }
+.linhaDoSaldo { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.destaque { position: absolute; top: 0; border: 1px solid #b4e4d2; border-radius: 12px; background: #edfaf5; pointer-events: none; }
+.coluna { position: absolute; top: 0; padding: 0; border: 0; border-radius: 12px; background: transparent; cursor: default; }
+.pilar,
+.coluna > i { position: absolute; left: 50%; transform: translateX(-50%); }
+.diaDoEixo { position: absolute; right: 0; left: 0; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; text-align: center; white-space: nowrap; }
+.diaVencido { color: #b42318; }
+.diaForte { color: #003333; font-weight: 600; }
+.detalheDoDia { position: absolute; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 10px; color: #afc2c2; background: #003333; font-size: 12px; font-weight: 400; line-height: 16.2px; pointer-events: none; white-space: nowrap; }
+.detalheDoDia strong { color: #ffffff; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 16px; font-weight: 500; line-height: 18.9px; }
+.movimento { display: flex; gap: 10px; }
+.movimento em { font-style: normal; }
+.movimentoEntrada { color: #83d0b5; }
+
+/* ---------- Vencidos, para aprovar e contas ---------- */
+
+.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.totalDoCartao { display: flex; flex-direction: column; gap: 2px; }
+.totalDoCartao small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+
+.lista { display: flex; flex-direction: column; gap: 14px; }
+.lista li { display: flex; align-items: center; gap: 10px; }
+.lista li > i { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; }
+.lista li > span { display: flex; flex-direction: column; min-width: 0; }
+.lista li > span strong { font-size: 14px; font-weight: 600; line-height: 18.9px; }
+.lista li > span small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.lista li > b { margin-left: auto; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 16px; font-weight: 500; line-height: 18.9px; white-space: nowrap; }
+.lista .maisAntigo { justify-content: space-between; padding-top: 12px; border-top: 1px solid #cadcdb; }
+.lista .maisAntigo span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.lista .maisAntigo strong { color: #b42318; font-size: 12px; font-weight: 600; line-height: 16.2px; }
+
+.listaDeContas { gap: 10px; }
+.verTodasAsContas { align-self: flex-start; padding: 0; border: 0; background: none; font-family: var(--font-base), sans-serif; cursor: pointer; }
+.verTodasAsContas:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.listaDeContas li > b { font-size: 14px; line-height: 16.5px; }
+.nomeDaConta { flex-direction: row !important; align-items: baseline; gap: 6px; overflow: hidden; }
+.nomeDaConta strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.contagem { display: flex; align-items: baseline; gap: 10px; }
+.contagem strong { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 26px; font-weight: 500; line-height: 30.7px; }
+.contagem span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.paraAprovar { display: flex; flex-direction: column; overflow: hidden; border: 1px solid #d9f2e8; border-radius: 14px; background: linear-gradient(180deg, #d9f2e8 0%, #edfaf5 100%); }
+.paraAprovar li + li { border-top: 1px solid #b4e4d2; }
+.paraAprovar a { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 14px; transition: background-color 140ms ease; }
+.paraAprovar a:hover { background: rgba(255, 255, 255, 0.4); }
+.paraAprovar span { display: flex; flex-direction: column; min-width: 0; }
+.paraAprovar strong { overflow: hidden; font-size: 14px; font-weight: 400; line-height: 18.9px; text-overflow: ellipsis; white-space: nowrap; }
+.paraAprovar small { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; text-overflow: ellipsis; white-space: nowrap; }
+.paraAprovar b { flex: none; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 14px; font-weight: 500; line-height: 16.5px; }
+
+.vazio { display: flex; flex: 1 1 auto; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px 12px; color: #596e6e; text-align: center; }
+.vazio > span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: #007c5f; background: #eff9f9; }
+.vazio strong { color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; }
+.vazio p { font-size: 12px; font-weight: 400; line-height: 16.2px; }
+
+/* ---------- Vencimentos e tarefas ---------- */
+
+.baixo { display: grid; grid-template-columns: minmax(0, 720fr) minmax(0, 352fr); gap: 16px; align-items: stretch; }
+.baixo > :only-child { grid-column: 1 / -1; }
+
+.vencimentos { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid #ffffff; border-radius: 18px; background: #ffffff; box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06); }
+.vencimentosTopo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px 14px; }
+
+.periodo { display: flex; gap: 4px; padding: 4px; border: 1px solid #cadcdb; border-radius: 12px; background: #eff9f9; }
+.aba { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 6px 12px; border: 1px solid transparent; border-radius: 8px; color: #596e6e; background: transparent; font-size: 14px; font-weight: 400; line-height: 20px; white-space: nowrap; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
+.aba:hover { color: #003333; }
+.aba[aria-selected="true"] { border-color: #cadcdb; color: #003333; background: #ffffff; box-shadow: 0 1px 2px rgba(0, 20, 20, 0.06); }
+.quantidade { font-size: 14px; font-weight: 400; }
+.rotuloCurto { display: none; }
+.soCelular { display: none; }
+
+.cabecaDaTabela,
+.linhaDeVencimento { display: grid; grid-template-columns: minmax(0, 330fr) 84px 92px 136px; align-items: center; column-gap: 12px; padding-right: 20px; padding-left: 20px; }
+.cabecaDaTabela { min-height: 36px; background: #eff9f9; color: #596e6e; font-size: 12px; font-weight: 600; line-height: 16.2px; }
+.cabecaDaTabela span:last-child { text-align: right; }
+.linhas { display: flex; flex-direction: column; }
+.linhas li { border-top: 1px solid #cadcdb; }
+.linhaDeVencimento { grid-template-columns: 34px minmax(0, 284fr) 84px 92px 136px; min-height: 62px; padding-top: 12px; padding-bottom: 12px; transition: background-color 140ms ease; }
+.linhaDeVencimento:hover { background: #f5fbfb; }
+.cabecaDaTabela { grid-template-columns: minmax(0, 330fr) 84px 92px 136px; }
+.cabecaDaTabela span:first-child { padding-left: 0; }
+
+.marca { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; }
+.marcaSaida { color: #003333; background: #ddf0ef; }
+.marcaEntrada { color: #007c5f; background: #d9f2e8; }
+.textoDaLinha { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.textoDaLinha strong { overflow: hidden; font-size: 14px; font-weight: 600; line-height: 18.9px; text-overflow: ellipsis; white-space: nowrap; }
+.textoDaLinha small { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; text-overflow: ellipsis; white-space: nowrap; }
+.empresaDaLinha { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 400; line-height: 17.6px; }
+.empresaDaLinha i { flex: 0 0 7px; width: 7px; height: 7px; border-radius: 50%; }
+.quando { display: flex; flex-direction: column; gap: 2px; }
+.quando b { font-size: 13px; font-weight: 600; line-height: 17.6px; }
+.quando small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.valorDaLinha { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.valorDaLinha b { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 14px; font-weight: 500; line-height: 16.5px; white-space: nowrap; }
+.valorDaLinha small { display: none; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.rodapeDaLista { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding: 14px 20px; border-top: 1px solid #cadcdb; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+
+.tarefas { gap: 16px; }
+.progresso { display: flex; align-items: center; gap: 16px; }
+.rosca { position: relative; display: grid; flex: 0 0 76px; place-items: center; width: 76px; height: 76px; }
+.rosca svg { position: absolute; inset: 0; }
+.rosca b { position: relative; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 16px; font-weight: 500; line-height: 18.9px; }
+.progressoTexto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.progressoTexto strong { font-size: 14px; font-weight: 600; line-height: 18.9px; }
+.progressoTexto small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.listaDeTarefas li + li { border-top: 1px solid #cadcdb; }
+.listaDeTarefas a { display: flex; align-items: center; gap: 10px; padding: 11px 0; transition: background-color 140ms ease; }
+.listaDeTarefas svg { flex: none; color: #afc2c2; }
+.listaDeTarefas .feita svg { color: #007c5f; }
+.listaDeTarefas span { overflow: hidden; flex: 1 1 auto; font-size: 14px; font-weight: 400; line-height: 18.9px; text-overflow: ellipsis; white-space: nowrap; }
+.listaDeTarefas .feita span { color: #596e6e; }
+.listaDeTarefas time { flex: none; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.novaTarefa { margin-top: auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 40px; padding: 0 20px; border: 1px solid #cadcdb; border-radius: 12px; color: #003333; background: #ffffff; font-size: 14px; font-weight: 600; line-height: 20px; cursor: pointer; transition: background-color 160ms ease; }
+.novaTarefa:hover { background: #eff9f9; }
+
+/* ---------- Intermediário e celular ---------- */
+
+@media (max-width: 1240px) {
+  .caixa { grid-template-columns: minmax(0, 1fr); }
+  .saldoProjetado { min-height: 0; }
+  .trio { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .baixo { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 960px) {
+  .cabecalho { flex-direction: column; align-items: stretch; gap: 16px; }
+  .acoes { gap: 8px; }
+  .acoes > .primario { flex: 1 1 auto; }
+  .secundario, .primario { padding: 0 14px; }
+  .caixa { gap: 20px; padding: 16px; }
+  .saldoProjetado { gap: 16px; }
+  .numeroGrande { font-size: 32px; line-height: 37.8px; }
+  .graficoTopo { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .chaves { justify-content: flex-start; }
+  .caixaDiaADia { gap: 14px; }
+  .trio { grid-template-columns: minmax(0, 1fr); }
+  .cartao { padding: 16px; }
+  .vencimentosTopo { flex-wrap: wrap; padding: 16px 16px 14px; }
+  .vencimentosTopo .periodo { flex: 1 1 100%; order: 3; }
+  .vencimentosTopo .aba { padding: 6px 10px; }
+  .soCelular { display: inline; }
+  .rotuloLongo { display: none; }
+  .rotuloCurto { display: inline; }
+  .cabecaDaTabela { display: none; }
+  .linhaDeVencimento { grid-template-columns: 34px minmax(0, 1fr) auto; padding-right: 16px; padding-left: 16px; }
+  .empresaDaLinha, .quando { display: none; }
+  .valorDaLinha small { display: block; }
+  .rodapeDaLista { padding: 14px 16px; }
+  .rodapeDaLista .verTodos { display: none; }
+  .listaDeTarefas li:nth-child(n + 7) { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primario::before, .secundario, .configurar, .aba, .metrica, .linhaDeVencimento, .novaTarefa { transition: none; }
+}

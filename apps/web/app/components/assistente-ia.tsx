@@ -73,20 +73,28 @@ export function AssistenteIA() {
   };
 
   return (
-    <div className={styles.barra} ref={ancoraRef}>
-      <button
-        type="button"
-        className={`${styles.botao}${aberto ? ` ${styles.botaoAberto}` : ""}`}
-        onClick={() => setAberto((valor) => !valor)}
-        aria-expanded={aberto}
-        aria-haspopup="dialog"
-      >
-        <MousePointer2 size={14} aria-hidden="true" />
-        <span>Agent</span>
-      </button>
+    <footer className={styles.barra} ref={ancoraRef}>
+      <div className={styles.status}>
+        <span className={styles.statusDot} aria-hidden="true" />
+        <span>Todos os sistemas operando</span>
+      </div>
+
+      <div className={styles.direita}>
+        <span className={styles.copyright}>© 2026 Plugga</span>
+        <button
+          type="button"
+          className={`${styles.botao}${aberto ? ` ${styles.botaoAberto}` : ""}`}
+          onClick={() => setAberto((valor) => !valor)}
+          aria-expanded={aberto}
+          aria-haspopup="dialog"
+        >
+          <MousePointer2 size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+          <span>Agent</span>
+        </button>
+      </div>
 
       {aberto ? (
-        <section className={styles.painel} role="dialog" aria-label="Assistente IA">
+        <section className={`${styles.painel} plg-surge`} role="dialog" aria-label="Assistente IA">
           <header className={styles.topo}>
             <span className={styles.topoTitulo}>Agent</span>
             <div className={styles.topoAcoes}>
@@ -153,6 +161,6 @@ export function AssistenteIA() {
           </form>
         </section>
       ) : null}
-    </div>
+    </footer>
   );
 }

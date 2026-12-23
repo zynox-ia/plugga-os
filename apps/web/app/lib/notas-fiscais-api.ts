@@ -1,4 +1,4 @@
-import type { CriarNota, EditarNota, ListaDasNotas, NotaFiscalDetalhada, OpcoesDasNotas } from "@plugga/shared";
+import type { CriarNota, EditarNota, NotaFiscalDetalhada, OpcoesDasNotas } from "@plugga/shared";
 
 import { enviar, lerErro, type RespostaDeEnvio } from "./clientes.ts";
 import type { TipoDaNota } from "./notas-fiscais.ts";
@@ -21,10 +21,6 @@ const consultaEmTexto = (consulta: Record<string, string | undefined>) => {
 /** A mensagem de uma leitura que falhou: a do servidor, e a de "salvar" do `enviar` não serve a quem só lê. */
 const leitura = <T>(resposta: RespostaDeEnvio<T>, mensagem: string): RespostaDeEnvio<T> =>
   resposta.ok || resposta.erro.codigo ? resposta : { ok: false, erro: { ...resposta.erro, mensagem: resposta.erro.mensagem.startsWith("Sem conexão") ? resposta.erro.mensagem : mensagem } };
-
-export async function listarNotas(consulta: Record<string, string>, signal?: AbortSignal): Promise<RespostaDeEnvio<ListaDasNotas>> {
-  return leitura(await enviar<ListaDasNotas>(`${BASE}${consultaEmTexto(consulta)}`, "GET", undefined, signal), "Não foi possível carregar as notas fiscais.");
-}
 
 export async function opcoesDasNotas(consulta: { tipo: TipoDaNota; empresa?: string; busca?: string; contraparteId?: string }, signal?: AbortSignal): Promise<RespostaDeEnvio<OpcoesDasNotas>> {
   return leitura(await enviar<OpcoesDasNotas>(`${BASE}/opcoes${consultaEmTexto(consulta)}`, "GET", undefined, signal), "Não foi possível carregar as opções.");

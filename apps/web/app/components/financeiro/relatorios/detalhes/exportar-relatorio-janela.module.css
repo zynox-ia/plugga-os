@@ -1,0 +1,44 @@
+/* ==========================================================================
+   Financeiro · Relatórios — Exportar relatório (Figma 07I: 520, cartões de 63 com ícone de 36, "Formato da página" em bloco #eff9f9).
+   Syne 600 em títulos, 400 em apoio. O cabeçalho, o rodapé e os botões são do modal padrão.
+   ========================================================================== */
+
+.janela :global(.modal-conteudo) { max-height: calc(100dvh - 32px); }
+
+.formatos { display: flex; flex-direction: column; gap: 12px; }
+.bloco { display: flex; flex-direction: column; gap: 12px; }
+
+.opcao { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 63px; padding: 13px 15px; border: 1px solid #cadcdb; border-radius: 16px; color: #003333; background: #ffffff; font: inherit; text-align: left; cursor: pointer; transition: border-color 140ms ease, background-color 140ms ease; }
+.opcao:hover:not(:disabled):not([data-marcada="true"]) { background: #f6fbfb; }
+.opcao[data-marcada="true"] { border-color: #00af88; background: #effaf6; }
+.opcao:disabled { cursor: not-allowed; opacity: 0.6; }
+.opcao:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.icone { display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; border-radius: 12px; color: #007c5f; background: #eaf6f5; }
+.opcao[data-marcada="true"] .icone { background: #d9f2e8; }
+.texto { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.texto strong { font-size: 14px; font-weight: 600; line-height: 19px; }
+.texto small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; }
+
+.marca { position: relative; flex: 0 0 18px; width: 18px; height: 18px; border: 1.5px solid #cadcdb; border-radius: 50%; background: #ffffff; }
+.opcao[data-marcada="true"] .marca { border-color: #007c5f; background: #007c5f; }
+.opcao[data-marcada="true"] .marca::after { position: absolute; top: 50%; left: 50%; width: 7px; height: 7px; border-radius: 50%; background: #ffffff; transform: translate(-50%, -50%); content: ""; }
+
+.pagina { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 16px; background: #eff9f9; }
+.tituloDaPagina { color: #003333; font-size: 14px; font-weight: 600; line-height: 18px; }
+.paginas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.escolhaDaPagina { display: flex; align-items: center; justify-content: center; gap: 10px; height: 44px; padding: 0 12px; border: 1px solid #cadcdb; border-radius: 12px; color: #003333; background: #ffffff; font: 400 14px/18px var(--font-base), sans-serif; cursor: pointer; transition: border-color 140ms ease, background-color 140ms ease; }
+.escolhaDaPagina:hover:not([data-marcada="true"]) { background: #f6fbfb; }
+.escolhaDaPagina[data-marcada="true"] { border-color: #00af88; background: #d9f2e8; font-weight: 600; }
+.escolhaDaPagina:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.escolhaDaPagina i { display: block; border: 1.5px solid #3f7f7f; border-radius: 3px; background: #b4e4d2; }
+.escolhaDaPagina i[data-folha="apresentacao"] { width: 22px; height: 15px; }
+.escolhaDaPagina i[data-folha="a4"] { width: 15px; height: 21px; }
+
+.falha { margin: 12px 0 0; color: #b42318; font-size: 13px; font-weight: 400; line-height: 17px; }
+
+@media (max-width: 640px) {
+  .opcao { min-height: 63px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .opcao, .escolhaDaPagina { transition: none; } }

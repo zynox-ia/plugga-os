@@ -1,0 +1,94 @@
+/*
+ * Menu ⋯ do negócio (Figma Plugga/Menu de ações 343:276920): 220 px, padding 8, canto 14,
+ * contorno #CADCDB, itens 13/15.6 400 com padding 8 10 e canto 10, ícone 18 (traço 1.3) em #596E6E,
+ * divisor #E3ECEB e ação destrutiva em #B42318. O menu sai num portal no <body>, por isso declara a fonte.
+ * Mantém a classe de gancho .menu-negocio-lista (posição fixa e animação de abertura vêm do globals.css).
+ */
+
+.lista:global(.menu-negocio-lista) {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-sizing: border-box;
+  width: 220px;
+  min-width: 0;
+  max-width: calc(100vw - 16px);
+  padding: 8px;
+  border: 1px solid #cadcdb;
+  border-radius: 14px;
+  background: #ffffff;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 12px 16px rgba(0, 20, 20, 0.18);
+  color: #003333;
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+}
+
+.lista .item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 34px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #003333;
+  font-family: var(--font-base), sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.6px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.lista .item svg {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  color: #596e6e;
+}
+
+.lista .item:hover:not(:disabled),
+.lista .item:focus-visible {
+  background: rgba(0, 175, 136, 0.08);
+  color: #003333;
+  outline: 0;
+}
+
+.lista .item:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* O ícone da ação de sucesso (Concluir/Ganho) é verde; o texto segue escuro. */
+.lista .itemSucesso svg { color: #007c5f; }
+
+.lista .itemPerigo,
+.lista .itemPerigo svg { color: #b42318; }
+.lista .itemPerigo:hover:not(:disabled),
+.lista .itemPerigo:focus-visible { background: #fdecea; color: #b42318; }
+
+.lista .titulo {
+  padding: 6px 10px 4px;
+  color: #596e6e;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.lista .divisor {
+  display: block;
+  height: 1px;
+  margin: 2px 0;
+  background: #e3eceb;
+}
+
+.espaco { flex: 0 0 18px; width: 18px; height: 18px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lista .item { transition: none; }
+}

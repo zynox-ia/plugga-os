@@ -47,7 +47,7 @@ test("falha de leitura oferece nova tentativa e protege rascunho entre abas e ao
   await modal.getByRole("tab", { name: "Perfil", exact: true }).click();
   await modal.getByRole("button", { name: "Editar perfil", exact: true }).click();
   await modal.getByLabel(/^Nome \/ nome fantasia/).fill("Rascunho preservado");
-  await modal.getByRole("tab", { name: "Oportunidade", exact: true }).click();
+  await modal.getByRole("tab", { name: "Projetos", exact: true }).click();
   await modal.getByRole("tab", { name: "Perfil", exact: true }).click();
   await expect(modal.getByLabel(/^Nome \/ nome fantasia/)).toHaveValue("Rascunho preservado");
   await modal.getByRole("button", { name: "Fechar", exact: true }).click();

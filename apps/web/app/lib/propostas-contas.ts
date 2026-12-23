@@ -34,6 +34,10 @@ export type ContaDeEnergia = {
   consumoMeses: number[];
   /** Outras cobranças da fatura (iluminação pública etc.), em centavos por mês. */
   outrasCobrancas: number;
+  /** Como a conta entra na proposta (Figma 07C): a principal ou uma beneficiária do crédito. Só rotula; não entra nas contas. */
+  vinculo?: "principal" | "beneficiaria";
+  /** O nome do arquivo da fatura anexada (só no protótipo; nada é enviado). */
+  faturaNome?: string;
 };
 
 const doze = (n: number) => Array.from({ length: 12 }, () => n);

@@ -131,6 +131,80 @@ export const categoriaEditadaSchema = categoriaFinanceiraSchema.extend({
 });
 export type CategoriaEditada = z.infer<typeof categoriaEditadaSchema>;
 
+/** Um grupo do plano de contas: o prefixo de dois níveis ("2.01"), com a ordem na tela (Configurações, 08J). */
+export const grupoDeCategoriaSchema = z.object({
+  id: uuid,
+  empresa: companyKeySchema,
+  tipo: tipoDeCategoriaSchema,
+  codigo: z.string(),
+  nome: z.string(),
+  ordem: z.number().int(),
+});
+export type GrupoDeCategoria = z.infer<typeof grupoDeCategoriaSchema>;
+
+export const nomeDoGrupoSchema = z.string().trim().min(2, "Nome do grupo com ao menos 2 letras.").max(80);
+
+/**
+ * `PUT financeiro/grupos`: o "Salvar alterações" dos grupos de uma empresa e um tipo. A ordem da lista é a ordem na tela;
+ * sem `id`, o grupo é novo e ganha o próximo código; `excluir` só leva grupo vazio. Os códigos nunca mudam.
+ */
+export const salvarGruposSchema = z.object({
+  empresa: companyKeySchema,
+  tipo: tipoDeCategoriaSchema,
+  grupos: z.array(z.object({ id: uuid.optional(), nome: nomeDoGrupoSchema }).strict()).max(200),
+  excluir: z.array(uuid).max(200),
+}).strict();
+export type SalvarGrupos = z.infer<typeof salvarGruposSchema>;
+
+const doisDigitos = (n: number) => String(n).padStart(2, "0");
+
+/** O número seguinte ao maior usado; com o 99 já usado, o primeiro livre. `null` quando os 99 estão tomados. */
+function proximoNumero(usados: readonly number[]): number | null {
+  const maior = Math.max(0, ...usados);
+  if (maior < 99) return maior + 1;
+  const tomados = new Set(usados);
+  return Array.from({ length: 99 }, (_, i) => i + 1).find((n) => !tomados.has(n)) ?? null;
+}
+
+/**
+ * O código do grupo novo: segue o primeiro nível que o tipo já usa na empresa (sem nenhum, 1 para receita e 2 para despesa)
+ * e toma o número seguinte ao maior dali, em qualquer tipo. `null` quando o nível está cheio.
+ */
+export function proximoCodigoDeGrupo(gruposDaEmpresa: readonly { tipo: TipoDeCategoria; codigo: string }[], tipo: TipoDeCategoria): string | null {
+  const usos = new Map<string, number>();
+  for (const g of gruposDaEmpresa) if (g.tipo === tipo) usos.set(g.codigo.split(".")[0]!, (usos.get(g.codigo.split(".")[0]!) ?? 0) + 1);
+  const nivel = [...usos].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? (tipo === "receita" ? "1" : "2");
+  const numero = proximoNumero(gruposDaEmpresa.filter((g) => g.codigo.split(".")[0] === nivel).map((g) => Number(g.codigo.split(".")[1])));
+  return numero === null ? null : `${nivel}.${doisDigitos(numero)}`;
+}
+
+/** O código da categoria nova no grupo: o número seguinte ao maior do prefixo na empresa. `null` quando o grupo está cheio. */
+export function proximoCodigoDeCategoria(codigosDaEmpresa: readonly string[], grupoCodigo: string): string | null {
+  const numero = proximoNumero(codigosDaEmpresa.filter((c) => c.startsWith(`${grupoCodigo}.`)).map((c) => Number(c.split(".")[2])));
+  return numero === null ? null : `${grupoCodigo}.${doisDigitos(numero)}`;
+}
+
+// ---------------------------------------------------------------- importação de categorias (08H, 08I)
+
+export const LIMITE_DO_ARQUIVO_DA_IMPORTACAO = 5 * 1024 * 1024;
+export const LIMITE_DE_LINHAS_DA_IMPORTACAO = 1000;
+
+/** Uma linha da planilha conferida: nova, já existe (o código está na empresa) ou com erro (não entra). */
+export const linhaDaImportacaoSchema = z.object({
+  linha: z.number().int(),
+  codigo: z.string(),
+  nome: z.string(),
+  grupo: z.string(),
+  grupoNovo: z.boolean(),
+  situacao: z.enum(["nova", "existe", "erro"]),
+  problema: z.string().optional(),
+});
+export type LinhaDaImportacao = z.infer<typeof linhaDaImportacaoSchema>;
+/** `POST financeiro/categorias/importacao/conferencia` (multipart: `arquivo` e `empresa`). Nada é gravado. */
+export type ConferenciaDaImportacao = { linhas: LinhaDaImportacao[] };
+/** `POST financeiro/categorias/importacao`: o mesmo envio, conferido de novo no servidor; grava as novas numa transação. */
+export type CategoriasImportadas = { criadas: number };
+
 /** A conta corrente de uma empresa, cadastrada no Plugga OS. */
 export const contaCorrenteSchema = z.object({
   id: uuid,
@@ -235,11 +309,20 @@ export type EditarContaCorrente = z.infer<typeof editarContaCorrenteSchema>;
  */
 export const opcoesDoFinanceiroSchema = z.object({
   categorias: z.array(categoriaFinanceiraSchema),
+  /** Os grupos das duas empresas, na ordem da tela. */
+  grupos: z.array(grupoDeCategoriaSchema).optional(),
   contasCorrentes: z.array(contaCorrenteSchema),
   fornecedores: z.array(z.object({ id: uuid, nome: z.string() })),
   formasDePagamento: z.array(formaDoLancamentoSchema),
   /** Os projetos ativos das duas empresas, para o campo Projeto (PLU-362). Opcional até a web ler. */
   projetos: z.array(z.object({ id: uuid, nome: z.string(), empresa: companyKeySchema })).optional(),
+  /** As pessoas ativas do Financeiro, para o campo Responsável. Opcional até a web ler. */
+  responsaveis: z.array(z.object({ id: uuid, nome: z.string() })).optional(),
+  /**
+   * Os motivos já usados ao recusar uma despesa (do mais recente ao mais antigo, até 30, sem repetir), para a lista do "Recusar despesa".
+   * Nada vem de fábrica: a equipe cria o motivo digitando e ele passa a existir quando uma recusa o usa. Opcional até a web ler.
+   */
+  motivosDeRecusa: z.array(z.string()).optional(),
 });
 export type OpcoesDoFinanceiro = z.infer<typeof opcoesDoFinanceiroSchema>;
 
@@ -253,6 +336,24 @@ const valorPositivo = decimalString
 const textoObrigatorio = (max: number) => z.string().trim().min(1).max(max);
 const textoOpcional = (max: number) =>
   z.string().trim().max(max).transform((v) => (v === "" ? null : v)).nullable().optional();
+
+/** Como um lançamento novo nasce na janela "Novo lançamento": pendente (padrão) ou já pago. O atraso é calculado pelo vencimento. */
+export const statusDeCriacao = z.enum(["pendente", "pago"]);
+export type StatusDeCriacao = z.infer<typeof statusDeCriacao>;
+
+/** O corpo do envio com arquivo (multipart) leva o JSON em texto no campo `dados`; sem arquivo, é o JSON de sempre. */
+function comDadosEmTexto<T extends z.ZodType>(schema: T) {
+  return z.preprocess((corpo) => {
+    if (corpo && typeof corpo === "object" && "dados" in corpo && typeof (corpo as { dados: unknown }).dados === "string") {
+      try {
+        return JSON.parse((corpo as { dados: string }).dados) as unknown;
+      } catch {
+        return null;
+      }
+    }
+    return corpo;
+  }, schema);
+}
 
 /** Competência "aaaa-mm" da cobrança. */
 export const competencia = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "competência deve ser aaaa-mm");
@@ -275,9 +376,19 @@ export const criarContaAPagarSchema = z
     observacao: textoOpcional(2000),
     /** O projeto (centro de custo) a que a conta pertence; ativo e da mesma empresa (PLU-362). */
     projetoId: uuid.nullable().optional(),
+    /** Quem responde pelo lançamento; sem ele, vale quem cria. Outra pessoa tem de ser do Financeiro. */
+    responsavelId: uuid.optional(),
+    /**
+     * Como o lançamento nasce. `pago` cria e já registra o pagamento de hoje, com o comprovante no mesmo envio (sem ele, recusa);
+     * só a Gerente do Financeiro. "Em atraso" não se escolhe: é o vencimento que passou sem pagamento.
+     */
+    status: statusDeCriacao.optional(),
   })
   .strict();
 export type CriarContaAPagar = z.infer<typeof criarContaAPagarSchema>;
+
+/** `POST financeiro/lancamentos`: o JSON, ou, no multipart com o comprovante (campo `arquivo`), o JSON em texto no campo `dados`. */
+export const criarContaAPagarCorpoSchema = comDadosEmTexto(criarContaAPagarSchema);
 
 /** Editar antes de pagar. A empresa não muda; `valor` muda pela ação `corrigir_valor`, com motivo. */
 export const editarLancamentoSchema = z
@@ -291,6 +402,8 @@ export const editarLancamentoSchema = z
     observacao: textoOpcional(2000),
     /** Vincula ao projeto; `null` tira o vínculo. Vale em qualquer etapa menos cancelado, e nunca na conta da compra (PLU-362). */
     projetoId: uuid.nullable().optional(),
+    /** Quem responde pelo lançamento; `null` tira o responsável. */
+    responsavelId: uuid.nullable().optional(),
   })
   .strict();
 export type EditarLancamento = z.infer<typeof editarLancamentoSchema>;
@@ -298,6 +411,37 @@ export type EditarLancamento = z.infer<typeof editarLancamentoSchema>;
 // ---------------------------------------------------------------- ações
 
 const motivo = textoObrigatorio(500);
+
+// ---------------------------------------------------------------- baixas da cobrança (recebimento menor que o saldo)
+
+/** Cada recebimento, desconto ou imposto retido de uma cobrança é uma baixa. O saldo é o cobrado menos as baixas não estornadas. */
+export const tiposDeBaixa = ["recebimento", "desconto", "imposto_retido"] as const;
+export const tipoDeBaixaSchema = z.enum(tiposDeBaixa);
+export type TipoDeBaixa = z.infer<typeof tipoDeBaixaSchema>;
+export const rotulosDaBaixa: Readonly<Record<TipoDeBaixa, string>> = { recebimento: "Recebimento", desconto: "Desconto", imposto_retido: "Imposto retido" };
+
+/**
+ * O que é a diferença quando o recebido é MENOR que o saldo (decisão do André, 23/12/2026): `falta_receber` deixa o restante em
+ * aberto; `desconto` e `imposto_retido` quitam a cobrança e registram a diferença, com o motivo. Sem ela, o valor menor é
+ * recusado (400 no campo `valor`). Com o valor igual ou maior que o saldo, não se envia.
+ */
+export const diferencaDoRecebimentoSchema = z.discriminatedUnion("tipo", [
+  z.object({ tipo: z.literal("falta_receber") }).strict(),
+  z.object({ tipo: z.literal("desconto"), motivo }).strict(),
+  z.object({ tipo: z.literal("imposto_retido"), motivo }).strict(),
+]);
+export type DiferencaDoRecebimento = z.infer<typeof diferencaDoRecebimentoSchema>;
+
+/**
+ * Na correção do que foi recebido há mais duas saídas: `erro_de_digitacao`, quando o valor COBRADO é que estava errado (ele passa a
+ * fechar com o recebido), e `juros`, quando o que passa do cobrado é juros ou multa.
+ */
+export const diferencaDaCorrecaoSchema = z.discriminatedUnion("tipo", [
+  ...diferencaDoRecebimentoSchema.options,
+  z.object({ tipo: z.literal("erro_de_digitacao") }).strict(),
+  z.object({ tipo: z.literal("juros") }).strict(),
+]);
+export type DiferencaDaCorrecao = z.infer<typeof diferencaDaCorrecaoSchema>;
 
 /**
  * Transições pelo endpoint de ações (PLU-336 e PLU-337):
@@ -307,12 +451,36 @@ const motivo = textoObrigatorio(500);
  * - `registrar_nf` (entrada gerada), `registrar_boleto` (com NF; exige um anexo
  *   `boleto` atual) e `registrar_envio` (com boleto);
  * - `registrar_cobranca` (entrada enviada) não muda a etapa: vai à linha do tempo;
- * - `corrigir_valor` antes de liquidar, com motivo; na saída aprovada, só a Gerente.
+ * - `corrigir_valor` antes de liquidar, com motivo; na saída aprovada, só a Gerente. Na cobrança já recebida (ou com `baixaId`)
+ *   corrige o RECEBIDO, só a Gerente: o recebimento é estornado e registrado de novo, pela mesma regra da `diferenca`;
+ * - `quitar_restante` ("Dar desconto no restante"): a cobrança que já tem recebimento e ainda tem saldo é quitada sem dinheiro
+ *   novo. O saldo inteiro vira uma baixa de desconto ou de imposto retido, com o motivo, no dia de hoje em Manaus. Sem
+ *   recebimento (o caminho é cancelar), quitada, cancelada ou despesa, 409. É de quem registra o recebimento;
+ * - `estornar_baixa`: só a Gerente, com motivo. O desconto ou o imposto retido registrado com o recebimento é estornado junto, e
+ *   o valor volta ao saldo. O recebimento conciliado não se estorna antes de desfazer a conciliação.
+ *
+ * Na correção, só a diferença entre o recebimento antigo e o novo é tratada: o imposto retido nunca sai nem muda, e o desconto
+ * nunca some numa queda. Numa alta, o que sobe consome primeiro o desconto criado por correção; só a sobra é juros ou muda o
+ * cobrado. Na cobrança quitada, o `baixaId` é obrigatório (409 sem ele).
+ *
+ * `saldoEsperado`: o saldo que a pessoa viu ao registrar. Diferente do atual, 409 (outra pessoa recebeu, ou foi um clique
+ * repetido). É obrigatório em `quitar_restante`, com `diferenca`, na cobrança que já tem baixa e na correção de um recebimento; sem isso a API não distingue o repetido do novo.
  */
 export const acaoDoLancamentoSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("aprovar") }).strict(),
-  z.object({ acao: z.literal("cancelar"), motivo }).strict(),
-  z.object({ acao: z.literal("corrigir_valor"), valor: valorPositivo, motivo }).strict(),
+  // `cancelar` tem o motivo opcional nos dois tipos (a API guarda um texto padrão): cancelar a receita, a despesa e o pedido pelo Centro de custo não pergunta.
+  z.object({ acao: z.literal("cancelar"), motivo: motivo.optional() }).strict(),
+  // `recusar` é a janela "Recusar despesa" (Lançamentos): como cancelar a despesa, mas o motivo é obrigatório (400 sem ele).
+  z.object({ acao: z.literal("recusar"), motivo }).strict(),
+  z.object({
+    acao: z.literal("corrigir_valor"),
+    valor: valorPositivo,
+    motivo,
+    /** O recebimento a corrigir; obrigatório na cobrança recebida. */
+    baixaId: uuid.optional(),
+    diferenca: diferencaDaCorrecaoSchema.optional(),
+    saldoEsperado: decimalString.optional(),
+  }).strict(),
   // A NF da cobrança é uma nota do cadastro de Notas fiscais (PLU-361): nasce viva e vinculada a este lançamento. Sem emissão,
   // valor e modelo informados, valem hoje (em Manaus), o valor da cobrança e NFS-e (a nota de serviço da Plugga).
   z.object({
@@ -328,7 +496,23 @@ export const acaoDoLancamentoSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("registrar_envio"), canal: textoObrigatorio(60) }).strict(),
   z.object({ acao: z.literal("registrar_cobranca"), canal: textoObrigatorio(60), nota: textoOpcional(1000) }).strict(),
   z.object({ acao: z.literal("registrar_pagamento"), forma: formaDoLancamentoSchema, contaCorrenteId: uuid, pagoEm: diaDoCalendario }).strict(),
-  z.object({ acao: z.literal("registrar_recebimento"), contaCorrenteId: uuid, recebidoEm: diaDoCalendario, valor: valorPositivo }).strict(),
+  z.object({
+    acao: z.literal("registrar_recebimento"),
+    contaCorrenteId: uuid,
+    recebidoEm: diaDoCalendario,
+    valor: valorPositivo,
+    diferenca: diferencaDoRecebimentoSchema.optional(),
+    saldoEsperado: decimalString.optional(),
+  }).strict(),
+  z.object({
+    acao: z.literal("quitar_restante"),
+    diferenca: z.discriminatedUnion("tipo", [
+      diferencaDoRecebimentoSchema.options[1],
+      diferencaDoRecebimentoSchema.options[2],
+    ]),
+    saldoEsperado: decimalString,
+  }).strict(),
+  z.object({ acao: z.literal("estornar_baixa"), baixaId: uuid, motivo }).strict(),
 ]);
 export type AcaoDoLancamento = z.infer<typeof acaoDoLancamentoSchema>;
 
@@ -349,6 +533,7 @@ export const acaoDoLancamentoCorpoSchema = z.preprocess((corpo) => {
 export const acoesDoLancamento = [
   "aprovar",
   "cancelar",
+  "recusar",
   "corrigir_valor",
   "registrar_nf",
   "registrar_boleto",
@@ -356,6 +541,8 @@ export const acoesDoLancamento = [
   "registrar_cobranca",
   "registrar_pagamento",
   "registrar_recebimento",
+  "quitar_restante",
+  "estornar_baixa",
 ] as const satisfies readonly AcaoDoLancamento["acao"][];
 export type NomeDaAcaoDoLancamento = (typeof acoesDoLancamento)[number];
 
@@ -393,14 +580,19 @@ export const anexoDoLancamentoSchema = z.object({
 });
 export type AnexoDoLancamento = z.infer<typeof anexoDoLancamentoSchema>;
 
-/** `POST financeiro/lancamentos/:id/anexos` (multipart: `arquivo` e `tipo`) → Lancamento. */
-export const enviarAnexoSchema = z.object({ tipo: tipoDeAnexoSchema }).strict();
+/**
+ * `POST financeiro/lancamentos/:id/anexos` (multipart: `arquivo` e `tipo`) → Lancamento.
+ * `paraBaixa`: o comprovante sobe para registrar o pagamento ou o recebimento; se a conta já foi liquidada (ou o saldo não é mais o
+ * `saldoEsperado`), 409 e o comprovante dela fica como está. Sem ele é a troca feita pela ficha, que vale em conta liquidada.
+ */
+export const enviarAnexoSchema = z.object({ tipo: tipoDeAnexoSchema, paraBaixa: z.enum(["pagamento", "recebimento"]).optional(), saldoEsperado: decimalString.optional() }).strict();
 export type EnviarAnexo = z.infer<typeof enviarAnexoSchema>;
 
 export const tiposDeEventoDoLancamento = [
   "criado", "editado", "aprovado", "valor_corrigido", "nf_registrada", "boleto_registrado",
   "enviado", "cobranca_registrada", "pago", "recebido", "conciliado", "cancelado",
   "anexo_enviado", "anexo_substituido", "nf_desvinculada", "projeto_alterado",
+  "desconto", "imposto_retido", "baixa_estornada",
 ] as const;
 export const tipoDeEventoDoLancamentoSchema = z.enum(tiposDeEventoDoLancamento);
 
@@ -461,8 +653,20 @@ export const lancamentoResumoSchema = z.object({
   contaCorrente: z.object({ id: uuid, nome: z.string() }).nullable(),
   /** O projeto (centro de custo) do lançamento, quando houver (PLU-362). Opcional até a web ler. */
   projeto: z.object({ id: uuid, nome: z.string() }).nullable().optional(),
+  /** Quem responde pelo lançamento; os anteriores ao campo vêm nulos. Opcional até a web ler. */
+  responsavel: z.object({ id: uuid, nome: z.string() }).nullable().optional(),
   descricao: z.string(),
+  /** O valor cobrado (ou a pagar), inteiro. */
   valor: z.string(),
+  /** O que falta receber ou pagar: o valor menos as baixas; "0.00" no liquidado e no cancelado. */
+  saldoEmAberto: z.string().optional(),
+  /** A soma dos recebimentos não estornados, também na cobrança recebida em parte; nulo sem nenhum e na saída. */
+  valorRecebido: z.string().nullable().optional(),
+  /**
+   * O valor que a linha e os totais somam: o saldo do que está em aberto, o recebido do que quitou, o valor da saída paga e da
+   * cancelada. É o mesmo número da Visão geral, do Dashboard e dos Relatórios.
+   */
+  valorVigente: z.string().optional(),
   vencimento: diaDoCalendario,
   /** Só na entrada. */
   competencia: competencia.nullable(),
@@ -473,6 +677,8 @@ export const lancamentoResumoSchema = z.object({
   /** Dia do pagamento ou do recebimento; nulo antes de liquidar. */
   liquidadoEm: diaDoCalendario.nullable(),
   anexos: z.number().int().nonnegative(),
+  /** O comprovante atual (pagamento ou recebimento), quando houver: o "Pagar em lote" mostra o nome de cada conta. Opcional até a web ler. */
+  comprovante: z.object({ nome: z.string(), tamanho: z.number().int().nonnegative() }).nullable().optional(),
   origem: z.object({
     tipo: origemDoLancamentoSchema,
     pedidoDeCompra: z.object({
@@ -493,10 +699,38 @@ export const lancamentoResumoSchema = z.object({
    */
   transferencia: z.object({ id: uuid, codigo: z.string(), sentido: tipoDeLancamentoSchema }).optional(),
   createdAt: isoDate,
+  /** Forma de pagamento. Opcional no resumo; o detalhe a repete como obrigatória. */
+  forma: formaDoLancamentoSchema.nullable().optional(),
 });
 export type LancamentoResumo = z.infer<typeof lancamentoResumoSchema>;
 
+/** Uma baixa na ficha da cobrança, ativa ou estornada. */
+export const baixaDoLancamentoSchema = z.object({
+  id: uuid,
+  tipo: tipoDeBaixaSchema,
+  valor: z.string(),
+  /** O dia do recebimento, ou o da diferença. */
+  dia: diaDoCalendario,
+  /** Só no recebimento. */
+  contaCorrente: z.object({ id: uuid, nome: z.string() }).nullable(),
+  /** Só no desconto e no imposto retido. */
+  motivo: z.string().nullable(),
+  /** O recebimento que este corrigiu: é por ele que a tela acha o novo depois da correção. */
+  corrigeId: uuid.nullable().optional(),
+  registrada: registro,
+  /** O recebimento já conferido com o extrato: não se estorna nem se corrige antes de desfazer a conciliação. */
+  conciliada: z.boolean(),
+  estornada: registro.extend({ motivo: z.string() }).nullable(),
+  /** A pessoa pode estornar agora (gerência, baixa ativa e não conciliada). */
+  podeEstornar: z.boolean(),
+});
+export type BaixaDoLancamento = z.infer<typeof baixaDoLancamentoSchema>;
+
 export const lancamentoSchema = lancamentoResumoSchema.extend({
+  /** As baixas da cobrança, da mais recente à mais antiga, com as estornadas; vazia na saída. */
+  baixas: z.array(baixaDoLancamentoSchema).optional(),
+  /** Recebida a menor antes das baixas existirem: a diferença não tem tipo nem motivo. A correção do recebido a classifica. */
+  recebidoAMenorSemMotivo: z.boolean().optional(),
   forma: formaDoLancamentoSchema.nullable(),
   observacao: z.string().nullable(),
   /** Quem fez cada marco; nulo enquanto não aconteceu. No cancelado, `etapa` guarda onde ele parou, como em Compras. */
@@ -604,15 +838,62 @@ const filtrosDosLancamentos = {
 };
 
 /**
+ * O Status da tela de Lançamentos (abas e filtro avançado): `aberto` é tudo o que ainda não foi pago nem recebido (inclui as contas para
+ * aprovar e as vencidas), `para_aprovar` só as despesas esperando a Gerente, `atraso` o aberto que já venceu, `pagos` o liquidado (pago,
+ * recebido ou conciliado), `cancelados` os cancelados e `todos` tudo menos os cancelados. Transferências entre contas ficam de fora de
+ * todos; só `situacao=transferencias` as lista. O número do chip das Tarefas (`em aberto`) e o total de `status=aberto` são o mesmo.
+ */
+export const statusDosLancamentos = ["aberto", "para_aprovar", "atraso", "pagos", "cancelados", "todos"] as const;
+export const statusDosLancamentosSchema = z.enum(statusDosLancamentos);
+export type StatusDosLancamentos = z.infer<typeof statusDosLancamentosSchema>;
+
+/** Por onde a lista ordena (clique no cabeçalho da coluna). Sem `ordem`, vale a ordem de sempre (em aberto por vencimento, depois o liquidado). */
+export const ordensDaListaDeLancamentos = ["lancamento", "vencimento", "status", "responsavel", "valor"] as const;
+export const ordemDaListaDeLancamentosSchema = z.enum(ordensDaListaDeLancamentos);
+export type OrdemDaListaDeLancamentos = z.infer<typeof ordemDaListaDeLancamentosSchema>;
+
+/** Linhas por página da lista, quando a tela pagina. */
+export const TAMANHO_PADRAO_DA_PAGINA_DE_LANCAMENTOS = 10;
+export const TAMANHO_MAXIMO_DA_PAGINA_DE_LANCAMENTOS = 50;
+
+/** Os filtros avançados (Figma 02O), comuns à lista e ao quadro. */
+const filtrosAvancadosDosLancamentos = {
+  categoriaId: uuid.optional(),
+  /** O centro de custo (projeto). */
+  projetoId: uuid.optional(),
+  /** O banco (conta corrente). */
+  contaCorrenteId: uuid.optional(),
+  responsavelId: uuid.optional(),
+  /** Vence de … até …, só do que tem vencimento; as duas pontas valem inclusive. */
+  venceDe: diaDoCalendario.optional(),
+  venceAte: diaDoCalendario.optional(),
+};
+
+/**
  * Sem situação, vale tudo, inclusive o liquidado; os cancelados só aparecem em
  * `situacao=cancelado`. Ordem: em aberto por vencimento crescente, depois os
  * liquidados do mais recente para o mais antigo, depois os cancelados.
  */
 export const listarLancamentosQuerySchema = z
-  .object({ ...filtrosDosLancamentos, situacao: situacaoDoFiltroFinanceiroSchema.optional() })
+  .object({
+    ...filtrosDosLancamentos,
+    ...filtrosAvancadosDosLancamentos,
+    situacao: situacaoDoFiltroFinanceiroSchema.optional(),
+    /** O Status da tela (abas e filtro avançado). Não vale junto com `situacao`. */
+    status: statusDosLancamentosSchema.optional(),
+    /** Só as entradas (cobranças) deste cliente; a ficha do cliente lê por aqui. */
+    clientId: uuid.optional(),
+    ordem: ordemDaListaDeLancamentosSchema.optional(),
+    direcao: z.enum(["asc", "desc"]).default("asc"),
+    /** Paginação: sem `tamanho`, a lista vem inteira até o teto de LIMITE_DA_LISTA_DE_LANCAMENTOS itens (como sempre veio). */
+    pagina: z.coerce.number().int().min(1).max(10_000).default(1),
+    tamanho: z.coerce.number().int().min(1).max(TAMANHO_MAXIMO_DA_PAGINA_DE_LANCAMENTOS).optional(),
+  })
   .strict()
   // O vencimento só vale para o que está em aberto: com os cancelados, a lista seria sempre vazia.
-  .refine((q) => !(q.situacao === "cancelado" && q.vencimento), { path: ["vencimento"], message: "o vencimento não se aplica aos cancelados" });
+  .refine((q) => !((q.situacao === "cancelado" || q.status === "cancelados") && (q.vencimento || q.venceDe || q.venceAte)), { path: ["vencimento"], message: "o vencimento não se aplica aos cancelados" })
+  .refine((q) => !(q.situacao && q.status), { path: ["status"], message: "use a situação ou o status, não os dois" })
+  .refine((q) => !(q.venceDe && q.venceAte && q.venceDe > q.venceAte), { path: ["venceAte"], message: "o fim do período vem depois do início" });
 export type ListarLancamentosQuery = z.infer<typeof listarLancamentosQuerySchema>;
 
 /**
@@ -635,7 +916,15 @@ export const resumoDosLancamentosSchema = z.object({
    */
   saldoProjetado: z.object({ valor: z.string(), saldoNasContas: z.string().nullable(), contasSemSaldoInicial: z.number().int().nonnegative().optional() }).nullable(),
   /** Vencidos de qualquer data, só do que a pessoa alcança; a parte que ela não alcança vem nula. */
-  vencidos: z.object({ valor: z.string(), aReceber: z.string().nullable(), aPagar: z.string().nullable() }),
+  vencidos: z.object({
+    valor: z.string(),
+    aReceber: z.string().nullable(),
+    aPagar: z.string().nullable(),
+    /** Quantas cobranças e contas estão vencidas, e o dia do vencimento mais antigo (Visão geral). Opcionais até a web ler. */
+    quantidadeAReceber: z.number().int().nonnegative().nullable().optional(),
+    quantidadeAPagar: z.number().int().nonnegative().nullable().optional(),
+    maisAntigo: diaDoCalendario.nullable().optional(),
+  }),
 });
 export type ResumoDosLancamentos = z.infer<typeof resumoDosLancamentosSchema>;
 
@@ -643,6 +932,12 @@ export const listarLancamentosRespostaSchema = z.object({
   itens: z.array(lancamentoResumoSchema),
   /** Total do filtro, que pode passar do teto de itens. */
   total: z.number().int().nonnegative(),
+  /** A página devolvida, o tamanho dela e quantas há (sem `tamanho` na consulta: 1, o total de itens e 1). Opcionais até a web ler. */
+  pagina: z.number().int().positive().optional(),
+  tamanho: z.number().int().positive().optional(),
+  paginas: z.number().int().positive().optional(),
+  /** A soma do filtro inteiro (não só da página): o que entra e o que sai. Opcional até a web ler. */
+  totais: z.object({ entradas: z.string(), saidas: z.string() }).optional(),
   resumo: resumoDosLancamentosSchema,
   /** Que tipos a pessoa alcança, para a tela esconder o filtro e os grupos que não valem. */
   alcance: z.object({ saidas: z.boolean(), entradas: z.boolean() }),
@@ -651,19 +946,27 @@ export type ListarLancamentosResposta = z.infer<typeof listarLancamentosResposta
 
 // ---------------------------------------------------------------- quadro
 
+/**
+ * As quatro colunas do Quadro de Lançamentos (Figma 02C): as despesas esperando a Gerente, o que está em aberto (despesas aprovadas e
+ * todas as receitas antes do recebimento), o que foi pago ou recebido e ainda não foi conciliado, e o conciliado do mês.
+ */
+export const colunasDoQuadroDeLancamentos = ["para_aprovar", "em_aberto", "pago", "conciliado"] as const;
+export const colunaDoQuadroDeLancamentosSchema = z.enum(colunasDoQuadroDeLancamentos);
+export type ColunaDoQuadroDeLancamentos = z.infer<typeof colunaDoQuadroDeLancamentosSchema>;
+
 /** Situação não se aplica ao quadro: as colunas já são a situação. */
-export const quadroFinanceiroQuerySchema = z.object(filtrosDosLancamentos).strict();
+export const quadroFinanceiroQuerySchema = z.object({ ...filtrosDosLancamentos, ...filtrosAvancadosDosLancamentos }).strict();
 export type QuadroFinanceiroQuery = z.infer<typeof quadroFinanceiroQuerySchema>;
 
 /**
- * As quatro colunas, na ordem de `colunasDoQuadroFinanceiro`. Cancelados ficam
+ * As quatro colunas, na ordem de `colunasDoQuadroDeLancamentos`. Cancelados ficam
  * fora. `conciliado` traz só os conciliados no mês corrente de Manaus. Os totais
  * somam o conjunto inteiro da coluna, mesmo quando os itens passam do teto.
  */
 export const quadroFinanceiroSchema = z.object({
   colunas: z.array(
     z.object({
-      id: colunaDoQuadroFinanceiroSchema,
+      id: colunaDoQuadroDeLancamentosSchema,
       quantidade: z.number().int().nonnegative(),
       totalEntradas: z.string(),
       totalSaidas: z.string(),
@@ -689,6 +992,31 @@ export const resumoDosLancamentosRespostaSchema = z.object({
 });
 export type ResumoDosLancamentosResposta = z.infer<typeof resumoDosLancamentosRespostaSchema>;
 
+// ---------------------------------------------------------------- caixa dia a dia (Visão geral)
+
+/** `GET financeiro/caixa-dia-a-dia`: só a empresa recorta, como o resumo. */
+export const caixaDiaADiaQuerySchema = resumoDosLancamentosQuerySchema;
+export type CaixaDiaADiaQuery = ResumoDosLancamentosQuery;
+
+/**
+ * O gráfico "Caixa dia a dia": o que vence em aberto, dia a dia, de hoje até o fim do mês corrente em Manaus, mais o balde
+ * dos vencidos (`dia` nulo, tudo o que venceu antes de hoje). O saldo de cada ponto é o saldo nas contas de hoje mais as
+ * entradas menos as saídas até aquele ponto, os vencidos já dentro do primeiro; o último ponto fecha igual ao saldo
+ * projetado do resumo. O que a pessoa não alcança vem nulo; sem acesso aos dois tipos não há saldo.
+ */
+export const caixaDiaADiaSchema = z.object({
+  hoje: diaDoCalendario,
+  ate: diaDoCalendario,
+  dias: z.array(z.object({
+    dia: diaDoCalendario.nullable(),
+    entradas: z.string().nullable(),
+    saidas: z.string().nullable(),
+    saldo: z.string().nullable(),
+  })),
+  alcance: z.object({ saidas: z.boolean(), entradas: z.boolean() }),
+});
+export type CaixaDiaADia = z.infer<typeof caixaDiaADiaSchema>;
+
 // ---------------------------------------------------------------- cobrança manual (PLU-337, A7)
 
 /**
@@ -711,9 +1039,19 @@ export const criarCobrancaSchema = z
     observacao: textoOpcional(2000),
     /** O projeto (centro de custo) a que a cobrança pertence; ativo e da mesma empresa (PLU-362). */
     projetoId: uuid.nullable().optional(),
+    /** Quem responde pelo lançamento; sem ele, vale quem cria. Outra pessoa tem de ser do Financeiro. */
+    responsavelId: uuid.optional(),
+    /** `pago` cria a cobrança já recebida hoje (exige a conta onde entrou); o comprovante é opcional. */
+    status: statusDeCriacao.optional(),
+    /** Só com `pago`: quanto entrou, quando não foi o valor inteiro. Menor que o valor pede a `diferenca`. */
+    valorRecebido: valorPositivo.optional(),
+    diferenca: diferencaDoRecebimentoSchema.optional(),
   })
   .strict();
 export type CriarCobranca = z.infer<typeof criarCobrancaSchema>;
+
+/** `POST financeiro/cobrancas`: o JSON, ou, no multipart com o comprovante, o JSON em texto no campo `dados`. */
+export const criarCobrancaCorpoSchema = comDadosEmTexto(criarCobrancaSchema);
 
 /** `GET financeiro/clientes?busca=` (2+ letras): só id, nome e as UCs. */
 export const buscarClientesDoFinanceiroQuerySchema = z.object({ busca: z.string().trim().min(2).max(120) }).strict();
@@ -722,6 +1060,18 @@ export const clientesDoFinanceiroRespostaSchema = z.object({
   itens: z.array(z.object({ id: uuid, nome: z.string(), ucs: z.array(z.object({ id: uuid, codigo: z.string() })) })),
 });
 export type ClientesDoFinanceiroResposta = z.infer<typeof clientesDoFinanceiroRespostaSchema>;
+
+/**
+ * `GET financeiro/clientes/:id/cobrancas`: as cobranças (entradas) do cliente que ainda não foram
+ * recebidas nem canceladas, para a ficha do cliente. `emAberto` soma tudo o que está em aberto,
+ * já com as vencidas; `vencidas` é a parte cujo vencimento ficou antes de hoje (dia de Manaus).
+ * Valores em string com 2 casas; cliente sem cobrança volta zerado.
+ */
+export const cobrancasDoClienteSchema = z.object({
+  emAberto: z.object({ valor: z.string(), quantidade: z.number().int().nonnegative() }),
+  vencidas: z.object({ valor: z.string(), quantidade: z.number().int().nonnegative() }),
+});
+export type CobrancasDoCliente = z.infer<typeof cobrancasDoClienteSchema>;
 
 /**
  * `GET financeiro/cobrancas/sugestao?empresa=&clientId=&competencia=` (F4): o valor
@@ -745,6 +1095,39 @@ export type SugestaoDeCobrancaResposta = z.infer<typeof sugestaoDeCobrancaRespos
  * alcança. Até 500 arquivos; acima disso, 422 pedindo período menor.
  */
 export const LIMITE_DE_COMPROVANTES_NO_ZIP = 500;
+
+/** `GET financeiro/comprovantes.zip?ids=a,b,c`: os comprovantes atuais dos lançamentos escolhidos na lista (o "Baixar comprovantes" do lote). */
+export const baixarComprovantesDosIdsQuerySchema = z
+  .object({ ids: z.preprocess((v) => (typeof v === "string" ? v.split(",").map((x) => x.trim()).filter(Boolean) : v), z.array(uuid).min(1).max(100)) })
+  .strict();
+export type BaixarComprovantesDosIdsQuery = z.infer<typeof baixarComprovantesDosIdsQuerySchema>;
+
+// ---------------------------------------------------------------- ações em lote (Figma 02P e 02Q)
+
+/**
+ * `POST financeiro/lancamentos/lote`: a mesma ação em vários lançamentos da lista. Cada um é conferido e gravado à parte (o que falha não
+ * desfaz o que passou) e a resposta diz, um a um, o que aconteceu. As regras são as da ação feita num só lançamento:
+ * - `aprovar`: despesas para aprovar, só a Gerente;
+ * - `registrar_pagamento`: despesas aprovadas; o dia não é futuro; usa a forma e a conta corrente do próprio lançamento (sem elas, a
+ *   linha falha pedindo para completar) e o comprovante atual já anexado (sem ele, a linha falha);
+ * - `mudar_responsavel`: quem pode editar o lançamento; a pessoa é do Financeiro.
+ */
+export const acaoEmLoteSchema = z.discriminatedUnion("acao", [
+  z.object({ acao: z.literal("aprovar"), ids: z.array(uuid).min(1).max(100) }).strict(),
+  z.object({ acao: z.literal("registrar_pagamento"), ids: z.array(uuid).min(1).max(100), pagoEm: diaDoCalendario }).strict(),
+  z.object({ acao: z.literal("mudar_responsavel"), ids: z.array(uuid).min(1).max(100), responsavelId: uuid }).strict(),
+]);
+export type AcaoEmLote = z.infer<typeof acaoEmLoteSchema>;
+
+export const resultadoDoLoteSchema = z.object({
+  resultados: z.array(z.discriminatedUnion("ok", [
+    z.object({ id: uuid, codigo: z.string(), ok: z.literal(true) }),
+    z.object({ id: uuid, codigo: z.string(), ok: z.literal(false), erro: z.string() }),
+  ])),
+  passaram: z.number().int().nonnegative(),
+  falharam: z.number().int().nonnegative(),
+});
+export type ResultadoDoLote = z.infer<typeof resultadoDoLoteSchema>;
 export const baixarComprovantesQuerySchema = z
   .object({
     empresa: companyKeySchema.optional(),
@@ -819,6 +1202,19 @@ export type MovimentosDoExtratoResposta = z.infer<typeof movimentosDoExtratoResp
 /** O lado do Plugga OS no par: o lançamento pago ou recebido, com o valor liquidado sem sinal. */
 export const lancamentoNaConciliacaoSchema = z.object({
   id: uuid,
+  /** Na entrada, o recebimento deste par: a cobrança com vários recebimentos aparece uma vez por recebimento. Nulo na saída. */
+  baixaId: uuid.nullable().optional(),
+  /**
+   * Na entrada, quanto a cobrança espera deste recebimento (o cobrado menos as outras baixas). Corrigir para menos do que isso pede
+   * a `diferenca`. Nulo na saída.
+   */
+  esperado: z.string().nullable().optional(),
+  /** A cobrança tem imposto retido ou desconto que a correção mantém: o que passa do recebido atual é juros ou valor cobrado errado. */
+  comAbatimento: z.boolean().optional(),
+  /** Até este valor, o que passa do recebido só consome o desconto de uma correção anterior: não são juros. Nulo na saída. */
+  jurosAcimaDe: z.string().nullable().optional(),
+  /** Quanto a cobrança ainda tem a receber. Com saldo, corrigir o recebimento muda só ele: o resto continua a receber. "0.00" na quitada e na saída. */
+  saldoEmAberto: z.string().optional(),
   tipo: tipoDeLancamentoSchema,
   codigo: z.string(),
   empresa: companyKeySchema,
@@ -837,12 +1233,16 @@ export type LancamentoNaConciliacao = z.infer<typeof lancamentoNaConciliacaoSche
 
 const parDaConciliacaoSchema = z.object({ movimento: movimentoDoExtratoSchema, lancamento: lancamentoNaConciliacaoSchema });
 
+const camposDoEscopoDaConciliacao = { contaCorrenteId: uuid.optional(), empresa: companyKeySchema.optional(), de: diaDoCalendario, ate: diaDoCalendario };
+const inicioAntesDoFim = (q: { de: string; ate: string }): boolean => q.de <= q.ate;
+const ateUmAno = (q: { de: string; ate: string }): boolean => (Date.parse(q.ate) - Date.parse(q.de)) / 86_400_000 <= 366;
+const FIM_ANTES = { message: "O fim do período vem depois do início.", path: ["ate"] };
+const MAIS_DE_UM_ANO = { message: "O período vai até um ano.", path: ["ate"] };
+
 /** Uma conta, ou todas as que a pessoa alcança (filtradas pela empresa, se vier), num período de até um ano. */
-export const escopoDaConciliacaoSchema = z
-  .object({ contaCorrenteId: uuid.optional(), empresa: companyKeySchema.optional(), de: diaDoCalendario, ate: diaDoCalendario })
-  .strict()
-  .refine((q) => q.de <= q.ate, { message: "O fim do período vem depois do início.", path: ["ate"] })
-  .refine((q) => (Date.parse(q.ate) - Date.parse(q.de)) / 86_400_000 <= 366, { message: "O período vai até um ano.", path: ["ate"] });
+export const escopoDaConciliacaoSchema = z.object(camposDoEscopoDaConciliacao).strict()
+  .refine(inicioAntesDoFim, FIM_ANTES)
+  .refine(ateUmAno, MAIS_DE_UM_ANO);
 export type EscopoDaConciliacao = z.infer<typeof escopoDaConciliacaoSchema>;
 
 /**
@@ -865,11 +1265,13 @@ export const painelDaConciliacaoSchema = z.object({
   /** `diferenca`: o lançamento menos o extrato, com sinal. */
   valorDiferente: z.array(parDaConciliacaoSchema.extend({ diferenca: z.string() })),
   /**
-   * Os pendentes e os marcados. `candidatos`: os ids dos lançamentos possíveis pela mesma regra
-   * do sugerido (mesma conta, sentido e valor, a ±3 dias, sem par e não marcados); com 2 ou
-   * mais, a linha é ambígua e a pessoa escolhe o par.
+   * Os pendentes e os marcados. `candidatos`: os possíveis pela mesma regra do sugerido (mesma
+   * conta, sentido e valor, a ±3 dias, sem par e não marcados), cada um pelo `baixaId` (na entrada,
+   * o recebimento) ou pelo `id` (na saída): é a chave do lado do Plugga OS, também em `deOutroValor`. Com 2 ou
+   * mais, a linha é ambígua e a pessoa escolhe o par. `deOutroValor`: sem nenhum deles, os de
+   * valor diferente que a pessoa pode ligar à mão (e então corrigir o valor).
    */
-  semLancamento: z.array(movimentoDoExtratoSchema.extend({ candidatos: z.array(uuid).optional() })),
+  semLancamento: z.array(movimentoDoExtratoSchema.extend({ candidatos: z.array(uuid).optional(), deOutroValor: z.array(uuid).optional() })),
   /** `candidatos`: os ids das linhas do extrato possíveis, pelo mesmo critério. */
   semExtrato: z.array(lancamentoNaConciliacaoSchema.extend({ candidatos: z.array(uuid).optional() })),
   /**
@@ -877,24 +1279,55 @@ export const painelDaConciliacaoSchema = z.object({
    * logo antes ou logo depois do período (a janela de ±3 dias), para a tela mostrar o par.
    */
   lancamentosCandidatos: z.array(lancamentoNaConciliacaoSchema).optional(),
-  conciliados: z.array(parDaConciliacaoSchema.extend({ conciliadoEm: isoDate, conciliadoPor: z.object({ id: uuid, nome: z.string() }).nullable() })),
+  /** `valorCorrigido`: o lançamento teve o valor corrigido; desfazer a conciliação não devolve o anterior. */
+  conciliados: z.array(parDaConciliacaoSchema.extend({ conciliadoEm: isoDate, conciliadoPor: z.object({ id: uuid, nome: z.string() }).nullable(), valorCorrigido: z.boolean().optional() })),
   /** Os arquivos de extrato do escopo que tocam o período. */
   extratos: z.array(extratoImportadoSchema),
 });
 export type PainelDaConciliacao = z.infer<typeof painelDaConciliacaoSchema>;
 
 /** `POST financeiro/conciliacao/conciliar`: sempre o mesmo valor; senão, 409 com a mensagem pronta. */
-export const conciliarSchema = z.object({ movimentoId: uuid, lancamentoId: uuid }).strict();
+export const conciliarSchema = z.object({
+  movimentoId: uuid,
+  lancamentoId: uuid,
+  /** O recebimento a conciliar; sem ele, o da cobrança que casa com a linha (o dia mais próximo). */
+  baixaId: uuid.optional(),
+}).strict();
 export type Conciliar = z.infer<typeof conciliarSchema>;
 
-/** `POST financeiro/conciliacao/desfazer`: só a gerência, com motivo. */
-export const desfazerConciliacaoSchema = z.object({ movimentoId: uuid, motivo: z.string().trim().min(3, "Informe o motivo.").max(500) }).strict();
+/** Quantos pares da tela o "Conciliar os N" leva por vez (o corpo cabe no limite do servidor). */
+export const LIMITE_DE_PARES_VISTOS = 500;
+
+/**
+ * `POST financeiro/conciliacao/conciliar-sugeridos`: o escopo e, em `vistos`, os pares que a tela mostrava como sugeridos (já com a
+ * busca). A API recalcula os sugeridos e concilia só os que também estão em `vistos`, dizendo quais não foram e por quê.
+ */
+export const conciliarSugeridosSchema = z.object({ ...camposDoEscopoDaConciliacao, vistos: z.array(conciliarSchema).max(LIMITE_DE_PARES_VISTOS).optional() }).strict()
+  .refine(inicioAntesDoFim, FIM_ANTES)
+  .refine(ateUmAno, MAIS_DE_UM_ANO);
+export type ConciliarSugeridos = z.infer<typeof conciliarSugeridosSchema>;
+
+/**
+ * Por que um par que a tela mostrava não foi conciliado: o lançamento ou o recebimento mudou (estornado, cancelado, outro valor ou
+ * conta), alguém já o conciliou, ou ele deixou de ser sugestão (marcado para ver depois, ou agora há mais de um candidato).
+ */
+export const motivosDeForaDoLote = ["lancamento_mudou", "ja_conciliado", "deixou_de_ser_sugerido"] as const;
+export type MotivoDeForaDoLote = (typeof motivosDeForaDoLote)[number];
+export const sugeridosConciliadosSchema = z.object({
+  conciliados: z.number().int().nonnegative(),
+  deFora: z.array(z.object({ movimentoId: uuid, lancamentoId: uuid, motivo: z.enum(motivosDeForaDoLote) })),
+});
+export type SugeridosConciliados = z.infer<typeof sugeridosConciliadosSchema>;
+
+/** `POST financeiro/conciliacao/desfazer`: só a gerência. O motivo é opcional (decisão do André, 21/12/2026: desfazer sem motivo); sem ele a API guarda um texto padrão. */
+export const desfazerConciliacaoSchema = z.object({ movimentoId: uuid, motivo: z.string().trim().max(500).optional() }).strict();
 export type DesfazerConciliacao = z.infer<typeof desfazerConciliacaoSchema>;
 
 /** `POST financeiro/conciliacao/marcar`: "Marcar pendente" e "Retomar", da linha do extrato ou do lançamento. */
 export const marcarNaConciliacaoSchema = z.union([
   z.object({ movimentoId: uuid, marcado: z.boolean() }).strict(),
-  z.object({ lancamentoId: uuid, marcado: z.boolean() }).strict(),
+  // Na entrada, `baixaId` marca um recebimento; sem ele, todos os da cobrança ainda não conciliados.
+  z.object({ lancamentoId: uuid, baixaId: uuid.optional(), marcado: z.boolean() }).strict(),
 ]);
 export type MarcarNaConciliacao = z.infer<typeof marcarNaConciliacaoSchema>;
 
@@ -952,6 +1385,10 @@ const doExtrato = {
   valor: valorPositivo.optional(),
   /** Padrão true: concilia com a linha. Falso: nasce pago (ou recebido) e a linha fica sem par. */
   conciliar: z.boolean().default(true),
+  /** Quem responde pelo lançamento (padrão: quem criou), o centro de custo e a observação: os campos da janela Novo lançamento (Figma 04D). */
+  responsavelId: uuid.nullable().optional(),
+  projetoId: uuid.nullable().optional(),
+  observacao: textoOpcional(2000),
 };
 
 /**
@@ -962,7 +1399,9 @@ const doExtrato = {
  */
 export const criarLancamentoDoExtratoSchema = z.discriminatedUnion("tipo", [
   z.object({ tipo: z.literal("saida"), ...doExtrato, fornecedorId: uuid, categoriaId: uuid.optional(), forma: formaDoLancamentoSchema.optional() }).strict(),
-  z.object({ tipo: z.literal("entrada"), ...doExtrato, clienteId: uuid, categoriaId: uuid, competencia: competencia.optional() }).strict(),
+  z.object({ tipo: z.literal("entrada"), ...doExtrato, clienteId: uuid, categoriaId: uuid, competencia: competencia.optional(),
+    // `valor` é o cobrado e o recebido é o da linha: cobrado maior que a linha pede a `diferenca`, e pode conciliar.
+    diferenca: diferencaDoRecebimentoSchema.optional() }).strict(),
 ]);
 export type CriarLancamentoDoExtrato = z.infer<typeof criarLancamentoDoExtratoSchema>;
 

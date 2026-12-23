@@ -26,16 +26,16 @@ test.describe("Golden path — Início → Integrações → Jobs", () => {
     await page.goto("/");
     await expect(page.locator(".app-shell")).toBeVisible();
 
-    // A fila de pendências virou o cartão "Decisões de hoje" do Início (o
+    // O Início do Figma reúne os cartões dos departamentos (Contas do mês, Tarefas atrasadas…; antes, "Decisões de hoje") (o
     // redesenho do painel trocou o título "Central de Pendências"): aparece na
     // mesma tela dos cartões, sem um segundo item de menu para a mesma pergunta.
-    await expect(page.getByRole("heading", { name: "Decisões de hoje" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tarefas atrasadas", level: 2 })).toBeVisible();
 
     // Integrações e Jobs saíram da barra lateral e vivem em Configurações.
     await page.goto("/integracoes");
     await expect(page).toHaveURL(/\/configuracoes\?aba=integracoes$/);
-    await expect(page.getByRole("heading", { name: "Integrações", level: 1 })).toBeVisible();
-    await expect(page.getByRole("article", { name: "Google Calendar" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Integrações", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("article", { name: "Google Agenda" })).toBeVisible();
 
     await page.goto("/jobs");
     await expect(page).toHaveURL(/\/jobs$/);

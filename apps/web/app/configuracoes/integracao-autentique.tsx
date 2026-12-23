@@ -7,6 +7,7 @@ import type { CompanyKey, ContaConsultadaDaAutentique, ContaDaAutentique, Estado
 import { Badge, Button, Switch, TextField, type Tone } from "../components/ui";
 import { formatarDataHora } from "../lib/format";
 import { EMPRESAS_POR_ID } from "../lib/organizacao";
+import { soNoPrimeiroClique } from "../lib/equipe";
 import { detalheDoErro } from "./integracao-api";
 import { AvisosDaIntegracao, CartaoDeIntegracao, type JanelaDaIntegracao, type SeloDaIntegracao } from "./integracao-cartao";
 import styles from "./integracoes.module.css";
@@ -224,7 +225,7 @@ export function IntegracaoAutentique() {
       perigo: true,
       textoFechar: "Cancelar",
       aoFechar: fechar,
-      rodape: <Button variant="danger" onClick={desconectar} loading={ocupado === "formulario"}>Desconectar</Button>,
+      rodape: <Button variant="danger" onClick={soNoPrimeiroClique(desconectar)} loading={ocupado === "formulario"}>Desconectar</Button>,
       conteudo: avisos,
     };
   }

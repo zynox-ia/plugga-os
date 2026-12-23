@@ -1,3 +1,4 @@
+import { horaDaPessoa } from "./fuso.ts";
 import {
   companyKeys,
   PRINT_DA_CONFERENCIA_MAX_BYTES,
@@ -7,7 +8,6 @@ import {
   type SituacaoDoMonitoramento,
 } from "@plugga/shared";
 
-import { horarioEmManaus } from "./ordens-de-servico.ts";
 
 /**
  * Usinas e monitoramento do dia (PLU-347): filtros pelo endereço, textos e a
@@ -87,7 +87,7 @@ export const contagemDeUsinas = (n: number): string => `${n} ${n === 1 ? "usina"
 export function linhaDaConferencia(card: Pick<CardDePlataforma, "conferencia">): string {
   const c = card.conferencia;
   if (!c) return "Ainda não conferida hoje";
-  return `Conferida às ${horarioEmManaus(c.conferida.em)}${c.conferida.por ? ` por ${c.conferida.por.nome}` : ""}`;
+  return `Conferida às ${horaDaPessoa(c.conferida.em)}${c.conferida.por ? ` por ${c.conferida.por.nome}` : ""}`;
 }
 
 /**

@@ -19,6 +19,7 @@ export function Dialog({
   semRodape = false,
   accessibleLabel,
   className,
+  saidaAnimada = true,
 }: {
   title: string;
   description?: string;
@@ -34,6 +35,7 @@ export function Dialog({
   semRodape?: boolean;
   accessibleLabel?: string;
   className?: string;
+  saidaAnimada?: boolean;
 }) {
   const footerRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -41,7 +43,7 @@ export function Dialog({
   }, [cancelAutoFocus]);
 
   return (
-    <Modal rotulo={accessibleLabel ?? title} aoFechar={onClose} largura={size} className={className ? `ui-dialog ${className}` : "ui-dialog"}>
+    <Modal rotulo={accessibleLabel ?? title} aoFechar={onClose} largura={size} saidaAnimada={saidaAnimada} className={className ? `ui-dialog ${className}` : "ui-dialog"}>
       <header className="ui-dialog-header">
         <div className="ui-dialog-header-content">
           {icon ? (

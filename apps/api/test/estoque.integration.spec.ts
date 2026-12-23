@@ -19,6 +19,8 @@ import { ComprasService } from "../src/compras/compras.service.js";
 import { PrismaComprasRepository } from "../src/compras/prisma-compras.repository.js";
 import { travarPedidoDeCompra } from "../src/compras/trava-do-pedido.js";
 import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
+import { CentroDeCustoService } from "../src/financeiro/centro-de-custo.service.js";
+import { PrismaCentroDeCustoRepository } from "../src/financeiro/prisma-centro-de-custo.repository.js";
 import { MovimentosDeEstoque } from "../src/estoque/movimentos-de-estoque.js";
 import { PrismaEstoqueRepository } from "../src/estoque/prisma-estoque.repository.js";
 import { contextoBanco } from "../src/prisma/contexto-banco.js";
@@ -319,6 +321,132 @@ describe.skipIf(!HABILITADO)("estoque: saldo, movimentações e reservas no Post
       itens: [{ descricao: "x", quantidade: "1", itemDeEstoqueId: daWaze }],
     }), principal, AGORA)).rejects.toBeInstanceOf(RequisicaoInvalida);
   }, PRAZO_MS);
+
+  describe("devolução ao estoque ligada ao projeto (Centro de custo)", () => {
+    const centro = new CentroDeCustoService(new PrismaCentroDeCustoRepository(prisma), () => AGORA);
+    const material = async (obraId: string) => (await naSessao(() => centro.obter(obraId))).projeto;
+    const novoProjeto = async (nome: string) => (await prisma.obra.create({ data: { nome: `${marca} ${nome}`, companyId: "plugga" } })).id;
+    const devolver = (itemId: string, obraId: string, quantidade: string, extra: Record<string, unknown> = {}) =>
+      mover({ tipo: "entrada", itemId, quantidade, origem: { tipo: "devolucao", obraId }, ...extra });
+    const usar = (itemId: string, obraId: string, quantidade: string) => mover({ tipo: "saida", itemId, quantidade, destino: { tipo: "obra", obraId } });
+
+    it("abate a quantidade e o valor do projeto, volta pelo custo médio do item e o estoque cresce igual", async () => {
+      const item = await criarItem({ saldoInicial: "20", custoUnitario: "10.00" });
+      const obraId = await novoProjeto("devolve");
+      await usar(item, obraId, "8");
+      expect((await material(obraId)).material).toMatchObject([{ itemId: item, quantidade: "8", valor: "80.00", custoUnitario: "10" }]);
+      // O custo médio do item muda depois da saída: 12 a 10,00 + 10 a 20,00 = 14,5455.
+      await mover({ tipo: "entrada", itemId: item, quantidade: "10", custoUnitario: "20.00", origem: { tipo: "outra" } });
+      const antes = await saldo(item);
+      expect(antes.custoMedio?.toFixed(4)).toBe("14.5455");
+
+      // Sem custo na devolução: ela volta pelo custo médio do item de agora, que não muda com ela.
+      await devolver(item, obraId, "3");
+      const depois = await saldo(item);
+      expect([depois.emEstoque.toFixed(3), depois.custoMedio?.toFixed(4)]).toEqual(["25.000", "14.5455"]);
+      const entrada = await prisma.movimentacaoDeEstoque.findFirstOrThrow({ where: { itemId: item, origem: "devolucao" }, select: { obraId: true, custoUnitario: true, quantidade: true, tipo: true } });
+      expect(entrada).toMatchObject({ tipo: "entrada", obraId });
+      expect(entrada.custoUnitario?.toFixed(4)).toBe("14.5455");
+
+      // O projeto fica com 5 dos 8, ao custo pelo qual foi cobrado (80 × 5 ÷ 8 = 50,00), e o resumo acompanha.
+      const projeto = await material(obraId);
+      expect(projeto.material).toMatchObject([{ itemId: item, quantidade: "5", valor: "50.00", custoUnitario: "10" }]);
+      expect(projeto.resumo).toMatchObject({ material: "50.00", gasto: "50.00", resultado: "-50.00", comprometido: "50.00" });
+      expect(projeto.contagens.material).toBe(1);
+      expect(await livro(item)).toEqual({ emEstoque: 25, reservado: 0 });
+    }, PRAZO_MS);
+
+    it("não devolve mais do que o projeto usou; devolver tudo tira o item do projeto, e nada mais se devolve", async () => {
+      const item = await criarItem({ saldoInicial: "20", custoUnitario: "10.00" });
+      const obraId = await novoProjeto("tudo");
+      await usar(item, obraId, "5");
+      await devolver(item, obraId, "2");
+      const antes = await saldo(item);
+      const passou = await devolver(item, obraId, "3.001").catch((e: unknown) => e);
+      expect(passou).toBeInstanceOf(EstadoInvalido);
+      expect(passou).toMatchObject({ message: expect.stringContaining("passa do que o projeto usou (3 m)"), detalhes: [{ campo: "quantidade" }] });
+      expect((await saldo(item)).emEstoque.toFixed(3)).toBe(antes.emEstoque.toFixed(3));
+      await devolver(item, obraId, "3");
+      const vazio = await material(obraId);
+      expect(vazio.material).toEqual([]);
+      expect(vazio.resumo).toMatchObject({ material: "0.00", gasto: "0.00" });
+      expect(vazio.contagens.material).toBe(0);
+      await expect(devolver(item, obraId, "1")).rejects.toThrow(/não tem este item para devolver/);
+      expect(await livro(item)).toEqual({ emEstoque: 20, reservado: 0 });
+    }, PRAZO_MS);
+
+    it("item que o projeto nunca usou, e a mesma devolução em outro projeto, não vale", async () => {
+      const item = await criarItem({ saldoInicial: "20", custoUnitario: "10.00" });
+      const a = await novoProjeto("a");
+      const b = await novoProjeto("b");
+      await usar(item, a, "4");
+      await expect(devolver(item, b, "1")).rejects.toBeInstanceOf(EstadoInvalido);
+      // O que o B devolvesse não abate o A, e o A segue com as 4.
+      expect((await material(a)).material).toMatchObject([{ quantidade: "4", valor: "40.00" }]);
+      const outraEmpresa = (await prisma.obra.create({ data: { nome: `${marca} de outra empresa`, companyId: "waze" } })).id;
+      await expect(devolver(item, outraEmpresa, "1")).rejects.toBeInstanceOf(RequisicaoInvalida);
+    }, PRAZO_MS);
+
+    it("duas devoluções ao mesmo tempo não passam juntas do que o projeto usou", async () => {
+      const item = await criarItem({ saldoInicial: "20", custoUnitario: "10.00" });
+      const obraId = await novoProjeto("corrida");
+      await usar(item, obraId, "5");
+      const r = await Promise.allSettled([devolver(item, obraId, "3"), devolver(item, obraId, "3")]);
+      expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+      expect(r.find((x) => x.status === "rejected")).toMatchObject({ reason: expect.any(EstadoInvalido) });
+      expect((await material(obraId)).material).toMatchObject([{ quantidade: "2", valor: "20.00" }]);
+      expect(await livro(item)).toEqual({ emEstoque: 18, reservado: 0 });
+    }, PRAZO_MS);
+
+    it("as saídas do mesmo item viram uma linha; a devolução é proporcional ao custo médio do que saiu", async () => {
+      const item = await criarItem({ saldoInicial: "10", custoUnitario: "10.00" });
+      const obraId = await novoProjeto("duas saidas");
+      await usar(item, obraId, "2");
+      await mover({ tipo: "entrada", itemId: item, quantidade: "8", custoUnitario: "20.00", origem: { tipo: "outra" } });
+      await usar(item, obraId, "2");
+      // 2 a 10,00 + 2 a 15,00 (o custo médio do item subiu com a compra) = 50,00 em 4: custo médio das saídas 12,50.
+      expect((await material(obraId)).material).toMatchObject([{ itemId: item, quantidade: "4", valor: "50.00", custoUnitario: "12.5" }]);
+      await devolver(item, obraId, "1");
+      expect((await material(obraId)).material).toMatchObject([{ quantidade: "3", valor: "37.50" }]);
+      expect((await material(obraId)).resumo.material).toBe("37.50");
+    }, PRAZO_MS);
+
+    it("item que nunca teve custo: a devolução pede o custo; com ele entra e o custo vira o do item", async () => {
+      const item = await criarItem();
+      const obraId = await novoProjeto("sem custo");
+      // Sem custo no cadastro: o saldo vem de um ajuste, e a saída sai por 0.
+      await mover({ tipo: "ajuste", itemId: item, saldoContado: "6", observacao: "Contagem" });
+      await usar(item, obraId, "4");
+      const semCusto = await devolver(item, obraId, "1").catch((e: unknown) => e);
+      expect(semCusto).toBeInstanceOf(RequisicaoInvalida);
+      expect(semCusto).toMatchObject({ detalhes: [{ campo: "custoUnitario" }] });
+      await devolver(item, obraId, "1", { custoUnitario: "5.00" });
+      const depois = await saldo(item);
+      expect([depois.emEstoque.toFixed(3), depois.custoMedio?.toFixed(4)]).toEqual(["3.000", "5.0000"]);
+      expect((await material(obraId)).material).toMatchObject([{ quantidade: "3", valor: "0.00", custoUnitario: "0", custoMedioDoItem: "5" }]);
+    }, PRAZO_MS);
+
+    it("o custo informado não vale quando o item tem custo médio: a devolução volta por ele", async () => {
+      const item = await criarItem({ saldoInicial: "10", custoUnitario: "10.00" });
+      const obraId = await novoProjeto("custo do item");
+      await usar(item, obraId, "4");
+      await devolver(item, obraId, "2", { custoUnitario: "99.00" });
+      const entrada = await prisma.movimentacaoDeEstoque.findFirstOrThrow({ where: { itemId: item, origem: "devolucao" }, select: { custoUnitario: true } });
+      expect(entrada.custoUnitario?.toFixed(4)).toBe("10.0000");
+    }, PRAZO_MS);
+
+    it("a devolução sem projeto continua pedindo o custo e não abate nenhum projeto; o texto da movimentação diz de qual projeto voltou", async () => {
+      const item = await criarItem({ saldoInicial: "10", custoUnitario: "10.00" });
+      const obraId = await novoProjeto("texto");
+      await usar(item, obraId, "4");
+      expect(registrarMovimentacaoSchema.safeParse({ tipo: "entrada", itemId: item, quantidade: "1", origem: { tipo: "devolucao" } }).success).toBe(false);
+      await mover({ tipo: "entrada", itemId: item, quantidade: "1", custoUnitario: "10.00", origem: { tipo: "devolucao" } });
+      expect((await material(obraId)).material).toMatchObject([{ quantidade: "4" }]);
+      await devolver(item, obraId, "1");
+      const id = (await prisma.movimentacaoDeEstoque.findFirstOrThrow({ where: { itemId: item, origem: "devolucao", obraId }, select: { id: true } })).id;
+      expect((await naSessao(() => estoque.movimentacao(id))).origemOuDestino).toBe(`Devolução · ${marca} texto`);
+    }, PRAZO_MS);
+  });
 });
 
 /**
@@ -459,6 +587,7 @@ describe.skipIf(!HABILITADO)("estoque: operador só com a tela de Estoque, no lo
         await t.reservaDeEstoque.deleteMany({ where: { OR: [{ itemId: { in: itens } }, { pedidoId: { in: pedidos } }] } });
         await t.pedidoDeCompra.deleteMany({ where: { id: { in: pedidos } } });
         await t.itemDeEstoque.deleteMany({ where: { id: { in: itens } } });
+        await t.obra.deleteMany({ where: { nome: { startsWith: marca } } });
       });
       await root.user.deleteMany({ where: { email: { startsWith: marca } } });
       await root.$executeRawUnsafe(`DROP ROLE IF EXISTS "${login}"`);
@@ -473,6 +602,19 @@ describe.skipIf(!HABILITADO)("estoque: operador só com a tela de Estoque, no lo
     await expect(entrada(item, "4", pedido)).rejects.toThrow(/já deu entrada de 7\.000 m deste item, de 10\.000 m pedidos/);
     await entrada(item, "3", pedido);
     expect(await emEstoque(item)).toBe("10.000");
+  }, PRAZO_MS);
+
+  it("a devolução de um projeto, com o login só do Estoque: confere o que o projeto usou, volta pelo custo médio e abate o material", async () => {
+    const item = await criarItem({ saldoInicial: "10", custoUnitario: "4.00" });
+    const obraId = (await root.obra.create({ data: { nome: `${marca} projeto`, companyId: "plugga" } })).id;
+    const mover = (dados: unknown) => como("estoque", () => estoque.registrarMovimentacao(registrarMovimentacaoSchema.parse(dados), principal("estoque"), AGORA));
+    await mover({ tipo: "saida", itemId: item, quantidade: "6", destino: { tipo: "obra", obraId } });
+    await expect(mover({ tipo: "entrada", itemId: item, quantidade: "7", origem: { tipo: "devolucao", obraId } })).rejects.toBeInstanceOf(EstadoInvalido);
+    await mover({ tipo: "entrada", itemId: item, quantidade: "2", origem: { tipo: "devolucao", obraId } });
+    expect(await emEstoque(item)).toBe("6.000");
+    const [linha] = await root.$queryRaw<{ quantidade: string; valor: string }[]>`
+      SELECT quantidade::text, valor::text FROM plugga_security.material_liquido_dos_projetos(ARRAY[${obraId}::uuid])`;
+    expect(linha).toEqual({ quantidade: "4.000", valor: "16.00" });
   }, PRAZO_MS);
 
   it("lista só os pedidos que ainda aceitam entrada do item, com o mínimo do pedido", async () => {

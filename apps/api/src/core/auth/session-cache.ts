@@ -12,6 +12,9 @@ export interface ResolvedSessionUser {
   status: string;
   acesso: Acesso;
   tipo?: "pessoa" | "agente_ia";
+  fusoHorario?: string | null;
+  /** Data no banco; texto quando volta do snapshot em JSON. */
+  fotoEm?: Date | string | null;
 }
 
 export interface SessionCacheEntry {

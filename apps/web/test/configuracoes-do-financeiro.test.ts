@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import type { CategoriaFinanceira, ContaCorrente } from "@plugga/shared";
+import { proximoCodigoDeGrupo, type CategoriaFinanceira, type ContaCorrente } from "@plugga/shared";
 
 import {
-  camposDaCategoria, camposDaConta, categoriaDasTarifas, comCategoriaSalva, comContaSalva, corpoDaCategoria, corpoDaConta, grupoEditavel,
-  escolhasDasTarifas, mudancasDasTarifas, nomeDoGrupo, rascunhoSemAsSalvas, opcoesDasTarifas, podeCadastrarNoFinanceiro, saldoDigitado, saldoParaDigitar,
+  camposDaCategoria, camposDaConta, categoriaDasTarifas, codigoDaNova, comCategoriaSalva, comContaSalva, corpoDaCategoria, corpoDaConta, podeCadastrarNoFinanceiro, saldoDigitado, saldoParaDigitar,
 } from "../app/lib/cadastros-do-financeiro.ts";
-import { categoriasAgrupadas, contagemDasCategorias, contasDaTela, detalheDaConta, saldoDaConta } from "../app/lib/configuracoes-do-financeiro.ts";
+import { bancoDaLista, categoriasAgrupadas, contagemDasCategorias, contasDaTela, detalheDaConta, resumoDasContas, saldoDaConta } from "../app/lib/configuracoes-do-financeiro.ts";
 
 const u = (n: number) => `6f1c2a3b-0000-4000-8000-${String(n).padStart(12, "0")}`;
 // `saldo` e `saldoLidoEm` (lidos do OMIE) saem do contrato com a extinção (24/11/2026). Por espalhamento,
@@ -104,161 +103,84 @@ describe("saldo inicial digitado", () => {
 });
 
 describe("formulário da conta corrente", () => {
-  it("a nova conta exige empresa e nome; banco, agência e número são opcionais", () => {
-    const vazio = corpoDaConta(camposDaConta());
-    assert.equal(vazio.ok, false);
-    assert.deepEqual(!vazio.ok && vazio.erros, { empresa: "escolha a empresa da conta.", nome: "informe o nome da conta, com ao menos 2 letras." });
-    const r = corpoDaConta({ ...camposDaConta(undefined, "waze"), nome: "  Itaú PJ ", banco: " Itaú ", agencia: "" });
-    assert.deepEqual(r, { ok: true, corpo: { empresa: "waze", nome: "Itaú PJ", banco: "Itaú", agencia: null, numero: null } });
+  const HOJE = "2026-12-23";
+  it("a nova conta exige empresa e nome, e o saldo vale antes dos movimentos de hoje", () => {
+    assert.deepEqual(corpoDaConta(camposDaConta(), HOJE), { ok: false, erros: { empresa: "Escolha a empresa da conta.", nome: "Informe o nome da conta, com ao menos 2 letras." } });
+    const campos = { ...camposDaConta(undefined, "waze"), nome: " Itaú PJ ", banco: "Itaú" };
+    assert.deepEqual(corpoDaConta(campos, HOJE), { ok: true, corpo: { empresa: "waze", nome: "Itaú PJ", banco: "Itaú" } });
+    assert.deepEqual(corpoDaConta({ ...campos, saldoInicial: "1.500,5" }, HOJE), { ok: true, corpo: { empresa: "waze", nome: "Itaú PJ", banco: "Itaú", saldoInicial: "1500.50", saldoInicialEm: "2026-12-22" } });
+    assert.deepEqual(corpoDaConta({ ...campos, saldoInicial: "10,00" }, "2027-01-01"), { ok: true, corpo: { empresa: "waze", nome: "Itaú PJ", banco: "Itaú", saldoInicial: "10.00", saldoInicialEm: "2026-12-31" } });
+    assert.equal(corpoDaConta({ ...campos, saldoInicial: "abc" }, HOJE).ok, false);
   });
 
-  it("o saldo inicial vai com o dia dele, os dois ou nenhum", () => {
-    const base = { ...camposDaConta(undefined, "plugga"), nome: "Caixa" };
-    const semDia = corpoDaConta({ ...base, saldoInicial: "1.000,00" });
-    assert.deepEqual(!semDia.ok && semDia.erros, { saldoInicialEm: "informe o dia do saldo inicial." });
-    const semSaldo = corpoDaConta({ ...base, saldoInicialEm: "2026-11-01" });
-    assert.deepEqual(!semSaldo.ok && semSaldo.erros, { saldoInicial: "informe o saldo inicial desse dia." });
-    const invalido = corpoDaConta({ ...base, saldoInicial: "mil", saldoInicialEm: "2026-11-01" });
-    assert.deepEqual(!invalido.ok && invalido.erros, { saldoInicial: "use um valor como 1.500,00 ou -200,00." });
-    assert.deepEqual(corpoDaConta({ ...base, saldoInicial: "-200,00", saldoInicialEm: "2026-11-01" }),
-      { ok: true, corpo: { empresa: "plugga", nome: "Caixa", banco: null, agencia: null, numero: null, saldoInicial: "-200.00", saldoInicialEm: "2026-11-01" } });
-  });
-
-  it("a edição manda só o que mudou, sem a empresa, e o saldo sai com os dois nulos", () => {
-    const original = conta(9, { nome: "Itaú", banco: "Itaú", agencia: "0412", saldoInicial: "1000.00", saldoInicialEm: "2026-11-01" });
-    const campos = camposDaConta(original);
-    assert.deepEqual(campos, { empresa: "plugga", nome: "Itaú", banco: "Itaú", agencia: "0412", numero: "", saldoInicial: "1.000,00", saldoInicialEm: "2026-11-01", ativa: true });
-    assert.deepEqual(corpoDaConta(campos, original), { ok: true, corpo: {} });
-    assert.deepEqual(corpoDaConta({ ...campos, nome: "Itaú PJ", ativa: false }, original), { ok: true, corpo: { nome: "Itaú PJ", ativa: false } });
-    assert.deepEqual(corpoDaConta({ ...campos, agencia: " " }, original), { ok: true, corpo: { agencia: null } });
-    assert.deepEqual(corpoDaConta({ ...campos, saldoInicial: "1.000" }, original), { ok: true, corpo: {} });
-    assert.deepEqual(corpoDaConta({ ...campos, saldoInicial: "1.200,00" }, original), { ok: true, corpo: { saldoInicial: "1200.00", saldoInicialEm: "2026-11-01" } });
-    assert.deepEqual(corpoDaConta({ ...campos, saldoInicial: "", saldoInicialEm: "" }, original), { ok: true, corpo: { saldoInicial: null, saldoInicialEm: null } });
+  it("a edição manda só o que mudou: sem mudar o saldo, o dia gravado fica; agência e número não vão", () => {
+    const original = conta(1, { nome: "Itaú PJ", banco: "Itaú", agencia: "0412", numero: "23456-7", saldoInicial: "100.00", saldoInicialEm: "2026-11-01" });
+    assert.deepEqual(corpoDaConta(camposDaConta(original), HOJE, original), { ok: true, corpo: {} });
+    assert.deepEqual(corpoDaConta({ ...camposDaConta(original), nome: "Itaú", ativa: false }, HOJE, original), { ok: true, corpo: { nome: "Itaú", ativa: false } });
+    assert.deepEqual(corpoDaConta({ ...camposDaConta(original), saldoInicial: "200,00" }, HOJE, original), { ok: true, corpo: { saldoInicial: "200.00", saldoInicialEm: "2026-11-01" } });
+    const semSaldo = conta(2, { nome: "Caixa", saldoInicial: null, saldoInicialEm: null });
+    assert.deepEqual(corpoDaConta({ ...camposDaConta(semSaldo), saldoInicial: "5,00" }, HOJE, semSaldo), { ok: true, corpo: { saldoInicial: "5.00", saldoInicialEm: "2026-12-22" } });
+    assert.deepEqual(corpoDaConta({ ...camposDaConta(original), saldoInicial: "" }, HOJE, original), { ok: true, corpo: { saldoInicial: null, saldoInicialEm: null } });
   });
 });
 
 describe("formulário da categoria", () => {
-  const plano = [
-    categoria(11, "2.01.01", { grupo: { codigo: "2.01", nome: "Despesas administrativas" } }),
-    categoria(12, "2.01.02", { grupo: { codigo: "2.01", nome: "Despesas administrativas" }, tarifaBancaria: true, natureza: "tarifa" }),
-    categoria(13, "1.01.01", { tipo: "receita", natureza: "receita", grupo: { codigo: "1.01", nome: "Receitas" } }),
-    categoria(14, "2.01.01", { empresa: "waze", grupo: { codigo: "2.01", nome: "Administrativas" } }),
-    categoria(15, "3.01.01", { grupo: { codigo: "3.01", nome: "Investimentos" } }),
-  ];
+  const grupo = { id: "g1", empresa: "plugga", tipo: "despesa", codigo: "2.01", nome: "Materiais", ordem: 1 } as const;
+  const base = categoria(1, "2.01.01", { nome: "Cabos", natureza: "material" });
 
-  it("o nome do grupo vem do plano da empresa quando o grupo já existe", () => {
-    assert.equal(nomeDoGrupo(plano, "plugga", "2.01.07"), "Despesas administrativas");
-    assert.equal(nomeDoGrupo(plano, "waze", "2.01.07"), "Administrativas");
-    assert.equal(nomeDoGrupo(plano, "plugga", "2.02.01"), null);
-    assert.equal(nomeDoGrupo(plano, "plugga", "2.0"), null);
-    assert.equal(nomeDoGrupo(plano, "plugga", "3.01.01", u(15)), null);
+  it("o código da nova vem do grupo: o seguinte ao maior da empresa", () => {
+    const campos = { ...camposDaCategoria(undefined, "plugga"), grupoId: "g1", nome: "Ferramentas" };
+    assert.equal(codigoDaNova(campos, [base, categoria(2, "2.01.07", { empresa: "waze" })], [grupo]), "2.01.02");
+    assert.deepEqual(corpoDaCategoria(campos, [base], [grupo]), { ok: true, corpo: { empresa: "plugga", codigo: "2.01.02", nome: "Ferramentas", tipo: "despesa", natureza: "outros", grupoNome: "Materiais" } });
   });
 
-  it("a nova categoria valida código, nome, grupo e duplicidade na empresa", () => {
-    const vazio = corpoDaCategoria(camposDaCategoria(), plano);
-    assert.deepEqual(!vazio.ok && vazio.erros, {
-      empresa: "escolha a empresa da categoria.", codigo: "use o formato 2.01.01.", nome: "informe o nome da categoria, com ao menos 2 letras.", grupoNome: "informe o nome do grupo, com ao menos 2 letras.",
-    });
-    const base = { ...camposDaCategoria(undefined, "plugga"), codigo: "2.01.01", nome: "Correios", grupoNome: "Despesas administrativas" };
-    const repetida = corpoDaCategoria(base, plano);
-    assert.deepEqual(!repetida.ok && repetida.erros, { codigo: "já existe a categoria 2.01.01 nesta empresa." });
-    const outroNome = corpoDaCategoria({ ...base, codigo: "2.01.03", grupoNome: "Administrativo" }, plano);
-    assert.deepEqual(!outroNome.ok && outroNome.erros, { grupoNome: "o grupo 2.01 já se chama \"Despesas administrativas\"." });
-    assert.deepEqual(corpoDaCategoria({ ...base, codigo: " 2.01.03 " }, plano),
-      { ok: true, corpo: { empresa: "plugga", codigo: "2.01.03", nome: "Correios", tipo: "despesa", natureza: "outros", grupoNome: "Despesas administrativas" } });
-    assert.deepEqual(corpoDaCategoria({ ...base, empresa: "waze", codigo: "2.02.01", grupoNome: "Pessoal", tarifaBancaria: true }, plano),
-      { ok: true, corpo: { empresa: "waze", codigo: "2.02.01", nome: "Correios", tipo: "despesa", natureza: "outros", grupoNome: "Pessoal", tarifaBancaria: true } });
+  it("exige empresa, grupo do tipo escolhido e nome; só despesa ativa é a das tarifas", () => {
+    const campos = { ...camposDaCategoria(), grupoId: "g1", tipo: "receita" as const, tarifaBancaria: true };
+    const r = corpoDaCategoria(campos, [], [grupo]);
+    assert.deepEqual(r.ok ? [] : Object.keys(r.erros).sort(), ["empresa", "grupoId", "nome", "tarifaBancaria"]);
   });
 
-  it("só despesa ativa pode ser a das tarifas bancárias", () => {
-    const receita = corpoDaCategoria({ ...camposDaCategoria(undefined, "plugga"), codigo: "1.01.02", nome: "Juros", tipo: "receita", natureza: "receita", grupoNome: "Receitas", tarifaBancaria: true }, plano);
-    assert.deepEqual(!receita.ok && receita.erros, { tarifaBancaria: "só uma categoria de despesa pode ser a das tarifas bancárias." });
-    const original = plano[0]!;
-    const inativa = corpoDaCategoria({ ...camposDaCategoria(original), ativa: false, tarifaBancaria: true }, plano, original);
-    assert.deepEqual(!inativa.ok && inativa.erros, { tarifaBancaria: "categoria inativa não pode ser a das tarifas bancárias." });
-  });
-
-  it("a edição manda só nome, natureza, grupo, situação e a marca das tarifas que mudaram", () => {
-    const original = plano[1]!;
-    const campos = camposDaCategoria(original);
-    assert.deepEqual(campos, { empresa: "plugga", codigo: "2.01.02", nome: "Categoria 2.01.02", tipo: "despesa", natureza: "tarifa", grupoNome: "Despesas administrativas", ativa: true, tarifaBancaria: true });
-    assert.deepEqual(corpoDaCategoria(campos, plano, original), { ok: true, corpo: {} });
-    assert.deepEqual(corpoDaCategoria({ ...campos, nome: "Tarifas", natureza: "servico", tarifaBancaria: false }, plano, original),
-      { ok: true, corpo: { nome: "Tarifas", natureza: "servico", tarifaBancaria: false } });
-    // Inativar a marcada: a API tira a marca; a tela manda só a situação.
-    assert.deepEqual(corpoDaCategoria({ ...campos, ativa: false, tarifaBancaria: false }, plano, original), { ok: true, corpo: { ativa: false } });
-  });
-
-  it("renomear o grupo só vale para a categoria que está sozinha nele", () => {
-    const comOutras = corpoDaCategoria({ ...camposDaCategoria(plano[0]), grupoNome: "Administrativo" }, plano, plano[0]);
-    assert.deepEqual(!comOutras.ok && comOutras.erros, { grupoNome: "o nome do grupo vale para todas as categorias do 2.01; renomear o grupo inteiro ainda não está disponível." });
-    assert.deepEqual(corpoDaCategoria({ ...camposDaCategoria(plano[4]), grupoNome: "Investimentos e obras" }, plano, plano[4]), { ok: true, corpo: { grupoNome: "Investimentos e obras" } });
-    assert.equal(grupoEditavel(plano, plano[0]!), false);
-    assert.equal(grupoEditavel(plano, plano[4]!), true);
+  it("a edição manda só o que mudou, e inativar não manda a marca das tarifas junto", () => {
+    const marcada = { ...base, tarifaBancaria: true };
+    assert.deepEqual(corpoDaCategoria(camposDaCategoria(marcada), [marcada], [grupo], marcada), { ok: true, corpo: {} });
+    assert.deepEqual(corpoDaCategoria({ ...camposDaCategoria(marcada), ativa: false, tarifaBancaria: false }, [marcada], [grupo], marcada), { ok: true, corpo: { ativa: false } });
+    assert.equal(categoriaDasTarifas([marcada], "plugga")?.id, u(1));
   });
 });
 
-describe("categoria das tarifas bancárias por empresa", () => {
-  const plano = [
-    categoria(21, "2.01.05", { nome: "Serviços bancários" }),
-    categoria(22, "2.01.02", { nome: "Tarifas", tarifaBancaria: true }),
-    categoria(23, "2.01.09", { nome: "Antiga", ativa: false }),
-    categoria(24, "1.01.01", { tipo: "receita", nome: "Juros" }),
-    categoria(25, "2.01.02", { empresa: "waze", nome: "Tarifas da Waze" }),
-  ];
-
-  it("mostra a marcada e oferece só as despesas ativas da empresa, pelo código", () => {
-    assert.equal(categoriaDasTarifas(plano, "plugga")?.id, u(22));
-    assert.equal(categoriaDasTarifas(plano, "waze"), null);
-    assert.deepEqual(opcoesDasTarifas(plano, "plugga").map((c) => c.nome), ["Tarifas", "Serviços bancários"]);
-    assert.deepEqual(opcoesDasTarifas(plano, "waze").map((c) => c.nome), ["Tarifas da Waze"]);
+describe("grupos, bancos e resumo", () => {
+  it("o código do grupo novo segue o nível do tipo, sem repetir o de outro tipo", () => {
+    const grupos = [{ tipo: "despesa" as const, codigo: "2.06" }, { tipo: "receita" as const, codigo: "1.01" }];
+    assert.equal(proximoCodigoDeGrupo(grupos, "despesa"), "2.07");
+    assert.equal(proximoCodigoDeGrupo(grupos, "receita"), "1.02");
+    assert.equal(proximoCodigoDeGrupo([], "receita"), "1.01");
+    // Com o 99 usado, vale o primeiro livre.
+    assert.equal(proximoCodigoDeGrupo([...grupos, { tipo: "despesa", codigo: "2.99" }], "despesa"), "2.01");
   });
 
-  it("a troca marca a nova (a API desmarca a anterior); \"nenhuma\" desmarca a atual; igual não manda nada", () => {
-    assert.deepEqual(mudancasDasTarifas(plano, { plugga: u(21), waze: u(25) }), [{ id: u(21), corpo: { tarifaBancaria: true } }, { id: u(25), corpo: { tarifaBancaria: true } }]);
-    assert.deepEqual(mudancasDasTarifas(plano, { plugga: "" }), [{ id: u(22), corpo: { tarifaBancaria: false } }]);
-    assert.deepEqual(mudancasDasTarifas(plano, { plugga: u(22), waze: "" }), []);
-  });
-});
-
-describe("o rascunho das Preferências", () => {
-  const plano = [
-    categoria(51, "2.04.01", { nome: "Tarifas Plugga", tarifaBancaria: true }),
-    categoria(52, "2.04.02", { nome: "Serviços bancários Plugga" }),
-    categoria(53, "2.04.01", { empresa: "waze", nome: "Tarifas Waze" }),
-  ];
-
-  it("a tela mostra a escolha ainda não salva e, sem ela, a marca atual", () => {
-    assert.deepEqual(escolhasDasTarifas(plano, {}), { plugga: u(51), waze: "" });
-    assert.deepEqual(escolhasDasTarifas(plano, { plugga: u(52), waze: u(53) }), { plugga: u(52), waze: u(53) });
+  it("reconhece o banco da lista sem acento; o que não está nela é outro banco", () => {
+    assert.equal(bancoDaLista("itau"), "Itaú");
+    assert.equal(bancoDaLista("Cooperativa X"), null);
   });
 
-  it("se a primeira empresa salva e a segunda falha, só a confirmada sai do rascunho e a outra continua pendente", () => {
-    const rascunho = { plugga: u(52), waze: u(53) };
-    // O PATCH da Plugga voltou; o da Waze falhou.
-    const salva = { ...categoria(52, "2.04.02", { nome: "Serviços bancários Plugga", tarifaBancaria: true }), desmarcada: { id: u(51), codigo: "2.04.01", nome: "Tarifas Plugga" } };
-    const depois = comCategoriaSalva(plano, salva);
-    const pendente = rascunhoSemAsSalvas(rascunho, rascunho, [salva]);
-    assert.deepEqual(pendente, { waze: u(53) });
-    assert.deepEqual(escolhasDasTarifas(depois, pendente), { plugga: u(52), waze: u(53) });
-    assert.deepEqual(mudancasDasTarifas(depois, pendente), [{ id: u(53), corpo: { tarifaBancaria: true } }]);
+  it("soma só as ativas com saldo visível, por empresa", () => {
+    const resumo = resumoDasContas([
+      conta(1, { saldoCalculado: "100.10" }), conta(2, { empresa: "waze", saldoCalculado: "-0.10" }),
+      conta(3, { ativa: false, saldoCalculado: "999.00" }), conta(4, {}),
+    ]);
+    assert.equal(resumo.ativas, 3);
+    assert.equal(resumo.total, "100.00");
+    assert.deepEqual(resumo.partes.map((p) => p.id), [u(1)]);
+    assert.deepEqual(resumo.porEmpresa, [{ empresa: "plugga", total: "100.10" }, { empresa: "waze", total: "-0.10" }]);
   });
 
-  it("desmarcar (\"nenhuma\") também sai do rascunho quando confirmado", () => {
-    const rascunho = { plugga: "", waze: u(53) };
-    assert.deepEqual(rascunhoSemAsSalvas(rascunho, rascunho, [{ ...plano[0]!, tarifaBancaria: false }]), { waze: u(53) });
-  });
-
-  it("a troca feita com o PATCH em voo não some quando a resposta da escolha anterior chega", () => {
-    // Salvou A (2.04.02) na Plugga; antes da resposta, a pessoa trocou para B (nenhuma).
-    const enviado = { plugga: u(52) };
-    const atual = { plugga: "" };
-    const salva = { ...categoria(52, "2.04.02", { nome: "Serviços bancários Plugga", tarifaBancaria: true }), desmarcada: { id: u(51), codigo: "2.04.01", nome: "Tarifas Plugga" } };
-    const depois = comCategoriaSalva(plano, salva);
-    const pendente = rascunhoSemAsSalvas(atual, enviado, [salva]);
-    assert.deepEqual(pendente, { plugga: "" });
-    assert.deepEqual(escolhasDasTarifas(depois, pendente).plugga, "");
-    assert.deepEqual(mudancasDasTarifas(depois, pendente), [{ id: u(52), corpo: { tarifaBancaria: false } }]);
+  it("os grupos saem na ordem cadastrada, receitas primeiro", () => {
+    const grupos = [
+      { id: "1", empresa: "plugga" as const, tipo: "despesa" as const, codigo: "2.01", nome: "Grupo 2.01", ordem: 2 },
+      { id: "2", empresa: "plugga" as const, tipo: "despesa" as const, codigo: "2.02", nome: "Grupo 2.02", ordem: 1 },
+    ];
+    const categorias = [categoria(1, "2.01.01"), categoria(2, "2.02.01"), categoria(3, "1.01.01", { tipo: "receita" })];
+    assert.deepEqual(categoriasAgrupadas({ categorias, grupos }, null).map((g) => g.codigo), ["1.01", "2.02", "2.01"]);
   });
 });
 

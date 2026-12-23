@@ -5,7 +5,7 @@ import { alcancaPlataforma, type Acesso } from "@plugga/shared";
  *
  * Há dois tipos, e a diferença é de quem a integração serve, não da tecnologia:
  * - `plataforma`: infraestrutura do sistema (e-mail, chaves, serviços técnicos).
- *   Afeta todo mundo e só o desenvolvedor vê e mexe, na tela do Desenvolvedor.
+ *   Afeta todo mundo e só o desenvolvedor vê e mexe, na aba Integrações.
  * - `pessoal`: a pessoa conecta a própria conta (ex.: a agenda do Google) e usa
  *   para si. Qualquer membro vê, na aba Integrações.
  *
@@ -17,12 +17,12 @@ import { alcancaPlataforma, type Acesso } from "@plugga/shared";
  */
 export type EscopoDaIntegracao = "plataforma" | "pessoal";
 
-/** Os dois lugares onde os cartões aparecem em Configurações. */
-export type LugarDasIntegracoes = "integracoes" | "desenvolvedor";
+/** Os dois grupos de cartões da aba Integrações: o da própria pessoa e o da plataforma. */
+export type LugarDasIntegracoes = "integracoes" | "plataforma";
 
 const ESCOPOS_DO_LUGAR: Record<LugarDasIntegracoes, readonly EscopoDaIntegracao[]> = {
   integracoes: ["pessoal"],
-  desenvolvedor: ["plataforma"],
+  plataforma: ["plataforma"],
 };
 
 export type IntegracaoDoCatalogo = {
@@ -52,8 +52,7 @@ function enxerga(acesso: Acesso, escopo: EscopoDaIntegracao): boolean {
 
 /**
  * As integrações que esta pessoa pode ver, na ordem do catálogo. Com `lugar`, só
- * as daquele lugar: a aba Integrações (pessoais) ou a tela do Desenvolvedor (de
- * plataforma).
+ * as daquele grupo.
  */
 export function integracoesParaAcesso(acesso: Acesso, lugar?: LugarDasIntegracoes): IntegracaoDoCatalogo[] {
   return INTEGRACOES.filter((integracao) =>

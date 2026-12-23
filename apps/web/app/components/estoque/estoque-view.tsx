@@ -27,6 +27,7 @@ import {
   type VisaoDoEstoque,
 } from "../../lib/estoque";
 import type { AcessoDoEstoque } from "../../lib/estoque-acesso";
+import { useFichaDoEndereco } from "../../lib/use-ficha-do-endereco";
 import { BarraFixa, CampoDaFolha, classeDaPaginaComBarra } from "../barra-fixa";
 import { FiltroDePeriodo, type EscolhaDePeriodo } from "../filtro-de-periodo";
 import estilosClientes from "../clientes/tela-clientes.module.css";
@@ -55,7 +56,7 @@ const VISOES: { id: VisaoDoEstoque; rotulo: string; icone: typeof List }[] = [
  * lista, as movimentações por dia, a ficha do item e o registro de entrada,
  * saída e ajuste. Filtros, visão e ficha vão no endereço.
  */
-export function EstoqueView({ filtros, itens, todosOsItens, movimentacoes, ficha, fichaNaoEncontrada, hoje, acesso }: {
+export function EstoqueView({ filtros, itens, todosOsItens, movimentacoes, ficha: fichaDoServidor, fichaNaoEncontrada, hoje, acesso }: {
   filtros: FiltrosDeEstoque;
   itens: ItemDeEstoqueNaLista[];
   /** Todos os itens ativos, sem filtro: alimentam os menus de item. */
@@ -83,7 +84,7 @@ export function EstoqueView({ filtros, itens, todosOsItens, movimentacoes, ficha
   const ir = (parcial: Partial<FiltrosDeEstoque>, item: string | null = null) => router.push(hrefDeEstoque({ ...filtros, ...parcial }, item), { scroll: false });
   const hrefDaFicha = (id: string) => hrefDeEstoque(filtros, id);
   const abrirFicha = (id: string) => { setDetalhe(null); router.push(hrefDaFicha(id), { scroll: false }); };
-  const fecharFicha = () => router.push(hrefDeEstoque(filtros), { scroll: false });
+  const [ficha, fecharFicha] = useFichaDoEndereco("item", fichaDoServidor, hrefDeEstoque(filtros));
   const limpar = () => { setBusca(""); router.push(hrefDeEstoque({ visao: filtros.visao }), { scroll: false }); };
   const naLista = (id: string) => todosOsItens.find((i) => i.id === id) ?? itens.find((i) => i.id === id) ?? null;
 

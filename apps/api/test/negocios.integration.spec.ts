@@ -18,13 +18,18 @@ import {
   type Pipeline,
 } from "@plugga/shared";
 
+import { ForbiddenException } from "@nestjs/common";
+
 import { AuditAppender } from "../src/audit/audit-appender.js";
 import { ClientesService } from "../src/clientes/clientes.service.js";
 import { PrismaClientesRepository } from "../src/clientes/prisma-clientes.repository.js";
-import { AcessoNegado, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../src/common/errors/dominio.js";
+import { AcessoNegado, Conflito, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../src/common/errors/dominio.js";
 import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
+import { DetalhesNegocioController } from "../src/negocios/detalhes-negocio.controller.js";
+import { NegociosService } from "../src/negocios/negocios.service.js";
 import { hojeNoFuso } from "../src/negocios/negocios.rules.js";
 import { PrismaNegociosRepository } from "../src/negocios/prisma-negocios.repository.js";
+import { PrismaSegmentosRepository } from "../src/negocios/prisma-segmentos.repository.js";
 import { PrismaPipelinesRepository } from "../src/pipelines/prisma-pipelines.repository.js";
 import { contextoBanco } from "../src/prisma/contexto-banco.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
@@ -209,6 +214,36 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
     expect((await negocios.get(criado.id, pessoas.ana)).title).toBe(criado.title);
     expect(await prisma.eventLog.count({ where: { entityId: criado.id } })).toBe(antes);
   });
+
+  it("PATCH do lead exige o nível das outras edições: leitura recebe 403 sem gravar nada", async () => {
+    const rota = new DetalhesNegocioController(new NegociosService(negocios));
+    const telas: Tela[] = ["crm.pipelines", "crm.clientes"];
+    const usuario = await prisma.user.create({ data: {
+      email: `${marca}-leitura@teste.local`, name: `${marca} leitura`,
+      departamentos: { create: { departamento: "crm", nivel: "leitura", telas } },
+    } });
+    const leitora = await autenticar({ id: usuario.id, kind: "user", acesso: { plataforma: null, departamentos: [{ departamento: "crm", nivel: "leitura", telas }] } });
+    const criado = await novo();
+    const antes = await prisma.deal.findUniqueOrThrow({ where: { id: criado.id }, include: { profile: true } });
+    const historico = await prisma.dealHistory.count({ where: { dealId: criado.id } });
+    for (const corpo of [
+      { version: criado.version, title: `${marca} alterado por leitura`, ownerId: leitora.id },
+      { lead: { notes: "gravado por leitura" } },
+    ]) {
+      await expect((async () => rota.update(criado.id, updateLeadRequestSchema.parse(corpo), leitora))()).rejects.toBeInstanceOf(ForbiddenException);
+    }
+    expect(await prisma.deal.findUniqueOrThrow({ where: { id: criado.id }, include: { profile: true } })).toEqual(antes);
+    expect(await prisma.dealHistory.count({ where: { dealId: criado.id } })).toBe(historico);
+    // Ler continua liberado.
+    await expect(rota.get(criado.id, leitora)).resolves.toMatchObject({ id: criado.id });
+    await expect(rota.history(criado.id, { limit: 30 }, leitora)).resolves.toMatchObject({ entries: expect.any(Array) });
+
+    await expect(rota.update(criado.id, updateLeadRequestSchema.parse({ lead: { notes: "gravado por quem edita" } }), pessoas.ana))
+      .resolves.toMatchObject({ lead: { notes: "gravado por quem edita" } });
+    await expect((async () => rota.update(criado.id, updateLeadRequestSchema.parse({ lead: { notes: "sem a tela" } }), pessoas.forasteiro))())
+      .rejects.toBeInstanceOf(NaoEncontrado);
+    await expect((async () => rota.get(criado.id, pessoas.forasteiro))()).rejects.toBeInstanceOf(NaoEncontrado);
+  }, PRAZO_MS);
 
   it("Membro com Pipelines ve e trabalha nos leads de todos os responsaveis", async () => {
     const proprio = await novo();
@@ -462,6 +497,240 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
     expect((await negocios.get(perdido.id, pessoas.gestor)).version).toBeGreaterThan(antesPerda.version);
   });
 
+  it("remover etiqueta em lote tira só de quem a tem, registra no histórico e não mexe nos que não a têm", async () => {
+    const [grupoA, indicacao] = solar.tags;
+    const comAmbas = await novo({ tagIds: [grupoA!.id, indicacao!.id] });
+    const soGrupo = await novo({ tagIds: [grupoA!.id] });
+    const semNenhuma = await novo();
+    const antesSem = await negocios.get(semNenhuma.id, pessoas.ana);
+    const historicoAntes = await prisma.dealHistory.count({ where: { dealId: semNenhuma.id } });
+
+    const resposta = await negocios.bulk({ dealIds: [comAmbas.id, soGrupo.id, semNenhuma.id], action: { type: "untag", tagId: grupoA!.id } }, pessoas.ana);
+    const etiquetas = (id: string) => resposta.deals.find((d) => d.id === id)!.tags.map((t) => t.id);
+    expect(etiquetas(comAmbas.id)).toEqual([indicacao!.id]);
+    expect(etiquetas(soGrupo.id)).toEqual([]);
+    expect(etiquetas(semNenhuma.id)).toEqual([]);
+    expect((await negocios.get(semNenhuma.id, pessoas.ana)).version).toBe(antesSem.version);
+    expect(await prisma.dealHistory.count({ where: { dealId: semNenhuma.id } })).toBe(historicoAntes);
+    const evento = await prisma.dealHistory.findFirstOrThrow({ where: { dealId: soGrupo.id, field: "tagIds" }, orderBy: { occurredAt: "desc" } });
+    expect(evento).toMatchObject({ kind: "field_changed", actorId: pessoas.ana.id, afterValue: [] });
+
+    // Repetir não muda nada: o lote não grava histórico à toa.
+    const total = await prisma.dealHistory.count({ where: { dealId: soGrupo.id } });
+    await negocios.bulk({ dealIds: [soGrupo.id], action: { type: "untag", tagId: grupoA!.id } }, pessoas.ana);
+    expect(await prisma.dealHistory.count({ where: { dealId: soGrupo.id } })).toBe(total);
+
+    await negocios.archive(comAmbas.id, {}, pessoas.ana);
+    await expect(negocios.bulk({ dealIds: [comAmbas.id], action: { type: "untag", tagId: indicacao!.id } }, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(negocios.bulk({ dealIds: [soGrupo.id], action: { type: "untag", tagId: "00000000-0000-4000-8000-000000000001" } }, pessoas.ana)).rejects.toBeInstanceOf(RequisicaoInvalida);
+  });
+
+  it("valor em aberto do pipeline soma só negócios abertos e fora do arquivo, na listagem e na leitura", async () => {
+    const aberto = async () => {
+      const lista = (await pipelines.list(pessoas.ana)).pipelines.find((p) => p.id === solar.id)!;
+      const soma = await prisma.deal.aggregate({ where: { pipelineId: solar.id, status: "open", archivedAt: null }, _sum: { value: true } });
+      expect(lista.openValue).toBe((soma._sum.value ?? 0).toString() === "0" ? "0.00" : soma._sum.value!.toFixed(2));
+      expect((await pipelines.list(pessoas.ana, { pipelineId: solar.id })).pipelines[0]!.openValue).toBe(lista.openValue);
+      return Number(lista.openValue);
+    };
+    const base = await aberto();
+    const negocio = await novo({ value: "1234.50" });
+    const semValor = await novo({ value: null });
+    expect(await aberto()).toBeCloseTo(base + 1234.5, 2);
+    await negocios.archive(semValor.id, {}, pessoas.ana);
+    expect(await aberto()).toBeCloseTo(base + 1234.5, 2);
+    await negocios.win(negocio.id, ganhar(), pessoas.ana);
+    expect(await aberto()).toBeCloseTo(base, 2);
+    expect((await pipelines.list(pessoas.ana)).pipelines.find((p) => p.id === mercadoLivre.id)!.openValue).toMatch(/^\d+\.\d{2}$/);
+  }, PRAZO_MS);
+
+  it("catálogo de segmentos: começa sem lista padrão, a gestão cadastra, quem usa o CRM lê e o lead grava o nome como texto", async () => {
+    const segmentos = new PrismaSegmentosRepository(prisma, auditoria);
+    const nome = `${marca} Agronegócio`;
+    const outro = `${marca} Áudio`;
+    try {
+      const antes = await segmentos.list(pessoas.ana);
+      expect(antes.canConfigure).toBe(false);
+      expect(antes.segments.map((s) => s.name)).not.toContain(nome);
+      expect((await segmentos.list(pessoas.gestor)).canConfigure).toBe(true);
+
+      await expect(segmentos.create({ name: nome }, pessoas.ana)).rejects.toBeInstanceOf(AcessoNegado);
+      const criado = await segmentos.create({ name: nome }, pessoas.gestor);
+      await segmentos.create({ name: outro }, pessoas.gestor);
+      await expect(segmentos.create({ name: nome.toUpperCase() }, pessoas.gestor)).rejects.toBeInstanceOf(Conflito);
+      await expect(segmentos.list(pessoas.forasteiro)).rejects.toBeInstanceOf(AcessoNegado);
+
+      const nomes = (await segmentos.list(pessoas.ana)).segments.map((s) => s.name).filter((n) => n.startsWith(marca));
+      expect(nomes).toEqual([nome, outro]);
+      expect(await prisma.eventLog.count({ where: { entityId: criado.id, eventName: "commercial.lead_segment.created" } })).toBe(1);
+      expect(await prisma.leadSegment.findUniqueOrThrow({ where: { id: criado.id } })).toMatchObject({ createdById: pessoas.gestor.id });
+
+      const negocio = await novo({ lead: { personType: "pf", name: `${marca} Segmentado`, phone: "92999990000", mainInterest: criado.name } });
+      expect((await negocios.get(negocio.id, pessoas.ana)).lead.mainInterest).toBe(nome);
+    } finally {
+      await prisma.leadSegment.deleteMany({ where: { name: { startsWith: marca } } });
+    }
+  }, PRAZO_MS);
+
+  it("possível duplicidade acha negócio pelo mesmo e-mail, telefone ou documento, no lead e nos contatos, sem arquivados", async () => {
+    const e = `${marca.toLowerCase()}.dup@exemplo.com`.replace(/[^a-z0-9.@]/g, "");
+    const documento = "99999900291";
+    const original = await novo({ lead: { personType: "pf", name: `${marca} Dup`, phone: "92988887777", email: e, document: documento } });
+    const pelaContato = await novo({ lead: { personType: "pj", name: `${marca} Contato`, phone: "92911112222" }, contact: { name: "Contato Dup", phone: "92955554444", email: `${marca.toLowerCase()}.contato@exemplo.com`.replace(/[^a-z0-9.@]/g, "") } });
+    const achados = async (consulta: Record<string, string>) => (await negocios.duplicates(consulta, pessoas.ana)).matches;
+
+    const porEmail = await achados({ email: e.toUpperCase() });
+    expect(porEmail.map((m) => m.id)).toEqual([original.id]);
+    expect(porEmail[0]).toMatchObject({ number: original.number, title: original.title, leadName: `${marca} Dup`, status: "open", matchedOn: ["email"], owner: { id: pessoas.ana.id }, pipeline: { id: solar.id }, stage: { name: "Qualificação" } });
+    expect(porEmail[0]!.updatedAt).toEqual(expect.any(String));
+
+    const combinado = await achados({ phone: "(92) 98888-7777", document: "999.999.002-91", email: "outro@exemplo.com" });
+    expect(combinado).toHaveLength(1);
+    expect(combinado[0]!.matchedOn).toEqual(["phone", "document"]);
+    expect((await achados({ phone: "+55 92 98888-7777" })).map((m) => m.id)).toEqual([original.id]);
+    expect((await achados({ phone: "92955554444" })).map((m) => m.id)).toEqual([pelaContato.id]);
+    expect((await achados({ email: `${marca.toLowerCase()}.contato@exemplo.com`.replace(/[^a-z0-9.@]/g, "") })).map((m) => m.id)).toEqual([pelaContato.id]);
+
+    expect(await achados({ email: e, excludeDealId: original.id })).toEqual([]);
+    expect(await achados({ email: "incompleto@", phone: "929" })).toEqual([]);
+    expect(await achados({})).toEqual([]);
+
+    await negocios.lose(original.id, { lossReasonId: solar.lossReasons[0]!.id }, pessoas.ana);
+    expect((await achados({ email: e }))[0]).toMatchObject({ id: original.id, status: "lost" });
+    await negocios.archive(original.id, {}, pessoas.ana);
+    expect(await achados({ email: e })).toEqual([]);
+  }, PRAZO_MS);
+
+  it("retornar etapa exige o motivo, que fica no histórico; avançar e reordenar não pedem", async () => {
+    const negocio = await novo();
+    await negocios.moveStage(negocio.id, { stageId: etapa("Cotações/Proposta") }, pessoas.ana);
+    const antes = await negocios.get(negocio.id, pessoas.ana);
+    const eventos = await prisma.dealHistory.count({ where: { dealId: negocio.id } });
+
+    for (const note of [undefined, "   "]) {
+      const erro = await negocios.moveStage(negocio.id, { stageId: etapa("Qualificação"), note }, pessoas.ana).catch((e: unknown) => e);
+      expect(erro).toBeInstanceOf(RequisicaoInvalida);
+      expect(JSON.stringify((erro as RequisicaoInvalida).detalhes ?? erro)).toContain("note");
+    }
+    expect(await negocios.bulk({ dealIds: [negocio.id], action: { type: "stage", stageId: etapa("Qualificação") } }, pessoas.ana).catch((e: unknown) => e)).toBeInstanceOf(RequisicaoInvalida);
+    expect(await prisma.dealHistory.count({ where: { dealId: negocio.id } })).toBe(eventos);
+    expect((await negocios.get(negocio.id, pessoas.ana)).version).toBe(antes.version);
+
+    const voltou = await negocios.moveStage(negocio.id, { stageId: etapa("Qualificação"), note: "  Faltou o documento do cliente  " }, pessoas.ana);
+    expect(voltou.stageId).toBe(etapa("Qualificação"));
+    const retorno = await prisma.dealHistory.findFirstOrThrow({ where: { dealId: negocio.id, kind: "stage_changed", field: "note" } });
+    expect(retorno).toMatchObject({ afterValue: "Faltou o documento do cliente", fromStageName: "Cotações/Proposta", toStageName: "Qualificação", actorId: pessoas.ana.id });
+
+    // Avançar não pede motivo (e, se vier, também fica no histórico); o lote leva o motivo a todos.
+    await negocios.moveStage(negocio.id, { stageId: etapa("Cotações/Proposta") }, pessoas.ana);
+    await negocios.bulk({ dealIds: [negocio.id], action: { type: "stage", stageId: etapa("Qualificação"), note: "Lote voltou" } }, pessoas.ana);
+    expect(await prisma.dealHistory.count({ where: { dealId: negocio.id, field: "note", afterValue: { equals: "Lote voltou" } } })).toBe(1);
+  }, PRAZO_MS);
+
+  it("reabrir devolve ganho e perdido ao quadro: etapa e responsável mantidos ou escolhidos, perda desfeita, histórico com o motivo", async () => {
+    const perdido = await novo();
+    await negocios.moveStage(perdido.id, { stageId: etapa("Cotações/Proposta") }, pessoas.ana);
+    const prazo = solar.lossReasons.find((m) => m.asksRevisitDate)!;
+    await negocios.lose(perdido.id, { lossReasonId: prazo.id, note: "Sem verba", revisitOn: "2099-01-10" }, pessoas.ana);
+    await expect(negocios.reopen(perdido.id, { version: 1 }, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+
+    const reaberto = await negocios.reopen(perdido.id, { note: "Cliente voltou a falar" }, pessoas.ana);
+    expect(reaberto).toMatchObject({ status: "open", closedAt: null, lossReason: null, revisitOn: null, owner: { id: pessoas.ana.id } });
+    expect(reaberto.stageId).toBe(etapa("Cotações/Proposta"));
+    expect(await prisma.deal.findUniqueOrThrow({ where: { id: perdido.id }, select: { lossNote: true, lossReasonId: true } })).toEqual({ lossNote: null, lossReasonId: null });
+    expect((await negocios.list({ pipelineId: solar.id, status: "open" }, pessoas.ana)).deals.map((d) => d.id)).toContain(perdido.id);
+    const evento = await prisma.dealHistory.findFirstOrThrow({ where: { dealId: perdido.id, kind: "reopened" } });
+    expect(evento).toMatchObject({ beforeValue: "lost", afterValue: "Cliente voltou a falar", actorId: pessoas.ana.id, toStageName: "Cotações/Proposta" });
+    await expect(negocios.reopen(perdido.id, {}, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+
+    const ganho = await novo();
+    await negocios.win(ganho.id, ganhar(), pessoas.ana);
+    const versaoGanho = (await negocios.get(ganho.id, pessoas.ana)).version;
+    await expect(negocios.reopen(ganho.id, { version: versaoGanho + 5 }, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+    const outro = await negocios.reopen(ganho.id, { stageId: etapa("Visita técnica"), ownerId: pessoas.bruno.id, version: versaoGanho }, pessoas.gestor);
+    expect(outro).toMatchObject({ status: "open", stageId: etapa("Visita técnica"), owner: { id: pessoas.bruno.id } });
+    expect(await prisma.dealHistory.count({ where: { dealId: ganho.id, kind: "field_changed", field: "ownerId" } })).toBe(1);
+    expect(await prisma.dealHistory.findFirstOrThrow({ where: { dealId: ganho.id, kind: "reopened" } })).toMatchObject({ beforeValue: "won", afterValue: null });
+
+    const perdidoSemAcesso = async () => {
+      const outroNegocio = await novo();
+      await negocios.lose(outroNegocio.id, { lossReasonId: solar.lossReasons[0]!.id }, pessoas.ana);
+      return outroNegocio.id;
+    };
+    const arquivado = await novo();
+    await negocios.lose(arquivado.id, { lossReasonId: solar.lossReasons[0]!.id }, pessoas.ana);
+    await negocios.archive(arquivado.id, {}, pessoas.ana);
+    await expect(negocios.reopen(arquivado.id, {}, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(negocios.reopen(await perdidoSemAcesso(), { ownerId: pessoas.bruno.id }, pessoas.ana)).rejects.toBeInstanceOf(AcessoNegado);
+    await expect(negocios.reopen(ganho.id, { stageId: "00000000-0000-4000-8000-000000000001" }, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+  }, PRAZO_MS);
+
+  it("arquivar tira do quadro sem apagar o histórico, restaurar devolve à mesma etapa e posição", async () => {
+    const criado = await novo({ priority: "urgente", tagIds: [solar.tags[0]!.id] });
+    await negocios.moveStage(criado.id, { stageId: etapa("Cotações/Proposta") }, pessoas.ana);
+    const antes = await negocios.get(criado.id, pessoas.ana);
+    const posicao = (await prisma.deal.findUniqueOrThrow({ where: { id: criado.id }, select: { position: true } })).position;
+
+    const arquivado = await negocios.archive(criado.id, { version: antes.version }, pessoas.bruno);
+    expect(arquivado.archivedAt).not.toBeNull();
+    expect((await negocios.list({ pipelineId: solar.id, status: "open" }, pessoas.ana)).deals.map((d) => d.id)).not.toContain(criado.id);
+    expect((await negocios.list({ pipelineId: solar.id, status: "open", archived: "only" }, pessoas.ana)).deals.map((d) => d.id)).toContain(criado.id);
+    expect((await negocios.list({ pipelineId: solar.id, status: "open", archived: "include" }, pessoas.ana)).deals.map((d) => d.id)).toContain(criado.id);
+    // Arquivado é só leitura até restaurar, e não se arquiva duas vezes.
+    await expect(negocios.moveStage(criado.id, { stageId: etapa("Visita técnica") }, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(negocios.update(criado.id, { title: "Arquivado" }, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(negocios.setPriority(criado.id, { priority: null }, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(negocios.bulk({ dealIds: [criado.id], action: { type: "priority", priority: null } }, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(negocios.archive(criado.id, {}, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(negocios.archive(criado.id, {}, pessoas.forasteiro)).rejects.toBeInstanceOf(NaoEncontrado);
+    await expect(negocios.restore(criado.id, { version: antes.version }, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+
+    const restaurado = await negocios.restore(criado.id, {}, pessoas.ana);
+    expect(restaurado).toMatchObject({ archivedAt: null, stageId: etapa("Cotações/Proposta"), status: "open", priority: "urgente" });
+    expect((await prisma.deal.findUniqueOrThrow({ where: { id: criado.id }, select: { position: true } })).position.equals(posicao)).toBe(true);
+    await expect(negocios.restore(criado.id, {}, pessoas.ana)).rejects.toBeInstanceOf(EstadoInvalido);
+    expect((await negocios.list({ pipelineId: solar.id, status: "open" }, pessoas.ana)).deals.map((d) => d.id)).toContain(criado.id);
+
+    const historico = await prisma.dealHistory.findMany({ where: { dealId: criado.id, kind: { in: ["archived", "restored"] } }, orderBy: { occurredAt: "asc" } });
+    expect(historico.map((h) => [h.kind, h.actorId])).toEqual([["archived", pessoas.bruno.id], ["restored", pessoas.ana.id]]);
+    expect(await prisma.eventLog.count({ where: { eventName: { in: ["commercial.deal.archived", "commercial.deal.restored"] }, entityId: criado.id } })).toBe(2);
+    // Ganho e perdido também arquivam, sem mudar o desfecho.
+    const ganho = await novo();
+    await negocios.win(ganho.id, ganhar(), pessoas.ana);
+    expect(await negocios.archive(ganho.id, {}, pessoas.ana)).toMatchObject({ status: "won" });
+    expect(await negocios.restore(ganho.id, {}, pessoas.ana)).toMatchObject({ status: "won", archivedAt: null });
+  });
+
+  it("duplicar copia os dados do negócio, sem atividades, documentos nem histórico, e o dono é quem duplica", async () => {
+    const original = await novo({
+      priority: "medio", clientId: clienteId, tagIds: [solar.tags[0]!.id], contact: { name: "Juliana Prado", phone: "92988887777" },
+    });
+    await prisma.activity.create({ data: { dealId: original.id, type: "task", title: `${marca} tarefa`, createdByType: "user", createdById: pessoas.ana.id, creationRequestId: randomUUID(), creationHash: randomBytes(16).toString("hex"),
+      rounds: { create: { number: 1, ownerId: pessoas.ana.id, startsAt: new Date(), dueAt: new Date(Date.now() + 86_400_000), openedAt: new Date(), openedByType: "user", openedById: pessoas.ana.id } } } });
+    const copia = await negocios.duplicate(original.id, pessoas.bruno);
+
+    expect(copia.id).not.toBe(original.id);
+    expect(copia).toMatchObject({
+      status: "open", stageId: original.stageId, pipelineId: original.pipelineId, priority: "medio", value: "620000.00", expectedCloseDate: "2026-12-15",
+      title: `${original.title} (cópia)`, owner: { id: pessoas.bruno.id }, client: original.client, archivedAt: null,
+    });
+    expect(copia.lead).toEqual(original.lead);
+    expect(copia.contact).toMatchObject({ name: "Juliana Prado", phone: "92988887777" });
+    expect(copia.contact?.id).not.toBe(original.contact?.id);
+    expect(copia.tags.map((t) => t.id)).toEqual(original.tags.map((t) => t.id));
+    expect(await prisma.activity.count({ where: { dealId: copia.id } })).toBe(0);
+    const atividades = (await prisma.activity.findMany({ where: { dealId: original.id }, select: { id: true } })).map((a) => a.id);
+    await prisma.activityRound.deleteMany({ where: { activityId: { in: atividades } } });
+    await prisma.activity.deleteMany({ where: { id: { in: atividades } } });
+    expect(await prisma.leadDocument.count({ where: { dealId: copia.id } })).toBe(0);
+    expect((await prisma.dealHistory.findMany({ where: { dealId: copia.id } })).map((h) => h.kind)).toEqual(["created"]);
+    expect(await prisma.eventLog.count({ where: { eventName: "commercial.deal.duplicated", entityId: copia.id } })).toBe(1);
+    await expect(negocios.duplicate(original.id, pessoas.forasteiro)).rejects.toBeInstanceOf(NaoEncontrado);
+    // Arquivado pode ser duplicado; a cópia nasce no quadro.
+    await negocios.archive(original.id, {}, pessoas.ana);
+    expect(await negocios.duplicate(original.id, pessoas.ana)).toMatchObject({ archivedAt: null, status: "open" });
+  });
+
   it(
     "a vendedora cria o lead com cliente e contato; todos com as telas concedidas o veem",
     async () => {
@@ -560,7 +829,7 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
     const referencia = await novo();
     const a = await novo({ stageId: etapa("Visita técnica") });
     const b = await novo({ stageId: etapa("Visita técnica") });
-    await Promise.all([a, b].map((n, index) => negocios.moveStage(n.id, { stageId: referencia.stageId, beforeDealId: referencia.id }, index === 0 ? pessoas.ana : pessoas.gestor)));
+    await Promise.all([a, b].map((n, index) => negocios.moveStage(n.id, { stageId: referencia.stageId, beforeDealId: referencia.id, note: "Voltou para qualificar" }, index === 0 ? pessoas.ana : pessoas.gestor)));
     const encontrados = (await negocios.list({ pipelineId: solar.id, status: "open" }, pessoas.ana)).deals.filter((n) => [a.id, b.id, referencia.id].includes(n.id));
     expect(new Set(encontrados.slice(0, 2).map((n) => n.id))).toEqual(new Set([a.id, b.id]));
     expect(encontrados[2]?.id).toBe(referencia.id);
@@ -591,7 +860,7 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
     })) });
     await prisma.leadProfile.createMany({ data: ids.map((dealId) => ({ dealId, personType: "pf" as const, name: `${marca} lead em massa` })) });
     for (const id of ids) {
-      await negocios.moveStage(id, { stageId: ancora.stageId, beforeDealId: ancora.id }, pessoas.ana);
+      await negocios.moveStage(id, { stageId: ancora.stageId, beforeDealId: ancora.id, note: "Voltou para qualificar" }, pessoas.ana);
     }
     const ordenados = await prisma.deal.findMany({
       where: { id: { in: [antes.id, ...ids, ancora.id] } },
@@ -698,12 +967,12 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
   );
 
   it(
-    "perder exige motivo e, se o motivo pede, a data de revisita; encerrado não muda de etapa",
+    "perder exige motivo; a data de revisita é opcional em qualquer motivo; encerrado não muda de etapa",
     async () => {
       const negocio = await novo();
       const prazo = solar.lossReasons.find((m) => m.name === "Prazo inadequado")!;
       expect(loseDealRequestSchema.safeParse({}).success).toBe(false);
-      await expect(negocios.lose(negocio.id, loseDealRequestSchema.parse({ lossReasonId: prazo.id }), pessoas.ana)).rejects.toBeInstanceOf(RequisicaoInvalida);
+      await expect(negocios.lose(negocio.id, loseDealRequestSchema.parse({ lossReasonId: prazo.id, revisitOn: "2000-01-10" }), pessoas.ana)).rejects.toBeInstanceOf(RequisicaoInvalida);
 
       const perdido = await negocios.lose(negocio.id, loseDealRequestSchema.parse({ lossReasonId: prazo.id, revisitOn: "2099-01-10" }), pessoas.ana);
       expect(perdido).toMatchObject({ status: "lost", lossReason: "Prazo inadequado", revisitOn: "2099-01-10" });
@@ -714,6 +983,19 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
       expect(abertos.deals.some((d) => d.id === negocio.id)).toBe(false);
       expect(perdidos.deals.some((d) => d.id === negocio.id)).toBe(true);
       expect(hojeNoFuso()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    },
+    PRAZO_MS,
+  );
+
+  it(
+    "perder sem a data de revisita vale em todo motivo, inclusive no que a sugere",
+    async () => {
+      const prazo = solar.lossReasons.find((m) => m.asksRevisitDate)!;
+      const comum = solar.lossReasons.find((m) => !m.asksRevisitDate)!;
+      for (const motivo of [prazo, comum]) {
+        const perdido = await negocios.lose((await novo()).id, loseDealRequestSchema.parse({ lossReasonId: motivo.id }), pessoas.ana);
+        expect(perdido).toMatchObject({ status: "lost", lossReason: motivo.name, revisitOn: null });
+      }
     },
     PRAZO_MS,
   );
@@ -818,6 +1100,65 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
       expect(await prisma.dealHistory.count({ where: { dealId: negocio.id, kind: "client_converted" } })).toBe(1);
       expect(await prisma.dealHistory.count({ where: { dealId: negocio.id, kind: "won" } })).toBe(1);
       expect(await prisma.eventLog.count({ where: { eventName: "commercial.deal.won", entityId: negocio.id } })).toBe(1);
+    }, PRAZO_MS);
+
+    it("pedido explícito de criar com documento já cadastrado é recusado, com o cliente como candidato, sem vincular", async () => {
+      const documento = gerarCpf();
+      const existente = await prisma.client.create({ data: { ownerId: pessoas.bruno.id, name: `${marca} Dono do documento`, document: documento } });
+      const negocio = await novo({ stageId: etapa("Visita técnica"), lead: { personType: "pf", name: `${marca} Pediu criar`, document: documento, phone: "92999991111" } });
+
+      const falha = await negocios.convert(negocio.id, { resolution: { type: "create" } }, pessoas.ana).catch((erro) => erro);
+      expect(falha).toBeInstanceOf(RequisicaoInvalida);
+      expect((falha as RequisicaoInvalida).message).toContain(existente.name);
+      expect((falha as RequisicaoInvalida).message).toContain("Vincular");
+      expect((falha as RequisicaoInvalida & { extras?: { candidatos?: unknown[] } }).extras?.candidatos).toMatchObject([{ id: existente.id, name: existente.name, matchedOn: ["document"] }]);
+      expect(await prisma.deal.findUniqueOrThrow({ where: { id: negocio.id } })).toMatchObject({ clientId: null, status: "open", closedAt: null });
+      expect(await prisma.dealHistory.count({ where: { dealId: negocio.id, kind: { in: ["client_converted", "won"] } } })).toBe(0);
+
+      const vinculado = await negocios.convert(negocio.id, { resolution: { type: "link", clientId: existente.id } }, pessoas.ana);
+      expect(vinculado).toMatchObject({ created: false, client: { id: existente.id } });
+    }, PRAZO_MS);
+
+    it("pedido de vincular a um cliente quando o documento é de outro é recusado, com o dono como candidato", async () => {
+      const documento = gerarCpf();
+      const dono = await prisma.client.create({ data: { ownerId: pessoas.bruno.id, name: `${marca} Dono do CPF`, document: documento } });
+      const outro = await prisma.client.create({ data: { ownerId: pessoas.ana.id, name: `${marca} Escolhido errado` } });
+      const negocio = await novo({ stageId: etapa("Visita técnica"), lead: { personType: "pf", name: `${marca} Pediu vincular`, document: documento, phone: "92999991111" } });
+
+      const falha = await negocios.convert(negocio.id, { resolution: { type: "link", clientId: outro.id } }, pessoas.ana).catch((erro) => erro);
+      expect(falha).toBeInstanceOf(RequisicaoInvalida);
+      expect((falha as RequisicaoInvalida).message).toContain(dono.name);
+      expect((falha as RequisicaoInvalida & { extras?: { candidatos?: unknown[] } }).extras?.candidatos).toMatchObject([{ id: dono.id, matchedOn: ["document"] }]);
+      expect(await prisma.deal.findUniqueOrThrow({ where: { id: negocio.id } })).toMatchObject({ clientId: null, status: "open", closedAt: null });
+      expect(await prisma.dealHistory.count({ where: { dealId: negocio.id, kind: { in: ["client_converted", "won"] } } })).toBe(0);
+    }, PRAZO_MS);
+
+    it("lead que já tem cliente recusa o pedido de criar ou de vincular outro, em vez de responder sucesso", async () => {
+      const ligado = await prisma.client.create({ data: { ownerId: pessoas.ana.id, name: `${marca} Já ligado` } });
+      const outro = await prisma.client.create({ data: { ownerId: pessoas.ana.id, name: `${marca} Outro cliente` } });
+      const negocio = await novo({ stageId: etapa("Visita técnica"), lead: { personType: "pf", name: `${marca} Ligado antes`, phone: "92999991111" } });
+      await prisma.deal.update({ where: { id: negocio.id }, data: { clientId: ligado.id } });
+
+      for (const resolution of [{ type: "create" }, { type: "link", clientId: outro.id }] as const) {
+        const falha = await negocios.convert(negocio.id, { resolution }, pessoas.ana).catch((erro) => erro);
+        expect(falha, resolution.type).toBeInstanceOf(EstadoInvalido);
+        expect((falha as EstadoInvalido).message).toContain(ligado.name);
+      }
+      expect(await prisma.deal.findUniqueOrThrow({ where: { id: negocio.id } })).toMatchObject({ clientId: ligado.id, status: "open" });
+
+      const resultado = await negocios.convert(negocio.id, { resolution: { type: "link", clientId: ligado.id } }, pessoas.ana);
+      expect(resultado).toMatchObject({ created: false, client: { id: ligado.id } });
+    }, PRAZO_MS);
+
+    it("documento sem dono respeita o cliente escolhido, sem alterar os dados dele", async () => {
+      const documento = gerarCpf();
+      const escolhido = await prisma.client.create({ data: { ownerId: pessoas.ana.id, name: `${marca} Escolhido sem documento`, phone: "92955554444" } });
+      const negocio = await novo({ stageId: etapa("Visita técnica"), lead: { personType: "pf", name: `${marca} Documento sem dono`, document: documento, phone: "92999991111" } });
+
+      const resultado = await negocios.convert(negocio.id, { resolution: { type: "link", clientId: escolhido.id } }, pessoas.ana);
+      expect(resultado).toMatchObject({ created: false, client: { id: escolhido.id } });
+      expect(await prisma.client.findUniqueOrThrow({ where: { id: escolhido.id } })).toEqual(escolhido);
+      expect(await prisma.client.count({ where: { document: documento } })).toBe(0);
     }, PRAZO_MS);
 
     it("sem documento e sem candidato, cria um cliente novo copiando perfil e contato", async () => {

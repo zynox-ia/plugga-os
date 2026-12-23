@@ -39,7 +39,7 @@ test("campos próprios persistem por tipo, aparecem no quadro e exigem confirma�
     await page.goto(`/comercial/pipelines?pipeline=${pipeline.id}`);
     await page.getByRole("button", { name: `Ver lead ${negocio.lead.name}`, exact: true }).click();
     const ficha = page.getByRole("dialog", { name: "Detalhes do lead", exact: true });
-    await ficha.getByRole("tab", { name: "Oportunidade", exact: true }).click();
+    await ficha.getByRole("tab", { name: "Projetos", exact: true }).click();
     await ficha.getByLabel("Consumo", { exact: true }).fill("0");
     await ficha.getByLabel("Preço", { exact: true }).fill("1234,50");
     await ficha.getByLabel("Data de referência", { exact: true }).fill("2026-11-09");
@@ -57,10 +57,8 @@ test("campos próprios persistem por tipo, aparecem no quadro e exigem confirma�
     await expect(cartao).toContainText("09/11/2026");
     await page.getByRole("link", { name: "Todos os negócios", exact: true }).click();
     await page.waitForURL(/visao=lista/);
-    // Na lista, os campos marcados "na lista" aparecem na própria linha, como "Nome: valor".
-    const camposNaLinha = page.getByRole("row").filter({ hasText: negocio.title }).locator('[title*="Consumo: "]');
-    await expect(camposNaLinha).toHaveAttribute("title", /Consumo: 0/);
-    await expect(camposNaLinha).toHaveAttribute("title", /Autorizado: Não/);
+    // O Figma 01B não desenha campos próprios na linha da lista: a linha não os mostra.
+    await expect(page.getByRole("row").filter({ hasText: negocio.title }).locator('[title*="Consumo: "]')).toHaveCount(0);
     // O filtro por dados do pipeline fica no quadro.
     await page.getByRole("link", { name: "Quadro", exact: true }).click();
     await page.locator("summary").filter({ hasText: "Filtrar por dados" }).click();
@@ -72,15 +70,36 @@ test("campos próprios persistem por tipo, aparecem no quadro e exigem confirma�
     await page.getByRole("button", { name: "Configurar pipelines", exact: true }).click();
     const config = page.getByRole("dialog", { name: "Configurar pipelines", exact: true });
     await config.getByRole("tab", { name: "Campos", exact: true }).click();
+    const campoInicial = config.getByRole("region", { name: "Campo 1: Consumo", exact: true });
+    const segundoCampo = config.getByRole("region", { name: "Campo 2: Preço", exact: true });
+    await campoInicial.locator('[title="Arraste para reordenar"]').dragTo(segundoCampo);
+    await expect(config.getByRole("region", { name: "Campo 2: Consumo", exact: true })).toBeVisible();
+    // Figma 02D: subir, descer e excluir ficam no menu "Mais ações" do campo.
+    await config.getByRole("button", { name: "Ações do campo Consumo", exact: true }).click();
+    await config.getByRole("button", { name: "Subir campo Consumo", exact: true }).click();
+    await expect(config.getByRole("region", { name: "Campo 1: Consumo", exact: true })).toBeVisible();
     await page.setViewportSize({ width: 320, height: 844 });
     const consumo = config.getByRole("region", { name: "Campo 1: Consumo", exact: true });
     await consumo.scrollIntoViewIfNeeded();
     expect(await config.evaluate((dialogo) => dialogo.scrollWidth <= dialogo.clientWidth + 1)).toBe(true);
+    const visibilidadeQuadro = consumo.getByRole("button", { name: "Quadro", exact: true });
+    await expect(visibilidadeQuadro).toHaveAttribute("aria-pressed", "true");
+    await visibilidadeQuadro.click();
+    await expect(visibilidadeQuadro).toHaveAttribute("aria-pressed", "false");
+    await visibilidadeQuadro.click();
+    const editarConsumo = consumo.getByRole("button", { name: "Editar campo Consumo", exact: true });
+    await expect(editarConsumo).toHaveAttribute("aria-expanded", "false");
+    await editarConsumo.click();
+    await expect(consumo.getByLabel("Nome do campo", { exact: false })).toHaveValue("Consumo");
+    await editarConsumo.click();
+    await expect(consumo.getByLabel("Nome do campo", { exact: false })).toHaveCount(0);
+    await config.getByRole("button", { name: "Ações do campo Consumo", exact: true }).click();
     await config.getByRole("button", { name: "Excluir campo Consumo", exact: true }).click();
     const confirmacao = page.getByRole("dialog", { name: "Excluir campo preenchido?", exact: true });
     await expect(confirmacao).toContainText("1 negócio");
     await confirmacao.getByRole("button", { name: "Cancelar", exact: true }).click();
     await expect(consumo).toBeVisible();
+    await config.getByRole("button", { name: "Ações do campo Consumo", exact: true }).click();
     await config.getByRole("button", { name: "Excluir campo Consumo", exact: true }).click();
     await confirmacao.getByRole("button", { name: "Excluir campo e valores", exact: true }).click();
     const gravacao = page.waitForResponse((resposta) => resposta.request().method() === "PUT" && resposta.url().endsWith(`/api/pipelines/${pipeline.id}`));

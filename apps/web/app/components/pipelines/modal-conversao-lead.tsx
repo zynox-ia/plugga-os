@@ -29,7 +29,7 @@ export function SucessoDaConversao({ clienteNome, aoFechar }: {
 }
 
 export function EscolhaDeClienteNaConversao({ candidatos, enviando, erro, aoEscolher, aoFechar }: {
-  candidatos: Array<{ id: string; name: string }>;
+  candidatos: Array<{ id: string; name: string; matchedOn?: string[] }>;
   enviando: boolean;
   erro: string | null;
   aoEscolher: (destino: string) => void;
@@ -54,8 +54,9 @@ export function EscolhaDeClienteNaConversao({ candidatos, enviando, erro, aoEsco
           <Radio key={candidato.id} className={styles.opcao} name="destino-conversao" value={candidato.id}
             label={`Vincular a ${candidato.name}`} checked={destino === candidato.id} onChange={() => setDestino(candidato.id)} />
         ))}
-        <Radio className={styles.opcao} name="destino-conversao" value="novo" label="Criar novo cliente"
-          description="Manter este lead em um cadastro separado." checked={destino === "novo"} onChange={() => setDestino("novo")} />
+        {/* Documento já cadastrado não admite um segundo cliente. */}
+        {candidatos.some((candidato) => candidato.matchedOn?.includes("document")) ? null : <Radio className={styles.opcao} name="destino-conversao" value="novo" label="Criar novo cliente"
+          description="Manter este lead em um cadastro separado." checked={destino === "novo"} onChange={() => setDestino("novo")} />}
       </fieldset>
     </Dialog>
   );

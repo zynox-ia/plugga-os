@@ -1,14 +1,15 @@
-import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import type { Lancamento, OpcoesDoFinanceiro } from "@plugga/shared";
 
 import { marcaDaExecucao } from "./support/execucao";
 import { bloquearTerceiros } from "./support/sem-terceiros";
 
 /**
- * Centro de custo por projeto (PLU-362, F6), de ponta a ponta: a tela lê a API real, sem dado de exemplo. O spec cria, por API, um cliente,
+ * Centro de custo por projeto (Figma 06A a 06D), de ponta a ponta: a tela lê a API real, sem dado de exemplo. O spec cria, por API, um cliente,
  * um projeto (a obra) com orçamento e o que se vincula a ele: uma cobrança, duas contas a pagar (uma paga, outra sem categoria), uma conta
- * cancelada, uma saída de estoque e um pedido de compra. Depois confere, pela tela, a lista em cards com os números do servidor, a ficha em
- * modal (Visão geral e as abas), a página inteira, o estado vazio do filtro e a permissão (sem a tela, a página não existe).
+ * cancelada, uma saída de estoque e um pedido de compra. Depois confere, pela tela, os Cards, a Lista (ordem, seleção e exportação do resumo),
+ * o Por cliente (com os próximos vencimentos), a janela de detalhes aberta pelo endereço, o celular, o estado vazio do filtro e a permissão
+ * (sem a tela, a página não existe). O conteúdo da janela de detalhes tem o spec dele.
  *
  * Dados sintéticos: o cliente, o projeto, o item, o pedido e os lançamentos levam a marca da execução no nome ou na descrição, e a limpeza
  * (e2e/support/limpeza-e2e.sql) apaga o que tem a marca; o cliente é desativado no afterAll. As contas de exemplo vêm do seed com
@@ -104,193 +105,118 @@ test.afterAll(async ({ request, baseURL }) => {
   expect(resposta.ok()).toBe(true);
 });
 
-test("a lista em cards mostra o projeto com os números do servidor, e a busca por código leva ao projeto", async ({ page }) => {
+const projetoDaLista = (page: Page) => page.getByRole("article", { name: new RegExp(literal(nomeDoProjeto())) });
+const buscaDaExecucao = () => `/financeiro/centro-de-custo?busca=${encodeURIComponent(marca() + " CC " + sufixo)}`;
+
+test("os Cards mostram o projeto com os números do servidor; a busca por código leva a ele e o cancelado fica fora das somas", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await bloquearTerceiros(page);
-  await page.goto(`/financeiro/centro-de-custo?busca=${encodeURIComponent(marca() + " CC " + sufixo)}`);
+  await page.goto(buscaDaExecucao());
   await expectar(page.getByRole("heading", { name: "Centro de custo", level: 1 })).toBeVisible();
 
-  const card = page.getByRole("article", { name: new RegExp(literal(nomeDoProjeto())) });
+  const card = projetoDaLista(page);
   await expectar(card).toBeVisible();
-  // O título do card é o cliente; o projeto vai no nome acessível.
-  await expectar(card.getByRole("heading", { level: 3 })).toHaveText(nomeDoCliente());
-  await expectar(card).toContainText("R$ 0,00");
-  await expectar(card).toContainText("+ R$ 12.000,00 a receber");
-  await expectar(card).toContainText("R$ 8.500,00");
-  await expectar(card).toContainText("+ R$ 1.500,00 a pagar");
-  await expectar(card).toContainText("20% consumido");
+  await expectar(card.getByRole("button", { name: nomeDoProjeto(), exact: true })).toBeVisible();
+  await expectar(card).toContainText("Energia solar");
+  await expectar(card).toContainText("− R$ 8.500");
+  await expectar(card).toContainText("20% do orçamento");
+  await expectar(card).toContainText("R$ 50.000");
+  await expectar(card.getByRole("img", { name: /Orçamento de R\$ 50\.000: 20% comprometido, R\$ 8\.500 já saiu e R\$ 1\.500 a pagar/ })).toBeVisible();
 
-  // Os cartões do topo somam só o projeto filtrado.
-  const resumo = page.getByRole("group", { name: "Resumo dos projetos mostrados" });
-  await expectar(resumo).toContainText("− R$ 8.500,00");
-  await expectar(resumo).toContainText("+ R$ 12.000 a receber");
+  // A faixa do topo soma só o projeto filtrado: gasto = pago + material (a conta cancelada de R$ 999 não entra) e o orçamento consumido.
+  const faixa = page.getByRole("region", { name: "Resumo dos projetos" });
+  await expectar(faixa).toContainText("− R$ 8.500");
+  await expectar(faixa.getByRole("img", { name: "Gasto R$ 8.500" })).toBeVisible();
+  await expectar(faixa.getByRole("img", { name: /Orçamento consumido: 20%\. R\$ 10\.000 de R\$ 50\.000/ })).toBeVisible();
+  await expectar(faixa).not.toContainText("999");
+  await expectar(faixa).toContainText("Nenhum projeto acima");
 
-  // A busca por código (CP-) é no servidor: a conta da obra leva a ela, e um código que não é dela não.
+  // A busca por código (CP-) é no servidor: a conta do projeto leva a ele, e um código que não é dele não.
   await page.goto(`/financeiro/centro-de-custo?busca=${encodeURIComponent(dados.paga)}`);
-  await expectar(page.getByRole("article", { name: new RegExp(literal(nomeDoProjeto())) })).toBeVisible();
+  await expectar(projetoDaLista(page)).toBeVisible();
   await page.goto("/financeiro/centro-de-custo?busca=CP-9999999");
   await expectar(page.getByText("Nenhum projeto com esses filtros")).toBeVisible();
-  await expectar(page.getByRole("button", { name: "Limpar filtros" })).toBeVisible();
+  // O vazio não esconde a situação: dá para voltar a Todos, e "Limpar filtros" limpa a busca.
+  await expectar(page.getByRole("tab", { name: "Todos" })).toBeVisible();
+  await page.getByRole("button", { name: "Limpar filtros" }).click();
+  await expect(page).toHaveURL(/\/financeiro\/centro-de-custo$/);
 });
 
-test("a ficha em modal lê o detalhe: visão geral, entradas, saídas por grupo, material e compras", async ({ page }) => {
+test("a Lista ordena por coluna, marca projetos e baixa o resumo em PDF e em CSV; o estado vai no endereço", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await bloquearTerceiros(page);
-  await page.goto(`/financeiro/centro-de-custo?projeto=${dados.projetoId}`);
-  const ficha = page.getByRole("dialog", { name: `Centro de custo de ${nomeDoProjeto()}` });
-  await expectar(ficha).toBeVisible();
+  await page.goto(buscaDaExecucao());
+  await page.getByRole("tab", { name: "Lista" }).click();
+  await expect(page).toHaveURL(/visao=lista/);
+  const linha = page.getByRole("row").filter({ hasText: nomeDoProjeto() });
+  await expectar(linha).toBeVisible();
+  await expectar(linha).toContainText("− R$ 8.500");
+  await expectar(linha.getByRole("img", { name: /Gasto R\$ 8\.500 e recebido R\$ 0: faltam R\$ 8\.500/ })).toBeVisible();
 
-  // Visão geral: o resumo do servidor.
-  await expectar(ficha.getByRole("tab", { name: /^Visão geral/ })).toHaveAttribute("aria-selected", "true");
-  const resumo = ficha.getByRole("group", { name: `Resumo do centro de custo de ${nomeDoProjeto()}` });
-  await expectar(resumo).toContainText("− R$ 8.500,00");
-  await expectar(resumo).toContainText("20%");
-  await expectar(ficha.getByRole("region", { name: "Dados do projeto" })).toContainText("R$ 50.000,00");
+  await page.getByRole("button", { name: /^Resultado: ordenar/ }).click();
+  await expect(page).toHaveURL(/ordenar=resultado&direcao=asc/);
 
-  // Entradas: a cobrança a receber.
-  await ficha.getByRole("tab", { name: /^Entradas/ }).click();
-  await expectar(ficha.getByText(dados.cobranca)).toBeVisible();
-  await expectar(ficha.getByText(/A receber · vence/)).toBeVisible();
+  await page.getByRole("button", { name: "Selecionar projetos" }).click();
+  await linha.getByRole("checkbox").check({ force: true });
+  const barra = page.getByRole("region", { name: "Ações em lote" });
+  await expectar(barra).toContainText("1 selecionado · − R$ 8.500");
+  const pdf = page.waitForEvent("download");
+  await barra.getByRole("button", { name: "Aplicar" }).click();
+  expect((await pdf).suggestedFilename()).toMatch(/\.pdf$/i);
+  await expectar(page.getByRole("status").filter({ hasText: "exportado em PDF" })).toBeVisible();
 
-  // Saídas: os grupos do servidor (Material, A classificar), a conta cancelada fora dos totais, sem "Frete".
-  await ficha.getByRole("tab", { name: /^Saídas/ }).click();
-  const grupos = ficha.getByRole("list", { name: "Para onde foi o dinheiro" });
-  await expectar(grupos).toContainText("Material e equipamentos");
-  await expectar(grupos).toContainText("A classificar");
-  await expectar(ficha).not.toContainText("Frete");
-  await expectar(ficha.getByText(dados.paga)).toBeVisible();
-  await expectar(ficha.getByText(dados.semCategoria)).toBeVisible();
-  await expectar(ficha.getByText("Cancelada · fora dos totais")).toBeVisible();
+  await barra.getByRole("combobox", { name: "Formato do arquivo" }).click();
+  await page.getByRole("option", { name: "CSV" }).click();
+  const csv = page.waitForEvent("download");
+  await barra.getByRole("button", { name: "Aplicar" }).click();
+  expect((await csv).suggestedFilename()).toMatch(/\.csv$/i);
 
-  // Material: a saída de estoque, pelo custo médio do dia (40 m × R$ 12,50).
-  await ficha.getByRole("tab", { name: /^Material do estoque/ }).click();
-  await expectar(ficha.getByText(`Cabo ${marca()} CC ${sufixo} (sintético)`)).toBeVisible();
-  await expectar(ficha.getByRole("region", { name: /Material do estoque/ }).or(ficha.locator("#material"))).toContainText("R$ 500,00");
-
-  // Compras: o pedido do projeto, ainda sem conta a pagar.
-  await ficha.getByRole("tab", { name: /^Compras/ }).click();
-  await expectar(ficha.getByText(`Estrutura ${marca()} CC ${sufixo} (sintético)`)).toBeVisible();
-  await expectar(ficha.getByText("ainda sem conta a pagar")).toBeVisible();
-
-  await ficha.getByRole("button", { name: "Fechar" }).click();
-  await expectar(ficha).toBeHidden();
+  await barra.getByRole("button", { name: /Limpar/ }).click();
+  await expectar(barra).toBeHidden();
 });
 
-test("a página inteira do projeto lê o detalhe; um id que não existe é 404", async ({ page }) => {
+test("Por cliente abre o cliente com os projetos e os próximos vencimentos (a receber e a pagar em aberto)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await bloquearTerceiros(page);
-  await page.goto(`/financeiro/centro-de-custo/${dados.projetoId}`);
-  await expectar(page.getByRole("heading", { name: nomeDoProjeto(), level: 1 })).toBeVisible();
-  for (const secao of ["Entradas", "Saídas", "Material do estoque", "Compras do projeto"]) await expectar(page.getByRole("heading", { name: secao, level: 2 })).toBeVisible();
-
-  const inexistente = await page.goto("/financeiro/centro-de-custo/00000000-0000-4000-8000-0000000000ff");
-  expect(inexistente?.status()).toBe(404);
-  const semId = await page.goto("/financeiro/centro-de-custo/usina-solar");
-  expect(semId?.status()).toBe(404);
+  await page.goto(`${buscaDaExecucao()}&visao=clientes`);
+  const cliente = page.locator("button[data-cliente]").filter({ hasText: nomeDoCliente() });
+  await expectar(cliente).toBeVisible();
+  // Sem a faixa do topo nesta visão (Figma 06C); o primeiro cliente já vem aberto.
+  await expectar(page.getByRole("region", { name: "Resumo dos projetos" })).toHaveCount(0);
+  await expectar(page.getByRole("region", { name: `Cliente ${nomeDoCliente()}` })).toContainText("− R$ 8.500");
+  await expectar(page.getByRole("article", { name: nomeDoProjeto() })).toBeVisible();
+  const vencimentos = page.getByRole("region", { name: "Próximos vencimentos" });
+  await expectar(vencimentos).toContainText("R$ 12.000");
+  await expectar(vencimentos).toContainText("R$ 1.500");
+  await expectar(vencimentos).toContainText(nomeDoProjeto());
+  await expect(page).toHaveURL(/visao=clientes/);
 });
 
-const diaDigitado = (dias: number) => { const [a, m, d] = dia(dias).split("-"); return `${d}/${m}/${a}`; };
-
-/** Abre um menu do formulário e escolhe a opção (a primeira, sem texto); o menu com busca digita o texto antes. */
-async function escolher(page: Page, dialogo: Locator, campo: RegExp, opcao?: string, comBusca = false) {
-  await dialogo.getByRole("combobox", { name: campo }).click();
-  if (comBusca && opcao) await page.keyboard.type(opcao);
-  const opcoes = page.getByRole("listbox").last().getByRole("option");
-  await (opcao ? opcoes.filter({ hasText: opcao }).first() : opcoes.first()).click();
-}
-
-test("Nova entrada e Nova saída da ficha gravam de verdade, com o projeto, e a ficha lê do servidor de novo", async ({ page, request, baseURL }) => {
+test("a janela de detalhes abre pelo endereço e fecha tirando o projeto do endereço", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await bloquearTerceiros(page);
-  const origin = new URL(baseURL!).origin;
-  const nomeDoFornecedor = `Fornecedor ${marca()} CC ${sufixo} (sintético)`;
-  const criado = await request.post("/api/suprimentos/fornecedores", { headers: { origin }, data: { nome: nomeDoFornecedor, categoria: "servico" } });
-  expect(criado.status(), await criado.text()).toBe(201);
-  const opcoes = (await (await request.get("/api/financeiro/opcoes")).json()) as OpcoesDoFinanceiro;
-  const material = opcoes.categorias.find((c) => c.empresa === "plugga" && c.tipo === "despesa" && c.natureza === "material" && c.ativa)!;
-  const receita = opcoes.categorias.find((c) => c.empresa === "plugga" && c.tipo === "receita" && c.ativa)!;
+  await page.goto(`${buscaDaExecucao()}&projeto=${dados.projetoId}`);
+  const janela = page.getByRole("dialog");
+  await expectar(janela).toBeVisible();
+  await janela.getByRole("button", { name: /Fechar/ }).first().click();
+  await expectar(janela).toBeHidden();
+  await expect(page).not.toHaveURL(/projeto=/);
+  // O olho do card abre a mesma janela.
+  await projetoDaLista(page).getByRole("button", { name: /Ver os detalhes/ }).click();
+  await expect(page).toHaveURL(new RegExp(`projeto=${dados.projetoId}`));
+  await expectar(page.getByRole("dialog")).toBeVisible();
+});
 
-  await page.goto(`/financeiro/centro-de-custo?projeto=${dados.projetoId}`);
-  const ficha = page.getByRole("dialog", { name: `Centro de custo de ${nomeDoProjeto()}` });
-  await expectar(ficha).toBeVisible();
-
-  // Nova entrada: cliente, empresa e projeto travados; a categoria de receita é do Financeiro.
-  await ficha.getByRole("tab", { name: /^Entradas/ }).click();
-  await ficha.getByRole("button", { name: "Nova entrada" }).click();
-  const entrada = page.getByRole("dialog", { name: "Nova entrada" });
-  await expectar(entrada).toContainText(nomeDoCliente());
-  await expectar(entrada).toContainText(nomeDoProjeto());
-  await entrada.getByRole("button", { name: "Criar entrada" }).click();
-  await expectar(entrada.getByText(/Erro: Confira os campos destacados/)).toBeVisible();
-  const descricaoDaEntrada = `Parcela ${marca()} CC ${sufixo} (F7 sintético)`;
-  await escolher(page, entrada, /Categoria/, receita.nome);
-  await entrada.getByLabel("Descrição").fill(descricaoDaEntrada);
-  await entrada.getByLabel("Valor").fill("3.000,00");
-  await entrada.getByRole("textbox", { name: /Vencimento/ }).fill(diaDigitado(15));
-  // A competência que já tem cobrança do cliente (a do seed do spec) é recusada com o código da existente, no próprio formulário.
-  await entrada.getByRole("button", { name: "Criar entrada" }).click();
-  await expectar(entrada.getByText(new RegExp(`Já existe a cobrança ${dados.cobranca}`))).toBeVisible();
-  await entrada.getByRole("combobox", { name: /Competência/ }).click();
-  await page.getByRole("listbox").last().getByRole("option").nth(2).click();
-  await entrada.getByRole("button", { name: "Criar entrada" }).click();
-  await expectar(entrada).toBeHidden();
-  await expectar(ficha.getByRole("status").filter({ hasText: "criada em Lançamentos, vinculada a este projeto" })).toBeVisible();
-  // Não é linha em memória: a ficha leu o projeto de novo, e a cobrança nova está entre as entradas, a receber.
-  await expectar(ficha.getByRole("tab", { name: /^Entradas 2/ })).toBeVisible();
-  await expectar(ficha.getByText(descricaoDaEntrada)).toBeVisible();
-  await page.reload();
-  await expectar(page.getByRole("dialog", { name: `Centro de custo de ${nomeDoProjeto()}` }).getByRole("tab", { name: /^Entradas 2/ })).toBeVisible();
-
-  // Nova saída: fornecedor do cadastro, categoria real, conta e forma; sem competência. O erro de projeto da API aparece no formulário.
-  const aposRecarga = page.getByRole("dialog", { name: `Centro de custo de ${nomeDoProjeto()}` });
-  await aposRecarga.getByRole("tab", { name: /^Saídas/ }).click();
-  await aposRecarga.getByRole("button", { name: "Nova saída" }).click();
-  const saida = page.getByRole("dialog", { name: "Nova saída" });
-  await expectar(saida.getByRole("combobox", { name: /Competência/ })).toHaveCount(0);
-  await expectar(saida).toContainText(nomeDoProjeto());
-  const descricaoDaSaida = `Ajudante ${marca()} CC ${sufixo} (F7 sintético)`;
-  await escolher(page, saida, /Categoria/, material.nome);
-  await escolher(page, saida, /Fornecedor ou favorecido/, nomeDoFornecedor, true);
-  await saida.getByLabel("Descrição").fill(descricaoDaSaida);
-  await saida.getByLabel("Valor").pressSequentially("150000");
-  await expectar(saida.getByLabel("Valor")).toHaveValue(/1\.500,00/);
-  await saida.getByRole("textbox", { name: /Vencimento/ }).fill(diaDigitado(12));
-  await escolher(page, saida, /Forma de pagamento/, "PIX");
-  await escolher(page, saida, /Conta corrente/);
-  await page.route("**/api/financeiro/lancamentos", (rota) => rota.request().method() === "POST"
-    ? rota.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ codigo: "VALIDACAO", mensagem: "Confira os campos destacados.", detalhes: [{ campo: "projetoId", problema: "o projeto não está ativo." }] }) })
-    : rota.fallback(), { times: 1 });
-  await saida.getByRole("button", { name: "Criar saída" }).click();
-  await expectar(saida.getByText("Erro: Projeto: o projeto não está ativo.")).toBeVisible();
-  const resposta = page.waitForResponse((r) => r.url().endsWith("/api/financeiro/lancamentos") && r.request().method() === "POST");
-  await saida.getByRole("button", { name: "Criar saída" }).click();
-  const gravada = (await (await resposta).json()) as Lancamento;
-  expect(gravada.etapa, "a saída nasce aberta, para a aprovação").toBe("aberta");
-  expect(gravada.projeto?.id).toBe(dados.projetoId);
-  await expectar(saida).toBeHidden();
-  await expectar(aposRecarga.getByRole("tab", { name: /^Saídas 3/ })).toBeVisible();
-  await expectar(aposRecarga.getByText(descricaoDaSaida)).toBeVisible();
-  await expectar(aposRecarga.getByText(gravada.codigo).first()).toBeVisible();
-  await aposRecarga.getByRole("button", { name: "Fechar" }).click();
-
-  // O "Nova despesa" do topo da lista escolhe o projeto entre os ativos e grava do mesmo jeito; os números do card vêm do servidor.
-  await page.goto(`/financeiro/centro-de-custo?busca=${encodeURIComponent(marca() + " CC " + sufixo)}`);
-  await page.getByRole("button", { name: "Nova despesa" }).click();
-  const despesa = page.getByRole("dialog", { name: "Nova despesa" });
-  await expectar(despesa.getByRole("combobox", { name: /Categoria/ })).toBeDisabled();
-  await escolher(page, despesa, /Projeto/, nomeDoProjeto(), true);
-  const descricaoDaDespesa = `Frete ${marca()} CC ${sufixo} (F7 sintético)`;
-  await escolher(page, despesa, /Categoria/, material.nome);
-  await escolher(page, despesa, /Fornecedor ou favorecido/, nomeDoFornecedor, true);
-  await despesa.getByLabel("Descrição").fill(descricaoDaDespesa);
-  await despesa.getByLabel("Valor").pressSequentially("20000");
-  await despesa.getByRole("textbox", { name: /Vencimento/ }).fill(diaDigitado(8));
-  await escolher(page, despesa, /Conta corrente/);
-  await despesa.getByRole("button", { name: "Criar despesa" }).click();
-  await expectar(despesa).toBeHidden();
-  await expectar(page.getByRole("status").filter({ hasText: `vinculada a ${nomeDoProjeto()}` })).toBeVisible();
-  // 1.500,00 + 200,00 de saídas novas a pagar, além dos 1.500,00 que já havia.
-  await expectar(page.getByRole("article", { name: new RegExp(literal(nomeDoProjeto())) })).toContainText("+ R$ 3.200,00 a pagar");
+test("no celular as três visões cabem na tela, sem rolagem lateral", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await bloquearTerceiros(page);
+  for (const visao of ["cards", "lista", "clientes"]) {
+    await page.goto(`${buscaDaExecucao()}&visao=${visao}`);
+    await expectar(page.getByRole("heading", { name: "Centro de custo", level: 1 })).toBeVisible();
+    await expectar(page.getByText(nomeDoProjeto()).first().or(page.getByText(nomeDoCliente()).first())).toBeVisible();
+    const largura = await page.evaluate(() => ({ pagina: document.documentElement.scrollWidth, janela: window.innerWidth }));
+    expect(largura.pagina, `visão ${visao}`).toBeLessThanOrEqual(largura.janela);
+  }
 });
 
 test("sem a tela Centro de custo, a página não abre e a API recusa", async ({ browser, baseURL }) => {

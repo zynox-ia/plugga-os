@@ -8,7 +8,7 @@ import {
 
 import { TEMPO_MAXIMO_MS } from "../app/lib/api-core.ts";
 import {
-  atalhoDoPeriodo, categoriasComMovimento, comSinal, consultaDaDefinicao, diaDoInstanteEmManaus, diasDoPeriodo, empresaUnica, EXCEL_DISPONIVEL,
+  atalhoDoPeriodo, categoriasComMovimento, comSinal, consultaDaDefinicao, diaDoInstanteEmManaus, diasDoPeriodo, empresaUnica,
   FORMATOS_DA_EXPORTACAO, consultaDaExportacao, definicaoDaFicha, itemDoContrato, ladosDoRelatorio, maiorCategoriaDoLado, mensagemDoErro, nomeDoArquivoBaixado, numerosDoCard, periodoDoItem, periodoLegivel,
   podeMexerNoRelatorio, porcento, reais, resultadoDoContrato, resumoDaSelecao, tipoDoRelatorio,
 } from "../app/lib/relatorios.ts";
@@ -79,7 +79,7 @@ describe("o adaptador do contrato para a tela", () => {
       hoje, total: 2,
       itens: [
         { relatorio: salvo(), resumo: {
-          periodo: { de: "2026-11-01", ate: "2026-11-30" }, base: "realizado", tipo: null, saldo: "-1.50",
+          periodo: { de: "2026-11-01", ate: "2026-11-30" }, base: "realizado", miniatura: { modelo: "categorias", entradas: null, saidas: null }, tipo: null, saldo: "-1.50",
           entradas: { total: "10.00", quantidade: 1, maiorCategoria: { nome: "Instalação", total: "10.00", percentual: "100.0" } },
           saidas: { total: "11.50", quantidade: 2, maiorCategoria: { nome: "Materiais", total: "7.25", percentual: "63.0" } },
         } },
@@ -100,7 +100,7 @@ describe("o adaptador do contrato para a tela", () => {
     const lista = listarRelatoriosSalvosRespostaSchema.parse({
       hoje, total: 1,
       itens: [{ relatorio: salvo({ modelo: "fornecedor" }), resumo: {
-        periodo: { de: "2026-11-01", ate: "2026-11-30" }, base: "realizado", tipo: "saida", saldo: null, entradas: null,
+        periodo: { de: "2026-11-01", ate: "2026-11-30" }, base: "realizado", miniatura: { modelo: "fornecedor", lado: null }, tipo: "saida", saldo: null, entradas: null,
         saidas: { total: "100.00", quantidade: 4, maiorCategoria: { nome: "Materiais", total: "60.00", percentual: "60.0" } },
       } }],
     });
@@ -115,7 +115,7 @@ describe("o adaptador do contrato para a tela", () => {
   const resumoDeCategorias = (lados: { entradas?: boolean; saidas?: boolean }) => itemDoContrato(listarRelatoriosSalvosRespostaSchema.parse({
     hoje, total: 1,
     itens: [{ relatorio: salvo({ modelo: "categorias" }), resumo: {
-      periodo: { de: "2026-11-01", ate: "2026-11-30" }, base: "realizado", tipo: null, saldo: null,
+      periodo: { de: "2026-11-01", ate: "2026-11-30" }, base: "realizado", miniatura: { modelo: "categorias", entradas: null, saidas: null }, tipo: null, saldo: null,
       entradas: lados.entradas ? { total: "300.00", quantidade: 2, maiorCategoria: { nome: "Instalação", total: "200.00", percentual: "66.7" } } : null,
       saidas: lados.saidas ? { total: "80.00", quantidade: 1, maiorCategoria: { nome: "Materiais", total: "80.00", percentual: "100.0" } } : null,
     } }],
@@ -264,9 +264,8 @@ describe("autoria, exportação e erros", () => {
     assert.equal(podeMexerNoRelatorio(relatorio, { usuarioId: OUTRO, gerencia: true }), true);
   });
 
-  it("oferece PDF e CSV; o Excel fica pronto atrás da constante", () => {
-    assert.equal(EXCEL_DISPONIVEL, false);
-    assert.deepEqual(FORMATOS_DA_EXPORTACAO.map(({ id }) => id), ["pdf", "csv"]);
+  it("oferece PDF, Excel e CSV", () => {
+    assert.deepEqual(FORMATOS_DA_EXPORTACAO.map(({ id }) => id), ["pdf", "xlsx", "csv"]);
   });
 
   it("o nome do arquivo vem do Content-Disposition, com o UTF-8 antes do simples", () => {

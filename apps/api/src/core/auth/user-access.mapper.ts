@@ -3,8 +3,10 @@ import { acessoADepartamentoSchema, type Acesso } from "@plugga/shared";
 /** Forma mínima do include do Prisma exigida para montar `Acesso` (modelo de 4 papéis). */
 export interface AcessoSource {
   platformRoles: Array<{ role: { key: string } }>;
-  departamentos: Array<{ departamento: string; nivel: string; telas?: string[] }>;
+  departamentos: Array<{ departamento: string; nivel: string; telas?: string[]; permissoes?: unknown }>;
 }
+
+const temPermissoes = (valor: unknown): boolean => typeof valor === "object" && valor !== null && Object.keys(valor).length > 0;
 
 /**
  * Acesso no modelo de 4 papéis. Desenvolvedor prevalece sobre admin (quem é
@@ -27,6 +29,7 @@ export function mapAcesso(user: AcessoSource): Acesso {
         departamento: linha.departamento,
         nivel: linha.nivel,
         ...(linha.telas !== undefined ? { telas: linha.telas } : {}),
+        ...(temPermissoes(linha.permissoes) ? { permissoes: linha.permissoes } : {}),
       });
       return parsed.success ? [parsed.data] : [];
     }),

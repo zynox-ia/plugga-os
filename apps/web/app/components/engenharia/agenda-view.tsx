@@ -6,9 +6,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type CSSProperties } from "react";
 
+import { horaDaPessoa } from "../../lib/fuso";
 import { diaCurtoDaAgenda, diasVisiveis, hrefDaAgenda, iniciaisDoNome, nomeDoDia, osNaSemana, rotuloDaSemana, type FiltrosDaAgenda } from "../../lib/agenda";
 import { diaLegivel } from "../../lib/compras";
-import { horarioEmManaus, hrefDasOrdens, primeiroNome, ROTULO_DA_SITUACAO, ROTULO_DO_TIPO } from "../../lib/ordens-de-servico";
+import { hrefDasOrdens, primeiroNome, ROTULO_DA_SITUACAO, ROTULO_DO_TIPO } from "../../lib/ordens-de-servico";
 import estilosClientes from "../clientes/tela-clientes.module.css";
 import estilosPipelines from "../pipelines/tela-pipelines.module.css";
 import { EmpresaComPonto, PontoDaEmpresa } from "../suprimentos/empresa";
@@ -24,9 +25,9 @@ import { IconeDoTipo } from "./partes";
 function BlocoDaOrdem({ ordem: o, comTecnico = false }: { ordem: OrdemDeServicoResumo; comTecnico?: boolean }) {
   const segunda = o.situacao === "em_campo" ? "em campo" : ROTULO_DO_TIPO[o.tipo];
   return <Link href={hrefDasOrdens({ visao: "cards" }, o.id)} className={`${styles.bloco} ${o.atrasada ? styles.atrasada : ""}`}
-    aria-label={`${o.codigo}: ${o.cliente.nome}, ${o.agendadaPara ? horarioEmManaus(o.agendadaPara) : ""}${o.atrasada ? ", atrasada" : ""}, ${ROTULO_DA_SITUACAO[o.situacao]}`}>
-    <span className={styles.hora}><IconeDoTipo tipo={o.tipo} tamanho={13} />{o.agendadaPara ? horarioEmManaus(o.agendadaPara) : "—"}{o.atrasada ? <span className={styles.selo}>atrasada</span> : null}</span>
-    <strong>{o.cliente.nome}</strong>
+    aria-label={`${o.codigo}: ${(o.cliente?.nome ?? o.lead?.nome ?? "Lead")}, ${o.agendadaPara ? horaDaPessoa(o.agendadaPara) : ""}${o.atrasada ? ", atrasada" : ""}, ${ROTULO_DA_SITUACAO[o.situacao]}`}>
+    <span className={styles.hora}><IconeDoTipo tipo={o.tipo} tamanho={13} />{o.agendadaPara ? horaDaPessoa(o.agendadaPara) : "—"}{o.atrasada ? <span className={styles.selo}>atrasada</span> : null}</span>
+    <strong>{(o.cliente?.nome ?? o.lead?.nome ?? "Lead")}</strong>
     <small>{comTecnico && o.tecnico ? `${primeiroNome(o.tecnico.nome)} · ` : ""}{segunda}</small>
   </Link>;
 }
@@ -111,7 +112,7 @@ export function AgendaView({ agenda, filtros, opcoes }: { agenda: AgendaDeCampo;
       {agenda.paraAgendar.length ? <ul>{agenda.paraAgendar.map((o) => <li key={o.id}>
         <Link href={hrefDasOrdens({ visao: "cards" }, o.id)} className={styles.linhaParaAgendar}>
           <span className={styles.caixa} aria-hidden="true"><IconeDoTipo tipo={o.tipo} tamanho={16} /></span>
-          <span className={styles.texto}><strong>{o.cliente.nome} · {ROTULO_DO_TIPO[o.tipo]}</strong><small>{o.codigo} · {o.tecnico ? primeiroNome(o.tecnico.nome) : "sem técnico"} · <EmpresaComPonto empresa={o.empresa} /></small></span>
+          <span className={styles.texto}><strong>{(o.cliente?.nome ?? o.lead?.nome ?? "Lead")} · {ROTULO_DO_TIPO[o.tipo]}</strong><small>{o.codigo} · {o.tecnico ? primeiroNome(o.tecnico.nome) : "sem técnico"} · <EmpresaComPonto empresa={o.empresa} /></small></span>
           <span className={`${styles.prazo} ${o.atrasada ? styles.vermelho : ""}`}>{o.situacao === "adiada" && o.novaData ? `adiada para ${diaLegivel(o.novaData).slice(0, 5)}` : `prazo ${diaCurtoDaAgenda(o.prazo)}`}</span>
         </Link>
         <Button variant="secondary" size="sm" icon={<CalendarCheck size={14} />} onClick={() => setAgendando(o)} aria-label={`Agendar ${o.codigo}`}>Agendar</Button>

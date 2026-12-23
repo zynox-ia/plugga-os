@@ -30,7 +30,7 @@ import { RELOGIO_DAS_TAREFAS, TarefasService } from "./tarefas.service";
     GerarOcorrenciasDoDiaHandler,
     { provide: RELOGIO_DO_AGENDADOR, useValue: () => new Date() },
   ],
-  exports: [TarefasService],
+  exports: [TarefasService, GerarOcorrenciasDoDiaHandler],
 })
 export class TarefasModule implements OnModuleInit {
   private readonly logger = new Logger(TarefasModule.name);

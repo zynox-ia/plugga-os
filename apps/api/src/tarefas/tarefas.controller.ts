@@ -3,10 +3,14 @@ import { ThrottlerGuard } from "@nestjs/throttler";
 import {
   EVIDENCIA_DE_TAREFA_MAX_BYTES,
   concluirOcorrenciaSchema,
+  criarTarefaDoFinanceiroSchema,
   criarTarefaSchema,
   departamentoComTarefasSchema,
+  encerrarTarefaDoFinanceiroSchema,
   encerrarTarefaSchema,
   listarTarefasQuerySchema,
+  salvarChecklistSchema,
+  trocarResponsavelSchema,
   type ConcluirOcorrencia,
   type CriarTarefa,
   type DepartamentoComTarefas,
@@ -15,7 +19,10 @@ import {
   type ListarTarefasResposta,
   type OcorrenciaDeTarefa,
   type OpcoesDeTarefasResposta,
+  type SalvarChecklist,
   type Tarefa,
+  type TrocarResponsavel,
+  type TrocarResponsavelResposta,
 } from "@plugga/shared";
 import type { Response } from "express";
 
@@ -33,6 +40,10 @@ import { TarefasService, type ArquivoParaBaixar } from "./tarefas.service";
 
 const COM_EVIDENCIA = UmArquivo("evidencia", EVIDENCIA_DE_TAREFA_MAX_BYTES * 2);
 const DEPARTAMENTO = new ZodValidationPipe(departamentoComTarefasSchema);
+const CRIAR_COM_EXIGENCIA = new ZodValidationPipe<CriarTarefa>(criarTarefaSchema);
+const CRIAR_DO_FINANCEIRO = new ZodValidationPipe(criarTarefaDoFinanceiroSchema);
+const ENCERRAR_COM_MOTIVO = new ZodValidationPipe<EncerrarTarefa>(encerrarTarefaSchema);
+const ENCERRAR_DO_FINANCEIRO = new ZodValidationPipe(encerrarTarefaDoFinanceiroSchema);
 
 /**
  * Tarefas dos departamentos (PLU-349, PLU-340), em `/tarefas/:departamento`.
@@ -64,9 +75,11 @@ export class TarefasController {
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
   criar(
     @Param("departamento", DEPARTAMENTO) departamento: DepartamentoComTarefas,
-    @Body(new ZodValidationPipe(criarTarefaSchema)) input: CriarTarefa,
+    @Body() corpo: unknown,
     @CurrentPrincipal() principal: AuthPrincipal,
   ): Promise<Tarefa> {
+    // No Financeiro a tarefa não pede resultado nem evidência; a Engenharia e a Energia seguem pedindo ao menos um.
+    const input: CriarTarefa = (departamento === "financeiro" ? CRIAR_DO_FINANCEIRO : CRIAR_COM_EXIGENCIA).transform(corpo);
     return this.tarefas.criar(departamento, input, principal);
   }
 
@@ -82,6 +95,43 @@ export class TarefasController {
     @CurrentPrincipal() principal: AuthPrincipal,
   ): Promise<OcorrenciaDeTarefa> {
     return this.tarefas.concluir(departamento, id, dados, evidencia && { buffer: evidencia.buffer, nomeOriginal: evidencia.originalname }, principal);
+  }
+
+  /** Desfaz a conclusão logo depois de concluir (o "Desfazer" do aviso): só no Financeiro, até 2 minutos. */
+  @Post("ocorrencias/:id/desfazer")
+  @HttpCode(200)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  desfazer(
+    @Param("departamento", DEPARTAMENTO) departamento: DepartamentoComTarefas,
+    @Param("id", ParseUUIDPipe) id: string,
+    @CurrentPrincipal() principal: AuthPrincipal,
+  ): Promise<OcorrenciaDeTarefa> {
+    return this.tarefas.desfazerConclusao(departamento, id, principal);
+  }
+
+  /** Troca o responsável da tarefa de cada ocorrência (a valer da atual em diante), em lote. */
+  @Post("responsavel")
+  @HttpCode(200)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  trocarResponsavel(
+    @Param("departamento", DEPARTAMENTO) departamento: DepartamentoComTarefas,
+    @Body(new ZodValidationPipe(trocarResponsavelSchema)) dados: TrocarResponsavel,
+    @CurrentPrincipal() principal: AuthPrincipal,
+  ): Promise<TrocarResponsavelResposta> {
+    return this.tarefas.trocarResponsavel(departamento, dados.ocorrenciaIds, dados.responsavelId, principal);
+  }
+
+  /** Os itens marcados do checklist, sem concluir (a ocorrência vira "Em andamento"). */
+  @Post("ocorrencias/:id/checklist")
+  @HttpCode(200)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  salvarChecklist(
+    @Param("departamento", DEPARTAMENTO) departamento: DepartamentoComTarefas,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(salvarChecklistSchema)) dados: SalvarChecklist,
+    @CurrentPrincipal() principal: AuthPrincipal,
+  ): Promise<OcorrenciaDeTarefa> {
+    return this.tarefas.salvarChecklist(departamento, id, dados.feitos, principal);
   }
 
   @Get("ocorrencias/:id/evidencias/:evidenciaId")
@@ -110,9 +160,10 @@ export class TarefasController {
   encerrar(
     @Param("departamento", DEPARTAMENTO) departamento: DepartamentoComTarefas,
     @Param("tarefaId", ParseUUIDPipe) tarefaId: string,
-    @Body(new ZodValidationPipe(encerrarTarefaSchema)) input: EncerrarTarefa,
+    @Body() corpo: unknown,
     @CurrentPrincipal() principal: AuthPrincipal,
   ): Promise<Tarefa> {
+    const input = (departamento === "financeiro" ? ENCERRAR_DO_FINANCEIRO : ENCERRAR_COM_MOTIVO).transform(corpo);
     return this.tarefas.encerrar(departamento, tarefaId, input.motivo, principal);
   }
 

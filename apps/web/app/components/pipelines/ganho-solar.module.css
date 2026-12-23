@@ -1,0 +1,19 @@
+/* Marcar como ganho (Solar) — Figma 245:118853 / 245:119010 / 245:119157 / 245:119290. */
+
+.par {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 12px;
+}
+
+.par > :only-child { grid-column: 1 / -1; }
+
+.opcoes { display: contents; }
+/* Sem linha acima delas (fora do Solar), a primeira opção não desenha o divisor por cima da borda da lista. */
+.opcoes:first-child > :first-child { border-top: 0; }
+
+.vazio { margin: 0; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 18px; text-align: center; }
+
+@media (max-width: 768px) {
+  .par { grid-template-columns: minmax(0, 1fr); }
+}

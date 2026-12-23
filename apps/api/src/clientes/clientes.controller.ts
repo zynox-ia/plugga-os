@@ -5,6 +5,7 @@ import {
   clientSelectionQuerySchema,
   type ClientSelectionQuery,
   type ClientSelectionResponse,
+  createClientNoteRequestSchema,
   createClientRequestSchema,
   duplicateCandidatesQuerySchema,
   inactivateClientRequestSchema,
@@ -12,13 +13,19 @@ import {
   updateClientContactRequestSchema,
   updateClientRequestSchema,
   type ClientContactInput,
+  type ClientDealsResponse,
   type ClientDetail,
+  type ClientDocumentsResponse,
+  type ClientHistoryResponse,
+  type ClientNote,
   type ClientDuplicateCandidatesResponse,
   type ClientOwnersResponse,
+  type CreateClientNoteRequest,
   type CreateClientRequest,
   type CreateClientResponse,
   type DuplicateCandidatesQuery,
   type InactivateClientRequest,
+  type ListClientNotesResponse,
   type ListClientsQuery,
   type ListClientsResponse,
   type UpdateClientContactRequest,
@@ -30,7 +37,7 @@ import type { AuthPrincipal } from "../core/auth/auth.types";
 import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
 import { SessionAuthGuard } from "../core/auth/session-auth.guard";
 import { OriginCheckGuard } from "../core/auth/origin-check.guard";
-import { Departamento, Tela } from "../core/auth/acesso.decorator";
+import { Acao, Departamento, Tela } from "../core/auth/acesso.decorator";
 import { AcessoGuard } from "../core/auth/acesso.guard";
 import { ClientesService } from "./clientes.service";
 
@@ -74,6 +81,39 @@ export class ClientesController {
   @Get(":id")
   get(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<ClientDetail> {
     return this.service.get(id, principal);
+  }
+
+  /** Negócios do cliente (só leitura, filtrados no banco por cliente): alimenta as abas Projetos e Propostas da ficha. */
+  @Get(":id/negocios")
+  deals(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<ClientDealsResponse> {
+    return this.service.deals(id, principal);
+  }
+
+  /** Linha do tempo do cliente (item 54): contratos, propostas e atividades, do mais recente ao mais antigo. */
+  @Get(":id/historico")
+  history(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<ClientHistoryResponse> {
+    return this.service.history(id, principal);
+  }
+
+  /** Documentos não arquivados de todos os negócios do cliente (aba Documentos da ficha). */
+  @Get(":id/documentos")
+  documents(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<ClientDocumentsResponse> {
+    return this.service.documents(id, principal);
+  }
+
+  /** Anotações do cliente (item 55): só leitura e criação, com autor e data. As 200 mais recentes. */
+  @Get(":id/anotacoes")
+  notes(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<ListClientNotesResponse> {
+    return this.service.listNotes(id, principal);
+  }
+
+  @Post(":id/anotacoes")
+  @HttpCode(201)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  @Departamento("crm")
+  @Tela("crm.clientes")
+  addNote(@Param("id", ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(createClientNoteRequestSchema)) input: CreateClientNoteRequest, @CurrentPrincipal() principal: AuthPrincipal): Promise<ClientNote> {
+    return this.service.addNote(id, input, principal);
   }
 
   @Post()
@@ -136,6 +176,7 @@ export class ClientesController {
   }
 
   @Delete(":id/contatos/:contatoId")
+  @Acao("editar")
   @HttpCode(200)
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
   @Departamento("crm")

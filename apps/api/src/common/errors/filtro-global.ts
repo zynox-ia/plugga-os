@@ -144,6 +144,8 @@ function traduzirHttp(excecao: HttpException): Traducao {
       .map((m) => ({ campo: "", problema: m }));
   }
   const textoUnico = typeof objeto.message === "string" ? objeto.message : undefined;
+  // O multer recusa o arquivo grande em inglês: vale a mensagem padrão do envelope.
+  if (textoUnico === "File too large") return { codigo };
   // A mensagem "request validation failed" vem do ZodValidationPipe, em inglês.
   const mensagem =
     textoUnico === "request validation failed" ? undefined : mensagemUtil(textoUnico);
@@ -187,6 +189,10 @@ export function traduzir(excecao: unknown): Traducao {
   }
   if (excecao instanceof HttpException) {
     return traduzirHttp(excecao);
+  }
+  // O Nest só traduz o erro do multer pelo texto, e o texto mudou entre versões (campo de nome errado virava 500).
+  if (excecao instanceof Error && excecao.name === "MulterError") {
+    return { codigo: (excecao as Error & { code?: string }).code === "LIMIT_FILE_SIZE" ? "ARQUIVO_GRANDE_DEMAIS" : "REQUISICAO_INVALIDA" };
   }
   if (excecao instanceof Prisma.PrismaClientKnownRequestError) {
     return traduzirPrisma(excecao);

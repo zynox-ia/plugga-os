@@ -2,6 +2,7 @@ import {
   CODIGO_CHECKIN_ANTECIPADO,
   COLUNA_DA_SITUACAO,
   alcancaTela,
+  podeNoRecurso,
   type Acesso,
   type AcaoDaOrdemDeServico,
   type AcaoPermitidaDaOrdemDeServico,
@@ -27,6 +28,11 @@ export const TELAS_DAS_ORDENS = [
 
 export function operaOrdens(acesso: Acesso | undefined): boolean {
   return TELAS_DAS_ORDENS.some((tela) => alcancaTela(acesso, tela));
+}
+
+/** Mexe na O.S.: ao menos uma das telas de campo além da leitura. */
+export function mexeNasOrdens(acesso: Acesso | undefined): boolean {
+  return TELAS_DAS_ORDENS.some((tela) => podeNoRecurso(acesso, tela, "editar"));
 }
 
 /**
@@ -65,9 +71,9 @@ const ACOES_POR_SITUACAO: Record<SituacaoDaOrdemDeServico, readonly AcaoPermitid
   cancelada: [],
 };
 
-/** O que a pessoa pode fazer agora. Sem acesso às telas das O.S., nada. */
+/** O que a pessoa pode fazer agora. Quem não mexe nas telas das O.S., nada. */
 export function acoesPermitidas(situacao: SituacaoDaOrdemDeServico, acesso: Acesso | undefined): AcaoPermitidaDaOrdemDeServico[] {
-  return operaOrdens(acesso) ? [...ACOES_POR_SITUACAO[situacao]] : [];
+  return mexeNasOrdens(acesso) ? [...ACOES_POR_SITUACAO[situacao]] : [];
 }
 
 export function permite(situacao: SituacaoDaOrdemDeServico, acao: AcaoPermitidaDaOrdemDeServico): boolean {

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { diaDoCalendario, quantidadeString } from "./compras.js";
+import { checklistVisitaSolarSchema, concluirVisitaSolarSchema } from "./checklist-visita-solar.js";
 import { companyKeySchema } from "./organization.js";
 import { isoDate, uuid } from "./primitivas.js";
 import { ocorrenciaDeTarefaSchema } from "./tarefas.js";
@@ -381,6 +382,7 @@ export const tiposDeEventoDaOrdem = [
   "checkin",
   "checkin_antecipado",
   "foto_enviada",
+  "assinatura_visita_registrada",
   "laudo_registrado",
   "termo_assinado",
   "concluida",
@@ -395,6 +397,8 @@ export const eventoDaOrdemSchema = z.object({
   por: pessoa.nullable(),
   /** Texto pronto da linha do tempo ("Agendada para 25/11 às 09:00 com Igor"). */
   descricao: z.string(),
+  /** O instante que a descrição cita, para a tela mostrar o horário no fuso de quem lê (o texto vem em Manaus). */
+  agendadaPara: isoDate.nullable().optional(),
   /** Motivo do adiamento ou do cancelamento, observação. */
   detalhe: z.string().nullable(),
 });
@@ -419,7 +423,9 @@ export const ordemDeServicoResumoSchema = z.object({
   prioridade: prioridadeDaOrdemDeServicoSchema,
   origem: origemDaOrdemDeServicoSchema,
   descricao: z.string(),
-  cliente: pessoa,
+  cliente: pessoa.nullable(),
+  /** Em visitas originadas no CRM, o lead substitui o cliente ainda não convertido. */
+  lead: pessoa.nullable().default(null),
   local: z.string().nullable(),
   /** Usina da O.S. (PLU-347): "82 kWp · Growatt" no card. */
   usina: z.object({ id: uuid, nome: z.string(), potenciaKwp: z.string(), plataforma: z.string() }).nullable(),
@@ -442,6 +448,10 @@ export const ordemDeServicoSchema = ordemDeServicoResumoSchema.extend({
   equipamento: equipamentoSaida,
   checkinEm: isoDate.nullable(),
   laudo: z.object({ encontrado: z.string(), feito: z.string(), recomendacao: z.string().nullable(), registrado: registro }).nullable(),
+  checklistVisita: checklistVisitaSolarSchema.nullable().default(null),
+  contatoVisita: z.string().nullable().default(null),
+  assinaturasVisita: z.object({ tecnico: arquivoDaOrdemSchema.nullable(), representante: arquivoDaOrdemSchema.nullable() }).nullable().default(null),
+  resultadoVisita: concluirVisitaSolarSchema.nullable().default(null),
   adiamento: registro.extend({ motivo: z.string(), novaData: diaDoCalendario }).nullable(),
   cancelamento: registro.extend({ motivo: z.string(), situacaoAnterior: situacaoDaOrdemDeServicoSchema }).nullable(),
   termo: termoDaOrdemSchema.nullable(),

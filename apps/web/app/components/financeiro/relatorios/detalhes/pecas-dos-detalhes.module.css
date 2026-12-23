@@ -1,0 +1,22 @@
+/* Financeiro · Relatórios — peças dos Detalhes: a situação do lançamento e a linha de lançamento dentro do grupo (Figma 07E, 07F). */
+
+.situacao { display: inline-flex; align-items: center; gap: 6px; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; white-space: nowrap; }
+.situacao svg { flex: 0 0 14px; }
+.situacao[data-situacao="vencida"] { color: #b42318; }
+
+.lancamento { display: grid; grid-template-columns: 54px minmax(0, 1fr) 130px 98px; align-items: center; column-gap: 12px; min-height: 56px; padding: 8px 18px 8px 64px; margin: 0; list-style: none; border-top: 1px solid #e3eeee; }
+.dia { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; white-space: nowrap; }
+.textoDoLancamento { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.textoDoLancamento strong { overflow: hidden; color: #003333; font-size: 14px; font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.textoDoLancamento small { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.diaNoCelular { display: none; }
+.lancamento b { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 15px; font-weight: 500; line-height: 20px; text-align: right; white-space: nowrap; }
+
+@media (max-width: 768px) {
+  .lancamento { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "texto valor"; padding: 10px 16px; row-gap: 2px; }
+  .dia, .lancamento .situacao { display: none; }
+  .diaNoCelular { display: inline; }
+  .textoDoLancamento { grid-area: texto; }
+  .textoDoLancamento strong { font-size: 15px; line-height: 20px; }
+  .lancamento b { grid-area: valor; font-size: 16px; }
+}

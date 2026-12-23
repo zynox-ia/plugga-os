@@ -1,0 +1,128 @@
+/* ==========================================================================
+   Financeiro · Relatórios — gráficos dos Detalhes (Figma 07D a 07F): o fluxo do dinheiro (Sankey), as colunas por semana, o meio círculo
+   das saídas e os gráficos próprios de cada modelo. Syne 600 em rótulos e 400 em apoio; Zalando só no total do meio círculo.
+   ========================================================================== */
+
+/* ---------- Fluxo do dinheiro (944 × 330; celular 296 × 360 com o texto sobre as fitas) ---------- */
+
+.fluxo { position: relative; width: 100%; overflow: hidden; }
+.fluxo svg { display: block; max-width: 100%; }
+
+.rotuloEsquerdo,
+.rotuloDireito { position: absolute; display: flex; flex-direction: column; gap: 2px; max-width: 210px; pointer-events: none; transform: translateY(-50%); }
+.rotuloEsquerdo { align-items: flex-end; text-align: right; }
+.rotuloDireito { align-items: flex-start; text-align: left; }
+.rotuloEsquerdo strong,
+.rotuloDireito strong { color: #003333; font-size: 14px; font-weight: 600; line-height: 19px; }
+.rotuloEsquerdo span,
+.rotuloDireito span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; white-space: nowrap; }
+.rotuloDireito { max-width: 230px; }
+/* O nome ocupa no máximo duas linhas; quando as fatias são muitas, uma. */
+.rotuloEsquerdo strong,
+.rotuloDireito strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.fluxo[data-uma-linha="true"] strong { -webkit-line-clamp: 1; }
+.rotuloDireito[data-tom="sobra"] strong { color: #007c5f; font-size: 16px; line-height: 22px; }
+.rotuloDireito[data-tom="sobra"] span { color: #596e6e; }
+.rotuloEsquerdo[data-tom="falta"] strong { color: #b42318; }
+
+.fluxo[data-compacto="true"] .rotuloEsquerdo { align-items: flex-start; text-align: left; max-width: calc(50% - 30px); }
+.fluxo[data-compacto="true"] .rotuloDireito { align-items: flex-end; text-align: right; max-width: calc(50% - 30px); }
+.fluxo[data-compacto="true"] strong { font-size: 13px; line-height: 17px; }
+.fluxo[data-compacto="true"] span { font-size: 11px; line-height: 15px; white-space: normal; }
+/* No celular o nome comprido fica numa linha, com reticências, para os rótulos não se atropelarem. */
+.fluxo[data-compacto="true"] strong { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Colunas por semana (Figma 07E: 72 × 72, a maior cheia) ---------- */
+
+.colunas { display: grid; align-items: end; column-gap: 24px; width: 100%; }
+.coluna { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.valorDaColuna { height: 16px; color: #003333; font-size: 13px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.rotuloDaColuna { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; white-space: nowrap; }
+.fila { display: flex; flex-direction: column; justify-content: flex-end; width: 100%; max-width: 72px; height: 72px; border-radius: 12px; background: #eaf6f5; overflow: hidden; }
+.coluna .fila { margin-inline: auto; }
+.preenchimento { display: block; width: 100%; border-radius: 12px; background: #7fd3bc; transition: height 240ms ease; }
+.preenchimento[data-destaque="true"] { background: #007c5f; }
+.colunas[data-muitas="true"] { column-gap: 6px; }
+.colunas[data-muitas="true"] .fila { height: 64px; border-radius: 6px; }
+.colunas[data-muitas="true"] .preenchimento { border-radius: 6px; }
+.colunas[data-muitas="true"] .rotuloDaColuna { font-size: 11px; overflow: hidden; text-overflow: clip; }
+
+/* ---------- Meio círculo e legenda (Figma 07F: 240 × 124) ---------- */
+
+.meioCirculo { display: flex; align-items: center; gap: 40px; min-width: 0; }
+.arco { position: relative; flex: 0 0 240px; width: 240px; aspect-ratio: 240 / 124; }
+.arco svg { display: block; width: 100%; height: 100%; }
+.totalDoArco { position: absolute; right: 0; bottom: 2px; left: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; white-space: nowrap; }
+.totalDoArco strong { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: var(--total-do-arco, 18px); font-weight: 500; line-height: 24px; }
+.totalDoArco span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; }
+
+.legenda { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.legenda li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid #cadcdb; font-size: 14px; line-height: 19px; }
+.legenda li:last-child { border-bottom: 0; }
+.legenda i { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; }
+.legenda span { flex: 1 1 auto; min-width: 0; overflow: hidden; color: #003333; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.legenda b { color: #003333; font-weight: 600; }
+
+/* O gráfico com a legenda de cores. */
+.comChave { display: flex; flex-direction: column; gap: 14px; }
+
+/* ---------- Barras (fornecedor, cliente), projetos ---------- */
+
+.barras,
+.projetos { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.barras li,
+.projetos li { display: flex; flex-direction: column; gap: 6px; }
+.projetos li { gap: 4px; }
+.linhaDaBarra { display: flex; align-items: baseline; gap: 12px; color: #003333; font-size: 14px; line-height: 19px; }
+.linhaDaBarra span { flex: 1 1 auto; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.linhaDaBarra em { color: #596e6e; font-size: 13px; font-style: normal; font-weight: 400; }
+.linhaDaBarra b { min-width: 44px; font-weight: 600; text-align: right; }
+.linhaDaBarra b[data-negativo="true"] { color: #b42318; }
+.trilho { display: block; height: 7px; border-radius: 4px; background: #eaf6f5; overflow: hidden; }
+.trilho > span { display: block; height: 100%; border-radius: 4px; }
+.vazio { margin: 0; color: #596e6e; font-size: 14px; line-height: 19px; }
+
+/* ---------- Fluxo de caixa (colunas para cima e para baixo) ---------- */
+
+.fluxoDeCaixa { display: grid; align-items: stretch; column-gap: 10px; height: 190px; }
+.parDoFluxo { display: grid; grid-template-rows: 1fr 1fr auto; min-width: 0; }
+.metadeDeCima,
+.metadeDeBaixo { display: flex; justify-content: center; min-height: 0; }
+.metadeDeCima { align-items: flex-end; border-bottom: 1px solid #cadcdb; }
+.metadeDeBaixo { align-items: flex-start; }
+.metadeDeCima i,
+.metadeDeBaixo i { display: block; width: min(14px, 70%); min-height: 2px; }
+.metadeDeCima i { border-radius: 4px 4px 0 0; }
+.metadeDeBaixo i { border-radius: 0 0 4px 4px; }
+.parDoFluxo .rotuloDaColuna { padding-top: 6px; text-align: center; overflow: hidden; text-overflow: clip; }
+
+/* ---------- Contas em aberto por faixa ---------- */
+
+.faixas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.faixa { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
+.paresDaFaixa { display: flex; justify-content: center; gap: 8px; width: 100%; }
+.colunaDaFaixa { display: flex; flex: 0 1 40px; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.faixa .fila { max-width: 40px; height: 120px; border-radius: 10px; }
+.faixa .preenchimento { border-radius: 10px; }
+.faixa .valorDaColuna { font-size: 12px; }
+
+/* ---------- Linhas do comparativo ---------- */
+
+.linhas { display: flex; flex-direction: column; gap: 8px; }
+.linhas svg { display: block; width: 100%; height: 150px; }
+.mesesDaLinha { display: flex; justify-content: space-between; color: #596e6e; font-size: 12px; line-height: 16px; }
+.mesesDaLinha span { flex: 1 1 0; min-width: 0; text-align: center; }
+.chave { display: flex; gap: 16px; margin: 0; padding: 0; list-style: none; color: #596e6e; font-size: 12px; line-height: 16px; }
+.chave li { display: inline-flex; align-items: center; gap: 6px; }
+.chave i { width: 12px; height: 3px; border-radius: 2px; }
+
+@media (max-width: 768px) {
+  .colunas { column-gap: 8px; }
+  .fila { height: 64px; border-radius: 10px; }
+  .preenchimento { border-radius: 10px; }
+  .meioCirculo { flex-direction: column; align-items: stretch; gap: 20px; }
+  .arco { flex: none; width: 100%; max-width: 280px; margin-inline: auto; }
+  .faixas { gap: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .preenchimento { transition: none; } }

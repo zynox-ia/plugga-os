@@ -147,6 +147,9 @@ describe("código, semanas e textos", () => {
   it("texto de origem ou destino", () => {
     const base = { origem: null, destino: null, obra: null, cliente: null, area: null, pedido: null };
     expect(origemOuDestino({ ...base, tipo: "entrada", origem: "compra", pedido: { numero: 12 } })).toBe("Compra · PC-0012");
+    // A devolução de um projeto diz de qual voltou.
+    expect(origemOuDestino({ ...base, tipo: "entrada", origem: "devolucao", obra: { nome: "Subestação" } })).toBe("Devolução · Subestação");
+    expect(origemOuDestino({ ...base, tipo: "entrada", origem: "devolucao" })).toBe("Devolução");
     expect(origemOuDestino({ ...base, tipo: "saida", destino: "obra", obra: { nome: "Subestação" } })).toBe("Obra Subestação");
     expect(origemOuDestino({ ...base, tipo: "saida", destino: "interno", area: "Escritório" })).toBe("Interno · Escritório");
     expect(origemOuDestino({ ...base, tipo: "reserva", pedido: { numero: 3 } })).toBe("Reserva · PC-0003");

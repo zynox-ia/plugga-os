@@ -1,0 +1,649 @@
+/* ==========================================================================
+   CRM / 01E · Novo lead  — desktop 201:43883 · mobile 201:45076
+   CRM / 01F · Editar lead — desktop 318:257731 · mobile 318:257830
+   (arquivo Plugga OS — Design). Syne em tudo: 600 em título, rótulos e botões,
+   400 em texto e valores. Sem síntese de peso.
+   ========================================================================== */
+
+.dialogo:global(.modal) {
+  /* Tudo no modal é Syne (Figma). As variáveis legadas do globals (General Sans/Articulat) apontam para ela aqui dentro. */
+  --font-general-sans: var(--font-base);
+  --font-articulat: var(--font-base);
+  --font-roobert: var(--font-base);
+  /* O <dialog> modal do navegador limita a largura a 100% - 6px - 2em; no mobile isso tirava 6 px dos 358 do Figma. */
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 0;
+  border-radius: 28px;
+  color: #003333;
+  background: #ffffff;
+  box-shadow: 0 24px 64px rgba(0, 20, 20, 0.22);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+  overflow: hidden;
+}
+
+/* Aberto por cima da ficha do lead (Figma 03A, 319:286171): o fundo do pop-up é #001414 a 45 %. */
+.sobreFicha:global(.modal)::backdrop { background: rgba(0, 20, 20, 0.45); }
+
+.criar:global(.modal) { width: min(608px, calc(100vw - 32px)); }
+.editar:global(.modal) { width: min(560px, calc(100vw - 32px)); }
+
+/* Fundo do modal (Figma 201:43931): #001414 a 32 % com desfoque de fundo. */
+.dialogo:global(.modal)::backdrop {
+  background: rgba(0, 20, 20, 0.32);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.dialogo > :global(.modal-conteudo) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+}
+
+.dialogo :where(h2, p, label, strong, span, button, input) {
+  font-family: var(--font-base), sans-serif;
+  letter-spacing: normal;
+}
+
+.dialogo h2,
+.dialogo p { margin: 0; }
+
+.estrutura {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Alça da folha: só no mobile. */
+.estrutura::before { display: none; }
+
+.somenteLeitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Cabeçalho ---------- */
+
+.cabecalho {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 24px 18px;
+}
+
+.editar .cabecalho {
+  gap: 16px;
+  padding: 22px 24px 18px;
+}
+
+.icone {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  color: #007c5f;
+  background: #e3f5ef;
+}
+
+.titulos {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.editar .titulos { gap: 4px; }
+
+.titulos h2 {
+  overflow: hidden;
+  color: #003333;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 21.6px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editar .titulos h2 {
+  font-size: 24px;
+  line-height: 28.8px;
+}
+
+.titulos p {
+  color: #596e6e;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.4px;
+}
+
+.editar .titulos p {
+  font-size: 13px;
+  line-height: 15.6px;
+}
+
+.textoCurto { display: none; }
+
+.fechar {
+  display: grid;
+  flex: 0 0 32px;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 10px;
+  color: #003333;
+  background: rgba(255, 255, 255, 0.62);
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.editar .fechar {
+  flex-basis: 40px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+
+.fechar:hover { background: #eff9f9; }
+
+.fechar:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+/* ---------- Corpo ---------- */
+
+.corpo {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 0;
+  padding: 20px 24px 24px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.corpo::-webkit-scrollbar { display: none; }
+
+.editar .corpo {
+  gap: 16px;
+  padding: 4px 24px 24px;
+}
+
+.secao {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.editar .secao { gap: 16px; }
+
+.par {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.editar .par[data-par="funil"] { grid-template-columns: minmax(0, 1fr) 200px; }
+
+.divisor {
+  flex: 0 0 1px;
+  height: 1px;
+  background: #cadcdb;
+}
+
+.alerta {
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #b42318;
+  background: #fdecea;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.6px;
+}
+
+/* ---------- Campos ---------- */
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rotulo {
+  color: #003333;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* O rótulo do responsável tem entrelinha própria no Figma. */
+.rotuloCompacto { line-height: 16.8px; }
+
+.caixa,
+.gatilho {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 46px;
+  padding: 0 16px;
+  border: 1px solid #afc2c2;
+  border-radius: 12px;
+  color: #003333;
+  background: #ffffff;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.caixa:hover,
+.gatilho:hover:not(:disabled) { border-color: #8ca6a6; }
+
+.caixa:focus-within,
+.gatilho[data-state="open"] {
+  border-color: #00af88;
+  box-shadow: 0 0 0 3px rgba(0, 175, 136, 0.14);
+}
+
+.gatilho:focus-visible {
+  outline: 0;
+  border-color: #00af88;
+  box-shadow: 0 0 0 3px rgba(0, 175, 136, 0.14);
+}
+
+.caixa[data-invalido="true"],
+.gatilho[aria-invalid="true"] { border-color: #b42318; }
+
+.caixa[data-invalido="true"]:focus-within,
+.gatilho[aria-invalid="true"][data-state="open"] { box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.12); }
+
+.iconeDaCaixa,
+.seta {
+  display: grid;
+  flex: 0 0 20px;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: #596e6e;
+}
+
+.entrada {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: #003333;
+  background: transparent;
+  font: 400 14px/20px var(--font-base), sans-serif;
+  text-overflow: ellipsis;
+}
+
+.entrada::placeholder { color: #8ca6a6; opacity: 1; }
+
+.gatilho {
+  font: 400 14px/20px var(--font-base), sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gatilho:disabled {
+  background: #f6fbfb;
+  cursor: not-allowed;
+}
+
+.valor {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: #003333;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vazio {
+  flex: 1 1 0;
+  color: #8ca6a6;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+.erro {
+  color: #b42318;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+/* Responsável da equipe (caixa de 52 px com avatar) */
+
+.gatilhoPessoa {
+  height: 52px;
+  padding: 0 16px 0 8px;
+}
+
+.pessoa {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.avatar {
+  display: grid;
+  flex: 0 0 36px;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  color: #003333;
+  background: #eff9f9;
+}
+
+.pessoaTexto {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.dialogo .pessoaNome {
+  overflow: hidden;
+  color: #003333;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 16.8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pessoaEmail {
+  overflow: hidden;
+  color: #596e6e;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Aviso da empresa */
+
+.aviso {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #596e6e;
+  background: #eff9f9;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.6px;
+}
+
+.aviso svg { flex: 0 0 16px; }
+
+.aviso strong {
+  color: #003333;
+  font-weight: 600;
+}
+
+/* ---------- Lista dos campos que abrem (dentro do <dialog>) ---------- */
+
+.menu {
+  z-index: 100;
+  box-sizing: border-box;
+  /* Pelo menos a largura do campo; cresce até 340 px para o nome da etapa não quebrar em duas linhas. */
+  width: max-content;
+  min-width: var(--radix-select-trigger-width);
+  max-width: min(340px, calc(100vw - 24px));
+  max-height: min(280px, var(--radix-select-content-available-height));
+  overflow: hidden;
+  border: 1px solid #cadcdb;
+  border-radius: 14px;
+  color: #003333;
+  background: #ffffff;
+  box-shadow: 0 12px 24px rgba(0, 20, 20, 0.14);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+}
+
+.menuLista {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+}
+
+.menuVazio {
+  padding: 8px 10px;
+  color: #596e6e;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.6px;
+}
+
+.opcao {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  color: #003333;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.6px;
+  outline: 0;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 140ms ease;
+}
+
+.opcaoPessoa { padding: 6px 10px; }
+
+.opcao[data-highlighted] { background: rgba(0, 175, 136, 0.08); }
+.opcao[data-state="checked"] { background: #eff9f9; }
+.opcao[data-state="checked"][data-highlighted] { background: rgba(0, 175, 136, 0.08); }
+
+.opcaoIcone {
+  display: grid;
+  flex: 0 0 18px;
+  place-items: center;
+  color: #596e6e;
+}
+
+.opcaoTexto {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.opcaoMarca {
+  display: grid;
+  flex: 0 0 16px;
+  place-items: center;
+  margin-left: auto;
+  color: #00af88;
+}
+
+/* ---------- Rodapé ---------- */
+
+.rodape {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px 20px;
+}
+
+.cancelar {
+  height: 36px;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  color: #007c5f;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.cancelar:hover { background: #eff9f9; }
+
+.cancelar:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+.salvar {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  color: #ffffff;
+  background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%);
+  box-shadow: 0 4px 12px rgba(0, 20, 20, 0.1);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: box-shadow 200ms ease;
+}
+
+/* Hover escurece o próprio degradê. */
+.salvar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #003333 0%, #00af88 100%);
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+.salvar:hover:not(:disabled)::before { opacity: 1; }
+.salvar:hover:not(:disabled) { box-shadow: 0 6px 16px rgba(0, 20, 20, 0.16); }
+.salvar:disabled { opacity: 0.5; cursor: not-allowed; }
+.salvar[aria-busy="true"] { cursor: progress; }
+
+.salvar:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+/* ---------- Mobile (201:45076 / 318:257830): folha com alça, campos empilhados ---------- */
+
+@media (max-width: 640px) {
+  .criar:global(.modal),
+  .editar:global(.modal) {
+    width: calc(100vw - 32px);
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.96);
+  }
+
+  .dialogo:global(.modal)::backdrop { background: rgba(0, 20, 20, 0.36); }
+
+  .estrutura::before {
+    content: "";
+    display: block;
+    flex: 0 0 4px;
+    width: 40px;
+    margin: 10px auto 4px;
+    border-radius: 2px;
+    background: #cadcdb;
+  }
+
+  .cabecalho,
+  .editar .cabecalho {
+    gap: 14px;
+    padding: 8px 16px 14px;
+  }
+
+  .editar .titulos { gap: 2px; }
+
+  .titulos h2,
+  .editar .titulos h2 {
+    font-size: 18px;
+    line-height: 21.6px;
+  }
+
+  .titulos p,
+  .editar .titulos p {
+    font-size: 12px;
+    line-height: 14.4px;
+  }
+
+  .textoLongo { display: none; }
+  .textoCurto { display: inline; }
+
+  .editar .fechar {
+    flex-basis: 32px;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
+
+  .corpo,
+  .editar .corpo {
+    gap: 20px;
+    padding: 18px 16px 20px;
+  }
+
+  .editar .secao { gap: 14px; }
+
+  .par,
+  .editar .par[data-par="funil"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .rodape {
+    padding: 12px 16px 16px;
+  }
+
+  .salvar {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}

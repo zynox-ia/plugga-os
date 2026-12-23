@@ -1,0 +1,89 @@
+/* ==========================================================================
+   Financeiro · Centro de custo — Detalhes do projeto: a casca da janela (Figma 06E a 06J: modal 1040 no desktop, 358 no celular).
+   Topo em degradê (cabecalho-do-projeto), faixa de 5 abas, corpo rolável. Altura fixa em todas as abas (as listas rolam por dentro).
+   Syne 600 em abas, 400 em texto; o mesmo padrão da ficha do cliente no CRM.
+   ========================================================================== */
+
+.dialogo:global(.modal) {
+  --font-general-sans: var(--font-base);
+  --font-articulat: var(--font-base);
+  --font-roobert: var(--font-base);
+  width: min(1040px, calc(100vw - 40px));
+  max-width: none;
+  height: min(680px, calc(100dvh - 40px));
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 28px;
+  color: #003333;
+  background: #ffffff;
+  box-shadow: 0 32px 40px rgba(0, 20, 20, 0.3);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+.dialogo:global(.modal)::backdrop { background: rgba(0, 20, 20, 0.32); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+
+.dialogo > :global(.modal-conteudo) { display: flex; flex-direction: column; height: 100%; max-height: none; padding: 0; overflow: hidden; }
+
+:where(.dialogo) :where(h1, h2, h3, h4, p, label, legend, strong, span, button, input, textarea, select, li, small, dt, dd, b) { font-family: inherit; letter-spacing: normal; }
+:where(.dialogo) :where(h2, h3, p) { margin: 0; }
+.dialogo :global(.sr-only) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* ---------- Faixa de abas (386:374171: 1040 × 50, recuo 24, 5 abas iguais) ---------- */
+
+.abas { display: flex; flex: 0 0 auto; padding: 0 24px; border-bottom: 1px solid #cadcdb; }
+.seletor { display: contents; }
+
+.aba { display: flex; flex: 1 1 0; align-items: center; justify-content: center; gap: 8px; min-width: 0; padding: 14px 0; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: #596e6e; background: transparent; font: 600 14px/18.9px var(--font-base), sans-serif; font-synthesis: none; white-space: nowrap; cursor: pointer; transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease; }
+.aba svg { flex: 0 0 16px; }
+.aba:hover:not([aria-selected="true"]) { color: #003333; background: rgba(0, 175, 136, 0.05); }
+.aba[aria-selected="true"] { border-bottom-color: #00af88; color: #003333; }
+.aba:focus-visible { outline: 2px solid #007c5f; outline-offset: -4px; border-radius: 8px; }
+
+/* ---------- Corpo ---------- */
+
+.palco { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.corpo { display: flex; flex: 1 1 auto; flex-direction: column; gap: 16px; min-height: 0; padding: 24px; overflow-y: auto; }
+.corpo:focus { outline: 0; }
+.corpo > * { flex: 0 0 auto; }
+
+.aviso { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid #b4e4d2; border-radius: 12px; color: #03654d; background: #edfaf5; font-size: 13px; font-weight: 400; line-height: 17.55px; }
+.aviso[data-tom="erro"] { border-color: #f6c9c4; color: #b42318; background: #fdecea; }
+.aviso button { padding: 4px; border: 0; border-radius: 6px; color: inherit; background: transparent; line-height: 0; cursor: pointer; }
+.aviso button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+
+/* ---------- Carregando e erro ---------- */
+
+.espera { display: flex; flex: 1 1 auto; flex-direction: column; gap: 16px; padding: 24px; }
+.bloco { border-radius: 18px; background: linear-gradient(90deg, #eff9f9 0%, #e0f1f0 50%, #eff9f9 100%); background-size: 200% 100%; animation: brilho 1.4s ease-in-out infinite; }
+@keyframes brilho { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+.erro { display: flex; flex: 1 1 auto; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 32px 24px; text-align: center; }
+.erro strong { color: #003333; font-size: 16px; font-weight: 600; line-height: 21.6px; }
+.erro p { max-width: 420px; color: #596e6e; font-size: 14px; font-weight: 400; line-height: 18.9px; }
+.erro button { margin-top: 8px; padding: 0 18px; height: 40px; border: 1px solid #cadcdb; border-radius: 12px; color: #003333; background: #ffffff; font: 600 14px/18.9px var(--font-base), sans-serif; cursor: pointer; }
+.erro button:hover { background: #eff9f9; }
+.erro button:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* ---------- Celular (a folha de 358; as abas viram o seletor segmentado só com ícones) ---------- */
+
+@media (max-width: 768px) {
+  .dialogo:global(.modal) { width: min(358px, calc(100vw - 32px)); height: calc(100dvh - 72px); margin: 56px auto auto; border-radius: 24px; }
+
+  .abas { padding: 16px 16px 0; border-bottom: 0; }
+  .seletor { display: flex; flex: 1 1 auto; justify-content: space-between; gap: 4px; padding: 4px; border: 1px solid #cadcdb; border-radius: 12px; background: #eaf6f5; }
+  .aba { flex: 0 0 auto; gap: 6px; margin: 0; padding: 6px 12px; border: 0; border-radius: 8px; line-height: 20px; }
+  .aba span { display: none; }
+  .aba[aria-selected="true"] { color: #003333; background: #ffffff; box-shadow: inset 0 0 0 1px #cadcdb, 0 1px 3px rgba(0, 20, 20, 0.1); }
+  .aba[aria-selected="true"] span { display: inline; }
+  .aba svg { width: 16px; height: 16px; flex-basis: 16px; }
+  .aba:hover:not([aria-selected="true"]) { background: rgba(255, 255, 255, 0.6); }
+
+  .corpo { padding: 16px; }
+  .espera { padding: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .aba { transition: none; } .bloco { animation: none; } }

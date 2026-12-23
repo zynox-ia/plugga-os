@@ -2,14 +2,20 @@ import {
   acoesDoLancamento,
   alcancaDepartamento,
   alcancaTela,
+  podeNoRecurso,
   colunaDaEtapa,
   etapasLiquidadas,
   type Acesso,
   type AcaoDoLancamento,
+  type CobrancasDoCliente,
+  type ColunaDoQuadroDeLancamentos,
   type ColunaDoQuadroFinanceiro,
+  type DiferencaDaCorrecao,
+  type DiferencaDoRecebimento,
   type EtapaDeLancamento,
   type FormaDoLancamento,
   type NomeDaAcaoDoLancamento,
+  type OrdemDaListaDeLancamentos,
   type OrigemDoLancamento,
   type SituacaoDoFiltroFinanceiro,
   type TipoDeLancamento,
@@ -32,6 +38,8 @@ export type PapelNoFinanceiro = {
   entradas: boolean;
   /** Gerente do Financeiro, Admin ou Desenvolvedor: aprova. */
   gerente: boolean;
+  /** Os tipos que a pessoa vê e não mexe. */
+  soLe?: readonly TipoDeLancamento[];
 };
 
 /**
@@ -44,7 +52,10 @@ export const pagoSemAprovacao = (l: { tipo: TipoDeLancamento; origem: string }):
 
 export function papelNoFinanceiro(acesso: Acesso | undefined): PapelNoFinanceiro {
   if (!acesso) return { saidas: false, entradas: false, gerente: false };
+  const soLe = ([["saida", "financeiro.pagar"], ["entrada", "financeiro.receber"]] as const)
+    .filter(([, tela]) => alcancaTela(acesso, tela) && !podeNoRecurso(acesso, tela, "editar")).map(([tipo]) => tipo);
   return {
+    ...(soLe.length > 0 ? { soLe } : {}),
     saidas: alcancaTela(acesso, "financeiro.pagar"),
     entradas: alcancaTela(acesso, "financeiro.receber"),
     gerente: acesso.plataforma !== null || alcancaDepartamento(acesso, "financeiro", "gerente"),
@@ -53,6 +64,10 @@ export function papelNoFinanceiro(acesso: Acesso | undefined): PapelNoFinanceiro
 
 export const alcancaTipo = (papel: PapelNoFinanceiro, tipo: TipoDeLancamento): boolean =>
   tipo === "saida" ? papel.saidas : papel.entradas;
+
+/** Além de ver, mexe: quem só lê o tipo não executa, edita nem classifica. */
+export const operaTipo = (papel: PapelNoFinanceiro, tipo: TipoDeLancamento): boolean =>
+  alcancaTipo(papel, tipo) && !papel.soLe?.includes(tipo);
 
 /** Os tipos que a pessoa vê nos Lançamentos, já cruzados com o filtro Tipo. */
 export function tiposVisiveis(papel: PapelNoFinanceiro, filtro: "todos" | TipoDeLancamento): TipoDeLancamento[] {
@@ -67,6 +82,8 @@ export type EstadoDoLancamento = {
   etapa: EtapaDeLancamento;
   canceladoEm: Date | null;
   vencimento: Date;
+  /** Quantas baixas a cobrança tem: ativas, registradas (com as estornadas), as que ainda se estornam e os recebimentos ativos. Sem ela, nenhuma. */
+  contagemDeBaixas?: { ativas: number; registradas: number; estornaveis: number; recebimentos: number };
 };
 
 export const estaLiquidado = (etapa: EtapaDeLancamento): boolean => etapasLiquidadas.includes(etapa);
@@ -89,6 +106,21 @@ export function prazoDoLancamento(l: EstadoDoLancamento, agora: Date): Prazo | n
   if (!emAberto(l)) return null;
   const dias = diasParaVencer(l.vencimento, agora);
   return { situacao: dias < 0 ? "vencido" : dias === 0 ? "vence_hoje" : "no_prazo", dias };
+}
+
+/**
+ * Cobranças do cliente em aberto (já sem as liquidadas e as canceladas, que o banco filtra) e, entre
+ * elas, as vencidas: vencimento antes do dia de hoje em Manaus. O `valor` de cada uma é o saldo; soma em
+ * centavos inteiros, e volta com 2 casas.
+ */
+export function resumirCobrancasDoCliente(linhas: Array<{ valor: string; vencimento: Date }>, agora: Date): CobrancasDoCliente {
+  const hoje = inicioDoDiaEmManaus(diaEmManaus(agora)).getTime();
+  const vencidas = linhas.filter((l) => l.vencimento.getTime() < hoje);
+  const total = (itens: Array<{ valor: string }>) => deCentavos(itens.reduce((soma, l) => soma + emCentavos(l.valor), 0));
+  return {
+    emAberto: { valor: total(linhas), quantidade: linhas.length },
+    vencidas: { valor: total(vencidas), quantidade: vencidas.length },
+  };
 }
 
 /** "Em cobrança": entrada enviada e vencida. Não é etapa. */
@@ -149,6 +181,9 @@ export const SEM_ANEXOS: AnexosAtuais = { comprovante: false, boleto: false, bol
 
 export type Recusa = { codigo: "CONFLITO_ESTADO" | "REQUISICAO_INVALIDA"; mensagem: string; campo?: string };
 
+/** O que se grava quando a receita ou a despesa é cancelada sem motivo (a recusa da despesa, na janela própria, leva o motivo digitado). */
+export const MOTIVO_DA_RECEITA_CANCELADA_SEM_MOTIVO = "Cancelada sem motivo informado.";
+
 /** O que a ação "registrar NF" diz da nota (PLU-361); o que falta (emissão, valor, modelo) a ficha completa com o lançamento. */
 export type NfDaAcao = {
   numero: string;
@@ -168,7 +203,10 @@ export type Plano =
   | { tipo: "registrar_envio"; etapa: "enviada"; canal: string }
   | { tipo: "registrar_cobranca"; canal: string; nota: string | null }
   | { tipo: "registrar_pagamento"; etapa: "paga"; forma: FormaDoLancamento; contaCorrenteId: string; pagoEm: string }
-  | { tipo: "registrar_recebimento"; etapa: "recebida"; contaCorrenteId: string; recebidoEm: string; valor: string };
+  | { tipo: "registrar_recebimento"; contaCorrenteId: string; recebidoEm: string; valor: string; diferenca?: DiferencaDoRecebimento; saldoEsperado?: string }
+  | { tipo: "corrigir_recebimento"; valor: string; motivo: string; baixaId?: string; diferenca?: DiferencaDaCorrecao; saldoEsperado?: string }
+  | { tipo: "quitar_restante"; diferenca: Extract<AcaoDoLancamento, { acao: "quitar_restante" }>["diferenca"]; saldoEsperado: string }
+  | { tipo: "estornar_baixa"; baixaId: string; motivo: string };
 
 const conflito = (mensagem: string, campo?: string): Recusa => ({ codigo: "CONFLITO_ESTADO", mensagem, ...(campo ? { campo } : {}) });
 const soEntrada = (l: EstadoDoLancamento) => (l.tipo === "entrada" ? null : conflito("Só a cobrança tem esta etapa."));
@@ -187,12 +225,38 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
       if (l.etapa !== "aberta") return conflito("A conta já foi aprovada.");
       return { tipo: "aprovar", etapa: "aprovada" };
     case "cancelar":
+    case "recusar": {
+      // Recusar é da despesa: faz o mesmo que cancelá-la, mas o motivo é obrigatório (travado aqui e no contrato; a janela "Recusar despesa" o pede).
+      if (acao.acao === "recusar" && l.tipo !== "saida") return conflito("Só conta a pagar se recusa.");
       if (estaLiquidado(l.etapa)) return conflito(l.tipo === "saida" ? "Conta já paga não se cancela." : "Cobrança já recebida não se cancela.");
-      return { tipo: "cancelar", motivo: acao.motivo };
+      if ((l.contagemDeBaixas?.ativas ?? 0) > 0) {
+        return conflito((l.contagemDeBaixas?.recebimentos ?? 0) > 0
+          ? "Esta cobrança já recebeu uma parte: estorne o recebimento antes de cancelar."
+          : "Esta cobrança tem um desconto ou imposto retido: estorne antes de cancelar.");
+      }
+      // Recusar é decidir antes de aprovar. Se outra pessoa (ou outra aba) já aprovou, avisa em vez de cancelar por baixo; cancelar a aprovada é da gerência.
+      if (acao.acao === "recusar" && l.etapa !== "aberta") return conflito("Esta despesa já foi aprovada: atualize a página antes de decidir.");
+      const motivo = acao.motivo?.trim();
+      if (acao.acao === "recusar" && !motivo) return { codigo: "REQUISICAO_INVALIDA", mensagem: "Informe o motivo da recusa.", campo: "motivo" };
+      // No cancelar o motivo é opcional nos dois tipos: o banco acopla cancelamento e motivo, e sem ele vale o texto padrão (cancelar a
+      // receita e a despesa pelo Centro de custo não pergunta).
+      return { tipo: "cancelar", motivo: motivo || MOTIVO_DA_RECEITA_CANCELADA_SEM_MOTIVO };
+    }
     case "corrigir_valor":
       // O liquidado e ainda não conciliado se corrige (o "Valor diferente" da Conciliação: juros,
       // multa ou desconto). Depois de conciliado, o par com o extrato vem antes: desfaz primeiro.
       if (l.etapa === "conciliada") return conflito("Depois de conciliado, o valor não se corrige: desfaça a conciliação primeiro.");
+      // Na cobrança recebida (ou com o recebimento escolhido) corrige-se o que entrou; o que a diferença é, a regra das baixas decide.
+      if (l.tipo === "entrada" && (acao.baixaId !== undefined || l.etapa === "recebida")) {
+        return {
+          tipo: "corrigir_recebimento", valor: acao.valor, motivo: acao.motivo,
+          ...(acao.baixaId === undefined ? {} : { baixaId: acao.baixaId }), ...(acao.diferenca === undefined ? {} : { diferenca: acao.diferenca }),
+          ...(acao.saldoEsperado === undefined ? {} : { saldoEsperado: acao.saldoEsperado }),
+        };
+      }
+      if (acao.baixaId !== undefined || acao.diferenca !== undefined) {
+        return { codigo: "REQUISICAO_INVALIDA", mensagem: "A diferença só existe na correção de um recebimento.", campo: "diferenca" };
+      }
       // Decisão (a) do Coordenador: depois do boleto, o boleto com o valor antigo não
       // serve; corrigir exige anexar o boleto novo antes (o antigo fica substituído).
       if (l.tipo === "entrada" && (l.etapa === "boleto_gerado" || l.etapa === "enviada") && !anexos.boletoNovo) {
@@ -219,25 +283,50 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
       if (!anexos.comprovante) return conflito("Anexe o comprovante antes de pagar.", "comprovante");
       return { tipo: "registrar_pagamento", etapa: "paga", forma: acao.forma, contaCorrenteId: acao.contaCorrenteId, pagoEm: acao.pagoEm };
     case "registrar_recebimento":
-      return soEntrada(l) ?? etapaExigida(l, ["boleto_gerado", "enviada"], "A cobrança recebe-se depois do boleto.")
+      // A que já teve baixa (nasceu recebida em parte, ou foi reaberta por um estorno) recebe em qualquer etapa em aberto.
+      if (l.tipo === "entrada" && estaLiquidado(l.etapa)) return conflito("A cobrança já foi recebida.");
+      return soEntrada(l) ?? ((l.contagemDeBaixas?.registradas ?? 0) > 0 ? null : etapaExigida(l, ["boleto_gerado", "enviada"], "A cobrança recebe-se depois do boleto."))
         ?? (acao.recebidoEm > hoje
           ? { codigo: "REQUISICAO_INVALIDA", mensagem: "O dia do recebimento não pode ser futuro.", campo: "recebidoEm" }
-          : { tipo: "registrar_recebimento", etapa: "recebida", contaCorrenteId: acao.contaCorrenteId, recebidoEm: acao.recebidoEm, valor: acao.valor });
+          : {
+              tipo: "registrar_recebimento", contaCorrenteId: acao.contaCorrenteId, recebidoEm: acao.recebidoEm, valor: acao.valor,
+              ...(acao.diferenca === undefined ? {} : { diferenca: acao.diferenca }), ...(acao.saldoEsperado === undefined ? {} : { saldoEsperado: acao.saldoEsperado }),
+            });
+    case "quitar_restante":
+      // Perdoar o resto é de quem já recebeu uma parte; sem dinheiro nenhum, a cobrança se cancela.
+      if (l.tipo === "entrada" && estaLiquidado(l.etapa)) return conflito("A cobrança já foi recebida.");
+      return soEntrada(l) ?? ((l.contagemDeBaixas?.recebimentos ?? 0) > 0
+        ? { tipo: "quitar_restante", diferenca: acao.diferenca, saldoEsperado: acao.saldoEsperado }
+        : conflito((l.contagemDeBaixas?.ativas ?? 0) > 0
+          ? "Esta cobrança não tem recebimento: estorne o desconto ou o imposto retido e cancele."
+          : "Esta cobrança não tem recebimento: para desistir dela, cancele."));
+    case "estornar_baixa":
+      return soEntrada(l) ?? ((l.contagemDeBaixas?.estornaveis ?? 0) > 0
+        ? { tipo: "estornar_baixa", baixaId: acao.baixaId, motivo: acao.motivo }
+        : conflito((l.contagemDeBaixas?.ativas ?? 0) > 0 ? "O recebimento está conciliado com o extrato: desfaça a conciliação primeiro." : "Esta cobrança não tem recebimento a estornar."));
   }
+}
+
+/** O comprovante que sobe para pagar ou receber não entra na conta já liquidada: trocaria o de quem pagou. */
+export function problemaDoComprovanteDaBaixa(etapa: EtapaDeLancamento, paraBaixa: "pagamento" | "recebimento"): Recusa | null {
+  if (!estaLiquidado(etapa)) return null;
+  return { codigo: "CONFLITO_ESTADO", mensagem: `${paraBaixa === "pagamento" ? "A conta já foi paga" : "A cobrança já foi recebida"}. O comprovante não foi enviado.` };
 }
 
 /**
  * Acesso por ação. Aprovar é da Gerente do Financeiro (F2). Cancelar ou corrigir o
  * valor da saída já aprovada também, porque mexe numa aprovação dela; corrigir o valor
- * do que já foi pago ou recebido também, nos dois tipos. O resto basta alcançar o tipo
+ * do que já foi pago ou recebido também, nos dois tipos, e estornar uma baixa. O resto basta alcançar o tipo
  * (pagar e receber são de qualquer membro).
  */
 export function podeExecutar(papel: PapelNoFinanceiro, l: Pick<EstadoDoLancamento, "tipo" | "etapa">, acao: NomeDaAcaoDoLancamento): boolean {
-  if (!alcancaTipo(papel, l.tipo)) return false;
+  if (!operaTipo(papel, l.tipo)) return false;
   switch (acao) {
     case "aprovar":
+    case "estornar_baixa":
       return papel.gerente;
     case "cancelar":
+    case "recusar":
       return l.tipo === "saida" && l.etapa !== "aberta" ? papel.gerente : true;
     case "corrigir_valor":
       return (l.tipo === "saida" && l.etapa !== "aberta") || estaLiquidado(l.etapa) ? papel.gerente : true;
@@ -251,13 +340,16 @@ function exemploDe(acao: NomeDaAcaoDoLancamento, agora: Date): AcaoDoLancamento 
   const ontem = diaEmManaus(new Date(agora.getTime() - 86_400_000));
   const id = "00000000-0000-0000-0000-000000000000";
   switch (acao) {
-    case "cancelar": return { acao, motivo: "x" };
+    case "cancelar":
+    case "recusar": return { acao, motivo: "x" };
     case "corrigir_valor": return { acao, valor: "1.00", motivo: "x" };
     case "registrar_nf": return { acao, numero: "1" };
     case "registrar_envio": return { acao, canal: "x" };
     case "registrar_cobranca": return { acao, canal: "x", nota: null };
     case "registrar_pagamento": return { acao, forma: "pix", contaCorrenteId: id, pagoEm: ontem };
     case "registrar_recebimento": return { acao, contaCorrenteId: id, recebidoEm: ontem, valor: "1.00" };
+    case "quitar_restante": return { acao, diferenca: { tipo: "desconto", motivo: "x" }, saldoEsperado: "1.00" };
+    case "estornar_baixa": return { acao, baixaId: id, motivo: "x" };
     default: return { acao } as AcaoDoLancamento;
   }
 }
@@ -304,7 +396,7 @@ export function pendenciasDoLancamento(
 }
 
 /** Editar vale antes de liquidar e fora do cancelado, para quem alcança o tipo. */
-export const podeEditar = (l: EstadoDoLancamento, papel: PapelNoFinanceiro): boolean => alcancaTipo(papel, l.tipo) && emAberto(l);
+export const podeEditar = (l: EstadoDoLancamento, papel: PapelNoFinanceiro): boolean => operaTipo(papel, l.tipo) && emAberto(l);
 
 /**
  * O que a aprovação da Gerente cobre (F2): para quem e de onde sai o dinheiro, e
@@ -320,7 +412,7 @@ export type ProblemaDaEdicao = { codigo: "CONFLITO_ESTADO" | "REQUISICAO_INVALID
  * na conta da compra ele vem do pedido e na transferência entre contas não existe.
  */
 export const podeEditarProjeto = (l: EstadoDoLancamento & { origem: OrigemDoLancamento }, papel: PapelNoFinanceiro): boolean =>
-  alcancaTipo(papel, l.tipo) && l.canceladoEm === null && l.origem !== "pedido_de_compra" && l.origem !== "transferencia";
+  operaTipo(papel, l.tipo) && l.canceladoEm === null && l.origem !== "pedido_de_compra" && l.origem !== "transferencia";
 
 /** Por que a edição não pode, ou nulo. `campos` são os nomes dos campos enviados. */
 export function problemaDaEdicao(
@@ -420,3 +512,176 @@ export function fimDoMesEmManaus(agora: Date): string {
 
 /** Primeiro dia do mês de `agora` em Manaus, "aaaa-mm-dd". */
 export const inicioDoMesEmManaus = (agora: Date): string => `${diaEmManaus(agora).slice(0, 7)}-01`;
+
+// ---------------------------------------------------------------- caixa dia a dia (Visão geral)
+
+/** Um dia somado: o valor em aberto que vence nele (`dia` "aaaa-mm-dd"), por tipo. */
+export type VencimentoSomado = { tipo: TipoDeLancamento; dia: string; valor: string };
+
+const emCentavos = (valor: string): number => {
+  const negativo = valor.trim().startsWith("-");
+  const [inteiro = "0", fracao = "0"] = valor.trim().replace("-", "").split(".");
+  const total = Number(inteiro) * 100 + Number(fracao.padEnd(2, "0").slice(0, 2));
+  return negativo ? -total : total;
+};
+const deCentavos = (total: number): string => `${total < 0 ? "-" : ""}${Math.trunc(Math.abs(total) / 100)}.${String(Math.abs(total) % 100).padStart(2, "0")}`;
+
+/** Os dias de `de` a `ate`, inclusive, "aaaa-mm-dd". */
+export function diasEntre(de: string, ate: string): string[] {
+  const [ano, mes, d] = de.split("-").map(Number) as [number, number, number];
+  const dias: string[] = [];
+  for (let n = 0; ; n += 1) {
+    const data = new Date(Date.UTC(ano, mes - 1, d + n)).toISOString().slice(0, 10);
+    if (data > ate) return dias;
+    dias.push(data);
+  }
+}
+
+/**
+ * Monta o "Caixa dia a dia": um ponto para os vencidos (antes de `hoje`), um para `hoje` e um por dia até `ate`.
+ * O saldo de cada ponto é `saldoHoje` mais as entradas menos as saídas até ele (os vencidos entram no primeiro);
+ * só existe para quem alcança os dois tipos, e o último ponto fecha igual ao saldo projetado do resumo.
+ */
+export function montarCaixaDiaADia(
+  somas: readonly VencimentoSomado[],
+  { hoje, ate, saldoHoje, saidas, entradas }: { hoje: string; ate: string; saldoHoje: string | null; saidas: boolean; entradas: boolean },
+): { dias: { dia: string | null; entradas: string | null; saidas: string | null; saldo: string | null }[] } {
+  const pontos: (string | null)[] = [null, ...diasEntre(hoje, ate)];
+  const total = (tipo: TipoDeLancamento, ponto: string | null) =>
+    somas.filter((s) => s.tipo === tipo && (ponto === null ? s.dia < hoje : s.dia === ponto)).reduce((t, s) => t + emCentavos(s.valor), 0);
+  let saldo = saldoHoje === null ? 0 : emCentavos(saldoHoje);
+  return {
+    dias: pontos.map((ponto) => {
+      const entrou = entradas ? total("entrada", ponto) : 0;
+      const saiu = saidas ? total("saida", ponto) : 0;
+      saldo += entrou - saiu;
+      return {
+        dia: ponto,
+        entradas: entradas ? deCentavos(entrou) : null,
+        saidas: saidas ? deCentavos(saiu) : null,
+        saldo: entradas && saidas ? deCentavos(saldo) : null,
+      };
+    }),
+  };
+}
+
+// ---------------------------------------------------------------- lançamento que nasce já pago (Novo lançamento)
+
+export type PlanoDaCriacao = { jaLiquidado: boolean } | { codigo: "ACESSO_NEGADO" | "REQUISICAO_INVALIDA"; mensagem: string; campo?: string };
+
+/**
+ * O "Pago" do Novo lançamento (decisão do André, 21/12/2026): na despesa, cria e já registra o pagamento de hoje, com o comprovante
+ * no mesmo envio e só para quem aprova e paga (a Gerente do Financeiro); na receita, é o recebimento total de hoje, com a mesma
+ * permissão do registro de recebimento e a conta onde entrou. "Pendente" não pede nada. Vale na API, não só na tela.
+ */
+export function planejarCriacao(
+  tipo: TipoDeLancamento,
+  papel: PapelNoFinanceiro,
+  c: { status?: "pendente" | "pago" | undefined; temComprovante: boolean; contaCorrenteId?: string | null | undefined },
+): PlanoDaCriacao {
+  if (c.status !== "pago") return { jaLiquidado: false };
+  if (tipo === "saida") {
+    if (!papel.saidas || !papel.gerente) return { codigo: "ACESSO_NEGADO", mensagem: "Só a Gerente do Financeiro cria a despesa já paga: ela aprova e paga." };
+    if (!c.temComprovante) return { codigo: "REQUISICAO_INVALIDA", mensagem: "Anexe o comprovante: sem ele a despesa não nasce paga.", campo: "arquivo" };
+    return { jaLiquidado: true };
+  }
+  if (!podeExecutar(papel, { tipo: "entrada", etapa: "enviada" }, "registrar_recebimento")) return { codigo: "ACESSO_NEGADO", mensagem: "Registrar o recebimento é de quem tem a tela Contas a receber." };
+  if (!c.contaCorrenteId) return { codigo: "REQUISICAO_INVALIDA", mensagem: "Escolha o banco onde o dinheiro entrou.", campo: "contaCorrenteId" };
+  return { jaLiquidado: true };
+}
+
+// ---------------------------------------------------------------- lista: coluna do quadro, ordem por status e motivos de recusa
+
+/**
+ * A coluna do Quadro de Lançamentos (Figma 02C) em que o lançamento cai: a despesa na etapa aberta espera a Gerente; o que está em aberto
+ * é a despesa aprovada e a receita de qualquer etapa antes do recebimento; pago é o pago ou recebido ainda não conciliado. O cancelado e a
+ * transferência entre contas não entram no quadro. O mesmo recorte, em SQL, é `ondeDaColunaDoQuadro` (prisma-financeiro.repository).
+ */
+export function colunaDoQuadroDeLancamentos(l: { tipo: TipoDeLancamento; etapa: EtapaDeLancamento }): ColunaDoQuadroDeLancamentos {
+  if (l.etapa === "conciliada") return "conciliado";
+  if (l.etapa === "paga" || l.etapa === "recebida") return "pago";
+  if (l.tipo === "saida") return l.etapa === "aberta" ? "para_aprovar" : "em_aberto";
+  return "em_aberto";
+}
+
+/**
+ * O Status que a lista mostra na linha, na ordem em que a coluna ordena (crescente): em atraso, para aprovar, pendente (o resto do
+ * aberto), pago ou recebido, conciliado e cancelado. O cancelado vem por último qualquer que seja a etapa em que parou.
+ */
+export type StatusDaLinha = "atraso" | "para_aprovar" | "pendente" | "pago" | "conciliado" | "cancelado";
+export const statusDaLinhaEmOrdem: readonly StatusDaLinha[] = ["atraso", "para_aprovar", "pendente", "pago", "conciliado", "cancelado"];
+
+export function statusDaLinha(l: EstadoDoLancamento, agora: Date): StatusDaLinha {
+  if (l.canceladoEm !== null) return "cancelado";
+  if (l.etapa === "conciliada") return "conciliado";
+  if (estaLiquidado(l.etapa)) return "pago";
+  if (diasParaVencer(l.vencimento, agora) < 0) return "atraso";
+  return l.tipo === "saida" && l.etapa === "aberta" ? "para_aprovar" : "pendente";
+}
+
+/** O que a ordenação em memória precisa de cada lançamento do filtro (o `valor` com 2 casas, como a API o devolve). */
+export type LinhaParaOrdenar = EstadoDoLancamento & { id: string; createdAt: Date; valor: string; favorecido: string; responsavel: string | null };
+
+const comparaNomes = new Intl.Collator("pt-BR", { sensitivity: "base", numeric: true }).compare;
+const comparaNumeros = (a: number, b: number) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * Os ids na ordem pedida pelo cabeçalho da coluna. `lancamento` ordena pelo texto que a linha mostra em cima (a descrição da despesa, o cliente da receita ou a outra conta da
+ * transferência); `valor`, pelo valor do lançamento (sempre positivo: a lista é que mostra o sinal); `status`, pela ordem de
+ * `statusDaLinhaEmOrdem`; `responsavel`, pelo nome, e quem não tem responsável fica sempre no fim. O desempate é estável e não depende
+ * da direção: vencimento, criação e id.
+ */
+export function ordenarLancamentos(linhas: readonly LinhaParaOrdenar[], ordem: OrdemDaListaDeLancamentos, direcao: "asc" | "desc", agora: Date): string[] {
+  const sentido = direcao === "desc" ? -1 : 1;
+  const comparar = (a: LinhaParaOrdenar, b: LinhaParaOrdenar): number => {
+    let principal = 0;
+    switch (ordem) {
+      case "lancamento":
+        principal = sentido * comparaNomes(a.favorecido, b.favorecido);
+        break;
+      case "vencimento":
+        principal = sentido * comparaNumeros(a.vencimento.getTime(), b.vencimento.getTime());
+        break;
+      case "valor":
+        principal = sentido * comparaNumeros(emCentavos(a.valor), emCentavos(b.valor));
+        break;
+      case "status":
+        principal = sentido * comparaNumeros(statusDaLinhaEmOrdem.indexOf(statusDaLinha(a, agora)), statusDaLinhaEmOrdem.indexOf(statusDaLinha(b, agora)));
+        break;
+      case "responsavel":
+        if (a.responsavel === null || b.responsavel === null) principal = a.responsavel === b.responsavel ? 0 : a.responsavel === null ? 1 : -1;
+        else principal = sentido * comparaNomes(a.responsavel, b.responsavel);
+        break;
+    }
+    return principal
+      || comparaNumeros(a.vencimento.getTime(), b.vencimento.getTime())
+      || comparaNumeros(a.createdAt.getTime(), b.createdAt.getTime())
+      || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  };
+  return [...linhas].sort(comparar).map((l) => l.id);
+}
+
+/** O motivo sem diferença de maiúscula, acento ou espaço sobrando: a chave para não repetir "Fatura duplicada" e "fatura  duplicada ". */
+export const chaveDoMotivo = (motivo: string): string =>
+  motivo.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+export const LIMITE_DE_MOTIVOS_DE_RECUSA = 30;
+
+/**
+ * Os motivos de recusa para a lista da janela "Recusar despesa": recebe os textos do mais recente ao mais antigo e devolve até 30, sem
+ * repetição (a grafia que vale é a do uso mais recente) e sem o texto padrão da receita cancelada sem motivo.
+ */
+export function motivosDeRecusaDistintos(textos: readonly (string | null)[], limite: number = LIMITE_DE_MOTIVOS_DE_RECUSA): string[] {
+  const vistos = new Set<string>([chaveDoMotivo(MOTIVO_DA_RECEITA_CANCELADA_SEM_MOTIVO)]);
+  const motivos: string[] = [];
+  for (const texto of textos) {
+    const limpo = texto?.replace(/\s+/g, " ").trim();
+    if (!limpo) continue;
+    const chave = chaveDoMotivo(limpo);
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    motivos.push(limpo);
+    if (motivos.length >= limite) break;
+  }
+  return motivos;
+}

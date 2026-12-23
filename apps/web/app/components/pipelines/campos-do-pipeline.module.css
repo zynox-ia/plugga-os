@@ -2,10 +2,21 @@
 .filtros { margin-bottom: 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; }
 .filtros summary { cursor: pointer; font-size: 13px; }
 .filtros[open] summary { margin-bottom: 12px; }
+.camposAgrupados { padding: 0 16px; background: white; border: 1px solid #cadcdb; border-radius: 18px; }
 .campo { display: grid; gap: 16px; padding: 20px; border: 1px solid var(--line); border-radius: 12px; }
+.camposAgrupados .campo { padding: 12px 0; background: white; border: 0; border-bottom: 1px solid #cadcdb; border-radius: 0; }
+.camposAgrupados .campo:last-child { border-bottom: 0; }
 .topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .topo h3 { flex: 1 1 140px; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
 .topo .acoes { margin-left: auto; }
+.alca { display: grid; place-items: center; color: #596e6e; cursor: grab; touch-action: none; }
+.tipoIcone { display: grid; place-items: center; flex: 0 0 38px; height: 38px; color: #007c5f; background: #e3f5ef; border-radius: 11px; }
+.identidade { flex: 1 1 140px; min-width: 0; }
+.identidade span { color: #596e6e; font-size: 12px; }
+.visibilidade { display: flex; gap: 6px; }
+.visibilidade button { min-height: 32px; padding: 0 10px; color: #596e6e; background: white; border: 1px solid #cadcdb; border-radius: 9px; cursor: pointer; }
+.visibilidade button[aria-pressed="true"] { color: #003333; border-color: #00af88; background: #e7f7f2; }
+.visibilidade button:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
 .acoes { display: flex; gap: 6px; flex-shrink: 0; }
 .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .opcoes { display: grid; gap: 10px; }
@@ -15,7 +26,7 @@
 .confirmacao { display: grid; gap: 16px; padding: 24px; }
 .confirmacao h2, .confirmacao p { margin: 0; }
 .confirmacao .acoes { justify-content: flex-end; flex-wrap: wrap; }
-@media (max-width: 640px) { .grade { grid-template-columns: 1fr; } .campo { padding: 14px; } .topo { align-items: flex-start; } }
+@media (max-width: 640px) { .grade { grid-template-columns: 1fr; } .campo { padding: 14px; } .camposAgrupados .campo { padding: 12px 0; } .topo { align-items: flex-start; } .identidade span { display: none; } }
 
 .mapaProcesso { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
 .mapaProcesso dt { margin: 0 0 3px; font-size: 12px; color: var(--ui-muted); }

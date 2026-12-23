@@ -1,0 +1,24 @@
+/* Gráfico mensal do Dimensionamento (Figma 326:310272): cartão #EFF9F9, raio 14, 214 px; colunas de 32 px #4FAB96, a maior em #007C5F. */
+
+.grafico { position: relative; height: 214px; margin: 0; padding: 14px 16px 0; border-radius: 14px; background: #eff9f9; }
+.grafico :where(strong, span, small, i) { font-family: var(--font-base), sans-serif; letter-spacing: normal; font-style: normal; }
+.grafico figcaption { display: flex; align-items: baseline; justify-content: space-between; }
+.grafico figcaption strong { color: #003333; font-size: 14px; font-weight: 600; line-height: 16.8px; }
+.grafico figcaption span { color: #596e6e; font-size: 11px; font-weight: 600; line-height: 13.2px; }
+
+/* A área do gráfico: 28 px de eixo à esquerda e a base (0 MWh) a 45 px do fundo do cartão; os rótulos dos meses ficam abaixo dela. */
+.area { position: absolute; inset: 0 16px 45px 44px; }
+.traco { position: absolute; left: 0; right: 0; height: 1px; background: #cadcdb; }
+.traco i { position: absolute; top: -7px; left: -28px; width: 20px; color: #596e6e; font-size: 11px; font-weight: 600; line-height: 13.2px; text-align: left; }
+.barras { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.barras li { position: relative; display: flex; align-items: flex-end; justify-content: center; }
+.barra { width: min(32px, 70%); border-radius: 4px; background: #4fab96; transition: background-color 140ms ease; }
+.barra[data-pico] { background: #007c5f; }
+.barras li:hover .barra { background: #007c5f; }
+.barras small { position: absolute; top: calc(100% + 10px); left: 0; right: 0; color: #596e6e; font-size: 11px; font-weight: 600; line-height: 13.2px; text-align: center; }
+
+@media (max-width: 767px) {
+  .grafico { padding-right: 12px; }
+  .area { right: 8px; left: 32px; }
+  .traco i { left: -24px; }
+}

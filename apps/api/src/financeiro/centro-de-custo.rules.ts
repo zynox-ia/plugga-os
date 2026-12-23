@@ -1,15 +1,20 @@
 import { Prisma } from "@prisma/client";
 import {
   classeETipoDoProjeto,
+  rotulosDaCategoriaDeItemDeEstoque,
+  type CategoriaDeItemDeEstoque,
   type CustoDaCompraDoProjeto,
   type OrigemDaSaidaDoProjeto,
   type ResumoDoProjeto,
   type SituacaoDaEntradaDoProjeto,
   type SituacaoDaSaidaDoProjeto,
   type SituacaoDoProjeto,
+  type SituacaoDoSaldo,
   type TipoDeObra,
   type TotaisDoCentroDeCusto,
 } from "@plugga/shared";
+
+import { situacaoDoSaldo } from "../estoque/estoque.rules";
 
 /**
  * Regras do Centro de custo (PLU-362), puras: situação do projeto, o resumo a partir das somas, os totais da lista,
@@ -18,7 +23,8 @@ import {
  * decimal, não em centavos.
  *
  * - Cancelado nunca entra em nenhuma soma.
- * - Material = quantidade × custo médio do dia da saída (sem custo, 0), arredondado ao centavo por saída.
+ * - Material = o que saiu do estoque para o projeto, por item, menos o que voltou por devolução (a entrada de origem devolução ligada ao
+ *   projeto): quantidade líquida × custo médio do que saiu (sem custo, 0), ao centavo. O banco faz a conta (`material_liquido_dos_projetos`).
  * - O pedido de compra não soma de novo: o custo dele já está na conta a pagar ou na saída do estoque.
  */
 
@@ -52,9 +58,10 @@ export function situacaoDaSaida(l: { canceladoEm: Date | null; pagoEm: Date | nu
   return l.pagoEm ? "paga" : "a_pagar";
 }
 
-/** O valor da entrada: recebida, o que foi recebido (ou o valor, quando o recebimento não guardou outro). */
-export function valorDaEntrada(l: { valor: Prisma.Decimal; valorRecebido: Prisma.Decimal | null; recebidoEm: Date | null }): Prisma.Decimal {
-  return l.recebidoEm ? (l.valorRecebido ?? l.valor) : l.valor;
+/** O valor da entrada: recebida, o que foi recebido; a receber, o saldo que falta; cancelada, o que se cobrava. */
+export function valorDaEntrada(l: { valor: Prisma.Decimal; valorRecebido: Prisma.Decimal | null; recebidoEm: Date | null; canceladoEm: Date | null; saldoEmAberto: Prisma.Decimal }): Prisma.Decimal {
+  if (l.recebidoEm) return l.valorRecebido ?? l.valor;
+  return l.canceladoEm ? l.valor : l.saldoEmAberto;
 }
 
 /** De onde a conta nasceu: o pedido de compra (PC-0001) ou lançada direto no Financeiro. */
@@ -66,7 +73,7 @@ export const codigoDoPedido = (numero: number): string => `PC-${String(numero).p
 
 // ---------------------------------------------------------------- material (D5)
 
-/** A saída do estoque pelo custo médio do dia; sem custo conta 0. Arredonda ao centavo (meio para cima), por saída. */
+/** Uma saída do estoque pelo custo médio do dia; sem custo conta 0. Arredonda ao centavo (meio para cima), por saída. O líquido da devolução é do banco. */
 export function valorDoMaterial(quantidade: Prisma.Decimal, custoMedioNoMomento: Prisma.Decimal | null): Prisma.Decimal {
   return quantidade.mul(custoMedioNoMomento ?? ZERO).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 }
@@ -74,6 +81,26 @@ export function valorDoMaterial(quantidade: Prisma.Decimal, custoMedioNoMomento:
 /** Sem zeros à direita ("12.500" → "12.5", "3.000" → "3"): a quantidade e o custo vêm com mais casas do que a tela precisa. */
 export function decimalCurto(valor: Prisma.Decimal): string {
   return valor.toFixed().replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+}
+
+/**
+ * O item do estoque que saiu para o projeto, como a aba Material o mostra: a categoria por extenso, o disponível (em estoque menos
+ * reservado), o mínimo (nulo quando o item não tem) e a situação, pela mesma regra do Estoque (zerado sem nada disponível; abaixo do
+ * mínimo quando o disponível é menor que ele).
+ */
+export function saldoDoMaterial(item: { categoria: string | null; emEstoque: Prisma.Decimal; reservado: Prisma.Decimal; estoqueMinimo: Prisma.Decimal }): {
+  categoria: string | null;
+  disponivel: string;
+  minimo: string | null;
+  situacaoDoEstoque: SituacaoDoSaldo;
+} {
+  const disponivel = item.emEstoque.sub(item.reservado);
+  return {
+    categoria: item.categoria === null ? null : (rotulosDaCategoriaDeItemDeEstoque[item.categoria as CategoriaDeItemDeEstoque] ?? null),
+    disponivel: disponivel.toFixed(3),
+    minimo: item.estoqueMinimo.gt(ZERO) ? item.estoqueMinimo.toFixed(3) : null,
+    situacaoDoEstoque: situacaoDoSaldo(disponivel, item.estoqueMinimo),
+  };
 }
 
 // ---------------------------------------------------------------- compras (D6)
@@ -144,16 +171,16 @@ const somar = (valores: Iterable<Prisma.Decimal>): Prisma.Decimal => {
 
 type ValorComSituacao<S extends string> = { situacao: S; valor: string };
 
-/** As somas das linhas da ficha: cancelado fora, e a compra nem entra (o custo dela já está na conta ou no estoque). */
+/** As somas das linhas da ficha: cancelado fora; a cobrança recebida em parte soma o recebido e o saldo, cada um no seu lugar; e a compra nem entra (o custo dela já está na conta ou no estoque). */
 export function somasDasLinhas(linhas: {
-  entradas: readonly ValorComSituacao<SituacaoDaEntradaDoProjeto>[];
+  entradas: readonly (ValorComSituacao<SituacaoDaEntradaDoProjeto> & { recebido?: string | undefined })[];
   saidas: readonly ValorComSituacao<SituacaoDaSaidaDoProjeto>[];
   material: readonly { valor: string }[];
 }): SomasDoProjeto {
   const doTipo = <S extends string>(lista: readonly ValorComSituacao<S>[], situacao: S) =>
     somar(lista.filter((l) => l.situacao === situacao).map((l) => new Prisma.Decimal(l.valor)));
   return {
-    recebido: doTipo(linhas.entradas, "recebida"),
+    recebido: doTipo(linhas.entradas, "recebida").add(somar(linhas.entradas.filter((l) => l.situacao === "a_receber").map((l) => new Prisma.Decimal(l.recebido ?? 0)))),
     aReceber: doTipo(linhas.entradas, "a_receber"),
     pago: doTipo(linhas.saidas, "paga"),
     aPagar: doTipo(linhas.saidas, "a_pagar"),

@@ -1,0 +1,23 @@
+/* Pagar em lote (Figma 02Q): faixa do total e a lista de comprovantes por conta. */
+.faixa { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-radius: 14px; background: #eff9f9; }
+.faixa > div { display: flex; flex-direction: column; gap: 2px; }
+.faixa strong { color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; }
+.faixa small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+.faixa b { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 24px; font-weight: 500; line-height: 28.3px; }
+.subtitulo { margin: 16px 0 8px; color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; }
+.lista { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid #cadcdb; border-radius: 14px; background: #ffffff; }
+.linha { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.linha + .linha { border-top: 1px solid #cadcdb; }
+.icone { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: #007c5f; background: #d9f2e8; }
+.textos { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.textos strong { overflow: hidden; color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; text-overflow: ellipsis; white-space: nowrap; }
+.textos small { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .semComprovante { display: none; } }
+.textos .erro { color: #b42318; white-space: normal; }
+.ok { display: grid; flex: none; place-items: center; color: #007c5f; }
+.anexar { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border: 1px solid #cadcdb; border-radius: 10px; color: #003333; background: #ffffff; font-family: var(--font-base), sans-serif; font-size: 14px; font-weight: 600; line-height: 20px; cursor: pointer; transition: background-color 140ms ease; }
+.anexar:hover:not(:disabled) { background: #eff9f9; }
+.anexar:disabled { cursor: default; opacity: 0.6; }
+.anexar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.arquivo { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.falha { margin: 12px 0 0; padding: 10px 14px; border-radius: 12px; color: #b42318; background: #fdecea; font-size: 13px; line-height: 17.6px; }

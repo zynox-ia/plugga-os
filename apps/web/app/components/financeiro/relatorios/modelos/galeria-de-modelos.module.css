@@ -1,0 +1,102 @@
+/* Modelos (Figma 07L, desktop 398:384437 e celular 398:385671): o cabeçalho com "Relatórios" e "Novo modelo", "Da equipe" em cartões com o
+   desenho do tipo, e "Do Financeiro" nos oito tipos prontos. Construído do zero a partir do Figma. Syne 400/600; Zalando só nos títulos. */
+
+.pagina {
+  --font-general-sans: var(--font-base);
+  --font-articulat: var(--font-base);
+  --font-roobert: var(--font-base);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  min-width: 0;
+  color: #003333;
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+.pagina :where(h1, h2, h3, p, button, a, span, strong, small, li) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
+.pagina :where(h1, h2, h3, p, ul) { margin: 0; padding: 0; }
+.pagina :where(ul) { list-style: none; }
+
+/* ---------- Cabeçalho ---------- */
+
+.cabecalho { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; }
+.titulos { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.titulos h1 { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 28px; font-weight: 500; line-height: 33px; }
+.titulos p { color: #596e6e; font-size: 14px; font-weight: 400; line-height: 18.9px; }
+.acoes { display: flex; flex: none; align-items: center; gap: 12px; }
+
+.primario, .secundario { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 20px; border-radius: 12px; font-size: 14px; font-weight: 600; line-height: 20px; white-space: nowrap; text-decoration: none; cursor: pointer; }
+.primario { border: 0; color: #ffffff; background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%); box-shadow: 0 4px 12px rgba(0, 20, 20, 0.1); }
+.primario::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(90deg, #003333 0%, #00af88 100%); opacity: 0; transition: opacity 160ms ease; }
+.primario:hover::before { opacity: 1; }
+.secundario { border: 1px solid #ffffff; color: #003333; background: #ffffff; transition: border-color 140ms ease, background-color 140ms ease; }
+.secundario:hover { border-color: #cadcdb; background: #eff9f9; }
+.primario:focus-visible, .secundario:focus-visible, .usar:focus-visible, .mais:focus-visible, .pronto:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.aviso { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 14px; border-radius: 12px; color: #03654d; background: #edfaf5; font-size: 13px; font-weight: 400; line-height: 15.6px; }
+
+/* ---------- Seções ---------- */
+
+.secao { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.tituloDaSecao { display: flex; align-items: baseline; gap: 10px; }
+.tituloDaSecao h2 { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 18px; font-weight: 500; line-height: 21px; }
+.tituloDaSecao span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; }
+.vazio { padding: 28px 24px; border: 1px dashed #afc2c2; border-radius: 16px; color: #596e6e; background: rgba(255, 255, 255, 0.5); font-size: 14px; font-weight: 400; line-height: 18.9px; text-align: center; }
+
+/* ---------- Da equipe ---------- */
+
+.cartoes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.cartao { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid #ffffff; border-radius: 18px; background: #ffffff; box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06); }
+.miniatura { display: grid; place-items: center; height: 112px; background: linear-gradient(180deg, #e3f5ef 0%, #edf8f5 100%); }
+.desenho { display: block; width: 100%; height: 100%; }
+.corpo { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 18px 18px 14px; }
+.corpo h3 { overflow: hidden; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 16px; font-weight: 500; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }
+.tipo { display: flex; align-items: center; gap: 6px; min-width: 0; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.tipo svg { flex: none; }
+.tipo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.etiquetas { display: flex; flex-wrap: wrap; gap: 8px; }
+.etiqueta { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 26px; padding: 0 10px; border-radius: 8px; color: #003333; background: #eff9f9; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.etiqueta svg { flex: none; color: #007c5f; }
+.etiqueta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.rodape { display: flex; align-items: center; gap: 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid #e3eceb; }
+.autor { display: inline-flex; flex: 1 1 auto; align-items: center; gap: 6px; min-width: 0; color: #003333; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.autor svg { flex: none; color: #007c5f; }
+.autor span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usar { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border: 0; border-radius: 10px; color: #007c5f; background: #d9f2e8; font-size: 14px; font-weight: 600; line-height: 20px; white-space: nowrap; cursor: pointer; transition: background-color 140ms ease; }
+.usar:hover { background: #c4ebdc; }
+.mais, .maisVazio { display: grid; flex: none; place-items: center; width: 32px; height: 32px; }
+.mais { padding: 0; border: 0; border-radius: 10px; color: #596e6e; background: transparent; cursor: pointer; transition: background-color 140ms ease; }
+.mais:hover, .mais[data-state="open"] { color: #003333; background: #eff9f9; }
+
+/* ---------- Do Financeiro ---------- */
+
+.prontos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.pronto { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; row-gap: 14px; width: 100%; min-height: 122px; padding: 18px; border: 1px solid #ffffff; border-radius: 16px; color: #003333; background: rgba(255, 255, 255, 0.72); text-align: left; cursor: pointer; transition: background-color 160ms ease, border-color 160ms ease; }
+.pronto:hover { border-color: #cadcdb; background: #ffffff; }
+.prontoIcone { display: grid; grid-column: 1; grid-row: 1; place-items: center; align-self: start; justify-self: start; width: 38px; height: 38px; border-radius: 10px; color: #007c5f; background: #d9f2e8; }
+.prontoSeta { grid-column: 2; grid-row: 1; align-self: start; color: #007c5f; }
+.prontoTexto { display: flex; grid-column: 1 / -1; grid-row: 2; flex-direction: column; gap: 4px; min-width: 0; }
+.prontoTexto strong { overflow: hidden; font-size: 14px; font-weight: 600; line-height: 16.9px; text-overflow: ellipsis; white-space: nowrap; }
+.prontoTexto small { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Celular (Figma 398:385671) ---------- */
+
+@media (max-width: 1100px) {
+  .cartoes, .prontos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 720px) {
+  .cabecalho { flex-direction: column; align-items: stretch; gap: 14px; }
+  .acoes { gap: 10px; }
+  .acoes > * { flex: 1 1 0; }
+  .cartoes, .prontos { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .pronto { grid-template-columns: auto 1fr auto; grid-template-rows: auto; align-items: center; column-gap: 14px; min-height: 68px; padding: 14px 16px; }
+  .prontoIcone { grid-column: 1; grid-row: 1; align-self: center; }
+  .prontoTexto { grid-column: 2; grid-row: 1; }
+  .prontoSeta { grid-column: 3; grid-row: 1; align-self: center; }
+}
+
+@media (prefers-reduced-motion: reduce) { .primario::before, .secundario, .usar, .mais, .pronto { transition: none; } }

@@ -10,6 +10,7 @@ import {
   type OpcoesDosRelatoriosQuery,
   type ResultadoDoRelatorio,
   type ResultadoDoRelatorioQuery,
+  type SerieDoRelatorio,
 } from "@plugga/shared";
 
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
@@ -40,7 +41,19 @@ export class RelatoriosController {
   }
 
   /**
-   * Os lançamentos de uma linha: a mesma definição, o lado e as chaves do grupo e da linha que o resultado devolveu; o
+   * A série por semana (ou por mês) do relatório, para o gráfico da aba Entradas: a mesma query do `/resultado` (definição e
+   * `hoje` opcional).
+   */
+  @Get("resultado/serie")
+  serie(
+    @Query(new ZodValidationPipe(resultadoDoRelatorioQuerySchema)) query: ResultadoDoRelatorioQuery,
+    @Query("hoje", new ZodValidationPipe(hojeDaLeituraSchema)) hoje?: string,
+  ): Promise<SerieDoRelatorio> {
+    return this.servico.serie(query, hoje);
+  }
+
+  /**
+   * Os lançamentos de uma linha (ou, sem `chaveDaLinha`, do grupo inteiro, do mais recente ao mais antigo): a mesma definição, o lado e as chaves do grupo e da linha que o resultado devolveu; o
    * `hoje` opcional é o que o resultado devolveu (só vale o hoje ou o dia anterior em Manaus).
    */
   @Get("resultado/lancamentos")

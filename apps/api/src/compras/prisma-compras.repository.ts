@@ -35,6 +35,7 @@ import {
   aceitaComprovante,
   aceitaCotacao,
   autoriaDaAcao,
+  motivoDoCancelamento,
   observacaoDaAcao,
   passagemInicial,
   planejarAcao,
@@ -180,7 +181,7 @@ export class PrismaComprasRepository {
 
   async buscarClientes(busca: string): Promise<{ id: string; nome: string }[]> {
     const linhas = await this.prisma.comContexto((tx) => tx.$queryRaw<{ id: string; name: string }[]>`
-      SELECT id, name FROM plugga_security.clientes_para_compras(${busca}, NULL::uuid[])`);
+      SELECT id, name FROM plugga_security.clientes_para_compras(${busca}, NULL::uuid[]) LIMIT 50`);
     return linhas.map((linha) => ({ id: linha.id, nome: linha.name }));
   }
 
@@ -373,7 +374,7 @@ export class PrismaComprasRepository {
       // A aprovação gera a conta a pagar no Financeiro, na mesma transação (W3, PLU-341).
       if (acao.acao === "aprovar") await this.contaDaCompra.criarNaAprovacao(tx, id, principal);
       // O cancelamento leva junto a conta ainda não paga (W3c).
-      if (acao.acao === "cancelar") await this.contaDaCompra.cancelarComOPedido(tx, id, acao.motivo, principal);
+      if (acao.acao === "cancelar") await this.contaDaCompra.cancelarComOPedido(tx, id, motivoDoCancelamento(acao), principal);
       await this.registrar(tx, evento, "pedido_de_compra", id, pedido.companyId, principal, {
         acao: acao.acao,
         de: pedido.etapa,

@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { alcancaTela, companyKeys } from "@plugga/shared";
+import { podeNoRecurso, alcancaTela, companyKeys } from "@plugga/shared";
 import { mapAcesso } from "../core/auth/user-access.mapper";
 import { AcessoNegado, NaoEncontrado } from "../common/errors/dominio";
 
@@ -28,6 +28,7 @@ export async function lerAcessoComercial(prisma: PrismaClient | Prisma.Transacti
   const podeOperar = pessoa?.status === "active" && alcancaTela(acesso, "crm.pipelines");
   return {
     podeOperar,
+    configura: podeNoRecurso(acesso, "crm.configuracao", "editar"),
     podeVerClientes: pessoa?.status === "active" && alcancaTela(acesso, "crm.clientes"),
     admin: podeOperar && acesso?.plataforma !== null,
     gestorEm: podeOperar && acesso?.departamentos.some((d) => d.departamento === "crm" && d.nivel === "gerente") ? [...companyKeys] : [],

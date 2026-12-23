@@ -17,7 +17,8 @@ import { diaEmManaus, inicioDoDiaEmManaus } from "../compras/dias-uteis";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
 import { gerarOcorrencias } from "./geracao-de-ocorrencias";
-import { marcasDoChecklist } from "./tarefas.rules";
+import { ONDE_EM_ABERTO } from "../financeiro/status-dos-lancamentos";
+import { marcasDoChecklist, problemaDaTrocaDeResponsavel, SEM_AGREGADOS, type AgregadosDosAtalhos } from "./tarefas.rules";
 
 export type ArquivoGuardado = { chave: string; nome: string; tamanho: number; tipo: string };
 export type Nomes = ReadonlyMap<string, string>;
@@ -54,6 +55,9 @@ export const INCLUDE_DA_OCORRENCIA = {
 } satisfies Prisma.OcorrenciaDeTarefaInclude;
 export type LinhaDaOcorrencia = Prisma.OcorrenciaDeTarefaGetPayload<{ include: typeof INCLUDE_DA_OCORRENCIA }>;
 
+/** O encerramento não pede motivo (decisão do André, 21/12/2026); a coluna segue exigindo texto junto da data, então vai este. */
+const MOTIVO_DO_ENCERRAMENTO_SEM_TEXTO = "Encerrada pela tela, sem motivo informado.";
+
 /** Quanto do passado a lista lê das concluídas; as não concluídas vêm todas (são as atrasadas). */
 const DIAS_DE_CONCLUIDAS_NA_LISTA = 90;
 const TETO_DA_LISTA = 2000;
@@ -75,7 +79,8 @@ export class PrismaTarefasRepository {
   async lista(departamento: DepartamentoComTarefas, query: ListarTarefasQuery, agora: Date): Promise<{ linhas: LinhaDaOcorrencia[]; pessoas: Nomes }> {
     return this.prisma.comContexto(async (tx) => {
       const hoje = diaEmManaus(agora);
-      await this.gerar(tx, departamento, semanaDe(hoje).fim);
+      // A semana pedida (até o limite à frente) é gerada também; abrir a mesma duas vezes não duplica (uma ocorrência por tarefa e dia).
+      await this.gerar(tx, departamento, semanaDe(query.semana && query.semana > hoje ? query.semana : hoje).fim);
       const filtros: Prisma.TarefaWhereInput[] = [{ departamento }];
       if (query.empresa) filtros.push({ empresa: { in: [query.empresa, "ambas"] } });
       if (query.responsavelId) filtros.push({ OR: [{ responsavelId: query.responsavelId }, { substitutoId: query.responsavelId }] });
@@ -88,6 +93,23 @@ export class PrismaTarefasRepository {
         take: TETO_DA_LISTA,
       });
       return { linhas, pessoas: await this.nomes(tx, departamento, linhas.flatMap((l) => this.pessoasDaOcorrencia(l))) };
+    });
+  }
+
+  /** Atrasadas (sem concluir, passado o horário-limite) e o progresso de hoje: só as do dia, como em "Equipe hoje" da tela. */
+  async contarDoDia(departamento: DepartamentoComTarefas, agora: Date): Promise<{ atrasadas: number; concluidasHoje: number; totalDeHoje: number }> {
+    return this.prisma.comContexto(async (tx) => {
+      const hoje = diaEmManaus(agora);
+      await this.gerar(tx, departamento, semanaDe(hoje).fim);
+      const viva = { canceladaEm: null, tarefa: { departamento } };
+      const dia = inicioDoDiaEmManaus(hoje);
+      const atrasada = { concluidaEm: null, prazoEm: { lt: agora } };
+      const [atrasadas, concluidasHoje, totalDeHoje] = await Promise.all([
+        tx.ocorrenciaDeTarefa.count({ where: { ...viva, ...atrasada } }),
+        tx.ocorrenciaDeTarefa.count({ where: { ...viva, dia, concluidaEm: { not: null } } }),
+        tx.ocorrenciaDeTarefa.count({ where: { ...viva, dia } }),
+      ]);
+      return { atrasadas, concluidasHoje, totalDeHoje };
     });
   }
 
@@ -151,13 +173,13 @@ export class PrismaTarefasRepository {
   }
 
   /** Encerra: a recorrente para de gerar, e as pendentes de hoje em diante saem da lista. */
-  async encerrar(departamento: DepartamentoComTarefas, id: string, motivo: string, principal: AuthPrincipal, agora: Date): Promise<void> {
+  async encerrar(departamento: DepartamentoComTarefas, id: string, motivo: string | undefined, principal: AuthPrincipal, agora: Date): Promise<void> {
     await this.prisma.comContexto(async (tx) => {
       const travada = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM public.tarefas WHERE id = ${id}::uuid AND departamento = ${departamento} FOR UPDATE`;
       if (travada.length === 0) throw new NaoEncontrado("Tarefa não encontrada.");
       const atual = await tx.tarefa.findUniqueOrThrow({ where: { id }, select: { encerradaEm: true, empresa: true } });
       if (atual.encerradaEm) throw new EstadoInvalido("A tarefa já foi encerrada.");
-      await tx.tarefa.update({ where: { id }, data: { encerradaEm: agora, encerradaPorId: principal.id, encerramentoMotivo: motivo } });
+      await tx.tarefa.update({ where: { id }, data: { encerradaEm: agora, encerradaPorId: principal.id, encerramentoMotivo: motivo ?? MOTIVO_DO_ENCERRAMENTO_SEM_TEXTO } });
       const canceladas = await tx.ocorrenciaDeTarefa.updateMany({
         where: { tarefaId: id, concluidaEm: null, canceladaEm: null, dia: { gte: inicioDoDiaEmManaus(diaEmManaus(agora)) } },
         data: { canceladaEm: agora },
@@ -181,7 +203,7 @@ export class PrismaTarefasRepository {
   async concluir(
     departamento: DepartamentoComTarefas,
     id: string,
-    dados: { resultado: string | null; checklist: number[] | undefined; evidencia: ArquivoGuardado | null },
+    dados: { resultado: string | null; checklist: number[] | undefined; manterChecklist?: boolean; evidencia: ArquivoGuardado | null },
     principal: AuthPrincipal,
     agora: Date,
     conferir: (linha: LinhaDaOcorrencia) => void,
@@ -197,11 +219,82 @@ export class PrismaTarefasRepository {
       }
       await tx.ocorrenciaDeTarefa.update({
         where: { id },
-        data: { concluidaEm: agora, concluidaPorId: principal.id, resultado: dados.resultado, checklist: marcasDoChecklist(linha.tarefa.instrucoes.length, dados.checklist) },
+        data: { concluidaEm: agora, concluidaPorId: principal.id, resultado: dados.resultado, checklist: dados.manterChecklist ? linha.checklist : marcasDoChecklist(linha.tarefa.instrucoes.length, dados.checklist) },
       });
       await this.registrar(tx, "tarefas.ocorrencia.concluida", "ocorrencia_de_tarefa", id, linha.tarefa.empresa, principal, {
         departamento, tarefaId: linha.tarefaId, comEvidencia: dados.evidencia !== null, automatica: false,
       });
+    });
+  }
+
+  /** Reabre a ocorrência concluída (o trigger do banco só deixa esta transição; quem pode é conferido com a linha travada). */
+  async desfazerConclusao(departamento: DepartamentoComTarefas, id: string, principal: AuthPrincipal, conferir: (linha: LinhaDaOcorrencia) => void): Promise<void> {
+    await this.prisma.comContexto(async (tx) => {
+      const linha = await this.travarOcorrencia(tx, departamento, id);
+      conferir(linha);
+      await tx.ocorrenciaDeTarefa.update({ where: { id }, data: { concluidaEm: null, concluidaPorId: null } });
+      await this.registrar(tx, "tarefas.ocorrencia.conclusao_desfeita", "ocorrencia_de_tarefa", id, linha.tarefa.empresa, principal, {
+        departamento, tarefaId: linha.tarefaId, concluidaPorId: linha.concluidaPorId,
+      });
+    });
+  }
+
+  /**
+   * Uma consulta agregada por tipo de atalho para a lista inteira (não uma por card): os lançamentos em aberto por empresa e tipo, e as linhas
+   * do extrato sem conferir por empresa. O RLS já recorta o que a pessoa lê; quem não alcança o dado recebe zero linhas (e o serviço ainda confere).
+   */
+  async agregadosDosAtalhos(atalhos: ReadonlySet<string>): Promise<AgregadosDosAtalhos> {
+    if (!atalhos.has("lancamentos") && !atalhos.has("conciliacao")) return SEM_AGREGADOS;
+    return this.prisma.comContexto(async (tx) => {
+      const [lancamentos, extrato] = await Promise.all([
+        atalhos.has("lancamentos")
+          ? tx.lancamento.groupBy({ by: ["companyId", "tipo"], where: ONDE_EM_ABERTO, _sum: { saldoEmAberto: true }, _count: { _all: true } })
+          : Promise.resolve([]),
+        atalhos.has("conciliacao") ? tx.movimentoDoExtrato.groupBy({ by: ["companyId"], where: { estado: "pendente", lancamentoId: null }, _count: { _all: true } }) : Promise.resolve([]),
+      ]);
+      return {
+        lancamentos: lancamentos.map((l) => ({ empresa: l.companyId, tipo: l.tipo, quantidade: l._count._all, centavos: l._sum.saldoEmAberto?.mul(100).toNumber() ?? 0 })),
+        conciliacao: extrato.map((l) => ({ empresa: l.companyId, quantidade: l._count._all })),
+      };
+    });
+  }
+
+  /**
+   * Troca o responsável da TAREFA de cada ocorrência (a valer da ocorrência atual em diante; as concluídas guardam quem as fez). Tudo ou nada,
+   * com as tarefas travadas. Devolve quantas tarefas mudaram (quem já era o responsável fica de fora).
+   */
+  async trocarResponsavel(departamento: DepartamentoComTarefas, ocorrenciaIds: string[], responsavelId: string, principal: AuthPrincipal): Promise<number> {
+    return this.prisma.comContexto(async (tx) => {
+      await this.garantirPessoas(tx, departamento, [responsavelId]);
+      const ocorrencias = await tx.ocorrenciaDeTarefa.findMany({ where: { id: { in: ocorrenciaIds }, tarefa: { departamento } }, select: { tarefaId: true } });
+      if (ocorrencias.length !== new Set(ocorrenciaIds).size) throw new NaoEncontrado("Tarefa não encontrada.");
+      const ids = [...new Set(ocorrencias.map((o) => o.tarefaId))].sort();
+      await tx.$queryRaw`SELECT id FROM public.tarefas WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`;
+      const tarefas = await tx.tarefa.findMany({ where: { id: { in: ids } }, select: { id: true, titulo: true, empresa: true, responsavelId: true, substitutoId: true, encerradaEm: true } });
+      const problema = problemaDaTrocaDeResponsavel(responsavelId, tarefas.map((t) => ({ titulo: t.titulo, substitutoId: t.substitutoId, encerrada: t.encerradaEm !== null })));
+      if (problema) throw new RequisicaoInvalida(problema, [{ campo: "responsavelId", problema }]);
+      const mudam = tarefas.filter((t) => t.responsavelId !== responsavelId);
+      for (const t of mudam) {
+        await tx.tarefa.update({ where: { id: t.id }, data: { responsavelId } });
+        await this.registrar(tx, "tarefas.tarefa.responsavel_alterado", "tarefa", t.id, t.empresa, principal, { departamento, de: t.responsavelId, para: responsavelId });
+      }
+      return mudam.length;
+    });
+  }
+
+  /** Salva os itens marcados do checklist da ocorrência aberta, sem concluir (a conferência de quem pode vem em `conferir`, com a ocorrência travada). */
+  async salvarChecklist(
+    departamento: DepartamentoComTarefas,
+    id: string,
+    feitos: number[],
+    principal: AuthPrincipal,
+    conferir: (linha: LinhaDaOcorrencia) => void,
+  ): Promise<void> {
+    await this.prisma.comContexto(async (tx) => {
+      const linha = await this.travarOcorrencia(tx, departamento, id);
+      conferir(linha);
+      await tx.ocorrenciaDeTarefa.update({ where: { id }, data: { checklist: marcasDoChecklist(linha.tarefa.instrucoes.length, feitos) } });
+      await this.registrar(tx, "tarefas.ocorrencia.checklist_salvo", "ocorrencia_de_tarefa", id, linha.tarefa.empresa, principal, { departamento, tarefaId: linha.tarefaId, marcados: feitos.length, total: linha.tarefa.instrucoes.length });
     });
   }
 
@@ -266,7 +359,7 @@ export class PrismaTarefasRepository {
 
   private registrar(
     tx: Prisma.TransactionClient,
-    eventName: "tarefas.tarefa.created" | "tarefas.tarefa.encerrada" | "tarefas.ocorrencia.concluida",
+    eventName: "tarefas.tarefa.created" | "tarefas.tarefa.encerrada" | "tarefas.tarefa.responsavel_alterado" | "tarefas.ocorrencia.concluida" | "tarefas.ocorrencia.checklist_salvo" | "tarefas.ocorrencia.conclusao_desfeita",
     entityType: string,
     entityId: string,
     empresa: string,

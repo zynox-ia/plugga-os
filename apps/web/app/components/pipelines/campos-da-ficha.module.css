@@ -1,0 +1,212 @@
+/* ==========================================================================
+   Campos de formulário da ficha do lead (Plugga/Campo 46:309, padrão do Figma):
+   rótulo 14/20 600, caixa de 46 px, borda 1 #AFC2C2, raio 12, ícone de 20 px à esquerda.
+   ========================================================================== */
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+}
+
+.rotulo {
+  color: #003333;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.somenteLeitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.caixa,
+.gatilho {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 46px;
+  padding: 0 16px;
+  border: 1px solid #afc2c2;
+  border-radius: 12px;
+  color: #003333;
+  background: #ffffff;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.caixaAlta {
+  align-items: flex-start;
+  height: auto;
+  min-height: 80px;
+  padding: 12px 16px;
+}
+
+.caixa:hover,
+.gatilho:hover:not(:disabled) { border-color: #8ca6a6; }
+
+.caixa:focus-within,
+.gatilho[data-state="open"] {
+  border-color: #00af88;
+  box-shadow: 0 0 0 3px rgba(0, 175, 136, 0.14);
+}
+
+.gatilho:focus-visible {
+  outline: 0;
+  border-color: #00af88;
+  box-shadow: 0 0 0 3px rgba(0, 175, 136, 0.14);
+}
+
+.caixa[data-invalido="true"],
+.gatilho[aria-invalid="true"] { border-color: #b42318; }
+
+.caixa[data-invalido="true"]:focus-within,
+.gatilho[aria-invalid="true"][data-state="open"] { box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.12); }
+
+.icone,
+.seta {
+  display: grid;
+  flex: 0 0 20px;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: #596e6e;
+}
+
+.entrada {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: #003333;
+  background: transparent;
+  font: 400 14px/20px var(--font-base), sans-serif;
+  font-synthesis: none;
+  text-overflow: ellipsis;
+}
+
+textarea.entrada {
+  height: auto;
+  min-height: 54px;
+  resize: vertical;
+}
+
+.entrada::placeholder { color: #8ca6a6; opacity: 1; }
+
+.gatilho {
+  font: 400 14px/20px var(--font-base), sans-serif;
+  font-synthesis: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gatilho:disabled { background: #f6fbfb; cursor: not-allowed; }
+
+.valor {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: #003333;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.erro {
+  margin: 0;
+  color: #b42318;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+/* Filtro compacto (Figma 234:122040): 37 px, borda #CADCDB, 13/19. */
+.gatilhoCompacto { gap: 8px; height: 37px; padding: 8px 12px; border-color: #cadcdb; }
+.gatilhoCompacto .icone, .gatilhoCompacto .seta { flex-basis: 16px; width: 16px; height: 16px; }
+.gatilhoCompacto .valor { font-size: 13px; line-height: 19px; }
+
+/* ---------- Lista dos campos que abrem (dentro do <dialog>) ---------- */
+
+.menu {
+  z-index: 100;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: var(--radix-select-trigger-width);
+  max-width: min(340px, calc(100vw - 24px));
+  max-height: min(280px, var(--radix-select-content-available-height));
+  overflow: hidden;
+  border: 1px solid #cadcdb;
+  border-radius: 14px;
+  color: #003333;
+  background: #ffffff;
+  box-shadow: 0 12px 24px rgba(0, 20, 20, 0.14);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+}
+
+.menuLista {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+}
+
+.opcao {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  color: #003333;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.6px;
+  outline: 0;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 140ms ease;
+}
+
+.opcao[data-highlighted] { background: rgba(0, 175, 136, 0.08); }
+.opcao[data-state="checked"] { background: #eff9f9; }
+.opcao[data-state="checked"][data-highlighted] { background: rgba(0, 175, 136, 0.08); }
+
+.opcaoIcone {
+  display: grid;
+  flex: 0 0 18px;
+  place-items: center;
+  color: #596e6e;
+}
+
+.opcaoTexto {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.opcaoMarca {
+  display: grid;
+  flex: 0 0 16px;
+  place-items: center;
+  margin-left: auto;
+  color: #00af88;
+}

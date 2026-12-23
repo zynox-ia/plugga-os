@@ -33,7 +33,7 @@ import type { Response } from "express";
 
 import { UmArquivo } from "../common/upload";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
-import { Departamento } from "../core/auth/acesso.decorator";
+import { Departamento, Recurso } from "../core/auth/acesso.decorator";
 import { AcessoGuard } from "../core/auth/acesso.guard";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { CurrentPrincipal } from "../core/auth/current-principal.decorator";
@@ -53,6 +53,7 @@ const COM_PLANILHA = UmArquivo("arquivo", PLANILHA_DE_USINAS_MAX_BYTES * 2);
 @Controller("engenharia/usinas")
 @UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento(["engenharia-obras"])
+@Recurso("engenharia-obras.usinas")
 export class UsinasController {
   constructor(@Inject(UsinasService) private readonly usinas: UsinasService) {}
 
@@ -104,6 +105,7 @@ export class UsinasController {
 @Controller("engenharia/monitoramento")
 @UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento(["engenharia-obras"])
+@Recurso("engenharia-obras.usinas")
 export class MonitoramentoController {
   constructor(@Inject(UsinasService) private readonly usinas: UsinasService) {}
 
@@ -144,6 +146,7 @@ export class MonitoramentoController {
 @Controller("engenharia/plataformas")
 @UseGuards(SessionAuthGuard, AcessoGuard)
 @Departamento(["engenharia-obras"])
+@Recurso("engenharia-obras.usinas")
 export class PlataformasController {
   constructor(@Inject(UsinasService) private readonly usinas: UsinasService) {}
 

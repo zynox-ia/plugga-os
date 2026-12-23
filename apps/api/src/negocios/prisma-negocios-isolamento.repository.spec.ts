@@ -48,6 +48,9 @@ describe("Negócios: acesso por tela conforme definição do André", () => {
       () => repo.win("negocio", { convertToClient: false }, principal),
       () => repo.lose("negocio", { lossReasonId: "motivo" }, principal),
       () => repo.transfer("negocio", { pipelineId: "destino", stageId: "etapa", convertToClient: false }, principal),
+      () => repo.archive("negocio", {}, principal),
+      () => repo.restore("negocio", {}, principal),
+      () => repo.duplicate("negocio", principal),
     ];
     for (const operation of operations) await expect(operation()).rejects.toBeInstanceOf(NaoEncontrado);
     expect(write).not.toHaveBeenCalled();
@@ -61,7 +64,7 @@ describe("Negócios: acesso por tela conforme definição do André", () => {
   it("consulta os leads da tela sem filtro de responsável e preserva o histórico autorizado", async () => {
     const { repo, list } = setup();
     await expect(repo.list({ pipelineId: pipeline.id, status: "all" }, principal)).resolves.toEqual({ deals: [] });
-    expect(list).toHaveBeenCalledWith(expect.objectContaining({ where: { pipelineId: pipeline.id } }));
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ where: { pipelineId: pipeline.id, archivedAt: null } }));
     await expect(repo.history("negocio", { limit: 30 }, principal)).resolves.toEqual({ entries: [], nextCursor: null });
   });
 

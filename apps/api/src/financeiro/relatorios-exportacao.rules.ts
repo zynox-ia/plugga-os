@@ -17,6 +17,7 @@ import {
 } from "@plugga/shared";
 
 import { codigoDoLancamento } from "./financeiro.rules";
+import type { ParteDoRelatorio } from "./relatorios.rules";
 
 /**
  * A exportação dos Relatórios do Financeiro (PLU-360, R5): regras puras sobre o que o banco devolve para o Excel e o
@@ -25,7 +26,7 @@ import { codigoDoLancamento } from "./financeiro.rules";
  */
 
 export const NOME_DA_EMPRESA: Readonly<Record<CompanyKey, string>> = { plugga: "Plugga", waze: "Waze Energia" };
-const ROTULO_DO_LADO: Readonly<Record<TipoDeLancamento, string>> = { entrada: "Entrada", saida: "Saída" };
+const ROTULO_DA_PARTE: Readonly<Record<ParteDoRelatorio, string>> = { entrada: "Entrada", saida: "Saída", desconto: "Desconto", imposto_retido: "Imposto retido" };
 
 /** Uma linha de `relatorio_exportacao`, como o banco a devolve. */
 export type LancamentoDoBanco = {
@@ -46,6 +47,8 @@ export type LancamentoDoBanco = {
   conta: string | null;
   valor: Prisma.Decimal;
   total: number;
+  /** O desconto e o imposto retido vêm em linha própria, com o `tipo` da cobrança (entrada). */
+  parte?: ParteDoRelatorio;
 };
 
 /** Um lançamento da planilha: o que a pessoa vê em cada coluna, já em texto, e o valor como decimal exato. */
@@ -75,7 +78,7 @@ const comCodigo = (codigo: string | null, nome: string | null): string => (codig
 export function montarLancamentosExportados(linhas: readonly LancamentoDoBanco[]): LancamentoExportado[] {
   return linhas.map((l) => ({
     codigo: codigoDoLancamento(l.tipo, l.numero),
-    tipo: ROTULO_DO_LADO[l.tipo],
+    tipo: ROTULO_DA_PARTE[l.parte ?? l.tipo],
     dia: l.dia,
     descricao: l.descricao,
     empresa: NOME_DA_EMPRESA[l.empresa] ?? l.empresa,
@@ -142,6 +145,15 @@ export const nomeDoModelo = (modelo: ModeloDeRelatorio): string => obterModeloDo
 export function empresasPorExtenso(empresas: readonly CompanyKey[]): string {
   const lista = empresas.length === 0 ? [...companyKeys] : [...empresas];
   return lista.map((e) => NOME_DA_EMPRESA[e] ?? e).join(" e ");
+}
+
+/** Os nomes curtos das empresas no relatório completo (capa e PDF, como no Figma): "Plugga e Waze". */
+export const NOME_CURTO_DA_EMPRESA: Readonly<Record<CompanyKey, string>> = { plugga: "Plugga", waze: "Waze" };
+
+/** As empresas do relatório pelo nome curto; vazio ou as duas = "Plugga e Waze". */
+export function empresasCurtas(empresas: readonly CompanyKey[]): string {
+  const lista = empresas.length === 0 ? [...companyKeys] : [...empresas];
+  return lista.map((e) => NOME_CURTO_DA_EMPRESA[e] ?? e).join(" e ");
 }
 
 /** O rótulo da base na capa. */

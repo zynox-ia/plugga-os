@@ -38,6 +38,19 @@ describe("registrarMovimentacaoSchema", () => {
     assert.equal(registrarMovimentacaoSchema.safeParse({ tipo: "entrada", itemId: UUID, quantidade: "1", custoUnitario: "2.00", origem: { tipo: "devolucao", pedidoId: UUID } }).success, false);
   });
 
+  it("devolução ligada a um projeto: o custo é opcional (volta pelo custo médio do item) e o projeto só vale na devolução", () => {
+    const base = { tipo: "entrada", itemId: UUID, quantidade: "1" };
+    assert.equal(registrarMovimentacaoSchema.safeParse({ ...base, origem: { tipo: "devolucao", obraId: UUID } }).success, true);
+    assert.equal(registrarMovimentacaoSchema.safeParse({ ...base, custoUnitario: "2.00", origem: { tipo: "devolucao", obraId: UUID } }).success, true);
+    // Sem o projeto, a devolução continua exigindo o custo, como qualquer entrada.
+    assert.equal(registrarMovimentacaoSchema.safeParse({ ...base, origem: { tipo: "devolucao" } }).success, false);
+    assert.equal(registrarMovimentacaoSchema.safeParse({ ...base, origem: { tipo: "devolucao", obraId: null } }).success, false);
+    assert.equal(registrarMovimentacaoSchema.safeParse({ ...base, custoUnitario: "2.00", origem: { tipo: "devolucao" } }).success, true);
+    // Projeto em outra origem não vale.
+    assert.equal(registrarMovimentacaoSchema.safeParse({ ...base, custoUnitario: "2.00", origem: { tipo: "outra", obraId: UUID } }).success, false);
+    assert.equal(registrarMovimentacaoSchema.safeParse({ ...base, custoUnitario: "2.00", origem: { tipo: "compra", obraId: UUID } }).success, false);
+  });
+
   it("saída exige o vínculo do destino", () => {
     assert.equal(registrarMovimentacaoSchema.safeParse({ tipo: "saida", itemId: UUID, quantidade: "1", destino: { tipo: "obra" } }).success, false);
     assert.equal(registrarMovimentacaoSchema.safeParse({ tipo: "saida", itemId: UUID, quantidade: "1", destino: { tipo: "interno", area: "Escritório" } }).success, true);

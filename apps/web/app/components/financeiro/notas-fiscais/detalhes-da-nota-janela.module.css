@@ -1,0 +1,239 @@
+/* ==========================================================================
+   Financeiro · Notas fiscais — Detalhes da nota (Figma 05E: modal 380:360094 no desktop, 608×540; celular 380:360128).
+   Topo em degradê claro (o "Fundo · Formas" da Plugga a 50% sobre #E9F8F3, como o Corrigir valor da Conciliação) com o selo, o título e o cartão do
+   valor com código de barras; corpo com as linhas de dados; rodapé com o clipe, "Cancelar nota", "Editar" e "Baixar PDF".
+   Syne 600 em títulos, rótulos e botões, 400 em texto; Zalando só no valor do cartão.
+   ========================================================================== */
+
+/* O modal padrão já dá o raio, a sombra e a largura; o topo recorta o fundo nos cantos de cima. */
+.janela { overflow: hidden; }
+
+/* ---------- Topo (Figma "Topo" 380:360638: 608×269, recuo 26/28, vão 18) ---------- */
+
+.topo {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 18px;
+  padding: 26px 28px;
+  overflow: hidden;
+  isolation: isolate;
+  background: #e9f8f3;
+}
+
+/* "Fundo · Formas" (380:360639): 1488×924 em -440/-600 do topo, a 50%. */
+.topo::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: #eff9f9 url("/brand/shell-fundo-claro.png") -440px -600px / 1488px 957px no-repeat;
+  opacity: 0.5;
+  pointer-events: none;
+  content: "";
+}
+
+.topoVazio { min-height: 96px; }
+
+.linha { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 40px; }
+.selos { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+/* Selo "Emitida" (Figma 380:360774: 74×22, raio 8, ponto de 6). */
+.selo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: #007c5f;
+  background: #edfaf5;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.4px;
+  white-space: nowrap;
+}
+
+.selo i { flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: #00af88; }
+.selo[data-tom="recebida"] { color: #005151; background: #e0f6f1; }
+.selo[data-tom="cancelada"] { color: #b42318; background: #fdecea; }
+.selo[data-tom="cancelada"] i { background: #e5484d; }
+
+.dia { color: #007c5f; font-size: 12px; font-weight: 600; line-height: 14.4px; white-space: nowrap; }
+
+.fechar {
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 12px;
+  color: #003333;
+  background: rgba(255, 255, 255, 0.62);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.fechar:hover { border-color: #cadcdb; background: #eff9f9; }
+.fechar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.titulo { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.icone { display: grid; flex: 0 0 52px; place-items: center; width: 52px; height: 52px; border-radius: 16px; color: #007c5f; background: #ffffff; }
+.titulos { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.titulos h2 { margin: 0; overflow-wrap: anywhere; color: #003333; font-size: 24px; font-weight: 600; line-height: 28.8px; }
+.titulos p { margin: 0; overflow-wrap: anywhere; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 15.6px; }
+
+/* Cartão do valor (Figma 380:360778: 552×89, recuo 20; o código de barras 150×34 fica no meio, à direita). */
+.valor {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  padding: 20px;
+  border: 0;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow: 0 6px 16px rgba(0, 51, 51, 0.08);
+}
+
+.valorTexto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.valorTexto > span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+
+.valorTexto p {
+  margin: 0;
+  color: #007c5f;
+  font-family: var(--font-display), var(--font-base), sans-serif;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 30.7px;
+  white-space: nowrap;
+}
+
+.barras { flex: 0 0 150px; width: 150px; height: 34px; }
+
+/* ---------- Corpo: as linhas de dados (Figma 380:360824: recuo 12/28, ícone 16, rótulo a 26, valor a 166) ---------- */
+
+.corpo { flex: 1 1 auto; min-height: 0; padding: 12px 28px 0; overflow-y: auto; }
+
+.dados { display: flex; flex-direction: column; margin: 0; }
+
+.linhaDeDados {
+  display: grid;
+  grid-template-columns: 166px minmax(0, 1fr);
+  align-items: start;
+  padding: 13px 0;
+  border-top: 1px solid #cadcdb;
+}
+
+.linhaDeDados:first-child { border-top: 0; }
+
+.linhaDeDados dt { display: flex; align-items: flex-start; gap: 10px; margin: 0; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 17.6px; }
+.linhaDeDados dt svg { flex: 0 0 16px; margin-top: 1px; }
+.linhaDeDados dd { min-width: 0; margin: 0; color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; overflow-wrap: anywhere; }
+.linhaDeDados dd.normal { font-weight: 400; }
+
+.comApoio { display: inline-flex; align-items: baseline; gap: 6px; }
+.comApoio strong { font-weight: 600; }
+.comApoio small { color: #596e6e; font-size: 13px; font-weight: 400; line-height: 17.6px; }
+.vazio { color: #596e6e; font-weight: 400; }
+.cancelamento { display: flex; flex-direction: column; gap: 2px; }
+.cancelamento small { color: #596e6e; font-size: 12px; line-height: 16.2px; }
+
+/* "Vincular lançamento" no lugar do código, quando a nota emitida ainda não tem (a página abre a janela de vincular). */
+.vincular {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 19px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: #007c5f;
+  background: transparent;
+  font: 600 14px/18.9px var(--font-base), sans-serif;
+  cursor: pointer;
+}
+
+.vincular:hover { text-decoration: underline; }
+.vincular:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* A espera (carregando ou falhou): o aviso no lugar dos dados. */
+.espera { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 36px 28px 40px; color: #596e6e; text-align: center; font-size: 14px; font-weight: 400; line-height: 18.9px; }
+.espera p { margin: 0; }
+
+/* ---------- Rodapé (Figma 380:360124: recuo 16/28/20, vão 10) ---------- */
+
+.rodape { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; gap: 10px; padding: 16px 28px 20px; }
+
+/* O clipe com a contagem de arquivos (Figma 38×40: ícone de 18, vão de 6, número em 14/600). */
+.anexos { display: inline-flex; align-items: center; gap: 6px; height: 40px; margin-right: auto; color: #003333; font: 600 14px/18.9px var(--font-base), sans-serif; }
+
+/* Desktop: botão de texto vermelho (Figma "Cancelar nota" 118×36). */
+.cancelar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  color: #b42318;
+  background: transparent;
+  font: 600 14px/20px var(--font-base), sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.cancelar:hover { background: rgba(180, 35, 24, 0.08); }
+.cancelar:focus-visible { outline: 2px solid #b42318; outline-offset: 2px; }
+.cancelarIcone { display: none; }
+
+/* ---------- Celular (Figma 380:360128: folha de 358, recuo 20) ---------- */
+
+@media (max-width: 640px) {
+  .topo { padding: 22px 20px 20px; }
+  .topoVazio { min-height: 80px; }
+  .linha { height: 32px; }
+  .fechar { flex-basis: 32px; width: 32px; height: 32px; border-radius: 10px; }
+  .titulos h2 { font-size: 20px; line-height: 24px; }
+  .soDesktop { display: none; }
+
+  .valor { padding: 16px; }
+  .valorTexto p { font-size: 22px; line-height: 26px; }
+  .barras { flex-basis: 90px; width: 90px; }
+
+  .corpo { padding: 12px 20px 12px; }
+  .linhaDeDados { grid-template-columns: 132px minmax(0, 1fr); }
+
+  /* A ação principal em cima; embaixo o clipe, Editar e Cancelar (o quadrado vermelho). */
+  .rodape { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 0 20px 16px; }
+  .rodape[data-com-editar="true"] { grid-template-columns: auto minmax(0, 1fr) 40px; }
+  .principal { grid-column: 1 / -1; order: -1; width: 100%; }
+  .anexos { order: 1; margin: 0; padding: 0 6px 0 0; }
+  .editar { order: 2; width: 100%; }
+  .cancelar { order: 3; }
+
+  /* Sem Editar, "Cancelar nota" ocupa o resto da linha, rosado, com o texto. */
+  .cancelar {
+    width: 100%;
+    height: 40px;
+    padding: 0 20px;
+    border: 1px solid #fecdca;
+    border-radius: 12px;
+    background: #fdecea;
+    transition: background-color 160ms ease, border-color 160ms ease;
+  }
+
+  .cancelar:hover { border-color: #f9b8b3; background: #fbe0dd; }
+
+  /* Com Editar, vira o quadrado de 40 com o X. O texto continua para quem usa leitor de tela. */
+  .rodape[data-com-editar="true"] .cancelar { padding: 0; }
+  .rodape[data-com-editar="true"] .cancelarIcone { display: block; }
+  .rodape[data-com-editar="true"] .cancelarTexto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+@media (prefers-reduced-motion: reduce) { .fechar, .cancelar { transition: none; } }

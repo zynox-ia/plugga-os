@@ -7,7 +7,7 @@ import { NotificationsMenu } from "./notifications-menu";
 import { PluggaShell } from "./plugga-shell";
 import { SidebarUser } from "./sidebar-user";
 import { UserMenu } from "./user-menu";
-import { navGroupsForAccess, navIdForPathname, tituloForNavId } from "../lib/navigation";
+import { navGroupsForAccess, paginaDaRota } from "../lib/navigation";
 import { SessionUserProvider, useSessionUser } from "../lib/use-session-user";
 
 /**
@@ -40,14 +40,14 @@ function ShellContent({ children }: { children: ReactNode }) {
   // "em andamento" para a barra de progresso do shell.
   const [navegando, iniciarNavegacao] = useTransition();
   const acesso = usuario?.acesso ?? null;
-  const navId = navIdForPathname(pathname);
-  const exibirExemploDeMeta = process.env.NODE_ENV === "development";
+  const { navId, pageTitle, pageChild } = paginaDaRota(pathname);
 
   return (
     <PluggaShell
       navigation={usuario ? navGroupsForAccess(acesso) : []}
       activeId={navId}
-      pageTitle={tituloForNavId(navId)}
+      pageTitle={pageTitle}
+      {...(pageChild ? { pageChild } : {})}
       topbarActions={
         <>
           <NotificationsMenu />
@@ -56,25 +56,6 @@ function ShellContent({ children }: { children: ReactNode }) {
       }
       sidebarFooter={
         <div className="sidebar-bottom">
-          {usuario ? (
-            <section className="sidebar-goal" aria-label="Meta trimestral">
-              <div className="sidebar-goal-header">
-                <span>Meta trimestral</span>
-                {exibirExemploDeMeta ? <strong>49%</strong> : null}
-              </div>
-              <div className="sidebar-goal-track" aria-hidden="true">
-                {exibirExemploDeMeta ? (
-                  <>
-                    <span className="sidebar-goal-fill" style={{ inlineSize: "49%" }} />
-                    <span className="sidebar-goal-marker" style={{ insetInlineStart: "45%" }} />
-                  </>
-                ) : null}
-              </div>
-              <small>
-                {exibirExemploDeMeta ? "Exemplo · R$ 2,16 mi de R$ 4,4 mi · 50 dias restantes" : "Meta não configurada"}
-              </small>
-            </section>
-          ) : null}
           <SidebarUser />
         </div>
       }

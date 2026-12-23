@@ -4,7 +4,7 @@ import type { CompanyKey, NaturezaDeCategoria, SituacaoDoRelatorio, TipoDeCatego
 import { companyKeys, LIMITE_DAS_OPCOES_DO_RELATORIO, LIMITE_DOS_LANCAMENTOS_DO_RELATORIO, PRAZO_TOTAL_DO_RESUMO_DA_LISTA_MS } from "@plugga/shared";
 
 import { PrismaService } from "../prisma/prisma.service";
-import type { CategoriaDoCadastro, LancamentoDoMotor, LinhaDoMotor, OpcaoDoMotor, ParametrosDoMotor } from "./relatorios.rules";
+import type { CategoriaDoCadastro, LancamentoDoMotor, LinhaDoMotor, OpcaoDoMotor, ParametrosDoMotor, ParteDoRelatorio } from "./relatorios.rules";
 
 /**
  * A leitura do motor dos Relatórios (PLU-360, R3a). Só SELECT, na transação de quem pede (`comContexto`), e só por
@@ -41,7 +41,7 @@ function argumentos(p: ParametrosDoMotor): Prisma.Sql {
 export async function somasDoMotor(tx: Cliente, p: ParametrosDoMotor): Promise<LinhaDoMotor[]> {
   if (p.vazio || p.lados.length === 0) return [];
   const linhas = await tx.$queryRaw<
-    { lado: TipoDeLancamento; dimId: string | null; dimNome: string | null; dimChave: string | null; catCodigo: string | null; catNome: string | null; catGrupoNome: string | null; catNatureza: NaturezaDeCategoria | null;
+    { lado: ParteDoRelatorio; dimId: string | null; dimNome: string | null; dimChave: string | null; catCodigo: string | null; catNome: string | null; catGrupoNome: string | null; catNatureza: NaturezaDeCategoria | null;
       total: Prisma.Decimal; realizado: Prisma.Decimal; quantidade: number }[]
   >`
     SELECT lado, dim_id AS "dimId", dim_nome AS "dimNome", dim_chave AS "dimChave", cat_codigo AS "catCodigo", cat_nome AS "catNome", cat_grupo_nome AS "catGrupoNome",
@@ -187,6 +187,23 @@ export class PrismaRelatoriosRepository {
 
   lancamentos(p: ParametrosDoMotor, chaveDoGrupo: string, chaveDaLinha: string): Promise<LancamentoDoMotor[]> {
     return this.prisma.comContexto((tx) => lancamentosDoMotor(tx, p, chaveDoGrupo, chaveDaLinha));
+  }
+
+  /** Só os agregados do relatório (sem o plano): a série por janela e a parte vencida do relatório completo. */
+  somas(p: ParametrosDoMotor): Promise<LinhaDoMotor[]> {
+    return this.prisma.comContexto((tx) => somasDoMotor(tx, p));
+  }
+
+  /**
+   * Os lançamentos de várias linhas de um mesmo grupo, numa transação só (um retrato): a abertura do grupo nas abas Entradas
+   * e Saídas. Cada linha vem da mesma função de leitura da lista da linha (até 500).
+   */
+  lancamentosDasLinhas(p: ParametrosDoMotor, chaveDoGrupo: string, chavesDasLinhas: readonly string[]): Promise<LancamentoDoMotor[][]> {
+    return this.prisma.comContexto(async (tx) => {
+      const listas: LancamentoDoMotor[][] = [];
+      for (const chave of chavesDasLinhas) listas.push(await lancamentosDoMotor(tx, p, chaveDoGrupo, chave));
+      return listas;
+    });
   }
 
   /** Os itens dos ids pedidos, nas quatro listas, sem o plano: o modal de edição os conhece pelo nome e pela empresa. */

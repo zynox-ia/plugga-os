@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { hojeDaLeituraSchema, lancamentosDaLinhaQuerySchema, opcoesDosRelatoriosQuerySchema, resultadoDoRelatorioQuerySchema } from "../dist/relatorios-do-financeiro.js";
+import { completoDoRelatorioQuerySchema, completoDoRelatorioSalvoQuerySchema, LINHAS_DOS_LANCAMENTOS_POR_PAGINA } from "../dist/relatorios-completo.js";
 import { exportarRelatorioQuerySchema } from "../dist/relatorios-exportacao.js";
 
 const ID = "6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
@@ -83,4 +84,26 @@ test("o hoje da ficha viaja na query sem virar filtro, na definição, na linha 
   assert.deepEqual(lida.data?.filtros, {});
   assert.equal(lancamentosDaLinhaQuerySchema.safeParse({ ...definicao, lado: "saida", chaveDoGrupo: "a_vencer", chaveDaLinha: "x" }).success, true);
   assert.equal(exportarRelatorioQuerySchema.safeParse({ ...definicao, formato: "csv" }).success, true);
+});
+
+test("os lançamentos do grupo inteiro: a chave da linha é opcional e o limite vai de 1 a 500 (Entrega 7)", () => {
+  const base = { modelo: "fornecedor", atalho: "mes", lado: "saida", chaveDoGrupo: ID };
+  const grupo = lancamentosDaLinhaQuerySchema.parse(base);
+  assert.deepEqual(grupo, { definicao: { modelo: "fornecedor", periodo: { atalho: "mes" }, filtros: {} }, lado: "saida", chaveDoGrupo: ID });
+  assert.equal(lancamentosDaLinhaQuerySchema.parse({ ...base, limite: "2" }).limite, 2);
+  assert.equal(lancamentosDaLinhaQuerySchema.parse({ ...base, chaveDaLinha: "sem", limite: "500" }).limite, 500);
+  for (const limite of ["0", "501", "-1", "1.5", "abc"]) assert.equal(lancamentosDaLinhaQuerySchema.safeParse({ ...base, limite }).success, false, limite);
+  // O limite é da rota, nunca um filtro do relatório.
+  assert.equal(lancamentosDaLinhaQuerySchema.parse({ ...base, limite: "5" }).definicao.filtros.base, undefined);
+});
+
+test("a série e o relatório completo leem a mesma definição do resultado, com o formato da página à parte (Entrega 7)", () => {
+  const completo = completoDoRelatorioQuerySchema.parse({ modelo: "categorias", atalho: "mes", pagina: "a4", nome: " Fechamento ", base: "vencimento" });
+  assert.deepEqual(completo, { nome: "Fechamento", pagina: "a4", definicao: { modelo: "categorias", periodo: { atalho: "mes" }, filtros: { base: "vencimento" } } });
+  assert.equal(completoDoRelatorioQuerySchema.parse({ modelo: "categorias", atalho: "mes" }).pagina, undefined);
+  assert.equal(completoDoRelatorioQuerySchema.safeParse({ modelo: "categorias", atalho: "mes", pagina: "x" }).success, false);
+  assert.deepEqual(completoDoRelatorioSalvoQuerySchema.parse({}), {});
+  assert.equal(completoDoRelatorioSalvoQuerySchema.parse({ pagina: "a4" }).pagina, "a4");
+  assert.equal(completoDoRelatorioSalvoQuerySchema.safeParse({ modelo: "categorias" }).success, false);
+  assert.equal(LINHAS_DOS_LANCAMENTOS_POR_PAGINA.a4 > LINHAS_DOS_LANCAMENTOS_POR_PAGINA.apresentacao, true);
 });

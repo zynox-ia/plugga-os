@@ -22,4 +22,8 @@ export class EmailRoteadorAdapter extends EmailPort {
     const alvo = (await this.cofre.credenciais()) ? this.brevo : this.padrao;
     return alvo.sendTransactional(email);
   }
+
+  override async ativo(): Promise<boolean> {
+    return (await this.cofre.credenciais()) !== null || this.padrao.ativo();
+  }
 }

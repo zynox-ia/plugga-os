@@ -1,3 +1,4 @@
+import { EntradaDeTela } from "../../components/entrada";
 import { EstadoDaApi } from "../../components/estado-da-api";
 import { OportunidadesView } from "../../components/oportunidades-view";
 import { fetchOpportunities } from "../../lib/api";
@@ -10,5 +11,5 @@ export default async function OportunidadesPage() {
   const estado = resolverEstado(await fetchOpportunities(), (resposta) => resposta.items, FALLBACK_OPPORTUNITIES);
   if (estado.estado === "erro") return <EstadoDaApi erro={estado.erro} eyebrow="Comercial" />;
 
-  return <OportunidadesView items={estado.dados} isLive={estado.estado === "ok"} />;
+  return <EntradaDeTela><OportunidadesView items={estado.dados} isLive={estado.estado === "ok"} /></EntradaDeTela>;
 }

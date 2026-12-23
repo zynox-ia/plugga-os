@@ -51,10 +51,15 @@ describe("compras API (e2e)", () => {
   it("valida o corpo da ação, o filtro do quadro e o pedido antes do serviço", async () => {
     servico.executarAcao.mockClear();
     await compras(request(app.getHttpServer()).post(`/suprimentos/compras/pedidos/${ID}/acoes`)).send({ acao: "concluir" }).expect(400);
-    await compras(request(app.getHttpServer()).post(`/suprimentos/compras/pedidos/${ID}/acoes`)).send({ acao: "cancelar" }).expect(400);
+    // A revisão segue exigindo o motivo; o cancelamento o aceita vazio (o Centro de custo cancela sem perguntar: a regra grava o texto padrão).
+    await compras(request(app.getHttpServer()).post(`/suprimentos/compras/pedidos/${ID}/acoes`)).send({ acao: "revisar" }).expect(400);
+    await compras(request(app.getHttpServer()).post(`/suprimentos/compras/pedidos/${ID}/acoes`)).send({ acao: "cancelar", motivo: "   " }).expect(400);
     expect(servico.executarAcao).not.toHaveBeenCalled();
     await compras(request(app.getHttpServer()).post(`/suprimentos/compras/pedidos/${ID}/acoes`)).send({ acao: "cancelar", motivo: "Desistiu" }).expect(200);
     expect(servico.executarAcao).toHaveBeenCalledWith(ID, { acao: "cancelar", motivo: "Desistiu" }, expect.anything());
+    servico.executarAcao.mockClear();
+    await compras(request(app.getHttpServer()).post(`/suprimentos/compras/pedidos/${ID}/acoes`)).send({ acao: "cancelar" }).expect(200);
+    expect(servico.executarAcao.mock.calls.map((c) => c[1])).toEqual([{ acao: "cancelar" }]);
 
     await compras(request(app.getHttpServer()).get("/suprimentos/compras/quadro?empresa=outra")).expect(400);
     await compras(request(app.getHttpServer()).get("/suprimentos/compras/quadro?empresa=waze&de=2026-11-01")).expect(200);

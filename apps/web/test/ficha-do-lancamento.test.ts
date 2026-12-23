@@ -157,9 +157,9 @@ describe("anexos", () => {
   it("confere tipo e tamanho antes de enviar", () => {
     assert.equal(problemaDoAnexo({ type: "application/pdf", size: 1000 }), null);
     assert.equal(problemaDoAnexo({ type: "image/png", size: 25 * 1024 * 1024 }), null);
-    assert.equal(problemaDoAnexo({ type: "image/png", size: 25 * 1024 * 1024 + 1 }), "o arquivo passa de 25 MB.");
-    assert.equal(problemaDoAnexo({ type: "text/plain", size: 10 }), "envie PDF, JPG ou PNG.");
-    assert.equal(problemaDoAnexo(undefined), "escolha o arquivo.");
+    assert.equal(problemaDoAnexo({ type: "image/png", size: 25 * 1024 * 1024 + 1 }), "O arquivo passa de 25 MB.");
+    assert.equal(problemaDoAnexo({ type: "text/plain", size: 10 }), "Envie PDF, JPG ou PNG.");
+    assert.equal(problemaDoAnexo(undefined), "Escolha o arquivo.");
   });
 });
 
@@ -198,7 +198,7 @@ describe("nova conta a pagar e edição", () => {
     const antes = camposDoLancamento(semCategoria);
     assert.deepEqual(corpoDaEdicao(antes, { ...antes, descricao: "Outra descrição" }), { corpo: { descricao: "Outra descrição" }, porCampo: {} });
     const comCategoria = camposDoLancamento(saida);
-    assert.equal(corpoDaEdicao(comCategoria, { ...comCategoria, categoriaId: "" }).porCampo.categoriaId, "escolha a categoria.");
+    assert.equal(corpoDaEdicao(comCategoria, { ...comCategoria, categoriaId: "" }).porCampo.categoriaId, "Escolha a categoria.");
   });
 
   it("a edição manda só o que mudou, sem empresa nem valor", () => {
@@ -237,7 +237,7 @@ describe("ações da etapa", () => {
   it("pagar pede forma, conta, dia não futuro e o comprovante", () => {
     const hoje = "2026-11-24";
     assert.deepEqual(Object.keys(corpoDoPagamento({ forma: "", contaCorrenteId: "", pagoEm: "", temComprovante: false }, hoje).porCampo).sort(), ["comprovante", "contaCorrenteId", "forma", "pagoEm"]);
-    assert.equal(corpoDoPagamento({ forma: "pix", contaCorrenteId: u(4), pagoEm: "2026-11-25", temComprovante: true }, hoje).porCampo.pagoEm, "o dia não pode ser futuro.");
+    assert.equal(corpoDoPagamento({ forma: "pix", contaCorrenteId: u(4), pagoEm: "2026-11-25", temComprovante: true }, hoje).porCampo.pagoEm, "O dia não pode ser futuro.");
     assert.deepEqual(corpoDoPagamento({ forma: "pix", contaCorrenteId: u(4), pagoEm: hoje, temComprovante: true }, hoje).corpo, { acao: "registrar_pagamento", forma: "pix", contaCorrenteId: u(4), pagoEm: hoje });
   });
 
@@ -248,8 +248,8 @@ describe("ações da etapa", () => {
   });
 
   it("corrigir o valor pede um valor diferente do atual e o motivo", () => {
-    assert.equal(corpoDaCorrecao({ valor: "3.800,00", motivo: "juros" }, "3800.00").porCampo.valor, "o valor é o mesmo de agora.");
-    assert.equal(corpoDaCorrecao({ valor: "3.950,00", motivo: "  " }, "3800.00").porCampo.motivo, "diga por que o valor mudou.");
+    assert.equal(corpoDaCorrecao({ valor: "3.800,00", motivo: "juros" }, "3800.00").porCampo.valor, "O valor é o mesmo de agora.");
+    assert.equal(corpoDaCorrecao({ valor: "3.950,00", motivo: "  " }, "3800.00").porCampo.motivo, "Diga por que o valor mudou.");
     assert.deepEqual(corpoDaCorrecao({ valor: "3.950,00", motivo: " Juros do atraso " }, "3800.00").corpo, { acao: "corrigir_valor", valor: "3950.00", motivo: "Juros do atraso" });
   });
 
@@ -258,7 +258,7 @@ describe("ações da etapa", () => {
     const recebida = { tipo: "entrada", etapa: "recebida", valor: "100.00", marcos: { recebido: { valor: "90.00" } } } as const;
     assert.equal(valorAtualDaCorrecao(recebida), "90.00");
     assert.deepEqual(corpoDaCorrecao({ valor: "100,00", motivo: "Pagou o restante" }, valorAtualDaCorrecao(recebida)).corpo, { acao: "corrigir_valor", valor: "100.00", motivo: "Pagou o restante" });
-    assert.equal(corpoDaCorrecao({ valor: "90,00", motivo: "x" }, valorAtualDaCorrecao(recebida)).porCampo.valor, "o valor é o mesmo de agora.");
+    assert.equal(corpoDaCorrecao({ valor: "90,00", motivo: "x" }, valorAtualDaCorrecao(recebida)).porCampo.valor, "O valor é o mesmo de agora.");
   });
 
   it("fora da cobrança recebida, a correção segue partindo do valor do lançamento", () => {
@@ -277,7 +277,7 @@ describe("ações da etapa", () => {
 
   it("número da NF e canal são obrigatórios e têm teto", () => {
     assert.equal(textoDaAcao("  ", 60, "informe o número da NF."), "informe o número da NF.");
-    assert.equal(textoDaAcao("x".repeat(61), 60, "?"), "use até 60 caracteres.");
+    assert.equal(textoDaAcao("x".repeat(61), 60, "?"), "Use até 60 caracteres.");
     assert.equal(textoDaAcao("NFS-e 410", 60, "?"), null);
   });
 });
@@ -321,6 +321,6 @@ describe("o arquivo da NF é o da nota: PDF ou XML (PLU-361)", () => {
     assert.ok(problemaDoArquivoDaNf({ type: "application/pdf", name: "a.pdf", size: 0 }));
     assert.ok(problemaDoArquivoDaNf({ type: "application/pdf", name: "a.pdf", size: 25 * mb + 1 }));
     assert.ok(problemaDoArquivoDaNf({ type: "text/xml", name: "a.xml", size: 2 * mb + 1 }));
-    assert.equal(problemaDoArquivoDaNf(undefined), "escolha o arquivo.");
+    assert.equal(problemaDoArquivoDaNf(undefined), "Escolha o arquivo.");
   });
 });

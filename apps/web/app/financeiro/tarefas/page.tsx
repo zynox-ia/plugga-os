@@ -1,39 +1,39 @@
 import { EstadoDaApi } from "../../components/estado-da-api";
-import { EngrenagemDoFinanceiro } from "../../components/financeiro/engrenagem-do-financeiro";
-import { TarefasView } from "../../components/tarefas/tarefas-view";
+import type { AtalhosDaTarefa } from "../../components/financeiro/tarefas/quadro-de-tarefas";
+import { TarefasDoFinanceiro } from "../../components/financeiro/tarefas/tarefas-do-financeiro";
 import { podeAbrirPagina } from "../../lib/acesso-paginas";
 import { fetchOpcoesDeTarefas, fetchOpcoesDoFinanceiro, fetchTarefas } from "../../lib/api";
+import { hojeEmManaus } from "../../lib/compras";
 import { exigirPagina } from "../../lib/exigir-pagina";
-import { consultaDeTarefas, lerFiltrosDeTarefas, type ConfiguracaoDeTarefas } from "../../lib/tarefas";
 
 /**
- * O que é do Financeiro na tela compartilhada de Tarefas (PLU-340; antes "Rotinas
- * do dia"). O atalho só aparece para quem abre a tela dele: quem tem só Fiscal
- * ou só Conciliação não vê um link para Lançamentos. Quem abre a Conciliação
- * ganha o atalho dela (PLU-339).
+ * Tarefas do Financeiro (Figma 01E a 01L), dentro da Visão geral: o menu marca a Visão geral e a trilha leva as três etapas. O atalho de cada tarefa
+ * só vira link para quem abre a tela dele (quem tem só Fiscal ou só Conciliação não ganha um link para Lançamentos).
  */
-function configuracao(abreLancamentos: boolean, abreConciliacao: boolean): ConfiguracaoDeTarefas {
-  return {
-    departamento: "financeiro",
-    rota: "/financeiro/tarefas",
-    nomeDoDepartamento: "o Financeiro",
-    exemplo: { titulo: "Conferir as notas fiscais do Portal Nacional", item: "Baixar o relatório do portal" },
-    atalhos: {
-      ...(abreLancamentos ? { lancamentos: { href: "/financeiro/lancamentos", rotulo: "Abrir os lançamentos" } } : {}),
-      ...(abreConciliacao ? { conciliacao: { href: "/financeiro/conciliacao", rotulo: "Abrir a conciliação" } } : {}),
-    },
-  };
-}
-
 export default async function TarefasDoFinanceiroPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sessao = await exigirPagina("/financeiro/tarefas");
-  const filtros = lerFiltrosDeTarefas(await searchParams);
-  const [resposta, opcoes, opcoesDoFinanceiro] = await Promise.all([
-    fetchTarefas("financeiro", consultaDeTarefas(filtros)),
+  const parametros = await searchParams;
+  const hoje = hojeEmManaus();
+  const [deHoje, daSemana, opcoes, opcoesDoFinanceiro] = await Promise.all([
+    fetchTarefas("financeiro", { periodo: "hoje" }),
+    fetchTarefas("financeiro", { semana: hoje }),
     fetchOpcoesDeTarefas("financeiro"),
-    fetchOpcoesDoFinanceiro(),
+    podeAbrirPagina(sessao.acesso, "/financeiro/lancamentos") ? fetchOpcoesDoFinanceiro() : Promise.resolve(null),
   ]);
-  if (!resposta.ok) return <EstadoDaApi erro={resposta.erro} eyebrow="Tarefas" />;
-  return <TarefasView config={configuracao(podeAbrirPagina(sessao.acesso, "/financeiro/lancamentos"), podeAbrirPagina(sessao.acesso, "/financeiro/conciliacao"))} filtros={filtros} resposta={resposta.dados} opcoes={opcoes.ok ? opcoes.dados : null}
-    acoesDoCabecalho={opcoesDoFinanceiro.ok ? <EngrenagemDoFinanceiro opcoes={opcoesDoFinanceiro.dados} /> : null} />;
+  if (!deHoje.ok) return <EstadoDaApi erro={deHoje.erro} eyebrow="Tarefas" />;
+  const atalhos: AtalhosDaTarefa = {
+    ...(podeAbrirPagina(sessao.acesso, "/financeiro/lancamentos") ? { lancamentos: { href: "/financeiro/lancamentos", rotulo: "Abrir os lançamentos" } } : {}),
+    ...(podeAbrirPagina(sessao.acesso, "/financeiro/conciliacao") ? { conciliacao: { href: "/financeiro/conciliacao", rotulo: "Abrir a conciliação" } } : {}),
+  };
+  return <TarefasDoFinanceiro
+    hoje={deHoje.dados.hoje}
+    agoraInicial={new Date().toISOString()}
+    visaoInicial={parametros.visao === "kanban" ? "kanban" : "dia"}
+    hrefDaVisaoGeral="/financeiro/visao-geral"
+    itensDeHoje={deHoje.dados.itens}
+    itensDaSemana={daSemana.ok ? daSemana.dados.itens : []}
+    opcoes={opcoes.ok ? opcoes.dados : null}
+    opcoesDoFinanceiro={opcoesDoFinanceiro?.ok ? opcoesDoFinanceiro.dados : null}
+    atalhos={atalhos}
+  />;
 }

@@ -16,18 +16,32 @@ describe("contagens da listagem de pipelines", () => {
   it("agrega uma só vez por pipeline e etapa sem restringir status ou arquivamento", async () => {
     const prisma = new PrismaService();
     const query = vi.spyOn(prisma, "$queryRaw").mockResolvedValue([
-      { pipeline_id: "p1", stage_id: "s1", count: 3 },
-      { pipeline_id: "p1", stage_id: "s2", count: 2 },
-      { pipeline_id: "p2", stage_id: "s3", count: 4 },
+      { pipeline_id: "p1", stage_id: "s1", count: 3, open_value: "1000.50" },
+      { pipeline_id: "p1", stage_id: "s2", count: 2, open_value: "250.25" },
+      { pipeline_id: "p2", stage_id: "s3", count: 4, open_value: "0" },
+      { pipeline_id: null, stage_id: null, tag_id: "t1", count: 6 },
     ]);
     const counts = await contarNegociosDosPipelines(prisma, ["p1", "p2", "empty"]);
+    // O uso das etiquetas vem na mesma consulta e não entra na contagem de negócios.
+    expect(counts.tags.get("t1")).toBe(6);
+    expect(counts.pipelines.has("null")).toBe(false);
     expect(counts.pipelines.get("p1")).toBe(5);
     expect(counts.pipelines.get("p2")).toBe(4);
     expect(counts.pipelines.get("empty") ?? 0).toBe(0);
     expect(counts.stages.get("s2")).toBe(2);
+    // Valor em aberto: soma das etapas de cada pipeline, "0.00" quando não há nada aberto, e nada para quem não tem linhas.
+    expect(counts.valorEmAberto.get("p1")).toBe("1250.75");
+    expect(counts.valorEmAberto.get("p2")).toBe("0.00");
+    expect(counts.valorEmAberto.has("empty")).toBe(false);
     expect(query).toHaveBeenCalledOnce();
     expect(query.mock.calls[0]?.[0]).toMatchObject({ strings: expect.arrayContaining([expect.stringContaining("GROUP BY pipeline_id, stage_id")]) });
-    expect(JSON.stringify(query.mock.calls[0]?.[0])).not.toContain("status");
+    // As contagens continuam sem filtro de situação ou de arquivamento; só a soma do valor olha o status,
+    // e sempre dentro de um FILTER, nunca no WHERE ou no GROUP BY da consulta.
+    const sql = (query.mock.calls[0]?.[0] as { strings: string[] }).strings.join(" ");
+    expect(sql).toContain("count(*)::int AS count");
+    expect(sql).toMatch(/sum\(value\) FILTER \(WHERE status = 'open' AND archived_at IS NULL\)/);
+    expect(sql.replace(/FILTER \([^)]*\)/, "")).not.toContain("status");
+    expect(sql.replace(/FILTER \([^)]*\)/, "")).not.toContain("archived_at");
     await contarNegociosDosPipelines(prisma, []);
     expect(query).toHaveBeenCalledOnce();
   });

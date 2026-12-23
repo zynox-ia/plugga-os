@@ -1,0 +1,79 @@
+/* Modal "Detalhes da cobrança" (Figma 336:345179 desktop, 336:345925 mobile). */
+.modal:global(.modal) { font-synthesis: none; }
+
+.conteudo { display: flex; flex-direction: column; gap: 14px; }
+
+.valor {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid #cadcdb;
+  border-radius: 14px;
+  background: #f7fbfb;
+}
+
+.valorTexto { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.valorTexto span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.valorTexto strong { color: #003333; font-size: 30px; font-weight: 600; line-height: 36px; }
+.valorTexto strong[data-situacao="vencida"] { color: #b42318; }
+
+.valorSituacao { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.valorSituacao > span:last-child { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.valorSituacao > span[data-situacao="vencida"] { color: #b42318; }
+
+.dados { display: grid; grid-template-columns: 1fr 1fr; margin: 0; border: 1px solid #cadcdb; border-radius: 14px; background: #ffffff; overflow: hidden; }
+.dados > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 14px; border-bottom: 1px solid #e3eceb; }
+.dados > div:nth-child(odd) { border-right: 1px solid #e3eceb; }
+.dados > div:nth-last-child(-n + 2) { border-bottom: 0; }
+.dados dt { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.dados dd { margin: 0; overflow: hidden; color: #003333; font-size: 14px; font-weight: 600; line-height: 16.8px; text-overflow: ellipsis; white-space: nowrap; }
+
+.linhaDigitavel { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid #cadcdb; border-radius: 14px; background: #ffffff; }
+.linhaDigitavel > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.linhaDigitavel span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.linhaDigitavel button { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; border-radius: 6px; color: #007c5f; background: transparent; font-family: var(--font-base), sans-serif; font-size: 12px; font-weight: 600; line-height: 14.4px; cursor: pointer; }
+.linhaDigitavel button:hover { color: #03654d; }
+.linhaDigitavel button:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.linhaDigitavel strong { overflow-wrap: anywhere; color: #003333; font-size: 13px; font-weight: 600; line-height: 15.6px; }
+
+.erro { margin: 0; color: #b42318; font-size: 13px; font-weight: 400; line-height: 15.6px; }
+.historico { display: flex; flex-direction: column; gap: 10px; }
+.historico h3 { margin: 0; color: #003333; font-size: 13px; font-weight: 600; line-height: 15.6px; }
+.historico ul { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.historico li { display: flex; align-items: center; gap: 10px; min-height: 16px; }
+.historico i { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: #00af88; }
+.historico i[data-tom="erro"] { background: #e5484d; }
+.historico li span { flex: 1 1 auto; min-width: 0; color: #003333; font-size: 13px; font-weight: 400; line-height: 15.6px; }
+.historico time { flex: 0 0 auto; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+
+.excluir {
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-right: auto;
+  padding: 0;
+  border: 1px solid #f6c9c4;
+  border-radius: 12px;
+  color: #b42318;
+  background: #fdecea;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.excluir:hover:not(:disabled) { background: #fbdcd8; }
+.secundario { text-decoration: none; }
+.excluir:disabled { opacity: 0.5; cursor: not-allowed; }
+.excluir:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .valorTexto strong { font-size: 26px; line-height: 31.2px; }
+  .primario { flex: 1 1 100%; order: 1; }
+  .excluir { order: 2; }
+  .secundario { flex: 1 1 0; order: 3; }
+  .historico time { font-size: 12px; }
+  .linhaDigitavel strong { font-size: 12px; line-height: 14.4px; }
+}

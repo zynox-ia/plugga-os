@@ -1,0 +1,40 @@
+/* ==========================================================================
+   Financeiro · Lançamentos · Registrar pagamento (Figma 02G, desktop 378:309337, celular 378:310033).
+   Cabeçalho, campos, botões e o menu da forma são do modal padrão; aqui ficam a faixa da conta, os cartões do banco e o comprovante.
+   Syne: 600 em nomes e rótulos, 400 no apoio; Zalando 26/500 só no valor.
+   ========================================================================== */
+
+/* O corpo do Figma tem 16 px entre os blocos (o padrão tem 14). */
+.conteudo { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.soCelular { display: none; }
+
+/* ---------- Faixa da conta ---------- */
+
+.conta { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; border-radius: 16px; background: #eff9f9; }
+.contaTexto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.contaTexto strong { overflow: hidden; color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; text-overflow: ellipsis; white-space: nowrap; }
+.contaTexto span { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; text-overflow: ellipsis; white-space: nowrap; }
+.contaValor { flex: 0 0 auto; margin: 0; color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 26px; font-weight: 500; line-height: 30.7px; white-space: nowrap; }
+
+.dataEForma { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+
+/* ---------- Banco ---------- */
+
+.semContas { margin: 0; padding: 12px 14px; border-radius: 12px; color: #596e6e; background: #eff9f9; font-size: 13px; line-height: 15.6px; }
+
+.comprovante { display: flex; flex-direction: column; gap: 8px; }
+
+.ajuda { display: flex; align-items: center; gap: 6px; margin: -4px 0 0; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.ajuda svg { flex: 0 0 14px; }
+
+/* ---------- Celular (folha de 358; Figma 378:310033) ---------- */
+
+@media (max-width: 640px) {
+  .soDesktop { display: none; }
+  .soCelular { display: inline; }
+  .conta { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .contaTexto { max-width: 100%; }
+  .dataEForma { grid-template-columns: 1fr; gap: 16px; }
+  .contas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

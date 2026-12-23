@@ -1,0 +1,58 @@
+/* ==========================================================================
+   Financeiro · Conciliação — Criar tarifa (Figma 04C: modal 380:337175 no desktop, folha 380:337350 no celular) e o lote de tarifas.
+   O cabeçalho, o rodapé, os campos e os botões são do modal padrão; aqui ficam o ritmo do corpo (16 px entre os blocos) e a faixa do movimento.
+   Syne 600 no título da faixa, 400 no apoio; Zalando só no valor.
+   ========================================================================== */
+
+.conteudo { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+/* ---------- Faixa do movimento (Figma "Linha do extrato" 380:337799: 560×69, raio 16, recuo 16, vão 12) ---------- */
+
+.faixa {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: 16px;
+  background: #eff9f9;
+}
+
+.faixaIcone { display: grid; flex: 0 0 34px; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: #003333; background: #ddf0ef; }
+
+.faixaTexto { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.faixaTexto strong { color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; overflow-wrap: anywhere; }
+.faixaTexto span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+
+.faixaValor {
+  flex: 0 0 auto;
+  margin: 0;
+  color: #003333;
+  font-family: var(--font-display), var(--font-base), sans-serif;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 26px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* "Tentar de novo" dentro do aviso de falha ao preparar. */
+.tentar {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  color: #b42318;
+  background: transparent;
+  font: 600 13px/15.6px var(--font-base), sans-serif;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.tentar:focus-visible { outline: 2px solid #b42318; outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .faixa { align-items: center; }
+  .faixaValor { font-size: 16px; line-height: 18.9px; }
+}

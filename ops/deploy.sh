@@ -13,7 +13,7 @@
 #      e confere os três pools com o validador da API
 #   5. sobe api e web
 #   6. teste de fumaça — e volta atrás se falhar (salvo se esta publicação
-#      aplicou o RLS: aí para e avisa, ver falha_publicacao)
+#      aplicou o RLS ou a MIGRACAO_SEM_VOLTA: aí para e avisa, ver falha_publicacao)
 #
 # A ordem do 4 antes do 5 é a razão de este script existir. Em 2026-08-09 a
 # migração foi aplicada de manhã e o aplicativo só à noite: o banco ficou com o
@@ -54,6 +54,8 @@ CONTEINER_BANCO=plugga-os-postgres-1
 # A migração que liga o RLS: depois dela, a versão anterior do programa não funciona
 # sobre este banco (ver falha_publicacao).
 MIGRACAO_DO_ISOLAMENTO=20261106010000_isolamento_rls
+# A partir desta, a versão anterior do programa não sobe mais sobre o banco (ver versao_anterior_nao_sobe).
+MIGRACAO_SEM_VOLTA=20261221100000_perfil_da_pessoa
 
 registro() { printf '\n\033[1m▸ %s\033[0m\n' "$*"; }
 falhou() { printf '\n\033[31m✗ %s\033[0m\n' "$*" >&2; }
@@ -90,6 +92,13 @@ if ! ISOLAMENTO_ANTES=$(psql_como_dono -c "$(sql_isolamento_aplicado)") || ! [[ 
 fi
 if [ "$ISOLAMENTO_ANTES" = "0" ]; then
   echo "  esta publicação liga o isolamento por RLS: se falhar depois de parar a aplicação, ela fica parada e o script avisa"
+fi
+if ! SEM_VOLTA_ANTES=$(psql_como_dono -c "$(sql_sem_volta_aplicada)") || ! [[ $SEM_VOLTA_ANTES =~ ^[01]$ ]]; then
+  falhou "não foi possível ler as migrations do banco; nada foi alterado"
+  exit 1
+fi
+if [ "$SEM_VOLTA_ANTES" = "0" ]; then
+  echo "  depois de migrar, a versão anterior não sobe mais neste banco: se falhar dali em diante, o script avisa em vez de voltar sozinho"
 fi
 if [ "$SO_CONFERIR" -eq 1 ]; then
   registro "conferência ok: os três logins estão prontos; nada foi alterado"
@@ -205,6 +214,13 @@ falha_publicacao() {
       *) falhou "Não foi possível saber se o banco recebeu o RLS: confira a _prisma_migrations (comando no GUIA) antes de escolher a saída. O backup final é ${BACKUP_FINAL:-o mais recente do backup-plugga.sh}." ;;
     esac
     falhou "Passo a passo em ops/GUIA.md, \"Primeira publicação com os três logins do banco\". Intervenção do André necessária."
+    exit "$codigo"
+  fi
+  if versao_anterior_nao_sobe; then
+    falhou "A publicação falhou depois de migrar o banco (${MIGRACAO_SEM_VOLTA}, ou sem resposta do banco)."
+    falhou "A versão anterior NÃO foi reativada: ela não sobe sobre o banco migrado. api e web ficam como estão."
+    falhou "Saídas: corrigir e publicar de novo; ou restaurar o backup final (${BACKUP_FINAL:-ver /root/backup-plugga.sh}) junto com as imagens anteriores. Intervenção do André necessária."
+    docker compose ps --format 'table {{.Name}}\t{{.Status}}' || true
     exit "$codigo"
   fi
   falhou "A publicação falhou; tentando reativar a aplicação sem alterar banco ou armazenamento."

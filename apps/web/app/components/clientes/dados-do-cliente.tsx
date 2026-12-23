@@ -1,42 +1,37 @@
 import type { ClientListItem } from "@plugga/shared";
-import { Building2, Check, Mail, MapPin, Phone, UserRound, X } from "lucide-react";
+import { Building, User } from "lucide-react";
 
-import { Avatar } from "../pipelines/icones";
-import estilosKanban from "../pipelines/cartao-de-negocio.module.css";
-import styles from "./tela-clientes.module.css";
+import styles from "./tela-de-clientes.module.css";
 
-export function AvatarDoCliente() {
-  return <span className={styles.avatar} data-avatar-cliente aria-hidden="true"><UserRound size={19} /></span>;
+/** Quadrado de canto arredondado com o ícone do tipo de pessoa (sem foto, nunca iniciais). */
+export function AvatarDoCliente({ tipo, grande = false }: { tipo: ClientListItem["personType"]; grande?: boolean }) {
+  const Icone = tipo === "pj" ? Building : User;
+  return <span className={`${styles.avatar} ${grande ? styles.avatarGrande : ""}`} data-avatar-cliente aria-hidden="true">
+    <Icone size={grande ? 20 : 16} strokeWidth={1.3} absoluteStrokeWidth />
+  </span>;
 }
 
-export function TipoELocalDoCliente({ cliente }: { cliente: ClientListItem }) {
-  const local = [cliente.city, cliente.state].filter(Boolean).join(" / ") || "Local não informado";
-  const Icone = cliente.personType === "pj" ? Building2 : UserRound;
-  return <div className={styles.tipoLocal} data-tipo-local>
-    <span className={styles.tipo}><Icone size={12} aria-hidden="true" />Pessoa {cliente.personType === "pj" ? "Jurídica" : "Física"}</span>
-    <span aria-hidden="true">·</span>
-    <span className={styles.local} title={local}><MapPin size={12} aria-hidden="true" /><span>{local}</span></span>
-  </div>;
+/** Plugga/Selo de situação: Ativo (verde) ou Inativo (cinza), com ponto. Só informa; a troca fica no menu. */
+export function SeloDeSituacao({ ativo }: { ativo: boolean }) {
+  return <span className={styles.selo} data-situacao={ativo ? "ativo" : "inativo"}><i aria-hidden="true" />{ativo ? "Ativo" : "Inativo"}</span>;
 }
 
-export function SituacaoDoCliente({ ativo, nome, salvando, aoAlternar }: { ativo: boolean; nome: string; salvando: boolean; aoAlternar: () => void }) {
-  return <button type="button" className={`${estilosKanban.status} ${styles.situacao}`} data-status={ativo ? "won" : "lost"}
-    aria-label={`${ativo ? "Inativar" : "Ativar"} cliente ${nome}`} aria-pressed={ativo} aria-busy={salvando || undefined} disabled={salvando}
-    title={salvando ? "Salvando situação…" : `Clique para ${ativo ? "inativar" : "ativar"} o cliente`}
-    onClick={(evento) => { evento.stopPropagation(); aoAlternar(); }}>{ativo ? <Check size={12} aria-hidden="true" /> : <X size={12} aria-hidden="true" />}{ativo ? "Ativo" : "Inativo"}</button>;
-}
-
-export function ContatoDoCliente({ cliente, mostrarTelefone = true }: { cliente: ClientListItem; mostrarTelefone?: boolean }) {
-  return <div className={styles.contatos}>
-    <span title={cliente.email ?? "E-mail não informado"}><Mail size={13} aria-hidden="true" /><span>{cliente.email ?? "E-mail não informado"}</span></span>
-    {mostrarTelefone ? <span><Phone size={13} aria-hidden="true" /><span>{cliente.phoneDisplay ?? "Telefone não informado"}</span></span> : null}
-  </div>;
-}
-
-export function ResponsavelDoCliente({ cliente }: { cliente: ClientListItem }) {
+export function ResponsavelDoCliente({ cliente }: { cliente: Pick<ClientListItem, "owner"> }) {
   const nome = cliente.owner?.name ?? "Não atribuído";
-  return <div className={`${estilosKanban.responsavel} ${styles.responsavel}`} title={`Responsável: ${nome}`}>
-    <Avatar id={cliente.owner?.id} nome={nome} tamanho="pequeno" />
+  return <span className={styles.responsavel} title={`Responsável: ${nome}`}>
+    <span className={styles.avatarPequeno} aria-hidden="true"><User size={12} strokeWidth={1.3} absoluteStrokeWidth /></span>
     <span>{nome}</span>
-  </div>;
+  </span>;
+}
+
+export const ROTULO_TIPO_DE_CLIENTE = { pj: "Pessoa jurídica", pf: "Pessoa física" } as const;
+
+export function localDoCliente(cliente: Pick<ClientListItem, "city" | "state">): string | null {
+  return [cliente.city, cliente.state].filter(Boolean).join("/") || null;
+}
+
+/** "CNPJ 12.345.678/0001-90 · (92) 3233-4410" (o documento já vem formatado e o telefone mascarado). */
+export function documentoETelefone(cliente: Pick<ClientListItem, "personType" | "documentDisplay" | "phoneDisplay">): string {
+  const rotulo = cliente.personType === "pj" ? "CNPJ" : "CPF";
+  return `${rotulo} ${cliente.documentDisplay ?? "—"} · ${cliente.phoneDisplay ?? "—"}`;
 }

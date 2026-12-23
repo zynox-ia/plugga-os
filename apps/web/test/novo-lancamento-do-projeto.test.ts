@@ -91,10 +91,10 @@ describe("nova saída do projeto: a conta a pagar do Financeiro com o projeto", 
   it("sem projeto escolhido (o Nova despesa do topo) o que falta é o projeto, não a empresa", () => {
     const { corpo, porCampo } = corpoDaNovaSaida(novaSaidaVazia(), null);
     assert.equal(corpo, undefined);
-    assert.equal(porCampo.projetoId, "escolha o projeto.");
+    assert.equal(porCampo.projetoId, "Escolha o projeto.");
     assert.equal(porCampo.empresa, undefined);
-    assert.equal(porCampo.categoriaId, "escolha o projeto primeiro.");
-    assert.equal(porCampo.contaCorrenteId, "escolha o projeto primeiro.");
+    assert.equal(porCampo.categoriaId, "Escolha o projeto primeiro.");
+    assert.equal(porCampo.contaCorrenteId, "Escolha o projeto primeiro.");
   });
 
   it("a empresa do corpo é a do projeto escolhido", () => {
@@ -119,35 +119,20 @@ describe("a mensagem do alerta do formulário", () => {
   });
 });
 
-describe("os formulários gravam na API e não guardam nada em memória", () => {
+describe("a tela grava na API e não guarda nada em memória", () => {
   const ler = (arquivo: string) => readFileSync(path.join(import.meta.dirname, "..", arquivo), "utf8");
   const ARQUIVOS = [
-    "app/components/financeiro/nova-despesa.tsx", "app/components/financeiro/nova-entrada-do-projeto.tsx", "app/components/financeiro/ficha-do-projeto.tsx",
-    "app/components/financeiro/pagina-do-projeto.tsx", "app/components/financeiro/centro-de-custo-view.tsx", "app/lib/centro-de-custo.ts",
+    "app/components/financeiro/centro-de-custo/detalhes-do-projeto-janela.tsx", "app/lib/centro-de-custo.ts",
   ];
 
   it("sem o armazém de entradas e saídas novas, sem as 'novas' nas linhas e sem aviso de que some ao recarregar", () => {
     for (const arquivo of ARQUIVOS) {
       assert.doesNotMatch(ler(arquivo), /useSyncExternalStore|useEntradasNovas|useSaidasNovas|comEntradasNovas|comSaidasNovas|totaisComNovas|em memória|ao recarregar/, arquivo);
     }
-    assert.doesNotMatch(ler("app/components/financeiro/registros-do-projeto.tsx"), /nova\b/);
   });
 
-  it("a entrada vai para o proxy das cobranças e a saída para o dos lançamentos", () => {
-    assert.match(ler("app/components/financeiro/nova-entrada-do-projeto.tsx"), /fetch\("\/api\/financeiro\/cobrancas", \{ method: "POST"/);
-    assert.match(ler("app/components/financeiro/nova-despesa.tsx"), /enviar<Lancamento>\("\/api\/financeiro\/lancamentos", "POST"/);
-  });
-
-  it("a saída não tem competência e o fornecedor vem do cadastro (opções do Financeiro)", () => {
-    const codigo = ler("app/components/financeiro/nova-despesa.tsx");
-    assert.doesNotMatch(codigo, /ompetência|competencia/);
-    assert.match(codigo, /opcoes\?\.fornecedores/);
-    assert.match(codigo, /useOpcoesDoFinanceiro/);
-  });
-
-  it("depois de criar, a ficha, a página e a lista lêem do servidor de novo", () => {
-    assert.match(ler("app/components/financeiro/ficha-do-projeto.tsx"), /router\.refresh\(\)/);
-    assert.match(ler("app/components/financeiro/pagina-do-projeto.tsx"), /router\.refresh\(\)/);
-    assert.match(ler("app/components/financeiro/centro-de-custo-view.tsx"), /router\.refresh\(\)/);
+  it("depois de gravar, a janela avisa a tela (aoMudou) e a tela lê do servidor de novo", () => {
+    assert.match(ler("app/components/financeiro/centro-de-custo/detalhes-do-projeto-janela.tsx"), /aoMudou/);
+    assert.match(ler("app/components/financeiro/centro-de-custo/centro-de-custo-tela.tsx"), /router\.refresh\(\)/);
   });
 });

@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import type { Acesso, AtendimentoPeloEstoque, PedidoDeCompra } from "@plugga/shared";
 
 import type { TipoDeErroApi } from "../app/lib/api-core.ts";
+import { horaDaPessoa } from "../app/lib/fuso.ts";
 
 import {
   atividadesDoPedido,
@@ -16,7 +17,6 @@ import {
   diasUteisEntre,
   etapasPuladas,
   falhaDaFicha,
-  horaEmManaus,
   opcaoDoEstoque,
   prazoDaEtapaAtual,
   resumoDaTrilha,
@@ -59,7 +59,7 @@ describe("dias úteis e prazo da etapa", () => {
   });
 
   it("hora no relógio de Manaus", () => {
-    assert.equal(horaEmManaus("2026-11-24T03:30:00.000Z"), "23:30");
+    assert.equal(horaDaPessoa("2026-11-24T03:30:00.000Z"), "23:30");
   });
 
   it("prazo em palavras: faltam, vence hoje, vencida", () => {

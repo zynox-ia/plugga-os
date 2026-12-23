@@ -1,0 +1,11 @@
+.campo { min-width: 0; }
+.lista { z-index: 60; box-sizing: border-box; width: var(--radix-popover-trigger-width, 260px); max-height: 240px; padding: 6px; overflow-y: auto; border: 1px solid #cadcdb; border-radius: 14px; color: #003333; background: #ffffff; box-shadow: 0 12px 32px rgba(0, 20, 20, 0.16); }
+.lista ul { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.lista li { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 8px 10px; border-radius: 10px; font-size: 14px; font-weight: 400; line-height: 18.9px; cursor: pointer; }
+.lista li svg { flex: none; color: #596e6e; }
+.lista li > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lista li[data-destaque="true"] { background: rgba(0, 175, 136, 0.08); }
+.lista li[aria-selected="true"] { background: #eff9f9; }
+.lista li[aria-selected="true"] svg:last-child { color: #007c5f; }
+.seta { flex: 0 0 20px; color: #596e6e; pointer-events: none; }
+.vazio { margin: 0; padding: 8px 10px; color: #596e6e; font-size: 13px; line-height: 15.6px; }

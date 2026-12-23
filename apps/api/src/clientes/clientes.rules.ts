@@ -6,8 +6,10 @@ import {
   type ClientContactRole,
   type ClientDetail,
   type ClientListItem,
+  type ClientNote,
   type ClientOrigin,
   type ClientPersonType,
+  type ClientRegistrationType,
   type ClientSelectionResponse,
   type ProblemaDeCadastro,
   type UpdateClientRequest,
@@ -51,6 +53,7 @@ export type LinhaDeCliente = {
   nationality: string | null;
   /** AAAA-MM-DD. */
   birthDate: string | null;
+  registrationType: ClientRegistrationType | null;
   active: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -72,9 +75,10 @@ function documentoNaLista(personType: ClientPersonType, document: string | null)
 export function paraItemDeLista(
   linha: Pick<
     LinhaDeCliente,
-    "id" | "personType" | "name" | "legalName" | "document" | "phone" | "email" | "city" | "state" | "owner" | "active" | "updatedAt"
-  > & { contacts: Array<Pick<LinhaDeContato, "name" | "isPrimary" | "createdAt">> },
+    "id" | "personType" | "name" | "legalName" | "document" | "phone" | "email" | "city" | "state" | "owner" | "active" | "updatedAt" | "registrationType"
+  > & { contacts: Array<Pick<LinhaDeContato, "name" | "role" | "isPrimary" | "createdAt">> },
 ): ClientListItem {
+  const principal = ordenarContatos(linha.contacts)[0];
   return {
     id: linha.id,
     personType: linha.personType,
@@ -86,7 +90,9 @@ export function paraItemDeLista(
     city: linha.city,
     state: linha.state,
     owner: linha.owner,
-    primaryContactName: ordenarContatos(linha.contacts)[0]?.name ?? null,
+    primaryContactName: principal?.name ?? null,
+    primaryContactRole: principal?.role ?? null,
+    registrationType: linha.registrationType,
     active: linha.active,
     updatedAt: linha.updatedAt.toISOString(),
   };
@@ -128,6 +134,7 @@ export function paraDetalhe(linha: LinhaDeCliente): ClientDetail {
     rgIssuer: linha.rgIssuer,
     nationality: linha.nationality,
     birthDate: linha.birthDate,
+    registrationType: linha.registrationType,
     active: linha.active,
     contacts: ordenarContatos(linha.contacts).map((contato) => ({
       ...contato,
@@ -137,6 +144,12 @@ export function paraDetalhe(linha: LinhaDeCliente): ClientDetail {
     createdAt: linha.createdAt.toISOString(),
     updatedAt: linha.updatedAt.toISOString(),
   };
+}
+
+export type LinhaDeAnotacao = { id: string; body: string; createdAt: Date; author: { id: string; name: string } | null };
+
+export function paraAnotacao(linha: LinhaDeAnotacao): ClientNote {
+  return { id: linha.id, body: linha.body, author: linha.author, createdAt: linha.createdAt.toISOString() };
 }
 
 /** Na edição, `undefined` mantém o valor atual e `null` apaga: as regras olham o resultado final. */
@@ -152,6 +165,8 @@ export function problemasDaEdicao(atual: LinhaDeCliente, edicao: UpdateClientReq
     rgIssuer: final("rgIssuer") as string | null,
     nationality: final("nationality") as string | null,
     birthDate: final("birthDate") as string | null,
+    // Virar pessoa jurídica apaga o tipo de cadastro; só mandar um tipo junto é erro.
+    registrationType: edicao.registrationType !== undefined ? edicao.registrationType : (edicao.personType ?? atual.personType) === "pj" ? null : atual.registrationType,
     temContatos,
   });
 }

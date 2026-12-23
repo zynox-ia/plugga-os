@@ -12,13 +12,17 @@ test("tipografia compartilha a quebra balanceada e a altura de linha fora do cat
   await context.clearCookies();
   await page.goto("/login");
   await expect(page.locator("body")).toHaveCSS("text-wrap-style", "balance");
+  // Fora do catálogo vale a altura de linha padrão do texto corrido.
+  const padrao = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--line-height-body").trim());
+  expect(Number(padrao)).toBeCloseTo(1.5, 2);
+  // O subtítulo das telas de acesso segue o Figma (14/20, desde 19/12/2026), não o padrão.
   const subtitle = page.locator(".auth-form-subtitle");
   await expect(subtitle).toBeVisible();
   const leading = await subtitle.evaluate((element) => {
     const style = getComputedStyle(element);
     return parseFloat(style.lineHeight) / parseFloat(style.fontSize);
   });
-  expect(leading).toBeCloseTo(1.5, 2);
+  expect(leading).toBeCloseTo(20 / 14, 2);
 });
 
 test("escala mantém o ritmo de leitura e não transborda em telas pequenas", async ({ page }) => {

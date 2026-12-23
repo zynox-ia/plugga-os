@@ -99,6 +99,16 @@ enum SettlementStatus {
   @@map("settlement_status")
 }
 
+enum ClientRegistrationType {
+  residencial
+  comercial
+  rural
+  industrial
+  poder_publico
+
+  @@map("client_registration_type")
+}
+
 enum ClientSegment {
   prospect
   opm
@@ -258,6 +268,9 @@ enum ContestationStatus {
 }
 
 model User {
+  notificacoes                   Notificacao[]
+  preferenciasDeNotificacao      PreferenciaDeNotificacao[]
+  anotacoesDeClientes            ClientNote[]                @relation("ClientNoteAuthor")
   lancamentosNfRegistrada        Lancamento[]                @relation("LancamentoNfRegistradaPor")
   lancamentosBoletoRegistrado    Lancamento[]                @relation("LancamentoBoletoRegistradoPor")
   lancamentosEnviados            Lancamento[]                @relation("LancamentoEnviadoPor")
@@ -269,8 +282,12 @@ model User {
   omieEnviosCriados              OmieEnvio[]                 @relation("OmieEnvioCriadoPor")
   extratosImportados             ExtratoBancario[]           @relation("ExtratoImportadoPor")
   movimentosConciliados          MovimentoDoExtrato[]        @relation("MovimentoConciliadoPor")
+  baixasRegistradas              BaixaDoLancamento[]         @relation("BaixaRegistradaPor")
+  baixasConciliadas              BaixaDoLancamento[]         @relation("BaixaConciliadaPor")
+  baixasEstornadas               BaixaDoLancamento[]         @relation("BaixaEstornadaPor")
   lancamentosCriados             Lancamento[]                @relation("LancamentoCriadoPor")
   lancamentosAprovados           Lancamento[]                @relation("LancamentoAprovadoPor")
+  lancamentosSobResponsabilidade Lancamento[]                @relation("LancamentoResponsavel")
   lancamentosPagos               Lancamento[]                @relation("LancamentoPagamentoRegistradoPor")
   lancamentosRecebidos           Lancamento[]                @relation("LancamentoRecebimentoRegistradoPor")
   lancamentosConciliados         Lancamento[]                @relation("LancamentoConciliadoPor")
@@ -288,6 +305,20 @@ model User {
   email                          String                      @unique
   name                           String
   status                         String                      @default("active")
+  /// Perfil da própria pessoa: só o pool de autenticação lê e grava (o da aplicação tem só id, nome e situação).
+  celular                        String?
+  cargo                          String?
+  /// Fuso IANA escolhido; nulo segue o navegador.
+  fusoHorario                    String?                     @map("fuso_horario")
+  fotoEm                         DateTime?                   @map("foto_em") @db.Timestamptz(6)
+  foto                           FotoDoUsuario?
+  /// Último uso do sistema; fica quando a sessão é apagada.
+  ultimoAcessoEm                 DateTime?                   @map("ultimo_acesso_em") @db.Timestamptz(6)
+  ultimoNavegador                String?                     @map("ultimo_navegador")
+  inativadoEm                    DateTime?                   @map("inativado_em") @db.Timestamptz(6)
+  /// Nome de quem inativou, como era na hora.
+  inativadoPor                   String?                     @map("inativado_por")
+  politicasDeDuasEtapas          PoliticaDeDuasEtapas[]
   createdAt                      DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                      DateTime                    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   platformRoles                  UserPlatformRole[]
@@ -380,11 +411,59 @@ model User {
   conferenciasDePlataforma       ConferenciaDePlataforma[]   @relation("ConferenciaConferidaPor")
   protocolosCriados              Protocolo[]                 @relation("ProtocoloCriadoPor")
   verificacoesDeProtocolo        VerificacaoDeProtocolo[]    @relation("VerificacaoDeProtocoloPor")
+  metasDaPrevisaoDefinidas       ForecastGoal[]              @relation("ForecastGoalUpdatedBy")
+  segmentosDeLeadCriados         LeadSegment[]               @relation("LeadSegmentCreatedBy")
 
   @@map("users")
 }
 
 /// Password credential, 1:1 with a user. Argon2id hash only; never logged.
+/// Foto do perfil, reduzida no navegador (até 512 KB). Fora de `users` para nenhuma leitura de pessoa arrastar os bytes.
+/// O que a pessoa escolheu por tipo de aviso; sem linha, vale `escolhaPadrao` (packages/shared).
+model PreferenciaDeNotificacao {
+  userId       String   @map("user_id") @db.Uuid
+  categoria    String
+  sistema      Boolean
+  email        Boolean
+  atualizadaEm DateTime @default(now()) @map("atualizada_em") @db.Timestamptz(6)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, categoria])
+  @@map("preferencias_de_notificacao")
+}
+
+/// Um aviso para uma pessoa. A `chave` é o fato: ele nunca avisa a mesma pessoa duas vezes.
+model Notificacao {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  chave           String
+  categoria       String
+  titulo          String
+  texto           String
+  link            String
+  ocorridaEm      DateTime  @map("ocorrida_em") @db.Timestamptz(6)
+  criadaEm        DateTime  @default(now()) @map("criada_em") @db.Timestamptz(6)
+  noSistema       Boolean   @map("no_sistema")
+  lidaEm          DateTime? @map("lida_em") @db.Timestamptz(6)
+  emailEstado     String?   @map("email_estado")
+  emailTentativas Int       @default(0) @map("email_tentativas")
+  emailEm         DateTime? @map("email_em") @db.Timestamptz(6)
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, chave])
+  @@index([userId, criadaEm(sort: Desc)])
+  @@map("notificacoes")
+}
+
+model FotoDoUsuario {
+  userId String @id @map("user_id") @db.Uuid
+  tipo   String
+  bytes  Bytes
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_photos")
+}
+
 model UserCredential {
   userId       String   @id @map("user_id") @db.Uuid
   passwordHash String   @map("password_hash")
@@ -469,6 +548,17 @@ model UserMfa {
 }
 
 /// Hash of an opaque pre-session capability; never authorizes normal API reads.
+/// Política de duas etapas por grupo da equipe. Sem linha, o grupo é opcional.
+model PoliticaDeDuasEtapas {
+  grupo         String   @id
+  obrigatoria   Boolean
+  atualizadaPor String?  @map("atualizada_por") @db.Uuid
+  atualizadaEm  DateTime @default(now()) @map("atualizada_em") @db.Timestamptz(6)
+  autor         User?    @relation(fields: [atualizadaPor], references: [id], onDelete: SetNull)
+
+  @@map("politica_de_duas_etapas")
+}
+
 model MfaChallenge {
   tokenHash  String   @id @map("token_hash")
   userId     String   @map("user_id") @db.Uuid
@@ -523,6 +613,7 @@ model Company {
   pedidos   PedidoDeCompra[]
   itensDeEstoque ItemDeEstoque[]
   categoriasFinanceiras CategoriaFinanceira[]
+  gruposDeCategorias    GrupoDeCategorias[]
   contasCorrentes ContaCorrente[]
   lancamentos Lancamento[]
   notasFiscais NotaFiscal[]
@@ -535,6 +626,8 @@ model Company {
   movimentosDoExtrato MovimentoDoExtrato[]
   omiePausas OmiePausa[]
   pipelines Pipeline[]
+  forecastGoal ForecastGoal?
+  contratos Contract[]
   ordensDeServico OrdemDeServico[]
   usinas Usina[]
   protocolos Protocolo[]
@@ -557,6 +650,7 @@ model UserPlatformRole {
 }
 
 enum NivelDeDepartamento {
+  leitura
   membro
   gerente
 
@@ -571,6 +665,8 @@ model UserDepartamento {
   departamento  String
   nivel         NivelDeDepartamento
   telas         String[]            @default([])
+  /// Só os recursos que fogem do padrão do nível: {"crm.contratos": ["criar"]}.
+  permissoes    Json                @default("{}")
   user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   agentIdentity AgentIdentity?
 
@@ -949,10 +1045,13 @@ model Client {
   nationality       String?
   /// AAAA-MM-DD: data de calendário, sem hora nem fuso (regra: DateTime só timestamptz).
   birthDate         String?                 @map("birth_date")
+  /// "Tipo de cadastro", só de pessoa física.
+  registrationType  ClientRegistrationType? @map("registration_type")
   createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
   owner             User?                   @relation("ClientOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   contacts          ClientContact[]
+  anotacoes         ClientNote[]
   opportunities     Opportunity[]
   contracts         Contract[]
   consumerUnits     ConsumerUnit[]
@@ -996,6 +1095,23 @@ model ClientContact {
 
   @@index([clientId])
   @@map("client_contacts")
+}
+
+/// Anotação do cliente (PLU-268, item 55): registro próprio com autor e data, que só se cria e se lê.
+/// O campo `notes` do cliente continua existindo como observação geral; as anotações não o substituem
+/// nem o sobrescrevem. Sem edição nem exclusão: o histórico de quem escreveu o quê não muda.
+model ClientNote {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  clientId  String   @map("client_id") @db.Uuid
+  /// Nulo só se o usuário for removido depois; o nome do autor sai do usuário.
+  authorId  String?  @map("author_id") @db.Uuid
+  body      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  author    User?    @relation("ClientNoteAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([clientId, createdAt(sort: Desc)])
+  @@map("client_notes")
 }
 
 enum PipelineMemberRole {
@@ -1082,6 +1198,20 @@ model PipelineLossReason {
   @@map("pipeline_loss_reasons")
 }
 
+/// Meta de vendas do trimestre da empresa, que a Previsão do CRM compara com o realizado e o projetado.
+/// Uma linha por empresa; sem linha, a empresa ainda não definiu meta (não há valor padrão no código).
+model ForecastGoal {
+  companyId     String   @id @map("company_id")
+  quarterlyGoal Decimal  @map("quarterly_goal") @db.Decimal(14, 2)
+  updatedAt     DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedById   String?  @map("updated_by_id") @db.Uuid
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  updatedBy     User?    @relation("ForecastGoalUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([updatedById])
+  @@map("forecast_goals")
+}
+
 /// Quem trabalha no pipeline (`vendedor`) e quem o configura (`gestor`). O gestor
 /// do departamento comercial da empresa e o admin alcançam todos os pipelines
 /// da empresa sem precisar estar aqui.
@@ -1116,6 +1246,9 @@ enum DealEventKind {
   won
   lost
   transferred
+  archived
+  restored
+  reopened
 
   @@map("deal_event_kind")
 }
@@ -1133,6 +1266,7 @@ enum DealPriority {
 /// Ganho e Perdido encerram o negócio na etapa em que ele estava.
 model Deal {
   activities        Activity[]
+  ordensDeVisita    OrdemDeServico[]
   solarProject      Json?               @map("solar_project") @db.JsonB
   solarProjects     Json                @default("[]") @map("solar_projects") @db.JsonB
   customFields      Json                @default("{}") @map("custom_fields") @db.JsonB
@@ -1159,6 +1293,8 @@ model Deal {
   priority          DealPriority?
   stageEnteredAt    DateTime            @default(now()) @map("stage_entered_at") @db.Timestamptz(6)
   closedAt          DateTime?           @map("closed_at") @db.Timestamptz(6)
+  /// Arquivado sai do quadro e das listas, mas guarda etapa, status e histórico; restaurar limpa a marca.
+  archivedAt        DateTime?           @map("archived_at") @db.Timestamptz(6)
   lossReasonId      String?             @map("loss_reason_id") @db.Uuid
   /// Nome do motivo no momento da perda: o motivo pode ser renomeado ou excluído depois.
   lossReasonName    String?             @map("loss_reason_name")
@@ -1180,6 +1316,7 @@ model Deal {
   history           DealHistory[]
 
   @@index([pipelineId, status])
+  @@index([pipelineId, archivedAt])
   @@index([stageId])
   @@index([stageId, position])
   @@index([clientId])
@@ -1287,6 +1424,17 @@ model Contract {
   startsAt       DateTime?      @map("starts_at") @db.Timestamptz(6)
   endsAt         DateTime?      @map("ends_at") @db.Timestamptz(6)
   signedAt       DateTime?      @map("signed_at") @db.Timestamptz(6)
+  /// Encerramento: quando e por quê. Só contrato encerrado tem os dois.
+  closedAt       DateTime?      @map("closed_at") @db.Timestamptz(6)
+  closeReason    String?        @map("close_reason")
+  /// Empresa do contrato (plugga/waze); opcional e sem preenchimento retroativo.
+  companyId      String?        @map("company_id")
+  title          String?
+  /// Sequencial e único (CT-0001), gerado pelo banco na criação.
+  code           String         @unique @default(dbgenerated("next_contract_code()"))
+  value          Decimal?       @db.Decimal(14, 2)
+  /// unico | mensal | anual
+  valuePeriod    String?        @map("value_period")
   nextActionAt   DateTime?      @map("next_action_at") @db.Timestamptz(6)
   nextActionNote String?        @map("next_action_note")
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -1294,9 +1442,11 @@ model Contract {
   client         Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
   opportunity    Opportunity?   @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
   owner          User?          @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  company        Company?       @relation(fields: [companyId], references: [id], onDelete: Restrict)
 
   @@index([status])
   @@index([clientId])
+  @@index([companyId])
   @@map("contracts")
 }
 
@@ -2436,6 +2586,8 @@ model Activity {
   type               String
   title              String
   notes              String           @default("")
+  /// Onde a atividade acontece (reunião, visita); opcional.
+  location           String?
   priority           String           @default("normal")
   origin             String           @default("manual")
   ruleKey            String?          @map("rule_key")
@@ -2465,7 +2617,8 @@ model ActivityRound {
   status             String                  @default("todo")
   ownerId            String                  @map("owner_id") @db.Uuid
   startsAt           DateTime                @map("starts_at") @db.Timestamptz(6)
-  dueAt              DateTime                @map("due_at") @db.Timestamptz(6)
+  /// Prazo opcional: atividade sem prazo nunca fica atrasada.
+  dueAt              DateTime?               @map("due_at") @db.Timestamptz(6)
   openedAt           DateTime                @default(now()) @map("opened_at") @db.Timestamptz(6)
   openedByType       String                  @map("opened_by_type")
   openedById         String                  @map("opened_by_id") @db.Uuid
@@ -2476,6 +2629,8 @@ model ActivityRound {
   completedByType    String?                 @map("completed_by_type")
   completedById      String?                 @map("completed_by_id") @db.Uuid
   outcomeSummary     String?                 @map("outcome_summary")
+  /// Motivo do cancelamento; só a rodada cancelada tem.
+  cancelReason       String?                 @map("cancel_reason")
   nextActivityId     String?                 @map("next_activity_id") @db.Uuid
   activity           Activity                @relation("ActivityRounds", fields: [activityId], references: [id], onDelete: Restrict)
   owner              User                    @relation(fields: [ownerId], references: [id], onDelete: Restrict)
@@ -2528,6 +2683,8 @@ model LeadProposalTemplate {
 model LeadProposal {
   id                  String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   number              Int                   @unique @default(autoincrement())
+  /// PROP-{negócio}-{ordem no negócio}; o banco preenche na inserção (gatilho numerar_proposta).
+  code                String                @unique @default("")
   dealId              String                @map("deal_id") @db.Uuid
   templateId          String                @map("template_id") @db.Uuid
   content             Json                  @db.JsonB
@@ -2541,6 +2698,9 @@ model LeadProposal {
   deal                Deal                  @relation(fields: [dealId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   template            LeadProposalTemplate  @relation(fields: [templateId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   versions            LeadProposalVersion[]
+  ordensDeVisita      OrdemDeServico[] @relation("PropostaDaVisita")
+  revisaoVisitaId     String? @unique @map("revisao_visita_id") @db.Uuid
+  revisaoVisita       OrdemDeServico? @relation("RevisaoDaVisita", fields: [revisaoVisitaId], references: [id], onDelete: Restrict)
 
   @@index([dealId, updatedAt, id])
   @@map("lead_proposals")
@@ -2588,6 +2748,20 @@ model LeadProfile {
   deal              Deal             @relation(fields: [dealId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@map("lead_profiles")
+}
+
+/// Catálogo de segmentos do lead ("Segmento / interesse principal"). A equipe cadastra; não há lista padrão.
+/// O lead guarda o nome do segmento como texto (`lead_profiles.main_interest`), sem vínculo com a linha.
+/// O nome é único sem diferenciar maiúsculas (índice criado na migração).
+model LeadSegment {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdBy   User?    @relation("LeadSegmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([createdById])
+  @@map("lead_segments")
 }
 
 model LeadContact {
@@ -2850,15 +3024,37 @@ model CategoriaFinanceira {
   lidaEm    DateTime?                   @map("lida_em") @db.Timestamptz(6)
   createdAt DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// Preenchido pelo gatilho `categorias_financeiras_grupo`; `grupoNome` acompanha o nome do grupo.
+  grupoId   String?                     @map("grupo_id") @db.Uuid
 
-  company     Company      @relation(fields: [companyId], references: [id])
+  company     Company            @relation(fields: [companyId], references: [id])
+  grupo       GrupoDeCategorias? @relation(fields: [grupoId], references: [id], onDelete: Restrict)
   lancamentos Lancamento[]
   /// O vínculo com o OMIE, do conector.
   omie        OmieCategoria?
 
   @@unique([companyId, codigo])
   @@unique([id, companyId])
+  @@index([grupoId])
   @@map("categorias_financeiras")
+}
+
+/// Grupo de categorias (Configurações do Financeiro): o prefixo do código, com a ordem na tela.
+model GrupoDeCategorias {
+  id        String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String                  @map("company_id")
+  tipo      FinanceiroTipoCategoria
+  codigo    String
+  nome      String
+  ordem     Int                     @default(0)
+  createdAt DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company    Company               @relation(fields: [companyId], references: [id])
+  categorias CategoriaFinanceira[]
+
+  @@unique([companyId, tipo, codigo, nome])
+  @@map("grupos_de_categorias")
 }
 
 /// Espelho de uma conta corrente do OMIE da empresa. Somente leitura na tela.
@@ -2884,6 +3080,7 @@ model ContaCorrente {
   /// O vínculo com o OMIE, do conector.
   omie        OmieContaCorrente?
   extratos    ExtratoBancario[]
+  baixas              BaixaDoLancamento[]
   movimentosDoExtrato MovimentoDoExtrato[]
   transferenciasDeOrigem  Transferencia[] @relation("TransferenciaOrigem")
   transferenciasDeDestino Transferencia[] @relation("TransferenciaDestino")
@@ -2943,15 +3140,18 @@ model MovimentoDoExtrato {
   /// "pendente", "conciliado" ou "marcado" (CHECK no banco).
   estado          String   @default("pendente")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  /// O lançamento do par (C3); a chave composta no banco garante a mesma conta.
-  lancamentoId    String?   @unique @map("lancamento_id") @db.Uuid
+  /// O lançamento do par (C3); a chave composta no banco garante a mesma conta. Na saída o par é único (índice parcial no SQL).
+  lancamentoId    String?   @map("lancamento_id") @db.Uuid
+  /// Na entrada, o recebimento conciliado: uma cobrança pode ter várias linhas do extrato, uma por baixa.
+  baixaId         String?   @unique @map("baixa_id") @db.Uuid
   conciliadoEm    DateTime? @map("conciliado_em") @db.Timestamptz(6)
   conciliadoPorId String?   @map("conciliado_por_id") @db.Uuid
 
   company       Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
   contaCorrente ContaCorrente   @relation(fields: [contaCorrenteId], references: [id], onDelete: Restrict)
   extrato       ExtratoBancario @relation(fields: [extratoId], references: [id], onDelete: Restrict)
-  lancamento    Lancamento?     @relation("ParDaConciliacao", fields: [lancamentoId], references: [id], onDelete: Restrict)
+  lancamento    Lancamento?     @relation("ParDaConciliacao", fields: [lancamentoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  baixa         BaixaDoLancamento? @relation(fields: [baixaId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   /// Os lançamentos criados a partir desta linha na Conciliação (um vivo por linha: índice parcial no SQL).
   lancamentosCriados Lancamento[] @relation("LancamentoDaLinhaDoExtrato")
   conciliadoPor User?           @relation("MovimentoConciliadoPor", fields: [conciliadoPorId], references: [id], onDelete: SetNull)
@@ -2960,6 +3160,7 @@ model MovimentoDoExtrato {
   @@index([contaCorrenteId, dia])
   @@index([extratoId])
   @@index([companyId])
+  @@index([lancamentoId])
   @@map("movimentos_do_extrato")
 }
 
@@ -3056,13 +3257,24 @@ model Lancamento {
   criadoPorId                String?                  @map("criado_por_id") @db.Uuid
   aprovadoEm                 DateTime?                @map("aprovado_em") @db.Timestamptz(6)
   aprovadoPorId              String?                  @map("aprovado_por_id") @db.Uuid
+  /// Quem responde pelo lançamento (escolhido no "Novo lançamento"; quem cria vem como padrão). Opcional: os antigos ficam sem.
+  responsavelId              String?                  @map("responsavel_id") @db.Uuid
   /// Dia do pagamento (início do dia de Manaus).
   pagoEm                     DateTime?                @map("pago_em") @db.Timestamptz(6)
   pagamentoRegistradoEm      DateTime?                @map("pagamento_registrado_em") @db.Timestamptz(6)
   pagamentoRegistradoPorId   String?                  @map("pagamento_registrado_por_id") @db.Uuid
-  /// Dia do recebimento (início do dia de Manaus).
+  /// O dia do último recebimento (início do dia de Manaus); só existe quando a cobrança quita.
   recebidoEm                 DateTime?                @map("recebido_em") @db.Timestamptz(6)
+  /// A soma dos recebimentos não estornados (`baixas`), também na cobrança recebida em parte.
   valorRecebido              Decimal?                 @map("valor_recebido") @db.Decimal(14, 2)
+  /// A soma dos descontos e impostos retidos não estornados.
+  valorAbatido               Decimal                  @default(0) @map("valor_abatido") @db.Decimal(14, 2)
+  /// Recebida a menor antes das baixas (migration 20261223020000), sem tipo nem motivo da diferença.
+  recebidoAMenorLegado       Boolean                  @default(false) @map("recebido_a_menor_legado")
+  /// Coluna GERADA: o que falta pagar ou receber; zero no liquidado e no cancelado. Só leitura.
+  saldoEmAberto              Decimal                  @default(dbgenerated("0")) @map("saldo_em_aberto") @db.Decimal(14, 2)
+  /// Coluna GERADA: o saldo do que está em aberto, o recebido do que quitou, o valor da paga e da cancelada. Só leitura.
+  valorVigente               Decimal                  @default(dbgenerated("0")) @map("valor_vigente") @db.Decimal(14, 2)
   recebimentoRegistradoEm    DateTime?                @map("recebimento_registrado_em") @db.Timestamptz(6)
   recebimentoRegistradoPorId String?                  @map("recebimento_registrado_por_id") @db.Uuid
   /// Coluna GERADA no banco (GENERATED ALWAYS AS COALESCE(pago_em, recebido_em) STORED, a
@@ -3096,6 +3308,7 @@ model Lancamento {
   obra                     Obra?               @relation(fields: [obraId], references: [id], onDelete: Restrict)
   criadoPor                User?               @relation("LancamentoCriadoPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
   aprovadoPor              User?               @relation("LancamentoAprovadoPor", fields: [aprovadoPorId], references: [id], onDelete: SetNull)
+  responsavel              User?               @relation("LancamentoResponsavel", fields: [responsavelId], references: [id], onDelete: SetNull)
   pagamentoRegistradoPor   User?               @relation("LancamentoPagamentoRegistradoPor", fields: [pagamentoRegistradoPorId], references: [id], onDelete: SetNull)
   recebimentoRegistradoPor User?               @relation("LancamentoRecebimentoRegistradoPor", fields: [recebimentoRegistradoPorId], references: [id], onDelete: SetNull)
   conciliadoPor            User?               @relation("LancamentoConciliadoPor", fields: [conciliadoPorId], references: [id], onDelete: SetNull)
@@ -3110,8 +3323,10 @@ model Lancamento {
   omieEnvios              OmieEnvio[]
   /// O estado no OMIE, do conector; sem linha, `nao_enviado`.
   omie                    OmieLancamento?
-  /// A linha do extrato bancário conciliada com o lançamento (PLU-339).
-  movimentoDoExtrato      MovimentoDoExtrato? @relation("ParDaConciliacao")
+  /// As linhas do extrato bancário conciliadas com o lançamento (PLU-339): uma na saída, uma por recebimento na entrada.
+  movimentosDoExtrato     MovimentoDoExtrato[] @relation("ParDaConciliacao")
+  /// Os recebimentos, descontos e impostos retidos da cobrança.
+  baixas                  BaixaDoLancamento[]
   /// A linha do extrato de que o lançamento nasceu na Conciliação (criação guiada, tarifa ou a
   /// perna da transferência), conciliada ou não; gravada uma vez, não muda (gatilho).
   movimentoDeOrigemId     String?             @map("movimento_de_origem_id") @db.Uuid
@@ -3127,7 +3342,59 @@ model Lancamento {
   @@index([tipo, etapa])
   @@index([fornecedorId])
   @@index([clientId])
+  @@index([responsavelId])
   @@map("lancamentos")
+}
+
+enum FinanceiroTipoBaixa {
+  recebimento
+  desconto
+  imposto_retido
+
+  @@map("financeiro_tipo_baixa")
+}
+
+/// Uma baixa da cobrança: um recebimento (dia e conta), um desconto ou um imposto retido (com o motivo). Não muda nem se apaga:
+/// a errada é estornada, com motivo. No SQL: só cobrança tem baixa (chave composta com o tipo), a conta é da mesma empresa, a
+/// conciliada não se estorna, e no fim da transação a cobrança fecha com as baixas (gatilho).
+model BaixaDoLancamento {
+  id                 String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  lancamentoId       String                   @map("lancamento_id") @db.Uuid
+  companyId          String                   @map("company_id")
+  lancamentoTipo     FinanceiroTipoLancamento @default(entrada) @map("lancamento_tipo")
+  tipo               FinanceiroTipoBaixa
+  valor              Decimal                  @db.Decimal(14, 2)
+  /// O início do dia de Manaus.
+  dia                DateTime                 @db.Timestamptz(6)
+  contaCorrenteId    String?                  @map("conta_corrente_id") @db.Uuid
+  motivo             String?
+  /// O recebimento em que o desconto ou o imposto retido foi registrado: estornado ele, a diferença vai junto.
+  recebimentoId      String?                  @map("recebimento_id") @db.Uuid
+  /// O recebimento corrigido que este substitui.
+  corrigeId          String?                  @map("corrige_id") @db.Uuid
+  conciliacaoMarcada Boolean                  @default(false) @map("conciliacao_marcada")
+  conciliadaEm       DateTime?                @map("conciliada_em") @db.Timestamptz(6)
+  conciliadaPorId    String?                  @map("conciliada_por_id") @db.Uuid
+  registradaEm       DateTime                 @default(now()) @map("registrada_em") @db.Timestamptz(6)
+  registradaPorId    String?                  @map("registrada_por_id") @db.Uuid
+  estornadaEm        DateTime?                @map("estornada_em") @db.Timestamptz(6)
+  estornadaPorId     String?                  @map("estornada_por_id") @db.Uuid
+  estornoMotivo      String?                  @map("estorno_motivo")
+
+  lancamento         Lancamento          @relation(fields: [lancamentoId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  contaCorrente      ContaCorrente?      @relation(fields: [contaCorrenteId], references: [id], onDelete: Restrict)
+  recebimento        BaixaDoLancamento?  @relation("DiferencaDoRecebimento", fields: [recebimentoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  diferencas         BaixaDoLancamento[] @relation("DiferencaDoRecebimento")
+  corrige            BaixaDoLancamento?  @relation("CorrecaoDoRecebimento", fields: [corrigeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  correcoes          BaixaDoLancamento[] @relation("CorrecaoDoRecebimento")
+  conciliadaPor      User?               @relation("BaixaConciliadaPor", fields: [conciliadaPorId], references: [id], onDelete: SetNull)
+  registradaPor      User?               @relation("BaixaRegistradaPor", fields: [registradaPorId], references: [id], onDelete: SetNull)
+  estornadaPor       User?               @relation("BaixaEstornadaPor", fields: [estornadaPorId], references: [id], onDelete: SetNull)
+  movimentoDoExtrato MovimentoDoExtrato?
+
+  @@index([lancamentoId, registradaEm])
+  @@index([dia])
+  @@map("baixas_do_lancamento")
 }
 
 /// O estado do lançamento no OMIE (PLU-342), do conector: derivado dos envios pelo
@@ -3493,7 +3760,18 @@ model OrdemDeServico {
   /// Entrada pelo robô (PLU-351): grupo e quem pediu no canal. Nunca em evento ou log.
   origemGrupo         String?                    @map("origem_grupo")
   origemSolicitante   String?                    @map("origem_solicitante")
-  clientId            String                     @map("client_id") @db.Uuid
+  clientId            String?                    @map("client_id") @db.Uuid
+  dealId              String?                    @map("deal_id") @db.Uuid
+  solarProjectId      String?                    @map("solar_project_id") @db.Uuid
+  proposalId          String?                    @map("proposal_id") @db.Uuid
+  requestId           String?                    @unique @map("request_id") @db.Uuid
+  contatoVisita       String?                    @map("contato_visita")
+  checklistVisita     Json?                      @map("checklist_visita") @db.JsonB
+  assinaturaTecnicoId String?                    @map("assinatura_tecnico_id") @db.Uuid
+  assinaturaRepresentanteId String?               @map("assinatura_representante_id") @db.Uuid
+  resultadoVisita     String?                    @map("resultado_visita")
+  alteracaoVisita     String?                    @map("alteracao_visita")
+  justificativaVisita String?                    @map("justificativa_visita")
   consumerUnitId      String?                    @map("consumer_unit_id") @db.Uuid
   local               String?
   descricao           String
@@ -3532,7 +3810,10 @@ model OrdemDeServico {
   updatedAt           DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   company         Company                     @relation(fields: [companyId], references: [id])
-  client          Client                      @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  client          Client?                     @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  deal            Deal?                       @relation(fields: [dealId], references: [id], onDelete: Restrict)
+  proposal        LeadProposal?               @relation("PropostaDaVisita", fields: [proposalId], references: [id], onDelete: Restrict)
+  revisaoGerada   LeadProposal?               @relation("RevisaoDaVisita")
   consumerUnit    ConsumerUnit?               @relation(fields: [consumerUnitId], references: [id], onDelete: Restrict)
   tecnico         User?                       @relation("OrdemTecnico", fields: [tecnicoId], references: [id], onDelete: SetNull)
   apoio           User?                       @relation("OrdemApoio", fields: [apoioId], references: [id], onDelete: SetNull)
@@ -3548,12 +3829,15 @@ model OrdemDeServico {
   usinasComissionadas Usina[]                 @relation("UsinaDoComissionamento")
   historico       HistoricoDeOrdemDeServico[]
   arquivos        ArquivoDeOrdemDeServico[]
+  assinaturaTecnico ArquivoDeOrdemDeServico? @relation("AssinaturaVisitaTecnico", fields: [assinaturaTecnicoId], references: [id], onDelete: Restrict)
+  assinaturaRepresentante ArquivoDeOrdemDeServico? @relation("AssinaturaVisitaRepresentante", fields: [assinaturaRepresentanteId], references: [id], onDelete: Restrict)
   termo           TermoDeOrdemDeServico?
   pedidosDeCompra PedidoDeCompra[]
 
   @@index([situacao, createdAt])
   @@index([tecnicoId, agendadaPara])
   @@index([clientId])
+  @@index([dealId])
   @@map("ordens_de_servico")
 }
 
@@ -3595,6 +3879,8 @@ model ArquivoDeOrdemDeServico {
   substituidoPor  User?                  @relation("ArquivoDeOrdemSubstituidoPor", fields: [substituidoPorId], references: [id], onDelete: SetNull)
   termoAssinatura TermoDeOrdemDeServico? @relation("TermoAssinatura")
   termoPdf        TermoDeOrdemDeServico? @relation("TermoPdf")
+  visitaComoTecnico OrdemDeServico[] @relation("AssinaturaVisitaTecnico")
+  visitaComoRepresentante OrdemDeServico[] @relation("AssinaturaVisitaRepresentante")
 
   @@index([ordemId, categoria, enviadoEm])
   @@map("arquivos_de_ordens_de_servico")

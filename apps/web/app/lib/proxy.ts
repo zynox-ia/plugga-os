@@ -59,7 +59,7 @@ function consultaDe(consulta: OpcoesDoProxy["consulta"]): string {
 export async function proxyar(request: Request, opcoes: OpcoesDoProxy): Promise<Response> {
   const mutacao = opcoes.metodo !== "GET";
   if (mutacao && !isOriginAllowed(request)) {
-    return erroLocal(403, "ACESSO_NEGADO", "origin not allowed", opcoes.semCache);
+    return erroLocal(403, "ACESSO_NEGADO", "Este endereço não tem permissão para enviar dados ao sistema.", opcoes.semCache);
   }
 
   const caminho = montarCaminho(opcoes.modelo.replace(/^\//, ""), opcoes.ids);

@@ -1,0 +1,6 @@
+.linhas { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.linhas li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 59px; padding: 9px 12px; border-bottom: 1px solid rgba(202, 220, 219, 0.75); }
+.linhas div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.linhas strong { overflow: hidden; color: #003333; font-family: var(--font-base), sans-serif; font-size: 15px; font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.linhas small { overflow: hidden; color: #596e6e; font-family: var(--font-base), sans-serif; font-size: 13px; font-weight: 400; line-height: 15.6px; text-overflow: ellipsis; white-space: nowrap; }
+.linhas span { flex: none; padding: 5px 11px; border-radius: 8px; color: #007c5f; background: #e1f6ef; font-family: var(--font-base), sans-serif; font-size: 13px; font-weight: 600; line-height: 15.6px; }

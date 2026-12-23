@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type R
 
 import { hrefDasOrdens } from "../../lib/ordens-de-servico";
 import { hrefDasUsinas, temFiltroNoCadastro, type AbaDasUsinas, type FiltrosDasUsinas } from "../../lib/usinas";
+import { useFichaDoEndereco } from "../../lib/use-ficha-do-endereco";
 import estilosClientes from "../clientes/tela-clientes.module.css";
 import estilosPipelines from "../pipelines/tela-pipelines.module.css";
 import { PontoDaEmpresa } from "../suprimentos/empresa";
@@ -30,7 +31,7 @@ const ABAS: { id: AbaDasUsinas; rotulo: string; icone: LucideIcon }[] = [
  * dos clientes, com a ficha em ?usina=. Conferir e cadastrar pedem a tela de
  * Usinas (a API confere de novo); ver, qualquer tela da Engenharia.
  */
-export function UsinasView({ filtros, monitoramento, cadastro, plataformas, ficha, fichaNaoEncontrada, opcoes, podeCadastrar, hoje }: {
+export function UsinasView({ filtros, monitoramento, cadastro, plataformas, ficha: fichaDoServidor, fichaNaoEncontrada, opcoes, podeCadastrar, hoje }: {
   filtros: FiltrosDasUsinas;
   monitoramento: MonitoramentoDoDia | null;
   cadastro: ListarUsinasResposta | null;
@@ -54,7 +55,7 @@ export function UsinasView({ filtros, monitoramento, cadastro, plataformas, fich
   const ir = (parcial: Partial<FiltrosDasUsinas>, usina: string | null = null) => router.push(hrefDasUsinas({ ...filtros, ...parcial }, usina), { scroll: false });
   const hrefDaFicha = (id: string) => hrefDasUsinas(filtros, id);
   const abrir = (id: string) => router.push(hrefDaFicha(id), { scroll: false });
-  const fechar = () => router.push(hrefDasUsinas(filtros), { scroll: false });
+  const [ficha, fechar] = useFichaDoEndereco("usina", fichaDoServidor, hrefDasUsinas(filtros));
   const limpar = () => { setBusca(""); router.push(hrefDasUsinas({ aba: filtros.aba, empresa: filtros.empresa }), { scroll: false }); };
   const cadastroAberto = filtros.aba === "cadastro";
 

@@ -1,0 +1,73 @@
+/* ==========================================================================
+   Configurações · Notificações (Figma 03A 261:313479 e 261:313584; 03B 261:314610 a 261:317047).
+   Cartão, botões e selos vêm de `pecas.module.css`; as cores, da casca.
+   ========================================================================== */
+
+.pagina { display: flex; flex-direction: column; gap: 16px; min-width: 0; color: var(--c-tinta); font-family: var(--font-base), sans-serif; }
+
+/* ---------- Canais ---------- */
+.canais { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.canais li { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px; border: 1px solid #dce9e8; border-radius: 14px; background: rgba(255, 255, 255, 0.72); }
+.canais li > div:first-child { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.canais li > div:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.canais li > div:last-child > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.canais strong { font-size: 14px; font-weight: 600; line-height: 16.8px; }
+.canais li > div:last-child > span { overflow: hidden; color: var(--c-suave); font-size: 12px; font-weight: 400; line-height: 14.4px; text-overflow: ellipsis; white-space: nowrap; }
+.canais button { position: relative; padding: 0; border: 0; border-radius: 4px; color: var(--c-primaria); background: none; font: 600 12px/14.4px var(--font-base), sans-serif; white-space: nowrap; cursor: pointer; }
+/* O alvo do toque é maior que o texto. */
+.canais button::after { position: absolute; inset: -12px -8px; content: ""; }
+.canais button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.canais button:focus-visible { outline: 2px solid var(--c-destaque); outline-offset: 3px; }
+
+.icone, .aviso > span { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 12px; color: var(--c-primaria); background: #e3f5ef; }
+.icone svg { width: 16px; height: 16px; }
+.icone[data-apagado] { color: var(--c-suave); }
+
+/* ---------- O que avisar ---------- */
+.tabela { overflow: hidden; border: 1px solid #dce9e8; border-radius: 14px; background: rgba(255, 255, 255, 0.72); }
+.titulos, .linha { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 120px); align-items: center; padding: 14px 20px; }
+.titulos { padding: 13px 20px; color: var(--c-suave); font-size: 12px; font-weight: 600; line-height: 14.4px; }
+.titulos > :not(:first-child) { text-align: center; }
+.linha { border-top: 1px solid #e3eceb; }
+.linha > span { display: flex; justify-content: center; }
+.aviso { display: flex; align-items: center; gap: 12px; min-width: 0; padding-right: 16px; }
+.aviso > div { display: flex; flex: 1 1 0; flex-direction: column; gap: 2px; min-width: 0; }
+.aviso strong { font-size: 14px; font-weight: 600; line-height: 16.8px; }
+.aviso small { color: var(--c-suave); font-size: 12px; font-weight: 400; line-height: 14.4px; }
+
+.escolha { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; width: 30px; height: 30px; margin: -1px 0; border: 1.5px solid transparent; border-radius: 8px; cursor: pointer; }
+.escolha > span { display: none; }
+.escolha:hover:not([data-apagada]) { background: rgba(0, 175, 136, 0.08); }
+.escolha[data-mudou][data-mudou] { border-color: #f0a23b; background: #ffffff; }
+.escolha[data-apagada] { cursor: not-allowed; }
+.escolha input { position: relative; z-index: 1; flex: none; box-sizing: border-box; width: 18px; height: 18px; margin: 0; border: 1.5px solid #8fa3a3; border-radius: 5px; appearance: none; background: #ffffff center / 12px no-repeat; cursor: inherit; transition: background-color 120ms ease, border-color 120ms ease; }
+.escolha input:checked { border-color: #00af88; background-color: #00af88; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23fff' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 6.2 2.4 2.4 4.6-4.8'/%3E%3C/svg%3E"); }
+.escolha[data-apagada] input { border-color: #dce5e5; }
+.escolha input:focus-visible { outline: 2px solid var(--c-destaque); outline-offset: 2px; }
+
+.barra { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-radius: 14px; color: #b54708; background: #fff4e5; }
+.barra[data-tom="erro"] { color: #b42318; background: #fdecea; }
+.barra > svg { flex: none; }
+.barra > div:nth-child(2) { display: flex; flex: 1 1 0; flex-direction: column; gap: 2px; min-width: 0; }
+.barra strong { font-size: 13px; font-weight: 600; line-height: 15.6px; }
+.barra > div > span { font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.barra > div:last-child { display: flex; flex: none; gap: 8px; margin-left: 6px; }
+
+@media (max-width: 1100px) {
+  .titulos, .linha { grid-template-columns: minmax(0, 1fr) repeat(3, 88px); }
+}
+
+@media (max-width: 820px) {
+  .canais { grid-template-columns: minmax(0, 1fr); }
+  .titulos { display: none; }
+  .linha { display: flex; flex-wrap: wrap; gap: 12px 4px; padding: 14px 16px; }
+  .linha:first-of-type, .titulos + .linha { border-top: 0; }
+  .aviso { flex: 1 0 100%; padding-right: 0; }
+  .escolha { width: auto; height: 26px; margin: 0; padding: 0 7px; }
+  .escolha::after { position: absolute; inset: -9px 0; content: ""; }
+  .escolha > span { display: block; color: var(--c-suave); font-size: 12px; font-weight: 400; line-height: 14.4px; white-space: nowrap; }
+  .escolha[data-apagada] > span { color: #afc2c2; }
+  .barra { flex-wrap: wrap; gap: 12px 10px; }
+  .barra > div:nth-child(2) { flex-basis: calc(100% - 26px); max-width: calc(100% - 26px); }
+  .barra > div:last-child { flex: 1 0 100%; flex-direction: column; margin-left: 0; }
+}

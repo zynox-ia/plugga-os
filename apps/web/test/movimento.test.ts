@@ -2,7 +2,19 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-import { atrasoEscalonado, COREOGRAFIA, ladoDaEntrada, MOVIMENTO, movimentoReduzido } from "../app/lib/movimento.ts";
+import {
+  ALVOS_PADRAO,
+  atrasoEscalonado,
+  COREOGRAFIA,
+  entradaDePainel,
+  entradaPadrao,
+  GRUPOS,
+  ladoDaEntrada,
+  MOVIMENTO,
+  movimentoReduzido,
+  terminoNoPiorCaso,
+  type Coreografia,
+} from "../app/lib/movimento.ts";
 
 /**
  * Contrato do movimento de entrada (PLU-325). O efeito visual é provado no
@@ -33,7 +45,7 @@ function corpo(texto: string, inicio: number): string {
 }
 
 describe("constantes do movimento (GSAP)", () => {
-  const tweens = [MOVIMENTO.titulo, MOVIMENTO.cartao, MOVIMENTO.kpi, MOVIMENTO.item, MOVIMENTO.barra, MOVIMENTO.pilula, MOVIMENTO.rota, MOVIMENTO.modal, MOVIMENTO.modal.parte, MOVIMENTO.modal.saida];
+  const tweens = [MOVIMENTO.titulo, MOVIMENTO.cartao, MOVIMENTO.kpi, MOVIMENTO.item, MOVIMENTO.campo, MOVIMENTO.barra, MOVIMENTO.pilula, MOVIMENTO.rota, MOVIMENTO.modal, MOVIMENTO.modal.parte, MOVIMENTO.modal.saida];
 
   it("nenhum tween passa de 800 ms, salvo as barras (0,9 s), e todos têm curva", () => {
     for (const tween of tweens) {
@@ -87,8 +99,20 @@ describe("constantes do movimento (GSAP)", () => {
     assert.equal(ladoDaEntrada("/", "/comercial/pipelines"), 1);
     assert.equal(ladoDaEntrada("/comercial/pipelines", "/"), -1);
     assert.equal(ladoDaEntrada(null, "/"), 0);
-    assert.equal(ladoDaEntrada("/clientes", "/"), 0);
+    assert.equal(ladoDaEntrada("/estrutura", "/"), 0);
     assert.equal(ladoDaEntrada("/", "/"), 0);
+  });
+
+  it("a ordem é a da barra lateral inteira, e telas fora do menu não deslizam", () => {
+    assert.equal(ladoDaEntrada("/comercial/pipelines", "/clientes"), 1);
+    assert.equal(ladoDaEntrada("/clientes", "/comercial/contratos"), 1);
+    assert.equal(ladoDaEntrada("/configuracoes", "/clientes"), -1);
+    assert.equal(ladoDaEntrada("/agentes-ia", "/configuracoes"), 1);
+    assert.equal(ladoDaEntrada("/clientes", "/"), -1);
+    for (const foraDoMenu of ["/documentos", "/jobs", "/design-system", "/login"]) {
+      assert.equal(ladoDaEntrada("/", foraDoMenu), 0, foraDoMenu);
+      assert.equal(ladoDaEntrada(foraDoMenu, "/configuracoes"), 0, foraDoMenu);
+    }
   });
 });
 
@@ -146,5 +170,113 @@ describe("módulo de movimento", () => {
 
   it("só anima transform e opacity (nunca largura, altura ou margem)", () => {
     assert.doesNotMatch(fonte, /\b(width|height|margin\w*|top|left)\s*:\s*[^"'`]/);
+  });
+});
+
+describe("coreografias das demais telas (PLU-325, todas as telas)", () => {
+  /** Coreografia de mentira: registra cada passo pedido, na ordem. */
+  function gravador(comATela = false) {
+    const chamadas: [string, string, number][] = [];
+    const passo = (nome: string) => (seletor: string, em: number) => { chamadas.push([nome, seletor, em]); };
+    const passos: Coreografia = {
+      titulos: passo("titulos"), cartoes: passo("cartoes"), kpis: passo("kpis"), itens: passo("itens"),
+      campos: passo("campos"), barras: passo("barras"), pilulas: passo("pilulas"),
+      cartoesEmOnda: () => {}, alvos: () => [], comATela,
+    };
+    return { passos, chamadas };
+  }
+
+  it("telas, blocos e painéis seguem a ordem do Dashboard e terminam até 1,9 s no pior caso", () => {
+    const t = COREOGRAFIA.tela;
+    const ordem = GRUPOS.map((grupo) => t[grupo]);
+    assert.deepEqual([...ordem].sort((a, b) => a - b), ordem, "tela fora de ordem");
+    assert.ok(terminoNoPiorCaso(t) <= 1.9, `tela termina em ${terminoNoPiorCaso(t)} s`);
+    // Blocos: o cartão abre primeiro e o título sobe dentro dele.
+    const b = COREOGRAFIA.blocos;
+    assert.ok(b.cartoes < b.titulo && b.titulo < b.acoes && b.acoes < b.itens && b.itens < b.pilulas);
+    assert.ok(terminoNoPiorCaso(b) <= 1.9, `blocos terminam em ${terminoNoPiorCaso(b)} s`);
+    const { naTela, ...painel } = COREOGRAFIA.painel;
+    assert.ok(naTela > COREOGRAFIA.tela.titulo && naTela <= COREOGRAFIA.tela.cartoes, "o painel começa depois do cabeçalho da tela");
+    assert.ok(terminoNoPiorCaso(painel) < terminoNoPiorCaso(t), "na troca de aba o painel é mais curto que a tela");
+    assert.ok(terminoNoPiorCaso(painel, naTela) <= 1.9, `painel com a tela termina em ${terminoNoPiorCaso(painel, naTela)} s`);
+  });
+
+  it("as telas de acesso entram marca → título → campos → botões → rodapé, até 1,9 s", () => {
+    const a = COREOGRAFIA.acesso;
+    assert.ok(a.marca <= a.titulo && a.titulo < a.campos && a.campos < a.acoes && a.acoes < a.rodape);
+    const fim = Math.max(
+      a.titulo + MOVIMENTO.titulo.duracao,
+      a.campos + atrasoEscalonado(MOVIMENTO.teto, MOVIMENTO.campo.passo) + MOVIMENTO.campo.duracao,
+      a.rodape + atrasoEscalonado(3, MOVIMENTO.item.passo) + MOVIMENTO.item.duracao,
+      a.vitrine + atrasoEscalonado(1, MOVIMENTO.kpi.passo) + MOVIMENTO.kpi.duracao,
+      a.vitrineRodape + MOVIMENTO.item.duracao,
+    );
+    assert.ok(fim <= 1.9, `acesso termina em ${fim} s`);
+  });
+
+  it("a linha de formulário é curta como a de lista e fica abaixo do teto de 800 ms", () => {
+    assert.ok(MOVIMENTO.campo.y <= MOVIMENTO.item.y && MOVIMENTO.campo.duracao <= 0.8);
+    assert.ok(MOVIMENTO.maximo > MOVIMENTO.teto, "o limite de alvos fica acima do teto da cascata");
+  });
+
+  it("a coreografia padrão roda os grupos na ordem, com os alvos padrão do design system", () => {
+    const { passos, chamadas } = gravador();
+    entradaPadrao(passos, COREOGRAFIA.tela);
+    assert.deepEqual(chamadas.map(([nome]) => nome), ["titulos", "itens", "kpis", "cartoes", "campos", "itens", "barras", "pilulas"]);
+    assert.deepEqual(chamadas.map(([, seletor]) => seletor), GRUPOS.map((grupo) => ALVOS_PADRAO[grupo]));
+    assert.match(ALVOS_PADRAO.cartoes, /\.shell-card/);
+    assert.match(ALVOS_PADRAO.itens, /tbody > tr/);
+    assert.match(ALVOS_PADRAO.pilulas, /\.status-pill/);
+    assert.match(ALVOS_PADRAO.campos, /\.ui-field/);
+  });
+
+  it("alvos da tela trocam os padrões, alvo vazio desliga o grupo e grupo sem tempo não roda", () => {
+    const { passos, chamadas } = gravador();
+    entradaPadrao(passos, { cartoes: 0, itens: 0.2 }, { cartoes: "article", itens: "" }, 1);
+    assert.deepEqual(chamadas, [["cartoes", "article", 1]]);
+  });
+
+  it("o painel começa na hora na troca de aba e depois do cabeçalho quando monta com a tela", () => {
+    const sozinho = gravador(false);
+    entradaDePainel(sozinho.passos);
+    const comTela = gravador(true);
+    entradaDePainel(comTela.passos);
+    assert.equal(sozinho.chamadas.find(([nome]) => nome === "kpis")![2], COREOGRAFIA.painel.kpis);
+    assert.equal(comTela.chamadas.find(([nome]) => nome === "kpis")![2], COREOGRAFIA.painel.naTela + COREOGRAFIA.painel.kpis);
+    // O painel não mexe no cabeçalho: nada de título nem de ações do topo.
+    assert.ok(!sozinho.chamadas.some(([nome, seletor]) => nome === "titulos" || seletor === ALVOS_PADRAO.acoes));
+  });
+});
+
+describe("regras das telas novas", () => {
+  const fonte = readFileSync(new URL("../app/lib/movimento.ts", import.meta.url), "utf8");
+  const pecas = readFileSync(new URL("../app/components/entrada.tsx", import.meta.url), "utf8");
+
+  it("o que está dentro de um modal aberto não entra com a tela", () => {
+    assert.match(fonte, /closest\("\[data-plg-raiz\], dialog"\) === raiz/);
+  });
+
+  it("a transição de CSS do alvo fica desligada só durante a entrada e volta no fim", () => {
+    assert.match(fonte, /const FIM = \{ clearProps: "transform,opacity,transition" \}/);
+    assert.match(fonte, /gsap\.set\(alvos, SEM_TRANSICAO\)/);
+    // Todo tween de grupo (os que passam pela guarda) devolve a transição.
+    const grupos = fonte.slice(fonte.indexOf("titulos: (seletor, em) => com("), fonte.indexOf("cartoesEmOnda: (alvos, em)"));
+    for (const linha of grupos.split("\n").filter((l) => l.includes("com(seletor"))) assert.match(linha, /transition|\.\.\.FIM/, linha.trim().slice(0, 40));
+  });
+
+  it("a raiz da tela espera o JS e o painel de aba não gera caixa", () => {
+    assert.match(pecas, /data-plg-raiz="" data-plg-aguarda=""/);
+    assert.match(pecas, /className="plg-painel" data-plg-raiz=""/);
+    assert.doesNotMatch(pecas.slice(pecas.indexOf("export function PainelDeEntrada")), /data-plg-aguarda/);
+    assert.match(css, /\.plg-painel \{ display: contents; \}/);
+  });
+});
+
+describe("decisão por montagem", () => {
+  const fonte = readFileSync(new URL("../app/lib/movimento.ts", import.meta.url), "utf8");
+  it("pular a entrada (reduzido ou tela já revelada pelo fallback) é decidido uma vez, e a 2ª passada do modo estrito respeita", () => {
+    const decisao = fonte.slice(fonte.indexOf("if (decisao.current === null) {"), fonte.indexOf("const { lado, comATela, pular } = decisao.current;"));
+    assert.match(decisao, /pular: movimentoReduzido\(\) \|\| \(!!tela && !aindaAguarda\(tela\)\)/);
+    assert.match(fonte, /if \(pular\) \{\s*revelar\(\);\s*liberar\(\);\s*return;/);
   });
 });

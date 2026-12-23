@@ -6,7 +6,10 @@ import {
   descricaoDaCondicao,
   etapaPorEstado,
   mudarEstado,
+  atualizadaEm,
+  diaCurto,
   filtrarPropostas,
+  primeiroNome,
   formatarReais,
   marcarComoEnviada,
   novaVersao,
@@ -34,7 +37,7 @@ const entradas = (modulos = 8): EntradasDaProposta => ({
 });
 
 const base = (parcial: Partial<Proposta> = {}): Proposta => ({
-  id: "p1", codigo: "PROP-0007", empresa: "waze", projeto: "Cobertura do mercado", lead: { id: "n1", nome: "Mercado Boa Vista", etapa: "proposta" }, tipoDeInstalacao: "comercial", cidade: "Manaus/AM", cidadeId: "manaus", distribuidora: "Amazonas Energia", tipoDeTelhado: "Telha metálica", responsavel: "Rafaela Moura",
+  id: "p1", codigo: "PR-007", empresa: "waze", projeto: "Cobertura do mercado", lead: { id: "n1", nome: "Mercado Boa Vista", etapa: "proposta" }, tipoDeInstalacao: "comercial", cidade: "Manaus/AM", cidadeId: "manaus", distribuidora: "Amazonas Energia", tipoDeTelhado: "Telha metálica", responsavel: "Rafaela Moura",
   estado: "rascunho", proximaAcao: { descricao: "Revisar o kit", em: "2026-11-30" },
   versoes: [{ numero: 1, criadaEm: "2026-11-20", por: "Rafaela Moura", nota: "Primeira versão", validadeDias: 15, entradas: entradas(8) }],
   vigente: 1, historico: [{ em: "2026-11-20", estado: "rascunho", por: "Rafaela Moura" }],
@@ -103,7 +106,7 @@ describe("versões", () => {
 
 describe("criar proposta", () => {
   it("nasce rascunho, versão 1 vigente, com o próximo código", () => {
-    const p = criarProposta({ id: "nova", codigo: "PROP-0008", empresa: "waze", projeto: "Clínica", lead: { id: "n2", nome: "Clínica Santa Aurora", etapa: "qualificacao" }, tipoDeInstalacao: "comercial", cidade: "Belém/PA", cidadeId: "belem", distribuidora: "Equatorial Pará", tipoDeTelhado: "Laje", entradas: entradas(), validadeDias: 15, em: "2026-11-27", por: "Você" });
+    const p = criarProposta({ id: "nova", codigo: "PR-008", empresa: "waze", projeto: "Clínica", lead: { id: "n2", nome: "Clínica Santa Aurora", etapa: "qualificacao" }, tipoDeInstalacao: "comercial", cidade: "Belém/PA", cidadeId: "belem", distribuidora: "Equatorial Pará", tipoDeTelhado: "Laje", entradas: entradas(), validadeDias: 15, em: "2026-11-27", por: "Você" });
     assert.equal(p.estado, "rascunho");
     assert.equal(p.vigente, 1);
     assert.equal(p.versoes.length, 1);
@@ -111,18 +114,18 @@ describe("criar proposta", () => {
     assert.ok(p.proximaAcao);
   });
   it("o código segue o maior existente", () => {
-    assert.equal(proximoCodigo([]), "PROP-0001");
-    assert.equal(proximoCodigo([base({ codigo: "PROP-0007" }), base({ codigo: "PROP-0012" })]), "PROP-0013");
+    assert.equal(proximoCodigo([]), "PR-001");
+    assert.equal(proximoCodigo([base({ codigo: "PR-007" }), base({ codigo: "PR-012" })]), "PR-013");
   });
 });
 
 describe("filtros e textos", () => {
-  const lista = [base(), base({ id: "p2", codigo: "PROP-0008", empresa: "plugga", estado: "enviada", lead: { id: "c2", nome: "Clínica Santa Aurora", etapa: "proposta" }, projeto: "Sede" })];
+  const lista = [base(), base({ id: "p2", codigo: "PR-008", empresa: "plugga", estado: "enviada", lead: { id: "c2", nome: "Clínica Santa Aurora", etapa: "proposta" }, projeto: "Sede" })];
   it("filtra por empresa, estado e busca (código, cliente ou projeto, sem acento nem caixa)", () => {
     assert.equal(filtrarPropostas(lista, { empresa: "plugga" }).length, 1);
     assert.equal(filtrarPropostas(lista, { estado: "enviada" })[0]!.id, "p2");
     assert.equal(filtrarPropostas(lista, { busca: "clinica" })[0]!.id, "p2");
-    assert.equal(filtrarPropostas(lista, { busca: "prop-0007" })[0]!.id, "p1");
+    assert.equal(filtrarPropostas(lista, { busca: "pr-007" })[0]!.id, "p1");
     assert.equal(filtrarPropostas(lista, { busca: "cobertura", empresa: "plugga" }).length, 0);
     assert.equal(filtrarPropostas(lista, {}).length, 2);
   });
@@ -144,5 +147,27 @@ describe("filtros e textos", () => {
     assert.equal(formatarReais(123_456).replace(/\s/g, " "), "R$ 1.234,56");
     assert.equal(formatarReais(0).replace(/\s/g, " "), "R$ 0,00");
     assert.equal(formatarReais(2_000_000, true).replace(/\s/g, " "), "R$ 20.000");
+  });
+});
+
+describe("cards das propostas (Figma 06B)", () => {
+  it("a atualização é o dia mais recente entre as versões e os eventos de estado, e sai como '16 dez 2026'", () => {
+    const p = base({ versoes: [{ ...base().versoes[0]!, criadaEm: "2026-11-02" }], historico: [{ em: "2026-11-01", estado: "rascunho", por: "x" }, { em: "2026-12-16", estado: "enviada", por: "x" }] });
+    assert.equal(atualizadaEm(p), "2026-12-16");
+    assert.equal(diaCurto("2026-12-16"), "16 dez 2026");
+    assert.equal(diaCurto("2026-01-05"), "5 jan 2026");
+  });
+  it("mostra só o primeiro nome do responsável", () => {
+    assert.equal(primeiroNome("Rafaela Moura"), "Rafaela");
+    assert.equal(primeiroNome("Ana"), "Ana");
+  });
+  it("filtra por responsável e por período (dias desde a última atualização)", () => {
+    const velha = base({ id: "v", responsavel: "Diego Tavares", historico: [{ em: "2026-09-01", estado: "rascunho", por: "x" }], versoes: [{ ...base().versoes[0]!, criadaEm: "2026-09-01" }] });
+    const nova = base({ id: "n", historico: [{ em: "2026-12-15", estado: "rascunho", por: "x" }], versoes: [{ ...base().versoes[0]!, criadaEm: "2026-12-15" }] });
+    assert.deepEqual(filtrarPropostas([velha, nova], { responsavel: "Diego Tavares" }, "2026-12-20").map((p) => p.id), ["v"]);
+    assert.deepEqual(filtrarPropostas([velha, nova], { periodo: "30" }, "2026-12-20").map((p) => p.id), ["n"]);
+    assert.equal(filtrarPropostas([velha, nova], { periodo: "30" }).length, 2, "sem a data de hoje o período não filtra");
+    assert.equal(temFiltroNasPropostas({ responsavel: "Ana" }), true);
+    assert.equal(temFiltroNasPropostas({ periodo: "7" }), true);
   });
 });

@@ -17,10 +17,12 @@ import { EstadoInvalido, RequisicaoInvalida } from "../src/common/errors/dominio
 import type { AuthPrincipal } from "../src/core/auth/auth.types";
 import { PrismaLeadProjetosSolaresRepository } from "../src/lead-projetos-solares/prisma-lead-projetos-solares.repository";
 import { PrismaNegociosRepository } from "../src/negocios/prisma-negocios.repository";
+import { executarTransicaoNegocio } from "../src/negocios/transicao-negocio.persistence";
 import { PrismaPipelinesRepository } from "../src/pipelines/prisma-pipelines.repository";
 import { contextoBanco } from "../src/prisma/contexto-banco";
 import { PrismaService } from "../src/prisma/prisma.service";
 import { PrismaProcessoSolarRepository } from "../src/processo-solar/prisma-processo-solar.repository";
+import { PrismaVisitaSolarRepository } from "../src/processo-solar/prisma-visita-solar.repository";
 import { assertSafeTestDatabaseUrl } from "./safe-test-environment";
 
 /** Mesmo login restrito da aplicação: RLS real em negócios, tarefas e histórico. */
@@ -40,9 +42,12 @@ describe.skipIf(!enabled)("processo Solar: ativação, tarefas do POP e avanços
   const projetos = new PrismaLeadProjetosSolaresRepository(runtime, audit);
   const atividades = new PrismaAtividadesRepository(runtime, audit);
   const processo = new PrismaProcessoSolarRepository(runtime, audit);
+  const visitas = new PrismaVisitaSolarRepository(runtime, audit);
   const prefix = `processo-solar-${randomUUID().slice(0, 8)}`;
   const users: { principal: AuthPrincipal; sessionHash: string }[] = [];
   let manager: AuthPrincipal; let member: AuthPrincipal; let other: AuthPrincipal;
+  let tecnicoId: string; let templateId: string;
+  let ambienteValidado = false;
   const as = <T>(actor: AuthPrincipal, fn: () => Promise<T>): Promise<T> =>
     contextoBanco.run({ sessionHash: users.find((user) => user.principal.id === actor.id)!.sessionHash }, fn);
 
@@ -89,8 +94,12 @@ describe.skipIf(!enabled)("processo Solar: ativação, tarefas do POP e avanços
   };
   const mover = (dealId: string, stageId: string, actor = member) => as(actor, async () => {
     const atual = await deals.get(dealId, actor);
-    return deals.moveStage(dealId, { stageId, version: atual.version, origin: "quadro" }, actor);
+    return deals.moveStage(dealId, { stageId, version: atual.version, origin: "quadro", note: "Retorno de teste" }, actor);
   });
+  const moverPeloProcesso = (dealId: string, stageId: string) => as(member, () => runtime.comContexto(async (tx) => {
+    const atual = await tx.deal.findUniqueOrThrow({ where: { id: dealId }, select: { pipelineId: true, version: true } });
+    return executarTransicaoNegocio(tx, audit, member, new Date(), { kind: "stage", dealId, pipelineId: atual.pipelineId, version: atual.version, toStageId: stageId, origin: "processo" });
+  }));
   const tarefas = (dealId: string) => db.activity.findMany({ where: { dealId, origin: "process" }, include: { rounds: { orderBy: { number: "asc" } } }, orderBy: { ruleKey: "asc" } });
   const tarefa = async (dealId: string, role: keyof typeof SOLAR_PROCESS_TASKS) => (await tarefas(dealId)).find((item) => item.ruleKey === SOLAR_PROCESS_TASKS[role].ruleKey);
   async function concluir(dealId: string, role: keyof typeof SOLAR_PROCESS_TASKS, actor = member) {
@@ -109,16 +118,33 @@ describe.skipIf(!enabled)("processo Solar: ativação, tarefas do POP e avanços
     const atual = await deals.get(dealId, actor);
     return projetos.create(dealId, { ...projeto(bills), version: atual.version }, actor);
   });
+  async function dadosDaVisita(dealId: string, projectId: string) {
+    const proposal = await db.leadProposal.create({ data: { dealId, templateId, content: {} } });
+    const atual = await as(member, () => deals.get(dealId, member));
+    return { requestId: randomUUID(), version: atual.version, proposalId: proposal.id, projectId, tecnicoId, data: "2099-01-15", horario: "14:30", local: "Endereço sintético" };
+  }
   const manausHora = (date: Date) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Manaus", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
 
   beforeAll(async () => {
     assertSafeTestDatabaseUrl(process.env.DATABASE_URL!, process.env.CI === "true", process.env.PLUGGA_TEST_DB_PORT);
+    ambienteValidado = true;
     await db.$connect();
     await db.company.upsert({ where: { id: "plugga" }, create: { id: "plugga", name: "Plugga" }, update: {} });
     manager = await person("gerente"); member = await person("membro"); other = await person("membro");
+    tecnicoId = (await db.user.create({ data: { name: `${prefix} Técnica`, email: `${prefix}-tecnica@teste.local`, departamentos: { create: { departamento: "engenharia-obras", nivel: "membro", telas: ["engenharia-obras.visitas"] } } } })).id;
+    templateId = (await db.leadProposalTemplate.create({ data: { id: randomUUID(), name: prefix, description: "sintético", style: "essencial", position: 999, defaults: {} } })).id;
   });
   afterAll(async () => {
+    if (!ambienteValidado) return;
     const ids = (await db.deal.findMany({ where: { title: { startsWith: prefix } }, select: { id: true } })).map((deal) => deal.id);
+    await db.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+      const ordens = (await tx.ordemDeServico.findMany({ where: { dealId: { in: ids } }, select: { id: true } })).map((ordem) => ordem.id);
+      await tx.historicoDeOrdemDeServico.deleteMany({ where: { ordemId: { in: ordens } } });
+      await tx.ordemDeServico.deleteMany({ where: { id: { in: ordens } } });
+      await tx.eventLog.deleteMany({ where: { entityId: { in: ordens } } });
+      await tx.leadProposal.deleteMany({ where: { dealId: { in: ids } } });
+    });
     const activityIds = (await db.activity.findMany({ where: { dealId: { in: ids } }, select: { id: true } })).map((item) => item.id);
     await db.activityChange.deleteMany({ where: { activityId: { in: activityIds } } });
     await db.activityRound.deleteMany({ where: { activityId: { in: activityIds } } });
@@ -126,6 +152,7 @@ describe.skipIf(!enabled)("processo Solar: ativação, tarefas do POP e avanços
     await db.leadDocument.deleteMany({ where: { dealId: { in: ids } } });
     await db.deal.deleteMany({ where: { id: { in: ids } } });
     await db.pipeline.deleteMany({ where: { name: { startsWith: prefix } } });
+    if (templateId) await db.leadProposalTemplate.deleteMany({ where: { id: templateId } });
     await db.session.deleteMany({ where: { userId: { in: users.map((user) => user.principal.id) } } });
     await db.user.deleteMany({ where: { email: { startsWith: prefix } } });
     await db.$disconnect(); await runtime.$disconnect();
@@ -171,8 +198,8 @@ describe.skipIf(!enabled)("processo Solar: ativação, tarefas do POP e avanços
     expect(atendimento?.createdById).toBe(member.id);
     const round = atendimento!.rounds[0]!;
     expect(round.ownerId).toBe(member.id);
-    expect(round.dueAt.toISOString()).toBe(calcularPrazoManaus(round.startsAt, 2).toISOString());
-    expect(manausHora(round.dueAt)).toBe("18:00");
+    expect(round.dueAt!.toISOString()).toBe(calcularPrazoManaus(round.startsAt, 2).toISOString());
+    expect(manausHora(round.dueAt!)).toBe("18:00");
     // Sem telefone/e-mail nem Cliente: conclusão recusada e tarefa aberta.
     await expect(concluir(lead.id, "atendimento")).rejects.toThrow(/continua aberta/);
     expect((await tarefa(lead.id, "atendimento"))!.rounds.every((item) => item.endedAt === null)).toBe(true);
@@ -199,7 +226,7 @@ describe.skipIf(!enabled)("processo Solar: ativação, tarefas do POP e avanços
     expect(deal.stageId).toBe(p.stages[2]!.id);
     const proposta = (await tarefa(lead.id, "proposta"))!;
     expect(proposta.rounds).toHaveLength(1);
-    expect(proposta.rounds[0]!.dueAt.toISOString()).toBe(calcularPrazoManaus(proposta.rounds[0]!.startsAt, 3).toISOString());
+    expect(proposta.rounds[0]!.dueAt!.toISOString()).toBe(calcularPrazoManaus(proposta.rounds[0]!.startsAt, 3).toISOString());
     // Salvar de novo, já em Proposta, não move nem duplica a tarefa.
     const editado = await as(member, async () => projetos.update(lead.id, salvo.project.id, { ...projeto([bill.id]), roofType: "laje", version: (await deals.get(lead.id, member)).version }, member));
     expect(editado.advancedToProposal).toBe(false);
@@ -225,35 +252,51 @@ describe.skipIf(!enabled)("processo Solar: ativação, tarefas do POP e avanços
     const p = await pipelineSolar(); await ativar(p);
     const lead = await criar(p, p.stages[0]!.id);
     await concluir(lead.id, "atendimento");
-    await salvarProjeto(lead.id, [(await conta(lead.id)).id]);
+    const projetoSalvo = await salvarProjeto(lead.id, [(await conta(lead.id)).id]);
     await concluir(lead.id, "proposta");
-    await mover(lead.id, p.stages[3]!.id);
+    const solicitacao = await dadosDaVisita(lead.id, projetoSalvo.project.id);
+    await as(member, () => visitas.criar(lead.id, solicitacao, member));
     const visita = (await tarefa(lead.id, "visita"))!;
-    expect(visita.rounds[0]!.dueAt.toISOString()).toBe(calcularPrazoManaus(visita.rounds[0]!.startsAt, 4).toISOString());
-    await mover(lead.id, p.stages[2]!.id);
+    expect(visita.rounds[0]!.dueAt!.toISOString()).toBe(calcularPrazoManaus(visita.rounds[0]!.startsAt, 4).toISOString());
+    await expect(mover(lead.id, p.stages[2]!.id)).rejects.toThrow("resultado da vistoria");
+    await moverPeloProcesso(lead.id, p.stages[2]!.id);
     const proposta = (await tarefa(lead.id, "proposta"))!;
     expect(proposta.rounds).toHaveLength(2);
     expect(proposta.currentRoundNumber).toBe(2);
     expect(proposta.rounds[0]!.status).toBe("done");
     expect(proposta.rounds[0]!.outcomeSummary).toBe("Contato realizado, conta solicitada.");
     expect(proposta.rounds[1]!.endedAt).toBeNull();
-    expect(proposta.rounds[1]!.dueAt.toISOString()).toBe(calcularPrazoManaus(proposta.rounds[1]!.startsAt, 3).toISOString());
+    expect(proposta.rounds[1]!.dueAt!.toISOString()).toBe(calcularPrazoManaus(proposta.rounds[1]!.startsAt, 3).toISOString());
     const changes = await db.activityChange.findMany({ where: { activityId: proposta.id }, orderBy: { version: "asc" } });
     expect(changes.map((change) => change.kind)).toEqual(["created", "completed", "reopened"]);
     // Ida e volta de novo com a rodada aberta não abre uma terceira.
-    await mover(lead.id, p.stages[3]!.id);
-    await mover(lead.id, p.stages[2]!.id);
+    await as(member, async () => visitas.criar(lead.id, { ...solicitacao, requestId: randomUUID(), version: (await deals.get(lead.id, member)).version }, member));
+    await moverPeloProcesso(lead.id, p.stages[2]!.id);
     expect((await tarefa(lead.id, "proposta"))!.rounds).toHaveLength(2);
+  });
+
+  it("situação do lead traz a data e hora da visita marcada na O.S., não o prazo da tarefa; cancelada deixa de aparecer", async () => {
+    const p = await pipelineSolar(); await ativar(p);
+    const lead = await criar(p, p.stages[0]!.id);
+    await concluir(lead.id, "atendimento");
+    const projetoSalvo = await salvarProjeto(lead.id, [(await conta(lead.id)).id]);
+    await concluir(lead.id, "proposta");
+    const solicitacao = await dadosDaVisita(lead.id, projetoSalvo.project.id);
+    await as(member, () => visitas.criar(lead.id, solicitacao, member));
+    // 14:30 de Manaus = 18:30 UTC.
+    expect((await as(member, () => processo.situacao(lead.id, member))).visitScheduledFor).toBe("2099-01-15T18:30:00.000Z");
+    await db.ordemDeServico.updateMany({ where: { dealId: lead.id }, data: { situacao: "cancelada", canceladaEm: new Date(), cancelamentoMotivo: "Teste", canceladaEmSituacao: "agendada" } });
+    expect((await as(member, () => processo.situacao(lead.id, member))).visitScheduledFor ?? null).toBeNull();
   });
 
   it("dois movimentos concorrentes com a mesma versão geram uma transição e uma tarefa", async () => {
     const p = await pipelineSolar(); await ativar(p);
     const lead = await criar(p, p.stages[0]!.id);
     await concluir(lead.id, "atendimento");
-    await salvarProjeto(lead.id, [(await conta(lead.id)).id]);
+    const projetoSalvo = await salvarProjeto(lead.id, [(await conta(lead.id)).id]);
     await concluir(lead.id, "proposta");
-    const atual = await as(member, () => deals.get(lead.id, member));
-    const resultados = await Promise.allSettled([1, 2].map(() => as(member, () => deals.moveStage(lead.id, { stageId: p.stages[3]!.id, version: atual.version, origin: "quadro" }, member))));
+    const solicitacao = await dadosDaVisita(lead.id, projetoSalvo.project.id);
+    const resultados = await Promise.allSettled([1, 2].map(() => as(member, () => visitas.criar(lead.id, { ...solicitacao, requestId: randomUUID() }, member))));
     expect(resultados.filter((item) => item.status === "fulfilled")).toHaveLength(1);
     expect((await tarefas(lead.id)).filter((item) => item.ruleKey === SOLAR_PROCESS_TASKS.visita.ruleKey)).toHaveLength(1);
     expect(await db.dealHistory.count({ where: { dealId: lead.id, kind: "stage_changed", toStageId: p.stages[3]!.id } })).toBe(1);
@@ -279,7 +322,7 @@ describe.skipIf(!enabled)("processo Solar: ativação, tarefas do POP e avanços
     await ativar(p);
     expect(await tarefas(legado.id)).toHaveLength(0);
     await expect(mover(legado.id, p.stages[2]!.id)).rejects.toThrow(/Qualificação/);
-    await mover(legado.id, p.stages[0]!.id); // retorno não tem bloqueio
+    await mover(legado.id, p.stages[0]!.id); // retorno não tem bloqueio de etapa, só pede o motivo
     expect((await tarefas(legado.id)).map((item) => item.ruleKey)).toEqual([SOLAR_PROCESS_TASKS.atendimento.ruleKey]);
     const comum = await pipelineSolar(); // perfil associado, mas sem ativação
     const negocio = await criar(comum, comum.stages[0]!.id, true);

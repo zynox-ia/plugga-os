@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 
 import type { Deal, Pipeline } from "@plugga/shared";
-import { camposPersonalizadosNaLista, csvNegocios, dataDeFechamentoExibida, diasEmAtrasoDoFechamento, diasParaFechamento, filtrarNegociosLista, ordenarNegociosLista, valorPonderadoDoNegocio } from "../app/lib/negocios/lista-de-negocios.ts";
+import { acoesDoLote, camposPersonalizadosNaLista, csvNegocios, negociosDoQuadro, permissoesNaFicha, dataDeFechamentoExibida, diasEmAtrasoDoFechamento, diasParaFechamento, filtrarNegociosLista, ordenarNegociosLista, valorPonderadoDoNegocio } from "../app/lib/negocios/lista-de-negocios.ts";
 
 const deal = (id: string, overrides: Partial<Deal> = {}) => ({
   id, number: Number(id), pipelineId: "p", companyId: "c", stageId: "a", status: "open", priority: null,
@@ -76,4 +76,33 @@ it("exporta CSV escapando aspas e incluindo apenas as linhas recebidas", () => {
   assert.match(csv, /Entrada na etapa/);
   assert.doesNotMatch(csv, /Último contato/);
   assert.doesNotMatch(csv, /PLU-0001/);
+});
+
+it("arquivado só aparece em Arquivados, em qualquer situação", () => {
+  const arquivado = deal("3", { status: "lost", archivedAt: "2026-12-01T12:00:00.000Z" });
+  const filtros = { busca: "", responsavel: "", emRisco: false };
+  assert.deepEqual(filtrarNegociosLista([...dados, arquivado], { ...filtros, situacao: "archived" }, pipeline).map((n) => n.id), ["3"]);
+  assert.deepEqual(filtrarNegociosLista([...dados, arquivado], { ...filtros, situacao: "all" }, pipeline).map((n) => n.id), ["1", "2"]);
+});
+
+it("Restaurar só é oferecido nos arquivados, e lá é a única ação em lote", () => {
+  const tudo = { criar: true, editar: true, excluir: true };
+  const opcoes = { podeAtribuir: true, temEtiquetas: true };
+  assert.deepEqual(acoesDoLote(tudo, { ...opcoes, arquivados: true }), ["restore"]);
+  assert.deepEqual(acoesDoLote(tudo, { ...opcoes, arquivados: false }), ["stage", "owner", "tag", "archive", "duplicate"]);
+  assert.deepEqual(acoesDoLote({ criar: true, editar: false, excluir: false }, { ...opcoes, arquivados: true }), []);
+});
+
+it("o quadro tira o arquivado e recebe de volta o restaurado", () => {
+  const atuais = [deal("1"), deal("2")];
+  const semUm = negociosDoQuadro(atuais, [deal("1", { archivedAt: "2026-12-01T12:00:00.000Z" })], "p");
+  assert.deepEqual(semUm.map((n) => n.id), ["2"]);
+  assert.deepEqual(negociosDoQuadro(semUm, [deal("1", { archivedAt: null })], "p").map((n) => n.id), ["1", "2"]);
+});
+
+it("a ficha do arquivado não oferece alterar nem arquivar; duplicar continua", () => {
+  const tudo = { criar: true, editar: true, excluir: true };
+  assert.deepEqual(permissoesNaFicha(deal("1", { archivedAt: "2026-12-01T12:00:00.000Z" }), tudo), { criar: true, editar: false, excluir: false });
+  assert.deepEqual(permissoesNaFicha(deal("1"), tudo), tudo);
+  assert.deepEqual(permissoesNaFicha(null, tudo), tudo);
 });

@@ -1,0 +1,450 @@
+/* ==========================================================================
+   CRM / 05A · Ficha do cliente · casca (cabeçalho, faixa de abas, menu Mais ações, corpo)
+   Desktop 225:68015 · Mobile 225:67469 · Menu 330:316320 (arquivo Plugga OS — Design)
+   Tipografia Syne: 600 em títulos e rótulos, 400 em texto. Sem síntese de peso.
+   ========================================================================== */
+
+.dialogo:global(.modal) {
+  /* Tudo na ficha é Syne. As variáveis legadas do globals (General Sans/Articulat/Roobert) apontam para ela aqui dentro. */
+  --font-general-sans: var(--font-base);
+  --font-articulat: var(--font-base);
+  --font-roobert: var(--font-base);
+  width: min(1040px, calc(100vw - 40px));
+  max-width: none; /* o dialog tem max-width próprio no navegador */
+  /* Altura fixa em todas as abas, a mesma dos Detalhes do lead (643 px). O que passar rola no corpo; em janela baixa, encolhe. */
+  height: min(643px, calc(100dvh - 40px));
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 28px;
+  color: #003333;
+  background: #ffffff;
+  box-shadow: 0 32px 40px rgba(0, 20, 20, 0.3);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+.dialogo:global(.modal)::backdrop {
+  background: rgba(0, 20, 20, 0.32);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.dialogo > :global(.modal-conteudo) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+}
+
+:where(.dialogo) :where(h1, h2, h3, h4, p, label, legend, strong, span, button, input, textarea, select, li, small, dt, dd) {
+  font-family: inherit;
+  letter-spacing: normal;
+}
+
+:where(.dialogo) :where(h2, h3, p) { margin: 0; }
+
+/* ---------- Cabeçalho (225:68141) ---------- */
+
+.cabecalho {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-areas: "icone titulo controles";
+  align-items: center;
+  column-gap: 14px;
+  padding: 20px 24px 18px;
+}
+
+.icone {
+  grid-area: icone;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  color: #005151;
+  background: #e0f6f1;
+}
+
+.titulo {
+  grid-area: titulo;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.titulo h2 {
+  overflow: hidden;
+  color: #003333;
+  font-family: var(--font-base), sans-serif;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 26.6px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metadados {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 26px;
+  color: #596e6e;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.7px;
+  white-space: nowrap;
+}
+
+.metadados > span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.metadados .identificacao { flex: 0 0 auto; }
+.metadados .local { flex: 0 0 auto; }
+.metadados .separador { flex: 0 0 auto; color: #afc2c2; }
+.metadados .responsavel { min-width: 0; color: #003333; }
+.metadados .responsavel > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.metadados svg { flex: 0 0 auto; }
+.somenteMobile { display: none !important; }
+
+.avatarMini {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: #007c5f;
+  background: #d9f2e8;
+}
+
+/* Selo de situação (Plugga/Selo · Situação) */
+.situacao {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: #03654d;
+  background: #edfaf5;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.situacao > i { flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: #00af88; }
+.situacao[data-situacao="inativo"] { color: #465a5a; background: #dfefef; }
+.situacao[data-situacao="inativo"] > i { background: #8fa3a3; }
+
+.controles {
+  grid-area: controles;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.botao {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 19px; /* a borda de 1 px fica por dentro dos 20 px do Figma */
+  border: 1px solid #cadcdb;
+  border-radius: 12px;
+  color: #003333;
+  background: #ffffff;
+  font: 600 14px/20px var(--font-base), sans-serif;
+  font-synthesis: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, opacity 160ms ease;
+}
+
+.botao:hover:not(:disabled) { background: #eff9f9; }
+.botao:disabled { opacity: 0.5; cursor: not-allowed; }
+.botao:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* Botão primário registrado pela aba (Plugga/Botão Primário): degradê; o hover escurece o próprio degradê. */
+.botaoPrimario {
+  position: relative;
+  isolation: isolate;
+  padding: 0 20px;
+  border: 0;
+  color: #ffffff;
+  background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%);
+  box-shadow: 0 4px 12px rgba(0, 20, 20, 0.1);
+}
+
+.botaoPrimario::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #003333 0%, #00af88 100%);
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.botaoPrimario:hover:not(:disabled) { background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%); }
+.botaoPrimario:hover:not(:disabled)::before { opacity: 1; }
+
+.botaoVidro {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 12px;
+  color: #003333;
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.botaoVidro:hover:not(:disabled),
+.botaoVidro[aria-expanded="true"] { border-color: #d9f2e8; background: #eff9f9; }
+.botaoVidro:disabled { opacity: 0.5; cursor: not-allowed; }
+.botaoVidro:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* Editar perfil (330:322311): o desktop só mostra o fechar; o mobile mantém o "…" (330:323157). */
+.controles[data-editando="true"] .botao,
+.controles[data-editando="true"] .maisAcoes { display: none; }
+
+/* ---------- Menu · Mais ações (330:316320) ---------- */
+
+.menu:global(.ui-popover-content) {
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 232px;
+  padding: 6px;
+  border: 1px solid #cadcdb;
+  border-radius: 14px;
+  color: #003333;
+  background: #ffffff;
+  box-shadow: 0 12px 32px -8px rgba(0, 20, 20, 0.16);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: 10px;
+  color: #003333;
+  background: transparent;
+  font: 400 14px/16.8px var(--font-base), sans-serif;
+  font-synthesis: none;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.menuItem svg { flex: 0 0 16px; color: #007c5f; }
+.menuItem:hover:not(:disabled),
+.menuItem:focus-visible { outline: 0; background: #eff9f9; }
+.menuItem:disabled { opacity: 0.45; cursor: not-allowed; }
+.menuDivisor { display: block; height: 1px; background: #e3eceb; }
+.menuPerigo, .menuPerigo svg { color: #b42318; }
+.menuPerigo:hover:not(:disabled),
+.menuPerigo:focus-visible { background: #fdecea; }
+
+/* ---------- Faixa de abas (225:68036) ---------- */
+
+.abas {
+  flex: 0 0 auto;
+  display: flex;
+  padding: 0 24px;
+  border-top: 1px solid #cadcdb;
+  border-bottom: 1px solid #cadcdb;
+}
+
+.aba {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: #596e6e;
+  background: transparent;
+  font: 400 14px/16.94px var(--font-base), sans-serif;
+  font-synthesis: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+
+.aba svg { flex: 0 0 16px; color: #596e6e; transition: color 160ms ease; }
+.aba:hover:not([aria-selected="true"]) { color: #003333; background: rgba(0, 175, 136, 0.05); }
+.aba:hover:not([aria-selected="true"]) svg { color: #003333; }
+.aba[aria-selected="true"] { border-bottom-color: #007c5f; color: #003333; }
+.aba[aria-selected="true"] svg { color: #003333; }
+.aba:focus-visible { outline: 2px solid #007c5f; outline-offset: -4px; border-radius: 8px; }
+
+/* No desktop as abas ficam direto na faixa; no mobile o seletor vira o contêiner segmentado. */
+.seletorDeAbas { display: contents; }
+
+/* ---------- Corpo ---------- */
+
+.corpo {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 0;
+  padding: 20px 24px;
+  overflow-y: auto;
+}
+
+/* A aba ocupa a altura fixa inteira: estados vazios e colunas esticam em vez de deixar um branco embaixo. */
+.avisos + div { flex: 1 0 auto; }
+
+.corpo:focus { outline: 0; }
+
+.avisos { display: grid; gap: 8px; }
+.avisos:empty { display: none; }
+
+.aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 14px;
+  border: 1px solid #cadcdb;
+  border-radius: 12px;
+  color: #003333;
+  background: #eff9f9;
+  font: 400 13px/15.7px var(--font-base), sans-serif;
+}
+
+.aviso[data-tom="erro"] { border-color: #f6c9c4; color: #b42318; background: #fdecea; }
+.aviso ul { flex: 1 1 100%; margin: 0; padding-left: 18px; }
+.aviso a { color: #007c5f; font-weight: 600; text-decoration: none; }
+.aviso a:hover { text-decoration: underline; }
+
+/* ---------- Mobile (225:67469): folha ---------- */
+
+@media (max-width: 768px) {
+  .dialogo:global(.modal) {
+    width: calc(100vw - 32px);
+    height: calc(100dvh - 72px);
+    margin: 56px auto auto;
+    border-radius: 24px;
+  }
+
+  /* Alça (225:67470): 40×4, #CADCDB, 10 px do topo */
+  .dialogo > :global(.modal-conteudo)::before {
+    content: "";
+    flex: 0 0 4px;
+    width: 40px;
+    margin: 10px auto 4px;
+    border-radius: 2px;
+    background: #cadcdb;
+  }
+
+  .cabecalho {
+    grid-template-columns: 44px minmax(0, 1fr);
+    grid-template-areas: "icone controles" "titulo titulo";
+    column-gap: 8px;
+    row-gap: 12px;
+    padding: 8px 16px 14px;
+  }
+
+  .controles { justify-self: end; gap: 8px; }
+  .titulo h2 { font-size: 20px; line-height: 23px; white-space: normal; }
+  .metadados { gap: 6px; font-size: 12px; line-height: 14.5px; }
+  .avatarMini { width: 18px; height: 18px; }
+  .somenteDesktop { display: none !important; }
+  .somenteMobile { display: inline-flex !important; }
+
+  /* Editar vira botão de vidro só com o ícone. */
+  .botao {
+    display: inline-grid;
+    place-items: center;
+    width: 40px;
+    padding: 0;
+    border-color: rgba(255, 255, 255, 0.9);
+    background: rgba(255, 255, 255, 0.62);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+
+  .botao .rotuloDoBotao { display: none; }
+  .controles[data-editando="true"] .maisAcoes { display: inline-grid; }
+
+  /* A ação primária vira um quadrado de 40 px com o degradê, só com o ícone. */
+  .botaoPrimario {
+    border: 0;
+    background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .abas {
+    padding: 2px 16px;
+    border: 0;
+  }
+
+  .seletorDeAbas {
+    display: flex;
+    flex: 1 1 auto;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid #cadcdb;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.72);
+  }
+
+  .aba {
+    flex: 0 1 auto;
+    gap: 6px;
+    height: auto;
+    flex: 0 1 32px; /* encolhe quando o nome da aba ativa é longo ("Documentos") */
+    padding: 6px 0;
+    border: 0;
+    border-radius: 8px;
+    line-height: 20px;
+  }
+
+  .aba .rotuloDaAba { display: none; }
+
+  .aba[aria-selected="true"] {
+    flex: 0 0 auto;
+    padding: 6px 7px;
+    background: #ffffff;
+    box-shadow: inset 0 0 0 1px #cadcdb, 0 1px 3px rgba(0, 20, 20, 0.1);
+  }
+
+  .aba[aria-selected="true"] .rotuloDaAba { display: inline; }
+  .aba svg { width: 15px; height: 15px; flex-basis: 15px; }
+
+  .corpo { gap: 14px; padding: 16px 16px 24px; }
+}

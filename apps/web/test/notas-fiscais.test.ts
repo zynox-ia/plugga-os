@@ -5,31 +5,19 @@ import type { NotaFiscal as NotaDaApi } from "@plugga/shared";
 
 import {
   avisoDoValor,
-  consultaDasNotas,
   corpoDaCorrecao,
   corpoDoRegistro,
-  enfileirarGravacao,
   errosDoFormularioDaApi,
-  estadoDoEnderecoDasNotas,
   formatoPeloConteudo,
   INICIO_DO_ARQUIVO_DA_NOTA_BYTES,
-  depoisDaLeitura,
-  depoisDaMaisNotas,
-  intervaloDasNotas,
   lerInicioDoArquivo,
   ofertaDaBusca,
-  notaApareceNosFiltros,
   localDaContraparte,
   notaDaApi,
   numeroNormalizado,
   ORDEM_DOS_CAMPOS,
   problemaDoArquivo,
-  quantasNotas,
-  reconhecerGravacao,
-  temFiltroNasNotas,
   validarCampos,
-  visaoDasNotas,
-  visoesDasNotas,
   type CamposDaNota,
   type LancamentoParaNota,
 } from "../app/lib/notas-fiscais.ts";
@@ -48,7 +36,7 @@ const lancamento = (parcial: Partial<LancamentoParaNota> = {}): LancamentoParaNo
 const daApi = (parcial: Partial<NotaDaApi> = {}): NotaDaApi => ({
   id: "8f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b", tipo: "entrada", empresa: "plugga", modelo: "nfse", numero: "1287", serie: null, chaveDeAcesso: null, emitidaEm: "2026-11-25", valor: "12500.00",
   contraparte: { id: CONTRAPARTE, nome: "Condomínio Residencial Alameda", papel: "cliente", cidade: "Manaus", uf: "AM" },
-  lancamento: { id: LANCAMENTO, codigo: "CR-0912", descricao: "Gestão de energia", valor: "12500.00", vencimento: "2026-12-05", etapa: "nf_emitida", cancelado: false },
+  lancamento: { id: LANCAMENTO, codigo: "CR-0912", descricao: "Gestão de energia", valor: "12500.00", vencimento: "2026-12-05", etapa: "nf_emitida", cancelado: false, categoria: "Consultoria" },
   arquivo: { nome: "NF-1287.pdf", formato: "pdf", tamanho: 2048 },
   estado: "viva",
   registrada: { em: "2026-11-26T02:30:00.000Z", por: { id: "9f0c2a9e-3b1d-4f64-9a5e-1c2d3e4f5a6b", nome: "Marina Costa" } },
@@ -80,130 +68,17 @@ describe("a nota da API no formato da tela (PLU-361)", () => {
 
   it("um lançamento cancelado aparece como Cancelado, e a contraparte sem cidade não leva cidade nem UF", () => {
     const nota = notaDaApi(daApi({ contraparte: { id: OUTRA, nome: "Provedor Conecta Net", papel: "fornecedor", cidade: null, uf: null },
-      lancamento: { id: LANCAMENTO, codigo: "CP-0925", descricao: "Internet", valor: "349.90", vencimento: "2026-11-25", etapa: "aberta", cancelado: true } }));
+      lancamento: { id: LANCAMENTO, codigo: "CP-0925", descricao: "Internet", valor: "349.90", vencimento: "2026-11-25", etapa: "aberta", cancelado: true, categoria: null } }));
     assert.equal(nota.lancamento?.situacao, "Cancelado");
     assert.equal("cidade" in nota.contraparte, false);
     assert.equal(localDaContraparte(nota.contraparte), "");
   });
 });
 
-describe("a consulta da lista à API", () => {
-  it("o lado e o limite vão sempre; o resto só quando há filtro", () => {
-    assert.deepEqual(consultaDasNotas("entrada", {}, HOJE), { lado: "entrada", limite: "100" });
-    assert.deepEqual(consultaDasNotas("saida", { empresa: "waze", busca: "  cabos " }, HOJE), { lado: "saida", limite: "100", empresa: "waze", busca: "cabos" });
-  });
-
-  it("o atalho de período vira de e até, e o período personalizado vale mais que ele", () => {
-    assert.deepEqual(consultaDasNotas("entrada", { periodo: "mes" }, HOJE), { lado: "entrada", limite: "100", de: "2026-11-01", ate: HOJE });
-    assert.deepEqual(consultaDasNotas("entrada", { periodo: "mes", intervalo: { de: "2026-10-10", ate: "2026-10-20" } }, HOJE), { lado: "entrada", limite: "100", de: "2026-10-10", ate: "2026-10-20" });
-  });
-
-  it("pedir mais manda o deslocamento; sem ele, nada", () => {
-    assert.equal(consultaDasNotas("entrada", {}, HOJE, 100).deslocamento, "100");
-    assert.equal("deslocamento" in consultaDasNotas("entrada", {}, HOJE, 0), false);
-  });
-
-  it("período: este mês, mês passado, 90 dias e este ano, em dias de Manaus", () => {
-    assert.deepEqual(intervaloDasNotas("mes", HOJE), { de: "2026-11-01", ate: HOJE });
-    assert.deepEqual(intervaloDasNotas("mes-anterior", HOJE), { de: "2026-10-01", ate: "2026-10-31" });
-    assert.deepEqual(intervaloDasNotas("90d", HOJE), { de: "2026-08-30", ate: HOJE });
-    assert.deepEqual(intervaloDasNotas("ano", HOJE), { de: "2026-01-01", ate: HOJE });
-    assert.deepEqual(intervaloDasNotas("mes-anterior", "2027-01-15"), { de: "2026-12-01", ate: "2026-12-31" });
-  });
-
-  it("qualquer filtro conta como filtro ativo (o Limpar aparece); a busca só de espaços, não", () => {
-    assert.equal(temFiltroNasNotas({ intervalo: { de: "2026-11-10", ate: "2026-11-20" } }), true);
-    assert.equal(temFiltroNasNotas({ empresa: "plugga" }), true);
-    assert.equal(temFiltroNasNotas({ periodo: "ano" }), true);
-    assert.equal(temFiltroNasNotas({ busca: "x" }), true);
-    assert.equal(temFiltroNasNotas({ busca: "   " }), false);
-    assert.equal(temFiltroNasNotas({}), false);
-  });
-
-  it("a quantidade de notas no singular com nenhuma e uma, no plural com mais", () => {
-    assert.equal(quantasNotas(0), "Nenhuma nota");
-    assert.equal(quantasNotas(1), "1 nota");
-    assert.equal(quantasNotas(2), "2 notas");
-    assert.equal(quantasNotas(3, "saida"), "3 notas de saída");
-  });
-
-  it("o número perde pontos e zeros à esquerda", () => {
+describe("o número da nota", () => {
+  it("perde pontos e zeros à esquerda", () => {
     assert.equal(numeroNormalizado("000.001.287"), "1287");
     assert.equal(numeroNormalizado("0"), "");
-  });
-});
-
-describe("o que a tela guarda depois de ler a lista (PLU-361)", () => {
-  const nota = (id: string) => ({ ...notaDaApi(daApi()), id });
-  const lista = (itens: string[]) => ({ itens: [], total: itens.length, resumo: { entradas: null, saidas: null, saldo: null } });
-  /** A chave de uma leitura é o filtro (lado, empresa, período, busca) mais a sequência: uma resposta só vale para a chave que a tela quer AGORA. */
-  const A = JSON.stringify(["entrada", {}, 0]);
-  const B = JSON.stringify(["saida", {}, 0]);
-  const anterior = { chave: A, lista: lista(["a", "b"]), notas: [nota("a"), nota("b")], erro: null };
-
-  it("leitura que deu certo troca tudo pelo que chegou e limpa o erro", () => {
-    const nova = { chave: A, lista: lista(["c"]), notas: [nota("c")] };
-    assert.deepEqual(depoisDaLeitura({ ...anterior, erro: "falhou antes" }, { ok: true, ...nova }, false, A), { ...nova, erro: null });
-  });
-
-  it("leitura que FALHOU sob um filtro novo não deixa a lista anterior valer: nada de lista, nada de totais, e o erro aparece", () => {
-    const r = depoisDaLeitura(anterior, { ok: false, chave: B, mensagem: "Não foi possível carregar as notas fiscais." }, false, B);
-    assert.deepEqual(r, { chave: B, lista: null, notas: [], erro: "Não foi possível carregar as notas fiscais." });
-  });
-
-  it("a atualização por baixo (depois de salvar, cancelar ou excluir) que falha mantém a lista, que é do mesmo filtro, e não mostra erro", () => {
-    const depois = JSON.stringify(["entrada", {}, 1]);
-    assert.deepEqual(depoisDaLeitura(anterior, { ok: false, chave: depois, mensagem: "x" }, true, depois), { ...anterior, chave: depois });
-  });
-
-  it("a resposta de uma leitura que não é mais a vigente é descartada, de sucesso ou de falha", () => {
-    assert.equal(depoisDaLeitura(anterior, { ok: true, chave: A, lista: lista(["z"]), notas: [nota("z")] }, false, B), anterior);
-    assert.equal(depoisDaLeitura(anterior, { ok: false, chave: A, mensagem: "x" }, false, B), anterior);
-  });
-
-  it("\"Ver mais\" soma as notas novas às que a tela já tem, sem repetir, e leva o total novo", () => {
-    const r = depoisDaMaisNotas(anterior, { chave: A, lista: lista(["a", "b", "c"]), novas: [nota("b"), nota("c")] }, A);
-    assert.deepEqual(r.notas.map((n) => n.id), ["a", "b", "c"]);
-    assert.equal(r.lista?.total, 3);
-    assert.equal(r.erro, null);
-    assert.equal(r.chave, A);
-  });
-
-  it("a ordem das respostas: o filtro novo falha e, DEPOIS, chega o \"Ver mais\" do filtro antigo: ele é ignorado e o erro fica", () => {
-    // 1. A tela está no filtro A, com notas, e pede "Ver mais" (em voo, com a chave A).
-    const vermais = { chave: A, lista: lista(["a", "b", "c"]), novas: [nota("c")] };
-    // 2. A pessoa troca para o filtro B, que falha.
-    const falhou = depoisDaLeitura(anterior, { ok: false, chave: B, mensagem: "Não foi possível carregar as notas fiscais." }, false, B);
-    assert.equal(falhou.lista, null);
-    // 3. A resposta tardia do "Ver mais" do filtro A não reassenta a lista antiga nem apaga o erro.
-    const depois = depoisDaMaisNotas(falhou, vermais, B);
-    assert.deepEqual(depois, falhou);
-    assert.equal(depois.erro, "Não foi possível carregar as notas fiscais.");
-  });
-
-  it("\"Ver mais\" também é descartado se a leitura de agora já é de outra chave (ainda sem resposta, ou recarregada por baixo)", () => {
-    const vermais = { chave: A, lista: lista(["a", "b", "c"]), novas: [nota("c")] };
-    // A chave vigente mudou (outro filtro ou nova sequência) e a leitura ainda é a antiga.
-    assert.equal(depoisDaMaisNotas(anterior, vermais, B), anterior);
-    const outra = { ...anterior, chave: B };
-    assert.deepEqual(depoisDaMaisNotas(outra, vermais, A), outra);
-  });
-});
-
-describe("a nota salva aparece com os filtros da tela?", () => {
-  const nota = notaDaApi(daApi());
-  it("empresa, período e busca (número ou nome, sem acento) decidem; sem filtro, sempre", () => {
-    assert.equal(notaApareceNosFiltros(nota, {}, HOJE), true);
-    assert.equal(notaApareceNosFiltros(nota, { empresa: "plugga" }, HOJE), true);
-    assert.equal(notaApareceNosFiltros(nota, { empresa: "waze" }, HOJE), false);
-    assert.equal(notaApareceNosFiltros(nota, { periodo: "mes" }, HOJE), true);
-    assert.equal(notaApareceNosFiltros(nota, { periodo: "mes-anterior" }, HOJE), false);
-    assert.equal(notaApareceNosFiltros(nota, { intervalo: { de: "2026-11-25", ate: "2026-11-25" } }, HOJE), true);
-    assert.equal(notaApareceNosFiltros(nota, { intervalo: { de: "2026-11-26", ate: "2026-11-27" } }, HOJE), false);
-    assert.equal(notaApareceNosFiltros(nota, { busca: "1287" }, HOJE), true);
-    assert.equal(notaApareceNosFiltros(nota, { busca: "CONDOMINIO resid" }, HOJE), true);
-    assert.equal(notaApareceNosFiltros(nota, { busca: "999" }, HOJE), false);
-    assert.equal(notaApareceNosFiltros(nota, { busca: "   " }, HOJE), true);
   });
 });
 
@@ -354,81 +229,6 @@ describe("o que a API recusou, nos campos do formulário", () => {
     assert.deepEqual(porCampo, { lancamento: "Já tem nota.", contraparteId: "Outro cliente.", numero: "Repetido." });
     assert.equal(geral, "A série não bate.");
     assert.deepEqual(errosDoFormularioDaApi({}), { campos: {}, geral: null });
-  });
-});
-
-describe("visão das Notas fiscais (Cards ou Lista)", () => {
-  it("as visões são Cards e Lista, nessa ordem, como em Lançamentos", () => {
-    assert.deepEqual([...visoesDasNotas], ["cards", "lista"]);
-  });
-  it("a Lista é a padrão; Cards só quando escolhida no endereço", () => {
-    assert.equal(visaoDasNotas(undefined), "lista");
-    assert.equal(visaoDasNotas(null), "lista");
-    assert.equal(visaoDasNotas(""), "lista");
-    assert.equal(visaoDasNotas("lista"), "lista");
-    assert.equal(visaoDasNotas("cards"), "cards");
-  });
-  it("valor desconhecido, com outra caixa ou com espaço volta à Lista", () => {
-    assert.equal(visaoDasNotas("quadro"), "lista");
-    assert.equal(visaoDasNotas("Cards"), "lista");
-    assert.equal(visaoDasNotas(" cards"), "lista");
-    assert.equal(visaoDasNotas("cards,lista"), "lista");
-  });
-});
-
-describe("estado das Notas fiscais no endereço (?lado, ?visao, ?de e ?ate)", () => {
-  it("lê o lado, a visão e o intervalo de uma vez", () => {
-    const estado = estadoDoEnderecoDasNotas(new URLSearchParams("lado=saidas&visao=cards&de=2026-11-01&ate=2026-11-15"));
-    assert.deepEqual(estado, { lado: "saida", visao: "cards", intervalo: { de: "2026-11-01", ate: "2026-11-15" } });
-  });
-  it("sem parâmetros: Entradas, Lista e sem intervalo", () => {
-    assert.deepEqual(estadoDoEnderecoDasNotas(new URLSearchParams("")), { lado: "entrada", visao: "lista", intervalo: null });
-  });
-  it("valores inválidos voltam ao padrão, sem derrubar o resto", () => {
-    const estado = estadoDoEnderecoDasNotas(new URLSearchParams("lado=x&visao=quadro&de=2026-11-20&ate=2026-11-10"));
-    assert.deepEqual(estado, { lado: "entrada", visao: "lista", intervalo: null });
-    assert.deepEqual(estadoDoEnderecoDasNotas(new URLSearchParams("de=2026-11-01")).intervalo, null);
-  });
-});
-
-describe("gravações da tela no endereço: a fila de chaves que voltam pelo useSearchParams", () => {
-  it("gravar a mesma query que já está no endereço não enfileira nada (não haveria nova execução do efeito)", () => {
-    assert.deepEqual(enfileirarGravacao([], "visao=cards", "visao=cards"), []);
-    assert.deepEqual(enfileirarGravacao(["a=1"], "visao=cards", "visao=cards"), ["a=1"]);
-  });
-  it("uma query nova entra no fim da fila", () => {
-    assert.deepEqual(enfileirarGravacao([], "", "visao=cards"), ["visao=cards"]);
-    assert.deepEqual(enfileirarGravacao(["visao=cards"], "visao=cards", "lado=saidas"), ["visao=cards", "lado=saidas"]);
-  });
-  it("a chave da própria tela é reconhecida e some da fila, junto com as anteriores", () => {
-    assert.deepEqual(reconhecerGravacao(["a=1", "b=2", "c=3"], "b=2"), { propria: true, fila: ["c=3"] });
-    assert.deepEqual(reconhecerGravacao(["a=1"], "a=1"), { propria: true, fila: [] });
-  });
-  it("uma chave que não está na fila é navegação de fora: a fila obsoleta é descartada", () => {
-    assert.deepEqual(reconhecerGravacao(["a=1", "b=2"], "x=9"), { propria: false, fila: [] });
-    assert.deepEqual(reconhecerGravacao([], "x=9"), { propria: false, fila: [] });
-  });
-  it("A→B→A agrupado antes de o hook observar: ao reconhecer a atual, tudo o que veio antes dela sai da fila", () => {
-    let fila = enfileirarGravacao([], "x", "a");
-    fila = enfileirarGravacao(fila, "a", "b");
-    fila = enfileirarGravacao(fila, "b", "a");
-    assert.deepEqual(fila, ["a", "b", "a"]);
-    const visto = reconhecerGravacao(fila, "a", "a");
-    assert.deepEqual(visto, { propria: true, fila: [] });
-    assert.equal(reconhecerGravacao(visto.fila, "b", "b").propria, false);
-  });
-
-  it("se a chave vista ainda não é a do endereço (o endereço andou mais), vale a primeira ocorrência e o resto espera", () => {
-    assert.deepEqual(reconhecerGravacao(["a", "b", "a"], "a", "b"), { propria: true, fila: ["b", "a"] });
-    assert.deepEqual(reconhecerGravacao(["a", "b"], "b", "b"), { propria: true, fila: [] });
-  });
-
-  it("gravou X, alguém navegou para Y e depois voltou para X: a volta é sincronizada, não ignorada", () => {
-    let fila = enfileirarGravacao([], "", "visao=cards");
-    const paraY = reconhecerGravacao(fila, "lado=saidas");
-    assert.equal(paraY.propria, false);
-    fila = paraY.fila;
-    assert.equal(reconhecerGravacao(fila, "visao=cards").propria, false);
   });
 });
 

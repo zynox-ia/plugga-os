@@ -11,7 +11,8 @@ import {
   type RegraDeRecorrencia,
 } from "@plugga/shared";
 
-import { diasEntre, horarioEmManaus } from "./ordens-de-servico.ts";
+import { FUSO_DA_OPERACAO, horaDaPessoa, paraOFusoDaPessoa, relogioNoFuso } from "./fuso.ts";
+import { diasEntre } from "./ordens-de-servico.ts";
 
 /**
  * Tarefas dos departamentos (PLU-349 na Engenharia, PLU-340 no Financeiro e,
@@ -114,23 +115,24 @@ export type TomDoPrazoDaTarefa = "perigo" | null;
 /** O prazo em duas linhas, como no protótipo: o dia e "até 18:00", "atrasada há 3 dias" ou "feita às 09:40". */
 export function prazoDaOcorrencia(o: Pick<OcorrenciaDeTarefa, "dia" | "prazoEm" | "situacao" | "conclusao">, hoje: string): { dia: string; detalhe: string; tom: TomDoPrazoDaTarefa } {
   if (o.situacao === "concluida") {
-    return { dia: diaCurtoDaTarefa(o.dia, hoje), detalhe: o.conclusao ? `feita às ${horarioEmManaus(o.conclusao.em)}` : "concluída", tom: null };
+    return { dia: diaCurtoDaTarefa(o.dia, hoje), detalhe: o.conclusao ? `feita às ${horaDaPessoa(o.conclusao.em)}` : "concluída", tom: null };
   }
   if (o.situacao === "atrasada") {
     const dias = diasEntre(o.dia, hoje);
-    return { dia: diaCurtoDaTarefa(o.dia, hoje), detalhe: dias <= 0 ? `atrasada desde ${horarioEmManaus(o.prazoEm)}` : `atrasada há ${dias} ${dias === 1 ? "dia" : "dias"}`, tom: "perigo" };
+    return { dia: diaCurtoDaTarefa(o.dia, hoje), detalhe: dias <= 0 ? `atrasada desde ${horaDaPessoa(o.prazoEm)}` : `atrasada há ${dias} ${dias === 1 ? "dia" : "dias"}`, tom: "perigo" };
   }
-  return { dia: diaCurtoDaTarefa(o.dia, hoje), detalhe: `até ${horarioEmManaus(o.prazoEm)}`, tom: null };
+  return { dia: diaCurtoDaTarefa(o.dia, hoje), detalhe: `até ${horaDaPessoa(o.prazoEm)}`, tom: null };
 }
 
 /** A segunda linha da tarefa: o que foi feito, na concluída; a recorrência, na pendente. */
-export function linhaDaOcorrencia(o: Pick<OcorrenciaDeTarefa, "situacao" | "conclusao" | "recorrenciaTexto" | "automacao">): string {
+export function linhaDaOcorrencia(o: Pick<OcorrenciaDeTarefa, "situacao" | "conclusao" | "recorrenciaTexto" | "automacao" | "dia">): string {
   if (o.situacao === "concluida" && o.conclusao) {
-    if (o.conclusao.automatica) return `Concluída sozinha às ${horarioEmManaus(o.conclusao.em)}`;
-    const partes = [`Feita às ${horarioEmManaus(o.conclusao.em)}`, o.conclusao.evidencias[0]?.nome, o.conclusao.resultado].filter(Boolean);
+    if (o.conclusao.automatica) return `Concluída sozinha às ${horaDaPessoa(o.conclusao.em)}`;
+    const partes = [`Feita às ${horaDaPessoa(o.conclusao.em)}`, o.conclusao.evidencias[0]?.nome, o.conclusao.resultado].filter(Boolean);
     return partes.join(" · ");
   }
-  return o.automacao ? `${o.recorrenciaTexto} · conclui sozinha` : o.recorrenciaTexto;
+  const texto = recorrenciaNoFusoDaPessoa(o.recorrenciaTexto, o.dia);
+  return o.automacao ? `${texto} · conclui sozinha` : texto;
 }
 
 /** Não concluídas primeiro, as atrasadas na frente, depois pelo prazo e pelo responsável. */
@@ -149,7 +151,13 @@ export const ROTULO_DA_RECORRENCIA: Record<(typeof recorrenciasDaTela)[number], 
   mensal_primeiro_dia_util: "1º dia útil do mês",
 };
 
-/** Horários-limite do menu: de 30 em 30 minutos, das 07:00 às 20:00. */
+/** O horário-limite guardado em Manaus, no relógio da pessoa. */
+export const horarioLimiteDaPessoa = (horario: string, dia: string): string => paraOFusoDaPessoa({ data: dia, horario }).horario;
+
+/** "Todo dia útil, até 18:00" com o horário no relógio da pessoa (a API escreve em Manaus). */
+export const recorrenciaNoFusoDaPessoa = (texto: string, dia: string): string => texto.replace(/até (\d{2}:\d{2})/, (_, horario: string) => `até ${horarioLimiteDaPessoa(horario, dia)}`);
+
+/** Horários-limite do menu (valores em Manaus): de 30 em 30 minutos, das 07:00 às 20:00. */
 export const HORARIOS_LIMITE: readonly string[] = Array.from({ length: 27 }, (_, i) => {
   const minutos = 7 * 60 + i * 30;
   return `${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`;
@@ -173,10 +181,22 @@ export type RascunhoDeTarefa = {
   instrucoes: string[];
 };
 
-export const rascunhoVazio = (hoje: string, empresa?: "plugga" | "waze"): RascunhoDeTarefa => ({
-  titulo: "", empresa: empresa ?? "", responsavelId: "", substitutoId: "", categoria: "", tipo: "unica", horarioLimite: "18:00", data: hoje,
-  recorrencia: "dia_util", dias: [], diaDoMes: "5", inicio: hoje, exigeEvidencia: true, exigeResultado: true, instrucoes: [],
-});
+/** O prazo com que a Nova tarefa nasce: 18:00 de hoje ou, se já passou, o próximo horário do menu; acabados os de hoje, 18:00 de amanhã. */
+function prazoInicial(hoje: string, agora: Date): { dia: string; horario: string } {
+  const [dia, hora] = relogioNoFuso(agora, FUSO_DA_OPERACAO).split("T") as [string, string];
+  if (dia !== hoje || hora < "18:00") return { dia: hoje, horario: "18:00" };
+  const proximo = HORARIOS_LIMITE.find((h) => h > hora);
+  if (proximo) return { dia: hoje, horario: proximo };
+  return { dia: new Date(Date.parse(`${hoje}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10), horario: "18:00" };
+}
+
+export const rascunhoVazio = (hoje: string, empresa?: "plugga" | "waze", agora?: Date): RascunhoDeTarefa => {
+  const { dia, horario } = agora ? prazoInicial(hoje, agora) : { dia: hoje, horario: "18:00" };
+  return {
+    titulo: "", empresa: empresa ?? "", responsavelId: "", substitutoId: "", categoria: "", tipo: "unica", horarioLimite: horario, data: dia,
+    recorrencia: "dia_util", dias: [], diaDoMes: "5", inicio: dia, exigeEvidencia: true, exigeResultado: true, instrucoes: [],
+  };
+};
 
 /** A regra da recorrente, ou null enquanto ela está incompleta (sem dia da semana, dia do mês fora de 1 a 28). */
 export function regraDoRascunho(r: Pick<RascunhoDeTarefa, "recorrencia" | "dias" | "diaDoMes">): RegraDeRecorrencia | null {
@@ -201,13 +221,13 @@ export function previaDoRascunho(r: RascunhoDeTarefa, hoje: string): string[] {
 export type ProblemasDoRascunho = Partial<Record<"titulo" | "empresa" | "responsavelId" | "substitutoId" | "data" | "inicio" | "dias" | "diaDoMes" | "exigeEvidencia", string>>;
 
 /** Confere o rascunho e monta o corpo de `POST /tarefas/:departamento`; a API confere de novo. */
-export function corpoDaNovaTarefa(r: RascunhoDeTarefa, hoje: string): { problemas: ProblemasDoRascunho; corpo: CriarTarefa | null } {
+export function corpoDaNovaTarefa(r: RascunhoDeTarefa, hoje: string, { semExigencias = false }: { semExigencias?: boolean } = {}): { problemas: ProblemasDoRascunho; corpo: CriarTarefa | null } {
   const problemas: ProblemasDoRascunho = {};
   if (!r.titulo.trim()) problemas.titulo = "dê um nome à tarefa.";
   if (!r.empresa) problemas.empresa = "escolha a empresa.";
   if (!r.responsavelId) problemas.responsavelId = "escolha o responsável.";
   if (r.substitutoId && r.substitutoId === r.responsavelId) problemas.substitutoId = "o substituto precisa ser outra pessoa.";
-  if (!r.exigeEvidencia && !r.exigeResultado) problemas.exigeEvidencia = "marque ao menos um: evidência ou resultado.";
+  if (!semExigencias && !r.exigeEvidencia && !r.exigeResultado) problemas.exigeEvidencia = "marque ao menos um: evidência ou resultado.";
   if (r.tipo === "unica") {
     if (!r.data) problemas.data = "informe a data (dd/mm/aaaa).";
     else if (r.data < hoje) problemas.data = "a data não pode estar no passado.";
@@ -225,8 +245,9 @@ export function corpoDaNovaTarefa(r: RascunhoDeTarefa, hoje: string): { problema
     substitutoId: r.substitutoId || null,
     categoria: r.categoria.trim() || null,
     horarioLimite: r.horarioLimite,
-    exigeEvidencia: r.exigeEvidencia,
-    exigeResultado: r.exigeResultado,
+    // No Financeiro concluir é sempre um clique: a tarefa não pede resultado nem evidência.
+    exigeEvidencia: semExigencias ? false : r.exigeEvidencia,
+    exigeResultado: semExigencias ? false : r.exigeResultado,
     instrucoes: r.instrucoes.map((i) => i.trim()).filter(Boolean),
   };
   const corpo: CriarTarefa = r.tipo === "unica" ? { tipo: "unica", ...base, data: r.data } : { tipo: "recorrente", ...base, regra: regraDoRascunho(r)!, inicio: r.inicio };

@@ -10,7 +10,7 @@ const salvo = (n: number, especie: EspecieDeRelatorio): RelatorioSalvo => ({
   id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`, especie, nome: `${especie} ${n}`, modelo: "categorias", filtros: {}, periodo: { atalho: "mes" },
   autor: AUTOR, createdAt: "2037-04-02T14:00:00.000Z", updatedAt: "2037-04-02T14:00:00.000Z",
 });
-const resumo = { periodo: { de: "2037-04-01", ate: "2037-04-30" }, base: "realizado" as const, tipo: null, entradas: null, saidas: null, saldo: null };
+const resumo = { periodo: { de: "2037-04-01", ate: "2037-04-30" }, base: "realizado" as const, tipo: null, entradas: null, saidas: null, saldo: null, miniatura: { modelo: "categorias" as const, entradas: null, saidas: null } };
 
 function montar(itens: RelatorioSalvo[], total = itens.length) {
   const pedidos: { limite: number; especie: EspecieDeRelatorio | undefined }[] = [];

@@ -1,10 +1,10 @@
 import { randomBytes, randomUUID } from "node:crypto";
 
-import { criarCategoriaFinanceiraSchema, criarContaCorrenteSchema, editarCategoriaFinanceiraSchema, editarContaCorrenteSchema } from "@plugga/shared";
+import { criarCategoriaFinanceiraSchema, criarContaCorrenteSchema, editarCategoriaFinanceiraSchema, editarContaCorrenteSchema, salvarGruposSchema } from "@plugga/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AuditAppender } from "../src/audit/audit-appender.js";
-import { Conflito, EstadoInvalido, RequisicaoInvalida } from "../src/common/errors/dominio.js";
+import { Conflito, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../src/common/errors/dominio.js";
 import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
 import { PrismaCadastrosDoFinanceiroRepository } from "../src/financeiro/prisma-cadastros-do-financeiro.repository.js";
 import { contextoBanco } from "../src/prisma/contexto-banco.js";
@@ -55,6 +55,7 @@ describe.skipIf(!HABILITADO)("cadastros do Financeiro no Postgres", () => {
     await prisma.omieCategoria.deleteMany({ where: { categoria: { nome: { startsWith: marca } } } });
     await prisma.categoriaFinanceira.deleteMany({ where: { nome: { startsWith: marca } } });
     await prisma.contaCorrente.deleteMany({ where: { nome: { startsWith: marca } } });
+    await prisma.grupoDeCategorias.deleteMany({ where: { categorias: { none: {} }, OR: [{ nome: { startsWith: marca } }, ...["1", "3", "4", "5", "6", "7", "8"].map((n) => ({ codigo: `${n}.${sufixo}` }))] } });
     await prisma.session.deleteMany({ where: { tokenHash: { in: Object.values(sessoes) } } });
     await prisma.user.deleteMany({ where: { email: { startsWith: marca } } });
     await prisma.$disconnect();
@@ -207,6 +208,12 @@ describe.skipIf(!HABILITADO)("cadastros do Financeiro no Postgres", () => {
       const c = await tx.categoriaFinanceira.create({ data: { companyId: "plugga", codigo: `8.${sufixo}.06`, nome: `${marca} pelo prisma`, tipo: "despesa", natureza: "servico", grupoNome: "Teste", tarifaBancaria: false } });
       await tx.categoriaFinanceira.update({ where: { id: c.id }, data: { nome: `${marca} pelo prisma 2`, natureza: "outros", grupoNome: "Outro", tarifaBancaria: false, ativa: false } });
       const conta = await tx.contaCorrente.create({ data: { companyId: "plugga", nome: `${marca} conta pelo prisma`, banco: null, agencia: null, numero: null, saldoInicial: 10, saldoInicialEm: new Date("2026-11-01T04:00:00Z") } });
+      // Grupos e importação em lote, como o repositório escreve.
+      const grupo = await tx.grupoDeCategorias.create({ data: { companyId: "plugga", tipo: "despesa", codigo: `8.${sufixo}`, nome: `${marca} grupo pelo prisma`, ordem: 1 } });
+      await tx.grupoDeCategorias.update({ where: { id: grupo.id }, data: { nome: `${marca} grupo pelo prisma 2`, ordem: 2 } });
+      await tx.grupoDeCategorias.delete({ where: { id: grupo.id } });
+      const [lote] = await tx.categoriaFinanceira.createManyAndReturn({ data: [{ companyId: "plugga", codigo: `5.${sufixo}.09`, nome: `${marca} em lote`, tipo: "receita", natureza: "receita", grupoNome: `${marca} lote` }] });
+      expect(lote!.grupoId).not.toBeNull();
       await tx.contaCorrente.update({ where: { id: conta.id }, data: { nome: `${marca} conta pelo prisma 2`, banco: "B", agencia: "1", numero: "2", ativa: false, saldoInicial: null, saldoInicialEm: null } });
     });
     expect(await prisma.categoriaFinanceira.count({ where: { nome: `${marca} pelo prisma 2`, ativa: false } })).toBe(1);
@@ -225,5 +232,61 @@ describe.skipIf(!HABILITADO)("cadastros do Financeiro no Postgres", () => {
     ]) {
       await expect(comoRuntime((tx) => tx.$executeRawUnsafe(sql)), sql).rejects.toThrow(/permission denied/);
     }
+  }, PRAZO_MS);
+
+  const salvarGrupos = (quem: keyof typeof sessoes, dados: unknown) => como(quem, () => cadastros.salvarGrupos(salvarGruposSchema.parse(dados), pessoas[quem]));
+  const doPlano = (grupos: { tipo: string; nome: string; codigo: string }[]) => grupos.filter((g) => g.nome.startsWith(`${marca} P`));
+
+  it("grupos: criar vazio, renomear com várias categorias, ordenar sem mudar código e excluir só o vazio", async () => {
+    const criados = await salvarGrupos("gerente", { empresa: "plugga", tipo: "despesa", grupos: [{ nome: `${marca} P1` }, { nome: `${marca} P2` }], excluir: [] });
+    const [p1, p2] = criados.filter((g) => g.nome.startsWith(`${marca} P`));
+    expect(p1!.codigo).not.toBe(p2!.codigo);
+    // Duas categorias no grupo: o nome novo vai para as duas, e o código fica.
+    for (const item of ["01", "02"]) await como("gerente", () => cadastros.criarCategoria({ ...categoria(`${p1!.codigo}.${item}`), grupoNome: p1!.nome }, pessoas.gerente));
+    const depois = await salvarGrupos("gerente", { empresa: "plugga", tipo: "despesa", grupos: [{ id: p2!.id, nome: p2!.nome }, { id: p1!.id, nome: `${marca} P1 novo` }], excluir: [] });
+    expect(doPlano(depois).map((g) => [g.nome, g.codigo])).toEqual([[`${marca} P2`, p2!.codigo], [`${marca} P1 novo`, p1!.codigo]]);
+    const categorias = await prisma.categoriaFinanceira.findMany({ where: { grupoId: p1!.id }, orderBy: { codigo: "asc" }, select: { codigo: true, grupoNome: true } });
+    expect(categorias).toEqual([`${p1!.codigo}.01`, `${p1!.codigo}.02`].map((codigo) => ({ codigo, grupoNome: `${marca} P1 novo` })));
+
+    await expect(salvarGrupos("gerente", { empresa: "plugga", tipo: "despesa", grupos: [], excluir: [p1!.id] })).rejects.toBeInstanceOf(EstadoInvalido);
+    await salvarGrupos("gerente", { empresa: "plugga", tipo: "despesa", grupos: [], excluir: [p2!.id] });
+    expect(await prisma.grupoDeCategorias.count({ where: { id: p2!.id } })).toBe(0);
+    const eventos = await prisma.eventLog.findMany({ where: { entityId: p2!.id }, orderBy: { occurredAt: "asc" }, select: { eventName: true } });
+    expect(eventos.map((e) => e.eventName)).toEqual(["financeiro.grupo_categoria.created", "financeiro.grupo_categoria.updated", "financeiro.grupo_categoria.deleted"]);
+  }, PRAZO_MS);
+
+  it("grupos: o de outra empresa ou de outro tipo não é alcançado, e o membro não grava (nem pelo banco)", async () => {
+    const grupo = (await salvarGrupos("gerente", { empresa: "waze", tipo: "despesa", grupos: [{ nome: `${marca} P da Waze` }], excluir: [] })).find((g) => g.nome === `${marca} P da Waze`);
+    const idDaWaze = grupo!.id;
+    for (const [empresa, tipo] of [["plugga", "despesa"], ["waze", "receita"]]) {
+      await expect(salvarGrupos("gerente", { empresa, tipo, grupos: [{ id: idDaWaze, nome: "Roubado" }], excluir: [] })).rejects.toBeInstanceOf(NaoEncontrado);
+      await expect(salvarGrupos("gerente", { empresa, tipo, grupos: [], excluir: [idDaWaze] })).rejects.toBeInstanceOf(NaoEncontrado);
+    }
+    await expect(comoRuntime((tx) => tx.grupoDeCategorias.create({ data: { companyId: "waze", tipo: "despesa", codigo: "9.99", nome: `${marca} P do membro` } }), "membro")).rejects.toThrow(/row-level security/);
+    expect(await comoRuntime((tx) => tx.$executeRaw`DELETE FROM public.grupos_de_categorias WHERE id = ${idDaWaze}::uuid`, "membro")).toBe(0);
+    expect(await comoRuntime((tx) => tx.grupoDeCategorias.count({ where: { id: idDaWaze } }), "membro")).toBe(1);
+  }, PRAZO_MS);
+
+  it("importar: confere sem gravar, grava só as novas numa transação e não repete", async () => {
+    await como("gerente", () => cadastros.criarCategoria({ ...categoria(`4.${sufixo}.01`), grupoNome: `${marca} importados` }, pessoas.gerente));
+    const planilha = Buffer.from([
+      "Código;Nome;Grupo;Tipo;Natureza",
+      `4.${sufixo}.01;${marca} repetida;${marca} importados;Despesa;`,
+      `4.${sufixo}.02;${marca} nova;${marca} IMPORTADOS;despesa;Material`,
+      `3.${sufixo}.01;${marca} outra;${marca} grupo novo;Receita;`,
+      `4.${sufixo};${marca} incompleta;x;Despesa;`,
+    ].join("\r\n"), "utf8");
+    const total = () => prisma.categoriaFinanceira.count({ where: { nome: { startsWith: marca }, companyId: "plugga", OR: [{ codigo: { startsWith: `3.${sufixo}.` } }, { codigo: { startsWith: `4.${sufixo}.` } }] } });
+    const { linhas } = await como("gerente", () => cadastros.conferirImportacao("plugga", planilha));
+    expect(linhas.map((l) => [l.situacao, l.grupoNovo, l.problema])).toEqual([["existe", false, undefined], ["nova", false, undefined], ["nova", true, undefined], ["erro", false, "Código incompleto"]]);
+    expect(await total()).toBe(1);
+
+    expect(await como("gerente", () => cadastros.importarCategorias("plugga", planilha, pessoas.gerente))).toEqual({ criadas: 2 });
+    const nova = await prisma.categoriaFinanceira.findFirstOrThrow({ where: { companyId: "plugga", codigo: `4.${sufixo}.02` }, include: { grupo: true } });
+    expect([nova.natureza, nova.grupoNome, nova.grupo?.codigo]).toEqual(["material", `${marca} importados`, `4.${sufixo}`]);
+    expect(await prisma.eventLog.count({ where: { entityId: nova.id, eventName: "financeiro.categoria.created" } })).toBe(1);
+    // De novo: nada novo. E o plano é de cada empresa: na Waze, tudo é novo.
+    await expect(como("gerente", () => cadastros.importarCategorias("plugga", planilha, pessoas.gerente))).rejects.toBeInstanceOf(EstadoInvalido);
+    expect((await como("gerente", () => cadastros.conferirImportacao("waze", planilha))).linhas[0]).toMatchObject({ situacao: "nova", grupoNovo: true });
   }, PRAZO_MS);
 });

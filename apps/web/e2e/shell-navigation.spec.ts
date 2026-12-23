@@ -56,16 +56,13 @@ async function abrirGrupo(
 }
 
 test.describe("Plugga shell — smoke", () => {
-  test("mostra a meta acima do perfil e a esconde ao recolher a barra", async ({ page }) => {
+  test("mantém o perfil visível na barra aberta e recolhida", async ({ page }) => {
     await page.goto("/");
 
-    const meta = page.getByRole("region", { name: "Meta trimestral" });
     const perfil = page.locator(".sidebar-user");
-    await expect(page.locator(".sidebar-goal + .sidebar-user")).toBeVisible();
-    await expect(meta).toBeVisible();
+    await expect(perfil).toBeVisible();
 
     await page.getByTitle("Recolher barra lateral", { exact: true }).click();
-    await expect(meta).toBeHidden();
     await expect(perfil).toBeVisible();
   });
 
@@ -102,7 +99,7 @@ test.describe("Plugga shell — smoke", () => {
       "Suprimentos",
       "Engenharia e Obras",
     ]);
-    // Ferramentas fecha a barra, com Configurações por último; Atividades fica fora.
+    // Ferramentas fecha a barra, com Configurações por último; Atividades só aparece dentro do CRM.
     await expect(page.locator(".sidebar-nav .nav-group--ferramentas .nav-item")).toHaveText([
       "Agentes IA",
       "Configurações",
@@ -286,6 +283,21 @@ test.describe("Navegação única", () => {
         page.locator(".sidebar-nav").getByRole("button", { name: processo.label, exact: true }),
       ).toHaveCount(0);
     }
+  });
+
+  test("clicar em CRM abre Pipelines, mesmo a partir de Atividades", async ({ page }) => {
+    await page.goto("/comercial/atividades");
+    const lista = page.locator(".sidebar-nav");
+    await expect(lista.locator('[aria-current="page"]')).toHaveText("Atividades");
+    const crm = lista.locator(".nav-parent", { hasText: "CRM" });
+    await crm.click();
+    await expect(page).toHaveURL((url) => url.pathname === "/comercial/pipelines", { timeout: 15_000 });
+    await expect(crm).toHaveAttribute("aria-expanded", "true");
+    await expect(lista.locator('[aria-current="page"]')).toHaveText("Pipelines");
+    // Já em Pipelines, o clique só recolhe o grupo.
+    await crm.click();
+    await expect(crm).toHaveAttribute("aria-expanded", "false");
+    await expect(page).toHaveURL((url) => url.pathname === "/comercial/pipelines");
   });
 
   test("CRM navega sem propagar a antiga empresa global", async ({ page }) => {

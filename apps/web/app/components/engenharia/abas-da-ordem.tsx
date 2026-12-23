@@ -19,9 +19,9 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { horaDaPessoa } from "../../lib/fuso";
 import { dataEmManaus, diaLegivel, hrefDeCompras, numeroDoPedido, tamanhoDoArquivo } from "../../lib/compras";
-import { horaEmManaus } from "../../lib/ficha-do-pedido";
-import { eventosPorDia, urlDoArquivoDaOrdem } from "../../lib/ordens-de-servico";
+import { descricaoNoFusoDaPessoa, eventosPorDia, urlDoArquivoDaOrdem } from "../../lib/ordens-de-servico";
 import fichaCompras from "../compras/ficha-do-pedido.module.css";
 import historico from "../pipelines/historico-do-lead.module.css";
 import visao from "../pipelines/resumo-do-lead.module.css";
@@ -96,7 +96,7 @@ export function MaterialDaOrdem({ ordem, podeAbrirCompras, acaoDePedir }: { orde
 
 const ICONE_DO_EVENTO: Record<EventoDaOrdem["tipo"], LucideIcon> = {
   criada: FilePlus2, editada: Pencil, agendada: CalendarCheck, remarcada: CalendarClock, checkin: MapPin, checkin_antecipado: MapPin,
-  foto_enviada: Camera, laudo_registrado: ClipboardPen, termo_assinado: Signature, concluida: CheckCircle2, adiada: Undo2, cancelada: Ban, material_pedido: Package,
+  foto_enviada: Camera, assinatura_visita_registrada: Signature, laudo_registrado: ClipboardPen, termo_assinado: Signature, concluida: CheckCircle2, adiada: Undo2, cancelada: Ban, material_pedido: Package,
 };
 
 const iniciais = (nome: string) => nome.trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase();
@@ -105,7 +105,7 @@ const iniciais = (nome: string) => nome.trim().split(/\s+/).slice(0, 2).map((p) 
 export function LinhaDoTempoDaOrdem({ ordem, hoje }: { ordem: OrdemDeServico; hoje: string }) {
   const dias = eventosPorDia(ordem.historico, hoje);
   return <div className={fichaCompras.secao}>
-    <div className={fichaCompras.barra}><div><h3>Linha do tempo</h3><p>Quem fez o quê, com data e hora de Manaus.{ordem.situacao === "adiada" && ordem.adiamento ? ` Nova data: ${diaLegivel(ordem.adiamento.novaData)}.` : ""}</p></div></div>
+    <div className={fichaCompras.barra}><div><h3>Linha do tempo</h3><p>Quem fez o quê, com data e hora.{ordem.situacao === "adiada" && ordem.adiamento ? ` Nova data: ${diaLegivel(ordem.adiamento.novaData)}.` : ""}</p></div></div>
     {dias.length === 0 ? <p className={fichaCompras.muted}>Nada registrado ainda.</p> : <section className={historico.historico} aria-label="Linha do tempo da O.S.">
       {dias.map((grupo) => <section key={grupo.dia} className={historico.historicoDia} aria-label={grupo.rotulo}>
         <h3 className={historico.historicoData}>{grupo.rotulo}</h3>
@@ -114,11 +114,11 @@ export function LinhaDoTempoDaOrdem({ ordem, hoje }: { ordem: OrdemDeServico; ho
             const Icone = ICONE_DO_EVENTO[e.tipo];
             return <li key={e.id} className={historico.historicoEvento}>
               <span className={historico.historicoIcone} aria-hidden="true"><Icone size={16} /></span>
-              <time className={historico.historicoHora} dateTime={e.em}>{horaEmManaus(e.em)}</time>
+              <time className={historico.historicoHora} dateTime={e.em}>{horaDaPessoa(e.em)}</time>
               <div className={historico.historicoConteudo}>
                 <div className={historico.historicoLinha}>
                   <span className={historico.historicoAvatar} aria-hidden="true">{e.por ? iniciais(e.por.nome) : <UserRound size={13} />}</span>
-                  <p>{e.por ? <><strong>{e.por.nome}</strong> · {e.descricao}</> : e.descricao}</p>
+                  <p>{e.por ? <><strong>{e.por.nome}</strong> · {descricaoNoFusoDaPessoa(e)}</> : descricaoNoFusoDaPessoa(e)}</p>
                 </div>
                 {e.detalhe ? <div className={`${historico.historicoDetalhe} ${historico.historicoAnotacao}`}>{e.detalhe}</div> : null}
               </div>

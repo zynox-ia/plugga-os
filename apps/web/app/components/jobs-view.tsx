@@ -2,6 +2,7 @@ import type { JobRunInventoryItem, JobRunStatus } from "@plugga/shared";
 
 import { ShellCard, StatusPill, ShellTable } from "./plugga-shell";
 import { formatarDataHora } from "../lib/format";
+import { Mascara } from "./entrada";
 
 const STATUS_VARIANT: Record<JobRunStatus, "neutral" | "success" | "warning" | "danger"> = {
   queued: "neutral",
@@ -18,7 +19,7 @@ export function JobsView({ items, isLive }: { items: JobRunInventoryItem[]; isLi
         <div className="card-heading">
           <div>
             <span className="eyebrow">Plataforma</span>
-            <h2>GET /jobs</h2>
+            <h2><Mascara>GET /jobs</Mascara></h2>
           </div>
           {isLive ? (
             <StatusPill variant="success">Dados reais</StatusPill>
@@ -38,7 +39,7 @@ export function JobsView({ items, isLive }: { items: JobRunInventoryItem[]; isLi
         <div className="card-heading">
           <div>
             <span className="eyebrow">Observabilidade</span>
-            <h2>Execuções recentes</h2>
+            <h2><Mascara>Execuções recentes</Mascara></h2>
           </div>
           <StatusPill variant="neutral">{items.length} itens</StatusPill>
         </div>

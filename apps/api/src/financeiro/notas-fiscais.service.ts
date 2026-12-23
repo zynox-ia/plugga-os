@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Readable, Writable } from "node:stream";
 
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
@@ -6,6 +7,7 @@ import {
   listaDasNotasSchema,
   notaFiscalDetalhadaSchema,
   opcoesDasNotasSchema,
+  type BaixarArquivosDasNotas,
   type CancelarNota,
   type CompanyKey,
   type CriarNota,
@@ -18,16 +20,18 @@ import {
   type OpcoesDasNotasQuery,
 } from "@plugga/shared";
 
-import { AcessoNegado, ArquivoRecusado, Conflito, ErroDeDominio, EstadoInvalido, LimiteExcedido, RequisicaoInvalida, TipoNaoPermitido } from "../common/errors/dominio";
+import { AcessoNegado, ArquivoRecusado, Conflito, ErroDeDominio, EstadoInvalido, LimiteExcedido, NaoEncontrado, RequisicaoInvalida, TipoNaoPermitido } from "../common/errors/dominio";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { ArmazenamentoDeDocumentos } from "../lead-documentos/armazenamento-de-documentos";
 import { nomeSeguro } from "../lead-documentos/lead-documentos.rules";
 import { RELOGIO_DO_FINANCEIRO, type Relogio } from "./relogio-do-financeiro";
-import { avisosDoXml, conferirArquivoDaNota, cruzarComANota, papelNasNotas, registraLado, type PapelNasNotas } from "./notas-fiscais.rules";
+import { avisosDoXml, conferirArquivoDaNota, cruzarComANota, motivoDaExclusao, papelNasNotas, registraLado, type PapelNasNotas } from "./notas-fiscais.rules";
 import { PrismaNotasFiscaisRepository, type ArquivoGuardadoDaNota, type TrocaDeArquivo } from "./prisma-notas-fiscais.repository";
+import { LIMITE_DO_ZIP_BYTES, escreverZip } from "./zip-armazenado";
 
 export type ArquivoRecebido = { buffer: Buffer; nomeOriginal: string };
 export type ArquivoDaNotaParaBaixar = { arquivo: ArquivoGuardadoDaNota; stream: NodeJS.ReadableStream; encerrar: () => void };
+export type ZipDeArquivosDasNotas = { arquivos: number; escrever: (destino: Writable) => Promise<void> };
 
 /** Notas fiscais do Financeiro (PLU-361): o acesso por lado sai do papel; o RLS confere de novo no banco. */
 @Injectable()
@@ -100,10 +104,10 @@ export class NotasFiscaisService {
     return this.obter(id, principal);
   }
 
-  /** Depois de excluída, a nota some da lista e da ficha: a resposta é só o aviso de que deu certo. */
+  /** Depois de excluída, a nota some da lista e da ficha: a resposta é só o aviso de que deu certo. Sem motivo, grava o texto padrão. */
   async excluir(id: string, dados: ExcluirNota, principal: AuthPrincipal): Promise<void> {
     try {
-      await this.repositorio.excluir(id, dados.motivo, principal, this.papel(principal), this.agora());
+      await this.repositorio.excluir(id, motivoDaExclusao(dados.motivo), principal, this.papel(principal), this.agora());
     } catch (erro) {
       throw traduzir(erro);
     }
@@ -128,6 +132,36 @@ export class NotasFiscaisService {
     const arquivo = await this.repositorio.arquivoDaNota(id, this.papel(principal));
     const { objeto, cliente } = await this.armazenamento.ler(arquivo.chave);
     return { arquivo, stream: objeto.corpo, encerrar: () => cliente.destroy() };
+  }
+
+  /**
+   * "Baixar arquivos" da seleção da lista: o .zip dos arquivos das notas escolhidas, no formato pedido (PDF, XML ou os dois). Nota que não
+   * existe, de lado que a pessoa não alcança, sem arquivo ou de outro formato fica de fora, sem aviso de qual; se nenhuma sobrar, 404.
+   */
+  async prepararZipDosArquivos(query: BaixarArquivosDasNotas, principal: AuthPrincipal): Promise<ZipDeArquivosDasNotas> {
+    const itens = await this.repositorio.arquivosParaZip([...new Set(query.ids)], query.formato, this.papel(principal));
+    if (itens.length === 0) {
+      throw new NaoEncontrado(query.formato === "todos" ? "Nenhuma das notas escolhidas tem arquivo para baixar." : `Nenhuma das notas escolhidas tem arquivo ${query.formato === "pdf" ? "PDF" : "XML"} para baixar.`);
+    }
+    if (itens.reduce((n, i) => n + i.tamanho, 0) > LIMITE_DO_ZIP_BYTES - 1_000_000) {
+      throw new RequisicaoInvalida("Os arquivos das notas escolhidas passam de 4 GiB. Escolha menos notas.", [{ campo: "ids", problema: "Notas demais." }]);
+    }
+    return {
+      arquivos: itens.length,
+      escrever: async (destino) => {
+        await escreverZip(destino, itens.map((i) => ({
+          nome: i.nomeNoZip,
+          data: i.data,
+          // Cada arquivo é lido do armazenamento só na hora de entrar no .zip.
+          abrir: async () => {
+            const { objeto, cliente } = await this.armazenamento.ler(i.chave);
+            const corpo = objeto.corpo as NodeJS.ReadableStream & Readable;
+            corpo.once("close", () => cliente.destroy());
+            return corpo;
+          },
+        })));
+      },
+    };
   }
 
   // ------------------------------------------------------------ apoio
@@ -236,7 +270,7 @@ export function rollbackConfirmado(erro: unknown): boolean {
 function traduzir(erro: unknown): unknown {
   // O que o gatilho da cobrança recusa sob a trava (a cobrança mudou no meio do caminho).
   if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2010" && (erro.meta as { code?: string } | undefined)?.code === "23514") {
-    if (/sustenta a cobran/.test(erro.message)) return new EstadoInvalido("A cobrança já passou da etapa da NF (boleto, envio ou recebimento): a nota não sai dela.");
+    if (/sustenta a cobran/.test(erro.message)) return new EstadoInvalido("O lançamento já passou da etapa da NF: a nota não sai dele.");
     if (/cancelado não recebe nota/.test(erro.message)) return new EstadoInvalido("O lançamento foi cancelado: não recebe nota.");
   }
   if (erro instanceof Prisma.PrismaClientKnownRequestError && (erro.code === "P2002" || (erro.code === "P2010" && (erro.meta as { code?: string } | undefined)?.code === "23505"))) {

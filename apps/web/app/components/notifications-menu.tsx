@@ -1,16 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Bell, Settings } from "lucide-react";
+import Link from "next/link";
 
-const NOTIFICATIONS = [
-  { title: "Aprovação pendente", detail: "2 fechamentos aguardam revisão", time: "agora", unread: true },
-  { title: "Integração concluída", detail: "Sincronização Bitrix finalizada", time: "18 min", unread: true },
-  { title: "Job executado", detail: "Reativação de clientes atualizada", time: "1 h", unread: false },
-];
+import { tempoCurto } from "../lib/notificacoes";
+import styles from "./shell-figma.module.css";
+import { useCaixaDeNotificacoes } from "./use-caixa-de-notificacoes";
 
 export function NotificationsMenu() {
   const [open, setOpen] = useState(false);
+  const { caixa, falhou, atualizar, ler } = useCaixaDeNotificacoes();
   const container = useRef<HTMLDivElement>(null);
+
+  const items = caixa?.itens ?? [];
+  const unreadCount = caixa?.naoLidas ?? 0;
 
   useEffect(() => {
     if (!open) return;
@@ -30,46 +34,89 @@ export function NotificationsMenu() {
     };
   }, [open]);
 
+  function alternar() {
+    if (!open) atualizar();
+    setOpen(!open);
+  }
+
   return (
-    <div className="notifications-menu" ref={container}>
+    <div className={`${styles.popoverWrap} ${styles.notifWrap} notifications-menu`} ref={container}>
       <button
-        className="topbar-icon"
+        className={styles.topbarIconBtn}
         type="button"
-        onClick={() => setOpen((current) => !current)}
+        onClick={alternar}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label="Abrir notificações"
+        aria-label={unreadCount > 0 ? `Abrir notificações, ${unreadCount} ${unreadCount === 1 ? "não lida" : "não lidas"}` : "Abrir notificações"}
         title="Notificações"
       >
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8" />
-          <path d="M13.7 21a2 2 0 0 1-3.4 0" />
-        </svg>
-        <span className="topbar-notification-dot" aria-hidden="true" />
+        <Bell size={18} strokeWidth={1.7} aria-hidden="true" />
+        {unreadCount > 0 ? <span className={styles.notifDot} aria-hidden="true" /> : null}
       </button>
 
       {open ? (
-        <div className="notifications-menu-panel" role="menu" aria-label="Notificações">
-          <div className="notifications-menu-header">
+        <div
+          className={`${styles.popoverPanel} ${styles.notifPanel}`}
+          role="menu"
+          aria-label="Notificações"
+        >
+          <div className={styles.notifHeader}>
             <div>
-              <strong>Notificações</strong>
-              <span>2 novas atualizações</span>
+              <strong className={styles.notifTitle}>Notificações</strong>
+              <span className={styles.notifSub}>
+                {!caixa
+                  ? falhou ? "Sem resposta do sistema" : "Carregando…"
+                  : unreadCount > 0
+                    ? `${unreadCount} ${unreadCount === 1 ? "nova atualização" : "novas atualizações"}`
+                    : items.length === 0 ? "Tudo em dia" : "Todas lidas"}
+              </span>
             </div>
-            <span className="notifications-menu-count">2</span>
+            {unreadCount > 0 ? (
+              <button
+                type="button"
+                className={styles.notifMarkAllBtn}
+                onClick={() => ler()}
+              >
+                Marcar todas como lidas
+              </button>
+            ) : null}
           </div>
 
-          <div className="notifications-menu-list">
-            {NOTIFICATIONS.map((notification) => (
-              <button className="notifications-menu-item" type="button" role="menuitem" key={notification.title}>
-                <span className={`notifications-menu-dot${notification.unread ? " notifications-menu-dot--unread" : ""}`} aria-hidden="true" />
-                <span>
-                  <strong>{notification.title}</strong>
-                  <small>{notification.detail}</small>
-                </span>
-                <time>{notification.time}</time>
-              </button>
-            ))}
-          </div>
+          {items.length > 0 ? (
+            <div className={styles.notifList}>
+              {items.map((notification) => (
+                <Link
+                  className={styles.notifItem}
+                  role="menuitem"
+                  key={notification.id}
+                  href={notification.link}
+                  onClick={() => {
+                    if (!notification.lida) ler([notification.id]);
+                    setOpen(false);
+                  }}
+                >
+                  <span
+                    className={`${styles.notifItemDot}${notification.lida ? "" : ` ${styles.notifItemDotUnread}`}`}
+                    aria-hidden="true"
+                  />
+                  <span className={styles.notifItemBody}>
+                    <strong className={styles.notifItemTitle}>{notification.titulo}{notification.lida ? null : <span className={styles.notifSoLeitor}>, não lida</span>}</strong>
+                    <small className={styles.notifItemDetail} title={notification.texto}>{notification.texto}</small>
+                  </span>
+                  <time className={styles.notifItemTime} dateTime={notification.em}>{tempoCurto(notification.em)}</time>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className={styles.notifEmpty}>
+              <Bell size={20} strokeWidth={1.6} aria-hidden="true" />
+              <span>{!caixa && falhou ? "Não foi possível carregar as notificações." : "Nenhuma notificação por aqui."}</span>
+            </div>
+          )}
+          <Link className={styles.notifPreferencias} href="/configuracoes?aba=notificacoes" onClick={() => setOpen(false)}>
+            <Settings size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+            Escolher o que recebo
+          </Link>
         </div>
       ) : null}
     </div>

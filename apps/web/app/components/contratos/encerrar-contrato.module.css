@@ -1,0 +1,9 @@
+.erro {
+  margin: 0;
+  color: #b42318;
+  font-family: var(--font-base), sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.6px;
+  text-align: center;
+}

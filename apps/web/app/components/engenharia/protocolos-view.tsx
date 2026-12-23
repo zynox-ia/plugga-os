@@ -16,6 +16,7 @@ import {
   type FiltroDeSituacaoDoProtocolo,
   type FiltrosDosProtocolos,
 } from "../../lib/protocolos";
+import { useFichaDoEndereco } from "../../lib/use-ficha-do-endereco";
 import estilosClientes from "../clientes/tela-clientes.module.css";
 import estilosPipelines from "../pipelines/tela-pipelines.module.css";
 import { PontoDaEmpresa } from "../suprimentos/empresa";
@@ -37,7 +38,7 @@ const ICONE_DO_FILTRO: Record<FiltroDeSituacaoDoProtocolo, LucideIcon> = {
  * data-limite e "verificar hoje", e a ficha em ?protocolo=. Uma tela da Engenharia e
  * do Operacional; o departamento é filtro só para quem alcança os dois.
  */
-export function ProtocolosView({ filtros, lista, opcoes, opcoesDaEngenharia, ficha, falhaDaFicha, podeConfigurar, hoje }: {
+export function ProtocolosView({ filtros, lista, opcoes, opcoesDaEngenharia, ficha: fichaDoServidor, falhaDaFicha, podeConfigurar, hoje }: {
   filtros: FiltrosDosProtocolos;
   lista: ListarProtocolosResposta;
   opcoes: OpcoesDosProtocolosResposta | null;
@@ -58,7 +59,7 @@ export function ProtocolosView({ filtros, lista, opcoes, opcoesDaEngenharia, fic
   const ir = (parcial: Partial<FiltrosDosProtocolos>, protocolo: string | null = null) => router.push(hrefDosProtocolos({ ...filtros, ...parcial }, protocolo), { scroll: false });
   const hrefDaFicha = (id: string) => hrefDosProtocolos(filtros, id);
   const abrir = (id: string) => router.push(hrefDaFicha(id), { scroll: false });
-  const fechar = () => router.push(hrefDosProtocolos(filtros), { scroll: false });
+  const [ficha, fechar] = useFichaDoEndereco("protocolo", fichaDoServidor, hrefDosProtocolos(filtros));
   const limpar = () => { setBusca(""); router.push(hrefDosProtocolos({ empresa: filtros.empresa }), { scroll: false }); };
   function buscar(evento: FormEvent) { evento.preventDefault(); ir({ busca: busca.trim() || undefined }); }
 

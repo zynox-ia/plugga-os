@@ -226,6 +226,7 @@ test("o relatório salvo leva a espécie, o autor, as datas e o período como at
     periodo: { de: "2026-10-01", ate: "2026-10-31" }, base: "realizado", tipo: null,
     entradas: { total: "1000.00", quantidade: 2, maiorCategoria: { nome: "Venda", total: "800.00", percentual: "80.0" } },
     saidas: { total: "400.50", quantidade: 3, maiorCategoria: null }, saldo: "599.50",
+    miniatura: { modelo: "categorias", entradas: null, saidas: null },
   };
   const lista = listarRelatoriosSalvosRespostaSchema.parse({ hoje: "2026-11-29", itens: [{ relatorio: base, resumo }], total: 1 });
   assert.equal(lista.itens[0]?.relatorio.nome, "Fechamento");
@@ -237,7 +238,7 @@ test("na lista, o resumo que não pôde ser calculado vem nulo com o erro do car
     id: ID, especie: "relatorio", nome: "Fluxo do ano", modelo: "fluxo", filtros: { janela: "dia" },
     periodo: { de: "2020-01-01", ate: "2026-12-31" }, autor: AUTOR, createdAt: "2026-11-29T14:00:00.000Z", updatedAt: "2026-11-29T15:30:00.000Z",
   };
-  const resumo = { periodo: { de: "2020-01-01", ate: "2026-12-31" }, base: "realizado", tipo: null, entradas: null, saidas: null, saldo: null };
+  const resumo = { periodo: { de: "2020-01-01", ate: "2026-12-31" }, base: "realizado", tipo: null, entradas: null, saidas: null, saldo: null, miniatura: { modelo: "fluxo", janela: "dia", pontos: [] } };
   const lista = (item: object) => listarRelatoriosSalvosRespostaSchema.safeParse({ hoje: "2026-11-29", itens: [item], total: 1 });
   const erro = "O relatório mostra até 366 janelas, e o período escolhido tem 2557 dias. Reduza o período ou agrupe por semana ou por mês.";
   // O erro e o resumo nulo vão juntos; o resumo sozinho segue como era.
@@ -305,12 +306,16 @@ test("o resumo do card traz os totais, o saldo e a maior categoria; o de um lado
     periodo: { de: "2026-11-01", ate: "2026-11-30" }, base: "vencimento", tipo: null,
     entradas: { total: "300.00", quantidade: 3, maiorCategoria: { nome: "Venda", total: "300.00", percentual: "100.0" } },
     saidas: { total: "100.00", quantidade: 1, maiorCategoria: null }, saldo: "200.00",
+    miniatura: { modelo: "categorias", entradas: { total: "300.00", partes: [{ nome: "Venda", total: "300.00", percentual: "100.0", outros: false }] }, saidas: null },
   };
   assert.equal(resumoDoRelatorioSchema.safeParse(doisLados).success, true);
   assert.equal(resumoDoRelatorioSchema.safeParse({ ...doisLados, tipo: "saida", entradas: null, saldo: null }).success, true);
   assert.equal(resumoDoRelatorioSchema.safeParse({ ...doisLados, saldo: "200" }).success, false);
   assert.equal(resumoDoRelatorioSchema.safeParse({ ...doisLados, entradas: { ...doisLados.entradas, maiorCategoria: { nome: "V", total: "1.00", percentual: "100" } } }).success, false);
   assert.equal(resumoDoRelatorioSchema.safeParse({ ...doisLados, periodo: { atalho: "mes" } }).success, false);
+  // A miniatura é obrigatória e é do modelo: sem ela, ou com a forma de outro modelo, o resumo é recusado.
+  assert.equal(resumoDoRelatorioSchema.safeParse({ ...doisLados, miniatura: undefined }).success, false);
+  assert.equal(resumoDoRelatorioSchema.safeParse({ ...doisLados, miniatura: { modelo: "fluxo", entradas: null } }).success, false);
 });
 
 test("os lançamentos da linha trazem o que a linha expandida mostra, com decimal (PLU-360 R2)", () => {

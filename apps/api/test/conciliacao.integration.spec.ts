@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { listarLancamentosQuerySchema } from "@plugga/shared";
+import { listarLancamentosQuerySchema, type DiferencaDaCorrecao } from "@plugga/shared";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -87,9 +87,11 @@ describe.skipIf(!HABILITADO)("conciliação: extrato bancário no Postgres", () 
       await tx.extratoBancario.deleteMany({ where: { contaCorrenteId: conta.id } });
       const daMarca = { lancamento: { OR: [{ descricao: { startsWith: marca } }, { contaCorrenteId: { in: [conta.id, ids.outraConta] } }] } };
       await tx.historicoDeLancamento.deleteMany({ where: daMarca });
+      await tx.baixaDoLancamento.deleteMany({ where: daMarca });
       // As tarifas do lote têm a descrição padrão: saem pela conta.
       await tx.lancamento.deleteMany({ where: { OR: [{ descricao: { startsWith: marca } }, { contaCorrenteId: { in: [conta.id, ids.outraConta] } }] } });
       await tx.transferencia.deleteMany({ where: { OR: [{ contaOrigemId: { in: [conta.id, ids.outraConta] } }, { contaDestinoId: { in: [conta.id, ids.outraConta] } }] } });
+      await tx.obra.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.categoriaFinanceira.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.fornecedor.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.client.deleteMany({ where: { name: { startsWith: marca } } });
@@ -183,6 +185,8 @@ describe.skipIf(!HABILITADO)("conciliação: extrato bancário no Postgres", () 
     expect(painel.semExtrato.map((l) => l.id)).toEqual([semExtrato]);
     // Sem candidato de nenhum lado: nem a tarifa nem o pago do dia 25 têm par possível.
     expect(painel.semLancamento.map((m) => m.candidatos)).toEqual([[]]);
+    // Nem de outro valor: a tarifa é do dia 18 e nenhum pago sem par está a ±3 dias.
+    expect(painel.semLancamento.map((m) => m.deOutroValor)).toEqual([[]]);
     expect(painel.semExtrato.map((l) => l.candidatos)).toEqual([[]]);
     expect(painel.sugeridos.find((p) => p.lancamento.id === recebido)?.lancamento).toMatchObject({ favorecido: `${marca} Cliente`, valor: "7200.00", empresa: "waze" });
     expect(painel.resumo).toEqual({ movimentos: 4, conciliados: 0, sugeridos: 2, valorDiferente: 1, semLancamento: 1, semExtrato: 1, faltaConciliar: "9762.08" });
@@ -200,7 +204,7 @@ describe.skipIf(!HABILITADO)("conciliação: extrato bancário no Postgres", () 
     expect(await prisma.eventLog.count({ where: { eventName: "financeiro.lancamento.conciliado", entityId: pago } })).toBe(1);
 
     // O lote concilia o que sobrou de sugerido (recalculado na API).
-    expect(await repositorio.conciliarSugeridos(escopo, principal, AGORA)).toBe(1);
+    expect(await repositorio.conciliarSugeridos(escopo, principal, AGORA)).toEqual({ conciliados: 1, deFora: [] });
     const depois = await repositorio.painel(escopo);
     expect(depois.resumo).toMatchObject({ conciliados: 2, sugeridos: 0 });
     expect(depois.conciliados.find((p) => p.lancamento.id === pago)?.conciliadoPor?.nome).toBe(`${marca} conciliacao`);
@@ -378,6 +382,49 @@ describe.skipIf(!HABILITADO)("conciliação: extrato bancário no Postgres", () 
     expect((await linhaDe("c5c2")).estado).toBe("pendente");
   }, PRAZO_MS);
 
+  it("C5 (Figma 04D): a criação guiada leva responsável, centro de custo e observação; sem escolha, o responsável é quem cria", async () => {
+    const servico = new ConciliacaoService(repositorio, {} as never, () => AGORA);
+    const gerente = { ...principal, acesso: { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "gerente", telas: ["financeiro.conciliacao"] }] } } as AuthPrincipal;
+    const colega = await prisma.user.findFirstOrThrow({ where: { email: `${marca}-pagar@teste.local` }, select: { id: true } });
+    const fora = await prisma.user.create({ data: { email: `${marca}-fora@teste.local`, name: `${marca} fora` } });
+    const projeto = (companyId: string, nome: string, ativa = true) => prisma.obra.create({ data: { companyId, nome: `${marca} ${nome}`, ativa } }).then((o) => o.id);
+    const [doDeposito, deOutraEmpresa, inativo] = [await projeto("waze", "Projeto da empresa"), await projeto("plugga", "Projeto de outra empresa"), await projeto("waze", "Projeto inativo", false)];
+    await repositorio.importar(conta, arquivo("c5b"), lido([
+      mov("c5x1", "2027-02-01", "-11.00", `${marca} DEBITO 1`, "DEBIT"),
+      mov("c5x2", "2027-02-02", "-12.00", `${marca} DEBITO 2`, "DEBIT"),
+      mov("c5x3", "2027-02-03", "-13.00", `${marca} DEBITO 3`, "DEBIT"),
+      mov("c5x4", "2027-03-04", "40.00", `${marca} CREDITO 1`, "CREDIT"),
+    ]), principal, AGORA);
+    const [x1, x2, x3, x4] = [await linhaDe("c5x1"), await linhaDe("c5x2"), await linhaDe("c5x3"), await linhaDe("c5x4")];
+    const saida = (movimentoId: string, extra: Record<string, unknown> = {}) => ({ tipo: "saida" as const, movimentoId, fornecedorId: ids.fornecedor, descricao: `${marca} da janela`, conciliar: true, ...extra });
+
+    // Recusas: responsável de fora do Financeiro, projeto de outra empresa e projeto inativo. Nada nasce, e a linha segue sem par.
+    const antes = await prisma.lancamento.count({ where: { descricao: { startsWith: marca } } });
+    await expect(naSessao(() => servico.criarLancamento(saida(x1.id, { responsavelId: fora.id }), gerente))).rejects.toMatchObject({ constructor: RequisicaoInvalida, message: "Responsável precisa ser uma pessoa ativa do Financeiro." });
+    await expect(naSessao(() => servico.criarLancamento(saida(x1.id, { projetoId: deOutraEmpresa }), gerente))).rejects.toMatchObject({ constructor: RequisicaoInvalida, message: "O projeto é de outra empresa." });
+    await expect(naSessao(() => servico.criarLancamento(saida(x1.id, { projetoId: inativo }), gerente))).rejects.toMatchObject({ constructor: RequisicaoInvalida, message: "O projeto está inativo." });
+    await expect(naSessao(() => servico.criarLancamento(saida(x1.id, { projetoId: randomUUID() }), gerente))).rejects.toMatchObject({ message: "Escolha um projeto da empresa." });
+    expect(await prisma.lancamento.count({ where: { descricao: { startsWith: marca } } })).toBe(antes);
+    expect((await linhaDe("c5x1")).estado).toBe("pendente");
+
+    // Com tudo: outra pessoa do Financeiro, o centro de custo da empresa e a observação.
+    const completa = await naSessao(() => servico.criarLancamento(saida(x1.id, { responsavelId: colega.id, projetoId: doDeposito, observacao: "Abastecimento da semana" }), gerente));
+    expect(completa.conciliado).toBe(true);
+    expect(await prisma.lancamento.findUniqueOrThrow({ where: { id: completa.lancamento.id } })).toMatchObject({
+      etapa: "conciliada", origem: "conciliacao", responsavelId: colega.id, obraId: doDeposito, observacao: "Abastecimento da semana", criadoPorId: principal.id,
+    });
+
+    // Sem nada disso (e com responsável nulo, que o cliente manda quando o campo está vazio): quem cria responde, sem centro de custo nem observação.
+    const simples = await naSessao(() => servico.criarLancamento(saida(x2.id, { responsavelId: null, projetoId: null }), gerente));
+    expect(await prisma.lancamento.findUniqueOrThrow({ where: { id: simples.lancamento.id } })).toMatchObject({ responsavelId: principal.id, obraId: null, observacao: null });
+
+    // Quem cria como responsável explícito vale, e a receita também leva o centro de custo e a observação.
+    const propria = await naSessao(() => servico.criarLancamento(saida(x3.id, { responsavelId: principal.id }), gerente));
+    expect((await prisma.lancamento.findUniqueOrThrow({ where: { id: propria.lancamento.id } })).responsavelId).toBe(principal.id);
+    const receita = await naSessao(() => servico.criarLancamento({ tipo: "entrada", movimentoId: x4.id, clienteId: ids.cliente, categoriaId: ids.receita, descricao: `${marca} receita da janela`, conciliar: true, responsavelId: colega.id, projetoId: doDeposito, observacao: "Sinal do projeto" }, principal));
+    expect(await prisma.lancamento.findUniqueOrThrow({ where: { id: receita.lancamento.id } })).toMatchObject({ tipo: "entrada", etapa: "conciliada", responsavelId: colega.id, obraId: doDeposito, observacao: "Sinal do projeto" });
+  }, PRAZO_MS);
+
   it("C5: a linha que já gerou um lançamento não gera outro, conciliado ou não; o banco segura a repetição", async () => {
     const servico = new ConciliacaoService(repositorio, {} as never, () => AGORA);
     const gerente = { ...principal, acesso: { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "gerente", telas: ["financeiro.conciliacao"] }] } } as AuthPrincipal;
@@ -438,7 +485,11 @@ describe.skipIf(!HABILITADO)("conciliação: extrato bancário no Postgres", () 
     const financeiro = new PrismaFinanceiroRepository(prisma, new AuditAppender());
     const gerencia = papelNoFinanceiro({ plataforma: "admin", departamentos: [] });
     const membro = papelNoFinanceiro({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.pagar", "financeiro.receber"] }] });
-    const corrigir = (id: string, valor: string, papel = gerencia) => financeiro.executarAcao(id, { acao: "corrigir_valor", valor, motivo: `${marca} juros do banco` }, principal, papel, AGORA);
+    // Como a tela: na cobrança, a correção diz qual recebimento.
+    const corrigir = async (id: string, valor: string, papel = gerencia, diferenca?: DiferencaDaCorrecao) => {
+      const baixa = await prisma.baixaDoLancamento.findFirst({ where: { lancamentoId: id, tipo: "recebimento", estornadaEm: null }, select: { id: true } });
+      return financeiro.executarAcao(id, { acao: "corrigir_valor", valor, motivo: `${marca} juros do banco`, saldoEsperado: "0.00", ...(baixa ? { baixaId: baixa.id } : {}), ...(diferenca ? { diferenca } : {}) }, principal, papel, AGORA);
+    };
     const saida = await liquidado("saida", "2027-02-03", "100.00");
     // A competência da cobrança do teste de C3 (2026-12) já existe para o cliente: esta é de fevereiro.
     const entrada = (await prisma.lancamento.create({
@@ -448,24 +499,31 @@ describe.skipIf(!HABILITADO)("conciliação: extrato bancário no Postgres", () 
     await repositorio.importar(conta, arquivo("c5c"), lido([mov("c5v1", "2027-02-03", "-103.50"), mov("c5v2", "2027-02-04", "480.00")]), principal, AGORA);
     const fevereiro = { contaCorrenteId: conta.id, de: "2027-02-01", ate: "2027-02-28" };
     expect((await naSessao(() => repositorio.painel(fevereiro))).resumo).toMatchObject({ valorDiferente: 2, sugeridos: 0 });
+    // Uma terceira linha de débito torna o par ambíguo: nada é apontado, mas a linha oferece o pago de outro valor para ligar à mão.
+    await repositorio.importar(conta, arquivo("c5d"), lido([mov("c5v3", "2027-02-03", "-101.01")]), principal, AGORA);
+    const ambiguo = await naSessao(() => repositorio.painel(fevereiro));
+    expect(ambiguo.semLancamento.filter((m) => m.valor.startsWith("-")).map((m) => m.deOutroValor)).toEqual([[saida], [saida]]);
+    await prisma.movimentoDoExtrato.deleteMany({ where: { contaCorrenteId: conta.id, identificador: `${marca}-c5v3` } });
 
     // O membro não corrige o liquidado.
     await expect(corrigir(saida, "103.50", membro)).rejects.toBeInstanceOf(AcessoNegado);
     // Na saída, o valor; na entrada, o recebido (o cobrado fica). O anterior fica na linha do tempo, com o motivo.
     await corrigir(saida, "103.50");
-    await corrigir(entrada, "480.00");
+    // O banco creditou menos que o cobrado: sem dizer a diferença, a correção é recusada.
+    await expect(corrigir(entrada, "480.00")).rejects.toMatchObject({ detalhes: [{ campo: "valor" }] });
+    await corrigir(entrada, "480.00", gerencia, { tipo: "desconto", motivo: "Pontualidade" });
     const [s1, e1] = [await prisma.lancamento.findUniqueOrThrow({ where: { id: saida } }), await prisma.lancamento.findUniqueOrThrow({ where: { id: entrada } })];
     expect([s1.valor.toFixed(2), s1.etapa]).toEqual(["103.50", "paga"]);
     expect([e1.valor.toFixed(2), e1.valorRecebido?.toFixed(2), e1.etapa]).toEqual(["500.00", "480.00", "recebida"]);
     const historicos = await prisma.historicoDeLancamento.findMany({ where: { lancamentoId: { in: [saida, entrada] }, tipo: "valor_corrigido" }, select: { lancamentoId: true, dados: true, texto: true } });
     expect(historicos).toEqual(expect.arrayContaining([
       { lancamentoId: saida, dados: { de: "100.00", para: "103.50" }, texto: `${marca} juros do banco` },
-      { lancamentoId: entrada, dados: { de: "500.00", para: "480.00", campo: "valorRecebido" }, texto: `${marca} juros do banco` },
+      { lancamentoId: entrada, dados: { de: "500.00", para: "480.00", campo: "valorRecebido", diferenca: "desconto" }, texto: `${marca} juros do banco` },
     ]));
     expect((await naSessao(() => repositorio.painel(fevereiro))).resumo).toMatchObject({ valorDiferente: 0, sugeridos: 2 });
 
     // Conciliado, não se corrige mais: desfaz primeiro.
-    expect(await naSessao(() => repositorio.conciliarSugeridos(fevereiro, principal, AGORA))).toBe(2);
+    expect(await naSessao(() => repositorio.conciliarSugeridos(fevereiro, principal, AGORA))).toEqual({ conciliados: 2, deFora: [] });
     await expect(corrigir(saida, "100.00")).rejects.toMatchObject({ message: "Depois de conciliado, o valor não se corrige: desfaça a conciliação primeiro." });
     // O banco também segura, mesmo com o UPDATE direto (a Conciliação tem UPDATE em lancamentos); a etapa e o resto mudam.
     await expect(prisma.lancamento.update({ where: { id: saida }, data: { valor: 100 } })).rejects.toThrow(/conciliado não muda/);

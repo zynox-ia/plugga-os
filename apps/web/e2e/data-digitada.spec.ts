@@ -92,24 +92,31 @@ test("Estoque: data futura na movimentação não segue com a data anterior", as
   expect(corpos[0]).toMatchObject({ data: hoje.split("/").reverse().join("-") });
 });
 
-test("CRM: nascimento futuro no cadastro não vira data vazia nem a anterior", async ({ page }) => {
-  const corpos = await interceptar(page, "/api/clientes");
-  await page.goto("/clientes");
-  await page.getByRole("button", { name: "+ Novo cliente" }).click();
-  const dialogo = page.getByRole("dialog", { name: "Novo cliente" });
-  await dialogo.getByRole("radio", { name: "Pessoa física" }).click();
-  await dialogo.getByLabel("Nome completo *").fill("Cliente sintético da data digitada");
-  await dialogo.getByLabel("E-mail", { exact: true }).fill("data-digitada@teste.local");
-  const nascimento = dialogo.getByRole("textbox", { name: /Data de nascimento/ });
-  await nascimento.fill("15/03/1990");
-  await nascimento.fill(dia(10).texto);
-  await dialogo.getByRole("button", { name: "Cadastrar cliente" }).click();
-  await expect(dialogo.getByText(/Escolha uma data até/)).toBeVisible();
-  await expect(nascimento).toBeFocused();
+test("CRM: data incompleta no Novo contrato não vira contrato sem prazo nem com a data anterior", async ({ page, request, baseURL }) => {
+  const nome = `Data digitada E2E ${Date.now()}`;
+  const cliente = await request.post("/api/clientes", { headers: { origin: baseURL! }, data: { personType: "pj", name: nome, email: `data-${Date.now()}@teste.local` } });
+  expect(cliente.ok(), await cliente.text()).toBe(true);
+  const corpos = await interceptar(page, "/api/commercial/contracts");
+  await page.goto("/comercial/contratos");
+  const dialogo = page.getByRole("dialog", { name: "Novo contrato" });
+  await expect(async () => {
+    if (!(await dialogo.isVisible())) await page.getByRole("button", { name: "Novo contrato" }).click();
+    await expect(dialogo).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+  await dialogo.getByRole("combobox", { name: "Cliente" }).fill(nome);
+  await dialogo.getByRole("option").getByRole("button").first().click();
+  await dialogo.getByRole("button", { name: "Analisar com IA" }).click();
+  await dialogo.getByRole("button", { name: "Revisar dados" }).click();
+  const prazo = dialogo.getByRole("textbox", { name: "Assinar até" });
+  await prazo.fill(dia(20).texto);
+  await prazo.fill("15/0");
+  await dialogo.getByRole("button", { name: "Criar contrato" }).click();
+  await expect(dialogo.getByText(/Informe uma data válida/)).toBeVisible();
+  await expect(prazo).toBeFocused();
   expect(corpos).toHaveLength(0);
 
-  await nascimento.fill("20/04/1991");
-  await dialogo.getByRole("button", { name: "Cadastrar cliente" }).click();
+  await prazo.fill("20/04/2031");
+  await dialogo.getByRole("button", { name: "Criar contrato" }).click();
   await expect.poll(() => corpos.length).toBe(1);
-  expect(corpos[0]).toMatchObject({ birthDate: "1991-04-20" });
+  expect(String(corpos[0]!.nextActionAt)).toContain("2031-04-20");
 });

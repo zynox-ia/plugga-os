@@ -6,13 +6,11 @@ import {
   type CriarNota,
   type EditarNota,
   type EtapaDeLancamento,
-  type ListaDasNotas,
   type ModeloDaNota,
   type NotaFiscal as NotaDaApi,
 } from "@plugga/shared";
 
 import { hojeEmManaus } from "./compras.ts";
-import { lerIntervalo, type IntervaloLivre } from "./periodo-livre.ts";
 
 /**
  * Notas fiscais (PLU-361), no navegador: o que a tela mostra e monta sobre a API de notas. A lista, o
@@ -120,78 +118,10 @@ export const lancamentoParaNotaDaApi = (l: { id: string; codigo: string; empresa
   id: l.id, codigo: l.codigo, empresa: l.empresa, contraparteId: l.contraparteId, descricao: l.descricao, valor: l.valor, vencimento: l.vencimento, situacao: ROTULO_DA_ETAPA[l.etapa], notaNumero: l.notaNumero,
 });
 
-// ---------------------------------------------------------------- filtros
-
-export const periodosDasNotas = ["mes", "mes-anterior", "90d", "ano"] as const;
-export type PeriodoDasNotas = (typeof periodosDasNotas)[number];
-export const ROTULO_DO_PERIODO_DAS_NOTAS: Record<PeriodoDasNotas, string> = {
-  mes: "Este mês",
-  "mes-anterior": "Mês passado",
-  "90d": "Últimos 90 dias",
-  ano: "Este ano",
-};
-
-/** `intervalo` é o período personalizado (De e Até livres) e vale mais que o atalho `periodo`. */
-export type FiltrosDasNotas = { empresa?: CompanyKey; periodo?: PeriodoDasNotas; intervalo?: IntervaloLivre; busca?: string };
-
-const doisDigitos = (n: number) => String(n).padStart(2, "0");
-const diaIso = (d: Date) => `${d.getUTCFullYear()}-${doisDigitos(d.getUTCMonth() + 1)}-${doisDigitos(d.getUTCDate())}`;
-const partes = (dia: string) => dia.split("-").map(Number) as [number, number, number];
-
-/** "AAAA-MM-DD" mais (ou menos) `dias`. */
-export function somarDias(dia: string, dias: number): string {
-  const [ano, mes, d] = partes(dia);
-  return diaIso(new Date(Date.UTC(ano, mes - 1, d + dias)));
-}
-
-/** De e até (inclusive) do período, em dias de Manaus. */
-export function intervaloDasNotas(periodo: PeriodoDasNotas, hoje: string): { de: string; ate: string } {
-  const [ano, mes] = partes(hoje);
-  if (periodo === "mes") return { de: diaIso(new Date(Date.UTC(ano, mes - 1, 1))), ate: hoje };
-  if (periodo === "mes-anterior") return { de: diaIso(new Date(Date.UTC(ano, mes - 2, 1))), ate: diaIso(new Date(Date.UTC(ano, mes - 1, 0))) };
-  if (periodo === "90d") return { de: somarDias(hoje, -89), ate: hoje };
-  return { de: `${ano}-01-01`, ate: hoje };
-}
+// ---------------------------------------------------------------- busca
 
 /** "000.001.287" → "1287": o número só tem algarismos, sem zeros à esquerda. */
 export const numeroNormalizado = (texto: string): string => texto.replace(/\D/g, "").replace(/^0+/, "");
-
-export const temFiltroNasNotas = (f: FiltrosDasNotas): boolean => Boolean(f.empresa || f.periodo || f.intervalo || f.busca?.trim());
-
-/** Quantas notas cada pedido à API traz: a tela pede mais por "Ver mais". */
-export const NOTAS_POR_PEDIDO = 100;
-
-/**
- * Os parâmetros do pedido da lista à API: o lado, a empresa, o intervalo de emissão (o personalizado vale mais
- * que o atalho) e a busca. Valores vazios ficam de fora.
- */
-export function consultaDasNotas(lado: TipoDaNota, filtros: FiltrosDasNotas, hoje: string, deslocamento = 0): Record<string, string> {
-  const intervalo = filtros.intervalo ?? (filtros.periodo ? intervaloDasNotas(filtros.periodo, hoje) : null);
-  const consulta: Record<string, string> = { lado, limite: String(NOTAS_POR_PEDIDO) };
-  if (filtros.empresa) consulta.empresa = filtros.empresa;
-  if (intervalo) { consulta.de = intervalo.de; consulta.ate = intervalo.ate; }
-  const busca = filtros.busca?.trim();
-  if (busca) consulta.busca = busca;
-  if (deslocamento > 0) consulta.deslocamento = String(deslocamento);
-  return consulta;
-}
-
-/** Sem acento nem caixa, para a busca por nome. */
-const semAcento = (texto: string) => texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-
-/**
- * A nota recém-salva passa nos filtros da tela? Se não passar, a tela os tira para ela aparecer. A busca por número ou nome
- * é da API; aqui é uma aproximação (o número contém os algarismos, o nome contém o texto).
- */
-export function notaApareceNosFiltros(nota: NotaFiscal, filtros: FiltrosDasNotas, hoje: string): boolean {
-  if (filtros.empresa && nota.empresa !== filtros.empresa) return false;
-  const intervalo = filtros.intervalo ?? (filtros.periodo ? intervaloDasNotas(filtros.periodo, hoje) : null);
-  if (intervalo && (nota.emitidaEm < intervalo.de || nota.emitidaEm > intervalo.ate)) return false;
-  const busca = filtros.busca?.trim();
-  if (!busca) return true;
-  const digitos = numeroNormalizado(busca);
-  return (digitos !== "" && nota.numero.includes(digitos)) || semAcento(nota.contraparte.nome).includes(semAcento(busca));
-}
 
 /**
  * O que o menu de cliente ou fornecedor passa a oferecer depois de uma busca: o que casou com ela (as referenciadas, dos lançamentos,
@@ -202,43 +132,6 @@ export function ofertaDaBusca(resposta: { ok: true; dados: { contrapartes: Contr
   const { contrapartes, referenciadas = [] } = resposta.dados;
   return { ids: contrapartes.map((c) => c.id), conhecidas: [...contrapartes, ...referenciadas], falhou: false };
 }
-
-/**
- * O que a tela guarda da leitura da lista: a lista da API (com o resumo dos lados), as notas no formato da tela e o erro da última leitura.
- * `chave` diz de que pedido é: o filtro (lado, empresa, período, busca) mais a sequência (a releitura depois de salvar). Toda resposta
- * (leitura ou "Ver mais") leva a chave do pedido e só vale se for a que a tela quer AGORA (`vigente`): uma resposta atrasada de um filtro que
- * a pessoa já deixou não reassenta a lista antiga nem apaga o erro do filtro novo.
- */
-export type LeituraDasNotas = { chave: string | null; lista: ListaDasNotas | null; notas: NotaFiscal[]; erro: string | null };
-
-/**
- * O que a tela guarda depois de uma leitura da lista. Deu certo: o que chegou. Falhou sob um filtro novo (lado, empresa, período, busca):
- * a lista anterior era de OUTRO filtro e não pode seguir na tela, então sai junto com o resumo (a tela mostra "—") e o erro aparece, com
- * "Tentar de novo". Falhou a atualização por baixo (depois de salvar, cancelar ou excluir), que é do mesmo filtro: a lista fica como está
- * (com a chave nova, para o "Ver mais" seguinte valer). Resposta de uma chave que não é a vigente é descartada.
- */
-export function depoisDaLeitura(
-  atual: LeituraDasNotas,
-  resultado: { ok: true; chave: string; lista: ListaDasNotas; notas: NotaFiscal[] } | { ok: false; chave: string; mensagem: string },
-  silenciosa: boolean,
-  vigente: string,
-): LeituraDasNotas {
-  if (resultado.chave !== vigente) return atual;
-  if (resultado.ok) return { chave: resultado.chave, lista: resultado.lista, notas: resultado.notas, erro: null };
-  return silenciosa ? { ...atual, chave: resultado.chave } : { chave: resultado.chave, lista: null, notas: [], erro: resultado.mensagem };
-}
-
-/**
- * "Ver mais": as notas que chegaram entram depois das que a tela já tem, sem repetir; a lista nova leva o total e o resumo de agora. Só vale se
- * o pedido, a leitura de agora e a chave vigente são da mesma chave; senão a resposta (que ficou para trás) é descartada.
- */
-export function depoisDaMaisNotas(atual: LeituraDasNotas, resposta: { chave: string; lista: ListaDasNotas; novas: readonly NotaFiscal[] }, vigente: string): LeituraDasNotas {
-  if (resposta.chave !== vigente || atual.chave !== vigente) return atual;
-  return { chave: atual.chave, lista: resposta.lista, notas: [...atual.notas, ...resposta.novas.filter((n) => !atual.notas.some((a) => a.id === n.id))], erro: null };
-}
-
-export const quantasNotas = (n: number, tipo?: TipoDaNota): string =>
-  `${n === 0 ? "Nenhuma" : n} ${n === 0 || n === 1 ? "nota" : "notas"}${tipo ? ` de ${tipo === "entrada" ? "entrada" : "saída"}` : ""}`;
 
 /** Soma em centavos (BigInt), para comparar valores sem erro de ponto flutuante. */
 export const centavosDaNota = (valor: string): bigint => {
@@ -384,43 +277,3 @@ export function errosDoFormularioDaApi(porCampo: Record<string, string>): { camp
 
 export const avisoDoValor = (valor: string, lancamento: Pick<LancamentoParaNota, "valor"> | null): boolean =>
   Boolean(lancamento && valor && centavosDaNota(valor) > 0n && centavosDaNota(valor) !== centavosDaNota(lancamento.valor));
-
-// ---------------------------------------------------------------- visão (Cards ou Lista)
-
-/** As visões da tela, na ordem do seletor (a mesma de Lançamentos). */
-export const visoesDasNotas = ["cards", "lista"] as const;
-export type VisaoDasNotas = (typeof visoesDasNotas)[number];
-
-/** A visão do endereço (?visao=cards|lista). A Lista é a padrão: valor ausente ou desconhecido volta a ela. */
-export const visaoDasNotas = (valor: string | null | undefined): VisaoDasNotas => visoesDasNotas.find((v) => v === valor) ?? "lista";
-
-/**
- * O que o endereço diz da tela: o lado (?lado=saidas), a visão (?visao=cards) e o período
- * personalizado (?de=…&ate=…), cada um com seu padrão quando falta ou não vale. A tela
- * lê isto na primeira vez e a cada mudança do endereço (navegação suave), sem remontar.
- */
-export function estadoDoEnderecoDasNotas(parametros: { get(nome: string): string | null }): { lado: TipoDaNota; visao: VisaoDasNotas; intervalo: IntervaloLivre | null } {
-  return {
-    lado: parametros.get("lado") === "saidas" ? "saida" : "entrada",
-    visao: visaoDasNotas(parametros.get("visao")),
-    intervalo: lerIntervalo(parametros.get("de"), parametros.get("ate")),
-  };
-}
-
-/**
- * A tela grava o endereço (history.replaceState) e a mesma mudança volta pelo useSearchParams. A fila guarda
- * as chaves gravadas que ainda vão voltar, para a sincronização não tratá-las como navegação de fora.
- * Gravar o que já está no endereço não faz o efeito rodar de novo: não entra na fila.
- */
-export const enfileirarGravacao = (fila: readonly string[], atual: string, nova: string): string[] => (nova === atual ? [...fila] : [...fila, nova]);
-
-/**
- * A chave que chegou é uma gravação da tela? Se sim, sai da fila com tudo o que veio antes dela; se não,
- * é navegação de fora e a fila obsoleta é descartada. `atual` é a query que o endereço tem agora: quando a
- * chave vista já é a atual, ela é a última palavra (A→B→A agrupado deixa [A, B, A] na fila) e vale a última
- * ocorrência; senão o endereço ainda vai andar e vale a primeira, para o resto da fila esperar.
- */
-export function reconhecerGravacao(fila: readonly string[], chave: string, atual?: string): { propria: boolean; fila: string[] } {
-  const achada = chave === atual ? fila.lastIndexOf(chave) : fila.indexOf(chave);
-  return achada === -1 ? { propria: false, fila: [] } : { propria: true, fila: fila.slice(achada + 1) };
-}

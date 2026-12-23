@@ -2,6 +2,8 @@ import {
   acoesDoPedido,
   alcancaDepartamento,
   alcancaTela,
+  mexeNoRecurso,
+  MOTIVO_DO_PEDIDO_CANCELADO_SEM_MOTIVO,
   PRAZO_DA_ETAPA_DE_COMPRA_EM_DIAS_UTEIS,
   type Acesso,
   type AcaoDoPedido,
@@ -186,7 +188,7 @@ export function planejarAcao(pedido: EstadoDoPedido, acao: AcaoDoPedido, agora: 
       return {
         ok: true,
         plano: {
-          alteracoes: { canceladoEm: agora, motivoCancelamento: acao.motivo },
+          alteracoes: { canceladoEm: agora, motivoCancelamento: motivoDoCancelamento(acao) },
           fecharPassagem: fechar,
           abrirPassagem: null,
           evento: "compras.pedido.cancelado",
@@ -203,18 +205,19 @@ export function planejarAcao(pedido: EstadoDoPedido, acao: AcaoDoPedido, agora: 
  * gerente do Financeiro; pagar, com quem é do Financeiro. Admin alcança tudo.
  * Quem é do Financeiro também cancela e vê os pedidos, para decidir sobre eles.
  */
-export type PapelEmCompras = { operaCompras: boolean; membroDoFinanceiro: boolean; gerenteDoFinanceiro: boolean };
+export type PapelEmCompras = { /** Vê os pedidos; quem só lê para aqui. */ veCompras: boolean; operaCompras: boolean; membroDoFinanceiro: boolean; gerenteDoFinanceiro: boolean };
 
 export function papelEmCompras(acesso: Acesso | undefined): PapelEmCompras {
-  if (!acesso) return { operaCompras: false, membroDoFinanceiro: false, gerenteDoFinanceiro: false };
+  if (!acesso) return { veCompras: false, operaCompras: false, membroDoFinanceiro: false, gerenteDoFinanceiro: false };
   return {
-    operaCompras: alcancaTela(acesso, "suprimentos.compras"),
+    veCompras: alcancaTela(acesso, "suprimentos.compras") || alcancaDepartamento(acesso, "financeiro"),
+    operaCompras: mexeNoRecurso(acesso, "suprimentos.compras"),
     membroDoFinanceiro: alcancaDepartamento(acesso, "financeiro", "membro"),
     gerenteDoFinanceiro: alcancaDepartamento(acesso, "financeiro", "gerente"),
   };
 }
 
-export const podeVerCompras = (papel: PapelEmCompras): boolean => papel.operaCompras || papel.membroDoFinanceiro;
+export const podeVerCompras = (papel: PapelEmCompras): boolean => papel.veCompras;
 
 export function podeExecutar(papel: PapelEmCompras, acao: NomeDaAcaoDoPedido): boolean {
   switch (acao) {
@@ -303,9 +306,15 @@ export function autoriaDaAcao(acao: AcaoDoPedido, pessoaId: string, agora: Date)
   }
 }
 
+/** O motivo do cancelamento: o que a pessoa escreveu ou, sem motivo (o Centro de custo cancela sem perguntar), o texto padrão. */
+export function motivoDoCancelamento(acao: Extract<AcaoDoPedido, { acao: "cancelar" }>): string {
+  return acao.motivo?.trim() || MOTIVO_DO_PEDIDO_CANCELADO_SEM_MOTIVO;
+}
+
 /** O texto que a ação deixa na passagem que ela fecha: o motivo, ou a observação. */
 export function observacaoDaAcao(acao: AcaoDoPedido): string | null {
-  if (acao.acao === "revisar" || acao.acao === "cancelar") return acao.motivo;
+  if (acao.acao === "cancelar") return motivoDoCancelamento(acao);
+  if (acao.acao === "revisar") return acao.motivo;
   if (acao.acao === "selecionar_cotacao") return null;
   return acao.observacao ?? null;
 }

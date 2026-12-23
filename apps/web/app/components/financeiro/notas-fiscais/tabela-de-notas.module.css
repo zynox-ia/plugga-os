@@ -1,0 +1,75 @@
+/* A Lista das Notas fiscais (Figma 05A e 05C): cabeçalho que ordena, linhas de 62 px, seleção com caixa e, no celular, linhas em duas camadas. */
+
+.tabela { display: flex; flex-direction: column; }
+.cabecalho, .linha { display: grid; grid-template-columns: minmax(0, 1fr) 84px 80px 150px 84px 150px 104px; align-items: center; column-gap: 12px; box-sizing: border-box; padding: 0 20px 0 24px; }
+.tabela[data-selecionando="true"] :is(.cabecalho, .linha) { grid-template-columns: 14px minmax(0, 1fr) 84px 80px 150px 84px 150px 104px; }
+.cabecalho { height: 37px; border-top: 1px solid #cadcdb; border-bottom: 1px solid #cadcdb; }
+.rotuloDaColuna, .ordenar { color: #596e6e; font-size: 12px; font-weight: 600; line-height: 16px; }
+.ordenar { display: inline-flex; align-items: center; gap: 6px; width: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.ordenar[data-alinhar="centro"] { justify-content: center; }
+.ordenar[data-alinhar="fim"] { justify-content: flex-end; }
+.ordenar:hover { color: #003333; }
+.ordenar[data-ativa="true"] > svg { color: #007c5f; }
+.ordenar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.centro { text-align: center; }
+
+.linha { min-height: 62px; border-bottom: 1px solid #cadcdb; cursor: pointer; transition: background-color 140ms ease; animation: linha-entra 220ms ease both; animation-delay: calc(var(--i, 0) * 18ms); }
+.linha:hover { background: rgba(255, 255, 255, 0.55); }
+.linha[data-selecionada="true"] { background: rgba(0, 175, 136, 0.16); }
+@keyframes linha-entra { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* A nota cancelada fica na lista, esmaecida: só as ações seguem inteiras. */
+.linha[data-cancelada="true"] > :not(.acoes) { opacity: 0.6; }
+
+.celulaDeSelecao { display: flex; align-items: center; }
+.celulaDaNota { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 0; }
+.icone { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: #007c5f; background: #d9f2e8; }
+.icone[data-lado="saida"] { color: #003333; background: #ddf0ef; }
+.textos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.titulo { overflow: hidden; padding: 0; border: 0; color: #003333; background: transparent; font-size: 14px; font-weight: 600; line-height: 19px; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.titulo:hover { text-decoration: underline; text-underline-offset: 2px; }
+.titulo:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.apoio { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.apoioDoCelular, .detalheDoCelular { display: none; }
+
+.emissao { color: #003333; font-size: 13px; font-weight: 400; line-height: 18px; text-align: center; white-space: nowrap; }
+.celulaDoArquivo { display: flex; justify-content: center; }
+.valor { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 14px; font-weight: 500; line-height: 17px; text-align: right; white-space: nowrap; }
+.valor[data-lado="entrada"] { color: #003333; }
+.acoes { display: flex; align-items: center; justify-content: center; gap: 20px; }
+
+/* ---------- Janela estreita no computador ---------- */
+
+/* As colunas fixas somam mais que o cartão: elas encolhem para a Nota continuar com largura e não entrar por baixo da Empresa. */
+@media (min-width: 961px) and (max-width: 1199px) {
+  .cabecalho, .linha { grid-template-columns: minmax(0, 1fr) 56px 56px 112px 72px 112px 56px; column-gap: 8px; padding: 0 12px 0 16px; }
+  .tabela[data-selecionando="true"] :is(.cabecalho, .linha) { grid-template-columns: 14px minmax(0, 1fr) 56px 56px 112px 72px 112px 56px; }
+  /* O ícone repete o lado já escolhido nos cartões: sai para o nome e o número caberem. */
+  .celulaDaNota .icone { display: none; }
+  .acoes { gap: 8px; }
+}
+
+/* ---------- Celular ---------- */
+
+@media (max-width: 960px) {
+  .cabecalho { display: none; }
+  .selecionarTodas { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid #cadcdb; color: #003333; font-size: 13px; font-weight: 600; line-height: 18px; }
+  .linha, .tabela[data-selecionando="true"] .linha { grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-areas: "icone texto valor" ". detalhe arquivo"; row-gap: 8px; column-gap: 12px; align-items: start; padding: 15px 16px 14px; }
+  .tabela[data-selecionando="true"] .linha { grid-template-columns: 14px 34px minmax(0, 1fr) auto; grid-template-areas: "sel icone texto valor" ". . detalhe arquivo"; }
+  .celulaDeSelecao { grid-area: sel; align-self: start; padding-top: 10px; }
+  .celulaDaNota { display: contents; }
+  .icone { grid-area: icone; }
+  .textos { grid-area: texto; }
+  /* Figma 05A celular: o nome em até duas linhas (inteiro no title). */
+  .titulo { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .apoioDoDesktop { display: none; }
+  .apoioDoCelular { display: inline; }
+  .valor { grid-area: valor; align-self: start; }
+  .detalheDoCelular { grid-area: detalhe; display: flex; align-items: center; gap: 6px; align-self: center; min-width: 0; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; white-space: nowrap; }
+  .celulaDoArquivo { grid-area: arquivo; align-self: center; justify-content: flex-end; }
+  .colEmpresa, .colEmissao, .colLancamento, .acoes { display: none; }
+}
+@media (min-width: 961px) { .selecionarTodas { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .linha { animation: none; }
+  .linha { transition: none; }
+}

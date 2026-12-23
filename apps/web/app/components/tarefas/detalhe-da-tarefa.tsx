@@ -4,9 +4,9 @@ import type { DepartamentoComTarefas, OcorrenciaDeTarefa, Tarefa } from "@plugga
 import { Ban, CalendarCheck, CheckCircle2, Paperclip, XCircle } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 
-import { dataEmManaus } from "../../lib/compras";
-import { horarioEmManaus } from "../../lib/ordens-de-servico";
-import { diaCurtoDaTarefa, prazoDaOcorrencia, ROTULO_DA_EMPRESA_DA_TAREFA, urlDaEvidencia } from "../../lib/tarefas";
+import { diaDaPessoa, horaDaPessoa } from "../../lib/fuso";
+import { dataEmManaus, diaLegivel } from "../../lib/compras";
+import { diaCurtoDaTarefa, horarioLimiteDaPessoa, prazoDaOcorrencia, recorrenciaNoFusoDaPessoa, ROTULO_DA_EMPRESA_DA_TAREFA, urlDaEvidencia } from "../../lib/tarefas";
 import { Alert, Button, Dialog, TextareaField } from "../ui";
 import { encerrarTarefa, lerTarefa } from "./envios";
 import { SeloDaTarefa } from "./partes";
@@ -36,7 +36,7 @@ export function DetalheDaTarefa({ departamento, ocorrencia: o, hoje, aoFechar, a
   const c = o.conclusao;
   return <>
     <Dialog title={o.titulo} size="media" icon={<CalendarCheck size={20} />} onClose={aoFechar} cancelText="Fechar"
-      description={`${o.recorrenciaTexto} · ${ROTULO_DA_EMPRESA_DA_TAREFA[o.empresa]}`}
+      description={`${recorrenciaNoFusoDaPessoa(o.recorrenciaTexto, o.dia)} · ${ROTULO_DA_EMPRESA_DA_TAREFA[o.empresa]}`}
       footer={o.acoesPermitidas.includes("encerrar") && !tarefa?.encerrada
         ? <Button variant="secondary" className={styles.botaoPerigo} icon={<Ban size={15} />} onClick={() => setEncerrando(true)}>Encerrar tarefa</Button> : undefined}>
       <div className={styles.detalhe}>
@@ -51,7 +51,7 @@ export function DetalheDaTarefa({ departamento, ocorrencia: o, hoje, aoFechar, a
 
         {c ? <section className={styles.secaoDetalhe} aria-label="O que foi feito">
           <h3><CheckCircle2 size={15} aria-hidden="true" />{c.automatica ? "Concluída sozinha" : "O que foi feito"}</h3>
-          <p className={styles.muted}>{c.automatica ? `Às ${horarioEmManaus(c.em)}, quando o trabalho foi feito na tela dele.` : `Às ${horarioEmManaus(c.em)} de ${dataEmManaus(c.em)}${c.por ? `, por ${c.por.nome}` : ""}.`}</p>
+          <p className={styles.muted}>{c.automatica ? `Às ${horaDaPessoa(c.em)}, quando o trabalho foi feito na tela dele.` : `Às ${horaDaPessoa(c.em)} de ${diaLegivel(diaDaPessoa(c.em))}${c.por ? `, por ${c.por.nome}` : ""}.`}</p>
           {c.resultado ? <p className={styles.resultado}>{c.resultado}</p> : null}
           {c.checklist.length ? <ul className={styles.listaFeita}>{c.checklist.map((item, i) => <li key={i} data-feito={item.feito || undefined}>
             {item.feito ? <CheckCircle2 size={14} aria-hidden="true" /> : <XCircle size={14} aria-hidden="true" />}<span><span className="sr-only">{item.feito ? "Feito: " : "Não marcado: "}</span>{item.texto}</span>
@@ -67,7 +67,7 @@ export function DetalheDaTarefa({ departamento, ocorrencia: o, hoje, aoFechar, a
         {tarefa?.encerrada ? <Alert tone="warning" title={`Encerrada em ${dataEmManaus(tarefa.encerrada.em)}${tarefa.encerrada.por ? ` por ${tarefa.encerrada.por.nome}` : ""}`}>{tarefa.encerrada.motivo}</Alert>
           : tarefa && tarefa.tipo === "recorrente" && tarefa.proximas.length ? <section className={styles.secaoDetalhe} aria-label="Próximas ocorrências">
             <h3>Próximas ocorrências</h3>
-            <div className={styles.previa}>{tarefa.proximas.map((d) => <span key={d} className={d === hoje ? styles.ocorrenciaHoje : undefined}>{diaCurtoDaTarefa(d, hoje)} · {tarefa.horarioLimite}</span>)}</div>
+            <div className={styles.previa}>{tarefa.proximas.map((d) => <span key={d} className={d === hoje ? styles.ocorrenciaHoje : undefined}>{diaCurtoDaTarefa(d, hoje)} · {horarioLimiteDaPessoa(tarefa.horarioLimite, d)}</span>)}</div>
           </section> : null}
       </div>
     </Dialog>

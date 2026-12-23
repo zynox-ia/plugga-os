@@ -88,9 +88,9 @@ test("a perna de uma transferência não se corrige pelo par: as duas pontas tê
 });
 
 test("desfazer pede o motivo com pelo menos 3 letras, como a API", () => {
-  assert.equal(problemaDoMotivo("  "), "informe o motivo, com pelo menos 3 letras.");
-  assert.equal(problemaDoMotivo(" ok "), "informe o motivo, com pelo menos 3 letras.");
-  assert.equal(problemaDoMotivo("x".repeat(501)), "use até 500 caracteres.");
+  assert.equal(problemaDoMotivo("  "), "Informe o motivo, com pelo menos 3 letras.");
+  assert.equal(problemaDoMotivo(" ok "), "Informe o motivo, com pelo menos 3 letras.");
+  assert.equal(problemaDoMotivo("x".repeat(501)), "Use até 500 caracteres.");
   assert.equal(problemaDoMotivo(" Par errado "), null);
 });
 
@@ -126,7 +126,7 @@ const vazio = { descricao: "", valor: "", clienteId: "", fornecedorId: "", categ
 
 test("a receita guiada pede cliente, categoria e descrição; com o valor da linha, concilia", () => {
   assert.deepEqual(corpoDaCriacao("receita", { ...vazio, valor: "1.250,00" }, credito).porCampo, {
-    clienteId: "escolha o cliente.", categoriaId: "escolha a categoria de receita.", descricao: "informe a descrição.",
+    clienteId: "Escolha o cliente.", categoriaId: "Escolha a categoria de receita.", descricao: "Informe a descrição.",
   });
   const { corpo, conciliar } = corpoDaCriacao("receita", { ...vazio, descricao: " TED do cliente ", valor: "1.250,00", clienteId: ID, categoriaId: ID, competencia: "2026-10" }, credito);
   assert.equal(conciliar, true);
@@ -134,11 +134,11 @@ test("a receita guiada pede cliente, categoria e descrição; com o valor da lin
 });
 
 test("a despesa guiada só exige o fornecedor; com outro valor, nasce paga sem conciliar", () => {
-  assert.deepEqual(corpoDaCriacao("despesa", { ...vazio, descricao: "Aluguel", valor: "800,00" }, debito).porCampo, { fornecedorId: "escolha o fornecedor." });
+  assert.deepEqual(corpoDaCriacao("despesa", { ...vazio, descricao: "Aluguel", valor: "800,00" }, debito).porCampo, { fornecedorId: "Escolha o fornecedor." });
   const { corpo, conciliar } = corpoDaCriacao("despesa", { ...vazio, descricao: "Aluguel", valor: "780,00", fornecedorId: ID, forma: "pix" }, debito);
   assert.equal(conciliar, false);
   assert.deepEqual(corpo, { tipo: "saida", movimentoId: MOV, descricao: "Aluguel", fornecedorId: ID, forma: "pix", valor: "780.00", conciliar: false });
-  assert.equal(corpoDaCriacao("despesa", { ...vazio, descricao: "Aluguel", valor: "0", fornecedorId: ID }, debito).porCampo.valor, "informe o valor, como 1.234,56.");
+  assert.equal(corpoDaCriacao("despesa", { ...vazio, descricao: "Aluguel", valor: "0", fornecedorId: ID }, debito).porCampo.valor, "Informe o valor, como 1.234,56.");
 });
 
 /** O Intl separa "R$" do número com espaço que não quebra. */
@@ -165,7 +165,7 @@ test("criar sem conciliar: o saldo no Plugga OS muda só se a linha cai depois d
 });
 
 test("a transferência da linha leva a outra conta, e o débito sai da conta da linha", () => {
-  assert.deepEqual(corpoDaTransferencia({ outraContaId: "", descricao: "" }, debito).porCampo, { outraContaId: "escolha a outra conta." });
+  assert.deepEqual(corpoDaTransferencia({ outraContaId: "", descricao: "" }, debito).porCampo, { outraContaId: "Escolha a outra conta." });
   assert.deepEqual(corpoDaTransferencia({ outraContaId: ID, descricao: "  " }, debito).corpo, { movimentoId: MOV, outraContaId: ID });
   assert.equal(sp(efeitoDaTransferencia(debito, "Itaú · Plugga", "Sicoob · Plugga")),
     "R$ 800,00 saem de Itaú · Plugga e entram em Sicoob · Plugga, no dia 26/11. A perna desta linha fica conciliada; a de Sicoob · Plugga espera o extrato daquela conta.");

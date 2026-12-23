@@ -11,12 +11,12 @@ import { valorNoHistorico } from "../pipelines/custom-fields.persistence";
 import { podeConfigurar } from "../pipelines/pipelines.rules";
 import { travarPipelines } from "../pipelines/travar-pipelines";
 import { exigirAvancoSolar, garantirTarefaDoProcesso, papelNoProcesso, sincronizarResponsavelDasTarefas } from "../processo-solar/processo-solar.persistence";
-import { hojeNoFuso, problemaDaPerda } from "./negocios.rules";
+import { hojeNoFuso, NEGOCIO_ARQUIVADO, problemaDaPerda, problemaDoRetorno } from "./negocios.rules";
 
 export type TransitionOrigin = DealTransitionOrigin | "lote" | "transferencia" | "configuracao" | "processo";
 type Base = { dealId: string; pipelineId: string; version: number };
 type SingleTransitionCommand = Base & (
-  | { kind: "stage"; toStageId: string; beforeDealId?: string | null; origin: TransitionOrigin }
+  | { kind: "stage"; toStageId: string; beforeDealId?: string | null; note?: string | null; origin: TransitionOrigin }
   | { kind: "transfer"; toPipelineId: string; toStageId: string; ownerId?: string; origin: "transferencia" }
   | { kind: "outcome"; outcome: "won"; origin: TransitionOrigin }
   | { kind: "outcome"; outcome: "lost"; loss: Pick<LoseDealRequest, "lossReasonId" | "revisitOn" | "note">; origin: TransitionOrigin }
@@ -102,7 +102,7 @@ export async function executarTransicaoNegocio(
   const actorType = principal.kind === "user" ? "user" : "agent";
   await travarPipelines(tx, [command.pipelineId, ...(command.kind === "transfer" ? [command.toPipelineId] : [])]);
   await tx.$queryRaw`SELECT id FROM deals WHERE id = ${command.dealId}::uuid FOR UPDATE`;
-  const atual = await tx.deal.findUnique({ where: { id: command.dealId }, select: { id: true, pipelineId: true, stageId: true, version: true, status: true, ownerId: true, customFields: true } });
+  const atual = await tx.deal.findUnique({ where: { id: command.dealId }, select: { id: true, pipelineId: true, stageId: true, version: true, status: true, ownerId: true, customFields: true, archivedAt: true } });
   if (!atual) throw new NaoEncontrado("Negócio não encontrado.");
   const acesso = await lerAcessoComercial(tx, principal.id);
   exigeOperacaoComercial(acesso);
@@ -112,7 +112,8 @@ export async function executarTransicaoNegocio(
   if (!origem) throw new NaoEncontrado("Pipeline não encontrado.");
   if (command.kind === "reallocate") {
     if (!podeConfigurar(acesso, principal.id, origem)) throw new AcessoNegado("É necessário acesso de gestão do CRM para configurar pipelines.");
-  } else if (atual.status !== "open") throw new EstadoInvalido("Este negócio já foi encerrado.");
+  } else if (atual.archivedAt) throw new EstadoInvalido(NEGOCIO_ARQUIVADO);
+  else if (atual.status !== "open") throw new EstadoInvalido("Este negócio já foi encerrado.");
 
   const destino = command.kind === "transfer" ? await tx.pipeline.findUnique({ where: { id: command.toPipelineId }, include: { stages: true, lossReasons: true } }) : origem;
   if (!destino) throw new NaoEncontrado("Pipeline não encontrado.");
@@ -124,11 +125,22 @@ export async function executarTransicaoNegocio(
   if (!etapaDestino) throw invalid("Escolha uma etapa deste pipeline.", "stageId");
   const mudouEtapa = atual.stageId !== toStageId || atual.pipelineId !== destino.id;
   const data: Prisma.DealUncheckedUpdateInput = { updatedAt: agora };
+  const papelAtualSolar = papelNoProcesso(origem.processProfile, atual.stageId)?.role ?? null;
+  if (command.kind === "outcome" && papelAtualSolar === "visita") throw new RequisicaoInvalida("A saída da visita depende do resultado da vistoria.");
   // Processo Solar ativado: qualquer entrada (quadro, ficha, lote, API, transferência)
   // cobra as mesmas pendências antes de gravar. Transferência entra pelo Atendimento.
   const alvoSolar = (command.kind === "stage" || command.kind === "transfer") && mudouEtapa ? papelNoProcesso(destino.processProfile, toStageId) : null;
+  if (command.kind === "transfer" && mudouEtapa && papelAtualSolar === "visita") throw new RequisicaoInvalida("A saída da visita depende do resultado da vistoria.");
+  if (command.kind === "stage" && mudouEtapa && command.origin !== "processo") {
+    if (papelAtualSolar === "visita") throw new RequisicaoInvalida("A saída da visita depende do resultado da vistoria.");
+    if (papelAtualSolar === "proposta" && alvoSolar?.role === "visita") throw new RequisicaoInvalida("Solicite uma OS para avançar à visita técnica.");
+  }
+  if (command.kind === "stage" && mudouEtapa && etapaOrigem) {
+    const problema = problemaDoRetorno(etapaOrigem.position, etapaDestino.position, command.note, command.origin);
+    if (problema) throw new RequisicaoInvalida("Informe o motivo do retorno.", [problema]);
+  }
   if (alvoSolar?.role) {
-    const de = command.kind === "stage" ? papelNoProcesso(origem.processProfile, atual.stageId)?.role ?? null : null;
+    const de = command.kind === "stage" ? papelAtualSolar : null;
     await exigirAvancoSolar(tx, atual.id, de, alvoSolar.role);
   }
 
@@ -182,6 +194,7 @@ export async function executarTransicaoNegocio(
     dealId: atual.id, kind: command.kind === "outcome" ? command.outcome : command.kind === "transfer" ? "transferred" : "stage_changed",
     fromStageId: atual.stageId, fromStageName: etapaOrigem?.name,
     ...(command.kind === "outcome" ? {} : { toStageId, toStageName: command.kind === "reallocate" ? command.toStageName : etapaDestino.name }),
+    ...(command.kind === "stage" && command.note?.trim() ? { field: "note", afterValue: command.note.trim() } : {}),
     ...(command.kind === "transfer" ? { fromPipelineName: origem.name, toPipelineName: destino.name } : {}),
     actorId: principal.id, occurredAt: agora,
   } });

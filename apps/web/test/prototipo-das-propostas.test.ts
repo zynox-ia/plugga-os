@@ -120,7 +120,7 @@ describe("os exemplos das Propostas fora do bundle de cliente e do de produção
     const pagina = readFileSync(path.join(WEB, "app/comercial/propostas/page.tsx"), "utf8");
     for (const [rotulo, versao] of [["disco", pagina], ["LF", emLf(pagina)], ["CRLF", comCrlf(pagina)]] as const) assert.equal(problemaDaPagina(versao), null, rotulo);
     const importFora = emLf(pagina)
-      .replace('import("../../lib/propostas-exemplo"),', "Promise.resolve({} as never),")
+      .replace('await import("../../lib/propostas-exemplo");', "await Promise.resolve({} as never);")
       .replace("\n  notFound();", '\n  notFound();\n  void import("../../lib/propostas-exemplo");');
     const importEstatico = 'import { propostasDeExemplo } from "../../lib/propostas-exemplo";\n' + emLf(pagina);
     for (const versao of [importFora, comCrlf(importFora)]) assert.equal(problemaDaPagina(versao), "o import() não fica dentro do ramo");

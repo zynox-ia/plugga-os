@@ -10,6 +10,8 @@ import { ConfigService } from "@nestjs/config";
 import type { AuthenticatedRequest } from "./auth.types";
 import { SESSION_COOKIE_NAME } from "./token.util";
 
+const ORIGEM_RECUSADA = "Este endereço não tem permissão para enviar dados ao sistema.";
+
 /** Métodos que não mudam estado: não são vetor de CSRF e não exigem Origin. */
 const METODOS_SEGUROS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -49,7 +51,7 @@ export class OriginCheckGuard implements CanActivate {
 
     if (!origin) {
       if (this.ehMutacao(request) && this.temCookieDeSessao(request)) {
-        throw new ForbiddenException("origin required");
+        throw new ForbiddenException(ORIGEM_RECUSADA);
       }
       return true;
     }
@@ -58,7 +60,7 @@ export class OriginCheckGuard implements CanActivate {
       return true;
     }
 
-    throw new ForbiddenException("origin not allowed");
+    throw new ForbiddenException(ORIGEM_RECUSADA);
   }
 
   private ehMutacao(request: AuthenticatedRequest): boolean {

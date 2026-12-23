@@ -36,7 +36,7 @@ export class LeadPropostasService {
       const { proposal } = generation;
       if (!proposal.content.amount) throw new RequisicaoInvalida("Informe o investimento antes de gerar a proposta.");
       const buffer = await this.pdf.render(proposal, false);
-      const originalName = `PC-${String(proposal.number).padStart(4, "0")}-v${proposal.version + 1}.pdf`;
+      const originalName = `${proposal.code}-v${proposal.version + 1}.pdf`;
       const document = await this.documents.upload(dealId, "proposta", { buffer, originalName }, principal);
       uploaded = document;
       return { proposal: await this.repository.completeGeneration(dealId, generation, document, principal) };
@@ -63,6 +63,6 @@ export class LeadPropostasService {
     const buffer = await this.pdf.render(proposal, true);
     const current = await this.repository.get(dealId, id, principal);
     if (current.revision !== proposal.revision) throw new EstadoInvalido("A proposta mudou. Atualize a pré-visualização.");
-    return { name: `PC-${String(proposal.number).padStart(4, "0")}-rascunho.pdf`, stream: Readable.from([buffer]), encerrar: () => {} };
+    return { name: `${proposal.code}-rascunho.pdf`, stream: Readable.from([buffer]), encerrar: () => {} };
   }
 }

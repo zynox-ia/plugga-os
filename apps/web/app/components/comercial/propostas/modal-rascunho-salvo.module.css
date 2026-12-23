@@ -1,0 +1,49 @@
+/* ==========================================================================
+   CRM / 07P · Rascunho salvo — Desktop 286:139961 · Mobile 286:140199
+   ========================================================================== */
+
+.dialogo:global(.modal) {
+  --font-general-sans: var(--font-base);
+  --font-articulat: var(--font-base);
+  --font-roobert: var(--font-base);
+  width: min(990px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 0;
+  border-radius: 26px;
+  color: #003333;
+  background: #ffffff;
+  box-shadow: 0 32px 64px rgba(0, 20, 20, 0.28);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+  overflow: hidden;
+}
+.dialogo:global(.modal)::backdrop { background: rgba(0, 51, 51, 0.32); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.dialogo > :global(.modal-conteudo) { max-height: calc(100dvh - 32px); padding: 0; overflow-y: auto; }
+
+.corpo { display: flex; flex-direction: column; gap: 16px; padding: 24px 30px 22px; }
+.corpo :where(h2, p, span, button, strong) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
+.corpo :where(h2, p) { margin: 0; }
+.cabecalho { display: flex; align-items: center; gap: 12px; }
+.icone { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 14px; color: #005151; background: #e0f6f1; }
+.titulos { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.titulos h2 { color: #003333; font-size: 24px; font-weight: 600; line-height: 28.8px; }
+.titulos p { overflow: hidden; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 15.6px; text-overflow: ellipsis; white-space: nowrap; }
+.fechar { display: grid; flex: none; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 12px; color: #003333; background: rgba(255, 255, 255, 0.62); cursor: pointer; transition: background-color 140ms ease; }
+.fechar:hover { background: #eff9f9; }
+.fechar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.status { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: 14px; background: #e1f6ef; }
+.status strong { color: #007c5f; font-size: 15px; font-weight: 600; line-height: 18px; }
+.status span { color: #003333; font-size: 14px; font-weight: 400; line-height: 16.8px; }
+
+.rodape { display: flex; justify-content: flex-end; margin-top: 4px; }
+.ver { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 20px; border: 0; border-radius: 12px; color: #ffffff; background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%); box-shadow: 0 4px 12px rgba(0, 20, 20, 0.12); font-size: 14px; font-weight: 600; line-height: 20px; cursor: pointer; transition: background 150ms ease, box-shadow 150ms ease; }
+.ver:hover { background: linear-gradient(90deg, #003333 0%, #00af88 100%); box-shadow: 0 6px 16px rgba(0, 20, 20, 0.18); }
+.ver:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+@media (max-width: 767px) {
+  .corpo { padding: 20px 16px; }
+  .ver { width: 100%; justify-content: center; }
+}

@@ -28,6 +28,7 @@ const CLIENTE: ClientDetail = {
   rgIssuer: null,
   nationality: null,
   birthDate: null,
+  registrationType: null,
   active: true,
   contacts: [],
   createdAt: "2026-10-19T00:00:00.000Z",
@@ -42,6 +43,11 @@ function fakeRepository(overrides: Partial<ClientesRepository> = {}): ClientesRe
     list: naoUsado,
     selecaoNegocio: naoUsado,
     get: naoUsado,
+    deals: naoUsado,
+    history: naoUsado,
+    documents: naoUsado,
+    listNotes: naoUsado,
+    addNote: naoUsado,
     create: naoUsado,
     update: naoUsado,
     activate: naoUsado,
@@ -78,7 +84,7 @@ describe("ClientesService", () => {
       create: async () => ({
         client: CLIENTE,
         duplicateCandidates: [
-          { id: "00000000-0000-4000-8000-000000000003", name: "Hotel Rio Negro Ltda", personType: "pj", matchedOn: ["phone", "name"] },
+          { id: "00000000-0000-4000-8000-000000000003", name: "Hotel Rio Negro Ltda", personType: "pj", matchedOn: ["phone", "name"], city: null, state: null, active: true },
         ],
       }),
     });

@@ -1,8 +1,8 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { ThrottlerGuard } from "@nestjs/throttler";
 import {
-  completeActivityRequestSchema, createActivityRequestSchema, listActivitiesQuerySchema, listActivityHistoryQuerySchema, updateActivityRequestSchema,
-  type CompleteActivityRequest, type CreateActivityRequest, type ListActivitiesQuery, type ListActivityHistoryQuery, type UpdateActivityRequest,
+  cancelActivityRequestSchema, completeActivityRequestSchema, createActivitiesBatchRequestSchema, createActivityRequestSchema, listActivitiesQuerySchema, listActivityHistoryQuerySchema, listStalledDealsQuerySchema, updateActivityRequestSchema,
+  type CancelActivityRequest, type CompleteActivityRequest, type CreateActivitiesBatchRequest, type CreateActivityRequest, type ListActivitiesQuery, type ListActivityHistoryQuery, type ListStalledDealsQuery, type UpdateActivityRequest,
 } from "@plugga/shared";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { Departamento, Tela } from "../core/auth/acesso.decorator";
@@ -27,9 +27,22 @@ export class AtividadesController {
     return this.service.create(input, principal);
   }
 
+  @Post("lote")
+  @HttpCode(201)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  createBatch(@Body(new ZodValidationPipe(createActivitiesBatchRequestSchema)) input: CreateActivitiesBatchRequest, @CurrentPrincipal() principal: AuthPrincipal) {
+    return this.service.createBatch(input, principal);
+  }
+
   @Get()
   list(@Query(new ZodValidationPipe(listActivitiesQuerySchema)) query: ListActivitiesQuery, @CurrentPrincipal() principal: AuthPrincipal) {
     return this.service.list(query, principal);
+  }
+
+  /** Antes de ":id": "negocios-parados" não é um UUID. */
+  @Get("negocios-parados")
+  stalledDeals(@Query(new ZodValidationPipe(listStalledDealsQuerySchema)) query: ListStalledDealsQuery, @CurrentPrincipal() principal: AuthPrincipal) {
+    return this.service.stalledDeals(query, principal);
   }
 
   @Get(":id")
@@ -46,6 +59,13 @@ export class AtividadesController {
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
   complete(@Param("id", ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(completeActivityRequestSchema)) input: CompleteActivityRequest, @CurrentPrincipal() principal: AuthPrincipal) {
     return this.service.complete(id, input, principal);
+  }
+
+  @Post(":id/cancelamento")
+  @HttpCode(200)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  cancel(@Param("id", ParseUUIDPipe) id: string, @Body(new ZodValidationPipe(cancelActivityRequestSchema)) input: CancelActivityRequest, @CurrentPrincipal() principal: AuthPrincipal) {
+    return this.service.cancel(id, input, principal);
   }
 
   @Get(":id/historico")

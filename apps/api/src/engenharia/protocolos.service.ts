@@ -33,7 +33,7 @@ import type { AuthPrincipal } from "../core/auth/auth.types";
 import { TarefasService } from "../tarefas/tarefas.service";
 import { RELOGIO_DA_ENGENHARIA, type Relogio } from "./engenharia.service";
 import { PrismaProtocolosRepository, type LinhaDoProtocolo, type Nomes, type NomesDosProtocolos } from "./prisma-protocolos.repository";
-import { alcancaProtocolos, conferirDatas, departamentosDosProtocolosDe, diasEntre, gerenteDosProtocolos, verificaHoje } from "./protocolos.rules";
+import { alcancaProtocolos, conferirDatas, departamentosDosProtocolosDe, diasEntre, gerenteDosProtocolos, mexeNosProtocolos, verificaHoje } from "./protocolos.rules";
 
 const pessoa = (id: string | null, nomes: Nomes) => (id ? { id, nome: nomes.get(id) ?? "Pessoa sem acesso" } : null);
 
@@ -118,18 +118,18 @@ export class ProtocolosService {
         proximaVerificacao: h.proximaVerificacao ? diaEmManaus(h.proximaVerificacao) : null,
       })),
       criado: { por: pessoa(r.linha.criadoPorId, r.nomes.pessoas), em: r.linha.createdAt.toISOString() },
-      acoesPermitidas: aberto && alcancaProtocolos(principal.acesso, departamento) ? ["editar", "verificar"] : [],
+      acoesPermitidas: aberto && mexeNosProtocolos(principal.acesso, departamento) ? ["editar", "verificar"] : [],
     });
   }
 
   async criar(input: CriarProtocolo, principal: AuthPrincipal): Promise<Protocolo> {
-    this.exigirDepartamento(principal, input.departamento);
+    this.exigirDepartamento(principal, input.departamento, "criar");
     conferirDatas({ abertoEm: input.abertoEm, dataLimite: input.dataLimite, proximaVerificacao: input.proximaVerificacao ?? null }, diaEmManaus(this.agora()));
     return this.protocolo(await this.repositorio.criar(input, principal), principal);
   }
 
   async editar(id: string, input: EditarProtocolo, principal: AuthPrincipal): Promise<Protocolo> {
-    this.exigirAlgum(principal);
+    await this.exigirEdicao(id, principal);
     conferirDatas({ ...(input.dataLimite !== undefined ? { dataLimite: input.dataLimite } : {}) }, diaEmManaus(this.agora()));
     await this.repositorio.editar(id, input, principal);
     return this.protocolo(id, principal);
@@ -137,7 +137,7 @@ export class ProtocolosService {
 
   /** A verificação muda a situação e marca a próxima; depois, a tarefa do dia se conclui se não resta verificação. */
   async verificar(id: string, input: VerificarProtocolo, principal: AuthPrincipal): Promise<Protocolo> {
-    this.exigirAlgum(principal);
+    await this.exigirEdicao(id, principal);
     const agora = this.agora();
     const hoje = diaEmManaus(agora);
     conferirDatas({ proximaVerificacao: input.proximaVerificacao ?? null }, hoje);
@@ -203,8 +203,15 @@ export class ProtocolosService {
     return departamentos;
   }
 
-  private exigirDepartamento(principal: AuthPrincipal, departamento: DepartamentoDoProtocolo): void {
-    if (!alcancaProtocolos(principal.acesso, departamento)) throw new AcessoNegado("Você não tem acesso aos protocolos deste departamento.");
+  /** Quem mexe nos dois departamentos não precisa da leitura prévia para saber de quem é o protocolo. */
+  private async exigirEdicao(id: string, principal: AuthPrincipal): Promise<void> {
+    const departamentos = this.exigirAlgum(principal);
+    if (departamentos.every((departamento) => mexeNosProtocolos(principal.acesso, departamento))) return;
+    this.exigirDepartamento(principal, (await this.protocolo(id, principal)).departamento, "editar");
+  }
+
+  private exigirDepartamento(principal: AuthPrincipal, departamento: DepartamentoDoProtocolo, acao: "criar" | "editar"): void {
+    if (!mexeNosProtocolos(principal.acesso, departamento, acao)) throw new AcessoNegado("Você não tem acesso aos protocolos deste departamento.");
   }
 
   private exigirGerente(principal: AuthPrincipal): void {

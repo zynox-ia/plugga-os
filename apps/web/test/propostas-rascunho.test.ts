@@ -6,7 +6,14 @@ import { contaNova, type ContaDeEnergia } from "../app/lib/propostas-contas.ts";
 import {
   aoEscolherCidade,
   aoEscolherLead,
+  comMargem,
   contaDaCidade,
+  custoDosAvulsos,
+  ID_MATERIAIS_AVULSOS,
+  ID_OUTROS_CUSTOS,
+  itensACotar,
+  type MaterialAvulso,
+  margemDosItens,
   entradasDoRascunho,
   mediaDaIrradiacao,
   pendenciaDoRascunho,
@@ -15,6 +22,7 @@ import {
   trocarTipoDeInstalacao,
   trocarTipoDeCondicao,
 } from "../app/lib/propostas-rascunho.ts";
+import { ITENS_DE_PRECO_PADRAO } from "../app/lib/propostas-preco.ts";
 import { calcularProposta, validarKit, type CotacaoDeFornecedor } from "../app/lib/propostas-solar.ts";
 
 const cidades: CidadeDaProposta[] = [
@@ -146,5 +154,44 @@ describe("o que falta para avançar na Nova proposta", () => {
     const r = pronto();
     const entradas = entradasDoRascunho(r, { cidades, cotacoes: [] });
     assert.deepEqual(pendenciaDoRascunho(r, entradas, calcularProposta(entradas), 6), { etapa: 3, campo: "cotacao" });
+  });
+});
+
+describe("preço e condições do assistente (Figma 07J)", () => {
+  it("a margem é a soma dos percentuais do preço e pôr outra margem preserva os demais itens", () => {
+    assert.equal(margemDosItens(ITENS_DE_PRECO_PADRAO), 2500);
+    const itens = comMargem([...ITENS_DE_PRECO_PADRAO, { id: "fixo", nome: "Taxa", tipo: "fixo", valor: 100_000, comissao: false, lucro: false }], 3000);
+    assert.equal(margemDosItens(itens), 3000);
+    assert.equal(itens.filter((i) => i.tipo === "percentual-do-preco").length, 2);
+    assert.ok(itens.some((i) => i.id === "fixo"));
+    assert.equal(margemDosItens(comMargem([], 300)), 300, "a comissão não passa da margem pedida");
+  });
+  it("outros custos entram no preço como item fixo e voltam como campo na nova versão", () => {
+    const r = { ...pronto(), outrosCustos: 740_000 };
+    const entradas = entradasDoRascunho(r, catalogo);
+    assert.ok(entradas.itensDePreco.some((i) => i.id === ID_OUTROS_CUSTOS && i.tipo === "fixo" && i.valor === 740_000));
+    const sem = calcularProposta(entradasDoRascunho(pronto(), catalogo)).preco;
+    assert.ok(calcularProposta(entradas).preco.valor > sem.valor, "o preço sobe");
+    const volta = rascunhoDasEntradas(entradas, { empresa: "waze", leadId: "l1", cidadeId: "manaus", tipoDeTelhado: "Laje", validadeDias: 15 });
+    assert.equal(volta.outrosCustos, 740_000);
+    assert.ok(!volta.itensDePreco.some((i) => i.id === ID_OUTROS_CUSTOS));
+  });
+});
+
+describe("materiais avulsos e cotações dos itens a cotar (Figma 07D e 07E)", () => {
+  const avulso = (parcial: Partial<MaterialAvulso> = {}): MaterialAvulso => ({ id: "m1", descricao: "Cabo solar 6 mm²", detalhe: "CAB-6V", origem: "estoque", selo: "Estoque · 950 m", unidade: "m", quantidade: 300, unitario: 980, ...parcial });
+  it("o custo dos avulsos soma os com preço e a cotação escolhida dos a cotar, e entra no preço como item fixo", () => {
+    const aCotar = avulso({ id: "m2", descricao: "Medidor", origem: "acotar", selo: "A cotar", unitario: null, quantidade: 1 });
+    const r = { ...pronto(), materiais: [avulso(), aCotar], cotacoesAvulsas: [{ id: "q1", fornecedor: "Norte", estado: "registrada" as const, total: 780_000, prazoDias: 10, em: "2026-12-20" }], cotacaoAvulsaId: "q1" };
+    assert.equal(custoDosAvulsos(r), 300 * 980 + 780_000);
+    assert.equal(itensACotar(r.materiais).length, 1);
+    assert.equal(custoDosAvulsos({ ...r, cotacaoAvulsaId: null }), 300 * 980);
+    assert.equal(custoDosAvulsos({ ...r, materiais: [avulso()] }), 300 * 980, "sem itens a cotar, a cotação avulsa não pesa");
+    assert.equal(entradasDoRascunho(r, catalogo).itensDePreco.find((i) => i.id === ID_MATERIAIS_AVULSOS)?.valor, 300 * 980 + 780_000);
+    assert.ok(!entradasDoRascunho(pronto(), catalogo).itensDePreco.some((i) => i.id === ID_MATERIAIS_AVULSOS));
+  });
+  it("cotação pedida e sem resposta não vale nada", () => {
+    const r = { ...pronto(), materiais: [avulso({ origem: "acotar", unitario: null })], cotacoesAvulsas: [{ id: "q", fornecedor: "X", estado: "aguardando" as const, total: null, prazoDias: null, em: "2026-12-20" }], cotacaoAvulsaId: "q" };
+    assert.equal(custoDosAvulsos(r), 0);
   });
 });

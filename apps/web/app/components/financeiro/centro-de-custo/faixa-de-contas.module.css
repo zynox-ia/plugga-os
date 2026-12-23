@@ -1,0 +1,27 @@
+/* A faixa das abas Entradas e Saídas (Figma 06F "Recebido" 386:375183 e 06G "Contas do projeto" 386:376203): 992 × 118, recuo 20, raio 18,
+   total de 240 px à esquerda e, ao lado, os riscos (24 px) com a legenda (vão de 14). Zalando só no total. */
+
+.faixa { display: flex; align-items: center; gap: 36px; box-sizing: border-box; padding: 20px; border: 1px solid #cadcdb; border-radius: 18px; background: #ffffff; }
+
+.total { display: flex; flex: 0 0 240px; flex-direction: column; gap: 3px; min-width: 0; white-space: nowrap; }
+.total span { color: #596e6e; font-size: 13px; font-weight: 400; line-height: 17.55px; }
+.total strong { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 28px; font-weight: 500; line-height: 33px; }
+.total small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+
+.divisao { display: flex; flex: 1 1 0; flex-direction: column; gap: 14px; min-width: 0; }
+
+.legenda { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 0; padding: 0; list-style: none; }
+.legenda li { display: flex; flex-direction: column; gap: 3px; }
+.rotulo { display: inline-flex; align-items: center; gap: 6px; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; white-space: nowrap; }
+.rotulo i { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; }
+.legenda b { color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; white-space: nowrap; }
+
+@media (max-width: 768px) {
+  .faixa { flex-direction: column; align-items: stretch; gap: 16px; padding: 16px; }
+  .total { flex: none; }
+  .total strong { font-size: 32px; line-height: 37.8px; }
+  .divisao { gap: 16px; }
+  .legenda { flex-direction: column; flex-wrap: nowrap; gap: 8px; }
+  .legenda li { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
+  .rotulo { color: #003333; font-size: 14px; line-height: 18.9px; }
+}

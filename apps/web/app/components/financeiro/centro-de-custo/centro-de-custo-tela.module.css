@@ -1,0 +1,126 @@
+/* Centro de custo (Figma 06A a 06D): cabeçalho, visões e filtros, o cartão da lista (Lista) e o cabeçalho da lista (Cards), vazio e avisos.
+   A faixa do topo, os cards, a lista e o Por cliente têm o CSS deles. Construído do zero a partir do Figma. */
+
+.pagina {
+  --font-general-sans: var(--font-base);
+  --font-articulat: var(--font-base);
+  --font-roobert: var(--font-base);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  color: #003333;
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+.pagina :where(h1, h2, h3, p, button, a, span, strong, small, label, input, b, em, dd, dt) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
+.pagina :where(h1, h2, h3, p) { margin: 0; padding: 0; }
+/* A cor não vale dentro das janelas: cada janela tem as suas (o subtítulo é cinza). */
+.pagina :where(h1, h2, h3, p):not(:where(dialog *)) { color: #003333; }
+.pagina :where(button) { margin: 0; }
+
+/* ---------- Cabeçalho ---------- */
+
+.cabecalho { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; }
+.titulos { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.titulos h1 { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 28px; font-weight: 500; line-height: 33px; }
+.titulos p { color: #596e6e; font-size: 14px; font-weight: 400; line-height: 18.9px; }
+.acoes { display: flex; flex: none; align-items: center; gap: 12px; }
+
+.busca { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 280px; height: 40px; padding: 0 16px; border: 1px solid #ffffff; border-radius: 12px; color: #596e6e; background: rgba(255, 255, 255, 0.62); transition: background-color 140ms ease, border-color 140ms ease; }
+.busca:hover, .busca:focus-within { background: #ffffff; }
+.busca:focus-within { border-color: #cadcdb; }
+.busca:has(input:focus-visible) { outline: 2px solid #007c5f; outline-offset: 2px; }
+.busca input { flex: 1 1 auto; min-width: 0; padding: 0; border: 0; outline: 0; color: #003333; background: transparent; font-size: 14px; font-weight: 400; line-height: 18.9px; text-overflow: ellipsis; }
+.busca input::placeholder { color: #596e6e; opacity: 1; text-overflow: ellipsis; }
+.busca svg { flex: none; }
+
+.primario { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 20px; border: 0; border-radius: 12px; color: #ffffff; background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%); box-shadow: 0 4px 12px rgba(0, 20, 20, 0.1); font-size: 14px; font-weight: 600; line-height: 20px; white-space: nowrap; cursor: pointer; }
+.primario::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(90deg, #003333 0%, #00af88 100%); opacity: 0; transition: opacity 160ms ease; }
+.primario:hover::before { opacity: 1; }
+.primario:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* ---------- Visões e filtros ---------- */
+
+.visoesEFiltros { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; }
+.seletor { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid #ffffff; border-radius: 12px; background: rgba(255, 255, 255, 0.62); }
+.seletor button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 6px 12px; border: 1px solid transparent; border-radius: 8px; color: #596e6e; background: transparent; font-size: 14px; font-weight: 400; line-height: 20px; white-space: nowrap; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
+.seletor button:hover { color: #003333; }
+.seletor button[aria-selected="true"] { border-color: #cadcdb; color: #003333; background: #ffffff; box-shadow: 0 1px 2px rgba(0, 20, 20, 0.06); }
+.filtros { display: flex; align-items: center; gap: 12px; }
+
+.gatilho { display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; height: 40px; padding: 0 12px 0 14px; border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 12px; color: #003333; background: rgba(255, 255, 255, 0.62); font-size: 14px; font-weight: 400; line-height: 20px; white-space: nowrap; cursor: pointer; transition: background-color 140ms ease; }
+.gatilho:hover { background: #ffffff; }
+.gatilho strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
+.gatilho small { color: #596e6e; font-size: 14px; font-weight: 400; }
+.gatilho > svg:last-child { margin-left: auto; color: #003333; }
+.empresaDoFiltro { width: 312px; }
+.ponto { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #00af88; }
+
+.botaoDeIcone { position: relative; display: grid; flex: none; place-items: center; box-sizing: border-box; width: 40px; height: 40px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 12px; color: #003333; background: rgba(255, 255, 255, 0.62); cursor: pointer; transition: background-color 140ms ease; }
+.botaoDeIcone:hover { background: #ffffff; }
+.botaoDeIcone[aria-pressed="true"] { border-color: #b4e4d2; color: #007c5f; background: #d9f2e8; }
+
+.seletor button:focus-visible, .gatilho:focus-visible, .botaoDeIcone:focus-visible, .abas button:focus-visible, .vazio button:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* ---------- Cartão da lista (Lista) e cabeçalho da lista (Cards) ---------- */
+
+.cartao { display: flex; flex-direction: column; border: 1px solid #ffffff; border-radius: 18px; background: rgba(255, 255, 255, 0.62); box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.semCartao { display: flex; flex-direction: column; gap: 16px; }
+.cabecalhoDaLista { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; }
+.cartao .cabecalhoDaLista { padding: 18px 20px 18px 24px; }
+.total h2 { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 18px; font-weight: 500; line-height: 21px; white-space: nowrap; }
+.direita { display: flex; align-items: center; gap: 8px; }
+.abas { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid #cadcdb; border-radius: 12px; background: #eff9f9; }
+.abas button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 6px 12px; border: 1px solid transparent; border-radius: 8px; color: #596e6e; background: transparent; font-size: 14px; font-weight: 400; line-height: 20px; white-space: nowrap; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
+.abas button:hover { color: #003333; }
+.abas button[aria-selected="true"] { border-color: #cadcdb; color: #003333; background: #ffffff; box-shadow: 0 1px 2px rgba(0, 20, 20, 0.06); }
+
+.conteudo { position: relative; transition: opacity 140ms ease; }
+.pagina[aria-busy="true"] .conteudo { opacity: 0.55; }
+.barraDeCarga { position: absolute; top: 0; left: 0; right: 0; z-index: 1; height: 2px; overflow: hidden; border-radius: 2px; pointer-events: none; }
+.barraDeCarga::after { content: ""; display: block; width: 40%; height: 100%; background: linear-gradient(90deg, transparent, #00af88, transparent); animation: carga 1s ease-in-out infinite; }
+@keyframes carga { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+
+/* ---------- Vazio e avisos ---------- */
+
+.vazio { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 56px 24px; border: 1px solid #ffffff; border-radius: 18px; background: rgba(255, 255, 255, 0.62); text-align: center; }
+.cartao .vazio { border: 0; border-top: 1px solid #cadcdb; border-radius: 0; background: none; }
+.vazioIcone { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 4px; border-radius: 13px; color: #007c5f; background: #d9f2e8; }
+.vazio strong { font-size: 16px; font-weight: 600; line-height: 21.6px; }
+.vazio p { max-width: 440px; color: #596e6e; font-size: 14px; line-height: 18.9px; }
+.vazio button { margin-top: 8px; height: 40px; padding: 0 20px; border: 1px solid #cadcdb; border-radius: 12px; color: #003333; background: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer; }
+.aviso { padding: 10px 14px; border-radius: 12px; color: #03654d; background: #edfaf5; font-size: 13px; line-height: 15.6px; }
+.avisoErro { color: #b42318; background: #fdecea; }
+.avisoAlerta { color: #8a5200; background: #fff5e5; }
+
+/* ---------- Celular (Figma 06A a 06D mobile) ---------- */
+
+@media (max-width: 960px) {
+  .cabecalho { flex-direction: column; align-items: stretch; gap: 16px; }
+  .acoes { flex-wrap: nowrap; }
+  .busca { flex: 1 1 0; width: auto; min-width: 0; }
+  .primario { flex: none; }
+  .visoesEFiltros { flex-direction: column; align-items: stretch; gap: 12px; }
+  .seletor { display: flex; }
+  .seletor button { flex: 1 1 0; justify-content: center; padding: 6px 8px; }
+  .seletor button[aria-selected="false"] > span, .abas button[aria-selected="false"] > span { display: none; }
+  .filtros { flex-direction: column; align-items: stretch; gap: 12px; }
+  .empresaDoFiltro { width: auto; }
+  .empresaDoFiltro small { display: none; }
+  .cartao .cabecalhoDaLista { flex-wrap: wrap; padding: 16px; }
+  .cabecalhoDaLista { align-items: center; }
+  .total { flex: 1 1 auto; }
+  .direita { display: contents; }
+  .abas { display: flex; flex: 1 1 100%; order: 3; }
+  .abas button { flex: 1 1 0; justify-content: center; padding: 6px 8px; }
+  .botaoDaSelecao { order: 2; margin-left: auto; }
+  .semCartao .cabecalhoDaLista { flex-wrap: wrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .busca, .seletor button, .gatilho, .botaoDeIcone, .abas button, .primario::before, .conteudo { transition: none; }
+  .barraDeCarga::after { animation: none; }
+}

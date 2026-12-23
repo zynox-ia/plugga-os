@@ -78,7 +78,7 @@ describe("lerErro", () => {
       codigo: "REQUISICAO_INVALIDA",
       mensagem: "Escolha como continuar.",
       candidatos: [
-        { id: "00000000-0000-4000-8000-000000000001", name: "Cliente existente", personType: "pj", matchedOn: ["email"] },
+        { id: "00000000-0000-4000-8000-000000000001", name: "Cliente existente", personType: "pj", matchedOn: ["email"], city: "Manaus", state: "AM", active: true },
         { id: "invalido", name: "Ignorado" },
       ],
     }, "padrão");

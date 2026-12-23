@@ -14,7 +14,7 @@ import {
   type TipoDeOrdemDeServico,
 } from "@plugga/shared";
 
-import { hojeEmManaus } from "./compras.ts";
+import { diaDaPessoa, FUSO_DA_OPERACAO, horaDaPessoa, relogioNoFuso } from "./fuso.ts";
 
 /**
  * Ordens de serviço da Engenharia (PLU-345): filtros pelo endereço, rótulos e
@@ -195,12 +195,6 @@ const dataDoDia = (dia: string) => new Date(`${dia.slice(0, 10)}T00:00:00Z`);
 /** Dias de `de` até `ate` (AAAA-MM-DD); negativo quando `ate` vem antes. */
 export const diasEntre = (de: string, ate: string): number => Math.round((dataDoDia(ate).getTime() - dataDoDia(de).getTime()) / UM_DIA);
 
-/** "08:00" do instante ISO, no relógio de Manaus (UTC−4, sem horário de verão). */
-export function horarioEmManaus(iso: string): string {
-  const d = new Date(new Date(iso).getTime() - 4 * 60 * 60 * 1000);
-  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
-}
-
 /** "Hoje", "Amanhã", "ter 24 nov" (nos próximos 6 dias) ou "20 nov". */
 export function diaDaAgenda(dia: string, hoje: string): string {
   const distancia = diasEntre(hoje, dia);
@@ -234,12 +228,12 @@ export function agendaDaOrdem(
     if (o.atrasada) return { dia: "Sem data", detalhe: `prazo ${prazo} · ${textoDoAtraso(o.prazo, hoje)}`, tom: "atraso" };
     return { dia: "Sem data", detalhe: `prazo ${prazo.toLowerCase()}`, tom: null };
   }
-  const dia = hojeEmManaus(new Date(o.agendadaPara));
+  const dia = diaDaPessoa(o.agendadaPara);
   const rotulo = diaDaAgenda(dia, hoje);
   if (o.atrasada) return { dia: rotulo, detalhe: textoDoAtraso(dia < o.prazo ? dia : o.prazo, hoje), tom: "atraso" };
   if (o.situacao === "adiada") return { dia: rotulo, detalhe: "nova data", tom: "aviso" };
   if (o.situacao === "concluida" || o.situacao === "cancelada") return { dia: rotulo, detalhe: null, tom: null };
-  return { dia: rotulo, detalhe: horarioEmManaus(o.agendadaPara), tom: null };
+  return { dia: rotulo, detalhe: horaDaPessoa(o.agendadaPara), tom: null };
 }
 
 /** "Igor Nascimento" → "Igor". */
@@ -300,7 +294,14 @@ export const HORARIOS_DE_AGENDAMENTO: readonly string[] = Array.from({ length: 2
 });
 
 /** "14:30" de agora em Manaus. */
-export const agoraEmManaus = (agora: Date = new Date()): string => horarioEmManaus(agora.toISOString());
+export const agoraEmManaus = (agora: Date = new Date()): string => relogioNoFuso(agora, FUSO_DA_OPERACAO).slice(11);
+
+/** A API escreve o horário do evento em Manaus; aqui ele passa para o relógio da pessoa. */
+export function descricaoNoFusoDaPessoa(evento: { descricao: string; agendadaPara?: string | null }): string {
+  if (!evento.agendadaPara) return evento.descricao;
+  const texto = (fuso?: string) => { const r = relogioNoFuso(new Date(evento.agendadaPara!), fuso); return `${r.slice(8, 10)}/${r.slice(5, 7)} às ${r.slice(11)}`; };
+  return evento.descricao.replace(texto(FUSO_DA_OPERACAO), texto());
+}
 
 /** Confere o agendamento antes de enviar: técnico, data e horário obrigatórios, nada no passado (a API confere de novo). */
 export function problemasDoAgendamento(a: { tecnicoId: string; data: string; horario: string }, hoje: string, agora: string): Record<"tecnicoId" | "data" | "horario", string | undefined> {
@@ -328,11 +329,11 @@ export function rotuloDoDia(dia: string, hoje: string): string {
   return `${DIAS_DA_SEMANA[d.getUTCDay()]} ${d.getUTCDate()} ${MESES[d.getUTCMonth()]}`;
 }
 
-/** Os eventos da O.S. agrupados pelo dia de Manaus, do mais novo para o mais antigo. */
+/** Os eventos da O.S. agrupados pelo dia da pessoa, do mais novo para o mais antigo. */
 export function eventosPorDia<T extends { em: string }>(eventos: readonly T[], hoje: string): { dia: string; rotulo: string; itens: T[] }[] {
   const grupos = new Map<string, T[]>();
   for (const e of [...eventos].sort((a, b) => b.em.localeCompare(a.em))) {
-    const dia = hojeEmManaus(new Date(e.em));
+    const dia = diaDaPessoa(e.em);
     grupos.set(dia, [...(grupos.get(dia) ?? []), e]);
   }
   return [...grupos].map(([dia, itens]) => ({ dia, rotulo: rotuloDoDia(dia, hoje), itens }));
@@ -341,8 +342,8 @@ export function eventosPorDia<T extends { em: string }>(eventos: readonly T[], h
 /** O dia e a hora da agenda no topo da ficha: "hoje, 08:00", "sex 20 nov, 08:30" ou "Sem data". */
 export function quandoNaFicha(agendadaPara: string | null, hoje: string): string {
   if (!agendadaPara) return "Sem data";
-  const dia = diaDaAgenda(hojeEmManaus(new Date(agendadaPara)), hoje);
-  return `${dia === "Hoje" || dia === "Amanhã" ? dia.toLowerCase() : dia}, ${horarioEmManaus(agendadaPara)}`;
+  const dia = diaDaAgenda(diaDaPessoa(agendadaPara), hoje);
+  return `${dia === "Hoje" || dia === "Amanhã" ? dia.toLowerCase() : dia}, ${horaDaPessoa(agendadaPara)}`;
 }
 
 /** Caminho de download que o navegador abre: a API devolve o caminho dela, sem /api. */

@@ -1,0 +1,143 @@
+/* ==========================================================================
+   Financeiro · Relatórios — as folhas do relatório completo (Figma 07P Apresentação 1123 × 794 e 07Q A4 em pé 794 × 1123, em pixels a 96 dpi).
+   As folhas são desenhadas neste tamanho e a tela as reduz com `transform`: o desenho é o mesmo do PDF. Syne 600/400; Zalando só em número em destaque.
+   ========================================================================== */
+
+.folha { position: relative; display: flex; flex-direction: column; width: 1123px; height: 794px; padding: 48px 60px 34px; overflow: hidden; color: #003333; background: #ffffff; font-family: var(--font-base), sans-serif; font-synthesis: none; text-align: left; }
+.folha[data-formato="a4"] { width: 794px; height: 1123px; padding: 48px 48px 34px; }
+.folha :where(h1, h2, h3, p, dl, dd, ul, ol, table) { margin: 0; padding: 0; color: inherit; }
+.folha :where(ul, ol) { list-style: none; }
+.logo { display: block; width: auto; height: 26px; }
+
+.cabecalho { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 22px; }
+.cabecalho h2 { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 30px; font-weight: 500; line-height: 36px; }
+.cabecalho p { margin-top: 2px; color: #596e6e; font-size: 13px; line-height: 17px; }
+.cabecalho .logo { height: 24px; margin-top: 4px; }
+
+.rodape { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 12px; border-top: 1px solid #cadcdb; color: #596e6e; font-size: 11px; line-height: 14px; }
+.rodape b { color: #003333; font-weight: 600; }
+
+.vazio { color: #596e6e; font-size: 13px; line-height: 18px; }
+.aviso { margin-top: 12px; color: #596e6e; font-size: 12px; line-height: 16px; }
+
+/* ---------- Faixas e cartões ---------- */
+
+.faixa { padding: 22px 30px; border-radius: 22px; background: #eff9f9; }
+.faixa span { display: block; color: #596e6e; font-size: 12px; line-height: 16px; }
+.faixa strong { display: block; font-family: var(--font-display), var(--font-base), sans-serif; font-weight: 500; white-space: nowrap; }
+.faixa strong[data-negativo="true"] { color: #b42318; }
+
+.faixaDoResumo { display: flex; align-items: center; gap: 24px; }
+.faixaPrincipal strong { margin-top: 2px; font-size: 46px; line-height: 52px; }
+.frase { flex: 1 1 0; min-width: 136px; max-width: 250px; color: #003333; font-size: 13px; line-height: 18px; }
+.faixaNumero { margin-left: auto; }
+.faixaNumero + .faixaNumero { margin-left: 8px; }
+.faixaNumero strong { margin-top: 2px; font-size: 26px; line-height: 32px; }
+
+.soNoA4 { display: none; }
+.folha[data-formato="a4"] .faixaDoResumo { display: grid; grid-template-columns: repeat(3, 1fr); align-items: start; gap: 18px 24px; }
+.folha[data-formato="a4"] .faixaDoResumo .faixaPrincipal { grid-column: span 2; }
+.folha[data-formato="a4"] .faixaDoResumo .frase { max-width: none; }
+.folha[data-formato="a4"] .faixaDoResumo .faixaNumero { margin-left: 0; padding-top: 14px; border-top: 1px solid #cadcdb; }
+.folha[data-formato="a4"] .faixaDoResumo .soNoA4 { display: block; }
+.fluxo { margin-top: 26px; }
+.titulosDoFluxo { display: flex; justify-content: space-between; margin-bottom: 14px; }
+.titulosDoFluxo h3,
+.cartao h3 { font-size: 14px; font-weight: 600; line-height: 19px; }
+
+.duplo { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 18px; }
+.folha[data-formato="a4"] .primeiro { grid-template-columns: 1fr; }
+.cartao { padding: 20px 24px; border: 1px solid #cadcdb; border-radius: 22px; }
+.cartao h3 { margin-bottom: 14px; }
+
+.faixaDoLado strong { margin-top: 2px; font-size: 40px; line-height: 46px; }
+.empilhada { display: flex; gap: 3px; height: 12px; margin-top: 16px; }
+.empilhada i { flex-basis: 0; min-width: 6px; border-radius: 6px; }
+.situacoes { display: flex; gap: 28px; margin: 14px 0 0; }
+.situacoes dt { display: inline-flex; align-items: center; gap: 6px; color: #596e6e; font-size: 11px; line-height: 14px; }
+.situacoes dt i { width: 7px; height: 7px; border-radius: 50%; }
+.situacoes dd { margin-top: 2px; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 16px; font-weight: 500; line-height: 20px; }
+
+.anelDaFolha { display: flex; align-items: center; gap: 28px; }
+.anelDaFolha > div { --total-do-arco: 14px; flex: 0 0 210px; }
+.anelDaFolha p { color: #596e6e; font-size: 12px; line-height: 17px; }
+.anelDaFolha p strong { display: block; color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 40px; font-weight: 500; line-height: 46px; }
+
+.partes { display: flex; flex-direction: column; gap: 14px; }
+.partes li > div { display: flex; align-items: baseline; gap: 10px; }
+.partes span { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.partes em { color: #596e6e; font-size: 11px; font-style: normal; }
+.partes b { min-width: 76px; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 13px; font-weight: 500; text-align: right; }
+.trilho { display: block; height: 6px; margin-top: 5px; border-radius: 3px; background: #eaf6f5; overflow: hidden; }
+.trilho > span { display: block; height: 100%; border-radius: 3px; }
+
+.maiores { display: flex; flex-direction: column; }
+.maiores li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid #e3eeee; }
+.maiores li:first-child { border-top: 0; padding-top: 0; }
+.maiores li > span { color: #596e6e; font-size: 11px; }
+.maiores strong { display: block; overflow: hidden; font-size: 12.5px; font-weight: 600; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.maiores small { display: block; color: #596e6e; font-size: 11px; line-height: 14px; }
+.maiores b { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 13px; font-weight: 500; }
+
+/* ---------- O que falta receber e pagar ---------- */
+
+.cartaoPendente { padding: 20px 24px; border: 1px solid #cadcdb; border-radius: 22px; background: #f6fbfb; }
+.totalPendente { display: flex; align-items: center; gap: 12px; }
+.totalPendente > div > span { display: block; color: #596e6e; font-size: 12px; line-height: 16px; }
+.totalPendente strong { display: block; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 32px; font-weight: 500; line-height: 38px; }
+.iconePendente { display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; border-radius: 12px; color: #007c5f; background: #d9f2e8; }
+.iconePendente[data-lado="pagar"] { color: #3f7f7f; background: #e4f1f0; }
+.pendentes { margin-top: 14px; }
+.pendentes li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid #e3eeee; }
+.pendentes strong { display: block; overflow: hidden; font-size: 12.5px; font-weight: 600; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; max-width: 330px; }
+.pendentes small { display: block; color: #596e6e; font-size: 11px; line-height: 14px; }
+.pendentes small[data-vencido="true"] { color: #b42318; }
+.pendentes b { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 14px; font-weight: 500; white-space: nowrap; }
+
+.fechamento { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-top: 18px; }
+.fechamento strong { margin-top: 2px; font-size: 30px; line-height: 36px; }
+.previsto strong { color: #007c5f; }
+.previsto strong[data-negativo="true"] { color: #b42318; }
+
+/* ---------- Lançamentos ---------- */
+
+.tabela { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; line-height: 16px; }
+.tabela th { padding: 0 0 10px; border-bottom: 1px solid #cadcdb; color: #596e6e; font-size: 11px; font-weight: 400; text-align: left; }
+.tabela td { height: 36px; padding: 0; overflow: hidden; border-bottom: 1px solid #e3eeee; text-overflow: ellipsis; white-space: nowrap; }
+.tabela td strong { font-weight: 600; }
+.tabela td[data-vencida="true"] { color: #b42318; }
+.tabela .direita { text-align: right; }
+.tabela td.direita { font-weight: 600; }
+.tabela th:nth-child(1) { width: 8%; }
+.tabela th:nth-child(2) { width: 34%; }
+.tabela th:nth-child(3) { width: 20%; }
+.tabela th:nth-child(4) { width: 10%; }
+.tabela th:nth-child(5) { width: 12%; }
+.tabela th:nth-child(6) { width: 16%; }
+.folha[data-formato="a4"] .tabela th:nth-child(1) { width: 9%; }
+.folha[data-formato="a4"] .tabela th:nth-child(2) { width: 33%; }
+.folha[data-formato="a4"] .tabela th:nth-child(3) { width: 28%; }
+.folha[data-formato="a4"] .tabela th:nth-child(4) { width: 14%; }
+.folha[data-formato="a4"] .tabela th:nth-child(5) { width: 16%; }
+
+/* ---------- Capa ---------- */
+
+.capa { padding: 56px 60px 56px; color: #ffffff; background: linear-gradient(100deg, #0b4040 0%, #00cc9c 100%); isolation: isolate; }
+.capa::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1040' height='240' viewBox='0 0 1040 240' fill='none'%3E%3Cg stroke='%23fff' stroke-opacity='.16' stroke-width='1'%3E%3Cpath d='M-80 210 C 140 60, 330 300, 560 150 S 900 -20, 1160 70'/%3E%3Cpath d='M-80 215 C 140 65, 330 305, 560 155 S 900 -15, 1160 75'/%3E%3Cpath d='M-80 220 C 140 70, 330 310, 560 160 S 900 -10, 1160 80'/%3E%3Cpath d='M-80 225 C 140 75, 330 315, 560 165 S 900 -5, 1160 85'/%3E%3Cpath d='M-80 230 C 140 80, 330 320, 560 170 S 900 0, 1160 90'/%3E%3Cpath d='M-80 235 C 140 85, 330 325, 560 175 S 900 5, 1160 95'/%3E%3Cpath d='M-80 240 C 140 90, 330 330, 560 180 S 900 10, 1160 100'/%3E%3Cpath d='M-80 245 C 140 95, 330 335, 560 185 S 900 15, 1160 105'/%3E%3Cpath d='M-80 250 C 140 100, 330 340, 560 190 S 900 20, 1160 110'/%3E%3Cpath d='M-80 255 C 140 105, 330 345, 560 195 S 900 25, 1160 115'/%3E%3Cpath d='M-80 260 C 140 110, 330 350, 560 200 S 900 30, 1160 120'/%3E%3Cpath d='M-80 265 C 140 115, 330 355, 560 205 S 900 35, 1160 125'/%3E%3Cpath d='M-80 270 C 140 120, 330 360, 560 210 S 900 40, 1160 130'/%3E%3Cpath d='M-80 275 C 140 125, 330 365, 560 215 S 900 45, 1160 135'/%3E%3Cpath d='M-60 -10 C 120 130, 300 -40, 470 90'/%3E%3Cpath d='M-60 -5 C 120 135, 300 -35, 470 95'/%3E%3Cpath d='M-60 0 C 120 140, 300 -30, 470 100'/%3E%3Cpath d='M-60 5 C 120 145, 300 -25, 470 105'/%3E%3Cpath d='M-60 10 C 120 150, 300 -20, 470 110'/%3E%3Cpath d='M-60 15 C 120 155, 300 -15, 470 115'/%3E%3Cpath d='M-60 20 C 120 160, 300 -10, 470 120'/%3E%3Cpath d='M-60 25 C 120 165, 300 -5, 470 125'/%3E%3Cpath d='M-60 30 C 120 170, 300 0, 470 130'/%3E%3Cpath d='M-60 35 C 120 175, 300 5, 470 135'/%3E%3Cpath d='M-60 40 C 120 180, 300 10, 470 140'/%3E%3Cpath d='M-60 45 C 120 185, 300 15, 470 145'/%3E%3C/g%3E%3Ccircle cx='860' cy='170' r='240' stroke='%23fff' stroke-opacity='.08' stroke-width='36'/%3E%3C/svg%3E") center / cover no-repeat; pointer-events: none; }
+.topoDaCapa { display: flex; align-items: center; justify-content: space-between; }
+.topoDaCapa .logo { height: 34px; }
+.topoDaCapa > span { font-size: 15px; opacity: 0.92; }
+.tituloDaCapa { margin-top: auto; margin-bottom: auto; padding-top: 70px; }
+.tituloDaCapa p { font-size: 20px; line-height: 26px; opacity: 0.92; }
+.tituloDaCapa h1 { max-width: 760px; margin: 14px 0 28px; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 70px; font-weight: 500; line-height: 78px; }
+.dadosDaCapa { display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: 15px; line-height: 20px; }
+.dadosDaCapa li { display: inline-flex; align-items: center; gap: 8px; }
+.numerosDaCapa { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 20px; margin: 0; padding: 28px 34px; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 22px; background: rgba(255, 255, 255, 0.14); }
+.numerosDaCapa dt { font-size: 14px; line-height: 18px; opacity: 0.88; }
+.numerosDaCapa dd { margin-top: 4px; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 32px; font-weight: 500; line-height: 38px; white-space: nowrap; }
+.numerosDaCapa dd[data-negativo="true"] { color: #ffd9d4; }
+.capa[data-formato="a4"] { padding: 48px 48px 48px; }
+.capa[data-formato="a4"] .tituloDaCapa h1 { max-width: 560px; font-size: 62px; line-height: 70px; }
+.capa[data-formato="a4"] .numerosDaCapa { grid-template-columns: repeat(3, auto); row-gap: 22px; }
+.capa[data-formato="a4"] .principalDaCapa { grid-column: 1 / -1; }
+.capa[data-formato="a4"] .principalDaCapa dd { font-size: 50px; line-height: 56px; }

@@ -1,0 +1,254 @@
+/* ==========================================================================
+   CRM / 03B · Perfil (desktop 208:48803 · mobile 208:48978) e Editar perfil
+   (desktop 321:293731 · mobile 321:293957). Arquivo Plugga OS — Design.
+   ========================================================================== */
+
+.perfil {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: #003333;
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+}
+
+.perfil :where(h3, h4, p, dl, dd, dt) { margin: 0; padding: 0; }
+
+/* ---------- Cabeçalho do perfil ---------- */
+
+.cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 38px;
+}
+
+.cabecalho h3 { color: #003333; font-size: 16px; font-weight: 600; line-height: 19.4px; }
+.cabecalho p { margin-top: 2px; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 15.7px; }
+.cabecalhoTexto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cabecalhoTexto p { margin: 0; }
+
+.whatsapp {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 12px;
+  color: #ffffff;
+  background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%);
+  box-shadow: 0 4px 12px rgba(0, 20, 20, 0.1);
+  font: 600 14px/20px var(--font-base), sans-serif;
+  font-synthesis: none;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.whatsapp::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #003333 0%, #00af88 100%);
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.whatsapp:hover::before { opacity: 1; }
+.whatsapp:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.whatsapp svg { flex: 0 0 16px; width: 16px; height: 16px; }
+
+/* ---------- Seções ---------- */
+
+.grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+
+.secao {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border: 1px solid #cadcdb;
+  border-radius: 16px;
+}
+
+.secao h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #003333;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 15.7px;
+}
+
+.secao h4 svg { flex: 0 0 16px; }
+
+.opcional {
+  padding: 1px 8px;
+  border-radius: 7.5px;
+  color: #596e6e;
+  background: #eff9f9;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 13.3px;
+}
+
+.dados { display: flex; flex-direction: column; gap: 12px; }
+.linha { display: grid; gap: 16px; min-width: 0; }
+.identificacao { grid-template-columns: 258fr 180fr; }
+.canais { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.dado { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+
+.dado dt { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.5px; }
+
+.dado dd {
+  min-width: 0;
+  color: #003333;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 16.9px;
+  overflow-wrap: anywhere;
+}
+
+.dado a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 16.9px;
+  line-height: 16.9px;
+  color: #007c5f;
+  text-decoration: none;
+}
+
+.dado a:hover { text-decoration: underline; }
+.dado a:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; border-radius: 4px; }
+.dado a svg { flex: 0 0 13px; }
+.ausente { color: #8ea3a3; font-weight: 400; }
+
+/* Endereço: dados à esquerda, mapa à direita */
+
+.enderecoCorpo { display: flex; gap: 16px; min-width: 0; }
+
+.enderecoDados {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: 218fr 284fr;
+  align-content: start;
+  gap: 12px 0;
+  min-width: 0;
+}
+
+.soMobile { display: none; }
+
+.mapa {
+  position: relative;
+  flex: 0 0 440px;
+  height: 150px;
+  border-radius: 12px;
+  background: #eff9f9;
+  overflow: hidden;
+}
+
+.mapa iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
+.mapaVazio {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  padding: 16px;
+  color: #596e6e;
+  font-size: 12px;
+  line-height: 14.5px;
+  text-align: center;
+}
+
+.abrirNoMapa {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  color: #007c5f;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 20, 20, 0.14);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 13.8px;
+  text-decoration: none;
+  transition: background-color 160ms ease;
+}
+
+.abrirNoMapa:hover { background: #eff9f9; }
+.abrirNoMapa:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* Qualificação */
+
+.qualificacao { flex-direction: row; align-items: stretch; gap: 16px; }
+.qualificacaoPrincipal { display: flex; flex: 459 1 0; flex-direction: column; gap: 12px; min-width: 0; }
+
+.observacoes {
+  display: flex;
+  flex: 483 1 0;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: #eff9f9;
+}
+
+.observacoes dt { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.5px; }
+.observacoes dd { color: #003333; font-size: 13px; font-weight: 400; line-height: 15.7px; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+/* ---------- Edição ---------- */
+
+.campos { display: grid; gap: 14px; min-width: 0; }
+.camposIdentificacao { grid-template-columns: 256fr 196fr 248fr 216fr; }
+.camposCanais { grid-template-columns: 204fr 204fr 255fr 253fr; }
+.camposEndereco1 { grid-template-columns: 191fr 478fr 261fr; }
+.camposEndereco2 { grid-template-columns: 373fr 373fr 184fr; }
+.camposQualificacao { grid-template-columns: 411fr 533fr; align-items: start; }
+
+.secaoEdicao { gap: 14px; }
+
+/* ---------- Mobile (208:48978 / 321:293957) ---------- */
+
+@media (max-width: 768px) {
+  .perfil { gap: 14px; }
+  .cabecalho { flex-direction: column; align-items: stretch; gap: 14px; }
+  .whatsapp { width: 100%; }
+  .grade { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+
+  .identificacao { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .canais { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+  .canais .largo { grid-column: 1 / -1; }
+
+  .enderecoCorpo { flex-direction: column; }
+  .enderecoDados { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+  .enderecoDados .rua { order: -1; grid-column: 1 / -1; }
+  .soDesktop { display: none; }
+  .soMobile { display: flex; }
+  .mapa { flex: 0 0 auto; width: 100%; height: 130px; }
+
+  .qualificacao { flex-direction: column; }
+
+  .campos { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .camposCanais, .camposEndereco2 { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,0 +1,530 @@
+/* Casco dos pop-ups do processo Solar — Figma 245:116635 (CRM / 01 · Pipelines). Medidas lidas no Pop-up · Atendimento inicial (319:267831). */
+
+.modal:global(.modal) {
+  /* Centraliza o conjunto incluindo a metade do ícone acima da caixa. */
+  inset: 30px 0 0;
+  margin: auto;
+  /* Tudo é Syne; as variáveis legadas do globals (General Sans/Articulat) apontam para ela aqui dentro. */
+  --font-general-sans: var(--font-base);
+  --font-articulat: var(--font-base);
+  --font-roobert: var(--font-base);
+  width: min(440px, calc(100vw - 48px));
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  color: #003333;
+  background: #ffffff;
+  box-shadow: 0 32px 40px rgba(0, 20, 20, 0.3);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+  overflow: visible;
+}
+
+.modal:global(.modal)::backdrop {
+  /* Figma 245:118853: o mesmo véu dos pop-ups de confirmação. */
+  background: rgba(0, 51, 51, 0.32);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.modal > :global(.modal-conteudo) {
+  max-height: none;
+  overflow: visible;
+}
+
+.corpo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-height: calc(100dvh - 60px);
+  padding: 48px 24px 24px;
+}
+
+.corpo :where(h2, p, label, strong, span, button, input) {
+  font-family: var(--font-base), sans-serif;
+  letter-spacing: normal;
+}
+
+.icone {
+  position: absolute;
+  top: -30px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border: 4px solid #ffffff;
+  border-radius: 50%;
+  color: #007c5f;
+  background: #e0f6f1;
+  box-shadow: 0 10px 24px rgba(0, 20, 20, 0.18);
+  transform: translateX(-50%);
+}
+
+.corpo[data-tom="aviso"] .icone { color: #c77700; background: #fff5e5; }
+
+.fechar {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 10px;
+  color: #003333;
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.fechar:hover { background: #eff9f9; }
+
+.mensagem {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.mensagem[data-folgada] { gap: 12px; }
+
+.mensagem h2 {
+  margin: 0;
+  color: #003333;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.mensagem p {
+  margin: 0;
+  color: #596e6e;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 19.6px;
+  /* As descrições do Figma têm a quebra de linha desenhada: o "\n" do texto é respeitado. */
+  white-space: pre-line;
+}
+
+/* O miolo rola sozinho quando a janela é baixa; o ícone e as ações ficam fixos. */
+.miolo {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 0;
+  margin: -4px;
+  padding: 4px;
+  overflow-y: auto;
+}
+
+/* Indicação de rolagem (Figma 319:284071): esmaece os últimos 28 px enquanto houver conteúdo abaixo. */
+.miolo[data-mais] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+}
+
+/* ---------- Ações ---------- */
+
+.acoes {
+  display: flex;
+  flex: none;
+  gap: 10px;
+}
+
+.secundario,
+.principal {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 160ms ease, background-color 140ms ease, box-shadow 160ms ease;
+}
+
+.secundario[data-variacao="rosa"] { border: 1px solid #f6c9c4; color: #b42318; background: #fdecea; }
+.secundario[data-variacao="rosa"]:hover:not(:disabled) { background: #fbdcd8; }
+.secundario[data-variacao="branco"] { border: 1px solid #cadcdb; color: #003333; background: #ffffff; }
+.secundario[data-variacao="branco"]:hover:not(:disabled) { background: #eff9f9; }
+
+.principal {
+  border: 0;
+  color: #ffffff;
+  background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%);
+  box-shadow: 0 4px 12px rgba(0, 20, 20, 0.1);
+}
+
+.principal { text-decoration: none; }
+.principal svg { flex: none; }
+.principal:hover:not(:disabled) { background: linear-gradient(90deg, #003333 0%, #00af88 100%); }
+
+.principal:disabled,
+.secundario:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.fechar:focus-visible,
+.secundario:focus-visible,
+.principal:focus-visible,
+.remover:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+.fechar:focus:not(:focus-visible),
+.secundario:focus:not(:focus-visible),
+.principal:focus:not(:focus-visible) { outline: 0; }
+
+/* ---------- Selo (Plugga/Selo 191:25458) ---------- */
+
+.selo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.selo[data-tom="verde"] { color: #03654d; background: #edfaf5; }
+.selo[data-tom="ambar"] { color: #9a5b00; background: #fff1db; }
+.selo[data-tom="vermelho"] { color: #b42318; background: #fdecea; }
+.selo[data-tom="neutro"] { color: #465a5a; background: #dfefef; }
+
+/* ---------- Lista ---------- */
+
+.lista {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #cadcdb;
+  border-radius: 16px;
+  background: #f7fbfb;
+}
+
+.linha {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.linha + .linha { border-top: 1px solid #cadcdb; }
+
+.linhaEscolha {
+  width: 100%;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.linhaEscolha { border-top: 1px solid #cadcdb; }
+.lista > .linhaEscolha:first-child { border-top: 0; }
+.linhaEscolha:hover { background: #eff9f9; }
+.linhaEscolha:focus-visible { outline: 2px solid #007c5f; outline-offset: -2px; }
+
+.textoDaLinha {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.textoDaLinha strong,
+.textoDaLinha span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.textoDaLinha strong { color: #003333; font-size: 14px; font-weight: 600; line-height: 16.8px; }
+.textoDaLinha span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+
+/* O "×" de uma linha removível ocupa o lugar do selo ao passar o mouse ou focar; em toque fica sempre visível. */
+.remover {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: #596e6e;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+
+.remover:hover { color: #b42318; background: #fdecea; }
+.linha:hover .remover,
+.linha:focus-within .remover { opacity: 1; }
+.linha[data-removivel]:hover .selo,
+.linha[data-removivel]:focus-within .selo { visibility: hidden; }
+
+@media (hover: none) {
+  .remover { position: static; opacity: 1; transform: none; }
+  .linha[data-removivel]:hover .selo,
+  .linha[data-removivel]:focus-within .selo { visibility: visible; }
+}
+
+/* ---------- Anexo ---------- */
+
+.anexo {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 8px;
+  border: 1px dashed #cadcdb;
+  border-radius: 12px;
+  background: #eff9f9;
+  cursor: pointer;
+  text-align: center;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.anexo:hover:not([data-desabilitado]) { border-color: #00af88; background: #e3f5f3; }
+.anexo[data-desabilitado] { opacity: 0.55; cursor: not-allowed; }
+
+.anexo input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.anexo:has(input:focus-visible) { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.anexoAcao {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  color: #007c5f;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 15.6px;
+}
+
+.anexoDetalhe {
+  max-width: 100%;
+  color: #596e6e;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.4px;
+  overflow-wrap: anywhere;
+}
+
+.anexoGrande {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 16px;
+  border: 1.5px dashed #00af88;
+  border-radius: 16px;
+  background: #e9f7f2;
+  cursor: pointer;
+  text-align: center;
+  transition: background-color 160ms ease;
+}
+
+@media (max-width: 768px) { .anexoGrande { padding-inline: 8px; } }
+.anexoGrande:hover:not([data-desabilitado]) { background: #def2ea; }
+.anexoGrande[data-desabilitado] { opacity: 0.55; cursor: not-allowed; }
+.anexoGrande input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.anexoGrande:has(input:focus-visible) { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.anexoGrandeIcone {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: #ffffff;
+  background: #007c5f;
+}
+
+.anexoGrandeTitulo { max-width: 100%; color: #003333; font-size: 15px; font-weight: 600; line-height: 18px; overflow-wrap: anywhere; }
+
+button.anexo { width: 100%; font-family: inherit; color: inherit; }
+.anexoTitulo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Detalhe digitável da linha: parece o texto 12/14,4 #596E6E e só mostra moldura no foco do teclado. */
+.detalheEditavel {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  outline: 0;
+  color: #596e6e;
+  background: transparent;
+  font: 400 12px/14.4px var(--font-base), sans-serif;
+  text-overflow: ellipsis;
+}
+
+.detalheEditavel::placeholder { color: #8ca6a6; opacity: 1; }
+.detalheEditavel:focus-visible { outline: 2px solid #007c5f; outline-offset: 3px; }
+
+/* ---------- Erro ---------- */
+
+.erro {
+  flex: none;
+  margin: 0;
+  color: #b42318;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.aviso {
+  flex: none;
+  margin: 0;
+  color: #596e6e;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+/* ---------- Cartão de valor ---------- */
+
+.cartaoDeValor {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 20px 20px 16px;
+  border-radius: 18px;
+  color: #ffffff;
+  background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%);
+  box-shadow: 0 4px 12px rgba(0, 20, 20, 0.1);
+}
+
+.cartaoRotulo { color: rgba(255, 255, 255, 0.8); font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.cartaoValor { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 32px; font-weight: 600; line-height: 38.4px; }
+.cartaoDivisor { align-self: stretch; height: 1px; margin-top: 4px; background: rgba(255, 255, 255, 0.2); }
+
+.cartaoDetalhes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 6px 0 0;
+  list-style: none;
+}
+
+.cartaoDetalhes li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 15.6px;
+}
+
+.cartaoDetalhes svg { color: rgba(255, 255, 255, 0.85); }
+
+/* ---------- Confete ---------- */
+
+.confete { position: absolute; top: 50%; left: 50%; z-index: 2; width: 0; height: 0; pointer-events: none; }
+
+.confete span {
+  position: absolute;
+  top: -560px;
+  left: var(--x);
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: confete-cai 2600ms cubic-bezier(0.2, 0.6, 0.4, 1) forwards;
+}
+
+.confete span[data-formato="1"] { width: 8px; height: 8px; border-radius: 50%; }
+.confete span[data-formato="2"] { width: 18px; height: 7px; }
+.confete span[data-cor="0"] { background: #00af88; }
+.confete span[data-cor="1"] { background: #00cc9c; }
+.confete span[data-cor="2"] { background: #0b4040; }
+.confete span[data-cor="3"] { background: #ffffff; }
+.confete span[data-cor="4"] { background: #f6c9c4; }
+.confete span[data-cor="5"] { background: #fff1db; }
+
+@keyframes confete-cai {
+  0% { opacity: 1; transform: translateY(0) rotate(0); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(1150px) rotate(var(--giro)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confete { display: none; }
+}
+
+/* ---------- Mobile (342 px) ---------- */
+
+@media (max-width: 768px) {
+  .modal:global(.modal) { width: min(342px, calc(100vw - 48px)); }
+  .corpo { max-height: calc(100dvh - 120px); }
+  .acoes { flex-direction: column-reverse; }
+  .secundario,
+  .principal { flex: 0 0 40px; width: 100%; }
+}
+
+/* ---------- Formulário e grade ---------- */
+
+.formulario { display: contents; }
+
+.grade {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 12px;
+  flex: none;
+}
+
+@media (max-width: 768px) {
+  .grade { grid-template-columns: minmax(0, 1fr); }
+  .grade[data-mobile="par"], .grade[data-mobile="par-final"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grade[data-mobile="par-final"] > :nth-child(-n+2) { grid-column: 1 / -1; }
+}

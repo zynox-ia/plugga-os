@@ -31,10 +31,13 @@ it("edição exige CAS e não aceita concluir, trocar alvo ou enviar patch vazio
   assert.deepEqual(updateActivityRequestSchema.parse({ version: 2, status: "doing" }), { version: 2, status: "doing" });
 });
 
-it("conclusão exige relato/rodada/versão e valida a próxima ação completa", () => {
+it("conclusão exige rodada/versão, o relato é opcional e a próxima ação é validada por inteiro", () => {
   const done = { version: 2, roundId: id(5), outcome: { summary: "Contato confirmou interesse" } };
   assert.deepEqual(completeActivityRequestSchema.parse(done).outcome.documentIds, []);
-  for (const changes of [{ version: 0 }, { outcome: { summary: "  " } }, { nextAction: { title: "Amanhã" } }, { outcome: { summary: "OK", documentIds: [id(9), id(9)] } }]) {
+  for (const outcome of [{}, { summary: "  " }]) {
+    assert.equal(completeActivityRequestSchema.parse({ ...done, outcome }).outcome.summary, "");
+  }
+  for (const changes of [{ version: 0 }, { nextAction: { title: "Amanhã" } }, { outcome: { summary: "OK", documentIds: [id(9), id(9)] } }]) {
     assert.equal(completeActivityRequestSchema.safeParse({ ...done, ...changes }).success, false);
   }
   assert.equal(completeActivityRequestSchema.safeParse({ ...done, nextAction: { type: "task", title: "Enviar proposta", ...schedule } }).success, true);

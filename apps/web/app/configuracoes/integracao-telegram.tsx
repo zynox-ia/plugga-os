@@ -6,6 +6,7 @@ import type { EstadoDoTelegramComCofre } from "@plugga/shared";
 
 import { Button, Switch, TextField } from "../components/ui";
 import { formatarDataHora } from "../lib/format";
+import { soNoPrimeiroClique } from "../lib/equipe";
 import { detalheDoErro } from "./integracao-api";
 import { AvisosDaIntegracao, CartaoDeIntegracao, type JanelaDaIntegracao, type SeloDaIntegracao } from "./integracao-cartao";
 import styles from "./integracoes.module.css";
@@ -202,14 +203,14 @@ export function IntegracaoTelegram() {
       perigo: true,
       textoFechar: "Cancelar",
       aoFechar: fechar,
-      rodape: <Button variant="danger" onClick={desconectar} loading={ocupado === "formulario"}>Desconectar</Button>,
+      rodape: <Button variant="danger" onClick={soNoPrimeiroClique(desconectar)} loading={ocupado === "formulario"}>Desconectar</Button>,
       conteudo: avisos,
     };
   }
 
   return (
     <CartaoDeIntegracao
-      nome="Telegram"
+      nome="Bot do Telegram"
       Icone={Send}
       descricao={DESCRICAO}
       selo={selo}

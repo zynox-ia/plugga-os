@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import type { ErroDeApi, TipoDeErroApi } from "../lib/api-core";
+import { EntradaDeTela, Mascara } from "./entrada";
 import { ShellCard } from "./plugga-shell";
 
 const TEXTOS: Record<TipoDeErroApi, { titulo: string; corpo: string }> = {
@@ -34,19 +35,22 @@ export function EstadoDaApi({
   erro,
   eyebrow,
   voltar,
+  tela = true,
 }: {
   erro: ErroDeApi;
   eyebrow?: string;
   voltar?: { href: string; rotulo: string };
+  /** É a tela inteira (entra sozinho); `false` quando vive dentro de outra tela ou aba. */
+  tela?: boolean;
 }) {
   const texto = TEXTOS[erro.tipo];
-  return (
+  const cartao = (
     <ShellCard className="panel-card">
       <div role="alert" data-testid={`estado-api-${erro.tipo}`}>
         <div className="card-heading">
           <div>
             {eyebrow ? <span className="eyebrow">{eyebrow}</span> : null}
-            <h2>{texto.titulo}</h2>
+            <h2><Mascara>{texto.titulo}</Mascara></h2>
           </div>
         </div>
         <p className="card-note">{erro.tipo === "rejeitado" ? erro.mensagem : texto.corpo}</p>
@@ -58,4 +62,5 @@ export function EstadoDaApi({
       </div>
     </ShellCard>
   );
+  return tela ? <EntradaDeTela>{cartao}</EntradaDeTela> : cartao;
 }

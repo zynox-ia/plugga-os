@@ -93,6 +93,7 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
       await tx.historicoDeLancamento.deleteMany({ where: lancamentos });
       await tx.ucDeLancamento.deleteMany({ where: lancamentos });
       await tx.consumerUnit.deleteMany({ where: { code: { startsWith: marca } } });
+      await tx.baixaDoLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: marca } } } });
       await tx.lancamento.deleteMany({ where: { descricao: { startsWith: marca } } });
       await tx.transferencia.deleteMany({ where: { descricao: { startsWith: marca } } });
       await tx.pedidoDeCompra.deleteMany({ where: { titulo: { startsWith: marca } } });
@@ -114,7 +115,7 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     // A sequência é global da saída: outra suíte no mesmo banco pode criar uma no meio.
     expect(Number(b.codigo.slice(3))).toBeGreaterThan(Number(a.codigo.slice(3)));
     expect(a.codigo).toMatch(/^CP-\d{4,}$/);
-    expect(a.acoesPermitidas).toEqual(["aprovar", "cancelar", "corrigir_valor"]);
+    expect(a.acoesPermitidas).toEqual(["aprovar", "cancelar", "recusar", "corrigir_valor"]);
     const evento = await prisma.eventLog.findFirstOrThrow({ where: { entityId: a.id, eventName: "financeiro.lancamento.created" } });
     expect(evento.payload).toEqual({ tipo: "saida", origem: "avulsa" });
   }, PRAZO_MS);
@@ -187,6 +188,32 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     await expect(repositorio.editar(id, { descricao: `${marca} nova` }, principal, papel)).rejects.toBeInstanceOf(EstadoInvalido);
   }, PRAZO_MS);
 
+  it("recusar a despesa cancela com o motivo digitado, e sem motivo é 400; a receita não se recusa; cancelar sem motivo guarda o texto padrão", async () => {
+    const id = await novaConta();
+    expect(() => acaoDoLancamentoSchema.parse({ acao: "recusar" })).toThrow();
+    expect((await repositorio.obter(id, papel, AGORA)).cancelado).toBe(false);
+    await agir(id, { acao: "recusar", motivo: "Fatura duplicada" });
+    const detalhe = await repositorio.obter(id, papel, AGORA);
+    expect(detalhe).toMatchObject({ cancelado: true, etapa: "aberta", acoesPermitidas: [], podeEditar: false });
+    expect(detalhe.marcos.cancelado?.motivo).toBe("Fatura duplicada");
+    // A recusa segue as regras do cancelamento: de novo, não.
+    await expect(agir(id, { acao: "recusar", motivo: "de novo" })).rejects.toBeInstanceOf(EstadoInvalido);
+    // Aprovada em outra aba: a recusa atrasada não cancela, e a gerência ainda pode cancelar.
+    const aprovada = await novaConta();
+    await agir(aprovada, { acao: "aprovar" });
+    await expect(agir(aprovada, { acao: "recusar", motivo: "Tarde demais" })).rejects.toThrow("já foi aprovada");
+    expect(await repositorio.obter(aprovada, papel, AGORA)).toMatchObject({ cancelado: false, etapa: "aprovada" });
+    expect((await repositorio.obter(aprovada, papel, AGORA)).acoesPermitidas).not.toContain("recusar");
+    expect((await repositorio.obter(aprovada, papel, AGORA)).acoesPermitidas).toContain("cancelar");
+    // O motivo recusado entra nas opções da janela, como o do cancelamento.
+    expect((await comoAdmin(() => repositorio.opcoes(papel))).motivosDeRecusa).toContain("Fatura duplicada");
+    // Cancelar a despesa sem motivo (Centro de custo) segue valendo e grava o texto padrão, que as opções não oferecem.
+    const outra = await novaConta();
+    await agir(outra, { acao: "cancelar" });
+    expect((await repositorio.obter(outra, papel, AGORA)).marcos.cancelado?.motivo).toBe("Cancelada sem motivo informado.");
+    expect((await comoAdmin(() => repositorio.opcoes(papel))).motivosDeRecusa).not.toContain("Cancelada sem motivo informado.");
+  }, PRAZO_MS);
+
   it("membro não aprova nem troca o fornecedor da conta aprovada (403, não 409)", async () => {
     const membro = papelNoFinanceiro({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.pagar"] }] });
     const id = await novaConta();
@@ -206,8 +233,15 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
   }, PRAZO_MS);
 
   let relogioDosAnexos = AGORA.getTime();
-  const anexar = (id: string, tipo: "comprovante" | "nf" | "boleto" | "documento") =>
-    repositorio.registrarAnexo(id, tipo, { chave: `${marca}/${randomUUID()}.pdf`, nome: `${tipo}.pdf`, tamanho: 10, tipo: "application/pdf" }, principal, papel, new Date((relogioDosAnexos += 1_000)));
+  const anexar = (id: string, tipo: "comprovante" | "nf" | "boleto" | "documento", baixa?: { paraBaixa: "pagamento" | "recebimento"; saldoEsperado?: string }) =>
+    repositorio.registrarAnexo(id, tipo, { chave: `${marca}/${randomUUID()}.pdf`, nome: `${tipo}.pdf`, tamanho: 10, tipo: "application/pdf" }, principal, papel, new Date((relogioDosAnexos += 1_000)), baixa);
+
+  it("anexo é escrita na tela do tipo: quem só consulta Contas a pagar não troca o comprovante, mesmo editando Contas a receber", async () => {
+    const id = await novaConta();
+    const soReceber = papelNoFinanceiro({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", permissoes: { "financeiro.pagar": [] } }] });
+    await expect(repositorio.registrarAnexo(id, "comprovante", { chave: `${marca}/${randomUUID()}.pdf`, nome: "c.pdf", tamanho: 10, tipo: "application/pdf" }, principal, soReceber, AGORA)).rejects.toBeInstanceOf(AcessoNegado);
+    expect(await prisma.anexoDeLancamento.count({ where: { lancamentoId: id } })).toBe(0);
+  }, PRAZO_MS);
 
   it("pagar exige o comprovante já anexado; trocar o comprovante guarda o anterior", async () => {
     const id = await novaConta();
@@ -229,6 +263,32 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     const anexo = await prisma.anexoDeLancamento.findFirstOrThrow({ where: { lancamentoId: id, substituidoEm: null } });
     await expect(prisma.anexoDeLancamento.delete({ where: { id: anexo.id } })).rejects.toThrow();
     await expect(prisma.anexoDeLancamento.update({ where: { id: anexo.id }, data: { arquivoNome: "x.pdf" } })).rejects.toThrow();
+  }, PRAZO_MS);
+
+  it("o comprovante enviado para pagar não troca o de uma conta que outra aba já pagou; a troca pela ficha segue valendo", async () => {
+    const id = await novaConta();
+    await agir(id, { acao: "aprovar" });
+    await anexar(id, "comprovante");
+    await agir(id, { acao: "registrar_pagamento", forma: "pix", contaCorrenteId: ids.contaPlugga, pagoEm: "2026-11-23" });
+    const pago = (await repositorio.obter(id, papel, AGORA)).comprovanteAtual!.id;
+    await expect(anexar(id, "comprovante", { paraBaixa: "pagamento" })).rejects.toMatchObject({ mensagemParaUsuario: "A conta já foi paga. O comprovante não foi enviado." });
+    expect((await repositorio.obter(id, papel, AGORA)).comprovanteAtual!.id).toBe(pago);
+    await anexar(id, "comprovante");
+    expect((await repositorio.obter(id, papel, AGORA)).comprovanteAtual!.id).not.toBe(pago);
+  }, PRAZO_MS);
+
+  it("o comprovante enviado para receber não entra na cobrança já recebida, nem na que teve outra baixa depois de vista", async () => {
+    const id = await novaCobranca("2031-07");
+    await prisma.lancamento.update({ where: { id }, data: { etapa: "enviada" } });
+    const receber = (valor: string, saldoEsperado: string) => agir(id, { acao: "registrar_recebimento", contaCorrenteId: ids.contaPlugga, recebidoEm: "2026-11-23", valor, saldoEsperado, ...(valor === saldoEsperado ? {} : { diferenca: { tipo: "falta_receber" } }) });
+    await anexar(id, "comprovante", { paraBaixa: "recebimento", saldoEsperado: "50.00" });
+    await receber("20.00", "50.00");
+    const daPrimeira = (await repositorio.obter(id, papel, AGORA)).comprovanteAtual!.id;
+    await expect(anexar(id, "comprovante", { paraBaixa: "recebimento", saldoEsperado: "50.00" })).rejects.toMatchObject({ mensagemParaUsuario: expect.stringContaining("O saldo desta cobrança mudou para") });
+    expect((await repositorio.obter(id, papel, AGORA)).comprovanteAtual!.id).toBe(daPrimeira);
+    await receber("30.00", "30.00");
+    await expect(anexar(id, "comprovante", { paraBaixa: "recebimento", saldoEsperado: "30.00" })).rejects.toMatchObject({ mensagemParaUsuario: "A cobrança já foi recebida. O comprovante não foi enviado." });
+    expect((await repositorio.obter(id, papel, AGORA)).comprovanteAtual!.id).toBe(daPrimeira);
   }, PRAZO_MS);
 
   it("corrigir o valor guarda o motivo na linha do tempo; o evento não leva o texto", async () => {
@@ -323,7 +383,10 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     await agir(id, { acao: "registrar_boleto" });
     await agir(id, { acao: "registrar_envio", canal: "E-mail" });
     await agir(id, { acao: "registrar_cobranca", canal: "WhatsApp", nota: "Pediu a 2ª via" });
-    await agir(id, { acao: "registrar_recebimento", contaCorrenteId: ids.contaPlugga, recebidoEm: "2026-11-23", valor: "48.00" });
+    // O valor menor que o cobrado não quita em silêncio: diz o que é a diferença.
+    const menor = { acao: "registrar_recebimento" as const, contaCorrenteId: ids.contaPlugga, recebidoEm: "2026-11-23", valor: "48.00" };
+    await expect(agir(id, menor)).rejects.toMatchObject({ detalhes: [{ campo: "valor" }] });
+    await agir(id, { ...menor, diferenca: { tipo: "desconto", motivo: "Pontualidade" }, saldoEsperado: "50.00" });
     const detalhe = await repositorio.obter(id, papel, AGORA);
     expect(detalhe).toMatchObject({ etapa: "recebida", nf: { numero: "402" }, envio: { canal: "E-mail" }, marcos: { recebido: { valor: "48.00" } } });
     expect(detalhe.cobrancas).toEqual([expect.objectContaining({ canal: "WhatsApp", nota: "Pediu a 2ª via" })]);
@@ -384,6 +447,29 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     expect(lista.alcance).toEqual({ saidas: true, entradas: true });
   }, PRAZO_MS);
 
+  it("clientId lista só as entradas do cliente, com a forma de pagamento no resumo", async () => {
+    const outroCliente = (await prisma.client.create({ data: { name: `${marca} Cliente do filtro` } })).id;
+    const entrada = (clientId: string, competencia: string, forma: "pix" | null) => prisma.lancamento.create({
+      data: { tipo: "entrada", companyId: "plugga", clientId, categoriaId: ids.receitaPlugga, descricao: `${marca} cobrança do filtro ${competencia}`, valor: 80, vencimento: AGORA, competencia, etapa: "gerada", origem: "cobranca_manual", forma },
+    });
+    const doCliente = await entrada(outroCliente, "2033-01", "pix");
+    const semForma = await entrada(outroCliente, "2033-02", null);
+    const deOutro = await entrada(ids.cliente, "2033-03", "pix");
+    const saida = await novaConta({ vencimento: "2026-11-23", valor: "10.00" });
+
+    const lista = await repositorio.listar(listarLancamentosQuerySchema.parse({ clientId: outroCliente }), papel, AGORA);
+    expect(lista.itens.map((i) => i.id).sort()).toEqual([doCliente.id, semForma.id].sort());
+    expect(lista.itens.find((i) => i.id === doCliente.id)).toMatchObject({ tipo: "entrada", forma: "pix", favorecido: { tipo: "cliente", id: outroCliente } });
+    expect(lista.itens.find((i) => i.id === semForma.id)?.forma).toBeNull();
+    expect(lista.itens.map((i) => i.id)).not.toContain(deOutro.id);
+    expect(lista.itens.map((i) => i.id)).not.toContain(saida);
+    expect(lista.total).toBe(2);
+    // Quem só tem Contas a pagar não enxerga entradas: o filtro não abre essa porta.
+    const soPagar = papelNoFinanceiro({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.pagar"] }] });
+    expect((await repositorio.listar(listarLancamentosQuerySchema.parse({ clientId: outroCliente }), soPagar, AGORA)).itens).toEqual([]);
+    expect(() => listarLancamentosQuerySchema.parse({ clientId: "nao-e-uuid" })).toThrow();
+  }, PRAZO_MS);
+
   it("quem só tem Contas a pagar não vê entradas nem o a receber", async () => {
     const soPagar = papelNoFinanceiro({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.pagar"] }] });
     const resposta = await repositorio.listar(listarLancamentosQuerySchema.parse({ busca: marca }), soPagar, AGORA);
@@ -414,13 +500,18 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     await novaConta();
     await novaCobranca("2027-02");
     const quadro = await repositorio.quadro(quadroFinanceiroQuerySchema.parse({ busca: marca }), papel, AGORA);
-    expect(quadro.colunas.map((c) => c.id)).toEqual(["preparo", "aberto", "liquidado", "conciliado"]);
+    expect(quadro.colunas.map((c) => c.id)).toEqual(["para_aprovar", "em_aberto", "pago", "conciliado"]);
     const todos = quadro.colunas.flatMap((c) => c.itens);
     expect(todos.some((i) => i.cancelado)).toBe(false);
-    for (const coluna of quadro.colunas) expect(coluna.itens.every((i) => i.coluna === coluna.id)).toBe(true);
-    const preparo = quadro.colunas[0]!;
-    expect(Number(preparo.totalSaidas)).toBeGreaterThan(0);
-    expect(Number(preparo.totalEntradas)).toBeGreaterThan(0);
+    // A despesa aberta espera a Gerente; a cobrança gerada está em aberto. O quadro novo não muda a `coluna` do resumo (as outras telas a usam).
+    const paraAprovar = quadro.colunas[0]!;
+    const emAberto = quadro.colunas[1]!;
+    expect(paraAprovar.itens.every((i) => i.tipo === "saida" && i.etapa === "aberta")).toBe(true);
+    expect(emAberto.itens.some((i) => i.tipo === "entrada" && i.etapa === "gerada")).toBe(true);
+    expect(Number(paraAprovar.totalSaidas)).toBeGreaterThan(0);
+    expect(Number(paraAprovar.totalEntradas)).toBe(0);
+    expect(Number(emAberto.totalEntradas)).toBeGreaterThan(0);
+    expect(todos.every((i) => ["preparo", "aberto", "liquidado", "conciliado"].includes(i.coluna))).toBe(true);
   }, PRAZO_MS);
 
   describe("projeto do lançamento (Centro de custo, PLU-362 F1)", () => {

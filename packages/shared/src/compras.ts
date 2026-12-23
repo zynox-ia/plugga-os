@@ -15,7 +15,7 @@ import { decimalString, isoDate, uuid } from "./primitivas.js";
  *                                                   └──────────────┘
  * ```
  *
- * Cancelar vale em qualquer etapa antes de `concluido`, com motivo (o "Negócio
+ * Cancelar vale em qualquer etapa antes de `concluido`, com motivo opcional (o "Negócio
  * perdido" do Bitrix). O pedido cancelado guarda a etapa em que parou.
  *
  * Compras é um setor só, com um quadro de todos os pedidos. A empresa (Plugga
@@ -216,6 +216,9 @@ export const registrarCotacaoSchema = z
   .strict();
 export type RegistrarCotacao = z.infer<typeof registrarCotacaoSchema>;
 
+/** O que se grava quando o pedido é cancelado sem motivo (a mesma frase da receita cancelada sem motivo). */
+export const MOTIVO_DO_PEDIDO_CANCELADO_SEM_MOTIVO = "Cancelada sem motivo informado.";
+
 /**
  * Ações sobre o pedido, uma por requisição em `POST .../pedidos/:id/acoes`.
  * Cada uma só vale na etapa indicada; fora dela a API responde 409
@@ -258,8 +261,8 @@ export const acaoDoPedidoSchema = z.discriminatedUnion("acao", [
       .max(100)
       .optional(),
   }).strict(),
-  /** Qualquer etapa antes de concluido. */
-  z.object({ acao: z.literal("cancelar"), motivo: texto(1, 1000, "informe o motivo do cancelamento") }).strict(),
+  /** Qualquer etapa antes de concluido. O motivo é opcional (o Centro de custo cancela sem perguntar): sem ele, vale o texto padrão. */
+  z.object({ acao: z.literal("cancelar"), motivo: texto(1, 1000, "informe o motivo do cancelamento").optional() }).strict(),
 ]);
 export type AcaoDoPedido = z.infer<typeof acaoDoPedidoSchema>;
 export type NomeDaAcaoDoPedido = AcaoDoPedido["acao"];

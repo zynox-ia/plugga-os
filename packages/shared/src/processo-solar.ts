@@ -39,5 +39,8 @@ export const solarProcessStateSchema = z.object({
   role: z.enum(solarStageRoles).nullable(),
   nextRole: z.enum(solarStageRoles).nullable(),
   pendencies: z.array(solarPendencySchema),
+  cancelledVisit: z.object({ proposalId: uuid, projectId: uuid }).nullable().optional(),
+  /** Data e hora marcadas na O.S. de visita em aberto. */
+  visitScheduledFor: z.string().datetime().nullable().optional(),
 });
 export type SolarProcessState = z.infer<typeof solarProcessStateSchema>;

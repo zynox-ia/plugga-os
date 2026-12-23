@@ -1,0 +1,123 @@
+/* ==========================================================================
+   Financeiro · Centro de custo — o corpo das janelas de formulário
+   (Figma 06L Registrar recebimento 395:53023, 06M Devolver ao estoque 395:53919, 06N Nova cotação 395:54933 e 06O Pedir compra 395:56011;
+   celular 395:53543, 395:54510, 395:55544 e 395:56627).
+   O cabeçalho, o rodapé, os campos e os botões são do modal padrão; aqui ficam o ritmo do corpo (16 px entre os blocos), o resumo claro do topo,
+   as duplas de campos, o campo com a unidade ao lado, o "Novo fornecedor" e os dois cartões "Fica no projeto" e "Fica no estoque".
+   ========================================================================== */
+
+.conteudo { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+/* ---------- Resumo claro do topo (Figma "Resumo" 560×69, raio 16, recuo 16) ---------- */
+
+.resumo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  background: #eff9f9;
+}
+
+.resumoTexto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.resumoTexto strong { overflow: hidden; color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; text-overflow: ellipsis; white-space: nowrap; }
+.resumoTexto span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+
+.resumoValor {
+  flex: 0 0 auto;
+  margin: 0;
+  color: #003333;
+  font-family: var(--font-display), var(--font-base), sans-serif;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 30.7px;
+  white-space: nowrap;
+}
+
+/* ---------- Duplas de campos: 273 px cada, 14 de vão; uma por linha no celular ---------- */
+
+.duplas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+
+/* ---------- Fornecedor e "Novo fornecedor" (Figma 361 px + 185 px, o botão alinhado à caixa de 46) ---------- */
+
+.fornecedor { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 14px; }
+
+.novoFornecedor {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 20px;
+  border: 1px solid #cadcdb;
+  border-radius: 12px;
+  color: #003333;
+  background: #ffffff;
+  font: 600 14px/20px var(--font-base), sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, opacity 160ms ease;
+}
+
+.novoFornecedor:hover { border-color: #afc2c2; background: #eff9f9; }
+.novoFornecedor:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.novoFornecedor[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+.novoFornecedor[aria-disabled="true"]:hover { border-color: #cadcdb; background: #ffffff; }
+
+.semFornecedor { margin: 0; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+
+/* ---------- Campo com a unidade ao lado ("50 m", "5 dias úteis"): o número digitado e a unidade em seguida, como no Figma ---------- */
+
+.numero { flex: 0 0 auto; min-width: 1ch; max-width: 100%; }
+.numeroVazio { flex: 1 1 auto; }
+/* O vão de 12 px da caixa fica grande entre o número e a unidade: recua 8, sobra o espaço de uma palavra. */
+.unidade { margin-left: -8px; color: #003333; font-size: 14px; font-weight: 400; line-height: 20px; white-space: nowrap; }
+
+/* ---------- Depois da devolução (Figma "Depois da devolução" 560×70: dois cartões de 273, recuo 15 contando a borda) ---------- */
+
+.depois { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+
+.previa {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #cadcdb;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.previa > span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
+
+.previa > strong {
+  overflow: hidden;
+  color: #003333;
+  font-family: var(--font-display), var(--font-base), sans-serif;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 21px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Avisos e textos de apoio ---------- */
+
+.carregando { margin: 0; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 15.6px; }
+
+/* O botão principal troca de nome no celular ("Registrar recebimento" → "Registrar"). */
+.soCelular { display: none; }
+
+@media (max-width: 640px) {
+  .conteudo { gap: 14px; }
+  .resumo { flex-direction: column; align-items: stretch; gap: 10px; }
+  .duplas { grid-template-columns: 1fr; }
+  .depois { gap: 12px; }
+  .fornecedor { grid-template-columns: 1fr; }
+  .novoFornecedor { width: 100%; }
+  .previa > strong { font-size: 16px; }
+  .soDesktop { display: none; }
+  .soCelular { display: inline; }
+}

@@ -1,0 +1,43 @@
+/* Novo relatório, passo 1 (Figma 07G: janela de 680 px, folha no celular 397:374718): os oito tipos em cartões de 62 px, o marcado em verde claro com
+   borda, e os modelos da equipe como atalhos. A casca, o rodapé e os botões são do modal padrão (`modal-padrao.module.css`). */
+
+.passo { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+.tipos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+
+.tipo { display: flex; align-items: center; gap: 12px; min-width: 0; height: 62px; padding: 0 14px 0 15px; border: 1px solid #cadcdb; border-radius: 14px; color: #003333; background: #ffffff; text-align: left; cursor: pointer; transition: border-color 140ms ease, background-color 140ms ease; }
+.tipo:hover { border-color: #afc2c2; }
+.tipo[aria-checked="true"], .tipo[aria-checked="true"]:hover { border-color: #00af88; background: #edfaf5; }
+.tipo:focus-visible, .atalho:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.tipoIcone { display: grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: #003333; background: #eff9f9; }
+.tipo[aria-checked="true"] .tipoIcone { background: #c9ebe0; }
+.tipoTexto { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.tipoTexto strong { overflow: hidden; color: #003333; font-size: 14px; font-weight: 600; line-height: 16.9px; text-overflow: ellipsis; white-space: nowrap; }
+.tipoTexto small { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 14.5px; text-overflow: ellipsis; white-space: nowrap; }
+
+.radio { display: grid; flex: 0 0 18px; place-items: center; width: 18px; height: 18px; border: 1px solid #cadcdb; border-radius: 50%; }
+.radio i { display: none; width: 7px; height: 7px; border-radius: 50%; background: #ffffff; }
+.tipo[aria-checked="true"] .radio { border-color: #007c5f; background: #007c5f; }
+.tipo[aria-checked="true"] .radio i { display: block; }
+
+.equipe { display: flex; flex-direction: column; gap: 10px; min-width: 0; margin-top: 2px; }
+.equipe h3 { margin: 0; color: #003333; font-size: 14px; font-weight: 600; line-height: 20px; }
+.atalhos { display: flex; flex-wrap: wrap; gap: 8px; }
+.atalho { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; height: 38px; padding: 0 14px; border: 1px solid #cadcdb; border-radius: 10px; color: #003333; background: #ffffff; font: 400 14px/20px var(--font-base), sans-serif; cursor: pointer; transition: border-color 140ms ease, background-color 140ms ease; }
+.atalho svg { flex: none; color: #596e6e; }
+.atalho span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atalho:hover { border-color: #afc2c2; background: #eff9f9; }
+
+.apoio { margin: 0; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 15.6px; }
+.apoio button, .tentar { padding: 0; border: 0; color: #007c5f; background: transparent; font: 600 13px/15.6px var(--font-base), sans-serif; text-decoration: underline; cursor: pointer; }
+.tentar { margin-left: auto; color: #b42318; }
+.apoio button:focus-visible, .tentar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .tipos { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .atalhos { flex-direction: column; }
+  .atalho { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) { .tipo, .atalho { transition: none; } }

@@ -1,0 +1,34 @@
+/* A barra das ações em lote do Centro de custo (Figma 06D): vidro claro, raio 16, flutua sobre o fim da lista. */
+
+.barra { position: fixed; bottom: 76px; left: calc(50% + 150px); z-index: 40; display: flex; align-items: center; gap: 10px; box-sizing: border-box; max-width: calc(100vw - 32px); padding: 10px 10px 10px 18px; border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 16px; background: rgba(255, 255, 255, 0.94); box-shadow: 0 12px 32px rgba(0, 20, 20, 0.16); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); transform: translateX(-50%); font-family: var(--font-base), sans-serif; animation: barra-entra 180ms ease-out; }
+@keyframes barra-entra { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.conta { display: inline-flex; align-items: center; gap: 8px; margin-right: 6px; color: #003333; font-size: 14px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+.conta svg { color: #007c5f; }
+.escolhas { display: flex; align-items: center; gap: 10px; }
+.gatilho { display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; height: 40px; padding: 0 12px 0 14px; border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 12px; color: #003333; background: rgba(255, 255, 255, 0.62); box-shadow: inset 0 0 0 1px #e3eeee; font-family: inherit; font-size: 14px; font-weight: 600; line-height: 20px; white-space: nowrap; cursor: pointer; transition: background-color 140ms ease; }
+.gatilho:hover { background: #ffffff; }
+.gatilho > span { display: inline-flex; align-items: center; }
+.gatilho svg:last-child { margin-left: auto; color: #003333; }
+.ponto { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #00af88; }
+.aplicar { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 20px; border: 0; border-radius: 12px; color: #ffffff; background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%); box-shadow: 0 4px 12px rgba(0, 20, 20, 0.1); font-family: inherit; font-size: 14px; font-weight: 600; line-height: 20px; cursor: pointer; }
+.aplicar::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(90deg, #003333 0%, #00af88 100%); opacity: 0; transition: opacity 160ms ease; }
+.aplicar:hover:not(:disabled)::before { opacity: 1; }
+.aplicar:disabled { opacity: 0.5; cursor: not-allowed; }
+.limpar { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px; border: 0; border-radius: 10px; color: #596e6e; background: transparent; font-family: inherit; font-size: 14px; font-weight: 600; line-height: 20px; white-space: nowrap; cursor: pointer; transition: color 140ms ease, background-color 140ms ease; }
+.limpar:hover { color: #003333; background: rgba(0, 175, 136, 0.08); }
+.gatilho:focus-visible, .aplicar:focus-visible, .limpar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.menu { min-width: 200px; }
+.menu :global(.ui-select-item) { white-space: nowrap; }
+
+@media (max-width: 960px) {
+  .barra { right: 12px; bottom: 76px; left: 12px; flex-wrap: wrap; max-width: none; padding: 12px; transform: none; animation: none; }
+  .conta { flex: 1 1 auto; order: 1; }
+  .soma { display: none; }
+  .limpar { order: 2; }
+  .escolhas { order: 3; }
+  .resto { display: none; }
+  .escolhas { display: grid; flex: 1 1 100%; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+  .escolhas > :first-child { grid-column: 1 / -1; }
+  .escolhas .aplicar { justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .barra { animation: none; } .gatilho, .limpar, .aplicar::before { transition: none; } }

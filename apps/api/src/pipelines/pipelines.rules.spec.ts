@@ -156,8 +156,10 @@ describe("regras que dependem dos negócios", () => {
     expect(problemasDosDestinos(atuais, [{ id: ETAPA_1 }], {})).toEqual([]);
   });
 
-  it("pipeline com negócios não troca de empresa; sem negócios, troca", () => {
+  it("pipeline com negócios só troca de empresa com a migração confirmada; sem negócios, troca", () => {
     expect(trocaEmpresaComNegocios({ companyId: "waze", dealCount: 1 }, "plugga")).toBe(true);
+    expect(trocaEmpresaComNegocios({ companyId: "waze", dealCount: 1 }, "plugga", false)).toBe(true);
+    expect(trocaEmpresaComNegocios({ companyId: "waze", dealCount: 1 }, "plugga", true)).toBe(false);
     expect(trocaEmpresaComNegocios({ companyId: "waze", dealCount: 1 }, "waze")).toBe(false);
     expect(trocaEmpresaComNegocios({ companyId: "waze", dealCount: 0 }, "plugga")).toBe(false);
   });

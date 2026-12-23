@@ -7,10 +7,13 @@ export interface AuthPrincipal {
   acesso: Acesso;
   /** Só do agente (`kind: "service"`): as ações concedidas, além das telas (B-01). */
   acoesDeAgente?: readonly AcaoDeAgente[];
+  /** A política exige duas etapas e a pessoa ainda não ativou: só as rotas da própria conta (`/auth`) respondem. */
+  duasEtapasPendentes?: true;
 }
 
 export interface AuthenticatedRequest {
   method?: string;
+  originalUrl?: string;
   headers: Record<string, string | string[] | undefined>;
   cookies?: Record<string, string | undefined>;
   signedCookies?: Record<string, string | undefined>;

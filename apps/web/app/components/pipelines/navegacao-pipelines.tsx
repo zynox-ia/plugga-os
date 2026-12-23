@@ -1,17 +1,16 @@
 "use client";
 
 import type { Pipeline } from "@plugga/shared";
-import { ChartNoAxesCombined, Check, ChevronDown, Kanban, List } from "lucide-react";
+import { ChartNoAxesCombined, Check, ChevronDown, Kanban, List, Settings } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { hrefDaVisao, type Visao } from "../../lib/negocios";
 import { EMPRESAS_POR_ID } from "../../lib/organizacao";
-import { Button, IconSettings } from "../ui";
-import estilos from "./tela-pipelines.module.css";
+import estilos from "./pagina-pipelines.module.css";
 
-const VISOES: { valor: Visao; rotulo: string; icone: (props: { size?: number; className?: string }) => ReactNode }[] = [
+const VISOES: { valor: Visao; rotulo: string; icone: (props: { size?: number; strokeWidth?: number; absoluteStrokeWidth?: boolean; className?: string }) => ReactNode }[] = [
   { valor: "kanban", rotulo: "Quadro", icone: Kanban },
   { valor: "lista", rotulo: "Todos os negócios", icone: List },
   { valor: "previsao", rotulo: "Previsão", icone: ChartNoAxesCombined },
@@ -67,7 +66,6 @@ export function NavegacaoPipelines({
 
   return (
     <div className={`${estilos.navegacao} plg-item`}>
-      {/* Alternador de Visão (Segmented Control: Kanban / Lista) à esquerda */}
       <nav className={estilos.visoes} aria-label="Visualização dos negócios">
         {VISOES.map((opcao) => {
           const IconeComp = opcao.icone;
@@ -78,7 +76,7 @@ export function NavegacaoPipelines({
               aria-current={visao === opcao.valor ? "page" : undefined}
               scroll={false}
             >
-              <IconeComp size={15} aria-hidden="true" />
+              <IconeComp size={15} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
               <span>{opcao.rotulo}</span>
             </Link>
           );
@@ -87,38 +85,24 @@ export function NavegacaoPipelines({
 
       {rolagem}
 
-      {/* Ações da direita: Botão Configurar Pipelines + Seletor de Funil */}
-      <div className={estilos.navegacaoDireita}>
-        {podeConfigurar && aoConfigurar ? (
-          <Button
-            variant="secondary"
-            icon={<IconSettings />}
-            loading={carregandoConfiguracao}
-            onClick={aoConfigurar}
-          >
-            Configurar pipelines
-          </Button>
-        ) : null}
-
+      <div className={estilos.direita}>
         <div className={estilos.seletorContainer} ref={containerRef}>
         <button
           type="button"
-          className={estilos.seletorTrigger}
+          className={estilos.seletor}
           aria-haspopup="listbox"
           aria-expanded={aberto}
           aria-label={`Funil atual: ${selecionado.name}. Clique para alternar funis.`}
           onClick={() => setAberto((prev) => !prev)}
         >
-          <span
-            className={estilos.seletorCorDot}
-            style={{ backgroundColor: selecionado.color || "#0077FF" }}
-            aria-hidden="true"
-          />
-          <span className={estilos.seletorLabel}>{selecionado.name}</span>
+          <span className={estilos.seletorPonto} aria-hidden="true" />
+          <span className={estilos.seletorNome}>{selecionado.name}</span>
           <span className={estilos.seletorEmpresa}>· {empresaSelecionada}</span>
           <ChevronDown
-            size={15}
-            className={`${estilos.seletorChevron} ${aberto ? estilos.seletorChevronAberto : ""}`}
+            size={16}
+            strokeWidth={1.3}
+            absoluteStrokeWidth
+            className={`${estilos.seletorSeta} ${aberto ? estilos.seletorSetaAberta : ""}`}
             aria-hidden="true"
           />
         </button>
@@ -138,13 +122,7 @@ export function NavegacaoPipelines({
         </select>
 
         {aberto && (
-          <div className={`${estilos.popoverFunis} plg-surge plg-surge--direita`} role="listbox" aria-label="Funis de vendas disponíveis">
-            <div className={estilos.popoverHeader}>
-              <span className={estilos.popoverHeaderTitulo}>Funis disponíveis</span>
-              <span className={estilos.popoverHeaderContador}>
-                {pipelines.length} {pipelines.length === 1 ? "funil" : "funis"}
-              </span>
-            </div>
+          <div className={`${estilos.popover} plg-surge plg-surge--direita`} role="listbox" aria-label="Funis de vendas disponíveis">
             {pipelines.map((pipeline) => {
               const ativo = pipeline.id === selecionado.id;
               const empresa = EMPRESAS_POR_ID[pipeline.companyId]?.nome ?? pipeline.companyId;
@@ -154,20 +132,33 @@ export function NavegacaoPipelines({
                   type="button"
                   role="option"
                   aria-selected={ativo}
-                  className={`${estilos.popoverItem} ${ativo ? estilos.popoverItemAtivo : ""}`}
+                  className={`${estilos.opcao} ${ativo ? estilos.opcaoAtiva : ""}`}
                   onClick={() => selecionarPipeline(pipeline.id)}
                 >
-                  <div className={estilos.popoverItemTexto}>
-                    <span className={estilos.popoverItemNome}>{pipeline.name}</span>
-                    <span className={estilos.popoverItemEmpresa}>{empresa}</span>
-                  </div>
-                  {ativo && <Check size={16} className={estilos.popoverItemCheck} aria-hidden="true" />}
+                  <span className={estilos.opcaoTexto}>
+                    <span className={estilos.opcaoNome}>{pipeline.name}</span>
+                    <span className={estilos.opcaoEmpresa}>{empresa}</span>
+                  </span>
+                  {ativo && <Check size={18} strokeWidth={1.3} absoluteStrokeWidth className={estilos.opcaoCheck} aria-hidden="true" />}
                 </button>
               );
             })}
           </div>
         )}
         </div>
+
+        {podeConfigurar && aoConfigurar ? (
+          <button
+            type="button"
+            className={estilos.configurar}
+            aria-label="Configurar pipelines"
+            title="Configurar pipelines"
+            disabled={carregandoConfiguracao}
+            onClick={aoConfigurar}
+          >
+            <Settings size={18} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
     </div>
   );

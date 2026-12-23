@@ -9,14 +9,20 @@ import type {
   CriarContaCorrente,
   EditarCategoriaFinanceira,
   EditarContaCorrente,
+  CategoriasImportadas,
+  ConferenciaDaImportacao,
+  GrupoDeCategoria,
   NomeDeEventoDoCatalogo,
+  SalvarGrupos,
 } from "@plugga/shared";
+import { proximoCodigoDeGrupo } from "@plugga/shared";
 
 import { AuditAppender } from "../audit/audit-appender";
 import { Conflito, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { diaEmManaus, inicioDoDiaEmManaus } from "../compras/dias-uteis";
 import { PrismaService } from "../prisma/prisma.service";
+import { conferirPlanilha, lerPlanilha, type LinhaConferida, type LinhaDaPlanilha } from "./planilha-de-categorias";
 
 type LinhaDaCategoria = Prisma.CategoriaFinanceiraGetPayload<object>;
 type LinhaDaConta = Prisma.ContaCorrenteGetPayload<object>;
@@ -31,6 +37,10 @@ export const paraCategoria = (c: LinhaDaCategoria): CategoriaFinanceira => ({
   grupo: { codigo: prefixoDoGrupo(c.codigo), nome: c.grupoNome },
   ativa: c.ativa,
   tarifaBancaria: c.tarifaBancaria,
+});
+
+export const paraGrupo = (g: Prisma.GrupoDeCategoriasGetPayload<object>): GrupoDeCategoria => ({
+  id: g.id, empresa: g.companyId as CompanyKey, tipo: g.tipo, codigo: g.codigo, nome: g.nome, ordem: g.ordem,
 });
 
 export const paraConta = (c: LinhaDaConta): ContaCorrente => ({
@@ -79,11 +89,16 @@ export class PrismaCadastrosDoFinanceiroRepository {
     if (tarifaBancaria && dados.tipo !== "despesa") throw soDespesaEDeTarifas();
     try {
       return await this.prisma.comContexto(async (tx) => {
-        // O grupo é o prefixo do código ("2.01"): a tela agrupa por ele, então o nome é um só.
-        const nomes = await this.nomesDoGrupo(tx, dados.empresa, dados.codigo);
-        if (nomes.length > 0 && !nomes.includes(dados.grupoNome)) {
-          const problema = `O grupo ${prefixoDoGrupo(dados.codigo)} já se chama "${nomes[0]}".`;
+        // O grupo é o prefixo do código ("2.01"): a tela agrupa por ele, então o nome e o tipo são um só.
+        await this.travarOPlano(tx, dados.empresa);
+        const grupos = await tx.grupoDeCategorias.findMany({ where: { companyId: dados.empresa, codigo: prefixoDoGrupo(dados.codigo) }, orderBy: { nome: "asc" } });
+        if (grupos.length > 0 && !grupos.some((g) => g.nome === dados.grupoNome)) {
+          const problema = `O grupo ${prefixoDoGrupo(dados.codigo)} já se chama "${grupos[0]!.nome}".`;
           throw new RequisicaoInvalida(problema, [{ campo: "grupoNome", problema }]);
+        }
+        if (grupos.length > 0 && !grupos.some((g) => g.nome === dados.grupoNome && g.tipo === dados.tipo)) {
+          const problema = `O grupo ${prefixoDoGrupo(dados.codigo)} é de ${grupos[0]!.tipo === "receita" ? "receitas" : "despesas"}.`;
+          throw new RequisicaoInvalida(problema, [{ campo: "tipo", problema }]);
         }
         const desmarcada = tarifaBancaria ? await this.tirarAMarcaDeTarifas(tx, dados.empresa, principal) : undefined;
         const criada = await tx.categoriaFinanceira.create({
@@ -113,10 +128,13 @@ export class PrismaCadastrosDoFinanceiroRepository {
       const dados = { ...input, ...(!ativa && antes.tarifaBancaria ? { tarifaBancaria: false } : {}) };
       const campos = camposAlterados({ nome: antes.nome, natureza: antes.natureza, grupoNome: antes.grupoNome, ativa: antes.ativa, tarifaBancaria: antes.tarifaBancaria }, dados);
       if (campos.length === 0) return paraCategoria(antes);
-      if (campos.includes("grupoNome") && (await this.nomesDoGrupo(tx, antes.companyId, antes.codigo, id)).length > 0) {
-        // Renomear o grupo inteiro ainda não entra (decisão do Coordenador, 24/11/2026).
-        const problema = `O nome do grupo vale para todas as categorias do ${prefixoDoGrupo(antes.codigo)}; renomear o grupo inteiro ainda não está disponível.`;
-        throw new RequisicaoInvalida(problema, [{ campo: "grupoNome", problema }]);
+      if (campos.includes("grupoNome")) {
+        // Pela categoria, o nome só muda quando ela está sozinha no grupo; o grupo inteiro se renomeia nos Grupos.
+        if (antes.grupoId && (await tx.categoriaFinanceira.count({ where: { grupoId: antes.grupoId, id: { not: id } } })) > 0) {
+          const problema = `O nome do grupo vale para todas as categorias do ${prefixoDoGrupo(antes.codigo)}; renomeie o grupo em Grupos.`;
+          throw new RequisicaoInvalida(problema, [{ campo: "grupoNome", problema }]);
+        }
+        if (antes.grupoId) await tx.grupoDeCategorias.update({ where: { id: antes.grupoId }, data: { nome: dados.grupoNome! } });
       }
       const desmarcada = dados.tarifaBancaria && !antes.tarifaBancaria ? await this.tirarAMarcaDeTarifas(tx, antes.companyId, principal) : undefined;
       const depois = await tx.categoriaFinanceira.update({ where: { id }, data: dados });
@@ -170,15 +188,85 @@ export class PrismaCadastrosDoFinanceiroRepository {
     });
   }
 
-  /** Os nomes do grupo do código na empresa, fora a própria categoria. */
-  private async nomesDoGrupo(tx: Prisma.TransactionClient, empresa: string, codigo: string, exceto?: string): Promise<string[]> {
-    const outras = await tx.categoriaFinanceira.findMany({
-      where: { companyId: empresa, codigo: { startsWith: `${prefixoDoGrupo(codigo)}.` }, ...(exceto ? { id: { not: exceto } } : {}) },
-      select: { grupoNome: true },
-      distinct: ["grupoNome"],
-      orderBy: { grupoNome: "asc" },
-    });
-    return outras.map((c) => c.grupoNome);
+  /** Enfileira quem mexe no plano de contas da empresa (grupos, categorias novas e importação). */
+  async travarOPlano(tx: Prisma.TransactionClient, empresa: string): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`plano.de.contas.${empresa}`}))`;
+  }
+
+  /**
+   * O "Salvar alterações" dos grupos de uma empresa e um tipo (08J), numa transação: exclui os vazios pedidos, renomeia,
+   * cria os novos com o próximo código e grava a ordem da lista. Código nunca muda; o nome novo vai também às categorias.
+   */
+  async salvarGrupos(input: SalvarGrupos, principal: AuthPrincipal): Promise<GrupoDeCategoria[]> {
+    const { empresa, tipo } = input;
+    return this.prisma.comContexto(async (tx) => {
+      await this.travarOPlano(tx, empresa);
+      const daEmpresa = await tx.grupoDeCategorias.findMany({ where: { companyId: empresa }, include: { _count: { select: { categorias: true } } } });
+      const doTipo = new Map(daEmpresa.filter((g) => g.tipo === tipo).map((g) => [g.id, g]));
+      const conhecido = (id: string) => {
+        const grupo = doTipo.get(id);
+        if (!grupo) throw new NaoEncontrado("Grupo não encontrado. Feche e abra os grupos de novo.");
+        return grupo;
+      };
+      const codigos = daEmpresa.map((g) => ({ tipo: g.tipo, codigo: g.codigo }));
+      for (const id of input.excluir) {
+        const grupo = conhecido(id);
+        if (grupo._count.categorias > 0) throw new EstadoInvalido(`O grupo ${grupo.codigo} tem categorias e não pode ser excluído.`);
+        await tx.grupoDeCategorias.delete({ where: { id } });
+        await this.registrar(tx, "financeiro.grupo_categoria.deleted", "grupo_de_categorias", id, empresa, principal, { codigo: grupo.codigo });
+        doTipo.delete(id);
+      }
+      for (const [indice, item] of input.grupos.entries()) {
+        const ordem = indice + 1;
+        if (!item.id) {
+          const codigo = proximoCodigoDeGrupo(codigos, tipo);
+          if (!codigo) throw new EstadoInvalido("Não há código de grupo livre neste nível.");
+          codigos.push({ tipo, codigo });
+          const criado = await tx.grupoDeCategorias.create({ data: { companyId: empresa, tipo, codigo, nome: item.nome, ordem } });
+          await this.registrar(tx, "financeiro.grupo_categoria.created", "grupo_de_categorias", criado.id, empresa, principal, { codigo, tipo });
+          continue;
+        }
+        const antes = conhecido(item.id);
+        const campos = camposAlterados({ nome: antes.nome, ordem: antes.ordem }, { nome: item.nome, ordem });
+        if (campos.length === 0) continue;
+        await tx.grupoDeCategorias.update({ where: { id: item.id }, data: { nome: item.nome, ordem } });
+        if (campos.includes("nome")) await tx.categoriaFinanceira.updateMany({ where: { grupoId: item.id }, data: { grupoNome: item.nome } });
+        await this.registrar(tx, "financeiro.grupo_categoria.updated", "grupo_de_categorias", item.id, empresa, principal, { codigo: antes.codigo, campos });
+      }
+      const depois = await tx.grupoDeCategorias.findMany({ where: { companyId: empresa }, orderBy: [{ ordem: "asc" }, { codigo: "asc" }] });
+      return depois.map(paraGrupo);
+    }, { timeout: 20_000 });
+  }
+
+  /** A conferência da planilha contra o plano da empresa. Não grava nada. */
+  async conferirImportacao(empresa: CompanyKey, arquivo: Buffer): Promise<ConferenciaDaImportacao> {
+    const linhas = lerPlanilha(arquivo);
+    const conferidas = await this.prisma.comContexto((tx) => this.conferir(tx, empresa, linhas));
+    return { linhas: conferidas.map((l) => ({ linha: l.linha, codigo: l.codigo, nome: l.nome, grupo: l.grupo, grupoNovo: l.grupoNovo, situacao: l.situacao, ...(l.problema ? { problema: l.problema } : {}) })) };
+  }
+
+  /** Grava as linhas novas numa transação só: confere tudo de novo, com o plano da empresa travado. */
+  async importarCategorias(empresa: CompanyKey, arquivo: Buffer, principal: AuthPrincipal): Promise<CategoriasImportadas> {
+    const linhas = lerPlanilha(arquivo);
+    return this.prisma.comContexto(async (tx) => {
+      await this.travarOPlano(tx, empresa);
+      const novas = (await this.conferir(tx, empresa, linhas)).flatMap((l) => (l.dados ? [l.dados] : []));
+      if (novas.length === 0) throw new EstadoInvalido("Nenhuma categoria nova na planilha.");
+      const criadas = await tx.categoriaFinanceira.createManyAndReturn({ data: novas.map((d) => ({ companyId: empresa, ...d })) });
+      for (const c of criadas) {
+        await this.registrar(tx, "financeiro.categoria.created", "categoria_financeira", c.id, empresa, principal, { codigo: c.codigo, tipo: c.tipo, tarifaBancaria: false });
+      }
+      return { criadas: criadas.length };
+      // Até 1.000 linhas com um evento de auditoria cada: passa do prazo padrão de 5 s de uma transação.
+    }, { timeout: 30_000 });
+  }
+
+  private async conferir(tx: Prisma.TransactionClient, empresa: CompanyKey, linhas: LinhaDaPlanilha[]): Promise<LinhaConferida[]> {
+    const [categorias, grupos] = await Promise.all([
+      tx.categoriaFinanceira.findMany({ where: { companyId: empresa }, select: { codigo: true } }),
+      tx.grupoDeCategorias.findMany({ where: { companyId: empresa }, select: { codigo: true, nome: true, tipo: true }, orderBy: [{ codigo: "asc" }, { nome: "asc" }] }),
+    ]);
+    return conferirPlanilha(linhas, { codigos: new Set(categorias.map((c) => c.codigo)), grupos });
   }
 
   private registrar(

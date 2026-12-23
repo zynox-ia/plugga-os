@@ -13,16 +13,7 @@ export default async function ResetPasswordPage({
   const { token } = await searchParams;
 
   return (
-    <AuthCard
-      variant="single"
-      title={token ? "Redefinir senha" : "Esqueci minha senha"}
-      description={
-        token
-          ? "Escolha uma nova senha para sua conta."
-          : "Informe seu e-mail para receber um link de redefinição."
-      }
-      footer={<a href="/login">Voltar para o login</a>}
-    >
+    <AuthCard variant="single">
       {token ? <ResetConfirmForm token={token} /> : <ResetRequestForm />}
     </AuthCard>
   );

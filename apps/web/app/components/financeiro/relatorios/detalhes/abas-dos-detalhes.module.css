@@ -1,0 +1,123 @@
+/* ==========================================================================
+   Financeiro · Relatórios — abas dos Detalhes (Figma 07D Visão geral, 07E Entradas, 07F Saídas).
+   Faixa do resultado (#eff9f9, 96), painéis de borda #cadcdb com raio 20, lista de grupos com linhas de 62 px que abrem os lançamentos.
+   Syne 600 em nomes, 400 em apoio; Zalando só em valores em destaque.
+   ========================================================================== */
+
+.aba { display: flex; flex-direction: column; gap: 16px; }
+.aba > * { flex: 0 0 auto; }
+
+/* ---------- Resultado do período (992 × 96) ---------- */
+
+.resultado { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 96px; padding: 18px 24px; border-radius: 20px; background: #eff9f9; }
+.principal { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.principal span { color: #596e6e; font-size: 14px; font-weight: 400; line-height: 18px; }
+.principal strong { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 34px; font-weight: 500; line-height: 40px; white-space: nowrap; }
+.principal strong[data-negativo="true"] { color: #b42318; }
+
+.numeros { display: flex; gap: 36px; margin: 0; }
+.numeros > div { display: flex; flex-direction: column; gap: 2px; min-width: 66px; }
+.numeros dt { display: inline-flex; align-items: center; gap: 5px; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 16px; white-space: nowrap; }
+.numeros dd { margin: 0; color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 18px; font-weight: 500; line-height: 21px; white-space: nowrap; }
+
+/* ---------- Painéis ---------- */
+
+.painel { border: 1px solid #cadcdb; border-radius: 20px; background: #ffffff; }
+.vazio { margin: 0; padding: 24px; color: #596e6e; font-size: 14px; line-height: 19px; }
+
+.painelDoFluxo { padding: 21px 25px 24px; }
+.titulosDoFluxo { display: flex; justify-content: space-between; margin-bottom: 18px; }
+.titulosDoFluxo h3,
+.tituloDoPainel,
+.tituloDoFluxoNoCelular { margin: 0; color: #003333; font-size: 14px; font-weight: 600; line-height: 19px; }
+.tituloDoFluxoNoCelular { display: none; margin-bottom: 14px; font-size: 15px; }
+.painelDoGrafico { padding: 21px 25px 24px; }
+.painelDoGrafico .tituloDoPainel { margin-bottom: 16px; }
+
+/* ---------- Entradas e Saídas: o total e o gráfico (992 × 164) ---------- */
+
+.topoDoLado { display: flex; align-items: center; gap: 48px; padding: 23px 24px; min-height: 162px; }
+.totalDoLado { display: flex; flex: 0 0 250px; flex-direction: column; gap: 2px; min-width: 0; }
+.totalDoLado span { color: #596e6e; font-size: 14px; font-weight: 400; line-height: 18px; }
+.totalDoLado strong { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 30px; font-weight: 500; line-height: 35px; white-space: nowrap; }
+.totalDoLado small { margin-top: 2px; color: #596e6e; font-size: 13px; font-weight: 400; line-height: 16px; }
+.graficoDoTopo { display: flex; flex: 1 1 auto; flex-direction: column; gap: 6px; min-width: 0; }
+.tituloDasColunas { display: none; margin: 0; color: #003333; font-size: 14px; font-weight: 600; line-height: 18px; }
+.esperaDasColunas { height: 118px; border-radius: 16px; background: linear-gradient(90deg, #eff9f9 0%, #e0f1f0 50%, #eff9f9 100%); background-size: 200% 100%; animation: brilho 1.4s ease-in-out infinite; }
+.graficoDoTopo .vazio { padding: 0; }
+@keyframes brilho { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* ---------- A lista dos grupos ---------- */
+
+.painelDaLista { overflow: hidden; }
+.cabecalhoDaLista { display: flex; align-items: center; justify-content: space-between; min-height: 49px; padding: 0 18px; border-bottom: 1px solid #cadcdb; }
+.cabecalhoDaLista h3 { margin: 0; color: #003333; font-size: 14px; font-weight: 600; line-height: 19px; }
+.cabecalhoDaLista span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; }
+.vazioDaLista { margin: 0; padding: 20px 24px; color: #596e6e; font-size: 14px; line-height: 19px; }
+
+.grupos { margin: 0; padding: 0; list-style: none; }
+.grupo { border-bottom: 1px solid #cadcdb; }
+.grupo:last-child { border-bottom: 0; }
+
+.linhaDoGrupo { display: grid; grid-template-columns: 34px minmax(0, 1fr) 280px 40px 124px 16px; align-items: center; column-gap: 14px; width: 100%; min-height: 62px; padding: 0 18px; border: 0; color: #003333; background: transparent; font: inherit; text-align: left; cursor: pointer; transition: background-color 140ms ease; }
+.linhaDoGrupo:hover { background: rgba(0, 175, 136, 0.04); }
+.linhaDoGrupo:focus-visible { outline: 2px solid #007c5f; outline-offset: -3px; border-radius: 12px; }
+.linhaDoGrupo > svg:last-child { color: #596e6e; }
+
+.iconeDoGrupo { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: #007c5f; background: #d9f2e8; }
+.iconeDoGrupo[data-lado="saida"] { color: #3f7f7f; background: #e4f1f0; }
+.nomeDoGrupo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nomeDoGrupo strong { overflow: hidden; font-size: 14px; font-weight: 600; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }
+.nomeDoGrupo small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; }
+.parte { display: block; height: 7px; border-radius: 4px; background: #eaf6f5; overflow: hidden; }
+.parte > span { display: block; height: 100%; border-radius: 4px; }
+.percentual { font-size: 13px; font-weight: 600; line-height: 18px; text-align: right; }
+.valorDoGrupo { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 16px; font-weight: 500; line-height: 20px; text-align: right; white-space: nowrap; }
+
+.detalheDoGrupo { background: #f6fbfb; }
+.lancamentos { margin: 0; padding: 0; list-style: none; }
+.lancamentos[data-todos="true"] { max-height: 340px; overflow-y: auto; }
+.verTodos { display: block; width: 100%; padding: 11px 64px; border: 0; border-top: 1px solid #e3eeee; color: #007c5f; background: transparent; font: 400 12px/16px var(--font-base), sans-serif; text-align: left; text-decoration: underline; cursor: pointer; }
+.verTodos:hover { color: #003333; }
+.verTodos:focus-visible { outline: 2px solid #007c5f; outline-offset: -3px; }
+
+.esperaDosLancamentos { height: 112px; margin: 0; background: linear-gradient(90deg, #f6fbfb 0%, #e8f4f3 50%, #f6fbfb 100%); background-size: 200% 100%; animation: brilho 1.4s ease-in-out infinite; }
+.erroDosLancamentos { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px 14px 64px; color: #b42318; font-size: 13px; line-height: 17px; }
+.erroDosLancamentos button { flex: 0 0 auto; padding: 6px 12px; border: 1px solid #cadcdb; border-radius: 10px; color: #003333; background: #ffffff; font: 600 13px/17px var(--font-base), sans-serif; cursor: pointer; }
+.erroDosLancamentos button:hover { background: #eff9f9; }
+.erroDosLancamentos button:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* ---------- Celular (a folha de 358: resultado em coluna, fluxo com texto sobre as fitas, lista compacta) ---------- */
+
+@media (max-width: 768px) {
+  .resultado { flex-direction: column; align-items: flex-start; gap: 14px; padding: 16px 18px; }
+  .principal span { font-size: 14px; }
+  .principal strong { font-size: 34px; }
+  /* Com valores na casa do milhão os três não cabem lado a lado: a Margem desce em vez de encostar. */
+  .numeros { flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; width: 100%; }
+  .numeros > div { min-width: 0; }
+  .numeros dd { font-size: 15px; }
+  .numeros dt svg { display: none; }
+
+  .painelDoFluxo { padding: 16px 12px 18px; }
+  .titulosDoFluxo { display: none; }
+  .tituloDoFluxoNoCelular { display: block; padding-inline: 4px; }
+
+  .topoDoLado { flex-direction: column; align-items: stretch; gap: 18px; padding: 18px 16px; }
+  .totalDoLado { flex: none; }
+  .tituloDasColunas { display: none; }
+
+  .linhaDoGrupo { grid-template-columns: 34px minmax(0, 1fr) auto 16px; grid-template-areas: "icone nome valor seta" "icone parte parte seta"; row-gap: 6px; column-gap: 12px; padding: 12px 14px; }
+  .iconeDoGrupo { grid-area: icone; }
+  .nomeDoGrupo { grid-area: nome; }
+  .nomeDoGrupo small { display: none; }
+  .nomeDoGrupo strong { display: -webkit-box; overflow: hidden; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .valorDoGrupo { grid-area: valor; }
+  .parte { grid-area: parte; }
+  .percentual { display: none; }
+  .linhaDoGrupo > svg:last-child { grid-area: seta; }
+  .verTodos { padding-inline: 16px; }
+  .erroDosLancamentos { padding-left: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .linhaDoGrupo { transition: none; } .esperaDasColunas, .esperaDosLancamentos { animation: none; } }

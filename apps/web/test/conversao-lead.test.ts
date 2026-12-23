@@ -39,7 +39,7 @@ test("conflito preserva o negócio e só converte após leitura explícita da ve
 
 test("conversão da ficha preserva origem e versão na escolha explícita do cliente", async () => {
   const daFicha = { ...negocio, version: 3 };
-  const candidato = { ...cliente, personType: "pj", matchedOn: ["email"] };
+  const candidato = { ...cliente, personType: "pj", matchedOn: ["email"], city: null, state: null, active: true };
   let chamadas = 0;
   globalThis.fetch = async (_url, init) => {
     chamadas++;
@@ -101,7 +101,7 @@ test("documento inválido não é tratado como dado suficiente", async () => {
 });
 
 test("duplicidade preserva candidatos e exige escolha explícita antes de vincular", async () => {
-  const candidato = { ...cliente, personType: "pj", matchedOn: ["email"] };
+  const candidato = { ...cliente, personType: "pj", matchedOn: ["email"], city: null, state: null, active: true };
   const chamadas: unknown[] = [];
   globalThis.fetch = async (_url, init) => {
     chamadas.push(JSON.parse(String(init?.body)));
@@ -190,7 +190,7 @@ test("sem Clientes não envia resolução manual nem oferece candidatos recebido
   globalThis.fetch = async () => { assert.fail("a escolha manual não deve enviar requisição sem a tela Clientes"); };
   assert.equal((await converterLead(negocio, cliente.id, false)).ok, false);
   assert.equal((await converterLead(negocio, "novo", false)).ok, false);
-  globalThis.fetch = async () => Response.json({ mensagem: `Escolha ${cliente.name}`, candidatos: [{ ...cliente, personType: "pj", matchedOn: ["email"] }] }, { status: 400 });
+  globalThis.fetch = async () => Response.json({ mensagem: `Escolha ${cliente.name}`, candidatos: [{ ...cliente, personType: "pj", matchedOn: ["email"], city: null, state: null, active: true }] }, { status: 400 });
 
   const resposta = await converterLead(negocio, undefined, false);
 

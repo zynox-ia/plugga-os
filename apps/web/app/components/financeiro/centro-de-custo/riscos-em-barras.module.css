@@ -1,0 +1,3 @@
+/* O gráfico em riscos (Figma "Gráfico em riscos", 676×24): só a caixa; os traços são desenhados em SVG conforme a largura. */
+.raiz { width: 100%; height: 24px; }
+.raiz svg { display: block; }

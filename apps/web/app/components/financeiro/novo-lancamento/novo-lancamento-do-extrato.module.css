@@ -1,0 +1,42 @@
+/* ==========================================================================
+   Financeiro · Novo lançamento pela linha do extrato (Figma 04D, desktop 380:337907 e celular 380:338766).
+   A casca, os campos, os cartões de tipo, a faixa de valor e a área do comprovante são os da janela Novo lançamento
+   (`novo-lancamento.module.css`); aqui ficam só os campos travados com cadeado e o que a variante acrescenta.
+   ========================================================================== */
+
+/* ---------- Tipo: com um só tipo possível, o cartão ocupa a linha toda ---------- */
+
+.tiposUnico.tiposUnico { grid-template-columns: minmax(0, 1fr); }
+
+/* A transferência selecionada: o ícone fica verde como o da receita (o Figma só mostra a despesa selecionada). */
+.tipoTransferencia[aria-checked="true"] .iconeDoTipo { color: #007c5f; background: rgba(0, 175, 136, 0.16); }
+
+/* ---------- Campo travado: o que vem do banco (cinza claro, texto cinza, cadeado à direita) ---------- */
+
+.travada.travada,
+.travada.travada:hover,
+.travada.travada:focus-within {
+  border-color: #cadcdb;
+  background: #eff9f9;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.textoTravado.textoTravado { color: #596e6e; cursor: not-allowed; }
+
+/* No Figma o valor travado mantém o número em verde-escuro (#003333); só o "R$" e o resto ficam em cinza. */
+.numeroTravado.numeroTravado { color: #003333; font-size: var(--tamanho-do-valor, 18px); cursor: not-allowed; }
+
+.cadeado { display: grid; flex: 0 0 auto; place-items: center; margin-left: auto; color: #596e6e; }
+
+/* No celular a caixa do valor tem 294 px: o número fica nos 18 px do Figma, qualquer que seja o valor. */
+@media (max-width: 640px) {
+  .numeroTravado.numeroTravado { font-size: 18px; }
+}
+
+/* Status: o selo à esquerda (12 px) e o cadeado à direita (16 px), como na faixa do Figma. */
+.caixaDoStatus.caixaDoStatus { gap: 8px; padding: 0 16px 0 12px; }
+
+/* ---------- Transferência ---------- */
+
+.resumo { margin: 0; }

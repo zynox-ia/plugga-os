@@ -16,7 +16,7 @@ after(() => {
   else ambiente.NODE_ENV = nodeEnvAnterior;
 });
 const { CONFIGURACOES, DEPARTAMENTOS, configuracoesParaAcesso, telasDoDepartamento } = await import("../app/lib/organizacao.ts");
-const { navGroupsForAccess, navIdForPathname, tituloForNavId } = await import("../app/lib/navigation.ts");
+const { navGroupsForAccess, navIdForPathname, paginaDaRota, tituloForNavId } = await import("../app/lib/navigation.ts");
 
 function rotulos(acesso?: Acesso) {
   return navGroupsForAccess(acesso ?? null)
@@ -24,18 +24,19 @@ function rotulos(acesso?: Acesso) {
     .map((grupo) => grupo.label);
 }
 
-it("seção técnica continua exclusiva do Desenvolvedor mesmo com mínimo cadastrado como Admin", () => {
+it("seção com rota técnica continua exclusiva do Desenvolvedor mesmo com mínimo cadastrado como Admin", () => {
   const quantidade = CONFIGURACOES.length;
-  CONFIGURACOES.push({ id: "desenvolvedor", label: "Desenvolvedor", descricao: "Técnico", status: "pronto", minimo: "admin" });
-  CONFIGURACOES.push({ label: "Jobs", descricao: "Técnico", rota: "/jobs", status: "pronto", minimo: "admin" });
+  CONFIGURACOES.push({ id: "integracoes", label: "Jobs", descricao: "Técnico", rota: "/jobs", status: "pronto", minimo: "admin" });
   try {
-    const admin = configuracoesParaAcesso({ plataforma: "admin", departamentos: [] });
-    assert.ok(!admin.some((secao) => secao.id === "desenvolvedor" || secao.rota === "/jobs"));
-    const dev = configuracoesParaAcesso({ plataforma: "desenvolvedor", departamentos: [] });
-    assert.ok(dev.some((secao) => secao.id === "desenvolvedor"));
+    assert.ok(!configuracoesParaAcesso({ plataforma: "admin", departamentos: [] }).some((secao) => secao.rota === "/jobs"));
+    assert.ok(configuracoesParaAcesso({ plataforma: "desenvolvedor", departamentos: [] }).some((secao) => secao.rota === "/jobs"));
   } finally {
     CONFIGURACOES.splice(quantidade);
   }
+});
+
+it("a aba Desenvolvedor saiu de Configurações (21/12/2026): as cinco seções são as do Figma", () => {
+  assert.deepEqual(CONFIGURACOES.map((secao) => secao.id), ["perfil", "seguranca", "notificacoes", "equipe", "integracoes"]);
 });
 
 describe("sitemap da barra lateral", () => {
@@ -60,13 +61,12 @@ describe("sitemap da barra lateral", () => {
     const itens = Object.fromEntries(
       navGroupsForAccess().map((grupo) => [grupo.label, grupo.items.map((item) => item.label)]),
     );
-    assert.deepEqual(itens["CRM"], ["Pipelines", "Clientes", "Propostas", "Contratos"]);
+    assert.deepEqual(itens["CRM"], ["Pipelines", "Clientes", "Propostas", "Contratos", "Atividades"]);
     assert.deepEqual(itens["Suprimentos"], ["Compras", "Fornecedores", "Estoque"]);
     // Menu do Financeiro aprovado em 23/11/2026 (PLU-336), com Notas fiscais, Centro de custo e Relatórios (PLU-360).
     assert.deepEqual(itens["Financeiro"], [
       "Visão geral",
       "Lançamentos",
-      "Tarefas",
       "Conciliação",
       "Notas fiscais",
       "Centro de custo",
@@ -81,14 +81,14 @@ describe("sitemap da barra lateral", () => {
     assert.deepEqual(visaoGeral?.items.map((item) => item.label), ["Dashboard"]);
   });
 
-  it("Ferramentas fecha a barra com Agentes IA e Configurações; Atividades e Documentos ficam fora, mas a rota resolve", () => {
+  it("Ferramentas fecha a barra com Agentes IA e Configurações; Documentos fica fora, mas a rota resolve", () => {
     const grupos = navGroupsForAccess();
     const ferramentas = grupos.at(-1);
     assert.equal(ferramentas?.id, "ferramentas");
     assert.deepEqual(ferramentas?.items.map((item) => item.label), ["Agentes IA", "Configurações"]);
     assert.equal(ferramentas?.items.at(-1)?.id, "/configuracoes");
     const rotulosDoMenu = grupos.filter((grupo) => grupo.label !== "Financeiro").flatMap((grupo) => grupo.items).map((item) => item.label);
-    for (const fora of ["Atividades", "Documentos", "Relatórios", "Central de Pendências"]) {
+    for (const fora of ["Documentos", "Relatórios", "Central de Pendências"]) {
       assert.ok(!rotulosDoMenu.includes(fora), `${fora} não deve estar no menu`);
     }
     // Relatórios existe só como item do Financeiro (PLU-360), não como item geral.
@@ -97,6 +97,14 @@ describe("sitemap da barra lateral", () => {
     assert.equal(navIdForPathname("/documentos"), "/documentos");
     assert.equal(tituloForNavId("/agentes-ia"), "Agentes IA");
     assert.equal(tituloForNavId("/comercial/atividades"), "Atividades");
+  });
+
+  it("Atividades aparece no CRM para quem abre Pipelines, e só o CRM abre a primeira tela no clique", () => {
+    const crm = (telas: Tela[]) => navGroupsForAccess({ plataforma: null, departamentos: [{ departamento: "crm", nivel: "membro", telas }] })
+      .find((grupo) => grupo.label === "CRM")!.items.map((item) => item.label);
+    assert.deepEqual(crm(["crm.pipelines"]), ["Pipelines", "Atividades"]);
+    assert.deepEqual(crm(["crm.clientes"]), ["Clientes"]);
+    assert.deepEqual(navGroupsForAccess().filter((grupo) => grupo.abrePrimeiraTela).map((grupo) => grupo.id), ["crm"]);
   });
 
   it("Compras só tem item em Suprimentos", () => {
@@ -159,21 +167,30 @@ describe("barra lateral pelo acesso", () => {
   it("o menu do Financeiro segue as telas: Lançamentos com pagar ou receber, Conciliação com a dela (PLU-336)", () => {
     const itens = (...telas: Tela[]) => navGroupsForAccess({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas }] })
       .find((grupo) => grupo.label === "Financeiro")?.items.map((item) => item.label);
-    // Centro de custo (protótipo, PLU-362) tem tela própria: só ela mostra o item (Tarefas abre com qualquer uma).
-    assert.deepEqual(itens("financeiro.pagar"), ["Visão geral", "Lançamentos", "Tarefas"]);
-    assert.deepEqual(itens("financeiro.receber"), ["Visão geral", "Lançamentos", "Tarefas"]);
-    assert.deepEqual(itens("financeiro.conciliacao"), ["Tarefas", "Conciliação"]);
-    assert.deepEqual(itens("financeiro.fiscal"), ["Tarefas", "Notas fiscais"]);
-    assert.deepEqual(itens("financeiro.relatorios"), ["Tarefas", "Relatórios"]);
-    assert.deepEqual(itens("financeiro.centro-de-custo"), ["Tarefas", "Centro de custo"]);
+    // A Visão geral abre com qualquer tela do Financeiro e Tarefas saiu do menu (Figma 01A); Centro de custo tem tela própria.
+    assert.deepEqual(itens("financeiro.pagar"), ["Visão geral", "Lançamentos"]);
+    assert.deepEqual(itens("financeiro.receber"), ["Visão geral", "Lançamentos"]);
+    assert.deepEqual(itens("financeiro.conciliacao"), ["Visão geral", "Conciliação"]);
+    assert.deepEqual(itens("financeiro.fiscal"), ["Visão geral", "Notas fiscais"]);
+    assert.deepEqual(itens("financeiro.relatorios"), ["Visão geral", "Relatórios"]);
+    assert.deepEqual(itens("financeiro.centro-de-custo"), ["Visão geral", "Centro de custo"]);
   });
 
   it("menu do Financeiro na ordem aprovada; Notas fiscais, Centro de custo e Relatórios com tela (PLU-360, PLU-361, PLU-362)", () => {
     const financeiro = DEPARTAMENTOS.find((departamento) => departamento.id === "financeiro")!;
     assert.deepEqual(financeiro.processos.map((processo) => processo.label), [
-      "Visão geral", "Lançamentos", "Tarefas", "Conciliação", "Notas fiscais", "Centro de custo", "Relatórios",
+      "Visão geral", "Lançamentos", "Conciliação", "Notas fiscais", "Centro de custo", "Relatórios",
     ]);
     const item = (label: string) => financeiro.processos.find((processo) => processo.label === label)!;
+    // Tarefas fora do menu continua com título e rota resolvidos.
+    assert.equal(tituloForNavId("/financeiro/tarefas"), "Tarefas");
+    assert.equal(navIdForPathname("/financeiro/tarefas"), "/financeiro/tarefas");
+    // Mas o menu marca a Visão geral e a trilha ganha o terceiro nível.
+    assert.deepEqual(paginaDaRota("/financeiro/tarefas"), { navId: "/financeiro/visao-geral", pageTitle: "Visão geral", pageChild: "Tarefas" });
+    assert.deepEqual(paginaDaRota("/financeiro/visao-geral"), { navId: "/financeiro/visao-geral", pageTitle: "Visão geral" });
+    // A galeria de Modelos fica dentro de Relatórios: o menu marca Relatórios e a trilha ganha "Modelos".
+    assert.deepEqual(paginaDaRota("/financeiro/relatorios/modelos"), { navId: "/financeiro/relatorios", pageTitle: "Relatórios", pageChild: "Modelos" });
+    assert.deepEqual(paginaDaRota("/financeiro/relatorios"), { navId: "/financeiro/relatorios", pageTitle: "Relatórios" });
     // O Centro de custo é uma tela real do Financeiro: o item acompanha o portão do Financeiro (centro-de-custo.test.ts).
     assert.equal(item("Centro de custo").id, "financeiro.centro-de-custo");
     assert.equal(item("Centro de custo").rota, "/financeiro/centro-de-custo");
@@ -270,7 +287,7 @@ describe("Configurações pelo papel", () => {
       "Perfil",
       "Segurança",
       "Notificações",
-      "Equipe e Acessos",
+      "Equipe",
       "Integrações",
     ]);
   });
@@ -281,7 +298,7 @@ describe("Configurações pelo papel", () => {
       "Perfil",
       "Segurança",
       "Notificações",
-      "Equipe e Acessos",
+      "Equipe",
       "Integrações",
     ]);
   });
@@ -291,9 +308,8 @@ describe("Configurações pelo papel", () => {
       "Perfil",
       "Segurança",
       "Notificações",
-      "Equipe e Acessos",
+      "Equipe",
       "Integrações",
-      "Desenvolvedor",
     ]);
   });
 

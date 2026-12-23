@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type R
 
 import { hrefDeCompras, numeroDoPedido, ROTULO_DA_EMPRESA, periodosDeCompra, ROTULO_DO_PERIODO, textoDoDestino, textosDaBusca, type FiltrosDeCompras } from "../../lib/compras";
 import type { FalhaDaFicha } from "../../lib/ficha-do-pedido";
+import { useFichaDoEndereco } from "../../lib/use-ficha-do-endereco";
 import { BarraFixa, CampoDaFolha, classeDaPaginaComBarra, classeDosControlesDaBarra } from "../barra-fixa";
 import { FiltroDePeriodo, type EscolhaDePeriodo } from "../filtro-de-periodo";
 import estilosClientes from "../clientes/tela-clientes.module.css";
@@ -36,7 +37,7 @@ function casaComBusca(p: PedidoDeCompraResumo, busca: string): boolean {
  * empresa como filtro, e a lista de todos os pedidos. Filtros e ficha vão no
  * endereço; a etapa só avança pela ação da ficha.
  */
-export function ComprasView({ filtros, colunas, pedidos, total, opcoes, ficha, falhaDaFicha, podeCriar }: {
+export function ComprasView({ filtros, colunas, pedidos, total, opcoes, ficha: fichaDoServidor, falhaDaFicha, podeCriar }: {
   filtros: FiltrosDeCompras;
   /** Só quem opera Compras cria pedido; o Financeiro abre a tela para aprovar e pagar. */
   podeCriar: boolean;
@@ -56,7 +57,7 @@ export function ComprasView({ filtros, colunas, pedidos, total, opcoes, ficha, f
   const quadro = filtros.visao === "quadro";
   const ir = (parcial: Partial<FiltrosDeCompras>, pedido: string | null = null) => router.push(hrefDeCompras({ ...filtros, ...parcial }, pedido), { scroll: false });
   const abrir = (id: string) => ir({}, id);
-  const fecharFicha = () => ir({});
+  const [ficha, fecharFicha] = useFichaDoEndereco("pedido", fichaDoServidor, hrefDeCompras(filtros));
   const filtrado = Boolean(filtros.busca || filtros.empresa || filtros.responsavel || filtros.destino || filtros.periodo || filtros.intervalo);
   const limpar = () => { setBusca(""); router.push(hrefDeCompras({ visao: filtros.visao, cancelados: filtros.cancelados, situacao: filtros.situacao }), { scroll: false }); };
 

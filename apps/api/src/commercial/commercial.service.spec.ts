@@ -1,6 +1,6 @@
 import { BadRequestException } from "@nestjs/common";
 import type { OpportunityDetail } from "@plugga/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { CommercialRepository } from "./commercial.repository";
@@ -45,6 +45,7 @@ function fakeRepository(overrides: Partial<CommercialRepository> = {}): Commerci
     listContracts: notUsed,
     contract: notUsed,
     createContract: notUsed,
+    deleteContract: notUsed,
     updateContractStatus: notUsed,
     ...overrides,
   };
@@ -80,6 +81,14 @@ describe("CommercialService", () => {
       principal,
     );
     expect(result.status).toBe("ganha");
+  });
+
+  it("repassa a exclusão do contrato ao repositório com o principal", async () => {
+    const excluir = vi.fn().mockResolvedValue(undefined);
+    const repository = fakeRepository({ deleteContract: excluir });
+
+    await new CommercialService(repository).deleteContract(baseOpportunity.id, principal);
+    expect(excluir).toHaveBeenCalledWith(baseOpportunity.id, principal);
   });
 
   it("propagates a blocking rejection from the repository instead of swallowing it", async () => {

@@ -7,6 +7,9 @@ import { MfaCrypto, totp } from "../src/auth/mfa-crypto";
 import { MfaService } from "../src/auth/mfa.service";
 import { PrismaMfaRepository } from "../src/auth/prisma-mfa.repository";
 import { PrismaAuthRepository } from "../src/auth/prisma-auth.repository";
+import { PrismaSegurancaRepository } from "../src/auth/seguranca.repository";
+import { PrismaPerfilRepository } from "../src/auth/prisma-perfil.repository";
+import { PrismaSessionLookupRepository } from "../src/core/auth/prisma-session-lookup.repository";
 import { NullSessionCache } from "../src/core/auth/null-session-cache";
 import { hashToken } from "../src/core/auth/token.util";
 import type { PrismaAuthService } from "../src/prisma/prisma-auth.service";
@@ -71,6 +74,41 @@ describe.skipIf(!ENABLED)("MFA em PostgreSQL com login auth restrito e concorrê
     for (const client of [runtime, jobs]) { await expect(client.userMfa.findMany()).rejects.toThrow(); await expect(client.mfaChallenge.findMany()).rejects.toThrow(); }
     const flags = await root.$queryRaw<{ active: boolean; forced: boolean }[]>`SELECT relrowsecurity AS active, relforcerowsecurity AS forced FROM pg_class WHERE relname IN ('user_mfa','mfa_challenges')`;
     expect(flags).toHaveLength(2); expect(flags.every((f) => f.active && f.forced)).toBe(true);
+  });
+  it("perfil: só o pool auth lê celular e foto; grava, audita só os nomes dos campos e remove a foto", async () => {
+    const { user } = await human();
+    const perfis = new PrismaPerfilRepository(auth as PrismaAuthService, new AuditAppender());
+    const dados = { name: "Ana Sintética", celular: "92981234567", cargo: "Comercial", fusoHorario: "America/Sao_Paulo" as const };
+    expect(await perfis.gravar(user.id, dados)).toMatchObject(dados);
+    await perfis.gravar(user.id, dados); // nada mudou: sem segundo registro
+    const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    expect((await perfis.gravarFoto(user.id, { tipo: "image/jpeg", bytes }))?.fotoEm).toBeInstanceOf(Date);
+    expect(Buffer.from((await perfis.lerFoto(user.id))!.bytes)).toEqual(bytes);
+    for (const client of [runtime, jobs]) {
+      await expect(client.fotoDoUsuario.findMany()).rejects.toThrow();
+      await expect(client.user.findMany({ select: { celular: true } })).rejects.toThrow();
+    }
+    expect((await perfis.gravarFoto(user.id, null))?.fotoEm).toBeNull();
+    expect(await perfis.lerFoto(user.id)).toBeNull();
+    await expect(root.user.update({ where: { id: user.id }, data: { fusoHorario: "Marte/Base" } })).rejects.toThrow();
+    const eventos = await root.eventLog.findMany({ where: { entityId: user.id, eventName: "auth.profile.updated" }, orderBy: { occurredAt: "asc" } });
+    expect(eventos.map((e) => e.payload)).toEqual([{ campos: ["name", "celular", "cargo", "fusoHorario"] }, { campos: ["foto"] }, { campos: ["foto"] }]);
+  });
+  it("política obrigatória deixa a sessão sem fator pendente e libera quem já ativou", async () => {
+    const seguranca = new PrismaSegurancaRepository(auth as PrismaAuthService, new AuditAppender());
+    const sessoes = new PrismaSessionLookupRepository(auth as PrismaAuthService, new ConfigService(), new NullSessionCache());
+    const sem = await human("admin"), com = await enroll("admin"), foraDoGrupo = await human();
+    const antes = await seguranca.politica();
+    try {
+      await seguranca.gravarPolitica(com.user.id, { administradores: true, comercial: false });
+      expect(await seguranca.politica()).toEqual({ administradores: true, comercial: false });
+      expect((await sessoes.resolvePrincipal(sem.hash, { now: new Date() }))?.duasEtapasPendentes).toBe(true);
+      expect((await sessoes.resolvePrincipal(com.hash, { now: new Date() }))?.duasEtapasPendentes).toBeUndefined();
+      expect((await sessoes.resolvePrincipal(foraDoGrupo.hash, { now: new Date() }))?.duasEtapasPendentes).toBeUndefined();
+      expect([await seguranca.temSegundoFator(com.user.id), await seguranca.temSegundoFator(sem.user.id)]).toEqual([true, false]);
+      for (const client of [runtime, jobs]) await expect(client.politicaDeDuasEtapas.findMany()).rejects.toThrow();
+    } finally { await seguranca.gravarPolitica(com.user.id, antes); }
+    expect((await sessoes.resolvePrincipal(sem.hash, { now: new Date() }))?.duasEtapasPendentes).toBeUndefined();
   });
   it("backup concorrente consome uma vez, cria uma só sessão e audita login após MFA", async () => {
     const { user, codes } = await enroll();

@@ -1,7 +1,7 @@
 import {
   alcancaDepartamento,
   alcancaTela,
-  companyKeys,
+  proximoCodigoDeCategoria,
   type Acesso,
   type CategoriaEditada,
   type CategoriaFinanceira,
@@ -9,6 +9,7 @@ import {
   type ContaCorrente,
   type CriarCategoriaFinanceira,
   type CriarContaCorrente,
+  type GrupoDeCategoria,
   type EditarCategoriaFinanceira,
   type EditarContaCorrente,
   type NaturezaDeCategoria,
@@ -89,6 +90,9 @@ export function saldoParaDigitar(valor: string | null | undefined): string {
   return `${negativo ? "-" : ""}${comMilhar},${fracao.padEnd(2, "0").slice(0, 2)}`;
 }
 
+/** O dia do calendário anterior a `dia` ("2027-01-01" → "2026-12-31"). */
+const vesperaDe = (dia: string): string => new Date(Date.parse(`${dia}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
 const nomeValido = (v: string) => v.trim().length >= 2;
 const opcional = (v: string): string | null => v.trim() || null;
 
@@ -98,12 +102,8 @@ export type CamposDaConta = {
   empresa: CompanyKey | "";
   nome: string;
   banco: string;
-  agencia: string;
-  numero: string;
   /** Em reais, como a pessoa digita ("1.500,00"). */
   saldoInicial: string;
-  /** AAAA-MM-DD. */
-  saldoInicialEm: string;
   ativa: boolean;
 };
 
@@ -113,42 +113,35 @@ export function camposDaConta(conta?: ContaCorrente, empresa?: CompanyKey | null
     empresa: conta?.empresa ?? empresa ?? "",
     nome: conta?.nome ?? "",
     banco: conta?.banco ?? "",
-    agencia: conta?.agencia ?? "",
-    numero: conta?.numero ?? "",
     saldoInicial: saldoParaDigitar(conta?.saldoInicial),
-    saldoInicialEm: conta?.saldoInicialEm ?? "",
     ativa: conta?.ativa ?? true,
   };
 }
 
 /**
- * O corpo do `POST` (nova) ou do `PATCH` (edição, só o que mudou; `{}` quando nada mudou)
- * de `financeiro/contas-correntes`. O saldo inicial e o dia dele vão juntos.
+ * O corpo do `POST` (nova) ou do `PATCH` (edição, só o que mudou; `{}` quando nada mudou) de `financeiro/contas-correntes`.
+ * A tela não pede o dia do saldo: o saldo vale antes dos movimentos de hoje, então o dia gravado é o anterior a `hoje` (o dia de
+ * Manaus). Na edição o dia já gravado fica; só a conta que não tinha saldo ganha a véspera. Agência e número não estão na tela, e o que já está gravado não se apaga.
  */
-export function corpoDaConta(campos: CamposDaConta, original?: ContaCorrente): Corpo<CamposDaConta, CriarContaCorrente | EditarContaCorrente> {
+export function corpoDaConta(campos: CamposDaConta, hoje: string, original?: ContaCorrente): Corpo<CamposDaConta, CriarContaCorrente | EditarContaCorrente> {
   const erros: ErrosDe<CamposDaConta> = {};
-  if (!original && !campos.empresa) erros.empresa = "escolha a empresa da conta.";
-  if (!nomeValido(campos.nome)) erros.nome = "informe o nome da conta, com ao menos 2 letras.";
+  if (!original && !campos.empresa) erros.empresa = "Escolha a empresa da conta.";
+  if (!nomeValido(campos.nome)) erros.nome = "Informe o nome da conta, com ao menos 2 letras.";
   const saldo = saldoDigitado(campos.saldoInicial);
-  const dia = campos.saldoInicialEm.trim() || null;
-  if (saldo === undefined) erros.saldoInicial = "use um valor como 1.500,00 ou -200,00.";
-  else if (saldo !== null && !dia) erros.saldoInicialEm = "informe o dia do saldo inicial.";
-  else if (saldo === null && dia) erros.saldoInicial = "informe o saldo inicial desse dia.";
+  if (saldo === undefined) erros.saldoInicial = "Use um valor como 1.500,00 ou -200,00.";
   if (Object.keys(erros).length > 0) return { ok: false, erros };
 
-  const dados = { nome: campos.nome.trim(), banco: opcional(campos.banco), agencia: opcional(campos.agencia), numero: opcional(campos.numero) };
+  const dados = { nome: campos.nome.trim(), banco: opcional(campos.banco) };
   if (!original) {
-    return { ok: true, corpo: { empresa: campos.empresa as CompanyKey, ...dados, ...(saldo ? { saldoInicial: saldo, saldoInicialEm: dia! } : {}) } };
+    return { ok: true, corpo: { empresa: campos.empresa as CompanyKey, ...dados, ...(saldo ? { saldoInicial: saldo, saldoInicialEm: vesperaDe(hoje) } : {}) } };
   }
   const corpo: EditarContaCorrente = {};
   if (dados.nome !== original.nome) corpo.nome = dados.nome;
   if (dados.banco !== original.banco) corpo.banco = dados.banco;
-  if (dados.agencia !== original.agencia) corpo.agencia = dados.agencia;
-  if (dados.numero !== original.numero) corpo.numero = dados.numero;
   if (campos.ativa !== original.ativa) corpo.ativa = campos.ativa;
-  if (saldo !== (original.saldoInicial ?? null) || dia !== (original.saldoInicialEm ?? null)) {
-    corpo.saldoInicial = saldo;
-    corpo.saldoInicialEm = dia;
+  if (saldo !== (original.saldoInicial ?? null)) {
+    corpo.saldoInicial = saldo!;
+    corpo.saldoInicialEm = saldo === null ? null : original.saldoInicialEm ?? vesperaDe(hoje);
   }
   return { ok: true, corpo };
 }
@@ -157,89 +150,67 @@ export function corpoDaConta(campos: CamposDaConta, original?: ContaCorrente): C
 
 export type CamposDaCategoria = {
   empresa: CompanyKey | "";
-  codigo: string;
+  grupoId: string;
   nome: string;
   tipo: TipoDeCategoria;
   natureza: NaturezaDeCategoria;
-  grupoNome: string;
   ativa: boolean;
   tarifaBancaria: boolean;
 };
-
-const CODIGO = /^\d\.\d{2}\.\d{2}$/;
-const prefixo = (codigo: string) => codigo.trim().split(".").slice(0, 2).join(".");
 
 /** O formulário vazio (despesa, natureza "outros") ou o da categoria em edição. */
 export function camposDaCategoria(c?: CategoriaFinanceira, empresa?: CompanyKey | null): CamposDaCategoria {
   return {
     empresa: c?.empresa ?? empresa ?? "",
-    codigo: c?.codigo ?? "",
+    grupoId: "",
     nome: c?.nome ?? "",
     tipo: c?.tipo ?? "despesa",
     natureza: c?.natureza ?? "outros",
-    grupoNome: c?.grupo.nome ?? "",
     ativa: c?.ativa ?? true,
     tarifaBancaria: c?.tarifaBancaria ?? false,
   };
 }
 
-/**
- * O nome do grupo do código ("2.01" de "2.01.07") no plano da empresa, se o grupo já
- * existe: a API exige um nome só por grupo. `exceto` deixa de fora a própria categoria.
- */
-export function nomeDoGrupo(categorias: readonly CategoriaFinanceira[], empresa: CompanyKey, codigo: string, exceto?: string): string | null {
-  if (!/^\d\.\d{2}/.test(codigo.trim())) return null;
-  const p = prefixo(codigo);
-  return categorias.find((c) => c.empresa === empresa && c.id !== exceto && c.grupo.codigo === p)?.grupo.nome ?? null;
-}
-
-/** Renomear o grupo inteiro ainda não entra: só a categoria sozinha no grupo muda o nome dele. */
-export function grupoEditavel(categorias: readonly CategoriaFinanceira[], categoria: CategoriaFinanceira): boolean {
-  return nomeDoGrupo(categorias, categoria.empresa, categoria.codigo, categoria.id) === null;
+/** O código que a categoria nova ganha no grupo escolhido ("" sem grupo ou com o grupo cheio). */
+export function codigoDaNova(campos: CamposDaCategoria, categorias: readonly CategoriaFinanceira[], grupos: readonly GrupoDeCategoria[]): string {
+  const grupo = grupos.find((g) => g.id === campos.grupoId);
+  return grupo ? proximoCodigoDeCategoria(categorias.filter((c) => c.empresa === grupo.empresa).map((c) => c.codigo), grupo.codigo) ?? "" : "";
 }
 
 /**
- * O corpo do `POST` (nova) ou do `PATCH` (edição: nome, natureza, grupo, situação e a
- * marca das tarifas, só o que mudou) de `financeiro/categorias`. Código, tipo e empresa
- * não mudam depois. Marcar a das tarifas desmarca a anterior da empresa (na API).
+ * O corpo do `POST` (nova) ou do `PATCH` (edição: nome, natureza, situação e a marca das tarifas, só o que mudou) de
+ * `financeiro/categorias`. Código, tipo, empresa e grupo não mudam depois. Marcar a das tarifas desmarca a anterior (na API).
  */
 export function corpoDaCategoria(
   campos: CamposDaCategoria,
   categorias: readonly CategoriaFinanceira[],
+  grupos: readonly GrupoDeCategoria[],
   original?: CategoriaFinanceira,
 ): Corpo<CamposDaCategoria, CriarCategoriaFinanceira | EditarCategoriaFinanceira> {
   const erros: ErrosDe<CamposDaCategoria> = {};
-  const codigo = campos.codigo.trim();
-  const grupoNome = campos.grupoNome.trim();
+  const grupo = grupos.find((g) => g.id === campos.grupoId && g.empresa === campos.empresa && g.tipo === campos.tipo);
+  const codigo = codigoDaNova(campos, categorias, grupos);
   if (!original) {
-    if (!campos.empresa) erros.empresa = "escolha a empresa da categoria.";
-    if (!CODIGO.test(codigo)) erros.codigo = "use o formato 2.01.01.";
-    else if (campos.empresa && categorias.some((c) => c.empresa === campos.empresa && c.codigo === codigo)) erros.codigo = `já existe a categoria ${codigo} nesta empresa.`;
+    if (!campos.empresa) erros.empresa = "Escolha a empresa da categoria.";
+    if (!grupo) erros.grupoId = "Escolha o grupo da categoria.";
+    else if (!codigo) erros.grupoId = `O grupo ${grupo.codigo} não tem mais código livre.`;
   }
-  if (!nomeValido(campos.nome)) erros.nome = "informe o nome da categoria, com ao menos 2 letras.";
-  if (grupoNome.length < 2) erros.grupoNome = "informe o nome do grupo, com ao menos 2 letras.";
-  else if (!original && campos.empresa && CODIGO.test(codigo)) {
-    const existente = nomeDoGrupo(categorias, campos.empresa, codigo);
-    if (existente && existente !== grupoNome) erros.grupoNome = `o grupo ${prefixo(codigo)} já se chama "${existente}".`;
-  } else if (original && grupoNome !== original.grupo.nome && !grupoEditavel(categorias, original)) {
-    erros.grupoNome = `o nome do grupo vale para todas as categorias do ${original.grupo.codigo}; renomear o grupo inteiro ainda não está disponível.`;
-  }
+  if (!nomeValido(campos.nome)) erros.nome = "Informe o nome da categoria, com ao menos 2 letras.";
   const tipo = original?.tipo ?? campos.tipo;
-  if (campos.tarifaBancaria && tipo !== "despesa") erros.tarifaBancaria = "só uma categoria de despesa pode ser a das tarifas bancárias.";
-  else if (campos.tarifaBancaria && !campos.ativa) erros.tarifaBancaria = "categoria inativa não pode ser a das tarifas bancárias.";
+  if (campos.tarifaBancaria && tipo !== "despesa") erros.tarifaBancaria = "Só uma categoria de despesa pode ser a das tarifas bancárias.";
+  else if (campos.tarifaBancaria && !campos.ativa) erros.tarifaBancaria = "Categoria inativa não pode ser a das tarifas bancárias.";
   if (Object.keys(erros).length > 0) return { ok: false, erros };
 
   const nome = campos.nome.trim();
   if (!original) {
     return { ok: true, corpo: {
-      empresa: campos.empresa as CompanyKey, codigo, nome, tipo: campos.tipo, natureza: campos.natureza, grupoNome,
+      empresa: campos.empresa as CompanyKey, codigo, nome, tipo: campos.tipo, natureza: campos.natureza, grupoNome: grupo!.nome,
       ...(campos.tarifaBancaria ? { tarifaBancaria: true } : {}),
     } };
   }
   const corpo: EditarCategoriaFinanceira = {};
   if (nome !== original.nome) corpo.nome = nome;
   if (campos.natureza !== original.natureza) corpo.natureza = campos.natureza;
-  if (grupoNome !== original.grupo.nome) corpo.grupoNome = grupoNome;
   if (campos.ativa !== original.ativa) corpo.ativa = campos.ativa;
   // Inativar a marcada já tira a marca na API: a tela não manda as duas coisas.
   const marcada = original.tarifaBancaria ?? false;
@@ -247,53 +218,9 @@ export function corpoDaCategoria(
   return { ok: true, corpo };
 }
 
-// ---------------------------------------------------------------- tarifas bancárias (Preferências)
-
 /** A categoria do "Criar tarifa" da Conciliação na empresa, se houver. */
 export function categoriaDasTarifas(categorias: readonly CategoriaFinanceira[], empresa: CompanyKey): CategoriaFinanceira | null {
   return categorias.find((c) => c.empresa === empresa && c.tarifaBancaria) ?? null;
-}
-
-/** As que podem ser a das tarifas: despesas ativas da empresa, na ordem do código. */
-export function opcoesDasTarifas(categorias: readonly CategoriaFinanceira[], empresa: CompanyKey): CategoriaFinanceira[] {
-  return categorias
-    .filter((c) => c.empresa === empresa && c.tipo === "despesa" && c.ativa)
-    .sort((a, b) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }));
-}
-
-/**
- * Os `PATCH` das Preferências: por empresa, o id escolhido ("" é nenhuma). Trocar marca a
- * nova (a API desmarca a anterior na mesma transação); nenhuma desmarca a atual.
- */
-export function mudancasDasTarifas(categorias: readonly CategoriaFinanceira[], escolhas: Partial<Record<CompanyKey, string>>): { id: string; corpo: { tarifaBancaria: boolean } }[] {
-  const mudancas: { id: string; corpo: { tarifaBancaria: boolean } }[] = [];
-  for (const [empresa, escolhida] of Object.entries(escolhas) as [CompanyKey, string | undefined][]) {
-    if (escolhida === undefined) continue;
-    const atual = categoriaDasTarifas(categorias, empresa)?.id ?? "";
-    if (escolhida === atual) continue;
-    mudancas.push(escolhida ? { id: escolhida, corpo: { tarifaBancaria: true } } : { id: atual, corpo: { tarifaBancaria: false } });
-  }
-  return mudancas;
-}
-
-/** O que as Preferências mostram por empresa: a escolha ainda não salva ou, sem ela, a marca atual ("" é nenhuma). */
-export function escolhasDasTarifas(categorias: readonly CategoriaFinanceira[], rascunho: Partial<Record<CompanyKey, string>>): Record<CompanyKey, string> {
-  return Object.fromEntries(companyKeys.map((e) => [e, rascunho[e] ?? categoriaDasTarifas(categorias, e)?.id ?? ""])) as Record<CompanyKey, string>;
-}
-
-/**
- * O rascunho sem as empresas cujo `PATCH` voltou: a que falhou continua pendente, com
- * a escolha de quem usa, para tentar de novo. A empresa vem da categoria salva. Só sai
- * a escolha que foi enviada: se a pessoa trocou a empresa enquanto o `PATCH` estava em
- * voo, a troca mais nova continua pendente.
- */
-export function rascunhoSemAsSalvas(
-  atual: Partial<Record<CompanyKey, string>>,
-  enviado: Partial<Record<CompanyKey, string>>,
-  salvas: readonly CategoriaFinanceira[],
-): Partial<Record<CompanyKey, string>> {
-  const confirmadas = new Set(salvas.map((c) => c.empresa));
-  return Object.fromEntries(Object.entries(atual).filter(([e, v]) => !(confirmadas.has(e as CompanyKey) && enviado[e as CompanyKey] === v))) as Partial<Record<CompanyKey, string>>;
 }
 
 // ---------------------------------------------------------------- a lista depois de salvar

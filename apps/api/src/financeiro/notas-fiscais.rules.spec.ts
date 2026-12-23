@@ -5,12 +5,18 @@ import {
   PROBLEMA_DO_XML_ILEGIVEL,
   avisosDoXml,
   conferirArquivoDaNota,
+  condicaoDaSituacaoDasNotas,
   cruzarComANota,
   diferencasDosCampos,
   etapaImpedeBaixaDaNota,
   mensagemDoNumeroRepetido,
+  motivoDaExclusao,
+  motivosDeCancelamentoDistintos,
+  nomeDoArquivoDaNotaNoZip,
+  ordemDasNotas,
   papelNasNotas,
   problemaDaDataDaNota,
+  tiposDeArquivoDoZip,
 } from "./notas-fiscais.rules";
 
 const acesso = (telas: string[], nivel: "membro" | "gerente" = "membro"): Acesso => ({
@@ -57,17 +63,19 @@ describe("as diferenças da correção (PLU-361)", () => {
 
 describe("a etapa que impede cancelar ou excluir (PLU-361)", () => {
   it("do boleto em diante a nota já sustenta uma cobrança emitida", () => {
-    for (const etapa of ["boleto_gerado", "enviada", "recebida", "conciliada"] as const) expect(etapaImpedeBaixaDaNota(etapa)).toBe(true);
+    for (const etapa of ["boleto_gerado", "enviada", "recebida", "conciliada"] as const) expect(etapaImpedeBaixaDaNota(etapa, false)).toBe(true);
   });
   it("antes disso, e na saída, a nota se cancela", () => {
-    for (const etapa of ["aberta", "aprovada", "paga", "gerada", "nf_emitida"] as const) expect(etapaImpedeBaixaDaNota(etapa)).toBe(false);
+    for (const etapa of ["aberta", "aprovada", "paga", "gerada", "nf_emitida"] as const) expect(etapaImpedeBaixaDaNota(etapa, false)).toBe(false);
+    // A cobrança cancelada não sustenta nada.
+    for (const etapa of ["boleto_gerado", "enviada"] as const) expect(etapaImpedeBaixaDaNota(etapa, true)).toBe(false);
   });
 });
 
 describe("o número repetido (PLU-361)", () => {
   it("na entrada, cita a empresa, o dia e o cliente", () => {
     expect(mensagemDoNumeroRepetido({ tipo: "entrada", empresa: "plugga", numero: "1287", emitidaEm: "2026-11-20", contraparte: "Mercado Ponte Nova", registradaPor: "Ana" }))
-      .toBe("A Plugga já tem a nota de entrada nº 1287, emitida em 20/11/2026 para Mercado Ponte Nova.");
+      .toBe("A Plugga já emitiu a nota nº 1287, em 20/11/2026, para Mercado Ponte Nova.");
   });
   it("na saída, cita o fornecedor", () => {
     expect(mensagemDoNumeroRepetido({ tipo: "saida", empresa: "waze", numero: "45901", emitidaEm: "2026-11-20", contraparte: "Solar Peças", registradaPor: "Ana" }))
@@ -178,5 +186,60 @@ describe("os avisos do XML (PLU-361)", () => {
     expect(avisosDoXml(dados("99999002000101", null), "entrada", null)).toEqual([]);
     expect(avisosDoXml(dados(null, null), "entrada", "99999001000159")).toEqual([]);
     expect(avisosDoXml(null, "entrada", "99999001000159")).toEqual([]);
+  });
+});
+
+describe("a situação da lista de notas (Figma 05A)", () => {
+  it("todas traz a viva e a cancelada; canceladas, só a cancelada; sem lançamento e sem arquivo, só a viva", () => {
+    expect(condicaoDaSituacaoDasNotas("todas")).toEqual({ estados: ["viva", "cancelada"], semLancamento: false, semArquivo: false });
+    expect(condicaoDaSituacaoDasNotas("canceladas")).toEqual({ estados: ["cancelada"], semLancamento: false, semArquivo: false });
+    expect(condicaoDaSituacaoDasNotas("sem_lancamento")).toEqual({ estados: ["viva"], semLancamento: true, semArquivo: false });
+    expect(condicaoDaSituacaoDasNotas("sem_arquivo")).toEqual({ estados: ["viva"], semLancamento: false, semArquivo: true });
+  });
+});
+
+describe("a ordem da lista de notas", () => {
+  it("a coluna escolhida vem primeiro, no sentido pedido, e as outras desempatam do mais recente ao mais antigo", () => {
+    expect(ordemDasNotas("emissao", "desc")).toEqual([{ coluna: "emitida_em", sentido: "DESC" }, { coluna: "numero", sentido: "DESC" }]);
+    expect(ordemDasNotas("emissao", "asc")).toEqual([{ coluna: "emitida_em", sentido: "ASC" }, { coluna: "numero", sentido: "DESC" }]);
+    expect(ordemDasNotas("numero", "asc")).toEqual([{ coluna: "numero", sentido: "ASC" }, { coluna: "emitida_em", sentido: "DESC" }]);
+    expect(ordemDasNotas("valor", "desc")).toEqual([{ coluna: "valor", sentido: "DESC" }, { coluna: "emitida_em", sentido: "DESC" }, { coluna: "numero", sentido: "DESC" }]);
+  });
+});
+
+describe("o motivo da exclusão e os motivos de cancelamento oferecidos", () => {
+  it("sem motivo (ou só espaços), a exclusão grava o texto padrão; com motivo, o dele sem espaços nas pontas", () => {
+    expect(motivoDaExclusao(undefined)).toBe("Registrada por engano.");
+    expect(motivoDaExclusao("   ")).toBe("Registrada por engano.");
+    expect(motivoDaExclusao("  Nota de outro cliente. ")).toBe("Nota de outro cliente.");
+  });
+
+  it("os motivos vêm sem repetição por maiúscula, acento e espaço (vale a grafia mais recente) e sem o texto padrão da exclusão", () => {
+    expect(motivosDeCancelamentoDistintos([
+      "Emitida em duplicidade.", "  emitida   EM duplicidade. ", null, "", "Registrada por engano.", "registrada POR engano.", "Serviço não prestado", "servico nao prestado",
+    ])).toEqual(["Emitida em duplicidade.", "Serviço não prestado"]);
+    expect(motivosDeCancelamentoDistintos([])).toEqual([]);
+  });
+
+  it("devolve até 30 motivos, os mais recentes", () => {
+    const textos = Array.from({ length: 45 }, (_, i) => `Motivo ${i + 1}`);
+    const motivos = motivosDeCancelamentoDistintos(textos);
+    expect(motivos).toHaveLength(30);
+    expect(motivos[0]).toBe("Motivo 1");
+    expect(motivos[29]).toBe("Motivo 30");
+  });
+});
+
+describe("o .zip dos arquivos das notas", () => {
+  it("o formato escolhe os tipos de arquivo que entram", () => {
+    expect(tiposDeArquivoDoZip("todos")).toEqual(["application/pdf", "application/xml"]);
+    expect(tiposDeArquivoDoZip("pdf")).toEqual(["application/pdf"]);
+    expect(tiposDeArquivoDoZip("xml")).toEqual(["application/xml"]);
+  });
+
+  it("o nome dentro do .zip leva o dia, o número e a contraparte, sem barra nem caractere que o sistema de arquivos não aceita", () => {
+    expect(nomeDoArquivoDaNotaNoZip({ emitidaEm: "2026-11-20", numero: "1287", contraparte: "Fulano / Beltrano: S.A.", tipoDoArquivo: "application/pdf" })).toBe("2026-11-20 · NF nº 1287 · Fulano - Beltrano- S.A..pdf");
+    expect(nomeDoArquivoDaNotaNoZip({ emitidaEm: "2026-11-20", numero: "5", contraparte: "../../x", tipoDoArquivo: "application/xml" })).not.toMatch(/[\\/]/);
+    expect(nomeDoArquivoDaNotaNoZip({ emitidaEm: "2026-11-20", numero: "5", contraparte: "  ", tipoDoArquivo: "application/xml" })).toBe("2026-11-20 · NF nº 5 · Sem nome.xml");
   });
 });

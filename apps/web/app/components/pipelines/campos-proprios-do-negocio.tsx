@@ -1,10 +1,19 @@
 "use client";
 
-import type { Pipeline, PipelinePerson } from "@plugga/shared";
+import { decimalParaCampo, lerNumeroDigitado, type Pipeline, type PipelinePerson } from "@plugga/shared";
+import { useState, type ComponentProps } from "react";
+import { textoDoCampoNumerico } from "../../lib/campos-do-pipeline";
 import { TextField } from "../ui/fields";
 import type { PropsEdicaoLead } from "./ficha-do-lead";
 import styles from "./detalhes-do-lead-modal.module.css";
 import camposStyles from "./campos-proprios-do-negocio.module.css";
+
+/** Guarda o que a pessoa digitou ("1.500") e entrega o decimal lido; valor trocado por fora (abrir, descartar) refaz o texto. */
+function CampoNumerico({ valor, aoMudar, ...campo }: { valor: string | null; aoMudar: (valor: string | null) => void } & Pick<ComponentProps<typeof TextField>, "id" | "label" | "prefix" | "error">) {
+  const [texto, setTexto] = useState(() => decimalParaCampo(valor));
+  return <TextField {...campo} type="text" inputMode="decimal" value={textoDoCampoNumerico(texto, valor)} maxLength={32} hint="Exemplo: 1.234,50."
+    onChange={(e) => { setTexto(e.target.value); aoMudar(lerNumeroDigitado(e.target.value) || null); }} />;
+}
 
 export function CamposPropriosDoNegocio({ pipeline, responsaveis, rascunho, aoAlterar, erros }: PropsEdicaoLead & { pipeline: Pipeline; responsaveis: PipelinePerson[] }) {
   if (!pipeline.fields?.length) return null;
@@ -30,8 +39,10 @@ export function CamposPropriosDoNegocio({ pipeline, responsaveis, rascunho, aoAl
           </select>{erro ? <p id={`${id}-erro`} className="ui-field-error">{erro}</p> : null}
         </div>;
       }
-      const decimal = campo.type === "number" || campo.type === "money";
-      return <TextField key={campo.id} id={id} label={campo.name} type={campo.type === "date" ? "date" : "text"} inputMode={decimal ? "decimal" : undefined} value={typeof valor === "string" ? decimal ? valor.replace(".", ",") : valor : ""} maxLength={decimal ? 26 : 4000} hint={decimal ? "Sem separador de milhar. Exemplo: 1234,50." : undefined} prefix={campo.type === "money" ? "R$" : undefined} error={erro} onChange={(e) => alterar(campo.id, (decimal ? e.target.value.replace(",", ".") : e.target.value) || null)} />;
+      if (campo.type === "number" || campo.type === "money") {
+        return <CampoNumerico key={campo.id} id={id} label={campo.name} valor={typeof valor === "string" ? valor : null} prefix={campo.type === "money" ? "R$" : undefined} error={erro} aoMudar={(numero) => alterar(campo.id, numero)} />;
+      }
+      return <TextField key={campo.id} id={id} label={campo.name} type={campo.type === "date" ? "date" : "text"} value={typeof valor === "string" ? valor : ""} maxLength={4000} error={erro} onChange={(e) => alterar(campo.id, e.target.value || null)} />;
     })}
   </div>;
 }

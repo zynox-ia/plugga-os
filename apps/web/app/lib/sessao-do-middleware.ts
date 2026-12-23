@@ -113,6 +113,8 @@ export type DecisaoDoMiddleware =
   | { acao: "login"; redirectTo: string | null }
   /** Para a página inicial (já logado no /login, ou sem acesso à página). */
   | { acao: "inicio" }
+  /** A política da equipe exige duas etapas que a pessoa ainda não ativou: só Configurações abre. */
+  | { acao: "duasEtapas" }
   /** Mostra o aviso de API indisponível no mesmo endereço, sem redirecionar. */
   | { acao: "indisponivel" };
 
@@ -126,6 +128,7 @@ export function decidirPagina(pathname: string, leitura: LeituraDaSessao, podeAb
   if (leitura.tipo === "semSessao") return { acao: "login", redirectTo: pathname === "/" && !busca ? null : `${pathname}${busca}` };
   // O aviso não é uma tela com acesso próprio: logado, abre (a página leva ao destino quando a API responde).
   if (pathname === ROTA_DE_API_INDISPONIVEL) return { acao: "seguir" };
+  if (leitura.usuario.duasEtapasPendentes && pathname !== "/configuracoes") return { acao: "duasEtapas" };
   return podeAbrir(leitura.usuario) ? { acao: "seguir" } : { acao: "inicio" };
 }
 

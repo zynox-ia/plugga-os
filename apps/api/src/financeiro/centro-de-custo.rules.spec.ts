@@ -8,6 +8,7 @@ import {
   idsPorNome,
   origemDaSaida,
   resumoDasSomas,
+  saldoDoMaterial,
   semAcento,
   situacaoDaEntrada,
   situacaoDaSaida,
@@ -45,10 +46,14 @@ describe("situação das linhas", () => {
     expect(situacaoDaSaida({ canceladoEm: null, pagoEm: null })).toBe("a_pagar");
   });
 
-  it("a entrada recebida vale o recebido (ou o valor, sem recebido); a em aberto, o valor", () => {
-    expect(valorDaEntrada({ valor: d("500.00"), valorRecebido: d("320.50"), recebidoEm: dia }).toFixed(2)).toBe("320.50");
-    expect(valorDaEntrada({ valor: d("500.00"), valorRecebido: null, recebidoEm: dia }).toFixed(2)).toBe("500.00");
-    expect(valorDaEntrada({ valor: d("500.00"), valorRecebido: null, recebidoEm: null }).toFixed(2)).toBe("500.00");
+  it("a entrada recebida vale o recebido (ou o valor, sem recebido); a em aberto, o saldo; a cancelada, o valor", () => {
+    const entrada = (extra: Partial<Parameters<typeof valorDaEntrada>[0]>) =>
+      valorDaEntrada({ valor: d("500.00"), valorRecebido: null, recebidoEm: null, canceladoEm: null, saldoEmAberto: d("0.00"), ...extra }).toFixed(2);
+    expect(entrada({ valorRecebido: d("320.50"), recebidoEm: dia })).toBe("320.50");
+    expect(entrada({ recebidoEm: dia })).toBe("500.00");
+    expect(entrada({ saldoEmAberto: d("500.00") })).toBe("500.00");
+    expect(entrada({ valorRecebido: d("320.50"), saldoEmAberto: d("179.50") })).toBe("179.50");
+    expect(entrada({ canceladoEm: dia })).toBe("500.00");
   });
 
   it("a origem da saída é o pedido (PC-0007) ou avulsa", () => {
@@ -172,5 +177,30 @@ describe("busca", () => {
   it("ordena os projetos pelo nome em português e pelo id", () => {
     const lista = [{ nome: "Zé", id: "2" }, { nome: "Ângela", id: "3" }, { nome: "Ana", id: "1" }, { nome: "Ana", id: "0" }];
     expect([...lista].sort(compararProjetos).map((p) => p.id)).toEqual(["0", "1", "3", "2"]);
+  });
+});
+
+describe("saldo do material (a aba Material)", () => {
+  it("o disponível é o em estoque menos o reservado, com 3 casas, e a categoria vem por extenso", () => {
+    expect(saldoDoMaterial({ categoria: "material_eletrico", emEstoque: d("12"), reservado: d("2.5"), estoqueMinimo: d("5") })).toEqual({
+      categoria: "Material elétrico", disponivel: "9.500", minimo: "5.000", situacaoDoEstoque: "normal",
+    });
+  });
+
+  it("abaixo do mínimo quando o disponível é menor que ele; no mínimo exato ainda é normal", () => {
+    expect(saldoDoMaterial({ categoria: "ferramenta", emEstoque: d("4"), reservado: d("0"), estoqueMinimo: d("5") }).situacaoDoEstoque).toBe("abaixo_do_minimo");
+    expect(saldoDoMaterial({ categoria: "ferramenta", emEstoque: d("5"), reservado: d("0"), estoqueMinimo: d("5") }).situacaoDoEstoque).toBe("normal");
+    expect(saldoDoMaterial({ categoria: "ferramenta", emEstoque: d("8"), reservado: d("4"), estoqueMinimo: d("5") }).situacaoDoEstoque).toBe("abaixo_do_minimo");
+  });
+
+  it("zerado sem nada disponível (também o reservado que cobre tudo e o saldo negativo)", () => {
+    expect(saldoDoMaterial({ categoria: null, emEstoque: d("0"), reservado: d("0"), estoqueMinimo: d("5") })).toEqual({ categoria: null, disponivel: "0.000", minimo: "5.000", situacaoDoEstoque: "zerado" });
+    expect(saldoDoMaterial({ categoria: null, emEstoque: d("3"), reservado: d("3"), estoqueMinimo: d("0") }).situacaoDoEstoque).toBe("zerado");
+    expect(saldoDoMaterial({ categoria: null, emEstoque: d("1"), reservado: d("3"), estoqueMinimo: d("0") })).toMatchObject({ disponivel: "-2.000", situacaoDoEstoque: "zerado" });
+  });
+
+  it("sem mínimo definido (zero), o mínimo é nulo e o saldo positivo é normal; categoria desconhecida vira nula", () => {
+    expect(saldoDoMaterial({ categoria: "outros", emEstoque: d("1"), reservado: d("0"), estoqueMinimo: d("0") })).toMatchObject({ minimo: null, situacaoDoEstoque: "normal" });
+    expect(saldoDoMaterial({ categoria: "nao_existe", emEstoque: d("1"), reservado: d("0"), estoqueMinimo: d("0") }).categoria).toBeNull();
   });
 });

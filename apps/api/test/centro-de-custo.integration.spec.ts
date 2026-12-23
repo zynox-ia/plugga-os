@@ -5,6 +5,7 @@ import {
   LIMITE_DA_LISTA_DO_CENTRO_DE_CUSTO,
   listarProjetosDoCentroRespostaSchema,
   projetoDoCentroRespostaSchema,
+  vencimentosDoClienteRespostaSchema,
   type ListarProjetosDoCentroQuery,
   type ListarProjetosDoCentroResposta,
   type ProjetoDoCentroResumo,
@@ -12,6 +13,8 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { NaoEncontrado } from "../src/common/errors/dominio.js";
+import { CentroDeCustoPdf } from "../src/financeiro/centro-de-custo-exportacao.pdf.js";
+import { CentroDeCustoExportacaoService } from "../src/financeiro/centro-de-custo-exportacao.service.js";
 import { CentroDeCustoService } from "../src/financeiro/centro-de-custo.service.js";
 import { PrismaCentroDeCustoRepository } from "../src/financeiro/prisma-centro-de-custo.repository.js";
 import { contextoBanco } from "../src/prisma/contexto-banco.js";
@@ -72,7 +75,7 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
   const entradaRecebida = (descricao: string, valor: string, recebido: string, obraId: string, extra: Partial<Prisma.LancamentoUncheckedCreateInput> = {}) =>
     lancar({
       tipo: "entrada", descricao: `${marca} ${descricao}`, valor, obraId, etapa: "recebida", origem: "cobranca_manual", categoriaId: ids.receita, contaCorrenteId: ids.contaPlugga,
-      competencia: "2037-02", recebidoEm: diaDeManaus("2037-03-28"), valorRecebido: recebido, recebimentoRegistradoEm: AGORA, ...extra,
+      competencia: "2037-02", recebidoEm: diaDeManaus("2037-03-28"), valorRecebido: recebido, recebimentoRegistradoEm: AGORA, recebidoAMenorLegado: Number(recebido) < Number(valor), ...extra,
     });
   const entradaAReceber = (descricao: string, valor: string, obraId: string, extra: Partial<Prisma.LancamentoUncheckedCreateInput> = {}) =>
     lancar({ tipo: "entrada", descricao: `${marca} ${descricao}`, valor, obraId, etapa: "gerada", origem: "cobranca_manual", categoriaId: ids.receita, competencia: "2037-03", ...extra });
@@ -227,7 +230,10 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
       const obras = (await tx.obra.findMany({ where: { nome: { startsWith: marca } }, select: { id: true } })).map((o) => o.id);
       const pedidos = (await tx.pedidoDeCompra.findMany({ where: { titulo: { startsWith: marca } }, select: { id: true } })).map((p) => p.id);
       const itens = (await tx.itemDeEstoque.findMany({ where: { nome: { startsWith: marca } }, select: { id: true } })).map((i) => i.id);
+      await tx.historicoDeNotaFiscal.deleteMany({ where: { notaFiscal: { numero: { startsWith: "98" } , fornecedor: { nome: { startsWith: marca } } } } });
+      await tx.notaFiscal.deleteMany({ where: { numero: { startsWith: "98" }, fornecedor: { nome: { startsWith: marca } } } });
       await tx.historicoDeLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: marca } } } });
+      await tx.baixaDoLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: marca } } } });
       await tx.lancamento.deleteMany({ where: { descricao: { startsWith: marca } } });
       await tx.movimentacaoDeEstoque.deleteMany({ where: { itemId: { in: itens } } });
       await tx.pedidoDeCompra.updateMany({ where: { id: { in: pedidos } }, data: { cotacaoSelecionadaId: null } });
@@ -353,6 +359,7 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
     }
     const f = (await ficha(ids.p1)).projeto;
     expect(f.entradas.map((e) => [e.situacao, e.valor]).sort()).toEqual([["a_receber", "500.00"], ["cancelada", "9999.00"], ["recebida", "900.00"]]);
+    expect(f.entradas.map((e) => e.cobrado).sort()).toEqual(["1000.00", "500.00", "9999.00"]);
     const recebida = f.entradas.find((e) => e.situacao === "recebida")!;
     expect(recebida).toMatchObject({ codigo: codigos.entrada, recebidaEm: "2037-03-28", vencimento: "2037-03-20" });
     expect(f.saidas.map((s) => [s.situacao, s.valor]).sort()).toEqual([["a_pagar", "150.00"], ["a_pagar", "200.00"], ["cancelada", "777.00"], ["paga", "300.00"], ["paga", "50.25"]]);
@@ -386,7 +393,7 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
     const por = (titulo: string) => f.compras.find((c) => c.titulo === `${marca} ${titulo}`)!;
     expect(por("pedido com conta")).toMatchObject({
       codigo: codigos.pedido, valor: "150.00", fornecedor: `${marca} Fornecedor`, etapa: "pagamento",
-      custo: { tipo: "conta", codigo: expect.stringMatching(/^CP-\d{4}$/) },
+      custo: { tipo: "conta", codigo: expect.stringMatching(/^CP-\d{4,}$/) },
     });
     expect(por("pedido do estoque")).toMatchObject({ valor: "80.00", custo: { tipo: "estoque" }, fornecedor: null });
     expect(por("pedido sem conta")).toMatchObject({ valor: "60.00", custo: { tipo: "ainda_sem_conta" } });
@@ -486,6 +493,179 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
     expect(codigosDe.cr).toEqual(["CR-9999", "CR-10000", "CR-123456"]);
     for (const codigo of [...codigosDe.cr, ...codigosDe.cp, ...codigosDe.pc, ...codigosDe.est]) {
       expect(await achados(codigo), codigo).toEqual([projeto]);
+    }
+  }, PRAZO_MS);
+
+  it("o material traz o item do Estoque: id, categoria por extenso, disponível, mínimo e situação; os campos de antes seguem iguais", async () => {
+    // O item do cabo: 12 em estoque, 2 reservados, mínimo 20 (disponível 10, abaixo do mínimo). A peça: zerada, sem mínimo.
+    await prisma.itemDeEstoque.update({ where: { id: ids.item }, data: { categoria: "material_eletrico", emEstoque: "12", reservado: "2", estoqueMinimo: "20" } });
+    await prisma.itemDeEstoque.update({ where: { id: ids.itemSemCusto }, data: { categoria: "ferramenta", emEstoque: "0", reservado: "0", estoqueMinimo: "0" } });
+    const material = (await ficha(ids.p1)).projeto.material;
+    const cabo = material.find((m) => m.item === codigos.item)!;
+    const peca = material.find((m) => m.item === `${codigos.item}B`)!;
+    expect(cabo).toMatchObject({
+      nome: `${marca} Cabo`, quantidade: "10", unidade: "m", custoUnitario: "12.5", valor: "125.00", data: "2037-03-15",
+      itemId: ids.item, categoria: "Material elétrico", disponivel: "10.000", minimo: "20.000", situacaoDoEstoque: "abaixo_do_minimo",
+    });
+    expect(peca).toMatchObject({ quantidade: "3", custoUnitario: "0", valor: "0.00", itemId: ids.itemSemCusto, categoria: "Ferramenta", disponivel: "0.000", minimo: null, situacaoDoEstoque: "zerado" });
+    // Chega ao mínimo: normal. O saldo vem do item de agora, não do dia da saída.
+    await prisma.itemDeEstoque.update({ where: { id: ids.item }, data: { emEstoque: "22", reservado: "2" } });
+    expect((await ficha(ids.p1)).projeto.material.find((m) => m.item === codigos.item)).toMatchObject({ disponivel: "20.000", situacaoDoEstoque: "normal" });
+    // Quem tem a tela vê o mesmo que o administrador; sem a tela, a função não devolve linha.
+    expect(await ficha(ids.p1)).toEqual(await como("admin", () => servicoDoAdmin.obter(ids.p1)));
+    for (const quem of ["crm", "pagar"] as const) {
+      const linhas = await como(quem, () => restrito.comContexto((tx) => tx.$queryRaw<{ id: string }[]>`SELECT id FROM plugga_security.centro_de_custo_material(${ids.p1}::uuid)`));
+      expect(linhas, quem).toEqual([]);
+    }
+  }, PRAZO_MS);
+
+  it("o material é líquido: uma linha por item, com o que saiu menos o que voltou por devolução, e o resumo, a lista e as contagens o acompanham", async () => {
+    const x = (await prisma.itemDeEstoque.create({ data: { companyId: "plugga", codigo: `${codigos.item}X`, nome: `${marca} Cabo X`, categoria: "outros", unidade: "m", custoMedio: "15" } })).id;
+    const y = (await prisma.itemDeEstoque.create({ data: { companyId: "plugga", codigo: `${codigos.item}Y`, nome: `${marca} Peça Y`, categoria: "outros", unidade: "un" } })).id;
+    const p6 = await obra("Líquido", { clientId: ids.clienteAlfa, tipo: "projeto", orcamento: "1000.00" });
+    await saidaPaga("paga do líquido", "100.00", p6);
+    // O cabo X sai em dois dias (10 m a 12,50 e 5 m a 20,00) e volta 6 m; a peça Y sai e volta inteira.
+    await saidaDoEstoque(x, p6, "10", "12.5000", "2037-03-15");
+    await saidaDoEstoque(x, p6, "5", "20.0000", "2037-03-20");
+    await saidaDoEstoque(y, p6, "2", "10.0000", "2037-03-18");
+    const devolucao = (itemId: string, quantidade: string, data: string) =>
+      prisma.movimentacaoDeEstoque.create({
+        data: { itemId, tipo: "entrada", origem: "devolucao", data: diaDeManaus(data), quantidade, custoUnitario: "15.0000", obraId: p6, saldoDepois: "100", registradaPorId: pessoas.admin, registradaEm: AGORA },
+      });
+
+    // Antes da devolução: uma linha por item (as duas saídas do cabo viram uma), o custo é o médio do que saiu.
+    let f = (await ficha(p6)).projeto;
+    expect(f.material.map((m) => [m.item, m.quantidade, m.custoUnitario, m.valor, m.data]).sort()).toEqual([
+      [`${codigos.item}X`, "15", "15", "225.00", "2037-03-20"],
+      [`${codigos.item}Y`, "2", "10", "20.00", "2037-03-18"],
+    ]);
+    expect(f.resumo.material).toBe("245.00");
+
+    await devolucao(x, "6", "2037-03-25");
+    await devolucao(y, "2", "2037-03-26");
+    f = (await ficha(p6)).projeto;
+    // O cabo fica com 9 dos 15, ao custo pelo qual foi cobrado (225,00 × 9 ÷ 15 = 135,00); a peça Y devolvida inteira some.
+    expect(f.material).toHaveLength(1);
+    expect(f.material[0]).toMatchObject({ item: `${codigos.item}X`, itemId: x, quantidade: "9", custoUnitario: "15", valor: "135.00", data: "2037-03-20", custoMedioDoItem: "15" });
+    expect(f.contagens.material).toBe(1);
+    // Gasto = pago (100,00) + material (135,00); resultado, comprometido e o orçamento consumido saem do líquido.
+    expect(f.resumo).toMatchObject({ pago: "100.00", material: "135.00", gasto: "235.00", resultado: "-235.00", comprometido: "235.00", orcamentoConsumido: { percentual: 24, estourou: false } });
+    // A lista diz o mesmo da ficha, e quem tem a tela vê o mesmo que o administrador.
+    const naLista = item(await lista(), p6);
+    expect(naLista.resumo).toEqual(f.resumo);
+    expect(naLista.contagens.material).toBe(1);
+    expect(await como("admin", () => servicoDoAdmin.obter(p6))).toEqual(await ficha(p6));
+    // A devolução de um projeto não abate o outro: o P1 segue com os seus dois itens.
+    expect((await ficha(ids.p1)).projeto.material).toHaveLength(2);
+  }, PRAZO_MS);
+
+  it("a função do material líquido é interna: o login da aplicação não a executa", async () => {
+    await expect(restrito.comContexto((tx) => tx.$queryRaw`SELECT * FROM plugga_security.material_liquido_dos_projetos(ARRAY[${ids.p1}::uuid])`)).rejects.toThrow(/permission denied/i);
+  }, PRAZO_MS);
+
+  it("a saída traz o id da nota fiscal viva da conta; sem nota, com a nota cancelada ou de outra conta, vem nulo", async () => {
+    const p7 = await obra("Com nota", { clientId: ids.clienteAlfa, tipo: "projeto" });
+    const comNota = await saidaPaga("com nota", "60.00", p7);
+    const semNota = await saidaPaga("sem nota", "61.00", p7);
+    const notaCancelada = await saidaPaga("nota cancelada", "62.00", p7);
+    const nota = (lancamentoId: string | null, numero: string, extra: Partial<Prisma.NotaFiscalUncheckedCreateInput> = {}) =>
+      prisma.notaFiscal.create({
+        data: { tipo: "saida", companyId: "plugga", modelo: "nfe", numero, emitidaEm: AGORA, valor: "60.00", fornecedorId: ids.fornecedor, lancamentoId, registradaPorId: pessoas.admin, ...extra },
+        select: { id: true },
+      });
+    const viva = await nota(comNota.id, `98${Math.floor(Math.random() * 900_000) + 100_000}`);
+    const cancelada = await nota(notaCancelada.id, `98${Math.floor(Math.random() * 900_000) + 100_000}`);
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+      await tx.$executeRaw`UPDATE public.notas_fiscais SET estado = 'cancelada', lancamento_id = NULL, cancelada_em = now(), cancelada_por_id = ${pessoas.admin}::uuid, cancelamento_motivo = 'teste' WHERE id = ${cancelada.id}::uuid`;
+    });
+    const saidas = (await ficha(p7)).projeto.saidas;
+    const por = (descricao: string) => saidas.find((x) => x.descricao === `${marca} ${descricao}`)!;
+    expect(por("com nota").notaId).toBe(viva.id);
+    expect(por("sem nota").notaId).toBeNull();
+    expect(por("nota cancelada").notaId).toBeNull();
+    // Quem só tem a tela Centro de custo (sem Fiscal) lê o id pela função segura; o administrador vê o mesmo.
+    expect(await ficha(p7)).toEqual(await como("admin", () => servicoDoAdmin.obter(p7)));
+    expect(semNota.id).toBeTruthy();
+  }, PRAZO_MS);
+
+  it("os próximos vencimentos do cliente: só o aberto dos projetos ativos dele, do mais antigo ao mais distante, até 4", async () => {
+    const cliente = (await prisma.client.create({ data: { name: `${marca} Cliente Gama` } })).id;
+    const g1 = await obra("Gama 1", { clientId: cliente, tipo: "projeto" });
+    const g2 = await obra("Gama 2", { clientId: cliente, tipo: "obra_solar" });
+    const g3 = await obra("Gama inativo", { clientId: cliente, tipo: "projeto" });
+    const venc = (dia: string) => ({ vencimento: diaDeManaus(dia) });
+    // A cobrança é única por empresa, cliente e competência: cada entrada leva a sua.
+    const doGama = (competencia: string) => ({ clientId: cliente, competencia });
+    await entradaAReceber("g1 receber", "100.00", g1, { ...venc("2037-03-10"), ...doGama("2039-01") });
+    await saidaAberta("g1 pagar", "50.00", g1, venc("2037-03-05"));
+    await saidaPaga("g1 paga", "10.00", g1, venc("2037-01-01"));
+    await entradaRecebida("g1 recebida", "20.00", "20.00", g1, { ...venc("2037-01-02"), ...doGama("2039-02") });
+    await entradaAReceber("g1 cancelada", "30.00", g1, { ...venc("2037-01-03"), ...doGama("2039-03"), ...cancelada });
+    await saidaAberta("g2 aprovada", "70.00", g2, { ...venc("2037-04-10"), etapa: "aprovada", aprovadoEm: AGORA });
+    await entradaAReceber("g2 receber", "30.00", g2, { ...venc("2037-05-01"), ...doGama("2039-04") });
+    await saidaAberta("g2 longe", "20.00", g2, venc("2037-06-01"));
+    await saidaAberta("g3 inativo", "9.00", g3, venc("2037-01-05"));
+    await prisma.obra.update({ where: { id: g3 }, data: { ativa: false } });
+    // O projeto de outro cliente e um lançamento sem projeto não entram.
+    await saidaAberta("de outro cliente", "1.00", ids.p2, { ...venc("2037-01-06"), companyId: "waze" });
+    await saidaAberta("sem projeto", "2.00", g1, { ...venc("2037-01-07"), obraId: null });
+
+    const doCliente = (quem: keyof typeof sessoes = "tela", id = cliente) => como(quem, () => servicoDoLogin.vencimentosDoCliente(id));
+    const r = vencimentosDoClienteRespostaSchema.parse(await doCliente());
+    expect(r.itens.map((v) => [v.projetoId, v.projetoNome, v.tipo, v.descricao.replace(`${marca} `, ""), v.vencimento, v.valor])).toEqual([
+      [g1, nomeDoProjeto("Gama 1"), "saida", "g1 pagar", "2037-03-05", "50.00"],
+      [g1, nomeDoProjeto("Gama 1"), "entrada", "g1 receber", "2037-03-10", "100.00"],
+      [g2, nomeDoProjeto("Gama 2"), "saida", "g2 aprovada", "2037-04-10", "70.00"],
+      [g2, nomeDoProjeto("Gama 2"), "entrada", "g2 receber", "2037-05-01", "30.00"],
+    ]);
+    expect(r.itens.every((v) => /^[0-9a-f-]{36}$/.test(v.id))).toBe(true);
+    expect(await como("admin", () => servicoDoAdmin.vencimentosDoCliente(cliente))).toEqual(r);
+    // Sem a tela, ou cliente sem projeto: lista vazia, sem erro.
+    expect((await doCliente("crm")).itens).toEqual([]);
+    expect((await doCliente("pagar")).itens).toEqual([]);
+    expect((await doCliente("tela", randomUUID())).itens).toEqual([]);
+    // Menos de quatro: só os que existem. O item solto do Beta é só do Beta (e o Gama não o enxerga, como visto acima).
+    expect((await doCliente("tela", ids.clienteBeta)).itens.map((v) => [v.projetoId, v.descricao.replace(`${marca} `, ""), v.vencimento])).toEqual([[ids.p2, "de outro cliente", "2037-01-06"]]);
+    const doAlfa = (await doCliente("tela", ids.clienteAlfa)).itens;
+    expect(doAlfa.length).toBeLessThanOrEqual(4);
+    expect(doAlfa.some((v) => [g1, g2, g3, ids.p2].includes(v.projetoId))).toBe(false);
+  }, PRAZO_MS);
+
+  it("a exportação sai só do que a pessoa enxerga: ids que ela não vê são ignorados, e sem nenhum, 404", async () => {
+    const exportacao = new CentroDeCustoExportacaoService(servicoDoLogin, new CentroDeCustoPdf(), () => AGORA);
+    const como_ = <T>(quem: keyof typeof sessoes, fazer: () => Promise<T>) => como(quem, fazer);
+    const linhasDoCsv = (arquivo: { conteudo: Buffer }) => arquivo.conteudo.toString("utf8").slice(1).split("\r\n").filter(Boolean);
+
+    // O resumo: o inativo (P5) e o id solto ficam de fora; a ordem é a pedida.
+    const resumo = await como_("tela", () => exportacao.exportarResumo({ ids: [ids.p4, ids.p5, randomUUID(), ids.p1], formato: "csv" }));
+    expect(resumo.tipo).toBe("text/csv; charset=utf-8");
+    expect(resumo.nome).toBe("centro-de-custo_resumo-dos-projetos_2037-04-02.csv");
+    const linhas = linhasDoCsv(resumo);
+    expect(linhas).toHaveLength(3);
+    expect(linhas[1]).toContain(`${marca} Interno;`);
+    expect(linhas[2]).toContain(`${marca} Usina Alfa;${marca} Cliente Alfa;Plugga;Energia solar;Em andamento;${marca} Responsável;10000,00;900,00;500,00;475,25;350,00;424,75;574,75;8`);
+    const pdf = await como_("tela", () => exportacao.exportarResumo({ ids: [ids.p1, ids.p2], formato: "pdf" }));
+    expect(pdf.conteudo.subarray(0, 5).toString()).toBe("%PDF-");
+    for (const quem of ["crm", "pagar"] as const) {
+      await expect(como_(quem, () => exportacao.exportarResumo({ ids: [ids.p1], formato: "csv" })), quem).rejects.toBeInstanceOf(NaoEncontrado);
+    }
+
+    // As contas: o id de entrada na aba de saídas (e o de outro projeto) não entram.
+    const f = (await ficha(ids.p1)).projeto;
+    const idsDasSaidas = f.saidas.map((s) => s.id);
+    const contas = await como_("tela", () => exportacao.exportarContas(ids.p1, { aba: "saidas", ids: [...idsDasSaidas, f.entradas[0]!.id, randomUUID()], formato: "csv" }));
+    expect(contas.nome).toBe(`centro-de-custo_${marca}-usina-alfa_saidas_2037-04-02.csv`);
+    const saidas = linhasDoCsv(contas);
+    expect(saidas).toHaveLength(1 + idsDasSaidas.length);
+    expect(saidas.join("\n")).toContain(`${codigos.saida};${marca} paga P1;${marca} Fornecedor;Material e equipamentos;`);
+    expect(saidas.join("\n")).toContain(";Cancelada;");
+    const entradas = await como_("tela", () => exportacao.exportarContas(ids.p1, { aba: "entradas", ids: f.entradas.map((e) => e.id), formato: "pdf" }));
+    expect(entradas.conteudo.subarray(0, 5).toString()).toBe("%PDF-");
+    await expect(como_("tela", () => exportacao.exportarContas(ids.p1, { aba: "entradas", ids: idsDasSaidas, formato: "csv" }))).rejects.toBeInstanceOf(NaoEncontrado);
+    await expect(como_("tela", () => exportacao.exportarContas(ids.p3, { aba: "saidas", ids: idsDasSaidas, formato: "csv" }))).rejects.toBeInstanceOf(NaoEncontrado);
+    for (const quem of ["crm", "pagar"] as const) {
+      await expect(como_(quem, () => exportacao.exportarContas(ids.p1, { aba: "saidas", ids: idsDasSaidas, formato: "csv" })), quem).rejects.toBeInstanceOf(NaoEncontrado);
     }
   }, PRAZO_MS);
 

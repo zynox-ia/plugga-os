@@ -7,6 +7,7 @@ import {
   type Processo,
   type ProcessoStatus,
 } from "../lib/organizacao";
+import { EntradaDeTela, Mascara } from "../components/entrada";
 
 export const metadata = { title: "Estrutura · plugga-os" };
 
@@ -50,12 +51,12 @@ export default async function EstruturaPage() {
   const { total, prontos, parciais } = contar(DEPARTAMENTOS.flatMap((departamento) => departamento.processos));
 
   return (
-    <>
+    <EntradaDeTela alvos={{ itens: ".estrutura-departamento" }}>
       <ShellCard className="panel-card">
         <div className="card-heading">
           <div>
             <span className="eyebrow">Arquitetura</span>
-            <h2>Departamento → Processo</h2>
+            <h2><Mascara>Departamento → Processo</Mascara></h2>
           </div>
           <StatusPill variant={prontos > 0 ? "success" : "neutral"}>
             {prontos} prontos · {parciais} parciais · {total} processos
@@ -79,7 +80,7 @@ export default async function EstruturaPage() {
         <div className="card-heading">
           <div>
             <span className="eyebrow">Áreas compartilhadas</span>
-            <h2>Plataforma</h2>
+            <h2><Mascara>Plataforma</Mascara></h2>
           </div>
         </div>
         <div className="estrutura-grid">
@@ -93,6 +94,6 @@ export default async function EstruturaPage() {
           </div>
         </div>
       </ShellCard>
-    </>
+    </EntradaDeTela>
   );
 }

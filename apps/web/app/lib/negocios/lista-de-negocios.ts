@@ -4,7 +4,8 @@ import { formatarCampoDoPipeline } from "../campos-do-pipeline.ts";
 import { estaParado } from "../negocios.ts";
 import { calcularValorPonderado } from "./probabilidade-etapa.ts";
 
-export type SituacaoLista = DealStatus | "all";
+/** "archived" mostra só os arquivados, em qualquer situação; as demais nunca os trazem. */
+export type SituacaoLista = DealStatus | "all" | "archived";
 export type CampoOrdenacaoLista = "negocio" | "etapa" | "valor" | "fechamento" | "responsavel" | "contato";
 export type OrdenacaoLista = { campo: CampoOrdenacaoLista; direcao: "asc" | "desc" };
 export type FiltrosLista = { busca: string; responsavel: string; situacao: SituacaoLista; emRisco: boolean };
@@ -24,12 +25,38 @@ const emNumero = (valor: string | null) => valor ? Number(valor) : 0;
 export function filtrarNegociosLista(negocios: readonly Deal[], filtros: FiltrosLista, pipeline: Pipeline, agora = new Date()): Deal[] {
   const busca = normalizar(filtros.busca.trim());
   return negocios.filter((negocio) => {
-    if (filtros.situacao !== "all" && negocio.status !== filtros.situacao) return false;
+    if (Boolean(negocio.archivedAt) !== (filtros.situacao === "archived")) return false;
+    if (filtros.situacao !== "all" && filtros.situacao !== "archived" && negocio.status !== filtros.situacao) return false;
     if (filtros.responsavel && negocio.owner.id !== filtros.responsavel) return false;
     if (filtros.emRisco && !estaParado(negocio, pipeline, agora)) return false;
     const texto = normalizar(`${negocio.title} ${negocio.number} ${negocio.lead.name} ${negocio.lead.companyName ?? ""} ${negocio.client?.name ?? ""} ${negocio.lead.mainInterest ?? ""}`);
     return !busca || texto.includes(busca);
   });
+}
+
+export type AcaoEmLote = "stage" | "owner" | "tag" | "archive" | "restore" | "duplicate";
+
+/** O que a barra de lote oferece: no arquivado a API só aceita restaurar, e só ele se restaura. */
+export function acoesDoLote(
+  pode: { criar: boolean; editar: boolean; excluir: boolean },
+  { arquivados, podeAtribuir, temEtiquetas }: { arquivados: boolean; podeAtribuir: boolean; temEtiquetas: boolean },
+): AcaoEmLote[] {
+  if (arquivados) return pode.editar ? ["restore"] : [];
+  return (["stage", "owner", "tag", "archive", "duplicate"] as const)
+    .filter((tipo) => (tipo === "archive" ? pode.excluir : tipo === "duplicate" ? pode.criar : pode.editar))
+    .filter((tipo) => (tipo === "owner" ? podeAtribuir : tipo === "tag" ? temEtiquetas : true));
+}
+
+/** Os negócios do quadro depois de uma mudança: sai o que foi arquivado ou mudou de pipeline, entra o restaurado. */
+export function negociosDoQuadro(atuais: readonly Deal[], atualizados: readonly Deal[], pipelineId: string | undefined): Deal[] {
+  const porId = new Map(atualizados.map((n) => [n.id, n]));
+  const novos = atualizados.filter((n) => !atuais.some((a) => a.id === n.id));
+  return [...novos, ...atuais.map((n) => porId.get(n.id) ?? n)].filter((n) => n.pipelineId === pipelineId && !n.archivedAt);
+}
+
+/** Arquivado não aceita mudança até ser restaurado; a cópia (um negócio novo) continua valendo. */
+export function permissoesNaFicha<P extends { criar: boolean; editar: boolean; excluir: boolean }>(negocio: Pick<Deal, "archivedAt"> | null, pode: P): P {
+  return negocio?.archivedAt ? { ...pode, editar: false, excluir: false } : pode;
 }
 
 export function ordenarNegociosLista(negocios: readonly Deal[], ordenacao: OrdenacaoLista, pipeline: Pipeline): Deal[] {

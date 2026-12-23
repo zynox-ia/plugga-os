@@ -1,104 +1,173 @@
-/* Nova proposta (PLU-315), protótipo visual. O modal, o cabeçalho, as abas e os títulos de bloco vêm do
-   padrão das fichas (detalhes-do-lead-modal e resumo-do-lead); aqui fica o que é das etapas da proposta.
-   Tokens do design system; peso máximo 500; só o azul da marca e o vermelho de perigo, como cor. */
+/* ==========================================================================
+   CRM / 07 · Nova proposta (assistente) — Desktop 245:76690 · Mobile 245:76878 (arquivo Plugga OS — Design)
+   Modal 1040 px, raio 28: painel lateral escuro de 300 px com as 7 etapas e o formulário de 740 px.
+   Syne (--font-base): 400 em texto, 600 em títulos e rótulos.
+   ========================================================================== */
 
-.resumoVivo { color: var(--ui-text); font-weight: 500; font-variant-numeric: tabular-nums; }
-
-/* ---------------------------------------------------------------- campos */
-
-.campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; align-items: start; }
-.meses { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
-.premissas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
-.tres fieldset { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.acoesDaSecao { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-
-/* ---------------------------------------------------------------- dimensionamento */
-
-.sugestao { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.conta { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; color: var(--ui-muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.conta svg { flex: none; }
-.resumoDoSistema { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 12px; color: var(--ui-muted); font-size: 13px; }
-.resumoDoSistema strong { color: var(--ui-text); font-weight: 500; font-variant-numeric: tabular-nums; }
-
-/* ---------------------------------------------------------------- kit */
-
-.tabela { width: 100%; min-width: 0; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-/* A folha global põe fundo, caixa alta e outra fonte em todo th: aqui voltam ao texto comum. */
-.tabela th, .tabela td { padding: 8px 10px; border-bottom: 1px solid var(--ui-divider); background: transparent; font-family: inherit; font-size: 13px; font-weight: 400; letter-spacing: normal; line-height: inherit; text-align: right; text-transform: none; vertical-align: middle; }
-.tabela thead th { color: var(--ui-muted); font-size: 12px; font-weight: 500; }
-.tabela th:first-child, .tabela td:first-child { padding-left: 0; text-align: left; }
-.tabela th:last-child, .tabela td:last-child { padding-right: 0; }
-.tabela tbody th { color: var(--ui-text); }
-.tabela tfoot th { color: var(--ui-muted); font-size: 12px; font-weight: 500; }
-.tabela tfoot strong { color: var(--ui-text); font-size: 15px; font-weight: 500; }
-.tabela tbody tr:last-child > * { border-bottom: 0; }
-.tabela tfoot th, .tabela tfoot td { border-top: 1px solid var(--ui-divider); border-bottom: 0; }
-.quantidade { width: 104px; margin-left: auto; }
-
-.cotacoes { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.cotacao { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-width: 0; padding: 12px 14px; border: 1px solid var(--ui-divider); border-radius: var(--radius-lg); background: var(--ui-surface); cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
-.cotacao:hover { border-color: var(--ui-border); }
-.cotacao:has(input:focus-visible) { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
-.cotacao:has(input:checked) { border-color: color-mix(in srgb, var(--ui-primary) 65%, var(--ui-divider)); }
-.marca { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--ui-divider); border-radius: var(--radius-full); color: transparent; }
-.cotacao:has(input:checked) .marca { border-color: color-mix(in srgb, var(--ui-primary) 65%, var(--ui-divider)); color: var(--ui-primary); background: color-mix(in srgb, var(--ui-primary) 10%, var(--ui-surface)); }
-.cotacaoTexto { display: grid; gap: 2px; min-width: 0; }
-.cotacaoTexto strong { color: var(--ui-text); font-size: 13px; font-weight: 400; }
-.cotacao:has(input:checked) .cotacaoTexto strong { font-weight: 500; }
-.cotacaoTexto small { color: var(--ui-muted); font-size: 12px; }
-.cotacaoTotal { display: grid; justify-items: end; gap: 4px; }
-.cotacaoTotal strong { color: var(--ui-text); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
-
-/* ---------------------------------------------------------------- preço */
-
-.composicao { margin-top: 12px; }
-.composicao > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
-.valorFinal { grid-column: 1 / -1; }
-.valorFinal dd { font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
-
-/* ---------------------------------------------------------------- sair com alterações */
-
-.saida { display: grid; gap: 10px; margin-bottom: 14px; }
-.saidaAcoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.descartar { color: var(--ui-danger) !important; }
-
-@media (max-width: 1000px) {
-  .premissas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sugestao { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dialogo:global(.modal) {
+  --font-general-sans: var(--font-base);
+  --font-articulat: var(--font-base);
+  --font-roobert: var(--font-base);
+  width: min(1040px, calc(100vw - 40px));
+  max-width: none;
+  min-height: 640px;
+  max-height: calc(100dvh - 40px);
+  padding: 0;
+  border: 0;
+  border-radius: 28px;
+  color: #003333;
+  background: #ffffff;
+  box-shadow: 0 32px 64px rgba(0, 20, 20, 0.28);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+  overflow: hidden;
 }
+.dialogo:global(.modal)::backdrop { background: rgba(0, 51, 51, 0.32); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.dialogo > :global(.modal-conteudo) { display: flex; height: 100%; max-height: inherit; min-height: 640px; padding: 0; overflow: hidden; }
+
+.layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); flex: 1 1 auto; min-width: 0; min-height: 0; }
+.layout :where(h1, h2, h3, p, strong, span, button, input, label, li) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
+.layout :where(h1, h2, h3, p, ul, ol) { margin: 0; }
+
+/* ---------------------------------------------------------------- painel lateral */
+
+/* A foto de painéis solares do Figma (fundo do painel) ainda não foi exportada; por ora, o verde escuro com a grade de células. */
+.painel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 28px;
+  color: #ffffff;
+  background:
+    linear-gradient(180deg, rgba(4, 38, 34, 0.55) 0%, rgba(4, 38, 34, 0.9) 100%),
+    repeating-linear-gradient(100deg, transparent 0 46px, rgba(84, 226, 187, 0.07) 46px 47px),
+    repeating-linear-gradient(8deg, transparent 0 34px, rgba(84, 226, 187, 0.07) 34px 35px),
+    #0a2f2b;
+}
+.marca { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.marcaIcone { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 14px; color: #54e2bb; background: rgba(0, 175, 136, 0.18); }
+.marcaTitulo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.marcaTitulo h2 { color: #ffffff; font-size: 22px; font-weight: 600; line-height: 26.4px; }
+.marcaTitulo p { overflow: hidden; color: rgba(255, 255, 255, 0.7); font-size: 12px; font-weight: 400; line-height: 14.4px; text-overflow: ellipsis; white-space: nowrap; }
+
+.espaco { flex: 1 1 auto; min-height: 0; }
+.etapas { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.etapa { display: flex; gap: 14px; }
+.etapaBotao { display: flex; flex: 1 1 auto; gap: 14px; min-width: 0; padding: 0; border: 0; color: inherit; background: none; text-align: left; cursor: pointer; }
+.etapaBotao:disabled { cursor: default; }
+.etapaBotao:focus-visible { outline: 2px solid #54e2bb; outline-offset: 2px; border-radius: 4px; }
+.trilho { flex: none; width: 2px; align-self: stretch; background: rgba(255, 255, 255, 0.16); }
+.numero { flex: none; width: 18px; margin-left: 0; color: #ffffff; opacity: 0.4; font-size: 12px; font-weight: 600; line-height: 14.4px; }
+.etapaTexto { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-bottom: 12px; }
+.etapaTitulo { color: #ffffff; opacity: 0.55; font-size: 14px; font-weight: 400; line-height: 16.8px; }
+.etapaSub { color: #ffffff; opacity: 0.4; font-size: 12px; font-weight: 400; line-height: 14.4px; }
+.etapaBotao { transition: opacity 140ms ease; }
+.etapaBotao:not(:disabled):hover .etapaTitulo { opacity: 0.85; }
+
+/* Já passou: trilho e número em #54E2BB, título a 80%. Atual: título 600 branco e subtítulo #54E2BB. */
+.etapa[data-estado="feita"] .trilho, .etapa[data-estado="atual"] .trilho { background: #54e2bb; }
+.etapa[data-estado="feita"] .numero { color: #54e2bb; opacity: 0.75; }
+.etapa[data-estado="feita"] .etapaTitulo { opacity: 0.8; }
+.etapa[data-estado="atual"] .numero { color: #54e2bb; opacity: 1; }
+.etapa[data-estado="atual"] .etapaTitulo { opacity: 1; font-weight: 600; }
+.etapa[data-estado="atual"] .etapaSub { color: #54e2bb; opacity: 1; }
+.painelRodape { color: rgba(255, 255, 255, 0.6); font-size: 12px; font-weight: 400; line-height: 14.4px; }
+
+/* No celular o painel vira o topo: marca, "Etapa 1 de 7 · Destinatário" e uma barra de sete segmentos. */
+.topoMobile { display: none; }
+
+/* ---------------------------------------------------------------- formulário */
+
+.formulario { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #ffffff; }
+.cabecalho { display: flex; align-items: flex-start; gap: 12px; padding: 28px 28px 8px 32px; }
+.titulos { display: flex; flex: 1 1 auto; flex-direction: column; gap: 4px; min-width: 0; }
+.eyebrow { color: #007c5f; font-size: 12px; font-weight: 600; line-height: 14.4px; }
+.titulos h3 { color: #003333; font-size: 24px; font-weight: 600; line-height: 28.8px; }
+.descricao { color: #596e6e; font-size: 13px; font-weight: 400; line-height: 15.6px; }
+.fechar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 12px;
+  color: #003333;
+  background: rgba(255, 255, 255, 0.62);
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+.fechar:hover { background: #eff9f9; }
+.fechar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.corpo { display: flex; flex: 1 1 auto; flex-direction: column; gap: 16px; min-height: 0; padding: 20px 32px 24px; overflow-y: auto; }
+
+.rodape { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 32px 24px; border-top: 1px solid #e3ecec; }
+.textual {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  color: #007c5f;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+.textual:hover { background: #eff9f9; }
+.textual:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.principal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  color: #ffffff;
+  background: linear-gradient(90deg, #0b4040 0%, #00cc9c 100%);
+  box-shadow: 0 4px 12px rgba(0, 20, 20, 0.12);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 150ms ease, box-shadow 150ms ease;
+}
+.principal:hover { background: linear-gradient(90deg, #003333 0%, #00af88 100%); box-shadow: 0 6px 16px rgba(0, 20, 20, 0.18); }
+.principal:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.rodapeDireita { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+
 @media (max-width: 767px) {
-  .campos, .premissas { grid-template-columns: minmax(0, 1fr); }
-  .meses { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .tres fieldset { grid-template-columns: minmax(0, 1fr); }
-  .quantidade { width: 100%; }
-  /* O kit vira uma lista de itens: cada linha da tabela, um bloco com os rótulos das colunas. */
-  .tabela, .tabela tbody, .tabela tfoot { display: block; }
-  .tabela thead { display: none; }
-  .tabela tr { display: grid; grid-template-columns: minmax(0, 1.15fr) repeat(2, minmax(0, 1fr)); gap: 6px 10px; padding: 10px 0; border-bottom: 1px solid var(--ui-divider); }
-  .tabela th, .tabela td { padding: 0; border: 0; text-align: left; }
-  .tabela tbody th { grid-column: 1 / -1; font-weight: 500; }
-  .tabela td::before { content: attr(data-l); display: block; color: var(--ui-muted); font-size: 12px; }
-  .tabela tbody tr:last-child { border-bottom: 0; }
-  .tabela tbody tr:last-child td:nth-child(2) { display: none; }
-  .tabela tfoot tr { grid-template-columns: minmax(0, 1fr) auto; border-top: 1px solid var(--ui-divider); border-bottom: 0; }
-  .tabela tfoot th, .tabela tfoot td { border-top: 0; }
-  .tabela tfoot td::before { content: none; }
-  .tabela tfoot th { grid-column: auto; }
-  .cotacao { grid-template-columns: auto minmax(0, 1fr); }
-  .cotacaoTotal { grid-column: 2; justify-items: start; }
-  .aba > span { display: none; }
-}
-@media (max-width: 480px) {
-  .meses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .cotacao { transition: none; }
+  .dialogo:global(.modal) { width: calc(100vw - 32px); min-height: 0; max-height: calc(100dvh - 32px); margin: 16px auto; border-radius: 24px; }
+  .dialogo > :global(.modal-conteudo) { min-height: 0; }
+  .layout { display: flex; flex-direction: column; }
+  .painel { flex: none; gap: 14px; padding: 20px 16px; }
+  .espaco, .etapas, .painelRodape { display: none; }
+  .marcaTitulo h2 { font-size: 20px; line-height: 24px; }
+  .marca { position: relative; padding-right: 52px; }
+  .fecharDoPainel { position: absolute; top: 2px; right: 0; }
+  .topoMobile { display: flex; flex-direction: column; gap: 14px; }
+  .atual { display: flex; gap: 6px; color: rgba(255, 255, 255, 0.7); font-size: 12px; font-weight: 400; line-height: 14.4px; }
+  .atual strong { color: #54e2bb; font-weight: 700; }
+  .barras { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .barras span { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.18); }
+  .barras span[data-feita] { background: #54e2bb; }
+  .cabecalho { padding: 20px 16px 0; }
+  .eyebrow, .fecharDoFormulario { display: none; }
+  .corpo { padding: 16px 16px 20px; }
+  .rodape { flex-direction: column-reverse; align-items: stretch; gap: 8px; padding: 16px 16px 20px; }
+  .rodapeDireita { margin-left: 0; flex-direction: column; align-items: stretch; }
+  .rodapeDireita .principal { width: 100%; }
+  .textual { justify-content: center; }
 }
 
-/* Premissas em grupos: os campos, o ICMS e o impacto ambiental recolhido. */
-.grupos { display: grid; gap: 14px; }
-.icms { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 24px; }
-.recolhido { padding: 2px 0; }
-.recolhido > summary { width: max-content; padding: 4px 0; color: var(--ui-primary); font-size: 12.5px; cursor: pointer; }
-.recolhido > summary:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; border-radius: 4px; }
-.recolhido[open] > summary { margin-bottom: 8px; }
+.soMobile { display: none; }
+@media (max-width: 767px) { .soMobile { display: inline-flex; } .fechar.soMobile { display: grid; } }

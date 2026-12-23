@@ -1,11 +1,11 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
-import { criarTarefaSchema, listarTarefasQuerySchema, type Acesso } from "@plugga/shared";
+import { criarTarefaDoFinanceiroSchema, criarTarefaSchema, listarTarefasQuerySchema, type Acesso } from "@plugga/shared";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AuditAppender } from "../src/audit/audit-appender.js";
-import { RequisicaoInvalida } from "../src/common/errors/dominio.js";
+import { AcessoNegado, EstadoInvalido, RequisicaoInvalida } from "../src/common/errors/dominio.js";
 import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
 import { contextoBanco } from "../src/prisma/contexto-banco.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
@@ -86,6 +86,8 @@ describe.skipIf(!HABILITADO)("tarefas: ocorrências no Postgres", { timeout: PRA
       colega: { departamento: "engenharia-obras", nivel: "membro", telas: ["engenharia-obras.usinas"] },
       gerente: { departamento: "engenharia-obras", nivel: "gerente", telas: ["engenharia-obras.os"] },
       financeiro: { departamento: "financeiro", nivel: "gerente", telas: ["financeiro.pagar"] },
+      fin2: { departamento: "financeiro", nivel: "membro", telas: ["financeiro.pagar"] },
+      fin3: { departamento: "financeiro", nivel: "membro", telas: ["financeiro.pagar"] },
     };
     for (const [nome, perfil] of Object.entries(perfis)) {
       const pessoa = await root.user.create({ data: { name: `${marca} ${nome}`, email: `${marca}-${nome}@teste.local` } });
@@ -100,7 +102,7 @@ describe.skipIf(!HABILITADO)("tarefas: ocorrências no Postgres", { timeout: PRA
     await app?.$disconnect();
     await jobs?.$disconnect();
     if (ambienteValidado) {
-      const tarefas = (await root.tarefa.findMany({ where: { titulo: { startsWith: marca } }, select: { id: true } })).map((t) => t.id);
+      const tarefas = (await root.tarefa.findMany({ where: { OR: [{ titulo: { startsWith: marca } }, { titulo: { startsWith: `fin ${marca}` } }] }, select: { id: true } })).map((t) => t.id);
       await root.$transaction(async (t) => {
         await t.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
         await t.evidenciaDeTarefa.deleteMany({ where: { ocorrencia: { tarefaId: { in: tarefas } } } });
@@ -217,6 +219,94 @@ describe.skipIf(!HABILITADO)("tarefas: ocorrências no Postgres", { timeout: PRA
     await expect(tx("eng", (t) => t.evidenciaDeTarefa.create({ data: { ocorrenciaId: ocorrencia!.id, arquivoChave: "x", arquivoNome: "x.png", arquivoTamanho: 1, arquivoTipo: "image/png", enviadoPorId: pessoas.get("eng")!.id } }))).rejects.toThrow(/row-level security/);
   });
 
+  describe("conclusão em um clique no Financeiro, com Desfazer", () => {
+    const criarFin = (dados: Record<string, unknown>) => como("financeiro", () => servico.criar("financeiro", criarTarefaDoFinanceiroSchema.parse({
+      titulo: `fin ${marca}`, empresa: "waze", responsavelId: pessoas.get("fin2")!.id, horarioLimite: "12:00", tipo: "unica", data: "2026-11-25", ...dados,
+    }), principal("financeiro")));
+    const ocorrenciaDe = async (tarefaId: string) => {
+      const { itens } = await como("financeiro", () => servico.listar("financeiro", listarTarefasQuerySchema.parse({ periodo: "todas" }), principal("financeiro")));
+      return itens.find((o) => o.tarefaId === tarefaId)!;
+    };
+    const em = (ms: number) => new TarefasService(repo, {} as never, () => new Date(AGORA.getTime() + ms));
+    const reabrir = (id: string, depois: Prisma.OcorrenciaDeTarefaUncheckedUpdateInput = {}) =>
+      tx("fin2", (t) => t.ocorrenciaDeTarefa.update({ where: { id }, data: { concluidaEm: null, concluidaPorId: null, ...depois } }));
+
+    it("a tarefa do Financeiro nasce sem pedir nada, e concluir não leva resultado, evidência nem checklist completo", async () => {
+      const tarefa = await criarFin({ titulo: `fin ${marca} um clique`, instrucoes: ["Exportar", "Enviar"] });
+      expect(tarefa).toMatchObject({ exigeEvidencia: false, exigeResultado: false });
+      const o = await ocorrenciaDe(tarefa.id);
+      await como("fin2", () => servico.salvarChecklist("financeiro", o.id, [0], principal("fin2")));
+      const concluida = await como("fin2", () => servico.concluir("financeiro", o.id, {}, undefined, principal("fin2")));
+      expect(concluida).toMatchObject({ situacao: "concluida", conclusao: { resultado: null, evidencias: [], por: { nome: `${marca} fin2` }, checklist: [{ texto: "Exportar", feito: true }, { texto: "Enviar", feito: false }] } });
+    });
+
+    it("a tarefa antiga do Financeiro que pedia resultado e evidência também conclui sem nada", async () => {
+      const tarefa = await criarFin({ titulo: `fin ${marca} antiga` });
+      await semGatilho((t) => t.tarefa.update({ where: { id: tarefa.id }, data: { exigeEvidencia: true, exigeResultado: true } }));
+      const o = await ocorrenciaDe(tarefa.id);
+      const concluida = await como("fin2", () => servico.concluir("financeiro", o.id, { resultado: "ignorado" }, undefined, principal("fin2")));
+      expect(concluida).toMatchObject({ situacao: "concluida", conclusao: { resultado: null, evidencias: [] } });
+    });
+
+    it("a Engenharia segue pedindo o que pedia, e o banco só aceita tarefa sem exigência no Financeiro", async () => {
+      const tarefa = await criar({ titulo: `${marca} eng exige`, tipo: "unica", data: "2026-11-25", exigeEvidencia: false, exigeResultado: true });
+      const [o] = doTeste((await lista("eng")).itens).filter((i) => i.tarefaId === tarefa.id);
+      await expect(como("eng", () => servico.concluir("engenharia-obras", o!.id, {}, undefined, principal("eng")))).rejects.toThrow(RequisicaoInvalida);
+      await expect(semGatilho((t) => t.tarefa.update({ where: { id: tarefa.id }, data: { exigeResultado: false } }))).rejects.toThrow(/tarefas_exige_algo/);
+    });
+
+    it("desfaz logo depois de concluir: volta a aberta, com o mesmo checklist, e registra na auditoria", async () => {
+      const tarefa = await criarFin({ titulo: `fin ${marca} desfazer`, instrucoes: ["Exportar", "Enviar"] });
+      const o = await ocorrenciaDe(tarefa.id);
+      await como("fin2", () => servico.salvarChecklist("financeiro", o.id, [1], principal("fin2")));
+      await como("fin2", () => servico.concluir("financeiro", o.id, {}, undefined, principal("fin2")));
+      const aberta = await como("fin2", () => em(30_000).desfazerConclusao("financeiro", o.id, principal("fin2")));
+      expect(aberta).toMatchObject({ situacao: expect.not.stringMatching(/concluida/), conclusao: null, checklistFeito: [1] });
+      const eventos = await root.eventLog.findMany({ where: { entityType: "ocorrencia_de_tarefa", entityId: o.id, eventName: "tarefas.ocorrencia.conclusao_desfeita" } });
+      expect(eventos).toHaveLength(1);
+      // Reabrir de novo, sem nova conclusão, não é possível; concluir outra vez volta a valer.
+      await expect(como("fin2", () => em(40_000).desfazerConclusao("financeiro", o.id, principal("fin2")))).rejects.toThrow(EstadoInvalido);
+      await como("fin2", () => servico.concluir("financeiro", o.id, {}, undefined, principal("fin2")));
+    });
+
+    it("só quem concluiu ou o gerente desfaz, e só até 2 minutos", async () => {
+      const tarefa = await criarFin({ titulo: `fin ${marca} desfazer quem` });
+      const o = await ocorrenciaDe(tarefa.id);
+      await como("fin2", () => servico.concluir("financeiro", o.id, {}, undefined, principal("fin2")));
+      await expect(como("fin3", () => em(10_000).desfazerConclusao("financeiro", o.id, principal("fin3")))).rejects.toThrow(AcessoNegado);
+      await expect(como("fin2", () => em(121_000).desfazerConclusao("financeiro", o.id, principal("fin2")))).rejects.toThrow(/tempo/);
+      await expect(como("eng", () => em(10_000).desfazerConclusao("engenharia-obras", o.id, principal("eng")))).rejects.toThrow();
+      await como("financeiro", () => em(60_000).desfazerConclusao("financeiro", o.id, principal("financeiro")));
+    });
+
+    it("o trigger do banco só deixa a transição concluída → aberta; o resto da concluída ou cancelada segue barrado", async () => {
+      const tarefa = await criarFin({ titulo: `fin ${marca} trigger`, instrucoes: ["Um"] });
+      const o = await ocorrenciaDe(tarefa.id);
+      await como("fin2", () => servico.salvarChecklist("financeiro", o.id, [0], principal("fin2")));
+      await como("fin2", () => servico.concluir("financeiro", o.id, {}, undefined, principal("fin2")));
+      // Mudar a data da conclusão, o checklist ou o resultado: barrado.
+      await expect(tx("fin2", (t) => t.ocorrenciaDeTarefa.update({ where: { id: o.id }, data: { concluidaEm: new Date(AGORA.getTime() + 1000) } }))).rejects.toThrow(/não muda/);
+      await expect(tx("fin2", (t) => t.ocorrenciaDeTarefa.update({ where: { id: o.id }, data: { checklist: [false] } }))).rejects.toThrow(/não muda/);
+      await expect(reabrir(o.id, { resultado: "x" })).rejects.toThrow(/não muda/);
+      await expect(reabrir(o.id, { checklist: [false] })).rejects.toThrow(/não muda/);
+      // Reabrir sem mexer em mais nada passa, e a aberta volta a concluir.
+      await reabrir(o.id);
+      const { linha } = await como("fin2", () => repo.ocorrencia("financeiro", o.id));
+      expect([linha.concluidaEm, linha.concluidaPorId, linha.checklist]).toEqual([null, null, [true]]);
+      await como("fin2", () => servico.concluir("financeiro", o.id, {}, undefined, principal("fin2")));
+      // A cancelada não se reabre.
+      const cancelada = await criarFin({ titulo: `fin ${marca} cancelada` });
+      const oc = await ocorrenciaDe(cancelada.id);
+      await semGatilho((t) => t.ocorrenciaDeTarefa.update({ where: { id: oc.id }, data: { canceladaEm: AGORA } }));
+      await expect(tx("fin2", (t) => t.ocorrenciaDeTarefa.update({ where: { id: oc.id }, data: { canceladaEm: null } }))).rejects.toThrow(/não muda/);
+      // A concluída automaticamente não se reabre.
+      const auto = await criarFin({ titulo: `fin ${marca} automatica` });
+      const oa = await ocorrenciaDe(auto.id);
+      await semGatilho((t) => t.ocorrenciaDeTarefa.update({ where: { id: oa.id }, data: { concluidaEm: AGORA, automatica: true } }));
+      await expect(reabrir(oa.id)).rejects.toThrow(/não muda/);
+    });
+  });
+
   it("encerra quem criou ou o gerente; as pendentes de hoje em diante saem da lista", async () => {
     const tarefa = await criar({ titulo: `${marca} encerrar`, tipo: "recorrente", regra: { recorrencia: "dia_util" }, inicio: "2026-11-25" }, "colega");
     await expect(como("eng", () => servico.encerrar("engenharia-obras", tarefa.id, "não precisa mais", principal("eng")))).rejects.toThrow(/quem criou/);
@@ -262,5 +352,67 @@ describe.skipIf(!HABILITADO)("tarefas: ocorrências no Postgres", { timeout: PRA
     await expect(tx("eng", (t) => t.ocorrenciaDeTarefa.deleteMany({ where: { tarefa: { titulo: { startsWith: marca } } } }))).rejects.toThrow(/permission denied/);
     await expect(criar({ titulo: `${marca} de fora`, tipo: "unica", data: "2026-11-26", responsavelId: fin })).rejects.toThrow(RequisicaoInvalida);
     await expect(criar({ titulo: `${marca} passado`, tipo: "unica", data: "2026-11-24" })).rejects.toThrow(RequisicaoInvalida);
+  });
+
+  // O Dashboard soma o mesmo "do dia" que a tela mostra em "Equipe hoje: N de M": só as ocorrências de hoje.
+  it("o progresso de hoje não conta as atrasadas, abertas ou concluídas hoje", async () => {
+    const nova = (nome: string) => criar({ titulo: `${marca} dia ${nome}`, tipo: "unica", data: "2026-11-25" });
+    const concluirDe = async (tarefaId: string) => {
+      const [o] = (await lista("eng", { periodo: "todas" })).itens.filter((i) => i.tarefaId === tarefaId);
+      await como("eng", () => servico.concluir("engenharia-obras", o!.id, { resultado: "feito" }, undefined, principal("eng")));
+    };
+    const contar = () => como("eng", () => servico.contarDoDia("engenharia-obras", principal("eng")));
+    const velhaAberta = await nova("velha aberta");
+    const velhaFeita = await nova("velha feita");
+    const hojeAberta = await nova("hoje aberta");
+    const hojeFeita = await nova("hoje feita");
+    const antes = await contar();
+    const ontem = new Date("2026-11-24T04:00:00Z");
+    await semGatilho(async (t) => {
+      for (const { id } of [velhaAberta, velhaFeita]) {
+        await t.tarefa.update({ where: { id }, data: { dia: ontem } });
+        await t.ocorrenciaDeTarefa.updateMany({ where: { tarefaId: id }, data: { dia: ontem, prazoEm: new Date("2026-11-24T16:00:00Z") } });
+      }
+    });
+    await concluirDe(velhaFeita.id);
+    await concluirDe(hojeFeita.id);
+
+    const depois = await contar();
+    const equipeHoje = (await lista("eng")).itens.filter((o) => o.dia === "2026-11-25");
+    expect(equipeHoje.map((o) => o.tarefaId)).toContain(hojeAberta.id);
+    expect(depois).toMatchObject({
+      totalDeHoje: equipeHoje.length,
+      concluidasHoje: equipeHoje.filter((o) => o.situacao === "concluida").length,
+    });
+    // As duas que viraram de ontem saem do total; só a ainda aberta entra nas atrasadas.
+    expect(depois.totalDeHoje).toBe(antes.totalDeHoje - 2);
+    expect(depois.atrasadas).toBe(antes.atrasadas + 1);
+    expect(depois.concluidasHoje).toBe(antes.concluidasHoje + 1);
+  });
+
+  // Por volume, sem medir tempo: a permissão por departamento avaliada por linha seria uma execução por registro.
+  it("ler muitas tarefas não executa a permissão do departamento uma vez por linha", async () => {
+    const VOLUME = 200;
+    const ids = Array.from({ length: VOLUME }, () => randomUUID());
+    const eng = pessoas.get("eng")!.id;
+    await root.tarefa.createMany({ data: ids.map((id) => ({
+      id, departamento: "engenharia-obras", titulo: `${marca} volume`, empresa: "waze" as const, responsavelId: eng, tipo: "unica" as const,
+      dia: AGORA, horarioLimite: "12:00", exigeEvidencia: false, exigeResultado: true, criadoPorId: eng,
+    })) });
+    await root.ocorrenciaDeTarefa.createMany({ data: ids.map((tarefaId) => ({ tarefaId, dia: AGORA, prazoEm: AGORA })) });
+    const funcoes = ["no_departamento(text)", "departamentos_da_pessoa()", "plataforma()"];
+    // track_functions só o superusuário liga; vale para esta transação.
+    await root.$transaction(async (t) => {
+      await t.$executeRawUnsafe("SET LOCAL track_functions = 'all'");
+      await t.$executeRawUnsafe(`SET LOCAL ROLE "${login}"`);
+      await t.$executeRaw`SELECT set_config('plugga.session_hash', ${pessoas.get("eng")!.hash}, true)`;
+      const executadas = async () => (await t.$queryRaw<{ total: number }[]>`SELECT coalesce(sum(pg_stat_get_xact_function_calls(to_regprocedure('plugga_security.' || f))), 0)::int AS total FROM unnest(${funcoes}::text[]) f`)[0]!.total;
+      const antes = await executadas();
+      expect(await t.tarefa.findMany({ where: { id: { in: ids } } })).toHaveLength(VOLUME);
+      expect(await t.ocorrenciaDeTarefa.count({ where: { tarefaId: { in: ids } } })).toBe(VOLUME);
+      const total = (await executadas()) - antes;
+      expect(total).toBeGreaterThan(0);
+      expect(total).toBeLessThan(20);
+    }, { timeout: PRAZO });
   });
 });

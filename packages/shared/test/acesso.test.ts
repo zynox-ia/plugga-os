@@ -6,6 +6,7 @@ import {
   alcancaDepartamento,
   alcancaPlataforma,
   nivelNoDepartamento,
+  podeNoRecurso,
   type Acesso,
 } from "../src/acesso.ts";
 
@@ -84,5 +85,28 @@ describe("alcancaDepartamento", () => {
   it("admin e desenvolvedor aprovam em qualquer departamento", () => {
     assert.equal(alcancaDepartamento(ADMIN, "financeiro", "gerente"), true);
     assert.equal(alcancaDepartamento(DESENVOLVEDOR, "engenharia-obras", "gerente"), true);
+  });
+});
+
+describe("permissões por recurso", () => {
+  const no = (entrada: object) => acessoSchema.safeParse({ plataforma: null, departamentos: [entrada] });
+
+  it("cada nível traz o seu padrão, e a tela que não se vê não dá ação nenhuma", () => {
+    const acesso = (nivel: "leitura" | "membro" | "gerente"): Acesso => ({ plataforma: null, departamentos: [{ departamento: "crm", nivel, telas: ["crm.contratos"] }] });
+    assert.equal(podeNoRecurso(acesso("leitura"), "crm.contratos", "criar"), false);
+    assert.equal(podeNoRecurso(acesso("membro"), "crm.contratos", "editar"), true);
+    assert.equal(podeNoRecurso(acesso("membro"), "crm.contratos", "excluir"), false);
+    assert.equal(podeNoRecurso(acesso("gerente"), "crm.contratos", "excluir"), true);
+    assert.equal(podeNoRecurso(acesso("gerente"), "crm.clientes", "editar"), false);
+    assert.equal(podeNoRecurso(acesso("gerente"), "financeiro.pagar", "editar"), false);
+    assert.equal(podeNoRecurso(ADMIN, "financeiro.pagar", "editar"), true);
+  });
+
+  it("o contrato recusa recurso de outra área, ação que o recurso não tem e o que é só do gerente", () => {
+    assert.equal(no({ departamento: "crm", nivel: "membro", permissoes: { "crm.contratos": ["criar"] } }).success, true);
+    assert.equal(no({ departamento: "crm", nivel: "membro", permissoes: { "financeiro.pagar": ["criar"] } }).success, false);
+    assert.equal(no({ departamento: "crm", nivel: "membro", permissoes: { "crm.propostas": ["excluir"] } }).success, false);
+    assert.equal(no({ departamento: "crm", nivel: "membro", permissoes: { "crm.configuracao": ["criar"] } }).success, false);
+    assert.equal(no({ departamento: "crm", nivel: "gerente", permissoes: { "crm.configuracao": ["criar"] } }).success, true);
   });
 });

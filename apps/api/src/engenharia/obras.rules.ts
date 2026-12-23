@@ -1,11 +1,14 @@
-import { MARCOS_PADRAO_DA_OBRA, alcancaTela, somarDias, type Acesso, type SituacaoDaObra } from "@plugga/shared";
+import { podeNoRecurso, MARCOS_PADRAO_DA_OBRA, alcancaTela, somarDias, type Acesso, type SituacaoDaObra } from "@plugga/shared";
 
 import { RequisicaoInvalida } from "../common/errors/dominio";
 
 /** Regras das obras (PLU-350), puras. */
 
-/** Cadastra, edita, marca marcos e anexa: a tela de Obras. */
-export const operaObras = (acesso: Acesso | undefined): boolean => alcancaTela(acesso, "engenharia-obras.obras");
+/** Vê as obras: a tela de Obras. */
+export const veObras = (acesso: Acesso | undefined): boolean => alcancaTela(acesso, "engenharia-obras.obras");
+
+/** Edita, marca marcos e anexa. */
+export const operaObras = (acesso: Acesso | undefined): boolean => podeNoRecurso(acesso, "engenharia-obras.obras", "editar");
 
 /** O orçamento (CC-D6): o gerente da Engenharia com a tela de Obras (o mesmo `tem_tela(obras, true)` do banco). */
 export function gerenteDasObras(acesso: Acesso | undefined): boolean {

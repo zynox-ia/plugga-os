@@ -1,0 +1,556 @@
+/* ==========================================================================
+   CRM / 02B · Configurar pipelines · Etapas
+   Desktop 271:378036 · Mobile 271:378125 (arquivo Plugga OS — Design)
+   Syne em tudo, exceto o total de etapas: Zalando Sans Expanded 18 / 500.
+   ========================================================================== */
+
+.secao {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ---------- Resumo do funil (271:378037) ---------- */
+
+.resumo {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 68px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #eff9f9;
+}
+
+.resumoTexto {
+  display: flex;
+  flex: 0 0 150px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.resumoTexto strong {
+  color: #003333;
+  font-family: var(--font-display), sans-serif;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 21.8px;
+  white-space: nowrap;
+}
+
+.resumoTexto span {
+  overflow: hidden;
+  color: #596e6e;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.distribuicao {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.barra {
+  display: flex;
+  gap: 3px;
+  height: 10px;
+}
+
+.barra i {
+  flex-basis: 0;
+  min-width: 6px;
+  height: 10px;
+  border-radius: 4px;
+}
+
+.barra .barraVazia {
+  flex-grow: 1;
+  background: #dfefef;
+}
+
+.legenda {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.legenda span {
+  overflow: hidden;
+  color: #596e6e;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 13.3px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adicionar {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 20px;
+  border: 1px solid #cadcdb;
+  border-radius: 12px;
+  color: #003333;
+  background: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.adicionar:hover:not(:disabled) { background: #eff9f9; }
+.adicionar:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.erro {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: #b42318;
+  font-size: 13px;
+  line-height: 15.7px;
+}
+
+.erro svg { flex: 0 0 16px; }
+
+/* ---------- Trilha de etapas (271:378052) ---------- */
+
+.trilha {
+  position: relative;
+  padding: 4px 16px;
+  border: 1px solid #cadcdb;
+  border-radius: 18px;
+  background: #ffffff;
+}
+
+.trilha ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cabecalhoConversao { display: none; }
+
+.linha {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px 26px 216px 92px 162px 110px 26px;
+  grid-template-areas: "alca numero nome negocios prazo conversao mais";
+  align-items: center;
+  column-gap: 12px;
+  height: 65px;
+  border-radius: 14px;
+  transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+/* Linha contínua entre os números (304:119224): do centro de um número ao do próximo. */
+.linha:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 33px;
+  left: 40px;
+  width: 1px;
+  height: 65px;
+  background: #cadcdb;
+  pointer-events: none;
+}
+
+.linha[data-arrastando] { opacity: 0.45; }
+.linha[data-alvo] { background: #eff9f9; }
+
+.alca {
+  display: grid;
+  grid-area: alca;
+  place-items: center;
+  color: #596e6e;
+  cursor: grab;
+}
+
+.alca:active { cursor: grabbing; }
+
+.numero {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-area: numero;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: #003333;
+  background: #ffffff;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 26px;
+}
+
+.linha[data-alvo] .numero { background: #eff9f9; }
+
+.nome {
+  grid-area: nome;
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  outline: 0;
+  color: #003333;
+  background: #eff9f9;
+  font: 600 14px/16.9px var(--font-base), sans-serif;
+  text-overflow: ellipsis;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.nome::placeholder { color: #8ca6a6; font-weight: 400; opacity: 1; }
+.nome:hover { border-color: #cadcdb; }
+
+.nome:focus {
+  border-color: #00af88;
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(0, 175, 136, 0.14);
+}
+
+/* No desktop o meta não existe: contagem e prazo ocupam as próprias colunas. */
+.meta { display: contents; }
+
+.negocios {
+  display: flex;
+  grid-area: negocios;
+  justify-content: center;
+  min-width: 0;
+}
+
+.negocios span {
+  padding: 4px 10px;
+  border-radius: 6px;
+  color: #596e6e;
+  background: #dfefef;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.5px;
+  white-space: nowrap;
+}
+
+.prazo {
+  display: inline-flex;
+  grid-area: prazo;
+  align-items: center;
+  justify-self: start;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #003333;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.5px;
+  white-space: nowrap;
+  cursor: text;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.prazo:hover { background: #eff9f9; }
+
+.prazo:focus-within {
+  border-color: #00af88;
+  background: #ffffff;
+}
+
+.prazoIcone { flex: 0 0 14px; color: #596e6e; }
+.semAlerta { color: #596e6e; }
+
+.prazoValor {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  font-weight: 600;
+}
+
+.prazoValor input {
+  min-width: 1.6ch;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: #003333;
+  background: transparent;
+  font: 600 12px/14.5px var(--font-base), sans-serif;
+  text-align: left;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.prazoValor input::-webkit-outer-spin-button,
+.prazoValor input::-webkit-inner-spin-button { margin: 0; -webkit-appearance: none; }
+
+.prazoValor[data-oculto] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.conversao {
+  display: inline-flex;
+  grid-area: conversao;
+  align-items: center;
+  gap: 8px;
+  color: #596e6e;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14.5px;
+  cursor: pointer;
+}
+
+/* Interruptor (Figma): 32 × 18, trilho #CADCDB, botão branco 14; ligado em #007C5F. */
+.interruptor {
+  position: relative;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  border-radius: 9px;
+  background: #cadcdb;
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.interruptor::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 160ms ease;
+}
+
+.interruptor:checked { background: #007c5f; }
+.interruptor:checked::before { transform: translateX(14px); }
+
+.interruptor:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+.maisAcoes {
+  display: grid;
+  grid-area: mais;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 8px;
+  color: #003333;
+  background: rgba(255, 255, 255, 0.62);
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.maisAcoes:hover,
+.maisAcoes[data-state="open"] { background: #eff9f9; }
+
+.maisAcoes:focus-visible,
+.alca:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+/* ---------- Menu de ações (Plugga/Menu de ações 343:276920) ---------- */
+
+.menu {
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 220px;
+  padding: 8px;
+  border: 1px solid #cadcdb;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 12px 24px rgba(0, 20, 20, 0.14);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+}
+
+.menuCores {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 8px 10px;
+}
+
+.menuCor {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.menuCor[aria-checked="true"] {
+  outline: 2px solid #003333;
+  outline-offset: 2px;
+}
+
+.menuCor:focus-visible {
+  outline: 2px solid #007c5f;
+  outline-offset: 2px;
+}
+
+.menuDivisor {
+  height: 1px;
+  margin: 2px 0;
+  background: #e3eceb;
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  color: #003333;
+  background: transparent;
+  font: 400 13px/15.6px var(--font-base), sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.menuItem svg { flex: 0 0 18px; color: #596e6e; }
+.menuItem:hover:not(:disabled) { background: rgba(0, 175, 136, 0.08); }
+.menuItem:disabled { opacity: 0.45; cursor: not-allowed; }
+.menuItem:focus-visible { outline: 0; background: rgba(0, 175, 136, 0.08); }
+
+.menuPerigo,
+.menuPerigo svg { color: #b42318; }
+.menuPerigo:hover:not(:disabled) { background: #fdecea; }
+
+/* ---------- Tablet: a trilha encolhe a coluna do nome ---------- */
+
+@media (max-width: 1080px) {
+  .linha { grid-template-columns: 16px 26px minmax(120px, 1fr) 92px 150px 110px 26px; }
+}
+
+/* ---------- Mobile (271:378125) ---------- */
+
+@media (max-width: 768px) {
+  .secao { gap: 12px; }
+
+  .resumo {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .resumoTexto { flex-basis: auto; }
+  .barra, .barra i { height: 8px; }
+  .legenda { display: none; }
+  .adicionar { width: 100%; }
+
+  .trilha { padding: 2px 12px; }
+
+  .cabecalhoConversao {
+    display: block;
+    padding: 9px 34px 3px 0;
+    color: #596e6e;
+    font-size: 12px;
+    line-height: 14.4px;
+    text-align: right;
+  }
+
+  .linha {
+    grid-template-columns: 16px minmax(0, 1fr) 64px 26px;
+    grid-template-areas:
+      "alca nome conversao mais"
+      "alca meta conversao mais";
+    column-gap: 8px;
+    row-gap: 4px;
+    height: auto;
+    min-height: 56px;
+    padding: 6px 0;
+    align-content: center;
+    border-radius: 0;
+  }
+
+  .linha + .linha { border-top: 1px solid #cadcdb; }
+  .linha:not(:last-child)::after,
+  .numero { display: none; }
+
+  .nome {
+    height: 18px;
+    padding: 0 4px;
+    margin-left: -5px;
+    background: transparent;
+    border-radius: 6px;
+  }
+
+  .meta {
+    display: flex;
+    grid-area: meta;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .negocios { display: inline; }
+
+  .negocios span {
+    padding: 0;
+    background: transparent;
+    font-size: 11px;
+    line-height: 13.3px;
+  }
+
+  .negocios span::after { content: " ·"; }
+
+  .prazo {
+    height: 16px;
+    padding: 0 2px;
+    margin-left: -2px;
+    gap: 3px;
+    font-size: 11px;
+    line-height: 13.3px;
+    color: #596e6e;
+  }
+
+  .prazoIcone,
+  .prazoRotulo { display: none; }
+
+  .prazoValor input { height: 14px; min-width: 0; font-size: 11px; line-height: 13.3px; font-weight: 400; color: #596e6e; }
+  .prazoValor { gap: 2px; font-weight: 400; }
+
+  .conversao {
+    justify-content: center;
+    width: 64px;
+  }
+
+  .conversao > span { display: none; }
+}
