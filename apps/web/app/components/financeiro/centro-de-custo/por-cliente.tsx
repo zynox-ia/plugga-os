@@ -77,7 +77,7 @@ function LinhaDoCliente({ cliente, aberto, selecionando, marcado, celular, aoAbr
 
 function OrdemDosClientes({ ordem, aoMudar }: { ordem: OrdemDosClientes; aoMudar: (o: OrdemDosClientes) => void }) {
   return <Select value={ordem} onValueChange={(v) => aoMudar(v as OrdemDosClientes)}>
-    <TriggerDoSelect className={estilos.ordem} aria-label="Ordem dos clientes">{ROTULO_DA_ORDEM_DOS_CLIENTES[ordem]}{ordem !== "nome" ? <span className={estilos.primeiroNoCelular}>&nbsp;primeiro</span> : null}<ChevronDown size={12} {...ICONE} /></TriggerDoSelect>
+    <TriggerDoSelect className={estilos.ordem} aria-label="Ordem dos clientes"><span>{ROTULO_DA_ORDEM_DOS_CLIENTES[ordem]}{ordem !== "nome" ? <span className={estilos.primeiroNoCelular}> primeiro</span> : null}</span><ChevronDown size={12} {...ICONE} /></TriggerDoSelect>
     <SelectContent align="start">{ordensDosClientes.map((o) => <SelectItem key={o} value={o}>{ROTULO_DA_ORDEM_DOS_CLIENTES[o]}</SelectItem>)}</SelectContent>
   </Select>;
 }

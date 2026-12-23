@@ -7,5 +7,7 @@
 /* Figma 02O celular: Tipo e Status lado a lado, e o período também; os outros quatro campos na largura toda. */
 @media (max-width: 960px) {
   .grade > :nth-child(n + 3):nth-child(-n + 6) { grid-column: 1 / -1; }
+  /* Meia largura: menos folga no campo, para "Em aberto" caber inteiro. */
+  .grade > :nth-child(-n + 2) button { gap: 8px; padding-right: 10px; padding-left: 12px; }
 }
 @media (max-width: 640px) { .resto { display: none; } }
