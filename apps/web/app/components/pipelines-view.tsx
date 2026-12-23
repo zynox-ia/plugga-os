@@ -11,6 +11,7 @@ import { FILTROS_DO_FUNIL_INICIAIS, filtrosDoFunilAtivos, type FiltrosDoFunil } 
 import { hrefDaVisao, negocioConvertido, permissoesNasAtividades, permissoesNoCrm, podeAtribuirLead, type Visao } from "../lib/negocios";
 import { COREOGRAFIA, useEntrada } from "../lib/movimento";
 import { useSessionUser } from "../lib/use-session-user";
+import { negociosDoQuadro } from "../lib/negocios/lista-de-negocios";
 import { Alert, Button, Dialog, IconPlus, IconSettings } from "./ui";
 import { ConfiguracaoDePipelines } from "./pipelines/configuracao-de-pipelines";
 import { FiltrosDoFunilModal } from "./pipelines/filtros-do-pipeline";
@@ -137,11 +138,7 @@ export function PipelinesView({
 
   /** Troca os negócios atualizados na lista; quem foi para outro pipeline sai do quadro. */
   function aplicar(atualizados: Deal[]) {
-    setNegocios((atuais) => {
-      const porId = new Map(atualizados.map((n) => [n.id, n]));
-      const novos = atualizados.filter((n) => !atuais.some((a) => a.id === n.id));
-      return [...novos, ...atuais.map((n) => porId.get(n.id) ?? n)].filter((n) => n.pipelineId === selecionado?.id);
-    });
+    setNegocios((atuais) => negociosDoQuadro(atuais, atualizados, selecionado?.id));
   }
 
   function confirmado(atualizados: Deal[]) {

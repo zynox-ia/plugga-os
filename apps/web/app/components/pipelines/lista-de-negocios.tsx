@@ -2,15 +2,16 @@
 
 import { type BulkDealsAction, type Deal, type Pipeline, type PipelinePerson } from "@plugga/shared";
 import * as Select from "@radix-ui/react-select";
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleX, Download, Eye, Filter, List, SolarPanel, SquareCheck, Trophy, User, X } from "lucide-react";
+import { Archive, ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleX, Download, Eye, Filter, History, List, SolarPanel, SquareCheck, Trophy, User, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 
 import { formatarBRL } from "../../lib/format";
 import { COREOGRAFIA, useEntrada } from "../../lib/movimento";
 import { diasNaEtapa, podeAtribuirLead } from "../../lib/negocios";
 import { ehRetorno, processoSolarAtivo } from "../../lib/processo-solar";
-import { csvNegocios, filtrarNegociosLista, ordenarNegociosLista, valorPonderadoDoNegocio, type CampoOrdenacaoLista, type SituacaoLista } from "../../lib/negocios/lista-de-negocios";
+import { acoesDoLote, csvNegocios, filtrarNegociosLista, ordenarNegociosLista, valorPonderadoDoNegocio, type AcaoEmLote, type CampoOrdenacaoLista, type SituacaoLista } from "../../lib/negocios/lista-de-negocios";
 import { useSessionUser } from "../../lib/use-session-user";
+import { listarNegociosArquivados } from "../../lib/negocios-arquivo";
 import { AlterarResponsavelEmLote } from "./alterar-responsavel-em-lote";
 import { ArquivarNegocios } from "./arquivar-negocios";
 import { MenuDoNegocio } from "./cartao-de-negocio";
@@ -29,11 +30,12 @@ const COLUNAS: { campo: CampoOrdenacaoLista; rotulo: string }[] = [
   { campo: "contato", rotulo: "Na etapa há" },
 ];
 
-const SITUACOES = [["open", "Em aberto", CircleDot], ["won", "Ganhos", Trophy], ["lost", "Perdidos", CircleX], ["all", "Todos", List]] as const;
+const SITUACOES = [["open", "Em aberto", CircleDot], ["won", "Ganhos", Trophy], ["lost", "Perdidos", CircleX], ["all", "Todos", List], ["archived", "Arquivados", Archive]] as const;
 
 const ITENS_POR_PAGINA = 6;
 
-type Lote = { tipo: "stage" | "owner" | "tag" | "archive" | "restore" | "duplicate"; valor: string };
+type Lote = { tipo: AcaoEmLote; valor: string };
+type Arquivados = { estado: "carregando" | "ok" | "erro"; negocios: Deal[]; erro?: string };
 
 /** Ações da barra que abrem um pop-up próprio e não pedem destino na barra. */
 const ABRE_POPUP: Lote["tipo"][] = ["owner", "tag", "archive", "duplicate", "restore"];
@@ -145,10 +147,16 @@ function PaginacaoDosNegocios({ pagina, totalItens, itensPorPagina, aoMudarPagin
 export function ListaDeNegocios({
   pipeline,
   negocios,
+  todosOsNegocios,
+  filtrar,
   acoes,
   responsaveis,
   pipelines,
 }: {
+  /** Todos os do quadro, sem busca nem filtros: diz quem já foi restaurado. */
+  todosOsNegocios: Deal[];
+  /** Busca e filtros do funil, para os arquivados lidos aqui. */
+  filtrar: (lista: readonly Deal[]) => Deal[];
   responsaveis: PipelinePerson[];
   /** Todos os pipelines (destinos de Duplicar e Restaurar); sem eles só o atual. */
   pipelines?: Pipeline[];
@@ -169,8 +177,27 @@ export function ListaDeNegocios({
   const [alterandoResponsavel, setAlterandoResponsavel] = useState(false);
   const [pedindoMotivo, setPedindoMotivo] = useState(false);
   const [editandoEtiquetas, setEditandoEtiquetas] = useState(false);
-  const [popupDoLote, setPopupDoLote] = useState<"archive" | "duplicate" | "restore" | null>(null);
+  const [popupDoLote, setPopupDoLote] = useState<"archive" | "duplicate" | null>(null);
+  const [restaurando, setRestaurando] = useState<Deal | null>(null);
+  const [arquivados, setArquivados] = useState<Arquivados>({ estado: "carregando", negocios: [] });
+  const verArquivados = situacao === "archived";
   const raiz = useRef<HTMLDivElement>(null);
+  // Os arquivados não vêm no quadro: são lidos a cada vez que a pessoa os escolhe.
+  useEffect(() => {
+    if (!verArquivados) return;
+    let vale = true;
+    setArquivados({ estado: "carregando", negocios: [] });
+    void listarNegociosArquivados(pipeline.id).then((resposta) => {
+      if (!vale) return;
+      setArquivados(resposta.ok ? { estado: "ok", negocios: resposta.dados.deals } : { estado: "erro", negocios: [], erro: resposta.erro.mensagem });
+    });
+    return () => { vale = false; };
+  }, [verArquivados, pipeline.id]);
+  const fonte = useMemo(() => {
+    if (!verArquivados) return negocios;
+    const restaurados = new Set(todosOsNegocios.filter((n) => !n.archivedAt).map((n) => n.id));
+    return filtrar(arquivados.negocios.filter((n) => !restaurados.has(n.id)));
+  }, [verArquivados, negocios, todosOsNegocios, arquivados.negocios, filtrar]);
   // Entrada (PLU-325): topo da tabela, linhas em cascata (com teto) e as
   // etapas saltando no fim. Só na montagem: filtrar, ordenar e paginar não re-animam.
   useEntrada(raiz, (passos) => {
@@ -179,7 +206,7 @@ export function ListaDeNegocios({
     passos.pilulas("tbody .etapa-pill", COREOGRAFIA.lista.pilulas);
   });
 
-  const filtrados = useMemo(() => filtrarNegociosLista(negocios, { busca: "", responsavel: "", situacao, emRisco: false }, pipeline), [negocios, situacao, pipeline]);
+  const filtrados = useMemo(() => filtrarNegociosLista(fonte, { busca: "", responsavel: "", situacao, emRisco: false }, pipeline), [fonte, situacao, pipeline]);
   const linhas = useMemo(() => ordenarNegociosLista(filtrados, ordem, pipeline), [filtrados, ordem, pipeline]);
   const visiveis = useMemo(() => new Set(linhas.map((n) => n.id)), [linhas]);
   const marcados = useMemo(() => [...selecionados].filter((id) => visiveis.has(id)), [selecionados, visiveis]);
@@ -226,9 +253,7 @@ export function ListaDeNegocios({
 
   const opcoesDoLote = pipeline.stages.map((e) => ({ id: e.id, nome: e.name }));
 
-  const tiposDeAcao = (["stage", "owner", "tag", "archive", "restore", "duplicate"] as const)
-    .filter((tipo) => (tipo === "archive" ? acoes.pode.excluir : tipo === "duplicate" ? acoes.pode.criar : acoes.pode.editar))
-    .filter((tipo) => (tipo === "owner" ? podeAtribuir : tipo === "tag" ? pipeline.tags.length > 0 : true))
+  const tiposDeAcao = acoesDoLote(acoes.pode, { arquivados: verArquivados, podeAtribuir, temEtiquetas: pipeline.tags.length > 0 })
     .map((tipo) => ({ id: tipo, nome: ROTULO_DA_ACAO[tipo] }));
 
   // A ação guardada pode não caber no nível da pessoa: vale a primeira que couber.
@@ -247,7 +272,11 @@ export function ListaDeNegocios({
       return;
     }
     // Arquivar, Duplicar e Restaurar também abrem o pop-up (Figma 245:101715, 245:101985 e 245:101852).
-    if (lote.tipo === "archive" || lote.tipo === "duplicate" || lote.tipo === "restore") {
+    if (lote.tipo === "restore") {
+      if (marcados.length === 1) setRestaurando(fonte.find((n) => n.id === marcados[0]) ?? null);
+      return;
+    }
+    if (lote.tipo === "archive" || lote.tipo === "duplicate") {
       if (!UM_POR_VEZ.includes(lote.tipo) || marcados.length === 1) setPopupDoLote(lote.tipo);
       return;
     }
@@ -311,7 +340,7 @@ export function ListaDeNegocios({
           </div>
           <div className={styles.segmentado} role="group" aria-label="Situação">
             {SITUACOES.map(([valor, rotulo, Icone]) => (
-              <button key={valor} type="button" aria-pressed={situacao === valor} onClick={() => { setSituacao(valor); setPagina(1); }}><Icone size={15} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />{rotulo}</button>
+              <button key={valor} type="button" aria-pressed={situacao === valor} onClick={() => { setSituacao(valor); setPagina(1); setSelecionados(new Set()); if (valor === "archived") setArquivados({ estado: "carregando", negocios: [] }); }}><Icone size={15} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />{rotulo}</button>
             ))}
           </div>
           {/* No celular o cabeçalho da tabela some (cartões): o "selecionar todos" vem para cima dos cartões. */}
@@ -330,10 +359,10 @@ export function ListaDeNegocios({
         </div>
 
         {totalItens === 0 ? (
-          <div className={styles.vazio} role="status">
+          <div className={styles.vazio} role={verArquivados && arquivados.estado === "erro" ? "alert" : "status"}>
             <div className={styles.vazioIcone} aria-hidden="true"><Filter size={22} strokeWidth={1.3} absoluteStrokeWidth /></div>
-            <h3>Nenhum lead encontrado</h3>
-            <p>Não encontramos oportunidades com os filtros ou termo de busca atuais.</p>
+            <h3>{verArquivados && arquivados.estado !== "ok" ? (arquivados.estado === "erro" ? "Não foi possível carregar os arquivados" : "Carregando arquivados…") : "Nenhum lead encontrado"}</h3>
+            {verArquivados && arquivados.estado === "carregando" ? null : <p>{verArquivados && arquivados.erro ? arquivados.erro : "Não encontramos oportunidades com os filtros ou termo de busca atuais."}</p>}
           </div>
         ) : (
           <>
@@ -446,7 +475,12 @@ export function ListaDeNegocios({
                             >
                               <Eye size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
                             </button>
-                            <MenuDoNegocio negocio={n} pipeline={pipeline} acoes={acoes} aoVerLead={() => acoes.abrirDetalhes(n)} />
+                            {!n.archivedAt ? <MenuDoNegocio negocio={n} pipeline={pipeline} acoes={acoes} aoVerLead={() => acoes.abrirDetalhes(n)} />
+                              : acoes.pode.editar ? (
+                                <button type="button" className={styles.verDetalhes} aria-label={`Restaurar ${n.title}`} title="Restaurar negócio" onClick={() => setRestaurando(n)}>
+                                  <History size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+                                </button>
+                              ) : null}
                           </div>
                         </td>
                       </tr>
@@ -531,13 +565,13 @@ export function ListaDeNegocios({
         />
       ) : null}
 
-      {popupDoLote === "restore" && marcados.length === 1 ? (
+      {restaurando ? (
         <RestaurarNegocio
-          negocio={negocios.find((n) => n.id === marcados[0])!}
+          negocio={restaurando}
           pipeline={pipeline}
           pipelines={pipelines ?? [pipeline]}
           aoConcluir={(restaurado) => { acoes.atualizar(restaurado); tirarDaSelecao([restaurado.id]); }}
-          aoFechar={() => setPopupDoLote(null)}
+          aoFechar={() => setRestaurando(null)}
         />
       ) : null}
 

@@ -575,9 +575,9 @@
   .total { flex-direction: column; align-items: flex-start; gap: 2px; }
   .acoesDaLista { order: 0; padding-top: 3px; }
   .segmentado { order: 0; display: flex; margin: 0; width: 100%; max-width: 100%; }
-  .segmentado button { flex: 1 1 auto; gap: 5px; min-width: 0; padding-inline: 8px; }
-  /* Quatro opções não cabem com ícone em 390 px: só a escolhida mostra o dela. */
-  .segmentado button[aria-pressed="false"] svg { display: none; }
+  .segmentado button { flex: 1 1 auto; gap: 5px; min-width: 0; padding-inline: 4px; }
+  /* Cinco opções não cabem com ícone em 390 px: ficam só os nomes. */
+  .segmentado button svg { display: none; }
   .selecionarTodosCelular { order: 3; display: inline-flex; align-items: center; gap: 8px; width: fit-content; color: #003333; font-size: 13px; line-height: 18px; font-weight: 400; cursor: pointer; }
 
   .rolagemTabela { min-height: 0; overflow: visible; contain: none; }

@@ -1,7 +1,7 @@
 "use client";
 
 import type { BulkDealsAction, Deal, DealPriority, DealTransitionOrigin, Pipeline, PipelinePerson } from "@plugga/shared";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 
 import { aplicarFiltrosDoFunil, FILTROS_DO_FUNIL_INICIAIS, type FiltrosDoFunil } from "../../lib/filtros-do-funil";
 import { aplicarFiltros, FILTROS_INICIAIS, hojeNoFuso, type PermissoesNoCrm, type Visao } from "../../lib/negocios";
@@ -194,11 +194,13 @@ export function QuadroDoPipeline({
   const campoFiltrado = camposFiltraveis.find((campo) => campo.id === filtroAtual.campoId);
 
   // No Kanban entram os abertos filtrados pela busca; na Lista entram todos filtrados pela busca.
-  const visiveis = useMemo(
-    () => aplicarFiltrosDoFunil(aplicarFiltros(negocios, { ...FILTROS_INICIAIS, busca, status: visao === "kanban" ? "open" : "todos" }, hoje, pipeline, responsaveis), filtrosDoFunil)
+  // A mesma busca e os mesmos filtros valem para os arquivados, que a Lista busca à parte.
+  const filtrar = useCallback(
+    (lista: readonly Deal[]) => aplicarFiltrosDoFunil(aplicarFiltros(lista, { ...FILTROS_INICIAIS, busca, status: visao === "kanban" ? "open" : "todos" }, hoje, pipeline, responsaveis), filtrosDoFunil)
       .filter((negocio) => !campoFiltrado || campoCorrespondeAoFiltro(campoFiltrado, negocio.customFields?.[campoFiltrado.id], filtroAtual.valor, responsaveis)),
-    [negocios, busca, visao, hoje, pipeline, responsaveis, campoFiltrado, filtroAtual.valor, filtrosDoFunil],
+    [busca, visao, hoje, pipeline, responsaveis, campoFiltrado, filtroAtual.valor, filtrosDoFunil],
   );
+  const visiveis = useMemo(() => filtrar(negocios), [negocios, filtrar]);
 
   const filtroDeCampo = visao === "kanban" && camposFiltraveis.length ? (
     <details className={campoStyles.filtros}><summary>Filtrar por dados de {pipeline.name}</summary><div className={campoStyles.grade}>
@@ -227,7 +229,7 @@ export function QuadroDoPipeline({
   return (
     <div className="quadro-pipeline" style={{ "--cor": pipeline.color } as CSSProperties}>
       <section className="painel-quadro" aria-label={`Negócios do pipeline ${pipeline.name}`}>
-        {visao === "lista" ? <ListaDeNegocios responsaveis={responsaveis} pipeline={pipeline} pipelines={pipelines} negocios={visiveis} acoes={acoes} /> : null}
+        {visao === "lista" ? <ListaDeNegocios responsaveis={responsaveis} pipeline={pipeline} pipelines={pipelines} negocios={visiveis} todosOsNegocios={negocios} filtrar={filtrar} acoes={acoes} /> : null}
       </section>
     </div>
   );
