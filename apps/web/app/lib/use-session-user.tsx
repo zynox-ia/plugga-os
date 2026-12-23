@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { SessionUser } from "@plugga/shared";
 
 import { definirFuso, fusoDetectado } from "./fuso";
@@ -68,6 +68,16 @@ export function SessionUserProvider({ children }: { children: ReactNode }) {
     if (preferido === undefined) return;
     if (definirFuso(preferido ?? fusoDetectado())) router.refresh();
   }, [preferido, router]);
+  return <SessaoContext.Provider value={sessao}>{children}</SessaoContext.Provider>;
+}
+
+/**
+ * A página já leu a sessão no servidor (`exigirPagina`): a tela nasce sabendo o
+ * que a pessoa pode fazer, sem esconder as ações até o /me do navegador responder.
+ */
+export function SessaoDaPagina({ usuario, children }: { usuario: SessionUser; children: ReactNode }) {
+  const atual = useSessionUser();
+  const sessao = useMemo<SessaoAtual>(() => (atual.usuario ? atual : { ...atual, usuario, carregando: false }), [atual, usuario]);
   return <SessaoContext.Provider value={sessao}>{children}</SessaoContext.Provider>;
 }
 

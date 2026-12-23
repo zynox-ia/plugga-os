@@ -2,9 +2,10 @@ import { AtividadesView, type NegocioDaAgenda } from "../../components/atividade
 import { EstadoDaApi } from "../../components/estado-da-api";
 import { fetchClients, fetchDeals, fetchPipelinesAtivos } from "../../lib/api";
 import { exigirPagina } from "../../lib/exigir-pagina";
+import { SessaoDaPagina } from "../../lib/use-session-user";
 
 export default async function AtividadesPage({ searchParams }: { searchParams: Promise<{ visao?: string; filtros?: string; parados?: string }> }) {
-  await exigirPagina("/comercial/atividades");
+  const usuario = await exigirPagina("/comercial/atividades");
   const { visao, filtros, parados } = await searchParams;
   const resultado = await fetchPipelinesAtivos();
   if (!resultado.ok) return <EstadoDaApi erro={resultado.erro} eyebrow="Atividades" />;
@@ -30,12 +31,14 @@ export default async function AtividadesPage({ searchParams }: { searchParams: P
   if (clientes.ok) for (const cliente of clientes.dados.items) nomesDeClientes[cliente.id] = cliente.name;
 
   return (
-    <AtividadesView
-      negocios={negocios}
-      clientes={nomesDeClientes}
-      pessoas={resultado.dados.responsaveis}
-      visaoInicial={visao === "calendario" ? "calendario" : "agenda"}
-      abrirInicial={filtros === "1" ? "filtros" : parados === "1" ? "parados" : null}
-    />
+    <SessaoDaPagina usuario={usuario}>
+      <AtividadesView
+        negocios={negocios}
+        clientes={nomesDeClientes}
+        pessoas={resultado.dados.responsaveis}
+        visaoInicial={visao === "calendario" ? "calendario" : "agenda"}
+        abrirInicial={filtros === "1" ? "filtros" : parados === "1" ? "parados" : null}
+      />
+    </SessaoDaPagina>
   );
 }

@@ -65,3 +65,15 @@ test("recusa de vínculo leva ao cliente dono do documento, com a mensagem", () 
   assert.match(fonte("pipelines/ganho-solar.tsx"), /const donos = destino \? clientesDoMesmoDocumento\(resposta\.erro\) : \[\];/);
   assert.match(fonte("pipelines-view.tsx"), /erro: destino \? resposta\.erro\.mensagem : null/);
 });
+
+test("a tela nasce com a sessão lida no servidor: quem edita não espera o /me para mover ou abrir o menu", () => {
+  for (const pagina of ["pipelines", "atividades"]) {
+    const codigo = readFileSync(new URL(`../app/comercial/${pagina}/page.tsx`, import.meta.url), "utf8");
+    assert.match(codigo, /const usuario = await exigirPagina\(/);
+    assert.match(codigo, /<SessaoDaPagina usuario=\{usuario\}>/);
+  }
+});
+
+test("Dashboard só oferece Nova proposta a quem cria no CRM", () => {
+  assert.match(fonte("dashboard-view.tsx"), /ver\("\/comercial\/pipelines"\) && permissoesNoCrm\(usuario\.acesso\)\.criar/);
+});

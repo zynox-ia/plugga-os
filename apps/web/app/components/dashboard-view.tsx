@@ -19,6 +19,7 @@ import {
 import type { Dashboard, SessionUser } from "@plugga/shared";
 
 import { podeAbrirPagina } from "../lib/acesso-paginas";
+import { permissoesNoCrm } from "../lib/negocios";
 import {
   avisoDoBloco,
   caminhoSuave,
@@ -674,7 +675,7 @@ function DashboardContent({ dashboard, usuario }: { dashboard: Dashboard; usuari
             <Download size={16} strokeWidth={1.8} aria-hidden="true" />
             <span>Exportar</span>
           </button>
-          {ver("/comercial/pipelines") ? (
+          {ver("/comercial/pipelines") && permissoesNoCrm(usuario.acesso).criar ? (
             <Link href="/comercial/pipelines" className={styles.primaryBtn}>
               <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
               <span>Nova proposta</span>

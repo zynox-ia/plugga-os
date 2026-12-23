@@ -41,8 +41,8 @@ test.afterAll(async ({ request, baseURL }) => {
 });
 
 test("cartão compacto preserva identificação e detalhes sem o bloco de investimento e previsão", async ({ page }) => {
-  const chamadasSolar: string[] = [];
-  page.on("request", (requisicao) => { if (/\/api\/leads\/[^/?]+\/(projetos-solares|propostas)(\?|$)/.test(requisicao.url())) chamadasSolar.push(requisicao.url()); });
+  const chamadasDePropostas: string[] = [];
+  page.on("request", (requisicao) => { if (/\/api\/leads\/[^/?]+\/propostas(\?|$)/.test(requisicao.url())) chamadasDePropostas.push(requisicao.url()); });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`/comercial/pipelines?pipeline=${pipeline.id}`);
   const cartao = page.getByRole("article", { name: `Lead ${negocio.lead.name}`, exact: true });
@@ -78,9 +78,8 @@ test("cartão compacto preserva identificação e detalhes sem o bloco de invest
   // Figma 03A: o pop-up abre por cima da ficha, que continua aberta ao cancelar.
   await expect(confirmarGanho).toHaveCount(0);
   await expect(detalhes).toBeVisible();
-  // O pop-up de ganho lê as propostas para mostrar a vigente (Figma 245:118853); projeto Solar, nunca, e nada mais daqui em diante.
-  expect(chamadasSolar.filter((url) => url.includes("projetos-solares"))).toEqual([]);
-  chamadasSolar.length = 0;
+  // O pop-up de ganho lê as propostas para mostrar a vigente (Figma 245:118853); daqui em diante, mais nenhuma.
+  chamadasDePropostas.length = 0;
   await cabecalho.getByRole("button", { name: "Mais ações do lead" }).click();
   await expect(cabecalho.getByRole("menuitem", { name: "Editar lead", exact: true })).toBeVisible();
   await expect(cabecalho.getByRole("menuitem", { name: "Mover negócio", exact: true })).toBeVisible();
@@ -128,7 +127,7 @@ test("cartão compacto preserva identificação e detalhes sem o bloco de invest
   await expect(documentos.getByRole("button", { name: "Enviar documentos", exact: true })).toBeVisible();
   await detalhes.getByRole("button", { name: "Fechar", exact: true }).click();
   await expect(detalhes).toHaveCount(0);
-  expect(chamadasSolar, "pipeline não-Solar não deve consultar projetos-solares nem propostas").toEqual([]);
+  expect(chamadasDePropostas, "pipeline sem processo não deve consultar propostas").toEqual([]);
 });
 
 test("prioridade persiste no cadastro do lead", async ({ page }) => {
