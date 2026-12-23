@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LeadProposal } from "@plugga/shared";
 import { createCanvas } from "@napi-rs/canvas";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 import { LeadPropostasPdf } from "./lead-propostas.pdf";
 
@@ -11,7 +12,6 @@ const content = {
 const proposal: LeadProposal = { id: "id", dealId: "deal", number: 1, code: "PROP-0001-01", templateId: "template", templateName: "Proposta essencial", templateStyle: "essencial", status: "draft", version: 0, revision: 1, content, document: null, createdAt: "2026-11-04T00:00:00Z", updatedAt: "2026-11-04T00:00:00Z" };
 
 async function readPdf(buffer: Buffer) {
-  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const loading = getDocument({ data: new Uint8Array(buffer), useSystemFonts: false, isEvalSupported: false });
   const pdf = await loading.promise;
   try {

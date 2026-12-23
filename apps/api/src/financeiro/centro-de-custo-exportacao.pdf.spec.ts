@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 import { CentroDeCustoPdf } from "./centro-de-custo-exportacao.pdf";
 import { tabelaDasSaidas, tabelaDoResumoDosProjetos } from "./centro-de-custo-exportacao.rules";
 
 /** O texto de cada página do PDF, como um leitor o extrai. */
 async function paginasDoPdf(buffer: Buffer): Promise<string[]> {
-  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const pdf = await getDocument({ data: new Uint8Array(buffer), useSystemFonts: false, isEvalSupported: false }).promise;
   try {
     const textos: string[] = [];

@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { LINHAS_DOS_LANCAMENTOS_POR_PAGINA, type RelatorioCompleto } from "@plugga/shared";
 import { describe, expect, it } from "vitest";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 import { completoDeExemplo } from "./arquivos-de-teste";
 import { ajustarAoEspaco, RelatorioPdf } from "./relatorios-exportacao.pdf";
@@ -8,7 +9,6 @@ import type { LinhaDoMotor } from "./relatorios.rules";
 
 /** O texto de cada página do PDF, como um leitor o extrai, e o tamanho de cada página. */
 async function paginasDoPdf(buffer: Buffer): Promise<{ texto: string; largura: number; altura: number }[]> {
-  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const pdf = await getDocument({ data: new Uint8Array(buffer), useSystemFonts: false, isEvalSupported: false }).promise;
   try {
     const paginas: { texto: string; largura: number; altura: number }[] = [];
