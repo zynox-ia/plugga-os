@@ -1,10 +1,20 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { descricaoDoRetorno } from "../app/lib/achados-do-pipeline.ts";
+import { clientesDoMesmoDocumento, descricaoDoRetorno } from "../app/lib/achados-do-pipeline.ts";
 
 const fonte = (caminho: string) => readFileSync(new URL(`../app/components/pipelines/${caminho}`, import.meta.url), "utf8");
 
+
+const candidato = (matchedOn: ("document" | "email")[]) => ({
+  id: "00000000-0000-4000-8000-000000001005", name: "Cliente sintético", personType: "pj" as const, matchedOn, city: null, state: null, active: true,
+});
+
+test("recusa de criação por documento repetido entrega só o dono do documento ao passo Vincular", () => {
+  const dono = candidato(["document"]);
+  assert.deepEqual(clientesDoMesmoDocumento({ mensagem: "x", porCampo: {}, candidatos: [dono, candidato(["email"])] }), [dono]);
+  assert.deepEqual(clientesDoMesmoDocumento({ mensagem: "x", porCampo: {} }), []);
+});
 
 test("Retornar etapa só promete retomar tarefa em pipeline com processo", () => {
   assert.match(descricaoDoRetorno(true), /tarefa original será retomada/);

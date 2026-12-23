@@ -818,9 +818,13 @@ export class PrismaNegociosRepository extends NegociosRepository {
     if (perfil.document) {
       const existente = await tx.client.findUnique({ where: { document: perfil.document }, select: { id: true, name: true, ownerId: true } });
       if (existente) {
+        if (resolution?.type === "create") return this.recusarCriacaoRepetida(tx, existente.id, perfil.document, acesso, principal);
         return this.vincularCliente(tx, id, existente, principal, negocio.pipeline.companyId);
       }
-      return this.criarClienteDoLead(tx, id);
+      const convertido = await this.criarClienteDoLead(tx, id);
+      // Outra conversão cadastrou o documento entre a consulta e a criação: o pedido era criar, não vincular.
+      if (resolution?.type === "create" && !convertido.created) return this.recusarCriacaoRepetida(tx, convertido.id, perfil.document, acesso, principal);
+      return convertido;
     }
 
     if (resolution?.type === "link") {
@@ -834,6 +838,17 @@ export class PrismaNegociosRepository extends NegociosRepository {
       throw new RequisicaoInvalida("Encontramos possíveis duplicatas. Escolha vincular a um deles ou criar um cliente novo.", undefined, { candidatos: candidates });
     }
     return this.criarClienteDoLead(tx, id);
+  }
+
+  /** Pediram um cliente novo, mas o documento já tem cadastro: nada é vinculado sem a pessoa saber a quem. */
+  private async recusarCriacaoRepetida(tx: Prisma.TransactionClient, clienteId: string, documento: string, acesso: AcessoComercial, principal: AuthPrincipal): Promise<never> {
+    const cliente = await this.clienteVisivel(tx, clienteId, acesso);
+    const { candidates } = await this.clientes.duplicateCandidates({ document: documento }, principal);
+    throw new RequisicaoInvalida(
+      `Já existe o cliente ${cliente.name} com este documento. Use "Vincular cliente" para ligar o negócio a ele.`,
+      undefined,
+      { candidatos: candidates.filter((candidato) => candidato.id === cliente.id) },
+    );
   }
 
   private async vincularCliente(

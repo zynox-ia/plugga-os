@@ -1068,6 +1068,23 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
       expect(await prisma.eventLog.count({ where: { eventName: "commercial.deal.won", entityId: negocio.id } })).toBe(1);
     }, PRAZO_MS);
 
+    it("pedido explícito de criar com documento já cadastrado é recusado, com o cliente como candidato, sem vincular", async () => {
+      const documento = gerarCpf();
+      const existente = await prisma.client.create({ data: { ownerId: pessoas.bruno.id, name: `${marca} Dono do documento`, document: documento } });
+      const negocio = await novo({ stageId: etapa("Visita técnica"), lead: { personType: "pf", name: `${marca} Pediu criar`, document: documento, phone: "92999991111" } });
+
+      const falha = await negocios.convert(negocio.id, { resolution: { type: "create" } }, pessoas.ana).catch((erro) => erro);
+      expect(falha).toBeInstanceOf(RequisicaoInvalida);
+      expect((falha as RequisicaoInvalida).message).toContain(existente.name);
+      expect((falha as RequisicaoInvalida).message).toContain("Vincular");
+      expect((falha as RequisicaoInvalida & { extras?: { candidatos?: unknown[] } }).extras?.candidatos).toMatchObject([{ id: existente.id, name: existente.name, matchedOn: ["document"] }]);
+      expect(await prisma.deal.findUniqueOrThrow({ where: { id: negocio.id } })).toMatchObject({ clientId: null, status: "open", closedAt: null });
+      expect(await prisma.dealHistory.count({ where: { dealId: negocio.id, kind: { in: ["client_converted", "won"] } } })).toBe(0);
+
+      const vinculado = await negocios.convert(negocio.id, { resolution: { type: "link", clientId: existente.id } }, pessoas.ana);
+      expect(vinculado).toMatchObject({ created: false, client: { id: existente.id } });
+    }, PRAZO_MS);
+
     it("sem documento e sem candidato, cria um cliente novo copiando perfil e contato", async () => {
       const marcador = randomUUID().slice(0, 8);
       const negocio = await novo({

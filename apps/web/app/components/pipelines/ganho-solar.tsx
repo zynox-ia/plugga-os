@@ -5,6 +5,7 @@ import { alcancaTela } from "@plugga/shared";
 import { ArrowRight, Building2, Check, FileText, Mail, Search, Trophy, UserPlus, UserRound, Users, Zap, ArrowUpRight } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { clientesDoMesmoDocumento } from "../../lib/achados-do-pipeline";
 import { buscarClientesParaNegocio, enviar } from "../../lib/clientes";
 import { converterLead } from "../../lib/conversao-lead";
 import { formatarBRL, formatarNumero } from "../../lib/format";
@@ -19,7 +20,7 @@ import estilos from "./ganho-solar.module.css";
 
 type Props = { pipeline: Pipeline; negocio: Deal; origem?: DealTransitionOrigin; aoConcluir: (negocio: Deal) => void; aoFechar: () => void };
 type Etapa = "resumo" | "converter" | "vincular" | "sucesso";
-type Candidato = ClientSelectionResponse["items"][number];
+type Candidato = Pick<ClientSelectionResponse["items"][number], "id" | "name" | "city"> & Partial<Pick<ClientSelectionResponse["items"][number], "primaryContactName" | "documentDisplay">>;
 
 /**
  * Marcar como ganho, em qualquer pipeline — Figma 245:118853, 245:119010, 245:119157 e 245:119290 (desktop; mobile nos
@@ -39,6 +40,8 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
   const [cliente, setCliente] = useState<Candidato | null>(null);
   const [potencia, setPotencia] = useState<string | null>(null);
   const [proposta, setProposta] = useState<string | null>(null);
+  // Dono do documento, devolvido quando "Criar cliente" é recusado: já aparece listado em "Vincular".
+  const [doDocumento, setDoDocumento] = useState<Candidato[]>([]);
   const rotuloGanho = pipeline.wonLabel.toLowerCase();
   const solar = processoSolarAtivo(pipeline);
   const semCliente = !jaConvertido && escolha === "nenhum";
@@ -78,7 +81,12 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
     setEnviando(true); setErro(null);
     const resposta = await converterLead(negocio, destino, podeVerClientes, origem);
     setEnviando(false);
-    if (!resposta.ok) { setErro(resposta.erro.mensagem); return; }
+    if (!resposta.ok) {
+      setErro(resposta.erro.mensagem);
+      const donos = destino === "novo" ? clientesDoMesmoDocumento(resposta.erro) : [];
+      if (donos.length) { setDoDocumento(donos); setTermo(""); setCliente(null); setEtapa("vincular"); }
+      return;
+    }
     const dados: ConvertLeadResponse = resposta.dados;
     setResultado({ lead: dados.lead, client: dados.client });
     setEtapa("sucesso");
@@ -122,13 +130,14 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
   }
 
   if (etapa === "vincular") {
+    const listados = termo.trim().length < 2 ? (doDocumento.length ? doDocumento : null) : candidatos;
     return (
       <ModalSolar titulo="Vincular cliente existente" descricao={"O negócio ficará vinculado\nà ficha selecionada."} icone={Users} aoFechar={aoFechar}
         rotuloDaAcao={enviando ? "Vinculando…" : "Confirmar vínculo"} iconeDaAcao={Check} acaoDesabilitada={!cliente} aoConfirmar={() => cliente && void converter(cliente.id)} ocupado={enviando}>
         {erro ? <ErroSolar>{erro}</ErroSolar> : null}
         <CampoSolar rotulo="Buscar cliente" icone={Search} valor={termo} aoAlterar={(texto) => { setTermo(texto); setCliente(null); }} autoFocus placeholder="Nome, CNPJ/CPF ou contato" />
-        {candidatos !== null ? (candidatos.length ? <ListaSolar escolha rotulo="Clientes encontrados">
-          {candidatos.map((candidato) => <LinhaSolar key={candidato.id} titulo={candidato.name} detalhe={[candidato.primaryContactName, candidato.city].filter(Boolean).join(" · ") || candidato.documentDisplay || "Sem documento"}
+        {listados !== null ? (listados.length ? <ListaSolar escolha rotulo="Clientes encontrados">
+          {listados.map((candidato) => <LinhaSolar key={candidato.id} titulo={candidato.name} detalhe={[candidato.primaryContactName, candidato.city].filter(Boolean).join(" · ") || candidato.documentDisplay || "Sem documento"}
             marcada={cliente?.id === candidato.id} aoEscolher={() => setCliente(candidato)} selo={cliente?.id === candidato.id ? { texto: "Selecionado" } : undefined} />)}
         </ListaSolar> : <p className={estilos.vazio}>Nenhum cliente ativo encontrado.</p>) : null}
       </ModalSolar>

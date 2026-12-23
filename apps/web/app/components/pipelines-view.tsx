@@ -182,7 +182,7 @@ export function PipelinesView({
       confirmado([resposta.dados.lead]);
       setConvertendo({ tipo: "sucesso", resultado: resposta.dados });
     } else if (podeVerClientes && resposta.erro.candidatos?.length) {
-      setConvertendo({ tipo: "escolha", negocio, origem: origemDaAcao, candidatos: resposta.erro.candidatos, enviando: false, erro: null });
+      setConvertendo({ tipo: "escolha", negocio, origem: origemDaAcao, candidatos: resposta.erro.candidatos, enviando: false, erro: destino === "novo" ? resposta.erro.mensagem : null });
     } else if (escolha) {
       setConvertendo({ ...escolha, enviando: false, erro: resposta.erro.mensagem });
     } else {
