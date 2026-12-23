@@ -301,3 +301,23 @@ describe("Campo de número com a unidade", () => {
     assert.equal(numeroEmDigitacao(",5", true), ",5");
   });
 });
+
+describe("quantidade digitada com ponto", () => {
+  it("não perde o ponto: '1.5' é um e meio e '1.500' é mil e quinhentos", () => {
+    assert.equal(numeroEmDigitacao("1.5", true), "1.5");
+    assert.equal(numeroEmDigitacao("1.234,5 m", true), "1.234,5");
+    const m = material({ quantidade: "2000" });
+    assert.deepEqual(quantidadeDaDevolucao("1.5", m), { quantidade: "1.5", erro: null });
+    assert.deepEqual(quantidadeDaDevolucao("1.500", m), { quantidade: "1500", erro: null });
+    assert.deepEqual(quantidadeDaDevolucao("1,500", m), { quantidade: "1.5", erro: null });
+    assert.match(quantidadeDaDevolucao("1.2.3", m).erro ?? "", /Informe a quantidade, como/);
+  });
+});
+
+it("a quantidade sugerida com milhar volta inteira no pedido", () => {
+  const sugerida = quantidadeSugerida({ minimo: "1500", disponivel: "0" });
+  assert.equal(sugerida, "1.500");
+  const obras = [{ id: OBRA, empresa: "plugga" as const }];
+  const { corpo } = corpoDoPedido({ quantidade: sugerida, entrega: "2027-01-15", obraId: OBRA, responsavelId: PESSOA, observacao: "", material: material(), obras }, HOJE);
+  assert.equal(corpo?.itens[0]?.quantidade, "1500");
+});
