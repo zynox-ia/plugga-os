@@ -119,7 +119,10 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
     }
     await root.client.deleteMany({ where: { id: { in: [...registros.values(), ...clientesExtras] } } });
     await root.user.deleteMany({ where: { id: { in: idsUsuarios } } });
-    if (empresaId) await root.company.delete({ where: { id: empresaId } });
+    if (empresaId) {
+      await root.grupoDeCategorias.deleteMany({ where: { companyId: empresaId } });
+      await root.company.delete({ where: { id: empresaId } });
+    }
     // Não apagar papéis/catálogos preexistentes nem o event_log append-only.
     for (const nome of Object.values(logins)) await root.$executeRawUnsafe(`DROP ROLE IF EXISTS "${nome}"`);
     await root.$disconnect();
@@ -127,7 +130,8 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
 
   it("habilita e força RLS em todos os modelos e mantém os grupos sem bypass", async () => {
     const tabelas = Prisma.dmmf.datamodel.models.map((m) => m.dbName ?? m.name);
-    expect(tabelas).toHaveLength(127);
+    expect(tabelas).toHaveLength(128);
+    expect(tabelas).toContain("grupos_de_categorias");
     expect(tabelas).toContain("relatorios_do_financeiro");
     expect(tabelas).toEqual(expect.arrayContaining(["omie_lancamentos", "omie_categorias", "omie_contas_correntes", "extratos_bancarios", "movimentos_do_extrato", "transferencias"]));
     expect(tabelas).toEqual(expect.arrayContaining(["marcos_de_obra", "documentos_de_obra"]));
@@ -1341,4 +1345,122 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
       await root.jobRun.delete({ where: { id: criado.id } });
     }
   });
+
+  // Por volume, sem medir tempo: conta quantas vezes a permissão é executada ao ler centenas de linhas. Avaliada por
+  // consulta são poucas execuções, qualquer que seja o volume; avaliada por linha, seria pelo menos uma por registro.
+  it("ler centenas de linhas não executa a permissão uma vez por linha", async () => {
+    const VOLUME = 200;
+    const marcaVolume = `${marca}-volume`;
+    const ids = Array.from({ length: VOLUME }, () => randomUUID());
+    const negocios = Array.from({ length: VOLUME }, () => randomUUID());
+    const dono = pessoas.get("a")!.id;
+    clientesExtras.push(...ids);
+    try {
+      await root.client.createMany({ data: ids.map((id) => ({ id, name: marcaVolume })) });
+      await root.clientContact.createMany({ data: ids.map((clientId) => ({ clientId, name: marca })) });
+      await root.deal.createMany({ data: negocios.map((id, i) => ({ id, title: marcaVolume, ownerId: dono, createdById: dono, pipelineId, stageId: etapaId, clientId: ids[i]! })) });
+      await root.leadProfile.createMany({ data: negocios.map((dealId) => ({ dealId, name: marca, personType: "pj" as const })) });
+      await root.leadContact.createMany({ data: negocios.map((dealId) => ({ dealId, name: marca })) });
+      const funcoes = ["tem_tela(text[],boolean)", "negocio(uuid)", "cliente(uuid,boolean)", "registro(uuid,text[])"];
+      // track_functions só o superusuário liga; vale para esta transação.
+      await root.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("SET LOCAL track_functions = 'all'");
+        await tx.$executeRawUnsafe(`SET LOCAL ROLE "${logins.app}"`);
+        await tx.$executeRaw`SELECT set_config('plugga.session_hash', ${pessoas.get("a")!.hash}, true)`;
+        const executadas = async () => (await tx.$queryRaw<{ total: number }[]>`SELECT coalesce(sum(pg_stat_get_xact_function_calls(to_regprocedure('plugga_security.' || f))), 0)::int AS total FROM unnest(${funcoes}::text[]) f`)[0]!.total;
+        const antes = await executadas();
+        expect(await tx.client.findMany({ where: { id: { in: ids } }, include: { contacts: true } })).toHaveLength(VOLUME);
+        expect(await tx.leadProfile.findMany({ where: { dealId: { in: negocios } } })).toHaveLength(VOLUME);
+        expect(await tx.leadContact.findMany({ where: { dealId: { in: negocios } } })).toHaveLength(VOLUME);
+        const total = (await executadas()) - antes;
+        expect(total).toBeGreaterThan(0);
+        expect(total).toBeLessThan(20);
+      }, { timeout: PRAZO });
+    } finally {
+      await root.deal.deleteMany({ where: { id: { in: negocios } } });
+    }
+  });
+
+  // tem_tela numa política (ou numa função, fora de (SELECT …)) é executada uma vez por linha: em `clients`, 2,5 s
+  // para contar 1.300 linhas. Envolvida em (SELECT …), é avaliada uma vez por consulta.
+  it("nenhuma política lê chamando tem_tela uma vez por linha", async () => {
+    const politicas = await root.$queryRaw<{ politica: string; usando: string }[]>`
+      SELECT tablename || '.' || policyname AS politica, qual AS usando
+        FROM pg_policies WHERE schemaname = 'public' AND qual LIKE '%tem_tela(%' ORDER BY 1`;
+    expect(politicas.length).toBeGreaterThan(0);
+    expect(politicas.filter((p) => chamadasSoltas(p.usando) > 0).map((p) => p.politica),
+      "Envolva a chamada: (SELECT plugga_security.tem_tela(ARRAY[...]))").toEqual([]);
+  });
+
+  it("função nova ou alterada com tem_tela fora de (SELECT …) precisa de revisão", async () => {
+    const funcoes = await root.$queryRaw<{ nome: string; corpo: string }[]>`
+      SELECT p.proname AS nome, p.prosrc AS corpo FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+       WHERE n.nspname IN ('public', 'plugga_security') AND p.prosrc LIKE '%tem_tela%' ORDER BY 1`;
+    const soltas = Object.fromEntries(funcoes.map((f) => [f.nome, chamadasSoltas(f.corpo)] as const).filter(([, n]) => n > 0));
+    expect(soltas, "Em OR com coluna, na lista do SELECT ou em CASE por linha, use (SELECT plugga_security.tem_tela(...)); "
+      + "se a chamada é avaliada uma vez só, registre-a em CHAMADAS_REVISADAS").toEqual(CHAMADAS_REVISADAS);
+  });
 });
+
+/**
+ * Chamadas fora de (SELECT …) que foram revisadas: num WHERE com AND e argumentos constantes o PostgreSQL avalia uma
+ * vez (One-Time Filter); nas demais a função devolve uma linha só, ou é um IF de gatilho. As funções que recebem a
+ * linha (cliente, registro, cliente_para_contrato…) custam por linha em quem as chama: isso não se resolve aqui dentro.
+ */
+const CHAMADAS_REVISADAS: Record<string, number> = {
+  chave_fatura: 1,
+  chave_natural_para_engenharia: 2,
+  cliente: 1,
+  cliente_ativo_para_financeiro: 1,
+  cliente_para_contrato: 2,
+  clientes_dos_contratos: 1,
+  clientes_para_compras: 1,
+  clientes_para_financeiro: 1,
+  clientes_para_notas: 1,
+  clientes_para_protocolos: 1,
+  concluir_visita_solar: 1,
+  contas_da_compra_sem_projeto: 1,
+  converter_lead_snapshot: 5,
+  entidade_do_agente: 5,
+  leads_das_ordens: 1,
+  modo_integracao: 1,
+  nomes_das_obras: 2,
+  obra_coerente: 1,
+  omie_pausar_por_desconexao: 1,
+  omie_retomar_empresa: 1,
+  oportunidade_para_contrato: 1,
+  pedidos_para_entrada_do_item: 1,
+  pessoas_dos_protocolos: 1,
+  registro: 1,
+  responsaveis_de_obra: 1,
+  tecnicos_para_visita_crm: 1,
+  ucs_para_financeiro: 1,
+  ucs_para_protocolos: 1,
+  validar_escrita_crm: 3,
+  vinculos_do_item_de_estoque: 1,
+  vinculos_negocio: 1,
+};
+
+/** Quantas chamadas de tem_tela estão fora de um subselect sem FROM, ignorando comentários e literais. */
+function chamadasSoltas(sql: string): number {
+  const texto = sql.replace(/--.*$/gm, "").replace(/'(?:[^']|'')*'/g, "''");
+  const chamada = /(?:plugga_security\.)?tem_tela\s*\(/y;
+  const pilha: boolean[] = [];
+  let soltas = 0;
+  for (let i = 0; i < texto.length; i++) {
+    if (texto[i] === "(") {
+      let nivel = 0, fim = i;
+      for (; fim < texto.length; fim++) {
+        if (texto[fim] === "(") nivel++;
+        else if (texto[fim] === ")" && --nivel === 0) break;
+      }
+      const grupo = texto.slice(i, fim);
+      pilha.push(/^\(\s*SELECT\b/i.test(grupo) && !/\bFROM\b/i.test(grupo));
+    } else if (texto[i] === ")") pilha.pop();
+    else {
+      chamada.lastIndex = i;
+      if (chamada.test(texto) && !/[\w.]/.test(texto[i - 1] ?? " ") && !pilha.some(Boolean)) soltas++;
+    }
+  }
+  return soltas;
+}
