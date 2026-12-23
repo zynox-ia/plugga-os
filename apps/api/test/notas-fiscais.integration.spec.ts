@@ -315,7 +315,7 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     await registrar(entrada({ numero: n, serie: "2" }));
     const erro = await registrar(entrada({ numero: n, serie: "2", contraparteId: ids.clienteB })).catch((e: unknown) => e);
     expect(erro).toBeInstanceOf(Conflito);
-    expect((erro as Conflito).mensagemParaUsuario).toBe(`A Plugga já tem a nota de entrada nº ${n}, emitida em 20/11/2026 para ${marca} Cliente A.`);
+    expect((erro as Conflito).mensagemParaUsuario).toBe(`A Plugga já emitiu a nota nº ${n}, em 20/11/2026, para ${marca} Cliente A.`);
     expect((erro as Conflito).detalhes?.[0]?.campo).toBe("numero");
   });
 

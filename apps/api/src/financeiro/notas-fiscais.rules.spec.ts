@@ -73,7 +73,7 @@ describe("a etapa que impede cancelar ou excluir (PLU-361)", () => {
 describe("o número repetido (PLU-361)", () => {
   it("na entrada, cita a empresa, o dia e o cliente", () => {
     expect(mensagemDoNumeroRepetido({ tipo: "entrada", empresa: "plugga", numero: "1287", emitidaEm: "2026-11-20", contraparte: "Mercado Ponte Nova", registradaPor: "Ana" }))
-      .toBe("A Plugga já tem a nota de entrada nº 1287, emitida em 20/11/2026 para Mercado Ponte Nova.");
+      .toBe("A Plugga já emitiu a nota nº 1287, em 20/11/2026, para Mercado Ponte Nova.");
   });
   it("na saída, cita o fornecedor", () => {
     expect(mensagemDoNumeroRepetido({ tipo: "saida", empresa: "waze", numero: "45901", emitidaEm: "2026-11-20", contraparte: "Solar Peças", registradaPor: "Ana" }))

@@ -178,7 +178,7 @@ const diaLegivel = (dia: string) => dia.split("-").reverse().join("/");
 export function mensagemDoNumeroRepetido(repetida: { tipo: TipoDeLancamento; empresa: CompanyKey; numero: string; emitidaEm: string; contraparte: string; registradaPor: string | null }): string {
   const empresa = ROTULO_DA_EMPRESA[repetida.empresa];
   return repetida.tipo === "entrada"
-    ? `A ${empresa} já tem a nota de entrada nº ${repetida.numero}, emitida em ${diaLegivel(repetida.emitidaEm)} para ${repetida.contraparte}.`
+    ? `A ${empresa} já emitiu a nota nº ${repetida.numero}, em ${diaLegivel(repetida.emitidaEm)}, para ${repetida.contraparte}.`
     : `A nota nº ${repetida.numero} de ${repetida.contraparte} já está registrada na ${empresa}, emitida em ${diaLegivel(repetida.emitidaEm)}.`;
 }
 
