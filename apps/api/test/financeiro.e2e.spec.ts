@@ -38,6 +38,9 @@ const cadastros = {
   editarCategoria: vi.fn().mockResolvedValue({ id: ID }),
   criarConta: vi.fn().mockResolvedValue({ id: ID }),
   editarConta: vi.fn().mockResolvedValue({ id: ID }),
+  salvarGrupos: vi.fn().mockResolvedValue([]),
+  conferirImportacao: vi.fn().mockResolvedValue({ linhas: [] }),
+  importarCategorias: vi.fn().mockResolvedValue({ criadas: 1 }),
 };
 const CATEGORIA = { empresa: "waze", codigo: "2.01.07", nome: "Fretes", tipo: "despesa", natureza: "servico", grupoNome: "Despesas operacionais" };
 
@@ -225,6 +228,29 @@ describe("financeiro API (e2e)", () => {
     await gerente(http().post("/financeiro/contas-correntes")).send({ empresa: "waze", nome: "Banco", saldoInicial: "-200.00", saldoInicialEm: "2026-11-01" }).expect(201);
     await gerente(http().patch(`/financeiro/contas-correntes/${ID}`)).send({ saldoInicial: null, saldoInicialEm: null }).expect(200);
     expect(cadastros.criarCategoria.mock.calls[0]?.[0]).toEqual(CATEGORIA);
+  });
+
+  it("grupos e importação: só a gerência; envio sem arquivo, com empresa inválida ou acima de 5 MB é recusado", async () => {
+    for (const f of Object.values(cadastros)) f.mockClear();
+    const gerente = como("financeiro:gerente");
+    const grupos = { empresa: "plugga", tipo: "despesa", grupos: [{ nome: "Veículos" }], excluir: [] };
+    const enviar = (pessoa: typeof gerente, rota: string, bytes = 10) => pessoa(http().post(rota)).field("empresa", "plugga").attach("arquivo", Buffer.alloc(bytes, "a"), "p.csv");
+    for (const quem of [financeiro, como("suprimentos:gerente")]) {
+      await quem(http().put("/financeiro/grupos")).send(grupos).expect(403);
+      await quem(http().get("/financeiro/categorias/importacao/modelo")).expect(403);
+      await quem(http().post("/financeiro/categorias/importacao/conferencia")).send({ empresa: "plugga" }).expect(403);
+      await quem(http().post("/financeiro/categorias/importacao")).send({ empresa: "plugga" }).expect(403);
+    }
+    expect(Object.values(cadastros).every((f) => f.mock.calls.length === 0)).toBe(true);
+    await gerente(http().put("/financeiro/grupos")).send(grupos).expect(200);
+    await gerente(http().put("/financeiro/grupos")).send({ ...grupos, grupos: [{ nome: "V" }] }).expect(400);
+    await gerente(http().get("/financeiro/categorias/importacao/modelo")).expect(200).expect("content-disposition", /modelo-de-categorias\.xlsx/);
+    await enviar(gerente, "/financeiro/categorias/importacao/conferencia").expect(201);
+    await enviar(gerente, "/financeiro/categorias/importacao").expect(201);
+    await gerente(http().post("/financeiro/categorias/importacao")).field("empresa", "plugga").expect(400);
+    await gerente(http().post("/financeiro/categorias/importacao")).field("empresa", "outra").attach("arquivo", Buffer.from("a"), "p.csv").expect(400);
+    await enviar(gerente, "/financeiro/categorias/importacao", 5 * 1024 * 1024 + 1).expect(413);
+    expect(cadastros.importarCategorias).toHaveBeenCalledTimes(1);
   });
 
   it("cadastros: código no formato 2.01.01; código, tipo e empresa não mudam; edição vazia e id inválido são 400", async () => {

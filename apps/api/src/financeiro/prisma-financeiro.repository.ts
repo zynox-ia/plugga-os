@@ -70,7 +70,7 @@ import {
   type Plano,
 } from "./financeiro.rules";
 import { ONDE_EM_ABERTO, ondeDaColunaDoQuadro, ondeDoStatus } from "./status-dos-lancamentos";
-import { paraCategoria, paraConta } from "./prisma-cadastros-do-financeiro.repository";
+import { paraCategoria, paraConta, paraGrupo } from "./prisma-cadastros-do-financeiro.repository";
 import { papelNasNotas } from "./notas-fiscais.rules";
 import { PrismaNotasFiscaisRepository, type ArquivoGuardadoDaNota } from "./prisma-notas-fiscais.repository";
 import { ReflexosDoLancamento, type MudancaDoLancamento } from "./reflexo-do-lancamento";
@@ -377,8 +377,9 @@ export class PrismaFinanceiroRepository {
   /** `papel`: o saldo calculado da conta só para quem alcança os dois tipos (senão, pelo RLS, ele seria parcial). */
   async opcoes(papel: PapelNoFinanceiro): Promise<OpcoesDoFinanceiro> {
     const veSaldo = papel.saidas && papel.entradas;
-    const [categorias, contas, fornecedores, saldos, projetos, responsaveis, motivos] = await this.prisma.comContexto((tx) => Promise.all([
+    const [categorias, grupos, contas, fornecedores, saldos, projetos, responsaveis, motivos] = await this.prisma.comContexto((tx) => Promise.all([
       tx.categoriaFinanceira.findMany({ orderBy: [{ companyId: "asc" }, { codigo: "asc" }] }),
+      tx.grupoDeCategorias.findMany({ orderBy: [{ companyId: "asc" }, { ordem: "asc" }, { codigo: "asc" }] }),
       tx.contaCorrente.findMany({ orderBy: [{ companyId: "asc" }, { nome: "asc" }] }),
       tx.fornecedor.findMany({ where: { ativo: true }, select: { id: true, nome: true }, orderBy: { nome: "asc" } }),
       veSaldo ? this.saldosDasContas(tx) : Promise.resolve([]),
@@ -401,6 +402,7 @@ export class PrismaFinanceiroRepository {
     const saldoDa = new Map(saldos.map((c) => [c.id, c]));
     return {
       categorias: categorias.map(paraCategoria),
+      grupos: grupos.map(paraGrupo),
       contasCorrentes: contas.map((c) => ({
         ...paraConta(c),
         saldoCalculado: veSaldo ? (saldoDa.get(c.id)?.saldo?.toFixed(2) ?? null) : null,

@@ -131,6 +131,72 @@ export const categoriaEditadaSchema = categoriaFinanceiraSchema.extend({
 });
 export type CategoriaEditada = z.infer<typeof categoriaEditadaSchema>;
 
+/** Um grupo do plano de contas: o prefixo de dois níveis ("2.01"), com a ordem na tela (Configurações, 08J). */
+export const grupoDeCategoriaSchema = z.object({
+  id: uuid,
+  empresa: companyKeySchema,
+  tipo: tipoDeCategoriaSchema,
+  codigo: z.string(),
+  nome: z.string(),
+  ordem: z.number().int(),
+});
+export type GrupoDeCategoria = z.infer<typeof grupoDeCategoriaSchema>;
+
+export const nomeDoGrupoSchema = z.string().trim().min(2, "Nome do grupo com ao menos 2 letras.").max(80);
+
+/**
+ * `PUT financeiro/grupos`: o "Salvar alterações" dos grupos de uma empresa e um tipo. A ordem da lista é a ordem na tela;
+ * sem `id`, o grupo é novo e ganha o próximo código; `excluir` só leva grupo vazio. Os códigos nunca mudam.
+ */
+export const salvarGruposSchema = z.object({
+  empresa: companyKeySchema,
+  tipo: tipoDeCategoriaSchema,
+  grupos: z.array(z.object({ id: uuid.optional(), nome: nomeDoGrupoSchema }).strict()).max(200),
+  excluir: z.array(uuid).max(200),
+}).strict();
+export type SalvarGrupos = z.infer<typeof salvarGruposSchema>;
+
+const doisDigitos = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * O código do grupo novo: segue o primeiro nível que o tipo já usa na empresa (sem nenhum, 1 para receita e 2 para despesa)
+ * e toma o número seguinte ao maior dali, em qualquer tipo. `null` quando o nível está cheio.
+ */
+export function proximoCodigoDeGrupo(gruposDaEmpresa: readonly { tipo: TipoDeCategoria; codigo: string }[], tipo: TipoDeCategoria): string | null {
+  const usos = new Map<string, number>();
+  for (const g of gruposDaEmpresa) if (g.tipo === tipo) usos.set(g.codigo.split(".")[0]!, (usos.get(g.codigo.split(".")[0]!) ?? 0) + 1);
+  const nivel = [...usos].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? (tipo === "receita" ? "1" : "2");
+  const maior = Math.max(0, ...gruposDaEmpresa.filter((g) => g.codigo.split(".")[0] === nivel).map((g) => Number(g.codigo.split(".")[1])));
+  return maior >= 99 ? null : `${nivel}.${doisDigitos(maior + 1)}`;
+}
+
+/** O código da categoria nova no grupo: o número seguinte ao maior do prefixo na empresa. `null` quando o grupo está cheio. */
+export function proximoCodigoDeCategoria(codigosDaEmpresa: readonly string[], grupoCodigo: string): string | null {
+  const maior = Math.max(0, ...codigosDaEmpresa.filter((c) => c.startsWith(`${grupoCodigo}.`)).map((c) => Number(c.split(".")[2])));
+  return maior >= 99 ? null : `${grupoCodigo}.${doisDigitos(maior + 1)}`;
+}
+
+// ---------------------------------------------------------------- importação de categorias (08H, 08I)
+
+export const LIMITE_DO_ARQUIVO_DA_IMPORTACAO = 5 * 1024 * 1024;
+export const LIMITE_DE_LINHAS_DA_IMPORTACAO = 1000;
+
+/** Uma linha da planilha conferida: nova, já existe (o código está na empresa) ou com erro (não entra). */
+export const linhaDaImportacaoSchema = z.object({
+  linha: z.number().int(),
+  codigo: z.string(),
+  nome: z.string(),
+  grupo: z.string(),
+  grupoNovo: z.boolean(),
+  situacao: z.enum(["nova", "existe", "erro"]),
+  problema: z.string().optional(),
+});
+export type LinhaDaImportacao = z.infer<typeof linhaDaImportacaoSchema>;
+/** `POST financeiro/categorias/importacao/conferencia` (multipart: `arquivo` e `empresa`). Nada é gravado. */
+export type ConferenciaDaImportacao = { linhas: LinhaDaImportacao[] };
+/** `POST financeiro/categorias/importacao`: o mesmo envio, conferido de novo no servidor; grava as novas numa transação. */
+export type CategoriasImportadas = { criadas: number };
+
 /** A conta corrente de uma empresa, cadastrada no Plugga OS. */
 export const contaCorrenteSchema = z.object({
   id: uuid,
@@ -235,6 +301,8 @@ export type EditarContaCorrente = z.infer<typeof editarContaCorrenteSchema>;
  */
 export const opcoesDoFinanceiroSchema = z.object({
   categorias: z.array(categoriaFinanceiraSchema),
+  /** Os grupos das duas empresas, na ordem da tela. */
+  grupos: z.array(grupoDeCategoriaSchema).optional(),
   contasCorrentes: z.array(contaCorrenteSchema),
   fornecedores: z.array(z.object({ id: uuid, nome: z.string() })),
   formasDePagamento: z.array(formaDoLancamentoSchema),

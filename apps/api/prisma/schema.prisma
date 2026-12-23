@@ -610,6 +610,7 @@ model Company {
   pedidos   PedidoDeCompra[]
   itensDeEstoque ItemDeEstoque[]
   categoriasFinanceiras CategoriaFinanceira[]
+  gruposDeCategorias    GrupoDeCategorias[]
   contasCorrentes ContaCorrente[]
   lancamentos Lancamento[]
   notasFiscais NotaFiscal[]
@@ -3020,15 +3021,37 @@ model CategoriaFinanceira {
   lidaEm    DateTime?                   @map("lida_em") @db.Timestamptz(6)
   createdAt DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// Preenchido pelo gatilho `categorias_financeiras_grupo`; `grupoNome` acompanha o nome do grupo.
+  grupoId   String?                     @map("grupo_id") @db.Uuid
 
-  company     Company      @relation(fields: [companyId], references: [id])
+  company     Company            @relation(fields: [companyId], references: [id])
+  grupo       GrupoDeCategorias? @relation(fields: [grupoId], references: [id], onDelete: Restrict)
   lancamentos Lancamento[]
   /// O vínculo com o OMIE, do conector.
   omie        OmieCategoria?
 
   @@unique([companyId, codigo])
   @@unique([id, companyId])
+  @@index([grupoId])
   @@map("categorias_financeiras")
+}
+
+/// Grupo de categorias (Configurações do Financeiro): o prefixo do código, com a ordem na tela.
+model GrupoDeCategorias {
+  id        String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String                  @map("company_id")
+  tipo      FinanceiroTipoCategoria
+  codigo    String
+  nome      String
+  ordem     Int                     @default(0)
+  createdAt DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company    Company               @relation(fields: [companyId], references: [id])
+  categorias CategoriaFinanceira[]
+
+  @@unique([companyId, tipo, codigo, nome])
+  @@map("grupos_de_categorias")
 }
 
 /// Espelho de uma conta corrente do OMIE da empresa. Somente leitura na tela.
