@@ -819,8 +819,11 @@ export class PrismaNegociosRepository extends NegociosRepository {
       const existente = await tx.client.findUnique({ where: { document: perfil.document }, select: { id: true, name: true, ownerId: true } });
       if (existente) {
         if (resolution?.type === "create") return this.recusarCriacaoRepetida(tx, existente.id, perfil.document, acesso, principal);
+        if (resolution?.type === "link" && resolution.clientId !== existente.id) return this.recusarVinculoDeOutro(tx, existente.id, perfil.document, acesso, principal);
         return this.vincularCliente(tx, id, existente, principal, negocio.pipeline.companyId);
       }
+      // Documento sem dono: vale o cliente que a pessoa escolheu, sem mexer nos dados dele.
+      if (resolution?.type === "link") return this.vincularCliente(tx, id, await this.clienteVisivel(tx, resolution.clientId, acesso), principal, negocio.pipeline.companyId);
       const convertido = await this.criarClienteDoLead(tx, id);
       // Outra conversão cadastrou o documento entre a consulta e a criação: o pedido era criar, não vincular.
       if (resolution?.type === "create" && !convertido.created) return this.recusarCriacaoRepetida(tx, convertido.id, perfil.document, acesso, principal);
@@ -841,11 +844,20 @@ export class PrismaNegociosRepository extends NegociosRepository {
   }
 
   /** Pediram um cliente novo, mas o documento já tem cadastro: nada é vinculado sem a pessoa saber a quem. */
-  private async recusarCriacaoRepetida(tx: Prisma.TransactionClient, clienteId: string, documento: string, acesso: AcessoComercial, principal: AuthPrincipal): Promise<never> {
+  private recusarCriacaoRepetida(tx: Prisma.TransactionClient, clienteId: string, documento: string, acesso: AcessoComercial, principal: AuthPrincipal): Promise<never> {
+    return this.recusarPorDocumento(tx, clienteId, documento, acesso, principal, (nome) => `Já existe o cliente ${nome} com este documento. Use "Vincular cliente" para ligar o negócio a ele.`);
+  }
+
+  /** Pediram outro cliente, mas o documento do lead tem dono: o mesmo caminho da criação repetida. */
+  private recusarVinculoDeOutro(tx: Prisma.TransactionClient, donoId: string, documento: string, acesso: AcessoComercial, principal: AuthPrincipal): Promise<never> {
+    return this.recusarPorDocumento(tx, donoId, documento, acesso, principal, (nome) => `O documento deste lead é do cliente ${nome}. Use "Vincular cliente" para ligar o negócio a ele.`);
+  }
+
+  private async recusarPorDocumento(tx: Prisma.TransactionClient, clienteId: string, documento: string, acesso: AcessoComercial, principal: AuthPrincipal, mensagem: (nome: string) => string): Promise<never> {
     const cliente = await this.clienteVisivel(tx, clienteId, acesso);
     const { candidates } = await this.clientes.duplicateCandidates({ document: documento }, principal);
     throw new RequisicaoInvalida(
-      `Já existe o cliente ${cliente.name} com este documento. Use "Vincular cliente" para ligar o negócio a ele.`,
+      mensagem(cliente.name),
       undefined,
       { candidatos: candidates.filter((candidato) => candidato.id === cliente.id) },
     );
