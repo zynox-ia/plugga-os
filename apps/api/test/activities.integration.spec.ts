@@ -287,8 +287,8 @@ describe.skipIf(process.env.RUN_ACTIVITIES_INTEGRATION_TESTS !== "true")("ativid
       expect((await as(quem, () => repo.get(alheia.id, quem))).version).toBe(alheia.version);
       expect((await as(quem, () => repo.create(meu(quem, aceito), quem))).target).toEqual(aceito);
     }
-    const { requestId, ownerId: _dono, target: _alvo, ...conteudo } = input();
-    await expect(as(soClientes, () => repo.createBatch(createActivitiesBatchRequestSchema.parse({ ...conteudo, requestId, dealIds: [dealId] }), soClientes))).rejects.toBeInstanceOf(AcessoNegado);
+    const conteudo = { type: "call" as const, title: `${prefix} Contato`, startsAt: schedule().startsAt, dueAt: schedule().dueAt };
+    await expect(as(soClientes, () => repo.createBatch(createActivitiesBatchRequestSchema.parse({ ...conteudo, requestId: randomUUID(), dealIds: [dealId] }), soClientes))).rejects.toBeInstanceOf(AcessoNegado);
     // Concluir pede "editar"; agendar a próxima ação junto é criar.
     const a = await create();
     const comProxima = completeActivityRequestSchema.parse({ ...done(a), nextAction: { type: "task", title: `${prefix} Próxima`, ...schedule(), ownerId: editaLeads.id } });
