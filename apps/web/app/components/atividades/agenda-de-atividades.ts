@@ -1,6 +1,7 @@
 import type { Activity, ActivityType, Deal } from "@plugga/shared";
 
 import { formatadorNoFuso, instanteNoFuso } from "../../lib/fuso.ts";
+import { filtrarOpcoes } from "../../lib/menu-com-busca.ts";
 
 /**
  * Regras puras da tela Atividades (Figma 10A–10J): estado exibido, rótulos,
@@ -307,6 +308,28 @@ export function opcoesDeAlvoDaTarefa(
   const fichas = pode.client ? Object.entries(clientes).filter(([id]) => !inativos.includes(id))
     .map(([id, nome]) => ({ value: `client:${id}`, label: nome, grupo: "Clientes" })).sort(porNome) : [];
   return [...leads, ...fichas];
+}
+
+/**
+ * A lista de alvos enquanto se digita. Com 2 letras ou mais, os clientes vêm da busca na API (`encontrados`), que já
+ * filtrou por nome, contato e documento; antes disso, dos que a tela já carregou. Os leads são filtrados aqui.
+ */
+export function opcoesDeAlvoNaBusca(
+  negocios: Parameters<typeof opcoesDeAlvoDaTarefa>[0], termo: string, iniciais: Record<string, string>, inativos: readonly string[],
+  encontrados: readonly { id: string; name: string }[] | null, pode: { deal: boolean; client: boolean },
+) {
+  const q = termo.trim();
+  const noServidor = q.length >= 2;
+  const clientes = noServidor ? Object.fromEntries((encontrados ?? []).map((cliente) => [cliente.id, cliente.name])) : iniciais;
+  const todas = opcoesDeAlvoDaTarefa(negocios, clientes, noServidor ? [] : inativos, pode);
+  const leads = filtrarOpcoes(todas.filter((opcao) => opcao.grupo === "Leads"), q);
+  const fichas = todas.filter((opcao) => opcao.grupo === "Clientes");
+  return [...leads, ...(noServidor ? fichas : filtrarOpcoes(fichas, q))];
+}
+
+/** Clientes citados nas atividades que a tela ainda não sabe nomear. */
+export function clientesSemNome(atividades: readonly Pick<Activity, "target">[], nomes: Record<string, string>): string[] {
+  return [...new Set(atividades.flatMap(({ target }) => (target.kind === "client" && !(target.clientId in nomes) ? [target.clientId] : [])))];
 }
 
 /** Nome e dados do negócio para a agenda. O arquivado entra para nomear o que já foi feito nele, sem receber tarefa nova. */

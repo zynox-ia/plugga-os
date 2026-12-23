@@ -152,16 +152,18 @@ export function CampoDeMenu({ label, options, value, onChange, placeholder = "Se
   const rica = options.some((o) => o.aside);
   const escolher = (v: string) => { onChange(v); setAberto(false); gatilho.current?.focus(); };
   const dialogo = `${campo}-dialogo`;
+  // O painel reabre com o texto vazio: quem busca no servidor precisa saber.
+  const abrir = () => { setContainer(gatilho.current?.closest("dialog") ?? null); aoBuscar?.(""); setAberto(true); };
 
   return <div className="ui-field">
     <label id={`${campo}-rotulo`} htmlFor={campo}>{label}{required ? <span className="ui-required"> (obrigatório)</span> : null}</label>
-    <Popover open={aberto && !disabled} onOpenChange={(abrir) => { if (abrir) setContainer(gatilho.current?.closest("dialog") ?? null); setAberto(abrir); }}>
+    <Popover open={aberto && !disabled} onOpenChange={(abrindo) => { if (abrindo) abrir(); else setAberto(false); }}>
       <PopoverTrigger asChild>
         <button ref={gatilho} id={campo} type="button" className={`ui-input ui-field-trigger ${styles.gatilhoCampo}`} disabled={disabled}
           role="combobox" aria-haspopup={sempreComBusca ? "dialog" : "listbox"} aria-expanded={aberto} aria-controls={aberto ? (sempreComBusca ? dialogo : `${campo}-lista`) : undefined}
           aria-labelledby={`${campo}-rotulo ${campo}`} aria-invalid={error ? true : undefined} aria-describedby={hint || error ? `${campo}-ajuda` : undefined}
           data-placeholder={atual ? undefined : ""} data-state={aberto ? "open" : "closed"}
-          onKeyDown={(e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setContainer(gatilho.current?.closest("dialog") ?? null); setAberto(true); } }}>
+          onKeyDown={(e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); abrir(); } }}>
           <span className="ui-option-label"><span className="ui-option-icon" aria-hidden="true">{atual?.icon ?? icon}</span><span>{atual?.label ?? placeholder}</span></span>
           <ChevronDown size={16} aria-hidden="true" className={styles.seta} />
         </button>

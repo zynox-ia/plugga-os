@@ -4,7 +4,7 @@ import type { Activity } from "@plugga/shared";
 import {
   atividadesPorResponsavel, concluidasPorSemana, entregasNoPrazo, proximoDiaUtil, TIPOS_DO_FIGMA,
   FILTROS_INICIAIS, agruparPorMes, atrasoPorExtenso, contarPorEstado, duracaoPorExtenso, estadoDaAtividade, eventosDoHistorico,
-  filtrarAtividades, inicioRelativo, ordenarAgenda, ordenarPorPrazo, paginar, prazoCurto, rotuloDosMeses, alvoDaOpcao, opcoesDeAlvoDaTarefa, negocioDaAgenda,
+  filtrarAtividades, inicioRelativo, ordenarAgenda, ordenarPorPrazo, paginar, prazoCurto, rotuloDosMeses, alvoDaOpcao, opcoesDeAlvoDaTarefa, negocioDaAgenda, clientesSemNome, opcoesDeAlvoNaBusca,
 } from "./agenda-de-atividades.ts";
 
 const AGORA = new Date("2026-12-18T13:00:00.000Z"); // 09:00 em Manaus (UTC-4)
@@ -174,4 +174,23 @@ test("lead arquivado entra com o nome, mas não recebe tarefa nova", () => {
   assert.equal(negocioDaAgenda({ ...negocio, archivedAt: null }, etapas).aberto, true);
   const arquivado = negocioDaAgenda({ ...negocio, archivedAt: "2026-12-10T12:00:00.000Z" }, etapas);
   assert.deepEqual([arquivado.titulo, arquivado.etapa, arquivado.aberto], ["Alfa", "Visita", false]);
+});
+
+test("nova tarefa: a busca oferece o cliente achado na API, mesmo fora da lista inicial", () => {
+  const negocios = { d1: { titulo: "Usina da padaria", etapa: "Proposta", aberto: true } };
+  const iniciais = { c1: "Alfa" };
+  const pode = { deal: true, client: true };
+  const achados = [{ id: "c150", name: "Zeta Mercado" }];
+  assert.deepEqual(opcoesDeAlvoNaBusca(negocios, "zet", iniciais, [], achados, pode).map((o) => o.value), ["client:c150"]);
+  // O servidor busca também por contato e documento: o que ele devolve não é filtrado de novo pelo nome.
+  assert.deepEqual(opcoesDeAlvoNaBusca(negocios, "maria", iniciais, [], achados, pode).map((o) => o.value), ["client:c150"]);
+  assert.deepEqual(opcoesDeAlvoNaBusca(negocios, "padaria", iniciais, [], [], pode).map((o) => o.value), ["deal:d1"]);
+  assert.deepEqual(opcoesDeAlvoNaBusca(negocios, "", iniciais, [], null, pode).map((o) => o.value), ["deal:d1", "client:c1"]);
+  assert.deepEqual(opcoesDeAlvoNaBusca(negocios, "zet", iniciais, [], achados, { deal: true, client: false }), []);
+});
+
+test("agenda: os clientes citados nas atividades que ainda não têm nome são pedidos uma vez cada", () => {
+  const doCliente = (id: string, clientId: string): Activity => ({ ...atividade(id, { inicio: "2026-12-18T13:00:00Z" }), target: { kind: "client", clientId } });
+  const lista = [doCliente("a", "c150"), doCliente("b", "c150"), doCliente("c", "c1"), atividade("d", { inicio: "2026-12-18T13:00:00Z" })];
+  assert.deepEqual(clientesSemNome(lista, { c1: "Alfa" }), ["c150"]);
 });

@@ -1,11 +1,11 @@
 "use client";
 
-import type { Activity, PipelinePerson } from "@plugga/shared";
+import { alcancaTela, type Activity, type PipelinePerson } from "@plugga/shared";
 import { CalendarClock, CircleCheck, Clock, List, ListChecks, Mail, Plus, Search, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import {
-  agruparPorMes, contarPorEstado, estaEncerrada, FILTROS_INICIAIS, filtrarAtividades, opcoesDeAlvoDaTarefa, ordenarAgenda, ordenarPorPrazo, paginar, rotuloDosMeses,
+  agruparPorMes, contarPorEstado, estaEncerrada, clientesSemNome, FILTROS_INICIAIS, filtrarAtividades, ordenarAgenda, ordenarPorPrazo, paginar, rotuloDosMeses,
   type FiltrosDaAgenda, type SegmentoDaAgenda, type VisaoDaAgenda,
 } from "./agenda-de-atividades";
 import estilos from "./atividades.module.css";
@@ -23,6 +23,7 @@ import { ListaDeAtividades, PaginacaoDaAgenda, type ContextoDaLista } from "./li
 import { SeletorDeResponsavel, type OpcaoDeResponsavel } from "./seletor-de-responsavel";
 import { useAgendaDeAtividades } from "./use-agenda-de-atividades";
 import { useNegociosParados } from "./use-negocios-parados";
+import { useNomesDeClientes } from "./use-nomes-de-clientes";
 import { EntradaDeTela } from "../entrada";
 import { permissoesNasAtividades } from "../../lib/negocios";
 import { useSessionUser } from "../../lib/use-session-user";
@@ -91,9 +92,10 @@ export function AtividadesView({ negocios, clientes, clientesInativos = [], pess
     const nomes = new Map(pessoas.map((pessoa) => [pessoa.id, pessoa.name]));
     return (id: string) => nomes.get(id) ?? "Pessoa indisponível";
   }, [pessoas]);
+  const nomesDeClientes = useNomesDeClientes(clientesSemNome(controle.atividades, clientes), clientes, alcancaTela(usuario?.acesso, "crm.clientes"));
   const nomeDoAlvo = useMemo(() => (atividade: Activity) => (
-    atividade.target.kind === "deal" ? negocios[atividade.target.dealId]?.titulo ?? "Negócio indisponível" : clientes[atividade.target.clientId] ?? "Cliente indisponível"
-  ), [negocios, clientes]);
+    atividade.target.kind === "deal" ? negocios[atividade.target.dealId]?.titulo ?? "Negócio indisponível" : nomesDeClientes[atividade.target.clientId] ?? "Cliente indisponível"
+  ), [negocios, nomesDeClientes]);
 
   const contextoDoFiltro = useMemo(() => ({ agora, nomeDoAlvo }), [agora, nomeDoAlvo]);
   const doEscopo = useMemo(() => (calendario ? controle.atividades.filter((atividade) => !estaEncerrada(atividade)) : controle.atividades), [calendario, controle.atividades]);
@@ -197,7 +199,7 @@ export function AtividadesView({ negocios, clientes, clientesInativos = [], pess
 
       {!calendario && !controle.carregando && !controle.erroDeCarga ? <DesempenhoDaEquipe atividades={doEscopo} agora={agora} nomeDaPessoa={nomeDaPessoa} /> : null}
 
-      {criando ? <NovaTarefaDaAgenda opcoes={opcoesDeAlvoDaTarefa(negocios, clientes, clientesInativos, podeCriarEm)} pessoas={pessoas}
+      {criando ? <NovaTarefaDaAgenda negocios={negocios} clientes={clientes} clientesInativos={clientesInativos} pode={podeCriarEm} pessoas={pessoas}
         ownerId={pessoas.some((pessoa) => pessoa.id === usuario?.id) ? usuario!.id : ""} salvando={controle.salvando} erro={controle.erro}
         aoCriar={async (dados) => (await controle.criar(dados)) !== null} aoFechar={() => { controle.limparErro(); setCriando(false); }} /> : null}
       {filtrando ? <FiltrosDeAtividadesModal filtros={filtros} responsaveis={opcoesDeResponsavel} aoAplicar={alterarFiltros} aoFechar={() => setFiltrando(false)} /> : null}
