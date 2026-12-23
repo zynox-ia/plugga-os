@@ -5,7 +5,7 @@ import { useId, useState, type FormEvent } from "react";
 
 import { hojeEmManaus } from "../../../lib/compras";
 import { contasDaEmpresa, problemaDoAnexo } from "../../../lib/ficha-do-lancamento";
-import { contaPadraoDoRecebimento, corpoDoRecebimento, empresaCurta, mensagemDaFalha, semOCampo, subtituloDoFormulario, TEXTO_DO_ARQUIVO, valorParaOCampo } from "../../../lib/lancamentos-receita";
+import { contaPadraoDoRecebimento, corpoDoRecebimento, empresaCurta, mensagemDaFalha, recusaDoRecebimento, semOCampo, subtituloDoFormulario, TEXTO_DO_ARQUIVO, valorParaOCampo } from "../../../lib/lancamentos-receita";
 import { estilosDoModal as m, ModalPadrao } from "../../clientes/base/modal-padrao";
 import { CampoDeData } from "../../ui/campo-de-data";
 import { enviarAnexo, executarAcao, type PropsDoRecebimento } from "./acoes-da-receita";
@@ -27,6 +27,7 @@ export function RegistrarRecebimento({ lancamento: l, opcoes, aoVoltar, aoConclu
   const [valor, setValor] = useState(valorParaOCampo(l.saldoEmAberto ?? l.valor));
   const [conta, setConta] = useState(() => contaPadraoDoRecebimento(l, contas));
   const [arquivo, setArquivo] = useState<File | null>(null);
+  const [anexou, setAnexou] = useState(false);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [falha, setFalha] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -36,20 +37,28 @@ export function RegistrarRecebimento({ lancamento: l, opcoes, aoVoltar, aoConclu
     evento.preventDefault();
     if (enviando) return;
     const { corpo, porCampo } = corpoDoRecebimento({ contaCorrenteId: conta, recebidoEm, valor, saldoEsperado: l.saldoEmAberto }, hoje);
-    const problema = arquivo ? problemaDoAnexo(arquivo) : null;
+    const problema = arquivo && !anexou ? problemaDoAnexo(arquivo) : null;
     if (problema) porCampo.comprovante = problema;
     setErros(porCampo); setFalha(null);
     if (!corpo || problema) return;
     setEnviando(true);
-    if (arquivo) {
-      const anexado = await enviarAnexo(l.id, "comprovante", arquivo);
-      if (!anexado.ok) { setEnviando(false); setErros({ comprovante: mensagemDaFalha(anexado.erro) }); return; }
+    if (arquivo && !anexou) {
+      const anexado = await enviarAnexo(l.id, "comprovante", arquivo, { paraBaixa: "recebimento", saldoEsperado: l.saldoEmAberto });
+      if (!anexado.ok) {
+        setEnviando(false);
+        // A cobrança mudou em outra aba: o aviso é da janela inteira, e os detalhes se recarregam.
+        if (anexado.erro.codigo === "CONFLITO_ESTADO") { setFalha(anexado.erro.mensagem); aoConflito(); }
+        else setErros({ comprovante: mensagemDaFalha(anexado.erro) });
+        return;
+      }
+      setAnexou(true);
     }
     const r = await executarAcao(l.id, corpo);
     setEnviando(false);
     if (r.ok) { aoConcluir(r.dados); return; }
-    setErros(r.erro.porCampo);
-    setFalha(mensagemDaFalha(r.erro));
+    const recusa = recusaDoRecebimento(r.erro, arquivo !== null);
+    setErros(recusa.porCampo);
+    setFalha(recusa.falha);
     if (r.erro.codigo === "CONFLITO_ESTADO") aoConflito();
   }
 
@@ -76,7 +85,7 @@ export function RegistrarRecebimento({ lancamento: l, opcoes, aoVoltar, aoConclu
       </div>
       <CartoesDeBanco contas={contas} empresa={empresaCurta(l.empresa)} selecionada={conta} erro={erros.contaCorrenteId} desabilitado={enviando || !opcoes}
         aoEscolher={(c) => { setConta(c); limpar("contaCorrenteId"); }} />
-      <AreaDeArquivo arquivo={arquivo} aoEscolher={(f) => { setArquivo(f); limpar("comprovante"); }} titulo="Arraste o comprovante ou clique para escolher" tituloNoCelular="Arraste ou escolha o comprovante"
+      <AreaDeArquivo arquivo={arquivo} aoEscolher={(f) => { setArquivo(f); setAnexou(false); limpar("comprovante"); }} titulo="Arraste o comprovante ou clique para escolher" tituloNoCelular="Arraste ou escolha o comprovante"
         apoio={TEXTO_DO_ARQUIVO.comprovante} aceita="application/pdf,image/jpeg,image/png" rotulo="Comprovante do recebimento (opcional)" erro={erros.comprovante} desabilitado={enviando} />
     </div>
   </ModalPadrao>;

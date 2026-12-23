@@ -4,6 +4,7 @@ import type { ContaCorrente, FormaDoLancamento, Lancamento, OpcoesDoFinanceiro, 
 import { Calendar, Check, CircleCheck, CreditCard, Info } from "lucide-react";
 import { useId, useState } from "react";
 
+import type { BaixaDoComprovante } from "../../../lib/anexo-do-lancamento";
 import { hojeEmManaus, ROTULO_DA_EMPRESA, tamanhoDoArquivo, valorEmReais } from "../../../lib/compras";
 import { problemaDoAnexo, ROTULO_DA_FORMA } from "../../../lib/ficha-do-lancamento";
 import { contasParaPagar, formasParaPagar, mensagemDaFalhaDoPagamento, nomeDoAnexo, situacaoDoPagamento, tituloDaDespesa, vencimentoNoApoio } from "../../../lib/janelas-do-lancamento";
@@ -28,7 +29,7 @@ type DoLancamento = Pick<Lancamento, "id" | "codigo" | "empresa" | "favorecido" 
 export function RegistrarPagamento({ lancamento: l, opcoes, aoAnexar, aoExecutar, aoPago, aoCancelar }: {
   lancamento: DoLancamento;
   opcoes: OpcoesDoFinanceiro | null;
-  aoAnexar: (tipo: TipoDeAnexo, arquivo: File) => Promise<string | null>;
+  aoAnexar: (tipo: TipoDeAnexo, arquivo: File, baixa?: BaixaDoComprovante) => Promise<string | null>;
   aoExecutar: (acao: NonNullable<ReturnType<typeof situacaoDoPagamento>["corpo"]>) => Promise<string | null>;
   aoPago: () => void;
   aoCancelar: () => void;
@@ -58,7 +59,7 @@ export function RegistrarPagamento({ lancamento: l, opcoes, aoAnexar, aoExecutar
     setEnviando(true);
     let anexou = false;
     if (arquivo) {
-      const falha = await aoAnexar("comprovante", arquivo);
+      const falha = await aoAnexar("comprovante", arquivo, { paraBaixa: "pagamento" });
       if (falha) { setEnviando(false); setErro(falha); return; }
       anexou = true;
       setArquivo(null);

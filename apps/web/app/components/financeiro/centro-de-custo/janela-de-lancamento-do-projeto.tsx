@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { tituloDaDespesa } from "../../../lib/janelas-do-lancamento";
 import { useSessionUser } from "../../../lib/use-session-user";
+import type { BaixaDoComprovante } from "../../../lib/anexo-do-lancamento";
 import { executarAcao, enviarAnexo, lerLancamento } from "../lancamentos/acoes-da-receita";
 import { AnexosDoLancamentoJanela } from "../lancamentos/anexos-do-lancamento-janela";
 import { EditarLancamento } from "../lancamentos/editar-lancamento";
@@ -12,6 +13,7 @@ import { JanelaDoLancamento } from "../lancamentos/janela-do-lancamento";
 import { RegistrarPagamento } from "../lancamentos/registrar-pagamento";
 import { useOpcoesDoFinanceiro } from "../use-opcoes-do-financeiro";
 import type { AvisoDaAba } from "./aba-de-contas";
+import { fraseDaRecusa } from "../../../lib/recusa-da-api";
 
 export type ModoDaJanelaDoLancamento = "detalhes" | "pagamento" | "editar" | "anexos";
 
@@ -69,8 +71,8 @@ export function JanelaDeLancamentoDoProjeto({ id, modo: modoPedido, aoFechar, ao
   const opcoes = leitura.tipo === "pronto" ? leitura.opcoes : null;
   const gerente = usuario ? usuario.acesso.plataforma !== null || alcancaDepartamento(usuario.acesso, "financeiro", "gerente") : false;
 
-  async function anexar(tipo: TipoDeAnexo, arquivo: File): Promise<string | null> {
-    const r = await enviarAnexo(l!.id, tipo, arquivo);
+  async function anexar(tipo: TipoDeAnexo, arquivo: File, baixa?: BaixaDoComprovante): Promise<string | null> {
+    const r = await enviarAnexo(l!.id, tipo, arquivo, baixa);
     if (!r.ok) return primeiraFalha(r.erro);
     setL(r.dados); aoAtualizou();
     return null;
@@ -78,7 +80,7 @@ export function JanelaDeLancamentoDoProjeto({ id, modo: modoPedido, aoFechar, ao
 
   async function executar(acao: AcaoDoLancamento): Promise<string | null> {
     const r = await executarAcao(l!.id, acao);
-    if (!r.ok) return r.erro.porCampo && Object.keys(r.erro.porCampo).length ? `${r.erro.mensagem} ${Object.values(r.erro.porCampo).join(" ")}` : r.erro.mensagem;
+    if (!r.ok) return fraseDaRecusa(r.erro);
     setL(r.dados);
     return null;
   }

@@ -19,6 +19,7 @@ import {
 import { vincularNotaAoLancamento } from "../../../lib/notas-fiscais-janelas-api";
 import { estilosDoModal as m, ModalPadrao } from "../../clientes/base/modal-padrao";
 import estilos from "./vincular-lancamento-janela.module.css";
+import { fraseDaRecusa } from "../../../lib/recusa-da-api";
 
 /**
  * Vincular lançamento (Figma 05F): só para a nota emitida que ainda não tem lançamento. Lista as receitas da mesma empresa e do mesmo cliente que ainda
@@ -63,7 +64,7 @@ export function VincularLancamentoJanela({ nota, aoFechar, aoConcluido }: {
     const r = await vincularNotaAoLancamento(nota.id, alvo);
     if (r.ok) { aoConcluido(avisoDaNotaVinculada(nota, alvo.codigo)); aoFechar(); return; }
     setEnviando(false);
-    setFalha(r.erro.porCampo.lancamentoId ?? r.erro.mensagem);
+    setFalha(fraseDaRecusa(r.erro));
   }
 
   return <ModalPadrao titulo="Vincular lançamento" subtitulo={`Só receitas da ${ROTULO_DA_EMPRESA_NA_NOTA[nota.empresa]} ainda sem nota`} icone={Banknote} larguraDoModal={608} larguraNoMobile={358}

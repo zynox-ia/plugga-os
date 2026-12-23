@@ -1,4 +1,4 @@
-import { agruparOutros, centavosDoDecimal, partesDoLado as partesDoLadoDoContrato, unidadeDasPartes, type FluxoDoRelatorio, type LadoDoResultado, type PontoDaSerie as PontoDaSerieDoContrato, type ResultadoDoRelatorio } from "@plugga/shared";
+import { agruparOutros, centavosDoDecimal, distribuirNosDoFluxo, percentualDaFatia, partesDoLado as partesDoLadoDoContrato, unidadeDasPartes, type FluxoDoRelatorio, type LadoDoResultado, type PontoDaSerie as PontoDaSerieDoContrato, type ResultadoDoRelatorio } from "@plugga/shared";
 
 import type { Lado, Resultado } from "../../../../lib/relatorios.ts";
 
@@ -126,6 +126,8 @@ export type NoDoFluxo = {
   rotulo: string;
   valor: number;
   tom: TomDoNo;
+  /** Sobre o que passa pelo meio, como o contrato manda ("98.0"): o mesmo número do PDF. */
+  percentual: string;
   /** O total que o percentual do nó divide: o que passa pelo meio (as entradas; se as saídas passam delas, as saídas), o mesmo do PDF. */
   base: number;
 };
@@ -144,12 +146,18 @@ export function fluxoDoContrato(fluxo: FluxoDoRelatorio | null): FluxoDoDinheiro
   const no = (p: FluxoDoRelatorio["origens"][number], lado: "origem" | "destino"): NoDoFluxo => ({
     chave: p.chave, rotulo: p.nome, valor: Number(centavosDoDecimal(p.total)),
     tom: p.especie === "sobra" ? "sobra" : p.especie === "falta" ? "falta" : lado === "origem" ? "entrada" : "saida",
-    base: total,
+    percentual: p.percentual, base: total,
   });
   return {
     origens: fluxo.origens.map((p) => no(p, "origem")), destinos: fluxo.destinos.map((p) => no(p, "destino")),
     entradas, saidas, total,
   };
+}
+
+/** A linha sob o nome do nó: o valor e o percentual, escrito igual nos dois lados e no PDF. */
+export function apoioDoNo(no: NoDoFluxo): string {
+  const fim = no.tom === "sobra" ? " das entradas" : no.tom === "falta" ? " das saídas" : "";
+  return `${reaisInteiros(no.valor)} · ${percentualDaFatia(no.percentual)}${fim}`;
 }
 
 export type OpcoesDoLayoutDoFluxo = {
@@ -165,6 +173,9 @@ export type OpcoesDoLayoutDoFluxo = {
   espacoDireito: number;
   /** O quanto da altura a barra do meio ocupa (0,735 no Figma): as fitas afinam no centro. */
   proporcaoDoCentro: number;
+  /** A altura do rótulo de cada nó, de cima para baixo: com ela, a faixa do nó nunca fica menor que o texto ao lado. */
+  minimosEsquerdos?: readonly number[];
+  minimosDireitos?: readonly number[];
 };
 
 export const LAYOUT_DO_FLUXO_PADRAO: OpcoesDoLayoutDoFluxo = {
@@ -204,7 +215,12 @@ export function geometriaDoFluxo(fluxo: FluxoDoDinheiro, entrada: Partial<Opcoes
   const xFitaEsquerda = xDoNoEsquerdo + o.larguraDoNo;
   const xFitaDireita = xDoCentro + o.larguraDoCentro;
 
-  const empilhar = (nos: readonly NoDoFluxo[], espaco: number, x: number, ladoDoTexto: BlocoDoFluxo["ladoDoTexto"]): BlocoDoFluxo[] => {
+  const empilhar = (nos: readonly NoDoFluxo[], espaco: number, x: number, ladoDoTexto: BlocoDoFluxo["ladoDoTexto"], minimos: readonly number[] | undefined): BlocoDoFluxo[] => {
+    if (minimos) {
+      const faixas = distribuirNosDoFluxo(nos.map((no) => no.valor), o.altura, espaco, minimos);
+      // A fatia mínima ainda se vê: a barra não fica com menos de 3 px.
+      return nos.map((no, i) => { const altura = Math.max(3, faixas[i]!.altura); return { no, y: faixas[i]!.centro - altura / 2, altura, x, ladoDoTexto }; });
+    }
     const util = Math.max(0, o.altura - espaco * Math.max(0, nos.length - 1));
     let y = 0;
     return nos.map((no) => {
@@ -214,8 +230,8 @@ export function geometriaDoFluxo(fluxo: FluxoDoDinheiro, entrada: Partial<Opcoes
       return bloco;
     });
   };
-  const origens = empilhar(fluxo.origens, o.espacoEsquerdo, xDoNoEsquerdo, "esquerda");
-  const destinos = empilhar(fluxo.destinos, o.espacoDireito, xDoNoDireito, "direita");
+  const origens = empilhar(fluxo.origens, o.espacoEsquerdo, xDoNoEsquerdo, "esquerda", o.minimosEsquerdos);
+  const destinos = empilhar(fluxo.destinos, o.espacoDireito, xDoNoDireito, "direita", o.minimosDireitos);
 
   const fitas: FitaDoFluxo[] = [];
   const ligar = (blocos: readonly BlocoDoFluxo[], lado: FitaDoFluxo["lado"]) => {
@@ -376,6 +392,15 @@ export function folhaDepoisDaTecla(tecla: string, atual: number, total: number):
   const alvo = tecla === "ArrowRight" || tecla === "PageDown" ? atual + 1 : tecla === "ArrowLeft" || tecla === "PageUp" ? atual - 1 : tecla === "Home" ? 0 : tecla === "End" ? total - 1 : null;
   if (alvo === null) return null;
   return Math.min(total - 1, Math.max(0, alvo));
+}
+
+/**
+ * No celular, com as folhas empilhadas, a do "1 de N": a primeira com mais da metade ainda abaixo do alto da área (ao abrir, a capa).
+ * No fim da rolagem, a última, que não tem como chegar ao alto.
+ */
+export function folhaNaVista(folhas: readonly { topo: number; base: number }[], topoDaArea: number, noFim: boolean): number {
+  if (noFim) return Math.max(0, folhas.length - 1);
+  return Math.max(0, folhas.findIndex((f) => (f.topo + f.base) / 2 > topoDaArea));
 }
 
 /** "De cada R$ 100 que entram, sobram R$ 27,70." (ou "faltam" no negativo); sem entradas, nada. */

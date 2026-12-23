@@ -18,6 +18,7 @@ import {
   valorDaJanela,
   type MotivoDaCorrecao,
 } from "../../../lib/janelas-da-conciliacao";
+import { fraseDaRecusa, recusaDaApi } from "../../../lib/recusa-da-api";
 import { CampoDeTexto, estilosDoModal as m } from "../../clientes/base/modal-padrao";
 import { FecharModal, Modal } from "../../modal";
 import { LogoDaConta } from "../lancamentos/logo-do-banco";
@@ -72,11 +73,16 @@ export function CorrigirValorJanela({ par, correcao, banco, ocupado, aoFechar, a
     const corrigido = await enviar<unknown>(`/api/financeiro/lancamentos/${par.lancamento.id}/acoes`, "POST", {
       ...corpo, ...(par.lancamento.baixaId ? { baixaId: par.lancamento.baixaId } : {}), ...(diferenca ? { diferenca } : {}),
     });
-    if (!corrigido.ok) { setEnviando(false); setFalha(corrigido.erro.mensagem); return; }
+    if (!corrigido.ok) {
+      // A janela só tem o campo do motivo escrito: a recusa do valor ou do recebimento vai no alto.
+      const recusa = recusaDaApi(corrigido.erro, escolhido === "outro" ? ["motivo"] : []);
+      setEnviando(false); setErroDoMotivo(recusa.porCampo.motivo ?? null); setFalha(recusa.geral);
+      return;
+    }
     const corpoDaConciliacao = conciliarSchema.safeParse({ movimentoId: par.movimento.id, lancamentoId: par.lancamento.id });
     const conciliado = corpoDaConciliacao.success ? await enviar<unknown>("/api/financeiro/conciliacao/conciliar", "POST", corpoDaConciliacao.data) : null;
     setEnviando(false);
-    aoCorrigido(conciliado?.ok ? mensagemDaCorrecao(par.lancamento.codigo, true) : mensagemDaCorrecao(par.lancamento.codigo, false, conciliado && !conciliado.ok ? conciliado.erro.mensagem : undefined));
+    aoCorrigido(conciliado?.ok ? mensagemDaCorrecao(par.lancamento.codigo, true) : mensagemDaCorrecao(par.lancamento.codigo, false, conciliado && !conciliado.ok ? fraseDaRecusa(conciliado.erro) : undefined));
   }
 
   return <Modal rotulo="Corrigir valor" largura="media" className={`${m.dialogo} ${estilos.janela}`} saidaAnimada={false} aoFechar={aoFechar}>

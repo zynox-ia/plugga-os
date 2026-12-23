@@ -7,7 +7,10 @@ import {
   criarTarifasSchema,
   transferenciaDoExtratoSchema,
   desfazerConciliacaoSchema,
+  conciliarSugeridosSchema,
   escopoDaConciliacaoSchema,
+  type ConciliarSugeridos,
+  type SugeridosConciliados,
   listarMovimentosDoExtratoQuerySchema,
   marcarNaConciliacaoSchema,
   type Conciliar,
@@ -85,8 +88,8 @@ export class ConciliacaoController {
   @Post("conciliacao/conciliar-sugeridos")
   @HttpCode(200)
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
-  conciliarSugeridos(@Body(new ZodValidationPipe(escopoDaConciliacaoSchema)) escopo: EscopoDaConciliacao, @CurrentPrincipal() principal: AuthPrincipal): Promise<{ conciliados: number }> {
-    return this.conciliacao.conciliarSugeridos(escopo, principal);
+  conciliarSugeridos(@Body(new ZodValidationPipe(conciliarSugeridosSchema)) pedido: ConciliarSugeridos, @CurrentPrincipal() principal: AuthPrincipal): Promise<SugeridosConciliados> {
+    return this.conciliacao.conciliarSugeridos(pedido, principal);
   }
 
   @Post("conciliacao/desfazer")

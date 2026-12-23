@@ -1,3 +1,4 @@
+import { recusaDaApi } from "./recusa-da-api.ts";
 import type {
   CompraDoProjeto,
   CriarPedidoDeCompra,
@@ -31,18 +32,8 @@ const reais = (n: number, casasMinimas = 2, casasMaximas = 2): string =>
 /** Centavos de um decimal em texto ("2180.00"); sem valor, 0. */
 const centavos = (decimal: string | null): number => (decimal ? Math.round(Number(decimal) * 100) : 0);
 
-/**
- * O erro da API para a janela: o aviso de cada campo que a janela tem (o `itens.0.quantidade` do pedido vira `quantidade`) e, quando a falha não é de
- * nenhum deles (acesso negado, conflito de etapa, fora do ar), o texto geral que a janela mostra no alto.
- */
-export function errosDaApi(erro: { mensagem: string; porCampo: Record<string, string> }, campos: readonly string[]): { porCampo: Record<string, string>; geral: string | null } {
-  const porCampo: Record<string, string> = {};
-  for (const [campo, problema] of Object.entries(erro.porCampo)) {
-    const nome = campo.replace(/^itens\.\d+\./, "");
-    if (campos.includes(nome) && !porCampo[nome]) porCampo[nome] = problema;
-  }
-  return { porCampo, geral: Object.keys(porCampo).length ? null : erro.mensagem };
-}
+/** O erro da API para a janela (o `itens.0.quantidade` do pedido vira `quantidade`): ver `recusaDaApi`. */
+export { recusaDaApi as errosDaApi };
 
 /** O que a caixa de número aceita: algarismos e, nas quantidades, uma vírgula com até 3 casas. */
 export function numeroEmDigitacao(texto: string, decimal: boolean): string {

@@ -26,6 +26,7 @@ import { semOCampo } from "../../../lib/lancamentos-receita";
 import { CampoDeSelecao, CampoDeTexto, estilosDoModal as m, ModalPadrao } from "../../clientes/base/modal-padrao";
 import estilos from "./criar-tarifa-janela.module.css";
 import { useErroDaJanela } from "./use-erro-da-janela";
+import { recusaDaApi } from "../../../lib/recusa-da-api";
 
 type EstadoDasSugestoes = { fase: "carregando" } | { fase: "falha"; mensagem: string } | { fase: "pronta"; sugestoes: SugestaoDaTarifa[] };
 
@@ -102,12 +103,14 @@ function Casca({ titulo, subtitulo, faixa, estado, tentar, ocupado, erro, aoFech
  * sugerida (e fixa: a API recusa outra); sem ela a pessoa escolhe. O fornecedor da última tarifa da conta vem sugerido e, quando falta, a
  * pessoa escolhe. A descrição sugerida é editável. `aoCriar` recebe o corpo já validado; quem grava é a tela.
  */
-export function CriarTarifaJanela({ movimento, conta, opcoes, ocupado, erro, aoFechar, aoCriar }: {
+export function CriarTarifaJanela({ movimento, conta, opcoes, ocupado, erro, campos, aoFechar, aoCriar }: {
   movimento: MovimentoDoExtrato;
   conta: ContaCorrente | null;
   opcoes: OpcoesDoFinanceiro | null;
   ocupado: boolean;
   erro?: string | null | undefined;
+  /** O que a API apontou por campo na recusa (`erro` é a frase dela). */
+  campos?: Record<string, string> | undefined;
   aoFechar: () => void;
   aoCriar: (corpo: CriarTarifa) => void;
 }) {
@@ -118,7 +121,10 @@ export function CriarTarifaJanela({ movimento, conta, opcoes, ocupado, erro, aoF
   const [fornecedorId, setFornecedorId] = useState("");
   const [descricao, setDescricao] = useState(() => descricaoSugeridaDaTarifa(movimento.descricao, movimento.dia));
   const [erros, setErros] = useState<Record<string, string>>({});
-  const { erroVisivel, esconder, mostrar } = useErroDaJanela(erro);
+  // Só os campos que a janela mostra recebem a frase embaixo; o resto fica no alto.
+  const recusa = recusaDaApi({ mensagem: erro ?? "", porCampo: campos ?? {} }, ["categoriaId", "descricao", ...(sugestao && !sugestao.fornecedor ? ["fornecedorId"] : [])]);
+  const { erroVisivel, esconder, mostrar } = useErroDaJanela(erro ? recusa.geral : null);
+  const doCampo = (campo: string) => erros[campo] ?? (erro ? recusa.porCampo[campo] : undefined) ?? null;
   const limpar = (campo: string) => { esconder(); setErros((e) => semOCampo(e, campo)); };
   const empresas = useMemo(() => new Set(conta ? [conta.empresa] : []), [conta]);
   const categorias = useMemo(() => opcoesDeCategoria(opcoes, empresas), [opcoes, empresas]);
@@ -136,11 +142,11 @@ export function CriarTarifaJanela({ movimento, conta, opcoes, ocupado, erro, aoF
     ocupado={ocupado} erro={erros.geral ?? erroVisivel} aoFechar={aoFechar} aoEnviar={criar}>
     <CampoDeSelecao id={`${id}-categoria`} rotulo="Categoria" icone={Tag} placeholder={estado.fase === "carregando" ? "Carregando…" : "Escolher a categoria"}
       opcoes={marcada ? [{ value: marcada.id, label: marcada.nome }] : categorias} valor={marcada ? marcada.id : categoriaId}
-      aoMudar={(v) => { setCategoriaId(v); limpar("categoriaId"); }} erro={erros.categoriaId ?? null} desabilitado={ocupado || estado.fase !== "pronta" || marcada !== null} />
+      aoMudar={(v) => { setCategoriaId(v); limpar("categoriaId"); }} erro={doCampo("categoriaId")} desabilitado={ocupado || estado.fase !== "pronta" || marcada !== null} />
     {sugestao && !sugestao.fornecedor ? <CampoDeSelecao id={`${id}-fornecedor`} rotulo="Fornecedor" icone={Building2} placeholder="Escolher o fornecedor" opcoes={fornecedores}
-      valor={fornecedorId} aoMudar={(v) => { setFornecedorId(v); limpar("fornecedorId"); }} erro={erros.fornecedorId ?? null} desabilitado={ocupado} /> : null}
+      valor={fornecedorId} aoMudar={(v) => { setFornecedorId(v); limpar("fornecedorId"); }} erro={doCampo("fornecedorId")} desabilitado={ocupado} /> : null}
     <CampoDeTexto id={`${id}-descricao`} rotulo="Descrição" icone={FileText} value={descricao} maxLength={200} autoComplete="off" disabled={ocupado}
-      onChange={(e) => { setDescricao(e.target.value); limpar("descricao"); }} erro={erros.descricao ?? null} />
+      onChange={(e) => { setDescricao(e.target.value); limpar("descricao"); }} erro={doCampo("descricao")} />
   </Casca>;
 }
 
@@ -148,11 +154,13 @@ export function CriarTarifaJanela({ movimento, conta, opcoes, ocupado, erro, aoF
  * "Criar as N tarifas" (a seção Sem lançamento): cada linha usa a categoria marcada e o fornecedor da última tarifa da conta dela. A janela só
  * pede a categoria e o fornecedor que faltam em alguma conta, e a descrição de cada tarifa é a padrão da API.
  */
-export function CriarTarifasEmLoteJanela({ movimentos, opcoes, ocupado, erro, aoFechar, aoCriar }: {
+export function CriarTarifasEmLoteJanela({ movimentos, opcoes, ocupado, erro, campos, aoFechar, aoCriar }: {
   movimentos: readonly MovimentoDoExtrato[];
   opcoes: OpcoesDoFinanceiro | null;
   ocupado: boolean;
   erro?: string | null | undefined;
+  /** O que a API apontou por campo na recusa (`erro` é a frase dela). */
+  campos?: Record<string, string> | undefined;
   aoFechar: () => void;
   aoCriar: (corpo: CriarTarifas) => void;
 }) {
@@ -167,7 +175,12 @@ export function CriarTarifasEmLoteJanela({ movimentos, opcoes, ocupado, erro, ao
   const [categoriaId, setCategoriaId] = useState("");
   const [fornecedorId, setFornecedorId] = useState("");
   const [erros, setErros] = useState<Record<string, string>>({});
-  const { erroVisivel, esconder, mostrar } = useErroDaJanela(erro);
+  const sugestoesProntas = estado.fase === "pronta" ? estado.sugestoes : [];
+  const faltando = faltaNoLoteDeTarifas(sugestoesProntas);
+  // Só os campos que a janela mostra recebem a frase embaixo; o resto fica no alto.
+  const recusa = recusaDaApi({ mensagem: erro ?? "", porCampo: campos ?? {} }, [...(faltando.categoria ? ["categoriaId"] : []), ...(faltando.fornecedor ? ["fornecedorId"] : [])]);
+  const { erroVisivel, esconder, mostrar } = useErroDaJanela(erro ? recusa.geral : null);
+  const doCampo = (campo: string) => erros[campo] ?? (erro ? recusa.porCampo[campo] : undefined) ?? null;
   const limpar = (campo: string) => { esconder(); setErros((e) => semOCampo(e, campo)); };
 
   const contas = useMemo(() => porConta.flatMap((mov) => opcoes?.contasCorrentes.find((c) => c.id === mov.contaCorrenteId) ?? []), [porConta, opcoes]);
@@ -188,8 +201,8 @@ export function CriarTarifasEmLoteJanela({ movimentos, opcoes, ocupado, erro, ao
   return <Casca titulo={n === 1 ? "Criar tarifa" : `Criar as ${n} tarifas`} subtitulo={subtitulo} faixa={faixaDoLote(movimentos)} estado={estado} tentar={tentar}
     ocupado={ocupado} erro={erros.geral ?? erroVisivel} aoFechar={aoFechar} aoEnviar={criar}>
     {falta.categoria ? <CampoDeSelecao id={`${id}-categoria`} rotulo="Categoria" icone={Tag} placeholder="Escolher a categoria" opcoes={categorias} valor={categoriaId}
-      aoMudar={(v) => { setCategoriaId(v); limpar("categoriaId"); }} erro={erros.categoriaId ?? null} desabilitado={ocupado} /> : null}
+      aoMudar={(v) => { setCategoriaId(v); limpar("categoriaId"); }} erro={doCampo("categoriaId")} desabilitado={ocupado} /> : null}
     {falta.fornecedor ? <CampoDeSelecao id={`${id}-fornecedor`} rotulo="Fornecedor" icone={Building2} placeholder="Escolher o fornecedor" opcoes={fornecedores}
-      valor={fornecedorId} aoMudar={(v) => { setFornecedorId(v); limpar("fornecedorId"); }} erro={erros.fornecedorId ?? null} desabilitado={ocupado} /> : null}
+      valor={fornecedorId} aoMudar={(v) => { setFornecedorId(v); limpar("fornecedorId"); }} erro={doCampo("fornecedorId")} desabilitado={ocupado} /> : null}
   </Casca>;
 }

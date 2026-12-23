@@ -114,15 +114,16 @@ const contextoDoProjeto = (projeto: ProjetoDaExportacao, quantas: number, lado: 
 ];
 
 /**
- * O que a entrada mostra: o valor cobrado, o que já entrou e o que falta (as regras da faixa da ficha). Na recebida o `valor` é o
- * que entrou; na a receber é o saldo; o desconto e o imposto retido ficam no cobrado. A cancelada só tem o cobrado.
+ * O que a entrada mostra: o valor cobrado, o que já entrou e o que falta. O cobrado vem do lançamento. Na recebida o `valor` é o
+ * que entrou (com juros, mais que o cobrado); na a receber é o saldo. A cancelada só tem o cobrado.
  */
 function partesDaEntrada(e: EntradaDoProjeto): { cobrado: Prisma.Decimal; recebido: Prisma.Decimal | null; aReceber: Prisma.Decimal | null } {
+  const cobrado = new Prisma.Decimal(e.cobrado);
+  if (e.situacao === "cancelada") return { cobrado, recebido: null, aReceber: null };
   const valor = new Prisma.Decimal(e.valor);
-  if (e.situacao === "cancelada") return { cobrado: valor, recebido: null, aReceber: null };
   const recebido = e.situacao === "recebida" ? valor : new Prisma.Decimal(e.recebido ?? 0);
   const aReceber = e.situacao === "recebida" ? ZERO : valor;
-  return { cobrado: recebido.add(aReceber).add(e.abatido ?? 0), recebido, aReceber };
+  return { cobrado, recebido, aReceber };
 }
 
 /** As entradas escolhidas. O total do PDF soma só as que não foram canceladas. */

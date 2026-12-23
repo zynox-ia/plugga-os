@@ -1,3 +1,4 @@
+import type { MotivoDeForaDoLote } from "@plugga/shared";
 import type { ExtratoImportado, LancamentoNaConciliacao, MovimentoDoExtrato } from "@plugga/shared";
 
 import { diaCurto } from "./compras.ts";
@@ -127,3 +128,27 @@ export function escolhasDasLinhas(linhas: readonly LinhaComCandidatos[], escolhi
 
 /** "2 lançamentos possíveis". */
 export const rotuloDosPossiveis = (n: number): string => (n === 1 ? "1 lançamento possível" : `${n} lançamentos possíveis`);
+
+const PORQUE_FICOU_DE_FORA: Record<MotivoDeForaDoLote, [string, string]> = {
+  lancamento_mudou: ["o lançamento mudou", "os lançamentos mudaram"],
+  ja_conciliado: ["já tinha sido conciliado", "já tinham sido conciliados"],
+  deixou_de_ser_sugerido: ["deixou de ser uma sugestão", "deixaram de ser sugestões"],
+};
+
+/** O aviso depois do "Conciliar os N": quantos foram e, se algum par da tela ficou de fora, quantos e por quê. */
+export function avisoDoLote(conciliados: number, deFora: readonly { motivo: MotivoDeForaDoLote; tipo: "entrada" | "saida" }[]): string {
+  const feitos = conciliados === 0 ? "Nenhum par conciliado." : `${conciliados} ${conciliados === 1 ? "par conciliado" : "pares conciliados"}.`;
+  const n = deFora.length;
+  if (n === 0) return feitos;
+  const um = n === 1 ? 0 : 1;
+  const [primeiro] = deFora;
+  let porque = "mudaram enquanto a tela estava aberta";
+  if (deFora.every((f) => f.motivo === primeiro!.motivo)) {
+    porque = PORQUE_FICOU_DE_FORA[primeiro!.motivo][um];
+    // Do mesmo lado, o aviso nomeia o que mudou: o recebimento ou o pagamento.
+    if (primeiro!.motivo === "lancamento_mudou" && deFora.every((f) => f.tipo === primeiro!.tipo)) {
+      porque = (primeiro!.tipo === "entrada" ? ["o recebimento mudou", "os recebimentos mudaram"] : ["o pagamento mudou", "os pagamentos mudaram"])[um]!;
+    }
+  }
+  return `${feitos} ${n} ${n === 1 ? "ficou" : "ficaram"} de fora porque ${porque}.`;
+}

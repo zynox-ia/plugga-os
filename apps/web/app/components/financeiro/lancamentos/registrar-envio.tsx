@@ -3,11 +3,12 @@
 import { Check, CircleCheck, FileText, Mail } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 
-import { CANAIS_DE_ENVIO, corpoDoEnvio, itensDoEnvio, mensagemDaFalha, subtituloDoFormulario, type CanalDeEnvio } from "../../../lib/lancamentos-receita";
+import { CANAIS_DE_ENVIO, corpoDoEnvio, itensDoEnvio, subtituloDoFormulario, type CanalDeEnvio } from "../../../lib/lancamentos-receita";
 import { CampoDeSelecao, CampoDeTexto, estilosDoModal as m, ModalPadrao } from "../../clientes/base/modal-padrao";
 import { executarAcao, type PropsDaEtapaDaReceita } from "./acoes-da-receita";
 import { FaixaDoLancamento } from "./faixa-do-lancamento";
 import estilos from "./janelas-da-receita.module.css";
+import { fraseDaRecusa } from "../../../lib/recusa-da-api";
 
 /**
  * Registrar envio (Figma 02L): o que vai para o cliente (a nota e o boleto) e por onde foi. O envio é feito FORA do sistema (e-mail da
@@ -32,7 +33,7 @@ export function RegistrarEnvio({ lancamento: l, aoVoltar, aoConcluir, aoConflito
     const r = await executarAcao(l.id, corpo);
     setEnviando(false);
     if (r.ok) { aoConcluir(r.dados); return; }
-    setFalha(mensagemDaFalha(r.erro));
+    setFalha(fraseDaRecusa(r.erro));
     if (r.erro.codigo === "CONFLITO_ESTADO") aoConflito();
   }
 

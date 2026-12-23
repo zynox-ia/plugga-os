@@ -21,7 +21,7 @@ const projeto = (id: string, nome: string) => ({
   id, nome, empresa: "plugga", cliente: { id: CLIENTE, nome: "Cliente" }, classe: "fisico", tipo: "Energia solar", situacao: "em_andamento", responsavel: null, inicio: null, orcamento: null, resumo,
   contagens: { entradas: 1, saidas: 1, material: 0, compras: 0 },
 });
-const entrada = (id: string, codigo: string) => ({ id, codigo, descricao: "Parcela", vencimento: "2037-03-20", recebidaEm: null, situacao: "a_receber", valor: "300.00", observacao: null });
+const entrada = (id: string, codigo: string) => ({ id, codigo, descricao: "Parcela", vencimento: "2037-03-20", recebidaEm: null, situacao: "a_receber", valor: "300.00", cobrado: "300.00", observacao: null });
 const saida = (id: string, codigo: string) => ({
   id, codigo, descricao: "Cabos", favorecido: "Fornecedor", grupo: "material", categoria: null, vencimento: "2037-03-20", pagaEm: null, situacao: "a_pagar", valor: "80.00", origem: { tipo: "avulsa" }, observacao: null,
 });

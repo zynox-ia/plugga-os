@@ -76,9 +76,9 @@ const A: ProjetoDoCentro = {
   ...A_RESUMO,
   ativo: true,
   entradas: [
-    { id: id(100), codigo: "CR-0001", descricao: "Entrada sintética", vencimento: "2026-04-10", recebidaEm: "2026-04-09", situacao: "recebida", valor: "25000.00", observacao: null },
-    { id: id(101), codigo: "CR-0002", descricao: "Parcela sintética", vencimento: "2026-12-10", recebidaEm: null, situacao: "a_receber", valor: "5000.00", observacao: "Observação sintética" },
-    { id: id(102), codigo: "CR-0003", descricao: "Cobrança em dobro", vencimento: "2026-04-10", recebidaEm: null, situacao: "cancelada", valor: "9999.00", observacao: null },
+    { id: id(100), codigo: "CR-0001", descricao: "Entrada sintética", vencimento: "2026-04-10", recebidaEm: "2026-04-09", situacao: "recebida", valor: "25000.00", cobrado: "25000.00", observacao: null },
+    { id: id(101), codigo: "CR-0002", descricao: "Parcela sintética", vencimento: "2026-12-10", recebidaEm: null, situacao: "a_receber", valor: "5000.00", cobrado: "5000.00", observacao: "Observação sintética" },
+    { id: id(102), codigo: "CR-0003", descricao: "Cobrança em dobro", vencimento: "2026-04-10", recebidaEm: null, situacao: "cancelada", valor: "9999.00", cobrado: "9999.00", observacao: null },
   ],
   saidas: [
     { id: id(110), codigo: "CP-0001", descricao: "Módulos", favorecido: "Fornecedor Sintético", grupo: "material", categoria: { id: id(900), codigo: "5.1", nome: "Material" }, vencimento: "2026-04-20", pagaEm: "2026-04-19", situacao: "paga", valor: "8000.00", origem: { tipo: "pedido_de_compra", codigo: "PC-0001" }, observacao: null, notaId: null },

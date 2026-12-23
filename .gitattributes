@@ -1,1 +1,2 @@
 .agents/skills/idea-refine/scripts/*.sh text eol=lf
+*.sql text eol=lf

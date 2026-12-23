@@ -8,7 +8,7 @@ import { enviar } from "../../../../lib/clientes";
 import { hojeEmManaus, valorEmReais } from "../../../../lib/compras";
 import { avisoDoRecebimentoRegistrado, comInicialMaiuscula, subtituloDoRecebimento, textoDoVencimento } from "../../../../lib/centro-de-custo-janelas";
 import { contasDaEmpresa, problemaDoAnexo } from "../../../../lib/ficha-do-lancamento";
-import { contaPadraoDoRecebimento, corpoDoRecebimento, empresaCurta, mensagemDaFalha, semOCampo, TEXTO_DO_ARQUIVO, valorParaOCampo } from "../../../../lib/lancamentos-receita";
+import { contaPadraoDoRecebimento, corpoDoRecebimento, empresaCurta, mensagemDaFalha, recusaDoRecebimento, semOCampo, TEXTO_DO_ARQUIVO, valorParaOCampo } from "../../../../lib/lancamentos-receita";
 import { estilosDoModal as m, ModalPadrao } from "../../../clientes/base/modal-padrao";
 import { CampoDeData } from "../../../ui/campo-de-data";
 import { enviarAnexo } from "../../anexos-do-lancamento";
@@ -75,15 +75,21 @@ export function RegistrarRecebimentoJanela({ entrada, projetoNome, aoFechar, aoC
     if (!corpo || problema) return;
     setEnviando(true);
     if (arquivo && !anexou) {
-      const anexado = await enviarAnexo(entrada.id, "comprovante", arquivo);
-      if (!anexado.ok) { setEnviando(false); setErros({ comprovante: mensagemDaFalha(anexado.erro) }); return; }
+      const anexado = await enviarAnexo(entrada.id, "comprovante", arquivo, { paraBaixa: "recebimento", saldoEsperado: lancamento.saldoEmAberto });
+      if (!anexado.ok) {
+        setEnviando(false);
+        if (anexado.erro.codigo === "CONFLITO_ESTADO") setFalha(anexado.erro.mensagem);
+        else setErros({ comprovante: mensagemDaFalha(anexado.erro) });
+        return;
+      }
       setAnexou(true);
     }
     const r = await enviar<Lancamento>(`/api/financeiro/lancamentos/${entrada.id}/acoes`, "POST", corpo);
     setEnviando(false);
     if (r.ok) { aoConcluido(avisoDoRecebimentoRegistrado(entrada)); aoFechar(); return; }
-    setErros(r.erro.porCampo);
-    setFalha(`${mensagemDaFalha(r.erro)}${arquivo ? " O comprovante já ficou anexado à cobrança." : ""}`);
+    const recusa = recusaDoRecebimento(r.erro, arquivo !== null);
+    setErros(recusa.porCampo);
+    setFalha(recusa.falha);
   }
 
   return <ModalPadrao titulo="Registrar recebimento" subtitulo={subtituloDoRecebimento(entrada, projetoNome)} icone={Banknote} larguraDoModal={608} larguraNoMobile={358} aoFechar={aoFechar} saidaAnimada={false}

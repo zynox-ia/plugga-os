@@ -6,7 +6,9 @@ import {
   criarTarifaSchema,
   criarTarifasSchema,
   desfazerConciliacaoSchema,
-  escopoDaConciliacaoSchema,
+  conciliarSugeridosSchema,
+  LIMITE_DE_PARES_VISTOS,
+  sugeridosConciliadosSchema,
   extratoImportadoSchema,
   marcarNaConciliacaoSchema,
   type ContaCorrente,
@@ -25,7 +27,7 @@ import { lerErro } from "../../../lib/clientes";
 import { hojeEmManaus } from "../../../lib/compras";
 import { contasDaTela } from "../../../lib/configuracoes-do-financeiro";
 import { correcaoDoPar, escopoDoSaldo, hrefDaConciliacao, motivoSemCriacao, opcoesDeCriacao, outrasContasDaLinha, periodoAceito, saldosDaConciliacao, type FiltrosDaConciliacao } from "../../../lib/conciliacao";
-import {
+import { avisoDoLote,
   casaComABusca,
   leiturasPorConta,
   porcentagemConciliada,
@@ -52,19 +54,23 @@ import { DesfazerConciliacaoPopup } from "./desfazer-popup";
 import { ImportarExtratoJanela } from "./importar-extrato-janela";
 import { BotaoDoPar, CartaoDoExtrato, CartaoDoLancamento, CartaoDoRelogio, CartaoQueFalta, ParDaConciliacao, SecaoDaConciliacao, TextoDoCentro, type FaseDaAnimacao } from "./pecas-da-conciliacao";
 import estilos from "./conciliacao-tela.module.css";
+import { fraseDaRecusa } from "../../../lib/recusa-da-api";
 
 const NOMES_DO_MES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"] as const;
 const rotuloDoMes = (chave: string): string => { const [ano, mes] = chave.split("-").map(Number) as [number, number]; return `${NOMES_DO_MES[mes - 1] ?? chave} de ${ano}`; };
 const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const semMovimento = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-async function enviarJson(url: string, schema: EsquemaDeCorpo<unknown>, corpo: unknown): Promise<{ ok: true; data: unknown } | { ok: false; message: string }> {
+async function enviarJson(url: string, schema: EsquemaDeCorpo<unknown>, corpo: unknown): Promise<{ ok: true; data: unknown } | { ok: false; message: string; porCampo?: Record<string, string> }> {
   const validado = validarCorpo(schema, corpo);
   if (!validado.ok) return validado;
   try {
     const resposta = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(validado.dados) });
     const payload: unknown = await resposta.json().catch(() => null);
-    if (!resposta.ok) return { ok: false, message: lerErro(payload, "Não foi possível concluir. Tente de novo.").mensagem };
+    if (!resposta.ok) {
+      const erro = lerErro(payload, "Não foi possível concluir. Tente de novo.");
+      return { ok: false, message: fraseDaRecusa(erro), porCampo: erro.porCampo };
+    }
     return { ok: true, data: payload };
   } catch {
     return { ok: false, message: "Sem conexão com o servidor. Tente de novo." };
@@ -92,6 +98,8 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [erroDaJanela, setErroDaJanela] = useState<string | null>(null);
+  /** O que a API apontou por campo na última recusa de uma janela (as de tarifa mostram embaixo do campo). */
+  const [camposRecusados, setCamposRecusados] = useState<Record<string, string>>({});
   const [aviso, setAviso] = useState<string | null>(null);
   const [busca, setBusca] = useState("");
   const [celular, setCelular] = useState(false);
@@ -124,9 +132,10 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
     setOcupado(true);
     setErro(null);
     setErroDaJanela(null);
+    setCamposRecusados({});
     const r = await enviarJson(url, schema, corpo);
     setOcupado(false);
-    if (!r.ok) { if (naJanela) setErroDaJanela(r.message); else setErro(r.message); return null; }
+    if (!r.ok) { if (naJanela) { setErroDaJanela(r.message); setCamposRecusados(r.porCampo ?? {}); } else setErro(r.message); return null; }
     if (mensagem) setAviso(mensagem);
     router.refresh();
     return r.data;
@@ -184,6 +193,16 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
     setSucesso({ favorecido: par.lancamento.favorecido, conta: nomeDaConta(par.movimento.contaCorrenteId), valor: par.lancamento.valor, conciliados: painel.resumo.conciliados + 1 });
     setAnimando(null);
     router.refresh();
+  }
+
+  // ---------- "Conciliar os N": a API diz quais dos pares na tela ficaram de fora
+  async function conciliarTodos() {
+    const vistos = painel.sugeridos.slice(0, LIMITE_DE_PARES_VISTOS)
+      .map((p) => ({ movimentoId: p.movimento.id, lancamentoId: p.lancamento.id, ...(p.lancamento.baixaId ? { baixaId: p.lancamento.baixaId } : {}) }));
+    const lido = sugeridosConciliadosSchema.safeParse(await agir("/api/financeiro/conciliacao/conciliar-sugeridos", conciliarSugeridosSchema, { ...escopo, vistos }, ""));
+    if (!lido.success) return;
+    const tipoDoPar = new Map(painel.sugeridos.map((p) => [p.movimento.id, p.lancamento.tipo]));
+    setAviso(avisoDoLote(lido.data.conciliados, lido.data.deFora.map((f) => ({ motivo: f.motivo, tipo: tipoDoPar.get(f.movimentoId) ?? "entrada" }))));
   }
 
   function irParaProximo() {
@@ -261,7 +280,7 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
     <div className={estilos.titulosDosLados} aria-hidden="true"><span>No extrato do banco</span><span>No Plugga OS</span></div>
 
     {painel.sugeridos.length > 0 ? <SecaoDaConciliacao icone={Sparkles} nome="Sugeridos" total={sugeridos.length} sub="O valor e a data batem." pares={sugeridos.length}
-      acao={<button type="button" className={estilos.primario} disabled={ocupado || !!animando} onClick={() => void agir("/api/financeiro/conciliacao/conciliar-sugeridos", escopoDaConciliacaoSchema, escopo, "").then((d) => { if (d && typeof d === "object" && "conciliados" in d) setAviso(`${String((d as { conciliados: number }).conciliados)} ${(d as { conciliados: number }).conciliados === 1 ? "par conciliado" : "pares conciliados"}.`); })}>
+      acao={<button type="button" className={estilos.primario} disabled={ocupado || !!animando} onClick={() => void conciliarTodos()}>
         <Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{rotuloDoLote(sugeridos.length)}</button>}>
       {sugeridos.map((par) => <ParDaConciliacao key={par.movimento.id} sugerido fase={faseDe(par.movimento.id)} extrato={<CartaoDoExtrato movimento={par.movimento} />} lancamento={<CartaoDoLancamento lancamento={par.lancamento} />} centro={centroDeConciliar(par)} />)}
     </SecaoDaConciliacao> : null}
@@ -327,7 +346,7 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
         try {
           const resposta = await fetch(`/api/financeiro/contas-correntes/${contaId}/extratos`, { method: "POST", body: formulario });
           const payload: unknown = await resposta.json().catch(() => null);
-          if (!resposta.ok) { setErroDaJanela(lerErro(payload, "Não foi possível importar o extrato.").mensagem); setOcupado(false); return; }
+          if (!resposta.ok) { setErroDaJanela(fraseDaRecusa(lerErro(payload, "Não foi possível importar o extrato."))); setOcupado(false); return; }
           const lido = extratoImportadoSchema.safeParse(payload);
           setOcupado(false); setImportando(false);
           if (!lido.success) { setAviso("Extrato importado."); router.refresh(); return; }
@@ -341,10 +360,10 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
         }
       }} /> : null}
 
-    {tarifaId && emTarifa && opcoes ? <CriarTarifaJanela movimento={emTarifa} conta={contaPorId.get(emTarifa.contaCorrenteId) ?? null} opcoes={opcoes} ocupado={ocupado} erro={erroDaJanela} aoFechar={() => setTarifaId(null)}
+    {tarifaId && emTarifa && opcoes ? <CriarTarifaJanela movimento={emTarifa} conta={contaPorId.get(emTarifa.contaCorrenteId) ?? null} opcoes={opcoes} ocupado={ocupado} erro={erroDaJanela} campos={camposRecusados} aoFechar={() => setTarifaId(null)}
       aoCriar={(corpo) => void agir("/api/financeiro/conciliacao/tarifa", criarTarifaSchema, corpo, "Tarifa criada e conciliada.", true).then((d) => { if (d) setTarifaId(null); })} /> : null}
 
-    {loteTarifas && opcoes ? <CriarTarifasEmLoteJanela movimentos={tarifas} opcoes={opcoes} ocupado={ocupado} erro={erroDaJanela} aoFechar={() => setLoteTarifas(false)}
+    {loteTarifas && opcoes ? <CriarTarifasEmLoteJanela movimentos={tarifas} opcoes={opcoes} ocupado={ocupado} erro={erroDaJanela} campos={camposRecusados} aoFechar={() => setLoteTarifas(false)}
       aoCriar={(corpo) => void agir("/api/financeiro/conciliacao/tarifas", criarTarifasSchema, corpo, "", true).then((d) => {
         if (!d || typeof d !== "object" || !("criadas" in d)) return;
         const criadas = Number((d as { criadas: number }).criadas);

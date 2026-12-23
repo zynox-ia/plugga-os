@@ -61,7 +61,6 @@ export type LancamentoDoProjeto = {
   /** A soma dos recebimentos, também na cobrança recebida em parte. */
   valorRecebido: Prisma.Decimal | null;
   saldoEmAberto: Prisma.Decimal;
-  valorAbatido: Prisma.Decimal;
   observacao: string | null;
   fornecedorId: string | null;
   categoria: { id: string; codigo: string; nome: string; natureza: NaturezaDeCategoria } | null;
@@ -229,12 +228,12 @@ export class PrismaCentroDeCustoRepository {
       const lancamentos = await tx.$queryRaw<
         {
           id: string; tipo: "entrada" | "saida"; numero: number; descricao: string; vencimento: Date; pagoEm: Date | null; recebidoEm: Date | null; canceladoEm: Date | null;
-          valor: Prisma.Decimal; valorRecebido: Prisma.Decimal | null; saldoEmAberto: Prisma.Decimal; valorAbatido: Prisma.Decimal; observacao: string | null; fornecedorId: string | null;
+          valor: Prisma.Decimal; valorRecebido: Prisma.Decimal | null; saldoEmAberto: Prisma.Decimal; observacao: string | null; fornecedorId: string | null;
           categoriaId: string | null; categoriaCodigo: string | null; categoriaNome: string | null; categoriaNatureza: NaturezaDeCategoria | null; pedidoNumero: number | null; notaId: string | null;
         }[]
       >`
         SELECT id, tipo, numero, descricao, vencimento, pago_em AS "pagoEm", recebido_em AS "recebidoEm", cancelado_em AS "canceladoEm", valor,
-               valor_recebido AS "valorRecebido", saldo_em_aberto AS "saldoEmAberto", valor_abatido AS "valorAbatido", observacao, fornecedor_id AS "fornecedorId", categoria_id AS "categoriaId", categoria_codigo AS "categoriaCodigo",
+               valor_recebido AS "valorRecebido", saldo_em_aberto AS "saldoEmAberto", observacao, fornecedor_id AS "fornecedorId", categoria_id AS "categoriaId", categoria_codigo AS "categoriaCodigo",
                categoria_nome AS "categoriaNome", categoria_natureza AS "categoriaNatureza", pedido_numero AS "pedidoNumero", nota_id AS "notaId"
           FROM plugga_security.centro_de_custo_lancamentos(${id}::uuid)
          ORDER BY vencimento DESC, numero DESC, id`;
@@ -291,7 +290,6 @@ export class PrismaCentroDeCustoRepository {
           valor: decimalOuZero(l.valor),
           valorRecebido: decimal(l.valorRecebido),
           saldoEmAberto: decimalOuZero(l.saldoEmAberto),
-          valorAbatido: decimalOuZero(l.valorAbatido),
           observacao: l.observacao,
           fornecedorId: l.fornecedorId,
           categoria: l.categoriaId && l.categoriaCodigo && l.categoriaNome && l.categoriaNatureza ? { id: l.categoriaId, codigo: l.categoriaCodigo, nome: l.categoriaNome, natureza: l.categoriaNatureza } : null,

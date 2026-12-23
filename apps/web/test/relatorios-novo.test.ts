@@ -167,7 +167,7 @@ describe("erros da API", () => {
     const certo = errosDaApi({ mensagem: "Confira os campos destacados.", porCampo: { "filtros.conta": "Lista longa.", filtros: "Lista longa." } });
     assert.deepEqual(certo, { porCampo: { conta: "Lista longa." }, geral: null });
     assert.deepEqual(errosDaApi({ mensagem: "Sem permissão.", porCampo: {} }), { porCampo: {}, geral: "Sem permissão." });
-    assert.deepEqual(errosDaApi({ mensagem: "Confira os campos destacados.", porCampo: { especie: "inválida" } }), { porCampo: {}, geral: "Confira os campos destacados." });
+    assert.deepEqual(errosDaApi({ mensagem: "Confira os campos destacados.", porCampo: { especie: "inválida" } }), { porCampo: {}, geral: "inválida" });
   });
 });
 

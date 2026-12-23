@@ -20,6 +20,7 @@ import { AvatarDePessoa } from "./pecas-de-tarefas";
 import { QuadroDeTarefas, type AtalhosDaTarefa } from "./quadro-de-tarefas";
 import { TarefaConcluidaModal } from "./tarefa-concluida-modal";
 import styles from "./tarefas-do-financeiro.module.css";
+import { fraseDaRecusa } from "../../../lib/recusa-da-api";
 
 type Visao = "dia" | "kanban";
 type Aberta = { tipo: "detalhes" | "concluida"; id: string } | { tipo: "nova" } | null;
@@ -128,7 +129,7 @@ export function TarefasDoFinanceiro({ hoje, agoraInicial, visaoInicial, hrefDaVi
     const r = await salvarChecklist("financeiro", o.id, proximos);
     if (!r.ok) {
       setMarcasLocais((m) => Object.fromEntries(Object.entries(m).filter(([id]) => id !== o.id)));
-      setAviso({ texto: r.erro.mensagem, erro: true });
+      setAviso({ texto: fraseDaRecusa(r.erro), erro: true });
       return;
     }
     router.refresh();
@@ -140,7 +141,7 @@ export function TarefasDoFinanceiro({ hoje, agoraInicial, visaoInicial, hrefDaVi
     setAplicando(true);
     const r = await trocarResponsavel("financeiro", selecionadas, novoResponsavel);
     setAplicando(false);
-    if (!r.ok) { setAviso({ texto: r.erro.mensagem, erro: true }); return; }
+    if (!r.ok) { setAviso({ texto: fraseDaRecusa(r.erro), erro: true }); return; }
     const nome = pessoas.find((p) => p.id === novoResponsavel)?.nome ?? "a pessoa escolhida";
     setSelecionadas([]); setSelecionando(false);
     depoisDeMudar(r.dados.tarefasAlteradas === 0 ? `${primeiroNome(nome)} já era a responsável.` : `${r.dados.tarefasAlteradas} ${r.dados.tarefasAlteradas === 1 ? "tarefa passou" : "tarefas passaram"} para ${primeiroNome(nome)}.`);
@@ -154,7 +155,7 @@ export function TarefasDoFinanceiro({ hoje, agoraInicial, visaoInicial, hrefDaVi
     setAviso(null);
     const r = await concluirEmUmClique("financeiro", o.id);
     setConcluindo((c) => c.filter((id) => id !== o.id));
-    if (!r.ok) { setAviso({ texto: r.erro.mensagem, erro: true }); return; }
+    if (!r.ok) { setAviso({ texto: fraseDaRecusa(r.erro), erro: true }); return; }
     setConcluida({ id: o.id, titulo: o.titulo, desfazendo: false });
     router.refresh();
     void recarregarSemanaAberta();
@@ -165,7 +166,7 @@ export function TarefasDoFinanceiro({ hoje, agoraInicial, visaoInicial, hrefDaVi
     setConcluida({ ...concluida, desfazendo: true });
     const r = await desfazerConclusao("financeiro", concluida.id);
     setConcluida(null);
-    if (!r.ok) { setAviso({ texto: r.erro.mensagem, erro: true }); return; }
+    if (!r.ok) { setAviso({ texto: fraseDaRecusa(r.erro), erro: true }); return; }
     depoisDeMudar(`Conclusão desfeita: ${concluida.titulo}.`);
   }
   const aberto = aberta && aberta.tipo !== "nova" ? achar(aberta.id) : null;

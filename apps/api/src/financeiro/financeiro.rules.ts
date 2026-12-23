@@ -291,6 +291,12 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
   }
 }
 
+/** O comprovante que sobe para pagar ou receber não entra na conta já liquidada: trocaria o de quem pagou. */
+export function problemaDoComprovanteDaBaixa(etapa: EtapaDeLancamento, paraBaixa: "pagamento" | "recebimento"): Recusa | null {
+  if (!estaLiquidado(etapa)) return null;
+  return { codigo: "CONFLITO_ESTADO", mensagem: `${paraBaixa === "pagamento" ? "A conta já foi paga" : "A cobrança já foi recebida"}. O comprovante não foi enviado.` };
+}
+
 /**
  * Acesso por ação. Aprovar é da Gerente do Financeiro (F2). Cancelar ou corrigir o
  * valor da saída já aprovada também, porque mexe numa aprovação dela; corrigir o valor

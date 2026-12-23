@@ -51,7 +51,7 @@ describe("PDF do Centro de custo", () => {
 
   it("a descrição longa aparece inteira e a linha cresce: a seguinte não fica por cima", async () => {
     const descricao = "Parcela 3 de 12 do contrato de gestão de energia da usina fotovoltaica do condomínio Jardim das Palmeiras";
-    const entrada = (codigo: string) => ({ id: ID, codigo, descricao, vencimento: "2037-03-20", recebidaEm: null, situacao: "a_receber" as const, valor: "600.00", recebido: "400.00", observacao: null });
+    const entrada = (codigo: string) => ({ id: ID, codigo, descricao, vencimento: "2037-03-20", recebidaEm: null, situacao: "a_receber" as const, valor: "600.00", cobrado: "1000.00", recebido: "400.00", observacao: null });
     const buffer = await pdf.render(tabelaDasEntradas({ nome: "Usina", empresa: "Plugga", cliente: null }, [entrada("CR-0001"), entrada("CR-0002")]), geradoEm);
     const documento = await getDocument({ data: new Uint8Array(buffer), useSystemFonts: false, isEvalSupported: false }).promise;
     const itens = (await (await documento.getPage(1)).getTextContent()).items.flatMap((i) => ("str" in i ? [{ texto: i.str, y: i.transform[5] as number }] : []));

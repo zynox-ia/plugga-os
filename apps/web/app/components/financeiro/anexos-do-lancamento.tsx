@@ -2,13 +2,12 @@
 
 import type { AcaoDoLancamento, Lancamento, TipoDeAnexo } from "@plugga/shared";
 
+import { formularioDoAnexo, type BaixaDoComprovante } from "../../lib/anexo-do-lancamento";
 import { lerErro, type RespostaDeEnvio } from "../../lib/clientes";
 
 /** Envia um anexo (multipart: `arquivo` e `tipo`) e devolve o lançamento atualizado. */
-export async function enviarAnexo(lancamentoId: string, tipo: TipoDeAnexo, arquivo: File): Promise<RespostaDeEnvio<Lancamento>> {
-  const formulario = new FormData();
-  formulario.set("tipo", tipo);
-  formulario.set("arquivo", arquivo);
+export async function enviarAnexo(lancamentoId: string, tipo: TipoDeAnexo, arquivo: File, baixa?: BaixaDoComprovante): Promise<RespostaDeEnvio<Lancamento>> {
+  const formulario = formularioDoAnexo(tipo, arquivo, baixa);
   try {
     const resposta = await fetch(`/api/financeiro/lancamentos/${lancamentoId}/anexos`, { method: "POST", body: formulario });
     const dados = await resposta.json().catch(() => null);

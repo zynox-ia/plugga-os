@@ -20,6 +20,7 @@ import { criarTarefa } from "../../tarefas/envios";
 import { CampoDeData } from "../../ui/campo-de-data";
 import { CampoDeCategoria } from "./campo-de-categoria";
 import estilos from "./nova-tarefa-modal.module.css";
+import { recusaDaApi } from "../../../lib/recusa-da-api";
 
 const SEM = "sem";
 /** De segunda a sexta (feriado conta como dia útil; o contrato aceita 0 a 6, a tela oferece os dias úteis). */
@@ -146,8 +147,9 @@ export function NovaTarefaModal({ opcoes, hoje, aoCancelar, aoCriar }: {
     const resposta = await criarTarefa("financeiro", corpo);
     setEnviando(false);
     if (resposta.ok) { aoCriar(resposta.dados); return; }
-    setErros((x) => ({ ...x, ...resposta.erro.porCampo }));
-    setFalha(resposta.erro.mensagem);
+    const recusa = recusaDaApi(resposta.erro, ["titulo", "responsavelId", "substitutoId", "empresa", campoDeData, ...(recorrente ? ["diaDoMes", "dias"] : [])]);
+    setErros((x) => ({ ...x, ...recusa.porCampo }));
+    setFalha(recusa.geral ?? "Confira os campos destacados.");
   }
 
   return <ModalPadrao titulo="Nova tarefa" subtitulo="Aparece na Visão geral no dia certo" icone={ListTodo} larguraDoModal={608} larguraNoMobile={358} aoFechar={aoCancelar} saidaAnimada={false} onSubmit={criar}

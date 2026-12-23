@@ -691,6 +691,14 @@
   color: var(--dash-muted);
 }
 
+/* Com o recorte das decisões no canto, a legenda não passa da aba que sobra à esquerda: os itens descem um sob o outro. */
+.dashboard .heroVisual[data-recorte="true"] .opLegend {
+  top: 16px;
+  max-width: calc(100% - 328px);
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
 .dashboard .opSemana {
   display: none;
 }

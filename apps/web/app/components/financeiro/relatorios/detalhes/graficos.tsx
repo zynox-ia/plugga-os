@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import {
-  arcosDoMeioCirculo, distribuirPercentuais, geometriaDoFluxo, indiceDoMaior, percentualTexto, reaisComCentavos, reaisInteiros, valorCurto,
-  type BlocoDoFluxo, type ColunaDaSerie, type FluxoDoDinheiro, type ParteDoGrafico, type PontoDaSerie, type TomDoNo,
+  apoioDoNo, arcosDoMeioCirculo, distribuirPercentuais, geometriaDoFluxo, indiceDoMaior, percentualTexto, reaisComCentavos, reaisInteiros, valorCurto,
+  type BlocoDoFluxo, type NoDoFluxo, type ColunaDaSerie, type FluxoDoDinheiro, type ParteDoGrafico, type PontoDaSerie, type TomDoNo,
 } from "./dados-do-relatorio";
 import estilos from "./graficos.module.css";
 
@@ -38,37 +38,14 @@ export function useLargura<T extends HTMLElement>() {
 
 // ---------------------------------------------------------------- o fluxo do dinheiro (Sankey)
 
-type Rotulo = { chave: string; texto: string; apoio: string; y: number; bloco: BlocoDoFluxo };
-
-/** A altura que o rótulo ocupa: o nome (19 px por linha) e o apoio (16 px por linha), estimando as quebras pela largura disponível. */
-function alturaDoRotulo(texto: string, apoio: string, larguraMaxima: number): number {
+/** A altura que o rótulo ocupa: o nome (até 2 linhas) e o apoio, estimando as quebras pela largura disponível. */
+function alturaDoRotulo(no: NoDoFluxo, apoio: string, larguraMaxima: number, umaLinha: boolean, compacto: boolean): number {
   const linhas = (caracteres: number, larguraDoCaractere: number) => Math.max(1, Math.ceil((caracteres * larguraDoCaractere) / larguraMaxima));
-  return linhas(texto.length, 7.8) * 19 + linhas(apoio.length, 6.2) * 16 + 2;
+  const doNome = no.tom === "sobra" && !compacto ? 22 : compacto ? 17 : 19;
+  const linhasDoNome = umaLinha || compacto ? 1 : Math.min(2, linhas(no.rotulo.length, no.tom === "sobra" ? 9.4 : 8.2));
+  // No computador o apoio não quebra; no celular, pode.
+  return linhasDoNome * doNome + 2 + (compacto ? linhas(apoio.length, 6.2) * 15 : 16);
 }
-
-/** Dois rótulos nunca se sobrepõem: cada um desce o mínimo para ficar abaixo do anterior; se passar do quadro, o conjunto sobe. */
-function acomodarRotulos(blocos: readonly BlocoDoFluxo[], apoio: (b: BlocoDoFluxo) => string, altura: number, larguraMaxima: number): Rotulo[] {
-  let limite = -Infinity;
-  const lista = blocos.map((bloco) => {
-    const texto = apoio(bloco);
-    const alturaDoTexto = alturaDoRotulo(bloco.no.rotulo, texto, larguraMaxima);
-    const centro = bloco.y + bloco.altura / 2;
-    const y = Math.max(centro - alturaDoTexto / 2, limite);
-    limite = y + alturaDoTexto + 2;
-    return { chave: bloco.no.chave, texto: bloco.no.rotulo, apoio: texto, y, bloco };
-  });
-  const excesso = limite - 2 - altura;
-  return excesso > 0 ? lista.map((r) => ({ ...r, y: Math.max(0, r.y - excesso) })) : lista;
-}
-
-const apoioDoNo = (b: BlocoDoFluxo): string => {
-  const { no } = b;
-  const valor = reaisInteiros(no.valor);
-  // Como no 07D: inteiro à esquerda (52%), uma casa à direita (31,8%).
-  if (no.tom === "sobra") return `${valor} · ${percentualTexto(no.valor, no.base, 1)} das entradas`;
-  if (no.tom === "falta") return `${valor} · ${percentualTexto(no.valor, no.base)} das saídas`;
-  return `${valor} · ${percentualTexto(no.valor, no.base, no.tom === "saida" ? 1 : 0)}`;
-};
 
 /**
  * "De onde veio → Para onde foi" (Figma 07D): as entradas à esquerda, as saídas e a sobra à direita, ligadas pela barra do meio.
@@ -79,17 +56,29 @@ export function FluxoDoDinheiroGrafico({ fluxo, altura: alturaPedida }: { fluxo:
   const compacto = largura > 0 && largura < 640;
   const medido = largura || 944;
   const altura = alturaPedida ?? (compacto ? 360 : 330);
-  const geometria = geometriaDoFluxo(fluxo, compacto
-    ? { largura: medido, altura, margemEsquerda: 0, margemDireita: 0, larguraDoNo: 8, larguraDoCentro: 10 }
-    : { largura: medido, altura, margemEsquerda: Math.round(medido * 0.2225), margemDireita: Math.round(medido * 0.2436) });
   const larguraDoRotulo = compacto ? Math.max(80, medido / 2 - 30) : 210;
-  const esquerda = acomodarRotulos(geometria.origens, apoioDoNo, altura, larguraDoRotulo);
-  const direita = acomodarRotulos(geometria.destinos, apoioDoNo, altura, compacto ? larguraDoRotulo : 230);
+  const larguraDaDireita = compacto ? larguraDoRotulo : 230;
+  const alturas = (nos: readonly NoDoFluxo[], maxima: number, umaLinha: boolean) => nos.map((no) => alturaDoRotulo(no, apoioDoNo(no), maxima, umaLinha, compacto));
+  // Muitas fatias com nomes longos não cabem em duas linhas: então os nomes ficam numa só, com reticências, e o vão diminui.
+  const cabe = (minimos: readonly number[]) => minimos.reduce((t, m) => t + m, 0) + 6 * Math.max(0, minimos.length - 1) <= altura;
+  const umaLinha = !cabe(alturas(fluxo.origens, larguraDoRotulo, false)) || !cabe(alturas(fluxo.destinos, larguraDaDireita, false));
+  const geometria = geometriaDoFluxo(fluxo, {
+    ...(compacto
+      ? { largura: medido, altura, margemEsquerda: 0, margemDireita: 0, larguraDoNo: 8, larguraDoCentro: 10 }
+      : { largura: medido, altura, margemEsquerda: Math.round(medido * 0.2225), margemDireita: Math.round(medido * 0.2436) }),
+    ...(umaLinha ? { espacoEsquerdo: 6, espacoDireito: 6 } : {}),
+    minimosEsquerdos: alturas(fluxo.origens, larguraDoRotulo, umaLinha),
+    minimosDireitos: alturas(fluxo.destinos, larguraDaDireita, umaLinha),
+  });
+  // O rótulo vai no centro da barra dele.
+  const rotular = (blocos: readonly BlocoDoFluxo[]) => blocos.map((bloco) => ({ chave: bloco.no.chave, texto: bloco.no.rotulo, apoio: apoioDoNo(bloco.no), y: bloco.y + bloco.altura / 2, bloco }));
+  const esquerda = rotular(geometria.origens);
+  const direita = rotular(geometria.destinos);
   const { opcoes } = geometria;
   const descricao = `Fluxo do dinheiro. De onde veio: ${fluxo.origens.map((n) => `${n.rotulo} ${reaisInteiros(n.valor)}`).join(", ")}. Para onde foi: ${fluxo.destinos.map((n) => `${n.rotulo} ${reaisInteiros(n.valor)}`).join(", ")}.`;
   const indiceDe = (b: BlocoDoFluxo, lista: readonly BlocoDoFluxo[]) => lista.findIndex((x) => x.no.chave === b.no.chave);
 
-  return <div ref={ref} className={estilos.fluxo} data-compacto={compacto ? "true" : undefined} style={{ height: altura }}>
+  return <div ref={ref} className={estilos.fluxo} data-compacto={compacto ? "true" : undefined} data-uma-linha={umaLinha ? "true" : undefined} style={{ height: altura }}>
     <svg width={medido} height={altura} viewBox={`0 0 ${medido} ${altura}`} role="img" aria-label={descricao}>
       {geometria.fitas.map((fita) => <path key={fita.chave} d={fita.d} fill={corDaFita(fita.tom, fita.indice).cor} fillOpacity={corDaFita(fita.tom, fita.indice).opacidade} />)}
       {[...geometria.origens, ...geometria.destinos].map((b) => {
@@ -101,11 +90,11 @@ export function FluxoDoDinheiroGrafico({ fluxo, altura: alturaPedida }: { fluxo:
     </svg>
     {esquerda.map((r) => <div key={`e-${r.chave}`} className={estilos.rotuloEsquerdo} data-tom={r.bloco.no.tom} aria-hidden="true"
       style={{ top: r.y, ...(compacto ? { left: r.bloco.x + opcoes.larguraDoNo + 8 } : { right: medido - r.bloco.x + 16 }) } as CSSProperties}>
-      <strong>{r.texto}</strong><span>{r.apoio}</span>
+      <strong title={r.texto}>{r.texto}</strong><span>{r.apoio}</span>
     </div>)}
     {direita.map((r) => <div key={`d-${r.chave}`} className={estilos.rotuloDireito} data-tom={r.bloco.no.tom} aria-hidden="true"
       style={{ top: r.y, ...(compacto ? { right: medido - r.bloco.x + 8 } : { left: r.bloco.x + opcoes.larguraDoNo + 20 }) } as CSSProperties}>
-      <strong>{r.texto}</strong><span>{r.apoio}</span>
+      <strong title={r.texto}>{r.texto}</strong><span>{r.apoio}</span>
     </div>)}
   </div>;
 }

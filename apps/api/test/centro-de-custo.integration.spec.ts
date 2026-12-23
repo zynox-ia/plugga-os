@@ -359,6 +359,7 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
     }
     const f = (await ficha(ids.p1)).projeto;
     expect(f.entradas.map((e) => [e.situacao, e.valor]).sort()).toEqual([["a_receber", "500.00"], ["cancelada", "9999.00"], ["recebida", "900.00"]]);
+    expect(f.entradas.map((e) => e.cobrado).sort()).toEqual(["1000.00", "500.00", "9999.00"]);
     const recebida = f.entradas.find((e) => e.situacao === "recebida")!;
     expect(recebida).toMatchObject({ codigo: codigos.entrada, recebidaEm: "2037-03-28", vencimento: "2037-03-20" });
     expect(f.saidas.map((s) => [s.situacao, s.valor]).sort()).toEqual([["a_pagar", "150.00"], ["a_pagar", "200.00"], ["cancelada", "777.00"], ["paga", "300.00"], ["paga", "50.25"]]);

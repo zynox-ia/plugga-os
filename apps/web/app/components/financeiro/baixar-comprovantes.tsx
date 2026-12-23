@@ -11,6 +11,7 @@ import { FiltroDePeriodo, type EscolhaDePeriodo } from "../filtro-de-periodo";
 import { CampoDeMenu } from "../suprimentos/menu-com-busca";
 import { Alert, Button, Dialog } from "../ui";
 import styles from "./ficha.module.css";
+import { fraseDaRecusa } from "../../lib/recusa-da-api";
 
 /**
  * "Baixar comprovantes" (PLU-337): os comprovantes atuais do mês num .zip, com o
@@ -33,7 +34,7 @@ export function BaixarComprovantes({ empresaInicial, alcance, aoFechar }: { empr
     setBaixando(true); setErro(null);
     try {
       const resposta = await fetch(hrefDoZip({ empresa: empresa || null, de: periodo.de, ate: periodo.ate, tipo }));
-      if (!resposta.ok) { setErro(lerErro(await resposta.json().catch(() => null), "Não foi possível montar o .zip. Tente de novo.").mensagem); return; }
+      if (!resposta.ok) { setErro(fraseDaRecusa(lerErro(await resposta.json().catch(() => null), "Não foi possível montar o .zip. Tente de novo."))); return; }
       const nome = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(resposta.headers.get("content-disposition") ?? "")?.[1];
       const url = URL.createObjectURL(await resposta.blob());
       const link = document.createElement("a");

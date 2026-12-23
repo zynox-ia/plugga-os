@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  centavosDoDecimal, type FormatoDaPagina, type ItemPendente, type LadoPendente, type LancamentoDoCompleto, type PaginaDaCapa, type PaginaDasPendencias, type PaginaDoLado,
+  centavosDoDecimal, nomeDaFatia, type FormatoDaPagina, type ItemPendente, type LadoPendente, type LancamentoDoCompleto, type PaginaDaCapa, type PaginaDasPendencias, type PaginaDoLado,
   type PaginaDoRelatorioCompleto, type PaginaDoResumo, type PaginaDosLancamentos, type ParteDoFluxo,
 } from "@plugga/shared";
 import { ArrowDown, ArrowUp, Building2, CalendarDays, Clock, User } from "lucide-react";
@@ -127,7 +127,7 @@ function Resumo({ pagina, contexto }: { pagina: PaginaDoResumo; contexto: Contex
       <div className={estilos.titulosDoFluxo}><h3>De onde veio</h3><h3>Para onde foi</h3></div>
       <FluxoDoDinheiroGrafico fluxo={fluxo} altura={contexto.formato === "a4" ? 420 : 330} />
     </section> : <section className={estilos.cartao}>
-      <h3>Por {pagina.agrupamento === "categorias" ? "categoria" : "grupo"}</h3>
+      <h3>Por {nomeDaFatia(pagina.agrupamento)}</h3>
       <ListaDePartes partes={partes} total={totalDasPartes} cores={pagina.entradas !== null ? CORES_DAS_ENTRADAS : CORES_DAS_SAIDAS} />
     </section>}
     <Rodape contexto={contexto} />

@@ -175,7 +175,7 @@ export class FinanceiroController {
     @UploadedFile() arquivo: Express.Multer.File | undefined,
     @CurrentPrincipal() principal: AuthPrincipal,
   ): Promise<Lancamento> {
-    return this.financeiro.enviarAnexo(id, dados.tipo, arquivo && { buffer: arquivo.buffer, nomeOriginal: arquivo.originalname }, principal);
+    return this.financeiro.enviarAnexo(id, dados.tipo, arquivo && { buffer: arquivo.buffer, nomeOriginal: arquivo.originalname }, principal, dados);
   }
 
   @Get("lancamentos/:id/anexos/:anexoId")

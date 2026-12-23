@@ -16,6 +16,7 @@ import { ICONE_DO_TIPO } from "./icones-dos-tipos";
 import estilos from "./novo-relatorio-janela.module.css";
 import { useModelosDaEquipe } from "./use-opcoes-do-relatorio";
 import { useRascunhoDoRelatorio } from "./use-rascunho-do-relatorio";
+import { fraseDaRecusa } from "../../../../lib/recusa-da-api";
 
 /** De onde o Novo relatório parte: um dos 8 tipos de fábrica, ou um relatório ou modelo salvo (a janela abre já no passo 2, preenchida). */
 export type ModeloInicial = ModeloDeRelatorio | RelatorioSalvo;
@@ -96,7 +97,7 @@ export function NovoRelatorioJanela({ aoFechar, aoConcluido, modeloInicial, rela
     let mensagem = editando ? avisoDoRelatorioSalvo(gravado.relatorio.nome) : avisoDoRelatorioGerado(gravado.relatorio.nome);
     if (salvarComoModelo && !editando) {
       const modelo = await gravarSalvo({ ...corpo, especie: "modelo" });
-      mensagem = modelo.ok ? avisoDoRelatorioEDoModelo(gravado.relatorio.nome) : avisoSoDoRelatorio(gravado.relatorio.nome, modelo.erro.mensagem);
+      mensagem = modelo.ok ? avisoDoRelatorioEDoModelo(gravado.relatorio.nome) : avisoSoDoRelatorio(gravado.relatorio.nome, fraseDaRecusa(modelo.erro));
     }
     setEnviando(false);
     aoConcluido(mensagem, gravado.relatorio.id);
