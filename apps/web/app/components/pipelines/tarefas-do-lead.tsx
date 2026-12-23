@@ -111,7 +111,7 @@ export function TarefasDoLead({ negocioId, nomeLead, controle, responsaveis, res
       }} /> : null}
       {janela.tipo === "concluir" && janela.atividade.origin === "process" && janela.atividade.ruleKey === "solar:atendimento" ? <AtendimentoInicialModal atividade={janela.atividade} negocioId={negocioId} nomeLead={nomeLead} salvando={controle.salvando} erro={controle.erro} aoAlterarRascunho={aoAlterarRascunho} aoFechar={fecharJanela} aoConcluir={async (dados) => {
         const concluida = await controle.concluir(janela.atividade, dados); if (concluida) setMensagem("Tarefa concluída."); return !!concluida;
-      }} /> : janela.tipo === "concluir" ? <ConcluirAtividadeModal atividade={janela.atividade} pessoas={responsaveis} salvando={controle.salvando} erro={controle.erro} aoAlterarRascunho={aoAlterarRascunho} aoFechar={fecharJanela} aoConcluir={async (dados) => {
+      }} /> : janela.tipo === "concluir" ? <ConcluirAtividadeModal atividade={janela.atividade} pessoas={responsaveis} podeCriar={pode.criar} salvando={controle.salvando} erro={controle.erro} aoAlterarRascunho={aoAlterarRascunho} aoFechar={fecharJanela} aoConcluir={async (dados) => {
         const concluida = await controle.concluir(janela.atividade, dados); if (concluida) setMensagem("Tarefa concluída."); return !!concluida;
       }} /> : null}
       {janela.tipo === "historico" ? <HistoricoAtividadeModal atividade={janela.atividade} pessoas={responsaveis} aoFechar={() => setJanela(null)} /> : null}

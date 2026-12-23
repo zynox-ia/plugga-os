@@ -10,8 +10,8 @@ import { AreaDeTexto, CampoDaFicha } from "./campos-da-ficha";
 import { ModalDaAtividade, RodapeDaAtividade } from "./modal-da-atividade";
 import estilos from "./atividades-do-negocio.module.css";
 
-export function ConcluirAtividadeModal({ atividade, pessoas, salvando, erro, aoConcluir, aoAlterarRascunho, aoFechar }: {
-  atividade: Activity; pessoas: PipelinePerson[]; salvando: boolean; erro: ErroDoFormulario | null;
+export function ConcluirAtividadeModal({ atividade, pessoas, podeCriar, salvando, erro, aoConcluir, aoAlterarRascunho, aoFechar }: {
+  atividade: Activity; pessoas: PipelinePerson[]; podeCriar: boolean; salvando: boolean; erro: ErroDoFormulario | null;
   aoConcluir: (dados: Omit<CompleteActivityRequest, "version" | "roundId" | "nextAction"> & { nextAction?: DadosAgendamento }) => Promise<boolean>; aoFechar: () => void;
   aoAlterarRascunho: (alterado: boolean) => void;
 }) {
@@ -39,10 +39,10 @@ export function ConcluirAtividadeModal({ atividade, pessoas, salvando, erro, aoC
     <CampoDaFicha id={`${prefixo}-resultado`} rotulo="Resultado e evidência" obrigatorio erro={erroDoResultado}>
       <AreaDeTexto id={`${prefixo}-resultado`} maxLength={2000} required disabled={salvando} value={resultado} invalido={!!erroDoResultado} onChange={(evento) => setResultado(evento.target.value)} />
     </CampoDaFicha>
-    <label className={estilos.checagem}>
+    {podeCriar ? <label className={estilos.checagem}>
       <input type="checkbox" checked={agendarProxima} disabled={salvando} onChange={(evento) => setAgendarProxima(evento.target.checked)} />
       <span>Agendar a próxima tarefa</span>
-    </label>
+    </label> : null}
     {agendarProxima ? <section className={estilos.secao} aria-label="Próxima tarefa">
       <h3>Próxima tarefa</h3>
       <CamposAgendamento dados={proxima} aoAlterar={setProxima} base={baseDaProxima} pessoas={pessoas} erros={{ ...errosProxima, ...erros }} bloqueado={salvando} />
