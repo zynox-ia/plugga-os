@@ -30,14 +30,14 @@ export function podeAtribuirLead(acesso: Acesso | undefined): boolean {
 export type PermissoesNoCrm = { criar: boolean; editar: boolean; excluir: boolean };
 
 /** O que a API aceita desta pessoa no recurso; quem só lê não recebe botão que terminaria em 403. */
-export function permissoesNoCrm(acesso: Acesso | undefined, recurso: "crm.pipelines" | "crm.propostas" = "crm.pipelines"): PermissoesNoCrm {
+export function permissoesNoCrm(acesso: Acesso | undefined, recurso: "crm.pipelines" | "crm.clientes" | "crm.propostas" = "crm.pipelines"): PermissoesNoCrm {
   return { criar: podeNoRecurso(acesso, recurso, "criar"), editar: podeNoRecurso(acesso, recurso, "editar"), excluir: podeNoRecurso(acesso, recurso, "excluir") };
 }
 
-/** A rota de atividades aceita a ação em Pipelines ou em Clientes. */
-export function permissoesNasAtividades(acesso: Acesso | undefined): Pick<PermissoesNoCrm, "criar" | "editar"> {
-  const pode = (acao: "criar" | "editar") => podeNoRecurso(acesso, "crm.pipelines", acao) || podeNoRecurso(acesso, "crm.clientes", acao);
-  return { criar: pode("criar"), editar: pode("editar") };
+/** A ação em atividade é a da tela do alvo: a de lead pede Pipelines, a de cliente pede Clientes. */
+export function permissoesNasAtividades(acesso: Acesso | undefined, alvo: "deal" | "client"): Pick<PermissoesNoCrm, "criar" | "editar"> {
+  const { criar, editar } = permissoesNoCrm(acesso, alvo === "deal" ? "crm.pipelines" : "crm.clientes");
+  return { criar, editar };
 }
 
 const DIA_MS = 86_400_000;

@@ -93,7 +93,7 @@ export function PipelinesView({
   const podeVerClientes = alcancaTela(usuario?.acesso, "crm.clientes");
   const podeAtribuir = podeAtribuirLead(usuario?.acesso);
   const pode = permissoesNoCrm(usuario?.acesso);
-  const atividades = permissoesNasAtividades(usuario?.acesso);
+  const atividades = permissoesNasAtividades(usuario?.acesso, "deal");
   const celular = useCelular();
   const [busca, setBusca] = useState("");
   const [filtrando, setFiltrando] = useState(false);

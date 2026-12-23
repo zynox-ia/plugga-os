@@ -13,8 +13,8 @@ import estilos from "./modal-de-atividade.module.css";
  * 10I · Negócios parados. "Criar atividades" agenda um próximo passo para cada um, no próximo dia útil,
  * para o dono do negócio. O pedido (requestId e horário) nasce com o pop-up: repetir o clique não duplica.
  */
-export function NegociosParadosPopup({ negocios, carregando, erroDeCarga, salvando, erro, aoCriar, aoVoltar }: {
-  negocios: readonly NegocioParado[]; carregando: boolean; erroDeCarga: string | null; salvando: boolean; erro: ErroDoFormulario | null;
+export function NegociosParadosPopup({ podeCriar, negocios, carregando, erroDeCarga, salvando, erro, aoCriar, aoVoltar }: {
+  podeCriar: boolean; negocios: readonly NegocioParado[]; carregando: boolean; erroDeCarga: string | null; salvando: boolean; erro: ErroDoFormulario | null;
   aoCriar: (dados: CreateActivitiesBatchRequest) => Promise<boolean>; aoVoltar: () => void;
 }) {
   const [pedido] = useState(() => ({ requestId: crypto.randomUUID(), ...proximoDiaUtil(new Date()) }));
@@ -25,7 +25,7 @@ export function NegociosParadosPopup({ negocios, carregando, erroDeCarga, salvan
   return (
     <PopupDeConfirmacao tom="aviso" icone={Clock} titulo={carregando || erroDeCarga ? "Negócios parados" : `${negocios.length} ${negocios.length === 1 ? "negócio parado" : "negócios parados"}`}
       mensagem={<>Sem atividade há mais de 7 dias.<br />Agende um próximo passo para cada um.</>}
-      rotuloDaAcao={salvando ? "Criando…" : "Criar atividades"} iconeDaAcao={Plus} acaoDesabilitada={salvando || negocios.length === 0}
+      rotuloDaAcao={salvando ? "Criando…" : "Criar atividades"} iconeDaAcao={Plus} acaoDesabilitada={!podeCriar || salvando || negocios.length === 0}
       aoConfirmar={() => void criar()} aoVoltar={() => { if (!salvando) aoVoltar(); }}>
       {carregando ? <p className={estilos.semDadosNoPopup} role="status">Carregando negócios parados…</p> : erroDeCarga ? <p className={estilos.erroDoPopup} role="alert">{erroDeCarga}</p> : (
         <ul className={estilos.parados} aria-label="Negócios parados" style={{ margin: 0, padding: "12px 14px", listStyle: "none" }}>

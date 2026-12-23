@@ -13,6 +13,8 @@ export type AcoesDaAtividade = {
   aoEditar: (atividade: Activity) => void;
   aoReagendar: (atividade: Activity) => void;
   aoConcluir: (atividade: Activity) => void;
+  /** A permissão é a da tela do alvo: sem ela, a atividade só se vê. */
+  podeEditar: (atividade: Activity) => boolean;
 };
 
 /** Se a atividade ainda aceita reagendar e concluir (aberta; a do processo tem o prazo fixado por ele). */
@@ -37,6 +39,7 @@ export function MenuDaAtividade({ atividade, acoes, classe }: { atividade: Activ
           <button type="button" className={estilos.menuItem} onClick={escolher(acoes.aoVer)}>
             <Eye size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />Ver detalhes
           </button>
+          {acoes.podeEditar(atividade) ? <>
           <button type="button" className={estilos.menuItem} disabled={!podeConcluir(atividade)} onClick={escolher(acoes.aoEditar)}>
             <Pencil size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />Editar
           </button>
@@ -47,6 +50,7 @@ export function MenuDaAtividade({ atividade, acoes, classe }: { atividade: Activ
           <button type="button" className={estilos.menuItem} disabled={!podeConcluir(atividade)} onClick={escolher(acoes.aoConcluir)}>
             <CircleCheck size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />Concluir
           </button>
+          </> : null}
         </PopoverContent>
       ) : null}
     </Popover>

@@ -16,8 +16,17 @@ test("quem só lê não cria, edita nem exclui no CRM; os demais níveis seguem 
   assert.deepEqual(permissoesNoCrm({ plataforma: "admin", departamentos: [] }), { criar: true, editar: true, excluir: true });
   assert.deepEqual(permissoesNoCrm(undefined), { criar: false, editar: false, excluir: false });
   assert.deepEqual(permissoesNoCrm(crm("leitura"), "crm.propostas"), { criar: false, editar: false, excluir: false });
-  assert.deepEqual(permissoesNasAtividades(crm("leitura")), { criar: false, editar: false });
-  assert.deepEqual(permissoesNasAtividades(crm("membro")), { criar: true, editar: true });
+  assert.deepEqual(permissoesNasAtividades(crm("leitura"), "deal"), { criar: false, editar: false });
+  assert.deepEqual(permissoesNasAtividades(crm("membro"), "deal"), { criar: true, editar: true });
+});
+
+test("atividade pede a permissão da tela do alvo, não a de qualquer uma das duas", () => {
+  const soClientes: Acesso = { plataforma: null, departamentos: [{ departamento: "crm", nivel: "membro", permissoes: { "crm.pipelines": [] } }] };
+  assert.deepEqual(permissoesNasAtividades(soClientes, "deal"), { criar: false, editar: false });
+  assert.deepEqual(permissoesNasAtividades(soClientes, "client"), { criar: true, editar: true });
+  assert.match(fonte("atividades/atividades-view.tsx"), /permissoesNasAtividades\(usuario\?\.acesso, atividade\.target\.kind\)/);
+  assert.match(fonte("atividades/menu-da-atividade.tsx"), /acoes\.podeEditar\(atividade\)/);
+  assert.match(fonte("atividades/lista-de-atividades.tsx"), /acoes\.podeEditar\(atividade\)/);
 });
 
 test("as telas do lead perguntam o nível antes de oferecer escrita", () => {

@@ -23,6 +23,8 @@ import { SeletorDeResponsavel, type OpcaoDeResponsavel } from "./seletor-de-resp
 import { useAgendaDeAtividades } from "./use-agenda-de-atividades";
 import { useNegociosParados } from "./use-negocios-parados";
 import { EntradaDeTela } from "../entrada";
+import { permissoesNasAtividades } from "../../lib/negocios";
+import { useSessionUser } from "../../lib/use-session-user";
 
 export type NegocioDaAgenda = { id: string; titulo: string; pipelineId: string; etapa: string; responsavel: string; criadoEm: string; aberto: boolean };
 
@@ -68,6 +70,8 @@ export function AtividadesView({ negocios, clientes, pessoas, visaoInicial, abri
   abrirInicial?: "filtros" | "parados" | null;
 }) {
   const controle = useAgendaDeAtividades();
+  const { usuario } = useSessionUser();
+  const podeEditar = (atividade: Activity) => permissoesNasAtividades(usuario?.acesso, atividade.target.kind).editar;
   const [filtros, setFiltros] = useState<FiltrosDaAgenda>({ ...FILTROS_INICIAIS, segmento: visaoInicial === "calendario" ? "proximas" : "todas" });
   const [pagina, setPagina] = useState(1);
   const [agora, setAgora] = useState(() => new Date());
@@ -112,6 +116,7 @@ export function AtividadesView({ negocios, clientes, pessoas, visaoInicial, abri
     acoes: {
       aoVer: (atividade) => abrir("detalhes", atividade), aoEditar: (atividade) => abrir("editar", atividade),
       aoReagendar: (atividade) => abrir("reagendar", atividade), aoConcluir: (atividade) => abrir("concluir", atividade),
+      podeEditar,
     },
   };
   // A atividade aberta no modal vem sempre da lista atual: depois de salvar, o modal já mostra a nova versão.
@@ -195,14 +200,14 @@ export function AtividadesView({ negocios, clientes, pessoas, visaoInicial, abri
 
       {filtrando ? <FiltrosDeAtividadesModal filtros={filtros} responsaveis={opcoesDeResponsavel} aoAplicar={alterarFiltros} aoFechar={() => setFiltrando(false)} /> : null}
       {aberta && dialogo?.tipo === "detalhes" ? (
-        <DetalhesDaAtividadeModal atividade={aberta} agora={agora} nomeDoAlvo={nomeDoAlvo(aberta)} hrefDoNegocio={hrefDoNegocio(aberta)} nomeDaPessoa={nomeOpcional}
+        <DetalhesDaAtividadeModal atividade={aberta} podeEditar={podeEditar(aberta)} agora={agora} nomeDoAlvo={nomeDoAlvo(aberta)} hrefDoNegocio={hrefDoNegocio(aberta)} nomeDaPessoa={nomeOpcional}
           carregarHistorico={controle.historico} aoReagendar={() => abrir("reagendar", aberta)} aoConcluir={() => abrir("concluir", aberta)} aoCancelar={() => abrir("cancelar", aberta)} aoFechar={fecharDialogo} />
       ) : null}
       {aberta && dialogo?.tipo === "cancelar" ? (
         <CancelarAtividadePopup atividade={aberta} nomeDoAlvo={nomeDoAlvo(aberta)} nomeDoResponsavel={nomeDaPessoa(aberta.currentRound.ownerId)} agora={agora} salvando={controle.salvando} erro={controle.erro}
           aoCancelar={async () => (await controle.cancelar(aberta)) !== null} aoVoltar={fecharDialogo} />
       ) : null}
-      {vendoParados ? <NegociosParadosPopup negocios={parados.negocios} carregando={parados.carregando} erroDeCarga={parados.erro} salvando={controle.salvando} erro={controle.erro}
+      {vendoParados ? <NegociosParadosPopup podeCriar={permissoesNasAtividades(usuario?.acesso, "deal").criar} negocios={parados.negocios} carregando={parados.carregando} erroDeCarga={parados.erro} salvando={controle.salvando} erro={controle.erro}
         aoCriar={async (dados) => (await controle.criarEmLote(dados)) !== null} aoVoltar={() => { controle.limparErro(); setVendoParados(false); }} /> : null}
       {aberta && dialogo?.tipo === "editar" ? (
         <EditarAtividadeModal atividade={aberta} nomeDoAlvo={nomeDoAlvo(aberta)} pessoas={pessoasDoModal} nomeDe={nomeDaPessoa} salvando={controle.salvando} erro={controle.erro}

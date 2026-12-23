@@ -2,12 +2,13 @@ import { createHash, randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import {
-  activityHistoryResponseSchema, alcancaTela, completeActivityResponseSchema, createActivitiesBatchResponseSchema, listActivitiesResponseSchema, listStalledDealsResponseSchema,
+  activityHistoryResponseSchema, alcancaTela, completeActivityResponseSchema, podeNoRecurso, createActivitiesBatchResponseSchema, listActivitiesResponseSchema, listStalledDealsResponseSchema,
   type Activity, type ActivityTarget, type CompleteActivityRequest, type CancelActivityRequest, type CompleteActivityResponse,
   type CreateActivitiesBatchRequest, type CreateActivityRequest, type ListActivitiesQuery, type ListActivityHistoryQuery, type ListStalledDealsQuery, type UpdateActivityRequest,
 } from "@plugga/shared";
 import { AcessoNegado, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
 import type { AuthPrincipal } from "../core/auth/auth.types";
+import { SEM_PERMISSAO } from "../core/auth/acesso.guard";
 import { exigeAtribuicaoPermitida, gerenciaRegistros } from "../core/auth/escopo-registros";
 import { mapAcesso } from "../core/auth/user-access.mapper";
 import { PrismaService } from "../prisma/prisma.service";
@@ -224,12 +225,14 @@ export class PrismaAtividadesRepository extends AtividadesRepository {
     return { ...principal, acesso: mapAcesso(user) };
   }
 
-  private async authorizeTarget(tx: Prisma.TransactionClient, value: ActivityTarget, principal: AuthPrincipal, lock = false): Promise<void> {
+  /** Sem a tela do alvo é 404; com `acao` (escrita), a permissão é a dessa tela, não a de qualquer outra da rota (403). */
+  private async authorizeTarget(tx: Prisma.TransactionClient, value: ActivityTarget, principal: AuthPrincipal, acao?: "criar" | "editar"): Promise<void> {
     if (!alcancaTela(principal.acesso, screen(value))) throw notFound();
     const rows = value.kind === "deal"
-      ? await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM public.deals WHERE id = ${value.dealId}::uuid ${lock ? Prisma.sql`FOR UPDATE` : Prisma.empty}`)
-      : await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM public.clients WHERE id = ${value.clientId}::uuid ${lock ? Prisma.sql`FOR UPDATE` : Prisma.empty}`);
+      ? await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM public.deals WHERE id = ${value.dealId}::uuid ${acao ? Prisma.sql`FOR UPDATE` : Prisma.empty}`)
+      : await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM public.clients WHERE id = ${value.clientId}::uuid ${acao ? Prisma.sql`FOR UPDATE` : Prisma.empty}`);
     if (!rows.length) throw notFound();
+    if (acao && !podeNoRecurso(principal.acesso, screen(value), acao)) throw new AcessoNegado(SEM_PERMISSAO);
   }
 
   private async authorizeOwner(tx: Prisma.TransactionClient, ownerId: string, value: ActivityTarget, principal: AuthPrincipal): Promise<void> {
@@ -245,7 +248,7 @@ export class PrismaAtividadesRepository extends AtividadesRepository {
   private async lock(tx: Prisma.TransactionClient, id: string, principal: AuthPrincipal): Promise<Row> {
     const initial = await tx.activity.findUnique({ where: { id } });
     if (!initial) throw notFound();
-    await this.authorizeTarget(tx, target(initial), principal, true);
+    await this.authorizeTarget(tx, target(initial), principal, "editar");
     await tx.$queryRaw`SELECT id FROM public.activities WHERE id = ${id}::uuid FOR UPDATE`;
     const row = await tx.activity.findUnique({ where: { id }, include: INCLUDE_ATIVIDADE });
     if (!row) throw notFound();
@@ -258,7 +261,7 @@ export class PrismaAtividadesRepository extends AtividadesRepository {
   }
 
   private async createWithin(tx: Prisma.TransactionClient, input: CreateActivityRequest, principal: AuthPrincipal, now: Date): Promise<Activity> {
-    await this.authorizeTarget(tx, input.target, principal, true);
+    await this.authorizeTarget(tx, input.target, principal, "criar");
     const who = actor(principal);
     const hash = createHash("sha256").update(JSON.stringify(input)).digest("hex");
     // Serializa uma intenção sem depender de TTL nem abortar o tx com P2002.

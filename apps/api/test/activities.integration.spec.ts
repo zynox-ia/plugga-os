@@ -39,9 +39,9 @@ describe.skipIf(process.env.RUN_ACTIVITIES_INTEGRATION_TESTS !== "true")("ativid
   let member: AuthPrincipal; let manager: AuthPrincipal; let outsider: AuthPrincipal; let clientOnly: AuthPrincipal;
   let dealId: string; let otherDealId: string; let clientId: string; let pipelineId: string;
   const as = <T>(actor: AuthPrincipal, fn: () => Promise<T>) => contextoBanco.run({ sessionHash: users.find((u) => u.principal.id === actor.id)!.sessionHash }, fn);
-  async function person(level: "membro" | "gerente", screens: string[]) {
+  async function person(level: "membro" | "gerente", screens: string[], permissoes?: Record<string, string[]>) {
     const user = await db.user.create({ data: { name: `${prefix} pessoa`, email: `${prefix}-${users.length}@teste.local`,
-      departamentos: { create: { departamento: "crm", nivel: level, telas: screens } } } });
+      departamentos: { create: { departamento: "crm", nivel: level, telas: screens, ...(permissoes ? { permissoes } : {}) } } } });
     const principal: AuthPrincipal = { id: user.id, kind: "user", acesso: { plataforma: null, departamentos: [] } };
     const sessionHash = randomBytes(32).toString("hex");
     await db.session.create({ data: { userId: user.id, tokenHash: sessionHash, expiresAt: new Date(Date.now() + 3_600_000), absoluteExpiresAt: new Date(Date.now() + 7_200_000) } });
@@ -267,6 +267,36 @@ describe.skipIf(process.env.RUN_ACTIVITIES_INTEGRATION_TESTS !== "true")("ativid
       history: await tx.activityChange.findMany({ where: { activityId: a.id } }), evidence: await tx.activityRoundEvidence.findMany({ where: { roundId: a.currentRound.id } }),
     })));
     expect(Object.values(invisible).every((rows) => rows.length === 0)).toBe(true);
+  });
+
+  it("cada escrita pede a ação na tela do alvo, não em qualquer uma das duas", async () => {
+    const duas = ["crm.pipelines", "crm.clientes"];
+    const soClientes = await person("membro", duas, { "crm.pipelines": [] });
+    const soLeads = await person("membro", duas, { "crm.clientes": [] });
+    const editaLeads = await person("membro", duas, { "crm.pipelines": ["editar"] });
+    const meu = (quem: AuthPrincipal, target: ActivityTarget) => ({ ...input(target), ownerId: quem.id });
+    const lead: ActivityTarget = { kind: "deal", dealId };
+    const cliente: ActivityTarget = { kind: "client", clientId };
+    for (const [quem, recusado, aceito, dono] of [[soClientes, lead, cliente, member], [soLeads, cliente, lead, clientOnly]] as const) {
+      const alheia = await as(dono, () => repo.create(meu(dono, recusado), dono));
+      await expect(as(quem, () => repo.create(meu(quem, recusado), quem))).rejects.toBeInstanceOf(AcessoNegado);
+      await expect(as(quem, () => repo.update(alheia.id, { version: alheia.version, status: "doing" }, quem))).rejects.toBeInstanceOf(AcessoNegado);
+      await expect(as(quem, () => repo.complete(alheia.id, done(alheia), quem))).rejects.toBeInstanceOf(AcessoNegado);
+      await expect(as(quem, () => repo.cancel(alheia.id, cancelActivityRequestSchema.parse({ version: alheia.version, roundId: alheia.currentRound.id, reason: "sem permissão" }), quem))).rejects.toBeInstanceOf(AcessoNegado);
+      // Ler continua valendo, e nada mudou.
+      expect((await as(quem, () => repo.get(alheia.id, quem))).version).toBe(alheia.version);
+      expect((await as(quem, () => repo.create(meu(quem, aceito), quem))).target).toEqual(aceito);
+    }
+    const { requestId, ownerId: _dono, target: _alvo, ...conteudo } = input();
+    await expect(as(soClientes, () => repo.createBatch(createActivitiesBatchRequestSchema.parse({ ...conteudo, requestId, dealIds: [dealId] }), soClientes))).rejects.toBeInstanceOf(AcessoNegado);
+    // Concluir pede "editar"; agendar a próxima ação junto é criar.
+    const a = await create();
+    const comProxima = completeActivityRequestSchema.parse({ ...done(a), nextAction: { type: "task", title: `${prefix} Próxima`, ...schedule(), ownerId: editaLeads.id } });
+    await expect(as(editaLeads, () => repo.complete(a.id, comProxima, editaLeads))).rejects.toBeInstanceOf(AcessoNegado);
+    expect((await as(editaLeads, () => repo.complete(a.id, done(a), editaLeads))).activity.currentRound.status).toBe("done");
+    // Quem não vê a tela do alvo continua sem saber que a atividade existe.
+    const escondida = await create();
+    await expect(as(clientOnly, () => repo.update(escondida.id, { version: escondida.version, status: "doing" }, clientOnly))).rejects.toBeInstanceOf(NaoEncontrado);
   });
 
   it("alvo Client respeita sua tela, sem acesso a Deal ou criação de cadastro", async () => {

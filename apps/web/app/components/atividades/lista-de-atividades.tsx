@@ -62,12 +62,14 @@ function LinhaDaAtividade({ atividade, contexto }: { atividade: Activity; contex
         <button type="button" className={estilos.botaoDeIcone} aria-label={`Ver detalhes de ${atividade.title}`} onClick={() => acoes.aoVer(atividade)}>
           <Eye size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
         </button>
+        {acoes.podeEditar(atividade) ? <>
         <button type="button" className={estilos.botaoDeIcone} aria-label={`Reagendar ${atividade.title}`} disabled={!podeReagendar(atividade)} onClick={() => acoes.aoReagendar(atividade)}>
           <CalendarDays size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
         </button>
         <button type="button" className={`${estilos.botaoDeIcone} ${estilos.botaoConcluir}`} aria-label={`Concluir ${atividade.title}`} disabled={!podeConcluir(atividade)} onClick={() => acoes.aoConcluir(atividade)}>
           <CircleCheck size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
         </button>
+        </> : null}
       </div>
     </div>
   );

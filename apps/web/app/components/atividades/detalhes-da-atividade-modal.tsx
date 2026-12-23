@@ -16,8 +16,8 @@ import { podeCancelar, podeConcluir, podeReagendar } from "./menu-da-atividade";
 import { ICONE_DO_TIPO, SeloDeEstado } from "./pecas";
 
 /** 10D · Detalhes da atividade: negócio, responsável, local (com "Ver no mapa"), observações e histórico. Lembrete aparece com "—": a API não o guarda. */
-export function DetalhesDaAtividadeModal({ atividade, agora, nomeDoAlvo, hrefDoNegocio, nomeDaPessoa, carregarHistorico, aoReagendar, aoConcluir, aoCancelar, aoFechar }: {
-  atividade: Activity; agora: Date; nomeDoAlvo: string; hrefDoNegocio: string | null; nomeDaPessoa: (id: string | null) => string;
+export function DetalhesDaAtividadeModal({ atividade, podeEditar, agora, nomeDoAlvo, hrefDoNegocio, nomeDaPessoa, carregarHistorico, aoReagendar, aoConcluir, aoCancelar, aoFechar }: {
+  atividade: Activity; podeEditar: boolean; agora: Date; nomeDoAlvo: string; hrefDoNegocio: string | null; nomeDaPessoa: (id: string | null) => string;
   carregarHistorico: (id: string, sinal: AbortSignal) => Promise<Parameters<typeof eventosDoHistorico>[0] | null>;
   aoReagendar: () => void; aoConcluir: () => void; aoCancelar: () => void; aoFechar: () => void;
 }) {
@@ -109,10 +109,10 @@ export function DetalhesDaAtividadeModal({ atividade, agora, nomeDoAlvo, hrefDoN
       ) : null}
 
       <footer className={estilos.rodapeDeDetalhes}>
-        {podeCancelar(atividade) ? <button type="button" className={estilos.perigoTexto} onClick={aoCancelar}>Cancelar atividade</button> : null}
+        {podeEditar && podeCancelar(atividade) ? <button type="button" className={estilos.perigoTexto} onClick={aoCancelar}>Cancelar atividade</button> : null}
         <div className={estilos.acoesDireita}>
-          {podeReagendar(atividade) ? <button type="button" className={estilos.textoDoRodape} onClick={aoReagendar}>Reagendar</button> : null}
-          {podeConcluir(atividade) ? <button type="button" className={estilos.primario} onClick={aoConcluir}><Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Concluir</button> : null}
+          {podeEditar && podeReagendar(atividade) ? <button type="button" className={estilos.textoDoRodape} onClick={aoReagendar}>Reagendar</button> : null}
+          {podeEditar && podeConcluir(atividade) ? <button type="button" className={estilos.primario} onClick={aoConcluir}><Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Concluir</button> : null}
         </div>
       </footer>
     </Modal>
