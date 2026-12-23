@@ -178,8 +178,9 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
 export const resumoDoLado = (r: Pick<ResumoDoLadoDasNotas, "quantidade" | "semLancamento" | "semArquivo">): string =>
   `${plural(r.quantidade, "nota válida", "notas válidas")} · ${r.semLancamento} sem lançamento · ${r.semArquivo} sem arquivo`;
 
-/** "18 emitidas", "1 recebida", "Nenhuma emitida"; com canceladas na lista, "370 emitidas · 29 canceladas". */
-export const tituloDaLista = (lado: LadoDasNotas, total: number, canceladas = 0): string => {
+/** "18 emitidas", "1 recebida", "Nenhuma emitida"; com canceladas na lista, "370 emitidas · 29 canceladas"; na aba delas, "29 canceladas". */
+export const tituloDaLista = (lado: LadoDasNotas, total: number, canceladas = 0, soCanceladas = false): string => {
+  if (soCanceladas) return total === 0 ? "Nenhuma cancelada" : plural(total, "cancelada", "canceladas");
   const r = ROTULO_DO_LADO[lado];
   if (total === 0) return `Nenhuma ${r.singular}`;
   const titulo = `${total} ${total === 1 ? r.singular : r.plural}`;

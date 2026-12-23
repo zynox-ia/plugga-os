@@ -179,6 +179,12 @@ describe("os textos", () => {
     assert.equal(tituloDaLista("saida", 2, 0), "2 recebidas");
   });
 
+  it("na aba Canceladas o título fala de canceladas, não de emitidas nem recebidas", () => {
+    assert.equal(tituloDaLista("entrada", 35, 0, true), "35 canceladas");
+    assert.equal(tituloDaLista("saida", 1, 0, true), "1 cancelada");
+    assert.equal(tituloDaLista("saida", 0, 0, true), "Nenhuma cancelada");
+  });
+
   it("o resumo do cartão do lado", () => {
     assert.equal(resumoDoLado({ quantidade: 18, semLancamento: 3, semArquivo: 2 }), "18 notas válidas · 3 sem lançamento · 2 sem arquivo");
     assert.equal(resumoDoLado({ quantidade: 1, semLancamento: 0, semArquivo: 1 }), "1 nota válida · 0 sem lançamento · 1 sem arquivo");

@@ -645,3 +645,29 @@ test("quem tem a tela Fiscal mas não é da gerência vê a lista sem anexar, vi
     await contexto.close();
   }
 });
+
+test("o título da lista e o rodapé dos cartões não mostram pedaço de texto em 1440, 1280 e 1024", async ({ page }) => {
+  for (const lado of ["entrada", "saida"]) {
+    await page.goto(`/financeiro/notas-fiscais?lado=${lado}`);
+    for (const situacao of ["Todas", "Canceladas"]) {
+      await page.getByRole("tab", { name: situacao }).click();
+      for (const width of [1440, 1280, 1024]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect.poll(() => page.locator("h2").first().evaluate((h2) => {
+          const caixa = h2.parentElement!.getBoundingClientRect();
+          const titulo = h2.getBoundingClientRect();
+          const mes = h2.nextElementSibling!;
+          const m = mes.getBoundingClientRect();
+          // O complemento aparece inteiro dentro da caixa ou fica inteiro fora dela (escondido).
+          const inteiro = m.right <= caixa.right + 1 && m.bottom <= caixa.bottom + 1 && mes.scrollWidth <= mes.clientWidth;
+          const escondido = m.top >= caixa.bottom;
+          return { titulo: titulo.right <= caixa.right + 1, complemento: inteiro || escondido };
+        }), { message: `${lado} ${situacao} ${width}` }).toEqual({ titulo: true, complemento: true });
+        await expect.poll(() => page.locator("[role=radio][data-lado]").evaluateAll((cartoes) => cartoes.every((c) => {
+          const texto = c.querySelector("small")!;
+          return texto.getBoundingClientRect().right <= c.getBoundingClientRect().right && texto.scrollWidth <= texto.clientWidth;
+        })), { message: `cartões ${width}` }).toBe(true);
+      }
+    }
+  }
+});

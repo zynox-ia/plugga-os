@@ -84,21 +84,21 @@
 .radio { position: relative; display: grid; flex: none; place-items: center; box-sizing: border-box; width: 20px; height: 20px; border: 1px solid #cadcdb; border-radius: 50%; background: #ffffff; }
 .lado[aria-checked="true"] .radio { border-color: #007c5f; background: #007c5f; }
 .lado[aria-checked="true"] .radio::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #ffffff; }
-.ladoTotal { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; min-height: 31px; }
+.ladoTotal { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 6px 12px; min-height: 31px; }
 .ladoTotal strong { flex: none; color: #596e6e; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 26px; font-weight: 500; line-height: 31px; white-space: nowrap; }
 .lado[aria-checked="true"] .ladoTotal strong { color: #003333; }
-.ladoTotal[data-apertado="true"] strong { font-size: 22px; line-height: 31px; }
-.ladoTotal small { flex: 0 1 auto; min-width: 0; white-space: nowrap; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; text-align: right; }
+.ladoTotal small { flex: 0 1 auto; min-width: 0; margin-left: auto; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; text-align: right; }
 
 /* ---------- Cartão da lista (Lista) e cabeçalho da lista (Cards) ---------- */
 
 .cartao { display: flex; flex-direction: column; border: 1px solid #ffffff; border-radius: 18px; background: rgba(255, 255, 255, 0.62); box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .semCartao { display: flex; flex-direction: column; gap: 16px; }
 .cabecalhoDaLista { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; }
-.cartao .cabecalhoDaLista { padding: 18px 20px 18px 24px; }
-.total { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.cartao .cabecalhoDaLista { flex-wrap: wrap; padding: 18px 20px 18px 24px; }
+/* O complemento ("em dezembro") aparece inteiro ou, sem espaço, desce para a segunda linha e fica escondido: nunca um pedaço dele. */
+.total { display: flex; flex: 1 1 0; flex-wrap: wrap; align-items: baseline; column-gap: 10px; max-height: 21px; overflow: clip; }
 .total h2 { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 18px; font-weight: 500; line-height: 21px; white-space: nowrap; }
-.total span { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.total span { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; white-space: nowrap; }
 .direita { display: flex; align-items: center; gap: 8px; }
 .abas { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid #cadcdb; border-radius: 12px; background: #eff9f9; }
 .abas button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 6px 12px; border: 1px solid transparent; border-radius: 8px; color: #596e6e; background: transparent; font-size: 14px; font-weight: 400; line-height: 20px; white-space: nowrap; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
@@ -141,8 +141,7 @@
   .lado { padding: 16px; gap: 14px; }
   .lado[aria-checked="true"] { padding: 15.5px; }
   .ladoTotal { flex-direction: column; align-items: flex-start; gap: 6px; }
-  .ladoTotal small { text-align: left; white-space: normal; }
-  .ladoTotal[data-apertado="true"] strong { font-size: 26px; }
+  .ladoTotal small { margin-left: 0; text-align: left; }
   .cartao .cabecalhoDaLista { flex-wrap: wrap; padding: 16px; }
   .cabecalhoDaLista { align-items: center; }
   .total { flex: 1 1 auto; }

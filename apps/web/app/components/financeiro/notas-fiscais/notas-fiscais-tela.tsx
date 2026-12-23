@@ -218,7 +218,7 @@ export function NotasFiscaisTela({ hoje, filtros, lista, erro, tela, tamanho }: 
   </div> : null;
 
   const cabecalhoDaLista = <div className={estilos.cabecalhoDaLista}>
-    <div className={estilos.total}><h2>{lista ? tituloDaLista(filtros.lado, total, canceladasNaLista) : rotulos.nome}</h2><span>{fraseDoMes(mes, hoje)}</span></div>
+    <div className={estilos.total}><h2>{lista ? tituloDaLista(filtros.lado, total, canceladasNaLista, filtros.situacao === "canceladas") : rotulos.nome}</h2><span>{fraseDoMes(mes, hoje)}</span></div>
     <div className={estilos.direita}>
       <div className={estilos.abas} role="tablist" aria-label="Situação das notas">
         {SITUACOES.map((s) => { const Icone = ICONE_DA_SITUACAO[s]; return <button key={s} type="button" role="tab" aria-selected={filtros.situacao === s} aria-label={ROTULO_DA_SITUACAO[s]} title={ROTULO_DA_SITUACAO[s]}
@@ -283,7 +283,7 @@ export function NotasFiscaisTela({ hoje, filtros, lista, erro, tela, tamanho }: 
             <span className={estilos.ladoTexto}><span className={estilos.ladoNome}>{ROTULO_DO_LADO[lado].nome}</span><span className={estilos.ladoPara}>{ROTULO_DO_LADO[lado].para}</span></span>
             <span className={estilos.radio} aria-hidden="true" />
           </span>
-          <span className={estilos.ladoTotal} data-apertado={r !== null && r !== undefined && (valorEmReais(r.total) ?? "").length + resumoDoLado(r).length > 57 ? "true" : undefined}><strong>{r ? valorEmReais(r.total) : "—"}</strong><small>{r ? resumoDoLado(r) : "Sem leitura"}</small></span>
+          <span className={estilos.ladoTotal}><strong>{r ? valorEmReais(r.total) : "—"}</strong><small>{r ? resumoDoLado(r) : "Sem leitura"}</small></span>
         </button>;
       })}
     </div>
