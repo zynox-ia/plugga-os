@@ -47,6 +47,7 @@
 .contagem { position: relative; display: grid; flex: 0 0 150px; place-items: center; align-content: center; gap: 3px; width: 150px; height: 150px; }
 .contagem svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .contagem strong { position: relative; margin-top: 18px; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 28px; font-weight: 500; line-height: 33px; }
+.contagem strong[data-atrasada] { font-size: 18px; }
 .contagem span { position: relative; font-size: 12px; font-weight: 600; line-height: 16.2px; }
 
 .semProxima { justify-content: flex-start; color: #003333; background: linear-gradient(90deg, #d9f2e8 0%, #edfaf5 100%); box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06); }
@@ -192,8 +193,11 @@
   .equipe { order: 4; }
   .contagem { position: absolute; top: 18px; right: 18px; flex-basis: 110px; width: 110px; height: 110px; }
   .contagem strong { margin-top: 12px; font-size: 22px; line-height: 26px; }
+  .contagem strong[data-atrasada] { font-size: 13px; }
   .contagem span { font-size: 10px; line-height: 13px; }
-  .proximaNome h2 { padding-right: 100px; font-size: 22px; line-height: 26px; }
+  /* O nome começa abaixo do anel e ocupa a largura toda (Figma 395:345228). */
+  .proximaNome { margin-top: 72px; }
+  .proximaNome h2 { font-size: 22px; line-height: 26px; }
   .proximaTexto { padding-top: 0; }
   .proximaItens { flex-direction: column; align-items: stretch; width: 100%; }
   .proximaAcoes { width: 100%; }

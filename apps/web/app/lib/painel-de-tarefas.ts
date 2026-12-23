@@ -109,6 +109,10 @@ export function agruparNaLinha(
 
 // ---------------------------------------------------------------- quadro e seleção
 
+/** Quantos itens do checklist aparecem marcados: concluir é um clique, então a concluída mostra todos, sem registrar quem marcou cada um. */
+export const itensFeitos = (o: Pick<OcorrenciaDeTarefa, "situacao" | "checklistFeito" | "instrucoes">): number =>
+  o.situacao === "concluida" ? o.instrucoes.length : o.checklistFeito.length;
+
 /** As ocorrências em cada uma das quatro colunas, na ordem em que a coluna mostra (prazo mais cedo primeiro; concluídas pela conclusão, a mais recente primeiro). */
 export function colunasDoQuadro<T extends Pick<OcorrenciaDeTarefa, "situacao" | "checklistFeito" | "prazoEm" | "conclusao">>(itens: readonly T[]): Record<ColunaDoQuadroDeTarefas, T[]> {
   const colunas: Record<ColunaDoQuadroDeTarefas, T[]> = { atrasadas: [], a_fazer: [], em_andamento: [], concluidas: [] };

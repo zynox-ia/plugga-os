@@ -13,6 +13,7 @@ import {
   SELO_DA_SITUACAO,
   textoDaPrevia,
 } from "../app/lib/tarefas-do-financeiro.ts";
+import { definirFuso } from "../app/lib/fuso.ts";
 import { rascunhoVazio, type RascunhoDeTarefa } from "../app/lib/tarefas.ts";
 
 const HOJE = "2026-12-21"; // segunda
@@ -113,4 +114,30 @@ describe("campo de categoria", () => {
     assert.deepEqual(categoriasParaEscolher([], ""), [{ tipo: "sem", categoria: "" }]);
     assert.deepEqual(categoriasParaEscolher([], "Fiscal"), [{ tipo: "criar", categoria: "Fiscal" }]);
   });
+});
+
+describe("tarefas do Financeiro: hora e dia no fuso da pessoa", () => {
+  const global = globalThis as Record<string, unknown>;
+  it("prazo de 23:30 em Manaus, visto em Brasília, é amanhã às 00:30", () => {
+    global.window = { location: { protocol: "http:" } };
+    global.document = { cookie: "" };
+    try {
+      definirFuso("America/Sao_Paulo");
+      assert.equal(destaqueDoPrazo({ dia: HOJE, prazoEm: `${HOJE}T23:30:00-04:00` }, HOJE), "Amanhã, 00:30");
+    } finally {
+      definirFuso("America/Manaus");
+      delete global.window;
+      delete global.document;
+    }
+  });
+});
+
+describe("tarefas: a Nova tarefa não nasce com horário já passado", () => {
+  const prazo = (hora: string) => {
+    const r = rascunhoVazio(HOJE, undefined, new Date(`${HOJE}T${hora}:00-04:00`));
+    return [r.data, r.inicio, r.horarioLimite];
+  };
+  it("antes das 18:00 fica em 18:00 de hoje", () => assert.deepEqual(prazo("09:00"), [HOJE, HOJE, "18:00"]));
+  it("depois das 18:00 passa para o próximo horário do menu", () => assert.deepEqual(prazo("19:05"), [HOJE, HOJE, "19:30"]));
+  it("depois do último horário passa para amanhã às 18:00", () => assert.deepEqual(prazo("20:00"), ["2026-12-22", "2026-12-22", "18:00"]));
 });

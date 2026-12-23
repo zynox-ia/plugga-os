@@ -116,7 +116,7 @@ export function NovaTarefaModal({ opcoes, hoje, aoCancelar, aoCriar }: {
   aoCriar: (t: Tarefa) => void;
 }) {
   const id = useId();
-  const [r, setR] = useState<RascunhoDeTarefa>(() => rascunhoVazio(hoje));
+  const [r, setR] = useState<RascunhoDeTarefa>(() => rascunhoVazio(hoje, undefined, new Date()));
   const [erros, setErros] = useState<ProblemasDoRascunho>({});
   const [falha, setFalha] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);

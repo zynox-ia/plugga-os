@@ -16,6 +16,7 @@ import {
   faixaDaSemana,
   fracaoQuePassou,
   horaEmDecimal,
+  itensFeitos,
   proximaTarefa,
   resumoDoDia,
   seloDaAtrasada,
@@ -98,7 +99,7 @@ function ProximaTarefa({ o, agora, aoConcluir, aoAbrir, aoMarcarItem, atalhos, r
         <circle cx="75" cy="75" r={raio} fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="8" />
         <circle cx="75" cy="75" r={raio} fill="none" stroke="#ffffff" strokeWidth="8" strokeLinecap="round" strokeDasharray={`${c * fracao} ${c}`} transform="rotate(-90 75 75)" />
       </svg>
-      <strong>{contagemRegressiva(o.prazoEm, agora)}</strong><span>até as {horaDaPessoa(o.prazoEm)}</span>
+      <strong data-atrasada={contagemRegressiva(o.prazoEm, agora) === "atrasada" ? "true" : undefined}>{contagemRegressiva(o.prazoEm, agora)}</strong><span>até as {horaDaPessoa(o.prazoEm)}</span>
     </div>
   </section>;
 }
@@ -148,7 +149,7 @@ function Atrasadas({ itens, hoje, aoAbrir, aoConcluir, verNoQuadro }: { itens: r
 function CartaoNaLinha({ o, proxima, aoAbrir, aoConcluir }: { o: OcorrenciaDeTarefa; proxima: boolean; aoAbrir: () => void; aoConcluir: () => void }) {
   const concluida = o.situacao === "concluida";
   const total = o.instrucoes.length;
-  const feitos = concluida ? o.conclusao?.checklist.filter((c) => c.feito).length ?? 0 : o.checklistFeito.length;
+  const feitos = itensFeitos(o);
   return <div className={`${styles.cartaoDaLinha} ${concluida ? styles.cartaoFeito : ""} ${proxima ? styles.cartaoProximo : ""}`}>
     <div className={styles.cartaoPrazo}>
       <b>{textoDaHora(o)}</b>
@@ -275,7 +276,7 @@ function ListaDoCelular({ itens, hoje, dia, agora, atalhos, reais, proximaId, ao
             {l.o.situacao === "concluida" ? <CheckCircle2 size={22} strokeWidth={1.5} absoluteStrokeWidth aria-label="Concluída" />
               : <button type="button" className={styles.bolinhaGrande} aria-label={`Concluir ${l.o.titulo}`} disabled={!l.o.acoesPermitidas.includes("concluir")} onClick={() => aoConcluir(l.o)} />}</div>
           <small>{primeiroNome(l.o.responsavel.nome)}{l.o.categoria ? ` · ${l.o.categoria}` : ""}</small>
-          <BarraDoChecklist total={l.o.instrucoes.length} feitos={l.o.situacao === "concluida" ? l.o.conclusao?.checklist.filter((c) => c.feito).length ?? 0 : l.o.checklistFeito.length} fina />
+          <BarraDoChecklist total={l.o.instrucoes.length} feitos={itensFeitos(l.o)} fina />
           {(() => { const a = atalhoDaTarefa(l.o, atalhos); const t = textoDoVinculo(l.o, a?.rotulo ?? null, reais); return t && a && l.o.situacao !== "concluida" ? <Link href={a.href} className={styles.vinculoCelular}>{t}<ArrowUpRight size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></Link> : null; })()}
         </div>
       </div>)}

@@ -59,7 +59,7 @@ export function resumoDaTarefa(o: Pick<OcorrenciaDeTarefa, "recorrenciaTexto" | 
 }
 
 /** O prazo em destaque da faixa: "Hoje, 18:00", "Amanhã, 18:00" ou "Sex 20/11, 18:00" (hora no relógio da pessoa). */
-export const destaqueDoPrazo = (o: Pick<OcorrenciaDeTarefa, "dia" | "prazoEm">, hoje: string): string => `${maiuscula(diaCurtoDaTarefa(o.dia, hoje))}, ${horaDaPessoa(o.prazoEm)}`;
+export const destaqueDoPrazo = (o: Pick<OcorrenciaDeTarefa, "dia" | "prazoEm">, hoje: string): string => `${maiuscula(diaCurtoDaTarefa(diaDaPessoa(o.prazoEm), hoje))}, ${horaDaPessoa(o.prazoEm)}`;
 
 /** A próxima ocorrência depois do dia da aberta, para o lado direito da faixa: "Próxima amanhã" e "22 dez 2026". */
 export function proximaDaTarefa(proximas: readonly string[], depoisDe: string, hoje: string): { titulo: string; data: string } | null {

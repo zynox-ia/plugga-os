@@ -11,7 +11,7 @@ import {
   type RegraDeRecorrencia,
 } from "@plugga/shared";
 
-import { horaDaPessoa, paraOFusoDaPessoa } from "./fuso.ts";
+import { FUSO_DA_OPERACAO, horaDaPessoa, paraOFusoDaPessoa, relogioNoFuso } from "./fuso.ts";
 import { diasEntre } from "./ordens-de-servico.ts";
 
 /**
@@ -181,10 +181,22 @@ export type RascunhoDeTarefa = {
   instrucoes: string[];
 };
 
-export const rascunhoVazio = (hoje: string, empresa?: "plugga" | "waze"): RascunhoDeTarefa => ({
-  titulo: "", empresa: empresa ?? "", responsavelId: "", substitutoId: "", categoria: "", tipo: "unica", horarioLimite: "18:00", data: hoje,
-  recorrencia: "dia_util", dias: [], diaDoMes: "5", inicio: hoje, exigeEvidencia: true, exigeResultado: true, instrucoes: [],
-});
+/** O prazo com que a Nova tarefa nasce: 18:00 de hoje ou, se já passou, o próximo horário do menu; acabados os de hoje, 18:00 de amanhã. */
+function prazoInicial(hoje: string, agora: Date): { dia: string; horario: string } {
+  const [dia, hora] = relogioNoFuso(agora, FUSO_DA_OPERACAO).split("T") as [string, string];
+  if (dia !== hoje || hora < "18:00") return { dia: hoje, horario: "18:00" };
+  const proximo = HORARIOS_LIMITE.find((h) => h > hora);
+  if (proximo) return { dia: hoje, horario: proximo };
+  return { dia: new Date(Date.parse(`${hoje}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10), horario: "18:00" };
+}
+
+export const rascunhoVazio = (hoje: string, empresa?: "plugga" | "waze", agora?: Date): RascunhoDeTarefa => {
+  const { dia, horario } = agora ? prazoInicial(hoje, agora) : { dia: hoje, horario: "18:00" };
+  return {
+    titulo: "", empresa: empresa ?? "", responsavelId: "", substitutoId: "", categoria: "", tipo: "unica", horarioLimite: horario, data: dia,
+    recorrencia: "dia_util", dias: [], diaDoMes: "5", inicio: dia, exigeEvidencia: true, exigeResultado: true, instrucoes: [],
+  };
+};
 
 /** A regra da recorrente, ou null enquanto ela está incompleta (sem dia da semana, dia do mês fora de 1 a 28). */
 export function regraDoRascunho(r: Pick<RascunhoDeTarefa, "recorrencia" | "dias" | "diaDoMes">): RegraDeRecorrencia | null {

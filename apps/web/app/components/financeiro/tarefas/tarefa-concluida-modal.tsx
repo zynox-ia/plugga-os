@@ -2,7 +2,7 @@
 
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import type { EvidenciaDeTarefa, OcorrenciaDeTarefa } from "@plugga/shared";
-import { Check, ListTodo, MessageSquare, Paperclip, X } from "lucide-react";
+import { Check, ListTodo, MessageSquare, Paperclip } from "lucide-react";
 import { useState } from "react";
 
 import { horaDaPessoa } from "../../../lib/fuso";
@@ -52,9 +52,10 @@ export function TarefaConcluidaModal({ ocorrencia: o, aoFechar }: { ocorrencia: 
       {c.resultado || c.checklist.length ? <ListaDeDados>
         {c.resultado ? <LinhaDeDados icone={MessageSquare} rotulo="Resultado" normal>{c.resultado}</LinhaDeDados> : null}
         {c.checklist.length ? <LinhaDeDados icone={ListTodo} rotulo="Checklist" normal>
-          <ul className={estilos.itens}>{c.checklist.map((item, i) => <li key={i} className={estilos.item} data-feito={item.feito ? "true" : "false"}>
-            {item.feito ? <Check size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /> : <X size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />}
-            <span><span className="sr-only">{item.feito ? "Feito: " : "Não marcado: "}</span>{item.texto}</span>
+          {/* Concluir é um clique: a concluída aparece com o checklist inteiro marcado. */}
+          <ul className={estilos.itens}>{c.checklist.map((item, i) => <li key={i} className={estilos.item} data-feito="true">
+            <Check size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+            <span><span className="sr-only">Feito: </span>{item.texto}</span>
           </li>)}</ul>
         </LinhaDeDados> : null}
       </ListaDeDados> : null}

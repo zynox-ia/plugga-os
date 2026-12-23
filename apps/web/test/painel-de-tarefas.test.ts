@@ -6,6 +6,7 @@ import {
   alternarNaSelecao,
   atalhoDaTarefa,
   colunasDoQuadro,
+  itensFeitos,
   contagemRegressiva,
   ESCALA_DO_DIA,
   agruparNaLinha,
@@ -132,5 +133,12 @@ describe("atalho do card", () => {
     assert.equal(atalhoDaTarefa({ atalho: "conciliacao", empresa: "waze" }, atalhos)?.href, "/financeiro/conciliacao");
     assert.equal(atalhoDaTarefa({ atalho: null, empresa: "waze" }, atalhos), null);
     assert.equal(atalhoDaTarefa({ atalho: "lancamentos", empresa: "waze" }, {}), null);
+  });
+});
+
+describe("painel de tarefas: checklist da concluída", () => {
+  it("concluir é um clique: a concluída mostra o checklist todo marcado; a pendente mostra só o que foi salvo", () => {
+    assert.equal(itensFeitos({ situacao: "concluida", checklistFeito: [], instrucoes: ["a", "b"] }), 2);
+    assert.equal(itensFeitos({ situacao: "no_prazo", checklistFeito: [1], instrucoes: ["a", "b"] }), 1);
   });
 });

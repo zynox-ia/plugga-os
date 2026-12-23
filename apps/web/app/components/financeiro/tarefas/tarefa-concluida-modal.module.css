@@ -9,8 +9,6 @@
 .item { display: flex; align-items: flex-start; gap: 8px; color: #003333; font-size: 14px; font-weight: 400; line-height: 18.9px; }
 .item > svg { flex: 0 0 14px; margin-top: 3px; color: #007c5f; }
 .item > span { min-width: 0; overflow-wrap: anywhere; }
-.item[data-feito="false"] { color: #596e6e; }
-.item[data-feito="false"] > svg { color: #8ea3a3; }
 
 /* ---------- Rodapé: clipe com a quantidade e Fechar ---------- */
 
