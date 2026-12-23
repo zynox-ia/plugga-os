@@ -139,6 +139,19 @@ describe("filtros e ordenação da lista", () => {
     assert.deepEqual(achados("Rua 71"), [], "número dentro de texto não vira busca por telefone");
   });
 
+  it("o prefixo do código não traz todos os leads, e o telefone com +55 pela metade é achado", () => {
+    const base = negocio({ id: "x" });
+    const dois = [
+      negocio({ id: "1", number: 2872, client: null, lead: { ...base.lead, name: "Ana", phone: "+55 (92) 98888-1234" } }),
+      negocio({ id: "2", number: 15, client: null, lead: { ...base.lead, name: "Bia", phone: "71988887777" } }),
+    ];
+    const achados = (busca: string) => aplicarFiltros(dois, { ...FILTROS_INICIAIS, busca }, "2026-10-19").map((n) => n.id);
+    for (const busca of ["lu", "plu", "plu-", "p", "-", "00", "-0", "28"]) assert.deepEqual(achados(busca), [], busca);
+    for (const busca of ["15", "0015", "plu-15", "PLU-0015"]) assert.deepEqual(achados(busca), ["2"], busca);
+    for (const busca of ["+55 92 98888", "+55 (92) 9888", "+5592988881234", "92 98888"]) assert.deepEqual(achados(busca), ["1"], busca);
+    assert.deepEqual(achados("+55 92"), [], "dois dígitos depois do país ainda não são telefone");
+  });
+
   it("filtra por responsável e por previsão", () => {
     assert.deepEqual(aplicarFiltros(lista, { ...FILTROS_INICIAIS, responsavel: ANA }, "2026-10-19").map((n) => n.id), ["1"]);
     assert.deepEqual(aplicarFiltros(lista, { ...FILTROS_INICIAIS, previsao: "atrasada" }, "2026-10-19").map((n) => n.id), ["1"]);

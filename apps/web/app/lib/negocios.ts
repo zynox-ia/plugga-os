@@ -88,20 +88,25 @@ const normalizar = (texto: string) =>
 /** Só dígitos e a pontuação das máscaras: é telefone ou documento, não um nome com número. */
 const SO_NUMERO = /^\+?[\d\s().\-/]+$/;
 
+/** O código do lead só se procura quando o termo é um: "plu-15", "plu-0015" ou o número. O prefixo "PLU-" é de todos. */
+const CODIGO_DO_LEAD = /^(?:plu-)?(\d+)$/;
+
 /**
- * Nome, contato, e-mail e código valem como texto; telefone e CPF/CNPJ são
+ * Nome, contato e e-mail valem como texto; o código, pelo número; telefone e CPF/CNPJ são
  * comparados pelos dígitos, com ou sem máscara (a mesma normalização da duplicidade).
  */
 function negocioContem(negocio: Deal, termo: string): boolean {
   const { lead, contact } = negocio;
-  const codigo = `PLU-${String(negocio.number).padStart(4, "0")}`;
-  const texto = [negocio.title, lead.name, negocio.client?.name, contact?.name, lead.email, contact?.email, codigo].filter(Boolean).join(" ");
+  const codigo = CODIGO_DO_LEAD.exec(termo);
+  if (codigo && Number(codigo[1]) === negocio.number) return true;
+  const texto = [negocio.title, lead.name, negocio.client?.name, contact?.name, lead.email, contact?.email].filter(Boolean).join(" ");
   if (normalizar(texto).includes(termo)) return true;
 
   const digitos = somenteDigitos(termo);
   if (!SO_NUMERO.test(termo) || digitos.length < 4) return false;
-  const telefone = telefoneNacional(digitos);
-  return [lead.phone, lead.landlinePhone, contact?.phone].some((valor) => valor && telefoneNacional(valor).includes(telefone))
+  // Com "+55" escrito, o país sai mesmo com o número pela metade (sem o "+", 55 é também um DDD).
+  const telefone = telefoneNacional(termo.startsWith("+55") ? digitos.slice(2) : digitos);
+  return (telefone.length >= 4 && [lead.phone, lead.landlinePhone, contact?.phone].some((valor) => valor && telefoneNacional(valor).includes(telefone)))
     || [lead.document, contact?.cpf].some((valor) => valor && somenteDigitos(valor).includes(digitos));
 }
 
