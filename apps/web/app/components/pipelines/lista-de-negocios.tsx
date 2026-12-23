@@ -2,7 +2,7 @@
 
 import { type BulkDealsAction, type Deal, type Pipeline, type PipelinePerson } from "@plugga/shared";
 import * as Select from "@radix-ui/react-select";
-import { Archive, ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, ChevronLeft, ChevronRight, CircleDot, CircleX, Download, Eye, Filter, History, List, SolarPanel, SquareCheck, Trophy, User, X } from "lucide-react";
+import { Archive, ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, CircleDot, CircleX, Download, Eye, Filter, History, List, SolarPanel, SquareCheck, Trophy, User, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 
 import { formatarBRL } from "../../lib/format";
@@ -17,6 +17,7 @@ import { ArquivarNegocios } from "./arquivar-negocios";
 import { MenuDoNegocio } from "./cartao-de-negocio";
 import { DuplicarNegocio } from "./duplicar-negocio";
 import { EditarEtiquetasEmLote } from "./editar-etiquetas-em-lote";
+import { PaginacaoDosNegocios } from "./paginacao-dos-negocios";
 import { RestaurarNegocio } from "./restaurar-negocio";
 import { RetornarEtapaModal } from "./retornar-etapa-solar";
 import type { AcoesDoNegocio } from "./quadro-do-pipeline";
@@ -116,31 +117,6 @@ function SeletorDoLote({ rotulo, valor, aoMudar, opcoes, placeholder, comPonto =
         </Select.Content>
       </Select.Portal>
     </Select.Root>
-  );
-}
-
-function PaginacaoDosNegocios({ pagina, totalItens, itensPorPagina, aoMudarPagina }: {
-  pagina: number;
-  totalItens: number;
-  itensPorPagina: number;
-  aoMudarPagina: (pagina: number) => void;
-}) {
-  const totalPaginas = Math.max(1, Math.ceil(totalItens / itensPorPagina));
-  const inicio = (pagina - 1) * itensPorPagina + 1;
-  const fim = Math.min(pagina * itensPorPagina, totalItens);
-  return (
-    <nav className={`lista-paginacao ${styles.paginacao}`} aria-label="Paginação da lista de negócios">
-      <span className={`lista-paginacao-info ${styles.paginacaoInfo}`} role="status">Mostrando {inicio}–{fim} de {totalItens}</span>
-      <div className={`lista-paginacao-controles ${styles.paginacaoControles}`}>
-        <button type="button" className={styles.paginacaoBotao} disabled={pagina <= 1} onClick={() => aoMudarPagina(pagina - 1)} aria-label="Página anterior">
-          <ChevronLeft size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
-        </button>
-        <span className={styles.paginacaoPosicao} aria-current="page">{pagina} de {totalPaginas}</span>
-        <button type="button" className={styles.paginacaoBotao} disabled={pagina >= totalPaginas} onClick={() => aoMudarPagina(pagina + 1)} aria-label="Próxima página">
-          <ChevronRight size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
-        </button>
-      </div>
-    </nav>
   );
 }
 
