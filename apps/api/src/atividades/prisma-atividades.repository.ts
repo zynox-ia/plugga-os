@@ -83,8 +83,8 @@ export class PrismaAtividadesRepository extends AtividadesRepository {
       if (query.clientId) filters.push(Prisma.sql`a.client_id = ${query.clientId}::uuid`);
       if (query.scope === "mine") filters.push(Prisma.sql`r.owner_id = ${current.id}::uuid`);
       if (query.cursor) filters.push(Prisma.sql`a.id > ${query.cursor}::uuid`);
-      // Lead arquivado não deixa nada pendente nas listas gerais; a ficha dele continua mostrando tudo.
-      if (!query.dealId) filters.push(Prisma.sql`(r.ended_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM public.deals d WHERE d.id = a.deal_id AND d.archived_at IS NOT NULL))`);
+      // Lead arquivado sai das listas gerais, pendentes e concluídas (lá ficaria sem nome); a ficha dele continua mostrando tudo.
+      if (!query.dealId) filters.push(Prisma.sql`NOT EXISTS (SELECT 1 FROM public.deals d WHERE d.id = a.deal_id AND d.archived_at IS NOT NULL)`);
       const now = new Date(); const range = janelaManaus(now);
       if (query.bucket === "completed") filters.push(Prisma.sql`r.status = 'done'`);
       else if (query.bucket === "cancelled") filters.push(Prisma.sql`r.status = 'cancelled'`);
