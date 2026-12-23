@@ -173,11 +173,15 @@ describe("os textos", () => {
     assert.equal(tituloDaLista("entrada", 1), "1 emitida");
     assert.equal(tituloDaLista("saida", 11), "11 recebidas");
     assert.equal(tituloDaLista("saida", 0), "Nenhuma recebida");
+    // Com canceladas na lista, o título conta à parte o que não soma.
+    assert.equal(tituloDaLista("entrada", 370, 29), "370 emitidas · 29 canceladas");
+    assert.equal(tituloDaLista("saida", 2, 1), "2 recebidas · 1 cancelada");
+    assert.equal(tituloDaLista("saida", 2, 0), "2 recebidas");
   });
 
   it("o resumo do cartão do lado", () => {
-    assert.equal(resumoDoLado({ quantidade: 18, semLancamento: 3, semArquivo: 2 }), "18 notas · 3 sem lançamento · 2 sem arquivo");
-    assert.equal(resumoDoLado({ quantidade: 1, semLancamento: 0, semArquivo: 1 }), "1 nota · 0 sem lançamento · 1 sem arquivo");
+    assert.equal(resumoDoLado({ quantidade: 18, semLancamento: 3, semArquivo: 2 }), "18 notas válidas · 3 sem lançamento · 2 sem arquivo");
+    assert.equal(resumoDoLado({ quantidade: 1, semLancamento: 0, semArquivo: 1 }), "1 nota válida · 0 sem lançamento · 1 sem arquivo");
   });
 
   it("o status do lançamento que a nota acompanha", () => {

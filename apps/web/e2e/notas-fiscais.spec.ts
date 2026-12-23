@@ -167,7 +167,7 @@ test("a página abre com os cartões Emitidas e Recebidas, o resumo de cada lado
   await expect(recebidas).toHaveAttribute("aria-checked", "false");
   await expect(emitidas).toContainText("Para clientes");
   await expect(emitidas).toContainText(/R\$\s*[\d.]+,\d{2}/);
-  await expect(emitidas).toContainText(/\d+ notas? · \d+ sem lançamento · \d+ sem arquivo/);
+  await expect(emitidas).toContainText(/\d+ (nota válida|notas válidas) · \d+ sem lançamento · \d+ sem arquivo/);
   await expect(recebidas).toContainText("De fornecedores");
   await expect(page.getByRole("heading", { level: 2 }).first()).toContainText(/emitidas?/);
   await expect(page.getByRole("combobox", { name: "Mês de emissão" })).toContainText(/\w+ de \d{4}/);

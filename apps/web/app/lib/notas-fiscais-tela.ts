@@ -174,14 +174,16 @@ export const ROTULO_DA_SITUACAO: Record<SituacaoDaListaDeNotas, string> = { toda
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
-/** "18 notas · 3 sem lançamento · 2 sem arquivo", no rodapé do cartão do lado. */
+/** "18 notas válidas · 3 sem lançamento · 2 sem arquivo", no rodapé do cartão do lado: as canceladas não entram na conta nem na soma. */
 export const resumoDoLado = (r: Pick<ResumoDoLadoDasNotas, "quantidade" | "semLancamento" | "semArquivo">): string =>
-  `${plural(r.quantidade, "nota", "notas")} · ${r.semLancamento} sem lançamento · ${r.semArquivo} sem arquivo`;
+  `${plural(r.quantidade, "nota válida", "notas válidas")} · ${r.semLancamento} sem lançamento · ${r.semArquivo} sem arquivo`;
 
-/** "18 emitidas", "1 recebida", "Nenhuma emitida". */
-export const tituloDaLista = (lado: LadoDasNotas, total: number): string => {
+/** "18 emitidas", "1 recebida", "Nenhuma emitida"; com canceladas na lista, "370 emitidas · 29 canceladas". */
+export const tituloDaLista = (lado: LadoDasNotas, total: number, canceladas = 0): string => {
   const r = ROTULO_DO_LADO[lado];
-  return total === 0 ? `Nenhuma ${r.singular}` : `${total} ${total === 1 ? r.singular : r.plural}`;
+  if (total === 0) return `Nenhuma ${r.singular}`;
+  const titulo = `${total} ${total === 1 ? r.singular : r.plural}`;
+  return canceladas > 0 ? `${titulo} · ${plural(canceladas, "cancelada", "canceladas")}` : titulo;
 };
 
 /** Quantas páginas há para `total` notas de `tamanho` por página (no mínimo uma). */

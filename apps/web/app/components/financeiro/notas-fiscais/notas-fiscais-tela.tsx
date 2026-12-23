@@ -138,6 +138,8 @@ export function NotasFiscaisTela({ hoje, filtros, lista, erro, tela, tamanho }: 
   const resumo = (lado: LadoDasNotas) => (lado === "entrada" ? lista?.resumo.entradas : lista?.resumo.saidas) ?? null;
   const ladosVisiveis = lados.filter((l) => !lista || resumo(l) !== null);
   const noLista = filtros.visao === "lista";
+  // Na lista inteira (sem busca nem situação), o que passa das válidas do cartão são as canceladas.
+  const canceladasNaLista = filtros.situacao === "todas" && !filtros.busca && resumo(filtros.lado) ? total - resumo(filtros.lado)!.quantidade : 0;
 
   function alternar(id: string) { setSelecionadas((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id])); }
   function alternarPagina() { setSelecionadas((s) => (notas.every((n) => s.includes(n.id)) ? s.filter((id) => !idsDaPagina.split(",").includes(id)) : [...new Set([...s, ...notas.map((n) => n.id)])])); }
@@ -216,7 +218,7 @@ export function NotasFiscaisTela({ hoje, filtros, lista, erro, tela, tamanho }: 
   </div> : null;
 
   const cabecalhoDaLista = <div className={estilos.cabecalhoDaLista}>
-    <div className={estilos.total}><h2>{lista ? tituloDaLista(filtros.lado, total) : rotulos.nome}</h2><span>{fraseDoMes(mes, hoje)}</span></div>
+    <div className={estilos.total}><h2>{lista ? tituloDaLista(filtros.lado, total, canceladasNaLista) : rotulos.nome}</h2><span>{fraseDoMes(mes, hoje)}</span></div>
     <div className={estilos.direita}>
       <div className={estilos.abas} role="tablist" aria-label="Situação das notas">
         {SITUACOES.map((s) => { const Icone = ICONE_DA_SITUACAO[s]; return <button key={s} type="button" role="tab" aria-selected={filtros.situacao === s} aria-label={ROTULO_DA_SITUACAO[s]} title={ROTULO_DA_SITUACAO[s]}
