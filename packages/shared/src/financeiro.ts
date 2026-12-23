@@ -432,10 +432,14 @@ export const diferencaDoRecebimentoSchema = z.discriminatedUnion("tipo", [
 ]);
 export type DiferencaDoRecebimento = z.infer<typeof diferencaDoRecebimentoSchema>;
 
-/** Na correção do que foi recebido há mais uma saída: `erro_de_digitacao`, quando o valor COBRADO é que estava errado (ele passa a fechar com o recebido). */
+/**
+ * Na correção do que foi recebido há mais duas saídas: `erro_de_digitacao`, quando o valor COBRADO é que estava errado (ele passa a
+ * fechar com o recebido), e `juros`, quando o que passa do cobrado é juros ou multa.
+ */
 export const diferencaDaCorrecaoSchema = z.discriminatedUnion("tipo", [
   ...diferencaDoRecebimentoSchema.options,
   z.object({ tipo: z.literal("erro_de_digitacao") }).strict(),
+  z.object({ tipo: z.literal("juros") }).strict(),
 ]);
 export type DiferencaDaCorrecao = z.infer<typeof diferencaDaCorrecaoSchema>;
 
@@ -455,8 +459,11 @@ export type DiferencaDaCorrecao = z.infer<typeof diferencaDaCorrecaoSchema>;
  * - `estornar_baixa`: só a Gerente, com motivo. O desconto ou o imposto retido registrado com o recebimento é estornado junto, e
  *   o valor volta ao saldo. O recebimento conciliado não se estorna antes de desfazer a conciliação.
  *
+ * Na correção, só a diferença entre o recebimento antigo e o novo é tratada: o imposto retido e o desconto da cobrança ficam, com o
+ * tipo e o valor. Sai só o que uma correção anterior criou.
+ *
  * `saldoEsperado`: o saldo que a pessoa viu ao registrar. Diferente do atual, 409 (outra pessoa recebeu, ou foi um clique
- * repetido). É obrigatório em `quitar_restante`, com `diferenca` e na cobrança que já tem baixa; sem isso a API não distingue o repetido do novo.
+ * repetido). É obrigatório em `quitar_restante`, com `diferenca`, na cobrança que já tem baixa e na correção de um recebimento; sem isso a API não distingue o repetido do novo.
  */
 export const acaoDoLancamentoSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("aprovar") }).strict(),
@@ -471,6 +478,7 @@ export const acaoDoLancamentoSchema = z.discriminatedUnion("acao", [
     /** O recebimento a corrigir; sem ele, na cobrança recebida, vale o único que houver. */
     baixaId: uuid.optional(),
     diferenca: diferencaDaCorrecaoSchema.optional(),
+    saldoEsperado: decimalString.optional(),
   }).strict(),
   // A NF da cobrança é uma nota do cadastro de Notas fiscais (PLU-361): nasce viva e vinculada a este lançamento. Sem emissão,
   // valor e modelo informados, valem hoje (em Manaus), o valor da cobrança e NFS-e (a nota de serviço da Plugga).
@@ -1200,6 +1208,8 @@ export const lancamentoNaConciliacaoSchema = z.object({
    * a `diferenca`. Nulo na saída.
    */
   esperado: z.string().nullable().optional(),
+  /** A cobrança tem imposto retido ou desconto que a correção mantém: o que passa do recebido atual é juros ou valor cobrado errado. */
+  comAbatimento: z.boolean().optional(),
   /** Quanto a cobrança ainda tem a receber. Com saldo, corrigir o recebimento muda só ele: o resto continua a receber. "0.00" na quitada e na saída. */
   saldoEmAberto: z.string().optional(),
   tipo: tipoDeLancamentoSchema,

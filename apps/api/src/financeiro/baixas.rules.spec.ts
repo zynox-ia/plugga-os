@@ -24,9 +24,9 @@ describe("saldo da cobrança", () => {
 
 describe("recebimento contra o saldo", () => {
   it("igual quita, e o maior também, inteiro (juros e multa), sem pedir nada", () => {
-    expect(planejarBaixa(d("100"), d("100"), d("100"), undefined)).toMatchObject({ quita: true, abatimento: null });
+    expect(planejarBaixa(d("100"), d("100"), d("100"), undefined)).toMatchObject({ quita: true, abatimentos: [] });
     const maior = planejarBaixa(d("100"), d("100"), d("103.50"), undefined);
-    expect(maior).toMatchObject({ quita: true, abatimento: null });
+    expect(maior).toMatchObject({ quita: true, abatimentos: [] });
     expect("recebimento" in maior && maior.recebimento.toFixed(2)).toBe("103.50");
   });
 
@@ -38,11 +38,11 @@ describe("recebimento contra o saldo", () => {
   });
 
   it("falta receber não quita; desconto e retenção quitam com a diferença exata e o motivo", () => {
-    expect(planejarBaixa(d("1000"), d("1000"), d("400"), { tipo: "falta_receber" })).toMatchObject({ quita: false, abatimento: null });
+    expect(planejarBaixa(d("1000"), d("1000"), d("400"), { tipo: "falta_receber" })).toMatchObject({ quita: false, abatimentos: [] });
     for (const tipo of ["desconto", "imposto_retido"] as const) {
       const p = planejarBaixa(d("1000"), d("600"), d("559.95"), { tipo, motivo: "ISS 5%" });
-      expect(p).toMatchObject({ quita: true, abatimento: { tipo, motivo: "ISS 5%" } });
-      expect("abatimento" in p && p.abatimento?.valor.toFixed(2)).toBe("40.05");
+      expect(p).toMatchObject({ quita: true, abatimentos: [{ tipo, motivo: "ISS 5%" }] });
+      expect("abatimentos" in p && p.abatimentos[0]?.valor.toFixed(2)).toBe("40.05");
     }
   });
 

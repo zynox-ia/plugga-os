@@ -227,3 +227,25 @@ test("depois de corrigir, concilia o recebimento que entrou no lugar do mostrado
   assert.equal(recebimentoCorrigido({ baixas }, "sumida"), null);
   assert.equal(recebimentoCorrigido({}, "velha"), null);
 });
+
+test("cobrança quitada: cada direção só oferece o que a API aceita", () => {
+  const ids = (atual: string | null, noBanco: string, esperado: string) => motivosDaCorrecao("0.00", { noBanco, esperado, abatimentoSobre: atual }).map((m) => m.id);
+  // Sem retenção: a menos, só desconto ou valor errado; a mais, sem desconto.
+  assert.deepEqual(ids(null, "480.00", "500.00"), ["desconto", "errado"]);
+  assert.deepEqual(ids(null, "520.00", "500.00"), ["juros", "errado", "outro"]);
+  // Com imposto retido ou desconto: a mais, o motivo tem de dizer o que é.
+  assert.deepEqual(ids("900.00", "901.00", "900.00"), ["juros", "errado"]);
+  assert.deepEqual(ids("900.00", "899.00", "900.00"), ["desconto", "errado"]);
+  // A saída não tem o que a cobrança espera: os quatro.
+  assert.deepEqual(motivosDaCorrecao("0.00", { noBanco: "1.00", esperado: null }).map((m) => m.id), ["juros", "desconto", "errado", "outro"]);
+});
+
+test("com imposto retido ou desconto, o que passa do recebido vai à API como juros ou como cobrado errado", () => {
+  assert.deepEqual(diferencaDaApi("juros", "Juros ou multa", "901.00", "900.00", "0.00", "900.00"), { tipo: "juros" });
+  assert.deepEqual(diferencaDaApi("errado", "Valor errado", "901.00", "900.00", "0.00", "900.00"), { tipo: "erro_de_digitacao" });
+  assert.deepEqual(diferencaDaApi("errado", "Valor errado", "899.00", "900.00", "0.00", "900.00"), { tipo: "erro_de_digitacao" });
+  assert.deepEqual(diferencaDaApi("desconto", "Desconto", "899.00", "900.00", "0.00", "900.00"), { tipo: "desconto", motivo: "Desconto" });
+  // Sem abatimento, o que passa continua indo sem diferença.
+  assert.equal(diferencaDaApi("juros", "Juros ou multa", "901.00", "900.00", "0.00"), undefined);
+  assert.equal(diferencaDaApi("errado", "Valor errado", "901.00", "900.00", "0.00", null), undefined);
+});

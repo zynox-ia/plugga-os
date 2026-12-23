@@ -381,3 +381,11 @@ describe("editar lançamento", () => {
     assert.equal(valorMudou({ valor: "8940.00" }, "abc"), true);
   });
 });
+
+describe("correção pela edição: o saldo visto", () => {
+  it("vai junto, para a API recusar a tela velha", () => {
+    const paga = despesa({ etapa: "paga", podeEditar: false, saldoEmAberto: "0.00", acoesPermitidas: ["corrigir_valor"] });
+    const r = corpoDaEdicaoDoLancamento(paga, { ...camposParaEdicao(paga), valor: "8.000,00" }, permissoesDaEdicao(paga, true), "Desconto do fornecedor");
+    assert.equal(r.correcao?.saldoEsperado, "0.00");
+  });
+});

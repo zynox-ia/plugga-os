@@ -486,7 +486,7 @@ describe.skipIf(!HABILITADO)("conciliação: extrato bancário no Postgres", () 
     const gerencia = papelNoFinanceiro({ plataforma: "admin", departamentos: [] });
     const membro = papelNoFinanceiro({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.pagar", "financeiro.receber"] }] });
     const corrigir = (id: string, valor: string, papel = gerencia, diferenca?: DiferencaDaCorrecao) =>
-      financeiro.executarAcao(id, { acao: "corrigir_valor", valor, motivo: `${marca} juros do banco`, ...(diferenca ? { diferenca } : {}) }, principal, papel, AGORA);
+      financeiro.executarAcao(id, { acao: "corrigir_valor", valor, motivo: `${marca} juros do banco`, saldoEsperado: "0.00", ...(diferenca ? { diferenca } : {}) }, principal, papel, AGORA);
     const saida = await liquidado("saida", "2027-02-03", "100.00");
     // A competência da cobrança do teste de C3 (2026-12) já existe para o cliente: esta é de fevereiro.
     const entrada = (await prisma.lancamento.create({

@@ -202,9 +202,24 @@ export function motivoDaCorrecao(escolhido: MotivoDaCorrecao | null, outro: stri
 /** Há algo a receber além deste recebimento: a correção muda só ele, e o resto continua a receber. */
 const temSaldoEmAberto = (saldo: string | null | undefined): boolean => !!saldo && emCentavos(saldo) > 0n;
 
-/** Os motivos oferecidos. Na cobrança com saldo em aberto não há desconto nem juros: mexeriam no resto a receber. */
-export function motivosDaCorrecao(saldoEmAberto?: string | null): readonly (typeof MOTIVOS_DA_CORRECAO)[number][] {
-  return temSaldoEmAberto(saldoEmAberto) ? MOTIVOS_DA_CORRECAO.filter((m) => m.id === "errado" || m.id === "outro") : MOTIVOS_DA_CORRECAO;
+const semSinal = (valor: string): bigint => emCentavos(valor.replace(/^-/, ""));
+
+/**
+ * O par quitado que se corrige. `esperado`: o recebimento que fecha a cobrança (nulo na saída). `abatimentoSobre`: o recebido atual
+ * quando há imposto retido ou desconto que fica; o que passa dele precisa dizer se é juros ou cobrado errado.
+ */
+export type ParDaCorrecao = { noBanco: string; esperado?: string | null | undefined; abatimentoSobre?: string | null | undefined };
+
+/**
+ * Os motivos oferecidos, só os que a API aceita. Na cobrança com saldo em aberto não há desconto nem juros: mexeriam no resto a
+ * receber. Na quitada, a menos é desconto ou valor errado; a mais nunca é desconto e, com abatimento, é juros ou valor errado.
+ */
+export function motivosDaCorrecao(saldoEmAberto?: string | null, par?: ParDaCorrecao): readonly (typeof MOTIVOS_DA_CORRECAO)[number][] {
+  const so = (...ids: MotivoDaCorrecao[]) => MOTIVOS_DA_CORRECAO.filter((m) => ids.includes(m.id));
+  if (temSaldoEmAberto(saldoEmAberto)) return so("errado", "outro");
+  if (!par?.esperado) return MOTIVOS_DA_CORRECAO;
+  if (semSinal(par.noBanco) < emCentavos(par.esperado)) return so("desconto", "errado");
+  return par.abatimentoSobre && semSinal(par.noBanco) > emCentavos(par.abatimentoSobre) ? so("juros", "errado") : so("juros", "errado", "outro");
 }
 
 /** O recebimento que entrou no lugar do corrigido, pela ficha que a correção devolve; nulo se ela não o diz. */
@@ -215,10 +230,16 @@ export function recebimentoCorrigido(ficha: { baixas?: readonly { id: string; co
 /**
  * O que a API precisa saber quando o banco creditou menos do que a cobrança esperava deste recebimento (`esperado`): o desconto quita, e o
  * valor errado acerta o cobrado. "Juros ou multa" e "Outro" não explicam a falta: sem a diferença, a API recusa e a janela mostra por quê.
- * Com saldo em aberto não vai diferença: muda só o recebimento.
+ * Com saldo em aberto não vai diferença: muda só o recebimento. Com imposto retido ou desconto (`abatimentoSobre`, o recebido
+ * atual), o que passa dele vai como juros ou como valor cobrado errado.
  */
-export function diferencaDaApi(escolhido: MotivoDaCorrecao | null, motivo: string, noBanco: string, esperado: string | null | undefined, saldoEmAberto?: string | null): DiferencaDaCorrecao | undefined {
-  if (temSaldoEmAberto(saldoEmAberto) || !esperado || emCentavos(noBanco.replace(/^-/, "")) >= emCentavos(esperado)) return undefined;
+export function diferencaDaApi(escolhido: MotivoDaCorrecao | null, motivo: string, noBanco: string, esperado: string | null | undefined, saldoEmAberto?: string | null, abatimentoSobre?: string | null): DiferencaDaCorrecao | undefined {
+  if (temSaldoEmAberto(saldoEmAberto) || !esperado) return undefined;
+  if (semSinal(noBanco) >= emCentavos(esperado)) {
+    if (!abatimentoSobre || semSinal(noBanco) <= emCentavos(abatimentoSobre)) return undefined;
+    if (escolhido === "juros") return { tipo: "juros" };
+    return escolhido === "errado" ? { tipo: "erro_de_digitacao" } : undefined;
+  }
   if (escolhido === "desconto") return { tipo: "desconto", motivo };
   return escolhido === "errado" ? { tipo: "erro_de_digitacao" } : undefined;
 }

@@ -5,6 +5,7 @@ import { Conflito, EstadoInvalido, RequisicaoInvalida } from "../common/errors/d
 import { diaEmManaus, inicioDoDiaEmManaus } from "../compras/dias-uteis";
 import {
   contaDoUltimoRecebimento,
+  contextoDaCorrecao,
   estadoPelasBaixas,
   etapaAoReabrir,
   planejarCorrecao,
@@ -33,6 +34,14 @@ const SELECAO_DA_BAIXA = {
 
 export const lerBaixas = (tx: Cliente, lancamentoId: string): Promise<BaixaDaCobranca[]> =>
   tx.baixaDoLancamento.findMany({ where: { lancamentoId }, select: SELECAO_DA_BAIXA, orderBy: [{ registradaEm: "asc" }, { id: "asc" }] });
+
+/** As baixas de várias cobranças numa consulta só, na mesma ordem. */
+export async function lerBaixasDosLancamentos(tx: Cliente, ids: string[]): Promise<Map<string, BaixaDaCobranca[]>> {
+  const todas = await tx.baixaDoLancamento.findMany({ where: { lancamentoId: { in: ids } }, select: { ...SELECAO_DA_BAIXA, lancamentoId: true }, orderBy: [{ registradaEm: "asc" }, { id: "asc" }] });
+  const porLancamento = new Map<string, BaixaDaCobranca[]>(ids.map((id) => [id, []]));
+  for (const b of todas) porLancamento.get(b.lancamentoId)!.push(b);
+  return porLancamento;
+}
 
 /** A recusa da regra pura como erro da API, com o campo. */
 export function semRecusa<T extends object>(plano: T | Recusa): T {
@@ -72,14 +81,14 @@ export async function assentarCobranca(tx: Cliente, lancamentoId: string, opcoes
 
 type NovoRecebimento = { lancamentoId: string; empresa: string; contaCorrenteId: string | null; dia: Date; porId: string | null; agora: Date; corrigeId?: string };
 
-/** Grava o recebimento e, se a diferença é desconto ou imposto retido, a baixa dela; no erro de digitação, acerta o cobrado. */
+/** Grava o recebimento e os abatimentos dele; no erro de digitação, acerta o cobrado. */
 export async function gravarRecebimento(tx: Cliente, plano: PlanoDaBaixa, r: NovoRecebimento): Promise<{ baixaId: string; estado: EstadoPelasBaixas }> {
   const comum = { lancamentoId: r.lancamentoId, companyId: r.empresa, dia: r.dia, registradaEm: r.agora, registradaPorId: r.porId };
   const { id: baixaId } = await tx.baixaDoLancamento.create({
     data: { ...comum, tipo: "recebimento", valor: plano.recebimento, contaCorrenteId: r.contaCorrenteId, corrigeId: r.corrigeId ?? null },
     select: { id: true },
   });
-  if (plano.abatimento) await tx.baixaDoLancamento.create({ data: { ...comum, ...plano.abatimento, recebimentoId: baixaId } });
+  for (const abatimento of plano.abatimentos) await tx.baixaDoLancamento.create({ data: { ...comum, ...abatimento, recebimentoId: baixaId } });
   if (plano.novoCobrado) await tx.lancamento.update({ where: { id: r.lancamentoId }, data: { valor: plano.novoCobrado } });
   return { baixaId, estado: await assentarCobranca(tx, r.lancamentoId, { contaDoUltimo: true }) };
 }
@@ -121,6 +130,11 @@ export async function estornarBaixa(tx: Cliente, lancamentoId: string, baixaId: 
   return { baixa: alvos[0]!, estado: await assentarCobranca(tx, lancamentoId, { contaDoUltimo: true }) };
 }
 
+/** O saldo que as telas mostram (a quitada não tem) contra o que a pessoa viu ao corrigir. */
+export function problemaDoSaldoVisto(l: { valor: Prisma.Decimal; etapa: EtapaDeLancamento }, baixas: readonly BaixaDaCobranca[], esperado: string | undefined): Recusa | null {
+  return problemaDoSaldoEsperado(estaLiquidado(l.etapa) ? new Prisma.Decimal(0) : resumirBaixas(l.valor, baixas).saldo, esperado, true);
+}
+
 /**
  * Corrige um recebimento: estorna o antigo com a diferença dele e registra o novo, no mesmo dia e conta, pela mesma regra do
  * recebimento. O antigo fica no histórico, ligado pelo `corrige_id`. Com saldo em aberto, ver `planejarCorrecao`.
@@ -128,23 +142,28 @@ export async function estornarBaixa(tx: Cliente, lancamentoId: string, baixaId: 
 export async function corrigirRecebimento(
   tx: Cliente,
   lancamento: { id: string; empresa: string; valor: Prisma.Decimal; etapa: EtapaDeLancamento },
-  c: { valor: string; motivo: string; baixaId?: string | undefined; diferenca?: DiferencaDaCorrecao | undefined },
+  c: { valor: string; motivo: string; baixaId?: string | undefined; diferenca?: DiferencaDaCorrecao | undefined; saldoEsperado?: string | undefined },
   porId: string | null,
   agora: Date,
 ): Promise<{ de: Prisma.Decimal; plano: PlanoDaBaixa; estado: EstadoPelasBaixas }> {
   const baixas = await lerBaixas(tx, lancamento.id);
   const antigo = semRecusa(recebimentoACorrigir(baixas, c.baixaId));
   const alvos = semRecusa(planejarEstorno(baixas, antigo.id));
+  const velha = problemaDoSaldoVisto(lancamento, baixas, c.saldoEsperado);
+  if (velha) semRecusa(velha);
   const valor = new Prisma.Decimal(c.valor);
   // O mesmo valor só com a diferença: é a recebida a menor de antes das baixas, que ganha o tipo e o motivo.
   if (valor.equals(antigo.valor) && !c.diferenca) {
     throw new RequisicaoInvalida("O valor novo é igual ao atual.", [{ campo: "valor", problema: "O valor novo é igual ao atual." }]);
   }
-  const restantes = baixas.filter((b) => !alvos.includes(b));
-  const { saldo } = resumirBaixas(lancamento.valor, restantes);
-  const passa = problemaDoValorAcimaDoSaldo(restantes, saldo, valor, antigo.valor);
-  if (passa) semRecusa(passa);
-  const plano = semRecusa(planejarCorrecao(lancamento.valor, saldo, valor, c.diferenca, !estaLiquidado(lancamento.etapa), alvos[1]));
+  const contexto = contextoDaCorrecao(lancamento.valor, baixas, antigo);
+  const emAberto = !estaLiquidado(lancamento.etapa);
+  // Sem dizer o motivo (juros ou cobrado errado), o que passa do cobrado depois de um abatimento no restante é recusado.
+  if (!c.diferenca || c.diferenca.tipo === "falta_receber") {
+    const passa = problemaDoValorAcimaDoSaldo(contexto.restantes, emAberto ? contexto.saldo : contexto.esperado, valor, antigo.valor);
+    if (passa) semRecusa(passa);
+  }
+  const plano = semRecusa(planejarCorrecao(lancamento.valor, antigo.valor, valor, c.diferenca, emAberto, contexto));
   await estornar(tx, alvos, c.motivo, porId, agora);
   const { estado } = await gravarRecebimento(tx, plano, {
     lancamentoId: lancamento.id, empresa: lancamento.empresa, contaCorrenteId: antigo.contaCorrenteId, dia: antigo.dia, porId, agora, corrigeId: antigo.id,

@@ -50,8 +50,11 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
   const pessoas = {} as Record<Quem, { principal: AuthPrincipal; hash: string }>;
   const como = <T>(quem: Quem, fazer: () => Promise<T>): Promise<T> => contextoBanco.run({ sessionHash: pessoas[quem].hash, agentHash: undefined }, fazer);
   const papel = (quem: Quem) => papelNoFinanceiro(pessoas[quem].principal.acesso);
-  const agir = (id: string, acao: Record<string, unknown>, quem: Quem = "gerente", agora = AGORA) =>
+  const executar = (id: string, acao: Record<string, unknown>, quem: Quem = "gerente", agora = AGORA) =>
     como(quem, () => financeiro.executarAcao(id, acaoDoLancamentoSchema.parse(acao), pessoas[quem].principal, papel(quem), agora));
+  /** Como a tela: a correção leva o saldo que a pessoa está vendo, se o teste não disser outro. */
+  const agir = async (id: string, acao: Record<string, unknown>, quem: Quem = "gerente", agora = AGORA) =>
+    executar(id, acao.acao === "corrigir_valor" && !("saldoEsperado" in acao) ? { ...acao, saldoEsperado: (await ver(id, quem)).saldoEmAberto } : acao, quem, agora);
   const ver = (id: string, quem: Quem = "gerente") => como(quem, () => financeiro.obter(id, papel(quem), AGORA));
 
   let meses = 0;
@@ -838,7 +841,7 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
 
     // A janela corrige sem dizer diferença, com o recebimento que mostrava, e concilia o novo.
     const corrigida = await como("gerente", async () => {
-      await financeiro.executarAcao(id, acaoDoLancamentoSchema.parse({ acao: "corrigir_valor", baixaId: velha, valor: "301.00", motivo: "Valor errado" }), pessoas.gerente.principal, papel("gerente"), AGORA);
+      await financeiro.executarAcao(id, acaoDoLancamentoSchema.parse({ acao: "corrigir_valor", baixaId: velha, valor: "301.00", motivo: "Valor errado", saldoEsperado: "700.00" }), pessoas.gerente.principal, papel("gerente"), AGORA);
       return financeiro.obter(id, papel("gerente"), AGORA);
     });
     expect(corrigida).toMatchObject({ etapa: "enviada", valor: "1000.00", valorRecebido: "301.00", saldoEmAberto: "699.00", liquidadoEm: null });
@@ -895,6 +898,138 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
     await expect(corrigirPara(id, await baixaDe(id, "501.00"), "900.01")).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: expect.stringContaining("de desconto") });
     await corrigirPara(id, await baixaDe(id, "501.00"), "900.00");
     expect(await ver(id)).toMatchObject({ etapa: "recebida", valorRecebido: "900.00", saldoEmAberto: "0.00" });
+  }, PRAZO_MS);
+
+  // ------------------------------------------------------------ brief 16: corrigir sem apagar o imposto retido nem o desconto
+
+  /** 1.000 = 900 recebidos + 100 abatidos: junto do recebimento, ou depois, no restante. */
+  const comAbatimento = async (tipo: "imposto_retido" | "desconto", como_: "junto" | "no restante", extra: Partial<Prisma.LancamentoUncheckedCreateInput> = {}) => {
+    const id = await enviada("1000.00", extra);
+    const diferenca = { tipo, motivo: "ISS" };
+    if (como_ === "junto") await agir(id, receber("900.00", { diferenca, saldoEsperado: "1000.00" }));
+    else {
+      await agir(id, receber("900.00", { diferenca: FALTA, saldoEsperado: "1000.00" }));
+      await agir(id, { acao: "quitar_restante", diferenca, saldoEsperado: "100.00" });
+    }
+    return id;
+  };
+  const recebimentoAtivo = async (id: string) => (await ver(id)).baixas!.find((b) => b.tipo === "recebimento" && !b.estornada)!.id;
+  const retrato = async (id: string, obra: string) => {
+    const l = await ver(id);
+    const filtros = { projeto: [obra] };
+    const rel = await relatorio({ modelo: "categorias", filtros, periodo: { de: "2034-03-01", ate: "2034-03-31" } });
+    return {
+      lancamento: { etapa: l.etapa, valor: l.valor, recebido: l.valorRecebido, saldo: l.saldoEmAberto, baixas: await vivas(id) },
+      relatorio: rel.exportado,
+      totais: await medir(obra),
+    };
+  };
+  const somar = (totais: Record<string, string>, delta: string, chaves: string[]) =>
+    Object.fromEntries(Object.entries(totais).map(([k, v]) => [k, chaves.includes(k) ? new Prisma.Decimal(v).add(delta).toFixed(2) : v]));
+  /** O que muda quando entra um real a mais ou a menos numa cobrança quitada. */
+  const DO_DINHEIRO = ["caixa", "contaA", "dashRecebido", "centroRecebido", "listaPagos", "quadroPago"];
+
+  const CORRECOES = [
+    { nome: "901 como valor errado", valor: "901.00", motivo: "Valor errado", diferenca: { tipo: "erro_de_digitacao" }, cobrado: "1001.00", desconto: null, delta: "1.00", volta: { tipo: "erro_de_digitacao" } },
+    { nome: "901 como juros ou multa", valor: "901.00", motivo: "Juros ou multa", diferenca: { tipo: "juros" }, cobrado: "1000.00", desconto: null, delta: "1.00", volta: undefined },
+    { nome: "899 como valor errado", valor: "899.00", motivo: "Valor errado", diferenca: { tipo: "erro_de_digitacao" }, cobrado: "999.00", desconto: null, delta: "-1.00", volta: { tipo: "erro_de_digitacao" } },
+    { nome: "899 como desconto", valor: "899.00", motivo: "Desconto", diferenca: { tipo: "desconto", motivo: "Desconto" }, cobrado: "1000.00", desconto: "1.00", delta: "-1.00", volta: { tipo: "erro_de_digitacao" } },
+  ] as const;
+  const ABATIMENTOS = [["imposto_retido", "junto"], ["imposto_retido", "no restante"], ["desconto", "junto"], ["desconto", "no restante"]] as const;
+
+  it.each(ABATIMENTOS.flatMap(([tipo, onde]) => CORRECOES.map((c) => [tipo, onde, c.nome, c] as const)))(
+    "com %s %s, corrigir para %s trata só a diferença; voltar devolve os números originais", async (tipo, onde, _nome, c) => {
+      const obra = (await root.obra.create({ data: { companyId: "waze", nome: `${marca} Obra ${randomUUID()}`, clientId: ids.cliente }, select: { id: true } })).id;
+      const id = await comAbatimento(tipo, onde, { obraId: obra });
+      const antes = await retrato(id, obra);
+      await corrigirPara(id, await recebimentoAtivo(id), c.valor, { motivo: c.motivo, diferenca: c.diferenca });
+      const esperadas = [[tipo, "100.00"], ["recebimento", c.valor], ...(c.desconto ? [["desconto", c.desconto]] : [])].sort();
+      const depois = await retrato(id, obra);
+      expect(depois.lancamento).toEqual({ etapa: "recebida", valor: c.cobrado, recebido: c.valor, saldo: "0.00", baixas: esperadas });
+      expect((await ativas(id)).find((b) => b.tipo === tipo && b.valor === "100.00")!.motivo).toBe("ISS");
+      const desconto = new Prisma.Decimal(tipo === "desconto" ? "100" : "0").add(c.desconto ?? "0").toFixed(2);
+      expect(depois.relatorio).toEqual({ entrada: c.valor, desconto, retido: tipo === "imposto_retido" ? "100.00" : "0.00" });
+      // Nada a receber muda; o dinheiro muda só a diferença.
+      expect(depois.totais).toEqual(somar(antes.totais, c.delta, [...DO_DINHEIRO, ...(depois.totais.doCliente === antes.totais.doCliente ? [] : ["doCliente"])]));
+      await corrigirPara(id, await recebimentoAtivo(id), "900.00", { motivo: "Valor errado", ...(c.volta ? { diferenca: c.volta } : {}) });
+      expect(await retrato(id, obra)).toEqual(antes);
+    }, PRAZO_MS);
+
+  it("com imposto retido, desconto e juros não aparecem do nada: sem o motivo certo a API recusa e nada muda", async () => {
+    for (const onde of ["junto", "no restante"] as const) {
+      const id = await comAbatimento("imposto_retido", onde);
+      const baixa = await recebimentoAtivo(id);
+      await expect(corrigirPara(id, baixa, "899.00"), onde).rejects.toMatchObject({ codigo: "REQUISICAO_INVALIDA", detalhes: [{ campo: "valor" }] });
+      await expect(corrigirPara(id, baixa, "899.00", { diferenca: { tipo: "juros" } }), onde).rejects.toMatchObject({ codigo: "REQUISICAO_INVALIDA" });
+      await expect(corrigirPara(id, baixa, "901.00", { diferenca: { tipo: "desconto", motivo: "x" } }), onde).rejects.toMatchObject({ codigo: "REQUISICAO_INVALIDA", detalhes: [{ campo: "diferenca" }] });
+      expect(await vivas(id)).toEqual([["imposto_retido", "100.00"], ["recebimento", "900.00"]]);
+    }
+    // Sem o motivo na API, o a mais depois de um abatimento no restante continua recusado; junto, é juros.
+    const restante = await comAbatimento("imposto_retido", "no restante");
+    await expect(corrigirPara(restante, await recebimentoAtivo(restante), "901.00")).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: expect.stringContaining("antes de corrigir para mais") });
+    const junto = await comAbatimento("imposto_retido", "junto");
+    await corrigirPara(junto, await recebimentoAtivo(junto), "901.00", { motivo: "Outro" });
+    expect(await ver(junto)).toMatchObject({ etapa: "recebida", valor: "1000.00", valorRecebido: "901.00" });
+    expect(await vivas(junto)).toEqual([["imposto_retido", "100.00"], ["recebimento", "901.00"]]);
+  }, PRAZO_MS);
+
+  it("centavos: correções em sequência (desconto, juros, valor errado) voltam ao original", async () => {
+    const id = await comAbatimento("imposto_retido", "junto");
+    const corrigir = async (valor: string, diferenca?: Record<string, unknown>) => corrigirPara(id, await recebimentoAtivo(id), valor, diferenca ? { diferenca } : {});
+    await corrigir("899.99", { tipo: "desconto", motivo: "Desconto" });
+    expect(await vivas(id)).toEqual([["desconto", "0.01"], ["imposto_retido", "100.00"], ["recebimento", "899.99"]]);
+    // O desconto da correção anterior sai; o que passa do cobrado é juros.
+    await corrigir("900.01", { tipo: "juros" });
+    expect(await vivas(id)).toEqual([["imposto_retido", "100.00"], ["recebimento", "900.01"]]);
+    await corrigir("900.02", { tipo: "erro_de_digitacao" });
+    expect(await ver(id)).toMatchObject({ valor: "1000.01", valorRecebido: "900.02" });
+    await corrigir("899.99", { tipo: "erro_de_digitacao" });
+    expect(await ver(id)).toMatchObject({ valor: "999.99", valorRecebido: "899.99" });
+    await corrigir("900.00", { tipo: "erro_de_digitacao" });
+    expect(await ver(id)).toMatchObject({ etapa: "recebida", valor: "1000.00", valorRecebido: "900.00", saldoEmAberto: "0.00" });
+    expect(await vivas(id)).toEqual([["imposto_retido", "100.00"], ["recebimento", "900.00"]]);
+  }, PRAZO_MS);
+
+  it("Conciliação: o painel diz quanto a cobrança espera e que há abatimento; corrige 901 sem apagar o ISS", async () => {
+    const id = await enviada("1000.00");
+    await agir(id, receber("900.00", { recebidoEm: "2032-07-10", diferenca: { tipo: "imposto_retido", motivo: "ISS" }, saldoEsperado: "1000.00" }));
+    await linhaDoExtrato("2032-07-10", "901.00");
+    const par = (await doPainel("2032-07-10")).valorDiferente.find((p) => p.lancamento.id === id)!;
+    expect(par.lancamento).toMatchObject({ valor: "900.00", esperado: "900.00", comAbatimento: true, saldoEmAberto: "0.00" });
+    await corrigirPara(id, par.lancamento.baixaId!, "901.00", { diferenca: { tipo: "juros" }, saldoEsperado: par.lancamento.saldoEmAberto });
+    await conciliar(par.movimento.id, id, await recebimentoAtivo(id));
+    expect(await ver(id)).toMatchObject({ etapa: "conciliada", valor: "1000.00", valorRecebido: "901.00" });
+    expect(await vivas(id)).toEqual([["imposto_retido", "100.00"], ["recebimento", "901.00"]]);
+  }, PRAZO_MS);
+
+  it("sem retenção, o painel e a correção seguem os números de antes", async () => {
+    const id = await enviada("1000.00");
+    await agir(id, receber("1000.00", { recebidoEm: "2032-08-10" }));
+    await linhaDoExtrato("2032-08-10", "1001.00");
+    const par = (await doPainel("2032-08-10")).valorDiferente.find((p) => p.lancamento.id === id)!;
+    expect(par.lancamento).toMatchObject({ esperado: "1000.00", comAbatimento: false });
+    await corrigirPara(id, par.lancamento.baixaId!, "1001.00");
+    expect(await ver(id)).toMatchObject({ valor: "1000.00", valorRecebido: "1001.00" });
+    await corrigirPara(id, await recebimentoAtivo(id), "990.00", { diferenca: { tipo: "erro_de_digitacao" } });
+    expect(await ver(id)).toMatchObject({ valor: "990.00", valorRecebido: "990.00" });
+  }, PRAZO_MS);
+
+  it("a tela velha não corrige: saldo mudado, cobrança reaberta ou sem o saldo visto é 409 e nada muda", async () => {
+    const id = await enviada("1000.00");
+    await agir(id, receber("300.00", { diferenca: FALTA, saldoEsperado: "1000.00" }));
+    const vista = await recebimentoAtivo(id);
+    await agir(id, receber("700.00", { saldoEsperado: "700.00" }));
+    const correcao = { acao: "corrigir_valor", baixaId: vista, valor: "301.00", motivo: "Valor errado" };
+    const atualize = (campo: string) => ({ codigo: "CONFLITO_ESTADO", message: expect.stringContaining("atualize a página"), detalhes: [{ campo }] });
+    await expect(executar(id, { ...correcao, saldoEsperado: "700.00" })).rejects.toMatchObject(atualize("saldoEsperado"));
+    await expect(executar(id, correcao)).rejects.toMatchObject(atualize("saldoEsperado"));
+    expect(await ver(id)).toMatchObject({ valorRecebido: "1000.00", saldoEmAberto: "0.00" });
+    // Viu quitada e, no meio tempo, alguém reabriu.
+    await agir(id, { acao: "estornar_baixa", baixaId: await baixaDe(id, "700.00"), motivo: "Cheque devolvido" });
+    await expect(executar(id, { ...correcao, saldoEsperado: "0.00" })).rejects.toMatchObject(atualize("saldoEsperado"));
+    // Também sem dizer o recebimento: não vira correção do cobrado.
+    await expect(executar(id, { acao: "corrigir_valor", valor: "301.00", motivo: "x", saldoEsperado: "0.00" })).rejects.toMatchObject(atualize("saldoEsperado"));
+    expect(await ver(id)).toMatchObject({ valor: "1000.00", valorRecebido: "300.00", saldoEmAberto: "700.00" });
   }, PRAZO_MS);
 
   // ------------------------------------------------------------ o mesmo total em toda parte

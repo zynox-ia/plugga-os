@@ -204,7 +204,7 @@ export type Plano =
   | { tipo: "registrar_cobranca"; canal: string; nota: string | null }
   | { tipo: "registrar_pagamento"; etapa: "paga"; forma: FormaDoLancamento; contaCorrenteId: string; pagoEm: string }
   | { tipo: "registrar_recebimento"; contaCorrenteId: string; recebidoEm: string; valor: string; diferenca?: DiferencaDoRecebimento; saldoEsperado?: string }
-  | { tipo: "corrigir_recebimento"; valor: string; motivo: string; baixaId?: string; diferenca?: DiferencaDaCorrecao }
+  | { tipo: "corrigir_recebimento"; valor: string; motivo: string; baixaId?: string; diferenca?: DiferencaDaCorrecao; saldoEsperado?: string }
   | { tipo: "quitar_restante"; diferenca: Extract<AcaoDoLancamento, { acao: "quitar_restante" }>["diferenca"]; saldoEsperado: string }
   | { tipo: "estornar_baixa"; baixaId: string; motivo: string };
 
@@ -251,6 +251,7 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
         return {
           tipo: "corrigir_recebimento", valor: acao.valor, motivo: acao.motivo,
           ...(acao.baixaId === undefined ? {} : { baixaId: acao.baixaId }), ...(acao.diferenca === undefined ? {} : { diferenca: acao.diferenca }),
+          ...(acao.saldoEsperado === undefined ? {} : { saldoEsperado: acao.saldoEsperado }),
         };
       }
       if (acao.baixaId !== undefined || acao.diferenca !== undefined) {

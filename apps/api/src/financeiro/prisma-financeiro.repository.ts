@@ -37,7 +37,7 @@ import { AcessoNegado, Conflito, ErroDeDominio, EstadoInvalido, NaoEncontrado, R
 import { diaEmManaus, inicioDoDiaEmManaus, inicioDoDiaSeguinteEmManaus } from "../compras/dias-uteis";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
-import { corrigirRecebimento, estornarBaixa, gravarRecebimento, lerBaixas, quitarRestante, semRecusa } from "./baixas-da-cobranca";
+import { corrigirRecebimento, estornarBaixa, gravarRecebimento, lerBaixas, problemaDoSaldoVisto, quitarRestante, semRecusa } from "./baixas-da-cobranca";
 import { nomeDosAbatimentos, planejarBaixa, problemaDoSaldoEsperado, problemaDoValorAcimaDoSaldo, resumirBaixas, type BaixaDaCobranca } from "./baixas.rules";
 import { emReais, linhaDoTempo, nomePadronizadoDoComprovante } from "./financeiro.detalhe";
 import {
@@ -584,6 +584,11 @@ export class PrismaFinanceiroRepository {
         throw new EstadoInvalido(`Esta conta é ${qual}: cancele o pedido em Compras, e a conta é cancelada junto.`);
       }
       const baixas = atual.tipo === "entrada" ? await lerBaixas(tx, id) : [];
+      // Antes das regras da etapa: a tela velha ouve que está velha, e quem viu quitada não corrige o cobrado da reaberta.
+      if (acao.acao === "corrigir_valor" && atual.tipo === "entrada" && acao.saldoEsperado !== undefined && podeExecutar(papel, atual, acao.acao)) {
+        const velha = problemaDoSaldoVisto(atual, baixas, acao.saldoEsperado);
+        if (velha) semRecusa(velha);
+      }
       const plano = semRecusa(planejarAcao({ ...atual, contagemDeBaixas: contarBaixas(baixas) }, acao, await anexosAtuais(tx, id), agora));
       if ((plano.tipo === "corrigir_recebimento" || plano.tipo === "estornar_baixa") && !podeExecutar(papel, atual, "estornar_baixa")) {
         throw new AcessoNegado("Só a Gerente do Financeiro estorna ou corrige um recebimento.");
@@ -859,7 +864,7 @@ export class PrismaFinanceiroRepository {
         const cobrado = new Prisma.Decimal(input.valor);
         const plano = jaRecebida ? semRecusa(planejarBaixa(cobrado, cobrado, new Prisma.Decimal(input.valorRecebido ?? input.valor), input.diferenca)) : null;
         // Recebida por inteiro nasce quitada, e o banco grava a baixa. Com diferença, nasce em aberto e recebe logo abaixo.
-        const inteira = plano !== null && plano.quita && !plano.abatimento;
+        const inteira = plano !== null && plano.quita && plano.abatimentos.length === 0;
         const hoje = inicioDoDiaEmManaus(diaEmManaus(agora));
         const criado = await tx.lancamento.create({
           data: {
