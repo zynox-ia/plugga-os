@@ -41,6 +41,8 @@ import { avisoDoLote,
   diaDaConciliacao,
   valorDoLancamentoNaConciliacao,
   escolhasDasLinhas, rotuloDosPossiveis,
+  chaveDoLado,
+  tarifasDoLote,
 } from "../../../lib/conciliacao-tela";
 import { atalhosDeMes, escolhaDoPeriodo } from "../../../lib/periodo-por-atalho";
 import { rotuloDoIntervalo } from "../../../lib/periodo-livre";
@@ -122,7 +124,7 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
   const contaPorId = useMemo(() => new Map(todasAsContas.map((c) => [c.id, c])), [todasAsContas]);
   const porId = useMemo(() => {
     const mapa = new Map<string, LancamentoNaConciliacao>();
-    for (const l of [...painel.semExtrato, ...(painel.lancamentosCandidatos ?? []), ...painel.sugeridos.map((p) => p.lancamento), ...painel.valorDiferente.map((p) => p.lancamento), ...painel.conciliados.map((p) => p.lancamento)]) mapa.set(l.id, l);
+    for (const l of [...painel.semExtrato, ...(painel.lancamentosCandidatos ?? []), ...painel.sugeridos.map((p) => p.lancamento), ...painel.valorDiferente.map((p) => p.lancamento), ...painel.conciliados.map((p) => p.lancamento)]) mapa.set(chaveDoLado(l), l);
     return mapa;
   }, [painel]);
 
@@ -161,7 +163,6 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
   const diferentes = painel.valorDiferente.filter((p) => passa(p.movimento, p.lancamento));
   const semExtrato = painel.semExtrato.filter((l) => passa(null, l));
   const conciliados = painel.conciliados.filter((p) => passa(p.movimento, p.lancamento));
-  const tarifas = semLancamento.filter((m) => m.pareceTarifa);
 
   // ---------- criação pela linha
   const acessoDaCriacao = { gerente, buscaCliente };
@@ -172,9 +173,10 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
   // O de valor diferente que a pessoa ligou à mão (só a gerência: é quem corrige o valor). A perna de transferência fica de fora.
   const outrosDe = (m: { deOutroValor?: string[] | undefined }) => (gerente ? (m.deOutroValor ?? []).flatMap((id) => { const l = porId.get(id); return l && !l.transferencia ? [l] : []; }) : []);
   const ligados = painel.semLancamento.flatMap((m) => {
-    const lancamento = outrosDe(m).find((l) => l.id === escolhidos[m.id]);
+    const lancamento = outrosDe(m).find((l) => chaveDoLado(l) === escolhidos[m.id]);
     return lancamento ? [{ movimento: m, lancamento, diferenca: diferencaDoPar(m.valor, lancamento.valor) }] : [];
   });
+  const tarifas = tarifasDoLote(semLancamento, new Set(ligados.map((p) => p.movimento.id)));
   const emCorrecao = painel.valorDiferente.find((p) => p.movimento.id === corrigirId) ?? ligados.find((p) => p.movimento.id === corrigirId);
   const correcao = emCorrecao ? correcaoDoPar(emCorrecao, gerente) : null;
   const emDesfazer = painel.conciliados.find((p) => p.movimento.id === desfazerId);
@@ -221,7 +223,7 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
 
   const candidatosDe = (m: { candidatos?: string[] | undefined }) => (m.candidatos ?? []).flatMap((id) => { const l = porId.get(id); return l ? [l] : []; });
   // Sobre todas as linhas do painel (não só as que a busca mostra): a escolha e a disputa não dependem do filtro.
-  const escolhas = escolhasDasLinhas(painel.semLancamento.map((m) => ({ id: m.id, candidatos: candidatosDe(m).map((l) => l.id) })), escolhidos);
+  const escolhas = escolhasDasLinhas(painel.semLancamento.map((m) => ({ id: m.id, candidatos: candidatosDe(m).map(chaveDoLado) })), escolhidos);
   const faseDe = (movimentoId: string) => (animando?.id === movimentoId ? animando.fase : null);
   const lote = rotuloDoLote(Math.min(sugeridos.length, LIMITE_DE_PARES_VISTOS));
   const centroDeConciliar = (par: { movimento: MovimentoDoExtrato; lancamento: LancamentoNaConciliacao }) =>
@@ -304,14 +306,14 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
           const menu = escolha.precisaEscolher ? <MenuDeAcoes rotulo={`Lançamentos possíveis para ${m.descricao}`} alinhar="end" ancora="[data-cartao]"
             gatilho={<button type="button" className={estilos.trocar} disabled={ocupado || !!animando}>{lancamento ? "Trocar" : "Escolher"}</button>}
             itens={candidatos.map((c) => ({
-              chave: c.id,
+              chave: chaveDoLado(c),
               rotulo: c.favorecido,
               // "Em outra linha" vem primeiro: no celular o fim da linha é o que as reticências cortam.
-              detalhe: `${escolha.emOutraLinha.has(c.id) ? "Em outra linha · " : ""}${c.codigo} · ${diaDaConciliacao(c.liquidadoEm)}`,
+              detalhe: `${escolha.emOutraLinha.has(chaveDoLado(c)) ? "Em outra linha · " : ""}${c.codigo} · ${diaDaConciliacao(c.liquidadoEm)}`,
               valor: valorDoLancamentoNaConciliacao(c).texto,
-              icone: c.id === escolha.escolhido ? Check : Circle,
-              desabilitado: escolha.emOutraLinha.has(c.id),
-              aoEscolher: () => setEscolhidos((a) => ({ ...a, [m.id]: c.id })),
+              icone: chaveDoLado(c) === escolha.escolhido ? Check : Circle,
+              desabilitado: escolha.emOutraLinha.has(chaveDoLado(c)),
+              aoEscolher: () => setEscolhidos((a) => ({ ...a, [m.id]: chaveDoLado(c) })),
             }))} /> : null;
           return <ParDaConciliacao key={m.id} fase={faseDe(m.id)} {...(lancamento ? {} : { faltaDoLado: "lancamento" as const })} extrato={<CartaoDoExtrato movimento={m} />}
             lancamento={lancamento ? <CartaoDoLancamento lancamento={lancamento} acao={menu} />
@@ -323,13 +325,13 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
         const menuDeOutros = outros.length > 0 ? <MenuDeAcoes rotulo={`Lançamentos de outro valor para ${m.descricao}`} alinhar="end" ancora="[data-cartao]"
           gatilho={<button type="button" className={estilos.trocar} disabled={ocupado || !!animando}>{ligado ? "Trocar" : "Escolher"}</button>}
           itens={[...outros.map((c) => ({
-            chave: c.id,
+            chave: chaveDoLado(c),
             rotulo: c.favorecido,
             detalhe: `${c.codigo} · ${diaDaConciliacao(c.liquidadoEm)}`,
             valor: valorDoLancamentoNaConciliacao(c).texto,
-            icone: c.id === ligado?.lancamento.id ? Check : Circle,
-            desabilitado: ligados.some((p) => p.lancamento.id === c.id && p.movimento.id !== m.id),
-            aoEscolher: () => setEscolhidos((a) => ({ ...a, [m.id]: c.id })),
+            icone: ligado && chaveDoLado(c) === chaveDoLado(ligado.lancamento) ? Check : Circle,
+            desabilitado: ligados.some((p) => chaveDoLado(p.lancamento) === chaveDoLado(c) && p.movimento.id !== m.id),
+            aoEscolher: () => setEscolhidos((a) => ({ ...a, [m.id]: chaveDoLado(c) })),
           })), ...(ligado ? [{ chave: "nenhum", rotulo: "Nenhum destes", icone: X, divisorAntes: true, aoEscolher: () => setEscolhidos((a) => ({ ...a, [m.id]: "" })) }] : [])]} /> : null;
         if (ligado) {
           return <ParDaConciliacao key={m.id} tom="erro" extrato={<CartaoDoExtrato movimento={m} />}

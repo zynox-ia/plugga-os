@@ -138,6 +138,37 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
     await root.$disconnect();
   }, PRAZO_MS);
 
+  // ------------------------------------------------------------ o mesmo total: o que se mede
+
+  // Só estas cobranças no mundo do teste: medidas pela diferença antes e depois.
+  const medir = async (obra = ids.obra) => {
+    const gerente = papel("gerente");
+    const [resumo, caixa, opcoes, dash, ficha, cliente] = await como("gerente", async () => [
+      await financeiro.resumo(gerente, "waze", AGORA),
+      await financeiro.caixaDiaADia(gerente, "waze", AGORA),
+      await financeiro.opcoes(gerente),
+      await new PrismaDashboardRepository(app).faturamento("2034-03-01", "2034-03-28", "2034-03-31"),
+      await new CentroDeCustoService(new PrismaCentroDeCustoRepository(app), () => AGORA).obter(obra),
+      await financeiro.cobrancasDoCliente(ids.cliente),
+    ] as const);
+    const lista = (status: string) => como("gerente", async () => (await financeiro.listar(listarLancamentosQuerySchema.parse({ status, projetoId: obra }), gerente, AGORA)).totais!.entradas);
+    const quadro = await como("gerente", () => financeiro.quadro({ tipo: "todos", projetoId: obra } as never, gerente, AGORA));
+    return {
+      aReceber: resumo.aReceber!.valor, caixa: caixa.dias.at(-1)!.saldo!, contaA: opcoes.contasCorrentes.find((c) => c.id === ids.contaA)!.saldoCalculado!, contaB: opcoes.contasCorrentes.find((c) => c.id === ids.contaB)!.saldoCalculado!,
+      dashRecebido: (dash.porMes.get("2034-03") ?? new Prisma.Decimal(0)).toFixed(2), dashPrevisto: dash.previsto.toFixed(2),
+      centroRecebido: ficha.projeto.resumo.recebido, centroAReceber: ficha.projeto.resumo.aReceber,
+      doCliente: cliente.reduce((t, c) => t.add(c.valor), new Prisma.Decimal(0)).toFixed(2),
+      listaAberto: await lista("aberto"), listaPagos: await lista("pagos"),
+      quadroAberto: quadro.colunas.find((c) => c.id === "em_aberto")!.totalEntradas, quadroPago: quadro.colunas.find((c) => c.id === "pago")!.totalEntradas,
+    };
+  };
+  const relatorio = async (definicao: Record<string, unknown>) => {
+    const p = parametrosDoRelatorio(definicaoDoRelatorioSchema.parse(definicao) as DefinicaoDoRelatorio, "2034-03-28");
+    const { linhas, cadastro } = await como("gerente", () => new PrismaRelatoriosRepository(app).resultado(p));
+    const exportado = await como("gerente", () => new PrismaRelatoriosExportacaoRepository(app).lancamentos(p, 1000));
+    const soma = (parte: string) => exportado.linhas.filter((l) => l.parte === parte).reduce((t, l) => t.add(l.valor), new Prisma.Decimal(0)).toFixed(2);
+    return { entradas: montarResultado(p, linhas, cadastro).entradas!, exportado: { entrada: soma("entrada"), desconto: soma("desconto"), retido: soma("imposto_retido") } };
+  };
   // ------------------------------------------------------------ receber
 
   it("o valor menor sem dizer a diferença é recusado no campo valor, e nada muda", async () => {
@@ -755,31 +786,120 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
     expect(recusa).toMatch(/^Esta cobrança já recebeu R\$\s100,00 e teve R\$\s600,00 de desconto: o valor novo tem de ser maior\.$/);
   }, PRAZO_MS);
 
+  // ------------------------------------------------------------ achados da revisão do Financeiro (brief 15)
+
+  const ativas = async (id: string) => (await ver(id)).baixas!.filter((b) => !b.estornada);
+  const doPainel = (dia: string) => como("conciliacao", () => conciliacao.painel({ empresa: "waze", de: dia, ate: dia }));
+  /** Os lançamentos que a tela tem para montar o par desta cobrança fora dos sugeridos. */
+  const ladosDe = (p: Awaited<ReturnType<typeof doPainel>>, id: string) => [...p.semExtrato, ...p.lancamentosCandidatos!].filter((l) => l.id === id).map((l) => [l.baixaId, l.valor]).sort();
+
+  it("conciliação: cada recebimento da cobrança é um candidato próprio; o usado na sugestão não volta como o de outro valor", async () => {
+    const id = await enviada("1000.00");
+    await agir(id, receber("400.00", { recebidoEm: "2032-04-10", diferenca: FALTA, saldoEsperado: "1000.00" }));
+    await agir(id, receber("300.00", { recebidoEm: "2032-04-10", diferenca: FALTA, saldoEsperado: "600.00" }));
+    const [a, b] = [await baixaDe(id, "400.00"), await baixaDe(id, "300.00")];
+    const linha = await linhaDoExtrato("2032-04-10", "299.00");
+    // As duas baixas livres da mesma cobrança aparecem as duas, cada uma com o valor dela.
+    const livres = await doPainel("2032-04-10");
+    expect(livres.semLancamento.find((m) => m.id === linha)!.deOutroValor!.sort()).toEqual([a, b].sort());
+    expect(ladosDe(livres, id)).toEqual([[a, "400.00"], [b, "300.00"]].sort());
+    // Com a linha de 400, A é a sugestão e sobra só B para a de 299.
+    const sugerida = await linhaDoExtrato("2032-04-10", "400.00");
+    // Outra linha sem valor igual: sem ela, B e a de 299 seriam o par de valor diferente.
+    await linhaDoExtrato("2032-04-10", "298.00");
+    const painel = await doPainel("2032-04-10");
+    expect(painel.sugeridos.map((p) => [p.movimento.id, p.lancamento.baixaId])).toEqual([[sugerida, a]]);
+    expect(painel.semLancamento.find((m) => m.id === linha)!.deOutroValor).toEqual([b]);
+    expect(ladosDe(painel, id)).toEqual([[b, "300.00"]]);
+  }, PRAZO_MS);
+
+  it("conciliação: lançamentos possíveis de mesmo valor também saem um por recebimento", async () => {
+    const id = await enviada("1000.00");
+    for (const saldo of ["1000.00", "700.00"]) await agir(id, receber("300.00", { recebidoEm: "2032-05-10", diferenca: FALTA, saldoEsperado: saldo }));
+    const linha = await linhaDoExtrato("2032-05-10", "300.00");
+    const painel = await doPainel("2032-05-10");
+    expect(painel.semLancamento.find((m) => m.id === linha)!.candidatos!.sort()).toEqual((await ativas(id)).map((b) => b.id).sort());
+  }, PRAZO_MS);
+
+  it("parcial corrigida pela conciliação muda só o recebimento: o cobrado fica, o resto continua a receber e desfazer volta", async () => {
+    const obra = (await root.obra.create({ data: { companyId: "waze", nome: `${marca} Obra do centavo`, clientId: ids.cliente }, select: { id: true } })).id;
+    const id = await enviada("1000.00", { obraId: obra });
+    await agir(id, receber("300.00", { recebidoEm: "2034-03-07", diferenca: FALTA, saldoEsperado: "1000.00" }));
+    const antes = await medir(obra);
+    const linha = await linhaDoExtrato("2034-03-07", "301.00");
+    const velha = await baixaDe(id, "300.00");
+    // Os motivos que apagariam o saldo aberto são recusados pela API, e nada muda.
+    for (const diferenca of [{ tipo: "erro_de_digitacao" }, { tipo: "desconto", motivo: "Acordo" }, { tipo: "imposto_retido", motivo: "ISS" }]) {
+      for (const valor of ["301.00", "299.00"]) {
+        await expect(corrigirPara(id, velha, valor, { diferenca }), `${diferenca.tipo} ${valor}`).rejects.toMatchObject({ codigo: "REQUISICAO_INVALIDA", detalhes: [{ campo: "diferenca", problema: expect.stringContaining("o restante continua a receber") }] });
+      }
+    }
+    expect((await ver(id)).baixas).toHaveLength(1);
+
+    // A janela corrige sem dizer diferença, com o recebimento que mostrava, e concilia o novo.
+    const corrigida = await como("gerente", async () => {
+      await financeiro.executarAcao(id, acaoDoLancamentoSchema.parse({ acao: "corrigir_valor", baixaId: velha, valor: "301.00", motivo: "Valor errado" }), pessoas.gerente.principal, papel("gerente"), AGORA);
+      return financeiro.obter(id, papel("gerente"), AGORA);
+    });
+    expect(corrigida).toMatchObject({ etapa: "enviada", valor: "1000.00", valorRecebido: "301.00", saldoEmAberto: "699.00", liquidadoEm: null });
+    const nova = corrigida.baixas!.find((b) => !b.estornada)!;
+    expect(nova).toMatchObject({ valor: "301.00", corrigeId: velha });
+    await expect(conciliar(linha, id, velha)).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: MUDOU });
+    await conciliar(linha, id, nova.id);
+    expect(await ver(id)).toMatchObject({ etapa: "enviada", saldoEmAberto: "699.00" });
+
+    const mudanca = async () => {
+      const agora = await medir(obra);
+      return Object.fromEntries(Object.entries(agora).map(([k, v]) => [k, new Prisma.Decimal(v).sub(antes[k as keyof typeof antes]).toFixed(2)]).filter(([, v]) => v !== "0.00"));
+    };
+    expect(await mudanca()).toEqual({ aReceber: "-1.00", doCliente: "-1.00", listaAberto: "-1.00", quadroAberto: "-1.00", centroAReceber: "-1.00", dashPrevisto: "-1.00", centroRecebido: "1.00", contaA: "1.00", dashRecebido: "1.00" });
+    const filtros = { projeto: [obra] };
+    const periodo = { de: "2034-03-01", ate: "2034-03-31" };
+    expect((await relatorio({ modelo: "categorias", filtros, periodo })).exportado).toEqual({ entrada: "301.00", desconto: "0.00", retido: "0.00" });
+    expect((await relatorio({ modelo: "abertas", filtros, periodo })).entradas).toMatchObject({ total: "699.00", emAberto: "699.00" });
+
+    // Desfazer a conciliação e voltar ao valor anterior devolve tudo ao centavo.
+    await como("conciliacao", () => conciliacao.desfazer(linha, "Linha trocada", pessoas.conciliacao.principal, AGORA));
+    await corrigirPara(id, nova.id, "300.00");
+    expect(await ver(id)).toMatchObject({ etapa: "enviada", valor: "1000.00", valorRecebido: "300.00", saldoEmAberto: "700.00" });
+    expect(await mudanca()).toEqual({});
+    expect((await relatorio({ modelo: "abertas", filtros, periodo })).entradas).toMatchObject({ total: "700.00" });
+  }, PRAZO_MS);
+
+  it("parcial no par automático: o painel diz o saldo em aberto, e corrigir não quita", async () => {
+    const id = await enviada("1000.00");
+    await agir(id, receber("300.00", { recebidoEm: "2032-06-10", diferenca: FALTA, saldoEsperado: "1000.00" }));
+    await linhaDoExtrato("2032-06-10", "299.99");
+    const par = (await doPainel("2032-06-10")).valorDiferente.find((p) => p.lancamento.id === id)!;
+    expect(par.lancamento).toMatchObject({ esperado: "1000.00", saldoEmAberto: "700.00" });
+    await corrigirPara(id, par.lancamento.baixaId!, "299.99", { diferenca: FALTA });
+    expect(await ver(id)).toMatchObject({ etapa: "enviada", valor: "1000.00", valorRecebido: "299.99", saldoEmAberto: "700.01" });
+    // O que chega a cobrir o saldo inteiro é dinheiro que entrou: aí quita.
+    await corrigirPara(id, await baixaDe(id, "299.99"), "1000.00");
+    expect(await ver(id)).toMatchObject({ etapa: "recebida", valor: "1000.00", valorRecebido: "1000.00", saldoEmAberto: "0.00" });
+    // Recebida por inteiro, o erro de digitação continua acertando o cobrado.
+    await corrigirPara(id, await baixaDe(id, "1000.00"), "999.99", { diferenca: { tipo: "erro_de_digitacao" } });
+    expect(await ver(id)).toMatchObject({ etapa: "recebida", valor: "999.99", valorRecebido: "999.99" });
+  }, PRAZO_MS);
+
+  it("parcial com desconto registrado junto do recebimento: a correção mantém o desconto e o resto em aberto", async () => {
+    const id = await enviada("1000.00");
+    await agir(id, receber("400.00", { diferenca: FALTA, saldoEsperado: "1000.00" }));
+    await agir(id, receber("500.00", { diferenca: { tipo: "desconto", motivo: "Acordo" }, saldoEsperado: "600.00" }));
+    await agir(id, { acao: "estornar_baixa", baixaId: await baixaDe(id, "400.00"), motivo: "x" });
+    expect(await ver(id)).toMatchObject({ etapa: "enviada", saldoEmAberto: "400.00" });
+    await corrigirPara(id, await baixaDe(id, "500.00"), "501.00");
+    expect(await ver(id)).toMatchObject({ etapa: "enviada", valor: "1000.00", valorRecebido: "501.00", saldoEmAberto: "399.00" });
+    expect(await vivas(id)).toEqual([["desconto", "100.00"], ["recebimento", "501.00"]]);
+    expect((await ativas(id)).find((b) => b.tipo === "desconto")!.motivo).toBe("Acordo");
+    await expect(corrigirPara(id, await baixaDe(id, "501.00"), "900.01")).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: expect.stringContaining("de desconto") });
+    await corrigirPara(id, await baixaDe(id, "501.00"), "900.00");
+    expect(await ver(id)).toMatchObject({ etapa: "recebida", valorRecebido: "900.00", saldoEmAberto: "0.00" });
+  }, PRAZO_MS);
+
   // ------------------------------------------------------------ o mesmo total em toda parte
 
   it("Lançamentos, Visão geral, Dashboard, Centro de custo, contas e Relatórios dão o mesmo recebido e o mesmo saldo", async () => {
-    // Só estas cobranças no mundo do teste: medidas pela diferença antes e depois.
-    const medir = async () => {
-      const gerente = papel("gerente");
-      const [resumo, caixa, opcoes, dash, ficha, cliente] = await como("gerente", async () => [
-        await financeiro.resumo(gerente, "waze", AGORA),
-        await financeiro.caixaDiaADia(gerente, "waze", AGORA),
-        await financeiro.opcoes(gerente),
-        await new PrismaDashboardRepository(app).faturamento("2034-03-01", "2034-03-28", "2034-03-31"),
-        await new CentroDeCustoService(new PrismaCentroDeCustoRepository(app), () => AGORA).obter(ids.obra),
-        await financeiro.cobrancasDoCliente(ids.cliente),
-      ] as const);
-      const lista = (status: string) => como("gerente", async () => (await financeiro.listar(listarLancamentosQuerySchema.parse({ status, projetoId: ids.obra }), gerente, AGORA)).totais!.entradas);
-      const quadro = await como("gerente", () => financeiro.quadro({ tipo: "todos", projetoId: ids.obra } as never, gerente, AGORA));
-      return {
-        aReceber: resumo.aReceber!.valor, caixa: caixa.dias.at(-1)!.saldo!, contaA: opcoes.contasCorrentes.find((c) => c.id === ids.contaA)!.saldoCalculado!, contaB: opcoes.contasCorrentes.find((c) => c.id === ids.contaB)!.saldoCalculado!,
-        dashRecebido: (dash.porMes.get("2034-03") ?? new Prisma.Decimal(0)).toFixed(2), dashPrevisto: dash.previsto.toFixed(2),
-        centroRecebido: ficha.projeto.resumo.recebido, centroAReceber: ficha.projeto.resumo.aReceber,
-        doCliente: cliente.reduce((t, c) => t.add(c.valor), new Prisma.Decimal(0)).toFixed(2),
-        listaAberto: await lista("aberto"), listaPagos: await lista("pagos"),
-        quadroAberto: quadro.colunas.find((c) => c.id === "em_aberto")!.totalEntradas, quadroPago: quadro.colunas.find((c) => c.id === "pago")!.totalEntradas,
-      };
-    };
     const antes = await medir();
     const noProjeto = { obraId: ids.obra };
     const [parcial, desconto, retida, juros] = [await enviada("1000.00", noProjeto), await enviada("1000.00", noProjeto), await enviada("1000.00", noProjeto), await enviada("1000.00", noProjeto)];
@@ -798,13 +918,6 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
       caixa: "3860.00", listaPagos: "2860.00", quadroPago: "2860.00",
     });
 
-    const relatorio = async (definicao: Record<string, unknown>) => {
-      const p = parametrosDoRelatorio(definicaoDoRelatorioSchema.parse(definicao) as DefinicaoDoRelatorio, "2034-03-28");
-      const { linhas, cadastro } = await como("gerente", () => new PrismaRelatoriosRepository(app).resultado(p));
-      const exportado = await como("gerente", () => new PrismaRelatoriosExportacaoRepository(app).lancamentos(p, 1000));
-      const soma = (parte: string) => exportado.linhas.filter((l) => l.parte === parte).reduce((t, l) => t.add(l.valor), new Prisma.Decimal(0)).toFixed(2);
-      return { entradas: montarResultado(p, linhas, cadastro).entradas!, exportado: { entrada: soma("entrada"), desconto: soma("desconto"), retido: soma("imposto_retido") } };
-    };
     const filtros = { projeto: [ids.obra] };
     const marco = { de: "2034-03-01", ate: "2034-03-31" };
     // Realizado: cada recebimento no mês dele; o de fevereiro fica em fevereiro.

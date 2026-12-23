@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import type { DiferencaDaCorrecao } from "@plugga/shared";
+import type { DiferencaDaCorrecao, EtapaDeLancamento } from "@plugga/shared";
 
 import { Conflito, EstadoInvalido, RequisicaoInvalida } from "../common/errors/dominio";
 import { diaEmManaus, inicioDoDiaEmManaus } from "../compras/dias-uteis";
@@ -7,7 +7,7 @@ import {
   contaDoUltimoRecebimento,
   estadoPelasBaixas,
   etapaAoReabrir,
-  planejarBaixa,
+  planejarCorrecao,
   planejarEstorno,
   problemaDoSaldoEsperado,
   problemaDoValorAcimaDoSaldo,
@@ -28,7 +28,7 @@ import { estaLiquidado, type Recusa } from "./financeiro.rules";
 type Cliente = Prisma.TransactionClient;
 
 const SELECAO_DA_BAIXA = {
-  id: true, tipo: true, valor: true, dia: true, contaCorrenteId: true, recebimentoId: true, corrigeId: true, conciliadaEm: true, conciliadaPorId: true, registradaEm: true, registradaPorId: true, estornadaEm: true,
+  id: true, tipo: true, valor: true, dia: true, contaCorrenteId: true, recebimentoId: true, corrigeId: true, conciliadaEm: true, conciliadaPorId: true, registradaEm: true, registradaPorId: true, estornadaEm: true, motivo: true,
 } satisfies Prisma.BaixaDoLancamentoSelect;
 
 export const lerBaixas = (tx: Cliente, lancamentoId: string): Promise<BaixaDaCobranca[]> =>
@@ -123,11 +123,11 @@ export async function estornarBaixa(tx: Cliente, lancamentoId: string, baixaId: 
 
 /**
  * Corrige um recebimento: estorna o antigo com a diferença dele e registra o novo, no mesmo dia e conta, pela mesma regra do
- * recebimento. O antigo fica no histórico, ligado pelo `corrige_id`.
+ * recebimento. O antigo fica no histórico, ligado pelo `corrige_id`. Com saldo em aberto, ver `planejarCorrecao`.
  */
 export async function corrigirRecebimento(
   tx: Cliente,
-  lancamento: { id: string; empresa: string; valor: Prisma.Decimal },
+  lancamento: { id: string; empresa: string; valor: Prisma.Decimal; etapa: EtapaDeLancamento },
   c: { valor: string; motivo: string; baixaId?: string | undefined; diferenca?: DiferencaDaCorrecao | undefined },
   porId: string | null,
   agora: Date,
@@ -144,7 +144,7 @@ export async function corrigirRecebimento(
   const { saldo } = resumirBaixas(lancamento.valor, restantes);
   const passa = problemaDoValorAcimaDoSaldo(restantes, saldo, valor, antigo.valor);
   if (passa) semRecusa(passa);
-  const plano = semRecusa(planejarBaixa(lancamento.valor, saldo, valor, c.diferenca));
+  const plano = semRecusa(planejarCorrecao(lancamento.valor, saldo, valor, c.diferenca, !estaLiquidado(lancamento.etapa), alvos[1]));
   await estornar(tx, alvos, c.motivo, porId, agora);
   const { estado } = await gravarRecebimento(tx, plano, {
     lancamentoId: lancamento.id, empresa: lancamento.empresa, contaCorrenteId: antigo.contaCorrenteId, dia: antigo.dia, porId, agora, corrigeId: antigo.id,

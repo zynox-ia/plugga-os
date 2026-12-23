@@ -30,7 +30,7 @@ import { assentarCobranca, gravarRecebimento, semRecusa } from "./baixas-da-cobr
 import { planejarBaixa } from "./baixas.rules";
 import { montarPainel, pareceTarifa, problemaDaLinhaParaCriar, problemaDoPar, valorEmReais, JANELA_DA_SUGESTAO_DIAS, type LancamentoParaConciliar, type MovimentoParaConciliar } from "./conciliacao.rules";
 import { conteudoDoMovimento, type ExtratoLido, type MovimentoLido } from "./extrato-ofx";
-import { codigoDaTransferencia, codigoDoLancamento } from "./financeiro.rules";
+import { codigoDaTransferencia, codigoDoLancamento, estaLiquidado } from "./financeiro.rules";
 import { ReflexosDoLancamento } from "./reflexo-do-lancamento";
 
 const DIA_MS = 86_400_000;
@@ -58,6 +58,9 @@ type LinhaDoRecebimento = Prisma.BaixaDoLancamentoGetPayload<{ select: typeof SE
 /** O cobrado menos as outras baixas ativas: o que a cobrança espera deste recebimento (a diferença dele sai com ele na correção). */
 const esperadoDe = (l: LinhaDoLancamento, baixa: LinhaDoRecebimento): Prisma.Decimal =>
   [baixa, ...baixa.diferencas].reduce((t, b) => t.add(b.valor), l.valor.sub(l.valorRecebido ?? 0).sub(l.valorAbatido));
+/** O que a cobrança ainda tem a receber; a quitada (e a recebida a menor de antes das baixas) e a saída não têm saldo. */
+const saldoEmAberto = (l: LinhaDoLancamento): string =>
+  l.tipo === "saida" || estaLiquidado(l.etapa) ? "0.00" : Prisma.Decimal.max(0, l.valor.sub(l.valorRecebido ?? 0).sub(l.valorAbatido)).toFixed(2);
 /** O que se concilia com uma linha do extrato: a saída paga inteira, ou UM recebimento da cobrança. */
 type LadoDoPlugga = { l: LinhaDoLancamento; baixa: LinhaDoRecebimento | null };
 const chaveDoLado = ({ l, baixa }: LadoDoPlugga): string => baixa?.id ?? l.id;
@@ -738,7 +741,6 @@ export class PrismaConciliacaoRepository {
     // Nas regras, o lado do Plugga OS é identificado pela chave dele: o recebimento, na entrada; o lançamento, na saída.
     const r = montarPainel(movimentos.map((m) => ({ ...paraRegraDoMovimento(m), lancamentoId: m.baixaId ?? m.lancamentoId })), lados.map(paraRegraDoLado), { de: escopo.de, ate: escopo.ate });
     const lado = (l: LancamentoParaConciliar) => this.paraLancamento(porChave.get(l.id)!, clientes);
-    const lancamentosDe = (chaves: readonly string[]) => [...new Set(chaves.map((chave) => porChave.get(chave)!.l.id))];
     const linha = (m: MovimentoParaConciliar) => paraMovimento(movPorId.get(m.id)!);
 
     const centavos = (v: string) => BigInt(Math.round(Math.abs(Number(v)) * 100));
@@ -754,7 +756,7 @@ export class PrismaConciliacaoRepository {
       },
       sugeridos: r.sugeridos.map(([m, l]) => ({ movimento: linha(m), lancamento: lado(l) })),
       valorDiferente: r.valorDiferente.map(([m, l, diferenca]) => ({ movimento: linha(m), lancamento: lado(l), diferenca })),
-      semLancamento: r.semLancamento.map((m) => ({ ...linha(m), candidatos: lancamentosDe(r.candidatos.doMovimento.get(m.id) ?? []), deOutroValor: lancamentosDe(r.candidatos.deOutroValor.get(m.id) ?? []) })),
+      semLancamento: r.semLancamento.map((m) => ({ ...linha(m), candidatos: r.candidatos.doMovimento.get(m.id) ?? [], deOutroValor: r.candidatos.deOutroValor.get(m.id) ?? [] })),
       semExtrato: r.semExtrato.map((l) => ({ ...lado(l), candidatos: r.candidatos.doLancamento.get(l.id) ?? [] })),
       // Os candidatos de fora do período (a janela de ±3 dias), que não estão em semExtrato.
       lancamentosCandidatos: [...new Set([...r.candidatos.doMovimento.values(), ...r.candidatos.deOutroValor.values()].flat())]
@@ -829,7 +831,7 @@ export class PrismaConciliacaoRepository {
 
   private paraLancamento({ l, baixa }: LadoDoPlugga, clientes: Map<string, string>): LancamentoNaConciliacao {
     return {
-      id: l.id, baixaId: baixa?.id ?? null, esperado: baixa ? esperadoDe(l, baixa).toFixed(2) : null, tipo: l.tipo, codigo: codigoDoLancamento(l.tipo, l.numero, l.origem), empresa: l.companyId as CompanyKey, contaCorrenteId: (baixa?.contaCorrenteId ?? l.contaCorrenteId)!,
+      id: l.id, baixaId: baixa?.id ?? null, esperado: baixa ? esperadoDe(l, baixa).toFixed(2) : null, saldoEmAberto: saldoEmAberto(l), tipo: l.tipo, codigo: codigoDoLancamento(l.tipo, l.numero, l.origem), empresa: l.companyId as CompanyKey, contaCorrenteId: (baixa?.contaCorrenteId ?? l.contaCorrenteId)!,
       favorecido: l.transferencia
         ? (l.tipo === "saida" ? `Transferência para ${l.transferencia.contaDestino.nome}` : `Transferência de ${l.transferencia.contaOrigem.nome}`)
         : l.tipo === "saida" ? (l.fornecedor?.nome ?? "Fornecedor") : ((l.clientId && clientes.get(l.clientId)) || "Cliente"),

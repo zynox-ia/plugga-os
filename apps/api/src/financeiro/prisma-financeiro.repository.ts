@@ -627,7 +627,7 @@ export class PrismaFinanceiroRepository {
           }
           case "corrigir_recebimento": {
             // Na cobrança recebida, corrige-se o que entrou; o cobrado só muda quando ele é que estava errado.
-            const feito = await corrigirRecebimento(tx, { id, empresa: atual.companyId, valor: atual.valor }, plano, principal.id, agora);
+            const feito = await corrigirRecebimento(tx, { id, empresa: atual.companyId, valor: atual.valor, etapa: atual.etapa }, plano, principal.id, agora);
             await historico("valor_corrigido", {
               de: feito.de.toFixed(2), para: feito.plano.recebimento.toFixed(2), campo: "valorRecebido",
               ...(plano.diferenca ? { diferenca: plano.diferenca.tipo } : {}),
@@ -1314,6 +1314,7 @@ export class PrismaFinanceiroRepository {
         dia: dia(b.dia),
         contaCorrente: b.contaCorrente,
         motivo: b.motivo,
+        corrigeId: b.corrigeId,
         registrada: { por: pessoa(b.registradaPor), em: b.registradaEm.toISOString() },
         conciliada: b.conciliadaEm !== null,
         estornada: b.estornadaEm ? { por: pessoa(b.estornadaPor), em: b.estornadaEm.toISOString(), motivo: b.estornoMotivo ?? "" } : null,

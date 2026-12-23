@@ -17,6 +17,8 @@ import {
   mensagemDaCorrecao,
   mesEAno,
   diferencaDaApi,
+  motivosDaCorrecao,
+  recebimentoCorrigido,
   motivoDaCorrecao,
   porqueNaoImporta,
   problemaDoArquivoDoExtrato,
@@ -206,4 +208,22 @@ test("correção para menos do que a cobrança espera leva a diferença: descont
   // Igual ou acima do esperado (juros), e na saída, não há diferença a dizer.
   assert.equal(diferencaDaApi("desconto", "Desconto", "500.00", "500.00"), undefined);
   assert.equal(diferencaDaApi("desconto", "Desconto", "-480.00", null), undefined);
+});
+
+test("cobrança com saldo em aberto: sem desconto nem juros, sem diferença, e o resto continua a receber", () => {
+  assert.deepEqual(motivosDaCorrecao("700.00").map((m) => m.id), ["errado", "outro"]);
+  for (const semSaldo of ["0.00", undefined]) assert.deepEqual(motivosDaCorrecao(semSaldo).map((m) => m.id), ["juros", "desconto", "errado", "outro"]);
+  for (const motivo of ["errado", "desconto", "outro"] as const) assert.equal(diferencaDaApi(motivo, "x", "299.00", "1000.00", "700.00"), undefined, motivo);
+  assert.deepEqual(diferencaDaApi("errado", "Valor errado", "480.00", "500.00", "0.00"), { tipo: "erro_de_digitacao" });
+});
+
+test("depois de corrigir, concilia o recebimento que entrou no lugar do mostrado, nunca outro da cobrança", () => {
+  const baixas = [
+    { id: "outra", corrigeId: null, estornada: null },
+    { id: "velha", corrigeId: null, estornada: { motivo: "x" } },
+    { id: "nova", corrigeId: "velha", estornada: null },
+  ];
+  assert.equal(recebimentoCorrigido({ baixas }, "velha"), "nova");
+  assert.equal(recebimentoCorrigido({ baixas }, "sumida"), null);
+  assert.equal(recebimentoCorrigido({}, "velha"), null);
 });

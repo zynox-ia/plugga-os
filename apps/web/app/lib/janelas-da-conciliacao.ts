@@ -199,12 +199,26 @@ export function motivoDaCorrecao(escolhido: MotivoDaCorrecao | null, outro: stri
   return { motivo: texto };
 }
 
+/** Há algo a receber além deste recebimento: a correção muda só ele, e o resto continua a receber. */
+const temSaldoEmAberto = (saldo: string | null | undefined): boolean => !!saldo && emCentavos(saldo) > 0n;
+
+/** Os motivos oferecidos. Na cobrança com saldo em aberto não há desconto nem juros: mexeriam no resto a receber. */
+export function motivosDaCorrecao(saldoEmAberto?: string | null): readonly (typeof MOTIVOS_DA_CORRECAO)[number][] {
+  return temSaldoEmAberto(saldoEmAberto) ? MOTIVOS_DA_CORRECAO.filter((m) => m.id === "errado" || m.id === "outro") : MOTIVOS_DA_CORRECAO;
+}
+
+/** O recebimento que entrou no lugar do corrigido, pela ficha que a correção devolve; nulo se ela não o diz. */
+export function recebimentoCorrigido(ficha: { baixas?: readonly { id: string; corrigeId?: string | null; estornada: unknown }[] }, corrigido: string): string | null {
+  return ficha.baixas?.find((b) => b.corrigeId === corrigido && !b.estornada)?.id ?? null;
+}
+
 /**
  * O que a API precisa saber quando o banco creditou menos do que a cobrança esperava deste recebimento (`esperado`): o desconto quita, e o
  * valor errado acerta o cobrado. "Juros ou multa" e "Outro" não explicam a falta: sem a diferença, a API recusa e a janela mostra por quê.
+ * Com saldo em aberto não vai diferença: muda só o recebimento.
  */
-export function diferencaDaApi(escolhido: MotivoDaCorrecao | null, motivo: string, noBanco: string, esperado: string | null | undefined): DiferencaDaCorrecao | undefined {
-  if (!esperado || emCentavos(noBanco.replace(/^-/, "")) >= emCentavos(esperado)) return undefined;
+export function diferencaDaApi(escolhido: MotivoDaCorrecao | null, motivo: string, noBanco: string, esperado: string | null | undefined, saldoEmAberto?: string | null): DiferencaDaCorrecao | undefined {
+  if (temSaldoEmAberto(saldoEmAberto) || !esperado || emCentavos(noBanco.replace(/^-/, "")) >= emCentavos(esperado)) return undefined;
   if (escolhido === "desconto") return { tipo: "desconto", motivo };
   return escolhido === "errado" ? { tipo: "erro_de_digitacao" } : undefined;
 }

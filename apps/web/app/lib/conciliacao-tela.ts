@@ -97,6 +97,19 @@ export const textoDoSucesso = (favorecido: string, conta: string | null): string
 /** "19 de 30 conciliados" no pop-up de sucesso. */
 export const progressoDoSucesso = (conciliados: number, total: number): string => `${conciliados} de ${total} conciliados`;
 
+// ---------------------------------------------------------------- o lado do Plugga OS
+
+/** A chave do lado do Plugga OS, a mesma que a API usa nos candidatos: na entrada, o recebimento; na saída, o lançamento. */
+export const chaveDoLado = (l: Pick<LancamentoNaConciliacao, "id" | "baixaId">): string => l.baixaId ?? l.id;
+
+/**
+ * As linhas do "Criar as N tarifas": as que ainda oferecem "Criar tarifa". A ligada à mão a um lançamento e a que tem um
+ * lançamento possível ficam de fora, senão a tarifa viraria uma segunda despesa.
+ */
+export function tarifasDoLote<M extends Pick<MovimentoDoExtrato, "id" | "pareceTarifa"> & { candidatos?: readonly string[] | undefined }>(linhas: readonly M[], ligadas: ReadonlySet<string>): M[] {
+  return linhas.filter((m) => m.pareceTarifa && !m.candidatos?.length && !ligadas.has(m.id));
+}
+
 // ---------------------------------------------------------------- linha com mais de um lançamento possível
 
 export type LinhaComCandidatos = { id: string; candidatos: readonly string[] };

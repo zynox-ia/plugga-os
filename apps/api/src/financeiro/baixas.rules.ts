@@ -26,6 +26,8 @@ export type BaixaDaCobranca = {
   registradaEm: Date;
   registradaPorId: string | null;
   estornadaEm: Date | null;
+  /** Só no desconto e no imposto retido. */
+  motivo?: string | null;
 };
 
 export type ResumoDasBaixas = {
@@ -80,6 +82,31 @@ export function planejarBaixa(cobrado: Prisma.Decimal, saldo: Prisma.Decimal, va
     default:
       return { ...base, abatimento: { tipo: diferenca.tipo, valor: falta, motivo: diferenca.motivo }, quita: true };
   }
+}
+
+/**
+ * O recebimento que entra no lugar do corrigido. `saldo`: o da cobrança sem o antigo e sem a diferença dele (`junto`).
+ * Com saldo em aberto antes da correção (`emAberto`), muda só o recebimento: o restante continua a receber, o cobrado não muda
+ * e a diferença que apagaria o saldo é recusada. O desconto ou o imposto retido registrado junto do antigo continua.
+ */
+export function planejarCorrecao(
+  cobrado: Prisma.Decimal,
+  saldo: Prisma.Decimal,
+  valor: Prisma.Decimal,
+  diferenca: DiferencaDaCorrecao | undefined,
+  emAberto: boolean,
+  junto?: BaixaDaCobranca,
+): PlanoDaBaixa | Recusa {
+  if (!emAberto) return planejarBaixa(cobrado, saldo, valor, diferenca);
+  if (diferenca && diferenca.tipo !== "falta_receber") {
+    return recusa("Esta cobrança tem saldo em aberto: a correção muda só o recebimento, e o restante continua a receber.", "diferenca");
+  }
+  if (!junto || junto.tipo === "recebimento") return planejarBaixa(cobrado, saldo, valor, valor.lt(saldo) ? { tipo: "falta_receber" } : diferenca);
+  const teto = saldo.sub(junto.valor);
+  if (valor.gt(teto)) {
+    return { codigo: "CONFLITO_ESTADO", mensagem: `Este recebimento tem ${emTexto(junto.valor)} de ${nomeDosAbatimentos([junto])} junto e não pode passar de ${emTexto(teto)}: estorne e registre de novo.`, campo: "valor" };
+  }
+  return { recebimento: valor, abatimento: { tipo: junto.tipo, valor: junto.valor, motivo: junto.motivo ?? "" }, novoCobrado: null, quita: valor.equals(teto) };
 }
 
 /**

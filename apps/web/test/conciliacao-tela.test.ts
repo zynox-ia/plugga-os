@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import {
@@ -12,7 +13,7 @@ import {
   textoDaDiferenca,
   textoDoSucesso,
   valorDoExtrato,
-  valorDoLancamentoNaConciliacao, escolhasDasLinhas, rotuloDosPossiveis, diferencaDoPar,
+  valorDoLancamentoNaConciliacao, escolhasDasLinhas, rotuloDosPossiveis, diferencaDoPar, chaveDoLado, tarifasDoLote,
 } from "../app/lib/conciliacao-tela.ts";
 
 describe("textos da Conciliação", () => {
@@ -104,4 +105,25 @@ describe("linha com mais de um lançamento possível", () => {
 it("a diferença do par ligado à mão é o lançamento menos o extrato, sem o sinal da linha", () => {
   assert.equal(diferencaDoPar("-101.01", "100.01"), "-1.00");
   assert.equal(diferencaDoPar("500.00", "500.10"), "0.10");
+});
+
+describe("o lado do Plugga OS e o lote de tarifas (brief 15)", () => {
+  it("cada recebimento da cobrança tem a sua chave; a saída usa o id do lançamento", () => {
+    assert.equal(chaveDoLado({ id: "cobranca", baixaId: "a" }), "a");
+    assert.equal(chaveDoLado({ id: "cobranca", baixaId: "b" }), "b");
+    assert.equal(chaveDoLado({ id: "despesa", baixaId: null }), "despesa");
+  });
+
+  it("o lote de tarifas deixa de fora a linha ligada a um lançamento, à mão ou sugerida, e a que ainda espera escolha", () => {
+    const tarifa = (id: string) => ({ id, pareceTarifa: true });
+    const linhas = [tarifa("livre"), tarifa("ligada-a-mao"), { ...tarifa("com-possivel"), candidatos: ["x"] }, { id: "outra", pareceTarifa: false }, { ...tarifa("sem-possivel"), candidatos: [] }];
+    assert.deepEqual(tarifasDoLote(linhas, new Set(["ligada-a-mao"])).map((m) => m.id), ["livre", "sem-possivel"]);
+  });
+});
+
+it("a tela usa a chave do recebimento e o lote sem as linhas ligadas", () => {
+  const tela = readFileSync(new URL("../app/components/financeiro/conciliacao/conciliacao-tela.tsx", import.meta.url), "utf8");
+  assert.match(tela, /mapa\.set\(chaveDoLado\(l\), l\)/);
+  assert.match(tela, /tarifasDoLote\(semLancamento, new Set\(ligados\.map/);
+  assert.doesNotMatch(tela, /escolhidos\[m\.id\]\)[\s\S]{0,20}l\.id/);
 });

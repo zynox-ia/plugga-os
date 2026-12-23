@@ -11,8 +11,9 @@ import {
   diferencaDaApi,
   diferencaDaCorrecao,
   mensagemDaCorrecao,
-  MOTIVOS_DA_CORRECAO,
   motivoDaCorrecao,
+  motivosDaCorrecao,
+  recebimentoCorrigido,
   subtituloDaCorrecao,
   valorDaJanela,
   type MotivoDaCorrecao,
@@ -71,9 +72,9 @@ export function CorrigirValorJanela({ par, correcao, banco, ocupado, aoFechar, a
     }
     const { corpo, porCampo } = corpoDaCorrecao({ valor: correcao.valorInicial, motivo: motivo.motivo }, correcao.valorAtual);
     if (!corpo) { setFalha(`Não foi possível corrigir: ${porCampo.valor ?? porCampo.motivo ?? "confira o valor."}`); return; }
-    const diferenca = diferencaDaApi(escolhido, motivo.motivo, noBanco, par.lancamento.esperado);
+    const diferenca = diferencaDaApi(escolhido, motivo.motivo, noBanco, par.lancamento.esperado, par.lancamento.saldoEmAberto);
     setEnviando(true);
-    const corrigido = await enviar<unknown>(`/api/financeiro/lancamentos/${par.lancamento.id}/acoes`, "POST", {
+    const corrigido = await enviar<Parameters<typeof recebimentoCorrigido>[0]>(`/api/financeiro/lancamentos/${par.lancamento.id}/acoes`, "POST", {
       ...corpo, ...(par.lancamento.baixaId ? { baixaId: par.lancamento.baixaId } : {}), ...(diferenca ? { diferenca } : {}),
     });
     if (!corrigido.ok) {
@@ -82,8 +83,10 @@ export function CorrigirValorJanela({ par, correcao, banco, ocupado, aoFechar, a
       setEnviando(false); setErroDoMotivo(recusa.porCampo.motivo ?? null); setFalha(recusa.geral);
       return;
     }
-    const corpoDaConciliacao = conciliarSchema.safeParse({ movimentoId: par.movimento.id, lancamentoId: par.lancamento.id });
-    const conciliado = corpoDaConciliacao.success ? await enviar<unknown>("/api/financeiro/conciliacao/conciliar", "POST", corpoDaConciliacao.data) : null;
+    // Na cobrança, concilia o recebimento que entrou no lugar do mostrado, nunca outro dela: sem achá-lo, fica para Sugeridos.
+    const novaBaixa = par.lancamento.baixaId ? recebimentoCorrigido(corrigido.dados, par.lancamento.baixaId) : null;
+    const corpoDaConciliacao = conciliarSchema.safeParse({ movimentoId: par.movimento.id, lancamentoId: par.lancamento.id, ...(novaBaixa ? { baixaId: novaBaixa } : {}) });
+    const conciliado = corpoDaConciliacao.success && (!par.lancamento.baixaId || novaBaixa) ? await enviar<unknown>("/api/financeiro/conciliacao/conciliar", "POST", corpoDaConciliacao.data) : null;
     setEnviando(false);
     aoCorrigido(conciliado?.ok ? mensagemDaCorrecao(par.lancamento.codigo, true) : mensagemDaCorrecao(par.lancamento.codigo, false, conciliado && !conciliado.ok ? fraseDaRecusa(conciliado.erro) : undefined));
   }
@@ -129,7 +132,7 @@ export function CorrigirValorJanela({ par, correcao, banco, ocupado, aoFechar, a
           <h3 id={`${id}-motivo`} className={estilos.pergunta}>Por que o valor mudou?</h3>
           <div className={estilos.motivos} role="radiogroup" aria-required="true" aria-labelledby={`${id}-motivo`}
             aria-invalid={!escolhido && erroDoMotivo ? true : undefined} aria-describedby={!escolhido && erroDoMotivo ? `${id}-erro` : undefined}>
-            {MOTIVOS_DA_CORRECAO.map((opcao) => {
+            {motivosDaCorrecao(par.lancamento.saldoEmAberto).map((opcao) => {
               const Icone = escolhido === opcao.id ? Check : ICONE_DO_MOTIVO[opcao.id];
               return <label key={opcao.id} className={estilos.motivo} data-marcado={escolhido === opcao.id ? "true" : undefined}>
                 <input type="radio" name={`${id}-motivo`} className="sr-only" value={opcao.id} checked={escolhido === opcao.id} disabled={parado}

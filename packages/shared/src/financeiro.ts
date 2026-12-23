@@ -706,6 +706,8 @@ export const baixaDoLancamentoSchema = z.object({
   contaCorrente: z.object({ id: uuid, nome: z.string() }).nullable(),
   /** Só no desconto e no imposto retido. */
   motivo: z.string().nullable(),
+  /** O recebimento que este corrigiu: é por ele que a tela acha o novo depois da correção. */
+  corrigeId: uuid.nullable().optional(),
   registrada: registro,
   /** O recebimento já conferido com o extrato: não se estorna nem se corrige antes de desfazer a conciliação. */
   conciliada: z.boolean(),
@@ -1198,6 +1200,8 @@ export const lancamentoNaConciliacaoSchema = z.object({
    * a `diferenca`. Nulo na saída.
    */
   esperado: z.string().nullable().optional(),
+  /** Quanto a cobrança ainda tem a receber. Com saldo, corrigir o recebimento muda só ele: o resto continua a receber. "0.00" na quitada e na saída. */
+  saldoEmAberto: z.string().optional(),
   tipo: tipoDeLancamentoSchema,
   codigo: z.string(),
   empresa: companyKeySchema,
@@ -1248,8 +1252,9 @@ export const painelDaConciliacaoSchema = z.object({
   /** `diferenca`: o lançamento menos o extrato, com sinal. */
   valorDiferente: z.array(parDaConciliacaoSchema.extend({ diferenca: z.string() })),
   /**
-   * Os pendentes e os marcados. `candidatos`: os ids dos lançamentos possíveis pela mesma regra
-   * do sugerido (mesma conta, sentido e valor, a ±3 dias, sem par e não marcados); com 2 ou
+   * Os pendentes e os marcados. `candidatos`: os possíveis pela mesma regra do sugerido (mesma
+   * conta, sentido e valor, a ±3 dias, sem par e não marcados), cada um pelo `baixaId` (na entrada,
+   * o recebimento) ou pelo `id` (na saída): é a chave do lado do Plugga OS, também em `deOutroValor`. Com 2 ou
    * mais, a linha é ambígua e a pessoa escolhe o par. `deOutroValor`: sem nenhum deles, os de
    * valor diferente que a pessoa pode ligar à mão (e então corrigir o valor).
    */
