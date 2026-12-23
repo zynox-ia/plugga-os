@@ -584,7 +584,7 @@ test("quem não é da tela Fiscal não abre a página, e Contas a receber só l�
     await expect(pagina.getByRole("heading", { name: "Notas fiscais", level: 1 })).toHaveCount(0);
 
     // A API recorta por lado: as emitidas, lidas; as recebidas, recusadas. E nada de gerência.
-    const entradas = await pagina.request.get("/api/financeiro/notas-fiscais?lado=entrada&limite=200");
+    const entradas = await pagina.request.get(`/api/financeiro/notas-fiscais?lado=entrada&busca=${Number(dados.pdf.numero)}&limite=200`);
     expect(entradas.status(), await entradas.text()).toBe(200);
     const lista = (await entradas.json()) as { itens: { id: string; numero: string; tipo: string; pode: { corrigir: boolean; cancelar: boolean; excluir: boolean } }[]; resumo: { saidas: unknown } };
     const nossa = lista.itens.find((n) => n.numero === String(Number(dados.pdf.numero)));
