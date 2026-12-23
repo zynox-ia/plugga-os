@@ -355,7 +355,7 @@ export function RemoverPessoa({ membro, aoVoltar, aoRemover }: { membro: MembroD
   return (
     <PopupPadrao titulo={`Remover ${membro.name}?`} mensagem={<>A pessoa perde o acesso na hora.<br />O histórico continua salvo.</>}
       registros={[{ titulo: membro.name, detalhe: membro.tipo === "agente_ia" ? "Agente de IA" : membro.email }]}
-      rotuloDaAcao="Remover" acaoDesabilitada={ocupado} aoConfirmar={() => void remover()} aoVoltar={() => { if (!ocupado) aoVoltar(); }}>
+      rotuloDaAcao="Remover" acaoDesabilitada={ocupado} aoConfirmar={soNoPrimeiroClique(() => void remover())} aoVoltar={() => { if (!ocupado) aoVoltar(); }}>
       <Erro>{erro}</Erro>
     </PopupPadrao>
   );

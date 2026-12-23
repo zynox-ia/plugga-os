@@ -25,7 +25,8 @@ export function PopupPadrao({ titulo, mensagem, tom = "perigo", icone, registros
   rotuloDoVoltar?: string;
   rotuloDaAcao?: string;
   iconeDaAcao?: LucideIcon;
-  aoConfirmar?: () => void;
+  /** Recebe o clique: quem confirma algo sem volta usa `soNoPrimeiroClique`. */
+  aoConfirmar?: (evento: { detail: number }) => void;
   aoVoltar: () => void;
   acaoDesabilitada?: boolean;
   /** Voltar rosado (vermelho) mesmo fora do tom perigo, como em "Inativar cliente" (Figma 330:319156). */

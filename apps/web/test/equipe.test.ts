@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acessoSchema, telasPorDepartamento, type Acesso, type MembroDaEquipe } from "@plugga/shared";
@@ -91,4 +92,9 @@ test("reenviar um convite que já não existe diz isso, e não que o e-mail não
   assert.deepEqual(avisoDaFalhaDoReenvio(sumiu, { status: "invited", email: "a@x.test", name: "Ana" }), { titulo: "O convite não existe mais", texto: "O convite de a@x.test foi cancelado. Você pode convidar de novo." });
   assert.deepEqual(avisoDaFalhaDoReenvio(sumiu, { status: "active", email: "a@x.test", name: "Ana" }), { titulo: "A pessoa não está mais na equipe", texto: "Ana já foi removida." });
   assert.deepEqual(avisoDaFalhaDoReenvio(new Error("Sem envio."), { status: "invited", email: "a@x.test", name: "Ana" }), { titulo: "O e-mail não saiu", texto: "Sem envio." });
+});
+
+test("Remover da equipe não confirma no segundo clique do clique duplo", () => {
+  const janelas = readFileSync(new URL("../app/configuracoes/equipe-modais.tsx", import.meta.url), "utf8");
+  assert.match(janelas, /aoConfirmar=\{soNoPrimeiroClique\(\(\) => void remover\(\)\)\}/);
 });
