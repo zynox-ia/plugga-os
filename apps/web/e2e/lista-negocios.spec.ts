@@ -550,6 +550,7 @@ async function abrirPopupDoLote(page: import("@playwright/test").Page, quantos: 
 
 test("Arquivar, Duplicar e Restaurar na barra de lote abrem os pop-ups como no Figma e chamam a API", async ({ page }) => {
   const total = (esperado: number) => expect(page.locator(".lista-paginacao-info")).toHaveText(new RegExp(`de ${esperado}$`));
+  const escolherSituacao = (nome: string) => page.getByRole("group", { name: "Situação" }).getByRole("button", { name: nome, exact: true }).click();
   await abrirPopupDoLote(page, 2, "Arquivar negócios");
   await total(23);
   await page.getByRole("button", { name: "Aplicar", exact: true }).click();
@@ -595,25 +596,32 @@ test("Arquivar, Duplicar e Restaurar na barra de lote abrem os pop-ups como no F
   await expect(duplicar).toHaveCount(0);
   await total(22);
 
-  // Restaurar: o pop-up abre com os dados reais; a API recusa quem não está arquivado e a recusa aparece no pop-up.
-  await expect(page.getByRole("button", { name: "Cancelar seleção", exact: true })).toBeVisible();
+  // Restaurar só existe no filtro Arquivados: na lista comum a API recusaria.
+  await page.locator("tbody").getByRole("checkbox").nth(0).check();
+  await page.getByRole("combobox", { name: "Ação em lote" }).click();
+  await expect(page.getByRole("option", { name: "Arquivar negócios", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Restaurar negócio", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Os dois arquivados aparecem no filtro; restaurados de verdade (um pelo lote, outro pela linha), voltam à lista.
+  await escolherSituacao("Arquivados");
+  await total(2);
   await page.locator("tbody").getByRole("checkbox").nth(0).check();
   await page.getByRole("combobox", { name: "Ação em lote" }).click();
   await page.getByRole("option", { name: "Restaurar negócio", exact: true }).click();
   await page.getByRole("button", { name: "Aplicar", exact: true }).click();
   const restaurar = page.getByRole("dialog", { name: "Restaurar negócio", exact: true });
-  await expect(restaurar).toBeVisible();
   await expect(restaurar.getByRole("combobox", { name: "Pipeline" })).toContainText(pipeline.name);
   await expect(restaurar.getByRole("combobox", { name: "Etapa" })).toBeVisible();
   await expect(restaurar.getByText("Arquivado", { exact: true })).toBeVisible();
   await restaurar.getByRole("button", { name: "Restaurar", exact: true }).click();
-  await expect(restaurar.getByRole("alert")).toBeVisible();
-  await expect(restaurar).toBeVisible();
-
-  // Com a API aceitando (resposta simulada), o pop-up fecha e a seleção sai.
-  await page.route("**/api/leads/*/restaurar", (route) => route.fulfill({ json: negocios.find((n) => n.status === "open") }));
-  const envio = page.waitForRequest((r) => /\/api\/leads\/[^/]+\/restaurar$/.test(new URL(r.url()).pathname));
-  await restaurar.getByRole("button", { name: "Restaurar", exact: true }).click();
-  expect((await envio).method()).toBe("POST");
   await expect(restaurar).toHaveCount(0);
+  await total(1);
+  await page.getByRole("button", { name: "Cancelar seleção", exact: true }).click();
+  await page.locator("tbody").getByRole("button", { name: /^Restaurar / }).click();
+  await restaurar.getByRole("button", { name: "Restaurar", exact: true }).click();
+  await expect(restaurar).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Nenhum lead encontrado" })).toBeVisible();
+  await escolherSituacao("Em aberto");
+  await total(24);
 });
