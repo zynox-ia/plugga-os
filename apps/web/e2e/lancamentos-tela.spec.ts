@@ -95,7 +95,8 @@ test("selecionar e mudar o responsável de várias despesas de uma vez", async (
   const opcoes = (await (await page.request.get("/api/financeiro/opcoes")).json()) as Opcoes;
   const pessoa = opcoes.responsaveis![0]!;
 
-  await page.goto(`/financeiro/lancamentos?busca=${encodeURIComponent(`E2E Lote`)}`);
+  // Só as duas desta execução: o banco é compartilhado e sobras de outras rodadas empurrariam estas para fora da primeira página.
+  await page.goto(`/financeiro/lancamentos?busca=${encodeURIComponent(marca)}`);
   await page.getByRole("button", { name: "Selecionar lançamentos" }).click();
   await page.getByRole("checkbox", { name: new RegExp(`Selecionar E2E Lote A ${marca}`) }).check({ force: true });
   await page.getByRole("checkbox", { name: new RegExp(`Selecionar E2E Lote B ${marca}`) }).check({ force: true });
@@ -122,15 +123,19 @@ test("o número do chip das Tarefas é o total da lista que o atalho abre", asyn
     const r = await page.request.post("/api/tarefas/financeiro", { headers: origem(baseURL!), data: { tipo: "unica", data: hoje, titulo: `${titulo} ${empresa}`, horarioLimite: "23:59", empresa, responsavelId: pessoas[0]!.id, atalho: "lancamentos", instrucoes: [] } });
     expect(r.status(), await r.text()).toBe(201);
   }
-  const itens = ((await (await page.request.get("/api/tarefas/financeiro?periodo=hoje")).json()) as { itens: { titulo: string; empresa: string; vinculo: { quantidade: number | null } | null }[] }).itens;
   for (const empresa of ["plugga", "waze"] as const) {
-    const o = itens.find((i) => i.titulo === `${titulo} ${empresa}`)!;
-    expect(o.vinculo?.quantidade, "o chip tem número").not.toBeNull();
-    // O que o atalho abre: a lista em aberto da empresa. O total tem de ser o número do chip.
-    const lista = (await (await page.request.get(`/api/financeiro/lancamentos?status=aberto&empresa=${empresa}&tamanho=1`)).json()) as { total: number };
-    expect(lista.total).toBe(o.vinculo!.quantidade);
-    await page.goto(`/financeiro/lancamentos?status=aberto&empresa=${empresa}`);
-    await expect(page.getByRole("region", { name: "Lista de lançamentos" }).getByRole("heading", { level: 2 })).toContainText(`${o.vinculo!.quantidade!.toLocaleString("pt-BR")} em aberto`);
+    // O total em aberto é do banco inteiro e muda quando outro teste lança ou baixa algo: chip, lista e tela são lidos juntos, e a
+    // leitura se repete se alguém mexeu no meio. A igualdade continua exata.
+    await expect(async () => {
+      const itens = ((await (await page.request.get("/api/tarefas/financeiro?periodo=hoje")).json()) as { itens: { titulo: string; empresa: string; vinculo: { quantidade: number | null } | null }[] }).itens;
+      const quantidade = itens.find((i) => i.titulo === `${titulo} ${empresa}`)?.vinculo?.quantidade;
+      expect(quantidade, "o chip tem número").toEqual(expect.any(Number));
+      // O que o atalho abre: a lista em aberto da empresa. O total tem de ser o número do chip.
+      const lista = (await (await page.request.get(`/api/financeiro/lancamentos?status=aberto&empresa=${empresa}&tamanho=1`)).json()) as { total: number };
+      expect(lista.total).toBe(quantidade);
+      await page.goto(`/financeiro/lancamentos?status=aberto&empresa=${empresa}`);
+      await expect(page.getByRole("region", { name: "Lista de lançamentos" }).getByRole("heading", { level: 2 })).toContainText(`${quantidade!.toLocaleString("pt-BR")} em aberto`);
+    }).toPass();
   }
 });
 
@@ -139,10 +144,17 @@ test("a 390 px o Quadro mostra uma coluna por vez e a seleção ganha a barra de
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/financeiro/lancamentos?visao=quadro");
   await expect(page.getByRole("tab", { name: "Em aberto" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("region", { name: "Em aberto", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Pago", exact: true })).toBeHidden();
+  // As colunas passam de lado: uma por vez à vista, as outras fora da tela, e a aba leva até a escolhida (a página não rola de lado).
+  await expect(page.getByRole("region", { name: "Em aberto", exact: true })).toBeInViewport();
+  await expect(page.getByRole("region", { name: "Pago", exact: true })).not.toBeInViewport();
   await page.getByRole("tab", { name: "Pago" }).click();
-  await expect(page.getByRole("region", { name: "Pago", exact: true })).toBeVisible();
+  // Encaixada de lado: a coluna inteira cabe na largura (na altura ela segue para baixo da dobra).
+  await expect.poll(async () => {
+    const c = await page.getByRole("region", { name: "Pago", exact: true }).boundingBox();
+    return !!c && c.x >= 0 && c.x + c.width <= 390;
+  }).toBe(true);
+  await expect(page.getByRole("region", { name: "Em aberto", exact: true })).not.toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.getByRole("tab", { name: "Lista" }).click();
   await page.getByRole("button", { name: "Selecionar lançamentos" }).click();
   await expect(page.getByText("Selecionar todos", { exact: true })).toBeVisible();
