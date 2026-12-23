@@ -17,25 +17,37 @@ export function enderecoDoLogin(caminho: string, busca: string): string {
 export function vigiarSessao(
   original: typeof fetch,
   { origem, pagina, aoExpirar }: { origem: string; pagina: () => string; aoExpirar: () => void },
-): { fetch: typeof fetch; conferir: () => Promise<void> } {
-  async function conferir() {
-    if (paginaPublica(pagina())) return;
+): { fetch: typeof fetch; conferir: () => Promise<void>; dispensar: () => void } {
+  /** A pessoa fechou o aviso com "Voltar": só uma tentativa de gravar o traz de volta. */
+  let dispensado = false;
+  let consulta: Promise<void> | null = null;
+
+  async function consultar() {
     try {
       const sessao = await original("/api/auth/me", { cache: "no-store" });
       if (sessao.status === 401) aoExpirar();
+      else if (sessao.ok) dispensado = false;
     } catch {
       // Sem conexão não é sessão vencida: quem pediu já mostra o erro dele.
     }
+  }
+
+  /** Quem chama de fora (envio por XHR) está gravando. Recusas simultâneas dividem a mesma consulta. */
+  function conferir(gravacao = true): Promise<void> {
+    if (paginaPublica(pagina()) || (dispensado && !gravacao)) return Promise.resolve();
+    consulta ??= consultar().finally(() => { consulta = null; });
+    return consulta;
   }
 
   const vigiado: typeof fetch = async (entrada, opcoes) => {
     const resposta = await original(entrada, opcoes);
     if (resposta.status === 401) {
       const url = new URL(entrada instanceof Request ? entrada.url : String(entrada), origem);
-      if (url.origin === origem && url.pathname.startsWith("/api/") && url.pathname !== "/api/auth/me") void conferir();
+      const metodo = (opcoes?.method ?? (entrada instanceof Request ? entrada.method : "GET")).toUpperCase();
+      if (url.origin === origem && url.pathname.startsWith("/api/") && url.pathname !== "/api/auth/me") void conferir(metodo !== "GET" && metodo !== "HEAD");
     }
     return resposta;
   };
 
-  return { fetch: vigiado, conferir };
+  return { fetch: vigiado, conferir: () => conferir(), dispensar: () => { dispensado = true; } };
 }

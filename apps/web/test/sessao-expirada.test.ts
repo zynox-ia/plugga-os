@@ -51,3 +51,36 @@ describe("sessão vencida", () => {
     assert.equal(enderecoDoLogin("/pipelines", "?lead=abc&aba=tarefas"), "/login?redirectTo=%2Fpipelines%3Flead%3Dabc%26aba%3Dtarefas");
   });
 });
+
+describe("sessão vencida, com o aviso já dispensado", () => {
+  it("várias recusas ao mesmo tempo fazem uma só consulta da sessão", async () => {
+    const { vigia, pedidos, avisos } = montar(401, 401);
+    await Promise.all([vigia.fetch("/api/leads"), vigia.fetch("/api/notificacoes"), vigia.fetch("/api/leads/1", { method: "PATCH" })]);
+    await assentar();
+    assert.equal(pedidos.filter((url) => url === "/api/auth/me").length, 1);
+    assert.equal(avisos(), 1);
+  });
+
+  it("depois de Voltar, consulta automática não reabre; tentar gravar reabre", async () => {
+    const { vigia, pedidos, avisos } = montar(401, 401);
+    await vigia.fetch("/api/notificacoes");
+    await assentar();
+    vigia.dispensar();
+    await vigia.fetch("/api/notificacoes");
+    await vigia.fetch(new Request(`${ORIGEM}/api/leads`));
+    await assentar();
+    assert.equal(avisos(), 1);
+    assert.equal(pedidos.filter((url) => url === "/api/auth/me").length, 1);
+    await vigia.fetch("/api/leads/1", { method: "PATCH" });
+    await assentar();
+    assert.equal(avisos(), 2);
+    vigia.dispensar();
+    await vigia.fetch(new Request(`${ORIGEM}/api/leads`, { method: "POST" }));
+    await assentar();
+    assert.equal(avisos(), 3);
+    // O envio por XHR (evento) também é gravação.
+    vigia.dispensar();
+    await vigia.conferir();
+    assert.equal(avisos(), 4);
+  });
+});
