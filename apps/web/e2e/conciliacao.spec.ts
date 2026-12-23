@@ -298,7 +298,11 @@ test("outra pessoa concilia o candidato antes: conciliar o mesmo lançamento diz
 
   await linhaDe(page, "DOIS").getByRole("button", { name: "Conciliar", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Este lançamento já foi conciliado" })).toBeVisible();
-  await expect(page.getByText(codigoB, { exact: false }).filter({ visible: true })).toHaveCount(0);
+  // Lida de novo: o par da outra pessoa aparece na amostra de "Conciliados", e a linha DOIS não oferece mais esse lançamento.
+  await expect(secao(page, "Conciliados").getByText(codigoB)).toBeVisible();
+  const linhaDois = page.getByRole("listitem").filter({ hasText: `PIX DOIS ${sinal}` });
+  await expect(linhaDois).toBeVisible();
+  await expect(linhaDois.getByText(codigoB)).toHaveCount(0);
 
   // Desfaz: a limpeza dos e2e não apaga lançamento conciliado.
   await outra.reload();
