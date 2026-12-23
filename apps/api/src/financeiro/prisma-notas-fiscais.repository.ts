@@ -379,7 +379,7 @@ export class PrismaNotasFiscaisRepository {
       let anterior: LinhaDoLancamento | null = null;
       if (atual.lancamento_id && trocouVinculo) {
         anterior = await this.lancamento(tx, atual.lancamento_id);
-        if (anterior && etapaImpedeBaixaDaNota(anterior.etapa)) {
+        if (anterior && etapaImpedeBaixaDaNota(anterior.etapa, anterior.cancelado)) {
           throw new EstadoInvalido(`${codigoDoLancamento(anterior.tipo, anterior.numero)} ${porQueANotaNaoSai(anterior.tipo)}: a nota não pode sair dele.`);
         }
       }
@@ -566,7 +566,7 @@ export class PrismaNotasFiscaisRepository {
         const l = await this.lancamento(tx, atual.lancamento_id);
         if (l) {
           codigo = codigoDoLancamento(l.tipo, l.numero);
-          if (etapaImpedeBaixaDaNota(l.etapa)) {
+          if (etapaImpedeBaixaDaNota(l.etapa, l.cancelado)) {
             throw new EstadoInvalido(`${codigo} ${porQueANotaNaoSai(l.tipo)}: a nota não pode ser ${como === "cancelada" ? "cancelada" : "excluída"}.`);
           }
         }
@@ -728,7 +728,7 @@ export class PrismaNotasFiscaisRepository {
         : null;
       const viva = l.estado === "viva";
       // A tela não oferece o que `encerrar` vai recusar.
-      const podeSair = papel.gerencia && viva && !(lanc && etapaImpedeBaixaDaNota(lanc.etapa));
+      const podeSair = papel.gerencia && viva && !(lanc && etapaImpedeBaixaDaNota(lanc.etapa, lanc.cancelado));
       return {
         id: l.id, tipo: l.tipo, empresa: l.company_id, modelo: l.modelo, numero: l.numero, serie: l.serie, chaveDeAcesso: l.chave_acesso,
         emitidaEm: diaEmManaus(l.emitida_em), valor: l.valor, contraparte,

@@ -168,9 +168,10 @@ export function diferencasDosCampos(
 
 /**
  * Do boleto em diante a nota sustenta uma cobrança já emitida: cancelá-la ou excluí-la deixaria o
- * boleto, o envio ou o recebimento sem a nota que os origina.
+ * boleto, o envio ou o recebimento sem a nota que os origina. A cobrança cancelada já não sustenta nada.
  */
-export const etapaImpedeBaixaDaNota = (etapa: string): boolean => ["boleto_gerado", "enviada", "recebida", "conciliada"].includes(etapa);
+export const etapaImpedeBaixaDaNota = (etapa: string, cancelado: boolean): boolean =>
+  !cancelado && ["boleto_gerado", "enviada", "recebida", "conciliada"].includes(etapa);
 
 /** Por que a nota não sai do lançamento, na língua de cada lado: na conta a pagar não há boleto nem envio. */
 export const porQueANotaNaoSai = (tipo: TipoDeLancamento): string =>

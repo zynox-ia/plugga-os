@@ -63,10 +63,12 @@ describe("as diferenças da correção (PLU-361)", () => {
 
 describe("a etapa que impede cancelar ou excluir (PLU-361)", () => {
   it("do boleto em diante a nota já sustenta uma cobrança emitida", () => {
-    for (const etapa of ["boleto_gerado", "enviada", "recebida", "conciliada"] as const) expect(etapaImpedeBaixaDaNota(etapa)).toBe(true);
+    for (const etapa of ["boleto_gerado", "enviada", "recebida", "conciliada"] as const) expect(etapaImpedeBaixaDaNota(etapa, false)).toBe(true);
   });
   it("antes disso, e na saída, a nota se cancela", () => {
-    for (const etapa of ["aberta", "aprovada", "paga", "gerada", "nf_emitida"] as const) expect(etapaImpedeBaixaDaNota(etapa)).toBe(false);
+    for (const etapa of ["aberta", "aprovada", "paga", "gerada", "nf_emitida"] as const) expect(etapaImpedeBaixaDaNota(etapa, false)).toBe(false);
+    // A cobrança cancelada não sustenta nada.
+    for (const etapa of ["boleto_gerado", "enviada"] as const) expect(etapaImpedeBaixaDaNota(etapa, true)).toBe(false);
   });
 });
 

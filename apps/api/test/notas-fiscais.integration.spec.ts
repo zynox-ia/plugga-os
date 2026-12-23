@@ -705,6 +705,19 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     await expect(cancelar(await registrar(entrada({ lancamentoId: emitida.id })))).resolves.toBeUndefined();
   });
 
+  it("cobrança cancelada não está mais em boleto nem envio: a nota continua viva até alguém cancelá-la ou excluí-la", async () => {
+    for (const [etapa, encerrar, estado] of [["boleto_gerado", cancelar, "cancelada"], ["enviada", excluir, "excluida"]] as const) {
+      const l = await lancamento("entrada", { etapa });
+      const id = await registrar(entrada({ lancamentoId: l.id }));
+      await root.lancamento.update({ where: { id: l.id }, data: { canceladoEm: AGORA, cancelamentoMotivo: "Contrato encerrado." } });
+      // Cancelar a conta não mexe na nota.
+      expect(await ver(id)).toMatchObject({ estado: "viva", pode: { corrigir: true, cancelar: true, excluir: true } });
+      await encerrar(id);
+      expect((await root.$queryRaw<{ estado: string; lancamento_id: string | null }[]>`SELECT estado, lancamento_id FROM public.notas_fiscais WHERE id = ${id}::uuid`)[0]).toEqual({ estado, lancamento_id: null });
+      expect(await etapaDe(l.id)).toBe(etapa);
+    }
+  });
+
   it("excluir some da lista e da ficha, fica no histórico do banco e libera o lançamento", async () => {
     const l = await lancamento("saida");
     const id = await registrar(saida({ lancamentoId: l.id }));
