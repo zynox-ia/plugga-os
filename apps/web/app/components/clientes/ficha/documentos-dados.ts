@@ -6,6 +6,7 @@ import {
   type LeadDocument,
   type LeadDocumentCategory,
 } from "@plugga/shared";
+import { EVENTO_DE_401 } from "../../../lib/sessao-expirada.ts";
 
 import { enviar, lerErro } from "../../../lib/clientes.ts";
 import { tamanhoDocumento } from "../../../lib/documentos-lead.ts";
@@ -109,6 +110,7 @@ export function enviarDocumento(dealId: string, arquivo: File, categoria: LeadDo
     xhr.onerror = () => resolver({ ok: false, mensagem: "Sem conexão. Tente de novo." });
     xhr.onabort = () => resolver({ ok: false, mensagem: "Envio cancelado.", cancelado: true });
     xhr.onload = () => {
+      if (xhr.status === 401) window.dispatchEvent(new Event(EVENTO_DE_401));
       let dados: unknown = null;
       try { dados = JSON.parse(xhr.responseText); } catch { /* resposta sem JSON */ }
       if (xhr.status < 200 || xhr.status >= 300) { resolver({ ok: false, mensagem: lerErro(dados, "Não foi possível enviar o arquivo.").mensagem }); return; }

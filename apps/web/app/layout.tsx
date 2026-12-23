@@ -8,6 +8,7 @@ import "./typography.css";
 import "./components/ui/ui.css";
 import { AppShell } from "./components/app-shell";
 import { ModalidadeDeEntrada } from "./components/modalidade-de-entrada";
+import { SessaoExpirada } from "./components/sessao-expirada";
 
 const generalSans = localFont({
   src: [
@@ -119,6 +120,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
     >
       <body className={`${generalSans.className}`} suppressHydrationWarning>
         <ModalidadeDeEntrada />
+        <SessaoExpirada />
         <AppShell>{children}</AppShell>
       </body>
     </html>

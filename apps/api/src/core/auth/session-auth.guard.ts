@@ -2,6 +2,8 @@ import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, 
 
 import { AuthContext, type AuthenticatedRequest } from "./auth.types";
 
+export const SESSAO_EXPIRADA = "Sua sessão expirou. Entre novamente para continuar.";
+
 @Injectable()
 export class SessionAuthGuard implements CanActivate {
   constructor(@Inject(AuthContext) private readonly authContext: AuthContext) {}
@@ -11,7 +13,7 @@ export class SessionAuthGuard implements CanActivate {
     const principal = await this.authContext.resolve(request);
 
     if (!principal) {
-      throw new UnauthorizedException("authentication required");
+      throw new UnauthorizedException(SESSAO_EXPIRADA);
     }
 
     // A trava da política vale na API, não só na tela: sem o segundo fator, a pessoa só chega à própria conta.
