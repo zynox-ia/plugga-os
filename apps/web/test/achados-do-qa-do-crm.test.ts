@@ -50,3 +50,8 @@ test("o dono do documento aparece com o documento, nunca como \"Sem documento\""
   assert.equal(detalheDoCandidato({ city: "Manaus", primaryContactName: "Ana", documentDisplay: "11.222.333/0001-81" }), "Ana · Manaus");
   assert.equal(detalheDoCandidato({ city: null }), "Sem documento");
 });
+
+test("no celular o título das janelas de projeto quebra em vez de ser cortado", () => {
+  const css = readFileSync(new URL("../app/components/pipelines/novo-projeto-solar-modal.module.css", import.meta.url), "utf8");
+  assert.match(css.slice(css.indexOf("@media (max-width: 600px)")), /\.titulos h2 \{ font-size: 20px; white-space: normal; \}/);
+});
