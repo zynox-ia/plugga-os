@@ -10,6 +10,7 @@ export type ContextoSolar = {
   projetos: Pick<LeadSolarProject, "installationType" | "averageConsumptionKwh" | "consumerUnit" | "energyBillDocumentIds">[];
   visitaSolicitada: boolean;
   visitaConcluida: boolean;
+  visitaMarcadaPara?: string | null;
   revisaoPendente: boolean;
   visitaCancelada: { proposalId: string; projectId: string } | null;
 };

@@ -275,6 +275,20 @@ describe.skipIf(!enabled)("processo Solar: ativação, tarefas do POP e avanços
     expect((await tarefa(lead.id, "proposta"))!.rounds).toHaveLength(2);
   });
 
+  it("situação do lead traz a data e hora da visita marcada na O.S., não o prazo da tarefa; cancelada deixa de aparecer", async () => {
+    const p = await pipelineSolar(); await ativar(p);
+    const lead = await criar(p, p.stages[0]!.id);
+    await concluir(lead.id, "atendimento");
+    const projetoSalvo = await salvarProjeto(lead.id, [(await conta(lead.id)).id]);
+    await concluir(lead.id, "proposta");
+    const solicitacao = await dadosDaVisita(lead.id, projetoSalvo.project.id);
+    await as(member, () => visitas.criar(lead.id, solicitacao, member));
+    // 14:30 de Manaus = 18:30 UTC.
+    expect((await as(member, () => processo.situacao(lead.id, member))).visitScheduledFor).toBe("2099-01-15T18:30:00.000Z");
+    await db.ordemDeServico.updateMany({ where: { dealId: lead.id }, data: { situacao: "cancelada", canceladaEm: new Date(), cancelamentoMotivo: "Teste", canceladaEmSituacao: "agendada" } });
+    expect((await as(member, () => processo.situacao(lead.id, member))).visitScheduledFor ?? null).toBeNull();
+  });
+
   it("dois movimentos concorrentes com a mesma versão geram uma transição e uma tarefa", async () => {
     const p = await pipelineSolar(); await ativar(p);
     const lead = await criar(p, p.stages[0]!.id);

@@ -201,7 +201,7 @@ export function DetalhesDoLeadModal({ negocioId, revisaoExterna = 0, pipeline, r
       </div>
       {negocio && rascunho ? <>
         {secao === "resumo" ? (
-          <ResumoDoLead negocio={negocio} pipeline={pipeline} pendencias={processo.situacao?.pendencies}
+          <ResumoDoLead negocio={negocio} pipeline={pipeline} pendencias={processo.situacao?.pendencies} visitaMarcadaPara={processo.situacao?.visitScheduledFor}
             atividades={atividades} proxima={proxima} responsaveis={equipe} bloqueado={ocupado || alterado || detalhe.conflito}
             aoMover={(etapaId) => void mudarEtapa(etapaId)}
             aoGanhar={() => { if (negocio && !ocupado && !alterado) acoes.ganhar(negocio, "ficha"); }} aoAdicionarAnotacao={adicionarAnotacao} aoAtualizar={() => void detalhe.carregar()} />

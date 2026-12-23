@@ -71,12 +71,14 @@ function Seta({ posicao, atual }: { posicao: keyof typeof SETAS; atual: boolean 
 }
 
 export function ResumoDoLead({
-  negocio, pipeline, pendencias = [], atividades, proxima, responsaveis, bloqueado,
+  negocio, pipeline, pendencias = [], visitaMarcadaPara, atividades, proxima, responsaveis, bloqueado,
   aoMover, aoGanhar, aoAdicionarAnotacao, aoAtualizar,
 }: {
   negocio: Deal;
   pipeline: Pipeline;
   pendencias?: SolarPendency[];
+  /** Data e hora marcadas na O.S. de visita em aberto. */
+  visitaMarcadaPara?: string | null;
   atividades: Pick<ControleAtividadesDoNegocio, "atividades" | "carregando" | "erro">;
   proxima: Atividade | null;
   responsaveis: PipelinePerson[];
@@ -104,7 +106,6 @@ export function ResumoDoLead({
   const contato = negocio.contact ?? negocio.lead;
   const telefone = contato.phone?.replace(/\D/g, "");
   const recentes = [...atividades.atividades].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5);
-  const visita = atividades.atividades.find((atividade) => atividade.ruleKey?.startsWith("solar:visita") && atividade.currentRound.status !== "done");
   const partes = projeto ? partesDoProjeto(projeto) : [];
   const estadoProjeto = projetos.estado === "carregando" ? "Carregando…"
     : projetos.estado === "erro" ? "Não foi possível consultar"
@@ -172,8 +173,8 @@ export function ResumoDoLead({
           <section aria-label="Resumo comercial">
             <dl className={visao.indicadores}>
               <div className={visao.indicador}><dt>Previsão de fechamento</dt><dd>{negocio.expectedCloseDate ? displayDate(negocio.expectedCloseDate) : "Não informada"}</dd></div>
-              {visita
-                ? <div className={visao.indicador}><dt>Visita agendada</dt><dd>{diaEHora(visita.currentRound.dueAt)}</dd></div>
+              {visitaMarcadaPara
+                ? <div className={visao.indicador}><dt>Visita agendada</dt><dd>{diaEHora(visitaMarcadaPara)}</dd></div>
                 : <div className={visao.indicador}><dt>Responsável</dt><dd>{negocio.owner.name}</dd></div>}
               <div className={visao.indicador}>
                 <dt>{mostraSistema ? "Sistema" : "Negócio"}</dt>

@@ -38,7 +38,7 @@ export class PrismaProcessoSolarRepository extends ProcessoSolarRepository {
       const nextRole = deal.status === "open" ? proximoPapel(processo.role) : null;
       const contexto = nextRole ? await carregarContextoSolar(tx, deal.id) : null;
       const pendencies = contexto ? pendenciasDaSaida(processo.role, contexto) : [];
-      return solarProcessStateSchema.parse({ active: true, role: processo.role, nextRole, pendencies, cancelledVisit: processo.role === "visita" ? contexto?.visitaCancelada ?? null : null });
+      return solarProcessStateSchema.parse({ active: true, role: processo.role, nextRole, pendencies, cancelledVisit: processo.role === "visita" ? contexto?.visitaCancelada ?? null : null, visitScheduledFor: contexto?.visitaMarcadaPara ?? null });
     });
   }
 

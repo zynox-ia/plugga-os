@@ -35,7 +35,7 @@ export async function carregarContextoSolar(tx: Tx, dealId: string): Promise<Con
   });
   const projetos = Array.isArray(deal.solarProjects) ? deal.solarProjects.map((item) => leadSolarProjectSchema.parse(item)) : [];
   const contas = projetos.flatMap((project) => project.energyBillDocumentIds);
-  const visita = await tx.ordemDeServico.findFirst({ where: { dealId, tipo: "visita_tecnica" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, situacao: true, resultadoVisita: true, proposalId: true, solarProjectId: true } });
+  const visita = await tx.ordemDeServico.findFirst({ where: { dealId, tipo: "visita_tecnica" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, situacao: true, resultadoVisita: true, proposalId: true, solarProjectId: true, agendadaPara: true } });
   const aberta = visita?.situacao === "cancelada" ? await tx.ordemDeServico.findFirst({ where: { dealId, tipo: "visita_tecnica", situacao: { notIn: ["cancelada", "concluida"] } }, select: { id: true } }) : null;
   const revisao = visita?.resultadoVisita === "escopo_alterado" ? await tx.leadProposal.findUnique({ where: { revisaoVisitaId: visita.id }, select: { status: true } }) : null;
   const disponiveis = contas.length ? new Set((await tx.leadDocument.findMany({
@@ -51,6 +51,7 @@ export async function carregarContextoSolar(tx: Tx, dealId: string): Promise<Con
     projetos: projetos.map((project) => ({ ...project, energyBillDocumentIds: project.energyBillDocumentIds.filter((id) => disponiveis.has(id)) })),
     visitaSolicitada: !!visita && visita.situacao !== "cancelada",
     visitaConcluida: visita?.situacao === "concluida",
+    visitaMarcadaPara: visita && visita.situacao !== "cancelada" && visita.situacao !== "concluida" ? visita.agendadaPara?.toISOString() ?? null : null,
     revisaoPendente: visita?.resultadoVisita === "escopo_alterado" && revisao?.status !== "generated",
     visitaCancelada: visita?.situacao === "cancelada" && !aberta && visita.proposalId && visita.solarProjectId
       ? { proposalId: visita.proposalId, projectId: visita.solarProjectId } : null,
