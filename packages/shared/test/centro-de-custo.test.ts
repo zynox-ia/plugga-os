@@ -49,7 +49,7 @@ const projeto = {
   resumo,
   contagens: { entradas: 2, saidas: 5, material: 3, compras: 1 },
 };
-const entrada = { id: ID, codigo: "CR-0001", descricao: "Sinal", vencimento: "2026-09-01", recebidaEm: "2026-09-02", situacao: "recebida", valor: "50000.00", observacao: null };
+const entrada = { id: ID, codigo: "CR-0001", descricao: "Sinal", vencimento: "2026-09-01", recebidaEm: "2026-09-02", situacao: "recebida", valor: "50000.00", cobrado: "50000.00", observacao: null };
 const saida = {
   id: ID,
   codigo: "CP-0001",
@@ -157,6 +157,7 @@ describe("detalhe do projeto (PLU-362)", () => {
     assert.equal(entradaDoProjetoSchema.safeParse({ ...entrada, situacao: "cancelada" }).success, true);
     assert.equal(entradaDoProjetoSchema.safeParse({ ...entrada, situacao: "paga" }).success, false);
     assert.equal(entradaDoProjetoSchema.safeParse({ ...entrada, valor: 50000 }).success, false);
+    assert.equal(entradaDoProjetoSchema.safeParse({ ...entrada, cobrado: undefined }).success, false);
   });
 
   it("a saída: grupo válido, inclusive 'outras' e 'a classificar', categoria nula e origem", () => {

@@ -213,8 +213,8 @@ export const entradaDoProjetoSchema = z.object({
   valor: decimalString,
   /** O que já entrou: na a receber, a soma dos recebimentos parciais. */
   recebido: decimalString.optional(),
-  /** Desconto e imposto retido da cobrança: fora do recebido e do a receber. */
-  abatido: decimalString.optional(),
+  /** O cobrado do lançamento (o "Valor" e o contrato). Não se deduz das outras somas: com juros o recebido passa dele. */
+  cobrado: decimalString,
   observacao: z.string().nullable(),
 });
 export type EntradaDoProjeto = z.infer<typeof entradaDoProjetoSchema>;

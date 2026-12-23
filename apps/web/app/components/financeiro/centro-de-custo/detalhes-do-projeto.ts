@@ -206,16 +206,15 @@ export function proximosVencimentos(contas: readonly { id: string; descricao: st
 export type FaixaDeEntradas = { recebido: number; aReceber: number; contrato: number };
 
 /**
- * "Recebido" (só o dinheiro que entrou, também o da parcial) e "de R$ X do contrato" (o recebido, o que falta e o desconto ou
- * imposto retido); a cancelada não conta.
+ * "Recebido" (só o dinheiro que entrou, também o da parcial) e "de R$ X do contrato" (o cobrado das entradas; com juros o recebido
+ * passa dele); a cancelada não conta.
  */
 export function faixaDeEntradas(entradas: readonly EntradaDoProjeto[]): FaixaDeEntradas {
   const vivas = entradas.filter((e) => e.situacao !== "cancelada");
   // Na recebida o `valor` é o que entrou; na a receber é o saldo, e o que já entrou vem em `recebido`.
   const recebido = soma(vivas.map((e) => paraCentavos(e.situacao === "recebida" ? e.valor : (e.recebido ?? "0"))));
   const aReceber = soma(vivas.filter((e) => e.situacao === "a_receber").map((e) => paraCentavos(e.valor)));
-  const abatido = soma(vivas.map((e) => paraCentavos(e.abatido ?? "0")));
-  return { recebido, aReceber, contrato: recebido + aReceber + abatido };
+  return { recebido, aReceber, contrato: soma(vivas.map((e) => paraCentavos(e.cobrado))) };
 }
 
 // ---------------------------------------------------------------- Saídas

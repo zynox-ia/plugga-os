@@ -40,7 +40,7 @@ describe("tabela do resumo dos projetos", () => {
 });
 
 const entrada = (sobre: Partial<EntradaDoProjeto> = {}): EntradaDoProjeto => ({
-  id: ID, codigo: "CR-0001", descricao: "Parcela 1", vencimento: "2037-03-20", recebidaEm: null, situacao: "a_receber", valor: "300.00", observacao: null, ...sobre,
+  id: ID, codigo: "CR-0001", descricao: "Parcela 1", vencimento: "2037-03-20", recebidaEm: null, situacao: "a_receber", valor: "300.00", cobrado: "300.00", observacao: null, ...sobre,
 });
 const saida = (sobre: Partial<SaidaDoProjeto> = {}): SaidaDoProjeto => ({
   id: ID, codigo: "CP-0001", descricao: "Cabos", favorecido: "Fornecedor X", grupo: "material", categoria: { id: ID, codigo: "2.01.05", nome: "Cabos" },
@@ -50,7 +50,7 @@ const dados = { nome: "Usina", empresa: "Plugga", cliente: "Cliente" };
 
 describe("tabelas das contas do projeto", () => {
   it("entradas: o total do PDF não soma a cancelada, que segue na lista e no CSV", () => {
-    const tabela = tabelaDasEntradas(dados, [entrada(), entrada({ codigo: "CR-0002", situacao: "recebida", recebidaEm: "2037-03-22", valor: "120.00" }), entrada({ codigo: "CR-0003", situacao: "cancelada", valor: "999.00" })]);
+    const tabela = tabelaDasEntradas(dados, [entrada(), entrada({ codigo: "CR-0002", situacao: "recebida", recebidaEm: "2037-03-22", valor: "120.00", cobrado: "120.00" }), entrada({ codigo: "CR-0003", situacao: "cancelada", valor: "999.00", cobrado: "999.00" })]);
     expect(tabela.linhasDoPdf).toHaveLength(3);
     expect(tabela.linhasDoPdf[1]).toEqual(["CR-0002", "Parcela 1", "20/03/2037", "22/03/2037", "Recebida", "R$ 120,00", "R$ 120,00", "R$ 0,00"]);
     expect(tabela.linhasDoPdf[2]).toEqual(["CR-0003", "Parcela 1", "20/03/2037", "—", "Cancelada", "R$ 999,00", "—", "—"]);
@@ -61,16 +61,27 @@ describe("tabelas das contas do projeto", () => {
     expect(linhas[3]).toBe("CR-0003;Parcela 1;20/03/2037;;Cancelada;999,00;;;");
   });
 
-  it("entradas: a recebida em parte mostra o que entrou e o que falta, e o desconto fica no valor cobrado", () => {
+  it("entradas: o Valor é o cobrado na parcial, no desconto, nos juros, na antiga recebida a menor e na cancelada", () => {
+    const recebida = { situacao: "recebida" as const, recebidaEm: "2037-03-22", cobrado: "1000.00" };
     const tabela = tabelaDasEntradas(dados, [
-      entrada({ valor: "600.00", recebido: "400.00", abatido: "0.00" }),
-      entrada({ codigo: "CR-0002", situacao: "recebida", recebidaEm: "2037-03-22", valor: "950.00", recebido: "950.00", abatido: "50.00" }),
+      entrada({ valor: "600.00", recebido: "400.00", cobrado: "1000.00" }),
+      entrada({ ...recebida, codigo: "CR-0002", valor: "950.00", recebido: "950.00" }),
+      entrada({ ...recebida, codigo: "CR-0003", valor: "1030.00", recebido: "1030.00" }),
+      entrada({ ...recebida, codigo: "CR-0004", valor: "900.00", recebido: "900.00" }),
+      entrada({ codigo: "CR-0005", situacao: "cancelada", valor: "1000.00", cobrado: "1000.00" }),
     ]);
-    expect(tabela.linhasDoPdf.map((l) => l.slice(5))).toEqual([["R$ 1.000,00", "R$ 400,00", "R$ 600,00"], ["R$ 1.000,00", "R$ 950,00", "R$ 0,00"]]);
-    expect(tabela.totalDoPdf?.slice(5)).toEqual(["R$ 2.000,00", "R$ 1.350,00", "R$ 600,00"]);
+    expect(tabela.linhasDoPdf.map((l) => l.slice(5))).toEqual([
+      ["R$ 1.000,00", "R$ 400,00", "R$ 600,00"],
+      ["R$ 1.000,00", "R$ 950,00", "R$ 0,00"],
+      ["R$ 1.000,00", "R$ 1.030,00", "R$ 0,00"],
+      ["R$ 1.000,00", "R$ 900,00", "R$ 0,00"],
+      ["R$ 1.000,00", "—", "—"],
+    ]);
+    expect(tabela.totalDoPdf?.slice(5)).toEqual(["R$ 4.000,00", "R$ 3.280,00", "R$ 600,00"]);
     const linhas = csvDaTabela(tabela).slice(1).split("\r\n");
     expect(linhas[1]).toBe("CR-0001;Parcela 1;20/03/2037;;A receber;1000,00;400,00;600,00;");
-    expect(linhas[2]).toBe("CR-0002;Parcela 1;20/03/2037;22/03/2037;Recebida;1000,00;950,00;0,00;");
+    expect(linhas[3]).toBe("CR-0003;Parcela 1;20/03/2037;22/03/2037;Recebida;1000,00;1030,00;0,00;");
+    expect(linhas[4]).toBe("CR-0004;Parcela 1;20/03/2037;22/03/2037;Recebida;1000,00;900,00;0,00;");
   });
 
   it("saídas: grupo, categoria e origem no CSV; texto que parece fórmula é neutralizado", () => {

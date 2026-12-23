@@ -33,7 +33,7 @@ import {
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 const entrada = (n: number, valor: string, situacao: EntradaDoProjeto["situacao"], vencimento: string): EntradaDoProjeto => ({
-  id: id(n), codigo: `CR-${String(n).padStart(4, "0")}`, descricao: `Parcela ${n}`, vencimento, recebidaEm: situacao === "recebida" ? vencimento : null, situacao, valor, observacao: null,
+  id: id(n), codigo: `CR-${String(n).padStart(4, "0")}`, descricao: `Parcela ${n}`, vencimento, recebidaEm: situacao === "recebida" ? vencimento : null, situacao, valor, cobrado: valor, observacao: null,
 });
 
 const saida = (n: number, valor: string, situacao: SaidaDoProjeto["situacao"], vencimento: string, grupo: SaidaDoProjeto["grupo"] = "material"): SaidaDoProjeto => ({
@@ -99,12 +99,19 @@ test("a faixa das entradas soma recebido e a receber e ignora a cancelada", () =
   assert.deepEqual(f, { recebido: 19300000, aReceber: 3200000, contrato: 22500000 });
 });
 
-test("a faixa das entradas conta a parcial no recebido e não some com o desconto do contrato", () => {
-  const parcial = { ...entrada(1, "600.00", "a_receber", "2026-12-30"), recebido: "400.00", abatido: "0.00" };
+test("o contrato da faixa é o cobrado na parcial, no desconto, nos juros, na antiga recebida a menor e sem a cancelada", () => {
+  const recebida = (n: number, valor: string) => ({ ...entrada(n, valor, "recebida", "2026-09-30"), recebido: valor, cobrado: "1000.00" });
+  const parcial = { ...entrada(1, "600.00", "a_receber", "2026-12-30"), recebido: "400.00", cobrado: "1000.00" };
   assert.deepEqual(faixaDeEntradas([parcial]), { recebido: 40000, aReceber: 60000, contrato: 100000 });
-  // Com desconto ou imposto retido, o recebido é só o dinheiro que entrou.
-  const comDesconto = { ...entrada(2, "950.00", "recebida", "2026-09-30"), recebido: "950.00", abatido: "50.00" };
-  assert.deepEqual(faixaDeEntradas([parcial, comDesconto]), { recebido: 135000, aReceber: 60000, contrato: 200000 });
+  const desconto = recebida(2, "950.00");
+  assert.deepEqual(faixaDeEntradas([desconto]), { recebido: 95000, aReceber: 0, contrato: 100000 });
+  // Com juros o recebido passa do contrato.
+  const juros = recebida(3, "1030.00");
+  assert.deepEqual(faixaDeEntradas([juros]), { recebido: 103000, aReceber: 0, contrato: 100000 });
+  const antigaAMenor = recebida(4, "900.00");
+  assert.deepEqual(faixaDeEntradas([antigaAMenor]), { recebido: 90000, aReceber: 0, contrato: 100000 });
+  const cancelada = entrada(5, "1000.00", "cancelada", "2026-12-30");
+  assert.deepEqual(faixaDeEntradas([parcial, desconto, juros, antigaAMenor, cancelada]), { recebido: 328000, aReceber: 60000, contrato: 400000 });
 });
 
 test("a faixa das saídas soma por grupo, só os grupos com valor, e separa o pago", () => {

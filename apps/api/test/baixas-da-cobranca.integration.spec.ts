@@ -8,6 +8,7 @@ import { AuditAppender } from "../src/audit/audit-appender.js";
 import { AcessoNegado, EstadoInvalido, RequisicaoInvalida } from "../src/common/errors/dominio.js";
 import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
 import { PrismaDashboardRepository } from "../src/dashboard/prisma-dashboard.repository.js";
+import { tabelaDasEntradas } from "../src/financeiro/centro-de-custo-exportacao.rules.js";
 import { CentroDeCustoService } from "../src/financeiro/centro-de-custo.service.js";
 import { papelNoFinanceiro } from "../src/financeiro/financeiro.rules.js";
 import { PrismaCentroDeCustoRepository } from "../src/financeiro/prisma-centro-de-custo.repository.js";
@@ -406,6 +407,32 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
     const l = await ver(id);
     expect(l).toMatchObject({ etapa: "recebida", recebidoAMenorSemMotivo: false });
     expect(l.baixas!.filter((b) => !b.estornada).map((b) => [b.tipo, b.valor]).sort()).toEqual([["imposto_retido", "100.00"], ["recebimento", "900.00"]]);
+  }, PRAZO_MS);
+
+  it("Centro de custo: o Valor das Entradas é o cobrado na parcial, no desconto, nos juros, na antiga a menor e na cancelada", async () => {
+    const obra = (await root.obra.create({ data: { companyId: "waze", nome: `${marca} Obra do cobrado`, clientId: ids.cliente }, select: { id: true } })).id;
+    const nova = (nome: string) => enviada("1000.00", { obraId: obra, descricao: `${marca} ${nome}` });
+    await agir(await nova("parcial"), receber("400.00", { diferenca: FALTA, saldoEsperado: "1000.00" }));
+    await agir(await nova("desconto"), receber("950.00", { diferenca: { tipo: "desconto", motivo: "Acordo" }, saldoEsperado: "1000.00" }));
+    await agir(await nova("juros"), receber("1030.00"));
+    const antiga = await nova("antiga a menor");
+    await root.$transaction(async (tx) => {
+      await tx.$executeRaw`UPDATE lancamentos SET etapa='recebida', recebido_em=${diaDeManaus("2034-03-10")}, recebimento_registrado_em=now(), valor_recebido=900, recebido_a_menor_legado=true WHERE id=${antiga}::uuid`;
+      await tx.baixaDoLancamento.create({ data: { lancamentoId: antiga, companyId: "waze", tipo: "recebimento", valor: 900, dia: diaDeManaus("2034-03-10"), contaCorrenteId: ids.contaA } as never });
+    });
+    await agir(await nova("cancelada"), { acao: "cancelar", motivo: "Cobrança em dobro" });
+
+    const { projeto } = await como("gerente", () => new CentroDeCustoService(new PrismaCentroDeCustoRepository(app), () => AGORA).obter(obra));
+    const tabela = tabelaDasEntradas({ nome: "Obra", empresa: "Waze Energia", cliente: null }, projeto.entradas);
+    const porNome = Object.fromEntries(tabela.linhasDoPdf.map((l) => [l[1]!.replace(`${marca} `, ""), l.slice(5)]));
+    expect(porNome).toEqual({
+      parcial: ["R$ 1.000,00", "R$ 400,00", "R$ 600,00"],
+      desconto: ["R$ 1.000,00", "R$ 950,00", "R$ 0,00"],
+      juros: ["R$ 1.000,00", "R$ 1.030,00", "R$ 0,00"],
+      "antiga a menor": ["R$ 1.000,00", "R$ 900,00", "R$ 0,00"],
+      cancelada: ["R$ 1.000,00", "—", "—"],
+    });
+    expect(tabela.totalDoPdf?.slice(5)).toEqual(["R$ 4.000,00", "R$ 3.280,00", "R$ 600,00"]);
   }, PRAZO_MS);
 
   // ------------------------------------------------------------ o mesmo total em toda parte
