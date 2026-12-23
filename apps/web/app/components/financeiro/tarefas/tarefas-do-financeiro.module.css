@@ -69,7 +69,7 @@
 
 .barraDaSelecao {
   position: fixed;
-  bottom: 40px;
+  bottom: 76px;
   left: calc(50% + 150px);
   z-index: 40;
   display: flex;

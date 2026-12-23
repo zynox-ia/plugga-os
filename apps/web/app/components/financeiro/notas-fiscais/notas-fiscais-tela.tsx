@@ -207,7 +207,7 @@ export function NotasFiscaisTela({ hoje, filtros, lista, erro, tela, tamanho }: 
     <p>{filtrado ? "Experimente outra busca, outra situação ou outra empresa." : filtros.lado === "entrada"
       ? "Aqui ficam as notas que a Plugga e a Waze emitem para os clientes. Adicione a primeira com o PDF ou o XML, ou veja outro mês."
       : "Aqui ficam as notas que os fornecedores emitem para a Plugga e a Waze. Adicione a primeira com o PDF ou o XML, ou veja outro mês."}</p>
-    {filtrado ? <button type="button" onClick={() => ir(semFiltros(filtros))}>Limpar filtros</button> : <button type="button" onClick={() => setAdicionando(true)}>Adicionar nota</button>}
+    {filtrado ? <button type="button" onClick={() => ir(semFiltros(filtros))}>Limpar filtros</button> : null}
   </div> : null;
   const falha = erro ? <div className={estilos.erro} role="alert">
     <strong>Não foi possível carregar as notas fiscais</strong>

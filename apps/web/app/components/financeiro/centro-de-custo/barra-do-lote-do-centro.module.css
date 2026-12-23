@@ -1,6 +1,6 @@
 /* A barra das ações em lote do Centro de custo (Figma 06D): vidro claro, raio 16, flutua sobre o fim da lista. */
 
-.barra { position: fixed; bottom: 40px; left: calc(50% + 150px); z-index: 40; display: flex; align-items: center; gap: 10px; box-sizing: border-box; max-width: calc(100vw - 32px); padding: 10px 10px 10px 18px; border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 16px; background: rgba(255, 255, 255, 0.94); box-shadow: 0 12px 32px rgba(0, 20, 20, 0.16); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); transform: translateX(-50%); font-family: var(--font-base), sans-serif; animation: barra-entra 180ms ease-out; }
+.barra { position: fixed; bottom: 76px; left: calc(50% + 150px); z-index: 40; display: flex; align-items: center; gap: 10px; box-sizing: border-box; max-width: calc(100vw - 32px); padding: 10px 10px 10px 18px; border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 16px; background: rgba(255, 255, 255, 0.94); box-shadow: 0 12px 32px rgba(0, 20, 20, 0.16); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); transform: translateX(-50%); font-family: var(--font-base), sans-serif; animation: barra-entra 180ms ease-out; }
 @keyframes barra-entra { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .conta { display: inline-flex; align-items: center; gap: 8px; margin-right: 6px; color: #003333; font-size: 14px; font-weight: 600; line-height: 20px; white-space: nowrap; }
 .conta svg { color: #007c5f; }

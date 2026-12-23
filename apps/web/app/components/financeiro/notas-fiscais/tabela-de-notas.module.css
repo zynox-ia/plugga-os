@@ -48,7 +48,8 @@
   .celulaDaNota { display: contents; }
   .icone { grid-area: icone; }
   .textos { grid-area: texto; }
-  .titulo { white-space: normal; }
+  /* Figma 05A celular: o nome em até duas linhas (inteiro no title). */
+  .titulo { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .apoioDoDesktop { display: none; }
   .apoioDoCelular { display: inline; }
   .valor { grid-area: valor; align-self: start; }
