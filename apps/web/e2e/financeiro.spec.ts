@@ -115,11 +115,16 @@ test("cobrança repetida: uma por cliente e competência, e a repetida oferece a
   await expect(page.getByRole("dialog", { name: new RegExp(`^${nomeDoCliente.slice(0, 20)}`) }).getByRole("button", { name: "Registrar nota" })).toBeVisible({ timeout: 30_000 });
 });
 
-test("a 390 px, Baixar comprovantes continua no cabeçalho da lista", async ({ page }) => {
+test("a 390 px, Baixar comprovantes sai do cabeçalho da lista; no computador continua", async ({ page }) => {
   await bloquearTerceiros(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/financeiro/lancamentos");
-  await page.getByRole("button", { name: "Baixar comprovantes do período (.zip)" }).click();
+  const baixar = page.getByRole("button", { name: "Baixar comprovantes do período (.zip)" });
+  // Com a lista já na tela: no celular o Figma (02A) não traz o botão.
+  await expect(page.getByRole("region", { name: "Lista de lançamentos" })).toBeVisible();
+  await expect(baixar).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await baixar.click();
   await expect(page.getByRole("dialog", { name: "Baixar comprovantes" })).toBeVisible();
 });
 
