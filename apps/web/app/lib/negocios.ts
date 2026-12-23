@@ -1,4 +1,4 @@
-import { alcancaDepartamento, alcancaTela, podeNoRecurso, type Acesso, type Deal, type DealStatus, type Pipeline } from "@plugga/shared";
+import { alcancaDepartamento, alcancaTela, podeNoRecurso, somenteDigitos, telefoneNacional, type Acesso, type Deal, type DealStatus, type Pipeline } from "@plugga/shared";
 
 // Extensão explícita: este módulo também roda sob `node --test` (test/negocios.test.ts).
 import { FUSO_HORARIO } from "./format.ts";
@@ -85,13 +85,33 @@ const normalizar = (texto: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
+/** Só dígitos e a pontuação das máscaras: é telefone ou documento, não um nome com número. */
+const SO_NUMERO = /^\+?[\d\s().\-/]+$/;
+
+/**
+ * Nome, contato, e-mail e código valem como texto; telefone e CPF/CNPJ são
+ * comparados pelos dígitos, com ou sem máscara (a mesma normalização da duplicidade).
+ */
+function negocioContem(negocio: Deal, termo: string): boolean {
+  const { lead, contact } = negocio;
+  const codigo = `PLU-${String(negocio.number).padStart(4, "0")}`;
+  const texto = [negocio.title, lead.name, negocio.client?.name, contact?.name, lead.email, contact?.email, codigo].filter(Boolean).join(" ");
+  if (normalizar(texto).includes(termo)) return true;
+
+  const digitos = somenteDigitos(termo);
+  if (!SO_NUMERO.test(termo) || digitos.length < 4) return false;
+  const telefone = telefoneNacional(digitos);
+  return [lead.phone, lead.landlinePhone, contact?.phone].some((valor) => valor && telefoneNacional(valor).includes(telefone))
+    || [lead.document, contact?.cpf].some((valor) => valor && somenteDigitos(valor).includes(digitos));
+}
+
 export function aplicarFiltros(negocios: readonly Deal[], filtros: Filtros, hoje: string, pipeline?: Pick<Pipeline, "fields">, pessoas: readonly { id: string; name: string }[] = []): Deal[] {
   const termo = normalizar(filtros.busca.trim());
   return negocios.filter((n) => {
     if (filtros.status !== "todos" && n.status !== filtros.status) return false;
     if (filtros.responsavel && n.owner.id !== filtros.responsavel) return false;
     if (filtros.etiqueta && !n.tags.some((t) => t.id === filtros.etiqueta)) return false;
-    if (termo && !normalizar(`${n.title} ${n.lead.name} ${n.client?.name ?? ""} ${n.contact?.name ?? ""}`).includes(termo)
+    if (termo && !negocioContem(n, termo)
       && !pipeline?.fields?.some((campo) => campoCorrespondeAoFiltro(campo, n.customFields?.[campo.id], filtros.busca, pessoas))) return false;
     const previsao = n.expectedCloseDate;
     switch (filtros.previsao) {

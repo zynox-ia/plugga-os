@@ -122,6 +122,23 @@ describe("filtros e ordenação da lista", () => {
     assert.deepEqual(aplicarFiltros(lista, { ...FILTROS_INICIAIS, status: "lost" }, "2026-10-19").map((n) => n.id), ["2"]);
   });
 
+  it("busca também por telefone, e-mail, CPF/CNPJ e código do lead", () => {
+    const base = negocio({ id: "x" });
+    const comContato = [
+      negocio({ id: "1", number: 2872, lead: { ...base.lead, phone: "+55 (71) 98888-7777", email: "Compras@Igarape.com.br", document: "12.345.678/0001-95" } }),
+      negocio({ id: "2", number: 15, contact: { name: "Rita", role: null, phone: "7133334444", email: "rita@hotel.com", cpf: "52998224725" } as Deal["contact"] }),
+    ];
+    const achados = (busca: string) => aplicarFiltros(comContato, { ...FILTROS_INICIAIS, busca }, "2026-10-19").map((n) => n.id);
+    for (const busca of ["2872", "PLU-2872", "plu-2872", "compras@igarape", "71988887777", "(71) 98888-7777", "+55 71 98888-7777", "12345678000195", "12.345.678/0001-95"]) {
+      assert.deepEqual(achados(busca), ["1"], busca);
+    }
+    for (const busca of ["PLU-0015", "rita@hotel.com", "3333-4444", "529.982.247-25", "52998224725"]) {
+      assert.deepEqual(achados(busca), ["2"], busca);
+    }
+    assert.deepEqual(achados("99999999"), []);
+    assert.deepEqual(achados("Rua 71"), [], "número dentro de texto não vira busca por telefone");
+  });
+
   it("filtra por responsável e por previsão", () => {
     assert.deepEqual(aplicarFiltros(lista, { ...FILTROS_INICIAIS, responsavel: ANA }, "2026-10-19").map((n) => n.id), ["1"]);
     assert.deepEqual(aplicarFiltros(lista, { ...FILTROS_INICIAIS, previsao: "atrasada" }, "2026-10-19").map((n) => n.id), ["1"]);
