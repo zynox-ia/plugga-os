@@ -185,7 +185,7 @@ export function EditorPropostaModal({ conteudo, modelo, atual, ocupado, erro, bl
   </Modal>, document.body);
 }
 
-export function VisualizacaoPropostaModal({ proposta, aoEditar, aoFechar, voltar }: { proposta: LeadProposal; aoEditar: () => void; aoFechar: () => void; voltar: boolean }) {
+export function VisualizacaoPropostaModal({ proposta, aoEditar, aoFechar, voltar }: { proposta: LeadProposal; aoEditar?: () => void; aoFechar: () => void; voltar: boolean }) {
   const gerada = proposta.status === "generated";
   return createPortal(<Modal rotulo="Visualizar proposta" aoFechar={aoFechar} className={`${styles.dialogo} ${styles.visualizacaoModal}`}>
     <Casca etapa={voltar ? "Etapa 3 de 3" : "Proposta comercial"} titulo="Visualizar proposta"
@@ -194,7 +194,7 @@ export function VisualizacaoPropostaModal({ proposta, aoEditar, aoFechar, voltar
       rodape={<>
         <FecharModal>{(fechar) => <button type="button" className={styles.botaoTexto} onClick={fechar}>{voltar ? "Voltar à edição" : "Fechar"}</button>}</FecharModal>
         <span className={styles.espaco} />
-        {!proposta.preservedByVisit ? <button type="button" className={styles.botaoSecundario} onClick={aoEditar}><Pencil {...ICONE} />Editar proposta</button> : null}
+        {aoEditar && !proposta.preservedByVisit ? <button type="button" className={styles.botaoSecundario} onClick={aoEditar}><Pencil {...ICONE} />Editar proposta</button> : null}
         <a className={styles.botaoPrimario} href={`${caminhoPropostas(proposta.dealId)}/${proposta.id}/download`} download><Download {...ICONE} />{gerada ? "Baixar PDF" : "Baixar prévia"}</a>
       </>}>
       <div className={styles.meta}>

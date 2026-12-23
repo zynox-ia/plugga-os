@@ -22,7 +22,8 @@ const COLUNAS = [
 ] as const;
 type Janela = { tipo: "nova" } | { tipo: "editar" | "concluir" | "historico"; atividade: Activity };
 
-export function TarefasDoLead({ negocioId, nomeLead, controle, responsaveis, responsavelInicial, aoAlterarRascunho }: {
+export function TarefasDoLead({ negocioId, nomeLead, controle, responsaveis, responsavelInicial, aoAlterarRascunho, pode }: {
+  pode: { criar: boolean; editar: boolean };
   negocioId: string; nomeLead: string; controle: ControleAtividadesDoNegocio; responsaveis: PipelinePerson[]; responsavelInicial: string;
   aoAlterarRascunho: (alterado: boolean) => void;
 }) {
@@ -49,24 +50,24 @@ export function TarefasDoLead({ negocioId, nomeLead, controle, responsaveis, res
   }
   function abrir(proxima: Janela) { controle.limparErro(); setJanela(proxima); }
   async function mover(atividade: Activity, destino: ActivityStatus) {
-    if (bloqueado || destino === "cancelled" || atividade.currentRound.status === destino || atividade.currentRound.status === "done") return;
+    if (!pode.editar || bloqueado || destino === "cancelled" || atividade.currentRound.status === destino || atividade.currentRound.status === "done") return;
     if (destino === "done") { abrir({ tipo: "concluir", atividade }); return; }
     focoPendente.current = atividade.id;
     if (await controle.atualizar(atividade, { status: destino })) setMensagem(`Tarefa ${atividade.title} movida para ${COLUNAS.find((coluna) => coluna.id === destino)?.nome}.`);
     else focoPendente.current = null;
   }
   const vazio = !controle.carregando && !controle.atividades.length && !controle.erro;
-  const botaoNova = (
+  const botaoNova = !pode.criar ? null : (
     <button type="button" className={estilos.novaTarefa} disabled={bloqueado} onClick={() => abrir({ tipo: "nova" })}>
       <Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Nova tarefa
     </button>
   );
   return <div className={estilos.tarefas}>
-    <p id={`${prefixo}-ajuda`} className={estilos.somenteLeitor}>Arraste entre colunas ou use Alt e as setas com o cartão em foco. Para concluir, registre o resultado.</p>
+    <p id={`${prefixo}-ajuda`} className={estilos.somenteLeitor}>{pode.editar ? "Arraste entre colunas ou use Alt e as setas com o cartão em foco. Para concluir, registre o resultado." : ""}</p>
     <span className={estilos.somenteLeitor} role="status">{mensagem}</span>
     {vazio ? <div className={estilos.vazio}>
       <span className={estilos.iconeDoVazio} aria-hidden="true"><ListTodo size={20} strokeWidth={1.3} absoluteStrokeWidth /></span>
-      <div className={estilos.textosDoVazio}><h3>Nenhuma tarefa cadastrada</h3><p>Agende uma atividade para acompanhar os próximos passos.</p></div>
+      <div className={estilos.textosDoVazio}><h3>Nenhuma tarefa cadastrada</h3>{pode.criar ? <p>Agende uma atividade para acompanhar os próximos passos.</p> : null}</div>
       {botaoNova}
     </div> : <>
       <header className={estilos.cabecalho}>
@@ -87,7 +88,7 @@ export function TarefasDoLead({ negocioId, nomeLead, controle, responsaveis, res
               <h3 id={`${prefixo}-${coluna.id}`}>{coluna.nome}</h3>
               <span className={estilos.quantidade} aria-label={`${atividades.length} tarefas`}>{String(atividades.length).padStart(2, "0")}</span>
             </header>
-            {atividades.length ? <div className={estilos.lista}>{atividades.map((atividade) => <CartaoAtividade key={atividade.id} atividade={atividade} bloqueado={bloqueado} descricaoId={`${prefixo}-ajuda`}
+            {atividades.length ? <div className={estilos.lista}>{atividades.map((atividade) => <CartaoAtividade key={atividade.id} atividade={atividade} podeEditar={pode.editar} bloqueado={bloqueado} descricaoId={`${prefixo}-ajuda`}
               responsavel={responsaveis.find((pessoa) => pessoa.id === atividade.currentRound.ownerId)}
               aoIniciarArrasto={() => { arrastando.current = atividade; }} aoTerminarArrasto={() => { arrastando.current = null; setAlvo(null); }}
               aoMoverTeclado={(direcao) => {
@@ -121,8 +122,8 @@ export function TarefasDoLead({ negocioId, nomeLead, controle, responsaveis, res
 const ICONE_DO_TIPO: Record<string, LucideIcon> = { task: ListTodo, internal_task: ListTodo, call: Phone, meeting: Users, visit: MapPin, whatsapp: IconeWhatsapp, email: Mail };
 
 /** Cartão de atividade (Figma 208:53291): tipo e rodada, concluir e menu, título, nota ou resultado, responsável e prazo. */
-function CartaoAtividade({ atividade, bloqueado, descricaoId, responsavel, aoIniciarArrasto, aoTerminarArrasto, aoMoverTeclado, aoAlternarAndamento, aoEditar, aoConcluir, aoHistorico }: {
-  atividade: Activity; bloqueado: boolean; descricaoId: string; responsavel?: PipelinePerson;
+function CartaoAtividade({ atividade, podeEditar, bloqueado, descricaoId, responsavel, aoIniciarArrasto, aoTerminarArrasto, aoMoverTeclado, aoAlternarAndamento, aoEditar, aoConcluir, aoHistorico }: {
+  atividade: Activity; podeEditar: boolean; bloqueado: boolean; descricaoId: string; responsavel?: PipelinePerson;
   aoIniciarArrasto: () => void; aoTerminarArrasto: () => void; aoMoverTeclado: (direcao: 1 | -1) => void;
   aoAlternarAndamento: () => void; aoEditar: () => void; aoConcluir: () => void; aoHistorico: () => void;
 }) {
@@ -140,7 +141,7 @@ function CartaoAtividade({ atividade, bloqueado, descricaoId, responsavel, aoIni
 
   return <article data-atividade-id={atividade.id} data-estado={rodada.status} className={estilos.cartao}
     aria-label={`Tarefa ${atividade.title}`} tabIndex={0} aria-describedby={descricaoId}
-    draggable={!bloqueado && !concluida}
+    draggable={podeEditar && !bloqueado && !concluida}
     onDragStart={(evento) => { if ((evento.target as HTMLElement).closest("button")) { evento.preventDefault(); return; } aoIniciarArrasto(); evento.dataTransfer.setData("text/plain", atividade.id); }}
     onDragEnd={aoTerminarArrasto}
     onKeyDown={(evento) => {
@@ -151,17 +152,17 @@ function CartaoAtividade({ atividade, bloqueado, descricaoId, responsavel, aoIni
     <div className={estilos.topo}>
       <span className={estilos.iconeDoTipo} aria-hidden="true"><Icone size={18} strokeWidth={1.3} absoluteStrokeWidth /></span>
       <span className={estilos.tipo}>{TIPOS_ATIVIDADE[atividade.type]} · Rodada {rodada.number}</span>
-      {!concluida ? <button type="button" className={estilos.concluir} disabled={bloqueado} onClick={aoConcluir} aria-label={`Concluir ${atividade.title}`} title="Concluir"><Check size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button> : null}
+      {podeEditar && !concluida ? <button type="button" className={estilos.concluir} disabled={bloqueado} onClick={aoConcluir} aria-label={`Concluir ${atividade.title}`} title="Concluir"><Check size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button> : null}
       <PopoverPrimitive.Root open={menuAberto} onOpenChange={(aberto) => { if (aberto) setRecipiente(gatilho.current?.closest("dialog") ?? null); setMenuAberto(aberto); }}>
         <PopoverPrimitive.Trigger asChild>
           <button ref={gatilho} type="button" className={estilos.mais} disabled={bloqueado} aria-label={rotuloDoMenu} aria-haspopup="menu"><Ellipsis size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button>
         </PopoverPrimitive.Trigger>
         <PopoverPrimitive.Portal container={recipiente}>
           <PopoverPrimitive.Content className={estilos.menu} align="end" sideOffset={6} collisionPadding={8} role="menu" aria-label={rotuloDoMenu}>
-            {!concluida ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(aoAlternarAndamento)}>
+            {podeEditar && !concluida ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(aoAlternarAndamento)}>
               {rodada.status === "todo" ? <Play size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /> : <RotateCcw size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />}
               {rodada.status === "todo" ? "Iniciar" : "Voltar a fazer"}</button> : null}
-            {!concluida ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(aoEditar)}><Pencil size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />Editar</button> : null}
+            {podeEditar && !concluida ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(aoEditar)}><Pencil size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />Editar</button> : null}
             <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(aoHistorico)}><History size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />Ver histórico</button>
           </PopoverPrimitive.Content>
         </PopoverPrimitive.Portal>

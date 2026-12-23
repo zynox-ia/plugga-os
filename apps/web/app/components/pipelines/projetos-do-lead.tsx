@@ -46,6 +46,7 @@ type Props = {
   aoRascunho: (valor: boolean) => void;
   aoOcupar: (valor: boolean) => void;
   aoAtualizar?: () => void;
+  podeEditar: boolean;
 };
 
 type Modal =
@@ -53,7 +54,7 @@ type Modal =
   | { tipo: "editar"; projeto: LeadSolarProject }
   | { tipo: "ver"; projeto: LeadSolarProject };
 
-export function ProjetosDoLead({ negocioId, versao, naQualificacao, aoSalvarProjeto, ativo, aoRascunho, aoOcupar, aoAtualizar }: Props) {
+export function ProjetosDoLead({ negocioId, versao, naQualificacao, aoSalvarProjeto, ativo, aoRascunho, aoOcupar, aoAtualizar, podeEditar }: Props) {
   const [projetos, setProjetos] = useState<LeadSolarProject[]>([]);
   const [carregado, setCarregado] = useState(false);
   const [tentativa, setTentativa] = useState(0);
@@ -115,7 +116,7 @@ export function ProjetosDoLead({ negocioId, versao, naQualificacao, aoSalvarProj
   const consumoTotal = projetos.reduce((soma, projeto) => soma + Number(projeto.averageConsumptionKwh), 0);
   const beneficiariasTotal = projetos.reduce((soma, projeto) => soma + projeto.beneficiaryUcs.length, 0);
   const investimentoTotal = projetos.reduce((soma, projeto) => soma + Number(projeto.estimatedInvestment ?? 0), 0);
-  const botaoNovo = <button type="button" className={styles.botaoPrimario} disabled={!carregado || ocupado} onClick={() => { setErroModal(null); setModal({ tipo: "novo" }); }}><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Novo projeto</button>;
+  const botaoNovo = !podeEditar ? null : <button type="button" className={styles.botaoPrimario} disabled={!carregado || ocupado} onClick={() => { setErroModal(null); setModal({ tipo: "novo" }); }}><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Novo projeto</button>;
   return <div className={styles.projetos}>
     {carregado && projetos.length ? <div className={styles.cabecalho}>
       <div className={styles.cabecalhoTexto}><h3>Projetos Solar</h3><p>{projetos.length} {projetos.length === 1 ? "projeto" : "projetos"} · ficam só nesta ficha, fora do Kanban.</p></div>
@@ -126,7 +127,7 @@ export function ProjetosDoLead({ negocioId, versao, naQualificacao, aoSalvarProj
     {!carregado && !erroLista ? <p className={styles.soLeitor} role="status">Carregando projetos</p> : null}
     {carregado && !projetos.length ? <div className={styles.vazio}>
       <span className={styles.vazioIcone} aria-hidden="true"><Kanban size={20} strokeWidth={1.3} absoluteStrokeWidth /></span>
-      <div className={styles.vazioTexto}><h4>Nenhum projeto cadastrado</h4><p>Crie um projeto para registrar os dados técnicos deste lead.</p></div>
+      <div className={styles.vazioTexto}><h4>Nenhum projeto cadastrado</h4>{podeEditar ? <p>Crie um projeto para registrar os dados técnicos deste lead.</p> : null}</div>
       {botaoNovo}
     </div> : null}
     {projetos.length ? <>
@@ -168,7 +169,7 @@ export function ProjetosDoLead({ negocioId, versao, naQualificacao, aoSalvarProj
               </div>
               <div className={styles.acoes}>
                 <button type="button" className={styles.botaoIcone} aria-label={`Visualizar ${titulo}`} disabled={ocupado} onClick={() => { setErroModal(null); setModal({ tipo: "ver", projeto }); }}><Eye size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button>
-                <button type="button" className={styles.botaoIcone} aria-label={`Editar ${titulo}`} disabled={ocupado} onClick={() => { setErroModal(null); setModal({ tipo: "editar", projeto }); }}><Pencil size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button>
+                {podeEditar ? <button type="button" className={styles.botaoIcone} aria-label={`Editar ${titulo}`} disabled={ocupado} onClick={() => { setErroModal(null); setModal({ tipo: "editar", projeto }); }}><Pencil size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button> : null}
               </div>
             </div>
           </article>;
@@ -189,7 +190,7 @@ export function ProjetosDoLead({ negocioId, versao, naQualificacao, aoSalvarProj
     {modal?.tipo === "ver" ? <VisualizarProjetoSolarModal
       projeto={modal.projeto}
       aoFechar={fecharModal}
-      aoEditar={() => { setErroModal(null); setModal({ tipo: "editar", projeto: modal.projeto }); }}
+      aoEditar={podeEditar ? () => { setErroModal(null); setModal({ tipo: "editar", projeto: modal.projeto }); } : undefined}
     /> : null}
   </div>;
 }

@@ -16,7 +16,7 @@ export function VisualizarProjetoSolarModal({
   aoFechar,
 }: {
   projeto: LeadSolarProject;
-  aoEditar: () => void;
+  aoEditar?: () => void;
   aoFechar: () => void;
 }) {
   const modal = (
@@ -55,7 +55,7 @@ export function VisualizarProjetoSolarModal({
       </div>
       <footer className={`${styles.rodape} ${styles.rodapeEntre}`}>
         <FecharModal>{(fechar) => <button type="button" className={styles.botaoTexto} onClick={fechar}>Fechar</button>}</FecharModal>
-        <button type="button" className={styles.botaoPrimario} onClick={aoEditar}><Pencil size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Editar projeto</button>
+        {aoEditar ? <button type="button" className={styles.botaoPrimario} onClick={aoEditar}><Pencil size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Editar projeto</button> : null}
       </footer>
     </Modal>
   );

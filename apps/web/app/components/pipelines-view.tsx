@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { enviar } from "../lib/clientes";
 import { converterLead } from "../lib/conversao-lead";
 import { FILTROS_DO_FUNIL_INICIAIS, filtrosDoFunilAtivos, type FiltrosDoFunil } from "../lib/filtros-do-funil";
-import { hrefDaVisao, negocioConvertido, podeAtribuirLead, type Visao } from "../lib/negocios";
+import { hrefDaVisao, negocioConvertido, permissoesNasAtividades, permissoesNoCrm, podeAtribuirLead, type Visao } from "../lib/negocios";
 import { COREOGRAFIA, useEntrada } from "../lib/movimento";
 import { useSessionUser } from "../lib/use-session-user";
 import { Alert, Button, Dialog, IconPlus, IconSettings } from "./ui";
@@ -92,6 +92,8 @@ export function PipelinesView({
   const { usuario } = useSessionUser();
   const podeVerClientes = alcancaTela(usuario?.acesso, "crm.clientes");
   const podeAtribuir = podeAtribuirLead(usuario?.acesso);
+  const pode = permissoesNoCrm(usuario?.acesso);
+  const atividades = permissoesNasAtividades(usuario?.acesso);
   const celular = useCelular();
   const [busca, setBusca] = useState("");
   const [filtrando, setFiltrando] = useState(false);
@@ -191,11 +193,12 @@ export function PipelinesView({
   }
 
   const acoes: AcoesDoNegocio = {
+    pode,
     abrirDetalhes: (negocio) => abrirDetalhes(negocio.id),
-    editarLead: (negocio, opcoes) => setEditandoLead({ negocio, sobreFicha: !!opcoes?.sobreFicha }),
+    editarLead: pode.editar ? (negocio, opcoes) => setEditandoLead({ negocio, sobreFicha: !!opcoes?.sobreFicha }) : undefined,
     atualizar: (negocio) => aplicar([negocio]),
     async definirPrioridade(negocio, prioridade) {
-      if (prioridadesPendentes.current.has(negocio.id)) return null;
+      if (!pode.editar || prioridadesPendentes.current.has(negocio.id)) return null;
       if (negocio.priority === prioridade) return negocio;
       prioridadesPendentes.current.add(negocio.id);
       setNegocios((atuais) => atuais.map((n) => n.id === negocio.id ? { ...n, priority: prioridade } : n));
@@ -209,7 +212,7 @@ export function PipelinesView({
       return resposta.ok ? resposta.dados : null;
     },
     async moverEtapa(negocio, etapaId, antesDeId, origem = "quadro", aoRecusar) {
-      if (movimentoPendente.current) return null;
+      if (!pode.editar || movimentoPendente.current) return null;
       // Voltar de etapa pede o motivo (Retornar etapa, Figma 245:119415); o arrasto volta sozinho.
       if (selecionado && ehRetorno(selecionado, negocio, etapaId)) { setRetornando({ negocio, etapaId, origem }); return negocio; }
       const mudouEtapa = negocio.stageId !== etapaId;
@@ -237,15 +240,15 @@ export function PipelinesView({
     ganhar: (negocio, origem = "quadro") => setEncerrando({ tipo: "ganho", negocio, origem }),
     perder: (negocio, origem = "quadro") => setEncerrando({ tipo: "perda", negocio, origem }),
     transferir: (negocio) => setEncerrando({ tipo: "transferencia", negocio }),
-    converter: (negocio, origem = "quadro") => { void converter(negocio, undefined, origem); },
+    converter: pode.editar ? (negocio, origem = "quadro") => { void converter(negocio, undefined, origem); } : undefined,
     convertendoId: convertendo?.tipo === "enviando" || (convertendo?.tipo === "escolha" && convertendo.enviando) ? convertendo.negocio.id : null,
     novoNaEtapa: (etapaId) => setCriando({ etapaId }),
-    escolherEtapa: (negocio) => setAcaoDoMenu({ tipo: "mover", negocio }),
-    registrarContato: (negocio) => setAcaoDoMenu({ tipo: "contato", negocio }),
-    reabrir: (negocio) => setAcaoDoMenu({ tipo: "reabrir", negocio }),
-    arquivar: (negocio) => setAcaoDoMenu({ tipo: "arquivar", negocio }),
-    duplicar: (negocio) => setAcaoDoMenu({ tipo: "duplicar", negocio }),
-    alterarResponsavel: (negocio) => setAcaoDoMenu({ tipo: "responsavel", negocio }),
+    escolherEtapa: pode.editar ? (negocio) => setAcaoDoMenu({ tipo: "mover", negocio }) : undefined,
+    registrarContato: atividades.criar && atividades.editar ? (negocio) => setAcaoDoMenu({ tipo: "contato", negocio }) : undefined,
+    reabrir: pode.editar ? (negocio) => setAcaoDoMenu({ tipo: "reabrir", negocio }) : undefined,
+    arquivar: pode.excluir ? (negocio) => setAcaoDoMenu({ tipo: "arquivar", negocio }) : undefined,
+    duplicar: pode.criar ? (negocio) => setAcaoDoMenu({ tipo: "duplicar", negocio }) : undefined,
+    alterarResponsavel: pode.editar ? (negocio) => setAcaoDoMenu({ tipo: "responsavel", negocio }) : undefined,
     async emLote(ids: string[], action: BulkDealsAction) {
       const versions: Record<string, number> = {};
       for (const id of ids) {
@@ -301,15 +304,17 @@ export function PipelinesView({
                 <SlidersHorizontal size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
               </button>
             ) : null}
-            <button
-              type="button"
-              className={`${estilos.novoLead} plg-item`}
-              aria-label="Novo lead"
-              onClick={() => setCriando({})}
-            >
-              <Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
-              <span>Novo lead</span>
-            </button>
+            {pode.criar ? (
+              <button
+                type="button"
+                className={`${estilos.novoLead} plg-item`}
+                aria-label="Novo lead"
+                onClick={() => setCriando({})}
+              >
+                <Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />
+                <span>Novo lead</span>
+              </button>
+            ) : null}
           </div>
         ) : null}
       </header>

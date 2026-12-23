@@ -89,15 +89,17 @@ function ColunaDaEtapa({
             <span className={styles.quantidade} data-coluna-quantidade="" aria-label={`${daEtapa.length} negócios`}>
               {String(daEtapa.length).padStart(2, "0")}
             </span>
-            <button
-              type="button"
-              className={styles.novo}
-              aria-label={`Novo lead em ${etapa.name}`}
-              title={`Novo lead em ${etapa.name}`}
-              onClick={() => acoes.novoNaEtapa(etapa.id)}
-            >
-              <Plus size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
-            </button>
+            {acoes.pode.criar ? (
+              <button
+                type="button"
+                className={styles.novo}
+                aria-label={`Novo lead em ${etapa.name}`}
+                title={`Novo lead em ${etapa.name}`}
+                onClick={() => acoes.novoNaEtapa(etapa.id)}
+              >
+                <Plus size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
+              </button>
+            ) : null}
           </div>
         </div>
         <div className={styles.linha2} data-coluna-meta="">

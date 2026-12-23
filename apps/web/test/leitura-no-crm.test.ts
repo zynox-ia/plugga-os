@@ -1,10 +1,34 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import type { Acesso } from "@plugga/shared";
 
 import { proximoItemDoMenu } from "../app/lib/navegacao-de-menu.ts";
+import { permissoesNasAtividades, permissoesNoCrm } from "../app/lib/negocios.ts";
 
 const fonte = (caminho: string) => readFileSync(new URL(`../app/components/${caminho}`, import.meta.url), "utf8");
+const crm = (nivel: "leitura" | "membro" | "gerente"): Acesso => ({ plataforma: null, departamentos: [{ departamento: "crm", nivel }] });
+
+test("quem só lê não cria, edita nem exclui no CRM; os demais níveis seguem a API", () => {
+  assert.deepEqual(permissoesNoCrm(crm("leitura")), { criar: false, editar: false, excluir: false });
+  assert.deepEqual(permissoesNoCrm(crm("membro")), { criar: true, editar: true, excluir: false });
+  assert.deepEqual(permissoesNoCrm(crm("gerente")), { criar: true, editar: true, excluir: true });
+  assert.deepEqual(permissoesNoCrm({ plataforma: "admin", departamentos: [] }), { criar: true, editar: true, excluir: true });
+  assert.deepEqual(permissoesNoCrm(undefined), { criar: false, editar: false, excluir: false });
+  assert.deepEqual(permissoesNoCrm(crm("leitura"), "crm.propostas"), { criar: false, editar: false, excluir: false });
+  assert.deepEqual(permissoesNasAtividades(crm("leitura")), { criar: false, editar: false });
+  assert.deepEqual(permissoesNasAtividades(crm("membro")), { criar: true, editar: true });
+});
+
+test("as telas do lead perguntam o nível antes de oferecer escrita", () => {
+  assert.match(fonte("pipelines-view.tsx"), /pode\.criar \? \(\s*<button[\s\S]{0,200}aria-label="Novo lead"/);
+  assert.match(fonte("pipelines/kanban-do-pipeline.tsx"), /acoes\.pode\.criar \? \(/);
+  assert.match(fonte("pipelines/cartao-de-negocio.tsx"), /draggable=\{acoes\.pode\.editar\}/);
+  assert.match(fonte("pipelines/lista-de-negocios.tsx"), /acoes\.pode/);
+  for (const arquivo of ["cabecalho-do-lead", "resumo-do-lead", "projetos-do-lead", "documentos-do-lead", "tarefas-do-lead", "propostas-do-lead"]) {
+    assert.match(fonte(`pipelines/${arquivo}.tsx`), /pode/, arquivo);
+  }
+});
 
 test("menu: setas dão a volta, Home e End vão às pontas, outras teclas passam", () => {
   assert.equal(proximoItemDoMenu("ArrowDown", 2, 3), 0);

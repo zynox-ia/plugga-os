@@ -4,6 +4,7 @@ import type { DealDetail, Pipeline } from "@plugga/shared";
 import { Archive, ArrowRight, Building2, Ellipsis, MapPin, Pencil, Plus, Trophy, UserRound, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { ROTULO_ORIGEM } from "../../lib/clientes";
+import type { PermissoesNoCrm } from "../../lib/negocios";
 import { FecharModal } from "../modal";
 import estilos from "./casca-do-lead.module.css";
 
@@ -24,7 +25,7 @@ export type AcoesDoCabecalho = {
  * Cabeçalho da ficha (Figma 207:48035). Na Visão geral os controles são Perdido · Ganho · Mais ações · Fechar;
  * nas demais abas, Editar · Mais ações · Fechar. O menu Mais ações é o 319:285915.
  */
-export function CabecalhoDoLead({ negocio, pipeline, naVisaoGeral, noPerfil, editandoPerfil, ocupado, carregando, bloqueioDeFechar, podeAtribuir, acoes }: {
+export function CabecalhoDoLead({ negocio, pipeline, naVisaoGeral, noPerfil, editandoPerfil, ocupado, carregando, bloqueioDeFechar, pode, podeAtribuir, acoes }: {
   negocio: DealDetail | null;
   pipeline: Pipeline;
   naVisaoGeral: boolean;
@@ -33,6 +34,7 @@ export function CabecalhoDoLead({ negocio, pipeline, naVisaoGeral, noPerfil, edi
   ocupado: boolean;
   carregando: boolean;
   bloqueioDeFechar: boolean;
+  pode: PermissoesNoCrm;
   podeAtribuir: boolean;
   acoes: AcoesDoCabecalho;
 }) {
@@ -42,6 +44,7 @@ export function CabecalhoDoLead({ negocio, pipeline, naVisaoGeral, noPerfil, edi
   const origemFormatada = origem ? ROTULO_ORIGEM[origem as keyof typeof ROTULO_ORIGEM] ?? origem : "Origem não informada";
   const aberto = negocio?.status === "open";
   const escolher = (acao: () => void) => () => { setMenuAberto(false); acao(); };
+  const temMenu = pode.editar || !!acoes.duplicar || !!acoes.arquivar;
 
   return (
     <header className={estilos.cabecalho}>
@@ -60,25 +63,27 @@ export function CabecalhoDoLead({ negocio, pipeline, naVisaoGeral, noPerfil, edi
         onKeyDown={(evento) => { if (evento.key === "Escape" && menuAberto) { evento.preventDefault(); evento.stopPropagation(); setMenuAberto(false); botaoMenu.current?.focus(); } }}>
         {naVisaoGeral ? <>
           {negocio && !aberto ? <span className={estilos.situacao}>{negocio.status === "won" ? "Lead ganho" : "Lead perdido"}</span> : null}
-          {aberto ? <>
+          {aberto && pode.editar ? <>
             <button type="button" className={`${estilos.botao} ${estilos.secundario}`} disabled={ocupado} onClick={acoes.perder}><X size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{pipeline.lostLabel}</button>
             <button type="button" className={`${estilos.botao} ${estilos.primario}`} disabled={ocupado} onClick={acoes.ganhar}><Trophy size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{pipeline.wonLabel}</button>
           </> : null}
         </> : <>
           {negocio && !aberto ? <span className={estilos.situacao}>{negocio.status === "won" ? "Lead ganho" : "Lead perdido"}</span> : null}
-          {editandoPerfil ? null : <button type="button" className={`${estilos.botao} ${estilos.secundario} ${estilos.editar}`} disabled={!negocio || ocupado} aria-label={noPerfil ? "Editar perfil" : "Editar lead"} onClick={acoes.editar}><Pencil size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /><span className={estilos.rotuloDoBotao}>Editar</span></button>}
+          {editandoPerfil || !pode.editar ? null : <button type="button" className={`${estilos.botao} ${estilos.secundario} ${estilos.editar}`} disabled={!negocio || ocupado} aria-label={noPerfil ? "Editar perfil" : "Editar lead"} onClick={acoes.editar}><Pencil size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /><span className={estilos.rotuloDoBotao}>Editar</span></button>}
         </>}
-        <div className={estilos.ancora}>
+        {temMenu ? <div className={estilos.ancora}>
         <button ref={botaoMenu} type="button" className={estilos.botaoVidro} disabled={!negocio || ocupado} aria-label="Mais ações do lead" aria-haspopup="menu" aria-expanded={menuAberto} onClick={() => setMenuAberto((valor) => !valor)}><Ellipsis size={18} {...ICONE} /></button>
         {menuAberto && negocio ? <div className={estilos.menu} role="menu" aria-label="Ações do lead">
           {acoes.editarLead ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(acoes.editarLead)}><Pencil size={16} {...ICONE} />Editar lead</button> : null}
-          {aberto ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(acoes.mover)}><ArrowRight size={16} {...ICONE} />Mover negócio</button> : null}
+          {aberto && pode.editar ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(acoes.mover)}><ArrowRight size={16} {...ICONE} />Mover negócio</button> : null}
           {aberto && podeAtribuir && acoes.editarLead ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(acoes.editarLead)}><UserRound size={16} {...ICONE} />Alterar responsável</button> : null}
-          <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(acoes.duplicar ?? (() => {}))}><Plus size={16} {...ICONE} />Duplicar negócio</button>
-          <span className={estilos.menuDivisor} role="separator" />
-          <button type="button" role="menuitem" className={`${estilos.menuItem} ${estilos.menuPerigo}`} onClick={escolher(acoes.arquivar ?? (() => {}))}><Archive size={16} {...ICONE} />Arquivar negócio</button>
+          {acoes.duplicar ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(acoes.duplicar)}><Plus size={16} {...ICONE} />Duplicar negócio</button> : null}
+          {acoes.arquivar ? <>
+            <span className={estilos.menuDivisor} role="separator" />
+            <button type="button" role="menuitem" className={`${estilos.menuItem} ${estilos.menuPerigo}`} onClick={escolher(acoes.arquivar)}><Archive size={16} {...ICONE} />Arquivar negócio</button>
+          </> : null}
         </div> : null}
-        </div>
+        </div> : null}
         <FecharModal>{(fechar) => <button type="button" className={estilos.botaoVidro} disabled={bloqueioDeFechar} onClick={fechar} aria-label="Fechar"><X size={18} {...ICONE} /></button>}</FecharModal>
       </div>
     </header>

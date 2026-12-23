@@ -35,9 +35,9 @@ function validade(data: string) {
 }
 
 type Sessao = { atual: LeadProposal | null; templateId: string; templateName: string; conteudo: LeadProposalContent; inicio: string };
-type Props = { negocio: DealDetail; ativo: boolean; naPropostaSolar: boolean; visitaCancelada?: { proposalId: string; projectId: string } | null; atividadeProposta?: Activity; aoVisitaCriada: () => void; aoRascunho: (valor: boolean) => void; aoOcupar: (valor: boolean) => void; aoGerar: () => void };
+type Props = { /** Ações em Propostas; a visita é escrita em Pipelines. */ pode: { criar: boolean; editar: boolean }; podePedirVisita: boolean; negocio: DealDetail; ativo: boolean; naPropostaSolar: boolean; visitaCancelada?: { proposalId: string; projectId: string } | null; atividadeProposta?: Activity; aoVisitaCriada: () => void; aoRascunho: (valor: boolean) => void; aoOcupar: (valor: boolean) => void; aoGerar: () => void };
 
-export function PropostasDoLead({ negocio, ativo, naPropostaSolar, visitaCancelada, atividadeProposta, aoVisitaCriada, aoRascunho, aoOcupar, aoGerar }: Props) {
+export function PropostasDoLead({ pode, podePedirVisita, negocio, ativo, naPropostaSolar, visitaCancelada, atividadeProposta, aoVisitaCriada, aoRascunho, aoOcupar, aoGerar }: Props) {
   const [propostas, setPropostas] = useState<LeadProposal[]>([]);
   const [carregado, setCarregado] = useState(false);
   const [tentativa, setTentativa] = useState(0);
@@ -130,16 +130,16 @@ export function PropostasDoLead({ negocio, ativo, naPropostaSolar, visitaCancela
   const geradas = propostas.filter((proposta) => proposta.status === "generated").length;
   const rascunhos = propostas.length - geradas;
   const resumo = `${propostas.length} ${propostas.length === 1 ? "proposta" : "propostas"} · ${[geradas ? `${geradas} ${geradas === 1 ? "gerada" : "geradas"}` : "", rascunhos ? `${rascunhos} em rascunho` : ""].filter(Boolean).join(" e ")}.`;
-  const botaoGerar = <button type="button" className={styles.botaoPrimario} aria-busy={ocupado && !modo ? true : undefined} disabled={!carregado || ocupado} onClick={() => void nova()}><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Gerar proposta</button>;
+  const botaoGerar = !pode.criar ? null : <button type="button" className={styles.botaoPrimario} aria-busy={ocupado && !modo ? true : undefined} disabled={!carregado || ocupado} onClick={() => void nova()}><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Gerar proposta</button>;
   return <div className={styles.propostas}>
     {carregado && propostas.length ? <div className={styles.cabecalho}><div className={styles.cabecalhoTexto}><h3>Propostas comerciais</h3><p>{resumo}</p></div>{botaoGerar}</div> : null}
     {erroLista ? <div role="alert" className={`${styles.aviso} ${styles.avisoErro}`}><p>{erroLista}</p><button type="button" className={styles.botaoSecundario} onClick={() => { setCarregado(false); setTentativa((valor) => valor + 1); }}>Tentar novamente</button></div> : null}
     {sucesso ? <p role="status" className={styles.soLeitor}>{sucesso}</p> : null}
-    {visitaCancelada && carregado ? <div className={styles.aviso} role="status"><p>A OS anterior foi cancelada. Solicite uma nova visita para este atendimento.</p>{propostas.find((proposta) => proposta.id === visitaCancelada.proposalId) ? <button type="button" className={styles.botaoSecundario} onClick={() => { const proposta = propostas.find((item) => item.id === visitaCancelada.proposalId); if (proposta) setVisita({ proposta, etapa: "resumo" }); }}><Calendar size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Solicitar nova visita</button> : null}</div> : null}
+    {visitaCancelada && carregado ? <div className={styles.aviso} role="status"><p>A OS anterior foi cancelada. Solicite uma nova visita para este atendimento.</p>{podePedirVisita && propostas.find((proposta) => proposta.id === visitaCancelada.proposalId) ? <button type="button" className={styles.botaoSecundario} onClick={() => { const proposta = propostas.find((item) => item.id === visitaCancelada.proposalId); if (proposta) setVisita({ proposta, etapa: "resumo" }); }}><Calendar size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Solicitar nova visita</button> : null}</div> : null}
     {!carregado && !erroLista ? <p className={styles.soLeitor} role="status">Carregando propostas</p> : null}
     {carregado && !propostas.length ? <div className={styles.vazio}>
       <span className={styles.vazioIcone} aria-hidden="true"><FileText size={20} strokeWidth={1.3} absoluteStrokeWidth /></span>
-      <div className={styles.vazioTexto}><h4>Nenhuma proposta criada</h4><p>Gere a primeira proposta comercial deste lead.</p></div>
+      <div className={styles.vazioTexto}><h4>Nenhuma proposta criada</h4>{pode.criar ? <p>Gere a primeira proposta comercial deste lead.</p> : null}</div>
       {botaoGerar}
     </div> : null}
     {propostas.length ? <div className={styles.tabela}>
@@ -166,9 +166,9 @@ export function PropostasDoLead({ negocio, ativo, naPropostaSolar, visitaCancela
                 <span className={styles.validade}>Válida até {validade(proposta.content.validUntil)}</span>
               </div>
               <div className={styles.acoes}>
-                {naPropostaSolar && !proposta.preservedByVisit && (!visitaCancelada || visitaCancelada.proposalId === proposta.id) ? <button type="button" className={styles.botaoIcone} aria-label={`Solicitar visita para ${titulo}`} onClick={() => setVisita({ proposta, etapa: "resumo" })}><Calendar size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button> : null}
+                {podePedirVisita && naPropostaSolar && !proposta.preservedByVisit && (!visitaCancelada || visitaCancelada.proposalId === proposta.id) ? <button type="button" className={styles.botaoIcone} aria-label={`Solicitar visita para ${titulo}`} onClick={() => setVisita({ proposta, etapa: "resumo" })}><Calendar size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button> : null}
                 <button type="button" className={styles.botaoIcone} aria-label={`Visualizar ${titulo}`} onClick={() => setVisualizando({ proposta, voltar: false })}><Eye size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button>
-                {!proposta.preservedByVisit ? <button type="button" className={styles.botaoIcone} aria-label={`${proposta.visitReview ? "Revisar" : "Editar"} ${titulo}`} onClick={() => proposta.visitReview ? setRevisando(proposta) : editar(proposta)}><Pencil size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button> : null}
+                {pode.editar && !proposta.preservedByVisit ? <button type="button" className={styles.botaoIcone} aria-label={`${proposta.visitReview ? "Revisar" : "Editar"} ${titulo}`} onClick={() => proposta.visitReview ? setRevisando(proposta) : editar(proposta)}><Pencil size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button> : null}
                 <a className={styles.botaoIcone} href={`${caminhoPropostas(negocio.id)}/${proposta.id}/download`} download aria-label={`Baixar ${titulo}`}><Download size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></a>
               </div>
             </div>
@@ -179,7 +179,7 @@ export function PropostasDoLead({ negocio, ativo, naPropostaSolar, visitaCancela
     {propostas.length ? <p className={styles.nota}><ShieldCheck size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />Os PDFs gerados também ficam na aba Documentos.</p> : null}
     {modo === "modelos" ? <ModelosDePropostaModal modelos={modelos} selecionado={selecionado} aoSelecionar={setSelecionado} aoContinuar={escolher} aoFechar={fechar} /> : null}
     {modo === "editor" && sessao && !visualizando ? <EditorPropostaModal conteudo={sessao.conteudo} modelo={sessao.templateName} atual={sessao.atual} ocupado={ocupado} erro={erroEditor} bloqueado={bloqueado} aoAlterar={(campo, valor) => setSessao((atual) => atual && { ...atual, conteudo: { ...atual.conteudo, [campo]: valor } })} aoAcao={(valor) => void acao(valor)} aoModelo={() => pedirSaida(() => { setModo("modelos"); setSessao(null); })} aoFechar={fechar} aoRecarregar={() => void recarregarAtual()} /> : null}
-    {visualizando ? <VisualizacaoPropostaModal proposta={visualizando.proposta} voltar={visualizando.voltar} aoEditar={() => editar(visualizando.proposta)} aoFechar={() => setVisualizando(null)} /> : null}
+    {visualizando ? <VisualizacaoPropostaModal proposta={visualizando.proposta} voltar={visualizando.voltar} aoEditar={pode.editar ? () => editar(visualizando.proposta) : undefined} aoFechar={() => setVisualizando(null)} /> : null}
     {visita?.etapa === "resumo" ? <CotacoesPropostaModal proposta={visita.proposta} atividade={atividadeProposta} aoFechar={() => setVisita(null)} aoSolicitar={() => setVisita({ ...visita, etapa: "agendar" })} /> : null}
     {visita?.etapa === "agendar" ? <CriarVisitaSolarModal negocioId={negocio.id} propostaId={visita.proposta.id} versao={negocio.version} contatoInicial={negocio.lead.name} projetoFixo={visitaCancelada?.projectId} aoFechar={() => setVisita(null)} aoCriar={(codigo) => { setVisita(null); setSucesso(visitaCancelada ? `${codigo} criada; o negócio continua em visita técnica.` : `${codigo} criada e negócio encaminhado para visita técnica.`); aoVisitaCriada(); }} /> : null}
     {revisando ? <RevisaoPropostaModal proposta={revisando} aoFechar={() => setRevisando(null)} aoRevisar={() => { editar(revisando); setRevisando(null); }} /> : null}

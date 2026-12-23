@@ -72,8 +72,9 @@ function Seta({ posicao, atual }: { posicao: keyof typeof SETAS; atual: boolean 
 
 export function ResumoDoLead({
   negocio, pipeline, pendencias = [], visitaMarcadaPara, atividades, proxima, responsaveis, bloqueado,
-  aoMover, aoGanhar, aoAdicionarAnotacao, aoAtualizar,
+  aoMover, aoGanhar, aoAdicionarAnotacao, aoAtualizar, podeEditar,
 }: {
+  podeEditar: boolean;
   negocio: Deal;
   pipeline: Pipeline;
   pendencias?: SolarPendency[];
@@ -144,7 +145,7 @@ export function ResumoDoLead({
               const posicao = indice === 0 ? "inicio" : indice === etapas.length - 1 ? "fim" : "meio";
               return (
                 <li key={item.id} className={visao.etapa} data-estado={estado} data-ganho={ganho || undefined} aria-current={estado === "atual" ? "step" : undefined}>
-                  <button type="button" className={visao.etapaBotao} aria-label={item.name} disabled={encerrado || bloqueado || estado === "atual"} onClick={() => ganho ? aoGanhar() : aoMover(item.id)}>
+                  <button type="button" className={visao.etapaBotao} aria-label={item.name} disabled={!podeEditar || encerrado || bloqueado || estado === "atual"} onClick={() => ganho ? aoGanhar() : aoMover(item.id)}>
                     <Seta posicao={posicao} atual={estado === "atual"} />
                     <span className={visao.etapaRotulo} aria-hidden="true">
                       {estado === "feita" ? <Check size={14} strokeWidth={1.3} absoluteStrokeWidth /> : null}
@@ -168,7 +169,7 @@ export function ResumoDoLead({
             <p>{resumo || "Acompanhe o negócio pelas atividades registradas."}</p>
           </section>
 
-          <AcoesDoProcessoSolar negocio={negocio} pipeline={pipeline} pendencias={pendencias} aoAtualizar={aoAtualizar} />
+          {podeEditar ? <AcoesDoProcessoSolar negocio={negocio} pipeline={pipeline} pendencias={pendencias} aoAtualizar={aoAtualizar} /> : null}
 
           <section aria-label="Resumo comercial">
             <dl className={visao.indicadores}>
@@ -203,7 +204,7 @@ export function ResumoDoLead({
 
         <section className={visao.atividades} aria-label="Atividades">
           <h3>Atividades</h3>
-          <form className={visao.anotar} onSubmit={async (evento) => {
+          {podeEditar ? <form className={visao.anotar} onSubmit={async (evento) => {
             evento.preventDefault();
             const texto = anotacao.trim();
             if (!texto || bloqueado) return;
@@ -217,7 +218,7 @@ export function ResumoDoLead({
             <button type="submit" className={visao.botaoPrimario} disabled={bloqueado || !anotacao.trim()}>
               <Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Adicionar
             </button>
-          </form>
+          </form> : null}
           {erroAnotacao ? <p className={visao.erroAnotacao} role="alert">Não foi possível adicionar a anotação. O texto foi mantido.</p> : null}
           {negocio.lead.notes ? <p className={visao.notas}>{negocio.lead.notes}</p> : null}
           {atividades.carregando || atividades.erro || !recentes.length ? (

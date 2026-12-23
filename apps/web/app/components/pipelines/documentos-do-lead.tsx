@@ -27,7 +27,7 @@ function formatoDoArquivo(documento: LeadDocument): string {
 
 /** Menu ⋯ do documento no mobile (no desktop ficam os três botões). */
 function MenuDoDocumento({ documento, leadId, desabilitado, aoVer, aoEditar, aoArquivar }: {
-  documento: LeadDocument; leadId: string; desabilitado: boolean; aoVer: () => void; aoEditar: () => void; aoArquivar: () => void;
+  documento: LeadDocument; leadId: string; desabilitado: boolean; aoVer: () => void; aoEditar?: () => void; aoArquivar?: () => void;
 }) {
   const [aberto, setAberto] = useState(false);
   const botao = useRef<HTMLButtonElement>(null);
@@ -39,8 +39,8 @@ function MenuDoDocumento({ documento, leadId, desabilitado, aoVer, aoEditar, aoA
     {aberto ? <div className={estilos.menu} role="menu" aria-label={`Ações de ${documento.originalName}`}>
       <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(aoVer)}><Eye size={16} {...ICONE} />Visualizar</button>
       <a role="menuitem" className={estilos.menuItem} href={`/api/leads/${leadId}/documentos/${documento.id}/download`} download={documento.originalName} onClick={() => setAberto(false)}><Download size={16} {...ICONE} />Baixar</a>
-      <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(aoEditar)}><Pencil size={16} {...ICONE} />Editar</button>
-      <button type="button" role="menuitem" className={`${estilos.menuItem} ${estilos.menuPerigo}`} onClick={escolher(aoArquivar)}><Archive size={16} {...ICONE} />Arquivar</button>
+      {aoEditar ? <button type="button" role="menuitem" className={estilos.menuItem} onClick={escolher(aoEditar)}><Pencil size={16} {...ICONE} />Editar</button> : null}
+      {aoArquivar ? <button type="button" role="menuitem" className={`${estilos.menuItem} ${estilos.menuPerigo}`} onClick={escolher(aoArquivar)}><Archive size={16} {...ICONE} />Arquivar</button> : null}
     </div> : null}
   </div>;
 }
@@ -100,8 +100,8 @@ function ArquivarDocumentoModal({ documento, ocupado, erro, aoConfirmar, aoFecha
   </Modal>;
 }
 
-export function DocumentosDoLead({ id, ativo, aoRascunho, aoOcupar, aoAtualizar }: {
-  id: string; ativo: boolean; aoRascunho: (valor: boolean) => void; aoOcupar: (valor: boolean) => void; aoAtualizar: () => void;
+export function DocumentosDoLead({ id, ativo, aoRascunho, aoOcupar, aoAtualizar, podeEditar }: {
+  podeEditar: boolean; id: string; ativo: boolean; aoRascunho: (valor: boolean) => void; aoOcupar: (valor: boolean) => void; aoAtualizar: () => void;
 }) {
   const [documentos, setDocumentos] = useState<LeadDocument[]>([]);
   const [carregado, setCarregado] = useState(false);
@@ -145,7 +145,7 @@ export function DocumentosDoLead({ id, ativo, aoRascunho, aoOcupar, aoAtualizar 
     setDocumentos((atuais) => documento.archivedAt ? atuais.filter((item) => item.id !== documento.id) : [documento, ...atuais.filter((item) => item.id !== documento.id)]);
     setSucesso(mensagem); aoAtualizar();
   }
-  function selecionar(selecionados: File[]) { if (selecionados.length && !ocupado && !edicao) { setSucesso(null); setArquivos(selecionados); } }
+  function selecionar(selecionados: File[]) { if (podeEditar && selecionados.length && !ocupado && !edicao) { setSucesso(null); setArquivos(selecionados); } }
   async function salvarDocumento() {
     if (!edicao || emOperacao.current || !edicao.nome.trim()) return;
     emOperacao.current = true; setOcupado(true); setErroEdicao(null);
@@ -170,7 +170,7 @@ export function DocumentosDoLead({ id, ativo, aoRascunho, aoOcupar, aoAtualizar 
   const vazio = carregado && !documentos.length;
   const abrirSelecao = () => input.current?.click();
   const documentoEmEdicao = edicao ? documentos.find((item) => item.id === edicao.id) : null;
-  const soltar = {
+  const soltar = !podeEditar ? {} : {
     onDragEnter: (evento: React.DragEvent) => { evento.preventDefault(); if (!ocupado && !edicao) { arrastos.current++; setArrastando(true); } },
     onDragOver: (evento: React.DragEvent) => { evento.preventDefault(); evento.dataTransfer.dropEffect = ocupado || edicao ? "none" : "copy"; },
     onDragLeave: (evento: React.DragEvent) => { evento.preventDefault(); arrastos.current = Math.max(0, arrastos.current - 1); if (!arrastos.current) setArrastando(false); },
@@ -181,20 +181,20 @@ export function DocumentosDoLead({ id, ativo, aoRascunho, aoOcupar, aoAtualizar 
     {erro ? <div role="alert" className={estilos.erro}>{erro} <button type="button" className={estilos.botaoSecundario} disabled={ocupado || carregando} onClick={() => void carregar()}>Atualizar documentos</button></div> : null}
     {vazio ? <div className={estilos.vazio} data-dropzone="documentos">
       <span className={estilos.vazioIcone} aria-hidden="true"><FolderOpen size={20} {...ICONE} /></span>
-      <div className={estilos.vazioTexto}><h3>Nenhum documento enviado</h3><p>{arrastando ? "Solte os arquivos aqui." : "Envie aqui os arquivos relacionados a este lead."}</p></div>
-      <button type="button" className={estilos.botaoPrimario} disabled={ocupado} onClick={abrirSelecao}><Upload size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Enviar documentos</button>
+      <div className={estilos.vazioTexto}><h3>Nenhum documento enviado</h3>{podeEditar ? <p>{arrastando ? "Solte os arquivos aqui." : "Envie aqui os arquivos relacionados a este lead."}</p> : null}</div>
+      {podeEditar ? <button type="button" className={estilos.botaoPrimario} disabled={ocupado} onClick={abrirSelecao}><Upload size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Enviar documentos</button> : null}
     </div> : carregado ? <>
       <header className={estilos.cabecalho}>
         <div className={estilos.cabecalhoTexto}><h3>Documentos do lead</h3><p>{documentos.length} {documentos.length === 1 ? "arquivo deste atendimento" : "arquivos deste atendimento"}, no mesmo lugar.</p></div>
-        <button type="button" className={`${estilos.botaoPrimario} ${estilos.botaoMobile} ${estilos.soMobile}`} disabled={ocupado || !!edicao} onClick={abrirSelecao}><Upload size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Enviar documentos</button>
+        {podeEditar ? <button type="button" className={`${estilos.botaoPrimario} ${estilos.botaoMobile} ${estilos.soMobile}`} disabled={ocupado || !!edicao} onClick={abrirSelecao}><Upload size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Enviar documentos</button> : null}
         <span className={estilos.rotuloLista}>{filtro === "todos" ? "Todos os documentos" : CATEGORIAS_DOCUMENTOS[filtro as LeadDocumentCategory]}</span>
         <SeletorDaFicha id={idFiltro} valor={filtro} aoMudar={setFiltro} icone={FolderOpen} iconeFixo compacto rotuloAcessivel="Filtrar documentos" opcoes={OPCOES_FILTRO} />
       </header>
-      <div className={`${estilos.areaEnvio} ${arrastando ? estilos.areaAtiva : ""}`} data-dropzone="documentos">
+      {podeEditar ? <div className={`${estilos.areaEnvio} ${arrastando ? estilos.areaAtiva : ""}`} data-dropzone="documentos">
         <span className={estilos.areaIcone} aria-hidden="true"><Upload size={18} {...ICONE} /></span>
         <div className={estilos.areaTexto}><strong>{arrastando ? "Solte os arquivos aqui" : "Arraste seus documentos para cá"}</strong><span>PDF, imagens, DOCX e XLSX · até 25 MB por arquivo</span></div>
         <button type="button" className={estilos.botaoSecundario} disabled={ocupado || !!edicao} onClick={abrirSelecao}><FolderOpen size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Selecionar arquivos</button>
-      </div>
+      </div> : null}
       {sucesso ? <p role="status" className="sr-only">{sucesso}</p> : null}
       <div className={estilos.lista}>
         {!visiveis.length ? <p className={estilos.semResultado}>Nenhum documento nesta categoria.</p> : null}
@@ -206,15 +206,15 @@ export function DocumentosDoLead({ id, ativo, aoRascunho, aoOcupar, aoAtualizar 
           </div>
           <div className={estilos.acoes}>
             <button type="button" className={estilos.botaoVidro} aria-label={`Visualizar ${documento.originalName}`} disabled={ocupado || !!edicao} onClick={() => setVisualizando(documento)}><Eye size={18} {...ICONE} /></button>
-            <button type="button" className={estilos.botaoVidro} aria-label={`Arquivar ${documento.originalName}`} disabled={ocupado || !!edicao} onClick={() => { setErroExclusao(null); setExcluindo(documento); }}><Trash2 size={18} {...ICONE} /></button>
+            {podeEditar ? <button type="button" className={estilos.botaoVidro} aria-label={`Arquivar ${documento.originalName}`} disabled={ocupado || !!edicao} onClick={() => { setErroExclusao(null); setExcluindo(documento); }}><Trash2 size={18} {...ICONE} /></button> : null}
             <a className={estilos.botaoVidro} href={`/api/leads/${id}/documentos/${documento.id}/download`} download={documento.originalName} aria-label={`Baixar ${documento.originalName}`}><Download size={18} {...ICONE} /></a>
-            <MenuDoDocumento documento={documento} leadId={id} desabilitado={ocupado || !!edicao} aoVer={() => setVisualizando(documento)} aoEditar={() => setEdicao({ id: documento.id, nome: documento.originalName, categoria: documento.category })} aoArquivar={() => { setErroExclusao(null); setExcluindo(documento); }} />
+            <MenuDoDocumento documento={documento} leadId={id} desabilitado={ocupado || !!edicao} aoVer={() => setVisualizando(documento)} aoEditar={podeEditar ? () => setEdicao({ id: documento.id, nome: documento.originalName, categoria: documento.category }) : undefined} aoArquivar={podeEditar ? () => { setErroExclusao(null); setExcluindo(documento); } : undefined} />
           </div>
         </article>)}
       </div>
     </> : null}
     {arquivos ? createPortal(<EnvioDocumentosModal leadId={id} arquivos={arquivos} aoFechar={() => setArquivos(null)} aoEnviar={(documento) => aplicar(documento, "Documento enviado.")} aoRascunho={setFilaSuja} aoOcupar={setOcupado} />, document.body) : null}
-    {visualizando ? createPortal(<VisualizacaoDocumentoModal key={visualizando.id} leadId={id} documento={visualizando} aoFechar={() => setVisualizando(null)} aoEditar={() => { setEdicao({ id: visualizando.id, nome: visualizando.originalName, categoria: visualizando.category }); setVisualizando(null); }} />, document.body) : null}
+    {visualizando ? createPortal(<VisualizacaoDocumentoModal key={visualizando.id} leadId={id} documento={visualizando} aoFechar={() => setVisualizando(null)} aoEditar={podeEditar ? () => { setEdicao({ id: visualizando.id, nome: visualizando.originalName, categoria: visualizando.category }); setVisualizando(null); } : undefined} />, document.body) : null}
     {edicao && documentoEmEdicao ? createPortal(<EdicaoDocumentoModal documento={documentoEmEdicao} edicao={edicao} aoAlterar={setEdicao} ocupado={ocupado} erro={erroEdicao} aoSalvar={() => void salvarDocumento()} aoFechar={() => { setEdicao(null); setErroEdicao(null); }} />, document.body) : null}
     {excluindo ? createPortal(<ArquivarDocumentoModal documento={excluindo} ocupado={ocupado} erro={erroExclusao} aoConfirmar={() => void excluirDocumento()} aoFechar={() => setExcluindo(null)} />, document.body) : null}
   </div>;

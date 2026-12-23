@@ -3,6 +3,8 @@
 import type { Deal, DealTransitionOrigin, Pipeline, PipelinePerson } from "@plugga/shared";
 import { ClipboardList, FolderOpen, History, Kanban, LayoutDashboard, ListTodo, Save, UserRound } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { permissoesNasAtividades, permissoesNoCrm } from "../../lib/negocios";
+import { useSessionUser } from "../../lib/use-session-user";
 import { tarefasHabilitadas } from "../../lib/tarefas-habilitadas";
 import { proximaAtividade } from "../../lib/proxima-atividade";
 import type { RascunhoLead } from "../../lib/rascunho-lead";
@@ -40,6 +42,8 @@ type Secao = ReturnType<typeof secoesDoLead>[number]["id"];
 type Props = { negocioId: string; /** Muda quando algo fora da ficha alterou o lead (ex.: Editar lead sobre a ficha): a ficha recarrega. */ revisaoExterna?: number; pipeline: Pipeline; responsaveis: PipelinePerson[]; podeAtribuir: boolean; acoes: AcoesDoNegocio; /** O lead é de outro pipeline: abre lá e devolve `true`, ou `false` se ele não estiver disponível. */ aoAcharOutroPipeline?: (pipelineId: string) => boolean; aoFechar: () => void };
 
 export function DetalhesDoLeadModal({ negocioId, revisaoExterna = 0, pipeline, responsaveis, podeAtribuir, acoes, aoAcharOutroPipeline, aoFechar }: Props) {
+  const { usuario } = useSessionUser();
+  const pode = acoes.pode;
   const detalhe = useDetalhesDoLead(negocioId, pipeline.id, acoes.atualizar, aoAcharOutroPipeline);
   const atividades = useAtividadesDoNegocio(negocioId, () => { void detalhe.carregar(); });
   const { negocio, rascunho } = detalhe;
@@ -125,7 +129,7 @@ export function DetalhesDoLeadModal({ negocioId, revisaoExterna = 0, pipeline, r
     void detalhe.carregar();
   }
   function editarPerfil() {
-    if (!rascunho || ocupado) return;
+    if (!pode.editar || !rascunho || ocupado) return;
     if (!perfilEditando) inicioEdicao.current = { lead: { ...rascunho.lead }, ownerId: rascunho.ownerId };
     setSecao("lead"); setPerfilEditando(true);
   }
@@ -149,7 +153,7 @@ export function DetalhesDoLeadModal({ negocioId, revisaoExterna = 0, pipeline, r
     acoes.editarLead?.(negocio, { sobreFicha: true });
   }
   async function mudarEtapa(etapaId: string) {
-    if (!negocio || ocupado || alterado || negocio.status !== "open") return;
+    if (!pode.editar || !negocio || ocupado || alterado || negocio.status !== "open") return;
     setAcaoPendente(true); setErroAcao(null);
     let motivo = "Não foi possível mudar a etapa. Tente novamente.";
     const atualizado = await acoes.moverEtapa(negocio, etapaId, undefined, "ficha", (mensagem) => { motivo = mensagem; });
@@ -186,7 +190,7 @@ export function DetalhesDoLeadModal({ negocioId, revisaoExterna = 0, pipeline, r
 
   return <Modal rotulo="Detalhes do lead" aoFechar={() => pedirSaida()} saidaAnimada={podeSairDireto} largura="larga" className={casca.dialogo}>
     <CabecalhoDoLead negocio={negocio} pipeline={pipeline} naVisaoGeral={secao === "resumo"} noPerfil={secao === "lead"} editandoPerfil={perfilEditando} ocupado={ocupado} carregando={detalhe.carregando}
-      bloqueioDeFechar={detalhe.salvando || docsOcupados || propostasOcupadas || projetosOcupados || acaoPendente} podeAtribuir={podeAtribuir} acoes={acoesDoCabecalho} />
+      bloqueioDeFechar={detalhe.salvando || docsOcupados || propostasOcupadas || projetosOcupados || acaoPendente} pode={pode} podeAtribuir={podeAtribuir} acoes={acoesDoCabecalho} />
     <div className={`${casca.abas} plg-parte`} role="tablist" aria-label="Seções do lead" aria-orientation="horizontal" onKeyDown={navegar}>
       <div className={casca.seletorDeAbas} role="presentation">
         {secoes.map((item, indice) => <button key={item.id} ref={(elemento) => { botoes.current[indice] = elemento; }} type="button" role="tab" id={`${id}-${item.id}`} aria-label={item.titulo} aria-selected={secao === item.id} aria-controls={`${id}-painel`} tabIndex={secao === item.id ? 0 : -1} className={casca.aba} onClick={() => setSecao(item.id)}><item.icone size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /><span className={casca.rotuloDaAba}>{item.titulo}</span></button>)}
@@ -201,7 +205,7 @@ export function DetalhesDoLeadModal({ negocioId, revisaoExterna = 0, pipeline, r
       </div>
       {negocio && rascunho ? <>
         {secao === "resumo" ? (
-          <ResumoDoLead negocio={negocio} pipeline={pipeline} pendencias={processo.situacao?.pendencies} visitaMarcadaPara={processo.situacao?.visitScheduledFor}
+          <ResumoDoLead negocio={negocio} podeEditar={pode.editar} pipeline={pipeline} pendencias={processo.situacao?.pendencies} visitaMarcadaPara={processo.situacao?.visitScheduledFor}
             atividades={atividades} proxima={proxima} responsaveis={equipe} bloqueado={ocupado || alterado || detalhe.conflito}
             aoMover={(etapaId) => void mudarEtapa(etapaId)}
             aoGanhar={() => { if (negocio && !ocupado && !alterado) acoes.ganhar(negocio, "ficha"); }} aoAdicionarAnotacao={adicionarAnotacao} aoAtualizar={() => void detalhe.carregar()} />
@@ -210,13 +214,13 @@ export function DetalhesDoLeadModal({ negocioId, revisaoExterna = 0, pipeline, r
           <PerfilDoLead rascunho={rascunho} aoAlterar={detalhe.setRascunho} erros={detalhe.errosCampos} editando={perfilEditando} />
         </fieldset> : null}
         <div hidden={secao !== "historico"}><HistoricoDoLead id={negocio.id} ativo={secao === "historico"} revisao={detalhe.revisao + historicoRevisao} /></div>
-        {TAREFAS_HABILITADAS && secao === "tarefas" ? <TarefasDoLead negocioId={negocio.id} nomeLead={negocio.lead.name} controle={atividades} responsaveis={equipe} responsavelInicial={negocio.owner.id} aoAlterarRascunho={setAtividadeAlterada} /> : null}
-        <div hidden={secao !== "proposta"}><PropostasDoLead key={propostasChave} negocio={negocio} ativo={secao === "proposta"} naPropostaSolar={negocio.status === "open" && (processo.situacao?.role === "proposta" && !processo.situacao.pendencies.some((item) => item.code === "proposta.revisao") || processo.situacao?.role === "visita" && !!processo.situacao.cancelledVisit)} visitaCancelada={processo.situacao?.role === "visita" ? processo.situacao.cancelledVisit : null} atividadeProposta={atividades.atividades.find((atividade) => atividade.ruleKey === "solar:proposta")} aoVisitaCriada={() => { void detalhe.carregar(); }} aoRascunho={setPropostasAlteradas} aoOcupar={setPropostasOcupadas} aoGerar={() => { setHistoricoRevisao((valor) => valor + 1); setDocsDesatualizados(true); void detalhe.carregar(); }} /></div>
-        <div hidden={secao !== "projetos"}><ProjetosDoLead negocioId={negocio.id} versao={negocio.version} naQualificacao={processo.situacao?.role === "qualificacao" && negocio.status === "open"} aoSalvarProjeto={() => { void detalhe.carregar(); }} ativo={secao === "projetos"} aoRascunho={setProjetosAlterados} aoOcupar={setProjetosOcupados} aoAtualizar={() => { setHistoricoRevisao((valor) => valor + 1); setDocsDesatualizados(true); }} />
+        {TAREFAS_HABILITADAS && secao === "tarefas" ? <TarefasDoLead pode={permissoesNasAtividades(usuario?.acesso)} negocioId={negocio.id} nomeLead={negocio.lead.name} controle={atividades} responsaveis={equipe} responsavelInicial={negocio.owner.id} aoAlterarRascunho={setAtividadeAlterada} /> : null}
+        <div hidden={secao !== "proposta"}><PropostasDoLead key={propostasChave} pode={permissoesNoCrm(usuario?.acesso, "crm.propostas")} podePedirVisita={pode.editar} negocio={negocio} ativo={secao === "proposta"} naPropostaSolar={negocio.status === "open" && (processo.situacao?.role === "proposta" && !processo.situacao.pendencies.some((item) => item.code === "proposta.revisao") || processo.situacao?.role === "visita" && !!processo.situacao.cancelledVisit)} visitaCancelada={processo.situacao?.role === "visita" ? processo.situacao.cancelledVisit : null} atividadeProposta={atividades.atividades.find((atividade) => atividade.ruleKey === "solar:proposta")} aoVisitaCriada={() => { void detalhe.carregar(); }} aoRascunho={setPropostasAlteradas} aoOcupar={setPropostasOcupadas} aoGerar={() => { setHistoricoRevisao((valor) => valor + 1); setDocsDesatualizados(true); void detalhe.carregar(); }} /></div>
+        <div hidden={secao !== "projetos"}><ProjetosDoLead podeEditar={pode.editar} negocioId={negocio.id} versao={negocio.version} naQualificacao={processo.situacao?.role === "qualificacao" && negocio.status === "open"} aoSalvarProjeto={() => { void detalhe.carregar(); }} ativo={secao === "projetos"} aoRascunho={setProjetosAlterados} aoOcupar={setProjetosOcupados} aoAtualizar={() => { setHistoricoRevisao((valor) => valor + 1); setDocsDesatualizados(true); }} />
           {/* Sem frame no Figma: campos próprios do pipeline só se editam aqui (o Editar lead não os tem). */}
-          {pipeline.processProfile?.key !== "solar_commercial" && pipeline.fields?.length ? <fieldset className={styles.formularioSemBorda} disabled={ocupado}><CamposPropriosDoNegocio pipeline={pipeline} responsaveis={equipe} rascunho={rascunho} aoAlterar={detalhe.setRascunho} erros={detalhe.errosCampos} /></fieldset> : null}
+          {pipeline.processProfile?.key !== "solar_commercial" && pipeline.fields?.length ? <fieldset className={styles.formularioSemBorda} disabled={ocupado || !pode.editar}><CamposPropriosDoNegocio pipeline={pipeline} responsaveis={equipe} rascunho={rascunho} aoAlterar={detalhe.setRascunho} erros={detalhe.errosCampos} /></fieldset> : null}
         </div>
-        <div hidden={secao !== "documentos"}><DocumentosDoLead key={docsChave} id={negocio.id} ativo={secao === "documentos"} aoRascunho={setDocsAlterados} aoOcupar={setDocsOcupados} aoAtualizar={() => setHistoricoRevisao((valor) => valor + 1)} /></div>
+        <div hidden={secao !== "documentos"}><DocumentosDoLead key={docsChave} podeEditar={pode.editar} id={negocio.id} ativo={secao === "documentos"} aoRascunho={setDocsAlterados} aoOcupar={setDocsOcupados} aoAtualizar={() => setHistoricoRevisao((valor) => valor + 1)} /></div>
       </> : null}
     </section>
     {perfilEditando || detalhe.alterado ? <div className={casca.rodapeSalvar}>

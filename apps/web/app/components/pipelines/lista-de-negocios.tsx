@@ -227,8 +227,13 @@ export function ListaDeNegocios({
   const opcoesDoLote = pipeline.stages.map((e) => ({ id: e.id, nome: e.name }));
 
   const tiposDeAcao = (["stage", "owner", "tag", "archive", "restore", "duplicate"] as const)
+    .filter((tipo) => (tipo === "archive" ? acoes.pode.excluir : tipo === "duplicate" ? acoes.pode.criar : acoes.pode.editar))
     .filter((tipo) => (tipo === "owner" ? podeAtribuir : tipo === "tag" ? pipeline.tags.length > 0 : true))
     .map((tipo) => ({ id: tipo, nome: ROTULO_DA_ACAO[tipo] }));
+
+  // A ação guardada pode não caber no nível da pessoa: vale a primeira que couber.
+  const acaoDoLote = tiposDeAcao.some((item) => item.id === lote.tipo) ? lote.tipo : tiposDeAcao[0]?.id;
+  if (acaoDoLote && acaoDoLote !== lote.tipo) setLote({ tipo: acaoDoLote, valor: "" });
 
   async function aplicarLote() {
     // Trocar responsável abre o pop-up "Alterar responsável" (Figma 245:101421), que pede o novo responsável.
@@ -288,7 +293,7 @@ export function ListaDeNegocios({
               <button type="button" className={styles.botaoIcone} aria-label="Exportar CSV" title="Exportar CSV" onClick={exportar}>
                 <Download size={18} strokeWidth={1.5} absoluteStrokeWidth aria-hidden="true" />
               </button>
-              {totalItens > 0 ? (
+              {totalItens > 0 && tiposDeAcao.length > 0 ? (
                 <span ref={botaoSelecao} className={styles.contem}>
                   <button
                     type="button"

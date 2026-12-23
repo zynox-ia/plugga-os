@@ -1,4 +1,4 @@
-import { alcancaDepartamento, alcancaTela, type Acesso, type Deal, type DealStatus, type Pipeline } from "@plugga/shared";
+import { alcancaDepartamento, alcancaTela, podeNoRecurso, type Acesso, type Deal, type DealStatus, type Pipeline } from "@plugga/shared";
 
 // Extensão explícita: este módulo também roda sob `node --test` (test/negocios.test.ts).
 import { FUSO_HORARIO } from "./format.ts";
@@ -25,6 +25,19 @@ export function negocioConvertido(negocio: Pick<Deal, "client"> & { converted?: 
 
 export function podeAtribuirLead(acesso: Acesso | undefined): boolean {
   return !!acesso && alcancaDepartamento(acesso, "crm", "gerente") && alcancaTela(acesso, "crm.pipelines");
+}
+
+export type PermissoesNoCrm = { criar: boolean; editar: boolean; excluir: boolean };
+
+/** O que a API aceita desta pessoa no recurso; quem só lê não recebe botão que terminaria em 403. */
+export function permissoesNoCrm(acesso: Acesso | undefined, recurso: "crm.pipelines" | "crm.propostas" = "crm.pipelines"): PermissoesNoCrm {
+  return { criar: podeNoRecurso(acesso, recurso, "criar"), editar: podeNoRecurso(acesso, recurso, "editar"), excluir: podeNoRecurso(acesso, recurso, "excluir") };
+}
+
+/** A rota de atividades aceita a ação em Pipelines ou em Clientes. */
+export function permissoesNasAtividades(acesso: Acesso | undefined): Pick<PermissoesNoCrm, "criar" | "editar"> {
+  const pode = (acao: "criar" | "editar") => podeNoRecurso(acesso, "crm.pipelines", acao) || podeNoRecurso(acesso, "crm.clientes", acao);
+  return { criar: pode("criar"), editar: pode("editar") };
 }
 
 const DIA_MS = 86_400_000;

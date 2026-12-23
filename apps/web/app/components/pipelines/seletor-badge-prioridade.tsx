@@ -13,14 +13,16 @@ export type PrioridadeVisual = "" | typeof OPCOES[number]["value"];
  * Selo de prioridade do cartão (Plugga/Selo pequeno, Figma 191:25868). O Figma só desenha o selo em cartão
  * com prioridade; sem prioridade não há selo (nem fantasma ao apontar). Clicar no selo troca ou limpa a prioridade.
  */
-export function SeletorBadgePrioridade({ nome, value, onChange }: {
+export function SeletorBadgePrioridade({ nome, value, somenteLeitura = false, onChange }: {
   nome: string;
   value: PrioridadeVisual;
+  somenteLeitura?: boolean;
   onChange: (value: PrioridadeVisual) => void;
 }) {
   const [aberto, setAberto] = useState(false);
   const rotulo = OPCOES.find((opcao) => opcao.value === value)?.label;
   if (!rotulo) return null;
+  if (somenteLeitura) return <span className={`${styles.selo} ${styles.seloPrioridade}`} data-prioridade={value}><span>{rotulo}</span></span>;
 
   return (
     <Popover open={aberto} onOpenChange={setAberto}>

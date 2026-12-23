@@ -4,7 +4,7 @@ import type { BulkDealsAction, Deal, DealPriority, DealTransitionOrigin, Pipelin
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 
 import { aplicarFiltrosDoFunil, FILTROS_DO_FUNIL_INICIAIS, type FiltrosDoFunil } from "../../lib/filtros-do-funil";
-import { aplicarFiltros, FILTROS_INICIAIS, hojeNoFuso, type Visao } from "../../lib/negocios";
+import { aplicarFiltros, FILTROS_INICIAIS, hojeNoFuso, type PermissoesNoCrm, type Visao } from "../../lib/negocios";
 import { KanbanDoPipeline } from "./kanban-do-pipeline";
 import { ListaDeNegocios } from "./lista-de-negocios";
 import { campoCorrespondeAoFiltro } from "../../lib/campos-do-pipeline";
@@ -13,6 +13,8 @@ import campoStyles from "./campos-do-pipeline.module.css";
 import estilos from "./quadro-kanban.module.css";
 
 export type AcoesDoNegocio = {
+  /** O nível da pessoa em Pipelines: as telas escondem o que a API recusaria. */
+  pode: PermissoesNoCrm;
   definirPrioridade: (negocio: Deal, prioridade: DealPriority | null) => Promise<Deal | null>;
   /** `aoRecusar` recebe o motivo da recusa do servidor (ex.: pendências do processo Solar) quando o aviso do quadro não está visível. */
   moverEtapa: (negocio: Deal, etapaId: string, antesDeId?: string | null, origem?: DealTransitionOrigin, aoRecusar?: (mensagem: string) => void) => Promise<Deal | null>;

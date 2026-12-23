@@ -101,6 +101,9 @@ export function MenuDoNegocio({
     acao();
   };
 
+  // Quem só lê não tem o que escolher aqui: o cartão e o olho da lista já abrem a ficha.
+  if (!acoes.pode.criar && !acoes.pode.editar && !acoes.pode.excluir) return null;
+
   return (
     <div
       className="menu-negocio"
@@ -173,7 +176,7 @@ export function MenuDoNegocio({
                   <ArrowRight {...ICONE} /> Mover negócio
                 </button>
               ) : null}
-              {negocio.status === "open" ? (
+              {negocio.status === "open" && acoes.pode.editar ? (
                 <button type="button" role="menuitem" className={`${menuEstilos.item} ${menuEstilos.itemSucesso}`} onClick={escolher(() => acoes.ganhar(negocio))}>
                   <CircleCheck {...ICONE} /> Marcar como ganho
                 </button>
@@ -199,8 +202,8 @@ export function MenuDoNegocio({
                 </button>
               ) : null}
               {/* Ações destrutivas: separadas e em vermelho, como o "Excluir" do Plugga/Menu de ações. */}
-              {negocio.status === "open" || acoes.arquivar ? <span className={menuEstilos.divisor} role="separator" /> : null}
-              {negocio.status === "open" ? (
+              {(negocio.status === "open" && acoes.pode.editar) || acoes.arquivar ? <span className={menuEstilos.divisor} role="separator" /> : null}
+              {negocio.status === "open" && acoes.pode.editar ? (
                 <button type="button" role="menuitem" className={`${menuEstilos.item} ${menuEstilos.itemPerigo}`} onClick={escolher(() => acoes.perder(negocio))}>
                   <CircleX {...ICONE} /> Marcar como perdido
                 </button>
@@ -252,7 +255,7 @@ export function CartaoDeNegocio({
         data-arrastando={arrastando ? "true" : undefined}
         data-parado={parado ? "true" : undefined}
         aria-label={`Lead ${negocio.lead.name}`}
-        draggable
+        draggable={acoes.pode.editar}
         onDragStart={(evento) => {
           arrastou.current = true;
           evento.dataTransfer.effectAllowed = "move";
@@ -273,7 +276,7 @@ export function CartaoDeNegocio({
             PLU-{String(negocio.number).padStart(4, "0")}
           </span>
           <div className={styles.acoesCabecalho}>
-            <SeletorBadgePrioridade nome={negocio.lead.name} value={negocio.priority ?? ""} onChange={(prioridade) => void acoes.definirPrioridade(negocio, prioridade || null)} />
+            <SeletorBadgePrioridade nome={negocio.lead.name} value={negocio.priority ?? ""} somenteLeitura={!acoes.pode.editar} onChange={(prioridade) => void acoes.definirPrioridade(negocio, prioridade || null)} />
             <MenuDoNegocio negocio={negocio} pipeline={pipeline} acoes={acoes} aoVerLead={() => acoes.abrirDetalhes(negocio)} gatilhoClassName={styles.menuBtn} />
           </div>
         </header>
