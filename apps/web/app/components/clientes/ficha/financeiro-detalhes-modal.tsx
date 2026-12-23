@@ -22,8 +22,10 @@ import estilos from "./financeiro-detalhes.module.css";
 import folha from "./folha-mobile.module.css";
 
 /** Modal "Detalhes da cobrança" (Figma 336:345179 desktop, 336:345925 mobile). */
-export function DetalhesDaCobrancaModal({ cobranca, aoReceber, aoExcluir, aoFechar }: {
+export function DetalhesDaCobrancaModal({ cobranca, podeAlterar, aoReceber, aoExcluir, aoFechar }: {
   cobranca: Cobranca;
+  /** Quem só lê não recebe excluir nem marcar como paga. */
+  podeAlterar: boolean;
   aoReceber: (lancamento: Lancamento) => void;
   aoExcluir: () => void;
   aoFechar: () => void;
@@ -51,13 +53,13 @@ export function DetalhesDaCobrancaModal({ cobranca, aoReceber, aoExcluir, aoFech
       aoFechar={aoFechar}
       className={`${folha.folha} ${estilos.modal}`}
       rodape={<>
-        <button type="button" className={estilos.excluir} aria-label={`Excluir ${c.descricao}`} onClick={aoExcluir}>
+        {podeAlterar ? <button type="button" className={estilos.excluir} aria-label={`Excluir ${c.descricao}`} onClick={aoExcluir}>
           <Trash2 size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />
-        </button>
+        </button> : null}
           {arquivo
             ? <a className={`${estilosDoModal.secundario} ${estilos.secundario}`} href={enderecoDoAnexo(arquivo)} download={arquivo.nome}><Download size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Baixar {ROTULO_DO_ANEXO[arquivo.tipo] ?? "arquivo"}</a>
             : <button type="button" className={`${estilosDoModal.secundario} ${estilos.secundario}`} aria-disabled="true" title="Nenhum arquivo anexado"><Download size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Baixar boleto</button>}
-          {situacao !== "paga"
+          {podeAlterar && situacao !== "paga"
             ? <button type="button" className={`${estilosDoModal.primario} ${estilos.primario}`} onClick={marcarComoPaga}><CircleCheck size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Marcar como paga</button>
             : null}
       </>}

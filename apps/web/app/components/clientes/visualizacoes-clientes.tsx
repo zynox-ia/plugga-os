@@ -12,7 +12,7 @@ import styles from "./tela-de-clientes.module.css";
 
 /** Cards de clientes (Figma 04B · Cards, 225:65389): grade de 3 colunas, 6 por página (3 no mobile). */
 export function CardsDeClientes({
-  itens, pagina, porPagina, aoMudarPagina, ordem, aoAbrir, resumo, situacao, aoMudarSituacaoFiltrada, aoSelecionar, filtrado, aoLimparFiltros,
+  itens, pagina, porPagina, aoMudarPagina, ordem, aoAbrir, resumo, situacao, aoMudarSituacaoFiltrada, aoSelecionar, podeCriar, filtrado, aoLimparFiltros,
 }: {
   itens: ClientListItem[];
   pagina: number;
@@ -25,6 +25,7 @@ export function CardsDeClientes({
   aoMudarSituacaoFiltrada: (situacao: SituacaoFiltrada) => void;
   aoSelecionar: () => void;
   filtrado: boolean;
+  podeCriar: boolean;
   aoLimparFiltros: () => void;
 }) {
   const ordenados = ordenarClientes(itens, ordem);
@@ -40,7 +41,7 @@ export function CardsDeClientes({
     {itens.length === 0 ? <div className={`${styles.vazio} ${styles.card}`} role="status">
       <span className={styles.vazioIcone} aria-hidden="true"><Users size={22} strokeWidth={1.3} absoluteStrokeWidth /></span>
       <h3>{filtrado ? "Nenhum cliente encontrado para a busca." : "Nenhum cliente cadastrado ainda."}</h3>
-      <p>{filtrado ? "Não encontramos clientes com os filtros ou o termo de busca atuais." : "Cadastre o primeiro cliente para começar."}</p>
+      <p>{filtrado ? "Não encontramos clientes com os filtros ou o termo de busca atuais." : podeCriar ? "Cadastre o primeiro cliente para começar." : "Os clientes cadastrados aparecem aqui."}</p>
       {filtrado ? <button type="button" className={styles.botaoSecundario} onClick={aoLimparFiltros}>Limpar filtros</button> : null}
     </div> : <>
       <div className={styles.grade}>

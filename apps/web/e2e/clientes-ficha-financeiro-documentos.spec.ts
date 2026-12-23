@@ -132,7 +132,7 @@ test("Financeiro: resumo e cobranças do cliente, detalhes e pop-up de exclusão
 
   await vencida.getByRole("button", { name: /^Excluir / }).click();
   const popup = page.getByRole("dialog", { name: `Excluir Parcela vencida E2E ${sufixo}?` });
-  await expect(popup.getByText("Essa ação não pode ser desfeita.")).toBeVisible();
+  await expect(popup.getByText("Não dá para reativar.")).toBeVisible();
   await expect(popup.getByText("R$ 1.200,00 · Vencida")).toBeVisible();
   await popup.getByRole("button", { name: "Cancelar" }).click();
   await expect(popup).toBeHidden();
@@ -159,14 +159,10 @@ test("Financeiro: resumo e cobranças do cliente, detalhes e pop-up de exclusão
   await nova.getByRole("button", { name: "Fechar" }).click();
   await expect(nova).toBeHidden();
 
-  // Excluir é cancelar o lançamento, com o motivo que a API exige.
+  // Excluir é cancelar o lançamento: uma confirmação só, sem pedir motivo.
   await vencida.getByRole("button", { name: /^Excluir / }).click();
   await popup.getByRole("button", { name: "Excluir" }).click();
-  // Cancelar a receita não pede motivo: só confirma.
-  const cancelamento = page.getByRole("dialog", { name: "Cancelar esta receita?" });
-  await expect(cancelamento.getByRole("textbox")).toHaveCount(0);
-  await cancelamento.getByRole("button", { name: "Cancelar receita" }).click();
-  await expect(cancelamento).toBeHidden({ timeout: 30_000 });
+  await expect(popup).toBeHidden({ timeout: 30_000 });
   await expect(vencida).toHaveCount(0);
   await expect(legenda.getByRole("listitem").filter({ hasText: "Vencido" })).toContainText("R$ 0,00");
 });

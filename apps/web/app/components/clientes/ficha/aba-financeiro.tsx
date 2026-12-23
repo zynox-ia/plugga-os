@@ -4,6 +4,8 @@ import { Banknote, Calendar, Download, Eye, FileText, Plus, Trash2 } from "lucid
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { valorEmReais } from "../../../lib/compras";
+import { acoesDasCobrancas } from "../../../lib/negocios";
+import { useSessionUser } from "../../../lib/use-session-user";
 import { valorDaLinha } from "../../../lib/lancamentos-tela";
 import { AcoesDoFinanceiro, type JanelaDoFinanceiro } from "./financeiro-acoes";
 import { ExcluirCobrancaPopup } from "./financeiro-excluir-popup";
@@ -37,12 +39,14 @@ export function AbaFinanceiro({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
   const [janela, setJanela] = useState<JanelaDoFinanceiro | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const semAcesso = resultado?.tipo === "sem_acesso";
+  const { usuario } = useSessionUser();
+  const pode = acoesDasCobrancas(usuario?.acesso);
 
   useEffect(() => {
-    if (semAcesso) return;
+    if (semAcesso || !pode.criar) return;
     definirAcaoDoCabecalho({ rotulo: "Nova cobrança", icone: Plus, aoClicar: () => { setAviso(null); setJanela({ tipo: "nova" }); } });
     return () => definirAcaoDoCabecalho(null);
-  }, [definirAcaoDoCabecalho, semAcesso]);
+  }, [definirAcaoDoCabecalho, semAcesso, pode.criar]);
 
   useEffect(() => {
     const controle = new AbortController();
@@ -148,7 +152,7 @@ export function AbaFinanceiro({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
                   {arquivo
                     ? <a className={estilos.acao} href={enderecoDoAnexo(arquivo)} download={arquivo.nome} aria-label={`Baixar ${arquivo.nome} de ${c.descricao}`}><Download size={16} {...ICONE} /></a>
                     : <button type="button" className={estilos.acao} aria-label={`Baixar arquivo de ${c.descricao}`} aria-disabled="true" title="Nenhum arquivo anexado"><Download size={16} {...ICONE} /></button>}
-                  <button type="button" className={`${estilos.acao} ${estilos.excluir}`} aria-label={`Excluir ${c.descricao}`} onClick={() => setExcluindo(cobranca)}><Trash2 size={16} {...ICONE} /></button>
+                  {pode.editar ? <button type="button" className={`${estilos.acao} ${estilos.excluir}`} aria-label={`Excluir ${c.descricao}`} onClick={() => setExcluindo(cobranca)}><Trash2 size={16} {...ICONE} /></button> : null}
                 </div>
               </li>;
             })}
@@ -156,11 +160,11 @@ export function AbaFinanceiro({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
         </div>
       </section>
 
-      {selecionada ? <DetalhesDaCobrancaModal cobranca={selecionada}
+      {selecionada ? <DetalhesDaCobrancaModal cobranca={selecionada} podeAlterar={pode.editar}
         aoReceber={(lancamento) => { setAberta(null); setAviso(null); setJanela({ tipo: "receber", lancamento }); }}
         aoExcluir={() => { setExcluindo(selecionada); setAberta(null); }} aoFechar={fecharDetalhes} /> : null}
       {excluindo ? <ExcluirCobrancaPopup cobranca={excluindo} aoVoltar={() => setExcluindo(null)}
-        aoCancelarCobranca={(lancamento) => { setExcluindo(null); setAviso(null); setJanela({ tipo: "cancelar", lancamento }); }} /> : null}
+        aoExcluida={() => { setExcluindo(null); recarregar(); }} /> : null}
       {dialogos}
     </div>
   );

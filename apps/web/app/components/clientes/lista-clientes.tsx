@@ -37,7 +37,7 @@ export function ordenarClientes(itens: readonly ClientListItem[], ordem: OrdemDa
 }
 
 export function ListaDeClientes({
-  itens, pagina, porPagina, aoMudarPagina, ordem, aoMudarOrdem, aoAbrir, aoMudarSituacao, pendentes, podeEditar, resumo, situacao, aoMudarSituacaoFiltrada,
+  itens, pagina, porPagina, aoMudarPagina, ordem, aoMudarOrdem, aoAbrir, aoMudarSituacao, pendentes, podeEditar, podeCriar, resumo, situacao, aoMudarSituacaoFiltrada,
   selecionando, aoAlternarSelecao, selecionados, aoMudarSelecionados, aoAplicarEmLote, aoExportar, filtrado, aoLimparFiltros,
 }: {
   itens: ClientListItem[];
@@ -49,6 +49,7 @@ export function ListaDeClientes({
   aoAbrir: (id: string) => void;
   aoMudarSituacao: (cliente: ClientListItem) => void;
   podeEditar: boolean;
+  podeCriar: boolean;
   pendentes: ReadonlySet<string>;
   resumo: { total: number; ativos: number; inativos: number };
   situacao: SituacaoFiltrada;
@@ -96,7 +97,7 @@ export function ListaDeClientes({
     {itens.length === 0 ? <div className={styles.vazio} role="status">
       <span className={styles.vazioIcone} aria-hidden="true"><Users size={22} strokeWidth={1.3} absoluteStrokeWidth /></span>
       <h3>{filtrado ? "Nenhum cliente encontrado para a busca." : "Nenhum cliente cadastrado ainda."}</h3>
-      <p>{filtrado ? "Não encontramos clientes com os filtros ou o termo de busca atuais." : "Cadastre o primeiro cliente para começar."}</p>
+      <p>{filtrado ? "Não encontramos clientes com os filtros ou o termo de busca atuais." : podeCriar ? "Cadastre o primeiro cliente para começar." : "Os clientes cadastrados aparecem aqui."}</p>
       {filtrado ? <button type="button" className={styles.botaoSecundario} onClick={aoLimparFiltros}>Limpar filtros</button> : null}
     </div> : <>
       <div className={styles.rolagem} role="region" aria-label="Clientes cadastrados" tabIndex={0}>

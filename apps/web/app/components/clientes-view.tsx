@@ -248,8 +248,8 @@ export function ClientesView({
       {(["cards", "lista"] as const).map((aba) => <section key={aba} id={`clientes-${aba}`} className={styles.painel} role="tabpanel" aria-labelledby={`clientes-visao-${aba}`} hidden={visao !== aba}>
         {visao === aba ? <PainelDeEntrada key={aba} alvos={ALVOS_DA_ABA[aba]}>
           {aba === "cards" ? <CardsDeClientes itens={visiveis} pagina={pagina} porPagina={porPagina} aoMudarPagina={setPagina} ordem={ordem} aoAbrir={abrir} resumo={resumo} situacao={filtro.situacao} aoMudarSituacaoFiltrada={mudarSituacaoFiltrada}
-            aoSelecionar={selecionarPelosCards} filtrado={filtrado} aoLimparFiltros={limpar} />
-            : <ListaDeClientes itens={visiveis} pagina={pagina} porPagina={porPagina} aoMudarPagina={setPagina} ordem={ordem} aoMudarOrdem={setOrdem} aoAbrir={abrir} aoMudarSituacao={mudarSituacao} pendentes={pendentes} podeEditar={pode.editar}
+            aoSelecionar={selecionarPelosCards} podeCriar={pode.criar} filtrado={filtrado} aoLimparFiltros={limpar} />
+            : <ListaDeClientes itens={visiveis} pagina={pagina} porPagina={porPagina} aoMudarPagina={setPagina} ordem={ordem} aoMudarOrdem={setOrdem} aoAbrir={abrir} aoMudarSituacao={mudarSituacao} pendentes={pendentes} podeEditar={pode.editar} podeCriar={pode.criar}
               resumo={resumo} situacao={filtro.situacao} aoMudarSituacaoFiltrada={mudarSituacaoFiltrada} selecionando={selecionando} aoAlternarSelecao={alternarSelecao} selecionados={selecionados} aoMudarSelecionados={setSelecionados}
               aoAplicarEmLote={aplicarEmLote} aoExportar={exportar} filtrado={filtrado} aoLimparFiltros={limpar} />}
         </PainelDeEntrada> : null}

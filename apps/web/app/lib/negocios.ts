@@ -40,6 +40,11 @@ export function permissoesNasAtividades(acesso: Acesso | undefined, alvo: "deal"
   return { criar, editar };
 }
 
+/** Cobranças na ficha do cliente: a API exige a ação em Contas a receber. */
+export function acoesDasCobrancas(acesso: Acesso | undefined): { criar: boolean; editar: boolean } {
+  return { criar: podeNoRecurso(acesso, "financeiro.receber", "criar"), editar: podeNoRecurso(acesso, "financeiro.receber", "editar") };
+}
+
 const DIA_MS = 86_400_000;
 
 /** Hoje no fuso da operação (Manaus), "AAAA-MM-DD": base de previsão vencida e revisita. */
