@@ -17,7 +17,7 @@ const semRascunho = () => {};
 /** "Nova tarefa" da agenda: o formulário da ficha do lead, com a escolha do lead ou cliente antes dos campos. */
 export function NovaTarefaDaAgenda({ negocios, clientes, clientesInativos, pode, pessoas, ownerId, salvando, erro, aoCriar, aoFechar }: {
   negocios: Record<string, NegocioDaAgenda>; clientes: Record<string, string>; clientesInativos: string[]; pode: { deal: boolean; client: boolean };
-  pessoas: PipelinePerson[]; ownerId: string; salvando: boolean; erro: ErroDoFormulario | null;
+  pessoas: { deal: PipelinePerson[]; client: PipelinePerson[] }; ownerId: string; salvando: boolean; erro: ErroDoFormulario | null;
   aoCriar: (dados: Omit<CreateActivityRequest, keyof DadosAgendamento> & DadosAgendamento) => Promise<boolean>; aoFechar: () => void;
 }) {
   const [alvo, setAlvo] = useState("");
@@ -39,7 +39,7 @@ export function NovaTarefaDaAgenda({ negocios, clientes, clientesInativos, pode,
   const opcoes = opcoesDeAlvoNaBusca(negocios, busca, clientes, clientesInativos, achados?.itens ?? null, pode);
   // O escolhido continua na lista (e no gatilho) depois que a busca é limpa.
   if (!busca && escolhida && !opcoes.some((opcao) => opcao.value === escolhida.value)) opcoes.push(escolhida);
-  return <AgendamentoAtividadeModal pessoas={pessoas} ownerId={ownerId} salvando={salvando} erro={erro} aoAlterarRascunho={semRascunho} aoFechar={aoFechar}
+  return <AgendamentoAtividadeModal pessoas={pessoas[alvo.startsWith("client:") || !pode.deal ? "client" : "deal"]} ownerId={ownerId} salvando={salvando} erro={erro} aoAlterarRascunho={semRascunho} aoFechar={aoFechar}
     antes={<CampoDeMenu label="Lead ou cliente" icon={<Target size={16} aria-hidden="true" />} options={opcoes} value={alvo} disabled={salvando} sempreComBusca
       aoBuscar={setTermo} buscando={procurando && achados?.termo !== busca}
       error={faltaAlvo ? "Escolha o lead ou o cliente." : undefined} onChange={(valor) => { setEscolhida(opcoes.find((opcao) => opcao.value === valor)); setTermo(""); setAlvo(valor); setFaltaAlvo(false); }} />}

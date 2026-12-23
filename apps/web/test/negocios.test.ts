@@ -13,6 +13,7 @@ import {
   negocioConvertido,
   ordenar,
   podeAtribuirLead,
+  responsaveisDaAtividade,
   somaDosValores,
   valorCurto,
   valorDigitadoParaDecimal,
@@ -174,4 +175,16 @@ describe("endereço e data", () => {
   it("hoje é contado em Manaus", () => {
     assert.equal(hojeNoFuso(new Date("2026-10-20T02:00:00Z")), "2026-10-19");
   });
+});
+
+it("tarefa: membro só oferece a si (e mantém o responsável atual); gestão do CRM com a tela do alvo oferece todos", () => {
+  const pessoas = [{ id: "eu" }, { id: "outra" }, { id: "atual" }];
+  const acesso = (nivel: "membro" | "gerente", telas: ("crm.pipelines" | "crm.clientes")[]) => ({ plataforma: null, departamentos: [{ departamento: "crm" as const, nivel, telas }] });
+  const ids = (lista: { id: string }[]) => lista.map((pessoa) => pessoa.id);
+  const membro = acesso("membro", ["crm.pipelines", "crm.clientes"]);
+  assert.deepEqual(ids(responsaveisDaAtividade(membro, "deal", pessoas, "eu")), ["eu"]);
+  assert.deepEqual(ids(responsaveisDaAtividade(membro, "deal", pessoas, "eu", "atual")), ["eu", "atual"]);
+  assert.deepEqual(ids(responsaveisDaAtividade(acesso("gerente", ["crm.pipelines"]), "deal", pessoas, "eu")), ["eu", "outra", "atual"]);
+  assert.deepEqual(ids(responsaveisDaAtividade(acesso("gerente", ["crm.pipelines"]), "client", pessoas, "eu")), ["eu"]);
+  assert.deepEqual(ids(responsaveisDaAtividade({ plataforma: "admin", departamentos: [] }, "client", pessoas, "eu")), ["eu", "outra", "atual"]);
 });

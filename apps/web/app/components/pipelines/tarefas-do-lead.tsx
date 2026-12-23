@@ -6,6 +6,8 @@ import { Check, Clock, History, Kanban, ListTodo, Mail, MapPin, Pencil, Phone, P
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { alteracoesDoAgendamento } from "../../lib/agendamento-atividade";
+import { responsaveisDaAtividade } from "../../lib/negocios";
+import { useSessionUser } from "../../lib/use-session-user";
 import { AgendamentoAtividadeModal, TIPOS_ATIVIDADE } from "./agendamento-atividade-form";
 import { AtendimentoInicialModal } from "./atendimento-inicial-modal";
 import { IconeWhatsapp } from "./icone-whatsapp";
@@ -29,6 +31,7 @@ export function TarefasDoLead({ negocioId, nomeLead, controle, responsaveis, res
 }) {
   const [janela, setJanela] = useState<Janela | null>(null);
   const [mensagem, setMensagem] = useState("");
+  const { usuario } = useSessionUser();
   const [alvo, setAlvo] = useState<ActivityStatus | null>(null);
   const arrastando = useRef<Activity | null>(null);
   const quadro = useRef<HTMLDivElement>(null);
@@ -42,6 +45,8 @@ export function TarefasDoLead({ negocioId, nomeLead, controle, responsaveis, res
     quadro.current?.querySelector<HTMLElement>(`[data-atividade-id="${focoPendente.current}"]`)?.focus({ preventScroll: true });
     focoPendente.current = null;
   }, [controle.atividades, janela]);
+  const escolhiveis = responsaveisDaAtividade(usuario?.acesso, "deal", responsaveis, usuario?.id, janela?.tipo === "editar" ? janela.atividade.currentRound.ownerId : undefined);
+  const donoInicial = escolhiveis.some((pessoa) => pessoa.id === responsavelInicial) ? responsavelInicial : usuario?.id ?? "";
   function fecharJanela() {
     if (janela && "atividade" in janela) focoPendente.current = janela.atividade.id;
     // Fechar depois de um erro (um conflito de versão, por exemplo) descarta o rascunho: o quadro volta aos dados atuais.
@@ -102,7 +107,7 @@ export function TarefasDoLead({ negocioId, nomeLead, controle, responsaveis, res
       </div>}
     </>}
     {janela ? createPortal(<>
-      {janela.tipo === "nova" || janela.tipo === "editar" ? <AgendamentoAtividadeModal key={janela.tipo === "nova" ? "nova" : janela.atividade.id} atividade={janela.tipo === "editar" ? janela.atividade : undefined} pessoas={responsaveis} ownerId={responsavelInicial} salvando={controle.salvando} erro={controle.erro} aoAlterarRascunho={aoAlterarRascunho} aoFechar={fecharJanela} aoSalvar={async (dados, requestId) => {
+      {janela.tipo === "nova" || janela.tipo === "editar" ? <AgendamentoAtividadeModal key={janela.tipo === "nova" ? "nova" : janela.atividade.id} atividade={janela.tipo === "editar" ? janela.atividade : undefined} pessoas={escolhiveis} ownerId={donoInicial} salvando={controle.salvando} erro={controle.erro} aoAlterarRascunho={aoAlterarRascunho} aoFechar={fecharJanela} aoSalvar={async (dados, requestId) => {
         const patch = janela.tipo === "editar" ? alteracoesDoAgendamento(janela.atividade, dados) : null;
         if (patch && !Object.keys(patch).length) { setMensagem("Nenhuma alteração para salvar."); return true; }
         const salva = janela.tipo === "editar" ? await controle.atualizar(janela.atividade, patch!) : await controle.criar({ ...dados, requestId, target: { kind: "deal", dealId: negocioId } });

@@ -27,6 +27,15 @@ export function podeAtribuirLead(acesso: Acesso | undefined): boolean {
   return !!acesso && alcancaDepartamento(acesso, "crm", "gerente") && alcancaTela(acesso, "crm.pipelines");
 }
 
+/**
+ * Quem a API aceita como responsável de uma atividade (`exigeAtribuicaoPermitida`): só a gestão do CRM com a tela do
+ * alvo atribui a outra pessoa. Na edição, o responsável atual continua na lista, porque mantê-lo é aceito.
+ */
+export function responsaveisDaAtividade<T extends { id: string }>(acesso: Acesso | undefined, alvo: "deal" | "client", pessoas: readonly T[], usuarioId: string | undefined, atualId?: string): T[] {
+  const gestao = !!acesso && alcancaDepartamento(acesso, "crm", "gerente") && alcancaTela(acesso, alvo === "deal" ? "crm.pipelines" : "crm.clientes");
+  return gestao ? [...pessoas] : pessoas.filter((pessoa) => pessoa.id === usuarioId || pessoa.id === atualId);
+}
+
 export type PermissoesNoCrm = { criar: boolean; editar: boolean; excluir: boolean };
 
 /** O que a API aceita desta pessoa no recurso; quem só lê não recebe botão que terminaria em 403. */

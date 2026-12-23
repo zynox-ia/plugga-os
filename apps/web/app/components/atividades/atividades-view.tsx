@@ -25,7 +25,7 @@ import { useAgendaDeAtividades } from "./use-agenda-de-atividades";
 import { useNegociosParados } from "./use-negocios-parados";
 import { useNomesDeClientes } from "./use-nomes-de-clientes";
 import { EntradaDeTela } from "../entrada";
-import { permissoesNasAtividades } from "../../lib/negocios";
+import { permissoesNasAtividades, responsaveisDaAtividade } from "../../lib/negocios";
 import { useSessionUser } from "../../lib/use-session-user";
 
 export type NegocioDaAgenda = { id: string; titulo: string; pipelineId: string; etapa: string; responsavel: string; criadoEm: string; aberto: boolean };
@@ -63,11 +63,13 @@ const SEGMENTOS_DO_CALENDARIO: Segmento[] = [
  * dos negócios, clientes e pessoas lidos no servidor. Busca, filtros e páginas
  * rodam no cliente sobre a lista inteira carregada.
  */
-export function AtividadesView({ negocios, clientes, clientesInativos = [], pessoas, visaoInicial, abrirInicial = null }: {
+export function AtividadesView({ negocios, clientes, clientesInativos = [], pessoas, responsaveisDeClientes = pessoas, visaoInicial, abrirInicial = null }: {
   negocios: Record<string, NegocioDaAgenda>;
   clientes: Record<string, string>;
   clientesInativos?: string[];
   pessoas: PipelinePerson[];
+  /** Quem a API aceita nas tarefas de cliente (acesso a Clientes, não a Pipelines). */
+  responsaveisDeClientes?: PipelinePerson[];
   visaoInicial: VisaoDaAgenda;
   /** Os modais 10C e 10I não têm ponto de entrada no Figma: abrem por ?filtros=1 e ?parados=1 até o desenho definir. */
   abrirInicial?: "filtros" | "parados" | null;
@@ -199,8 +201,8 @@ export function AtividadesView({ negocios, clientes, clientesInativos = [], pess
 
       {!calendario && !controle.carregando && !controle.erroDeCarga ? <DesempenhoDaEquipe atividades={doEscopo} agora={agora} nomeDaPessoa={nomeDaPessoa} /> : null}
 
-      {criando ? <NovaTarefaDaAgenda negocios={negocios} clientes={clientes} clientesInativos={clientesInativos} pode={podeCriarEm} pessoas={pessoas}
-        ownerId={pessoas.some((pessoa) => pessoa.id === usuario?.id) ? usuario!.id : ""} salvando={controle.salvando} erro={controle.erro}
+      {criando ? <NovaTarefaDaAgenda negocios={negocios} clientes={clientes} clientesInativos={clientesInativos} pode={podeCriarEm} pessoas={{ deal: responsaveisDaAtividade(usuario?.acesso, "deal", pessoas, usuario?.id), client: responsaveisDaAtividade(usuario?.acesso, "client", responsaveisDeClientes, usuario?.id) }}
+        ownerId={[...pessoas, ...responsaveisDeClientes].some((pessoa) => pessoa.id === usuario?.id) ? usuario!.id : ""} salvando={controle.salvando} erro={controle.erro}
         aoCriar={async (dados) => (await controle.criar(dados)) !== null} aoFechar={() => { controle.limparErro(); setCriando(false); }} /> : null}
       {filtrando ? <FiltrosDeAtividadesModal filtros={filtros} responsaveis={opcoesDeResponsavel} aoAplicar={alterarFiltros} aoFechar={() => setFiltrando(false)} /> : null}
       {aberta && dialogo?.tipo === "detalhes" ? (
