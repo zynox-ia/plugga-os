@@ -24,7 +24,7 @@ export function RegistrarRecebimento({ lancamento: l, opcoes, aoVoltar, aoConclu
   const hoje = hojeEmManaus();
   const contas = opcoes ? contasDaEmpresa(opcoes, l.empresa, l.contaCorrente?.id) : [];
   const [recebidoEm, setRecebidoEm] = useState(hoje);
-  const [valor, setValor] = useState(valorParaOCampo(l.valor));
+  const [valor, setValor] = useState(valorParaOCampo(l.saldoEmAberto ?? l.valor));
   const [conta, setConta] = useState(() => contaPadraoDoRecebimento(l, contas));
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [erros, setErros] = useState<Record<string, string>>({});
@@ -35,7 +35,7 @@ export function RegistrarRecebimento({ lancamento: l, opcoes, aoVoltar, aoConclu
   async function registrar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     if (enviando) return;
-    const { corpo, porCampo } = corpoDoRecebimento({ contaCorrenteId: conta, recebidoEm, valor }, hoje);
+    const { corpo, porCampo } = corpoDoRecebimento({ contaCorrenteId: conta, recebidoEm, valor, saldoEsperado: l.saldoEmAberto }, hoje);
     const problema = arquivo ? problemaDoAnexo(arquivo) : null;
     if (problema) porCampo.comprovante = problema;
     setErros(porCampo); setFalha(null);

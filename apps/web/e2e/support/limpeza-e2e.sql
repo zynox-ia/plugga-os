@@ -210,7 +210,8 @@ DELETE FROM categorias_financeiras c WHERE (c.nome ~ (SELECT marca FROM e2e_marc
 DELETE FROM grupos_de_categorias g WHERE g.nome ~ (SELECT marca FROM e2e_marca)
   AND NOT EXISTS (SELECT 1 FROM categorias_financeiras c WHERE c.grupo_id = g.id);
 DELETE FROM contas_correntes c WHERE c.nome ~ (SELECT marca FROM e2e_marca)
-  AND NOT EXISTS (SELECT 1 FROM lancamentos l WHERE l.conta_corrente_id = c.id);
+  AND NOT EXISTS (SELECT 1 FROM lancamentos l WHERE l.conta_corrente_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM baixas_do_lancamento b WHERE b.conta_corrente_id = c.id);
 
 ALTER TABLE movimentacoes_de_estoque ENABLE TRIGGER movimentacoes_de_estoque_append_only;
 ALTER TABLE comprovantes_de_pagamento ENABLE TRIGGER comprovantes_de_pagamento_so_substitui;

@@ -6,6 +6,7 @@ import {
   type CriarTarifas,
   type MovimentoDoExtrato,
   type SugestaoDaTarifa,
+  type DiferencaDaCorrecao,
 } from "@plugga/shared";
 
 import { diaCurto, hojeEmManaus } from "./compras.ts";
@@ -203,6 +204,16 @@ export function motivoDaCorrecao(escolhido: MotivoDaCorrecao | null, outro: stri
   if (texto.length < 3) return { problema: "escreva o motivo, com pelo menos 3 letras." };
   if (texto.length > 500) return { problema: "Use até 500 caracteres." };
   return { motivo: texto };
+}
+
+/**
+ * O que a API precisa saber quando o banco creditou menos do que a cobrança esperava deste recebimento (`esperado`): o desconto quita, e o
+ * valor errado acerta o cobrado. "Juros ou multa" e "Outro" não explicam a falta: sem a diferença, a API recusa e a janela mostra por quê.
+ */
+export function diferencaDaApi(escolhido: MotivoDaCorrecao | null, motivo: string, noBanco: string, esperado: string | null | undefined): DiferencaDaCorrecao | undefined {
+  if (!esperado || emCentavos(noBanco.replace(/^-/, "")) >= emCentavos(esperado)) return undefined;
+  if (escolhido === "desconto") return { tipo: "desconto", motivo };
+  return escolhido === "errado" ? { tipo: "erro_de_digitacao" } : undefined;
 }
 
 /** O selo do meio: quanto muda no Plugga OS ao corrigir (o valor do banco menos o do lançamento): "+ R$ 30,00" ou "− R$ 30,00". */

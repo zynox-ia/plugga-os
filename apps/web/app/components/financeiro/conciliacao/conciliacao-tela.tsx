@@ -171,7 +171,7 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
     const movimento = semMovimento();
     if (!movimento) setAnimando({ id: par.movimento.id, fase: "clique" });
     setOcupado(true);
-    const chamada = enviarJson("/api/financeiro/conciliacao/conciliar", conciliarSchema, { movimentoId: par.movimento.id, lancamentoId: par.lancamento.id });
+    const chamada = enviarJson("/api/financeiro/conciliacao/conciliar", conciliarSchema, { movimentoId: par.movimento.id, lancamentoId: par.lancamento.id, ...(par.lancamento.baixaId ? { baixaId: par.lancamento.baixaId } : {}) });
     if (!movimento) {
       await dormir(180); setAnimando({ id: par.movimento.id, fase: "aproxima" });
       await dormir(300); setAnimando({ id: par.movimento.id, fase: "encaixa" });
@@ -305,9 +305,9 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
     </SecaoDaConciliacao> : null}
 
     {painel.semExtrato.length > 0 ? <SecaoDaConciliacao icone={Clock} nome="Sem extrato" total={semExtrato.length} sub="Está no Plugga OS e ainda não chegou ao banco." pares={semExtrato.length}>
-      {semExtrato.map((l) => <ParDaConciliacao key={l.id} faltaDoLado="extrato" extrato={<CartaoDoRelogio texto={l.marcado ? "Marcado para ver depois" : "Ainda não apareceu no extrato"} />}
+      {semExtrato.map((l) => <ParDaConciliacao key={l.baixaId ?? l.id} faltaDoLado="extrato" extrato={<CartaoDoRelogio texto={l.marcado ? "Marcado para ver depois" : "Ainda não apareceu no extrato"} />}
         lancamento={<CartaoDoLancamento lancamento={l} complemento={l.marcado ? undefined : `${l.tipo === "entrada" ? "recebido" : "pago"} ${l.liquidadoEm.slice(8, 10)}/${l.liquidadoEm.slice(5, 7)}`} />}
-        centro={<BotaoDoPar rotulo={l.marcado ? "Retomar" : "Ver depois"} variante="texto" desabilitado={ocupado} aoClicar={() => void agir("/api/financeiro/conciliacao/marcar", marcarNaConciliacaoSchema, { lancamentoId: l.id, marcado: !l.marcado }, l.marcado ? "Lançamento retomado." : "Lançamento marcado para ver depois.")} />} />)}
+        centro={<BotaoDoPar rotulo={l.marcado ? "Retomar" : "Ver depois"} variante="texto" desabilitado={ocupado} aoClicar={() => void agir("/api/financeiro/conciliacao/marcar", marcarNaConciliacaoSchema, { lancamentoId: l.id, ...(l.baixaId ? { baixaId: l.baixaId } : {}), marcado: !l.marcado }, l.marcado ? "Lançamento retomado." : "Lançamento marcado para ver depois.")} />} />)}
     </SecaoDaConciliacao> : null}
 
     {painel.conciliados.length > 0 ? <SecaoDaConciliacao icone={CircleCheck} nome="Conciliados" total={conciliados.length} sub="Já conferidos neste período." pares={verConciliados ? conciliados.length : 0} amostra={!verConciliados}

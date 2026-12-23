@@ -189,7 +189,7 @@ function Lado({ pagina, contexto }: { pagina: PaginaDoLado; contexto: ContextoDa
       <section className={estilos.cartao}>
         <h3>{entradas ? "Maiores entradas" : "Maiores saídas"}</h3>
         {pagina.maiores.length === 0 ? <p className={estilos.vazio}>Sem lançamentos para listar.</p> : <ol className={estilos.maiores}>
-          {pagina.maiores.map((l, i) => <li key={l.codigo}><span>{i + 1}</span><div><strong title={l.descricao}>{l.descricao}</strong><small>{subDoLancamento(l)}</small></div><b>{reaisInteiros(c(l.valor))}</b></li>)}
+          {pagina.maiores.map((l, i) => <li key={`${l.codigo}-${i}`}><span>{i + 1}</span><div><strong title={l.descricao}>{l.descricao}</strong><small>{subDoLancamento(l)}</small></div><b>{reaisInteiros(c(l.valor))}</b></li>)}
         </ol>}
       </section>
     </div>

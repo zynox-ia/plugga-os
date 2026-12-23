@@ -50,6 +50,8 @@ export function AbaVisaoGeral({ aberto }: { aberto: RelatorioAberto }) {
           <div><dt>{entradas ? "Recebido" : "Pago"}</dt><dd>{reaisInteiros(lado.realizado)}</dd></div>
           <div><dt>Em aberto</dt><dd>{reaisInteiros(lado.emAberto)}</dd></div>
         </> : null}
+        {entradas?.desconto ? <div><dt>Desconto dado</dt><dd>{reaisInteiros(entradas.desconto)}</dd></div> : null}
+        {entradas?.impostoRetido ? <div><dt>Imposto retido</dt><dd>{reaisInteiros(entradas.impostoRetido)}</dd></div> : null}
       </dl>
     </section>
     <GraficoDoModelo aberto={aberto} />
@@ -196,7 +198,7 @@ export function AbaDoLado({ sentido, aberto, serie }: { sentido: "entrada" | "sa
                   : carga.itens.length === 0 ? <p className={estilos.vazioDaLista}>Sem lançamentos neste grupo.</p>
                     : <>
                       <ul className={estilos.lancamentos} data-todos={mostrarTodos ? "true" : undefined}>
-                        {(mostrarTodos ? carga.itens : carga.itens.slice(0, PRIMEIROS)).map((item) => <LinhaDeLancamento key={item.id} item={item} />)}
+                        {(mostrarTodos ? carga.itens : carga.itens.slice(0, PRIMEIROS)).map((item, i) => <LinhaDeLancamento key={`${item.id}-${i}`} item={item} />)}
                       </ul>
                       {carga.itens.length > PRIMEIROS ? <button type="button" className={estilos.verTodos}
                         onClick={() => setTodos((atual) => { const novo = new Set(atual); if (mostrarTodos) novo.delete(grupo.chave); else novo.add(grupo.chave); return novo; })}>

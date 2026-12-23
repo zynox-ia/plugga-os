@@ -8,6 +8,7 @@ import { enviar } from "../../../lib/clientes";
 import { diaCurto } from "../../../lib/compras";
 import { corpoDaCorrecao } from "../../../lib/ficha-do-lancamento";
 import {
+  diferencaDaApi,
   diferencaDaCorrecao,
   mensagemDaCorrecao,
   MOTIVOS_DA_CORRECAO,
@@ -66,8 +67,11 @@ export function CorrigirValorJanela({ par, correcao, banco, ocupado, aoFechar, a
     if (motivo.problema !== undefined) return;
     const { corpo, porCampo } = corpoDaCorrecao({ valor: correcao.valorInicial, motivo: motivo.motivo }, correcao.valorAtual);
     if (!corpo) { setFalha(`Não foi possível corrigir: ${porCampo.valor ?? porCampo.motivo ?? "confira o valor."}`); return; }
+    const diferenca = diferencaDaApi(escolhido, motivo.motivo, noBanco, par.lancamento.esperado);
     setEnviando(true);
-    const corrigido = await enviar<unknown>(`/api/financeiro/lancamentos/${par.lancamento.id}/acoes`, "POST", corpo);
+    const corrigido = await enviar<unknown>(`/api/financeiro/lancamentos/${par.lancamento.id}/acoes`, "POST", {
+      ...corpo, ...(par.lancamento.baixaId ? { baixaId: par.lancamento.baixaId } : {}), ...(diferenca ? { diferenca } : {}),
+    });
     if (!corrigido.ok) { setEnviando(false); setFalha(corrigido.erro.mensagem); return; }
     const corpoDaConciliacao = conciliarSchema.safeParse({ movimentoId: par.movimento.id, lancamentoId: par.lancamento.id });
     const conciliado = corpoDaConciliacao.success ? await enviar<unknown>("/api/financeiro/conciliacao/conciliar", "POST", corpoDaConciliacao.data) : null;

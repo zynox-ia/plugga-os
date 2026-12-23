@@ -16,6 +16,7 @@ import {
   linhasDoDesfazer,
   mensagemDaCorrecao,
   mesEAno,
+  diferencaDaApi,
   motivoDaCorrecao,
   motivoInicialDaCorrecao,
   porqueNaoImporta,
@@ -199,4 +200,13 @@ test("o texto do Desfazer: a descrição, o valor e o que acontece, em duas linh
   assert.equal(linhasDoDesfazer("Hotel Mar Verde", "-9750.00").primeira, "Hotel Mar Verde, R$ 9.750,00.");
   assert.equal(linhasDoDesfazer("  ", "9750.00").primeira, "R$ 9.750,00.");
   assert.equal(linhasDoDesfazer("Hotel", "1.00", true).segunda, "Os dois lados voltam a ficar sem par. O valor corrigido permanece.");
+});
+
+test("correção para menos do que a cobrança espera leva a diferença: desconto ou valor errado; o resto a API recusa", () => {
+  assert.deepEqual(diferencaDaApi("desconto", "Desconto", "480.00", "500.00"), { tipo: "desconto", motivo: "Desconto" });
+  assert.deepEqual(diferencaDaApi("errado", "Valor errado", "480.00", "500.00"), { tipo: "erro_de_digitacao" });
+  assert.equal(diferencaDaApi("juros", "Juros ou multa", "480.00", "500.00"), undefined);
+  // Igual ou acima do esperado (juros), e na saída, não há diferença a dizer.
+  assert.equal(diferencaDaApi("desconto", "Desconto", "500.00", "500.00"), undefined);
+  assert.equal(diferencaDaApi("desconto", "Desconto", "-480.00", null), undefined);
 });

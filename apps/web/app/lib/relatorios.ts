@@ -162,7 +162,7 @@ export function consultaDaExportacao(definicao: DefinicaoDaFicha, formato: "pdf"
 
 export type Linha = { chave: string; codigo: string | null; nome: string; natureza: NaturezaDeCategoria | null; total: number; quantidade: number };
 export type Grupo = { chave: string; codigo: string | null; nome: string; inicio: string | null; total: number; quantidade: number; linhas: Linha[] };
-export type Lado = { total: number; quantidade: number; realizado: number; emAberto: number; grupos: Grupo[] };
+export type Lado = { total: number; quantidade: number; realizado: number; emAberto: number; desconto?: number; impostoRetido?: number; grupos: Grupo[] };
 export type NoDaCategoria = { codigo: string | null; nome: string; natureza: NaturezaDeCategoria | null; total: number; quantidade: number };
 export type NoDoGrupo = { codigo: string | null; nome: string; total: number; quantidade: number; categorias: NoDaCategoria[] };
 export type LadoDoPlano = { total: number; quantidade: number; grupos: NoDoGrupo[] };
@@ -188,6 +188,7 @@ function ladoDoContrato(lado: LadoDoResultado | null): Lado | null {
   if (!lado) return null;
   return {
     total: centavos(lado.total), quantidade: lado.quantidade, realizado: centavos(lado.realizado), emAberto: centavos(lado.emAberto),
+    ...(lado.desconto ? { desconto: centavos(lado.desconto) } : {}), ...(lado.impostoRetido ? { impostoRetido: centavos(lado.impostoRetido) } : {}),
     grupos: lado.grupos.map((grupo) => ({
       chave: grupo.chave, codigo: grupo.codigo, nome: grupo.nome, inicio: grupo.inicio, total: centavos(grupo.total), quantidade: grupo.quantidade,
       linhas: grupo.linhas.map((linha) => ({ chave: linha.chave, codigo: linha.codigo, nome: linha.nome, natureza: linha.natureza, total: centavos(linha.total), quantidade: linha.quantidade })),

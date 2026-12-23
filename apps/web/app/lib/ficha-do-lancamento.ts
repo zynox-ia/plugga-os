@@ -303,8 +303,11 @@ export function corpoDoRegistroDaNf(c: { numero: string; emitidaEm: string; valo
   return { porCampo, corpo: { acao: "registrar_nf", numero, emitidaEm: c.emitidaEm, valor: v.valor, modelo: c.modelo } };
 }
 
-/** Recebimento da entrada: conta, dia (não futuro) e o valor recebido, que pode diferir do cobrado. */
-export function corpoDoRecebimento(c: { contaCorrenteId: string; recebidoEm: string; valor: string }, hoje: string): Validado<Extract<AcaoDoLancamento, { acao: "registrar_recebimento" }>> {
+/**
+ * Recebimento da entrada: conta, dia (não futuro) e o valor recebido. `saldoEsperado` é o saldo que a pessoa vê: a API recusa se ele mudou
+ * (outra pessoa recebeu). O valor menor que o saldo a API recusa até a tela perguntar o que é a diferença.
+ */
+export function corpoDoRecebimento(c: { contaCorrenteId: string; recebidoEm: string; valor: string; saldoEsperado?: string | undefined }, hoje: string): Validado<Extract<AcaoDoLancamento, { acao: "registrar_recebimento" }>> {
   const porCampo: Record<string, string> = {};
   if (!c.contaCorrenteId) porCampo.contaCorrenteId = "Escolha a conta corrente.";
   const dia = diaValido(c.recebidoEm, hoje, "do recebimento");
@@ -312,7 +315,7 @@ export function corpoDoRecebimento(c: { contaCorrenteId: string; recebidoEm: str
   const v = valorValido(c.valor);
   if ("problema" in v) porCampo.valor = v.problema;
   if (Object.keys(porCampo).length || !("valor" in v)) return { porCampo };
-  return { porCampo, corpo: { acao: "registrar_recebimento", contaCorrenteId: c.contaCorrenteId, recebidoEm: c.recebidoEm, valor: v.valor } };
+  return { porCampo, corpo: { acao: "registrar_recebimento", contaCorrenteId: c.contaCorrenteId, recebidoEm: c.recebidoEm, valor: v.valor, ...(c.saldoEsperado ? { saldoEsperado: c.saldoEsperado } : {}) } };
 }
 
 /** O valor digitado ("1.234,56") em decimal, ou o problema. */

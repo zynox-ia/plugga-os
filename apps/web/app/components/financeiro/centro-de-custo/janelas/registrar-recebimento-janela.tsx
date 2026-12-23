@@ -68,7 +68,7 @@ export function RegistrarRecebimentoJanela({ entrada, projetoNome, aoFechar, aoC
   async function registrar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     if (enviando || !pronto) return;
-    const { corpo, porCampo } = corpoDoRecebimento({ contaCorrenteId: contaEscolhida, recebidoEm, valor }, hoje);
+    const { corpo, porCampo } = corpoDoRecebimento({ contaCorrenteId: contaEscolhida, recebidoEm, valor, saldoEsperado: lancamento.saldoEmAberto }, hoje);
     const problema = arquivo && !anexou ? problemaDoAnexo(arquivo) : null;
     if (problema) porCampo.comprovante = comInicialMaiuscula(problema);
     setErros(porCampo); setFalha(null);

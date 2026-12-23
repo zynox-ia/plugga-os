@@ -247,7 +247,7 @@ function LinhaDeVencimento({ l, hoje, empresa, aba }: { l: LancamentoResumo; hoj
       <span className={styles.textoDaLinha}><strong>{tituloDoVencimento(l, competenciaLegivel)}</strong><small>{l.codigo} · {complemento}</small></span>
       <span className={styles.empresaDaLinha}><i style={{ background: l.empresa === "waze" ? "#91CAC9" : "#00AF88" }} aria-hidden="true" />{l.empresa === "waze" ? "Waze" : "Plugga"}</span>
       <span className={styles.quando}><b className={atrasado ? styles.vermelho : ""}>{l.vencimento === hoje ? "Hoje" : diaCurto(l.vencimento)}</b><small>{prazoPorExtenso(l.vencimento, hoje)}</small></span>
-      <span className={`${styles.valorDaLinha} ${saida ? "" : styles.positivo}`}><b>{saida ? "− " : "+ "}{reais(l.valor)}</b><small className={atrasado ? styles.vermelho : ""}>{prazoPorExtenso(l.vencimento, hoje)}</small></span>
+      <span className={`${styles.valorDaLinha} ${saida ? "" : styles.positivo}`}><b>{saida ? "− " : "+ "}{reais(l.valorVigente ?? l.valor)}</b><small className={atrasado ? styles.vermelho : ""}>{prazoPorExtenso(l.vencimento, hoje)}</small></span>
     </Link>
   </li>;
 }

@@ -257,9 +257,12 @@ export function totalDaColuna(c: { totalEntradas: string; totalSaidas: string })
 
 export const MENOS = "−";
 
+/** O que a linha vale nos totais: o saldo do que está em aberto e o recebido do que quitou (`valorVigente`). */
+export const valorDaLinha = (l: Pick<LancamentoResumo, "valor" | "valorVigente">): string => l.valorVigente ?? l.valor;
+
 /** O sinal e o valor da linha: "− R$ 27.350,00" (saída) ou "+ R$ 12.390,00" (entrada). `inteiro` tira os centavos (cards do quadro). */
-export function valorComSinal(l: Pick<LancamentoResumo, "tipo" | "valor">, inteiro = false): string {
-  const n = Number(l.valor);
+export function valorComSinal(l: Pick<LancamentoResumo, "tipo" | "valor" | "valorVigente">, inteiro = false): string {
+  const n = Number(valorDaLinha(l));
   const texto = n.toLocaleString("pt-BR", { minimumFractionDigits: inteiro ? 0 : 2, maximumFractionDigits: inteiro ? 0 : 2 });
   return `${l.tipo === "saida" ? MENOS : "+"} R$ ${texto}`;
 }
@@ -317,8 +320,8 @@ export const responsavelDaLinha = (l: Pick<LancamentoResumo, "responsavel">): st
 // ---------------------------------------------------------------- seleção e lote
 
 /** Soma dos valores selecionados em centavos inteiros ("R$ 34.540" no texto do lote). */
-export function somaDaSelecao(itens: readonly Pick<LancamentoResumo, "valor">[]): number {
-  return itens.reduce((s, l) => s + Math.round(Number(l.valor) * 100), 0) / 100;
+export function somaDaSelecao(itens: readonly Pick<LancamentoResumo, "valor" | "valorVigente">[]): number {
+  return itens.reduce((s, l) => s + Math.round(Number(valorDaLinha(l)) * 100), 0) / 100;
 }
 
 export const textoDaSelecao = (n: number, soma: number): string =>

@@ -71,7 +71,7 @@ export type ResumoDasCobrancas = {
  * Em aberto e vencido vêm de `GET financeiro/clientes/:id/cobrancas` (`emAberto` inclui as vencidas).
  */
 export function resumirCobrancas(
-  cobrancas: readonly Pick<LancamentoResumo, "etapa" | "prazo" | "valor" | "vencimento" | "cancelado">[],
+  cobrancas: readonly Pick<LancamentoResumo, "etapa" | "prazo" | "valor" | "valorRecebido" | "vencimento" | "cancelado">[],
   totais: { emAberto: string; vencidas: string } | null,
   hoje: string = hojeEmManaus(),
 ): ResumoDasCobrancas {
@@ -84,8 +84,10 @@ export function resumirCobrancas(
   for (const c of cobrancas) {
     if (c.cancelado) continue;
     const situacao = situacaoDaCobranca(c);
-    if (situacao === "paga") resumo.recebido += centavos(c.valor);
-    else if (situacao === "em_aberto" && c.vencimento >= hoje && (!resumo.proximoVencimento || c.vencimento < resumo.proximoVencimento)) resumo.proximoVencimento = c.vencimento;
+    // A parcial soma o que já entrou; o que falta está em `totais`.
+    if (situacao === "paga" || c.valorRecebido) resumo.recebido += centavos(c.valorRecebido ?? c.valor);
+    if (situacao === "paga") continue;
+    if (situacao === "em_aberto" && c.vencimento >= hoje && (!resumo.proximoVencimento || c.vencimento < resumo.proximoVencimento)) resumo.proximoVencimento = c.vencimento;
   }
   return resumo;
 }
