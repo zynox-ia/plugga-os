@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 
+import type { OpcoesDoFinanceiro } from "@plugga/shared";
+
 import { reais } from "../app/lib/dashboard";
+import { marcaDaExecucao } from "./support/execucao";
 import { bloquearTerceiros } from "./support/sem-terceiros";
 
 // Só leitura: os números da tela são conferidos contra a API das telas de origem (o cookie vale em qualquer porta do mesmo host).
@@ -58,7 +61,22 @@ test("quem é só de Compras vê Compras e o aviso de sem acesso no resto", asyn
   await contexto.close();
 });
 
-test("o valor grande e o rótulo da projeção seguem o Figma", async ({ page }) => {
+test("o valor grande e o rótulo da projeção seguem o Figma", async ({ page, baseURL }) => {
+  // Sem receita nenhuma (banco novo, como o da CI) a tela troca o gráfico por um aviso: a cobrança que vence hoje garante a projeção.
+  const headers = { origin: new URL(baseURL!).origin };
+  const nome = `${marcaDaExecucao()} Dashboard ${Date.now().toString(36)} (sintético)`;
+  const hoje = new Date(Date.now() - 4 * 3_600_000).toISOString().slice(0, 10);
+  const cliente = await page.request.post("/api/clientes", { headers, data: { personType: "pj", name: nome, email: `dashboard-${Date.now().toString(36)}@teste.local` } });
+  expect(cliente.ok(), await cliente.text()).toBeTruthy();
+  const clientId = (await cliente.json()).client.id as string;
+  const opcoes = (await (await page.request.get("/api/financeiro/opcoes")).json()) as OpcoesDoFinanceiro;
+  const categoria = opcoes.categorias.find((c) => c.empresa === "plugga" && c.tipo === "receita" && c.natureza === "receita" && c.ativa);
+  expect(categoria, "categoria de receita da Plugga no seed").toBeTruthy();
+  const cobranca = await page.request.post("/api/financeiro/cobrancas", { headers, data: {
+    empresa: "plugga", clientId, competencia: hoje.slice(0, 7), categoriaId: categoria!.id, descricao: nome, valor: "12000.00", vencimento: hoje, ucIds: [],
+  } });
+  expect(cobranca.ok(), await cobranca.text()).toBeTruthy();
+
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   const bloco = page.getByRole("region", { name: "Resumo do mês" });
