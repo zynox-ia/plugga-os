@@ -55,6 +55,7 @@ import {
   listPipelinesResponseSchema,
   opportunityDetailSchema,
   opportunityListSchema,
+  dashboardSchema,
 } from "@plugga/shared";
 
 import { lerApi, type ResultadoApi } from "./api-client";
@@ -90,6 +91,9 @@ const healthSchema: EsquemaDeResposta<HealthCheck> = {
 
 /** GET /health (contrato da API). Nunca chamada do navegador. */
 export const fetchHealth = (): Promise<ResultadoApi<HealthCheck>> => lerApi("/health", healthSchema);
+
+/** Os números do Dashboard, já recortados pelo acesso de quem lê. */
+export const fetchDashboard = () => lerApi("/dashboard", dashboardSchema);
 
 export const fetchIntegrations = () => lerApi("/integrations", listIntegrationsResponseSchema);
 

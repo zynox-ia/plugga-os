@@ -390,7 +390,7 @@
   font-weight: 500;
   letter-spacing: -1.5px;
   word-spacing: -0.18em;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: normal;
   font-feature-settings: "zero" 0;
   color: var(--dash-ink);
   white-space: nowrap;
@@ -477,7 +477,7 @@
   line-height: 24px;
   font-weight: 500;
   word-spacing: -0.16em;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: normal;
   font-feature-settings: "zero" 0;
   color: var(--dash-ink);
   white-space: nowrap;
@@ -857,7 +857,7 @@
   font-weight: 500;
   letter-spacing: -0.01em;
   word-spacing: -0.18em;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: normal;
   font-feature-settings: "zero" 0;
   color: var(--dash-ink);
   white-space: nowrap;
@@ -963,7 +963,7 @@
   line-height: 24px;
   font-weight: 500;
   word-spacing: -0.16em;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: normal;
   font-feature-settings: "zero" 0;
   color: var(--dash-ink);
   white-space: nowrap;
@@ -1414,6 +1414,78 @@
     right: -4px;
     bottom: 6px;
   }
+}
+
+/* Dados reais: avisos de bloco sem número, links dos cartões e o palco do gráfico */
+.dashboard .chartStage {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 640px);
+  margin: 0 auto;
+}
+
+@media (min-width: 961px) {
+  .dashboard .chartStage .chartTagSolid,
+  .dashboard .chartStage .chartTagDashed {
+    left: var(--tag-x);
+    top: var(--tag-y);
+    right: auto;
+    bottom: auto;
+  }
+
+  .dashboard .chartStage .chartTagDashed {
+    transform: translateX(-100%);
+  }
+}
+
+.dashboard .chartEmpty,
+.dashboard .cardNotice {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--dash-muted);
+}
+
+.dashboard .chartEmpty {
+  margin: auto;
+  padding: 24px;
+  text-align: center;
+}
+
+.dashboard .cardDark .cardNotice {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.dashboard .miniNote {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--dash-muted);
+  text-align: left;
+}
+
+.dashboard .funnelMissing {
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--dash-muted);
+}
+
+.dashboard .cardLink {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dash-muted);
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
+.dashboard .cardDark .cardLink {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.dashboard .cardLink:focus-visible {
+  outline: 2px solid var(--dash-accent);
+  outline-offset: 2px;
 }
 
 @keyframes dashDrawPath {
