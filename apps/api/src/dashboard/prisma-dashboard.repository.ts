@@ -49,9 +49,10 @@ export class PrismaDashboardRepository {
     return this.prisma.comContexto(async (tx) => {
       const vivo: Prisma.DealWhereInput = { archivedAt: null, pipeline: { archivedAt: null } };
       const doMes = { gte: de(inicioDoMes), lt: depoisDe(fimDoMes) };
-      const [ganhos, ganhosComValor, aberto, leads, metas] = await Promise.all([
+      const [ganhos, ganhosComValor, perdidos, aberto, leads, metas] = await Promise.all([
         tx.deal.aggregate({ where: { ...vivo, status: "won", closedAt: doMes }, _sum: { value: true }, _count: { _all: true } }),
         tx.deal.count({ where: { ...vivo, status: "won", closedAt: doMes, value: { not: null } } }),
+        tx.deal.count({ where: { ...vivo, status: "lost", closedAt: doMes } }),
         tx.deal.aggregate({ where: { ...vivo, status: "open" }, _sum: { value: true } }),
         tx.deal.count({ where: { ...vivo, createdAt: doMes } }),
         tx.forecastGoal.findMany({ select: { companyId: true, quarterlyGoal: true } }),
@@ -65,6 +66,7 @@ export class PrismaDashboardRepository {
         vendasNoMes: ganhos._sum.value ?? ZERO,
         fechadosNoMes: ganhos._count._all,
         ganhosComValor,
+        perdidosNoMes: perdidos,
         pipelineAberto: aberto._sum.value ?? ZERO,
         leadsNoMes: leads,
         metaDoTrimestre: metas.reduce((t, m) => t.add(m.quarterlyGoal), ZERO),

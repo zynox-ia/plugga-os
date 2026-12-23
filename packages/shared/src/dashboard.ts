@@ -39,6 +39,8 @@ export const comercialDoDashboardSchema = z
     /** Ganhos do trimestre sobre a meta do trimestre (a da Previsão); nulo sem meta. */
     percentualDaMetaDoTrimestre: z.number().nullable(),
     pipelineAberto: dinheiro,
+    /** Ganhos ÷ (ganhos + perdidos) fechados no mês; nulo se nenhum negócio fechou. */
+    conversaoNoMes: z.number().nullable(),
     ticketMedio: dinheiro.nullable(),
     leadsNoMes: contagem,
     fechadosNoMes: contagem,

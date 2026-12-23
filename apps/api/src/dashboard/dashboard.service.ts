@@ -78,6 +78,7 @@ export class DashboardService {
           vendasNoMes: c.vendasNoMes.toFixed(2),
           percentualDaMetaDoTrimestre: percentual(c.realizadoNoTrimestre.toNumber(), c.metaDoTrimestre.toNumber()),
           pipelineAberto: c.pipelineAberto.toFixed(2),
+          conversaoNoMes: percentual(c.fechadosNoMes, c.fechadosNoMes + c.perdidosNoMes),
           ticketMedio: c.ganhosComValor > 0 ? c.vendasNoMes.div(c.ganhosComValor).toFixed(2) : null,
           leadsNoMes: c.leadsNoMes,
           fechadosNoMes: c.fechadosNoMes,

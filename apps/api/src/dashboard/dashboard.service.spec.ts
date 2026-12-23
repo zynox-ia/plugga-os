@@ -10,7 +10,7 @@ const zero = new Prisma.Decimal(0);
 function montar() {
   const repositorio = {
     faturamento: vi.fn().mockResolvedValue({ porMes: new Map([["2026-12", new Prisma.Decimal("100.00")]]), previsto: new Prisma.Decimal("50.00") }),
-    comercial: vi.fn().mockResolvedValue({ vendasNoMes: new Prisma.Decimal(300), fechadosNoMes: 2, ganhosComValor: 2, pipelineAberto: zero, leadsNoMes: 4, metaDoTrimestre: zero, realizadoNoTrimestre: zero }),
+    comercial: vi.fn().mockResolvedValue({ vendasNoMes: new Prisma.Decimal(300), fechadosNoMes: 2, ganhosComValor: 2, perdidosNoMes: 6, pipelineAberto: zero, leadsNoMes: 4, metaDoTrimestre: zero, realizadoNoTrimestre: zero }),
     operacao: vi.fn().mockResolvedValue({ concluidas: [], equipesEmCampo: 0, semana: [] }),
     ordens: vi.fn().mockResolvedValue({ emAberto: 0, atrasadas: 0, emCampoHoje: 0 }),
     compras: vi.fn().mockResolvedValue({ pedidos: 3, valor: zero, vencidos: 1, emAprovacao: 2 }),
@@ -40,7 +40,7 @@ describe("Dashboard por perfil", () => {
     expect(Object.values(estados(d))).toEqual(Array(8).fill("ok"));
     expect(tarefas.contarDoDia).toHaveBeenCalledTimes(3);
     expect(d.faturamento).toMatchObject({ dados: { realizado: "100.00", projecao: "150.00", meta: null, ebitda: null } });
-    expect(d.comercial).toMatchObject({ dados: { ticketMedio: "150.00", percentualDaMetaDoTrimestre: null } });
+    expect(d.comercial).toMatchObject({ dados: { conversaoNoMes: 25, ticketMedio: "150.00", percentualDaMetaDoTrimestre: null } });
     expect(d.operacao).toMatchObject({ dados: { slaMedioEmDias: null, percentualDeRetrabalho: null } });
     expect(d.tarefas).toMatchObject({ dados: { concluidasHoje: 3, totalDeHoje: 9 } });
   });

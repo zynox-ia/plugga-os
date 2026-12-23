@@ -362,7 +362,7 @@ function ResumoComercial({ bloco }: { bloco: Dashboard["comercial"] }) {
       <Destaque rotulo="Vendas fechadas no mês" valor={d ? reais(d.vendasNoMes) : null} />
       <Progresso chave="com" percentual={meta} esquerda={d ? (meta === null ? "Sem meta definida" : `${porcento(meta)} da meta do trimestre`) : aviso} direita={d ? `Pipeline ${reais(d.pipelineAberto)}` : ""} />
       <div className={styles.miniRow}>
-        <MiniCartao icone={<Target size={18} strokeWidth={1.8} />} rotulo="Conversão" valor={null} nota={aviso || "Sem regra definida"} />
+        <MiniCartao icone={<Target size={18} strokeWidth={1.8} />} rotulo="Conversão" valor={d && d.conversaoNoMes !== null ? porcento(d.conversaoNoMes) : null} nota={aviso || "Nenhum negócio fechado neste mês"} />
         <MiniCartao icone={<CreditCard size={18} strokeWidth={1.8} />} rotulo="Ticket médio" valor={d && d.ticketMedio !== null ? reais(d.ticketMedio) : null} nota={aviso || "Sem vendas neste mês"} />
       </div>
     </>

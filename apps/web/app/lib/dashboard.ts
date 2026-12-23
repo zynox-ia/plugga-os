@@ -96,6 +96,7 @@ export function linhasDaExportacao(d: Dashboard, aba: AbaDoDashboard): string[][
       ["Vendas fechadas no mês", dinheiro(b.dados.vendasNoMes)],
       ["Meta do trimestre atingida", opcional(b.dados.percentualDaMetaDoTrimestre, porcento)],
       ["Pipeline em aberto", dinheiro(b.dados.pipelineAberto)],
+      ["Conversão no mês", opcional(b.dados.conversaoNoMes, porcento)],
       ["Ticket médio", opcional(b.dados.ticketMedio, dinheiro)],
       ["Leads criados no mês", String(b.dados.leadsNoMes)],
       ["Negócios ganhos no mês", String(b.dados.fechadosNoMes)],
