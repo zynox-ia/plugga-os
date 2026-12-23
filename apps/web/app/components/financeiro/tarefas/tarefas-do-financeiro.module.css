@@ -110,7 +110,7 @@
   .barraDaSelecao { right: 12px; bottom: 76px; left: 12px; flex-wrap: wrap; max-width: none; transform: none; }
   .contaDaSelecao { flex: 1 1 auto; }
   .limpar { order: 0; }
-  .limpar > span { display: none; }
+  .resto { display: none; }
   .escolhas { flex: 1 1 100%; flex-wrap: wrap; }
   .escolhas > * { flex: 1 1 100%; }
   .escolhas .aplicar { justify-content: center; }

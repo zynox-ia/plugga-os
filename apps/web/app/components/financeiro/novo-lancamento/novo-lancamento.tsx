@@ -259,7 +259,7 @@ function NovoLancamentoComum({ opcoes, usuario, permissao = { gerente: false, re
   const subtitulo = base ? (soValor ? `${base.codigo} · Corrigir o valor` : `${base.codigo} · ${despesa ? "Despesa" : "Receita"} da ${ROTULO_DA_EMPRESA[base.empresa]}`) : SUBTITULO_DO_TIPO[campos.tipo];
   const tituloDaJanela = edicao ? "Editar lançamento" : "Novo lançamento";
   return <ModalPadrao titulo={tituloDaJanela} subtitulo={subtitulo} icone={edicao ? Pencil : Banknote} larguraDoModal={608} larguraNoMobile={358} aoFechar={aoCancelar}
-    saidaAnimada={false} onSubmit={salvar} rotuloDoFechar="Fechar" rodapeCheioNoMobile={!edicao}
+    saidaAnimada={false} onSubmit={salvar} rotuloDoFechar="Fechar" rodapeCheioNoMobile={!edicao} className={styles.janela}
     rodape={<>
       <button type="button" className={m.texto} onClick={aoCancelar}>Cancelar</button>
       {edicao

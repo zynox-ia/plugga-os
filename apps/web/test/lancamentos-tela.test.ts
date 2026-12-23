@@ -6,6 +6,7 @@ import {
   acoesDoLote,
   comFiltros,
   comOrdem,
+  ordemEfetiva,
   consultaDaTela,
   fimDoMes,
   fraseDosTotais,
@@ -157,5 +158,16 @@ describe("seleção e ações em lote", () => {
     assert.deepEqual([naoGerente[0]!.habilitada, naoGerente[3]!.habilitada, naoGerente[3]!.motivo], [false, false, "Só a Gerente aprova."]);
     assert.equal(acoesDoLote([despesa("paga")], true)[2]!.habilitada, true);
     assert.equal(acoesDoLote([despesa("aprovada", { comprovante: { nome: "x.pdf", tamanho: 1 } })], true)[2]!.habilitada, true);
+  });
+});
+
+describe("lançamentos: a ordem de sempre aparece no cabeçalho", () => {
+  it("em aberto, para aprovar e em atraso já vêm por vencimento crescente; o primeiro clique inverte e o segundo volta", () => {
+    assert.deepEqual(ordemEfetiva(f({})), { ordem: "vencimento", direcao: "asc" });
+    assert.deepEqual(ordemEfetiva(f({ status: "atraso" })), { ordem: "vencimento", direcao: "asc" });
+    assert.equal(ordemEfetiva(f({ status: "pagos" })).ordem, undefined);
+    const a = comOrdem(f({}), "vencimento");
+    assert.deepEqual([a.ordem, a.direcao], ["vencimento", "desc"]);
+    assert.equal(comOrdem(a, "vencimento").ordem, undefined);
   });
 });

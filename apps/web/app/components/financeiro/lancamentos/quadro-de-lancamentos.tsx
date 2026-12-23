@@ -2,9 +2,10 @@
 
 import type { ColunaDoQuadroDeLancamentos, LancamentoResumo, QuadroFinanceiro } from "@plugga/shared";
 import { CalendarDays, CircleAlert, CircleCheck, Clock, ShieldCheck, SquareCheckBig, User, type LucideIcon } from "lucide-react";
-import { useState, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 
 import { tituloEApoio, totalDaColuna, valorComSinal, vencimentoDaLinha, responsavelDaLinha } from "../../../lib/lancamentos-tela";
+import { BarraRolagemMinimalista } from "../../pipelines/quadro-do-pipeline";
 import { ROTULO_CURTO_DA_EMPRESA, SetaDoTipo } from "./pecas-de-lancamentos";
 import estilos from "./quadro-de-lancamentos.module.css";
 
@@ -45,12 +46,31 @@ export function QuadroDeLancamentos({ colunas, colunasRef, aoAbrir }: {
 }) {
   // No celular uma coluna por vez, escolhida nas abas (Figma 02C mobile); no desktop as quatro aparecem juntas.
   const [ativa, setAtiva] = useState<ColunaDoQuadroDeLancamentos>("em_aberto");
+  /** A coluna fica parada no começo da largura do quadro: a posição dela diz qual está à vista. */
+  const posicaoDa = (i: number) => {
+    const el = colunasRef.current;
+    const alvo = el?.children[i] as HTMLElement | undefined;
+    return el && alvo ? alvo.offsetLeft - (el.children[0] as HTMLElement).offsetLeft : 0;
+  };
+  const irPara = (id: ColunaDoQuadroDeLancamentos, comportamento: ScrollBehavior = "smooth") => {
+    setAtiva(id);
+    colunasRef.current?.scrollTo({ left: posicaoDa(colunas.findIndex((c) => c.id === id)), behavior: comportamento });
+  };
+  const aoRolar = () => {
+    const el = colunasRef.current;
+    if (!el || window.matchMedia("(min-width: 961px)").matches) return;
+    const perto = colunas.map((c, i) => ({ id: c.id, longe: Math.abs(el.scrollLeft - posicaoDa(i)) })).sort((a, b) => a.longe - b.longe)[0];
+    if (perto) setAtiva(perto.id);
+  };
+  // Abre em "Em aberto" também no celular.
+  useEffect(() => { if (window.matchMedia("(max-width: 960px)").matches) irPara(ativa, "auto"); }, [colunas.length]); // eslint-disable-line react-hooks/exhaustive-deps
   return <div className={estilos.quadroComAbas}>
+    <BarraRolagemMinimalista containerRef={colunasRef} className={estilos.barraNoCelular} />
     <div className={estilos.abas} role="tablist" aria-label="Colunas do quadro">
-      {colunas.map((c) => { const { nome, icone: Icone } = COLUNAS[c.id]; return <button key={c.id} type="button" role="tab" aria-selected={ativa === c.id} aria-label={nome} title={nome} onClick={() => setAtiva(c.id)}>
+      {colunas.map((c) => { const { nome, icone: Icone } = COLUNAS[c.id]; return <button key={c.id} type="button" role="tab" aria-selected={ativa === c.id} aria-label={nome} title={nome} onClick={() => irPara(c.id)}>
         <Icone size={15} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /><span>{nome}</span></button>; })}
     </div>
-    <div className={estilos.quadro} ref={colunasRef} role="group" aria-label="Quadro de lançamentos">
+    <div className={estilos.quadro} ref={colunasRef} onScroll={aoRolar} role="group" aria-label="Quadro de lançamentos">
     {colunas.map((c) => {
       const { nome, icone: Icone, vazio } = COLUNAS[c.id];
       return <section key={c.id} className={estilos.coluna} data-ativa={ativa === c.id ? "true" : undefined} aria-label={nome}>

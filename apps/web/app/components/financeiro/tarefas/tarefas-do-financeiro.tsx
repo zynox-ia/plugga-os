@@ -206,7 +206,7 @@ export function TarefasDoFinanceiro({ hoje, agoraInicial, visaoInicial, hrefDaVi
 
     {selecionando ? <div className={styles.barraDaSelecao} role="region" aria-label="Ações da seleção">
       <span className={styles.contaDaSelecao}><SquareCheckBig size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />{rotuloDaSelecao(selecionadas.length)}</span>
-      <button type="button" className={styles.limpar} onClick={() => setSelecionadas([])} disabled={selecionadas.length === 0}><X size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />Limpar<span> seleção</span></button>
+      <button type="button" className={styles.limpar} onClick={() => setSelecionadas([])} disabled={selecionadas.length === 0}><X size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /><span>Limpar<span className={styles.resto}> seleção</span></span></button>
       <div className={styles.escolhas}>
         <Select value="responsavel" onValueChange={() => undefined}>
           <SelectTrigger rotulo="Ação em lote"><SelectValue /></SelectTrigger>

@@ -208,11 +208,13 @@
   .tabela:not([data-selecionando="true"]) .linha { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "texto valor" "status vencimento"; }
   .celulaDeSelecao { grid-area: sel; }
   .celulaDoLancamento { grid-area: texto; align-items: flex-start; padding: 0; }
-  .titulo { white-space: normal; }
+  /* Figma 02A celular: o nome em até duas linhas (inteiro no title) e, embaixo, só código e empresa. */
+  .titulo { display: -webkit-box; overflow: hidden; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .textoDoApoio { display: none; }
   .empresaNoApoio { display: inline; }
   .valor { grid-area: valor; align-self: start; font-size: 16px; line-height: 18.9px; }
   .celulaDoStatus { grid-area: status; justify-content: flex-start; padding-left: 46px; }
-  .celulaDoVencimento { grid-area: vencimento; flex-direction: row; gap: 6px; align-items: center; }
+  .celulaDoVencimento { grid-area: vencimento; flex-direction: row; gap: 6px; align-items: center; justify-content: flex-end; justify-self: end; white-space: nowrap; }
   .celulaDoVencimento strong, .celulaDoVencimento small { color: #596e6e; font-size: 12px; font-weight: 400; }
   .celulaDoVencimento[data-tom="perigo"] strong { color: #b42318; font-weight: 400; }
   .celulaDoVencimento[data-tom="perigo"] small { color: #b42318; }

@@ -12,6 +12,7 @@ import {
   vencimentoDaLinha,
   responsavelDaLinha,
   type FiltrosDaTela,
+  ordemEfetiva,
 } from "../../../lib/lancamentos-tela";
 import { ROTULO_CURTO_DA_EMPRESA } from "./pecas-de-lancamentos";
 import { SetaDoTipo } from "./pecas-de-lancamentos";
@@ -29,12 +30,13 @@ const COLUNAS_ORDENAVEIS: readonly Coluna[] = [
 ];
 const coluna = (o: OrdemDaListaDeLancamentos) => COLUNAS_ORDENAVEIS.find((c) => c.ordem === o)!;
 
-function CabecalhoOrdenavel({ c, filtros, aoOrdenar }: { c: Coluna; filtros: Pick<FiltrosDaTela, "ordem" | "direcao">; aoOrdenar: (o: OrdemDaListaDeLancamentos) => void }) {
-  const ativa = filtros.ordem === c.ordem;
-  const Seta = !ativa ? ArrowUpDown : filtros.direcao === "asc" ? ArrowUp : ArrowDown;
-  const proxima = !ativa ? "crescente" : filtros.direcao === "asc" ? "decrescente" : "a ordem de sempre";
+function CabecalhoOrdenavel({ c, filtros, aoOrdenar }: { c: Coluna; filtros: Pick<FiltrosDaTela, "ordem" | "direcao" | "status">; aoOrdenar: (o: OrdemDaListaDeLancamentos) => void }) {
+  const atual = ordemEfetiva(filtros);
+  const ativa = atual.ordem === c.ordem;
+  const Seta = !ativa ? ArrowUpDown : atual.direcao === "asc" ? ArrowUp : ArrowDown;
+  const proxima = !ativa ? "crescente" : atual.direcao === "asc" ? "decrescente" : "a ordem de sempre";
   return <button type="button" className={estilos.ordenar} data-alinhar={c.alinhar} data-ativa={ativa ? "true" : undefined} onClick={() => aoOrdenar(c.ordem)}
-    aria-label={`${c.rotulo}: ordenar, próximo clique ${proxima}`} aria-sort={ativa ? (filtros.direcao === "asc" ? "ascending" : "descending") : undefined}>
+    aria-label={`${c.rotulo}: ordenar, próximo clique ${proxima}`} aria-sort={ativa ? (atual.direcao === "asc" ? "ascending" : "descending") : undefined}>
     <span>{c.rotulo}</span><Seta size={12} {...ICONE} />
   </button>;
 }
@@ -69,7 +71,7 @@ export function TabelaDeLancamentos({ itens, total, pagina, paginas, tamanho, fi
   pagina: number;
   paginas: number;
   tamanho: number;
-  filtros: Pick<FiltrosDaTela, "ordem" | "direcao">;
+  filtros: Pick<FiltrosDaTela, "ordem" | "direcao" | "status">;
   selecionando: boolean;
   selecionadas: readonly string[];
   aoAlternar: (id: string) => void;
@@ -105,7 +107,7 @@ export function TabelaDeLancamentos({ itens, total, pagina, paginas, tamanho, fi
           <span className={estilos.icone} data-tipo={l.tipo}><SetaDoTipo tipo={l.tipo} tamanho={16} /></span>
           <span className={estilos.textos}>
             <button type="button" className={estilos.titulo} title={titulo} onClick={() => (selecionando ? aoAlternar(l.id) : aoAbrir(l.id))}>{titulo}</button>
-            <span className={estilos.apoio} data-codigo={l.codigo} title={`${l.codigo}${apoio ? ` · ${apoio}` : ""}`}>{l.codigo}{apoio ? ` · ${apoio}` : ""}<span className={estilos.empresaNoApoio}> · {ROTULO_CURTO_DA_EMPRESA[l.empresa]}</span></span>
+            <span className={estilos.apoio} data-codigo={l.codigo} title={`${l.codigo}${apoio ? ` · ${apoio}` : ""}`}>{l.codigo}{apoio ? <span className={estilos.textoDoApoio}> · {apoio}</span> : null}<span className={estilos.empresaNoApoio}> · {ROTULO_CURTO_DA_EMPRESA[l.empresa]}</span></span>
           </span>
         </div>
         <div role="cell" className={estilos.colEmpresa}><EmpresaDaLinha empresa={l.empresa} /></div>

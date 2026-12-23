@@ -197,11 +197,11 @@ export function LancamentosTela({ hoje, filtros, lista, quadro, resumo, alcance,
         <button type="button" className={estilos.botaoDeIcone} data-ativo={nAvancados > 0 ? "true" : undefined} aria-label={nAvancados ? `Filtros avançados, ${nAvancados} ligados` : "Filtros avançados"} title="Filtros avançados" onClick={() => setAvancados(true)}>
           <SlidersHorizontal size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />{nAvancados > 0 ? <span className={estilos.contagem}>{nAvancados}</span> : null}
         </button>
-        <button type="button" className={estilos.botaoDeIcone} aria-label="Baixar comprovantes do período (.zip)" title="Baixar comprovantes do período (.zip)" onClick={() => setBaixando(true)}><Download size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button>
+        <button type="button" className={`${estilos.botaoDeIcone} ${estilos.soDesktop}`} aria-label="Baixar comprovantes do período (.zip)" title="Baixar comprovantes do período (.zip)" onClick={() => setBaixando(true)}><Download size={18} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button>
       </div>
     </div>
 
-    {metricas.length ? <div className={estilos.resumo} role="group" aria-label={`Resumo do caixa${filtros.empresa ? ` da ${filtros.empresa === "plugga" ? "Plugga" : "Waze"}` : ""}`}>
+    {metricas.length && !noQuadro ? <div className={estilos.resumo} role="group" aria-label={`Resumo do caixa${filtros.empresa ? ` da ${filtros.empresa === "plugga" ? "Plugga" : "Waze"}` : ""}`}>
       {metricas.map((m) => <div key={m.chave} className={estilos.metrica}>
         <span className={estilos.iconeDaMetrica} data-tom={m.tom}><m.icone size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></span>
         <span className={estilos.textoDaMetrica}><small>{m.rotulo}{"ate" in m && m.ate ? <span className={estilos.ateNoRotulo}> até {m.ate}</span> : null}</small><strong data-tom={m.tom === "perigo" ? "perigo" : undefined}>{m.valor}</strong><small>{m.nota}</small></span>

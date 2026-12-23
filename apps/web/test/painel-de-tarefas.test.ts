@@ -138,7 +138,7 @@ describe("atalho do card", () => {
 
 describe("painel de tarefas: checklist da concluída", () => {
   it("concluir é um clique: a concluída mostra o checklist todo marcado; a pendente mostra só o que foi salvo", () => {
-    assert.equal(itensFeitos({ situacao: "concluida", checklistFeito: [], instrucoes: ["a", "b"] }), 2);
-    assert.equal(itensFeitos({ situacao: "no_prazo", checklistFeito: [1], instrucoes: ["a", "b"] }), 1);
+    assert.equal(itensFeitos({ situacao: "concluida", checklistFeito: [], instrucoes: [{ texto: "a" }, { texto: "b" }] }), 2);
+    assert.equal(itensFeitos({ situacao: "no_prazo", checklistFeito: [1], instrucoes: [{ texto: "a" }, { texto: "b" }] }), 1);
   });
 });

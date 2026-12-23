@@ -63,6 +63,6 @@ export function BarraDoLote({ selecionadas, gerente, pessoas, aplicando, aoLimpa
         <Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{aplicando ? "Aplicando…" : "Aplicar"}
       </button>
     </div>
-    <button type="button" className={estilos.limpar} onClick={aoLimpar}><X size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />Limpar<span> seleção</span></button>
+    <button type="button" className={estilos.limpar} onClick={aoLimpar}><X size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /><span>Limpar<span className={estilos.resto}> seleção</span></span></button>
   </div>;
 }

@@ -24,8 +24,10 @@
 @media (max-width: 960px) {
   .barra { right: 12px; bottom: 76px; left: 12px; flex-wrap: wrap; max-width: none; padding: 12px; transform: none; animation: none; }
   .conta { flex: 1 1 auto; }
+  /* Figma 02B celular: "Limpar" no alto, à direita da contagem. */
   .limpar { order: 0; }
-  .limpar > span { display: none; }
+  .resto { display: none; }
+  .escolhas { order: 1; }
   .escolhas { display: grid; flex: 1 1 100%; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
   .escolhas > :first-child { grid-column: 1 / -1; }
   .escolhas > .aplicar:nth-child(2) { grid-column: 1 / -1; }

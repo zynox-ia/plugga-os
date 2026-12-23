@@ -186,11 +186,19 @@ export const comFiltros = (f: FiltrosDaTela, parcial: Partial<FiltrosDaTela>): F
   return novo;
 };
 
+/** Sem cabeçalho clicado, o que ainda está em aberto já vem por vencimento crescente: a coluna Vencimento mostra essa ordem. */
+export function ordemEfetiva(f: Pick<FiltrosDaTela, "ordem" | "direcao" | "status">): { ordem: OrdemDaListaDeLancamentos | undefined; direcao: "asc" | "desc" } {
+  if (f.ordem) return { ordem: f.ordem, direcao: f.direcao };
+  const emAberto = f.status === "aberto" || f.status === "para_aprovar" || f.status === "atraso";
+  return { ordem: emAberto ? "vencimento" : undefined, direcao: "asc" };
+}
+
 /** Clicar no cabeçalho da coluna: a primeira vez ordena de A a Z (ou do menor), a segunda inverte, a terceira volta à ordem de sempre. */
 export function comOrdem(f: FiltrosDaTela, coluna: OrdemDaListaDeLancamentos): FiltrosDaTela {
   const novo: FiltrosDaTela = { ...f, pagina: 1 };
-  if (f.ordem !== coluna) { novo.ordem = coluna; novo.direcao = "asc"; return novo; }
-  if (f.direcao === "asc") { novo.direcao = "desc"; return novo; }
+  const atual = ordemEfetiva(f);
+  if (atual.ordem !== coluna) { novo.ordem = coluna; novo.direcao = "asc"; return novo; }
+  if (atual.direcao === "asc") { novo.ordem = coluna; novo.direcao = "desc"; return novo; }
   delete novo.ordem;
   novo.direcao = "asc";
   return novo;

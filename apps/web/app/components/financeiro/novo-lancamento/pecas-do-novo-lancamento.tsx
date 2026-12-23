@@ -2,7 +2,7 @@
 
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import type { ClientesDoFinanceiroResposta } from "@plugga/shared";
-import { IdCard, Upload, X } from "lucide-react";
+import { ChevronDown, IdCard, Upload, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 
 import { enviar } from "../../../lib/clientes";
@@ -88,7 +88,7 @@ export function CampoDeCliente({ id, cliente, aoEscolher, erro }: { id: string; 
             value={cliente ? cliente.nome : busca} aria-invalid={erro ? true : undefined} onKeyDown={teclado}
             onFocus={() => setAberto(true)} onBlur={() => setAberto(false)}
             onChange={(e) => { if (cliente) aoEscolher(null); setBusca(e.target.value); setAberto(true); }} />
-          {cliente ? <button type="button" className={styles.limpar} aria-label="Trocar o cliente" onClick={() => { aoEscolher(null); setBusca(""); }}><X size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button> : null}
+          {cliente ? <button type="button" className={styles.limpar} aria-label="Trocar o cliente" onClick={() => { aoEscolher(null); setBusca(""); }}><X size={14} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></button> : <ChevronDown size={18} strokeWidth={1.3} absoluteStrokeWidth className={styles.setaDoCampo} aria-hidden="true" />}
         </div>
       </PopoverPrimitive.Anchor>
       <PopoverPrimitive.Portal container={dialogo}>
