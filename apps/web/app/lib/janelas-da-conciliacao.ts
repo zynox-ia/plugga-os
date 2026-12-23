@@ -191,11 +191,6 @@ export const MOTIVOS_DA_CORRECAO = [
 ] as const;
 export type MotivoDaCorrecao = (typeof MOTIVOS_DA_CORRECAO)[number]["id"];
 
-/** Quem abre marcada (como no Figma): se o banco cobrou mais, "Juros ou multa"; se cobrou menos, "Desconto". */
-export function motivoInicialDaCorrecao(noBanco: string, noPlugga: string): MotivoDaCorrecao {
-  return emCentavos(noBanco.replace(/^-/, "")) < emCentavos(noPlugga.replace(/^-/, "")) ? "desconto" : "juros";
-}
-
 /** O motivo para a API: o texto da opção escolhida; em "Outro", o que a pessoa escreveu (3 a 500 letras). */
 export function motivoDaCorrecao(escolhido: MotivoDaCorrecao | null, outro: string): { motivo: string; problema?: undefined } | { motivo?: undefined; problema: string } {
   if (!escolhido) return { problema: "Diga por que o valor mudou." };

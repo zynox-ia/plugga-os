@@ -112,7 +112,12 @@ test("importar o OFX pela janela, corrigir o valor com motivo pronto, conciliar 
   // Corrigir: valor do extrato já na janela, motivo em opções prontas, e já concilia.
   await diferente.getByRole("button", { name: "Corrigir valor" }).click();
   const correcao = page.getByRole("dialog", { name: "Corrigir valor" });
+  // Nenhum motivo abre marcado: sem escolher, a janela pede e nada muda.
+  await expect(correcao.getByRole("radio", { checked: true })).toHaveCount(0);
+  await correcao.getByRole("button", { name: "Corrigir e conciliar" }).click();
+  await expect(correcao.getByText("Diga por que o valor mudou.")).toBeVisible();
   await correcao.getByRole("radio", { name: "Juros ou multa" }).check({ force: true });
+  await expect(correcao.getByText("Diga por que o valor mudou.")).toHaveCount(0);
   await correcao.getByRole("button", { name: "Corrigir e conciliar" }).click();
   await expect(page.getByRole("status").filter({ hasText: `${codigo}: valor corrigido e conciliado` })).toBeVisible();
   await expect(diferentes).toHaveCount(0);

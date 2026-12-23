@@ -13,7 +13,6 @@ import {
   mensagemDaCorrecao,
   MOTIVOS_DA_CORRECAO,
   motivoDaCorrecao,
-  motivoInicialDaCorrecao,
   subtituloDaCorrecao,
   valorDaJanela,
   type MotivoDaCorrecao,
@@ -31,6 +30,7 @@ const ICONE_DO_MOTIVO: Record<MotivoDaCorrecao, LucideIcon> = { juros: Percent, 
  * "Corrigir e conciliar" muda o valor do lançamento para o do extrato (a mesma ação `corrigir_valor` da ficha, com o motivo na linha do tempo)
  * e, em seguida, concilia o par. A falha da API aparece dentro da janela; se só a conciliação falhar, o valor já mudou: `aoCorrigido` leva
  * o aviso que diz isso e o par fica em Sugeridos.
+ * Nenhum motivo abre marcado (decisão do André, 23/12, diferente do Figma): "Desconto" quita a conta, então a pessoa é quem escolhe.
  */
 export function CorrigirValorJanela({ par, correcao, banco, ocupado, aoFechar, aoCorrigido }: {
   par: PainelDaConciliacao["valorDiferente"][number];
@@ -45,7 +45,7 @@ export function CorrigirValorJanela({ par, correcao, banco, ocupado, aoFechar, a
   const id = useId();
   const raiz = useRef<HTMLDivElement>(null);
   const noBanco = par.movimento.valor.replace(/^-/, "");
-  const [escolhido, setEscolhido] = useState<MotivoDaCorrecao>(() => motivoInicialDaCorrecao(noBanco, correcao.valorAtual));
+  const [escolhido, setEscolhido] = useState<MotivoDaCorrecao | null>(null);
   const [outro, setOutro] = useState("");
   const [erroDoMotivo, setErroDoMotivo] = useState<string | null>(null);
   const [falha, setFalha] = useState<string | null>(null);
@@ -65,7 +65,10 @@ export function CorrigirValorJanela({ par, correcao, banco, ocupado, aoFechar, a
     setFalha(null);
     const motivo = motivoDaCorrecao(escolhido, outro);
     setErroDoMotivo(motivo.problema ?? null);
-    if (motivo.problema !== undefined) return;
+    if (motivo.problema !== undefined) {
+      if (!escolhido) raiz.current?.querySelector<HTMLInputElement>('input[type="radio"]')?.focus();
+      return;
+    }
     const { corpo, porCampo } = corpoDaCorrecao({ valor: correcao.valorInicial, motivo: motivo.motivo }, correcao.valorAtual);
     if (!corpo) { setFalha(`Não foi possível corrigir: ${porCampo.valor ?? porCampo.motivo ?? "confira o valor."}`); return; }
     const diferenca = diferencaDaApi(escolhido, motivo.motivo, noBanco, par.lancamento.esperado);
@@ -124,7 +127,8 @@ export function CorrigirValorJanela({ par, correcao, banco, ocupado, aoFechar, a
         <div className={estilos.corpo}>
           {falha ? <div className={`${m.aviso} ${m.avisoErro}`} role="alert"><span>{falha}</span></div> : null}
           <h3 id={`${id}-motivo`} className={estilos.pergunta}>Por que o valor mudou?</h3>
-          <div className={estilos.motivos} role="radiogroup" aria-labelledby={`${id}-motivo`}>
+          <div className={estilos.motivos} role="radiogroup" aria-required="true" aria-labelledby={`${id}-motivo`}
+            aria-invalid={!escolhido && erroDoMotivo ? true : undefined} aria-describedby={!escolhido && erroDoMotivo ? `${id}-erro` : undefined}>
             {MOTIVOS_DA_CORRECAO.map((opcao) => {
               const Icone = escolhido === opcao.id ? Check : ICONE_DO_MOTIVO[opcao.id];
               return <label key={opcao.id} className={estilos.motivo} data-marcado={escolhido === opcao.id ? "true" : undefined}>
@@ -135,6 +139,7 @@ export function CorrigirValorJanela({ par, correcao, banco, ocupado, aoFechar, a
               </label>;
             })}
           </div>
+          {!escolhido && erroDoMotivo ? <p id={`${id}-erro`} className={m.erro} role="alert">{erroDoMotivo}</p> : null}
           {escolhido === "outro" ? <CampoDeTexto id={`${id}-outro`} rotulo="Qual foi o motivo?" icone={FileText} value={outro} maxLength={500} autoFocus autoComplete="off" disabled={parado} placeholder="Escreva o motivo"
             onChange={(e) => { setOutro(e.target.value); setErroDoMotivo(null); }} erro={erroDoMotivo} /> : null}
         </div>

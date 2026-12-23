@@ -18,7 +18,6 @@ import {
   mesEAno,
   diferencaDaApi,
   motivoDaCorrecao,
-  motivoInicialDaCorrecao,
   porqueNaoImporta,
   problemaDoArquivoDoExtrato,
   rotuloDaContaNaJanela,
@@ -170,11 +169,6 @@ test("o motivo da correção é o texto da opção; 'Outro' pede de 3 a 500 letr
   assert.deepEqual(motivoDaCorrecao("outro", "x".repeat(500)), { motivo: "x".repeat(500) });
   assert.equal(motivoDaCorrecao("outro", "x".repeat(501)).problema, "Use até 500 caracteres.");
   assert.equal(motivoDaCorrecao(null, "").problema, "Diga por que o valor mudou.");
-});
-
-test("a opção que abre marcada segue o sentido da diferença", () => {
-  assert.equal(motivoInicialDaCorrecao("-1480.00", "1450.00"), "juros");
-  assert.equal(motivoInicialDaCorrecao("1420.00", "1450.00"), "desconto");
 });
 
 test("o selo da diferença: quanto muda no Plugga OS ao corrigir", () => {
