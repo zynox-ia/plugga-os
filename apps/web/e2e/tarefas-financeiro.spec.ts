@@ -156,10 +156,16 @@ test("Nova tarefa não pede resultado nem evidência, e a categoria nasce no pr�
   await janela.getByRole("combobox", { name: "Responsável" }).click();
   await page.getByRole("option").first().click();
   await janela.getByRole("combobox", { name: "Empresa" }).click();
-  await page.getByRole("option", { name: "Plugga", exact: true }).click();
-  // A categoria nova: digita o nome e escolhe "Criar categoria".
+  // Escolhe a Empresa e vai para a Categoria no mesmo instante, antes de o seletor terminar de fechar: ele não pode puxar o
+  // foco de volta de quem já está digitando. Dois passos do Playwright dariam tempo de o seletor fechar e nada testariam.
   const campo = janela.getByRole("combobox", { name: "Categoria" });
-  await campo.fill(categoria);
+  await page.getByRole("option", { name: "Plugga", exact: true }).evaluate((opcao, alvo) => {
+    (opcao as HTMLElement).click();
+    (alvo as HTMLElement).focus();
+  }, await campo.elementHandle());
+  // A categoria nova: digita o nome e escolhe "Criar categoria".
+  await page.keyboard.type(categoria, { delay: 20 });
+  await expect(campo).toBeFocused();
   await page.getByRole("option", { name: `Criar categoria “${categoria}”` }).click();
   await expect(campo).toHaveValue(categoria);
   await janela.getByRole("button", { name: "Criar tarefa" }).click();
