@@ -5,7 +5,7 @@ import { useRef, type ReactNode } from "react";
 
 import { numeroEmDigitacao } from "../../../../lib/centro-de-custo-janelas";
 import { estilosDoModal as m } from "../../../clientes/base/modal-padrao";
-import { maskCurrencyTyping } from "../../../ui/currency-value";
+import { EntradaDeDinheiro } from "../../entrada-de-dinheiro";
 import estilos from "./janelas.module.css";
 
 /**
@@ -34,9 +34,7 @@ export function CampoDeDinheiro({ id, rotulo, icone: Icone = Banknote, valor, ao
     <label htmlFor={id}>{rotulo}</label>
     <div className={m.caixa} data-erro={erro ? "true" : undefined}>
       <span className={m.caixaIcone} aria-hidden="true"><Icone size={20} strokeWidth={1.3} absoluteStrokeWidth /></span>
-      <input id={id} className={m.entrada} type="text" inputMode="numeric" autoComplete="off" placeholder="R$ 0,00" disabled={desabilitado}
-        value={valor ? `R$ ${valor}` : ""} aria-invalid={erro ? true : undefined}
-        onChange={(e) => aoMudar(maskCurrencyTyping(e.target.value, valor, false, 14).text)} />
+      <EntradaDeDinheiro id={id} className={m.entrada} prefixo placeholder="R$ 0,00" disabled={desabilitado} valor={valor} aoMudar={aoMudar} aria-invalid={erro ? true : undefined} />
     </div>
     {erro ? <span className={m.erro} role="alert">{erro}</span> : null}
   </div>;

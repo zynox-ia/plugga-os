@@ -155,3 +155,30 @@ test("o pagamento de hoje sai do saldo da conta criada hoje, e editar o saldo ma
   const editada = await contaNaApi();
   expect([editada.saldoInicialEm, editada.saldoCalculado]).toEqual([diaEmManaus(-1), "198765.44"]);
 });
+
+test("os campos de dinheiro entram pelos centavos e aceitam o valor colado", async ({ page }) => {
+  await bloquearTerceiros(page);
+  const colar = (campo: Locator, texto: string) => campo.evaluate((el, t) => {
+    const dados = new DataTransfer();
+    dados.setData("text", t);
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dados, bubbles: true, cancelable: true }));
+  }, texto);
+  const conferir = async (campo: Locator, mostra: (v: string) => string) => {
+    await campo.pressSequentially("1234");
+    await expect(campo).toHaveValue(mostra("12,34"));
+    await colar(campo, "1.234,56");
+    await expect(campo).toHaveValue(mostra("1.234,56"));
+  };
+
+  const principal = await abrirConfiguracoes(page);
+  await principal.getByRole("button", { name: /Nova conta/ }).click();
+  const saldo = page.getByRole("dialog", { name: "Nova conta" }).getByLabel("Saldo inicial");
+  await conferir(saldo, (v) => v);
+  await saldo.fill("");
+  await saldo.pressSequentially("-20000");
+  await expect(saldo).toHaveValue("-200,00");
+
+  await page.goto("/financeiro/lancamentos");
+  await page.getByRole("button", { name: "Novo lançamento" }).first().click();
+  await conferir(page.getByRole("dialog", { name: "Novo lançamento" }).getByLabel("Valor", { exact: true }), (v) => v);
+});

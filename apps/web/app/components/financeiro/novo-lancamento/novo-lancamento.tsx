@@ -28,7 +28,7 @@ import {
 } from "../../../lib/novo-lancamento";
 import { CampoDeSelecao, CampoDeTexto, estilosDoModal as m, ModalPadrao } from "../../clientes/base/modal-padrao";
 import { CampoDeData } from "../../ui/campo-de-data";
-import { maskCurrencyTyping } from "../../ui/currency-value";
+import { EntradaDeDinheiro } from "../entrada-de-dinheiro";
 import { Select, SelectContent, SelectItem } from "../../ui/shadcn/select";
 import styles from "./novo-lancamento.module.css";
 import { NovoLancamentoDoExtrato, type DadosDoExtrato } from "./novo-lancamento-do-extrato";
@@ -283,8 +283,8 @@ function NovoLancamentoComum({ opcoes, usuario, permissao = { gerente: false, re
           <label htmlFor={`${id}-valor`}>Valor</label>
           <div className={`${styles.valor} ${m.caixa}`} data-erro={e("valor") ? "true" : undefined}>
             <span aria-hidden="true">R$</span>
-            <input id={`${id}-valor`} type="text" inputMode="numeric" autoComplete="off" placeholder="0,00" value={campos.valor} aria-invalid={e("valor") ? true : undefined} disabled={valorTravado || enviando}
-              onChange={(ev) => mudar({ valor: maskCurrencyTyping(ev.target.value, campos.valor, false, 14).text })} />
+            <EntradaDeDinheiro id={`${id}-valor`} placeholder="0,00" valor={campos.valor} aria-invalid={e("valor") ? true : undefined} disabled={valorTravado || enviando}
+              aoMudar={(valor) => mudar({ valor })} />
           </div>
           {e("valor") ? <span className={m.erro} role="alert">{e("valor")}</span> : null}
         </div>

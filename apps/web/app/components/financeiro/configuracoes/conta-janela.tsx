@@ -4,10 +4,11 @@ import type { CompanyKey, ContaCorrente } from "@plugga/shared";
 import { Banknote, Check, FileText, Pencil, Plus } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 
-import { camposDaConta, corpoDaConta, saldoDigitado, saldoParaDigitar, type CamposDaConta, type ErrosDe } from "../../../lib/cadastros-do-financeiro";
+import { camposDaConta, corpoDaConta, type CamposDaConta, type ErrosDe } from "../../../lib/cadastros-do-financeiro";
 import { enviar } from "../../../lib/clientes";
 import { hojeEmManaus, ROTULO_DA_EMPRESA } from "../../../lib/compras";
 import { CampoDeTexto, estilosDoModal as m, ModalPadrao } from "../../clientes/base/modal-padrao";
+import { EntradaDeDinheiro } from "../entrada-de-dinheiro";
 import estilos from "./configuracoes.module.css";
 import { CampoDeBanco, CartoesDeEmpresa, Chave, Icone, ICONE_DA_EMPRESA, Travado } from "./pecas";
 
@@ -61,9 +62,8 @@ export function ContaJanela({ conta, empresa, aoFechar, aoSalvar }: {
       <label htmlFor={`${id}-saldo`}>Saldo inicial</label>
       <div className={`${m.caixa} ${estilos.caixaDoSaldo}`} data-erro={erros.saldoInicial ? "true" : undefined}>
         <span>R$</span>
-        <input id={`${id}-saldo`} inputMode="decimal" placeholder="0,00" maxLength={20} autoComplete="off" value={campos.saldoInicial} aria-invalid={erros.saldoInicial ? true : undefined}
-          onChange={(e) => mudar({ saldoInicial: e.target.value.replace(/[^\d.,\-−]/g, "") })}
-          onBlur={() => { const v = saldoDigitado(campos.saldoInicial); if (v) mudar({ saldoInicial: saldoParaDigitar(v) }); }} />
+        <EntradaDeDinheiro id={`${id}-saldo`} permitirNegativo placeholder="0,00" valor={campos.saldoInicial} aria-invalid={erros.saldoInicial ? true : undefined}
+          aoMudar={(saldoInicial) => mudar({ saldoInicial })} onBlur={() => { if (campos.saldoInicial === "-") mudar({ saldoInicial: "" }); }} />
       </div>
       {erros.saldoInicial ? <span className={m.erro} role="alert">{erros.saldoInicial}</span> : null}
     </div>

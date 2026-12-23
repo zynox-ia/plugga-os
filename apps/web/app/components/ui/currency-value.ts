@@ -65,6 +65,11 @@ export function parseCurrencyPaste(pasted: string, allowNegative = false, maxDig
   return fromDigits(`${whole}${cents}`.replace(/^0+(?=\d)/, ""), negative);
 }
 
+/** O colado que diz os centavos ("1.234,56", "1234.5"): troca o valor do campo de centavos. Sem eles, `undefined` e valem os algarismos. */
+export function parsePasteWithCents(pasted: string, allowNegative = false, maxDigits = MAX_CURRENCY_DIGITS): MaskedCurrency | undefined {
+  return /(,\d{0,2}|\.\d{1,2})$/.test(pasted.trim()) ? parseCurrencyPaste(pasted, allowNegative, maxDigits) : undefined;
+}
+
 /**
  * Uma alteração do campo, lida pelo jeito que o texto entrou (`inputType` e `data` do evento de entrada).
  * Um algarismo digitado segue pelos centavos; um bloco de texto (colar, arrastar, autofill, sugestão do
