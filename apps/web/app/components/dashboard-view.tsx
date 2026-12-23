@@ -89,7 +89,7 @@ function HeroVisualBox({
     : `M 14 0 H ${size.w - 14} A 14 14 0 0 1 ${size.w} 14 V ${size.h - 14} A 14 14 0 0 1 ${size.w - 14} ${size.h} H 14 A 14 14 0 0 1 0 ${size.h - 14} V 14 A 14 14 0 0 1 14 0 Z`;
 
   return (
-    <div ref={ref} className={styles.heroVisual}>
+    <div ref={ref} className={styles.heroVisual} data-recorte={useNotch ? "true" : undefined}>
       <svg
         className={styles.heroVisualBg}
         viewBox={`0 0 ${size.w} ${size.h}`}
