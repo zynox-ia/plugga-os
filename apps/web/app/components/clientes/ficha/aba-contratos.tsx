@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Clock, Download, FileText, MailCheck, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, Clock, FileText, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { deleteContract } from "../../../lib/commercial-client";
@@ -137,7 +137,6 @@ export function AbaContratos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
               <div className={estilos.detalheSituacao}>
                 <Selo status={selecionado.status} />
                 <div className={estilos.detalheAcoes}>
-                  <button type="button" className={estilos.botaoDeIcone} aria-label="Baixar contrato"><Download size={16} {...ICONE} /></button>
                   {pode.excluir ? <button type="button" className={estilos.botaoDeIcone} data-perigo="true" aria-label="Excluir contrato" onClick={() => setExcluindo(selecionado)}><Trash2 size={16} {...ICONE} /></button> : null}
                 </div>
               </div>
@@ -164,11 +163,6 @@ export function AbaContratos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
                   <small>{assinado ? `PDF assinado · ${dataOuTraco(selecionado.signedAt)}` : `Enviado pelo Autentic · ${dataOuTraco(selecionado.enviadoEm)}`}</small>
                 </div>
               </div>
-              {assinado ? (
-                <button type="button" className={estilos.botaoDoDocumento}><Download size={14} {...ICONE} />Baixar PDF</button>
-              ) : selecionado.status === "aguardando_assinatura" ? (
-                <button type="button" className={estilos.botaoDoDocumento} data-tamanho="alto"><MailCheck size={14} {...ICONE} />Reenviar lembrete</button>
-              ) : null}
             </div>
           </section>
         </>
