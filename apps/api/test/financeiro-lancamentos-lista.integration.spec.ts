@@ -162,6 +162,7 @@ describe.skipIf(!HABILITADO)("financeiro: a lista de Lançamentos (02A a 02Q) no
       await tx.anexoDeLancamento.deleteMany({ where: lancamentos });
       await tx.historicoDeLancamento.deleteMany({ where: lancamentos });
       await tx.ucDeLancamento.deleteMany({ where: lancamentos });
+      await tx.baixaDoLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: marca } } } });
       await tx.lancamento.deleteMany({ where: { descricao: { startsWith: marca } } });
       await tx.transferencia.deleteMany({ where: { descricao: { startsWith: marca } } });
       await tx.obra.deleteMany({ where: { nome: { startsWith: marca } } });

@@ -46,10 +46,14 @@ describe("situação das linhas", () => {
     expect(situacaoDaSaida({ canceladoEm: null, pagoEm: null })).toBe("a_pagar");
   });
 
-  it("a entrada recebida vale o recebido (ou o valor, sem recebido); a em aberto, o valor", () => {
-    expect(valorDaEntrada({ valor: d("500.00"), valorRecebido: d("320.50"), recebidoEm: dia }).toFixed(2)).toBe("320.50");
-    expect(valorDaEntrada({ valor: d("500.00"), valorRecebido: null, recebidoEm: dia }).toFixed(2)).toBe("500.00");
-    expect(valorDaEntrada({ valor: d("500.00"), valorRecebido: null, recebidoEm: null }).toFixed(2)).toBe("500.00");
+  it("a entrada recebida vale o recebido (ou o valor, sem recebido); a em aberto, o saldo; a cancelada, o valor", () => {
+    const entrada = (extra: Partial<Parameters<typeof valorDaEntrada>[0]>) =>
+      valorDaEntrada({ valor: d("500.00"), valorRecebido: null, recebidoEm: null, canceladoEm: null, saldoEmAberto: d("0.00"), ...extra }).toFixed(2);
+    expect(entrada({ valorRecebido: d("320.50"), recebidoEm: dia })).toBe("320.50");
+    expect(entrada({ recebidoEm: dia })).toBe("500.00");
+    expect(entrada({ saldoEmAberto: d("500.00") })).toBe("500.00");
+    expect(entrada({ valorRecebido: d("320.50"), saldoEmAberto: d("179.50") })).toBe("179.50");
+    expect(entrada({ canceladoEm: dia })).toBe("500.00");
   });
 
   it("a origem da saída é o pedido (PC-0007) ou avulsa", () => {

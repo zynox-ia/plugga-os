@@ -425,6 +425,9 @@ function desenharLado(c: Ctx, p: PaginaDoLado, rodape: string, numero: number, t
   pontoELegenda(c, M + 18, topo + 74, w3, cores[0] ?? VERDE, entradas ? "Recebido" : "Pago", p.realizado);
   pontoELegenda(c, M + 18 + w3, topo + 74, w3, cores[3] ?? VERDES[3]!, "A vencer", p.aVencer);
   pontoELegenda(c, M + 18 + 2 * w3, topo + 74, w3, VENCIDO, "Vencido", p.vencido);
+  // O desconto e o imposto retido, em linha própria, só quando há: ficam fora do total.
+  const fora = [["Desconto", p.desconto], ["Imposto retido", p.impostoRetido]].filter(([, v]) => v !== undefined && valor(v) > 0).map(([nome, v]) => `${nome}: ${reais(v!)}`);
+  if (fora.length > 0) t(c, `${fora.join(" · ")} (fora do total)`, M + 18, topo + 98, wt, { tamanho: 7, cor: APAGADO });
 
   // -- o gráfico: por semana (entradas) ou o meio círculo (saídas)
   const xg = emPe ? M : M + meia + lacuna;

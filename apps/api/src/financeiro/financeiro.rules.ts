@@ -10,6 +10,8 @@ import {
   type CobrancasDoCliente,
   type ColunaDoQuadroDeLancamentos,
   type ColunaDoQuadroFinanceiro,
+  type DiferencaDaCorrecao,
+  type DiferencaDoRecebimento,
   type EtapaDeLancamento,
   type FormaDoLancamento,
   type NomeDaAcaoDoLancamento,
@@ -80,6 +82,8 @@ export type EstadoDoLancamento = {
   etapa: EtapaDeLancamento;
   canceladoEm: Date | null;
   vencimento: Date;
+  /** Quantas baixas a cobrança tem: ativas, registradas (com as estornadas) e as que ainda se estornam. Sem ela, nenhuma. */
+  contagemDeBaixas?: { ativas: number; registradas: number; estornaveis: number };
 };
 
 export const estaLiquidado = (etapa: EtapaDeLancamento): boolean => etapasLiquidadas.includes(etapa);
@@ -106,14 +110,13 @@ export function prazoDoLancamento(l: EstadoDoLancamento, agora: Date): Prazo | n
 
 /**
  * Cobranças do cliente em aberto (já sem as liquidadas e as canceladas, que o banco filtra) e, entre
- * elas, as vencidas: vencimento antes do dia de hoje em Manaus. Soma em centavos para não acumular
- * erro de ponto flutuante; o valor volta com 2 casas.
+ * elas, as vencidas: vencimento antes do dia de hoje em Manaus. O `valor` de cada uma é o saldo; soma em
+ * centavos inteiros, e volta com 2 casas.
  */
 export function resumirCobrancasDoCliente(linhas: Array<{ valor: string; vencimento: Date }>, agora: Date): CobrancasDoCliente {
   const hoje = inicioDoDiaEmManaus(diaEmManaus(agora)).getTime();
-  const centavos = (valor: string) => Math.round(Number(valor) * 100);
   const vencidas = linhas.filter((l) => l.vencimento.getTime() < hoje);
-  const total = (itens: Array<{ valor: string }>) => (itens.reduce((soma, l) => soma + centavos(l.valor), 0) / 100).toFixed(2);
+  const total = (itens: Array<{ valor: string }>) => deCentavos(itens.reduce((soma, l) => soma + emCentavos(l.valor), 0));
   return {
     emAberto: { valor: total(linhas), quantidade: linhas.length },
     vencidas: { valor: total(vencidas), quantidade: vencidas.length },
@@ -200,7 +203,9 @@ export type Plano =
   | { tipo: "registrar_envio"; etapa: "enviada"; canal: string }
   | { tipo: "registrar_cobranca"; canal: string; nota: string | null }
   | { tipo: "registrar_pagamento"; etapa: "paga"; forma: FormaDoLancamento; contaCorrenteId: string; pagoEm: string }
-  | { tipo: "registrar_recebimento"; etapa: "recebida"; contaCorrenteId: string; recebidoEm: string; valor: string };
+  | { tipo: "registrar_recebimento"; contaCorrenteId: string; recebidoEm: string; valor: string; diferenca?: DiferencaDoRecebimento; saldoEsperado?: string }
+  | { tipo: "corrigir_recebimento"; valor: string; motivo: string; baixaId?: string; diferenca?: DiferencaDaCorrecao }
+  | { tipo: "estornar_baixa"; baixaId: string; motivo: string };
 
 const conflito = (mensagem: string, campo?: string): Recusa => ({ codigo: "CONFLITO_ESTADO", mensagem, ...(campo ? { campo } : {}) });
 const soEntrada = (l: EstadoDoLancamento) => (l.tipo === "entrada" ? null : conflito("Só a cobrança tem esta etapa."));
@@ -223,6 +228,7 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
       // Recusar é da despesa: faz o mesmo que cancelá-la, mas o motivo é obrigatório (travado aqui e no contrato; a janela "Recusar despesa" o pede).
       if (acao.acao === "recusar" && l.tipo !== "saida") return conflito("Só conta a pagar se recusa.");
       if (estaLiquidado(l.etapa)) return conflito(l.tipo === "saida" ? "Conta já paga não se cancela." : "Cobrança já recebida não se cancela.");
+      if ((l.contagemDeBaixas?.ativas ?? 0) > 0) return conflito("Esta cobrança já recebeu uma parte: estorne o recebimento antes de cancelar.");
       const motivo = acao.motivo?.trim();
       if (acao.acao === "recusar" && !motivo) return { codigo: "REQUISICAO_INVALIDA", mensagem: "Informe o motivo da recusa.", campo: "motivo" };
       // No cancelar o motivo é opcional nos dois tipos: o banco acopla cancelamento e motivo, e sem ele vale o texto padrão (cancelar a
@@ -233,6 +239,16 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
       // O liquidado e ainda não conciliado se corrige (o "Valor diferente" da Conciliação: juros,
       // multa ou desconto). Depois de conciliado, o par com o extrato vem antes: desfaz primeiro.
       if (l.etapa === "conciliada") return conflito("Depois de conciliado, o valor não se corrige: desfaça a conciliação primeiro.");
+      // Na cobrança recebida (ou com o recebimento escolhido) corrige-se o que entrou; o que a diferença é, a regra das baixas decide.
+      if (l.tipo === "entrada" && (acao.baixaId !== undefined || l.etapa === "recebida")) {
+        return {
+          tipo: "corrigir_recebimento", valor: acao.valor, motivo: acao.motivo,
+          ...(acao.baixaId === undefined ? {} : { baixaId: acao.baixaId }), ...(acao.diferenca === undefined ? {} : { diferenca: acao.diferenca }),
+        };
+      }
+      if (acao.baixaId !== undefined || acao.diferenca !== undefined) {
+        return { codigo: "REQUISICAO_INVALIDA", mensagem: "A diferença só existe na correção de um recebimento.", campo: "diferenca" };
+      }
       // Decisão (a) do Coordenador: depois do boleto, o boleto com o valor antigo não
       // serve; corrigir exige anexar o boleto novo antes (o antigo fica substituído).
       if (l.tipo === "entrada" && (l.etapa === "boleto_gerado" || l.etapa === "enviada") && !anexos.boletoNovo) {
@@ -259,23 +275,33 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
       if (!anexos.comprovante) return conflito("Anexe o comprovante antes de pagar.", "comprovante");
       return { tipo: "registrar_pagamento", etapa: "paga", forma: acao.forma, contaCorrenteId: acao.contaCorrenteId, pagoEm: acao.pagoEm };
     case "registrar_recebimento":
-      return soEntrada(l) ?? etapaExigida(l, ["boleto_gerado", "enviada"], "A cobrança recebe-se depois do boleto.")
+      // A que já teve baixa (nasceu recebida em parte, ou foi reaberta por um estorno) recebe em qualquer etapa em aberto.
+      if (l.tipo === "entrada" && estaLiquidado(l.etapa)) return conflito("A cobrança já foi recebida.");
+      return soEntrada(l) ?? ((l.contagemDeBaixas?.registradas ?? 0) > 0 ? null : etapaExigida(l, ["boleto_gerado", "enviada"], "A cobrança recebe-se depois do boleto."))
         ?? (acao.recebidoEm > hoje
           ? { codigo: "REQUISICAO_INVALIDA", mensagem: "O dia do recebimento não pode ser futuro.", campo: "recebidoEm" }
-          : { tipo: "registrar_recebimento", etapa: "recebida", contaCorrenteId: acao.contaCorrenteId, recebidoEm: acao.recebidoEm, valor: acao.valor });
+          : {
+              tipo: "registrar_recebimento", contaCorrenteId: acao.contaCorrenteId, recebidoEm: acao.recebidoEm, valor: acao.valor,
+              ...(acao.diferenca === undefined ? {} : { diferenca: acao.diferenca }), ...(acao.saldoEsperado === undefined ? {} : { saldoEsperado: acao.saldoEsperado }),
+            });
+    case "estornar_baixa":
+      return soEntrada(l) ?? ((l.contagemDeBaixas?.estornaveis ?? 0) > 0
+        ? { tipo: "estornar_baixa", baixaId: acao.baixaId, motivo: acao.motivo }
+        : conflito((l.contagemDeBaixas?.ativas ?? 0) > 0 ? "O recebimento está conciliado com o extrato: desfaça a conciliação primeiro." : "Esta cobrança não tem recebimento a estornar."));
   }
 }
 
 /**
  * Acesso por ação. Aprovar é da Gerente do Financeiro (F2). Cancelar ou corrigir o
  * valor da saída já aprovada também, porque mexe numa aprovação dela; corrigir o valor
- * do que já foi pago ou recebido também, nos dois tipos. O resto basta alcançar o tipo
+ * do que já foi pago ou recebido também, nos dois tipos, e estornar uma baixa. O resto basta alcançar o tipo
  * (pagar e receber são de qualquer membro).
  */
 export function podeExecutar(papel: PapelNoFinanceiro, l: Pick<EstadoDoLancamento, "tipo" | "etapa">, acao: NomeDaAcaoDoLancamento): boolean {
   if (!operaTipo(papel, l.tipo)) return false;
   switch (acao) {
     case "aprovar":
+    case "estornar_baixa":
       return papel.gerente;
     case "cancelar":
     case "recusar":
@@ -300,6 +326,7 @@ function exemploDe(acao: NomeDaAcaoDoLancamento, agora: Date): AcaoDoLancamento 
     case "registrar_cobranca": return { acao, canal: "x", nota: null };
     case "registrar_pagamento": return { acao, forma: "pix", contaCorrenteId: id, pagoEm: ontem };
     case "registrar_recebimento": return { acao, contaCorrenteId: id, recebidoEm: ontem, valor: "1.00" };
+    case "estornar_baixa": return { acao, baixaId: id, motivo: "x" };
     default: return { acao } as AcaoDoLancamento;
   }
 }

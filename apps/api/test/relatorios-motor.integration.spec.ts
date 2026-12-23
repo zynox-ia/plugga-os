@@ -98,7 +98,7 @@ describe.skipIf(!HABILITADO)("motor dos relatórios no Postgres", () => {
       tipo: "entrada", companyId: d.empresa ?? "plugga", clientId: d.cliente, categoriaId: d.categoria, contaCorrenteId: d.conta, obraId: d.obra ?? null,
       descricao: `${marca} entrada ${d.competencia} ${d.cliente.slice(0, 4)}`, valor: new Prisma.Decimal(d.valor), vencimento: diaDeManaus(d.venc), competencia: d.competencia, origem: "cobranca_manual",
       ...(d.recebido
-        ? { etapa: "recebida" as const, recebidoEm: diaDeManaus(d.recebido.dia), recebimentoRegistradoEm: AGORA, valorRecebido: new Prisma.Decimal(d.recebido.valor) }
+        ? { etapa: "recebida" as const, recebidoEm: diaDeManaus(d.recebido.dia), recebimentoRegistradoEm: AGORA, valorRecebido: new Prisma.Decimal(d.recebido.valor), recebidoAMenorLegado: Number(d.recebido.valor) < Number(d.valor) }
         : { etapa: "gerada" as const }),
     },
     select: { id: true },
@@ -229,6 +229,7 @@ describe.skipIf(!HABILITADO)("motor dos relatórios no Postgres", () => {
       const contas = [ids.contaP, ids.contaP2, ids.contaW, ids.contaSem];
       const lancamentos = { OR: [{ descricao: { startsWith: marca } }, { contaCorrenteId: { in: contas } }] };
       await tx.historicoDeLancamento.deleteMany({ where: { lancamento: lancamentos } });
+      await tx.baixaDoLancamento.deleteMany({ where: { lancamento: lancamentos } });
       await tx.lancamento.deleteMany({ where: lancamentos });
       await tx.transferencia.deleteMany({ where: { contaOrigemId: { in: contas } } });
       await tx.obra.deleteMany({ where: { nome: { startsWith: marca } } });
@@ -767,7 +768,7 @@ describe.skipIf(!HABILITADO)("motor dos relatórios no Postgres", () => {
   it("a leitura é só por funções: nenhuma política das tabelas-base cita a tela, e as funções são DEFINER, de SQL estático, com search_path fixo e sem EXECUTE para PUBLIC", async () => {
     const [politicas] = await prisma.$queryRaw<{ n: number }[]>`
       SELECT count(*)::int AS n FROM pg_policies
-       WHERE schemaname = 'public' AND tablename IN ('lancamentos', 'categorias_financeiras', 'fornecedores', 'clients', 'obras', 'contas_correntes')
+       WHERE schemaname = 'public' AND tablename IN ('lancamentos', 'baixas_do_lancamento', 'categorias_financeiras', 'fornecedores', 'clients', 'obras', 'contas_correntes')
          AND (coalesce(qual, '') || coalesce(with_check, '')) LIKE '%financeiro.relatorios%'`;
     expect(politicas?.n).toBe(0);
     const formas = await prisma.$queryRaw<{ nome: string; definer: boolean; fixo: boolean; estatica: boolean; publico: boolean; runtime: boolean; confereATela: boolean }[]>`
@@ -780,6 +781,9 @@ describe.skipIf(!HABILITADO)("motor dos relatórios no Postgres", () => {
         FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang
        WHERE p.pronamespace = 'plugga_security'::regnamespace AND p.proname LIKE 'relatorio\\_%'
        ORDER BY p.proname`;
+    // As parcelas são internas, embutidas nas três leituras (que conferem a tela, rodam com o dono e fixam o search_path): a aplicação não as executa.
+    const parcelas = formas.splice(formas.findIndex((f) => f.nome === "relatorio_parcelas"), 1)[0];
+    expect(parcelas).toMatchObject({ nome: "relatorio_parcelas", definer: false, estatica: true, publico: false, runtime: false });
     expect(formas.map((f) => f.nome)).toEqual(["relatorio_exportacao", "relatorio_lancamentos", "relatorio_opcoes", "relatorio_opcoes_por_ids", "relatorio_plano", "relatorio_resultado"]);
     for (const f of formas) expect(f, f.nome).toMatchObject({ definer: true, fixo: true, estatica: true, publico: false, runtime: true, confereATela: true });
   }, PRAZO_MS);

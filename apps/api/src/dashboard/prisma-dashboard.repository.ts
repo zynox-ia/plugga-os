@@ -23,21 +23,21 @@ export type OrdemConcluida = { abertaEm: Date; concluidaEm: Date; prazo: Date; r
 export class PrismaDashboardRepository {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
-  /** Recebido por mês ("aaaa-mm") desde `desde`, e o que ainda vence em aberto de hoje até `ate`. */
+  /** Recebido por mês ("aaaa-mm") desde `desde`, cada recebimento no mês dele, e o saldo que ainda vence de hoje até `ate`. */
   async faturamento(desde: string, hoje: string, ate: string): Promise<{ porMes: Map<string, Prisma.Decimal>; previsto: Prisma.Decimal }> {
     return this.prisma.comContexto(async (tx) => {
       const linhas = await tx.$queryRaw<{ mes: string; valor: Prisma.Decimal }[]>`
-        SELECT to_char(liquidado_em AT TIME ZONE 'America/Manaus', 'YYYY-MM') AS mes,
-               sum(coalesce(valor_recebido, valor)) AS valor
-          FROM lancamentos
-         WHERE tipo::text = 'entrada' AND cancelado_em IS NULL AND origem::text <> 'transferencia'
-           AND liquidado_em >= ${inicioDoDiaEmManaus(desde)}
+        SELECT to_char(b.dia AT TIME ZONE 'America/Manaus', 'YYYY-MM') AS mes,
+               sum(b.valor) AS valor
+          FROM baixas_do_lancamento b JOIN lancamentos l ON l.id = b.lancamento_id
+         WHERE b.tipo::text = 'recebimento' AND b.estornada_em IS NULL AND l.origem::text <> 'transferencia'
+           AND b.dia >= ${inicioDoDiaEmManaus(desde)}
          GROUP BY 1`;
       const aberto = await tx.lancamento.aggregate({
         where: { AND: [SEM_TRANSFERENCIA, { tipo: "entrada", canceladoEm: null, etapa: { in: etapasEmAberto }, vencimento: { gte: inicioDoDiaEmManaus(hoje), lte: inicioDoDiaEmManaus(ate) } }] },
-        _sum: { valor: true },
+        _sum: { saldoEmAberto: true },
       });
-      return { porMes: new Map(linhas.map((l) => [l.mes, new Prisma.Decimal(l.valor)])), previsto: aberto._sum.valor ?? ZERO };
+      return { porMes: new Map(linhas.map((l) => [l.mes, new Prisma.Decimal(l.valor)])), previsto: aberto._sum.saldoEmAberto ?? ZERO };
     });
   }
 

@@ -282,6 +282,9 @@ model User {
   omieEnviosCriados              OmieEnvio[]                 @relation("OmieEnvioCriadoPor")
   extratosImportados             ExtratoBancario[]           @relation("ExtratoImportadoPor")
   movimentosConciliados          MovimentoDoExtrato[]        @relation("MovimentoConciliadoPor")
+  baixasRegistradas              BaixaDoLancamento[]         @relation("BaixaRegistradaPor")
+  baixasConciliadas              BaixaDoLancamento[]         @relation("BaixaConciliadaPor")
+  baixasEstornadas               BaixaDoLancamento[]         @relation("BaixaEstornadaPor")
   lancamentosCriados             Lancamento[]                @relation("LancamentoCriadoPor")
   lancamentosAprovados           Lancamento[]                @relation("LancamentoAprovadoPor")
   lancamentosSobResponsabilidade Lancamento[]                @relation("LancamentoResponsavel")
@@ -3077,6 +3080,7 @@ model ContaCorrente {
   /// O vínculo com o OMIE, do conector.
   omie        OmieContaCorrente?
   extratos    ExtratoBancario[]
+  baixas              BaixaDoLancamento[]
   movimentosDoExtrato MovimentoDoExtrato[]
   transferenciasDeOrigem  Transferencia[] @relation("TransferenciaOrigem")
   transferenciasDeDestino Transferencia[] @relation("TransferenciaDestino")
@@ -3136,15 +3140,18 @@ model MovimentoDoExtrato {
   /// "pendente", "conciliado" ou "marcado" (CHECK no banco).
   estado          String   @default("pendente")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  /// O lançamento do par (C3); a chave composta no banco garante a mesma conta.
-  lancamentoId    String?   @unique @map("lancamento_id") @db.Uuid
+  /// O lançamento do par (C3); a chave composta no banco garante a mesma conta. Na saída o par é único (índice parcial no SQL).
+  lancamentoId    String?   @map("lancamento_id") @db.Uuid
+  /// Na entrada, o recebimento conciliado: uma cobrança pode ter várias linhas do extrato, uma por baixa.
+  baixaId         String?   @unique @map("baixa_id") @db.Uuid
   conciliadoEm    DateTime? @map("conciliado_em") @db.Timestamptz(6)
   conciliadoPorId String?   @map("conciliado_por_id") @db.Uuid
 
   company       Company         @relation(fields: [companyId], references: [id], onDelete: Restrict)
   contaCorrente ContaCorrente   @relation(fields: [contaCorrenteId], references: [id], onDelete: Restrict)
   extrato       ExtratoBancario @relation(fields: [extratoId], references: [id], onDelete: Restrict)
-  lancamento    Lancamento?     @relation("ParDaConciliacao", fields: [lancamentoId], references: [id], onDelete: Restrict)
+  lancamento    Lancamento?     @relation("ParDaConciliacao", fields: [lancamentoId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  baixa         BaixaDoLancamento? @relation(fields: [baixaId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   /// Os lançamentos criados a partir desta linha na Conciliação (um vivo por linha: índice parcial no SQL).
   lancamentosCriados Lancamento[] @relation("LancamentoDaLinhaDoExtrato")
   conciliadoPor User?           @relation("MovimentoConciliadoPor", fields: [conciliadoPorId], references: [id], onDelete: SetNull)
@@ -3153,6 +3160,7 @@ model MovimentoDoExtrato {
   @@index([contaCorrenteId, dia])
   @@index([extratoId])
   @@index([companyId])
+  @@index([lancamentoId])
   @@map("movimentos_do_extrato")
 }
 
@@ -3255,9 +3263,18 @@ model Lancamento {
   pagoEm                     DateTime?                @map("pago_em") @db.Timestamptz(6)
   pagamentoRegistradoEm      DateTime?                @map("pagamento_registrado_em") @db.Timestamptz(6)
   pagamentoRegistradoPorId   String?                  @map("pagamento_registrado_por_id") @db.Uuid
-  /// Dia do recebimento (início do dia de Manaus).
+  /// O dia do último recebimento (início do dia de Manaus); só existe quando a cobrança quita.
   recebidoEm                 DateTime?                @map("recebido_em") @db.Timestamptz(6)
+  /// A soma dos recebimentos não estornados (`baixas`), também na cobrança recebida em parte.
   valorRecebido              Decimal?                 @map("valor_recebido") @db.Decimal(14, 2)
+  /// A soma dos descontos e impostos retidos não estornados.
+  valorAbatido               Decimal                  @default(0) @map("valor_abatido") @db.Decimal(14, 2)
+  /// Recebida a menor antes das baixas (migration 20261223020000), sem tipo nem motivo da diferença.
+  recebidoAMenorLegado       Boolean                  @default(false) @map("recebido_a_menor_legado")
+  /// Coluna GERADA: o que falta pagar ou receber; zero no liquidado e no cancelado. Só leitura.
+  saldoEmAberto              Decimal                  @default(dbgenerated("0")) @map("saldo_em_aberto") @db.Decimal(14, 2)
+  /// Coluna GERADA: o saldo do que está em aberto, o recebido do que quitou, o valor da paga e da cancelada. Só leitura.
+  valorVigente               Decimal                  @default(dbgenerated("0")) @map("valor_vigente") @db.Decimal(14, 2)
   recebimentoRegistradoEm    DateTime?                @map("recebimento_registrado_em") @db.Timestamptz(6)
   recebimentoRegistradoPorId String?                  @map("recebimento_registrado_por_id") @db.Uuid
   /// Coluna GERADA no banco (GENERATED ALWAYS AS COALESCE(pago_em, recebido_em) STORED, a
@@ -3306,8 +3323,10 @@ model Lancamento {
   omieEnvios              OmieEnvio[]
   /// O estado no OMIE, do conector; sem linha, `nao_enviado`.
   omie                    OmieLancamento?
-  /// A linha do extrato bancário conciliada com o lançamento (PLU-339).
-  movimentoDoExtrato      MovimentoDoExtrato? @relation("ParDaConciliacao")
+  /// As linhas do extrato bancário conciliadas com o lançamento (PLU-339): uma na saída, uma por recebimento na entrada.
+  movimentosDoExtrato     MovimentoDoExtrato[] @relation("ParDaConciliacao")
+  /// Os recebimentos, descontos e impostos retidos da cobrança.
+  baixas                  BaixaDoLancamento[]
   /// A linha do extrato de que o lançamento nasceu na Conciliação (criação guiada, tarifa ou a
   /// perna da transferência), conciliada ou não; gravada uma vez, não muda (gatilho).
   movimentoDeOrigemId     String?             @map("movimento_de_origem_id") @db.Uuid
@@ -3325,6 +3344,57 @@ model Lancamento {
   @@index([clientId])
   @@index([responsavelId])
   @@map("lancamentos")
+}
+
+enum FinanceiroTipoBaixa {
+  recebimento
+  desconto
+  imposto_retido
+
+  @@map("financeiro_tipo_baixa")
+}
+
+/// Uma baixa da cobrança: um recebimento (dia e conta), um desconto ou um imposto retido (com o motivo). Não muda nem se apaga:
+/// a errada é estornada, com motivo. No SQL: só cobrança tem baixa (chave composta com o tipo), a conta é da mesma empresa, a
+/// conciliada não se estorna, e no fim da transação a cobrança fecha com as baixas (gatilho).
+model BaixaDoLancamento {
+  id                 String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  lancamentoId       String                   @map("lancamento_id") @db.Uuid
+  companyId          String                   @map("company_id")
+  lancamentoTipo     FinanceiroTipoLancamento @default(entrada) @map("lancamento_tipo")
+  tipo               FinanceiroTipoBaixa
+  valor              Decimal                  @db.Decimal(14, 2)
+  /// O início do dia de Manaus.
+  dia                DateTime                 @db.Timestamptz(6)
+  contaCorrenteId    String?                  @map("conta_corrente_id") @db.Uuid
+  motivo             String?
+  /// O recebimento em que o desconto ou o imposto retido foi registrado: estornado ele, a diferença vai junto.
+  recebimentoId      String?                  @map("recebimento_id") @db.Uuid
+  /// O recebimento corrigido que este substitui.
+  corrigeId          String?                  @map("corrige_id") @db.Uuid
+  conciliacaoMarcada Boolean                  @default(false) @map("conciliacao_marcada")
+  conciliadaEm       DateTime?                @map("conciliada_em") @db.Timestamptz(6)
+  conciliadaPorId    String?                  @map("conciliada_por_id") @db.Uuid
+  registradaEm       DateTime                 @default(now()) @map("registrada_em") @db.Timestamptz(6)
+  registradaPorId    String?                  @map("registrada_por_id") @db.Uuid
+  estornadaEm        DateTime?                @map("estornada_em") @db.Timestamptz(6)
+  estornadaPorId     String?                  @map("estornada_por_id") @db.Uuid
+  estornoMotivo      String?                  @map("estorno_motivo")
+
+  lancamento         Lancamento          @relation(fields: [lancamentoId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  contaCorrente      ContaCorrente?      @relation(fields: [contaCorrenteId], references: [id], onDelete: Restrict)
+  recebimento        BaixaDoLancamento?  @relation("DiferencaDoRecebimento", fields: [recebimentoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  diferencas         BaixaDoLancamento[] @relation("DiferencaDoRecebimento")
+  corrige            BaixaDoLancamento?  @relation("CorrecaoDoRecebimento", fields: [corrigeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  correcoes          BaixaDoLancamento[] @relation("CorrecaoDoRecebimento")
+  conciliadaPor      User?               @relation("BaixaConciliadaPor", fields: [conciliadaPorId], references: [id], onDelete: SetNull)
+  registradaPor      User?               @relation("BaixaRegistradaPor", fields: [registradaPorId], references: [id], onDelete: SetNull)
+  estornadaPor       User?               @relation("BaixaEstornadaPor", fields: [estornadaPorId], references: [id], onDelete: SetNull)
+  movimentoDoExtrato MovimentoDoExtrato?
+
+  @@index([lancamentoId, registradaEm])
+  @@index([dia])
+  @@map("baixas_do_lancamento")
 }
 
 /// O estado do lançamento no OMIE (PLU-342), do conector: derivado dos envios pelo

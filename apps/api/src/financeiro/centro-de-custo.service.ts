@@ -125,6 +125,8 @@ export class CentroDeCustoService {
         recebidaEm: l.recebidoEm ? diaEmManaus(l.recebidoEm) : null,
         situacao: situacaoDaEntrada(l),
         valor: valorDaEntrada(l).toFixed(2),
+        recebido: (l.valorRecebido ?? new Prisma.Decimal(0)).toFixed(2),
+        abatido: l.valorAbatido.toFixed(2),
         observacao: l.observacao,
       }));
 

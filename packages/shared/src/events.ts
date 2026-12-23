@@ -170,6 +170,7 @@ export const catalogoEventos = {
   "financeiro.lancamento.cobranca_registrada": evento("Contato de cobrança registrado", "empresa"),
   "financeiro.lancamento.pago": evento("Pagamento da conta registrado", "empresa"),
   "financeiro.lancamento.recebido": evento("Recebimento da cobrança registrado", "empresa"),
+  "financeiro.lancamento.baixa_estornada": evento("Baixa da cobrança estornada", "empresa"),
   "financeiro.anexo.enviado": evento("Anexo do lançamento enviado", "empresa"),
   "financeiro.anexo.substituido": evento("Anexo do lançamento substituído", "empresa"),
   // Notas fiscais (PLU-361). Sem PII: o motivo e o antes e o depois ficam no histórico da nota, não no evento.

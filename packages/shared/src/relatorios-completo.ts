@@ -106,6 +106,9 @@ export const paginaDoLadoSchema = z.object({
   realizado: decimalString,
   aVencer: decimalString,
   vencido: decimalString,
+  /** Só nas Entradas: o desconto e o imposto retido, fora do `total` (ver `ladoDoResultadoSchema`). */
+  desconto: decimalString.optional(),
+  impostoRetido: decimalString.optional(),
   agrupamento: agrupamentoDoRelatorioSchema,
   /** Quantas fatias o lado tem no total (a lista mostra as maiores e "Outros"). */
   quantidadeDePartes: contagem,

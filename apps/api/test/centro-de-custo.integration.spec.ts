@@ -75,7 +75,7 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
   const entradaRecebida = (descricao: string, valor: string, recebido: string, obraId: string, extra: Partial<Prisma.LancamentoUncheckedCreateInput> = {}) =>
     lancar({
       tipo: "entrada", descricao: `${marca} ${descricao}`, valor, obraId, etapa: "recebida", origem: "cobranca_manual", categoriaId: ids.receita, contaCorrenteId: ids.contaPlugga,
-      competencia: "2037-02", recebidoEm: diaDeManaus("2037-03-28"), valorRecebido: recebido, recebimentoRegistradoEm: AGORA, ...extra,
+      competencia: "2037-02", recebidoEm: diaDeManaus("2037-03-28"), valorRecebido: recebido, recebimentoRegistradoEm: AGORA, recebidoAMenorLegado: Number(recebido) < Number(valor), ...extra,
     });
   const entradaAReceber = (descricao: string, valor: string, obraId: string, extra: Partial<Prisma.LancamentoUncheckedCreateInput> = {}) =>
     lancar({ tipo: "entrada", descricao: `${marca} ${descricao}`, valor, obraId, etapa: "gerada", origem: "cobranca_manual", categoriaId: ids.receita, competencia: "2037-03", ...extra });
@@ -233,6 +233,7 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
       await tx.historicoDeNotaFiscal.deleteMany({ where: { notaFiscal: { numero: { startsWith: "98" } , fornecedor: { nome: { startsWith: marca } } } } });
       await tx.notaFiscal.deleteMany({ where: { numero: { startsWith: "98" }, fornecedor: { nome: { startsWith: marca } } } });
       await tx.historicoDeLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: marca } } } });
+      await tx.baixaDoLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: marca } } } });
       await tx.lancamento.deleteMany({ where: { descricao: { startsWith: marca } } });
       await tx.movimentacaoDeEstoque.deleteMany({ where: { itemId: { in: itens } } });
       await tx.pedidoDeCompra.updateMany({ where: { id: { in: pedidos } }, data: { cotacaoSelecionadaId: null } });

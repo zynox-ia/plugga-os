@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { listarLancamentosQuerySchema } from "@plugga/shared";
+import { listarLancamentosQuerySchema, type DiferencaDaCorrecao } from "@plugga/shared";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -87,6 +87,7 @@ describe.skipIf(!HABILITADO)("conciliação: extrato bancário no Postgres", () 
       await tx.extratoBancario.deleteMany({ where: { contaCorrenteId: conta.id } });
       const daMarca = { lancamento: { OR: [{ descricao: { startsWith: marca } }, { contaCorrenteId: { in: [conta.id, ids.outraConta] } }] } };
       await tx.historicoDeLancamento.deleteMany({ where: daMarca });
+      await tx.baixaDoLancamento.deleteMany({ where: daMarca });
       // As tarifas do lote têm a descrição padrão: saem pela conta.
       await tx.lancamento.deleteMany({ where: { OR: [{ descricao: { startsWith: marca } }, { contaCorrenteId: { in: [conta.id, ids.outraConta] } }] } });
       await tx.transferencia.deleteMany({ where: { OR: [{ contaOrigemId: { in: [conta.id, ids.outraConta] } }, { contaDestinoId: { in: [conta.id, ids.outraConta] } }] } });
@@ -482,7 +483,8 @@ describe.skipIf(!HABILITADO)("conciliação: extrato bancário no Postgres", () 
     const financeiro = new PrismaFinanceiroRepository(prisma, new AuditAppender());
     const gerencia = papelNoFinanceiro({ plataforma: "admin", departamentos: [] });
     const membro = papelNoFinanceiro({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.pagar", "financeiro.receber"] }] });
-    const corrigir = (id: string, valor: string, papel = gerencia) => financeiro.executarAcao(id, { acao: "corrigir_valor", valor, motivo: `${marca} juros do banco` }, principal, papel, AGORA);
+    const corrigir = (id: string, valor: string, papel = gerencia, diferenca?: DiferencaDaCorrecao) =>
+      financeiro.executarAcao(id, { acao: "corrigir_valor", valor, motivo: `${marca} juros do banco`, ...(diferenca ? { diferenca } : {}) }, principal, papel, AGORA);
     const saida = await liquidado("saida", "2027-02-03", "100.00");
     // A competência da cobrança do teste de C3 (2026-12) já existe para o cliente: esta é de fevereiro.
     const entrada = (await prisma.lancamento.create({
@@ -497,14 +499,16 @@ describe.skipIf(!HABILITADO)("conciliação: extrato bancário no Postgres", () 
     await expect(corrigir(saida, "103.50", membro)).rejects.toBeInstanceOf(AcessoNegado);
     // Na saída, o valor; na entrada, o recebido (o cobrado fica). O anterior fica na linha do tempo, com o motivo.
     await corrigir(saida, "103.50");
-    await corrigir(entrada, "480.00");
+    // O banco creditou menos que o cobrado: sem dizer a diferença, a correção é recusada.
+    await expect(corrigir(entrada, "480.00")).rejects.toMatchObject({ detalhes: [{ campo: "valor" }] });
+    await corrigir(entrada, "480.00", gerencia, { tipo: "desconto", motivo: "Pontualidade" });
     const [s1, e1] = [await prisma.lancamento.findUniqueOrThrow({ where: { id: saida } }), await prisma.lancamento.findUniqueOrThrow({ where: { id: entrada } })];
     expect([s1.valor.toFixed(2), s1.etapa]).toEqual(["103.50", "paga"]);
     expect([e1.valor.toFixed(2), e1.valorRecebido?.toFixed(2), e1.etapa]).toEqual(["500.00", "480.00", "recebida"]);
     const historicos = await prisma.historicoDeLancamento.findMany({ where: { lancamentoId: { in: [saida, entrada] }, tipo: "valor_corrigido" }, select: { lancamentoId: true, dados: true, texto: true } });
     expect(historicos).toEqual(expect.arrayContaining([
       { lancamentoId: saida, dados: { de: "100.00", para: "103.50" }, texto: `${marca} juros do banco` },
-      { lancamentoId: entrada, dados: { de: "500.00", para: "480.00", campo: "valorRecebido" }, texto: `${marca} juros do banco` },
+      { lancamentoId: entrada, dados: { de: "500.00", para: "480.00", campo: "valorRecebido", diferenca: "desconto" }, texto: `${marca} juros do banco` },
     ]));
     expect((await naSessao(() => repositorio.painel(fevereiro))).resumo).toMatchObject({ valorDiferente: 0, sugeridos: 2 });
 

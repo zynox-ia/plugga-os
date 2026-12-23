@@ -4,7 +4,7 @@ import type { CompanyKey, NaturezaDeCategoria, SituacaoDoRelatorio, TipoDeCatego
 import { companyKeys, LIMITE_DAS_OPCOES_DO_RELATORIO, LIMITE_DOS_LANCAMENTOS_DO_RELATORIO, PRAZO_TOTAL_DO_RESUMO_DA_LISTA_MS } from "@plugga/shared";
 
 import { PrismaService } from "../prisma/prisma.service";
-import type { CategoriaDoCadastro, LancamentoDoMotor, LinhaDoMotor, OpcaoDoMotor, ParametrosDoMotor } from "./relatorios.rules";
+import type { CategoriaDoCadastro, LancamentoDoMotor, LinhaDoMotor, OpcaoDoMotor, ParametrosDoMotor, ParteDoRelatorio } from "./relatorios.rules";
 
 /**
  * A leitura do motor dos Relatórios (PLU-360, R3a). Só SELECT, na transação de quem pede (`comContexto`), e só por
@@ -41,7 +41,7 @@ function argumentos(p: ParametrosDoMotor): Prisma.Sql {
 export async function somasDoMotor(tx: Cliente, p: ParametrosDoMotor): Promise<LinhaDoMotor[]> {
   if (p.vazio || p.lados.length === 0) return [];
   const linhas = await tx.$queryRaw<
-    { lado: TipoDeLancamento; dimId: string | null; dimNome: string | null; dimChave: string | null; catCodigo: string | null; catNome: string | null; catGrupoNome: string | null; catNatureza: NaturezaDeCategoria | null;
+    { lado: ParteDoRelatorio; dimId: string | null; dimNome: string | null; dimChave: string | null; catCodigo: string | null; catNome: string | null; catGrupoNome: string | null; catNatureza: NaturezaDeCategoria | null;
       total: Prisma.Decimal; realizado: Prisma.Decimal; quantidade: number }[]
   >`
     SELECT lado, dim_id AS "dimId", dim_nome AS "dimNome", dim_chave AS "dimChave", cat_codigo AS "catCodigo", cat_nome AS "catNome", cat_grupo_nome AS "catGrupoNome",

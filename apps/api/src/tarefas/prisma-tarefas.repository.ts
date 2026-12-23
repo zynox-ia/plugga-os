@@ -248,12 +248,12 @@ export class PrismaTarefasRepository {
     return this.prisma.comContexto(async (tx) => {
       const [lancamentos, extrato] = await Promise.all([
         atalhos.has("lancamentos")
-          ? tx.lancamento.groupBy({ by: ["companyId", "tipo"], where: ONDE_EM_ABERTO, _sum: { valor: true }, _count: { _all: true } })
+          ? tx.lancamento.groupBy({ by: ["companyId", "tipo"], where: ONDE_EM_ABERTO, _sum: { saldoEmAberto: true }, _count: { _all: true } })
           : Promise.resolve([]),
         atalhos.has("conciliacao") ? tx.movimentoDoExtrato.groupBy({ by: ["companyId"], where: { estado: "pendente", lancamentoId: null }, _count: { _all: true } }) : Promise.resolve([]),
       ]);
       return {
-        lancamentos: lancamentos.map((l) => ({ empresa: l.companyId, tipo: l.tipo, quantidade: l._count._all, centavos: Math.round(Number(l._sum.valor ?? 0) * 100) })),
+        lancamentos: lancamentos.map((l) => ({ empresa: l.companyId, tipo: l.tipo, quantidade: l._count._all, centavos: l._sum.saldoEmAberto?.mul(100).toNumber() ?? 0 })),
         conciliacao: extrato.map((l) => ({ empresa: l.companyId, quantidade: l._count._all })),
       };
     });

@@ -95,7 +95,7 @@ describe.skipIf(!HABILITADO)("motor dos relatórios, tempo e situação, no Post
       tipo: "entrada", companyId: "plugga", clientId: d.cliente ?? ids.c, categoriaId: ids.rec, contaCorrenteId: ids.contaB, obraId: ids.obra,
       descricao: `${marca} ${d.nome}`, valor: new Prisma.Decimal(d.valor), vencimento: diaDeManaus(d.venc), competencia: d.competencia, origem: "cobranca_manual",
       ...(d.recebido
-        ? { etapa: "recebida" as const, recebidoEm: diaDeManaus(d.recebido.dia), recebimentoRegistradoEm: AGORA, valorRecebido: new Prisma.Decimal(d.recebido.valor) }
+        ? { etapa: "recebida" as const, recebidoEm: diaDeManaus(d.recebido.dia), recebimentoRegistradoEm: AGORA, valorRecebido: new Prisma.Decimal(d.recebido.valor), recebidoAMenorLegado: Number(d.recebido.valor) < Number(d.valor) }
         : { etapa: "gerada" as const }),
     },
     select: { id: true },
@@ -190,6 +190,7 @@ describe.skipIf(!HABILITADO)("motor dos relatórios, tempo e situação, no Post
       const contas = [ids.contaA, ids.contaB];
       const lancamentos = { OR: [{ descricao: { startsWith: marca } }, { contaCorrenteId: { in: contas } }] };
       await tx.historicoDeLancamento.deleteMany({ where: { lancamento: lancamentos } });
+      await tx.baixaDoLancamento.deleteMany({ where: { lancamento: lancamentos } });
       await tx.lancamento.deleteMany({ where: lancamentos });
       await tx.transferencia.deleteMany({ where: { contaOrigemId: { in: contas } } });
       await tx.obra.deleteMany({ where: { nome: { startsWith: marca } } });

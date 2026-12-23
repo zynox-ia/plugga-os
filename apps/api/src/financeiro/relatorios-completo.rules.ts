@@ -105,6 +105,7 @@ function paginaDoLado(entrada: EntradaDoCompleto, tipo: "entradas" | "saidas", l
     total: lado.total,
     quantidade: lado.quantidade,
     realizado: lado.realizado,
+    ...(tipo === "entradas" ? { desconto: lado.desconto, impostoRetido: lado.impostoRetido } : {}),
     aVencer,
     vencido,
     agrupamento: resultado.agrupamento,

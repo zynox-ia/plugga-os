@@ -58,9 +58,10 @@ export function situacaoDaSaida(l: { canceladoEm: Date | null; pagoEm: Date | nu
   return l.pagoEm ? "paga" : "a_pagar";
 }
 
-/** O valor da entrada: recebida, o que foi recebido (ou o valor, quando o recebimento não guardou outro). */
-export function valorDaEntrada(l: { valor: Prisma.Decimal; valorRecebido: Prisma.Decimal | null; recebidoEm: Date | null }): Prisma.Decimal {
-  return l.recebidoEm ? (l.valorRecebido ?? l.valor) : l.valor;
+/** O valor da entrada: recebida, o que foi recebido; a receber, o saldo que falta; cancelada, o que se cobrava. */
+export function valorDaEntrada(l: { valor: Prisma.Decimal; valorRecebido: Prisma.Decimal | null; recebidoEm: Date | null; canceladoEm: Date | null; saldoEmAberto: Prisma.Decimal }): Prisma.Decimal {
+  if (l.recebidoEm) return l.valorRecebido ?? l.valor;
+  return l.canceladoEm ? l.valor : l.saldoEmAberto;
 }
 
 /** De onde a conta nasceu: o pedido de compra (PC-0001) ou lançada direto no Financeiro. */
@@ -170,16 +171,16 @@ const somar = (valores: Iterable<Prisma.Decimal>): Prisma.Decimal => {
 
 type ValorComSituacao<S extends string> = { situacao: S; valor: string };
 
-/** As somas das linhas da ficha: cancelado fora, e a compra nem entra (o custo dela já está na conta ou no estoque). */
+/** As somas das linhas da ficha: cancelado fora; a cobrança recebida em parte soma o recebido e o saldo, cada um no seu lugar; e a compra nem entra (o custo dela já está na conta ou no estoque). */
 export function somasDasLinhas(linhas: {
-  entradas: readonly ValorComSituacao<SituacaoDaEntradaDoProjeto>[];
+  entradas: readonly (ValorComSituacao<SituacaoDaEntradaDoProjeto> & { recebido?: string | undefined })[];
   saidas: readonly ValorComSituacao<SituacaoDaSaidaDoProjeto>[];
   material: readonly { valor: string }[];
 }): SomasDoProjeto {
   const doTipo = <S extends string>(lista: readonly ValorComSituacao<S>[], situacao: S) =>
     somar(lista.filter((l) => l.situacao === situacao).map((l) => new Prisma.Decimal(l.valor)));
   return {
-    recebido: doTipo(linhas.entradas, "recebida"),
+    recebido: doTipo(linhas.entradas, "recebida").add(somar(linhas.entradas.filter((l) => l.situacao === "a_receber").map((l) => new Prisma.Decimal(l.recebido ?? 0)))),
     aReceber: doTipo(linhas.entradas, "a_receber"),
     pago: doTipo(linhas.saidas, "paga"),
     aPagar: doTipo(linhas.saidas, "a_pagar"),

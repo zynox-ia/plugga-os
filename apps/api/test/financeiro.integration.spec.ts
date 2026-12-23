@@ -93,6 +93,7 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
       await tx.historicoDeLancamento.deleteMany({ where: lancamentos });
       await tx.ucDeLancamento.deleteMany({ where: lancamentos });
       await tx.consumerUnit.deleteMany({ where: { code: { startsWith: marca } } });
+      await tx.baixaDoLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: marca } } } });
       await tx.lancamento.deleteMany({ where: { descricao: { startsWith: marca } } });
       await tx.transferencia.deleteMany({ where: { descricao: { startsWith: marca } } });
       await tx.pedidoDeCompra.deleteMany({ where: { titulo: { startsWith: marca } } });
@@ -342,7 +343,10 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     await agir(id, { acao: "registrar_boleto" });
     await agir(id, { acao: "registrar_envio", canal: "E-mail" });
     await agir(id, { acao: "registrar_cobranca", canal: "WhatsApp", nota: "Pediu a 2ª via" });
-    await agir(id, { acao: "registrar_recebimento", contaCorrenteId: ids.contaPlugga, recebidoEm: "2026-11-23", valor: "48.00" });
+    // O valor menor que o cobrado não quita em silêncio: diz o que é a diferença.
+    const menor = { acao: "registrar_recebimento" as const, contaCorrenteId: ids.contaPlugga, recebidoEm: "2026-11-23", valor: "48.00" };
+    await expect(agir(id, menor)).rejects.toMatchObject({ detalhes: [{ campo: "valor" }] });
+    await agir(id, { ...menor, diferenca: { tipo: "desconto", motivo: "Pontualidade" }, saldoEsperado: "50.00" });
     const detalhe = await repositorio.obter(id, papel, AGORA);
     expect(detalhe).toMatchObject({ etapa: "recebida", nf: { numero: "402" }, envio: { canal: "E-mail" }, marcos: { recebido: { valor: "48.00" } } });
     expect(detalhe.cobrancas).toEqual([expect.objectContaining({ canal: "WhatsApp", nota: "Pediu a 2ª via" })]);

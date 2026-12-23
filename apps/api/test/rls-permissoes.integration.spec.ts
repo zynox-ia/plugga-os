@@ -130,7 +130,7 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
 
   it("habilita e força RLS em todos os modelos e mantém os grupos sem bypass", async () => {
     const tabelas = Prisma.dmmf.datamodel.models.map((m) => m.dbName ?? m.name);
-    expect(tabelas).toHaveLength(128);
+    expect(tabelas).toHaveLength(129);
     expect(tabelas).toContain("grupos_de_categorias");
     expect(tabelas).toContain("relatorios_do_financeiro");
     expect(tabelas).toEqual(expect.arrayContaining(["omie_lancamentos", "omie_categorias", "omie_contas_correntes", "extratos_bancarios", "movimentos_do_extrato", "transferencias"]));
@@ -958,6 +958,7 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
         await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
         await tx.anexoDeLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: marca } } } });
         await tx.historicoDeLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: marca } } } });
+        await tx.baixaDoLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: marca } } } });
         await tx.lancamento.deleteMany({ where: { descricao: { startsWith: marca } } });
       });
       await root.categoriaFinanceira.deleteMany({ where: { nome: { startsWith: marca } } });
@@ -1121,6 +1122,7 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
         await tx.ucDeLancamento.deleteMany({ where: { lancamentoId: saidaComProjeto.id } });
         await tx.anexoDeLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: marca } } } });
         await tx.historicoDeLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: marca } } } });
+        await tx.baixaDoLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: marca } } } });
         await tx.lancamento.deleteMany({ where: { descricao: { startsWith: marca } } });
         await tx.movimentacaoDeEstoque.deleteMany({ where: { itemId: { in: [item.id, itemSemSaida.id] } } });
         await tx.itemDeEstoque.deleteMany({ where: { id: { in: [item.id, itemSemSaida.id] } } });
@@ -1272,6 +1274,7 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
         await tx.omieEnvio.deleteMany({ where: { lancamentoId: saida.id } });
         await tx.omieLancamento.deleteMany({ where: { lancamentoId: saida.id } });
         await tx.ucDeLancamento.deleteMany({ where: { lancamentoId: saida.id } });
+        await tx.baixaDoLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: `${marca}-rm-` } } } });
         await tx.lancamento.deleteMany({ where: { descricao: { startsWith: `${marca}-rm-` } } });
       });
       await root.categoriaFinanceira.deleteMany({ where: { id: { in: [despesa.id, receita.id] } } });

@@ -63,7 +63,8 @@ export class RelatoriosCompletoService {
       resultado,
       serie,
       vencido,
-      lancamentos: { linhas: lidos.total > this.limite ? null : lidos.linhas, total: lidos.total },
+      // O desconto e o imposto retido têm a linha deles na página das Entradas; não são lançamentos da lista.
+      lancamentos: { linhas: lidos.total > this.limite ? null : lidos.linhas.filter((l) => (l.parte ?? l.tipo) === l.tipo), total: lidos.total - (lidos.abatimentos ?? 0) },
       limiteDeLancamentos: this.limite,
     }));
   }

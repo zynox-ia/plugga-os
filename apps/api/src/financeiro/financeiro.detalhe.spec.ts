@@ -8,7 +8,7 @@ const base: MarcosDoLancamento = {
   aprovadoEm: new Date("2026-11-21T13:00:00Z"), aprovadoPor: ANA,
   nfRegistradaEm: null, nfNumero: null, nfRegistradaPor: null, boletoRegistradoEm: null, boletoRegistradoPor: null,
   enviadoEm: null, envioCanal: null, enviadoPor: null,
-  pagamentoRegistradoEm: null, pagamentoRegistradoPor: null, recebimentoRegistradoEm: null, recebimentoRegistradoPor: null, valorRecebido: null,
+  pagamentoRegistradoEm: null, pagamentoRegistradoPor: null, baixas: [],
   conciliadoEm: null, conciliadoPor: null, canceladoEm: null, canceladoPor: null, cancelamentoMotivo: null,
 };
 
@@ -31,5 +31,22 @@ describe("detalhe do lançamento", () => {
     ]);
     expect(eventos.map((e) => e.tipo)).toEqual(["valor_corrigido", "aprovado", "criado"]);
     expect(eventos[0]).toMatchObject({ resumo: "Valor corrigido de R$ 100,00 para R$ 120,00", texto: "Frete incluído", por: { nome: "Ana" } });
+  });
+
+  it("cada baixa é um item, o estorno leva o motivo, e a corrigida não repete o que o histórico já diz", () => {
+    const em = (h: number) => new Date(Date.UTC(2026, 10, 25, h));
+    const baixa = (id: string, extra: Partial<MarcosDoLancamento["baixas"][number]>): MarcosDoLancamento["baixas"][number] => ({
+      id, tipo: "recebimento", valor: { toFixed: () => "400.00" }, motivo: null, recebimentoId: null, corrigeId: null, registradaEm: em(1), registradaPor: ANA,
+      estornadaEm: null, estornadaPor: null, estornoMotivo: null, ...extra,
+    });
+    const eventos = linhaDoTempo({ ...base, tipo: "entrada", aprovadoEm: null, baixas: [
+      baixa("a", { estornadaEm: em(5), estornadaPor: ANA, estornoMotivo: "Cheque voltou" }),
+      baixa("a-desconto", { tipo: "desconto", motivo: "Acordo", recebimentoId: "a", registradaEm: em(2), estornadaEm: em(5), estornadaPor: ANA, estornoMotivo: "Cheque voltou" }),
+      baixa("b", { registradaEm: em(6), estornadaEm: em(7), estornadaPor: ANA, estornoMotivo: "Valor errado" }),
+      baixa("c", { registradaEm: em(7), corrigeId: "b" }),
+    ] }, []);
+    expect(eventos.map((e) => [e.resumo, e.texto])).toEqual([
+      ["Recebido R$ 400,00", null], ["Recebimento de R$ 400,00 estornado", "Cheque voltou"], ["Desconto de R$ 400,00", "Acordo"], ["Recebido R$ 400,00", null], ["Cobrança gerada", null],
+    ]);
   });
 });

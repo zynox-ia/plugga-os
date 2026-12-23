@@ -18,6 +18,8 @@ export type MudancaDoLancamento =
   | "cobranca_registrada"
   | "pago"
   | "recebido"
+  | "recebido_em_parte"
+  | "baixa_estornada"
   | "cancelado"
   | "conciliado"
   | "desconciliado";

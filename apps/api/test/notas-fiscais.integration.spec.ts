@@ -74,7 +74,8 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
   const listar = (q: Record<string, unknown>, por = "fiscal-g") => como(por, () => repositorio.listar(listarNotasQuerySchema.parse(q), quem(por).papel));
   const lancamento = async (tipo: "entrada" | "saida", dados: { empresa?: string; clienteId?: string; fornecedorId?: string; etapa?: string } = {}) => (await root.lancamento.create({
     data: tipo === "entrada"
-      ? { tipo, companyId: dados.empresa ?? "plugga", clientId: dados.clienteId ?? ids.clienteA, categoriaId: (dados.empresa ?? "plugga") === "waze" ? ids.categoriaReceitaWaze : ids.categoriaReceita, descricao: `${marca} cobrança`, valor: 2640, vencimento: VENCIMENTO_LONGE, competencia: `${2000 + competencias++}-11`, etapa: (dados.etapa ?? "gerada") as never, origem: "cobranca_manual" }
+      ? { tipo, companyId: dados.empresa ?? "plugga", clientId: dados.clienteId ?? ids.clienteA, categoriaId: (dados.empresa ?? "plugga") === "waze" ? ids.categoriaReceitaWaze : ids.categoriaReceita, descricao: `${marca} cobrança`, valor: 2640, vencimento: VENCIMENTO_LONGE, competencia: `${2000 + competencias++}-11`, etapa: (dados.etapa ?? "gerada") as never, origem: "cobranca_manual",
+          ...(dados.etapa === "recebida" ? { recebidoEm: new Date("2025-06-16T15:00:00Z"), recebimentoRegistradoEm: new Date("2025-06-16T15:00:00Z"), valorRecebido: 2640 } : {}) }
       : { tipo, companyId: dados.empresa ?? "waze", fornecedorId: dados.fornecedorId ?? ids.fornecedorA, categoriaId: ids.categoriaDespesa, descricao: `${marca} conta`, valor: 8432.17, vencimento: VENCIMENTO_LONGE, etapa: (dados.etapa ?? "aberta") as never, origem: "avulsa" },
     select: { id: true, numero: true },
   }));
@@ -191,6 +192,7 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
         await tx.$executeRaw`DELETE FROM public.historico_de_nota_fiscal WHERE nota_fiscal_id IN (SELECT id FROM public.notas_fiscais WHERE registrada_por_id IN (SELECT id FROM public.users WHERE email LIKE ${`${marca}-%`}))`;
         await tx.$executeRaw`DELETE FROM public.historico_de_lancamento WHERE lancamento_id IN (SELECT id FROM public.lancamentos WHERE descricao LIKE ${`${marca}%`})`;
         await tx.$executeRaw`DELETE FROM public.notas_fiscais WHERE registrada_por_id IN (SELECT id FROM public.users WHERE email LIKE ${`${marca}-%`})`;
+        await tx.baixaDoLancamento.deleteMany({ where: { lancamento: { descricao: { startsWith: marca } } } });
         await tx.lancamento.deleteMany({ where: { descricao: { startsWith: marca } } });
         await tx.categoriaFinanceira.deleteMany({ where: { nome: { startsWith: marca } } });
         await tx.fornecedor.deleteMany({ where: { nome: { startsWith: marca } } });
@@ -1219,8 +1221,7 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
 
   it("as opções dos lançamentos trazem o dia de recebimento (nulo se ainda não recebeu), também para a tela Fiscal", async () => {
     const aberta = await lancamento("entrada");
-    const recebida = await lancamento("entrada");
-    await root.lancamento.update({ where: { id: recebida.id }, data: { recebidoEm: new Date("2025-06-16T15:00:00Z"), recebimentoRegistradoEm: new Date("2025-06-16T15:00:00Z"), valorRecebido: 2640 } });
+    const recebida = await lancamento("entrada", { etapa: "recebida" });
     const opcoes = await como("fiscal-g", () => repositorio.opcoes(opcoesDasNotasQuerySchema.parse({ tipo: "entrada", empresa: "plugga" }), quem("fiscal-g").papel));
     expect(opcoes.lancamentos.find((l) => l.id === aberta.id)?.liquidadoEm).toBeNull();
     expect(opcoes.lancamentos.find((l) => l.id === recebida.id)?.liquidadoEm).toBe("2025-06-16");

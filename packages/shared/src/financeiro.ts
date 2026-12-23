@@ -412,6 +412,33 @@ export type EditarLancamento = z.infer<typeof editarLancamentoSchema>;
 
 const motivo = textoObrigatorio(500);
 
+// ---------------------------------------------------------------- baixas da cobrança (recebimento menor que o saldo)
+
+/** Cada recebimento, desconto ou imposto retido de uma cobrança é uma baixa. O saldo é o cobrado menos as baixas não estornadas. */
+export const tiposDeBaixa = ["recebimento", "desconto", "imposto_retido"] as const;
+export const tipoDeBaixaSchema = z.enum(tiposDeBaixa);
+export type TipoDeBaixa = z.infer<typeof tipoDeBaixaSchema>;
+export const rotulosDaBaixa: Readonly<Record<TipoDeBaixa, string>> = { recebimento: "Recebimento", desconto: "Desconto", imposto_retido: "Imposto retido" };
+
+/**
+ * O que é a diferença quando o recebido é MENOR que o saldo (decisão do André, 23/12/2026): `falta_receber` deixa o restante em
+ * aberto; `desconto` e `imposto_retido` quitam a cobrança e registram a diferença, com o motivo. Sem ela, o valor menor é
+ * recusado (400 no campo `valor`). Com o valor igual ou maior que o saldo, não se envia.
+ */
+export const diferencaDoRecebimentoSchema = z.discriminatedUnion("tipo", [
+  z.object({ tipo: z.literal("falta_receber") }).strict(),
+  z.object({ tipo: z.literal("desconto"), motivo }).strict(),
+  z.object({ tipo: z.literal("imposto_retido"), motivo }).strict(),
+]);
+export type DiferencaDoRecebimento = z.infer<typeof diferencaDoRecebimentoSchema>;
+
+/** Na correção do que foi recebido há mais uma saída: `erro_de_digitacao`, quando o valor COBRADO é que estava errado (ele passa a fechar com o recebido). */
+export const diferencaDaCorrecaoSchema = z.discriminatedUnion("tipo", [
+  ...diferencaDoRecebimentoSchema.options,
+  z.object({ tipo: z.literal("erro_de_digitacao") }).strict(),
+]);
+export type DiferencaDaCorrecao = z.infer<typeof diferencaDaCorrecaoSchema>;
+
 /**
  * Transições pelo endpoint de ações (PLU-336 e PLU-337):
  * - `registrar_pagamento` (saída aprovada) exige um comprovante atual já anexado
@@ -420,7 +447,13 @@ const motivo = textoObrigatorio(500);
  * - `registrar_nf` (entrada gerada), `registrar_boleto` (com NF; exige um anexo
  *   `boleto` atual) e `registrar_envio` (com boleto);
  * - `registrar_cobranca` (entrada enviada) não muda a etapa: vai à linha do tempo;
- * - `corrigir_valor` antes de liquidar, com motivo; na saída aprovada, só a Gerente.
+ * - `corrigir_valor` antes de liquidar, com motivo; na saída aprovada, só a Gerente. Na cobrança já recebida (ou com `baixaId`)
+ *   corrige o RECEBIDO, só a Gerente: o recebimento é estornado e registrado de novo, pela mesma regra da `diferenca`;
+ * - `estornar_baixa`: só a Gerente, com motivo. O desconto ou o imposto retido registrado com o recebimento é estornado junto, e
+ *   o valor volta ao saldo. O recebimento conciliado não se estorna antes de desfazer a conciliação.
+ *
+ * `saldoEsperado`: o saldo que a pessoa viu ao registrar. Diferente do atual, 409 (outra pessoa recebeu, ou foi um clique
+ * repetido). É obrigatório com `diferenca` e na cobrança que já tem baixa; sem isso a API não distingue o repetido do novo.
  */
 export const acaoDoLancamentoSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("aprovar") }).strict(),
@@ -428,7 +461,14 @@ export const acaoDoLancamentoSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("cancelar"), motivo: motivo.optional() }).strict(),
   // `recusar` é a janela "Recusar despesa" (Lançamentos): como cancelar a despesa, mas o motivo é obrigatório (400 sem ele).
   z.object({ acao: z.literal("recusar"), motivo }).strict(),
-  z.object({ acao: z.literal("corrigir_valor"), valor: valorPositivo, motivo }).strict(),
+  z.object({
+    acao: z.literal("corrigir_valor"),
+    valor: valorPositivo,
+    motivo,
+    /** O recebimento a corrigir; sem ele, na cobrança recebida, vale o único que houver. */
+    baixaId: uuid.optional(),
+    diferenca: diferencaDaCorrecaoSchema.optional(),
+  }).strict(),
   // A NF da cobrança é uma nota do cadastro de Notas fiscais (PLU-361): nasce viva e vinculada a este lançamento. Sem emissão,
   // valor e modelo informados, valem hoje (em Manaus), o valor da cobrança e NFS-e (a nota de serviço da Plugga).
   z.object({
@@ -444,7 +484,15 @@ export const acaoDoLancamentoSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("registrar_envio"), canal: textoObrigatorio(60) }).strict(),
   z.object({ acao: z.literal("registrar_cobranca"), canal: textoObrigatorio(60), nota: textoOpcional(1000) }).strict(),
   z.object({ acao: z.literal("registrar_pagamento"), forma: formaDoLancamentoSchema, contaCorrenteId: uuid, pagoEm: diaDoCalendario }).strict(),
-  z.object({ acao: z.literal("registrar_recebimento"), contaCorrenteId: uuid, recebidoEm: diaDoCalendario, valor: valorPositivo }).strict(),
+  z.object({
+    acao: z.literal("registrar_recebimento"),
+    contaCorrenteId: uuid,
+    recebidoEm: diaDoCalendario,
+    valor: valorPositivo,
+    diferenca: diferencaDoRecebimentoSchema.optional(),
+    saldoEsperado: decimalString.optional(),
+  }).strict(),
+  z.object({ acao: z.literal("estornar_baixa"), baixaId: uuid, motivo }).strict(),
 ]);
 export type AcaoDoLancamento = z.infer<typeof acaoDoLancamentoSchema>;
 
@@ -473,6 +521,7 @@ export const acoesDoLancamento = [
   "registrar_cobranca",
   "registrar_pagamento",
   "registrar_recebimento",
+  "estornar_baixa",
 ] as const satisfies readonly AcaoDoLancamento["acao"][];
 export type NomeDaAcaoDoLancamento = (typeof acoesDoLancamento)[number];
 
@@ -518,6 +567,7 @@ export const tiposDeEventoDoLancamento = [
   "criado", "editado", "aprovado", "valor_corrigido", "nf_registrada", "boleto_registrado",
   "enviado", "cobranca_registrada", "pago", "recebido", "conciliado", "cancelado",
   "anexo_enviado", "anexo_substituido", "nf_desvinculada", "projeto_alterado",
+  "desconto", "imposto_retido", "baixa_estornada",
 ] as const;
 export const tipoDeEventoDoLancamentoSchema = z.enum(tiposDeEventoDoLancamento);
 
@@ -581,7 +631,17 @@ export const lancamentoResumoSchema = z.object({
   /** Quem responde pelo lançamento; os anteriores ao campo vêm nulos. Opcional até a web ler. */
   responsavel: z.object({ id: uuid, nome: z.string() }).nullable().optional(),
   descricao: z.string(),
+  /** O valor cobrado (ou a pagar), inteiro. */
   valor: z.string(),
+  /** O que falta receber ou pagar: o valor menos as baixas; "0.00" no liquidado e no cancelado. */
+  saldoEmAberto: z.string().optional(),
+  /** A soma dos recebimentos não estornados, também na cobrança recebida em parte; nulo sem nenhum e na saída. */
+  valorRecebido: z.string().nullable().optional(),
+  /**
+   * O valor que a linha e os totais somam: o saldo do que está em aberto, o recebido do que quitou, o valor da saída paga e da
+   * cancelada. É o mesmo número da Visão geral, do Dashboard e dos Relatórios.
+   */
+  valorVigente: z.string().optional(),
   vencimento: diaDoCalendario,
   /** Só na entrada. */
   competencia: competencia.nullable(),
@@ -619,7 +679,31 @@ export const lancamentoResumoSchema = z.object({
 });
 export type LancamentoResumo = z.infer<typeof lancamentoResumoSchema>;
 
+/** Uma baixa na ficha da cobrança, ativa ou estornada. */
+export const baixaDoLancamentoSchema = z.object({
+  id: uuid,
+  tipo: tipoDeBaixaSchema,
+  valor: z.string(),
+  /** O dia do recebimento, ou o da diferença. */
+  dia: diaDoCalendario,
+  /** Só no recebimento. */
+  contaCorrente: z.object({ id: uuid, nome: z.string() }).nullable(),
+  /** Só no desconto e no imposto retido. */
+  motivo: z.string().nullable(),
+  registrada: registro,
+  /** O recebimento já conferido com o extrato: não se estorna nem se corrige antes de desfazer a conciliação. */
+  conciliada: z.boolean(),
+  estornada: registro.extend({ motivo: z.string() }).nullable(),
+  /** A pessoa pode estornar agora (gerência, baixa ativa e não conciliada). */
+  podeEstornar: z.boolean(),
+});
+export type BaixaDoLancamento = z.infer<typeof baixaDoLancamentoSchema>;
+
 export const lancamentoSchema = lancamentoResumoSchema.extend({
+  /** As baixas da cobrança, da mais recente à mais antiga, com as estornadas; vazia na saída. */
+  baixas: z.array(baixaDoLancamentoSchema).optional(),
+  /** Recebida a menor antes das baixas existirem: a diferença não tem tipo nem motivo. A correção do recebido a classifica. */
+  recebidoAMenorSemMotivo: z.boolean().optional(),
   forma: formaDoLancamentoSchema.nullable(),
   observacao: z.string().nullable(),
   /** Quem fez cada marco; nulo enquanto não aconteceu. No cancelado, `etapa` guarda onde ele parou, como em Compras. */
@@ -930,8 +1014,11 @@ export const criarCobrancaSchema = z
     projetoId: uuid.nullable().optional(),
     /** Quem responde pelo lançamento; sem ele, vale quem cria. Outra pessoa tem de ser do Financeiro. */
     responsavelId: uuid.optional(),
-    /** `pago` cria a cobrança já recebida por inteiro hoje (exige a conta onde entrou); o comprovante é opcional. */
+    /** `pago` cria a cobrança já recebida hoje (exige a conta onde entrou); o comprovante é opcional. */
     status: statusDeCriacao.optional(),
+    /** Só com `pago`: quanto entrou, quando não foi o valor inteiro. Menor que o valor pede a `diferenca`. */
+    valorRecebido: valorPositivo.optional(),
+    diferenca: diferencaDoRecebimentoSchema.optional(),
   })
   .strict();
 export type CriarCobranca = z.infer<typeof criarCobrancaSchema>;
@@ -1088,6 +1175,13 @@ export type MovimentosDoExtratoResposta = z.infer<typeof movimentosDoExtratoResp
 /** O lado do Plugga OS no par: o lançamento pago ou recebido, com o valor liquidado sem sinal. */
 export const lancamentoNaConciliacaoSchema = z.object({
   id: uuid,
+  /** Na entrada, o recebimento deste par: a cobrança com vários recebimentos aparece uma vez por recebimento. Nulo na saída. */
+  baixaId: uuid.nullable().optional(),
+  /**
+   * Na entrada, quanto a cobrança espera deste recebimento (o cobrado menos as outras baixas). Corrigir para menos do que isso pede
+   * a `diferenca`. Nulo na saída.
+   */
+  esperado: z.string().nullable().optional(),
   tipo: tipoDeLancamentoSchema,
   codigo: z.string(),
   empresa: companyKeySchema,
@@ -1154,7 +1248,12 @@ export const painelDaConciliacaoSchema = z.object({
 export type PainelDaConciliacao = z.infer<typeof painelDaConciliacaoSchema>;
 
 /** `POST financeiro/conciliacao/conciliar`: sempre o mesmo valor; senão, 409 com a mensagem pronta. */
-export const conciliarSchema = z.object({ movimentoId: uuid, lancamentoId: uuid }).strict();
+export const conciliarSchema = z.object({
+  movimentoId: uuid,
+  lancamentoId: uuid,
+  /** O recebimento a conciliar; sem ele, o da cobrança que casa com a linha (o dia mais próximo). */
+  baixaId: uuid.optional(),
+}).strict();
 export type Conciliar = z.infer<typeof conciliarSchema>;
 
 /** `POST financeiro/conciliacao/desfazer`: só a gerência. O motivo é opcional (decisão do André, 21/12/2026: desfazer sem motivo); sem ele a API guarda um texto padrão. */
@@ -1164,7 +1263,8 @@ export type DesfazerConciliacao = z.infer<typeof desfazerConciliacaoSchema>;
 /** `POST financeiro/conciliacao/marcar`: "Marcar pendente" e "Retomar", da linha do extrato ou do lançamento. */
 export const marcarNaConciliacaoSchema = z.union([
   z.object({ movimentoId: uuid, marcado: z.boolean() }).strict(),
-  z.object({ lancamentoId: uuid, marcado: z.boolean() }).strict(),
+  // Na entrada, `baixaId` marca um recebimento; sem ele, todos os da cobrança ainda não conciliados.
+  z.object({ lancamentoId: uuid, baixaId: uuid.optional(), marcado: z.boolean() }).strict(),
 ]);
 export type MarcarNaConciliacao = z.infer<typeof marcarNaConciliacaoSchema>;
 
@@ -1236,7 +1336,9 @@ const doExtrato = {
  */
 export const criarLancamentoDoExtratoSchema = z.discriminatedUnion("tipo", [
   z.object({ tipo: z.literal("saida"), ...doExtrato, fornecedorId: uuid, categoriaId: uuid.optional(), forma: formaDoLancamentoSchema.optional() }).strict(),
-  z.object({ tipo: z.literal("entrada"), ...doExtrato, clienteId: uuid, categoriaId: uuid, competencia: competencia.optional() }).strict(),
+  z.object({ tipo: z.literal("entrada"), ...doExtrato, clienteId: uuid, categoriaId: uuid, competencia: competencia.optional(),
+    // `valor` é o cobrado e o recebido é o da linha: cobrado maior que a linha pede a `diferenca`, e pode conciliar.
+    diferenca: diferencaDoRecebimentoSchema.optional() }).strict(),
 ]);
 export type CriarLancamentoDoExtrato = z.infer<typeof criarLancamentoDoExtratoSchema>;
 

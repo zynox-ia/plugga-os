@@ -104,8 +104,8 @@ export class ConciliacaoService {
     return painelDaConciliacaoSchema.parse(await this.repositorio.painel(escopo));
   }
 
-  async conciliar(movimentoId: string, lancamentoId: string, principal: AuthPrincipal): Promise<void> {
-    await this.repositorio.conciliar(movimentoId, lancamentoId, principal, this.agora());
+  async conciliar(movimentoId: string, lancamentoId: string, principal: AuthPrincipal, baixaId?: string): Promise<void> {
+    await this.repositorio.conciliar(movimentoId, lancamentoId, principal, this.agora(), baixaId);
   }
 
   async conciliarSugeridos(escopo: EscopoDaConciliacao, principal: AuthPrincipal): Promise<{ conciliados: number }> {
@@ -165,6 +165,6 @@ export class ConciliacaoService {
 
   async marcar(entrada: MarcarNaConciliacao): Promise<void> {
     const { marcado, ...alvo } = entrada;
-    await this.repositorio.marcar(alvo as { movimentoId: string } | { lancamentoId: string }, marcado);
+    await this.repositorio.marcar(alvo as { movimentoId: string } | { lancamentoId: string; baixaId?: string }, marcado);
   }
 }

@@ -200,7 +200,7 @@ export const situacoesDaSaidaDoProjeto = ["paga", "a_pagar", "cancelada"] as con
 export const situacaoDaSaidaDoProjetoSchema = z.enum(situacoesDaSaidaDoProjeto);
 export type SituacaoDaSaidaDoProjeto = z.infer<typeof situacaoDaSaidaDoProjetoSchema>;
 
-/** Uma cobrança do projeto. Recebida, o valor é o que foi recebido. */
+/** Uma cobrança do projeto. O valor é o que foi recebido, na recebida, e o saldo que falta, na a receber (com o já recebido em `recebido`). */
 export const entradaDoProjetoSchema = z.object({
   /** O id do lançamento. */
   id: uuid,
@@ -211,6 +211,10 @@ export const entradaDoProjetoSchema = z.object({
   recebidaEm: diaDoCalendario.nullable(),
   situacao: situacaoDaEntradaDoProjetoSchema,
   valor: decimalString,
+  /** O que já entrou: na a receber, a soma dos recebimentos parciais. */
+  recebido: decimalString.optional(),
+  /** Desconto e imposto retido da cobrança: fora do recebido e do a receber. */
+  abatido: decimalString.optional(),
   observacao: z.string().nullable(),
 });
 export type EntradaDoProjeto = z.infer<typeof entradaDoProjetoSchema>;

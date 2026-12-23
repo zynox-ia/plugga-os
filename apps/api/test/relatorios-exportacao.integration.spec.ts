@@ -142,7 +142,7 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
       tipo: "entrada", companyId: "plugga", clientId: d.cliente ?? ids.c1, categoriaId: d.categoria, contaCorrenteId: d.conta,
       descricao: `${marca} ${d.nome}`, valor: new Prisma.Decimal(d.valor), vencimento: diaDeManaus(d.venc), competencia: d.competencia, origem: "cobranca_manual",
       ...(d.recebido
-        ? { etapa: "recebida" as const, recebidoEm: diaDeManaus(d.recebido.dia), recebimentoRegistradoEm: AGORA, valorRecebido: new Prisma.Decimal(d.recebido.valor) }
+        ? { etapa: "recebida" as const, recebidoEm: diaDeManaus(d.recebido.dia), recebimentoRegistradoEm: AGORA, valorRecebido: new Prisma.Decimal(d.recebido.valor), recebidoAMenorLegado: Number(d.recebido.valor) < Number(d.valor) }
         : { etapa: "gerada" as const }),
     },
     select: { id: true },
@@ -211,6 +211,7 @@ describe.skipIf(!HABILITADO)("exportação dos relatórios no Postgres", () => {
       const contas = [ids.contaP, ids.contaW];
       const lancamentos = { OR: [{ descricao: { startsWith: marca } }, { contaCorrenteId: { in: contas } }] };
       await tx.historicoDeLancamento.deleteMany({ where: { lancamento: lancamentos } });
+      await tx.baixaDoLancamento.deleteMany({ where: { lancamento: lancamentos } });
       await tx.lancamento.deleteMany({ where: lancamentos });
       await tx.relatorioDoFinanceiro.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.obra.deleteMany({ where: { nome: { startsWith: marca } } });

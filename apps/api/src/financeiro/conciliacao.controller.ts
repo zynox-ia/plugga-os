@@ -78,7 +78,7 @@ export class ConciliacaoController {
   @HttpCode(200)
   @UseGuards(OriginCheckGuard, ThrottlerGuard)
   async conciliar(@Body(new ZodValidationPipe(conciliarSchema)) entrada: Conciliar, @CurrentPrincipal() principal: AuthPrincipal): Promise<{ conciliado: true }> {
-    await this.conciliacao.conciliar(entrada.movimentoId, entrada.lancamentoId, principal);
+    await this.conciliacao.conciliar(entrada.movimentoId, entrada.lancamentoId, principal, entrada.baixaId);
     return { conciliado: true };
   }
 

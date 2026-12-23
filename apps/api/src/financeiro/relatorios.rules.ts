@@ -215,9 +215,12 @@ export function parametrosDoRelatorio(definicao: DefinicaoDoRelatorio, hojeReal:
 
 // ---------------------------------------------------------------- o que o banco devolve
 
+/** O que o banco soma: as entradas, as saídas e, à parte das entradas, o desconto e o imposto retido das cobranças. */
+export type ParteDoRelatorio = TipoDeLancamento | "desconto" | "imposto_retido";
+
 /** Uma soma do banco: um lado, um grupo da dimensão e uma categoria (de uma empresa). */
 export type LinhaDoMotor = {
-  lado: TipoDeLancamento;
+  lado: ParteDoRelatorio;
   /** O fornecedor, o cliente ou o projeto do agrupamento; nulo = "Sem X", e sempre nulo no agrupamento por grupo do plano. */
   dimId: string | null;
   dimNome: string | null;
@@ -431,8 +434,12 @@ export function montarPlanoDoLado(linhas: readonly LinhaDoMotor[], cadastro: rea
 
 /** O resultado do relatório: cada lado só existe se o modelo o usa (A6: nenhum lado some por falta de acesso). */
 export function montarResultado(parametros: ParametrosDoMotor, linhas: readonly LinhaDoMotor[], cadastro: readonly CategoriaDoCadastro[]): ResultadoDoRelatorio {
-  const doLado = (lado: TipoDeLancamento) => linhas.filter((l) => l.lado === lado);
-  const entradas = parametros.lados.includes("entrada") ? montarLado(doLado("entrada"), parametros.agrupamento, parametros.janela) : null;
+  const doLado = (lado: ParteDoRelatorio) => linhas.filter((l) => l.lado === lado);
+  const somaDa = (parte: ParteDoRelatorio) => doLado(parte).reduce((total, l) => total.add(l.total), ZERO).toFixed(2);
+  // O desconto e o imposto retido têm linha própria: não são dinheiro que entrou nem que falta, então ficam fora dos totais.
+  const entradas = parametros.lados.includes("entrada")
+    ? { ...montarLado(doLado("entrada"), parametros.agrupamento, parametros.janela), desconto: somaDa("desconto"), impostoRetido: somaDa("imposto_retido") }
+    : null;
   const saidas = parametros.lados.includes("saida") ? montarLado(doLado("saida"), parametros.agrupamento, parametros.janela) : null;
   return {
     hoje: parametros.hoje,

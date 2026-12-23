@@ -392,6 +392,12 @@ export const ladoDoResultadoSchema = z.object({
   /** Quanto do total já foi pago ou recebido; o resto está em aberto (fora da base Realizado). */
   realizado: decimalString,
   emAberto: decimalString,
+  /**
+   * Só nas entradas: o desconto dado e o imposto retido no recebimento das cobranças do recorte, em linha própria. Não entram em
+   * `total`, `realizado` nem `emAberto`: não são dinheiro que entrou nem que falta.
+   */
+  desconto: decimalString.optional(),
+  impostoRetido: decimalString.optional(),
   grupos: z.array(grupoDoResultadoSchema),
 });
 export type LadoDoResultado = z.infer<typeof ladoDoResultadoSchema>;
