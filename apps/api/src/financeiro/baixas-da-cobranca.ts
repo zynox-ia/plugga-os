@@ -160,11 +160,18 @@ export async function corrigirRecebimento(
   const emAberto = !estaLiquidado(lancamento.etapa);
   // Sem dizer o motivo (juros ou cobrado errado), o que passa do cobrado depois de um abatimento no restante é recusado.
   if (!c.diferenca || c.diferenca.tipo === "falta_receber") {
-    const passa = problemaDoValorAcimaDoSaldo(contexto.restantes, emAberto ? contexto.saldo : contexto.esperado, valor, antigo.valor);
+    const passa = problemaDoValorAcimaDoSaldo(contexto.restantes, emAberto ? contexto.saldo : contexto.jurosAcimaDe, valor, antigo.valor);
     if (passa) semRecusa(passa);
   }
   const plano = semRecusa(planejarCorrecao(lancamento.valor, antigo.valor, valor, c.diferenca, emAberto, contexto));
-  await estornar(tx, alvos, c.motivo, porId, agora);
+  const reduzidos = plano.reduzidos ?? [];
+  await estornar(tx, [...alvos, ...reduzidos.map((r) => r.baixa)], c.motivo, porId, agora);
+  // O que sobrou do desconto consumido de outro recebimento continua junto dele.
+  for (const { baixa, resto } of reduzidos.filter((r) => r.resto.gt(0))) {
+    await tx.baixaDoLancamento.create({
+      data: { lancamentoId: lancamento.id, companyId: lancamento.empresa, tipo: baixa.tipo, valor: resto, motivo: baixa.motivo!, dia: baixa.dia, recebimentoId: baixa.recebimentoId, registradaEm: agora, registradaPorId: porId },
+    });
+  }
   const { estado } = await gravarRecebimento(tx, plano, {
     lancamentoId: lancamento.id, empresa: lancamento.empresa, contaCorrenteId: antigo.contaCorrenteId, dia: antigo.dia, porId, agora, corrigeId: antigo.id,
   });

@@ -485,8 +485,11 @@ describe.skipIf(!HABILITADO)("conciliação: extrato bancário no Postgres", () 
     const financeiro = new PrismaFinanceiroRepository(prisma, new AuditAppender());
     const gerencia = papelNoFinanceiro({ plataforma: "admin", departamentos: [] });
     const membro = papelNoFinanceiro({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.pagar", "financeiro.receber"] }] });
-    const corrigir = (id: string, valor: string, papel = gerencia, diferenca?: DiferencaDaCorrecao) =>
-      financeiro.executarAcao(id, { acao: "corrigir_valor", valor, motivo: `${marca} juros do banco`, saldoEsperado: "0.00", ...(diferenca ? { diferenca } : {}) }, principal, papel, AGORA);
+    // Como a tela: na cobrança, a correção diz qual recebimento.
+    const corrigir = async (id: string, valor: string, papel = gerencia, diferenca?: DiferencaDaCorrecao) => {
+      const baixa = await prisma.baixaDoLancamento.findFirst({ where: { lancamentoId: id, tipo: "recebimento", estornadaEm: null }, select: { id: true } });
+      return financeiro.executarAcao(id, { acao: "corrigir_valor", valor, motivo: `${marca} juros do banco`, saldoEsperado: "0.00", ...(baixa ? { baixaId: baixa.id } : {}), ...(diferenca ? { diferenca } : {}) }, principal, papel, AGORA);
+    };
     const saida = await liquidado("saida", "2027-02-03", "100.00");
     // A competência da cobrança do teste de C3 (2026-12) já existe para o cliente: esta é de fevereiro.
     const entrada = (await prisma.lancamento.create({

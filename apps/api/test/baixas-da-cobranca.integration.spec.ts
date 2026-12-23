@@ -52,9 +52,16 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
   const papel = (quem: Quem) => papelNoFinanceiro(pessoas[quem].principal.acesso);
   const executar = (id: string, acao: Record<string, unknown>, quem: Quem = "gerente", agora = AGORA) =>
     como(quem, () => financeiro.executarAcao(id, acaoDoLancamentoSchema.parse(acao), pessoas[quem].principal, papel(quem), agora));
-  /** Como a tela: a correção leva o saldo que a pessoa está vendo, se o teste não disser outro. */
-  const agir = async (id: string, acao: Record<string, unknown>, quem: Quem = "gerente", agora = AGORA) =>
-    executar(id, acao.acao === "corrigir_valor" && !("saldoEsperado" in acao) ? { ...acao, saldoEsperado: (await ver(id, quem)).saldoEmAberto } : acao, quem, agora);
+  /** Como a tela: a correção leva o saldo que a pessoa está vendo e, na quitada com um recebimento, qual é, se o teste não disser outro. */
+  const agir = async (id: string, acao: Record<string, unknown>, quem: Quem = "gerente", agora = AGORA) => {
+    if (acao.acao !== "corrigir_valor") return executar(id, acao, quem, agora);
+    const l = await ver(id, quem);
+    const ativos = (l.baixas ?? []).filter((b) => b.tipo === "recebimento" && !b.estornada);
+    return executar(id, {
+      ...(l.etapa === "recebida" && ativos.length === 1 && !("baixaId" in acao) ? { baixaId: ativos[0]!.id } : {}),
+      saldoEsperado: l.saldoEmAberto, ...acao,
+    }, quem, agora);
+  };
   const ver = (id: string, quem: Quem = "gerente") => como(quem, () => financeiro.obter(id, papel(quem), AGORA));
 
   let meses = 0;
@@ -1031,6 +1038,183 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
     await expect(executar(id, { acao: "corrigir_valor", valor: "301.00", motivo: "x", saldoEsperado: "0.00" })).rejects.toMatchObject(atualize("saldoEsperado"));
     expect(await ver(id)).toMatchObject({ valor: "1000.00", valorRecebido: "300.00", saldoEmAberto: "700.00" });
   }, PRAZO_MS);
+
+  // ------------------------------------------------------------ brief 18: o abatimento que uma correção criou
+
+  const ISS = { tipo: "imposto_retido", motivo: "ISS" };
+  const ACORDO = { tipo: "desconto", motivo: "Acordo" };
+  const corrigirUnico = async (id: string, valor: string, diferenca?: Record<string, unknown>) =>
+    corrigirPara(id, await recebimentoAtivo(id), valor, diferenca ? { diferenca } : {});
+  /** Cobrado, recebido, saldo, retido e desconto ativos da cobrança. */
+  const somasDe = async (id: string) => {
+    const l = await ver(id);
+    const soma = (tipo: string) => l.baixas!.filter((b) => !b.estornada && b.tipo === tipo).reduce((t, b) => t.add(b.valor), new Prisma.Decimal(0)).toFixed(2);
+    return { etapa: l.etapa, cobrado: l.valor, recebido: l.valorRecebido, saldo: l.saldoEmAberto, iss: soma("imposto_retido"), desconto: soma("desconto") };
+  };
+  const ERRADO = { tipo: "erro_de_digitacao" };
+  const JUROS = { tipo: "juros" };
+  const quitadaCom = async (...correcoes: [string, Record<string, unknown>][]) => {
+    const id = await enviada("1000.00");
+    await agir(id, receber("1000.00"));
+    for (const [valor, diferenca] of correcoes) await corrigirUnico(id, valor, diferenca);
+    return id;
+  };
+  const antigaAMenor = async () => {
+    const id = await enviada("1000.00", { etapa: "recebida", recebidoEm: diaDeManaus("2034-03-10"), recebimentoRegistradoEm: AGORA, valorRecebido: 900, recebidoAMenorLegado: true });
+    await corrigirUnico(id, "900.00", ISS);
+    return id;
+  };
+  const TABELA: { nome: string; antes: () => Promise<string>; valor: string; diferenca: Record<string, unknown>; depois: { cobrado: string; iss: string; desconto: string } }[] = [
+    { nome: "900 + ISS de correção, 901 errado", antes: () => quitadaCom(["900.00", ISS]), valor: "901.00", diferenca: ERRADO, depois: { cobrado: "1001.00", iss: "100.00", desconto: "0.00" } },
+    { nome: "900 + ISS classificado (antiga a menor), 901 juros", antes: antigaAMenor, valor: "901.00", diferenca: JUROS, depois: { cobrado: "1000.00", iss: "100.00", desconto: "0.00" } },
+    { nome: "900 + desconto de correção, 901 errado", antes: () => quitadaCom(["900.00", ACORDO]), valor: "901.00", diferenca: ERRADO, depois: { cobrado: "1000.00", iss: "0.00", desconto: "99.00" } },
+    { nome: "900 + desconto de correção, 1.001 juros", antes: () => quitadaCom(["900.00", ACORDO]), valor: "1001.00", diferenca: JUROS, depois: { cobrado: "1000.00", iss: "0.00", desconto: "0.00" } },
+    { nome: "890 + ISS + desconto 10 de correção, 889 errado", antes: () => quitadaCom(["900.00", ISS], ["890.00", ACORDO]), valor: "889.00", diferenca: ERRADO, depois: { cobrado: "999.00", iss: "100.00", desconto: "10.00" } },
+    { nome: "899 + ISS + desconto 1 de correção, 900 errado", antes: () => quitadaCom(["900.00", ISS], ["899.00", ACORDO]), valor: "900.00", diferenca: ERRADO, depois: { cobrado: "1000.00", iss: "100.00", desconto: "0.00" } },
+  ];
+
+  it.each(TABELA.map((c) => [c.nome, c] as const))("brief 18: %s", async (_nome, c) => {
+    const id = await c.antes();
+    await corrigirUnico(id, c.valor, c.diferenca);
+    expect(await somasDe(id)).toEqual({ etapa: "recebida", recebido: c.valor, saldo: "0.00", ...c.depois });
+  }, PRAZO_MS);
+
+  it("brief 18: o imposto retido de correção também fica quando o valor cai, e o desconto se soma", async () => {
+    const id = await quitadaCom(["900.00", ISS]);
+    await corrigirUnico(id, "895.00", ACORDO);
+    expect(await somasDe(id)).toMatchObject({ cobrado: "1000.00", recebido: "895.00", iss: "100.00", desconto: "5.00" });
+    await corrigirUnico(id, "894.00", ERRADO);
+    expect(await somasDe(id)).toMatchObject({ cobrado: "999.00", recebido: "894.00", iss: "100.00", desconto: "5.00" });
+  }, PRAZO_MS);
+
+  it("brief 18: a alta consome o desconto de correção do outro recebimento, e não o registrado", async () => {
+    const id = await enviada("1000.00");
+    await agir(id, receber("500.00", { diferenca: FALTA, saldoEsperado: "1000.00" }));
+    await agir(id, receber("500.00", { saldoEsperado: "500.00" }));
+    const [a, b] = (await ver(id)).baixas!.filter((x) => x.tipo === "recebimento").map((x) => x.id).reverse() as [string, string];
+    await corrigirPara(id, a, "400.00", { diferenca: ACORDO });
+    await corrigirPara(id, b, "600.00", { diferenca: ERRADO });
+    expect(await somasDe(id)).toEqual({ etapa: "recebida", cobrado: "1000.00", recebido: "1000.00", saldo: "0.00", iss: "0.00", desconto: "0.00" });
+
+    const registrado = await enviada("1000.00");
+    await agir(registrado, receber("900.00", { diferenca: ACORDO, saldoEsperado: "1000.00" }));
+    await corrigirUnico(registrado, "890.00", ACORDO);
+    await corrigirUnico(registrado, "920.00", ERRADO);
+    expect(await somasDe(registrado)).toMatchObject({ cobrado: "1020.00", recebido: "920.00", desconto: "100.00" });
+  }, PRAZO_MS);
+
+  it("brief 18: a alta que só abate o desconto não é juros, e o painel diz até onde", async () => {
+    const id = await enviada("1000.00");
+    await agir(id, receber("1000.00", { recebidoEm: "2032-09-10" }));
+    await corrigirUnico(id, "900.00", ACORDO);
+    await linhaDoExtrato("2032-09-10", "950.00");
+    const par = (await doPainel("2032-09-10")).valorDiferente.find((p) => p.lancamento.id === id)!;
+    expect(par.lancamento).toMatchObject({ valor: "900.00", esperado: "900.00", comAbatimento: true, jurosAcimaDe: "1000.00" });
+    for (const valor of ["950.00", "1000.00"]) {
+      await expect(corrigirUnico(id, valor, JUROS), valor).rejects.toMatchObject({ codigo: "REQUISICAO_INVALIDA", detalhes: [{ campo: "diferenca" }] });
+    }
+    expect(await somasDe(id)).toMatchObject({ recebido: "900.00", desconto: "100.00" });
+    // Sem diferença ("Outro" e a edição do lançamento) só consome.
+    await corrigirUnico(id, "950.00");
+    expect(await somasDe(id)).toMatchObject({ cobrado: "1000.00", recebido: "950.00", desconto: "50.00", saldo: "0.00" });
+  }, PRAZO_MS);
+
+  it("brief 18: a quitada exige dizer o recebimento, e duas correções juntas não passam", async () => {
+    const id = await quitadaCom();
+    const baixaId = await recebimentoAtivo(id);
+    const base = { acao: "corrigir_valor", motivo: "Valor errado", saldoEsperado: "0.00", diferenca: ERRADO };
+    const sem = await Promise.allSettled([executar(id, { ...base, valor: "990.00" }), executar(id, { ...base, valor: "980.00" })]);
+    for (const r of sem) expect(r).toMatchObject({ status: "rejected", reason: { codigo: "CONFLITO_ESTADO", detalhes: [{ campo: "baixaId" }] } });
+    expect(await somasDe(id)).toMatchObject({ cobrado: "1000.00", recebido: "1000.00" });
+    const com = await Promise.allSettled([executar(id, { ...base, baixaId, valor: "990.00" }), executar(id, { ...base, baixaId, valor: "980.00" })]);
+    expect(com.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect((com.find((r) => r.status === "rejected") as PromiseRejectedResult).reason).toMatchObject({ codigo: "CONFLITO_ESTADO" });
+  }, PRAZO_MS);
+
+  it("brief 18: sorteio com semente fixa; cobrado = recebido sem juros + retido + desconto + saldo, e as somas batem em toda parte", async () => {
+    let semente = 18_231_226;
+    const sortear = (n: number) => { semente = (Math.imul(semente, 1_664_525) + 1_013_904_223) >>> 0; return Math.floor((semente / 4_294_967_296) * n); };
+    const de = <T>(itens: readonly T[]) => itens[sortear(itens.length)]!;
+    const obra = (await root.obra.create({ data: { companyId: "waze", nome: `${marca} Obra ${randomUUID()}`, clientId: ids.cliente }, select: { id: true } })).id;
+    const antes = await medir(obra);
+    const reais = (centavos: number) => (centavos / 100).toFixed(2);
+    const totais = { recebido: 0, desconto: 0, retido: 0 };
+    let aceitas = 0;
+    let recusadas = 0;
+    const PARTIDAS = ["inteiro", "juros", "desconto junto", "iss junto", "iss no restante", "desconto no restante", "dois recebimentos"] as const;
+    for (const partida of [...PARTIDAS, ...PARTIDAS]) {
+      const id = await enviada("1000.00", { obraId: obra });
+      // O modelo à parte, em centavos.
+      const m = { cobrado: 100_000, retido: 0, registrado: 0, criado: 0, restante: false };
+      if (partida === "inteiro") await agir(id, receber("1000.00"));
+      else if (partida === "juros") await agir(id, receber("1012.34"));
+      else if (partida === "dois recebimentos") {
+        await agir(id, receber("400.00", { diferenca: FALTA, saldoEsperado: "1000.00" }));
+        await agir(id, receber("600.00", { saldoEsperado: "600.00" }));
+      } else {
+        const diferenca = partida.startsWith("iss") ? ISS : ACORDO;
+        if (partida.startsWith("iss")) m.retido = 10_000; else m.registrado = 10_000;
+        if (partida.endsWith("junto")) await agir(id, receber("900.00", { diferenca, saldoEsperado: "1000.00" }));
+        else {
+          m.restante = true;
+          await agir(id, receber("900.00", { diferenca: FALTA, saldoEsperado: "1000.00" }));
+          await agir(id, { acao: "quitar_restante", diferenca, saldoEsperado: "100.00" });
+        }
+      }
+      for (let passo = 0; passo < 6; passo += 1) {
+        const ativos = (await ver(id)).baixas!.filter((b) => b.tipo === "recebimento" && !b.estornada);
+        const alvo = de(ativos);
+        const a = Math.round(Number(alvo.valor) * 100);
+        const total = ativos.reduce((t, b) => t + Math.round(Number(b.valor) * 100), 0);
+        const d = de([-1, 1]) * de([1, 100, 1_000, 5_000, 10_000, 12_345]);
+        const v = a + d;
+        if (v <= 0) continue;
+        const principal = m.cobrado - m.retido - m.registrado - m.criado;
+        const novoTotal = total + d;
+        const abatimento = m.retido + m.registrado + m.criado > 0;
+        const motivo = de(["errado", "desconto", "juros", "outro"] as const);
+        const diferenca = motivo === "errado" ? ERRADO : motivo === "desconto" ? ACORDO : motivo === "juros" ? JUROS : undefined;
+        const depois = { ...m };
+        let aceita: boolean;
+        if (novoTotal < principal) {
+          aceita = motivo === "errado" || motivo === "desconto";
+          if (motivo === "errado") depois.cobrado -= principal - novoTotal;
+          else depois.criado += principal - novoTotal;
+        } else {
+          const alta = Math.max(0, novoTotal - Math.max(total, principal));
+          const consome = Math.min(alta, m.criado);
+          const sobra = alta - consome;
+          depois.criado -= consome;
+          if (!abatimento) aceita = motivo === "outro" || (motivo === "juros" && novoTotal > principal);
+          else if (motivo === "errado") { aceita = true; depois.cobrado += sobra; }
+          else if (motivo === "juros") aceita = novoTotal > principal && !(alta > 0 && sobra === 0);
+          else aceita = motivo === "outro" && !(m.restante && sobra > 0);
+        }
+        const onde = `${partida} passo ${passo}: ${reais(a)} -> ${reais(v)} ${motivo} ${JSON.stringify(m)}`;
+        const correcao = corrigirPara(id, alvo.id, reais(v), diferenca ? { diferenca } : {});
+        if (aceita) { await correcao; Object.assign(m, depois); aceitas += 1; } else { await expect(correcao, onde).rejects.toMatchObject({ codigo: expect.any(String) }); recusadas += 1; }
+        const recebido = aceita ? novoTotal : total;
+        const semJuros = Math.min(recebido, m.cobrado - m.retido - m.registrado - m.criado);
+        const s = await somasDe(id);
+        expect(s, onde).toEqual({ etapa: "recebida", cobrado: reais(m.cobrado), recebido: reais(recebido), saldo: "0.00", iss: reais(m.retido), desconto: reais(m.registrado + m.criado) });
+        expect(reais(semJuros + m.retido + m.registrado + m.criado), onde).toBe(s.cobrado);
+      }
+      totais.recebido += Math.round(Number((await ver(id)).valorRecebido) * 100);
+      totais.desconto += m.registrado + m.criado;
+      totais.retido += m.retido;
+    }
+    // O sorteio tem de ter passado pelos dois lados.
+    expect(aceitas).toBeGreaterThan(30);
+    expect(recusadas).toBeGreaterThan(8);
+    const depois = await medir(obra);
+    const mudou = Object.fromEntries(Object.entries(depois).map(([k, v]) => [k, new Prisma.Decimal(v).sub(antes[k as keyof typeof antes]).toFixed(2)]));
+    const zeros = Object.fromEntries(Object.keys(mudou).map((k) => [k, "0.00"]));
+    const recebido = reais(totais.recebido);
+    expect(mudou).toEqual({ ...zeros, ...Object.fromEntries(["caixa", "contaA", "dashRecebido", "centroRecebido", "listaPagos", "quadroPago"].map((k) => [k, recebido])) });
+    const rel = await relatorio({ modelo: "categorias", filtros: { projeto: [obra] }, periodo: { de: "2034-03-01", ate: "2034-03-31" } });
+    expect(rel.exportado).toEqual({ entrada: recebido, desconto: reais(totais.desconto), retido: reais(totais.retido) });
+    expect(rel.entradas).toMatchObject({ total: recebido, desconto: reais(totais.desconto), impostoRetido: reais(totais.retido) });
+  }, 400_000);
 
   // ------------------------------------------------------------ o mesmo total em toda parte
 

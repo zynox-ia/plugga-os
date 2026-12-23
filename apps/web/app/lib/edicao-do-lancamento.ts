@@ -52,7 +52,7 @@ export type CorpoDaEdicao = {
   /** O PATCH, só com o que mudou (vazio: nada a salvar). */
   corpo: Record<string, unknown>;
   /** A correção do valor, quando o valor mudou: a ação e o motivo. */
-  correcao: { acao: "corrigir_valor"; valor: string; motivo: string; saldoEsperado?: string } | null;
+  correcao: { acao: "corrigir_valor"; valor: string; motivo: string; baixaId?: string; saldoEsperado?: string } | null;
   porCampo: Record<string, string>;
 };
 
@@ -100,8 +100,10 @@ export function corpoDaEdicaoDoLancamento(l: Lancamento, depois: CamposDoNovoLan
     const r = corpoDaCorrecao({ valor: depois.valor, motivo: motivoDaCorrecao }, valorAtualDaCorrecao(l));
     if (r.porCampo.valor) porCampo.valor = r.porCampo.valor;
     if (r.porCampo.motivo) porCampo.motivoDaCorrecao = r.porCampo.motivo;
-    // O saldo que a pessoa vê vai junto: se mudou desde que a janela abriu, a API pede para atualizar.
-    if (r.corpo) correcao = { acao: "corrigir_valor", valor: r.corpo.valor, motivo: r.corpo.motivo, ...(l.saldoEmAberto === undefined ? {} : { saldoEsperado: l.saldoEmAberto }) };
+    // O saldo que a pessoa vê vai junto: se mudou desde que a janela abriu, a API pede para atualizar. E o recebimento que ela
+    // corrige: com um só ativo é ele; com mais de um, a API responde que é preciso escolher.
+    const ativos = (l.baixas ?? []).filter((b) => b.tipo === "recebimento" && !b.estornada);
+    if (r.corpo) correcao = { acao: "corrigir_valor", valor: r.corpo.valor, motivo: r.corpo.motivo, ...(ativos.length === 1 ? { baixaId: ativos[0]!.id } : {}), ...(l.saldoEmAberto === undefined ? {} : { saldoEsperado: l.saldoEmAberto }) };
   }
   if (Object.keys(porCampo).length) return { corpo: {}, correcao: null, porCampo };
   return { corpo, correcao, porCampo };

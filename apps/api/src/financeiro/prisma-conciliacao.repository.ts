@@ -56,7 +56,7 @@ const paraRegraDoMovimento = (m: LinhaDoMovimento): MovimentoParaConciliar => ({
 const SELECAO_DO_RECEBIMENTO = { id: true, contaCorrenteId: true, dia: true, valor: true, conciliadaEm: true, conciliacaoMarcada: true } satisfies Prisma.BaixaDoLancamentoSelect;
 type LinhaDoRecebimento = Prisma.BaixaDoLancamentoGetPayload<{ select: typeof SELECAO_DO_RECEBIMENTO }>;
 /** Por recebimento: quanto a cobrança espera dele numa correção e se ela tem abatimento a manter. */
-type CorrecaoDoLado = { esperado: Prisma.Decimal; comAbatimento: boolean };
+type CorrecaoDoLado = { esperado: Prisma.Decimal; jurosAcimaDe: Prisma.Decimal; comAbatimento: boolean };
 /** O que a cobrança ainda tem a receber; a quitada (e a recebida a menor de antes das baixas) e a saída não têm saldo. */
 const saldoEmAberto = (l: LinhaDoLancamento): string =>
   l.tipo === "saida" || estaLiquidado(l.etapa) ? "0.00" : Prisma.Decimal.max(0, l.valor.sub(l.valorRecebido ?? 0).sub(l.valorAbatido)).toFixed(2);
@@ -834,15 +834,15 @@ export class PrismaConciliacaoRepository {
     const doLancamento = await lerBaixasDosLancamentos(tx, [...new Set(recebimentos.map((r) => r.lancamento.id))]);
     return new Map(recebimentos.map(({ id, lancamento }) => {
       const baixas = doLancamento.get(lancamento.id)!;
-      const { esperado, comAbatimento } = contextoDaCorrecao(lancamento.valor, baixas, baixas.find((b) => b.id === id)!);
-      return [id, { esperado, comAbatimento }];
+      const { esperado, jurosAcimaDe, comAbatimento } = contextoDaCorrecao(lancamento.valor, baixas, baixas.find((b) => b.id === id)!);
+      return [id, { esperado, jurosAcimaDe, comAbatimento }];
     }));
   }
 
   private paraLancamento({ l, baixa }: LadoDoPlugga, clientes: Map<string, string>, correcoes: Map<string, CorrecaoDoLado>): LancamentoNaConciliacao {
     const correcao = baixa ? correcoes.get(baixa.id) : undefined;
     return {
-      id: l.id, baixaId: baixa?.id ?? null, esperado: correcao ? correcao.esperado.toFixed(2) : null, comAbatimento: correcao?.comAbatimento ?? false, saldoEmAberto: saldoEmAberto(l), tipo: l.tipo, codigo: codigoDoLancamento(l.tipo, l.numero, l.origem), empresa: l.companyId as CompanyKey, contaCorrenteId: (baixa?.contaCorrenteId ?? l.contaCorrenteId)!,
+      id: l.id, baixaId: baixa?.id ?? null, esperado: correcao ? correcao.esperado.toFixed(2) : null, jurosAcimaDe: correcao ? correcao.jurosAcimaDe.toFixed(2) : null, comAbatimento: correcao?.comAbatimento ?? false, saldoEmAberto: saldoEmAberto(l), tipo: l.tipo, codigo: codigoDoLancamento(l.tipo, l.numero, l.origem), empresa: l.companyId as CompanyKey, contaCorrenteId: (baixa?.contaCorrenteId ?? l.contaCorrenteId)!,
       favorecido: l.transferencia
         ? (l.tipo === "saida" ? `Transferência para ${l.transferencia.contaDestino.nome}` : `Transferência de ${l.transferencia.contaOrigem.nome}`)
         : l.tipo === "saida" ? (l.fornecedor?.nome ?? "Fornecedor") : ((l.clientId && clientes.get(l.clientId)) || "Cliente"),

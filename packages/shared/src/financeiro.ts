@@ -459,8 +459,9 @@ export type DiferencaDaCorrecao = z.infer<typeof diferencaDaCorrecaoSchema>;
  * - `estornar_baixa`: só a Gerente, com motivo. O desconto ou o imposto retido registrado com o recebimento é estornado junto, e
  *   o valor volta ao saldo. O recebimento conciliado não se estorna antes de desfazer a conciliação.
  *
- * Na correção, só a diferença entre o recebimento antigo e o novo é tratada: o imposto retido e o desconto da cobrança ficam, com o
- * tipo e o valor. Sai só o que uma correção anterior criou.
+ * Na correção, só a diferença entre o recebimento antigo e o novo é tratada: o imposto retido nunca sai nem muda, e o desconto
+ * nunca some numa queda. Numa alta, o que sobe consome primeiro o desconto criado por correção; só a sobra é juros ou muda o
+ * cobrado. Na cobrança quitada, o `baixaId` é obrigatório (409 sem ele).
  *
  * `saldoEsperado`: o saldo que a pessoa viu ao registrar. Diferente do atual, 409 (outra pessoa recebeu, ou foi um clique
  * repetido). É obrigatório em `quitar_restante`, com `diferenca`, na cobrança que já tem baixa e na correção de um recebimento; sem isso a API não distingue o repetido do novo.
@@ -475,7 +476,7 @@ export const acaoDoLancamentoSchema = z.discriminatedUnion("acao", [
     acao: z.literal("corrigir_valor"),
     valor: valorPositivo,
     motivo,
-    /** O recebimento a corrigir; sem ele, na cobrança recebida, vale o único que houver. */
+    /** O recebimento a corrigir; obrigatório na cobrança recebida. */
     baixaId: uuid.optional(),
     diferenca: diferencaDaCorrecaoSchema.optional(),
     saldoEsperado: decimalString.optional(),
@@ -1210,6 +1211,8 @@ export const lancamentoNaConciliacaoSchema = z.object({
   esperado: z.string().nullable().optional(),
   /** A cobrança tem imposto retido ou desconto que a correção mantém: o que passa do recebido atual é juros ou valor cobrado errado. */
   comAbatimento: z.boolean().optional(),
+  /** Até este valor, o que passa do recebido só consome o desconto de uma correção anterior: não são juros. Nulo na saída. */
+  jurosAcimaDe: z.string().nullable().optional(),
   /** Quanto a cobrança ainda tem a receber. Com saldo, corrigir o recebimento muda só ele: o resto continua a receber. "0.00" na quitada e na saída. */
   saldoEmAberto: z.string().optional(),
   tipo: tipoDeLancamentoSchema,

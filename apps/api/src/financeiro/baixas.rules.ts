@@ -59,6 +59,8 @@ export type PlanoDaBaixa = {
   /** Só no erro de digitação: o valor cobrado passa a ser este. */
   novoCobrado: Prisma.Decimal | null;
   quita: boolean;
+  /** Na correção: descontos de correção de OUTROS recebimentos que a alta consumiu; `resto` é o que fica de cada um. */
+  reduzidos?: { baixa: BaixaDaCobranca; resto: Prisma.Decimal }[];
 };
 
 const recusa = (mensagem: string, campo: string): Recusa => ({ codigo: "REQUISICAO_INVALIDA", mensagem, campo });
@@ -91,7 +93,7 @@ const comoAbatimento = (b: BaixaDaCobranca): Abatimento => ({ tipo: b.tipo as Ab
 
 /**
  * Os abatimentos ligados ao recebimento, separados pela origem: `mantidos` vieram com o registro (o primeiro recebimento da cadeia
- * de correções) e acompanham a cobrança; `daCorrecao` uma correção criou, e outra correção os desfaz. Iguais em tipo, valor e
+ * de correções) e acompanham a cobrança; `daCorrecao` uma correção criou, e uma alta os consome. Iguais em tipo, valor e
  * motivo são a mesma baixa: a correção os regrava.
  */
 export function separarAbatimentos(baixas: readonly BaixaDaCobranca[], recebimento: BaixaDaCobranca): { mantidos: BaixaDaCobranca[]; daCorrecao: BaixaDaCobranca[] } {
@@ -113,23 +115,31 @@ export function separarAbatimentos(baixas: readonly BaixaDaCobranca[], recebimen
 
 /**
  * O que a correção do recebimento `antigo` encontra. `saldo`: o da cobrança sem ele e sem o que está ligado a ele. `esperado`: o
- * recebimento que fecha a cobrança quitada com os abatimentos que ficam. `comAbatimento`: há desconto ou imposto retido a manter.
+ * recebimento que fecha a cobrança com os abatimentos que ficam. `abativeis`: os descontos que uma correção criou, neste
+ * recebimento e depois nos outros; uma alta os consome antes de virar juros ou cobrado. `jurosAcimaDe`: até este valor a alta só
+ * consome desconto (o painel manda à tela este mesmo número). `comAbatimento`: há desconto ou imposto retido a manter.
  */
 export function contextoDaCorrecao(cobrado: Prisma.Decimal, baixas: readonly BaixaDaCobranca[], antigo: BaixaDaCobranca) {
   const { mantidos, daCorrecao } = separarAbatimentos(baixas, antigo);
+  const ligados = [...mantidos, ...daCorrecao];
   const restantes = baixas.filter((b) => b.estornadaEm === null && b.id !== antigo.id && b.recebimentoId !== antigo.id);
   const { saldo } = resumirBaixas(cobrado, restantes);
+  const dosOutros = restantes.filter((b) => b.tipo === "recebimento").flatMap((r) => separarAbatimentos(baixas, r).daCorrecao);
+  const abativeis = [...daCorrecao, ...dosOutros].filter((b) => b.tipo === "desconto");
+  const esperado = saldo.sub(somaDasBaixas(ligados));
   return {
-    restantes, mantidos, daCorrecao, saldo,
-    esperado: saldo.sub(somaDasBaixas(mantidos)),
-    comAbatimento: mantidos.length > 0 || restantes.some((b) => b.tipo !== "recebimento"),
+    restantes, ligados, abativeis, saldo, esperado,
+    jurosAcimaDe: Prisma.Decimal.max(antigo.valor, esperado).add(somaDasBaixas(abativeis)),
+    comAbatimento: ligados.length > 0 || restantes.some((b) => b.tipo !== "recebimento"),
   };
 }
 
 /**
- * O recebimento que entra no lugar do corrigido: só a diferença entre os dois é tratada, e os abatimentos da cobrança ficam com o
- * tipo e o valor. Com saldo em aberto antes da correção (`emAberto`), muda só o recebimento: o restante continua a receber, o
- * cobrado não muda e a diferença que apagaria o saldo é recusada. Quitada e sem abatimento, vale a regra do recebimento.
+ * O recebimento que entra no lugar do corrigido: só a diferença entre os dois é tratada. O imposto retido nunca sai nem muda, e o
+ * desconto nunca some numa queda, venha de onde vier. Numa alta, o que sobe consome primeiro o desconto criado por correção (o
+ * cliente pagou mais do que se pensava), e só o que sobra é juros ou muda o cobrado. Com saldo em aberto antes da correção
+ * (`emAberto`), muda só o recebimento: o restante continua a receber, o cobrado não muda e a diferença que apagaria o saldo é
+ * recusada. Quitada e sem abatimento, vale a regra do recebimento.
  */
 export function planejarCorrecao(
   cobrado: Prisma.Decimal,
@@ -137,37 +147,47 @@ export function planejarCorrecao(
   valor: Prisma.Decimal,
   diferenca: DiferencaDaCorrecao | undefined,
   emAberto: boolean,
-  { saldo, esperado, mantidos, daCorrecao, comAbatimento }: ReturnType<typeof contextoDaCorrecao>,
+  { saldo, esperado, ligados, abativeis, comAbatimento }: ReturnType<typeof contextoDaCorrecao>,
 ): PlanoDaBaixa | Recusa {
   if (emAberto) {
     if (diferenca && diferenca.tipo !== "falta_receber") {
       return recusa("Esta cobrança tem saldo em aberto: a correção muda só o recebimento, e o restante continua a receber.", "diferenca");
     }
-    const junto = [...mantidos, ...daCorrecao];
-    if (junto.length === 0) return planejarBaixa(cobrado, saldo, valor, valor.lt(saldo) ? { tipo: "falta_receber" } : diferenca);
-    const total = somaDasBaixas(junto);
+    if (ligados.length === 0) return planejarBaixa(cobrado, saldo, valor, valor.lt(saldo) ? { tipo: "falta_receber" } : diferenca);
+    const total = somaDasBaixas(ligados);
     const teto = saldo.sub(total);
     if (valor.gt(teto)) {
-      return { codigo: "CONFLITO_ESTADO", mensagem: `Este recebimento tem ${emTexto(total)} de ${nomeDosAbatimentos(junto)} junto e não pode passar de ${emTexto(teto)}: estorne e registre de novo.`, campo: "valor" };
+      return { codigo: "CONFLITO_ESTADO", mensagem: `Este recebimento tem ${emTexto(total)} de ${nomeDosAbatimentos(ligados)} junto e não pode passar de ${emTexto(teto)}: estorne e registre de novo.`, campo: "valor" };
     }
-    return { recebimento: valor, abatimentos: junto.map(comoAbatimento), novoCobrado: null, quita: valor.equals(teto) };
+    return { recebimento: valor, abatimentos: ligados.map(comoAbatimento), novoCobrado: null, quita: valor.equals(teto) };
   }
   if (!comAbatimento) return planejarBaixa(cobrado, saldo, valor, diferenca);
-  const ficam = mantidos.map(comoAbatimento);
   if (valor.lt(esperado)) {
     const plano = planejarBaixa(cobrado, esperado, valor, diferenca);
-    return "mensagem" in plano ? plano : { ...plano, abatimentos: [...ficam, ...plano.abatimentos] };
+    return "mensagem" in plano ? plano : { ...plano, abatimentos: [...ligados.map(comoAbatimento), ...plano.abatimentos] };
   }
-  const base = { recebimento: valor, abatimentos: ficam, novoCobrado: null, quita: true };
-  // O que passa do recebido (ou do que fecha a cobrança, se o antigo ficava abaixo disso) é cobrado a mais, se o cobrado estava errado.
-  if (diferenca?.tipo === "erro_de_digitacao") {
-    const teto = Prisma.Decimal.max(antigo, esperado);
-    return valor.gt(teto) ? { ...base, novoCobrado: cobrado.add(valor.sub(teto)) } : base;
+  // O que passa do recebido (ou do que fecha a cobrança, se o antigo ficava abaixo disso).
+  const alta = Prisma.Decimal.max(valor.sub(Prisma.Decimal.max(antigo, esperado)), ZERO);
+  let sobra = alta;
+  const restos = new Map<string, Prisma.Decimal>();
+  for (const b of abativeis) {
+    const usa = Prisma.Decimal.min(sobra, b.valor);
+    if (usa.isZero()) break;
+    restos.set(b.id, b.valor.sub(usa));
+    sobra = sobra.sub(usa);
   }
-  if (diferenca && !(diferenca.tipo === "juros" && valor.gt(esperado))) {
-    return recusa("O valor recebido não é menor que o saldo: não há diferença a registrar.", "diferenca");
+  if (diferenca && diferenca.tipo !== "erro_de_digitacao") {
+    if (diferenca.tipo !== "juros" || valor.lte(esperado)) return recusa("O valor recebido não é menor que o saldo: não há diferença a registrar.", "diferenca");
+    if (alta.gt(ZERO) && sobra.isZero()) return recusa("O valor a mais só abate o desconto de uma correção anterior: não há juros a registrar.", "diferenca");
   }
-  return base;
+  const comResto = (b: BaixaDaCobranca): BaixaDaCobranca => ({ ...b, valor: restos.get(b.id) ?? b.valor });
+  return {
+    recebimento: valor,
+    abatimentos: ligados.map(comResto).filter((b) => b.valor.gt(ZERO)).map(comoAbatimento),
+    novoCobrado: diferenca?.tipo === "erro_de_digitacao" && sobra.gt(ZERO) ? cobrado.add(sobra) : null,
+    quita: true,
+    reduzidos: abativeis.filter((b) => restos.has(b.id) && !ligados.includes(b)).map((b) => ({ baixa: b, resto: restos.get(b.id)! })),
+  };
 }
 
 /**
@@ -274,11 +294,14 @@ export function contaDoUltimoRecebimento(baixas: readonly BaixaDaCobranca[]): st
   return maisRecente(recebimentos, (b) => primeiro(b).registradaEm).contaCorrenteId;
 }
 
-/** O recebimento que a correção troca: o pedido, ou o único ativo. */
+/**
+ * O recebimento que a correção troca. Ele tem de ser dito: sem o `baixaId`, duas correções juntas passariam, a segunda sobre o
+ * recebimento que a primeira acabou de gravar.
+ */
 export function recebimentoACorrigir(baixas: readonly BaixaDaCobranca[], baixaId: string | undefined): BaixaDaCobranca | Recusa {
   const recebimentos = baixas.filter((b) => b.tipo === "recebimento" && b.estornadaEm === null);
   if (baixaId === undefined) {
-    return recebimentos.length === 1 ? recebimentos[0]! : { codigo: "CONFLITO_ESTADO", mensagem: "Esta cobrança tem mais de um recebimento: escolha qual corrigir.", campo: "baixaId" };
+    return { codigo: "CONFLITO_ESTADO", mensagem: recebimentos.length > 1 ? "Esta cobrança tem mais de um recebimento: escolha qual corrigir." : "Não veio o recebimento a corrigir: atualize a página e tente de novo.", campo: "baixaId" };
   }
   return recebimentos.find((b) => b.id === baixaId) ?? { codigo: "CONFLITO_ESTADO", mensagem: "O recebimento não está mais ativo nesta cobrança.", campo: "baixaId" };
 }

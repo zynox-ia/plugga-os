@@ -133,7 +133,7 @@ export function CorrigirValorJanela({ par, correcao, banco, ocupado, aoFechar, a
           <h3 id={`${id}-motivo`} className={estilos.pergunta}>Por que o valor mudou?</h3>
           <div className={estilos.motivos} role="radiogroup" aria-required="true" aria-labelledby={`${id}-motivo`}
             aria-invalid={!escolhido && erroDoMotivo ? true : undefined} aria-describedby={!escolhido && erroDoMotivo ? `${id}-erro` : undefined}>
-            {motivosDaCorrecao(par.lancamento.saldoEmAberto, { noBanco, esperado: par.lancamento.esperado, abatimentoSobre }).map((opcao) => {
+            {motivosDaCorrecao(par.lancamento.saldoEmAberto, { noBanco, esperado: par.lancamento.esperado, abatimentoSobre, jurosAcimaDe: par.lancamento.jurosAcimaDe }).map((opcao) => {
               const Icone = escolhido === opcao.id ? Check : ICONE_DO_MOTIVO[opcao.id];
               return <label key={opcao.id} className={estilos.motivo} data-marcado={escolhido === opcao.id ? "true" : undefined}>
                 <input type="radio" name={`${id}-motivo`} className="sr-only" value={opcao.id} checked={escolhido === opcao.id} disabled={parado}

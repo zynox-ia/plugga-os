@@ -249,3 +249,14 @@ test("com imposto retido ou desconto, o que passa do recebido vai à API como ju
   assert.equal(diferencaDaApi("juros", "Juros ou multa", "901.00", "900.00", "0.00"), undefined);
   assert.equal(diferencaDaApi("errado", "Valor errado", "901.00", "900.00", "0.00", null), undefined);
 });
+
+test("até onde a alta só abate o desconto de uma correção anterior, juros não é oferecido", () => {
+  const ids = (noBanco: string) => motivosDaCorrecao("0.00", { noBanco, esperado: "900.00", abatimentoSobre: "900.00", jurosAcimaDe: "1000.00" }).map((m) => m.id);
+  assert.deepEqual(ids("950.00"), ["errado", "outro"]);
+  assert.deepEqual(ids("1000.00"), ["errado", "outro"]);
+  assert.deepEqual(ids("1000.01"), ["juros", "errado"]);
+  assert.deepEqual(ids("899.00"), ["desconto", "errado"]);
+  // O que vai à API nessa faixa: valor errado só abate; "Outro" não manda diferença.
+  assert.deepEqual(diferencaDaApi("errado", "Valor errado", "950.00", "900.00", "0.00", "900.00"), { tipo: "erro_de_digitacao" });
+  assert.equal(diferencaDaApi("outro", "x", "950.00", "900.00", "0.00", "900.00"), undefined);
+});

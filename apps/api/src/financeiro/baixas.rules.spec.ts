@@ -109,9 +109,9 @@ describe("estorno e correção", () => {
     expect(planejarEstorno([e, c], c.id)).toMatchObject({ mensagem: expect.stringContaining("desfaça a conciliação") });
   });
 
-  it("a correção sem dizer qual vale só com um recebimento", () => {
+  it("a correção tem de dizer qual recebimento, mesmo com um só", () => {
     const [a, b] = [baixa("400"), baixa("500")];
-    expect(recebimentoACorrigir([a], undefined)).toBe(a);
+    expect(recebimentoACorrigir([a], undefined)).toMatchObject({ codigo: "CONFLITO_ESTADO", campo: "baixaId" });
     expect(recebimentoACorrigir([a, b], undefined)).toMatchObject({ campo: "baixaId" });
     expect(recebimentoACorrigir([a, b], b.id)).toBe(b);
   });
