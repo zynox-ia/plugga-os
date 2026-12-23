@@ -88,8 +88,8 @@ const normalizar = (texto: string) =>
 /** Só dígitos e a pontuação das máscaras: é telefone ou documento, não um nome com número. */
 const SO_NUMERO = /^\+?[\d\s().\-/]+$/;
 
-/** O código do lead só se procura quando o termo é um: "plu-15", "plu-0015" ou o número. O prefixo "PLU-" é de todos. */
-const CODIGO_DO_LEAD = /^(?:plu-)?(\d+)$/;
+/** O código do lead só se procura quando o termo é um: "plu-15", "plu 0015" ou o número. O prefixo "PLU-" é de todos. */
+const CODIGO_DO_LEAD = /^(?:plu[-\s]*)?(\d+)$/;
 
 /**
  * Nome, contato e e-mail valem como texto; o código, pelo número; telefone e CPF/CNPJ são
