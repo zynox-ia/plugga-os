@@ -155,7 +155,7 @@ export function corpoDaTarifa(movimentoId: string, c: CamposDaTarifa, sugestao: 
     ...(!sugestao.categoria && c.categoriaId ? { categoriaId: c.categoriaId } : {}),
     ...(descricao ? { descricao } : {}),
   });
-  return lido.success ? { corpo: lido.data, porCampo } : { porCampo: { geral: "confira os campos da tarifa." } };
+  return lido.success ? { corpo: lido.data, porCampo } : { porCampo: { geral: "Confira os campos da tarifa." } };
 }
 
 /**
@@ -177,7 +177,7 @@ export function corpoDasTarifas(movimentoIds: readonly string[], c: Pick<CamposD
     ...(falta.fornecedor && c.fornecedorId ? { fornecedorId: c.fornecedorId } : {}),
     ...(falta.categoria && c.categoriaId ? { categoriaId: c.categoriaId } : {}),
   });
-  return lido.success ? { corpo: lido.data, porCampo } : { porCampo: { geral: "confira as tarifas." } };
+  return lido.success ? { corpo: lido.data, porCampo } : { porCampo: { geral: "Confira as tarifas." } };
 }
 
 // ---------------------------------------------------------------- 04E · Corrigir valor
@@ -201,7 +201,7 @@ export function motivoDaCorrecao(escolhido: MotivoDaCorrecao | null, outro: stri
   if (!escolhido) return { problema: "Diga por que o valor mudou." };
   if (escolhido !== "outro") return { motivo: MOTIVOS_DA_CORRECAO.find((m) => m.id === escolhido)!.rotulo };
   const texto = outro.trim();
-  if (texto.length < 3) return { problema: "escreva o motivo, com pelo menos 3 letras." };
+  if (texto.length < 3) return { problema: "Escreva o motivo, com pelo menos 3 letras." };
   if (texto.length > 500) return { problema: "Use até 500 caracteres." };
   return { motivo: texto };
 }

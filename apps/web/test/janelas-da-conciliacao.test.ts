@@ -164,8 +164,8 @@ test("o motivo da correção é o texto da opção; 'Outro' pede de 3 a 500 letr
   assert.deepEqual(motivoDaCorrecao("juros", ""), { motivo: "Juros ou multa" });
   assert.deepEqual(motivoDaCorrecao("desconto", "ignorado"), { motivo: "Desconto" });
   assert.deepEqual(motivoDaCorrecao("errado", ""), { motivo: "Valor errado" });
-  assert.equal(motivoDaCorrecao("outro", "  ").problema, "escreva o motivo, com pelo menos 3 letras.");
-  assert.equal(motivoDaCorrecao("outro", "ab").problema, "escreva o motivo, com pelo menos 3 letras.");
+  assert.equal(motivoDaCorrecao("outro", "  ").problema, "Escreva o motivo, com pelo menos 3 letras.");
+  assert.equal(motivoDaCorrecao("outro", "ab").problema, "Escreva o motivo, com pelo menos 3 letras.");
   assert.deepEqual(motivoDaCorrecao("outro", "  Taxa de reemissão  "), { motivo: "Taxa de reemissão" });
   assert.deepEqual(motivoDaCorrecao("outro", "x".repeat(500)), { motivo: "x".repeat(500) });
   assert.equal(motivoDaCorrecao("outro", "x".repeat(501)).problema, "Use até 500 caracteres.");
