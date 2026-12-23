@@ -50,20 +50,21 @@ export function AbaDocumentos({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
     return () => controle.abort();
   }, [cliente.id, tentativa]);
 
-  /** Negócios para o envio; `null` enquanto procura (vem em segundo plano, a lista não espera). */
-  const [negocios, setNegocios] = useState<NegocioDoCliente[] | null>(null);
+  /** Negócios para o envio; `null` enquanto procura (vem em segundo plano, a lista não espera). Se falhar, abrir a janela tenta de novo. */
+  const [negocios, setNegocios] = useState<NegocioDoCliente[] | "erro" | null>(null);
+  const [tentativaDosNegocios, setTentativaDosNegocios] = useState(0);
   useEffect(() => {
     const controle = new AbortController();
     setNegocios(null);
-    void carregarNegociosParaEnvio(cliente.id, controle.signal).then((lidos) => { if (!controle.signal.aborted) setNegocios(lidos); });
+    void carregarNegociosParaEnvio(cliente.id, controle.signal).then((lidos) => { if (!controle.signal.aborted) setNegocios(lidos ?? "erro"); });
     return () => controle.abort();
-  }, [cliente.id]);
+  }, [cliente.id, tentativaDosNegocios]);
   const documentos = useMemo(() => (resultado?.tipo === "ok" ? resultado.documentos : []), [resultado]);
 
   useEffect(() => {
-    definirAcaoDoCabecalho({ rotulo: "Enviar documento", icone: Upload, aoClicar: () => setAnexando(true) });
+    definirAcaoDoCabecalho({ rotulo: "Enviar documento", icone: Upload, aoClicar: () => { if (negocios === "erro") setTentativaDosNegocios((n) => n + 1); setAnexando(true); } });
     return () => definirAcaoDoCabecalho(null);
-  }, [definirAcaoDoCabecalho]);
+  }, [definirAcaoDoCabecalho, negocios]);
 
   const contagem = useMemo(() => ({
     todos: documentos.length,

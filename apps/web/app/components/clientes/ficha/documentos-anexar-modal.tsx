@@ -30,7 +30,7 @@ type Item = {
 const CATEGORIAS = (Object.keys(ROTULO_DA_CATEGORIA) as LeadDocumentCategory[]).map((value) => ({ value, label: ROTULO_DA_CATEGORIA[value] }));
 
 /** Modal "Anexar documento" (Figma 337:347806 desktop, 337:348545 mobile). O envio é ao negócio do cliente; com mais de um, aparece o campo Negócio. */
-export function AnexarDocumentoModal({ negocios, aoAnexar, aoFechar }: { negocios: NegocioDoCliente[] | null; aoAnexar: (documento: DocumentoDoCliente) => void; aoFechar: () => void }) {
+export function AnexarDocumentoModal({ negocios, aoAnexar, aoFechar }: { negocios: NegocioDoCliente[] | "erro" | null; aoAnexar: (documento: DocumentoDoCliente) => void; aoFechar: () => void }) {
   const id = useId();
   const entrada = useRef<HTMLInputElement>(null);
   const envios = useRef(new Map<string, EnvioEmCurso>());
@@ -58,7 +58,8 @@ export function AnexarDocumentoModal({ negocios, aoAnexar, aoFechar }: { negocio
   }
 
   const aEnviar = itens.filter((item) => item.estado === "pronto");
-  const negocio = negocios?.[0];
+  const semLeitura = negocios === "erro";
+  const negocio = semLeitura ? undefined : negocios?.[0];
 
   async function anexar() {
     if (!negocio || aEnviar.length === 0 || enviando) return;
@@ -109,7 +110,8 @@ export function AnexarDocumentoModal({ negocios, aoAnexar, aoFechar }: { negocio
     >
       <div className={estilos.anexar}>
         <CampoDeSelecao id={`${id}-categoria`} rotulo="Categoria" icone={FolderOpen} opcoes={CATEGORIAS} valor={categoria} aoMudar={(valor) => setCategoria(valor as LeadDocumentCategory)} desabilitado={enviando} />
-        {itens.length && negocios && !negocio ? <p className={estilos.erroDoEnvio} role="alert">Este cliente ainda não tem negócio. Os documentos são anexados a um negócio.</p> : null}
+        {semLeitura ? <p className={estilos.erroDoEnvio} role="alert">Não foi possível carregar os negócios do cliente. Feche esta janela e tente de novo.</p> : null}
+        {itens.length && negocios && !semLeitura && !negocio ? <p className={estilos.erroDoEnvio} role="alert">Este cliente ainda não tem negócio. Os documentos são anexados a um negócio.</p> : null}
 
         <input ref={entrada} hidden type="file" multiple accept={FORMATOS_ACEITOS} aria-label="Escolher arquivos" onChange={(evento) => { adicionar(evento.target.files ?? []); evento.target.value = ""; }} />
         <button type="button" className={estilos.zona} data-arrastando={arrastando} data-desabilitada={enviando} disabled={enviando}

@@ -1,15 +1,14 @@
 import {
   LEAD_DOCUMENT_MAX_BYTES,
+  clientDealsResponseSchema,
   clientDocumentsResponseSchema,
   leadDocumentSchema,
-  listDealsResponseSchema,
-  listPipelinesResponseSchema,
   type LeadDocument,
   type LeadDocumentCategory,
 } from "@plugga/shared";
 
-import { enviar, lerErro } from "../../../lib/clientes";
-import { tamanhoDocumento } from "../../../lib/documentos-lead";
+import { enviar, lerErro } from "../../../lib/clientes.ts";
+import { tamanhoDocumento } from "../../../lib/documentos-lead.ts";
 
 /**
  * Dados da aba Documentos da ficha do cliente. Não existe documento direto no cliente: os arquivos vivem nos
@@ -80,20 +79,14 @@ export async function carregarDocumentosDoCliente(clienteId: string, signal?: Ab
 }
 
 /**
- * Negócios do cliente, só para o envio (o documento vai ao negócio mais recente; o Figma não pergunta o negócio).
- * Não há endpoint por cliente: percorre os pipelines ativos e fica com os negócios do `clienteId`.
+ * Negócios do cliente, só para o envio, do mais recente ao mais antigo (o documento vai ao primeiro; o Figma não pergunta o
+ * negócio). `null` quando não deu para ler: é diferente de não ter negócio.
  */
-export async function carregarNegociosParaEnvio(clienteId: string, signal?: AbortSignal): Promise<NegocioDoCliente[]> {
-  const pipelines = await enviar<unknown>("/api/pipelines", "GET", undefined, signal);
-  const lidos = pipelines.ok ? listPipelinesResponseSchema.safeParse(pipelines.dados) : null;
-  if (!lidos?.success) return [];
-  const ativos = lidos.data.pipelines.filter((p) => !p.archivedAt && p.dealCount > 0);
-  const listas = await Promise.all(ativos.map(async (pipeline) => {
-    const resposta = await enviar<unknown>(`/api/leads?${new URLSearchParams({ pipelineId: pipeline.id, status: "all" }).toString()}`, "GET", undefined, signal);
-    const negocios = resposta.ok ? listDealsResponseSchema.safeParse(resposta.dados) : null;
-    return negocios?.success ? negocios.data.deals.filter((d) => d.client?.id === clienteId) : [];
-  }));
-  return listas.flat().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((d) => ({ id: d.id, titulo: d.title }));
+export async function carregarNegociosParaEnvio(clienteId: string, signal?: AbortSignal): Promise<NegocioDoCliente[] | null> {
+  const resposta = await enviar<unknown>(`/api/clientes/${clienteId}/negocios`, "GET", undefined, signal);
+  const lido = resposta.ok ? clientDealsResponseSchema.safeParse(resposta.dados) : null;
+  if (!lido?.success) return null;
+  return [...lido.data.deals].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((d) => ({ id: d.id, titulo: d.title }));
 }
 
 /** Arquivar o documento (é o "excluir" da tela: o arquivo sai da lista e fica preservado no servidor). */
