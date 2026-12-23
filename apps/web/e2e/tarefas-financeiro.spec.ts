@@ -155,14 +155,18 @@ test("Nova tarefa não pede resultado nem evidência, e a categoria nasce no pr�
   await janela.getByLabel("Nome da tarefa").fill(titulo);
   await janela.getByRole("combobox", { name: "Responsável" }).click();
   await page.getByRole("option").first().click();
+  // O alvo é guardado antes de abrir o seletor: aberto, ele esconde o resto da janela da árvore de acessibilidade.
+  const campo = janela.getByRole("combobox", { name: "Categoria" });
+  const alvo = await campo.elementHandle();
   await janela.getByRole("combobox", { name: "Empresa" }).click();
   // Escolhe a Empresa e vai para a Categoria no mesmo instante, antes de o seletor terminar de fechar: ele não pode puxar o
   // foco de volta de quem já está digitando. Dois passos do Playwright dariam tempo de o seletor fechar e nada testariam.
-  const campo = janela.getByRole("combobox", { name: "Categoria" });
-  await page.getByRole("option", { name: "Plugga", exact: true }).evaluate((opcao, alvo) => {
+  await page.getByRole("option", { name: "Plugga", exact: true }).evaluate(async (opcao, alvo) => {
     (opcao as HTMLElement).click();
+    // Uma microtarefa: a lista já saiu (e a armadilha de foco dela), mas a devolução do foco (um setTimeout) ainda não rodou.
+    await new Promise<void>((pronto) => queueMicrotask(pronto));
     (alvo as HTMLElement).focus();
-  }, await campo.elementHandle());
+  }, alvo);
   // A categoria nova: digita o nome e escolhe "Criar categoria".
   await page.keyboard.type(categoria, { delay: 20 });
   await expect(campo).toBeFocused();
