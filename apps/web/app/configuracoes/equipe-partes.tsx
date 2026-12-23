@@ -81,7 +81,7 @@ export async function pedirEquipe<T>(caminho: string, metodo: "GET" | "POST" | "
   // As recusas de alcance saem da API em inglês e não dizem à pessoa o que fazer.
   if (resposta.status === 403) throw new Error("Você não pode fazer isso com esta pessoa ou conceder esse acesso.");
   if (resposta.status === 429) throw new Error("Muitas tentativas. Aguarde um minuto e tente de novo.");
-  throw new Error(dados?.mensagem ?? dados?.message ?? "Não foi possível concluir. Tente de novo.");
+  throw Object.assign(new Error(dados?.mensagem ?? dados?.message ?? "Não foi possível concluir. Tente de novo."), { status: resposta.status });
 }
 
 export const textoDoErro = (erro: unknown): string => (erro instanceof Error ? erro.message : "Não foi possível concluir. Tente de novo.");

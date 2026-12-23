@@ -9,6 +9,7 @@ import { IconeDoBotao } from "./pecas";
 import pecas from "./pecas.module.css";
 import { LogoDaIntegracao, type Logo } from "./integracao-cartao";
 import estilos from "./integracao-janelas.module.css";
+import { soNoPrimeiroClique } from "../lib/equipe";
 
 const traco = { strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
 
@@ -77,7 +78,7 @@ export function DesconectarConta({ nome, texto, ocupado, erro, aoCancelar, aoCon
         {erro ? <AvisoDaJanela tom="erro">{erro}</AvisoDaJanela> : null}
         <div>
           <button type="button" className={`${pecas.botao} ${pecas.secundario}`} disabled={ocupado} onClick={aoCancelar}><IconeDoBotao icone={X} />Cancelar</button>
-          <button type="button" className={`${pecas.botao} ${pecas.perigo}`} disabled={ocupado} onClick={aoConfirmar}><IconeDoBotao icone={LogOut} ocupado={ocupado} />Desconectar</button>
+          <button type="button" className={`${pecas.botao} ${pecas.perigo}`} disabled={ocupado} onClick={soNoPrimeiroClique(aoConfirmar)}><IconeDoBotao icone={LogOut} ocupado={ocupado} />Desconectar</button>
         </div>
       </div>
     </Modal>

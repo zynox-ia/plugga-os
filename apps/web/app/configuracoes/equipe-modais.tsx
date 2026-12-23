@@ -7,7 +7,7 @@ import { conviteDaEquipeSchema, departamentos, papelDoAcesso, type Acesso, type 
 import { CampoDeSelecao, CampoDeTexto, estilosDoModal, ModalPadrao } from "../components/clientes/base/modal-padrao";
 import { PopupPadrao } from "../components/clientes/base/popup-padrao";
 import { FecharModal, Modal } from "../components/modal";
-import { areasDoAcesso, entradaDa, inativoDesde, mesEAno, mudarNivel, mudarPapel, nivelDaArea, nomeDaArea, personalizada, quando, resumoDoAcesso, rotuloDoNivel } from "../lib/equipe";
+import { areasDoAcesso, entradaDa, inativoDesde, mesEAno, mudarNivel, mudarPapel, nivelDaArea, nomeDaArea, personalizada, quando, resumoDoAcesso, rotuloDoNivel, soNoPrimeiroClique } from "../lib/equipe";
 import { MfaError, mfaRequest } from "../lib/mfa-client";
 import { ROTULO_DO_PAPEL } from "../lib/organizacao";
 import { useSessionUser } from "../lib/use-session-user";
@@ -186,7 +186,7 @@ export function FichaDaPessoa({ membro, aoFechar, aoEditar, aoAjustarAcesso, aoC
         <div><strong>Inativar {membro.name}?</strong><span>A pessoa perde o acesso na hora. O histórico continua salvo.</span></div>
         <div>
           <button type="button" className={`${pecas.botao} ${pecas.secundario}`} disabled={ocupado} onClick={() => setConfirmando(null)}><IconeDoBotao icone={X} />Cancelar</button>
-          <button type="button" className={`${pecas.botao} ${pecas.perigo}`} disabled={ocupado} onClick={() => void agir("desativar", { titulo: "Pessoa inativada", texto: `${membro.name} não entra mais no sistema.` })}><IconeDoBotao icone={LogOut} ocupado={ocupado} />Inativar membro</button>
+          <button type="button" className={`${pecas.botao} ${pecas.perigo}`} disabled={ocupado} onClick={soNoPrimeiroClique(() => void agir("desativar", { titulo: "Pessoa inativada", texto: `${membro.name} não entra mais no sistema.` }))}><IconeDoBotao icone={LogOut} ocupado={ocupado} />Inativar membro</button>
         </div>
       </div>
     </div>
@@ -374,10 +374,10 @@ export function PopupDePerigo({ titulo, texto, voltar, acao, icone, aoVoltar, ao
         <Erro>{erro}</Erro>
         <div>
           <button type="button" className={`${pecas.botao} ${pecas.secundario}`} disabled={ocupado} onClick={aoVoltar}><IconeDoBotao icone={ArrowLeft} />{voltar}</button>
-          <button type="button" className={`${pecas.botao} ${pecas.perigo}`} disabled={ocupado} onClick={() => {
+          <button type="button" className={`${pecas.botao} ${pecas.perigo}`} disabled={ocupado} onClick={soNoPrimeiroClique(() => {
             setOcupado(true);
             aoConfirmar().catch((falha: unknown) => { setErro(textoDoErro(falha)); setOcupado(false); });
-          }}><IconeDoBotao icone={icone} ocupado={ocupado} />{acao}</button>
+          })}><IconeDoBotao icone={icone} ocupado={ocupado} />{acao}</button>
         </div>
       </div>
     </Modal>

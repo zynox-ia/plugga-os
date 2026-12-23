@@ -295,3 +295,19 @@ export const RECURSOS: Record<Recurso, { nome: string; descricao: string }> = {
   "engenharia-obras.relatorios": { nome: "Relatórios de campo", descricao: "Fotos e aceite" },
   "engenharia-obras.protocolos": { nome: "Protocolos", descricao: "Pedidos na distribuidora" },
 };
+
+/**
+ * A confirmação nasce onde estava o gatilho: o segundo clique de um clique duplo cairia no botão vermelho sem a pessoa ler.
+ * `detail` conta os cliques seguidos (no teclado é 0).
+ */
+export const soNoPrimeiroClique = (acao: () => void) => (evento: { detail: number }): void => {
+  if (evento.detail <= 1) acao();
+};
+
+/** O aviso do reenvio que falhou: 404 é o convite cancelado (ou a pessoa removida) em outro lugar, não o e-mail. */
+export function avisoDaFalhaDoReenvio(falha: unknown, alvo: Pick<MembroDaEquipe, "status" | "email" | "name">): { titulo: string; texto: string } {
+  if ((falha as { status?: unknown } | null)?.status !== 404) return { titulo: "O e-mail não saiu", texto: falha instanceof Error ? falha.message : "Não foi possível concluir. Tente de novo." };
+  return alvo.status === "invited"
+    ? { titulo: "O convite não existe mais", texto: `O convite de ${alvo.email} foi cancelado. Você pode convidar de novo.` }
+    : { titulo: "A pessoa não está mais na equipe", texto: `${alvo.name} já foi removida.` };
+}

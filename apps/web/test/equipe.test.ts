@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { acessoSchema, telasPorDepartamento, type Acesso, type MembroDaEquipe } from "@plugga/shared";
 
-import { areasDoAcesso, contarPapel, filtrarEquipe, haQuanto, mudancasDoAcesso, mudarNivel, mudarPapel, mudarPermissao, nivelDaArea, quando, resumoDaEquipe, resumoDoAcesso, temPermissao, validadeDoConvite } from "../app/lib/equipe.ts";
+import { areasDoAcesso, contarPapel, filtrarEquipe, haQuanto, mudancasDoAcesso, mudarNivel, mudarPapel, mudarPermissao, nivelDaArea, quando, resumoDaEquipe, resumoDoAcesso, temPermissao, validadeDoConvite, avisoDaFalhaDoReenvio, soNoPrimeiroClique } from "../app/lib/equipe.ts";
 
 const ADMIN: Acesso = { plataforma: "admin", departamentos: [] };
 const crm = (nivel: "leitura" | "membro" | "gerente"): Acesso => mudarNivel({ plataforma: null, departamentos: [] }, "crm", nivel, ADMIN);
@@ -74,4 +74,21 @@ test("a revisão diz só o que mudou", () => {
   assert.deepEqual(mudancasDoAcesso(antes, antes), []);
   assert.deepEqual(mudancasDoAcesso(antes, mudarPapel(antes, "admin", ADMIN)).map((m) => m.frase), ["Papel passa de Gestor para Administrador."]);
   assert.equal(nivelDaArea(mudarPapel(depois, "membro", ADMIN), "energia-opm"), "membro");
+});
+
+test("o segundo clique do clique duplo não confirma; um clique e o teclado confirmam", () => {
+  let vezes = 0;
+  const confirmar = soNoPrimeiroClique(() => { vezes += 1; });
+  confirmar({ detail: 2 });
+  assert.equal(vezes, 0);
+  confirmar({ detail: 1 });
+  confirmar({ detail: 0 });
+  assert.equal(vezes, 2);
+});
+
+test("reenviar um convite que já não existe diz isso, e não que o e-mail não saiu", () => {
+  const sumiu = Object.assign(new Error("Pessoa não encontrada."), { status: 404 });
+  assert.deepEqual(avisoDaFalhaDoReenvio(sumiu, { status: "invited", email: "a@x.test", name: "Ana" }), { titulo: "O convite não existe mais", texto: "O convite de a@x.test foi cancelado. Você pode convidar de novo." });
+  assert.deepEqual(avisoDaFalhaDoReenvio(sumiu, { status: "active", email: "a@x.test", name: "Ana" }), { titulo: "A pessoa não está mais na equipe", texto: "Ana já foi removida." });
+  assert.deepEqual(avisoDaFalhaDoReenvio(new Error("Sem envio."), { status: "invited", email: "a@x.test", name: "Ana" }), { titulo: "O e-mail não saiu", texto: "Sem envio." });
 });

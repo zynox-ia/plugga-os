@@ -6,6 +6,7 @@ import type { EstadoDaChaveComCofre } from "@plugga/shared";
 
 import { Button, TextField } from "../components/ui";
 import { formatarDataHora } from "../lib/format";
+import { soNoPrimeiroClique } from "../lib/equipe";
 import { detalheDoErro } from "./integracao-api";
 import { AvisosDaIntegracao, CartaoDeIntegracao, type JanelaDaIntegracao, type SeloDaIntegracao } from "./integracao-cartao";
 import styles from "./integracoes.module.css";
@@ -186,7 +187,7 @@ export function IntegracaoOpenRouter() {
       perigo: true,
       textoFechar: "Cancelar",
       aoFechar: fechar,
-      rodape: <Button variant="danger" onClick={remover} loading={ocupado}>Apagar chave</Button>,
+      rodape: <Button variant="danger" onClick={soNoPrimeiroClique(remover)} loading={ocupado}>Apagar chave</Button>,
       conteudo: avisos,
     };
   }

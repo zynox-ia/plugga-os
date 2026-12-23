@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { papelDoAcesso, type ListaDaEquipe, type MembroDaEquipe } from "@plugga/shared";
 
 import { MenuDeAcoes, type ItemDoMenu } from "../components/clientes/base/menu-de-acoes";
-import { areasDoAcesso, contarPapel, filtrarEquipe, haQuanto, PAPEIS, pessoas, quando, resumoDaEquipe, validadeDoConvite, type FiltroDaEquipe } from "../lib/equipe";
+import { areasDoAcesso, contarPapel, filtrarEquipe, haQuanto, PAPEIS, pessoas, quando, resumoDaEquipe, validadeDoConvite, avisoDaFalhaDoReenvio, soNoPrimeiroClique, type FiltroDaEquipe } from "../lib/equipe";
 import { ROTULO_DO_PAPEL } from "../lib/organizacao";
 import { AcessoDaPessoa } from "./equipe-acesso";
 import { ConvidarPessoa, EditarPessoa, FichaDaPessoa, PopupDePerigo, RemoverPessoa } from "./equipe-modais";
@@ -96,7 +96,7 @@ export function EquipeView({ inicial, aoCarregar }: { inicial: ListaDaEquipe | n
         ? { titulo: "Convite enviado", texto: `${alvo.email} recebe o link por e-mail.` }
         : { titulo: "Link enviado", texto: `${alvo.email} recebe um link para criar outra senha.` });
     } catch (falha) {
-      await avisar({ tom: "erro", titulo: "O e-mail não saiu", texto: textoDoErro(falha) });
+      await avisar({ tom: "erro", ...avisoDaFalhaDoReenvio(falha, alvo) });
     } finally {
       setOcupado(null);
     }
@@ -257,7 +257,7 @@ function Linha({ membro, itens, faixa, ocupado, aoAbrir, aoReenviar, aoPedirCanc
           <span><strong>Cancelar o convite de {membro.email}?</strong>O link enviado deixa de funcionar. Você pode convidar de novo depois.</span>
           <div>
             <button type="button" className={`${pecas.botao} ${pecas.secundario}`} disabled={ocupado} onClick={aoManter}><IconeDoBotao icone={ArrowLeft} />Manter convite</button>
-            <button type="button" className={`${pecas.botao} ${pecas.perigo}`} disabled={ocupado} onClick={aoCancelar}><IconeDoBotao icone={X} ocupado={ocupado} />Cancelar convite</button>
+            <button type="button" className={`${pecas.botao} ${pecas.perigo}`} disabled={ocupado} onClick={soNoPrimeiroClique(aoCancelar)}><IconeDoBotao icone={X} ocupado={ocupado} />Cancelar convite</button>
           </div>
         </div>
       ) : null}
