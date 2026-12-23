@@ -1200,12 +1200,16 @@ export type LancamentoNaConciliacao = z.infer<typeof lancamentoNaConciliacaoSche
 
 const parDaConciliacaoSchema = z.object({ movimento: movimentoDoExtratoSchema, lancamento: lancamentoNaConciliacaoSchema });
 
+const camposDoEscopoDaConciliacao = { contaCorrenteId: uuid.optional(), empresa: companyKeySchema.optional(), de: diaDoCalendario, ate: diaDoCalendario };
+const inicioAntesDoFim = (q: { de: string; ate: string }): boolean => q.de <= q.ate;
+const ateUmAno = (q: { de: string; ate: string }): boolean => (Date.parse(q.ate) - Date.parse(q.de)) / 86_400_000 <= 366;
+const FIM_ANTES = { message: "O fim do período vem depois do início.", path: ["ate"] };
+const MAIS_DE_UM_ANO = { message: "O período vai até um ano.", path: ["ate"] };
+
 /** Uma conta, ou todas as que a pessoa alcança (filtradas pela empresa, se vier), num período de até um ano. */
-export const escopoDaConciliacaoSchema = z
-  .object({ contaCorrenteId: uuid.optional(), empresa: companyKeySchema.optional(), de: diaDoCalendario, ate: diaDoCalendario })
-  .strict()
-  .refine((q) => q.de <= q.ate, { message: "O fim do período vem depois do início.", path: ["ate"] })
-  .refine((q) => (Date.parse(q.ate) - Date.parse(q.de)) / 86_400_000 <= 366, { message: "O período vai até um ano.", path: ["ate"] });
+export const escopoDaConciliacaoSchema = z.object(camposDoEscopoDaConciliacao).strict()
+  .refine(inicioAntesDoFim, FIM_ANTES)
+  .refine(ateUmAno, MAIS_DE_UM_ANO);
 export type EscopoDaConciliacao = z.infer<typeof escopoDaConciliacaoSchema>;
 
 /**
@@ -1255,6 +1259,30 @@ export const conciliarSchema = z.object({
   baixaId: uuid.optional(),
 }).strict();
 export type Conciliar = z.infer<typeof conciliarSchema>;
+
+/** Quantos pares da tela o "Conciliar os N" leva para a API dizer quais ficaram de fora (o corpo cabe no limite do servidor). */
+export const LIMITE_DE_PARES_VISTOS = 500;
+
+/**
+ * `POST financeiro/conciliacao/conciliar-sugeridos`: o escopo e, em `vistos`, os pares que a tela mostrava como sugeridos. A API
+ * recalcula os sugeridos (a lista da tela não vale para conciliar); `vistos` serve só para dizer quais não foram e por quê.
+ */
+export const conciliarSugeridosSchema = z.object({ ...camposDoEscopoDaConciliacao, vistos: z.array(conciliarSchema).max(LIMITE_DE_PARES_VISTOS).optional() }).strict()
+  .refine(inicioAntesDoFim, FIM_ANTES)
+  .refine(ateUmAno, MAIS_DE_UM_ANO);
+export type ConciliarSugeridos = z.infer<typeof conciliarSugeridosSchema>;
+
+/**
+ * Por que um par que a tela mostrava não foi conciliado: o lançamento ou o recebimento mudou (estornado, cancelado, outro valor ou
+ * conta), alguém já o conciliou, ou ele deixou de ser sugestão (marcado para ver depois, ou agora há mais de um candidato).
+ */
+export const motivosDeForaDoLote = ["lancamento_mudou", "ja_conciliado", "deixou_de_ser_sugerido"] as const;
+export type MotivoDeForaDoLote = (typeof motivosDeForaDoLote)[number];
+export const sugeridosConciliadosSchema = z.object({
+  conciliados: z.number().int().nonnegative(),
+  deFora: z.array(z.object({ movimentoId: uuid, lancamentoId: uuid, motivo: z.enum(motivosDeForaDoLote) })),
+});
+export type SugeridosConciliados = z.infer<typeof sugeridosConciliadosSchema>;
 
 /** `POST financeiro/conciliacao/desfazer`: só a gerência. O motivo é opcional (decisão do André, 21/12/2026: desfazer sem motivo); sem ele a API guarda um texto padrão. */
 export const desfazerConciliacaoSchema = z.object({ movimentoId: uuid, motivo: z.string().trim().max(500).optional() }).strict();

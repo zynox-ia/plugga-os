@@ -6,7 +6,9 @@ import {
   criarTarifaSchema,
   criarTarifasSchema,
   desfazerConciliacaoSchema,
-  escopoDaConciliacaoSchema,
+  conciliarSugeridosSchema,
+  LIMITE_DE_PARES_VISTOS,
+  sugeridosConciliadosSchema,
   extratoImportadoSchema,
   marcarNaConciliacaoSchema,
   type ContaCorrente,
@@ -25,7 +27,7 @@ import { lerErro } from "../../../lib/clientes";
 import { hojeEmManaus } from "../../../lib/compras";
 import { contasDaTela } from "../../../lib/configuracoes-do-financeiro";
 import { correcaoDoPar, escopoDoSaldo, hrefDaConciliacao, motivoSemCriacao, opcoesDeCriacao, outrasContasDaLinha, periodoAceito, saldosDaConciliacao, type FiltrosDaConciliacao } from "../../../lib/conciliacao";
-import {
+import { avisoDoLote,
   casaComABusca,
   leiturasPorConta,
   porcentagemConciliada,
@@ -52,9 +54,9 @@ import { DesfazerConciliacaoPopup } from "./desfazer-popup";
 import { ImportarExtratoJanela } from "./importar-extrato-janela";
 import { BotaoDoPar, CartaoDoExtrato, CartaoDoLancamento, CartaoDoRelogio, CartaoQueFalta, ParDaConciliacao, SecaoDaConciliacao, TextoDoCentro, type FaseDaAnimacao } from "./pecas-da-conciliacao";
 import estilos from "./conciliacao-tela.module.css";
+import { fraseDaRecusa } from "../../../lib/recusa-da-api";
 
 const NOMES_DO_MES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"] as const;
-import { fraseDaRecusa } from "../../../lib/recusa-da-api";
 const rotuloDoMes = (chave: string): string => { const [ano, mes] = chave.split("-").map(Number) as [number, number]; return `${NOMES_DO_MES[mes - 1] ?? chave} de ${ano}`; };
 const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const semMovimento = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -96,10 +98,10 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [erroDaJanela, setErroDaJanela] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
-  const [busca, setBusca] = useState("");
   /** O que a API apontou por campo na última recusa de uma janela (as de tarifa mostram embaixo do campo). */
   const [camposRecusados, setCamposRecusados] = useState<Record<string, string>>({});
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [busca, setBusca] = useState("");
   const [celular, setCelular] = useState(false);
   useEffect(() => { setCelular(window.matchMedia("(max-width: 640px)").matches); }, []);
   const [importando, setImportando] = useState(false);
@@ -130,9 +132,9 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
     setOcupado(true);
     setErro(null);
     setErroDaJanela(null);
+    setCamposRecusados({});
     const r = await enviarJson(url, schema, corpo);
     setOcupado(false);
-    setCamposRecusados({});
     if (!r.ok) { if (naJanela) { setErroDaJanela(r.message); setCamposRecusados(r.porCampo ?? {}); } else setErro(r.message); return null; }
     if (mensagem) setAviso(mensagem);
     router.refresh();
@@ -191,6 +193,16 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
     setSucesso({ favorecido: par.lancamento.favorecido, conta: nomeDaConta(par.movimento.contaCorrenteId), valor: par.lancamento.valor, conciliados: painel.resumo.conciliados + 1 });
     setAnimando(null);
     router.refresh();
+  }
+
+  // ---------- "Conciliar os N": a API diz quais dos pares na tela ficaram de fora
+  async function conciliarTodos() {
+    const vistos = painel.sugeridos.slice(0, LIMITE_DE_PARES_VISTOS)
+      .map((p) => ({ movimentoId: p.movimento.id, lancamentoId: p.lancamento.id, ...(p.lancamento.baixaId ? { baixaId: p.lancamento.baixaId } : {}) }));
+    const lido = sugeridosConciliadosSchema.safeParse(await agir("/api/financeiro/conciliacao/conciliar-sugeridos", conciliarSugeridosSchema, { ...escopo, vistos }, ""));
+    if (!lido.success) return;
+    const tipoDoPar = new Map(painel.sugeridos.map((p) => [p.movimento.id, p.lancamento.tipo]));
+    setAviso(avisoDoLote(lido.data.conciliados, lido.data.deFora.map((f) => ({ motivo: f.motivo, tipo: tipoDoPar.get(f.movimentoId) ?? "entrada" }))));
   }
 
   function irParaProximo() {
@@ -268,7 +280,7 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
     <div className={estilos.titulosDosLados} aria-hidden="true"><span>No extrato do banco</span><span>No Plugga OS</span></div>
 
     {painel.sugeridos.length > 0 ? <SecaoDaConciliacao icone={Sparkles} nome="Sugeridos" total={sugeridos.length} sub="O valor e a data batem." pares={sugeridos.length}
-      acao={<button type="button" className={estilos.primario} disabled={ocupado || !!animando} onClick={() => void agir("/api/financeiro/conciliacao/conciliar-sugeridos", escopoDaConciliacaoSchema, escopo, "").then((d) => { if (d && typeof d === "object" && "conciliados" in d) setAviso(`${String((d as { conciliados: number }).conciliados)} ${(d as { conciliados: number }).conciliados === 1 ? "par conciliado" : "pares conciliados"}.`); })}>
+      acao={<button type="button" className={estilos.primario} disabled={ocupado || !!animando} onClick={() => void conciliarTodos()}>
         <Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{rotuloDoLote(sugeridos.length)}</button>}>
       {sugeridos.map((par) => <ParDaConciliacao key={par.movimento.id} sugerido fase={faseDe(par.movimento.id)} extrato={<CartaoDoExtrato movimento={par.movimento} />} lancamento={<CartaoDoLancamento lancamento={par.lancamento} />} centro={centroDeConciliar(par)} />)}
     </SecaoDaConciliacao> : null}

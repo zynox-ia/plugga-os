@@ -202,7 +202,7 @@ describe.skipIf(!HABILITADO)("conciliação: extrato bancário no Postgres", () 
     expect(await prisma.eventLog.count({ where: { eventName: "financeiro.lancamento.conciliado", entityId: pago } })).toBe(1);
 
     // O lote concilia o que sobrou de sugerido (recalculado na API).
-    expect(await repositorio.conciliarSugeridos(escopo, principal, AGORA)).toBe(1);
+    expect(await repositorio.conciliarSugeridos(escopo, principal, AGORA)).toEqual({ conciliados: 1, deFora: [] });
     const depois = await repositorio.painel(escopo);
     expect(depois.resumo).toMatchObject({ conciliados: 2, sugeridos: 0 });
     expect(depois.conciliados.find((p) => p.lancamento.id === pago)?.conciliadoPor?.nome).toBe(`${marca} conciliacao`);
@@ -513,7 +513,7 @@ describe.skipIf(!HABILITADO)("conciliação: extrato bancário no Postgres", () 
     expect((await naSessao(() => repositorio.painel(fevereiro))).resumo).toMatchObject({ valorDiferente: 0, sugeridos: 2 });
 
     // Conciliado, não se corrige mais: desfaz primeiro.
-    expect(await naSessao(() => repositorio.conciliarSugeridos(fevereiro, principal, AGORA))).toBe(2);
+    expect(await naSessao(() => repositorio.conciliarSugeridos(fevereiro, principal, AGORA))).toEqual({ conciliados: 2, deFora: [] });
     await expect(corrigir(saida, "100.00")).rejects.toMatchObject({ message: "Depois de conciliado, o valor não se corrige: desfaça a conciliação primeiro." });
     // O banco também segura, mesmo com o UPDATE direto (a Conciliação tem UPDATE em lancamentos); a etapa e o resto mudam.
     await expect(prisma.lancamento.update({ where: { id: saida }, data: { valor: 100 } })).rejects.toThrow(/conciliado não muda/);

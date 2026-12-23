@@ -279,6 +279,26 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
 
   // ------------------------------------------------------------ conciliar
 
+  it("conciliar os sugeridos diz o que ficou de fora do que a tela mostrava: o recebimento estornado em outra aba", async () => {
+    const [fica, sai] = [await enviada("1300.00"), await enviada("1700.00")];
+    await agir(fica, receber("1300.00", { recebidoEm: "2034-03-24" }));
+    await agir(sai, receber("1700.00", { recebidoEm: "2034-03-26" }));
+    await linhaDoExtrato("2034-03-24", "1300.00");
+    await linhaDoExtrato("2034-03-26", "1700.00");
+    const semana = { empresa: "waze" as const, de: "2034-03-23", ate: "2034-03-27" };
+    const vistos = (await como("conciliacao", () => conciliacao.painel(semana))).sugeridos
+      .map((p) => ({ movimentoId: p.movimento.id, lancamentoId: p.lancamento.id, baixaId: p.lancamento.baixaId! }));
+    expect(vistos).toHaveLength(2);
+    await agir(sai, { acao: "estornar_baixa", baixaId: (await ver(sai)).baixas![0]!.id, motivo: "x" });
+
+    const resultado = await como("conciliacao", () => conciliacao.conciliarSugeridos(semana, pessoas.conciliacao.principal, AGORA, vistos));
+    expect(resultado).toEqual({ conciliados: 1, deFora: [{ movimentoId: vistos.find((v) => v.lancamentoId === sai)!.movimentoId, lancamentoId: sai, motivo: "lancamento_mudou" }] });
+    // Clicar de novo com a lista velha: o que já foi não vira "o recebimento mudou".
+    const denovo = await como("conciliacao", () => conciliacao.conciliarSugeridos(semana, pessoas.conciliacao.principal, AGORA, vistos.filter((v) => v.lancamentoId === fica)));
+    expect(denovo).toEqual({ conciliados: 0, deFora: [expect.objectContaining({ lancamentoId: fica, motivo: "ja_conciliado" })] });
+  }, PRAZO_MS);
+
+
   it("concilia por recebimento: a cobrança só fica conciliada com todos; o conciliado não se estorna, e desfazer mexe só nele", async () => {
     const id = await enviada("1000.00");
     await agir(id, receber("400.00", { recebidoEm: "2034-02-10", diferenca: FALTA, saldoEsperado: "1000.00" }));

@@ -32,7 +32,7 @@ const repositorio = {
     sugeridos: [], valorDiferente: [], semLancamento: [], semExtrato: [], conciliados: [], extratos: [],
   }),
   conciliar: vi.fn().mockResolvedValue(undefined),
-  conciliarSugeridos: vi.fn().mockResolvedValue(2),
+  conciliarSugeridos: vi.fn().mockResolvedValue({ conciliados: 2, deFora: [] }),
   desfazer: vi.fn().mockResolvedValue(undefined),
   marcar: vi.fn().mockResolvedValue(undefined),
 };
@@ -125,7 +125,7 @@ describe("conciliação: importar o extrato e listar os movimentos (e2e)", () =>
     expect([repositorio.conciliar, repositorio.marcar, repositorio.desfazer].every((f) => f.mock.calls.length === 0)).toBe(true);
 
     await financeiro(http().post("/financeiro/conciliacao/conciliar")).send({ movimentoId: M, lancamentoId: L }).expect(200);
-    expect((await financeiro(http().post("/financeiro/conciliacao/conciliar-sugeridos")).send({ empresa: "waze", de: "2026-11-01", ate: "2026-11-30" }).expect(200)).body).toEqual({ conciliados: 2 });
+    expect((await financeiro(http().post("/financeiro/conciliacao/conciliar-sugeridos")).send({ empresa: "waze", de: "2026-11-01", ate: "2026-11-30" }).expect(200)).body).toEqual({ conciliados: 2, deFora: [] });
     await financeiro(http().post("/financeiro/conciliacao/marcar")).send({ lancamentoId: L, marcado: true }).expect(200);
     expect(repositorio.marcar.mock.calls[0]).toEqual([{ lancamentoId: L }, true]);
   });

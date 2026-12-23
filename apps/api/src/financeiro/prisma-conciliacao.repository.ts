@@ -2,6 +2,9 @@ import { Inject, Injectable, Optional } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import type {
   CompanyKey,
+  Conciliar,
+  MotivoDeForaDoLote,
+  SugeridosConciliados,
   CriarLancamentoDoExtrato,
   CriarTarifa,
   EscopoDaConciliacao,
@@ -231,21 +234,46 @@ export class PrismaConciliacaoRepository {
     await this.prisma.comContexto((tx) => this.conciliarNaTx(tx, movimentoId, lancamentoId, principal, agora, baixaId));
   }
 
-  /** Concilia os sugeridos do escopo, recalculados aqui (a lista da tela não vale); o par que mudou no meio do caminho fica. */
-  async conciliarSugeridos(escopo: EscopoDaConciliacao, principal: AuthPrincipal, agora: Date): Promise<number> {
+  /**
+   * Concilia os sugeridos do escopo, recalculados aqui (a lista da tela não vale); o par que mudou no meio do caminho fica. `vistos`
+   * são os que a tela mostrava: dos que não foram, volta o motivo, para a pessoa saber que ficaram de fora.
+   */
+  async conciliarSugeridos(escopo: EscopoDaConciliacao, principal: AuthPrincipal, agora: Date, vistos: readonly Conciliar[] = []): Promise<SugeridosConciliados> {
     return this.prisma.comContexto(async (tx) => {
       const painel = await this.painelNaTx(tx, escopo);
-      let conciliados = 0;
+      const feitos = new Set<string>();
       for (const par of painel.sugeridos) {
         try {
           await this.conciliarNaTx(tx, par.movimento.id, par.lancamento.id, principal, agora, par.lancamento.baixaId ?? undefined);
-          conciliados += 1;
+          feitos.add(par.movimento.id);
         } catch (erro) {
           if (!(erro instanceof EstadoInvalido)) throw erro;
         }
       }
-      return conciliados;
+      const deFora: SugeridosConciliados["deFora"] = [];
+      for (const visto of vistos) {
+        if (feitos.has(visto.movimentoId)) continue;
+        deFora.push({ movimentoId: visto.movimentoId, lancamentoId: visto.lancamentoId, motivo: await this.porQueFicouDeFora(tx, visto) });
+      }
+      return { conciliados: feitos.size, deFora };
     });
+  }
+
+  /** Lê o estado de agora do par que a tela mostrava e que não foi conciliado. */
+  private async porQueFicouDeFora(tx: Prisma.TransactionClient, { movimentoId, lancamentoId, baixaId }: Conciliar): Promise<MotivoDeForaDoLote> {
+    const movimento = await tx.movimentoDoExtrato.findUnique({ where: { id: movimentoId } });
+    const lancamento = await tx.lancamento.findUnique({ where: { id: lancamentoId }, select: SELECAO_DO_LANCAMENTO });
+    if (!movimento || !lancamento) return "lancamento_mudou";
+    if (movimento.estado === "conciliado" || lancamento.etapa === "conciliada") return "ja_conciliado";
+    if (lancamento.canceladoEm || (lancamento.tipo === "saida" && lancamento.etapa !== "paga")) return "lancamento_mudou";
+    try {
+      const { lado, problema } = await this.ladoDoPar(tx, lancamento, movimento, baixaId);
+      if (lado.baixa?.conciliadaEm) return "ja_conciliado";
+      return problema ? "lancamento_mudou" : "deixou_de_ser_sugerido";
+    } catch (erro) {
+      if (erro instanceof EstadoInvalido) return "lancamento_mudou";
+      throw erro;
+    }
   }
 
   /** Desfaz o par (a gerência confere no serviço): o lançamento volta a pago ou recebido, com o motivo na linha do tempo. */

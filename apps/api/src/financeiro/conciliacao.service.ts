@@ -2,6 +2,9 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
+  sugeridosConciliadosSchema,
+  type ConciliarSugeridos,
+  type SugeridosConciliados,
   extratoImportadoSchema,
   lancamentoCriadoNaConciliacaoSchema,
   movimentosDoExtratoRespostaSchema,
@@ -108,8 +111,8 @@ export class ConciliacaoService {
     await this.repositorio.conciliar(movimentoId, lancamentoId, principal, this.agora(), baixaId);
   }
 
-  async conciliarSugeridos(escopo: EscopoDaConciliacao, principal: AuthPrincipal): Promise<{ conciliados: number }> {
-    return { conciliados: await this.repositorio.conciliarSugeridos(escopo, principal, this.agora()) };
+  async conciliarSugeridos({ vistos, ...escopo }: ConciliarSugeridos, principal: AuthPrincipal): Promise<SugeridosConciliados> {
+    return sugeridosConciliadosSchema.parse(await this.repositorio.conciliarSugeridos(escopo, principal, this.agora(), vistos));
   }
 
   /** Desfazer é só da gerência do Financeiro (decisão conservadora, levada ao André). O motivo é opcional; sem ele o histórico guarda este texto. */
