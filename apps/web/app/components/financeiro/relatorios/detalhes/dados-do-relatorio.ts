@@ -394,6 +394,15 @@ export function folhaDepoisDaTecla(tecla: string, atual: number, total: number):
   return Math.min(total - 1, Math.max(0, alvo));
 }
 
+/**
+ * No celular, com as folhas empilhadas, a do "1 de N": a primeira com mais da metade ainda abaixo do alto da área (ao abrir, a capa).
+ * No fim da rolagem, a última, que não tem como chegar ao alto.
+ */
+export function folhaNaVista(folhas: readonly { topo: number; base: number }[], topoDaArea: number, noFim: boolean): number {
+  if (noFim) return Math.max(0, folhas.length - 1);
+  return Math.max(0, folhas.findIndex((f) => (f.topo + f.base) / 2 > topoDaArea));
+}
+
 /** "De cada R$ 100 que entram, sobram R$ 27,70." (ou "faltam" no negativo); sem entradas, nada. */
 export function fraseDaMargem(entradas: number, saidas: number): string | null {
   if (entradas <= 0) return null;

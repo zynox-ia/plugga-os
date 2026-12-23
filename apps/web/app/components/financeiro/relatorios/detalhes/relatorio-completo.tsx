@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { baixarRelatorio, lerRelatorioCompleto } from "./api-do-relatorio";
-import { folhaDepoisDaTecla, periodoCurto, TAMANHO_DA_FOLHA } from "./dados-do-relatorio";
+import { folhaDepoisDaTecla, folhaNaVista, periodoCurto, TAMANHO_DA_FOLHA } from "./dados-do-relatorio";
 import { Folha, nomeDaFolha, type ContextoDaFolha } from "./paginas-do-relatorio";
 import { ICONE } from "./pecas-dos-detalhes";
 import estilos from "./relatorio-completo.module.css";
@@ -64,6 +64,7 @@ export function RelatorioCompleto({ relatorioId, formatoInicial = "apresentacao"
   const raiz = useRef<HTMLDivElement>(null);
   const miniaturas = useRef<(HTMLButtonElement | null)[]>([]);
   const empilhadas = useRef<(HTMLDivElement | null)[]>([]);
+  const areaDasFolhas = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const consulta = window.matchMedia(`(max-width: ${LARGURA_DO_CELULAR}px)`);
@@ -124,14 +125,18 @@ export function RelatorioCompleto({ relatorioId, formatoInicial = "apresentacao"
     };
   }, [apresentando]);
 
-  // No celular, a folha que passa pelo meio da tela é a "atual" do "1 de N".
+  // No celular, o "1 de N" acompanha a rolagem das folhas empilhadas.
   useEffect(() => {
-    if (!movel || !dados) return;
-    const observador = new IntersectionObserver((entradas) => {
-      for (const e of entradas) if (e.isIntersecting) setAtual(Number((e.target as HTMLElement).dataset.indice ?? 0));
-    }, { rootMargin: "-45% 0px -45% 0px" });
-    for (const el of empilhadas.current) if (el) observador.observe(el);
-    return () => observador.disconnect();
+    const area = areaDasFolhas.current;
+    if (!movel || !dados || !area) return;
+    function ler() {
+      if (!area) return;
+      const caixas = empilhadas.current.flatMap((el) => { if (!el?.isConnected) return []; const c = el.getBoundingClientRect(); return [{ topo: c.top, base: c.bottom }]; });
+      const noFim = area.scrollTop > 0 && area.scrollTop + area.clientHeight >= area.scrollHeight - 2;
+      setAtual(folhaNaVista(caixas, area.getBoundingClientRect().top, noFim));
+    }
+    area.addEventListener("scroll", ler, { passive: true });
+    return () => area.removeEventListener("scroll", ler);
   }, [movel, dados]);
 
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 8000); return () => clearTimeout(t); }, [aviso]);
@@ -195,7 +200,7 @@ export function RelatorioCompleto({ relatorioId, formatoInicial = "apresentacao"
       </main>
     </div> : null}
 
-    {dados && movel ? <div className={estilos.empilhadas}>
+    {dados && movel ? <div ref={areaDasFolhas} className={estilos.empilhadas}>
       {dados.paginas.slice(0, FOLHAS_NO_CELULAR).map((p, i) => <div key={i} ref={(el) => { empilhadas.current[i] = el; }} data-indice={i} className={estilos.empilhada} aria-label={`Folha ${i + 1} de ${total}: ${nomeDaFolha(p)}`}>
         <Escalada formato={formato} modo="largura"><Folha pagina={p} contexto={contexto(i)} /></Escalada>
       </div>)}

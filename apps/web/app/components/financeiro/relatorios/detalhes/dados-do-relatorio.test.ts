@@ -11,6 +11,7 @@ import {
   apoioDoNo,
   fluxoDoContrato,
   folhaDepoisDaTecla,
+  folhaNaVista,
   fraseDaMargem,
   geometriaDoFluxo,
   graficoDoResultado,
@@ -208,6 +209,18 @@ test("folhas: teclado e dia de Manaus", () => {
   // 02h UTC de 22/12 ainda é 21/12 em Manaus (UTC−4).
   assert.equal(hojeEmManaus(new Date("2026-12-22T02:00:00Z")), "2026-12-21");
   assert.equal(hojeEmManaus(new Date("2026-12-22T05:00:00Z")), "2026-12-22");
+});
+
+test("celular: a folha do contador é a primeira com mais da metade à vista", () => {
+  // Folhas deitadas de 260 px com 16 px de vão; a área das folhas começa em 100.
+  const folhas = (rolado: number) => [0, 1, 2].map((i) => ({ topo: 100 + i * 276 - rolado, base: 360 + i * 276 - rolado }));
+  assert.equal(folhaNaVista(folhas(0), 100, false), 0);
+  assert.equal(folhaNaVista(folhas(120), 100, false), 0);
+  assert.equal(folhaNaVista(folhas(140), 100, false), 1);
+  assert.equal(folhaNaVista(folhas(300), 100, false), 1);
+  // No fim da rolagem a última não chega ao alto: vale ela.
+  assert.equal(folhaNaVista(folhas(200), 100, true), 2);
+  assert.equal(folhaNaVista([], 100, false), 0);
 });
 
 test("período do cabeçalho: mês inteiro, meses diferentes, virada de ano e um dia", () => {
