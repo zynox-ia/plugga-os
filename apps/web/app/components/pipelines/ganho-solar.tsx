@@ -94,7 +94,7 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
     setEnviando(false);
     if (!resposta.ok) {
       setErro(resposta.erro.mensagem);
-      const donos = destino === "novo" ? clientesDoMesmoDocumento(resposta.erro) : [];
+      const donos = destino ? clientesDoMesmoDocumento(resposta.erro) : [];
       if (donos.length) { setDoDocumento(donos); setTermo(""); setCliente(null); setEtapa("vincular"); }
       return;
     }

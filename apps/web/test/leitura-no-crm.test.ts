@@ -22,3 +22,8 @@ test("menu do cartão leva o foco para dentro e o Esc devolve ao botão", () => 
   assert.match(cartao, /botao\.current\?\.focus\(/);
   assert.match(fonte("clientes/base/menu-de-acoes.tsx"), /proximoItemDoMenu\(/);
 });
+
+test("recusa de vínculo leva ao cliente dono do documento, com a mensagem", () => {
+  assert.match(fonte("pipelines/ganho-solar.tsx"), /const donos = destino \? clientesDoMesmoDocumento\(resposta\.erro\) : \[\];/);
+  assert.match(fonte("pipelines-view.tsx"), /erro: destino \? resposta\.erro\.mensagem : null/);
+});
