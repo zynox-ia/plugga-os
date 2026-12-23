@@ -82,8 +82,8 @@ export type EstadoDoLancamento = {
   etapa: EtapaDeLancamento;
   canceladoEm: Date | null;
   vencimento: Date;
-  /** Quantas baixas a cobrança tem: ativas, registradas (com as estornadas) e as que ainda se estornam. Sem ela, nenhuma. */
-  contagemDeBaixas?: { ativas: number; registradas: number; estornaveis: number };
+  /** Quantas baixas a cobrança tem: ativas, registradas (com as estornadas), as que ainda se estornam e os recebimentos ativos. Sem ela, nenhuma. */
+  contagemDeBaixas?: { ativas: number; registradas: number; estornaveis: number; recebimentos: number };
 };
 
 export const estaLiquidado = (etapa: EtapaDeLancamento): boolean => etapasLiquidadas.includes(etapa);
@@ -205,6 +205,7 @@ export type Plano =
   | { tipo: "registrar_pagamento"; etapa: "paga"; forma: FormaDoLancamento; contaCorrenteId: string; pagoEm: string }
   | { tipo: "registrar_recebimento"; contaCorrenteId: string; recebidoEm: string; valor: string; diferenca?: DiferencaDoRecebimento; saldoEsperado?: string }
   | { tipo: "corrigir_recebimento"; valor: string; motivo: string; baixaId?: string; diferenca?: DiferencaDaCorrecao }
+  | { tipo: "quitar_restante"; diferenca: Extract<AcaoDoLancamento, { acao: "quitar_restante" }>["diferenca"]; saldoEsperado: string }
   | { tipo: "estornar_baixa"; baixaId: string; motivo: string };
 
 const conflito = (mensagem: string, campo?: string): Recusa => ({ codigo: "CONFLITO_ESTADO", mensagem, ...(campo ? { campo } : {}) });
@@ -228,7 +229,11 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
       // Recusar é da despesa: faz o mesmo que cancelá-la, mas o motivo é obrigatório (travado aqui e no contrato; a janela "Recusar despesa" o pede).
       if (acao.acao === "recusar" && l.tipo !== "saida") return conflito("Só conta a pagar se recusa.");
       if (estaLiquidado(l.etapa)) return conflito(l.tipo === "saida" ? "Conta já paga não se cancela." : "Cobrança já recebida não se cancela.");
-      if ((l.contagemDeBaixas?.ativas ?? 0) > 0) return conflito("Esta cobrança já recebeu uma parte: estorne o recebimento antes de cancelar.");
+      if ((l.contagemDeBaixas?.ativas ?? 0) > 0) {
+        return conflito((l.contagemDeBaixas?.recebimentos ?? 0) > 0
+          ? "Esta cobrança já recebeu uma parte: estorne o recebimento antes de cancelar."
+          : "Esta cobrança tem um desconto ou imposto retido: estorne antes de cancelar.");
+      }
       // Recusar é decidir antes de aprovar. Se outra pessoa (ou outra aba) já aprovou, avisa em vez de cancelar por baixo; cancelar a aprovada é da gerência.
       if (acao.acao === "recusar" && l.etapa !== "aberta") return conflito("Esta despesa já foi aprovada: atualize a página antes de decidir.");
       const motivo = acao.motivo?.trim();
@@ -286,6 +291,14 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
               tipo: "registrar_recebimento", contaCorrenteId: acao.contaCorrenteId, recebidoEm: acao.recebidoEm, valor: acao.valor,
               ...(acao.diferenca === undefined ? {} : { diferenca: acao.diferenca }), ...(acao.saldoEsperado === undefined ? {} : { saldoEsperado: acao.saldoEsperado }),
             });
+    case "quitar_restante":
+      // Perdoar o resto é de quem já recebeu uma parte; sem dinheiro nenhum, a cobrança se cancela.
+      if (l.tipo === "entrada" && estaLiquidado(l.etapa)) return conflito("A cobrança já foi recebida.");
+      return soEntrada(l) ?? ((l.contagemDeBaixas?.recebimentos ?? 0) > 0
+        ? { tipo: "quitar_restante", diferenca: acao.diferenca, saldoEsperado: acao.saldoEsperado }
+        : conflito((l.contagemDeBaixas?.ativas ?? 0) > 0
+          ? "Esta cobrança não tem recebimento: estorne o desconto ou o imposto retido e cancele."
+          : "Esta cobrança não tem recebimento: para desistir dela, cancele."));
     case "estornar_baixa":
       return soEntrada(l) ?? ((l.contagemDeBaixas?.estornaveis ?? 0) > 0
         ? { tipo: "estornar_baixa", baixaId: acao.baixaId, motivo: acao.motivo }
@@ -334,6 +347,7 @@ function exemploDe(acao: NomeDaAcaoDoLancamento, agora: Date): AcaoDoLancamento 
     case "registrar_cobranca": return { acao, canal: "x", nota: null };
     case "registrar_pagamento": return { acao, forma: "pix", contaCorrenteId: id, pagoEm: ontem };
     case "registrar_recebimento": return { acao, contaCorrenteId: id, recebidoEm: ontem, valor: "1.00" };
+    case "quitar_restante": return { acao, diferenca: { tipo: "desconto", motivo: "x" }, saldoEsperado: "1.00" };
     case "estornar_baixa": return { acao, baixaId: id, motivo: "x" };
     default: return { acao } as AcaoDoLancamento;
   }

@@ -190,12 +190,55 @@ describe("edição", () => {
 });
 
 describe("cobrança com baixas", () => {
-  const baixas = (ativas: number, registradas = ativas, estornaveis = ativas) => ({ contagemDeBaixas: { ativas, registradas, estornaveis } });
+  const baixas = (ativas: number, registradas = ativas, estornaveis = ativas, recebimentos = ativas) => ({ contagemDeBaixas: { ativas, registradas, estornaveis, recebimentos } });
+
+  const QUITAR = { acao: "quitar_restante" as const, diferenca: { tipo: "desconto" as const, motivo: "Acordo" }, saldoEsperado: "600.00" };
+
+  it("dar desconto no restante: tudo é obrigatório no contrato", () => {
+    expect(acaoDoLancamentoSchema.parse(QUITAR)).toEqual(QUITAR);
+    for (const errado of [
+      { ...QUITAR, saldoEsperado: undefined },
+      { ...QUITAR, diferenca: undefined },
+      { ...QUITAR, diferenca: { tipo: "desconto", motivo: "  " } },
+      { ...QUITAR, diferenca: { tipo: "falta_receber" } },
+      { ...QUITAR, valor: "600.00" },
+    ]) expect(acaoDoLancamentoSchema.safeParse(errado).success, JSON.stringify(errado)).toBe(false);
+  });
+
+  it("dar desconto no restante: só na cobrança em aberto que já recebeu uma parte", () => {
+    const plano = (l: EstadoDoLancamento) => planejarAcao(l, QUITAR, SEM_ANEXOS, AGORA);
+    for (const etapa of ["gerada", "nf_emitida", "boleto_gerado", "enviada"] as const) {
+      expect(plano(entrada({ etapa, ...baixas(1) }))).toEqual({ tipo: "quitar_restante", diferenca: QUITAR.diferenca, saldoEsperado: "600.00" });
+    }
+    // Sem recebimento (nunca teve, ou só sobrou um desconto depois do estorno): o caminho é cancelar.
+    for (const l of [entrada({ etapa: "enviada" }), entrada({ etapa: "enviada", ...baixas(1, 2, 1, 0) })]) {
+      expect(plano(l)).toMatchObject({ codigo: "CONFLITO_ESTADO", mensagem: expect.stringContaining("cancele") });
+    }
+    for (const etapa of ["recebida", "conciliada"] as const) {
+      expect(plano(entrada({ etapa, ...baixas(1) }))).toMatchObject({ codigo: "CONFLITO_ESTADO", mensagem: "A cobrança já foi recebida." });
+    }
+    expect(plano(entrada({ etapa: "enviada", canceladoEm: AGORA, ...baixas(1) }))).toMatchObject({ mensagem: "O lançamento está cancelado." });
+    expect(plano(saida({ etapa: "aprovada" }))).toMatchObject({ codigo: "CONFLITO_ESTADO", mensagem: "Só a cobrança tem esta etapa." });
+  });
+
+  it("dar desconto no restante: quem registra o recebimento também dá; quem só paga, não", () => {
+    const parcial = entrada({ etapa: "enviada", ...baixas(1) });
+    expect(acoesPermitidas(parcial, MEMBRO_RECEBER, SEM_ANEXOS, AGORA)).toContain("quitar_restante");
+    expect(acoesPermitidas(parcial, MEMBRO_PAGAR, SEM_ANEXOS, AGORA)).not.toContain("quitar_restante");
+    expect(acoesPermitidas(entrada({ etapa: "enviada" }), GERENTE, SEM_ANEXOS, AGORA)).not.toContain("quitar_restante");
+    expect(acoesPermitidas(entrada({ etapa: "recebida", ...baixas(1) }), GERENTE, SEM_ANEXOS, AGORA)).not.toContain("quitar_restante");
+  });
+
+  it("sobrando só o desconto (o recebimento foi estornado), a recusa manda estornar o desconto, não o recebimento", () => {
+    const soDesconto = entrada({ etapa: "enviada", ...baixas(1, 2, 1, 0) });
+    expect(planejarAcao(soDesconto, { acao: "cancelar" }, SEM_ANEXOS, AGORA)).toMatchObject({ mensagem: "Esta cobrança tem um desconto ou imposto retido: estorne antes de cancelar." });
+    expect(planejarAcao(soDesconto, QUITAR, SEM_ANEXOS, AGORA)).toMatchObject({ mensagem: "Esta cobrança não tem recebimento: estorne o desconto ou o imposto retido e cancele." });
+  });
 
   it("com baixa ativa não se cancela, recebe o resto e só a gerência estorna", () => {
     const parcial = entrada({ etapa: "enviada", ...baixas(1) });
     expect(planejarAcao(parcial, { acao: "cancelar" }, SEM_ANEXOS, AGORA)).toMatchObject({ codigo: "CONFLITO_ESTADO", mensagem: expect.stringContaining("estorne") });
-    expect(acoesPermitidas(parcial, MEMBRO_RECEBER, SEM_ANEXOS, AGORA)).toEqual(["corrigir_valor", "registrar_cobranca", "registrar_recebimento"]);
+    expect(acoesPermitidas(parcial, MEMBRO_RECEBER, SEM_ANEXOS, AGORA)).toEqual(["corrigir_valor", "registrar_cobranca", "registrar_recebimento", "quitar_restante"]);
     expect(acoesPermitidas(entrada({ etapa: "recebida", ...baixas(1) }), GERENTE, SEM_ANEXOS, AGORA)).toEqual(["corrigir_valor", "estornar_baixa"]);
   });
 

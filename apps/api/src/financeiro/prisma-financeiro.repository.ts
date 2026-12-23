@@ -37,7 +37,7 @@ import { AcessoNegado, Conflito, ErroDeDominio, EstadoInvalido, NaoEncontrado, R
 import { diaEmManaus, inicioDoDiaEmManaus, inicioDoDiaSeguinteEmManaus } from "../compras/dias-uteis";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
-import { corrigirRecebimento, estornarBaixa, gravarRecebimento, lerBaixas, semRecusa } from "./baixas-da-cobranca";
+import { corrigirRecebimento, estornarBaixa, gravarRecebimento, lerBaixas, quitarRestante, semRecusa } from "./baixas-da-cobranca";
 import { planejarBaixa, problemaDoSaldoEsperado, resumirBaixas, type BaixaDaCobranca } from "./baixas.rules";
 import { emReais, linhaDoTempo, nomePadronizadoDoComprovante } from "./financeiro.detalhe";
 import {
@@ -90,6 +90,7 @@ const MUDANCA_DO_PLANO: Record<Plano["tipo"], MudancaDoLancamento> = {
   registrar_cobranca: "cobranca_registrada",
   registrar_pagamento: "pago",
   registrar_recebimento: "recebido",
+  quitar_restante: "recebido",
   corrigir_recebimento: "valor_corrigido",
   estornar_baixa: "baixa_estornada",
 };
@@ -144,10 +145,11 @@ async function anexosAtuais(tx: Prisma.TransactionClient, lancamentoId: string):
 }
 
 /** O que as transições precisam saber das baixas da cobrança. */
-const contarBaixas = (baixas: readonly Pick<BaixaDaCobranca, "estornadaEm" | "conciliadaEm">[]) => ({
+const contarBaixas = (baixas: readonly Pick<BaixaDaCobranca, "tipo" | "estornadaEm" | "conciliadaEm">[]) => ({
   ativas: baixas.filter((b) => b.estornadaEm === null).length,
   registradas: baixas.length,
   estornaveis: baixas.filter((b) => b.estornadaEm === null && b.conciliadaEm === null).length,
+  recebimentos: baixas.filter((b) => b.estornadaEm === null && b.tipo === "recebimento").length,
 });
 
 const DIA_MS = 86_400_000;
@@ -628,6 +630,11 @@ export class PrismaFinanceiroRepository {
               ...(feito.plano.novoCobrado ? { cobradoDe: atual.valor.toFixed(2), cobradoPara: feito.plano.novoCobrado.toFixed(2) } : {}),
             }, plano.motivo);
             return evento("financeiro.lancamento.valor_corrigido", { comMotivo: true, campo: "valorRecebido", ...(plano.diferenca ? { diferenca: plano.diferenca.tipo } : {}) });
+          }
+          case "quitar_restante": {
+            await quitarRestante(tx, { id, empresa: atual.companyId, valor: atual.valor }, plano, principal.id, agora);
+            // O mesmo fato do recebimento com desconto; `restante` diz que não entrou dinheiro. O motivo fica na baixa.
+            return evento("financeiro.lancamento.recebido", { diferenca: plano.diferenca.tipo, restante: true });
           }
           case "estornar_baixa": {
             const { baixa } = await estornarBaixa(tx, id, plano.baixaId, plano.motivo, principal.id, agora);

@@ -449,11 +449,14 @@ export type DiferencaDaCorrecao = z.infer<typeof diferencaDaCorrecaoSchema>;
  * - `registrar_cobranca` (entrada enviada) não muda a etapa: vai à linha do tempo;
  * - `corrigir_valor` antes de liquidar, com motivo; na saída aprovada, só a Gerente. Na cobrança já recebida (ou com `baixaId`)
  *   corrige o RECEBIDO, só a Gerente: o recebimento é estornado e registrado de novo, pela mesma regra da `diferenca`;
+ * - `quitar_restante` ("Dar desconto no restante"): a cobrança que já tem recebimento e ainda tem saldo é quitada sem dinheiro
+ *   novo. O saldo inteiro vira uma baixa de desconto ou de imposto retido, com o motivo, no dia de hoje em Manaus. Sem
+ *   recebimento (o caminho é cancelar), quitada, cancelada ou despesa, 409. É de quem registra o recebimento;
  * - `estornar_baixa`: só a Gerente, com motivo. O desconto ou o imposto retido registrado com o recebimento é estornado junto, e
  *   o valor volta ao saldo. O recebimento conciliado não se estorna antes de desfazer a conciliação.
  *
  * `saldoEsperado`: o saldo que a pessoa viu ao registrar. Diferente do atual, 409 (outra pessoa recebeu, ou foi um clique
- * repetido). É obrigatório com `diferenca` e na cobrança que já tem baixa; sem isso a API não distingue o repetido do novo.
+ * repetido). É obrigatório em `quitar_restante`, com `diferenca` e na cobrança que já tem baixa; sem isso a API não distingue o repetido do novo.
  */
 export const acaoDoLancamentoSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("aprovar") }).strict(),
@@ -492,6 +495,14 @@ export const acaoDoLancamentoSchema = z.discriminatedUnion("acao", [
     diferenca: diferencaDoRecebimentoSchema.optional(),
     saldoEsperado: decimalString.optional(),
   }).strict(),
+  z.object({
+    acao: z.literal("quitar_restante"),
+    diferenca: z.discriminatedUnion("tipo", [
+      diferencaDoRecebimentoSchema.options[1],
+      diferencaDoRecebimentoSchema.options[2],
+    ]),
+    saldoEsperado: decimalString,
+  }).strict(),
   z.object({ acao: z.literal("estornar_baixa"), baixaId: uuid, motivo }).strict(),
 ]);
 export type AcaoDoLancamento = z.infer<typeof acaoDoLancamentoSchema>;
@@ -521,6 +532,7 @@ export const acoesDoLancamento = [
   "registrar_cobranca",
   "registrar_pagamento",
   "registrar_recebimento",
+  "quitar_restante",
   "estornar_baixa",
 ] as const satisfies readonly AcaoDoLancamento["acao"][];
 export type NomeDaAcaoDoLancamento = (typeof acoesDoLancamento)[number];

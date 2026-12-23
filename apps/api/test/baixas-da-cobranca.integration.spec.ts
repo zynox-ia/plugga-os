@@ -126,6 +126,7 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
       await tx.baixaDoLancamento.deleteMany({ where: daMarca });
       await tx.lancamento.deleteMany({ where: { descricao: { startsWith: marca } } });
       await tx.obra.deleteMany({ where: { nome: { startsWith: marca } } });
+      await tx.fornecedor.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.categoriaFinanceira.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.client.deleteMany({ where: { name: { startsWith: marca } } });
       await tx.contaCorrente.deleteMany({ where: { id: { in: contas } } });
@@ -471,6 +472,167 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
       cancelada: ["R$ 1.000,00", "—", "—"],
     });
     expect(tabela.totalDoPdf?.slice(5)).toEqual(["R$ 4.000,00", "R$ 3.280,00", "R$ 600,00"]);
+  }, PRAZO_MS);
+
+  // ------------------------------------------------------------ dar desconto no restante
+
+  const quitar = (saldoEsperado: string, tipo: "desconto" | "imposto_retido" = "desconto", motivo = "Acordo do restante") => ({ acao: "quitar_restante", diferenca: { tipo, motivo }, saldoEsperado });
+  const parcialDe = async (valor = "1000.00", recebido = "400.00", extra: Partial<Prisma.LancamentoUncheckedCreateInput> = {}) => {
+    const id = await enviada(valor, extra);
+    await agir(id, receber(recebido, { diferenca: FALTA, saldoEsperado: valor }));
+    return id;
+  };
+
+  it.each(["desconto", "imposto_retido"] as const)("restante como %s: quita no dia de hoje, sem dinheiro, com quem, quando, valor e motivo no histórico", async (tipo) => {
+    const id = await parcialDe();
+    expect((await ver(id, "membro")).acoesPermitidas).toContain("quitar_restante");
+    const saldos = async () => {
+      const [opcoes, caixa] = await como("gerente", async () => [await financeiro.opcoes(papel("gerente")), await financeiro.caixaDiaADia(papel("gerente"), "waze", AGORA)] as const);
+      return [opcoes.contasCorrentes.find((c) => c.id === ids.contaA)!.saldoCalculado, caixa.dias.find((d) => d.saldo !== null)!.saldo];
+    };
+    const antes = await saldos();
+    await agir(id, quitar("600.00", tipo, "Restante perdoado"), "membro");
+    const l = await ver(id);
+    // O dia da quitação continua o do último recebimento; a baixa nova é de hoje em Manaus.
+    expect(l).toMatchObject({ etapa: "recebida", valor: "1000.00", saldoEmAberto: "0.00", valorRecebido: "400.00", valorVigente: "400.00", liquidadoEm: "2034-03-10", recebidoAMenorSemMotivo: false });
+    expect(l.baixas!.find((b) => b.tipo === tipo)).toMatchObject({ valor: "600.00", dia: "2034-03-28", motivo: "Restante perdoado", contaCorrente: null, registrada: { por: { nome: `${marca} membro` }, em: AGORA.toISOString() } });
+    expect(l.linhaDoTempo).toContainEqual(expect.objectContaining({ tipo, texto: "Restante perdoado", em: AGORA.toISOString(), resumo: `${tipo === "desconto" ? "Desconto" : "Imposto retido"} de R$ 600,00`, por: expect.objectContaining({ nome: `${marca} membro` }) }));
+    expect(l.acoesPermitidas).not.toContain("quitar_restante");
+    expect(l.acoesPermitidas).not.toContain("registrar_recebimento");
+    expect(await saldos()).toEqual(antes);
+    const eventos = await root.eventLog.findMany({ where: { entityId: id }, select: { payload: true } });
+    expect(eventos.map((e) => e.payload)).toContainEqual({ diferenca: tipo, restante: true });
+    expect(JSON.stringify(eventos)).not.toContain("perdoado");
+  }, PRAZO_MS);
+
+  it("restante: sem recebimento, quitada, cancelada, despesa e saldo velho são recusados, e nada muda", async () => {
+    const semNada = await enviada("1000.00");
+    await expect(agir(semNada, quitar("1000.00"))).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: expect.stringContaining("cancele") });
+    const quitada = await enviada("1000.00");
+    await agir(quitada, receber("1000.00"));
+    await expect(agir(quitada, quitar("0.00"))).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: "A cobrança já foi recebida." });
+    const cancelada = await enviada("1000.00");
+    await agir(cancelada, { acao: "cancelar" });
+    await expect(agir(cancelada, quitar("1000.00"))).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: "O lançamento está cancelado." });
+    const fornecedor = (await root.fornecedor.create({ data: { nome: `${marca} Fornecedor`, categoria: "servico" } })).id;
+    const despesa = (await root.lancamento.create({ data: { tipo: "saida", companyId: "waze", fornecedorId: fornecedor, descricao: `${marca} despesa`, valor: 100, vencimento: AGORA, etapa: "aberta", origem: "avulsa" }, select: { id: true } })).id;
+    await expect(agir(despesa, quitar("100.00"))).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: "Só a cobrança tem esta etapa." });
+    const parcial = await parcialDe();
+    await expect(agir(parcial, quitar("1000.00"))).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", detalhes: [{ campo: "saldoEsperado" }] });
+    expect(await ver(parcial)).toMatchObject({ etapa: "enviada", saldoEmAberto: "600.00" });
+    for (const id of [semNada, quitada, cancelada, parcial]) expect((await ver(id)).baixas!.filter((b) => b.tipo !== "recebimento")).toEqual([]);
+  }, PRAZO_MS);
+
+  it("restante: quem só tem Contas a pagar não dá o desconto", async () => {
+    const id = await parcialDe();
+    await expect(agir(id, quitar("600.00"), "pagar")).rejects.toBeDefined();
+    await expect(agir(id, quitar("600.00"), "conciliacao")).rejects.toBeDefined();
+    expect(await ver(id)).toMatchObject({ saldoEmAberto: "600.00" });
+  }, PRAZO_MS);
+
+  it("restante: oito cliques ao mesmo tempo, e desconto contra recebimento juntos, só um grava", async () => {
+    const [id, disputada] = [await parcialDe(), await parcialDe()];
+    const cliques = await Promise.allSettled(Array.from({ length: 8 }, () => agir(id, quitar("600.00"))));
+    expect(cliques.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    for (const r of cliques) if (r.status === "rejected") expect(r.reason).toBeInstanceOf(EstadoInvalido);
+    expect((await ver(id)).baixas!.filter((b) => b.tipo === "desconto").map((b) => b.valor)).toEqual(["600.00"]);
+    const duas = await Promise.allSettled([agir(disputada, quitar("600.00")), agir(disputada, receber("600.00", { saldoEsperado: "600.00" }), "membro")]);
+    expect(duas.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect((await ver(disputada)).baixas).toHaveLength(2);
+  }, PRAZO_MS);
+
+  it("restante: o estorno é da gerência e reabre com o saldo certo; estornar o recebimento não leva o desconto junto", async () => {
+    const id = await parcialDe();
+    await agir(id, quitar("600.00"));
+    const desconto = (await ver(id)).baixas!.find((b) => b.tipo === "desconto")!;
+    expect(desconto.podeEstornar).toBe(true);
+    const estorno = { acao: "estornar_baixa", baixaId: desconto.id, motivo: "Perdão desfeito" };
+    await expect(agir(id, estorno, "membro")).rejects.toBeInstanceOf(AcessoNegado);
+    await agir(id, estorno);
+    const aberta = await ver(id);
+    expect(aberta).toMatchObject({ etapa: "enviada", saldoEmAberto: "600.00", valorRecebido: "400.00", liquidadoEm: null });
+    expect(aberta.linhaDoTempo.filter((e) => e.tipo === "baixa_estornada").map((e) => [e.resumo, e.texto])).toEqual([["Desconto de R$ 600,00 estornado", "Perdão desfeito"]]);
+    expect(aberta.acoesPermitidas).toContain("quitar_restante");
+    await agir(id, quitar("600.00"));
+    await agir(id, { acao: "estornar_baixa", baixaId: (await ver(id)).baixas!.find((b) => b.tipo === "recebimento")!.id, motivo: "Cheque devolvido" });
+    const semDinheiro = await ver(id);
+    expect(semDinheiro).toMatchObject({ etapa: "enviada", saldoEmAberto: "400.00", valorRecebido: null, liquidadoEm: null });
+    expect(semDinheiro.acoesPermitidas).not.toContain("quitar_restante");
+  }, PRAZO_MS);
+
+  it("restante com o recebimento conciliado: fica conciliada sem pendência nova; desfazer e estornar seguem valendo", async () => {
+    const [toda, metade] = [await enviada("1000.00"), await enviada("1000.00")];
+    await agir(toda, receber("431.00", { recebidoEm: "2034-01-18", diferenca: FALTA, saldoEsperado: "1000.00" }));
+    await agir(metade, receber("211.00", { recebidoEm: "2034-01-19", diferenca: FALTA, saldoEsperado: "1000.00" }));
+    await agir(metade, receber("223.00", { recebidoEm: "2034-01-20", diferenca: FALTA, saldoEsperado: "789.00" }));
+    const [m1, m2] = [await linhaDoExtrato("2034-01-18", "431.00"), await linhaDoExtrato("2034-01-19", "211.00")];
+    await conciliar(m1, toda);
+    await conciliar(m2, metade);
+    await agir(toda, quitar("569.00"));
+    await agir(metade, quitar("566.00"));
+    const conciliada = await ver(toda);
+    expect(conciliada).toMatchObject({ etapa: "conciliada", saldoEmAberto: "0.00" });
+    expect(conciliada.baixas!.map((b) => [b.tipo, b.conciliada]).sort()).toEqual([["desconto", false], ["recebimento", true]]);
+    // Um recebimento ainda fora do extrato: recebida, como manda a regra por recebimento.
+    expect((await ver(metade)).etapa).toBe("recebida");
+    const painel = () => como("conciliacao", () => conciliacao.painel({ empresa: "waze", de: "2034-01-17", ate: "2034-01-21" }));
+    const pendentes = async () => { const p = await painel(); return JSON.stringify([p.sugeridos, p.valorDiferente, p.semExtrato]); };
+    expect(await pendentes()).not.toContain(toda);
+    expect(await pendentes()).not.toContain("569.00");
+    await como("conciliacao", () => conciliacao.desfazer(m1, "Linha trocada", pessoas.conciliacao.principal, AGORA));
+    expect(await ver(toda)).toMatchObject({ etapa: "recebida", saldoEmAberto: "0.00" });
+    await conciliar(m1, toda);
+    await agir(toda, { acao: "estornar_baixa", baixaId: (await ver(toda)).baixas!.find((b) => b.tipo === "desconto")!.id, motivo: "x" });
+    expect(await ver(toda)).toMatchObject({ etapa: "enviada", saldoEmAberto: "569.00", valorRecebido: "431.00" });
+    expect((await ver(toda)).baixas!.find((b) => b.tipo === "recebimento")!.conciliada).toBe(true);
+    expect((await painel()).conciliados.map((p) => p.lancamento.id)).toContain(toda);
+  }, PRAZO_MS);
+
+  it("restante: o desconto fica na conta do último recebimento ativo, não na de um estornado", async () => {
+    const obra = (await root.obra.create({ data: { companyId: "waze", nome: `${marca} Obra do restante`, clientId: ids.cliente }, select: { id: true } })).id;
+    const id = await enviada("1000.00", { obraId: obra });
+    await agir(id, receber("400.00", { recebidoEm: "2034-03-02", diferenca: FALTA, saldoEsperado: "1000.00" }));
+    await agir(id, receber("100.00", { recebidoEm: "2034-03-04", contaCorrenteId: ids.contaB, diferenca: FALTA, saldoEsperado: "600.00" }));
+    await agir(id, { acao: "estornar_baixa", baixaId: (await ver(id)).baixas!.find((b) => b.valor === "100.00")!.id, motivo: "x" });
+    await agir(id, quitar("600.00"));
+    expect((await ver(id)).contaCorrente?.id).toBe(ids.contaA);
+  }, PRAZO_MS);
+
+  it("restante: sai de a receber e de atrasado na lista, no quadro, na Visão geral, nos Relatórios, no Centro de custo e na ficha do cliente", async () => {
+    const cliente = (await root.client.create({ data: { name: `${marca} Cliente do restante` } })).id;
+    const obra = (await root.obra.create({ data: { companyId: "waze", nome: `${marca} Obra atrasada`, clientId: cliente }, select: { id: true } })).id;
+    const gerente = papel("gerente");
+    const medir = async () => {
+      const [resumo, dash, ficha, doCliente, atrasados, pagos, quadro] = await como("gerente", async () => [
+        await financeiro.resumo(gerente, "waze", AGORA),
+        await new PrismaDashboardRepository(app).faturamento("2034-03-01", "2034-03-28", "2034-03-31"),
+        await new CentroDeCustoService(new PrismaCentroDeCustoRepository(app), () => AGORA).obter(obra),
+        await financeiro.cobrancasDoCliente(cliente),
+        await financeiro.listar(listarLancamentosQuerySchema.parse({ status: "atraso", projetoId: obra }), gerente, AGORA),
+        await financeiro.listar(listarLancamentosQuerySchema.parse({ status: "pagos", projetoId: obra }), gerente, AGORA),
+        await financeiro.quadro({ tipo: "todos", projetoId: obra } as never, gerente, AGORA),
+      ] as const);
+      const p = parametrosDoRelatorio(definicaoDoRelatorioSchema.parse({ modelo: "abertas", filtros: { projeto: [obra] }, periodo: { de: "2034-03-01", ate: "2034-03-31" } }) as DefinicaoDoRelatorio, "2034-03-28");
+      const { linhas, cadastro } = await como("gerente", () => new PrismaRelatoriosRepository(app).resultado(p));
+      return {
+        visaoGeral: resumo.aReceber!.valor, dashRecebido: (dash.porMes.get("2034-03") ?? new Prisma.Decimal(0)).toFixed(2),
+        centroAReceber: ficha.projeto.resumo.aReceber, centroRecebido: ficha.projeto.resumo.recebido,
+        doCliente: doCliente.reduce((t, c) => t.add(c.valor), new Prisma.Decimal(0)).toFixed(2),
+        atrasados: atrasados.totais!.entradas, pagos: pagos.totais!.entradas,
+        quadroAberto: quadro.colunas.find((c) => c.id === "em_aberto")!.totalEntradas, quadroPago: quadro.colunas.find((c) => c.id === "pago")!.totalEntradas,
+        abertas: montarResultado(p, linhas, cadastro).entradas!.total,
+      };
+    };
+    const semNada = await medir();
+    const id = await parcialDe("1000.00", "400.00", { clientId: cliente, obraId: obra, vencimento: diaDeManaus("2034-03-05") });
+    const parcial = await medir();
+    await agir(id, quitar("600.00"));
+    const quitada = await medir();
+    const menos = (a: string, b: string) => new Prisma.Decimal(a).sub(b).toFixed(2);
+    expect(parcial).toMatchObject({ doCliente: "600.00", centroAReceber: "600.00", atrasados: "600.00", quadroAberto: "600.00", abertas: "600.00", centroRecebido: "400.00" });
+    expect(menos(parcial.visaoGeral, quitada.visaoGeral)).toBe("600.00");
+    expect(quitada.visaoGeral).toBe(semNada.visaoGeral);
+    expect(quitada).toMatchObject({ centroAReceber: "0.00", atrasados: "0.00", quadroAberto: "0.00", abertas: "0.00", centroRecebido: "400.00", pagos: "400.00", quadroPago: "400.00", doCliente: "0.00", dashRecebido: parcial.dashRecebido });
   }, PRAZO_MS);
 
   // ------------------------------------------------------------ o mesmo total em toda parte

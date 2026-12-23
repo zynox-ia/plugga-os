@@ -2,11 +2,13 @@ import { Prisma } from "@prisma/client";
 import type { DiferencaDaCorrecao } from "@plugga/shared";
 
 import { Conflito, EstadoInvalido, RequisicaoInvalida } from "../common/errors/dominio";
+import { diaEmManaus, inicioDoDiaEmManaus } from "../compras/dias-uteis";
 import {
   estadoPelasBaixas,
   etapaAoReabrir,
   planejarBaixa,
   planejarEstorno,
+  problemaDoSaldoEsperado,
   recebimentoACorrigir,
   resumirBaixas,
   type BaixaDaCobranca,
@@ -76,6 +78,28 @@ export async function gravarRecebimento(tx: Cliente, plano: PlanoDaBaixa, r: Nov
   if (plano.abatimento) await tx.baixaDoLancamento.create({ data: { ...comum, ...plano.abatimento, recebimentoId: baixaId } });
   if (plano.novoCobrado) await tx.lancamento.update({ where: { id: r.lancamentoId }, data: { valor: plano.novoCobrado } });
   return { baixaId, estado: await assentarCobranca(tx, r.lancamentoId, r.contaCorrenteId ? { contaCorrenteId: r.contaCorrenteId } : {}) };
+}
+
+/**
+ * Quita o que falta sem dinheiro novo: o saldo inteiro vira uma baixa de desconto ou de imposto retido. Ela não se liga a um
+ * recebimento (estornar um deles não leva o perdão junto), e a cobrança fica na conta do último recebimento ativo, que é onde
+ * os Relatórios a contam.
+ */
+export async function quitarRestante(
+  tx: Cliente,
+  lancamento: { id: string; empresa: string; valor: Prisma.Decimal },
+  q: { diferenca: { tipo: "desconto" | "imposto_retido"; motivo: string }; saldoEsperado: string },
+  porId: string | null,
+  agora: Date,
+): Promise<void> {
+  const { saldo, recebimentos } = resumirBaixas(lancamento.valor, await lerBaixas(tx, lancamento.id));
+  const mudou = problemaDoSaldoEsperado(saldo, q.saldoEsperado, true);
+  if (mudou) semRecusa(mudou);
+  await tx.baixaDoLancamento.create({
+    data: { lancamentoId: lancamento.id, companyId: lancamento.empresa, ...q.diferenca, valor: saldo, dia: inicioDoDiaEmManaus(diaEmManaus(agora)), registradaEm: agora, registradaPorId: porId },
+  });
+  const ultimo = recebimentos.at(-1)?.contaCorrenteId;
+  await assentarCobranca(tx, lancamento.id, ultimo ? { contaCorrenteId: ultimo } : {});
 }
 
 async function estornar(tx: Cliente, alvos: readonly BaixaDaCobranca[], motivo: string, porId: string | null, agora: Date): Promise<void> {
