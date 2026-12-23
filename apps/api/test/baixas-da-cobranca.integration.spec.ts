@@ -708,6 +708,15 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
     expect(await descontoPorConta()).toEqual(["500.00", "0.00"]);
   }, PRAZO_MS);
 
+  it.each([["desconto", "desconto"], ["imposto_retido", "imposto retido"]] as const)("corrigir o cobrado abaixo do %s, sem recebimento ativo, não diz que a cobrança já recebeu", async (tipo, nome) => {
+    const id = await parcialDe();
+    await agir(id, quitar("600.00", tipo));
+    await agir(id, { acao: "estornar_baixa", baixaId: await baixaDe(id, "400.00"), motivo: "x" });
+    await root.lancamento.update({ where: { id }, data: { etapa: "gerada" } });
+    const recusa = await agir(id, { acao: "corrigir_valor", valor: "500.00", motivo: "x" }).catch((e: Error) => e.message);
+    expect(recusa).toMatch(new RegExp(`Esta cobrança já tem R\\$\\s600,00 de ${nome}: o valor novo tem de ser maior\\.`));
+  }, PRAZO_MS);
+
   // ------------------------------------------------------------ o mesmo total em toda parte
 
   it("Lançamentos, Visão geral, Dashboard, Centro de custo, contas e Relatórios dão o mesmo recebido e o mesmo saldo", async () => {

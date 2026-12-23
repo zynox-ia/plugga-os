@@ -38,7 +38,7 @@ import { diaEmManaus, inicioDoDiaEmManaus, inicioDoDiaSeguinteEmManaus } from ".
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
 import { corrigirRecebimento, estornarBaixa, gravarRecebimento, lerBaixas, quitarRestante, semRecusa } from "./baixas-da-cobranca";
-import { planejarBaixa, problemaDoSaldoEsperado, resumirBaixas, type BaixaDaCobranca } from "./baixas.rules";
+import { nomeDosAbatimentos, planejarBaixa, problemaDoSaldoEsperado, resumirBaixas, type BaixaDaCobranca } from "./baixas.rules";
 import { emReais, linhaDoTempo, nomePadronizadoDoComprovante } from "./financeiro.detalhe";
 import {
   acoesPermitidas,
@@ -611,9 +611,12 @@ export class PrismaFinanceiroRepository {
             const de = atual.valor.toFixed(2);
             const para = new Prisma.Decimal(plano.valor);
             // A cobrança recebida em parte não encolhe até o que já entrou: quitar é com o desconto, a retenção ou o estorno.
-            const jaBaixado = atual.valor.sub(resumirBaixas(atual.valor, baixas).saldo);
+            const { saldo, ativas, recebimentos } = resumirBaixas(atual.valor, baixas);
+            const jaBaixado = atual.valor.sub(saldo);
             if (jaBaixado.gt(ZERO) && para.lte(jaBaixado)) {
-              const problema = `Esta cobrança já recebeu ${emReais(jaBaixado.toFixed(2))}: o valor novo tem de ser maior.`;
+              // Sem recebimento ativo, o que abate é só o desconto ou o imposto retido: a cobrança não recebeu nada.
+              const oQue = recebimentos.length > 0 ? `já recebeu ${emReais(jaBaixado.toFixed(2))}` : `já tem ${emReais(jaBaixado.toFixed(2))} de ${nomeDosAbatimentos(ativas)}`;
+              const problema = `Esta cobrança ${oQue}: o valor novo tem de ser maior.`;
               throw new RequisicaoInvalida(problema, [{ campo: "valor", problema }]);
             }
             if (de === para.toFixed(2)) throw new RequisicaoInvalida("O valor novo é igual ao atual.", [{ campo: "valor", problema: "O valor novo é igual ao atual." }]);
