@@ -75,11 +75,15 @@ export function PagarEmLote({ itens, dia, hoje, aoFechar, aoConcluir, aoAbrirLan
     setFalha(`${r.dados.passaram} ${r.dados.passaram === 1 ? "conta foi paga" : "contas foram pagas"}; ${falhas.length} ${falhas.length === 1 ? "não foi" : "não foram"}. Veja o motivo em cada linha.`);
   }
 
-  const titulo = restantes.length === 1 ? "Marcar 1 conta como paga" : `Marcar ${restantes.length} contas como pagas`;
+  // Figma 02Q: no celular o título não leva a quantidade (ela está na faixa do total) e o botão diz "Confirmar".
+  const [celular] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 640px)").matches);
+  const titulo = celular ? (restantes.length === 1 ? "Marcar como paga" : "Marcar como pagas")
+    : restantes.length === 1 ? "Marcar 1 conta como paga" : `Marcar ${restantes.length} contas como pagas`;
+  const acao = celular ? "Confirmar" : restantes.length === 1 ? "Marcar como paga" : "Marcar como pagas";
   return <ModalPadrao titulo={titulo} subtitulo={`Pago ${dia === "hoje" ? "hoje" : "ontem"}, ${dataLegivel(pagoEm)}`} icone={CircleCheck} larguraDoModal={608} aoFechar={aoFechar} onSubmit={pagar} rodapeCheioNoMobile
     rodape={<>
-      <button type="button" className={m.secundario} onClick={aoFechar} disabled={salvando}>Cancelar</button>
-      <button type="submit" className={m.primario} disabled={!pronto}><Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{salvando ? "Marcando…" : restantes.length === 1 ? "Marcar como paga" : "Marcar como pagas"}</button>
+      <button type="button" className={m.texto} onClick={aoFechar} disabled={salvando}>Cancelar</button>
+      <button type="submit" className={m.primario} disabled={!pronto}><Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{salvando ? "Marcando…" : acao}</button>
     </>}>
     <div className={estilos.faixa}><div><strong>Total</strong><small>{restantes.length} {restantes.length === 1 ? "conta" : "contas"}</small></div><b>{valorEmReais(String(total))}</b></div>
     <h3 className={estilos.subtitulo}>Comprovante de cada conta</h3>
@@ -92,7 +96,7 @@ export function PagarEmLote({ itens, dia, hoje, aoFechar, aoConcluir, aoAbrirLan
           <span className={estilos.icone} aria-hidden="true">{nome ? <FileText size={16} strokeWidth={1.3} absoluteStrokeWidth /> : <Paperclip size={16} strokeWidth={1.3} absoluteStrokeWidth />}</span>
           <span className={estilos.textos}>
             <strong title={tituloEApoio(l).titulo}>{tituloEApoio(l).titulo}</strong>
-            <small>{valorEmReais(l.valor)} · {nome ?? "sem comprovante"}</small>
+            <small>{valorEmReais(l.valor)}{nome ? ` · ${nome}` : <span className={estilos.semComprovante}> · sem comprovante</span>}</small>
             {falta ? <small className={estilos.erro} role="alert">{falta}</small> : null}
             {erro ? <small className={estilos.erro} role="alert">{erro}</small> : null}
           </span>

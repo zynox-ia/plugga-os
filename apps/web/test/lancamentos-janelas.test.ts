@@ -175,11 +175,12 @@ describe("registrar pagamento", () => {
   const hoje = "2026-12-21";
   const base = { forma: "pix" as const, contaCorrenteId: u(104), pagoEm: hoje, temComprovante: true };
 
-  it("sem comprovante o botão não liga, e o texto diz por quê", () => {
+  it("sem comprovante o botão não liga, sem frase de ajuda fixa (Figma 02G)", () => {
     const s = situacaoDoPagamento({ ...base, temComprovante: false }, hoje);
     assert.equal(s.podeEnviar, false);
     assert.equal(s.corpo, undefined);
-    assert.equal(s.ajuda, "Anexe o comprovante para registrar o pagamento.");
+    assert.equal(s.ajuda, null);
+    assert.ok(s.porCampo.comprovante);
   });
 
   it("com tudo e o comprovante, monta a ação", () => {
@@ -194,7 +195,7 @@ describe("registrar pagamento", () => {
     assert.equal(situacaoDoPagamento({ ...base, pagoEm: "" }, hoje).podeEnviar, false);
     assert.ok(situacaoDoPagamento({ ...base, contaCorrenteId: "" }, hoje).porCampo.contaCorrenteId);
     assert.ok(situacaoDoPagamento({ ...base, forma: "" }, hoje).porCampo.forma);
-    assert.equal(situacaoDoPagamento({ ...base, contaCorrenteId: "", temComprovante: false }, hoje).ajuda, "Anexe o comprovante para registrar o pagamento.");
+    assert.equal(situacaoDoPagamento({ ...base, contaCorrenteId: "", temComprovante: false }, hoje).ajuda, "Escolha o banco de onde saiu o pagamento.");
     assert.equal(situacaoDoPagamento({ ...base, contaCorrenteId: "" }, hoje).ajuda, "Escolha o banco de onde saiu o pagamento.");
   });
 

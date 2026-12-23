@@ -218,9 +218,10 @@ test("Registrar pagamento exige o comprovante; se o segundo passo falha, o arqui
   const pagamento = page.getByRole("dialog", { name: "Registrar pagamento" });
   const registrar = pagamento.getByRole("button", { name: "Registrar pagamento", exact: true });
 
-  // Sem comprovante: botão desligado e o porquê em texto; banco e forma já vêm do lançamento.
+  // Sem comprovante: botão desligado, sem frase fixa de ajuda (Figma 02G); banco e forma já vêm do lançamento.
   await expect(registrar).toBeDisabled();
-  await expect(pagamento.getByText("Anexe o comprovante para registrar o pagamento.", { exact: true })).toBeVisible();
+  await expect(pagamento.getByText("Obrigatório · PDF, JPG ou PNG até 25 MB")).toBeVisible();
+  await expect(pagamento.getByText("Anexe o comprovante para registrar o pagamento.", { exact: true })).toHaveCount(0);
   await expect(pagamento.getByRole("radio", { checked: true })).toHaveCount(1);
   await expect(pagamento.getByLabel("Pago em")).toHaveValue(/^\d{2}\/\d{2}\/\d{4}$/);
 

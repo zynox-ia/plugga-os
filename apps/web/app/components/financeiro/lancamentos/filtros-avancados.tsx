@@ -1,7 +1,7 @@
 "use client";
 
 import { statusDosLancamentos, type OpcoesDoFinanceiro, type StatusDosLancamentos } from "@plugga/shared";
-import { Calendar, Clock, FolderOpen, Landmark, SlidersHorizontal, Tag, User, ArrowUpDown } from "lucide-react";
+import { Banknote, Calendar, Clock, FolderOpen, SlidersHorizontal, Tag, User, ArrowUpDown } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 
 import { comFiltros, ROTULO_DO_STATUS, STATUS_PADRAO, type FiltrosDaTela, type TipoDoFiltro } from "../../../lib/lancamentos-tela";
@@ -59,7 +59,7 @@ export function FiltrosAvancados({ filtros, opcoes, alcance, aoFechar, aoAplicar
 
   return <ModalPadrao titulo="Filtros avançados" subtitulo="Lançamentos" icone={SlidersHorizontal} larguraDoModal={608} aoFechar={aoFechar} onSubmit={aplicar} rodapeEntre rodapeCheioNoMobile
     rodape={<>
-      <button type="button" className={estilos.limpar} onClick={limpar}>Limpar filtros</button>
+      <button type="button" className={estilos.limpar} onClick={limpar}><span>Limpar<span className={estilos.resto}> filtros</span></span></button>
       <button type="submit" className={m.primario} disabled={periodoInvertido}><SlidersHorizontal size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />Aplicar filtros</button>
     </>}>
     <div className={estilos.grade}>
@@ -69,7 +69,7 @@ export function FiltrosAvancados({ filtros, opcoes, alcance, aoFechar, aoAplicar
         : <CampoDeSelecao id={`${id}-status`} rotulo="Status" icone={Clock} opcoes={status} valor={rascunho.status} aoMudar={(v) => mudar({ status: v as StatusDosLancamentos })} />}
       <CampoDeSelecao id={`${id}-categoria`} rotulo="Categoria" icone={Tag} opcoes={categorias} valor={escolha(rascunho.categoriaId)} desabilitado={!opcoes} aoMudar={aoEscolher("categoriaId")} />
       <CampoDeSelecao id={`${id}-centro`} rotulo="Centro de custo" icone={FolderOpen} opcoes={centros} valor={escolha(rascunho.projetoId)} desabilitado={!opcoes} aoMudar={aoEscolher("projetoId")} />
-      <CampoDeSelecao id={`${id}-banco`} rotulo="Banco" icone={Landmark} opcoes={bancos} valor={escolha(rascunho.contaCorrenteId)} desabilitado={!opcoes} aoMudar={aoEscolher("contaCorrenteId")} />
+      <CampoDeSelecao id={`${id}-banco`} rotulo="Banco" icone={Banknote} opcoes={bancos} valor={escolha(rascunho.contaCorrenteId)} desabilitado={!opcoes} aoMudar={aoEscolher("contaCorrenteId")} />
       <CampoDeSelecao id={`${id}-responsavel`} rotulo="Responsável" icone={User} opcoes={pessoas} valor={escolha(rascunho.responsavelId)} desabilitado={!opcoes} aoMudar={aoEscolher("responsavelId")} />
       <div className={m.campo}>
         <label htmlFor={`${id}-de`}>Vence de</label>

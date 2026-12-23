@@ -18,7 +18,8 @@
 .gatilho:focus-visible, .aplicar:focus-visible, .limpar:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
 
 
-.menu { min-width: 200px; }
+/* Figma 02P: o menu abre para cima, com pelo menos a largura do campo e folga entre o nome e o visto. */
+.menu { min-width: max(248px, var(--radix-select-trigger-width)); }
 .menu :global(.ui-select-item) { white-space: nowrap; }
 
 @media (max-width: 960px) {

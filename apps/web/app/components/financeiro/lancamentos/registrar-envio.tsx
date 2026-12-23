@@ -59,7 +59,6 @@ export function RegistrarEnvio({ lancamento: l, aoVoltar, aoConcluir, aoConflito
         aoMudar={(v) => { setCanal(v as CanalDeEnvio); setErros({}); }} erro={canal === "Outro" ? null : (erros.canal ?? null)} />
       {canal === "Outro" ? <CampoDeTexto id={`${id}-outro`} rotulo="Por onde?" icone={Mail} maxLength={60} autoComplete="off" autoFocus placeholder="Ex.: correio, portal do cliente" disabled={enviando}
         value={outro} erro={erros.canal ?? null} onChange={(e) => { setOutro(e.target.value); setErros({}); }} /> : null}
-      <p className={estilos.apoio}>O envio é feito fora do Plugga OS. Aqui você só registra que a nota e o boleto foram enviados.</p>
     </div>
   </ModalPadrao>;
 }

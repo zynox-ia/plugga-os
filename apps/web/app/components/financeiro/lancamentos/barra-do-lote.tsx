@@ -46,7 +46,7 @@ export function BarraDoLote({ selecionadas, gerente, pessoas, aplicando, aoLimpa
     <div className={estilos.escolhas}>
       <Select value={acao} onValueChange={(v) => setAcao(v as AcaoDoLote)}>
         <Gatilho rotulo="Ação em lote"><SelectValue placeholder="Escolher ação" /></Gatilho>
-        <SelectContent align="start" className={`${m.menu} ${estilos.menu}`}>
+        <SelectContent align="start" side="top" className={`${m.menu} ${estilos.menu}`}>
           {acoes.map((a) => { const Icone = ICONE_DA_ACAO[a.acao]; return <SelectItem key={a.acao} value={a.acao} disabled={!a.habilitada} title={a.motivo} className={m.opcao}
             icone={<span className={m.opcaoIcone}><Icone size={16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" /></span>}>{a.rotulo}</SelectItem>; })}
         </SelectContent>

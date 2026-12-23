@@ -153,7 +153,7 @@ export type SituacaoDoPagamento = {
   porCampo: Record<string, string>;
   /** O botão só liga com tudo preenchido e o comprovante. */
   podeEnviar: boolean;
-  /** Por que o botão está desligado, em palavras (o primeiro que falta). */
+  /** O campo que falta e deixa o botão desligado; o comprovante não entra, a área de anexo já diz que é obrigatório. */
   ajuda: string | null;
 };
 
@@ -165,7 +165,7 @@ export function situacaoDoPagamento(c: { forma: FormaDoLancamento | ""; contaCor
   if (!c.forma) porCampo.forma = "Escolha a forma de pagamento.";
   if (!c.contaCorrenteId) porCampo.contaCorrenteId = "Escolha o banco de onde saiu o pagamento.";
   if (!c.temComprovante) porCampo.comprovante = "Anexe o comprovante para registrar o pagamento.";
-  const ajuda = porCampo.comprovante ?? porCampo.contaCorrenteId ?? porCampo.forma ?? porCampo.pagoEm ?? null;
+  const ajuda = porCampo.contaCorrenteId ?? porCampo.forma ?? porCampo.pagoEm ?? null;
   if (Object.keys(porCampo).length || !c.forma) return { porCampo, podeEnviar: false, ajuda };
   return { porCampo, podeEnviar: true, ajuda: null, corpo: { acao: "registrar_pagamento", forma: c.forma, contaCorrenteId: c.contaCorrenteId, pagoEm: c.pagoEm } };
 }

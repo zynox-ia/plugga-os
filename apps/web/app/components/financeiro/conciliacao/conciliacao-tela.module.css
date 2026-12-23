@@ -15,7 +15,9 @@
   -webkit-font-smoothing: antialiased;
 }
 .pagina :where(h1, h2, p, button, a, span, strong, small, b, label, input) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
-.pagina :where(h1, h2, p) { margin: 0; padding: 0; color: #003333; }
+.pagina :where(h1, h2, p) { margin: 0; padding: 0; }
+/* A cor não vale dentro das janelas: cada janela tem as suas (o subtítulo é cinza). */
+.pagina :where(h1, h2, p):not(:where(dialog *)) { color: #003333; }
 .pagina :where(button) { margin: 0; }
 
 /* ---------- Cabeçalho ---------- */

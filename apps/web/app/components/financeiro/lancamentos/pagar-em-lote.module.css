@@ -12,6 +12,7 @@
 .textos { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
 .textos strong { overflow: hidden; color: #003333; font-size: 14px; font-weight: 600; line-height: 18.9px; text-overflow: ellipsis; white-space: nowrap; }
 .textos small { overflow: hidden; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .semComprovante { display: none; } }
 .textos .erro { color: #b42318; white-space: normal; }
 .ok { display: grid; flex: none; place-items: center; color: #007c5f; }
 .anexar { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border: 1px solid #cadcdb; border-radius: 10px; color: #003333; background: #ffffff; font-family: var(--font-base), sans-serif; font-size: 14px; font-weight: 600; line-height: 20px; cursor: pointer; transition: background-color 140ms ease; }

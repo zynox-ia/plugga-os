@@ -170,7 +170,7 @@ test("a receita passa por nota, boleto, envio e recebimento, e cada janela diz o
   await expect(envio.getByText("O que vai para o cliente")).toBeVisible();
   await expect(envio.getByText("nota-e2e.pdf")).toBeVisible();
   await expect(envio.getByText("boleto-e2e.pdf")).toBeVisible();
-  await expect(envio.getByText("O envio é feito fora do Plugga OS", { exact: false })).toBeVisible();
+  await expect(envio.getByText("O envio é feito fora do Plugga OS", { exact: false })).toHaveCount(0);
   await expect(envio.getByRole("button", { name: /reenviar|enviar agora/i })).toHaveCount(0);
   await envio.getByRole("combobox", { name: "Enviado por" }).click();
   await expect(page.getByRole("option")).toHaveText(["E-mail", "WhatsApp", "Entregue em mãos", "Outro"]);
