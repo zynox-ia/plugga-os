@@ -50,9 +50,9 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
   const pessoas = {} as Record<Quem, { principal: AuthPrincipal; hash: string }>;
   const como = <T>(quem: Quem, fazer: () => Promise<T>): Promise<T> => contextoBanco.run({ sessionHash: pessoas[quem].hash, agentHash: undefined }, fazer);
   const papel = (quem: Quem) => papelNoFinanceiro(pessoas[quem].principal.acesso);
-  const agir = (id: string, acao: Record<string, unknown>, quem: Quem = "gerente") =>
-    como(quem, () => financeiro.executarAcao(id, acaoDoLancamentoSchema.parse(acao), pessoas[quem].principal, papel(quem), AGORA));
-  const ver = (id: string, quem: Quem = "gerente") => como(quem, () => financeiro.obter(id, papel(quem), AGORA));
+  const agir = (id: string, acao: Record<string, unknown>, quem: Quem = "gerente", agora = AGORA) =>
+    como(quem, () => financeiro.executarAcao(id, acaoDoLancamentoSchema.parse(acao), pessoas[quem].principal, papel(quem), agora));
+  const ver = (id: string, quem: Quem = "gerente", agora = AGORA) => como(quem, () => financeiro.obter(id, papel(quem), AGORA));
 
   let meses = 0;
   /** Uma cobrança enviada, como o dono do banco: a competência é nova a cada uma. */
@@ -633,6 +633,54 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
     expect(menos(parcial.visaoGeral, quitada.visaoGeral)).toBe("600.00");
     expect(quitada.visaoGeral).toBe(semNada.visaoGeral);
     expect(quitada).toMatchObject({ centroAReceber: "0.00", atrasados: "0.00", quadroAberto: "0.00", abertas: "0.00", centroRecebido: "400.00", pagos: "400.00", quadroPago: "400.00", doCliente: "0.00", dashRecebido: parcial.dashRecebido });
+  }, PRAZO_MS);
+
+  // ------------------------------------------------------------ achados da revisão (brief 9)
+
+  const vivas = async (id: string) => (await ver(id)).baixas!.filter((b) => !b.estornada).map((b) => [b.tipo, b.valor]).sort();
+  const corrigirPara = (id: string, baixaId: string, valor: string, extra: Record<string, unknown> = {}) => agir(id, { acao: "corrigir_valor", baixaId, valor, motivo: "Banco creditou outro valor", ...extra });
+  const baixaDe = async (id: string, valor: string) => (await ver(id)).baixas!.find((b) => b.tipo === "recebimento" && !b.estornada && b.valor === valor)!.id;
+
+  it.each([["desconto", "desconto"], ["imposto_retido", "imposto retido"]] as const)("correção para mais depois do restante como %s é 409 e nada muda; para menos reabre o saldo e a soma fecha", async (tipo, nome) => {
+    const id = await parcialDe();
+    await agir(id, quitar("600.00", tipo));
+    const recebimento = await baixaDe(id, "400.00");
+    const mensagem = `Esta cobrança teve R$ 600,00 de ${nome} no restante: estorne o ${nome} antes de corrigir para mais.`;
+    for (const valor of ["500.00", "1000.00"]) {
+      await expect(corrigirPara(id, recebimento, valor), valor).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: expect.stringMatching(new RegExp(mensagem.replace("R$ ", "R\\$\\s"))) });
+    }
+    expect(await ver(id)).toMatchObject({ etapa: "recebida", valor: "1000.00", valorRecebido: "400.00", saldoEmAberto: "0.00" });
+    expect((await ver(id)).baixas).toHaveLength(2);
+    await corrigirPara(id, recebimento, "300.00", { diferenca: FALTA });
+    expect(await ver(id)).toMatchObject({ etapa: "enviada", valor: "1000.00", valorRecebido: "300.00", saldoEmAberto: "100.00", liquidadoEm: null });
+    expect(await vivas(id)).toEqual([[tipo, "600.00"], ["recebimento", "300.00"]].sort());
+    // Voltar até fechar o cobrado não passa dele: aceita.
+    await corrigirPara(id, await baixaDe(id, "300.00"), "400.00");
+    expect(await ver(id)).toMatchObject({ etapa: "recebida", valorRecebido: "400.00", saldoEmAberto: "0.00" });
+  }, PRAZO_MS);
+
+  it("com vários recebimentos, a correção para mais também é recusada; sem desconto no restante, juros seguem valendo", async () => {
+    const id = await parcialDe("1000.00", "300.00");
+    await agir(id, receber("100.00", { diferenca: FALTA, saldoEsperado: "700.00" }));
+    await agir(id, quitar("600.00"));
+    await expect(corrigirPara(id, await baixaDe(id, "100.00"), "100.01")).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: expect.stringContaining("antes de corrigir para mais") });
+    expect(await vivas(id)).toEqual([["desconto", "600.00"], ["recebimento", "100.00"], ["recebimento", "300.00"]]);
+    const semDesconto = await enviada("1000.00");
+    await agir(semDesconto, receber("1000.00"));
+    await corrigirPara(semDesconto, await baixaDe(semDesconto, "1000.00"), "1035.00");
+    expect(await ver(semDesconto)).toMatchObject({ etapa: "recebida", valorRecebido: "1035.00", saldoEmAberto: "0.00" });
+  }, PRAZO_MS);
+
+  it("Conciliação: corrigir para o valor do extrato, acima do que sobrou do desconto no restante, é recusado", async () => {
+    const id = await enviada("1000.00");
+    await agir(id, receber("377.00", { recebidoEm: "2033-10-10", diferenca: FALTA, saldoEsperado: "1000.00" }));
+    await agir(id, quitar("623.00"));
+    await linhaDoExtrato("2033-10-10", "387.00");
+    const painel = await como("conciliacao", () => conciliacao.painel({ empresa: "waze", de: "2033-10-09", ate: "2033-10-11" }));
+    const par = painel.valorDiferente.find((p) => p.lancamento.id === id)!;
+    expect(par.lancamento.esperado).toBe("377.00");
+    await expect(corrigirPara(id, par.lancamento.baixaId!, "387.00")).rejects.toMatchObject({ codigo: "CONFLITO_ESTADO", message: expect.stringContaining("de desconto no restante") });
+    expect(await vivas(id)).toEqual([["desconto", "623.00"], ["recebimento", "377.00"]]);
   }, PRAZO_MS);
 
   // ------------------------------------------------------------ o mesmo total em toda parte

@@ -8,6 +8,7 @@ import {
   etapaAoReabrir,
   planejarBaixa,
   planejarEstorno,
+  problemaDaCorrecaoAcimaDoCobrado,
   problemaDoSaldoEsperado,
   recebimentoACorrigir,
   resumirBaixas,
@@ -138,7 +139,10 @@ export async function corrigirRecebimento(
     throw new RequisicaoInvalida("O valor novo é igual ao atual.", [{ campo: "valor", problema: "O valor novo é igual ao atual." }]);
   }
   const restantes = baixas.filter((b) => !alvos.includes(b));
-  const plano = semRecusa(planejarBaixa(lancamento.valor, resumirBaixas(lancamento.valor, restantes).saldo, valor, c.diferenca));
+  const { saldo } = resumirBaixas(lancamento.valor, restantes);
+  const passa = problemaDaCorrecaoAcimaDoCobrado(restantes, saldo, antigo.valor, valor);
+  if (passa) semRecusa(passa);
+  const plano = semRecusa(planejarBaixa(lancamento.valor, saldo, valor, c.diferenca));
   await estornar(tx, alvos, c.motivo, porId, agora);
   const { estado } = await gravarRecebimento(tx, plano, {
     lancamentoId: lancamento.id, empresa: lancamento.empresa, contaCorrenteId: antigo.contaCorrenteId, dia: antigo.dia, porId, agora, corrigeId: antigo.id,
