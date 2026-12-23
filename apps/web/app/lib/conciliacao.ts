@@ -171,8 +171,8 @@ export function correcaoDoPar(
 /** O motivo do "Desfazer", no campo, antes de ir à API (`desfazerConciliacaoSchema`: 3 a 500 letras). */
 export function problemaDoMotivo(motivo: string): string | null {
   const texto = motivo.trim();
-  if (texto.length < 3) return "informe o motivo, com pelo menos 3 letras.";
-  return texto.length > 500 ? "use até 500 caracteres." : null;
+  if (texto.length < 3) return "Informe o motivo, com pelo menos 3 letras.";
+  return texto.length > 500 ? "Use até 500 caracteres." : null;
 }
 
 // ---------------------------------------------------------------- criação guiada (C5 e C6)
@@ -230,15 +230,15 @@ export const valorDaLinhaParaDigitar = (linha: Pick<MovimentoDoExtrato, "valor">
 export function corpoDaCriacao(tipo: "receita" | "despesa", c: CamposDaCriacao, linha: LinhaSemPar): { corpo?: CriarLancamentoDoExtrato; porCampo: Record<string, string>; conciliar: boolean } {
   const porCampo: Record<string, string> = {};
   const descricao = c.descricao.trim();
-  if (!descricao) porCampo.descricao = "informe a descrição.";
-  else if (descricao.length > 200) porCampo.descricao = "use até 200 caracteres.";
+  if (!descricao) porCampo.descricao = "Informe a descrição.";
+  else if (descricao.length > 200) porCampo.descricao = "Use até 200 caracteres.";
   const valor = decimalDigitado(c.valor);
-  if (!valor || Number(valor) <= 0) porCampo.valor = "informe o valor, como 1.234,56.";
-  else if (Number(valor) > Number(VALOR_MAXIMO_DO_LANCAMENTO)) porCampo.valor = "o valor passa do máximo permitido.";
+  if (!valor || Number(valor) <= 0) porCampo.valor = "Informe o valor, como 1.234,56.";
+  else if (Number(valor) > Number(VALOR_MAXIMO_DO_LANCAMENTO)) porCampo.valor = "O valor passa do máximo permitido.";
   if (tipo === "receita") {
-    if (!c.clienteId) porCampo.clienteId = "escolha o cliente.";
-    if (!c.categoriaId) porCampo.categoriaId = "escolha a categoria de receita.";
-  } else if (!c.fornecedorId) porCampo.fornecedorId = "escolha o fornecedor.";
+    if (!c.clienteId) porCampo.clienteId = "Escolha o cliente.";
+    if (!c.categoriaId) porCampo.categoriaId = "Escolha a categoria de receita.";
+  } else if (!c.fornecedorId) porCampo.fornecedorId = "Escolha o fornecedor.";
   const conciliar = valor !== null && valor === absolutoDa(linha);
   if (Object.keys(porCampo).length || !valor) return { porCampo, conciliar };
   const comum = { movimentoId: linha.id, descricao, ...(conciliar ? {} : { valor }), conciliar };
@@ -270,9 +270,9 @@ export function efeitoDaCriacao(
 /** O corpo do `POST financeiro/conciliacao/transferencia`: o valor e o dia são os da linha. */
 export function corpoDaTransferencia(c: { outraContaId: string; descricao: string }, linha: Pick<MovimentoDoExtrato, "id">): { corpo?: TransferenciaDoExtrato; porCampo: Record<string, string> } {
   const porCampo: Record<string, string> = {};
-  if (!c.outraContaId) porCampo.outraContaId = "escolha a outra conta.";
+  if (!c.outraContaId) porCampo.outraContaId = "Escolha a outra conta.";
   const descricao = c.descricao.trim();
-  if (descricao.length > 200) porCampo.descricao = "use até 200 caracteres.";
+  if (descricao.length > 200) porCampo.descricao = "Use até 200 caracteres.";
   if (Object.keys(porCampo).length) return { porCampo };
   return { porCampo, corpo: { movimentoId: linha.id, outraContaId: c.outraContaId, ...(descricao ? { descricao } : {}) } };
 }

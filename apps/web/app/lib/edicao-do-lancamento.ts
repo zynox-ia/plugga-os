@@ -64,17 +64,17 @@ export function corpoDaEdicaoDoLancamento(l: Lancamento, depois: CamposDoNovoLan
   const saida = l.tipo === "saida";
 
   if (!permissoes.somenteValor) {
-    if (!depois.descricao.trim()) porCampo.descricao = "descreva o que pagar.";
-    else if (depois.descricao.trim().length > 200) porCampo.descricao = "use até 200 caracteres.";
-    if (!depois.vencimento) porCampo.vencimento = "informe o vencimento (dd/mm/aaaa).";
+    if (!depois.descricao.trim()) porCampo.descricao = "Descreva o que pagar.";
+    else if (depois.descricao.trim().length > 200) porCampo.descricao = "Use até 200 caracteres.";
+    if (!depois.vencimento) porCampo.vencimento = "Informe o vencimento (dd/mm/aaaa).";
     // A conta que nasceu sem categoria se edita sem ela; a que tinha não fica sem.
-    if (!depois.categoriaId && antes.categoriaId) porCampo.categoriaId = "escolha a categoria.";
+    if (!depois.categoriaId && antes.categoriaId) porCampo.categoriaId = "Escolha a categoria.";
     if (saida) {
-      if (!depois.contaCorrenteId) porCampo.contaCorrenteId = "escolha o banco.";
-      if (!depois.forma) porCampo.forma = "escolha a forma de pagamento.";
-      if (!depois.fornecedorId) porCampo.fornecedorId = "escolha o fornecedor.";
+      if (!depois.contaCorrenteId) porCampo.contaCorrenteId = "Escolha o banco.";
+      if (!depois.forma) porCampo.forma = "Escolha a forma de pagamento.";
+      if (!depois.fornecedorId) porCampo.fornecedorId = "Escolha o fornecedor.";
     }
-    if (depois.observacao.trim().length > 2000) porCampo.observacao = "use até 2000 caracteres.";
+    if (depois.observacao.trim().length > 2000) porCampo.observacao = "Use até 2000 caracteres.";
 
     const livres = ["categoriaId", "contaCorrenteId"] as const;
     for (const campo of livres) if (depois[campo] !== antes[campo] && depois[campo]) corpo[campo] = depois[campo];

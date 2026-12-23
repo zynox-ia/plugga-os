@@ -148,7 +148,7 @@ export type CanalDeEnvio = (typeof CANAIS_DE_ENVIO)[number];
 /** O canal do envio (texto livre de até 60 caracteres na API): o escolhido, ou, em "Outro", o que a pessoa digitou. */
 export function corpoDoEnvio(c: { canal: CanalDeEnvio; outro: string }): { corpo?: Extract<AcaoDoLancamento, { acao: "registrar_envio" }>; porCampo: Record<string, string> } {
   const texto = c.canal === "Outro" ? c.outro : c.canal;
-  const problema = textoDaAcao(texto, 60, "diga por onde foi enviada.");
+  const problema = textoDaAcao(texto, 60, "Diga por onde foi enviada.");
   if (problema) return { porCampo: { canal: problema } };
   return { porCampo: {}, corpo: { acao: "registrar_envio", canal: texto.trim() } };
 }

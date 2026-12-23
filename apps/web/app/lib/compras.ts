@@ -293,7 +293,7 @@ export function pendenciasDaEtapa(p: Pick<PedidoDeCompra, "etapa" | "situacao" |
  * estava gravada (`gravado`) vale como está, mesmo que já tenha passado.
  */
 export function problemaDoPrazo(prazo: string, hoje: string, gravado?: string): string | null {
-  if (!prazo) return "informe a data de entrega desejada.";
+  if (!prazo) return "Informe a data de entrega desejada.";
   if (prazo < hoje && prazo !== gravado) return "a data já passou; escolha de hoje em diante.";
   return null;
 }

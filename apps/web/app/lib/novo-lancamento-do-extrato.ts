@@ -88,17 +88,17 @@ export function corpoDoLancamentoDoExtrato(
   const porCampo: Record<string, string> = {};
   const despesa = tipoDaLinha(linha) === "saida";
   const descricao = c.descricao.trim();
-  if (!descricao) porCampo.descricao = "informe a descrição.";
-  else if (descricao.length > 200) porCampo.descricao = "use até 200 caracteres.";
+  if (!descricao) porCampo.descricao = "Informe a descrição.";
+  else if (descricao.length > 200) porCampo.descricao = "Use até 200 caracteres.";
   const observacao = c.observacao.trim();
-  if (observacao.length > 2000) porCampo.observacao = "use até 2.000 caracteres.";
+  if (observacao.length > 2000) porCampo.observacao = "Use até 2.000 caracteres.";
   if (despesa) {
-    if (!c.fornecedorId) porCampo.fornecedorId = "escolha o fornecedor.";
+    if (!c.fornecedorId) porCampo.fornecedorId = "Escolha o fornecedor.";
   } else {
-    if (!c.clientId) porCampo.clientId = "escolha o cliente.";
-    if (!c.categoriaId) porCampo.categoriaId = "escolha a categoria de receita.";
+    if (!c.clientId) porCampo.clientId = "Escolha o cliente.";
+    if (!c.categoriaId) porCampo.categoriaId = "Escolha a categoria de receita.";
   }
-  if (COMPROVANTE_OBRIGATORIO_NA_LINHA_DO_EXTRATO && !extras.temComprovante) porCampo.arquivo = "anexe o comprovante.";
+  if (COMPROVANTE_OBRIGATORIO_NA_LINHA_DO_EXTRATO && !extras.temComprovante) porCampo.arquivo = "Anexe o comprovante.";
   if (Object.keys(porCampo).length) return { porCampo };
   const comum = {
     movimentoId: linha.id, descricao, conciliar: true as const,

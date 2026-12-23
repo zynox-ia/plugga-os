@@ -105,7 +105,7 @@ describe("saldo inicial digitado", () => {
 describe("formulário da conta corrente", () => {
   const HOJE = "2026-12-23";
   it("a nova conta exige empresa e nome, e o saldo vale antes dos movimentos de hoje", () => {
-    assert.deepEqual(corpoDaConta(camposDaConta(), HOJE), { ok: false, erros: { empresa: "escolha a empresa da conta.", nome: "informe o nome da conta, com ao menos 2 letras." } });
+    assert.deepEqual(corpoDaConta(camposDaConta(), HOJE), { ok: false, erros: { empresa: "Escolha a empresa da conta.", nome: "Informe o nome da conta, com ao menos 2 letras." } });
     const campos = { ...camposDaConta(undefined, "waze"), nome: " Itaú PJ ", banco: "Itaú" };
     assert.deepEqual(corpoDaConta(campos, HOJE), { ok: true, corpo: { empresa: "waze", nome: "Itaú PJ", banco: "Itaú" } });
     assert.deepEqual(corpoDaConta({ ...campos, saldoInicial: "1.500,5" }, HOJE), { ok: true, corpo: { empresa: "waze", nome: "Itaú PJ", banco: "Itaú", saldoInicial: "1500.50", saldoInicialEm: "2026-12-22" } });

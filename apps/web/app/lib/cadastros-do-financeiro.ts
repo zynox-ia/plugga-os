@@ -125,10 +125,10 @@ export function camposDaConta(conta?: ContaCorrente, empresa?: CompanyKey | null
  */
 export function corpoDaConta(campos: CamposDaConta, hoje: string, original?: ContaCorrente): Corpo<CamposDaConta, CriarContaCorrente | EditarContaCorrente> {
   const erros: ErrosDe<CamposDaConta> = {};
-  if (!original && !campos.empresa) erros.empresa = "escolha a empresa da conta.";
-  if (!nomeValido(campos.nome)) erros.nome = "informe o nome da conta, com ao menos 2 letras.";
+  if (!original && !campos.empresa) erros.empresa = "Escolha a empresa da conta.";
+  if (!nomeValido(campos.nome)) erros.nome = "Informe o nome da conta, com ao menos 2 letras.";
   const saldo = saldoDigitado(campos.saldoInicial);
-  if (saldo === undefined) erros.saldoInicial = "use um valor como 1.500,00 ou -200,00.";
+  if (saldo === undefined) erros.saldoInicial = "Use um valor como 1.500,00 ou -200,00.";
   if (Object.keys(erros).length > 0) return { ok: false, erros };
 
   const dados = { nome: campos.nome.trim(), banco: opcional(campos.banco) };
@@ -191,14 +191,14 @@ export function corpoDaCategoria(
   const grupo = grupos.find((g) => g.id === campos.grupoId && g.empresa === campos.empresa && g.tipo === campos.tipo);
   const codigo = codigoDaNova(campos, categorias, grupos);
   if (!original) {
-    if (!campos.empresa) erros.empresa = "escolha a empresa da categoria.";
-    if (!grupo) erros.grupoId = "escolha o grupo da categoria.";
-    else if (!codigo) erros.grupoId = `o grupo ${grupo.codigo} não tem mais código livre.`;
+    if (!campos.empresa) erros.empresa = "Escolha a empresa da categoria.";
+    if (!grupo) erros.grupoId = "Escolha o grupo da categoria.";
+    else if (!codigo) erros.grupoId = `O grupo ${grupo.codigo} não tem mais código livre.`;
   }
-  if (!nomeValido(campos.nome)) erros.nome = "informe o nome da categoria, com ao menos 2 letras.";
+  if (!nomeValido(campos.nome)) erros.nome = "Informe o nome da categoria, com ao menos 2 letras.";
   const tipo = original?.tipo ?? campos.tipo;
-  if (campos.tarifaBancaria && tipo !== "despesa") erros.tarifaBancaria = "só uma categoria de despesa pode ser a das tarifas bancárias.";
-  else if (campos.tarifaBancaria && !campos.ativa) erros.tarifaBancaria = "categoria inativa não pode ser a das tarifas bancárias.";
+  if (campos.tarifaBancaria && tipo !== "despesa") erros.tarifaBancaria = "Só uma categoria de despesa pode ser a das tarifas bancárias.";
+  else if (campos.tarifaBancaria && !campos.ativa) erros.tarifaBancaria = "Categoria inativa não pode ser a das tarifas bancárias.";
   if (Object.keys(erros).length > 0) return { ok: false, erros };
 
   const nome = campos.nome.trim();

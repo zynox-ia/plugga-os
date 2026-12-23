@@ -74,11 +74,11 @@ describe("Devolver ao estoque (06M)", () => {
 
   it("confere a quantidade devolvida: vazia, inválida, zero e acima do que saiu", () => {
     const m = material();
-    assert.deepEqual(quantidadeDaDevolucao("", m), { quantidade: null, erro: "informe a quantidade devolvida." });
-    assert.match(quantidadeDaDevolucao("abc", m).erro ?? "", /informe a quantidade, como/);
-    assert.match(quantidadeDaDevolucao("0", m).erro ?? "", /informe a quantidade, como/);
-    assert.match(quantidadeDaDevolucao("1,2345", m).erro ?? "", /informe a quantidade, como/);
-    assert.equal(quantidadeDaDevolucao("800,1", m).erro, "não passa de 800 m, o que o projeto usa.");
+    assert.deepEqual(quantidadeDaDevolucao("", m), { quantidade: null, erro: "Informe a quantidade devolvida." });
+    assert.match(quantidadeDaDevolucao("abc", m).erro ?? "", /Informe a quantidade, como/);
+    assert.match(quantidadeDaDevolucao("0", m).erro ?? "", /Informe a quantidade, como/);
+    assert.match(quantidadeDaDevolucao("1,2345", m).erro ?? "", /Informe a quantidade, como/);
+    assert.equal(quantidadeDaDevolucao("800,1", m).erro, "Não passa de 800 m, o que o projeto usa.");
     assert.deepEqual(quantidadeDaDevolucao("800", m), { quantidade: "800", erro: null });
     assert.deepEqual(quantidadeDaDevolucao("12,5", m), { quantidade: "12.5", erro: null });
     assert.deepEqual(quantidadeDaDevolucao("50", m), { quantidade: "50", erro: null });
@@ -130,12 +130,12 @@ describe("Devolver ao estoque (06M)", () => {
   it("aponta cada campo que não vale", () => {
     const m = material();
     const c = { projetoId: OBRA, observacao: "" };
-    assert.match(corpoDaDevolucao({ material: m, ...c, quantidade: "", data: HOJE }, HOJE).porCampo.quantidade ?? "", /informe a quantidade devolvida/);
-    assert.equal(corpoDaDevolucao({ material: m, ...c, quantidade: "5", data: "" }, HOJE).porCampo.data, "informe o dia da devolução (dd/mm/aaaa).");
-    assert.equal(corpoDaDevolucao({ material: m, ...c, quantidade: "5", data: "2026-12-22" }, HOJE).porCampo.data, "o dia não pode ser futuro.");
-    assert.equal(corpoDaDevolucao({ material: m, projetoId: OBRA, quantidade: "5", data: HOJE, observacao: "x".repeat(1001) }, HOJE).porCampo.observacao, "use até 1.000 caracteres.");
+    assert.match(corpoDaDevolucao({ material: m, ...c, quantidade: "", data: HOJE }, HOJE).porCampo.quantidade ?? "", /Informe a quantidade devolvida/);
+    assert.equal(corpoDaDevolucao({ material: m, ...c, quantidade: "5", data: "" }, HOJE).porCampo.data, "Informe o dia da devolução (dd/mm/aaaa).");
+    assert.equal(corpoDaDevolucao({ material: m, ...c, quantidade: "5", data: "2026-12-22" }, HOJE).porCampo.data, "O dia não pode ser futuro.");
+    assert.equal(corpoDaDevolucao({ material: m, projetoId: OBRA, quantidade: "5", data: HOJE, observacao: "x".repeat(1001) }, HOJE).porCampo.observacao, "Use até 1.000 caracteres.");
     // Acima do que o projeto usa (800 m): a conferência é da janela e da API.
-    assert.equal(corpoDaDevolucao({ material: m, ...c, quantidade: "800,5", data: HOJE }, HOJE).porCampo.quantidade, "não passa de 800 m, o que o projeto usa.");
+    assert.equal(corpoDaDevolucao({ material: m, ...c, quantidade: "800,5", data: HOJE }, HOJE).porCampo.quantidade, "Não passa de 800 m, o que o projeto usa.");
   });
 
   it("escreve o subtítulo e o aviso", () => {
@@ -176,7 +176,7 @@ describe("Nova cotação (06N)", () => {
     assert.deepEqual(corpo, { fornecedorId: PESSOA, valor: "2180.00", valorFrete: "120.00", prazoEntregaDias: "5", condicoesPagamento: "30 dias no boleto" });
     const ruim = corpoDaCotacao({ fornecedorId: PESSOA, valor: "0", frete: "1,234", prazo: "400", condicoes: "x".repeat(501), arquivo: new File(["x"], "a.txt", { type: "text/plain" }) });
     assert.deepEqual(Object.keys(ruim.porCampo).sort(), ["arquivo", "condicoesPagamento", "prazoEntregaDias", "valor", "valorFrete"]);
-    assert.equal(ruim.porCampo.arquivo, "envie PDF, JPG ou PNG.");
+    assert.equal(ruim.porCampo.arquivo, "Envie PDF, JPG ou PNG.");
   });
 
   it("monta o multipart com os campos de texto e o arquivo, sem os que faltam", () => {
@@ -251,13 +251,13 @@ describe("Pedir compra (06O)", () => {
 
   it("aponta a quantidade, a entrega e o centro de custo que não valem", () => {
     const m = material();
-    assert.equal(corpoDoPedido({ ...campos, quantidade: "", material: m, obras }, HOJE).porCampo.quantidade, "informe a quantidade a pedir.");
-    assert.match(corpoDoPedido({ ...campos, quantidade: "0", material: m, obras }, HOJE).porCampo.quantidade ?? "", /informe a quantidade, como/);
-    assert.equal(corpoDoPedido({ ...campos, entrega: "", material: m, obras }, HOJE).porCampo.prazoEntregaDesejado, "informe a data de entrega desejada.");
+    assert.equal(corpoDoPedido({ ...campos, quantidade: "", material: m, obras }, HOJE).porCampo.quantidade, "Informe a quantidade a pedir.");
+    assert.match(corpoDoPedido({ ...campos, quantidade: "0", material: m, obras }, HOJE).porCampo.quantidade ?? "", /Informe a quantidade, como/);
+    assert.equal(corpoDoPedido({ ...campos, entrega: "", material: m, obras }, HOJE).porCampo.prazoEntregaDesejado, "Informe a data de entrega desejada.");
     assert.match(corpoDoPedido({ ...campos, entrega: "2026-12-20", material: m, obras }, HOJE).porCampo.prazoEntregaDesejado ?? "", /já passou/);
-    assert.equal(corpoDoPedido({ ...campos, obraId: "", material: m, obras }, HOJE).porCampo.obraId, "escolha o centro de custo.");
+    assert.equal(corpoDoPedido({ ...campos, obraId: "", material: m, obras }, HOJE).porCampo.obraId, "Escolha o centro de custo.");
     assert.match(corpoDoPedido({ ...campos, obraId: "66666666-6666-4666-8666-666666666666", material: m, obras }, HOJE).porCampo.obraId ?? "", /não está entre os ativos/);
-    assert.equal(corpoDoPedido({ ...campos, observacao: "x".repeat(4001), material: m, obras }, HOJE).porCampo.descricao, "use até 4.000 caracteres.");
+    assert.equal(corpoDoPedido({ ...campos, observacao: "x".repeat(4001), material: m, obras }, HOJE).porCampo.descricao, "Use até 4.000 caracteres.");
   });
 
   it("dá ao pedido o título de reposição que o Estoque usa e avisa com o número", () => {

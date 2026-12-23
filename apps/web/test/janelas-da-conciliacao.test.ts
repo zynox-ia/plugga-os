@@ -60,12 +60,12 @@ test("o detalhe do cartão traz a empresa e a leitura", () => {
 });
 
 test("o arquivo do extrato: só .ofx, com conteúdo e até 5 MB", () => {
-  assert.equal(problemaDoArquivoDoExtrato(null), "escolha o arquivo OFX.");
+  assert.equal(problemaDoArquivoDoExtrato(null), "Escolha o arquivo OFX.");
   assert.equal(problemaDoArquivoDoExtrato({ name: "extrato.ofx", size: 1200 }), null);
   assert.equal(problemaDoArquivoDoExtrato({ name: "EXTRATO.OFX", size: 1200 }), null);
   assert.equal(problemaDoArquivoDoExtrato({ name: "extrato.ofx", size: EXTRATO_MAX_BYTES }), null);
-  assert.equal(problemaDoArquivoDoExtrato({ name: "extrato.ofx", size: EXTRATO_MAX_BYTES + 1 }), "o arquivo passa de 5 MB.");
-  assert.equal(problemaDoArquivoDoExtrato({ name: "extrato.ofx", size: 0 }), "o arquivo está vazio.");
+  assert.equal(problemaDoArquivoDoExtrato({ name: "extrato.ofx", size: EXTRATO_MAX_BYTES + 1 }), "O arquivo passa de 5 MB.");
+  assert.equal(problemaDoArquivoDoExtrato({ name: "extrato.ofx", size: 0 }), "O arquivo está vazio.");
   assert.match(problemaDoArquivoDoExtrato({ name: "extrato.pdf", size: 1200 }) ?? "", /\.ofx/);
   assert.match(problemaDoArquivoDoExtrato({ name: "extrato.ofx.pdf", size: 1200 }) ?? "", /\.ofx/);
 });
@@ -136,7 +136,7 @@ test("corpo da tarifa: a categoria escolhida não vai quando a da empresa já es
 test("corpo da tarifa: descrição de mais de 200 letras", () => {
   const r = corpoDaTarifa(MOVIMENTO, { fornecedorId: "", categoriaId: "", descricao: "x".repeat(201) }, { categoria: marcada, fornecedor: ultima });
   assert.equal(r.corpo, undefined);
-  assert.equal(r.porCampo.descricao, "use até 200 caracteres.");
+  assert.equal(r.porCampo.descricao, "Use até 200 caracteres.");
 });
 
 test("o lote de tarifas pede só o que faltou nas sugestões", () => {
@@ -167,8 +167,8 @@ test("o motivo da correção é o texto da opção; 'Outro' pede de 3 a 500 letr
   assert.equal(motivoDaCorrecao("outro", "ab").problema, "escreva o motivo, com pelo menos 3 letras.");
   assert.deepEqual(motivoDaCorrecao("outro", "  Taxa de reemissão  "), { motivo: "Taxa de reemissão" });
   assert.deepEqual(motivoDaCorrecao("outro", "x".repeat(500)), { motivo: "x".repeat(500) });
-  assert.equal(motivoDaCorrecao("outro", "x".repeat(501)).problema, "use até 500 caracteres.");
-  assert.equal(motivoDaCorrecao(null, "").problema, "diga por que o valor mudou.");
+  assert.equal(motivoDaCorrecao("outro", "x".repeat(501)).problema, "Use até 500 caracteres.");
+  assert.equal(motivoDaCorrecao(null, "").problema, "Diga por que o valor mudou.");
 });
 
 test("a opção que abre marcada segue o sentido da diferença", () => {

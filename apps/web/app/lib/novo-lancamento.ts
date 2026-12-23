@@ -93,12 +93,12 @@ export function corpoDoNovoLancamento(c: CamposDoNovoLancamento, extras: { temCo
   if (c.tipo === "saida") {
     const { corpo, porCampo: faltas } = corpoDaNovaContaAPagar(daDespesa(c));
     Object.assign(porCampo, faltas);
-    if (pago && !extras.temComprovante) porCampo.arquivo = "anexe o comprovante: sem ele a despesa não nasce paga.";
+    if (pago && !extras.temComprovante) porCampo.arquivo = "Anexe o comprovante: sem ele a despesa não nasce paga.";
     return Object.keys(porCampo).length || !corpo ? { porCampo } : { porCampo, pedido: { tipo: "saida", rota: "/api/financeiro/lancamentos", corpo: { ...corpo, ...responsavel, ...liquidar } } };
   }
   const { corpo, porCampo: faltas } = corpoDaCobranca(daReceita(c));
   Object.assign(porCampo, faltas);
-  if (pago && !c.contaCorrenteId) porCampo.contaCorrenteId = "escolha o banco onde o dinheiro entrou.";
+  if (pago && !c.contaCorrenteId) porCampo.contaCorrenteId = "Escolha o banco onde o dinheiro entrou.";
   return Object.keys(porCampo).length || !corpo ? { porCampo } : { porCampo, pedido: { tipo: "entrada", rota: "/api/financeiro/cobrancas", corpo: { ...corpo, ...responsavel, ...liquidar } } };
 }
 

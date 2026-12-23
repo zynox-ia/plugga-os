@@ -125,11 +125,11 @@ test("a receita passa por nota, boleto, envio e recebimento, e cada janela diz o
   await expect(nota.getByLabel("Emitida em")).toHaveValue(hoje.split("-").reverse().join("/"));
   await expect(nota.getByText("Opcional · PDF até 25 MB ou XML até 2 MB")).toBeVisible();
   await nota.getByRole("button", { name: "Registrar nota", exact: true }).click();
-  await expect(nota.getByRole("alert")).toContainText("informe o número da nota");
+  await expect(nota.getByRole("alert")).toContainText("Informe o número da nota");
   await nota.locator("input[type=file]").setInputFiles({ name: "nota.txt", mimeType: "text/plain", buffer: Buffer.from("não é nota") });
   await nota.getByLabel("Número da nota").fill(novoNumero());
   await nota.getByRole("button", { name: "Registrar nota", exact: true }).click();
-  await expect(nota.getByRole("alert")).toContainText("envie o PDF (DANFE) ou o XML da nota");
+  await expect(nota.getByRole("alert")).toContainText("Envie o PDF (DANFE) ou o XML da nota");
   await nota.getByRole("button", { name: "Tirar o arquivo" }).click();
   const numero = novoNumero();
   await nota.getByLabel("Número da nota").fill(numero);
@@ -154,7 +154,7 @@ test("a receita passa por nota, boleto, envio e recebimento, e cada janela diz o
   const boleto = dialogo(page, "Anexar boleto");
   await expect(boleto.getByText("PDF, JPG ou PNG até 25 MB")).toBeVisible();
   await boleto.getByRole("button", { name: "Salvar boleto" }).click();
-  await expect(boleto.getByRole("alert")).toContainText("anexe o PDF do boleto");
+  await expect(boleto.getByRole("alert")).toContainText("Anexe o PDF do boleto");
   await boleto.locator("input[type=file]").setInputFiles(arquivo("boleto-e2e.pdf"));
   await expect(boleto.getByText("boleto-e2e.pdf")).toBeVisible();
   await boleto.getByRole("button", { name: "Salvar boleto" }).click();
@@ -176,7 +176,7 @@ test("a receita passa por nota, boleto, envio e recebimento, e cada janela diz o
   await expect(page.getByRole("option")).toHaveText(["E-mail", "WhatsApp", "Entregue em mãos", "Outro"]);
   await page.getByRole("option", { name: "Outro", exact: true }).click();
   await envio.getByRole("button", { name: "Registrar envio", exact: true }).click();
-  await expect(envio.getByRole("alert")).toContainText("diga por onde foi enviada");
+  await expect(envio.getByRole("alert")).toContainText("Diga por onde foi enviada");
   await envio.getByLabel("Por onde?").fill("Portal do cliente");
   await envio.getByRole("button", { name: "Registrar envio", exact: true }).click();
   await expect(envio).toHaveCount(0, DEPOIS);
@@ -229,13 +229,13 @@ test("o recebimento valida o dia e o valor, e o canal de envio é um dos fixos",
   await receb.getByLabel("Valor recebido").fill("");
   await receb.getByRole("button", { name: "Registrar recebimento", exact: true }).click();
   await expect(receb.getByRole("alert").first()).toBeVisible();
-  await expect(receb.getByText("informe o valor, como 1.234,56.")).toBeVisible();
+  await expect(receb.getByText("Informe o valor, como 1.234,56.")).toBeVisible();
   expect((await ler(page, cobranca.id)).etapa).toBe("enviada");
   // O comprovante de tipo errado não passa.
   await receb.getByLabel("Valor recebido").fill("1500");
   await receb.locator("input[type=file]").setInputFiles({ name: "x.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
   await receb.getByRole("button", { name: "Registrar recebimento", exact: true }).click();
-  await expect(receb.getByText("envie PDF, JPG ou PNG.")).toBeVisible();
+  await expect(receb.getByText("Envie PDF, JPG ou PNG.")).toBeVisible();
   expect((await ler(page, cobranca.id)).etapa).toBe("enviada");
   // "Cancelar" volta para os detalhes sem gravar.
   await receb.getByRole("button", { name: "Cancelar", exact: true }).click();

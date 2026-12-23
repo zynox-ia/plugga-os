@@ -88,16 +88,16 @@ export const valorEmDigitacao = (texto: string): string => texto.replace(/[^\d.,
  */
 export function corpoDaNovaContaAPagar(c: CamposDaContaAPagar): { corpo?: Record<string, unknown>; porCampo: Record<string, string> } {
   const porCampo: Record<string, string> = {};
-  if (!c.empresa) porCampo.empresa = "escolha a empresa (Plugga ou Waze Energia).";
-  if (!c.fornecedorId) porCampo.fornecedorId = "escolha o fornecedor ou favorecido.";
-  if (!c.descricao.trim()) porCampo.descricao = "descreva o que pagar.";
-  else if (c.descricao.trim().length > 200) porCampo.descricao = "use até 200 caracteres.";
-  if (!c.contaCorrenteId) porCampo.contaCorrenteId = c.empresa ? "escolha a conta corrente." : "escolha a empresa primeiro.";
+  if (!c.empresa) porCampo.empresa = "Escolha a empresa (Plugga ou Waze Energia).";
+  if (!c.fornecedorId) porCampo.fornecedorId = "Escolha o fornecedor ou favorecido.";
+  if (!c.descricao.trim()) porCampo.descricao = "Descreva o que pagar.";
+  else if (c.descricao.trim().length > 200) porCampo.descricao = "Use até 200 caracteres.";
+  if (!c.contaCorrenteId) porCampo.contaCorrenteId = c.empresa ? "Escolha a conta corrente." : "Escolha a empresa primeiro.";
   const valor = decimalDigitado(c.valor);
-  if (!valor || Number(valor) <= 0) porCampo.valor = "informe o valor, como 1.234,56.";
-  else if (Number(valor) > Number(VALOR_MAXIMO_DO_LANCAMENTO)) porCampo.valor = "o valor passa do máximo permitido.";
-  if (!c.vencimento) porCampo.vencimento = "informe o vencimento (dd/mm/aaaa).";
-  if (!c.forma) porCampo.forma = "escolha a forma de pagamento.";
+  if (!valor || Number(valor) <= 0) porCampo.valor = "Informe o valor, como 1.234,56.";
+  else if (Number(valor) > Number(VALOR_MAXIMO_DO_LANCAMENTO)) porCampo.valor = "O valor passa do máximo permitido.";
+  if (!c.vencimento) porCampo.vencimento = "Informe o vencimento (dd/mm/aaaa).";
+  if (!c.forma) porCampo.forma = "Escolha a forma de pagamento.";
   if (Object.keys(porCampo).length) return { porCampo };
   return {
     porCampo,
@@ -117,13 +117,13 @@ export function corpoDaNovaContaAPagar(c: CamposDaContaAPagar): { corpo?: Record
  */
 export function corpoDaEdicao(antes: CamposDaContaAPagar, depois: CamposDaContaAPagar, projetoMuda = true): { corpo: Record<string, unknown>; porCampo: Record<string, string> } {
   const porCampo: Record<string, string> = {};
-  if (!depois.descricao.trim()) porCampo.descricao = "descreva o que pagar.";
-  else if (depois.descricao.trim().length > 200) porCampo.descricao = "use até 200 caracteres.";
-  if (!depois.vencimento) porCampo.vencimento = "informe o vencimento (dd/mm/aaaa).";
+  if (!depois.descricao.trim()) porCampo.descricao = "Descreva o que pagar.";
+  else if (depois.descricao.trim().length > 200) porCampo.descricao = "Use até 200 caracteres.";
+  if (!depois.vencimento) porCampo.vencimento = "Informe o vencimento (dd/mm/aaaa).";
   // A conta que nasceu sem categoria (a da compra, CC14) se edita sem ela; a que tinha não fica sem.
-  if (!depois.categoriaId && antes.categoriaId) porCampo.categoriaId = "escolha a categoria.";
-  if (!depois.contaCorrenteId) porCampo.contaCorrenteId = "escolha a conta corrente.";
-  if (!depois.forma) porCampo.forma = "escolha a forma de pagamento.";
+  if (!depois.categoriaId && antes.categoriaId) porCampo.categoriaId = "Escolha a categoria.";
+  if (!depois.contaCorrenteId) porCampo.contaCorrenteId = "Escolha a conta corrente.";
+  if (!depois.forma) porCampo.forma = "Escolha a forma de pagamento.";
   const corpo: Record<string, unknown> = {};
   for (const campo of ["fornecedorId", "categoriaId", "contaCorrenteId", "vencimento", "forma"] as const) {
     if (depois[campo] !== antes[campo]) corpo[campo] = depois[campo];
@@ -224,9 +224,9 @@ const TIPOS_DE_ARQUIVO = ["application/pdf", "image/jpeg", "image/png"];
 
 /** Confere tipo e tamanho antes do envio; a API confere de novo pelo conteúdo. */
 export function problemaDoAnexo(arquivo: { type: string; size: number } | undefined): string | null {
-  if (!arquivo) return "escolha o arquivo.";
-  if (!TIPOS_DE_ARQUIVO.includes(arquivo.type)) return "envie PDF, JPG ou PNG.";
-  if (arquivo.size > ANEXO_DO_LANCAMENTO_MAX_BYTES) return `o arquivo passa de ${ANEXO_DO_LANCAMENTO_MAX_BYTES / 1024 / 1024} MB.`;
+  if (!arquivo) return "Escolha o arquivo.";
+  if (!TIPOS_DE_ARQUIVO.includes(arquivo.type)) return "Envie PDF, JPG ou PNG.";
+  if (arquivo.size > ANEXO_DO_LANCAMENTO_MAX_BYTES) return `O arquivo passa de ${ANEXO_DO_LANCAMENTO_MAX_BYTES / 1024 / 1024} MB.`;
   return null;
 }
 
@@ -235,12 +235,12 @@ export function problemaDoAnexo(arquivo: { type: string; size: number } | undefi
  * extensão e tamanho antes do envio; a API confere de novo pelo conteúdo.
  */
 export function problemaDoArquivoDaNf(arquivo: { type: string; name: string; size: number } | undefined): string | null {
-  if (!arquivo) return "escolha o arquivo.";
+  if (!arquivo) return "Escolha o arquivo.";
   const ehXml = /^(?:text|application)\/xml$/.test(arquivo.type) || (arquivo.type === "" && /\.xml$/i.test(arquivo.name));
-  if (arquivo.size === 0) return "o arquivo está vazio.";
-  if (arquivo.type !== "application/pdf" && !ehXml) return "envie o PDF (DANFE) ou o XML da nota.";
-  if (ehXml && arquivo.size > 2 * 1024 * 1024) return "o XML passa de 2 MB.";
-  if (arquivo.size > ANEXO_DO_LANCAMENTO_MAX_BYTES) return "o arquivo passa de 25 MB.";
+  if (arquivo.size === 0) return "O arquivo está vazio.";
+  if (arquivo.type !== "application/pdf" && !ehXml) return "Envie o PDF (DANFE) ou o XML da nota.";
+  if (ehXml && arquivo.size > 2 * 1024 * 1024) return "O XML passa de 2 MB.";
+  if (arquivo.size > ANEXO_DO_LANCAMENTO_MAX_BYTES) return "O arquivo passa de 25 MB.";
   return null;
 }
 
@@ -266,7 +266,7 @@ export const CANAIS_DE_CONTATO = ["E-mail", "WhatsApp", "Telefone", "Correio"] a
 
 type Validado<T> = { corpo?: T; porCampo: Record<string, string> };
 const diaValido = (dia: string, hoje: string, rotulo: string): string | null =>
-  !dia ? `informe o dia ${rotulo} (dd/mm/aaaa).` : dia > hoje ? "o dia não pode ser futuro." : null;
+  !dia ? `Informe o dia ${rotulo} (dd/mm/aaaa).` : dia > hoje ? "O dia não pode ser futuro." : null;
 
 /**
  * Pagamento da saída aprovada: forma, conta e dia (não futuro), com o comprovante
@@ -274,11 +274,11 @@ const diaValido = (dia: string, hoje: string, rotulo: string): string | null =>
  */
 export function corpoDoPagamento(c: { forma: FormaDoLancamento | ""; contaCorrenteId: string; pagoEm: string; temComprovante: boolean }, hoje: string): Validado<Extract<AcaoDoLancamento, { acao: "registrar_pagamento" }>> {
   const porCampo: Record<string, string> = {};
-  if (!c.forma) porCampo.forma = "escolha a forma de pagamento.";
-  if (!c.contaCorrenteId) porCampo.contaCorrenteId = "escolha a conta corrente.";
+  if (!c.forma) porCampo.forma = "Escolha a forma de pagamento.";
+  if (!c.contaCorrenteId) porCampo.contaCorrenteId = "Escolha a conta corrente.";
   const dia = diaValido(c.pagoEm, hoje, "do pagamento");
   if (dia) porCampo.pagoEm = dia;
-  if (!c.temComprovante) porCampo.comprovante = "anexe o comprovante do pagamento.";
+  if (!c.temComprovante) porCampo.comprovante = "Anexe o comprovante do pagamento.";
   if (Object.keys(porCampo).length || !c.forma) return { porCampo };
   return { porCampo, corpo: { acao: "registrar_pagamento", forma: c.forma, contaCorrenteId: c.contaCorrenteId, pagoEm: c.pagoEm } };
 }
@@ -291,12 +291,12 @@ export function corpoDoPagamento(c: { forma: FormaDoLancamento | ""; contaCorren
 export function corpoDoRegistroDaNf(c: { numero: string; emitidaEm: string; valor: string; modelo: "nfe" | "nfse" | "outra" }, hoje: string): Validado<Extract<AcaoDoLancamento, { acao: "registrar_nf" }>> {
   const porCampo: Record<string, string> = {};
   const numero = c.numero.replace(/\D/g, "").replace(/^0+/, "");
-  if (!c.numero.trim()) porCampo.numero = "informe o número da nota.";
-  else if (/[^\d.\s]/.test(c.numero.trim())) porCampo.numero = "use só algarismos no número, como 410.";
-  else if (!numero) porCampo.numero = "o número da nota começa em 1.";
-  else if (numero.length > 9) porCampo.numero = "o número da nota tem até 9 algarismos.";
+  if (!c.numero.trim()) porCampo.numero = "Informe o número da nota.";
+  else if (/[^\d.\s]/.test(c.numero.trim())) porCampo.numero = "Use só algarismos no número, como 410.";
+  else if (!numero) porCampo.numero = "O número da nota começa em 1.";
+  else if (numero.length > 9) porCampo.numero = "O número da nota tem até 9 algarismos.";
   const dia = diaValido(c.emitidaEm, hoje, "de emissão");
-  if (dia) porCampo.emitidaEm = dia.replace("o dia não pode ser futuro.", "a emissão não pode ser depois de hoje.");
+  if (dia) porCampo.emitidaEm = dia.replace("O dia não pode ser futuro.", "A emissão não pode ser depois de hoje.");
   const v = valorValido(c.valor);
   if ("problema" in v) porCampo.valor = v.problema;
   if (Object.keys(porCampo).length || !("valor" in v)) return { porCampo };
@@ -306,7 +306,7 @@ export function corpoDoRegistroDaNf(c: { numero: string; emitidaEm: string; valo
 /** Recebimento da entrada: conta, dia (não futuro) e o valor recebido, que pode diferir do cobrado. */
 export function corpoDoRecebimento(c: { contaCorrenteId: string; recebidoEm: string; valor: string }, hoje: string): Validado<Extract<AcaoDoLancamento, { acao: "registrar_recebimento" }>> {
   const porCampo: Record<string, string> = {};
-  if (!c.contaCorrenteId) porCampo.contaCorrenteId = "escolha a conta corrente.";
+  if (!c.contaCorrenteId) porCampo.contaCorrenteId = "Escolha a conta corrente.";
   const dia = diaValido(c.recebidoEm, hoje, "do recebimento");
   if (dia) porCampo.recebidoEm = dia;
   const v = valorValido(c.valor);
@@ -318,8 +318,8 @@ export function corpoDoRecebimento(c: { contaCorrenteId: string; recebidoEm: str
 /** O valor digitado ("1.234,56") em decimal, ou o problema. */
 function valorValido(texto: string): { valor: string } | { problema: string } {
   const valor = decimalDigitado(texto);
-  if (!valor || Number(valor) <= 0) return { problema: "informe o valor, como 1.234,56." };
-  if (Number(valor) > Number(VALOR_MAXIMO_DO_LANCAMENTO)) return { problema: "o valor passa do máximo permitido." };
+  if (!valor || Number(valor) <= 0) return { problema: "Informe o valor, como 1.234,56." };
+  if (Number(valor) > Number(VALOR_MAXIMO_DO_LANCAMENTO)) return { problema: "O valor passa do máximo permitido." };
   return { valor };
 }
 
@@ -328,9 +328,9 @@ export function corpoDaCorrecao(c: { valor: string; motivo: string }, atual: str
   const porCampo: Record<string, string> = {};
   const v = valorValido(c.valor);
   if ("problema" in v) porCampo.valor = v.problema;
-  else if (Number(v.valor) === Number(atual)) porCampo.valor = "o valor é o mesmo de agora.";
-  if (!c.motivo.trim()) porCampo.motivo = "diga por que o valor mudou.";
-  else if (c.motivo.trim().length > 500) porCampo.motivo = "use até 500 caracteres.";
+  else if (Number(v.valor) === Number(atual)) porCampo.valor = "O valor é o mesmo de agora.";
+  if (!c.motivo.trim()) porCampo.motivo = "Diga por que o valor mudou.";
+  else if (c.motivo.trim().length > 500) porCampo.motivo = "Use até 500 caracteres.";
   if (Object.keys(porCampo).length || !("valor" in v)) return { porCampo };
   return { porCampo, corpo: { acao: "corrigir_valor", valor: v.valor, motivo: c.motivo.trim() } };
 }
@@ -348,5 +348,5 @@ export const boletoNovoNaCorrecao = (l: Pick<Lancamento, "tipo" | "etapa">): boo
 /** Texto obrigatório de até `max` caracteres (número da NF, canal). */
 export function textoDaAcao(texto: string, max: number, falta: string): string | null {
   if (!texto.trim()) return falta;
-  return texto.trim().length > max ? `use até ${max} caracteres.` : null;
+  return texto.trim().length > max ? `Use até ${max} caracteres.` : null;
 }

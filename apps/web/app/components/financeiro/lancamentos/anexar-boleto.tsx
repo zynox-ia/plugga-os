@@ -27,7 +27,7 @@ export function AnexarBoleto({ lancamento: l, aoVoltar, aoConcluir, aoConflito }
   async function salvar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     if (enviando) return;
-    const problema = arquivo ? problemaDoAnexo(arquivo) : atual ? null : "anexe o PDF do boleto.";
+    const problema = arquivo ? problemaDoAnexo(arquivo) : atual ? null : "Anexe o PDF do boleto.";
     setErro(problema); setFalha(null);
     if (problema) return;
     setEnviando(true);

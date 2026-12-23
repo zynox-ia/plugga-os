@@ -174,7 +174,7 @@ describe("o que falta para avançar", () => {
 
 describe("prazo de entrega escolhido", () => {
   it("pede a data vazia e recusa a passada, menos a já gravada na edição", () => {
-    assert.equal(problemaDoPrazo("", "2026-11-23"), "informe a data de entrega desejada.");
+    assert.equal(problemaDoPrazo("", "2026-11-23"), "Informe a data de entrega desejada.");
     assert.equal(problemaDoPrazo("2026-11-22", "2026-11-23"), "a data já passou; escolha de hoje em diante.");
     assert.equal(problemaDoPrazo("2026-11-23", "2026-11-23"), null);
     assert.equal(problemaDoPrazo("2028-02-29", "2026-11-23"), null);

@@ -16,7 +16,7 @@ describe("nova cobrança manual", () => {
     const { corpo, porCampo } = corpoDaCobranca({ ...cobrancaVazia("2026-11-24"), competencia: "" });
     assert.equal(corpo, undefined);
     assert.deepEqual(Object.keys(porCampo).sort(), ["categoriaId", "clientId", "competencia", "descricao", "empresa", "valor", "vencimento"]);
-    assert.equal(porCampo.categoriaId, "escolha a empresa primeiro.");
+    assert.equal(porCampo.categoriaId, "Escolha a empresa primeiro.");
   });
 
   it("monta o corpo com o valor em decimal, as UCs e sem conta nem observação vazias", () => {

@@ -317,7 +317,7 @@ test("Corrigir valor na aberta: o Motivo da correção aparece quando o valor mu
   const motivo = editar.getByLabel("Motivo da correção");
   await expect(motivo).toBeVisible();
   await editar.getByRole("button", { name: "Salvar" }).click();
-  await expect(editar.getByText("diga por que o valor mudou.")).toBeVisible();
+  await expect(editar.getByText("Diga por que o valor mudou.")).toBeVisible();
   expect((await lerLancamento(page, l.id)).valor).toBe("1234.50");
 
   await motivo.fill("Juros do atraso (sintético)");
@@ -351,7 +351,7 @@ test("Editar na paga: a janela libera Valor (com o motivo) e Centro de custo; os
   await valor.fill("");
   await valor.pressSequentially("100000");
   await corrigir.getByRole("button", { name: "Salvar" }).click();
-  await expect(corrigir.getByText("diga por que o valor mudou.")).toBeVisible();
+  await expect(corrigir.getByText("Diga por que o valor mudou.")).toBeVisible();
   await corrigir.getByLabel("Motivo da correção").fill("Desconto do fornecedor (sintético)");
   await corrigir.getByRole("button", { name: "Salvar" }).click();
   await expect(corrigir).toHaveCount(0, DEPOIS);

@@ -39,8 +39,8 @@ export function corpoDaNovaEntrada(c: CamposDaNovaEntrada, projeto: ProjetoParaL
     descricao: c.descricao, valor: c.valor, vencimento: c.vencimento, ucIds: [], observacao: c.observacao, projetoId: projeto.id,
   };
   const { corpo, porCampo } = corpoDaCobranca(campos);
-  if (!projeto.cliente) porCampo.clientId = "o projeto não tem cliente para cobrar.";
-  if (c.vencimento && c.vencimento < hoje) porCampo.vencimento = "o vencimento não pode ser antes de hoje.";
+  if (!projeto.cliente) porCampo.clientId = "O projeto não tem cliente para cobrar.";
+  if (c.vencimento && c.vencimento < hoje) porCampo.vencimento = "O vencimento não pode ser antes de hoje.";
   return Object.keys(porCampo).length || !corpo ? { porCampo } : { corpo, porCampo };
 }
 
@@ -81,9 +81,9 @@ export function corpoDaNovaSaida(c: CamposDaNovaSaida, projeto: ProjetoParaLanca
   const { corpo, porCampo } = corpoDaNovaContaAPagar(campos);
   // Sem projeto não há empresa: o que falta é o projeto, não a empresa.
   delete porCampo.empresa;
-  if (!projeto) porCampo.projetoId = "escolha o projeto.";
-  if (!c.categoriaId) porCampo.categoriaId = projeto ? "escolha a categoria." : "escolha o projeto primeiro.";
-  if (!projeto && porCampo.contaCorrenteId) porCampo.contaCorrenteId = "escolha o projeto primeiro.";
+  if (!projeto) porCampo.projetoId = "Escolha o projeto.";
+  if (!c.categoriaId) porCampo.categoriaId = projeto ? "Escolha a categoria." : "Escolha o projeto primeiro.";
+  if (!projeto && porCampo.contaCorrenteId) porCampo.contaCorrenteId = "Escolha o projeto primeiro.";
   return Object.keys(porCampo).length || !corpo ? { porCampo } : { corpo, porCampo };
 }
 

@@ -89,10 +89,10 @@ export const subtituloDoMaterial = (material: Pick<MaterialDoProjeto, "item" | "
 
 /** A quantidade devolvida digitada: maior que zero, até 3 casas e não passa do que o projeto usa (o que saiu para ele menos o que já voltou). */
 export function quantidadeDaDevolucao(texto: string, material: Pick<MaterialDoProjeto, "quantidade" | "unidade">): { quantidade: string | null; erro: string | null } {
-  if (!texto.trim()) return { quantidade: null, erro: "informe a quantidade devolvida." };
+  if (!texto.trim()) return { quantidade: null, erro: "Informe a quantidade devolvida." };
   const quantidade = quantidadeDigitada(texto);
-  if (!quantidade) return { quantidade: null, erro: "informe a quantidade, como 50 ou 12,5." };
-  if (Number(quantidade) > Number(material.quantidade)) return { quantidade: null, erro: `não passa de ${qtd(material.quantidade, material.unidade)}, o que o projeto usa.` };
+  if (!quantidade) return { quantidade: null, erro: "Informe a quantidade, como 50 ou 12,5." };
+  if (Number(quantidade) > Number(material.quantidade)) return { quantidade: null, erro: `Não passa de ${qtd(material.quantidade, material.unidade)}, o que o projeto usa.` };
   return { quantidade, erro: null };
 }
 
@@ -132,13 +132,13 @@ export function corpoDaDevolucao(
   const porCampo: Record<string, string> = {};
   const { quantidade, erro } = quantidadeDaDevolucao(c.quantidade, c.material);
   if (erro) porCampo.quantidade = erro;
-  if (!c.data) porCampo.data = "informe o dia da devolução (dd/mm/aaaa).";
-  else if (c.data > hoje) porCampo.data = "o dia não pode ser futuro.";
+  if (!c.data) porCampo.data = "Informe o dia da devolução (dd/mm/aaaa).";
+  else if (c.data > hoje) porCampo.data = "O dia não pode ser futuro.";
   const observacao = c.observacao.trim();
-  if (observacao.length > 1000) porCampo.observacao = "use até 1.000 caracteres.";
+  if (observacao.length > 1000) porCampo.observacao = "Use até 1.000 caracteres.";
   const pedeCusto = pedeOCustoDaDevolucao(c.material);
   const custo = pedeCusto ? decimalDigitado(c.custo ?? "") : null;
-  if (pedeCusto && (!custo || Number(custo) <= 0)) porCampo.custoUnitario = "informe o custo unitário: este item nunca teve custo no estoque.";
+  if (pedeCusto && (!custo || Number(custo) <= 0)) porCampo.custoUnitario = "Informe o custo unitário: este item nunca teve custo no estoque.";
   if (Object.keys(porCampo).length || !quantidade) return { porCampo };
   return {
     porCampo,
@@ -171,16 +171,16 @@ export type CotacaoParaEnviar = { fornecedorId: string; valor: string; valorFret
 
 export function corpoDaCotacao(c: CamposDaCotacao): Validado<CotacaoParaEnviar> {
   const porCampo: Record<string, string> = {};
-  if (!c.fornecedorId) porCampo.fornecedorId = "escolha o fornecedor.";
+  if (!c.fornecedorId) porCampo.fornecedorId = "Escolha o fornecedor.";
   const valor = decimalDigitado(c.valor);
-  if (!valor || Number(valor) <= 0) porCampo.valor = "informe o valor, como 2.180,00.";
+  if (!valor || Number(valor) <= 0) porCampo.valor = "Informe o valor, como 2.180,00.";
   const frete = c.frete.trim() ? decimalDigitado(c.frete) : null;
-  if (c.frete.trim() && frete === null) porCampo.valorFrete = "informe o frete, como 120,00, ou deixe vazio.";
+  if (c.frete.trim() && frete === null) porCampo.valorFrete = "Informe o frete, como 120,00, ou deixe vazio.";
   const dias = c.prazo ? Number(c.prazo) : null;
-  if (dias !== null && (!Number.isInteger(dias) || dias < 1 || dias > 365)) porCampo.prazoEntregaDias = "informe de 1 a 365 dias úteis.";
+  if (dias !== null && (!Number.isInteger(dias) || dias < 1 || dias > 365)) porCampo.prazoEntregaDias = "Informe de 1 a 365 dias úteis.";
   const condicoes = c.condicoes.trim();
-  if (condicoes.length > 500) porCampo.condicoesPagamento = "use até 500 caracteres.";
-  if (!c.arquivo) porCampo.arquivo = "anexe a cotação (PDF, JPG ou PNG).";
+  if (condicoes.length > 500) porCampo.condicoesPagamento = "Use até 500 caracteres.";
+  if (!c.arquivo) porCampo.arquivo = "Anexe a cotação (PDF, JPG ou PNG).";
   else {
     const problema = problemaDoAnexo(c.arquivo);
     if (problema) porCampo.arquivo = problema;
@@ -255,14 +255,14 @@ export function corpoDoPedido(
 ): Validado<CriarPedidoDeCompra> {
   const porCampo: Record<string, string> = {};
   const quantidade = quantidadeDigitada(c.quantidade);
-  if (!quantidade) porCampo.quantidade = c.quantidade.trim() ? "informe a quantidade, como 30 ou 12,5." : "informe a quantidade a pedir.";
+  if (!quantidade) porCampo.quantidade = c.quantidade.trim() ? "Informe a quantidade, como 30 ou 12,5." : "Informe a quantidade a pedir.";
   const problemaDaEntrega = problemaDoPrazo(c.entrega, hoje);
   if (problemaDaEntrega) porCampo.prazoEntregaDesejado = problemaDaEntrega;
   const obra = c.obras.find((o) => o.id === c.obraId);
-  if (!c.obraId) porCampo.obraId = "escolha o centro de custo.";
-  else if (!obra) porCampo.obraId = "o projeto não está entre os ativos; escolha outro.";
+  if (!c.obraId) porCampo.obraId = "Escolha o centro de custo.";
+  else if (!obra) porCampo.obraId = "O projeto não está entre os ativos; escolha outro.";
   const observacao = c.observacao.trim();
-  if (observacao.length > 4000) porCampo.descricao = "use até 4.000 caracteres.";
+  if (observacao.length > 4000) porCampo.descricao = "Use até 4.000 caracteres.";
   if (Object.keys(porCampo).length || !quantidade || !obra) return { porCampo };
   return {
     porCampo,

@@ -107,8 +107,8 @@ test("o que falta: descrição, fornecedor (despesa), cliente e categoria (recei
 });
 
 test("os limites: descrição até 200 e observação até 2.000", () => {
-  assert.equal(corpoDoLancamentoDoExtrato(despesa({ descricao: "x".repeat(201) }), DEBITO, { temComprovante: false }).porCampo.descricao, "use até 200 caracteres.");
-  assert.equal(corpoDoLancamentoDoExtrato(despesa({ observacao: "x".repeat(2001) }), DEBITO, { temComprovante: false }).porCampo.observacao, "use até 2.000 caracteres.");
+  assert.equal(corpoDoLancamentoDoExtrato(despesa({ descricao: "x".repeat(201) }), DEBITO, { temComprovante: false }).porCampo.descricao, "Use até 200 caracteres.");
+  assert.equal(corpoDoLancamentoDoExtrato(despesa({ observacao: "x".repeat(2001) }), DEBITO, { temComprovante: false }).porCampo.observacao, "Use até 2.000 caracteres.");
   assert.notEqual(corpoDoLancamentoDoExtrato(despesa({ observacao: "x".repeat(2000) }), DEBITO, { temComprovante: false }).corpo, undefined);
 });
 
@@ -118,7 +118,7 @@ test("o comprovante é opcional no Figma; a constante é o único ponto para pas
 });
 
 test("a transferência pede só a outra conta (e a descrição, opcional); o valor e o dia são os da linha", () => {
-  assert.deepEqual(corpoDaTransferencia({ outraContaId: "", descricao: "" }, DEBITO).porCampo, { outraContaId: "escolha a outra conta." });
+  assert.deepEqual(corpoDaTransferencia({ outraContaId: "", descricao: "" }, DEBITO).porCampo, { outraContaId: "Escolha a outra conta." });
   assert.deepEqual(corpoDaTransferencia({ outraContaId: u(11), descricao: "  Reserva  " }, DEBITO).corpo, { movimentoId: u(1), outraContaId: u(11), descricao: "Reserva" });
   assert.deepEqual(corpoDaTransferencia({ outraContaId: u(11), descricao: "" }, DEBITO).corpo, { movimentoId: u(1), outraContaId: u(11) });
   assert.equal(rotuloDaOutraConta(DEBITO), "Para a conta");

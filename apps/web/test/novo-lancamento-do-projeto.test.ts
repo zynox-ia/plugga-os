@@ -91,10 +91,10 @@ describe("nova saída do projeto: a conta a pagar do Financeiro com o projeto", 
   it("sem projeto escolhido (o Nova despesa do topo) o que falta é o projeto, não a empresa", () => {
     const { corpo, porCampo } = corpoDaNovaSaida(novaSaidaVazia(), null);
     assert.equal(corpo, undefined);
-    assert.equal(porCampo.projetoId, "escolha o projeto.");
+    assert.equal(porCampo.projetoId, "Escolha o projeto.");
     assert.equal(porCampo.empresa, undefined);
-    assert.equal(porCampo.categoriaId, "escolha o projeto primeiro.");
-    assert.equal(porCampo.contaCorrenteId, "escolha o projeto primeiro.");
+    assert.equal(porCampo.categoriaId, "Escolha o projeto primeiro.");
+    assert.equal(porCampo.contaCorrenteId, "Escolha o projeto primeiro.");
   });
 
   it("a empresa do corpo é a do projeto escolhido", () => {

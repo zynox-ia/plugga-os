@@ -65,10 +65,10 @@ export const detalheDaContaNoExtrato = (empresa: string, leitura: string | null 
 
 /** Só o arquivo .ofx, com conteúdo e até o limite da API. A API confere o conteúdo de novo. */
 export function problemaDoArquivoDoExtrato(arquivo: { name: string; size: number } | null | undefined): string | null {
-  if (!arquivo) return "escolha o arquivo OFX.";
-  if (!/\.ofx$/i.test(arquivo.name.trim())) return "envie um arquivo .ofx, o extrato que o banco exporta.";
-  if (arquivo.size === 0) return "o arquivo está vazio.";
-  if (arquivo.size > EXTRATO_MAX_BYTES) return "o arquivo passa de 5 MB.";
+  if (!arquivo) return "Escolha o arquivo OFX.";
+  if (!/\.ofx$/i.test(arquivo.name.trim())) return "Envie um arquivo .ofx, o extrato que o banco exporta.";
+  if (arquivo.size === 0) return "O arquivo está vazio.";
+  if (arquivo.size > EXTRATO_MAX_BYTES) return "O arquivo passa de 5 MB.";
   return null;
 }
 
@@ -143,10 +143,10 @@ type SugestaoParaOCorpo = Pick<SugestaoDaTarifa, "categoria" | "fornecedor">;
 export function corpoDaTarifa(movimentoId: string, c: CamposDaTarifa, sugestao: SugestaoParaOCorpo): { corpo?: CriarTarifa; porCampo: Record<string, string> } {
   const porCampo: Record<string, string> = {};
   const fornecedorId = sugestao.fornecedor?.id ?? c.fornecedorId;
-  if (!fornecedorId) porCampo.fornecedorId = "escolha o fornecedor.";
-  if (!sugestao.categoria && !c.categoriaId) porCampo.categoriaId = "escolha a categoria da tarifa.";
+  if (!fornecedorId) porCampo.fornecedorId = "Escolha o fornecedor.";
+  if (!sugestao.categoria && !c.categoriaId) porCampo.categoriaId = "Escolha a categoria da tarifa.";
   const descricao = c.descricao.trim();
-  if (descricao.length > 200) porCampo.descricao = "use até 200 caracteres.";
+  if (descricao.length > 200) porCampo.descricao = "Use até 200 caracteres.";
   if (Object.keys(porCampo).length) return { porCampo };
   const lido = criarTarifaSchema.safeParse({
     movimentoId,
@@ -168,8 +168,8 @@ export function faltaNoLoteDeTarifas(sugestoes: readonly SugestaoParaOCorpo[]): 
 /** O corpo do `POST financeiro/conciliacao/tarifas`: o fornecedor e a categoria só vão onde faltava a sugestão. */
 export function corpoDasTarifas(movimentoIds: readonly string[], c: Pick<CamposDaTarifa, "fornecedorId" | "categoriaId">, falta: { fornecedor: boolean; categoria: boolean }): { corpo?: CriarTarifas; porCampo: Record<string, string> } {
   const porCampo: Record<string, string> = {};
-  if (falta.fornecedor && !c.fornecedorId) porCampo.fornecedorId = "escolha o fornecedor.";
-  if (falta.categoria && !c.categoriaId) porCampo.categoriaId = "escolha a categoria das tarifas.";
+  if (falta.fornecedor && !c.fornecedorId) porCampo.fornecedorId = "Escolha o fornecedor.";
+  if (falta.categoria && !c.categoriaId) porCampo.categoriaId = "Escolha a categoria das tarifas.";
   if (Object.keys(porCampo).length) return { porCampo };
   const lido = criarTarifasSchema.safeParse({
     movimentoIds: [...movimentoIds],
@@ -197,11 +197,11 @@ export function motivoInicialDaCorrecao(noBanco: string, noPlugga: string): Moti
 
 /** O motivo para a API: o texto da opção escolhida; em "Outro", o que a pessoa escreveu (3 a 500 letras). */
 export function motivoDaCorrecao(escolhido: MotivoDaCorrecao | null, outro: string): { motivo: string; problema?: undefined } | { motivo?: undefined; problema: string } {
-  if (!escolhido) return { problema: "diga por que o valor mudou." };
+  if (!escolhido) return { problema: "Diga por que o valor mudou." };
   if (escolhido !== "outro") return { motivo: MOTIVOS_DA_CORRECAO.find((m) => m.id === escolhido)!.rotulo };
   const texto = outro.trim();
   if (texto.length < 3) return { problema: "escreva o motivo, com pelo menos 3 letras." };
-  if (texto.length > 500) return { problema: "use até 500 caracteres." };
+  if (texto.length > 500) return { problema: "Use até 500 caracteres." };
   return { motivo: texto };
 }
 
