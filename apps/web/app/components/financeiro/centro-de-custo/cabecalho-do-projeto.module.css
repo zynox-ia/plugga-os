@@ -49,7 +49,8 @@
   .novo:hover { background: rgba(255, 255, 255, 0.16); }
   .rotuloDoNovo { display: none; }
   .nome { gap: 2px; }
-  .nome h2 { white-space: normal; }
+  /* Figma 06E celular: nome em 20 px numa linha só (inteiro no title). */
+  .nome h2 { font-size: 20px; line-height: 24px; }
   .tipoDoCelular { display: inline-flex !important; order: -1; margin-bottom: 2px; font-size: 13px; opacity: 0.88; }
   .tipoDeDesktop, .desde { display: none !important; }
   .dados { gap: 6px 10px; margin-top: 6px; font-size: 13px; }

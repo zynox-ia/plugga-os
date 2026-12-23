@@ -84,10 +84,10 @@
   .soDesktop { display: none !important; }
   .soCelular { display: inline; }
   .titulo { padding: 12px 14px 12px 16px; }
-  .linha { padding: 12px 16px; }
+  .linha { column-gap: 8px; padding: 12px 16px; }
   .cabecalho { padding: 12px 16px; background: transparent; border-top: 1px solid #cadcdb; color: #003333; }
-  .texto strong { overflow: visible; overflow-wrap: anywhere; white-space: normal; }
-  .texto small { white-space: normal; }
+  /* Nome em até duas linhas, sem cortar palavra no meio; o apoio numa linha só. */
+  .texto strong { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .valor { font-size: 16px; line-height: 18.9px; }
 }
 

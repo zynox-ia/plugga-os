@@ -208,7 +208,7 @@ export function DetalhesDoProjetoJanela({ projetoId, abaInicial = "visao-geral",
         {p ? <>
           <div className={estilos.abas} role="tablist" aria-label="Seções do projeto" aria-orientation="horizontal" onKeyDown={navegar}>
             <div className={estilos.seletor} role="presentation">
-              {ABAS.map((a, i) => <button key={a.id} ref={(el) => { botoes.current[i] = el; }} type="button" role="tab" id={idDaAba(a.id)} aria-selected={aba === a.id} aria-controls={`${id}-painel`}
+              {ABAS.map((a, i) => <button key={a.id} ref={(el) => { botoes.current[i] = el; }} type="button" role="tab" id={idDaAba(a.id)} aria-selected={aba === a.id} aria-controls={`${id}-painel`} aria-label={a.rotulo}
                 tabIndex={aba === a.id ? 0 : -1} className={estilos.aba} onClick={() => setAba(a.id)}>
                 <a.icone size={16} {...ICONE} /><span>{a.rotulo}</span>
               </button>)}

@@ -26,7 +26,8 @@
   .valor { grid-area: valor; }
   .acoes { grid-area: menu; }
   .vencimento { display: none; }
-  .valor { align-self: end; text-align: right; }
+  /* O "⋯" fica colado ao valor, na mesma linha (Figma 06F celular). */
+  .valor { align-self: start; text-align: right; }
   .situacao { align-self: start; justify-content: flex-end; }
-  .acoes { align-self: start; margin-right: -6px; }
+  .acoes { align-self: start; margin: -6px -8px 0 -4px; }
 }

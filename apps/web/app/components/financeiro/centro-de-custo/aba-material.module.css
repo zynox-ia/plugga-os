@@ -51,7 +51,7 @@
   .nomeDaLinha { grid-area: nome; }
   .usado, .retirado { display: none; }
   .valorDaLinha { grid-area: valor; align-self: start; text-align: right; }
-  .acoes { grid-area: menu; align-self: start; margin-right: -6px; }
+  .acoes { grid-area: menu; align-self: start; margin: -6px -8px 0 -4px; }
   .disponivel { grid-area: disp; align-self: center; padding-left: 46px; color: #596e6e; font-weight: 400; text-align: left; }
   .situacao { grid-area: situacao; justify-content: flex-end; }
 }

@@ -82,7 +82,7 @@
   .resumo, .abertas { flex-direction: column; }
   .orcamento { flex: none; padding: 18px 16px; }
   .anel, .anel svg { flex-basis: 112px; }
-  .topo { align-items: flex-start; }
+  .topo { flex-wrap: nowrap; align-items: flex-start; gap: 8px; }
   .previsto { align-items: flex-end; padding-bottom: 0; }
   .hoje strong { font-size: 32px; }
   .valores { font-size: 12px; }

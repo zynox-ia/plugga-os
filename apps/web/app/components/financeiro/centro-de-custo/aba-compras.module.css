@@ -62,6 +62,6 @@
   .nome { grid-area: nome; }
   .etapaDoPedido { display: none; }
   .valor { grid-area: valor; align-self: start; text-align: right; }
-  .acoes { grid-area: menu; align-self: start; margin-right: -6px; }
+  .acoes { grid-area: menu; align-self: start; margin: -6px -8px 0 -4px; }
   .barraDoCelular { grid-area: barra; display: flex; width: 150px; padding-left: 0; margin-left: 46px; }
 }
