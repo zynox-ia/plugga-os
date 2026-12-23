@@ -96,6 +96,20 @@ async function abrirAba(page: Page, aba: "Financeiro" | "Documentos") {
   return ficha;
 }
 
+test("Financeiro: a linha da cobrança recebida em parte mostra o saldo, como os totais e a lista de Lançamentos", async ({ page }) => {
+  // O recebimento parcial é do Financeiro (com suíte própria): aqui só a resposta da lista muda, para conferir o que a ficha mostra.
+  await page.route("**/api/financeiro/lancamentos?*", async (rota) => {
+    const resposta = await rota.fetch();
+    const lista = (await resposta.json()) as { itens: { descricao: string; valorRecebido: string | null; saldoEmAberto?: string; valorVigente?: string }[] };
+    for (const item of lista.itens.filter((i) => i.descricao === `Parcela a faturar E2E ${sufixo}`)) Object.assign(item, { valorRecebido: "1000.00", saldoEmAberto: "2620.00", valorVigente: "2620.00" });
+    await rota.fulfill({ response: resposta, json: lista });
+  });
+  const ficha = await abrirAba(page, "Financeiro");
+  const linha = ficha.getByRole("tabpanel", { name: "Financeiro" }).getByRole("listitem").filter({ hasText: `Parcela a faturar E2E ${sufixo}` });
+  await expect(linha).toContainText("R$ 2.620,00");
+  await expect(linha).not.toContainText("R$ 3.620,00");
+});
+
 test("Financeiro: resumo e cobranças do cliente, detalhes e pop-up de exclusão como no Figma", async ({ page }) => {
   const ficha = await abrirAba(page, "Financeiro");
   const painel = ficha.getByRole("tabpanel", { name: "Financeiro" });

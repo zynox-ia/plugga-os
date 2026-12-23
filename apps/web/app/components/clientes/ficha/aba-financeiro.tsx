@@ -4,6 +4,7 @@ import { Banknote, Calendar, Download, Eye, FileText, Plus, Trash2 } from "lucid
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { valorEmReais } from "../../../lib/compras";
+import { valorDaLinha } from "../../../lib/lancamentos-tela";
 import { AcoesDoFinanceiro, type JanelaDoFinanceiro } from "./financeiro-acoes";
 import { ExcluirCobrancaPopup } from "./financeiro-excluir-popup";
 import { DetalhesDaCobrancaModal } from "./financeiro-detalhes-modal";
@@ -139,7 +140,7 @@ export function AbaFinanceiro({ cliente, definirAcaoDoCabecalho }: PropsDaAba) {
                 </div>
                 <span className={estilos.forma}>{forma ?? "—"}</span>
                 <div className={estilos.valorEselo}>
-                  <span className={`${estilos.valor} ${situacao === "vencida" ? estilos.atrasada : ""}`}>{valorEmReais(c.valor)}</span>
+                  <span className={`${estilos.valor} ${situacao === "vencida" ? estilos.atrasada : ""}`}>{valorEmReais(valorDaLinha(c))}</span>
                   <SeloDaSituacao situacao={situacao} />
                 </div>
                 <div className={estilos.acoes}>
