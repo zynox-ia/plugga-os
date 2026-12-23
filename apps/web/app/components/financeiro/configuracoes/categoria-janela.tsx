@@ -11,6 +11,7 @@ import { CampoDeSelecao, CampoDeTexto, estilosDoModal as m, ModalPadrao } from "
 import { ICONE_DA_NATUREZA } from "../partes";
 import estilos from "./configuracoes.module.css";
 import { CartoesDeEscolha, Chave, EMPRESAS, Icone, ICONE_DA_EMPRESA, Travado } from "./pecas";
+import { recusaDaApi } from "../../../lib/recusa-da-api";
 
 const NATUREZAS = naturezasDeCategoria.map((n) => ({ value: n, label: ROTULO_DA_NATUREZA[n], icone: ICONE_DA_NATUREZA[n] }));
 
@@ -50,8 +51,9 @@ export function CategoriaJanela({ categoria, categorias, grupos, empresa, aoFech
       aoSalvar(d, `${d.codigo} · ${d.nome} ${categoria ? "atualizada" : "cadastrada"}.${troca}`);
       return;
     }
-    setErros(Object.fromEntries(Object.entries(resposta.erro.porCampo).filter(([k]) => k in campos)));
-    setFalha(resposta.erro.mensagem);
+    const recusa = recusaDaApi(resposta.erro, ["empresa", "grupoId", "nome", ...(tipo === "despesa" ? ["tarifaBancaria"] : [])]);
+    setErros(recusa.porCampo);
+    setFalha(recusa.geral);
   }
 
   const chaveDasTarifas = tipo === "despesa"

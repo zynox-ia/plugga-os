@@ -10,6 +10,7 @@ import { tituloEApoio } from "../../../lib/lancamentos-tela";
 import { estilosDoModal as m, ModalPadrao } from "../../clientes/base/modal-padrao";
 import { enviarAnexo } from "../anexos-do-lancamento";
 import estilos from "./pagar-em-lote.module.css";
+import { fraseDaRecusa } from "../../../lib/recusa-da-api";
 
 const somarDias = (dia: string, n: number): string => {
   const x = new Date(`${dia}T12:00:00Z`);
@@ -55,7 +56,7 @@ export function PagarEmLote({ itens, dia, hoje, aoFechar, aoConcluir, aoAbrirLan
     setEnviando(l.id); setErrosDaLinha((e) => { const r = { ...e }; delete r[l.id]; return r; });
     const r = await enviarAnexo(l.id, "comprovante", arquivo);
     setEnviando(null);
-    if (!r.ok) { setErrosDaLinha((e) => ({ ...e, [l.id]: r.erro.mensagem })); return; }
+    if (!r.ok) { setErrosDaLinha((e) => ({ ...e, [l.id]: fraseDaRecusa(r.erro) })); return; }
     setComprovantes((c) => ({ ...c, [l.id]: r.dados.comprovanteAtual?.nome ?? arquivo.name }));
   }
 
@@ -65,7 +66,7 @@ export function PagarEmLote({ itens, dia, hoje, aoFechar, aoConcluir, aoAbrirLan
     setSalvando(true); setFalha(null);
     const r = await enviar<ResultadoDoLote>("/api/financeiro/lancamentos/lote", "POST", { acao: "registrar_pagamento", ids: restantes.map((l) => l.id), pagoEm });
     setSalvando(false);
-    if (!r.ok) { setFalha(r.erro.mensagem); return; }
+    if (!r.ok) { setFalha(fraseDaRecusa(r.erro)); return; }
     const falhas = r.dados.resultados.filter((x): x is Extract<typeof x, { ok: false }> => !x.ok);
     if (falhas.length === 0) { aoConcluir(`${r.dados.passaram} ${r.dados.passaram === 1 ? "conta marcada como paga" : "contas marcadas como pagas"}.`); return; }
     // As que passaram saem da lista; as que falharam ficam, cada uma com o motivo, para tentar de novo.

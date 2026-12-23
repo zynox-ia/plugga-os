@@ -9,6 +9,7 @@ import { avisoDaNotaCancelada, linhasDoCancelamento, motivoDoCancelamento, TAMAN
 import { PopupPadrao } from "../../clientes/base/popup-padrao";
 import { CampoDeCategoria } from "../tarefas/campo-de-categoria";
 import estilos from "./popups-da-nota.module.css";
+import { recusaDaApi } from "../../../lib/recusa-da-api";
 
 /**
  * Cancelar nota (Figma 05G): o pop-up vermelho com o campo Motivo, obrigatório. O motivo é uma lista em que se digita: os já usados vêm das opções da
@@ -46,7 +47,9 @@ export function CancelarNotaPopup({ nota, aoFechar, aoConcluido }: {
     const r = await cancelarNotaNaApi(nota.id, conferido.motivo);
     if (r.ok) { aoConcluido(avisoDaNotaCancelada(nota)); aoFechar(); return; }
     setEnviando(false);
-    if (r.erro.porCampo.motivo) setErroDoMotivo(r.erro.porCampo.motivo); else setFalha(r.erro.mensagem);
+    const recusa = recusaDaApi(r.erro, ["motivo"]);
+    setErroDoMotivo(recusa.porCampo.motivo ?? null);
+    setFalha(recusa.geral);
   }
 
   return <PopupPadrao titulo="Cancelar esta nota?" mensagem={<>{primeira}<br />{segunda}</>} tom="perigo" icone={X} mensagemCompacta rotuloDoVoltar="Voltar"

@@ -5,7 +5,7 @@ import { useId, useState, type FormEvent } from "react";
 
 import { hojeEmManaus } from "../../../lib/compras";
 import { problemaDoArquivoDaNf } from "../../../lib/ficha-do-lancamento";
-import { corpoDoRegistroDaNf, mensagemDaFalha, semOCampo, MODELOS_DA_NOTA, subtituloDoFormulario, TEXTO_DO_ARQUIVO, valorParaOCampo } from "../../../lib/lancamentos-receita";
+import { corpoDoRegistroDaNf, semOCampo, MODELOS_DA_NOTA, subtituloDoFormulario, TEXTO_DO_ARQUIVO, valorParaOCampo } from "../../../lib/lancamentos-receita";
 import { CampoDeSelecao, CampoDeTexto, estilosDoModal as m, ModalPadrao } from "../../clientes/base/modal-padrao";
 import { CampoDeData } from "../../ui/campo-de-data";
 import { executarAcao, type PropsDaEtapaDaReceita } from "./acoes-da-receita";
@@ -13,6 +13,7 @@ import { AreaDeArquivo } from "./area-de-arquivo";
 import { CampoDeValor } from "./campo-de-valor";
 import { FaixaDoLancamento } from "./faixa-do-lancamento";
 import estilos from "./janelas-da-receita.module.css";
+import { recusaDaApi } from "../../../lib/recusa-da-api";
 
 type Modelo = (typeof MODELOS_DA_NOTA)[number]["valor"];
 
@@ -45,8 +46,9 @@ export function RegistrarNota({ lancamento: l, aoVoltar, aoConcluir, aoConflito 
     const r = await executarAcao(l.id, corpo, arquivo ?? undefined);
     setEnviando(false);
     if (r.ok) { aoConcluir(r.dados); return; }
-    setErros(r.erro.porCampo);
-    setFalha(mensagemDaFalha(r.erro));
+    const recusa = recusaDaApi(r.erro, ["numero", "emitidaEm", "valor", "arquivo"]);
+    setErros(recusa.porCampo);
+    setFalha(recusa.geral);
     if (r.erro.codigo === "CONFLITO_ESTADO") aoConflito();
   }
 

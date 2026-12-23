@@ -33,6 +33,7 @@ import { Select, SelectContent, SelectItem } from "../../ui/shadcn/select";
 import styles from "./novo-lancamento.module.css";
 import { NovoLancamentoDoExtrato, type DadosDoExtrato } from "./novo-lancamento-do-extrato";
 import { AreaDoComprovante, CampoDeCliente, SeloDeStatus, useDialogo, type Cliente } from "./pecas-do-novo-lancamento";
+import { recusaDoLancamento } from "../../../lib/recusa-do-lancamento";
 
 const SEM_CENTRO = "sem-centro";
 
@@ -182,6 +183,12 @@ function NovoLancamentoComum({ opcoes, usuario, permissao = { gerente: false, re
     mudar({ clientId: c?.id ?? "", ucIds: c ? c.ucs.map((u) => u.id) : [] });
   }
 
+  /** A API recusou: cada frase no campo que esta janela mostra; a de um campo que ela não tem vai para o alto. */
+  function recusar(erro: { mensagem: string; porCampo: Record<string, string> }) {
+    const recusa = recusaDoLancamento(erro, { despesa, novo: !edicao, pedeMotivo });
+    setErros(recusa.porCampo); setMensagem(recusa.geral ?? "Confira os campos destacados.");
+  }
+
   async function salvarEdicao() {
     if (!edicao || !base || !perm) return;
     const { corpo, correcao, porCampo } = corpoDaEdicaoDoLancamento(base, campos, perm, motivoDaCorrecao);
@@ -194,7 +201,7 @@ function NovoLancamentoComum({ opcoes, usuario, permissao = { gerente: false, re
       let gravouAlgo = false;
       if (Object.keys(corpo).length) {
         const r = await enviar<Lancamento>(`/api/financeiro/lancamentos/${base.id}`, "PATCH", corpo);
-        if (!r.ok) { setErros(r.erro.porCampo); setMensagem(r.erro.mensagem); return; }
+        if (!r.ok) { recusar(r.erro); return; }
         atual = r.dados; gravouAlgo = true; setBase(atual);
       }
       if (correcao) {
@@ -244,7 +251,7 @@ function NovoLancamentoComum({ opcoes, usuario, permissao = { gerente: false, re
           return;
         }
         const erro = lerErro(dados, "Não foi possível criar o lançamento. Tente de novo.");
-        setErros(erro.porCampo); setMensagem(erro.mensagem);
+        recusar(erro);
         return;
       }
       aoCriar?.(dados as Lancamento);

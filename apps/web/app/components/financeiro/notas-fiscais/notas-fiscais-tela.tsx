@@ -46,6 +46,7 @@ import estilos from "./notas-fiscais-tela.module.css";
 import { ICONE, type AcoesDaNota } from "./pecas-das-notas";
 import { TabelaDeNotas } from "./tabela-de-notas";
 import { VincularLancamentoJanela } from "./vincular-lancamento-janela";
+import { fraseDaRecusa } from "../../../lib/recusa-da-api";
 
 const ICONE_DA_SITUACAO: Record<keyof typeof ROTULO_DA_SITUACAO, LucideIcon> = { todas: List, sem_lancamento: FileText, sem_arquivo: Paperclip, canceladas: X };
 const SITUACOES = Object.keys(ROTULO_DA_SITUACAO) as (keyof typeof ROTULO_DA_SITUACAO)[];
@@ -180,7 +181,7 @@ export function NotasFiscaisTela({ hoje, filtros, lista, erro, tela, tamanho }: 
     setAnexando(true);
     const r = await anexarArquivoNaNota(nota.id, arquivo);
     setAnexando(false);
-    if (!r.ok) { setAviso({ texto: r.erro.porCampo.arquivo ?? r.erro.mensagem, tom: "erro" }); return; }
+    if (!r.ok) { setAviso({ texto: fraseDaRecusa(r.erro), tom: "erro" }); return; }
     setAviso({ texto: `Arquivo anexado à nota nº ${nota.numero}.`, tom: "ok" });
     recarregar();
   }

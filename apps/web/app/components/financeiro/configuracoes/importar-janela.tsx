@@ -9,6 +9,7 @@ import { ROTULO_DA_EMPRESA } from "../../../lib/compras";
 import { estilosDoModal as m, ModalPadrao } from "../../clientes/base/modal-padrao";
 import estilos from "./configuracoes.module.css";
 import { CartoesDeEmpresa, Icone } from "./pecas";
+import { fraseDaRecusa } from "../../../lib/recusa-da-api";
 
 const PRIMEIRAS = 5;
 const ORDEM: Record<LinhaDaImportacao["situacao"], number> = { erro: 0, nova: 1, existe: 2 };
@@ -23,7 +24,7 @@ async function enviarPlanilha<T>(caminho: string, empresa: CompanyKey, arquivo: 
     const dados: unknown = await resposta.json().catch(() => null);
     if (resposta.ok) return { ok: true, dados: dados as T };
     if (resposta.status === 413) return { ok: false, mensagem: "A planilha passa de 5 MB." };
-    return { ok: false, mensagem: lerErro(dados, "Não foi possível importar. Tente de novo.").mensagem };
+    return { ok: false, mensagem: fraseDaRecusa(lerErro(dados, "Não foi possível importar. Tente de novo.")) };
   } catch {
     return { ok: false, mensagem: "Sem conexão com o servidor. Tente de novo." };
   }

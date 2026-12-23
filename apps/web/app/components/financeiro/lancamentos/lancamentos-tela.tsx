@@ -36,6 +36,7 @@ import estilos from "./lancamentos-tela.module.css";
 import { PagarEmLote } from "./pagar-em-lote";
 import { QuadroDeLancamentos } from "./quadro-de-lancamentos";
 import { TabelaDeLancamentos } from "./tabela-de-lancamentos";
+import { fraseDaRecusa } from "../../../lib/recusa-da-api";
 
 const ICONE_DA_ABA: Record<(typeof ABAS_DE_STATUS)[number], LucideIcon> = { aberto: Clock, atraso: CircleAlert, pagos: CircleCheck, todos: List };
 const EMPRESAS = [
@@ -121,7 +122,7 @@ export function LancamentosTela({ hoje, filtros, lista, quadro, resumo, alcance,
     setAplicando(true);
     const r = await enviar<ResultadoDoLote>("/api/financeiro/lancamentos/lote", "POST", corpo);
     setAplicando(false);
-    if (!r.ok) { setAviso({ texto: r.erro.mensagem, tom: "erro" }); return null; }
+    if (!r.ok) { setAviso({ texto: fraseDaRecusa(r.erro), tom: "erro" }); return null; }
     const falhas = r.dados.resultados.filter((x) => !x.ok);
     setAviso(falhas.length === 0 ? { texto: sucesso(r.dados), tom: "ok" }
       : { texto: `${r.dados.passaram} passaram e ${r.dados.falharam} não: ${falhas.slice(0, 3).map((x) => `${x.codigo} (${"erro" in x ? x.erro : ""})`).join("; ")}.`, tom: "alerta" });
@@ -133,7 +134,7 @@ export function LancamentosTela({ hoje, filtros, lista, quadro, resumo, alcance,
     setAplicando(true);
     try {
       const resposta = await fetch(`/api/financeiro/comprovantes.zip?${new URLSearchParams({ ids: selecionadas.join(",") })}`);
-      if (!resposta.ok) { setAviso({ texto: lerErro(await resposta.json().catch(() => null), "Não foi possível montar o .zip. Tente de novo.").mensagem, tom: "erro" }); return; }
+      if (!resposta.ok) { setAviso({ texto: fraseDaRecusa(lerErro(await resposta.json().catch(() => null), "Não foi possível montar o .zip. Tente de novo.")), tom: "erro" }); return; }
       const nome = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(resposta.headers.get("content-disposition") ?? "")?.[1];
       const url = URL.createObjectURL(await resposta.blob());
       const link = document.createElement("a");

@@ -11,6 +11,7 @@ import { CampoDeTexto, estilosDoModal as m, ModalPadrao } from "../../clientes/b
 import { EntradaDeDinheiro } from "../entrada-de-dinheiro";
 import estilos from "./configuracoes.module.css";
 import { CampoDeBanco, CartoesDeEmpresa, Chave, Icone, ICONE_DA_EMPRESA, Travado } from "./pecas";
+import { recusaDaApi } from "../../../lib/recusa-da-api";
 
 /** Nova conta e Editar conta (Figma 08C e 08E). A empresa não muda depois. */
 export function ContaJanela({ conta, empresa, aoFechar, aoSalvar }: {
@@ -37,8 +38,9 @@ export function ContaJanela({ conta, empresa, aoFechar, aoSalvar }: {
       : await enviar<ContaCorrente>("/api/financeiro/contas-correntes", "POST", r.corpo);
     setEnviando(false);
     if (resposta.ok) { aoSalvar(resposta.dados, conta ? `${resposta.dados.nome} atualizada.` : `${resposta.dados.nome} cadastrada.`); return; }
-    setErros(Object.fromEntries(Object.entries(resposta.erro.porCampo).filter(([k]) => k in campos)));
-    setFalha(resposta.erro.mensagem);
+    const recusa = recusaDaApi(resposta.erro, ["empresa", "nome", "banco", "saldoInicial"]);
+    setErros(recusa.porCampo);
+    setFalha(recusa.geral);
   }
 
   return <ModalPadrao titulo={conta ? "Editar conta" : "Nova conta"} subtitulo={conta ? `${conta.nome} · ${ROTULO_DA_EMPRESA[conta.empresa]}` : "Cadastre uma conta bancária da empresa"}

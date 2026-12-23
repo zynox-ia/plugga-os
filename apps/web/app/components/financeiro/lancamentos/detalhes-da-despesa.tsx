@@ -20,6 +20,7 @@ import { LogoDaConta } from "./logo-do-banco";
 import { CancelarDespesaAprovada, RecusarDespesa } from "./recusar-despesa";
 import { RegistrarPagamento } from "./registrar-pagamento";
 import type { PropsDaJanelaDoLancamento } from "./tipos";
+import { fraseDaRecusa } from "../../../lib/recusa-da-api";
 
 type Janela = null | "anexos" | "aprovar" | "recusar" | "pagamento" | "editar" | "corrigir";
 
@@ -66,7 +67,7 @@ export function DetalhesDaDespesa({ lancamento: inicial, opcoes, gerente, aoFech
       const mudou = await recarregar();
       return mudou ? `${motivo} O lançamento mudou enquanto a janela estava aberta: ela foi atualizada.` : motivo;
     }
-    return Object.values(r.erro.porCampo)[0] ? `${r.erro.mensagem} ${Object.values(r.erro.porCampo).join(" ")}` : r.erro.mensagem;
+    return fraseDaRecusa(r.erro);
   }
 
   /** Anexa e mantém tudo aberto; o lançamento novo vem na resposta. */

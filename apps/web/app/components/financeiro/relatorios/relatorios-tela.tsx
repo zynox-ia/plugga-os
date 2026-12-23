@@ -28,6 +28,7 @@ import { gravarSalvo } from "./novo/gravar-salvo";
 import { NovoRelatorioJanela } from "./novo/novo-relatorio-janela";
 import { ICONE, type AcoesDoRelatorio } from "./pecas-dos-relatorios";
 import estilos from "./relatorios-tela.module.css";
+import { fraseDaRecusa } from "../../../lib/recusa-da-api";
 
 const ICONE_DA_VISAO: Record<VisaoDosRelatorios, typeof LayoutGrid> = { cards: LayoutGrid, lista: List };
 
@@ -138,7 +139,7 @@ export function RelatoriosTela({ itens, totalNoServidor, tela, usuarioId, gerenc
     const origem = porId.get(id);
     if (!origem) return;
     const r = await gravarSalvo({ especie: "relatorio", nome: nomeDaCopia(origem.nome), modelo: origem.modelo, filtros: origem.filtros, periodo: origem.periodo });
-    if (!r.ok) { setAviso({ texto: r.erro.mensagem, tom: "erro" }); return; }
+    if (!r.ok) { setAviso({ texto: fraseDaRecusa(r.erro), tom: "erro" }); return; }
     setAviso({ texto: `Relatório duplicado: ${r.relatorio.nome}.`, tom: "ok" });
     recarregar();
   }

@@ -8,6 +8,7 @@ import { enviar } from "../../../lib/clientes";
 import { estilosDoModal as m, ModalPadrao } from "../../clientes/base/modal-padrao";
 import estilos from "./configuracoes.module.css";
 import { EMPRESAS, Icone, SeletorDeEmpresa } from "./pecas";
+import { fraseDaRecusa } from "../../../lib/recusa-da-api";
 
 const TIPOS: readonly TipoDeCategoria[] = ["despesa", "receita"];
 
@@ -109,7 +110,7 @@ export function GruposJanela({ grupos, categorias, empresaInicial, aoFechar, aoS
       });
       if (!resposta.ok) {
         setEnviando(false);
-        setFalha(resposta.erro.mensagem);
+        setFalha(fraseDaRecusa(resposta.erro));
         if (gravados > 0) aoSalvar("Parte dos grupos foi salva.");
         return;
       }

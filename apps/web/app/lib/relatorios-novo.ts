@@ -1,3 +1,4 @@
+import { fraseDaRecusa } from "./recusa-da-api.ts";
 import {
   criarRelatorioSchema, obterModeloDoRelatorio, resolverPeriodo,
   type CompanyKey, type CriarRelatorio, type EspecieDeRelatorio, type ModeloDeRelatorio, type PeriodoDoRelatorio, type RelatorioSalvo, type SituacaoDoRelatorio,
@@ -183,7 +184,7 @@ export function errosDaApi(erro: { mensagem: string; porCampo: Record<string, st
     const campo = campoDaJanela(caminho);
     if (campo && !porCampo[campo]) porCampo[campo] = problema;
   }
-  return { porCampo, geral: Object.keys(porCampo).length ? null : erro.mensagem };
+  return { porCampo, geral: Object.keys(porCampo).length ? null : fraseDaRecusa(erro) };
 }
 
 /**

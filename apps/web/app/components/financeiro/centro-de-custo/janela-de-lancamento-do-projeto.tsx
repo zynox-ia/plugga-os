@@ -12,6 +12,7 @@ import { JanelaDoLancamento } from "../lancamentos/janela-do-lancamento";
 import { RegistrarPagamento } from "../lancamentos/registrar-pagamento";
 import { useOpcoesDoFinanceiro } from "../use-opcoes-do-financeiro";
 import type { AvisoDaAba } from "./aba-de-contas";
+import { fraseDaRecusa } from "../../../lib/recusa-da-api";
 
 export type ModoDaJanelaDoLancamento = "detalhes" | "pagamento" | "editar" | "anexos";
 
@@ -78,7 +79,7 @@ export function JanelaDeLancamentoDoProjeto({ id, modo: modoPedido, aoFechar, ao
 
   async function executar(acao: AcaoDoLancamento): Promise<string | null> {
     const r = await executarAcao(l!.id, acao);
-    if (!r.ok) return r.erro.porCampo && Object.keys(r.erro.porCampo).length ? `${r.erro.mensagem} ${Object.values(r.erro.porCampo).join(" ")}` : r.erro.mensagem;
+    if (!r.ok) return fraseDaRecusa(r.erro);
     setL(r.dados);
     return null;
   }

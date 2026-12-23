@@ -1,3 +1,4 @@
+import { recusaDaApi } from "./recusa-da-api.ts";
 import {
   etapasDoTipo,
   type AcaoDoLancamento,
@@ -168,6 +169,15 @@ export const MODELOS_DA_NOTA = [
 
 /** A mensagem da falha de uma ação: o aviso do campo que a API apontou, ou o geral. */
 export const mensagemDaFalha = (erro: { mensagem: string; porCampo: Record<string, string> }): string => Object.values(erro.porCampo)[0] ?? erro.mensagem;
+
+/** Os campos com erro embaixo nas janelas de Registrar recebimento (a de Lançamentos e a do Centro de custo). */
+const CAMPOS_DO_RECEBIMENTO = ["recebidoEm", "valor", "contaCorrenteId", "comprovante"] as const;
+
+/** A recusa do recebimento: cada frase no seu campo e, se o comprovante já subiu, o aviso no alto de que ele ficou salvo. */
+export function recusaDoRecebimento(erro: { mensagem: string; porCampo: Record<string, string> }, temComprovante: boolean): { porCampo: Record<string, string>; falha: string | null } {
+  const { porCampo, geral } = recusaDaApi(erro, CAMPOS_DO_RECEBIMENTO);
+  return { porCampo, falha: [geral, temComprovante ? "O comprovante já ficou anexado à cobrança." : null].filter(Boolean).join(" ") || null };
+}
 
 /** Os erros sem o do campo que a pessoa acabou de mexer. */
 export const semOCampo = (erros: Record<string, string>, campo: string): Record<string, string> => Object.fromEntries(Object.entries(erros).filter(([c]) => c !== campo));

@@ -8,6 +8,7 @@ import { avisoDaNotaExcluida, linhasDaExclusao } from "../../../lib/notas-fiscai
 import { excluirNotaSemMotivo } from "../../../lib/notas-fiscais-janelas-api";
 import { PopupPadrao } from "../../clientes/base/popup-padrao";
 import estilos from "./popups-da-nota.module.css";
+import { fraseDaRecusa } from "../../../lib/recusa-da-api";
 
 /**
  * Excluir nota (Figma 05H): o pop-up vermelho de confirmação, sem motivo (a API grava "Registrada por engano."). Só para a nota registrada por
@@ -29,7 +30,7 @@ export function ExcluirNotaPopup({ nota, aoFechar, aoConcluido }: {
     const r = await excluirNotaSemMotivo(nota.id);
     if (r.ok) { aoConcluido(avisoDaNotaExcluida(nota)); aoFechar(); return; }
     setEnviando(false);
-    setFalha(r.erro.mensagem);
+    setFalha(fraseDaRecusa(r.erro));
   }
 
   return <PopupPadrao titulo="Excluir esta nota?" mensagem={<>{primeira}<br />{segunda}</>} tom="perigo" icone={Trash2} mensagemCompacta rotuloDoVoltar="Voltar"

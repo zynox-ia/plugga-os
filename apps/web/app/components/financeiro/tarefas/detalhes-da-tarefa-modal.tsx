@@ -19,6 +19,7 @@ import { estilosDoModal as m } from "../../clientes/base/modal-padrao";
 import { encerrarTarefa, lerTarefa } from "../../tarefas/envios";
 import { FaixaDaJanela, JanelaDeTarefa, LinhaDeDados, ListaDeDados } from "./janela-de-tarefa";
 import estilos from "./detalhes-da-tarefa-modal.module.css";
+import { fraseDaRecusa } from "../../../lib/recusa-da-api";
 
 type Definicao = { estado: "carregando" } | { estado: "pronta"; tarefa: Tarefa } | { estado: "falhou" };
 
@@ -68,7 +69,7 @@ export function DetalhesDaTarefaModal({ ocorrencia: o, hoje, hrefDoAtalho, aoFec
     setEncerrando(true); setFalha(null);
     const r = await encerrarTarefa("financeiro", o.tarefaId);
     setEncerrando(false);
-    if (r.ok) { setConfirmando(false); aoEncerrada(); } else setFalha(r.erro.mensagem);
+    if (r.ok) { setConfirmando(false); aoEncerrada(); } else setFalha(fraseDaRecusa(r.erro));
   }
 
   const semAcao = !hrefDoAtalho && !podeEncerrar && !podeConcluir;
