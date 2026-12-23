@@ -40,7 +40,7 @@ export function NotificationsMenu() {
   }
 
   return (
-    <div className={`${styles.popoverWrap} notifications-menu`} ref={container}>
+    <div className={`${styles.popoverWrap} ${styles.notifWrap} notifications-menu`} ref={container}>
       <button
         className={styles.topbarIconBtn}
         type="button"

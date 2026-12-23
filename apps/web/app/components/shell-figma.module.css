@@ -1296,4 +1296,13 @@
   .shell .topbarIconBtn.mobileSearchBtn {
     display: inline-flex;
   }
+
+  /* O sino não é o último botão da barra: o painel se alinha à barra, senão sai pela esquerda. */
+  .shell .topbarActions {
+    position: relative;
+  }
+
+  .shell .notifWrap {
+    position: static;
+  }
 }
