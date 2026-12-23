@@ -229,6 +229,8 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
       if (acao.acao === "recusar" && l.tipo !== "saida") return conflito("Só conta a pagar se recusa.");
       if (estaLiquidado(l.etapa)) return conflito(l.tipo === "saida" ? "Conta já paga não se cancela." : "Cobrança já recebida não se cancela.");
       if ((l.contagemDeBaixas?.ativas ?? 0) > 0) return conflito("Esta cobrança já recebeu uma parte: estorne o recebimento antes de cancelar.");
+      // Recusar é decidir antes de aprovar. Se outra pessoa (ou outra aba) já aprovou, avisa em vez de cancelar por baixo; cancelar a aprovada é da gerência.
+      if (acao.acao === "recusar" && l.etapa !== "aberta") return conflito("Esta despesa já foi aprovada: atualize a página antes de decidir.");
       const motivo = acao.motivo?.trim();
       if (acao.acao === "recusar" && !motivo) return { codigo: "REQUISICAO_INVALIDA", mensagem: "Informe o motivo da recusa.", campo: "motivo" };
       // No cancelar o motivo é opcional nos dois tipos: o banco acopla cancelamento e motivo, e sem ele vale o texto padrão (cancelar a

@@ -198,6 +198,13 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     expect(detalhe.marcos.cancelado?.motivo).toBe("Fatura duplicada");
     // A recusa segue as regras do cancelamento: de novo, não.
     await expect(agir(id, { acao: "recusar", motivo: "de novo" })).rejects.toBeInstanceOf(EstadoInvalido);
+    // Aprovada em outra aba: a recusa atrasada não cancela, e a gerência ainda pode cancelar.
+    const aprovada = await novaConta();
+    await agir(aprovada, { acao: "aprovar" });
+    await expect(agir(aprovada, { acao: "recusar", motivo: "Tarde demais" })).rejects.toThrow("já foi aprovada");
+    expect(await repositorio.obter(aprovada, papel, AGORA)).toMatchObject({ cancelado: false, etapa: "aprovada" });
+    expect((await repositorio.obter(aprovada, papel, AGORA)).acoesPermitidas).not.toContain("recusar");
+    expect((await repositorio.obter(aprovada, papel, AGORA)).acoesPermitidas).toContain("cancelar");
     // O motivo recusado entra nas opções da janela, como o do cancelamento.
     expect((await comoAdmin(() => repositorio.opcoes(papel))).motivosDeRecusa).toContain("Fatura duplicada");
     // Cancelar a despesa sem motivo (Centro de custo) segue valendo e grava o texto padrão, que as opções não oferecem.

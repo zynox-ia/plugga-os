@@ -140,12 +140,14 @@ describe("ações", () => {
   it("recusar: é do cancelamento da despesa, mas o motivo é obrigatório (e só da conta a pagar)", () => {
     // Faz o que o cancelar faz, com o motivo digitado (sem espaços nas pontas).
     expect(planejarAcao(saida(), { acao: "recusar", motivo: "  Duplicada " }, SEM_ANEXOS, AGORA)).toEqual({ tipo: "cancelar", motivo: "Duplicada" });
-    // A mesma trava de etapa e de acesso do cancelar: paga e cancelada não; a aprovada só a gerente.
+    // A mesma trava do cancelar (paga e cancelada não), e só antes de aprovar: a aprovada (talvez em outra aba) a gerente cancela, não recusa.
     expect(planejarAcao(saida({ etapa: "paga" }), { acao: "recusar", motivo: "x" }, SEM_ANEXOS, AGORA)).toMatchObject({ codigo: "CONFLITO_ESTADO" });
     expect(planejarAcao(saida({ canceladoEm: AGORA }), { acao: "recusar", motivo: "x" }, SEM_ANEXOS, AGORA)).toMatchObject({ codigo: "CONFLITO_ESTADO" });
     expect(podeExecutar(MEMBRO_PAGAR, saida(), "recusar")).toBe(true);
     expect(podeExecutar(MEMBRO_PAGAR, saida({ etapa: "aprovada" }), "recusar")).toBe(false);
-    expect(podeExecutar(GERENTE, saida({ etapa: "aprovada" }), "recusar")).toBe(true);
+    expect(planejarAcao(saida({ etapa: "aprovada" }), { acao: "recusar", motivo: "x" }, SEM_ANEXOS, AGORA))
+      .toEqual({ codigo: "CONFLITO_ESTADO", mensagem: "Esta despesa já foi aprovada: atualize a página antes de decidir." });
+    expect(planejarAcao(saida({ etapa: "aprovada" }), { acao: "cancelar" }, SEM_ANEXOS, AGORA)).toMatchObject({ tipo: "cancelar" });
     // Receita não se recusa.
     expect(planejarAcao(entrada({ etapa: "gerada" }), { acao: "recusar", motivo: "x" }, SEM_ANEXOS, AGORA)).toMatchObject({ codigo: "CONFLITO_ESTADO", mensagem: "Só conta a pagar se recusa." });
     expect(podeExecutar(MEMBRO_RECEBER, saida(), "recusar")).toBe(false);
@@ -168,7 +170,7 @@ describe("ações", () => {
     expect(acoesPermitidas(saida(), MEMBRO_PAGAR, SEM_ANEXOS, AGORA)).toEqual(["cancelar", "recusar", "corrigir_valor"]);
     // O pagamento aparece mesmo antes do comprovante: a tela o habilita depois do anexo.
     expect(acoesPermitidas(saida({ etapa: "aprovada" }), MEMBRO_PAGAR, SEM_ANEXOS, AGORA)).toEqual(["registrar_pagamento"]);
-    expect(acoesPermitidas(saida({ etapa: "aprovada" }), GERENTE, SEM_ANEXOS, AGORA)).toEqual(["cancelar", "recusar", "corrigir_valor", "registrar_pagamento"]);
+    expect(acoesPermitidas(saida({ etapa: "aprovada" }), GERENTE, SEM_ANEXOS, AGORA)).toEqual(["cancelar", "corrigir_valor", "registrar_pagamento"]);
     // O liquidado e não conciliado: só a gerência corrige o valor (o "Valor diferente" da Conciliação).
     expect(acoesPermitidas(saida({ etapa: "paga" }), GERENTE, SEM_ANEXOS, AGORA)).toEqual(["corrigir_valor"]);
     expect(acoesPermitidas(saida({ etapa: "paga" }), MEMBRO_PAGAR, SEM_ANEXOS, AGORA)).toEqual([]);
