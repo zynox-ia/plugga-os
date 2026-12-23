@@ -97,7 +97,10 @@ test("o rótulo da conta não repete a empresa quando o nome já a traz", () => 
 
 test("a descrição sugerida da tarifa: sem o 'Tarifa' do começo, com o mês da linha", () => {
   assert.equal(descricaoSugeridaDaTarifa("Tarifa · pacote mensal", "2026-12-15"), "Pacote mensal · dez/2026");
-  assert.equal(descricaoSugeridaDaTarifa("TARIFA PACOTE SERVICOS", "2026-01-05"), "Pacote servicos · jan/2026");
+  assert.equal(descricaoSugeridaDaTarifa("TARIFA PACOTE SERVICOS", "2026-01-05"), "PACOTE SERVICOS · jan/2026");
+  // O texto do banco não é rebaixado: siglas (PIX, TED) continuam como vieram.
+  assert.equal(descricaoSugeridaDaTarifa("TARIFA PIX", "2026-12-15"), "PIX · dez/2026");
+  assert.equal(descricaoSugeridaDaTarifa("QA-FIN- TARIFA PIX", "2026-12-15"), "QA-FIN- TARIFA PIX · dez/2026");
   assert.equal(descricaoSugeridaDaTarifa("Tarifa", "2026-03-02"), "Tarifa bancária · mar/2026");
   assert.equal(descricaoSugeridaDaTarifa("", "2026-03-02"), "Tarifa bancária · mar/2026");
   assert.equal(descricaoSugeridaDaTarifa("Cesta B Expresso", "2026-11-30"), "Cesta B Expresso · nov/2026");

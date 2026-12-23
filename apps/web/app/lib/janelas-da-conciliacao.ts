@@ -99,14 +99,12 @@ export function mesEAno(dia: string): string {
 
 /**
  * A descrição que a janela sugere (e a pessoa edita): o que o extrato diz sem o "Tarifa" do começo, com a primeira letra
- * maiúscula, e o mês da linha. "Tarifa · pacote mensal" em 15/12/2026 vira "Pacote mensal · dez/2026".
+ * maiúscula, e o mês da linha. O texto do banco não é rebaixado, para não estragar siglas (PIX, TED). "Tarifa · pacote mensal" em 15/12/2026 vira "Pacote mensal · dez/2026".
  */
 export function descricaoSugeridaDaTarifa(descricaoDoExtrato: string, dia: string): string {
   const sem = descricaoDoExtrato.trim().replace(/^tarifas?\b[\s·:\-–—]*/i, "").trim();
   const bruta = sem || "Tarifa bancária";
-  // O extrato costuma vir em caixa alta ("TARIFA PACOTE SERVICOS"): só aí se passa para minúsculas; o resto fica como veio.
-  const base = bruta === bruta.toLocaleUpperCase("pt-BR") ? bruta.toLocaleLowerCase("pt-BR") : bruta;
-  const texto = `${base.charAt(0).toLocaleUpperCase("pt-BR")}${base.slice(1)} · ${mesEAno(dia)}`;
+  const texto = `${bruta.charAt(0).toLocaleUpperCase("pt-BR")}${bruta.slice(1)} · ${mesEAno(dia)}`;
   return texto.length > 200 ? texto.slice(0, 200).trimEnd() : texto;
 }
 
