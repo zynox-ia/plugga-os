@@ -949,8 +949,8 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
       expect((await ativas(id)).find((b) => b.tipo === tipo && b.valor === "100.00")!.motivo).toBe("ISS");
       const desconto = new Prisma.Decimal(tipo === "desconto" ? "100" : "0").add(c.desconto ?? "0").toFixed(2);
       expect(depois.relatorio).toEqual({ entrada: c.valor, desconto, retido: tipo === "imposto_retido" ? "100.00" : "0.00" });
-      // Nada a receber muda; o dinheiro muda só a diferença.
-      expect(depois.totais).toEqual(somar(antes.totais, c.delta, [...DO_DINHEIRO, ...(depois.totais.doCliente === antes.totais.doCliente ? [] : ["doCliente"])]));
+      // Nada a receber muda (nem na ficha do cliente, que soma o saldo em aberto); o dinheiro muda só a diferença.
+      expect(depois.totais).toEqual(somar(antes.totais, c.delta, DO_DINHEIRO));
       await corrigirPara(id, await recebimentoAtivo(id), "900.00", { motivo: "Valor errado", ...(c.volta ? { diferenca: c.volta } : {}) });
       expect(await retrato(id, obra)).toEqual(antes);
     }, PRAZO_MS);
