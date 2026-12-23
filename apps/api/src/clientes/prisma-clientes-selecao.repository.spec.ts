@@ -64,7 +64,7 @@ describe("Seleção de clientes para negócios", () => {
 describe("Negócios do cliente", () => {
   const clienteId = "00000000-0000-4000-8000-0000000000aa";
   const linha = (numero: number, perfil: unknown) => ({
-    id: `00000000-0000-4000-8000-00000000020${numero}`, number: numero, title: `Negócio ${numero}`, status: "open", createdAt: new Date("2026-01-02T03:04:05Z"),
+    id: `00000000-0000-4000-8000-00000000020${numero}`, number: numero, title: `Negócio ${numero}`, status: "open", createdAt: new Date("2026-01-02T03:04:05Z"), archivedAt: numero === 1 ? new Date("2026-02-01T00:00:00Z") : null,
     pipelineId: "00000000-0000-4000-8000-000000000301", stageId: "00000000-0000-4000-8000-000000000401",
     stage: { name: "Entrada" }, pipeline: { name: "Vendas", processProfile: perfil }, solarProjects: [] as unknown,
   });
@@ -92,7 +92,8 @@ describe("Negócios do cliente", () => {
     const resposta = await controller.deals(clienteId, membroClientes);
     expect(dealFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { clientId: clienteId }, orderBy: { number: "desc" } }));
     expect(resposta.deals.map((negocio: { number: number; solar: boolean }) => [negocio.number, negocio.solar])).toEqual([[2, true], [1, false]]);
-    expect(Object.keys(resposta.deals[0]!).sort()).toEqual(["createdAt", "id", "number", "pipelineId", "pipelineName", "solar", "stageId", "stageName", "status", "title"]);
+    expect(resposta.deals.map((negocio) => negocio.archived)).toEqual([false, true]);
+    expect(Object.keys(resposta.deals[0]!).sort()).toEqual(["archived", "createdAt", "id", "number", "pipelineId", "pipelineName", "solar", "stageId", "stageName", "status", "title"]);
   });
 
   it("traz projetos e propostas de todos os negócios com uma leitura de cada; registro inválido conta como falha", async () => {
