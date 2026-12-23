@@ -717,6 +717,21 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
     expect(recusa).toMatch(new RegExp(`Esta cobrança já tem R\\$\\s600,00 de ${nome}: o valor novo tem de ser maior\\.`));
   }, PRAZO_MS);
 
+  it("conciliar os sugeridos não troca o recebimento que a tela mostrava por outro da mesma cobrança", async () => {
+    const id = await enviada("1330.00");
+    await agir(id, receber("1330.00", { recebidoEm: "2033-11-10" }));
+    await linhaDoExtrato("2033-11-10", "1330.00");
+    const dia = { empresa: "waze" as const, de: "2033-11-09", ate: "2033-11-11" };
+    const vistos = (await como("conciliacao", () => conciliacao.painel(dia))).sugeridos
+      .map((p) => ({ movimentoId: p.movimento.id, lancamentoId: p.lancamento.id, baixaId: p.lancamento.baixaId! }));
+    expect(vistos).toHaveLength(1);
+    await agir(id, { acao: "estornar_baixa", baixaId: vistos[0]!.baixaId, motivo: "x" });
+    await agir(id, receber("1330.00", { recebidoEm: "2033-11-10", saldoEsperado: "1330.00" }));
+    const resultado = await como("conciliacao", () => conciliacao.conciliarSugeridos(dia, pessoas.conciliacao.principal, AGORA, vistos));
+    expect(resultado).toEqual({ conciliados: 0, deFora: [{ movimentoId: vistos[0]!.movimentoId, lancamentoId: id, motivo: "lancamento_mudou" }] });
+    expect((await ver(id)).etapa).toBe("recebida");
+  }, PRAZO_MS);
+
   // ------------------------------------------------------------ o mesmo total em toda parte
 
   it("Lançamentos, Visão geral, Dashboard, Centro de custo, contas e Relatórios dão o mesmo recebido e o mesmo saldo", async () => {

@@ -243,9 +243,13 @@ export class PrismaConciliacaoRepository {
       const painel = await this.painelNaTx(tx, escopo);
       const feitos = new Set<string>();
       // Só o que a pessoa viu: o par escondido pela busca, ou que chegou depois, continua sugerido.
-      const naTela = vistos && new Set(vistos.map((v) => `${v.movimentoId}:${v.lancamentoId}`));
+      const naTela = vistos && new Map(vistos.map((v) => [`${v.movimentoId}:${v.lancamentoId}`, v.baixaId]));
       for (const par of painel.sugeridos) {
-        if (naTela && !naTela.has(`${par.movimento.id}:${par.lancamento.id}`)) continue;
+        const chave = `${par.movimento.id}:${par.lancamento.id}`;
+        if (naTela && !naTela.has(chave)) continue;
+        // O recebimento também é o que a pessoa viu: outro da mesma cobrança não entra no lugar dele.
+        const baixaVista = naTela?.get(chave);
+        if (baixaVista && baixaVista !== par.lancamento.baixaId) continue;
         try {
           await this.conciliarNaTx(tx, par.movimento.id, par.lancamento.id, principal, agora, par.lancamento.baixaId ?? undefined);
           feitos.add(par.movimento.id);
