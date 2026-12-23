@@ -230,7 +230,7 @@ export function mensagemDaCorrecao(codigo: string, conciliado: boolean, falha?: 
 // ---------------------------------------------------------------- 04F · Desfazer conciliação
 
 /** As duas linhas do texto: "Hotel Mar Verde, R$ 9.750,00." e "Os dois lados voltam a ficar sem par." Sem descrição, só o valor na primeira. */
-export function linhasDoDesfazer(descricao: string, valor: string): { primeira: string; segunda: string } {
-  return { primeira: `${[descricao.trim(), valorDaJanela(valor)].filter(Boolean).join(", ")}.`, segunda: "Os dois lados voltam a ficar sem par." };
+export function linhasDoDesfazer(descricao: string, valor: string, valorCorrigido = false): { primeira: string; segunda: string } {
+  return { primeira: `${[descricao.trim(), valorDaJanela(valor)].filter(Boolean).join(", ")}.`, segunda: `Os dois lados voltam a ficar sem par.${valorCorrigido ? " O valor corrigido permanece." : ""}` };
 }
 

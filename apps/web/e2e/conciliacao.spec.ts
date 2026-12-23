@@ -124,6 +124,8 @@ test("importar o OFX pela janela, corrigir o valor com motivo pronto, conciliar 
   await conciliados.getByRole("listitem").filter({ hasText: memo }).getByRole("button", { name: "Desfazer" }).click();
   const popup = page.getByRole("dialog", { name: "Desfazer conciliação?" });
   await expect(popup.getByLabel("Motivo")).toHaveCount(0);
+  // O par nasceu de "Corrigir valor": desfazer não devolve o valor antigo, e o aviso diz.
+  await expect(popup).toContainText("O valor corrigido permanece.");
   await popup.getByRole("button", { name: "Desfazer" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Conciliação desfeita." })).toBeVisible();
   await expect(faixa.getByText("0 de 1")).toBeVisible();

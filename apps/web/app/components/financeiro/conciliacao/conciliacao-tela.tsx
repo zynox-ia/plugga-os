@@ -355,7 +355,7 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
     {emCorrecao && correcao ? <CorrigirValorJanela par={emCorrecao} correcao={correcao} banco={contaPorId.get(emCorrecao.movimento.contaCorrenteId) ?? null} ocupado={ocupado} aoFechar={() => setCorrigirId(null)}
       aoCorrigido={(mensagem) => { setCorrigirId(null); setErro(null); setAviso(mensagem); router.refresh(); }} /> : null}
 
-    {emDesfazer ? <DesfazerConciliacaoPopup descricao={emDesfazer.lancamento.favorecido} valor={emDesfazer.lancamento.valor} ocupado={ocupado} erro={erroDaJanela} aoVoltar={() => setDesfazerId(null)}
+    {emDesfazer ? <DesfazerConciliacaoPopup descricao={emDesfazer.lancamento.favorecido} valor={emDesfazer.lancamento.valor} valorCorrigido={emDesfazer.valorCorrigido} ocupado={ocupado} erro={erroDaJanela} aoVoltar={() => setDesfazerId(null)}
       aoDesfazer={() => void agir("/api/financeiro/conciliacao/desfazer", desfazerConciliacaoSchema, { movimentoId: emDesfazer.movimento.id }, "Conciliação desfeita.", true).then((d) => { if (d !== null) setDesfazerId(null); })} /> : null}
 
     {emCriacao && opcoes ? <NovoLancamento opcoes={opcoes} usuario={usuario} permissao={{ gerente, recebe: buscaCliente }} podeDespesa={gerente} podeReceita={buscaCliente} aoCancelar={() => setCriarId(null)}

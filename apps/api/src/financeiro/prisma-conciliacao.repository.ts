@@ -644,6 +644,7 @@ export class PrismaConciliacaoRepository {
     });
     const clientes = await this.nomesDeClientes(tx, lancamentos.map((l) => l.clientId));
     const porId = new Map(lancamentos.map((l) => [l.id, l]));
+    const corrigidos = new Set((await tx.historicoDeLancamento.findMany({ where: { lancamentoId: { in: conciliadosIds }, tipo: "valor_corrigido" }, select: { lancamentoId: true } })).map((h) => h.lancamentoId));
     const movPorId = new Map(movimentos.map((m) => [m.id, m]));
     const r = montarPainel(movimentos.map(paraRegraDoMovimento), lancamentos.map(paraRegraDoLancamento), { de: escopo.de, ate: escopo.ate });
     const lado = (l: LancamentoParaConciliar) => this.paraLancamento(porId.get(l.id)!, clientes);
@@ -671,6 +672,7 @@ export class PrismaConciliacaoRepository {
       conciliados: r.conciliados.map(([m, l]) => {
         const doBanco = movPorId.get(m.id)!;
         return {
+          valorCorrigido: corrigidos.has(l.id),
           movimento: linha(m), lancamento: lado(l), conciliadoEm: (doBanco.conciliadoEm ?? new Date(0)).toISOString(),
           conciliadoPor: doBanco.conciliadoPor ? { id: doBanco.conciliadoPor.id, nome: doBanco.conciliadoPor.name } : null,
         };

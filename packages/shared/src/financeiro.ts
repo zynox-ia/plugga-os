@@ -1146,7 +1146,8 @@ export const painelDaConciliacaoSchema = z.object({
    * logo antes ou logo depois do período (a janela de ±3 dias), para a tela mostrar o par.
    */
   lancamentosCandidatos: z.array(lancamentoNaConciliacaoSchema).optional(),
-  conciliados: z.array(parDaConciliacaoSchema.extend({ conciliadoEm: isoDate, conciliadoPor: z.object({ id: uuid, nome: z.string() }).nullable() })),
+  /** `valorCorrigido`: o lançamento teve o valor corrigido; desfazer a conciliação não devolve o anterior. */
+  conciliados: z.array(parDaConciliacaoSchema.extend({ conciliadoEm: isoDate, conciliadoPor: z.object({ id: uuid, nome: z.string() }).nullable(), valorCorrigido: z.boolean().optional() })),
   /** Os arquivos de extrato do escopo que tocam o período. */
   extratos: z.array(extratoImportadoSchema),
 });

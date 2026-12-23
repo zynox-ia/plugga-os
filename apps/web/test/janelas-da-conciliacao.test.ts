@@ -198,4 +198,5 @@ test("o texto do Desfazer: a descrição, o valor e o que acontece, em duas linh
   assert.deepEqual(linhasDoDesfazer("Hotel Mar Verde", "9750.00"), { primeira: "Hotel Mar Verde, R$ 9.750,00.", segunda: "Os dois lados voltam a ficar sem par." });
   assert.equal(linhasDoDesfazer("Hotel Mar Verde", "-9750.00").primeira, "Hotel Mar Verde, R$ 9.750,00.");
   assert.equal(linhasDoDesfazer("  ", "9750.00").primeira, "R$ 9.750,00.");
+  assert.equal(linhasDoDesfazer("Hotel", "1.00", true).segunda, "Os dois lados voltam a ficar sem par. O valor corrigido permanece.");
 });
