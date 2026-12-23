@@ -33,6 +33,8 @@ describe("textos da Conciliação", () => {
     assert.equal(textoDaDiferenca("40.00"), "R$ 40,00 a mais");
     assert.equal(rotuloDoLote(1), "Conciliar o sugerido");
     assert.equal(rotuloDoLote(6), "Conciliar os 6");
+    // Sem par na tela (a busca não achou nada) não há lote a oferecer.
+    assert.equal(rotuloDoLote(0), null);
     assert.equal(rotuloDasTarifas(1), "Criar a tarifa");
     assert.equal(rotuloDasTarifas(2), "Criar as 2 tarifas");
     assert.equal(rotuloDaCriacao({ valor: "-12.40", pareceTarifa: true }), "Criar tarifa");

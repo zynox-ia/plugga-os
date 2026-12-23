@@ -84,7 +84,8 @@ export function rotuloDaCriacao(movimento: Pick<MovimentoDoExtrato, "valor" | "p
 export const rotuloDasTarifas = (n: number): string => (n === 1 ? "Criar a tarifa" : `Criar as ${n} tarifas`);
 
 /** O título do botão da seção "Sugeridos": "Conciliar o sugerido" / "Conciliar os 6". */
-export const rotuloDoLote = (n: number): string => (n === 1 ? "Conciliar o sugerido" : `Conciliar os ${n}`);
+/** `null`: sem par na tela (a busca não achou nada) não há lote a oferecer. */
+export const rotuloDoLote = (n: number): string | null => (n === 0 ? null : n === 1 ? "Conciliar o sugerido" : `Conciliar os ${n}`);
 
 /** O texto do pop-up de sucesso: "Clínica Vida Plena bateu com o extrato do Itaú PJ." */
 export const textoDoSucesso = (favorecido: string, conta: string | null): string => `${favorecido} bateu com o extrato${conta ? ` do ${conta}` : ""}.`;

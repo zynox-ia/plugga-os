@@ -216,6 +216,7 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
   // Sobre todas as linhas do painel (não só as que a busca mostra): a escolha e a disputa não dependem do filtro.
   const escolhas = escolhasDasLinhas(painel.semLancamento.map((m) => ({ id: m.id, candidatos: candidatosDe(m).map((l) => l.id) })), escolhidos);
   const faseDe = (movimentoId: string) => (animando?.id === movimentoId ? animando.fase : null);
+  const lote = rotuloDoLote(Math.min(sugeridos.length, LIMITE_DE_PARES_VISTOS));
   const centroDeConciliar = (par: { movimento: MovimentoDoExtrato; lancamento: LancamentoNaConciliacao }) =>
     <BotaoDoPar rotulo="Conciliar" icone={Check} desabilitado={ocupado} ativo={faseDe(par.movimento.id) === "clique"} aoClicar={() => void conciliar(par)} />;
 
@@ -280,8 +281,8 @@ export function ConciliacaoTela({ filtros, painel, opcoes, gerente, buscaCliente
     <div className={estilos.titulosDosLados} aria-hidden="true"><span>No extrato do banco</span><span>No Plugga OS</span></div>
 
     {painel.sugeridos.length > 0 ? <SecaoDaConciliacao icone={Sparkles} nome="Sugeridos" total={sugeridos.length} sub="O valor e a data batem." pares={sugeridos.length}
-      acao={<button type="button" className={estilos.primario} disabled={ocupado || !!animando} onClick={() => void conciliarTodos()}>
-        <Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{rotuloDoLote(Math.min(sugeridos.length, LIMITE_DE_PARES_VISTOS))}</button>}>
+      acao={lote ? <button type="button" className={estilos.primario} disabled={ocupado || !!animando} onClick={() => void conciliarTodos()}>
+        <Check size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" />{lote}</button> : undefined}>
       {sugeridos.map((par) => <ParDaConciliacao key={par.movimento.id} sugerido fase={faseDe(par.movimento.id)} extrato={<CartaoDoExtrato movimento={par.movimento} />} lancamento={<CartaoDoLancamento lancamento={par.lancamento} />} centro={centroDeConciliar(par)} />)}
     </SecaoDaConciliacao> : null}
 
