@@ -18,11 +18,15 @@ import {
   type Pipeline,
 } from "@plugga/shared";
 
+import { ForbiddenException } from "@nestjs/common";
+
 import { AuditAppender } from "../src/audit/audit-appender.js";
 import { ClientesService } from "../src/clientes/clientes.service.js";
 import { PrismaClientesRepository } from "../src/clientes/prisma-clientes.repository.js";
 import { AcessoNegado, Conflito, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../src/common/errors/dominio.js";
 import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
+import { DetalhesNegocioController } from "../src/negocios/detalhes-negocio.controller.js";
+import { NegociosService } from "../src/negocios/negocios.service.js";
 import { hojeNoFuso } from "../src/negocios/negocios.rules.js";
 import { PrismaNegociosRepository } from "../src/negocios/prisma-negocios.repository.js";
 import { PrismaSegmentosRepository } from "../src/negocios/prisma-segmentos.repository.js";
@@ -210,6 +214,36 @@ describe.skipIf(!HABILITADO)("negócios: quadro do pipeline no Postgres", () => 
     expect((await negocios.get(criado.id, pessoas.ana)).title).toBe(criado.title);
     expect(await prisma.eventLog.count({ where: { entityId: criado.id } })).toBe(antes);
   });
+
+  it("PATCH do lead exige o nível das outras edições: leitura recebe 403 sem gravar nada", async () => {
+    const rota = new DetalhesNegocioController(new NegociosService(negocios));
+    const telas: Tela[] = ["crm.pipelines", "crm.clientes"];
+    const usuario = await prisma.user.create({ data: {
+      email: `${marca}-leitura@teste.local`, name: `${marca} leitura`,
+      departamentos: { create: { departamento: "crm", nivel: "leitura", telas } },
+    } });
+    const leitora = await autenticar({ id: usuario.id, kind: "user", acesso: { plataforma: null, departamentos: [{ departamento: "crm", nivel: "leitura", telas }] } });
+    const criado = await novo();
+    const antes = await prisma.deal.findUniqueOrThrow({ where: { id: criado.id }, include: { profile: true } });
+    const historico = await prisma.dealHistory.count({ where: { dealId: criado.id } });
+    for (const corpo of [
+      { version: criado.version, title: `${marca} alterado por leitura`, ownerId: leitora.id },
+      { lead: { notes: "gravado por leitura" } },
+    ]) {
+      await expect((async () => rota.update(criado.id, updateLeadRequestSchema.parse(corpo), leitora))()).rejects.toBeInstanceOf(ForbiddenException);
+    }
+    expect(await prisma.deal.findUniqueOrThrow({ where: { id: criado.id }, include: { profile: true } })).toEqual(antes);
+    expect(await prisma.dealHistory.count({ where: { dealId: criado.id } })).toBe(historico);
+    // Ler continua liberado.
+    await expect(rota.get(criado.id, leitora)).resolves.toMatchObject({ id: criado.id });
+    await expect(rota.history(criado.id, { limit: 30 }, leitora)).resolves.toMatchObject({ entries: expect.any(Array) });
+
+    await expect(rota.update(criado.id, updateLeadRequestSchema.parse({ lead: { notes: "gravado por quem edita" } }), pessoas.ana))
+      .resolves.toMatchObject({ lead: { notes: "gravado por quem edita" } });
+    await expect((async () => rota.update(criado.id, updateLeadRequestSchema.parse({ lead: { notes: "sem a tela" } }), pessoas.forasteiro))())
+      .rejects.toBeInstanceOf(NaoEncontrado);
+    await expect((async () => rota.get(criado.id, pessoas.forasteiro))()).rejects.toBeInstanceOf(NaoEncontrado);
+  }, PRAZO_MS);
 
   it("Membro com Pipelines ve e trabalha nos leads de todos os responsaveis", async () => {
     const proprio = await novo();

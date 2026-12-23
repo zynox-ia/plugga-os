@@ -5,6 +5,9 @@ import { acessoDeclarado } from "./access.decorators";
 import { acaoDoMetodo, atendeExigencia, exigenciaDeAcesso } from "./acesso.decorator";
 import { type AuthenticatedRequest } from "./auth.types";
 
+/** O que a pessoa lê quando o nível dela não alcança a ação (403). */
+export const SEM_PERMISSAO = "Você não tem permissão para esta ação.";
+
 /**
  * Aplica `@Departamento`/`@Plataforma` (modelo de 4 papéis). Fail-closed: rota
  * sem nenhuma declaração (`@Public`, `@Authenticated`, `@Departamento`,
@@ -25,7 +28,7 @@ export class AcessoGuard implements CanActivate {
       const caminho = (request as { route?: { path?: string } }).route?.path ?? "";
       const acao = exigencia.acao ?? acaoDoMetodo(request.method ?? "GET", caminho);
       if (!atendeExigencia(request.authPrincipal?.acesso, { ...exigencia, acao })) {
-        throw new ForbiddenException("principal does not have the required access");
+        throw new ForbiddenException(SEM_PERMISSAO);
       }
       return true;
     }
