@@ -102,6 +102,22 @@ describe.skipIf(process.env.RUN_ACTIVITIES_INTEGRATION_TESTS !== "true")("ativid
     expect(await db.eventLog.count({ where: { entityId: a.id } })).toBe(0);
   });
 
+  it("atividade de lead arquivado sai das pendentes sem ser apagada e volta ao restaurar", async () => {
+    const a = await create();
+    const listar = async (filtro: Record<string, string>) => (await as(member, () => repo.list(listActivitiesQuerySchema.parse({ limit: "100", ...filtro }), member))).activities.map((x) => x.id);
+    const gerais = [{ scope: "mine", bucket: "overdue" }, { scope: "mine", bucket: "all" }];
+    await db.deal.update({ where: { id: dealId }, data: { archivedAt: new Date() } });
+    try {
+      for (const filtro of gerais) expect(await listar(filtro), filtro.bucket).not.toContain(a.id);
+      // A ficha do próprio lead continua mostrando o que ele tem; nada foi cancelado.
+      expect(await listar({ scope: "target", dealId, bucket: "all" })).toContain(a.id);
+      expect((await db.activityRound.findFirstOrThrow({ where: { activityId: a.id } })).status).toBe("todo");
+    } finally {
+      await db.deal.update({ where: { id: dealId }, data: { archivedAt: null } });
+    }
+    for (const filtro of gerais) expect(await listar(filtro), filtro.bucket).toContain(a.id);
+  });
+
   it("CAS concorrente admite uma atualização, e target mostra responsáveis diferentes", async () => {
     const a = await create();
     const results = await Promise.allSettled([

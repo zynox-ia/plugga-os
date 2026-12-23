@@ -150,6 +150,20 @@ describe.skipIf(!HABILITADO)("motor de avisos no banco", () => {
     expect((await avisos.caixa(gerente)).naoLidas).toBe(1);
   });
 
+  it("atividade atrasada de lead arquivado não vira aviso, e volta quando o lead é restaurado", async () => {
+    const pipeline = await prisma.pipeline.create({ data: { name: "Avisos", companyId: "plugga", valueLabel: "Valor", color: "#0077FF", wonLabel: "Ganho", lostLabel: "Perdido",
+      stages: { create: [{ name: "Contato", color: "#0077FF", position: 0 }] } }, include: { stages: true } });
+    const lead = await prisma.deal.create({ data: { title: "Lead sintético", pipelineId: pipeline.id, stageId: pipeline.stages[0]!.id, ownerId: gerente, archivedAt: agora } });
+    const atividade = await prisma.activity.create({ data: {
+      dealId: lead.id, type: "call", title: "Ligar", createdByType: "user", createdById: gerente, creationRequestId: randomUUID(), creationHash: "0".repeat(64),
+      rounds: { create: { number: 1, ownerId: gerente, startsAt: em(-120), dueAt: em(-60), openedByType: "user", openedById: gerente } },
+    } });
+    const atrasadas = async () => prisma.$queryRaw<{ titulo: string }[]>`SELECT titulo FROM plugga_security.fatos_para_avisar(${agora}, ${agora}) WHERE tipo = 'atividade_atrasada'`;
+    expect(await atrasadas()).toEqual([]);
+    await prisma.deal.update({ where: { id: lead.id }, data: { archivedAt: null } });
+    expect(await atrasadas()).toEqual([{ titulo: atividade.title }]);
+  });
+
   it("só o pool de autenticação alcança as tabelas e a função", async () => {
     const como = (papel: string, sql: string) => prisma.$transaction(async (tx) => { await tx.$executeRawUnsafe(`SET LOCAL ROLE ${papel}`); return tx.$queryRawUnsafe(sql); });
     const funcao = "SELECT count(*) FROM plugga_security.fatos_para_avisar(now(), now())";
