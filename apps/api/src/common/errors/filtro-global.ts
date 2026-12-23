@@ -144,6 +144,8 @@ function traduzirHttp(excecao: HttpException): Traducao {
       .map((m) => ({ campo: "", problema: m }));
   }
   const textoUnico = typeof objeto.message === "string" ? objeto.message : undefined;
+  // O multer recusa o arquivo grande em inglês: vale a mensagem padrão do envelope.
+  if (textoUnico === "File too large") return { codigo };
   // A mensagem "request validation failed" vem do ZodValidationPipe, em inglês.
   const mensagem =
     textoUnico === "request validation failed" ? undefined : mensagemUtil(textoUnico);

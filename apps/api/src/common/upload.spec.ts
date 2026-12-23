@@ -6,6 +6,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { FiltroGlobalDeExcecoes } from "./errors/filtro-global";
 import { UmArquivo } from "./upload";
 
 const NOME = "Medição elétrica ção.png";
@@ -24,6 +25,7 @@ describe("upload: o nome do arquivo em UTF-8", () => {
 
   beforeAll(async () => {
     app = (await Test.createTestingModule({ controllers: [Upload] }).compile()).createNestApplication();
+    app.useGlobalFilters(new FiltroGlobalDeExcecoes());
     await app.init();
   });
 
@@ -36,8 +38,9 @@ describe("upload: o nome do arquivo em UTF-8", () => {
     expect(r.body).toEqual({ nome: NOME, tamanho: 8 });
   });
 
-  it("o limite de tamanho continua valendo", async () => {
-    await request(app.getHttpServer()).post("/teste-upload").attach("arquivo", Buffer.alloc(2048), "grande.pdf").expect(413);
+  it("o limite de tamanho continua valendo, com a mensagem em português", async () => {
+    const r = await request(app.getHttpServer()).post("/teste-upload").attach("arquivo", Buffer.alloc(2048), "grande.pdf").expect(413);
+    expect(r.body).toMatchObject({ codigo: "ARQUIVO_GRANDE_DEMAIS", mensagem: "O arquivo é maior do que o limite permitido.", message: "O arquivo é maior do que o limite permitido." });
   });
 
   it("todo upload do API passa pelo helper: ninguém chama o FileInterceptor direto", () => {
