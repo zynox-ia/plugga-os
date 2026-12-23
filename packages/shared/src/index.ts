@@ -48,6 +48,7 @@ export * from "./relatorios-graficos.js";
 export * from "./relatorios-completo.js";
 export * from "./engenharia.js";
 export * from "./tarefas.js";
+export * from "./dashboard.js";
 export * from "./usinas.js";
 export * from "./protocolos.js";
 export * from "./obras.js";

@@ -995,6 +995,16 @@
     ]
   },
   {
+    "metodo": "GET",
+    "caminho": "/dashboard",
+    "controller": "DashboardController.obter",
+    "acesso": "authenticated",
+    "papeis": [],
+    "guards": [
+      "SessionAuthGuard"
+    ]
+  },
+  {
     "metodo": "DELETE",
     "caminho": "/email/brevo",
     "controller": "BrevoController.apagar",

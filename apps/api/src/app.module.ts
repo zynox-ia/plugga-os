@@ -14,6 +14,7 @@ import { FiltroGlobalDeExcecoes } from "./common/errors/filtro-global";
 import { validateEnvironment } from "./config/environment";
 import { ComprasModule } from "./compras/compras.module";
 import { CoreModule } from "./core/core.module";
+import { DashboardModule } from "./dashboard/dashboard.module";
 import { EngenhariaModule } from "./engenharia/engenharia.module";
 import { EstoqueModule } from "./estoque/estoque.module";
 import { FinanceiroModule } from "./financeiro/financeiro.module";
@@ -69,6 +70,7 @@ const monorepoRootEnvPath = path.resolve(__dirname, "../../../.env");
     TarefasModule,
     NotificacoesModule,
     CommercialModule,
+    DashboardModule,
     PipelinesModule,
     NegociosModule,
     LeadDocumentosModule,

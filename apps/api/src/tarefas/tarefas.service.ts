@@ -87,6 +87,12 @@ export class TarefasService {
     });
   }
 
+  /** Os números do dia para o Dashboard, com a mesma regra da lista (`periodo=hoje` inclui as atrasadas), sem carregar as linhas. */
+  async contarDoDia(departamento: DepartamentoComTarefas, principal: AuthPrincipal): Promise<{ atrasadas: number; concluidasHoje: number; totalDeHoje: number }> {
+    this.exigir(departamento, principal);
+    return this.repositorio.contarDoDia(departamento, this.agora());
+  }
+
   async opcoes(departamento: DepartamentoComTarefas, principal: AuthPrincipal): Promise<OpcoesDeTarefasResposta> {
     this.exigir(departamento, principal);
     return opcoesDeTarefasRespostaSchema.parse({ ...(await this.repositorio.opcoes(departamento)), podeCriar: mexeNoDepartamento(principal.acesso, departamento) });

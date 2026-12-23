@@ -96,6 +96,23 @@ export class PrismaTarefasRepository {
     });
   }
 
+  /** Atrasadas (sem concluir, passado o horário-limite) e o progresso de hoje, que junta as atrasadas às do dia. */
+  async contarDoDia(departamento: DepartamentoComTarefas, agora: Date): Promise<{ atrasadas: number; concluidasHoje: number; totalDeHoje: number }> {
+    return this.prisma.comContexto(async (tx) => {
+      const hoje = diaEmManaus(agora);
+      await this.gerar(tx, departamento, semanaDe(hoje).fim);
+      const viva = { canceladaEm: null, tarefa: { departamento } };
+      const dia = inicioDoDiaEmManaus(hoje);
+      const atrasada = { concluidaEm: null, prazoEm: { lt: agora } };
+      const [atrasadas, concluidasHoje, totalDeHoje] = await Promise.all([
+        tx.ocorrenciaDeTarefa.count({ where: { ...viva, ...atrasada } }),
+        tx.ocorrenciaDeTarefa.count({ where: { ...viva, dia, concluidaEm: { not: null } } }),
+        tx.ocorrenciaDeTarefa.count({ where: { ...viva, OR: [{ dia }, atrasada] } }),
+      ]);
+      return { atrasadas, concluidasHoje, totalDeHoje };
+    });
+  }
+
   async ocorrencia(departamento: DepartamentoComTarefas, id: string): Promise<{ linha: LinhaDaOcorrencia; pessoas: Nomes }> {
     return this.prisma.comContexto(async (tx) => {
       const linha = await tx.ocorrenciaDeTarefa.findFirst({ where: { id, tarefa: { departamento } }, include: INCLUDE_DA_OCORRENCIA });
