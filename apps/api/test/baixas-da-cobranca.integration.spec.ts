@@ -52,7 +52,7 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
   const papel = (quem: Quem) => papelNoFinanceiro(pessoas[quem].principal.acesso);
   const agir = (id: string, acao: Record<string, unknown>, quem: Quem = "gerente", agora = AGORA) =>
     como(quem, () => financeiro.executarAcao(id, acaoDoLancamentoSchema.parse(acao), pessoas[quem].principal, papel(quem), agora));
-  const ver = (id: string, quem: Quem = "gerente", agora = AGORA) => como(quem, () => financeiro.obter(id, papel(quem), AGORA));
+  const ver = (id: string, quem: Quem = "gerente") => como(quem, () => financeiro.obter(id, papel(quem), AGORA));
 
   let meses = 0;
   /** Uma cobrança enviada, como o dono do banco: a competência é nova a cada uma. */
