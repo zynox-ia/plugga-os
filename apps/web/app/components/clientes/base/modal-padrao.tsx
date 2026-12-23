@@ -20,6 +20,7 @@ export function ModalPadrao({
   rotulo,
   titulo,
   subtitulo,
+  noMobile,
   icone: Icone,
   larguraDoModal = 608,
   larguraNoMobile = 358,
@@ -38,6 +39,8 @@ export function ModalPadrao({
   rotulo?: string;
   titulo: string;
   subtitulo?: string;
+  /** Cabeçalho próprio do celular, quando o Figma o encurta; o nome acessível segue o do desktop. */
+  noMobile?: { titulo: string; subtitulo: string };
   icone: LucideIcon;
   larguraDoModal?: number;
   larguraNoMobile?: number;
@@ -68,8 +71,8 @@ export function ModalPadrao({
       <div className={`${estilos.cabecalho} ${grande ? estilos.cabecalhoGrande : ""}`}>
         <span className={estilos.icone} aria-hidden="true"><Icone size={grande ? 22 : 18} strokeWidth={1.3} absoluteStrokeWidth /></span>
         <div className={estilos.titulos}>
-          <h2 className={estilos.titulo}>{titulo}</h2>
-          {subtitulo ? <p className={estilos.subtitulo}>{subtitulo}</p> : null}
+          <h2 className={estilos.titulo}>{noMobile ? <><span className={estilos.soDesktop}>{titulo}</span><span className={estilos.soMobile}>{noMobile.titulo}</span></> : titulo}</h2>
+          {noMobile ? <><p className={`${estilos.subtitulo} ${estilos.soDesktop}`}>{subtitulo}</p><p className={`${estilos.subtitulo} ${estilos.soMobile}`}>{noMobile.subtitulo}</p></> : subtitulo ? <p className={estilos.subtitulo}>{subtitulo}</p> : null}
         </div>
         <FecharModal>{(fechar) => <button type="button" className={estilos.fechar} aria-label={rotuloDoFechar} onClick={fechar}>
           <X size={grande ? 18 : 16} strokeWidth={1.3} absoluteStrokeWidth aria-hidden="true" />

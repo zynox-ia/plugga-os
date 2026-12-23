@@ -345,6 +345,7 @@
 
 .alca { display: none; }
 .soDesktop { display: inline-flex; }
+.soMobile { display: none; }
 
 @media (max-width: 640px) {
   .dialogo:global(.modal) {
@@ -366,4 +367,5 @@
   .rodape { padding: 12px 16px 16px; }
   .rodapeCheio > .primario { flex: 1 1 auto; }
   .soDesktop { display: none; }
+  .soMobile { display: inline; }
 }
