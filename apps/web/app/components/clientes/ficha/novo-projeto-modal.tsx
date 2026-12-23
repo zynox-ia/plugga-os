@@ -1,6 +1,6 @@
 "use client";
 
-import { LEAD_DOCUMENT_MAX_BYTES, type DealDetail, type LeadSolarInstallationType, type LeadSolarRoofType } from "@plugga/shared";
+import { LEAD_DOCUMENT_MAX_BYTES, lerNumeroDigitado, type DealDetail, type LeadSolarInstallationType, type LeadSolarRoofType } from "@plugga/shared";
 import { Activity, ArrowRight, Banknote, Building2, CircleAlert, FileText, Hash, House, LayoutGrid, Plus, SolarPanel, Trash2, Upload, X, Zap } from "lucide-react";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
@@ -29,7 +29,7 @@ const OPCOES_TELHADO = (Object.keys(ROTULO_TELHADO_SOLAR) as LeadSolarRoofType[]
 function formatarInvestimento(texto: string): string {
   const limpo = texto.replace(/[R$\s]/g, "");
   if (!limpo) return "";
-  const numero = Number(limpo.includes(",") ? limpo.replace(/\./g, "").replace(",", ".") : limpo);
+  const numero = Number(lerNumeroDigitado(limpo));
   return Number.isFinite(numero) ? numero.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : texto;
 }
 

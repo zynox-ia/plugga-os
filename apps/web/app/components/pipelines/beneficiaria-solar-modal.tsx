@@ -1,6 +1,6 @@
 "use client";
 
-import type { LeadSolarProject } from "@plugga/shared";
+import { lerNumeroDigitado, type LeadSolarProject } from "@plugga/shared";
 import { Activity, Hash, Paperclip, PlugZap, Upload, UserRound } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { enviarDocumentoDoLead } from "../../lib/documentos-lead";
@@ -40,7 +40,7 @@ export function BeneficiariaSolarModal({ negocioId, aoAdicionar, aoFechar }: {
   }
   function vincular() {
     if (enviando) return;
-    const problema = aoAdicionar({ id: crypto.randomUUID(), code, averageConsumptionKwh: consumo, ...(titular.trim() ? { holder: titular } : {}), ...(conta ? { energyBillDocumentId: conta.id } : {}) });
+    const problema = aoAdicionar({ id: crypto.randomUUID(), code, averageConsumptionKwh: lerNumeroDigitado(consumo), ...(titular.trim() ? { holder: titular } : {}), ...(conta ? { energyBillDocumentId: conta.id } : {}) });
     if (problema) setErro(problema); else aoFechar();
   }
   return <>

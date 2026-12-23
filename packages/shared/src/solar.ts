@@ -76,6 +76,8 @@ export const leadSolarRoofTypeSchema = z.enum([
 ]);
 export type LeadSolarRoofType = z.infer<typeof leadSolarRoofTypeSchema>;
 
+// O contrato fala decimal com ponto. O que a pessoa digita passa antes, na tela, por `lerNumeroDigitado`:
+// aqui "1.500" continua um e meio, senão o gravado mudaria a cada leitura.
 function normalizarDecimalBr(valor: string) {
   const limpo = valor.trim().replace(/\s/g, "");
   return limpo.includes(",") ? limpo.replace(/\./g, "").replace(",", ".") : limpo;

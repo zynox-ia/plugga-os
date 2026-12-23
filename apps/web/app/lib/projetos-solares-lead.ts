@@ -1,6 +1,8 @@
 import {
   createLeadSolarProjectRequestSchema,
+  decimalParaCampo,
   leadSolarProjectResponseSchema,
+  lerNumeroDigitado,
   listLeadSolarProjectsResponseSchema,
   type CreateLeadSolarProjectRequest,
   type LeadSolarInstallationType,
@@ -55,28 +57,28 @@ export function rascunhoProjetoSolarVazio(): RascunhoProjetoSolar {
 export function projetoParaRascunho(projeto: LeadSolarProject): RascunhoProjetoSolar {
   return {
     installationType: projeto.installationType,
-    averageConsumptionKwh: projeto.averageConsumptionKwh,
+    averageConsumptionKwh: decimalParaCampo(projeto.averageConsumptionKwh),
     consumerUnit: projeto.consumerUnit,
     beneficiaryUcs: projeto.beneficiaryUcs.map((uc) => ({ ...uc })),
     energyBillDocumentIds: [...projeto.energyBillDocumentIds],
     roofType: projeto.roofType ?? "",
-    availableAreaM2: projeto.availableAreaM2 ?? "",
-    estimatedPowerKwp: projeto.estimatedPowerKwp ?? "",
-    estimatedInvestment: projeto.estimatedInvestment ?? "",
+    availableAreaM2: decimalParaCampo(projeto.availableAreaM2),
+    estimatedPowerKwp: decimalParaCampo(projeto.estimatedPowerKwp),
+    estimatedInvestment: decimalParaCampo(projeto.estimatedInvestment),
   };
 }
 
 function paraEnvio(rascunho: RascunhoProjetoSolar) {
   return {
     installationType: rascunho.installationType || undefined,
-    averageConsumptionKwh: rascunho.averageConsumptionKwh,
+    averageConsumptionKwh: lerNumeroDigitado(rascunho.averageConsumptionKwh),
     consumerUnit: rascunho.consumerUnit,
     beneficiaryUcs: rascunho.beneficiaryUcs.filter((uc) => uc.code.trim()),
     energyBillDocumentIds: rascunho.energyBillDocumentIds,
     roofType: rascunho.roofType,
-    availableAreaM2: rascunho.availableAreaM2,
-    estimatedPowerKwp: rascunho.estimatedPowerKwp,
-    estimatedInvestment: rascunho.estimatedInvestment,
+    availableAreaM2: lerNumeroDigitado(rascunho.availableAreaM2),
+    estimatedPowerKwp: lerNumeroDigitado(rascunho.estimatedPowerKwp),
+    estimatedInvestment: lerNumeroDigitado(rascunho.estimatedInvestment),
   };
 }
 
