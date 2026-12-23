@@ -1988,6 +1988,65 @@
     ]
   },
   {
+    "metodo": "POST",
+    "caminho": "/financeiro/categorias/importacao",
+    "controller": "CadastrosDoFinanceiroController.importarCategorias",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.pagar",
+      "tela:financeiro.receber",
+      "tela:financeiro.conciliacao",
+      "tela:financeiro.fiscal",
+      "departamento:financeiro:gerente"
+    ],
+    "acao": "criar financeiro.pagar financeiro.receber financeiro.conciliacao financeiro.fiscal",
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
+    "caminho": "/financeiro/categorias/importacao/conferencia",
+    "controller": "CadastrosDoFinanceiroController.conferirImportacao",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.pagar",
+      "tela:financeiro.receber",
+      "tela:financeiro.conciliacao",
+      "tela:financeiro.fiscal",
+      "departamento:financeiro:gerente"
+    ],
+    "acao": "criar financeiro.pagar financeiro.receber financeiro.conciliacao financeiro.fiscal",
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "GET",
+    "caminho": "/financeiro/categorias/importacao/modelo",
+    "controller": "CadastrosDoFinanceiroController.modeloDaImportacao",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.pagar",
+      "tela:financeiro.receber",
+      "tela:financeiro.conciliacao",
+      "tela:financeiro.fiscal",
+      "departamento:financeiro:gerente"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
     "metodo": "GET",
     "caminho": "/financeiro/centro-de-custo",
     "controller": "CentroDeCustoController.listar",
@@ -2361,6 +2420,26 @@
       "departamento:financeiro:membro"
     ],
     "acao": "editar financeiro.conciliacao",
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
+    "metodo": "PUT",
+    "caminho": "/financeiro/grupos",
+    "controller": "CadastrosDoFinanceiroController.salvarGrupos",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:financeiro.pagar",
+      "tela:financeiro.receber",
+      "tela:financeiro.conciliacao",
+      "tela:financeiro.fiscal",
+      "departamento:financeiro:gerente"
+    ],
+    "acao": "editar financeiro.pagar financeiro.receber financeiro.conciliacao financeiro.fiscal",
     "guards": [
       "SessionAuthGuard",
       "AcessoGuard",
