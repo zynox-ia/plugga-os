@@ -35,7 +35,7 @@ export function CardsDosRelatorios({ cards, total, pagina, paginas, tamanho, sel
               {selecionando ? <span className={estilos.marca}><CaixaDeMarcar marcada={marcado} rotulo={`Selecionar o relatório ${c.nome}`} aoMudar={() => aoAlternar(c.id)} /></span> : null}
               {c.erro
                 ? <div className={estilos.erro} role="alert"><CircleAlert size={20} {...ICONE} /><span>{c.erro}</span></div>
-                : <MiniaturaDoCard miniatura={c.miniatura} />}
+                : <MiniaturaDoCard miniatura={c.miniatura} relatorioId={c.id} />}
             </div>
             <div className={estilos.conteudo}>
               <div className={estilos.nome}>

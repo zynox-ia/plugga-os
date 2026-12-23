@@ -1,5 +1,4 @@
 import { ChartNoAxesColumn } from "lucide-react";
-import { useId } from "react";
 
 import {
   alturasDasSemanas, arcoDoAnel, caminhoSuave, indicesDosRotulos, larguraDosLados, percentuaisDoAnel, pontosDaLinha, preenchimentoDasFaixas, ROTULO_DA_FAIXA, rotuloDoPonto, segmentosDoAnel,
@@ -91,8 +90,7 @@ function Faixas({ m }: { m: Extract<Miniatura, { tipo: "faixas" }> }) {
   </div>;
 }
 
-function Meses({ m }: { m: Extract<Miniatura, { tipo: "meses" }> }) {
-  const id = useId();
+function Meses({ m, relatorioId }: { m: Extract<Miniatura, { tipo: "meses" }>; relatorioId: string }) {
   const pontos = pontosDaLinha(m.pontos);
   const rotulados = new Set(indicesDosRotulos(pontos.length));
   const entradas = pontos.map((p) => ({ x: p.x, y: p.entradas }));
@@ -101,8 +99,8 @@ function Meses({ m }: { m: Extract<Miniatura, { tipo: "meses" }> }) {
   const ultimo = entradas[entradas.length - 1]!;
   return <div className={`${estilos.quadro} ${estilos.meses}`} data-grafico="meses" role="img" aria-label={resumoDeAcessibilidade(m)}>
     <svg viewBox="0 0 314 104" width="100%" height="104" fill="none" aria-hidden="true">
-      <defs><linearGradient id={`${id}-area`} x1="0" y1="12" x2="0" y2="84" gradientUnits="userSpaceOnUse"><stop stopColor="#00af88" stopOpacity="0.3" /><stop offset="1" stopColor="#00af88" stopOpacity="0" /></linearGradient></defs>
-      <path d={`${caminhoDasEntradas}L${ultimo.x} 84L${entradas[0]!.x} 84Z`} fill={`url(#${id}-area)`} />
+      <defs><linearGradient id={`${relatorioId}-area`} x1="0" y1="12" x2="0" y2="84" gradientUnits="userSpaceOnUse"><stop stopColor="#00af88" stopOpacity="0.3" /><stop offset="1" stopColor="#00af88" stopOpacity="0" /></linearGradient></defs>
+      <path d={`${caminhoDasEntradas}L${ultimo.x} 84L${entradas[0]!.x} 84Z`} fill={`url(#${relatorioId}-area)`} />
       <path d={caminhoSuave(saidas)} stroke="#5e9f9e" strokeWidth={2} strokeLinecap="round" strokeDasharray="3 5" />
       <path d={caminhoDasEntradas} stroke="#007c5f" strokeWidth={2.5} strokeLinecap="round" />
       <circle cx={ultimo.x} cy={ultimo.y} r={3.75} fill="#ffffff" stroke="#007c5f" strokeWidth={2.5} />
@@ -128,15 +126,19 @@ function resumoDeAcessibilidade(m: Miniatura): string {
   }
 }
 
-/** O gráfico da capa do card (Figma 07A), pela forma que a API mandou. Sem dados, o estado vazio. */
-export function MiniaturaDoCard({ miniatura }: { miniatura: Miniatura }) {
+/**
+ * O gráfico da capa do card (Figma 07A), pela forma que a API mandou. Sem dados, o estado vazio.
+ * O id do gradiente vem do relatório, e não do `useId`: este depende da posição na árvore do React e, ao recarregar, saía diferente
+ * no servidor e no navegador (erro de hidratação).
+ */
+export function MiniaturaDoCard({ miniatura, relatorioId }: { miniatura: Miniatura; relatorioId: string }) {
   switch (miniatura.tipo) {
     case "barras": return <Barras m={miniatura} />;
     case "anel": return <Anel m={miniatura} />;
     case "ranking": return <Ranking m={miniatura} />;
     case "semanas": return <Semanas m={miniatura} />;
     case "faixas": return <Faixas m={miniatura} />;
-    case "meses": return <Meses m={miniatura} />;
+    case "meses": return <Meses m={miniatura} relatorioId={relatorioId} />;
     case "vazia": return <Vazia />;
   }
 }

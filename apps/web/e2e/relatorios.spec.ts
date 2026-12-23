@@ -131,6 +131,8 @@ test("cada modelo desenha o gráfico dele no card, com dados reais, e não o est
     await expect(c.locator('[data-grafico="vazia"]')).toHaveCount(0);
     await expectar(c).toContainText(modelo.titulo);
     await expect(c.getByRole("img").first()).toHaveAccessibleName(/\S/);
+    // O id do gradiente vem do relatório: o do `useId` dependia da posição na árvore e saía diferente no servidor e no navegador.
+    if (modelo.grafico === "meses") await expect(c.locator("linearGradient")).toHaveAttribute("id", `${ids[modelo.modelo]}-area`);
   };
   for (const m of MODELOS.slice(2)) await verificar(m);
   await page.getByRole("button", { name: "Próxima página" }).click();
