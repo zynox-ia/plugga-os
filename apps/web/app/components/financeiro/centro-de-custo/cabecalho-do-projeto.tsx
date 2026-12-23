@@ -35,34 +35,29 @@ export function CabecalhoDoProjeto({ projeto, titulo, aoNovoLancamento, menu, co
   containerDoMenu: HTMLElement | null;
 }) {
   const fechar = <FecharModal>{(f) => <button type="button" className={estilos.iconeDoBotao} aria-label="Fechar" onClick={f}><X size={20} {...ICONE} /></button>}</FecharModal>;
-  if (!projeto) {
-    return <header className={`${estilos.cabecalho} ${estilos.semDados}`}>
-      <div className={estilos.linha}>
-        <div className={estilos.nome}><h2>{titulo}</h2></div>
-        <div className={estilos.acoes}>{fechar}</div>
-      </div>
-    </header>;
-  }
-  const Icone = iconeDoTipoDoProjeto(projeto.tipo);
-  const desde = textoDoInicio(projeto.inicio);
-  return <header className={estilos.cabecalho}>
+  const Icone = projeto ? iconeDoTipoDoProjeto(projeto.tipo) : null;
+  const desde = projeto ? textoDoInicio(projeto.inicio) : null;
+  // Um topo só, com os mesmos lugares antes e depois da leitura: o "Fechar" continua sendo o mesmo botão e guarda o foco.
+  return <header className={projeto ? estilos.cabecalho : `${estilos.cabecalho} ${estilos.semDados}`}>
     <div className={estilos.linha}>
-      <span className={estilos.icone} aria-hidden="true"><Icone size={22} {...ICONE} /></span>
+      {Icone ? <span className={estilos.icone} aria-hidden="true"><Icone size={22} {...ICONE} /></span> : null}
       <div className={estilos.nome}>
-        <span className={estilos.tipoDoCelular}>{projeto.tipo}</span>
-        <h2 title={projeto.nome}>{projeto.nome}</h2>
-        <div className={estilos.dados}>
-          <span className={estilos.tipoDeDesktop}><Icone size={14} {...ICONE} />{projeto.tipo}</span>
-          <span><Building2 size={14} {...ICONE} />{EMPRESA[projeto.empresa]}</span>
-          {projeto.responsavel ? <span title="Responsável"><User size={14} {...ICONE} />{projeto.responsavel.nome}</span> : null}
-          {desde ? <span className={estilos.desde}><Calendar size={14} {...ICONE} />{desde}</span> : null}
-          <span className={estilos.situacao}><i aria-hidden="true" />{rotulosDaSituacaoDoProjeto[projeto.situacao]}</span>
-        </div>
+        {projeto && Icone ? <>
+          <span className={estilos.tipoDoCelular}>{projeto.tipo}</span>
+          <h2 title={projeto.nome}>{projeto.nome}</h2>
+          <div className={estilos.dados}>
+            <span className={estilos.tipoDeDesktop}><Icone size={14} {...ICONE} />{projeto.tipo}</span>
+            <span><Building2 size={14} {...ICONE} />{EMPRESA[projeto.empresa]}</span>
+            {projeto.responsavel ? <span title="Responsável"><User size={14} {...ICONE} />{projeto.responsavel.nome}</span> : null}
+            {desde ? <span className={estilos.desde}><Calendar size={14} {...ICONE} />{desde}</span> : null}
+            <span className={estilos.situacao}><i aria-hidden="true" />{rotulosDaSituacaoDoProjeto[projeto.situacao]}</span>
+          </div>
+        </> : <h2>{titulo}</h2>}
       </div>
       <div className={estilos.acoes}>
-        {aoNovoLancamento ? <button type="button" className={estilos.novo} aria-label="Novo lançamento" onClick={aoNovoLancamento}><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /><span className={estilos.rotuloDoNovo}>Novo lançamento</span></button> : null}
+        {projeto && aoNovoLancamento ? <button type="button" className={estilos.novo} aria-label="Novo lançamento" onClick={aoNovoLancamento}><Plus size={16} strokeWidth={1.4} absoluteStrokeWidth aria-hidden="true" /><span className={estilos.rotuloDoNovo}>Novo lançamento</span></button> : null}
         <div className={estilos.icones}>
-          {menu.length ? <MenuDeAcoes rotulo="Ações do projeto" itens={menu} container={containerDoMenu}
+          {projeto && menu.length ? <MenuDeAcoes rotulo="Ações do projeto" itens={menu} container={containerDoMenu}
             gatilho={<button type="button" className={estilos.iconeDoBotao} aria-label="Mais ações do projeto" aria-haspopup="menu"><Ellipsis size={20} {...ICONE} /></button>} /> : null}
           {fechar}
         </div>
