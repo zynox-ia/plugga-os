@@ -805,6 +805,11 @@ export class PrismaNegociosRepository extends NegociosRepository {
       return null;
     }
     if (negocio.clientId) {
+      // Pediram um cadastro novo ou outro cliente num negócio já ligado: responder sucesso esconderia que o pedido foi ignorado.
+      if (resolution && (resolution.type === "create" || resolution.clientId !== negocio.clientId)) {
+        const ligado = await tx.client.findUnique({ where: { id: negocio.clientId }, select: { name: true } });
+        throw new EstadoInvalido(`Este negócio já está ligado ${ligado ? `ao cliente ${ligado.name}` : "a um cliente"}. Atualize a tela.`);
+      }
       const cliente = await this.clienteVisivel(tx, negocio.clientId, acesso);
       return { id: cliente.id, name: cliente.name, created: false };
     }
