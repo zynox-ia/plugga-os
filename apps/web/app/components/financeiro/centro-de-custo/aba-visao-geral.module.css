@@ -82,9 +82,11 @@
   .resumo, .abertas { flex-direction: column; }
   .orcamento { flex: none; padding: 18px 16px; }
   .anel, .anel svg { flex-basis: 112px; }
-  .topo { flex-wrap: nowrap; align-items: flex-start; gap: 8px; }
+  /* Quando os dois valores não cabem lado a lado, o previsto desce. */
+  .topo { align-items: flex-start; }
   .previsto { align-items: flex-end; padding-bottom: 0; }
-  .hoje strong { font-size: 32px; }
+  /* Em 360 um valor de seis dígitos não cabe em 32 px: encolhe junto com a tela. */
+  .hoje strong { font-size: clamp(24px, calc(10.5vw - 10px), 32px); }
   .valores { font-size: 12px; }
   .lista { width: 100%; }
 }
