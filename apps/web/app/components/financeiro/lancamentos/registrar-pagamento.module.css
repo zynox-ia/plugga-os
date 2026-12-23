@@ -34,6 +34,7 @@
   .soDesktop { display: none; }
   .soCelular { display: inline; }
   .conta { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .contaTexto { max-width: 100%; }
   .dataEForma { grid-template-columns: 1fr; gap: 16px; }
   .contas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
