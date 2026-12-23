@@ -32,6 +32,7 @@ import {
   cruzarComANota,
   diferencasDosCampos,
   etapaImpedeBaixaDaNota,
+  porQueANotaNaoSai,
   mensagemDoNumeroRepetido,
   motivosDeCancelamentoDistintos,
   nomeDoArquivoDaNotaNoZip,
@@ -379,7 +380,7 @@ export class PrismaNotasFiscaisRepository {
       if (atual.lancamento_id && trocouVinculo) {
         anterior = await this.lancamento(tx, atual.lancamento_id);
         if (anterior && etapaImpedeBaixaDaNota(anterior.etapa)) {
-          throw new EstadoInvalido(`${codigoDoLancamento(anterior.tipo, anterior.numero)} já passou da etapa da NF: a nota não pode sair dele.`);
+          throw new EstadoInvalido(`${codigoDoLancamento(anterior.tipo, anterior.numero)} ${porQueANotaNaoSai(anterior.tipo)}: a nota não pode sair dele.`);
         }
       }
       let novo: LinhaDoLancamento | null = null;
@@ -566,7 +567,7 @@ export class PrismaNotasFiscaisRepository {
         if (l) {
           codigo = codigoDoLancamento(l.tipo, l.numero);
           if (etapaImpedeBaixaDaNota(l.etapa)) {
-            throw new EstadoInvalido(`${codigo} já passou da etapa da NF (boleto, envio ou recebimento): a nota não pode ser ${como === "cancelada" ? "cancelada" : "excluída"}.`);
+            throw new EstadoInvalido(`${codigo} ${porQueANotaNaoSai(l.tipo)}: a nota não pode ser ${como === "cancelada" ? "cancelada" : "excluída"}.`);
           }
         }
       }
@@ -726,6 +727,8 @@ export class PrismaNotasFiscaisRepository {
         ? { nome: l.arquivo_nome, formato: l.arquivo_tipo === "application/pdf" ? "pdf" : "xml", tamanho: l.arquivo_tamanho }
         : null;
       const viva = l.estado === "viva";
+      // A tela não oferece o que `encerrar` vai recusar.
+      const podeSair = papel.gerencia && viva && !(lanc && etapaImpedeBaixaDaNota(lanc.etapa));
       return {
         id: l.id, tipo: l.tipo, empresa: l.company_id, modelo: l.modelo, numero: l.numero, serie: l.serie, chaveDeAcesso: l.chave_acesso,
         emitidaEm: diaEmManaus(l.emitida_em), valor: l.valor, contraparte,
@@ -734,7 +737,7 @@ export class PrismaNotasFiscaisRepository {
         estado: viva ? "viva" : "cancelada",
         registrada: { em: l.registrada_em.toISOString(), por: pessoa(l.registrada_por_id, l.registrada_por_nome) },
         cancelada: l.cancelada_em && l.cancelamento_motivo ? { em: l.cancelada_em.toISOString(), por: pessoa(l.cancelada_por_id, l.cancelada_por_nome), motivo: l.cancelamento_motivo } : null,
-        pode: { corrigir: papel.gerencia && viva, cancelar: papel.gerencia && viva, excluir: papel.gerencia && viva },
+        pode: { corrigir: papel.gerencia && viva, cancelar: podeSair, excluir: podeSair },
       };
     });
   }

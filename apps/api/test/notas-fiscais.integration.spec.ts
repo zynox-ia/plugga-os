@@ -690,7 +690,17 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
       const id = await registrar(entrada({ lancamentoId: l.id }));
       await expect(cancelar(id)).rejects.toThrow("já passou da etapa da NF");
       await expect(excluir(id)).rejects.toThrow("já passou da etapa da NF");
+      // A tela não oferece o que o servidor vai recusar; corrigir continua.
+      expect((await ver(id)).pode).toEqual({ corrigir: true, cancelar: false, excluir: false });
     }
+    // Na conta a pagar não há boleto nem envio: a mensagem fala do pagamento.
+    const paga = await lancamento("saida");
+    const dia = new Date("2025-06-16T04:00:00Z");
+    await root.lancamento.update({ where: { id: paga.id }, data: { etapa: "conciliada", aprovadoEm: AGORA, forma: "pix", pagoEm: dia, pagamentoRegistradoEm: AGORA, conciliadoEm: AGORA } });
+    const daPaga = await registrar(saida({ lancamentoId: paga.id }));
+    await expect(cancelar(daPaga)).rejects.toThrow(`CP-${String(paga.numero).padStart(4, "0")} já foi paga e conciliada com o extrato: a nota não pode ser cancelada.`);
+    await expect(excluir(daPaga)).rejects.toThrow("já foi paga e conciliada com o extrato: a nota não pode ser excluída.");
+    expect((await ver(daPaga)).pode).toEqual({ corrigir: true, cancelar: false, excluir: false });
     const emitida = await lancamento("entrada", { etapa: "nf_emitida" });
     await expect(cancelar(await registrar(entrada({ lancamentoId: emitida.id })))).resolves.toBeUndefined();
   });

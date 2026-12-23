@@ -172,6 +172,10 @@ export function diferencasDosCampos(
  */
 export const etapaImpedeBaixaDaNota = (etapa: string): boolean => ["boleto_gerado", "enviada", "recebida", "conciliada"].includes(etapa);
 
+/** Por que a nota não sai do lançamento, na língua de cada lado: na conta a pagar não há boleto nem envio. */
+export const porQueANotaNaoSai = (tipo: TipoDeLancamento): string =>
+  tipo === "saida" ? "já foi paga e conciliada com o extrato" : "já passou da etapa da NF (boleto, envio ou recebimento)";
+
 export const ROTULO_DA_EMPRESA: Record<CompanyKey, string> = { plugga: "Plugga", waze: "Waze Energia" };
 const diaLegivel = (dia: string) => dia.split("-").reverse().join("/");
 

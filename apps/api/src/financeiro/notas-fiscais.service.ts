@@ -270,7 +270,7 @@ export function rollbackConfirmado(erro: unknown): boolean {
 function traduzir(erro: unknown): unknown {
   // O que o gatilho da cobrança recusa sob a trava (a cobrança mudou no meio do caminho).
   if (erro instanceof Prisma.PrismaClientKnownRequestError && erro.code === "P2010" && (erro.meta as { code?: string } | undefined)?.code === "23514") {
-    if (/sustenta a cobran/.test(erro.message)) return new EstadoInvalido("A cobrança já passou da etapa da NF (boleto, envio ou recebimento): a nota não sai dela.");
+    if (/sustenta a cobran/.test(erro.message)) return new EstadoInvalido("O lançamento já passou da etapa da NF: a nota não sai dele.");
     if (/cancelado não recebe nota/.test(erro.message)) return new EstadoInvalido("O lançamento foi cancelado: não recebe nota.");
   }
   if (erro instanceof Prisma.PrismaClientKnownRequestError && (erro.code === "P2002" || (erro.code === "P2010" && (erro.meta as { code?: string } | undefined)?.code === "23505"))) {
