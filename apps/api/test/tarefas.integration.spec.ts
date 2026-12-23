@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 import { criarTarefaDoFinanceiroSchema, criarTarefaSchema, listarTarefasQuerySchema, type Acesso } from "@plugga/shared";
 import { Prisma, PrismaClient } from "@prisma/client";
@@ -388,5 +388,31 @@ describe.skipIf(!HABILITADO)("tarefas: ocorrências no Postgres", { timeout: PRA
     expect(depois.totalDeHoje).toBe(antes.totalDeHoje - 2);
     expect(depois.atrasadas).toBe(antes.atrasadas + 1);
     expect(depois.concluidasHoje).toBe(antes.concluidasHoje + 1);
+  });
+
+  // Por volume, sem medir tempo: a permissão por departamento avaliada por linha seria uma execução por registro.
+  it("ler muitas tarefas não executa a permissão do departamento uma vez por linha", async () => {
+    const VOLUME = 200;
+    const ids = Array.from({ length: VOLUME }, () => randomUUID());
+    const eng = pessoas.get("eng")!.id;
+    await root.tarefa.createMany({ data: ids.map((id) => ({
+      id, departamento: "engenharia-obras", titulo: `${marca} volume`, empresa: "waze" as const, responsavelId: eng, tipo: "unica" as const,
+      dia: AGORA, horarioLimite: "12:00", exigeEvidencia: false, exigeResultado: true, criadoPorId: eng,
+    })) });
+    await root.ocorrenciaDeTarefa.createMany({ data: ids.map((tarefaId) => ({ tarefaId, dia: AGORA, prazoEm: AGORA })) });
+    const funcoes = ["no_departamento(text)", "departamentos_da_pessoa()", "plataforma()"];
+    // track_functions só o superusuário liga; vale para esta transação.
+    await root.$transaction(async (t) => {
+      await t.$executeRawUnsafe("SET LOCAL track_functions = 'all'");
+      await t.$executeRawUnsafe(`SET LOCAL ROLE "${login}"`);
+      await t.$executeRaw`SELECT set_config('plugga.session_hash', ${pessoas.get("eng")!.hash}, true)`;
+      const executadas = async () => (await t.$queryRaw<{ total: number }[]>`SELECT coalesce(sum(pg_stat_get_xact_function_calls(to_regprocedure('plugga_security.' || f))), 0)::int AS total FROM unnest(${funcoes}::text[]) f`)[0]!.total;
+      const antes = await executadas();
+      expect(await t.tarefa.findMany({ where: { id: { in: ids } } })).toHaveLength(VOLUME);
+      expect(await t.ocorrenciaDeTarefa.count({ where: { tarefaId: { in: ids } } })).toBe(VOLUME);
+      const total = (await executadas()) - antes;
+      expect(total).toBeGreaterThan(0);
+      expect(total).toBeLessThan(20);
+    }, { timeout: PRAZO });
   });
 });
