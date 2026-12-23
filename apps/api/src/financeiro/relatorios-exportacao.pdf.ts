@@ -2,7 +2,10 @@ import path from "node:path";
 
 import { Injectable } from "@nestjs/common";
 import {
+  distribuirNosDoFluxo,
   centavosDoDecimal,
+  nomeDaFatia,
+  percentualDaFatia,
   rotulosDosAgrupamentosDoRelatorio,
   type AgrupamentoDoRelatorio,
   type FluxoDoRelatorio,
@@ -69,7 +72,7 @@ function periodoLongo(de: string, ate: string): string {
 }
 
 /** "27.7" -> "27,7%"; "52.0" -> "52%". */
-const pct = (p: string): string => (p.endsWith(".0") ? `${p.slice(0, -2)}%` : `${p.replace(".", ",")}%`);
+const pct = percentualDaFatia;
 /** "27.7" -> "27,70" (reais de cada 100). */
 const reaisDeCada100 = (p: string): string => reais(String(Math.abs(Number(p)).toFixed(2)));
 
@@ -171,7 +174,6 @@ function desenharFluxo(c: Ctx, f: FluxoDoRelatorio, x: number, y: number, w: num
     if (parte.especie === "falta") return VENCIDO;
     return (lado === "origem" ? VERDES : AZUIS)[Math.min(i, 4)] ?? VERDES[4]!;
   };
-  const altura = (parte: ParteDoFluxo): number => Math.max(3, valor(parte.total) * escala);
   const fita = (xa: number, ya: number, xb: number, yb: number, ha: number, hb: number, corDaFita: string) => {
     const meio = (xa + xb) / 2;
     c.doc.save().fillOpacity(0.32);
@@ -180,28 +182,21 @@ function desenharFluxo(c: Ctx, f: FluxoDoRelatorio, x: number, y: number, w: num
   };
   const colunas: { partes: readonly ParteDoFluxo[]; lado: "origem" | "destino" }[] = [{ partes: f.origens, lado: "origem" }, { partes: f.destinos, lado: "destino" }];
   for (const { partes, lado } of colunas) {
-    const alturaTotal = partes.reduce((soma, p) => soma + altura(p), 0) + lacuna * (partes.length - 1);
-    let yAtual = y + (h - alturaTotal) / 2;
+    // Cada nó numa faixa que cabe o rótulo (nome e valor, 22 pt), com o rótulo no centro do nó.
+    const faixas = distribuirNosDoFluxo(partes.map((p) => valor(p.total)), h, lacuna, partes.map(() => 22), escala);
     let yDoMeio = topoDoMeio;
     const rotulos: { yc: number; parte: ParteDoFluxo }[] = [];
     partes.forEach((parte, i) => {
-      const hn = altura(parte);
+      const hn = Math.max(3, faixas[i]!.altura);
+      const yAtual = y + faixas[i]!.centro - hn / 2;
       const corDoNo = cor(parte, i, lado);
       const hm = Math.max(3, valor(parte.total) * escala);
       if (lado === "origem") fita(xL + barra, yAtual, xC, yDoMeio, hn, hm, corDoNo);
       else fita(xC + barra, yDoMeio, xR, yAtual, hm, hn, corDoNo);
       c.doc.rect(lado === "origem" ? xL : xR, yAtual, barra, hn).fill(corDoNo);
-      rotulos.push({ yc: yAtual + hn / 2, parte });
-      yAtual += hn + lacuna;
+      rotulos.push({ yc: y + faixas[i]!.centro, parte });
       yDoMeio += hm;
     });
-    // Os rótulos não se tocam: do alto para baixo, cada um a pelo menos 22 pt do anterior, e de volta se passarem do fim.
-    const passo = 22;
-    for (let i = 1; i < rotulos.length; i += 1) if (rotulos[i]!.yc < rotulos[i - 1]!.yc + passo) rotulos[i]!.yc = rotulos[i - 1]!.yc + passo;
-    const limite = y + h - 10;
-    for (let i = rotulos.length - 1; i >= 0; i -= 1) {
-      if (rotulos[i]!.yc > limite - (rotulos.length - 1 - i) * passo) rotulos[i]!.yc = limite - (rotulos.length - 1 - i) * passo;
-    }
     for (const { yc, parte } of rotulos) {
       const alinhar = lado === "origem" ? "right" : "left";
       const xTexto = lado === "origem" ? x : xR + barra + 8;
@@ -390,7 +385,7 @@ function desenharResumo(c: Ctx, p: PaginaDoResumo, rodape: string, numero: numbe
     t(c, "Para onde foi", M + largura - 200, yConteudo, 200, { tamanho: 9.5, fonte: "medium", alinhar: "right" });
     desenharFluxo(c, p.fluxo, M, yConteudo + 24, largura, fim - yConteudo - 30, emPe ? 118 : 170);
   } else {
-    t(c, "Por categoria", M, yConteudo, 300, { tamanho: 9.5, fonte: "medium" });
+    t(c, `Por ${nomeDaFatia(p.agrupamento)}`, M, yConteudo, 300, { tamanho: 9.5, fonte: "medium" });
     desenharListaDePartes(c, p.partes, M, yConteudo + 26, largura, fim - yConteudo - 30, p.entradas !== null ? VERDES : AZUIS);
   }
 }

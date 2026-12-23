@@ -61,7 +61,17 @@ export function unidadeDasPartes(resultado: Pick<ResultadoDoRelatorio, "modelo" 
   return resultado.modelo === "impostos" && resultado.agrupamento === "categorias" ? "categoria" : "grupo";
 }
 
+/** O que a lista de fatias de um lado nomeia ("Por fornecedor"): o agrupamento; por período e por faixa de atraso, as fatias são categorias. */
+export function nomeDaFatia(agrupamento: ResultadoDoRelatorio["agrupamento"]): "categoria" | "fornecedor" | "cliente" | "projeto" {
+  return agrupamento === "fornecedor" || agrupamento === "cliente" || agrupamento === "projeto" ? agrupamento : "categoria";
+}
+
 const SEM = "sem";
+
+/** O percentual do contrato ("98.0", "0.6") como a tela e o PDF o escrevem: "98%", "0,6%". */
+export function percentualDaFatia(percentual: string): string {
+  return `${percentual.endsWith(".0") ? percentual.slice(0, -2) : percentual.replace(".", ",")}%`;
+}
 
 /** Do maior total para o menor, o nome no empate, e o "Sem X" por último (a mesma ordem do motor). */
 function porTotal(a: { chave: string; nome: string; centavos: bigint }, b: { chave: string; nome: string; centavos: bigint }): number {
@@ -230,4 +240,35 @@ export function miniaturaDoResultado(resultado: ResultadoDoRelatorio): Miniatura
       return { modelo: "abertas", faixas: faixasDeAtraso.map((faixa) => ({ faixa, aReceber: totalDoGrupo(resultado.entradas, faixa), aPagar: totalDoGrupo(resultado.saidas, faixa) })) };
     }
   }
+}
+
+/**
+ * Um lado do fluxo "de onde veio, para onde foi" (a tela e o PDF): cada nó fica numa faixa do tamanho da sua altura ou do seu rótulo,
+ * o que for maior, e o rótulo vai no `centro` dela, o mesmo do nó. Assim os rótulos não se tocam nem saem do lado da faixa deles,
+ * por menor que a fatia seja. Quando os rótulos pedem lugar, a escala das barras encolhe (nunca passa de `escalaMaxima`).
+ */
+export function distribuirNosDoFluxo(valores: readonly number[], altura: number, espaco: number, minimos: readonly number[], escalaMaxima = Infinity): { centro: number; altura: number }[] {
+  const util = Math.max(0, altura - espaco * Math.max(0, valores.length - 1));
+  const soma = valores.reduce((total, v) => total + v, 0);
+  const somaDosMinimos = minimos.reduce((total, m) => total + m, 0);
+  // Sem lugar nem para os rótulos, todos encolhem por igual: ainda assim nenhum passa do outro.
+  const aperto = somaDosMinimos > util ? util / somaDosMinimos : 1;
+  const pisos = valores.map((_, i) => (minimos[i] ?? 0) * aperto);
+  let escala = soma > 0 ? Math.min(util / soma, escalaMaxima) : 0;
+  // Quem fica no piso sai da conta, e o resto da altura se reparte entre os demais, até nada mudar.
+  for (let volta = 0; volta < valores.length; volta += 1) {
+    let livre = util;
+    let valorLivre = 0;
+    valores.forEach((v, i) => { if (v * escala <= pisos[i]!) livre -= pisos[i]!; else valorLivre += v; });
+    const nova = valorLivre > 0 ? Math.min(escala, Math.max(0, livre) / valorLivre) : escala;
+    if (nova === escala) break;
+    escala = nova;
+  }
+  const faixas = valores.map((v, i) => Math.max(v * escala, pisos[i]!));
+  let y = (altura - faixas.reduce((total, f) => total + f, 0) - espaco * Math.max(0, valores.length - 1)) / 2;
+  return faixas.map((faixa, i) => {
+    const centro = y + faixa / 2;
+    y += faixa + espaco;
+    return { centro, altura: valores[i]! * escala };
+  });
 }

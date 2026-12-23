@@ -8,6 +8,7 @@ import {
   arcosDoMeioCirculo,
   colunasDaSerie,
   distribuirPercentuais,
+  apoioDoNo,
   fluxoDoContrato,
   folhaDepoisDaTecla,
   fraseDaMargem,
@@ -145,6 +146,23 @@ test("geometria do fluxo: alturas ocupam o quadro, fitas casam com as barras", (
   assert.equal(vazio.fitas.length, 0);
 });
 
+test("fluxo com muitas fatias pequenas: cada rótulo fica no centro da barra dele, sem tocar o de cima", () => {
+  const no = (chave: string, valor: number) => ({ chave, rotulo: chave, valor, base: 100_000, tom: "saida" as const, percentual: "1.0" });
+  const destinos = [no("a", 97_900), no("b", 800), no("c", 600), no("d", 400), no("e", 200), no("f", 100)];
+  const rotulo = 37;
+  const g = geometriaDoFluxo({ origens: [no("x", 100_000)], destinos, entradas: 100_000, saidas: 100_000, total: 100_000 }, { minimosEsquerdos: [rotulo], minimosDireitos: destinos.map(() => rotulo) });
+  const centros = g.destinos.map((b) => b.y + b.altura / 2);
+  centros.forEach((c, i) => {
+    assert.ok(c - rotulo / 2 >= -0.01 && c + rotulo / 2 <= 330.01, `o rótulo ${i} fica dentro do quadro`);
+    if (i > 0) assert.ok(c - rotulo / 2 >= centros[i - 1]! + rotulo / 2 + 11.99, `o rótulo ${i} não toca o anterior`);
+  });
+  assert.ok(g.destinos.every((b) => b.altura >= 3), "a menor fatia ainda se vê");
+  assert.ok(g.destinos[0]!.altura > 80, "a fatia grande continua a maior");
+  // Sem fatia pequena, nada muda: as barras ocupam o quadro.
+  const folgado = geometriaDoFluxo({ origens: [no("x", 100_000)], destinos: [no("a", 50_000), no("b", 50_000)], entradas: 100_000, saidas: 100_000, total: 100_000 }, { minimosDireitos: [rotulo, rotulo] });
+  assert.deepEqual(folgado.destinos.map((b) => [b.y, b.altura]), [[0, 159], [171, 159]]);
+});
+
 test("meio círculo: um arco por valor positivo", () => {
   const arcos = arcosDoMeioCirculo([44, 27, 0, 12], 150, 106);
   assert.deepEqual(arcos.map((a) => a.indice), [0, 1, 3]);
@@ -199,4 +217,12 @@ test("período do cabeçalho: mês inteiro, meses diferentes, virada de ano e um
   assert.equal(periodoCurto("2025-12-15", "2026-01-14"), "15 dez 2025 a 14 jan 2026");
   assert.equal(periodoDoCabecalho("2025-12-15", "2026-01-14").ano, "");
   assert.equal(periodoCurto("2026-12-05", "2026-12-05"), "5 dez 2026");
+});
+
+test("fluxo: o percentual dos dois lados sai como no PDF, com uma casa só quando há fração", () => {
+  const lado = () => ladoContrato([grupoContrato("A", 4900), grupoContrato("B", 30), grupoContrato("C", 70)]);
+  const fluxo = fluxoDoContrato(fluxoDoResultado(resultadoContrato("categorias", lado(), lado())))!;
+  const percentuais = (nos: typeof fluxo.origens) => nos.map((n) => apoioDoNo(n).split(" · ")[1]);
+  assert.deepEqual(percentuais(fluxo.origens), ["98%", "1,4%", "0,6%"]);
+  assert.deepEqual(percentuais(fluxo.destinos), percentuais(fluxo.origens));
 });

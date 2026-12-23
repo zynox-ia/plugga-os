@@ -117,6 +117,16 @@ describe("PDF do relatório: dois formatos de página (Entrega 7)", () => {
     expect(textos.find((t) => t.includes("O que falta receber e pagar"))).not.toContain("Como o período deve fechar");
   });
 
+  it("um lado só por fornecedor ou por cliente: o resumo nomeia a lista pelo agrupamento", async () => {
+    for (const [agrupamento, titulo] of [["fornecedor", "Por fornecedor"], ["cliente", "Por cliente"]] as const) {
+      const completo = completoDeExemplo({ lados: agrupamento === "cliente" ? "entradas" : "saidas", lancamentos: 12 });
+      const paginas = completo.paginas.map((p) => (p.tipo === "resumo" ? { ...p, agrupamento } : p));
+      const resumo = (await paginasDoPdf(await renderizar({ ...completo, paginas })))[1]?.texto ?? "";
+      expect(resumo).toContain(titulo);
+      expect(resumo).not.toContain("Por categoria");
+    }
+  }, 30_000);
+
   it("saiu mais do que entrou: o resumo diz que faltam reais a cada 100 e o fluxo tem a Falta", async () => {
     const linhas = [linha("entrada", "1.01.01", "Receita", "100.00", "100.00", 1), linha("saida", "2.01.01", "Despesa", "125.00", "125.00", 1)];
     const paginas = await paginasDoPdf(await renderizar(completoDeExemplo({ linhas, lancamentos: 4, base: "realizado", vencido: { entrada: "0.00", saida: "0.00" } })));
