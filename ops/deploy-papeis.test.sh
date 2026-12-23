@@ -129,6 +129,17 @@ BANCO_RESPONDE=1; banco_ja_migrado_para_rls || falha "o banco já migrado é rec
 BANCO_RESPONDE=0; if banco_ja_migrado_para_rls; then falha "o banco ainda sem o RLS é reconhecido"; fi
 ok "a reversão da imagem fica bloqueada em toda a publicação que liga o RLS (e na dúvida); a mensagem sabe se o banco já migrou"
 
+# A migração que a versão anterior não aceita: aplicada agora (ou sem resposta), não volta sozinho.
+MIGRACAO_SEM_VOLTA=20261221100000_perfil_da_pessoa
+grep -q "migration_name = '20261221100000_perfil_da_pessoa'" <<<"$(sql_sem_volta_aplicada)" || falha "a consulta procura a migração sem volta"
+SEM_VOLTA_ANTES=0
+BANCO_RESPONDE=1; versao_anterior_nao_sobe || falha "a migração entrou nesta publicação: não religa a versão anterior"
+BANCO_RESPONDE=0; if versao_anterior_nao_sobe; then falha "falhou antes de migrar: a reversão segue"; fi
+(psql_como_dono() { return 1; }; versao_anterior_nao_sobe) || falha "sem resposta do banco: na dúvida, não religa"
+SEM_VOLTA_ANTES=1
+BANCO_RESPONDE=1; if versao_anterior_nao_sobe; then falha "a migração já estava no banco: a reversão segue"; fi
+ok "a versão anterior não é religada quando esta publicação aplicou uma migração que ela não aceita"
+
 # ---------------------------------------------- a ordem dos passos no deploy.sh
 D="$RAIZ/ops/deploy.sh"
 linha() { grep -n -- "$1" "$D" | head -1 | cut -d: -f1; }
@@ -148,6 +159,10 @@ for v in PRE SO BACKUP STOP MIGRA ANTES PAPEIS POOLS UP; do [ -n "${!v}" ] || fa
 [ "$MIGRA" -lt "$PAPEIS" ] && [ "$PAPEIS" -lt "$POOLS" ] && [ "$POOLS" -lt "$UP" ] || falha "migra → papéis → validador → sobe"
 grep -q 'if \[ "\$SO_CONFERIR" -eq 0 \]; then' "$D" || falha "--so-conferir não toma a trava"
 grep -q 'if reversao_bloqueada; then' "$D" || falha "falha_publicacao consulta o bloqueio da reversão"
+SEMVOLTA=$(linha 'SEM_VOLTA_ANTES=$(psql_como_dono'); CONSULTA=$(linha 'if versao_anterior_nao_sobe; then'); REATIVA=$(linha 'if ! reativa_versao_anterior; then')
+[ -n "$SEMVOLTA" ] && [ "$SEMVOLTA" -lt "$BACKUP" ] || falha "a migração sem volta é lida antes de tudo"
+[ -n "$CONSULTA" ] && [ "$CONSULTA" -lt "$REATIVA" ] || falha "falha_publicacao confere se a versão anterior sobe antes de religá-la"
+[ -d "$RAIZ/apps/api/prisma/migrations/$(sed -n 's/^MIGRACAO_SEM_VOLTA=//p' "$D")" ] || falha "a MIGRACAO_SEM_VOLTA existe no repositório"
 ok "deploy.sh: preflight → backup → parar → migrar → papéis → validador → subir; --so-conferir sai antes de tudo"
 
 if bash "$D" --parametro-errado >/dev/null 2>"$TMP/uso"; then falha "parâmetro desconhecido deveria recusar"; fi
