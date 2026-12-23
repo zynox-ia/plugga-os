@@ -5,8 +5,8 @@ import { alcancaTela } from "@plugga/shared";
 import { ArrowRight, Building2, Check, FileText, Mail, Search, Trophy, UserPlus, UserRound, Users, Zap, ArrowUpRight } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { bloqueioDoGanho, clientesDoMesmoDocumento } from "../../lib/achados-do-pipeline";
-import { buscarClientesParaNegocio, enviar } from "../../lib/clientes";
+import { bloqueioDoGanho, clientesDoMesmoDocumento, detalheDoCandidato } from "../../lib/achados-do-pipeline";
+import { buscarClientesParaNegocio, documentoFormatado, enviar } from "../../lib/clientes";
 import { converterLead } from "../../lib/conversao-lead";
 import { formatarBRL, formatarNumero } from "../../lib/format";
 import { negocioConvertido } from "../../lib/negocios";
@@ -20,7 +20,7 @@ import estilos from "./ganho-solar.module.css";
 
 type Props = { pipeline: Pipeline; negocio: Deal; origem?: DealTransitionOrigin; aoConcluir: (negocio: Deal) => void; aoFechar: () => void };
 type Etapa = "resumo" | "converter" | "vincular" | "sucesso";
-type Candidato = Pick<ClientSelectionResponse["items"][number], "id" | "name" | "city"> & Partial<Pick<ClientSelectionResponse["items"][number], "primaryContactName" | "documentDisplay">>;
+type Candidato = Pick<ClientSelectionResponse["items"][number], "id" | "name" | "city"> & Partial<Pick<ClientSelectionResponse["items"][number], "primaryContactName" | "documentDisplay">> & { matchedOn?: readonly string[] };
 
 /**
  * Marcar como ganho, em qualquer pipeline — Figma 245:118853, 245:119010, 245:119157 e 245:119290 (desktop; mobile nos
@@ -95,7 +95,7 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
     if (!resposta.ok) {
       setErro(resposta.erro.mensagem);
       const donos = destino ? clientesDoMesmoDocumento(resposta.erro) : [];
-      if (donos.length) { setDoDocumento(donos); setTermo(""); setCliente(null); setEtapa("vincular"); }
+      if (donos.length) { setDoDocumento(donos.map((dono) => ({ ...dono, documentDisplay: documentoFormatado(dono.personType, negocio.lead.document) }))); setTermo(""); setCliente(null); setEtapa("vincular"); }
       return;
     }
     const dados: ConvertLeadResponse = resposta.dados;
@@ -148,7 +148,7 @@ export function GanhoSolar({ pipeline, negocio, origem = "quadro", aoConcluir, a
         {erro ? <ErroSolar>{erro}</ErroSolar> : null}
         <CampoSolar rotulo="Buscar cliente" icone={Search} valor={termo} aoAlterar={(texto) => { setTermo(texto); setCliente(null); }} autoFocus placeholder="Nome, CNPJ/CPF ou contato" />
         {listados !== null ? (listados.length ? <ListaSolar escolha rotulo="Clientes encontrados">
-          {listados.map((candidato) => <LinhaSolar key={candidato.id} titulo={candidato.name} detalhe={[candidato.primaryContactName, candidato.city].filter(Boolean).join(" · ") || candidato.documentDisplay || "Sem documento"}
+          {listados.map((candidato) => <LinhaSolar key={candidato.id} titulo={candidato.name} detalhe={detalheDoCandidato(candidato)}
             marcada={cliente?.id === candidato.id} aoEscolher={() => setCliente(candidato)} selo={cliente?.id === candidato.id ? { texto: "Selecionado" } : undefined} />)}
         </ListaSolar> : <p className={estilos.vazio}>Nenhum cliente ativo encontrado.</p>) : null}
       </ModalSolar>

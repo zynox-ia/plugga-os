@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { bloqueioDoGanho, clientesDoMesmoDocumento, descricaoDoRetorno } from "../app/lib/achados-do-pipeline.ts";
+import { bloqueioDoGanho, clientesDoMesmoDocumento, descricaoDoRetorno, detalheDoCandidato } from "../app/lib/achados-do-pipeline.ts";
 
 const fonte = (caminho: string) => readFileSync(new URL(`../app/components/pipelines/${caminho}`, import.meta.url), "utf8");
 
@@ -40,4 +40,13 @@ test("Converter em cliente: razão social quebra linha e ocupa a linha inteira s
 // Sem o ref, o mousedown da caixa tratava o próprio campo como "fora" e impedia selecionar o texto com o mouse.
 test("Campo de várias linhas: o ref é do próprio textarea, e o mouse seleciona o texto", () => {
   assert.match(fonte("campos-solar.tsx"), /<textarea ref=\{ligar\} /);
+});
+
+test("o dono do documento aparece com o documento, nunca como \"Sem documento\"", () => {
+  const dono = candidato(["document"]);
+  assert.equal(detalheDoCandidato({ ...dono, documentDisplay: "11.222.333/0001-81" }), "11.222.333/0001-81");
+  assert.equal(detalheDoCandidato({ ...dono, city: "Manaus" }), "Mesmo documento do lead · Manaus");
+  // O que vem da busca continua como era.
+  assert.equal(detalheDoCandidato({ city: "Manaus", primaryContactName: "Ana", documentDisplay: "11.222.333/0001-81" }), "Ana · Manaus");
+  assert.equal(detalheDoCandidato({ city: null }), "Sem documento");
 });
