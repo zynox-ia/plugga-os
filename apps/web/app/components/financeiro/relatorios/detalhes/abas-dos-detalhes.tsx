@@ -118,8 +118,6 @@ export function AbaDoLado({ sentido, aberto, serie }: { sentido: "entrada" | "sa
   const [todos, setTodos] = useState<ReadonlySet<string>>(new Set());
   const [cargas, setCargas] = useState<ReadonlyMap<string, Carga>>(new Map());
 
-  // Outro resultado (editou ou recarregou): o que estava aberto e lido deixa de valer.
-  useEffect(() => { setAbertos(new Set()); setTodos(new Set()); setCargas(new Map()); }, [resultado]);
 
   const carregar = useCallback((chave: string) => {
     if (!lado) return;
@@ -129,6 +127,15 @@ export function AbaDoLado({ sentido, aberto, serie }: { sentido: "entrada" | "sa
     void lerLancamentosDoGrupo(recorte, sentido, grupo.chave).then((lido) =>
       setCargas((atual) => new Map(atual).set(chave, lido.ok ? { tipo: "pronto", itens: lido.dados.itens } : { tipo: "erro", mensagem: lido.mensagem })));
   }, [lado, recorte, sentido]);
+
+  // Figma 07E/07F: o maior grupo já vem aberto. Outro resultado (editou ou recarregou) recomeça por ele.
+  useEffect(() => {
+    const primeiro = [...(lado?.grupos ?? [])].sort((a, b) => b.total - a.total)[0];
+    setAbertos(new Set(primeiro ? [primeiro.chave] : []));
+    setTodos(new Set());
+    setCargas(new Map());
+    if (primeiro) carregar(primeiro.chave);
+  }, [resultado]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function alternar(chave: string) {
     const abrindo = !abertos.has(chave);
@@ -145,11 +152,12 @@ export function AbaDoLado({ sentido, aberto, serie }: { sentido: "entrada" | "sa
   return <div className={estilos.aba}>
     <section className={estilos.painel} data-lado={sentido}>
       <div className={estilos.topoDoLado}>
-        <div className={estilos.totalDoLado}>
+        {/* Nas saídas o total já está no centro do meio círculo (Figma 07F). */}
+        {sentido === "entrada" ? <div className={estilos.totalDoLado}>
           <span>{titulo}</span>
           <strong title={reaisComCentavos(lado.total)}>{reaisInteiros(lado.total)}</strong>
           {colunas ? <small>{textoDaJanelaMaisForte(serie && serie !== "falhou" ? serie.janela : "semana", colunas) ?? lancamentosTexto(lado.quantidade)}</small> : <small>{lancamentosTexto(lado.quantidade)}</small>}
-        </div>
+        </div> : null}
         {sentido === "entrada"
           ? <div className={estilos.graficoDoTopo}>
             {serie === null ? <div className={estilos.esperaDasColunas} role="status" aria-label="Calculando as semanas" />

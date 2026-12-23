@@ -56,7 +56,7 @@
   .celulaDoRelatorio, .celulaDoResumo { display: contents; }
   .icone { grid-area: icone; }
   .textos { grid-area: texto; }
-  .titulo { white-space: normal; }
+  .titulo { display: -webkit-box; overflow: hidden; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .modelo { display: none; }
   .periodoNoCelular { display: block; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 1.35; }
   .seloNoCelular { display: flex; grid-area: selo; justify-content: flex-end; }

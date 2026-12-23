@@ -4,11 +4,10 @@ import { formatosDaPagina, rotulosDosFormatosDaPagina, type FormatoDaPagina, typ
 import { Archive, Download, FileText, List, type LucideIcon } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 
-import { diasDoPeriodo, type DefinicaoDaFicha, type FormatoDaExportacao } from "../../../../lib/relatorios";
+import { type DefinicaoDaFicha, type FormatoDaExportacao } from "../../../../lib/relatorios";
 import { FecharModal } from "../../../modal";
 import { ModalPadrao, estilosDoModal as m } from "../../../clientes/base/modal-padrao";
 import { baixarRelatorio } from "./api-do-relatorio";
-import { hojeEmManaus, periodoCurto } from "./dados-do-relatorio";
 import estilos from "./exportar-relatorio-janela.module.css";
 
 const ICONE = { strokeWidth: 1.3, absoluteStrokeWidth: true, "aria-hidden": true } as const;
@@ -26,7 +25,7 @@ const PAGINAS = formatosDaPagina.map((id) => ({ id, rotulo: rotulosDosFormatosDa
  * da API de exportação: do relatório salvo ou, com `recorte`, da definição que a ficha mostra (o mesmo período já resolvido).
  */
 export function ExportarRelatorioJanela({ relatorio, aoFechar, recorte, paginaInicial = "apresentacao" }: {
-  relatorio: Pick<RelatorioSalvo, "id" | "nome" | "periodo">;
+  relatorio: Pick<RelatorioSalvo, "id" | "nome">;
   aoFechar: () => void;
   recorte?: DefinicaoDaFicha;
   paginaInicial?: FormatoDaPagina;
@@ -37,9 +36,7 @@ export function ExportarRelatorioJanela({ relatorio, aoFechar, recorte, paginaIn
   const [falha, setFalha] = useState<string | null>(null);
   const opcoes = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const periodo = recorte ? recorte.periodo : relatorio.periodo;
-  const dias = diasDoPeriodo(periodo, recorte?.hoje ?? hojeEmManaus());
-  const subtitulo = `${relatorio.nome} · ${periodoCurto(dias.de, dias.ate)}`;
+  const subtitulo = relatorio.nome;
 
   function navegar(evento: KeyboardEvent<HTMLDivElement>) {
     const i = FORMATOS.findIndex((f) => f.id === formato);

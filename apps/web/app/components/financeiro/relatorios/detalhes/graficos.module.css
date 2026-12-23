@@ -25,6 +25,8 @@
 .fluxo[data-compacto="true"] .rotuloDireito { align-items: flex-end; text-align: right; max-width: calc(50% - 30px); }
 .fluxo[data-compacto="true"] strong { font-size: 13px; line-height: 17px; }
 .fluxo[data-compacto="true"] span { font-size: 11px; line-height: 15px; white-space: normal; }
+/* No celular o nome comprido fica numa linha, com reticências, para os rótulos não se atropelarem. */
+.fluxo[data-compacto="true"] strong { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- Colunas por semana (Figma 07E: 72 × 72, a maior cheia) ---------- */
 

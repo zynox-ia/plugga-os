@@ -115,7 +115,7 @@
   .iconeDoBotao { width: 36px; height: 36px; }
   .modelo { display: block; }
   .nome { gap: 2px; }
-  .nome h2 { font-size: 22px; white-space: normal; }
+  .nome h2 { font-size: 22px; }
   .dados { gap: 6px 12px; margin-top: 6px; }
   .autor, .base, .ano { display: none !important; }
 
@@ -125,6 +125,7 @@
   .aba span { display: none; }
   .aba[aria-selected="true"] { color: #003333; background: #ffffff; box-shadow: inset 0 0 0 1px #cadcdb, 0 1px 3px rgba(0, 20, 20, 0.1); }
   .aba[aria-selected="true"] span { display: inline; }
+  .aba[aria-selected="true"] { flex: 0 0 auto; }
   .aba:hover:not([aria-selected="true"]) { background: rgba(255, 255, 255, 0.6); }
 
   .corpo { padding: 16px; }

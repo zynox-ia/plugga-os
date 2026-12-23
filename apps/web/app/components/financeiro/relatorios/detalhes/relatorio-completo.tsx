@@ -177,7 +177,6 @@ export function RelatorioCompleto({ relatorioId, formatoInicial = "apresentacao"
         <button type="button" className={estilos.baixar} disabled={!dados || baixando} onClick={() => void baixar()}><Download size={16} {...ICONE} />{baixando ? "Gerando…" : "Baixar PDF"}</button>
       </>}
     </header>
-    {movel ? <div className={estilos.formatoNoCelular}>{seletor}</div> : null}
     {aviso ? <p className={estilos.aviso} data-tom={aviso.tom} role={aviso.tom === "erro" ? "alert" : "status"}>{aviso.texto}<button type="button" aria-label="Dispensar aviso" onClick={() => setAviso(null)}><X size={14} {...ICONE} /></button></p> : null}
 
     {leitura.tipo === "lendo" ? <div className={estilos.espera} role="status" aria-label="Montando o relatório"><div /></div> : null}

@@ -62,7 +62,7 @@
 .linhaDoGrupo { display: grid; grid-template-columns: 34px minmax(0, 1fr) 280px 40px 124px 16px; align-items: center; column-gap: 14px; width: 100%; min-height: 62px; padding: 0 18px; border: 0; color: #003333; background: transparent; font: inherit; text-align: left; cursor: pointer; transition: background-color 140ms ease; }
 .linhaDoGrupo:hover { background: rgba(0, 175, 136, 0.04); }
 .linhaDoGrupo:focus-visible { outline: 2px solid #007c5f; outline-offset: -3px; border-radius: 12px; }
-.linhaDoGrupo svg:last-child { color: #596e6e; }
+.linhaDoGrupo > svg:last-child { color: #596e6e; }
 
 .iconeDoGrupo { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: #007c5f; background: #d9f2e8; }
 .iconeDoGrupo[data-lado="saida"] { color: #3f7f7f; background: #e4f1f0; }
@@ -97,6 +97,7 @@
   .numeros { flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; width: 100%; }
   .numeros > div { min-width: 0; }
   .numeros dd { font-size: 15px; }
+  .numeros dt svg { display: none; }
 
   .painelDoFluxo { padding: 16px 12px 18px; }
   .titulosDoFluxo { display: none; }
@@ -114,7 +115,7 @@
   .valorDoGrupo { grid-area: valor; }
   .parte { grid-area: parte; }
   .percentual { display: none; }
-  .linhaDoGrupo svg:last-child { grid-area: seta; }
+  .linhaDoGrupo > svg:last-child { grid-area: seta; }
   .verTodos { padding-inline: 16px; }
   .erroDosLancamentos { padding-left: 16px; }
 }

@@ -1,6 +1,6 @@
 /* ==========================================================================
    Financeiro · Relatórios — Relatório completo para folhear (Figma 07O: tela cheia, barra de 72, faixa de miniaturas de 208, folha ao centro;
-   celular: folhas empilhadas e "Baixar PDF" fixo embaixo). Syne 600/400; Zalando só no título e nos números das folhas.
+   celular: folhas empilhadas e "Baixar PDF" no fim). Syne 600/400; Zalando só no título e nos números das folhas.
    ========================================================================== */
 
 .tela { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; gap: 16px; padding: 16px; overflow: hidden; color: #003333; background: radial-gradient(circle at 85% 8%, #d9f6ee 0%, rgba(217, 246, 238, 0) 42%), linear-gradient(180deg, #f3fbf9 0%, #e6f5f2 100%); font-family: var(--font-base), sans-serif; font-synthesis: none; }
@@ -94,15 +94,15 @@
 .sair:focus-visible,
 .controlesDaApresentacao button:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
 
-/* ---------- Celular (Figma 07O-m: folhas empilhadas, "1 de N" na barra, Baixar PDF fixo) ---------- */
+/* ---------- Celular (Figma 07O-m: folhas empilhadas, "1 de N" na barra, Baixar PDF no fim) ---------- */
 
 .contagemNoCelular { flex: 0 0 auto; padding: 8px 14px; border: 1px solid #cadcdb; border-radius: 12px; background: #ffffff; font-size: 13px; font-weight: 600; line-height: 18px; white-space: nowrap; }
-.formatoNoCelular { display: flex; flex: 0 0 auto; justify-content: center; }
-.empilhadas { display: flex; flex: 1 1 auto; flex-direction: column; gap: 16px; min-height: 0; padding-bottom: 88px; overflow-y: auto; }
+.empilhadas { display: flex; flex: 1 1 auto; flex-direction: column; gap: 16px; min-height: 0; padding-bottom: 16px; overflow-y: auto; }
 .empilhada { flex: 0 0 auto; }
 .empilhada .moldura { border-radius: 18px; }
 .mais { padding: 4px 0 8px; color: #596e6e; font-size: 14px; line-height: 19px; text-align: center; }
-.baixarFlutuante { position: fixed; right: 16px; bottom: 16px; left: 16px; }
+/* Figma 07O celular: o botão fica no fim das folhas, sem flutuar sobre elas. */
+.baixarFlutuante { padding-top: 4px; }
 .baixarFlutuante .baixar { width: 100%; height: 56px; border-radius: 16px; font-size: 16px; box-shadow: 0 10px 24px rgba(0, 51, 51, 0.28); }
 
 @media (max-width: 768px) {
