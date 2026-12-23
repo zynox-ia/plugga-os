@@ -6,7 +6,7 @@ import type { CompanyKey } from "@plugga/shared";
 import { Check, ChevronDown, HardHat, Lock, Search, Zap, type LucideIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
-import { COR_DA_EMPRESA, ROTULO_DA_EMPRESA } from "../../../lib/compras";
+import { ROTULO_DA_EMPRESA } from "../../../lib/compras";
 import { bancoDaLista, BANCOS } from "../../../lib/configuracoes-do-financeiro";
 import { estilosDoModal as m } from "../../clientes/base/modal-padrao";
 import { Select, SelectContent, SelectItem } from "../../ui/shadcn/select";
@@ -25,7 +25,7 @@ export function Icone({ de: De, tamanho = 16, traco = 1.3 }: { de: LucideIcon; t
 }
 
 export function PontoDaCor({ empresa }: { empresa: CompanyKey | null }) {
-  return <i className={estilos.ponto} style={empresa ? { background: COR_DA_EMPRESA[empresa] } : undefined} aria-hidden="true" />;
+  return <i className={estilos.ponto} data-empresa={empresa ?? undefined} aria-hidden="true" />;
 }
 
 /** Dois cartões lado a lado, como os de tipo do Novo lançamento. */

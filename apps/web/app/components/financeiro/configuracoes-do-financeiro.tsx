@@ -120,7 +120,7 @@ function Contas({ dados, empresa, pode, aoAbrir }: { dados: Cadastros; empresa: 
         <div className={estilos.legenda}>{resumo.porEmpresa.map((e) => <span key={e.empresa}>{ROTULO_DA_EMPRESA[e.empresa].split(" ")[0]} {valorEmReais(e.total)}</span>)}</div>
       </div>
       {pode ? <button type="button" className={`${m.primario} ${estilos.novaConta}`} onClick={() => aoAbrir()}>
-        <Icone de={Plus} traco={1.4} />Nova conta<span className={estilos.soMobile}> corrente</span>
+        <Icone de={Plus} traco={1.4} /><span>Nova conta<span className={estilos.soMobile}> corrente</span></span>
       </button> : null}
     </div>
     {contas.length === 0 ? <Vazio icone={Banknote} titulo="Nenhuma conta corrente" texto={empresa ? `A ${ROTULO_DA_EMPRESA[empresa]} ainda não tem conta cadastrada.` : "As contas cadastradas aparecem aqui."} />

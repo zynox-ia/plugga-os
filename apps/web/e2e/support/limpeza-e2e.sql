@@ -204,6 +204,14 @@ ALTER TABLE relatorios_do_financeiro NO FORCE ROW LEVEL SECURITY;
 DELETE FROM relatorios_do_financeiro WHERE nome ~ (SELECT marca FROM e2e_marca);
 ALTER TABLE relatorios_do_financeiro FORCE ROW LEVEL SECURITY;
 
+-- Cadastros das Configurações do Financeiro com a marca no nome: o que nenhum lançamento usa.
+DELETE FROM categorias_financeiras c WHERE (c.nome ~ (SELECT marca FROM e2e_marca) OR c.grupo_nome ~ (SELECT marca FROM e2e_marca))
+  AND NOT EXISTS (SELECT 1 FROM lancamentos l WHERE l.categoria_id = c.id);
+DELETE FROM grupos_de_categorias g WHERE g.nome ~ (SELECT marca FROM e2e_marca)
+  AND NOT EXISTS (SELECT 1 FROM categorias_financeiras c WHERE c.grupo_id = g.id);
+DELETE FROM contas_correntes c WHERE c.nome ~ (SELECT marca FROM e2e_marca)
+  AND NOT EXISTS (SELECT 1 FROM lancamentos l WHERE l.conta_corrente_id = c.id);
+
 ALTER TABLE movimentacoes_de_estoque ENABLE TRIGGER movimentacoes_de_estoque_append_only;
 ALTER TABLE comprovantes_de_pagamento ENABLE TRIGGER comprovantes_de_pagamento_so_substitui;
 ALTER TABLE anexos_de_lancamento ENABLE TRIGGER anexos_de_lancamento_so_substitui;
