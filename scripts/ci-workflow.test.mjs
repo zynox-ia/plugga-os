@@ -11,9 +11,9 @@ const ids = [...jobs.matchAll(/^ {2}([\w-]+):$/gm)].map((m) => m[1]);
 
 const final = jobs.slice(jobs.indexOf("\n  quality:\n"));
 
-test("o workflow se chama CI, como o deploy.yml espera", () => {
+// A publicação procura as execuções deste arquivo (ci.yml); o nome também fica.
+test("o workflow se chama CI", () => {
   assert.match(ci, /^name: CI$/m);
-  assert.match(ler(".github/workflows/deploy.yml"), /workflows: \["?CI"?\]/);
 });
 
 test("o job final depende de todos os outros e exige sucesso de cada um", () => {

@@ -23,17 +23,7 @@ runs:
         corepack enable
         corepack install
 
-    - name: Locate the pnpm store
-      id: pnpm-store
-      shell: bash
-      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-    - name: Cache the pnpm store
-      uses: actions/cache@v4
-      with:
-        path: ${{ steps.pnpm-store.outputs.path }}
-        key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-
+    # Sem cache do pnpm nem do Next: medidos, restaurar custava o mesmo que baixar e compilar.
     - name: Install dependencies from the lockfile
       shell: bash
       run: pnpm install --frozen-lockfile

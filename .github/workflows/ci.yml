@@ -17,8 +17,8 @@ concurrency:
 # As verificações rodam em jobs paralelos, cada um com o próprio Postgres, Redis
 # e armazenamento. O job final "Lint, typecheck, test and build" só passa se
 # todos os outros passaram; job novo entra no `needs` dele
-# (scripts/ci-workflow.test.mjs cobra). O deploy.yml depende do nome "CI" e da
-# conclusão de sucesso desta execução.
+# (scripts/ci-workflow.test.mjs cobra). A publicação depende deste arquivo
+# (ci.yml) e da conclusão de sucesso da execução dele na main.
 
 jobs:
   # ---------------------------------------------------------------- estático e unit
@@ -324,13 +324,6 @@ jobs:
 
       - name: Prepare workspace
         uses: ./.github/actions/preparar
-
-      - name: Cache the Next.js build cache
-        uses: actions/cache@v4
-        with:
-          path: apps/web/.next/cache
-          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-          restore-keys: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
       - name: Build
         env:
