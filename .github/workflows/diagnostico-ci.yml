@@ -1,0 +1,72 @@
+name: Diagnóstico temporário da CI
+
+# Temporário: mede por que test:financeiro é lento. Sai antes da revisão.
+on:
+  push:
+    branches:
+      - ci/tempo-da-ci
+
+permissions:
+  contents: read
+
+jobs:
+  financeiro:
+    name: financeiro (jit=${{ matrix.jit }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        jit: ["on", "off"]
+    env:
+      DATABASE_URL: postgresql://plugga_os_test:local_test_only_change_me@localhost:55432/plugga_os_test?schema=public
+      REDIS_URL: redis://localhost:56380
+      AUTH_SESSION_SECRET: ci_local_only_session_secret_change_me_please
+      MFA_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      SEED_ADMIN_PASSWORD: ci_local_only_change_me
+      PGPASSWORD: local_test_only_change_me
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: plugga_os_test
+          POSTGRES_USER: plugga_os_test
+          POSTGRES_PASSWORD: local_test_only_change_me
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U plugga_os_test -d plugga_os_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable && corepack install
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @plugga/shared build && pnpm db:generate && pnpm db:migrate:deploy
+      - run: pnpm db:seed
+        env:
+          SEED_SAMPLE_TEAM: "true"
+          SEED_SAMPLE_FINANCEIRO: "true"
+          SEED_SAMPLE_CADASTROS: "true"
+      - name: Configure jit and slow statement log
+        run: |
+          sql() { psql -h localhost -p 55432 -U plugga_os_test -d plugga_os_test -X -v ON_ERROR_STOP=1 -c "$1"; }
+          sql "ALTER SYSTEM SET jit = '${{ matrix.jit }}'"
+          sql "ALTER SYSTEM SET log_min_duration_statement = 40"
+          sql "SELECT pg_reload_conf()"
+          sql "SELECT name, setting FROM pg_settings WHERE name IN ('jit','jit_above_cost','jit_provider')"
+      - run: time pnpm --filter @plugga/api test:financeiro
+      - name: Summarize slow statements
+        if: always()
+        run: |
+          docker logs "${{ job.services.postgres.id }}" > pg.log 2>&1 || true
+          grep -c 'duration:' pg.log || true
+          grep -oE 'duration: [0-9.]+ ms' pg.log | awk '{s+=$2; n++} END {print "total_ms", s, "statements", n}'
+          grep -A3 'duration:' pg.log | grep -iE '^\s*(JIT|Timing)|jit' | head -5 || true
+          grep -E 'duration: [0-9.]+ ms' pg.log | sed -E 's/.*duration: ([0-9.]+) ms +(statement|execute [^:]*|parse [^:]*|bind [^:]*): (.{0,160}).*/\1\t\2\t\3/' | sort -rn | head -25
+          echo "--- por começo de comando ---"
+          grep -E 'duration: [0-9.]+ ms' pg.log | sed -E 's/.*duration: ([0-9.]+) ms +[^:]*: (.{0,90}).*/\1\t\2/' | awk -F'\t' '{s[$2]+=$1; n[$2]++} END {for (k in s) printf "%.0f\t%d\t%s\n", s[k], n[k], k}' | sort -rn | head -25
