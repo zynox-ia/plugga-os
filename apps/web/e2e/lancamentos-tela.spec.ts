@@ -1,4 +1,4 @@
-import { expect as expectPadrao, test, type Page } from "@playwright/test";
+import { expect as expectPadrao, test, type APIRequestContext } from "@playwright/test";
 
 import { marcaDaExecucao } from "./support/execucao";
 import { bloquearTerceiros } from "./support/sem-terceiros";
@@ -6,6 +6,7 @@ import { bloquearTerceiros } from "./support/sem-terceiros";
 /**
  * Lançamentos (Figma 02A a 02C, 02O e 02P): as abas de Status, a ordenação, a paginação, o Quadro, os filtros avançados, a seleção com as
  * ações em lote (mudar responsável) e o atalho das Tarefas, que abre o mesmo recorte que o chip conta. O que o spec cria leva a marca da execução.
+ * A paginação e o filtro de despesas não contam com sobras de outros testes: o `beforeAll` cria as contas de que precisam.
  */
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.242" }, contextOptions: { reducedMotion: "reduce" } });
 const expect = expectPadrao.configure({ timeout: 20_000 });
@@ -17,17 +18,27 @@ const diaEm = (dias: number) => new Date(Date.now() + dias * 86_400_000).toISOSt
 type Pessoa = { id: string; nome: string };
 type Opcoes = { contasCorrentes: { id: string; empresa: string; ativa: boolean }[]; responsaveis?: Pessoa[] };
 
-async function despesaDeTeste(page: Page, baseURL: string, descricao: string): Promise<{ id: string; codigo: string }> {
-  const headers = origem(baseURL);
-  const fornecedor = await page.request.post("/api/suprimentos/fornecedores", { data: { nome: `Fornecedor ${descricao}`, categoria: "servico" }, headers });
-  expect(fornecedor.status(), await fornecedor.text()).toBe(201);
-  const { id: fornecedorId } = (await fornecedor.json()) as { id: string };
-  const opcoes = (await (await page.request.get("/api/financeiro/opcoes")).json()) as Opcoes;
+async function fornecedorDeTeste(request: APIRequestContext, baseURL: string, nome: string): Promise<string> {
+  const resposta = await request.post("/api/suprimentos/fornecedores", { data: { nome, categoria: "servico" }, headers: origem(baseURL) });
+  expect(resposta.status(), await resposta.text()).toBe(201);
+  return ((await resposta.json()) as { id: string }).id;
+}
+
+async function despesaDeTeste(request: APIRequestContext, baseURL: string, descricao: string, fornecedorId?: string, valor = "321.00"): Promise<{ id: string; codigo: string }> {
+  const fornecedor = fornecedorId ?? await fornecedorDeTeste(request, baseURL, `Fornecedor ${descricao}`);
+  const opcoes = (await (await request.get("/api/financeiro/opcoes")).json()) as Opcoes;
   const conta = opcoes.contasCorrentes.find((c) => c.empresa === "plugga" && c.ativa)!;
-  const criada = await page.request.post("/api/financeiro/lancamentos", { data: { empresa: "plugga", fornecedorId, contaCorrenteId: conta.id, descricao, valor: "321.00", vencimento: diaEm(5), forma: "pix" }, headers });
+  const criada = await request.post("/api/financeiro/lancamentos", { data: { empresa: "plugga", fornecedorId: fornecedor, contaCorrenteId: conta.id, descricao, valor, vencimento: diaEm(5), forma: "pix" }, headers: origem(baseURL) });
   expect(criada.status(), await criada.text()).toBe(201);
   return (await criada.json()) as { id: string; codigo: string };
 }
+
+/** Nove contas a pagar em aberto: uma a mais que a página da lista. */
+test.beforeAll(async ({ request, baseURL }) => {
+  const marca = `${marcaDaExecucao()} ${Date.now().toString(36)}`;
+  const fornecedorId = await fornecedorDeTeste(request, baseURL!, `Fornecedor E2E Página ${marca} (sintético)`);
+  for (let i = 1; i <= 9; i += 1) await despesaDeTeste(request, baseURL!, `E2E Página ${i} ${marca} (sintético)`, fornecedorId, `${100 + i}.00`);
+});
 
 test("a Lista pagina, ordena e troca de status; o Quadro tem as quatro colunas", async ({ page }) => {
   await bloquearTerceiros(page);
@@ -90,8 +101,8 @@ test("os filtros avançados ligam no endereço e a lista só traz o que combina"
 test("selecionar e mudar o responsável de várias despesas de uma vez", async ({ page, baseURL }) => {
   await bloquearTerceiros(page);
   const marca = `${marcaDaExecucao()} ${Date.now().toString(36)}`;
-  const a = await despesaDeTeste(page, baseURL!, `E2E Lote A ${marca} (sintético)`);
-  const b = await despesaDeTeste(page, baseURL!, `E2E Lote B ${marca} (sintético)`);
+  const a = await despesaDeTeste(page.request, baseURL!, `E2E Lote A ${marca} (sintético)`);
+  const b = await despesaDeTeste(page.request, baseURL!, `E2E Lote B ${marca} (sintético)`);
   const opcoes = (await (await page.request.get("/api/financeiro/opcoes")).json()) as Opcoes;
   const pessoa = opcoes.responsaveis![0]!;
 

@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { marcaDaExecucao } from "./support/execucao";
+import { criarPipelineProprio } from "./support/pipeline-proprio";
 import { bloquearTerceiros } from "./support/sem-terceiros";
 
 /**
- * Movimento de entrada em todas as telas (PLU-325, segunda entrega). Só lê:
- * nenhuma tela cria dado. Cada tela tem uma raiz de movimento que entra uma vez
+ * Movimento de entrada em todas as telas (PLU-325, segunda entrega). Só lê
+ * (o único dado criado é o pipeline do teste dos Pipelines, arquivado no fim). Cada tela tem uma raiz de movimento que entra uma vez
  * e termina limpa; trocar de aba anima só o painel novo; buscar, filtrar e
  * recarregar dados não re-animam; com movimento reduzido nada é tocado; sem
  * JavaScript a tela aparece sozinha.
@@ -16,6 +18,8 @@ const TELAS = [
   "/configuracoes", "/configuracoes?aba=seguranca", "/configuracoes?aba=notificacoes",
   "/configuracoes?aba=equipe", "/configuracoes?aba=integracoes",
 ];
+
+test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.248" } });
 
 type Tocado = HTMLElement & { _gsap?: unknown };
 /** Elementos que o GSAP animou (ele guarda `_gsap` no alvo). */
@@ -101,16 +105,22 @@ test.describe("com movimento", () => {
     expect(registro.filter((e) => !e.noPainel)).toEqual([]);
   });
 
-  test("Pipelines: ir para Todos os negócios anima a lista sem re-animar o cabeçalho", async ({ page }) => {
-    await page.goto("/comercial/pipelines");
-    await entradaTerminada(page);
-    const todos = page.getByRole("link", { name: "Todos os negócios" });
-    test.skip(await todos.count() === 0, "o banco não tem pipeline ativo; movimento.spec.ts cobre o quadro com dado próprio");
-    await vigiar(page);
-    await todos.click();
-    await expect(page.locator(".lista-negocios")).toBeVisible();
-    await entradaTerminada(page);
-    expect((await entradas(page)).filter((e) => !e.noPainel)).toEqual([]);
+  test("Pipelines: ir para Todos os negócios anima a lista sem re-animar o cabeçalho", async ({ page, request, baseURL }) => {
+    // O link só existe com um pipeline ativo, e o seed não cria nenhum.
+    const { arquivar } = await criarPipelineProprio(request, baseURL!, `Movimento ${marcaDaExecucao()} ${Date.now().toString(36)}`);
+    try {
+      await page.goto("/comercial/pipelines");
+      await entradaTerminada(page);
+      const todos = page.getByRole("link", { name: "Todos os negócios" });
+      await expect(todos).toBeVisible();
+      await vigiar(page);
+      await todos.click();
+      await expect(page.locator(".lista-negocios")).toBeVisible();
+      await entradaTerminada(page);
+      expect((await entradas(page)).filter((e) => !e.noPainel)).toEqual([]);
+    } finally {
+      await arquivar();
+    }
   });
 });
 

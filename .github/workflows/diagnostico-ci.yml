@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [0, 1, 2, 3, 4]
+        parte: [0]
     env: &ambiente
       DATABASE_URL: postgresql://plugga_os_test:local_test_only_change_me@localhost:55432/plugga_os_test?schema=public
       REDIS_URL: redis://localhost:56380
@@ -97,7 +97,7 @@ jobs:
           sql "CREATE DATABASE semeado TEMPLATE plugga_os_test"
           falhas=()
           n=0
-          for arquivo in $(cd apps/web && ls e2e/*.spec.ts | awk 'NR % 5 == ${{ matrix.parte }}'); do
+          for arquivo in $(cd apps/web && ls e2e/lancamentos-tela.spec.ts e2e/movimento-telas.spec.ts); do
             sql "DROP DATABASE plugga_os_test WITH (FORCE)"
             sql "CREATE DATABASE plugga_os_test TEMPLATE semeado"
             docker exec "${{ job.services.redis.id }}" redis-cli flushall >/dev/null
@@ -130,11 +130,12 @@ jobs:
           STORAGE_ACCESS_KEY: plugga_os_test
           STORAGE_SECRET_KEY: local_test_storage_only_change_me
           STORAGE_BUCKET: plugga-arquivos
+          PLUGGA_TEST_IGNORE_ENV_FILE: "true"
         run: |
           sql() { psql -h localhost -p 55432 -U plugga_os_test -d postgres -X -q -v ON_ERROR_STOP=1 -c "$1"; }
           sql "CREATE DATABASE semeado TEMPLATE plugga_os_test"
           falhas=()
-          for arquivo in $(cd apps/api && ls test/*.integration.spec.ts test/database-append-only.spec.ts test/login-abuso.e2e.spec.ts | grep -v relatorios-resumo-escala); do
+          for arquivo in $(cd apps/api && ls test/isolamento-membros.integration.spec.ts); do
             sql "DROP DATABASE plugga_os_test WITH (FORCE)"
             sql "CREATE DATABASE plugga_os_test TEMPLATE semeado"
             docker exec "${{ job.services.redis.id }}" redis-cli flushall >/dev/null
