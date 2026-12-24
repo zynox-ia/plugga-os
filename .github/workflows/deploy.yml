@@ -1,59 +1,61 @@
 name: Deploy
 
-# Dispara quando o workflow CI termina na main — não no push direto. Deploy
-# sem o portão de lint/typecheck/test/build/e2e passar seria a mesma classe de
-# problema que o ops/deploy.sh já resolve do lado do banco (migrar antes de
-# subir, na ordem certa): aqui a ordem que importa é código verificado antes
-# de publicado.
+# Publica só quando alguém clica em "Run workflow" (Actions > Deploy). O clique é
+# a aprovação humana: num repositório privado o GitHub não oferece a aprovação
+# obrigatória do ambiente nos planos Free, Pro e Team. O fim da CI não publica
+# nada. Antes de tocar no servidor, o job `conferir` exige a main, a
+# confirmação escrita e a CI verde neste commit.
 on:
-  workflow_run:
-    workflows: ["CI"]
-    types: [completed]
-    branches: [main]
+  workflow_dispatch:
+    inputs:
+      confirmacao:
+        description: "Escreva PUBLICAR para enviar a main para a produção"
+        required: true
+        type: string
 
 permissions:
   contents: read
+  actions: read
 
 # Uma publicação por vez, e nunca cancelar uma em andamento: derrubar o
-# deploy no meio da migração é pior do que esperar. Se houver várias na fila, o
-# GitHub guarda só a mais nova; o passo "Conferir que é a ponta da main" cobre
-# o resto.
+# deploy no meio da migração é pior do que esperar.
 concurrency:
   group: deploy
   cancel-in-progress: false
 
 jobs:
+  conferir:
+    name: Conferir o pedido e a CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir a main, a confirmação e a CI deste commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONFIRMACAO_DIGITADA: ${{ inputs.confirmacao }}
+        run: node scripts/confere-publicacao.mjs
+
   deploy:
     name: Deploy to plugga-vps
+    needs: conferir
     runs-on: [self-hosted, plugga-vps]
     timeout-minutes: 20
-    # Só publica o que (a) passou na CI, (b) veio de um push, nunca de PR,
-    # agenda ou disparo manual, (c) vem deste repositório, não de um fork, e
-    # (d) está na main. scripts/simula-deploy-evento.mjs reproduz estas
-    # condições e o teste confere que continuam iguais às daqui (FR-004).
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.head_branch == 'main'
-    # A aprovação humana é exigida pelo ambiente `production` (T026): os
-    # aprovadores são configurados no GitHub, não neste arquivo.
     environment: production
     steps:
       - name: Checkout do commit que passou na CI
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
       - name: Conferir que é a ponta da main
         id: ponta
         env:
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
-          # Com mais de um push em sequência, publicar o antigo depois de
-          # aprovado traria código velho por cima do novo. Se este SHA não é
-          # mais a ponta, um deploy mais novo vem aí: sai com sucesso, sem publicar.
+          # Se a main avançou entre o clique e este passo, publicar traria código
+          # velho por cima do novo: sai sem publicar, e o botão é clicado de novo.
           git fetch --quiet origin main
           ponta=$(git rev-parse origin/main)
           if [ "$ponta" != "$HEAD_SHA" ]; then
