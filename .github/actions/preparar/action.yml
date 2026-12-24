@@ -1,0 +1,80 @@
+name: Preparar o repositório
+description: Node, pnpm, dependências, pacote compartilhado e, se pedido, banco semeado e Chromium. O checkout vem antes, no job.
+
+inputs:
+  banco:
+    description: '"true" cria o bucket, aplica as migrations e roda o seed (o job precisa dos serviços postgres e rustfs).'
+    default: "false"
+  chromium:
+    description: '"true" instala o Chromium do Playwright.'
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js LTS
+      uses: actions/setup-node@v4
+      with:
+        node-version-file: .nvmrc
+
+    - name: Enable the pinned pnpm version
+      shell: bash
+      run: |
+        corepack enable
+        corepack install
+
+    # Sem cache do pnpm nem do Next: medidos, restaurar custava o mesmo que baixar e compilar.
+    - name: Install dependencies from the lockfile
+      shell: bash
+      run: pnpm install --frozen-lockfile
+
+    - name: Build shared package for workspace consumers
+      shell: bash
+      run: pnpm --filter @plugga/shared build
+
+    - name: Generate Prisma Client
+      shell: bash
+      run: pnpm db:generate
+
+    - name: Provision isolated storage bucket
+      if: inputs.banco == 'true'
+      shell: bash
+      env:
+        STORAGE_ENDPOINT: http://127.0.0.1:59002
+        STORAGE_ACCESS_KEY: plugga_os_test
+        STORAGE_SECRET_KEY: local_test_storage_only_change_me
+        STORAGE_BUCKET: plugga-arquivos
+      run: node apps/api/scripts/provisionar-storage.mjs
+
+    - name: Apply database migrations
+      if: inputs.banco == 'true'
+      shell: bash
+      run: pnpm db:migrate:deploy
+
+    - name: Seed local foundation data
+      if: inputs.banco == 'true'
+      shell: bash
+      env:
+        # Contas de exemplo (uma delas comercial na Plugga): o e2e de negócios
+        # precisa de alguém da equipe comercial para ser responsável. O banco
+        # da CI é descartável e a senha é a fictícia de CI.
+        SEED_SAMPLE_TEAM: "true"
+        # Categorias e contas correntes "(exemplo)" do Financeiro (PLU-365): o
+        # e2e e as integrações precisam delas; só aqui, nunca em produção.
+        SEED_SAMPLE_FINANCEIRO: "true"
+        # Fornecedores, obras e cliente com UC "(exemplo)" (PLU-365): os e2e de Compras,
+        # Obras e Usinas os usam; só aqui, nunca em produção.
+        SEED_SAMPLE_CADASTROS: "true"
+      run: pnpm db:seed
+
+    - name: Install Playwright Chromium
+      if: inputs.chromium == 'true'
+      shell: bash
+      run: |
+        # ubuntu-latest inclui o repositório do Google Chrome, cujo índice
+        # pode chegar com hash inconsistente. O Playwright baixa o próprio
+        # Chromium e não precisa desse repositório para instalar dependências.
+        sudo rm -f /etc/apt/sources.list.d/google-chrome.list \
+          /etc/apt/sources.list.d/google-chrome.sources
+        sudo rm -rf /var/lib/apt/lists/*
+        pnpm --filter @plugga/web exec playwright install --with-deps chromium

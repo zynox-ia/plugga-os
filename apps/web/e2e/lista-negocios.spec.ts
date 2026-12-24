@@ -521,6 +521,9 @@ test("mover etapa em lote: avançar não pede motivo; voltar pede o motivo uma v
   await expect.poll(() => chamadas.length).toBe(1);
   expect(chamadas[0]!.action.note).toBeUndefined();
   await expect(page.getByRole("dialog", { name: "Retornar etapa", exact: true })).toHaveCount(0);
+  // A chamada conta quando sai, antes da resposta. A barra sumir diz que o lote terminou e a tela limpou a
+  // seleção; sem esperar, o check() abaixo acha a caixa ainda marcada e a resposta a desmarca em seguida.
+  await expect(page.getByRole("region", { name: "Ações em lote" })).toHaveCount(0);
 
   // Proposta → Entrada volta de etapa: o motivo é pedido antes de qualquer chamada.
   await page.locator("tbody").getByRole("checkbox").first().check();
