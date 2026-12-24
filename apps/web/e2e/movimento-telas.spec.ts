@@ -19,7 +19,7 @@ const TELAS = [
   "/configuracoes?aba=equipe", "/configuracoes?aba=integracoes",
 ];
 
-test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.248" } });
+test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.160" } });
 
 type Tocado = HTMLElement & { _gsap?: unknown };
 /** Elementos que o GSAP animou (ele guarda `_gsap` no alvo). */
