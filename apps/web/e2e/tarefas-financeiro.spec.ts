@@ -21,10 +21,10 @@ async function criarTarefa(page: Page, baseURL: string, corpo: Record<string, un
 }
 const pessoasDoFinanceiro = async (page: Page) => ((await (await page.request.get("/api/tarefas/financeiro/opcoes")).json()) as { pessoas: Pessoa[] }).pessoas;
 const hojeDaTela = async (page: Page) => ((await (await page.request.get("/api/tarefas/financeiro?periodo=hoje")).json()) as { hoje: string }).hoje;
-async function ocorrenciaDe(page: Page, titulo: string): Promise<Ocorrencia> {
-  const lista = (await (await page.request.get("/api/tarefas/financeiro?periodo=hoje")).json()) as { itens: Ocorrencia[] };
+async function ocorrenciaDe(page: Page, titulo: string, periodo: "hoje" | "todas" = "hoje"): Promise<Ocorrencia> {
+  const lista = (await (await page.request.get(`/api/tarefas/financeiro?periodo=${periodo}`)).json()) as { itens: Ocorrencia[] };
   const achada = lista.itens.find((o) => o.titulo === titulo);
-  expect(achada, `a ocorrência "${titulo}" de hoje`).toBeTruthy();
+  expect(achada, `a ocorrência "${titulo}" (${periodo})`).toBeTruthy();
   return achada!;
 }
 const novoTitulo = (nome: string) => `E2E ${nome} ${marcaDaExecucao()} ${Date.now().toString(36).toUpperCase()} (sintético)`;
@@ -174,7 +174,8 @@ test("Nova tarefa não pede resultado nem evidência, e a categoria nasce no pr�
   await expect(campo).toHaveValue(categoria);
   await janela.getByRole("button", { name: "Criar tarefa" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Tarefa criada" })).toBeVisible(DEPOIS);
-  const o = (await ocorrenciaDe(page, titulo)) as Ocorrencia & { categoria: string | null; exigeResultado: boolean; exigeEvidencia: boolean };
+  // Depois do último horário do menu a tarefa nasce para amanhã (prazoInicial, em lib/tarefas.ts): procura em todas, e não só em hoje.
+  const o = (await ocorrenciaDe(page, titulo, "todas")) as Ocorrencia & { categoria: string | null; exigeResultado: boolean; exigeEvidencia: boolean };
   expect(o).toMatchObject({ categoria, exigeResultado: false, exigeEvidencia: false });
   // A categoria nova passa a ser oferecida como já usada.
   await page.reload();
