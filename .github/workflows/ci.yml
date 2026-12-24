@@ -81,6 +81,12 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      # Antes do resto: não precisa de instalação e falha em segundos.
+      - name: Run shellcheck on ops and scripts
+        run: |
+          shopt -s nullglob
+          shellcheck --severity=warning ops/*.sh scripts/*.sh
+
       - name: Prepare workspace and database
         uses: ./.github/actions/preparar
         with:
@@ -401,44 +407,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Stop API
-        if: always()
-        run: |
-          if [ -f /tmp/plugga-api.pid ]; then
-            kill "$(cat /tmp/plugga-api.pid)" || true
-          fi
-
-  atividades-dev:
-    name: Web activities in development preview
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env: *ambiente
-    services: *servicos
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Prepare workspace, database and browser
-        uses: ./.github/actions/preparar
-        with:
-          banco: "true"
-          chromium: "true"
-
-      - name: Download the build output
-        uses: actions/download-artifact@v4
-        with:
-          name: build-${{ github.sha }}
-          path: ${{ runner.temp }}
-
-      - name: Unpack the build output
-        run: tar -xzf "$RUNNER_TEMP/build.tar.gz"
-
-      - name: Start the API
-        uses: ./.github/actions/subir-api
-
+      # No shard 1, que já tem banco, API e build: num job só para isto, a
+      # preparação custaria quase o mesmo que o teste.
       - name: Playwright activities in development preview
         id: playwright-atividades
+        if: matrix.shard == 1
         env:
           CI: "true"
           API_INTERNAL_URL: http://127.0.0.1:3001
@@ -488,17 +461,6 @@ jobs:
           retention-days: 14
 
   # ----------------------------------------------------------------
-  shell:
-    name: Shell scripts (shellcheck)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - name: Run shellcheck on ops and scripts
-        run: |
-          shopt -s nullglob
-          shellcheck --severity=warning ops/*.sh scripts/*.sh
-
   imagens:
     name: Docker images (build only)
     runs-on: ubuntu-latest
@@ -524,9 +486,7 @@ jobs:
       - integracao-operacao
       - build
       - e2e
-      - atividades-dev
       - design-system
-      - shell
       - imagens
     runs-on: ubuntu-latest
     timeout-minutes: 5

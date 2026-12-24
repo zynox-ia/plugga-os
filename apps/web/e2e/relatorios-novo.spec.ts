@@ -7,7 +7,8 @@ import { bloquearTerceiros } from "./support/sem-terceiros";
 /**
  * Criar relatório e modelos dos Relatórios do Financeiro (Figma 07G, 07H, 07L, 07M e 07N), de ponta a ponta, pela galeria de Modelos
  * (`/financeiro/relatorios/modelos`): cria, edita e exclui um modelo da equipe; usa o modelo; abre o Novo relatório pelos tipos do
- * Financeiro (passo 2 direto, e Voltar ao passo 1) e salva também como modelo. As opções dos filtros vêm da API (cadastro do seed).
+ * Financeiro (passo 2 direto, e Voltar ao passo 1) e salva também como modelo. As opções dos filtros vêm da API: o de Fornecedor só
+ * lista quem tem lançamento, então o `beforeAll` cria um.
  *
  * Dados sintéticos: tudo leva a marca da execução no nome; o `afterAll` apaga pela API o que o spec criou, e a limpeza geral
  * (e2e/support/limpeza-e2e.sql) apaga o que tem a marca.
@@ -28,6 +29,20 @@ async function salvos(request: APIRequestContext, especie: "relatorio" | "modelo
   expect(resposta.ok(), await resposta.text()).toBe(true);
   return listarRelatoriosSalvosRespostaSchema.parse(await resposta.json()).itens.map((item) => item.relatorio);
 }
+
+/** Uma conta a pagar com fornecedor próprio: sem ela, o filtro Fornecedor fica vazio num banco recém-semeado. */
+test.beforeAll(async ({ request, baseURL }) => {
+  const headers = { origin: new URL(baseURL!).origin };
+  const descricao = `Despesa ${marca()} D ${sufixo} (sintético)`;
+  const fornecedor = await request.post("/api/suprimentos/fornecedores", { data: { nome: `Fornecedor ${marca()} D ${sufixo} (sintético)`, categoria: "servico" }, headers });
+  expect(fornecedor.status(), await fornecedor.text()).toBe(201);
+  const { id: fornecedorId } = (await fornecedor.json()) as { id: string };
+  const opcoes = (await (await request.get("/api/financeiro/opcoes")).json()) as { contasCorrentes: { id: string; empresa: string; ativa: boolean }[] };
+  const conta = opcoes.contasCorrentes.find((c) => c.empresa === "plugga" && c.ativa)!;
+  const vencimento = new Date(Date.now() + 10 * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Manaus" });
+  const criada = await request.post("/api/financeiro/lancamentos", { data: { empresa: "plugga", fornecedorId, contaCorrenteId: conta.id, descricao, valor: "100.00", vencimento, forma: "pix" }, headers });
+  expect(criada.status(), await criada.text()).toBe(201);
+});
 
 test.afterAll(async ({ request, baseURL }) => {
   const origin = new URL(baseURL!).origin;
