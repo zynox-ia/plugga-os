@@ -27,3 +27,10 @@ export async function executarAcao(pedido: PedidoDeCompra, acao: AcaoDoPedido): 
   }
   return { ok: false, erro: textoDaRecusa(r.erro), porCampo: r.erro.porCampo, atualizado: null };
 }
+
+/** Os erros da janela sem o do campo que a pessoa acabou de mudar. */
+export function semErro(erros: Record<string, string>, campo: string): Record<string, string> {
+  const resto = { ...erros };
+  delete resto[campo];
+  return resto;
+}

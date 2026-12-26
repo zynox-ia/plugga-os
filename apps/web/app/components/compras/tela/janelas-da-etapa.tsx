@@ -1,7 +1,7 @@
 "use client";
 
 import { ARQUIVO_DE_COMPRA_MAX_BYTES, formasDePagamento, rotulosDaFormaDePagamento, tiposDeArquivoDeCompra, type AcaoDoPedido, type FormaDePagamento, type Fornecedor, type OpcoesDeCompraResposta, type PedidoDeCompra } from "@plugga/shared";
-import { ArrowDown, ArrowRight, ArrowUp, Banknote, Box, Building2, Calendar, Check, CircleAlert, Clock, CreditCard, FileText, Flag, FolderOpen, Landmark, MapPin, Package, Plus, QrCode, ReceiptText, ShieldCheck, User, Users, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Banknote, Box, Building2, Check, CircleAlert, Clock, CreditCard, FileText, Flag, FolderOpen, Landmark, MapPin, Package, Plus, QrCode, ReceiptText, ShieldCheck, User, Users, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { decimalDigitado, hojeEmManaus, numeroDoPedido, quantidadeLegivel, urlDoArquivo, valorEmReais } from "../../../lib/compras";
@@ -16,7 +16,7 @@ import { FornecedorForm } from "../../fornecedores/fornecedor-form";
 import { FecharModal } from "../../modal";
 import { CampoDeData } from "../../ui/campo-de-data";
 import { enviarComArquivo, problemaDoArquivo } from "../nova-cotacao";
-import { caminhoDoPedido, executarAcao } from "./acoes";
+import { caminhoDoPedido, executarAcao, semErro } from "./acoes";
 import { dinheiro } from "./formato";
 import estilos from "./janelas.module.css";
 import { ICONE } from "./pecas";
@@ -377,10 +377,7 @@ export function JanelaRetirada(p: JanelaDoPedido) {
     <div className={doEstoque ? undefined : estilos.duas}>
       <div className={m.campo}>
         <label htmlFor="retirado-em">Retirado em</label>
-        <div className={m.caixa} data-erro={erros.recebidoEm ? "true" : undefined}>
-          <span className={m.caixaIcone} aria-hidden="true"><Calendar size={20} strokeWidth={1.3} absoluteStrokeWidth /></span>
-          <CampoDeData id="retirado-em" rotulo="Retirado em" valor={recebidoEm} aoMudar={setRecebidoEm} min={hojeEmManaus(new Date(pedido.createdAt))} max={hojeEmManaus()} entregaForaDoLimite invalido={Boolean(erros.recebidoEm)} semCaixa classeDaEntrada={m.entrada} mostrarErro={false} />
-        </div>
+        <CampoDeData id="retirado-em" rotulo="Retirado em" valor={recebidoEm} aoMudar={(dia) => { setRecebidoEm(dia); setErros((atuais) => semErro(atuais, "recebidoEm")); }} min={hojeEmManaus(new Date(pedido.createdAt))} max={hojeEmManaus()} entregaForaDoLimite invalido={Boolean(erros.recebidoEm)} mostrarErro={false} />
         {erros.recebidoEm ? <span className={m.erro} role="alert">{erros.recebidoEm}</span> : null}
       </div>
       {!doEstoque ? <CampoDeTexto id="retirada-valor" rotulo="Valor da nota" icone={Banknote} inputMode="decimal" autoComplete="off" placeholder="R$ 0,00" value={valor} erro={erros.valor} onChange={(e) => setValor(e.target.value)} onBlur={() => { const d = decimalDigitado(valor); if (d) setValor(valorEmReais(d) ?? valor); }} /> : null}

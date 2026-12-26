@@ -1,7 +1,7 @@
 "use client";
 
 import { type BuscarClientesDeCompraResposta, type CompanyKey, type DestinoDeCompra, type ItemDeEstoqueNaLista, type OpcoesDeCompraResposta, type PedidoDeCompra } from "@plugga/shared";
-import { Briefcase, Calendar, Check, ClipboardList, FolderOpen, Plus, Type, User, Users, Banknote, X, type LucideIcon } from "lucide-react";
+import { Briefcase, Check, ClipboardList, FolderOpen, Plus, Type, User, Users, Banknote, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { enviar } from "../../../lib/clientes";
@@ -13,7 +13,7 @@ import { CampoDeSelecao, CampoDeTexto, estilosDoModal as m, ModalPadrao } from "
 import { FecharModal } from "../../modal";
 import { useItensDeEstoque } from "../../suprimentos/ligacao-com-estoque";
 import { CampoDeData } from "../../ui/campo-de-data";
-import { caminhoDoPedido } from "./acoes";
+import { caminhoDoPedido, semErro } from "./acoes";
 import { Combo } from "./combo";
 import estilos from "./janelas.module.css";
 import { ICONE } from "./pecas";
@@ -197,7 +197,7 @@ export function JanelaDoPedido({ opcoes, pedido, modelo, aoFechar, aoSalvar }: {
         {destinoEmLeitura ? <p className={estilos.travado}>{obra?.nome ?? "-"}</p> : <Combo id="pedido-projeto" rotulo="Projeto" icone={FolderOpen} erro={Boolean(erros.obraId)} desabilitado={!empresa}
           placeholder={!empresa ? "Escolha a empresa primeiro" : obrasDaEmpresa.length ? "Buscar projeto" : "Nenhum projeto desta empresa"}
           texto={buscaDoDestino ?? obra?.nome ?? ""} aoDigitar={(t) => { setBuscaDoDestino(t); setObraId(null); }}
-          aoEscolher={(o) => { setObraId(o.valor); setBuscaDoDestino(null); }} opcoes={opcoesDeObra} vazio="Nenhum projeto encontrado" />}
+          aoEscolher={(o) => { setObraId(o.valor); setBuscaDoDestino(null); }} opcoes={opcoesDeObra} vazio="Nenhum projeto encontrado. O cadastro fica em Obras, na Engenharia." />}
         {erroDe("obraId")}
       </div> : null}
       {destino === "cliente" ? <div className={m.campo}>
@@ -221,10 +221,7 @@ export function JanelaDoPedido({ opcoes, pedido, modelo, aoFechar, aoSalvar }: {
       <div className={estilos.tres}>
         <div className={m.campo}>
           <label htmlFor="pedido-entrega">Entrega desejada</label>
-          <div className={m.caixa} data-erro={erros.prazoEntregaDesejado ? "true" : undefined}>
-            <span className={m.caixaIcone} aria-hidden="true"><Calendar size={20} strokeWidth={1.3} absoluteStrokeWidth /></span>
-            <CampoDeData id="pedido-entrega" rotulo="Entrega desejada" valor={prazo} aoMudar={(dia, valida) => { setPrazo(dia); setDataLegivel(valida || dia !== ""); }} min={pedido && pedido.prazoEntregaDesejado < hoje ? undefined : hoje} entregaForaDoLimite invalido={Boolean(erros.prazoEntregaDesejado)} semCaixa classeDaEntrada={m.entrada} mostrarErro={false} />
-          </div>
+          <CampoDeData id="pedido-entrega" rotulo="Entrega desejada" valor={prazo} aoMudar={(dia, valida) => { setPrazo(dia); setDataLegivel(valida || dia !== ""); setErros((atuais) => semErro(atuais, "prazoEntregaDesejado")); }} min={pedido && pedido.prazoEntregaDesejado < hoje ? undefined : hoje} entregaForaDoLimite invalido={Boolean(erros.prazoEntregaDesejado)} mostrarErro={false} />
           {erroDe("prazoEntregaDesejado")}
         </div>
         <CampoDeTexto id="pedido-orcado" rotulo="Valor orçado" icone={Banknote} inputMode="decimal" autoComplete="off" placeholder="Opcional" value={valorOrcado} erro={erros.valorOrcado} onChange={(e) => setValorOrcado(e.target.value)} onBlur={() => { const d = decimalDigitado(valorOrcado); if (d) setValorOrcado(valorEmReais(d)!); }} />
