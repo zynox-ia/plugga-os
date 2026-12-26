@@ -125,6 +125,7 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       await tx.historicoDeLancamento.deleteMany({ where: { lancamento: { pedidoDeCompraId: { in: ids } } } });
       await tx.lancamento.deleteMany({ where: { pedidoDeCompraId: { in: ids } } });
       await tx.movimentacaoDeEstoque.deleteMany({ where: { pedidoId: { in: ids } } });
+      await tx.reservaDeEstoque.deleteMany({ where: { pedidoId: { in: ids } } });
       await tx.itemDeEstoque.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.pedidoDeCompra.updateMany({ where: { id: { in: ids } }, data: { cotacaoSelecionadaId: null } });
       await tx.cotacaoDeCompra.deleteMany({ where: { pedidoId: { in: ids } } });
@@ -139,7 +140,10 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
   }, PRAZO_MS);
 
   async function prepararPagamento(obraId?: string) {
-    const id = await aprovado("admin", true, obraId);
+    return prepararContaAprovada(await aprovado("admin", true, obraId));
+  }
+
+  async function prepararContaAprovada(id: string) {
     const conta = await prisma.lancamento.update({ where: { pedidoDeCompraId: id }, data: { forma: "boleto", contaCorrenteId } });
     const arquivo = () => ({ chave: `${marca}/${randomUUID()}`, nome: "pix.pdf", tamanho: 10, tipo: "application/pdf" });
     await como("admin", () => financeiro.registrarAnexo(conta.id, "comprovante", arquivo(), pessoas.admin, papel, AGORA));
@@ -437,6 +441,66 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       await noFinanceiro(() => financeiro.executarAcao(l.id, { acao: "registrar_pagamento", forma: "pix", contaCorrenteId, pagoEm: p.dados.pagoEm }, pessoas.gerente, gerencia(), AGORA));
       expect((await ficha(l.id)).etapa).toBe("paga");
       expect((await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id: p.id } })).canceladoEm).not.toBeNull();
+    }, PRAZO_MS);
+
+    it("pedido misto: estorno e cancelamento da conta preservam a reserva; só Compras libera o restante", async () => {
+      const item = await prisma.itemDeEstoque.create({ data: {
+        companyId: "plugga", codigo: randomUUID().slice(0, 8).toUpperCase(), nome: marca + randomUUID(),
+        categoria: "outros", unidade: "un", emEstoque: "6", custoMedio: "2.00",
+      } });
+      const repo = compras(true);
+      const id = await como("admin", () => repo.criar(criarPedidoDeCompraSchema.parse({
+        empresa: "plugga", titulo: marca + " misto", destino: "obra", obraId: obras.a, prazoEntregaDesejado: "2026-12-10",
+        itens: [{ descricao: "Cabo", quantidade: "10", itemDeEstoqueId: item.id }],
+      }), pessoas.admin, AGORA));
+      const { id: itemDoPedidoId } = await prisma.itemDePedido.findFirstOrThrow({ where: { pedidoId: id } });
+      const agir = (acao: unknown) => como("admin", () => repo.executarAcao(id, acaoDoPedidoSchema.parse(acao), pessoas.admin, AGORA));
+      await agir({ acao: "iniciar_analise" });
+      await agir({ acao: "decidir_estoque", origem: "misto", divisao: [{ itemDoPedidoId, quantidade: "10", itemDeEstoqueId: item.id, reservar: "6" }] });
+      const cotacaoId = await como("admin", () => repo.registrarCotacao(id, {
+        fornecedorId, valor: "100.00", valorFrete: "10.00", escopoCompra: itemDoPedidoId + ":4.000",
+      }, { chave: marca + "/misto", nome: "orcamento.pdf", tamanho: 10, tipo: "application/pdf" }, pessoas.admin));
+      await agir({ acao: "selecionar_cotacao", cotacaoId });
+      await agir({ acao: "enviar_para_aprovacao" });
+      await agir({ acao: "aprovar" });
+      const p = await prepararContaAprovada(id);
+      await p.pagar();
+      const receber = (versao: number) => agir({
+        acao: "confirmar_recebimento", operacaoId: randomUUID(), versao, recebidoEm: "2026-11-23", valorFaturado: "27.50",
+        linhas: [{ itemDoPedidoId, quantidade: "3", daReserva: "2" }],
+      });
+      await receber(0);
+      const ler = async () => ({
+        item: await prisma.itemDeEstoque.findUniqueOrThrow({ where: { id: item.id }, include: { reservas: true } }),
+        movimentos: await prisma.movimentacaoDeEstoque.findMany({ where: { itemId: item.id }, orderBy: { id: "asc" } }),
+        pedido: await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id }, include: { recebimentos: { include: { linhas: true } }, notas: true } }),
+      });
+      const centro = new CentroDeCustoService(new PrismaCentroDeCustoRepository(prisma), () => AGORA);
+      const resumo = () => como("admin", async () => (await centro.obter(obras.a)).projeto.resumo);
+      expect(await resumo()).toMatchObject({ gasto: "114.00", aPagar: "0.00" });
+      const antes = await ler();
+      expect(antes.item.reservado.toString()).toBe("4");
+      expect(antes.item.emEstoque.toString()).toBe("4");
+      expect(antes.item.reservas[0]?.estado).toBe("ativa");
+      await estornar(p.conta.id);
+      expect(await ler()).toEqual(antes);
+      expect(await resumo()).toMatchObject({ gasto: "4.00", aPagar: "110.00" });
+      await cancelarConta(p.conta.id);
+      expect(await ler()).toEqual(antes);
+      expect(await resumo()).toMatchObject({ gasto: "4.00", aPagar: "0.00", comprometido: "4.00" });
+      await expect(receber(1)).rejects.toThrow(/pendente/);
+      await cancelar(id, "comprador", true);
+      const fim = await ler();
+      expect(fim.pedido.canceladoEm).not.toBeNull();
+      expect(fim.pedido.recebimentos).toEqual(antes.pedido.recebimentos);
+      expect(fim.pedido.notas).toEqual(antes.pedido.notas);
+      expect(fim.item.reservas[0]?.estado).toBe("liberada");
+      expect(fim.item.reservado.toString()).toBe("0");
+      expect(fim.item.emEstoque).toEqual(antes.item.emEstoque);
+      expect(fim.item.custoMedio).toEqual(antes.item.custoMedio);
+      const novos = fim.movimentos.filter((m) => !antes.movimentos.some((a) => a.id === m.id));
+      expect(novos.map((m) => [m.tipo, m.quantidade.toString()])).toEqual([["liberacao", "4"]]);
+      expect((await ficha(p.conta.id)).marcos.cancelado?.motivo).toBe(motivo);
     }, PRAZO_MS);
 
     it("preserva entrada, custo médio, saldo, entregas, notas e reservas", async () => {
