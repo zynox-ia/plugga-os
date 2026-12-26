@@ -18,7 +18,7 @@ const cofreCom = (remetenteNome: string) =>
   ({ credenciais: async () => ({ chave: "chave-do-cofre", remetenteNome, remetenteEmail: "oi@waze.test" }) }) as unknown as ResendCofreService;
 
 function rede(status = 200, corpo = '{"id":"sintetico"}') {
-  const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => new Response(corpo, { status }));
+  const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => new Response(corpo, { status }));
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }
