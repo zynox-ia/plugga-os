@@ -26,12 +26,13 @@ const ESCOPOS_DO_LUGAR: Record<LugarDasIntegracoes, readonly EscopoDaIntegracao[
 };
 
 export type IntegracaoDoCatalogo = {
-  id: "brevo" | "google-oauth" | "cadastro" | "google-calendar" | "telegram" | "autentique" | "openrouter" | "claude-assinatura" | "codex-assinatura";
+  id: "resend" | "brevo" | "google-oauth" | "cadastro" | "google-calendar" | "telegram" | "autentique" | "openrouter" | "claude-assinatura" | "codex-assinatura";
   label: string;
   escopo: EscopoDaIntegracao;
 };
 
 export const INTEGRACOES: readonly IntegracaoDoCatalogo[] = [
+  { id: "resend", label: "Resend", escopo: "plataforma" },
   { id: "brevo", label: "Brevo", escopo: "plataforma" },
   { id: "cadastro", label: "Consulta de CNPJ e CEP", escopo: "plataforma" },
   { id: "telegram", label: "Telegram", escopo: "plataforma" },
