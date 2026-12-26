@@ -76,7 +76,7 @@ class FornecedoresEmMemoria extends FornecedoresRepository {
 
   async desempenho(id: string): Promise<DesempenhoDoFornecedor> {
     await this.obter(id);
-    return { cotacoes: 2, vitorias: 1, percentualDeVitorias: 50, valorComprado: "100.00", prazoMedioDeEntregaDias: 4, ultimaCotacaoEm: "2026-11-23T00:00:00.000Z" };
+    return { cotacoes: 2, vitorias: 1, percentualDeVitorias: 50, valorComprado: "100.00", prazoMedioDeEntregaDias: 4, ultimaCotacaoEm: "2026-11-23T00:00:00.000Z", compradoNoAno: null, compradoPorMes: Array.from({ length: 12 }, () => null) };
   }
 
   async historicoDeCotacoes(id: string): Promise<HistoricoDeCotacoesResposta> {

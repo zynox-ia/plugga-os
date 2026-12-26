@@ -157,6 +157,47 @@ describe.skipIf(!HABILITADO)("fornecedores: cadastro único no Postgres", () => 
     await expect(repositorio.desempenho(randomUUID())).rejects.toBeInstanceOf(NaoEncontrado);
   }, PRAZO_MS);
 
+  it("os números da lista somam as duas empresas, ignoram o cancelado e ficam vazios sem compra", async () => {
+    const comCompra = await criar({ nome: `${marca} Números A`, categoria: "kit_solar" });
+    const semCompra = await criar({ nome: `${marca} Números B`, categoria: "servico" });
+    const agora = new Date();
+    const haDoisAnos = new Date(Date.UTC(agora.getUTCFullYear() - 2, 5, 15, 12));
+    const pedido = async (companyId: "plugga" | "waze", etapa: "cotacoes" | "pagamento" | "concluido", quando: { concluidoEm?: Date; canceladoEm?: Date } = {}) => (await prisma.pedidoDeCompra.create({
+      data: {
+        companyId, titulo: `${marca} número`, destino: "interno", solicitanteId: principal.id, prazoEntregaDesejado: agora, etapa,
+        ...(etapa !== "cotacoes" ? { aprovadoEm: agora } : {}),
+        ...quando,
+        ...(quando.canceladoEm ? { motivoCancelamento: "teste" } : {}),
+      },
+      select: { id: true },
+    })).id;
+    const cotar = async (fornecedorId: string, pedidoId: string, valor: string, prazo: number | null, escolhida = true) => {
+      const { id } = await prisma.cotacaoDeCompra.create({ data: { pedidoId, fornecedorId, valor, prazoEntregaDias: prazo, arquivoChave: marca, arquivoNome: "c.pdf" }, select: { id: true } });
+      if (escolhida) await prisma.pedidoDeCompra.update({ where: { id: pedidoId }, data: { cotacaoSelecionadaId: id } });
+    };
+    await cotar(comCompra.id, await pedido("plugga", "concluido", { concluidoEm: agora }), "100.00", 4);
+    await cotar(comCompra.id, await pedido("waze", "concluido", { concluidoEm: agora }), "200.00", 8);
+    // Concluído em outro ano: venceu, mas não é compra deste ano.
+    await cotar(comCompra.id, await pedido("plugga", "concluido", { concluidoEm: haDoisAnos }), "999.00", null);
+    // Aprovado e cancelado no Pagamento: conta como vitória, nunca como compra.
+    await cotar(comCompra.id, await pedido("waze", "pagamento", { canceladoEm: agora }), "500.00", null);
+    await cotar(comCompra.id, await pedido("plugga", "cotacoes"), "50.00", null, false);
+    await cotar(semCompra.id, await pedido("plugga", "cotacoes", { canceladoEm: agora }), "70.00", null);
+
+    const lista = await repositorio.listar({ busca: `${marca} Números`, situacao: "todos" });
+    const de = (id: string) => lista.itens.find((f) => f.id === id);
+    expect(de(comCompra.id)).toMatchObject({
+      cotacoes: 5, vitorias: 4, compradoNoAno: "300.00", prazoMedioDeEntregaDias: 6,
+      cotacoesRecentes: ["em_analise", "venceu", "venceu", "venceu", "venceu"],
+    });
+    expect(de(semCompra.id)).toMatchObject({ cotacoes: 1, vitorias: 0, compradoNoAno: null, prazoMedioDeEntregaDias: null, cotacoesRecentes: ["nao_venceu"] });
+
+    const desempenho = await repositorio.desempenho(comCompra.id);
+    expect(desempenho.compradoNoAno).toBe("300.00");
+    expect(desempenho.compradoPorMes.filter((m) => m !== null)).toEqual(["300.00"]);
+    expect((await repositorio.desempenho(semCompra.id)).compradoPorMes).toEqual(Array.from({ length: 12 }, () => null));
+  }, PRAZO_MS);
+
   it("edição com null apaga, edição vazia e situação repetida não gravam, id inexistente é 404", async () => {
     const criado = await criar({ nome: `${marca} Edição`, categoria: "outros", chavePix: "chave-sintetica" });
     // A leitura mascara; revelar devolve o completo e audita o motivo, sem o valor.

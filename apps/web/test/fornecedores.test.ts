@@ -97,9 +97,9 @@ describe("ficha rica do fornecedor (PLU-334)", () => {
 
   it("cards de desempenho, com e sem cotação", () => {
     const dia = (iso: string) => iso.slice(0, 10);
-    const cheio = textosDoDesempenho({ cotacoes: 5, vitorias: 2, percentualDeVitorias: 40, valorComprado: "1000.00", prazoMedioDeEntregaDias: 4.5, ultimaCotacaoEm: "2026-11-20T12:00:00Z" }, dia);
+    const cheio = textosDoDesempenho({ cotacoes: 5, vitorias: 2, percentualDeVitorias: 40, valorComprado: "1000.00", prazoMedioDeEntregaDias: 4.5, ultimaCotacaoEm: "2026-11-20T12:00:00Z", compradoNoAno: null, compradoPorMes: [] }, dia);
     assert.deepEqual(cheio, { cotacoes: { valor: "5", nota: "última em 2026-11-20" }, vitorias: { valor: "2", nota: "40% das cotações", barra: 40 }, prazo: { valor: "4,5 d.u.", nota: "de entrega declarado" } });
-    const vazio = textosDoDesempenho({ cotacoes: 0, vitorias: 0, percentualDeVitorias: null, valorComprado: "0", prazoMedioDeEntregaDias: null, ultimaCotacaoEm: null }, dia);
+    const vazio = textosDoDesempenho({ cotacoes: 0, vitorias: 0, percentualDeVitorias: null, valorComprado: "0", prazoMedioDeEntregaDias: null, ultimaCotacaoEm: null, compradoNoAno: null, compradoPorMes: [] }, dia);
     assert.equal(vazio.cotacoes.nota, "nenhuma ainda");
     assert.equal(vazio.vitorias.nota, "sem cotação ainda");
     assert.equal(vazio.prazo.valor, "—");
