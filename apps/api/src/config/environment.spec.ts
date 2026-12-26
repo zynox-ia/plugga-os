@@ -204,6 +204,30 @@ describe("validateEnvironment", () => {
     expect(environment.BREVO_API_KEY).toBe("client-key");
   });
 
+  const comProvedor = (variaveis: Record<string, string>) =>
+    validateEnvironment({ NODE_ENV: "development", DATABASE_URL: localDatabaseUrl, AUTH_SESSION_SECRET: sessionSecret, ...variaveis });
+
+  it("requires a Resend API key when EMAIL_PROVIDER=resend", () => {
+    expect(() => comProvedor({ EMAIL_PROVIDER: "resend" })).toThrow(/RESEND_API_KEY is required/);
+    expect(() => comProvedor({ EMAIL_PROVIDER: "resend", RESEND_API_KEY: "" })).toThrow(/RESEND_API_KEY is required/);
+  });
+
+  it("accepts the resend provider once a key is present, without a Brevo key", () => {
+    // O compose entrega a chave que ninguém preencheu como string vazia.
+    const environment = comProvedor({ EMAIL_PROVIDER: "resend", RESEND_API_KEY: "re_sintetica", BREVO_API_KEY: "" });
+
+    expect(environment.EMAIL_PROVIDER).toBe("resend");
+    expect(environment.RESEND_API_KEY).toBe("re_sintetica");
+    expect(environment.BREVO_API_KEY).toBeUndefined();
+  });
+
+  it("boots without any e-mail key when compose passes them empty", () => {
+    for (const provider of ["noop", "brevo"]) {
+      const variaveis = { EMAIL_PROVIDER: provider, RESEND_API_KEY: "", BREVO_API_KEY: provider === "brevo" ? "client-key" : "" };
+      expect(comProvedor(variaveis).RESEND_API_KEY).toBeUndefined();
+    }
+  });
+
   it("uses an explicitly configured network bind address", () => {
     const environment = validateEnvironment({
       NODE_ENV: "development",

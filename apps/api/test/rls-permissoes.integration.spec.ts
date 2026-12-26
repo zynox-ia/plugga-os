@@ -306,6 +306,38 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
     }
   });
 
+  it("email.resend é só do desenvolvedor, e config_resend entrega só o texto cifrado ao pool de autenticação", async () => {
+    const chave = "email.resend";
+    const anterior = await root.segredoDoSistema.findUnique({ where: { chave } });
+    const material = { valorCifrado: "cifra-sintetica", iv: "iv-sintetico", tag: "tag-sintetica", ultimosQuatro: "fake" };
+    const cifrado = [{ valorCifrado: "cifra-sintetica", iv: "iv-sintetico", tag: "tag-sintetica" }];
+    const ler = (cliente: PrismaClient) => cliente.$queryRaw<{ valorCifrado: string; iv: string; tag: string }[]>`SELECT * FROM plugga_security.config_resend()`;
+    try {
+      await root.segredoDoSistema.deleteMany({ where: { chave } });
+      await expect(contexto("admin", (tx) => tx.segredoDoSistema.create({ data: { chave, ...material } }))).rejects.toThrow();
+      await contexto("dev", (tx) => tx.segredoDoSistema.create({ data: { chave, ...material } }));
+      expect(await contexto("dev", (tx) => tx.segredoDoSistema.findMany({ where: { chave }, select: { chave: true } }))).toEqual([{ chave }]);
+      for (const pessoa of ["admin", "gerente", "a"]) {
+        expect(await contexto(pessoa, (tx) => tx.segredoDoSistema.findMany({ where: { chave } }))).toEqual([]);
+        expect(await contexto(pessoa, (tx) => tx.segredoDoSistema.deleteMany({ where: { chave } }))).toMatchObject({ count: 0 });
+      }
+
+      expect(await ler(clientes.auth!)).toEqual(cifrado);
+      // A função não dá acesso à tabela, e os outros pools não a executam, nem com sessão de desenvolvedor.
+      await expect(clientes.auth!.segredoDoSistema.findMany({ where: { chave } })).rejects.toThrow();
+      await expect(contexto("dev", (tx) => tx.$queryRaw`SELECT * FROM plugga_security.config_resend()`)).rejects.toThrow();
+      await expect(ler(clientes.jobs!)).rejects.toThrow();
+      const [forma] = await root.$queryRaw<{ definer: boolean; fixo: boolean; publico: boolean }[]>`
+        SELECT p.prosecdef AS definer, coalesce(p.proconfig::text LIKE '%search_path=pg_catalog, pg_temp%', false) AS fixo,
+               EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS publico
+          FROM pg_proc p WHERE p.oid = 'plugga_security.config_resend()'::regprocedure`;
+      expect(forma).toEqual({ definer: true, fixo: true, publico: false });
+    } finally {
+      await root.segredoDoSistema.deleteMany({ where: { chave } });
+      if (anterior) await root.segredoDoSistema.create({ data: anterior });
+    }
+  });
+
   it("integracao_ativa só diz 'ligada ou não' a quem tem sessão e nunca abre o cofre", async () => {
     const chave = `integracao.${marca}`;
     const consulta = (pessoa: string) => contexto(pessoa, (tx) => tx.$queryRaw<{ ativa: boolean }[]>`SELECT plugga_security.integracao_ativa(${marca}) AS ativa`);
