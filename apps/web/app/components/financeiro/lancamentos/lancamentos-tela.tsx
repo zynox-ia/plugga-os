@@ -33,6 +33,7 @@ import { BarraDoLote, type DestinoDoPagamento } from "./barra-do-lote";
 import { FiltrosAvancados } from "./filtros-avancados";
 import { JanelaDoLancamento } from "./janela-do-lancamento";
 import estilos from "./lancamentos-tela.module.css";
+import { EstornarPagamento } from "./recusar-despesa";
 import { PagarEmLote } from "./pagar-em-lote";
 import { QuadroDeLancamentos } from "./quadro-de-lancamentos";
 import { TabelaDeLancamentos } from "./tabela-de-lancamentos";
@@ -75,6 +76,7 @@ export function LancamentosTela({ hoje, filtros, lista, quadro, resumo, alcance,
   const [selecionadas, setSelecionadas] = useState<string[]>([]);
   const [aplicando, setAplicando] = useState(false);
   const [pagando, setPagando] = useState<{ itens: LancamentoResumo[]; dia: DestinoDoPagamento } | null>(null);
+  const [estornando, setEstornando] = useState<LancamentoResumo | null>(null);
   const [aprovando, setAprovando] = useState<LancamentoResumo[] | null>(null);
   const [aviso, setAviso] = useState<{ texto: string; tom: "ok" | "erro" | "alerta" } | null>(null);
   const colunasRef = useRef<HTMLDivElement>(null);
@@ -229,7 +231,7 @@ export function LancamentosTela({ hoje, filtros, lista, quadro, resumo, alcance,
           </div>
         </div>
         {vazio ?? <TabelaDeLancamentos itens={itens} total={total} pagina={lista?.pagina ?? filtros.pagina} paginas={paginas} tamanho={tamanho} filtros={filtros} selecionando={selecionando} selecionadas={selecionadas}
-          aoAlternar={alternar} aoAlternarPagina={alternarPagina} aoOrdenar={(o) => ir(comOrdem(filtros, o))} aoAbrir={abrir}
+          aoAlternar={alternar} aoAlternarPagina={alternarPagina} aoOrdenar={(o) => ir(comOrdem(filtros, o))} aoAbrir={abrir} aoEstornar={setEstornando}
           aoSelecionarLinha={(id) => { setSelecionando(true); alternar(id); }} aoMudarPagina={(p) => ir({ ...filtros, pagina: p })} />}
       </section>}
 
@@ -243,6 +245,18 @@ export function LancamentosTela({ hoje, filtros, lista, quadro, resumo, alcance,
     {baixando ? <BaixarComprovantes empresaInicial={filtros.empresa ?? null} alcance={alcance} aoFechar={() => setBaixando(false)} /> : null}
     {pagando ? <PagarEmLote itens={pagando.itens} dia={pagando.dia} hoje={hoje} aoFechar={() => setPagando(null)} aoAbrirLancamento={(id) => { setPagando(null); abrir(id); }}
       aoConcluir={(texto) => { setPagando(null); setSelecionadas([]); setAviso({ texto, tom: "ok" }); recarregar(); }} /> : null}
+    {estornando?.pagamentoVisto ? <EstornarPagamento pagamentoVisto={estornando.pagamentoVisto} codigo={estornando.codigo}
+      aoVoltar={() => setEstornando(null)} aoEstornar={async (acao) => {
+        const r = await enviar<Lancamento>(`/api/financeiro/lancamentos/${estornando.id}/acoes`, "POST", acao);
+        if (!r.ok) {
+          if (r.erro.codigo === "CONFLITO_ESTADO") recarregar();
+          return Object.values(r.erro.porCampo)[0] ?? r.erro.mensagem;
+        }
+        setEstornando(null);
+        setAviso({ texto: `Pagamento de ${estornando.codigo} estornado.`, tom: "ok" });
+        recarregar();
+        return null;
+      }} /> : null}
     {aprovando ? <PopupPadrao titulo={aprovando.length === 1 ? "Aprovar esta despesa?" : `Aprovar ${aprovando.length} despesas?`} mensagem={aprovando.length === 1 ? "A conta fica liberada para pagamento." : "As contas ficam liberadas para pagamento."} tom="sucesso" icone={CircleCheck} iconeDaAcao={ShieldCheck}
       rotuloDaAcao={aplicando ? "Aprovando…" : "Aprovar"} acaoDesabilitada={aplicando} aoVoltar={() => { if (!aplicando) setAprovando(null); }}
       aoConfirmar={() => { const ids = aprovando.map((l) => l.id); void lote({ acao: "aprovar", ids }, (r) => `${r.passaram} ${r.passaram === 1 ? "despesa aprovada" : "despesas aprovadas"}.`).then(() => setAprovando(null)); }} /> : null}

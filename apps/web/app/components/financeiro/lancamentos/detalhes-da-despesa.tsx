@@ -1,7 +1,7 @@
 "use client";
 
 import type { AcaoDoLancamento, Lancamento, TipoDeAnexo } from "@plugga/shared";
-import { ArrowUp, Check, CreditCard, Flag, FolderOpen, MessageSquare, Paperclip, Pencil, Tag, User, X } from "lucide-react";
+import { ArrowUp, Check, CreditCard, Flag, FolderOpen, MessageSquare, Paperclip, Pencil, Tag, Undo2, User, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { enviar } from "../../../lib/clientes";
@@ -113,6 +113,12 @@ export function DetalhesDaDespesa({ lancamento: inicial, opcoes, gerente, aoFech
           </LinhaDeDados>
           <LinhaDeDados icone={User} rotulo="Responsável">{l.responsavel ? l.responsavel.nome : <span className={estilos.vazio}>Sem responsável</span>}</LinhaDeDados>
           {l.observacao ? <LinhaDeDados icone={MessageSquare} rotulo="Observação" normal>{l.observacao}</LinhaDeDados> : null}
+          {l.linhaDoTempo.filter((evento) => evento.tipo === "pagamento_estornado").map((evento, i) =>
+            <LinhaDeDados key={`${evento.em}-${i}`} icone={Undo2} rotulo="Estorno" normal>
+              <span className={estilos.motivo}>{evento.resumo} · {evento.texto}
+                <small>{evento.por ? `Por ${evento.por.nome} · ` : ""}{dataEmManaus(evento.em)}</small>
+              </span>
+            </LinhaDeDados>)}
           {cancelamento ? <LinhaDeDados icone={Flag} rotulo="Motivo">
             <span className={estilos.motivo}>{cancelamento.motivo}<small>{cancelamento.por ? `Por ${cancelamento.por.nome} · ` : ""}{dataEmManaus(cancelamento.em)}</small></span>
           </LinhaDeDados> : null}

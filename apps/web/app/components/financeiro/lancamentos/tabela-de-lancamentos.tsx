@@ -1,7 +1,7 @@
 "use client";
 
 import type { LancamentoResumo, OrdemDaListaDeLancamentos } from "@plugga/shared";
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, Ellipsis, Eye, ListChecks, Minus, User } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, Ellipsis, Eye, ListChecks, Minus, Undo2, User } from "lucide-react";
 import type { CSSProperties, MouseEvent } from "react";
 
 import { MenuDeAcoes } from "../../clientes/base/menu-de-acoes";
@@ -65,7 +65,7 @@ export function ResponsavelDaLinha({ l }: { l: Pick<LancamentoResumo, "responsav
 }
 
 /** A tabela da Lista (Figma 02A e 02B): cabeçalho que ordena, linhas de 62 px, seleção com caixa e rodapé com a paginação. */
-export function TabelaDeLancamentos({ itens, total, pagina, paginas, tamanho, filtros, selecionando, selecionadas, aoAlternar, aoAlternarPagina, aoOrdenar, aoAbrir, aoSelecionarLinha, aoMudarPagina }: {
+export function TabelaDeLancamentos({ itens, total, pagina, paginas, tamanho, filtros, selecionando, selecionadas, aoAlternar, aoAlternarPagina, aoOrdenar, aoAbrir, aoEstornar, aoSelecionarLinha, aoMudarPagina }: {
   itens: readonly LancamentoResumo[];
   total: number;
   pagina: number;
@@ -78,6 +78,7 @@ export function TabelaDeLancamentos({ itens, total, pagina, paginas, tamanho, fi
   aoAlternarPagina: () => void;
   aoOrdenar: (o: OrdemDaListaDeLancamentos) => void;
   aoAbrir: (id: string) => void;
+  aoEstornar: (l: LancamentoResumo) => void;
   aoSelecionarLinha: (id: string) => void;
   aoMudarPagina: (pagina: number) => void;
 }) {
@@ -101,7 +102,7 @@ export function TabelaDeLancamentos({ itens, total, pagina, paginas, tamanho, fi
       const v = vencimentoDaLinha(l);
       const marcada = selecionadas.includes(l.id);
       const abrir = (e: MouseEvent) => { if ((e.target as HTMLElement).closest("button, a, label, input")) return; if (selecionando) aoAlternar(l.id); else aoAbrir(l.id); };
-      return <div key={l.id} className={estilos.linha} role="row" data-selecionada={marcada ? "true" : undefined} style={{ "--i": i } as CSSProperties} onClick={abrir}>
+      return <div key={l.id} className={estilos.linha} role="row" data-estorno={l.pagamentoVisto ? "true" : undefined} data-selecionada={marcada ? "true" : undefined} style={{ "--i": i } as CSSProperties} onClick={abrir}>
         {selecionando ? <div role="cell" className={estilos.celulaDeSelecao}><CaixaDeSelecao marcada={marcada} rotulo={`Selecionar ${titulo}`} aoMudar={() => aoAlternar(l.id)} /></div> : null}
         <div role="cell" className={estilos.celulaDoLancamento}>
           <span className={estilos.icone} data-tipo={l.tipo}><SetaDoTipo tipo={l.tipo} tamanho={16} /></span>
@@ -120,6 +121,7 @@ export function TabelaDeLancamentos({ itens, total, pagina, paginas, tamanho, fi
           <MenuDeAcoes rotulo={`Ações de ${titulo}`} gatilho={<button type="button" className={estilos.iconeDeAcao} aria-label={`Mais ações de ${titulo}`}><Ellipsis size={16} {...ICONE} strokeWidth={1.3} /></button>}
             itens={[
               { rotulo: "Ver detalhes", icone: Eye, aoEscolher: () => aoAbrir(l.id) },
+              ...(l.pagamentoVisto ? [{ rotulo: "Estornar pagamento", icone: Undo2, perigo: true, aoEscolher: () => aoEstornar(l) }] : []),
               { rotulo: marcada ? "Tirar da seleção" : "Selecionar", icone: ListChecks, aoEscolher: () => aoSelecionarLinha(l.id) },
             ]} />
         </div>

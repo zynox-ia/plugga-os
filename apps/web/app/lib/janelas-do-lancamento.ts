@@ -114,7 +114,7 @@ export function botoesDaDespesa(l: Pick<Lancamento, "etapa" | "cancelado" | "aco
 
 /**
  * O pop-up do botão vermelho da despesa: na ainda não aprovada é "Recusar", com o motivo obrigatório (02H); na já aprovada é "Cancelar", SEM motivo
- * (o motivo só existe ao recusar uma despesa e ao cancelar uma nota).
+ * (a recusa e o estorno têm motivo obrigatório).
  */
 export const pedeMotivoNoBotaoVermelho = (etapa: EtapaDeLancamento): boolean => etapa === "aberta";
 
@@ -123,6 +123,16 @@ export const TEXTOS_DO_CANCELAMENTO = { titulo: "Cancelar esta despesa?", acao: 
 
 /** A recusa leva o motivo (o servidor o exige); o cancelamento não leva nada: a API grava o texto padrão. */
 export const acaoDaRecusa = (motivo: string): Extract<AcaoDoLancamento, { acao: "recusar" }> => ({ acao: "recusar", motivo });
+export function acaoDoEstorno(pagamentoVisto: string, texto: string): {
+  corpo?: Extract<AcaoDoLancamento, { acao: "estornar_pagamento" }>;
+  erro?: string;
+} {
+  const motivo = texto.trim();
+  if (!motivo) return { erro: "Informe o motivo do estorno." };
+  if (motivo.length > 500) return { erro: "Use até 500 caracteres." };
+  return { corpo: { acao: "estornar_pagamento", motivo, pagamentoVisto } };
+}
+
 export const ACAO_DO_CANCELAMENTO: Extract<AcaoDoLancamento, { acao: "cancelar" }> = { acao: "cancelar" };
 
 /** O motivo escrito no campo: sem espaços repetidos nem nas pontas; até 500 caracteres (o limite da API). */

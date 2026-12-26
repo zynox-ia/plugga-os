@@ -10,6 +10,7 @@ import {
   arquivosAtuais,
   bancoDoLancamento,
   acaoDaRecusa,
+  acaoDoEstorno,
   botoesDaDespesa,
   contasParaPagar,
   dataPorExtensoCurta,
@@ -153,6 +154,14 @@ describe("recusar despesa", () => {
     assert.equal(botoesDaDespesa(despesa({ acoesPermitidas: ["aprovar", "cancelar"] }), true).recusar, null);
     assert.deepEqual(botoesDaDespesa(despesa({ etapa: "aprovada", acoesPermitidas: ["cancelar", "recusar"] }), true).recusar, { rotulo: "Cancelar despesa" });
     assert.equal(botoesDaDespesa(despesa({ etapa: "aprovada", acoesPermitidas: ["recusar"] }), true).recusar, null);
+  });
+
+  it("o estorno exige o motivo e envia a versão escolhida", () => {
+    assert.ok(acaoDoEstorno("versão anterior", "   ").erro);
+    assert.ok(acaoDoEstorno("versão anterior", "x".repeat(501)).erro);
+    assert.deepEqual(acaoDoEstorno("versão anterior", "  Banco errado  ").corpo, {
+      acao: "estornar_pagamento", pagamentoVisto: "versão anterior", motivo: "Banco errado",
+    });
   });
 
   it("o motivo é obrigatório, sem espaços repetidos e de até 500 caracteres", () => {
