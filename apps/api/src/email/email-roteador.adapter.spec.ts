@@ -8,7 +8,7 @@ import { EmailRoteadorAdapter } from "./email-roteador.adapter";
 const EMAIL: TransactionalEmail = { to: "a@b.test", template: "invite", variables: { link: "http://app.test/x" } };
 
 class Provedor extends EmailPort {
-  enviar = vi.fn(async (_email: TransactionalEmail): Promise<void> => undefined);
+  enviar = vi.fn<(email: TransactionalEmail) => Promise<void>>(async () => undefined);
   constructor(private readonly envia = true) {
     super();
   }

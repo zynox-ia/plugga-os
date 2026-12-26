@@ -101,7 +101,7 @@ export class ResendEmailAdapter extends EmailPort {
  * do cabeçalho vai entre aspas, para não virar outro endereço.
  */
 function remetente(nome: string, email: string): string {
-  const limpo = nome.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+  const limpo = nome.replace(/\p{Cc}+/gu, " ").trim();
   const exibido = /[()<>[\]:;@\\,."]/.test(limpo) ? `"${limpo.replace(/["\\]/g, "\\$&")}"` : limpo;
   return `${exibido} <${email}>`;
 }
