@@ -50,7 +50,7 @@ class FornecedoresEmMemoria extends FornecedoresRepository {
 
   async listar(query: ListarFornecedoresQuery): Promise<ListarFornecedoresResposta> {
     this.ultimaConsulta = query;
-    return { itens: [], contagem: { ativos: this.itens.filter((f) => f.ativo).length, inativos: 0 } };
+    return { itens: [], contagem: { ativos: this.itens.filter((f) => f.ativo).length, inativos: 0 }, resumoDoAno: { total: null, porCategoria: [], maisComprado: null } };
   }
 
   async obter(id: string): Promise<Fornecedor> {

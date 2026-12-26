@@ -1,29 +1,17 @@
-import {
-  categoriasDeFornecedor,
-  type CategoriaDeFornecedor,
-  type CotacaoDoFornecedor,
-  type FornecedorNaLista,
-  type ResultadoDaCotacaoRecente,
-} from "@plugga/shared";
+import type { CotacaoDoFornecedor, FornecedorNaLista, ResultadoDaCotacaoRecente, ResumoDoAnoDosFornecedores } from "@plugga/shared";
 
 /** Contas da tela de Fornecedores (Figma 02A a 02L). Só arruma o que a API já calculou. */
 
 export const POR_PAGINA = { cards: 6, lista: 8 } as const;
 
-/** Total do ano, a parte de cada categoria (da maior para a menor) e quem mais vendeu. */
-export function resumoDoAno(itens: readonly FornecedorNaLista[]) {
-  const comCompra = itens.filter((f) => f.compradoNoAno !== null);
-  const total = comCompra.reduce((soma, f) => soma + Number(f.compradoNoAno), 0);
-  const porCategoria = categoriasDeFornecedor
-    .map((categoria: CategoriaDeFornecedor) => ({ categoria, valor: comCompra.filter((f) => f.categoria === categoria).reduce((s, f) => s + Number(f.compradoNoAno), 0) }))
-    .filter((c) => c.valor > 0)
-    .sort((a, b) => b.valor - a.valor)
-    .map((c) => ({ ...c, percentual: Math.round((c.valor / total) * 100) }));
-  const maior = comCompra.reduce<FornecedorNaLista | null>((m, f) => (!m || Number(f.compradoNoAno) > Number(m.compradoNoAno) ? f : m), null);
+/** O resumo do ano que a API somou, com a parte de cada categoria e de quem mais vendeu. */
+export function resumoDoAno({ total, porCategoria, maisComprado }: ResumoDoAnoDosFornecedores) {
+  const soma = total === null ? null : Number(total);
+  const parte = (valor: string) => (soma ? Math.round((Number(valor) / soma) * 100) : 0);
   return {
-    total: comCompra.length ? total : null,
-    porCategoria,
-    maisComprado: maior && total > 0 ? { fornecedor: maior, percentual: Math.round((Number(maior.compradoNoAno) / total) * 100) } : null,
+    total: soma,
+    porCategoria: porCategoria.map((c) => ({ categoria: c.categoria, valor: Number(c.valor), percentual: parte(c.valor) })),
+    maisComprado: maisComprado?.compradoNoAno && soma ? { fornecedor: maisComprado, percentual: parte(maisComprado.compradoNoAno) } : null,
   };
 }
 

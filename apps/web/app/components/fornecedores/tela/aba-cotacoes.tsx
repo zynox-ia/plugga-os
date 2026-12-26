@@ -35,7 +35,7 @@ export function AbaCotacoes({ historico, podeAbrirCompras }: { historico: Histor
       </div>
       <div>
         <Quadradinhos resultados={resultados} tamanho="ficha" />
-        <p className={estilos.extremos}><span>mais recente</span><span>mais antiga</span></p>
+        {resultados.length >= 3 ? <p className={estilos.extremos}><span>mais recente</span><span>mais antiga</span></p> : null}
       </div>
     </section>
 

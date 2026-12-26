@@ -15,12 +15,10 @@ export default async function FornecedoresPage({
   const parametros = await searchParams;
   const filtros = lerFiltrosDeFornecedores(parametros);
   const id = parametros.fornecedor;
-  const filtrado = Boolean(filtros.busca || filtros.situacao !== "todos" || filtros.categoria);
 
-  // A ficha chega inteira: cadastro, números e histórico de cotações. O resumo do ano é do cadastro todo, sem os filtros.
-  const [lista, semFiltros, ficha, desempenho, cotacoes] = await Promise.all([
+  // A ficha chega inteira: cadastro, números e histórico de cotações.
+  const [lista, ficha, desempenho, cotacoes] = await Promise.all([
     fetchFornecedores(filtros),
-    filtrado ? fetchFornecedores({ situacao: "todos" }) : Promise.resolve(null),
     id ? fetchFornecedor(id) : Promise.resolve(null),
     id ? fetchDesempenhoDoFornecedor(id) : Promise.resolve(null),
     id ? fetchCotacoesDoFornecedor(id) : Promise.resolve(null),
@@ -30,7 +28,7 @@ export default async function FornecedoresPage({
   return (
     <TelaDeFornecedores
       itens={lista.dados.itens}
-      todos={semFiltros === null ? lista.dados.itens : semFiltros.ok ? semFiltros.dados.itens : []}
+      somasDoAno={lista.dados.resumoDoAno}
       contagem={lista.dados.contagem}
       filtros={filtros}
       ficha={ficha?.ok ? { fornecedor: ficha.dados, desempenho: desempenho?.ok ? desempenho.dados : null, cotacoes: cotacoes?.ok ? cotacoes.dados : null } : null}

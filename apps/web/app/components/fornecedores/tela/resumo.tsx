@@ -1,6 +1,6 @@
 "use client";
 
-import type { FornecedorNaLista } from "@plugga/shared";
+import type { ResumoDoAnoDosFornecedores } from "@plugga/shared";
 import { ArrowUpRight } from "lucide-react";
 
 import { nomeDoFornecedor } from "../../../lib/fornecedores";
@@ -14,8 +14,8 @@ import estilos from "./resumo.module.css";
 const CORES = ["#007c5f", "#00af88", "#6fd0b4", "#91cac9", "#c3e2e1", "#ddebea"];
 
 /** "Comprado em 2026" e "Mais comprado do ano" (Figma 02A): sempre sobre o cadastro inteiro, sem os filtros. */
-export function ResumoDoAno({ itens, ano, aoAbrir }: { itens: FornecedorNaLista[]; ano: string; aoAbrir: (id: string) => void }) {
-  const { total, porCategoria, maisComprado } = resumoDoAno(itens);
+export function ResumoDoAno({ somas, ano, aoAbrir }: { somas: ResumoDoAnoDosFornecedores; ano: string; aoAbrir: (id: string) => void }) {
+  const { total, porCategoria, maisComprado } = resumoDoAno(somas);
   const destaque = maisComprado?.fornecedor;
   const Icone = destaque ? ICONE_DA_CATEGORIA[destaque.categoria] : null;
   const vitorias = destaque ? textoDeVitorias(destaque.vitorias, destaque.cotacoes) : null;

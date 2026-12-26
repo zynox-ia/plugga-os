@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 
-import { calcularDesempenho, camposInformados, resultadoDaCotacao, filtroDaBusca, filtroDaSituacao, paraFornecedor, paraItemDaLista, resumoDasCotacoes, type CotacaoParaDesempenho, type LinhaDoFornecedor } from "./fornecedores.rules";
+import { calcularDesempenho, camposInformados, resultadoDaCotacao, filtroDaBusca, filtroDaSituacao, paraFornecedor, paraItemDaLista, resumoDasCotacoes, somarCompradoNoAno, type CotacaoDoResumo, type CotacaoParaDesempenho, type LinhaDoFornecedor } from "./fornecedores.rules";
 
 const linha = (dados: Partial<LinhaDoFornecedor> = {}): LinhaDoFornecedor => ({
   id: "00000000-0000-4000-8000-000000000301",
@@ -167,3 +167,31 @@ describe("calcularDesempenho", () => {
     expect(resumo).toMatchObject({ vitorias: 1, prazoMedioDeEntregaDias: 5.5, compradoNoAno: null });
   });
 });
+
+describe("somarCompradoNoAno", () => {
+  const venda = (fornecedorId: string, categoria: CotacaoDoResumo["categoria"], valor: string, dados: Partial<CotacaoDoResumo> = {}): CotacaoDoResumo => ({
+    fornecedorId, categoria, nomeDoFornecedor: fornecedorId, valor: new Prisma.Decimal(valor), valorFrete: null, prazoEntregaDias: null,
+    createdAt: new Date("2026-03-01T12:00:00Z"), escolhida: true, pedidoAprovado: true, pedidoConcluido: true, concluidoEm: new Date("2026-03-02T12:00:00Z"), emAnalise: false, ...dados,
+  });
+
+  it("sem compra no ano fica vazio, nunca zero", () => {
+    expect(somarCompradoNoAno([], 2026)).toEqual({ total: null, porCategoria: [], maiorFornecedorId: null });
+    expect(somarCompradoNoAno([venda("A", "servico", "10", { concluidoEm: new Date("2025-03-02T12:00:00Z") })], 2026).total).toBeNull();
+  });
+
+  it("soma valor e frete por categoria, da maior para a menor, e desempata quem mais vendeu pelo nome", () => {
+    expect(somarCompradoNoAno([
+      venda("B", "kit_solar", "200", { valorFrete: new Prisma.Decimal("50.10") }),
+      venda("A", "servico", "150"),
+      venda("A", "servico", "100.10"),
+      venda("C", "servico", "5"),
+      // Ainda 31/12/2025 em Manaus.
+      venda("C", "servico", "999", { concluidoEm: new Date("2026-01-01T03:59:00Z") }),
+    ], 2026)).toEqual({
+      total: "505.20",
+      porCategoria: [{ categoria: "servico", valor: "255.10" }, { categoria: "kit_solar", valor: "250.10" }],
+      maiorFornecedorId: "A",
+    });
+  });
+});
+

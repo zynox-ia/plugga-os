@@ -14,7 +14,7 @@ import {
   type Fornecedor,
   type ListarFornecedoresResposta,
 } from "@plugga/shared";
-import { ArrowLeft, ArrowRight, Building2, Check, CreditCard, House, IdCard, KeyRound, Mail, MapPin, Pencil, Phone, Tag, Type, User } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, Check, CreditCard, Hash, House, IdCard, KeyRound, Mail, MapPin, MapPinned, Pencil, Phone, Tag, Type, User } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { enviar, type ErroDoFormulario } from "../../lib/clientes";
@@ -305,9 +305,9 @@ export function FornecedorForm({ fornecedor, pagamento, aoSalvar, aoCancelar }: 
               <CampoDeSelecao id={`${id}-uf`} className={estilos.uf} rotulo="UF"valor={uf} erro={erroDo("uf")} placeholder="UF" aoMudar={setUf} opcoes={ufs.map((u) => ({ value: u, label: u }))} />
             </div>
             <CampoDeTexto id={`${id}-logradouro`} rotulo="Endereço" icone={MapPin} maxLength={200} value={logradouro} erro={erroDo("logradouro")} placeholder="Rua, avenida…" onChange={(e) => setLogradouro(e.target.value)} />
+            <CampoDeTexto id={`${id}-numero`} rotulo="Número" icone={Hash} maxLength={20} value={numero} erro={erroDo("numero")} onChange={(e) => setNumero(e.target.value)} />
+            <CampoDeTexto id={`${id}-bairro`} rotulo="Bairro" icone={MapPinned} maxLength={100} value={bairro} erro={erroDo("bairro")} onChange={(e) => setBairro(e.target.value)} />
             <CampoDeTexto id={`${id}-complemento`} rotulo="Complemento" icone={House} maxLength={100} value={complemento} erro={erroDo("complemento")} placeholder="Sala, galpão, referência" onChange={(e) => setComplemento(e.target.value)} />
-            <CampoDeTexto id={`${id}-numero`} rotulo="Número" maxLength={20} value={numero} erro={erroDo("numero")} onChange={(e) => setNumero(e.target.value)} />
-            <CampoDeTexto id={`${id}-bairro`} rotulo="Bairro" maxLength={100} value={bairro} erro={erroDo("bairro")} onChange={(e) => setBairro(e.target.value)} />
           </div>
           <CampoPadrao id={`${id}-observacao`} rotulo="Observação" erro={erroDo("observacoes")}>
             <textarea id={`${id}-observacao`} className={`${m.entrada} ${estilos.observacao}`} rows={1} maxLength={2000} value={observacoes} aria-invalid={erroDo("observacoes") ? true : undefined}

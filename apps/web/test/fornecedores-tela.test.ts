@@ -23,16 +23,15 @@ const fornecedor = (nome: string, dados: Partial<FornecedorNaLista> = {}): Forne
 
 describe("resumo do ano", () => {
   it("sem compra no ano não inventa zero nem destaque", () => {
-    assert.deepEqual(resumoDoAno([fornecedor("A")]), { total: null, porCategoria: [], maisComprado: null });
+    assert.deepEqual(resumoDoAno({ total: null, porCategoria: [], maisComprado: null }), { total: null, porCategoria: [], maisComprado: null });
   });
 
-  it("soma por categoria, da maior para a menor, e aponta quem mais vendeu", () => {
-    const resumo = resumoDoAno([
-      fornecedor("A", { compradoNoAno: "100.00", categoria: "servico" }),
-      fornecedor("B", { compradoNoAno: "250.00" }),
-      fornecedor("C", { compradoNoAno: "50.00", categoria: "servico" }),
-      fornecedor("D"),
-    ]);
+  it("calcula a parte de cada categoria e de quem mais vendeu sobre as somas da API", () => {
+    const resumo = resumoDoAno({
+      total: "400.00",
+      porCategoria: [{ categoria: "kit_solar", valor: "250.00" }, { categoria: "servico", valor: "150.00" }],
+      maisComprado: fornecedor("B", { compradoNoAno: "250.00" }),
+    });
     assert.equal(resumo.total, 400);
     assert.deepEqual(resumo.porCategoria, [{ categoria: "kit_solar", valor: 250, percentual: 63 }, { categoria: "servico", valor: 150, percentual: 38 }]);
     assert.equal(resumo.maisComprado?.fornecedor.nome, "B");

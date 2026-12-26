@@ -69,11 +69,11 @@
 .conteudo { display: flex; min-width: 0; flex-direction: column; gap: 16px; transition: opacity 140ms ease; }
 .pagina[aria-busy="true"] .conteudo { opacity: 0.55; }
 
-.quadroDaLista { min-width: 0; border: 1px solid #cadcdb; border-radius: 18px; background: #ffffff; box-shadow: 0 6px 20px rgba(0, 20, 20, 0.06); overflow: hidden; }
+.quadroDaLista { min-width: 0; border: 1px solid #ffffff; border-radius: 18px; background: rgba(255, 255, 255, 0.62); box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06); backdrop-filter: blur(12px); overflow: hidden; }
 .quadroDaLista > .secao { padding: 14px 20px 14px 24px; }
 
 .paginacao { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px 15px 24px; border: 1px solid #cadcdb; border-radius: 16px; background: #ffffff; color: #596e6e; font-size: 12px; line-height: 16px; }
-.quadroDaLista > .paginacao { border-width: 1px 0 0; border-radius: 0; }
+.quadroDaLista > .paginacao { border-width: 1px 0 0; border-radius: 0; background: transparent; }
 .paginacao > div { display: flex; align-items: center; gap: 10px; color: #003333; }
 .paginacao button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; color: #003333; background: transparent; cursor: pointer; }
 .paginacao button:hover:not(:disabled) { background: #eff9f9; }

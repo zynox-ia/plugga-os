@@ -18,6 +18,7 @@ import {
   type ListarFornecedoresQuery,
   type ListarFornecedoresResposta,
   type NomeDeEventoDoCatalogo,
+  type ResumoDoAnoDosFornecedores,
 } from "@plugga/shared";
 
 import { AuditAppender } from "../audit/audit-appender";
@@ -35,6 +36,8 @@ import {
   venceu,
   filtroDaBusca,
   filtroDaSituacao,
+  intervaloDoAnoEmManaus,
+  somarCompradoNoAno,
   paraCotacao,
   paraFornecedor,
   paraItemDaLista,
@@ -66,7 +69,8 @@ export class PrismaFornecedoresRepository extends FornecedoresRepository {
       ...filtroDaBusca(query.busca),
       ...(query.categoria ? { categoria: query.categoria } : {}),
     };
-    const [linhas, porSituacao, cotacoes] = await this.prisma.comContexto(async (tx) => {
+    const ano = anoEMesEmManaus(new Date()).ano;
+    const [linhas, porSituacao, cotacoes, resumoDoAno] = await this.prisma.comContexto(async (tx) => {
       const [daLista, contagem] = await Promise.all([
         tx.fornecedor.findMany({
           where: { ...base, ...filtroDaSituacao(query.situacao) },
@@ -78,16 +82,34 @@ export class PrismaFornecedoresRepository extends FornecedoresRepository {
       ]);
       // Uma consulta só para a página inteira; o RLS decide o que entra, como na ficha.
       const dasCotacoes = await tx.cotacaoDeCompra.findMany({ where: { fornecedorId: { in: daLista.map((f) => f.id) } }, select: SELECT_DA_COTACAO });
-      return [daLista, contagem, dasCotacoes] as const;
+      return [daLista, contagem, dasCotacoes, await this.resumoDoAno(tx, ano)] as const;
     });
-    const ano = anoEMesEmManaus(new Date()).ano;
     const porFornecedor = new Map<string, CotacaoParaDesempenho[]>();
     for (const c of cotacoes) porFornecedor.set(c.fornecedorId, [...(porFornecedor.get(c.fornecedorId) ?? []), paraCotacao(c)]);
     const contar = (ativo: boolean) => porSituacao.find((grupo) => grupo.ativo === ativo)?._count._all ?? 0;
     return listarFornecedoresRespostaSchema.parse({
       itens: linhas.map((linha) => paraItemDaLista(linha, resumoDasCotacoes(porFornecedor.get(linha.id) ?? [], ano))),
       contagem: { ativos: contar(true), inativos: contar(false) },
+      resumoDoAno,
     });
+  }
+
+  /** Sobre o cadastro inteiro: parte das cotações vencedoras concluídas no ano, não da lista (que tem filtros e teto). */
+  private async resumoDoAno(tx: Prisma.TransactionClient, ano: number): Promise<ResumoDoAnoDosFornecedores> {
+    const vencedoras = await tx.cotacaoDeCompra.findMany({
+      where: { selecionadaEm: { is: { etapa: "concluido", aprovadoEm: { not: null }, concluidoEm: intervaloDoAnoEmManaus(ano) } } },
+      select: { ...SELECT_DA_COTACAO, fornecedor: { select: { categoria: true, nome: true, nomeFantasia: true } } },
+    });
+    const { maiorFornecedorId, ...somas } = somarCompradoNoAno(
+      vencedoras.map((c) => ({ ...paraCotacao(c), fornecedorId: c.fornecedorId, categoria: c.fornecedor.categoria, nomeDoFornecedor: c.fornecedor.nomeFantasia || c.fornecedor.nome })),
+      ano,
+    );
+    if (!maiorFornecedorId) return { ...somas, maisComprado: null };
+    const [linha, dele] = await Promise.all([
+      tx.fornecedor.findUnique({ where: { id: maiorFornecedorId }, include: INCLUDE_DO_FORNECEDOR }),
+      tx.cotacaoDeCompra.findMany({ where: { fornecedorId: maiorFornecedorId }, select: SELECT_DA_COTACAO }),
+    ]);
+    return { ...somas, maisComprado: linha ? paraItemDaLista(linha, resumoDasCotacoes(dele.map(paraCotacao), ano)) : null };
   }
 
   async obter(id: string): Promise<Fornecedor> {

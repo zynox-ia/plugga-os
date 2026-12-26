@@ -198,6 +198,36 @@ describe.skipIf(!HABILITADO)("fornecedores: cadastro único no Postgres", () => 
     expect((await repositorio.desempenho(semCompra.id)).compradoPorMes).toEqual(Array.from({ length: 12 }, () => null));
   }, PRAZO_MS);
 
+  it("o resumo do ano é do cadastro inteiro: sem os filtros e sem o teto de 500 da lista", async () => {
+    // O banco de teste é compartilhado: o que se confere é o que este teste acrescenta.
+    const resumo = async (busca?: string) => (await repositorio.listar({ situacao: "todos", ...(busca ? { busca } : {}) })).resumoDoAno;
+    const valorEm = (r: Awaited<ReturnType<typeof resumo>>, categoria: string) => Number(r.porCategoria.find((c) => c.categoria === categoria)?.valor ?? 0);
+    const antes = await resumo();
+
+    await prisma.fornecedor.createMany({
+      data: Array.from({ length: 500 }, (_, i) => ({ nome: `${marca} AAA cheia ${String(i).padStart(3, "0")}`, categoria: "outros" as const, criadoPorId: principal.id, atualizadoPorId: principal.id })),
+    });
+    // Inativo: os inativos vêm depois dos 500 ativos: fica de fora dos itens da lista.
+    const fora = await criar({ nome: `${marca} fora do teto`, categoria: "material_de_obra" });
+    await repositorio.mudarSituacao(fora.id, false, principal);
+    const pedido = await prisma.pedidoDeCompra.create({
+      data: { companyId: "waze", titulo: `${marca} resumo`, destino: "interno", solicitanteId: principal.id, prazoEntregaDesejado: new Date(), etapa: "concluido", aprovadoEm: new Date(), concluidoEm: new Date() },
+      select: { id: true },
+    });
+    const cotacao = await prisma.cotacaoDeCompra.create({ data: { pedidoId: pedido.id, fornecedorId: fora.id, valor: "900000000.00", valorFrete: "0.50", arquivoChave: marca, arquivoNome: "c.pdf" }, select: { id: true } });
+    await prisma.pedidoDeCompra.update({ where: { id: pedido.id }, data: { cotacaoSelecionadaId: cotacao.id } });
+
+    const lista = await repositorio.listar({ situacao: "todos" });
+    expect(lista.itens).toHaveLength(500);
+    expect(lista.itens.some((f) => f.id === fora.id)).toBe(false);
+    const depois = lista.resumoDoAno;
+    expect(Number(depois.total) - Number(antes.total ?? 0)).toBeCloseTo(900000000.5, 2);
+    expect(valorEm(depois, "material_de_obra") - valorEm(antes, "material_de_obra")).toBeCloseTo(900000000.5, 2);
+    expect(depois.maisComprado).toMatchObject({ id: fora.id, compradoNoAno: "900000000.50", vitorias: 1, ativo: false });
+    // Busca que não acha ninguém não muda o resumo.
+    expect(await resumo(`${marca} ninguém`)).toEqual(depois);
+  }, PRAZO_MS);
+
   it("edição com null apaga, edição vazia e situação repetida não gravam, id inexistente é 404", async () => {
     const criado = await criar({ nome: `${marca} Edição`, categoria: "outros", chavePix: "chave-sintetica" });
     // A leitura mascara; revelar devolve o completo e audita o motivo, sem o valor.

@@ -194,6 +194,29 @@ export function resumoDasCotacoes(cotacoes: readonly CotacaoParaDesempenho[], an
   };
 }
 
+/** Janeiro a janeiro em Manaus (UTC-4, sem horário de verão): o recorte de `concluidoEm` do ano. */
+export const intervaloDoAnoEmManaus = (ano: number) => ({ gte: new Date(`${ano}-01-01T00:00:00-04:00`), lt: new Date(`${ano + 1}-01-01T00:00:00-04:00`) });
+
+export type CotacaoDoResumo = CotacaoParaDesempenho & { fornecedorId: string; categoria: FornecedorNaLista["categoria"]; nomeDoFornecedor: string };
+
+/** O total do ano, a soma por categoria e quem mais vendeu (empate pelo nome), com a conta de `compradoNoAno`. */
+export function somarCompradoNoAno(cotacoes: readonly CotacaoDoResumo[], ano: number) {
+  const porFornecedor = new Map<string, CotacaoDoResumo[]>();
+  for (const c of cotacoes) porFornecedor.set(c.fornecedorId, [...(porFornecedor.get(c.fornecedorId) ?? []), c]);
+  const fornecedores = [...porFornecedor].flatMap(([id, dele]) => {
+    const comprado = somaDosMeses(compradoPorMes(dele, ano));
+    return comprado === null ? [] : [{ id, categoria: dele[0]!.categoria, nome: dele[0]!.nomeDoFornecedor, comprado: new Prisma.Decimal(comprado) }];
+  });
+  const categorias = new Map<FornecedorNaLista["categoria"], Prisma.Decimal>();
+  for (const f of fornecedores) categorias.set(f.categoria, (categorias.get(f.categoria) ?? new Prisma.Decimal(0)).add(f.comprado));
+  const maior = [...fornecedores].sort((a, b) => b.comprado.comparedTo(a.comprado) || a.nome.localeCompare(b.nome, "pt-BR"))[0];
+  return {
+    total: fornecedores.length ? fornecedores.reduce((soma, f) => soma.add(f.comprado), new Prisma.Decimal(0)).toFixed(2) : null,
+    porCategoria: [...categorias].sort((a, b) => b[1].comparedTo(a[1])).map(([categoria, valor]) => ({ categoria, valor: valor.toFixed(2) })),
+    maiorFornecedorId: maior?.id ?? null,
+  };
+}
+
 /**
  * Venceu: a cotação escolhida de um pedido aprovado, do Pagamento em diante
  * (decisão do coordenador em 23/11/2026). Revisão ou cancelamento antes da

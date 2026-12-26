@@ -32,6 +32,9 @@
 /* ---------- Cabeçalho ---------- */
 
 .cabecalho {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: flex;
   flex: 0 0 auto;
   align-items: center;
@@ -42,6 +45,9 @@
     radial-gradient(120% 200% at 100% 0%, rgba(0, 204, 156, 0.9) 0%, rgba(0, 204, 156, 0) 55%),
     linear-gradient(100deg, #0b4040 0%, #007c5f 70%, #00af88 100%);
 }
+
+/* Linhas onduladas do 02G: o fundo da aplicação ("Plugga/Fundo claro"), bem suave sobre o degradê. */
+.cabecalho::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url("/brand/shell-fundo-claro.png") -260px -420px / 1440px 932px no-repeat; mix-blend-mode: soft-light; opacity: 0.4; pointer-events: none; }
 
 .marca { display: grid; flex: 0 0 52px; place-items: center; width: 52px; height: 52px; border-radius: 15px; background: rgba(255, 255, 255, 0.16); }
 
@@ -108,9 +114,9 @@
 .vitorias div p { margin-top: 3px; }
 .anel { position: relative; display: grid; flex: 0 0 86px; place-items: center; width: 86px; height: 86px; }
 .anel svg { position: absolute; inset: 0; transform: rotate(-90deg); }
-.anel circle { fill: none; stroke: #ddefeb; stroke-width: 10; }
+.anel circle { fill: none; stroke: #ddefeb; stroke-width: 8; }
 .anel circle + circle { stroke: #007c5f; }
-.anel b { font-family: var(--font-display), var(--font-base), sans-serif !important; font-size: 19px; font-weight: 500; line-height: 22px; }
+.anel b { font-family: var(--font-display), var(--font-base), sans-serif !important; font-size: 16px; font-weight: 500; line-height: 20px; }
 .entrega { flex-direction: row; align-items: center; gap: 14px; }
 .entrega > span { display: grid; flex: 0 0 42px; place-items: center; width: 42px; height: 42px; border-radius: 13px; color: #007c5f; background: #d9f2e8; }
 
@@ -129,7 +135,9 @@
 .placar { flex-direction: row; align-items: center; gap: 20px; padding: 18px 16px; }
 .placar > div:first-child { flex: 0 0 auto; min-width: 120px; }
 .placar > div:last-child { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
-.extremos { display: flex; justify-content: space-between; gap: 12px; color: #596e6e; font-size: 11px; line-height: 14px; }
+/* As duas legendas só cabem sem se encostar a partir de 140 px de quadradinhos. */
+.extremos { container-type: inline-size; display: flex; justify-content: space-between; gap: 12px; color: #596e6e; font-size: 11px; line-height: 14px; }
+@container (max-width: 139px) { .extremos span { display: none; } }
 
 .vazio { display: flex; align-items: center; flex-direction: column; gap: 10px; padding: 48px 16px; text-align: center; }
 .vazio span { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; color: #007c5f; background: #d9f2e8; }
@@ -223,6 +231,7 @@
   .ficha dd { font-size: 13px; }
 
   .placar { flex-direction: column; align-items: stretch; gap: 10px; }
+  .placar > div:last-child { align-self: flex-start; }
   .tabela table, .tabela tbody { display: block; }
   .tabela thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .tabela tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "pedido valor acoes" "pedido resultado acoes"; column-gap: 8px; align-items: center; padding: 8px 12px; border-top: 1px solid #cadcdb; }

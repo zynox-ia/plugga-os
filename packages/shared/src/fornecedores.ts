@@ -191,10 +191,23 @@ export const listarFornecedoresQuerySchema = z
   .strict();
 export type ListarFornecedoresQuery = z.input<typeof listarFornecedoresQuerySchema>;
 
+/**
+ * O que foi comprado no ano corrente (Manaus), somado pela API sobre o cadastro inteiro, sem a busca, a situação,
+ * a categoria nem o teto da lista. Mesma conta de `compradoNoAno`; nulo e vazio sem compra concluída no ano.
+ */
+export const resumoDoAnoDosFornecedoresSchema = z.object({
+  total: z.string().nullable(),
+  /** Da categoria que mais vendeu para a que menos vendeu; só as que venderam. */
+  porCategoria: z.array(z.object({ categoria: categoriaDeFornecedorSchema, valor: z.string() })),
+  maisComprado: fornecedorNaListaSchema.nullable(),
+});
+export type ResumoDoAnoDosFornecedores = z.infer<typeof resumoDoAnoDosFornecedoresSchema>;
+
 export const listarFornecedoresRespostaSchema = z.object({
   itens: z.array(fornecedorNaListaSchema),
   /** Contagem com a busca e a categoria aplicadas, sem a situação: os dois números não mudam ao trocar o filtro de situação. */
   contagem: z.object({ ativos: z.number().int().nonnegative(), inativos: z.number().int().nonnegative() }),
+  resumoDoAno: resumoDoAnoDosFornecedoresSchema,
 });
 export type ListarFornecedoresResposta = z.infer<typeof listarFornecedoresRespostaSchema>;
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { categoriasDeFornecedor, type DadosDePagamentoRevelados, type Fornecedor, type FornecedorNaLista } from "@plugga/shared";
+import { categoriasDeFornecedor, type DadosDePagamentoRevelados, type Fornecedor, type FornecedorNaLista, type ResumoDoAnoDosFornecedores } from "@plugga/shared";
 import { Trigger } from "@radix-ui/react-select";
 import { Archive, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, LayoutGrid, List, ListFilter, Plus, Search, Truck, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -33,10 +33,10 @@ const SITUACOES: { valor: SituacaoDoFornecedor; rotulo: string; icone: typeof Li
  * filtra); os detalhes abrem por cima, com endereço próprio. Não há exclusão:
  * fornecedor sai de uso por inativação.
  */
-export function TelaDeFornecedores({ itens, todos, contagem, filtros, ficha: fichaDoServidor, fichaNaoEncontrada, podeAbrirCompras, ano }: {
+export function TelaDeFornecedores({ itens, somasDoAno, contagem, filtros, ficha: fichaDoServidor, fichaNaoEncontrada, podeAbrirCompras, ano }: {
   itens: FornecedorNaLista[];
-  /** O cadastro sem filtros, para o resumo do ano. */
-  todos: FornecedorNaLista[];
+  /** O comprado no ano, do cadastro inteiro (só o modo Cards mostra). */
+  somasDoAno: ResumoDoAnoDosFornecedores;
   contagem: { ativos: number; inativos: number };
   filtros: FiltrosDeFornecedores;
   ficha: DadosDaFicha | null;
@@ -191,7 +191,7 @@ export function TelaDeFornecedores({ itens, todos, contagem, filtros, ficha: fic
     {erro && !ficha ? <p className={`${estilos.aviso} ${estilos.avisoErro}`} role="alert">{erro}<button type="button" aria-label="Fechar aviso" onClick={() => setErro(null)}><X size={14} {...ICONE} /></button></p> : null}
 
     <div className={estilos.conteudo}>
-      {todos.length ? <ResumoDoAno itens={todos} ano={ano} aoAbrir={abrir} /> : null}
+      {visao === "cards" && (filtrado || lista.length) ? <ResumoDoAno somas={somasDoAno} ano={ano} aoAbrir={abrir} /> : null}
       {visao === "cards" ? <>
         {cabecalhoDaSecao}
         {vazio ?? <>
@@ -213,7 +213,7 @@ export function TelaDeFornecedores({ itens, todos, contagem, filtros, ficha: fic
       aoMudarSituacao={() => alternar(ficha.fornecedor)} /> : null}
 
     {criando ? <FornecedorForm aoCancelar={() => setCriando(false)} aoSalvar={(f) => { setCriando(false); ir({}, f.id); atualizar(); }} /> : null}
-    {editando ? <FornecedorForm key={`editar-${editando.fornecedor.id}`}fornecedor={editando.fornecedor} pagamento={editando.pagamento}
+    {editando ? <FornecedorForm key={`editar-${editando.fornecedor.id}`} fornecedor={editando.fornecedor} pagamento={editando.pagamento}
       aoCancelar={() => setEditando(null)} aoSalvar={() => { setEditando(null); atualizar(); }} /> : null}
 
     {confirmando ? <PopupPadrao titulo="Inativar este fornecedor?" mensagem={`${confirmando.nome} sai das novas cotações. O histórico continua, e dá para reativar depois.`}
