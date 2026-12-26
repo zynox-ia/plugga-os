@@ -65,6 +65,22 @@ test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ p
   await cotacao.getByLabel("Valor", { exact: true }).fill("1.890,50");
   await cotacao.getByLabel("Prazo de entrega").fill("4");
   await cotacao.locator("input[type=file]").setInputFiles(PDF);
+
+  // Cadastrar um fornecedor de dentro da cotação não pode enviar a cotação junto.
+  await cotacao.getByRole("button", { name: "Novo fornecedor" }).click();
+  const novoFornecedor = janela(page, "Novo fornecedor");
+  const nomeDoNovo = `Fornecedor ${marca} ${sufixo} da cotação (sintético)`;
+  await novoFornecedor.getByLabel("Razão social").fill(nomeDoNovo);
+  await novoFornecedor.getByRole("combobox", { name: "Categoria" }).click();
+  await page.getByRole("option", { name: "Serviço" }).click();
+  await novoFornecedor.getByRole("button", { name: "Continuar" }).click();
+  await novoFornecedor.getByRole("button", { name: "Cadastrar fornecedor" }).click();
+  await expect(novoFornecedor).toHaveCount(0);
+  await expect(cotacao.getByRole("combobox", { name: /Fornecedor/ })).toContainText(nomeDoNovo);
+  await expect(ficha(page).getByText("Cotação registrada.")).toHaveCount(0);
+
+  await cotacao.getByRole("combobox", { name: /Fornecedor/ }).click();
+  await page.getByRole("option", { name: nomeDoFornecedor, exact: true }).click();
   await cotacao.getByRole("button", { name: "Registrar cotação" }).click();
   await expect(ficha(page).getByText("Cotação registrada.")).toBeVisible();
 
