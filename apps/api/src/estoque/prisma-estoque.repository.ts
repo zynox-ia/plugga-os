@@ -26,6 +26,7 @@ import type { AuthPrincipal } from "../core/auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
 import { D, aceitaEntradaDoPedido, diaValido, faltaEntrar, origemOuDestino, proximoCodigo, saldoParaContrato, ultimas8Semanas } from "./estoque.rules";
 import { MovimentosDeEstoque, diaComoData, pedidosParaEntrada } from "./movimentos-de-estoque";
+import { historicoDoValor } from "./valor-do-estoque";
 
 const PESSOA = { select: { id: true, name: true } } as const;
 const INCLUDE_DA_MOVIMENTACAO = {
@@ -293,10 +294,11 @@ export class PrismaEstoqueRepository {
         ...(query.busca ? { OR: [{ codigo: { contains: query.busca, mode: "insensitive" } }, { nome: { contains: query.busca, mode: "insensitive" } }] } : {}),
       },
     };
-    const [linhas, total, porTipo] = await this.prisma.comContexto((tx) => Promise.all([
+    const [linhas, total, porTipo, valor] = await this.prisma.comContexto((tx) => Promise.all([
       tx.movimentacaoDeEstoque.findMany({ where, include: INCLUDE_DA_MOVIMENTACAO, orderBy: [{ data: "desc" }, { registradaEm: "desc" }], take: LIMITE_DE_MOVIMENTACOES }),
       tx.movimentacaoDeEstoque.count({ where }),
       tx.movimentacaoDeEstoque.findMany({ where: { ...where, tipo: { in: ["entrada", "saida"] } }, select: { tipo: true, quantidade: true, custoUnitario: true, custoMedioNoMomento: true } }),
+      historicoDoValor(tx, query.empresa ?? null, agora),
     ]));
     const contagens = await this.prisma.comContexto((tx) => tx.movimentacaoDeEstoque.groupBy({ by: ["tipo"], where, _count: { _all: true } }));
     const contar = (tipo: string) => contagens.find((c) => c.tipo === tipo)?._count._all ?? 0;
@@ -320,6 +322,7 @@ export class PrismaEstoqueRepository {
         liberacoes: { quantidade: contar("liberacao") },
       },
       total,
+      valor,
     };
   }
 

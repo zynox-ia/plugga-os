@@ -375,6 +375,18 @@ export type ListarMovimentacoesQuery = z.infer<typeof listarMovimentacoesQuerySc
 /** Teto de movimentações devolvidas por consulta; `total` conta todas. */
 export const LIMITE_DE_MOVIMENTACOES = 500;
 
+/** O valor do estoque dos itens ativos nas últimas 8 semanas (só a empresa do filtro; o resto dos filtros não muda). */
+export const valorDoEstoqueSchema = z.object({
+  /** De 8 semanas atrás até hoje, de 7 em 7 dias: o valor ao fim de cada dia. */
+  pontos: z.array(z.object({ dia: diaDoCalendario, valor: z.string() })).length(9),
+  /** Valor das entradas e das saídas depois do primeiro ponto. */
+  entrou: z.string(),
+  saiu: z.string(),
+  /** A entrada de maior valor do intervalo, para a marca no gráfico. */
+  maiorEntrada: z.object({ dia: diaDoCalendario, nome: z.string(), quantidade: z.string(), unidade: z.string() }).nullable(),
+});
+export type ValorDoEstoque = z.infer<typeof valorDoEstoqueSchema>;
+
 export const listarMovimentacoesRespostaSchema = z.object({
   /** Do dia mais recente para o mais antigo; dentro do dia, da mais recente para a mais antiga. */
   dias: z.array(z.object({ dia: diaDoCalendario, movimentacoes: z.array(movimentacaoSchema) })),
@@ -387,6 +399,7 @@ export const listarMovimentacoesRespostaSchema = z.object({
     liberacoes: z.object({ quantidade: z.number().int().nonnegative() }),
   }),
   total: z.number().int().nonnegative(),
+  valor: valorDoEstoqueSchema,
 });
 export type ListarMovimentacoesResposta = z.infer<typeof listarMovimentacoesRespostaSchema>;
 
