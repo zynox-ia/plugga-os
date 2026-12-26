@@ -8,9 +8,9 @@ import { integracoesParaAcesso } from "../lib/integracoes";
 import casca from "./casca.module.css";
 import { IntegracaoAssinaturaIa } from "./integracao-assinatura-ia";
 import { IntegracaoAutentique } from "./integracao-autentique";
-import { IntegracaoBrevo } from "./integracao-brevo";
 import { IntegracaoCadastro } from "./integracao-cadastro";
 import { CartaoDeIntegracao, LogoDaIntegracao } from "./integracao-cartao";
+import { CartoesDeEmail } from "./integracao-email";
 import { ConectarEmBreve, type EmBreve } from "./integracao-em-breve";
 import { IntegracaoGoogleCalendar } from "./integracao-google-calendar";
 import { IntegracaoGoogleOAuth } from "./integracao-google-oauth";
@@ -67,7 +67,8 @@ export function IntegracoesView({ acesso }: { acesso: Acesso }) {
           <div className={estilos.catalogo}>
             {daPlataforma.map((integracao) => {
               switch (integracao.id) {
-                case "brevo": return <IntegracaoBrevo key={integracao.id} />;
+                case "resend": return <CartoesDeEmail key="email" />;
+                case "brevo": return null; // sai junto do Resend, em CartoesDeEmail
                 case "cadastro": return <IntegracaoCadastro key={integracao.id} />;
                 case "telegram": return <IntegracaoTelegram key={integracao.id} />;
                 case "autentique": return <IntegracaoAutentique key={integracao.id} />;
