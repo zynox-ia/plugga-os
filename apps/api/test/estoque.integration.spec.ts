@@ -285,6 +285,9 @@ describe.skipIf(!HABILITADO)("estoque: saldo, movimentações e reservas no Post
     await expect(compras.vincularItens(pedido, { itens: [{ itemDoPedidoId: linha.id, itemDeEstoqueId: null }] }, principal)).rejects.toThrow();
     await agir({ acao: "iniciar_analise" });
     await expect(agir({ acao: "decidir_estoque", origem: "estoque" })).rejects.toThrow(/reposição/i);
+    await expect(agir({ acao: "decidir_estoque", origem: "misto", divisao: [
+      { itemDoPedidoId: linha.id, itemDeEstoqueId: id, quantidade: "10", reservar: "5" },
+    ] })).rejects.toThrow(/reposição/i);
     await prisma.itemDeEstoque.update({ where: { id }, data: { ativo: false } });
     await expect(agir({ acao: "decidir_estoque", origem: "aquisicao" })).rejects.toThrow();
     await prisma.itemDeEstoque.update({ where: { id }, data: { ativo: true } });
@@ -350,6 +353,62 @@ describe.skipIf(!HABILITADO)("estoque: saldo, movimentações e reservas no Post
       });
     }
   }, PRAZO_MS);
+
+  it.each([true, false])("misto no projeto, só a compra mais o custo consumido, cancelar após parcial %s", async (cancelar) => {
+    const item = await criarItem({ saldoInicial: "180", custoUnitario: "2.00" });
+    const obraId = (await prisma.obra.create({ data: { nome: `${marca} projeto misto`, companyId: "plugga" } })).id;
+    const pedido = await compras.criar(criarPedidoDeCompraSchema.parse({
+      empresa: "plugga", titulo: `${marca} misto`, destino: "obra", obraId, prazoEntregaDesejado: "2026-12-10",
+      itens: [{ descricao: "cabo", quantidade: "300", itemDeEstoqueId: item }],
+    }), principal, AGORA);
+    const { id } = await prisma.itemDePedido.findFirstOrThrow({ where: { pedidoId: pedido } });
+    const repositorio = new PrismaComprasRepository(prisma, auditoria, movimentos, new PrismaContaDaCompraRepository(auditoria));
+    const agir = (a: unknown) => naSessao(() => repositorio.executarAcao(pedido, acaoDoPedidoSchema.parse(a), principal, AGORA));
+    await agir({ acao: "iniciar_analise" });
+    await agir({ acao: "decidir_estoque", origem: "misto", divisao: [{ itemDoPedidoId: id, quantidade: "300", itemDeEstoqueId: item, reservar: "180" }] });
+    const fornecedor = await prisma.fornecedor.create({ data: { nome: `${marca} misto`, categoria: "servico" } });
+    try {
+      const cotar = (escopoCompra?: string) => compras.registrarCotacao(pedido, { fornecedorId: fornecedor.id, valor: "360.00", valorFrete: "10.00", escopoCompra },
+        { chave: `${marca}/misto`, nome: "m.pdf", tamanho: 1, tipo: "application/pdf" }, principal);
+      await expect(cotar()).rejects.toThrow(/restante/);
+      await expect(cotar(id + ":300.000")).rejects.toThrow(/restante/);
+      const cotacaoId = await cotar(id + ":120.000");
+      const enviar = async () => { await agir({ acao: "selecionar_cotacao", cotacaoId }); await agir({ acao: "enviar_para_aprovacao" }); };
+      await enviar();
+      await agir({ acao: "revisar", motivo: "Conferir o frete" });
+      expect((await saldo(item)).reservado.toString()).toBe("180");
+      await enviar();
+      await agir({ acao: "aprovar" });
+      const contas = await prisma.lancamento.findMany({ where: { pedidoDeCompraId: pedido } });
+      expect(contas.map((c) => c.valor.toFixed(2))).toEqual(["370.00"]);
+      await pagarPedidoDoEstoque(pedido, AGORA);
+      const receber = (versao: number, quantidade: string, daReserva: string, valorFaturado?: string) => agir({
+        acao: "confirmar_recebimento", operacaoId: randomUUID(), versao, recebidoEm: "2026-11-23", valorFaturado,
+        linhas: [{ itemDoPedidoId: id, quantidade, daReserva }],
+      });
+      await expect(receber(0, "181", "181")).rejects.toThrow(/saldo/);
+      await expect(receber(0, "122", "1", "370.00")).rejects.toThrow(/saldo/);
+      await receber(0, "30", "30");
+      expect((await saldo(item)).reservado.toString()).toBe("150");
+      if (cancelar) await agir({ acao: "cancelar" });
+      else await receber(1, "270", "150", "370.00");
+      const fim = await saldo(item);
+      expect(fim.reservado.toString()).toBe("0");
+      expect(fim.emEstoque.toString()).toBe(cancelar ? "150" : "0");
+      const centro = new CentroDeCustoService(new PrismaCentroDeCustoRepository(prisma), () => AGORA);
+      const { projeto } = await naSessao(() => centro.obter(obraId));
+      expect(projeto.material).toMatchObject([{ valor: cancelar ? "60.00" : "360.00" }]);
+      expect(projeto.resumo.gasto).toBe(cancelar ? "430.00" : "730.00");
+    } finally {
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+        await tx.pedidoDeCompra.update({ where: { id: pedido }, data: { cotacaoSelecionadaId: null } });
+        await limparContas(tx, [pedido]);
+        await tx.cotacaoDeCompra.deleteMany({ where: { pedidoId: pedido } });
+        await tx.fornecedor.delete({ where: { id: fornecedor.id } });
+      });
+    }
+  });
 
   it("pedido de projeto não dá entrada no estoque: o recebimento, a entrada manual e o banco recusam (PLU-362)", async () => {
     const id = await criarItem({ saldoInicial: "10", custoUnitario: "10.00" });
@@ -669,13 +728,14 @@ describe.skipIf(!HABILITADO)("estoque: operador só com a tela de Estoque, no lo
     estoqueLento = new PrismaEstoqueRepository(app, lenta, new MovimentosDeEstoque(lenta));
 
     for (const id of ["plugga", "waze"]) await root.company.upsert({ where: { id }, create: { id, name: id }, update: {} });
-    const perfis: Record<string, string[]> = { estoque: ["suprimentos.estoque"], compras: ["suprimentos.compras"] };
+    const perfis: Record<string, string[]> = { estoque: ["suprimentos.estoque"], compras: ["suprimentos.compras"], financeiro: ["financeiro.pagar"], engenharia: ["engenharia-obras.os"] };
     for (const [nome, telas] of Object.entries(perfis)) {
       const pessoa = await root.user.create({ data: { name: `${marca} ${nome}`, email: `${marca}-${nome}@teste.local` } });
       const hash = randomBytes(32).toString("hex");
       await root.session.create({ data: { userId: pessoa.id, tokenHash: hash, expiresAt: new Date(Date.now() + 3_600_000), absoluteExpiresAt: new Date(Date.now() + 7_200_000) } });
-      await root.userDepartamento.create({ data: { userId: pessoa.id, departamento: "suprimentos", nivel: "membro", telas } });
-      pessoas.set(nome, { id: pessoa.id, hash, acesso: { plataforma: null, departamentos: [{ departamento: "suprimentos", nivel: "membro", telas }] } as Acesso });
+      const departamento = telas[0]!.split(".")[0]!;
+      await root.userDepartamento.create({ data: { userId: pessoa.id, departamento, nivel: "membro", telas } });
+      pessoas.set(nome, { id: pessoa.id, hash, acesso: { plataforma: null, departamentos: [{ departamento, nivel: "membro", telas }] } as Acesso });
     }
   }, PRAZO_MS);
 
@@ -882,6 +942,166 @@ describe.skipIf(!HABILITADO)("estoque: operador só com a tela de Estoque, no lo
       }
     }, PRAZO_MS);
   });
+
+  it("RLS da divisão permite atualizar só por Compras", async () => {
+    const pedido = await pedidoCom([{ quantidade: "3" }]);
+    const atualizar = (nome: string) => como(nome, () => app.comContexto((tx) =>
+      tx.$executeRaw`UPDATE public.itens_de_pedido SET quantidade_reservada = 1 WHERE pedido_id = ${pedido}::uuid`));
+    for (const nome of ["estoque", "financeiro", "engenharia"]) expect(await atualizar(nome), nome).toBe(0);
+    expect(await atualizar("compras")).toBe(1);
+  });
+
+  it("Compras vincula a linha no login real", async () => {
+    const item = await criarItem();
+    const pedido = await pedidoCom([{ quantidade: "3" }]);
+    const linha = await root.itemDePedido.findFirstOrThrow({ where: { pedidoId: pedido } });
+    await como("compras", () => compras.vincularItens(pedido, { itens: [{ itemDoPedidoId: linha.id, itemDeEstoqueId: item }] }, principal("compras")));
+    expect((await root.itemDePedido.findUniqueOrThrow({ where: { id: linha.id } })).itemDeEstoqueId).toBe(item);
+  });
+
+  it.each(["saida", "ajuste"])("misto e %s disputam o mesmo saldo nas duas ordens", async (tipo) => {
+    for (const reservaPrimeiro of [true, false]) {
+      const item = await criarItem({ saldoInicial: "2", custoUnitario: "1.00" });
+      const pedido = await pedidoCom([{ quantidade: "5", itemDeEstoqueId: item }]);
+      await como("compras", () => compras.executarAcao(pedido, { acao: "iniciar_analise" }, principal("compras"), AGORA));
+      const linha = await root.itemDePedido.findFirstOrThrow({ where: { pedidoId: pedido } });
+      const decidir = (repo: PrismaComprasRepository) => como("compras", () => repo.executarAcao(pedido, {
+        acao: "decidir_estoque", origem: "misto",
+        divisao: [{ itemDoPedidoId: linha.id, itemDeEstoqueId: item, quantidade: "5", reservar: "2" }],
+      }, principal("compras"), AGORA));
+      const mover = (repo: PrismaEstoqueRepository) => como("estoque", () => repo.registrarMovimentacao(registrarMovimentacaoSchema.parse(
+        tipo === "saida" ? { tipo, itemId: item, quantidade: "1", destino: { tipo: "interno" } }
+          : { tipo, itemId: item, saldoContado: "1", observacao: "Contagem" },
+      ), principal("estoque"), AGORA));
+      const [primeira, segunda] = reservaPrimeiro
+        ? await corrida("estoque.reserva.created", () => decidir(comprasLento), () => mover(estoque))
+        : await corrida("estoque.movimentacao.created", () => mover(estoqueLento), () => decidir(compras));
+      expect(primeira.status).toBe("fulfilled");
+      expect(segunda).toMatchObject({ status: "rejected", reason: expect.any(EstadoInvalido) });
+      const saldo = await root.itemDeEstoque.findUniqueOrThrow({ where: { id: item } });
+      expect([Number(saldo.emEstoque), Number(saldo.reservado)]).toEqual(reservaPrimeiro ? [2, 2] : [1, 0]);
+    }
+  }, PRAZO_MS);
+
+  it("misto reparte uma vez por material, compra o desvinculado e recusa saldo incompatível com entrada anterior", async () => {
+    const item = await criarItem({ saldoInicial: "3", custoUnitario: "1.00" });
+    const linha = { quantidade: "2", itemDeEstoqueId: item };
+    const pedido = await pedidoCom([linha, linha, { quantidade: "1" }]);
+    const agir = (acao: unknown) => como("compras", () => compras.executarAcao(pedido, acaoDoPedidoSchema.parse(acao), principal("compras"), AGORA));
+    await agir({ acao: "iniciar_analise" });
+    const previa = async () => (await como("compras", () => compras.atendimento(pedido))).itens.map((i) => ({
+      itemDoPedidoId: i.itemDoPedidoId, itemDeEstoqueId: i.itemDeEstoque?.id ?? null, reservar: i.atende, quantidade: i.quantidadePedida,
+    }));
+    const divisao = await previa();
+    expect(divisao.filter((i) => i.itemDeEstoqueId).map((i) => i.reservar)).toEqual(["2.000", "1.000"]);
+    expect(divisao.find((i) => !i.itemDeEstoqueId)?.reservar).toBe("0.000");
+    await entrada(item, "1", pedido);
+    await expect(agir({ acao: "decidir_estoque", origem: "misto", divisao })).rejects.toThrow(/Atualize/);
+    await expect(agir({ acao: "decidir_estoque", origem: "misto", divisao: await previa() })).rejects.toThrow(/entrada manual/);
+    await expect(como("compras", () => compras.vincularItens(pedido, {
+      itens: [{ itemDoPedidoId: divisao.find((i) => i.itemDeEstoqueId)!.itemDoPedidoId, itemDeEstoqueId: null }],
+    }, principal("compras")))).rejects.toThrow(/entrada manual/);
+    expect(await root.reservaDeEstoque.count({ where: { pedidoId: pedido } })).toBe(0);
+  });
+
+  it("Compras grava baixa parcial, entrada e entrega mista pelo usuário da aplicação", async () => {
+    const item = await criarItem({ saldoInicial: "3", custoUnitario: "1.00" });
+    const pedido = await pedidoCom([{ quantidade: "5", itemDeEstoqueId: item }]);
+    const agir = (a: unknown) => como("compras", () => compras.executarAcao(pedido, acaoDoPedidoSchema.parse(a), principal("compras"), AGORA));
+    const { id } = await root.itemDePedido.findFirstOrThrow({ where: { pedidoId: pedido } });
+    const fornecedor = await root.fornecedor.create({ data: { nome: `${marca} misto`, categoria: "servico" } });
+    try {
+      await agir({ acao: "iniciar_analise" });
+      await agir({ acao: "decidir_estoque", origem: "misto", divisao: [{ itemDoPedidoId: id, quantidade: "5", itemDeEstoqueId: item, reservar: "3" }] });
+      const cotacaoId = await como("compras", () => compras.registrarCotacao(pedido, {
+        fornecedorId: fornecedor.id, valor: "6.00", escopoCompra: id + ":2.000",
+      }, { chave: `${marca}/m`, nome: "m.pdf", tamanho: 1, tipo: "application/pdf" }, principal("compras")));
+      for (const acao of [{ acao: "selecionar_cotacao", cotacaoId }, { acao: "enviar_para_aprovacao" }, { acao: "aprovar" }]) await agir(acao);
+      await pagarPedidoDoEstoque(pedido, AGORA);
+      const entrega = { acao: "confirmar_recebimento", operacaoId: randomUUID(), versao: 0, recebidoEm: "2026-11-23",
+        linhas: [{ itemDoPedidoId: id, quantidade: "3", daReserva: "2" }], valorFaturado: "6.00" };
+      await agir(entrega);
+      await agir(entrega);
+      expect(await emEstoque(item)).toBe("1.000");
+      const [linha] = await root.linhaDeRecebimento.findMany({ where: { pedidoId: pedido } });
+      expect(linha!.daReserva.toString()).toBe("2");
+      const lista = await como("estoque", () => estoque.pedidosParaEntrada(item));
+      expect(Number(lista[0]!.falta)).toBe(1);
+      await agir({ ...entrega, versao: 1, operacaoId: randomUUID(), linhas: [{ itemDoPedidoId: id, quantidade: "2", daReserva: "1" }],
+        valorFaturado: undefined, notaId: (await root.notaDoPedido.findFirstOrThrow({ where: { pedidoId: pedido } })).id,
+        entradaNoEstoque: [{ itemDoPedidoId: id, quantidade: "1", custoUnitario: "3.00" }] });
+      expect(await emEstoque(item)).toBe("1.000");
+      expect(Number((await root.itemDeEstoque.findUniqueOrThrow({ where: { id: item } })).custoMedio)).toBe(3);
+      expect(await como("estoque", () => estoque.pedidosParaEntrada(item))).toEqual([]);
+    } finally {
+      await root.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+        await tx.pedidoDeCompra.update({ where: { id: pedido }, data: { cotacaoSelecionadaId: null } });
+        await limparRecebimentos(tx, [pedido]);
+        await limparContas(tx, [pedido]);
+        await tx.cotacaoDeCompra.deleteMany({ where: { pedidoId: pedido } });
+        await tx.fornecedor.delete({ where: { id: fornecedor.id } });
+      });
+    }
+  }, PRAZO_MS);
+
+  it("misto em ordem inversa, incluindo linha livre e repetida, reserva sem ciclo", async () => {
+    const a = await criarItem({ saldoInicial: "8", custoUnitario: "1.00" });
+    const b = await criarItem({ saldoInicial: "8", custoUnitario: "1.00" });
+    const preparar = async (ids: string[], repo: PrismaComprasRepository) => {
+      const pedido = await pedidoCom([...ids.map((itemDeEstoqueId) => ({ quantidade: "2", itemDeEstoqueId })), { quantidade: "7" }]);
+      await como("compras", () => compras.executarAcao(pedido, { acao: "iniciar_analise" }, principal("compras"), AGORA));
+      const linhas = await root.itemDePedido.findMany({ where: { pedidoId: pedido } });
+      const divisao = linhas.map((i) => ({
+        itemDoPedidoId: i.id, itemDeEstoqueId: i.itemDeEstoqueId, quantidade: i.quantidade.toString(), reservar: i.itemDeEstoqueId ? "2" : "0",
+      })).sort((x, y) => ids.indexOf(x.itemDeEstoqueId!) - ids.indexOf(y.itemDeEstoqueId!));
+      return () => como("compras", () => repo.executarAcao(pedido, { acao: "decidir_estoque", origem: "misto", divisao }, principal("compras"), AGORA));
+    };
+    const resultado = await corrida("estoque.reserva.created", await preparar([a, b, a], comprasLento), await preparar([b, a, b], compras));
+    expect(resultado.map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
+    for (const id of [a, b]) {
+      const item = await root.itemDeEstoque.findUniqueOrThrow({ where: { id } });
+      const ativas = await root.reservaDeEstoque.aggregate({ where: { itemId: id, estado: "ativa" }, _sum: { quantidade: true } });
+      expect([Number(item.reservado), Number(ativas._sum.quantidade)]).toEqual([6, 6]);
+    }
+  }, PRAZO_MS);
+
+  it.each(["0", "5"])("misto recusa estoque puro ou compra pura, com saldo %s", async (saldo) => {
+    const item = await criarItem(saldo === "0" ? {} : { saldoInicial: saldo, custoUnitario: "1.00" });
+    const pedido = await pedidoCom([{ quantidade: "5", itemDeEstoqueId: item }]);
+    const agir = (a: unknown) => como("compras", () => compras.executarAcao(pedido, acaoDoPedidoSchema.parse(a), principal("compras"), AGORA));
+    await agir({ acao: "iniciar_analise" });
+    const { id } = await root.itemDePedido.findFirstOrThrow({ where: { pedidoId: pedido } });
+    await expect(agir({ acao: "decidir_estoque", origem: "misto", divisao: [
+      { itemDoPedidoId: id, itemDeEstoqueId: item, reservar: saldo, quantidade: "5" },
+    ] })).rejects.toThrow(/Atualize/);
+    await agir({ acao: "decidir_estoque", origem: saldo === "0" ? "aquisicao" : "estoque" });
+    expect((await root.itemDePedido.findUniqueOrThrow({ where: { id } })).quantidadeReservada).toBeNull();
+  });
+
+  it("misto reserva 180 de 300 sob disputa e deixa 120 para compra e entrada manual", async () => {
+    const item = await criarItem({ saldoInicial: "180", custoUnitario: "2.00" });
+    const preparar = async () => {
+      const pedido = await pedidoCom([{ quantidade: "300", itemDeEstoqueId: item }]);
+      await como("compras", () => compras.executarAcao(pedido, { acao: "iniciar_analise" }, principal("compras"), AGORA));
+      const linha = await root.itemDePedido.findFirstOrThrow({ where: { pedidoId: pedido } });
+      const acao = acaoDoPedidoSchema.parse({ acao: "decidir_estoque", origem: "misto", divisao: [
+        { itemDoPedidoId: linha.id, itemDeEstoqueId: item, quantidade: "300", reservar: "180" },
+      ] });
+      return { pedido, decidir: (repo: PrismaComprasRepository) => como("compras", () => repo.executarAcao(pedido, acao, principal("compras"), AGORA)) };
+    };
+    const a = await preparar();
+    const b = await preparar();
+    const [primeira, segunda] = await corrida("estoque.reserva.created", () => a.decidir(comprasLento), () => b.decidir(compras));
+    expect(primeira.status).toBe("fulfilled");
+    expect(segunda).toMatchObject({ status: "rejected", reason: { message: expect.stringMatching(/atualize/i) } });
+    expect((await root.itemDeEstoque.findUniqueOrThrow({ where: { id: item } })).reservado.toString()).toBe("180");
+    await expect(entrada(item, "121", a.pedido)).rejects.toThrow();
+    await entrada(item, "120", a.pedido);
+    await como("compras", () => compras.executarAcao(a.pedido, acaoDoPedidoSchema.parse({ acao: "cancelar" }), principal("compras"), AGORA));
+    expect((await root.itemDeEstoque.findUniqueOrThrow({ where: { id: item } })).reservado.toString()).toBe("0");
+    expect(await emEstoque(item)).toBe("300.000");
+  }, PRAZO_MS);
 
   it("só Estoque vê o pedido comum, mas não lista nem lança entrada de reposição", async () => {
     const item = await criarItem();

@@ -207,6 +207,7 @@ export type EditarPedidoDeCompra = z.infer<typeof editarPedidoDeCompraSchema>;
  */
 export const registrarCotacaoSchema = z
   .object({
+    escopoCompra: z.string().max(12000).optional(),
     fornecedorId: uuid,
     valor: valorPositivo,
     valorFrete: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v), decimalString.nullable()).optional(),
@@ -233,7 +234,12 @@ export const acaoDoPedidoSchema = z.discriminatedUnion("acao", [
   /** pedido_gerado → analise_estoque. */
   z.object({ acao: z.literal("iniciar_analise"), observacao: textoOpcional(1000) }).strict(),
   /** analise_estoque → retirada (estoque) ou cotacoes (aquisicao). */
-  z.object({ acao: z.literal("decidir_estoque"), origem: origemDoAtendimentoSchema, observacao: textoOpcional(1000) }).strict(),
+  z.object({ acao: z.literal("decidir_estoque"), origem: origemDoAtendimentoSchema.or(z.literal("misto")), observacao: textoOpcional(1000),
+    divisao: z.array(z.object({
+      itemDoPedidoId: uuid, itemDeEstoqueId: uuid.nullable(), quantidade: quantidadeString,
+      reservar: z.string().regex(/^\d+(\.\d{1,3})?$/),
+    }).strict()).min(1).max(100).optional(),
+  }).strict(),
   /** Em cotacoes: escolhe (ou troca) a cotação de referência. */
   z.object({ acao: z.literal("selecionar_cotacao"), cotacaoId: uuid }).strict(),
   /** cotacoes → aprovacao_compra. Exige cotação escolhida. */
@@ -256,7 +262,7 @@ export const acaoDoPedidoSchema = z.discriminatedUnion("acao", [
     operacaoId: uuid,
     versao: z.number().int().nonnegative(),
     linhas: z.array(z.object({
-      itemDoPedidoId: uuid, quantidade: quantidadeString, aproveitada: quantidadeString.optional(),
+      itemDoPedidoId: uuid, quantidade: quantidadeString, daReserva: quantidadeString.optional(), aproveitada: quantidadeString.optional(),
     }).strict()).min(1).max(100),
     notaId: uuid.optional(),
     confirmarDiferenca: z.boolean().optional(),
@@ -335,6 +341,8 @@ export const itemDoPedidoSchema = z.object({
   id: uuid,
   descricao: z.string(),
   quantidade: z.string(),
+  quantidadeReservada: z.string().optional(),
+  quantidadeComprar: z.string().optional(),
   unidade: z.string().nullable(),
   /** Item de estoque vinculado (PLU-332), com o que a tela precisa para mostrar. */
   itemDeEstoque: z.object({
@@ -415,10 +423,11 @@ export const opcoesPagamentoCompraSchema = z.object({
 export const recebimentoDoPedidoSchema = z.object({
   id: uuid, registrado: registro, recebidoEm: diaDoCalendario, observacao: z.string().nullable(),
   notaId: uuid.nullable(), divergente: z.boolean(),
-  linhas: z.array(z.object({ itemDoPedidoId: uuid, quantidade: z.string(), entrada: z.string(), aproveitada: z.string() })),
+  linhas: z.array(z.object({ itemDoPedidoId: uuid, quantidade: z.string(), daReserva: z.string().optional(), entrada: z.string(), aproveitada: z.string() })),
 });
 
 export const pedidoDeCompraSchema = z.object({
+  escopoCompra: z.string().optional(),
   recebimentos: z.array(recebimentoDoPedidoSchema).optional(),
   notas: z.array(z.object({ id: uuid, valor: z.string(), arquivo: arquivoDeCompraSchema.nullable() })).optional(),
   entradasDisponiveis: z.record(z.string(), z.string()).optional(),

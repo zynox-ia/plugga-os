@@ -2436,6 +2436,7 @@ model PedidoDeCompra {
 /// separá-los em pedidos distintos inflaria "OS emitidas" — o denominador do
 /// indicador 4.2 — e tornaria o frete impossível de ratear.
 model ItemDePedido {
+  quantidadeReservada Decimal? @map("quantidade_reservada") @db.Decimal(14,3)
   recebimentos LinhaDeRecebimento[]
   id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   pedidoId   String   @map("pedido_id") @db.Uuid
@@ -2493,6 +2494,7 @@ model RecebimentoDoPedido {
 }
 
 model LinhaDeRecebimento {
+  daReserva Decimal @default(0) @map("da_reserva") @db.Decimal(14,3)
   pedidoId String @map("pedido_id") @db.Uuid
   recebimentoId String @map("recebimento_id") @db.Uuid
   itemDoPedidoId String @map("item_do_pedido_id") @db.Uuid
