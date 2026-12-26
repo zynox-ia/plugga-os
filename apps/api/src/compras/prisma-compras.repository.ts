@@ -26,8 +26,9 @@ import type { AuthPrincipal } from "../core/auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   INCLUDE_DO_DETALHE,
-  INCLUDE_DO_RESUMO,
-  paraResumo,
+  INCLUDE_DO_CARTAO,
+  paraCartao,
+  type CadastrosVisiveis,
   type LinhaDoDetalhe,
   type NomesDeClientes,
 } from "./compras.mapeamento";
@@ -42,6 +43,7 @@ import {
   problemaDaEdicao,
   somarValores,
   type EstadoDoPedido,
+  type PapelEmCompras,
 } from "./compras.rules";
 import { coberturaPeloEstoque, ENTRADA_EM_PEDIDO_DE_PROJETO, idCanonico, itemIndisponivelParaOPedido, unidadeDiferenteDaDoItem } from "../estoque/estoque.rules";
 import { diaComoData, MovimentosDeEstoque } from "../estoque/movimentos-de-estoque";
@@ -108,13 +110,13 @@ export class PrismaComprasRepository {
 
   // ------------------------------------------------------------ leitura
 
-  async resumos(filtro: Prisma.PedidoDeCompraWhereInput, agora: Date, limite?: number): Promise<{ itens: PedidoDeCompraResumo[]; total: number }> {
+  async resumos(filtro: Prisma.PedidoDeCompraWhereInput, leitor: { papel: PapelEmCompras; cadastros: CadastrosVisiveis }, agora: Date, limite?: number): Promise<{ itens: PedidoDeCompraResumo[]; total: number }> {
     const [linhas, total] = await this.prisma.comContexto((tx) => Promise.all([
-      tx.pedidoDeCompra.findMany({ where: filtro, include: INCLUDE_DO_RESUMO, orderBy: { numero: "desc" }, ...(limite ? { take: limite } : {}) }),
+      tx.pedidoDeCompra.findMany({ where: filtro, include: INCLUDE_DO_CARTAO, orderBy: { numero: "desc" }, ...(limite ? { take: limite } : {}) }),
       tx.pedidoDeCompra.count({ where: filtro }),
     ]));
     const clientes = await this.nomesDeClientes(linhas.flatMap((linha) => (linha.clientId ? [linha.clientId] : [])));
-    return { itens: linhas.map((linha) => paraResumo(linha, clientes, agora)), total };
+    return { itens: linhas.map((linha) => paraCartao(linha, clientes, leitor.papel, leitor.cadastros, agora)), total };
   }
 
   filtroDoQuadro(query: QuadroDeComprasQuery, agora: Date): Prisma.PedidoDeCompraWhereInput {

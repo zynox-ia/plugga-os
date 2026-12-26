@@ -2,7 +2,8 @@ import { Prisma } from "@prisma/client";
 import type { PedidoDeCompraResumo } from "@plugga/shared";
 import { describe, expect, it } from "vitest";
 
-import { montarQuadro, paraResumo, type LinhaDoResumo } from "./compras.mapeamento";
+import { montarQuadro, paraCartao, paraResumo, type LinhaDoCartao, type LinhaDoResumo } from "./compras.mapeamento";
+import { papelEmCompras } from "./compras.rules";
 
 const AGORA = new Date("2026-11-25T14:00:00Z");
 
@@ -92,5 +93,50 @@ describe("montarQuadro", () => {
     expect(quadro.colunas[2]).toMatchObject({ quantidade: 2, valorTotal: "100.10", vencidos: 1, vencemHoje: 1 });
     expect(quadro.colunas[5]).toMatchObject({ quantidade: 1, valorTotal: "50.00" });
     expect(quadro.colunas[0]).toMatchObject({ quantidade: 0, valorTotal: "0.00", pedidos: [] });
+  });
+});
+
+describe("paraCartao", () => {
+  const estoque = (dados: Partial<NonNullable<LinhaDoCartao["itens"][number]["itemDeEstoque"]>> = {}) => ({
+    id: "00000000-0000-4000-8000-000000000701", categoria: "material_eletrico" as const, unidade: "m",
+    emEstoque: new Prisma.Decimal("200"), reservado: new Prisma.Decimal("20"), ativo: true, companyId: "waze", ...dados,
+  });
+  const cotacao = (id: string, nome: string, total: string) => ({ id, valor: new Prisma.Decimal(total), valorFrete: null, condicoesPagamento: `${nome}: 30 dias`, fornecedor: { nome } });
+  const cartao = (dados: Partial<LinhaDoCartao> = {}): LinhaDoCartao => ({
+    ...linha(),
+    itens: [{ quantidade: new Prisma.Decimal("300"), unidade: "m", itemDeEstoque: estoque() }],
+    cotacoes: [cotacao("c2", "NetSol", "28900"), cotacao("c1", "Solarvolt", "27350")],
+    cotacaoSelecionadaId: "c1",
+    ...dados,
+  });
+  const operador = papelEmCompras({ plataforma: null, departamentos: [{ departamento: "suprimentos", nivel: "membro", telas: ["suprimentos.compras"] }] });
+  const financeiro = papelEmCompras({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro" }] });
+  const tudo = { fornecedores: true, estoque: true };
+  const nada = { fornecedores: false, estoque: false };
+
+  it("traz os itens, as cotações da mais barata para a mais cara e a escolhida", () => {
+    expect(paraCartao(cartao(), CLIENTES, operador, tudo, AGORA).cartao).toMatchObject({
+      itens: { total: 1, quantidade: "300", unidade: "m" },
+      categoria: "material_eletrico",
+      cotacoes: [{ fornecedor: "Solarvolt", total: "27350.00", selecionada: true }, { fornecedor: "NetSol", total: "28900.00", selecionada: false }],
+      fornecedor: "Solarvolt",
+      condicoesPagamento: "Solarvolt: 30 dias",
+      cobertura: null,
+    });
+  });
+
+  it("na análise, diz quanto o estoque atende pela mesma regra da ficha", () => {
+    expect(paraCartao(cartao({ etapa: "analise_estoque" }), CLIENTES, operador, tudo, AGORA).cartao).toMatchObject({
+      cobertura: { atendeTudo: false, itensAtendidos: 0, unico: { pedido: "300", disponivel: "180", unidade: "m" } },
+      cotacoes: [],
+    });
+  });
+
+  it("quem é só do Financeiro não recebe a categoria do Estoque nem ações de Compras", () => {
+    const dados = paraCartao(cartao(), CLIENTES, financeiro, nada, AGORA).cartao!;
+    expect(dados.categoria).toBeNull();
+    expect(dados.podeEditar).toBe(false);
+    expect(dados.podeRegistrarCotacao).toBe(false);
+    expect(dados.acoesPermitidas).toEqual([]);
   });
 });

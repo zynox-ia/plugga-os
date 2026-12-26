@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
   ARQUIVO_DE_COMPRA_MAX_BYTES,
+  alcancaTela,
   atendimentoPeloEstoqueSchema,
   type AtendimentoPeloEstoque,
   type VincularItensAoEstoque,
@@ -60,22 +61,21 @@ export class ComprasService {
   ) {}
 
   async quadro(query: QuadroDeComprasQuery, principal: AuthPrincipal): Promise<QuadroDeComprasResposta> {
-    this.exigirLeitura(principal);
+    const leitor = this.leitor(principal);
     const agora = this.agora();
-    const { itens } = await this.repositorio.resumos(this.repositorio.filtroDoQuadro(query, agora), agora);
+    const { itens } = await this.repositorio.resumos(this.repositorio.filtroDoQuadro(query, agora), leitor, agora);
     return quadroDeComprasRespostaSchema.parse(montarQuadro(itens));
   }
 
   async listar(query: ListarPedidosDeCompraQuery, principal: AuthPrincipal): Promise<ListarPedidosDeCompraResposta> {
-    this.exigirLeitura(principal);
-    const resposta = await this.repositorio.resumos(this.repositorio.filtroDaLista(query), this.agora(), LIMITE_DA_LISTA_DE_PEDIDOS);
+    const resposta = await this.repositorio.resumos(this.repositorio.filtroDaLista(query), this.leitor(principal), this.agora(), LIMITE_DA_LISTA_DE_PEDIDOS);
     return listarPedidosDeCompraRespostaSchema.parse(resposta);
   }
 
   async obter(id: string, principal: AuthPrincipal): Promise<PedidoDeCompra> {
-    const papel = this.exigirLeitura(principal);
+    const { papel, cadastros } = this.leitor(principal);
     const { linha, clientes, contaAPagar } = await this.repositorio.detalhe(id);
-    return pedidoDeCompraSchema.parse({ ...paraDetalhe(linha, clientes, papel, this.agora()), contaAPagar });
+    return pedidoDeCompraSchema.parse({ ...paraDetalhe(linha, clientes, papel, this.agora(), cadastros), contaAPagar });
   }
 
   async opcoes(principal: AuthPrincipal): Promise<OpcoesDeCompraResposta> {
@@ -172,6 +172,13 @@ export class ComprasService {
     const papel = papelEmCompras(principal.acesso);
     if (!podeVerCompras(papel)) throw new AcessoNegado("Você não tem acesso a Compras.");
     return papel;
+  }
+
+  /** Quem lê Compras, com o que ela alcança nos cadastros ao lado (Fornecedores e Estoque). */
+  private leitor(principal: AuthPrincipal) {
+    const papel = this.exigirLeitura(principal);
+    const ve = (tela: "suprimentos.fornecedores" | "suprimentos.estoque") => Boolean(principal.acesso && alcancaTela(principal.acesso, tela));
+    return { papel, cadastros: { fornecedores: ve("suprimentos.fornecedores"), estoque: ve("suprimentos.estoque") } };
   }
 
   private exigirOperacao(principal: AuthPrincipal): PapelEmCompras {

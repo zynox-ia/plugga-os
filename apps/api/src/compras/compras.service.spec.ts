@@ -25,6 +25,8 @@ function montar() {
     registrarCotacao: vi.fn().mockResolvedValue("cotacao"),
     registrarComprovante: vi.fn().mockResolvedValue(undefined),
     buscarClientes: vi.fn().mockResolvedValue([]),
+    resumos: vi.fn().mockResolvedValue({ itens: [], total: 0 }),
+    filtroDaLista: vi.fn().mockReturnValue({}),
   };
   const armazenamento = { enviar: vi.fn().mockResolvedValue(undefined), excluir: vi.fn().mockResolvedValue(undefined) };
   const servico = new ComprasService(repositorio as unknown as PrismaComprasRepository, armazenamento as unknown as ArmazenamentoDeDocumentos, () => new Date("2026-11-23T14:00:00Z"));
@@ -63,6 +65,18 @@ describe("acesso por papel", () => {
     const { servico } = montar();
     await expect(servico.buscarClientes({ busca: "ho" }, financeiroGerente)).rejects.toBeInstanceOf(AcessoNegado);
     await expect(servico.buscarClientes({ busca: "ho" }, compras)).resolves.toEqual({ itens: [] });
+  });
+});
+
+describe("o que o card pode mostrar", () => {
+  it("categorias de Fornecedores e Estoque só para quem abre essas telas", async () => {
+    const { servico, repositorio } = montar();
+    await servico.listar({}, financeiroMembro);
+    await servico.listar({}, principal({ plataforma: null, departamentos: [{ departamento: "suprimentos", nivel: "membro", telas: ["suprimentos.compras", "suprimentos.estoque"] }] }));
+    expect(repositorio.resumos.mock.calls.map((chamada) => chamada[1].cadastros)).toEqual([
+      { fornecedores: false, estoque: false },
+      { fornecedores: false, estoque: true },
+    ]);
   });
 });
 

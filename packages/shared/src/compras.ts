@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { formaDePagamentoSchema } from "./fornecedores.js";
+import { categoriaDeFornecedorSchema, formaDePagamentoSchema } from "./fornecedores.js";
 import { companyKeySchema } from "./organization.js";
 import { decimalString, isoDate, uuid } from "./primitivas.js";
 
@@ -322,13 +322,25 @@ export const itemDoPedidoSchema = z.object({
   quantidade: z.string(),
   unidade: z.string().nullable(),
   /** Item de estoque vinculado (PLU-332), com o que a tela precisa para mostrar. */
-  itemDeEstoque: z.object({ id: uuid, codigo: z.string(), nome: z.string() }).nullable(),
+  itemDeEstoque: z.object({
+    id: uuid,
+    codigo: z.string(),
+    nome: z.string(),
+    /** Só para quem vê o Estoque: desenha o ícone do item. */
+    categoria: z.string().nullable().optional(),
+  }).nullable(),
 });
 export type ItemDoPedido = z.infer<typeof itemDoPedidoSchema>;
 
 export const cotacaoDeCompraSchema = z.object({
   id: uuid,
-  fornecedor: z.object({ id: uuid, nome: z.string(), ativo: z.boolean() }),
+  fornecedor: z.object({
+    id: uuid,
+    nome: z.string(),
+    ativo: z.boolean(),
+    /** Só para quem vê os Fornecedores: desenha o ícone do fornecedor. */
+    categoria: categoriaDeFornecedorSchema.nullable().optional(),
+  }),
   valor: z.string(),
   valorFrete: z.string().nullable(),
   /** valor + frete. */
@@ -433,6 +445,34 @@ export const pedidoDeCompraSchema = z.object({
 });
 export type PedidoDeCompra = z.infer<typeof pedidoDeCompraSchema>;
 
+/**
+ * O que o card do quadro e a linha da lista mostram além do resumo. É só
+ * leitura e não mostra nada que a mesma pessoa não veja na ficha do pedido
+ * (ou, no caso da categoria do item, no Estoque).
+ */
+export const cartaoDoPedidoSchema = z.object({
+  /** `quantidade` e `unidade` só quando o pedido tem um item. */
+  itens: z.object({ total: z.number().int().nonnegative(), quantidade: z.string().nullable(), unidade: z.string().nullable() }),
+  /** Categoria do primeiro item vinculado ao estoque; nula sem vínculo ou sem acesso ao Estoque. */
+  categoria: z.string().nullable(),
+  /** Da mais barata para a mais cara; só enquanto o pedido está em Cotações. */
+  cotacoes: z.array(z.object({ fornecedor: z.string(), total: z.string(), selecionada: z.boolean() })),
+  /** Da cotação escolhida. */
+  fornecedor: z.string().nullable(),
+  condicoesPagamento: z.string().nullable(),
+  /** Só na análise de estoque. `unico` traz os números quando o pedido tem um item. */
+  cobertura: z.object({
+    atendeTudo: z.boolean(),
+    itensAtendidos: z.number().int().nonnegative(),
+    unico: z.object({ pedido: z.string(), disponivel: z.string().nullable(), unidade: z.string().nullable() }).nullable(),
+  }).nullable(),
+  concluidoEm: isoDate.nullable(),
+  acoesPermitidas: z.array(z.enum(acoesDoPedido)),
+  podeEditar: z.boolean(),
+  podeRegistrarCotacao: z.boolean(),
+});
+export type CartaoDoPedido = z.infer<typeof cartaoDoPedidoSchema>;
+
 /** Card do quadro e linha da lista. */
 export const pedidoDeCompraResumoSchema = z.object({
   id: uuid,
@@ -453,6 +493,7 @@ export const pedidoDeCompraResumoSchema = z.object({
   situacaoDoPrazo: situacaoDoPrazoSchema.nullable(),
   cotacoes: z.number().int().nonnegative(),
   createdAt: isoDate,
+  cartao: cartaoDoPedidoSchema.optional(),
 });
 export type PedidoDeCompraResumo = z.infer<typeof pedidoDeCompraResumoSchema>;
 

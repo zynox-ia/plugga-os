@@ -10,6 +10,7 @@ import {
   type QuadroDeComprasResposta,
 } from "@plugga/shared";
 
+import { coberturaPeloEstoque } from "../estoque/estoque.rules";
 import { acoesPermitidas, aceitaCotacao, problemaDaEdicao, situacaoDoPedido, somarValores, type PapelEmCompras } from "./compras.rules";
 import { diaEmManaus, situacaoDoPrazo } from "./dias-uteis";
 
@@ -29,6 +30,24 @@ export const INCLUDE_DO_RESUMO = {
   _count: { select: { cotacoes: true } },
 } satisfies Prisma.PedidoDeCompraInclude;
 
+/** O resumo com o que o card mostra. O Prisma busca cada relação em lote, sem uma consulta por pedido. */
+export const INCLUDE_DO_CARTAO = {
+  ...INCLUDE_DO_RESUMO,
+  itens: {
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: {
+      quantidade: true,
+      unidade: true,
+      itemDeEstoque: { select: { id: true, categoria: true, unidade: true, emEstoque: true, reservado: true, ativo: true, companyId: true } },
+    },
+  },
+  cotacoes: { select: { id: true, valor: true, valorFrete: true, condicoesPagamento: true, fornecedor: { select: { nome: true } } } },
+} satisfies Prisma.PedidoDeCompraInclude;
+
+/** Cadastros que a pessoa abre fora de Compras: decidem os detalhes que só eles mostram. */
+export type CadastrosVisiveis = { fornecedores: boolean; estoque: boolean };
+const NENHUM_CADASTRO: CadastrosVisiveis = { fornecedores: false, estoque: false };
+
 export const INCLUDE_DO_DETALHE = {
   solicitante: PESSOA,
   responsavel: PESSOA,
@@ -40,14 +59,15 @@ export const INCLUDE_DO_DETALHE = {
   recebimentoConfirmadoPor: PESSOA,
   canceladoPor: PESSOA,
   obra: { select: { id: true, nome: true } },
-  itens: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { itemDeEstoque: { select: { id: true, codigo: true, nome: true } } } },
-  cotacoes: { include: { fornecedor: { select: { id: true, nome: true, ativo: true } }, criadoPor: PESSOA }, orderBy: { createdAt: "asc" } },
+  itens: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { itemDeEstoque: { select: { id: true, codigo: true, nome: true, categoria: true } } } },
+  cotacoes: { include: { fornecedor: { select: { id: true, nome: true, ativo: true, categoria: true } }, criadoPor: PESSOA }, orderBy: { createdAt: "asc" } },
   etapas: { include: { responsavel: PESSOA, saiuPor: PESSOA }, orderBy: { entrouEm: "asc" } },
   // Só o atual: os substituídos ficam guardados, mas a tela mostra o vigente.
   comprovantes: { where: { substituidoEm: null }, take: 1 },
 } satisfies Prisma.PedidoDeCompraInclude;
 
 export type LinhaDoResumo = Prisma.PedidoDeCompraGetPayload<{ include: typeof INCLUDE_DO_RESUMO }>;
+export type LinhaDoCartao = Prisma.PedidoDeCompraGetPayload<{ include: typeof INCLUDE_DO_CARTAO }>;
 export type LinhaDoDetalhe = Prisma.PedidoDeCompraGetPayload<{ include: typeof INCLUDE_DO_DETALHE }>;
 export type NomesDeClientes = ReadonlyMap<string, string>;
 
@@ -91,16 +111,53 @@ export function paraResumo(linha: LinhaDoResumo, clientes: NomesDeClientes, agor
   };
 }
 
+export function paraCartao(linha: LinhaDoCartao, clientes: NomesDeClientes, papel: PapelEmCompras, cadastros: CadastrosVisiveis, agora: Date): PedidoDeCompraResumo {
+  const situacao = situacaoDoPedido(linha);
+  const emAndamento = situacao === "em_andamento";
+  const estado = { etapa: linha.etapa, canceladoEm: linha.canceladoEm };
+  const unico = linha.itens.length === 1 ? linha.itens[0]! : null;
+  const escolhida = linha.cotacoes.find((item) => item.id === linha.cotacaoSelecionadaId) ?? null;
+  const total = (item: LinhaDoCartao["cotacoes"][number]) => somarValores(valor(item.valor)!, valor(item.valorFrete));
+  return {
+    ...paraResumo(linha, clientes, agora),
+    cartao: {
+      itens: { total: linha.itens.length, quantidade: unico ? unico.quantidade.toString() : null, unidade: unico?.unidade ?? null },
+      categoria: cadastros.estoque ? (linha.itens.find((item) => item.itemDeEstoque)?.itemDeEstoque?.categoria ?? null) : null,
+      cotacoes: emAndamento && linha.etapa === "cotacoes"
+        ? linha.cotacoes.map((item) => ({ fornecedor: item.fornecedor.nome, total: total(item), selecionada: item === escolhida })).sort((a, b) => Number(a.total) - Number(b.total))
+        : [],
+      fornecedor: escolhida?.fornecedor.nome ?? null,
+      condicoesPagamento: escolhida?.condicoesPagamento ?? null,
+      cobertura: emAndamento && linha.etapa === "analise_estoque" ? coberturaDoCartao(linha) : null,
+      concluidoEm: linha.concluidoEm?.toISOString() ?? null,
+      acoesPermitidas: acoesPermitidas(estado, papel),
+      podeEditar: papel.operaCompras && problemaDaEdicao(estado, false) === null,
+      podeRegistrarCotacao: papel.operaCompras && aceitaCotacao(estado),
+    },
+  };
+}
+
+/** As mesmas regras da análise na ficha (`atendimento`), resumidas para o card. */
+function coberturaDoCartao(linha: LinhaDoCartao) {
+  const cobertura = coberturaPeloEstoque(linha.itens.map((item) => ({ quantidade: item.quantidade, unidade: item.unidade, item: item.itemDeEstoque })), linha.companyId);
+  const unico = linha.itens.length === 1 ? linha.itens[0]! : null;
+  return {
+    atendeTudo: cobertura.atendeTudo,
+    itensAtendidos: cobertura.linhas.filter((item) => item.motivo === null).length,
+    unico: unico ? { pedido: unico.quantidade.toString(), disponivel: cobertura.linhas[0]!.disponivel?.toString() ?? null, unidade: unico.unidade } : null,
+  };
+}
+
 function arquivo(nome: string, tamanho: number | null, tipo: string | null, url: string): ArquivoDeCompra {
   return { nome, tamanhoBytes: tamanho ?? 1, tipo: tipo ?? "application/octet-stream", url };
 }
 
-function cotacao(pedidoId: string, linha: LinhaDoDetalhe["cotacoes"][number], selecionadaId: string | null): CotacaoDeCompra {
+function cotacao(pedidoId: string, linha: LinhaDoDetalhe["cotacoes"][number], selecionadaId: string | null, cadastros: CadastrosVisiveis): CotacaoDeCompra {
   const frete = valor(linha.valorFrete);
   const principal = valor(linha.valor)!;
   return {
     id: linha.id,
-    fornecedor: { id: linha.fornecedor.id, nome: linha.fornecedor.nome, ativo: linha.fornecedor.ativo },
+    fornecedor: { id: linha.fornecedor.id, nome: linha.fornecedor.nome, ativo: linha.fornecedor.ativo, categoria: cadastros.fornecedores ? linha.fornecedor.categoria : null },
     valor: principal,
     valorFrete: frete,
     valorTotal: somarValores(principal, frete),
@@ -140,7 +197,7 @@ function revisoes(etapas: LinhaDoDetalhe["etapas"]) {
   });
 }
 
-export function paraDetalhe(linha: LinhaDoDetalhe, clientes: NomesDeClientes, papel: PapelEmCompras, agora: Date): PedidoDeCompra {
+export function paraDetalhe(linha: LinhaDoDetalhe, clientes: NomesDeClientes, papel: PapelEmCompras, agora: Date, cadastros: CadastrosVisiveis = NENHUM_CADASTRO): PedidoDeCompra {
   const situacao = situacaoDoPedido(linha);
   const atual = linha.comprovantes[0];
   const comprovante = atual ? arquivo(atual.arquivoNome, atual.arquivoTamanho, atual.arquivoTipo, urlDoComprovante(linha.id)) : null;
@@ -161,7 +218,7 @@ export function paraDetalhe(linha: LinhaDoDetalhe, clientes: NomesDeClientes, pa
     titulo: linha.titulo,
     descricao: linha.descricao,
     destino: destino(linha, clientes),
-    itens: linha.itens.map((item) => ({ id: item.id, descricao: item.descricao, quantidade: item.quantidade.toString(), unidade: item.unidade, itemDeEstoque: item.itemDeEstoque })),
+    itens: linha.itens.map((item) => ({ id: item.id, descricao: item.descricao, quantidade: item.quantidade.toString(), unidade: item.unidade, itemDeEstoque: item.itemDeEstoque ? { id: item.itemDeEstoque.id, codigo: item.itemDeEstoque.codigo, nome: item.itemDeEstoque.nome, categoria: cadastros.estoque ? item.itemDeEstoque.categoria : null } : null })),
     prazoEntregaDesejado: diaEmManaus(linha.prazoEntregaDesejado),
     etapa: linha.etapa,
     situacao,
@@ -171,7 +228,7 @@ export function paraDetalhe(linha: LinhaDoDetalhe, clientes: NomesDeClientes, pa
     valorFaturado: valor(linha.valorFaturado),
     solicitante: pessoa(linha.solicitante)!,
     responsavel: pessoa(linha.responsavel),
-    cotacoes: linha.cotacoes.map((item) => cotacao(linha.id, item, linha.cotacaoSelecionadaId)),
+    cotacoes: linha.cotacoes.map((item) => cotacao(linha.id, item, linha.cotacaoSelecionadaId, cadastros)),
     cotacaoSelecionadaId: linha.cotacaoSelecionadaId,
     pagamento,
     comprovantePendente: pagamento ? null : comprovante,
