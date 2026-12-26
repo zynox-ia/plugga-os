@@ -21,7 +21,11 @@ import { lerIntervalo, type IntervaloLivre } from "./periodo-livre.ts";
 export const ROTA_COMPRAS = "/suprimentos/compras";
 
 export const ROTULO_DA_EMPRESA: Record<CompanyKey, string> = { plugga: "Plugga", waze: "Waze Energia" };
-export const COR_DA_EMPRESA: Record<CompanyKey, string> = { plugga: "#0066CC", waze: "#0B7A57" };
+/** Cores do desenho de Compras: o verde da marca e o verde-água, nos cards, filtros, janelas e na prévia da proposta. */
+export const COR_DA_EMPRESA: Record<CompanyKey, string> = { plugga: "#00AF88", waze: "#91CAC9" };
+
+/** As cores que as telas ainda não redesenhadas (Engenharia, Proposta e Centro de custo) continuam usando. */
+export const COR_DA_EMPRESA_ANTERIOR: Record<CompanyKey, string> = { plugga: "#0066CC", waze: "#0B7A57" };
 
 /** Cor de cada coluna, a mesma do protótipo aprovado. */
 export const COR_DA_ETAPA = {

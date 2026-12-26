@@ -3,6 +3,7 @@
 import { etapasDeCompra, type CategoriaDeFornecedor, type CategoriaDeItemDeEstoque, type CompanyKey, type EtapaDeCompra, type PedidoDeCompraResumo } from "@plugga/shared";
 import { Banknote, BriefcaseBusiness, Check, CircleCheck, CircleAlert, ClipboardList, Clock, CreditCard, HardHat, MapPin, Package, PlugZap, Settings, ShieldCheck, SolarPanel, Wrench, type LucideIcon } from "lucide-react";
 
+import { COR_DA_EMPRESA } from "../../../lib/compras";
 import { prazoCurto, ROTULO_DA_ETAPA_NA_TRILHA } from "../../../lib/compras-tela";
 import estilos from "./pecas.module.css";
 
@@ -39,7 +40,7 @@ export function IconeDoPedido({ categoria, atrasado, tamanho = 34 }: { categoria
 }
 
 export function Empresa({ empresa, curta = true }: { empresa: CompanyKey; curta?: boolean }) {
-  return <span className={estilos.empresa}><i data-empresa={empresa} aria-hidden="true" />{empresa === "waze" ? (curta ? "Waze" : "Waze Energia") : "Plugga"}</span>;
+  return <span className={estilos.empresa}><i style={{ background: COR_DA_EMPRESA[empresa] }} aria-hidden="true" />{empresa === "waze" ? (curta ? "Waze" : "Waze Energia") : "Plugga"}</span>;
 }
 
 const TEXTO_DO_TOM = { normal: "Prazo", hoje: "Prazo", atrasado: "Atrasado", concluido: "Concluído em", cancelado: "" } as const;

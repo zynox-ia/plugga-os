@@ -38,6 +38,6 @@ export function BarraDoLote({ quantos, pessoas, aplicando, aoAplicar, aoLimpar }
         <Check size={16} {...ICONE} />{aplicando ? "Aplicando…" : "Aplicar"}
       </button>
     </div>
-    <button type="button" className={estilos.limpar} disabled={aplicando} onClick={aoLimpar}><X size={16} {...ICONE} />Limpar<span className={estilos.resto}> seleção</span></button>
+    <button type="button" className={estilos.limpar} disabled={aplicando} onClick={aoLimpar}><X size={16} {...ICONE} /><span>Limpar<span className={estilos.resto}> seleção</span></span></button>
   </div>;
 }

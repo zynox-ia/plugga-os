@@ -45,6 +45,8 @@
 .linha { min-height: 62px; padding-block: 10px; border-top: 1px solid #cadcdb; cursor: pointer; transition: background-color 140ms ease; animation: entra 220ms ease both; animation-delay: calc(var(--i, 0) * 18ms); }
 .linha:hover { background: rgba(255, 255, 255, 0.55); }
 .linha[data-marcado="true"] { background: rgba(0, 175, 136, 0.16); }
+.linha[data-marcado="true"] .pedido > span:first-child { background: #ffffff; }
+.linha[data-marcado="true"] .etapa i:not([data-cheio="true"]) { background: #a9d9cb; }
 .linha[data-cancelado="true"] :is(.pedido button, .valor, .etapa > span) { color: #596e6e; }
 @keyframes entra { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 

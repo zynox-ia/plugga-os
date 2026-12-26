@@ -5,8 +5,7 @@
 .icone[data-atrasado="true"] { color: #b42318; background: #fdecea; }
 
 .empresa { display: inline-flex; align-items: center; gap: 6px; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; white-space: nowrap; }
-.empresa i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #00af88; }
-.empresa i[data-empresa="waze"] { background: #91cac9; }
+.empresa i { flex: none; width: 6px; height: 6px; border-radius: 50%; }
 
 .prazo { display: inline-flex; flex: none; align-items: center; gap: 5px; box-sizing: border-box; padding: 4px 8px 4px 7px; border-radius: 8px; color: #003333; background: #eff9f9; font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
 .prazo[data-tom="hoje"] { color: #8a5a00; background: #fff5e5; }

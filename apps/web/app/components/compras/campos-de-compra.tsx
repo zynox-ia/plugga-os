@@ -11,7 +11,7 @@ import { HardHat, Search, X } from "lucide-react";
 import { useEffect, useId, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 
 import { enviar } from "../../lib/clientes";
-import { COR_DA_EMPRESA, ROTULO_DA_EMPRESA } from "../../lib/compras";
+import { COR_DA_EMPRESA_ANTERIOR, ROTULO_DA_EMPRESA } from "../../lib/compras";
 import estilosLista from "../pipelines/lista-de-negocios.module.css";
 import { CampoDeMenu } from "../suprimentos/menu-com-busca";
 import { Button, Combobox, SelectField, type SelectOption } from "../ui";
@@ -57,7 +57,7 @@ export function CampoDeEscolha({ label, opcoes, valor, aoMudar, semValor, placeh
 
 export const opcoesDeEmpresa =(["plugga", "waze"] as const).map((e) => ({
   valor: e,
-  rotulo: <><span className={styles.empresaPonto} style={{ background: COR_DA_EMPRESA[e] }} aria-hidden="true" />{ROTULO_DA_EMPRESA[e]}</>,
+  rotulo: <><span className={styles.empresaPonto} style={{ background: COR_DA_EMPRESA_ANTERIOR[e] }} aria-hidden="true" />{ROTULO_DA_EMPRESA[e]}</>,
 }));
 
 /** Um valor que não se escolhe mais (só leitura), com o rótulo ligado a ele para o leitor de tela. */
