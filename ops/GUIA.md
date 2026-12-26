@@ -124,13 +124,13 @@ nada automatizado usa é só uma coisa a mais para vazar. Criar tudo isso de nov
 ./ops/publicar.sh
 ```
 
-> **Proteção ligada em 2026-10-06:** a `main` exige PR e o check de CI, não aceita push forçado e vale também para administradores; o ambiente `production` do GitHub exige a aprovação do dono antes de publicar.
+> **Proteção ligada em 2026-10-06:** a `main` exige PR e o check de CI, não aceita push forçado e vale também para administradores; a publicação sai só pelo botão `Run workflow` do workflow `Deploy`, clicado pelo dono (desde 2026-12-23; antes era a aprovação do ambiente `production`, que o GitHub não oferece em repositório privado neste plano).
 >
 > **Fluxo de branches.** O André trabalha e faz commits diretamente na `develop`, que também serve ao localhost e não publica nada. O push para `origin/develop` roda a CI. A `main` é produção e só recebe um PR de promoção `develop` → `main`, aprovado pelo dono. Antes de promover, confira que a `develop` contém apenas trabalho pronto para produção.
 
 Um comando. Ele publica o que está na **`main` do GitHub** — então commit e push primeiro.
 
-> **`publicar.sh` é o caminho de emergência.** O caminho normal é automático: um push na `main` roda a CI e, se ela passar, o workflow `Deploy` **espera a aprovação humana** do ambiente `production` antes de publicar. Esse fluxo só publica push na `main` deste repositório (nunca PR, fork, agenda nem disparo manual) e, se a `main` já avançou, pula o commit velho. O `publicar.sh` mantém a mesma regra de fundo: só aceita uma referência que já esteja na história da `origin/main`, isto é, código que passou pela revisão e pela CI.
+> **`publicar.sh` é o caminho de emergência.** O caminho normal é o botão: um push na `main` roda a CI e, com ela verde, o dono abre **Actions > Deploy > Run workflow** no GitHub, deixa a branch `main`, escreve `PUBLICAR` e confirma. Sem o clique, nada é publicado. Antes de tocar no servidor, o workflow confere que é a `main` deste repositório e que a CI passou naquele commit; se não, recusa e diz o motivo. Se a `main` avançar depois do clique, ele sai sem publicar. O `publicar.sh` mantém a mesma regra de fundo: só aceita uma referência que já esteja na história da `origin/main`, isto é, código que passou pela revisão e pela CI.
 >
 > **Uma publicação por vez.** `publicar.sh` e `deploy.sh` usam a mesma trava (`/var/lock/plugga-deploy.lock`). Se já há uma em andamento, a segunda recusa na hora, com a mensagem "Já existe uma publicação em andamento". Espere terminar e rode de novo; a trava solta sozinha quando o processo acaba, mesmo em erro.
 
@@ -182,7 +182,7 @@ API recusa subir com ele. Por isso os três logins são novos. O `plugga_app`
 fica onde está na primeira publicação, só deixa de ser usado (ver o fim desta
 seção).
 
-**Faça isto antes de aprovar a publicação no GitHub.** Leva uns 10 minutos.
+**Faça isto antes de clicar em publicar no GitHub.** Leva uns 10 minutos.
 
 1. **Entre na VPS e abra o banco como dono:**
 
@@ -266,7 +266,7 @@ seção).
    | `tem permissão direta antiga` / `recebe permissões padrão` | o `.env` aponta um login antigo (como o `plugga_app`): use os novos |
    | `precisam ser distintos` | três logins diferentes, um por variável |
 
-6. **Só então aprove a publicação** no GitHub. A publicação confere tudo de
+6. **Só então publique** pelo botão no GitHub. A publicação confere tudo de
    novo no passo 0, antes de parar qualquer coisa.
 
 **Se a publicação falhar depois de parar a aplicação.** Nesta publicação, a

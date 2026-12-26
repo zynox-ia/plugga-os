@@ -243,6 +243,8 @@ describe.skipIf(!HABILITADO)("centro de custo no Postgres", () => {
       await tx.obra.deleteMany({ where: { id: { in: obras } } });
       await tx.itemDeEstoque.deleteMany({ where: { id: { in: itens } } });
       await tx.categoriaFinanceira.deleteMany({ where: { nome: { startsWith: marca } } });
+      // O grupo nasce com a categoria e não sai com ela: deixado aqui, ocuparia um código que outra suíte sorteia.
+      await tx.grupoDeCategorias.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.contaCorrente.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.fornecedor.deleteMany({ where: { nome: { startsWith: marca } } });
       await tx.client.deleteMany({ where: { name: { startsWith: marca } } });
