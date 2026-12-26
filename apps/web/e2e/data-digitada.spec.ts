@@ -66,7 +66,7 @@ test("Compras: entrega desejada no passado não segue com a data anterior", asyn
 test("Estoque: data futura na movimentação não segue com a data anterior", async ({ page }) => {
   const corpos = await interceptar(page, "/api/suprimentos/estoque/movimentacoes");
   await page.goto("/suprimentos/estoque");
-  await page.getByRole("button", { name: "Registrar movimentação" }).click();
+  await page.getByRole("button", { name: "Movimentar", exact: true }).first().click();
   const mov = page.getByRole("dialog", { name: "Registrar movimentação" });
   await mov.getByRole("combobox", { name: /Empresa/ }).click();
   await page.getByRole("option", { name: "Waze Energia" }).click();

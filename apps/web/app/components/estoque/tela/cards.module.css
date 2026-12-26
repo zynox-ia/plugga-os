@@ -1,0 +1,40 @@
+/* Cards de Estoque (Figma 03A): três por linha, 352 × 265. */
+
+.grade { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.card { display: flex; min-width: 0; flex-direction: column; gap: 14px; padding: 18px; border: 1px solid #cadcdb; border-radius: 18px; background: #ffffff; box-shadow: 0 6px 20px rgba(0, 20, 20, 0.06); }
+.card :where(p, dl, dt, dd) { margin: 0; }
+
+.topo { display: flex; align-items: center; gap: 12px; }
+.identidade { display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; gap: 3px; }
+.identidade > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
+.identidade button { overflow: hidden; min-width: 0; padding: 0; border: 0; border-radius: 4px; color: #003333; background: transparent; font-size: 15px; font-weight: 600; line-height: 20px; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.identidade p { overflow: hidden; color: #596e6e; font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.identidade p i { display: inline-block; width: 7px; height: 7px; margin: 0 5px 0 2px; border-radius: 50%; }
+
+.numeros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.numeros div { min-width: 0; padding: 10px 12px; border-radius: 12px; background: #eff9f9; }
+.numeros dt { color: #596e6e; font-size: 12px; line-height: 16px; }
+.numeros dd { overflow: hidden; margin-top: 2px !important; color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 15px; font-weight: 500; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.numeros div:last-child { background: #e3f5ef; }
+.numeros div:last-child dd { color: #007c5f; }
+.numeros div[data-situacao="zerado"] dd { color: #b42318; }
+
+.nivel { display: flex; flex-direction: column; gap: 3px; }
+.nivel p { color: #596e6e; font-size: 12px; line-height: 16px; }
+.nivel[data-situacao="abaixo_do_minimo"] p { color: #8a5a00; }
+.nivel[data-situacao="zerado"] p { color: #b42318; }
+
+.rodape { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 14px; border-top: 1px solid #cadcdb; }
+.rodape p { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
+.rodape p span { color: #596e6e; font-size: 12px; line-height: 16px; }
+.rodape p strong { color: #003333; font-size: 14px; font-weight: 600; line-height: 19px; white-space: nowrap; }
+.rodape > div { display: flex; align-items: center; gap: 8px; }
+.acao { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px 0 12px; border: 0; border-radius: 10px; color: #007c5f; background: #d9f2e8; font-size: 13px; font-weight: 600; line-height: 18px; white-space: nowrap; cursor: pointer; transition: background-color 140ms ease; }
+.acao:hover { background: #c6ebdd; }
+.icone { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; color: #596e6e; background: transparent; cursor: pointer; }
+.icone:hover { color: #007c5f; background: rgba(0, 175, 136, 0.1); }
+.card button:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.card[data-inativo="true"] :is(.identidade button, .numeros dd, .rodape strong) { color: #596e6e; }
+
+@media (max-width: 1180px) { .grade { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .grade { grid-template-columns: minmax(0, 1fr); gap: 12px; } }

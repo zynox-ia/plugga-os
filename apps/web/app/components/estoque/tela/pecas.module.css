@@ -1,0 +1,18 @@
+/* Peças de Estoque (Figma 03A e 03B): o quadrado da categoria, a situação e a barra de nível. */
+
+.marca { display: grid; flex: 0 0 40px; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: #007c5f; background: #d9f2e8; }
+.marca[data-apagada="true"] { color: #596e6e; background: #e6efee; }
+
+.situacao { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 4px 9px 4px 8px; border-radius: 8px; color: #007c5f; background: rgba(0, 175, 136, 0.12); font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.situacao::before { width: 6px; height: 6px; border-radius: 50%; background: currentColor; content: ""; }
+.situacao[data-situacao="abaixo_do_minimo"] { color: #8a5a00; background: #fff5e5; }
+.situacao[data-situacao="zerado"] { color: #b42318; background: #fdecea; }
+.situacao[data-situacao="inativo"] { color: #596e6e; background: #e6efee; }
+
+.nivel { position: relative; display: block; width: 100%; height: 16px; }
+.trilho { position: absolute; top: 4px; right: 0; left: 0; height: 8px; overflow: hidden; border-radius: 4px; background: #ddebea; }
+.trilho i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 4px; background: #00af88; }
+.nivel[data-situacao="abaixo_do_minimo"] .trilho i { background: #f2a93b; }
+.nivel[data-situacao="zerado"] .trilho i { background: #d9534f; }
+.trilho i.reserva { border-radius: 0 4px 4px 0; background: repeating-linear-gradient(115deg, #00af88 0 2px, #b7e4d6 2px 5px); }
+.nivel b { position: absolute; top: 0; width: 2px; height: 16px; margin-left: -1px; border-radius: 1px; background: #003333; }

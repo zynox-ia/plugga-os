@@ -80,7 +80,7 @@ test("item novo recebe entrada, é reservado por um pedido e baixado no recebime
   await expect(mov.getByText("Disponível depois")).toBeVisible();
   await mov.getByLabel(/Quantidade/).fill("50");
   await mov.getByRole("button", { name: "Registrar", exact: true }).click();
-  await expect(page.locator(".aviso--sucesso")).toHaveText(`Entrada registrada: ${nome}.`);
+  await expect(page.getByRole("status").filter({ hasText: `Entrada registrada: ${nome}.` })).toBeVisible();
   await expect(ficha(page).getByText("Disponível para novos pedidos")).toBeVisible();
   await expect(ficha(page).locator("strong", { hasText: /^50 un$/ }).first()).toBeVisible();
 
@@ -124,7 +124,7 @@ test("item novo recebe entrada, é reservado por um pedido e baixado no recebime
 test("Registrar movimentação: a empresa filtra o item e trocar a empresa limpa o item; data impossível ou futura é bloqueada", async ({ page }) => {
   await bloquearTerceiros(page);
   await page.goto("/suprimentos/estoque");
-  await page.getByRole("button", { name: "Registrar movimentação" }).click();
+  await page.getByRole("button", { name: "Movimentar", exact: true }).first().click();
   const mov = page.getByRole("dialog", { name: "Registrar movimentação" });
   await expect(mov.getByRole("combobox", { name: /Item/ })).toBeDisabled();
 

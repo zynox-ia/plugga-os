@@ -1,0 +1,82 @@
+import { categoriasDeItemDeEstoque, type CategoriaDeItemDeEstoque, type ItemDeEstoqueNaLista } from "@plugga/shared";
+
+import { qtd } from "./estoque.ts";
+
+/** Contas da tela de Estoque (Figma 03A a 03N). Só arruma o que a API já calculou. */
+
+export const POR_PAGINA = { cards: 6, lista: 10 } as const;
+
+export const precisaRepor = (i: Pick<ItemDeEstoqueNaLista, "ativo" | "saldo">) => i.ativo && i.saldo.situacao !== "normal";
+
+/** O que falta repor, do mais urgente ao menos: sem nada primeiro, depois quem está mais longe do mínimo. */
+export function paraRepor(itens: readonly ItemDeEstoqueNaLista[]): ItemDeEstoqueNaLista[] {
+  const sobra = (i: ItemDeEstoqueNaLista) => (Number(i.estoqueMinimo) > 0 ? Number(i.saldo.disponivel) / Number(i.estoqueMinimo) : 0);
+  return itens.filter(precisaRepor).sort((a, b) => sobra(a) - sobra(b) || a.nome.localeCompare(b.nome, "pt-BR"));
+}
+
+/** Valor em estoque e quantos itens em cada situação, dos itens ativos recebidos. */
+export function resumoDoEstoque(itens: readonly ItemDeEstoqueNaLista[]) {
+  const de = (s: ItemDeEstoqueNaLista["saldo"]["situacao"]) => itens.filter((i) => i.saldo.situacao === s).length;
+  return {
+    valor: itens.reduce((soma, i) => soma + Math.round(Number(i.saldo.valor) * 100), 0) / 100,
+    normais: de("normal"),
+    baixos: de("abaixo_do_minimo"),
+    zerados: de("zerado"),
+  };
+}
+
+/**
+ * As barras do painel "Valor em estoque", por categoria: a linha tracejada no
+ * meio é o mínimo, a barra é o disponível. Sem mínimo, a barra não diz nada
+ * sobre falta: fica em três quartos quando há saldo.
+ */
+export function prateleira(itens: readonly ItemDeEstoqueNaLista[]) {
+  return categoriasDeItemDeEstoque.map((categoria: CategoriaDeItemDeEstoque) => ({
+    categoria,
+    barras: itens.filter((i) => i.categoria === categoria).map((i) => {
+      const disponivel = Math.max(0, Number(i.saldo.disponivel));
+      const minimo = Number(i.estoqueMinimo);
+      const altura = disponivel <= 0 ? 0 : minimo > 0 ? Math.min(100, (disponivel / (minimo * 2)) * 100) : 75;
+      return { id: i.id, nome: i.nome, situacao: i.saldo.situacao, altura: Math.round(altura), texto: `${i.nome}: ${qtd(disponivel, i.unidade)} disponíveis` };
+    }),
+  })).filter((g) => g.barras.length);
+}
+
+/** A frase embaixo da barra de nível. */
+export function textoDoMinimo(i: Pick<ItemDeEstoqueNaLista, "estoqueMinimo" | "unidade" | "saldo">): string {
+  if (Number(i.estoqueMinimo) <= 0) return "Sem mínimo definido";
+  const minimo = `Mínimo ${qtd(i.estoqueMinimo, i.unidade)}`;
+  return Number(i.saldo.faltaParaOMinimo) > 0 ? `${minimo} · faltam ${qtd(i.saldo.faltaParaOMinimo, i.unidade)}` : minimo;
+}
+
+export type ColunaDoEstoque = "item" | "disponivel" | "situacao" | "valor";
+export type OrdemDoEstoque = { coluna: ColunaDoEstoque; direcao: "asc" | "desc" };
+export const ORDEM_DO_ESTOQUE: OrdemDoEstoque = { coluna: "item", direcao: "asc" };
+
+export const proximaOrdemDoEstoque = (atual: OrdemDoEstoque, coluna: ColunaDoEstoque): OrdemDoEstoque =>
+  atual.coluna === coluna ? { coluna, direcao: atual.direcao === "asc" ? "desc" : "asc" } : { coluna, direcao: coluna === "valor" ? "desc" : "asc" };
+
+const PESO_DA_SITUACAO = { zerado: 0, abaixo_do_minimo: 1, normal: 2 } as const;
+
+/** Inativos (que só a busca traz) sempre no fim; empate pelo nome. */
+export function ordenarItens(itens: readonly ItemDeEstoqueNaLista[], ordem: OrdemDoEstoque): ItemDeEstoqueNaLista[] {
+  const sinal = ordem.direcao === "asc" ? 1 : -1;
+  const valor = (i: ItemDeEstoqueNaLista) =>
+    ordem.coluna === "disponivel" ? Number(i.saldo.disponivel) : ordem.coluna === "valor" ? Number(i.saldo.valor) : ordem.coluna === "situacao" ? PESO_DA_SITUACAO[i.saldo.situacao] : 0;
+  return [...itens].sort((a, b) => {
+    if (a.ativo !== b.ativo) return a.ativo ? -1 : 1;
+    const nomes = a.nome.localeCompare(b.nome, "pt-BR");
+    return ordem.coluna === "item" ? sinal * nomes : sinal * (valor(a) - valor(b)) || nomes;
+  });
+}
+
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+/** Coluna "Movimentado": "hoje" ou "21 nov"; sem movimento, nulo. `hoje` é o dia de Manaus (AAAA-MM-DD). */
+export function quandoMoveu(instante: string | null, hoje: string): string | null {
+  if (!instante) return null;
+  const dia = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Manaus", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(instante));
+  if (dia === hoje) return "hoje";
+  const [ano, mes, d] = dia.split("-");
+  return `${Number(d)} ${MESES[Number(mes) - 1]}${ano === hoje.slice(0, 4) ? "" : ` ${ano}`}`;
+}

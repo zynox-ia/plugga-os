@@ -25,10 +25,11 @@ export const ROTA_ESTOQUE = "/suprimentos/estoque";
 export const visoesDoEstoque = ["cards", "lista", "movimentacoes"] as const;
 export type VisaoDoEstoque = (typeof visoesDoEstoque)[number];
 
-/** O filtro "Saldo" da tela; a API também aceita "normal", que a tela não oferece. */
-export const filtrosDeSaldoDaTela = ["abaixo_do_minimo", "zerado", "com_reserva"] as const;
+/** O filtro "Saldo". "com_reserva" não tem botão: vale quando vem no endereço. */
+export const filtrosDeSaldoDaTela = ["normal", "abaixo_do_minimo", "zerado", "com_reserva"] as const;
 export type FiltroDeSaldoDaTela = (typeof filtrosDeSaldoDaTela)[number];
 export const ROTULO_DO_FILTRO_DE_SALDO: Record<FiltroDeSaldoDaTela, string> = {
+  normal: "Normal",
   abaixo_do_minimo: "Abaixo do mínimo",
   zerado: "Zerados",
   com_reserva: "Com reserva",

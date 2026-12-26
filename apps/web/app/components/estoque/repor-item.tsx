@@ -1,6 +1,6 @@
 "use client";
 
-import type { ItemDeEstoque, PedidoDeReposicaoAberto } from "@plugga/shared";
+import type { ItemDeEstoqueNaLista, PedidoDeReposicaoAberto } from "@plugga/shared";
 import { ShoppingCart } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
@@ -10,7 +10,7 @@ import { numeroDigitado, paraContrato, qtd } from "../../lib/estoque";
 import { Alert, Button, DatePicker, Dialog, TextField } from "../ui";
 
 /** "Abrir pedido de compra" de um item abaixo do mínimo: o pedido nasce com o item e a quantidade que falta. */
-export function ReporItem({ item, aoCancelar, aoAbrir }: { item: ItemDeEstoque; aoCancelar: () => void; aoAbrir: (pedido: PedidoDeReposicaoAberto) => void }) {
+export function ReporItem({ item, aoCancelar, aoAbrir }: { item: ItemDeEstoqueNaLista; aoCancelar: () => void; aoAbrir: (pedido: PedidoDeReposicaoAberto) => void }) {
   const hoje = hojeEmManaus();
   const [quantidade, setQuantidade] = useState(Number(item.saldo.faltaParaOMinimo).toLocaleString("pt-BR", { maximumFractionDigits: 3 }));
   const [prazo, setPrazo] = useState("");

@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import type { ItemDeEstoqueNaLista } from "@plugga/shared";
+
+import { ordenarItens, ORDEM_DO_ESTOQUE, paraRepor, prateleira, quandoMoveu, resumoDoEstoque, textoDoMinimo } from "../app/lib/estoque-tela.ts";
+
+const item = (nome: string, disponivel: number, minimo: number, extra: Partial<ItemDeEstoqueNaLista> = {}): ItemDeEstoqueNaLista => ({
+  id: nome, empresa: "waze", codigo: nome, nome, categoria: "kit_solar", unidade: "un", estoqueMinimo: String(minimo), ativo: true, ultimaMovimentacaoEm: null,
+  saldo: { emEstoque: String(disponivel), reservado: "0", disponivel: String(disponivel), custoMedio: "10.00", valor: (disponivel * 10).toFixed(2),
+    situacao: disponivel <= 0 ? "zerado" : disponivel < minimo ? "abaixo_do_minimo" : "normal", faltaParaOMinimo: String(Math.max(0, minimo - disponivel)) },
+  ...extra,
+});
+
+describe("estoque: tela", () => {
+  const itens = [item("Cabo", 30, 100), item("Disjuntor", 0, 20), item("Módulo", 48, 20), item("Velho", 0, 5, { ativo: false })];
+
+  it("repor traz o zerado antes do abaixo do mínimo e ignora inativo", () => {
+    assert.deepEqual(paraRepor(itens).map((i) => i.nome), ["Disjuntor", "Cabo"]);
+  });
+
+  it("resumo soma o valor e conta as situações", () => {
+    assert.deepEqual(resumoDoEstoque(itens.slice(0, 3)), { valor: 780, normais: 1, baixos: 1, zerados: 1 });
+  });
+
+  it("barras: o mínimo fica no meio, zerado sem altura", () => {
+    assert.deepEqual(prateleira(itens.slice(0, 3))[0]!.barras.map((b) => b.altura), [15, 0, 100]);
+  });
+
+  it("frase do mínimo e data do último movimento", () => {
+    assert.equal(textoDoMinimo(itens[0]!), "Mínimo 100 un · faltam 70 un");
+    assert.equal(textoDoMinimo(item("X", 1, 0)), "Sem mínimo definido");
+    assert.equal(quandoMoveu("2026-12-21T03:00:00Z", "2026-12-21"), "20 dez");
+    assert.equal(quandoMoveu("2026-12-21T12:00:00Z", "2026-12-21"), "hoje");
+    assert.equal(quandoMoveu(null, "2026-12-21"), null);
+  });
+
+  it("inativo fica no fim em qualquer ordem", () => {
+    assert.equal(ordenarItens(itens, ORDEM_DO_ESTOQUE).at(-1)!.nome, "Velho");
+    assert.equal(ordenarItens(itens, { coluna: "valor", direcao: "desc" }).at(-1)!.nome, "Velho");
+  });
+});
