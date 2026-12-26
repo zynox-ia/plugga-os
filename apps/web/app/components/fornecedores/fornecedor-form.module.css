@@ -1,0 +1,50 @@
+/* Novo e editar fornecedor (Figma 02D a 02F): passos ou abas, campos em duas colunas. */
+
+.progresso { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 2px; }
+.progresso i { height: 4px; border-radius: 2px; background: #ddefeb; }
+.progresso i[data-feito="true"] { background: #00af88; }
+
+.abas { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 3px; border: 1px solid #cadcdb; border-radius: 12px; background: #eff9f9; }
+.abas button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid transparent; border-radius: 9px; color: #596e6e; background: transparent; font: 600 13px/18px var(--font-base), sans-serif; white-space: nowrap; cursor: pointer; }
+.abas button:hover { color: #003333; }
+.abas button[aria-selected="true"] { border-color: #cadcdb; color: #003333; background: #ffffff; }
+.abas button:focus-visible { outline: 2px solid #007c5f; outline-offset: 1px; }
+
+.campos { display: flex; flex-direction: column; gap: 14px; }
+.duas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 10px; align-items: start; }
+.cidadeUf { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 8px; align-items: start; }
+.uf button[role="combobox"] { gap: 6px; padding: 12px 10px 12px 14px; }
+
+.chave { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 0 14px; border: 1px solid #afc2c2; border-radius: 12px; color: #003333; font-size: 14px; line-height: 20px; cursor: pointer; }
+.chave input { position: relative; flex: none; width: 34px; height: 20px; margin: 0; border: 0; border-radius: 10px; background: #cadcdb; cursor: pointer; appearance: none; transition: background-color 140ms ease; }
+.chave input::after { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #ffffff; content: ""; transition: transform 140ms ease; }
+.chave input:checked { background: #00af88; }
+.chave input:checked::after { transform: translateX(14px); }
+.chave input:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.chave input:disabled { cursor: not-allowed; opacity: 0.6; }
+
+.formas { min-width: 0; margin: 0; padding: 0; border: 0; }
+.formas legend { margin-bottom: 8px; padding: 0; color: #003333; font-size: 14px; font-weight: 600; line-height: 20px; }
+.formas > div { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.formas label { position: relative; display: flex; min-width: 0; cursor: pointer; }
+.formas input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.formas span { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 40px; padding: 0 8px; border: 1px solid #cadcdb; border-radius: 12px; color: #596e6e; background: #ffffff; font-size: 13px; line-height: 18px; transition: background-color 140ms ease, border-color 140ms ease; }
+.formas label:hover span { border-color: #7f9b9a; }
+.formas input:checked + span { border-color: #00af88; color: #007c5f; background: #e3f5ef; font-weight: 600; }
+.formas input:focus-visible + span { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+/* A observação é uma caixa que cresce com o texto. */
+.observacao { max-height: 120px; resize: none; field-sizing: content; }
+.campos > div:has(> div > textarea) > div { height: auto; min-height: 46px; }
+
+@media (max-width: 640px) {
+  .duas { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .formas > div { grid-template-columns: 1fr 1fr; }
+  .abas button { padding: 0 4px; font-size: 12px; }
+  .abas button svg { display: none; }
+  .soNoComputador { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chave input, .chave input::after, .formas span { transition: none; }
+}
