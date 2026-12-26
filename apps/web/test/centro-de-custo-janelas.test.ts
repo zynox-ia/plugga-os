@@ -82,6 +82,10 @@ describe("Devolver ao estoque (06M)", () => {
     assert.deepEqual(quantidadeDaDevolucao("800", m), { quantidade: "800", erro: null });
     assert.deepEqual(quantidadeDaDevolucao("12,5", m), { quantidade: "12.5", erro: null });
     assert.deepEqual(quantidadeDaDevolucao("50", m), { quantidade: "50", erro: null });
+    // Com vírgula é decimal, lido uma vez só: "1,050" não vira 1050.
+    assert.deepEqual(quantidadeDaDevolucao("1,050", m), { quantidade: "1.05", erro: null });
+    // A quantidade sugerida (com ponto de milhar) volta o mesmo número.
+    assert.equal(quantidadeDaDevolucao(quantidadeSugerida({ minimo: "1050", disponivel: "0" }), material({ quantidade: "2000" })).quantidade, "1050");
   });
 
   it("calcula o que fica no projeto e no estoque ao digitar", () => {

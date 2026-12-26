@@ -1,6 +1,7 @@
 import {
   companyKeys,
   destinosDeCompra,
+  lerNumeroDigitado,
   rotulosDaEtapaDeCompra,
   rotulosDoDestinoDeCompra,
   type CompanyKey,
@@ -169,10 +170,9 @@ export function decimalDigitado(texto: string): string | null {
   return Number(normalizado).toFixed(2);
 }
 
-/** Quantidade digitada → decimal com até 3 casas, como o contrato pede. Com vírgula, o ponto é milhar ("1.234,5" → "1234.5"). */
+/** Quantidade digitada → decimal com até 3 casas, como o contrato pede. "1.050" é mil e cinquenta; "1.5", um e meio. */
 export function quantidadeDigitada(texto: string): string | null {
-  const bruto = texto.trim().replace(/\s/g, "");
-  const limpo = bruto.includes(",") ? bruto.replace(/\./g, "").replace(",", ".") : bruto;
+  const limpo = lerNumeroDigitado(texto);
   if (!/^\d+(\.\d{1,3})?$/.test(limpo) || Number(limpo) <= 0) return null;
   return String(Number(limpo));
 }

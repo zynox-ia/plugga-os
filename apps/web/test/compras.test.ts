@@ -124,6 +124,11 @@ describe("valores e quantidades", () => {
     assert.equal(decimalDigitado(""), null);
     assert.equal(quantidadeDigitada("2,5"), "2.5");
     assert.equal(quantidadeDigitada("1.234,56"), "1234.56");
+    assert.equal(quantidadeDigitada("1.234,5"), "1234.5");
+    // Sem vírgula, o ponto que separa três algarismos é milhar; os outros são decimais.
+    assert.equal(quantidadeDigitada("1.050"), "1050");
+    assert.equal(quantidadeDigitada("1.5"), "1.5");
+    assert.equal(quantidadeDigitada("0.500"), "0.5");
     assert.equal(quantidadeDigitada("1.234,5678"), null);
     assert.equal(quantidadeDigitada("0"), null);
     assert.equal(quantidadeDigitada("1.2345"), null);
