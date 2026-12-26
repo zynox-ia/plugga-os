@@ -65,6 +65,8 @@ import {
   podeEditar,
   podeEditarProjeto,
   podeExecutar,
+  podeEstornarPagamento,
+  problemaDoEstorno,
   problemaDaEdicao,
   prazoDoLancamento,
   tiposVisiveis,
@@ -90,6 +92,7 @@ const MUDANCA_DO_PLANO: Record<Plano["tipo"], MudancaDoLancamento> = {
   registrar_envio: "enviado",
   registrar_cobranca: "cobranca_registrada",
   registrar_pagamento: "pago",
+  estornar_pagamento: "pagamento_estornado",
   registrar_recebimento: "recebido",
   quitar_restante: "recebido",
   corrigir_recebimento: "valor_corrigido",
@@ -112,7 +115,7 @@ const INCLUDE_DO_LANCAMENTO = {
   conciliadoPor: PESSOA,
   canceladoPor: PESSOA,
   // O comprovante atual (nome e tamanho), para a lista e o "Pagar em lote": uma consulta para todas as linhas, sem N+1. O detalhe traz todos os anexos no lugar.
-  anexos: { where: { tipo: "comprovante", substituidoEm: null }, select: { tipo: true, substituidoEm: true, enviadoEm: true, arquivoNome: true, arquivoTamanho: true }, orderBy: { enviadoEm: "desc" } },
+  anexos: { where: { tipo: "comprovante", substituidoEm: null }, select: { id: true, tipo: true, substituidoEm: true, enviadoEm: true, arquivoNome: true, arquivoTamanho: true }, orderBy: { enviadoEm: "desc" } },
   // A contagem dos anexos atuais, para o card.
   _count: { select: { anexos: { where: { substituidoEm: null } }, ucs: true } },
   // A perna de uma transferência entre contas (C6): as duas contas e as duas pernas.
@@ -136,13 +139,14 @@ type LinhaDoDetalhe = Prisma.LancamentoGetPayload<{ include: typeof INCLUDE_DO_D
 /** Os anexos de que as transições dependem (comprovante e boleto atuais, e se o boleto é novo). */
 async function anexosAtuais(tx: Prisma.TransactionClient, lancamentoId: string): Promise<AnexosAtuais> {
   const [atuais, lancamento, correcao] = await Promise.all([
-    tx.anexoDeLancamento.findMany({ where: { lancamentoId, substituidoEm: null, tipo: { in: ["comprovante", "boleto"] } }, select: { tipo: true, enviadoEm: true } }),
+    tx.anexoDeLancamento.findMany({ where: { lancamentoId, substituidoEm: null, tipo: { in: ["comprovante", "boleto"] } }, select: { id: true, tipo: true, enviadoEm: true } }),
     tx.lancamento.findUnique({ where: { id: lancamentoId }, select: { boletoRegistradoEm: true } }),
     tx.historicoDeLancamento.findFirst({ where: { lancamentoId, tipo: "valor_corrigido" }, orderBy: { em: "desc" }, select: { em: true } }),
   ]);
   const boleto = atuais.find((a) => a.tipo === "boleto");
   const referencia = Math.max(lancamento?.boletoRegistradoEm?.getTime() ?? 0, correcao?.em.getTime() ?? 0);
-  return { comprovante: atuais.some((a) => a.tipo === "comprovante"), boleto: Boolean(boleto), boletoNovo: Boolean(boleto && boleto.enviadoEm.getTime() > referencia) };
+  const comprovante = atuais.find((a) => a.tipo === "comprovante");
+  return { comprovante: Boolean(comprovante), ...(comprovante ? { comprovanteId: comprovante.id } : {}), boleto: Boolean(boleto), boletoNovo: Boolean(boleto && boleto.enviadoEm.getTime() > referencia) };
 }
 
 /** O que as transições precisam saber das baixas da cobrança. */
@@ -161,6 +165,11 @@ const SELECT_DO_COMPROVANTE_NO_ZIP = {
 } satisfies Prisma.AnexoDeLancamentoSelect;
 /** O código que a linha do lote mostra quando o lançamento não existe ou não é da pessoa (nada que revele qual dos dois). */
 const CODIGO_DO_LANCAMENTO_NAO_ENCONTRADO = "—";
+
+// Um novo pagamento exige outro arquivo, mesmo com valor, data e relógio idênticos.
+function versaoDoPagamento(l: { updatedAt: Date; valor: Prisma.Decimal }, comprovanteId?: string): string {
+  return [l.updatedAt.toISOString(), l.valor.toFixed(2), comprovanteId].join("/");
+}
 
 /** O comprovante atual (o mais recente que não foi substituído) entre os anexos lidos, no formato do resumo. */
 function comprovanteAtual(anexos: readonly { tipo: string; substituidoEm: Date | null; enviadoEm: Date; arquivoNome: string; arquivoTamanho: number }[]): { nome: string; tamanho: number } | null {
@@ -227,7 +236,7 @@ export class PrismaFinanceiroRepository {
       ? await this.lerOrdenado(where, query.ordem, query.direcao, deslocamento, limite, agora)
       : await this.lerNaOrdemDaTela(where, soCancelados, deslocamento, limite);
     const [clientes, pedidos] = await Promise.all([this.nomesDeClientes(linhas.map((l) => l.clientId)), this.pedidosDasContas(linhas)]);
-    const itens = linhas.map((l) => this.paraResumo(l, clientes, agora, pedidos));
+    const itens = linhas.map((l) => this.paraResumo(l, clientes, agora, papel, pedidos));
     const somaDo = (tipo: TipoDeLancamento) => (somas.find((s) => s.tipo === tipo)?._sum.valorVigente ?? ZERO).toFixed(2);
     return {
       itens,
@@ -348,7 +357,7 @@ export class PrismaFinanceiroRepository {
     const todas = colunas.flatMap((c) => c.linhas);
     const [clientes, pedidos] = await Promise.all([this.nomesDeClientes(todas.map((l) => l.clientId)), this.pedidosDasContas(todas)]);
     return {
-      colunas: colunas.map(({ linhas, ...coluna }) => ({ ...coluna, itens: linhas.map((l) => this.paraResumo(l, clientes, agora, pedidos)) })),
+      colunas: colunas.map(({ linhas, ...coluna }) => ({ ...coluna, itens: linhas.map((l) => this.paraResumo(l, clientes, agora, papel, pedidos)) })),
       alcance,
     };
   }
@@ -560,6 +569,9 @@ export class PrismaFinanceiroRepository {
   }
 
   async executarAcaoNaTransacao(tx: Prisma.TransactionClient, id: string, acao: AcaoDoLancamento, principal: AuthPrincipal, papel: PapelNoFinanceiro, agora: Date, notaDaAcao?: NotaDaAcao) {
+    if (acao.acao === "estornar_pagamento" && !podeEstornarPagamento(papel)) {
+      throw new AcessoNegado("Só a gerência do Financeiro pode estornar um pagamento.");
+    }
     // O id da nota criada NESTA ação, o que o INSERT devolveu (só em registrar_nf).
     let notaCriada: string | null = null;
     // Ordem única das travas (ver notas-fiscais.rules): registrar a NF pega a identidade fiscal ANTES de travar a cobrança, porque a
@@ -593,7 +605,8 @@ export class PrismaFinanceiroRepository {
       const velha = problemaDoSaldoVisto(atual, baixas, acao.saldoEsperado);
       if (velha) semRecusa(velha);
     }
-    const plano = semRecusa(planejarAcao({ ...atual, contagemDeBaixas: contarBaixas(baixas) }, acao, await anexosAtuais(tx, id), agora));
+    const anexos = await anexosAtuais(tx, id);
+    const plano = semRecusa(planejarAcao({ ...atual, contagemDeBaixas: contarBaixas(baixas) }, acao, anexos, agora));
     if ((plano.tipo === "corrigir_recebimento" || plano.tipo === "estornar_baixa") && !podeExecutar(papel, atual, "estornar_baixa")) {
       throw new AcessoNegado("Só a Gerente do Financeiro estorna ou corrige um recebimento.");
     }
@@ -601,6 +614,13 @@ export class PrismaFinanceiroRepository {
       throw new AcessoNegado(acao.acao === "aprovar" || atual.etapa !== "aberta"
         ? "Só a Gerente do Financeiro aprova a conta, ou cancela e corrige o valor de uma conta aprovada."
         : "Esta ação não está entre as suas.");
+    }
+    // Quem viu a despesa paga não corrige a conta reaberta por outra pessoa.
+    if (acao.acao === "corrigir_valor" && atual.tipo === "saida") {
+      const mudou = acao.saldoEsperado !== undefined
+        ? !atual.saldoEmAberto.eq(acao.saldoEsperado)
+        : atual.etapa === "aprovada" && await tx.historicoDeLancamento.findFirst({ where: { lancamentoId: id, tipo: "pagamento_estornado" }, select: { id: true } });
+      if (mudou) throw new EstadoInvalido("O saldo da despesa mudou. Atualize a página.");
     }
     const historico = (tipo: string, dados: Record<string, unknown>, texto: string | null = null) =>
       tx.historicoDeLancamento.create({ data: { lancamentoId: id, tipo, porId: principal.id, dados: dados as Prisma.InputJsonValue, texto, em: agora } });
@@ -691,6 +711,24 @@ export class PrismaFinanceiroRepository {
           // Não muda a etapa: o contato vai à linha do tempo, com a nota.
           await historico("cobranca_registrada", { canal: plano.canal }, plano.nota);
           return evento("financeiro.lancamento.cobranca_registrada");
+        case "estornar_pagamento":
+          if (plano.pagamentoVisto !== versaoDoPagamento(atual, anexos.comprovanteId)) {
+            throw new EstadoInvalido("O pagamento mudou. Atualize a página antes de estornar.");
+          }
+          if (!atual.pagoEm || !atual.pagamentoRegistradoEm) throw new EstadoInvalido("O registro do pagamento está incompleto.");
+          await historico("pagamento_estornado", {
+            pagoEm: dia(atual.pagoEm), contaCorrenteId: atual.contaCorrenteId, forma: atual.forma, valor: atual.valor.toFixed(2),
+            pagamentoRegistradoEm: atual.pagamentoRegistradoEm.toISOString(), pagamentoRegistradoPorId: atual.pagamentoRegistradoPorId,
+            comprovanteId: anexos.comprovanteId ?? null,
+          }, plano.motivo);
+          if (anexos.comprovanteId) await tx.anexoDeLancamento.update({
+            where: { id: anexos.comprovanteId }, data: { substituidoEm: agora, substituidoPorId: principal.id },
+          });
+          await tx.lancamento.update({ where: { id }, data: {
+            etapa: plano.etapa, pagoEm: null, pagamentoRegistradoEm: null, pagamentoRegistradoPorId: null,
+            contaCorrenteId: null, forma: null, conciliacaoMarcada: false,
+          } });
+          return evento("financeiro.lancamento.pagamento_estornado", { comMotivo: true });
         case "registrar_pagamento":
           if (!atual.saldoEmAberto.eq(atual.valor) || !atual.valorAbatido.isZero()) throw new EstadoInvalido("Confira o saldo desta conta antes de pagar.");
           await travarSituacaoDaConta(tx, plano.contaCorrenteId, "pagar");
@@ -820,14 +858,14 @@ export class PrismaFinanceiroRepository {
     const anexo = await this.prisma.comContexto((tx) => tx.anexoDeLancamento.findFirst({
       where: { id: anexoId, lancamentoId: id },
       select: {
-        tipo: true, arquivoChave: true, arquivoNome: true, arquivoTamanho: true, arquivoTipo: true,
+        tipo: true, substituidoEm: true, arquivoChave: true, arquivoNome: true, arquivoTamanho: true, arquivoTipo: true,
         lancamento: { select: { tipo: true, numero: true, origem: true, valor: true, valorRecebido: true, liquidadoEm: true, clientId: true, fornecedor: { select: { nome: true } } } },
       },
     }));
     if (!anexo || !tiposVisiveis(papel, "todos").includes(anexo.lancamento.tipo)) throw new NaoEncontrado("Anexo não encontrado.");
     const l = anexo.lancamento;
     let nome = anexo.arquivoNome;
-    if (anexo.tipo === "comprovante" && l.liquidadoEm) {
+    if (anexo.tipo === "comprovante" && !anexo.substituidoEm && l.liquidadoEm) {
       const favorecido = l.tipo === "saida" ? l.fornecedor?.nome ?? "Fornecedor" : (l.clientId && (await this.nomesDeClientes([l.clientId])).get(l.clientId)) || "Cliente";
       nome = nomePadronizadoDoComprovante({ dia: l.liquidadoEm, codigo: codigoDoLancamento(l.tipo, l.numero, l.origem), favorecido, valor: (l.valorRecebido ?? l.valor).toFixed(2), mime: anexo.arquivoTipo });
     }
@@ -1038,7 +1076,7 @@ export class PrismaFinanceiroRepository {
       where: { id },
       select: {
         tipo: true, etapa: true, canceladoEm: true, vencimento: true, companyId: true, origem: true, pedidoDeCompraId: true, clientId: true, valor: true, obraId: true,
-        saldoEmAberto: true, valorAbatido: true,
+        saldoEmAberto: true, valorAbatido: true, updatedAt: true, pagoEm: true, pagamentoRegistradoEm: true, pagamentoRegistradoPorId: true,
         fornecedorId: true, categoriaId: true, contaCorrenteId: true, descricao: true, forma: true, observacao: true, responsavelId: true,
       },
     });
@@ -1242,7 +1280,7 @@ export class PrismaFinanceiroRepository {
     return new Map(encontrados.map((p) => [p.id, { id: p.id, numero: p.numero, valor: p.valor.toFixed(2) }]));
   }
 
-  private paraResumo(l: LinhaDoLancamento, clientes: NomesDeClientes, agora: Date, pedidos: PedidosDasContas = new Map()): LancamentoResumo {
+  private paraResumo(l: LinhaDoLancamento, clientes: NomesDeClientes, agora: Date, papel: PapelNoFinanceiro, pedidos: PedidosDasContas = new Map()): LancamentoResumo {
     const t = l.transferencia;
     // Na perna da transferência, o favorecido é a outra conta.
     const outraConta = t ? (l.tipo === "saida" ? t.contaDestino : t.contaOrigem) : null;
@@ -1277,6 +1315,8 @@ export class PrismaFinanceiroRepository {
       liquidadoEm: l.liquidadoEm ? dia(l.liquidadoEm) : null,
       anexos: l._count.anexos,
       comprovante: comprovanteAtual(l.anexos),
+      ...(l.etapa === "paga" && podeEstornarPagamento(papel) && !problemaDoEstorno(l)
+        ? { pagamentoVisto: versaoDoPagamento(l, l.anexos.find((a) => a.tipo === "comprovante" && !a.substituidoEm)?.id) } : {}),
       origem: { tipo: l.origem, pedidoDeCompra: (l.pedidoDeCompraId && pedidos.get(l.pedidoDeCompraId)) || l.pedidoDeCompra },
       pagoSemAprovacao: pagoSemAprovacao(l),
       ...(t ? { transferencia: { id: t.id, codigo: codigoDaTransferencia(t.numero), sentido: l.tipo } } : {}),
@@ -1295,7 +1335,7 @@ export class PrismaFinanceiroRepository {
     nota: NotaDaFicha | null = null,
   ): Lancamento {
     const registro = (por: { id: string; name: string } | null, em: Date | null) => (em ? { por: pessoa(por), em: em.toISOString() } : null);
-    const resumo = this.paraResumo(l, clientes, agora, pedidos);
+    const resumo = this.paraResumo(l, clientes, agora, papel, pedidos);
     const anexos: AnexosAtuais = {
       comprovante: l.anexos.some((a) => a.tipo === "comprovante" && !a.substituidoEm),
       boleto: l.anexos.some((a) => a.tipo === "boleto" && !a.substituidoEm),
@@ -1305,7 +1345,7 @@ export class PrismaFinanceiroRepository {
       id: a.id,
       tipo: a.tipo,
       nome: a.arquivoNome,
-      nomePadronizado: a.tipo === "comprovante" && diaDoComprovante
+      nomePadronizado: a.tipo === "comprovante" && !a.substituidoEm && diaDoComprovante
         ? nomePadronizadoDoComprovante({ dia: diaDoComprovante, codigo: resumo.codigo, favorecido: resumo.favorecido.nome, valor: (l.valorRecebido ?? l.valor).toFixed(2), mime: a.arquivoTipo })
         : null,
       tamanhoBytes: a.arquivoTamanho,

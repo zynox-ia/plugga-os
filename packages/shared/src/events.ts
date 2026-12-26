@@ -171,6 +171,7 @@ export const catalogoEventos = {
   "financeiro.lancamento.boleto_registrado": evento("Boleto da cobrança registrado", "empresa"),
   "financeiro.lancamento.enviado": evento("Cobrança enviada ao cliente", "empresa"),
   "financeiro.lancamento.cobranca_registrada": evento("Contato de cobrança registrado", "empresa"),
+  "financeiro.lancamento.pagamento_estornado": evento("Pagamento da despesa estornado", "empresa"),
   "financeiro.lancamento.pago": evento("Pagamento da conta registrado", "empresa"),
   "financeiro.lancamento.recebido": evento("Recebimento da cobrança registrado", "empresa"),
   "financeiro.lancamento.baixa_estornada": evento("Baixa da cobrança estornada", "empresa"),

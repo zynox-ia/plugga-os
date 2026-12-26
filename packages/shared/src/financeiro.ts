@@ -512,6 +512,7 @@ export const acaoDoLancamentoSchema = z.discriminatedUnion("acao", [
     ]),
     saldoEsperado: decimalString,
   }).strict(),
+  z.object({ acao: z.literal("estornar_pagamento"), pagamentoVisto: z.string().min(1).max(120), motivo }).strict(),
   z.object({ acao: z.literal("estornar_baixa"), baixaId: uuid, motivo }).strict(),
 ]);
 export type AcaoDoLancamento = z.infer<typeof acaoDoLancamentoSchema>;
@@ -523,7 +524,8 @@ export type AcaoDoLancamento = z.infer<typeof acaoDoLancamentoSchema>;
 export const acaoDoLancamentoCorpoSchema = z.preprocess((corpo) => {
   if (corpo && typeof corpo === "object" && "dados" in corpo && typeof (corpo as { dados: unknown }).dados === "string") {
     try {
-      return JSON.parse((corpo as { dados: string }).dados) as unknown;
+      const dados: unknown = JSON.parse((corpo as { dados: string }).dados);
+      return Object.keys(corpo).length === 1 && dados && typeof dados === "object" && "acao" in dados && dados.acao === "registrar_nf" ? dados : null;
     } catch {
       return null;
     }
@@ -540,6 +542,7 @@ export const acoesDoLancamento = [
   "registrar_envio",
   "registrar_cobranca",
   "registrar_pagamento",
+  "estornar_pagamento",
   "registrar_recebimento",
   "quitar_restante",
   "estornar_baixa",
@@ -592,7 +595,7 @@ export const tiposDeEventoDoLancamento = [
   "criado", "editado", "aprovado", "valor_corrigido", "nf_registrada", "boleto_registrado",
   "enviado", "cobranca_registrada", "pago", "recebido", "conciliado", "cancelado",
   "anexo_enviado", "anexo_substituido", "nf_desvinculada", "projeto_alterado",
-  "desconto", "imposto_retido", "baixa_estornada",
+  "desconto", "imposto_retido", "baixa_estornada", "pagamento_estornado",
 ] as const;
 export const tipoDeEventoDoLancamentoSchema = z.enum(tiposDeEventoDoLancamento);
 
@@ -677,6 +680,8 @@ export const lancamentoResumoSchema = z.object({
   /** Dia do pagamento ou do recebimento; nulo antes de liquidar. */
   liquidadoEm: diaDoCalendario.nullable(),
   anexos: z.number().int().nonnegative(),
+  /** Versão para estorno. Só vem para quem pode estornar este pagamento. */
+  pagamentoVisto: z.string().optional(),
   /** O comprovante atual (pagamento ou recebimento), quando houver: o "Pagar em lote" mostra o nome de cada conta. Opcional até a web ler. */
   comprovante: z.object({ nome: z.string(), tamanho: z.number().int().nonnegative() }).nullable().optional(),
   origem: z.object({

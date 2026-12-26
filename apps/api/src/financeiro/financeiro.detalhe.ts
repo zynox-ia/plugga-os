@@ -85,6 +85,8 @@ function resumoDoHistorico(h: ItemDoHistorico): { tipo: EventoDoLancamento["tipo
           : `Projeto retirado: ${de?.nome ?? "projeto"}`,
       };
     }
+    case "pagamento_estornado":
+      return { tipo: "pagamento_estornado", resumo: `Pagamento de ${emReais(String(d.valor))} estornado` };
     case "valor_corrigido":
       return { tipo: "valor_corrigido", resumo: `Valor corrigido de ${emReais(String(d.de))} para ${emReais(String(d.para))}` };
     case "cobranca_registrada":
