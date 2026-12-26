@@ -468,7 +468,7 @@ export type DiferencaDaCorrecao = z.infer<typeof diferencaDaCorrecaoSchema>;
  */
 export const acaoDoLancamentoSchema = z.discriminatedUnion("acao", [
   z.object({ acao: z.literal("aprovar") }).strict(),
-  // `cancelar` tem o motivo opcional nos dois tipos (a API guarda um texto padrão): cancelar a receita, a despesa e o pedido pelo Centro de custo não pergunta.
+  // A conta de pedido exige motivo. A API verifica a origem depois de travar a conta.
   z.object({ acao: z.literal("cancelar"), motivo: motivo.optional() }).strict(),
   // `recusar` é a janela "Recusar despesa" (Lançamentos): como cancelar a despesa, mas o motivo é obrigatório (400 sem ele).
   z.object({ acao: z.literal("recusar"), motivo }).strict(),
@@ -682,6 +682,8 @@ export const lancamentoResumoSchema = z.object({
   anexos: z.number().int().nonnegative(),
   /** Versão para estorno. Só vem para quem pode estornar este pagamento. */
   pagamentoVisto: z.string().optional(),
+  /** O pedido cancelado sem entrega não admite pagamento, nem em lote. */
+  pagamentoBloqueado: z.literal(true).optional(),
   /** O comprovante atual (pagamento ou recebimento), quando houver: o "Pagar em lote" mostra o nome de cada conta. Opcional até a web ler. */
   comprovante: z.object({ nome: z.string(), tamanho: z.number().int().nonnegative() }).nullable().optional(),
   origem: z.object({

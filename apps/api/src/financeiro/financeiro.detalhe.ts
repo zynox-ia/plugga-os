@@ -110,7 +110,7 @@ function resumoDoHistorico(h: ItemDoHistorico): { tipo: EventoDoLancamento["tipo
 }
 
 /** Marcos e histórico juntos, do mais recente ao mais antigo, até 200. */
-export function linhaDoTempo(l: MarcosDoLancamento, historico: ItemDoHistorico[]): EventoDoLancamento[] {
+export function linhaDoTempo(l: MarcosDoLancamento, historico: ItemDoHistorico[], pagadores = new Map<string, Pessoa>()): EventoDoLancamento[] {
   const itens: (EventoDoLancamento & { quando: number })[] = [];
   const marco = (tipo: EventoDoLancamento["tipo"], em: Date | null, por: Pessoa, resumo: string, texto: string | null = null) => {
     if (em) itens.push({ tipo, em: em.toISOString(), por: pessoa(por), resumo, texto, quando: em.getTime() });
@@ -138,6 +138,10 @@ export function linhaDoTempo(l: MarcosDoLancamento, historico: ItemDoHistorico[]
   for (const h of historico) {
     const r = resumoDoHistorico(h);
     if (r) itens.push({ ...r, em: h.em.toISOString(), por: pessoa(h.por), texto: h.texto, quando: h.em.getTime() });
+    if (h.tipo === "pagamento_estornado") {
+      const d = h.dados as { pagamentoRegistradoEm?: string; pagamentoRegistradoPorId?: string };
+      if (d?.pagamentoRegistradoEm) marco("pago", new Date(d.pagamentoRegistradoEm), pagadores.get(d.pagamentoRegistradoPorId ?? "") ?? null, "Pagamento registrado");
+    }
   }
   return itens.sort((a, b) => b.quando - a.quando).slice(0, 200).map((e) => ({ tipo: e.tipo, em: e.em, por: e.por, resumo: e.resumo, texto: e.texto }));
 }
