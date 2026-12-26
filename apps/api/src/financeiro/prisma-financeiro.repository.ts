@@ -36,6 +36,7 @@ import { AuditAppender } from "../audit/audit-appender";
 import { AcessoNegado, Conflito, ErroDeDominio, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
 import { diaEmManaus, inicioDoDiaEmManaus, inicioDoDiaSeguinteEmManaus } from "../compras/dias-uteis";
 import type { AuthPrincipal } from "../core/auth/auth.types";
+import { travarSituacaoDaConta } from "./trava-da-conta-corrente";
 import { PrismaService } from "../prisma/prisma.service";
 import { corrigirRecebimento, estornarBaixa, gravarRecebimento, lerBaixas, problemaDoSaldoVisto, quitarRestante, semRecusa } from "./baixas-da-cobranca";
 import { nomeDosAbatimentos, planejarBaixa, problemaDoSaldoEsperado, problemaDoValorAcimaDoSaldo, resumirBaixas, type BaixaDaCobranca } from "./baixas.rules";
@@ -555,165 +556,169 @@ export class PrismaFinanceiroRepository {
 
   /** Uma transação, com o lançamento travado: estado, acesso, gravação, histórico e evento. */
   async executarAcao(id: string, acao: AcaoDoLancamento, principal: AuthPrincipal, papel: PapelNoFinanceiro, agora: Date, notaDaAcao?: NotaDaAcao): Promise<{ notaFiscalCriada: { id: string } | null }> {
-    return this.prisma.comContexto(async (tx) => {
-      // O id da nota criada NESTA ação, o que o INSERT devolveu (só em registrar_nf).
-      let notaCriada: string | null = null;
-      // Ordem única das travas (ver notas-fiscais.rules): registrar a NF pega a identidade fiscal ANTES de travar a cobrança, porque a
-      // tela Fiscal pega a identidade e só depois o gatilho trava a cobrança; as duas esperariam uma pela outra.
-      if (acao.acao === "registrar_nf") {
-        const [empresa] = await tx.$queryRaw<{ company_id: string }[]>`SELECT company_id FROM public.lancamentos WHERE id = ${id}::uuid`;
-        if (empresa) {
-          await this.notas.travarIdentidade(tx, {
-            empresa: empresa.company_id,
-            tipo: "entrada",
-            modelo: acao.modelo ?? "nfse",
-            // Com XML de NF-e, a série da nota é a do XML: a identidade é a que a nota terá.
-            serie: acao.serie ?? notaDaAcao?.arquivo.identidade?.serie ?? null,
-            fornecedorId: null,
-            numero: acao.numero,
-            chave: acao.chaveDeAcesso ?? null,
+    return this.prisma.comContexto((tx) => this.executarAcaoNaTransacao(tx, id, acao, principal, papel, agora, notaDaAcao));
+  }
+
+  async executarAcaoNaTransacao(tx: Prisma.TransactionClient, id: string, acao: AcaoDoLancamento, principal: AuthPrincipal, papel: PapelNoFinanceiro, agora: Date, notaDaAcao?: NotaDaAcao) {
+    // O id da nota criada NESTA ação, o que o INSERT devolveu (só em registrar_nf).
+    let notaCriada: string | null = null;
+    // Ordem única das travas (ver notas-fiscais.rules): registrar a NF pega a identidade fiscal ANTES de travar a cobrança, porque a
+    // tela Fiscal pega a identidade e só depois o gatilho trava a cobrança; as duas esperariam uma pela outra.
+    if (acao.acao === "registrar_nf") {
+      const [empresa] = await tx.$queryRaw<{ company_id: string }[]>`SELECT company_id FROM public.lancamentos WHERE id = ${id}::uuid`;
+      if (empresa) {
+        await this.notas.travarIdentidade(tx, {
+          empresa: empresa.company_id,
+          tipo: "entrada",
+          modelo: acao.modelo ?? "nfse",
+          // Com XML de NF-e, a série da nota é a do XML: a identidade é a que a nota terá.
+          serie: acao.serie ?? notaDaAcao?.arquivo.identidade?.serie ?? null,
+          fornecedorId: null,
+          numero: acao.numero,
+          chave: acao.chaveDeAcesso ?? null,
+        });
+      }
+    }
+    const atual = await this.travar(tx, id, papel);
+    if (ehTransferencia(atual)) throw new EstadoInvalido("A perna de uma transferência entre contas não muda: conta, valor e dia são os da transferência.");
+    // A conta de um pedido de compra se cancela pelo pedido, em Compras, para os dois não divergirem (W3c).
+    if ((acao.acao === "cancelar" || acao.acao === "recusar") && atual.origem === "pedido_de_compra" && atual.pedidoDeCompraId) {
+      const pedido = (await this.pedidosDasContas([atual])).get(atual.pedidoDeCompraId);
+      const qual = pedido ? `do pedido PC-${String(pedido.numero).padStart(4, "0")}` : "de um pedido de compra";
+      throw new EstadoInvalido(`Esta conta é ${qual}: cancele o pedido em Compras, e a conta é cancelada junto.`);
+    }
+    const baixas = atual.tipo === "entrada" ? await lerBaixas(tx, id) : [];
+    // Antes das regras da etapa: a tela velha ouve que está velha, e quem viu quitada não corrige o cobrado da reaberta.
+    if (acao.acao === "corrigir_valor" && atual.tipo === "entrada" && acao.saldoEsperado !== undefined && podeExecutar(papel, atual, acao.acao)) {
+      const velha = problemaDoSaldoVisto(atual, baixas, acao.saldoEsperado);
+      if (velha) semRecusa(velha);
+    }
+    const plano = semRecusa(planejarAcao({ ...atual, contagemDeBaixas: contarBaixas(baixas) }, acao, await anexosAtuais(tx, id), agora));
+    if ((plano.tipo === "corrigir_recebimento" || plano.tipo === "estornar_baixa") && !podeExecutar(papel, atual, "estornar_baixa")) {
+      throw new AcessoNegado("Só a Gerente do Financeiro estorna ou corrige um recebimento.");
+    }
+    if (!podeExecutar(papel, atual, acao.acao)) {
+      throw new AcessoNegado(acao.acao === "aprovar" || atual.etapa !== "aberta"
+        ? "Só a Gerente do Financeiro aprova a conta, ou cancela e corrige o valor de uma conta aprovada."
+        : "Esta ação não está entre as suas.");
+    }
+    const historico = (tipo: string, dados: Record<string, unknown>, texto: string | null = null) =>
+      tx.historicoDeLancamento.create({ data: { lancamentoId: id, tipo, porId: principal.id, dados: dados as Prisma.InputJsonValue, texto, em: agora } });
+    const evento = (nome: NomeDeEventoDoCatalogo, payload: Record<string, unknown> = {}) => this.registrar(tx, nome, id, atual.companyId, principal, payload);
+    let mudanca = MUDANCA_DO_PLANO[plano.tipo];
+    const aplicar = async (): Promise<unknown> => {
+      switch (plano.tipo) {
+        case "aprovar":
+          await tx.lancamento.update({ where: { id }, data: { etapa: plano.etapa, aprovadoEm: agora, aprovadoPorId: principal.id } });
+          return evento("financeiro.lancamento.aprovado");
+        case "cancelar":
+          await tx.lancamento.update({ where: { id }, data: { canceladoEm: agora, canceladoPorId: principal.id, cancelamentoMotivo: plano.motivo } });
+          // O motivo fica no lançamento: texto livre não entra no evento.
+          return evento("financeiro.lancamento.cancelado", { etapa: atual.etapa, comMotivo: true });
+        case "corrigir_valor": {
+          // O valor anterior fica na linha do tempo; o pedido de compra da conta não muda (CC17).
+          const de = atual.valor.toFixed(2);
+          const para = new Prisma.Decimal(plano.valor);
+          // A cobrança recebida em parte não encolhe até o que já entrou: quitar é com o desconto, a retenção ou o estorno.
+          const { saldo, recebido, abatido, ativas } = resumirBaixas(atual.valor, baixas);
+          const jaBaixado = atual.valor.sub(saldo);
+          if (jaBaixado.gt(ZERO) && para.lte(jaBaixado)) {
+            // O que entrou e o que foi perdoado ou retido são ditos à parte: somados, pareceriam dinheiro recebido.
+            const abatimento = `${emReais(abatido.toFixed(2))} de ${nomeDosAbatimentos(ativas.filter((b) => b.tipo !== "recebimento"))}`;
+            const oQue = abatido.isZero() ? `já recebeu ${emReais(recebido.toFixed(2))}` : recebido.isZero() ? `já tem ${abatimento}` : `já recebeu ${emReais(recebido.toFixed(2))} e teve ${abatimento}`;
+            const problema = `Esta cobrança ${oQue}: o valor novo tem de ser maior.`;
+            throw new RequisicaoInvalida(problema, [{ campo: "valor", problema }]);
+          }
+          if (de === para.toFixed(2)) throw new RequisicaoInvalida("O valor novo é igual ao atual.", [{ campo: "valor", problema: "O valor novo é igual ao atual." }]);
+          await tx.lancamento.update({ where: { id }, data: { valor: para } });
+          await historico("valor_corrigido", { de, para: para.toFixed(2) }, plano.motivo);
+          return evento("financeiro.lancamento.valor_corrigido", { comMotivo: true });
+        }
+        case "corrigir_recebimento": {
+          // Na cobrança recebida, corrige-se o que entrou; o cobrado só muda quando ele é que estava errado.
+          const feito = await corrigirRecebimento(tx, { id, empresa: atual.companyId, valor: atual.valor, etapa: atual.etapa }, plano, principal.id, agora);
+          await historico("valor_corrigido", {
+            de: feito.de.toFixed(2), para: feito.plano.recebimento.toFixed(2), campo: "valorRecebido",
+            ...(plano.diferenca ? { diferenca: plano.diferenca.tipo } : {}),
+            ...(feito.plano.novoCobrado ? { cobradoDe: atual.valor.toFixed(2), cobradoPara: feito.plano.novoCobrado.toFixed(2) } : {}),
+          }, plano.motivo);
+          return evento("financeiro.lancamento.valor_corrigido", { comMotivo: true, campo: "valorRecebido", ...(plano.diferenca ? { diferenca: plano.diferenca.tipo } : {}) });
+        }
+        case "quitar_restante": {
+          await quitarRestante(tx, { id, empresa: atual.companyId, valor: atual.valor }, plano, principal.id, agora);
+          // O mesmo fato do recebimento com desconto; `restante` diz que não entrou dinheiro. O motivo fica na baixa.
+          return evento("financeiro.lancamento.recebido", { diferenca: plano.diferenca.tipo, restante: true });
+        }
+        case "estornar_baixa": {
+          const { baixa } = await estornarBaixa(tx, id, plano.baixaId, plano.motivo, principal.id, agora);
+          // O motivo fica na baixa: texto livre não entra no evento.
+          return evento("financeiro.lancamento.baixa_estornada", { tipo: baixa.tipo, comMotivo: true });
+        }
+        case "registrar_nf": {
+          // A NF é uma nota viva vinculada a esta cobrança, criada aqui, na mesma transação; o banco leva a cobrança a NF emitida
+          // (e registra no histórico) quando a nota nasce. As colunas nf_* antigas ficam só para leitura.
+          if (!atual.clientId) throw new EstadoInvalido("A cobrança não tem cliente: a nota fiscal não pode ser registrada.");
+          notaCriada = await this.notas.criar(
+            notaDaAcao?.id ?? randomUUID(),
+            criarNotaSchema.parse({
+              tipo: "entrada",
+              empresa: atual.companyId,
+              modelo: plano.nf.modelo ?? "nfse",
+              numero: plano.nf.numero,
+              serie: plano.nf.serie,
+              chaveDeAcesso: plano.nf.chaveDeAcesso,
+              emitidaEm: plano.nf.emitidaEm ?? diaEmManaus(agora),
+              valor: plano.nf.valor ?? atual.valor.toFixed(2),
+              contraparteId: atual.clientId,
+              lancamentoId: id,
+            }),
+            notaDaAcao?.arquivo ?? null,
+            notaDaAcao?.avisos ?? [],
+            principal,
+            papelNasNotas(principal.acesso),
+            agora,
+          );
+          return evento("financeiro.lancamento.nf_registrada");
+        }
+        case "registrar_boleto":
+          await tx.lancamento.update({ where: { id }, data: { etapa: plano.etapa, boletoRegistradoEm: agora, boletoRegistradoPorId: principal.id } });
+          return evento("financeiro.lancamento.boleto_registrado");
+        case "registrar_envio":
+          await tx.lancamento.update({ where: { id }, data: { etapa: plano.etapa, enviadoEm: agora, envioCanal: plano.canal, enviadoPorId: principal.id } });
+          // O canal é texto livre (pode ter telefone ou e-mail): fica no lançamento, não no evento.
+          return evento("financeiro.lancamento.enviado");
+        case "registrar_cobranca":
+          // Não muda a etapa: o contato vai à linha do tempo, com a nota.
+          await historico("cobranca_registrada", { canal: plano.canal }, plano.nota);
+          return evento("financeiro.lancamento.cobranca_registrada");
+        case "registrar_pagamento":
+          if (!atual.saldoEmAberto.eq(atual.valor) || !atual.valorAbatido.isZero()) throw new EstadoInvalido("Confira o saldo desta conta antes de pagar.");
+          await travarSituacaoDaConta(tx, plano.contaCorrenteId, "pagar");
+          await this.garantirConta(tx, plano.contaCorrenteId, atual.companyId);
+          await tx.lancamento.update({
+            where: { id },
+            data: { etapa: plano.etapa, forma: plano.forma, contaCorrenteId: plano.contaCorrenteId, pagoEm: inicioDoDiaEmManaus(plano.pagoEm), pagamentoRegistradoEm: agora, pagamentoRegistradoPorId: principal.id },
           });
+          return evento("financeiro.lancamento.pago", { forma: plano.forma });
+        case "registrar_recebimento": {
+          await this.garantirConta(tx, plano.contaCorrenteId, atual.companyId);
+          const { saldo, ativas } = resumirBaixas(atual.valor, baixas);
+          const valor = new Prisma.Decimal(plano.valor);
+          const mudou = problemaDoSaldoEsperado(saldo, plano.saldoEsperado, plano.diferenca !== undefined || ativas.length > 0);
+          if (mudou) semRecusa(mudou);
+          const passa = problemaDoValorAcimaDoSaldo(baixas, saldo, valor);
+          if (passa) semRecusa(passa);
+          const baixa = semRecusa(planejarBaixa(atual.valor, saldo, valor, plano.diferenca));
+          await gravarRecebimento(tx, baixa, { lancamentoId: id, empresa: atual.companyId, contaCorrenteId: plano.contaCorrenteId, dia: inicioDoDiaEmManaus(plano.recebidoEm), porId: principal.id, agora });
+          if (!baixa.quita) mudanca = "recebido_em_parte";
+          return evento("financeiro.lancamento.recebido", plano.diferenca ? { diferenca: plano.diferenca.tipo } : {});
         }
       }
-      const atual = await this.travar(tx, id, papel);
-      if (ehTransferencia(atual)) throw new EstadoInvalido("A perna de uma transferência entre contas não muda: conta, valor e dia são os da transferência.");
-      // A conta de um pedido de compra se cancela pelo pedido, em Compras, para os dois não divergirem (W3c).
-      if ((acao.acao === "cancelar" || acao.acao === "recusar") && atual.origem === "pedido_de_compra" && atual.pedidoDeCompraId) {
-        const pedido = (await this.pedidosDasContas([atual])).get(atual.pedidoDeCompraId);
-        const qual = pedido ? `do pedido PC-${String(pedido.numero).padStart(4, "0")}` : "de um pedido de compra";
-        throw new EstadoInvalido(`Esta conta é ${qual}: cancele o pedido em Compras, e a conta é cancelada junto.`);
-      }
-      const baixas = atual.tipo === "entrada" ? await lerBaixas(tx, id) : [];
-      // Antes das regras da etapa: a tela velha ouve que está velha, e quem viu quitada não corrige o cobrado da reaberta.
-      if (acao.acao === "corrigir_valor" && atual.tipo === "entrada" && acao.saldoEsperado !== undefined && podeExecutar(papel, atual, acao.acao)) {
-        const velha = problemaDoSaldoVisto(atual, baixas, acao.saldoEsperado);
-        if (velha) semRecusa(velha);
-      }
-      const plano = semRecusa(planejarAcao({ ...atual, contagemDeBaixas: contarBaixas(baixas) }, acao, await anexosAtuais(tx, id), agora));
-      if ((plano.tipo === "corrigir_recebimento" || plano.tipo === "estornar_baixa") && !podeExecutar(papel, atual, "estornar_baixa")) {
-        throw new AcessoNegado("Só a Gerente do Financeiro estorna ou corrige um recebimento.");
-      }
-      if (!podeExecutar(papel, atual, acao.acao)) {
-        throw new AcessoNegado(acao.acao === "aprovar" || atual.etapa !== "aberta"
-          ? "Só a Gerente do Financeiro aprova a conta, ou cancela e corrige o valor de uma conta aprovada."
-          : "Esta ação não está entre as suas.");
-      }
-      const historico = (tipo: string, dados: Record<string, unknown>, texto: string | null = null) =>
-        tx.historicoDeLancamento.create({ data: { lancamentoId: id, tipo, porId: principal.id, dados: dados as Prisma.InputJsonValue, texto, em: agora } });
-      const evento = (nome: NomeDeEventoDoCatalogo, payload: Record<string, unknown> = {}) => this.registrar(tx, nome, id, atual.companyId, principal, payload);
-      let mudanca = MUDANCA_DO_PLANO[plano.tipo];
-      const aplicar = async (): Promise<unknown> => {
-        switch (plano.tipo) {
-          case "aprovar":
-            await tx.lancamento.update({ where: { id }, data: { etapa: plano.etapa, aprovadoEm: agora, aprovadoPorId: principal.id } });
-            return evento("financeiro.lancamento.aprovado");
-          case "cancelar":
-            await tx.lancamento.update({ where: { id }, data: { canceladoEm: agora, canceladoPorId: principal.id, cancelamentoMotivo: plano.motivo } });
-            // O motivo fica no lançamento: texto livre não entra no evento.
-            return evento("financeiro.lancamento.cancelado", { etapa: atual.etapa, comMotivo: true });
-          case "corrigir_valor": {
-            // O valor anterior fica na linha do tempo; o pedido de compra da conta não muda (CC17).
-            const de = atual.valor.toFixed(2);
-            const para = new Prisma.Decimal(plano.valor);
-            // A cobrança recebida em parte não encolhe até o que já entrou: quitar é com o desconto, a retenção ou o estorno.
-            const { saldo, recebido, abatido, ativas } = resumirBaixas(atual.valor, baixas);
-            const jaBaixado = atual.valor.sub(saldo);
-            if (jaBaixado.gt(ZERO) && para.lte(jaBaixado)) {
-              // O que entrou e o que foi perdoado ou retido são ditos à parte: somados, pareceriam dinheiro recebido.
-              const abatimento = `${emReais(abatido.toFixed(2))} de ${nomeDosAbatimentos(ativas.filter((b) => b.tipo !== "recebimento"))}`;
-              const oQue = abatido.isZero() ? `já recebeu ${emReais(recebido.toFixed(2))}` : recebido.isZero() ? `já tem ${abatimento}` : `já recebeu ${emReais(recebido.toFixed(2))} e teve ${abatimento}`;
-              const problema = `Esta cobrança ${oQue}: o valor novo tem de ser maior.`;
-              throw new RequisicaoInvalida(problema, [{ campo: "valor", problema }]);
-            }
-            if (de === para.toFixed(2)) throw new RequisicaoInvalida("O valor novo é igual ao atual.", [{ campo: "valor", problema: "O valor novo é igual ao atual." }]);
-            await tx.lancamento.update({ where: { id }, data: { valor: para } });
-            await historico("valor_corrigido", { de, para: para.toFixed(2) }, plano.motivo);
-            return evento("financeiro.lancamento.valor_corrigido", { comMotivo: true });
-          }
-          case "corrigir_recebimento": {
-            // Na cobrança recebida, corrige-se o que entrou; o cobrado só muda quando ele é que estava errado.
-            const feito = await corrigirRecebimento(tx, { id, empresa: atual.companyId, valor: atual.valor, etapa: atual.etapa }, plano, principal.id, agora);
-            await historico("valor_corrigido", {
-              de: feito.de.toFixed(2), para: feito.plano.recebimento.toFixed(2), campo: "valorRecebido",
-              ...(plano.diferenca ? { diferenca: plano.diferenca.tipo } : {}),
-              ...(feito.plano.novoCobrado ? { cobradoDe: atual.valor.toFixed(2), cobradoPara: feito.plano.novoCobrado.toFixed(2) } : {}),
-            }, plano.motivo);
-            return evento("financeiro.lancamento.valor_corrigido", { comMotivo: true, campo: "valorRecebido", ...(plano.diferenca ? { diferenca: plano.diferenca.tipo } : {}) });
-          }
-          case "quitar_restante": {
-            await quitarRestante(tx, { id, empresa: atual.companyId, valor: atual.valor }, plano, principal.id, agora);
-            // O mesmo fato do recebimento com desconto; `restante` diz que não entrou dinheiro. O motivo fica na baixa.
-            return evento("financeiro.lancamento.recebido", { diferenca: plano.diferenca.tipo, restante: true });
-          }
-          case "estornar_baixa": {
-            const { baixa } = await estornarBaixa(tx, id, plano.baixaId, plano.motivo, principal.id, agora);
-            // O motivo fica na baixa: texto livre não entra no evento.
-            return evento("financeiro.lancamento.baixa_estornada", { tipo: baixa.tipo, comMotivo: true });
-          }
-          case "registrar_nf": {
-            // A NF é uma nota viva vinculada a esta cobrança, criada aqui, na mesma transação; o banco leva a cobrança a NF emitida
-            // (e registra no histórico) quando a nota nasce. As colunas nf_* antigas ficam só para leitura.
-            if (!atual.clientId) throw new EstadoInvalido("A cobrança não tem cliente: a nota fiscal não pode ser registrada.");
-            notaCriada = await this.notas.criar(
-              notaDaAcao?.id ?? randomUUID(),
-              criarNotaSchema.parse({
-                tipo: "entrada",
-                empresa: atual.companyId,
-                modelo: plano.nf.modelo ?? "nfse",
-                numero: plano.nf.numero,
-                serie: plano.nf.serie,
-                chaveDeAcesso: plano.nf.chaveDeAcesso,
-                emitidaEm: plano.nf.emitidaEm ?? diaEmManaus(agora),
-                valor: plano.nf.valor ?? atual.valor.toFixed(2),
-                contraparteId: atual.clientId,
-                lancamentoId: id,
-              }),
-              notaDaAcao?.arquivo ?? null,
-              notaDaAcao?.avisos ?? [],
-              principal,
-              papelNasNotas(principal.acesso),
-              agora,
-            );
-            return evento("financeiro.lancamento.nf_registrada");
-          }
-          case "registrar_boleto":
-            await tx.lancamento.update({ where: { id }, data: { etapa: plano.etapa, boletoRegistradoEm: agora, boletoRegistradoPorId: principal.id } });
-            return evento("financeiro.lancamento.boleto_registrado");
-          case "registrar_envio":
-            await tx.lancamento.update({ where: { id }, data: { etapa: plano.etapa, enviadoEm: agora, envioCanal: plano.canal, enviadoPorId: principal.id } });
-            // O canal é texto livre (pode ter telefone ou e-mail): fica no lançamento, não no evento.
-            return evento("financeiro.lancamento.enviado");
-          case "registrar_cobranca":
-            // Não muda a etapa: o contato vai à linha do tempo, com a nota.
-            await historico("cobranca_registrada", { canal: plano.canal }, plano.nota);
-            return evento("financeiro.lancamento.cobranca_registrada");
-          case "registrar_pagamento":
-            await this.garantirConta(tx, plano.contaCorrenteId, atual.companyId);
-            await tx.lancamento.update({
-              where: { id },
-              data: { etapa: plano.etapa, forma: plano.forma, contaCorrenteId: plano.contaCorrenteId, pagoEm: inicioDoDiaEmManaus(plano.pagoEm), pagamentoRegistradoEm: agora, pagamentoRegistradoPorId: principal.id },
-            });
-            return evento("financeiro.lancamento.pago", { forma: plano.forma });
-          case "registrar_recebimento": {
-            await this.garantirConta(tx, plano.contaCorrenteId, atual.companyId);
-            const { saldo, ativas } = resumirBaixas(atual.valor, baixas);
-            const valor = new Prisma.Decimal(plano.valor);
-            const mudou = problemaDoSaldoEsperado(saldo, plano.saldoEsperado, plano.diferenca !== undefined || ativas.length > 0);
-            if (mudou) semRecusa(mudou);
-            const passa = problemaDoValorAcimaDoSaldo(baixas, saldo, valor);
-            if (passa) semRecusa(passa);
-            const baixa = semRecusa(planejarBaixa(atual.valor, saldo, valor, plano.diferenca));
-            await gravarRecebimento(tx, baixa, { lancamentoId: id, empresa: atual.companyId, contaCorrenteId: plano.contaCorrenteId, dia: inicioDoDiaEmManaus(plano.recebidoEm), porId: principal.id, agora });
-            if (!baixa.quita) mudanca = "recebido_em_parte";
-            return evento("financeiro.lancamento.recebido", plano.diferenca ? { diferenca: plano.diferenca.tipo } : {});
-          }
-        }
-      };
-      await aplicar();
-      // Quem estiver inscrito nos reflexos ouve o fato na mesma transação.
-      await this.reflexos.aoMudar(tx, { lancamentoId: id, empresa: atual.companyId, tipo: atual.tipo, etapaAntes: atual.etapa, mudanca, porId: principal.id });
-      return { notaFiscalCriada: notaCriada ? { id: notaCriada } : null };
-    });
+    };
+    await aplicar();
+    // Quem estiver inscrito nos reflexos ouve o fato na mesma transação.
+    await this.reflexos.aoMudar(tx, { lancamentoId: id, empresa: atual.companyId, tipo: atual.tipo, etapaAntes: atual.etapa, mudanca, porId: principal.id });
+    return { notaFiscalCriada: notaCriada ? { id: notaCriada } : null };
   }
 
   /**
@@ -781,28 +786,30 @@ export class PrismaFinanceiroRepository {
    * como substituído (o gatilho do banco só deixa isso); nada se apaga.
    */
   async registrarAnexo(id: string, tipo: TipoDeAnexo, arquivo: ArquivoDoLancamento, principal: AuthPrincipal, papel: PapelNoFinanceiro, agora: Date, baixa?: Omit<EnviarAnexo, "tipo">): Promise<void> {
-    await this.prisma.comContexto(async (tx) => {
-      const atual = await this.travar(tx, id, papel);
-      // A rota aceita a ação em pagar ou em receber: a que vale é a do tipo deste lançamento.
-      if (!operaTipo(papel, atual.tipo)) throw new AcessoNegado("Você só consulta este tipo de lançamento.");
-      if (atual.canceladoEm) throw new EstadoInvalido("O lançamento está cancelado.");
-      // Sob a trava da linha: a aba desatualizada não troca o comprovante de quem já pagou ou recebeu.
-      if (baixa?.paraBaixa) {
-        const problema = problemaDoComprovanteDaBaixa(atual.etapa, baixa.paraBaixa);
-        if (problema) semRecusa(problema);
-        if (baixa.saldoEsperado !== undefined) {
-          const mudou = problemaDoSaldoEsperado(resumirBaixas(atual.valor, await lerBaixas(tx, id)).saldo, baixa.saldoEsperado, false);
-          if (mudou) semRecusa(mudou);
-        }
+    return this.prisma.comContexto((tx) => this.registrarAnexoNaTransacao(tx, id, tipo, arquivo, principal, papel, agora, baixa));
+  }
+
+  async registrarAnexoNaTransacao(tx: Prisma.TransactionClient, id: string, tipo: TipoDeAnexo, arquivo: ArquivoDoLancamento, principal: AuthPrincipal, papel: PapelNoFinanceiro, agora: Date, baixa?: Omit<EnviarAnexo, "tipo">) {
+    const atual = await this.travar(tx, id, papel);
+    // A rota aceita a ação em pagar ou em receber: a que vale é a do tipo deste lançamento.
+    if (!operaTipo(papel, atual.tipo)) throw new AcessoNegado("Você só consulta este tipo de lançamento.");
+    if (atual.canceladoEm) throw new EstadoInvalido("O lançamento está cancelado.");
+    // Sob a trava da linha: a aba desatualizada não troca o comprovante de quem já pagou ou recebeu.
+    if (baixa?.paraBaixa) {
+      const problema = problemaDoComprovanteDaBaixa(atual.etapa, baixa.paraBaixa);
+      if (problema) semRecusa(problema);
+      if (baixa.saldoEsperado !== undefined) {
+        const mudou = problemaDoSaldoEsperado(resumirBaixas(atual.valor, await lerBaixas(tx, id)).saldo, baixa.saldoEsperado, false);
+        if (mudou) semRecusa(mudou);
       }
-      const anterior = tipo === "documento" ? null : await tx.anexoDeLancamento.findFirst({ where: { lancamentoId: id, tipo, substituidoEm: null }, select: { id: true } });
-      if (anterior) await tx.anexoDeLancamento.update({ where: { id: anterior.id }, data: { substituidoEm: agora, substituidoPorId: principal.id } });
-      await tx.anexoDeLancamento.create({
-        data: { lancamentoId: id, tipo, arquivoChave: arquivo.chave, arquivoNome: arquivo.nome, arquivoTamanho: arquivo.tamanho, arquivoTipo: arquivo.tipo, enviadoPorId: principal.id, enviadoEm: agora },
-      });
-      await tx.historicoDeLancamento.create({ data: { lancamentoId: id, tipo: anterior ? "anexo_substituido" : "anexo_enviado", porId: principal.id, dados: { anexo: tipo }, em: agora } });
-      await this.registrar(tx, anterior ? "financeiro.anexo.substituido" : "financeiro.anexo.enviado", id, atual.companyId, principal, { tipo });
+    }
+    const anterior = tipo === "documento" ? null : await tx.anexoDeLancamento.findFirst({ where: { lancamentoId: id, tipo, substituidoEm: null }, select: { id: true } });
+    if (anterior) await tx.anexoDeLancamento.update({ where: { id: anterior.id }, data: { substituidoEm: agora, substituidoPorId: principal.id } });
+    await tx.anexoDeLancamento.create({
+      data: { lancamentoId: id, tipo, arquivoChave: arquivo.chave, arquivoNome: arquivo.nome, arquivoTamanho: arquivo.tamanho, arquivoTipo: arquivo.tipo, enviadoPorId: principal.id, enviadoEm: agora },
     });
+    await tx.historicoDeLancamento.create({ data: { lancamentoId: id, tipo: anterior ? "anexo_substituido" : "anexo_enviado", porId: principal.id, dados: { anexo: tipo }, em: agora } });
+    await this.registrar(tx, anterior ? "financeiro.anexo.substituido" : "financeiro.anexo.enviado", id, atual.companyId, principal, { tipo });
   }
 
   /**
@@ -1031,6 +1038,7 @@ export class PrismaFinanceiroRepository {
       where: { id },
       select: {
         tipo: true, etapa: true, canceladoEm: true, vencimento: true, companyId: true, origem: true, pedidoDeCompraId: true, clientId: true, valor: true, obraId: true,
+        saldoEmAberto: true, valorAbatido: true,
         fornecedorId: true, categoriaId: true, contaCorrenteId: true, descricao: true, forma: true, observacao: true, responsavelId: true,
       },
     });

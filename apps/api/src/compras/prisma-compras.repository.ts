@@ -19,6 +19,8 @@ import {
   type ContaAPagarDoPedido,
 } from "@plugga/shared";
 
+import { PrismaFinanceiroRepository } from "../financeiro/prisma-financeiro.repository";
+import { dadosDoPagamento, pagarOuReconhecer, situacaoFinanceira, travarContaDaCompra } from "./pagamento-da-compra";
 import { AuditAppender } from "../audit/audit-appender";
 import { PrismaContaDaCompraRepository } from "../financeiro/prisma-conta-da-compra.repository";
 import { EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
@@ -106,6 +108,7 @@ export class PrismaComprasRepository {
     @Inject(MovimentosDeEstoque) private readonly estoque: MovimentosDeEstoque,
     // A conta a pagar do pedido aprovado (W3). Sem o Financeiro (nos testes de Compras), nada.
     @Optional() @Inject(PrismaContaDaCompraRepository) private readonly contaDaCompra: ContaDaCompra = SEM_FINANCEIRO,
+    @Inject(PrismaFinanceiroRepository) private readonly financeiro = new PrismaFinanceiroRepository(prisma, auditoria),
   ) {}
 
   // ------------------------------------------------------------ leitura
@@ -116,7 +119,17 @@ export class PrismaComprasRepository {
       tx.pedidoDeCompra.count({ where: filtro }),
     ]));
     const clientes = await this.nomesDeClientes(linhas.flatMap((linha) => (linha.clientId ? [linha.clientId] : [])));
-    return { itens: linhas.map((linha) => paraCartao(linha, clientes, leitor.papel, leitor.cadastros, agora)), total };
+    const ids = linhas.filter((p) => p.origemAtendimento === "aquisicao" && ["pagamento", "retirada", "concluido"].includes(p.etapa)).map((p) => p.id);
+    const empresas = leitor.papel.podePagar ? [...new Set(linhas.filter((p) => p.etapa === "pagamento").map((p) => p.companyId))] : [];
+    const [contas, bancos] = !ids.length ? [new Map<string, ContaAPagarDoPedido>(), []] as const : await this.prisma.comContexto((tx) => Promise.all([
+      this.contaDaCompra.contasDosPedidos(tx, ids),
+      empresas.length ? tx.contaCorrente.groupBy({ by: ["companyId"], where: { companyId: { in: empresas }, ativa: true } }) : [],
+    ]));
+    return { itens: linhas.map((linha) => {
+      const resumo = paraCartao(linha, clientes, leitor.papel, leitor.cadastros, agora);
+      if (resumo.cartao) Object.assign(resumo.cartao, situacaoFinanceira(linha, contas.get(linha.id) ?? null, resumo.cartao.acoesPermitidas, bancos.some((b) => b.companyId === linha.companyId)));
+      return resumo;
+    }), total };
   }
 
   filtroDoQuadro(query: QuadroDeComprasQuery, agora: Date): Prisma.PedidoDeCompraWhereInput {
@@ -158,6 +171,10 @@ export class PrismaComprasRepository {
     ]));
     if (!linha) throw new NaoEncontrado("Pedido de compra não encontrado.");
     return { linha, clientes: await this.nomesDeClientes(linha.clientId ? [linha.clientId] : []), contaAPagar: contas.get(linha.id) ?? null };
+  }
+
+  async dadosDoPagamento(pedido: LinhaDoDetalhe) {
+    return this.prisma.comContexto((tx) => dadosDoPagamento(tx, pedido));
   }
 
   /** Estado mínimo para decidir acesso a arquivo e etapa, sem o detalhe inteiro. */
@@ -311,14 +328,14 @@ export class PrismaComprasRepository {
     });
   }
 
-  async executarAcao(id: string, acao: AcaoDoPedido, principal: AuthPrincipal, agora: Date): Promise<void> {
-    await this.prisma.comContexto(async (tx) => {
+  async executarAcao(id: string, acao: AcaoDoPedido, principal: AuthPrincipal, agora: Date) {
+    return this.prisma.comContexto(async (tx) => {
       await this.travar(tx, id);
       const pedido = await tx.pedidoDeCompra.findUnique({
         where: { id },
         select: {
           etapa: true, canceladoEm: true, origemAtendimento: true, cotacaoSelecionadaId: true, companyId: true, responsavelId: true,
-          destino: true, obraId: true, clientId: true, createdAt: true,
+          destino: true, obraId: true, clientId: true, createdAt: true, baixaConfirmadaEm: true, valorCotado: true,
           cotacoes: { select: { id: true, valor: true, valorFrete: true, prazoEntregaDias: true } },
           etapas: { where: { saiuEm: null }, select: { id: true, prazoEm: true } },
         },
@@ -344,6 +361,13 @@ export class PrismaComprasRepository {
         throw new RequisicaoInvalida(resultado.recusa.mensagem);
       }
       const { alteracoes, fecharPassagem, abrirPassagem, evento } = resultado.plano;
+
+      const baixa = acao.acao === "registrar_pagamento" || acao.acao === "seguir_para_retirada"
+        ? await pagarOuReconhecer(tx, this.financeiro, { id, ...pedido }, acao, principal, agora) : null;
+      if (acao.acao === "confirmar_recebimento" && pedido.baixaConfirmadaEm) {
+        const [conta] = await tx.$queryRaw<{ quitada: boolean | null }[]>`SELECT plugga_security.compra_quitada_para_retirada(${id}::uuid) AS quitada`;
+        if (!conta?.quitada) throw new EstadoInvalido("Pagamento pendente no Financeiro. Regularize antes da retirada.");
+      }
 
       // Estoque (PLU-332), na mesma transação da etapa: reservar, baixar, dar entrada ou liberar.
       const doPedido = { id, companyId: pedido.companyId, destino: pedido.destino, obraId: pedido.obraId, clientId: pedido.clientId };
@@ -372,13 +396,14 @@ export class PrismaComprasRepository {
       if (abrirPassagem) {
         await tx.pedidoDeCompraEtapa.create({ data: { ...abrirPassagem, pedidoId: id, responsavelId: pedido.responsavelId } });
       }
-      await tx.pedidoDeCompra.update({ where: { id }, data: { ...alteracoes, ...autoriaDaAcao(acao, principal.id, agora) } });
+      await tx.pedidoDeCompra.update({ where: { id }, data: { ...alteracoes, ...autoriaDaAcao(acao, principal.id, agora), ...baixa?.campos } });
       // A aprovação gera a conta a pagar no Financeiro, na mesma transação (W3, PLU-341).
       if (acao.acao === "aprovar") await this.contaDaCompra.criarNaAprovacao(tx, id, principal);
       // O cancelamento leva junto a conta ainda não paga (W3c).
       if (acao.acao === "cancelar") await this.contaDaCompra.cancelarComOPedido(tx, id, motivoDoCancelamento(acao), principal);
       await this.registrar(tx, evento, "pedido_de_compra", id, pedido.companyId, principal, {
         acao: acao.acao,
+        ...(baixa ? { pagamento: baixa.resultado } : {}),
         de: pedido.etapa,
         para: alteracoes.etapa ?? pedido.etapa,
         ...(acao.acao === "selecionar_cotacao" ? { cotacaoId: acao.cotacaoId } : {}),
@@ -386,6 +411,7 @@ export class PrismaComprasRepository {
         ...(acao.acao === "revisar" || acao.acao === "cancelar" ? { comMotivo: true } : {}),
         ...(fecharPassagem ? { cumpriuPrazo: fecharPassagem.cumpriuPrazo } : {}),
       });
+      return baixa?.resultado;
     });
   }
 
@@ -424,12 +450,14 @@ export class PrismaComprasRepository {
    * marcado como substituído, com quem trocou e quando, e o arquivo continua
    * no armazenamento. Apagar evidência de pagamento não é operação do sistema.
    */
-  async registrarComprovante(pedidoId: string, arquivo: ArquivoGuardado, principal: AuthPrincipal, agora: Date): Promise<void> {
-    await this.prisma.comContexto(async (tx) => {
+  async registrarComprovante(pedidoId: string, arquivo: ArquivoGuardado, principal: AuthPrincipal, agora: Date): Promise<string> {
+    return this.prisma.comContexto(async (tx) => {
       await this.travar(tx, pedidoId);
       const pedido = await tx.pedidoDeCompra.findUnique({ where: { id: pedidoId }, select: { etapa: true, canceladoEm: true, companyId: true } });
       if (!pedido) throw new NaoEncontrado("Pedido de compra não encontrado.");
       if (!aceitaComprovante(pedido)) throw new EstadoInvalido("O comprovante é enviado na etapa de pagamento, antes de registrá-lo.");
+      const conta = await travarContaDaCompra(tx, { id: pedidoId, companyId: pedido.companyId }, principal);
+      if (conta.etapa !== "aprovada") throw new EstadoInvalido("A conta mudou. Atualize o pedido antes de anexar.");
       const { count } = await tx.comprovanteDePagamento.updateMany({
         where: { pedidoId, substituidoEm: null },
         data: { substituidoEm: agora, substituidoPorId: principal.id },
@@ -439,6 +467,7 @@ export class PrismaComprasRepository {
         select: { id: true },
       });
       await this.registrar(tx, "compras.pedido.comprovante_enviado", "pedido_de_compra", pedidoId, pedido.companyId, principal, { comprovanteId: novo.id, substituiu: count > 0 });
+      return novo.id;
     });
   }
 

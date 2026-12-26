@@ -230,6 +230,7 @@ export const ROTULO_DA_ACAO: Record<NomeDaAcaoDoPedido, string> = {
   aprovar: "Aprovar compra",
   revisar: "Revisar cotações",
   registrar_pagamento: "Registrar pagamento",
+  seguir_para_retirada: "Seguir para Retirada",
   confirmar_recebimento: "Confirmar recebimento",
   cancelar: "Cancelar pedido",
 };
@@ -241,6 +242,7 @@ export const AVISO_DA_ACAO: Partial<Record<NomeDaAcaoDoPedido, string>> = {
   aprovar: "Compra aprovada.",
   revisar: "Pedido voltou para Cotações; a vencedora foi desmarcada.",
   registrar_pagamento: "Pagamento registrado.",
+  seguir_para_retirada: "Pagamento confirmado pelo Financeiro.",
   confirmar_recebimento: "Recebimento confirmado: aquisição concluída.",
   cancelar: "Pedido cancelado.",
 };
@@ -265,7 +267,7 @@ export const AREA_DA_ETAPA = {
  * (cotação escolhida para aprovar, forma de pagamento, valor faturado na
  * aquisição); "3 cotações" é só recomendação, por isso opcional.
  */
-export function pendenciasDaEtapa(p: Pick<PedidoDeCompra, "etapa" | "situacao" | "itens" | "destino" | "responsavel" | "cotacoes" | "cotacaoSelecionadaId" | "pagamento" | "comprovantePendente" | "origemAtendimento">): Pendencia[] {
+export function pendenciasDaEtapa(p: Pick<PedidoDeCompra, "etapa" | "situacao" | "itens" | "destino" | "responsavel" | "cotacoes" | "cotacaoSelecionadaId" | "pagamento" | "comprovantePendente" | "origemAtendimento" | "opcoesPagamento" | "contaAPagar">): Pendencia[] {
   if (p.situacao !== "em_andamento") return [];
   const escolhida = p.cotacoes.find((c) => c.id === p.cotacaoSelecionadaId);
   switch (p.etapa) {
@@ -281,7 +283,9 @@ export function pendenciasDaEtapa(p: Pick<PedidoDeCompra, "etapa" | "situacao" |
       { feito: p.cotacoes.length >= 3, texto: "3 cotações para comparar (recomendado)", opcional: true },
     ];
     case "aprovacao_compra": return [{ feito: Boolean(escolhida), texto: "Cotação vencedora escolhida" }, { feito: false, texto: "Aprovação do Financeiro" }];
-    case "pagamento": return [{ feito: false, texto: "Registrar a forma de pagamento" }, { feito: Boolean(p.comprovantePendente), texto: "Comprovante anexado", opcional: true }];
+    case "pagamento":
+      if (!p.contaAPagar?.cancelado && (p.contaAPagar?.etapa === "paga" || p.contaAPagar?.etapa === "conciliada")) return [{ feito: false, texto: "Seguir para Retirada" }];
+      return [{ feito: false, texto: "Registrar pagamento" }, { feito: Boolean(p.comprovantePendente || p.opcoesPagamento?.comprovante), texto: "Comprovante anexado" }];
     case "retirada": return [{ feito: false, texto: "Confirmar o recebimento" }, ...(p.origemAtendimento === "estoque" ? [] : [{ feito: false, texto: "Informar o valor faturado" }])];
     default: return [];
   }

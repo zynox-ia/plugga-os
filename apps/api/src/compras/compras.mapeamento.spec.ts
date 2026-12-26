@@ -3,6 +3,7 @@ import type { PedidoDeCompraResumo } from "@plugga/shared";
 import { describe, expect, it } from "vitest";
 
 import { montarQuadro, paraCartao, paraResumo, type LinhaDoCartao, type LinhaDoResumo } from "./compras.mapeamento";
+import { situacaoFinanceira } from "./pagamento-da-compra";
 import { papelEmCompras } from "./compras.rules";
 
 const AGORA = new Date("2026-11-25T14:00:00Z");
@@ -10,6 +11,7 @@ const AGORA = new Date("2026-11-25T14:00:00Z");
 const linha = (dados: Partial<LinhaDoResumo> = {}): LinhaDoResumo => ({
   id: "00000000-0000-4000-8000-000000000501",
   companyId: "waze",
+  baixaConfirmadaEm: null,
   numero: 131,
   titulo: "Cabos",
   descricao: null,
@@ -56,6 +58,28 @@ const linha = (dados: Partial<LinhaDoResumo> = {}): LinhaDoResumo => ({
 });
 
 const CLIENTES = new Map([["00000000-0000-4000-8000-000000000601", "Hotel Rio Negro"]]);
+
+describe("pagamento na ficha e no cartão", () => {
+  const conta = { id: "cp", codigo: "CP-0001", etapa: "aprovada" as const, cancelado: false };
+  it("sem banco não oferece baixa, mas permite reconhecer uma conta paga ou conciliada", () => {
+    const pedido = linha({ etapa: "pagamento" });
+    expect(situacaoFinanceira(pedido, conta, ["registrar_pagamento"], false).acoesPermitidas).toEqual([]);
+    for (const etapa of ["paga", "conciliada"] as const) {
+      expect(situacaoFinanceira(pedido, { ...conta, etapa }, ["registrar_pagamento"], false).acoesPermitidas).toEqual(["seguir_para_retirada"]);
+      expect(situacaoFinanceira(pedido, { ...conta, etapa }, [], false).acoesPermitidas).toEqual([]);
+    }
+  });
+
+  it("marca a pendência no legado sem impedir a entrega, e impede nova retirada depois da reabertura", () => {
+    const legado = linha({ etapa: "retirada" });
+    for (const vinculada of [conta, null]) {
+      expect(situacaoFinanceira(legado, vinculada, ["confirmar_recebimento"], false)).toEqual({ pagamentoPendente: true, acoesPermitidas: ["confirmar_recebimento"] });
+      expect(situacaoFinanceira({ ...legado, baixaConfirmadaEm: AGORA }, vinculada, ["confirmar_recebimento"], false)).toEqual({ pagamentoPendente: true, acoesPermitidas: [] });
+    }
+    expect(situacaoFinanceira(linha({ etapa: "concluido" }), conta, [], false).pagamentoPendente).toBe(true);
+    expect(situacaoFinanceira(linha({ etapa: "retirada", origemAtendimento: "estoque" }), null, [], false).pagamentoPendente).toBe(false);
+  });
+});
 
 describe("paraResumo", () => {
   it("usa o valor mais avançado (faturado, cotado, orçado), o nome do cliente e o prazo da passagem aberta", () => {

@@ -124,7 +124,8 @@ function CorpoDoCartao({ pedido }: { pedido: PedidoDeCompraResumo }) {
     <p>
       <span>{c.fornecedor ?? (pedido.etapa === "concluido" ? "" : "Sem fornecedor")}</span>
       {pedido.etapa === "pagamento" && c.condicoesPagamento ? <span>{c.condicoesPagamento}</span> : null}
-      {pedido.etapa === "retirada" && pedido.prazoDaEtapaEm ? <span>Chega em {diaCurto(hojeEmManaus(new Date(pedido.prazoDaEtapaEm)))}</span> : null}
+      {c.pagamentoPendente && <span>Pagamento pendente</span>}
+      {!c.pagamentoPendente && pedido.etapa === "retirada" && pedido.prazoDaEtapaEm ? <span>Chega em {diaCurto(hojeEmManaus(new Date(pedido.prazoDaEtapaEm)))}</span> : null}
     </p>
   </div>;
 }

@@ -200,6 +200,8 @@ describe("recusa e aviso das ações (PLU-328)", () => {
     assert.equal(avisoDaAcao({ acao: "decidir_estoque", origem: "aquisicao" }, pedido()), "Precisa comprar: o pedido foi para Cotações.");
     assert.equal(avisoDaAcao({ acao: "selecionar_cotacao", cotacaoId: B }, pedido({ cotacoes: [cotacao(B, "10.00", 2)] })), "Vencedora: Fornecedor 2.");
     assert.equal(avisoDaAcao({ acao: "aprovar" }, pedido()), "Compra aprovada.");
+    assert.match(avisoDaAcao({ acao: "seguir_para_retirada" }, pedido({ pagamentoJaRegistrado: true }))!, /sem nova baixa/);
+    assert.match(avisoDaAcao({ acao: "cancelar" }, pedido({ contaAPagar: { id: A, codigo: "CP-0010", etapa: "paga", cancelado: false } }))!, /sem estorno/);
   });
 });
 

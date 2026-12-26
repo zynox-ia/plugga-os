@@ -2377,6 +2377,8 @@ model PedidoDeCompra {
   aprovouId                  String?                   @map("aprovou_id") @db.Uuid
   aprovadoEm                 DateTime?                 @map("aprovado_em") @db.Timestamptz(6)
   formaPagamento             FormaDePagamento?         @map("forma_pagamento")
+  /// Nulo nos pedidos antigos que avançavam sem confirmar a baixa da conta.
+  baixaConfirmadaEm          DateTime?                 @map("baixa_confirmada_em") @db.Timestamptz(6)
   pagamentoObservacao        String?                   @map("pagamento_observacao")
   pagamentoRegistradoEm      DateTime?                 @map("pagamento_registrado_em") @db.Timestamptz(6)
   pagamentoRegistradoPorId   String?                   @map("pagamento_registrado_por_id") @db.Uuid

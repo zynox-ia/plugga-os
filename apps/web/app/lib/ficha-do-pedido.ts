@@ -114,6 +114,9 @@ export function atividadesDoPedido(p: PedidoDeCompra): AtividadeDoPedido[] {
   m.revisoes.forEach((r, i) => lista.push({ chave: `revisao-${i}`, em: r.em, quem: r.por?.nome ?? null, texto: "pediu revisão das cotações", icone: "revisao", de: "aprovacao_compra", para: "cotacoes", nota: r.motivo }));
   if (m.aprovado) lista.push({ chave: "aprovado", em: m.aprovado.em, quem: m.aprovado.por?.nome ?? null, texto: "aprovou a compra", icone: "aprovado", de: "aprovacao_compra", para: "pagamento" });
   if (p.pagamento) lista.push({ chave: "pagamento", em: p.pagamento.registrado.em, quem: p.pagamento.registrado.por?.nome ?? null, texto: `registrou o pagamento por ${rotulosDaFormaDePagamento[p.pagamento.forma]}`, icone: "pagamento", de: "pagamento", para: "retirada", arquivo: p.pagamento.comprovante?.nome, nota: p.pagamento.observacao ?? undefined });
+  if (m.retiradaLiberada && (!p.pagamento || m.retiradaLiberada.em !== p.pagamento.registrado.em || m.retiradaLiberada.por?.id !== p.pagamento.registrado.por?.id)) {
+    lista.push({ chave: "retirada", em: m.retiradaLiberada.em, quem: m.retiradaLiberada.por?.nome ?? null, texto: "liberou a retirada após conferir a baixa", icone: "etapa", de: "pagamento", para: "retirada" });
+  }
   if (m.recebimentoConfirmado) lista.push({ chave: "recebido", em: m.recebimentoConfirmado.em, quem: m.recebimentoConfirmado.por?.nome ?? null, texto: `confirmou o recebimento em ${diaCurto(m.recebimentoConfirmado.recebidoEm)}${p.valorFaturado ? ` (${valorEmReais(p.valorFaturado)} faturado)` : ""}`, icone: "recebido", de: "retirada", para: "concluido" });
   if (m.cancelado) lista.push({ chave: "cancelado", em: m.cancelado.em, quem: m.cancelado.por?.nome ?? null, texto: `cancelou o pedido em ${rotulosDaEtapaDeCompra[p.etapa]}`, icone: "cancelado", nota: m.cancelado.motivo });
   return lista.sort((a, b) => b.em.localeCompare(a.em));
@@ -159,7 +162,11 @@ export function textoDaRecusa(erro: { mensagem: string; porCampo: Record<string,
 }
 
 /** O aviso depois da ação aceita; `depois` é o pedido que a API devolveu. */
-export function avisoDaAcao(acao: AcaoDoPedido, depois: Pick<PedidoDeCompra, "origemAtendimento" | "cotacoes">): string | null {
+export function avisoDaAcao(acao: AcaoDoPedido, depois: Pick<PedidoDeCompra, "origemAtendimento" | "cotacoes" | "pagamentoJaRegistrado" | "contaAPagar">): string | null {
+  if (acao.acao === "cancelar" && !depois.contaAPagar?.cancelado && (depois.contaAPagar?.etapa === "paga" || depois.contaAPagar?.etapa === "conciliada")) {
+    return "Pedido cancelado. A conta continua paga, sem estorno.";
+  }
+  if (depois.pagamentoJaRegistrado) return "A conta já estava paga. O pedido seguiu para Retirada sem nova baixa.";
   if (acao.acao === "decidir_estoque") return acao.origem === "estoque" ? "Atendido pelo estoque: o pedido foi para Retirada." : "Precisa comprar: o pedido foi para Cotações.";
   if (acao.acao === "selecionar_cotacao") return `Vencedora: ${depois.cotacoes.find((c) => c.id === acao.cotacaoId)?.fornecedor.nome ?? "escolhida"}.`;
   if (acao.acao === "confirmar_recebimento" && depois.origemAtendimento === "estoque") return "Recebimento confirmado: material entregue do estoque.";

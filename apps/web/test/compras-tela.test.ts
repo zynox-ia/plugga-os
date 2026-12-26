@@ -117,6 +117,12 @@ describe("a ficha", () => {
     assert.equal(proximoPasso(pedido({ cotacoes: tres }))?.texto, "Três fornecedores responderam. A menor é da Solarvolt.");
     assert.equal(proximoPasso(pedido({ cotacoes: tres, cotacaoSelecionadaId: "2", acoesPermitidas: ["enviar_para_aprovacao"] }))?.acao?.passo, "enviar");
     assert.equal(proximoPasso(pedido({ etapa: "pagamento", acoesPermitidas: ["registrar_pagamento"] }))?.acao?.passo, "pagamento");
+    assert.equal(proximoPasso(pedido({ etapa: "pagamento", acoesPermitidas: ["seguir_para_retirada"] }))?.acao?.rotulo, "Seguir para Retirada");
+    const semBanco = proximoPasso(pedido({ etapa: "pagamento", opcoesPagamento: { contas: [] }, acoesPermitidas: ["registrar_pagamento"] }));
+    assert.equal(semBanco?.acao, null);
+    assert.match(semBanco!.texto, /conta corrente ativa/);
+    assert.equal(proximoPasso(pedido({ etapa: "retirada", pagamentoPendente: true }))?.acao, null);
+    assert.equal(proximoPasso(pedido({ etapa: "retirada", pagamentoPendente: true, acoesPermitidas: ["confirmar_recebimento"] }))?.acao?.passo, "retirada");
     assert.equal(proximoPasso(pedido({ etapa: "retirada", origemAtendimento: "estoque" }))?.titulo, "Separar do estoque");
     assert.equal(proximoPasso(pedido({ situacao: "concluido", etapa: "concluido" })), null);
   });

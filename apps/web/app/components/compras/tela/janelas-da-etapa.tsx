@@ -1,10 +1,10 @@
 "use client";
 
 import { ARQUIVO_DE_COMPRA_MAX_BYTES, formasDePagamento, rotulosDaFormaDePagamento, tiposDeArquivoDeCompra, type AcaoDoPedido, type FormaDePagamento, type Fornecedor, type OpcoesDeCompraResposta, type PedidoDeCompra } from "@plugga/shared";
-import { ArrowDown, ArrowRight, ArrowUp, Banknote, Box, Building2, Check, CircleAlert, Clock, CreditCard, FileText, Flag, FolderOpen, Landmark, MapPin, Package, Plus, QrCode, ReceiptText, ShieldCheck, User, Users, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Banknote, Box, Building2, Check, CircleAlert, CircleCheck, Clock, CreditCard, FileText, Flag, FolderOpen, Landmark, MapPin, Package, Plus, QrCode, ReceiptText, ShieldCheck, User, Users, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
-import { decimalDigitado, hojeEmManaus, numeroDoPedido, quantidadeLegivel, urlDoArquivo, valorEmReais } from "../../../lib/compras";
+import { decimalDigitado, diaCurto, hojeEmManaus, numeroDoPedido, quantidadeLegivel, urlDoArquivo, valorEmReais } from "../../../lib/compras";
 import { motivoDaDevolucao, MOTIVOS_DA_DEVOLUCAO, OUTRO_MOTIVO, prazoDaJanela } from "../../../lib/compras-tela";
 import { textoDaLinha, tomDaLinha } from "../../../lib/cobertura-do-estoque";
 import { entradaDoRecebimento, entradaInicial, itensComVinculo, qtd, type EstadoDaEntrada } from "../../../lib/estoque";
@@ -16,7 +16,8 @@ import { FornecedorForm } from "../../fornecedores/fornecedor-form";
 import { FecharModal } from "../../modal";
 import { CampoDeData } from "../../ui/campo-de-data";
 import { enviarComArquivo, problemaDoArquivo } from "../nova-cotacao";
-import { caminhoDoPedido, executarAcao, semErro } from "./acoes";
+import { BancosDoPedido } from "./bancos-do-pedido";
+import { buscarPedido, caminhoDoPedido, executarAcao, semErro } from "./acoes";
 import { dinheiro } from "./formato";
 import estilos from "./janelas.module.css";
 import { ICONE } from "./pecas";
@@ -260,46 +261,103 @@ export function JanelaPagamento(p: JanelaDoPedido) {
   const { pedido } = p;
   const envio = useEnvio(p);
   const escolhida = pedido.cotacoes.find((c) => c.id === pedido.cotacaoSelecionadaId);
-  const [forma, setForma] = useState<FormaDePagamento | "">(pedido.pagamento?.forma ?? "");
+  const [forma, setForma] = useState<FormaDePagamento | "">("");
+  const [pagoEm, setPagoEm] = useState(hojeEmManaus());
+  const [banco, setBanco] = useState("");
+  const [confirmado, confirmar] = useState("");
   const [arquivo, setArquivo] = useState<File | null>(null);
-  const [erros, setErros] = useState<{ forma?: string; arquivo?: string }>({});
-  const atual = pedido.comprovantePendente;
+  const [erros, setErros] = useState<Record<string, string>>({});
+  const dados = pedido.opcoesPagamento;
+  const [manter, setManter] = useState(false);
+  const [substituir, setSubstituir] = useState("");
+  const atual = manter && dados?.comprovante ? dados.comprovante : pedido.comprovantePendente ?? dados?.comprovante;
+  const trocar = dados?.comprovante && (arquivo || atual !== dados.comprovante) ? dados.comprovante : null;
+  const seguir = pedido.acoesPermitidas.includes("seguir_para_retirada");
+  const podePagar = pedido.acoesPermitidas.includes("registrar_pagamento") && dados && dados.contas.length > 0;
+  const divergente = dados && dados.valor !== pedido.valorCotado;
+  const empresa = pedido.empresa === "waze" ? "Waze" : "Plugga";
 
   async function salvar(evento: FormEvent) {
     evento.preventDefault();
+    if (envio.enviando) return;
+    if (seguir) { await envio.agir({ acao: "seguir_para_retirada" }); return; }
+    if (!podePagar || !dados) return;
+    const novos: Record<string, string> = {};
+    if (!forma) novos.forma = "Escolha a forma de pagamento.";
+    if (!pagoEm || pagoEm > hojeEmManaus()) novos.dia = "Informe uma data até hoje.";
+    if (!dados.contas.some((c) => c.id === banco)) novos.banco = "Escolha o banco.";
+    if (divergente && confirmado !== dados.valor) novos.valor = "Confirme o valor da conta.";
     const problema = arquivo ? problemaDoArquivo(arquivo) : null;
-    setErros({ forma: forma ? undefined : "Escolha a forma de pagamento.", arquivo: problema ? `Comprovante: ${problema}` : undefined });
-    if (!forma || problema) return;
+    if (problema) novos.arquivo = problema;
+    if (trocar && substituir !== trocar.id) novos.troca = "Confirme a troca do comprovante.";
+    if (!arquivo && !atual?.id) novos.arquivo = "Anexe o comprovante do pagamento.";
+    setErros(novos);
+    if (!forma || Object.keys(novos).length) return;
     envio.setErro(null);
+    let comprovanteId = atual?.id;
     if (arquivo) {
       const form = new FormData(); form.set("arquivo", arquivo);
       envio.setEnviando(true);
       const enviado = await enviarComArquivo(`${caminhoDoPedido(pedido.id)}/comprovante`, form);
-      envio.setEnviando(false);
-      // Sem o comprovante no servidor o pagamento não é registrado: nada se perde em silêncio.
-      if (!enviado.ok) { envio.setErro(enviado.erro.mensagem); return; }
+      if (!enviado.ok) {
+        envio.setEnviando(false);
+        envio.setErro(enviado.erro.mensagem);
+        if (enviado.erro.codigo === "CONFLITO_ESTADO") {
+          const novo = await buscarPedido(pedido.id);
+          if (novo.ok) p.aoRecarregar(novo.dados);
+        }
+        return;
+      }
       setArquivo(null);
       p.aoRecarregar(enviado.dados);
-      const r = await executarAcao(enviado.dados, { acao: "registrar_pagamento", forma });
-      if (r.ok) p.aoMudar(r.pedido, r.aviso); else envio.setErro(`O comprovante foi anexado, mas o pagamento não foi registrado. ${r.erro}`);
-      return;
+      comprovanteId = enviado.dados.comprovantePendente?.id;
     }
-    await envio.agir({ acao: "registrar_pagamento", forma });
+    if (!comprovanteId) { envio.setEnviando(false); envio.setErro("Confira o comprovante do pedido."); return; }
+    await envio.agir({ acao: "registrar_pagamento", forma, pagoEm, contaCorrenteId: banco, comprovanteId,
+      anexoFinanceiroEsperado: dados.comprovante?.id ?? null, valorEsperado: dados.valor, confirmaDiferenca: confirmado === dados.valor });
   }
 
-  return <ModalPadrao titulo="Registrar pagamento" subtitulo={`${numeroDoPedido(pedido.numero)} · Compra da ${pedido.empresa === "waze" ? "Waze Energia" : "Plugga"}`} icone={Check} aoFechar={p.aoFechar} onSubmit={salvar}
-    rodape={<><Cancelar /><button type="submit" className={m.primario} disabled={envio.enviando}><Check size={16} {...ICONE} />{envio.enviando ? "Registrando…" : "Registrar pagamento"}</button></>}>
+  return <ModalPadrao titulo={seguir ? "Seguir para Retirada" : "Registrar pagamento"} subtitulo={`${numeroDoPedido(pedido.numero)} · Compra da ${empresa === "Waze" ? "Waze Energia" : empresa}`}
+    icone={CircleCheck} larguraDoModal={608} larguraNoMobile={358} aoFechar={p.aoFechar} onSubmit={salvar}
+    rodape={<><Cancelar />{(seguir || podePagar) && <button type="submit" className={`${m.primario} ${estilos.registrar}`} disabled={envio.enviando}>
+      <Check size={16} {...ICONE} />{envio.enviando ? "Registrando…" : seguir ? "Seguir para Retirada" :
+        <><span className={estilos.noComputador}>Registrar pagamento</span><span className={estilos.soNoCelular}>Registrar</span></>}
+    </button>}</>}>
     <Recusa texto={envio.erro} />
-    <div className={estilos.destaque}>
-      <div><strong>{pedido.titulo}</strong>{escolhida ? <span>{escolhida.fornecedor.nome}{escolhida.condicoesPagamento ? ` · ${escolhida.condicoesPagamento}` : ""}</span> : null}</div>
-      <span className={estilos.valor}>{valorEmReais(pedido.valorCotado) ?? "Sem valor"}</span>
-    </div>
-    <CampoDeSelecao id="pagamento-forma" rotulo="Forma de pagamento" icone={CreditCard} valor={forma} aoMudar={(v) => setForma(v as FormaDePagamento)} erro={erros.forma}
-      opcoes={formasDePagamento.map((f) => ({ value: f, label: rotulosDaFormaDePagamento[f], icone: ICONE_DA_FORMA[f] }))} />
-    <AreaDeArquivo arquivo={arquivo} aoEscolher={setArquivo} atual={atual ? { titulo: atual.nome, apoio: "Comprovante anexado · clique para trocar" } : undefined}
-      titulo="Arraste o comprovante ou clique para escolher" tituloNoCelular="Arraste ou escolha o comprovante"
-      apoio={`Opcional · PDF, JPG ou PNG até ${ARQUIVO_DE_COMPRA_MAX_BYTES / 1024 / 1024} MB`} aceita={tiposDeArquivoDeCompra.join(",")} rotulo="Comprovante do pagamento" erro={erros.arquivo} desabilitado={envio.enviando} />
-    {atual ? <p><a className={m.texto} href={urlDoArquivo(atual.url)} target="_blank" rel="noopener noreferrer">Abrir o comprovante anexado</a></p> : null}
+    {seguir ? <p>O Financeiro já pagou esta conta. O pedido seguirá sem nova baixa.</p>
+      : !dados || !podePagar ? <p role="status">{dados ? "Não há conta corrente ativa para esta empresa." : "Confira a conta e sua permissão em Contas a pagar."}</p>
+      : <>
+        <div className={`${estilos.destaque} ${estilos.pagamento}`}>
+          <div><strong title={pedido.titulo}>{pedido.titulo}</strong><span className={estilos.vencimento}><span>{escolhida?.fornecedor.nome}</span> · vence em {diaCurto(dados.vencimento)}</span></div>
+          <span className={estilos.valor}>{valorEmReais(dados.valor)}</span>
+        </div>
+        {divergente && <div className={m.campo}>
+          <label><input type="checkbox" checked={confirmado === dados.valor} onChange={(e) => confirmar(e.target.checked ? dados.valor : "")} /> Confirmo o pagamento de {valorEmReais(dados.valor)}. A cotação foi de {valorEmReais(pedido.valorCotado)}.</label>
+          {erros.valor && <span className={m.erro} role="alert">{erros.valor}</span>}
+        </div>}
+        <div className={estilos.duas}>
+          <div className={m.campo}>
+            <label htmlFor="pago-em">Pago em</label>
+            <CampoDeData id="pago-em" rotulo="Pago em" valor={pagoEm} aoMudar={(d) => { setPagoEm(d); setErros(semErro(erros, "dia")); }}
+              max={hojeEmManaus()} entregaForaDoLimite mostrarErro={false} invalido={Boolean(erros.dia)} desabilitado={envio.enviando} />
+            {erros.dia && <span className={m.erro} role="alert">{erros.dia}</span>}
+          </div>
+          <CampoDeSelecao id="pagamento-forma" rotulo="Forma de pagamento" icone={CreditCard} valor={forma} aoMudar={(v) => { setForma(v as FormaDePagamento); setErros(semErro(erros, "forma")); }} erro={erros.forma}
+            desabilitado={envio.enviando} opcoes={formasDePagamento.map((f) => ({ value: f, label: rotulosDaFormaDePagamento[f], icone: ICONE_DA_FORMA[f] }))} />
+        </div>
+        <BancosDoPedido contas={dados.contas} empresa={empresa} valor={banco} escolher={(id) => { setBanco(id); setErros(semErro(erros, "banco")); }} bloqueado={envio.enviando} erro={erros.banco} />
+        <AreaDeArquivo arquivo={arquivo} aoEscolher={(a) => { setArquivo(a); setSubstituir(""); setErros(semErro(erros, "arquivo")); }} atual={atual ? { titulo: atual.nome, apoio: "Comprovante anexado · clique para trocar" } : undefined}
+          titulo="Arraste o comprovante ou clique para escolher" tituloNoCelular="Arraste ou escolha o comprovante"
+          apoio={`Obrigatório · PDF, JPG ou PNG até ${ARQUIVO_DE_COMPRA_MAX_BYTES / 1024 / 1024} MB`} aceita={tiposDeArquivoDeCompra.join(",")} rotulo="Comprovante do pagamento" erro={erros.arquivo} desabilitado={envio.enviando} />
+        {pedido.comprovantePendente && <a className={m.texto} href={urlDoArquivo(pedido.comprovantePendente.url)} target="_blank" rel="noopener noreferrer">Abrir o comprovante anexado</a>}
+        {dados.comprovante && pedido.comprovantePendente && !arquivo && <label>
+          <input type="checkbox" disabled={envio.enviando} checked={manter} onChange={(e) => { setManter(e.target.checked); setSubstituir(""); }} /> Usar {dados.comprovante.nome} do Financeiro
+        </label>}
+        {trocar && <div className={m.campo}>
+          <label><input type="checkbox" disabled={envio.enviando} checked={substituir === trocar.id} onChange={(e) => { setSubstituir(e.target.checked ? trocar.id : ""); setErros(semErro(erros, "troca")); }} /> Substituir {trocar.nome} no Financeiro ao pagar</label>
+          {erros.troca && <span role="alert" className={m.erro}>{erros.troca}</span>}
+        </div>}
+      </>}
   </ModalPadrao>;
 }
 

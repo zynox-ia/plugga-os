@@ -239,7 +239,13 @@ export const acaoDoPedidoSchema = z.discriminatedUnion("acao", [
   /** aprovacao_compra → cotacoes, limpando a cotação escolhida. */
   z.object({ acao: z.literal("revisar"), motivo: texto(1, 1000, "informe o motivo da revisão") }).strict(),
   /** pagamento → retirada. */
-  z.object({ acao: z.literal("registrar_pagamento"), forma: formaDePagamentoSchema, observacao: textoOpcional(1000) }).strict(),
+  z.object({
+    acao: z.literal("registrar_pagamento"), forma: formaDePagamentoSchema, observacao: textoOpcional(1000),
+    pagoEm: diaDoCalendario, contaCorrenteId: uuid, valorEsperado: valorPositivo, confirmaDiferenca: z.boolean().optional(),
+    /** O comprovante escolhido e o comprovante que estava no lançamento ao abrir a janela. */
+    comprovanteId: uuid, anexoFinanceiroEsperado: uuid.nullable(),
+  }).strict(),
+  z.object({ acao: z.literal("seguir_para_retirada") }).strict(),
   /**
    * retirada → concluido. Valor faturado obrigatório na aquisição; no
    * atendimento por estoque é opcional (o material já estava pago).
@@ -274,6 +280,7 @@ export const acoesDoPedido = [
   "aprovar",
   "revisar",
   "registrar_pagamento",
+  "seguir_para_retirada",
   "confirmar_recebimento",
   "cancelar",
 ] as const satisfies readonly NomeDaAcaoDoPedido[];
@@ -391,6 +398,12 @@ export const contaAPagarDoPedidoSchema = z.object({
 });
 export type ContaAPagarDoPedido = z.infer<typeof contaAPagarDoPedidoSchema>;
 
+export const opcoesPagamentoCompraSchema = z.object({
+  valor: z.string(), vencimento: diaDoCalendario,
+  contas: z.array(z.object({ id: uuid, nome: z.string() })),
+  comprovante: z.object({ id: uuid, nome: z.string() }).nullable(),
+});
+
 export const pedidoDeCompraSchema = z.object({
   id: uuid,
   empresa: companyKeySchema,
@@ -416,7 +429,14 @@ export const pedidoDeCompraSchema = z.object({
     .object({ forma: formaDePagamentoSchema, comprovante: arquivoDeCompraSchema.nullable(), observacao: z.string().nullable(), registrado: registro })
     .nullable(),
   /** Comprovante enviado na etapa de pagamento, antes de registrá-lo. */
-  comprovantePendente: arquivoDeCompraSchema.nullable(),
+  comprovantePendente: arquivoDeCompraSchema.extend({ id: uuid.optional() }).nullable(),
+  opcoesPagamento: opcoesPagamentoCompraSchema.optional(),
+  pagamentoPendente: z.boolean().optional(),
+  pagoEm: diaDoCalendario.optional(),
+  /** Só na resposta de uma ação que reconheceu uma baixa já existente. */
+  pagamentoJaRegistrado: z.boolean().optional(),
+  debitoAutomatico: z.boolean().optional(),
+  semComprovanteFinanceiro: z.boolean().optional(),
   /**
    * A conta a pagar no Financeiro, criada na aprovação. Nula antes de aprovar, em pedido
    * aprovado antes da W3 e com o Financeiro desligado. Opcional no contrato até a web ler.
@@ -430,6 +450,7 @@ export const pedidoDeCompraSchema = z.object({
     estoqueDecidido: registro.nullable(),
     cotacaoSelecionada: registro.nullable(),
     aprovado: registro.nullable(),
+    retiradaLiberada: registro.nullable().optional(),
     /** Cada volta da aprovação para cotações, com o motivo, da mais antiga para a mais recente. */
     revisoes: z.array(registro.extend({ motivo: z.string() })),
     /** `em` é o momento do registro; `recebidoEm`, o dia em que o material chegou. */
@@ -451,6 +472,7 @@ export type PedidoDeCompra = z.infer<typeof pedidoDeCompraSchema>;
  * (ou, no caso da categoria do item, no Estoque).
  */
 export const cartaoDoPedidoSchema = z.object({
+  pagamentoPendente: z.boolean().optional(),
   /** `quantidade` e `unidade` só quando o pedido tem um item. */
   itens: z.object({ total: z.number().int().nonnegative(), quantidade: z.string().nullable(), unidade: z.string().nullable() }),
   /** Categoria do primeiro item vinculado ao estoque; nula sem vínculo ou sem acesso ao Estoque. */

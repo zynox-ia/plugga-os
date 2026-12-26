@@ -34,6 +34,7 @@ import { ArmazenamentoDeDocumentos } from "../lead-documentos/armazenamento-de-d
 import { detectarTipo } from "../lead-documentos/deteccao-de-tipo";
 import { nomeSeguro } from "../lead-documentos/lead-documentos.rules";
 import { montarQuadro, paraDetalhe } from "./compras.mapeamento";
+import { situacaoFinanceira } from "./pagamento-da-compra";
 import { aceitaComprovante, aceitaCotacao, papelEmCompras, podeExecutar, podeVerCompras, type PapelEmCompras } from "./compras.rules";
 import { PrismaComprasRepository, type ArquivoGuardado } from "./prisma-compras.repository";
 
@@ -75,7 +76,11 @@ export class ComprasService {
   async obter(id: string, principal: AuthPrincipal): Promise<PedidoDeCompra> {
     const { papel, cadastros } = this.leitor(principal);
     const { linha, clientes, contaAPagar } = await this.repositorio.detalhe(id);
-    return pedidoDeCompraSchema.parse({ ...paraDetalhe(linha, clientes, papel, this.agora(), cadastros), contaAPagar });
+    const detalhe = paraDetalhe(linha, clientes, papel, this.agora(), cadastros);
+    const dados = contaAPagar && !contaAPagar.cancelado && !linha.canceladoEm && podeExecutar(papel, "registrar_pagamento")
+      ? await this.repositorio.dadosDoPagamento(linha) : {};
+    const situacao = situacaoFinanceira(linha, contaAPagar, detalhe.acoesPermitidas, "opcoesPagamento" in dados && Boolean(dados.opcoesPagamento?.contas.length));
+    return pedidoDeCompraSchema.parse({ ...detalhe, ...situacao, ...dados, contaAPagar, pagamento: situacao.pagamentoPendente ? null : detalhe.pagamento });
   }
 
   async opcoes(principal: AuthPrincipal): Promise<OpcoesDeCompraResposta> {
@@ -112,8 +117,9 @@ export class ComprasService {
   async executarAcao(id: string, acao: AcaoDoPedido, principal: AuthPrincipal): Promise<PedidoDeCompra> {
     const papel = this.exigirLeitura(principal);
     if (!podeExecutar(papel, acao.acao)) throw new AcessoNegado("Esta ação não está entre as suas no processo de compras.");
-    await this.repositorio.executarAcao(id, acao, principal, this.agora());
-    return this.obter(id, principal);
+    const pagamento = await this.repositorio.executarAcao(id, acao, principal, this.agora());
+    const pedido = await this.obter(id, principal);
+    return pagamento === "reconhecimento" ? { ...pedido, pagamentoJaRegistrado: true } : pedido;
   }
 
   async registrarCotacao(id: string, dados: RegistrarCotacao, arquivo: ArquivoRecebido | undefined, principal: AuthPrincipal): Promise<PedidoDeCompra> {
@@ -135,14 +141,17 @@ export class ComprasService {
     if (!podeExecutar(papel, "registrar_pagamento")) throw new AcessoNegado("O comprovante é de quem registra o pagamento.");
     if (!aceitaComprovante(await this.repositorio.estado(id))) throw new EstadoInvalido("O comprovante é enviado na etapa de pagamento, antes de registrá-lo.");
     const guardado = await this.guardar(id, "comprovantes", arquivo);
+    let enviado: string;
     try {
       // O comprovante anterior continua guardado: o repositório só o marca como substituído.
-      await this.repositorio.registrarComprovante(id, guardado, principal, this.agora());
+      enviado = await this.repositorio.registrarComprovante(id, guardado, principal, this.agora());
     } catch (erro) {
       await this.descartar(guardado.chave);
       throw erro;
     }
-    return this.obter(id, principal);
+    const atualizado = await this.obter(id, principal);
+    if (atualizado.comprovantePendente?.id !== enviado) throw new EstadoInvalido("O comprovante mudou. Atualize o pedido.");
+    return atualizado;
   }
 
   async atendimento(id: string, principal: AuthPrincipal): Promise<AtendimentoPeloEstoque> {

@@ -207,7 +207,11 @@ function VisaoGeral({ pedido, hoje, ocupado, aoPasso, conta }: {
           <Dado icone={CalendarDays} rotulo="Entrega desejada">{diaCurto(pedido.prazoEntregaDesejado)} {pedido.prazoEntregaDesejado.slice(0, 4)}</Dado>
           <Dado icone={User} rotulo="Pedido por">{pedido.solicitante.nome}</Dado>
           <Dado icone={MessageSquare} rotulo="Observação">{pedido.descricao || "Sem observação"}</Dado>
-          {pedido.pagamento ? <Dado icone={Wallet} rotulo="Pagamento">{rotulosDaFormaDePagamento[pedido.pagamento.forma]} · {dataEmManaus(pedido.pagamento.registrado.em)}</Dado> : null}
+          {pedido.pagamentoPendente && <Dado icone={Wallet} rotulo="Pagamento">Pendente no Financeiro</Dado>}
+          {pedido.pagoEm && <Dado icone={Wallet} rotulo="Pago em">{diaCurto(pedido.pagoEm)} {pedido.pagoEm.slice(0, 4)}</Dado>}
+          {pedido.debitoAutomatico && <Dado icone={Wallet} rotulo="Forma de pagamento">Débito automático</Dado>}
+          {pedido.semComprovanteFinanceiro && <Dado icone={Paperclip} rotulo="Comprovante">Pendente no Financeiro</Dado>}
+          {pedido.pagamento ? <Dado icone={Wallet} rotulo="Registrado em">{rotulosDaFormaDePagamento[pedido.pagamento.forma]} · {dataEmManaus(pedido.pagamento.registrado.em)}</Dado> : null}
           {comprovante ? <Dado icone={Paperclip} rotulo="Comprovante"><a href={urlDoArquivo(comprovante.url)} target="_blank" rel="noopener noreferrer">{comprovante.nome}</a></Dado> : null}
           {recebimento ? <Dado icone={CircleCheck} rotulo="Recebido em">{diaCurto(recebimento.recebidoEm)}{pedido.valorFaturado ? ` · nota de ${dinheiro(pedido.valorFaturado)}` : ""}</Dado> : null}
           {conta ? <Dado icone={ReceiptText} rotulo="Conta a pagar">{conta.href ? <Link href={conta.href}>{conta.codigo}</Link> : conta.codigo} · {conta.situacao}</Dado> : null}

@@ -200,7 +200,7 @@ function revisoes(etapas: LinhaDoDetalhe["etapas"]) {
 export function paraDetalhe(linha: LinhaDoDetalhe, clientes: NomesDeClientes, papel: PapelEmCompras, agora: Date, cadastros: CadastrosVisiveis = NENHUM_CADASTRO): PedidoDeCompra {
   const situacao = situacaoDoPedido(linha);
   const atual = linha.comprovantes[0];
-  const comprovante = atual ? arquivo(atual.arquivoNome, atual.arquivoTamanho, atual.arquivoTipo, urlDoComprovante(linha.id)) : null;
+  const comprovante = atual ? { id: atual.id, ...arquivo(atual.arquivoNome, atual.arquivoTamanho, atual.arquivoTipo, urlDoComprovante(linha.id)) } : null;
   const pagamento = linha.formaPagamento && linha.pagamentoRegistradoEm
     ? {
         forma: linha.formaPagamento,
@@ -209,6 +209,7 @@ export function paraDetalhe(linha: LinhaDoDetalhe, clientes: NomesDeClientes, pa
         registrado: registro(linha.pagamentoRegistradoPor, linha.pagamentoRegistradoEm)!,
       }
     : null;
+  const liberacao = linha.baixaConfirmadaEm && linha.etapas.find((item) => item.etapa === "pagamento" && item.saiuEm);
   const analise = linha.etapas.find((item) => item.etapa === "pedido_gerado" && item.saiuEm);
   const estado = { etapa: linha.etapa, canceladoEm: linha.canceladoEm };
   return {
@@ -231,7 +232,7 @@ export function paraDetalhe(linha: LinhaDoDetalhe, clientes: NomesDeClientes, pa
     cotacoes: linha.cotacoes.map((item) => cotacao(linha.id, item, linha.cotacaoSelecionadaId, cadastros)),
     cotacaoSelecionadaId: linha.cotacaoSelecionadaId,
     pagamento,
-    comprovantePendente: pagamento ? null : comprovante,
+    comprovantePendente: linha.etapa === "pagamento" ? comprovante : null,
     passagens: linha.etapas.map((item) => passagem(item, agora)),
     marcos: {
       criado: { por: pessoa(linha.criadoPor), em: linha.createdAt.toISOString() },
@@ -239,6 +240,7 @@ export function paraDetalhe(linha: LinhaDoDetalhe, clientes: NomesDeClientes, pa
       estoqueDecidido: registro(linha.estoqueDecididoPor, linha.estoqueDecididoEm),
       cotacaoSelecionada: registro(linha.selecionouCotacao, linha.cotacaoSelecionadaEm),
       aprovado: registro(linha.aprovou, linha.aprovadoEm),
+      retiradaLiberada: liberacao ? registro(liberacao.saiuPor, liberacao.saiuEm) : null,
       revisoes: revisoes(linha.etapas),
       recebimentoConfirmado: linha.concluidoEm
         ? { ...registro(linha.recebimentoConfirmadoPor, linha.concluidoEm)!, recebidoEm: diaEmManaus(linha.recebidoEm ?? linha.concluidoEm) }

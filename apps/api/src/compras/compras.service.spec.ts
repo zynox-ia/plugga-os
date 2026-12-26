@@ -35,7 +35,22 @@ function montar() {
   return { servico, repositorio, armazenamento };
 }
 
+const dadosDaBaixa = { contaCorrenteId: "banco", pagoEm: "2026-11-23", comprovanteId: "arquivo", valorEsperado: "110.00", anexoFinanceiroEsperado: null };
+
 describe("acesso por papel", () => {
+  it("não libera pagamento, reconhecimento ou comprovante sem operação em Contas a pagar", async () => {
+    const { servico, repositorio } = montar();
+    for (const pessoa of [
+      principal({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.receber"] }] }),
+      principal({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "leitura", telas: ["financeiro.pagar"] }] }),
+    ]) {
+      await expect(servico.executarAcao(ID, { acao: "registrar_pagamento", ...dadosDaBaixa, forma: "pix" }, pessoa)).rejects.toBeInstanceOf(AcessoNegado);
+      await expect(servico.executarAcao(ID, { acao: "seguir_para_retirada" }, pessoa)).rejects.toBeInstanceOf(AcessoNegado);
+      await expect(servico.registrarComprovante(ID, { buffer: PDF, nomeOriginal: "pix.pdf" }, pessoa)).rejects.toBeInstanceOf(AcessoNegado);
+    }
+    expect(repositorio.executarAcao).not.toHaveBeenCalled();
+  });
+
   it("quem opera Compras cria; o Financeiro e a tela de Fornecedores não", async () => {
     const { servico } = montar();
     const pedido = {} as never;
@@ -49,8 +64,8 @@ describe("acesso por papel", () => {
     await expect(servico.executarAcao(ID, { acao: "aprovar" }, compras)).rejects.toBeInstanceOf(AcessoNegado);
     await expect(servico.executarAcao(ID, { acao: "aprovar" }, financeiroMembro)).rejects.toBeInstanceOf(AcessoNegado);
     await expect(servico.executarAcao(ID, { acao: "revisar", motivo: "x" }, financeiroGerente)).resolves.toBeDefined();
-    await expect(servico.executarAcao(ID, { acao: "registrar_pagamento", forma: "pix" }, compras)).rejects.toBeInstanceOf(AcessoNegado);
-    await expect(servico.executarAcao(ID, { acao: "registrar_pagamento", forma: "pix" }, financeiroMembro)).resolves.toBeDefined();
+    await expect(servico.executarAcao(ID, { acao: "registrar_pagamento", ...dadosDaBaixa, forma: "pix" }, compras)).rejects.toBeInstanceOf(AcessoNegado);
+    await expect(servico.executarAcao(ID, { acao: "registrar_pagamento", ...dadosDaBaixa, forma: "pix" }, financeiroMembro)).resolves.toBeDefined();
     expect(repositorio.executarAcao).toHaveBeenCalledTimes(2);
   });
 
@@ -115,10 +130,21 @@ describe("anexos", () => {
     expect(armazenamento.excluir).toHaveBeenCalledWith(armazenamento.enviar.mock.calls[0]![0]);
   });
 
+  it("não adota o comprovante que outra sessão enviou depois do nosso", async () => {
+    const { servico, armazenamento, repositorio } = montar();
+    repositorio.estado.mockResolvedValue({ etapa: "pagamento", canceladoEm: null, companyId: "plugga" });
+    repositorio.registrarComprovante.mockResolvedValue("primeiro");
+    vi.mocked(servico.obter).mockResolvedValue({ comprovantePendente: { id: "segundo" } } as never);
+    await expect(servico.registrarComprovante(ID, { buffer: PDF, nomeOriginal: "pix.pdf" }, financeiroMembro)).rejects.toThrow(/comprovante mudou/);
+    expect(armazenamento.excluir).not.toHaveBeenCalled();
+  });
+
   it("o comprovante é de quem paga, e trocar o comprovante não apaga nada do armazenamento", async () => {
     const { servico, armazenamento, repositorio } = montar();
     repositorio.estado.mockResolvedValue({ etapa: "pagamento", canceladoEm: null, companyId: "plugga" });
     await expect(servico.registrarComprovante(ID, { buffer: PDF, nomeOriginal: "pix.pdf" }, compras)).rejects.toBeInstanceOf(AcessoNegado);
+    repositorio.registrarComprovante.mockResolvedValue(ID);
+    vi.mocked(servico.obter).mockResolvedValue({ comprovantePendente: { id: ID } } as never);
     await servico.registrarComprovante(ID, { buffer: PDF, nomeOriginal: "pix.pdf" }, financeiroMembro);
     await servico.registrarComprovante(ID, { buffer: PDF, nomeOriginal: "pix-corrigido.pdf" }, financeiroMembro);
     expect(armazenamento.enviar).toHaveBeenCalledTimes(2);

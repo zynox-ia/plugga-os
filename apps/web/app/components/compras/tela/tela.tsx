@@ -144,6 +144,7 @@ export function TelaDeCompras({ filtros, colunas, listas, opcoes, ficha: fichaDo
       if (c?.podeRegistrarCotacao) itens.push(item("Adicionar cotação", Banknote, () => void abrirJanela(p.id, "cotacao")));
       if (pode("aprovar")) itens.push(item("Aprovar compra", Check, () => void abrirJanela(p.id, "aprovar")));
       if (pode("revisar")) itens.push(item("Devolver para cotação", Undo2, () => void abrirJanela(p.id, "devolver")));
+      if (pode("seguir_para_retirada")) itens.push(item("Seguir para Retirada", CreditCard, () => void abrirJanela(p.id, "pagamento")));
       if (pode("registrar_pagamento")) itens.push(item("Registrar pagamento", CreditCard, () => void abrirJanela(p.id, "pagamento")));
       if (pode("confirmar_recebimento")) itens.push(item("Confirmar retirada", MapPin, () => void abrirJanela(p.id, "retirada")));
       if (c?.podeEditar && !pode("aprovar") && !pode("revisar")) itens.push(

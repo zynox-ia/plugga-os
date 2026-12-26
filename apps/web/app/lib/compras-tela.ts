@@ -149,7 +149,7 @@ export function acaoDoCartao(p: Pick<PedidoDeCompraResumo, "etapa" | "situacao" 
       if (c.cotacoes.length > 0) return { rotulo: "Comparar cotações", janela: "comparar" };
       return c.podeRegistrarCotacao ? { rotulo: "Adicionar cotação", janela: "cotacao" } : null;
     case "aprovacao_compra": return pode("aprovar") ? { rotulo: "Aprovar compra", janela: "aprovar" } : null;
-    case "pagamento": return pode("registrar_pagamento") ? { rotulo: "Registrar pagamento", janela: "pagamento" } : null;
+    case "pagamento": return pode("seguir_para_retirada") ? { rotulo: "Seguir para Retirada", janela: "pagamento" } : pode("registrar_pagamento") ? { rotulo: "Registrar pagamento", janela: "pagamento" } : null;
     case "retirada": return pode("confirmar_recebimento") ? { rotulo: "Confirmar retirada", janela: "retirada" } : null;
     default: return null;
   }
@@ -196,7 +196,7 @@ const EXTENSO = ["Nenhum", "Um", "Dois", "Três", "Quatro", "Cinco", "Seis", "Se
  * O cartão "Próximo passo" da ficha (Figma 01F). O botão só aparece para quem pode agir
  * (`acoesPermitidas`); quem não pode lê de quem é a vez.
  */
-export function proximoPasso(p: Pick<PedidoDeCompra, "etapa" | "situacao" | "origemAtendimento" | "cotacoes" | "cotacaoSelecionadaId" | "acoesPermitidas" | "podeRegistrarCotacao">): ProximoPasso | null {
+export function proximoPasso(p: Pick<PedidoDeCompra, "etapa" | "situacao" | "origemAtendimento" | "cotacoes" | "cotacaoSelecionadaId" | "acoesPermitidas" | "podeRegistrarCotacao" | "opcoesPagamento" | "pagamentoPendente" | "contaAPagar">): ProximoPasso | null {
   if (p.situacao !== "em_andamento") return null;
   const pode = (a: NomeDaAcaoDoPedido) => p.acoesPermitidas.includes(a);
   const passo = (titulo: string, texto: string, acao: ProximoPasso["acao"], deQuem: string): ProximoPasso =>
@@ -232,9 +232,13 @@ export function proximoPasso(p: Pick<PedidoDeCompra, "etapa" | "situacao" | "ori
       return passo("Aprovar a compra", "Confira a cotação escolhida antes de aprovar.",
         pode("aprovar") ? { rotulo: "Aprovar compra", passo: "aprovar" } : null, "É a vez da gerência do Financeiro.");
     case "pagamento":
-      return passo("Registrar o pagamento", "A compra foi aprovada.",
-        pode("registrar_pagamento") ? { rotulo: "Registrar pagamento", passo: "pagamento" } : null, "É a vez do Financeiro.");
+      if (pode("seguir_para_retirada")) return passo("Pagamento confirmado", "A conta já foi paga no Financeiro.", { rotulo: "Seguir para Retirada", passo: "pagamento" }, "");
+      if (p.opcoesPagamento?.contas.length === 0) return { titulo: "Registrar o pagamento", texto: "Não há conta corrente ativa para esta empresa.", acao: null };
+      if (!pode("registrar_pagamento") && (p.contaAPagar === null || p.contaAPagar?.cancelado || p.contaAPagar?.etapa === "aberta")) return { titulo: "Pagamento pendente", texto: "Confira a conta do pedido no Financeiro.", acao: null };
+      if (!pode("registrar_pagamento")) return { titulo: "Pagamento", texto: "É a vez do Financeiro.", acao: null };
+      return { titulo: "Registrar o pagamento", texto: "A compra foi aprovada.", acao: { rotulo: "Registrar pagamento", passo: "pagamento" } };
     case "retirada": {
+      if (p.pagamentoPendente && !pode("confirmar_recebimento")) return { titulo: "Pagamento pendente", texto: "Regularize a conta no Financeiro antes da retirada.", acao: null };
       const doEstoque = p.origemAtendimento === "estoque";
       return passo(doEstoque ? "Separar do estoque" : "Confirmar a retirada",
         doEstoque ? "O material sai do estoque e vai para o destino." : "Confirme quando o material chegar ou for retirado.",

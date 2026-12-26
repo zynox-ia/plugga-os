@@ -1,3 +1,4 @@
+import { limparContas, pagarPedidoDoEstoque } from "./pagamento-do-pedido.js";
 import { randomBytes, randomUUID } from "node:crypto";
 
 import {
@@ -231,9 +232,10 @@ describe.skipIf(!HABILITADO)("estoque: saldo, movimentações e reservas no Post
     const fornecedor = await prisma.fornecedor.create({ data: { nome: `${marca} fornecedor`, categoria: "servico" } });
     try {
       const cotacao = await compras.registrarCotacao(pedido, { fornecedorId: fornecedor.id, valor: "200.00" }, { chave: `${marca}/c`, nome: "c.pdf", tamanho: 1, tipo: "application/pdf" }, principal);
-      for (const acao of [{ acao: "selecionar_cotacao", cotacaoId: cotacao }, { acao: "enviar_para_aprovacao" }, { acao: "aprovar" }, { acao: "registrar_pagamento", forma: "pix" }]) {
+      for (const acao of [{ acao: "selecionar_cotacao", cotacaoId: cotacao }, { acao: "enviar_para_aprovacao" }, { acao: "aprovar" }]) {
         await compras.executarAcao(pedido, acaoDoPedidoSchema.parse(acao), principal, AGORA);
       }
+      await pagarPedidoDoEstoque(pedido, AGORA);
       await naSessao(() => compras.executarAcao(pedido, acaoDoPedidoSchema.parse({
         acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "200.00", entradaNoEstoque: [{ itemDoPedidoId: itemDoPedido, quantidade: "10", custoUnitario: "20.00" }],
       }), principal, AGORA));
@@ -244,6 +246,7 @@ describe.skipIf(!HABILITADO)("estoque: saldo, movimentações e reservas no Post
       await prisma.$transaction(async (tx) => {
         await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
         await tx.pedidoDeCompra.updateMany({ where: { id: pedido }, data: { cotacaoSelecionadaId: null } });
+        await limparContas(tx, [pedido]);
         await tx.cotacaoDeCompra.deleteMany({ where: { pedidoId: pedido } });
         await tx.fornecedor.delete({ where: { id: fornecedor.id } });
       });
@@ -264,9 +267,10 @@ describe.skipIf(!HABILITADO)("estoque: saldo, movimentações e reservas no Post
     const dadosDoRecebimento = { acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "200.00" };
     try {
       const cotacao = await compras.registrarCotacao(pedido, { fornecedorId: fornecedor.id, valor: "200.00" }, { chave: `${marca}/p`, nome: "p.pdf", tamanho: 1, tipo: "application/pdf" }, principal);
-      for (const acao of [{ acao: "selecionar_cotacao", cotacaoId: cotacao }, { acao: "enviar_para_aprovacao" }, { acao: "aprovar" }, { acao: "registrar_pagamento", forma: "pix" }]) {
+      for (const acao of [{ acao: "selecionar_cotacao", cotacaoId: cotacao }, { acao: "enviar_para_aprovacao" }, { acao: "aprovar" }]) {
         await naSessao(() => compras.executarAcao(pedido, acaoDoPedidoSchema.parse(acao), principal, AGORA));
       }
+      await pagarPedidoDoEstoque(pedido, AGORA);
       // Recebimento: pedir a entrada no estoque é recusado com a regra, e nada muda (a ação roda numa transação).
       await expect(naSessao(() => compras.executarAcao(pedido, acaoDoPedidoSchema.parse({
         ...dadosDoRecebimento, entradaNoEstoque: [{ itemDoPedidoId: itemDoPedido, quantidade: "10", custoUnitario: "20.00" }],
@@ -294,6 +298,7 @@ describe.skipIf(!HABILITADO)("estoque: saldo, movimentações e reservas no Post
       await prisma.$transaction(async (tx) => {
         await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
         await tx.pedidoDeCompra.updateMany({ where: { id: pedido }, data: { cotacaoSelecionadaId: null } });
+        await limparContas(tx, [pedido]);
         await tx.cotacaoDeCompra.deleteMany({ where: { pedidoId: pedido } });
         await tx.fornecedor.delete({ where: { id: fornecedor.id } });
       });
@@ -881,7 +886,8 @@ describe.skipIf(!HABILITADO)("estoque: operador só com a tela de Estoque, no lo
         await agir(pedido, { acao: "iniciar_analise" });
         await agir(pedido, { acao: "decidir_estoque", origem: "aquisicao" });
         const cotacao = await como("compras", () => compras.registrarCotacao(pedido, { fornecedorId: fornecedor.id, valor: "40.00" }, { chave: `${marca}/c`, nome: "c.pdf", tamanho: 1, tipo: "application/pdf" }, principal("compras")));
-        for (const acao of [{ acao: "selecionar_cotacao", cotacaoId: cotacao }, { acao: "enviar_para_aprovacao" }, { acao: "aprovar" }, { acao: "registrar_pagamento", forma: "pix" }]) await agir(pedido, acao);
+        for (const acao of [{ acao: "selecionar_cotacao", cotacaoId: cotacao }, { acao: "enviar_para_aprovacao" }, { acao: "aprovar" }]) await agir(pedido, acao);
+        await pagarPedidoDoEstoque(pedido, AGORA);
         await root.itemDePedido.updateMany({ where: { pedidoId: pedido }, data: { unidade: "cx" } });
         const linha = (await linhaDe(pedido))[0]!;
         await expect(agir(pedido, { acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "40.00", entradaNoEstoque: [{ itemDoPedidoId: linha.id, quantidade: "4", custoUnitario: "10.00" }] }))
@@ -892,6 +898,7 @@ describe.skipIf(!HABILITADO)("estoque: operador só com a tela de Estoque, no lo
         await root.$transaction(async (t) => {
           await t.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
           await t.pedidoDeCompra.updateMany({ where: { id: pedido }, data: { cotacaoSelecionadaId: null } });
+          await limparContas(t, [pedido]);
           await t.cotacaoDeCompra.deleteMany({ where: { pedidoId: pedido } });
           await t.fornecedor.delete({ where: { id: fornecedor.id } });
         });

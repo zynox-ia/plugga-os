@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 import { acaoDoPedidoSchema, criarPedidoDeCompraSchema, editarPedidoDeCompraSchema } from "@plugga/shared";
 import { Prisma } from "@prisma/client";
@@ -11,6 +11,8 @@ import { PrismaComprasRepository } from "../src/compras/prisma-compras.repositor
 import { MovimentosDeEstoque } from "../src/estoque/movimentos-de-estoque.js";
 import { EstadoInvalido, RequisicaoInvalida } from "../src/common/errors/dominio.js";
 import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
+import { limparContas, prepararConta } from "./pagamento-do-pedido.js";
+import { contextoBanco } from "../src/prisma/contexto-banco.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
 
 /**
@@ -30,6 +32,7 @@ describe.skipIf(!HABILITADO)("compras: pedido de compra no Postgres", () => {
   const movimentos = new MovimentosDeEstoque(new AuditAppender());
   const repositorio = new PrismaComprasRepository(prisma, new AuditAppender(), movimentos);
   const marca = `comp-${randomUUID().slice(0, 8)}`;
+  const sessionHash = randomBytes(32).toString("hex");
   let principal: AuthPrincipal;
   let fornecedorId: string;
   let obraPlugga: string;
@@ -38,7 +41,7 @@ describe.skipIf(!HABILITADO)("compras: pedido de compra no Postgres", () => {
     empresa: "plugga", titulo: `${marca} pedido`, destino: "interno",
     itens: [{ descricao: "Cabo", quantidade: "10" }], prazoEntregaDesejado: "2026-12-10", ...dados,
   }), principal, AGORA);
-  const acao = (id: string, dados: unknown, quando = AGORA) => repositorio.executarAcao(id, acaoDoPedidoSchema.parse(dados), principal, quando);
+  const acao = (id: string, dados: unknown, quando = AGORA) => contextoBanco.run({ sessionHash, agentHash: undefined }, () => repositorio.executarAcao(id, acaoDoPedidoSchema.parse(dados), principal, quando));
   const cotar = (id: string, valor = "100.00", prazoEntregaDias: number | null = null) => repositorio.registrarCotacao(
     id, { fornecedorId, valor, valorFrete: "10.00", prazoEntregaDias }, { chave: `${marca}/${randomUUID()}`, nome: "orcamento.pdf", tamanho: 10, tipo: "application/pdf" }, principal,
   );
@@ -49,6 +52,8 @@ describe.skipIf(!HABILITADO)("compras: pedido de compra no Postgres", () => {
     const admin = await prisma.role.upsert({ where: { key: "admin" }, create: { key: "admin", name: "Admin" }, update: {} });
     for (const id of ["plugga", "waze"]) await prisma.company.upsert({ where: { id }, create: { id, name: id }, update: {} });
     const pessoa = await prisma.user.create({ data: { email: `${marca}@teste.local`, name: `${marca} Pessoa`, platformRoles: { create: { roleId: admin.id } } } });
+    const validade = new Date(Date.now() + 600_000);
+    await prisma.session.create({ data: { userId: pessoa.id, tokenHash: sessionHash, expiresAt: validade, absoluteExpiresAt: validade } });
     principal = { id: pessoa.id, kind: "user", acesso: { plataforma: "admin", departamentos: [] } };
     fornecedorId = (await prisma.fornecedor.create({ data: { nome: `${marca} fornecedor`, categoria: "servico" } })).id;
     obraPlugga = (await prisma.obra.create({ data: { nome: `${marca} obra`, companyId: "plugga" } })).id;
@@ -60,11 +65,12 @@ describe.skipIf(!HABILITADO)("compras: pedido de compra no Postgres", () => {
     // Evidência não sai em cascata (ON DELETE RESTRICT): o teardown, como dono
     // do banco, apaga comprovantes e cotações antes dos pedidos.
     await prisma.pedidoDeCompra.updateMany({ where: { id: { in: ids } }, data: { cotacaoSelecionadaId: null } });
-    await prisma.comprovanteDePagamento.deleteMany({ where: { pedidoId: { in: ids } } });
+    await prisma.session.deleteMany({ where: { tokenHash: sessionHash } });
     await prisma.cotacaoDeCompra.deleteMany({ where: { pedidoId: { in: ids } } });
     // Movimentação de estoque é só de inserção (trigger): desligada só nesta sessão do dono.
     await prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+      await limparContas(tx, ids);
       await tx.movimentacaoDeEstoque.deleteMany({ where: { item: { nome: { startsWith: marca } } } });
       await tx.reservaDeEstoque.deleteMany({ where: { pedidoId: { in: ids } } });
       await tx.pedidoDeCompra.deleteMany({ where: { id: { in: ids } } });
@@ -101,7 +107,9 @@ describe.skipIf(!HABILITADO)("compras: pedido de compra no Postgres", () => {
     await acao(id, { acao: "selecionar_cotacao", cotacaoId: cotacao });
     await acao(id, { acao: "enviar_para_aprovacao" });
     await acao(id, { acao: "aprovar" });
-    await acao(id, { acao: "registrar_pagamento", forma: "boleto" });
+    const banco = await prepararConta(prisma, id);
+    const comprovanteId = await repositorio.registrarComprovante(id, { nome: "c.pdf", chave: randomUUID(), tamanho: 10, tipo: "application/pdf" }, principal, AGORA);
+    await acao(id, { acao: "registrar_pagamento", forma: "boleto", valorEsperado: "110.00", contaCorrenteId: banco.id, pagoEm: "2026-11-23", comprovanteId, anexoFinanceiroEsperado: null });
     await acao(id, { acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "110.00" });
 
     const final = await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id } });
@@ -215,6 +223,7 @@ describe.skipIf(!HABILITADO)("compras: pedido de compra no Postgres", () => {
     await acao(id, { acao: "selecionar_cotacao", cotacaoId: await cotar(id) });
     await acao(id, { acao: "enviar_para_aprovacao" });
     await acao(id, { acao: "aprovar" });
+    const banco = await prepararConta(prisma, id);
     const comprovante = (nome: string) => ({ chave: `${marca}/${randomUUID()}`, nome, tamanho: 10, tipo: "application/pdf" });
     await repositorio.registrarComprovante(id, comprovante("primeiro.pdf"), principal, AGORA);
     const depois = new Date(AGORA.getTime() + 60_000);
@@ -229,7 +238,7 @@ describe.skipIf(!HABILITADO)("compras: pedido de compra no Postgres", () => {
     await expect(prisma.comprovanteDePagamento.update({ where: { id: lista[0]!.id }, data: { arquivoNome: "outro.pdf" } })).rejects.toThrow();
     await expect(prisma.comprovanteDePagamento.update({ where: { id: lista[0]!.id }, data: { substituidoEm: null, substituidoPorId: null } })).rejects.toThrow();
 
-    await acao(id, { acao: "registrar_pagamento", forma: "pix" });
+    await acao(id, { acao: "registrar_pagamento", forma: "pix", valorEsperado: "110.00", contaCorrenteId: banco.id, pagoEm: "2026-11-23", comprovanteId: lista[1]!.id, anexoFinanceiroEsperado: null });
     await expect(repositorio.registrarComprovante(id, comprovante("tarde.pdf"), principal, depois)).rejects.toBeInstanceOf(EstadoInvalido);
 
     // Nem o dono do banco apaga o pedido levando a evidência junto, nem apaga quem enviou o comprovante.

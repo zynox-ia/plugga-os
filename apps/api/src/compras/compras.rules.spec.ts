@@ -46,6 +46,8 @@ function recusa(estado: EstadoDoPedido, acao: AcaoDoPedido) {
   return resultado.recusa;
 }
 
+const dadosDaBaixa = { contaCorrenteId: "banco", pagoEm: "2026-11-23", comprovanteId: "arquivo", valorEsperado: "110.00", anexoFinanceiroEsperado: null };
+
 describe("caminho da aquisição externa", () => {
   it("percorre as sete etapas, abrindo e fechando uma passagem por vez", () => {
     expect(passagemInicial(AGORA)).toMatchObject({ etapa: "pedido_gerado", prazoDiasUteis: 2 });
@@ -71,7 +73,7 @@ describe("caminho da aquisição externa", () => {
     const pagamento = aplicar(pedido("aprovacao_compra"), { acao: "aprovar" });
     expect(pagamento.abrirPassagem).toMatchObject({ etapa: "pagamento", prazoDiasUteis: 2 });
 
-    const retirada = aplicar(pedido("pagamento", { cotacoes: cotadas, cotacaoSelecionadaId: COTACAO_A }), { acao: "registrar_pagamento", forma: "pix" });
+    const retirada = aplicar(pedido("pagamento", { cotacoes: cotadas, cotacaoSelecionadaId: COTACAO_A }), { acao: "registrar_pagamento", ...dadosDaBaixa, forma: "pix" });
     expect(retirada.alteracoes).toMatchObject({ etapa: "retirada", formaPagamento: "pix" });
     // O fornecedor declarou 12 dias úteis, mais que os 5 da régua.
     expect(retirada.abrirPassagem?.prazoDiasUteis).toBe(12);
@@ -164,7 +166,7 @@ describe("transições fora de ordem", () => {
   const casos: [EtapaDeCompra, AcaoDoPedido][] = [
     ["pedido_gerado", { acao: "decidir_estoque", origem: "estoque" }],
     ["analise_estoque", { acao: "aprovar" }],
-    ["cotacoes", { acao: "registrar_pagamento", forma: "boleto" }],
+    ["cotacoes", { acao: "registrar_pagamento", ...dadosDaBaixa, forma: "boleto" }],
     ["aprovacao_compra", { acao: "selecionar_cotacao", cotacaoId: COTACAO_A }],
     ["pagamento", { acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "1.00" }],
     ["retirada", { acao: "iniciar_analise" }],
@@ -197,6 +199,11 @@ describe("acesso", () => {
   const financeiroMembro: Acesso = { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro" }] };
   const financeiroGerente: Acesso = { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "gerente" }] };
   const admin: Acesso = { plataforma: "admin", departamentos: [] };
+
+  it("um membro só com Contas a receber não pode pagar em Compras", () => {
+    const papel = papelEmCompras({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.receber"] }] });
+    expect(acoesPermitidas(pedido("pagamento"), papel)).not.toContain("registrar_pagamento");
+  });
 
   it("quem opera Compras faz o fluxo, menos aprovar e pagar", () => {
     const papel = papelEmCompras(compras);
@@ -255,7 +262,7 @@ describe("autoria", () => {
   it("cada marco grava quem fez e quando", () => {
     expect(autoriaDaAcao({ acao: "decidir_estoque", origem: "estoque" }, PESSOA, AGORA)).toEqual({ estoqueDecididoEm: AGORA, estoqueDecididoPorId: PESSOA });
     expect(autoriaDaAcao({ acao: "aprovar" }, PESSOA, AGORA)).toEqual({ aprovadoEm: AGORA, aprovouId: PESSOA });
-    expect(autoriaDaAcao({ acao: "registrar_pagamento", forma: "pix", observacao: "à vista" }, PESSOA, AGORA))
+    expect(autoriaDaAcao({ acao: "registrar_pagamento", ...dadosDaBaixa, forma: "pix", observacao: "à vista" }, PESSOA, AGORA))
       .toEqual({ pagamentoRegistradoEm: AGORA, pagamentoRegistradoPorId: PESSOA, pagamentoObservacao: "à vista" });
     expect(autoriaDaAcao({ acao: "cancelar", motivo: "x" }, PESSOA, AGORA)).toEqual({ canceladoPorId: PESSOA });
   });

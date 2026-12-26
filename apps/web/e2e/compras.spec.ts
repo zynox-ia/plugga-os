@@ -17,6 +17,19 @@ test.describe.configure({ timeout: 120_000 });
 
 const PDF = { name: "cotacao-e2e.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n") };
 
+async function garantirBancos(page: Page, origin: string, empresa: "plugga" | "waze", minimo: number) {
+  const resposta = await page.request.get("/api/financeiro/opcoes");
+  expect(resposta.ok()).toBeTruthy();
+  const { contasCorrentes } = await resposta.json() as { contasCorrentes: { empresa: string; ativa: boolean }[] };
+  const quantidade = contasCorrentes.filter((c) => c.empresa === empresa && c.ativa).length;
+  for (let i = quantidade; i < minimo; i++) {
+    const criada = await page.request.post("/api/financeiro/contas-correntes", {
+      headers: { origin }, data: { empresa, nome: `Banco E2E ${i + 1} ${Date.now().toString(36)}`, saldoInicial: "0.00", saldoInicialEm: "2026-01-01" },
+    });
+    expect(criada.status(), await criada.text()).toBe(201);
+  }
+}
+
 function diaFuturo(dias: number): string {
   const d = new Date(Date.now() + dias * 86_400_000);
   return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`;
@@ -28,6 +41,7 @@ const passo = (page: Page) => ficha(page).getByRole("region", { name: "Próximo 
 
 test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ page, baseURL }) => {
   await bloquearTerceiros(page);
+  await garantirBancos(page, new URL(baseURL!).origin, "waze", 4);
   const sufixo = Date.now().toString(36);
   // A marca da execução: o globalTeardown apaga ao final o que este spec criou.
   const marca = marcaDaExecucao();
@@ -104,11 +118,24 @@ test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ p
   const pagamento = janela(page, "Registrar pagamento");
   await pagamento.getByRole("button", { name: "Registrar pagamento" }).click();
   await expect(pagamento.getByText("Escolha a forma de pagamento.")).toBeVisible();
+  await expect(pagamento.getByText("Escolha o banco.")).toBeVisible();
+  await expect(pagamento.getByText("Anexe o comprovante do pagamento.")).toBeVisible();
   await pagamento.getByRole("combobox", { name: /Forma de pagamento/ }).click();
   await page.getByRole("option", { name: "PIX" }).click();
+  const bancos = pagamento.getByRole("group", { name: "Banco", exact: true });
+  const outro = bancos.getByRole("button", { name: "Outro banco" });
+  const busca = page.getByRole("textbox", { name: "Buscar conta" });
+  await pagamento.locator("input[type=file]").setInputFiles({ ...PDF, name: "comprovante.pdf" });
+  await outro.click();
+  await busca.fill("inexistente-xyz");
+  await expect(page.getByText("Nenhuma conta encontrada.")).toBeVisible();
+  await busca.clear();
+  await busca.press("Enter");
+  await expect(outro).toHaveAttribute("aria-pressed", "true");
   await pagamento.getByRole("button", { name: "Registrar pagamento" }).click();
   await expect(ficha(page).getByText("Pagamento registrado.")).toBeVisible();
 
+  await expect(conta.locator("xpath=..")).toContainText("Paga");
   await passo(page).getByRole("button", { name: "Confirmar retirada" }).click();
   const retirada = janela(page, "Confirmar retirada");
   await expect(retirada.getByLabel("Valor da nota")).toHaveValue(/1\.890,50$/);
@@ -135,6 +162,7 @@ test("o gerente do Financeiro aprova e o membro do Financeiro paga", async ({ pa
   const marca = marcaDaExecucao();
   const json = async (r: Awaited<ReturnType<typeof page.request.post>>) => { expect(r.ok(), await r.text()).toBeTruthy(); return r.json(); };
 
+  await garantirBancos(page, origin, "plugga", 1);
   // Compras (admin) leva o pedido até Aprovação pela API.
   const fornecedor = await json(await page.request.post("/api/suprimentos/fornecedores", { data: { nome: `Fornecedor Fin ${marca} ${sufixo} (sintético)`, categoria: "material_eletrico" }, headers: { origin } }));
   const pedido = await json(await page.request.post("/api/suprimentos/compras/pedidos", { headers: { origin }, data: { empresa: "plugga", titulo: `Aprovação ${marca} ${sufixo} (sintético)`, destino: "interno", itens: [{ descricao: "Disjuntor de teste", quantidade: "3", unidade: "un" }], prazoEntregaDesejado: "2030-12-10" } }));
@@ -185,6 +213,9 @@ test("o gerente do Financeiro aprova e o membro do Financeiro paga", async ({ pa
   await doComprador.goto(`/suprimentos/compras?pedido=${pedido.id}`);
   await expect(passo(doComprador).getByText("É a vez do Financeiro.", { exact: false })).toBeVisible();
   await expect(ficha(doComprador).getByRole("button", { name: "Registrar pagamento" })).toHaveCount(0);
+  const detalhe = await doComprador.request.get(`/api/suprimentos/compras/pedidos/${pedido.id}`);
+  expect(detalhe.ok()).toBeTruthy();
+  expect(await detalhe.json()).not.toHaveProperty("opcoesPagamento");
   await comprador.close();
 
   const membro = await comoFinanceiro("financeiro.membro.e2e@plugga.local", "203.0.113.230");
@@ -193,6 +224,8 @@ test("o gerente do Financeiro aprova e o membro do Financeiro paga", async ({ pa
   const pagamento = janela(membro.pagina, "Registrar pagamento");
   await pagamento.getByRole("combobox", { name: /Forma de pagamento/ }).click();
   await membro.pagina.getByRole("option", { name: "PIX" }).click();
+  await pagamento.getByRole("group", { name: "Banco", exact: true }).getByRole("button").first().click();
+  await pagamento.locator("input[type=file]").setInputFiles({ ...PDF, name: "comprovante.pdf" });
   await pagamento.getByRole("button", { name: "Registrar pagamento" }).click();
   await expect(ficha(membro.pagina).getByText("Pagamento registrado.")).toBeVisible();
   // Confirmar o recebimento é de Compras: o membro do Financeiro não vê o botão.

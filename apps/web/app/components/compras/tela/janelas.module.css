@@ -60,6 +60,10 @@
 .destaque span { color: #596e6e; font-size: 12px; line-height: 14.4px; }
 .destaque .valor { flex: 0 0 auto; color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 28px; font-weight: 500; line-height: 34px; }
 
+.destaque.pagamento { padding: 16px; border-radius: 16px; }
+.pagamento .vencimento { display: flex; gap: 4px; }
+.pagamento strong, .pagamento span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .destaqueComIcone > i {
   display: grid;
   flex: 0 0 36px;
@@ -311,6 +315,9 @@
   .destinos { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .destinos button:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .destaque .valor { font-size: 22px; line-height: 27px; }
+  .destaque.pagamento { align-items: stretch; flex-direction: column; gap: 8px; }
+  button.registrar { flex: 1; }
+  .pagamento .valor { font-size: clamp(18px, 7vw, 28px); line-height: 34px; }
   .heroiValor strong { font-size: 30px; line-height: 36px; }
   .noComputador { display: none; }
   .soNoCelular { display: inline; }
