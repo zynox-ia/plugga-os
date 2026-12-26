@@ -169,6 +169,7 @@ export function JanelaCotacao({ opcoes, podeCadastrarFornecedor, aoFornecedorNov
   const [frete, setFrete] = useState("");
   const [prazo, setPrazo] = useState("");
   const [condicoes, setCondicoes] = useState("");
+  const [escopoConfirmado, setEscopoConfirmado] = useState<string | null>(null);
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [recusa, setRecusa] = useState<string | null>(null);
@@ -187,13 +188,16 @@ export function JanelaCotacao({ opcoes, podeCadastrarFornecedor, aoFornecedorNov
     if (!v || Number(v) <= 0) porCampo.valor = "Informe o valor, como 1.450,00.";
     if (frete.trim() && f === null) porCampo.valorFrete = "Informe o frete, como 120,00.";
     if (dias !== null && (dias < 1 || dias > 365)) porCampo.prazoEntregaDias = "De 1 a 365 dias úteis.";
+    if (pedido.escopoCompra && escopoConfirmado !== pedido.escopoCompra) {
+      porCampo.escopoCompra = "Confirme que a cotação inclui só o restante a comprar.";
+    }
     const problema = arquivo ? problemaDoArquivo(arquivo) : "Anexe a cotação.";
     if (problema) porCampo.arquivo = problema.charAt(0).toUpperCase() + problema.slice(1);
     setErros(porCampo);
     if (Object.keys(porCampo).length) return;
     const form = new FormData();
     form.set("fornecedorId", fornecedor);
-    if (pedido.escopoCompra) form.set("escopoCompra", pedido.escopoCompra);
+    if (escopoConfirmado) form.set("escopoCompra", escopoConfirmado);
     form.set("valor", v!);
     if (f) form.set("valorFrete", f);
     if (dias !== null) form.set("prazoEntregaDias", String(dias));
@@ -227,7 +231,19 @@ export function JanelaCotacao({ opcoes, podeCadastrarFornecedor, aoFornecedorNov
       <CampoDeTexto id="cotacao-prazo" rotulo="Prazo de entrega" icone={Clock} inputMode="numeric" autoComplete="off" placeholder="Dias úteis" value={prazo} erro={erros.prazoEntregaDias} onChange={(e) => setPrazo(e.target.value.replace(/\D/g, "").slice(0, 3))} />
       <CampoDeTexto id="cotacao-condicoes" rotulo="Condição de pagamento" icone={CreditCard} maxLength={500} autoComplete="off" placeholder="À vista no PIX" value={condicoes} erro={erros.condicoesPagamento} onChange={(e) => setCondicoes(e.target.value)} />
     </div>
-    {pedido.escopoCompra && <label className={estilos.entradaOpcao}><input type="checkbox" required />Confirmo que a cotação inclui só o restante a comprar.</label>}
+    {pedido.escopoCompra && <div className={estilos.confirmacaoCotacao}>
+      <label className={estilos.entradaOpcao}>
+        <input className={estilos.caixaSelecao} type="checkbox" required disabled={enviando}
+          checked={escopoConfirmado === pedido.escopoCompra} aria-invalid={erros.escopoCompra ? true : undefined}
+          aria-describedby={erros.escopoCompra ? "erro-escopo-compra" : undefined}
+          onChange={(ev) => {
+            setEscopoConfirmado(ev.target.checked ? pedido.escopoCompra ?? null : null);
+            setErros((atuais) => semErro(atuais, "escopoCompra"));
+          }} />
+        Confirmo que a cotação inclui só o restante a comprar.
+      </label>
+      {erros.escopoCompra && <span className={m.erro} id="erro-escopo-compra" role="alert">{erros.escopoCompra}</span>}
+    </div>}
     <AreaDeArquivo arquivo={arquivo} aoEscolher={setArquivo} titulo="Arraste a cotação ou clique para escolher" tituloNoCelular="Arraste ou escolha a cotação"
       apoio="Obrigatório · PDF, JPG ou PNG até 25 MB" aceita={tiposDeArquivoDeCompra.join(",")} rotulo="Arquivo da cotação" erro={erros.arquivo} desabilitado={enviando} />
   </ModalPadrao>
@@ -558,7 +574,7 @@ export function JanelaRetirada(p: JanelaDoPedido) {
           return <li key={i.id}>
             <div className={estilos.chegouTopo}>
               <label>
-                <input type="checkbox" checked={i.chegou > 0} onChange={(ev) => mudar(ev.target.checked ? quantidadePt(i.saldo) : "0")} />
+                <input className={estilos.caixaSelecao} type="checkbox" disabled={envio.enviando} checked={i.chegou > 0} onChange={(ev) => mudar(ev.target.checked ? quantidadePt(i.saldo) : "0")} />
                 <span title={i.descricao}>{fonte && <strong>{fonte} · </strong>}{i.descricao}</span>
               </label>
               <div className={estilos.quantidadeDoItem} data-falta={i.falta !== 0}>
@@ -577,11 +593,11 @@ export function JanelaRetirada(p: JanelaDoPedido) {
             {i.recebido > 0 && <small>Já recebido {quantidadePt(i.recebido)} de {quantidadeLegivel(i.quantidade, unidade)}</small>}
             {erros[i.id] && <span className={m.erro} role="alert">{erros[i.id]}</span>}
             {vinculado && i.disponivel > 0 && i.chegou > 0 && <label className={estilos.entradaOpcao}>
-              <input type="checkbox" checked={!!i.usar} onChange={(ev) => { setAproveitar({ ...aproveitar, [i.id]: ev.target.checked }); setDigitadas(semErro(digitadas, i.id)); }} />
+              <input className={estilos.caixaSelecao} type="checkbox" disabled={envio.enviando} checked={!!i.usar} onChange={(ev) => { setAproveitar({ ...aproveitar, [i.id]: ev.target.checked }); setDigitadas(semErro(digitadas, i.id)); }} />
               Aproveitar {quantidadePt(Math.min(i.disponivel, i.chegou))} {unidade} da entrada manual
             </label>}
             {vinculado && e && !reposicao && <label className={estilos.entradaOpcao}>
-              <input type="checkbox" checked={e.marcado} aria-label={`Dar entrada no estoque de ${i.descricao}`} onChange={(ev) => mudarEntrada(i.id, { marcado: ev.target.checked })} />
+              <input className={estilos.caixaSelecao} type="checkbox" disabled={envio.enviando} checked={e.marcado} aria-label={`Dar entrada no estoque de ${i.descricao}`} onChange={(ev) => mudarEntrada(i.id, { marcado: ev.target.checked })} />
               Dar entrada no estoque
             </label>}
             {vinculado && e?.marcado ? <div className={estilos.camposDaEntrada}>

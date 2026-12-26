@@ -397,9 +397,18 @@ test("misto separa 180 m, compra 120 m e recebe pelas duas origens", async ({ pa
   await cotacao.getByLabel("Prazo de entrega").fill("4");
   await cotacao.locator("input[type=file]").setInputFiles(PDF);
 
-
   await expect(cotacao.getByText("120 m", { exact: true })).toBeVisible();
-  await cotacao.getByRole("checkbox", { name: /Confirmo que a cotação/ }).check();
+  const confirmar = cotacao.getByRole("checkbox", { name: /Confirmo que a cotação/ });
+  await cotacao.getByRole("button", { name: "Registrar cotação" }).click();
+  await expect(confirmar).toHaveAttribute("aria-invalid", "true");
+  await expect(cotacao.getByRole("alert")).toHaveText("Confirme que a cotação inclui só o restante a comprar.");
+  await confirmar.check();
+  await expect(confirmar).toHaveCSS("outline-style", "none");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(confirmar).toBeFocused();
+  await expect(confirmar).toHaveCSS("outline-style", "solid");
+  await expect(confirmar).not.toHaveAttribute("aria-invalid", "true");
   await cotacao.getByRole("button", { name: "Registrar cotação" }).click();
   await expect(ficha(page).getByText("Cotação registrada.")).toBeVisible();
 
@@ -407,7 +416,6 @@ test("misto separa 180 m, compra 120 m e recebe pelas duas origens", async ({ pa
   await ficha(page).getByRole("button", { name: "Escolher", exact: true }).click();
   await expect(ficha(page).getByText("Escolhida", { exact: true })).toBeVisible();
   await ficha(page).getByRole("tab", { name: "Visão geral" }).click();
-
 
   await passo(page).getByRole("button", { name: "Enviar para aprovação" }).click();
   await expect(ficha(page).getByText("Pedido enviado para aprovação.")).toBeVisible();
@@ -427,6 +435,10 @@ test("misto separa 180 m, compra 120 m e recebe pelas duas origens", async ({ pa
   const retirada = janela(page, "Confirmar retirada");
   await expect(retirada.getByLabel(/Quantidade recebida de .*Estoque/)).toHaveValue("180");
   await expect(retirada.getByLabel(/Quantidade recebida de .*Fornecedor/)).toHaveValue("120");
+  const darEntrada = retirada.getByRole("checkbox", { name: /Dar entrada no estoque/ });
+  await expect(darEntrada).toBeChecked();
+  await expect(darEntrada).toHaveCSS("width", "16px");
+  await expect(darEntrada).toHaveCSS("height", "16px");
   await retirada.getByLabel("Custo unitário").fill("3");
   await retirada.getByRole("button", { name: "Confirmar retirada" }).click();
   await expect(ficha(page).getByRole("region", { name: "Pedido concluído" })).toBeVisible();
