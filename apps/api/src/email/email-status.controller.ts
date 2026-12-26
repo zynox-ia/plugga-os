@@ -21,7 +21,8 @@ export class EmailStatusController {
   @Get("status")
   status(): EmailStatus {
     const provider = this.config.get<EmailStatus["provider"]>("EMAIL_PROVIDER", "noop");
-    const configured = provider === "brevo" && Boolean(this.config.get<string>("BREVO_API_KEY"));
+    const variavelDaChave = { noop: null, brevo: "BREVO_API_KEY", resend: "RESEND_API_KEY" }[provider];
+    const configured = Boolean(variavelDaChave && this.config.get<string>(variavelDaChave));
 
     return emailStatusSchema.parse({ provider, configured });
   }

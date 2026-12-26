@@ -30,6 +30,9 @@ export const eventNames = {
   // Brevo conectado, trocado ou desconectado pela tela. Quem e quando; nunca a chave.
   emailBrevoConectado: "email.brevo.connected",
   emailBrevoDesconectado: "email.brevo.disconnected",
+  // Resend conectado, trocado ou desconectado pela tela. Quem e quando; nunca a chave.
+  emailResendConectado: "email.resend.connected",
+  emailResendDesconectado: "email.resend.disconnected",
   // Consulta de CNPJ e CEP ligada ou desligada pela plataforma.
   integracaoCadastroAtivada: "integracao.cadastro.activated",
   integracaoCadastroDesativada: "integracao.cadastro.deactivated",
@@ -310,6 +313,8 @@ export const eventosLegados: readonly string[] = [
   "llm.chave.apagada",
   "email.brevo.connected",
   "email.brevo.disconnected",
+  "email.resend.connected",
+  "email.resend.disconnected",
   "integracao.cadastro.activated",
   "integracao.cadastro.deactivated",
   "integracao.telegram.connected",
