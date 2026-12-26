@@ -29,6 +29,16 @@ function diaFuturo(dias: number): string {
   return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`;
 }
 
+/** O pagamento sai de um banco: garante uma conta corrente ativa da Waze, a empresa dos pedidos daqui. */
+async function garantirBanco(page: Page, origin: string) {
+  const resposta = await page.request.get("/api/financeiro/opcoes");
+  expect(resposta.ok(), await resposta.text()).toBe(true);
+  const { contasCorrentes } = (await resposta.json()) as { contasCorrentes: { empresa: string; ativa: boolean }[] };
+  if (contasCorrentes.some((c) => c.empresa === "waze" && c.ativa)) return;
+  const criada = await page.request.post("/api/financeiro/contas-correntes", { headers: { origin }, data: { empresa: "waze", nome: `Banco E2E ${Date.now().toString(36)}`, saldoInicial: "0.00", saldoInicialEm: "2026-01-01" } });
+  expect(criada.status(), await criada.text()).toBe(201);
+}
+
 /** Novo pedido da Waze, destino interno, com um item vinculado ao item de estoque `nome`; a ficha do pedido fica aberta. */
 async function criarPedidoVinculado(page: Page, sufixo: string, nome: string, quantidade: string) {
   await page.goto("/suprimentos/compras");
@@ -56,11 +66,11 @@ test("item novo recebe entrada, é reservado por um pedido e baixado no recebime
   // 1. Novo item: a Empresa é obrigatória.
   await page.goto("/suprimentos/estoque");
   await page.getByRole("button", { name: "Novo item" }).click();
-  const novo = page.getByRole("dialog", { name: "Novo item de estoque" });
+  const novo = page.getByRole("dialog", { name: "Novo item" });
   await novo.getByRole("button", { name: "Cadastrar item" }).click();
-  await expect(novo.getByText("Erro: escolha a empresa do item (Plugga ou Waze Energia).")).toBeVisible();
+  await expect(novo.getByText("Escolha a empresa do item.")).toBeVisible();
   await novo.getByRole("radio", { name: "Waze Energia" }).click();
-  await novo.getByLabel("Descrição").fill(nome);
+  await novo.getByLabel("Nome do item").fill(nome);
   await novo.getByRole("combobox", { name: /Categoria/ }).click();
   await page.getByRole("option", { name: "Material elétrico" }).click();
   await novo.getByLabel("Código").fill(`E2E-${sufixo}`);
@@ -73,13 +83,13 @@ test("item novo recebe entrada, é reservado por um pedido e baixado no recebime
 
   // 2. Entrada pela ficha, com quantidade digitada em pt-BR.
   await ficha(page).getByRole("button", { name: "Movimentar", exact: true }).click();
-  const mov = page.getByRole("dialog", { name: "Registrar movimentação" });
-  await expect(mov.getByRole("combobox", { name: /Item/ })).toContainText(nome);
-  await mov.getByLabel(/Quantidade/).fill("1.050");
-  await mov.getByLabel(/Custo unitário/).fill("9,50");
-  await expect(mov.getByText("Disponível depois")).toBeVisible();
-  await mov.getByLabel(/Quantidade/).fill("50");
-  await mov.getByRole("button", { name: "Registrar", exact: true }).click();
+  const mov = page.getByRole("dialog", { name: "Movimentar" });
+  await expect(mov.getByText(nome)).toBeVisible();
+  await mov.getByLabel("Quantidade").fill("1.050");
+  await mov.getByLabel("Custo por un").fill("9,50");
+  await mov.getByLabel("Quantidade").fill("50");
+  await expect(mov.getByText("A entrada vale R$ 475 e atualiza o custo médio.")).toBeVisible();
+  await mov.getByRole("button", { name: "Registrar entrada" }).click();
   await expect(page.getByRole("status").filter({ hasText: `Entrada registrada: ${nome}.` })).toBeVisible();
   await expect(ficha(page).locator("strong", { hasText: /^50 un$/ }).first()).toBeVisible();
 
@@ -123,34 +133,29 @@ test("item novo recebe entrada, é reservado por um pedido e baixado no recebime
   await expect(ficha(page).getByText(/Nenhuma reserva/)).toBeVisible();
 });
 
-test("Registrar movimentação: a empresa filtra o item e trocar a empresa limpa o item; data impossível ou futura é bloqueada", async ({ page }) => {
+test("Movimentar: trocar o item limpa a prévia; data impossível ou futura é bloqueada", async ({ page }) => {
   await bloquearTerceiros(page);
   await page.goto("/suprimentos/estoque");
   await page.getByRole("button", { name: "Movimentar", exact: true }).first().click();
-  const mov = page.getByRole("dialog", { name: "Registrar movimentação" });
-  await expect(mov.getByRole("combobox", { name: /Item/ })).toBeDisabled();
-
-  await mov.getByRole("combobox", { name: /Empresa/ }).click();
-  await page.getByRole("option", { name: "Waze Energia" }).click();
-  await mov.getByRole("combobox", { name: /Item/ }).click();
-  const opcoes = page.getByRole("listbox", { name: "Item" }).getByRole("option");
-  const total = await opcoes.count();
-  test.skip(total === 0, "sem itens da Waze no banco local");
+  const mov = page.getByRole("dialog", { name: "Movimentar" });
+  const opcoes = mov.getByRole("list", { name: "Itens" }).getByRole("button");
+  test.skip(await opcoes.count() === 0, "sem itens no banco local");
   await opcoes.first().click();
-  await expect(mov.getByText("Disponível depois")).toBeVisible();
+  await expect(mov.getByText("Depois", { exact: true })).toBeVisible();
+  await mov.getByRole("button", { name: "Trocar" }).click();
+  await expect(mov.getByRole("searchbox", { name: "Item" })).toBeVisible();
+  await expect(mov.getByText("Depois", { exact: true })).toBeHidden();
+  await opcoes.first().click();
 
-  await mov.getByRole("combobox", { name: /Empresa/ }).click();
-  await page.getByRole("option", { name: "Plugga" }).click();
-  await expect(mov.getByRole("combobox", { name: /Item/ })).toContainText("Selecione o item");
-  await expect(mov.getByText("Disponível depois")).toBeHidden();
-
-  const data = mov.getByRole("textbox", { name: /Data/ });
+  await mov.getByRole("radio", { name: "Saída" }).check();
+  const data = mov.getByRole("textbox", { name: "Saiu em" });
   await data.fill("31/02/2026");
-  await data.blur();
-  await expect(mov.locator(".ui-field-error").first()).toBeVisible();
+  await mov.getByRole("button", { name: "Registrar saída" }).click();
+  await expect(mov.getByText("Informe a data (dd/mm/aaaa).")).toBeVisible();
   const amanha = new Date(Date.now() + 2 * 86_400_000);
   await data.fill(`${String(amanha.getUTCDate()).padStart(2, "0")}/${String(amanha.getUTCMonth() + 1).padStart(2, "0")}/${amanha.getUTCFullYear()}`);
-  await data.blur();
+  await mov.getByRole("button", { name: "Registrar saída" }).click();
+  await expect(mov.getByText("A data não pode ser futura.")).toBeVisible();
   await expect(data).toHaveAttribute("aria-invalid", "true");
 });
 
@@ -158,6 +163,7 @@ test("aquisição de item vinculado dá entrada no estoque no recebimento", asyn
   test.slow(); // as 7 etapas da aquisição
   await bloquearTerceiros(page);
   const origem = { origin: new URL(baseURL!).origin };
+  await garantirBanco(page, origem.origin);
   const sufixo = Date.now().toString(36).toUpperCase();
   const nome = `Disjuntor ${marcaDaExecucao()} ${sufixo} (sintético)`;
   const item = await page.request.post("/api/suprimentos/estoque/itens", { headers: origem, data: { empresa: "waze", codigo: `E2E-${sufixo}`, nome, categoria: "material_eletrico", unidade: "un", estoqueMinimo: "0" } });
@@ -192,6 +198,8 @@ test("aquisição de item vinculado dá entrada no estoque no recebimento", asyn
   const pagamento = janela(page, "Registrar pagamento");
   await pagamento.getByRole("combobox", { name: /Forma de pagamento/ }).click();
   await page.getByRole("option", { name: "PIX" }).click();
+  await pagamento.getByRole("group", { name: "Banco", exact: true }).getByRole("button").first().click();
+  await pagamento.locator("input[type=file]").setInputFiles({ ...PDF, name: "comprovante.pdf" });
   await pagamento.getByRole("button", { name: "Registrar pagamento" }).click();
   await expect(pedidoAberto(page).getByText("Pagamento registrado.")).toBeVisible(DEPOIS_DA_ACAO);
 
@@ -259,4 +267,43 @@ test("detalhes do item: \"Ver todas\" alcança o histórico com mais de 30 dias"
   await movimentacoes.getByRole("button", { name: "Ver todas" }).click();
   await expect(movimentacoes.getByRole("listitem")).toHaveCount(6);
   await expect(movimentacoes.getByRole("listitem").last()).toContainText("+7 un");
+});
+
+test("devolução de projeto volta sem custo digitado; \"Item ativo\" inativa ao salvar", async ({ page, baseURL }) => {
+  await bloquearTerceiros(page);
+  const origem = { origin: new URL(baseURL!).origin };
+  const sufixo = Date.now().toString(36).toUpperCase();
+  const nome = `Parafuso ${marcaDaExecucao()} ${sufixo} (sintético)`;
+  const item = await page.request.post("/api/suprimentos/estoque/itens", { headers: origem, data: { empresa: "waze", codigo: `E2E-${sufixo}`, nome, categoria: "material_eletrico", unidade: "un", estoqueMinimo: "0", saldoInicial: "10", custoUnitario: "2.00" } });
+  expect(item.status(), await item.text()).toBe(201);
+  const { id: itemId } = (await item.json()) as { id: string };
+  const { obras } = (await (await page.request.get("/api/suprimentos/estoque/opcoes")).json()) as { obras: { id: string; nome: string; empresa: string }[] };
+  const obra = obras.find((o) => o.empresa === "waze");
+  // Só devolve o projeto que recebeu o item: antes, uma saída de 4 para ele.
+  if (obra) {
+    const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Manaus" }).format(new Date());
+    const saida = await page.request.post("/api/suprimentos/estoque/movimentacoes", { headers: origem, data: { tipo: "saida", itemId, quantidade: "4", data: hoje, destino: { tipo: "obra", obraId: obra.id } } });
+    expect(saida.status(), await saida.text()).toBe(201);
+  }
+
+  await page.goto(`/suprimentos/estoque?item=${itemId}`);
+  if (obra) {
+    await ficha(page).getByRole("button", { name: "Movimentar", exact: true }).click();
+    const mov = page.getByRole("dialog", { name: "Movimentar" });
+    await mov.getByRole("radio", { name: "Devolução" }).check();
+    await mov.getByRole("combobox", { name: "Projeto que devolveu" }).click();
+    await page.getByRole("option", { name: obra.nome, exact: true }).first().click();
+    await mov.getByLabel("Quantidade").fill("3");
+    await expect(mov.getByText("Volta pelo custo médio, R$ 2 por un.")).toBeVisible();
+    await mov.getByRole("button", { name: "Registrar devolução" }).click();
+    await expect(page.getByRole("status").filter({ hasText: `Devolução registrada: ${nome}.` })).toBeVisible(DEPOIS_DA_ACAO);
+    await expect(ficha(page).getByRole("region", { name: "Saldo do item" })).toContainText("9 un");
+  }
+
+  await ficha(page).getByRole("button", { name: "Editar item" }).click();
+  const editar = page.getByRole("dialog", { name: "Editar item" });
+  await editar.getByRole("switch", { name: "Item ativo" }).uncheck();
+  await editar.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Item atualizado." })).toBeVisible(DEPOIS_DA_ACAO);
+  await expect(ficha(page).getByRole("region", { name: "Saldo do item" })).toContainText("Inativo");
 });

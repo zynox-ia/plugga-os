@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import type { ItemDeEstoqueNaLista } from "@plugga/shared";
 
-import { corpoDoPedidoDeReposicao, juntarHistorico, ordenarItens, pedidosDeReposicao, valorEstimado, ORDEM_DO_ESTOQUE, paraRepor, prateleira, quandoMoveu, resumoDoEstoque, textoDoMinimo } from "../app/lib/estoque-tela.ts";
+import { barraDaPrevia, corpoDoPedidoDeReposicao, juntarHistorico, ordenarItens, pedidosDeReposicao, valorEstimado, ORDEM_DO_ESTOQUE, paraRepor, prateleira, quandoMoveu, resumoDoEstoque, textoDoMinimo } from "../app/lib/estoque-tela.ts";
 
 const item = (nome: string, disponivel: number, minimo: number, extra: Partial<ItemDeEstoqueNaLista> = {}): ItemDeEstoqueNaLista => ({
   id: nome, empresa: "waze", codigo: nome, nome, categoria: "kit_solar", unidade: "un", estoqueMinimo: String(minimo), ativo: true, ultimaMovimentacaoEm: null,
@@ -65,5 +65,12 @@ describe("estoque: pedir compra", () => {
 describe("estoque: histórico do item", () => {
   it("junta a página mais antiga sem repetir o dia da emenda", () => {
     assert.deepEqual(juntarHistorico([{ id: "c" }, { id: "b" }], [{ id: "b" }, { id: "a" }]).map((m) => m.id), ["c", "b", "a"]);
+  });
+});
+
+describe("estoque: prévia da movimentação", () => {
+  it("separa o que fica do que entra ou sai, com o mínimo na mesma escala", () => {
+    assert.deepEqual(barraDaPrevia(120, 160, 40), { fica: 75, diferenca: 25, sentido: "entra", minimo: 25 });
+    assert.deepEqual(barraDaPrevia(100, 80, 0), { fica: 80, diferenca: 20, sentido: "sai", minimo: null });
   });
 });

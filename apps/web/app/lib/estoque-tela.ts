@@ -121,3 +121,12 @@ export function juntarHistorico<M extends { id: string }>(atuais: readonly M[], 
   const vistas = new Set(atuais.map((m) => m.id));
   return [...atuais, ...novas.filter((m) => !vistas.has(m.id))];
 }
+
+// ---------------------------------------------------------------- movimentar (Figma 03H a 03K)
+
+/** As partes da barra "hoje → depois", em % : o que fica, a diferença (entrou ou saiu) e o traço do mínimo. */
+export function barraDaPrevia(hoje: number, depois: number, minimo: number): { fica: number; diferenca: number; sentido: "entra" | "sai"; minimo: number | null } {
+  const referencia = Math.max(minimo * 2, hoje, depois, 1);
+  const pct = (v: number) => Math.max(0, Math.min(100, (v / referencia) * 100));
+  return { fica: pct(Math.min(hoje, depois)), diferenca: pct(Math.abs(depois - hoje)), sentido: depois >= hoje ? "entra" : "sai", minimo: minimo > 0 ? pct(minimo) : null };
+}
