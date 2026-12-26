@@ -231,28 +231,36 @@ O ensaio local de permissões e concorrência usa o PostgreSQL isolado em 55433:
 O [ADR de 2FA](docs/adr/0001-autenticacao-em-duas-etapas-opcional.md) registra as
 decisões e a recuperação operacional da última conta protegida.
 
-### E-mail transacional (Brevo)
+### E-mail transacional (Resend ou Brevo)
+
+A cada envio vale a primeira opção disponível: **Resend conectado pela tela**,
+**Brevo conectado pela tela** (Configurações > Integrações, só desenvolvedor) e,
+por último, o `EMAIL_PROVIDER` do ambiente. A recusa do provedor escolhido é
+erro: o e-mail não é reenviado pelo outro. A chave fica cifrada no cofre e não
+volta a ser exibida; desconectar o Resend volta ao que havia antes.
 
 | `EMAIL_PROVIDER` | Comportamento |
 |---|---|
 | `noop` (default) | Loga e **não envia** (sem token/link no log) |
 | `brevo` | API Brevo na **conta do cliente** (staging/prod); exige `BREVO_API_KEY` |
+| `resend` | API Resend na **conta do cliente** (staging/prod); exige `RESEND_API_KEY` |
 
 Local recomendado: `EMAIL_PROVIDER=noop` (já no `.env.example`). O adaptador
 Mailpit foi removido em 10/08/2026.
-Testar o envio de verdade localmente exige `EMAIL_PROVIDER=brevo` com uma
-chave real, o que manda e-mail de verdade — não use para teste de rotina.
+Testar o envio de verdade localmente exige `EMAIL_PROVIDER=brevo` ou `resend`
+com uma chave real, o que manda e-mail de verdade — não use para teste de rotina.
 
-**Staging/prod (VPS do cliente):** `EMAIL_PROVIDER=brevo` + `BREVO_API_KEY` só em
-secret/env — nunca no git. Templates de convite/reset são versionados no OS
-(não no editor de templates do Brevo).
+**Staging/prod (VPS do cliente):** conexão pela tela, ou `EMAIL_PROVIDER` com a
+chave do provedor só em secret/env — nunca no git. No Resend, uma chave "Sending
+access" basta. Templates de convite/reset são versionados no OS (não no editor de
+templates do provedor).
 
 Checklist de entregabilidade no DNS do cliente (não é código do OS; ADR-0010):
 
-- [ ] SPF inclui o Brevo no domínio remetente
-- [ ] DKIM do Brevo publicado no DNS
+- [ ] SPF do provedor no domínio remetente (no Resend, os registros que o painel indica)
+- [ ] DKIM do provedor publicado no DNS
 - [ ] DMARC presente (ao menos `p=none` para monitorar)
-- [ ] Remetente/domínio autenticado no painel Brevo do cliente
+- [ ] Remetente/domínio autenticado (verificado) no painel do provedor do cliente
 - [ ] E-mail de teste com `spf=pass` / `dkim=pass` no cabeçalho
 
 ### Cutover auth (staging/prod)
