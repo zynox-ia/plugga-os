@@ -365,3 +365,73 @@ test("reposição por Compras e Estoque, com custo por entrega e nova compra sem
   await pedir.getByRole("button", { name: "Criar pedido" }).click();
   expect(await (await doEstoque).json()).toMatchObject({ destino: { tipo: "estoque" }, itens: [{ itemDeEstoque: { id: item.id } }] });
 });
+
+test("misto separa 180 m, compra 120 m e recebe pelas duas origens", async ({ page, baseURL }) => {
+  await bloquearTerceiros(page);
+  const origin = new URL(baseURL!).origin;
+  const headers = { origin };
+  await garantirBancos(page, origin, "waze", 1);
+  const sufixo = Date.now().toString(36);
+  const marca = marcaDaExecucao();
+  const nome = `Cabo solar ${marca} ${sufixo} (sintético)`;
+  const titulo = `Cabo solar 6 mm² ${marca} ${sufixo} (sintético)`;
+  const json = async (r: Awaited<ReturnType<typeof page.request.post>>) => { expect(r.ok(), await r.text()).toBeTruthy(); return r.json(); };
+  const item = await json(await page.request.post("/api/suprimentos/estoque/itens", { headers, data: { empresa: "waze", codigo: `E2E-${sufixo}`, nome, categoria: "material_eletrico", unidade: "m", saldoInicial: "180", custoUnitario: "2.00", estoqueMinimo: "10" } }));
+  const fornecedor = await json(await page.request.post("/api/suprimentos/fornecedores", { headers, data: { nome: `Fornecedor ${marca} ${sufixo} (sintético)`, categoria: "material_eletrico" } }));
+
+  const pedido = await json(await page.request.post("/api/suprimentos/compras/pedidos", { headers, data: {
+    empresa: "waze", titulo, destino: "interno", prazoEntregaDesejado: diaFuturo(20).split("/").reverse().join("-"),
+    itens: [{ descricao: "Cabo solar 6 mm²", quantidade: "300", itemDeEstoqueId: item.id }],
+  } }));
+  await page.goto(`/suprimentos/compras?pedido=${pedido.id}`);
+  await passo(page).getByRole("button", { name: "Conferir estoque" }).click();
+  const analise = janela(page, "Análise de estoque");
+  await expect(analise.getByRole("radio", { name: /Usar o estoque e comprar o resto/ })).toBeChecked();
+  await expect(analise.getByText("Separa 180 m e cota 120 m")).toBeVisible();
+  await analise.getByRole("button", { name: /para cotações/ }).click();
+  await passo(page).getByRole("button", { name: "Adicionar cotação" }).click();
+  const cotacao = janela(page, "Nova cotação");
+  await cotacao.getByRole("combobox", { name: /Fornecedor/ }).click();
+  await page.getByRole("option", { name: fornecedor.nome }).click();
+  await cotacao.getByLabel("Valor", { exact: true }).fill("360,00");
+  await cotacao.getByLabel("Prazo de entrega").fill("4");
+  await cotacao.locator("input[type=file]").setInputFiles(PDF);
+
+
+  await expect(cotacao.getByText("120 m", { exact: true })).toBeVisible();
+  await cotacao.getByRole("checkbox", { name: /Confirmo que a cotação/ }).check();
+  await cotacao.getByRole("button", { name: "Registrar cotação" }).click();
+  await expect(ficha(page).getByText("Cotação registrada.")).toBeVisible();
+
+  await ficha(page).getByRole("tab", { name: "Cotações", exact: true }).click();
+  await ficha(page).getByRole("button", { name: "Escolher", exact: true }).click();
+  await expect(ficha(page).getByText("Escolhida", { exact: true })).toBeVisible();
+  await ficha(page).getByRole("tab", { name: "Visão geral" }).click();
+
+
+  await passo(page).getByRole("button", { name: "Enviar para aprovação" }).click();
+  await expect(ficha(page).getByText("Pedido enviado para aprovação.")).toBeVisible();
+  await passo(page).getByRole("button", { name: "Aprovar compra" }).click();
+  await expect(janela(page, "Aprovar compra").getByText("120 m", { exact: true })).toBeVisible();
+  await janela(page, "Aprovar compra").getByRole("button", { name: "Aprovar compra" }).click();
+  await expect(ficha(page).getByText("Compra aprovada.")).toBeVisible();
+  await passo(page).getByRole("button", { name: "Registrar pagamento" }).click();
+  const pagamento = janela(page, "Registrar pagamento");
+  await pagamento.getByRole("combobox", { name: /Forma de pagamento/ }).click();
+  await page.getByRole("option", { name: "PIX" }).click();
+  await pagamento.getByRole("group", { name: "Banco", exact: true }).getByRole("button").first().click();
+  await pagamento.locator("input[type=file]").setInputFiles(PDF);
+  await pagamento.getByRole("button", { name: "Registrar pagamento" }).click();
+
+  await passo(page).getByRole("button", { name: "Confirmar retirada" }).click();
+  const retirada = janela(page, "Confirmar retirada");
+  await expect(retirada.getByLabel(/Quantidade recebida de .*Estoque/)).toHaveValue("180");
+  await expect(retirada.getByLabel(/Quantidade recebida de .*Fornecedor/)).toHaveValue("120");
+  await retirada.getByLabel("Custo unitário").fill("3");
+  await retirada.getByRole("button", { name: "Confirmar retirada" }).click();
+  await expect(ficha(page).getByRole("region", { name: "Pedido concluído" })).toBeVisible();
+  const detalhe = await json(await page.request.get(`/api/suprimentos/estoque/itens/${item.id}`));
+  expect(Number(detalhe.saldo.emEstoque)).toBe(120);
+  expect(Number(detalhe.saldo.reservado)).toBe(0);
+  expect(Number(detalhe.saldo.custoMedio)).toBe(3);
+});

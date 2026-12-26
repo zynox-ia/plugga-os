@@ -72,8 +72,20 @@ export function JanelaAnalise({ quemComprar, ...p }: JanelaDoPedido & { quemComp
     : opcaoDoEstoque(vinculados, cobertura.dados);
   const dados = typeof cobertura.dados === "object" ? cobertura.dados : null;
   const unico = dados && dados.itens.length === 1 && dados.itens[0]!.itemDeEstoque && dados.itens[0]!.motivo !== "unidade_diferente" ? dados.itens[0]! : null;
-  const [escolha, setEscolha] = useState<"estoque" | "aquisicao" | null>(quemComprar ? "aquisicao" : null);
-  const origem = escolha ?? (estoque.disponivel ? "estoque" : "aquisicao");
+  const misto = pedido.destino.tipo !== "estoque" && dados && !dados.atendeTudo && dados.itens.some((i) => Number(i.atende) > 0);
+  const [escolha, setEscolha] = useState<"estoque" | "aquisicao" | "misto" | null>(null);
+  const origem = escolha ?? (misto ? "misto" : estoque.disponivel && !quemComprar ? "estoque" : "aquisicao");
+  async function decidir() {
+    if (cobertura.dados === null) return;
+    const divisao = origem === "misto" ? dados?.itens.map((i) => ({
+      itemDoPedidoId: i.itemDoPedidoId, itemDeEstoqueId: i.itemDeEstoque?.id ?? null,
+      quantidade: i.quantidadePedida, reservar: i.atende,
+    })) : undefined;
+    if (!await envio.agir({ acao: "decidir_estoque", origem, divisao })) {
+      setEscolha(null);
+      cobertura.tentarDeNovo();
+    }
+  }
   const unidade = unico?.itemDeEstoque?.unidade ?? "un";
   const disponivel = Math.max(0, Number(unico?.disponivel ?? 0));
   const pedida = Number(unico?.quantidadePedida ?? 0);
@@ -81,12 +93,12 @@ export function JanelaAnalise({ quemComprar, ...p }: JanelaDoPedido & { quemComp
   const atendidos = dados ? dados.itens.filter((l) => l.motivo === null).length : 0;
 
   return <ModalPadrao titulo="Análise de estoque" subtitulo={subtituloDe(pedido)} icone={Box} aoFechar={p.aoFechar}
-    onSubmit={(e: FormEvent) => { e.preventDefault(); if (cobertura.dados !== null) void envio.agir({ acao: "decidir_estoque", origem }); }}
+    onSubmit={(e: FormEvent) => { e.preventDefault(); void decidir(); }}
     rodape={<><Cancelar /><button type="submit" className={m.primario} disabled={envio.enviando || cobertura.dados === null}>
       {origem === "estoque" ? <><Check size={16} {...ICONE} />Usar estoque</> : <><ArrowRight size={16} {...ICONE} /><span className={estilos.noComputador}>Continuar para cotações</span><span className={estilos.soNoCelular}>Ir para cotações</span></>}
     </button></>}>
     <Recusa texto={envio.erro} />
-    <div className={estilos.saldo} aria-busy={cobertura.dados === null}>
+    <div className={estilos.saldo} data-analise={!!unico} aria-busy={cobertura.dados === null}>
       {cobertura.dados === null ? <p>Consultando o estoque…</p>
         : cobertura.dados === "erro" ? <p role="alert">Não foi possível consultar o estoque agora. <button type="button" className={m.texto} onClick={cobertura.tentarDeNovo}>Tentar de novo</button></p>
           : unico ? <>
@@ -94,7 +106,9 @@ export function JanelaAnalise({ quemComprar, ...p }: JanelaDoPedido & { quemComp
               <div><span>No estoque</span><strong>{qtd(String(disponivel), unidade)}</strong></div>
               <div><span>Pedido</span><strong>{qtd(unico.quantidadePedida, unidade)}</strong></div>
             </div>
-            <div className={estilos.riscos} aria-hidden="true"><i style={{ width: `${parte * 100}%` }} /></div>
+            <div className={estilos.riscos} aria-hidden="true">
+              {Array.from({ length: 50 }, (_, i) => <i key={i} data-cobre={i < Math.round(parte * 50)} />)}
+            </div>
             <p className={estilos.saldoLegenda}>
               <span>Atende {Math.floor(parte * 100)}% do pedido</span>
               {disponivel < pedida ? <span data-tom="falta">Faltam {qtd(String(pedida - disponivel), unidade)}</span> : <span data-tom="ok">Dá para atender tudo</span>}
@@ -105,19 +119,27 @@ export function JanelaAnalise({ quemComprar, ...p }: JanelaDoPedido & { quemComp
             </div>
             <ul className={estilos.linhasDoSaldo}>
               {dados?.itens.map((l) => { const texto = textoDaLinha(l); return <li key={l.itemDoPedidoId} data-tom={tomDaLinha(l)}>
-                <span title={l.descricao}>{l.descricao}</span><span>{texto.atende}{texto.porque ? <small>{texto.porque}</small> : null}</span>
+                <span title={l.descricao}>{l.descricao}</span>
+                {origem === "misto" ? <span>Separa {qtd(l.atende, l.unidadePedida ?? "un")}<small>Cota {qtd(Number(l.quantidadePedida) - Number(l.atende), l.unidadePedida ?? "un")}</small></span>
+                  : <span>{texto.atende}{texto.porque ? <small>{texto.porque}</small> : null}</span>}
               </li>; })}
             </ul>
           </>}
     </div>
-    <fieldset className={estilos.opcoes} disabled={envio.enviando}>
+    <fieldset className={estilos.opcoes} data-analise disabled={envio.enviando}>
       <legend>O que fazer</legend>
-      <label className={estilos.opcao}>
+      {misto ? <label className={estilos.opcao}>
+        <input type="radio" name="origem" value="misto" checked={origem === "misto"} onChange={() => setEscolha("misto")} />
+        <i aria-hidden="true"><Box size={18} {...ICONE} /></i>
+        <span><strong><span className={estilos.noComputador}>Usar o estoque e comprar o resto</span><span className={estilos.soNoCelular}>Usar e comprar o resto</span></strong>
+          <small>{unico ? `Separa ${qtd(unico.atende, unidade)} e cota ${qtd(pedida - Number(unico.atende), unidade)}` : "Separa o disponível e cota só o que falta"}</small></span>
+        <span className={estilos.marcador} aria-hidden="true" />
+      </label> : <label className={estilos.opcao}>
         <input type="radio" name="origem" value="estoque" checked={origem === "estoque"} disabled={!estoque.disponivel} onChange={() => setEscolha("estoque")} />
         <i aria-hidden="true"><Box size={18} {...ICONE} /></i>
         <span><strong>Usar o estoque</strong><small>{estoque.texto}</small></span>
         <span className={estilos.marcador} aria-hidden="true" />
-      </label>
+      </label>}
       <label className={estilos.opcao}>
         <input type="radio" name="origem" value="aquisicao" checked={origem === "aquisicao"} onChange={() => setEscolha("aquisicao")} />
         <i aria-hidden="true"><Banknote size={18} {...ICONE} /></i>
@@ -126,6 +148,15 @@ export function JanelaAnalise({ quemComprar, ...p }: JanelaDoPedido & { quemComp
       </label>
     </fieldset>
   </ModalPadrao>;
+}
+
+export function RestanteDaCompra({ pedido }: { pedido: PedidoDeCompra }) {
+  if (!pedido.escopoCompra) return null;
+  return <div className={estilos.saldo}>
+    <strong>Comprar apenas o restante</strong>
+    <ul className={estilos.linhasDoSaldo}>{pedido.itens.filter((i) => Number(i.quantidadeComprar) > 0).map((i) =>
+      <li key={i.id}><span title={i.descricao}>{i.descricao}</span><span>{quantidadeLegivel(i.quantidadeComprar!, i.unidade)}</span></li>)}</ul>
+  </div>;
 }
 
 /* ---------- 01I · Nova cotação ---------- */
@@ -162,6 +193,7 @@ export function JanelaCotacao({ opcoes, podeCadastrarFornecedor, aoFornecedorNov
     if (Object.keys(porCampo).length) return;
     const form = new FormData();
     form.set("fornecedorId", fornecedor);
+    if (pedido.escopoCompra) form.set("escopoCompra", pedido.escopoCompra);
     form.set("valor", v!);
     if (f) form.set("valorFrete", f);
     if (dias !== null) form.set("prazoEntregaDias", String(dias));
@@ -178,6 +210,7 @@ export function JanelaCotacao({ opcoes, podeCadastrarFornecedor, aoFornecedorNov
     rodape={<><Cancelar /><button type="submit" className={m.primario} disabled={enviando}><Check size={16} {...ICONE} />
       {enviando ? "Enviando…" : <><span className={estilos.noComputador}>Registrar cotação</span><span className={estilos.soNoCelular}>Registrar</span></>}</button></>}>
     <Recusa texto={recusa} />
+    <RestanteDaCompra pedido={pedido} />
     <div className={estilos.destaque}>
       <div><strong>Total da cotação</strong><span>Valor com frete</span></div>
       <span className={estilos.valor} aria-live="polite">{valorEmReais(total.toFixed(2))}</span>
@@ -194,6 +227,7 @@ export function JanelaCotacao({ opcoes, podeCadastrarFornecedor, aoFornecedorNov
       <CampoDeTexto id="cotacao-prazo" rotulo="Prazo de entrega" icone={Clock} inputMode="numeric" autoComplete="off" placeholder="Dias úteis" value={prazo} erro={erros.prazoEntregaDias} onChange={(e) => setPrazo(e.target.value.replace(/\D/g, "").slice(0, 3))} />
       <CampoDeTexto id="cotacao-condicoes" rotulo="Condição de pagamento" icone={CreditCard} maxLength={500} autoComplete="off" placeholder="À vista no PIX" value={condicoes} erro={erros.condicoesPagamento} onChange={(e) => setCondicoes(e.target.value)} />
     </div>
+    {pedido.escopoCompra && <label className={estilos.entradaOpcao}><input type="checkbox" required />Confirmo que a cotação inclui só o restante a comprar.</label>}
     <AreaDeArquivo arquivo={arquivo} aoEscolher={setArquivo} titulo="Arraste a cotação ou clique para escolher" tituloNoCelular="Arraste ou escolha a cotação"
       apoio="Obrigatório · PDF, JPG ou PNG até 25 MB" aceita={tiposDeArquivoDeCompra.join(",")} rotulo="Arquivo da cotação" erro={erros.arquivo} desabilitado={enviando} />
   </ModalPadrao>
@@ -212,7 +246,7 @@ export function JanelaAprovar({ aoDevolver, ...p }: JanelaDoPedido & { aoDevolve
   const envio = useEnvio(p);
   const escolhida = pedido.cotacoes.find((c) => c.id === pedido.cotacaoSelecionadaId);
   const maior = Math.max(...pedido.cotacoes.map((c) => Number(c.valorTotal)), 1);
-  const comparacao = comparacaoComOrcado(pedido.valorOrcado, escolhida?.valorTotal ?? null);
+  const comparacao = pedido.escopoCompra ? null : comparacaoComOrcado(pedido.valorOrcado, escolhida?.valorTotal ?? null);
   const semDiferenca = comparacao && Number(pedido.valorOrcado) === Number(escolhida?.valorTotal);
   const prazo = prazoDaJanela(pedido, hojeEmManaus());
   const destino = pedido.destino.tipo === "obra" ? { rotulo: "Projeto", nome: pedido.destino.obra?.nome, Icone: FolderOpen }
@@ -240,6 +274,7 @@ export function JanelaAprovar({ aoDevolver, ...p }: JanelaDoPedido & { aoDevolve
         {comparacao && !semDiferenca ? <span>{comparacao.abaixo ? <ArrowDown size={14} {...ICONE} /> : <ArrowUp size={14} {...ICONE} />}{comparacao.diferenca} {comparacao.abaixo ? "abaixo" : "acima"} do orçado</span> : null}
       </div>
     </div> : <p className={`${m.aviso} ${m.avisoErro}`}><CircleAlert size={16} {...ICONE} />Este pedido está sem cotação escolhida.</p>}
+    <RestanteDaCompra pedido={pedido} />
     {pedido.cotacoes.length > 1 ? <div className={estilos.comparado}>
       <p className={estilos.secaoTitulo}>Comparado com</p>
       <ul>
@@ -374,11 +409,20 @@ const quantidadePt = (q: number) => (q / 1000).toLocaleString("pt-BR");
 function itensPendentes(pedido: PedidoDeCompra) {
   const totais = new Map<string, number>();
   for (const entrega of pedido.recebimentos ?? []) {
-    for (const l of entrega.linhas) totais.set(l.itemDoPedidoId, (totais.get(l.itemDoPedidoId) ?? 0) + milesimos(l.quantidade));
+    for (const l of entrega.linhas) {
+      const reserva = milesimos(l.daReserva ?? 0);
+      const chave = l.itemDoPedidoId;
+      totais.set(chave, (totais.get(chave) ?? 0) + milesimos(l.quantidade) - reserva);
+      totais.set(chave + "-reserva", (totais.get(chave + "-reserva") ?? 0) + reserva);
+    }
   }
-  return pedido.itens.map((i) => {
-    const recebido = totais.get(i.id) ?? 0;
-    return { ...i, recebido, saldo: milesimos(i.quantidade) - recebido };
+  return pedido.itens.flatMap((i) => {
+    const parcela = (reserva: boolean, quantidade: string) => {
+      const id = reserva ? i.id + "-reserva" : i.id;
+      const recebido = totais.get(id) ?? 0;
+      return { ...i, id, linha: i.id, reserva, quantidade, recebido, saldo: milesimos(quantidade) - recebido };
+    };
+    return [parcela(true, i.quantidadeReservada ?? "0"), parcela(false, i.quantidadeComprar ?? i.quantidade)];
   }).filter((i) => i.saldo > 0);
 }
 
@@ -418,7 +462,6 @@ export function JanelaRetirada(p: JanelaDoPedido) {
   const vinculados = doEstoque ? [] : itensComVinculo(pedido);
   const destino = reposicao ? "o estoque" : pedido.destino.obra?.nome ?? pedido.destino.cliente?.nome ?? "uso interno";
   const mudarEntrada = (id: string, parcial: Partial<EstadoDaEntrada[string]>) => setEntrada((e) => ({ ...e, [id]: { ...e[id]!, ...parcial } }));
-  const novaNota = !doEstoque && !notaId;
   const diferenca = envio.porCampo.confirmarDiferenca;
   function reverDiferenca() {
     setConfirmarDiferenca(false);
@@ -430,7 +473,7 @@ export function JanelaRetirada(p: JanelaDoPedido) {
     const texto = quantidades[i.id] ?? "";
     const numero = numeroDigitado(texto);
     const chegou = milesimos(numero ?? 0);
-    const estoque = i.itemDeEstoque?.id;
+    const estoque = i.reserva ? null : i.itemDeEstoque?.id;
     const disponivel = estoque ? manual.get(estoque) ?? 0 : 0;
     const usar = aproveitar[i.id] ? Math.min(chegou, disponivel) : 0;
     if (estoque) manual.set(estoque, disponivel - usar);
@@ -443,6 +486,8 @@ export function JanelaRetirada(p: JanelaDoPedido) {
     }
     return { ...i, texto, chegou, disponivel, usar, nova, falta: i.saldo - chegou, invalida: numero === null || chegou > i.saldo };
   });
+  const comFornecedor = !doEstoque && parcelas.some((i) => !i.reserva && i.chegou > 0);
+  const novaNota = comFornecedor && !notaId;
   const aviso = avisoDaFalta(parcelas.filter((i) => i.falta > 0));
 
   function salvar(evento: FormEvent) {
@@ -452,9 +497,16 @@ export function JanelaRetirada(p: JanelaDoPedido) {
     if (!recebidoEm) novos.recebidoEm = "Informe o dia do recebimento.";
     else if (recebidoEm > hoje) novos.recebidoEm = "O recebimento não pode ser numa data futura.";
     else if (recebidoEm < hojeEmManaus(new Date(pedido.createdAt))) novos.recebidoEm = "Não pode ser antes da abertura do pedido.";
-    const linhas = parcelas.filter((i) => i.chegou > 0).map((i) => ({
-      itemDoPedidoId: i.id, quantidade: String(i.chegou / 1000), ...(i.usar && { aproveitada: String(i.usar / 1000) }),
-    }));
+    const linhas = pedido.itens.flatMap(({ id }) => {
+      const compra = parcelas.find((i) => i.id === id);
+      const reserva = parcelas.find((i) => i.linha === id && i.reserva)?.chegou ?? 0;
+      const total = (compra?.chegou ?? 0) + reserva;
+      return total > 0 ? [{
+        itemDoPedidoId: id, quantidade: String(total / 1000),
+        ...(reserva && { daReserva: String(reserva / 1000) }),
+        ...(compra?.usar && { aproveitada: String(compra.usar / 1000) }),
+      }] : [];
+    });
     if (!linhas.length) novos.itens = "Selecione o que chegou.";
     for (const i of parcelas) {
       if (i.invalida) novos[i.id] = `Informe uma quantidade de 0 a ${quantidadePt(i.saldo)}.`;
@@ -473,7 +525,7 @@ export function JanelaRetirada(p: JanelaDoPedido) {
     if (Object.keys(novos).length) return;
     void envio.agir({
       acao: "confirmar_recebimento", operacaoId, versao: pedido.recebimentos?.length ?? 0, recebidoEm, linhas,
-      ...(novaNota ? { valorFaturado: v! } : notaId ? { notaId } : {}),
+      ...(novaNota ? { valorFaturado: v! } : comFornecedor && notaId ? { notaId } : {}),
       ...(diferenca && confirmarDiferenca && { confirmarDiferenca }),
       ...(noEstoque.entrada ? { entradaNoEstoque: noEstoque.entrada } : {}),
     }, novaNota ? arquivo ?? undefined : undefined);
@@ -495,7 +547,8 @@ export function JanelaRetirada(p: JanelaDoPedido) {
           const e = entradas[i.id];
           const unidade = i.unidade ?? "un";
           const seletor = unidade === "un" && i.saldo % 1000 === 0 && i.saldo <= 100000;
-          const rotulo = `Quantidade recebida de ${i.descricao}`;
+          const fonte = pedido.escopoCompra ? i.reserva ? "Estoque" : "Fornecedor" : null;
+          const rotulo = `Quantidade recebida de ${i.descricao}${fonte ? " · " + fonte : ""}`;
           function mudar(texto: string) {
             setQuantidades({ ...quantidades, [i.id]: texto });
             setDigitadas(semErro(digitadas, i.id));
@@ -506,7 +559,7 @@ export function JanelaRetirada(p: JanelaDoPedido) {
             <div className={estilos.chegouTopo}>
               <label>
                 <input type="checkbox" checked={i.chegou > 0} onChange={(ev) => mudar(ev.target.checked ? quantidadePt(i.saldo) : "0")} />
-                <span title={i.descricao}>{i.descricao}</span>
+                <span title={i.descricao}>{fonte && <strong>{fonte} · </strong>}{i.descricao}</span>
               </label>
               <div className={estilos.quantidadeDoItem} data-falta={i.falta !== 0}>
                 {seletor ? <>
@@ -547,7 +600,7 @@ export function JanelaRetirada(p: JanelaDoPedido) {
     </div>
     {erros.itens && <span className={m.erro} role="alert">{erros.itens}</span>}
     {aviso && <p className={estilos.pendencia} role="status"><CircleAlert size={16} {...ICONE} />{aviso}</p>}
-    {notas.length > 0 && <CampoDeSelecao id="nota-retirada" rotulo="Nota fiscal" icone={ReceiptText}
+    {comFornecedor && notas.length > 0 && <CampoDeSelecao id="nota-retirada" rotulo="Nota fiscal" icone={ReceiptText}
       valor={notaId || "nova"} desabilitado={envio.enviando}
       aoMudar={(id) => { setNotaId(id === "nova" ? "" : id); reverDiferenca(); setErros({}); }}
       opcoes={[{ value: "nova", label: "Nova nota" }, ...notas.map((n, i) => ({

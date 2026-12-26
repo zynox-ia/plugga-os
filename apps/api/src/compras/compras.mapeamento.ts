@@ -227,7 +227,13 @@ export function paraDetalhe(linha: LinhaDoDetalhe, clientes: NomesDeClientes, pa
     titulo: linha.titulo,
     descricao: linha.descricao,
     destino: destino(linha, clientes),
-    itens: linha.itens.map((item) => ({ id: item.id, descricao: item.descricao, quantidade: item.quantidade.toString(), unidade: item.unidade, itemDeEstoque: item.itemDeEstoque ? { id: item.itemDeEstoque.id, codigo: item.itemDeEstoque.codigo, nome: item.itemDeEstoque.nome, categoria: cadastros.estoque ? item.itemDeEstoque.categoria : null } : null })),
+    escopoCompra: escopoDaCompra(linha.itens),
+    itens: linha.itens.map((item) => ({
+      ...(item.quantidadeReservada != null && {
+        quantidadeReservada: item.quantidadeReservada.toString(),
+        quantidadeComprar: item.quantidade.sub(item.quantidadeReservada).toString(),
+      }),
+      id: item.id, descricao: item.descricao, quantidade: item.quantidade.toString(), unidade: item.unidade, itemDeEstoque: item.itemDeEstoque ? { id: item.itemDeEstoque.id, codigo: item.itemDeEstoque.codigo, nome: item.itemDeEstoque.nome, categoria: cadastros.estoque ? item.itemDeEstoque.categoria : null } : null })),
     prazoEntregaDesejado: diaEmManaus(linha.prazoEntregaDesejado),
     etapa: linha.etapa,
     situacao,
@@ -244,7 +250,7 @@ export function paraDetalhe(linha: LinhaDoDetalhe, clientes: NomesDeClientes, pa
     recebimentos: linha.recebimentos.map((r) => ({
       id: r.id, registrado: registro(r.registradoPor, r.registradoEm)!, recebidoEm: r.recebidoEm.toISOString().slice(0, 10),
       notaId: r.notaId, observacao: r.observacao, divergente: r.divergente,
-      linhas: r.linhas.map((l) => ({ itemDoPedidoId: l.itemDoPedidoId, quantidade: l.quantidade.toString(), entrada: l.entrada.toString(), aproveitada: l.aproveitada.toString() })),
+      linhas: r.linhas.map((l) => ({ itemDoPedidoId: l.itemDoPedidoId, quantidade: l.quantidade.toString(), daReserva: l.daReserva?.toString(), entrada: l.entrada.toString(), aproveitada: l.aproveitada.toString() })),
     })),
     notas: notas.map((n) => ({ id: n.id, valor: n.valor.toFixed(2), arquivo: n.arquivoNome && n.arquivoTamanho && n.arquivoTipo
       ? arquivo(n.arquivoNome, n.arquivoTamanho, n.arquivoTipo, `/suprimentos/compras/pedidos/${linha.id}/notas/${n.id}`) : null })),
@@ -290,4 +296,10 @@ export function montarQuadro(resumos: readonly PedidoDeCompraResumo[]): QuadroDe
       };
     }),
   };
+}
+
+/** A confirmação de uma cotação mista identifica exatamente as linhas e quantidades a comprar. */
+export function escopoDaCompra(itens: { id: string; quantidade: Prisma.Decimal; quantidadeReservada: Prisma.Decimal | null }[]) {
+  if (!itens.some((i) => i.quantidadeReservada != null)) return undefined;
+  return itens.map((i) => i.id + ":" + i.quantidade.sub(i.quantidadeReservada ?? 0).toFixed(3)).sort().join(",");
 }

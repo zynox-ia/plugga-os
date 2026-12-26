@@ -106,7 +106,7 @@ export function atividadesDoPedido(p: PedidoDeCompra): AtividadeDoPedido[] {
   if (m.analiseIniciada) lista.push({ chave: "analise", em: m.analiseIniciada.em, quem: m.analiseIniciada.por?.nome ?? null, texto: "iniciou a análise de estoque", icone: "etapa", de: "pedido_gerado", para: "analise_estoque" });
   if (m.estoqueDecidido) {
     const estoque = p.origemAtendimento === "estoque";
-    lista.push({ chave: "decisao", em: m.estoqueDecidido.em, quem: m.estoqueDecidido.por?.nome ?? null, texto: estoque ? "decidiu atender pelo estoque" : "decidiu comprar", icone: "decisao", de: "analise_estoque", para: estoque ? "retirada" : "cotacoes" });
+    lista.push({ chave: "decisao", em: m.estoqueDecidido.em, quem: m.estoqueDecidido.por?.nome ?? null, texto: estoque ? "decidiu atender pelo estoque" : p.escopoCompra ? "reservou o disponível e decidiu comprar o restante" : "decidiu comprar", icone: "decisao", de: "analise_estoque", para: estoque ? "retirada" : "cotacoes" });
   }
   for (const c of p.cotacoes) lista.push({ chave: `cotacao-${c.id}`, em: c.criada.em, quem: c.criada.por?.nome ?? null, texto: `registrou a cotação de ${c.fornecedor.nome} (${valorEmReais(c.valorTotal)})`, icone: "cotacao", arquivo: c.arquivo.nome });
   const escolhida = p.cotacoes.find((c) => c.id === p.cotacaoSelecionadaId);
@@ -171,6 +171,7 @@ export function avisoDaAcao(acao: AcaoDoPedido, depois: Pick<PedidoDeCompra, "et
     return "Pedido cancelado. A conta continua paga, sem estorno.";
   }
   if (depois.pagamentoJaRegistrado) return "A conta já estava paga. O pedido seguiu para Retirada sem nova baixa.";
+  if (acao.acao === "decidir_estoque" && acao.origem === "misto") return "Material reservado. O restante foi para Cotações.";
   if (acao.acao === "decidir_estoque") return acao.origem === "estoque" ? "Atendido pelo estoque: o pedido foi para Retirada." : "Precisa comprar: o pedido foi para Cotações.";
   if (acao.acao === "selecionar_cotacao") return `Vencedora: ${depois.cotacoes.find((c) => c.id === acao.cotacaoId)?.fornecedor.nome ?? "escolhida"}.`;
   if (acao.acao === "confirmar_recebimento" && depois.etapa === "retirada") return "Entrega parcial registrada. O pedido continua em Retirada.";

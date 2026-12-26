@@ -181,6 +181,7 @@
 .itensEDados { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
 
 .itens li { display: flex; align-items: center; gap: 10px; min-height: 43px; }
+.itens strong.divisao { max-width: 56%; text-align: right; overflow-wrap: anywhere; }
 .itens li + li, .dados > div + div { border-top: 1px solid #e6efee; }
 .itens li > svg { flex: 0 0 16px; color: #596e6e; }
 .itens span { min-width: 0; flex: 1 1 auto; overflow: hidden; font-size: 13px; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }

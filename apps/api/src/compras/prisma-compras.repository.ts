@@ -28,6 +28,7 @@ import { EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/err
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
 import {
+  escopoDaCompra,
   INCLUDE_DO_DETALHE,
   INCLUDE_DO_CARTAO,
   paraCartao,
@@ -301,6 +302,7 @@ export class PrismaComprasRepository {
       const recusa = problemaDaEdicao(atual, input.itens !== undefined);
       if (recusa) throw new EstadoInvalido(recusa.mensagem);
 
+      if (input.itens) await this.garantirSemEntrada(tx, id);
       const destinoFinal = {
         destino: input.destino ?? (atual.reposicaoEstoque ? "estoque" : atual.destino),
         obraId: input.obraId !== undefined ? input.obraId : input.destino && input.destino !== "obra" ? null : atual.obraId,
@@ -400,12 +402,19 @@ export class PrismaComprasRepository {
       const doPedido = { id, companyId: pedido.companyId, destino: pedido.destino, obraId: pedido.obraId, clientId: pedido.clientId };
       const hoje = diaComoData(diaEmManaus(agora));
       if (acao.acao === "decidir_estoque" && pedido.reposicaoEstoque) {
-        if (acao.origem === "estoque") throw new EstadoInvalido("A reposição precisa de compra. Continue para cotações.");
+        if (acao.origem !== "aquisicao") throw new EstadoInvalido("A reposição precisa de compra. Continue para cotações.");
         const itens = await tx.itemDePedido.findMany({ where: { pedidoId: id } });
         const ativos = await this.garantirItensDeEstoque(itens.map((i) => i.itemDeEstoqueId), pedido.companyId as CompanyKey, tx, true);
         unidadesDasLinhas(itens, ativos);
       }
-      if (acao.acao === "decidir_estoque" && acao.origem === "estoque") await this.estoque.reservar(tx, doPedido, principal, agora);
+      if (acao.acao === "decidir_estoque") {
+        if (acao.origem !== "misto" && acao.divisao) throw new RequisicaoInvalida("Divisão só vale na compra do restante.");
+        if (acao.origem === "misto") await this.estoque.dividir(tx, doPedido, acao.divisao, principal, agora);
+        if (acao.origem === "estoque") {
+          await this.garantirSemEntrada(tx, id);
+          await this.estoque.reservar(tx, doPedido, principal, agora);
+        }
+      }
       if (acao.acao === "confirmar_recebimento") {
         const entrega = await receber(tx, this.estoque, { ...doPedido, origemAtendimento: pedido.origemAtendimento, reposicaoEstoque: pedido.reposicaoEstoque }, acao, principal, agora, anexo);
         if (!entrega.completa) {
@@ -460,6 +469,8 @@ export class PrismaComprasRepository {
       const pedido = await tx.pedidoDeCompra.findUnique({ where: { id: pedidoId }, select: { etapa: true, canceladoEm: true, companyId: true } });
       if (!pedido) throw new NaoEncontrado("Pedido de compra não encontrado.");
       if (!aceitaCotacao(pedido)) throw new EstadoInvalido("Cotação só é registrada na etapa de cotações de um pedido em andamento.");
+      const escopo = escopoDaCompra(await tx.itemDePedido.findMany({ where: { pedidoId } }));
+      if (dados.escopoCompra !== escopo) throw new EstadoInvalido("Atualize a cotação e confirme apenas o restante a comprar.");
       const fornecedor = await tx.fornecedor.findUnique({ where: { id: dados.fornecedorId }, select: { ativo: true } });
       if (!fornecedor) throw new RequisicaoInvalida("Fornecedor não encontrado.", [{ campo: "fornecedorId", problema: "Escolha um fornecedor do cadastro." }]);
       if (!fornecedor.ativo) throw new RequisicaoInvalida("O fornecedor está inativo.", [{ campo: "fornecedorId", problema: "Reative o fornecedor ou escolha outro." }]);
@@ -549,6 +560,12 @@ export class PrismaComprasRepository {
     };
   }
 
+  private async garantirSemEntrada(tx: Prisma.TransactionClient, pedidoId: string) {
+    if (await tx.movimentacaoDeEstoque.findFirst({ where: { pedidoId, tipo: "entrada", origem: "compra" }, select: { id: true } })) {
+      throw new EstadoInvalido("O pedido já tem entrada manual. Preserve os itens e a quantidade comprada.");
+    }
+  }
+
   /** Liga ou desliga os itens do pedido aos itens de estoque da empresa do pedido, até a análise. */
   async vincularItens(pedidoId: string, input: VincularItensAoEstoque, principal: AuthPrincipal): Promise<void> {
     await this.prisma.comContexto(async (tx) => {
@@ -556,6 +573,7 @@ export class PrismaComprasRepository {
       const pedido = await tx.pedidoDeCompra.findUniqueOrThrow({ where: { id: pedidoId }, select: { etapa: true, canceladoEm: true, companyId: true, reposicaoEstoque: true, itens: { select: { id: true, descricao: true, unidade: true } } } });
       const recusa = problemaDaEdicao(pedido, true);
       if (recusa) throw new EstadoInvalido(recusa.mensagem);
+      await this.garantirSemEntrada(tx, pedidoId);
       const doPedido = new Map(pedido.itens.map((item) => [idCanonico(item.id), item]));
       if (input.itens.some((item) => !doPedido.has(idCanonico(item.itemDoPedidoId)))) throw new RequisicaoInvalida("Um dos itens não é deste pedido.");
       if (new Set(input.itens.map((item) => idCanonico(item.itemDoPedidoId))).size !== input.itens.length) throw new RequisicaoInvalida("Item do pedido repetido nos vínculos.");

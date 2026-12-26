@@ -18,6 +18,7 @@ import { FecharModal, Modal } from "../../modal";
 import { executarAcao } from "./acoes";
 import { dinheiro } from "./formato";
 import estilos from "./janela-detalhes.module.css";
+import { RestanteDaCompra } from "./janelas-da-etapa";
 import { JanelaAberta, type TipoDeJanela } from "./janela-aberta";
 import { ICONE, ICONE_DA_ETAPA } from "./pecas";
 
@@ -199,6 +200,7 @@ function VisaoGeral({ pedido, hoje, ocupado, aoPasso, conta }: {
             {r.linhas.map((l) => {
               const item = pedido.itens.find((i) => i.id === l.itemDoPedidoId);
               return <div key={l.itemDoPedidoId}>{item?.descricao} · {quantidadeLegivel(l.quantidade, item?.unidade ?? null)}
+                {Number(l.daReserva) > 0 && ` · ${quantidadeLegivel(l.daReserva!, item?.unidade ?? null)} da reserva`}
                 {Number(l.aproveitada) > 0 && ` · ${quantidadeLegivel(l.aproveitada, item?.unidade ?? null)} de entrada anterior`}
                 {Number(l.entrada) > 0 && ` · ${quantidadeLegivel(l.entrada, item?.unidade ?? null)} para o estoque`}
               </div>;
@@ -223,7 +225,9 @@ function VisaoGeral({ pedido, hoje, ocupado, aoPasso, conta }: {
           {pedido.itens.map((i) => <li key={i.id}>
             <Package size={16} {...ICONE} />
             <span title={i.itemDeEstoque ? `Estoque: ${i.itemDeEstoque.codigo} · ${i.itemDeEstoque.nome}` : i.descricao}>{i.descricao}</span>
-            <strong>{quantidadeLegivel(i.quantidade, i.unidade)}</strong>
+            <strong className={i.quantidadeReservada != null ? estilos.divisao : undefined}>{i.quantidadeReservada != null
+              ? [Number(i.quantidadeReservada) > 0 && `${quantidadeLegivel(i.quantidadeReservada, i.unidade)} do estoque`, Number(i.quantidadeComprar) > 0 && `${quantidadeLegivel(i.quantidadeComprar!, i.unidade)} de compra`].filter(Boolean).join(" · ")
+              : quantidadeLegivel(i.quantidade, i.unidade)}</strong>
           </li>)}
         </ul>
       </section>
@@ -258,7 +262,7 @@ function Valor({ pedido }: { pedido: PedidoDeCompra }) {
     : escolhida ? ["Cotação escolhida", escolhida.valorTotal]
       : menor ? ["Menor cotação", menor.valorTotal]
         : ["Valor orçado", pedido.valorOrcado];
-  const compara = rotulo !== "Valor orçado" ? comparacaoComOrcado(pedido.valorOrcado, valor) : null;
+  const compara = !pedido.escopoCompra && rotulo !== "Valor orçado" ? comparacaoComOrcado(pedido.valorOrcado, valor) : null;
   const orcado = Number(pedido.valorOrcado ?? 0);
   return <section className={`${estilos.cartao} ${estilos.valor}`} aria-label={rotulo!}>
     <div><p>{rotulo}</p><strong>{dinheiro(valor)}</strong></div>
@@ -280,6 +284,7 @@ function Cotacoes({ pedido, ocupado, aoNova, aoEscolher, aoEnviar }: { pedido: P
   const vazio = pedido.origemAtendimento === "estoque" ? "Atendido pelo estoque, sem cotações."
     : pedido.etapa === "pedido_gerado" || pedido.etapa === "analise_estoque" ? "As cotações começam depois da análise de estoque." : "Nenhuma cotação registrada.";
   return <>
+    <RestanteDaCompra pedido={pedido} />
     <div className={estilos.topoDasCotacoes}>
       <div><h3>{total} {total === 1 ? "cotação" : "cotações"}</h3><p>{pedido.valorOrcado ? `Orçado: ${dinheiro(pedido.valorOrcado)}` : "Sem valor orçado"}</p></div>
       {pedido.podeRegistrarCotacao ? <button type="button" className={m.secundario} disabled={ocupado} onClick={aoNova}><Plus size={16} {...ICONE} />Adicionar cotação</button> : null}
@@ -287,7 +292,7 @@ function Cotacoes({ pedido, ocupado, aoNova, aoEscolher, aoEnviar }: { pedido: P
     {total === 0 ? <div className={estilos.vazio} role="status"><span aria-hidden="true"><Banknote size={20} {...ICONE} /></span><strong>{vazio}</strong></div> : <ul className={estilos.cotacoes}>
       {pedido.cotacoes.map((c) => {
         const escolhida = c.id === pedido.cotacaoSelecionadaId;
-        const compara = comparacaoComOrcado(pedido.valorOrcado, c.valorTotal);
+        const compara = pedido.escopoCompra ? null : comparacaoComOrcado(pedido.valorOrcado, c.valorTotal);
         return <li key={c.id} className={estilos.cotacao} data-escolhida={escolhida ? "true" : undefined} aria-label={`Cotação de ${c.fornecedor.nome}${escolhida ? ", escolhida" : ""}`}>
           <div className={estilos.fornecedor}><i aria-hidden="true"><Building2 size={18} {...ICONE} /></i><div><h4 title={c.fornecedor.nome}>{c.fornecedor.nome}</h4>{!c.fornecedor.ativo ? <small>Fornecedor inativo</small> : null}</div></div>
           <strong className={estilos.total}>{dinheiro(c.valorTotal)}</strong>
