@@ -95,7 +95,7 @@ function CartaoDoPedido({ pedido, selecao, acoes, ocupado }: { pedido: PedidoDeC
     </div>
     <div className={estilos.nome}>
       <h3><button type="button" onClick={() => (selecao.ativa ? selecao.alternar(pedido.id) : acoes.abrir(pedido.id))}>{pedido.titulo}</button></h3>
-      <p>{[textoDosItens(cartao?.itens), nomeDoDestino(pedido.destino)].filter(Boolean).join(" · ")}</p>
+      <p>{[pedido.etapa === "retirada" && cartao?.entregas ? "Recebido em parte" : textoDosItens(cartao?.itens), nomeDoDestino(pedido.destino)].filter(Boolean).join(" · ")}</p>
     </div>
     <CorpoDoCartao pedido={pedido} />
     {acao && !selecao.ativa ? <button type="button" className={estilos.acao} disabled={ocupado} aria-busy={ocupado} onClick={() => acoes.agir(pedido, acao)}>

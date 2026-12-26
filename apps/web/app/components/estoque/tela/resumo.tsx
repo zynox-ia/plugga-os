@@ -4,7 +4,7 @@ import { rotulosDaCategoriaDeItemDeEstoque, type ItemDeEstoqueNaLista } from "@p
 import { ClipboardList } from "lucide-react";
 
 import { qtd } from "../../../lib/estoque";
-import { paraRepor, prateleira, resumoDoEstoque } from "../../../lib/estoque-tela";
+import { BARRAS_POR_CATEGORIA, paraRepor, prateleira, resumoDoEstoque } from "../../../lib/estoque-tela";
 import { dinheiro } from "../../compras/tela/formato";
 import { ICONE } from "../../compras/tela/pecas";
 import estilos from "./resumo.module.css";
@@ -13,6 +13,8 @@ import estilos from "./resumo.module.css";
 export function ResumoDoEstoque({ itens, aoAbrir, aoPedir }: { itens: ItemDeEstoqueNaLista[]; aoAbrir: (item: ItemDeEstoqueNaLista) => void; aoPedir?: () => void }) {
   const { valor, normais, baixos, zerados } = resumoDoEstoque(itens);
   const faltando = paraRepor(itens);
+  const grupos = prateleira(itens);
+  const mostrados = grupos.reduce((soma, g) => soma + g.barras.length, 0);
   const contagens = [
     { situacao: "normal", texto: `${normais} ${normais === 1 ? "normal" : "normais"}` },
     { situacao: "abaixo_do_minimo", texto: `${baixos} ${baixos === 1 ? "baixo" : "baixos"}` },
@@ -28,14 +30,15 @@ export function ResumoDoEstoque({ itens, aoAbrir, aoPedir }: { itens: ItemDeEsto
         </div>
         <ul>{contagens.map((c) => <li key={c.situacao} data-situacao={c.situacao}>{c.texto}</li>)}</ul>
       </div>
-      <div className={estilos.prateleira} data-densa={itens.length > 40 ? "true" : undefined}>
-        {prateleira(itens).map((g) => <div key={g.categoria} className={estilos.grupo} style={{ flexGrow: g.barras.length }}>
-          <div className={estilos.barras} role="img" aria-label={`${rotulosDaCategoriaDeItemDeEstoque[g.categoria]}: ${g.barras.length} ${g.barras.length === 1 ? "item" : "itens"}`}>
+      <div className={estilos.prateleira}>
+        {grupos.map((g) => <div key={g.categoria} className={estilos.grupo} style={{ flexGrow: g.barras.length }}>
+          <div className={estilos.barras} role="img" aria-label={`${rotulosDaCategoriaDeItemDeEstoque[g.categoria]}: ${g.barras.length < g.total ? `${g.barras.length} de ${g.total}` : g.total} ${g.total === 1 ? "item" : "itens"}`}>
             {g.barras.map((b) => <span key={b.id} title={b.texto} data-situacao={b.situacao}><i style={{ height: `${b.altura}%` }} /></span>)}
           </div>
           <small>{rotulosDaCategoriaDeItemDeEstoque[g.categoria]}</small>
         </div>)}
       </div>
+      {mostrados < itens.length ? <p className={estilos.corte}>{mostrados} de {itens.length} itens: até {BARRAS_POR_CATEGORIA} por categoria, os que mais pedem atenção</p> : null}
       <p className={estilos.legenda}>Linha tracejada: estoque mínimo</p>
     </section>
 

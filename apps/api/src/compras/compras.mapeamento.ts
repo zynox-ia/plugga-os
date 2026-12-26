@@ -1,3 +1,4 @@
+import { saldoManual } from "./recebimento";
 import type { Prisma } from "@prisma/client";
 import {
   etapasDeCompra,
@@ -27,7 +28,7 @@ export const INCLUDE_DO_RESUMO = {
   responsavel: PESSOA,
   obra: { select: { id: true, nome: true } },
   etapas: { where: { saiuEm: null }, select: { entrouEm: true, prazoEm: true } },
-  _count: { select: { cotacoes: true } },
+  _count: { select: { cotacoes: true, recebimentos: true } },
 } satisfies Prisma.PedidoDeCompraInclude;
 
 /** O resumo com o que o card mostra. O Prisma busca cada relação em lote, sem uma consulta por pedido. */
@@ -62,6 +63,9 @@ export const INCLUDE_DO_DETALHE = {
   itens: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { itemDeEstoque: { select: { id: true, codigo: true, nome: true, categoria: true } } } },
   cotacoes: { include: { fornecedor: { select: { id: true, nome: true, ativo: true, categoria: true } }, criadoPor: PESSOA }, orderBy: { createdAt: "asc" } },
   etapas: { include: { responsavel: PESSOA, saiuPor: PESSOA }, orderBy: { entrouEm: "asc" } },
+  notas: true,
+  recebimentos: { include: { registradoPor: PESSOA, linhas: true }, orderBy: [{ registradoEm: "asc" }, { id: "asc" }] },
+  movimentacoesDeEstoque: { where: { tipo: "entrada", origem: "compra" }, select: { itemId: true, quantidade: true } },
   // Só o atual: os substituídos ficam guardados, mas a tela mostra o vigente.
   comprovantes: { where: { substituidoEm: null }, take: 1 },
 } satisfies Prisma.PedidoDeCompraInclude;
@@ -79,9 +83,9 @@ const valor = (decimal: Prisma.Decimal | null) => (decimal === null ? null : dec
 export const urlDoAnexoDaCotacao = (pedidoId: string, cotacaoId: string) => `/suprimentos/compras/pedidos/${pedidoId}/cotacoes/${cotacaoId}/arquivo`;
 export const urlDoComprovante = (pedidoId: string) => `/suprimentos/compras/pedidos/${pedidoId}/comprovante`;
 
-function destino(linha: { destino: LinhaDoResumo["destino"]; obra: { id: string; nome: string } | null; clientId: string | null }, clientes: NomesDeClientes) {
+function destino(linha: { reposicaoEstoque: boolean; destino: LinhaDoResumo["destino"]; obra: { id: string; nome: string } | null; clientId: string | null }, clientes: NomesDeClientes) {
   return {
-    tipo: linha.destino,
+    tipo: linha.reposicaoEstoque ? "estoque" as const : linha.destino,
     obra: linha.obra ? { id: linha.obra.id, nome: linha.obra.nome } : null,
     cliente: linha.clientId ? { id: linha.clientId, nome: clientes.get(linha.clientId) ?? "Cliente" } : null,
   };
@@ -121,6 +125,7 @@ export function paraCartao(linha: LinhaDoCartao, clientes: NomesDeClientes, pape
   return {
     ...paraResumo(linha, clientes, agora),
     cartao: {
+      entregas: linha._count.recebimentos,
       itens: { total: linha.itens.length, quantidade: unico ? unico.quantidade.toString() : null, unidade: unico?.unidade ?? null },
       categoria: cadastros.estoque ? (linha.itens.find((item) => item.itemDeEstoque)?.itemDeEstoque?.categoria ?? null) : null,
       cotacoes: emAndamento && linha.etapa === "cotacoes"
@@ -128,7 +133,7 @@ export function paraCartao(linha: LinhaDoCartao, clientes: NomesDeClientes, pape
         : [],
       fornecedor: escolhida?.fornecedor.nome ?? null,
       condicoesPagamento: escolhida?.condicoesPagamento ?? null,
-      cobertura: emAndamento && linha.etapa === "analise_estoque" ? coberturaDoCartao(linha) : null,
+      cobertura: emAndamento && !linha.reposicaoEstoque && linha.etapa === "analise_estoque" ? coberturaDoCartao(linha) : null,
       concluidoEm: linha.concluidoEm?.toISOString() ?? null,
       acoesPermitidas: acoesPermitidas(estado, papel),
       podeEditar: papel.operaCompras && problemaDaEdicao(estado, false) === null,
@@ -199,6 +204,9 @@ function revisoes(etapas: LinhaDoDetalhe["etapas"]) {
 
 export function paraDetalhe(linha: LinhaDoDetalhe, clientes: NomesDeClientes, papel: PapelEmCompras, agora: Date, cadastros: CadastrosVisiveis = NENHUM_CADASTRO): PedidoDeCompra {
   const situacao = situacaoDoPedido(linha);
+  // A numeração das notas segue o primeiro uso, inclusive quando uma nota se repete.
+  const porId = new Map(linha.notas.map((n) => [n.id, n]));
+  const notas = [...new Set(linha.recebimentos.map((r) => r.notaId))].flatMap((id) => id ? porId.get(id) ?? [] : []);
   const atual = linha.comprovantes[0];
   const comprovante = atual ? { id: atual.id, ...arquivo(atual.arquivoNome, atual.arquivoTamanho, atual.arquivoTipo, urlDoComprovante(linha.id)) } : null;
   const pagamento = linha.formaPagamento && linha.pagamentoRegistradoEm
@@ -232,6 +240,14 @@ export function paraDetalhe(linha: LinhaDoDetalhe, clientes: NomesDeClientes, pa
     cotacoes: linha.cotacoes.map((item) => cotacao(linha.id, item, linha.cotacaoSelecionadaId, cadastros)),
     cotacaoSelecionadaId: linha.cotacaoSelecionadaId,
     pagamento,
+    entradasDisponiveis: Object.fromEntries([...saldoManual(linha.itens, linha.movimentacoesDeEstoque, linha.recebimentos.flatMap((r) => r.linhas))].map(([id, q]) => [id, q.toString()])),
+    recebimentos: linha.recebimentos.map((r) => ({
+      id: r.id, registrado: registro(r.registradoPor, r.registradoEm)!, recebidoEm: r.recebidoEm.toISOString().slice(0, 10),
+      notaId: r.notaId, observacao: r.observacao, divergente: r.divergente,
+      linhas: r.linhas.map((l) => ({ itemDoPedidoId: l.itemDoPedidoId, quantidade: l.quantidade.toString(), entrada: l.entrada.toString(), aproveitada: l.aproveitada.toString() })),
+    })),
+    notas: notas.map((n) => ({ id: n.id, valor: n.valor.toFixed(2), arquivo: n.arquivoNome && n.arquivoTamanho && n.arquivoTipo
+      ? arquivo(n.arquivoNome, n.arquivoTamanho, n.arquivoTipo, `/suprimentos/compras/pedidos/${linha.id}/notas/${n.id}`) : null })),
     comprovantePendente: linha.etapa === "pagamento" ? comprovante : null,
     passagens: linha.etapas.map((item) => passagem(item, agora)),
     marcos: {

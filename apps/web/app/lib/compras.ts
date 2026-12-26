@@ -1,6 +1,7 @@
 import {
   companyKeys,
   destinosDeCompra,
+  lerNumeroDigitado,
   rotulosDaEtapaDeCompra,
   rotulosDoDestinoDeCompra,
   type CompanyKey,
@@ -169,10 +170,9 @@ export function decimalDigitado(texto: string): string | null {
   return Number(normalizado).toFixed(2);
 }
 
-/** Quantidade digitada → decimal com até 3 casas, como o contrato pede. Com vírgula, o ponto é milhar ("1.234,5" → "1234.5"). */
+/** Quantidade digitada → decimal com até 3 casas, como o contrato pede. "1.050" é mil e cinquenta; "1.5", um e meio. */
 export function quantidadeDigitada(texto: string): string | null {
-  const bruto = texto.trim().replace(/\s/g, "");
-  const limpo = bruto.includes(",") ? bruto.replace(/\./g, "").replace(",", ".") : bruto;
+  const limpo = lerNumeroDigitado(texto);
   if (!/^\d+(\.\d{1,3})?$/.test(limpo) || Number(limpo) <= 0) return null;
   return String(Number(limpo));
 }
@@ -273,10 +273,10 @@ export function pendenciasDaEtapa(p: Pick<PedidoDeCompra, "etapa" | "situacao" |
   switch (p.etapa) {
     case "pedido_gerado": return [
       { feito: p.itens.length > 0, texto: p.itens.length === 1 ? "1 item descrito" : `${p.itens.length} itens descritos` },
-      { feito: p.destino.tipo === "interno" || Boolean(p.destino.obra ?? p.destino.cliente), texto: "Destino definido" },
+      { feito: p.destino.tipo === "interno" || p.destino.tipo === "estoque" || Boolean(p.destino.obra ?? p.destino.cliente), texto: "Destino definido" },
       { feito: Boolean(p.responsavel), texto: "Responsável definido", opcional: true },
     ];
-    case "analise_estoque": return [{ feito: false, texto: "Decidir: atender pelo estoque ou comprar" }];
+    case "analise_estoque": return [{ feito: false, texto: p.destino.tipo === "estoque" ? "Conferir itens para reposição" : "Decidir: atender pelo estoque ou comprar" }];
     case "cotacoes": return [
       { feito: p.cotacoes.length > 0, texto: p.cotacoes.length === 0 ? "Registrar ao menos 1 cotação com anexo" : p.cotacoes.length === 1 ? "1 cotação com anexo" : `${p.cotacoes.length} cotações com anexo` },
       { feito: Boolean(escolhida), texto: escolhida ? `Vencedora: ${escolhida.fornecedor.nome}` : "Escolher a vencedora" },

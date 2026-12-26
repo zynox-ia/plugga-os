@@ -22,7 +22,7 @@ const sugerida = (i: ItemDeEstoqueNaLista) => (Number(i.saldo.faltaParaOMinimo) 
 
 /**
  * "Pedir compra" (Figma 03N): um ou vários itens viram pedidos de compra
- * internos, um por empresa (ou um por item). Cada pedido é criado pela rota de
+ * de reposição, um por empresa (ou um por item). Cada pedido é criado pela rota de
  * Compras; o que já foi criado sai da janela, e uma falha não o repete.
  */
 export function PedirCompra({ itens, todos, modo, aoFechar, aoCriar }: {

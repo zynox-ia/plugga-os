@@ -80,13 +80,14 @@ export const situacoesDoPedido = ["em_andamento", "concluido", "cancelado"] as c
 export const situacaoDoPedidoSchema = z.enum(situacoesDoPedido);
 export type SituacaoDoPedido = z.infer<typeof situacaoDoPedidoSchema>;
 
-export const destinosDeCompra = ["obra", "cliente", "interno"] as const;
+export const destinosDeCompra = ["obra", "cliente", "estoque", "interno"] as const;
 export const destinoDeCompraSchema = z.enum(destinosDeCompra);
 export type DestinoDeCompra = z.infer<typeof destinoDeCompraSchema>;
 
 export const rotulosDoDestinoDeCompra: Readonly<Record<DestinoDeCompra, string>> = {
   obra: "Obra",
   cliente: "Cliente",
+  estoque: "Estoque",
   interno: "Interno",
 };
 
@@ -168,6 +169,9 @@ export const criarPedidoDeCompraSchema = z
   })
   .strict()
   .superRefine((entrada, ctx) => {
+    if (entrada.destino === "estoque") entrada.itens.forEach((item, i) => {
+      if (!item.itemDeEstoqueId) ctx.addIssue({ code: "custom", path: ["itens", i, "itemDeEstoqueId"], message: "Escolha um item do estoque para repor." });
+    });
     const problema = problemaDoDestino(entrada);
     if (problema) ctx.addIssue({ code: "custom", path: [problema.campo], message: problema.problema });
   });
@@ -246,12 +250,16 @@ export const acaoDoPedidoSchema = z.discriminatedUnion("acao", [
     comprovanteId: uuid, anexoFinanceiroEsperado: uuid.nullable(),
   }).strict(),
   z.object({ acao: z.literal("seguir_para_retirada") }).strict(),
-  /**
-   * retirada → concluido. Valor faturado obrigatório na aquisição; no
-   * atendimento por estoque é opcional (o material já estava pago).
-   */
+  /** Cada entrega informa o número de recebimentos já vistos. */
   z.object({
     acao: z.literal("confirmar_recebimento"),
+    operacaoId: uuid,
+    versao: z.number().int().nonnegative(),
+    linhas: z.array(z.object({
+      itemDoPedidoId: uuid, quantidade: quantidadeString, aproveitada: quantidadeString.optional(),
+    }).strict()).min(1).max(100),
+    notaId: uuid.optional(),
+    confirmarDiferenca: z.boolean().optional(),
     /** Dia em que o material foi recebido, informado por quem recebeu; não pode ser futuro. */
     recebidoEm: diaDoCalendario,
     valorFaturado: valorPositivo.nullable().optional(),
@@ -404,7 +412,16 @@ export const opcoesPagamentoCompraSchema = z.object({
   comprovante: z.object({ id: uuid, nome: z.string() }).nullable(),
 });
 
+export const recebimentoDoPedidoSchema = z.object({
+  id: uuid, registrado: registro, recebidoEm: diaDoCalendario, observacao: z.string().nullable(),
+  notaId: uuid.nullable(), divergente: z.boolean(),
+  linhas: z.array(z.object({ itemDoPedidoId: uuid, quantidade: z.string(), entrada: z.string(), aproveitada: z.string() })),
+});
+
 export const pedidoDeCompraSchema = z.object({
+  recebimentos: z.array(recebimentoDoPedidoSchema).optional(),
+  notas: z.array(z.object({ id: uuid, valor: z.string(), arquivo: arquivoDeCompraSchema.nullable() })).optional(),
+  entradasDisponiveis: z.record(z.string(), z.string()).optional(),
   id: uuid,
   empresa: companyKeySchema,
   /** Único e global (PC-0131), não por empresa. */
@@ -472,6 +489,7 @@ export type PedidoDeCompra = z.infer<typeof pedidoDeCompraSchema>;
  * (ou, no caso da categoria do item, no Estoque).
  */
 export const cartaoDoPedidoSchema = z.object({
+  entregas: z.number().optional(),
   pagamentoPendente: z.boolean().optional(),
   /** `quantidade` e `unidade` só quando o pedido tem um item. */
   itens: z.object({ total: z.number().int().nonnegative(), quantidade: z.string().nullable(), unidade: z.string().nullable() }),

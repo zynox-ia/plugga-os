@@ -1,6 +1,7 @@
 import {
   categoriasDeItemDeEstoque,
   companyKeys,
+  lerNumeroDigitado,
   tiposDeMovimentacao,
   type CategoriaDeItemDeEstoque,
   type CompanyKey,
@@ -220,14 +221,9 @@ export function previaDaMovimentacao(tipo: TipoRegistravel, saldo: Pick<ItemDeEs
   };
 }
 
-/**
- * Texto digitado como número pt-BR: "1.234,56" → 1234.56; "12.5" (sem vírgula)
- * → 12.5. Vazio ou inválido → null. Até `casas` casas decimais.
- */
+/** Texto digitado como número pt-BR (`lerNumeroDigitado`), com até `casas` casas decimais. Vazio ou inválido → null. */
 export function numeroDigitado(texto: string, casas = 3): number | null {
-  const bruto = texto.trim().replace(/\s|R\$/g, "");
-  if (!bruto) return null;
-  const limpo = bruto.includes(",") ? bruto.replace(/\./g, "").replace(",", ".") : /^\d{1,3}(\.\d{3})+$/.test(bruto) && casas < 3 ? bruto.replace(/\./g, "") : bruto;
+  const limpo = lerNumeroDigitado(texto);
   if (!new RegExp(`^\\d+(\\.\\d{1,${casas}})?$`).test(limpo)) return null;
   return Number(limpo);
 }

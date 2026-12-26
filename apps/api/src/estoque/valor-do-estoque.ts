@@ -11,22 +11,32 @@ const DIA_MS = 86_400_000;
  * movimentação posterior ao dia: o livro guarda o saldo depois e o custo médio
  * de antes; na entrada, o custo de depois é a média ponderada com o da entrada.
  * Reserva e liberação não mudam o valor.
+ *
+ * A data digitada pode contrariar a ordem do livro (uma saída datada antes do
+ * saldo que ela consumiu), e somar por ela daria valor negativo. Por isso a
+ * movimentação vale na sua data, nunca antes da movimentação do mesmo item
+ * registrada antes dela: cada ponto é um saldo que o livro de fato teve.
  */
 export async function historicoDoValor(tx: Prisma.TransactionClient, empresa: string | null, agora: Date): Promise<ValorDoEstoque> {
   const pontos = Array.from({ length: 9 }, (_, i) => diaEmManaus(new Date(agora.getTime() - (8 - i) * 7 * DIA_MS)));
   const depoisDoPrimeiro = fimDoDiaEmManaus(pontos[0]!);
   const daEmpresa = empresa ? Prisma.sql`AND i.company_id = ${empresa}` : Prisma.empty;
+  // O livro dos itens ativos com a data em que cada movimentação passa a valer.
+  const livro = Prisma.sql`
+    SELECT mv.id, mv.tipo::text AS tipo, mv.quantidade, mv.custo_unitario, mv.custo_medio_no_momento, mv.saldo_depois, mv.registrada_em, i.nome, i.unidade,
+           max(mv.data) OVER (PARTITION BY mv.item_id ORDER BY mv.registrada_em, mv.data, mv.id) AS vale_em
+      FROM public.movimentacoes_de_estoque mv JOIN public.itens_de_estoque i ON i.id = mv.item_id
+     WHERE i.ativo AND mv.tipo::text IN ('entrada', 'saida', 'ajuste') ${daEmpresa}`;
   const [hoje, dias, maiores] = await Promise.all([
     tx.$queryRaw<{ valor: Prisma.Decimal }[]>`
       SELECT coalesce(sum(round(i.em_estoque * coalesce(i.custo_medio, 0), 2)), 0) AS valor
         FROM public.itens_de_estoque i WHERE i.ativo ${daEmpresa}`,
     tx.$queryRaw<{ dia: string; mudanca: Prisma.Decimal; entrou: Prisma.Decimal; saiu: Prisma.Decimal }[]>`
       WITH m AS (
-        SELECT to_char(mv.data AT TIME ZONE 'America/Manaus', 'YYYY-MM-DD') AS dia, mv.tipo::text AS tipo, mv.quantidade AS q,
-               mv.custo_unitario AS entrada, mv.custo_medio_no_momento AS antes, mv.saldo_depois AS depois,
-               mv.saldo_depois - CASE WHEN mv.tipo::text = 'saida' THEN -mv.quantidade ELSE mv.quantidade END AS saldo_antes
-          FROM public.movimentacoes_de_estoque mv JOIN public.itens_de_estoque i ON i.id = mv.item_id
-         WHERE i.ativo AND mv.tipo::text IN ('entrada', 'saida', 'ajuste') AND mv.data > ${depoisDoPrimeiro} ${daEmpresa}
+        SELECT to_char(vale_em AT TIME ZONE 'America/Manaus', 'YYYY-MM-DD') AS dia, tipo, quantidade AS q,
+               custo_unitario AS entrada, custo_medio_no_momento AS antes, saldo_depois AS depois,
+               saldo_depois - CASE WHEN tipo = 'saida' THEN -quantidade ELSE quantidade END AS saldo_antes
+          FROM (${livro}) l WHERE vale_em > ${depoisDoPrimeiro}
       )
       SELECT dia,
              sum(depois * coalesce(CASE WHEN tipo <> 'entrada' THEN antes
@@ -37,10 +47,9 @@ export async function historicoDoValor(tx: Prisma.TransactionClient, empresa: st
              coalesce(sum(q * antes) FILTER (WHERE tipo = 'saida'), 0) AS saiu
         FROM m GROUP BY dia`,
     tx.$queryRaw<{ dia: string; nome: string; unidade: string; quantidade: Prisma.Decimal }[]>`
-      SELECT to_char(mv.data AT TIME ZONE 'America/Manaus', 'YYYY-MM-DD') AS dia, i.nome, i.unidade, mv.quantidade
-        FROM public.movimentacoes_de_estoque mv JOIN public.itens_de_estoque i ON i.id = mv.item_id
-       WHERE i.ativo AND mv.tipo::text = 'entrada' AND mv.data > ${depoisDoPrimeiro} ${daEmpresa}
-       ORDER BY mv.quantidade * coalesce(mv.custo_unitario, 0) DESC, mv.registrada_em DESC LIMIT 1`,
+      SELECT to_char(vale_em AT TIME ZONE 'America/Manaus', 'YYYY-MM-DD') AS dia, nome, unidade, quantidade
+        FROM (${livro}) l WHERE tipo = 'entrada' AND vale_em > ${depoisDoPrimeiro}
+       ORDER BY quantidade * coalesce(custo_unitario, 0) DESC, registrada_em DESC LIMIT 1`,
   ]);
   const zero = new Prisma.Decimal(0);
   const atual = new Prisma.Decimal(hoje[0]?.valor ?? 0);

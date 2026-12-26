@@ -24,6 +24,7 @@ const PRAZO_PASSADO = new Date("2026-11-20T03:59:59.999Z");
 const COTACAO_A = "00000000-0000-0000-0000-0000000000a1";
 const COTACAO_B = "00000000-0000-0000-0000-0000000000b1";
 
+const entrega = { operacaoId: COTACAO_B, versao: 0, linhas: [{ itemDoPedidoId: COTACAO_A, quantidade: "1" }] };
 const pedido = (etapa: EtapaDeCompra, extra: Partial<EstadoDoPedido> = {}): EstadoDoPedido => ({
   etapa,
   canceladoEm: null,
@@ -78,7 +79,7 @@ describe("caminho da aquisição externa", () => {
     // O fornecedor declarou 12 dias úteis, mais que os 5 da régua.
     expect(retirada.abrirPassagem?.prazoDiasUteis).toBe(12);
 
-    const concluido = aplicar(pedido("retirada"), { acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "1549.90" });
+    const concluido = aplicar(pedido("retirada"), { acao: "confirmar_recebimento", ...entrega, recebidoEm: "2026-11-23", valorFaturado: "1549.90" });
     expect(concluido.alteracoes).toEqual({ etapa: "concluido", concluidoEm: AGORA, valorFaturado: "1549.90" });
     expect(concluido.abrirPassagem).toBeNull();
     expect(concluido.fecharPassagem).not.toBeNull();
@@ -95,16 +96,16 @@ describe("caminho da aquisição externa", () => {
 
   it("o dia do recebimento não pode ser anterior à criação do pedido", () => {
     const estado = pedido("retirada", { origemAtendimento: "estoque", criadoEm: new Date("2026-11-20T14:00:00Z") });
-    expect(recusa(estado, { acao: "confirmar_recebimento", recebidoEm: "2026-11-19" }).codigo).toBe("REQUISICAO_INVALIDA");
-    expect(planejarAcao(estado, { acao: "confirmar_recebimento", recebidoEm: "2026-11-20" }, AGORA).ok).toBe(true);
+    expect(recusa(estado, { acao: "confirmar_recebimento", ...entrega, recebidoEm: "2026-11-19" }).codigo).toBe("REQUISICAO_INVALIDA");
+    expect(planejarAcao(estado, { acao: "confirmar_recebimento", ...entrega, recebidoEm: "2026-11-20" }, AGORA).ok).toBe(true);
   });
 
   it("o dia do recebimento não pode ser futuro", () => {
-    expect(recusa(pedido("retirada", { origemAtendimento: "estoque" }), { acao: "confirmar_recebimento", recebidoEm: "2026-11-24" }).codigo).toBe("REQUISICAO_INVALIDA");
+    expect(recusa(pedido("retirada", { origemAtendimento: "estoque" }), { acao: "confirmar_recebimento", ...entrega, recebidoEm: "2026-11-24" }).codigo).toBe("REQUISICAO_INVALIDA");
   });
 
   it("concluir aquisição exige o valor faturado", () => {
-    expect(recusa(pedido("retirada"), { acao: "confirmar_recebimento", recebidoEm: "2026-11-23" }).codigo).toBe("REQUISICAO_INVALIDA");
+    expect(recusa(pedido("retirada"), { acao: "confirmar_recebimento", ...entrega, recebidoEm: "2026-11-23" }).codigo).toBe("REQUISICAO_INVALIDA");
   });
 });
 
@@ -118,7 +119,7 @@ describe("atendimento por estoque", () => {
   });
 
   it("conclui sem valor faturado", () => {
-    const plano = aplicar(pedido("retirada", { origemAtendimento: "estoque" }), { acao: "confirmar_recebimento", recebidoEm: "2026-11-23" });
+    const plano = aplicar(pedido("retirada", { origemAtendimento: "estoque" }), { acao: "confirmar_recebimento", ...entrega, recebidoEm: "2026-11-23" });
     expect(plano.alteracoes.valorFaturado).toBeNull();
   });
 });
@@ -168,7 +169,7 @@ describe("transições fora de ordem", () => {
     ["analise_estoque", { acao: "aprovar" }],
     ["cotacoes", { acao: "registrar_pagamento", ...dadosDaBaixa, forma: "boleto" }],
     ["aprovacao_compra", { acao: "selecionar_cotacao", cotacaoId: COTACAO_A }],
-    ["pagamento", { acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "1.00" }],
+    ["pagamento", { acao: "confirmar_recebimento", ...entrega, recebidoEm: "2026-11-23", valorFaturado: "1.00" }],
     ["retirada", { acao: "iniciar_analise" }],
     ["concluido", { acao: "aprovar" }],
   ];
@@ -268,7 +269,7 @@ describe("autoria", () => {
   });
 
   it("o recebimento grava quem e o dia informado, no início do dia em Manaus", () => {
-    expect(autoriaDaAcao({ acao: "confirmar_recebimento", recebidoEm: "2026-11-20" }, PESSOA, AGORA))
+    expect(autoriaDaAcao({ acao: "confirmar_recebimento", ...entrega, recebidoEm: "2026-11-20" }, PESSOA, AGORA))
       .toEqual({ recebimentoConfirmadoPorId: PESSOA, recebidoEm: new Date("2026-11-20T04:00:00.000Z") });
   });
 

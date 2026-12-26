@@ -123,7 +123,7 @@ export function Lista({ pedidos, total, atrasados, aba, aoMudarAba, ordem, aoOrd
             <IconeDoPedido categoria={pedido.cartao?.categoria} atrasado={estaAtrasado(pedido)} tamanho={36} />
             <span>
               <button type="button" title={pedido.titulo} onClick={() => (selecao.ativa ? selecao.alternar(pedido.id) : abrir(pedido.id))}>{pedido.titulo}</button>
-              <small className={estilos.codigo}>{[numeroDoPedido(pedido.numero), pedido.cartao?.pagamentoPendente ? "Pagamento pendente" : textoDosItens(pedido.cartao?.itens)].filter(Boolean).join(" · ")}</small>
+              <small className={estilos.codigo}>{[numeroDoPedido(pedido.numero), pedido.cartao?.pagamentoPendente ? "Pagamento pendente" : pedido.etapa === "retirada" && pedido.cartao?.entregas ? "Recebido em parte" : textoDosItens(pedido.cartao?.itens)].filter(Boolean).join(" · ")}</small>
               <small className={estilos.destinoNoCelular}>{nomeDoDestino(pedido.destino)}</small>
             </span>
           </div>

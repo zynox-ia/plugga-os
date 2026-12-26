@@ -27,6 +27,17 @@ describe("estoque: tela", () => {
     assert.deepEqual(prateleira(itens.slice(0, 3))[0]!.barras.map((b) => b.altura), [15, 0, 100]);
   });
 
+  it("barras: com muitos itens ficam os que mais pedem atenção, na ordem da lista, e o total é dito", () => {
+    const muitos = [
+      item("Folgado", 900, 10), item("Sem mínimo", 5, 0), item("Zerado", 0, 0), item("Baixo", 3, 10), item("No limite", 11, 10),
+      ...Array.from({ length: 8 }, (_, i) => item(`Normal ${i}`, 40 + i, 10)),
+    ];
+    const [grupo] = prateleira(muitos);
+    assert.equal(grupo!.total, 13);
+    assert.deepEqual(grupo!.barras.map((b) => b.id), ["Zerado", "Baixo", "No limite", "Normal 0", "Normal 1", "Normal 2", "Normal 3", "Normal 4"]);
+    assert.equal(prateleira(muitos.slice(0, 3))[0]!.total, 3);
+  });
+
   it("frase do mínimo e data do último movimento", () => {
     assert.equal(textoDoMinimo(itens[0]!), "Mínimo 100 un · faltam 70 un");
     assert.equal(textoDoMinimo(item("X", 1, 0)), "Sem mínimo definido");
@@ -49,9 +60,9 @@ describe("estoque: pedir compra", () => {
     assert.equal(pedidosDeReposicao(linhas, "separado").length, 3);
   });
 
-  it("monta o pedido interno com o item vinculado", () => {
+  it("monta o pedido de reposição com o item vinculado", () => {
     const corpo = corpoDoPedidoDeReposicao(pedidosDeReposicao(linhas, "junto")[1]!, { prazo: "2027-01-08", responsavelId: null, observacao: " " });
-    assert.deepEqual(corpo, { empresa: "plugga", titulo: "Reposição de estoque: Papel · Papel", descricao: null, destino: "interno", prazoEntregaDesejado: "2027-01-08", responsavelId: null,
+    assert.deepEqual(corpo, { empresa: "plugga", titulo: "Reposição de estoque: Papel · Papel", descricao: null, destino: "estoque", prazoEntregaDesejado: "2027-01-08", responsavelId: null,
       itens: [{ descricao: "Papel", quantidade: "3", unidade: "un", itemDeEstoqueId: "Papel" }] });
   });
 

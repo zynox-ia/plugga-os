@@ -173,7 +173,7 @@ export function planejarAcao(pedido: EstadoDoPedido, acao: AcaoDoPedido, agora: 
         return recusa("REQUISICAO_INVALIDA", "O dia do recebimento não pode ser anterior à criação do pedido.");
       }
       const valorFaturado = acao.valorFaturado ?? null;
-      if (pedido.origemAtendimento === "aquisicao" && valorFaturado === null) {
+      if (pedido.origemAtendimento === "aquisicao" && !acao.notaId && valorFaturado === null) {
         return recusa("REQUISICAO_INVALIDA", "Informe o valor faturado da compra.");
       }
       return {

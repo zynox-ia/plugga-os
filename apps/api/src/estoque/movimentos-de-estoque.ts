@@ -52,7 +52,10 @@ export async function pedidosParaEntrada(tx: Prisma.TransactionClient, itemId: s
     pedida: Prisma.Decimal; recebida: Prisma.Decimal; unidade_em_conflito: boolean;
   }[]>`
     SELECT id, numero, titulo, etapa, cancelado, atendido_pelo_estoque, para_projeto, pedida, recebida, unidade_em_conflito
-    FROM plugga_security.pedidos_para_entrada_do_item(${itemId}::uuid, ${pedidoId}::uuid)`;
+    FROM plugga_security.pedidos_para_entrada_do_item(${itemId}::uuid, ${pedidoId}::uuid) p
+    WHERE ${pedidoId}::uuid IS NOT NULL OR NOT EXISTS (
+      SELECT 1 FROM public.pedidos_de_compra pc WHERE pc.id = p.id AND pc.reposicao_estoque
+    )`;
   return linhas.map((l) => ({
     id: l.id, numero: l.numero, titulo: l.titulo, etapa: l.etapa, cancelado: l.cancelado, atendidoPeloEstoque: l.atendido_pelo_estoque, paraProjeto: l.para_projeto, pedida: D(l.pedida), recebida: D(l.recebida),
     // O critério da cobertura e da reserva (no banco, plugga_security.unidade_conflita, com o mesmo teste de paridade):
@@ -73,6 +76,10 @@ export class MovimentosDeEstoque {
   constructor(@Inject(AuditAppender) private readonly auditoria: AuditAppender) {}
 
   async aplicar(tx: Prisma.TransactionClient, m: MovimentoParaAplicar, principal: AuthPrincipal, agora: Date) {
+    return this.movimentar(tx, m, principal, agora, false);
+  }
+
+  private async movimentar(tx: Prisma.TransactionClient, m: MovimentoParaAplicar, principal: AuthPrincipal, agora: Date, recebimento: boolean) {
     const entradaDoPedido = m.movimento.tipo === "entrada" && m.vinculo.origem === "compra" && m.vinculo.pedidoId ? m.vinculo.pedidoId : null;
     // Pedido antes do item, como Compras: o limite confere o pedido sem corrida com cancelamento ou edição.
     if (entradaDoPedido) await travarPedidoDeCompra(tx, entradaDoPedido);
@@ -83,7 +90,7 @@ export class MovimentosDeEstoque {
     const indisponivel = itemIndisponivelParaOPedido(item, { empresa: m.empresa, exigirAtivo: m.exigirAtivo });
     if (indisponivel === "outra_empresa") throw new RequisicaoInvalida("O item de estoque é de outra empresa.", [{ campo: "itemId", problema: "Escolha um item da mesma empresa." }]);
     if (indisponivel === "inativo") throw new EstadoInvalido("O item de estoque está inativo.");
-    if (entradaDoPedido && m.movimento.tipo === "entrada") await this.garantirLimiteDaEntradaDoPedido(tx, entradaDoPedido, m.itemId, m.movimento.quantidade);
+    if (entradaDoPedido && m.movimento.tipo === "entrada") await this.garantirLimiteDaEntradaDoPedido(tx, entradaDoPedido, m.itemId, m.movimento.quantidade, recebimento);
 
     const plano = planejarMovimento(item, m.movimento);
     if (!plano.ok) throw new EstadoInvalido(plano.recusa.mensagem, plano.recusa.campo ? [{ campo: plano.recusa.campo, problema: plano.recusa.mensagem }] : undefined);
@@ -160,9 +167,9 @@ export class MovimentosDeEstoque {
     }
   }
 
-  /** Recebimento de pedido atendido pelo estoque: cada reserva ativa vira saída para o destino do pedido. */
-  async baixarReservas(tx: Prisma.TransactionClient, pedido: Pedido, principal: AuthPrincipal, agora: Date, dia: Date): Promise<void> {
-    await this.encerrarReservas(tx, pedido, "baixada", principal, agora, dia);
+  /** Na parcial a quantidade da reserva ativa continua sendo o saldo, como na ficha de Estoque. */
+  async baixarReservas(tx: Prisma.TransactionClient, pedido: Pedido, principal: AuthPrincipal, agora: Date, dia: Date, parcelas: Map<string, Prisma.Decimal>) {
+    return this.encerrarReservas(tx, pedido, "baixada", principal, agora, dia, parcelas);
   }
 
   /** Cancelamento: cada reserva ativa volta para o disponível. */
@@ -178,7 +185,8 @@ export class MovimentosDeEstoque {
     principal: AuthPrincipal,
     agora: Date,
     dia: Date,
-  ): Promise<void> {
+  ) {
+    const movimentos = new Map<string, string>();
     // Ids canônicos: o mesmo item do pedido em outra caixa é repetido, e a busca no mapa do banco acha a linha.
     const ids = entradas.map((entrada) => idCanonico(entrada.itemDoPedidoId));
     if (new Set(ids).size !== ids.length) throw new RequisicaoInvalida("Item do pedido repetido na entrada no estoque.");
@@ -198,7 +206,7 @@ export class MovimentosDeEstoque {
       const itemDeEstoqueId = porId.get(entrada.itemDoPedidoId);
       if (itemDeEstoqueId === undefined) throw new RequisicaoInvalida("A entrada no estoque cita um item que não é deste pedido.");
       if (!itemDeEstoqueId) throw new RequisicaoInvalida("Vincule o item do pedido a um item de estoque antes de dar entrada.");
-      await this.aplicar(tx, {
+      const movimento = await this.movimentar(tx, {
         itemId: itemDeEstoqueId,
         movimento: { tipo: "entrada", quantidade: D(entrada.quantidade), custoUnitario: D(entrada.custoUnitario) },
         data: dia,
@@ -206,28 +214,41 @@ export class MovimentosDeEstoque {
         observacao: null,
         exigirAtivo: true,
         empresa: pedido.companyId,
-      }, principal, agora);
+      }, principal, agora, true);
+      movimentos.set(entrada.itemDoPedidoId, movimento.id);
     }
+    return movimentos;
   }
 
-  private async encerrarReservas(tx: Prisma.TransactionClient, pedido: Pedido, estado: "baixada" | "liberada", principal: AuthPrincipal, agora: Date, dia: Date): Promise<void> {
-    const reservas = await tx.reservaDeEstoque.findMany({ where: { pedidoId: pedido.id, estado: "ativa" }, select: { id: true, itemId: true, quantidade: true }, orderBy: { itemId: "asc" } });
+  private async encerrarReservas(tx: Prisma.TransactionClient, pedido: Pedido, estado: "baixada" | "liberada", principal: AuthPrincipal, agora: Date, dia: Date, parcelas?: Map<string, Prisma.Decimal>) {
+    const movimentos = new Map<string, string>();
+    const reservas = await tx.reservaDeEstoque.findMany({ where: { pedidoId: pedido.id, estado: "ativa" }, orderBy: { itemId: "asc" } });
+    await this.travarItens(tx, reservas.map((r) => r.itemId));
     for (const reserva of reservas) {
+      const quantidade = parcelas ? parcelas.get(reserva.itemDoPedidoId) : reserva.quantidade;
+      if (!quantidade) continue;
+      if (quantidade.gt(reserva.quantidade)) throw new EstadoInvalido("A quantidade supera a reserva disponível.");
+      const parcial = quantidade.lt(reserva.quantidade);
       const { count } = await tx.reservaDeEstoque.updateMany({
-        where: { id: reserva.id, estado: "ativa" },
-        data: { estado, encerradaEm: agora, encerradaPorId: principal.id },
+        where: { id: reserva.id, estado: "ativa", quantidade: reserva.quantidade },
+        data: parcial
+          ? { quantidadeInicial: reserva.quantidadeInicial ?? reserva.quantidade, quantidade: reserva.quantidade.sub(quantidade) }
+          : { estado, encerradaEm: agora, encerradaPorId: principal.id },
       });
-      if (count !== 1) continue;
-      await this.aplicar(tx, {
+      if (count !== 1) throw new EstadoInvalido("A reserva mudou. Atualize o pedido.");
+      const movimento = await this.aplicar(tx, {
         itemId: reserva.itemId,
-        movimento: estado === "baixada" ? { tipo: "baixa", quantidade: D(reserva.quantidade) } : { tipo: "liberacao", quantidade: D(reserva.quantidade) },
+        movimento: { tipo: estado === "baixada" ? "baixa" : "liberacao", quantidade },
         data: dia,
         vinculo: { pedidoId: pedido.id, reservaId: reserva.id, ...(estado === "baixada" ? this.destinoDoPedido(pedido) : {}) },
         observacao: null,
         exigirAtivo: false,
       }, principal, agora);
-      await this.registrar(tx, estado === "baixada" ? "estoque.reserva.baixada" : "estoque.reserva.liberada", "reserva_de_estoque", reserva.id, pedido.companyId, principal, { pedidoId: pedido.id });
+      movimentos.set(reserva.itemDoPedidoId, movimento.id);
+      await this.registrar(tx, estado === "baixada" ? "estoque.reserva.baixada" : "estoque.reserva.liberada", "reserva_de_estoque", reserva.id, pedido.companyId, principal, { pedidoId: pedido.id, parcial, quantidade: quantidade.toString() });
     }
+    if (parcelas && movimentos.size !== parcelas.size) throw new EstadoInvalido("Falta reserva ativa para o material selecionado.");
+    return movimentos;
   }
 
   /**
@@ -239,13 +260,17 @@ export class MovimentosDeEstoque {
    * As quantidades vêm de `pedidosParaEntrada`, não de `itens_de_pedido`: quem
    * só tem a tela de Estoque não lê as linhas do pedido (PLU-332).
    */
-  private async garantirLimiteDaEntradaDoPedido(tx: Prisma.TransactionClient, pedidoId: string, itemId: string, quantidade: Prisma.Decimal): Promise<void> {
+  private async garantirLimiteDaEntradaDoPedido(tx: Prisma.TransactionClient, pedidoId: string, itemId: string, quantidade: Prisma.Decimal, recebimento: boolean): Promise<void> {
     const [linhas, cabecalho, item] = await Promise.all([
       pedidosParaEntrada(tx, itemId, pedidoId),
-      tx.pedidoDeCompra.findUnique({ where: { id: pedidoId }, select: { numero: true } }),
+      tx.pedidoDeCompra.findUnique({ where: { id: pedidoId }, select: { numero: true, reposicaoEstoque: true } }),
       tx.itemDeEstoque.findUniqueOrThrow({ where: { id: itemId }, select: { unidade: true } }),
     ]);
     if (!cabecalho) throw new RequisicaoInvalida("Pedido de compra não encontrado.", [{ campo: "pedidoId", problema: "Escolha um pedido de compra." }]);
+    if (cabecalho.reposicaoEstoque && !recebimento) {
+      const problema = "A reposição entra no estoque ao confirmar a retirada em Compras.";
+      throw new EstadoInvalido(problema, [{ campo: "pedidoId", problema }]);
+    }
     const problema = problemaDaEntradaDoPedido(linhas[0] ?? null, quantidade, item.unidade, cabecalho.numero);
     if (!problema) return;
     const detalhe = [{ campo: problema.campo, problema: problema.campo === "pedidoId" && !problema.estado ? "O pedido não tem este item." : problema.mensagem }];

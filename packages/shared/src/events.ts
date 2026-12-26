@@ -135,6 +135,7 @@ export const catalogoEventos = {
   "compras.pedido.revisado": evento("Compra devolvida para cotações", "empresa"),
   "compras.pedido.pagamento_registrado": evento("Pagamento registrado", "empresa"),
   "compras.pedido.comprovante_enviado": evento("Comprovante de pagamento enviado", "empresa"),
+  "compras.pedido.recebimento_parcial": evento("Recebimento parcial de compra", "empresa"),
   "compras.pedido.recebimento_confirmado": evento("Recebimento confirmado e pedido concluído", "empresa"),
   "compras.pedido.cancelado": evento("Pedido de compra cancelado", "empresa"),
   "compras.cotacao.created": evento("Cotação registrada", "empresa"),

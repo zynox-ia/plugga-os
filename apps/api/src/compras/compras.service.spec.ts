@@ -20,6 +20,8 @@ const fornecedoresSo = principal({ plataforma: null, departamentos: [{ departame
 function montar() {
   const repositorio = {
     executarAcao: vi.fn().mockResolvedValue(undefined),
+    validarXml: vi.fn().mockResolvedValue(true),
+    notaSemReferencia: vi.fn().mockResolvedValue(true),
     criar: vi.fn().mockResolvedValue(ID),
     estado: vi.fn().mockResolvedValue({ etapa: "cotacoes", canceladoEm: null, companyId: "plugga" }),
     registrarCotacao: vi.fn().mockResolvedValue("cotacao"),
@@ -36,6 +38,39 @@ function montar() {
 }
 
 const dadosDaBaixa = { contaCorrenteId: "banco", pagoEm: "2026-11-23", comprovanteId: "arquivo", valorEsperado: "110.00", anexoFinanceiroEsperado: null };
+
+describe("arquivo opcional da nota", () => {
+  const acao = { acao: "confirmar_recebimento" as const, operacaoId: ID, versao: 0, recebidoEm: "2026-11-23", valorFaturado: "1.00", linhas: [{ itemDoPedidoId: ID, quantidade: "1" }] };
+  const xml = { nomeOriginal: "nota.XML", buffer: Buffer.from("<nota/>") };
+
+  it("exige operação em Compras para enviar e leitura para baixar", async () => {
+    const { servico, repositorio, armazenamento } = montar();
+    await expect(servico.receberComArquivo(ID, acao, xml, financeiroMembro)).rejects.toBeInstanceOf(AcessoNegado);
+    await expect(servico.baixarNota(ID, ID, fornecedoresSo)).rejects.toBeInstanceOf(AcessoNegado);
+    expect(repositorio.estado).not.toHaveBeenCalled();
+    expect(armazenamento.enviar).not.toHaveBeenCalled();
+  });
+
+  it("recusa DTD, entidade, folha de estilo e UTF-8 inválido antes da análise do XML", async () => {
+    const { servico, repositorio, armazenamento } = montar();
+    for (const buffer of [Buffer.from("<!DOCTYPE nota><nota/>"), Buffer.from('<!ENTITY x "y">'), Buffer.from("<?xml-stylesheet?><nota/>"), Buffer.from([255])]) {
+      await expect(servico.receberComArquivo(ID, acao, { ...xml, buffer }, compras)).rejects.toBeInstanceOf(TipoNaoPermitido);
+    }
+    expect(repositorio.validarXml).not.toHaveBeenCalled();
+    expect(armazenamento.enviar).not.toHaveBeenCalled();
+  });
+
+  it("descarta o arquivo novo no reenvio e no rollback, preservando o arquivo se o commit for incerto", async () => {
+    const { servico, repositorio, armazenamento } = montar();
+    repositorio.executarAcao.mockResolvedValueOnce("repetida").mockRejectedValue(new EstadoInvalido("conflito"));
+    await servico.receberComArquivo(ID, acao, xml, compras);
+    await expect(servico.receberComArquivo(ID, acao, xml, compras)).rejects.toThrow("conflito");
+    repositorio.notaSemReferencia.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error("sem conexão"));
+    for (let i = 0; i < 2; i++) await expect(servico.receberComArquivo(ID, acao, xml, compras)).rejects.toThrow("conflito");
+    expect(armazenamento.enviar).toHaveBeenCalledTimes(4);
+    expect(armazenamento.excluir.mock.calls).toEqual(armazenamento.enviar.mock.calls.slice(0, 2).map(([chave]) => [chave]));
+  });
+});
 
 describe("acesso por papel", () => {
   it("não libera pagamento, reconhecimento ou comprovante sem operação em Contas a pagar", async () => {

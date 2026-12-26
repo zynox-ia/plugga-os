@@ -77,6 +77,12 @@
 
 .destaqueComIcone { justify-content: flex-start; gap: 12px; }
 .destaqueComIcone .valor { margin-left: auto; }
+.retirada { flex-wrap: wrap; }
+.retirada > div { flex: 1 0 120px; overflow-wrap: anywhere; }
+.retirada .valor { max-width: 100%; overflow-wrap: anywhere; }
+.chegouTopo input[type="checkbox"] { display: grid; place-content: center; appearance: none; border: 1px solid #9bbab9; border-radius: 4px; cursor: pointer; }
+.chegouTopo input[type="checkbox"]:checked { background: #00af88; border-color: #00af88; }
+.chegouTopo input[type="checkbox"]:checked::after { content: ""; width: 8px; height: 4px; border: solid white; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
 
 .duas { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 10px; }
 .comBotao { display: flex; align-items: flex-end; gap: 10px; }
@@ -214,7 +220,16 @@
 .chegouTopo label { display: flex; min-width: 0; align-items: center; gap: 10px; color: #003333; font-size: 13px; font-weight: 600; line-height: 16px; }
 .chegouTopo label span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chegouTopo input[type="checkbox"] { flex: 0 0 16px; width: 16px; height: 16px; margin: 0; accent-color: #00af88; }
-.quantidadeDoItem { flex: 0 0 auto; padding: 5px 10px; border-radius: 8px; color: #007c5f; background: #d9f2e8; font-size: 12px; font-weight: 600; line-height: 14.4px; }
+.pendencia { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; color: #905400; background: #fff5e6; font-size: 12px; line-height: 18px; }
+.pendencia svg { flex-shrink: 0; }
+.entradaOpcao, .chegou small { display: flex; gap: 8px; align-items: center; font-size: 12px; color: #496968; accent-color: #00af88; }
+.quantidadeDoItem[data-falta="true"] { color: #905400; background: #fff5e6; }
+.quantidadeDoItem select, .quantidadeDoItem input { color: inherit; font: inherit; background: transparent; border: 0; }
+.quantidadeDoItem select { appearance: none; padding: 10px 30px 10px 10px; cursor: pointer; }
+.quantidadeDoItem svg { position: absolute; right: 9px; pointer-events: none; }
+.quantidadeDoItem input { width: 70px; padding: 10px 4px; text-align: right; }
+.quantidadeDoItem span { padding-right: 8px; }
+.quantidadeDoItem { display: flex; align-items: center; position: relative; flex: 0 0 auto; border-radius: 8px; color: #007c5f; background: #d9f2e8; font-size: 12px; font-weight: 600; line-height: 14.4px; }
 .camposDaEntrada { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .campoCurto { display: flex; flex-direction: column; gap: 4px; }
 .campoCurto span { color: #596e6e; font-size: 12px; line-height: 14.4px; }
@@ -315,6 +330,9 @@
   .destinos { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .destinos button:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .destaque .valor { font-size: 22px; line-height: 27px; }
+  .retirada.destaque .valor { font-size: 18px; line-height: 22px; }
+  .retirada.destaque { gap: 8px; padding: 14px; }
+  .chegouTopo label span { white-space: normal; overflow-wrap: anywhere; }
   .destaque.pagamento { align-items: stretch; flex-direction: column; gap: 8px; }
   button.registrar { flex: 1; }
   .pagamento .valor { font-size: clamp(18px, 7vw, 28px); line-height: 34px; }

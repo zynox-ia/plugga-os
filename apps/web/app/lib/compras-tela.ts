@@ -31,11 +31,11 @@ export const ROTULO_DA_ETAPA_NA_TRILHA: Record<EtapaDeCompra, string> = {
 
 export const ROTULO_DA_COLUNA: Record<EtapaDeCompra, string> = { ...rotulosDaEtapaDeCompra, aprovacao_compra: "Aprovação" };
 
-/** Onde o material vai parar, só o nome: a obra, o cliente ou o uso interno. */
+/** Onde o material vai parar, só o nome: a obra, o cliente, o estoque ou o uso interno. */
 export function nomeDoDestino(d: PedidoDeCompraResumo["destino"]): string {
   if (d.tipo === "obra") return d.obra?.nome ?? rotulosDoDestinoDeCompra.obra;
   if (d.tipo === "cliente") return d.cliente?.nome ?? rotulosDoDestinoDeCompra.cliente;
-  return "Uso interno";
+  return d.tipo === "estoque" ? "Estoque" : "Uso interno";
 }
 
 /** "300 m" com um item; "3 itens" com mais de um. */
@@ -196,17 +196,18 @@ const EXTENSO = ["Nenhum", "Um", "Dois", "Três", "Quatro", "Cinco", "Seis", "Se
  * O cartão "Próximo passo" da ficha (Figma 01F). O botão só aparece para quem pode agir
  * (`acoesPermitidas`); quem não pode lê de quem é a vez.
  */
-export function proximoPasso(p: Pick<PedidoDeCompra, "etapa" | "situacao" | "origemAtendimento" | "cotacoes" | "cotacaoSelecionadaId" | "acoesPermitidas" | "podeRegistrarCotacao" | "opcoesPagamento" | "pagamentoPendente" | "contaAPagar">): ProximoPasso | null {
+export function proximoPasso(p: Pick<PedidoDeCompra, "destino" | "etapa" | "situacao" | "origemAtendimento" | "cotacoes" | "cotacaoSelecionadaId" | "acoesPermitidas" | "podeRegistrarCotacao" | "opcoesPagamento" | "pagamentoPendente" | "contaAPagar">): ProximoPasso | null {
   if (p.situacao !== "em_andamento") return null;
   const pode = (a: NomeDaAcaoDoPedido) => p.acoesPermitidas.includes(a);
+  const reposicao = p.destino.tipo === "estoque";
   const passo = (titulo: string, texto: string, acao: ProximoPasso["acao"], deQuem: string): ProximoPasso =>
     ({ titulo, texto: acao ? texto : `${texto} ${deQuem}`, acao });
   switch (p.etapa) {
     case "pedido_gerado":
-      return passo("Conferir o estoque", "Veja se o material já está no estoque antes de cotar.",
+      return passo("Conferir o estoque", reposicao ? "Confira o saldo antes de comprar para repor o estoque." : "Veja se o material já está no estoque antes de cotar.",
         pode("iniciar_analise") ? { rotulo: "Conferir estoque", passo: "iniciar" } : null, "É a vez de Compras.");
     case "analise_estoque":
-      return passo("Estoque ou compra", "Confira quanto o estoque atende e decida o caminho.",
+      return passo(reposicao ? "Repor o estoque" : "Estoque ou compra", reposicao ? "Confira os itens e siga para cotações." : "Confira quanto o estoque atende e decida o caminho.",
         pode("decidir_estoque") ? { rotulo: "Analisar estoque", passo: "analise" } : null, "É a vez de Compras.");
     case "cotacoes": {
       if (p.cotacoes.length === 0) {
@@ -241,7 +242,7 @@ export function proximoPasso(p: Pick<PedidoDeCompra, "etapa" | "situacao" | "ori
       if (p.pagamentoPendente && !pode("confirmar_recebimento")) return { titulo: "Pagamento pendente", texto: "Regularize a conta no Financeiro antes da retirada.", acao: null };
       const doEstoque = p.origemAtendimento === "estoque";
       return passo(doEstoque ? "Separar do estoque" : "Confirmar a retirada",
-        doEstoque ? "O material sai do estoque e vai para o destino." : "Confirme quando o material chegar ou for retirado.",
+        reposicao ? "Informe a quantidade recebida e o custo unitário para dar entrada no estoque." : doEstoque ? "O material sai do estoque e vai para o destino." : "Confirme quando o material chegar ou for retirado.",
         pode("confirmar_recebimento") ? { rotulo: "Confirmar retirada", passo: "retirada" } : null, "É a vez de Compras.");
     }
     default:

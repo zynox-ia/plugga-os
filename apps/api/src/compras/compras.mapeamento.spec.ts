@@ -16,6 +16,7 @@ const linha = (dados: Partial<LinhaDoResumo> = {}): LinhaDoResumo => ({
   titulo: "Cabos",
   descricao: null,
   destino: "cliente",
+  reposicaoEstoque: false,
   obraId: null,
   clientId: "00000000-0000-4000-8000-000000000601",
   solicitanteId: "00000000-0000-4000-8000-000000000001",
@@ -53,7 +54,7 @@ const linha = (dados: Partial<LinhaDoResumo> = {}): LinhaDoResumo => ({
   obra: null,
   // Vence hoje (25/11, fim do dia em Manaus).
   etapas: [{ entrouEm: new Date("2026-11-18T12:00:00Z"), prazoEm: new Date("2026-11-26T03:59:59.999Z") }],
-  _count: { cotacoes: 2 },
+  _count: { cotacoes: 2, recebimentos: 0 },
   ...dados,
 });
 
@@ -83,6 +84,9 @@ describe("pagamento na ficha e no cartão", () => {
 
 describe("paraResumo", () => {
   it("usa o valor mais avançado (faturado, cotado, orçado), o nome do cliente e o prazo da passagem aberta", () => {
+    const interno = linha({ destino: "interno", clientId: null });
+    expect(paraResumo(interno, CLIENTES, AGORA).destino.tipo).toBe("interno");
+    expect(paraResumo({ ...interno, reposicaoEstoque: true }, CLIENTES, AGORA).destino.tipo).toBe("estoque");
     const resumo = paraResumo(linha(), CLIENTES, AGORA);
     expect(resumo).toMatchObject({
       empresa: "waze",

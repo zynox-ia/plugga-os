@@ -26,21 +26,39 @@ export function resumoDoEstoque(itens: readonly ItemDeEstoqueNaLista[]) {
   };
 }
 
+/** Mais que isso por categoria, as barras viram riscos. */
+export const BARRAS_POR_CATEGORIA = 8;
+
+/** Menor = pede mais atenção: zerado, abaixo do mínimo, o mais perto do mínimo e, por último, sem mínimo. */
+function atencao(i: ItemDeEstoqueNaLista): [number, number] {
+  const minimo = Number(i.estoqueMinimo);
+  const folga = minimo > 0 ? Number(i.saldo.disponivel) / minimo : 0;
+  const grupo = i.saldo.situacao === "zerado" ? 0 : i.saldo.situacao === "abaixo_do_minimo" ? 1 : minimo > 0 ? 2 : 3;
+  return [grupo, folga];
+}
+
+/** Os que entram no gráfico, na ordem em que vieram. */
+function osDoGrafico(itens: ItemDeEstoqueNaLista[]): ItemDeEstoqueNaLista[] {
+  if (itens.length <= BARRAS_POR_CATEGORIA) return itens;
+  const escolhidos = new Set([...itens].sort((a, b) => { const [x, y] = [atencao(a), atencao(b)]; return x[0] - y[0] || x[1] - y[1]; }).slice(0, BARRAS_POR_CATEGORIA));
+  return itens.filter((i) => escolhidos.has(i));
+}
+
 /**
  * As barras do painel "Valor em estoque", por categoria: a linha tracejada no
  * meio é o mínimo, a barra é o disponível. Sem mínimo, a barra não diz nada
  * sobre falta: fica em três quartos quando há saldo.
  */
 export function prateleira(itens: readonly ItemDeEstoqueNaLista[]) {
-  return categoriasDeItemDeEstoque.map((categoria: CategoriaDeItemDeEstoque) => ({
-    categoria,
-    barras: itens.filter((i) => i.categoria === categoria).map((i) => {
+  return categoriasDeItemDeEstoque.map((categoria: CategoriaDeItemDeEstoque) => {
+    const daCategoria = itens.filter((i) => i.categoria === categoria);
+    return { categoria, total: daCategoria.length, barras: osDoGrafico(daCategoria).map((i) => {
       const disponivel = Math.max(0, Number(i.saldo.disponivel));
       const minimo = Number(i.estoqueMinimo);
       const altura = disponivel <= 0 ? 0 : minimo > 0 ? Math.min(100, (disponivel / (minimo * 2)) * 100) : 75;
       return { id: i.id, nome: i.nome, situacao: i.saldo.situacao, altura: Math.round(altura), texto: `${i.nome}: ${qtd(disponivel, i.unidade)} disponíveis` };
-    }),
-  })).filter((g) => g.barras.length);
+    }) };
+  }).filter((g) => g.barras.length);
 }
 
 /** A frase embaixo da barra de nível. */
@@ -108,7 +126,7 @@ export function corpoDoPedidoDeReposicao(pedido: PedidoDaReposicao, extras: { pr
     empresa: pedido.empresa,
     titulo: titulo.slice(0, 200),
     descricao: extras.observacao.trim() || null,
-    destino: "interno" as const,
+    destino: "estoque" as const,
     itens: pedido.linhas.map((l) => ({ descricao: l.item.nome, quantidade: l.quantidade, unidade: l.item.unidade, itemDeEstoqueId: l.item.id })),
     prazoEntregaDesejado: extras.prazo,
     responsavelId: extras.responsavelId,

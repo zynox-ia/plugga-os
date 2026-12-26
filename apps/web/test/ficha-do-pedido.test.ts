@@ -188,7 +188,8 @@ describe("recusa e aviso das ações (PLU-328)", () => {
   });
 
   it("o recebimento do estoque não se anuncia como aquisição", () => {
-    const receber = { acao: "confirmar_recebimento", recebidoEm: "2026-11-27" } as const;
+    const receber = { acao: "confirmar_recebimento" as const, operacaoId: A, versao: 0, linhas: [{ itemDoPedidoId: B, quantidade: "1" }], recebidoEm: "2026-11-27" };
+    assert.match(avisoDaAcao(receber, pedido({ etapa: "retirada" }))!, /Entrega parcial/);
     assert.equal(avisoDaAcao(receber, pedido({ origemAtendimento: "estoque" })), "Recebimento confirmado: material entregue do estoque.");
     assert.equal(avisoDaAcao(receber, pedido({ origemAtendimento: "aquisicao" })), "Recebimento confirmado: aquisição concluída.");
     assert.equal(tituloDoConcluido("estoque"), "Entrega do estoque concluída");

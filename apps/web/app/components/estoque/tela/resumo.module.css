@@ -14,18 +14,15 @@
 .topo li[data-situacao="zerado"]::before { background: #d9534f; }
 
 .prateleira { display: flex; align-items: flex-end; gap: 20px; min-width: 0; }
-.grupo { display: flex; min-width: 0; flex: 1 1 0; flex-direction: column; align-items: center; gap: 6px; }
+.grupo { display: flex; min-width: min-content; flex: 1 1 0; flex-direction: column; align-items: center; gap: 6px; }
 .barras { position: relative; display: flex; width: 100%; height: 72px; justify-content: center; gap: 4px; }
 .barras::after { position: absolute; top: 50%; right: -4px; left: -4px; border-top: 1px dashed #596e6e; content: ""; pointer-events: none; }
 .barras span { display: flex; min-width: 1px; max-width: 13px; flex: 1 1 0; align-items: flex-end; overflow: hidden; border-radius: 4px; background: #e6f0ef; }
 .barras i { display: block; width: 100%; border-radius: 4px; background: #00af88; }
 .barras span[data-situacao="abaixo_do_minimo"] i { background: #f2a93b; }
 .barras span[data-situacao="zerado"] i { min-height: 4px; background: #d9534f; }
-.grupo small { overflow: hidden; max-width: 100%; color: #596e6e; font-size: 11px; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; }
-/* Muitos itens: as barras se apertam para caber na largura, sem cortar categoria. */
-.prateleira[data-densa="true"] { gap: 8px; }
-.prateleira[data-densa="true"] .barras { overflow: hidden; gap: 1px; }
-.prateleira[data-densa="true"] .barras span { min-width: 0; border-radius: 1px; }
+.grupo small { color: #596e6e; font-size: 11px; line-height: 14px; white-space: nowrap; }
+.corte { color: #596e6e; font-size: 11px; line-height: 14px; }
 .legenda { display: none; color: #596e6e; font-size: 11px; line-height: 14px; }
 
 .repor { gap: 6px; padding: 20px; }
@@ -52,6 +49,7 @@
 @media (max-width: 640px) {
   .cartao { padding: 16px; }
   .prateleira { gap: 6px; }
+  .grupo { min-width: 0; }
   .barras { gap: 2px; }
   .grupo small { display: none; }
   .legenda { display: block; }

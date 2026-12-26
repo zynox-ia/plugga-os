@@ -96,6 +96,10 @@ describe("a lista", () => {
     assert.equal(casaComBusca(resumo(), "pc-0142"), true);
     assert.equal(casaComBusca(resumo(), "SOLAR"), true);
     assert.equal(casaComBusca(resumo(), "uso interno"), true);
+    const reposicao = { ...resumo(), destino: { tipo: "estoque" as const, obra: null, cliente: null } };
+    assert.equal(nomeDoDestino(reposicao.destino), "Estoque");
+    assert.equal(casaComBusca(reposicao, "estoque"), true);
+    assert.equal(casaComBusca(reposicao, "uso interno"), false);
     assert.equal(casaComBusca(resumo(), "cabo"), false);
   });
 
@@ -107,9 +111,15 @@ describe("a lista", () => {
 
 describe("a ficha", () => {
   const pedido = (parcial: Record<string, unknown> = {}) => ({
-    etapa: "cotacoes", situacao: "em_andamento", origemAtendimento: null, cotacoes: [] as unknown[], cotacaoSelecionadaId: null, acoesPermitidas: [] as string[], podeRegistrarCotacao: false, ...parcial,
+    etapa: "cotacoes", destino: { tipo: "interno" }, situacao: "em_andamento", origemAtendimento: null, cotacoes: [] as unknown[], cotacaoSelecionadaId: null, acoesPermitidas: [] as string[], podeRegistrarCotacao: false, ...parcial,
   }) as unknown as Parameters<typeof proximoPasso>[0];
   const cotacao = (id: string, nome: string, total: string) => ({ id, valorTotal: total, fornecedor: { nome } });
+
+  it("orienta compra e entrada obrigatória para reposição", () => {
+    const destino = { tipo: "estoque" };
+    assert.match(proximoPasso(pedido({ destino, etapa: "analise_estoque" }))!.texto, /cotações/);
+    assert.match(proximoPasso(pedido({ destino, etapa: "retirada", origemAtendimento: "aquisicao" }))!.texto, /custo unitário/);
+  });
 
   it("diz o próximo passo, e de quem é a vez para quem não pode", () => {
     assert.deepEqual(proximoPasso(pedido()), { titulo: "Pedir cotações", texto: "Nenhum fornecedor respondeu ainda. É a vez de Compras.", acao: null });

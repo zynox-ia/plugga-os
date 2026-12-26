@@ -20,7 +20,7 @@ const TIPOS: { valor: TipoDeMovimentacao | undefined; rotulo: string; icone: Luc
   { valor: "ajuste", rotulo: "Ajustes", icone: SlidersHorizontal },
 ];
 const SEMANA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
-const icone = (m: Movimentacao): LucideIcon => (m.origem === "devolucao" ? ArrowLeft : { entrada: ArrowDown, saida: ArrowUp, ajuste: SlidersHorizontal, reserva: Lock, liberacao: Undo2 }[m.tipo]);
+export const iconeDaMovimentacao = (m: Movimentacao): LucideIcon => (m.origem === "devolucao" ? ArrowLeft : { entrada: ArrowDown, saida: ArrowUp, ajuste: SlidersHorizontal, reserva: Lock, liberacao: Undo2 }[m.tipo]);
 
 function periodoEmTexto(f: FiltrosDeEstoque): string {
   if (f.intervalo) return `de ${diaCurto(f.intervalo.de)} a ${diaCurto(f.intervalo.ate)}`;
@@ -104,7 +104,7 @@ export function Movimentacoes({ dados, filtros, hoje, limpar, aoMudarTipo, aoAbr
             <ul>
               {vazios.map((l) => <li key={l} data-lado={l} className={estilos.vazio} aria-hidden="true">{l === "entrou" ? "Nada entrou" : "Nada saiu"}</li>)}
               {movimentacoes.map((m) => {
-                const Icone = icone(m);
+                const Icone = iconeDaMovimentacao(m);
                 const tipo = rotulosDoTipoDeMovimentacao[m.tipo];
                 return <li key={m.id} data-lado={ladoDaMovimentacao(m)}>
                   <button type="button" data-tipo={m.tipo} data-devolucao={m.origem === "devolucao" ? "true" : undefined} onClick={() => aoAbrir(m)} aria-label={`${tipo} de ${m.item.nome}, ${qtdComSinal(m)}, ${diaPorExtenso(m.data)}. Ver detalhes`}>

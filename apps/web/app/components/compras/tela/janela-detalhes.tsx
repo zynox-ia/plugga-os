@@ -23,7 +23,7 @@ import { ICONE, ICONE_DA_ETAPA } from "./pecas";
 
 export type AbaDaFicha = "geral" | "cotacoes";
 
-const DESTINO_ICONE = { obra: FolderOpen, cliente: Users, interno: Building2 } as const;
+const DESTINO_ICONE = { obra: FolderOpen, cliente: Users, estoque: Package, interno: Building2 } as const;
 
 /** A ficha do pedido (Figma 01F e 01G): cabeçalho, Visão geral e Cotações; as ações abrem as janelas por cima. */
 export function JanelaDetalhes({ pedido: inicial, opcoes, abaInicial = "geral", podeCadastrarFornecedor, aoFechar, aoAtualizar }: {
@@ -190,6 +190,32 @@ function VisaoGeral({ pedido, hoje, ocupado, aoPasso, conta }: {
       </section>}
       <Valor pedido={pedido} />
     </div>
+    {!!pedido.recebimentos?.length && <section className={estilos.cartao} aria-label="Entregas do pedido">
+      <h3>{cancelado ? "Recebido antes do cancelamento" : "Entregas"}</h3>
+      <dl className={estilos.dados}>
+        {pedido.recebimentos.map((r) => {
+          const n = pedido.notas?.findIndex((nota) => nota.id === r.notaId) ?? -1;
+          return <Dado key={r.id} icone={Package} rotulo={`${diaCurto(r.recebidoEm)} · ${r.registrado.por?.nome ?? "Recebimento"}`}>
+            {r.linhas.map((l) => {
+              const item = pedido.itens.find((i) => i.id === l.itemDoPedidoId);
+              return <div key={l.itemDoPedidoId}>{item?.descricao} · {quantidadeLegivel(l.quantidade, item?.unidade ?? null)}
+                {Number(l.aproveitada) > 0 && ` · ${quantidadeLegivel(l.aproveitada, item?.unidade ?? null)} de entrada anterior`}
+                {Number(l.entrada) > 0 && ` · ${quantidadeLegivel(l.entrada, item?.unidade ?? null)} para o estoque`}
+              </div>;
+            })}
+            {n >= 0 && <div>Nota {n + 1}</div>}
+            {r.divergente && <div>Diferença confirmada entre o total das notas e o valor pago.</div>}
+            {r.observacao}
+          </Dado>;
+        })}
+        {pedido.notas?.map((n, i) => <Dado key={n.id} icone={ReceiptText} rotulo={`Nota ${i + 1}`}>
+          {dinheiro(n.valor)} {n.arquivo && <a href={urlDoArquivo(n.arquivo.url)} download={n.arquivo.nome}>{n.arquivo.nome}</a>}
+        </Dado>)}
+        {!!pedido.notas?.length && !recebimento && <Dado icone={Banknote} rotulo="Total parcial das notas">
+          {dinheiro(pedido.notas.reduce((s, n) => s + Math.round(Number(n.valor) * 100), 0) / 100)}
+        </Dado>}
+      </dl>
+    </section>}
     <div className={estilos.itensEDados}>
       <section className={estilos.cartao} aria-label="Itens do pedido">
         <h3>{pedido.itens.length} {pedido.itens.length === 1 ? "item" : "itens"}</h3>
@@ -213,7 +239,7 @@ function VisaoGeral({ pedido, hoje, ocupado, aoPasso, conta }: {
           {pedido.semComprovanteFinanceiro && <Dado icone={Paperclip} rotulo="Comprovante">Pendente no Financeiro</Dado>}
           {pedido.pagamento ? <Dado icone={Wallet} rotulo="Registrado em">{rotulosDaFormaDePagamento[pedido.pagamento.forma]} · {dataEmManaus(pedido.pagamento.registrado.em)}</Dado> : null}
           {comprovante ? <Dado icone={Paperclip} rotulo="Comprovante"><a href={urlDoArquivo(comprovante.url)} target="_blank" rel="noopener noreferrer">{comprovante.nome}</a></Dado> : null}
-          {recebimento ? <Dado icone={CircleCheck} rotulo="Recebido em">{diaCurto(recebimento.recebidoEm)}{pedido.valorFaturado ? ` · nota de ${dinheiro(pedido.valorFaturado)}` : ""}</Dado> : null}
+          {recebimento ? <Dado icone={CircleCheck} rotulo="Recebido em">{diaCurto(recebimento.recebidoEm)}{pedido.valorFaturado ? ` · faturado ${dinheiro(pedido.valorFaturado)}` : ""}</Dado> : null}
           {conta ? <Dado icone={ReceiptText} rotulo="Conta a pagar">{conta.href ? <Link href={conta.href}>{conta.codigo}</Link> : conta.codigo} · {conta.situacao}</Dado> : null}
         </dl>
       </section>
