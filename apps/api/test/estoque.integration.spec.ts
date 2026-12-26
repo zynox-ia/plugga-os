@@ -883,6 +883,19 @@ describe.skipIf(!HABILITADO)("estoque: operador só com a tela de Estoque, no lo
     }, PRAZO_MS);
   });
 
+  it("só Estoque vê o pedido comum, mas não lista nem lança entrada de reposição", async () => {
+    const item = await criarItem();
+    const comum = await pedidoCom([{ quantidade: "2", itemDeEstoqueId: item }]);
+    const reposicao = await como("compras", () => compras.criar(criarPedidoDeCompraSchema.parse({
+      empresa: "plugga", titulo: `${marca} reposição`, destino: "estoque", prazoEntregaDesejado: "2026-12-10",
+      itens: [{ descricao: "material", quantidade: "2", itemDeEstoqueId: item }],
+    }), principal("compras"), AGORA));
+    const lista = await como("estoque", () => estoque.pedidosParaEntrada(item));
+    expect(lista.map((p) => p.id)).toEqual([comum]);
+    await expect(entrada(item, "1", reposicao)).rejects.toThrow(/reposição/i);
+    expect(await emEstoque(item)).toBe("0.000");
+  }, PRAZO_MS);
+
   it("a análise com o login de Compras: vínculo com item de outra empresa sai só com o motivo (revisão leva 5)", async () => {
     const item = await criarItem({ saldoInicial: "9", custoUnitario: "1.00" });
     const pedido = await pedidoCom([{ quantidade: "2", itemDeEstoqueId: item }, { quantidade: "1" }]);
