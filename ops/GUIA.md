@@ -37,11 +37,11 @@ produção. Ver "O túnel para a VPS", no fim.
 
 A API e o site **não** vão no Docker: rodam com `pnpm dev` para recarregar sozinhos quando você salva um arquivo.
 
-Sem Mailpit local (removido em 10/08/2026 — Brevo é o único provedor desde
-09/08/2026), `EMAIL_PROVIDER=noop` é o padrão local: convite e reset não
-entregam de verdade em dev, só logam sem token/link. Testar o envio de verdade
-exige `EMAIL_PROVIDER=brevo` com chave real — manda e-mail de verdade, não use
-de rotina.
+Sem Mailpit local (removido em 10/08/2026), `EMAIL_PROVIDER=noop` é o padrão
+local: convite e reset não entregam de verdade em dev, só logam sem token/link.
+Testar o envio de verdade exige `EMAIL_PROVIDER=brevo` ou `resend` com chave
+real, ou conectar o provedor pela tela — manda e-mail de verdade, não use de
+rotina.
 
 ---
 
