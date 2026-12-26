@@ -80,3 +80,36 @@ export function quandoMoveu(instante: string | null, hoje: string): string | nul
   const [ano, mes, d] = dia.split("-");
   return `${Number(d)} ${MESES[Number(mes) - 1]}${ano === hoje.slice(0, 4) ? "" : ` ${ano}`}`;
 }
+
+// ---------------------------------------------------------------- pedir compra (Figma 03N)
+
+export type LinhaDaReposicao = { item: ItemDeEstoqueNaLista; quantidade: string };
+export type ModoDeReposicao = "junto" | "separado";
+export type PedidoDaReposicao = { chave: string; empresa: ItemDeEstoqueNaLista["empresa"]; linhas: LinhaDaReposicao[] };
+
+/** Um pedido por empresa (ou um por item): cada pedido de compra é de uma empresa só. */
+export function pedidosDeReposicao(linhas: readonly LinhaDaReposicao[], modo: ModoDeReposicao): PedidoDaReposicao[] {
+  if (modo === "separado") return linhas.map((l) => ({ chave: l.item.id, empresa: l.item.empresa, linhas: [l] }));
+  return (["waze", "plugga"] as const).map((empresa) => ({ chave: empresa, empresa, linhas: linhas.filter((l) => l.item.empresa === empresa) })).filter((p) => p.linhas.length);
+}
+
+/** Valor estimado pelo custo médio; nulo quando nenhum item tem custo, para não mostrar zero inventado. */
+export function valorEstimado(linhas: readonly { item: ItemDeEstoqueNaLista; numero: number | null }[]): number | null {
+  const comCusto = linhas.filter((l) => l.item.saldo.custoMedio !== null && l.numero !== null);
+  return comCusto.length ? Math.round(comCusto.reduce((soma, l) => soma + Number(l.item.saldo.custoMedio) * l.numero!, 0) * 100) / 100 : null;
+}
+
+/** O corpo do `POST /suprimentos/compras/pedidos`; o título segue o que a API usa ao abrir pedido por item. */
+export function corpoDoPedidoDeReposicao(pedido: PedidoDaReposicao, extras: { prazo: string; responsavelId: string | null; observacao: string }) {
+  const [primeiro] = pedido.linhas;
+  const titulo = pedido.linhas.length === 1 ? `Reposição de estoque: ${primeiro!.item.codigo} · ${primeiro!.item.nome}` : `Reposição de estoque: ${pedido.linhas.length} itens`;
+  return {
+    empresa: pedido.empresa,
+    titulo: titulo.slice(0, 200),
+    descricao: extras.observacao.trim() || null,
+    destino: "interno" as const,
+    itens: pedido.linhas.map((l) => ({ descricao: l.item.nome, quantidade: l.quantidade, unidade: l.item.unidade, itemDeEstoqueId: l.item.id })),
+    prazoEntregaDesejado: extras.prazo,
+    responsavelId: extras.responsavelId,
+  };
+}

@@ -1,14 +1,16 @@
 "use client";
 
 import { rotulosDaCategoriaDeItemDeEstoque, type ItemDeEstoqueNaLista } from "@plugga/shared";
+import { ClipboardList } from "lucide-react";
 
 import { qtd } from "../../../lib/estoque";
 import { paraRepor, prateleira, resumoDoEstoque } from "../../../lib/estoque-tela";
 import { dinheiro } from "../../compras/tela/formato";
+import { ICONE } from "../../compras/tela/pecas";
 import estilos from "./resumo.module.css";
 
 /** "Valor em estoque" e "Para repor" (Figma 03A): os itens ativos da empresa escolhida, sem busca nem situação. */
-export function ResumoDoEstoque({ itens, aoAbrir }: { itens: ItemDeEstoqueNaLista[]; aoAbrir: (item: ItemDeEstoqueNaLista) => void }) {
+export function ResumoDoEstoque({ itens, aoAbrir, aoPedir }: { itens: ItemDeEstoqueNaLista[]; aoAbrir: (item: ItemDeEstoqueNaLista) => void; aoPedir?: () => void }) {
   const { valor, normais, baixos, zerados } = resumoDoEstoque(itens);
   const faltando = paraRepor(itens);
   const contagens = [
@@ -50,6 +52,7 @@ export function ResumoDoEstoque({ itens, aoAbrir }: { itens: ItemDeEstoqueNaList
           </button>
         </li>)}
       </ul> : <p className={estilos.nada}>Nada abaixo do mínimo.</p>}
+      {aoPedir && faltando.length ? <button type="button" className={estilos.pedir} onClick={aoPedir}><ClipboardList size={16} {...ICONE} />{faltando.length === 1 ? "Pedir compra" : `Pedir compra dos ${faltando.length}`}</button> : null}
     </section>
   </div>;
 }

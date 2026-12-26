@@ -16,3 +16,6 @@
 .nivel[data-situacao="zerado"] .trilho i { background: #d9534f; }
 .trilho i.reserva { border-radius: 0 4px 4px 0; background: repeating-linear-gradient(115deg, #00af88 0 2px, #b7e4d6 2px 5px); }
 .nivel b { position: absolute; top: 0; width: 2px; height: 16px; margin-left: -1px; border-radius: 1px; background: #003333; }
+
+.marcador { flex: none; width: 16px; height: 16px; margin: 0; accent-color: #00af88; cursor: pointer; }
+.marcador:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }

@@ -207,3 +207,31 @@ test("aquisição de item vinculado dá entrada no estoque no recebimento", asyn
   await expect(ficha(page).getByRole("group", { name: "Saldo do item" })).toContainText("5 un");
   await expect(ficha(page).getByRole("group", { name: "Saldo do item" })).toContainText("R$ 190,00 pelo custo médio");
 });
+
+test("itens selecionados viram um pedido por empresa", async ({ page, baseURL }) => {
+  await bloquearTerceiros(page);
+  const origem = { origin: new URL(baseURL!).origin };
+  const sufixo = Date.now().toString(36).toUpperCase();
+  const nomes = (["waze", "plugga"] as const).map((empresa) => ({ empresa, nome: `Luva ${empresa} ${marcaDaExecucao()} ${sufixo} (sintético)` }));
+  for (const { empresa, nome } of nomes) {
+    const criado = await page.request.post("/api/suprimentos/estoque/itens", { headers: origem, data: { empresa, codigo: `E2E-${empresa}-${sufixo}`, nome, categoria: "material_eletrico", unidade: "un", estoqueMinimo: "10" } });
+    expect(criado.status(), await criado.text()).toBe(201);
+  }
+
+  await page.goto(`/suprimentos/estoque?busca=${sufixo}`);
+  await page.getByRole("button", { name: "Selecionar itens" }).click();
+  for (const { nome } of nomes) await page.getByRole("checkbox", { name: `Selecionar ${nome}` }).check();
+  const barra = page.getByRole("region", { name: "Ações dos itens selecionados" });
+  await expect(barra).toContainText("2 selecionados");
+  await barra.getByRole("button", { name: "Aplicar" }).click();
+
+  // A quantidade sugerida é o que falta para o mínimo; a entrega é obrigatória.
+  const pedir = janela(page, "Pedir compra");
+  await expect(pedir.getByLabel(`Quantidade de ${nomes[0]!.nome}`)).toHaveValue("10");
+  await pedir.getByRole("button", { name: "Criar 2 pedidos" }).click();
+  await expect(pedir.getByRole("alert")).toBeVisible();
+  await pedir.getByRole("textbox", { name: /Entrega desejada/ }).fill(diaFuturo(10));
+  await pedir.getByRole("button", { name: "Criar 2 pedidos" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^Pedidos criados: PC-\d+, PC-\d+\.$/ })).toBeVisible(DEPOIS_DA_ACAO);
+  await expect(barra).toBeHidden();
+});

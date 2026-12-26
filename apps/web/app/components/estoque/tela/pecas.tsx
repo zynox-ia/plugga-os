@@ -32,6 +32,13 @@ export function Nivel({ item }: { item: ItemDeEstoqueNaLista }) {
   </span>;
 }
 
+/** O modo de seleção (Figma 03D). */
+export type Escolha = { marcados: ReadonlySet<string>; marcar: (ids: string[], marcado: boolean) => void };
+
+export function Marcador({ marcado, parcial, rotulo, aoMudar }: { marcado: boolean; parcial?: boolean; rotulo: string; aoMudar: (marcado: boolean) => void }) {
+  return <input type="checkbox" className={estilos.marcador} aria-label={rotulo} checked={marcado} ref={(el) => { if (el) el.indeterminate = Boolean(parcial) && !marcado; }} onChange={(e) => aoMudar(e.target.checked)} />;
+}
+
 export type AcoesDoItem = {
   aoVer: (item: ItemDeEstoqueNaLista) => void;
   aoMovimentar: (item: ItemDeEstoqueNaLista) => void;

@@ -53,3 +53,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) { .linha { transition: none; } }
+
+.comMarcador { display: flex; align-items: center; gap: 14px; }
+.semMarcador { display: flex; }
+.linha[data-marcado="true"] { background: rgba(0, 175, 136, 0.14); }
+@media (max-width: 760px) {
+  .cabecalho:has(.comMarcador) { display: flex; padding: 10px 16px; }
+  .cabecalho:has(.comMarcador) > :not(.comMarcador) { display: none; }
+}

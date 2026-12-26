@@ -2,15 +2,15 @@
 
 import type { ItemDeEstoque, ItemDeEstoqueNaLista, ListarMovimentacoesResposta, Movimentacao } from "@plugga/shared";
 import { Trigger } from "@radix-ui/react-select";
-import { Archive, ArrowDownUp, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, History, LayoutGrid, List, Package, Plus, Search, X } from "lucide-react";
+import { Archive, ArrowDownUp, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, History, LayoutGrid, List, Package, Plus, Search, SquareCheck, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition, type FormEvent, type KeyboardEvent } from "react";
 
 import { enviar } from "../../../lib/clientes";
-import { COR_DA_EMPRESA, hrefDeCompras, ROTULO_DA_EMPRESA } from "../../../lib/compras";
+import { COR_DA_EMPRESA, hrefDeCompras, numeroDoPedido, ROTULO_DA_EMPRESA } from "../../../lib/compras";
 import { hrefDeEstoque, type FiltrosDeEstoque, type TipoRegistravel, type VisaoDoEstoque } from "../../../lib/estoque";
 import type { AcessoDoEstoque } from "../../../lib/estoque-acesso";
-import { ORDEM_DO_ESTOQUE, ordenarItens, POR_PAGINA, precisaRepor, proximaOrdemDoEstoque, type OrdemDoEstoque } from "../../../lib/estoque-tela";
+import { ORDEM_DO_ESTOQUE, ordenarItens, paraRepor, POR_PAGINA, precisaRepor, proximaOrdemDoEstoque, type ModoDeReposicao, type OrdemDoEstoque } from "../../../lib/estoque-tela";
 import { paginar } from "../../../lib/fornecedores-tela";
 import { useFichaDoEndereco } from "../../../lib/use-ficha-do-endereco";
 import { PopupPadrao } from "../../clientes/base/popup-padrao";
@@ -20,9 +20,10 @@ import { FichaDoItem } from "../ficha-do-item";
 import { ItemForm } from "../item-form";
 import { DetalheDaMovimentacao, MovimentacoesDoEstoque } from "../movimentacoes-do-estoque";
 import { RegistrarMovimentacao } from "../registrar-movimentacao";
-import { ReporItem } from "../repor-item";
+import { BarraDeSelecao } from "./barra-de-selecao";
 import { Cards } from "./cards";
 import { Lista } from "./lista";
+import { PedirCompra } from "./pedir-compra";
 import type { AcoesDoItem } from "./pecas";
 import { ResumoDoEstoque } from "./resumo";
 import estilos from "./tela.module.css";
@@ -67,7 +68,9 @@ export function TelaDeEstoque({ filtros, itens, ativos, inativos, movimentacoes,
   const [registrando, setRegistrando] = useState<{ item: ItemDeEstoqueNaLista | null; tipo: TipoRegistravel } | null>(null);
   const [criando, setCriando] = useState(false);
   const [editando, setEditando] = useState<ItemDeEstoque | null>(null);
-  const [repondo, setRepondo] = useState<ItemDeEstoqueNaLista | null>(null);
+  const [repondo, setRepondo] = useState<{ itens: ItemDeEstoqueNaLista[]; modo: ModoDeReposicao } | null>(null);
+  /** Nulo fora do modo de seleção. */
+  const [selecao, setSelecao] = useState<Set<string> | null>(null);
   const [confirmando, setConfirmando] = useState<ItemDeEstoqueNaLista | null>(null);
   const [detalhe, setDetalhe] = useState<Movimentacao | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -131,8 +134,24 @@ export function TelaDeEstoque({ filtros, itens, ativos, inativos, movimentacoes,
     aoEditar: (item) => void editar(item),
     /* Inativar pede confirmação (Figma 03L); reativar é direto. */
     aoMudarSituacao: (item) => (item.ativo ? setConfirmando(item) : void mudarSituacao(item, true)),
-    aoPedir: acesso.criaPedidos ? setRepondo : undefined,
+    aoPedir: acesso.criaPedidos ? (item) => setRepondo({ itens: [item], modo: "junto" }) : undefined,
   };
+
+  const marcados = selecao ? ativos.filter((i) => selecao.has(i.id)) : [];
+  const marcar = (ids: string[], marcado: boolean) => setSelecao((atual) => {
+    const nova = new Set(atual);
+    for (const id of ids) if (marcado) nova.add(id); else nova.delete(id);
+    return nova;
+  });
+  const escolha = selecao ? { marcados: selecao, marcar } : undefined;
+
+  function pedidosCriados(pedidos: { id: string; numero: number }[]) {
+    setRepondo(null); setSelecao(null);
+    // Um só: abre o pedido, como o "Abrir pedido" do item. Vários: fica aqui e diz quais são.
+    if (pedidos.length === 1) { router.push(hrefDeCompras({ visao: "quadro", situacao: "em_andamento" }, pedidos[0]!.id)); return; }
+    setAviso(`Pedidos criados: ${pedidos.map((p) => numeroDoPedido(p.numero)).join(", ")}.`);
+    atualizar();
+  }
 
   function navegarVisoes(e: KeyboardEvent<HTMLDivElement>) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
@@ -152,10 +171,13 @@ export function TelaDeEstoque({ filtros, itens, ativos, inativos, movimentacoes,
       {paraReporNaTela ? <span className={estilos.repor}>{paraReporNaTela} para repor</span> : null}
       {limparFiltro}
     </div>
-    <div className={estilos.seletor} role="group" aria-label="Situação">
-      {SITUACOES.map((s) => <button key={s.valor} type="button" aria-label={s.rotulo} aria-pressed={(filtros.saldo ?? "todos") === s.valor} onClick={() => ir({ saldo: s.valor === "todos" ? undefined : s.valor })}>
-        <s.icone size={15} {...ICONE} /><span>{s.rotulo}</span>
-      </button>)}
+    <div className={estilos.controles}>
+      <div className={estilos.seletor} role="group" aria-label="Situação">
+        {SITUACOES.map((s) => <button key={s.valor} type="button" aria-label={s.rotulo} aria-pressed={(filtros.saldo ?? "todos") === s.valor} onClick={() => ir({ saldo: s.valor === "todos" ? undefined : s.valor })}>
+          <s.icone size={15} {...ICONE} /><span>{s.rotulo}</span>
+        </button>)}
+      </div>
+      {acesso.criaPedidos ? <button type="button" className={estilos.selecionar} aria-label="Selecionar itens" aria-pressed={selecao !== null} onClick={() => setSelecao((s) => (s ? null : new Set()))}><SquareCheck size={18} {...ICONE} /></button> : null}
     </div>
   </div>;
 
@@ -220,30 +242,31 @@ export function TelaDeEstoque({ filtros, itens, ativos, inativos, movimentacoes,
           ? <div className={estilos.vazio} role="status"><span aria-hidden="true"><History size={20} {...ICONE} /></span><strong>Nenhuma movimentação encontrada</strong></div>
           : <MovimentacoesDoEstoque dias={movimentacoes.dias} hoje={hoje} acesso={acesso} aoAbrir={setDetalhe} />}
       </> : visao === "cards" ? <>
-        {daEmpresa.length ? <ResumoDoEstoque itens={daEmpresa} aoAbrir={abrir} /> : null}
+        {daEmpresa.length ? <ResumoDoEstoque itens={daEmpresa} aoAbrir={abrir} aoPedir={acesso.criaPedidos ? () => setRepondo({ itens: paraRepor(daEmpresa), modo: "junto" }) : undefined} /> : null}
         {cabecalhoDaSecao}
         {vazio ?? <>
-          <Cards itens={paginados.visiveis} acoes={acoes} />
+          <Cards itens={paginados.visiveis} acoes={acoes} escolha={escolha} />
           {paginacao}
         </>}
       </> : <section className={estilos.quadroDaLista} aria-label="Lista do estoque">
         {cabecalhoDaSecao}
         {vazio ?? <>
-          <Lista itens={paginados.visiveis} acoes={acoes} hoje={hoje} ordem={ordem} aoOrdenar={(c) => { setOrdem((o) => proximaOrdemDoEstoque(o, c)); setPagina(1); }} />
+          <Lista itens={paginados.visiveis} acoes={acoes} escolha={escolha} hoje={hoje} ordem={ordem} aoOrdenar={(c) => { setOrdem((o) => proximaOrdemDoEstoque(o, c)); setPagina(1); }} />
           {paginacao}
         </>}
       </section>}
     </div>
 
     {ficha ? <FichaDoItem key={ficha.id} item={ficha} acesso={acesso} aoFechar={fecharFicha} aoEditar={() => setEditando(ficha)}
-      aoMovimentar={(tipo) => setRegistrando({ item: ativos.find((i) => i.id === ficha.id) ?? ficha, tipo })} aoRepor={acesso.criaPedidos ? () => setRepondo(ficha) : undefined} /> : null}
+      aoMovimentar={(tipo) => setRegistrando({ item: ativos.find((i) => i.id === ficha.id) ?? ficha, tipo })} aoRepor={acesso.criaPedidos ? () => setRepondo({ itens: [ficha], modo: "junto" }) : undefined} /> : null}
     {detalhe ? <DetalheDaMovimentacao m={detalhe} acesso={acesso} aoFechar={() => setDetalhe(null)} aoVerItem={(id) => abrir({ id })} /> : null}
     {registrando ? <RegistrarMovimentacao itens={ativos} itemInicial={registrando.item} tipoInicial={registrando.tipo} aoCancelar={() => setRegistrando(null)}
       aoCadastrarItem={() => { setRegistrando(null); setCriando(true); }}
       aoRegistrar={(m) => { setRegistrando(null); setAviso(`${m.tipo === "entrada" ? "Entrada registrada" : m.tipo === "saida" ? "Saída registrada" : "Ajuste registrado"}: ${m.item.nome}.`); atualizar(); }} /> : null}
     {criando ? <ItemForm aoCancelar={() => setCriando(false)} aoSalvar={(item) => { setCriando(false); setAviso(`${item.nome} cadastrado no estoque da ${ROTULO_DA_EMPRESA[item.empresa]}.`); ir({}, item.id); atualizar(); }} /> : null}
     {editando ? <ItemForm key={`editar-${editando.id}`} item={editando} aoCancelar={() => setEditando(null)} aoSalvar={() => { setEditando(null); setAviso("Item atualizado."); atualizar(); }} /> : null}
-    {repondo ? <ReporItem item={repondo} aoCancelar={() => setRepondo(null)} aoAbrir={(p) => { setRepondo(null); router.push(hrefDeCompras({ visao: "quadro", situacao: "em_andamento" }, p.pedidoId)); }} /> : null}
+    {repondo ? <PedirCompra itens={repondo.itens} todos={ativos} modo={repondo.modo} aoFechar={() => setRepondo(null)} aoCriar={pedidosCriados} /> : null}
+    {selecao && !movimentos ? <BarraDeSelecao quantos={marcados.length} aoAplicar={(modo) => setRepondo({ itens: marcados, modo })} aoLimpar={() => setSelecao(null)} /> : null}
     {confirmando ? <PopupPadrao titulo="Inativar este item?" mensagem={`${confirmando.nome} sai das listas e dos novos pedidos. O histórico continua, e dá para reativar depois.`}
       tom="perigo" icone={Archive} iconeDaAcao={Archive} rotuloDaAcao="Inativar" mensagemCompacta
       aoConfirmar={() => void mudarSituacao(confirmando, false)} aoVoltar={() => setConfirmando(null)} /> : null}

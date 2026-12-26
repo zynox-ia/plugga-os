@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import type { ItemDeEstoqueNaLista } from "@plugga/shared";
 
-import { ordenarItens, ORDEM_DO_ESTOQUE, paraRepor, prateleira, quandoMoveu, resumoDoEstoque, textoDoMinimo } from "../app/lib/estoque-tela.ts";
+import { corpoDoPedidoDeReposicao, ordenarItens, pedidosDeReposicao, valorEstimado, ORDEM_DO_ESTOQUE, paraRepor, prateleira, quandoMoveu, resumoDoEstoque, textoDoMinimo } from "../app/lib/estoque-tela.ts";
 
 const item = (nome: string, disponivel: number, minimo: number, extra: Partial<ItemDeEstoqueNaLista> = {}): ItemDeEstoqueNaLista => ({
   id: nome, empresa: "waze", codigo: nome, nome, categoria: "kit_solar", unidade: "un", estoqueMinimo: String(minimo), ativo: true, ultimaMovimentacaoEm: null,
@@ -38,5 +38,26 @@ describe("estoque: tela", () => {
   it("inativo fica no fim em qualquer ordem", () => {
     assert.equal(ordenarItens(itens, ORDEM_DO_ESTOQUE).at(-1)!.nome, "Velho");
     assert.equal(ordenarItens(itens, { coluna: "valor", direcao: "desc" }).at(-1)!.nome, "Velho");
+  });
+});
+
+describe("estoque: pedir compra", () => {
+  const linhas = [{ item: item("Cabo", 30, 100), quantidade: "70" }, { item: item("Papel", 2, 5, { empresa: "plugga" }), quantidade: "3" }, { item: item("Disjuntor", 0, 20), quantidade: "20" }];
+
+  it("junta por empresa, ou separa por item", () => {
+    assert.deepEqual(pedidosDeReposicao(linhas, "junto").map((p) => [p.empresa, p.linhas.length]), [["waze", 2], ["plugga", 1]]);
+    assert.equal(pedidosDeReposicao(linhas, "separado").length, 3);
+  });
+
+  it("monta o pedido interno com o item vinculado", () => {
+    const corpo = corpoDoPedidoDeReposicao(pedidosDeReposicao(linhas, "junto")[1]!, { prazo: "2027-01-08", responsavelId: null, observacao: " " });
+    assert.deepEqual(corpo, { empresa: "plugga", titulo: "Reposição de estoque: Papel · Papel", descricao: null, destino: "interno", prazoEntregaDesejado: "2027-01-08", responsavelId: null,
+      itens: [{ descricao: "Papel", quantidade: "3", unidade: "un", itemDeEstoqueId: "Papel" }] });
+  });
+
+  it("estima pelo custo médio e fica vazio sem custo", () => {
+    assert.equal(valorEstimado([{ item: item("Cabo", 30, 100), numero: 70 }]), 700);
+    const semCusto = item("Novo", 0, 5);
+    assert.equal(valorEstimado([{ item: { ...semCusto, saldo: { ...semCusto.saldo, custoMedio: null } }, numero: 5 }]), null);
   });
 });

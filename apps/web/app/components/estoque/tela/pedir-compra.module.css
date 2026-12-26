@@ -1,0 +1,48 @@
+/* Janela "Pedir compra" (Figma 03N): itens agrupados por empresa, com a quantidade em cada linha. */
+
+.dupla { display: grid; flex-shrink: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 10px; }
+.itens { flex-shrink: 0; overflow: hidden; border: 1px solid #cadcdb; border-radius: 14px; }
+.itens :where(p, ul, header) { margin: 0; padding: 0; list-style: none; }
+.itens header { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #eff9f9; color: #003333; font-size: 13px; line-height: 18px; }
+.itens header i { width: 8px; height: 8px; border-radius: 50%; }
+.itens header strong { flex: 1 1 auto; font-weight: 600; }
+.itens header span { color: #596e6e; font-size: 12px; }
+.itens header b { font-family: var(--font-display), var(--font-base), sans-serif; font-weight: 500; }
+.itens section + section { border-top: 1px solid #cadcdb; }
+.itens li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid #cadcdb; }
+.itens li > span { flex-basis: 32px; width: 32px; height: 32px; border-radius: 9px; }
+.itens li > div { display: flex; min-width: 0; flex: 1 1 auto; flex-wrap: wrap; align-items: baseline; }
+.itens li > div small:not(.erro)::before { content: "·"; margin: 0 5px; }
+.itens li strong { flex: 0 0 100%; overflow: hidden; color: #003333; font-size: 14px; font-weight: 600; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }
+.itens li div span { color: #8a5a00; font-size: 12px; font-weight: 600; line-height: 16px; }
+.itens li div span[data-situacao="zerado"] { color: #b42318; }
+.itens li div span[data-situacao="normal"] { color: #596e6e; }
+.itens li small { color: #596e6e; font-size: 11px; line-height: 14px; }
+.itens li small.erro { flex: 0 0 100%; color: #b42318; }
+.itens li label { display: flex; flex: 0 0 108px; align-items: center; gap: 6px; height: 36px; margin: 0; padding: 0 10px; border: 1px solid #cadcdb; border-radius: 10px; }
+.itens li label[data-erro="true"] { border-color: #b42318; }
+.itens li label:focus-within { outline: 2px solid #007c5f; outline-offset: 1px; }
+.itens li input { width: 100%; min-width: 0; height: auto; padding: 0; border: 0; outline: 0; color: #003333; background: transparent; font: 600 14px/19px var(--font-base), sans-serif; text-align: right; }
+.itens li label span { color: #596e6e; font-size: 12px; }
+.itens li > button { display: grid; flex: none; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 8px; color: #596e6e; background: transparent; cursor: pointer; }
+.itens li > button:hover { color: #b42318; background: #fdecea; }
+.adicionar { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 14px; border: 0; border-top: 1px solid #cadcdb; color: #007c5f; background: transparent; font: 600 13px/18px var(--font-base), sans-serif; cursor: pointer; }
+.adicionar:hover:not(:disabled) { background: #eff9f9; }
+.adicionar:disabled { color: #91a9a9; cursor: not-allowed; }
+.itens button:focus-visible { outline: 2px solid #007c5f; outline-offset: -2px; }
+.escolha { padding: 12px 14px; border-top: 1px solid #cadcdb; }
+
+.resumo { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 14px; background: #eff9f9; }
+.resumo p { display: flex; flex-direction: column; gap: 1px; margin: 0; }
+.resumo p + p { align-items: flex-end; }
+.resumo strong { color: #003333; font-size: 14px; font-weight: 600; line-height: 19px; }
+.resumo span { color: #596e6e; font-size: 12px; line-height: 16px; }
+.resumo b { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 20px; font-weight: 500; line-height: 24px; }
+
+@media (max-width: 640px) {
+  .dupla { grid-template-columns: minmax(0, 1fr); }
+  .itens li > span { display: none; }
+  .itens li > div { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; }
+  .itens li strong, .itens li small.erro { flex: none; max-width: 100%; }
+  .itens li > div small:not(.erro)::before { content: none; }
+}

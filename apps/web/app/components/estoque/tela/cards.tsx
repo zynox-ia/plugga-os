@@ -10,14 +10,15 @@ import { MenuDeAcoes } from "../../clientes/base/menu-de-acoes";
 import { dinheiro } from "../../compras/tela/formato";
 import { ICONE } from "../../compras/tela/pecas";
 import estilos from "./cards.module.css";
-import { itensDoMenuDoItem, MarcaDoItem, Nivel, Situacao, type AcoesDoItem } from "./pecas";
+import { itensDoMenuDoItem, Marcador, MarcaDoItem, Nivel, Situacao, type AcoesDoItem, type Escolha } from "./pecas";
 
-export function Cards({ itens, acoes }: { itens: ItemDeEstoqueNaLista[]; acoes: AcoesDoItem }) {
+export function Cards({ itens, acoes, escolha }: { itens: ItemDeEstoqueNaLista[]; acoes: AcoesDoItem; escolha?: Escolha }) {
   return <ul className={estilos.grade}>
     {itens.map((i) => {
       const pedir = precisaRepor(i) ? acoes.aoPedir : undefined;
-      return <li key={i.id} className={estilos.card} data-inativo={i.ativo ? undefined : "true"}>
+      return <li key={i.id} className={estilos.card} data-inativo={i.ativo ? undefined : "true"} data-marcado={escolha?.marcados.has(i.id) ? "true" : undefined}>
         <div className={estilos.topo}>
+          {escolha && i.ativo ? <Marcador marcado={escolha.marcados.has(i.id)} rotulo={`Selecionar ${i.nome}`} aoMudar={(m) => escolha.marcar([i.id], m)} /> : null}
           <MarcaDoItem categoria={i.categoria} apagada={!i.ativo} />
           <div className={estilos.identidade}>
             <div><button type="button" onClick={() => acoes.aoVer(i)}>{i.nome}</button><Situacao item={i} curta /></div>

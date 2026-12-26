@@ -10,11 +10,12 @@ import { MenuDeAcoes } from "../../clientes/base/menu-de-acoes";
 import { dinheiro } from "../../compras/tela/formato";
 import { ICONE } from "../../compras/tela/pecas";
 import estilos from "./lista.module.css";
-import { itensDoMenuDoItem, MarcaDoItem, Nivel, Situacao, type AcoesDoItem } from "./pecas";
+import { itensDoMenuDoItem, Marcador, MarcaDoItem, Nivel, Situacao, type AcoesDoItem, type Escolha } from "./pecas";
 
-export function Lista({ itens, acoes, hoje, ordem, aoOrdenar }: {
+export function Lista({ itens, acoes, escolha, hoje, ordem, aoOrdenar }: {
   itens: ItemDeEstoqueNaLista[];
   acoes: AcoesDoItem;
+  escolha?: Escolha;
   hoje: string;
   ordem: OrdemDoEstoque;
   aoOrdenar: (coluna: ColunaDoEstoque) => void;
@@ -26,9 +27,15 @@ export function Lista({ itens, acoes, hoje, ordem, aoOrdenar }: {
     </span>;
   };
 
+  const selecionaveis = itens.filter((i) => i.ativo).map((i) => i.id);
+  const marcadosNaPagina = selecionaveis.filter((id) => escolha?.marcados.has(id)).length;
+
   return <div role="table" aria-label="Itens do estoque" className={estilos.tabela}>
     <div role="row" className={estilos.cabecalho}>
-      {titulo("item", "Item")}
+      <span role="presentation" className={escolha ? estilos.comMarcador : estilos.semMarcador}>
+        {escolha ? <Marcador rotulo="Selecionar todos" marcado={selecionaveis.length > 0 && marcadosNaPagina === selecionaveis.length} parcial={marcadosNaPagina > 0} aoMudar={(m) => escolha.marcar(selecionaveis, m)} /> : null}
+        {titulo("item", "Item")}
+      </span>
       {titulo("disponivel", "Disponível")}
       <span role="columnheader" className={estilos.centro}>Reservado</span>
       {titulo("situacao", "Situação", estilos.centro)}
@@ -36,9 +43,10 @@ export function Lista({ itens, acoes, hoje, ordem, aoOrdenar }: {
       {titulo("valor", "Valor", estilos.direita)}
       <span role="columnheader" className={estilos.centro}>Ações</span>
     </div>
-    {itens.map((i) => <div role="row" key={i.id} className={estilos.linha} data-inativo={i.ativo ? undefined : "true"}
-      onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a, [role=menu]")) acoes.aoVer(i); }}>
+    {itens.map((i) => <div role="row" key={i.id} className={estilos.linha} data-inativo={i.ativo ? undefined : "true"} data-marcado={escolha?.marcados.has(i.id) ? "true" : undefined}
+      onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a, input, [role=menu]")) acoes.aoVer(i); }}>
       <span role="cell" className={estilos.colItem}>
+        {escolha && i.ativo ? <Marcador marcado={escolha.marcados.has(i.id)} rotulo={`Selecionar ${i.nome}`} aoMudar={(m) => escolha.marcar([i.id], m)} /> : null}
         <MarcaDoItem categoria={i.categoria} apagada={!i.ativo} />
         <span>
           <button type="button" onClick={() => acoes.aoVer(i)}>{i.nome}</button>
