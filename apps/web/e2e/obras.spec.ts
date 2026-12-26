@@ -118,13 +118,16 @@ test("o pedido de compra escolhe a obra do cadastro, sem criar obra (PLU-355)", 
 
   await page.goto("/suprimentos/compras");
   await page.getByRole("button", { name: "Novo pedido" }).first().click();
-  const novo = page.getByRole("dialog", { name: "Novo pedido de compra" });
+  const novo = page.getByRole("dialog", { name: "Novo pedido" });
   await novo.getByRole("radio", { name: "Waze Energia" }).click();
-  await novo.getByRole("radio", { name: "Obra" }).click();
-  await expect(novo.getByText("Sem a obra na lista? Ela é cadastrada na tela de Obras da Engenharia.")).toBeVisible();
+  await novo.getByRole("radio", { name: "Projeto" }).click();
   await expect(novo.getByRole("button", { name: "Nova obra" })).toHaveCount(0);
-  await novo.getByRole("combobox", { name: /^Obra/ }).click();
-  await expect(page.getByRole("option", { name: new RegExp(literal(nome)) })).toBeVisible(DEPOIS_DA_ACAO);
+  const campo = novo.getByRole("combobox", { name: "Projeto", exact: true });
+  // Sem o projeto na lista, a tela diz onde ele é cadastrado.
+  await campo.fill("projeto que não existe");
+  await expect(novo.getByText("Nenhum projeto encontrado. O cadastro fica em Obras, na Engenharia.")).toBeVisible();
+  await campo.fill(sufixo);
+  await expect(novo.getByRole("option", { name: new RegExp(literal(nome)) })).toBeVisible(DEPOIS_DA_ACAO);
 });
 
 /**
@@ -156,45 +159,40 @@ test("com uma obra só, quem tem Compras sem a tela de Obras busca pelo cliente 
   await pagina.goto("/suprimentos/compras");
   const reescritas = await soEstaObraNoPedido(pagina, obraId);
   // Uma navegação na própria tela traz as opções de novo, agora com a obra do teste sozinha.
-  await pagina.getByRole("button", { name: /^Cancelados/ }).click();
-  await expect(pagina).toHaveURL(/cancelados=1/, DEPOIS_DA_ACAO);
+  await pagina.getByRole("tab", { name: "Lista" }).click();
+  await expect(pagina).toHaveURL(/visao=lista/, DEPOIS_DA_ACAO);
   await expect.poll(reescritas).toBeGreaterThan(0);
   await pagina.getByRole("button", { name: "Novo pedido" }).first().click();
-  const novo = pagina.getByRole("dialog", { name: "Novo pedido de compra" });
+  const novo = pagina.getByRole("dialog", { name: "Novo pedido" });
   await novo.getByRole("radio", { name: "Waze Energia" }).click();
-  const destino = novo.getByRole("radio", { name: "Obra" });
+  const destino = novo.getByRole("radio", { name: "Projeto" });
   await destino.click();
 
   // Daqui em diante, só teclado.
-  const campo = novo.getByRole("combobox", { name: /^Obra/ });
-  await expect(campo).toHaveAttribute("aria-haspopup", "dialog");
+  const campo = novo.getByRole("combobox", { name: "Projeto", exact: true });
+  const sugestoes = novo.getByRole("listbox", { name: "Sugestões para Projeto" });
+  const opcoes = sugestoes.getByRole("option");
   await destino.focus();
   await pagina.keyboard.press("Tab");
   await expect(campo).toBeFocused();
-  await pagina.keyboard.press("Enter");
-  const popup = pagina.getByRole("dialog", { name: /^Obra/ });
-  const busca = popup.getByRole("searchbox", { name: /^Buscar em Obra/ });
-  const opcoes = popup.getByRole("option");
-  await expect(busca).toBeFocused();
   await expect(opcoes).toHaveCount(1);
   await pagina.keyboard.type("cliente que não existe");
   await expect(opcoes).toHaveCount(0);
-  await expect(popup.getByRole("status")).toHaveText("Nenhuma opção encontrada.");
-  await pagina.keyboard.press("Tab");
-  await expect(busca).toBeFocused();
+  await expect(sugestoes).toContainText("Nenhum projeto encontrado.");
   // Pelo cliente: o nome da obra não contém o dele.
-  await busca.fill("com UC (exemplo)");
+  await campo.fill("com UC (exemplo)");
   await expect(opcoes).toHaveCount(1);
-  await pagina.keyboard.press("Tab");
-  await expect(opcoes).toBeFocused();
-  await pagina.keyboard.press("Tab");
-  await expect(busca).toBeFocused();
+  // O Esc fecha só a lista; a janela fica.
+  await pagina.keyboard.press("Escape");
+  await expect(sugestoes).toBeHidden();
+  await expect(novo).toBeVisible();
   await pagina.keyboard.press("ArrowDown");
-  await expect(opcoes).toBeFocused();
+  await pagina.keyboard.press("ArrowDown");
+  await expect(opcoes).toHaveAttribute("aria-selected", "true");
   await pagina.keyboard.press("Enter");
-  await expect(popup).toHaveCount(0);
+  await expect(sugestoes).toBeHidden();
   await expect(campo).toBeFocused();
-  await expect(campo).toContainText(nome);
+  await expect(campo).toHaveValue(nome);
   await contexto.close();
 });
 

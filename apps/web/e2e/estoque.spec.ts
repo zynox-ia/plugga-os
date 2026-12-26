@@ -16,6 +16,10 @@ test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.229" }, contextOpti
 const DEPOIS_DA_ACAO = { timeout: 15_000 };
 
 const ficha = (page: Page) => page.locator("dialog[open]").first();
+// Compras: a ficha do pedido e as janelas das etapas, que abrem por cima dela.
+const pedidoAberto = (page: Page) => page.getByRole("dialog", { name: /^Pedido PC-\d+$/ });
+const janela = (page: Page, nome: string) => page.getByRole("dialog", { name: nome, exact: true });
+const passo = (page: Page) => pedidoAberto(page).getByRole("region", { name: "Próximo passo" });
 const PDF = { name: "cotacao-e2e.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n") };
 /** O nome sintético tem parênteses: escapa para usar em RegExp. */
 const literal = (texto: string) => texto.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -29,19 +33,18 @@ function diaFuturo(dias: number): string {
 async function criarPedidoVinculado(page: Page, sufixo: string, nome: string, quantidade: string) {
   await page.goto("/suprimentos/compras");
   await page.getByRole("button", { name: "Novo pedido" }).first().click();
-  const novo = page.getByRole("dialog", { name: "Novo pedido de compra" });
-  await novo.getByRole("radio", { name: "Waze Energia" }).click();
-  await novo.getByLabel("Título").fill(`Material ${marcaDaExecucao()} ${sufixo} (sintético)`);
-  await novo.getByRole("radio", { name: "Interno" }).click();
-  await novo.getByRole("combobox", { name: /Estoque do item 1/ }).click();
-  const busca = page.getByRole("searchbox", { name: /Buscar em Estoque do item 1/ });
-  if (await busca.count()) await busca.fill(sufixo);
-  await page.getByRole("option", { name: new RegExp(literal(nome)) }).click();
-  await expect(novo.getByLabel("Descrição do item 1")).toHaveValue(nome);
+  const novo = janela(page, "Novo pedido");
+  await novo.getByRole("radio", { name: "Waze Energia" }).check();
+  await novo.getByLabel("Nome do pedido").fill(`Material ${marcaDaExecucao()} ${sufixo} (sintético)`);
+  await novo.getByRole("radio", { name: "Uso interno" }).click();
+  // Digitar no item busca no estoque; escolher a sugestão vincula.
+  await novo.getByRole("combobox", { name: "Descrição do item 1" }).fill(sufixo);
+  await novo.getByRole("option", { name: new RegExp(literal(nome)) }).click();
+  await expect(novo.getByRole("combobox", { name: "Descrição do item 1" })).toHaveValue(nome);
   await novo.getByLabel("Quantidade do item 1").fill(quantidade);
   await novo.getByRole("textbox", { name: /Entrega desejada/ }).fill(diaFuturo(10));
   await novo.getByRole("button", { name: "Criar pedido" }).click();
-  await expect(ficha(page).getByRole("heading", { name: `Material ${marcaDaExecucao()} ${sufixo} (sintético)` })).toBeVisible(DEPOIS_DA_ACAO);
+  await expect(pedidoAberto(page).getByRole("heading", { name: `Material ${marcaDaExecucao()} ${sufixo} (sintético)` })).toBeVisible(DEPOIS_DA_ACAO);
 }
 
 test("item novo recebe entrada, é reservado por um pedido e baixado no recebimento", async ({ page }) => {
@@ -83,10 +86,11 @@ test("item novo recebe entrada, é reservado por um pedido e baixado no recebime
 
   // 3. Pedido de compra com o item vinculado ao estoque (Novo pedido), atendido pelo estoque: reserva 12.
   await criarPedidoVinculado(page, sufixo, nome, "12");
-  await ficha(page).getByRole("button", { name: "Iniciar análise de estoque" }).click();
-  await expect(ficha(page).locator(".aviso--sucesso")).toHaveText("Pedido em análise de estoque.", DEPOIS_DA_ACAO);
-  await ficha(page).getByRole("button", { name: /Sim, atender pelo estoque/ }).click();
-  await expect(ficha(page).getByRole("button", { name: "Confirmar recebimento" })).toBeVisible(DEPOIS_DA_ACAO);
+  await passo(page).getByRole("button", { name: "Conferir estoque" }).click();
+  const analise = janela(page, "Análise de estoque");
+  await expect(analise.getByRole("radio", { name: /Usar o estoque/ })).toBeChecked(DEPOIS_DA_ACAO);
+  await analise.getByRole("button", { name: "Usar estoque" }).click();
+  await expect(passo(page).getByRole("button", { name: "Confirmar retirada" })).toBeVisible(DEPOIS_DA_ACAO);
 
   await page.goto(`/suprimentos/estoque?item=${itemId}`);
   await expect(ficha(page).getByRole("heading", { name: nome })).toBeVisible(DEPOIS_DA_ACAO);
@@ -97,8 +101,9 @@ test("item novo recebe entrada, é reservado por um pedido e baixado no recebime
 
   // 4. Recebimento: a reserva vira saída.
   await reservas.getByRole("link", { name: "Abrir pedido" }).click();
-  await ficha(page).getByRole("button", { name: "Confirmar recebimento" }).click();
-  await expect(ficha(page).locator(".aviso--sucesso")).toContainText("Recebimento confirmado", DEPOIS_DA_ACAO);
+  await passo(page).getByRole("button", { name: "Confirmar retirada" }).click();
+  await janela(page, "Confirmar retirada").getByRole("button", { name: "Confirmar retirada" }).click();
+  await expect(pedidoAberto(page).getByText("Recebimento confirmado", { exact: false })).toBeVisible(DEPOIS_DA_ACAO);
 
   await page.goto(`/suprimentos/estoque?visao=movimentacoes&item_mov=${itemId}`);
   const lista = page.locator("#estoque-conteudo");
@@ -161,34 +166,42 @@ test("aquisição de item vinculado dá entrada no estoque no recebimento", asyn
   const { nome: nomeDoFornecedor } = (await fornecedor.json()) as { nome: string };
 
   await criarPedidoVinculado(page, sufixo, nome, "5");
-  await ficha(page).getByRole("button", { name: "Iniciar análise de estoque" }).click();
-  await ficha(page).getByRole("button", { name: /Não, precisa comprar/ }).click();
-  await expect(ficha(page).locator(".aviso--sucesso")).toContainText("Cotações");
-  await ficha(page).getByRole("button", { name: "Adicionar cotação" }).click();
-  const cotacao = page.getByRole("dialog", { name: "Adicionar cotação" });
-  await cotacao.getByRole("combobox").first().click();
+  await passo(page).getByRole("button", { name: "Conferir estoque" }).click();
+  const analise = janela(page, "Análise de estoque");
+  await analise.getByRole("radio", { name: /Comprar tudo/ }).check();
+  await analise.getByRole("button", { name: /para cotações/ }).click();
+  await expect(pedidoAberto(page).getByText("Precisa comprar: o pedido foi para Cotações.")).toBeVisible(DEPOIS_DA_ACAO);
+  await passo(page).getByRole("button", { name: "Adicionar cotação" }).click();
+  const cotacao = janela(page, "Nova cotação");
+  await cotacao.getByRole("combobox", { name: /Fornecedor/ }).click();
   await page.getByRole("option", { name: nomeDoFornecedor }).click();
-  await cotacao.getByLabel("Valor").fill("190,00");
-  await cotacao.getByLabel("Prazo de entrega (dias úteis)").fill("2");
+  await cotacao.getByLabel("Valor", { exact: true }).fill("190,00");
+  await cotacao.getByLabel("Prazo de entrega").fill("2");
   await cotacao.locator("input[type=file]").setInputFiles(PDF);
   await cotacao.getByRole("button", { name: "Registrar cotação" }).click();
-  await expect(ficha(page).locator(".aviso--sucesso")).toHaveText("Cotação registrada.");
-  await ficha(page).getByRole("tab", { name: /Cotações/ }).click();
-  await ficha(page).getByRole("button", { name: "Escolher como vencedora" }).click();
-  await ficha(page).getByRole("tab", { name: "Visão geral" }).click();
-  await ficha(page).getByRole("button", { name: "Enviar para aprovação" }).click();
-  await ficha(page).getByRole("button", { name: "Aprovar compra" }).click();
-  await ficha(page).getByRole("radio", { name: "PIX" }).click();
-  await ficha(page).getByRole("button", { name: "Registrar pagamento" }).click();
-  await expect(ficha(page).locator(".aviso--sucesso")).toHaveText("Pagamento registrado.", DEPOIS_DA_ACAO);
+  await expect(pedidoAberto(page).getByText("Cotação registrada.")).toBeVisible(DEPOIS_DA_ACAO);
+  await pedidoAberto(page).getByRole("tab", { name: "Cotações", exact: true }).click();
+  await pedidoAberto(page).getByRole("button", { name: "Escolher", exact: true }).click();
+  await pedidoAberto(page).getByRole("tab", { name: "Visão geral" }).click();
+  await passo(page).getByRole("button", { name: "Enviar para aprovação" }).click();
+  await passo(page).getByRole("button", { name: "Aprovar compra" }).click();
+  await janela(page, "Aprovar compra").getByRole("button", { name: "Aprovar compra" }).click();
+  await passo(page).getByRole("button", { name: "Registrar pagamento" }).click();
+  const pagamento = janela(page, "Registrar pagamento");
+  await pagamento.getByRole("combobox", { name: /Forma de pagamento/ }).click();
+  await page.getByRole("option", { name: "PIX" }).click();
+  await pagamento.getByRole("button", { name: "Registrar pagamento" }).click();
+  await expect(pedidoAberto(page).getByText("Pagamento registrado.")).toBeVisible(DEPOIS_DA_ACAO);
 
-  const entrada = ficha(page).getByRole("group", { name: `Entrada de ${nome}` });
-  await expect(entrada.getByLabel(/Quantidade recebida/)).toHaveValue("5");
-  await ficha(page).getByRole("button", { name: "Confirmar recebimento" }).click();
-  await expect(entrada.getByText("Erro: informe o custo, como 9,50.")).toBeVisible();
-  await entrada.getByLabel(/Custo unitário/).fill("38,00");
-  await ficha(page).getByRole("button", { name: "Confirmar recebimento" }).click();
-  await expect(ficha(page).locator(".aviso--sucesso")).toHaveText("Recebimento confirmado: aquisição concluída.", DEPOIS_DA_ACAO);
+  await passo(page).getByRole("button", { name: "Confirmar retirada" }).click();
+  const retirada = janela(page, "Confirmar retirada");
+  await expect(retirada.getByRole("checkbox", { name: `Dar entrada no estoque de ${nome}` })).toBeChecked();
+  await expect(retirada.getByLabel(/Entrou no estoque/)).toHaveValue("5");
+  await retirada.getByRole("button", { name: "Confirmar retirada" }).click();
+  await expect(retirada.getByText("Informe o custo, como 9,50.")).toBeVisible();
+  await retirada.getByLabel(/Custo unitário/).fill("38,00");
+  await retirada.getByRole("button", { name: "Confirmar retirada" }).click();
+  await expect(pedidoAberto(page).getByText("Recebimento confirmado: aquisição concluída.")).toBeVisible(DEPOIS_DA_ACAO);
 
   await page.goto(`/suprimentos/estoque?item=${itemId}`);
   await expect(ficha(page).getByRole("group", { name: "Saldo do item" })).toContainText("5 un");

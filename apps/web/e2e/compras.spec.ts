@@ -22,7 +22,9 @@ function diaFuturo(dias: number): string {
   return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`;
 }
 
-const ficha = (page: Page) => page.locator("dialog[open]").first();
+const ficha = (page: Page) => page.getByRole("dialog", { name: /^Pedido PC-\d+$/ });
+const janela = (page: Page, nome: string) => page.getByRole("dialog", { name: nome, exact: true });
+const passo = (page: Page) => ficha(page).getByRole("region", { name: "Próximo passo" });
 
 test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ page, baseURL }) => {
   await bloquearTerceiros(page);
@@ -35,62 +37,73 @@ test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ p
 
   await page.goto("/suprimentos/compras");
   await page.getByRole("button", { name: "Novo pedido" }).first().click();
-  const novo = page.getByRole("dialog", { name: "Novo pedido de compra" });
-  await novo.getByRole("radio", { name: "Waze Energia" }).click();
-  await novo.getByLabel("Título").fill(`Cabos ${marca} ${sufixo} (sintético)`);
-  await novo.getByRole("radio", { name: "Interno" }).click();
-  await novo.getByLabel("Descrição do item 1").fill("Cabo de teste 6 mm");
+  const novo = janela(page, "Novo pedido");
+  await novo.getByRole("radio", { name: "Waze Energia" }).check();
+  await novo.getByLabel("Nome do pedido").fill(`Cabos ${marca} ${sufixo} (sintético)`);
+  await novo.getByRole("radio", { name: "Uso interno" }).click();
+  await novo.getByRole("combobox", { name: "Descrição do item 1" }).fill("Cabo de teste 6 mm");
   await novo.getByLabel("Quantidade do item 1").fill("1.234,5");
   await novo.getByRole("textbox", { name: /Entrega desejada/ }).fill(diaFuturo(20));
   await novo.getByLabel("Valor orçado").fill("2.000,00");
   await novo.getByRole("button", { name: "Criar pedido" }).click();
 
   await expect(ficha(page).getByRole("heading", { name: `Cabos ${marca} ${sufixo} (sintético)` })).toBeVisible();
-  await expect(ficha(page).getByText("O que falta para avançar")).toBeVisible();
+  await expect(passo(page).getByRole("heading", { name: "Conferir o estoque" })).toBeVisible();
 
-  await ficha(page).getByRole("button", { name: "Iniciar análise de estoque" }).click();
-  await expect(ficha(page).locator(".aviso--sucesso")).toHaveText("Pedido em análise de estoque.");
-  await ficha(page).getByRole("button", { name: /Não, precisa comprar/ }).click();
-  await expect(ficha(page).locator(".aviso--sucesso")).toContainText("Cotações");
+  // Conferir o estoque inicia a análise e abre a janela da decisão.
+  await passo(page).getByRole("button", { name: "Conferir estoque" }).click();
+  const analise = janela(page, "Análise de estoque");
+  await expect(analise.getByRole("radio", { name: /Usar o estoque/ })).toBeDisabled();
+  await expect(analise.getByRole("radio", { name: /Comprar tudo/ })).toBeChecked();
+  await analise.getByRole("button", { name: /para cotações/ }).click();
+  await expect(ficha(page).getByText("Precisa comprar: o pedido foi para Cotações.")).toBeVisible();
 
-  await ficha(page).getByRole("button", { name: "Adicionar cotação" }).click();
-  const cotacao = page.getByRole("dialog", { name: "Adicionar cotação" });
-  await cotacao.getByRole("combobox").first().click();
+  await passo(page).getByRole("button", { name: "Adicionar cotação" }).click();
+  const cotacao = janela(page, "Nova cotação");
+  await cotacao.getByRole("combobox", { name: /Fornecedor/ }).click();
   await page.getByRole("option", { name: nomeDoFornecedor }).click();
-  await cotacao.getByLabel("Valor").fill("1.890,50");
-  await cotacao.getByLabel("Prazo de entrega (dias úteis)").fill("4");
+  await cotacao.getByLabel("Valor", { exact: true }).fill("1.890,50");
+  await cotacao.getByLabel("Prazo de entrega").fill("4");
   await cotacao.locator("input[type=file]").setInputFiles(PDF);
   await cotacao.getByRole("button", { name: "Registrar cotação" }).click();
-  await expect(ficha(page).locator(".aviso--sucesso")).toHaveText("Cotação registrada.");
+  await expect(ficha(page).getByText("Cotação registrada.")).toBeVisible();
 
-  await ficha(page).getByRole("tab", { name: /Cotações/ }).click();
-  await ficha(page).getByRole("button", { name: "Escolher como vencedora" }).click();
-  await expect(ficha(page).getByText("Vencedora", { exact: true })).toBeVisible();
+  await ficha(page).getByRole("tab", { name: "Cotações", exact: true }).click();
+  await ficha(page).getByRole("button", { name: "Escolher", exact: true }).click();
+  await expect(ficha(page).getByText("Escolhida", { exact: true })).toBeVisible();
   await ficha(page).getByRole("tab", { name: "Visão geral" }).click();
-  await expect(ficha(page).getByText("R$ 109,50 abaixo")).toBeVisible();
+  await expect(ficha(page).getByRole("region", { name: "Cotação escolhida" })).toContainText("R$ 109,50 abaixo");
 
-  await ficha(page).getByRole("button", { name: "Enviar para aprovação" }).click();
-  await expect(ficha(page).locator(".aviso--sucesso")).toHaveText("Pedido enviado para aprovação.");
-  await ficha(page).getByRole("button", { name: "Aprovar compra" }).click();
-  await expect(ficha(page).locator(".aviso--sucesso")).toHaveText("Compra aprovada.");
+  await passo(page).getByRole("button", { name: "Enviar para aprovação" }).click();
+  await expect(ficha(page).getByText("Pedido enviado para aprovação.")).toBeVisible();
+  await passo(page).getByRole("button", { name: "Aprovar compra" }).click();
+  await janela(page, "Aprovar compra").getByRole("button", { name: "Aprovar compra" }).click();
+  await expect(ficha(page).getByText("Compra aprovada.")).toBeVisible();
   // A aprovação gera a conta a pagar no Financeiro (PLU-341): a ficha mostra o vínculo, já aprovada.
-  const conta = ficha(page).getByRole("link", { name: /^CP-\d{4,} no Financeiro$/ });
+  const conta = ficha(page).getByRole("link", { name: /^CP-\d{4,}$/ });
   await expect(conta).toHaveAttribute("href", /^\/financeiro\/lancamentos\?lancamento=[0-9a-f-]{36}$/);
   await expect(conta.locator("xpath=..")).toContainText("Aprovada");
 
-  await ficha(page).getByRole("button", { name: "Registrar pagamento" }).click();
-  await expect(ficha(page).getByText("Erro: escolha a forma de pagamento.")).toBeVisible();
-  await ficha(page).getByRole("radio", { name: "PIX" }).click();
-  await ficha(page).getByRole("button", { name: "Registrar pagamento" }).click();
-  await expect(ficha(page).locator(".aviso--sucesso")).toHaveText("Pagamento registrado.");
+  await passo(page).getByRole("button", { name: "Registrar pagamento" }).click();
+  const pagamento = janela(page, "Registrar pagamento");
+  await pagamento.getByRole("button", { name: "Registrar pagamento" }).click();
+  await expect(pagamento.getByText("Escolha a forma de pagamento.")).toBeVisible();
+  await pagamento.getByRole("combobox", { name: /Forma de pagamento/ }).click();
+  await page.getByRole("option", { name: "PIX" }).click();
+  await pagamento.getByRole("button", { name: "Registrar pagamento" }).click();
+  await expect(ficha(page).getByText("Pagamento registrado.")).toBeVisible();
 
-  await expect(ficha(page).getByLabel("Valor faturado")).toHaveValue("1.890,50");
-  await ficha(page).getByRole("button", { name: "Confirmar recebimento" }).click();
-  await expect(ficha(page).locator(".aviso--sucesso")).toHaveText("Recebimento confirmado: aquisição concluída.");
-  await expect(ficha(page).getByRole("region", { name: "Aquisição concluída" })).toContainText("R$ 1.890,50 faturado");
+  await passo(page).getByRole("button", { name: "Confirmar retirada" }).click();
+  const retirada = janela(page, "Confirmar retirada");
+  await expect(retirada.getByLabel("Valor da nota")).toHaveValue(/1\.890,50$/);
+  await retirada.getByRole("button", { name: "Confirmar retirada" }).click();
+  await expect(ficha(page).getByText("Recebimento confirmado: aquisição concluída.")).toBeVisible();
+  await expect(ficha(page).getByRole("region", { name: "Pedido concluído" })).toContainText("Aquisição concluída");
+  await expect(ficha(page).getByRole("region", { name: "Valor faturado" })).toContainText("1.890,50");
 
-  await ficha(page).getByRole("tab", { name: "Linha do tempo" }).click();
-  await expect(ficha(page).getByText("confirmou o recebimento", { exact: false })).toBeVisible();
+  await ficha(page).getByRole("button", { name: /^Mais ações de PC-/ }).click();
+  await page.getByRole("menuitem", { name: "Ver histórico" }).click();
+  await expect(janela(page, "Histórico do pedido").getByText("confirmou o recebimento", { exact: false })).toBeVisible();
 });
 
 /**
@@ -113,8 +126,8 @@ test("o gerente do Financeiro aprova e o membro do Financeiro paga", async ({ pa
   await acao({ acao: "iniciar_analise" });
   // Na análise, quem é do Financeiro acompanha, sem os botões de decisão (PLU-328).
   const naAnalise = await comoFinanceiro("gerente.financeiro@plugga.local", "203.0.113.229");
-  await expect(ficha(naAnalise.pagina).getByText("Quem decide é a equipe de Compras.")).toBeVisible();
-  await expect(ficha(naAnalise.pagina).getByRole("button", { name: /Sim, atender pelo estoque|Não, precisa comprar/ })).toHaveCount(0);
+  await expect(passo(naAnalise.pagina).getByText("É a vez de Compras.", { exact: false })).toBeVisible();
+  await expect(passo(naAnalise.pagina).getByRole("button")).toHaveCount(0);
   await naAnalise.contexto.close();
   await acao({ acao: "decidir_estoque", origem: "aquisicao" });
   const cotado = await json(await page.request.post(`/api/suprimentos/compras/pedidos/${pedido.id}/cotacoes`, { headers: { origin }, multipart: { fornecedorId: fornecedor.id, valor: "300.00", arquivo: PDF } }));
@@ -133,16 +146,18 @@ test("o gerente do Financeiro aprova e o membro do Financeiro paga", async ({ pa
     await expect(ficha(pagina).getByRole("heading", { name: `Aprovação ${marca} ${sufixo} (sintético)` })).toBeVisible();
     // Abre a tela, mas não cria pedido nem edita o pedido de Compras.
     await expect(pagina.getByRole("button", { name: "Novo pedido" })).toHaveCount(0);
-    await expect(ficha(pagina).getByRole("button", { name: "Editar" })).toHaveCount(0);
+    await expect(ficha(pagina).getByRole("button", { name: "Editar pedido" })).toHaveCount(0);
     return { contexto, pagina };
   }
 
   const gerente = await comoFinanceiro("gerente.financeiro@plugga.local", "203.0.113.229");
   // A barra mostra Suprimentos › Compras para quem é só do Financeiro (a ficha aberta deixa o resto inerte, por isso o DOM).
   await expect(gerente.pagina.locator(".nav-item[aria-current=page]", { hasText: "Compras" })).toBeAttached();
-  await expect(ficha(gerente.pagina).getByRole("button", { name: "Revisar cotações" })).toBeVisible();
-  await ficha(gerente.pagina).getByRole("button", { name: "Aprovar compra" }).click();
-  await expect(ficha(gerente.pagina).locator(".aviso--sucesso")).toHaveText("Compra aprovada.");
+  await passo(gerente.pagina).getByRole("button", { name: "Aprovar compra" }).click();
+  const aprovar = janela(gerente.pagina, "Aprovar compra");
+  await expect(aprovar.getByRole("button", { name: "Devolver para cotação" })).toBeVisible();
+  await aprovar.getByRole("button", { name: "Aprovar compra" }).click();
+  await expect(ficha(gerente.pagina).getByText("Compra aprovada.")).toBeVisible();
   await gerente.contexto.close();
 
   // Quem é só de Compras acompanha o pagamento, sem o seletor da forma (PLU-328).
@@ -152,16 +167,19 @@ test("o gerente do Financeiro aprova e o membro do Financeiro paga", async ({ pa
   const entrou = await doComprador.request.post("/api/auth/login", { headers: { origin }, data: { email: "compras.plugga@plugga.local", password: process.env.E2E_SAMPLE_PASSWORD ?? process.env.SEED_ADMIN_PASSWORD ?? "local_only_change_me" } });
   expect(entrou.ok(), "login de compras.plugga@plugga.local (precisa de SEED_SAMPLE_TEAM=true no seed)").toBeTruthy();
   await doComprador.goto(`/suprimentos/compras?pedido=${pedido.id}`);
-  await expect(ficha(doComprador).getByText("Quem registra o pagamento é o Financeiro.")).toBeVisible();
-  await expect(ficha(doComprador).getByRole("radio", { name: "PIX" })).toHaveCount(0);
+  await expect(passo(doComprador).getByText("É a vez do Financeiro.", { exact: false })).toBeVisible();
+  await expect(ficha(doComprador).getByRole("button", { name: "Registrar pagamento" })).toHaveCount(0);
   await comprador.close();
 
   const membro = await comoFinanceiro("financeiro.membro.e2e@plugga.local", "203.0.113.230");
   await expect(ficha(membro.pagina).getByRole("button", { name: "Aprovar compra" })).toHaveCount(0);
-  await ficha(membro.pagina).getByRole("radio", { name: "PIX" }).click();
-  await ficha(membro.pagina).getByRole("button", { name: "Registrar pagamento" }).click();
-  await expect(ficha(membro.pagina).locator(".aviso--sucesso")).toHaveText("Pagamento registrado.");
+  await passo(membro.pagina).getByRole("button", { name: "Registrar pagamento" }).click();
+  const pagamento = janela(membro.pagina, "Registrar pagamento");
+  await pagamento.getByRole("combobox", { name: /Forma de pagamento/ }).click();
+  await membro.pagina.getByRole("option", { name: "PIX" }).click();
+  await pagamento.getByRole("button", { name: "Registrar pagamento" }).click();
+  await expect(ficha(membro.pagina).getByText("Pagamento registrado.")).toBeVisible();
   // Confirmar o recebimento é de Compras: o membro do Financeiro não vê o botão.
-  await expect(ficha(membro.pagina).getByRole("button", { name: "Confirmar recebimento" })).toHaveCount(0);
+  await expect(ficha(membro.pagina).getByRole("button", { name: "Confirmar retirada" })).toHaveCount(0);
   await membro.contexto.close();
 });

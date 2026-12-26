@@ -33,11 +33,11 @@ test("Compras: entrega desejada no passado não segue com a data anterior", asyn
   const corpos = await interceptar(page, "/api/suprimentos/compras/pedidos");
   await page.goto("/suprimentos/compras");
   await page.getByRole("button", { name: "Novo pedido" }).first().click();
-  const novo = page.getByRole("dialog", { name: "Novo pedido de compra" });
-  await novo.getByRole("radio", { name: "Waze Energia" }).click();
-  await novo.getByLabel("Título").fill("Pedido sintético da data digitada");
-  await novo.getByRole("radio", { name: "Interno" }).click();
-  await novo.getByLabel("Descrição do item 1").fill("Item sintético");
+  const novo = page.getByRole("dialog", { name: "Novo pedido", exact: true });
+  await novo.getByRole("radio", { name: "Waze Energia" }).check();
+  await novo.getByLabel("Nome do pedido").fill("Pedido sintético da data digitada");
+  await novo.getByRole("radio", { name: "Uso interno" }).click();
+  await novo.getByRole("combobox", { name: "Descrição do item 1" }).fill("Item sintético");
   await novo.getByLabel("Quantidade do item 1").fill("1");
   const prazo = novo.getByRole("textbox", { name: /Entrega desejada/ });
   await prazo.fill(dia(20).texto);
