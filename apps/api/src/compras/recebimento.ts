@@ -9,7 +9,7 @@ import type { ArquivoGuardado } from "./prisma-compras.repository";
 
 type Tx = Prisma.TransactionClient;
 type Entrega = Extract<AcaoDoPedido, { acao: "confirmar_recebimento" }>;
-type Pedido = Pick<PedidoDeCompra, "id" | "companyId" | "destino" | "obraId" | "clientId" | "origemAtendimento">;
+type Pedido = Pick<PedidoDeCompra, "id" | "companyId" | "destino" | "obraId" | "clientId" | "origemAtendimento" | "reposicaoEstoque">;
 export type AnexoDaNota = ArquivoGuardado & { sha256: string };
 const D = Prisma.Decimal;
 const soma = (valores: Prisma.Decimal[]) => valores.reduce((s, q) => s.add(q), new D(0));
@@ -110,6 +110,9 @@ export async function receber(tx: Tx, estoque: MovimentosDeEstoque, pedido: Pedi
   const jaRecebidas = anteriores.flatMap((r) => r.linhas);
   const movimentos = await tx.movimentacaoDeEstoque.findMany({ where: { pedidoId, tipo: "entrada", origem: "compra" }, select: { itemId: true, quantidade: true } });
   const { linhas, parcelas, completa } = conferirItens(itens, jaRecebidas, acao, saldoManual(itens, movimentos, jaRecebidas));
+  if (pedido.reposicaoEstoque && linhas.some((l) => !l.entrada.eq(l.quantidade) || !l.aproveitada.isZero())) {
+    throw new RequisicaoInvalida("Toda a quantidade recebida na reposição deve entrar no estoque com custo unitário.");
+  }
   const notaId = reserva ? null : await notaDaEntrega(tx, pedidoId, acao, anexo);
   const [comparacao] = completa && !reserva ? await tx.$queryRaw<{ ok: boolean | null }[]>`SELECT plugga_security.total_das_notas_confere(${pedidoId}::uuid) AS ok` : [];
   const divergente = comparacao?.ok === false;

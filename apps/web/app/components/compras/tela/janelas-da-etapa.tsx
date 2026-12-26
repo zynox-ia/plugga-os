@@ -67,7 +67,9 @@ export function JanelaAnalise({ quemComprar, ...p }: JanelaDoPedido & { quemComp
   const envio = useEnvio(p);
   const cobertura = useCobertura(pedido.id, pedido.updatedAt);
   const vinculados = pedido.itens.length > 0 && pedido.itens.every((i) => i.itemDeEstoque);
-  const estoque = opcaoDoEstoque(vinculados, cobertura.dados);
+  const estoque = pedido.destino.tipo === "estoque"
+    ? { disponivel: false, texto: "A reposição requer uma compra." }
+    : opcaoDoEstoque(vinculados, cobertura.dados);
   const dados = typeof cobertura.dados === "object" ? cobertura.dados : null;
   const unico = dados && dados.itens.length === 1 && dados.itens[0]!.itemDeEstoque && dados.itens[0]!.motivo !== "unidade_diferente" ? dados.itens[0]! : null;
   const [escolha, setEscolha] = useState<"estoque" | "aquisicao" | null>(quemComprar ? "aquisicao" : null);
@@ -215,6 +217,7 @@ export function JanelaAprovar({ aoDevolver, ...p }: JanelaDoPedido & { aoDevolve
   const prazo = prazoDaJanela(pedido, hojeEmManaus());
   const destino = pedido.destino.tipo === "obra" ? { rotulo: "Projeto", nome: pedido.destino.obra?.nome, Icone: FolderOpen }
     : pedido.destino.tipo === "cliente" ? { rotulo: "Cliente", nome: pedido.destino.cliente?.nome, Icone: Users }
+      : pedido.destino.tipo === "estoque" ? { rotulo: "Destino", nome: "Estoque", Icone: Package }
       : { rotulo: "Destino", nome: "Uso interno", Icone: Building2 };
   const pode = (a: PedidoDeCompra["acoesPermitidas"][number]) => pedido.acoesPermitidas.includes(a);
   const condicoes = escolhida ? [escolhida.prazoEntregaDias ? `${escolhida.prazoEntregaDias} dias úteis` : null, escolhida.condicoesPagamento].filter(Boolean).join(" · ") : "";
@@ -368,9 +371,6 @@ export function JanelaPagamento(p: JanelaDoPedido) {
 const milesimos = (valor: string | number) => Math.round(Number(valor) * 1000);
 const quantidadePt = (q: number) => (q / 1000).toLocaleString("pt-BR");
 
-// Na quantidade brasileira, ponto em grupos de três é milhar. Aceita também 1.5.
-const quantidadeDaEntrega = (texto: string) => numeroDigitado(/^\d{1,3}(\.\d{3})+$/.test(texto.trim()) ? texto.replaceAll(".", "") : texto);
-
 function itensPendentes(pedido: PedidoDeCompra) {
   const totais = new Map<string, number>();
   for (const entrega of pedido.recebimentos ?? []) {
@@ -400,6 +400,7 @@ export function JanelaRetirada(p: JanelaDoPedido) {
   const { pedido } = p;
   const envio = useEnvio(p);
   const doEstoque = pedido.origemAtendimento === "estoque";
+  const reposicao = pedido.destino.tipo === "estoque";
   const escolhida = pedido.cotacoes.find((c) => c.id === pedido.cotacaoSelecionadaId);
   const itens = itensPendentes(pedido);
   const notas = pedido.notas ?? [];
@@ -415,7 +416,7 @@ export function JanelaRetirada(p: JanelaDoPedido) {
   const [entrada, setEntrada] = useState<EstadoDaEntrada>(() => doEstoque ? {} : entradaInicial(pedido));
   const [erros, setErros] = useState<Record<string, string>>({});
   const vinculados = doEstoque ? [] : itensComVinculo(pedido);
-  const destino = pedido.destino.obra?.nome ?? pedido.destino.cliente?.nome ?? "uso interno";
+  const destino = reposicao ? "o estoque" : pedido.destino.obra?.nome ?? pedido.destino.cliente?.nome ?? "uso interno";
   const mudarEntrada = (id: string, parcial: Partial<EstadoDaEntrada[string]>) => setEntrada((e) => ({ ...e, [id]: { ...e[id]!, ...parcial } }));
   const novaNota = !doEstoque && !notaId;
   const diferenca = envio.porCampo.confirmarDiferenca;
@@ -427,7 +428,7 @@ export function JanelaRetirada(p: JanelaDoPedido) {
   const entradas: EstadoDaEntrada = {};
   const parcelas = itens.map((i) => {
     const texto = quantidades[i.id] ?? "";
-    const numero = quantidadeDaEntrega(texto);
+    const numero = numeroDigitado(texto);
     const chegou = milesimos(numero ?? 0);
     const estoque = i.itemDeEstoque?.id;
     const disponivel = estoque ? manual.get(estoque) ?? 0 : 0;
@@ -437,7 +438,7 @@ export function JanelaRetirada(p: JanelaDoPedido) {
     const e = entrada[i.id];
     if (nova && e) {
       const digitada = digitadas[i.id];
-      const qtd = quantidadeDaEntrega(digitada ?? quantidadePt(nova));
+      const qtd = numeroDigitado(digitada ?? quantidadePt(nova));
       entradas[i.id] = { ...e, quantidade: qtd === null ? "" : String(qtd).replace(".", ",") };
     }
     return { ...i, texto, chegou, disponivel, usar, nova, falta: i.saldo - chegou, invalida: numero === null || chegou > i.saldo };
@@ -526,13 +527,13 @@ export function JanelaRetirada(p: JanelaDoPedido) {
               <input type="checkbox" checked={!!i.usar} onChange={(ev) => { setAproveitar({ ...aproveitar, [i.id]: ev.target.checked }); setDigitadas(semErro(digitadas, i.id)); }} />
               Aproveitar {quantidadePt(Math.min(i.disponivel, i.chegou))} {unidade} da entrada manual
             </label>}
-            {vinculado && e && <label className={estilos.entradaOpcao}>
+            {vinculado && e && !reposicao && <label className={estilos.entradaOpcao}>
               <input type="checkbox" checked={e.marcado} aria-label={`Dar entrada no estoque de ${i.descricao}`} onChange={(ev) => mudarEntrada(i.id, { marcado: ev.target.checked })} />
               Dar entrada no estoque
             </label>}
             {vinculado && e?.marcado ? <div className={estilos.camposDaEntrada}>
               <label className={estilos.campoCurto}><span>Entrou no estoque</span>
-                <div data-erro={erros[`${i.id}-quantidade`] ? "true" : undefined}><input inputMode="decimal" autoComplete="off" value={digitadas[i.id] ?? e.quantidade} onChange={(ev) => setDigitadas({ ...digitadas, [i.id]: ev.target.value })} aria-invalid={erros[`${i.id}-quantidade`] ? true : undefined} /><em>{unidade}</em></div>
+                <div data-erro={erros[`${i.id}-quantidade`] ? "true" : undefined}><input inputMode="decimal" readOnly={reposicao} autoComplete="off" value={digitadas[i.id] ?? e.quantidade} onChange={(ev) => setDigitadas({ ...digitadas, [i.id]: ev.target.value })} aria-invalid={erros[`${i.id}-quantidade`] ? true : undefined} /><em>{unidade}</em></div>
                 {erros[`${i.id}-quantidade`] ? <span className={m.erro} role="alert">{comInicialMaiuscula(erros[`${i.id}-quantidade`]!)}</span> : null}
               </label>
               <label className={estilos.campoCurto}><span>Custo unitário</span>

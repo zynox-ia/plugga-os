@@ -23,7 +23,7 @@ import { ICONE, ICONE_DA_ETAPA } from "./pecas";
 
 export type AbaDaFicha = "geral" | "cotacoes";
 
-const DESTINO_ICONE = { obra: FolderOpen, cliente: Users, interno: Building2 } as const;
+const DESTINO_ICONE = { obra: FolderOpen, cliente: Users, estoque: Package, interno: Building2 } as const;
 
 /** A ficha do pedido (Figma 01F e 01G): cabeçalho, Visão geral e Cotações; as ações abrem as janelas por cima. */
 export function JanelaDetalhes({ pedido: inicial, opcoes, abaInicial = "geral", podeCadastrarFornecedor, aoFechar, aoAtualizar }: {

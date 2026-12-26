@@ -2363,6 +2363,7 @@ model PedidoDeCompra {
   titulo                     String
   descricao                  String?
   destino                    ComprasDestino
+  reposicaoEstoque           Boolean                   @default(false) @map("reposicao_estoque")
   obraId                     String?                   @map("obra_id") @db.Uuid
   clientId                   String?                   @map("client_id") @db.Uuid
   solicitanteId              String                    @map("solicitante_id") @db.Uuid

@@ -80,13 +80,14 @@ export const situacoesDoPedido = ["em_andamento", "concluido", "cancelado"] as c
 export const situacaoDoPedidoSchema = z.enum(situacoesDoPedido);
 export type SituacaoDoPedido = z.infer<typeof situacaoDoPedidoSchema>;
 
-export const destinosDeCompra = ["obra", "cliente", "interno"] as const;
+export const destinosDeCompra = ["obra", "cliente", "estoque", "interno"] as const;
 export const destinoDeCompraSchema = z.enum(destinosDeCompra);
 export type DestinoDeCompra = z.infer<typeof destinoDeCompraSchema>;
 
 export const rotulosDoDestinoDeCompra: Readonly<Record<DestinoDeCompra, string>> = {
   obra: "Obra",
   cliente: "Cliente",
+  estoque: "Estoque",
   interno: "Interno",
 };
 
@@ -168,6 +169,9 @@ export const criarPedidoDeCompraSchema = z
   })
   .strict()
   .superRefine((entrada, ctx) => {
+    if (entrada.destino === "estoque") entrada.itens.forEach((item, i) => {
+      if (!item.itemDeEstoqueId) ctx.addIssue({ code: "custom", path: ["itens", i, "itemDeEstoqueId"], message: "Escolha um item do estoque para repor." });
+    });
     const problema = problemaDoDestino(entrada);
     if (problema) ctx.addIssue({ code: "custom", path: [problema.campo], message: problema.problema });
   });

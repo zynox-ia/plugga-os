@@ -273,10 +273,10 @@ export function pendenciasDaEtapa(p: Pick<PedidoDeCompra, "etapa" | "situacao" |
   switch (p.etapa) {
     case "pedido_gerado": return [
       { feito: p.itens.length > 0, texto: p.itens.length === 1 ? "1 item descrito" : `${p.itens.length} itens descritos` },
-      { feito: p.destino.tipo === "interno" || Boolean(p.destino.obra ?? p.destino.cliente), texto: "Destino definido" },
+      { feito: p.destino.tipo === "interno" || p.destino.tipo === "estoque" || Boolean(p.destino.obra ?? p.destino.cliente), texto: "Destino definido" },
       { feito: Boolean(p.responsavel), texto: "Responsável definido", opcional: true },
     ];
-    case "analise_estoque": return [{ feito: false, texto: "Decidir: atender pelo estoque ou comprar" }];
+    case "analise_estoque": return [{ feito: false, texto: p.destino.tipo === "estoque" ? "Conferir itens para reposição" : "Decidir: atender pelo estoque ou comprar" }];
     case "cotacoes": return [
       { feito: p.cotacoes.length > 0, texto: p.cotacoes.length === 0 ? "Registrar ao menos 1 cotação com anexo" : p.cotacoes.length === 1 ? "1 cotação com anexo" : `${p.cotacoes.length} cotações com anexo` },
       { feito: Boolean(escolhida), texto: escolhida ? `Vencedora: ${escolhida.fornecedor.nome}` : "Escolher a vencedora" },

@@ -1,9 +1,10 @@
 "use client";
 
-import { type BuscarClientesDeCompraResposta, type CompanyKey, type DestinoDeCompra, type ItemDeEstoqueNaLista, type OpcoesDeCompraResposta, type PedidoDeCompra } from "@plugga/shared";
-import { Briefcase, Check, ClipboardList, FolderOpen, Plus, Type, User, Users, Banknote, X, type LucideIcon } from "lucide-react";
+import { alcancaTela, type BuscarClientesDeCompraResposta, type CompanyKey, type DestinoDeCompra, type ItemDeEstoqueNaLista, type OpcoesDeCompraResposta, type PedidoDeCompra } from "@plugga/shared";
+import { Briefcase, Check, Package, ClipboardList, FolderOpen, Plus, Type, User, Users, Banknote, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
+import { useSessionUser } from "../../../lib/use-session-user";
 import { enviar } from "../../../lib/clientes";
 import { COR_DA_EMPRESA, decimalDigitado, hojeEmManaus, problemaDoPrazo, quantidadeDigitada, ROTULO_DA_EMPRESA, valorEmReais } from "../../../lib/compras";
 import { qtd } from "../../../lib/estoque";
@@ -28,6 +29,7 @@ const ETAPAS_COM_ITENS_EDITAVEIS = new Set(["pedido_gerado", "analise_estoque"])
 const DESTINOS: { valor: DestinoDeCompra; rotulo: string; icone: LucideIcon }[] = [
   { valor: "obra", rotulo: "Projeto", icone: FolderOpen },
   { valor: "cliente", rotulo: "Cliente", icone: User },
+  { valor: "estoque", rotulo: "Estoque", icone: Package },
   { valor: "interno", rotulo: "Uso interno", icone: Briefcase },
 ];
 
@@ -48,7 +50,11 @@ export function JanelaDoPedido({ opcoes, pedido, modelo, aoFechar, aoSalvar }: {
 }) {
   const base = pedido ?? modelo;
   // Com a conta a pagar gerada, a empresa, o destino e o projeto ficam só em leitura (a API recusa a troca).
-  const destinoEmLeitura = destinoDoPedidoEmLeitura(pedido);
+  const { usuario } = useSessionUser();
+  const veEstoque = !!usuario?.acesso && alcancaTela(usuario.acesso, "suprimentos.estoque");
+  const reposicaoDecidida = pedido?.destino.tipo === "estoque" && !!pedido.origemAtendimento;
+  const destinoEmLeitura = destinoDoPedidoEmLeitura(pedido) || reposicaoDecidida;
+  const destinos = DESTINOS.filter((d) => d.valor !== "estoque" || base?.destino.tipo === "estoque" || (veEstoque && !pedido?.origemAtendimento));
   const itensEditaveis = !pedido || ETAPAS_COM_ITENS_EDITAVEIS.has(pedido.etapa);
   const [empresa, setEmpresa] = useState<CompanyKey | null>(base?.empresa ?? null);
   const [titulo, setTitulo] = useState(base?.titulo ?? "");
@@ -76,6 +82,7 @@ export function JanelaDoPedido({ opcoes, pedido, modelo, aoFechar, aoSalvar }: {
   const focar = useRef(false);
   const hoje = hojeEmManaus();
   const estoque = useItensDeEstoque(empresa);
+  const carregandoVinculos = destino === "estoque" && empresa !== null && estoque.itens === null && itens.some((i) => i.estoqueId);
 
   useEffect(() => {
     if (!focar.current) return;
@@ -107,8 +114,8 @@ export function JanelaDoPedido({ opcoes, pedido, modelo, aoFechar, aoSalvar }: {
   function teclarNoDestino(e: KeyboardEvent<HTMLDivElement>) {
     if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
     e.preventDefault();
-    const i = DESTINOS.findIndex((d) => d.valor === destino);
-    const proximo = DESTINOS[(i + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? DESTINOS.length - 1 : 1)) % DESTINOS.length]!;
+    const i = destinos.findIndex((d) => d.valor === destino);
+    const proximo = destinos[(i + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? destinos.length - 1 : 1)) % destinos.length]!;
     trocarDestino(proximo.valor);
     e.currentTarget.querySelector<HTMLButtonElement>(`[data-valor="${proximo.valor}"]`)?.focus();
   }
@@ -130,7 +137,8 @@ export function JanelaDoPedido({ opcoes, pedido, modelo, aoFechar, aoSalvar }: {
     const preenchidos = itens.filter((i) => i.descricao.trim() || i.quantidade.trim());
     if (preenchidos.length === 0) porCampo.itens = "Inclua pelo menos um item.";
     preenchidos.forEach((i) => {
-      if (!i.descricao.trim()) porCampo[`item-${i.chave}-descricao`] = "Descreva o material.";
+      if (destino === "estoque" && !i.estoqueId) porCampo[`item-${i.chave}-descricao`] = "Selecione um item do estoque da empresa.";
+      else if (!i.descricao.trim()) porCampo[`item-${i.chave}-descricao`] = "Descreva o material.";
       if (!quantidadeDigitada(i.quantidade)) porCampo[`item-${i.chave}-quantidade`] = "Quantidade maior que zero, até 3 casas.";
     });
     // A data digitada fora do limite chega assim mesmo ao formulário: ele para no campo e diz o motivo, sem usar a última válida.
@@ -169,7 +177,7 @@ export function JanelaDoPedido({ opcoes, pedido, modelo, aoFechar, aoSalvar }: {
 
   return <ModalPadrao titulo={pedido ? "Editar pedido" : "Novo pedido"} subtitulo="O que precisa ser comprado" icone={ClipboardList} larguraDoModal={640} aoFechar={aoFechar} onSubmit={salvar}
     rodape={<><FecharModal>{(fechar) => <button type="button" className={m.texto} onClick={fechar}>Cancelar</button>}</FecharModal>
-      <button type="submit" className={m.primario} disabled={enviando}><Check size={16} {...ICONE} />{enviando ? "Salvando…" : pedido ? "Salvar alterações" : "Criar pedido"}</button></>}>
+      <button type="submit" className={m.primario} disabled={enviando || carregandoVinculos}><Check size={16} {...ICONE} />{enviando ? "Salvando…" : pedido ? "Salvar alterações" : "Criar pedido"}</button></>}>
     <div ref={corpoRef} style={{ display: "contents" }}>
       {recusa ? <p className={`${m.aviso} ${m.avisoErro}`} role="alert" tabIndex={-1}>{recusa}</p> : null}
       <div className={estilos.secao}>
@@ -187,11 +195,12 @@ export function JanelaDoPedido({ opcoes, pedido, modelo, aoFechar, aoSalvar }: {
       <div className={estilos.secao}>
         <p className={estilos.secaoTitulo} id="pedido-destino">Para onde vai</p>
         <div className={estilos.destinos} role="radiogroup" aria-labelledby="pedido-destino" onKeyDown={teclarNoDestino}>
-          {DESTINOS.map((d) => <button key={d.valor} type="button" role="radio" data-valor={d.valor} aria-checked={destino === d.valor} tabIndex={destino === d.valor ? 0 : -1} disabled={destinoEmLeitura} onClick={() => trocarDestino(d.valor)}>
+          {destinos.map((d) => <button key={d.valor} type="button" role="radio" data-valor={d.valor} aria-checked={destino === d.valor} tabIndex={destino === d.valor ? 0 : -1} disabled={destinoEmLeitura} onClick={() => trocarDestino(d.valor)}>
             <d.icone size={16} {...ICONE} />{d.rotulo}
           </button>)}
         </div>
       </div>
+      {destino === "estoque" && <p className={estilos.travado}>{carregandoVinculos ? "Conferindo os itens do estoque…" : "Ao confirmar a retirada, os itens entram no estoque."}</p>}
       {destino === "obra" ? <div className={m.campo}>
         <label htmlFor="pedido-projeto">Projeto</label>
         {destinoEmLeitura ? <p className={estilos.travado}>{obra?.nome ?? "-"}</p> : <Combo id="pedido-projeto" rotulo="Projeto" icone={FolderOpen} erro={Boolean(erros.obraId)} desabilitado={!empresa}

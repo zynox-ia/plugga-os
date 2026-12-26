@@ -60,9 +60,9 @@ describe("estoque: pedir compra", () => {
     assert.equal(pedidosDeReposicao(linhas, "separado").length, 3);
   });
 
-  it("monta o pedido interno com o item vinculado", () => {
+  it("monta o pedido de reposição com o item vinculado", () => {
     const corpo = corpoDoPedidoDeReposicao(pedidosDeReposicao(linhas, "junto")[1]!, { prazo: "2027-01-08", responsavelId: null, observacao: " " });
-    assert.deepEqual(corpo, { empresa: "plugga", titulo: "Reposição de estoque: Papel · Papel", descricao: null, destino: "interno", prazoEntregaDesejado: "2027-01-08", responsavelId: null,
+    assert.deepEqual(corpo, { empresa: "plugga", titulo: "Reposição de estoque: Papel · Papel", descricao: null, destino: "estoque", prazoEntregaDesejado: "2027-01-08", responsavelId: null,
       itens: [{ descricao: "Papel", quantidade: "3", unidade: "un", itemDeEstoqueId: "Papel" }] });
   });
 

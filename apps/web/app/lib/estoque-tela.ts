@@ -126,7 +126,7 @@ export function corpoDoPedidoDeReposicao(pedido: PedidoDaReposicao, extras: { pr
     empresa: pedido.empresa,
     titulo: titulo.slice(0, 200),
     descricao: extras.observacao.trim() || null,
-    destino: "interno" as const,
+    destino: "estoque" as const,
     itens: pedido.linhas.map((l) => ({ descricao: l.item.nome, quantidade: l.quantidade, unidade: l.item.unidade, itemDeEstoqueId: l.item.id })),
     prazoEntregaDesejado: extras.prazo,
     responsavelId: extras.responsavelId,

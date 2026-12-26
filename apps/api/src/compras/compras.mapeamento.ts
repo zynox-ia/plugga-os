@@ -83,9 +83,9 @@ const valor = (decimal: Prisma.Decimal | null) => (decimal === null ? null : dec
 export const urlDoAnexoDaCotacao = (pedidoId: string, cotacaoId: string) => `/suprimentos/compras/pedidos/${pedidoId}/cotacoes/${cotacaoId}/arquivo`;
 export const urlDoComprovante = (pedidoId: string) => `/suprimentos/compras/pedidos/${pedidoId}/comprovante`;
 
-function destino(linha: { destino: LinhaDoResumo["destino"]; obra: { id: string; nome: string } | null; clientId: string | null }, clientes: NomesDeClientes) {
+function destino(linha: { reposicaoEstoque: boolean; destino: LinhaDoResumo["destino"]; obra: { id: string; nome: string } | null; clientId: string | null }, clientes: NomesDeClientes) {
   return {
-    tipo: linha.destino,
+    tipo: linha.reposicaoEstoque ? "estoque" as const : linha.destino,
     obra: linha.obra ? { id: linha.obra.id, nome: linha.obra.nome } : null,
     cliente: linha.clientId ? { id: linha.clientId, nome: clientes.get(linha.clientId) ?? "Cliente" } : null,
   };
@@ -133,7 +133,7 @@ export function paraCartao(linha: LinhaDoCartao, clientes: NomesDeClientes, pape
         : [],
       fornecedor: escolhida?.fornecedor.nome ?? null,
       condicoesPagamento: escolhida?.condicoesPagamento ?? null,
-      cobertura: emAndamento && linha.etapa === "analise_estoque" ? coberturaDoCartao(linha) : null,
+      cobertura: emAndamento && !linha.reposicaoEstoque && linha.etapa === "analise_estoque" ? coberturaDoCartao(linha) : null,
       concluidoEm: linha.concluidoEm?.toISOString() ?? null,
       acoesPermitidas: acoesPermitidas(estado, papel),
       podeEditar: papel.operaCompras && problemaDaEdicao(estado, false) === null,
