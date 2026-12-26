@@ -160,9 +160,9 @@ export class MovimentosDeEstoque {
     }
   }
 
-  /** Recebimento de pedido atendido pelo estoque: cada reserva ativa vira saída para o destino do pedido. */
-  async baixarReservas(tx: Prisma.TransactionClient, pedido: Pedido, principal: AuthPrincipal, agora: Date, dia: Date): Promise<void> {
-    await this.encerrarReservas(tx, pedido, "baixada", principal, agora, dia);
+  /** Na parcial a quantidade da reserva ativa continua sendo o saldo, como na ficha de Estoque. */
+  async baixarReservas(tx: Prisma.TransactionClient, pedido: Pedido, principal: AuthPrincipal, agora: Date, dia: Date, parcelas: Map<string, Prisma.Decimal>) {
+    return this.encerrarReservas(tx, pedido, "baixada", principal, agora, dia, parcelas);
   }
 
   /** Cancelamento: cada reserva ativa volta para o disponível. */
@@ -178,7 +178,8 @@ export class MovimentosDeEstoque {
     principal: AuthPrincipal,
     agora: Date,
     dia: Date,
-  ): Promise<void> {
+  ) {
+    const movimentos = new Map<string, string>();
     // Ids canônicos: o mesmo item do pedido em outra caixa é repetido, e a busca no mapa do banco acha a linha.
     const ids = entradas.map((entrada) => idCanonico(entrada.itemDoPedidoId));
     if (new Set(ids).size !== ids.length) throw new RequisicaoInvalida("Item do pedido repetido na entrada no estoque.");
@@ -198,7 +199,7 @@ export class MovimentosDeEstoque {
       const itemDeEstoqueId = porId.get(entrada.itemDoPedidoId);
       if (itemDeEstoqueId === undefined) throw new RequisicaoInvalida("A entrada no estoque cita um item que não é deste pedido.");
       if (!itemDeEstoqueId) throw new RequisicaoInvalida("Vincule o item do pedido a um item de estoque antes de dar entrada.");
-      await this.aplicar(tx, {
+      const movimento = await this.aplicar(tx, {
         itemId: itemDeEstoqueId,
         movimento: { tipo: "entrada", quantidade: D(entrada.quantidade), custoUnitario: D(entrada.custoUnitario) },
         data: dia,
@@ -207,27 +208,40 @@ export class MovimentosDeEstoque {
         exigirAtivo: true,
         empresa: pedido.companyId,
       }, principal, agora);
+      movimentos.set(entrada.itemDoPedidoId, movimento.id);
     }
+    return movimentos;
   }
 
-  private async encerrarReservas(tx: Prisma.TransactionClient, pedido: Pedido, estado: "baixada" | "liberada", principal: AuthPrincipal, agora: Date, dia: Date): Promise<void> {
-    const reservas = await tx.reservaDeEstoque.findMany({ where: { pedidoId: pedido.id, estado: "ativa" }, select: { id: true, itemId: true, quantidade: true }, orderBy: { itemId: "asc" } });
+  private async encerrarReservas(tx: Prisma.TransactionClient, pedido: Pedido, estado: "baixada" | "liberada", principal: AuthPrincipal, agora: Date, dia: Date, parcelas?: Map<string, Prisma.Decimal>) {
+    const movimentos = new Map<string, string>();
+    const reservas = await tx.reservaDeEstoque.findMany({ where: { pedidoId: pedido.id, estado: "ativa" }, orderBy: { itemId: "asc" } });
+    await this.travarItens(tx, reservas.map((r) => r.itemId));
     for (const reserva of reservas) {
+      const quantidade = parcelas ? parcelas.get(reserva.itemDoPedidoId) : reserva.quantidade;
+      if (!quantidade) continue;
+      if (quantidade.gt(reserva.quantidade)) throw new EstadoInvalido("A quantidade supera a reserva disponível.");
+      const parcial = quantidade.lt(reserva.quantidade);
       const { count } = await tx.reservaDeEstoque.updateMany({
-        where: { id: reserva.id, estado: "ativa" },
-        data: { estado, encerradaEm: agora, encerradaPorId: principal.id },
+        where: { id: reserva.id, estado: "ativa", quantidade: reserva.quantidade },
+        data: parcial
+          ? { quantidadeInicial: reserva.quantidadeInicial ?? reserva.quantidade, quantidade: reserva.quantidade.sub(quantidade) }
+          : { estado, encerradaEm: agora, encerradaPorId: principal.id },
       });
-      if (count !== 1) continue;
-      await this.aplicar(tx, {
+      if (count !== 1) throw new EstadoInvalido("A reserva mudou. Atualize o pedido.");
+      const movimento = await this.aplicar(tx, {
         itemId: reserva.itemId,
-        movimento: estado === "baixada" ? { tipo: "baixa", quantidade: D(reserva.quantidade) } : { tipo: "liberacao", quantidade: D(reserva.quantidade) },
+        movimento: { tipo: estado === "baixada" ? "baixa" : "liberacao", quantidade },
         data: dia,
         vinculo: { pedidoId: pedido.id, reservaId: reserva.id, ...(estado === "baixada" ? this.destinoDoPedido(pedido) : {}) },
         observacao: null,
         exigirAtivo: false,
       }, principal, agora);
-      await this.registrar(tx, estado === "baixada" ? "estoque.reserva.baixada" : "estoque.reserva.liberada", "reserva_de_estoque", reserva.id, pedido.companyId, principal, { pedidoId: pedido.id });
+      movimentos.set(reserva.itemDoPedidoId, movimento.id);
+      await this.registrar(tx, estado === "baixada" ? "estoque.reserva.baixada" : "estoque.reserva.liberada", "reserva_de_estoque", reserva.id, pedido.companyId, principal, { pedidoId: pedido.id, parcial, quantidade: quantidade.toString() });
     }
+    if (parcelas && movimentos.size !== parcelas.size) throw new EstadoInvalido("Falta reserva ativa para o material selecionado.");
+    return movimentos;
   }
 
   /**

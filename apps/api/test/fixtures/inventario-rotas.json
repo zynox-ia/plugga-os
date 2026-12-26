@@ -4700,6 +4700,47 @@
     ]
   },
   {
+    "metodo": "GET",
+    "caminho": "/suprimentos/compras/pedidos/:id/notas/:notaId",
+    "controller": "ComprasController.nota",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:suprimentos.compras",
+      "tela:financeiro.pagar",
+      "tela:financeiro.receber",
+      "tela:financeiro.conciliacao",
+      "tela:financeiro.fiscal",
+      "departamento:suprimentos:membro",
+      "departamento:financeiro:membro"
+    ],
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard"
+    ]
+  },
+  {
+    "metodo": "POST",
+    "caminho": "/suprimentos/compras/pedidos/:id/recebimentos",
+    "controller": "ComprasController.receber",
+    "acesso": "acesso",
+    "papeis": [
+      "tela:suprimentos.compras",
+      "tela:financeiro.pagar",
+      "tela:financeiro.receber",
+      "tela:financeiro.conciliacao",
+      "tela:financeiro.fiscal",
+      "departamento:suprimentos:membro",
+      "departamento:financeiro:membro"
+    ],
+    "acao": "editar suprimentos.compras financeiro.pagar financeiro.receber financeiro.conciliacao financeiro.fiscal",
+    "guards": [
+      "SessionAuthGuard",
+      "AcessoGuard",
+      "OriginCheckGuard",
+      "ThrottlerGuard"
+    ]
+  },
+  {
     "metodo": "PUT",
     "caminho": "/suprimentos/compras/pedidos/:id/vinculos-de-estoque",
     "controller": "ComprasController.vincularAoEstoque",

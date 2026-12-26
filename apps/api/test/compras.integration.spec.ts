@@ -11,7 +11,7 @@ import { PrismaComprasRepository } from "../src/compras/prisma-compras.repositor
 import { MovimentosDeEstoque } from "../src/estoque/movimentos-de-estoque.js";
 import { EstadoInvalido, RequisicaoInvalida } from "../src/common/errors/dominio.js";
 import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
-import { limparContas, prepararConta } from "./pagamento-do-pedido.js";
+import { entregaCompleta, limparContas, prepararConta } from "./pagamento-do-pedido.js";
 import { contextoBanco } from "../src/prisma/contexto-banco.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
 
@@ -110,7 +110,7 @@ describe.skipIf(!HABILITADO)("compras: pedido de compra no Postgres", () => {
     const banco = await prepararConta(prisma, id);
     const comprovanteId = await repositorio.registrarComprovante(id, { nome: "c.pdf", chave: randomUUID(), tamanho: 10, tipo: "application/pdf" }, principal, AGORA);
     await acao(id, { acao: "registrar_pagamento", forma: "boleto", valorEsperado: "110.00", contaCorrenteId: banco.id, pagoEm: "2026-11-23", comprovanteId, anexoFinanceiroEsperado: null });
-    await acao(id, { acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "110.00" });
+    await acao(id, { acao: "confirmar_recebimento", ...await entregaCompleta(prisma, id), recebidoEm: "2026-11-23", valorFaturado: "110.00" });
 
     const final = await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id } });
     expect(final).toMatchObject({ etapa: "concluido", aprovouId: principal.id, pagamentoRegistradoPorId: principal.id, recebimentoConfirmadoPorId: principal.id, formaPagamento: "boleto" });
@@ -142,7 +142,7 @@ describe.skipIf(!HABILITADO)("compras: pedido de compra no Postgres", () => {
     const id = await criar({ itens: [{ descricao: "Cabo", quantidade: "10", itemDeEstoqueId: item.id }] });
     await acao(id, { acao: "iniciar_analise" });
     await acao(id, { acao: "decidir_estoque", origem: "estoque" });
-    await acao(id, { acao: "confirmar_recebimento", recebidoEm: "2026-11-23" });
+    await acao(id, { acao: "confirmar_recebimento", ...await entregaCompleta(prisma, id), recebidoEm: "2026-11-23" });
     expect(await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id }, select: { etapa: true, valorFaturado: true, estoqueDecididoPorId: true } }))
       .toEqual({ etapa: "concluido", valorFaturado: null, estoqueDecididoPorId: principal.id });
     expect((await prisma.itemDeEstoque.findUniqueOrThrow({ where: { id: item.id }, select: { emEstoque: true } })).emEstoque.toFixed(3)).toBe("10.000");

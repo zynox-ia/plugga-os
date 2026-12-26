@@ -1,4 +1,4 @@
-import { limparContas, pagarPedidoDoEstoque } from "./pagamento-do-pedido.js";
+import { entregaCompleta, limparRecebimentos, limparContas, pagarPedidoDoEstoque } from "./pagamento-do-pedido.js";
 import { randomBytes, randomUUID } from "node:crypto";
 
 import {
@@ -101,6 +101,7 @@ describe.skipIf(!HABILITADO)("estoque: saldo, movimentações e reservas no Post
       await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
       const itens = (await tx.itemDeEstoque.findMany({ where: { nome: { startsWith: marca } }, select: { id: true } })).map((i) => i.id);
       const pedidos = (await tx.pedidoDeCompra.findMany({ where: { titulo: { startsWith: marca } }, select: { id: true } })).map((p) => p.id);
+      await limparRecebimentos(tx, pedidos);
       await tx.movimentacaoDeEstoque.deleteMany({ where: { OR: [{ itemId: { in: itens } }, { pedidoId: { in: pedidos } }] } });
       await tx.reservaDeEstoque.deleteMany({ where: { OR: [{ itemId: { in: itens } }, { pedidoId: { in: pedidos } }] } });
       await tx.pedidoDeCompra.deleteMany({ where: { id: { in: pedidos } } });
@@ -159,13 +160,26 @@ describe.skipIf(!HABILITADO)("estoque: saldo, movimentações e reservas no Post
 
     // O material chegou na sexta (20/11), mas o recebimento é registrado na segunda (23/11).
     await prisma.pedidoDeCompra.update({ where: { id: pedido }, data: { createdAt: new Date("2026-11-18T14:00:00Z") } });
-    await compras.executarAcao(pedido, acaoDoPedidoSchema.parse({ acao: "confirmar_recebimento", recebidoEm: "2026-11-20" }), principal, AGORA);
+    await compras.executarAcao(pedido, acaoDoPedidoSchema.parse({ acao: "confirmar_recebimento", ...await entregaCompleta(prisma, pedido), recebidoEm: "2026-11-20" }), principal, AGORA);
     const depois = await saldo(id);
     expect([depois.emEstoque.toFixed(3), depois.reservado.toFixed(3)]).toEqual(["12.000", "0.000"]);
     const baixa = await prisma.movimentacaoDeEstoque.findFirstOrThrow({ where: { itemId: id, pedidoId: pedido, tipo: "saida" }, select: { data: true } });
     expect(baixa.data.toISOString()).toBe("2026-11-20T04:00:00.000Z");
     expect(await prisma.reservaDeEstoque.findFirst({ where: { pedidoId: pedido }, select: { estado: true } })).toEqual({ estado: "baixada" });
     expect(await livro(id)).toEqual({ emEstoque: 12, reservado: 0 });
+  }, PRAZO_MS);
+
+  it("a retirada parcial consome só a quantidade indicada e o cancelamento libera o saldo", async () => {
+    const id = await criarItem({ saldoInicial: "20", custoUnitario: "2.00" });
+    const pedido = await pedidoAtendidoPeloEstoque(id, "8");
+    await compras.executarAcao(pedido, { acao: "decidir_estoque", origem: "estoque" }, principal, AGORA);
+    const dados = await entregaCompleta(prisma, pedido);
+    dados.linhas[0]!.quantidade = "2.125";
+    await compras.executarAcao(pedido, { acao: "confirmar_recebimento", ...dados, recebidoEm: "2026-11-23" }, principal, AGORA);
+    expect(await livro(id)).toEqual({ emEstoque: 17.875, reservado: 5.875 });
+    await compras.executarAcao(pedido, { acao: "cancelar" }, principal, AGORA);
+    expect(await livro(id)).toEqual({ emEstoque: 17.875, reservado: 0 });
+    expect((await saldo(id)).reservado.toString()).toBe("0");
   }, PRAZO_MS);
 
   it("cancelar o pedido libera a reserva", async () => {
@@ -237,7 +251,7 @@ describe.skipIf(!HABILITADO)("estoque: saldo, movimentações e reservas no Post
       }
       await pagarPedidoDoEstoque(pedido, AGORA);
       await naSessao(() => compras.executarAcao(pedido, acaoDoPedidoSchema.parse({
-        acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "200.00", entradaNoEstoque: [{ itemDoPedidoId: itemDoPedido, quantidade: "10", custoUnitario: "20.00" }],
+        acao: "confirmar_recebimento", operacaoId: randomUUID(), versao: 0, linhas: [{ itemDoPedidoId: itemDoPedido, quantidade: "10" }], recebidoEm: "2026-11-23", valorFaturado: "200.00", entradaNoEstoque: [{ itemDoPedidoId: itemDoPedido, quantidade: "10", custoUnitario: "20.00" }],
       }), principal, AGORA));
       const depois = await saldo(id);
       expect([depois.emEstoque.toFixed(3), depois.custoMedio?.toFixed(4)]).toEqual(["20.000", "15.0000"]);
@@ -264,7 +278,7 @@ describe.skipIf(!HABILITADO)("estoque: saldo, movimentações e reservas no Post
     await compras.executarAcao(pedido, acaoDoPedidoSchema.parse({ acao: "iniciar_analise" }), principal, AGORA);
     await compras.executarAcao(pedido, acaoDoPedidoSchema.parse({ acao: "decidir_estoque", origem: "aquisicao" }), principal, AGORA);
     const fornecedor = await prisma.fornecedor.create({ data: { nome: `${marca} fornecedor projeto`, categoria: "servico" } });
-    const dadosDoRecebimento = { acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "200.00" };
+    const dadosDoRecebimento = { acao: "confirmar_recebimento", operacaoId: randomUUID(), versao: 0, linhas: [{ itemDoPedidoId: itemDoPedido, quantidade: "10" }], recebidoEm: "2026-11-23", valorFaturado: "200.00" };
     try {
       const cotacao = await compras.registrarCotacao(pedido, { fornecedorId: fornecedor.id, valor: "200.00" }, { chave: `${marca}/p`, nome: "p.pdf", tamanho: 1, tipo: "application/pdf" }, principal);
       for (const acao of [{ acao: "selecionar_cotacao", cotacaoId: cotacao }, { acao: "enviar_para_aprovacao" }, { acao: "aprovar" }]) {
@@ -890,7 +904,7 @@ describe.skipIf(!HABILITADO)("estoque: operador só com a tela de Estoque, no lo
         await pagarPedidoDoEstoque(pedido, AGORA);
         await root.itemDePedido.updateMany({ where: { pedidoId: pedido }, data: { unidade: "cx" } });
         const linha = (await linhaDe(pedido))[0]!;
-        await expect(agir(pedido, { acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "40.00", entradaNoEstoque: [{ itemDoPedidoId: linha.id, quantidade: "4", custoUnitario: "10.00" }] }))
+        await expect(agir(pedido, { acao: "confirmar_recebimento", ...await entregaCompleta(root, pedido), recebidoEm: "2026-11-23", valorFaturado: "40.00", entradaNoEstoque: [{ itemDoPedidoId: linha.id, quantidade: "4", custoUnitario: "10.00" }] }))
           .rejects.toThrow(/está em cx e o item .* é controlado em m: tire a linha da entrada/);
         expect(await emEstoque(item)).toBe("0.000");
         expect((await root.pedidoDeCompra.findUniqueOrThrow({ where: { id: pedido }, select: { etapa: true } })).etapa).toBe("retirada");

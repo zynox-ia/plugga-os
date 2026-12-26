@@ -27,6 +27,7 @@ import {
 } from "@plugga/shared";
 import type { Response } from "express";
 
+import { RequisicaoInvalida } from "../common/errors/dominio";
 import { UmArquivo } from "../common/upload";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { Departamento, Tela } from "../core/auth/acesso.decorator";
@@ -108,6 +109,29 @@ export class ComprasController {
     return this.compras.executarAcao(id, acao, principal);
   }
 
+  @Post("pedidos/:id/recebimentos")
+  @HttpCode(200)
+  @UseGuards(OriginCheckGuard, ThrottlerGuard)
+  @UseInterceptors(COM_ARQUIVO)
+  receber(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body("dados") dados: string,
+    @UploadedFile() arquivo: Express.Multer.File | undefined,
+    @CurrentPrincipal() principal: AuthPrincipal,
+  ): Promise<PedidoDeCompra> {
+    let corpo: unknown;
+    try { corpo = JSON.parse(dados); } catch { throw new RequisicaoInvalida("Confira os dados do recebimento."); }
+    const acao = new ZodValidationPipe(acaoDoPedidoSchema).transform(corpo);
+    if (acao.acao !== "confirmar_recebimento" || !arquivo) throw new RequisicaoInvalida("Envie a nota desta entrega.");
+    return this.compras.receberComArquivo(id, acao, { buffer: arquivo.buffer, nomeOriginal: arquivo.originalname }, principal);
+  }
+
+  @Get("pedidos/:id/notas/:notaId")
+  async nota(@Param("id", ParseUUIDPipe) id: string, @Param("notaId", ParseUUIDPipe) notaId: string,
+    @CurrentPrincipal() principal: AuthPrincipal, @Res() res: Response): Promise<void> {
+    this.enviar(res, await this.compras.baixarNota(id, notaId, principal));
+  }
+
   @Get("pedidos/:id/atendimento")
   atendimento(@Param("id", ParseUUIDPipe) id: string, @CurrentPrincipal() principal: AuthPrincipal): Promise<AtendimentoPeloEstoque> {
     return this.compras.atendimento(id, principal);
@@ -170,7 +194,7 @@ export class ComprasController {
     stream.once("error", encerrar);
     res.status(200);
     res.setHeader("Content-Type", arquivo.tipo);
-    res.setHeader("Content-Disposition", cabecalhoDisposicao("inline", arquivo.nome));
+    res.setHeader("Content-Disposition", cabecalhoDisposicao(arquivo.tipo === "application/xml" ? "attachment" : "inline", arquivo.nome));
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "no-store");
     stream.pipe(res);

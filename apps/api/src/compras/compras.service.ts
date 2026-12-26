@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
@@ -122,6 +122,27 @@ export class ComprasService {
     return pagamento === "reconhecimento" ? { ...pedido, pagamentoJaRegistrado: true } : pedido;
   }
 
+  async receberComArquivo(id: string, acao: Extract<AcaoDoPedido, { acao: "confirmar_recebimento" }>, arquivo: ArquivoRecebido, principal: AuthPrincipal) {
+    this.exigirOperacao(principal);
+    await this.repositorio.estado(id);
+    const guardado = await this.guardar(id, "notas", arquivo);
+    const anexo = { ...guardado, sha256: createHash("sha256").update(arquivo.buffer).digest("hex") };
+    try {
+      const resultado = await this.repositorio.executarAcao(id, acao, principal, this.agora(), anexo);
+      if (resultado === "repetida") await this.descartar(guardado.chave);
+    } catch (erro) {
+      // Um erro de conexão no commit não garante rollback. Só remova se o arquivo não foi registrado.
+      if (await this.repositorio.notaSemReferencia(guardado.chave).catch(() => false)) await this.descartar(guardado.chave);
+      throw erro;
+    }
+    return this.obter(id, principal);
+  }
+
+  async baixarNota(id: string, notaId: string, principal: AuthPrincipal) {
+    this.exigirLeitura(principal);
+    return this.abrir(await this.repositorio.arquivoDaNota(id, notaId));
+  }
+
   async registrarCotacao(id: string, dados: RegistrarCotacao, arquivo: ArquivoRecebido | undefined, principal: AuthPrincipal): Promise<PedidoDeCompra> {
     this.exigirOperacao(principal);
     // Confere a etapa antes de subir o arquivo; o repositório confere de novo com o pedido travado.
@@ -196,18 +217,28 @@ export class ComprasService {
     return papel;
   }
 
-  /** PDF ou imagem, conferido pelo conteúdo, nunca pela extensão ou pelo tipo que o navegador declarou. */
-  private async guardar(pedidoId: string, pasta: "cotacoes" | "comprovantes", arquivo: ArquivoRecebido | undefined): Promise<ArquivoGuardado> {
+  /** Confere o conteúdo do arquivo. Somente notas aceitam XML. */
+  private async guardar(pedidoId: string, pasta: "cotacoes" | "comprovantes" | "notas", arquivo: ArquivoRecebido | undefined): Promise<ArquivoGuardado> {
     if (!arquivo) throw new RequisicaoInvalida("Envie o arquivo.", [{ campo: "arquivo", problema: "Anexe um PDF ou uma imagem." }]);
     if (arquivo.buffer.length === 0) throw new TipoNaoPermitido("O arquivo está vazio.");
     if (arquivo.buffer.length > ARQUIVO_DE_COMPRA_MAX_BYTES) throw new LimiteExcedido("O arquivo é maior que o limite de 25 MiB.", "ARQUIVO_GRANDE_DEMAIS");
+    const nome = arquivo.nomeOriginal.trim().slice(0, 200) || "arquivo";
+    const chave = `suprimentos/compras/${pedidoId}/${pasta}/${randomUUID()}-${nomeSeguro(nome)}`;
+    if (pasta === "notas" && /\.xml$/i.test(nome)) {
+      let xml: string;
+      try { xml = new TextDecoder("utf-8", { fatal: true }).decode(arquivo.buffer); }
+      catch { throw new TipoNaoPermitido("Envie XML em UTF-8."); }
+      if (/<!DOCTYPE|<!ENTITY|<\?xml-stylesheet/i.test(xml) || xml.includes(String.fromCharCode(0)) || !await this.repositorio.validarXml(xml)) {
+        throw new TipoNaoPermitido("Envie um XML válido, sem DTD ou folhas de estilo.");
+      }
+      await this.armazenamento.enviar(chave, arquivo.buffer, "application/xml");
+      return { chave, nome, tamanho: arquivo.buffer.length, tipo: "application/xml" };
+    }
     const deteccao = detectarTipo(arquivo.buffer);
     if (deteccao.status === "arquivo_recusado") throw new ArquivoRecusado("O arquivo está corrompido ou truncado.");
     if (deteccao.status !== "aceito" || !(tiposDeArquivoDeCompra as readonly string[]).includes(deteccao.tipo)) {
       throw new TipoNaoPermitido("Envie um PDF, JPEG ou PNG.");
     }
-    const nome = arquivo.nomeOriginal.trim().slice(0, 200) || "arquivo";
-    const chave = `suprimentos/compras/${pedidoId}/${pasta}/${randomUUID()}-${nomeSeguro(nome)}`;
     await this.armazenamento.enviar(chave, arquivo.buffer, deteccao.tipo);
     return { chave, nome, tamanho: arquivo.buffer.length, tipo: deteccao.tipo };
   }

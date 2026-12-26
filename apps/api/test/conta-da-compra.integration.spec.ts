@@ -1,3 +1,5 @@
+import { entregaCompleta, limparRecebimentos } from "./pagamento-do-pedido.js";
+import { Prisma } from "@prisma/client";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -97,6 +99,7 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
     const ids = (await prisma.pedidoDeCompra.findMany({ where: { titulo: { startsWith: marca } }, select: { id: true } })).map((p) => p.id);
     await prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe("SET LOCAL session_replication_role = replica");
+      await limparRecebimentos(tx, ids);
       await tx.comprovanteDePagamento.deleteMany({ where: { pedidoId: { in: ids } } });
       await tx.omieEnvio.deleteMany({ where: { lancamento: { pedidoDeCompraId: { in: ids } } } });
       await tx.anexoDeLancamento.deleteMany({ where: { lancamento: { pedidoDeCompraId: { in: ids } } } });
@@ -208,6 +211,130 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
     expect(await prisma.pedidoDeCompraEtapa.count({ where: { pedidoId: p.id, etapa: "retirada" } })).toBe(0);
   }, PRAZO_MS);
 
+  for (const tipo of ["outra parcial", "cancelamento", "entrada manual", "reenvio"] as const) {
+    for (const inversa of [false, true]) {
+      it(`parcial × ${tipo}, ${inversa ? "outra operação" : "parcial"} primeiro`, async () => {
+        const p = await prepararPagamento();
+        await p.pagar();
+        const dados = await entregaCompleta(prisma, p.id);
+        dados.linhas[0]!.quantidade = "4";
+        const acao = { acao: "confirmar_recebimento", ...dados, recebidoEm: "2026-11-23", valorFaturado: "110.00" };
+        const item = await prisma.itemDeEstoque.create({ data: { companyId: "plugga", codigo: randomUUID().slice(0, 8).toUpperCase(), nome: marca + randomUUID(), categoria: "outros", unidade: "un" } });
+        await prisma.itemDePedido.updateMany({ where: { pedidoId: p.id }, data: { itemDeEstoqueId: item.id, unidade: "un" } });
+        const parcial = () => p.agir(acao);
+        const outra = tipo === "outra parcial" ? () => p.agir({ ...acao, operacaoId: randomUUID() })
+          : tipo === "cancelamento" ? () => cancelar(p.id, "admin", true)
+          : tipo === "entrada manual" ? () => como("admin", () => prisma.comContexto((tx) => new MovimentosDeEstoque(auditoria).aplicar(tx, {
+              itemId: item.id, movimento: { tipo: "entrada", quantidade: new Prisma.Decimal(8), custoUnitario: new Prisma.Decimal(1) },
+              data: AGORA, vinculo: { origem: "compra", pedidoId: p.id }, exigirAtivo: true, observacao: null,
+            }, pessoas.admin, AGORA))) : parcial;
+        const resultado = inversa ? await disputar(outra, parcial) : await disputar(parcial, outra);
+        expect(resultado.status).toBe(tipo === "reenvio" || (tipo === "cancelamento" && !inversa) ? "fulfilled" : "rejected");
+        const quantidade = inversa && (tipo === "cancelamento" || tipo === "entrada manual") ? 0 : 1;
+        expect(await prisma.recebimentoDoPedido.count({ where: { pedidoId: p.id } })).toBe(quantidade);
+        expect(await prisma.notaDoPedido.count({ where: { pedidoId: p.id } })).toBe(quantidade);
+        expect((await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id: p.id } })).etapa).toBe("retirada");
+        expect((await prisma.itemDeEstoque.findUniqueOrThrow({ where: { id: item.id } })).emEstoque.toString()).toBe(inversa && tipo === "entrada manual" ? "8" : "0");
+        if (tipo === "entrada manual" && inversa) {
+          await p.agir({ ...acao, linhas: [{ ...dados.linhas[0], aproveitada: "4" }] });
+          expect(await prisma.movimentacaoDeEstoque.count({ where: { pedidoId: p.id } })).toBe(1);
+        }
+      }, PRAZO_MS);
+    }
+  }
+
+  it("conclui pedido antigo sem marcador, com duas notas mesmo de valor igual, e mantém o maior dia", async () => {
+    const p = await prepararPagamento();
+    await p.pagar();
+    await prisma.pedidoDeCompra.update({ where: { id: p.id }, data: { baixaConfirmadaEm: null } });
+    const dados = await entregaCompleta(prisma, p.id);
+    dados.linhas[0]!.quantidade = "5";
+    const acao = { ...dados, acao: "confirmar_recebimento", recebidoEm: "2026-11-24", valorFaturado: "55.00" };
+    const operar = (entrada: unknown) => como("comprador", () => compras(true).executarAcao(p.id, acaoDoPedidoSchema.parse(entrada), pessoas.comprador, new Date("2026-11-24T14:00:00Z")));
+    await operar(acao);
+    const segunda = { ...acao, operacaoId: randomUUID(), versao: 1, recebidoEm: "2026-11-23" };
+    await expect(operar({ ...segunda, notaId: randomUUID(), valorFaturado: undefined })).rejects.toThrow(/nota deste pedido/);
+    await operar(segunda);
+    const pedido = await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id: p.id }, include: { notas: true } });
+    expect(pedido.etapa).toBe("concluido");
+    expect(pedido.valorFaturado?.toFixed(2)).toBe("110.00");
+    expect(pedido.recebidoEm?.toISOString().slice(0, 10)).toBe("2026-11-24");
+    expect(pedido.notas).toHaveLength(2);
+  }, PRAZO_MS);
+
+  it("não repete linha, não mistura pedidos e só reutiliza o arquivo no pedido de origem", async () => {
+    const p = await prepararPagamento();
+    const outro = await prepararPagamento();
+    await p.pagar();
+    const dados = await entregaCompleta(prisma, p.id);
+    const linha = { ...dados.linhas[0]!, quantidade: "2" };
+    const acao = { ...dados, acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "110.00", linhas: [linha] };
+    await expect(p.agir({ ...acao, linhas: [linha, { ...linha, itemDoPedidoId: linha.itemDoPedidoId.toUpperCase() }] })).rejects.toThrow(/itens desta entrega/);
+    await expect(p.agir({ ...acao, linhas: (await entregaCompleta(prisma, outro.id)).linhas })).rejects.toThrow(/itens desta entrega/);
+    const repositorio = compras(true);
+    const arquivo = { chave: marca + randomUUID(), nome: "nota.xml", tipo: "application/xml", tamanho: 42, sha256: "a".repeat(64) };
+    const enviar = (dados: unknown) => como("comprador", () => repositorio.executarAcao(p.id, acaoDoPedidoSchema.parse(dados), pessoas.comprador, AGORA, arquivo));
+    await enviar(acao);
+    expect(await enviar(acao)).toBe("repetida");
+    await expect(enviar({ ...acao, versao: 1, operacaoId: randomUUID() })).rejects.toThrow(/arquivo já está/);
+    const nota = await prisma.notaDoPedido.findFirstOrThrow({ where: { pedidoId: p.id } });
+    await expect(como("comprador", () => repositorio.arquivoDaNota(outro.id, nota.id))).rejects.toThrow(/não encontrado/);
+    await expect(como("comprador", () => repositorio.arquivoDaNota(p.id, nota.id))).resolves.toMatchObject({ chave: arquivo.chave });
+    const ler = (pessoa: "outro" | "comprador") => comoRuntime(pessoa, (tx) => tx.notaDoPedido.count({ where: { id: nota.id } }));
+    expect(await ler("comprador")).toBe(1);
+    expect(await ler("outro")).toBe(0);
+  }, PRAZO_MS);
+
+  it("com entrega parcial, a reabertura bloqueia nova retirada e cancelamento sem apagar o recebido", async () => {
+    const p = await prepararPagamento();
+    await p.pagar();
+    const dados = await entregaCompleta(prisma, p.id);
+    dados.linhas[0]!.quantidade = "5";
+    const acao = { ...dados, acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "55.00" };
+    await p.agir(acao);
+    const concluir = () => p.agir({ ...acao, operacaoId: randomUUID(), versao: 1 });
+    await prisma.lancamento.update({ where: { id: p.conta.id }, data: { etapa: "aprovada", pagoEm: null, pagamentoRegistradoEm: null, pagamentoRegistradoPorId: null } });
+    await expect(concluir()).rejects.toThrow(/pendente/);
+    await expect(cancelar(p.id, "comprador", true)).rejects.toThrow(/material recebido/);
+    expect(await prisma.recebimentoDoPedido.count({ where: { pedidoId: p.id } })).toBe(1);
+    expect((await prisma.lancamento.findUniqueOrThrow({ where: { id: p.conta.id } })).canceladoEm).toBeNull();
+    await p.individual();
+    await concluir();
+    expect((await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id: p.id } })).etapa).toBe("concluido");
+  }, PRAZO_MS);
+
+  it("confirma a diferença entre as notas e a baixa sem corrigir a conta", async () => {
+    const p = await prepararPagamento();
+    await p.pagar();
+    const dados = await entregaCompleta(prisma, p.id);
+    const acao = { ...dados, acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "91.00" };
+    await expect(p.agir(acao)).rejects.toThrow(/total das notas/);
+    expect(await prisma.notaDoPedido.count({ where: { pedidoId: p.id } })).toBe(0);
+    await p.agir({ ...acao, confirmarDiferenca: true });
+    expect((await prisma.recebimentoDoPedido.findFirstOrThrow({ where: { pedidoId: p.id } })).divergente).toBe(true);
+    expect((await prisma.lancamento.findUniqueOrThrow({ where: { id: p.conta.id } })).valor.toFixed(2)).toBe("110.00");
+  }, PRAZO_MS);
+
+  it("fecha só o saldo, soma a mesma nota uma vez e reconhece o reenvio final", async () => {
+    const p = await prepararPagamento();
+    await p.pagar();
+    const dados = await entregaCompleta(prisma, p.id);
+    const linha = dados.linhas[0]!;
+    const parcial = { ...dados, acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "110.00", linhas: [{ ...linha, quantidade: "0.001" }] };
+    await p.agir(parcial);
+    await expect(p.agir({ ...parcial, valorFaturado: "80.00" })).rejects.toThrow();
+    const nota = await prisma.notaDoPedido.findFirstOrThrow({ where: { pedidoId: p.id } });
+    const ultima = { ...parcial, valorFaturado: undefined, notaId: nota.id, versao: 1, operacaoId: randomUUID() };
+    await expect(p.agir({ ...ultima, linhas: [linha] })).rejects.toThrow();
+    const final = { ...ultima, linhas: [{ ...linha, quantidade: "9.999" }] };
+    await p.agir(final);
+    await p.agir(final);
+    const pedido = await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id: p.id }, include: { recebimentos: true } });
+    expect(pedido.etapa).toBe("concluido");
+    expect(pedido.valorFaturado?.toFixed(2)).toBe("110.00");
+    expect(pedido.recebimentos).toHaveLength(2);
+  }, PRAZO_MS);
+
   it("reaproveita o anexo do Financeiro sem duplicar ou atribuir ao pedido o arquivo pendente", async () => {
     const p = await prepararPagamento();
     await expect(p.pagar({ comprovanteId: p.anexo.id })).resolves.toBe("baixa");
@@ -237,7 +364,7 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
     expect(await prisma.eventLog.count({ where: { entityId: p.conta.id, eventName: "financeiro.lancamento.pago" } })).toBe(1);
     await prisma.lancamento.update({ where: { id: p.conta.id }, data: { etapa: "aprovada", pagoEm: null, pagamentoRegistradoEm: null, pagamentoRegistradoPorId: null } });
     expect(await quitada(p.id, "comprador")).toBe(false);
-    await expect(p.agir({ acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "110.00" })).rejects.toThrow(/pendente/);
+    await expect(p.agir({ acao: "confirmar_recebimento", ...await entregaCompleta(prisma, p.id), recebidoEm: "2026-11-23", valorFaturado: "110.00" })).rejects.toThrow(/pendente/);
     await prisma.lancamento.update({ where: { id: p.conta.id }, data: { canceladoEm: AGORA, canceladoPorId: pessoas.admin.id, cancelamentoMotivo: "Teste" } });
     expect(await quitada(p.id, "comprador")).toBe(false);
     const antigo = await aprovado("admin", false);

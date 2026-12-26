@@ -35,7 +35,7 @@ export function JanelaAberta({ tipo, opcoes, podeCadastrarFornecedor, aoForneced
       {devolvendo ? <PopupDevolver {...p} aoFechar={() => setDevolvendo(false)} /> : null}
     </>;
     case "pagamento": return <JanelaPagamento {...p} />;
-    case "retirada": return <JanelaRetirada {...p} />;
+    case "retirada": return <JanelaRetirada key={p.pedido.recebimentos?.length ?? 0} {...p} />;
     case "devolver": return <PopupDevolver {...p} />;
     case "cancelar": return <PopupCancelar {...p} />;
     case "editar": return <JanelaDoPedido opcoes={opcoes} pedido={p.pedido} aoFechar={p.aoFechar} aoSalvar={(novo) => p.aoMudar(novo, "Pedido atualizado.")} />;

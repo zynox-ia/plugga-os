@@ -53,7 +53,7 @@ const linha = (dados: Partial<LinhaDoResumo> = {}): LinhaDoResumo => ({
   obra: null,
   // Vence hoje (25/11, fim do dia em Manaus).
   etapas: [{ entrouEm: new Date("2026-11-18T12:00:00Z"), prazoEm: new Date("2026-11-26T03:59:59.999Z") }],
-  _count: { cotacoes: 2 },
+  _count: { cotacoes: 2, recebimentos: 0 },
   ...dados,
 });
 

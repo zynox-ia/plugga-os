@@ -39,7 +39,20 @@ export async function pagarPedidoDoEstoque(pedidoId: string, agora: Date) {
   }
 }
 
+export async function entregaCompleta(prisma: Prisma.TransactionClient, pedidoId: string) {
+  const itens = await prisma.itemDePedido.findMany({ where: { pedidoId } });
+  return { operacaoId: randomUUID(), versao: 0, linhas: itens.map((i) => ({ itemDoPedidoId: i.id, quantidade: i.quantidade.toString() })) };
+}
+
+export async function limparRecebimentos(tx: Prisma.TransactionClient, ids: string[]) {
+  const where = { pedidoId: { in: ids } };
+  await tx.linhaDeRecebimento.deleteMany({ where });
+  await tx.recebimentoDoPedido.deleteMany({ where });
+  await tx.notaDoPedido.deleteMany({ where });
+}
+
 export async function limparContas(tx: Prisma.TransactionClient, ids: string[]) {
+  await limparRecebimentos(tx, ids);
   const lancamento = { pedidoDeCompraId: { in: ids } };
   await tx.anexoDeLancamento.deleteMany({ where: { lancamento } });
   await tx.historicoDeLancamento.deleteMany({ where: { lancamento } });

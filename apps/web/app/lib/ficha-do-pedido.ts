@@ -117,6 +117,10 @@ export function atividadesDoPedido(p: PedidoDeCompra): AtividadeDoPedido[] {
   if (m.retiradaLiberada && (!p.pagamento || m.retiradaLiberada.em !== p.pagamento.registrado.em || m.retiradaLiberada.por?.id !== p.pagamento.registrado.por?.id)) {
     lista.push({ chave: "retirada", em: m.retiradaLiberada.em, quem: m.retiradaLiberada.por?.nome ?? null, texto: "liberou a retirada após conferir a baixa", icone: "etapa", de: "pagamento", para: "retirada" });
   }
+  for (const r of p.recebimentos ?? []) {
+    if (r.registrado.em === m.recebimentoConfirmado?.em) continue;
+    lista.push({ chave: r.id, em: r.registrado.em, quem: r.registrado.por?.nome ?? null, texto: `registrou uma entrega parcial de ${diaCurto(r.recebidoEm)}`, icone: "recebido", nota: r.observacao ?? undefined });
+  }
   if (m.recebimentoConfirmado) lista.push({ chave: "recebido", em: m.recebimentoConfirmado.em, quem: m.recebimentoConfirmado.por?.nome ?? null, texto: `confirmou o recebimento em ${diaCurto(m.recebimentoConfirmado.recebidoEm)}${p.valorFaturado ? ` (${valorEmReais(p.valorFaturado)} faturado)` : ""}`, icone: "recebido", de: "retirada", para: "concluido" });
   if (m.cancelado) lista.push({ chave: "cancelado", em: m.cancelado.em, quem: m.cancelado.por?.nome ?? null, texto: `cancelou o pedido em ${rotulosDaEtapaDeCompra[p.etapa]}`, icone: "cancelado", nota: m.cancelado.motivo });
   return lista.sort((a, b) => b.em.localeCompare(a.em));
@@ -162,13 +166,14 @@ export function textoDaRecusa(erro: { mensagem: string; porCampo: Record<string,
 }
 
 /** O aviso depois da ação aceita; `depois` é o pedido que a API devolveu. */
-export function avisoDaAcao(acao: AcaoDoPedido, depois: Pick<PedidoDeCompra, "origemAtendimento" | "cotacoes" | "pagamentoJaRegistrado" | "contaAPagar">): string | null {
+export function avisoDaAcao(acao: AcaoDoPedido, depois: Pick<PedidoDeCompra, "etapa" | "origemAtendimento" | "cotacoes" | "pagamentoJaRegistrado" | "contaAPagar">): string | null {
   if (acao.acao === "cancelar" && !depois.contaAPagar?.cancelado && (depois.contaAPagar?.etapa === "paga" || depois.contaAPagar?.etapa === "conciliada")) {
     return "Pedido cancelado. A conta continua paga, sem estorno.";
   }
   if (depois.pagamentoJaRegistrado) return "A conta já estava paga. O pedido seguiu para Retirada sem nova baixa.";
   if (acao.acao === "decidir_estoque") return acao.origem === "estoque" ? "Atendido pelo estoque: o pedido foi para Retirada." : "Precisa comprar: o pedido foi para Cotações.";
   if (acao.acao === "selecionar_cotacao") return `Vencedora: ${depois.cotacoes.find((c) => c.id === acao.cotacaoId)?.fornecedor.nome ?? "escolhida"}.`;
+  if (acao.acao === "confirmar_recebimento" && depois.etapa === "retirada") return "Entrega parcial registrada. O pedido continua em Retirada.";
   if (acao.acao === "confirmar_recebimento" && depois.origemAtendimento === "estoque") return "Recebimento confirmado: material entregue do estoque.";
   return AVISO_DA_ACAO[acao.acao] ?? null;
 }

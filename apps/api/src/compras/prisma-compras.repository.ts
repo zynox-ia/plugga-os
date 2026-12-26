@@ -47,7 +47,8 @@ import {
   type EstadoDoPedido,
   type PapelEmCompras,
 } from "./compras.rules";
-import { coberturaPeloEstoque, ENTRADA_EM_PEDIDO_DE_PROJETO, idCanonico, itemIndisponivelParaOPedido, unidadeDiferenteDaDoItem } from "../estoque/estoque.rules";
+import { receber, repetida, type AnexoDaNota } from "./recebimento";
+import { coberturaPeloEstoque, idCanonico, itemIndisponivelParaOPedido, unidadeDiferenteDaDoItem } from "../estoque/estoque.rules";
 import { diaComoData, MovimentosDeEstoque } from "../estoque/movimentos-de-estoque";
 import { diaEmManaus, fimDoDiaEmManaus, inicioDoDiaEmManaus } from "./dias-uteis";
 import { travarPedidoDeCompra } from "./trava-do-pedido";
@@ -213,6 +214,21 @@ export class PrismaComprasRepository {
     return { chave: cotacao.arquivoChave, nome: cotacao.arquivoNome, tamanho: cotacao.arquivoTamanho ?? 0, tipo: cotacao.arquivoTipo ?? "application/octet-stream" };
   }
 
+  async arquivoDaNota(pedidoId: string, id: string): Promise<ArquivoGuardado> {
+    const nota = await this.prisma.comContexto((tx) => tx.notaDoPedido.findFirst({ where: { id, pedidoId } }));
+    if (!nota?.arquivoChave || !nota.arquivoNome || !nota.arquivoTipo || !nota.arquivoTamanho) throw new NaoEncontrado("Arquivo da nota não encontrado.");
+    return { chave: nota.arquivoChave, nome: nota.arquivoNome, tamanho: nota.arquivoTamanho, tipo: nota.arquivoTipo };
+  }
+
+  async notaSemReferencia(arquivoChave: string) {
+    return this.prisma.comContexto(async (tx) => !await tx.notaDoPedido.findUnique({ where: { arquivoChave } }));
+  }
+
+  async validarXml(xml: string) {
+    const [r] = await this.prisma.comContexto((tx) => tx.$queryRaw<{ ok: boolean }[]>`SELECT xml_is_well_formed_document(${xml}) AS ok`);
+    return r?.ok === true;
+  }
+
   /** O comprovante atual (o único não substituído). */
   async comprovante(pedidoId: string): Promise<ArquivoGuardado> {
     await this.estado(pedidoId);
@@ -328,7 +344,7 @@ export class PrismaComprasRepository {
     });
   }
 
-  async executarAcao(id: string, acao: AcaoDoPedido, principal: AuthPrincipal, agora: Date) {
+  async executarAcao(id: string, acao: AcaoDoPedido, principal: AuthPrincipal, agora: Date, anexo?: AnexoDaNota) {
     return this.prisma.comContexto(async (tx) => {
       await this.travar(tx, id);
       const pedido = await tx.pedidoDeCompra.findUnique({
@@ -341,6 +357,7 @@ export class PrismaComprasRepository {
         },
       });
       if (!pedido) throw new NaoEncontrado("Pedido de compra não encontrado.");
+      if (acao.acao === "confirmar_recebimento" && await repetida(tx, id, acao, principal.id, anexo)) return "repetida" as const;
       const aberta = pedido.etapas[0] ?? null;
       const estado: EstadoDoPedido = {
         etapa: pedido.etapa,
@@ -361,6 +378,7 @@ export class PrismaComprasRepository {
         throw new RequisicaoInvalida(resultado.recusa.mensagem);
       }
       const { alteracoes, fecharPassagem, abrirPassagem, evento } = resultado.plano;
+      const autoria = autoriaDaAcao(acao, principal.id, agora);
 
       const baixa = acao.acao === "registrar_pagamento" || acao.acao === "seguir_para_retirada"
         ? await pagarOuReconhecer(tx, this.financeiro, { id, ...pedido }, acao, principal, agora) : null;
@@ -374,15 +392,21 @@ export class PrismaComprasRepository {
       const hoje = diaComoData(diaEmManaus(agora));
       if (acao.acao === "decidir_estoque" && acao.origem === "estoque") await this.estoque.reservar(tx, doPedido, principal, agora);
       if (acao.acao === "confirmar_recebimento") {
-        // A movimentação do recebimento leva o dia em que o material chegou, não o do registro.
-        const recebidoEm = diaComoData(acao.recebidoEm);
-        if (pedido.origemAtendimento === "estoque") {
-          if (acao.entradaNoEstoque) throw new RequisicaoInvalida("Pedido atendido pelo estoque não dá entrada: a reserva vira saída.");
-          await this.estoque.baixarReservas(tx, doPedido, principal, agora, recebidoEm);
-        } else if (acao.entradaNoEstoque) {
-          // Centro de custo (PLU-362): a conta a pagar do pedido de projeto já conta; o material não passa pelo estoque.
-          if (pedido.destino === "obra") throw new RequisicaoInvalida(ENTRADA_EM_PEDIDO_DE_PROJETO, [{ campo: "entradaNoEstoque", problema: "Pedido de projeto não dá entrada no estoque." }]);
-          await this.estoque.entradaDoRecebimento(tx, doPedido, acao.entradaNoEstoque, principal, agora, recebidoEm);
+        const entrega = await receber(tx, this.estoque, { ...doPedido, origemAtendimento: pedido.origemAtendimento }, acao, principal, agora, anexo);
+        if (!entrega.completa) {
+          await tx.pedidoDeCompra.update({ where: { id }, data: { updatedAt: agora } });
+          await this.registrar(tx, "compras.pedido.recebimento_parcial", "pedido_de_compra", id, pedido.companyId, principal, { recebimentoId: entrega.id });
+          return "parcial" as const;
+        }
+        alteracoes.valorFaturado = entrega.valorFaturado;
+        autoria.recebidoEm = entrega.recebidoEm;
+      }
+      const compraParcial = acao.acao === "cancelar" && pedido.etapa === "retirada" && pedido.origemAtendimento === "aquisicao"
+        && await tx.recebimentoDoPedido.count({ where: { pedidoId: id } }) > 0;
+      if (compraParcial) {
+        const conta = (await this.contaDaCompra.contasDosPedidos(tx, [id])).get(id);
+        if (conta && !conta.cancelado && conta.etapa !== "paga" && conta.etapa !== "conciliada") {
+          throw new EstadoInvalido("Há material recebido e uma conta em aberto. Regularize no Financeiro antes de cancelar.");
         }
       }
       if (acao.acao === "cancelar") await this.estoque.liberarReservas(tx, doPedido, principal, agora, hoje);
@@ -396,11 +420,11 @@ export class PrismaComprasRepository {
       if (abrirPassagem) {
         await tx.pedidoDeCompraEtapa.create({ data: { ...abrirPassagem, pedidoId: id, responsavelId: pedido.responsavelId } });
       }
-      await tx.pedidoDeCompra.update({ where: { id }, data: { ...alteracoes, ...autoriaDaAcao(acao, principal.id, agora), ...baixa?.campos } });
+      await tx.pedidoDeCompra.update({ where: { id }, data: { ...alteracoes, ...autoria, ...baixa?.campos } });
       // A aprovação gera a conta a pagar no Financeiro, na mesma transação (W3, PLU-341).
       if (acao.acao === "aprovar") await this.contaDaCompra.criarNaAprovacao(tx, id, principal);
-      // O cancelamento leva junto a conta ainda não paga (W3c).
-      if (acao.acao === "cancelar") await this.contaDaCompra.cancelarComOPedido(tx, id, motivoDoCancelamento(acao), principal);
+      // Se já chegou material, nem um estorno concorrente deve fazer o cancelamento apagar a dívida.
+      if (acao.acao === "cancelar" && !compraParcial) await this.contaDaCompra.cancelarComOPedido(tx, id, motivoDoCancelamento(acao), principal);
       await this.registrar(tx, evento, "pedido_de_compra", id, pedido.companyId, principal, {
         acao: acao.acao,
         ...(baixa ? { pagamento: baixa.resultado } : {}),

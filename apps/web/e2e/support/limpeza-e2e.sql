@@ -130,6 +130,8 @@ END $dependentes$;
 -- As chaves dos arquivos, antes de apagar as linhas.
 SELECT 'arquivo' AS tipo, arquivo_chave FROM cotacoes_de_compra WHERE pedido_id IN (SELECT id FROM e2e_ped)
 UNION ALL
+SELECT 'arquivo', arquivo_chave FROM notas_do_pedido WHERE pedido_id IN (SELECT id FROM e2e_ped) AND arquivo_chave IS NOT NULL
+UNION ALL
 SELECT 'arquivo', arquivo_chave FROM comprovantes_de_pagamento WHERE pedido_id IN (SELECT id FROM e2e_ped)
 UNION ALL
 SELECT 'arquivo', arquivo_chave FROM anexos_de_lancamento WHERE lancamento_id IN (SELECT id FROM e2e_lanc)
@@ -161,6 +163,7 @@ DELETE FROM anexos_de_lancamento WHERE lancamento_id IN (SELECT id FROM e2e_lanc
 DELETE FROM historico_de_lancamento WHERE lancamento_id IN (SELECT id FROM e2e_lanc);
 DELETE FROM ucs_de_lancamento WHERE lancamento_id IN (SELECT id FROM e2e_lanc);
 DELETE FROM lancamentos WHERE id IN (SELECT id FROM e2e_lanc);
+DELETE FROM recebimentos_do_pedido WHERE pedido_id IN (SELECT id FROM e2e_ped);
 DELETE FROM movimentacoes_de_estoque WHERE item_id IN (SELECT id FROM e2e_item) OR pedido_id IN (SELECT id FROM e2e_ped);
 DELETE FROM reservas_de_estoque WHERE item_id IN (SELECT id FROM e2e_item) OR pedido_id IN (SELECT id FROM e2e_ped);
 UPDATE pedidos_de_compra SET cotacao_selecionada_id = NULL WHERE id IN (SELECT id FROM e2e_ped);
