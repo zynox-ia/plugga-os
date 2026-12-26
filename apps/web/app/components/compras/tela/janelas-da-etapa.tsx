@@ -169,7 +169,7 @@ export function JanelaCotacao({ opcoes, podeCadastrarFornecedor, aoFornecedorNov
     setErros(r.erro.porCampo); setRecusa(r.erro.mensagem);
   }
 
-  return <ModalPadrao titulo="Nova cotação" subtitulo={subtituloDe(pedido)} icone={FileText} aoFechar={p.aoFechar} onSubmit={salvar}
+  return <><ModalPadrao titulo="Nova cotação" subtitulo={subtituloDe(pedido)} icone={FileText} aoFechar={p.aoFechar} onSubmit={salvar}
     rodape={<><Cancelar /><button type="submit" className={m.primario} disabled={enviando}><Check size={16} {...ICONE} />
       {enviando ? "Enviando…" : <><span className={estilos.noComputador}>Registrar cotação</span><span className={estilos.soNoCelular}>Registrar</span></>}</button></>}>
     <Recusa texto={recusa} />
@@ -191,11 +191,13 @@ export function JanelaCotacao({ opcoes, podeCadastrarFornecedor, aoFornecedorNov
     </div>
     <AreaDeArquivo arquivo={arquivo} aoEscolher={setArquivo} titulo="Arraste a cotação ou clique para escolher" tituloNoCelular="Arraste ou escolha a cotação"
       apoio="Obrigatório · PDF, JPG ou PNG até 25 MB" aceita={tiposDeArquivoDeCompra.join(",")} rotulo="Arquivo da cotação" erro={erros.arquivo} desabilitado={enviando} />
-    {cadastrando ? <FornecedorForm aoCancelar={() => setCadastrando(false)} aoSalvar={(novo: Fornecedor) => {
-      setFornecedores((atuais) => [...atuais, { id: novo.id, nome: novo.nome, nomeFantasia: novo.nomeFantasia }]);
-      setFornecedor(novo.id); setCadastrando(false); aoFornecedorNovo();
-    }} /> : null}
-  </ModalPadrao>;
+  </ModalPadrao>
+  {/* Fora do <form> da cotação: um formulário dentro do outro recarregava a página ao enviar. */}
+  {cadastrando ? <FornecedorForm aoCancelar={() => setCadastrando(false)} aoSalvar={(novo: Fornecedor) => {
+    setFornecedores((atuais) => [...atuais, { id: novo.id, nome: novo.nome, nomeFantasia: novo.nomeFantasia }]);
+    setFornecedor(novo.id); setCadastrando(false); aoFornecedorNovo();
+  }} /> : null}
+  </>;
 }
 
 /* ---------- 01J · Aprovar compra ---------- */
