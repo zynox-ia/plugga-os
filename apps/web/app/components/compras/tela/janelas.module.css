@@ -223,7 +223,6 @@
 .pendencia { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; color: #905400; background: #fff5e6; font-size: 12px; line-height: 18px; }
 .pendencia svg { flex-shrink: 0; }
 .entradaOpcao, .chegou small { display: flex; gap: 8px; align-items: center; font-size: 12px; color: #496968; accent-color: #00af88; }
-.nota { width: 100%; border: 1px solid #9bbab9; padding: 12px; border-radius: 12px; font: inherit; color: #003333; background: white; }
 .quantidadeDoItem[data-falta="true"] { color: #905400; background: #fff5e6; }
 .quantidadeDoItem select, .quantidadeDoItem input { color: inherit; font: inherit; background: transparent; border: 0; }
 .quantidadeDoItem select { appearance: none; padding: 10px 30px 10px 10px; cursor: pointer; }

@@ -151,9 +151,16 @@ test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ p
   await expect(retirada.getByRole("status")).toContainText("Faltam 2 barramentos");
   const nota = { name: "nota.xml", mimeType: "application/xml", buffer: Buffer.from("<nfe><total>1890.50</total></nfe>") };
   const cabo = retirada.getByLabel("Quantidade recebida de Cabo de teste 6 mm");
+  await expect(cabo).toHaveValue("1.234,5");
+  await cabo.fill("1.050");
+  await cabo.blur();
+  await expect(cabo).toHaveValue("1.050");
+  await cabo.fill("1.5");
+  await cabo.blur();
+  await expect(cabo).toHaveValue("1,5");
   await cabo.fill("1234,501");
   await retirada.getByRole("button", { name: "Confirmar retirada" }).click();
-  await expect(retirada.getByText("Informe uma quantidade de 0 a 1234,5.")).toBeVisible();
+  await expect(retirada.getByText("Informe uma quantidade de 0 a 1.234,5.")).toBeVisible();
   await cabo.fill("1234,5");
   await barramento.selectOption("1");
   await retirada.locator("input[type=file]").setInputFiles({ ...nota, buffer: Buffer.from("<nfe>") });
@@ -174,7 +181,8 @@ test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ p
   await retirada.getByLabel("Valor da nota").fill("100,00");
   await retirada.getByRole("button", { name: "Confirmar retirada" }).click();
   await expect(retirada.getByRole("checkbox", { name: /Confirmo a diferença/ })).toBeVisible();
-  await retirada.getByLabel("Nota fiscal", { exact: true }).selectOption({ index: 1 });
+  await retirada.getByRole("combobox", { name: /Nota fiscal/ }).click();
+  await page.getByRole("option", { name: /Usar nota 1 · R.*1.890,50 · nota.xml/ }).click();
   await expect(retirada.getByLabel("Valor da nota")).toHaveCount(0);
   await retirada.getByRole("button", { name: "Confirmar retirada" }).click();
   await expect(ficha(page).getByText("Recebimento confirmado: aquisição concluída.")).toBeVisible();

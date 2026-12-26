@@ -366,7 +366,10 @@ export function JanelaPagamento(p: JanelaDoPedido) {
 /* ---------- 01L · Confirmar retirada ---------- */
 
 const milesimos = (valor: string | number) => Math.round(Number(valor) * 1000);
-const quantidadePt = (q: number) => String(q / 1000).replace(".", ",");
+const quantidadePt = (q: number) => (q / 1000).toLocaleString("pt-BR");
+
+// Na quantidade brasileira, ponto em grupos de três é milhar. Aceita também 1.5.
+const quantidadeDaEntrega = (texto: string) => numeroDigitado(/^\d{1,3}(\.\d{3})+$/.test(texto.trim()) ? texto.replaceAll(".", "") : texto);
 
 function itensPendentes(pedido: PedidoDeCompra) {
   const totais = new Map<string, number>();
@@ -424,7 +427,7 @@ export function JanelaRetirada(p: JanelaDoPedido) {
   const entradas: EstadoDaEntrada = {};
   const parcelas = itens.map((i) => {
     const texto = quantidades[i.id] ?? "";
-    const numero = numeroDigitado(texto);
+    const numero = quantidadeDaEntrega(texto);
     const chegou = milesimos(numero ?? 0);
     const estoque = i.itemDeEstoque?.id;
     const disponivel = estoque ? manual.get(estoque) ?? 0 : 0;
@@ -432,7 +435,11 @@ export function JanelaRetirada(p: JanelaDoPedido) {
     if (estoque) manual.set(estoque, disponivel - usar);
     const nova = chegou - usar;
     const e = entrada[i.id];
-    if (nova && e) entradas[i.id] = { ...e, quantidade: digitadas[i.id] ?? quantidadePt(nova) };
+    if (nova && e) {
+      const digitada = digitadas[i.id];
+      const qtd = quantidadeDaEntrega(digitada ?? quantidadePt(nova));
+      entradas[i.id] = { ...e, quantidade: qtd === null ? "" : String(qtd).replace(".", ",") };
+    }
     return { ...i, texto, chegou, disponivel, usar, nova, falta: i.saldo - chegou, invalida: numero === null || chegou > i.saldo };
   });
   const aviso = avisoDaFalta(parcelas.filter((i) => i.falta > 0));
@@ -507,7 +514,8 @@ export function JanelaRetirada(p: JanelaDoPedido) {
                   </select>
                   <ChevronDown size={14} {...ICONE} />
                 </> : <>
-                  <input aria-label={rotulo} inputMode="decimal" autoComplete="off" value={i.texto} onChange={(ev) => mudar(ev.target.value)} />
+                  <input aria-label={rotulo} inputMode="decimal" autoComplete="off" value={i.texto}
+                    onBlur={() => { if (!i.invalida) setQuantidades((atuais) => ({ ...atuais, [i.id]: quantidadePt(i.chegou) })); }} onChange={(ev) => mudar(ev.target.value)} />
                   <span>de {quantidadeLegivel(String(i.saldo / 1000), unidade)}</span>
                 </>}
               </div>
@@ -524,7 +532,7 @@ export function JanelaRetirada(p: JanelaDoPedido) {
             </label>}
             {vinculado && e?.marcado ? <div className={estilos.camposDaEntrada}>
               <label className={estilos.campoCurto}><span>Entrou no estoque</span>
-                <div data-erro={erros[`${i.id}-quantidade`] ? "true" : undefined}><input inputMode="decimal" autoComplete="off" value={e.quantidade} onChange={(ev) => setDigitadas({ ...digitadas, [i.id]: ev.target.value })} aria-invalid={erros[`${i.id}-quantidade`] ? true : undefined} /><em>{unidade}</em></div>
+                <div data-erro={erros[`${i.id}-quantidade`] ? "true" : undefined}><input inputMode="decimal" autoComplete="off" value={digitadas[i.id] ?? e.quantidade} onChange={(ev) => setDigitadas({ ...digitadas, [i.id]: ev.target.value })} aria-invalid={erros[`${i.id}-quantidade`] ? true : undefined} /><em>{unidade}</em></div>
                 {erros[`${i.id}-quantidade`] ? <span className={m.erro} role="alert">{comInicialMaiuscula(erros[`${i.id}-quantidade`]!)}</span> : null}
               </label>
               <label className={estilos.campoCurto}><span>Custo unitário</span>
@@ -538,13 +546,12 @@ export function JanelaRetirada(p: JanelaDoPedido) {
     </div>
     {erros.itens && <span className={m.erro} role="alert">{erros.itens}</span>}
     {aviso && <p className={estilos.pendencia} role="status"><CircleAlert size={16} {...ICONE} />{aviso}</p>}
-    {notas.length > 0 && <div className={m.campo}>
-      <label htmlFor="nota-retirada">Nota fiscal</label>
-      <select className={estilos.nota} id="nota-retirada" value={notaId} onChange={(ev) => { setNotaId(ev.target.value); reverDiferenca(); setErros({}); }}>
-        <option value="">Nova nota</option>
-        {notas.map((n, i) => <option key={n.id} value={n.id}>Usar nota {i + 1} · {dinheiro(n.valor)} {n.arquivo?.nome}</option>)}
-      </select>
-    </div>}
+    {notas.length > 0 && <CampoDeSelecao id="nota-retirada" rotulo="Nota fiscal" icone={ReceiptText}
+      valor={notaId || "nova"} desabilitado={envio.enviando}
+      aoMudar={(id) => { setNotaId(id === "nova" ? "" : id); reverDiferenca(); setErros({}); }}
+      opcoes={[{ value: "nova", label: "Nova nota" }, ...notas.map((n, i) => ({
+        value: n.id, label: [`Usar nota ${i + 1}`, dinheiro(n.valor), n.arquivo?.nome].filter(Boolean).join(" · "),
+      }))]} />}
     <div className={novaNota ? estilos.duas : undefined}>
       <div className={m.campo}>
         <label htmlFor="retirado-em">Retirado em</label>

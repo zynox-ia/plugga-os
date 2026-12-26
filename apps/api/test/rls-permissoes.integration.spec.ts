@@ -130,7 +130,7 @@ describe.skipIf(!HABILITADO)("RLS: permissões no login real da aplicação", { 
 
   it("habilita e força RLS em todos os modelos e mantém os grupos sem bypass", async () => {
     const tabelas = Prisma.dmmf.datamodel.models.map((m) => m.dbName ?? m.name);
-    expect(tabelas).toHaveLength(129);
+    expect(tabelas).toHaveLength(132);
     expect(tabelas).toContain("grupos_de_categorias");
     expect(tabelas).toContain("relatorios_do_financeiro");
     expect(tabelas).toEqual(expect.arrayContaining(["omie_lancamentos", "omie_categorias", "omie_contas_correntes", "extratos_bancarios", "movimentos_do_extrato", "transferencias"]));
@@ -1479,7 +1479,6 @@ const CHAMADAS_REVISADAS: Record<string, number> = {
   omie_pausar_por_desconexao: 1,
   omie_retomar_empresa: 1,
   oportunidade_para_contrato: 1,
-  pedidos_para_entrada_do_item: 1,
   pessoas_dos_protocolos: 1,
   registro: 1,
   responsaveis_de_obra: 1,
