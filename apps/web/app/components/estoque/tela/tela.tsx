@@ -16,7 +16,7 @@ import { useFichaDoEndereco } from "../../../lib/use-ficha-do-endereco";
 import { PopupPadrao } from "../../clientes/base/popup-padrao";
 import { ICONE } from "../../compras/tela/pecas";
 import { Select, SelectContent, SelectItem, SelectValue } from "../../ui/shadcn/select";
-import { DetalheDaMovimentacao } from "../detalhe-da-movimentacao";
+import { DetalheDaMovimentacao } from "./detalhe-da-movimentacao";
 import { BarraDeSelecao } from "./barra-de-selecao";
 import { Cards } from "./cards";
 import { JanelaDetalhes } from "./janela-detalhes";

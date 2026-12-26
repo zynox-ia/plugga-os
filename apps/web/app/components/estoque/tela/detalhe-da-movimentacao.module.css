@@ -1,0 +1,38 @@
+/* Detalhe da movimentação: a moldura vem dos detalhes do item; aqui só o que é dela (uma coluna, mais estreita). */
+
+@media (min-width: 641px) {
+  dialog.dialogo:global(.modal) { width: min(600px, calc(100vw - 32px)); }
+}
+
+.titulo { white-space: normal !important; overflow-wrap: anywhere; }
+div.corpo { display: flex; flex-direction: column; gap: 12px; }
+.corpo > * { flex-shrink: 0; }
+
+.destaque p { display: flex; flex-direction: column; gap: 2px; }
+.destaque p span { color: #596e6e; font-size: 12px; line-height: 16px; }
+.destaque strong { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 32px; font-weight: 500; line-height: 38px; white-space: nowrap; }
+.destaque[data-tipo="entrada"] strong { color: #007c5f; }
+.destaque[data-tipo="ajuste"] strong { color: #8a5a00; }
+.destaque dl { display: flex; align-items: center; gap: 14px; }
+.destaque dl > svg { color: #596e6e; }
+.destaque dt { color: #596e6e; font-size: 12px; line-height: 16px; }
+.destaque dd { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 15px; font-weight: 500; line-height: 20px; white-space: nowrap; }
+.destaque small { color: #596e6e; font-size: 13px; line-height: 18px; }
+
+.dados { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+.dados dt { color: #596e6e; font-size: 12px; line-height: 16px; }
+.dados dd { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.dados dd small { color: #596e6e; font-size: 11px; line-height: 14px; }
+.empresa { display: inline-flex; align-items: center; gap: 6px; }
+.empresa i { width: 8px; height: 8px; border-radius: 50%; }
+
+.link { padding: 0; border: 0; border-radius: 4px; color: #007c5f; background: none; font: inherit; font-weight: 600; text-align: left; text-decoration: none; cursor: pointer; }
+.link:hover { text-decoration: underline; }
+.link:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.nota { display: flex; align-items: center; gap: 8px; color: #596e6e; font-size: 12px; line-height: 16px; }
+.nota svg { flex: none; }
+
+@media (max-width: 480px) {
+  .dados { grid-template-columns: minmax(0, 1fr); }
+}
