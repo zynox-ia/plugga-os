@@ -1,5 +1,6 @@
-import { categoriasDeItemDeEstoque, type CategoriaDeItemDeEstoque, type ItemDeEstoqueNaLista } from "@plugga/shared";
+import { categoriasDeItemDeEstoque, type CategoriaDeItemDeEstoque, type ItemDeEstoqueNaLista, type Movimentacao } from "@plugga/shared";
 
+import { numeroDoPedido } from "./compras.ts";
 import { qtd } from "./estoque.ts";
 
 /** Contas da tela de Estoque (Figma 03A a 03N). Só arruma o que a API já calculou. */
@@ -129,4 +130,35 @@ export function barraDaPrevia(hoje: number, depois: number, minimo: number): { f
   const referencia = Math.max(minimo * 2, hoje, depois, 1);
   const pct = (v: number) => Math.max(0, Math.min(100, (v / referencia) * 100));
   return { fica: pct(Math.min(hoje, depois)), diferenca: pct(Math.abs(depois - hoje)), sentido: depois >= hoje ? "entra" : "sai", minimo: minimo > 0 ? pct(minimo) : null };
+}
+
+// ---------------------------------------------------------------- movimentações (Figma 03C)
+
+/** De que lado da linha do tempo a movimentação entra: o que entrou ou o que saiu (ou ficou reservado). */
+export function ladoDaMovimentacao(m: { tipo: string; quantidade: string }): "entrou" | "saiu" {
+  if (m.tipo === "entrada" || m.tipo === "liberacao") return "entrou";
+  if (m.tipo === "ajuste") return Number(m.quantidade) > 0 ? "entrou" : "saiu";
+  return "saiu";
+}
+
+/** A linha de baixo do cartão: o motivo do ajuste, o projeto de onde voltou ou para onde foi, ou o texto da API. */
+export function textoDaMovimentacao(m: Pick<Movimentacao, "tipo" | "origem" | "destino" | "obra" | "pedido" | "observacao" | "origemOuDestino">): string {
+  if (m.tipo === "ajuste") return m.observacao ?? m.origemOuDestino;
+  if (m.obra && m.origem === "devolucao") return `Voltou de ${m.obra.nome}`;
+  if (m.obra && m.destino === "obra") return m.pedido ? `${m.obra.nome} · ${numeroDoPedido(m.pedido.numero)}` : m.obra.nome;
+  return m.origemOuDestino;
+}
+
+/** Os pontos do gráfico em % (x da esquerda, y do topo) e a curva num quadro de 100 × 100. */
+export function curvaDoValor(valores: readonly number[]): { pontos: { x: number; y: number }[]; linha: string } {
+  const [menor, maior] = [Math.min(...valores), Math.max(...valores)];
+  const faixa = maior - menor;
+  // Folga em cima para a marca e embaixo para a linha não colar no eixo; sem variação, a linha fica no meio.
+  const pontos = valores.map((v, i) => ({ x: (i / Math.max(1, valores.length - 1)) * 100, y: faixa === 0 ? 55 : 85 - ((v - menor) / faixa) * 60 }));
+  const linha = pontos.map((p, i) => {
+    if (i === 0) return `M${p.x} ${p.y}`;
+    const meio = (pontos[i - 1]!.x + p.x) / 2;
+    return `C${meio} ${pontos[i - 1]!.y} ${meio} ${p.y} ${p.x} ${p.y}`;
+  }).join("");
+  return { pontos, linha };
 }

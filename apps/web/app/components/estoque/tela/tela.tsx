@@ -16,13 +16,15 @@ import { useFichaDoEndereco } from "../../../lib/use-ficha-do-endereco";
 import { PopupPadrao } from "../../clientes/base/popup-padrao";
 import { ICONE } from "../../compras/tela/pecas";
 import { Select, SelectContent, SelectItem, SelectValue } from "../../ui/shadcn/select";
-import { DetalheDaMovimentacao, MovimentacoesDoEstoque } from "../movimentacoes-do-estoque";
+import { DetalheDaMovimentacao } from "../detalhe-da-movimentacao";
 import { BarraDeSelecao } from "./barra-de-selecao";
 import { Cards } from "./cards";
 import { JanelaDetalhes } from "./janela-detalhes";
 import { JanelaDoItem } from "./janela-do-item";
 import { JanelaMovimentar } from "./janela-movimentar";
 import { Lista } from "./lista";
+import { Movimentacoes } from "./movimentacoes";
+import { ValorDoEstoque } from "./valor-do-estoque";
 import { PedirCompra } from "./pedir-compra";
 import type { AcoesDoItem } from "./pecas";
 import { ResumoDoEstoque } from "./resumo";
@@ -237,10 +239,10 @@ export function TelaDeEstoque({ filtros, itens, ativos, inativos, movimentacoes,
 
     <div id="estoque-conteudo" className={estilos.conteudo}>
       {movimentos ? <>
-        {limparFiltro}
-        {!movimentacoes || movimentacoes.dias.length === 0
-          ? <div className={estilos.vazio} role="status"><span aria-hidden="true"><History size={20} {...ICONE} /></span><strong>Nenhuma movimentação encontrada</strong></div>
-          : <MovimentacoesDoEstoque dias={movimentacoes.dias} hoje={hoje} acesso={acesso} aoAbrir={setDetalhe} />}
+        {movimentacoes ? <>
+          <ValorDoEstoque valor={movimentacoes.valor} />
+          <Movimentacoes key={hrefDeEstoque(filtros)} dados={movimentacoes} filtros={filtros} hoje={hoje} limpar={limparFiltro} aoMudarTipo={(tipo) => ir({ tipo })} aoAbrir={setDetalhe} />
+        </> : limparFiltro}
       </> : visao === "cards" ? <>
         {daEmpresa.length ? <ResumoDoEstoque itens={daEmpresa} aoAbrir={abrir} aoPedir={acesso.criaPedidos ? () => setRepondo({ itens: paraRepor(daEmpresa), modo: "junto" }) : undefined} /> : null}
         {cabecalhoDaSecao}

@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import type { ItemDeEstoqueNaLista } from "@plugga/shared";
 
-import { barraDaPrevia, corpoDoPedidoDeReposicao, juntarHistorico, ordenarItens, pedidosDeReposicao, valorEstimado, ORDEM_DO_ESTOQUE, paraRepor, prateleira, quandoMoveu, resumoDoEstoque, textoDoMinimo } from "../app/lib/estoque-tela.ts";
+import { barraDaPrevia, corpoDoPedidoDeReposicao, curvaDoValor, juntarHistorico, ladoDaMovimentacao, textoDaMovimentacao, ordenarItens, pedidosDeReposicao, valorEstimado, ORDEM_DO_ESTOQUE, paraRepor, prateleira, quandoMoveu, resumoDoEstoque, textoDoMinimo } from "../app/lib/estoque-tela.ts";
 
 const item = (nome: string, disponivel: number, minimo: number, extra: Partial<ItemDeEstoqueNaLista> = {}): ItemDeEstoqueNaLista => ({
   id: nome, empresa: "waze", codigo: nome, nome, categoria: "kit_solar", unidade: "un", estoqueMinimo: String(minimo), ativo: true, ultimaMovimentacaoEm: null,
@@ -72,5 +72,27 @@ describe("estoque: prévia da movimentação", () => {
   it("separa o que fica do que entra ou sai, com o mínimo na mesma escala", () => {
     assert.deepEqual(barraDaPrevia(120, 160, 40), { fica: 75, diferenca: 25, sentido: "entra", minimo: 25 });
     assert.deepEqual(barraDaPrevia(100, 80, 0), { fica: 80, diferenca: 20, sentido: "sai", minimo: null });
+  });
+});
+
+describe("estoque: movimentações", () => {
+  it("separa o que entrou do que saiu, com o ajuste pelo sinal", () => {
+    const lado = (tipo: string, quantidade = "1") => ladoDaMovimentacao({ tipo, quantidade });
+    assert.deepEqual([lado("entrada"), lado("liberacao"), lado("saida"), lado("reserva"), lado("ajuste", "2"), lado("ajuste", "-2")], ["entrou", "entrou", "saiu", "saiu", "entrou", "saiu"]);
+  });
+
+  it("escreve o motivo do ajuste, o projeto e o pedido na linha do cartão", () => {
+    const base = { tipo: "saida", origem: null, destino: null, obra: null, pedido: null, observacao: null, origemOuDestino: "Interno · Escritório" } as const;
+    const obra = { id: "o", nome: "Hotel Mar Verde" };
+    assert.equal(textoDaMovimentacao(base), "Interno · Escritório");
+    assert.equal(textoDaMovimentacao({ ...base, tipo: "ajuste", observacao: "Contagem do mês" }), "Contagem do mês");
+    assert.equal(textoDaMovimentacao({ ...base, tipo: "entrada", origem: "devolucao", obra }), "Voltou de Hotel Mar Verde");
+    assert.equal(textoDaMovimentacao({ ...base, destino: "obra", obra, pedido: { id: "p", numero: 7 } }), "Hotel Mar Verde · PC-0007");
+  });
+
+  it("desenha a curva do menor ao maior valor e fica no meio sem variação", () => {
+    assert.deepEqual(curvaDoValor([100, 300]).pontos, [{ x: 0, y: 85 }, { x: 100, y: 25 }]);
+    assert.deepEqual(curvaDoValor([50, 50, 50]).pontos.map((p) => p.y), [55, 55, 55]);
+    assert.match(curvaDoValor([1, 2, 3]).linha, /^M0 85C25 85 25 55 50 55/);
   });
 });

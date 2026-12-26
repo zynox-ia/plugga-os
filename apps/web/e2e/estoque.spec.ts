@@ -307,3 +307,37 @@ test("devolução de projeto volta sem custo digitado; \"Item ativo\" inativa ao
   await expect(page.getByRole("status").filter({ hasText: "Item atualizado." })).toBeVisible(DEPOIS_DA_ACAO);
   await expect(ficha(page).getByRole("region", { name: "Saldo do item" })).toContainText("Inativo");
 });
+
+test("Movimentações: valor em estoque, filtro por tipo, linha do tempo com detalhe e \"Ver mais\"", async ({ page, baseURL }) => {
+  await bloquearTerceiros(page);
+  const origem = { origin: new URL(baseURL!).origin };
+  const sufixo = Date.now().toString(36).toUpperCase();
+  const nome = `Terminal ${marcaDaExecucao()} ${sufixo} (sintético)`;
+  const item = await page.request.post("/api/suprimentos/estoque/itens", { headers: origem, data: { empresa: "waze", codigo: `E2E-${sufixo}`, nome, categoria: "material_eletrico", unidade: "un", estoqueMinimo: "0" } });
+  expect(item.status(), await item.text()).toBe(201);
+  const { id: itemId } = (await item.json()) as { id: string };
+  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Manaus" }).format(new Date());
+  // Onze entradas e uma contagem a menos: passa das dez que a linha do tempo mostra de início.
+  for (let i = 0; i < 11; i++) {
+    const r = await page.request.post("/api/suprimentos/estoque/movimentacoes", { headers: origem, data: { tipo: "entrada", itemId, quantidade: "2", custoUnitario: "3.00", data: hoje, origem: { tipo: "outra" } } });
+    expect(r.status(), await r.text()).toBe(201);
+  }
+  const ajuste = await page.request.post("/api/suprimentos/estoque/movimentacoes", { headers: origem, data: { tipo: "ajuste", itemId, saldoContado: "20", data: hoje, observacao: "Contagem E2E" } });
+  expect(ajuste.status(), await ajuste.text()).toBe(201);
+
+  await page.goto(`/suprimentos/estoque?visao=movimentacoes&item_mov=${itemId}`);
+  await expect(page.getByRole("region", { name: "Valor em estoque" })).toContainText("em 8 semanas");
+  const linha = page.getByRole("region", { name: "Movimentações", exact: true });
+  const cartoes = linha.getByRole("button", { name: /Ver detalhes$/ });
+  await expect(linha.getByRole("heading", { name: "12 movimentações" })).toBeVisible();
+  await expect(cartoes).toHaveCount(10);
+  await linha.getByRole("button", { name: "Ver mais 2" }).click();
+  await expect(cartoes).toHaveCount(12);
+
+  await linha.getByRole("button", { name: "Ajustes", exact: true }).click();
+  await expect(page).toHaveURL(/tipo=ajuste/);
+  await expect(cartoes).toHaveCount(1);
+  await expect(cartoes.first()).toContainText("Contagem E2E");
+  await cartoes.first().click();
+  await expect(page.getByRole("dialog", { name: `Ajuste · ${nome}` })).toContainText("Contagem E2E");
+});
