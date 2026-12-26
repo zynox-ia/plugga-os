@@ -187,7 +187,7 @@ export function prazoDaJanela(p: Parameters<typeof prazoDaEtapaAtual>[0], hoje: 
   return { texto: `Venceu há ${atraso} ${atraso === 1 ? "dia" : "dias"}`, tom: "atrasado" };
 }
 
-export type PassoDaFicha = "iniciar" | "analise" | "cotacao" | "comparar" | "enviar" | "aprovar" | "pagamento" | "retirada";
+export type PassoDaFicha = "iniciar" | "analise" | "cotacao" | "comparar" | "enviar" | "aprovar" | "pagamento" | "retirada" | "cancelar";
 export type ProximoPasso = { titulo: string; texto: string; acao: { rotulo: string; passo: PassoDaFicha } | null };
 
 const EXTENSO = ["Nenhum", "Um", "Dois", "Três", "Quatro", "Cinco", "Seis", "Sete", "Oito", "Nove", "Dez"];
@@ -196,9 +196,18 @@ const EXTENSO = ["Nenhum", "Um", "Dois", "Três", "Quatro", "Cinco", "Seis", "Se
  * O cartão "Próximo passo" da ficha (Figma 01F). O botão só aparece para quem pode agir
  * (`acoesPermitidas`); quem não pode lê de quem é a vez.
  */
-export function proximoPasso(p: Pick<PedidoDeCompra, "destino" | "etapa" | "situacao" | "origemAtendimento" | "cotacoes" | "cotacaoSelecionadaId" | "acoesPermitidas" | "podeRegistrarCotacao" | "opcoesPagamento" | "pagamentoPendente" | "contaAPagar">): ProximoPasso | null {
+export function proximoPasso(p: Pick<PedidoDeCompra, "destino" | "etapa" | "situacao" | "origemAtendimento" | "cotacoes" | "cotacaoSelecionadaId" | "acoesPermitidas" | "podeRegistrarCotacao" | "opcoesPagamento" | "pagamentoPendente" | "contaAPagar" | "recebimentos" | "marcos">): ProximoPasso | null {
   if (p.situacao !== "em_andamento") return null;
   const pode = (a: NomeDaAcaoDoPedido) => p.acoesPermitidas.includes(a);
+  if (p.contaAPagar?.cancelado) {
+    const parcial = Boolean(p.recebimentos?.length);
+    return {
+      titulo: "Conta cancelada",
+      texto: !pode("cancelar") ? "Aguarde Compras encerrar o pedido."
+        : parcial ? "O material já recebido fica registrado. Cancele o restante do pedido." : "A conta foi cancelada no Financeiro. Encerre o pedido em Compras.",
+      acao: pode("cancelar") ? { rotulo: parcial ? "Cancelar restante" : "Cancelar pedido", passo: "cancelar" } : null,
+    };
+  }
   const reposicao = p.destino.tipo === "estoque";
   const passo = (titulo: string, texto: string, acao: ProximoPasso["acao"], deQuem: string): ProximoPasso =>
     ({ titulo, texto: acao ? texto : `${texto} ${deQuem}`, acao });
@@ -235,11 +244,15 @@ export function proximoPasso(p: Pick<PedidoDeCompra, "destino" | "etapa" | "situ
     case "pagamento":
       if (pode("seguir_para_retirada")) return passo("Pagamento confirmado", "A conta já foi paga no Financeiro.", { rotulo: "Seguir para Retirada", passo: "pagamento" }, "");
       if (p.opcoesPagamento?.contas.length === 0) return { titulo: "Registrar o pagamento", texto: "Não há conta corrente ativa para esta empresa.", acao: null };
-      if (!pode("registrar_pagamento") && (p.contaAPagar === null || p.contaAPagar?.cancelado || p.contaAPagar?.etapa === "aberta")) return { titulo: "Pagamento pendente", texto: "Confira a conta do pedido no Financeiro.", acao: null };
+      if (!pode("registrar_pagamento") && (p.contaAPagar === null || p.contaAPagar?.etapa === "aberta")) return { titulo: "Pagamento pendente", texto: "Confira a conta do pedido no Financeiro.", acao: null };
       if (!pode("registrar_pagamento")) return { titulo: "Pagamento", texto: "É a vez do Financeiro.", acao: null };
       return { titulo: "Registrar o pagamento", texto: "A compra foi aprovada.", acao: { rotulo: "Registrar pagamento", passo: "pagamento" } };
     case "retirada": {
-      if (p.pagamentoPendente && !pode("confirmar_recebimento")) return { titulo: "Pagamento pendente", texto: "Regularize a conta no Financeiro antes da retirada.", acao: null };
+      if (p.pagamentoPendente && !pode("confirmar_recebimento")) {
+        const estornado = p.marcos?.retiradaLiberada && p.contaAPagar?.etapa === "aprovada";
+        return { titulo: estornado ? "Pagamento estornado" : "Pagamento pendente", acao: null,
+          texto: p.recebimentos?.length ? "O Financeiro precisa pagar a conta para continuar a retirada ou cancelá-la para encerrar o pedido." : "Regularize a conta no Financeiro antes da retirada." };
+      }
       const doEstoque = p.origemAtendimento === "estoque";
       return passo(doEstoque ? "Separar do estoque" : "Confirmar a retirada",
         reposicao ? "Informe a quantidade recebida e o custo unitário para dar entrada no estoque." : doEstoque ? "O material sai do estoque e vai para o destino." : "Confirme quando o material chegar ou for retirado.",

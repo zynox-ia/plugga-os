@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AuditAppender } from "../src/audit/audit-appender.js";
 import { FiltroGlobalDeExcecoes } from "../src/common/errors/filtro-global.js";
+import { ComprasService } from "../src/compras/compras.service.js";
 import { situacaoFinanceira } from "../src/compras/pagamento-da-compra.js";
 import { PrismaComprasRepository } from "../src/compras/prisma-compras.repository.js";
 import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
@@ -381,6 +382,147 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
   const estornar = (id: string) => como("admin", async () => {
     const { pagamentoVisto } = await financeiro.obter(id, papel, AGORA);
     return financeiro.executarAcao(id, { acao: "estornar_pagamento", pagamentoVisto: pagamentoVisto!, motivo: "Banco incorreto" }, pessoas.admin, papel, AGORA);
+  });
+
+  describe("pagamento vigente na ficha de Compras", () => {
+    const repositorio = compras(true);
+    const servico = new ComprasService(repositorio, {} as never, () => AGORA);
+    const leitor = (quem: "admin" | "comprador"): AuthPrincipal => quem === "admin" ? pessoas.admin : {
+      ...pessoas.comprador, acesso: { plataforma: null, departamentos: [{ departamento: "suprimentos", nivel: "gerente", telas: ["suprimentos.compras"] }] },
+    };
+    const runtime = <T>(quem: "admin" | "comprador", fazer: () => Promise<T>) =>
+      como(quem, () => prisma.comContexto(async (tx) => {
+        await tx.$executeRawUnsafe("SET LOCAL ROLE plugga_runtime");
+        return fazer();
+      }));
+    const abrir = (id: string, quem: "admin" | "comprador" = "admin") =>
+      runtime(quem, () => servico.obter(id, leitor(quem)));
+    const baixar = (id: string, quem: "admin" | "comprador" = "admin") =>
+      runtime(quem, () => repositorio.comprovante(id));
+
+    it("troca a baixa inteira, inclusive o arquivo, sem ampliar o acesso de quem só tem Compras", async () => {
+      const p = await prepararPagamento();
+      await p.pagar();
+      const antes = await abrir(p.id, "comprador");
+      expect(antes.pagamento).toMatchObject({ forma: "pix", comprovante: { nome: "pix.pdf" } });
+      expect(antes.opcoesPagamento).toBeUndefined();
+      expect(antes.pagoEm).toBeUndefined();
+      expect((await baixar(p.id, "comprador")).nome).toBe("pix.pdf");
+      await estornar(p.conta.id);
+      for (const quem of ["admin", "comprador"] as const) {
+        const ficha = await abrir(p.id, quem);
+        expect(ficha.pagamento).toBeNull();
+        expect(ficha.acoesPermitidas).not.toContain("confirmar_recebimento");
+        await expect(baixar(p.id, quem)).rejects.toThrow(/não tem comprovante/);
+      }
+      const arquivo = { chave: marca + "/" + randomUUID(), nome: "NOVO.pdf", tamanho: 10, tipo: "application/pdf" };
+      const depois = new Date("2026-11-25T14:00:00Z");
+      const gerente = pessoas.gerente;
+      await como("gerente", () => financeiro.registrarAnexo(p.conta.id, "comprovante", arquivo, gerente, papelNoFinanceiro(gerente.acesso), depois));
+      await como("gerente", () => financeiro.executarAcao(p.conta.id, { acao: "registrar_pagamento", forma: "boleto", contaCorrenteId, pagoEm: "2026-11-25" }, gerente, papelNoFinanceiro(gerente.acesso), depois));
+      for (const etapa of ["paga", "conciliada"] as const) {
+        if (etapa === "conciliada") await prisma.lancamento.update({ where: { id: p.conta.id }, data: { etapa, conciliadoEm: depois } });
+        expect(await abrir(p.id)).toMatchObject({ pagoEm: "2026-11-25", pagamento: {
+          forma: "boleto", registrado: { por: { id: gerente.id }, em: depois.toISOString() }, comprovante: { nome: arquivo.nome }, observacao: null,
+        } });
+        expect(await baixar(p.id)).toEqual(arquivo);
+        const restrita = await abrir(p.id, "comprador");
+        expect(restrita).toMatchObject({ pagamento: null, comprovantePendente: null, contaAPagar: { etapa } });
+        expect(restrita.opcoesPagamento).toBeUndefined();
+        expect(restrita.pagoEm).toBeUndefined();
+        expect(JSON.stringify(restrita)).not.toContain(contaCorrenteId);
+        await expect(baixar(p.id, "comprador")).rejects.toThrow(/não tem comprovante/);
+      }
+      expect(await prisma.anexoDeLancamento.count({ where: { lancamentoId: p.conta.id, substituidoEm: { not: null } } })).toBe(2);
+    }, PRAZO_MS);
+
+    it("exibe a baixa externa por débito automático antes de seguir para retirada", async () => {
+      const p = await prepararPagamento();
+      await como("admin", () => financeiro.executarAcao(p.conta.id, { acao: "registrar_pagamento", forma: "debito_automatico",
+        contaCorrenteId, pagoEm: "2026-11-23" }, pessoas.admin, papel, AGORA));
+      const ficha = await abrir(p.id);
+      expect(ficha).toMatchObject({ pagamento: { forma: "debito_automatico", comprovante: { nome: p.anexo.arquivoNome } }, comprovantePendente: null });
+      expect((await baixar(p.id)).chave).toBe(p.anexo.arquivoChave);
+      expect((await abrir(p.id, "comprador")).pagamento).toBeNull();
+      await expect(baixar(p.id, "comprador")).rejects.toThrow(/não tem comprovante/);
+    }, PRAZO_MS);
+
+    it("não recupera o rascunho antigo se o Financeiro estornar antes de seguir para Retirada", async () => {
+      const p = await prepararPagamento();
+      expect((await abrir(p.id)).comprovantePendente?.id).toBe(p.dados.comprovanteId);
+      await p.individual();
+      await estornar(p.conta.id);
+      for (const quem of ["admin", "comprador"] as const) {
+        expect(await abrir(p.id, quem)).toMatchObject({ etapa: "pagamento", pagamento: null, comprovantePendente: null });
+        await expect(baixar(p.id, quem)).rejects.toThrow(/não tem comprovante/);
+      }
+      const arquivo = { chave: marca + "/" + randomUUID(), nome: "depois.pdf", tamanho: 10, tipo: "application/pdf" };
+      const novo = await como("admin", () => repositorio.registrarComprovante(p.id, arquivo, pessoas.admin, new Date(AGORA.getTime() + 1000)));
+      expect((await abrir(p.id)).comprovantePendente?.id).toBe(novo);
+      expect(await baixar(p.id)).toEqual(arquivo);
+    }, PRAZO_MS);
+
+    it("só oferece cancelar o restante depois de resolver a conta estornada", async () => {
+      const p = await prepararPagamento();
+      await p.pagar();
+      const dados = await entregaCompleta(prisma, p.id);
+      dados.linhas[0]!.quantidade = "3";
+      await p.agir({ ...dados, acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "110.00" });
+      await estornar(p.conta.id);
+      const acoes = async () => {
+        const ficha = await abrir(p.id, "comprador");
+        const lista = await runtime("comprador", () => servico.listar({ busca: marca }, leitor("comprador")));
+        expect(lista.itens.find((i) => i.id === p.id)?.cartao?.acoesPermitidas).toEqual(ficha.acoesPermitidas);
+        return ficha.acoesPermitidas;
+      };
+      expect(await acoes()).toEqual([]);
+      await como("admin", () => financeiro.executarAcao(p.conta.id, { acao: "cancelar", motivo: "Saldo dispensado" }, pessoas.admin, papel, AGORA));
+      expect(await acoes()).toEqual(["cancelar"]);
+      await expect(baixar(p.id)).rejects.toThrow(/não tem comprovante/);
+      await runtime("comprador", () => servico.executarAcao(p.id, { acao: "cancelar", motivo: "Sem saldo" }, leitor("comprador")));
+      expect((await abrir(p.id)).situacao).toBe("cancelado");
+    }, PRAZO_MS);
+
+    it.each(["sem conta", "aberta", "aprovada", "paga", "conciliada", "com anexo", "estornada", "cancelada"] as const)(
+      "registro anterior à integração com conta %s", async (estado) => {
+        const id = await aprovado("admin", estado !== "sem conta");
+        const arquivo = { chave: marca + "/" + randomUUID(), nome: "original.pdf", tamanho: 10, tipo: "application/pdf" };
+        await prisma.comprovanteDePagamento.create({ data: { pedidoId: id, arquivoChave: arquivo.chave, arquivoNome: arquivo.nome,
+          arquivoTamanho: arquivo.tamanho, arquivoTipo: arquivo.tipo, enviadoPorId: pessoas.admin.id } });
+        await prisma.pedidoDeCompra.update({ where: { id }, data: { etapa: "retirada", formaPagamento: "pix", pagamentoRegistradoEm: AGORA, pagamentoRegistradoPorId: pessoas.admin.id } });
+        const conta = await prisma.lancamento.findUnique({ where: { pedidoDeCompraId: id } });
+        if (conta) {
+          const paga = ["paga", "conciliada", "com anexo", "estornada", "cancelada"].includes(estado);
+          await prisma.lancamento.update({ where: { id: conta.id }, data: paga ? {
+            etapa: estado === "conciliada" ? "conciliada" : "paga", conciliadoEm: estado === "conciliada" ? AGORA : null,
+            pagoEm: AGORA, forma: "boleto", contaCorrenteId, pagamentoRegistradoEm: AGORA, pagamentoRegistradoPorId: pessoas.gerente.id,
+          } : { etapa: estado === "aberta" ? "aberta" : "aprovada" } });
+          if (estado === "com anexo") await prisma.anexoDeLancamento.create({ data: { lancamentoId: conta.id, tipo: "comprovante", arquivoChave: marca + "/" + randomUUID(),
+            arquivoNome: "financeiro.pdf", arquivoTamanho: 10, arquivoTipo: arquivo.tipo } });
+          if (estado === "estornada" || estado === "cancelada") await estornar(conta.id);
+          if (estado === "cancelada") await prisma.lancamento.update({ where: { id: conta.id }, data: { canceladoEm: AGORA, canceladoPorId: pessoas.admin.id, cancelamentoMotivo: "Teste" } });
+        }
+        const visivel = !["com anexo", "estornada", "cancelada"].includes(estado);
+        const consulta = (quem: "comprador" | "outro") => comoRuntime(quem, (tx) =>
+          tx.$queryRaw`SELECT plugga_security.registro_da_compra_visivel(${id}::uuid) AS visivel`);
+        expect(await consulta("comprador")).toEqual([{ visivel }]);
+        expect(await consulta("outro")).toEqual([{ visivel: false }]);
+        for (const quem of ["admin", "comprador"] as const) {
+          const ficha = await abrir(id, quem);
+          expect(ficha.pagamentoPendente).toBe(!["paga", "conciliada", "com anexo"].includes(estado));
+          if (visivel) {
+            expect(ficha.pagamento).toMatchObject({ forma: "pix", registrado: { por: { id: pessoas.admin.id }, em: AGORA.toISOString() }, comprovante: { nome: arquivo.nome } });
+            expect(await baixar(id, quem)).toEqual(arquivo);
+          } else if (estado === "com anexo" && quem === "admin") {
+            expect(ficha.pagamento).toMatchObject({ forma: "boleto", comprovante: { nome: "financeiro.pdf" } });
+            expect((await baixar(id, quem)).nome).toBe("financeiro.pdf");
+          } else {
+            expect(ficha.pagamento).toBeNull();
+            await expect(baixar(id, quem)).rejects.toThrow(/não tem comprovante/);
+          }
+        }
+      }, PRAZO_MS,
+    );
   });
 
   describe("cancelamento no Financeiro após estorno", () => {

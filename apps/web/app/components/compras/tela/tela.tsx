@@ -153,7 +153,7 @@ export function TelaDeCompras({ filtros, colunas, listas, opcoes, ficha: fichaDo
       );
     } else if (podeCriar) itens.push(item("Comprar de novo", RotateCw, () => void abrirJanela(p.id, "modelo")));
     itens.push(item("Ver histórico", History, () => void abrirJanela(p.id, "historico")));
-    if (pode("cancelar")) itens.push({ ...item("Cancelar pedido", X, () => void abrirJanela(p.id, "cancelar")), perigo: true, divisorAntes: true });
+    if (pode("cancelar")) itens.push({ ...item(c?.entregas ? "Cancelar restante" : "Cancelar pedido", X, () => void abrirJanela(p.id, "cancelar")), perigo: true, divisorAntes: true });
     return itens;
   }
 

@@ -1,3 +1,4 @@
+import type { pagamentoAtual } from "./pagamento-da-compra";
 import { saldoManual } from "./recebimento";
 import type { Prisma } from "@prisma/client";
 import {
@@ -202,19 +203,19 @@ function revisoes(etapas: LinhaDoDetalhe["etapas"]) {
   });
 }
 
-export function paraDetalhe(linha: LinhaDoDetalhe, clientes: NomesDeClientes, papel: PapelEmCompras, agora: Date, cadastros: CadastrosVisiveis = NENHUM_CADASTRO): PedidoDeCompra {
+export function paraDetalhe(linha: LinhaDoDetalhe, clientes: NomesDeClientes, papel: PapelEmCompras, agora: Date, cadastros: CadastrosVisiveis = NENHUM_CADASTRO, baixa: Awaited<ReturnType<typeof pagamentoAtual>> = null): PedidoDeCompra {
   const situacao = situacaoDoPedido(linha);
   // A numeração das notas segue o primeiro uso, inclusive quando uma nota se repete.
   const porId = new Map(linha.notas.map((n) => [n.id, n]));
   const notas = [...new Set(linha.recebimentos.map((r) => r.notaId))].flatMap((id) => id ? porId.get(id) ?? [] : []);
-  const atual = linha.comprovantes[0];
+  const atual = baixa?.arquivo;
   const comprovante = atual ? { id: atual.id, ...arquivo(atual.arquivoNome, atual.arquivoTamanho, atual.arquivoTipo, urlDoComprovante(linha.id)) } : null;
-  const pagamento = linha.formaPagamento && linha.pagamentoRegistradoEm
+  const pagamento = baixa && !baixa.pendente && baixa.forma && baixa.em
     ? {
-        forma: linha.formaPagamento,
+        forma: baixa.forma,
         comprovante,
-        observacao: linha.pagamentoObservacao,
-        registrado: registro(linha.pagamentoRegistradoPor, linha.pagamentoRegistradoEm)!,
+        observacao: baixa.observacao,
+        registrado: registro(baixa.por, baixa.em)!,
       }
     : null;
   const liberacao = linha.baixaConfirmadaEm && linha.etapas.find((item) => item.etapa === "pagamento" && item.saiuEm);
@@ -254,7 +255,10 @@ export function paraDetalhe(linha: LinhaDoDetalhe, clientes: NomesDeClientes, pa
     })),
     notas: notas.map((n) => ({ id: n.id, valor: n.valor.toFixed(2), arquivo: n.arquivoNome && n.arquivoTamanho && n.arquivoTipo
       ? arquivo(n.arquivoNome, n.arquivoTamanho, n.arquivoTipo, `/suprimentos/compras/pedidos/${linha.id}/notas/${n.id}`) : null })),
-    comprovantePendente: linha.etapa === "pagamento" ? comprovante : null,
+    comprovantePendente: baixa?.pendente ? comprovante : null,
+    pagoEm: baixa?.pagoEm,
+    debitoAutomatico: baixa?.forma === "debito_automatico",
+    semComprovanteFinanceiro: baixa?.pagoEm ? !comprovante : undefined,
     passagens: linha.etapas.map((item) => passagem(item, agora)),
     marcos: {
       criado: { por: pessoa(linha.criadoPor), em: linha.createdAt.toISOString() },

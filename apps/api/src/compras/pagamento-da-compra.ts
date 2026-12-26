@@ -5,18 +5,22 @@ import type { AuthPrincipal } from "../core/auth/auth.types";
 import { papelNoFinanceiro } from "../financeiro/financeiro.rules";
 import type { PrismaFinanceiroRepository } from "../financeiro/prisma-financeiro.repository";
 import { papelEmCompras, podeExecutar } from "./compras.rules";
+import type { LinhaDoDetalhe } from "./compras.mapeamento";
 import { diaEmManaus } from "./dias-uteis";
 
 type Tx = Prisma.TransactionClient;
 type Pedido = { id: string; companyId: string };
 type Pagamento = Extract<AcaoDoPedido, { acao: "registrar_pagamento" | "seguir_para_retirada" }>;
 
-export function situacaoFinanceira(pedido: { etapa: string; origemAtendimento: string | null; baixaConfirmadaEm: Date | null }, conta: ContaAPagarDoPedido | null, acoes: NomeDaAcaoDoPedido[], temBanco: boolean) {
+export function situacaoFinanceira(pedido: { etapa: string; origemAtendimento: string | null; baixaConfirmadaEm: Date | null; _count?: { recebimentos: number }; recebimentos?: unknown[] }, conta: ContaAPagarDoPedido | null, acoes: NomeDaAcaoDoPedido[], temBanco: boolean) {
   const paga = conta && !conta.cancelado && (conta.etapa === "paga" || conta.etapa === "conciliada");
   const pendente = pedido.origemAtendimento === "aquisicao" && ["retirada", "concluido"].includes(pedido.etapa) && !paga;
+  const parcial = (pedido._count?.recebimentos ?? pedido.recebimentos?.length ?? 0) > 0;
   return {
+    ...(conta?.cancelado && { contaCancelada: true }),
     pagamentoPendente: pendente,
     acoesPermitidas: acoes.flatMap((acao): NomeDaAcaoDoPedido[] => {
+      if (acao === "cancelar" && parcial && pendente && conta && !conta.cancelado) return [];
       if (acao === "confirmar_recebimento" && pendente && pedido.baixaConfirmadaEm) return [];
       if (acao !== "registrar_pagamento") return [acao];
       if (paga) return ["seguir_para_retirada"];
@@ -25,16 +29,58 @@ export function situacaoFinanceira(pedido: { etapa: string; origemAtendimento: s
   };
 }
 
-export async function dadosDoPagamento(tx: Tx, pedido: Pedido & { etapa: string }) {
-  const conta = await tx.lancamento.findFirst({
-    where: { pedidoDeCompraId: pedido.id, companyId: pedido.companyId, tipo: "saida", origem: "pedido_de_compra", canceladoEm: null },
-    select: { etapa: true, pagoEm: true, forma: true, valor: true, vencimento: true, anexos: { where: { tipo: "comprovante", substituidoEm: null }, select: { id: true, arquivoNome: true }, take: 1 } },
-  });
-  if (!conta) return {};
-  if (conta.pagoEm && (conta.etapa === "paga" || conta.etapa === "conciliada")) {
-    return { pagoEm: diaEmManaus(conta.pagoEm), debitoAutomatico: conta.forma === "debito_automatico", semComprovanteFinanceiro: !conta.anexos.length };
+type RegistroDoPedido = Pick<LinhaDoDetalhe, "id" | "companyId" | "etapa" | "canceladoEm" | "baixaConfirmadaEm" |
+  "pagamentoRegistradoEm" | "pagamentoRegistradoPor" | "formaPagamento" | "pagamentoObservacao" | "comprovantes">;
+
+/** Ficha e download escolhem a mesma origem. Só a tela Contas a pagar permite ler um novo anexo do Financeiro. */
+export async function pagamentoAtual(tx: Tx, pedido: RegistroDoPedido, conta: ContaAPagarDoPedido | null) {
+  if (conta?.cancelado) return null;
+  const paga = conta?.etapa === "paga" || conta?.etapa === "conciliada";
+  const proprio = pedido.comprovantes[0] ?? null;
+  if (pedido.etapa === "pagamento" && !paga && !pedido.canceladoEm) {
+    if (!proprio) return null;
+    // Se o Financeiro pagou e estornou antes de avançar o pedido, só um envio posterior aparece como pendente.
+    if (conta) {
+      const aceita = await tx.lancamento.findFirst({
+        where: { id: conta.id, etapa: "aprovada", historico: { none: { tipo: "pagamento_estornado", em: { gte: proprio.enviadoEm } } } },
+        select: { id: true },
+      });
+      if (!aceita) return null;
+    }
+    return { pendente: true as const, arquivo: proprio };
   }
-  if (pedido.etapa !== "pagamento" || conta.etapa !== "aprovada") return {};
+  if (!paga && (pedido.baixaConfirmadaEm || !pedido.pagamentoRegistradoEm)) return null;
+
+  // O mesmo contexto de RLS decide o que pode sair pelas duas rotas, inclusive no acesso só de leitura.
+  const [acesso] = await tx.$queryRaw<{ veConta: boolean; doPedido: boolean }[]>`
+    SELECT (SELECT plugga_security.tem_tela(ARRAY['financeiro.pagar'])) AS "veConta",
+           plugga_security.registro_da_compra_visivel(${pedido.id}::uuid) AS "doPedido"`;
+  const doPedido = acesso?.doPedido;
+  const financeiro = paga && acesso?.veConta ? await tx.lancamento.findFirst({
+    where: { id: conta.id, pedidoDeCompraId: pedido.id, companyId: pedido.companyId, canceladoEm: null, etapa: { in: ["paga", "conciliada"] } },
+    select: { pagoEm: true, forma: true, pagamentoRegistradoEm: true, pagamentoRegistradoPor: { select: { id: true, name: true } },
+      anexos: { where: { tipo: "comprovante", substituidoEm: null }, take: 1 } },
+  }) : null;
+  if (!doPedido && !financeiro) return null;
+
+  const baixa = doPedido && !pedido.baixaConfirmadaEm ? null : financeiro;
+  const origem = baixa ?? pedido;
+  return {
+    pendente: false as const,
+    forma: baixa ? baixa.forma : pedido.formaPagamento,
+    em: origem.pagamentoRegistradoEm, por: origem.pagamentoRegistradoPor,
+    observacao: doPedido ? pedido.pagamentoObservacao : null,
+    arquivo: financeiro?.anexos[0] ?? (doPedido ? proprio : null),
+    pagoEm: financeiro?.pagoEm ? diaEmManaus(financeiro.pagoEm) : undefined,
+  };
+}
+
+export async function opcoesParaPagar(tx: Tx, pedido: Pedido) {
+  const conta = await tx.lancamento.findFirst({
+    where: { pedidoDeCompraId: pedido.id, companyId: pedido.companyId, tipo: "saida", origem: "pedido_de_compra", canceladoEm: null, etapa: "aprovada" },
+    select: { valor: true, vencimento: true, anexos: { where: { tipo: "comprovante", substituidoEm: null }, select: { id: true, arquivoNome: true }, take: 1 } },
+  });
+  if (!conta) return;
   const contas = await tx.contaCorrente.findMany({
     where: { companyId: pedido.companyId, ativa: true }, select: { id: true, nome: true }, orderBy: [{ nome: "asc" }, { id: "asc" }],
   });
@@ -46,10 +92,10 @@ export async function dadosDoPagamento(tx: Tx, pedido: Pedido & { etapa: string 
     contas.sort((a, b) => (frequencia.get(b.id) ?? 0) - (frequencia.get(a.id) ?? 0));
   }
   const anexo = conta.anexos[0];
-  return { opcoesPagamento: {
+  return {
     valor: conta.valor.toFixed(2), vencimento: diaEmManaus(conta.vencimento), contas,
     comprovante: anexo ? { id: anexo.id, nome: anexo.arquivoNome } : null,
-  } };
+  };
 }
 
 /** O chamador já travou o pedido. O Financeiro, inclusive o lote, serializa nesta mesma linha. */

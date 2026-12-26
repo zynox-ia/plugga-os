@@ -447,3 +447,80 @@ test("misto separa 180 m, compra 120 m e recebe pelas duas origens", async ({ pa
   expect(Number(detalhe.saldo.reservado)).toBe(0);
   expect(Number(detalhe.saldo.custoMedio)).toBe(3);
 });
+
+test("a ficha acompanha estorno, nova baixa e cancelamento do restante", async ({ page, baseURL }) => {
+  await bloquearTerceiros(page);
+  const headers = { origin: new URL(baseURL!).origin };
+  const marca = marcaDaExecucao();
+  const json = async (r: Awaited<ReturnType<typeof page.request.post>>) => { expect(r.ok(), await r.text()).toBeTruthy(); return r.json(); };
+  await garantirBancos(page, headers.origin, "plugga", 1);
+  const fornecedor = await json(await page.request.post("/api/suprimentos/fornecedores", { headers, data: {
+    nome: `Materiais ${marca} ${Date.now().toString(36)} (sintético)`, categoria: "material_eletrico",
+  } }));
+  const pedido = await json(await page.request.post("/api/suprimentos/compras/pedidos", { headers, data: {
+    empresa: "plugga", titulo: `Disjuntores para instalação · ${marca}`, destino: "interno",
+    itens: [{ descricao: "Disjuntor bipolar", quantidade: "3", unidade: "un" }], prazoEntregaDesejado: "2030-12-10",
+  } }));
+  const url = `/api/suprimentos/compras/pedidos/${pedido.id}`;
+  const acao = (data: object) => page.request.post(url + "/acoes", { headers, data }).then(json);
+  await acao({ acao: "iniciar_analise" });
+  await acao({ acao: "decidir_estoque", origem: "aquisicao" });
+  const cotado = await json(await page.request.post(url + "/cotacoes", { headers, multipart: { fornecedorId: fornecedor.id, valor: "300.00", arquivo: PDF } }));
+  await acao({ acao: "selecionar_cotacao", cotacaoId: cotado.cotacoes[0].id });
+  await acao({ acao: "enviar_para_aprovacao" });
+  const aprovado = await acao({ acao: "aprovar" });
+  const conta = `/api/financeiro/lancamentos/${aprovado.contaAPagar.id}`;
+  const financeiro = (data: object) => page.request.post(conta + "/acoes", { headers, data }).then(json);
+  const estornar = async () => {
+    const { pagamentoVisto } = await json(await page.request.get(conta));
+    await financeiro({ acao: "estornar_pagamento", motivo: "Dados bancários incorretos", pagamentoVisto });
+  };
+  const abrir = () => page.goto(`/suprimentos/compras?pedido=${pedido.id}`);
+  const dados = ficha(page).getByRole("region", { name: "Dados do pedido" });
+  const proxima = (name: string) => passo(page).getByRole("button", { name, exact: true });
+  await abrir();
+  await proxima("Registrar pagamento").click();
+  const pagamento = janela(page, "Registrar pagamento");
+  await pagamento.getByRole("combobox", { name: /Forma de pagamento/ }).click();
+  await page.getByRole("option", { name: "PIX" }).click();
+  await pagamento.getByRole("group", { name: "Banco", exact: true }).getByRole("button").first().click();
+  await pagamento.locator("input[type=file]").setInputFiles({ ...PDF, name: "pix.pdf" });
+  await pagamento.getByRole("button", { name: "Registrar pagamento" }).click();
+  await expect(dados.getByRole("link", { name: "pix.pdf" })).toBeVisible();
+  await proxima("Confirmar retirada").click();
+  const retirada = janela(page, "Confirmar retirada");
+  await retirada.getByLabel(/Quantidade recebida de/).selectOption("1");
+  await retirada.getByRole("button", { name: "Confirmar retirada" }).click();
+  await expect(ficha(page).getByRole("region", { name: "Entregas do pedido" })).toBeVisible();
+  const original = await json(await page.request.get(conta));
+  await estornar();
+  await abrir();
+  await expect(passo(page)).toContainText("Pagamento estornado");
+  await expect(passo(page).getByRole("button")).toHaveCount(0);
+  await expect(dados).not.toContainText("pix.pdf");
+  expect((await page.request.get(url + "/comprovante")).status()).toBe(404);
+
+  const novo = { ...PDF, name: "NOVO.pdf", buffer: Buffer.from(PDF.buffer.toString().replace("1 0 obj", "2 0 obj")) };
+  await json(await page.request.post(conta + "/anexos", { headers, multipart: { tipo: "comprovante", arquivo: novo } }));
+  await financeiro({ acao: "registrar_pagamento", forma: "boleto", contaCorrenteId: original.contaCorrente.id, pagoEm: original.marcos.pago.pagoEm });
+  await abrir();
+  await expect(proxima("Confirmar retirada")).toBeVisible();
+  await expect(dados).toContainText("Boleto");
+  await expect(dados).not.toContainText("PIX");
+  await expect(dados.getByRole("link", { name: "NOVO.pdf" })).toBeVisible();
+  const download = await page.request.get(url + "/comprovante");
+  expect(download.status()).toBe(200);
+  expect(await download.body()).toEqual(novo.buffer);
+
+  await estornar();
+  await financeiro({ acao: "cancelar", motivo: "Fornecedor dispensou o saldo" });
+  await abrir();
+  await expect(passo(page)).toContainText("Conta cancelada");
+  await expect(dados).not.toContainText("NOVO.pdf");
+  expect((await page.request.get(url + "/comprovante")).status()).toBe(404);
+  await expect(proxima("Confirmar retirada")).toHaveCount(0);
+  await proxima("Cancelar restante").click();
+  await janela(page, "Cancelar o restante?").getByRole("button", { name: "Cancelar restante" }).click();
+  await expect(ficha(page).getByRole("region", { name: "Pedido cancelado" })).toBeVisible();
+  await expect(ficha(page).getByText("Recebido antes do cancelamento")).toBeVisible();
+});

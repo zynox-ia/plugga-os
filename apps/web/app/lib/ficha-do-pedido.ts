@@ -1,9 +1,10 @@
-import { etapasDeCompra, rotulosDaEtapaDeCompra, rotulosDaFormaDePagamento, type Acesso, type AcaoDoPedido, type AtendimentoPeloEstoque, type ContaAPagarDoPedido, type EtapaDeCompra, type OrigemDoAtendimento, type PedidoDeCompra } from "@plugga/shared";
+import { etapasDeCompra, rotulosDaEtapaDeCompra, type Acesso, type AcaoDoPedido, type AtendimentoPeloEstoque, type ContaAPagarDoPedido, type EtapaDeCompra, type OrigemDoAtendimento, type PedidoDeCompra } from "@plugga/shared";
 
 import { podeAbrirPagina } from "./acesso-paginas.ts";
 import type { ResultadoApi } from "./api-core.ts";
 import { textoDaLinha } from "./cobertura-do-estoque.ts";
 import { AVISO_DA_ACAO, diaCurto, hojeEmManaus, valorEmReais } from "./compras.ts";
+import { ROTULO_DA_FORMA } from "./ficha-do-lancamento.ts";
 import { diaDaPessoa } from "./fuso.ts";
 import { ehUuid } from "./estoque.ts";
 import { hrefDosLancamentos } from "./financeiro.ts";
@@ -113,8 +114,15 @@ export function atividadesDoPedido(p: PedidoDeCompra): AtividadeDoPedido[] {
   if (m.cotacaoSelecionada && escolhida) lista.push({ chave: "vencedora", em: m.cotacaoSelecionada.em, quem: m.cotacaoSelecionada.por?.nome ?? null, texto: `escolheu a vencedora: ${escolhida.fornecedor.nome}`, icone: "vencedora" });
   m.revisoes.forEach((r, i) => lista.push({ chave: `revisao-${i}`, em: r.em, quem: r.por?.nome ?? null, texto: "pediu revisão das cotações", icone: "revisao", de: "aprovacao_compra", para: "cotacoes", nota: r.motivo }));
   if (m.aprovado) lista.push({ chave: "aprovado", em: m.aprovado.em, quem: m.aprovado.por?.nome ?? null, texto: "aprovou a compra", icone: "aprovado", de: "aprovacao_compra", para: "pagamento" });
-  if (p.pagamento) lista.push({ chave: "pagamento", em: p.pagamento.registrado.em, quem: p.pagamento.registrado.por?.nome ?? null, texto: `registrou o pagamento por ${rotulosDaFormaDePagamento[p.pagamento.forma]}`, icone: "pagamento", de: "pagamento", para: "retirada", arquivo: p.pagamento.comprovante?.nome, nota: p.pagamento.observacao ?? undefined });
-  if (m.retiradaLiberada && (!p.pagamento || m.retiradaLiberada.em !== p.pagamento.registrado.em || m.retiradaLiberada.por?.id !== p.pagamento.registrado.por?.id)) {
+  const liberou = m.retiradaLiberada && p.pagamento && m.retiradaLiberada.em === p.pagamento.registrado.em
+    && m.retiradaLiberada.por?.id === p.pagamento.registrado.por?.id;
+  if (p.pagamento) lista.push({
+    chave: "pagamento", em: p.pagamento.registrado.em, quem: p.pagamento.registrado.por?.nome ?? null,
+    texto: `registrou o pagamento por ${ROTULO_DA_FORMA[p.pagamento.forma]}`, icone: "pagamento",
+    ...(liberou ? { de: "pagamento" as const, para: "retirada" as const } : {}),
+    arquivo: p.pagamento.comprovante?.nome, nota: p.pagamento.observacao ?? undefined,
+  });
+  if (m.retiradaLiberada && !liberou) {
     lista.push({ chave: "retirada", em: m.retiradaLiberada.em, quem: m.retiradaLiberada.por?.nome ?? null, texto: "liberou a retirada após conferir a baixa", icone: "etapa", de: "pagamento", para: "retirada" });
   }
   for (const r of p.recebimentos ?? []) {

@@ -96,6 +96,17 @@ describe("cotações", () => {
 });
 
 describe("atividade do pedido", () => {
+  it("o novo pagamento usa o rótulo do Financeiro e não repete a passagem para Retirada", () => {
+    const por = PESSOA;
+    const historico = atividadesDoPedido(pedido({
+      marcos: { ...pedido().marcos, retiradaLiberada: { por, em: "2026-11-19T13:00:00.000Z" } },
+      pagamento: { forma: "debito_automatico", registrado: { por, em: "2026-11-21T13:00:00.000Z" }, comprovante: null, observacao: null },
+    }));
+    assert.match(historico[0]!.texto, /Débito automático/);
+    assert.equal(historico[0]!.para, undefined);
+    assert.equal(historico.filter((a) => a.para === "retirada").length, 1);
+  });
+
   it("monta a partir dos marcos, mais recente primeiro, e agrupa por dia de Manaus", () => {
     const p = pedido({
       cotacoes: [cotacao(B, "900.00", 5)], cotacaoSelecionadaId: B,

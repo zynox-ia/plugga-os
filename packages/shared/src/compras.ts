@@ -452,7 +452,7 @@ export const pedidoDeCompraSchema = z.object({
   cotacoes: z.array(cotacaoDeCompraSchema),
   cotacaoSelecionadaId: uuid.nullable(),
   pagamento: z
-    .object({ forma: formaDePagamentoSchema, comprovante: arquivoDeCompraSchema.nullable(), observacao: z.string().nullable(), registrado: registro })
+    .object({ forma: formaDePagamentoSchema.or(z.literal("debito_automatico")), comprovante: arquivoDeCompraSchema.nullable(), observacao: z.string().nullable(), registrado: registro })
     .nullable(),
   /** Comprovante enviado na etapa de pagamento, antes de registrá-lo. */
   comprovantePendente: arquivoDeCompraSchema.extend({ id: uuid.optional() }).nullable(),
@@ -499,6 +499,7 @@ export type PedidoDeCompra = z.infer<typeof pedidoDeCompraSchema>;
  */
 export const cartaoDoPedidoSchema = z.object({
   entregas: z.number().optional(),
+  contaCancelada: z.boolean().optional(),
   pagamentoPendente: z.boolean().optional(),
   /** `quantidade` e `unidade` só quando o pedido tem um item. */
   itens: z.object({ total: z.number().int().nonnegative(), quantidade: z.string().nullable(), unidade: z.string().nullable() }),

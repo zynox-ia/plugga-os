@@ -115,6 +115,18 @@ describe("a ficha", () => {
   }) as unknown as Parameters<typeof proximoPasso>[0];
   const cotacao = (id: string, nome: string, total: string) => ({ id, valorTotal: total, fornecedor: { nome } });
 
+  it("distingue o estorno da conta cancelada e só oferece cancelar o restante com permissão", () => {
+    const parcial = { etapa: "retirada", pagamentoPendente: true, recebimentos: [{}], marcos: { retiradaLiberada: {} } };
+    const estorno = proximoPasso(pedido({ ...parcial, contaAPagar: { etapa: "aprovada" } }));
+    assert.equal(estorno?.titulo, "Pagamento estornado");
+    assert.equal(estorno?.acao, null);
+    const cancelada = { ...parcial, contaAPagar: { cancelado: true } };
+    assert.equal(proximoPasso(pedido(cancelada))?.acao, null);
+    assert.match(proximoPasso(pedido(cancelada))!.texto, /Aguarde Compras/);
+    assert.equal(proximoPasso(pedido({ ...cancelada, acoesPermitidas: ["cancelar"] }))?.acao?.rotulo, "Cancelar restante");
+    assert.equal(proximoPasso(pedido({ ...cancelada, recebimentos: [], acoesPermitidas: ["cancelar"] }))?.acao?.rotulo, "Cancelar pedido");
+  });
+
   it("orienta compra e entrada obrigatória para reposição", () => {
     const destino = { tipo: "estoque" };
     assert.match(proximoPasso(pedido({ destino, etapa: "analise_estoque" }))!.texto, /cotações/);

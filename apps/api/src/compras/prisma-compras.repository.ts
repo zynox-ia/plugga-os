@@ -21,7 +21,7 @@ import {
 } from "@plugga/shared";
 
 import { PrismaFinanceiroRepository } from "../financeiro/prisma-financeiro.repository";
-import { dadosDoPagamento, pagarOuReconhecer, situacaoFinanceira, travarContaDaCompra } from "./pagamento-da-compra";
+import { opcoesParaPagar, pagamentoAtual, pagarOuReconhecer, situacaoFinanceira, travarContaDaCompra } from "./pagamento-da-compra";
 import { AuditAppender } from "../audit/audit-appender";
 import { PrismaContaDaCompraRepository } from "../financeiro/prisma-conta-da-compra.repository";
 import { EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
@@ -33,7 +33,6 @@ import {
   INCLUDE_DO_CARTAO,
   paraCartao,
   type CadastrosVisiveis,
-  type LinhaDoDetalhe,
   type NomesDeClientes,
 } from "./compras.mapeamento";
 import {
@@ -171,17 +170,17 @@ export class PrismaComprasRepository {
     return { AND: condicoes };
   }
 
-  async detalhe(id: string): Promise<{ linha: LinhaDoDetalhe; clientes: NomesDeClientes; contaAPagar: ContaAPagarDoPedido | null }> {
-    const [linha, contas] = await this.prisma.comContexto((tx) => Promise.all([
-      tx.pedidoDeCompra.findUnique({ where: { id }, include: INCLUDE_DO_DETALHE }),
-      this.contaDaCompra.contasDosPedidos(tx, [id]),
-    ]));
-    if (!linha) throw new NaoEncontrado("Pedido de compra não encontrado.");
-    return { linha, clientes: await this.nomesDeClientes(linha.clientId ? [linha.clientId] : []), contaAPagar: contas.get(linha.id) ?? null };
-  }
-
-  async dadosDoPagamento(pedido: LinhaDoDetalhe) {
-    return this.prisma.comContexto((tx) => dadosDoPagamento(tx, pedido));
+  async detalhe(id: string, papel?: PapelEmCompras) {
+    const dados = await this.prisma.comContexto(async (tx) => {
+      const linha = await tx.pedidoDeCompra.findUnique({ where: { id }, include: INCLUDE_DO_DETALHE });
+      if (!linha) throw new NaoEncontrado("Pedido de compra não encontrado.");
+      const contaAPagar = (await this.contaDaCompra.contasDosPedidos(tx, [linha.id])).get(linha.id) ?? null;
+      const atual = papel ? await pagamentoAtual(tx, linha, contaAPagar) : null;
+      const opcoesPagamento = papel?.podePagar && linha.etapa === "pagamento" && !linha.canceladoEm
+        && contaAPagar?.etapa === "aprovada" && !contaAPagar.cancelado ? await opcoesParaPagar(tx, linha) : undefined;
+      return { linha, contaAPagar, atual, opcoesPagamento };
+    }, this.prisma.dentroDeTransacao() ? undefined : { isolationLevel: "RepeatableRead" });
+    return { ...dados, clientes: await this.nomesDeClientes(dados.linha.clientId ? [dados.linha.clientId] : []) };
   }
 
   /** Estado mínimo para decidir acesso a arquivo e etapa, sem o detalhe inteiro. */
@@ -235,15 +234,19 @@ export class PrismaComprasRepository {
     return r?.ok === true;
   }
 
-  /** O comprovante atual (o único não substituído). */
   async comprovante(pedidoId: string): Promise<ArquivoGuardado> {
-    await this.estado(pedidoId);
-    const atual = await this.prisma.comContexto((tx) => tx.comprovanteDePagamento.findFirst({
-      where: { pedidoId, substituidoEm: null },
-      select: { arquivoChave: true, arquivoNome: true, arquivoTamanho: true, arquivoTipo: true },
-    }));
-    if (!atual) throw new NaoEncontrado("O pedido não tem comprovante.");
-    return { chave: atual.arquivoChave, nome: atual.arquivoNome, tamanho: atual.arquivoTamanho, tipo: atual.arquivoTipo };
+    return this.prisma.comContexto(async (tx) => {
+      const pedido = await tx.pedidoDeCompra.findUnique({ where: { id: pedidoId }, select: {
+        id: true, companyId: true, etapa: true, canceladoEm: true, baixaConfirmadaEm: true,
+        formaPagamento: true, pagamentoRegistradoEm: true, pagamentoRegistradoPor: INCLUDE_DO_DETALHE.pagamentoRegistradoPor,
+        pagamentoObservacao: true, comprovantes: INCLUDE_DO_DETALHE.comprovantes,
+      } });
+      if (!pedido) throw new NaoEncontrado("Pedido de compra não encontrado.");
+      const conta = (await this.contaDaCompra.contasDosPedidos(tx, [pedido.id])).get(pedido.id) ?? null;
+      const atual = (await pagamentoAtual(tx, pedido, conta))?.arquivo;
+      if (!atual) throw new NaoEncontrado("O pedido não tem comprovante.");
+      return { chave: atual.arquivoChave, nome: atual.arquivoNome, tamanho: atual.arquivoTamanho, tipo: atual.arquivoTipo };
+    }, this.prisma.dentroDeTransacao() ? undefined : { isolationLevel: "RepeatableRead" });
   }
 
   // ------------------------------------------------------------ escrita

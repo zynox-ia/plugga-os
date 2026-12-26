@@ -667,8 +667,10 @@ export function PopupCancelar(p: JanelaDoPedido) {
   const { pedido } = p;
   const envio = useEnvio(p);
   const [motivo, setMotivo] = useState("");
-  return <PopupPadrao titulo="Cancelar este pedido?" mensagem={`${numeroDoPedido(pedido.numero)} · ${pedido.titulo} para na etapa atual. Não dá para desfazer.`}
-    icone={X} rotuloDaAcao="Cancelar pedido" iconeDaAcao={X} acaoDesabilitada={envio.enviando} aoVoltar={p.aoFechar}
+  const parcial = Boolean(pedido.recebimentos?.length);
+  return <PopupPadrao titulo={parcial ? "Cancelar o restante?" : "Cancelar este pedido?"}
+    mensagem={parcial ? `${numeroDoPedido(pedido.numero)} · As entregas já registradas serão mantidas. Não dá para desfazer.` : `${numeroDoPedido(pedido.numero)} · ${pedido.titulo} para na etapa atual. Não dá para desfazer.`}
+    icone={X} rotuloDaAcao={parcial ? "Cancelar restante" : "Cancelar pedido"} iconeDaAcao={X} acaoDesabilitada={envio.enviando} aoVoltar={p.aoFechar}
     aoConfirmar={() => void envio.agir(motivo.trim() ? { acao: "cancelar", motivo: motivo.trim() } : { acao: "cancelar" })}>
     <div className={estilos.noPopup}>
       <Recusa texto={envio.erro} />

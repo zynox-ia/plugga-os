@@ -1,6 +1,6 @@
 "use client";
 
-import { etapasDeCompra, rotulosDaEtapaDeCompra, rotulosDaFormaDePagamento, type AcaoDoPedido, type CompanyKey, type OpcoesDeCompraResposta, type PedidoDeCompra } from "@plugga/shared";
+import { etapasDeCompra, rotulosDaEtapaDeCompra, type AcaoDoPedido, type CompanyKey, type OpcoesDeCompraResposta, type PedidoDeCompra } from "@plugga/shared";
 import {
   ArrowRight, Banknote, Building2, CalendarDays, Check, CircleCheck, Clock, Ellipsis, Eye, FolderOpen, Hash, History, LayoutDashboard, MessageSquare, Package, Paperclip, Pencil, Plus,
   ReceiptText, Trophy, User, UserRound, Users, Wallet, X, XCircle, type LucideIcon,
@@ -10,6 +10,7 @@ import { useEffect, useId, useState, type KeyboardEvent } from "react";
 
 import { dataEmManaus, diaCurto, hojeEmManaus, numeroDoPedido, quantidadeLegivel, ROTULO_DA_EMPRESA, urlDoArquivo } from "../../../lib/compras";
 import { diasDasEtapas, nomeDoDestino, prazoDaJanela, proximoPasso, ROTULO_DA_COLUNA, ROTULO_DA_ETAPA_NA_TRILHA, type PassoDaFicha } from "../../../lib/compras-tela";
+import { ROTULO_DA_FORMA } from "../../../lib/ficha-do-lancamento";
 import { comparacaoComOrcado, destaquesDasCotacoes, diaDoIso, etapasPuladas, tituloDoConcluido, vinculoDaContaAPagar } from "../../../lib/ficha-do-pedido";
 import { useSessionUser } from "../../../lib/use-session-user";
 import { estilosDoModal as m } from "../../clientes/base/modal-padrao";
@@ -75,7 +76,7 @@ export function JanelaDetalhes({ pedido: inicial, opcoes, abaInicial = "geral", 
     ...(pedido.podeRegistrarCotacao ? [{ rotulo: "Adicionar cotação", icone: Plus, aoEscolher: () => setJanela("cotacao") }] : []),
     { rotulo: "Ver histórico", icone: History, aoEscolher: () => setJanela("historico") },
     ...(conta?.href ? [{ rotulo: "Ver a conta no Financeiro", icone: Wallet, aoEscolher: () => { window.location.assign(conta.href!); } }] : []),
-    ...(pode("cancelar") ? [{ rotulo: "Cancelar pedido", icone: X, perigo: true, divisorAntes: true, aoEscolher: () => setJanela("cancelar") }] : []),
+    ...(pode("cancelar") ? [{ rotulo: pedido.recebimentos?.length ? "Cancelar restante" : "Cancelar pedido", icone: X, perigo: true, divisorAntes: true, aoEscolher: () => setJanela("cancelar") }] : []),
   ];
 
   const DestinoIcone = DESTINO_ICONE[pedido.destino.tipo];
@@ -144,13 +145,15 @@ function Trilha({ pedido }: { pedido: PedidoDeCompra }) {
       {etapasDeCompra.map((etapa, i) => {
         const pulada = puladas.has(etapa);
         const aqui = etapa === pedido.etapa && pedido.situacao !== "concluido";
-        const feita = !pulada && (i < atual || pedido.situacao === "concluido");
-        const Icone = cancelado && aqui ? X : feita && !aqui ? Check : ICONE_DA_ETAPA[etapa];
-        const estado = cancelado && aqui ? "cancelada" : aqui ? "atual" : feita ? "feita" : pulada ? "pulada" : "futura";
+        const pendente = etapa === "pagamento" && pedido.pagamentoPendente;
+        const feita = !pendente && !pulada && (i < atual || pedido.situacao === "concluido");
+        const cancelada = (pendente && pedido.contaAPagar?.cancelado) || (cancelado && aqui);
+        const Icone = cancelada ? X : feita && !aqui ? Check : ICONE_DA_ETAPA[etapa];
+        const estado = cancelada ? "cancelada" : aqui ? "atual" : feita ? "feita" : pulada ? "pulada" : "futura";
         return <li key={etapa} data-estado={estado} aria-current={aqui ? "step" : undefined}>
           <i aria-hidden="true"><Icone size={18} {...ICONE} /></i>
           <strong>{ROTULO_DA_ETAPA_NA_TRILHA[etapa]}</strong>
-          <small>{aqui ? (cancelado ? "cancelado" : "agora") : pulada ? "pulada" : dias[etapa] ?? ""}</small>
+          <small>{aqui ? (cancelado ? "cancelado" : "agora") : pendente ? pedido.contaAPagar?.cancelado ? "cancelada" : "pendente" : pulada ? "pulada" : dias[etapa] ?? ""}</small>
         </li>;
       })}
     </ol>
@@ -237,11 +240,13 @@ function VisaoGeral({ pedido, hoje, ocupado, aoPasso, conta }: {
           <Dado icone={CalendarDays} rotulo="Entrega desejada">{diaCurto(pedido.prazoEntregaDesejado)} {pedido.prazoEntregaDesejado.slice(0, 4)}</Dado>
           <Dado icone={User} rotulo="Pedido por">{pedido.solicitante.nome}</Dado>
           <Dado icone={MessageSquare} rotulo="Observação">{pedido.descricao || "Sem observação"}</Dado>
-          {pedido.pagamentoPendente && <Dado icone={Wallet} rotulo="Pagamento">Pendente no Financeiro</Dado>}
+          {pedido.pagamentoPendente && !pedido.contaAPagar?.cancelado && <Dado icone={Wallet} rotulo="Pagamento">Pendente no Financeiro</Dado>}
           {pedido.pagoEm && <Dado icone={Wallet} rotulo="Pago em">{diaCurto(pedido.pagoEm)} {pedido.pagoEm.slice(0, 4)}</Dado>}
-          {pedido.debitoAutomatico && <Dado icone={Wallet} rotulo="Forma de pagamento">Débito automático</Dado>}
           {pedido.semComprovanteFinanceiro && <Dado icone={Paperclip} rotulo="Comprovante">Pendente no Financeiro</Dado>}
-          {pedido.pagamento ? <Dado icone={Wallet} rotulo="Registrado em">{rotulosDaFormaDePagamento[pedido.pagamento.forma]} · {dataEmManaus(pedido.pagamento.registrado.em)}</Dado> : null}
+          {pedido.pagamento && <>
+            <Dado icone={Wallet} rotulo={pedido.pagamentoPendente ? "Registro de Compras" : "Forma de pagamento"}>{ROTULO_DA_FORMA[pedido.pagamento.forma]}</Dado>
+            <Dado icone={User} rotulo="Registrado em">{dataEmManaus(pedido.pagamento.registrado.em)}{pedido.pagamento.registrado.por && ` · ${pedido.pagamento.registrado.por.nome}`}</Dado>
+          </>}
           {comprovante ? <Dado icone={Paperclip} rotulo="Comprovante"><a href={urlDoArquivo(comprovante.url)} target="_blank" rel="noopener noreferrer">{comprovante.nome}</a></Dado> : null}
           {recebimento ? <Dado icone={CircleCheck} rotulo="Recebido em">{diaCurto(recebimento.recebidoEm)}{pedido.valorFaturado ? ` · faturado ${dinheiro(pedido.valorFaturado)}` : ""}</Dado> : null}
           {conta ? <Dado icone={ReceiptText} rotulo="Conta a pagar">{conta.href ? <Link href={conta.href}>{conta.codigo}</Link> : conta.codigo} · {conta.situacao}</Dado> : null}
