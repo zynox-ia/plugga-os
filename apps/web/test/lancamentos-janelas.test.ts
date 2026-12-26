@@ -11,6 +11,7 @@ import {
   bancoDoLancamento,
   acaoDaRecusa,
   acaoDoEstorno,
+  acaoDoCancelamento,
   botoesDaDespesa,
   contasParaPagar,
   dataPorExtensoCurta,
@@ -145,11 +146,15 @@ describe("recusar despesa", () => {
     assert.equal(TEXTOS_DO_CANCELAMENTO.titulo, "Cancelar esta despesa?");
   });
 
-  it("só a despesa por aprovar pede o motivo: recusar leva o motivo; cancelar a aprovada não leva nada", () => {
+  it("a recusa e o cancelamento de conta de pedido exigem motivo, a avulsa aprovada mantém o cancelamento simples", () => {
     assert.equal(pedeMotivoNoBotaoVermelho("aberta"), true);
     assert.equal(pedeMotivoNoBotaoVermelho("aprovada"), false);
     assert.deepEqual(acaoDaRecusa("Valor acima do orçado"), { acao: "recusar", motivo: "Valor acima do orçado" });
     assert.deepEqual(ACAO_DO_CANCELAMENTO, { acao: "cancelar" });
+    assert.deepEqual(acaoDoCancelamento(false, ""), ACAO_DO_CANCELAMENTO);
+    assert.equal(acaoDoCancelamento(true, "  "), null);
+    assert.equal(acaoDoCancelamento(true, "x".repeat(501)), null);
+    assert.deepEqual(acaoDoCancelamento(true, "  Sem dívida  "), { acao: "cancelar", motivo: "Sem dívida" });
     // O botão Recusar só vale com a ação `recusar` na despesa por aprovar (o `cancelar` sozinho não basta), e Cancelar despesa com o `cancelar` na aprovada.
     assert.equal(botoesDaDespesa(despesa({ acoesPermitidas: ["aprovar", "cancelar"] }), true).recusar, null);
     assert.deepEqual(botoesDaDespesa(despesa({ etapa: "aprovada", acoesPermitidas: ["cancelar", "recusar"] }), true).recusar, { rotulo: "Cancelar despesa" });

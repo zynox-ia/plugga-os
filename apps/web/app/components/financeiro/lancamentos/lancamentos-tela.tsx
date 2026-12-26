@@ -14,6 +14,7 @@ import {
   comOrdem,
   fraseDosTotais,
   hrefDaTela,
+  pagavelNoLote,
   ROTULO_DO_STATUS,
   semFiltros,
   temFiltroNaTela,
@@ -151,7 +152,7 @@ export function LancamentosTela({ hoje, filtros, lista, quadro, resumo, alcance,
   }
 
   function aplicar(acao: AcaoDoLote, destino: string) {
-    if (acao === "pagar") { setPagando({ itens: marcados.filter((l) => l.tipo === "saida" && l.etapa === "aprovada" && !l.cancelado), dia: destino === "ontem" ? "ontem" : "hoje" }); return; }
+    if (acao === "pagar") { setPagando({ itens: marcados.filter(pagavelNoLote), dia: destino === "ontem" ? "ontem" : "hoje" }); return; }
     if (acao === "aprovar") { setAprovando(marcados.filter((l) => l.tipo === "saida" && l.etapa === "aberta" && !l.cancelado)); return; }
     if (acao === "comprovantes") { void baixarComprovantes(); return; }
     const pessoa = opcoes?.responsaveis?.find((p) => p.id === destino);

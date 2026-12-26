@@ -112,16 +112,12 @@ export function botoesDaDespesa(l: Pick<Lancamento, "etapa" | "cancelado" | "aco
   };
 }
 
-/**
- * O pop-up do botão vermelho da despesa: na ainda não aprovada é "Recusar", com o motivo obrigatório (02H); na já aprovada é "Cancelar", SEM motivo
- * (a recusa e o estorno têm motivo obrigatório).
- */
+/** A recusa da despesa aberta usa a lista de motivos. A despesa aprovada usa a janela de cancelamento. */
 export const pedeMotivoNoBotaoVermelho = (etapa: EtapaDeLancamento): boolean => etapa === "aberta";
 
 export const TEXTOS_DA_RECUSA = { titulo: "Recusar esta despesa?", acao: "Recusar", acaoEmCurso: "Recusando…" } as const;
 export const TEXTOS_DO_CANCELAMENTO = { titulo: "Cancelar esta despesa?", acao: "Cancelar despesa", acaoEmCurso: "Cancelando…" } as const;
 
-/** A recusa leva o motivo (o servidor o exige); o cancelamento não leva nada: a API grava o texto padrão. */
 export const acaoDaRecusa = (motivo: string): Extract<AcaoDoLancamento, { acao: "recusar" }> => ({ acao: "recusar", motivo });
 export function acaoDoEstorno(pagamentoVisto: string, texto: string): {
   corpo?: Extract<AcaoDoLancamento, { acao: "estornar_pagamento" }>;
@@ -134,6 +130,12 @@ export function acaoDoEstorno(pagamentoVisto: string, texto: string): {
 }
 
 export const ACAO_DO_CANCELAMENTO: Extract<AcaoDoLancamento, { acao: "cancelar" }> = { acao: "cancelar" };
+
+export function acaoDoCancelamento(dePedido: boolean, texto: string): typeof ACAO_DO_CANCELAMENTO | null {
+  if (!dePedido) return ACAO_DO_CANCELAMENTO;
+  const motivo = texto.trim();
+  return motivo && motivo.length <= 500 ? { acao: "cancelar", motivo } : null;
+}
 
 /** O motivo escrito no campo: sem espaços repetidos nem nas pontas; até 500 caracteres (o limite da API). */
 export function motivoDaRecusa(texto: string): { motivo?: string; erro?: string } {
