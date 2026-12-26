@@ -1,23 +1,38 @@
-import { entregaCompleta, limparRecebimentos } from "./pagamento-do-pedido.js";
-import { Prisma } from "@prisma/client";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-import { acaoDoPedidoSchema, criarPedidoDeCompraSchema, editarPedidoDeCompraSchema } from "@plugga/shared";
+import type { ExecutionContext } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import { ThrottlerGuard } from "@nestjs/throttler";
+import { acaoDoPedidoSchema, criarPedidoDeCompraSchema, definicaoDoRelatorioSchema, editarPedidoDeCompraSchema, listarLancamentosQuerySchema } from "@plugga/shared";
+import { Prisma } from "@prisma/client";
+import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AuditAppender } from "../src/audit/audit-appender.js";
-import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
+import { FiltroGlobalDeExcecoes } from "../src/common/errors/filtro-global.js";
 import { situacaoFinanceira } from "../src/compras/pagamento-da-compra.js";
 import { PrismaComprasRepository } from "../src/compras/prisma-compras.repository.js";
+import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
+import { ContextoBancoInterceptor } from "../src/core/auth/contexto-banco.interceptor.js";
+import { OriginCheckGuard } from "../src/core/auth/origin-check.guard.js";
+import { SessionAuthGuard } from "../src/core/auth/session-auth.guard.js";
 import { MovimentosDeEstoque } from "../src/estoque/movimentos-de-estoque.js";
+import { CentroDeCustoService } from "../src/financeiro/centro-de-custo.service.js";
+import { FinanceiroController } from "../src/financeiro/financeiro.controller.js";
 import { papelNoFinanceiro } from "../src/financeiro/financeiro.rules.js";
-import { PrismaContaDaCompraRepository } from "../src/financeiro/prisma-conta-da-compra.repository.js";
+import { FinanceiroService } from "../src/financeiro/financeiro.service.js";
 import { PrismaCadastrosDoFinanceiroRepository } from "../src/financeiro/prisma-cadastros-do-financeiro.repository.js";
+import { PrismaCentroDeCustoRepository } from "../src/financeiro/prisma-centro-de-custo.repository.js";
+import { PrismaContaDaCompraRepository } from "../src/financeiro/prisma-conta-da-compra.repository.js";
 import { PrismaFinanceiroRepository } from "../src/financeiro/prisma-financeiro.repository.js";
+import { PrismaRelatoriosRepository } from "../src/financeiro/prisma-relatorios.repository.js";
+import { RelatoriosService } from "../src/financeiro/relatorios.service.js";
 import { contextoBanco } from "../src/prisma/contexto-banco.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
+
+import { entregaCompleta, limparRecebimentos } from "./pagamento-do-pedido.js";
 
 /**
  * W3 (PLU-341), fatia (a), contra o Postgres: a aprovação do pedido de compra cria a
@@ -40,7 +55,7 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
   const financeiro = new PrismaFinanceiroRepository(prisma, auditoria);
   const papel = papelNoFinanceiro({ plataforma: "admin", departamentos: [] });
   const marca = `w3-${randomUUID().slice(0, 8)}`;
-  const sessoes = { admin: randomBytes(32).toString("hex"), comprador: randomBytes(32).toString("hex"), outro: randomBytes(32).toString("hex"), soCentro: randomBytes(32).toString("hex"), contasAPagar: randomBytes(32).toString("hex") };
+  const sessoes = { gerente: randomBytes(32).toString("hex"), admin: randomBytes(32).toString("hex"), comprador: randomBytes(32).toString("hex"), outro: randomBytes(32).toString("hex"), soCentro: randomBytes(32).toString("hex"), contasAPagar: randomBytes(32).toString("hex") };
   const pessoas = {} as Record<keyof typeof sessoes, AuthPrincipal>;
   let fornecedorId: string;
   const como = <T>(quem: keyof typeof sessoes, fazer: () => Promise<T>) => contextoBanco.run({ sessionHash: sessoes[quem], agentHash: undefined }, fazer);
@@ -86,9 +101,12 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
       if (quem === "outro") await prisma.userDepartamento.create({ data: { userId: pessoa.id, departamento: "suprimentos", nivel: "membro", telas: ["suprimentos.estoque"] } });
       // Quem tem só o Centro de custo lê o custo dos projetos, não as contas a pagar; quem tem Contas a pagar lê as contas.
       if (quem === "soCentro") await prisma.userDepartamento.create({ data: { userId: pessoa.id, departamento: "financeiro", nivel: "membro", telas: ["financeiro.centro-de-custo"] } });
-      if (quem === "contasAPagar") await prisma.userDepartamento.create({ data: { userId: pessoa.id, departamento: "financeiro", nivel: "membro", telas: ["financeiro.pagar"] } });
+      if (quem === "gerente" || quem === "contasAPagar") await prisma.userDepartamento.create({ data: { userId: pessoa.id, departamento: "financeiro", nivel: quem === "gerente" ? "gerente" : "membro", telas: ["financeiro.pagar"] } });
       await prisma.session.create({ data: { userId: pessoa.id, tokenHash: sessoes[quem], expiresAt: new Date(Date.now() + 3_600_000), absoluteExpiresAt: new Date(Date.now() + 7_200_000) } });
       pessoas[quem] = { id: pessoa.id, kind: "user", acesso: { plataforma: quem === "admin" ? "admin" : null, departamentos: [] } } as AuthPrincipal;
+    }
+    for (const quem of ["gerente", "contasAPagar"] as const) {
+      pessoas[quem] = { ...pessoas[quem], acesso: { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: quem === "gerente" ? "gerente" : "membro", telas: ["financeiro.pagar"] }] } };
     }
     fornecedorId = (await prisma.fornecedor.create({ data: { nome: `${marca} fornecedor`, categoria: "servico" } })).id;
     contaCorrenteId = (await prisma.contaCorrente.create({ data: { companyId: "plugga", nome: `${marca} conta` } })).id;
@@ -120,8 +138,8 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
     await prisma.$disconnect();
   }, PRAZO_MS);
 
-  async function prepararPagamento() {
-    const id = await aprovado("admin", true);
+  async function prepararPagamento(obraId?: string) {
+    const id = await aprovado("admin", true, obraId);
     const conta = await prisma.lancamento.update({ where: { pedidoDeCompraId: id }, data: { forma: "boleto", contaCorrenteId } });
     const arquivo = () => ({ chave: `${marca}/${randomUUID()}`, nome: "pix.pdf", tamanho: 10, tipo: "application/pdf" });
     await como("admin", () => financeiro.registrarAnexo(conta.id, "comprovante", arquivo(), pessoas.admin, papel, AGORA));
@@ -359,6 +377,200 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
   const estornar = (id: string) => como("admin", async () => {
     const { pagamentoVisto } = await financeiro.obter(id, papel, AGORA);
     return financeiro.executarAcao(id, { acao: "estornar_pagamento", pagamentoVisto: pagamentoVisto!, motivo: "Banco incorreto" }, pessoas.admin, papel, AGORA);
+  });
+
+  describe("cancelamento no Financeiro após estorno", () => {
+    const motivo = "Fornecedor dispensou o saldo";
+    const noFinanceiro = <T>(fazer: () => Promise<T>, quem: "gerente" | "contasAPagar" = "gerente") =>
+      como(quem, () => prisma.comContexto(async (tx) => {
+        await tx.$executeRawUnsafe("SET LOCAL ROLE plugga_runtime");
+        return fazer();
+      }));
+    const gerencia = () => papelNoFinanceiro(pessoas.gerente.acesso);
+    const ficha = (id: string) => noFinanceiro(() => financeiro.obter(id, gerencia(), AGORA));
+    const cancelarConta = (id: string, texto = motivo, quem: "gerente" | "contasAPagar" = "gerente") =>
+      noFinanceiro(() => financeiro.executarAcao(id, { acao: "cancelar", motivo: texto }, pessoas[quem], papelNoFinanceiro(pessoas[quem].acesso), AGORA), quem);
+    const entregar = async (p: Awaited<ReturnType<typeof prepararPagamento>>, quantidade: string) => {
+      const dados = await entregaCompleta(prisma, p.id);
+      dados.linhas[0]!.quantidade = quantidade;
+      await p.agir({ ...dados, acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "110.00" });
+    };
+
+    it("não deduz estorno da etapa aprovada de uma compra antiga concluída", async () => {
+      const p = await prepararPagamento();
+      await prisma.pedidoDeCompra.update({ where: { id: p.id }, data: { etapa: "concluido" } });
+      expect((await ficha(p.conta.id)).acoesPermitidas).not.toContain("cancelar");
+      await expect(cancelarConta(p.conta.id)).rejects.toThrow(/estornar/);
+    }, PRAZO_MS);
+
+    it("retira a dívida uma vez da lista, do relatório e do projeto", async () => {
+      const centro = new CentroDeCustoService(new PrismaCentroDeCustoRepository(prisma), () => AGORA);
+      const motor = new RelatoriosService(new PrismaRelatoriosRepository(prisma), () => AGORA);
+      const p = await prepararPagamento(obras.b);
+      await p.pagar();
+      await entregar(p, "10");
+      await estornar(p.conta.id);
+      const vencimento = p.conta.vencimento.toISOString().slice(0, 10);
+      const def = definicaoDoRelatorioSchema.parse({ modelo: "fornecedor", filtros: { projeto: [obras.b], base: "vencimento" }, periodo: { de: vencimento, ate: vencimento } });
+      const valores = () => como("admin", async () => {
+        const lista = await financeiro.listar(listarLancamentosQuerySchema.parse({ situacao: "pagar", busca: marca }), papel, AGORA);
+        const relatorio = await motor.resultado(def);
+        const projeto = (await centro.obter(obras.b)).projeto;
+        return { naLista: lista.itens.filter((i) => i.id === p.conta.id).length, relatorio: relatorio.saidas?.total, projeto: projeto.resumo.comprometido, aPagar: projeto.resumo.aPagar };
+      });
+      expect(await valores()).toEqual({ naLista: 1, relatorio: "110.00", projeto: "110.00", aPagar: "110.00" });
+      await cancelarConta(p.conta.id);
+      await expect(cancelarConta(p.conta.id)).rejects.toThrow(/cancelado/);
+      expect(await valores()).toEqual({ naLista: 0, relatorio: "0.00", projeto: "0.00", aPagar: "0.00" });
+      expect(await prisma.eventLog.count({ where: { entityId: p.conta.id, eventName: "financeiro.lancamento.cancelado" } })).toBe(1);
+    }, PRAZO_MS);
+
+    it("permite pagar de novo o pedido cancelado com entrega e preserva a decisão em Compras", async () => {
+      const p = await prepararPagamento();
+      await p.pagar();
+      await entregar(p, "4");
+      await cancelar(p.id, "comprador", true);
+      await estornar(p.conta.id);
+      const l = await ficha(p.conta.id);
+      expect(l.pagamentoBloqueado).toBeUndefined();
+      await noFinanceiro(() => financeiro.registrarAnexo(l.id, "comprovante", { chave: randomUUID(), nome: "novo.pdf", tamanho: 10, tipo: "application/pdf" }, pessoas.gerente, gerencia(), AGORA));
+      await noFinanceiro(() => financeiro.executarAcao(l.id, { acao: "registrar_pagamento", forma: "pix", contaCorrenteId, pagoEm: p.dados.pagoEm }, pessoas.gerente, gerencia(), AGORA));
+      expect((await ficha(l.id)).etapa).toBe("paga");
+      expect((await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id: p.id } })).canceladoEm).not.toBeNull();
+    }, PRAZO_MS);
+
+    it("preserva entrada, custo médio, saldo, entregas, notas e reservas", async () => {
+      const p = await prepararPagamento();
+      await p.pagar();
+      const item = await prisma.itemDeEstoque.create({ data: { companyId: "plugga", codigo: randomUUID().slice(0, 8).toUpperCase(), nome: marca + randomUUID(), categoria: "outros", unidade: "un" } });
+      await prisma.itemDePedido.updateMany({ where: { pedidoId: p.id }, data: { itemDeEstoqueId: item.id, unidade: "un" } });
+      const dados = await entregaCompleta(prisma, p.id);
+      const linha = dados.linhas[0]!;
+      linha.quantidade = "4";
+      await p.agir({ ...dados, acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "44.00",
+        entradaNoEstoque: [{ ...linha, custoUnitario: "11.00" }] });
+      const estoque = async () => ({
+        item: await prisma.itemDeEstoque.findUniqueOrThrow({ where: { id: item.id } }),
+        movimentos: await prisma.movimentacaoDeEstoque.findMany({ where: { pedidoId: p.id } }),
+        pedido: await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id: p.id }, include: { recebimentos: { include: { linhas: true } }, notas: true, reservasDeEstoque: true } }),
+      });
+      const antes = await estoque();
+      expect(antes.movimentos).toHaveLength(1);
+      await estornar(p.conta.id);
+      await cancelarConta(p.conta.id);
+      expect(await estoque()).toEqual(antes);
+    }, PRAZO_MS);
+
+    it.each([false, true])("cancelar × pagar com estorno antigo, pagamento primeiro = %s", async (primeiro) => {
+      const p = await prepararPagamento();
+      await p.pagar();
+      await entregar(p, "4");
+      const pagamentoVisto = (await ficha(p.conta.id)).pagamentoVisto!;
+      await estornar(p.conta.id);
+      await como("admin", () => financeiro.registrarAnexo(p.conta.id, "comprovante", { chave: randomUUID(), nome: "novo.pdf", tamanho: 10, tipo: "application/pdf" }, pessoas.admin, papel, AGORA));
+      const desistir = () => como("admin", () => financeiro.executarAcao(p.conta.id, { acao: "cancelar", motivo }, pessoas.admin, papel, AGORA));
+      const antigo = () => como("admin", () => financeiro.executarAcao(p.conta.id, { acao: "estornar_pagamento", motivo, pagamentoVisto }, pessoas.admin, papel, AGORA));
+      const outros = async () => {
+        const rs = await Promise.allSettled([primeiro ? desistir() : p.individual(), antigo()]);
+        expect(rs).toMatchObject([{ status: "rejected", reason: { codigo: "CONFLITO_ESTADO" } }, { status: "rejected", reason: { codigo: "CONFLITO_ESTADO" } }]);
+      };
+      expect((await disputar(primeiro ? p.individual : desistir, outros)).status).toBe("fulfilled");
+      expect(await ficha(p.conta.id)).toMatchObject({ etapa: primeiro ? "paga" : "aprovada", cancelado: !primeiro });
+      expect(await prisma.historicoDeLancamento.count({ where: { lancamentoId: p.conta.id, tipo: "pagamento_estornado" } })).toBe(1);
+    }, PRAZO_MS);
+
+    it("HTTP estorna e cancela a conta de pedido cancelado sem entrega, com motivo", async () => {
+      const p = await prepararPagamento();
+      await p.pagar();
+      await cancelar(p.id, "comprador", true);
+      const servico = new FinanceiroService(financeiro, () => AGORA, {} as never, {} as never);
+      const modulo = await Test.createTestingModule({
+        controllers: [FinanceiroController], providers: [{ provide: FinanceiroService, useValue: servico }],
+      }).overrideGuard(SessionAuthGuard).useValue({ canActivate(ctx: ExecutionContext) {
+        Object.assign(ctx.switchToHttp().getRequest(), { authPrincipal: pessoas.gerente, databaseSessionHash: sessoes.gerente });
+        return true;
+      } }).overrideGuard(ThrottlerGuard).useValue({ canActivate: () => true })
+        .overrideGuard(OriginCheckGuard).useValue({ canActivate: () => true }).compile();
+      const app = modulo.createNestApplication();
+      app.useGlobalInterceptors(new ContextoBancoInterceptor());
+      app.useGlobalFilters(new FiltroGlobalDeExcecoes());
+      await app.init();
+      try {
+        const agir = (corpo: object) => request(app.getHttpServer()).post(`/financeiro/lancamentos/${p.conta.id}/acoes`).send(corpo);
+        const pagamentoVisto = (await ficha(p.conta.id)).pagamentoVisto;
+        const aberta = await agir({ acao: "estornar_pagamento", pagamentoVisto, motivo: "Erro no banco" }).expect(200);
+        expect(aberta.body.acoesPermitidas).toContain("cancelar");
+        expect(aberta.body.acoesPermitidas).not.toContain("registrar_pagamento");
+        await agir({ acao: "cancelar" }).expect(400);
+        await agir({ acao: "cancelar", motivo: "   " }).expect(400);
+        const fim = await agir({ acao: "cancelar", motivo: `  ${motivo}  ` }).expect(200);
+        expect(fim.body.cancelado).toBe(true);
+        expect(fim.body.linhaDoTempo).toEqual(expect.arrayContaining([
+          expect.objectContaining({ tipo: "pago", por: expect.objectContaining({ id: pessoas.admin.id }) }), expect.objectContaining({ tipo: "pagamento_estornado", texto: "Erro no banco" }),
+          expect.objectContaining({ tipo: "cancelado", texto: motivo }),
+        ]));
+        await agir({ acao: "estornar_pagamento", pagamentoVisto, motivo }).expect(409);
+      } finally { await app.close(); }
+    }, PRAZO_MS);
+
+    it.each([false, true])("pedido sem entrega, cancelamento de Compras primeiro = %s", async (primeiro) => {
+      const p = await prepararPagamento();
+      await p.pagar();
+      const reabrir = () => estornar(p.conta.id);
+      const desistir = () => cancelar(p.id, "admin", true);
+      const r = primeiro ? await disputar(desistir, reabrir) : await disputar(reabrir, desistir);
+      expect(r.status).toBe("fulfilled");
+      const l = await ficha(p.conta.id);
+      expect(l.cancelado).toBe(!primeiro);
+      if (primeiro) {
+        expect(l.acoesPermitidas).not.toContain("registrar_pagamento");
+        await expect(p.individual()).rejects.toThrow(/cancele a conta/i);
+        expect((await p.lote()).resultados).toEqual([expect.objectContaining({ ok: false, erro: expect.stringMatching(/cancele a conta/i) })]);
+        const lista = await noFinanceiro(() => financeiro.listar(listarLancamentosQuerySchema.parse({ situacao: "pagar", busca: marca }), gerencia(), AGORA));
+        expect(lista.itens.find((i) => i.id === l.id)?.pagamentoBloqueado).toBe(true);
+        // Mesmo com os campos e o anexo completos, a ação vinda de uma tela velha não paga.
+        await prisma.lancamento.update({ where: { id: l.id }, data: { forma: "pix", contaCorrenteId } });
+        await como("admin", () => financeiro.registrarAnexo(l.id, "comprovante", { chave: randomUUID(), nome: "novo.pdf", tamanho: 10, tipo: "application/pdf" }, pessoas.admin, papel, AGORA));
+        const lote = await noFinanceiro(() => financeiro.executarLote({ acao: "registrar_pagamento", ids: [l.id], pagoEm: p.dados.pagoEm }, pessoas.gerente, gerencia(), AGORA));
+        expect(lote.resultados).toEqual([expect.objectContaining({ ok: false, erro: expect.stringMatching(/cancele a conta/i) })]);
+        await cancelarConta(p.conta.id);
+      }
+      expect((await ficha(p.conta.id)).cancelado).toBe(true);
+      expect(await prisma.eventLog.count({ where: { entityId: p.conta.id, eventName: "financeiro.lancamento.cancelado" } })).toBe(1);
+    }, PRAZO_MS);
+
+    it.each(["sem entrega", "parcial", "parcial cancelado", "concluido"])("regra com acesso exclusivo a pagar e pedido %s", async (caso) => {
+      const p = await prepararPagamento();
+      await p.pagar();
+      if (caso !== "sem entrega") await entregar(p, caso === "concluido" ? "10" : "4");
+      if (caso === "parcial cancelado") await cancelar(p.id, "comprador", true);
+      await estornar(p.conta.id);
+      const l = await ficha(p.conta.id);
+      expect(l.acoesPermitidas).toContain("registrar_pagamento");
+      if (caso === "sem entrega") {
+        expect(l.acoesPermitidas).not.toContain("cancelar");
+        await expect(cancelarConta(l.id)).rejects.toThrow(/Compras/);
+        return;
+      }
+      expect(l.acoesPermitidas).toContain("cancelar");
+      const membro = await noFinanceiro(() => financeiro.obter(l.id, papelNoFinanceiro(pessoas.contasAPagar.acesso), AGORA), "contasAPagar");
+      expect(membro.acoesPermitidas).not.toContain("cancelar");
+      await expect(cancelarConta(l.id, "  ")).rejects.toMatchObject({ codigo: "REQUISICAO_INVALIDA" });
+      await expect(cancelarConta(l.id, motivo, "contasAPagar")).rejects.toMatchObject({ codigo: "ACESSO_NEGADO" });
+      const pedido = () => prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id: p.id }, include: { recebimentos: { include: { linhas: true } }, notas: true, reservasDeEstoque: true } });
+      const antes = await pedido();
+      await cancelarConta(l.id);
+      expect(await pedido()).toEqual(antes);
+      expect((await ficha(l.id)).marcos.cancelado?.motivo).toBe(motivo);
+      await expect(p.individual()).rejects.toThrow(/cancelado/);
+      if (caso === "parcial") {
+        expect(await quitada(p.id, "comprador")).toBe(false);
+        await expect(entregar(p, "6")).rejects.toThrow(/pendente/);
+        await cancelar(p.id, "comprador", true);
+        expect((await pedido()).canceladoEm).not.toBeNull();
+        expect((await pedido()).recebimentos).toEqual(antes.recebimentos);
+      }
+    }, PRAZO_MS);
   });
 
   it.each(["retirada", "concluido"])("estorno em %s mantém o pedido e o novo pagamento libera a retirada", async (etapa) => {
