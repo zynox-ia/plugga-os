@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import type { ItemDeEstoqueNaLista } from "@plugga/shared";
 
-import { corpoDoPedidoDeReposicao, ordenarItens, pedidosDeReposicao, valorEstimado, ORDEM_DO_ESTOQUE, paraRepor, prateleira, quandoMoveu, resumoDoEstoque, textoDoMinimo } from "../app/lib/estoque-tela.ts";
+import { corpoDoPedidoDeReposicao, juntarHistorico, ordenarItens, pedidosDeReposicao, valorEstimado, ORDEM_DO_ESTOQUE, paraRepor, prateleira, quandoMoveu, resumoDoEstoque, textoDoMinimo } from "../app/lib/estoque-tela.ts";
 
 const item = (nome: string, disponivel: number, minimo: number, extra: Partial<ItemDeEstoqueNaLista> = {}): ItemDeEstoqueNaLista => ({
   id: nome, empresa: "waze", codigo: nome, nome, categoria: "kit_solar", unidade: "un", estoqueMinimo: String(minimo), ativo: true, ultimaMovimentacaoEm: null,
@@ -59,5 +59,11 @@ describe("estoque: pedir compra", () => {
     assert.equal(valorEstimado([{ item: item("Cabo", 30, 100), numero: 70 }]), 700);
     const semCusto = item("Novo", 0, 5);
     assert.equal(valorEstimado([{ item: { ...semCusto, saldo: { ...semCusto.saldo, custoMedio: null } }, numero: 5 }]), null);
+  });
+});
+
+describe("estoque: histórico do item", () => {
+  it("junta a página mais antiga sem repetir o dia da emenda", () => {
+    assert.deepEqual(juntarHistorico([{ id: "c" }, { id: "b" }], [{ id: "b" }, { id: "a" }]).map((m) => m.id), ["c", "b", "a"]);
   });
 });

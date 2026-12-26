@@ -113,3 +113,11 @@ export function corpoDoPedidoDeReposicao(pedido: PedidoDaReposicao, extras: { pr
     responsavelId: extras.responsavelId,
   };
 }
+
+// ---------------------------------------------------------------- detalhes do item (Figma 03G)
+
+/** Junta a página seguinte do histórico, sem repetir o dia da emenda. */
+export function juntarHistorico<M extends { id: string }>(atuais: readonly M[], novas: readonly M[]): M[] {
+  const vistas = new Set(atuais.map((m) => m.id));
+  return [...atuais, ...novas.filter((m) => !vistas.has(m.id))];
+}

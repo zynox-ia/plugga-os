@@ -72,7 +72,7 @@ test("item novo recebe entrada, é reservado por um pedido e baixado no recebime
   expect(itemId).toBeTruthy();
 
   // 2. Entrada pela ficha, com quantidade digitada em pt-BR.
-  await ficha(page).getByRole("button", { name: "Registrar entrada" }).click();
+  await ficha(page).getByRole("button", { name: "Movimentar", exact: true }).click();
   const mov = page.getByRole("dialog", { name: "Registrar movimentação" });
   await expect(mov.getByRole("combobox", { name: /Item/ })).toContainText(nome);
   await mov.getByLabel(/Quantidade/).fill("1.050");
@@ -81,7 +81,6 @@ test("item novo recebe entrada, é reservado por um pedido e baixado no recebime
   await mov.getByLabel(/Quantidade/).fill("50");
   await mov.getByRole("button", { name: "Registrar", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: `Entrada registrada: ${nome}.` })).toBeVisible();
-  await expect(ficha(page).getByText("Disponível para novos pedidos")).toBeVisible();
   await expect(ficha(page).locator("strong", { hasText: /^50 un$/ }).first()).toBeVisible();
 
   // 3. Pedido de compra com o item vinculado ao estoque (Novo pedido), atendido pelo estoque: reserva 12.
@@ -96,8 +95,11 @@ test("item novo recebe entrada, é reservado por um pedido e baixado no recebime
   await expect(ficha(page).getByRole("heading", { name: nome })).toBeVisible(DEPOIS_DA_ACAO);
   const reservas = ficha(page).getByRole("region", { name: "Reservas" });
   await expect(reservas.getByText("12 un")).toBeVisible();
-  await expect(ficha(page).getByRole("group", { name: "Saldo do item" })).toContainText("12 un");
+  await expect(ficha(page).getByRole("region", { name: "Saldo do item" })).toContainText("12 un");
   await expect(ficha(page).locator("strong", { hasText: /^38 un$/ }).first()).toBeVisible();
+
+  // Os detalhes trazem o histórico: a movimentação aparece com o ícone do tipo nomeado.
+  await expect(ficha(page).getByRole("region", { name: "Movimentações" }).getByRole("img", { name: "Reserva" })).toBeVisible();
 
   // 4. Recebimento: a reserva vira saída.
   await reservas.getByRole("link", { name: "Abrir pedido" }).click();
@@ -117,7 +119,7 @@ test("item novo recebe entrada, é reservado por um pedido e baixado no recebime
   const detalhe = page.getByRole("dialog", { name: new RegExp(`^Saída · ${nome.replace(/[()]/g, "\\$&")}`) });
   await expect(detalhe.getByText("Movimentação registrada não se edita")).toBeVisible();
   await detalhe.getByRole("button", { name: "Ver item" }).click();
-  await expect(ficha(page).getByRole("group", { name: "Saldo do item" })).toContainText("38 un");
+  await expect(ficha(page).getByRole("region", { name: "Saldo do item" })).toContainText("38 un");
   await expect(ficha(page).getByText(/Nenhuma reserva/)).toBeVisible();
 });
 
@@ -204,8 +206,8 @@ test("aquisição de item vinculado dá entrada no estoque no recebimento", asyn
   await expect(pedidoAberto(page).getByText("Recebimento confirmado: aquisição concluída.")).toBeVisible(DEPOIS_DA_ACAO);
 
   await page.goto(`/suprimentos/estoque?item=${itemId}`);
-  await expect(ficha(page).getByRole("group", { name: "Saldo do item" })).toContainText("5 un");
-  await expect(ficha(page).getByRole("group", { name: "Saldo do item" })).toContainText("R$ 190,00 pelo custo médio");
+  await expect(ficha(page).getByRole("region", { name: "Saldo do item" })).toContainText("5 un");
+  await expect(ficha(page).getByRole("region", { name: "Saldo do item" })).toContainText("R$ 190");
 });
 
 test("itens selecionados viram um pedido por empresa", async ({ page, baseURL }) => {
@@ -234,4 +236,27 @@ test("itens selecionados viram um pedido por empresa", async ({ page, baseURL })
   await pedir.getByRole("button", { name: "Criar 2 pedidos" }).click();
   await expect(page.getByRole("status").filter({ hasText: /^Pedidos criados: PC-\d+, PC-\d+\.$/ })).toBeVisible(DEPOIS_DA_ACAO);
   await expect(barra).toBeHidden();
+});
+
+test("detalhes do item: \"Ver todas\" alcança o histórico com mais de 30 dias", async ({ page, baseURL }) => {
+  await bloquearTerceiros(page);
+  const origem = { origin: new URL(baseURL!).origin };
+  const sufixo = Date.now().toString(36).toUpperCase();
+  const nome = `Abraçadeira ${marcaDaExecucao()} ${sufixo} (sintético)`;
+  const item = await page.request.post("/api/suprimentos/estoque/itens", { headers: origem, data: { empresa: "waze", codigo: `E2E-${sufixo}`, nome, categoria: "material_eletrico", unidade: "un", estoqueMinimo: "0" } });
+  expect(item.status(), await item.text()).toBe(201);
+  const { id: itemId } = (await item.json()) as { id: string };
+  // Uma entrada de 60 dias atrás e mais cinco de hoje: a antiga fica fora das cinco da janela.
+  const dia = (atras: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Manaus" }).format(new Date(Date.now() - atras * 86_400_000));
+  for (const [data, quantidade] of [[dia(60), "7"], ...Array.from({ length: 5 }, () => [dia(0), "1"])]) {
+    const r = await page.request.post("/api/suprimentos/estoque/movimentacoes", { headers: origem, data: { tipo: "entrada", itemId, quantidade, custoUnitario: "2.00", data, origem: { tipo: "outra" } } });
+    expect(r.status(), await r.text()).toBe(201);
+  }
+
+  await page.goto(`/suprimentos/estoque?item=${itemId}`);
+  const movimentacoes = ficha(page).getByRole("region", { name: "Movimentações" });
+  await expect(movimentacoes.getByRole("listitem")).toHaveCount(5);
+  await movimentacoes.getByRole("button", { name: "Ver todas" }).click();
+  await expect(movimentacoes.getByRole("listitem")).toHaveCount(6);
+  await expect(movimentacoes.getByRole("listitem").last()).toContainText("+7 un");
 });
