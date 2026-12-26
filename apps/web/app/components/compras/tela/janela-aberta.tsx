@@ -10,8 +10,10 @@ import { CampoDeSelecao, estilosDoModal as m, ModalPadrao } from "../../clientes
 import { FecharModal } from "../../modal";
 import { LinhaDoTempoDoPedido } from "../linha-do-tempo-do-pedido";
 import { caminhoDoPedido } from "./acoes";
+import type { JanelaDoPedido as PropsDaJanela } from "./base-das-janelas";
 import { JanelaDoPedido } from "./janela-do-pedido";
-import { JanelaAnalise, JanelaAprovar, JanelaCotacao, JanelaPagamento, JanelaRetirada, PopupCancelar, PopupDevolver, type JanelaDoPedido as PropsDaJanela } from "./janelas-da-etapa";
+import { JanelaRetirada } from "./janela-retirada";
+import { JanelaAnalise, JanelaAprovar, JanelaCotacao, JanelaPagamento, PopupCancelar, PopupDevolver } from "./janelas-da-etapa";
 import { ICONE } from "./pecas";
 
 export type TipoDeJanela =
