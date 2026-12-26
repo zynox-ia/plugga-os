@@ -1,8 +1,9 @@
-import { EstadoDaApi } from "../../components/estado-da-api";
-import { ComprasView } from "../../components/compras/compras-view";
-import { fetchOpcoesDeCompra, fetchPedidoDeCompra, fetchPedidosDeCompra, fetchQuadroDeCompras } from "../../lib/api";
+import { alcancaDepartamento, alcancaTela } from "@plugga/shared";
 import { redirect } from "next/navigation";
 
+import { EstadoDaApi } from "../../components/estado-da-api";
+import { TelaDeCompras } from "../../components/compras/tela/tela";
+import { fetchOpcoesDeCompra, fetchPedidoDeCompra, fetchPedidosDeCompra, fetchQuadroDeCompras } from "../../lib/api";
 import { consultaDaApi, hojeEmManaus, hrefDeCompras, lerFiltrosDeCompras, temFiltroSoDaLista } from "../../lib/compras";
 import { ehUuid } from "../../lib/estoque";
 import { exigirPagina } from "../../lib/exigir-pagina";
@@ -16,31 +17,34 @@ export default async function ComprasPage({ searchParams }: { searchParams: Prom
   // No quadro não há Responsável nem Período: um link antigo com eles vai para o endereço limpo.
   if (temFiltroSoDaLista(parametros)) redirect(hrefDeCompras(filtros, parametros.pedido));
   const consulta = consultaDaApi(filtros, hojeEmManaus());
+  const naLista = filtros.visao === "lista";
+  const lista = (situacao?: "em_andamento" | "concluido") =>
+    naLista ? fetchPedidosDeCompra({ ...consulta, busca: filtros.busca, situacao }) : Promise.resolve(null);
 
-  const [quadro, lista, opcoes, ficha] = await Promise.all([
-    filtros.visao === "quadro" ? fetchQuadroDeCompras(consulta) : Promise.resolve(null),
-    filtros.visao === "lista"
-      ? fetchPedidosDeCompra({ ...consulta, busca: filtros.busca, situacao: filtros.situacao === "todos" ? undefined : filtros.situacao })
-      : filtros.cancelados
-        ? fetchPedidosDeCompra({ ...consulta, situacao: "cancelado" })
-        : Promise.resolve(null),
+  // As abas da lista (Em andamento, Atrasados, Concluídos e Todos) saem de três consultas; o quadro
+  // alimenta também o "Comprando agora" da lista.
+  const [quadro, emAndamento, concluidos, todos, opcoes, ficha] = await Promise.all([
+    fetchQuadroDeCompras(consulta),
+    lista("em_andamento"),
+    lista("concluido"),
+    lista(),
     fetchOpcoesDeCompra(),
     ehUuid(parametros.pedido) ? fetchPedidoDeCompra(parametros.pedido) : Promise.resolve(null),
   ]);
-  if (quadro && !quadro.ok) return <EstadoDaApi erro={quadro.erro} eyebrow="Compras" />;
-  if (lista && !lista.ok) return <EstadoDaApi erro={lista.erro} eyebrow="Compras" />;
+  if (!quadro.ok) return <EstadoDaApi erro={quadro.erro} eyebrow="Compras" />;
+  for (const resposta of [emAndamento, concluidos, todos]) if (resposta && !resposta.ok) return <EstadoDaApi erro={resposta.erro} eyebrow="Compras" />;
   if (!opcoes.ok) return <EstadoDaApi erro={opcoes.erro} eyebrow="Compras" />;
 
   return (
-    <ComprasView
+    <TelaDeCompras
       filtros={filtros}
-      colunas={quadro?.ok ? quadro.dados.colunas : []}
-      pedidos={lista?.ok ? lista.dados.itens : []}
-      total={lista?.ok ? lista.dados.total : 0}
+      colunas={quadro.dados.colunas}
+      listas={emAndamento?.ok && concluidos?.ok && todos?.ok ? { emAndamento: emAndamento.dados, concluidos: concluidos.dados, todos: todos.dados } : null}
       opcoes={opcoes.dados}
       ficha={ficha?.ok ? ficha.dados : null}
       falhaDaFicha={falhaDaFicha(parametros.pedido, ficha)}
       podeCriar={podeCriarPedido(sessao.acesso)}
+      podeCadastrarFornecedor={alcancaDepartamento(sessao.acesso, "suprimentos", "membro") && alcancaTela(sessao.acesso, "suprimentos.fornecedores")}
     />
   );
 }

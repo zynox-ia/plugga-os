@@ -84,7 +84,7 @@ export function MaterialDaOrdem({ ordem, podeAbrirCompras, acaoDePedir }: { orde
           <span className={styles.iconePedido} aria-hidden="true"><Package size={16} /></span>
           <span className={styles.textoPedido}>
             {podeAbrirCompras
-              ? <a href={hrefDeCompras({ visao: "quadro", cancelados: false, situacao: "em_andamento" }, p.id)}>{p.titulo}</a>
+              ? <a href={hrefDeCompras({ visao: "quadro", situacao: "em_andamento" }, p.id)}>{p.titulo}</a>
               : <strong>{p.titulo}</strong>}
             <small>{numeroDoPedido(p.numero)} · aberto em {dataEmManaus(p.createdAt)}</small>
           </span>

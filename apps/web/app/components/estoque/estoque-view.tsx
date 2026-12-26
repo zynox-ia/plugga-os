@@ -198,6 +198,6 @@ export function EstoqueView({ filtros, itens, todosOsItens, movimentacoes, ficha
       aoRegistrar={(m) => { setRegistrando(null); setAviso(`${m.tipo === "entrada" ? "Entrada registrada" : m.tipo === "saida" ? "Saída registrada" : "Ajuste registrado"}: ${m.item.nome}.`); router.refresh(); }} /> : null}
     {criando ? <ItemForm aoCancelar={() => setCriando(false)} aoSalvar={(item) => { setCriando(false); setAviso(`${item.nome} cadastrado no estoque da ${ROTULO_DA_EMPRESA[item.empresa]}.`); router.push(hrefDeEstoque(filtros, item.id), { scroll: false }); router.refresh(); }} /> : null}
     {editando && ficha ? <ItemForm item={ficha} aoCancelar={() => setEditando(false)} aoSalvar={() => { setEditando(false); setAviso("Item atualizado."); router.refresh(); }} /> : null}
-    {repondo && ficha ? <ReporItem item={ficha} aoCancelar={() => setRepondo(false)} aoAbrir={(p) => { setRepondo(false); router.push(hrefDeCompras({ visao: "quadro", cancelados: false, situacao: "em_andamento" }, p.pedidoId)); }} /> : null}
+    {repondo && ficha ? <ReporItem item={ficha} aoCancelar={() => setRepondo(false)} aoAbrir={(p) => { setRepondo(false); router.push(hrefDeCompras({ visao: "quadro", situacao: "em_andamento" }, p.pedidoId)); }} /> : null}
   </div>;
 }

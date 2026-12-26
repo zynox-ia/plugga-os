@@ -27,19 +27,21 @@ const ID = "f57988c2-7a0d-4572-88ed-cc84bd69af8c";
 
 describe("filtros de compras no endereço", () => {
   it("lê só valores conhecidos e cai no padrão", () => {
-    assert.deepEqual(lerFiltrosDeCompras({}), { visao: "quadro", busca: undefined, cancelados: false, situacao: "em_andamento" });
+    assert.deepEqual(lerFiltrosDeCompras({}), { visao: "quadro", busca: undefined, situacao: "em_andamento" });
     assert.deepEqual(
-      lerFiltrosDeCompras({ visao: "lista", empresa: "waze", responsavel: ID, destino: "obra", periodo: "mes", situacao: "cancelado", busca: " kit " }),
-      { visao: "lista", busca: "kit", empresa: "waze", responsavel: ID, destino: "obra", periodo: "mes", cancelados: false, situacao: "cancelado" },
+      lerFiltrosDeCompras({ visao: "lista", empresa: "waze", responsavel: ID, destino: "obra", periodo: "mes", situacao: "atrasado", busca: " kit " }),
+      { visao: "lista", busca: "kit", empresa: "waze", responsavel: ID, destino: "obra", periodo: "mes", situacao: "atrasado" },
     );
+    // Cancelados só aparecem na aba "Todos" (decisão de 26/12): o filtro antigo cai no padrão.
+    assert.equal(lerFiltrosDeCompras({ visao: "lista", situacao: "cancelado" }).situacao, "em_andamento");
     const lixo = lerFiltrosDeCompras({ empresa: "outra", responsavel: "abc", destino: "lua", periodo: "ano", situacao: "x", cancelados: "sim" });
-    assert.deepEqual(lixo, { visao: "quadro", busca: undefined, cancelados: false, situacao: "em_andamento" });
+    assert.deepEqual(lixo, { visao: "quadro", busca: undefined, situacao: "em_andamento" });
   });
 
   it("monta o link sem os padrões e com a ficha", () => {
-    assert.equal(hrefDeCompras({ visao: "quadro", cancelados: false, situacao: "em_andamento" }), "/suprimentos/compras");
-    assert.equal(hrefDeCompras({ visao: "quadro", empresa: "waze", cancelados: true }, ID), `/suprimentos/compras?empresa=waze&cancelados=1&pedido=${ID}`);
-    assert.equal(hrefDeCompras({ visao: "lista", situacao: "todos", cancelados: true }), "/suprimentos/compras?visao=lista&situacao=todos");
+    assert.equal(hrefDeCompras({ visao: "quadro", situacao: "em_andamento" }), "/suprimentos/compras");
+    assert.equal(hrefDeCompras({ visao: "quadro", empresa: "waze" }, ID), `/suprimentos/compras?empresa=waze&pedido=${ID}`);
+    assert.equal(hrefDeCompras({ visao: "lista", situacao: "todos" }), "/suprimentos/compras?visao=lista&situacao=todos");
   });
 });
 

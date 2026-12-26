@@ -45,7 +45,8 @@ export const ROTULO_DO_PERIODO: Record<PeriodoDeCompra, string> = {
   "mes-anterior": "Abertos no mês passado",
 };
 
-export const situacoesDaLista = ["em_andamento", "concluido", "cancelado", "todos"] as const;
+/** As abas da lista (Figma 01C). Cancelados aparecem só em "Todos". */
+export const situacoesDaLista = ["em_andamento", "atrasado", "concluido", "todos"] as const;
 export type SituacaoDaLista = (typeof situacoesDaLista)[number];
 
 export type FiltrosDeCompras = {
@@ -59,8 +60,6 @@ export type FiltrosDeCompras = {
   periodo?: PeriodoDeCompra;
   /** Só na lista: período personalizado (De e Até, ?de=&ate=). Exclui o atalho `periodo`. */
   intervalo?: IntervaloLivre;
-  /** Só no quadro: mostra a coluna de cancelados. */
-  cancelados: boolean;
   /** Só na lista. */
   situacao: SituacaoDaLista;
 };
@@ -81,7 +80,6 @@ export function lerFiltrosDeCompras(p: Record<string, string | undefined>): Filt
     ...(lista && p.responsavel && UUID.test(p.responsavel) ? { responsavel: p.responsavel } : {}),
     ...(destino ? { destino } : {}),
     ...(intervalo ? { intervalo } : lista && periodo ? { periodo } : {}),
-    cancelados: p.cancelados === "1",
     situacao: situacoesDaLista.find((s) => s === p.situacao) ?? "em_andamento",
   };
 }
@@ -102,7 +100,6 @@ export function hrefDeCompras(f: Partial<FiltrosDeCompras>, pedido?: string | nu
   if (f.destino) q.set("destino", f.destino);
   if (f.visao === "lista" && f.intervalo) { q.set("de", f.intervalo.de); q.set("ate", f.intervalo.ate); }
   else if (f.visao === "lista" && f.periodo) q.set("periodo", f.periodo);
-  if (f.visao !== "lista" && f.cancelados) q.set("cancelados", "1");
   if (f.visao === "lista" && f.situacao && f.situacao !== "em_andamento") q.set("situacao", f.situacao);
   if (pedido) q.set("pedido", pedido);
   const texto = q.toString();
