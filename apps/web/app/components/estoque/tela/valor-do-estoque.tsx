@@ -21,7 +21,7 @@ export function ValorDoEstoque({ valor }: { valor: Valor }) {
 
   return <section className={estilos.cartao} aria-label="Valor em estoque">
     <div className={estilos.resumo}>
-      <p><span>Valor em estoque</span><strong>{reais(hoje)}</strong>
+      <p><span>Valor em estoque</span><strong>{dinheiro(hoje)}</strong>
         {variacao === 0 ? null : <em data-sentido={variacao > 0 ? "mais" : "menos"}>{reais(Math.abs(variacao))} a {variacao > 0 ? "mais" : "menos"} em 8 semanas</em>}</p>
       <dl>
         <div><dt><ArrowDown size={14} {...ICONE} />Entrou</dt><dd>{reais(valor.entrou)}</dd></div>
