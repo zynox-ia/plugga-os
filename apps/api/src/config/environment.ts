@@ -90,17 +90,21 @@ export const environmentSchema = z
     // token). Local placeholder only in .env.example; never committed for real.
     AUTH_SESSION_SECRET: z.string().min(32),
     // Adapter selection for EmailPort (ADR-0010). The safe default never sends;
-    // brevo sends via the client's account. Mailpit was removed 2026-08-10 —
-    // Brevo has been the only production provider since 2026-08-09.
-    EMAIL_PROVIDER: z.enum(["noop", "brevo"]).default("noop"),
-    // Sender identity for the brevo adapter. Local placeholder in .env.example;
-    // a verified sender is required on the client's Brevo account.
+    // brevo and resend send via the client's account. Mailpit was removed
+    // 2026-08-10. A provider connected on screen wins over this variable.
+    EMAIL_PROVIDER: z.enum(["noop", "brevo", "resend"]).default("noop"),
+    // Sender identity for the brevo and resend adapters. Local placeholder in
+    // .env.example; the sender must be verified on the client's provider account.
     EMAIL_FROM_ADDRESS: z.string().trim().min(1).default("no-reply@plugga.local"),
     EMAIL_FROM_NAME: z.string().trim().min(1).default("plugga-os"),
     // Brevo (client account) transactional API. Key lives only in the
     // environment/secret, never in git; required when EMAIL_PROVIDER=brevo.
-    BREVO_API_KEY: z.string().trim().min(1).optional(),
+    // Vazia conta como ausente: o compose entrega assim o que ninguém preencheu.
+    BREVO_API_KEY: opcional(z.string().trim().min(1)),
     BREVO_API_URL: z.string().url().default("https://api.brevo.com/v3/smtp/email"),
+    // Resend (client account); required when EMAIL_PROVIDER=resend. A key with
+    // "Sending access" is enough.
+    RESEND_API_KEY: opcional(z.string().trim().min(1)),
     // Cookie Secure flag. Defaults to on outside development; can be forced.
     AUTH_COOKIE_SECURE: environmentBoolean.optional(),
     SESSION_TTL_MINUTES: z.coerce.number().int().min(1).max(43_200).default(720),
@@ -286,6 +290,14 @@ export const environmentSchema = z
         code: z.ZodIssueCode.custom,
         path: ["BREVO_API_KEY"],
         message: "BREVO_API_KEY is required when EMAIL_PROVIDER=brevo",
+      });
+    }
+
+    if (environment.EMAIL_PROVIDER === "resend" && !environment.RESEND_API_KEY) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["RESEND_API_KEY"],
+        message: "RESEND_API_KEY is required when EMAIL_PROVIDER=resend",
       });
     }
 

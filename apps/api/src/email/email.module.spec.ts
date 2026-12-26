@@ -8,6 +8,7 @@ import { EmailModule } from "./email.module";
 import { EmailPort } from "./email.port";
 import { EmailRoteadorAdapter } from "./email-roteador.adapter";
 import { NoopEmailAdapter } from "./noop-email.adapter";
+import { ResendEmailAdapter } from "./resend-email.adapter";
 
 async function resolvePort(config: Record<string, unknown>): Promise<EmailRoteadorAdapter> {
   const module = await Test.createTestingModule({
@@ -31,6 +32,11 @@ describe("EmailModule provider selection", () => {
   it("selects the Brevo adapter for EMAIL_PROVIDER=brevo", async () => {
     const port = await resolvePort({ EMAIL_PROVIDER: "brevo", BREVO_API_KEY: "client-key" });
     expect(port.padrao).toBeInstanceOf(BrevoEmailAdapter);
+  });
+
+  it("selects the Resend adapter for EMAIL_PROVIDER=resend", async () => {
+    const port = await resolvePort({ EMAIL_PROVIDER: "resend", RESEND_API_KEY: "re_sintetica" });
+    expect(port.padrao).toBeInstanceOf(ResendEmailAdapter);
   });
 
   it("fails fast for an unknown provider rather than sending accidentally", async () => {

@@ -164,6 +164,21 @@ describe.skipIf(!HABILITADO)("motor de avisos no banco", () => {
     expect(await atrasadas()).toEqual([{ titulo: atividade.title }]);
   });
 
+  it("conectar e desconectar o e-mail entra nos avisos com o nome do provedor certo", async () => {
+    await prisma.eventLog.createMany({ data: ["email.brevo.connected", "email.resend.connected", "email.resend.disconnected"].map((eventName) => ({
+      eventName, entityType: "segredo", entityId: eventName.slice(0, eventName.lastIndexOf(".")), actorType: "user", actorId: gerente, payload: {}, occurredAt: em(-1),
+    })) });
+
+    const fatos = await prisma.$queryRaw<{ tipo: string; titulo: string }[]>`
+      SELECT tipo, titulo FROM plugga_security.fatos_para_avisar(${em(-10)}, ${agora}) WHERE tipo LIKE 'integracao_%' ORDER BY titulo, tipo`;
+
+    expect(fatos).toEqual([
+      { tipo: "integracao_conectada", titulo: "E-mail (Brevo)" },
+      { tipo: "integracao_conectada", titulo: "E-mail (Resend)" },
+      { tipo: "integracao_desconectada", titulo: "E-mail (Resend)" },
+    ]);
+  });
+
   it("só o pool de autenticação alcança as tabelas e a função", async () => {
     const como = (papel: string, sql: string) => prisma.$transaction(async (tx) => { await tx.$executeRawUnsafe(`SET LOCAL ROLE ${papel}`); return tx.$queryRawUnsafe(sql); });
     const funcao = "SELECT count(*) FROM plugga_security.fatos_para_avisar(now(), now())";
