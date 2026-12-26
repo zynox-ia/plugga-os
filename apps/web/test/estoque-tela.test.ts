@@ -27,6 +27,17 @@ describe("estoque: tela", () => {
     assert.deepEqual(prateleira(itens.slice(0, 3))[0]!.barras.map((b) => b.altura), [15, 0, 100]);
   });
 
+  it("barras: com muitos itens ficam os que mais pedem atenção, na ordem da lista, e o total é dito", () => {
+    const muitos = [
+      item("Folgado", 900, 10), item("Sem mínimo", 5, 0), item("Zerado", 0, 0), item("Baixo", 3, 10), item("No limite", 11, 10),
+      ...Array.from({ length: 8 }, (_, i) => item(`Normal ${i}`, 40 + i, 10)),
+    ];
+    const [grupo] = prateleira(muitos);
+    assert.equal(grupo!.total, 13);
+    assert.deepEqual(grupo!.barras.map((b) => b.id), ["Zerado", "Baixo", "No limite", "Normal 0", "Normal 1", "Normal 2", "Normal 3", "Normal 4"]);
+    assert.equal(prateleira(muitos.slice(0, 3))[0]!.total, 3);
+  });
+
   it("frase do mínimo e data do último movimento", () => {
     assert.equal(textoDoMinimo(itens[0]!), "Mínimo 100 un · faltam 70 un");
     assert.equal(textoDoMinimo(item("X", 1, 0)), "Sem mínimo definido");
