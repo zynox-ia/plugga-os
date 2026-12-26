@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AuditAppender } from "../src/audit/audit-appender.js";
 import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
+import { situacaoFinanceira } from "../src/compras/pagamento-da-compra.js";
 import { PrismaComprasRepository } from "../src/compras/prisma-compras.repository.js";
 import { MovimentosDeEstoque } from "../src/estoque/movimentos-de-estoque.js";
 import { papelNoFinanceiro } from "../src/financeiro/financeiro.rules.js";
@@ -227,6 +228,35 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
     expect(await prisma.eventLog.count({ where: { entityId: p.conta.id, eventName: "financeiro.lancamento.pago" } })).toBe(0);
   }, PRAZO_MS);
 
+  const estornar = (id: string) => como("admin", async () => {
+    const { pagamentoVisto } = await financeiro.obter(id, papel, AGORA);
+    return financeiro.executarAcao(id, { acao: "estornar_pagamento", pagamentoVisto: pagamentoVisto!, motivo: "Banco incorreto" }, pessoas.admin, papel, AGORA);
+  });
+
+  it.each(["retirada", "concluido"])("estorno em %s mantém o pedido e o novo pagamento libera a retirada", async (etapa) => {
+    const p = await prepararPagamento();
+    await p.pagar();
+    const receber = () => p.agir({ acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "110.00" });
+    if (etapa === "concluido") await receber();
+    const pedido = () => prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id: p.id }, include: { etapas: true } });
+    const antes = await pedido();
+    expect(antes.etapa).toBe(etapa);
+    expect(antes.baixaConfirmadaEm).not.toBeNull();
+    const situacao = async () => situacaoFinanceira(await pedido(), (await como("admin", () => compras(true).detalhe(p.id))).contaAPagar, [], true);
+    expect((await situacao()).pagamentoPendente).toBe(false);
+    await estornar(p.conta.id);
+    expect(await pedido()).toEqual(antes);
+    expect((await situacao()).pagamentoPendente).toBe(true);
+    expect(await quitada(p.id, "comprador")).toBe(etapa === "retirada" ? false : null);
+    if (etapa === "retirada") await expect(receber()).rejects.toThrow(/pendente/);
+    await como("admin", () => financeiro.registrarAnexo(p.conta.id, "comprovante", { chave: `${marca}/${randomUUID()}`, nome: "novo.pdf", tamanho: 10, tipo: "application/pdf" }, pessoas.admin, papel, AGORA));
+    await p.individual();
+    expect((await situacao()).pagamentoPendente).toBe(false);
+    expect(await quitada(p.id, "comprador")).toBe(etapa === "retirada" ? true : null);
+    expect(await pedido()).toEqual(antes);
+    if (etapa === "retirada") await receber();
+  }, PRAZO_MS);
+
   it("reconhece pagamento externo uma vez e bloqueia retirada se a conta reabrir", async () => {
     const p = await prepararPagamento();
     await expect(p.agir({ acao: "seguir_para_retirada" })).rejects.toThrow();
@@ -235,11 +265,12 @@ describe.skipIf(!HABILITADO)("conta a pagar do pedido de compra aprovado", () =>
     expect(await quitada(p.id, "comprador")).toBe(true);
     expect(await quitada(p.id, "outro")).toBeNull();
     expect(await prisma.eventLog.count({ where: { entityId: p.conta.id, eventName: "financeiro.lancamento.pago" } })).toBe(1);
-    await prisma.lancamento.update({ where: { id: p.conta.id }, data: { etapa: "aprovada", pagoEm: null, pagamentoRegistradoEm: null, pagamentoRegistradoPorId: null } });
+    await estornar(p.conta.id);
     expect(await quitada(p.id, "comprador")).toBe(false);
     await expect(p.agir({ acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "110.00" })).rejects.toThrow(/pendente/);
-    await prisma.lancamento.update({ where: { id: p.conta.id }, data: { canceladoEm: AGORA, canceladoPorId: pessoas.admin.id, cancelamentoMotivo: "Teste" } });
-    expect(await quitada(p.id, "comprador")).toBe(false);
+    await cancelar(p.id, "admin", true);
+    expect((await prisma.lancamento.findUniqueOrThrow({ where: { id: p.conta.id } })).canceladoEm).not.toBeNull();
+    expect(await quitada(p.id, "comprador")).toBeNull();
     const antigo = await aprovado("admin", false);
     await prisma.pedidoDeCompra.update({ where: { id: antigo }, data: { etapa: "retirada" } });
     expect(await quitada(antigo, "comprador")).toBeNull();
