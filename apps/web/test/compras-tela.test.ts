@@ -7,6 +7,7 @@ import {
   casaComBusca,
   diasDasEtapas,
   motivoDaDevolucao,
+  MOTIVOS_DA_DEVOLUCAO,
   nomeDoDestino,
   ordenarPedidos,
   OUTRO_MOTIVO,
@@ -133,6 +134,10 @@ describe("a ficha", () => {
   });
 
   it("manda o motivo escolhido; em Outro, o digitado", () => {
+    assert.deepEqual([...MOTIVOS_DA_DEVOLUCAO, OUTRO_MOTIVO], [
+      "Pedir mais um orçamento", "Preço acima do esperado", "Prazo não atende",
+      "Item ou quantidade errada", "Condição de pagamento não atende", "Outro",
+    ]);
     assert.equal(motivoDaDevolucao("Pedir mais um orçamento", ""), "Pedir mais um orçamento");
     assert.equal(motivoDaDevolucao(OUTRO_MOTIVO, "  frete incluso "), "frete incluso");
     assert.equal(motivoDaDevolucao(OUTRO_MOTIVO, "  "), null);

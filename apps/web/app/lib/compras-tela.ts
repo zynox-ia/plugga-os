@@ -156,7 +156,10 @@ export function acaoDoCartao(p: Pick<PedidoDeCompraResumo, "etapa" | "situacao" 
 }
 
 /** Opções do motivo da devolução (Figma 01M) e o texto que vai para a API. */
-export const MOTIVOS_DA_DEVOLUCAO = ["Pedir mais um orçamento"] as const;
+export const MOTIVOS_DA_DEVOLUCAO = [
+  "Pedir mais um orçamento", "Preço acima do esperado", "Prazo não atende",
+  "Item ou quantidade errada", "Condição de pagamento não atende",
+] as const;
 export const OUTRO_MOTIVO = "Outro";
 
 export function motivoDaDevolucao(escolha: string, digitado: string): string | null {
