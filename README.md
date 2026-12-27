@@ -6,7 +6,7 @@ compartilhados.
 
 > **Limite operacional:** o sistema **está em produção** em
 > <https://os.plugga.app.br> — autenticação, estudos de eficiência energética e
-> e-mail transacional (Brevo) rodam com dado real. O que continua **fora** do
+> e-mail transacional (Resend) rodam com dado real. O que continua **fora** do
 > escopo é escrita, envio, configuração ou cutover em Bitrix, OMIE,
 > PluggaMob/OCPP, PagBank, WhatsApp, Telegram, OpenClaw e crons de terceiros.
 >
@@ -233,25 +233,25 @@ decisões e a recuperação operacional da última conta protegida.
 
 ### E-mail transacional (Resend ou Brevo)
 
-A cada envio vale a primeira opção disponível: **Resend conectado pela tela**,
-**Brevo conectado pela tela** (Configurações > Integrações, só desenvolvedor) e,
-por último, o `EMAIL_PROVIDER` do ambiente. A recusa do provedor escolhido é
-erro: o e-mail não é reenviado pelo outro. A chave fica cifrada no cofre e não
-volta a ser exibida; desconectar o Resend volta ao que havia antes.
+O servidor escolhe o provedor. Com `EMAIL_PROVIDER=resend`, a chave e o
+remetente do ambiente têm prioridade. Com `brevo` ou `noop`, a API tenta
+primeiro o Resend do cofre, depois o Brevo do cofre e por fim o ambiente.
+Se uma credencial do cofre estiver ilegível, a API registra o erro e tenta a
+próxima opção. Se o provedor recusar o envio, a API não tenta outro.
 
-| `EMAIL_PROVIDER` | Comportamento |
+| `EMAIL_PROVIDER` | Quando o adaptador é selecionado |
 |---|---|
-| `noop` (default) | Loga e **não envia** (sem token/link no log) |
+| `noop` (default) | Registra sem token ou link e não envia. O cofre ainda tem prioridade. |
 | `brevo` | API Brevo na **conta do cliente** (staging/prod); exige `BREVO_API_KEY` |
 | `resend` | API Resend na **conta do cliente** (staging/prod); exige `RESEND_API_KEY` |
 
-Local recomendado: `EMAIL_PROVIDER=noop` (já no `.env.example`). O adaptador
+Local recomendado: cofre de e-mail vazio e `EMAIL_PROVIDER=noop` (já no `.env.example`). O adaptador
 Mailpit foi removido em 10/08/2026.
-Testar o envio de verdade localmente exige `EMAIL_PROVIDER=brevo` ou `resend`
-com uma chave real, o que manda e-mail de verdade — não use para teste de rotina.
+Credenciais reais no cofre podem disparar e-mails mesmo com `noop`.
 
-**Staging/prod (VPS do cliente):** conexão pela tela, ou `EMAIL_PROVIDER` com a
-chave do provedor só em secret/env — nunca no git. No Resend, uma chave "Sending
+Para trocar a chave no servidor, defina `EMAIL_PROVIDER=resend`, atualize
+`RESEND_API_KEY`, `EMAIL_FROM_NAME` e `EMAIL_FROM_ADDRESS` e recrie o contêiner
+da API. Guarde a chave apenas no ambiente secreto do servidor. No Resend, uma chave "Sending
 access" basta. Templates de convite/reset são versionados no OS (não no editor de
 templates do provedor).
 
