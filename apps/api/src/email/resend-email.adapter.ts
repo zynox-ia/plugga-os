@@ -1,4 +1,4 @@
-import { Injectable, Logger, Optional } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
 import { maskEmail } from "../common/mascara-email";
@@ -22,8 +22,8 @@ export class ResendEmailAdapter extends EmailPort {
 
   /** `cofre` é opcional: com ele, o que foi conectado pela tela vence o ambiente. */
   constructor(
-    private readonly config: ConfigService,
-    @Optional() private readonly cofre?: ResendCofreService,
+    @Inject(ConfigService) private readonly config: ConfigService,
+    @Optional() @Inject(ResendCofreService) private readonly cofre?: ResendCofreService,
   ) {
     super();
   }

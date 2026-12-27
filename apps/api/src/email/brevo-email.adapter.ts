@@ -1,4 +1,4 @@
-import { Injectable, Logger, Optional } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
 import { BrevoCofreService } from "./brevo-cofre.service";
@@ -24,8 +24,8 @@ export class BrevoEmailAdapter extends EmailPort {
    * o ambiente. Sem ele (testes isolados), vale só o ambiente.
    */
   constructor(
-    private readonly config: ConfigService,
-    @Optional() private readonly cofre?: BrevoCofreService,
+    @Inject(ConfigService) private readonly config: ConfigService,
+    @Optional() @Inject(BrevoCofreService) private readonly cofre?: BrevoCofreService,
   ) {
     super();
   }
