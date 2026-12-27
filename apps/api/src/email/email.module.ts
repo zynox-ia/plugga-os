@@ -1,13 +1,9 @@
 import { Module } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
-import { AuditModule } from "../audit/audit.module";
 import { CoreModule } from "../core/core.module";
-import { PrismaSegredoRepository } from "../llm/prisma-segredo.repository.js";
-import { SegredoRepository } from "../llm/segredo.repository.js";
 import { PrismaModule } from "../prisma/prisma.module";
 import { BrevoCofreService, BrevoLeitura } from "./brevo-cofre.service";
-import { BrevoController } from "./brevo.controller";
 import { BrevoEmailAdapter } from "./brevo-email.adapter";
 import { EmailPort } from "./email.port";
 import { EmailRoteadorAdapter } from "./email-roteador.adapter";
@@ -16,17 +12,15 @@ import { NoopEmailAdapter } from "./noop-email.adapter";
 import { PrismaBrevoLeitura } from "./prisma-brevo.leitura";
 import { PrismaResendLeitura } from "./prisma-resend.leitura";
 import { ResendCofreService, ResendLeitura } from "./resend-cofre.service";
-import { ResendController } from "./resend.controller";
 import { ResendEmailAdapter } from "./resend-email.adapter";
 
 @Module({
-  imports: [AuditModule, CoreModule, PrismaModule],
-  controllers: [EmailStatusController, BrevoController, ResendController],
+  imports: [CoreModule, PrismaModule],
+  controllers: [EmailStatusController],
   providers: [
     NoopEmailAdapter,
     BrevoEmailAdapter,
     BrevoCofreService,
-    { provide: SegredoRepository, useClass: PrismaSegredoRepository },
     { provide: BrevoLeitura, useClass: PrismaBrevoLeitura },
     ResendEmailAdapter,
     ResendCofreService,

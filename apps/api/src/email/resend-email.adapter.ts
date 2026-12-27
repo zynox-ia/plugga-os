@@ -7,12 +7,11 @@ import { renderTemplate } from "./email.templates";
 import { ResendCofreService } from "./resend-cofre.service";
 
 const RESEND_API_URL = "https://api.resend.com/emails";
-const TEXTO_DO_TESTE = "Se você recebeu esta mensagem, o Resend está conectado ao Plugga OS.";
 
 type Mensagem = { to: string; subject: string; html: string; text: string };
 
 /**
- * Envio pela API do Resend (POST /emails), com a chave conectada pela tela ou a
+ * Envio pela API do Resend (POST /emails), com a chave do cofre ou a
  * do ambiente. Basta uma chave "Sending access": nada aqui lista domínios nem
  * consulta a conta. Só o status HTTP sai num erro, nunca o corpo da resposta.
  */
@@ -20,28 +19,11 @@ type Mensagem = { to: string; subject: string; html: string; text: string };
 export class ResendEmailAdapter extends EmailPort {
   private readonly logger = new Logger(ResendEmailAdapter.name);
 
-  /** `cofre` é opcional: com ele, o que foi conectado pela tela vence o ambiente. */
   constructor(
     @Inject(ConfigService) private readonly config: ConfigService,
     @Optional() @Inject(ResendCofreService) private readonly cofre?: ResendCofreService,
   ) {
     super();
-  }
-
-  /** Envia uma mensagem de teste com a configuração em uso. */
-  async enviarTeste(destinatario: string): Promise<void> {
-    const conexao = await this.conexao();
-    if (!conexao.apiKey) throw new Error("Resend não está conectado");
-    const response = await this.postar(conexao, {
-      to: destinatario,
-      subject: "Teste de conexão do Plugga OS",
-      text: TEXTO_DO_TESTE,
-      html: `<p>${TEXTO_DO_TESTE}</p>`,
-    }).catch((cause: unknown) => {
-      throw new Error("resend request failed for the connection test", { cause });
-    });
-    if (!response.ok) throw new Error(`resend returned HTTP ${response.status} for the connection test`);
-    this.logger.log(`email de teste enviado via resend: to=${maskEmail(destinatario)}`);
   }
 
   async sendTransactional(email: TransactionalEmail): Promise<void> {

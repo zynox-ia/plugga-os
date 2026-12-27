@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { EmailPort, type TransactionalEmail } from "./email.port";
 import { EmailRoteadorAdapter } from "./email-roteador.adapter";
 
-/** A ordem a cada envio: Resend da tela, depois Brevo da tela, depois o ambiente. Nunca dois. */
+/** A ordem a cada envio: Resend do cofre, depois Brevo do cofre, depois o ambiente. Nunca dois. */
 
 const EMAIL: TransactionalEmail = { to: "a@b.test", template: "invite", variables: { link: "http://app.test/x" } };
 
@@ -53,7 +53,7 @@ describe("EmailRoteadorAdapter", () => {
     expect(usados()).toEqual({ resend: 1, brevo: 0, padrao: 0 });
   });
 
-  it("está ativo com qualquer conexão da tela ou com um ambiente que envia", async () => {
+  it("está ativo com qualquer conexão do cofre ou com um ambiente que envia", async () => {
     expect(await montar({ resend: true }, false).roteador.ativo()).toBe(true);
     expect(await montar({ brevo: true }, false).roteador.ativo()).toBe(true);
     expect(await montar({}, true).roteador.ativo()).toBe(true);

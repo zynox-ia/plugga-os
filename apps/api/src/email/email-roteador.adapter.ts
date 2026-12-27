@@ -2,15 +2,9 @@ import { Injectable } from "@nestjs/common";
 
 import { EmailPort, type TransactionalEmail } from "./email.port";
 
-/** Um provedor que se conecta pela tela: o cofre diz se está conectado, a porta envia. */
 export type ProvedorConectavel = { cofre: { credenciais(): Promise<unknown> }; porta: EmailPort };
 
-/**
- * Escolhe o provedor a cada envio: o primeiro da lista que estiver conectado pela
- * tela; sem nenhum, vale o `EMAIL_PROVIDER` do ambiente (padrão `noop`, que nunca
- * envia). Desconectar pela tela volta, portanto, ao que havia antes. Um envio vai
- * por um provedor só: a recusa dele é erro, nunca troca silenciosa.
- */
+/** Primeiro cofre legível ou ambiente. A recusa do provedor nunca dispara outro envio. */
 @Injectable()
 export class EmailRoteadorAdapter extends EmailPort {
   constructor(

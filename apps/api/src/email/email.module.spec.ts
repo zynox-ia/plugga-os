@@ -1,6 +1,5 @@
 import { ConfigModule } from "@nestjs/config";
 import { Test } from "@nestjs/testing";
-import { ThrottlerModule } from "@nestjs/throttler";
 import { describe, expect, it, vi } from "vitest";
 
 import { BrevoEmailAdapter } from "./brevo-email.adapter";
@@ -16,8 +15,6 @@ async function resolvePort(config: Record<string, unknown>, cofre: string | null
   const module = await Test.createTestingModule({
     imports: [
       ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, load: [() => config] }),
-      // O ThrottlerModule é global na aplicação; o módulo isolado precisa dele para os guards de /email/brevo.
-      ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
       EmailModule,
     ],
   })
