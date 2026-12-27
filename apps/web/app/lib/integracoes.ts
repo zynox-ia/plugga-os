@@ -4,7 +4,7 @@ import { alcancaPlataforma, type Acesso } from "@plugga/shared";
  * Catálogo das integrações e de quem as enxerga.
  *
  * Há dois tipos, e a diferença é de quem a integração serve, não da tecnologia:
- * - `plataforma`: infraestrutura do sistema (e-mail, chaves, serviços técnicos).
+ * - `plataforma`: infraestrutura do sistema (chaves e serviços técnicos).
  *   Afeta todo mundo e só o desenvolvedor vê e mexe, na aba Integrações.
  * - `pessoal`: a pessoa conecta a própria conta (ex.: a agenda do Google) e usa
  *   para si. Qualquer membro vê, na aba Integrações.
@@ -26,14 +26,12 @@ const ESCOPOS_DO_LUGAR: Record<LugarDasIntegracoes, readonly EscopoDaIntegracao[
 };
 
 export type IntegracaoDoCatalogo = {
-  id: "resend" | "brevo" | "google-oauth" | "cadastro" | "google-calendar" | "telegram" | "autentique" | "openrouter" | "claude-assinatura" | "codex-assinatura";
+  id: "google-oauth" | "cadastro" | "google-calendar" | "telegram" | "autentique" | "openrouter" | "claude-assinatura" | "codex-assinatura";
   label: string;
   escopo: EscopoDaIntegracao;
 };
 
 export const INTEGRACOES: readonly IntegracaoDoCatalogo[] = [
-  { id: "resend", label: "Resend", escopo: "plataforma" },
-  { id: "brevo", label: "Brevo", escopo: "plataforma" },
   { id: "cadastro", label: "Consulta de CNPJ e CEP", escopo: "plataforma" },
   { id: "telegram", label: "Telegram", escopo: "plataforma" },
   { id: "autentique", label: "Autentique", escopo: "plataforma" },

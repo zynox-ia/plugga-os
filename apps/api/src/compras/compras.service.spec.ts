@@ -20,11 +20,15 @@ const fornecedoresSo = principal({ plataforma: null, departamentos: [{ departame
 function montar() {
   const repositorio = {
     executarAcao: vi.fn().mockResolvedValue(undefined),
+    validarXml: vi.fn().mockResolvedValue(true),
+    notaSemReferencia: vi.fn().mockResolvedValue(true),
     criar: vi.fn().mockResolvedValue(ID),
     estado: vi.fn().mockResolvedValue({ etapa: "cotacoes", canceladoEm: null, companyId: "plugga" }),
     registrarCotacao: vi.fn().mockResolvedValue("cotacao"),
     registrarComprovante: vi.fn().mockResolvedValue(undefined),
     buscarClientes: vi.fn().mockResolvedValue([]),
+    resumos: vi.fn().mockResolvedValue({ itens: [], total: 0 }),
+    filtroDaLista: vi.fn().mockReturnValue({}),
   };
   const armazenamento = { enviar: vi.fn().mockResolvedValue(undefined), excluir: vi.fn().mockResolvedValue(undefined) };
   const servico = new ComprasService(repositorio as unknown as PrismaComprasRepository, armazenamento as unknown as ArmazenamentoDeDocumentos, () => new Date("2026-11-23T14:00:00Z"));
@@ -33,7 +37,55 @@ function montar() {
   return { servico, repositorio, armazenamento };
 }
 
+const dadosDaBaixa = { contaCorrenteId: "banco", pagoEm: "2026-11-23", comprovanteId: "arquivo", valorEsperado: "110.00", anexoFinanceiroEsperado: null };
+
+describe("arquivo opcional da nota", () => {
+  const acao = { acao: "confirmar_recebimento" as const, operacaoId: ID, versao: 0, recebidoEm: "2026-11-23", valorFaturado: "1.00", linhas: [{ itemDoPedidoId: ID, quantidade: "1" }] };
+  const xml = { nomeOriginal: "nota.XML", buffer: Buffer.from("<nota/>") };
+
+  it("exige operação em Compras para enviar e leitura para baixar", async () => {
+    const { servico, repositorio, armazenamento } = montar();
+    await expect(servico.receberComArquivo(ID, acao, xml, financeiroMembro)).rejects.toBeInstanceOf(AcessoNegado);
+    await expect(servico.baixarNota(ID, ID, fornecedoresSo)).rejects.toBeInstanceOf(AcessoNegado);
+    expect(repositorio.estado).not.toHaveBeenCalled();
+    expect(armazenamento.enviar).not.toHaveBeenCalled();
+  });
+
+  it("recusa DTD, entidade, folha de estilo e UTF-8 inválido antes da análise do XML", async () => {
+    const { servico, repositorio, armazenamento } = montar();
+    for (const buffer of [Buffer.from("<!DOCTYPE nota><nota/>"), Buffer.from('<!ENTITY x "y">'), Buffer.from("<?xml-stylesheet?><nota/>"), Buffer.from([255])]) {
+      await expect(servico.receberComArquivo(ID, acao, { ...xml, buffer }, compras)).rejects.toBeInstanceOf(TipoNaoPermitido);
+    }
+    expect(repositorio.validarXml).not.toHaveBeenCalled();
+    expect(armazenamento.enviar).not.toHaveBeenCalled();
+  });
+
+  it("descarta o arquivo novo no reenvio e no rollback, preservando o arquivo se o commit for incerto", async () => {
+    const { servico, repositorio, armazenamento } = montar();
+    repositorio.executarAcao.mockResolvedValueOnce("repetida").mockRejectedValue(new EstadoInvalido("conflito"));
+    await servico.receberComArquivo(ID, acao, xml, compras);
+    await expect(servico.receberComArquivo(ID, acao, xml, compras)).rejects.toThrow("conflito");
+    repositorio.notaSemReferencia.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error("sem conexão"));
+    for (let i = 0; i < 2; i++) await expect(servico.receberComArquivo(ID, acao, xml, compras)).rejects.toThrow("conflito");
+    expect(armazenamento.enviar).toHaveBeenCalledTimes(4);
+    expect(armazenamento.excluir.mock.calls).toEqual(armazenamento.enviar.mock.calls.slice(0, 2).map(([chave]) => [chave]));
+  });
+});
+
 describe("acesso por papel", () => {
+  it("não libera pagamento, reconhecimento ou comprovante sem operação em Contas a pagar", async () => {
+    const { servico, repositorio } = montar();
+    for (const pessoa of [
+      principal({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.receber"] }] }),
+      principal({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "leitura", telas: ["financeiro.pagar"] }] }),
+    ]) {
+      await expect(servico.executarAcao(ID, { acao: "registrar_pagamento", ...dadosDaBaixa, forma: "pix" }, pessoa)).rejects.toBeInstanceOf(AcessoNegado);
+      await expect(servico.executarAcao(ID, { acao: "seguir_para_retirada" }, pessoa)).rejects.toBeInstanceOf(AcessoNegado);
+      await expect(servico.registrarComprovante(ID, { buffer: PDF, nomeOriginal: "pix.pdf" }, pessoa)).rejects.toBeInstanceOf(AcessoNegado);
+    }
+    expect(repositorio.executarAcao).not.toHaveBeenCalled();
+  });
+
   it("quem opera Compras cria; o Financeiro e a tela de Fornecedores não", async () => {
     const { servico } = montar();
     const pedido = {} as never;
@@ -47,8 +99,8 @@ describe("acesso por papel", () => {
     await expect(servico.executarAcao(ID, { acao: "aprovar" }, compras)).rejects.toBeInstanceOf(AcessoNegado);
     await expect(servico.executarAcao(ID, { acao: "aprovar" }, financeiroMembro)).rejects.toBeInstanceOf(AcessoNegado);
     await expect(servico.executarAcao(ID, { acao: "revisar", motivo: "x" }, financeiroGerente)).resolves.toBeDefined();
-    await expect(servico.executarAcao(ID, { acao: "registrar_pagamento", forma: "pix" }, compras)).rejects.toBeInstanceOf(AcessoNegado);
-    await expect(servico.executarAcao(ID, { acao: "registrar_pagamento", forma: "pix" }, financeiroMembro)).resolves.toBeDefined();
+    await expect(servico.executarAcao(ID, { acao: "registrar_pagamento", ...dadosDaBaixa, forma: "pix" }, compras)).rejects.toBeInstanceOf(AcessoNegado);
+    await expect(servico.executarAcao(ID, { acao: "registrar_pagamento", ...dadosDaBaixa, forma: "pix" }, financeiroMembro)).resolves.toBeDefined();
     expect(repositorio.executarAcao).toHaveBeenCalledTimes(2);
   });
 
@@ -63,6 +115,18 @@ describe("acesso por papel", () => {
     const { servico } = montar();
     await expect(servico.buscarClientes({ busca: "ho" }, financeiroGerente)).rejects.toBeInstanceOf(AcessoNegado);
     await expect(servico.buscarClientes({ busca: "ho" }, compras)).resolves.toEqual({ itens: [] });
+  });
+});
+
+describe("o que o card pode mostrar", () => {
+  it("categorias de Fornecedores e Estoque só para quem abre essas telas", async () => {
+    const { servico, repositorio } = montar();
+    await servico.listar({}, financeiroMembro);
+    await servico.listar({}, principal({ plataforma: null, departamentos: [{ departamento: "suprimentos", nivel: "membro", telas: ["suprimentos.compras", "suprimentos.estoque"] }] }));
+    expect(repositorio.resumos.mock.calls.map((chamada) => chamada[1].cadastros)).toEqual([
+      { fornecedores: false, estoque: false },
+      { fornecedores: false, estoque: true },
+    ]);
   });
 });
 
@@ -101,10 +165,21 @@ describe("anexos", () => {
     expect(armazenamento.excluir).toHaveBeenCalledWith(armazenamento.enviar.mock.calls[0]![0]);
   });
 
+  it("não adota o comprovante que outra sessão enviou depois do nosso", async () => {
+    const { servico, armazenamento, repositorio } = montar();
+    repositorio.estado.mockResolvedValue({ etapa: "pagamento", canceladoEm: null, companyId: "plugga" });
+    repositorio.registrarComprovante.mockResolvedValue("primeiro");
+    vi.mocked(servico.obter).mockResolvedValue({ comprovantePendente: { id: "segundo" } } as never);
+    await expect(servico.registrarComprovante(ID, { buffer: PDF, nomeOriginal: "pix.pdf" }, financeiroMembro)).rejects.toThrow(/comprovante mudou/);
+    expect(armazenamento.excluir).not.toHaveBeenCalled();
+  });
+
   it("o comprovante é de quem paga, e trocar o comprovante não apaga nada do armazenamento", async () => {
     const { servico, armazenamento, repositorio } = montar();
     repositorio.estado.mockResolvedValue({ etapa: "pagamento", canceladoEm: null, companyId: "plugga" });
     await expect(servico.registrarComprovante(ID, { buffer: PDF, nomeOriginal: "pix.pdf" }, compras)).rejects.toBeInstanceOf(AcessoNegado);
+    repositorio.registrarComprovante.mockResolvedValue(ID);
+    vi.mocked(servico.obter).mockResolvedValue({ comprovantePendente: { id: ID } } as never);
     await servico.registrarComprovante(ID, { buffer: PDF, nomeOriginal: "pix.pdf" }, financeiroMembro);
     await servico.registrarComprovante(ID, { buffer: PDF, nomeOriginal: "pix-corrigido.pdf" }, financeiroMembro);
     expect(armazenamento.enviar).toHaveBeenCalledTimes(2);

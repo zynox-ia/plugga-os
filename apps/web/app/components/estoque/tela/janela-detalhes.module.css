@@ -1,0 +1,155 @@
+/* ==========================================================================
+   Estoque — detalhes do item (Figma 03G): 960 px, cabeçalho em degradê e
+   quatro cartões em duas colunas. Syne em tudo; Zalando só nos números grandes.
+   ========================================================================== */
+
+.dialogo:global(.modal) {
+  --font-general-sans: var(--font-base);
+  --font-articulat: var(--font-base);
+  --font-roobert: var(--font-base);
+  width: min(1040px, calc(100vw - 32px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 28px;
+  color: #003333;
+  background: #ffffff;
+  box-shadow: 0 32px 80px rgba(0, 20, 20, 0.3);
+  font-family: var(--font-base), sans-serif;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+.dialogo:global(.modal)::backdrop { background: rgba(0, 20, 20, 0.32); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.dialogo > :global(.modal-conteudo) { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); overflow: hidden; }
+
+.janela { display: flex; min-height: 0; flex-direction: column; max-height: calc(100dvh - 32px); }
+.janela :where(h2, h3, p, ul, dl, dd) { margin: 0; padding: 0; list-style: none; }
+.janela :where(h2, h3, p, span, strong, small, button, a, li, dt, dd, b) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
+
+/* ---------- Cabeçalho ---------- */
+
+.cabecalho {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 14px;
+  padding: 24px 24px 24px 28px;
+  color: #ffffff;
+  background:
+    radial-gradient(120% 200% at 100% 0%, rgba(0, 204, 156, 0.9) 0%, rgba(0, 204, 156, 0) 55%),
+    linear-gradient(100deg, #0b4040 0%, #007c5f 70%, #00af88 100%);
+}
+.cabecalho::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url("/brand/shell-fundo-claro.png") -260px -420px / 1440px 932px no-repeat; mix-blend-mode: soft-light; opacity: 0.4; pointer-events: none; }
+
+.marca { display: grid; flex: 0 0 52px; place-items: center; width: 52px; height: 52px; border-radius: 15px; background: rgba(255, 255, 255, 0.16); }
+.identidade { display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; gap: 6px; }
+.identidade h2 { overflow: hidden; color: #ffffff; font-size: 24px; font-weight: 600; line-height: 28px; text-overflow: ellipsis; white-space: nowrap; }
+.identidade ul { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.identidade li { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; }
+.codigoNoTopo { display: none; }
+
+.controles { display: flex; flex: 0 0 auto; align-items: center; gap: 14px; }
+.editar, .movimentar, .botaoDoTopo { display: inline-flex; align-items: center; justify-content: center; border: 0; cursor: pointer; transition: background-color 140ms ease; }
+.editar, .movimentar { gap: 8px; height: 40px; padding: 0 16px 0 14px; border-radius: 12px; font-size: 14px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+.editar { border: 1px solid rgba(255, 255, 255, 0.3); color: #ffffff; background: rgba(255, 255, 255, 0.16); }
+.editar:hover { background: rgba(255, 255, 255, 0.26); }
+.movimentar { color: #003333; background: #ffffff; }
+.movimentar:hover { background: #e3f5ef; }
+.botaoDoTopo { width: 32px; height: 32px; padding: 0; border-radius: 10px; color: #ffffff; background: transparent; }
+.botaoDoTopo:hover { background: rgba(255, 255, 255, 0.2); }
+.cabecalho button:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+
+/* ---------- Corpo ---------- */
+
+.corpo { display: grid; min-height: 0; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) 300px; align-items: stretch; gap: 14px; padding: 20px; overflow-y: auto; }
+.cartao { display: flex; min-width: 0; flex-direction: column; gap: 14px; padding: 18px 20px; border: 1px solid #cadcdb; border-radius: 16px; }
+.cartao h3 { color: #003333; font-size: 15px; font-weight: 600; line-height: 20px; }
+.cartao > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cartao > header b { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 16px; font-weight: 500; line-height: 20px; white-space: nowrap; }
+.nada { color: #596e6e; font-size: 13px; line-height: 18px; }
+
+.disponivel { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.disponivel p { display: flex; flex-direction: column; gap: 2px; }
+.disponivel p span { color: #596e6e; font-size: 12px; line-height: 16px; }
+.disponivel strong { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 32px; font-weight: 500; line-height: 38px; }
+.saldo dl { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; }
+.saldo dt { color: #596e6e; font-size: 12px; line-height: 16px; }
+.saldo dt span { display: none; }
+.saldo dd { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 15px; font-weight: 500; line-height: 20px; white-space: nowrap; }
+.valor { text-align: right; }
+.observacao { color: #596e6e; font-size: 13px; line-height: 19px; overflow-wrap: anywhere; white-space: pre-line; }
+
+.reservas ul { display: flex; flex-direction: column; gap: 8px; }
+.reservas li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #eff9f9; }
+.reservas li > span { display: grid; flex: 0 0 34px; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: #007c5f; background: #d9f2e8; }
+.reservas li p { display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; }
+.reservas li strong { overflow: hidden; font-size: 13px; font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.reservas li small { color: #596e6e; font-size: 11px; line-height: 14px; }
+.reservas li a { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: #003333; }
+.reservas li a:hover { color: #007c5f; background: rgba(0, 175, 136, 0.1); }
+.nota { display: flex; align-items: center; gap: 8px; color: #596e6e; font-size: 12px; line-height: 16px; }
+
+/* O gráfico compartilhado traz moldura e cor de link próprias; aqui o cartão já é a moldura. */
+.grafico { gap: 10px; --ui-primary: #007c5f; --ui-muted: #596e6e; --ui-text: #003333; }
+.grafico figure { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.grafico figcaption strong { font-family: var(--font-display), var(--font-base), sans-serif; font-variant-numeric: normal; }
+.grafico summary { font-weight: 600; }
+
+.movimentacoes { gap: 6px; }
+.movimentacoes > header button { padding: 0; border: 0; border-radius: 4px; color: #596e6e; background: transparent; font-size: 12px; line-height: 16px; text-decoration: underline; cursor: pointer; }
+.movimentacoes > header button:hover:not(:disabled) { color: #007c5f; }
+.movimentacoes li { display: flex; align-items: center; gap: 10px; min-height: 49px; padding: 6px 0; }
+.movimentacoes li + li { border-top: 1px solid #cadcdb; }
+.movimentacoes li > span { display: grid; flex: 0 0 30px; place-items: center; width: 30px; height: 30px; border-radius: 9px; color: #596e6e; background: #e6efee; }
+.movimentacoes li[data-tipo="entrada"] > span { color: #007c5f; background: #d9f2e8; }
+.movimentacoes li p { display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; }
+.movimentacoes li strong { overflow: hidden; font-size: 13px; font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.movimentacoes li small { color: #596e6e; font-size: 11px; line-height: 14px; overflow-wrap: anywhere; }
+.movimentacoes li b { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 14px; font-weight: 500; line-height: 17px; white-space: nowrap; }
+.movimentacoes li[data-tipo="entrada"] b { color: #007c5f; }
+.mais { align-self: center; height: 34px; padding: 0 14px; border: 1px solid #cadcdb; border-radius: 10px; color: #003333; background: #ffffff; font-size: 13px; font-weight: 600; cursor: pointer; }
+.mais:hover:not(:disabled) { background: #eff9f9; }
+.falha { color: #b42318; font-size: 12px; line-height: 16px; }
+.cartao :is(a, button):focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+.cartao button:disabled { cursor: not-allowed; opacity: 0.6; }
+
+/* ---------- Celular (Figma 03G, mobile) ---------- */
+
+@media (max-width: 760px) {
+  .corpo { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 16px; }
+  .corpo > * { flex-shrink: 0; }
+}
+
+@media (max-width: 640px) {
+  .dialogo:global(.modal) { width: min(358px, calc(100vw - 32px)); border-radius: 24px; }
+  .cabecalho { flex-wrap: wrap; gap: 10px 12px; padding: 16px; }
+  .marca { flex-basis: 44px; width: 44px; height: 44px; border-radius: 13px; }
+  .identidade { order: 3; flex-basis: 100%; gap: 4px; }
+  .identidade h2 { font-size: 18px; line-height: 23px; white-space: normal; }
+  .codigoNoTopo { display: block; font-size: 12px; line-height: 16px; }
+  .identidade li.soNoComputador { display: none; }
+  .identidade li { font-size: 12px; }
+  .controles { margin-left: auto; gap: 8px; }
+  .editar, .movimentar { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 10px; color: #ffffff; background: transparent; }
+  .movimentar { order: -1; }
+  .movimentar:hover { background: rgba(255, 255, 255, 0.2); }
+  .editar span, .movimentar span { display: none; }
+
+  .cartao { padding: 14px; }
+  .disponivel strong { font-size: 28px; line-height: 34px; }
+  .saldo dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .saldo dl > div:nth-child(4) { display: none; }
+  .saldo dt span { display: inline; }
+  .saldo dl > .valor { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; padding-top: 10px; border-top: 1px solid #cadcdb; }
+  .valor dd { font-size: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editar, .movimentar, .botaoDoTopo { transition: none; }
+}

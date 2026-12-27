@@ -329,14 +329,17 @@ export const textoDaSelecao = (n: number, soma: number): string =>
 
 export type AcaoDoLote = "pagar" | "responsavel" | "comprovantes" | "aprovar";
 
+export const pagavelNoLote = (l: Pick<LancamentoResumo, "tipo" | "etapa" | "cancelado" | "pagamentoBloqueado">): boolean =>
+  l.tipo === "saida" && l.etapa === "aprovada" && !l.cancelado && !l.pagamentoBloqueado;
+
 /** O que o menu do lote oferece para esta seleção: cada ação diz se vale e, quando não, por quê (a opção fica cinza com o motivo no title). */
-export function acoesDoLote(selecao: readonly Pick<LancamentoResumo, "tipo" | "etapa" | "cancelado" | "comprovante" | "anexos">[], gerente: boolean): { acao: AcaoDoLote; rotulo: string; habilitada: boolean; motivo?: string }[] {
+export function acoesDoLote(selecao: readonly Pick<LancamentoResumo, "tipo" | "etapa" | "cancelado" | "comprovante" | "anexos" | "pagamentoBloqueado">[], gerente: boolean): { acao: AcaoDoLote; rotulo: string; habilitada: boolean; motivo?: string }[] {
   const saidas = selecao.filter((l) => l.tipo === "saida" && !l.cancelado);
-  const aprovadas = saidas.filter((l) => l.etapa === "aprovada");
+  const aprovadas = saidas.filter(pagavelNoLote);
   const paraAprovar = saidas.filter((l) => l.etapa === "aberta");
   const comComprovante = selecao.filter((l) => l.comprovante || (l.tipo === "saida" ? l.etapa === "paga" || l.etapa === "conciliada" : l.etapa === "recebida" || l.etapa === "conciliada"));
   return [
-    { acao: "pagar", rotulo: "Marcar como pago", habilitada: aprovadas.length > 0, ...(aprovadas.length > 0 ? {} : { motivo: "Escolha despesas aprovadas." }) },
+    { acao: "pagar", rotulo: "Marcar como pago", habilitada: aprovadas.length > 0, ...(aprovadas.length > 0 ? {} : { motivo: saidas.some((l) => l.pagamentoBloqueado) ? "Pedido cancelado sem entrega. Cancele a conta." : "Escolha despesas aprovadas." }) },
     { acao: "responsavel", rotulo: "Mudar responsável", habilitada: selecao.some((l) => !l.cancelado) },
     { acao: "comprovantes", rotulo: "Baixar comprovantes", habilitada: comComprovante.length > 0, ...(comComprovante.length > 0 ? {} : { motivo: "Nenhum item escolhido tem comprovante." }) },
     { acao: "aprovar", rotulo: "Aprovar", habilitada: gerente && paraAprovar.length > 0, ...(!gerente ? { motivo: "Só a Gerente aprova." } : paraAprovar.length > 0 ? {} : { motivo: "Escolha despesas para aprovar." }) },

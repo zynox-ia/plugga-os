@@ -150,6 +150,11 @@ describe("seleção e ações em lote", () => {
     assert.equal(textoDaSelecao(3, 34540), "3 selecionados · R$ 34.540");
     assert.equal(textoDaSelecao(1, 10.5), "1 selecionado · R$ 10,5");
   });
+  it("exclui do pagamento em lote a conta de pedido cancelado sem entrega", () => {
+    const bloqueada = despesa("aprovada", { pagamentoBloqueado: true });
+    assert.equal(acoesDoLote([bloqueada], true)[0]!.habilitada, false);
+    assert.equal(acoesDoLote([bloqueada, despesa("aprovada")], true)[0]!.habilitada, true);
+  });
   it("cada ação diz se vale e por quê", () => {
     const [pagar, responsavel, comprovantes, aprovar] = acoesDoLote([despesa("aprovada"), despesa("aberta")], true);
     assert.deepEqual([pagar!.habilitada, responsavel!.habilitada, comprovantes!.habilitada, aprovar!.habilitada], [true, true, false, true]);

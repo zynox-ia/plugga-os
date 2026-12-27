@@ -13,9 +13,10 @@ const desenvolvedor: Acesso = { plataforma: "desenvolvedor", departamentos: [] }
 const gerenteDoFinanceiro: Acesso = { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "gerente" }] };
 const membroDoFinanceiro: Acesso = { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro" }] };
 
-test("Brevo, consulta de CNPJ e CEP e credenciais do Google são integrações de plataforma: só o desenvolvedor as vê", () => {
-  const dePlataforma = ["resend", "brevo", "cadastro", "telegram", "autentique", "openrouter", "claude-assinatura", "codex-assinatura", "google-oauth"];
+test("Consulta de CNPJ e CEP e credenciais do Google são integrações de plataforma: só o desenvolvedor as vê", () => {
+  const dePlataforma = ["cadastro", "telegram", "autentique", "openrouter", "claude-assinatura", "codex-assinatura", "google-oauth"];
   const doDesenvolvedor = integracoesParaAcesso(desenvolvedor).map((i) => i.id);
+  assert.ok(!doDesenvolvedor.some((id) => ["resend", "brevo"].includes(id)));
   for (const id of dePlataforma) assert.ok(doDesenvolvedor.includes(id as never), id);
   for (const acesso of [membro, gerente, admin]) {
     const ids = integracoesParaAcesso(acesso).map((i) => i.id);

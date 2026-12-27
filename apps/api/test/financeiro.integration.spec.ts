@@ -7,6 +7,7 @@ import { AuditAppender } from "../src/audit/audit-appender.js";
 import { AcessoNegado, Conflito, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../src/common/errors/dominio.js";
 import type { AuthPrincipal } from "../src/core/auth/auth.types.js";
 import { papelNoFinanceiro } from "../src/financeiro/financeiro.rules.js";
+import { ReflexosDoLancamento } from "../src/financeiro/reflexo-do-lancamento.js";
 import { PrismaFinanceiroRepository } from "../src/financeiro/prisma-financeiro.repository.js";
 import { contextoBanco } from "../src/prisma/contexto-banco.js";
 import { PrismaService } from "../src/prisma/prisma.service.js";
@@ -241,6 +242,109 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
     const soReceber = papelNoFinanceiro({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", permissoes: { "financeiro.pagar": [] } }] });
     await expect(repositorio.registrarAnexo(id, "comprovante", { chave: `${marca}/${randomUUID()}.pdf`, nome: "c.pdf", tamanho: 10, tipo: "application/pdf" }, principal, soReceber, AGORA)).rejects.toBeInstanceOf(AcessoNegado);
     expect(await prisma.anexoDeLancamento.count({ where: { lancamentoId: id } })).toBe(0);
+  }, PRAZO_MS);
+
+  const pagarDespesa = () => ({ acao: "registrar_pagamento", forma: "pix", contaCorrenteId: ids.contaPlugga, pagoEm: "2026-11-23" });
+  const estorno = (pagamentoVisto: string) => ({ acao: "estornar_pagamento", pagamentoVisto, motivo: "  Conta errada  " });
+  async function despesaPaga() {
+    const id = await novaConta();
+    await agir(id, { acao: "aprovar" });
+    await anexar(id, "comprovante");
+    await agir(id, pagarDespesa());
+    return repositorio.obter(id, papel, AGORA);
+  }
+
+  it("estorno recusa despesa em aberto, cancelada, entrada e registro de pagamento incompleto", async () => {
+    const id = await novaConta();
+    const acao = estorno("antigo");
+    await expect(agir(id, acao)).rejects.toThrow(/não está paga/);
+    await agir(id, { acao: "aprovar" });
+    await expect(agir(id, acao)).rejects.toThrow(/não está paga/);
+    await agir(id, { acao: "cancelar" });
+    await expect(agir(id, acao)).rejects.toThrow(/cancelado/);
+    await expect(agir(await novaCobranca("2044-01"), acao)).rejects.toThrow(/despesa/);
+    const incompleta = await novaConta();
+    await prisma.lancamento.update({ where: { id: incompleta }, data: { etapa: "paga", aprovadoEm: AGORA } });
+    expect((await repositorio.obter(incompleta, papel, AGORA)).acoesPermitidas).not.toContain(acao.acao);
+    await expect(agir(incompleta, acao)).rejects.toBeInstanceOf(EstadoInvalido);
+  }, PRAZO_MS);
+
+  it.each(["tarifa_bancaria", "conciliacao"] as const)("estorno não reabre saída nascida no extrato (%s)", async (origem) => {
+    const { id } = await prisma.lancamento.create({ data: {
+      tipo: "saida", etapa: "paga", companyId: "plugga", fornecedorId: ids.fornecedor, categoriaId: ids.despesaPlugga,
+      contaCorrenteId: ids.contaPlugga, origem, valor: 10, descricao: `${marca} extrato`, vencimento: AGORA, pagoEm: AGORA, pagamentoRegistradoEm: AGORA,
+    } });
+    const detalhe = await repositorio.obter(id, papel, AGORA);
+    expect(detalhe.acoesPermitidas).not.toContain("estornar_pagamento");
+    await expect(agir(id, estorno("antigo"))).rejects.toThrow(/extrato/);
+  }, PRAZO_MS);
+
+  it("estorno da despesa criada paga conserva a aprovação e reverte tudo se o reflexo falha", async () => {
+    const id = await repositorio.criarContaAPagar(criarContaAPagarSchema.parse({
+      empresa: "plugga", fornecedorId: ids.fornecedor, categoriaId: ids.despesaPlugga, contaCorrenteId: ids.contaPlugga,
+      descricao: `${marca} nasceu paga`, valor: "27.43", vencimento: "2026-11-30", forma: "pix", status: "pago",
+    }), principal, { id: randomUUID(), agora: AGORA, jaLiquidado: true, comprovante: { chave: `${marca}/${randomUUID()}`, nome: "c.pdf", tamanho: 1, tipo: "application/pdf" } });
+    const antes = await repositorio.obter(id, papel, AGORA);
+    expect(antes.marcos.aprovado?.por?.id).toBe(principal.id);
+    const acao = estorno(antes.pagamentoVisto!);
+    const reflexos = new ReflexosDoLancamento();
+    reflexos.inscrever({ async aoMudar(tx, fato) {
+      expect(fato).toMatchObject({ etapaAntes: "paga", mudanca: "pagamento_estornado" });
+      expect((await tx.lancamento.findUniqueOrThrow({ where: { id } })).etapa).toBe("aprovada");
+      throw new Error("Falha simulada");
+    } });
+    const comFalha = new PrismaFinanceiroRepository(prisma, new AuditAppender(), reflexos);
+    await expect(comFalha.executarAcao(id, acaoDoLancamentoSchema.parse(acao), principal, papel, AGORA)).rejects.toThrow("Falha simulada");
+    expect(await repositorio.obter(id, papel, AGORA)).toEqual(antes);
+    expect(await prisma.eventLog.count({ where: { entityId: id, eventName: "financeiro.lancamento.pagamento_estornado" } })).toBe(0);
+    await agir(id, acao);
+    expect((await repositorio.obter(id, papel, AGORA)).marcos.aprovado).toEqual(antes.marcos.aprovado);
+  }, PRAZO_MS);
+
+  it("estorno de pagamento preserva a aprovação, o histórico e o arquivo, mas exige novo comprovante", async () => {
+    const paga = await despesaPaga();
+    const { id, pagamentoVisto } = paga;
+    expect(paga.acoesPermitidas).toContain("estornar_pagamento");
+    expect(pagamentoVisto).toBeTruthy();
+    expect((await listar()).itens.find((l) => l.id === id)?.pagamentoVisto).toBe(pagamentoVisto);
+    const acao = estorno(pagamentoVisto!);
+    for (const dados of [{ motivo: "  " }, { motivo: undefined }, { pagamentoVisto: undefined }, { baixaId: randomUUID() }]) {
+      expect(acaoDoLancamentoSchema.safeParse({ ...acao, ...dados }).success).toBe(false);
+    }
+    const membro = { ...papel, gerente: false };
+    const detalhe = await repositorio.obter(id, membro, AGORA);
+    expect(detalhe.acoesPermitidas).not.toContain(acao.acao);
+    expect(detalhe.pagamentoVisto).toBeUndefined();
+    for (const semPermissao of [membro, { ...papel, saidas: false }, { ...papel, soLe: ["saida" as const] }]) {
+      await expect(repositorio.executarAcao(id, acaoDoLancamentoSchema.parse(acao), principal, semPermissao, AGORA)).rejects.toBeInstanceOf(AcessoNegado);
+    }
+    await agir(id, acao);
+    const reaberta = await repositorio.obter(id, papel, AGORA);
+    expect(reaberta).toMatchObject({ etapa: "aprovada", saldoEmAberto: "100.00", liquidadoEm: null, comprovanteAtual: null,
+      marcos: { aprovado: paga.marcos.aprovado, pago: null } });
+    expect(reaberta.linhaDoTempo).toContainEqual(expect.objectContaining({ tipo: "pagamento_estornado", texto: "Conta errada" }));
+    const comprovanteId = paga.comprovanteAtual!.id;
+    expect(await repositorio.arquivoDoAnexo(id, comprovanteId, papel)).toBeTruthy();
+    expect(await prisma.historicoDeLancamento.findFirstOrThrow({ where: { lancamentoId: id, tipo: "pagamento_estornado" } })).toMatchObject({
+      porId: principal.id, texto: "Conta errada", dados: { pagoEm: "2026-11-23", forma: "pix", valor: "100.00", contaCorrenteId: ids.contaPlugga, pagamentoRegistradoPorId: principal.id, comprovanteId },
+    });
+    expect((await prisma.eventLog.findFirstOrThrow({ where: { entityId: id, eventName: "financeiro.lancamento.pagamento_estornado" } })).payload).toEqual({ comMotivo: true });
+    await expect(agir(id, { acao: "corrigir_valor", valor: "50.00", motivo: "Correção antiga" })).rejects.toBeInstanceOf(EstadoInvalido);
+    await expect(agir(id, pagarDespesa())).rejects.toThrow(/comprovante/);
+    await anexar(id, "comprovante");
+    await agir(id, pagarDespesa());
+    await expect(agir(id, acao)).rejects.toThrow(/atualize a página/i);
+    expect((await repositorio.obter(id, papel, AGORA)).arquivos.find((a) => a.id === comprovanteId)?.nomePadronizado).toBeNull();
+    expect((await repositorio.obter(id, papel, AGORA)).etapa).toBe("paga");
+  }, PRAZO_MS);
+
+  it.each(["estorno", "correção"])("estorno de pagamento concorrente com %s tem um vencedor", async (tipo) => {
+    const { id, pagamentoVisto } = await despesaPaga();
+    const acao = estorno(pagamentoVisto!);
+    const outra = tipo === "estorno" ? acao : { acao: "corrigir_valor", saldoEsperado: "0.00", valor: "101.00", motivo: "Juros" };
+    const resultado = await Promise.allSettled([agir(id, acao), agir(id, outra)]);
+    expect(resultado.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(resultado.find((r) => r.status === "rejected")?.reason).toBeInstanceOf(EstadoInvalido);
   }, PRAZO_MS);
 
   it("pagar exige o comprovante já anexado; trocar o comprovante guarda o anterior", async () => {
@@ -724,6 +828,7 @@ describe.skipIf(!HABILITADO)("financeiro: lançamentos no Postgres", () => {
         select: { id: true },
       })).id;
       expect(await mensagem(editar(perna, { projetoId: ids.obra }))).toBe("Transferência entre contas não tem projeto.");
+      await expect(agir(perna, estorno("antigo"))).rejects.toThrow(/transferência/);
       expect((await ficha(perna)).podeEditarProjeto).toBe(false);
       expect(await projetoDe(perna)).toBeNull();
 

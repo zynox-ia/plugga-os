@@ -21,6 +21,7 @@ import { AuditAppender } from "../audit/audit-appender";
 import { Conflito, EstadoInvalido, NaoEncontrado, RequisicaoInvalida } from "../common/errors/dominio";
 import type { AuthPrincipal } from "../core/auth/auth.types";
 import { diaEmManaus, inicioDoDiaEmManaus } from "../compras/dias-uteis";
+import { travarSituacaoDaConta } from "./trava-da-conta-corrente";
 import { PrismaService } from "../prisma/prisma.service";
 import { conferirPlanilha, lerPlanilha, type LinhaConferida, type LinhaDaPlanilha } from "./planilha-de-categorias";
 
@@ -172,6 +173,7 @@ export class PrismaCadastrosDoFinanceiroRepository {
 
   async editarConta(id: string, input: EditarContaCorrente, principal: AuthPrincipal): Promise<ContaCorrente> {
     return this.prisma.comContexto(async (tx) => {
+      if (input.ativa !== undefined) await travarSituacaoDaConta(tx, id, "alterar");
       const antes = await tx.contaCorrente.findUnique({ where: { id } });
       if (!antes) throw new NaoEncontrado("Conta corrente não encontrada.");
       // Comparado no formato do contrato: o saldo como string de 2 casas, o dia como AAAA-MM-DD.

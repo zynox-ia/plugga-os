@@ -117,24 +117,6 @@ describe("ResendEmailAdapter", () => {
     const adapter = new ResendEmailAdapter(new ConfigService({ ...baseConfig, RESEND_API_KEY: undefined }));
 
     await expect(adapter.sendTransactional(email())).rejects.toThrow(/RESEND_API_KEY is required/);
-    await expect(adapter.enviarTeste("a@b.test")).rejects.toThrow(/não está conectado/);
     expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("o e-mail de teste vai ao destinatário informado e a recusa devolve só o status", async () => {
-    const fetchMock = rede();
-    const adapter = new ResendEmailAdapter(new ConfigService(baseConfig), cofreCom("Waze Energia"));
-
-    await adapter.enviarTeste("andre@plugga.test");
-
-    const { corpo } = chamada(fetchMock);
-    expect(corpo.to).toEqual(["andre@plugga.test"]);
-    expect(corpo.subject).toBe("Teste de conexão do Plugga OS");
-    expect(corpo.text).toContain("Resend");
-
-    rede(401, "segredo-na-resposta");
-    const falha = adapter.enviarTeste("andre@plugga.test");
-    await expect(falha).rejects.toThrow("resend returned HTTP 401 for the connection test");
-    await expect(falha).rejects.not.toThrow(/segredo-na-resposta/);
   });
 });

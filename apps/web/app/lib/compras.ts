@@ -1,6 +1,7 @@
 import {
   companyKeys,
   destinosDeCompra,
+  lerNumeroDigitado,
   rotulosDaEtapaDeCompra,
   rotulosDoDestinoDeCompra,
   type CompanyKey,
@@ -21,7 +22,11 @@ import { lerIntervalo, type IntervaloLivre } from "./periodo-livre.ts";
 export const ROTA_COMPRAS = "/suprimentos/compras";
 
 export const ROTULO_DA_EMPRESA: Record<CompanyKey, string> = { plugga: "Plugga", waze: "Waze Energia" };
-export const COR_DA_EMPRESA: Record<CompanyKey, string> = { plugga: "#0066CC", waze: "#0B7A57" };
+/** Cores do desenho de Compras: o verde da marca e o verde-água, nos cards, filtros, janelas e na prévia da proposta. */
+export const COR_DA_EMPRESA: Record<CompanyKey, string> = { plugga: "#00AF88", waze: "#91CAC9" };
+
+/** As cores que as telas ainda não redesenhadas (Engenharia, Proposta e Centro de custo) continuam usando. */
+export const COR_DA_EMPRESA_ANTERIOR: Record<CompanyKey, string> = { plugga: "#0066CC", waze: "#0B7A57" };
 
 /** Cor de cada coluna, a mesma do protótipo aprovado. */
 export const COR_DA_ETAPA = {
@@ -45,7 +50,8 @@ export const ROTULO_DO_PERIODO: Record<PeriodoDeCompra, string> = {
   "mes-anterior": "Abertos no mês passado",
 };
 
-export const situacoesDaLista = ["em_andamento", "concluido", "cancelado", "todos"] as const;
+/** As abas da lista (Figma 01C). Cancelados aparecem só em "Todos". */
+export const situacoesDaLista = ["em_andamento", "atrasado", "concluido", "todos"] as const;
 export type SituacaoDaLista = (typeof situacoesDaLista)[number];
 
 export type FiltrosDeCompras = {
@@ -59,8 +65,6 @@ export type FiltrosDeCompras = {
   periodo?: PeriodoDeCompra;
   /** Só na lista: período personalizado (De e Até, ?de=&ate=). Exclui o atalho `periodo`. */
   intervalo?: IntervaloLivre;
-  /** Só no quadro: mostra a coluna de cancelados. */
-  cancelados: boolean;
   /** Só na lista. */
   situacao: SituacaoDaLista;
 };
@@ -81,7 +85,6 @@ export function lerFiltrosDeCompras(p: Record<string, string | undefined>): Filt
     ...(lista && p.responsavel && UUID.test(p.responsavel) ? { responsavel: p.responsavel } : {}),
     ...(destino ? { destino } : {}),
     ...(intervalo ? { intervalo } : lista && periodo ? { periodo } : {}),
-    cancelados: p.cancelados === "1",
     situacao: situacoesDaLista.find((s) => s === p.situacao) ?? "em_andamento",
   };
 }
@@ -102,7 +105,6 @@ export function hrefDeCompras(f: Partial<FiltrosDeCompras>, pedido?: string | nu
   if (f.destino) q.set("destino", f.destino);
   if (f.visao === "lista" && f.intervalo) { q.set("de", f.intervalo.de); q.set("ate", f.intervalo.ate); }
   else if (f.visao === "lista" && f.periodo) q.set("periodo", f.periodo);
-  if (f.visao !== "lista" && f.cancelados) q.set("cancelados", "1");
   if (f.visao === "lista" && f.situacao && f.situacao !== "em_andamento") q.set("situacao", f.situacao);
   if (pedido) q.set("pedido", pedido);
   const texto = q.toString();
@@ -168,10 +170,9 @@ export function decimalDigitado(texto: string): string | null {
   return Number(normalizado).toFixed(2);
 }
 
-/** Quantidade digitada → decimal com até 3 casas, como o contrato pede. Com vírgula, o ponto é milhar ("1.234,5" → "1234.5"). */
+/** Quantidade digitada → decimal com até 3 casas, como o contrato pede. "1.050" é mil e cinquenta; "1.5", um e meio. */
 export function quantidadeDigitada(texto: string): string | null {
-  const bruto = texto.trim().replace(/\s/g, "");
-  const limpo = bruto.includes(",") ? bruto.replace(/\./g, "").replace(",", ".") : bruto;
+  const limpo = lerNumeroDigitado(texto);
   if (!/^\d+(\.\d{1,3})?$/.test(limpo) || Number(limpo) <= 0) return null;
   return String(Number(limpo));
 }
@@ -229,6 +230,7 @@ export const ROTULO_DA_ACAO: Record<NomeDaAcaoDoPedido, string> = {
   aprovar: "Aprovar compra",
   revisar: "Revisar cotações",
   registrar_pagamento: "Registrar pagamento",
+  seguir_para_retirada: "Seguir para Retirada",
   confirmar_recebimento: "Confirmar recebimento",
   cancelar: "Cancelar pedido",
 };
@@ -240,6 +242,7 @@ export const AVISO_DA_ACAO: Partial<Record<NomeDaAcaoDoPedido, string>> = {
   aprovar: "Compra aprovada.",
   revisar: "Pedido voltou para Cotações; a vencedora foi desmarcada.",
   registrar_pagamento: "Pagamento registrado.",
+  seguir_para_retirada: "Pagamento confirmado pelo Financeiro.",
   confirmar_recebimento: "Recebimento confirmado: aquisição concluída.",
   cancelar: "Pedido cancelado.",
 };
@@ -264,23 +267,25 @@ export const AREA_DA_ETAPA = {
  * (cotação escolhida para aprovar, forma de pagamento, valor faturado na
  * aquisição); "3 cotações" é só recomendação, por isso opcional.
  */
-export function pendenciasDaEtapa(p: Pick<PedidoDeCompra, "etapa" | "situacao" | "itens" | "destino" | "responsavel" | "cotacoes" | "cotacaoSelecionadaId" | "pagamento" | "comprovantePendente" | "origemAtendimento">): Pendencia[] {
+export function pendenciasDaEtapa(p: Pick<PedidoDeCompra, "etapa" | "situacao" | "itens" | "destino" | "responsavel" | "cotacoes" | "cotacaoSelecionadaId" | "pagamento" | "comprovantePendente" | "origemAtendimento" | "opcoesPagamento" | "contaAPagar">): Pendencia[] {
   if (p.situacao !== "em_andamento") return [];
   const escolhida = p.cotacoes.find((c) => c.id === p.cotacaoSelecionadaId);
   switch (p.etapa) {
     case "pedido_gerado": return [
       { feito: p.itens.length > 0, texto: p.itens.length === 1 ? "1 item descrito" : `${p.itens.length} itens descritos` },
-      { feito: p.destino.tipo === "interno" || Boolean(p.destino.obra ?? p.destino.cliente), texto: "Destino definido" },
+      { feito: p.destino.tipo === "interno" || p.destino.tipo === "estoque" || Boolean(p.destino.obra ?? p.destino.cliente), texto: "Destino definido" },
       { feito: Boolean(p.responsavel), texto: "Responsável definido", opcional: true },
     ];
-    case "analise_estoque": return [{ feito: false, texto: "Decidir: atender pelo estoque ou comprar" }];
+    case "analise_estoque": return [{ feito: false, texto: p.destino.tipo === "estoque" ? "Conferir itens para reposição" : "Decidir: atender pelo estoque ou comprar" }];
     case "cotacoes": return [
       { feito: p.cotacoes.length > 0, texto: p.cotacoes.length === 0 ? "Registrar ao menos 1 cotação com anexo" : p.cotacoes.length === 1 ? "1 cotação com anexo" : `${p.cotacoes.length} cotações com anexo` },
       { feito: Boolean(escolhida), texto: escolhida ? `Vencedora: ${escolhida.fornecedor.nome}` : "Escolher a vencedora" },
       { feito: p.cotacoes.length >= 3, texto: "3 cotações para comparar (recomendado)", opcional: true },
     ];
     case "aprovacao_compra": return [{ feito: Boolean(escolhida), texto: "Cotação vencedora escolhida" }, { feito: false, texto: "Aprovação do Financeiro" }];
-    case "pagamento": return [{ feito: false, texto: "Registrar a forma de pagamento" }, { feito: Boolean(p.comprovantePendente), texto: "Comprovante anexado", opcional: true }];
+    case "pagamento":
+      if (!p.contaAPagar?.cancelado && (p.contaAPagar?.etapa === "paga" || p.contaAPagar?.etapa === "conciliada")) return [{ feito: false, texto: "Seguir para Retirada" }];
+      return [{ feito: false, texto: "Registrar pagamento" }, { feito: Boolean(p.comprovantePendente || p.opcoesPagamento?.comprovante), texto: "Comprovante anexado" }];
     case "retirada": return [{ feito: false, texto: "Confirmar o recebimento" }, ...(p.origemAtendimento === "estoque" ? [] : [{ feito: false, texto: "Informar o valor faturado" }])];
     default: return [];
   }

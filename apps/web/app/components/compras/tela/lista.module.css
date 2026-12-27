@@ -1,0 +1,141 @@
+/* A Lista de Compras (Figma 01C e 01D): o cartão "Comprando agora" e a tabela de 62 px por linha; no celular, linhas em duas camadas. */
+
+.andamento { display: flex; align-items: center; gap: 24px; box-sizing: border-box; min-height: 154px; padding: 24px 24px 24px 24px; border: 1px solid #ffffff; border-radius: 18px; background: rgba(255, 255, 255, 0.62); box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.total { display: flex; flex: none; flex-direction: column; gap: 4px; min-width: 188px; }
+.total p { color: #596e6e; font-size: 14px; line-height: 18px; }
+.total strong { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 30px; font-weight: 500; line-height: 35px; white-space: nowrap; }
+.total small { color: #596e6e; font-size: 12px; line-height: 16px; }
+
+.passos { display: flex; flex: 1 1 auto; justify-content: space-between; margin: 0; padding: 0; list-style: none; }
+.passos li { position: relative; display: flex; flex: 1 1 0; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; }
+.passos li:not(:last-child)::after { content: ""; position: absolute; top: 22px; left: calc(50% + 29px); width: calc(100% - 58px); height: 2px; border-radius: 2px; background: #91cac9; }
+.passos li[data-etapa="retirada"]::after { background: #00af88; }
+.circulo { display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 8px; border: 1.5px solid #00af88; border-radius: 14px; color: #007c5f; background: #ffffff; }
+.passos li[data-etapa="concluido"] .circulo { border-color: #00af88; color: #ffffff; background: #00af88; }
+.passos li[data-vazio="true"] .circulo { border-color: #cadcdb; color: #596e6e; }
+.passos li[data-etapa="concluido"][data-vazio="true"] .circulo { color: #596e6e; background: #ffffff; }
+.passos strong { font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.passos small { overflow: hidden; max-width: 100%; color: #596e6e; font-size: 11px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.passosNoCelular { display: none; }
+
+.cartao { display: flex; flex-direction: column; border: 1px solid #ffffff; border-radius: 18px; background: rgba(255, 255, 255, 0.62); box-shadow: 0 8px 24px rgba(0, 20, 20, 0.06); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.cabecalhoDaLista { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px 18px 24px; }
+.titulo { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.titulo h2 { color: #003333; font-family: var(--font-display), var(--font-base), sans-serif; font-size: 18px; font-weight: 500; line-height: 21px; white-space: nowrap; }
+.titulo small { color: #b42318; font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.direita { display: flex; align-items: center; gap: 8px; }
+.abas { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid #cadcdb; border-radius: 12px; background: #eff9f9; }
+.abas button { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 6px 12px; border: 1px solid transparent; border-radius: 8px; color: #596e6e; background: transparent; font-size: 14px; font-weight: 400; line-height: 20px; white-space: nowrap; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
+.abas button:hover { color: #003333; }
+.abas button[aria-selected="true"] { border-color: #cadcdb; color: #003333; background: #ffffff; box-shadow: 0 1px 2px rgba(0, 20, 20, 0.06); }
+.botaoDaSelecao { display: grid; flex: none; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.9); border-radius: 12px; color: #003333; background: rgba(255, 255, 255, 0.62); box-shadow: inset 0 0 0 1px #e3eeee; cursor: pointer; transition: background-color 140ms ease; }
+.botaoDaSelecao:hover { background: #ffffff; }
+.botaoDaSelecao[aria-pressed="true"] { color: #007c5f; background: #d9f2e8; box-shadow: none; }
+
+.tabela { display: flex; flex-direction: column; }
+.colunas, .linha { display: grid; grid-template-columns: minmax(0, 1fr) 164px 150px 84px 120px 100px 56px; align-items: center; column-gap: 12px; box-sizing: border-box; padding: 0 22px 0 24px; }
+.cartao[data-selecionando="true"] :is(.colunas, .linha) { grid-template-columns: 18px minmax(0, 1fr) 164px 150px 84px 120px 100px 56px; }
+.colunas { min-height: 37px; border-top: 1px solid #cadcdb; color: #596e6e; font-size: 12px; font-weight: 600; line-height: 16px; }
+.centro { display: flex; justify-content: center; }
+.fim { display: flex; justify-content: flex-end; text-align: right; }
+.ordenar { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; color: #596e6e; background: transparent; font-size: 12px; font-weight: 600; line-height: 16px; cursor: pointer; }
+.ordenar:hover, .ordenar[data-ativa="true"] { color: #003333; }
+.ordenar[data-ativa="true"] > svg { color: #007c5f; }
+
+.linha { min-height: 62px; padding-block: 10px; border-top: 1px solid #cadcdb; cursor: pointer; transition: background-color 140ms ease; animation: entra 220ms ease both; animation-delay: calc(var(--i, 0) * 18ms); }
+.linha:hover { background: rgba(255, 255, 255, 0.55); }
+.linha[data-marcado="true"] { background: rgba(0, 175, 136, 0.16); }
+.linha[data-marcado="true"] .pedido > span:first-child { background: #ffffff; }
+.linha[data-marcado="true"] .etapa i:not([data-cheio="true"]) { background: #a9d9cb; }
+.linha[data-cancelado="true"] :is(.pedido button, .valor, .etapa > span) { color: #596e6e; }
+@keyframes entra { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.pedido { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.pedido > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pedido button { overflow: hidden; max-width: 100%; padding: 0; border: 0; color: #003333; background: transparent; font-size: 14px; font-weight: 600; line-height: 19px; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.pedido button:hover { text-decoration: underline; text-underline-offset: 2px; }
+.pedido small { overflow: hidden; color: #596e6e; font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.destino { min-width: 0; }
+.linha .destino { display: flex; flex-direction: column; gap: 2px; }
+.linha .destino > span:first-child { overflow: hidden; font-size: 13px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.etapa { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; }
+.etapa > span:first-child { overflow: hidden; max-width: 100%; font-size: 13px; font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.linha .responsavel { overflow: hidden; font-size: 13px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.valor { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 14px; font-weight: 500; line-height: 18px; white-space: nowrap; }
+.valor[data-vazio="true"] { color: #596e6e; font-family: var(--font-base), sans-serif; font-size: 12px; font-weight: 400; }
+.acoes { display: flex; justify-content: center; gap: 4px; }
+.acoes button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; color: #596e6e; background: transparent; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
+.acoes button:hover, .acoes button[aria-expanded="true"] { color: #003333; background: rgba(0, 175, 136, 0.1); }
+
+.caixa { position: relative; display: inline-grid; flex: none; place-items: center; width: 18px; height: 18px; cursor: pointer; }
+.caixa input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.caixa > span { display: grid; place-items: center; width: 16px; height: 16px; border: 1.5px solid #afc2c2; border-radius: 5px; color: #ffffff; background: #ffffff; pointer-events: none; }
+.caixa > span[data-marcada="true"] { border-color: #00af88; background: #00af88; }
+.caixa input:focus-visible + span { outline: 2px solid #007c5f; outline-offset: 2px; }
+.selecionarTodos, .destinoNoCelular { display: none; }
+
+.rodape { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 16px 0 24px; border-top: 1px solid #cadcdb; color: #596e6e; font-size: 12px; line-height: 16px; }
+.paginas { display: inline-flex; align-items: center; gap: 8px; }
+.paginas strong { color: #003333; font-size: 12px; font-weight: 600; }
+.paginas button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; color: #003333; background: transparent; cursor: pointer; }
+.paginas button:hover:not(:disabled) { background: rgba(0, 175, 136, 0.1); }
+.paginas button:disabled { color: #91a5a5; cursor: default; }
+
+.vazio { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 56px 24px; border-top: 1px solid #cadcdb; text-align: center; }
+.vazio > span { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 13px; color: #007c5f; background: #d9f2e8; }
+.vazio strong { font-size: 16px; font-weight: 600; line-height: 21px; }
+.vazio p { max-width: 440px; color: #596e6e; font-size: 14px; line-height: 19px; }
+.vazio button { margin-top: 8px; height: 40px; padding: 0 20px; border: 1px solid #cadcdb; border-radius: 12px; color: #003333; background: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer; }
+.vazio button:hover { background: #eff9f9; }
+
+.cartao button:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+@media (max-width: 1180px) and (min-width: 961px) {
+  .colunas, .linha { grid-template-columns: minmax(0, 1fr) 130px 120px 96px 0 100px 56px; }
+  .cartao[data-selecionando="true"] :is(.colunas, .linha) { grid-template-columns: 18px minmax(0, 1fr) 130px 120px 96px 0 100px 56px; }
+  .responsavel { overflow: hidden; visibility: hidden; }
+}
+
+@media (max-width: 960px) {
+  .andamento { flex-direction: column; align-items: stretch; gap: 14px; padding: 16px; }
+  .passos { gap: 2px; }
+  .passos strong, .passos small { display: none; }
+  .circulo { width: 30px; height: 30px; margin: 0; border-radius: 9px; }
+  .passos li:not(:last-child)::after { top: 15px; left: calc(50% + 17px); width: calc(100% - 34px); }
+  .passosNoCelular { display: flex; flex-direction: column; margin: 0; }
+  .passosNoCelular div { display: flex; justify-content: space-between; gap: 8px; padding: 9px 0; border-top: 1px solid #cadcdb; font-size: 13px; line-height: 18px; }
+  .passosNoCelular div:first-child { border-top: 0; }
+  .passosNoCelular dt { color: #596e6e; }
+  .passosNoCelular dd { margin: 0; font-weight: 600; }
+
+  .cabecalhoDaLista { flex-wrap: wrap; padding: 16px; }
+  .titulo { flex: 1 1 auto; flex-direction: column; gap: 2px; }
+  .direita { display: contents; }
+  .botaoDaSelecao { order: 2; margin-left: auto; }
+  .abas { display: flex; flex: 1 1 100%; order: 3; }
+  .abas button { flex: 1 1 0; justify-content: center; padding: 6px 8px; }
+  .abas button[aria-selected="false"] > span { display: none; }
+
+  .colunas { display: none; }
+  .selecionarTodos { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid #cadcdb; font-size: 13px; font-weight: 600; line-height: 18px; }
+  .linha, .cartao[data-selecionando="true"] .linha { grid-template-columns: 36px minmax(0, 1fr) auto; grid-template-areas: "icone texto valor" ". etapa prazo"; align-items: start; row-gap: 8px; column-gap: 12px; padding: 14px 16px; }
+  .cartao[data-selecionando="true"] .linha { grid-template-columns: 18px 36px minmax(0, 1fr) auto; grid-template-areas: "sel icone texto valor" ". . etapa prazo"; }
+  .celulaDeSelecao { grid-area: sel; padding-top: 9px; }
+  .pedido { display: contents; }
+  .pedido > span:first-child { grid-area: icone; }
+  .pedido > span:last-child { grid-area: texto; }
+  .pedido button { white-space: normal; }
+  .codigo { display: none; }
+  .pedido .destinoNoCelular { display: block; }
+  .linha .destino { display: none; }
+  .linha .responsavel, .linha .acoes { display: none; }
+  .etapa { grid-area: etapa; visibility: visible; }
+  .linha .prazo { grid-area: prazo; justify-content: flex-end; align-self: end; }
+  .valor { grid-area: valor; }
+  .rodape { padding: 0 8px 0 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .linha { animation: none; transition: none; }
+  .abas button, .botaoDaSelecao, .acoes button { transition: none; }
+}

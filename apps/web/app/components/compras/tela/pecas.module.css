@@ -1,0 +1,21 @@
+/* Peças das telas de Compras (Figma 01A a 01D): ícone da categoria, empresa, prazo e traços da etapa. */
+
+.icone { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: #007c5f; background: #d9f2e8; }
+.icone[data-tamanho="36"] { width: 36px; height: 36px; }
+.icone[data-atrasado="true"] { color: #b42318; background: #fdecea; }
+
+.empresa { display: inline-flex; align-items: center; gap: 6px; color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16px; white-space: nowrap; }
+.empresa i { flex: none; width: 6px; height: 6px; border-radius: 50%; }
+
+.prazo { display: inline-flex; flex: none; align-items: center; gap: 5px; box-sizing: border-box; padding: 4px 8px 4px 7px; border-radius: 8px; color: #003333; background: #eff9f9; font-size: 12px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+.prazo[data-tom="hoje"] { color: #8a5a00; background: #fff5e5; }
+.prazo[data-tom="atrasado"] { color: #b42318; background: #fdecea; }
+.prazo[data-tom="concluido"] { color: #007c5f; background: #d9f2e8; }
+.prazo[data-tom="cancelado"] { color: #b42318; background: #fdecea; }
+.semPrazo { color: #596e6e; font-size: 12px; line-height: 16px; white-space: nowrap; }
+.soLeitor { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.tracos { display: inline-flex; gap: 3px; }
+.tracos i { width: 16px; height: 6px; border-radius: 2px; background: #d5e9e6; }
+.tracos i[data-cheio="true"] { background: #00af88; }
+.tracos[data-cancelado="true"] i[data-cheio="true"] { background: #91a5a5; }

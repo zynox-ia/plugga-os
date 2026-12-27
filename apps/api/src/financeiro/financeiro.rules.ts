@@ -77,7 +77,16 @@ export function tiposVisiveis(papel: PapelNoFinanceiro, filtro: "todos" | TipoDe
 
 // ---------------------------------------------------------------- estado
 
+// No lote, forma e banco vêm do lançamento travado e podem ainda não ter sido preenchidos.
+export type AcaoParaPlanejar = AcaoDoLancamento | { acao: "registrar_pagamento"; forma: FormaDoLancamento | null; contaCorrenteId: string | null; pagoEm: string };
+
+type PedidoDaConta = { numero: number; canceladoEm: Date | null; etapa: string; _count: { recebimentos: number } };
+
 export type EstadoDoLancamento = {
+  pedidoDeCompra?: PedidoDaConta | null;
+  houveEstorno?: boolean;
+  origem?: OrigemDoLancamento;
+  pagoEm?: Date | null;
   tipo: TipoDeLancamento;
   etapa: EtapaDeLancamento;
   canceladoEm: Date | null;
@@ -176,7 +185,7 @@ export function numeroDaBusca(busca: string): { tipo: TipoDeLancamento | null; n
  * O que dos anexos importa para as transições (PLU-337). `boletoNovo`: o boleto atual
  * foi anexado depois do registro do boleto e da última correção de valor.
  */
-export type AnexosAtuais = { comprovante: boolean; boleto: boolean; boletoNovo?: boolean };
+export type AnexosAtuais = { comprovante: boolean; comprovanteId?: string; boleto: boolean; boletoNovo?: boolean };
 export const SEM_ANEXOS: AnexosAtuais = { comprovante: false, boleto: false, boletoNovo: false };
 
 export type Recusa = { codigo: "CONFLITO_ESTADO" | "REQUISICAO_INVALIDA"; mensagem: string; campo?: string };
@@ -202,6 +211,7 @@ export type Plano =
   | { tipo: "registrar_boleto"; etapa: "boleto_gerado" }
   | { tipo: "registrar_envio"; etapa: "enviada"; canal: string }
   | { tipo: "registrar_cobranca"; canal: string; nota: string | null }
+  | { tipo: "estornar_pagamento"; etapa: "aprovada"; motivo: string; pagamentoVisto: string }
   | { tipo: "registrar_pagamento"; etapa: "paga"; forma: FormaDoLancamento; contaCorrenteId: string; pagoEm: string }
   | { tipo: "registrar_recebimento"; contaCorrenteId: string; recebidoEm: string; valor: string; diferenca?: DiferencaDoRecebimento; saldoEsperado?: string }
   | { tipo: "corrigir_recebimento"; valor: string; motivo: string; baixaId?: string; diferenca?: DiferencaDaCorrecao; saldoEsperado?: string }
@@ -212,11 +222,40 @@ const conflito = (mensagem: string, campo?: string): Recusa => ({ codigo: "CONFL
 const soEntrada = (l: EstadoDoLancamento) => (l.tipo === "entrada" ? null : conflito("Só a cobrança tem esta etapa."));
 const etapaExigida = (l: EstadoDoLancamento, etapas: EtapaDeLancamento[], mensagem: string) => (etapas.includes(l.etapa) ? null : conflito(mensagem));
 
+export const podeEstornarPagamento = (papel: PapelNoFinanceiro): boolean => papel.gerente && operaTipo(papel, "saida");
+
+export function problemaDoEstorno(l: EstadoDoLancamento): Recusa | null {
+  if (l.canceladoEm !== null) return conflito("O lançamento está cancelado.");
+  if (l.tipo !== "saida") return conflito("Só se estorna o pagamento de uma despesa.");
+  if (l.origem === "transferencia") return conflito("Transferência entre contas não se estorna aqui.");
+  if (l.origem && pagoSemAprovacao({ tipo: l.tipo, origem: l.origem })) return conflito("Esta despesa nasceu paga pelo extrato e não pode ser reaberta.");
+  if (l.etapa === "conciliada") return conflito("Desfaça a conciliação antes de estornar o pagamento.");
+  if (l.etapa !== "paga") return conflito("Esta despesa não está paga. Atualize a página.");
+  if (l.pagoEm === null) return conflito("O registro do pagamento está incompleto.");
+  return null;
+}
+
+/** Se já houve entrega, a dívida pode continuar mesmo com o pedido cancelado. */
+export function regraDaContaDoPedido(l: EstadoDoLancamento) {
+  if (l.origem !== "pedido_de_compra") return null;
+  const p = l.pedidoDeCompra;
+  const entregue = p && (p.etapa === "concluido" || p._count.recebimentos > 0);
+  const cancelarSemEntrega = Boolean(p?.canceladoEm && !entregue);
+  const podeCancelar = l.etapa === "aprovada" && (cancelarSemEntrega || (entregue && l.houveEstorno));
+  const qual = p ? `do pedido PC-${String(p.numero).padStart(4, "0")}` : "de um pedido de compra";
+  return {
+    pagamentoBloqueado: !p || cancelarSemEntrega,
+    recusaDoCancelamento: podeCancelar ? null : entregue
+      ? "Só é possível cancelar esta conta após estornar o pagamento."
+      : `Esta conta é ${qual}: cancele o pedido em Compras, e a conta é cancelada junto.`,
+  };
+}
+
 /**
  * O que a ação faz sobre o estado, ou por que não pode. Não olha o acesso. `agora`
  * decide os dias que não podem ser futuros (pagamento e recebimento, em Manaus).
  */
-export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anexos: AnexosAtuais, agora: Date): Plano | Recusa {
+export function planejarAcao(l: EstadoDoLancamento, acao: AcaoParaPlanejar, anexos: AnexosAtuais, agora: Date): Plano | Recusa {
   if (l.canceladoEm !== null) return conflito("O lançamento está cancelado.");
   const hoje = diaEmManaus(agora);
   switch (acao.acao) {
@@ -238,8 +277,9 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
       if (acao.acao === "recusar" && l.etapa !== "aberta") return conflito("Esta despesa já foi aprovada: atualize a página antes de decidir.");
       const motivo = acao.motivo?.trim();
       if (acao.acao === "recusar" && !motivo) return { codigo: "REQUISICAO_INVALIDA", mensagem: "Informe o motivo da recusa.", campo: "motivo" };
-      // No cancelar o motivo é opcional nos dois tipos: o banco acopla cancelamento e motivo, e sem ele vale o texto padrão (cancelar a
-      // receita e a despesa pelo Centro de custo não pergunta).
+      const regra = regraDaContaDoPedido(l);
+      if (regra?.recusaDoCancelamento) return conflito(regra.recusaDoCancelamento);
+      if (regra && !motivo) return { codigo: "REQUISICAO_INVALIDA", mensagem: "Informe o motivo do cancelamento.", campo: "motivo" };
       return { tipo: "cancelar", motivo: motivo || MOTIVO_DA_RECEITA_CANCELADA_SEM_MOTIVO };
     }
     case "corrigir_valor":
@@ -276,9 +316,19 @@ export function planejarAcao(l: EstadoDoLancamento, acao: AcaoDoLancamento, anex
       return soEntrada(l) ?? etapaExigida(l, ["boleto_gerado"], "A cobrança é enviada depois do boleto.") ?? { tipo: "registrar_envio", etapa: "enviada", canal: acao.canal };
     case "registrar_cobranca":
       return soEntrada(l) ?? etapaExigida(l, ["enviada"], "Cobrança registra-se na cobrança enviada.") ?? { tipo: "registrar_cobranca", canal: acao.canal, nota: acao.nota ?? null };
+    case "estornar_pagamento": {
+      const problema = problemaDoEstorno(l);
+      if (problema) return problema;
+      if (!acao.motivo.trim()) return { codigo: "REQUISICAO_INVALIDA", mensagem: "Informe o motivo do estorno.", campo: "motivo" };
+      return { tipo: "estornar_pagamento", etapa: "aprovada", motivo: acao.motivo.trim(), pagamentoVisto: acao.pagamentoVisto };
+    }
     case "registrar_pagamento":
       if (l.tipo !== "saida") return conflito("Só conta a pagar é paga.");
       if (l.etapa !== "aprovada") return conflito(l.etapa === "aberta" ? "A conta precisa ser aprovada antes de paga." : "A conta já foi paga.");
+      if (regraDaContaDoPedido(l)?.pagamentoBloqueado) return conflito(l.pedidoDeCompra
+        ? "O pedido foi cancelado sem entrega. Peça à gerência do Financeiro que cancele a conta."
+        : "Não foi possível conferir o pedido desta conta. Atualize a página.");
+      if (!acao.forma || !acao.contaCorrenteId) return conflito("Complete a forma e a conta do pagamento no lançamento.");
       if (acao.pagoEm > hoje) return { codigo: "REQUISICAO_INVALIDA", mensagem: "O dia do pagamento não pode ser futuro.", campo: "pagoEm" };
       if (!anexos.comprovante) return conflito("Anexe o comprovante antes de pagar.", "comprovante");
       return { tipo: "registrar_pagamento", etapa: "paga", forma: acao.forma, contaCorrenteId: acao.contaCorrenteId, pagoEm: acao.pagoEm };
@@ -325,6 +375,8 @@ export function podeExecutar(papel: PapelNoFinanceiro, l: Pick<EstadoDoLancament
     case "aprovar":
     case "estornar_baixa":
       return papel.gerente;
+    case "estornar_pagamento":
+      return l.tipo === "saida" && podeEstornarPagamento(papel);
     case "cancelar":
     case "recusar":
       return l.tipo === "saida" && l.etapa !== "aberta" ? papel.gerente : true;
@@ -349,6 +401,7 @@ function exemploDe(acao: NomeDaAcaoDoLancamento, agora: Date): AcaoDoLancamento 
     case "registrar_pagamento": return { acao, forma: "pix", contaCorrenteId: id, pagoEm: ontem };
     case "registrar_recebimento": return { acao, contaCorrenteId: id, recebidoEm: ontem, valor: "1.00" };
     case "quitar_restante": return { acao, diferenca: { tipo: "desconto", motivo: "x" }, saldoEsperado: "1.00" };
+    case "estornar_pagamento": return { acao, pagamentoVisto: "x", motivo: "x" };
     case "estornar_baixa": return { acao, baixaId: id, motivo: "x" };
     default: return { acao } as AcaoDoLancamento;
   }

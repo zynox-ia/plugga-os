@@ -8,7 +8,6 @@ import type {
   RegistrarMovimentacao,
   SaidaDoProjeto,
 } from "@plugga/shared";
-import { lerNumeroDigitado } from "@plugga/shared";
 
 import { decimalDigitado, diaLegivel, problemaDoPrazo, quantidadeDigitada } from "./compras.ts";
 import { qtd } from "./estoque.ts";
@@ -39,7 +38,7 @@ export { recusaDaApi as errosDaApi };
 /** O que a caixa de número aceita: algarismos e, nas quantidades, ponto e uma vírgula com até 3 casas. */
 export function numeroEmDigitacao(texto: string, decimal: boolean): string {
   if (!decimal) return texto.replace(/\D/g, "").slice(0, 6);
-  // O ponto fica: tirá-lo transformaria "1.5" em "15". Quem o entende é `lerNumeroDigitado`.
+  // O ponto fica: tirá-lo transformaria "1.5" em "15". Quem o entende é `quantidadeDigitada`.
   const [inteiro = "", ...resto] = texto.replace(/[^\d.,]/g, "").split(",");
   const base = inteiro.slice(0, 11);
   return resto.length ? `${base},${resto.join("").replace(/\./g, "").slice(0, 3)}` : base;
@@ -83,7 +82,7 @@ export const subtituloDoMaterial = (material: Pick<MaterialDoProjeto, "item" | "
 /** A quantidade devolvida digitada: maior que zero, até 3 casas e não passa do que o projeto usa (o que saiu para ele menos o que já voltou). */
 export function quantidadeDaDevolucao(texto: string, material: Pick<MaterialDoProjeto, "quantidade" | "unidade">): { quantidade: string | null; erro: string | null } {
   if (!texto.trim()) return { quantidade: null, erro: "Informe a quantidade devolvida." };
-  const quantidade = quantidadeDigitada(lerNumeroDigitado(texto));
+  const quantidade = quantidadeDigitada(texto);
   if (!quantidade) return { quantidade: null, erro: "Informe a quantidade, como 50 ou 12,5." };
   if (Number(quantidade) > Number(material.quantidade)) return { quantidade: null, erro: `Não passa de ${qtd(material.quantidade, material.unidade)}, o que o projeto usa.` };
   return { quantidade, erro: null };
@@ -247,7 +246,7 @@ export function corpoDoPedido(
   hoje: string,
 ): Validado<CriarPedidoDeCompra> {
   const porCampo: Record<string, string> = {};
-  const quantidade = quantidadeDigitada(lerNumeroDigitado(c.quantidade));
+  const quantidade = quantidadeDigitada(c.quantidade);
   if (!quantidade) porCampo.quantidade = c.quantidade.trim() ? "Informe a quantidade, como 30 ou 12,5." : "Informe a quantidade a pedir.";
   const problemaDaEntrega = problemaDoPrazo(c.entrega, hoje);
   if (problemaDaEntrega) porCampo.prazoEntregaDesejado = problemaDaEntrega;

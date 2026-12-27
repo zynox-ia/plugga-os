@@ -1,9 +1,10 @@
-import { etapasDeCompra, rotulosDaEtapaDeCompra, rotulosDaFormaDePagamento, type Acesso, type AcaoDoPedido, type AtendimentoPeloEstoque, type ContaAPagarDoPedido, type EtapaDeCompra, type OrigemDoAtendimento, type PedidoDeCompra } from "@plugga/shared";
+import { etapasDeCompra, rotulosDaEtapaDeCompra, type Acesso, type AcaoDoPedido, type AtendimentoPeloEstoque, type ContaAPagarDoPedido, type EtapaDeCompra, type OrigemDoAtendimento, type PedidoDeCompra } from "@plugga/shared";
 
 import { podeAbrirPagina } from "./acesso-paginas.ts";
 import type { ResultadoApi } from "./api-core.ts";
 import { textoDaLinha } from "./cobertura-do-estoque.ts";
 import { AVISO_DA_ACAO, diaCurto, hojeEmManaus, valorEmReais } from "./compras.ts";
+import { ROTULO_DA_FORMA } from "./ficha-do-lancamento.ts";
 import { diaDaPessoa } from "./fuso.ts";
 import { ehUuid } from "./estoque.ts";
 import { hrefDosLancamentos } from "./financeiro.ts";
@@ -106,14 +107,28 @@ export function atividadesDoPedido(p: PedidoDeCompra): AtividadeDoPedido[] {
   if (m.analiseIniciada) lista.push({ chave: "analise", em: m.analiseIniciada.em, quem: m.analiseIniciada.por?.nome ?? null, texto: "iniciou a análise de estoque", icone: "etapa", de: "pedido_gerado", para: "analise_estoque" });
   if (m.estoqueDecidido) {
     const estoque = p.origemAtendimento === "estoque";
-    lista.push({ chave: "decisao", em: m.estoqueDecidido.em, quem: m.estoqueDecidido.por?.nome ?? null, texto: estoque ? "decidiu atender pelo estoque" : "decidiu comprar", icone: "decisao", de: "analise_estoque", para: estoque ? "retirada" : "cotacoes" });
+    lista.push({ chave: "decisao", em: m.estoqueDecidido.em, quem: m.estoqueDecidido.por?.nome ?? null, texto: estoque ? "decidiu atender pelo estoque" : p.escopoCompra ? "reservou o disponível e decidiu comprar o restante" : "decidiu comprar", icone: "decisao", de: "analise_estoque", para: estoque ? "retirada" : "cotacoes" });
   }
   for (const c of p.cotacoes) lista.push({ chave: `cotacao-${c.id}`, em: c.criada.em, quem: c.criada.por?.nome ?? null, texto: `registrou a cotação de ${c.fornecedor.nome} (${valorEmReais(c.valorTotal)})`, icone: "cotacao", arquivo: c.arquivo.nome });
   const escolhida = p.cotacoes.find((c) => c.id === p.cotacaoSelecionadaId);
   if (m.cotacaoSelecionada && escolhida) lista.push({ chave: "vencedora", em: m.cotacaoSelecionada.em, quem: m.cotacaoSelecionada.por?.nome ?? null, texto: `escolheu a vencedora: ${escolhida.fornecedor.nome}`, icone: "vencedora" });
   m.revisoes.forEach((r, i) => lista.push({ chave: `revisao-${i}`, em: r.em, quem: r.por?.nome ?? null, texto: "pediu revisão das cotações", icone: "revisao", de: "aprovacao_compra", para: "cotacoes", nota: r.motivo }));
   if (m.aprovado) lista.push({ chave: "aprovado", em: m.aprovado.em, quem: m.aprovado.por?.nome ?? null, texto: "aprovou a compra", icone: "aprovado", de: "aprovacao_compra", para: "pagamento" });
-  if (p.pagamento) lista.push({ chave: "pagamento", em: p.pagamento.registrado.em, quem: p.pagamento.registrado.por?.nome ?? null, texto: `registrou o pagamento por ${rotulosDaFormaDePagamento[p.pagamento.forma]}`, icone: "pagamento", de: "pagamento", para: "retirada", arquivo: p.pagamento.comprovante?.nome, nota: p.pagamento.observacao ?? undefined });
+  const liberou = m.retiradaLiberada && p.pagamento && m.retiradaLiberada.em === p.pagamento.registrado.em
+    && m.retiradaLiberada.por?.id === p.pagamento.registrado.por?.id;
+  if (p.pagamento) lista.push({
+    chave: "pagamento", em: p.pagamento.registrado.em, quem: p.pagamento.registrado.por?.nome ?? null,
+    texto: `registrou o pagamento por ${ROTULO_DA_FORMA[p.pagamento.forma]}`, icone: "pagamento",
+    ...(liberou ? { de: "pagamento" as const, para: "retirada" as const } : {}),
+    arquivo: p.pagamento.comprovante?.nome, nota: p.pagamento.observacao ?? undefined,
+  });
+  if (m.retiradaLiberada && !liberou) {
+    lista.push({ chave: "retirada", em: m.retiradaLiberada.em, quem: m.retiradaLiberada.por?.nome ?? null, texto: "liberou a retirada após conferir a baixa", icone: "etapa", de: "pagamento", para: "retirada" });
+  }
+  for (const r of p.recebimentos ?? []) {
+    if (r.registrado.em === m.recebimentoConfirmado?.em) continue;
+    lista.push({ chave: r.id, em: r.registrado.em, quem: r.registrado.por?.nome ?? null, texto: `registrou uma entrega parcial de ${diaCurto(r.recebidoEm)}`, icone: "recebido", nota: r.observacao ?? undefined });
+  }
   if (m.recebimentoConfirmado) lista.push({ chave: "recebido", em: m.recebimentoConfirmado.em, quem: m.recebimentoConfirmado.por?.nome ?? null, texto: `confirmou o recebimento em ${diaCurto(m.recebimentoConfirmado.recebidoEm)}${p.valorFaturado ? ` (${valorEmReais(p.valorFaturado)} faturado)` : ""}`, icone: "recebido", de: "retirada", para: "concluido" });
   if (m.cancelado) lista.push({ chave: "cancelado", em: m.cancelado.em, quem: m.cancelado.por?.nome ?? null, texto: `cancelou o pedido em ${rotulosDaEtapaDeCompra[p.etapa]}`, icone: "cancelado", nota: m.cancelado.motivo });
   return lista.sort((a, b) => b.em.localeCompare(a.em));
@@ -159,9 +174,15 @@ export function textoDaRecusa(erro: { mensagem: string; porCampo: Record<string,
 }
 
 /** O aviso depois da ação aceita; `depois` é o pedido que a API devolveu. */
-export function avisoDaAcao(acao: AcaoDoPedido, depois: Pick<PedidoDeCompra, "origemAtendimento" | "cotacoes">): string | null {
+export function avisoDaAcao(acao: AcaoDoPedido, depois: Pick<PedidoDeCompra, "etapa" | "origemAtendimento" | "cotacoes" | "pagamentoJaRegistrado" | "contaAPagar">): string | null {
+  if (acao.acao === "cancelar" && !depois.contaAPagar?.cancelado && (depois.contaAPagar?.etapa === "paga" || depois.contaAPagar?.etapa === "conciliada")) {
+    return "Pedido cancelado. A conta continua paga, sem estorno.";
+  }
+  if (depois.pagamentoJaRegistrado) return "A conta já estava paga. O pedido seguiu para Retirada sem nova baixa.";
+  if (acao.acao === "decidir_estoque" && acao.origem === "misto") return "Material reservado. O restante foi para Cotações.";
   if (acao.acao === "decidir_estoque") return acao.origem === "estoque" ? "Atendido pelo estoque: o pedido foi para Retirada." : "Precisa comprar: o pedido foi para Cotações.";
   if (acao.acao === "selecionar_cotacao") return `Vencedora: ${depois.cotacoes.find((c) => c.id === acao.cotacaoId)?.fornecedor.nome ?? "escolhida"}.`;
+  if (acao.acao === "confirmar_recebimento" && depois.etapa === "retirada") return "Entrega parcial registrada. O pedido continua em Retirada.";
   if (acao.acao === "confirmar_recebimento" && depois.origemAtendimento === "estoque") return "Recebimento confirmado: material entregue do estoque.";
   return AVISO_DA_ACAO[acao.acao] ?? null;
 }

@@ -132,6 +132,7 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
       await tx.movimentoDoExtrato.deleteMany({ where: { contaCorrenteId: { in: contas } } });
       await tx.extratoBancario.deleteMany({ where: { contaCorrenteId: { in: contas } } });
       const daMarca = { lancamento: { descricao: { startsWith: marca } } };
+      await tx.anexoDeLancamento.deleteMany({ where: daMarca });
       await tx.historicoDeLancamento.deleteMany({ where: daMarca });
       await tx.baixaDoLancamento.deleteMany({ where: daMarca });
       await tx.lancamento.deleteMany({ where: { descricao: { startsWith: marca } } });
@@ -179,6 +180,57 @@ describe.skipIf(!HABILITADO)("baixas da cobrança no Postgres", () => {
     const soma = (parte: string) => exportado.linhas.filter((l) => l.parte === parte).reduce((t, l) => t.add(l.valor), new Prisma.Decimal(0)).toFixed(2);
     return { entradas: montarResultado(p, linhas, cadastro).entradas!, exportado: { entrada: soma("entrada"), desconto: soma("desconto"), retido: soma("imposto_retido") } };
   };
+  it("estorno de despesa recompõe os saldos ao centavo e só o novo pagamento entra no realizado", async () => {
+    const obra = (await root.obra.create({ data: { companyId: "waze", nome: `${marca} Estorno` } })).id;
+    const fornecedorId = (await root.fornecedor.create({ data: { nome: `${marca} Estorno`, categoria: "servico" } })).id;
+    const { id } = await root.lancamento.create({ data: {
+      tipo: "saida", companyId: "waze", fornecedorId, obraId: obra, descricao: `${marca} despesa`, valor: new Prisma.Decimal("321.09"),
+      vencimento: diaDeManaus("2034-03-30"), etapa: "aprovada", aprovadoEm: AGORA, origem: "avulsa",
+    } });
+    const gerente = papel("gerente");
+    const pagar = async (pagoEm: string, contaCorrenteId: string) => {
+      const arquivo = { chave: `financeiro/lancamentos/waze/${id}/${randomUUID()}.pdf`, nome: "pix.pdf", tamanho: 10, tipo: "application/pdf" };
+      await como("gerente", () => financeiro.registrarAnexo(id, "comprovante", arquivo, pessoas.gerente.principal, gerente, AGORA));
+      await agir(id, { acao: "registrar_pagamento", pagoEm, contaCorrenteId, forma: "pix" });
+    };
+    const realizado = async (dia: string, conta: string) => {
+      const p = parametrosDoRelatorio(definicaoDoRelatorioSchema.parse({
+        modelo: "categorias", periodo: { de: dia, ate: dia }, filtros: { fornecedor: [fornecedorId], conta: [conta] },
+      }), "2034-03-28");
+      const { linhas, cadastro } = await new PrismaRelatoriosRepository(app).resultado(p);
+      return montarResultado(p, linhas, cadastro).saidas!.total;
+    };
+    const medirSaidas = () => como("gerente", async () => {
+      const lista = async (status: string) => (await financeiro.listar(listarLancamentosQuerySchema.parse({ status, projetoId: obra }), gerente, AGORA)).totais!.saidas;
+      const { colunas } = await financeiro.quadro({ tipo: "todos", projetoId: obra } as never, gerente, AGORA);
+      const { projeto } = await new CentroDeCustoService(new PrismaCentroDeCustoRepository(app), () => AGORA).obter(obra);
+      const { contaA, contaB, dashRecebido, dashPrevisto } = await medir(obra);
+      const resumo = await financeiro.resumo(gerente, "waze", AGORA);
+      return {
+        contaA, contaB, dashRecebido, dashPrevisto, aPagar: resumo.aPagar!.valor, saldo: resumo.saldoProjetado!.saldoNasContas!,
+        aberta: await lista("aberto"), paga: await lista("pagos"), centroAberto: projeto.resumo.aPagar, centroPago: projeto.resumo.pago,
+        quadroAberto: colunas.find((c) => c.id === "em_aberto")!.totalSaidas, quadroPago: colunas.find((c) => c.id === "pago")!.totalSaidas,
+        antigo: await realizado("2034-03-10", ids.contaA), novo: await realizado("2034-03-15", ids.contaB),
+      };
+    });
+    const antes = await medirSaidas();
+    const diferenca = async () => Object.fromEntries(Object.entries(await medirSaidas()).map(([k, v]) => [k, new Prisma.Decimal(v).sub(antes[k as keyof typeof antes]).toFixed(2)]));
+    const pago = {
+      aPagar: "-321.09", saldo: "-321.09", aberta: "-321.09", paga: "321.09", quadroAberto: "-321.09", quadroPago: "321.09",
+      centroAberto: "-321.09", centroPago: "321.09", dashRecebido: "0.00", dashPrevisto: "0.00",
+    };
+    await pagar("2034-03-10", ids.contaA);
+    expect(await diferenca()).toEqual({ ...pago, contaA: "-321.09", contaB: "0.00", antigo: "321.09", novo: "0.00" });
+    const estorno = { acao: "estornar_pagamento", motivo: "Conta errada", pagamentoVisto: (await ver(id)).pagamentoVisto };
+    await expect(agir(id, estorno, "pagar")).rejects.toBeInstanceOf(AcessoNegado);
+    await agir(id, estorno);
+    expect(await medirSaidas()).toEqual(antes);
+    await pagar("2034-03-15", ids.contaB);
+    expect(await diferenca()).toEqual({ ...pago, contaA: "0.00", contaB: "-321.09", antigo: "0.00", novo: "321.09" });
+    await agir(id, { ...estorno, pagamentoVisto: (await ver(id)).pagamentoVisto });
+    await agir(id, { acao: "cancelar" });
+  }, PRAZO_MS);
+
   // ------------------------------------------------------------ receber
 
   it("o valor menor sem dizer a diferença é recusado no campo valor, e nada muda", async () => {

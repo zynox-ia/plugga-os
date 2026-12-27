@@ -684,6 +684,19 @@ describe.skipIf(!HABILITADO)("notas fiscais: o cadastro no Postgres", { timeout:
     await expect(root.$executeRawUnsafe(`UPDATE public.notas_fiscais SET valor = 9 WHERE id = '${id}'`)).rejects.toThrow("não muda mais");
   });
 
+  it.each(["cancelar", "excluir"])("estorno de despesa mantém a nota e libera %s", async (acao) => {
+    const { id } = await lancamento("saida");
+    await root.lancamento.update({ where: { id }, data: { etapa: "paga", aprovadoEm: AGORA, forma: "pix", pagoEm: AGORA, pagamentoRegistradoEm: AGORA } });
+    const nota = await registrar(saida({ lancamentoId: id }));
+    const antes = await ver(nota);
+    const agir = acao === "cancelar" ? cancelar : excluir;
+    // Só a conciliação impede desvincular a nota de uma saída.
+    expect(antes.pode).toMatchObject({ cancelar: true, excluir: true });
+    await agirNaFicha(id, { acao: "estornar_pagamento", motivo: "Data errada", pagamentoVisto: (await ficha(id, "admin")).pagamentoVisto }, "admin");
+    expect(await ver(nota)).toMatchObject({ id: nota, numero: antes.numero, valor: antes.valor, lancamento: { id }, pode: { cancelar: true, excluir: true } });
+    await agir(nota);
+  });
+
   it("cancelar ou excluir é recusado quando o lançamento já passou da etapa da NF", async () => {
     for (const etapa of ["boleto_gerado", "enviada", "recebida"]) {
       const l = await lancamento("entrada", { etapa });

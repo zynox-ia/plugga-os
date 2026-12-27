@@ -1,0 +1,39 @@
+/* "Valor em estoque" (Figma 03C): número à esquerda, curva das 8 semanas à direita. */
+
+.cartao { display: grid; grid-template-columns: minmax(232px, max-content) minmax(0, 1fr); gap: 32px; padding: 20px 28px 16px 24px; border: 1px solid #cadcdb; border-radius: 20px; background: rgba(255, 255, 255, 0.82); }
+.cartao :where(p, dl, dd, ol) { margin: 0; padding: 0; list-style: none; }
+.resumo { display: flex; flex-direction: column; justify-content: space-between; gap: 16px; }
+.resumo p { display: flex; flex-direction: column; gap: 4px; }
+.resumo p span { color: #596e6e; font-size: 12px; line-height: 16px; }
+.resumo strong { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 32px; font-weight: 500; line-height: 38px; white-space: nowrap; }
+.resumo em { color: #007c5f; font-size: 12px; font-style: normal; font-weight: 600; line-height: 16px; }
+.resumo em[data-sentido="menos"] { color: #8a5a00; }
+.resumo dl { display: flex; gap: 16px; padding-top: 14px; border-top: 1px solid #cadcdb; }
+.resumo dt { display: flex; align-items: center; gap: 6px; color: #596e6e; font-size: 12px; line-height: 16px; }
+.resumo dd { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 16px; font-weight: 500; line-height: 22px; white-space: nowrap; }
+
+.grafico { display: flex; min-width: 0; flex-direction: column; gap: 8px; padding: 0 6px; }
+.area { position: relative; min-height: 112px; flex: 1 1 auto; border-bottom: 1px solid #cadcdb; }
+.area svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.grade { stroke: #e3eeed; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.linha { fill: none; stroke: #007c5f; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.area i { position: absolute; width: 7px; height: 7px; border: 2px solid #007c5f; border-radius: 50%; background: #ffffff; transform: translate(-50%, -50%); }
+.area i[data-hoje="true"] { width: 11px; height: 11px; }
+.marca { position: absolute; top: -8px; display: flex; width: 260px; justify-content: center; }
+.marca > span { display: inline-flex; max-width: 100%; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px; color: #007c5f; background: #d9f2e8; font-size: 12px; font-weight: 600; line-height: 16px; }
+.marca span span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.marca svg { position: static; flex: none; width: 14px; height: 14px; }
+
+.grafico ol { position: relative; height: 16px; }
+.grafico li { position: absolute; top: 0; color: #596e6e; font-size: 11px; line-height: 14px; white-space: nowrap; transform: translateX(-50%); }
+.grafico li[data-hoje="true"] { color: #003333; font-weight: 600; }
+
+@media (max-width: 760px) {
+  .cartao { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 16px; }
+  .resumo { gap: 12px; }
+  .resumo strong { font-size: 28px; line-height: 34px; }
+  .resumo dl { padding-top: 12px; }
+  .resumo dl > div { flex: 1 1 0; }
+  .grafico { padding: 0 10px; }
+  .grafico li:nth-child(even) { display: none; }
+}

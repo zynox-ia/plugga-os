@@ -141,6 +141,19 @@ export const fornecedorSchema = z.object({
 });
 export type Fornecedor = z.infer<typeof fornecedorSchema>;
 
+/** Uma cotação recente do fornecedor: venceu, ainda em Cotações ou Aprovação, ou não venceu. */
+export const resultadosDaCotacaoRecente = ["venceu", "em_analise", "nao_venceu"] as const;
+export const resultadoDaCotacaoRecenteSchema = z.enum(resultadosDaCotacaoRecente);
+export type ResultadoDaCotacaoRecente = z.infer<typeof resultadoDaCotacaoRecenteSchema>;
+/** Quantas cotações recentes o card e a lista desenham. */
+export const COTACOES_RECENTES = 10;
+
+/**
+ * Os números são só de leitura, calculados das cotações:
+ * - `compradoNoAno`: valor + frete das cotações vencedoras de pedidos concluídos no ano corrente (Manaus); nulo sem compra no ano.
+ * - `prazoMedioDeEntregaDias`: média do prazo declarado nas cotações que o informaram; nulo sem nenhuma.
+ * - `vitorias` de `cotacoes`: cotações vencedoras (escolhida de pedido aprovado) sobre todas as do fornecedor.
+ */
 export const fornecedorNaListaSchema = fornecedorSchema.pick({
   id: true,
   nome: true,
@@ -156,6 +169,12 @@ export const fornecedorNaListaSchema = fornecedorSchema.pick({
   uf: true,
   ativo: true,
   updatedAt: true,
+}).extend({
+  compradoNoAno: z.string().nullable(),
+  prazoMedioDeEntregaDias: z.number().nonnegative().nullable(),
+  vitorias: z.number().int().nonnegative(),
+  /** Da mais nova para a mais antiga. */
+  cotacoesRecentes: z.array(resultadoDaCotacaoRecenteSchema).max(COTACOES_RECENTES),
 });
 export type FornecedorNaLista = z.infer<typeof fornecedorNaListaSchema>;
 
@@ -172,10 +191,23 @@ export const listarFornecedoresQuerySchema = z
   .strict();
 export type ListarFornecedoresQuery = z.input<typeof listarFornecedoresQuerySchema>;
 
+/**
+ * O que foi comprado no ano corrente (Manaus), somado pela API sobre o cadastro inteiro, sem a busca, a situação,
+ * a categoria nem o teto da lista. Mesma conta de `compradoNoAno`; nulo e vazio sem compra concluída no ano.
+ */
+export const resumoDoAnoDosFornecedoresSchema = z.object({
+  total: z.string().nullable(),
+  /** Da categoria que mais vendeu para a que menos vendeu; só as que venderam. */
+  porCategoria: z.array(z.object({ categoria: categoriaDeFornecedorSchema, valor: z.string() })),
+  maisComprado: fornecedorNaListaSchema.nullable(),
+});
+export type ResumoDoAnoDosFornecedores = z.infer<typeof resumoDoAnoDosFornecedoresSchema>;
+
 export const listarFornecedoresRespostaSchema = z.object({
   itens: z.array(fornecedorNaListaSchema),
   /** Contagem com a busca e a categoria aplicadas, sem a situação: os dois números não mudam ao trocar o filtro de situação. */
   contagem: z.object({ ativos: z.number().int().nonnegative(), inativos: z.number().int().nonnegative() }),
+  resumoDoAno: resumoDoAnoDosFornecedoresSchema,
 });
 export type ListarFornecedoresResposta = z.infer<typeof listarFornecedoresRespostaSchema>;
 
@@ -229,6 +261,10 @@ export const desempenhoDoFornecedorSchema = z.object({
   valorComprado: z.string(),
   prazoMedioDeEntregaDias: z.number().nonnegative().nullable(),
   ultimaCotacaoEm: isoDate.nullable(),
+  /** Como na lista: concluído no ano corrente (Manaus); nulo sem compra. */
+  compradoNoAno: z.string().nullable(),
+  /** Janeiro a dezembro do ano corrente; nulo no mês sem compra. */
+  compradoPorMes: z.array(z.string().nullable()).length(12),
 });
 export type DesempenhoDoFornecedor = z.infer<typeof desempenhoDoFornecedorSchema>;
 

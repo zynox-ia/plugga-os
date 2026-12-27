@@ -13,7 +13,7 @@
 .banco { min-width: 0; overflow-wrap: anywhere; }
 
 /* O motivo da recusa (despesa cancelada): o texto e, embaixo, quem e quando. */
-.motivo { display: flex; flex-direction: column; gap: 2px; }
+.motivo { overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 2px; }
 .motivo small { color: #596e6e; font-size: 12px; font-weight: 400; line-height: 16.2px; }
 
 /* No celular o apoio da faixa vem depois de um ponto: "Vence em 7 dias · 28 dez 2026". */

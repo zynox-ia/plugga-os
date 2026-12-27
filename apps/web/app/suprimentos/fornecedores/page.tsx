@@ -1,6 +1,7 @@
 import { EstadoDaApi } from "../../components/estado-da-api";
-import { FornecedoresView } from "../../components/fornecedores/fornecedores-view";
+import { TelaDeFornecedores } from "../../components/fornecedores/tela/tela";
 import { fetchCotacoesDoFornecedor, fetchDesempenhoDoFornecedor, fetchFornecedor, fetchFornecedores } from "../../lib/api";
+import { hojeEmManaus } from "../../lib/compras";
 import { exigirPagina } from "../../lib/exigir-pagina";
 import { lerFiltrosDeFornecedores } from "../../lib/fornecedores";
 import { podeVerCompras } from "../../lib/papel-em-compras";
@@ -15,7 +16,7 @@ export default async function FornecedoresPage({
   const filtros = lerFiltrosDeFornecedores(parametros);
   const id = parametros.fornecedor;
 
-  // A ficha rica (PLU-334) chega inteira: cadastro, desempenho e histórico de cotações.
+  // A ficha chega inteira: cadastro, números e histórico de cotações.
   const [lista, ficha, desempenho, cotacoes] = await Promise.all([
     fetchFornecedores(filtros),
     id ? fetchFornecedor(id) : Promise.resolve(null),
@@ -25,13 +26,15 @@ export default async function FornecedoresPage({
   if (!lista.ok) return <EstadoDaApi erro={lista.erro} eyebrow="Fornecedores" />;
 
   return (
-    <FornecedoresView
+    <TelaDeFornecedores
       itens={lista.dados.itens}
+      somasDoAno={lista.dados.resumoDoAno}
       contagem={lista.dados.contagem}
       filtros={filtros}
       ficha={ficha?.ok ? { fornecedor: ficha.dados, desempenho: desempenho?.ok ? desempenho.dados : null, cotacoes: cotacoes?.ok ? cotacoes.dados : null } : null}
       fichaNaoEncontrada={ficha !== null && !ficha.ok}
       podeAbrirCompras={podeVerCompras(sessao.acesso)}
+      ano={hojeEmManaus().slice(0, 4)}
     />
   );
 }

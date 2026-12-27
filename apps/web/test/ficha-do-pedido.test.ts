@@ -96,6 +96,17 @@ describe("cotações", () => {
 });
 
 describe("atividade do pedido", () => {
+  it("o novo pagamento usa o rótulo do Financeiro e não repete a passagem para Retirada", () => {
+    const por = PESSOA;
+    const historico = atividadesDoPedido(pedido({
+      marcos: { ...pedido().marcos, retiradaLiberada: { por, em: "2026-11-19T13:00:00.000Z" } },
+      pagamento: { forma: "debito_automatico", registrado: { por, em: "2026-11-21T13:00:00.000Z" }, comprovante: null, observacao: null },
+    }));
+    assert.match(historico[0]!.texto, /Débito automático/);
+    assert.equal(historico[0]!.para, undefined);
+    assert.equal(historico.filter((a) => a.para === "retirada").length, 1);
+  });
+
   it("monta a partir dos marcos, mais recente primeiro, e agrupa por dia de Manaus", () => {
     const p = pedido({
       cotacoes: [cotacao(B, "900.00", 5)], cotacaoSelecionadaId: B,
@@ -188,7 +199,8 @@ describe("recusa e aviso das ações (PLU-328)", () => {
   });
 
   it("o recebimento do estoque não se anuncia como aquisição", () => {
-    const receber = { acao: "confirmar_recebimento", recebidoEm: "2026-11-27" } as const;
+    const receber = { acao: "confirmar_recebimento" as const, operacaoId: A, versao: 0, linhas: [{ itemDoPedidoId: B, quantidade: "1" }], recebidoEm: "2026-11-27" };
+    assert.match(avisoDaAcao(receber, pedido({ etapa: "retirada" }))!, /Entrega parcial/);
     assert.equal(avisoDaAcao(receber, pedido({ origemAtendimento: "estoque" })), "Recebimento confirmado: material entregue do estoque.");
     assert.equal(avisoDaAcao(receber, pedido({ origemAtendimento: "aquisicao" })), "Recebimento confirmado: aquisição concluída.");
     assert.equal(tituloDoConcluido("estoque"), "Entrega do estoque concluída");
@@ -200,6 +212,8 @@ describe("recusa e aviso das ações (PLU-328)", () => {
     assert.equal(avisoDaAcao({ acao: "decidir_estoque", origem: "aquisicao" }, pedido()), "Precisa comprar: o pedido foi para Cotações.");
     assert.equal(avisoDaAcao({ acao: "selecionar_cotacao", cotacaoId: B }, pedido({ cotacoes: [cotacao(B, "10.00", 2)] })), "Vencedora: Fornecedor 2.");
     assert.equal(avisoDaAcao({ acao: "aprovar" }, pedido()), "Compra aprovada.");
+    assert.match(avisoDaAcao({ acao: "seguir_para_retirada" }, pedido({ pagamentoJaRegistrado: true }))!, /sem nova baixa/);
+    assert.match(avisoDaAcao({ acao: "cancelar" }, pedido({ contaAPagar: { id: A, codigo: "CP-0010", etapa: "paga", cancelado: false } }))!, /sem estorno/);
   });
 });
 

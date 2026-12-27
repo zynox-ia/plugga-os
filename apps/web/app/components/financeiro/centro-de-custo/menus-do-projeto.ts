@@ -93,13 +93,15 @@ export function itensDaSaida(s: SaidaDoProjeto, pode: PermissoesDoProjeto, fx: E
   if (!pode.pagar) return s.situacao === "paga" ? daNota : [];
   const ver = item("Ver detalhes", Eye, acaoDeVerSaida(s, fx));
   if (s.situacao === "paga") return [ver, item("Baixar comprovante", Download, () => fx.baixarComprovante(s.id)), ...daNota];
+  // Para pedidos, a ficha do lançamento consulta as entregas e o estorno antes de oferecer pagamento e cancelamento.
   if (s.situacao !== "a_pagar") return [ver];
+  const avulsa = s.origem.tipo === "avulsa";
   return [
     ver,
-    item("Registrar pagamento", Banknote, () => fx.abrir({ tipo: "lancamento", id: s.id, modo: "pagamento" })),
+    ...(avulsa ? [item("Registrar pagamento", Banknote, () => fx.abrir({ tipo: "lancamento", id: s.id, modo: "pagamento" }))] : []),
     item("Editar", Pencil, () => fx.abrir({ tipo: "lancamento", id: s.id, modo: "editar" })),
     item("Anexar arquivo", Paperclip, () => fx.abrir({ tipo: "lancamento", id: s.id, modo: "anexos" })),
-    item("Cancelar despesa", Trash2, () => fx.abrir({ tipo: "cancelar-despesa", saida: s }), { perigo: true, divisorAntes: true }),
+    ...(avulsa ? [item("Cancelar despesa", Trash2, () => fx.abrir({ tipo: "cancelar-despesa", saida: s }), { perigo: true, divisorAntes: true })] : []),
   ];
 }
 

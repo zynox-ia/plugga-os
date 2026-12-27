@@ -268,6 +268,7 @@ enum ContestationStatus {
 }
 
 model User {
+  recebimentosDeCompras RecebimentoDoPedido[]
   notificacoes                   Notificacao[]
   preferenciasDeNotificacao      PreferenciaDeNotificacao[]
   anotacoesDeClientes            ClientNote[]                @relation("ClientNoteAuthor")
@@ -2354,12 +2355,15 @@ model ProjetoVersao {
 /// (PC-0001…); a empresa é campo e filtro. Cancelar guarda a etapa em que parou.
 /// Sem segregação de função, mas cada marco grava quem fez e quando.
 model PedidoDeCompra {
+  recebimentos RecebimentoDoPedido[]
+  notas NotaDoPedido[]
   id                         String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   companyId                  String                    @map("company_id")
   numero                     Int                       @unique @default(autoincrement())
   titulo                     String
   descricao                  String?
   destino                    ComprasDestino
+  reposicaoEstoque           Boolean                   @default(false) @map("reposicao_estoque")
   obraId                     String?                   @map("obra_id") @db.Uuid
   clientId                   String?                   @map("client_id") @db.Uuid
   solicitanteId              String                    @map("solicitante_id") @db.Uuid
@@ -2377,6 +2381,8 @@ model PedidoDeCompra {
   aprovouId                  String?                   @map("aprovou_id") @db.Uuid
   aprovadoEm                 DateTime?                 @map("aprovado_em") @db.Timestamptz(6)
   formaPagamento             FormaDePagamento?         @map("forma_pagamento")
+  /// Nulo nos pedidos antigos que avançavam sem confirmar a baixa da conta.
+  baixaConfirmadaEm          DateTime?                 @map("baixa_confirmada_em") @db.Timestamptz(6)
   pagamentoObservacao        String?                   @map("pagamento_observacao")
   pagamentoRegistradoEm      DateTime?                 @map("pagamento_registrado_em") @db.Timestamptz(6)
   pagamentoRegistradoPorId   String?                   @map("pagamento_registrado_por_id") @db.Uuid
@@ -2430,6 +2436,8 @@ model PedidoDeCompra {
 /// separá-los em pedidos distintos inflaria "OS emitidas" — o denominador do
 /// indicador 4.2 — e tornaria o frete impossível de ratear.
 model ItemDePedido {
+  quantidadeReservada Decimal? @map("quantidade_reservada") @db.Decimal(14,3)
+  recebimentos LinhaDeRecebimento[]
   id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   pedidoId   String   @map("pedido_id") @db.Uuid
   descricao  String
@@ -2444,7 +2452,62 @@ model ItemDePedido {
 
   @@index([pedidoId])
   @@index([itemDeEstoqueId])
+  @@unique([pedidoId, id])
   @@map("itens_de_pedido")
+}
+
+model NotaDoPedido {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pedidoId String @map("pedido_id") @db.Uuid
+  valor Decimal @db.Decimal(14, 2)
+  arquivoChave String? @unique @map("arquivo_chave")
+  arquivoNome String? @map("arquivo_nome")
+  arquivoTipo String? @map("arquivo_tipo")
+  arquivoTamanho Int? @map("arquivo_tamanho")
+  sha256 String?
+  pedido PedidoDeCompra @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+  recebimentos RecebimentoDoPedido[]
+  @@unique([pedidoId, id])
+  @@unique([pedidoId, sha256])
+  @@map("notas_do_pedido")
+}
+
+model RecebimentoDoPedido {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pedidoId String @map("pedido_id") @db.Uuid
+  operacaoId String @map("operacao_id") @db.Uuid
+  conteudo String
+  registradoPorId String? @map("registrado_por_id") @db.Uuid
+  registradoEm DateTime @map("registrado_em") @db.Timestamptz(6)
+  recebidoEm DateTime @map("recebido_em") @db.Date
+  notaId String? @map("nota_id") @db.Uuid
+  observacao String?
+  divergente Boolean @default(false)
+  pedido PedidoDeCompra @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+  registradoPor User? @relation(fields: [registradoPorId], references: [id], onDelete: SetNull)
+  nota NotaDoPedido? @relation(fields: [pedidoId, notaId], references: [pedidoId, id], onDelete: NoAction)
+  linhas LinhaDeRecebimento[]
+  @@unique([pedidoId, id])
+  @@unique([pedidoId, operacaoId])
+  @@index([notaId])
+  @@map("recebimentos_do_pedido")
+}
+
+model LinhaDeRecebimento {
+  daReserva Decimal @default(0) @map("da_reserva") @db.Decimal(14,3)
+  pedidoId String @map("pedido_id") @db.Uuid
+  recebimentoId String @map("recebimento_id") @db.Uuid
+  itemDoPedidoId String @map("item_do_pedido_id") @db.Uuid
+  quantidade Decimal @db.Decimal(14,3)
+  entrada Decimal @default(0) @db.Decimal(14,3)
+  aproveitada Decimal @default(0) @db.Decimal(14,3)
+  movimentoId String? @map("movimento_id") @db.Uuid
+  recebimento RecebimentoDoPedido @relation(fields: [pedidoId, recebimentoId], references: [pedidoId, id], onDelete: Cascade)
+  item ItemDePedido @relation(fields: [pedidoId, itemDoPedidoId], references: [pedidoId, id], onDelete: NoAction)
+  movimento MovimentacaoDeEstoque? @relation(fields: [movimentoId], references: [id], onDelete: SetNull)
+  @@id([recebimentoId, itemDoPedidoId])
+  @@index([pedidoId, itemDoPedidoId])
+  @@map("linhas_de_recebimento")
 }
 
 /// Uma passagem por uma etapa. Sustenta os indicadores 4.2 e 4.3: sem histórico
@@ -2870,6 +2933,7 @@ model ItemDeEstoque {
 
 /// Reserva de um item para um item de pedido de compra atendido pelo estoque.
 model ReservaDeEstoque {
+  quantidadeInicial Decimal? @map("quantidade_inicial") @db.Decimal(14, 3)
   id             String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   itemId         String               @map("item_id") @db.Uuid
   pedidoId       String               @map("pedido_id") @db.Uuid
@@ -2895,6 +2959,7 @@ model ReservaDeEstoque {
 
 /// Movimentação de estoque. Só de inserção (trigger); corrige-se com ajuste.
 model MovimentacaoDeEstoque {
+  recebimentos LinhaDeRecebimento[]
   id                  String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   itemId              String                  @map("item_id") @db.Uuid
   tipo                EstoqueMovimentacaoTipo

@@ -1,0 +1,61 @@
+/* Lista de fornecedores (Figma 02B): linha de 63 px no computador; no celular vira um bloco por fornecedor. */
+
+.tabela { min-width: 0; }
+.cabecalho, .linha { display: grid; grid-template-columns: minmax(0, 1fr) 136px 188px 80px 126px 86px 64px; align-items: center; column-gap: 14px; padding: 12px 20px 12px 24px; border-top: 1px solid #cadcdb; }
+.cabecalho { color: #596e6e; font-size: 12px; line-height: 16px; }
+.cabecalho button { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; border-radius: 4px; color: #596e6e; background: transparent; font-size: 12px; line-height: 16px; cursor: pointer; }
+.cabecalho button:hover { color: #003333; }
+.cabecalho [aria-sort] button { color: #003333; font-weight: 600; }
+
+.linha { min-height: 63px; cursor: pointer; transition: background-color 140ms ease; }
+.linha:hover { background: rgba(0, 175, 136, 0.06); }
+.linha small { display: flex; align-items: center; gap: 6px; color: #596e6e; font-size: 12px; line-height: 16px; white-space: nowrap; }
+
+.colNome { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.colNome > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.colNome button { overflow: hidden; max-width: 100%; padding: 0; border: 0; border-radius: 4px; color: #003333; background: transparent; font-size: 14px; font-weight: 600; line-height: 19px; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+
+.colContato { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.colContato span { overflow: hidden; font-size: 13px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+
+.colCotacoes { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.textoCurto { display: none; }
+
+.colEntrega { font-size: 13px; line-height: 18px; text-align: center; }
+.colComprado { text-align: right; }
+.colComprado strong { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 14px; font-weight: 500; line-height: 17px; white-space: nowrap; }
+.colComprado span { color: #596e6e; font-size: 13px; }
+
+.colSituacao { text-align: center; }
+.colSituacao span { display: inline-block; padding: 4px 10px; border-radius: 8px; color: #596e6e; background: #e6efee; font-size: 12px; font-weight: 600; line-height: 18px; }
+.colSituacao span[data-ativo="true"] { color: #007c5f; background: rgba(0, 175, 136, 0.12); }
+
+.colAcoes { display: flex; justify-content: center; gap: 8px; }
+.colAcoes button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; color: #596e6e; background: transparent; cursor: pointer; }
+.colAcoes button:hover { color: #007c5f; background: rgba(0, 175, 136, 0.1); }
+.cabecalho .colAcoes { display: block; text-align: center; }
+
+.tabela button:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.linha[data-inativo="true"] :is(.colNome button, .colContato span, .colComprado strong) { color: #596e6e; }
+
+@media (max-width: 1180px) {
+  .cabecalho, .linha { grid-template-columns: minmax(0, 1fr) 130px 170px 0 118px 76px 64px; column-gap: 10px; }
+  .colEntrega { visibility: hidden; overflow: hidden; }
+}
+
+@media (max-width: 760px) {
+  .cabecalho { display: none; }
+  .linha { grid-template-columns: 38px minmax(0, 1fr) auto; grid-template-areas: "marca nome valor" ". cotacoes cotacoes"; align-items: start; gap: 6px 12px; padding: 14px 16px; }
+  .colNome { display: contents; }
+  .colNome > span:first-child { grid-area: marca; }
+  .colNome > span:last-child { grid-area: nome; }
+  .colContato, .colEntrega, .colSituacao, .colAcoes { display: none; }
+  .colCotacoes { grid-area: cotacoes; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+  .colCotacoes small { margin-left: auto; color: #003333; font-weight: 600; }
+  .textoLongo { display: none; }
+  .textoCurto { display: inline; }
+  .colComprado { grid-area: valor; }
+}
+
+@media (prefers-reduced-motion: reduce) { .linha { transition: none; } }

@@ -89,7 +89,7 @@ export class EstoqueService {
     return buscarClientesDeCompraRespostaSchema.parse({ itens: await this.estoque.buscarClientes(query.busca) });
   }
 
-  /** Cria o pedido de reposição: empresa do item, destino interno, o item vinculado e o que falta para o mínimo. */
+  /** Cria o pedido de reposição: empresa do item, destino Estoque, o item vinculado e o que falta para o mínimo. */
   async abrirPedido(id: string, input: AbrirPedidoDeReposicao, principal: AuthPrincipal): Promise<PedidoDeReposicaoAberto> {
     if (!alcancaTela(principal.acesso, "suprimentos.compras")) throw new AcessoNegado("Abrir pedido de compra exige também a tela de Compras.");
     const item = await this.estoque.paraReposicao(id);
@@ -101,7 +101,7 @@ export class EstoqueService {
     const pedido = criarPedidoDeCompraSchema.parse({
       empresa: item.empresa,
       titulo: `Reposição de estoque: ${item.codigo} · ${item.nome}`.slice(0, 200),
-      destino: "interno",
+      destino: "estoque",
       itens: [{ descricao: item.nome, quantidade: D(quantidade).toFixed(3).replace(/\.?0+$/, ""), unidade: item.unidade, itemDeEstoqueId: id }],
       prazoEntregaDesejado: input.prazoEntregaDesejado,
       responsavelId: input.responsavelId ?? null,

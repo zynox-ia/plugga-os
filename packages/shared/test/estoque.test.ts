@@ -87,8 +87,11 @@ describe("consultas", () => {
 
 describe("ligação com Compras", () => {
   it("confirmar recebimento aceita entrada no estoque", () => {
-    const acao = { acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "100.00", entradaNoEstoque: [{ itemDoPedidoId: UUID, quantidade: "2", custoUnitario: "50.00" }] };
+    const acao = { acao: "confirmar_recebimento", operacaoId: UUID, versao: 0, linhas: [{ itemDoPedidoId: UUID, quantidade: "2" }], recebidoEm: "2026-11-23", valorFaturado: "100.00", entradaNoEstoque: [{ itemDoPedidoId: UUID, quantidade: "2", custoUnitario: "50.00" }] };
     assert.equal(acaoDoPedidoSchema.safeParse(acao).success, true);
+    for (const campos of [{ operacaoId: undefined }, { versao: -1 }, { linhas: [] }, { linhas: [{ itemDoPedidoId: UUID, quantidade: "0.0001" }] }]) {
+      assert.equal(acaoDoPedidoSchema.safeParse({ ...acao, ...campos }).success, false);
+    }
     assert.equal(acaoDoPedidoSchema.safeParse({ ...acao, recebidoEm: undefined }).success, false);
     assert.equal(acaoDoPedidoSchema.safeParse({ ...acao, entradaNoEstoque: [] }).success, false);
   });

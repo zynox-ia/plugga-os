@@ -146,10 +146,8 @@ services:
       # a later deliberate re-seed cannot reset an administrator password.
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@plugga.local}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
-      # Provedores reais: brevo e resend (o conectado pela tela vence). O default seguro
-      # deixou de ser mailpit — o serviço foi removido — e passou a ser noop:
-      # sem EMAIL_PROVIDER explícito, a API sobe sem conseguir enviar em vez de
-      # apontar para um host que não existe mais.
+      # Com resend, chave e remetente do ambiente substituem os do cofre.
+      # Com brevo ou noop, a API tenta o cofre (Resend, depois Brevo) antes do ambiente.
       EMAIL_PROVIDER: ${EMAIL_PROVIDER:-noop}
       EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-no-reply@plugga.local}
       EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-plugga-os}

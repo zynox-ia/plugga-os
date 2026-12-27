@@ -17,6 +17,7 @@ export type MudancaDoLancamento =
   | "enviado"
   | "cobranca_registrada"
   | "pago"
+  | "pagamento_estornado"
   | "recebido"
   | "recebido_em_parte"
   | "baixa_estornada"

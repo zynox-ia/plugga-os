@@ -157,6 +157,77 @@ describe.skipIf(!HABILITADO)("fornecedores: cadastro único no Postgres", () => 
     await expect(repositorio.desempenho(randomUUID())).rejects.toBeInstanceOf(NaoEncontrado);
   }, PRAZO_MS);
 
+  it("os números da lista somam as duas empresas, ignoram o cancelado e ficam vazios sem compra", async () => {
+    const comCompra = await criar({ nome: `${marca} Números A`, categoria: "kit_solar" });
+    const semCompra = await criar({ nome: `${marca} Números B`, categoria: "servico" });
+    const agora = new Date();
+    const haDoisAnos = new Date(Date.UTC(agora.getUTCFullYear() - 2, 5, 15, 12));
+    const pedido = async (companyId: "plugga" | "waze", etapa: "cotacoes" | "pagamento" | "concluido", quando: { concluidoEm?: Date; canceladoEm?: Date } = {}) => (await prisma.pedidoDeCompra.create({
+      data: {
+        companyId, titulo: `${marca} número`, destino: "interno", solicitanteId: principal.id, prazoEntregaDesejado: agora, etapa,
+        ...(etapa !== "cotacoes" ? { aprovadoEm: agora } : {}),
+        ...quando,
+        ...(quando.canceladoEm ? { motivoCancelamento: "teste" } : {}),
+      },
+      select: { id: true },
+    })).id;
+    const cotar = async (fornecedorId: string, pedidoId: string, valor: string, prazo: number | null, escolhida = true) => {
+      const { id } = await prisma.cotacaoDeCompra.create({ data: { pedidoId, fornecedorId, valor, prazoEntregaDias: prazo, arquivoChave: marca, arquivoNome: "c.pdf" }, select: { id: true } });
+      if (escolhida) await prisma.pedidoDeCompra.update({ where: { id: pedidoId }, data: { cotacaoSelecionadaId: id } });
+    };
+    await cotar(comCompra.id, await pedido("plugga", "concluido", { concluidoEm: agora }), "100.00", 4);
+    await cotar(comCompra.id, await pedido("waze", "concluido", { concluidoEm: agora }), "200.00", 8);
+    // Concluído em outro ano: venceu, mas não é compra deste ano.
+    await cotar(comCompra.id, await pedido("plugga", "concluido", { concluidoEm: haDoisAnos }), "999.00", null);
+    // Aprovado e cancelado no Pagamento: conta como vitória, nunca como compra.
+    await cotar(comCompra.id, await pedido("waze", "pagamento", { canceladoEm: agora }), "500.00", null);
+    await cotar(comCompra.id, await pedido("plugga", "cotacoes"), "50.00", null, false);
+    await cotar(semCompra.id, await pedido("plugga", "cotacoes", { canceladoEm: agora }), "70.00", null);
+
+    const lista = await repositorio.listar({ busca: `${marca} Números`, situacao: "todos" });
+    const de = (id: string) => lista.itens.find((f) => f.id === id);
+    expect(de(comCompra.id)).toMatchObject({
+      cotacoes: 5, vitorias: 4, compradoNoAno: "300.00", prazoMedioDeEntregaDias: 6,
+      cotacoesRecentes: ["em_analise", "venceu", "venceu", "venceu", "venceu"],
+    });
+    expect(de(semCompra.id)).toMatchObject({ cotacoes: 1, vitorias: 0, compradoNoAno: null, prazoMedioDeEntregaDias: null, cotacoesRecentes: ["nao_venceu"] });
+
+    const desempenho = await repositorio.desempenho(comCompra.id);
+    expect(desempenho.compradoNoAno).toBe("300.00");
+    expect(desempenho.compradoPorMes.filter((m) => m !== null)).toEqual(["300.00"]);
+    expect((await repositorio.desempenho(semCompra.id)).compradoPorMes).toEqual(Array.from({ length: 12 }, () => null));
+  }, PRAZO_MS);
+
+  it("o resumo do ano é do cadastro inteiro: sem os filtros e sem o teto de 500 da lista", async () => {
+    // O banco de teste é compartilhado: o que se confere é o que este teste acrescenta.
+    const resumo = async (busca?: string) => (await repositorio.listar({ situacao: "todos", ...(busca ? { busca } : {}) })).resumoDoAno;
+    const valorEm = (r: Awaited<ReturnType<typeof resumo>>, categoria: string) => Number(r.porCategoria.find((c) => c.categoria === categoria)?.valor ?? 0);
+    const antes = await resumo();
+
+    await prisma.fornecedor.createMany({
+      data: Array.from({ length: 500 }, (_, i) => ({ nome: `${marca} AAA cheia ${String(i).padStart(3, "0")}`, categoria: "outros" as const, criadoPorId: principal.id, atualizadoPorId: principal.id })),
+    });
+    // Inativo: os inativos vêm depois dos 500 ativos: fica de fora dos itens da lista.
+    const fora = await criar({ nome: `${marca} fora do teto`, categoria: "material_de_obra" });
+    await repositorio.mudarSituacao(fora.id, false, principal);
+    const pedido = await prisma.pedidoDeCompra.create({
+      data: { companyId: "waze", titulo: `${marca} resumo`, destino: "interno", solicitanteId: principal.id, prazoEntregaDesejado: new Date(), etapa: "concluido", aprovadoEm: new Date(), concluidoEm: new Date() },
+      select: { id: true },
+    });
+    const cotacao = await prisma.cotacaoDeCompra.create({ data: { pedidoId: pedido.id, fornecedorId: fora.id, valor: "900000000.00", valorFrete: "0.50", arquivoChave: marca, arquivoNome: "c.pdf" }, select: { id: true } });
+    await prisma.pedidoDeCompra.update({ where: { id: pedido.id }, data: { cotacaoSelecionadaId: cotacao.id } });
+
+    const lista = await repositorio.listar({ situacao: "todos" });
+    expect(lista.itens).toHaveLength(500);
+    expect(lista.itens.some((f) => f.id === fora.id)).toBe(false);
+    const depois = lista.resumoDoAno;
+    expect(Number(depois.total) - Number(antes.total ?? 0)).toBeCloseTo(900000000.5, 2);
+    expect(valorEm(depois, "material_de_obra") - valorEm(antes, "material_de_obra")).toBeCloseTo(900000000.5, 2);
+    expect(depois.maisComprado).toMatchObject({ id: fora.id, compradoNoAno: "900000000.50", vitorias: 1, ativo: false });
+    // Busca que não acha ninguém não muda o resumo.
+    expect(await resumo(`${marca} ninguém`)).toEqual(depois);
+  }, PRAZO_MS);
+
   it("edição com null apaga, edição vazia e situação repetida não gravam, id inexistente é 404", async () => {
     const criado = await criar({ nome: `${marca} Edição`, categoria: "outros", chavePix: "chave-sintetica" });
     // A leitura mascara; revelar devolve o completo e audita o motivo, sem o valor.

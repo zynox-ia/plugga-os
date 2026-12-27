@@ -14,15 +14,17 @@ import {
   type Fornecedor,
   type ListarFornecedoresResposta,
 } from "@plugga/shared";
-import { Building2, Check, FileText, MapPin, Phone, Power, Truck, Wallet } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowLeft, ArrowRight, Building2, Check, CreditCard, Hash, House, IdCard, KeyRound, Mail, MapPin, MapPinned, Pencil, Phone, Tag, Type, User } from "lucide-react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { enviar, type ErroDoFormulario } from "../../lib/clientes";
-import { cepFormatado, documentoFormatado, enderecoNoMapa, mascaraDocumento, mascaraTelefone, nomeDoFornecedor, telefoneFormatado, textoDeCotacoes } from "../../lib/fornecedores";
+import { cepFormatado, documentoFormatado, mascaraDocumento, mascaraTelefone, nomeDoFornecedor, telefoneFormatado } from "../../lib/fornecedores";
 import { mascaraCep } from "../../lib/perfil-lead";
-import { MapaDoEndereco } from "../pipelines/mapa-do-endereco";
-import { Alert, Button, Dialog, Heading, SelectField, TextField, TextareaField } from "../ui";
-import styles from "./fornecedores.module.css";
+import { CampoDeSelecao, CampoDeTexto, CampoPadrao, estilosDoModal as m, ModalPadrao } from "../clientes/base/modal-padrao";
+import { ICONE } from "../compras/tela/pecas";
+import { FecharModal } from "../modal";
+import estilos from "./fornecedor-form.module.css";
+import { ICONE_DA_FORMA } from "./tela/aba-pagamento";
 
 type Propriedades = {
   /** Ausente: cadastro novo. */
@@ -36,6 +38,14 @@ type Propriedades = {
   aoCancelar: () => void;
 };
 
+type Passo = "dados" | "pagamento";
+
+const PASSOS: { id: Passo; titulo: string; icone: typeof Building2 }[] = [
+  { id: "dados", titulo: "Dados e contato", icone: Building2 },
+  { id: "pagamento", titulo: "Pagamento e endereço", icone: CreditCard },
+];
+const CAMPOS_DOS_DADOS = ["nome", "nomeFantasia", "documento", "categoria", "contatoNome", "telefone", "email"];
+
 /** Telefone gravado com o 55 do país e digitado sem ele é o mesmo número. */
 const semDdi = (valor: unknown) => (typeof valor === "string" && /^55\d{10,11}$/.test(valor) ? valor.slice(2) : valor);
 
@@ -45,9 +55,10 @@ function camposAlterados(atual: Record<string, unknown>, corpo: Record<string, u
   return Object.fromEntries(Object.entries(corpo).filter(([campo, valor]) => normalizar(campo, valor) !== normalizar(campo, atual[campo])));
 }
 
-/** Criar e editar fornecedor (PLU-326). Na edição, campo vazio vai como `null` e apaga. */
+/** Criar (dois passos, Figma 02D e 02E) e editar fornecedor (duas abas, 02F). Na edição, campo vazio vai como `null` e apaga. */
 export function FornecedorForm({ fornecedor, pagamento, aoSalvar, aoCancelar }: Propriedades) {
-  const editando = Boolean(fornecedor);
+  const id = useId();
+  const [passo, setPasso] = useState<Passo>("dados");
   const [nome, setNome] = useState(fornecedor?.nome ?? "");
   const [nomeFantasia, setNomeFantasia] = useState(fornecedor?.nomeFantasia ?? "");
   const [documento, setDocumento] = useState(documentoFormatado(fornecedor?.documento ?? null) ?? "");
@@ -55,6 +66,7 @@ export function FornecedorForm({ fornecedor, pagamento, aoSalvar, aoCancelar }: 
   const [contatoNome, setContatoNome] = useState(fornecedor?.contatoNome ?? "");
   const [telefone, setTelefone] = useState(telefoneFormatado(fornecedor?.telefone ?? null) ?? "");
   const [email, setEmail] = useState(fornecedor?.email ?? "");
+  const [ativo, setAtivo] = useState(fornecedor?.ativo ?? true);
   const [cep, setCep] = useState(cepFormatado(fornecedor?.cep ?? null) ?? "");
   const [logradouro, setLogradouro] = useState(fornecedor?.logradouro ?? "");
   const [numero, setNumero] = useState(fornecedor?.numero ?? "");
@@ -68,24 +80,35 @@ export function FornecedorForm({ fornecedor, pagamento, aoSalvar, aoCancelar }: 
   const [observacoes, setObservacoes] = useState(fornecedor?.observacoes ?? "");
   const [erro, setErro] = useState<ErroDoFormulario | null>(null);
   const [enviando, setEnviando] = useState(false);
-  const formRef = useRef<HTMLFormElement>(null);
+  /** Na edição, o que já foi salvo nesta janela: a situação pode falhar depois do cadastro. */
+  const [gravado, setGravado] = useState(fornecedor);
+  const camposRef = useRef<HTMLDivElement>(null);
   // Depois de um envio recusado, o foco vai ao primeiro campo com erro (ou ao aviso).
   const focarErro = useRef(false);
   useEffect(() => {
     if (!erro || !focarErro.current) return;
     focarErro.current = false;
-    const alvo = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? formRef.current?.querySelector<HTMLElement>('[role="alert"]');
+    const alvo = camposRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? camposRef.current?.querySelector<HTMLElement>('[role="alert"]');
     if (alvo && !alvo.hasAttribute("tabindex") && alvo.getAttribute("role") === "alert") alvo.setAttribute("tabindex", "-1");
     alvo?.focus();
     alvo?.scrollIntoView({ block: "center" });
-  }, [erro]);
+  }, [erro, passo]);
+  // Trocar de passo ou de aba volta ao começo do corpo.
+  useEffect(() => { camposRef.current?.parentElement?.scrollTo?.({ top: 0 }); }, [passo]);
 
   const erroDo = (campo: string) => erro?.porCampo[campo];
+  const passoDe = (porCampo: Record<string, string>): Passo => (Object.keys(porCampo).some((c) => CAMPOS_DOS_DADOS.includes(c)) ? "dados" : "pagamento");
+
+  function recusar(novo: ErroDoFormulario) {
+    focarErro.current = true;
+    if (Object.keys(novo.porCampo).length) setPasso(passoDe(novo.porCampo));
+    setErro(novo);
+  }
 
   function problemaDoDocumento(valor: string): string | undefined {
     const digitos = somenteDigitos(valor);
     if (!digitos) return undefined;
-    if (digitos.length !== 11 && digitos.length !== 14) return "informe 11 dígitos (CPF) ou 14 (CNPJ).";
+    if (digitos.length !== 11 && digitos.length !== 14) return "Informe 11 dígitos (CPF) ou 14 (CNPJ).";
     return documentoDeFornecedorValido(digitos) ? undefined : `${digitos.length === 14 ? "CNPJ" : "CPF"} inválido. Confira os dígitos.`;
   }
 
@@ -98,6 +121,13 @@ export function FornecedorForm({ fornecedor, pagamento, aoSalvar, aoCancelar }: 
     });
   }
 
+  function limparErro(campo: string) {
+    if (!erro?.porCampo[campo]) return;
+    const porCampo = { ...erro.porCampo };
+    delete porCampo[campo];
+    setErro(Object.keys(porCampo).length ? { ...erro, porCampo } : null);
+  }
+
   /** 409 de documento repetido: a API não manda o nome do outro; a busca pelo documento acha (inclusive inativo). */
   async function nomeDoDuplicado(digitos: string): Promise<string | null> {
     const resposta = await enviar<ListarFornecedoresResposta>(`/api/suprimentos/fornecedores?${new URLSearchParams({ busca: digitos, situacao: "todos" })}`, "GET");
@@ -106,19 +136,28 @@ export function FornecedorForm({ fornecedor, pagamento, aoSalvar, aoCancelar }: 
     return outro ? `${nomeDoFornecedor(outro)}${outro.ativo ? "" : " (inativo)"}` : null;
   }
 
-  async function salvar(evento: FormEvent<HTMLFormElement>) {
-    evento.preventDefault();
+  function problemas(so: Passo | null): Record<string, string> {
     const porCampo: Record<string, string> = {};
-    if (!nome.trim()) porCampo.nome = "informe a razão social ou o nome.";
-    if (!categoria) porCampo.categoria = "escolha a categoria.";
-    const problemaDoc = problemaDoDocumento(documento);
-    if (problemaDoc) porCampo.documento = problemaDoc;
-    if (cep.trim() && somenteDigitos(cep).length !== 8) porCampo.cep = "o CEP tem 8 dígitos, como 69000-000.";
+    if (so !== "pagamento") {
+      if (!nome.trim()) porCampo.nome = "Informe a razão social ou o nome.";
+      if (!categoria) porCampo.categoria = "Escolha a categoria.";
+      const doDocumento = problemaDoDocumento(documento);
+      if (doDocumento) porCampo.documento = doDocumento;
+    }
+    if (so !== "dados" && cep.trim() && somenteDigitos(cep).length !== 8) porCampo.cep = "O CEP tem 8 dígitos, como 69000-000.";
+    return porCampo;
+  }
+
+  async function salvar(evento: FormEvent) {
+    evento.preventDefault();
+    // No cadastro novo, o primeiro passo só confere os próprios campos e segue.
+    const continuar = !fornecedor && passo === "dados";
+    const porCampo = problemas(continuar ? "dados" : null);
     if (Object.keys(porCampo).length > 0) {
-      focarErro.current = true;
-      setErro({ mensagem: "Confira os campos destacados.", porCampo });
+      recusar({ mensagem: "Confira os campos destacados.", porCampo });
       return;
     }
+    if (continuar) { setErro(null); setPasso("pagamento"); return; }
 
     const texto = (valor: string) => valor.trim() || null;
     const corpo = {
@@ -144,146 +183,138 @@ export function FornecedorForm({ fornecedor, pagamento, aoSalvar, aoCancelar }: 
 
     // Na edição vai só o que mudou: a API registra no evento os campos enviados.
     // Sem o completo revelado, os campos de pagamento não são comparáveis: ficam de fora para não apagar nada.
-    const atual = fornecedor ? { ...fornecedor, chavePix: pagamento?.chavePix ?? null, dadosBancarios: pagamento?.dadosBancarios ?? null } : null;
-    const comparavel = fornecedor && !pagamento ? Object.fromEntries(Object.entries(corpo).filter(([c]) => c !== "chavePix" && c !== "dadosBancarios")) : corpo;
+    const atual = gravado ? { ...gravado, chavePix: pagamento?.chavePix ?? null, dadosBancarios: pagamento?.dadosBancarios ?? null } : null;
+    const comparavel = gravado && !pagamento ? Object.fromEntries(Object.entries(corpo).filter(([c]) => c !== "chavePix" && c !== "dadosBancarios")) : corpo;
     const alteracoes = atual ? camposAlterados(atual, comparavel) : corpo;
-    if (fornecedor && Object.keys(alteracoes).length === 0) {
+    const mudaSituacao = gravado ? ativo !== gravado.ativo : false;
+    if (gravado && Object.keys(alteracoes).length === 0 && !mudaSituacao) {
       aoCancelar();
       return;
     }
 
     setEnviando(true);
     setErro(null);
-    const resposta = fornecedor
-      ? await enviar<Fornecedor>(`/api/suprimentos/fornecedores/${fornecedor.id}`, "PATCH", alteracoes)
-      : await enviar<Fornecedor>("/api/suprimentos/fornecedores", "POST", corpo);
-    if (resposta.ok) {
-      setEnviando(false);
-      aoSalvar(resposta.dados);
-      return;
+    let salvo = gravado;
+    if (!gravado || Object.keys(alteracoes).length > 0) {
+      const resposta = gravado
+        ? await enviar<Fornecedor>(`/api/suprimentos/fornecedores/${gravado.id}`, "PATCH", alteracoes)
+        : await enviar<Fornecedor>("/api/suprimentos/fornecedores", "POST", corpo);
+      if (!resposta.ok) {
+        if (resposta.erro.codigo === "CONFLITO_UNICIDADE" && corpo.documento) {
+          const outro = await nomeDoDuplicado(corpo.documento);
+          resposta.erro.porCampo.documento = outro ? `Já cadastrado como ${outro}.` : "Já existe um fornecedor com este documento.";
+          resposta.erro.mensagem = "Confira os campos destacados.";
+        }
+        setEnviando(false);
+        recusar(resposta.erro);
+        return;
+      }
+      salvo = resposta.dados;
+      if (gravado) setGravado(salvo);
     }
-    if (resposta.erro.codigo === "CONFLITO_UNICIDADE" && corpo.documento) {
-      const outro = await nomeDoDuplicado(corpo.documento);
-      resposta.erro.porCampo.documento = outro ? `já cadastrado como ${outro}.` : "já existe um fornecedor com este documento.";
-      resposta.erro.mensagem = "Confira os campos destacados.";
+    if (mudaSituacao && salvo) {
+      const resposta = await enviar<Fornecedor>(`/api/suprimentos/fornecedores/${salvo.id}/${ativo ? "reativar" : "inativar"}`, "POST", {});
+      if (!resposta.ok) {
+        setEnviando(false);
+        recusar({ ...resposta.erro, mensagem: `Não foi possível ${ativo ? "reativar" : "inativar"}: ${resposta.erro.mensagem}` });
+        return;
+      }
+      salvo = resposta.dados;
     }
     setEnviando(false);
-    focarErro.current = true;
-    setErro(resposta.erro);
+    if (salvo) aoSalvar(salvo);
   }
 
-  async function alternarSituacao() {
-    if (!fornecedor) return;
-    setEnviando(true);
-    setErro(null);
-    const resposta = await enviar<Fornecedor>(`/api/suprimentos/fornecedores/${fornecedor.id}/${fornecedor.ativo ? "inativar" : "reativar"}`, "POST", {});
-    setEnviando(false);
-    if (resposta.ok) aoSalvar(resposta.dados);
-    else setErro(resposta.erro);
+  function navegarAbas(e: KeyboardEvent<HTMLDivElement>) {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    const outra: Passo = e.key === "Home" ? "dados" : e.key === "End" ? "pagamento" : passo === "dados" ? "pagamento" : "dados";
+    setPasso(outra);
+    e.currentTarget.querySelector<HTMLButtonElement>(`[data-passo="${outra}"]`)?.focus();
   }
 
-  const titulo = fornecedor ? nomeDoFornecedor(fornecedor) : "Novo fornecedor";
-  const descricao = fornecedor
-    ? `${documentoFormatado(fornecedor.documento) ?? "Sem documento"} · ${textoDeCotacoes(fornecedor.cotacoes)}`
-    : "Cadastre uma vez e use nas cotações de Compras.";
+  const titulo = fornecedor ? "Editar fornecedor" : "Novo fornecedor";
+  const subtitulo = fornecedor ? nomeDoFornecedor(fornecedor) : PASSOS.find((p) => p.id === passo)!.titulo;
 
   return (
-    <Dialog
-      title={titulo}
-      description={descricao}
-      icon={<Truck size={20} />}
-      onClose={aoCancelar}
-      accessibleLabel={fornecedor ? `Fornecedor ${titulo}` : "Novo fornecedor"}
-      footer={<>
-        {fornecedor ? (
-          <Button variant="secondary" icon={<Power size={16} />} disabled={enviando} onClick={alternarSituacao}>
-            {fornecedor.ativo ? "Inativar" : "Reativar"}
-          </Button>
-        ) : null}
-        <Button type="submit" form="form-fornecedor" icon={<Check size={16} />} disabled={enviando}>
-          {enviando ? "Salvando…" : editando ? "Salvar alterações" : "Cadastrar fornecedor"}
-        </Button>
-      </>}
-    >
-      <form ref={formRef} id="form-fornecedor" className="ui-dialog-form" onSubmit={salvar} noValidate>
-        {erro?.mensagem ? <Alert tone="danger" title={erro.mensagem} /> : null}
-        {fornecedor && !fornecedor.ativo ? (
-          <div className={`ui-dialog-notice ${styles.avisoInativo}`}>
-            <span className={styles.aviso}><Power size={14} aria-hidden="true" />Fornecedor inativo: não aparece nas novas cotações. As cotações antigas continuam com ele.</span>
+    <ModalPadrao rotulo={titulo} titulo={titulo} subtitulo={subtitulo} icone={fornecedor ? Pencil : Building2} larguraDoModal={640} aoFechar={aoCancelar} onSubmit={salvar}
+      rodapeEntre={!fornecedor && passo === "pagamento"} rodapeCheioNoMobile
+      rodape={<>
+        {!fornecedor && passo === "pagamento"
+          ? <button key="voltar" type="button" className={m.texto} disabled={enviando} onClick={() => setPasso("dados")}><ArrowLeft size={16} {...ICONE} />Voltar</button>
+          : <FecharModal key="cancelar">{(fechar) => <button type="button" className={m.texto} disabled={enviando} onClick={fechar}>Cancelar</button>}</FecharModal>}
+        {!fornecedor && passo === "dados"
+          ? <button key="continuar" type="submit" className={m.primario}><ArrowRight size={16} {...ICONE} />Continuar</button>
+          : <button key="salvar" type="submit" className={m.primario} disabled={enviando}>
+              <Check size={16} {...ICONE} />
+              {enviando ? "Salvando…" : fornecedor ? "Salvar alterações" : <span>Cadastrar<span className={estilos.soNoComputador}> fornecedor</span></span>}
+            </button>}
+      </>}>
+      {fornecedor
+        ? <div className={estilos.abas} role="tablist" aria-label="Partes do cadastro" onKeyDown={navegarAbas}>
+            {PASSOS.map((p) => <button key={p.id} type="button" role="tab" data-passo={p.id} id={`${id}-${p.id}`} aria-selected={passo === p.id} aria-controls={`${id}-painel`} tabIndex={passo === p.id ? 0 : -1} onClick={() => setPasso(p.id)}>
+              <p.icone size={15} {...ICONE} />{p.titulo}
+            </button>)}
           </div>
-        ) : null}
+        : <div className={estilos.progresso} role="img" aria-label={`Passo ${passo === "dados" ? 1 : 2} de 2`}>
+            <i data-feito="true" /><i data-feito={passo === "pagamento" ? "true" : undefined} />
+          </div>}
 
-        <section className="ui-dialog-section">
-          <div className="ui-dialog-section-header"><Heading as="h3" icon={<Building2 />}>Identificação</Heading></div>
-          <TextField label="Razão social ou nome" required maxLength={200} value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Solartec Distribuidora Ltda." error={erroDo("nome")} />
-          <div className="ui-dialog-grid">
-            <TextField label="Nome fantasia" maxLength={200} value={nomeFantasia} onChange={(e) => setNomeFantasia(e.target.value)} error={erroDo("nomeFantasia")} />
-            <TextField label="CNPJ ou CPF" inputMode="numeric" value={documento} onChange={(e) => setDocumento(mascaraDocumento(e.target.value))} onBlur={conferirDocumento}
-              placeholder="00.000.000/0000-00" hint="Opcional. Não pode repetir no cadastro." error={erroDo("documento")} />
-          </div>
-          <SelectField label="Categoria" required value={categoria} onChange={(valor) => setCategoria(valor as CategoriaDeFornecedor)} placeholder="Selecione"
-            options={categoriasDeFornecedor.map((c) => ({ value: c, label: rotulosDaCategoriaDeFornecedor[c] }))} error={erroDo("categoria")} />
-        </section>
+      <div ref={camposRef} className={estilos.campos} id={`${id}-painel`} role={fornecedor ? "tabpanel" : undefined} aria-labelledby={fornecedor ? `${id}-${passo}` : undefined}>
+        {erro?.mensagem ? <p role="alert" className={`${m.aviso} ${m.avisoErro}`}>{erro.mensagem}</p> : null}
 
-        <section className="ui-dialog-section">
-          <div className="ui-dialog-section-header"><Heading as="h3" icon={<Phone />}>Contato</Heading></div>
-          <div className="ui-dialog-grid">
-            <TextField label="Nome do contato" maxLength={150} value={contatoNome} onChange={(e) => setContatoNome(e.target.value)} error={erroDo("contatoNome")} />
-            <TextField label="Telefone / WhatsApp" inputMode="tel" value={telefone} onChange={(e) => setTelefone(mascaraTelefone(e.target.value))} placeholder="(92) 99999-9999" error={erroDo("telefone")} />
+        {passo === "dados" ? <>
+          <div className={estilos.duas}>
+            <CampoDeTexto id={`${id}-documento`} rotulo="CNPJ ou CPF" icone={IdCard} inputMode="numeric" value={documento} erro={erroDo("documento")} placeholder="00.000.000/0000-00"
+              onChange={(e) => { setDocumento(mascaraDocumento(e.target.value)); limparErro("documento"); }} onBlur={conferirDocumento} />
+            <CampoDeSelecao id={`${id}-categoria`} rotulo="Categoria" icone={Tag} valor={categoria} erro={erroDo("categoria")}
+              aoMudar={(v) => { setCategoria(v as CategoriaDeFornecedor); limparErro("categoria"); }}
+              opcoes={categoriasDeFornecedor.map((c) => ({ value: c, label: rotulosDaCategoriaDeFornecedor[c] }))} />
+            <CampoDeTexto id={`${id}-nome`} rotulo="Razão social" icone={Building2} maxLength={200} required value={nome} erro={erroDo("nome")} placeholder="Razão social ou nome"
+              onChange={(e) => { setNome(e.target.value); limparErro("nome"); }} />
+            <CampoDeTexto id={`${id}-fantasia`} rotulo="Nome fantasia" icone={Type} maxLength={200} value={nomeFantasia} erro={erroDo("nomeFantasia")} onChange={(e) => setNomeFantasia(e.target.value)} />
+            <CampoDeTexto id={`${id}-contato`} rotulo="Contato" icone={User} maxLength={150} value={contatoNome} erro={erroDo("contatoNome")} onChange={(e) => setContatoNome(e.target.value)} />
+            <CampoDeTexto id={`${id}-telefone`} rotulo="Telefone ou WhatsApp" icone={Phone} inputMode="tel" value={telefone} erro={erroDo("telefone")} placeholder="(92) 99999-9999"
+              onChange={(e) => { setTelefone(mascaraTelefone(e.target.value)); limparErro("telefone"); }} />
           </div>
-          <TextField label="E-mail" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="vendas@fornecedor.com.br" error={erroDo("email")} />
-        </section>
-
-        <section className="ui-dialog-section">
-          <div className="ui-dialog-section-header">
-            <Heading as="h3" icon={<MapPin />}>Endereço</Heading>
-            <p className="ui-dialog-section-desc">Aparece no mapa da ficha. Todos os campos são opcionais.</p>
-          </div>
-          <div className="ui-dialog-grid">
-            <TextField label="CEP" inputMode="numeric" value={cep} onChange={(e) => setCep(mascaraCep(e.target.value))} placeholder="69000-000" error={erroDo("cep")} />
-            <TextField label="Bairro" maxLength={100} value={bairro} onChange={(e) => setBairro(e.target.value)} error={erroDo("bairro")} />
-          </div>
-          <div className={`ui-dialog-grid ${styles.ruaNumero}`}>
-            <TextField label="Logradouro" maxLength={200} value={logradouro} onChange={(e) => setLogradouro(e.target.value)} placeholder="Rua, avenida…" error={erroDo("logradouro")} />
-            <TextField label="Número" maxLength={20} value={numero} onChange={(e) => setNumero(e.target.value)} error={erroDo("numero")} />
-          </div>
-          <TextField label="Complemento" maxLength={100} value={complemento} onChange={(e) => setComplemento(e.target.value)} placeholder="Sala, galpão, referência" error={erroDo("complemento")} />
-          <div className={`ui-dialog-grid ${styles.cidadeUf}`}>
-            <TextField label="Cidade" maxLength={100} value={cidade} onChange={(e) => setCidade(e.target.value)} error={erroDo("cidade")} />
-            <SelectField label="UF" value={uf} onChange={setUf} placeholder="UF" options={ufs.map((u) => ({ value: u, label: u }))} error={erroDo("uf")} />
-          </div>
-          <MapaDoEndereco endereco={enderecoNoMapa({ cep: somenteDigitos(cep), logradouro, numero, bairro, cidade, uf })} rotulo="fornecedor" />
-        </section>
-
-        <section className="ui-dialog-section">
-          <div className="ui-dialog-section-header">
-            <Heading as="h3" icon={<Wallet />}>Pagamento</Heading>
-            <p className="ui-dialog-section-desc">Formas aceitas e dados para pagar o fornecedor.</p>
-          </div>
-          <fieldset className={styles.formas}>
-            <legend>Formas de pagamento aceitas</legend>
-            <div className="ui-dialog-tags">
+          <CampoDeTexto id={`${id}-email`} rotulo="E-mail" icone={Mail} type="email" value={email} erro={erroDo("email")} placeholder="vendas@fornecedor.com.br"
+            onChange={(e) => { setEmail(e.target.value); limparErro("email"); }} />
+          {fornecedor ? <label className={estilos.chave}>
+            <span>Fornecedor ativo</span>
+            <input type="checkbox" role="switch" checked={ativo} disabled={enviando} onChange={(e) => setAtivo(e.target.checked)} />
+          </label> : null}
+        </> : <>
+          <fieldset className={estilos.formas}>
+            <legend>Formas de pagamento</legend>
+            <div>
               {formasDePagamento.map((forma) => {
-                const marcada = formas.includes(forma);
-                return <label key={forma} className={`ui-dialog-tag ${styles.forma}${marcada ? " ui-dialog-tag--active" : ""}`}>
-                  <input type="checkbox" className="sr-only" checked={marcada}
-                    onChange={(e) => setFormas((atuais) => e.target.checked ? [...atuais, forma] : atuais.filter((f) => f !== forma))} />
-                  <Check size={12} aria-hidden="true" />{rotulosDaFormaDePagamento[forma]}
+                const Icone = ICONE_DA_FORMA[forma];
+                return <label key={forma}>
+                  <input type="checkbox" checked={formas.includes(forma)} onChange={(e) => setFormas((atuais) => (e.target.checked ? [...atuais, forma] : atuais.filter((f) => f !== forma)))} />
+                  <span><Icone size={15} {...ICONE} />{forma === "cartao_credito" ? "Cartão" : rotulosDaFormaDePagamento[forma]}</span>
                 </label>;
               })}
             </div>
           </fieldset>
-          <div className="ui-dialog-grid">
-            <TextField label="Chave PIX" maxLength={140} value={chavePix} onChange={(e) => setChavePix(e.target.value)} placeholder="CNPJ, e-mail, telefone ou aleatória" error={erroDo("chavePix")} />
-            <TextField label="Dados bancários" maxLength={500} value={dadosBancarios} onChange={(e) => setDadosBancarios(e.target.value)} placeholder="Banco · agência · conta" error={erroDo("dadosBancarios")} />
+          <div className={estilos.duas}>
+            <CampoDeTexto id={`${id}-pix`} rotulo="Chave PIX" icone={KeyRound} maxLength={140} value={chavePix} erro={erroDo("chavePix")} placeholder="CNPJ, e-mail, telefone ou aleatória" onChange={(e) => setChavePix(e.target.value)} />
+            <CampoDeTexto id={`${id}-banco`} rotulo="Banco, agência e conta" icone={CreditCard} maxLength={500} value={dadosBancarios} erro={erroDo("dadosBancarios")} placeholder="Banco · agência · conta" onChange={(e) => setDadosBancarios(e.target.value)} />
+            <CampoDeTexto id={`${id}-cep`} rotulo="CEP" icone={MapPin} inputMode="numeric" value={cep} erro={erroDo("cep")} placeholder="69000-000" onChange={(e) => { setCep(mascaraCep(e.target.value)); limparErro("cep"); }} />
+            <div className={estilos.cidadeUf}>
+              <CampoDeTexto id={`${id}-cidade`} rotulo="Cidade" icone={Building2} maxLength={100} value={cidade} erro={erroDo("cidade")} onChange={(e) => setCidade(e.target.value)} />
+              <CampoDeSelecao id={`${id}-uf`} className={estilos.uf} rotulo="UF"valor={uf} erro={erroDo("uf")} placeholder="UF" aoMudar={setUf} opcoes={ufs.map((u) => ({ value: u, label: u }))} />
+            </div>
+            <CampoDeTexto id={`${id}-logradouro`} rotulo="Endereço" icone={MapPin} maxLength={200} value={logradouro} erro={erroDo("logradouro")} placeholder="Rua, avenida…" onChange={(e) => setLogradouro(e.target.value)} />
+            <CampoDeTexto id={`${id}-numero`} rotulo="Número" icone={Hash} maxLength={20} value={numero} erro={erroDo("numero")} onChange={(e) => setNumero(e.target.value)} />
+            <CampoDeTexto id={`${id}-bairro`} rotulo="Bairro" icone={MapPinned} maxLength={100} value={bairro} erro={erroDo("bairro")} onChange={(e) => setBairro(e.target.value)} />
+            <CampoDeTexto id={`${id}-complemento`} rotulo="Complemento" icone={House} maxLength={100} value={complemento} erro={erroDo("complemento")} placeholder="Sala, galpão, referência" onChange={(e) => setComplemento(e.target.value)} />
           </div>
-        </section>
-
-        <section className="ui-dialog-section">
-          <div className="ui-dialog-section-header"><Heading as="h3" icon={<FileText />}>Observações</Heading></div>
-          <TextareaField aria-label="Observações" maxLength={2000} value={observacoes} onChange={(e) => setObservacoes(e.target.value)} placeholder="Prazos, pedido mínimo, regras de entrega…" error={erroDo("observacoes")} />
-        </section>
-      </form>
-    </Dialog>
+          <CampoPadrao id={`${id}-observacao`} rotulo="Observação" erro={erroDo("observacoes")}>
+            <textarea id={`${id}-observacao`} className={`${m.entrada} ${estilos.observacao}`} rows={1} maxLength={2000} value={observacoes} aria-invalid={erroDo("observacoes") ? true : undefined}
+              placeholder="Prazos, pedido mínimo, regras de entrega…" onChange={(e) => setObservacoes(e.target.value)} />
+          </CampoPadrao>
+        </>}
+      </div>
+    </ModalPadrao>
   );
 }

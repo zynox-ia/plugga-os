@@ -1,4 +1,4 @@
-import { Injectable, Logger, Optional } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 
 import { BrevoCofreService } from "./brevo-cofre.service";
@@ -10,7 +10,7 @@ const DEFAULT_BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
 
 /**
  * Staging / client-VPS adapter (ADR-0010): sends through the Brevo transactional
- * API using the *client's* account key, read only from the environment — never
+ * API using the *client's* account key, from the vault or environment — never
  * committed. Templates are rendered server-side, so the OS never depends on the
  * Brevo template editor. No real send happens in CI/dev (EMAIL_PROVIDER stays
  * noop there); this path is exercised only against a real client key.
@@ -19,13 +19,9 @@ const DEFAULT_BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
 export class BrevoEmailAdapter extends EmailPort {
   private readonly logger = new Logger(BrevoEmailAdapter.name);
 
-  /**
-   * `cofre` é opcional: com ele, a chave e o remetente conectados pela tela vencem
-   * o ambiente. Sem ele (testes isolados), vale só o ambiente.
-   */
   constructor(
-    private readonly config: ConfigService,
-    @Optional() private readonly cofre?: BrevoCofreService,
+    @Inject(ConfigService) private readonly config: ConfigService,
+    @Optional() @Inject(BrevoCofreService) private readonly cofre?: BrevoCofreService,
   ) {
     super();
   }
@@ -38,31 +34,6 @@ export class BrevoEmailAdapter extends EmailPort {
       nome: this.config.get<string>("EMAIL_FROM_NAME", "plugga-os"),
       email: this.config.get<string>("EMAIL_FROM_ADDRESS", "no-reply@plugga.local"),
     };
-  }
-
-  /** Envia uma mensagem de teste com a configuração em uso. Só o status HTTP volta no erro. */
-  async enviarTeste(destinatario: string): Promise<void> {
-    const { apiKey, nome, email } = await this.remetenteEChave();
-    if (!apiKey) throw new Error("Brevo não está conectado");
-    let response: Response;
-    try {
-      response = await fetch(this.config.get<string>("BREVO_API_URL", DEFAULT_BREVO_API_URL), {
-        method: "POST",
-        headers: { "api-key": apiKey, "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({
-          sender: { name: nome, email },
-          to: [{ email: destinatario }],
-          subject: "Teste de conexão do Plugga OS",
-          textContent: "Se você recebeu esta mensagem, o Brevo está conectado ao Plugga OS.",
-          htmlContent: "<p>Se você recebeu esta mensagem, o Brevo está conectado ao Plugga OS.</p>",
-        }),
-        signal: AbortSignal.timeout(10_000),
-      });
-    } catch (cause) {
-      throw new Error("brevo request failed for the connection test", { cause });
-    }
-    if (!response.ok) throw new Error(`brevo returned HTTP ${response.status} for the connection test`);
-    this.logger.log(`email de teste enviado via brevo: to=${maskEmail(destinatario)}`);
   }
 
   async sendTransactional(email: TransactionalEmail): Promise<void> {

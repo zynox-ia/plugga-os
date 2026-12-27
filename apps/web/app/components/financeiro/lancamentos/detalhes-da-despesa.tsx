@@ -1,13 +1,13 @@
 "use client";
 
 import type { AcaoDoLancamento, Lancamento, TipoDeAnexo } from "@plugga/shared";
-import { ArrowUp, Check, CreditCard, Flag, FolderOpen, MessageSquare, Paperclip, Pencil, Tag, User, X } from "lucide-react";
+import { ArrowUp, Check, CreditCard, Flag, FolderOpen, MessageSquare, Paperclip, Pencil, Tag, Undo2, User, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { enviar } from "../../../lib/clientes";
 import { dataEmManaus, valorEmReais } from "../../../lib/compras";
 import { ROTULO_DA_FORMA } from "../../../lib/ficha-do-lancamento";
-import { acaoDaRecusa, ACAO_DO_CANCELAMENTO, pedeMotivoNoBotaoVermelho, arquivosAtuais, bancoDoLancamento, botoesDaDespesa, faixaDoVencimento, seloDaDespesa, subtitulosDaDespesa, tituloDaDespesa } from "../../../lib/janelas-do-lancamento";
+import { acaoDaRecusa, pedeMotivoNoBotaoVermelho, arquivosAtuais, bancoDoLancamento, botoesDaDespesa, faixaDoVencimento, seloDaDespesa, subtitulosDaDespesa, tituloDaDespesa } from "../../../lib/janelas-do-lancamento";
 import { logoDaConta } from "../../../lib/logo-do-banco";
 import { estilosDoModal as m } from "../../clientes/base/modal-padrao";
 import { FaixaDaJanela, JanelaDeTarefa, LinhaDeDados, ListaDeDados } from "../tarefas/janela-de-tarefa";
@@ -113,6 +113,12 @@ export function DetalhesDaDespesa({ lancamento: inicial, opcoes, gerente, aoFech
           </LinhaDeDados>
           <LinhaDeDados icone={User} rotulo="Responsável">{l.responsavel ? l.responsavel.nome : <span className={estilos.vazio}>Sem responsável</span>}</LinhaDeDados>
           {l.observacao ? <LinhaDeDados icone={MessageSquare} rotulo="Observação" normal>{l.observacao}</LinhaDeDados> : null}
+          {l.linhaDoTempo.filter((evento) => evento.tipo === "pagamento_estornado" || (evento.tipo === "pago" && !l.marcos.pago)).map((evento, i) =>
+            <LinhaDeDados key={`${evento.em}-${i}`} icone={evento.tipo === "pago" ? CreditCard : Undo2} rotulo={evento.tipo === "pago" ? "Pagamento anterior" : "Estorno"} normal>
+              <span className={estilos.motivo}>{evento.resumo}{evento.texto && ` · ${evento.texto}`}
+                <small>{evento.por ? `Por ${evento.por.nome} · ` : ""}{dataEmManaus(evento.em)}</small>
+              </span>
+            </LinhaDeDados>)}
           {cancelamento ? <LinhaDeDados icone={Flag} rotulo="Motivo">
             <span className={estilos.motivo}>{cancelamento.motivo}<small>{cancelamento.por ? `Por ${cancelamento.por.nome} · ` : ""}{dataEmManaus(cancelamento.em)}</small></span>
           </LinhaDeDados> : null}
@@ -143,8 +149,8 @@ export function DetalhesDaDespesa({ lancamento: inicial, opcoes, gerente, aoFech
 
     {janela === "anexos" ? <AnexosDoLancamentoJanela lancamento={l} titulo={tituloDaDespesa(l)} aoEnviar={anexar} aoFechar={() => setJanela(null)} /> : null}
     {janela === "aprovar" ? <AprovarDespesa lancamento={l} aoAprovar={async () => { const falha = await executar({ acao: "aprovar" }); if (!falha) setJanela(null); return falha; }} aoVoltar={() => setJanela(null)} /> : null}
-    {janela === "recusar" && !pedeMotivoNoBotaoVermelho(l.etapa) ? <CancelarDespesaAprovada
-      aoCancelar={async () => { const falha = await executar(ACAO_DO_CANCELAMENTO); if (!falha) setJanela(null); return falha; }} aoVoltar={() => setJanela(null)} /> : null}
+    {janela === "recusar" && !pedeMotivoNoBotaoVermelho(l.etapa) ? <CancelarDespesaAprovada dePedido={l.origem.tipo === "pedido_de_compra"}
+      aoCancelar={async (acao) => { const falha = await executar(acao); if (!falha) setJanela(null); return falha; }} aoVoltar={() => setJanela(null)} /> : null}
     {janela === "recusar" && pedeMotivoNoBotaoVermelho(l.etapa) ? <RecusarDespesa motivosJaUsados={opcoes?.motivosDeRecusa ?? []}
       aoRecusar={async (motivo) => { const falha = await executar(acaoDaRecusa(motivo)); if (!falha) setJanela(null); return falha; }} aoVoltar={() => setJanela(null)} /> : null}
     {janela === "pagamento" ? <RegistrarPagamento lancamento={l} opcoes={opcoes} aoAnexar={anexar} aoExecutar={executar} aoPago={() => setJanela(null)} aoCancelar={() => setJanela(null)} /> : null}

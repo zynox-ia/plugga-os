@@ -1,0 +1,48 @@
+/* Cards de fornecedor (Figma 02A): três por linha no computador, um no celular. */
+
+.grade { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.grade > li { display: flex; min-width: 0; }
+
+.card { display: flex; flex: 1 1 auto; flex-direction: column; gap: 16px; min-width: 0; padding: 18px; border: 1px solid #cadcdb; border-radius: 18px; background: #ffffff; box-shadow: 0 6px 20px rgba(0, 20, 20, 0.06); transition: box-shadow 160ms ease, border-color 160ms ease; }
+.card:hover { border-color: #b4d2d1; box-shadow: 0 10px 28px rgba(0, 20, 20, 0.1); }
+.card p, .card h3 { margin: 0; padding: 0; }
+
+.topo { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.topo > div { display: flex; flex: 1 1 auto; flex-direction: column; gap: 3px; min-width: 0; }
+.topo h3 { display: flex; min-width: 0; font-size: 16px; font-weight: 600; line-height: 19px; }
+.topo h3 button { overflow: hidden; min-width: 0; padding: 0; border: 0; border-radius: 4px; color: #003333; background: transparent; font-size: 16px; font-weight: 600; line-height: 19px; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.topo h3 button:hover { color: #007c5f; }
+.topo p { display: flex; align-items: center; gap: 6px; min-width: 0; color: #596e6e; font-size: 12px; line-height: 16px; }
+.topo p svg { flex: none; }
+.topo p span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.selo { flex: none; align-self: flex-start; padding: 4px 10px; border-radius: 8px; color: #596e6e; background: #e6efee; font-size: 12px; font-weight: 600; line-height: 18px; }
+
+.numeros { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; min-height: 45px; }
+.numeros > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.numeros p { color: #596e6e; font-size: 12px; line-height: 16px; }
+.numeros strong { font-family: var(--font-display), var(--font-base), sans-serif; font-size: 24px; font-weight: 500; line-height: 28px; overflow-wrap: anywhere; }
+.prazo { flex: none; align-items: flex-end; }
+.prazo b { font-size: 14px; font-weight: 600; line-height: 19px; }
+.vazio { color: #596e6e; font-size: 13px; line-height: 28px; }
+
+.cotacoes { display: flex; flex-direction: column; gap: 9px; padding: 12px; border-radius: 12px; background: #eff9f9; }
+.cotacoes p { display: flex; justify-content: space-between; gap: 8px; color: #596e6e; font-size: 12px; line-height: 16px; }
+.cotacoes p b { color: #003333; font-weight: 600; white-space: nowrap; }
+.cotacoes .vazio { line-height: 14px; font-size: 12px; }
+
+.rodape { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 13px; border-top: 1px solid #cadcdb; }
+.contato { display: inline-flex; align-items: center; gap: 7px; min-width: 0; font-size: 13px; line-height: 18px; }
+.contato i { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: 7px; color: #007c5f; background: #d9f2e8; }
+.contato span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acoes { display: inline-flex; flex: none; align-items: center; gap: 6px; }
+.acoes a, .acoes button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 7px; color: #596e6e; background: transparent; cursor: pointer; transition: color 140ms ease, background-color 140ms ease; }
+.acoes a:hover, .acoes button:hover { color: #007c5f; background: rgba(0, 175, 136, 0.1); }
+
+.card a:focus-visible, .card button:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
+
+.card[data-inativo="true"] .topo h3 button, .card[data-inativo="true"] .numeros strong { color: #596e6e; }
+
+@media (max-width: 1180px) { .grade { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .grade { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
+@media (pointer: coarse) { .acoes { gap: 10px; } .acoes a, .acoes button { width: 32px; height: 32px; } }
+@media (prefers-reduced-motion: reduce) { .card, .acoes a, .acoes button { transition: none; } }

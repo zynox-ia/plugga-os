@@ -37,11 +37,16 @@ produção. Ver "O túnel para a VPS", no fim.
 
 A API e o site **não** vão no Docker: rodam com `pnpm dev` para recarregar sozinhos quando você salva um arquivo.
 
-Sem Mailpit local (removido em 10/08/2026), `EMAIL_PROVIDER=noop` é o padrão
-local: convite e reset não entregam de verdade em dev, só logam sem token/link.
-Testar o envio de verdade exige `EMAIL_PROVIDER=brevo` ou `resend` com chave
-real, ou conectar o provedor pela tela — manda e-mail de verdade, não use de
-rotina.
+Para testes locais, use `EMAIL_PROVIDER=noop` e um cofre de e-mail vazio.
+Com `noop` ou `brevo`, o Resend do cofre continua prioritário, seguido do
+Brevo do cofre e do ambiente. Mantenha a chave mestra do cofre e, enquanto
+`EMAIL_PROVIDER=brevo`, mantenha também `BREVO_API_KEY` para a API iniciar.
+
+Para trocar a chave do Resend, configure `EMAIL_PROVIDER=resend` e
+`RESEND_API_KEY` no ambiente secreto do servidor. Defina `EMAIL_FROM_NAME`
+e `EMAIL_FROM_ADDRESS` com o domínio verificado e recrie o contêiner da API.
+O envio passa a usar a chave e o remetente do ambiente sem apagar o cofre.
+Voltar a `brevo` ou `noop` pode reativar as credenciais antigas.
 
 ---
 

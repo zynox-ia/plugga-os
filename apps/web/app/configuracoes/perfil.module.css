@@ -90,7 +90,7 @@
 /* No celular o Figma mostra um conjunto por vez: consulta (identificação, perfil completo, fuso) ou edição
    (identificação, campos). O fuso continua na edição, senão pelo celular não daria para trocá-lo. */
 @media (max-width: 820px) {
-  .empresa, .tela:not([data-editando]) .informacoes, .tela[data-editando] .completo { display: none; }
+  .tela .empresa, .tela:not([data-editando]) .informacoes, .tela[data-editando] .completo { display: none; }
 
   .identificacao.identificacao { flex-flow: column nowrap; align-items: stretch; padding: 20px; }
   .pessoa { flex: none; gap: 14px; }

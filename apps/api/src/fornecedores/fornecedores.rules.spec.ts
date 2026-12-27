@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 
-import { calcularDesempenho, camposInformados, resultadoDaCotacao, filtroDaBusca, filtroDaSituacao, paraFornecedor, paraItemDaLista, type CotacaoParaDesempenho, type LinhaDoFornecedor } from "./fornecedores.rules";
+import { calcularDesempenho, camposInformados, resultadoDaCotacao, filtroDaBusca, filtroDaSituacao, paraFornecedor, paraItemDaLista, resumoDasCotacoes, somarCompradoNoAno, type CotacaoDoResumo, type CotacaoParaDesempenho, type LinhaDoFornecedor } from "./fornecedores.rules";
 
 const linha = (dados: Partial<LinhaDoFornecedor> = {}): LinhaDoFornecedor => ({
   id: "00000000-0000-4000-8000-000000000301",
@@ -88,8 +88,8 @@ describe("conversão para o contrato", () => {
   });
 
   it("a linha da lista traz e-mail, formas de pagamento e cotações, sem dados bancários", () => {
-    const item = paraItemDaLista(linha({ dadosBancarios: "Banco X" }));
-    expect(item).toMatchObject({ formasDePagamento: ["pix"], cotacoes: 2, email: null });
+    const item = paraItemDaLista(linha({ dadosBancarios: "Banco X" }), resumoDasCotacoes([], 2026));
+    expect(item).toMatchObject({ formasDePagamento: ["pix"], cotacoes: 2, email: null, compradoNoAno: null, prazoMedioDeEntregaDias: null, vitorias: 0, cotacoesRecentes: [] });
     expect(item).not.toHaveProperty("dadosBancarios");
     expect(item).not.toHaveProperty("chavePix");
   });
@@ -109,11 +109,12 @@ describe("resultadoDaCotacao", () => {
 describe("calcularDesempenho", () => {
   const cotacao = (dados: Partial<CotacaoParaDesempenho> = {}): CotacaoParaDesempenho => ({
     valor: new Prisma.Decimal(100), valorFrete: null, prazoEntregaDias: null, createdAt: new Date("2026-11-01T12:00:00Z"),
-    escolhida: false, pedidoAprovado: false, pedidoConcluido: false, ...dados,
+    escolhida: false, pedidoAprovado: false, pedidoConcluido: false, concluidoEm: null, emAnalise: false, ...dados,
   });
+  const meses = (dados: Record<number, string> = {}) => Array.from({ length: 12 }, (_, i) => dados[i + 1] ?? null);
 
   it("sem cotação: zeros e nulos", () => {
-    expect(calcularDesempenho([])).toEqual({ cotacoes: 0, vitorias: 0, percentualDeVitorias: null, valorComprado: "0.00", prazoMedioDeEntregaDias: null, ultimaCotacaoEm: null });
+    expect(calcularDesempenho([], 2026)).toEqual({ cotacoes: 0, vitorias: 0, percentualDeVitorias: null, valorComprado: "0.00", prazoMedioDeEntregaDias: null, ultimaCotacaoEm: null, compradoNoAno: null, compradoPorMes: meses() });
   });
 
   it("vitória é a escolhida de pedido aprovado; valor comprado só dos concluídos, com frete", () => {
@@ -123,8 +124,8 @@ describe("calcularDesempenho", () => {
       // Escolhida, mas o pedido ainda não foi aprovado (ou foi revisado ou cancelado antes): não é vitória.
       cotacao({ escolhida: true, pedidoAprovado: false }),
       cotacao({ createdAt: new Date("2026-11-20T12:00:00Z") }),
-    ]);
-    expect(resultado).toEqual({
+    ], 2026);
+    expect(resultado).toMatchObject({
       cotacoes: 4,
       vitorias: 2,
       percentualDeVitorias: 50,
@@ -135,6 +136,62 @@ describe("calcularDesempenho", () => {
   });
 
   it("percentual com 1 casa", () => {
-    expect(calcularDesempenho([cotacao({ escolhida: true, pedidoAprovado: true }), cotacao(), cotacao()]).percentualDeVitorias).toBe(33.3);
+    expect(calcularDesempenho([cotacao({ escolhida: true, pedidoAprovado: true }), cotacao(), cotacao()], 2026).percentualDeVitorias).toBe(33.3);
+  });
+
+  const vencida = (concluidoEm: string, valor: string, frete: string | null = null) =>
+    cotacao({ escolhida: true, pedidoAprovado: true, pedidoConcluido: true, concluidoEm: new Date(concluidoEm), valor: new Prisma.Decimal(valor), valorFrete: frete === null ? null : new Prisma.Decimal(frete) });
+
+  it("comprado no ano e por mês usam o dia de Manaus em que o pedido foi concluído", () => {
+    const resultado = calcularDesempenho([
+      vencida("2026-03-10T12:00:00Z", "100", "20"),
+      vencida("2026-03-11T12:00:00Z", "5"),
+      // 1º de janeiro às 2h UTC ainda é 31 de dezembro de 2025 em Manaus.
+      vencida("2026-01-01T02:00:00Z", "999"),
+      vencida("2027-01-01T03:00:00Z", "50"),
+    ], 2026);
+    expect(resultado.compradoNoAno).toBe("175.00");
+    expect(resultado.compradoPorMes).toEqual(meses({ 3: "125.00", 12: "50.00" }));
+    expect(resultado.valorComprado).toBe("1174.00");
+  });
+
+  it("o resumo da lista traz as 10 mais recentes, da mais nova para a mais antiga", () => {
+    const em = (dia: number, dados: Partial<CotacaoParaDesempenho> = {}) => cotacao({ createdAt: new Date(Date.UTC(2026, 10, dia, 12)), ...dados });
+    const resumo = resumoDasCotacoes([
+      ...Array.from({ length: 10 }, (_, i) => em(i + 1)),
+      em(12, { emAnalise: true, prazoEntregaDias: 4 }),
+      em(11, { escolhida: true, pedidoAprovado: true, prazoEntregaDias: 7 }),
+    ], 2026);
+    expect(resumo.cotacoesRecentes).toHaveLength(10);
+    expect(resumo.cotacoesRecentes.slice(0, 3)).toEqual(["em_analise", "venceu", "nao_venceu"]);
+    expect(resumo).toMatchObject({ vitorias: 1, prazoMedioDeEntregaDias: 5.5, compradoNoAno: null });
   });
 });
+
+describe("somarCompradoNoAno", () => {
+  const venda = (fornecedorId: string, categoria: CotacaoDoResumo["categoria"], valor: string, dados: Partial<CotacaoDoResumo> = {}): CotacaoDoResumo => ({
+    fornecedorId, categoria, nomeDoFornecedor: fornecedorId, valor: new Prisma.Decimal(valor), valorFrete: null, prazoEntregaDias: null,
+    createdAt: new Date("2026-03-01T12:00:00Z"), escolhida: true, pedidoAprovado: true, pedidoConcluido: true, concluidoEm: new Date("2026-03-02T12:00:00Z"), emAnalise: false, ...dados,
+  });
+
+  it("sem compra no ano fica vazio, nunca zero", () => {
+    expect(somarCompradoNoAno([], 2026)).toEqual({ total: null, porCategoria: [], maiorFornecedorId: null });
+    expect(somarCompradoNoAno([venda("A", "servico", "10", { concluidoEm: new Date("2025-03-02T12:00:00Z") })], 2026).total).toBeNull();
+  });
+
+  it("soma valor e frete por categoria, da maior para a menor, e desempata quem mais vendeu pelo nome", () => {
+    expect(somarCompradoNoAno([
+      venda("B", "kit_solar", "200", { valorFrete: new Prisma.Decimal("50.10") }),
+      venda("A", "servico", "150"),
+      venda("A", "servico", "100.10"),
+      venda("C", "servico", "5"),
+      // Ainda 31/12/2025 em Manaus.
+      venda("C", "servico", "999", { concluidoEm: new Date("2026-01-01T03:59:00Z") }),
+    ], 2026)).toEqual({
+      total: "505.20",
+      porCategoria: [{ categoria: "servico", valor: "255.10" }, { categoria: "kit_solar", valor: "250.10" }],
+      maiorFornecedorId: "A",
+    });
+  });
+});
+

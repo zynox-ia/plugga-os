@@ -18,6 +18,7 @@ import {
   type ListarFornecedoresQuery,
   type ListarFornecedoresResposta,
   type NomeDeEventoDoCatalogo,
+  type ResumoDoAnoDosFornecedores,
 } from "@plugga/shared";
 
 import { AuditAppender } from "../audit/audit-appender";
@@ -27,14 +28,21 @@ import { PrismaService } from "../prisma/prisma.service";
 import { FornecedoresRepository } from "./fornecedores.repository";
 import {
   INCLUDE_DO_FORNECEDOR,
+  SELECT_DA_COTACAO,
+  anoEMesEmManaus,
   calcularDesempenho,
   camposInformados,
   resultadoDaCotacao,
   venceu,
   filtroDaBusca,
   filtroDaSituacao,
+  intervaloDoAnoEmManaus,
+  somarCompradoNoAno,
+  paraCotacao,
   paraFornecedor,
   paraItemDaLista,
+  resumoDasCotacoes,
+  type CotacaoParaDesempenho,
 } from "./fornecedores.rules";
 
 /**
@@ -61,20 +69,47 @@ export class PrismaFornecedoresRepository extends FornecedoresRepository {
       ...filtroDaBusca(query.busca),
       ...(query.categoria ? { categoria: query.categoria } : {}),
     };
-    const [linhas, porSituacao] = await this.prisma.comContexto((tx) => Promise.all([
-      tx.fornecedor.findMany({
-        where: { ...base, ...filtroDaSituacao(query.situacao) },
-        include: INCLUDE_DO_FORNECEDOR,
-        orderBy: [{ ativo: "desc" }, { nome: "asc" }],
-        take: LIMITE_DA_LISTA,
-      }),
-      tx.fornecedor.groupBy({ by: ["ativo"], where: base, _count: { _all: true } }),
-    ]));
+    const ano = anoEMesEmManaus(new Date()).ano;
+    const [linhas, porSituacao, cotacoes, resumoDoAno] = await this.prisma.comContexto(async (tx) => {
+      const [daLista, contagem] = await Promise.all([
+        tx.fornecedor.findMany({
+          where: { ...base, ...filtroDaSituacao(query.situacao) },
+          include: INCLUDE_DO_FORNECEDOR,
+          orderBy: [{ ativo: "desc" }, { nome: "asc" }],
+          take: LIMITE_DA_LISTA,
+        }),
+        tx.fornecedor.groupBy({ by: ["ativo"], where: base, _count: { _all: true } }),
+      ]);
+      // Uma consulta só para a página inteira; o RLS decide o que entra, como na ficha.
+      const dasCotacoes = await tx.cotacaoDeCompra.findMany({ where: { fornecedorId: { in: daLista.map((f) => f.id) } }, select: SELECT_DA_COTACAO });
+      return [daLista, contagem, dasCotacoes, await this.resumoDoAno(tx, ano)] as const;
+    });
+    const porFornecedor = new Map<string, CotacaoParaDesempenho[]>();
+    for (const c of cotacoes) porFornecedor.set(c.fornecedorId, [...(porFornecedor.get(c.fornecedorId) ?? []), paraCotacao(c)]);
     const contar = (ativo: boolean) => porSituacao.find((grupo) => grupo.ativo === ativo)?._count._all ?? 0;
     return listarFornecedoresRespostaSchema.parse({
-      itens: linhas.map(paraItemDaLista),
+      itens: linhas.map((linha) => paraItemDaLista(linha, resumoDasCotacoes(porFornecedor.get(linha.id) ?? [], ano))),
       contagem: { ativos: contar(true), inativos: contar(false) },
+      resumoDoAno,
     });
+  }
+
+  /** Sobre o cadastro inteiro: parte das cotações vencedoras concluídas no ano, não da lista (que tem filtros e teto). */
+  private async resumoDoAno(tx: Prisma.TransactionClient, ano: number): Promise<ResumoDoAnoDosFornecedores> {
+    const vencedoras = await tx.cotacaoDeCompra.findMany({
+      where: { selecionadaEm: { is: { etapa: "concluido", aprovadoEm: { not: null }, concluidoEm: intervaloDoAnoEmManaus(ano) } } },
+      select: { ...SELECT_DA_COTACAO, fornecedor: { select: { categoria: true, nome: true, nomeFantasia: true } } },
+    });
+    const { maiorFornecedorId, ...somas } = somarCompradoNoAno(
+      vencedoras.map((c) => ({ ...paraCotacao(c), fornecedorId: c.fornecedorId, categoria: c.fornecedor.categoria, nomeDoFornecedor: c.fornecedor.nomeFantasia || c.fornecedor.nome })),
+      ano,
+    );
+    if (!maiorFornecedorId) return { ...somas, maisComprado: null };
+    const [linha, dele] = await Promise.all([
+      tx.fornecedor.findUnique({ where: { id: maiorFornecedorId }, include: INCLUDE_DO_FORNECEDOR }),
+      tx.cotacaoDeCompra.findMany({ where: { fornecedorId: maiorFornecedorId }, select: SELECT_DA_COTACAO }),
+    ]);
+    return { ...somas, maisComprado: linha ? paraItemDaLista(linha, resumoDasCotacoes(dele.map(paraCotacao), ano)) : null };
   }
 
   async obter(id: string): Promise<Fornecedor> {
@@ -131,19 +166,8 @@ export class PrismaFornecedoresRepository extends FornecedoresRepository {
 
   async desempenho(id: string): Promise<DesempenhoDoFornecedor> {
     await this.garantirExistente(id);
-    const cotacoes = await this.prisma.comContexto((tx) => tx.cotacaoDeCompra.findMany({
-      where: { fornecedorId: id },
-      select: { id: true, valor: true, valorFrete: true, prazoEntregaDias: true, createdAt: true, pedido: { select: { cotacaoSelecionadaId: true, aprovadoEm: true, etapa: true } } },
-    }));
-    return desempenhoDoFornecedorSchema.parse(calcularDesempenho(cotacoes.map((c) => ({
-      valor: c.valor,
-      valorFrete: c.valorFrete,
-      prazoEntregaDias: c.prazoEntregaDias,
-      createdAt: c.createdAt,
-      escolhida: c.pedido.cotacaoSelecionadaId === c.id,
-      pedidoAprovado: c.pedido.aprovadoEm !== null,
-      pedidoConcluido: c.pedido.etapa === "concluido",
-    }))));
+    const cotacoes = await this.prisma.comContexto((tx) => tx.cotacaoDeCompra.findMany({ where: { fornecedorId: id }, select: SELECT_DA_COTACAO }));
+    return desempenhoDoFornecedorSchema.parse(calcularDesempenho(cotacoes.map(paraCotacao), anoEMesEmManaus(new Date()).ano));
   }
 
   async historicoDeCotacoes(id: string): Promise<HistoricoDeCotacoesResposta> {

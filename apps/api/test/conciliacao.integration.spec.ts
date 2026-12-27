@@ -272,6 +272,26 @@ describe.skipIf(!HABILITADO)("conciliação: extrato bancário no Postgres", () 
   const linhaDe = async (identificador: string) => prisma.movimentoDoExtrato.findFirstOrThrow({ where: { contaCorrenteId: conta.id, identificador: `${marca}-${identificador}` } });
   const semMarcaDeTarifas = () => prisma.categoriaFinanceira.updateMany({ where: { companyId: "waze", tarifaBancaria: true }, data: { tarifaBancaria: false } });
 
+  it("estorno disputa a trava com a conciliação e respeita o par até desfazer", async () => {
+    const financeiro = new PrismaFinanceiroRepository(prisma, new AuditAppender());
+    const admin = papelNoFinanceiro({ plataforma: "admin", departamentos: [] });
+    const id = await liquidado("saida", "2029-02-10", "245.18");
+    await repositorio.importar(conta, arquivo("a9f"), lido([mov("estorno", "2029-02-10", "-245.18")]), principal, AGORA);
+    const linha = await linhaDe("estorno");
+    const estornar = (pagamentoVisto: string) => financeiro.executarAcao(id, { acao: "estornar_pagamento", motivo: "Data errada", pagamentoVisto }, principal, admin, AGORA);
+    const conciliar = () => repositorio.conciliar(linha.id, id, principal, AGORA);
+    const antes = await financeiro.obter(id, admin, AGORA);
+    await conciliar();
+    await expect(estornar(antes.pagamentoVisto!)).rejects.toThrow(/Desfaça a conciliação/);
+    await repositorio.desfazer(linha.id, "Par incorreto", principal, AGORA);
+    const vista = await financeiro.obter(id, admin, AGORA);
+    const resultado = await Promise.allSettled([conciliar(), estornar(vista.pagamentoVisto!)]);
+    expect(resultado.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(resultado.find((r) => r.status === "rejected")?.reason).toMatchObject({ codigo: "CONFLITO_ESTADO" });
+    const par = (await linhaDe("estorno")).lancamentoId;
+    expect((await financeiro.obter(id, admin, AGORA)).etapa).toBe(par === id ? "conciliada" : "aprovada");
+  }, PRAZO_MS);
+
   it("C5: a linha que parece tarifa (pelo tipo do OFX ou pela descrição) vem marcada no painel e na lista", async () => {
     await repositorio.importar(conta, arquivo("c5a"), lido([
       mov("c5t1", "2027-01-05", "-12.90", `${marca} DEBITO PACOTE`, "FEE"),

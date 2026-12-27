@@ -172,7 +172,7 @@ describe("ações", () => {
     expect(acoesPermitidas(saida({ etapa: "aprovada" }), MEMBRO_PAGAR, SEM_ANEXOS, AGORA)).toEqual(["registrar_pagamento"]);
     expect(acoesPermitidas(saida({ etapa: "aprovada" }), GERENTE, SEM_ANEXOS, AGORA)).toEqual(["cancelar", "corrigir_valor", "registrar_pagamento"]);
     // O liquidado e não conciliado: só a gerência corrige o valor (o "Valor diferente" da Conciliação).
-    expect(acoesPermitidas(saida({ etapa: "paga" }), GERENTE, SEM_ANEXOS, AGORA)).toEqual(["corrigir_valor"]);
+    expect(acoesPermitidas(saida({ etapa: "paga" }), GERENTE, SEM_ANEXOS, AGORA)).toEqual(["corrigir_valor", "estornar_pagamento"]);
     expect(acoesPermitidas(saida({ etapa: "paga" }), MEMBRO_PAGAR, SEM_ANEXOS, AGORA)).toEqual([]);
     expect(acoesPermitidas(entrada({ etapa: "recebida" }), MEMBRO_RECEBER, SEM_ANEXOS, AGORA)).toEqual([]);
     expect(acoesPermitidas(saida({ etapa: "conciliada" }), GERENTE, SEM_ANEXOS, AGORA)).toEqual([]);

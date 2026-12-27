@@ -130,7 +130,7 @@ describe("tempo e dinheiro no banco", () => {
       .filter((l) => /^\s+\w+\s+DateTime\??\s/.test(l) && !l.includes("@db.Timestamptz") && !l.includes("@db.Date"));
     expect(soltos).toEqual([]);
     const datas = schema.split("\n").filter((l) => /^\s+\w+\s+DateTime\??\s/.test(l) && l.includes("@db.Date"));
-    expect(datas.map((l) => l.trim().split(/\s+/)[0])).toEqual(["de", "ate"]);
+    expect(datas.map((l) => l.trim().split(/\s+/)[0])).toEqual(["recebidoEm", "de", "ate"]);
   });
 
   it("não há Float no schema (valor monetário e quantidade são Decimal)", () => {

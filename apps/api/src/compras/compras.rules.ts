@@ -15,6 +15,7 @@ import {
   type SituacaoDoPedido,
 } from "@plugga/shared";
 
+import { operaTipo, papelNoFinanceiro } from "../financeiro/financeiro.rules";
 import { adicionarDiasUteis, cumpriuPrazo, diaEmManaus, inicioDoDiaEmManaus } from "./dias-uteis";
 
 /**
@@ -82,6 +83,7 @@ const etapaDaAcao: Readonly<Record<Exclude<NomeDaAcaoDoPedido, "cancelar">, Etap
   aprovar: "aprovacao_compra",
   revisar: "aprovacao_compra",
   registrar_pagamento: "pagamento",
+  seguir_para_retirada: "pagamento",
   confirmar_recebimento: "retirada",
 };
 
@@ -159,9 +161,10 @@ export function planejarAcao(pedido: EstadoDoPedido, acao: AcaoDoPedido, agora: 
     case "revisar":
       return mover("cotacoes", "compras.pedido.revisado", { cotacaoSelecionadaId: null, valorCotado: null });
 
+    case "seguir_para_retirada":
     case "registrar_pagamento": {
       const selecionada = pedido.cotacoes.find((item) => item.id === pedido.cotacaoSelecionadaId);
-      return mover("retirada", "compras.pedido.pagamento_registrado", { formaPagamento: acao.forma }, pedido.origemAtendimento, selecionada?.prazoEntregaDias ?? null);
+      return mover("retirada", "compras.pedido.pagamento_registrado", acao.acao === "registrar_pagamento" ? { formaPagamento: acao.forma } : {}, pedido.origemAtendimento, selecionada?.prazoEntregaDias ?? null);
     }
 
     case "confirmar_recebimento": {
@@ -170,7 +173,7 @@ export function planejarAcao(pedido: EstadoDoPedido, acao: AcaoDoPedido, agora: 
         return recusa("REQUISICAO_INVALIDA", "O dia do recebimento não pode ser anterior à criação do pedido.");
       }
       const valorFaturado = acao.valorFaturado ?? null;
-      if (pedido.origemAtendimento === "aquisicao" && valorFaturado === null) {
+      if (pedido.origemAtendimento === "aquisicao" && !acao.notaId && valorFaturado === null && !acao.linhas.every((l) => l.daReserva && Number(l.daReserva) === Number(l.quantidade))) {
         return recusa("REQUISICAO_INVALIDA", "Informe o valor faturado da compra.");
       }
       return {
@@ -202,17 +205,17 @@ export function planejarAcao(pedido: EstadoDoPedido, acao: AcaoDoPedido, agora: 
 /**
  * Sem segregação de função nesta entrega (André, 23/11/2026): quem opera
  * Compras faz tudo menos aprovar e pagar. Aprovar e revisar ficam com o
- * gerente do Financeiro; pagar, com quem é do Financeiro. Admin alcança tudo.
+ * gerente do Financeiro; pagar, com quem opera Contas a pagar. Admin alcança tudo.
  * Quem é do Financeiro também cancela e vê os pedidos, para decidir sobre eles.
  */
-export type PapelEmCompras = { /** Vê os pedidos; quem só lê para aqui. */ veCompras: boolean; operaCompras: boolean; membroDoFinanceiro: boolean; gerenteDoFinanceiro: boolean };
+export type PapelEmCompras = { /** Vê os pedidos; quem só lê para aqui. */ veCompras: boolean; operaCompras: boolean; podePagar: boolean; gerenteDoFinanceiro: boolean };
 
 export function papelEmCompras(acesso: Acesso | undefined): PapelEmCompras {
-  if (!acesso) return { veCompras: false, operaCompras: false, membroDoFinanceiro: false, gerenteDoFinanceiro: false };
+  if (!acesso) return { veCompras: false, operaCompras: false, podePagar: false, gerenteDoFinanceiro: false };
   return {
     veCompras: alcancaTela(acesso, "suprimentos.compras") || alcancaDepartamento(acesso, "financeiro"),
     operaCompras: mexeNoRecurso(acesso, "suprimentos.compras"),
-    membroDoFinanceiro: alcancaDepartamento(acesso, "financeiro", "membro"),
+    podePagar: alcancaDepartamento(acesso, "financeiro", "membro") && operaTipo(papelNoFinanceiro(acesso), "saida"),
     gerenteDoFinanceiro: alcancaDepartamento(acesso, "financeiro", "gerente"),
   };
 }
@@ -224,8 +227,9 @@ export function podeExecutar(papel: PapelEmCompras, acao: NomeDaAcaoDoPedido): b
     case "aprovar":
     case "revisar":
       return papel.gerenteDoFinanceiro;
+    case "seguir_para_retirada":
     case "registrar_pagamento":
-      return papel.membroDoFinanceiro;
+      return papel.podePagar;
     case "cancelar":
       return papel.operaCompras || papel.gerenteDoFinanceiro;
     default:
@@ -236,7 +240,7 @@ export function podeExecutar(papel: PapelEmCompras, acao: NomeDaAcaoDoPedido): b
 /** As ações que a pessoa pode disparar agora: etapa certa e acesso. Alimenta `acoesPermitidas`. */
 export function acoesPermitidas(pedido: Pick<EstadoDoPedido, "etapa" | "canceladoEm">, papel: PapelEmCompras): NomeDaAcaoDoPedido[] {
   if (situacaoDoPedido(pedido) !== "em_andamento") return [];
-  return acoesDoPedido.filter((acao) => (acao === "cancelar" || etapaDaAcao[acao] === pedido.etapa) && podeExecutar(papel, acao));
+  return acoesDoPedido.filter((acao) => acao !== "seguir_para_retirada" && (acao === "cancelar" || etapaDaAcao[acao] === pedido.etapa) && podeExecutar(papel, acao));
 }
 
 /** Cotação nova só na etapa de cotações de um pedido em andamento. */
@@ -315,6 +319,6 @@ export function motivoDoCancelamento(acao: Extract<AcaoDoPedido, { acao: "cancel
 export function observacaoDaAcao(acao: AcaoDoPedido): string | null {
   if (acao.acao === "cancelar") return motivoDoCancelamento(acao);
   if (acao.acao === "revisar") return acao.motivo;
-  if (acao.acao === "selecionar_cotacao") return null;
+  if (acao.acao === "selecionar_cotacao" || acao.acao === "seguir_para_retirada") return null;
   return acao.observacao ?? null;
 }

@@ -99,6 +99,11 @@ describe("Estoque: números", () => {
 
   it("lê número digitado em pt-BR", () => {
     assert.equal(numeroDigitado("1.234,56", 2), 1234.56);
+    assert.equal(numeroDigitado("1.050"), 1050);
+    assert.equal(numeroDigitado("1.5"), 1.5);
+    assert.equal(numeroDigitado("0.500"), 0.5);
+    // O campo preenchido com valor da API (vírgula decimal, ponto de milhar) volta o mesmo número ao salvar.
+    for (const n of [1050, 1234.5, 1.05, 1.125, 0.5, 1_000_000]) assert.equal(numeroDigitado(n.toLocaleString("pt-BR", { maximumFractionDigits: 3 })), n);
     assert.equal(numeroDigitado("1.234,5"), 1234.5);
     assert.equal(numeroDigitado("12,345"), 12.345);
     assert.equal(numeroDigitado("12,3456"), null);

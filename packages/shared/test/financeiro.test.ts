@@ -103,6 +103,9 @@ describe("a NF na ficha do lançamento (PLU-361)", () => {
 
 describe("a NF com o arquivo na mesma requisição da ação (PLU-361)", () => {
   it("o corpo JSON de sempre continua valendo para toda ação", () => {
+    const estorno = { acao: "estornar_pagamento", motivo: "Data errada", pagamentoVisto: "versao" };
+    assert.deepEqual(acaoDoLancamentoCorpoSchema.parse(estorno), estorno);
+    assert.equal(acaoDoLancamentoCorpoSchema.safeParse({ acao: "aprovar", dados: JSON.stringify(estorno) }).success, false);
     assert.deepEqual(acaoDoLancamentoCorpoSchema.parse({ acao: "aprovar" }), { acao: "aprovar" });
     assert.deepEqual(acaoDoLancamentoCorpoSchema.parse({ acao: "registrar_nf", numero: "410" }), { acao: "registrar_nf", numero: "410" });
   });

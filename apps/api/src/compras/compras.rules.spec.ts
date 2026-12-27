@@ -24,6 +24,7 @@ const PRAZO_PASSADO = new Date("2026-11-20T03:59:59.999Z");
 const COTACAO_A = "00000000-0000-0000-0000-0000000000a1";
 const COTACAO_B = "00000000-0000-0000-0000-0000000000b1";
 
+const entrega = { operacaoId: COTACAO_B, versao: 0, linhas: [{ itemDoPedidoId: COTACAO_A, quantidade: "1" }] };
 const pedido = (etapa: EtapaDeCompra, extra: Partial<EstadoDoPedido> = {}): EstadoDoPedido => ({
   etapa,
   canceladoEm: null,
@@ -45,6 +46,8 @@ function recusa(estado: EstadoDoPedido, acao: AcaoDoPedido) {
   if (resultado.ok) throw new Error("devia recusar");
   return resultado.recusa;
 }
+
+const dadosDaBaixa = { contaCorrenteId: "banco", pagoEm: "2026-11-23", comprovanteId: "arquivo", valorEsperado: "110.00", anexoFinanceiroEsperado: null };
 
 describe("caminho da aquisição externa", () => {
   it("percorre as sete etapas, abrindo e fechando uma passagem por vez", () => {
@@ -71,12 +74,12 @@ describe("caminho da aquisição externa", () => {
     const pagamento = aplicar(pedido("aprovacao_compra"), { acao: "aprovar" });
     expect(pagamento.abrirPassagem).toMatchObject({ etapa: "pagamento", prazoDiasUteis: 2 });
 
-    const retirada = aplicar(pedido("pagamento", { cotacoes: cotadas, cotacaoSelecionadaId: COTACAO_A }), { acao: "registrar_pagamento", forma: "pix" });
+    const retirada = aplicar(pedido("pagamento", { cotacoes: cotadas, cotacaoSelecionadaId: COTACAO_A }), { acao: "registrar_pagamento", ...dadosDaBaixa, forma: "pix" });
     expect(retirada.alteracoes).toMatchObject({ etapa: "retirada", formaPagamento: "pix" });
     // O fornecedor declarou 12 dias úteis, mais que os 5 da régua.
     expect(retirada.abrirPassagem?.prazoDiasUteis).toBe(12);
 
-    const concluido = aplicar(pedido("retirada"), { acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "1549.90" });
+    const concluido = aplicar(pedido("retirada"), { acao: "confirmar_recebimento", ...entrega, recebidoEm: "2026-11-23", valorFaturado: "1549.90" });
     expect(concluido.alteracoes).toEqual({ etapa: "concluido", concluidoEm: AGORA, valorFaturado: "1549.90" });
     expect(concluido.abrirPassagem).toBeNull();
     expect(concluido.fecharPassagem).not.toBeNull();
@@ -93,16 +96,16 @@ describe("caminho da aquisição externa", () => {
 
   it("o dia do recebimento não pode ser anterior à criação do pedido", () => {
     const estado = pedido("retirada", { origemAtendimento: "estoque", criadoEm: new Date("2026-11-20T14:00:00Z") });
-    expect(recusa(estado, { acao: "confirmar_recebimento", recebidoEm: "2026-11-19" }).codigo).toBe("REQUISICAO_INVALIDA");
-    expect(planejarAcao(estado, { acao: "confirmar_recebimento", recebidoEm: "2026-11-20" }, AGORA).ok).toBe(true);
+    expect(recusa(estado, { acao: "confirmar_recebimento", ...entrega, recebidoEm: "2026-11-19" }).codigo).toBe("REQUISICAO_INVALIDA");
+    expect(planejarAcao(estado, { acao: "confirmar_recebimento", ...entrega, recebidoEm: "2026-11-20" }, AGORA).ok).toBe(true);
   });
 
   it("o dia do recebimento não pode ser futuro", () => {
-    expect(recusa(pedido("retirada", { origemAtendimento: "estoque" }), { acao: "confirmar_recebimento", recebidoEm: "2026-11-24" }).codigo).toBe("REQUISICAO_INVALIDA");
+    expect(recusa(pedido("retirada", { origemAtendimento: "estoque" }), { acao: "confirmar_recebimento", ...entrega, recebidoEm: "2026-11-24" }).codigo).toBe("REQUISICAO_INVALIDA");
   });
 
   it("concluir aquisição exige o valor faturado", () => {
-    expect(recusa(pedido("retirada"), { acao: "confirmar_recebimento", recebidoEm: "2026-11-23" }).codigo).toBe("REQUISICAO_INVALIDA");
+    expect(recusa(pedido("retirada"), { acao: "confirmar_recebimento", ...entrega, recebidoEm: "2026-11-23" }).codigo).toBe("REQUISICAO_INVALIDA");
   });
 });
 
@@ -116,7 +119,7 @@ describe("atendimento por estoque", () => {
   });
 
   it("conclui sem valor faturado", () => {
-    const plano = aplicar(pedido("retirada", { origemAtendimento: "estoque" }), { acao: "confirmar_recebimento", recebidoEm: "2026-11-23" });
+    const plano = aplicar(pedido("retirada", { origemAtendimento: "estoque" }), { acao: "confirmar_recebimento", ...entrega, recebidoEm: "2026-11-23" });
     expect(plano.alteracoes.valorFaturado).toBeNull();
   });
 });
@@ -164,9 +167,9 @@ describe("transições fora de ordem", () => {
   const casos: [EtapaDeCompra, AcaoDoPedido][] = [
     ["pedido_gerado", { acao: "decidir_estoque", origem: "estoque" }],
     ["analise_estoque", { acao: "aprovar" }],
-    ["cotacoes", { acao: "registrar_pagamento", forma: "boleto" }],
+    ["cotacoes", { acao: "registrar_pagamento", ...dadosDaBaixa, forma: "boleto" }],
     ["aprovacao_compra", { acao: "selecionar_cotacao", cotacaoId: COTACAO_A }],
-    ["pagamento", { acao: "confirmar_recebimento", recebidoEm: "2026-11-23", valorFaturado: "1.00" }],
+    ["pagamento", { acao: "confirmar_recebimento", ...entrega, recebidoEm: "2026-11-23", valorFaturado: "1.00" }],
     ["retirada", { acao: "iniciar_analise" }],
     ["concluido", { acao: "aprovar" }],
   ];
@@ -197,6 +200,11 @@ describe("acesso", () => {
   const financeiroMembro: Acesso = { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro" }] };
   const financeiroGerente: Acesso = { plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "gerente" }] };
   const admin: Acesso = { plataforma: "admin", departamentos: [] };
+
+  it("um membro só com Contas a receber não pode pagar em Compras", () => {
+    const papel = papelEmCompras({ plataforma: null, departamentos: [{ departamento: "financeiro", nivel: "membro", telas: ["financeiro.receber"] }] });
+    expect(acoesPermitidas(pedido("pagamento"), papel)).not.toContain("registrar_pagamento");
+  });
 
   it("quem opera Compras faz o fluxo, menos aprovar e pagar", () => {
     const papel = papelEmCompras(compras);
@@ -255,13 +263,13 @@ describe("autoria", () => {
   it("cada marco grava quem fez e quando", () => {
     expect(autoriaDaAcao({ acao: "decidir_estoque", origem: "estoque" }, PESSOA, AGORA)).toEqual({ estoqueDecididoEm: AGORA, estoqueDecididoPorId: PESSOA });
     expect(autoriaDaAcao({ acao: "aprovar" }, PESSOA, AGORA)).toEqual({ aprovadoEm: AGORA, aprovouId: PESSOA });
-    expect(autoriaDaAcao({ acao: "registrar_pagamento", forma: "pix", observacao: "à vista" }, PESSOA, AGORA))
+    expect(autoriaDaAcao({ acao: "registrar_pagamento", ...dadosDaBaixa, forma: "pix", observacao: "à vista" }, PESSOA, AGORA))
       .toEqual({ pagamentoRegistradoEm: AGORA, pagamentoRegistradoPorId: PESSOA, pagamentoObservacao: "à vista" });
     expect(autoriaDaAcao({ acao: "cancelar", motivo: "x" }, PESSOA, AGORA)).toEqual({ canceladoPorId: PESSOA });
   });
 
   it("o recebimento grava quem e o dia informado, no início do dia em Manaus", () => {
-    expect(autoriaDaAcao({ acao: "confirmar_recebimento", recebidoEm: "2026-11-20" }, PESSOA, AGORA))
+    expect(autoriaDaAcao({ acao: "confirmar_recebimento", ...entrega, recebidoEm: "2026-11-20" }, PESSOA, AGORA))
       .toEqual({ recebimentoConfirmadoPorId: PESSOA, recebidoEm: new Date("2026-11-20T04:00:00.000Z") });
   });
 
