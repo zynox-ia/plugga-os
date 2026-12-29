@@ -2,7 +2,7 @@
 
 import { Trigger } from "@radix-ui/react-select";
 import type { OpcoesDeCompraResposta, PedidoDeCompra, PedidoDeCompraResumo, QuadroDeComprasResposta } from "@plugga/shared";
-import { Banknote, Check, ChevronDown, CreditCard, Eye, History, ListFilter, MapPin, Package, Pencil, Plus, RotateCw, Search, ShoppingCart, SquareCheck, SquareKanban, List, Undo2, User, UserRound, X } from "lucide-react";
+import { Banknote, Check, ChevronDown, CreditCard, Eye, History, MapPin, Package, Pencil, Plus, RotateCw, Search, ShoppingCart, SquareCheck, SquareKanban, List, Undo2, User, UserRound, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
 
@@ -208,7 +208,7 @@ export function TelaDeCompras({ filtros, colunas, listas, opcoes, ficha: fichaDo
             <ChevronDown size={16} {...ICONE} />
           </Trigger>
           <SelectContent className={estilos.menu} align="end" aria-label="Empresa">
-            <SelectItem value="todas" textValue="Todas as empresas" icone={<ListFilter size={16} {...ICONE} />}>Todas as empresas</SelectItem>
+            <SelectItem value="todas" textValue="Todas as empresas" icone={<i className={estilos.ponto} aria-hidden="true" />}>Todas as empresas</SelectItem>
             {(["plugga", "waze"] as const).map((e) => <SelectItem key={e} value={e} textValue={ROTULO_DA_EMPRESA[e]} icone={<i className={estilos.ponto} style={{ background: COR_DA_EMPRESA[e] }} aria-hidden="true" />}>{ROTULO_DA_EMPRESA[e]}</SelectItem>)}
           </SelectContent>
         </Select>
@@ -216,16 +216,16 @@ export function TelaDeCompras({ filtros, colunas, listas, opcoes, ficha: fichaDo
           <Select value={filtros.responsavel ?? "todos"} onValueChange={(v) => ir({ responsavel: v === "todos" ? undefined : v })}>
             <Trigger className={estilos.gatilho} aria-label="Responsável">
               <User size={16} {...ICONE} />
-              <span><SelectValue /></span>
+              <span><SelectValue>{filtros.responsavel ? undefined : "Responsável"}</SelectValue></span>
               <ChevronDown size={16} {...ICONE} />
             </Trigger>
             <SelectContent className={estilos.menu} align="end" aria-label="Responsável">
-              <SelectItem value="todos" textValue="Responsável" icone={<User size={16} {...ICONE} />}>Responsável</SelectItem>
+              <SelectItem value="todos" textValue="Todos os responsáveis" icone={<User size={16} {...ICONE} />}>Todos os responsáveis</SelectItem>
               {opcoes.pessoas.map((p) => <SelectItem key={p.id} value={p.id} textValue={p.nome} icone={<User size={16} {...ICONE} />}>{p.nome}</SelectItem>)}
             </SelectContent>
           </Select>
           <div className={estilos.periodo}>
-            <FiltroDePeriodo rotuloDoTodos="Qualquer período" atalhos={periodosDeCompra.map((p) => ({ value: p, label: ROTULO_DO_PERIODO[p] }))}
+            <FiltroDePeriodo classeDoPainel={estilos.menuPeriodo} rotuloDoTodos="Qualquer período" atalhos={periodosDeCompra.map((p) => ({ value: p, label: ROTULO_DO_PERIODO[p] }))}
               atalho={filtros.periodo ?? ""} intervalo={filtros.intervalo ?? null} aoMudar={mudarPeriodo} />
           </div>
         </>}
