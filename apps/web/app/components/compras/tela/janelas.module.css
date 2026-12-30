@@ -289,7 +289,8 @@
 .destinos button:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
 
 .itens { display: flex; margin: 0; padding: 0; flex-direction: column; border: 1px solid #cadcdb; border-radius: 14px; list-style: none; }
-.item { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 8px 14px; border-bottom: 1px solid #cadcdb; }
+.item { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 8px 14px; }
+.item:not(:last-child) { border-bottom: 1px solid #cadcdb; }
 .itemLinha { display: flex; align-items: center; gap: 10px; }
 .itemNome { display: flex; min-width: 0; flex: 1 1 auto; flex-direction: column; gap: 1px; }
 .itemEntrada { width: 100%; min-width: 0; padding: 2px 0; border: 0; border-bottom: 1px solid transparent; outline: 0; color: #003333; background: transparent; font-size: 13px; font-weight: 600; line-height: 16px; text-overflow: ellipsis; }
