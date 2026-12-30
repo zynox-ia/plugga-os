@@ -79,6 +79,7 @@ export function JanelaDoPedido({ opcoes, pedido, modelo, aoFechar, aoSalvar }: {
   const [linhasEnviadas, setLinhasEnviadas] = useState<number[]>([]);
   const proximaChave = useRef(itens.length + 1);
   const corpoRef = useRef<HTMLDivElement>(null);
+  const adicionarItemRef = useRef<HTMLButtonElement>(null);
   const focar = useRef(false);
   const hoje = hojeEmManaus();
   const estoque = useItensDeEstoque(empresa);
@@ -163,7 +164,12 @@ export function JanelaDoPedido({ opcoes, pedido, modelo, aoFechar, aoSalvar }: {
     const orcado = valorOrcado.trim() ? decimalDigitado(valorOrcado) : null;
     if (valorOrcado.trim() && (!orcado || Number(orcado) <= 0)) porCampo.valorOrcado = "Valor como 1.450,00.";
     setRecusa(null);
-    if (Object.keys(porCampo).length) { focar.current = true; setErros(porCampo); return; }
+    if (Object.keys(porCampo).length) {
+      if (porCampo.itens && Object.keys(porCampo).length === 1) adicionarItemRef.current?.focus();
+      else focar.current = true;
+      setErros(porCampo);
+      return;
+    }
 
     const corpo: Record<string, unknown> = {
       empresa, titulo: titulo.trim(), descricao: descricao.trim() || null,
@@ -234,14 +240,19 @@ export function JanelaDoPedido({ opcoes, pedido, modelo, aoFechar, aoSalvar }: {
       <div className={estilos.secao}>
         <p className={estilos.secaoTitulo}>Itens</p>
         <ul className={estilos.itens}>
-          {itens.map((i, n) => <LinhaDoItem key={i.chave} numero={n + 1} item={i} empresa={empresa} estoque={estoque} editavel={itensEditaveis} unica={itens.length === 1}
+          {itens.map((i, n) => <LinhaDoItem key={i.chave} numero={n + 1} item={i} empresa={empresa} estoque={estoque} editavel={itensEditaveis}
             erroDaDescricao={erros[`item-${i.chave}-descricao`]} erroDaQuantidade={erros[`item-${i.chave}-quantidade`] ?? erroDaLinha(erros, linhasEnviadas, i.chave) ?? undefined}
             aoMudar={(parcial) => alterarItem(i.chave, parcial)} aoTirar={() => {
               setItens((atuais) => atuais.filter((x) => x.chave !== i.chave));
               limparErrosDoItem(i.chave, ["descricao", "quantidade"]);
+              if (itens.length === 1) adicionarItemRef.current?.focus();
             }} />)}
-          {itensEditaveis ? <li><button type="button" className={estilos.adicionar} onClick={() => setItens((atuais) => [...atuais, itemVazio(proximaChave.current++)])}><Plus size={16} {...ICONE} />Adicionar item</button></li> : null}
+          {itensEditaveis ? <li><button ref={adicionarItemRef} type="button" className={estilos.adicionar} onClick={() => {
+            setItens((atuais) => [...atuais, itemVazio(proximaChave.current++)]);
+            limparErros("itens");
+          }}><Plus size={16} {...ICONE} />Adicionar item</button></li> : null}
         </ul>
+        {!itensEditaveis ? <p className={estilos.travado}>Os itens só podem ser alterados até a análise de estoque.</p> : null}
         {erroDe("itens")}
       </div>
       <div className={estilos.tres}>
@@ -263,13 +274,12 @@ export function JanelaDoPedido({ opcoes, pedido, modelo, aoFechar, aoSalvar }: {
   </ModalPadrao>;
 }
 
-function LinhaDoItem({ numero, item, empresa, estoque, editavel, unica, erroDaDescricao, erroDaQuantidade, aoMudar, aoTirar }: {
+function LinhaDoItem({ numero, item, empresa, estoque, editavel, erroDaDescricao, erroDaQuantidade, aoMudar, aoTirar }: {
   numero: number;
   item: Item;
   empresa: CompanyKey | null;
   estoque: { itens: ItemDeEstoqueNaLista[] | null; indisponivel: boolean };
   editavel: boolean;
-  unica: boolean;
   erroDaDescricao?: string;
   erroDaQuantidade?: string;
   aoMudar: (parcial: Partial<Item>) => void;
@@ -307,7 +317,7 @@ function LinhaDoItem({ numero, item, empresa, estoque, editavel, unica, erroDaDe
           {[...new Set([...UNIDADES, u.exibida].filter(Boolean))].map((x) => <option key={x} value={x}>{x}</option>)}
         </select>
       </div>
-      {editavel ? <button type="button" className={estilos.tirar} aria-label={`Remover item ${numero}`} disabled={unica} onClick={aoTirar}><X size={16} {...ICONE} /></button> : null}
+      {editavel ? <button type="button" className={estilos.tirar} aria-label={`Remover item ${numero}`} onClick={aoTirar}><X size={16} {...ICONE} /></button> : null}
     </div>
     {u.conflito && editavel ? <div className={estilos.problemaDoItem} role="status">
       <span>{u.dica}</span>

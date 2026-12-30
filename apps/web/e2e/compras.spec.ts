@@ -116,6 +116,33 @@ test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ p
   await expect(ficha(page).getByRole("heading", { name: `Cabos ${marca} ${sufixo} (sintético)` })).toBeVisible();
   await expect(passo(page).getByRole("heading", { name: "Conferir o estoque" })).toBeVisible();
 
+  await ficha(page).getByRole("button", { name: "Editar pedido" }).click();
+  const edicao = janela(page, "Editar pedido");
+  await edicao.getByRole("button", { name: "Remover item 2" }).click();
+  await expect(edicao.getByRole("group", { name: "Item 2" })).toHaveCount(0);
+  await edicao.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(edicao).toHaveCount(0);
+  await expect(ficha(page).getByText("Barramento", { exact: true })).toHaveCount(0);
+
+  await page.reload();
+  await ficha(page).getByRole("button", { name: "Editar pedido" }).click();
+  await expect(edicao.getByRole("group", { name: "Item 2" })).toHaveCount(0);
+  await edicao.getByRole("button", { name: "Remover item 1" }).click();
+  await expect(edicao.getByRole("group", { name: "Item 1" })).toHaveCount(0);
+  await edicao.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(edicao.getByText("Inclua pelo menos um item.")).toBeVisible();
+  await expect(edicao.getByRole("button", { name: "Adicionar item" })).toBeFocused();
+  await edicao.getByRole("button", { name: "Cancelar" }).click();
+  await expect(edicao).toHaveCount(0);
+
+  await ficha(page).getByRole("button", { name: "Editar pedido" }).click();
+  await expect(edicao.getByRole("combobox", { name: "Descrição do item 1" })).toHaveValue("Cabo de teste 6 mm");
+  await edicao.getByRole("button", { name: "Adicionar item" }).click();
+  await edicao.getByRole("combobox", { name: "Descrição do item 2" }).fill("Barramento");
+  await edicao.getByLabel("Quantidade do item 2").fill("2");
+  await edicao.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(edicao).toHaveCount(0);
+
   // Conferir o estoque inicia a análise e abre a janela da decisão.
   await passo(page).getByRole("button", { name: "Conferir estoque" }).click();
   const analise = janela(page, "Análise de estoque");
@@ -123,6 +150,12 @@ test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ p
   await expect(analise.getByRole("radio", { name: /Comprar tudo/ })).toBeChecked();
   await analise.getByRole("button", { name: /para cotações/ }).click();
   await expect(ficha(page).getByText("Precisa comprar: o pedido foi para Cotações.")).toBeVisible();
+
+  await ficha(page).getByRole("button", { name: "Editar pedido" }).click();
+  await expect(edicao.getByText("Os itens só podem ser alterados até a análise de estoque.")).toBeVisible();
+  await expect(edicao.getByRole("button", { name: /Remover item/ })).toHaveCount(0);
+  await edicao.getByRole("button", { name: "Cancelar" }).click();
+  await expect(edicao).toHaveCount(0);
 
   await passo(page).getByRole("button", { name: "Adicionar cotação" }).click();
   const cotacao = janela(page, "Nova cotação");
