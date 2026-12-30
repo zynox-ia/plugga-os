@@ -178,7 +178,12 @@
 
 /* ---------- Itens e dados ---------- */
 
-.itensEDados { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.itensEDados { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+
+@media (width > 760px) {
+  .itensEDados:has(> .entregas) { grid-template-rows: auto 1fr; }
+  .itensEDados:has(> .entregas) > .dadosDoPedido { grid-column: 2; grid-row: 1 / span 2; }
+}
 
 .itens li { display: flex; align-items: center; gap: 10px; min-height: 43px; }
 .itens strong.divisao { max-width: 56%; text-align: right; overflow-wrap: anywhere; }
