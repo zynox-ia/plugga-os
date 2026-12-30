@@ -8,6 +8,7 @@ import { enviar } from "../../../lib/clientes";
 import { hojeEmManaus, numeroDoPedido } from "../../../lib/compras";
 import { CampoDeSelecao, estilosDoModal as m, ModalPadrao } from "../../clientes/base/modal-padrao";
 import { FecharModal } from "../../modal";
+import styles from "../ficha-do-pedido.module.css";
 import { LinhaDoTempoDoPedido } from "../linha-do-tempo-do-pedido";
 import { caminhoDoPedido } from "./acoes";
 import type { JanelaDoPedido as PropsDaJanela } from "./base-das-janelas";
@@ -42,7 +43,7 @@ export function JanelaAberta({ tipo, opcoes, podeCadastrarFornecedor, aoForneced
     case "cancelar": return <PopupCancelar {...p} />;
     case "editar": return <JanelaDoPedido opcoes={opcoes} pedido={p.pedido} aoFechar={p.aoFechar} aoSalvar={(novo) => p.aoMudar(novo, "Pedido atualizado.")} />;
     case "responsavel": return <JanelaResponsavel {...p} opcoes={opcoes} />;
-    case "historico": return <ModalPadrao titulo="Histórico do pedido" subtitulo={`${numeroDoPedido(p.pedido.numero)} · ${p.pedido.titulo}`} icone={History} larguraDoModal={760} aoFechar={p.aoFechar}>
+    case "historico": return <ModalPadrao titulo="Histórico do pedido" subtitulo={`${numeroDoPedido(p.pedido.numero)} · ${p.pedido.titulo}`} icone={History} larguraDoModal={760} className={styles.modalHistorico} aoFechar={p.aoFechar}>
       <LinhaDoTempoDoPedido pedido={p.pedido} hoje={hojeEmManaus()} />
     </ModalPadrao>;
   }

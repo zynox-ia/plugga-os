@@ -323,7 +323,11 @@ section.acao {
   border-color: color-mix(in srgb, var(--ui-danger) 40%, transparent) !important;
 }
 
-/* Seções das abas */
+/* Histórico do pedido */
+.modalHistorico > :global(.modal-conteudo) {
+  height: min(600px, calc(100dvh - 64px));
+}
+
 .secao {
   --ui-text: #003333;
   --ui-muted: #596e6e;
