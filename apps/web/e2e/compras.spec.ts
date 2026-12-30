@@ -39,6 +39,29 @@ const ficha = (page: Page) => page.getByRole("dialog", { name: /^Pedido PC-\d+$/
 const janela = (page: Page, nome: string) => page.getByRole("dialog", { name: nome, exact: true });
 const passo = (page: Page) => ficha(page).getByRole("region", { name: "Próximo passo" });
 
+test("troca a situação da lista sem recarregar e acompanha o histórico do navegador", async ({ page }) => {
+  await bloquearTerceiros(page);
+  await page.goto("/suprimentos/compras?visao=lista&empresa=plugga");
+  const abas = page.getByRole("tablist", { name: "Situação dos pedidos" });
+  const emAndamento = abas.getByRole("tab", { name: "Em andamento" });
+  const atrasados = abas.getByRole("tab", { name: "Atrasados" });
+  await expect(emAndamento).toHaveAttribute("aria-selected", "true");
+  const consultas: string[] = [];
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname === "/suprimentos/compras") consultas.push(r.url());
+  });
+
+  await atrasados.click();
+  await expect(atrasados).toHaveAttribute("aria-selected", "true");
+  expect(new URL(page.url()).searchParams.get("situacao")).toBe("atrasado");
+  expect(new URL(page.url()).searchParams.get("empresa")).toBe("plugga");
+  await page.goBack();
+  await expect(emAndamento).toHaveAttribute("aria-selected", "true");
+  await page.goForward();
+  await expect(atrasados).toHaveAttribute("aria-selected", "true");
+  expect(consultas).toEqual([]);
+});
+
 test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ page, baseURL }) => {
   await bloquearTerceiros(page);
   await garantirBancos(page, new URL(baseURL!).origin, "waze", 4);

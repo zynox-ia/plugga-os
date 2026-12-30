@@ -3,11 +3,11 @@
 import { Trigger } from "@radix-ui/react-select";
 import type { OpcoesDeCompraResposta, PedidoDeCompra, PedidoDeCompraResumo, QuadroDeComprasResposta } from "@plugga/shared";
 import { Banknote, Check, ChevronDown, CreditCard, Eye, History, MapPin, Package, Pencil, Plus, RotateCw, Search, ShoppingCart, SquareCheck, SquareKanban, List, Undo2, User, UserRound, X } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
 
 import { enviar } from "../../../lib/clientes";
-import { COR_DA_EMPRESA, hrefDeCompras, periodosDeCompra, ROTULO_DA_EMPRESA, ROTULO_DO_PERIODO, textosDaBusca, type FiltrosDeCompras, type SituacaoDaLista } from "../../../lib/compras";
+import { COR_DA_EMPRESA, hrefDeCompras, periodosDeCompra, ROTULO_DA_EMPRESA, ROTULO_DO_PERIODO, situacoesDaLista, textosDaBusca, type FiltrosDeCompras, type SituacaoDaLista } from "../../../lib/compras";
 import { casaComBusca, estaAtrasado, ordenarPedidos, pedidosDaAba, proximaOrdem, textoDoLote, type AcaoDoCartao, type Ordem, type ResultadoDoLote } from "../../../lib/compras-tela";
 import type { FalhaDaFicha } from "../../../lib/ficha-do-pedido";
 import { useFichaDoEndereco } from "../../../lib/use-ficha-do-endereco";
@@ -47,6 +47,7 @@ export function TelaDeCompras({ filtros, colunas, listas, opcoes, ficha: fichaDo
   podeCadastrarFornecedor: boolean;
 }) {
   const router = useRouter();
+  const situacaoNaUrl = useSearchParams().get("situacao");
   const [carregando, iniciar] = useTransition();
   const [busca, setBusca] = useState(filtros.busca ?? "");
   const [selecionando, setSelecionando] = useState(false);
@@ -61,12 +62,13 @@ export function TelaDeCompras({ filtros, colunas, listas, opcoes, ficha: fichaDo
   const [aviso, setAviso] = useState<{ tom: "ok" | "erro"; texto: string } | null>(null);
   const colunasRef = useRef<HTMLDivElement>(null);
   const quadro = filtros.visao === "quadro";
-  const situacao = filtros.situacao;
+  const situacao = situacoesDaLista.find((s) => s === situacaoNaUrl) ?? "em_andamento";
+  const filtrosAtuais = { ...filtros, situacao };
 
-  const hrefAtual = hrefDeCompras(filtros);
+  const hrefAtual = hrefDeCompras(filtrosAtuais);
   const [ficha, fecharFicha] = useFichaDoEndereco("pedido", fichaDoServidor, hrefAtual);
   const ir = (parcial: Partial<FiltrosDeCompras>, pedido: string | null = null, substituir = false) => iniciar(() => {
-    const href = hrefDeCompras({ ...filtros, ...parcial }, pedido);
+    const href = hrefDeCompras({ ...filtrosAtuais, ...parcial }, pedido);
     if (substituir) router.replace(href, { scroll: false }); else router.push(href, { scroll: false });
   });
   const atualizar = () => iniciar(() => router.refresh());
@@ -77,7 +79,7 @@ export function TelaDeCompras({ filtros, colunas, listas, opcoes, ficha: fichaDo
     if (quadro || busca.trim() === (filtros.busca ?? "")) return;
     const espera = setTimeout(() => ir({ busca: busca.trim() || undefined }, null, true), 400);
     return () => clearTimeout(espera);
-  }, [busca, quadro]);
+  }, [busca, quadro, situacao]);
   // Outra aba ou outros filtros começam na primeira página.
   useEffect(() => setPaginaAtual(1), [situacao, filtros.busca, filtros.empresa, filtros.responsavel, filtros.periodo, filtros.intervalo?.de, filtros.intervalo?.ate]);
   useEffect(() => { setSelecionando(false); setMarcados(new Set()); }, [filtros.visao]);
@@ -100,6 +102,13 @@ export function TelaDeCompras({ filtros, colunas, listas, opcoes, ficha: fichaDo
   function limpar() {
     setBusca("");
     iniciar(() => router.push(hrefDeCompras({ visao: filtros.visao, situacao }), { scroll: false }));
+  }
+
+  function mudarAba(aba: SituacaoDaLista) {
+    if (aba === situacao) return;
+    setPaginaAtual(1);
+    // O servidor já carregou os pedidos das quatro abas.
+    window.history.pushState(null, "", hrefDeCompras({ ...filtrosAtuais, situacao: aba }));
   }
 
   function alternar(id: string) {
@@ -250,7 +259,7 @@ export function TelaDeCompras({ filtros, colunas, listas, opcoes, ficha: fichaDo
           selecao={{ ativa: selecionando, marcados, alternar }} acoes={{ abrir: (id) => abrir(id), agir, menu }} />}
       </> : <>
         <Andamento colunas={colunas} />
-        <Lista pedidos={ordenados} total={totalDaAba} atrasados={atrasados} aba={situacao} aoMudarAba={(a: SituacaoDaLista) => ir({ situacao: a })}
+        <Lista pedidos={ordenados} total={totalDaAba} atrasados={atrasados} aba={situacao} aoMudarAba={mudarAba}
           ordem={ordem} aoOrdenar={(c) => { setOrdem((o) => proximaOrdem(o, c)); setPaginaAtual(1); }} paginaAtual={paginaAtual} aoMudarPagina={setPaginaAtual}
           selecao={{ ativa: selecionando, marcados, alternar, marcarTodos }} aoSelecionar={alternarSelecao} podeSelecionar={podeCriar}
           filtrado={filtrado} aoLimpar={limpar} abrir={(id) => abrir(id)} menu={menu} limiteAtingido={Boolean(listaDaAba && listaDaAba.total > listaDaAba.itens.length)} />

@@ -48,7 +48,9 @@
 .linha[data-marcado="true"] .pedido > span:first-child { background: #ffffff; }
 .linha[data-marcado="true"] .etapa i:not([data-cheio="true"]) { background: #a9d9cb; }
 .linha[data-cancelado="true"] :is(.pedido button, .valor, .etapa > span) { color: #596e6e; }
-@keyframes entra { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes entra { from { transform: translateY(4px); } to { transform: none; } }
+
+.vazio { animation: entra 180ms ease both; }
 
 .pedido { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .pedido > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -136,6 +138,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .linha { animation: none; transition: none; }
+  .linha, .vazio { animation: none; }
+  .linha { transition: none; }
   .abas button, .botaoDaSelecao, .acoes button { transition: none; }
 }

@@ -93,7 +93,7 @@ export function Lista({ pedidos, total, atrasados, aba, aoMudarAba, ordem, aoOrd
       </div>
     </header>
 
-    {pedidos.length === 0 ? <div className={estilos.vazio} role="status">
+    {pedidos.length === 0 ? <div key={aba} className={estilos.vazio} role="status">
       <span aria-hidden="true"><ShoppingCart size={20} {...ICONE} /></span>
       <strong>{filtrado ? "Nenhum pedido com estes filtros" : aba === "atrasado" ? "Nenhum pedido atrasado" : aba === "concluido" ? "Nenhum pedido concluído" : "Nenhum pedido de compra"}</strong>
       <p>{filtrado ? "Mude a busca ou os filtros." : "Os pedidos aparecem aqui conforme são criados e avançam."}</p>
@@ -118,7 +118,7 @@ export function Lista({ pedidos, total, atrasados, aba, aoMudarAba, ordem, aoOrd
           if ((e.target as HTMLElement).closest("button, a, label, input")) return;
           if (podeMarcar) selecao.alternar(pedido.id); else abrir(pedido.id);
         };
-        return <div key={pedido.id} role="row" className={estilos.linha} data-pedido={pedido.id} data-marcado={marcado ? "true" : undefined} data-cancelado={cancelado ? "true" : undefined} style={{ "--i": i } as CSSProperties} onClick={clicar}>
+        return <div key={`${aba}-${pedido.id}`} role="row" className={estilos.linha} data-pedido={pedido.id} data-marcado={marcado ? "true" : undefined} data-cancelado={cancelado ? "true" : undefined} style={{ "--i": i } as CSSProperties} onClick={clicar}>
           {selecao.ativa ? <div role="cell" className={estilos.celulaDeSelecao}>{podeMarcar ? <Caixa marcada={marcado} rotulo={`Selecionar ${numeroDoPedido(pedido.numero)}`} aoMudar={() => selecao.alternar(pedido.id)} /> : null}</div> : null}
           <div role="cell" className={estilos.pedido}>
             <IconeDoPedido categoria={pedido.cartao?.categoria} atrasado={estaAtrasado(pedido)} tamanho={36} />
