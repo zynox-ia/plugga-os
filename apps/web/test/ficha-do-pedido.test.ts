@@ -96,6 +96,20 @@ describe("cotações", () => {
 });
 
 describe("atividade do pedido", () => {
+  it("mostra cada escolha de cotação, com o valor da época e sem duplicar a vencedora atual", () => {
+    const primeira = { id: A, cotacaoId: A, por: PESSOA, em: "2026-11-21T14:00:00.000Z" };
+    const segunda = { id: B, cotacaoId: B, por: PESSOA, em: "2026-11-21T16:00:00.000Z" };
+    const p = pedido({
+      cotacoes: [cotacao(A, "210.00", 5), cotacao(B, "160.00", 5)],
+      cotacaoSelecionadaId: B,
+      marcos: { ...pedido().marcos, cotacaoSelecionada: segunda, escolhasDeCotacao: [primeira, segunda] },
+    });
+    const escolhas = atividadesDoPedido(p).filter((a) => a.icone === "vencedora");
+    assert.deepEqual(escolhas.map((a) => a.chave), [B, A]);
+    assert.match(escolhas[0]!.texto, /Fornecedor 2.*160,00/);
+    assert.match(escolhas[1]!.texto, /Fornecedor 1.*210,00/);
+  });
+
   it("o novo pagamento usa o rótulo do Financeiro e não repete a passagem para Retirada", () => {
     const por = PESSOA;
     const historico = atividadesDoPedido(pedido({

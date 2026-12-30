@@ -111,7 +111,11 @@ export function atividadesDoPedido(p: PedidoDeCompra): AtividadeDoPedido[] {
   }
   for (const c of p.cotacoes) lista.push({ chave: `cotacao-${c.id}`, em: c.criada.em, quem: c.criada.por?.nome ?? null, texto: `registrou a cotação de ${c.fornecedor.nome} (${valorEmReais(c.valorTotal)})`, icone: "cotacao", arquivo: c.arquivo.nome });
   const escolhida = p.cotacoes.find((c) => c.id === p.cotacaoSelecionadaId);
-  if (m.cotacaoSelecionada && escolhida) lista.push({ chave: "vencedora", em: m.cotacaoSelecionada.em, quem: m.cotacaoSelecionada.por?.nome ?? null, texto: `escolheu a vencedora: ${escolhida.fornecedor.nome}`, icone: "vencedora" });
+  for (const escolha of m.escolhasDeCotacao ?? []) {
+    const cotacao = p.cotacoes.find((c) => c.id === escolha.cotacaoId);
+    if (cotacao) lista.push({ chave: escolha.id, em: escolha.em, quem: escolha.por?.nome ?? null, texto: `escolheu a vencedora: ${cotacao.fornecedor.nome} (${valorEmReais(cotacao.valorTotal)})`, icone: "vencedora" });
+  }
+  if (!m.escolhasDeCotacao?.length && m.cotacaoSelecionada && escolhida) lista.push({ chave: "vencedora", em: m.cotacaoSelecionada.em, quem: m.cotacaoSelecionada.por?.nome ?? null, texto: `escolheu a vencedora: ${escolhida.fornecedor.nome} (${valorEmReais(escolhida.valorTotal)})`, icone: "vencedora" });
   m.revisoes.forEach((r, i) => lista.push({ chave: `revisao-${i}`, em: r.em, quem: r.por?.nome ?? null, texto: "pediu revisão das cotações", icone: "revisao", de: "aprovacao_compra", para: "cotacoes", nota: r.motivo }));
   if (m.aprovado) lista.push({ chave: "aprovado", em: m.aprovado.em, quem: m.aprovado.por?.nome ?? null, texto: "aprovou a compra", icone: "aprovado", de: "aprovacao_compra", para: "pagamento" });
   const liberou = m.retiradaLiberada && p.pagamento && m.retiradaLiberada.em === p.pagamento.registrado.em

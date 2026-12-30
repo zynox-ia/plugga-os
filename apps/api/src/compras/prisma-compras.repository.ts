@@ -174,11 +174,28 @@ export class PrismaComprasRepository {
     const dados = await this.prisma.comContexto(async (tx) => {
       const linha = await tx.pedidoDeCompra.findUnique({ where: { id }, include: INCLUDE_DO_DETALHE });
       if (!linha) throw new NaoEncontrado("Pedido de compra não encontrado.");
+      const escolhas = await tx.eventLog.findMany({
+        where: { entityType: "pedido_de_compra", entityId: linha.id, eventName: "compras.pedido.cotacao_selecionada" },
+        orderBy: [{ occurredAt: "asc" }, { id: "asc" }],
+        select: { id: true, actorId: true, actorType: true, occurredAt: true, payload: true },
+      });
+      const autoresIds = [...new Set(escolhas.flatMap((e) => e.actorType === "user" && e.actorId ? [e.actorId] : []))];
+      const autores = autoresIds.length ? await tx.user.findMany({
+        where: { id: { in: autoresIds } }, select: { id: true, name: true },
+      }) : [];
+      const nomes = new Map(autores.map((a) => [a.id, a.name]));
+      const cotacoes = new Set(linha.cotacoes.map((c) => c.id));
+      const escolhasDeCotacao = escolhas.flatMap((e) => {
+        const cotacaoId = e.payload && typeof e.payload === "object" && !Array.isArray(e.payload) ? e.payload.cotacaoId : null;
+        if (typeof cotacaoId !== "string" || !cotacoes.has(cotacaoId)) return [];
+        const nome = e.actorType === "user" && e.actorId ? nomes.get(e.actorId) : undefined;
+        return [{ id: e.id, cotacaoId, em: e.occurredAt.toISOString(), por: e.actorId && nome !== undefined ? { id: e.actorId, nome } : null }];
+      });
       const contaAPagar = (await this.contaDaCompra.contasDosPedidos(tx, [linha.id])).get(linha.id) ?? null;
       const atual = papel ? await pagamentoAtual(tx, linha, contaAPagar) : null;
       const opcoesPagamento = papel?.podePagar && linha.etapa === "pagamento" && !linha.canceladoEm
         && contaAPagar?.etapa === "aprovada" && !contaAPagar.cancelado ? await opcoesParaPagar(tx, linha) : undefined;
-      return { linha, contaAPagar, atual, opcoesPagamento };
+      return { linha, contaAPagar, atual, opcoesPagamento, escolhasDeCotacao };
     }, this.prisma.dentroDeTransacao() ? undefined : { isolationLevel: "RepeatableRead" });
     return { ...dados, clientes: await this.nomesDeClientes(dados.linha.clientId ? [dados.linha.clientId] : []) };
   }
@@ -452,7 +469,7 @@ export class PrismaComprasRepository {
       if (acao.acao === "aprovar") await this.contaDaCompra.criarNaAprovacao(tx, id, principal);
       // Se já chegou material, nem um estorno concorrente deve fazer o cancelamento apagar a dívida.
       if (acao.acao === "cancelar" && !compraParcial) await this.contaDaCompra.cancelarComOPedido(tx, id, motivoDoCancelamento(acao), principal);
-      await this.registrar(tx, evento, "pedido_de_compra", id, pedido.companyId, principal, {
+      await this.registrar(tx, evento, "pedido_de_compra", id.toLowerCase(), pedido.companyId, principal, {
         acao: acao.acao,
         ...(baixa ? { pagamento: baixa.resultado } : {}),
         de: pedido.etapa,

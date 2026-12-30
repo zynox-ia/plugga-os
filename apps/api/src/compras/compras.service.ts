@@ -75,10 +75,10 @@ export class ComprasService {
 
   async obter(id: string, principal: AuthPrincipal): Promise<PedidoDeCompra> {
     const { papel, cadastros } = this.leitor(principal);
-    const { linha, clientes, contaAPagar, atual, opcoesPagamento } = await this.repositorio.detalhe(id, papel);
+    const { linha, clientes, contaAPagar, atual, opcoesPagamento, escolhasDeCotacao } = await this.repositorio.detalhe(id, papel);
     const detalhe = paraDetalhe(linha, clientes, papel, this.agora(), cadastros, atual);
     const situacao = situacaoFinanceira(linha, contaAPagar, detalhe.acoesPermitidas, Boolean(opcoesPagamento?.contas.length));
-    return pedidoDeCompraSchema.parse({ ...detalhe, ...situacao, opcoesPagamento, contaAPagar });
+    return pedidoDeCompraSchema.parse({ ...detalhe, ...situacao, marcos: { ...detalhe.marcos, escolhasDeCotacao }, opcoesPagamento, contaAPagar });
   }
 
   async opcoes(principal: AuthPrincipal): Promise<OpcoesDeCompraResposta> {

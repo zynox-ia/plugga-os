@@ -74,7 +74,7 @@ export function Lista({ pedidos, total, atrasados, aba, aoMudarAba, ordem, aoOrd
   limiteAtingido: boolean;
 }) {
   const p = cortar(pedidos, paginaAtual);
-  const idsDaPagina = p.itens.map((x) => x.id);
+  const idsDaPagina = p.itens.filter((x) => x.situacao === "em_andamento").map((x) => x.id);
   const todos = idsDaPagina.length > 0 && idsDaPagina.every((id) => selecao.marcados.has(id));
   const alguns = idsDaPagina.some((id) => selecao.marcados.has(id));
   return <section className={estilos.cartao} aria-label="Pedidos" data-selecionando={selecao.ativa ? "true" : undefined}>
@@ -100,7 +100,7 @@ export function Lista({ pedidos, total, atrasados, aba, aoMudarAba, ordem, aoOrd
       {filtrado ? <button type="button" onClick={aoLimpar}>Limpar filtros</button> : null}
     </div> : <div role="table" aria-label="Pedidos de compra" className={estilos.tabela}>
       <div role="row" className={estilos.colunas}>
-        {selecao.ativa ? <div role="columnheader"><Caixa marcada={todos} parcial={alguns} rotulo="Selecionar todos os pedidos da página" aoMudar={() => selecao.marcarTodos(idsDaPagina, !todos)} /></div> : null}
+        {selecao.ativa ? <div role="columnheader">{idsDaPagina.length > 0 ? <Caixa marcada={todos} parcial={alguns} rotulo="Selecionar todos os pedidos da página" aoMudar={() => selecao.marcarTodos(idsDaPagina, !todos)} /> : null}</div> : null}
         <div role="columnheader"><Ordenar coluna="pedido" rotulo="Pedido" ordem={ordem} aoOrdenar={aoOrdenar} /></div>
         <div role="columnheader" className={estilos.destino}>Destino</div>
         <div role="columnheader"><Ordenar coluna="etapa" rotulo="Etapa" ordem={ordem} aoOrdenar={aoOrdenar} /></div>
@@ -109,20 +109,21 @@ export function Lista({ pedidos, total, atrasados, aba, aoMudarAba, ordem, aoOrd
         <div role="columnheader" className={estilos.fim}><Ordenar coluna="valor" rotulo="Valor" ordem={ordem} aoOrdenar={aoOrdenar} /></div>
         <div role="columnheader" className={estilos.centro}>Ações</div>
       </div>
-      {selecao.ativa ? <label className={estilos.selecionarTodos}><Caixa marcada={todos} parcial={alguns} rotulo="Selecionar todos os pedidos da página (celular)" aoMudar={() => selecao.marcarTodos(idsDaPagina, !todos)} /><span>Selecionar todos</span></label> : null}
+      {selecao.ativa && idsDaPagina.length > 0 ? <label className={estilos.selecionarTodos}><Caixa marcada={todos} parcial={alguns} rotulo="Selecionar todos os pedidos da página (celular)" aoMudar={() => selecao.marcarTodos(idsDaPagina, !todos)} /><span>Selecionar todos</span></label> : null}
       {p.itens.map((pedido, i) => {
-        const marcado = selecao.marcados.has(pedido.id);
+        const podeMarcar = selecao.ativa && pedido.situacao === "em_andamento";
+        const marcado = podeMarcar && selecao.marcados.has(pedido.id);
         const cancelado = pedido.situacao === "cancelado";
         const clicar = (e: MouseEvent) => {
           if ((e.target as HTMLElement).closest("button, a, label, input")) return;
-          if (selecao.ativa) selecao.alternar(pedido.id); else abrir(pedido.id);
+          if (podeMarcar) selecao.alternar(pedido.id); else abrir(pedido.id);
         };
         return <div key={pedido.id} role="row" className={estilos.linha} data-pedido={pedido.id} data-marcado={marcado ? "true" : undefined} data-cancelado={cancelado ? "true" : undefined} style={{ "--i": i } as CSSProperties} onClick={clicar}>
-          {selecao.ativa ? <div role="cell" className={estilos.celulaDeSelecao}><Caixa marcada={marcado} rotulo={`Selecionar ${numeroDoPedido(pedido.numero)}`} aoMudar={() => selecao.alternar(pedido.id)} /></div> : null}
+          {selecao.ativa ? <div role="cell" className={estilos.celulaDeSelecao}>{podeMarcar ? <Caixa marcada={marcado} rotulo={`Selecionar ${numeroDoPedido(pedido.numero)}`} aoMudar={() => selecao.alternar(pedido.id)} /> : null}</div> : null}
           <div role="cell" className={estilos.pedido}>
             <IconeDoPedido categoria={pedido.cartao?.categoria} atrasado={estaAtrasado(pedido)} tamanho={36} />
             <span>
-              <button type="button" title={pedido.titulo} onClick={() => (selecao.ativa ? selecao.alternar(pedido.id) : abrir(pedido.id))}>{pedido.titulo}</button>
+              <button type="button" title={pedido.titulo} onClick={() => (podeMarcar ? selecao.alternar(pedido.id) : abrir(pedido.id))}>{pedido.titulo}</button>
               <small className={estilos.codigo}>{[numeroDoPedido(pedido.numero), pedido.cartao?.contaCancelada ? "Conta cancelada" : pedido.cartao?.pagamentoPendente ? "Pagamento pendente" : pedido.etapa === "retirada" && pedido.cartao?.entregas ? "Recebido em parte" : textoDosItens(pedido.cartao?.itens)].filter(Boolean).join(" · ")}</small>
               <small className={estilos.destinoNoCelular}>{nomeDoDestino(pedido.destino)}</small>
             </span>

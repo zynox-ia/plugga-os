@@ -52,8 +52,12 @@ test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ p
   await page.goto("/suprimentos/compras");
   await page.getByRole("button", { name: "Novo pedido" }).first().click();
   const novo = janela(page, "Novo pedido");
+  await novo.getByRole("button", { name: "Criar pedido" }).click();
+  await expect(novo.getByText("Informe o nome do pedido.")).toBeVisible();
   await novo.getByRole("radio", { name: "Waze Energia" }).check();
   await novo.getByLabel("Nome do pedido").fill(`Cabos ${marca} ${sufixo} (sintético)`);
+  await expect(novo.getByText("Informe o nome do pedido.")).toBeHidden();
+  await expect(novo.getByText("Escolha a empresa do pedido.")).toBeHidden();
   await novo.getByRole("radio", { name: "Uso interno" }).click();
   await novo.getByRole("combobox", { name: "Descrição do item 1" }).fill("Cabo de teste 6 mm");
   await novo.getByLabel("Quantidade do item 1").fill("1.234,5");
@@ -88,9 +92,12 @@ test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ p
   await cotacao.getByRole("button", { name: "Novo fornecedor" }).click();
   const novoFornecedor = janela(page, "Novo fornecedor");
   const nomeDoNovo = `Fornecedor ${marca} ${sufixo} da cotação (sintético)`;
+  await novoFornecedor.getByRole("button", { name: "Continuar" }).click();
+  await expect(novoFornecedor.getByText("Escolha a categoria.")).toBeVisible();
   await novoFornecedor.getByLabel("Razão social").fill(nomeDoNovo);
   await novoFornecedor.getByRole("combobox", { name: "Categoria" }).click();
   await page.getByRole("option", { name: "Serviço" }).click();
+  await expect(novoFornecedor.getByRole("alert")).toHaveCount(0);
   await novoFornecedor.getByRole("button", { name: "Continuar" }).click();
   await novoFornecedor.getByRole("button", { name: "Cadastrar fornecedor" }).click();
   await expect(novoFornecedor).toHaveCount(0);
@@ -346,6 +353,9 @@ test("reposição por Compras e Estoque, com custo por entrega e nova compra sem
   await expect(ficha(page).getByRole("region", { name: "Pedido concluído" })).toBeVisible();
   await page.goto("/suprimentos/compras");
   const cartao = page.locator(`article[data-pedido="${pedido.id}"]`);
+  await page.getByRole("button", { name: "Selecionar pedidos" }).click();
+  await expect(cartao.getByRole("checkbox")).toHaveCount(0);
+  await page.getByRole("button", { name: "Selecionar pedidos" }).click();
   await cartao.getByRole("button", { name: /Mais ações/ }).click();
   await page.getByRole("menuitem", { name: "Comprar de novo" }).click();
   await expect(novo.getByRole("radio", { name: "Estoque" })).toBeChecked();

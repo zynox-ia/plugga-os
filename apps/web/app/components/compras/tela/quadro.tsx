@@ -77,16 +77,17 @@ function CartaoDoPedido({ pedido, selecao, acoes, ocupado }: { pedido: PedidoDeC
   const cartao = pedido.cartao;
   const acao = acaoDoCartao(pedido);
   const atrasado = estaAtrasado(pedido);
-  const marcado = selecao.marcados.has(pedido.id);
+  const podeMarcar = selecao.ativa && pedido.situacao === "em_andamento";
+  const marcado = podeMarcar && selecao.marcados.has(pedido.id);
   const clicar = (e: MouseEvent) => {
     if ((e.target as HTMLElement).closest("button, a, input, label, [role='menu']")) return;
-    if (selecao.ativa) selecao.alternar(pedido.id); else acoes.abrir(pedido.id);
+    if (podeMarcar) selecao.alternar(pedido.id); else acoes.abrir(pedido.id);
   };
   const IconeDaAcao = acao ? ICONE_DA_ACAO[acao.janela] : null;
   return <article className={estilos.cartao} data-atrasado={atrasado ? "true" : undefined} data-marcado={marcado ? "true" : undefined} data-pedido={pedido.id} onClick={clicar}>
     <div className={estilos.topoDoCartao}>
       <span className={estilos.codigo}>
-        {selecao.ativa
+        {podeMarcar
           ? <label className={estilos.caixa}><input type="checkbox" checked={marcado} onChange={() => selecao.alternar(pedido.id)} aria-label={`Selecionar ${numeroDoPedido(pedido.numero)}`} /><span aria-hidden="true">{marcado ? <Check size={12} {...ICONE} /> : null}</span></label>
           : <IconeDoPedido categoria={cartao?.categoria} atrasado={atrasado} />}
         <span><strong>{numeroDoPedido(pedido.numero)}</strong><Empresa empresa={pedido.empresa} /></span>
@@ -94,7 +95,7 @@ function CartaoDoPedido({ pedido, selecao, acoes, ocupado }: { pedido: PedidoDeC
       <Prazo pedido={pedido} />
     </div>
     <div className={estilos.nome}>
-      <h3><button type="button" onClick={() => (selecao.ativa ? selecao.alternar(pedido.id) : acoes.abrir(pedido.id))}>{pedido.titulo}</button></h3>
+      <h3><button type="button" onClick={() => (podeMarcar ? selecao.alternar(pedido.id) : acoes.abrir(pedido.id))}>{pedido.titulo}</button></h3>
       <p>{[pedido.etapa === "retirada" && cartao?.entregas ? "Recebido em parte" : textoDosItens(cartao?.itens), nomeDoDestino(pedido.destino)].filter(Boolean).join(" · ")}</p>
     </div>
     <CorpoDoCartao pedido={pedido} />

@@ -475,6 +475,7 @@ export const pedidoDeCompraSchema = z.object({
     analiseIniciada: registro.nullable(),
     estoqueDecidido: registro.nullable(),
     cotacaoSelecionada: registro.nullable(),
+    escolhasDeCotacao: z.array(registro.extend({ id: uuid, cotacaoId: uuid })).optional(),
     aprovado: registro.nullable(),
     retiradaLiberada: registro.nullable().optional(),
     /** Cada volta da aprovação para cotações, com o motivo, da mais antiga para a mais recente. */

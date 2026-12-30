@@ -103,10 +103,14 @@ describe.skipIf(!HABILITADO)("compras: pedido de compra no Postgres", () => {
     await acao(id, { acao: "revisar", motivo: "Preço acima do orçado" });
     const revisado = await prisma.pedidoDeCompra.findUniqueOrThrow({ where: { id } });
     expect(revisado).toMatchObject({ etapa: "cotacoes", cotacaoSelecionadaId: null, valorCotado: null, selecionouCotacaoId: null });
+    const lerDetalhe = () => contextoBanco.run({ sessionHash, agentHash: undefined }, () => repositorio.detalhe(id));
+    expect((await lerDetalhe()).escolhasDeCotacao).toMatchObject([{ cotacaoId: cotacao, por: { id: principal.id } }]);
 
-    await acao(id, { acao: "selecionar_cotacao", cotacaoId: cotacao });
+    const outraCotacao = await cotar(id, "100.00", 9);
+    await acao(id, { acao: "selecionar_cotacao", cotacaoId: outraCotacao });
     await acao(id, { acao: "enviar_para_aprovacao" });
     await acao(id, { acao: "aprovar" });
+    expect((await lerDetalhe()).escolhasDeCotacao.map((e) => e.cotacaoId)).toEqual([cotacao, outraCotacao]);
     const banco = await prepararConta(prisma, id);
     const comprovanteId = await repositorio.registrarComprovante(id, { nome: "c.pdf", chave: randomUUID(), tamanho: 10, tipo: "application/pdf" }, principal, AGORA);
     await acao(id, { acao: "registrar_pagamento", forma: "boleto", valorEsperado: "110.00", contaCorrenteId: banco.id, pagoEm: "2026-11-23", comprovanteId, anexoFinanceiroEsperado: null });

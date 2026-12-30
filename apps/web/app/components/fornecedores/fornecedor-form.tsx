@@ -122,10 +122,12 @@ export function FornecedorForm({ fornecedor, pagamento, aoSalvar, aoCancelar }: 
   }
 
   function limparErro(campo: string) {
-    if (!erro?.porCampo[campo]) return;
-    const porCampo = { ...erro.porCampo };
-    delete porCampo[campo];
-    setErro(Object.keys(porCampo).length ? { ...erro, porCampo } : null);
+    setErro((atual) => {
+      if (!atual?.porCampo[campo]) return atual;
+      const porCampo = { ...atual.porCampo };
+      delete porCampo[campo];
+      return Object.keys(porCampo).length ? { ...atual, porCampo } : null;
+    });
   }
 
   /** 409 de documento repetido: a API não manda o nome do outro; a busca pelo documento acha (inclusive inativo). */
@@ -272,8 +274,8 @@ export function FornecedorForm({ fornecedor, pagamento, aoSalvar, aoCancelar }: 
               opcoes={categoriasDeFornecedor.map((c) => ({ value: c, label: rotulosDaCategoriaDeFornecedor[c] }))} />
             <CampoDeTexto id={`${id}-nome`} rotulo="Razão social" icone={Building2} maxLength={200} required value={nome} erro={erroDo("nome")} placeholder="Razão social ou nome"
               onChange={(e) => { setNome(e.target.value); limparErro("nome"); }} />
-            <CampoDeTexto id={`${id}-fantasia`} rotulo="Nome fantasia" icone={Type} maxLength={200} value={nomeFantasia} erro={erroDo("nomeFantasia")} onChange={(e) => setNomeFantasia(e.target.value)} />
-            <CampoDeTexto id={`${id}-contato`} rotulo="Contato" icone={User} maxLength={150} value={contatoNome} erro={erroDo("contatoNome")} onChange={(e) => setContatoNome(e.target.value)} />
+            <CampoDeTexto id={`${id}-fantasia`} rotulo="Nome fantasia" icone={Type} maxLength={200} value={nomeFantasia} erro={erroDo("nomeFantasia")} onChange={(e) => { setNomeFantasia(e.target.value); limparErro("nomeFantasia"); }} />
+            <CampoDeTexto id={`${id}-contato`} rotulo="Contato" icone={User} maxLength={150} value={contatoNome} erro={erroDo("contatoNome")} onChange={(e) => { setContatoNome(e.target.value); limparErro("contatoNome"); }} />
             <CampoDeTexto id={`${id}-telefone`} rotulo="Telefone ou WhatsApp" icone={Phone} inputMode="tel" value={telefone} erro={erroDo("telefone")} placeholder="(92) 99999-9999"
               onChange={(e) => { setTelefone(mascaraTelefone(e.target.value)); limparErro("telefone"); }} />
           </div>
@@ -290,28 +292,28 @@ export function FornecedorForm({ fornecedor, pagamento, aoSalvar, aoCancelar }: 
               {formasDePagamento.map((forma) => {
                 const Icone = ICONE_DA_FORMA[forma];
                 return <label key={forma}>
-                  <input type="checkbox" checked={formas.includes(forma)} onChange={(e) => setFormas((atuais) => (e.target.checked ? [...atuais, forma] : atuais.filter((f) => f !== forma)))} />
+                  <input type="checkbox" checked={formas.includes(forma)} onChange={(e) => { setFormas((atuais) => (e.target.checked ? [...atuais, forma] : atuais.filter((f) => f !== forma))); limparErro("formasDePagamento"); }} />
                   <span><Icone size={15} {...ICONE} />{forma === "cartao_credito" ? "Cartão" : rotulosDaFormaDePagamento[forma]}</span>
                 </label>;
               })}
             </div>
           </fieldset>
           <div className={estilos.duas}>
-            <CampoDeTexto id={`${id}-pix`} rotulo="Chave PIX" icone={KeyRound} maxLength={140} value={chavePix} erro={erroDo("chavePix")} placeholder="CNPJ, e-mail, telefone ou aleatória" onChange={(e) => setChavePix(e.target.value)} />
-            <CampoDeTexto id={`${id}-banco`} rotulo="Banco, agência e conta" icone={CreditCard} maxLength={500} value={dadosBancarios} erro={erroDo("dadosBancarios")} placeholder="Banco · agência · conta" onChange={(e) => setDadosBancarios(e.target.value)} />
+            <CampoDeTexto id={`${id}-pix`} rotulo="Chave PIX" icone={KeyRound} maxLength={140} value={chavePix} erro={erroDo("chavePix")} placeholder="CNPJ, e-mail, telefone ou aleatória" onChange={(e) => { setChavePix(e.target.value); limparErro("chavePix"); }} />
+            <CampoDeTexto id={`${id}-banco`} rotulo="Banco, agência e conta" icone={CreditCard} maxLength={500} value={dadosBancarios} erro={erroDo("dadosBancarios")} placeholder="Banco · agência · conta" onChange={(e) => { setDadosBancarios(e.target.value); limparErro("dadosBancarios"); }} />
             <CampoDeTexto id={`${id}-cep`} rotulo="CEP" icone={MapPin} inputMode="numeric" value={cep} erro={erroDo("cep")} placeholder="69000-000" onChange={(e) => { setCep(mascaraCep(e.target.value)); limparErro("cep"); }} />
             <div className={estilos.cidadeUf}>
-              <CampoDeTexto id={`${id}-cidade`} rotulo="Cidade" icone={Building2} maxLength={100} value={cidade} erro={erroDo("cidade")} onChange={(e) => setCidade(e.target.value)} />
-              <CampoDeSelecao id={`${id}-uf`} className={estilos.uf} rotulo="UF"valor={uf} erro={erroDo("uf")} placeholder="UF" aoMudar={setUf} opcoes={ufs.map((u) => ({ value: u, label: u }))} />
+              <CampoDeTexto id={`${id}-cidade`} rotulo="Cidade" icone={Building2} maxLength={100} value={cidade} erro={erroDo("cidade")} onChange={(e) => { setCidade(e.target.value); limparErro("cidade"); }} />
+              <CampoDeSelecao id={`${id}-uf`} className={estilos.uf} rotulo="UF"valor={uf} erro={erroDo("uf")} placeholder="UF" aoMudar={(v) => { setUf(v); limparErro("uf"); }} opcoes={ufs.map((u) => ({ value: u, label: u }))} />
             </div>
-            <CampoDeTexto id={`${id}-logradouro`} rotulo="Endereço" icone={MapPin} maxLength={200} value={logradouro} erro={erroDo("logradouro")} placeholder="Rua, avenida…" onChange={(e) => setLogradouro(e.target.value)} />
-            <CampoDeTexto id={`${id}-numero`} rotulo="Número" icone={Hash} maxLength={20} value={numero} erro={erroDo("numero")} onChange={(e) => setNumero(e.target.value)} />
-            <CampoDeTexto id={`${id}-bairro`} rotulo="Bairro" icone={MapPinned} maxLength={100} value={bairro} erro={erroDo("bairro")} onChange={(e) => setBairro(e.target.value)} />
-            <CampoDeTexto id={`${id}-complemento`} rotulo="Complemento" icone={House} maxLength={100} value={complemento} erro={erroDo("complemento")} placeholder="Sala, galpão, referência" onChange={(e) => setComplemento(e.target.value)} />
+            <CampoDeTexto id={`${id}-logradouro`} rotulo="Endereço" icone={MapPin} maxLength={200} value={logradouro} erro={erroDo("logradouro")} placeholder="Rua, avenida…" onChange={(e) => { setLogradouro(e.target.value); limparErro("logradouro"); }} />
+            <CampoDeTexto id={`${id}-numero`} rotulo="Número" icone={Hash} maxLength={20} value={numero} erro={erroDo("numero")} onChange={(e) => { setNumero(e.target.value); limparErro("numero"); }} />
+            <CampoDeTexto id={`${id}-bairro`} rotulo="Bairro" icone={MapPinned} maxLength={100} value={bairro} erro={erroDo("bairro")} onChange={(e) => { setBairro(e.target.value); limparErro("bairro"); }} />
+            <CampoDeTexto id={`${id}-complemento`} rotulo="Complemento" icone={House} maxLength={100} value={complemento} erro={erroDo("complemento")} placeholder="Sala, galpão, referência" onChange={(e) => { setComplemento(e.target.value); limparErro("complemento"); }} />
           </div>
           <CampoPadrao id={`${id}-observacao`} rotulo="Observação" erro={erroDo("observacoes")}>
             <textarea id={`${id}-observacao`} className={`${m.entrada} ${estilos.observacao}`} rows={1} maxLength={2000} value={observacoes} aria-invalid={erroDo("observacoes") ? true : undefined}
-              placeholder="Prazos, pedido mínimo, regras de entrega…" onChange={(e) => setObservacoes(e.target.value)} />
+              placeholder="Prazos, pedido mínimo, regras de entrega…" onChange={(e) => { setObservacoes(e.target.value); limparErro("observacoes"); }} />
           </CampoPadrao>
         </>}
       </div>

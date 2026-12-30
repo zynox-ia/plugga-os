@@ -102,14 +102,28 @@ export function JanelaDoPedido({ opcoes, pedido, modelo, aoFechar, aoSalvar }: {
     return () => { clearTimeout(espera); controle.abort(); };
   }, [termoDoCliente]);
 
-  const alterarItem = (chave: number, parcial: Partial<Item>) => setItens((atuais) => atuais.map((i) => (i.chave === chave ? { ...i, ...parcial } : i)));
+  function limparErros(...campos: string[]) {
+    setErros((atuais) => campos.reduce(semErro, atuais));
+    if (Object.keys(erros).length) setRecusa(null);
+  }
+  function limparErrosDoItem(chave: number, campos: string[]) {
+    const indice = linhasEnviadas.indexOf(chave);
+    limparErros("itens", ...campos.map((campo) => `item-${chave}-${campo}`),
+      ...(indice < 0 ? [] : ["descricao", "quantidade", "unidade", "itemDeEstoqueId"].map((campo) => `itens.${indice}.${campo}`)));
+  }
+  function alterarItem(chave: number, parcial: Partial<Item>) {
+    setItens((atuais) => atuais.map((i) => (i.chave === chave ? { ...i, ...parcial } : i)));
+    limparErrosDoItem(chave, [...("descricao" in parcial ? ["descricao"] : []), ...("quantidade" in parcial || "unidade" in parcial || "estoqueId" in parcial ? ["quantidade"] : [])]);
+  }
   function trocarEmpresa(nova: CompanyKey) {
     if (nova === empresa) return;
     setEmpresa(nova); setObraId(null); setItens((atuais) => atuais.map((i) => ({ ...i, estoqueId: null })));
+    limparErros("empresa", "obraId");
   }
   function trocarDestino(novo: DestinoDeCompra) {
     if (novo === destino) return;
     setDestino(novo); setObraId(null); setCliente(null); setBuscaDoDestino(null);
+    limparErros("obraId", "clientId");
   }
   function teclarNoDestino(e: KeyboardEvent<HTMLDivElement>) {
     if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
@@ -191,7 +205,7 @@ export function JanelaDoPedido({ opcoes, pedido, modelo, aoFechar, aoSalvar }: {
         </fieldset>
         {erroDe("empresa")}
       </div>
-      <CampoDeTexto id="pedido-nome" rotulo="Nome do pedido" icone={Type} maxLength={200} autoComplete="off" value={titulo} erro={erros.titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Material elétrico da Ponta Negra" />
+      <CampoDeTexto id="pedido-nome" rotulo="Nome do pedido" icone={Type} maxLength={200} autoComplete="off" value={titulo} erro={erros.titulo} onChange={(e) => { setTitulo(e.target.value); limparErros("titulo"); }} placeholder="Material elétrico da Ponta Negra" />
       <div className={estilos.secao}>
         <p className={estilos.secaoTitulo} id="pedido-destino">Para onde vai</p>
         <div className={estilos.destinos} role="radiogroup" aria-labelledby="pedido-destino" onKeyDown={teclarNoDestino}>
@@ -206,14 +220,14 @@ export function JanelaDoPedido({ opcoes, pedido, modelo, aoFechar, aoSalvar }: {
         {destinoEmLeitura ? <p className={estilos.travado}>{obra?.nome ?? "-"}</p> : <Combo id="pedido-projeto" rotulo="Projeto" icone={FolderOpen} erro={Boolean(erros.obraId)} desabilitado={!empresa}
           placeholder={!empresa ? "Escolha a empresa primeiro" : obrasDaEmpresa.length ? "Buscar projeto" : "Nenhum projeto desta empresa"}
           texto={buscaDoDestino ?? obra?.nome ?? ""} aoDigitar={(t) => { setBuscaDoDestino(t); setObraId(null); }}
-          aoEscolher={(o) => { setObraId(o.valor); setBuscaDoDestino(null); }} opcoes={opcoesDeObra} vazio="Nenhum projeto encontrado. O cadastro fica em Obras, na Engenharia." />}
+          aoEscolher={(o) => { setObraId(o.valor); setBuscaDoDestino(null); limparErros("obraId"); }} opcoes={opcoesDeObra} vazio="Nenhum projeto encontrado. O cadastro fica em Obras, na Engenharia." />}
         {erroDe("obraId")}
       </div> : null}
       {destino === "cliente" ? <div className={m.campo}>
         <label htmlFor="pedido-cliente">Cliente</label>
         {destinoEmLeitura ? <p className={estilos.travado}>{cliente?.nome ?? "-"}</p> : <Combo id="pedido-cliente" rotulo="Cliente" icone={Users} erro={Boolean(erros.clientId)}
           placeholder="Digite ao menos 2 letras do nome" texto={buscaDoDestino ?? cliente?.nome ?? ""} aoDigitar={(t) => { setBuscaDoDestino(t); setCliente(null); }}
-          aoEscolher={(o) => { setCliente({ id: o.valor, nome: o.rotulo }); setBuscaDoDestino(null); }}
+          aoEscolher={(o) => { setCliente({ id: o.valor, nome: o.rotulo }); setBuscaDoDestino(null); limparErros("clientId"); }}
           opcoes={clientes.map((c) => ({ valor: c.id, rotulo: c.nome }))} vazio={termoDoCliente.length >= 2 ? "Nenhum cliente ativo com esse nome" : undefined} />}
         {erroDe("clientId")}
       </div> : null}
@@ -222,7 +236,10 @@ export function JanelaDoPedido({ opcoes, pedido, modelo, aoFechar, aoSalvar }: {
         <ul className={estilos.itens}>
           {itens.map((i, n) => <LinhaDoItem key={i.chave} numero={n + 1} item={i} empresa={empresa} estoque={estoque} editavel={itensEditaveis} unica={itens.length === 1}
             erroDaDescricao={erros[`item-${i.chave}-descricao`]} erroDaQuantidade={erros[`item-${i.chave}-quantidade`] ?? erroDaLinha(erros, linhasEnviadas, i.chave) ?? undefined}
-            aoMudar={(parcial) => alterarItem(i.chave, parcial)} aoTirar={() => setItens((atuais) => atuais.filter((x) => x.chave !== i.chave))} />)}
+            aoMudar={(parcial) => alterarItem(i.chave, parcial)} aoTirar={() => {
+              setItens((atuais) => atuais.filter((x) => x.chave !== i.chave));
+              limparErrosDoItem(i.chave, ["descricao", "quantidade"]);
+            }} />)}
           {itensEditaveis ? <li><button type="button" className={estilos.adicionar} onClick={() => setItens((atuais) => [...atuais, itemVazio(proximaChave.current++)])}><Plus size={16} {...ICONE} />Adicionar item</button></li> : null}
         </ul>
         {erroDe("itens")}
@@ -230,16 +247,16 @@ export function JanelaDoPedido({ opcoes, pedido, modelo, aoFechar, aoSalvar }: {
       <div className={estilos.tres}>
         <div className={m.campo}>
           <label htmlFor="pedido-entrega">Entrega desejada</label>
-          <CampoDeData id="pedido-entrega" rotulo="Entrega desejada" valor={prazo} aoMudar={(dia, valida) => { setPrazo(dia); setDataLegivel(valida || dia !== ""); setErros((atuais) => semErro(atuais, "prazoEntregaDesejado")); }} min={pedido && pedido.prazoEntregaDesejado < hoje ? undefined : hoje} entregaForaDoLimite invalido={Boolean(erros.prazoEntregaDesejado)} mostrarErro={false} />
+          <CampoDeData id="pedido-entrega" rotulo="Entrega desejada" valor={prazo} aoMudar={(dia, valida) => { setPrazo(dia); setDataLegivel(valida || dia !== ""); limparErros("prazoEntregaDesejado"); }} min={pedido && pedido.prazoEntregaDesejado < hoje ? undefined : hoje} entregaForaDoLimite invalido={Boolean(erros.prazoEntregaDesejado)} mostrarErro={false} />
           {erroDe("prazoEntregaDesejado")}
         </div>
-        <CampoDeTexto id="pedido-orcado" rotulo="Valor orçado" icone={Banknote} inputMode="decimal" autoComplete="off" placeholder="Opcional" value={valorOrcado} erro={erros.valorOrcado} onChange={(e) => setValorOrcado(e.target.value)} onBlur={() => { const d = decimalDigitado(valorOrcado); if (d) setValorOrcado(valorEmReais(d)!); }} />
-        <CampoDeSelecao id="pedido-responsavel" rotulo="Responsável" icone={User} valor={responsavel} aoMudar={setResponsavel} erro={erros.responsavelId}
+        <CampoDeTexto id="pedido-orcado" rotulo="Valor orçado" icone={Banknote} inputMode="decimal" autoComplete="off" placeholder="Opcional" value={valorOrcado} erro={erros.valorOrcado} onChange={(e) => { setValorOrcado(e.target.value); limparErros("valorOrcado"); }} onBlur={() => { const d = decimalDigitado(valorOrcado); if (d) setValorOrcado(valorEmReais(d)!); }} />
+        <CampoDeSelecao id="pedido-responsavel" rotulo="Responsável" icone={User} valor={responsavel} aoMudar={(v) => { setResponsavel(v); limparErros("responsavelId"); }} erro={erros.responsavelId}
           opcoes={[{ value: NINGUEM, label: "Sem responsável" }, ...opcoes.pessoas.map((p) => ({ value: p.id, label: p.nome }))]} />
       </div>
       <div className={m.campo}>
         <label htmlFor="pedido-observacao">Observação</label>
-        <textarea id="pedido-observacao" className={estilos.observacao} rows={1} maxLength={4000} value={descricao} aria-invalid={erros.descricao ? true : undefined} onChange={(e) => setDescricao(e.target.value)} placeholder="Marca preferida, local de entrega…" />
+        <textarea id="pedido-observacao" className={estilos.observacao} rows={1} maxLength={4000} value={descricao} aria-invalid={erros.descricao ? true : undefined} onChange={(e) => { setDescricao(e.target.value); limparErros("descricao"); }} placeholder="Marca preferida, local de entrega…" />
         {erroDe("descricao")}
       </div>
     </div>

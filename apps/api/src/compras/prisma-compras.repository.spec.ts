@@ -12,7 +12,13 @@ describe("detalhe", () => {
   it("acha a conta a pagar do pedido consultado com o id em maiúsculas (revisão leva 13)", async () => {
     const ID = "1e7c3a5b-0000-4000-8000-00000000000a";
     const conta = { id: "c0000000-0000-4000-8000-000000000001", codigo: "CP-0001", etapa: "aprovada", cancelado: false };
-    const tx = { pedidoDeCompra: { findUnique: async () => ({ id: ID, clientId: null }) } };
+    const tx = {
+      pedidoDeCompra: { findUnique: async () => ({ id: ID, clientId: null, cotacoes: [] }) },
+      eventLog: { findMany: async ({ where }: { where: { entityId: string } }) => {
+        expect(where.entityId).toBe(ID);
+        return [];
+      } },
+    };
     const prisma = { dentroDeTransacao: () => false, comContexto: (fazer: (t: unknown) => Promise<unknown>) => fazer(tx) } as unknown as PrismaService;
     // O Financeiro devolve as contas pelo id do banco (minúsculas).
     const contaDaCompra = { criarNaAprovacao: async () => null, cancelarComOPedido: async () => undefined, contasDosPedidos: async () => new Map([[ID, conta]]) };
