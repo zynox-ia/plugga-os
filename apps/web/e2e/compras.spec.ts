@@ -130,7 +130,10 @@ test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ p
   await cotacao.getByRole("combobox", { name: /Fornecedor/ }).click();
   await page.getByRole("option", { name: nomeDoFornecedor, exact: true }).click();
   await cotacao.getByRole("button", { name: "Registrar cotação" }).click();
-  await expect(ficha(page).getByText("Cotação registrada.")).toBeVisible();
+  const avisoDaCotacao = ficha(page).getByRole("status").filter({ hasText: "Cotação registrada." });
+  await expect(avisoDaCotacao).toBeVisible();
+  await expect(avisoDaCotacao).toHaveCSS("padding-top", "10px");
+  await expect(avisoDaCotacao).toHaveCSS("padding-left", "12px");
 
   await ficha(page).getByRole("tab", { name: "Cotações", exact: true }).click();
   await ficha(page).getByRole("button", { name: "Escolher", exact: true }).click();

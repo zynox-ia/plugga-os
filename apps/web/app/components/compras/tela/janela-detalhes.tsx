@@ -119,8 +119,8 @@ export function JanelaDetalhes({ pedido: inicial, opcoes, abaInicial = "geral", 
         </button>)}
       </div>
       <div key={aba} className={estilos.corpo} id={`${id}-painel`} role="tabpanel" aria-labelledby={`${id}-${aba}`} aria-busy={ocupado} tabIndex={0}>
-        {erro ? <p role="alert" className={`${m.aviso} ${m.avisoErro}`}>{erro}</p> : null}
-        {aviso ? <p role="status" className={m.aviso}><CircleCheck size={16} {...ICONE} />{aviso}</p> : null}
+        {erro ? <div role="alert" className={`${m.aviso} ${m.avisoErro}`}>{erro}</div> : null}
+        {aviso ? <div role="status" className={m.aviso}><CircleCheck size={16} {...ICONE} />{aviso}</div> : null}
         {aba === "geral"
           ? <VisaoGeral pedido={pedido} hoje={hoje} ocupado={ocupado} aoPasso={passo} conta={conta} />
           : <Cotacoes pedido={pedido} ocupado={ocupado} aoNova={() => setJanela("cotacao")} aoEscolher={(cotacaoId) => void agir({ acao: "selecionar_cotacao", cotacaoId })} aoEnviar={() => void agir({ acao: "enviar_para_aprovacao" })} />}
