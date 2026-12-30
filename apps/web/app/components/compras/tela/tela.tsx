@@ -234,7 +234,7 @@ export function TelaDeCompras({ filtros, colunas, listas, opcoes, ficha: fichaDo
             </SelectContent>
           </Select>
           <div className={estilos.periodo}>
-            <FiltroDePeriodo classeDoPainel={estilos.menuPeriodo} rotuloDoTodos="Qualquer período" atalhos={periodosDeCompra.map((p) => ({ value: p, label: ROTULO_DO_PERIODO[p] }))}
+            <FiltroDePeriodo classeDoPainel={estilos.menuPeriodo} temaDoIntervalo="suprimentos" rotuloDoTodos="Qualquer período" atalhos={periodosDeCompra.map((p) => ({ value: p, label: ROTULO_DO_PERIODO[p] }))}
               atalho={filtros.periodo ?? ""} intervalo={filtros.intervalo ?? null} aoMudar={mudarPeriodo} />
           </div>
         </>}

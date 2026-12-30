@@ -26,6 +26,57 @@
 .painel .calendarios :global(.ui-calendar-day)[data-range-start="true"],
 .painel .calendarios :global(.ui-calendar-day)[data-range-end="true"] { background: var(--ui-text); color: #fff; }
 
+.suprimentos:global(.ui-popover-content) {
+  --font-general-sans: var(--font-base);
+  --ui-text: var(--brand-petroleo);
+  --ui-muted: #596e6e;
+  --ui-primary: #007c5f;
+  --ui-focus: var(--ui-primary);
+  --ui-focus-bg: #e6f5ef;
+  --ui-border: #cadcdb;
+  --ui-divider: #e3eeee;
+  --ui-subtle: #eff9f9;
+  padding: 18px;
+  gap: 16px;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 32px rgb(0 51 51 / 18%);
+  font-synthesis: none;
+}
+
+.cabecalho { display: flex; align-items: center; gap: 10px; }
+.cabecalho > span { display: grid; flex: none; width: 36px; height: 36px; place-items: center; border-radius: var(--radius-md); background: var(--ui-focus-bg); color: var(--ui-primary); }
+.cabecalho h2 { margin: 0; color: var(--ui-text); font: 500 16px/22px var(--font-general-sans); }
+
+.suprimentos .campo :global(.ui-input-wrap) { min-height: 42px; border-radius: var(--radius-md); }
+.suprimentos .campo :global(.ui-input-wrap:focus-within) { border-color: var(--ui-primary); }
+.suprimentos .campo :global(.ui-input-wrap:has([aria-invalid="true"])) { border-color: var(--ui-danger); }
+
+.suprimentos .calendarios :global(.rdp-nav),
+.suprimentos .calendarios :global(.rdp-month_caption) { height: 32px; }
+.suprimentos .calendarios :global(.rdp-nav) button { width: 32px; height: 32px; border: 1px solid var(--ui-border); border-radius: var(--radius-sm); }
+.suprimentos .calendarios :global(.ui-calendar-day) { border-radius: var(--radius-sm); }
+.suprimentos .calendarios :global(.ui-calendar-day)[data-range-start="true"],
+.suprimentos .calendarios :global(.ui-calendar-day)[data-range-end="true"] { background: var(--ui-primary); color: white; }
+.suprimentos .calendarios :global(button:focus-visible) { outline: 2px solid var(--ui-primary); outline-offset: 1px; }
+
+.suprimentos .acoes { padding-top: 14px; border-top: 1px solid var(--ui-divider); }
+.suprimentos .acoes :global(.ui-button) { min-height: 40px; padding-inline: 16px; border: 1px solid var(--ui-border); border-radius: var(--radius-md); font-size: 13px; font-weight: 500; }
+.suprimentos .acoes :global(.button--secondary) { background: var(--ui-surface); color: var(--ui-text); }
+.suprimentos .acoes :global(.button--secondary:hover:not(:disabled)) { background: var(--ui-subtle); }
+.suprimentos .acoes :global(.button--primary) { border-color: transparent; background: var(--ui-primary); color: white; }
+.suprimentos .acoes :global(.button--primary:hover:not(:disabled)) { background: var(--ui-text); }
+
 @media (max-width: 640px) {
   .painel { width: min(340px, calc(100vw - 16px)); }
+  .suprimentos:global(.ui-popover-content) { padding: 12px; gap: 10px; }
+  .suprimentos .cabecalho > span { width: 32px; height: 32px; }
+  .suprimentos .calendarios :global(td) { height: 28px; }
+  .suprimentos .calendarios :global(.ui-calendar-day) { height: 27px; }
+  .suprimentos .acoes {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding-top: 10px;
+    background: var(--ui-surface);
+  }
 }

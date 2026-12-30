@@ -41,12 +41,13 @@ const INTERVALO = "__intervalo";
  * "Todo o período"; `semFiltro` é o atalho que o gatilho mostra só como o rótulo (o padrão da tela,
  * quando não é "todo o período"); `cheio` estica o gatilho à largura de quem o envolve.
  */
-export function FiltroDePeriodo({ label = "Período", hoje, classeDoPainel, atalhos, atalho, intervalo, aoMudar, maximoDeDias, semTodoOPeriodo = false, variante = "filtro", dica, rotuloDoTodos = "Todo o período", semFiltro = "", cheio = false }: {
+export function FiltroDePeriodo({ label = "Período", hoje, classeDoPainel, temaDoIntervalo, atalhos, atalho, intervalo, aoMudar, maximoDeDias, semTodoOPeriodo = false, variante = "filtro", dica, rotuloDoTodos = "Todo o período", semFiltro = "", cheio = false }: {
   label?: string;
   /** O dia de referência da página (AAAA-MM-DD, o de Manaus): o calendário abre nele quando não há intervalo. Sem ele, vale o dia do navegador. */
   hoje?: string;
   /** Classe a mais no painel do menu (ver FiltroComBusca), para a tela estilizá-lo só no seu contexto. */
   classeDoPainel?: string;
+  temaDoIntervalo?: "suprimentos";
   rotuloDoTodos?: string;
   semFiltro?: string;
   cheio?: boolean;
@@ -128,6 +129,8 @@ export function FiltroDePeriodo({ label = "Período", hoje, classeDoPainel, atal
     if (campo) conteudo.current?.querySelector<HTMLInputElement>(`[data-campo="${campo}"] input`)?.focus();
   }, [erros]);
 
+  const tituloDoIntervalo = `${label} personalizado`;
+  const emSuprimentos = temaDoIntervalo === "suprimentos";
   return <Popover open={painel} onOpenChange={setPainel}>
     <PopoverAnchor asChild>
       <span ref={raiz} className={emCampo ? styles.ancoraCampo : cheio ? `${styles.ancora} ${styles.cheio}` : styles.ancora}>
@@ -136,11 +139,15 @@ export function FiltroDePeriodo({ label = "Período", hoje, classeDoPainel, atal
           : <FiltroComBusca label={label} icon={icone} semFiltro={semFiltro} value={intervalo ? INTERVALO : atalho} options={opcoes} onChange={aoEscolher} {...(classeDoPainel ? { classeDoPainel } : {})} />}
       </span>
     </PopoverAnchor>
-    <PopoverContent ref={conteudo} container={camada} align={emCampo ? "start" : "end"} className={styles.painel} aria-label={`${label} personalizado`}
+    <PopoverContent ref={conteudo} container={camada} align={emCampo ? "start" : "end"} className={emSuprimentos ? `${styles.painel} ${styles.suprimentos}` : styles.painel} aria-label={tituloDoIntervalo}
       onOpenAutoFocus={(e) => { e.preventDefault(); conteudo.current?.querySelector<HTMLInputElement>('[data-campo="de"] input')?.focus(); }}
       onCloseAutoFocus={(e) => { e.preventDefault(); gatilho()?.focus(); }}
       // O calendário do DatePicker abre noutra camada: clicar nele não é clicar fora.
       onInteractOutside={(e) => { if ((e.target as HTMLElement | null)?.closest(".ui-date-popover")) e.preventDefault(); }}>
+      {emSuprimentos ? <div className={styles.cabecalho}>
+        <span><CalendarRange size={18} aria-hidden="true" /></span>
+        <h2>{tituloDoIntervalo}</h2>
+      </div> : null}
       <div className={styles.campos} role="group" aria-label="Intervalo de datas">
         <div className={styles.campo} data-campo="de"><DatePicker label="De" required value={de} onChange={(v) => digitar("de", v)} error={erros.de} hint="" /></div>
         <div className={styles.campo} data-campo="ate"><DatePicker label="Até" required value={ate} onChange={(v) => digitar("ate", v)} error={erros.ate} hint="" /></div>
