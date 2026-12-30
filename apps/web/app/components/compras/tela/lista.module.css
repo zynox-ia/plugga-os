@@ -32,10 +32,11 @@
 .botaoDaSelecao:hover { background: #ffffff; }
 .botaoDaSelecao[aria-pressed="true"] { color: #007c5f; background: #d9f2e8; box-shadow: none; }
 
-.tabela { display: flex; flex-direction: column; }
-.colunas, .linha { display: grid; grid-template-columns: minmax(0, 1fr) 164px 150px 84px 120px 100px 56px; align-items: center; column-gap: 12px; box-sizing: border-box; padding: 0 22px 0 24px; }
-.cartao[data-selecionando="true"] :is(.colunas, .linha) { grid-template-columns: 18px minmax(0, 1fr) 164px 150px 84px 120px 100px 56px; }
+.tabela { --largura-das-acoes: calc(56px + var(--space-md)); display: flex; flex-direction: column; }
+.colunas, .linha { display: grid; grid-template-columns: minmax(0, 1fr) 164px 150px 84px 120px 100px var(--largura-das-acoes); align-items: center; column-gap: 12px; box-sizing: border-box; padding: 0 22px 0 24px; }
+.cartao[data-selecionando="true"] :is(.colunas, .linha) { grid-template-columns: 18px minmax(0, 1fr) 164px 150px 84px 120px 100px var(--largura-das-acoes); }
 .colunas { min-height: 37px; border-top: 1px solid #cadcdb; color: #596e6e; font-size: 12px; font-weight: 600; line-height: 16px; }
+.colunas > :last-child, .acoes { padding-inline-start: var(--space-md); }
 .centro { display: flex; justify-content: center; }
 .fim { display: flex; justify-content: flex-end; text-align: right; }
 .ordenar { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; color: #596e6e; background: transparent; font-size: 12px; font-weight: 600; line-height: 16px; cursor: pointer; }
@@ -93,8 +94,8 @@
 .cartao button:focus-visible { outline: 2px solid #007c5f; outline-offset: 2px; }
 
 @media (max-width: 1180px) and (min-width: 961px) {
-  .colunas, .linha { grid-template-columns: minmax(0, 1fr) 130px 120px 96px 0 100px 56px; }
-  .cartao[data-selecionando="true"] :is(.colunas, .linha) { grid-template-columns: 18px minmax(0, 1fr) 130px 120px 96px 0 100px 56px; }
+  .colunas, .linha { grid-template-columns: minmax(0, 1fr) 130px 120px 96px 0 100px var(--largura-das-acoes); }
+  .cartao[data-selecionando="true"] :is(.colunas, .linha) { grid-template-columns: 18px minmax(0, 1fr) 130px 120px 96px 0 100px var(--largura-das-acoes); }
   .responsavel { overflow: hidden; visibility: hidden; }
 }
 
