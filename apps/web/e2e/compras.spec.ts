@@ -157,6 +157,10 @@ test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ p
   await expect(avisoDaCotacao).toHaveCSS("padding-left", "12px");
 
   await ficha(page).getByRole("tab", { name: "Cotações", exact: true }).click();
+  const acoesDasCotacoes = ficha(page).getByRole("group", { name: "Ações das cotações" });
+  const enviarParaAprovacao = acoesDasCotacoes.getByRole("button", { name: "Enviar para aprovação" });
+  await expect(acoesDasCotacoes.getByRole("button", { name: "Adicionar cotação" })).toBeVisible();
+  await expect(enviarParaAprovacao).toBeDisabled();
   const verAnexo = ficha(page).getByRole("button", { name: "Ver anexo cotacao-e2e.pdf" });
   const abasAbertas = page.context().pages().length;
   await verAnexo.click();
@@ -175,7 +179,10 @@ test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ p
   await ficha(page).getByRole("tab", { name: "Visão geral" }).click();
   await expect(ficha(page).getByRole("region", { name: "Cotação escolhida" })).toContainText("R$ 109,50 abaixo");
 
-  await passo(page).getByRole("button", { name: "Enviar para aprovação" }).click();
+  await ficha(page).getByRole("tab", { name: "Cotações", exact: true }).click();
+  await expect(enviarParaAprovacao).toBeEnabled();
+  await enviarParaAprovacao.click();
+  await ficha(page).getByRole("tab", { name: "Visão geral" }).click();
   await expect(ficha(page).getByText("Pedido enviado para aprovação.")).toBeVisible();
   await passo(page).getByRole("button", { name: "Aprovar compra" }).click();
   await janela(page, "Aprovar compra").getByRole("button", { name: "Aprovar compra" }).click();

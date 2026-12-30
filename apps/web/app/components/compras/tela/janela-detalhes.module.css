@@ -204,6 +204,7 @@
 .topoDasCotacoes { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .topoDasCotacoes h3 { font-size: 18px; font-weight: 600; line-height: 22px; }
 .topoDasCotacoes p { color: #596e6e; font-size: 12px; line-height: 16px; }
+.acoesDoTopoDasCotacoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
 .vazio { display: flex; align-items: center; flex-direction: column; gap: 10px; padding: 48px 16px; text-align: center; }
 .vazio span { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; color: #007c5f; background: #d9f2e8; }
@@ -240,9 +241,6 @@
 .escolhida { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 8px; border-radius: 12px; color: #007c5f; background: #d9f2e8; font-size: 14px; font-weight: 600; line-height: 20px; }
 .imagemDaCotacao { display: block; max-width: 100%; max-height: 52dvh; margin-inline: auto; object-fit: contain; }
 
-.enviar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.enviar p { color: #596e6e; font-size: 12px; line-height: 16px; }
-
 /* ---------- Celular ---------- */
 
 @media (max-width: 760px) {
@@ -274,7 +272,8 @@
   .dados > div { grid-template-columns: 138px minmax(0, 1fr); }
   .topoDasCotacoes { align-items: flex-start; flex-direction: column; }
   .cotacoes { grid-template-columns: 1fr; }
-  .enviar { align-items: stretch; flex-direction: column; }
+  .acoesDoTopoDasCotacoes { width: 100%; }
+  .acoesDoTopoDasCotacoes > button { flex: 1 1 auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {

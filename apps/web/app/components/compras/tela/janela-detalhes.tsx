@@ -291,7 +291,10 @@ function Cotacoes({ pedido, ocupado, aoNova, aoEscolher, aoEnviar }: { pedido: P
     <RestanteDaCompra pedido={pedido} />
     <div className={estilos.topoDasCotacoes}>
       <div><h3>{total} {total === 1 ? "cotação" : "cotações"}</h3><p>{pedido.valorOrcado ? `Orçado: ${dinheiro(pedido.valorOrcado)}` : "Sem valor orçado"}</p></div>
-      {pedido.podeRegistrarCotacao ? <button type="button" className={m.secundario} disabled={ocupado} onClick={aoNova}><Plus size={16} {...ICONE} />Adicionar cotação</button> : null}
+      {pedido.podeRegistrarCotacao || podeEnviar ? <div className={estilos.acoesDoTopoDasCotacoes} role="group" aria-label="Ações das cotações">
+        {pedido.podeRegistrarCotacao ? <button type="button" className={m.secundario} disabled={ocupado} onClick={aoNova}><Plus size={16} {...ICONE} />Adicionar cotação</button> : null}
+        {podeEnviar ? <button type="button" className={m.primario} disabled={ocupado || !pedido.cotacaoSelecionadaId} title={pedido.cotacaoSelecionadaId ? undefined : "Escolha uma cotação antes"} onClick={aoEnviar}><ArrowRight size={16} {...ICONE} />Enviar para aprovação</button> : null}
+      </div> : null}
     </div>
     {total === 0 ? <div className={estilos.vazio} role="status"><span aria-hidden="true"><Banknote size={20} {...ICONE} /></span><strong>{vazio}</strong></div> : <ul className={estilos.cotacoes}>
       {pedido.cotacoes.map((c) => {
@@ -321,10 +324,6 @@ function Cotacoes({ pedido, ocupado, aoNova, aoEscolher, aoEnviar }: { pedido: P
         </li>;
       })}
     </ul>}
-    {podeEnviar ? <div className={estilos.enviar}>
-      <p>Depois de enviar, a gerência aprova a compra.</p>
-      <button type="button" className={m.primario} disabled={ocupado || !pedido.cotacaoSelecionadaId} title={pedido.cotacaoSelecionadaId ? undefined : "Escolha uma cotação antes"} onClick={aoEnviar}><ArrowRight size={16} {...ICONE} />Enviar para aprovação</button>
-    </div> : null}
     {anexo ? <JanelaDoAnexoDaCotacao arquivo={anexo} aoFechar={() => setAnexo(null)} /> : null}
   </>;
 }
