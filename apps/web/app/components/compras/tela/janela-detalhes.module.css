@@ -8,8 +8,8 @@
   --font-articulat: var(--font-base);
   --font-roobert: var(--font-base);
   width: min(1040px, calc(100vw - 32px));
+  height: min(640px, calc(100dvh - 48px));
   max-width: none;
-  max-height: none;
   padding: 0;
   border: 0;
   border-radius: 28px;
@@ -28,9 +28,9 @@
   backdrop-filter: blur(12px);
 }
 
-.dialogo > :global(.modal-conteudo) { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); overflow: hidden; }
+.dialogo > :global(.modal-conteudo) { display: flex; height: 100%; flex-direction: column; overflow: hidden; }
 
-.janela { display: flex; min-height: 0; flex-direction: column; max-height: calc(100dvh - 32px); }
+.janela { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; }
 
 .janela :where(h1, h2, h3, h4, p, ul, ol, dl, dd) { margin: 0; padding: 0; list-style: none; }
 .janela :where(h2, h3, h4, p, span, strong, small, button, a, li, dt, dd) { font-family: var(--font-base), sans-serif; letter-spacing: normal; }
@@ -106,7 +106,8 @@
 
 /* ---------- Corpo ---------- */
 
-.corpo { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; gap: 16px; padding: 24px; overflow-y: auto; }
+.corpo { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; gap: 16px; padding: 24px; overflow-y: auto; overscroll-behavior-y: contain; }
+.corpo:focus-visible { outline: 2px solid #007c5f; outline-offset: -2px; }
 .corpo > * { flex-shrink: 0; }
 
 .cartao { display: flex; min-width: 0; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid #cadcdb; border-radius: 16px; background: #ffffff; }

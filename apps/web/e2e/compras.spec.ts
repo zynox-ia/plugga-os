@@ -219,6 +219,17 @@ test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ p
   await expect(ficha(page).getByRole("region", { name: "Pedido concluído" })).toContainText("Aquisição concluída");
   await expect(ficha(page).getByRole("region", { name: "Valor faturado" })).toContainText("1.890,50");
 
+  const alturaDaFicha = (await ficha(page).boundingBox())?.height;
+  const painel = ficha(page).getByRole("tabpanel");
+  await painel.focus();
+  await painel.press("End");
+  await expect.poll(() => painel.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  await expect(ficha(page).getByRole("tab", { name: "Visão geral" })).toBeInViewport();
+  await ficha(page).getByRole("tab", { name: "Cotações" }).click();
+  expect((await ficha(page).boundingBox())?.height).toBe(alturaDaFicha);
+  expect(await painel.evaluate((e) => e.scrollTop)).toBe(0);
+  await ficha(page).getByRole("tab", { name: "Visão geral" }).click();
+
   await ficha(page).getByRole("button", { name: /^Mais ações de PC-/ }).click();
   await page.getByRole("menuitem", { name: "Ver histórico" }).click();
   await expect(janela(page, "Histórico do pedido").getByText("confirmou o recebimento", { exact: false })).toBeVisible();

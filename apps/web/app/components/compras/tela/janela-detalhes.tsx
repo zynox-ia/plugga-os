@@ -118,7 +118,7 @@ export function JanelaDetalhes({ pedido: inicial, opcoes, abaInicial = "geral", 
           <a.icone size={16} {...ICONE} />{a.titulo}
         </button>)}
       </div>
-      <div className={estilos.corpo} id={`${id}-painel`} role="tabpanel" aria-labelledby={`${id}-${aba}`} aria-busy={ocupado}>
+      <div key={aba} className={estilos.corpo} id={`${id}-painel`} role="tabpanel" aria-labelledby={`${id}-${aba}`} aria-busy={ocupado} tabIndex={0}>
         {erro ? <p role="alert" className={`${m.aviso} ${m.avisoErro}`}>{erro}</p> : null}
         {aviso ? <p role="status" className={m.aviso}><CircleCheck size={16} {...ICONE} />{aviso}</p> : null}
         {aba === "geral"
