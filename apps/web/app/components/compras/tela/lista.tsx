@@ -106,7 +106,7 @@ export function Lista({ pedidos, total, atrasados, aba, aoMudarAba, ordem, aoOrd
         <div role="columnheader"><Ordenar coluna="etapa" rotulo="Etapa" ordem={ordem} aoOrdenar={aoOrdenar} /></div>
         <div role="columnheader" className={estilos.centro}><Ordenar coluna="prazo" rotulo="Prazo" ordem={ordem} aoOrdenar={aoOrdenar} /></div>
         <div role="columnheader" className={estilos.responsavel}>Responsável</div>
-        <div role="columnheader" className={estilos.fim}><Ordenar coluna="valor" rotulo="Valor" ordem={ordem} aoOrdenar={aoOrdenar} /></div>
+        <div role="columnheader" className={estilos.centro}><Ordenar coluna="valor" rotulo="Valor" ordem={ordem} aoOrdenar={aoOrdenar} /></div>
         <div role="columnheader" className={estilos.centro}>Ações</div>
       </div>
       {selecao.ativa && idsDaPagina.length > 0 ? <label className={estilos.selecionarTodos}><Caixa marcada={todos} parcial={alguns} rotulo="Selecionar todos os pedidos da página (celular)" aoMudar={() => selecao.marcarTodos(idsDaPagina, !todos)} /><span>Selecionar todos</span></label> : null}
@@ -131,8 +131,8 @@ export function Lista({ pedidos, total, atrasados, aba, aoMudarAba, ordem, aoOrd
           <div role="cell" className={estilos.destino}><span>{nomeDoDestino(pedido.destino)}</span><Empresa empresa={pedido.empresa} /></div>
           <div role="cell" className={estilos.etapa}><span>{cancelado ? "Cancelado" : ROTULO_DA_COLUNA[pedido.etapa]}</span><Tracos etapa={pedido.etapa} cancelado={cancelado} /></div>
           <div role="cell" className={`${estilos.centro} ${estilos.prazo}`}><Prazo pedido={pedido} /></div>
-          <div role="cell" className={estilos.responsavel}>{pedido.responsavel?.nome ?? "Sem responsável"}</div>
-          <div role="cell" className={`${estilos.fim} ${estilos.valor}`} data-vazio={pedido.valor === null ? "true" : undefined}>{dinheiro(pedido.valor)}</div>
+          <div role="cell" className={estilos.responsavel} aria-label={pedido.responsavel ? undefined : "Sem responsável"}>{pedido.responsavel?.nome ?? "–"}</div>
+          <div role="cell" className={`${estilos.centro} ${estilos.valor}`} data-vazio={pedido.valor === null ? "true" : undefined}>{dinheiro(pedido.valor)}</div>
           <div role="cell" className={estilos.acoes}>
             <button type="button" aria-label={`Ver detalhes de ${numeroDoPedido(pedido.numero)}`} onClick={() => abrir(pedido.id)}><Eye size={16} {...ICONE} /></button>
             <MenuDeAcoes rotulo={`Ações de ${numeroDoPedido(pedido.numero)}`} itens={menu(pedido)} gatilho={<button type="button" aria-label={`Mais ações de ${numeroDoPedido(pedido.numero)}`}><Ellipsis size={16} {...ICONE} /></button>} />
