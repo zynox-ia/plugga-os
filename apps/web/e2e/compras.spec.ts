@@ -15,7 +15,28 @@ test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.228" } });
 const expect = expectPadrao.configure({ timeout: 15_000 });
 test.describe.configure({ timeout: 120_000 });
 
-const PDF = { name: "cotacao-e2e.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n") };
+const PDF = { name: "cotacao-e2e.pdf", mimeType: "application/pdf", buffer: pdfDaCotacao() };
+
+function pdfDaCotacao(): Buffer {
+  const texto = "BT /F1 18 Tf 30 150 Td (Cotacao sintetica) Tj ET";
+  const objetos = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${texto.length} >>\nstream\n${texto}\nendstream`,
+  ];
+  let corpo = "%PDF-1.4\n";
+  const offsets = objetos.map((objeto, i) => {
+    const posicao = corpo.length;
+    corpo += `${i + 1} 0 obj\n${objeto}\nendobj\n`;
+    return posicao;
+  });
+  const xref = corpo.length;
+  corpo += `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n`;
+  corpo += offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
+  return Buffer.from(`${corpo}trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+}
 
 async function garantirBancos(page: Page, origin: string, empresa: "plugga" | "waze", minimo: number) {
   const resposta = await page.request.get("/api/financeiro/opcoes");
@@ -136,6 +157,19 @@ test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ p
   await expect(avisoDaCotacao).toHaveCSS("padding-left", "12px");
 
   await ficha(page).getByRole("tab", { name: "Cotações", exact: true }).click();
+  const verAnexo = ficha(page).getByRole("button", { name: "Ver anexo cotacao-e2e.pdf" });
+  const abasAbertas = page.context().pages().length;
+  await verAnexo.click();
+  const anexo = janela(page, "Anexo da cotação");
+  await expect(anexo.getByText("1 / 1", { exact: true })).toBeVisible();
+  const paginaDoPdf = anexo.locator("canvas");
+  await expect(paginaDoPdf).toHaveAttribute("aria-label", "cotacao-e2e.pdf, página 1");
+  await expect.poll(() => paginaDoPdf.evaluate((canvas: HTMLCanvasElement) => canvas.getContext("2d")?.getImageData(0, 0, 1, 1).data[3])).toBe(255);
+  await expect(anexo.getByRole("link", { name: "Baixar anexo" })).toHaveAttribute("download", "cotacao-e2e.pdf");
+  expect(page.context().pages()).toHaveLength(abasAbertas);
+  await anexo.getByRole("button", { name: "Fechar" }).click();
+  await expect(anexo).toHaveCount(0);
+  await expect(verAnexo).toBeFocused();
   await ficha(page).getByRole("button", { name: "Escolher", exact: true }).click();
   await expect(ficha(page).getByText("Escolhida", { exact: true })).toBeVisible();
   await ficha(page).getByRole("tab", { name: "Visão geral" }).click();

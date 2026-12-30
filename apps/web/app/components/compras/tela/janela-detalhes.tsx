@@ -1,8 +1,8 @@
 "use client";
 
-import { etapasDeCompra, rotulosDaEtapaDeCompra, type AcaoDoPedido, type CompanyKey, type OpcoesDeCompraResposta, type PedidoDeCompra } from "@plugga/shared";
+import { etapasDeCompra, rotulosDaEtapaDeCompra, type AcaoDoPedido, type ArquivoDeCompra, type CompanyKey, type OpcoesDeCompraResposta, type PedidoDeCompra } from "@plugga/shared";
 import {
-  ArrowRight, Banknote, Building2, CalendarDays, Check, CircleCheck, Clock, Ellipsis, Eye, FolderOpen, Hash, History, LayoutDashboard, MessageSquare, Package, Paperclip, Pencil, Plus,
+  ArrowRight, Banknote, Building2, CalendarDays, Check, CircleCheck, Clock, Download, Ellipsis, Eye, FileText, FolderOpen, Hash, History, LayoutDashboard, MessageSquare, Package, Paperclip, Pencil, Plus,
   ReceiptText, Trophy, User, UserRound, Users, Wallet, X, XCircle, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -13,9 +13,10 @@ import { diasDasEtapas, nomeDoDestino, prazoDaJanela, proximoPasso, ROTULO_DA_CO
 import { ROTULO_DA_FORMA } from "../../../lib/ficha-do-lancamento";
 import { comparacaoComOrcado, destaquesDasCotacoes, diaDoIso, etapasPuladas, tituloDoConcluido, vinculoDaContaAPagar } from "../../../lib/ficha-do-pedido";
 import { useSessionUser } from "../../../lib/use-session-user";
-import { estilosDoModal as m } from "../../clientes/base/modal-padrao";
+import { ModalPadrao, estilosDoModal as m } from "../../clientes/base/modal-padrao";
 import { MenuDeAcoes, type ItemDoMenu } from "../../clientes/base/menu-de-acoes";
 import { FecharModal, Modal } from "../../modal";
+import { PdfPreview } from "../../ui/pdf-preview";
 import { executarAcao } from "./acoes";
 import { dinheiro } from "./formato";
 import estilos from "./janela-detalhes.module.css";
@@ -279,6 +280,7 @@ function Valor({ pedido }: { pedido: PedidoDeCompra }) {
 }
 
 function Cotacoes({ pedido, ocupado, aoNova, aoEscolher, aoEnviar }: { pedido: PedidoDeCompra; ocupado: boolean; aoNova: () => void; aoEscolher: (id: string) => void; aoEnviar: () => void }) {
+  const [anexo, setAnexo] = useState<ArquivoDeCompra | null>(null);
   const podeEscolher = pedido.acoesPermitidas.includes("selecionar_cotacao");
   const podeEnviar = pedido.acoesPermitidas.includes("enviar_para_aprovacao");
   const { menorTotal, menorPrazo } = destaquesDasCotacoes(pedido.cotacoes);
@@ -310,7 +312,9 @@ function Cotacoes({ pedido, ocupado, aoNova, aoEscolher, aoEnviar }: { pedido: P
             <div><dt>Pagamento</dt><dd title={c.condicoesPagamento ?? undefined}>{c.condicoesPagamento ?? "Não informado"}</dd></div>
           </dl>
           <div className={estilos.acoesDaCotacao}>
-            <a href={urlDoArquivo(c.arquivo.url)} target="_blank" rel="noopener noreferrer" aria-label={`Abrir o anexo ${c.arquivo.nome}`} title={c.arquivo.nome}><Paperclip size={16} {...ICONE} />1</a>
+            <button type="button" className={estilos.anexoDaCotacao} aria-label={`Ver anexo ${c.arquivo.nome}`} title={c.arquivo.nome} onClick={() => setAnexo(c.arquivo)}>
+              <Paperclip size={16} {...ICONE} /> Ver anexo
+            </button>
             {escolhida ? <span className={estilos.escolhida}><Check size={16} {...ICONE} />Escolhida</span>
               : podeEscolher ? <button type="button" className={m.secundario} disabled={ocupado} onClick={() => aoEscolher(c.id)}>Escolher</button> : null}
           </div>
@@ -321,5 +325,21 @@ function Cotacoes({ pedido, ocupado, aoNova, aoEscolher, aoEnviar }: { pedido: P
       <p>Depois de enviar, a gerência aprova a compra.</p>
       <button type="button" className={m.primario} disabled={ocupado || !pedido.cotacaoSelecionadaId} title={pedido.cotacaoSelecionadaId ? undefined : "Escolha uma cotação antes"} onClick={aoEnviar}><ArrowRight size={16} {...ICONE} />Enviar para aprovação</button>
     </div> : null}
+    {anexo ? <JanelaDoAnexoDaCotacao arquivo={anexo} aoFechar={() => setAnexo(null)} /> : null}
   </>;
+}
+
+function JanelaDoAnexoDaCotacao({ arquivo, aoFechar }: { arquivo: ArquivoDeCompra; aoFechar: () => void }) {
+  const [erroDaImagem, setErroDaImagem] = useState(false);
+  const url = urlDoArquivo(arquivo.url);
+  const pdf = arquivo.tipo === "application/pdf" || (arquivo.tipo === "application/octet-stream" && /\.pdf$/i.test(arquivo.nome));
+  const imagem = arquivo.tipo === "image/jpeg" || arquivo.tipo === "image/png";
+
+  return <ModalPadrao titulo="Anexo da cotação" subtitulo={arquivo.nome} icone={FileText} larguraDoModal={760} aoFechar={aoFechar}
+    rodape={<a className={m.secundario} href={url} download={arquivo.nome}><Download size={16} {...ICONE} />Baixar anexo</a>}>
+    {pdf ? <PdfPreview url={url} nome={arquivo.nome} />
+      : imagem && !erroDaImagem ? <img className={estilos.imagemDaCotacao} src={url} alt={arquivo.nome} onError={() => setErroDaImagem(true)} />
+        : erroDaImagem ? <p role="alert">Não foi possível visualizar a imagem. Baixe o anexo para abri-lo.</p>
+          : <p>Este formato está disponível para download.</p>}
+  </ModalPadrao>;
 }
