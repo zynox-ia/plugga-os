@@ -280,7 +280,17 @@ test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ p
 
   await ficha(page).getByRole("button", { name: /^Mais ações de PC-/ }).click();
   await page.getByRole("menuitem", { name: "Ver histórico" }).click();
-  await expect(janela(page, "Histórico do pedido").getByText("confirmou o recebimento", { exact: false })).toBeVisible();
+  const historico = janela(page, "Histórico do pedido");
+  await expect(historico.getByRole("heading", { name: "Passagens por etapa" })).toBeVisible();
+  await expect(historico.getByRole("heading", { name: "Pagamento", exact: true })).toBeVisible();
+  await expect(historico.getByText("confirmou o recebimento", { exact: false })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(historico.getByRole("button", { name: "Fechar", exact: true })).toBeInViewport();
+  const passagem = historico.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Pagamento", exact: true }) });
+  expect(await passagem.evaluate((elemento) => elemento.scrollWidth <= elemento.clientWidth)).toBe(true);
+  await historico.getByText("confirmou o recebimento", { exact: false }).scrollIntoViewIfNeeded();
+  await expect(historico.getByRole("button", { name: "Fechar", exact: true })).toBeInViewport();
 });
 
 /**

@@ -30,51 +30,58 @@ function SituacaoDaPassagem({ passagem, hoje }: { passagem: PedidoDeCompra["pass
 export function LinhaDoTempoDoPedido({ pedido, hoje }: { pedido: PedidoDeCompra; hoje: string }) {
   const dias = atividadesPorDia(atividadesDoPedido(pedido), hoje);
   return <div className={styles.secao}>
-    <div className={styles.barra}><div><h3>Passagens por etapa</h3><p>Entrada, prazo em dias úteis (seg. a sex., calendário de Manaus) e saída de cada etapa.</p></div></div>
-    <div className={styles.tabela}>
-      <table>
-        <caption className="sr-only">Passagens por etapa</caption>
-        <thead><tr><th scope="col">Etapa</th><th scope="col">Entrada</th><th scope="col">Prazo</th><th scope="col">Saída</th><th scope="col">Duração</th><th scope="col">Situação</th></tr></thead>
-        <tbody>
-          {pedido.passagens.map((x) => {
-            const entrada = diaDoIso(x.entrouEm);
-            const fim = x.saiuEm ? diaDoIso(x.saiuEm) : hoje;
-            return <tr key={`${x.etapa}-${x.entrouEm}`}>
-              <td><span className={`${styles.selo} ${styles.seloNeutro}`}><span className={styles.ponto} style={{ background: COR_DA_ETAPA[x.etapa] }} aria-hidden="true" />{rotulosDaEtapaDeCompra[x.etapa]}</span>{x.responsavel ? <small>{x.responsavel.nome}</small> : null}</td>
-              <td>{diaCurto(entrada)}</td>
-              <td>{diaCurto(diaDoIso(x.prazoEm))}<small>{x.prazoDiasUteis}d úteis</small></td>
-              <td>{x.saiuEm ? diaCurto(fim) : "—"}</td>
-              <td>{Math.max(0, diasUteisEntre(entrada, fim))}d</td>
-              <td><SituacaoDaPassagem passagem={x} hoje={hoje} /></td>
-            </tr>;
-          })}
-        </tbody>
-      </table>
-    </div>
-
-    <div className={`${styles.barra} ${styles.barraSeparada}`}><div><h3>Atividade</h3><p>Quem fez o quê, com data e hora.</p></div></div>
-    <section className={historico.historico} aria-label="Atividade do pedido">
-      {dias.map((grupo) => <section key={grupo.dia} className={historico.historicoDia} aria-label={grupo.rotulo}>
-        <h3 className={historico.historicoData}>{grupo.rotulo}</h3>
-        <ol className={historico.historicoLista}>
-          {grupo.itens.map((a) => {
-            const Icone = ICONE[a.icone];
-            return <li key={a.chave} className={historico.historicoEvento}>
-              <span className={historico.historicoIcone} aria-hidden="true"><Icone size={16} /></span>
-              <time className={historico.historicoHora} dateTime={a.em}>{horaDaPessoa(a.em)}</time>
-              <div className={historico.historicoConteudo}>
-                <div className={historico.historicoLinha}>
-                  <span className={historico.historicoAvatar} aria-hidden="true">{a.quem ? iniciais(a.quem) : <UserRound size={13} />}</span>
-                  <p>{a.quem ? <><strong>{a.quem}</strong> {a.texto}</> : a.texto}</p>
+    <section className={styles.painelDoHistorico} aria-labelledby="historico-passagens">
+      <h3 id="historico-passagens">Passagens por etapa</h3>
+      {pedido.passagens.length === 0 ? <p className={styles.historicoVazio}>Nenhuma passagem registrada.</p> :
+        <ol className={styles.passagens} role="list">
+          {pedido.passagens.map((passagem) => {
+            const entrada = diaDoIso(passagem.entrouEm);
+            const fim = passagem.saiuEm ? diaDoIso(passagem.saiuEm) : hoje;
+            return <li key={`${passagem.etapa}-${passagem.entrouEm}`} className={styles.passagem}>
+              <div className={styles.passagemTopo}>
+                <div>
+                  <h4><span className={styles.ponto} style={{ background: COR_DA_ETAPA[passagem.etapa] }} aria-hidden="true" />{rotulosDaEtapaDeCompra[passagem.etapa]}</h4>
+                  {passagem.responsavel ? <p>{passagem.responsavel.nome}</p> : null}
                 </div>
-                {a.de && a.para ? <div className={`${historico.historicoDetalhe} ${historico.historicoMudanca} ${styles.historicoComMudanca}`}><span className={historico.historicoEtapa}>{rotulosDaEtapaDeCompra[a.de]}</span><ArrowRight size={14} aria-label="para" /><span className={historico.historicoEtapa}>{rotulosDaEtapaDeCompra[a.para]}</span></div> : null}
-                {a.arquivo ? <div className={historico.historicoDetalhe}><span className={historico.historicoArquivo}><Paperclip size={14} aria-hidden="true" />{a.arquivo}</span></div> : null}
-                {a.nota ? <div className={`${historico.historicoDetalhe} ${historico.historicoAnotacao}`}>{a.nota}</div> : null}
+                <SituacaoDaPassagem passagem={passagem} hoje={hoje} />
               </div>
+              <dl className={styles.passagemDatas}>
+                <div><dt>Entrada</dt><dd>{diaCurto(entrada)}</dd></div>
+                <div><dt>Prazo</dt><dd>{diaCurto(diaDoIso(passagem.prazoEm))} <small>({passagem.prazoDiasUteis}d úteis)</small></dd></div>
+                <div><dt>Saída</dt><dd>{passagem.saiuEm ? diaCurto(fim) : "—"}</dd></div>
+                <div><dt>Duração</dt><dd>{Math.max(0, diasUteisEntre(entrada, fim))}d</dd></div>
+              </dl>
             </li>;
           })}
-        </ol>
-      </section>)}
+        </ol>}
+    </section>
+
+    <section className={styles.painelDoHistorico} aria-label="Atividade do pedido">
+      <h3>Atividade</h3>
+      <div className={`${historico.historico} ${styles.atividade}`}>
+        {dias.length === 0 ? <p className={styles.historicoVazio}>Nenhuma atividade registrada.</p> : null}
+        {dias.map((grupo) => <section key={grupo.dia} className={historico.historicoDia} aria-label={grupo.rotulo}>
+          <h3 className={historico.historicoData}>{grupo.rotulo}</h3>
+          <ol className={historico.historicoLista}>
+            {grupo.itens.map((a) => {
+              const Icone = ICONE[a.icone];
+              return <li key={a.chave} className={historico.historicoEvento}>
+                <span className={historico.historicoIcone} aria-hidden="true"><Icone size={16} /></span>
+                <time className={historico.historicoHora} dateTime={a.em}>{horaDaPessoa(a.em)}</time>
+                <div className={historico.historicoConteudo}>
+                  <div className={historico.historicoLinha}>
+                    <span className={historico.historicoAvatar} aria-hidden="true">{a.quem ? iniciais(a.quem) : <UserRound size={13} />}</span>
+                    <p>{a.quem ? <><strong>{a.quem}</strong> {a.texto}</> : a.texto}</p>
+                  </div>
+                  {a.de && a.para ? <div className={`${historico.historicoDetalhe} ${historico.historicoMudanca} ${styles.historicoComMudanca}`}><span className={historico.historicoEtapa}>{rotulosDaEtapaDeCompra[a.de]}</span><ArrowRight size={14} aria-label="para" /><span className={historico.historicoEtapa}>{rotulosDaEtapaDeCompra[a.para]}</span></div> : null}
+                  {a.arquivo ? <div className={historico.historicoDetalhe}><span className={historico.historicoArquivo}><Paperclip size={14} aria-hidden="true" />{a.arquivo}</span></div> : null}
+                  {a.nota ? <div className={`${historico.historicoDetalhe} ${historico.historicoAnotacao}`}>{a.nota}</div> : null}
+                </div>
+              </li>;
+            })}
+          </ol>
+        </section>)}
+      </div>
     </section>
   </div>;
 }
