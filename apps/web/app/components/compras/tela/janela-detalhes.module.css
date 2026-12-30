@@ -29,6 +29,8 @@
 }
 
 .dialogo > :global(.modal-conteudo) { display: flex; height: 100%; flex-direction: column; overflow: hidden; }
+.dialogoCompacto:global(.modal) { height: fit-content; max-height: min(700px, calc(100dvh - 48px)); }
+.dialogoCompacto > :global(.modal-conteudo) { height: auto; max-height: inherit; }
 
 .janela { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; }
 
@@ -149,6 +151,7 @@
 /* ---------- Próximo passo e valor ---------- */
 
 .passoEValor { display: grid; grid-template-columns: minmax(0, 596fr) minmax(0, 380fr); gap: 12px; align-items: start; }
+.passoEValor[data-sem-valor] { grid-template-columns: minmax(0, 1fr); }
 
 .passo { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; border: 1px solid #00af88; border-radius: 16px; background: rgba(0, 175, 136, 0.08); }
 .passo > div { width: 100%; }
@@ -161,6 +164,17 @@
 .passo h3 + p { margin-top: 3px; }
 .passo p { color: #596e6e; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
 .acaoDoPasso { margin-top: auto; }
+
+@media (width > 760px) {
+  .passoEValor[data-sem-valor] .passo:has(.acaoDoPasso) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 24px;
+  }
+  .passoEValor[data-sem-valor] .passoTopo { grid-column: 1 / -1; }
+  .passoEValor[data-sem-valor] .acaoDoPasso { margin-top: 0; }
+}
 
 .passoCancelado { border-color: #b42318; background: #fdecea; }
 .passo.passoCancelado .passoTopo p { color: #b42318; }

@@ -71,6 +71,7 @@ export function JanelaDetalhes({ pedido: inicial, opcoes, abaInicial = "geral", 
   }
 
   const conta = vinculoDaContaAPagar(pedido.contaAPagar, usuario?.acesso);
+  const semValor = pedido.valorOrcado == null && pedido.valorFaturado == null && pedido.cotacoes.length === 0;
   const pode = (a: PedidoDeCompra["acoesPermitidas"][number]) => pedido.acoesPermitidas.includes(a);
   const menu: ItemDoMenu[] = [
     ...(pedido.podeEditar ? [{ rotulo: "Mudar responsável", icone: UserRound, aoEscolher: () => setJanela("responsavel") }] : []),
@@ -93,7 +94,8 @@ export function JanelaDetalhes({ pedido: inicial, opcoes, abaInicial = "geral", 
     e.currentTarget.querySelector<HTMLButtonElement>(`[data-aba="${outra}"]`)?.focus();
   }
 
-  return <Modal rotulo={`Pedido ${numeroDoPedido(pedido.numero)}`} aoFechar={aoFechar} largura="larga" className={estilos.dialogo}>
+  const classeDoDialogo = aba === "geral" && semValor ? `${estilos.dialogo} ${estilos.dialogoCompacto}` : estilos.dialogo;
+  return <Modal rotulo={`Pedido ${numeroDoPedido(pedido.numero)}`} aoFechar={aoFechar} largura="larga" className={classeDoDialogo}>
     <div className={estilos.janela} ref={(el) => setDialogo(el?.closest("dialog") ?? null)}>
       <div className={estilos.alca} aria-hidden="true" />
       <header className={estilos.cabecalho}>
@@ -123,7 +125,7 @@ export function JanelaDetalhes({ pedido: inicial, opcoes, abaInicial = "geral", 
         {erro ? <div role="alert" className={`${m.aviso} ${m.avisoErro}`}>{erro}</div> : null}
         {aviso ? <div role="status" className={m.aviso}><CircleCheck size={16} {...ICONE} />{aviso}</div> : null}
         {aba === "geral"
-          ? <VisaoGeral pedido={pedido} hoje={hoje} ocupado={ocupado} aoPasso={passo} conta={conta} />
+          ? <VisaoGeral pedido={pedido} hoje={hoje} ocupado={ocupado} aoPasso={passo} conta={conta} semValor={semValor} />
           : <Cotacoes pedido={pedido} ocupado={ocupado} aoNova={() => setJanela("cotacao")} aoEscolher={(cotacaoId) => void agir({ acao: "selecionar_cotacao", cotacaoId })} aoEnviar={() => void agir({ acao: "enviar_para_aprovacao" })} />}
       </div>
     </div>
@@ -161,9 +163,10 @@ function Trilha({ pedido }: { pedido: PedidoDeCompra }) {
   </section>;
 }
 
-function VisaoGeral({ pedido, hoje, ocupado, aoPasso, conta }: {
+function VisaoGeral({ pedido, hoje, ocupado, aoPasso, conta, semValor }: {
   pedido: PedidoDeCompra; hoje: string; ocupado: boolean; aoPasso: (p: PassoDaFicha) => void;
   conta: ReturnType<typeof vinculoDaContaAPagar>;
+  semValor: boolean;
 }) {
   const passo = proximoPasso(pedido);
   const prazo = prazoDaJanela(pedido, hoje);
@@ -172,7 +175,7 @@ function VisaoGeral({ pedido, hoje, ocupado, aoPasso, conta }: {
   const comprovante = pedido.pagamento?.comprovante ?? pedido.comprovantePendente;
   return <>
     <Trilha pedido={pedido} />
-    <div className={estilos.passoEValor}>
+    <div className={estilos.passoEValor} data-sem-valor={semValor || undefined}>
       {passo ? <section className={estilos.passo} aria-label="Próximo passo">
         <div className={estilos.passoTopo}>
           <p>Próximo passo</p>
@@ -193,7 +196,7 @@ function VisaoGeral({ pedido, hoje, ocupado, aoPasso, conta }: {
         <CircleCheck size={20} {...ICONE} />
         <div><h3>{tituloDoConcluido(pedido.origemAtendimento)}</h3><p>Em {diaCurto(diaDoIso(recebimento?.em ?? pedido.updatedAt))}</p></div>
       </section>}
-      <Valor pedido={pedido} />
+      {!semValor && <Valor pedido={pedido} />}
     </div>
     <div className={estilos.itensEDados}>
       <section className={estilos.cartao} aria-label="Itens do pedido">
@@ -213,6 +216,7 @@ function VisaoGeral({ pedido, hoje, ocupado, aoPasso, conta }: {
         <dl className={estilos.dados}>
           <Dado icone={CalendarDays} rotulo="Entrega desejada">{diaCurto(pedido.prazoEntregaDesejado)} {pedido.prazoEntregaDesejado.slice(0, 4)}</Dado>
           <Dado icone={User} rotulo="Pedido por">{pedido.solicitante.nome}</Dado>
+          {semValor && <Dado icone={Banknote} rotulo="Valor orçado">Não informado</Dado>}
           {pedido.descricao?.trim() ? <Dado icone={MessageSquare} rotulo="Observação">{pedido.descricao}</Dado> : null}
           {pedido.pagamentoPendente && !pedido.contaAPagar?.cancelado && <Dado icone={Wallet} rotulo="Pagamento">Pendente no Financeiro</Dado>}
           {pedido.pagoEm && <Dado icone={Wallet} rotulo="Pago em">{diaCurto(pedido.pagoEm)} {pedido.pagoEm.slice(0, 4)}</Dado>}
