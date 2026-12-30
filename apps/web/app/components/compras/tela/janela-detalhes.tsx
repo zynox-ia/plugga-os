@@ -300,13 +300,17 @@ function Cotacoes({ pedido, ocupado, aoNova, aoEscolher, aoEnviar }: { pedido: P
       {pedido.cotacoes.map((c) => {
         const escolhida = c.id === pedido.cotacaoSelecionadaId;
         const compara = pedido.escopoCompra ? null : comparacaoComOrcado(pedido.valorOrcado, c.valorTotal);
+        const temMenorPreco = menorTotal.has(c.id);
+        const temMenorPrazo = menorPrazo.has(c.id);
         return <li key={c.id} className={estilos.cotacao} data-escolhida={escolhida ? "true" : undefined} aria-label={`Cotação de ${c.fornecedor.nome}${escolhida ? ", escolhida" : ""}`}>
-          {menorTotal.has(c.id) ? <span className={`${estilos.selo} ${estilos.seloMenorPreco}`} data-tom="ok"><Trophy size={12} {...ICONE} />Menor preço</span> : null}
+          {temMenorPreco || temMenorPrazo ? <div className={estilos.selosTopo}>
+            {temMenorPreco ? <span className={estilos.selo} data-tom="ok"><Trophy size={12} {...ICONE} />Menor preço</span> : null}
+            {temMenorPrazo ? <span className={estilos.selo}><Clock size={12} {...ICONE} />Mais rápida</span> : null}
+          </div> : null}
           <div className={estilos.fornecedor}><i aria-hidden="true"><Building2 size={18} {...ICONE} /></i><div><h4 title={c.fornecedor.nome}>{c.fornecedor.nome}</h4>{!c.fornecedor.ativo ? <small>Fornecedor inativo</small> : null}</div></div>
           <strong className={estilos.total}>{dinheiro(c.valorTotal)}</strong>
           <div className={estilos.selos}>
             {compara && Number(c.valorTotal) !== Number(pedido.valorOrcado) ? <span className={estilos.selo} data-tom={compara.abaixo ? "ok" : "acima"}>{compara.diferenca} {compara.abaixo ? "abaixo" : "acima"} do orçado</span> : null}
-            {menorPrazo.has(c.id) ? <span className={estilos.selo}><Clock size={12} {...ICONE} />Mais rápida</span> : null}
           </div>
           <dl>
             <div><dt>Material</dt><dd>{dinheiro(c.valor)}</dd></div>

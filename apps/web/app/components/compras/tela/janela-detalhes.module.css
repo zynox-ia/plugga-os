@@ -228,7 +228,7 @@
 .selo { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 8px; color: #003333; background: #e6efee; font-size: 11px; font-weight: 600; line-height: 14px; }
 .selo[data-tom="ok"] { color: #007c5f; background: #d9f2e8; }
 .selo[data-tom="acima"] { color: #8a5a00; background: #fff5e5; }
-.seloMenorPreco { position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%); }
+.selosTopo { position: absolute; top: 0; left: 50%; display: flex; gap: 6px; white-space: nowrap; transform: translate(-50%, -50%); }
 
 .cotacao dl > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; border-top: 1px solid #e6efee; }
 .cotacao dt { color: #596e6e; font-size: 12px; line-height: 16px; }
