@@ -219,6 +219,9 @@ test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ p
   await expect(ficha(page).getByRole("region", { name: "Pedido concluído" })).toContainText("Aquisição concluída");
   await expect(ficha(page).getByRole("region", { name: "Valor faturado" })).toContainText("1.890,50");
 
+  await expect(ficha(page).getByText("Sem observação", { exact: true })).toHaveCount(0);
+  const janelaOriginal = page.viewportSize();
+  await page.setViewportSize({ width: 1100, height: 550 });
   const alturaDaFicha = (await ficha(page).boundingBox())?.height;
   const painel = ficha(page).getByRole("tabpanel");
   await painel.focus();
@@ -229,6 +232,7 @@ test("pedido de compra vai de Pedido gerado a Concluído pela ficha", async ({ p
   expect((await ficha(page).boundingBox())?.height).toBe(alturaDaFicha);
   expect(await painel.evaluate((e) => e.scrollTop)).toBe(0);
   await ficha(page).getByRole("tab", { name: "Visão geral" }).click();
+  if (janelaOriginal) await page.setViewportSize(janelaOriginal);
 
   await ficha(page).getByRole("button", { name: /^Mais ações de PC-/ }).click();
   await page.getByRole("menuitem", { name: "Ver histórico" }).click();

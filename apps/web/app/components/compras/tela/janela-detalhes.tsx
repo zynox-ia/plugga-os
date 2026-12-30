@@ -188,9 +188,9 @@ function VisaoGeral({ pedido, hoje, ocupado, aoPasso, conta }: {
           <p>Cancelado{cancelado.por ? ` por ${cancelado.por.nome}` : ""} em {dataEmManaus(cancelado.em)}.</p>
           <p><strong>Motivo:</strong> {cancelado.motivo}</p>
         </div>
-      </section> : <section className={estilos.passo} aria-label="Pedido concluído">
-        <div className={estilos.passoTopo}><p><CircleCheck size={16} {...ICONE} />Concluído</p></div>
-        <div><h3>{tituloDoConcluido(pedido.origemAtendimento)}</h3><p>Concluído em {diaCurto(diaDoIso(recebimento?.em ?? pedido.updatedAt))}.</p></div>
+      </section> : <section className={`${estilos.passo} ${estilos.passoConcluido}`} aria-label="Pedido concluído">
+        <CircleCheck size={20} {...ICONE} />
+        <div><h3>{tituloDoConcluido(pedido.origemAtendimento)}</h3><p>Em {diaCurto(diaDoIso(recebimento?.em ?? pedido.updatedAt))}</p></div>
       </section>}
       <Valor pedido={pedido} />
     </div>
@@ -212,7 +212,7 @@ function VisaoGeral({ pedido, hoje, ocupado, aoPasso, conta }: {
         <dl className={estilos.dados}>
           <Dado icone={CalendarDays} rotulo="Entrega desejada">{diaCurto(pedido.prazoEntregaDesejado)} {pedido.prazoEntregaDesejado.slice(0, 4)}</Dado>
           <Dado icone={User} rotulo="Pedido por">{pedido.solicitante.nome}</Dado>
-          <Dado icone={MessageSquare} rotulo="Observação">{pedido.descricao || "Sem observação"}</Dado>
+          {pedido.descricao?.trim() ? <Dado icone={MessageSquare} rotulo="Observação">{pedido.descricao}</Dado> : null}
           {pedido.pagamentoPendente && !pedido.contaAPagar?.cancelado && <Dado icone={Wallet} rotulo="Pagamento">Pendente no Financeiro</Dado>}
           {pedido.pagoEm && <Dado icone={Wallet} rotulo="Pago em">{diaCurto(pedido.pagoEm)} {pedido.pagoEm.slice(0, 4)}</Dado>}
           {pedido.semComprovanteFinanceiro && <Dado icone={Paperclip} rotulo="Comprovante">Pendente no Financeiro</Dado>}
@@ -221,7 +221,7 @@ function VisaoGeral({ pedido, hoje, ocupado, aoPasso, conta }: {
             <Dado icone={User} rotulo="Registrado em">{dataEmManaus(pedido.pagamento.registrado.em)}{pedido.pagamento.registrado.por && ` · ${pedido.pagamento.registrado.por.nome}`}</Dado>
           </>}
           {comprovante ? <Dado icone={Paperclip} rotulo="Comprovante"><a href={urlDoArquivo(comprovante.url)} target="_blank" rel="noopener noreferrer">{comprovante.nome}</a></Dado> : null}
-          {recebimento ? <Dado icone={CircleCheck} rotulo="Recebido em">{diaCurto(recebimento.recebidoEm)}{pedido.valorFaturado ? ` · faturado ${dinheiro(pedido.valorFaturado)}` : ""}</Dado> : null}
+          {recebimento ? <Dado icone={CircleCheck} rotulo="Recebido em">{diaCurto(recebimento.recebidoEm)}</Dado> : null}
           {conta ? <Dado icone={ReceiptText} rotulo="Conta a pagar">{conta.href ? <Link href={conta.href}>{conta.codigo}</Link> : conta.codigo} · {conta.situacao}</Dado> : null}
         </dl>
       </section>
@@ -271,13 +271,10 @@ function Valor({ pedido }: { pedido: PedidoDeCompra }) {
   const orcado = Number(pedido.valorOrcado ?? 0);
   return <section className={`${estilos.cartao} ${estilos.valor}`} aria-label={rotulo!}>
     <div><p>{rotulo}</p><strong>{dinheiro(valor)}</strong></div>
-    {compara && orcado > 0 ? <div>
-      <span className={estilos.barra} aria-hidden="true"><i data-tom={compara.abaixo ? "ok" : "acima"} style={{ width: `${Math.min(100, (Number(valor) / orcado) * 100)}%` }} /></span>
-      <p className={estilos.legenda}>
-        <span>Orçado: {dinheiro(pedido.valorOrcado)}</span>
-        {Number(valor) === orcado ? <strong data-tom="ok">No orçado</strong> : <strong data-tom={compara.abaixo ? "ok" : "acima"}>{compara.diferenca} {compara.abaixo ? "abaixo" : "acima"}</strong>}
-      </p>
-    </div> : null}
+    {compara && orcado > 0 ? <p className={estilos.legenda}>
+      <span>Orçado: {dinheiro(pedido.valorOrcado)}</span>
+      {Number(valor) === orcado ? <strong data-tom="ok">No orçado</strong> : <strong data-tom={compara.abaixo ? "ok" : "acima"}>{compara.diferenca} {compara.abaixo ? "abaixo" : "acima"}</strong>}
+    </p> : null}
   </section>;
 }
 

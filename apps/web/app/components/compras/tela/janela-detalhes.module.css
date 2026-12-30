@@ -8,7 +8,7 @@
   --font-articulat: var(--font-base);
   --font-roobert: var(--font-base);
   width: min(1040px, calc(100vw - 32px));
-  height: min(640px, calc(100dvh - 48px));
+  height: min(700px, calc(100dvh - 48px));
   max-width: none;
   padding: 0;
   border: 0;
@@ -106,16 +106,16 @@
 
 /* ---------- Corpo ---------- */
 
-.corpo { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; gap: 16px; padding: 24px; overflow-y: auto; overscroll-behavior-y: contain; }
+.corpo { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; gap: 12px; padding: 20px 24px; overflow-y: auto; overscroll-behavior-y: contain; }
 .corpo:focus-visible { outline: 2px solid #007c5f; outline-offset: -2px; }
 .corpo > * { flex-shrink: 0; }
 
-.cartao { display: flex; min-width: 0; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid #cadcdb; border-radius: 16px; background: #ffffff; }
+.cartao { display: flex; min-width: 0; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid #cadcdb; border-radius: 16px; background: #ffffff; }
 .cartao h3 { font-size: 15px; font-weight: 600; line-height: 20px; }
 
 /* ---------- Trilha ---------- */
 
-.andamento { padding: 20px; }
+.andamento { padding: 14px 16px; }
 .resumoDaTrilha { display: none; }
 
 .trilha { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -124,7 +124,7 @@
 
 .trilha li + li::before {
   position: absolute;
-  top: 21px;
+  top: 17px;
   right: calc(50% + 28px);
   left: calc(-50% + 28px);
   height: 2px;
@@ -135,7 +135,7 @@
 .trilha li[data-estado="feita"]::before,
 .trilha li[data-estado="atual"]::before { background: #00af88; }
 
-.trilha i { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 9px; border: 1px solid #cadcdb; border-radius: 12px; color: #91a9a9; background: #ffffff; }
+.trilha i { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: 4px; border: 1px solid #cadcdb; border-radius: 10px; color: #91a9a9; background: #ffffff; }
 .trilha li[data-estado="feita"] i { border-color: #00af88; color: #ffffff; background: #00af88; }
 .trilha li[data-estado="atual"] i { border: 1.5px solid #00af88; color: #007c5f; background: #d9f2e8; }
 .trilha li[data-estado="cancelada"] i { border-color: #b42318; color: #b42318; background: #fdecea; }
@@ -148,9 +148,9 @@
 
 /* ---------- Próximo passo e valor ---------- */
 
-.passoEValor { display: grid; grid-template-columns: minmax(0, 596fr) minmax(0, 380fr); gap: 16px; }
+.passoEValor { display: grid; grid-template-columns: minmax(0, 596fr) minmax(0, 380fr); gap: 12px; align-items: start; }
 
-.passo { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 14px; padding: 22px; border: 1px solid #00af88; border-radius: 16px; background: rgba(0, 175, 136, 0.08); }
+.passo { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; border: 1px solid #00af88; border-radius: 16px; background: rgba(0, 175, 136, 0.08); }
 .passo > div { width: 100%; }
 .passoTopo { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px; }
 .passo .passoTopo p { display: inline-flex; align-items: center; gap: 8px; color: #007c5f; font-size: 13px; font-weight: 600; line-height: 18px; }
@@ -164,36 +164,35 @@
 
 .passoCancelado { border-color: #b42318; background: #fdecea; }
 .passo.passoCancelado .passoTopo p { color: #b42318; }
+.passoConcluido { flex-direction: row; align-items: center; }
+.passoConcluido > svg { flex: none; color: #007c5f; }
 
-.valor { justify-content: space-between; padding: 22px; }
+.valor { gap: 8px; }
 .valor p { color: #596e6e; font-size: 13px; line-height: 18px; }
 .valor strong { font-family: var(--font-display), var(--font-base), sans-serif; }
 .valor > div:first-child > strong { font-size: 28px; font-weight: 500; line-height: 35px; }
-.barra { display: block; height: 10px; overflow: hidden; border-radius: 5px; background: #e6efee; }
-.barra i { display: block; height: 100%; border-radius: 5px; background: #00af88; }
-.barra i[data-tom="acima"] { background: #f2a93b; }
-.legenda { display: flex; justify-content: space-between; gap: 8px; margin-top: 7px; font-size: 12px; line-height: 16px; }
+.legenda { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; font-size: 12px; line-height: 16px; }
 .legenda strong { font-family: var(--font-base), sans-serif; font-weight: 600; white-space: nowrap; }
 .legenda strong[data-tom="ok"] { color: #007c5f; }
 .legenda strong[data-tom="acima"] { color: #8a5a00; }
 
 /* ---------- Itens e dados ---------- */
 
-.itensEDados { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.itensEDados { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
 
 @media (width > 760px) {
   .itensEDados:has(> .entregas) { grid-template-rows: auto 1fr; }
   .itensEDados:has(> .entregas) > .dadosDoPedido { grid-column: 2; grid-row: 1 / span 2; }
 }
 
-.itens li { display: flex; align-items: center; gap: 10px; min-height: 43px; }
+.itens li { display: flex; align-items: center; gap: 10px; min-height: 36px; padding-block: 5px; }
 .itens strong.divisao { max-width: 56%; text-align: right; overflow-wrap: anywhere; }
 .itens li + li, .dados > div + div { border-top: 1px solid #e6efee; }
 .itens li > svg { flex: 0 0 16px; color: #596e6e; }
 .itens span { min-width: 0; flex: 1 1 auto; overflow: hidden; font-size: 13px; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }
 .itens strong { flex: 0 0 auto; font-size: 13px; font-weight: 600; line-height: 19px; }
 
-.dados > div { display: grid; grid-template-columns: 158px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 45px; }
+.dados > div { display: grid; grid-template-columns: 148px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 35px; padding-block: 5px; }
 .dados dt { display: flex; align-items: center; gap: 10px; color: #596e6e; font-size: 13px; line-height: 18px; }
 .dados dd { min-width: 0; overflow-wrap: anywhere; font-size: 13px; font-weight: 600; line-height: 19px; }
 .dados a { color: #007c5f; }
